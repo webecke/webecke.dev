@@ -10,7 +10,19 @@ import { createAuth, PUBLIC_AUTH_PATHS, SESSION_DAYS, type Auth } from './auth';
 import { cleanupTickets, consumeTicket, createTicket, loadSubject, loadUser, type AccountUser } from './data';
 import { appUrl, type Env } from './env';
 import { publicJwks, signingKey } from './keys';
-import { esc, page, SECURITY_HEADERS, signOutForm } from './pages';
+import {
+  adminsOnlyPage,
+  badSignInLinkPage,
+  forbiddenPage,
+  homePage,
+  noAccessPage,
+  notFoundPage,
+  pleaseSignInPage,
+  SECURITY_HEADERS,
+  signInPage,
+  signInUnavailablePage,
+  signOutConfirmPage,
+} from './pages';
 import { findApp, type Registry } from './registry';
 import type { ExchangeResult } from './rpc-types';
 
@@ -90,7 +102,7 @@ async function startGoogleSignIn(auth: Auth, request: Request, callbackURL: stri
   });
   const body = res.ok ? ((await res.json()) as { url?: string }) : {};
   if (!body.url || !body.url.startsWith('https://accounts.google.com/')) {
-    return page('Sign-in unavailable', '<h1>Sign-in isn’t working right now</h1><p>Please try again in a minute.</p>', 502);
+    return signInUnavailablePage();
   }
   return redirect(body.url, res.headers.getSetCookie());
 }
@@ -128,7 +140,7 @@ async function authorize(r: Req): Promise<Response> {
   const state = url.searchParams.get('state') ?? '';
   const prompt = url.searchParams.get('prompt');
   if (!app || !STATE_RE.test(state) || (prompt !== null && prompt !== 'none')) {
-    return page('Bad request', '<h1>That sign-in link isn’t valid</h1><p>Go back to the app and try again.</p>', 400);
+    return badSignInLinkPage();
   }
   const callback = (params: Record<string, string>) =>
     `${appUrl(env, app.slug)}/_webecke/callback?${new URLSearchParams(params)}`;
@@ -143,14 +155,7 @@ async function authorize(r: Req): Promise<Response> {
   const subject = await loadSubject(env.DB, user);
   if (!canAccess(subject, app)) {
     if (prompt === 'none') return redirect(callback({ error: 'access_denied', state }), [hintCookie(env, true)]);
-    return page(
-      'No access',
-      `<h1>You don’t have access to ${esc(appName(app))} yet</h1>
-       <p>You’re signed in as <strong>${esc(user.email)}</strong>. Ask Dallin to add you, or sign in with a different Google account.</p>
-       ${signOutForm('Use a different account')}`,
-      403,
-      { 'set-cookie': hintCookie(env, true) ?? '' },
-    );
+    return noAccessPage(appName(app), user, { 'set-cookie': hintCookie(env, true) ?? '' });
   }
 
   const code = await createTicket(env.DB, { kind: 'code', app: app.slug, userId: user.id, ttlMs: CODE_TTL_MS, now: nowOf(deps) });
@@ -171,7 +176,7 @@ async function logout(r: Req): Promise<Response> {
   const { env } = deps;
   const auth = authOf(deps);
   if (request.method === 'POST') {
-    if (!isSameOrigin(request, env)) return page('Forbidden', '<h1>Forbidden</h1>', 403);
+    if (!isSameOrigin(request, env)) return forbiddenPage();
     return redirect('/', [...(await endSession(auth, request)), hintCookie(env, false)], 303);
   }
   const ticket = new URL(request.url).searchParams.get('ticket');
@@ -185,7 +190,7 @@ async function logout(r: Req): Promise<Response> {
       return redirect(target, [...(await endSession(auth, request)), hintCookie(env, false)]);
     }
   }
-  return page('Sign out', `<h1>Sign out of webecke.dev?</h1><p>This signs you out of every webecke.dev app.</p>${signOutForm()}`);
+  return signOutConfirmPage();
 }
 
 async function home(r: Req): Promise<Response> {
@@ -193,34 +198,16 @@ async function home(r: Req): Promise<Response> {
   const { env } = deps;
   const auth = authOf(deps);
   const user = await currentUser(auth, r);
-  const error = new URL(request.url).searchParams.get('error');
-  const notice = error ? '<p>Sign-in didn’t finish. Please try again.</p>' : '';
   if (!user) {
-    return page(
-      'Sign in',
-      `<h1>webecke.dev</h1>${notice}<p>Sign in with your Google account to use webecke.dev apps.</p>
-       <a class="btn" href="/login">Sign in with Google</a>`,
-      200,
-      { 'set-cookie': hintCookie(env, false) ?? '' },
-    );
+    const error = new URL(request.url).searchParams.has('error');
+    return signInPage({ error, headers: { 'set-cookie': hintCookie(env, false) ?? '' } });
   }
   const subject = await loadSubject(env.DB, user);
   const apps = deps.registry.apps
     .filter((app) => canAccess(subject, app))
-    .sort((a, b) => Number(isPublicApp(a)) - Number(isPublicApp(b)) || appName(a).localeCompare(appName(b)));
-  const list = apps.length
-    ? `<ul>${apps.map((a) => `<li><a href="${esc(appUrl(env, a.slug))}/">${esc(appName(a))}</a></li>`).join('')}</ul>`
-    : '<p>No apps yet.</p>';
-  const avatar = user.image && user.image.startsWith('https://') ? `<img src="${esc(user.image)}" alt="">` : '';
-  const groups = subject.groups.length ? `<p>Groups: ${esc(subject.groups.join(', '))}</p>` : '';
-  const adminLink = user.isAdmin ? '<p class="links"><a class="btn secondary" href="/admin">Admin</a></p>' : '';
-  return page(
-    'Your apps',
-    `<div class="who">${avatar}<div><h1>${esc(user.name || user.email)}</h1><p>${esc(user.email)}</p></div></div>
-     <div class="card"><h2>Your apps</h2>${list}${groups}</div>${adminLink}${signOutForm()}`,
-    200,
-    { 'set-cookie': hintCookie(env, true) ?? '' },
-  );
+    .sort((a, b) => Number(isPublicApp(a)) - Number(isPublicApp(b)) || appName(a).localeCompare(appName(b)))
+    .map((app) => ({ name: appName(app), url: appUrl(env, app.slug), isPublic: isPublicApp(app) }));
+  return homePage({ user, apps, groups: subject.groups, headers: { 'set-cookie': hintCookie(env, true) ?? '' } });
 }
 
 /** /admin and below: signed-in admins only; changes only from our own pages. */
@@ -230,11 +217,11 @@ async function admin(r: Req): Promise<Response> {
   const user = await currentUser(authOf(deps), r);
   if (!user) {
     if (request.method === 'GET') return redirect(`/login?${new URLSearchParams({ return: url.pathname + url.search })}`);
-    return page('Sign in', '<h1>Please sign in</h1><p><a href="/login?return=/admin">Sign in</a> and try again.</p>', 401);
+    return pleaseSignInPage();
   }
-  if (!user.isAdmin) return page('Admins only', '<h1>Admins only</h1><p><a href="/">Back to your apps</a></p>', 403);
+  if (!user.isAdmin) return adminsOnlyPage(user);
   if (request.method !== 'GET' && request.method !== 'HEAD' && !isSameOrigin(request, deps.env)) {
-    return page('Forbidden', '<h1>Forbidden</h1>', 403);
+    return forbiddenPage();
   }
   return handleAdmin(request, { env: deps.env, registry: deps.registry, now: deps.now }, user);
 }
@@ -242,7 +229,7 @@ async function admin(r: Req): Promise<Response> {
 export async function handleRequest(request: Request, deps: Deps): Promise<Response> {
   const path = new URL(request.url).pathname;
   if (path.startsWith('/api/auth/')) {
-    if (!PUBLIC_AUTH_PATHS.has(path)) return page('Not found', '<h1>Not found</h1>', 404);
+    if (!PUBLIC_AUTH_PATHS.has(path)) return notFoundPage();
     const res = await authOf(deps).handler(request);
     // Better Auth's own responses get the same headers as our pages (CSP, no framing, no caching).
     const out = new Response(res.body, res);
@@ -274,7 +261,7 @@ export async function handleRequest(request: Request, deps: Deps): Promise<Respo
   if (['/authorize', '/login', '/logout', '/'].includes(path)) {
     return new Response('Method not allowed', { status: 405, headers: SECURITY_HEADERS });
   }
-  return page('Not found', '<h1>Not found</h1>', 404);
+  return notFoundPage();
 }
 
 // ---------- RPC (gate only) ----------

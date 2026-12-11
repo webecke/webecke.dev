@@ -1,0 +1,95 @@
+/*
+ * account.webecke.dev styles: Tailwind v4 + shadcn's design tokens, in webecke.dev's
+ * colors (pine forest green and navy). Built to public/app.css by `npm run css`.
+ * Dark mode follows the device setting.
+ */
+@import "tailwindcss" source(none);
+@source "../";
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-spot: var(--spot);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@theme {
+  /* Brand colors, the same in light and dark. */
+  --color-navy: #13203a;
+  --color-navy-deep: #0b1426;
+  --color-pine: #1f5c45;
+  --color-pine-bright: #5faf88;
+}
+
+:root {
+  --radius: 0.75rem;
+  --background: #f6f7f4;
+  --foreground: #13203a;
+  --card: #ffffff;
+  --card-foreground: #13203a;
+  --primary: #1f5c45;
+  --primary-foreground: #ffffff;
+  --secondary: #e8eef6;
+  --secondary-foreground: #13203a;
+  --muted: #eef1ec;
+  --muted-foreground: #556072;
+  --accent: #e3efe7;
+  --accent-foreground: #1f5c45;
+  --destructive: #b42318;
+  --border: #dde2da;
+  --input: #cbd3c8;
+  --ring: #2a7556;
+  /* Behind Sherryl: a light spot in both modes, since he's drawn with dark outlines. */
+  --spot: #e3efe7;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0d1729;
+    --foreground: #e7ecf3;
+    --card: #13203a;
+    --card-foreground: #e7ecf3;
+    --primary: #5faf88;
+    --primary-foreground: #0b1426;
+    --secondary: #1c2d4d;
+    --secondary-foreground: #e7ecf3;
+    --muted: #172744;
+    --muted-foreground: #9aa8bd;
+    --accent: #1b3a33;
+    --accent-foreground: #a7d9bf;
+    --destructive: #f97066;
+    --border: #24365a;
+    --input: #2e436b;
+    --ring: #5faf88;
+    --spot: #dfe9e2;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    color-scheme: light dark;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}

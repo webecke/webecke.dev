@@ -6,6 +6,8 @@ export default defineConfig(async () => {
   const migrations = await readD1Migrations('migrations');
   const { privateJwk } = await generateSigningKey('test-key');
   return {
+    // JSX is set here, not borrowed from whatever tsconfig.json Vite finds.
+    esbuild: { jsx: 'automatic', jsxDev: false },
     plugins: [
       cloudflareTest({
         wrangler: { configPath: './wrangler.jsonc' },

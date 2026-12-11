@@ -8,8 +8,9 @@
     "./rpc": "./src/rpc-types.ts"
   },
   "scripts": {
-    "dev": "npm run registry && wrangler dev --port 8790 --local-upstream localhost:8790",
-    "deploy": "npm run registry && wrangler deploy",
+    "dev": "npm run registry && npm run css && wrangler dev --port 8790 --local-upstream localhost:8790",
+    "deploy": "npm run registry && npm run css && wrangler deploy",
+    "css": "tailwindcss -i src/ui/styles.css -o public/app.css --minify",
     "registry": "tsx ../../scripts/gen-registry.ts",
     "keygen": "tsx scripts/keygen.ts",
     "db:migrate:local": "wrangler d1 migrations apply webecke-account --local",
@@ -20,11 +21,21 @@
   "dependencies": {
     "@webecke/sdk": "*",
     "better-auth": "1.7.28",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "lucide-react": "1.90.0",
+    "react": "19.2.9",
+    "react-dom": "19.2.9",
+    "tailwind-merge": "3.7.3",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.9.2",
     "@cloudflare/workers-types": "5.20261124.2",
+    "@tailwindcss/cli": "4.3.5",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "tailwindcss": "4.3.5",
     "tsx": "4.23.15",
     "typescript": "5.9.3",
     "vitest": "4.1.12",
