@@ -342,7 +342,8 @@ On push to `main`:
      `script_name` pointing elsewhere, no `tail_consumers`, no dispatch namespaces;
    - the entry uses `webeckeApp`.
 
-   Plus tests for SDK, gate and account.
+   Plus tests for SDK, gate and account (`.github/workflows/test.yml` already runs the
+   typechecks and tests on every pull request and push to `main`).
 3. For each changed app: apply D1 migrations, then deploy (an SDK change redeploys all apps).
 4. If the registry changed: deploy Account, then Gate (apps must exist before the gate binds them).
 
