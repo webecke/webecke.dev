@@ -1,7 +1,9 @@
 /**
  * Makes a new Ed25519 signing key for the account service.
  *
- *   npm run keygen | npx wrangler secret put SIGNING_KEY
+ *   npm run -s keygen | npx wrangler secret put SIGNING_KEY
+ *
+ * (-s matters: without it npm prints its own header into the pipe.)
  *
  * Prints the private JWK (keep it secret). When rotating, keep publishing the
  * old public key via OLD_PUBLIC_KEYS for at least an hour, and publish the new
