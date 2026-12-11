@@ -271,8 +271,8 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   pages (same-origin check, so sibling `*.webecke.dev` sites can't post them).
   Changes reach apps when people's tokens renew (≤ 1 hour).
 - **Pages:** React + shadcn/ui components rendered to HTML on the server; no JavaScript
-  goes to browsers, and forms are plain HTML forms. Colors are pine forest green and
-  navy; Sherryl B Goat (the family mascot) appears on the pages. The stylesheet,
+  goes to browsers, and forms are plain HTML forms. Colors: forest green first, navy
+  as the accent; Sherryl B Goat (the family mascot) appears on the pages. The stylesheet,
   Sherryl's pictures and the favicon are Workers static assets (`public/`); the CSP
   allows only those (`style-src 'self'`, no inline styles or scripts).
 - RPC entrypoint `AccountRPC` (service binding only): `exchangeCode(code, app)`,

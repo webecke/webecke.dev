@@ -10,7 +10,7 @@ The design is in [`docs/platform-spec.md`](../../docs/platform-spec.md) ("Login 
 - `src/admin.tsx`, `src/admin-data.ts`: the admin page (`/admin`, admins only)
 - `src/pages.tsx`, `src/ui/`: the pages. React + [shadcn/ui](https://ui.shadcn.com)
   components rendered to HTML on the server; no JavaScript is sent to browsers.
-  Colors (pine green, navy) are shadcn's tokens in `src/ui/styles.css`.
+  Colors (forest green first, navy as the accent) are shadcn's tokens in `src/ui/styles.css`.
 - `public/`: the stylesheet (`npm run css` builds `app.css` from `src/ui/styles.css`;
   `dev` and `deploy` run it), Sherryl B Goat in `public/sherryl/`, and the favicon.
 - `migrations/`: D1 schema (Better Auth's tables + ours)

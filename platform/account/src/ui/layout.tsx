@@ -52,14 +52,14 @@ export function Shell({ title, user, wide, children }: { title: string; user?: S
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
-        <meta name="theme-color" content="#13203a" />
+        <meta name="theme-color" content="#1d4f3c" />
         <title>{`${title} · webecke.dev`}</title>
         <link rel="stylesheet" href="/app.css" />
         <link rel="icon" type="image/png" href="/favicon.png" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
       </head>
       <body className="flex min-h-svh flex-col">
-        <header className="bg-navy text-white">
+        <header className="bg-forest text-white">
           <div className={cn('mx-auto flex h-14 items-center gap-3 px-4', width)}>
             <a href="/" className="flex items-center gap-2.5 font-semibold tracking-tight">
               <img src="/favicon.png" alt="" width={32} height={32} className="size-8 rounded-lg ring-1 ring-white/15" />
@@ -73,12 +73,12 @@ export function Shell({ title, user, wide, children }: { title: string; user?: S
                     <span className="hidden sm:inline">Admin</span>
                   </ButtonLink>
                 ) : null}
-                <Avatar name={user.name || user.email} image={user.image} className="size-8 ring-2 ring-pine-bright/60" />
+                <Avatar name={user.name || user.email} image={user.image} className="size-8 ring-2 ring-white/30" />
                 <SignOutButton compact label="Sign out" variant="ghost" className="h-8 px-2.5 text-white hover:bg-white/10 hover:text-white" />
               </div>
             ) : null}
           </div>
-          <div className="from-pine via-pine-bright to-pine h-1 bg-gradient-to-r" />
+          <div className="from-navy via-pine-bright to-navy h-1 bg-gradient-to-r" />
         </header>
         <main className={cn('mx-auto w-full flex-1 px-4 py-8 sm:py-12', width)}>{children}</main>
         <footer className="text-muted-foreground px-4 pb-8 text-center text-xs">Sherryl B Goat keeps watch over webecke.dev</footer>

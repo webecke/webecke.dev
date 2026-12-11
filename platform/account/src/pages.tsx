@@ -252,7 +252,7 @@ export function homePage(opts: { user: ShellUser; apps: HomeApp[]; groups: strin
                     href={`${a.url}/`}
                     className="group bg-card hover:border-primary/50 flex items-center gap-3 rounded-xl border p-4 shadow-sm transition-colors"
                   >
-                    <span className="bg-navy dark:bg-pine flex size-10 shrink-0 items-center justify-center rounded-lg text-lg font-semibold text-white">
+                    <span className="bg-pine flex size-10 shrink-0 items-center justify-center rounded-lg text-lg font-semibold text-white">
                       {a.name.slice(0, 1).toUpperCase()}
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col">

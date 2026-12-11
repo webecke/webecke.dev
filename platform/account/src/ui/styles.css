@@ -1,6 +1,6 @@
 /*
  * account.webecke.dev styles: Tailwind v4 + shadcn's design tokens, in webecke.dev's
- * colors (pine forest green and navy). Built to public/app.css by `npm run css`.
+ * colors (forest green first, navy as the accent). Built to public/app.css by `npm run css`.
  * Dark mode follows the device setting.
  */
 @import "tailwindcss" source(none);
@@ -31,30 +31,32 @@
 }
 
 @theme {
-  /* Brand colors, the same in light and dark. */
-  --color-navy: #13203a;
-  --color-navy-deep: #0b1426;
+  /* Brand colors, the same in light and dark. Forest green leads; navy is the accent. */
+  --color-forest: #1d4f3c;
   --color-pine: #1f5c45;
   --color-pine-bright: #5faf88;
+  --color-navy: #13203a;
+  --color-navy-deep: #0b1426;
 }
 
 :root {
   --radius: 0.75rem;
-  --background: #f6f7f4;
-  --foreground: #13203a;
+  --background: #f5f7f4;
+  --foreground: #14251d;
   --card: #ffffff;
-  --card-foreground: #13203a;
+  --card-foreground: #14251d;
   --primary: #1f5c45;
   --primary-foreground: #ffffff;
+  /* Navy, as the accent. */
   --secondary: #e8eef6;
   --secondary-foreground: #13203a;
-  --muted: #eef1ec;
-  --muted-foreground: #556072;
+  --muted: #edf2ee;
+  --muted-foreground: #53655b;
   --accent: #e3efe7;
   --accent-foreground: #1f5c45;
   --destructive: #b42318;
-  --border: #dde2da;
-  --input: #cbd3c8;
+  --border: #dbe3dc;
+  --input: #c8d4cb;
   --ring: #2a7556;
   /* Behind Sherryl: a light spot in both modes, since he's drawn with dark outlines. */
   --spot: #e3efe7;
@@ -62,21 +64,21 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0d1729;
-    --foreground: #e7ecf3;
-    --card: #13203a;
-    --card-foreground: #e7ecf3;
+    --background: #0b1913;
+    --foreground: #e6efe9;
+    --card: #11251c;
+    --card-foreground: #e6efe9;
     --primary: #5faf88;
-    --primary-foreground: #0b1426;
+    --primary-foreground: #0b1913;
     --secondary: #1c2d4d;
     --secondary-foreground: #e7ecf3;
-    --muted: #172744;
-    --muted-foreground: #9aa8bd;
-    --accent: #1b3a33;
+    --muted: #142b21;
+    --muted-foreground: #97ab9f;
+    --accent: #1b3a2d;
     --accent-foreground: #a7d9bf;
     --destructive: #f97066;
-    --border: #24365a;
-    --input: #2e436b;
+    --border: #223f31;
+    --input: #2b4d3c;
     --ring: #5faf88;
     --spot: #dfe9e2;
   }
