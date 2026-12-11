@@ -12,6 +12,10 @@ export default defineConfig(async () => {
         miniflare: {
           bindings: {
             TEST_MIGRATIONS: migrations,
+            // Pinned so a local .dev.vars (which wrangler also loads) can't change them.
+            ACCOUNT_ORIGIN: 'https://account.webecke.dev',
+            APP_URL_TEMPLATE: 'https://{slug}.webecke.dev',
+            HINT_COOKIE_DOMAIN: 'webecke.dev',
             BETTER_AUTH_SECRET: 'test-secret-test-secret-test-secret-123',
             GOOGLE_CLIENT_ID: 'test-client-id.apps.googleusercontent.com',
             GOOGLE_CLIENT_SECRET: 'test-client-secret',
