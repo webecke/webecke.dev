@@ -5,6 +5,7 @@
 import type { AppConfig, WebeckeUser } from '@webecke/sdk';
 import { canAccess, isPublicApp, safeReturnPath } from '@webecke/sdk/access';
 import { TOKEN_TTL_SECONDS, signUserToken } from '@webecke/sdk/token';
+import { handleAdmin } from './admin';
 import { createAuth, PUBLIC_AUTH_PATHS, SESSION_DAYS, type Auth } from './auth';
 import { cleanupTickets, consumeTicket, createTicket, loadSubject, loadUser, type AccountUser } from './data';
 import { appUrl, type Env } from './env';
@@ -211,20 +212,42 @@ async function home(r: Req): Promise<Response> {
     ? `<ul>${apps.map((a) => `<li><a href="${esc(appUrl(env, a.slug))}/">${esc(appName(a))}</a></li>`).join('')}</ul>`
     : '<p>No apps yet.</p>';
   const avatar = user.image && user.image.startsWith('https://') ? `<img src="${esc(user.image)}" alt="">` : '';
+  const groups = subject.groups.length ? `<p>Groups: ${esc(subject.groups.join(', '))}</p>` : '';
+  const adminLink = user.isAdmin ? '<p class="links"><a class="btn secondary" href="/admin">Admin</a></p>' : '';
   return page(
     'Your apps',
     `<div class="who">${avatar}<div><h1>${esc(user.name || user.email)}</h1><p>${esc(user.email)}</p></div></div>
-     <div class="card"><h2>Your apps</h2>${list}</div>${signOutForm()}`,
+     <div class="card"><h2>Your apps</h2>${list}${groups}</div>${adminLink}${signOutForm()}`,
     200,
     { 'set-cookie': hintCookie(env, true) ?? '' },
   );
+}
+
+/** /admin and below: signed-in admins only; changes only from our own pages. */
+async function admin(r: Req): Promise<Response> {
+  const { request, deps } = r;
+  const url = new URL(request.url);
+  const user = await currentUser(authOf(deps), r);
+  if (!user) {
+    if (request.method === 'GET') return redirect(`/login?${new URLSearchParams({ return: url.pathname + url.search })}`);
+    return page('Sign in', '<h1>Please sign in</h1><p><a href="/login?return=/admin">Sign in</a> and try again.</p>', 401);
+  }
+  if (!user.isAdmin) return page('Admins only', '<h1>Admins only</h1><p><a href="/">Back to your apps</a></p>', 403);
+  if (request.method !== 'GET' && request.method !== 'HEAD' && !isSameOrigin(request, deps.env)) {
+    return page('Forbidden', '<h1>Forbidden</h1>', 403);
+  }
+  return handleAdmin(request, { env: deps.env, registry: deps.registry, now: deps.now }, user);
 }
 
 export async function handleRequest(request: Request, deps: Deps): Promise<Response> {
   const path = new URL(request.url).pathname;
   if (path.startsWith('/api/auth/')) {
     if (!PUBLIC_AUTH_PATHS.has(path)) return page('Not found', '<h1>Not found</h1>', 404);
-    return authOf(deps).handler(request);
+    const res = await authOf(deps).handler(request);
+    // Better Auth's own responses get the same headers as our pages (CSP, no framing, no caching).
+    const out = new Response(res.body, res);
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!out.headers.has(k)) out.headers.set(k, v);
+    return out;
   }
   if (path === '/.well-known/jwks.json') {
     return json(publicJwks(deps.env), { 'cache-control': 'public, max-age=300', 'access-control-allow-origin': '*' });
@@ -235,6 +258,7 @@ export async function handleRequest(request: Request, deps: Deps): Promise<Respo
     : path === '/login' && method === 'GET' ? login
     : path === '/logout' && (method === 'GET' || method === 'POST') ? logout
     : path === '/' && method === 'GET' ? home
+    : path === '/admin' || path.startsWith('/admin/') ? admin
     : null;
   if (route) {
     const r: Req = { request, deps, cookies: [] };

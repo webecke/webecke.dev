@@ -7,6 +7,7 @@ The design is in [`docs/platform-spec.md`](../../docs/platform-spec.md) ("Login 
 - `src/app.ts`: `/authorize`, `/login`, `/logout`, `/`, JWKS, and the RPC methods
 - `src/auth.ts`: Better Auth config (Google, D1, sign-up hooks)
 - `src/data.ts`: groups, grants, and one-time tickets in D1
+- `src/admin.ts`, `src/admin-data.ts`: the admin page (`/admin`, admins only)
 - `migrations/`: D1 schema (Better Auth's tables + ours)
 
 ## Develop
@@ -17,6 +18,10 @@ npm run db:migrate:local
 npm run dev                       # http://localhost:8790
 npm test                          # runs in workerd with a fresh D1 per run
 ```
+
+`npm run dev` passes `--local-upstream localhost:8790`: without it, `wrangler dev` rewrites
+the `Origin` header to the custom domain (`account.webecke.dev`), and every form POST
+(sign out, admin changes) fails the same-origin check with a 403.
 
 Google sign-in locally needs a Google OAuth client with redirect URI
 `http://localhost:8790/api/auth/callback/google`.
@@ -48,6 +53,7 @@ with it, and the old one must stay published until its tokens expire.
 
 ## Notes
 
-- `ADMIN_EMAILS` only counts at someone's first sign-in.
+- `ADMIN_EMAILS` only counts at someone's first sign-in. After that, manage admins,
+  groups and grants at `/admin`.
 - Only Better Auth's Google callback and error routes are reachable over HTTP.
 - Session and OAuth-state cookies are `__Host-account.*` over https.
