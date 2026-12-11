@@ -1,0 +1,287 @@
+import { env, exports } from 'cloudflare:workers';
+import { describe, expect, it } from 'vitest';
+import { localKeys, verifyUserToken } from '@webecke/sdk/token';
+import { createLogoutTicket, exchangeCode } from '../src/app';
+import { consumeTicket, createTicket } from '../src/data';
+import { publicJwks } from '../src/keys';
+import { call, deps, location, ORIGIN, setCookies, signedInUser, STATE } from './helpers';
+
+const authorizePath = (app: string, extra: Record<string, string> = {}) =>
+  `/authorize?${new URLSearchParams({ app, state: STATE, ...extra })}`;
+
+async function codeFor(cookie: string, app: string): Promise<string> {
+  const res = await call(authorizePath(app), { cookie });
+  expect(res.status).toBe(302);
+  const loc = location(res);
+  const code = loc.searchParams.get('code');
+  if (!code) throw new Error(`no code: ${loc}`);
+  return code;
+}
+
+describe('GET /authorize', () => {
+  it('rejects unknown apps, bad state, and bad prompt values', async () => {
+    expect((await call(authorizePath('nope'))).status).toBe(400);
+    expect((await call('/authorize?app=recipes&state=short')).status).toBe(400);
+    expect((await call('/authorize?app=recipes')).status).toBe(400);
+    expect((await call(authorizePath('recipes', { prompt: 'login' }))).status).toBe(400);
+  });
+
+  it('sends a signed-out person to Google, then back to /authorize', async () => {
+    const res = await call(authorizePath('recipes'));
+    expect(res.status).toBe(302);
+    const google = location(res);
+    expect(google.origin).toBe('https://accounts.google.com');
+    expect(google.searchParams.get('client_id')).toBe(env.GOOGLE_CLIENT_ID);
+    expect(google.searchParams.get('redirect_uri')).toBe(`${ORIGIN}/api/auth/callback/google`);
+    // Better Auth's OAuth state cookie comes along.
+    expect(setCookies(res).some((c) => /state/i.test(c))).toBe(true);
+  });
+
+  it('with prompt=none and no session, returns login_required to the app without going to Google', async () => {
+    const res = await call(authorizePath('blog', { prompt: 'none' }));
+    const loc = location(res);
+    expect(loc.origin).toBe('https://blog.webecke.dev');
+    expect(loc.pathname).toBe('/_webecke/callback');
+    expect(loc.searchParams.get('error')).toBe('login_required');
+    expect(loc.searchParams.get('state')).toBe(STATE);
+    expect(loc.searchParams.get('code')).toBeNull();
+    // Clears the stale signed-in hint.
+    expect(setCookies(res).some((c) => c.startsWith('webecke_signed_in=;') && c.includes('Max-Age=0'))).toBe(true);
+  });
+
+  it('gives a family member a one-time code for a family app', async () => {
+    const { cookie } = await signedInUser({ groups: ['family'] });
+    const res = await call(authorizePath('recipes'), { cookie });
+    const loc = location(res);
+    expect(loc.origin).toBe('https://recipes.webecke.dev');
+    expect(loc.pathname).toBe('/_webecke/callback');
+    expect(loc.searchParams.get('state')).toBe(STATE);
+    expect(loc.searchParams.get('code')).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const hint = setCookies(res).find((c) => c.startsWith('webecke_signed_in=1'));
+    expect(hint).toContain('Domain=webecke.dev');
+    expect(hint).toContain('HttpOnly');
+    expect(hint).toContain('Secure');
+  });
+
+  it('shows a no-access page (not a code) to someone outside the app’s groups', async () => {
+    const { cookie } = await signedInUser({ groups: ['friends'] });
+    const res = await call(authorizePath('recipes'), { cookie });
+    expect(res.status).toBe(403);
+    expect(res.headers.get('location')).toBeNull();
+    const html = await res.text();
+    expect(html).toContain('access to Recipes');
+    expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+  });
+
+  it('with prompt=none and no access, returns access_denied', async () => {
+    const { cookie } = await signedInUser();
+    const res = await call(authorizePath('recipes', { prompt: 'none' }), { cookie });
+    expect(location(res).searchParams.get('error')).toBe('access_denied');
+  });
+
+  it('lets anyone signed in into public apps, friends into friends apps, and grants into anything', async () => {
+    const nobody = await signedInUser();
+    expect(location(await call(authorizePath('blog'), { cookie: nobody.cookie })).searchParams.get('code')).toBeTruthy();
+    const friend = await signedInUser({ groups: ['friends'] });
+    expect(location(await call(authorizePath('board'), { cookie: friend.cookie })).searchParams.get('code')).toBeTruthy();
+    const granted = await signedInUser({ grants: [{ app: 'secret' }] });
+    expect(location(await call(authorizePath('secret'), { cookie: granted.cookie })).searchParams.get('code')).toBeTruthy();
+    expect((await call(authorizePath('secret'), { cookie: friend.cookie })).status).toBe(403);
+  });
+
+  it('ignores a forged session cookie', async () => {
+    const { cookieName } = await signedInUser({ groups: ['family'] });
+    const res = await call(authorizePath('recipes', { prompt: 'none' }), { cookie: `${cookieName}=forged.c2lnbmF0dXJl` });
+    expect(location(res).searchParams.get('error')).toBe('login_required');
+  });
+});
+
+describe('exchangeCode (gate RPC)', () => {
+  it('swaps a code for a token the SDK accepts, once', async () => {
+    const { user, cookie } = await signedInUser({ groups: ['family'] });
+    const code = await codeFor(cookie, 'recipes');
+    const result = await exchangeCode(deps(), code, 'recipes');
+    expect(result).not.toBeNull();
+    expect(result!.user).toMatchObject({ id: user.id, email: user.email, groups: ['family'], role: 'member' });
+
+    const verified = await verifyUserToken(result!.token, { issuer: ORIGIN, audience: 'recipes', keys: localKeys(publicJwks(env)) });
+    expect(verified).toEqual({ ok: true, user: result!.user, expiresAt: result!.expiresAt });
+    expect(result!.expiresAt - Math.floor(Date.now() / 1000)).toBeGreaterThan(3500);
+
+    expect(await exchangeCode(deps(), code, 'recipes')).toBeNull();
+  });
+
+  it('refuses a code for a different app', async () => {
+    const { cookie } = await signedInUser({ groups: ['family'] });
+    const code = await codeFor(cookie, 'recipes');
+    expect(await exchangeCode(deps(), code, 'board')).toBeNull();
+    // ...and a failed attempt for the wrong app doesn't burn it.
+    expect(await exchangeCode(deps(), code, 'recipes')).not.toBeNull();
+  });
+
+  it('refuses expired codes', async () => {
+    const { cookie } = await signedInUser({ groups: ['family'] });
+    const code = await codeFor(cookie, 'recipes');
+    expect(await exchangeCode(deps({ now: () => Date.now() + 61_000 }), code, 'recipes')).toBeNull();
+  });
+
+  it('refuses if access was removed after the code was issued', async () => {
+    const { user, cookie } = await signedInUser({ groups: ['family'] });
+    const code = await codeFor(cookie, 'recipes');
+    await env.DB.prepare('delete from "user_groups" where "userId" = ?').bind(user.id).run();
+    expect(await exchangeCode(deps(), code, 'recipes')).toBeNull();
+  });
+
+  it('rejects junk input without throwing', async () => {
+    for (const [c, a] of [[undefined, 'recipes'], ['x', 'recipes'], ['a'.repeat(43), 'recipes'], ['a'.repeat(43), 'nope'], [{}, []]]) {
+      expect(await exchangeCode(deps(), c, a)).toBeNull();
+    }
+  });
+
+  it('makes admins admin everywhere, and app-admin grants admin for that app only', async () => {
+    const admin = await signedInUser({ email: 'admin@example.com' });
+    const a = await exchangeCode(deps(), await codeFor(admin.cookie, 'recipes'), 'recipes');
+    expect(a!.user.role).toBe('admin');
+    // ADMIN_EMAILS sign-ups land in family automatically.
+    expect(a!.user.groups).toEqual(['family']);
+
+    const appAdmin = await signedInUser({ groups: ['family'], grants: [{ app: 'board', role: 'admin' }] });
+    expect((await exchangeCode(deps(), await codeFor(appAdmin.cookie, 'board'), 'board'))!.user.role).toBe('admin');
+    expect((await exchangeCode(deps(), await codeFor(appAdmin.cookie, 'recipes'), 'recipes'))!.user.role).toBe('member');
+  });
+});
+
+describe('sign-up', () => {
+  it('applies group memberships added by email before the first sign-in', async () => {
+    await env.DB.prepare('insert into "pending_memberships" ("email", "groupName") values (?, ?), (?, ?)')
+      .bind('cousin@example.com', 'family', 'cousin@example.com', 'friends')
+      .run();
+    const { user } = await signedInUser({ email: 'Cousin@Example.com' });
+    const groups = await env.DB.prepare('select "groupName" from "user_groups" where "userId" = ? order by 1').bind(user.id).all();
+    expect(groups.results.map((r) => r.groupName)).toEqual(['family', 'friends']);
+    const left = await env.DB.prepare('select count(*) as n from "pending_memberships" where "email" = ?').bind('cousin@example.com').first();
+    expect(left!.n).toBe(0);
+    expect(user.email).toBe('cousin@example.com');
+  });
+
+  it('does not keep Google tokens', async () => {
+    const { user } = await signedInUser();
+    const row = await env.DB.prepare('select "accessToken", "refreshToken", "idToken" from "account" where "userId" = ?').bind(user.id).first();
+    expect(row).toEqual({ accessToken: null, refreshToken: null, idToken: null });
+  });
+
+  it('gives new accounts no groups', async () => {
+    const { user } = await signedInUser();
+    const groups = await env.DB.prepare('select count(*) as n from "user_groups" where "userId" = ?').bind(user.id).first();
+    expect(groups!.n).toBe(0);
+  });
+});
+
+describe('logout', () => {
+  it('a gate logout ticket ends the session and returns to the app', async () => {
+    const { cookie, session } = await signedInUser({ groups: ['family'] });
+    const ticket = await createLogoutTicket(deps(), 'recipes', '/list?x=1');
+    expect(ticket).toBeTruthy();
+    const res = await call(`/logout?ticket=${ticket}`, { cookie });
+    expect(res.status).toBe(302);
+    expect(location(res).href).toBe('https://recipes.webecke.dev/list?x=1');
+    const cookies = setCookies(res);
+    expect(cookies.some((c) => c.startsWith('webecke_signed_in=;'))).toBe(true);
+    const row = await env.DB.prepare('select count(*) as n from "session" where "token" = ?').bind(session.token).first();
+    expect(row!.n).toBe(0);
+    // Single use: a replay just shows the confirm page.
+    const again = await call(`/logout?ticket=${ticket}`, { cookie });
+    expect(again.status).toBe(200);
+  });
+
+  it('logout tickets sanitize the return path', async () => {
+    const ticket = await createLogoutTicket(deps(), 'recipes', '//evil.example/x');
+    const res = await call(`/logout?ticket=${ticket}`);
+    expect(location(res).href).toBe('https://recipes.webecke.dev/');
+    expect(await createLogoutTicket(deps(), 'nope', '/')).toBeNull();
+  });
+
+  it('GET /logout without a ticket only shows a confirm page', async () => {
+    const { cookie, session } = await signedInUser();
+    const res = await call('/logout', { cookie });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('method="post"');
+    const row = await env.DB.prepare('select count(*) as n from "session" where "token" = ?').bind(session.token).first();
+    expect(row!.n).toBe(1);
+  });
+
+  it('POST /logout works same-origin and is refused cross-site', async () => {
+    const { cookie, session } = await signedInUser();
+    const cross = await call('/logout', { method: 'POST', cookie, headers: { origin: 'https://evil.example' } });
+    expect(cross.status).toBe(403);
+    const noOrigin = await call('/logout', { method: 'POST', cookie, headers: { 'sec-fetch-site': 'cross-site' } });
+    expect(noOrigin.status).toBe(403);
+    const sub = await call('/logout', { method: 'POST', cookie, headers: { origin: 'https://recipes.webecke.dev' } });
+    expect(sub.status).toBe(403);
+    const ok = await call('/logout', { method: 'POST', cookie, headers: { origin: ORIGIN } });
+    expect(ok.status).toBe(303);
+    const row = await env.DB.prepare('select count(*) as n from "session" where "token" = ?').bind(session.token).first();
+    expect(row!.n).toBe(0);
+  });
+});
+
+describe('tickets', () => {
+  it('are stored hashed and used once, even under concurrency', async () => {
+    const value = await createTicket(env.DB, { kind: 'code', app: 'recipes', userId: 'u', ttlMs: 60_000 });
+    const stored = await env.DB.prepare('select "hash" from "auth_tickets" where "hash" = ?').bind(value).first();
+    expect(stored).toBeNull();
+    const results = await Promise.all(Array.from({ length: 10 }, () => consumeTicket(env.DB, 'code', value, 'recipes')));
+    expect(results.filter(Boolean)).toHaveLength(1);
+  });
+
+  it('a logout ticket is not a login code', async () => {
+    const value = await createTicket(env.DB, { kind: 'logout', app: 'recipes', ttlMs: 60_000 });
+    expect(await consumeTicket(env.DB, 'code', value, 'recipes')).toBeNull();
+  });
+});
+
+describe('pages', () => {
+  it('home lists only the apps you can open', async () => {
+    const { cookie } = await signedInUser({ groups: ['friends'] });
+    const html = await (await call('/', { cookie })).text();
+    expect(html).toContain('https://board.webecke.dev/');
+    expect(html).toContain('https://blog.webecke.dev/');
+    expect(html).not.toContain('recipes.webecke.dev');
+    expect(html).not.toContain('secret.webecke.dev');
+  });
+
+  it('home escapes names', async () => {
+    const { user, cookie } = await signedInUser();
+    await env.DB.prepare('update "user" set "name" = ? where "id" = ?').bind('<script>alert(1)</script>', user.id).run();
+    const html = await (await call('/', { cookie })).text();
+    expect(html).not.toContain('<script>alert');
+    expect(html).toContain('&lt;script&gt;');
+  });
+
+  it('/login only returns to paths on this site', async () => {
+    const { cookie } = await signedInUser();
+    expect(location(await call('/login?return=//evil.example', { cookie })).href).toBe(`${ORIGIN}/`);
+    expect(location(await call('/login?return=/x', { cookie })).href).toBe(`${ORIGIN}/x`);
+  });
+
+  it('unknown paths 404 and wrong methods 405', async () => {
+    expect((await call('/nope')).status).toBe(404);
+    expect((await call('/authorize', { method: 'POST' })).status).toBe(405);
+  });
+});
+
+describe('the deployed Worker', () => {
+  it('publishes only public keys', async () => {
+    const res = await (exports as unknown as { default: Fetcher }).default.fetch(`${ORIGIN}/.well-known/jwks.json`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { keys: Record<string, unknown>[] };
+    expect(body.keys).toHaveLength(1);
+    expect(body.keys[0]).toMatchObject({ kty: 'OKP', crv: 'Ed25519', kid: 'test-key', alg: 'Ed25519', use: 'sig' });
+    expect(body.keys[0]).not.toHaveProperty('d');
+  });
+
+  it('exposes the RPC entrypoint', async () => {
+    const rpc = (exports as unknown as { AccountRPC: { exchangeCode(c: string, a: string): Promise<unknown> } }).AccountRPC;
+    expect(await rpc.exchangeCode('a'.repeat(43), 'nope')).toBeNull();
+  });
+});

@@ -1,0 +1,11 @@
+# Copy to .dev.vars for `npm run dev`. Never commit .dev.vars.
+BETTER_AUTH_SECRET=change-me-to-a-long-random-string-at-least-32-chars
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+# npm run keygen
+SIGNING_KEY=
+# For local testing against apps on localhost:
+ACCOUNT_ORIGIN=http://localhost:8790
+APP_URL_TEMPLATE=http://{slug}.localhost:8788
+HINT_COOKIE_DOMAIN=
+ADMIN_EMAILS=you@example.com

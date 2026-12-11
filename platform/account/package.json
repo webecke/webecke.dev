@@ -1,0 +1,33 @@
+{
+  "name": "@webecke/account",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "account.webecke.dev: Google login, users, groups, and user tokens for webecke.dev apps. See docs/platform-spec.md.",
+  "exports": {
+    "./rpc": "./src/rpc-types.ts"
+  },
+  "scripts": {
+    "dev": "npm run registry && wrangler dev",
+    "deploy": "npm run registry && wrangler deploy",
+    "registry": "tsx ../../scripts/gen-registry.ts",
+    "keygen": "tsx scripts/keygen.ts",
+    "db:migrate:local": "wrangler d1 migrations apply webecke-account --local",
+    "db:migrate:remote": "wrangler d1 migrations apply webecke-account --remote",
+    "test": "npm run registry && vitest run",
+    "typecheck": "npm run registry && tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@webecke/sdk": "*",
+    "better-auth": "1.7.28",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.9.2",
+    "@cloudflare/workers-types": "5.20261124.2",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12",
+    "wrangler": "4.168.0"
+  }
+}
