@@ -1,0 +1,31 @@
+// account.webecke.dev. Secrets (wrangler secret put …): BETTER_AUTH_SECRET,
+// GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SIGNING_KEY (npm run keygen).
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "webecke-account",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-20",
+  // Better Auth needs AsyncLocalStorage.
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "account.webecke.dev", "custom_domain": true }],
+  "vars": {
+    "ACCOUNT_ORIGIN": "https://account.webecke.dev",
+    "APP_URL_TEMPLATE": "https://{slug}.webecke.dev",
+    "HINT_COOKIE_DOMAIN": "webecke.dev",
+    "ADMIN_EMAILS": "",
+    // Turns on Better Auth's production behavior (rate limits, error redirects).
+    "NODE_ENV": "production"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "webecke-account",
+      // Set after `wrangler d1 create webecke-account` (one-time setup).
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "observability": { "enabled": true }
+}
