@@ -278,8 +278,8 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   + `groups` (seeded `family`, `friends`), `user_groups`, `pending_memberships`,
   `grants`, `auth_tickets` (login codes and logout tickets, stored as SHA-256 hashes).
 - Secrets: `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
-  `SIGNING_KEY` (private Ed25519 JWK from `npm run keygen`); optional `OLD_PUBLIC_KEYS`
-  during a rotation. Needs `nodejs_compat` (Better Auth uses `AsyncLocalStorage`).
+  `SIGNING_KEY` (private Ed25519 JWK from `npm run -s keygen`), `ADMIN_EMAILS` (a secret,
+  not a var, so nobody's email is in git); optional `OLD_PUBLIC_KEYS` during a rotation. Needs `nodejs_compat` (Better Auth uses `AsyncLocalStorage`).
 
 ## SDK (`@webecke/sdk`)
 

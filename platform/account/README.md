@@ -29,16 +29,17 @@ Google sign-in locally needs a Google OAuth client with redirect URI
 ## Deploy (one-time setup)
 
 ```bash
-npx wrangler d1 create webecke-account     # put the id in wrangler.jsonc
+npx wrangler d1 create webecke-account     # put the id in wrangler.jsonc (answer "no" to adding it)
 npm run db:migrate:remote
-npx wrangler secret put BETTER_AUTH_SECRET  # long random string
+openssl rand -base64 48 | npx wrangler secret put BETTER_AUTH_SECRET
 npx wrangler secret put GOOGLE_CLIENT_ID
 npx wrangler secret put GOOGLE_CLIENT_SECRET
-npm run keygen | npx wrangler secret put SIGNING_KEY
+npm run -s keygen | npx wrangler secret put SIGNING_KEY   # -s: npm's own output would corrupt the key
+npx wrangler secret put ADMIN_EMAILS        # comma-separated; set before the first sign-in
 npm run deploy
 ```
 
-Set `ADMIN_EMAILS` in `wrangler.jsonc` (or as a secret) before the first sign-in.
+`ADMIN_EMAILS` is a secret rather than a var so nobody's email ends up in git.
 The Google OAuth client needs redirect URI `https://account.webecke.dev/api/auth/callback/google`.
 
 ## Rotating the signing key

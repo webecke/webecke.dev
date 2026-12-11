@@ -1,5 +1,6 @@
 // account.webecke.dev. Secrets (wrangler secret put …): BETTER_AUTH_SECRET,
-// GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SIGNING_KEY (npm run keygen).
+// GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SIGNING_KEY (npm run -s keygen), and
+// ADMIN_EMAILS (a secret so nobody's email ends up in git).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "webecke-account",
@@ -14,7 +15,6 @@
     "ACCOUNT_ORIGIN": "https://account.webecke.dev",
     "APP_URL_TEMPLATE": "https://{slug}.webecke.dev",
     "HINT_COOKIE_DOMAIN": "webecke.dev",
-    "ADMIN_EMAILS": "",
     // Turns on Better Auth's production behavior (rate limits, error redirects).
     "NODE_ENV": "production"
   },
@@ -22,8 +22,8 @@
     {
       "binding": "DB",
       "database_name": "webecke-account",
-      // Set after `wrangler d1 create webecke-account` (one-time setup).
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // Created with `wrangler d1 create webecke-account` (not a secret).
+      "database_id": "eea558a9-bfd6-4eee-82d5-7bfd901bf6ef",
       "migrations_dir": "migrations"
     }
   ],
