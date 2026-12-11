@@ -125,8 +125,10 @@ describe('admin overview', () => {
     const html = await res.text();
     expect(html).toContain(`href="/admin/people/${user.id}"`);
     expect(html).toContain(user.email);
-    expect(html).toContain('<th class="c">family</th>');
-    expect(html).toContain('<th class="c">friends</th>');
+    expect(html).toMatch(/<th[^>]*>family<\/th>/);
+    expect(html).toMatch(/<th[^>]*>friends<\/th>/);
+    expect(html).toContain(`data-person="${user.id}"`);
+    expect(html).toContain('data-in-group="friends"');
     expect(html).toContain('secret (admin)');
     expect(html).toContain('later@example.com');
     // Apps, with their access.
@@ -151,9 +153,12 @@ describe('admin overview', () => {
 
   it('only shows known messages', async () => {
     const { cookie } = await adminUser();
-    expect(await (await call('/admin?done=group-created', { cookie })).text()).toContain('Group created.');
+    const ok = await (await call('/admin?done=group-created', { cookie })).text();
+    expect(ok).toContain('Group created.');
+    expect(ok).toContain('data-flash="ok"');
+    expect(await (await call('/admin?done=bad-email', { cookie })).text()).toContain('data-flash="error"');
     const html = await (await call('/admin?done=%3Cscript%3E', { cookie })).text();
-    expect(html).not.toContain('class="flash');
+    expect(html).not.toContain('data-flash');
     expect(html).not.toContain('<script>');
   });
 
@@ -206,9 +211,11 @@ describe('changing someone’s groups', () => {
     const { cookie } = await adminUser();
     const { user } = await signedInUser({ groups: ['friends'] });
     const html = await (await call(`/admin/people/${user.id}`, { cookie })).text();
-    expect(html).toContain('value="friends" checked');
-    expect(html).toContain('<input type="hidden" name="shown" value="family">');
-    expect(html).toMatch(/value="family">/);
+    const box = (g: string) => new RegExp(`<input[^>]*name="group"[^>]*value="${g}"[^>]*>`).exec(html)?.[0] ?? '';
+    expect(box('friends')).toContain('checked=""');
+    expect(box('family')).not.toBe('');
+    expect(box('family')).not.toContain('checked');
+    expect(html).toContain('<input type="hidden" name="shown" value="family"/>');
   });
 });
 
@@ -434,10 +441,10 @@ describe('your apps', () => {
     const person = await signedInUser({ groups: ['friends'] });
     const adminHome = await (await call('/', { cookie: admin.cookie })).text();
     expect(adminHome).toContain('href="/admin"');
-    expect(adminHome).toContain('Groups: family');
+    expect(adminHome).toContain('data-groups="family"');
     const personHome = await (await call('/', { cookie: person.cookie })).text();
     expect(personHome).not.toContain('href="/admin"');
-    expect(personHome).toContain('Groups: friends');
+    expect(personHome).toContain('data-groups="friends"');
     expect(personHome).toContain('Board games');
     expect(personHome).not.toContain('Recipes');
   });

@@ -7,3 +7,4 @@ build/
 .DS_Store
 platform/registry.json
 platform/gate/wrangler.jsonc
+platform/account/public/app.css

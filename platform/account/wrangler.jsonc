@@ -11,6 +11,9 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "account.webecke.dev", "custom_domain": true }],
+  // Stylesheet, Sherryl's pictures and the favicon. Served before the Worker runs,
+  // only for paths that are files here; everything else goes to the Worker.
+  "assets": { "directory": "./public" },
   "vars": {
     "ACCOUNT_ORIGIN": "https://account.webecke.dev",
     "APP_URL_TEMPLATE": "https://{slug}.webecke.dev",

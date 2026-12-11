@@ -285,3 +285,18 @@ describe('the deployed Worker', () => {
     expect(await rpc.exchangeCode('a'.repeat(43), 'nope')).toBeNull();
   });
 });
+
+describe('pages', () => {
+  it('load only our own stylesheet and pictures (no inline styles or scripts)', async () => {
+    const res = await call('/');
+    const csp = res.headers.get('content-security-policy') ?? '';
+    expect(csp).toContain("style-src 'self'");
+    expect(csp).not.toContain('unsafe-inline');
+    expect(csp).toContain("default-src 'none'");
+    const html = await res.text();
+    expect(html.startsWith('<!doctype html>')).toBe(true);
+    expect(html).toContain('<link rel="stylesheet" href="/app.css"/>');
+    expect(html).toContain('/sherryl/waving.webp');
+    expect(html).not.toMatch(/<script|style="/);
+  });
+});
