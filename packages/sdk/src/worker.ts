@@ -1,0 +1,183 @@
+/**
+ * Server side of the SDK: wrap an app's Worker so it gets the signed-in user.
+ *
+ *   import { webeckeApp } from '@webecke/sdk/worker';
+ *   import app from '../app.json';
+ *
+ *   export default webeckeApp({
+ *     app,
+ *     async fetch(request, env, { user }) { ... },
+ *   });
+ */
+import { isPublicApp, isPublicPath, safeReturnPath, validateAppConfig } from './access';
+import { checkIssuer, remoteKeys, verifyUserToken, type KeySource } from './token';
+import { RESERVED_PATH_PREFIX, USER_HEADER, type AppConfig, type WebeckeUser } from './types';
+
+export const DEFAULT_ACCOUNT_URL = 'https://account.webecke.dev';
+
+/** Variables the SDK reads from the app's Worker env. */
+export interface WebeckeEnv {
+  /** The account service's origin. Defaults to https://account.webecke.dev. */
+  WEBECKE_ACCOUNT_URL?: string;
+  /**
+   * Local development only (put it in .dev.vars, never in wrangler config).
+   * A JSON object with any WebeckeUser fields, or just an email address.
+   * Only honoured when the request is for localhost.
+   */
+  WEBECKE_DEV_USER?: string;
+}
+
+export interface WebeckeContext {
+  /** The signed-in person, or null on a public app/page when nobody is signed in. */
+  user: WebeckeUser | null;
+  ctx: ExecutionContext;
+}
+
+export interface WebeckeAppOptions<E> {
+  /** The app's app.json. */
+  app: AppConfig;
+  fetch(request: Request, env: E, context: WebeckeContext): Response | Promise<Response>;
+  /** For tests: where to get the account service's public keys. */
+  keys?: KeySource;
+}
+
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+const DEV_ANON_COOKIE = 'webecke_dev_signed_out';
+
+function isLocalRequest(request: Request): boolean {
+  return LOCAL_HOSTS.has(new URL(request.url).hostname);
+}
+
+/**
+ * A request another website made to your local dev server (the browser sends
+ * these too). Dev mode treats them as anonymous so a random page can't act as
+ * your dev user.
+ */
+function isCrossSite(request: Request): boolean {
+  const site = request.headers.get('sec-fetch-site');
+  if (site === 'cross-site' || site === 'same-site') return true;
+  const origin = request.headers.get('origin');
+  if (!origin || origin === 'null') return origin === 'null';
+  try {
+    return !LOCAL_HOSTS.has(new URL(origin).hostname);
+  } catch {
+    return true;
+  }
+}
+
+/** The dev user from WEBECKE_DEV_USER, if dev mode applies to this request. */
+export function devUser(request: Request, env: WebeckeEnv): WebeckeUser | null | undefined {
+  const raw = env.WEBECKE_DEV_USER;
+  if (raw === undefined || !isLocalRequest(request)) return undefined; // not in dev mode
+  if (isCrossSite(request) || hasCookie(request, DEV_ANON_COOKIE)) return null;
+  const base: WebeckeUser = {
+    id: 'dev-user',
+    email: 'dev@localhost',
+    name: 'Dev User',
+    picture: null,
+    groups: ['family'],
+    role: 'member',
+  };
+  const trimmed = raw.trim();
+  if (trimmed === '' || trimmed === 'anonymous') return null;
+  if (!trimmed.startsWith('{')) return { ...base, email: trimmed, id: `dev:${trimmed}` };
+  try {
+    const parsed = JSON.parse(trimmed) as Partial<WebeckeUser>;
+    return { ...base, ...parsed };
+  } catch {
+    throw new Error('WEBECKE_DEV_USER is not valid JSON');
+  }
+}
+
+function hasCookie(request: Request, name: string): boolean {
+  const cookie = request.headers.get('cookie') ?? '';
+  return cookie.split(';').some((c) => c.trim().startsWith(`${name}=`));
+}
+
+function checkApp(app: AppConfig): void {
+  const errors = validateAppConfig(app);
+  if (errors.length) throw new Error(`webeckeApp: bad app config: ${errors.join('; ')}`);
+}
+
+/** Users the wrapper already verified, keyed by the request it handed the app. */
+const verified = new WeakMap<Request, { slug: string; user: WebeckeUser | null }>();
+
+/**
+ * The signed-in user for this request, or null. Checks the gate's signed token
+ * (signature, issuer, expiry, and that it was issued for this app). Inside a
+ * webeckeApp handler, prefer `context.user`; calling this with the handler's
+ * request returns the same user. Outside the wrapper, pass `ctx` so key
+ * refreshes can finish in the background.
+ */
+export async function getUser(
+  request: Request,
+  env: WebeckeEnv,
+  app: AppConfig,
+  keys?: KeySource,
+  ctx?: Pick<ExecutionContext, 'waitUntil'>,
+): Promise<WebeckeUser | null> {
+  const cached = verified.get(request);
+  if (cached && cached.slug === app.slug) return cached.user;
+  const dev = devUser(request, env);
+  if (dev !== undefined) return dev;
+  const issuer = checkIssuer(env.WEBECKE_ACCOUNT_URL ?? DEFAULT_ACCOUNT_URL);
+  const result = await verifyUserToken(request.headers.get(USER_HEADER), {
+    issuer,
+    audience: app.slug,
+    keys: keys ?? remoteKeys(issuer, { waitUntil: ctx && ((p) => ctx.waitUntil(p)) }),
+  });
+  return result.ok ? result.user : null;
+}
+
+function noStore(body: BodyInit | null, init: ResponseInit & { headers?: Record<string, string> }): Response {
+  return new Response(body, { ...init, headers: { 'cache-control': 'no-store', ...init.headers } });
+}
+
+/** Local stand-ins for the gate's /_webecke/* routes, so `useUser()` works in dev. */
+function devRoute(request: Request, user: WebeckeUser | null): Response {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  const back = safeReturnPath(url.searchParams.get('return'));
+  if (path === '/_webecke/me') {
+    return noStore(JSON.stringify({ user }), { headers: { 'content-type': 'application/json; charset=utf-8' } });
+  }
+  if (path === '/_webecke/login') {
+    return noStore(null, { status: 302, headers: { location: back, 'set-cookie': `${DEV_ANON_COOKIE}=; Path=/; Max-Age=0` } });
+  }
+  if (path === '/_webecke/logout') {
+    // POST from this site only, like the gate, so other sites can't sign you out.
+    if (request.method !== 'POST') return noStore('Method not allowed', { status: 405, headers: { allow: 'POST' } });
+    if (isCrossSite(request)) return noStore('Forbidden', { status: 403 });
+    return noStore(null, { status: 303, headers: { location: back, 'set-cookie': `${DEV_ANON_COOKIE}=1; Path=/` } });
+  }
+  return noStore('Not found', { status: 404 });
+}
+
+/** Wrap an app's Worker: verifies who's signed in and enforces group-only access. */
+export function webeckeApp<E extends WebeckeEnv = WebeckeEnv>(opts: WebeckeAppOptions<E>): ExportedHandler<E> {
+  checkApp(opts.app);
+  const app = opts.app;
+  return {
+    async fetch(request, env, ctx) {
+      const url = new URL(request.url);
+      const dev = devUser(request, env);
+
+      if (url.pathname.startsWith(RESERVED_PATH_PREFIX)) {
+        // In production the gate answers these; they never reach the app.
+        return dev !== undefined ? devRoute(request, dev) : noStore('Not found', { status: 404 });
+      }
+
+      const user = await getUser(request, env, app, opts.keys, ctx);
+      if (!user && !isPublicApp(app) && !isPublicPath(url.pathname, app.publicPaths)) {
+        return noStore('Sign in required', { status: 401, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+      }
+
+      // Apps read the user from `context.user`, never from the raw header.
+      const headers = new Headers(request.headers);
+      headers.delete(USER_HEADER);
+      const clean = new Request(request, { headers });
+      verified.set(clean, { slug: app.slug, user });
+      return opts.fetch(clean, env, { user, ctx });
+    },
+  } satisfies ExportedHandler<E>;
+}

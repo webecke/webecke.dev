@@ -98,7 +98,7 @@ the SDK into each Worker at deploy. Nothing is published to npm.
 
 ## The user token
 
-One JWT format, signed by **Account** only (Ed25519 / `EdDSA`). Gate and apps only
+One JWT format, signed by **Account** only (Ed25519, JWS `alg: "Ed25519"`). Gate and apps only
 check it with the public key from `https://account.webecke.dev/.well-known/jwks.json`.
 
 ```jsonc
@@ -116,6 +116,8 @@ check it with the public key from `https://account.webecke.dev/.well-known/jwks.
 }
 ```
 
+- JWS header `typ: "webecke-user+jwt"`, required on verify, so no other JWT the account
+  key might sign can pass as a user token.
 - Lives in a host-only cookie on the app's own subdomain (`__Host-webecke`,
   HttpOnly, Secure, SameSite=Lax). Apps never share a cookie.
 - The gate checks it on every request and forwards it as `x-webecke-user`.
@@ -146,7 +148,13 @@ check it with the public key from `https://account.webecke.dev/.well-known/jwks.
 - "Sign in" in the app runs the normal flow.
 
 **Logout:** clears this app's cookie and the hint cookie, and ends the Account session.
-Other apps' cookies stay valid until they expire (≤ 1 hour).
+Other apps' cookies stay valid until they expire (≤ 1 hour). Logout is **POST only**
+(the SDK's `logout()` submits a form) and the gate refuses cross-site requests
+(`Origin` must match the host; `Sec-Fetch-Site` must be `same-origin` or absent),
+so other sites can't sign people out.
+
+**Return paths:** every `return=` goes through the SDK's `safeReturnPath`, which only
+allows same-site paths (checked after URL normalization).
 
 Decision: Better Auth handles Google login, users and sessions. The authorize/code
 exchange between Account and Gate is our own small code, because the gate is the only
@@ -160,7 +168,7 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   subdomains (`craft`, `wedding`, …) are never touched.
 - Looks up the host in `registry.json` (generated from all `app.json` files).
 - Handles these paths on every app host:
-  - `/_webecke/login?return=…`, `/_webecke/callback`, `/_webecke/logout`
+  - `/_webecke/login?return=…`, `/_webecke/callback`, `/_webecke/logout` (POST)
   - `/_webecke/me` → `{ user: WebeckeUser | null }` for the browser
   - later: `/_webecke/members` (people who can use this app, for "share with" pickers)
 - Before forwarding: strips any incoming `x-webecke-*` headers and the gate's cookies.
@@ -171,6 +179,9 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
 - `/api/auth/*`: Better Auth (Google). Open sign-up.
 - `/authorize`: as above.
 - `/.well-known/jwks.json`: public signing key(s), with `kid` so keys can be rotated.
+  **Rotation:** publish the new key in the JWKS at least 10 minutes before signing with
+  it (verifiers cache keys and refetch an unknown `kid` at most every 30 s), and keep
+  the old key published until tokens signed with it have expired (1 hour).
 - `/`: "your apps", the apps this person can open (public apps + their groups' apps).
 - `/admin` (admins only): people × groups, per-app grants, list of apps.
 - RPC entrypoint (service binding only): `exchangeCode(code, app)`.
@@ -187,19 +198,24 @@ interface WebeckeUser {
 ```
 
 **Server: `@webecke/sdk/worker`**
-- `webeckeApp({ fetch(request, env, { user }) })`: the app's Worker entry. Checks the
-  token (signature, `iss`, `exp`, `aud` = this app's slug), then calls the handler with
-  `user` (or `null`). On a group-only app, a missing/bad token returns 401 before app
-  code runs.
-- `getUser(request, env)`: the same check, for code that needs it outside the wrapper.
-- Caches the JWKS (refetches once on an unknown `kid`), like `wedding/server/accessJwt.ts`.
+- `webeckeApp({ app, fetch(request, env, { user }) })`: the app's Worker entry, given
+  the app's `app.json`. Checks the token (signature, `iss`, `exp`, `aud` = this app's
+  slug), then calls the handler with `user` (or `null`). On a group-only app, a
+  missing/bad token returns 401 before app code runs (except `publicPaths`).
+- `getUser(request, env, app)`: the same check, for code that needs it outside the wrapper.
+- Built on `jose`. Caches the JWKS per isolate; an unknown `kid` refetches at most every 30 s.
+- `@webecke/sdk/token` and `@webecke/sdk/access` hold the signing/verifying code and the
+  access rules (`canAccess`, `isPublicPath`, `safeReturnPath`, slug rules) that the gate
+  and Account reuse, so all three agree.
 
 **Browser: `@webecke/sdk/react`**
 - `useUser()` → `{ user, loading, login(), logout() }`, backed by `/_webecke/me`.
 
 **Local dev**
-- No gate locally. With `WEBECKE_DEV_USER` set in `.dev.vars`, the SDK uses that fake
-  user (unset = anonymous), and only when the request host is `localhost` / `127.0.0.1`.
+- No gate locally. With `WEBECKE_DEV_USER` set in `.dev.vars` (a JSON user, an email, or
+  `anonymous`), the SDK uses that fake user, and only when the request host is
+  `localhost` / `127.0.0.1`. It also answers `/_webecke/me`, `/login` and `/logout`
+  locally, so `useUser()` works without a gate.
 
 ## Apps
 
@@ -290,8 +306,8 @@ Google client and signing key. Whoever runs it manages people from its own admin
 
 ## Build order
 
-1. Move the portfolio to `site/`; set up npm workspaces.
-2. SDK: token format, checking, `WebeckeUser`, tests.
+1. ✅ Move the portfolio to `site/`; set up npm workspaces.
+2. ✅ SDK: token format, checking, `WebeckeUser`, tests (`packages/sdk`).
 3. Account: Better Auth + Google + D1 schema, `/authorize`, code exchange, JWKS.
 4. Gate: registry lookup, login/callback/logout/me, forwarding, public-app hint check.
 5. Admin + "your apps" pages.
