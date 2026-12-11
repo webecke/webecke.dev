@@ -90,7 +90,8 @@ export function validateAppConfig(app: unknown): string[] {
  */
 export function isPublicPath(pathname: string, publicPaths: readonly string[] | undefined): boolean {
   if (!publicPaths?.length) return false;
-  if (/%2f|%5c/i.test(pathname)) return false;
+  // Encoded slashes, and double-encoding (%25…) a router might decode twice, are never public.
+  if (/%2f|%5c|%25/i.test(pathname)) return false;
   return publicPaths.some((raw) => {
     const p = raw.replace(/\/+$/, '');
     if (p === '') return true; // "/" makes the whole app public

@@ -60,6 +60,7 @@ describe('isPublicPath', () => {
     expect(isPublicPath(path('/about%2F..%2Fadmin'), ['/about'])).toBe(false);
     expect(isPublicPath(path('/about/..%2Fadmin'), ['/about'])).toBe(false);
     expect(isPublicPath(path('/about/..%2fadmin'), ['/about'])).toBe(false);
+    expect(isPublicPath(path('/about/%252e%252e/admin'), ['/about'])).toBe(false);
     expect(isPublicPath(path('/about/x%5C..%5Cadmin'), ['/about'])).toBe(false);
   });
 });

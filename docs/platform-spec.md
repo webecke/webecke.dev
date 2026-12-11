@@ -173,17 +173,61 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
 
 ## Gate
 
-- **Hostnames:** the gate's wrangler config is generated from the registry, with one
-  custom domain per app (`recipes.webecke.dev`, …). Deploying the gate creates each
-  app's DNS record and certificate. No wildcard DNS or wildcard route, so existing
-  subdomains (`craft`, `wedding`, …) are never touched.
-- Looks up the host in `registry.json` (generated from all `app.json` files).
-- Handles these paths on every app host:
-  - `/_webecke/login?return=…`, `/_webecke/callback`, `/_webecke/logout` (POST)
-  - `/_webecke/me` → `{ user: WebeckeUser | null }` for the browser
+- **Hostnames:** the gate's `wrangler.jsonc` is generated (`platform/gate/scripts/gen-config.ts`)
+  from `wrangler.base.jsonc` + the registry, with one custom domain per app
+  (`recipes.webecke.dev`, …). Deploying the gate creates each app's DNS record and
+  certificate. No wildcard DNS or wildcard route, so existing subdomains (`craft`,
+  `wedding`, …) are never touched. Any other host → 404.
+- **Apps:** one service binding per app, `SVC_<SLUG>` → Worker `webecke-app-<slug>`
+  (`board-games` → `SVC_BOARD_GAMES`). App Workers have no routes, `workers.dev` or preview
+  URLs; the gate is the only way in. Apps deploy before the gate (a binding to a missing
+  Worker fails the deploy); an app missing at runtime gets a 502 page.
+- **Token check:** the `__Host-webecke` cookie (plain `webecke` over http in local dev)
+  must be a valid token with `aud` = this app. A bad or expired one is cleared. The gate
+  trusts `aud` for access (Account checked it when issuing; changes take effect within
+  the token's hour). Keys come from Account's JWKS over the `ACCOUNT_WEB` service binding.
+  If the keys can't be loaded at all, group-only apps show a 503 page instead of
+  clearing cookies.
+- **No valid token:**
+  - group-only app, page load (`Sec-Fetch-Mode: navigate`, or `Accept: text/html`) →
+    redirect to Account to sign in; anything else (`fetch()`, images) → `401
+    {"error":"login_required"}`;
+  - `publicPaths` and public apps → forwarded with no user;
+  - public app, page load, Account hint cookie present, no `__Host-webecke-silent`
+    cookie → one silent `prompt=none` check (the silent cookie, 1 hour, stops loops).
+- **Its own paths** (never forwarded; anything else under `/_webecke` is 404):
+  - `GET /_webecke/login?return=…` → sign in (or straight back if already signed in)
+  - `GET /_webecke/callback?code|error&state` → checks `state` against the
+    `__Host-webecke-state` cookie (random state + return path, 10 min), swaps the code
+    over RPC, sets the token cookie (`Max-Age` = token lifetime), returns
+  - `POST /_webecke/logout?return=…` (same-origin only) → clears the token, gets a logout
+    ticket from Account, 303 to Account's `/logout?ticket=…`
+  - `GET /_webecke/me` → `{ user: WebeckeUser | null }` (no-store)
   - later: `/_webecke/members` (people who can use this app, for "share with" pickers)
-- Before forwarding: strips any incoming `x-webecke-*` headers and the gate's cookies.
-- Forwards to the app via a service binding named after the slug.
+- **Who counts as signed in:** only same-origin requests and top-level GET page loads
+  carry the user to the app. Every `*.webecke.dev` site is "same-site" to every other,
+  so SameSite cookies don't stop a sibling (say, an XSS in another app) from POSTing or
+  opening a WebSocket with your cookie; those requests reach the app anonymously (and a
+  group-only app refuses them). Without fetch metadata, a write or WebSocket with a
+  foreign `Origin` is treated the same way.
+- **Schemes:** cookie names and `Secure` follow the app's configured origin. Plain http
+  for an https app → 308 to https (GET) or 404.
+- **Token cookie copies:** if a browser sends more than one, the first that verifies wins,
+  and only a lone bad copy is cleared.
+- **Forwarding:** strips every incoming `x-webecke-*` header and the gate's cookies
+  (`webecke*`, `webecke_signed_in`, with or without `__Host-`), adds `x-webecke-user: <token>`
+  when signed in, and passes redirects through unfollowed.
+- **Responses:** app `Set-Cookie`s with a `Domain` attribute or a gate cookie name are
+  dropped (no cookie tossing onto other `*.webecke.dev` sites), WebSocket upgrades
+  included. Responses to signed-in requests, and all group-only responses, are made
+  private (`public`/`s-maxage` become `private`; nothing set → `private, no-cache`;
+  `Vary: Cookie`), so a shared family computer doesn't show the last person's pages.
+  Logout sends `Clear-Site-Data: "cache"`. If Account can't be reached at logout, the
+  app's cookie is still cleared and a page says the webecke.dev session is still on.
+- **Silent checks never show an error page:** any failure carries on anonymously and
+  sets the silent cookie.
+- **Outages:** keys unavailable → group-only apps and `/_webecke/me` answer 503 (the
+  SDK in apps does the same instead of a 401); public apps carry on anonymously.
 
 ## Account (`account.webecke.dev`)
 
@@ -287,9 +331,18 @@ interface WebeckeUser {
 On push to `main`:
 1. `gen-registry`: read all `apps/*/app.json`, validate them (slug = folder, not
    reserved, valid `access`), write `registry.json` and the gate's bindings + custom domains.
-2. CI checks: app wrangler configs have no routes/domains, keep `workers_dev = false`,
-   and only bind their own resources; app entry uses `webeckeApp`. Tests for SDK, gate
-   and account.
+2. CI checks on every app's wrangler config (including any `env.*` block, or forbid them):
+   - `name` is `webecke-app-<folder>` (otherwise one app could deploy over another);
+   - no `route`/`routes`/custom domains, and `workers_dev: false` and
+     `preview_urls: false` set explicitly (wrangler defaults `workers_dev` to true);
+   - no `WEBECKE_DEV_USER` or `WEBECKE_ACCOUNT_URL` in vars;
+   - D1/KV/R2/Queues bindings only name `webecke-app-<slug>` resources;
+   - no `services` to `webecke-account` (any Worker in the account could bind its
+     `AccountRPC`), `webecke-gate` or other apps; no Durable Object/Workflow
+     `script_name` pointing elsewhere, no `tail_consumers`, no dispatch namespaces;
+   - the entry uses `webeckeApp`.
+
+   Plus tests for SDK, gate and account.
 3. For each changed app: apply D1 migrations, then deploy (an SDK change redeploys all apps).
 4. If the registry changed: deploy Account, then Gate (apps must exist before the gate binds them).
 
@@ -322,6 +375,11 @@ GitHub secrets: `CLOUDFLARE_API_TOKEN` (Workers, D1, and DNS edit for custom dom
 - Host-only cookies per app. The only `.webecke.dev` cookie is the signed-in hint, which
   carries no secret.
 - Apps have no public URL; the SDK check is the backstop if one gets one by mistake.
+  That backstop covers the app's code, but **not its static files** under default asset
+  routing (they're served before the Worker runs), so the "no public URL" CI checks are
+  essential, and group-only apps' templates set `assets.run_worker_first: true`.
+- Access changes (removing someone, or making a public app group-only) take effect within
+  the token lifetime (≤ 1 hour); the gate trusts the token's `aud`.
 - Each app can only reach its own storage. This is enforced by **CI, not by Cloudflare**:
   every database lives in one Cloudflare account, and an app's wrangler config could name
   any of them. The CI check (an app may only bind resources named `webecke-app-<slug>`)
@@ -342,7 +400,7 @@ Google client and signing key. Whoever runs it manages people from its own admin
 1. ✅ Move the portfolio to `site/`; set up npm workspaces.
 2. ✅ SDK: token format, checking, `WebeckeUser`, tests (`packages/sdk`).
 3. ✅ Account: Better Auth + Google + D1 schema, `/authorize`, code exchange, JWKS (`platform/account`).
-4. Gate: registry lookup, login/callback/logout/me, forwarding, public-app hint check.
+4. ✅ Gate: registry lookup, login/callback/logout/me, forwarding, public-app hint check (`platform/gate`).
 5. Admin + "your apps" pages.
 6. Template (with D1 + migrations), `new-app`, `CLAUDE.md`.
 7. Deploy workflow + CI checks.
@@ -356,9 +414,11 @@ These are technical details to confirm, not decisions:
    (`database: env.DB`; its built-in Kysely adapter has a D1 dialect). It needs
    `nodejs_compat` for `AsyncLocalStorage`. D1 has no interactive transactions, so
    anything that must be atomic uses one statement or `batch()`.
-2. **Static files through the gate.** Normally Cloudflare serves an app's HTML/JS/images
-   straight from its own URL. Our apps are reached only through the gate, so confirm those
-   files are still served that way. If not, the template's Worker serves them itself.
+2. ✅ **Static files through the gate.** They work: calling an app over a service
+   binding serves its Workers static assets, and with default routing the app's Worker
+   code doesn't run for them (checked under `wrangler dev`). With
+   `assets.run_worker_first: true` the Worker (and the SDK check) runs first for every
+   request. Group-only apps use that (see Security rules).
 3. **Custom domains vs. existing DNS.** Confirm deploying the gate refuses (rather than
    overwrites) a hostname that already has a DNS record, like `craft`.
 

@@ -28,6 +28,22 @@ async function makeApp(app: AppConfig) {
 }
 
 describe('webeckeApp: group-only app', () => {
+  it('says 503 (not 401) when a token arrives but the account keys can’t be loaded', async () => {
+    const k = await setupKeys();
+    const { JwksUnavailable } = await import('../src/token');
+    const handler = webeckeApp({
+      app: { slug: 'recipes' },
+      keys: async () => {
+        throw new JwksUnavailable('down');
+      },
+      fetch: () => new Response('should not run'),
+    });
+    const withToken = await handler.fetch!(new Request('https://recipes.webecke.dev/', { headers: { [USER_HEADER]: await k.sign() } }) as never, env, ctx);
+    expect(withToken.status).toBe(503);
+    const without = await handler.fetch!(new Request('https://recipes.webecke.dev/') as never, env, ctx);
+    expect(without.status).toBe(401);
+  });
+
   it('passes the verified user to the handler', async () => {
     const { k, seen, call } = await makeApp({ slug: 'recipes' });
     const res = await call('https://recipes.webecke.dev/', { [USER_HEADER]: await k.sign() });
@@ -141,7 +157,9 @@ describe('dev mode', () => {
     await call('http://localhost:8787/api/delete', { origin: 'null' }, e);
     await call('http://localhost:8787/api/x', { 'sec-fetch-site': 'same-origin', origin: 'http://localhost:8787' }, e);
     await call('http://localhost:8787/api/x', { 'sec-fetch-site': 'none' }, e);
-    expect(seen.map((s) => s.user?.email ?? null)).toEqual([null, null, null, 'me@example.com', 'me@example.com']);
+    // A same-origin form post from a no-referrer page.
+    await call('http://localhost:8787/api/x', { 'sec-fetch-site': 'same-origin', origin: 'null' }, e);
+    expect(seen.map((s) => s.user?.email ?? null)).toEqual([null, null, null, 'me@example.com', 'me@example.com', 'me@example.com']);
   });
 
   it('accepts a plain email', async () => {
