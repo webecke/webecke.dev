@@ -273,7 +273,14 @@ GitHub secrets: `CLOUDFLARE_API_TOKEN` (Workers, D1, and DNS edit for custom dom
 - Host-only cookies per app. The only `.webecke.dev` cookie is the signed-in hint, which
   carries no secret.
 - Apps have no public URL; the SDK check is the backstop if one gets one by mistake.
-- Each app can only reach its own storage.
+- Each app can only reach its own storage. This is enforced by **CI, not by Cloudflare**:
+  every database lives in one Cloudflare account, and an app's wrangler config could name
+  any of them. The CI check (an app may only bind resources named `webecke-app-<slug>`)
+  is what stops that, and apps never get Cloudflare API tokens.
+- Protect `main` (pull requests only). Once other people push code (webecke.com), changes
+  to `.github/`, `platform/` and `packages/` need review from an admin, since editing the
+  workflow could turn the CI check off. Hard isolation without relying on CI would mean
+  separate Cloudflare accounts or Workers for Platforms; not needed for family use.
 - The gate is a single point of failure: keep it small and change it rarely.
 
 ## webecke.com

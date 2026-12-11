@@ -10,7 +10,7 @@ send a mailing address (and optionally an email) for their invitation.
 - **Spam:** Cloudflare Turnstile. **Admin:** `/admin`, locked by Cloudflare Access.
 - **Validation:** `shared/validate.ts` runs in the browser *and* on the server.
 
-It's a separate Cloudflare project from the portfolio at the repo root, so the
+It's a separate Cloudflare project from the portfolio in `site/`, so the
 two deploy independently.
 
 ## Local development

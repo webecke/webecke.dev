@@ -3,8 +3,17 @@
 
 This is my personal website. I'm building it mostly for fun, but also for front end development practice, and to have a place to put my coding projects and my hobbies. Feel free to poke around but don't judge it too hard.
 
-### Site Structure
-Haven't figured it out yet lol. Give me a minute I just started
+### Repo layout
+
+| Folder | What it is | Deployed by |
+| --- | --- | --- |
+| `site/` | The portfolio at webecke.dev (Create React App) | Cloudflare Pages, root directory `site` |
+| `wedding/` | wedding.webecke.dev | Its own Cloudflare Worker (see `wedding/README.md`) |
+| `docs/` | Design docs, starting with the [app platform spec](docs/platform-spec.md) | — |
+| `packages/`, `platform/`, `apps/` | The `<app>.webecke.dev` platform (in progress) | npm workspaces from the root `package.json` |
+
+`site/` and `wedding/` are standalone projects with their own `package.json` and lockfile;
+they are not part of the root npm workspace.
 
 ### Site Deployment
-Currently, for ease of testing, deployment, flexibility, and the free cost, I'm deploying this website through Cloudflare's Pages features. Simply by pushing/pulling to the main branch of this GitHub Repo, the website will be automatically build and deployed. Other branches are also deployed at preview addresses.
+The portfolio deploys through Cloudflare Pages. Pushing to `main` builds and deploys it automatically (root directory `site`, build command `npm run build`, output `build`). Other branches are deployed at preview addresses.
