@@ -1,0 +1,316 @@
+# webecke.dev app platform: spec
+
+_Status: draft, Dec 2026. Nothing here is built yet._
+
+## Goal
+
+Make it easy to put small, mostly vibecoded apps on `<app>.webecke.dev`, each one
+visible only to the right people, with real webecke.dev accounts.
+
+- Adding an app = a new folder + `git push`. No DNS, auth or dashboard work.
+- Apps contain **no auth code**. They just get "who's signed in, if anyone".
+- Accounts, groups and who-can-see-what live in **our own database**; everything
+  else lives in **git**. The Cloudflare dashboard holds only one-time setup and secrets.
+- Private by default: a new app is family-only.
+- The same setup can be deployed again for the extended family on `webecke.com`.
+
+Non-goals for v1: per-PR preview deploys, login methods other than Google, a public
+app directory, an SLA.
+
+## Pieces
+
+| Piece | Where | What it does | Built how |
+| --- | --- | --- | --- |
+| **Account** | `account.webecke.dev` | Google login (Better Auth), users, groups, grants, admin page, "your apps" page, token signing | Carefully, with tests |
+| **Gate** | every app hostname | Login, access check, hands the app a signed user token | Carefully, with tests |
+| **SDK** | `packages/sdk` (`@webecke/sdk`) | `webeckeApp()`, `getUser()`, `useUser()`; checks tokens | Carefully, with tests |
+| **Apps** | `apps/<slug>/` → `<slug>.webecke.dev` | Whatever you want | Vibecoded from the template |
+
+```
+browser ──► Gate Worker (a custom domain for each app hostname)
+              ├─ group-only app, not signed in  → /authorize on Account → back with a code
+              ├─ group-only app, not allowed    → "you don't have access" page
+              └─ allowed / public app           → forwards to the app's Worker (service binding)
+                                                  with x-webecke-user: <signed JWT> if signed in
+                                                      │
+                                                 app Worker (no public URL of its own)
+```
+
+## Repo layout
+
+```
+packages/sdk/            @webecke/sdk
+platform/account/        account.webecke.dev Worker + D1 migrations
+platform/gate/           gate Worker (its wrangler config is partly generated)
+apps/_template/          React + Vite + TS app, already wired to the SDK
+apps/<slug>/             one folder per app, with its own migrations/
+scripts/new-app.ts       npm run new-app <slug>
+scripts/gen-registry.ts  app.json files → registry.json + gate config
+.github/workflows/deploy.yml
+CLAUDE.md                conventions every vibecoding session follows
+site/                    the portfolio, moved from the repo root (to be overhauled; not part of the platform)
+wedding/                 unchanged, stays outside the platform
+```
+
+npm workspaces tie `packages/*`, `platform/*` and `apps/*` together; wrangler bundles
+the SDK into each Worker at deploy. Nothing is published to npm.
+
+## Accounts, groups and access
+
+### Accounts
+- **Anyone can create an account** by signing in with Google (the email must be verified).
+- A new account has no groups, so it can use **public apps only**.
+- An admin adds people to groups on the admin page. That's what opens group-only apps.
+
+### People and groups (D1, managed on the admin page)
+- **Users:** id, email, name, picture, `isAdmin`. Created on first Google login.
+- **Groups:** e.g. `family`, `friends`, `other`. Admins create them.
+- **Group membership:** which users are in which groups.
+- **Grants:** one-off exceptions, "this person can use this app" (optional role `admin`).
+- People data never goes in git (the repo may be public).
+
+### Per-app access (git, in `apps/<slug>/app.json`)
+
+```jsonc
+{
+  "slug": "recipes",        // subdomain; must match the folder name
+  "name": "Recipes",
+  "access": ["family"],     // default. Groups allowed in, or "public"
+  "publicPaths": ["/about"] // optional: paths anyone can see on a group-only app
+}
+```
+
+| `access` | Who gets in | What the gate does |
+| --- | --- | --- |
+| list of groups (default `["family"]`) | Members of those groups, people with a grant, admins | Blocks everyone else before the app runs |
+| `"public"` | Anyone | Always forwards; adds the user token if they're signed in |
+
+- **Public with login vs. public without login is the app's choice.** A public app gets
+  `user` (or `null`) and decides what anonymous visitors see. An app that never shows a
+  "Sign in" button is effectively login-free.
+- A user is allowed into a group-only app if: they're an admin, OR in one of the app's
+  groups, OR have a grant for the app.
+- Role in the app: `admin` if they're a webecke.dev admin or their grant says `admin`;
+  otherwise `member`.
+- A group name in `app.json` that doesn't exist matches nobody.
+- Reserved slugs: `account`, `www`, `wedding`, `craft`, `api`, `admin`, `gate`, `mail`.
+  The deploy also fails if the hostname already has its own DNS record.
+
+## The user token
+
+One JWT format, signed by **Account** only (Ed25519 / `EdDSA`). Gate and apps only
+check it with the public key from `https://account.webecke.dev/.well-known/jwks.json`.
+
+```jsonc
+{
+  "iss": "https://account.webecke.dev",
+  "aud": "recipes",                 // only valid for this app
+  "sub": "usr_123",
+  "email": "mom@example.com",
+  "name": "Mom",
+  "picture": "https://…",
+  "groups": ["family"],
+  "role": "member",                 // "member" | "admin"
+  "iat": 1765000000,
+  "exp": 1765003600                 // 1 hour
+}
+```
+
+- Lives in a host-only cookie on the app's own subdomain (`__Host-webecke`,
+  HttpOnly, Secure, SameSite=Lax). Apps never share a cookie.
+- The gate checks it on every request and forwards it as `x-webecke-user`.
+- When it expires, the gate silently gets a new one from Account (Account's own
+  session lasts ~30 days). So removing someone's access takes effect within an hour.
+
+## Login flow
+
+1. Visit a group-only app, `recipes.webecke.dev`, with no valid token.
+2. Gate sets a short `state` cookie and redirects to
+   `account.webecke.dev/authorize?app=recipes&state=…&return=/current/path`.
+3. Account: no session → Google login (Better Auth; creates the account if it's new)
+   → back to `/authorize`.
+4. Account checks access for `recipes`. Allowed → creates a one-time code
+   (60 s, single use, tied to `recipes`) and redirects to
+   `recipes.webecke.dev/_webecke/callback?code=…&state=…`.
+   Not allowed → "you don't have access" page (later: a "request access" button).
+5. Gate checks `state`, exchanges the code for a token by calling Account over a
+   **service binding RPC method** (not a public URL), sets the cookie, redirects to `return`.
+
+**Public apps:**
+- Not signed in at all → the gate forwards straight away, no redirects. Search engines and
+  link previews see the page normally.
+- Signed in at Account but not on this app yet → one quick silent trip through
+  `/authorize?prompt=none` on the first visit, so they arrive signed in. The gate knows to
+  try this from a hint cookie Account sets on `.webecke.dev` at login
+  (`webecke_signed_in=1`, no secrets in it, cleared at logout).
+- "Sign in" in the app runs the normal flow.
+
+**Logout:** clears this app's cookie and the hint cookie, and ends the Account session.
+Other apps' cookies stay valid until they expire (≤ 1 hour).
+
+Decision: Better Auth handles Google login, users and sessions. The authorize/code
+exchange between Account and Gate is our own small code, because the gate is the only
+client. Better Auth's OAuth Provider plugin is the fallback if that turns out to be more work.
+
+## Gate
+
+- **Hostnames:** the gate's wrangler config is generated from the registry, with one
+  custom domain per app (`recipes.webecke.dev`, …). Deploying the gate creates each
+  app's DNS record and certificate. No wildcard DNS or wildcard route, so existing
+  subdomains (`craft`, `wedding`, …) are never touched.
+- Looks up the host in `registry.json` (generated from all `app.json` files).
+- Handles these paths on every app host:
+  - `/_webecke/login?return=…`, `/_webecke/callback`, `/_webecke/logout`
+  - `/_webecke/me` → `{ user: WebeckeUser | null }` for the browser
+  - later: `/_webecke/members` (people who can use this app, for "share with" pickers)
+- Before forwarding: strips any incoming `x-webecke-*` headers and the gate's cookies.
+- Forwards to the app via a service binding named after the slug.
+
+## Account (`account.webecke.dev`)
+
+- `/api/auth/*`: Better Auth (Google). Open sign-up.
+- `/authorize`: as above.
+- `/.well-known/jwks.json`: public signing key(s), with `kid` so keys can be rotated.
+- `/`: "your apps", the apps this person can open (public apps + their groups' apps).
+- `/admin` (admins only): people × groups, per-app grants, list of apps.
+- RPC entrypoint (service binding only): `exchangeCode(code, app)`.
+- Reads `registry.json` (bundled at deploy) to know each app's `access` settings.
+- D1: Better Auth's tables + `groups`, `user_groups`, `grants`, `auth_codes`.
+
+## SDK (`@webecke/sdk`)
+
+```ts
+interface WebeckeUser {
+  id: string; email: string; name: string; picture: string | null;
+  groups: string[]; role: 'member' | 'admin';
+}
+```
+
+**Server: `@webecke/sdk/worker`**
+- `webeckeApp({ fetch(request, env, { user }) })`: the app's Worker entry. Checks the
+  token (signature, `iss`, `exp`, `aud` = this app's slug), then calls the handler with
+  `user` (or `null`). On a group-only app, a missing/bad token returns 401 before app
+  code runs.
+- `getUser(request, env)`: the same check, for code that needs it outside the wrapper.
+- Caches the JWKS (refetches once on an unknown `kid`), like `wedding/server/accessJwt.ts`.
+
+**Browser: `@webecke/sdk/react`**
+- `useUser()` → `{ user, loading, login(), logout() }`, backed by `/_webecke/me`.
+
+**Local dev**
+- No gate locally. With `WEBECKE_DEV_USER` set in `.dev.vars`, the SDK uses that fake
+  user (unset = anonymous), and only when the request host is `localhost` / `127.0.0.1`.
+
+## Apps
+
+- Template: React + Vite + TypeScript, Worker with static assets.
+  Vanilla JS is fine for tiny apps; the platform doesn't care about the frontend.
+- Worker name `webecke-app-<slug>`. **No** routes, no custom domain,
+  `workers_dev = false`, `preview_urls = false`. Reachable only through the gate.
+- `CLAUDE.md` rules: always use `webeckeApp` / `useUser`; never read `x-webecke-user`
+  or cookies directly; never add routes or domains to an app's wrangler config; never
+  bind another app's database.
+
+### Storage
+
+- **Each app gets its own D1 database** (`webecke-app-<slug>`), bound as `DB`. No
+  shared database and no shared schema. An app's Worker is only bound to its own
+  database, so it can't read another app's data even by accident.
+- `npm run new-app` creates the database and writes its id into the app's wrangler config.
+- Schema lives in `apps/<slug>/migrations/*.sql`; the deploy applies new migrations
+  before deploying the app.
+- KV / R2 follow the same pattern (`webecke-app-<slug>`) when an app needs them.
+- Per-user rows are keyed by `user.id` (stable, unlike email).
+- No storage SDK: the per-app binding already gives the isolation, and plain D1 is what
+  models write best. The template includes an example table and query.
+- Data that several apps need (e.g. the member list) comes from Account through the
+  SDK, never from another app's database.
+
+**Adding an app:**
+1. `npm run new-app recipes`
+2. Vibecode it.
+3. Push to `main`.
+4. If it's not for the default groups, edit `access` in `app.json`; for one-off people,
+   add grants on the admin page.
+
+## Deploy (GitHub Actions)
+
+On push to `main`:
+1. `gen-registry`: read all `apps/*/app.json`, validate them (slug = folder, not
+   reserved, valid `access`), write `registry.json` and the gate's bindings + custom domains.
+2. CI checks: app wrangler configs have no routes/domains, keep `workers_dev = false`,
+   and only bind their own resources; app entry uses `webeckeApp`. Tests for SDK, gate
+   and account.
+3. For each changed app: apply D1 migrations, then deploy (an SDK change redeploys all apps).
+4. If the registry changed: deploy Account, then Gate (apps must exist before the gate binds them).
+
+GitHub secrets: `CLOUDFLARE_API_TOKEN` (Workers, D1, and DNS edit for custom domains),
+`CLOUDFLARE_ACCOUNT_ID`. The wedding site keeps its own Workers Builds setup.
+
+## Plan and limits
+
+- **Workers Paid ($5/month) is expected.** The free plan allows 10 D1 databases per
+  account; wedding + Account use 2, leaving room for only ~8 apps. Workers Paid allows
+  50,000 and raises the request limits.
+- Each page view runs the gate and usually the app: fine for family use. Check the
+  numbers again before webecke.com.
+
+## One-time setup (by hand)
+
+0. Move the portfolio from the repo root to `site/` and update its Pages root directory.
+1. Google Cloud: OAuth client, redirect URI
+   `https://account.webecke.dev/api/auth/callback/google`.
+2. Cloudflare: upgrade to Workers Paid; D1 database for Account; Account Worker on
+   `account.webecke.dev`.
+3. Account secrets: Google client id/secret, Better Auth secret, Ed25519 signing key.
+4. Cloudflare API token for GitHub Actions.
+5. First admin: seed your own account as admin and in `family`.
+
+## Security rules
+
+- Gate, Account and SDK are written carefully, reviewed and tested, never loosely vibecoded.
+- Only Account has the private key. Apps can check tokens but not create them.
+- Host-only cookies per app. The only `.webecke.dev` cookie is the signed-in hint, which
+  carries no secret.
+- Apps have no public URL; the SDK check is the backstop if one gets one by mistake.
+- Each app can only reach its own storage.
+- The gate is a single point of failure: keep it small and change it rarely.
+
+## webecke.com
+
+Same repo template with the domain in config. Separate Cloudflare account, D1 database,
+Google client and signing key. Whoever runs it manages people from its own admin page.
+
+## Build order
+
+1. Move the portfolio to `site/`; set up npm workspaces.
+2. SDK: token format, checking, `WebeckeUser`, tests.
+3. Account: Better Auth + Google + D1 schema, `/authorize`, code exchange, JWKS.
+4. Gate: registry lookup, login/callback/logout/me, forwarding, public-app hint check.
+5. Admin + "your apps" pages.
+6. Template (with D1 + migrations), `new-app`, `CLAUDE.md`.
+7. Deploy workflow + CI checks.
+8. One-time setup, then a first real app end to end.
+
+## To check during the build
+
+These are technical details to confirm, not decisions:
+
+1. **Better Auth on D1.** Better Auth stores users and sessions through a database
+   adapter. Sources disagree on whether it talks to D1 directly or needs an extra query
+   library (Drizzle or Kysely). Check the current docs when setting up Account.
+2. **Static files through the gate.** Normally Cloudflare serves an app's HTML/JS/images
+   straight from its own URL. Our apps are reached only through the gate, so confirm those
+   files are still served that way. If not, the template's Worker serves them itself.
+3. **Custom domains vs. existing DNS.** Confirm deploying the gate refuses (rather than
+   overwrites) a hostname that already has a DNS record, like `craft`.
+
+## Decided
+
+- Portfolio moves to `site/` and isn't part of the platform.
+- Existing subdomains (`wedding`, `craft`, …) keep their own DNS; the gate claims only
+  app hostnames, one at a time.
+- Token lifetime: 1 hour.
+- Anyone can sign up; group membership is what unlocks group-only apps.
+- One D1 database per app; no shared schema.
+- Workers Paid when the app count needs it.
