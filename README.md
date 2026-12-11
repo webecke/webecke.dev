@@ -7,7 +7,7 @@ This is my personal website. I'm building it mostly for fun, but also for front 
 
 | Folder | What it is | Deployed by |
 | --- | --- | --- |
-| `site/` | The portfolio at webecke.dev (Create React App) | Cloudflare Pages, root directory `site` |
+| `site/` | The portfolio at webecke.dev (Create React App), plus Pages Functions in `site/functions/` | Cloudflare Pages, root directory `site` |
 | `wedding/` | wedding.webecke.dev | Its own Cloudflare Worker (see `wedding/README.md`) |
 | `docs/` | Design docs, starting with the [app platform spec](docs/platform-spec.md) | — |
 | `packages/`, `platform/`, `apps/` | The `<app>.webecke.dev` platform (in progress) | npm workspaces from the root `package.json` |
