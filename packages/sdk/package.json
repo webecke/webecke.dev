@@ -1,0 +1,42 @@
+{
+  "name": "@webecke/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Who's signed in, for apps on the webecke.dev platform. See docs/platform-spec.md.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./worker": "./src/worker.ts",
+    "./react": "./src/react.ts",
+    "./token": "./src/token.ts",
+    "./access": "./src/access.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.worker.json && tsc -p tsconfig.react.json"
+  },
+  "dependencies": {
+    "jose": "6.2.18"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261124.2",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "happy-dom": "21.0.4",
+    "react": "19.2.9",
+    "react-dom": "19.2.9",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vitest": "4.1.12"
+  }
+}
