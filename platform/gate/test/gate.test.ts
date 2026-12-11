@@ -1,0 +1,553 @@
+import type { WebeckeUser } from '@webecke/sdk';
+import { generateSigningKey, JwksUnavailable, localKeys, signUserToken, type KeySource } from '@webecke/sdk/token';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { handleGate, type GateDeps, type Registry } from '../src/gate';
+import { allowedAppSetCookie, stripGateCookies } from '../src/cookies';
+
+const ACCOUNT = 'https://account.webecke.dev';
+const registry: Registry = {
+  apps: [
+    { slug: 'recipes', name: 'Recipes', access: ['family'] },
+    { slug: 'blog', name: 'Blog', access: 'public' },
+    { slug: 'docs', name: 'Docs', access: ['family'], publicPaths: ['/about'] },
+  ],
+};
+const mom: WebeckeUser = { id: 'u1', email: 'mom@example.com', name: 'Mom', picture: null, groups: ['family'], role: 'member' };
+
+let privateJwk: Awaited<ReturnType<typeof generateSigningKey>>['privateJwk'];
+let keys: KeySource;
+beforeAll(async () => {
+  const k = await generateSigningKey('k1');
+  privateJwk = k.privateJwk;
+  keys = localKeys({ keys: [k.publicJwk] });
+});
+
+const tokenFor = (audience: string, opts: { now?: Date; user?: WebeckeUser } = {}) =>
+  signUserToken(opts.user ?? mom, { issuer: ACCOUNT, audience, privateKey: privateJwk, now: opts.now });
+
+interface Seen {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body: string;
+}
+
+function setup(over: { app?: (req: Request) => Response | Promise<Response>; keys?: KeySource; deployed?: boolean } = {}) {
+  const seen: Seen[] = [];
+  const account = {
+    exchangeCode: vi.fn(async (code: string, app: string) =>
+      code === 'good-code' ? { token: await tokenFor(app), expiresAt: Math.floor(Date.now() / 1000) + 3600, user: mom } : null,
+    ),
+    createLogoutTicket: vi.fn(async () => 'ticket-123'),
+  };
+  const fetcher = {
+    fetch: async (input: RequestInfo, init?: RequestInit) => {
+      const req = new Request(input, init);
+      seen.push({ url: req.url, method: req.method, headers: Object.fromEntries(req.headers), body: await req.text() });
+      return over.app ? over.app(req) : new Response('app says hi', { headers: { 'content-type': 'text/plain' } });
+    },
+  } as unknown as Fetcher;
+  const deps: GateDeps = {
+    env: { ACCOUNT_ORIGIN: ACCOUNT, APP_URL_TEMPLATE: 'https://{slug}.webecke.dev' },
+    registry,
+    account,
+    keys: over.keys ?? keys,
+    app: () => (over.deployed === false ? null : fetcher),
+  };
+  const gate = (url: string, init: RequestInit & { cookie?: string; nav?: boolean } = {}) => {
+    const headers = new Headers(init.headers);
+    if (init.cookie) headers.set('cookie', init.cookie);
+    if (init.nav) headers.set('sec-fetch-mode', 'navigate');
+    return handleGate(new Request(url, { ...init, headers }), deps);
+  };
+  return { gate, seen, account };
+}
+
+const loc = (res: Response) => new URL(res.headers.get('location')!, 'https://x.invalid');
+const cookiesOf = (res: Response) => res.headers.getSetCookie();
+const cookie = (res: Response, name: string) => cookiesOf(res).find((c) => c.startsWith(`${name}=`));
+
+/** Start a login and return the state + cookie the callback needs. */
+async function beginLogin(gate: ReturnType<typeof setup>['gate'], url: string) {
+  const res = await gate(url, { nav: true });
+  const state = loc(res).searchParams.get('state')!;
+  const stateCookie = cookie(res, '__Host-webecke-state')!.split(';')[0]!;
+  return { res, state, stateCookie };
+}
+
+describe('hosts', () => {
+  it('404s hosts that are not apps', async () => {
+    const { gate, seen } = setup();
+    expect((await gate('https://nope.webecke.dev/')).status).toBe(404);
+    expect((await gate('https://recipes.webecke.dev.evil.example/')).status).toBe(404);
+    expect(seen).toHaveLength(0);
+  });
+});
+
+describe('group-only apps', () => {
+  it('send a signed-out visitor to Account with a fresh state', async () => {
+    const { gate, seen } = setup();
+    const { res, state } = await beginLogin(gate, 'https://recipes.webecke.dev/list?x=1');
+    expect(res.status).toBe(302);
+    const to = loc(res);
+    expect(to.origin + to.pathname).toBe(`${ACCOUNT}/authorize`);
+    expect(to.searchParams.get('app')).toBe('recipes');
+    expect(to.searchParams.has('prompt')).toBe(false);
+    expect(state).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const sc = cookie(res, '__Host-webecke-state')!;
+    expect(sc).toContain(`${state}.i.${encodeURIComponent('/list?x=1')}`);
+    expect(sc).toMatch(/HttpOnly/);
+    expect(sc).toMatch(/Secure/);
+    expect(sc).toMatch(/Path=\//);
+    expect(sc).toMatch(/Max-Age=600/);
+    expect(sc).not.toMatch(/Domain/i);
+    expect(seen).toHaveLength(0);
+  });
+
+  it('return 401 JSON (not a redirect) to fetch() calls', async () => {
+    const { gate, seen } = setup();
+    const res = await gate('https://recipes.webecke.dev/api/list', { headers: { 'sec-fetch-mode': 'cors' } });
+    expect(res.status).toBe(401);
+    expect(await res.json()).toMatchObject({ error: 'login_required' });
+    expect(seen).toHaveLength(0);
+  });
+
+  it('forward a signed-in member with the token, minus gate cookies and forged headers', async () => {
+    const { gate, seen } = setup();
+    const token = await tokenFor('recipes');
+    const res = await gate('https://recipes.webecke.dev/list', {
+      cookie: `theme=dark; __Host-webecke=${token}; webecke_signed_in=1; __Host-webecke-silent=1; other=2`,
+      headers: { 'x-webecke-user': 'forged', 'x-webecke-anything': 'x' },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('app says hi');
+    expect(seen[0]!.headers['x-webecke-user']).toBe(token);
+    expect(seen[0]!.headers['x-webecke-anything']).toBeUndefined();
+    expect(seen[0]!.headers.cookie).toBe('theme=dark; other=2');
+  });
+
+  it('forward POST bodies', async () => {
+    const { gate, seen } = setup();
+    const token = await tokenFor('recipes');
+    await gate('https://recipes.webecke.dev/api/save', { method: 'POST', body: '{"a":1}', cookie: `__Host-webecke=${token}` });
+    expect(seen[0]).toMatchObject({ method: 'POST', body: '{"a":1}' });
+  });
+
+  it('treat a token for another app, an expired token, or garbage as signed out (and clear it)', async () => {
+    const { gate, seen } = setup();
+    const old = new Date(Date.now() - 3 * 60 * 60 * 1000);
+    for (const t of [await tokenFor('blog'), await tokenFor('recipes', { now: old }), 'garbage']) {
+      const res = await gate('https://recipes.webecke.dev/', { cookie: `__Host-webecke=${t}`, nav: true });
+      expect(res.status).toBe(302);
+      expect(loc(res).pathname).toBe('/authorize');
+      expect(cookie(res, '__Host-webecke')).toMatch(/Max-Age=0/);
+    }
+    expect(seen).toHaveLength(0);
+  });
+
+  it('show 503 (and keep the cookie) when the account keys can’t be loaded', async () => {
+    const down: KeySource = async () => {
+      throw new JwksUnavailable('down');
+    };
+    const { gate, seen } = setup({ keys: down });
+    const res = await gate('https://recipes.webecke.dev/', { cookie: `__Host-webecke=${await tokenFor('recipes')}`, nav: true });
+    expect(res.status).toBe(503);
+    expect(cookiesOf(res)).toHaveLength(0);
+    expect(seen).toHaveLength(0);
+  });
+
+  it('let anyone see publicPaths, with the user if signed in', async () => {
+    const { gate, seen } = setup();
+    expect((await gate('https://docs.webecke.dev/about', { nav: true })).status).toBe(200);
+    expect((await gate('https://docs.webecke.dev/about/team', { nav: true })).status).toBe(200);
+    expect((await gate('https://docs.webecke.dev/aboutx', { nav: true })).status).toBe(302);
+    expect((await gate('https://docs.webecke.dev/About', { nav: true })).status).toBe(302);
+    expect(seen.map((s) => s.headers['x-webecke-user'])).toEqual([undefined, undefined]);
+  });
+});
+
+describe('callback', () => {
+  it('swaps the code for a token cookie and returns to where they were', async () => {
+    const { gate, account } = setup();
+    const { state, stateCookie } = await beginLogin(gate, 'https://recipes.webecke.dev/list?x=1');
+    const res = await gate(`https://recipes.webecke.dev/_webecke/callback?code=good-code&state=${state}`, { cookie: stateCookie });
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('/list?x=1');
+    expect(account.exchangeCode).toHaveBeenCalledWith('good-code', 'recipes');
+    const tc = cookie(res, '__Host-webecke')!;
+    expect(tc).toMatch(/HttpOnly/);
+    expect(tc).toMatch(/Secure/);
+    expect(tc).toMatch(/SameSite=Lax/);
+    expect(Number(/Max-Age=(\d+)/.exec(tc)![1])).toBeGreaterThan(3500);
+    expect(cookie(res, '__Host-webecke-state')).toMatch(/Max-Age=0/);
+  });
+
+  it('refuses a state that doesn’t match the cookie (login CSRF)', async () => {
+    const { gate, account } = setup();
+    const { stateCookie } = await beginLogin(gate, 'https://recipes.webecke.dev/');
+    const other = 'A'.repeat(43);
+    expect((await gate(`https://recipes.webecke.dev/_webecke/callback?code=good-code&state=${other}`, { cookie: stateCookie })).status).toBe(400);
+    expect((await gate(`https://recipes.webecke.dev/_webecke/callback?code=good-code&state=${other}`)).status).toBe(400);
+    expect(account.exchangeCode).not.toHaveBeenCalled();
+  });
+
+  it('shows an error page for a bad code', async () => {
+    const { gate } = setup();
+    const { state, stateCookie } = await beginLogin(gate, 'https://recipes.webecke.dev/');
+    const res = await gate(`https://recipes.webecke.dev/_webecke/callback?code=bad&state=${state}`, { cookie: stateCookie });
+    expect(res.status).toBe(403);
+    expect(cookie(res, '__Host-webecke')).toBeUndefined();
+  });
+
+  it('only uses safe return paths', async () => {
+    const { gate } = setup();
+    const { state, stateCookie } = await beginLogin(gate, 'https://recipes.webecke.dev/_webecke/login?return=%2F%2Fevil.example%2Fx');
+    const res = await gate(`https://recipes.webecke.dev/_webecke/callback?code=good-code&state=${state}`, { cookie: stateCookie });
+    expect(res.headers.get('location')).toBe('/');
+  });
+});
+
+describe('public apps', () => {
+  it('forward anonymous visitors straight away', async () => {
+    const { gate, seen } = setup();
+    const res = await gate('https://blog.webecke.dev/post/1', { nav: true });
+    expect(res.status).toBe(200);
+    expect(seen[0]!.headers['x-webecke-user']).toBeUndefined();
+  });
+
+  it('check silently once when the signed-in hint is there', async () => {
+    const { gate, seen } = setup();
+    const res = await gate('https://blog.webecke.dev/post/1', { nav: true, cookie: 'webecke_signed_in=1' });
+    expect(res.status).toBe(302);
+    expect(loc(res).searchParams.get('prompt')).toBe('none');
+    expect(cookie(res, '__Host-webecke-silent')).toMatch(/Max-Age=3600/);
+    expect(cookie(res, '__Host-webecke-state')).toContain('.s.');
+    // Already checked recently, or not a page load: just forward.
+    expect((await gate('https://blog.webecke.dev/post/1', { nav: true, cookie: 'webecke_signed_in=1; __Host-webecke-silent=1' })).status).toBe(200);
+    expect((await gate('https://blog.webecke.dev/api/x', { cookie: 'webecke_signed_in=1', headers: { 'sec-fetch-mode': 'cors' } })).status).toBe(200);
+    expect(seen).toHaveLength(2);
+  });
+
+  it('a silent "not signed in" answer just carries on anonymously', async () => {
+    const { gate } = setup();
+    const res0 = await gate('https://blog.webecke.dev/post/1', { nav: true, cookie: 'webecke_signed_in=1' });
+    const state = loc(res0).searchParams.get('state')!;
+    const stateCookie = cookie(res0, '__Host-webecke-state')!.split(';')[0]!;
+    const res = await gate(`https://blog.webecke.dev/_webecke/callback?error=login_required&state=${state}`, { cookie: stateCookie });
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('/post/1');
+  });
+
+  it('a silent answer with a lost state cookie doesn’t loop', async () => {
+    const { gate } = setup();
+    const res = await gate(`https://blog.webecke.dev/_webecke/callback?error=login_required&state=${'A'.repeat(43)}`);
+    expect(res.status).toBe(302);
+    expect(cookie(res, '__Host-webecke-silent')).toMatch(/Max-Age=3600/);
+  });
+
+  it('forward the signed-in user’s token', async () => {
+    const { gate, seen } = setup();
+    const token = await tokenFor('blog');
+    await gate('https://blog.webecke.dev/', { nav: true, cookie: `__Host-webecke=${token}; webecke_signed_in=1` });
+    expect(seen[0]!.headers['x-webecke-user']).toBe(token);
+  });
+});
+
+describe('logout', () => {
+  it('is POST only and same-origin only', async () => {
+    const { gate, account } = setup();
+    expect((await gate('https://recipes.webecke.dev/_webecke/logout')).status).toBe(405);
+    for (const headers of <Record<string, string>[]>[
+      { origin: 'https://evil.example' },
+      { origin: 'https://blog.webecke.dev' },
+      { origin: 'null', 'sec-fetch-site': 'same-site' },
+      {},
+    ]) {
+      expect((await gate('https://recipes.webecke.dev/_webecke/logout', { method: 'POST', headers })).status).toBe(403);
+    }
+    expect(account.createLogoutTicket).not.toHaveBeenCalled();
+  });
+
+  it('clears the token and sends the browser to end the Account session', async () => {
+    const { gate, account } = setup();
+    for (const headers of <Record<string, string>[]>[{ origin: 'https://recipes.webecke.dev' }, { origin: 'null', 'sec-fetch-site': 'same-origin' }]) {
+      const res = await gate('https://recipes.webecke.dev/_webecke/logout?return=/bye', { method: 'POST', headers });
+      expect(res.status).toBe(303);
+      expect(res.headers.get('location')).toBe(`${ACCOUNT}/logout?ticket=ticket-123`);
+      expect(cookie(res, '__Host-webecke')).toMatch(/Max-Age=0/);
+      expect(cookie(res, '__Host-webecke-silent')).toMatch(/Max-Age=3600/);
+    }
+    expect(account.createLogoutTicket).toHaveBeenCalledWith('recipes', '/bye');
+  });
+
+  it('still signs out of the app if Account is unreachable', async () => {
+    const { gate, account } = setup();
+    account.createLogoutTicket.mockRejectedValueOnce(new Error('down'));
+    const res = await gate('https://recipes.webecke.dev/_webecke/logout?return=/bye', { method: 'POST', headers: { origin: 'https://recipes.webecke.dev' } });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('sign you out everywhere');
+    expect(cookie(res, '__Host-webecke')).toMatch(/Max-Age=0/);
+  });
+});
+
+describe('reserved paths', () => {
+  it('/_webecke/me says who is signed in', async () => {
+    const { gate } = setup();
+    expect(await (await gate('https://recipes.webecke.dev/_webecke/me')).json()).toEqual({ user: null });
+    const me = await gate('https://recipes.webecke.dev/_webecke/me', { cookie: `__Host-webecke=${await tokenFor('recipes')}` });
+    expect(await me.json()).toEqual({ user: mom });
+    expect(me.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('are never forwarded to the app', async () => {
+    const { gate, seen } = setup();
+    const token = await tokenFor('recipes');
+    for (const path of ['/_webecke', '/_webecke/', '/_webecke/admin', '/_webecke/me/x']) {
+      expect((await gate(`https://recipes.webecke.dev${path}`, { cookie: `__Host-webecke=${token}` })).status).toBe(404);
+    }
+    expect(seen).toHaveLength(0);
+  });
+
+  it('/_webecke/login goes straight back if already signed in', async () => {
+    const { gate } = setup();
+    const res = await gate('https://recipes.webecke.dev/_webecke/login?return=/x', { cookie: `__Host-webecke=${await tokenFor('recipes')}` });
+    expect(res.headers.get('location')).toBe('/x');
+  });
+});
+
+describe('app responses', () => {
+  it('drop Set-Cookies with Domain= or gate cookie names', async () => {
+    const { gate } = setup({
+      app: () => {
+        const h = new Headers();
+        for (const c of ['a=1; Path=/', 'b=2; Domain=webecke.dev; Path=/', 'c=3; domain=.webecke.dev', '__Host-webecke=evil; Path=/; Secure', 'webecke_signed_in=1', '__Secure-webecke-state=x', 'd=4; HttpOnly'])
+          h.append('set-cookie', c);
+        return new Response('ok', { headers: h });
+      },
+    });
+    const res = await gate('https://blog.webecke.dev/');
+    expect(cookiesOf(res)).toEqual(['a=1; Path=/', 'd=4; HttpOnly']);
+  });
+
+  it('pass redirects through instead of following them', async () => {
+    const { gate } = setup({ app: () => new Response(null, { status: 302, headers: { location: '/elsewhere' } }) });
+    const res = await gate('https://blog.webecke.dev/');
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('/elsewhere');
+  });
+
+  it('a missing app is a 502 page', async () => {
+    const { gate } = setup({ deployed: false });
+    expect((await gate('https://blog.webecke.dev/')).status).toBe(502);
+  });
+
+  it('a crashing app is a 502 page', async () => {
+    const { gate } = setup({
+      app: () => {
+        throw new Error('boom');
+      },
+    });
+    expect((await gate('https://blog.webecke.dev/')).status).toBe(502);
+  });
+});
+
+describe('cookie helpers', () => {
+  it('strip only gate cookies', () => {
+    expect(stripGateCookies('a=1; __Host-webecke=t; webecke-state=s; __Secure-webecke=x; webeckefan=2; webecke_signed_in=1')).toBe('a=1; webeckefan=2');
+    expect(stripGateCookies('__Host-webecke=t')).toBeNull();
+  });
+
+  it('judge app Set-Cookies', () => {
+    expect(allowedAppSetCookie('x=1; Path=/; Secure')).toBe(true);
+    expect(allowedAppSetCookie('x=1; Domain=webecke.dev')).toBe(false);
+    expect(allowedAppSetCookie('x=1;Domain=webecke.dev')).toBe(false);
+    expect(allowedAppSetCookie('WEBECKE=1')).toBe(false);
+  });
+});
+
+describe('local dev (http)', () => {
+  it('uses plain cookie names without Secure', async () => {
+    const res = await handleGate(new Request('http://recipes.localhost:8788/', { headers: { 'sec-fetch-mode': 'navigate' } }), {
+      env: { ACCOUNT_ORIGIN: 'http://localhost:8790', APP_URL_TEMPLATE: 'http://{slug}.localhost:8788' },
+      registry,
+      account: { exchangeCode: async () => null, createLogoutTicket: async () => null },
+      keys,
+      app: () => null,
+    });
+    expect(loc(res).origin).toBe('http://localhost:8790');
+    const [state] = cookiesOf(res);
+    expect(state).toMatch(/^webecke-state=/);
+    expect(state).not.toMatch(/Secure/);
+  });
+});
+
+// ---- Regression tests from the gate security review ----
+
+describe('requests from other sites act anonymously', () => {
+  const site = (s: string, extra: Record<string, string> = {}) => ({ 'sec-fetch-site': s, ...extra });
+
+  it('a sibling subdomain can’t write or open a WebSocket as the user', async () => {
+    const { gate, seen } = setup();
+    const token = await tokenFor('blog');
+    const c = `__Host-webecke=${token}`;
+    await gate('https://blog.webecke.dev/api/delete', { method: 'POST', cookie: c, headers: site('same-site', { origin: 'https://evil.webecke.dev', 'sec-fetch-mode': 'cors' }) });
+    await gate('https://blog.webecke.dev/ws', { cookie: c, headers: site('same-site', { upgrade: 'websocket', 'sec-fetch-mode': 'websocket', origin: 'https://evil.webecke.dev' }) });
+    await gate('https://blog.webecke.dev/api/me', { cookie: c, headers: site('cross-site', { 'sec-fetch-mode': 'no-cors' }) });
+    await gate('https://blog.webecke.dev/form', { method: 'POST', cookie: c, headers: site('same-site', { 'sec-fetch-mode': 'navigate' }) });
+    // Without fetch metadata, a foreign Origin on a write is enough.
+    await gate('https://blog.webecke.dev/api/delete', { method: 'POST', cookie: c, headers: { origin: 'https://evil.webecke.dev' } });
+    await gate('https://blog.webecke.dev/api/delete', { method: 'POST', cookie: c, headers: { origin: 'null' } });
+    expect(seen.map((s) => s.headers['x-webecke-user'])).toEqual([undefined, undefined, undefined, undefined, undefined, undefined]);
+  });
+
+  it('on a group-only app those requests are refused before the app', async () => {
+    const { gate, seen } = setup();
+    const res = await gate('https://recipes.webecke.dev/api/delete', {
+      method: 'POST',
+      cookie: `__Host-webecke=${await tokenFor('recipes')}`,
+      headers: site('same-site', { origin: 'https://blog.webecke.dev', 'sec-fetch-mode': 'cors' }),
+    });
+    expect(res.status).toBe(401);
+    expect(cookie(res, '__Host-webecke')).toBeUndefined(); // the real cookie is left alone
+    expect(seen).toHaveLength(0);
+  });
+
+  it('same-origin requests, typed URLs and links from elsewhere still carry the user', async () => {
+    const { gate, seen } = setup();
+    const c = `__Host-webecke=${await tokenFor('blog')}`;
+    await gate('https://blog.webecke.dev/api/save', { method: 'POST', cookie: c, headers: site('same-origin', { origin: 'https://blog.webecke.dev' }) });
+    await gate('https://blog.webecke.dev/', { cookie: c, headers: site('none', { 'sec-fetch-mode': 'navigate' }) });
+    await gate('https://blog.webecke.dev/', { cookie: c, headers: site('cross-site', { 'sec-fetch-mode': 'navigate' }) });
+    await gate('https://blog.webecke.dev/api/save', { method: 'POST', cookie: c, headers: { origin: 'https://blog.webecke.dev' } });
+    await gate('https://blog.webecke.dev/api/x', { cookie: c });
+    expect(seen.every((s) => s.headers['x-webecke-user'])).toBe(true);
+    expect(seen).toHaveLength(5);
+  });
+});
+
+describe('schemes', () => {
+  it('redirects http to https and never uses http cookie names in production', async () => {
+    const { gate, seen } = setup();
+    const res = await gate('http://recipes.webecke.dev/list?x=1', { cookie: `webecke=${await tokenFor('recipes')}`, nav: true });
+    expect(res.status).toBe(308);
+    expect(res.headers.get('location')).toBe('https://recipes.webecke.dev/list?x=1');
+    expect((await gate('http://recipes.webecke.dev/api', { method: 'POST' })).status).toBe(404);
+    expect(seen).toHaveLength(0);
+  });
+
+  it('ignores an unprefixed (plantable) token cookie over https', async () => {
+    const { gate } = setup();
+    const res = await gate('https://recipes.webecke.dev/', { cookie: `webecke=${await tokenFor('recipes')}`, nav: true });
+    expect(res.status).toBe(302);
+  });
+});
+
+describe('caching', () => {
+  it('signed-in and group-only responses are private and vary on Cookie', async () => {
+    const { gate } = setup({ app: () => new Response('mine', { headers: { 'cache-control': 'public, max-age=86400, s-maxage=600' } }) });
+    const res = await gate('https://recipes.webecke.dev/', { cookie: `__Host-webecke=${await tokenFor('recipes')}` });
+    expect(res.headers.get('cache-control')).toBe('private, max-age=86400');
+    expect(res.headers.get('vary')).toBe('Cookie');
+  });
+
+  it('defaults to private, no-cache when the app says nothing', async () => {
+    const { gate } = setup();
+    const res = await gate('https://blog.webecke.dev/', { cookie: `__Host-webecke=${await tokenFor('blog')}` });
+    expect(res.headers.get('cache-control')).toBe('private, no-cache');
+  });
+
+  it('leaves anonymous public responses alone', async () => {
+    const { gate } = setup({ app: () => new Response('hi', { headers: { 'cache-control': 'public, max-age=60' } }) });
+    const res = await gate('https://blog.webecke.dev/');
+    expect(res.headers.get('cache-control')).toBe('public, max-age=60');
+    expect(res.headers.get('vary')).toBeNull();
+  });
+
+  it('logout clears the browser cache', async () => {
+    const { gate } = setup();
+    const res = await gate('https://recipes.webecke.dev/_webecke/logout', { method: 'POST', headers: { origin: 'https://recipes.webecke.dev' } });
+    expect(res.headers.get('clear-site-data')).toBe('"cache"');
+  });
+});
+
+describe('callback edge cases', () => {
+  it('keeps return paths with dots intact', async () => {
+    const { gate } = setup();
+    const { state, stateCookie } = await beginLogin(gate, 'https://recipes.webecke.dev/files/report.pdf?v=1.2');
+    const res = await gate(`https://recipes.webecke.dev/_webecke/callback?code=good-code&state=${state}`, { cookie: stateCookie });
+    expect(res.headers.get('location')).toBe('/files/report.pdf?v=1.2');
+  });
+
+  it('drops very long return paths instead of making an oversized cookie', async () => {
+    const { gate } = setup();
+    const { res } = await beginLogin(gate, `https://recipes.webecke.dev/x?q=${'a'.repeat(5000)}`);
+    expect(cookie(res, '__Host-webecke-state')!.length).toBeLessThan(300);
+  });
+
+  it('a silent check never shows an error page', async () => {
+    const { gate, account } = setup();
+    const begin = async () => {
+      const r = await gate('https://blog.webecke.dev/p', { nav: true, cookie: 'webecke_signed_in=1' });
+      return { state: loc(r).searchParams.get('state')!, sc: cookie(r, '__Host-webecke-state')!.split(';')[0]! };
+    };
+    let b = await begin();
+    expect((await gate(`https://blog.webecke.dev/_webecke/callback?code=bad&state=${b.state}`, { cookie: b.sc })).status).toBe(302);
+    b = await begin();
+    account.exchangeCode.mockRejectedValueOnce(new Error('down'));
+    expect((await gate(`https://blog.webecke.dev/_webecke/callback?code=good-code&state=${b.state}`, { cookie: b.sc })).status).toBe(302);
+    b = await begin();
+    const mismatch = await gate(`https://blog.webecke.dev/_webecke/callback?code=good-code&state=${'B'.repeat(43)}`, { cookie: b.sc });
+    expect(mismatch.status).toBe(302);
+    expect(mismatch.headers.get('location')).toBe('/p');
+  });
+
+  it('a stale tab after another tab signed in just goes home', async () => {
+    const { gate } = setup();
+    const res = await gate(`https://recipes.webecke.dev/_webecke/callback?code=x&state=${'C'.repeat(43)}`, { cookie: `__Host-webecke=${await tokenFor('recipes')}` });
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('/');
+  });
+});
+
+describe('duplicate token cookies', () => {
+  it('uses the copy that verifies and doesn’t delete it', async () => {
+    const { gate, seen } = setup();
+    const token = await tokenFor('recipes');
+    const res = await gate('https://recipes.webecke.dev/', { cookie: `__Host-webecke=planted; __Host-webecke=${token}` });
+    expect(res.status).toBe(200);
+    expect(seen[0]!.headers['x-webecke-user']).toBe(token);
+    expect(cookie(res, '__Host-webecke')).toBeUndefined();
+  });
+});
+
+describe('/_webecke/me when the account keys are down', () => {
+  it('says unavailable instead of signed out', async () => {
+    const down: KeySource = async () => {
+      throw new JwksUnavailable('down');
+    };
+    const { gate } = setup({ keys: down });
+    const res = await gate('https://recipes.webecke.dev/_webecke/me', { cookie: `__Host-webecke=${await tokenFor('recipes')}` });
+    expect(res.status).toBe(503);
+  });
+});
+
+describe('WebSockets', () => {
+  it('pass through, with app cookies filtered', async () => {
+    const { gate } = setup({
+      app: () => {
+        const pair = new WebSocketPair();
+        pair[1].accept();
+        const headers = new Headers();
+        headers.append('set-cookie', 'ok=1; Path=/');
+        headers.append('set-cookie', 'evil=1; Domain=webecke.dev');
+        return new Response(null, { status: 101, webSocket: pair[0], headers });
+      },
+    });
+    const res = await gate('https://blog.webecke.dev/ws', { headers: { upgrade: 'websocket' } });
+    expect(res.status).toBe(101);
+    expect(res.webSocket).toBeTruthy();
+    expect(cookiesOf(res)).toEqual(['ok=1; Path=/']);
+    res.webSocket!.accept();
+    res.webSocket!.close();
+  });
+});

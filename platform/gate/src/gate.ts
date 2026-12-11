@@ -1,0 +1,407 @@
+/**
+ * The gate: every <app>.webecke.dev request comes here first.
+ * See docs/platform-spec.md ("Login flow", "Gate").
+ */
+import type { AccountRpcApi } from '@webecke/account/rpc';
+import type { AppConfig, WebeckeUser } from '@webecke/sdk';
+import { isPublicApp, isPublicPath, safeReturnPath } from '@webecke/sdk/access';
+import { verifyUserToken, type KeySource } from '@webecke/sdk/token';
+import { USER_HEADER } from '@webecke/sdk';
+import { appOrigin } from './bindings';
+import { allowedAppSetCookie, clearCookie, cookieNames, cookieValues, HINT_COOKIE, parseCookies, setCookie, stripGateCookies } from './cookies';
+
+export const STATE_TTL_SECONDS = 10 * 60;
+export const SILENT_TTL_SECONDS = 60 * 60;
+const STATE_RE = /^[A-Za-z0-9_-]{32,128}$/;
+/** Longer return paths fall back to "/" (the state cookie must stay well under 4 KB). */
+const MAX_RETURN_LENGTH = 1024;
+
+export interface Registry {
+  apps: AppConfig[];
+}
+
+export interface GateEnv {
+  ACCOUNT_ORIGIN: string;
+  APP_URL_TEMPLATE: string;
+}
+
+export interface GateDeps {
+  env: GateEnv;
+  registry: Registry;
+  account: Pick<AccountRpcApi, 'exchangeCode' | 'createLogoutTicket'>;
+  keys: KeySource;
+  /** The app's Worker (service binding), or null if it isn't deployed. */
+  app(slug: string): Fetcher | null;
+  now?: () => number;
+}
+
+// ---------- small helpers ----------
+
+function esc(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+}
+
+const PAGE_HEADERS: Record<string, string> = {
+  'content-type': 'text/html; charset=utf-8',
+  'cache-control': 'no-store',
+  'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'same-origin',
+};
+
+function page(status: number, title: string, body: string): Response {
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem}</style></head><body><h1>${esc(title)}</h1>${body}</body></html>`;
+  return new Response(html, { status, headers: PAGE_HEADERS });
+}
+
+const tryAgain = (ret: string) =>
+  `<p><a href="/_webecke/login?return=${esc(encodeURIComponent(ret))}">Try again</a></p>`;
+
+function redirect(location: string, status = 302): Response {
+  return new Response(null, { status, headers: { location, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
+  });
+}
+
+/** A response with extra Set-Cookie headers (responses we build are mutable). */
+function withCookies(res: Response, cookies: string[]): Response {
+  for (const c of cookies) res.headers.append('set-cookie', c);
+  return res;
+}
+
+function randomState(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  let s = '';
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function sameString(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/** A top-level page load (as opposed to fetch(), images, scripts, …). */
+function isNavigation(request: Request): boolean {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return false;
+  const mode = request.headers.get('sec-fetch-mode');
+  if (mode) return mode === 'navigate';
+  return (request.headers.get('accept') ?? '').includes('text/html');
+}
+
+/**
+ * A form POST from this app's own pages. Browsers send `Origin: null` for forms on
+ * pages with a strict referrer policy, so then Sec-Fetch-Site decides.
+ */
+function isSameOrigin(request: Request, origin: string): boolean {
+  const o = request.headers.get('origin');
+  if (o && o !== 'null') return o === origin;
+  return request.headers.get('sec-fetch-site') === 'same-origin';
+}
+
+function findApp(deps: GateDeps, host: string): { app: AppConfig; origin: string } | null {
+  for (const app of deps.registry.apps) {
+    const origin = appOrigin(deps.env.APP_URL_TEMPLATE, app.slug);
+    if (new URL(origin).host === host) return { app, origin };
+  }
+  return null;
+}
+
+/**
+ * Whether this request may act as the signed-in person. Every *.webecke.dev site is
+ * "same-site" to every other, so SameSite cookies alone don't stop a sibling site
+ * (say, an XSS in another app) from sending writes or opening WebSockets with the
+ * user's cookie. Only same-origin requests and top-level GET navigations get the
+ * user; everything else reaches the app anonymously.
+ */
+function mayActAsUser(request: Request, origin: string): boolean {
+  const site = request.headers.get('sec-fetch-site');
+  const safe = request.method === 'GET' || request.method === 'HEAD';
+  const upgrade = (request.headers.get('upgrade') ?? '').toLowerCase() === 'websocket';
+  if (site === 'same-site' || site === 'cross-site') {
+    return safe && !upgrade && request.headers.get('sec-fetch-mode') === 'navigate';
+  }
+  if (site === 'same-origin' || site === 'none') return true;
+  // No fetch metadata (older browsers, non-browser clients): decide by Origin for
+  // anything that could change something.
+  if (safe && !upgrade) return true;
+  const o = request.headers.get('origin');
+  return !o || o === origin;
+}
+
+/** Signed-in responses must not be cached for the next person on a shared computer. */
+function keepPrivate(headers: Headers): void {
+  const cc = headers.get('cache-control');
+  if (!cc) {
+    headers.set('cache-control', 'private, no-cache');
+  } else if (!/\b(private|no-store)\b/i.test(cc)) {
+    const rest = cc
+      .split(',')
+      .map((d) => d.trim())
+      .filter((d) => d && !/^(public|s-maxage=.*)$/i.test(d));
+    headers.set('cache-control', ['private', ...rest].join(', '));
+  }
+  const vary = headers.get('vary');
+  if (!vary) headers.set('vary', 'Cookie');
+  else if (!/(^|,)\s*(cookie|\*)\s*(,|$)/i.test(vary)) headers.set('vary', `${vary}, Cookie`);
+}
+
+// ---------- the request ----------
+
+interface Ctx {
+  request: Request;
+  url: URL;
+  /** This app's origin, e.g. https://recipes.webecke.dev */
+  origin: string;
+  deps: GateDeps;
+  app: AppConfig;
+  secure: boolean;
+  names: ReturnType<typeof cookieNames>;
+  cookies: Map<string, string>;
+  /** Valid token for this app, and who it's for. */
+  token: string | null;
+  user: WebeckeUser | null;
+  /** The account service's keys couldn't be loaded, so the token couldn't be checked. */
+  keysDown: boolean;
+  /** Cookies to set on whatever response goes out. */
+  out: string[];
+}
+
+const nowSeconds = (deps: GateDeps) => Math.floor((deps.now ?? Date.now)() / 1000);
+
+/** Send the browser to Account to sign in (or, silently, to check whether it already is). */
+function startLogin(c: Ctx, returnTo: string, silent: boolean): Response {
+  const state = randomState();
+  const ret = returnTo.length > MAX_RETURN_LENGTH ? '/' : returnTo;
+  // state and mode never contain "."; the return path (after the second ".") may.
+  const value = `${state}.${silent ? 's' : 'i'}.${encodeURIComponent(ret)}`;
+  c.out.push(setCookie(c.names.state, value, { secure: c.secure, maxAge: STATE_TTL_SECONDS }));
+  // Don't loop: one silent check per hour, whatever its outcome.
+  if (silent) c.out.push(setCookie(c.names.silent, '1', { secure: c.secure, maxAge: SILENT_TTL_SECONDS }));
+  const params = new URLSearchParams({ app: c.app.slug, state });
+  if (silent) params.set('prompt', 'none');
+  return redirect(`${c.deps.env.ACCOUNT_ORIGIN}/authorize?${params}`);
+}
+
+function parseState(raw: string): { state: string; mode: string; ret: string } {
+  const a = raw.indexOf('.');
+  const b = a < 0 ? -1 : raw.indexOf('.', a + 1);
+  if (b < 0) return { state: '', mode: '', ret: '/' };
+  let ret = '/';
+  try {
+    ret = safeReturnPath(decodeURIComponent(raw.slice(b + 1)));
+  } catch {
+    /* keep "/" */
+  }
+  return { state: raw.slice(0, a), mode: raw.slice(a + 1, b), ret };
+}
+
+async function callback(c: Ctx): Promise<Response> {
+  const q = c.url.searchParams;
+  c.out.push(clearCookie(c.names.state, c.secure));
+  const { state, mode, ret } = parseState(c.cookies.get(c.names.state) ?? '');
+  const silent = mode === 's';
+  /** A silent check never shows an error: carry on anonymously and don't retry for a while. */
+  const quietly = (to: string) => {
+    c.out.push(setCookie(c.names.silent, '1', { secure: c.secure, maxAge: SILENT_TTL_SECONDS }));
+    return redirect(to);
+  };
+
+  const qState = q.get('state') ?? '';
+  if (!STATE_RE.test(state) || !sameString(state, qState)) {
+    if (silent || q.has('error')) return quietly(silent ? ret : '/');
+    // Another tab may have finished signing in already.
+    if (c.user) return redirect('/');
+    return page(400, 'That sign-in didn’t finish', `<p>It may have taken too long, or been opened in another tab.</p>${tryAgain('/')}`);
+  }
+
+  if (q.has('error')) {
+    if (silent) return quietly(ret); // not signed in at Account (or no access): carry on anonymously
+    return page(403, 'Couldn’t sign you in', tryAgain(ret));
+  }
+
+  const code = q.get('code') ?? '';
+  let result: Awaited<ReturnType<AccountRpcApi['exchangeCode']>> = null;
+  try {
+    result = await c.deps.account.exchangeCode(code, c.app.slug);
+  } catch (err) {
+    console.error('gate: exchangeCode failed', err);
+    if (silent) return quietly(ret);
+    return page(503, 'Sign-in is unavailable', `<p>Please try again in a minute.</p>${tryAgain(ret)}`);
+  }
+  if (!result) return silent ? quietly(ret) : page(403, 'Couldn’t sign you in', tryAgain(ret));
+
+  c.out.push(setCookie(c.names.token, result.token, { secure: c.secure, maxAge: result.expiresAt - nowSeconds(c.deps) }));
+  c.out.push(clearCookie(c.names.silent, c.secure));
+  return redirect(ret);
+}
+
+async function logout(c: Ctx): Promise<Response> {
+  if (c.request.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: { allow: 'POST' } });
+  if (!isSameOrigin(c.request, c.origin)) return new Response('Forbidden', { status: 403 });
+  const ret = safeReturnPath(c.url.searchParams.get('return'));
+  c.out.push(clearCookie(c.names.token, c.secure));
+  // Until Account clears its hint cookie, don't silently sign back in on public apps.
+  c.out.push(setCookie(c.names.silent, '1', { secure: c.secure, maxAge: SILENT_TTL_SECONDS }));
+  let ticket: string | null = null;
+  try {
+    ticket = await c.deps.account.createLogoutTicket(c.app.slug, ret);
+  } catch (err) {
+    console.error('gate: createLogoutTicket failed', err);
+  }
+  if (!ticket) {
+    // Signed out of this app, but the webecke.dev session is still there: say so, or
+    // the next visit would quietly sign them back in.
+    const res = page(
+      200,
+      'Signed out of this app',
+      `<p>We couldn’t reach webecke.dev to sign you out everywhere.</p><p><a href="${esc(c.deps.env.ACCOUNT_ORIGIN)}/logout">Sign out of webecke.dev</a> · <a href="${esc(ret)}">Back</a></p>`,
+    );
+    res.headers.set('clear-site-data', '"cache"');
+    return res;
+  }
+  const res = redirect(`${c.deps.env.ACCOUNT_ORIGIN}/logout?${new URLSearchParams({ ticket })}`, 303);
+  // Don't leave this person's pages in the browser cache for the next one.
+  res.headers.set('clear-site-data', '"cache"');
+  return res;
+}
+
+async function reserved(c: Ctx): Promise<Response> {
+  const path = c.url.pathname;
+  const method = c.request.method;
+  if (path === '/_webecke/logout') return logout(c);
+  if (method !== 'GET' && method !== 'HEAD') {
+    return path === '/_webecke/login' || path === '/_webecke/callback' || path === '/_webecke/me'
+      ? new Response('Method not allowed', { status: 405, headers: { allow: 'GET' } })
+      : new Response('Not found', { status: 404 });
+  }
+  if (path === '/_webecke/me') {
+    return c.keysDown ? json({ error: 'unavailable' }, 503) : json({ user: c.user });
+  }
+  if (path === '/_webecke/login') {
+    const ret = safeReturnPath(c.url.searchParams.get('return'));
+    return c.user ? redirect(ret) : startLogin(c, ret, false);
+  }
+  if (path === '/_webecke/callback') return callback(c);
+  return new Response('Not found', { status: 404 });
+}
+
+/** Pass the request to the app, with the user token (if any) and without gate cookies. */
+async function forward(c: Ctx): Promise<Response> {
+  const target = c.deps.app(c.app.slug);
+  if (!target) return page(502, 'This app isn’t running', '<p>It may still be deploying. Try again in a minute.</p>');
+
+  const headers = new Headers(c.request.headers);
+  for (const name of [...headers.keys()]) if (name.startsWith('x-webecke-')) headers.delete(name);
+  const cookie = stripGateCookies(headers.get('cookie'));
+  if (cookie) headers.set('cookie', cookie);
+  else headers.delete('cookie');
+  if (c.token) headers.set(USER_HEADER, c.token);
+
+  let res: Response;
+  try {
+    res = await target.fetch(new Request(c.request, { headers, redirect: 'manual' }));
+  } catch (err) {
+    console.error(`gate: ${c.app.slug} failed`, err);
+    return page(502, 'This app had a problem', '<p>Try again in a minute.</p>');
+  }
+  const outHeaders = new Headers(res.headers);
+  const appCookies = outHeaders.getSetCookie();
+  outHeaders.delete('set-cookie');
+  for (const sc of appCookies) {
+    if (allowedAppSetCookie(sc)) outHeaders.append('set-cookie', sc);
+    else console.warn(`gate: dropped a Set-Cookie from ${c.app.slug} (gate cookie name or Domain attribute)`);
+  }
+  if (c.token || !isOpen(c)) keepPrivate(outHeaders);
+  if (res.status === 101 || res.webSocket) {
+    return new Response(null, { status: 101, statusText: res.statusText, headers: outHeaders, webSocket: res.webSocket });
+  }
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: outHeaders });
+}
+
+/** Reachable without signing in: a public app, or one of a group-only app's publicPaths. */
+function isOpen(c: Ctx): boolean {
+  return isPublicApp(c.app) || isPublicPath(c.url.pathname, c.app.publicPaths);
+}
+
+async function route(c: Ctx): Promise<Response> {
+  const path = c.url.pathname;
+  if (path === '/_webecke' || path.startsWith('/_webecke/')) return reserved(c);
+
+  if (!c.user) {
+    if (!isOpen(c)) {
+      if (c.keysDown) return page(503, 'Sign-in is unavailable', '<p>Please try again in a minute.</p>');
+      if (isNavigation(c.request)) return startLogin(c, safeReturnPath(path + c.url.search), false);
+      return json({ error: 'login_required', login: '/_webecke/login' }, 401);
+    }
+    // Public app: if they're probably signed in at Account, check once, silently.
+    if (
+      isPublicApp(c.app) &&
+      isNavigation(c.request) &&
+      c.cookies.get(HINT_COOKIE) === '1' &&
+      !c.cookies.has(c.names.silent) &&
+      !c.keysDown
+    ) {
+      return startLogin(c, safeReturnPath(path + c.url.search), true);
+    }
+  }
+  return forward(c);
+}
+
+export async function handleGate(request: Request, deps: GateDeps): Promise<Response> {
+  const url = new URL(request.url);
+  const found = findApp(deps, url.host);
+  if (!found) return new Response('Not found', { status: 404 });
+  const { app, origin } = found;
+  if (url.origin !== origin) {
+    // Same host, wrong scheme: http → https. (Cookie names and Secure follow the app's
+    // configured origin, never the request.)
+    if (url.protocol === 'http:' && origin.startsWith('https:') && request.method === 'GET') {
+      return redirect(`${origin}${url.pathname}${url.search}`, 308);
+    }
+    return new Response('Not found', { status: 404 });
+  }
+
+  const secure = origin.startsWith('https:');
+  const names = cookieNames(secure);
+  const cookies = parseCookies(request.headers.get('cookie'));
+  const c: Ctx = { request, url, origin, deps, app, secure, names, cookies, token: null, user: null, keysDown: false, out: [] };
+
+  // A browser can end up with more than one copy of the token cookie (one planted by
+  // a quirk elsewhere); use the first that checks out, and only clear a lone bad one.
+  const copies = cookieValues(request.headers.get('cookie'), names.token);
+  let bad = 0;
+  for (const raw of copies) {
+    const result = await verifyUserToken(raw, { issuer: deps.env.ACCOUNT_ORIGIN, audience: app.slug, keys: deps.keys });
+    if (result.ok) {
+      c.token = raw;
+      c.user = result.user;
+      break;
+    }
+    if (result.reason === 'ERR_JWKS_UNAVAILABLE') c.keysDown = true; // keep the cookie; it may be fine once Account is back
+    else bad++;
+  }
+  if (!c.user && !c.keysDown && copies.length === 1 && bad === 1) c.out.push(clearCookie(names.token, secure));
+
+  // Requests from other sites (including sibling *.webecke.dev apps) get no identity.
+  if (c.user && !mayActAsUser(request, origin)) {
+    c.token = null;
+    c.user = null;
+  }
+
+  const res = await route(c);
+  if (!c.out.length) return res;
+  if (res.status === 101 || res.webSocket) {
+    const headers = new Headers(res.headers);
+    for (const sc of c.out) headers.append('set-cookie', sc);
+    return new Response(null, { status: 101, statusText: res.statusText, headers, webSocket: res.webSocket });
+  }
+  return withCookies(res, c.out);
+}

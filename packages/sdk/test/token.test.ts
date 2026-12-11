@@ -196,6 +196,18 @@ describe('remoteKeys', () => {
     expect(init.redirect).toBe('manual');
   });
 
+  it('can fetch through a custom fetcher (e.g. a service binding)', async () => {
+    const k = await setupKeys();
+    const globalFetch = vi.fn(async () => new Response('no', { status: 500 }));
+    vi.stubGlobal('fetch', globalFetch);
+    const binding = vi.fn(async (_url: string, _init: RequestInit) => Response.json(k.jwks));
+    const token = await k.sign();
+    expect((await verifyUserToken(token, opts(remoteKeys(ISSUER, { fetch: binding })))).ok).toBe(true);
+    expect(binding).toHaveBeenCalledTimes(1);
+    expect(binding.mock.calls[0]![0]).toBe(`${ISSUER}/.well-known/jwks.json`);
+    expect(globalFetch).not.toHaveBeenCalled();
+  });
+
   it('refetches unknown key ids at most every 30 s, even under concurrency', async () => {
     let now = 1_000_000;
     const k = await setupKeys('k1');

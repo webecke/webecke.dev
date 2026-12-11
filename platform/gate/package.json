@@ -1,0 +1,26 @@
+{
+  "name": "@webecke/gate",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The gate in front of every <app>.webecke.dev: sign-in, access checks, forwarding. See docs/platform-spec.md.",
+  "scripts": {
+    "config": "tsx ../../scripts/gen-registry.ts && tsx scripts/gen-config.ts",
+    "dev": "npm run config && wrangler dev",
+    "deploy": "npm run config && wrangler deploy",
+    "test": "npm run config && vitest run",
+    "typecheck": "npm run config && tsc -p tsconfig.json && tsc -p test/tsconfig.json"
+  },
+  "dependencies": {
+    "@webecke/sdk": "*"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.9.2",
+    "@cloudflare/workers-types": "5.20261124.2",
+    "@webecke/account": "*",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12",
+    "wrangler": "4.168.0"
+  }
+}

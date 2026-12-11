@@ -109,14 +109,19 @@ export interface RemoteKeysOptions {
   now?: () => number;
   /** Keep the JWKS fetch alive after the response is sent (pass ctx.waitUntil). */
   waitUntil?: (promise: Promise<unknown>) => void;
+  /**
+   * How to fetch the JWKS URL. Defaults to the global fetch; the gate passes its
+   * service binding to the account service instead.
+   */
+  fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
 const keyCaches = new Map<string, KeyCache>();
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-async function fetchJwks(url: string): Promise<KeySource> {
-  const res = await fetch(url, {
+async function fetchJwks(url: string, fetcher: RemoteKeysOptions['fetch'] = (u, i) => fetch(u, i)): Promise<KeySource> {
+  const res = await fetcher(url, {
     redirect: 'manual',
     headers: { accept: 'application/json' },
     signal: AbortSignal.timeout(JWKS_TIMEOUT_MS),
@@ -159,7 +164,7 @@ export function remoteKeys(issuer: string, options: RemoteKeysOptions = {}): Key
     c.leaseSince = c.lastAttemptAt = nowFn();
     const done = (async () => {
       try {
-        const keys = await fetchJwks(url);
+        const keys = await fetchJwks(url, options.fetch);
         c.keys = keys;
         c.fetchedAt = nowFn();
         return keys;

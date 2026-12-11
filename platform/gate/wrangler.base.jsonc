@@ -1,0 +1,23 @@
+// The gate's config without the per-app parts. `npm run config` writes
+// wrangler.jsonc from this plus platform/registry.json: one custom domain and one
+// service binding (SVC_<SLUG> → webecke-app-<slug>) per app. Don't edit wrangler.jsonc.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "webecke-gate",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-20",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {
+    "ACCOUNT_ORIGIN": "https://account.webecke.dev",
+    "APP_URL_TEMPLATE": "https://{slug}.webecke.dev"
+  },
+  "services": [
+    // Code exchange and logout tickets (RPC; not reachable from the internet).
+    { "binding": "ACCOUNT", "service": "webecke-account", "entrypoint": "AccountRPC" },
+    // The account service's public keys, without going out to the internet.
+    { "binding": "ACCOUNT_WEB", "service": "webecke-account" }
+  ],
+  "routes": [],
+  "observability": { "enabled": true }
+}

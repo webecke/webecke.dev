@@ -56,6 +56,9 @@ function isLocalRequest(request: Request): boolean {
 function isCrossSite(request: Request): boolean {
   const site = request.headers.get('sec-fetch-site');
   if (site === 'cross-site' || site === 'same-site') return true;
+  // Browsers send `Origin: null` on same-origin form posts from pages with a strict
+  // referrer policy; Sec-Fetch-Site still says same-origin then.
+  if (site === 'same-origin') return false;
   const origin = request.headers.get('origin');
   if (!origin || origin === 'null') return origin === 'null';
   try {
@@ -116,17 +119,29 @@ export async function getUser(
   keys?: KeySource,
   ctx?: Pick<ExecutionContext, 'waitUntil'>,
 ): Promise<WebeckeUser | null> {
+  return (await resolveUser(request, env, app, keys, ctx)).user;
+}
+
+/** The user, plus whether a token was present but couldn't be checked (account keys unavailable). */
+async function resolveUser(
+  request: Request,
+  env: WebeckeEnv,
+  app: AppConfig,
+  keys?: KeySource,
+  ctx?: Pick<ExecutionContext, 'waitUntil'>,
+): Promise<{ user: WebeckeUser | null; keysDown: boolean }> {
   const cached = verified.get(request);
-  if (cached && cached.slug === app.slug) return cached.user;
+  if (cached && cached.slug === app.slug) return { user: cached.user, keysDown: false };
   const dev = devUser(request, env);
-  if (dev !== undefined) return dev;
+  if (dev !== undefined) return { user: dev, keysDown: false };
   const issuer = checkIssuer(env.WEBECKE_ACCOUNT_URL ?? DEFAULT_ACCOUNT_URL);
   const result = await verifyUserToken(request.headers.get(USER_HEADER), {
     issuer,
     audience: app.slug,
     keys: keys ?? remoteKeys(issuer, { waitUntil: ctx && ((p) => ctx.waitUntil(p)) }),
   });
-  return result.ok ? result.user : null;
+  if (result.ok) return { user: result.user, keysDown: false };
+  return { user: null, keysDown: result.reason === 'ERR_JWKS_UNAVAILABLE' };
 }
 
 function noStore(body: BodyInit | null, init: ResponseInit & { headers?: Record<string, string> }): Response {
@@ -167,8 +182,11 @@ export function webeckeApp<E extends WebeckeEnv = WebeckeEnv>(opts: WebeckeAppOp
         return dev !== undefined ? devRoute(request, dev) : noStore('Not found', { status: 404 });
       }
 
-      const user = await getUser(request, env, app, opts.keys, ctx);
+      const { user, keysDown } = await resolveUser(request, env, app, opts.keys, ctx);
       if (!user && !isPublicApp(app) && !isPublicPath(url.pathname, app.publicPaths)) {
+        // Signed in, but the account service's keys can't be loaded right now: say so
+        // (like the gate does) instead of claiming they're signed out.
+        if (keysDown) return noStore('Sign-in is unavailable right now. Try again in a minute.', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8', 'retry-after': '30' } });
         return noStore('Sign in required', { status: 401, headers: { 'content-type': 'text/plain; charset=utf-8' } });
       }
 
