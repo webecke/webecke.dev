@@ -38,16 +38,30 @@ gets an identical new version. That way a failed run is fixed by the next one.
 
 ### 1. A Cloudflare API token
 
-Cloudflare dashboard → **My Profile → API Tokens → Create Token**:
+Cloudflare dashboard → **My Profile → API Tokens → Create Token → Create Custom Token**.
+Give it exactly these permissions:
 
-1. Start from the **Edit Cloudflare Workers** template.
-2. Add two permissions:
-   - **Account → D1 → Edit**: databases and migrations.
-   - **Zone → DNS → Edit**: each app's `<slug>.webecke.dev` record, which the gate's
-     deploy creates.
-3. **Account Resources:** your account only.
-4. **Zone Resources:** Specific zone → `webecke.dev`.
-5. Create it, and copy the token. Cloudflare shows it once.
+| Type | Permission | Level | Why |
+| --- | --- | --- | --- |
+| Account | Workers Scripts | Edit | Deploy the apps, Account and the gate |
+| Account | D1 | Edit | List databases and run migrations |
+| Account | Account Settings | Read | Wrangler reads the account's details |
+| Zone | Workers Routes | Edit | Attach `account.webecke.dev` and each `<slug>.webecke.dev` to its Worker |
+| Zone | DNS | Edit | Create those hostnames' DNS records |
+| Zone | Zone | Read | Wrangler looks the zone up by name |
+| User | User Details | Read | Wrangler checks who the token belongs to |
+| User | Memberships | Read | The same |
+
+Then:
+
+1. **Account Resources:** Include → your account.
+2. **Zone Resources:** Include → Specific zone → `webecke.dev`.
+3. Optionally, set an expiry date and a reminder to renew it.
+4. Create it, and copy the token. Cloudflare shows it once.
+
+Leave everything else off: KV, R2, Pages, Tail, Builds, Containers and so on. The portfolio
+and the wedding site deploy through Cloudflare's own Git integration, not this token. The
+first app that uses an R2 bucket needs **Account → Workers R2 Storage → Edit** added.
 
 You also need your **Account ID**: on the dashboard's Workers & Pages overview, or in
 the URL after you sign in (`dash.cloudflare.com/<account id>/…`).
@@ -69,7 +83,8 @@ The secrets go straight into GitHub, never into git or a chat.
 
 **Settings → Branches → Add branch ruleset** for `main`:
 
-- require a pull request before merging;
+- require a pull request before merging, with 0 required approvals (GitHub doesn't let
+  you approve your own pull request);
 - require the **test** status check to pass;
 - block force pushes.
 
