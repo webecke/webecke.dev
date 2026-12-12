@@ -31,7 +31,10 @@ the `Origin` header to the custom domain (`account.webecke.dev`), and every form
 Google sign-in locally needs a Google OAuth client with redirect URI
 `http://localhost:8790/api/auth/callback/google`.
 
-## Deploy (one-time setup)
+## Deploy
+
+Merging to `main` deploys Account (see [docs/deploying.md](../../docs/deploying.md)).
+The one-time setup, from this folder:
 
 ```bash
 npx wrangler d1 create webecke-account     # put the id in wrangler.jsonc (answer "no" to adding it)
@@ -41,7 +44,7 @@ npx wrangler secret put GOOGLE_CLIENT_ID
 npx wrangler secret put GOOGLE_CLIENT_SECRET
 npm run -s keygen | npx wrangler secret put SIGNING_KEY   # -s: npm's own output would corrupt the key
 npx wrangler secret put ADMIN_EMAILS        # comma-separated; set before the first sign-in
-npm run deploy
+npm run deploy                              # first deploy; after this, GitHub Actions deploys
 ```
 
 `ADMIN_EMAILS` is a secret rather than a var so nobody's email ends up in git.

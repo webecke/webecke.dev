@@ -1,0 +1,22 @@
+{
+  "name": "@webecke/scripts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Repo scripts: the app registry and the deploy's app checks. See docs/platform-spec.md.",
+  "scripts": {
+    "check-apps": "tsx check-apps.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@webecke/sdk": "*",
+    "jsonc-parser": "3.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
+  }
+}

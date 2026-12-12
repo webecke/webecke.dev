@@ -1,6 +1,6 @@
 # webecke.dev app platform: spec
 
-_Status: draft, Dec 2026. Nothing here is built yet._
+_Status: Dec 2026. Built: SDK, Account, gate, admin page, deploy workflow. Next: the app template._
 
 ## Goal
 
@@ -47,7 +47,8 @@ apps/<slug>/             one folder per app, with its own migrations/
 scripts/new-app.ts       npm run new-app <slug>
 scripts/gen-registry.ts  app.json files → registry.json + gate config
 .github/workflows/deploy.yml
-CLAUDE.md                conventions every vibecoding session follows
+AGENTS.md                instructions for coding agents (CLAUDE.md points to it)
+scripts/check-apps.ts    the deploy's checks on every app
 site/                    the portfolio, moved from the repo root (to be overhauled; not part of the platform)
 wedding/                 unchanged, stays outside the platform
 ```
@@ -349,27 +350,70 @@ interface WebeckeUser {
 
 ## Deploy (GitHub Actions)
 
-On push to `main`:
-1. `gen-registry`: read all `apps/*/app.json`, validate them (slug = folder, not
-   reserved, valid `access`), write `registry.json` and the gate's bindings + custom domains.
-2. CI checks on every app's wrangler config (including any `env.*` block, or forbid them):
-   - `name` is `webecke-app-<folder>` (otherwise one app could deploy over another);
-   - no `route`/`routes`/custom domains, and `workers_dev: false` and
-     `preview_urls: false` set explicitly (wrangler defaults `workers_dev` to true);
-   - no `WEBECKE_DEV_USER` or `WEBECKE_ACCOUNT_URL` in vars;
-   - D1/KV/R2/Queues bindings only name `webecke-app-<slug>` resources;
-   - no `services` to `webecke-account` (any Worker in the account could bind its
-     `AccountRPC`), `webecke-gate` or other apps; no Durable Object/Workflow
-     `script_name` pointing elsewhere, no `tail_consumers`, no dispatch namespaces;
-   - the entry uses `webeckeApp`.
+`.github/workflows/deploy.yml`, on every push to `main` and by hand ("Run workflow").
+One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
 
-   Plus tests for SDK, gate and account (`.github/workflows/test.yml` already runs the
-   typechecks and tests on every pull request and push to `main`).
-3. For each changed app: apply D1 migrations, then deploy (an SDK change redeploys all apps).
-4. If the registry changed: deploy Account, then Gate (apps must exist before the gate binds them).
+1. **Test:** `.github/workflows/test.yml`, the same checks pull requests get: the app
+   checks, typechecks, and the SDK, Account, gate and scripts tests.
+2. **Build apps (no Cloudflare access):** `npm ci`, the app checks, each app's
+   `npm run build`, then `wrangler deploy --dry-run --outdir` to bundle it. App code
+   (install scripts, Vite, bundling) runs only here. Only the bundles and `dist/`
+   folders go on.
+3. **Deploy (GitHub environment `production`, which holds the secrets; `main` only):**
+   - `scripts/check-workspace.mjs` runs before anything is installed. It's plain node
+     with no dependencies, and checks:
+     - workspace names: platform packages by path, apps `@webecke-app/<folder>`, and
+       apps can't have `bin`;
+     - lockfile sources: registry tarballs under their own names, no aliases, links
+       only to those workspaces;
+     - lockfile v3 only; no `npm-shrinkwrap.json`; only a root `.npmrc`, holding only
+       allowed settings (a `registry=` line would send npm elsewhere);
+     - no tracked symlinks, `.env`/`.dev.vars` files or `.wrangler/` state.
 
-GitHub secrets: `CLOUDFLARE_API_TOKEN` (Workers, D1, and DNS edit for custom domains),
-`CLOUDFLARE_ACCOUNT_ID`. The wedding site keeps its own Workers Builds setup.
+     npm would satisfy a dependency with a same-named workspace, so without these checks
+     an app could stand in for `wrangler` or `react`.
+   - Then `npm ci --ignore-scripts`, with tools called by path (`node
+     node_modules/wrangler/bin/wrangler.js`), never through `npx` or `.bin`.
+   - The app checks again, plus each app's D1 id against `wrangler d1 list`.
+   - Then Account's migrations → each app (its migrations, then its ready-made bundle
+     with `--no-bundle`, and only its own `dist/`) → Account → gate (apps must exist
+     before the gate binds them).
+
+Everything deploys every run, changed or not, so the live site matches `main` even after
+a failed run. Time grows with the number of apps; add change detection if it gets slow.
+
+**App checks** (`scripts/check-apps.ts`). These are an allow-list: a wrangler key that
+isn't allowed fails, so new kinds of bindings can't slip through.
+- `app.json` is valid (slug = folder, not reserved, valid `access`).
+- `wrangler.jsonc` only (no `wrangler.toml`/`.json`). Allowed keys: `name`, `main`,
+  compatibility settings, `workers_dev`, `preview_urls`, `assets`, `vars`,
+  `d1_databases`, `r2_buckets`, `triggers.crons`, `observability`, `limits`,
+  `minify`. (`upload_source_maps` is out: the deploy would read whatever file the
+  bundle's source-map comment names.) So no routes or custom domains, `env` blocks,
+  `services`, Durable Objects, `tail_consumers`, dispatch namespaces, `account_id` or
+  custom `build` commands.
+- `name` is `webecke-app-<slug>`, so one app can't deploy over another, Account or the gate.
+- `workers_dev: false` and `preview_urls: false`, set explicitly (wrangler defaults
+  `workers_dev` to true).
+- No `WEBECKE_*` vars (those are local-dev settings like `WEBECKE_DEV_USER`).
+- `main` is inside the app and imports and calls `webeckeApp` from `@webecke/sdk/worker`.
+- `assets.directory` is `./dist`; group-only apps set `assets.run_worker_first: true`.
+- One D1 database, named `webecke-app-<slug>`, with migrations inside the app. At deploy,
+  its `database_id` must belong to that name in Cloudflare (wrangler binds by id).
+- R2 buckets are named `webecke-app-<slug>`.
+- No committed `.dev.vars` or `.env` files, and no symlinks anywhere in the app.
+- `main` and `migrations_dir` are outside `dist/` (the build replaces it); an app with
+  `assets` has a `build` script.
+- No `__proto__`/`constructor`/`prototype` keys and no duplicate keys, which could hide
+  settings from the check.
+
+**Removing an app:** delete its folder; the next deploy drops its hostname from the gate.
+Its Worker and database stay in Cloudflare until deleted by hand.
+
+GitHub secrets (in the `production` environment, limited to `main`):
+`CLOUDFLARE_API_TOKEN` (Workers, D1, and DNS edit for custom domains) and
+`CLOUDFLARE_ACCOUNT_ID`. The portfolio (Pages) and wedding site (Workers Builds) keep
+their own deploys.
 
 ## Plan and limits
 
@@ -387,12 +431,19 @@ GitHub secrets: `CLOUDFLARE_API_TOKEN` (Workers, D1, and DNS edit for custom dom
 2. Cloudflare: upgrade to Workers Paid; D1 database for Account; Account Worker on
    `account.webecke.dev`.
 3. Account secrets: Google client id/secret, Better Auth secret, Ed25519 signing key.
-4. Cloudflare API token for GitHub Actions.
+4. Cloudflare API token and the `production` GitHub environment for the deploy
+   workflow ([deploying.md](deploying.md)).
 5. First admin: seed your own account as admin and in `family`.
 
 ## Security rules
 
 - Gate, Account and SDK are written carefully, reviewed and tested, never loosely vibecoded.
+- App code never runs where the Cloudflare token is: apps are built and bundled in a job
+  without it; the deploy job checks package names and the lockfile before installing,
+  installs with `--ignore-scripts`, and only uploads the bundles.
+- The checks themselves are code in `scripts/`, `package.json` and the workflows, so
+  admin review must cover those as well as `platform/` and `packages/` (and
+  `package-lock.json` and `.npmrc`, though `check-workspace.mjs` checks them).
 - Only Account has the private key. Apps can check tokens but not create them.
 - Host-only cookies per app. The only `.webecke.dev` cookie is the signed-in hint, which
   carries no secret.
@@ -424,8 +475,9 @@ Google client and signing key. Whoever runs it manages people from its own admin
 3. ✅ Account: Better Auth + Google + D1 schema, `/authorize`, code exchange, JWKS (`platform/account`).
 4. ✅ Gate: registry lookup, login/callback/logout/me, forwarding, public-app hint check (`platform/gate`).
 5. ✅ Admin + "your apps" pages (`platform/account/src/admin.ts`).
-6. Template (with D1 + migrations), `new-app`, `CLAUDE.md`.
-7. Deploy workflow + CI checks.
+6. Template (with D1 + migrations), `new-app`, app-specific agent instructions.
+   (Repo-wide `AGENTS.md` is done.)
+7. ✅ Deploy workflow + app checks (`.github/workflows/deploy.yml`, `scripts/check-apps.ts`).
 8. One-time setup, then a first real app end to end.
 
 ## To check during the build
