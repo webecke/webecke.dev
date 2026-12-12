@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { AVATARS, avatarFor } from '../src/avatars';
+import headerRules from '../public/_headers?raw';
 import { env, exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { localKeys, verifyUserToken } from '@webecke/sdk/token';
@@ -332,5 +333,18 @@ describe('avatars', () => {
       expect(files, pose).toContain(`../public/sherryl/${pose}.webp`);
     }
     for (const pose of ['celebrating', 'debugging', 'thinking', 'waiting']) expect(files, pose).toContain(`../public/sherryl/animated/${pose}.webp`);
+  });
+});
+
+describe('static file caching', () => {
+  // The pictures keep their names when they're redrawn, so a browser must check for a
+  // new version on every load (a cheap 304) rather than keep an old one for days.
+  const cacheFor = (path: string) => headerRules.match(new RegExp(`^${path.replace(/[.*]/g, '\\$&')}\\n\\s+Cache-Control: (.+)$`, 'm'))?.[1];
+
+  it('re-checks the stylesheet, Sherryl, the goats and the icons on every load', () => {
+    for (const path of ['/app.css', '/sherryl/*', '/avatars/*', '/favicon.png', '/apple-touch-icon.png']) {
+      expect(cacheFor(path), path).toBe('no-cache');
+    }
+    expect(headerRules).not.toMatch(/max-age/);
   });
 });
