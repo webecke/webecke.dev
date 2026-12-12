@@ -9,21 +9,16 @@
  * kind of wrangler binding can't slip through. To allow one, add it here with a rule
  * and a test.
  *
- *   npx tsx scripts/check-apps.ts                       # check (CI, no Cloudflare access needed)
- *   npx tsx scripts/check-apps.ts --d1 d1.json          # also check database ids against
- *                                                       # `wrangler d1 list --json` (the deploy)
+ *   npx tsx scripts/check-apps.ts                       # check (needs no Cloudflare access)
  *   npx tsx scripts/check-apps.ts --plan plan.json      # also write the deploy plan
+ *
+ * Apps never give a database id; scripts/app-databases.ts fills it in at deploy time.
  */
 import { existsSync, lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse, parseTree, printParseErrorCode, type Node, type ParseError } from 'jsonc-parser';
 import { buildRegistry } from './gen-registry';
-
-export interface D1Database {
-  uuid: string;
-  name: string;
-}
 
 export interface AppPlan {
   slug: string;
@@ -62,7 +57,9 @@ const ALLOWED_KEYS = new Set([
 ]);
 
 const ASSET_KEYS = new Set(['directory', 'binding', 'run_worker_first', 'not_found_handling', 'html_handling']);
-const D1_KEYS = new Set(['binding', 'database_name', 'database_id', 'migrations_dir']);
+// No database_id: the deploy creates the database and writes its id in, looked up by
+// name (scripts/app-databases.ts), so an app can't point at another app's data.
+const D1_KEYS = new Set(['binding', 'database_name', 'migrations_dir']);
 const R2_KEYS = new Set(['binding', 'bucket_name']);
 /** Files that hold secrets or change where wrangler deploys; never committed in an app. */
 const FORBIDDEN_FILES = ['.dev.vars', '.env', 'wrangler.toml', 'wrangler.json'];
@@ -124,10 +121,9 @@ export function readJsonc(text: string): { value: unknown; errors: string[] } {
 }
 
 /**
- * Checks one app folder. `access` is from its app.json; `d1` is Cloudflare's list of
- * databases, when available.
+ * Checks one app folder. `access` is from its app.json.
  */
-export function checkApp(appDir: string, slug: string, access: string[] | 'public', d1?: D1Database[]): { errors: string[]; plan?: AppPlan } {
+export function checkApp(appDir: string, slug: string, access: string[] | 'public'): { errors: string[]; plan?: AppPlan } {
   const errors: string[] = [];
   const fail = (msg: string) => errors.push(`apps/${slug}: ${msg}`);
 
@@ -205,15 +201,11 @@ export function checkApp(appDir: string, slug: string, access: string[] | 'publi
           fail('wrangler.jsonc: each d1_databases entry must be an object');
           continue;
         }
-        for (const key of Object.keys(db)) if (!D1_KEYS.has(key)) fail(`wrangler.jsonc: d1_databases.${key} isn't allowed`);
-        if (db.database_name !== workerName(slug)) fail(`wrangler.jsonc: the D1 database must be named "${workerName(slug)}"`);
-        if (typeof db.database_id !== 'string' || !db.database_id) fail('wrangler.jsonc: the D1 database needs its "database_id"');
-        else if (d1) {
-          // Wrangler binds by id, not name: make sure the id really is this app's database.
-          const match = d1.find((d) => d.uuid === db.database_id);
-          if (!match) fail(`wrangler.jsonc: D1 database id ${db.database_id} doesn't exist in Cloudflare (run npm run new-app, or create it)`);
-          else if (match.name !== workerName(slug)) fail(`wrangler.jsonc: D1 database id ${db.database_id} belongs to "${match.name}", not "${workerName(slug)}"`);
+        for (const key of Object.keys(db)) {
+          if (key === 'database_id') fail("wrangler.jsonc: leave out d1_databases.database_id; the deploy creates the database and fills it in");
+          else if (!D1_KEYS.has(key)) fail(`wrangler.jsonc: d1_databases.${key} isn't allowed`);
         }
+        if (db.database_name !== workerName(slug)) fail(`wrangler.jsonc: the D1 database must be named "${workerName(slug)}"`);
         const dir = db.migrations_dir ?? 'migrations';
         if (typeof dir !== 'string' || !inside(dir)) fail('wrangler.jsonc: d1 migrations_dir must be inside the app folder (and not in dist/)');
         migrate = true;
@@ -258,12 +250,12 @@ export function checkApp(appDir: string, slug: string, access: string[] | 'publi
   return { errors, plan: { slug, migrate, build, assets } };
 }
 
-export function checkApps(appsDir: string, d1?: D1Database[]): CheckResult {
+export function checkApps(appsDir: string): CheckResult {
   const { registry, errors } = buildRegistry(appsDir);
   const plan: AppPlan[] = [];
   for (const app of registry.apps) {
     if (!app.slug || !existsSync(join(appsDir, app.slug))) continue; // already reported by buildRegistry
-    const r = checkApp(join(appsDir, app.slug), app.slug, app.access ?? ['family'], d1);
+    const r = checkApp(join(appsDir, app.slug), app.slug, app.access ?? ['family']);
     errors.push(...r.errors);
     if (r.plan) plan.push(r.plan);
   }
@@ -276,14 +268,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const i = process.argv.indexOf(name);
     return i > 0 ? process.argv[i + 1] : undefined;
   };
-  const d1File = arg('--d1');
-  const d1 = d1File ? (JSON.parse(readFileSync(d1File, 'utf8')) as D1Database[]) : undefined;
-  const { errors, plan } = checkApps(join(root, 'apps'), d1);
+  const { errors, plan } = checkApps(join(root, 'apps'));
   if (errors.length) {
     console.error(errors.map((e) => `✗ ${e}`).join('\n'));
     process.exit(1);
   }
   const planFile = arg('--plan');
   if (planFile) writeFileSync(planFile, `${JSON.stringify(plan, null, 2)}\n`);
-  console.log(`apps: ${plan.length} checked${d1 ? ' (database ids checked against Cloudflare)' : ''}${plan.length ? `: ${plan.map((p) => p.slug).join(', ')}` : ''}`);
+  console.log(`apps: ${plan.length} checked${plan.length ? `: ${plan.map((p) => p.slug).join(', ')}` : ''}`);
 }

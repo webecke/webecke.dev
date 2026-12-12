@@ -1,0 +1,10 @@
+# Who must approve changes, once "Require review from Code Owners" is on in the main
+# ruleset (docs/deploying.md, "Collaborators"). Everything is the owner's, apps
+# excepted: the platform, the checks and workflows, the lockfile, the docs, the
+# portfolio, the wedding site, and this file.
+*       @webecke
+
+# Apps have no code owner, so a collaborator's app needs no approval of its own. A
+# change outside apps/, even one an app needs (a new dependency in the lockfile),
+# still does.
+/apps/

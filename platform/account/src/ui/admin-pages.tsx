@@ -460,8 +460,8 @@ export function PersonPage({ me, flash, person, self, autoAdmin, groupNames, gra
               <CardHeader>
                 <CardTitle className="text-destructive">Delete account</CardTitle>
                 <CardDescription>
-                  Removes their account, groups and grants, and signs them out of webecke.dev. Apps they already have open can take up to an hour to
-                  notice. They can sign in again later, with no groups.
+                  Removes their account, groups and grants, and signs them out of webecke.dev. Apps they already have open can take up to 30 minutes
+                  to notice. They can sign in again later, with no groups.
                 </CardDescription>
               </CardHeader>
               <CardContent>

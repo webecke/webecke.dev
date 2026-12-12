@@ -22,7 +22,8 @@ import type { Role, WebeckeUser } from './types';
 export const TOKEN_ALG = 'Ed25519';
 /** JWT `typ` header, so no other kind of JWT the account key signs can pass as a user token. */
 export const TOKEN_TYP = 'webecke-user+jwt';
-export const TOKEN_TTL_SECONDS = 60 * 60;
+/** How long an app's pass lasts. The gate quietly gets a new one when it runs out. */
+export const TOKEN_TTL_SECONDS = 30 * 60;
 export const CLOCK_TOLERANCE_SECONDS = 60;
 export const JWKS_PATH = '/.well-known/jwks.json';
 
