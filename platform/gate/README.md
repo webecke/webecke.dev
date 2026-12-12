@@ -14,7 +14,7 @@ over a service binding with the user token attached. Design: [`docs/platform-spe
 ```bash
 npm test          # regenerates the registry + config, runs in workerd
 npm run dev       # local: put ACCOUNT_ORIGIN / APP_URL_TEMPLATE overrides in .dev.vars
-npm run deploy    # after the account service and every app are deployed
+npm run deploy    # by hand only in an emergency: merging to main deploys it, after Account and every app
 ```
 
 Local dev values (`.dev.vars`):

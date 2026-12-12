@@ -1,0 +1,144 @@
+# Deploys every app, Account and the gate on each push to main, after the tests pass.
+# "Run workflow" on the Actions tab redeploys everything by hand.
+# Setup and troubleshooting: docs/deploying.md. Design: "Deploy" in docs/platform-spec.md.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # One deploy at a time, in order. A newer push replaces any deploy still waiting.
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  # Builds and bundles the apps. App code runs here (npm install scripts, Vite,
+  # bundling), so this job never gets Cloudflare access. Its output, finished bundles
+  # and dist/ folders, is all the deploy job takes from the apps.
+  build-apps:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: node scripts/check-workspace.mjs
+      - run: npm ci
+      - name: Check apps
+        run: npx tsx scripts/check-apps.ts --plan "$RUNNER_TEMP/plan.json"
+      - name: Build and bundle apps
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/app-builds"
+          mkdir -p "$out"
+          date -u > "$out/built-at.txt"   # so the artifact always exists
+          jq -r '.[] | "\(.slug) \(.build) \(.assets)"' "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/apps.txt"
+          while read -r slug build assets <&3; do
+            echo "::group::Build $slug"
+            if [ "$build" = true ]; then npm run build --workspace "apps/$slug"; fi
+            npx wrangler deploy --dry-run --config "apps/$slug/wrangler.jsonc" --outdir "$out/$slug/bundle"
+            if [ "$assets" = true ]; then cp -R "apps/$slug/dist" "$out/$slug/dist"; fi
+            echo "::endgroup::"
+          done 3< "$RUNNER_TEMP/apps.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-builds
+          path: ${{ runner.temp }}/app-builds/
+          include-hidden-files: true
+          retention-days: 7
+
+  deploy:
+    needs: build-apps
+    # Never from another branch, whatever triggered it.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Holds the Cloudflare secrets; limit it to main under Settings → Environments.
+    environment: production
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # Tools by exact path, not through npx or node_modules/.bin, which a
+      # dependency could shadow. check-workspace.mjs makes sure these folders hold
+      # the real packages from npm.
+      WRANGLER: node_modules/wrangler/bin/wrangler.js
+      TSX: node_modules/tsx/dist/cli.mjs
+      TAILWIND: node_modules/@tailwindcss/cli/dist/index.mjs
+    steps:
+      - name: Check the Cloudflare secrets are set
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in the production environment (see docs/deploying.md)."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # No npm cache here: the jobs that run app code share it.
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      # Before installing anything: workspace names, lockfile sources, no symlinks or
+      # committed .env files. Plain node, no dependencies.
+      - run: node scripts/check-workspace.mjs
+      # --ignore-scripts: no package's install scripts run while the token is here.
+      # Installed only for Account, the gate and the checks; app code isn't bundled here.
+      - run: npm ci --ignore-scripts
+      # The app checks again, plus each app's database id against Cloudflare's own list
+      # (wrangler binds by id, so the right name with a wrong id would reach another
+      # database).
+      - name: Check apps against Cloudflare
+        run: |
+          node "$WRANGLER" d1 list --json > "$RUNNER_TEMP/d1.json"
+          node "$TSX" scripts/check-apps.ts --d1 "$RUNNER_TEMP/d1.json" --plan "$RUNNER_TEMP/plan.json"
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-builds
+          path: ${{ runner.temp }}/app-builds
+      - name: Check the build output
+        run: |
+          if [ -n "$(find "$RUNNER_TEMP/app-builds" -type l)" ]; then
+            echo "::error::The app builds contain symlinks."; exit 1
+          fi
+      - name: Migrate Account's database
+        run: node "$WRANGLER" d1 migrations apply webecke-account --remote --config platform/account/wrangler.jsonc
+      # Apps go before the gate: the gate can't bind a Worker that doesn't exist yet.
+      # Each app deploys its ready-made bundle (--no-bundle), with only its own dist/.
+      - name: Deploy apps
+        run: |
+          set -euo pipefail
+          builds="$RUNNER_TEMP/app-builds"
+          jq -r '.[] | "\(.slug) \(.migrate) \(.assets)"' "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/apps.txt"
+          # The list is read on fd 3, so wrangler can't swallow it from stdin.
+          while read -r slug migrate assets <&3; do
+            echo "::group::Deploy $slug"
+            rm -rf "apps/$slug/dist"
+            if [ "$assets" = true ]; then cp -R "$builds/$slug/dist" "apps/$slug/dist"; fi
+            if [ "$migrate" = true ]; then
+              node "$WRANGLER" d1 migrations apply "webecke-app-$slug" --remote --config "apps/$slug/wrangler.jsonc"
+            fi
+            node "$WRANGLER" deploy "$builds/$slug/bundle/index.js" --no-bundle --config "apps/$slug/wrangler.jsonc"
+            echo "::endgroup::"
+          done 3< "$RUNNER_TEMP/apps.txt"
+      - name: Deploy Account
+        run: |
+          node "$TSX" scripts/gen-registry.ts
+          node "$TAILWIND" -i platform/account/src/ui/styles.css -o platform/account/public/app.css --minify
+          node "$WRANGLER" deploy --config platform/account/wrangler.jsonc
+      - name: Deploy the gate
+        run: |
+          node "$TSX" platform/gate/scripts/gen-config.ts
+          node "$WRANGLER" deploy --config platform/gate/wrangler.jsonc
