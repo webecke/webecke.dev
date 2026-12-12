@@ -24,6 +24,7 @@ import {
   TableHeader,
   TableRow,
 } from './components/ui';
+import { avatarPath } from '../avatars';
 import { Shell, Sherryl, type ShellUser } from './layout';
 
 export interface Flash {
@@ -88,7 +89,7 @@ export function AdminOverview({ me, flash, people, groupNames, pending, groups, 
     <Shell title="Admin" user={me} wide>
       <div className="flex flex-col gap-6">
         <div className="flex items-center gap-4">
-          <Sherryl pose="family_sign" size="sm" />
+          <Sherryl pose="family_logo" size="sm" />
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Admin</h1>
             <p className="text-muted-foreground text-sm">Who’s in which group, and who can open what.</p>
@@ -121,7 +122,7 @@ export function AdminOverview({ me, flash, people, groupNames, pending, groups, 
                     <TableRow key={p.id} data-person={p.id}>
                       <TableCell>
                         <a href={`/admin/people/${p.id}`} className="flex items-center gap-3">
-                          <Avatar name={p.name || p.email} className="size-8 text-xs" />
+                          <Avatar name={p.name || p.email} src={avatarPath(p.id)} className="size-8 text-xs" />
                           <span className="flex min-w-0 flex-col">
                             <span className="flex items-center gap-2 font-medium">
                               {p.name || p.email}
@@ -340,7 +341,7 @@ export function PersonPage({ me, flash, person, self, autoAdmin, groupNames, gra
       <div className="flex flex-col gap-6">
         <BackLink href="/admin" label="Admin" />
         <div className="flex items-center gap-4">
-          <Avatar name={person.name || person.email} className="size-14 text-lg" />
+          <Avatar name={person.name || person.email} src={avatarPath(person.id)} className="size-14 text-lg" />
           <div className="min-w-0">
             <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
               {person.name || person.email}

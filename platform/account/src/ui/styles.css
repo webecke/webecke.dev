@@ -63,22 +63,23 @@
 }
 
 @media (prefers-color-scheme: dark) {
+  /* Near-black with a hint of forest green; color comes from the header, buttons and tiles. */
   :root {
-    --background: #0b1913;
+    --background: #050906;
     --foreground: #e6efe9;
-    --card: #11251c;
+    --card: #0b130e;
     --card-foreground: #e6efe9;
     --primary: #5faf88;
-    --primary-foreground: #0b1913;
-    --secondary: #1c2d4d;
+    --primary-foreground: #050906;
+    --secondary: #16213a;
     --secondary-foreground: #e7ecf3;
-    --muted: #142b21;
-    --muted-foreground: #97ab9f;
-    --accent: #1b3a2d;
+    --muted: #111a14;
+    --muted-foreground: #93a59a;
+    --accent: #12271c;
     --accent-foreground: #a7d9bf;
     --destructive: #f97066;
-    --border: #223f31;
-    --input: #2b4d3c;
+    --border: #1b271f;
+    --input: #26362b;
     --ring: #5faf88;
     --spot: #dfe9e2;
   }

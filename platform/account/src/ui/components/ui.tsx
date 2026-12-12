@@ -209,8 +209,8 @@ export function AlertDescription({ className, ...props }: ComponentProps<'div'>)
 
 // ---------- Avatar ----------
 
-/** A round picture, or initials when there's no (https) picture. */
-export function Avatar({ name, image, className }: { name: string; image?: string | null; className?: string }) {
+/** A round picture (a path on this site, such as someone's goat), or initials without one. */
+export function Avatar({ name, src, className }: { name: string; src?: string | null; className?: string }) {
   const initials =
     name
       .split(/\s+/)
@@ -219,10 +219,10 @@ export function Avatar({ name, image, className }: { name: string; image?: strin
       .map((w) => w[0]!.toUpperCase())
       .join('') || '?';
   const base = cn('relative flex size-9 shrink-0 overflow-hidden rounded-full', className);
-  if (image && image.startsWith('https://')) {
+  if (src && src.startsWith('/')) {
     return (
       <span data-slot="avatar" className={base}>
-        <img className="aspect-square size-full object-cover" src={image} alt="" referrerPolicy="no-referrer" />
+        <img className="aspect-square size-full object-cover" src={src} alt="" width={192} height={192} />
       </span>
     );
   }

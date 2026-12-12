@@ -1,25 +1,42 @@
 /** The frame around every account.webecke.dev page, and Sherryl B Goat. */
 import { LogOut, ShieldCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { avatarPath } from '../avatars';
 import { Avatar, Button, ButtonLink, cn } from './components/ui';
 
-/** Sherryl B Goat, the webecke family mascot. Files are in public/sherryl/. */
-export type Pose = 'waving' | 'happy' | 'sleeping' | 'questioning' | 'error' | 'family_sign' | 'thinking';
+/** Sherryl B Goat, the webecke family mascot. Pictures are in public/sherryl/. */
+export type Pose = 'waving' | 'sleeping' | 'error' | 'family_logo' | AnimatedPose;
+/** Poses that also come animated (public/sherryl/animated/). */
+export type AnimatedPose = 'celebrating' | 'debugging' | 'thinking' | 'waiting';
+const ANIMATED = new Set<string>(['celebrating', 'debugging', 'thinking', 'waiting'] satisfies AnimatedPose[]);
 
 const SIZES = { sm: 'size-16', md: 'size-28', lg: 'size-40' } as const;
 
+/**
+ * Sherryl in a light circle. Animated poses move (an animated WebP, no JavaScript),
+ * except for people who've asked their device to reduce motion: they get the still.
+ */
 export function Sherryl({ pose, size = 'md', className }: { pose: Pose; size?: keyof typeof SIZES; className?: string }) {
+  const still = `/sherryl/${pose}.webp`;
+  const img = <img src={ANIMATED.has(pose) ? `/sherryl/animated/${pose}.webp` : still} alt="Sherryl B Goat" width={320} height={320} className="size-[88%] object-contain" />;
   return (
-    <span className={cn('bg-spot inline-flex shrink-0 items-center justify-center rounded-full', SIZES[size], className)}>
-      <img src={`/sherryl/${pose}.webp`} alt="Sherryl B Goat" width={320} height={320} className="size-[88%] object-contain" />
+    <span data-pose={pose} className={cn('bg-spot inline-flex shrink-0 items-center justify-center rounded-full', SIZES[size], className)}>
+      {ANIMATED.has(pose) ? (
+        <picture className="contents">
+          <source media="(prefers-reduced-motion: reduce)" srcSet={still} />
+          {img}
+        </picture>
+      ) : (
+        img
+      )}
     </span>
   );
 }
 
 export interface ShellUser {
+  id: string;
   name: string;
   email: string;
-  image: string | null;
   isAdmin: boolean;
 }
 
@@ -62,7 +79,7 @@ export function Shell({ title, user, wide, children }: { title: string; user?: S
         <header className="bg-forest text-white">
           <div className={cn('mx-auto flex h-14 items-center gap-3 px-4', width)}>
             <a href="/" className="flex items-center gap-2.5 font-semibold tracking-tight">
-              <img src="/favicon.png" alt="" width={32} height={32} className="size-8 rounded-lg ring-1 ring-white/15" />
+              <img src="/favicon.png" alt="" width={32} height={32} className="size-8 rounded-full" />
               webecke.dev
             </a>
             {user ? (
@@ -73,7 +90,7 @@ export function Shell({ title, user, wide, children }: { title: string; user?: S
                     <span className="hidden sm:inline">Admin</span>
                   </ButtonLink>
                 ) : null}
-                <Avatar name={user.name || user.email} image={user.image} className="size-8 ring-2 ring-white/30" />
+                <Avatar name={user.name || user.email} src={avatarPath(user.id)} className="size-8 ring-2 ring-white/30" />
                 <SignOutButton compact label="Sign out" variant="ghost" className="h-8 px-2.5 text-white hover:bg-white/10 hover:text-white" />
               </div>
             ) : null}

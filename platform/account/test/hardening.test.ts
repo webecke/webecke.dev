@@ -2,6 +2,7 @@
  * Regression tests for the security review of the account service: cookie tossing,
  * account linking, sign-out forms, logout CSRF, session refresh, exposed routes.
  */
+import { avatarFor } from '../src/avatars';
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAuth } from '../src/auth';
@@ -164,12 +165,12 @@ describe('exposed routes', () => {
 });
 
 describe('token claims', () => {
-  it('clamp long names and drop non-https pictures', async () => {
+  it("clamp long names, and use the person's goat as their picture, never their Google photo", async () => {
     const { user, cookie } = await signedInUser({ groups: ['family'] });
-    await env.DB.prepare('update "user" set "name" = ?, "image" = ? where "id" = ?').bind('x'.repeat(500), 'http://tracker.example/p.gif', user.id).run();
+    await env.DB.prepare('update "user" set "name" = ?, "image" = ? where "id" = ?').bind('x'.repeat(500), 'https://lh3.googleusercontent.com/a/photo', user.id).run();
     const res = await call(authorizePath('recipes'), { cookie });
     const r = await exchangeCode(deps(), location(res).searchParams.get('code')!, 'recipes');
     expect(r!.user.name).toHaveLength(100);
-    expect(r!.user.picture).toBeNull();
+    expect(r!.user.picture).toBe(`https://account.webecke.dev/avatars/${avatarFor(user.id)}.webp`);
   });
 });

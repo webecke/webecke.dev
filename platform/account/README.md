@@ -12,7 +12,9 @@ The design is in [`docs/platform-spec.md`](../../docs/platform-spec.md) ("Login 
   components rendered to HTML on the server; no JavaScript is sent to browsers.
   Colors (forest green first, navy as the accent) are shadcn's tokens in `src/ui/styles.css`.
 - `public/`: the stylesheet (`npm run css` builds `app.css` from `src/ui/styles.css`;
-  `dev` and `deploy` run it), Sherryl B Goat in `public/sherryl/`, and the favicon.
+  `dev` and `deploy` run it), Sherryl B Goat in `public/sherryl/` (stills, plus four
+  animated poses in `animated/`), everyone's goat avatars in `public/avatars/`
+  (picked by `src/avatars.ts`), and the favicon.
 - `migrations/`: D1 schema (Better Auth's tables + ours)
 
 ## Develop

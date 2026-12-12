@@ -2,6 +2,7 @@
  * account.webecke.dev request handling and the gate's RPC methods.
  * See docs/platform-spec.md ("Login flow", "Account").
  */
+import { avatarUrl } from './avatars';
 import type { AppConfig, WebeckeUser } from '@webecke/sdk';
 import { canAccess, isPublicApp, safeReturnPath } from '@webecke/sdk/access';
 import { TOKEN_TTL_SECONDS, signUserToken } from '@webecke/sdk/token';
@@ -281,7 +282,8 @@ export async function exchangeCode(deps: Deps, code: unknown, slug: unknown): Pr
     id: user.id,
     email: user.email,
     name: (user.name || user.email).slice(0, 100),
-    picture: safePicture(user.image),
+    // Everyone's picture is their webecke.dev goat, not their Google photo.
+    picture: safePicture(avatarUrl(deps.env.ACCOUNT_ORIGIN, user.id)),
     groups: subject.groups,
     role: subject.isAdmin || subject.adminGrants.includes(app.slug) ? 'admin' : 'member',
   };
