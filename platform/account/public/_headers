@@ -4,18 +4,20 @@
   Referrer-Policy: same-origin
 
 # Re-checked on every page load (a cheap 304 when unchanged), so a deploy's new
-# markup never meets an old stylesheet.
+# markup never meets an old stylesheet, and new art shows up right away. The
+# pictures keep their file names when they're redrawn, so they can't be cached
+# for long.
 /app.css
   Cache-Control: no-cache
 
 /sherryl/*
-  Cache-Control: public, max-age=604800
+  Cache-Control: no-cache
 
 /avatars/*
-  Cache-Control: public, max-age=604800
+  Cache-Control: no-cache
 
 /favicon.png
-  Cache-Control: public, max-age=604800
+  Cache-Control: no-cache
 
 /apple-touch-icon.png
-  Cache-Control: public, max-age=604800
+  Cache-Control: no-cache
