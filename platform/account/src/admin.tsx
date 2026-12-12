@@ -41,11 +41,11 @@ const PERSON_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** What a finished action says on the next page. Only these keys are shown. */
 const MESSAGES: Record<string, { text: string; error?: true }> = {
-  'groups-saved': { text: 'Groups saved. Apps they already have open can take up to an hour to notice.' },
+  'groups-saved': { text: 'Groups saved. Apps they already have open can take up to 30 minutes to notice.' },
   'admin-on': { text: 'They’re an admin now.' },
-  'admin-off': { text: 'They’re no longer an admin. Apps they already have open can take up to an hour to notice.' },
+  'admin-off': { text: 'They’re no longer an admin. Apps they already have open can take up to 30 minutes to notice.' },
   'grant-saved': { text: 'Grant saved.' },
-  'grant-removed': { text: 'Grant removed. Apps they already have open can take up to an hour to notice.' },
+  'grant-removed': { text: 'Grant removed. Apps they already have open can take up to 30 minutes to notice.' },
   deleted: { text: 'Account deleted. They can sign in again, but they’ll start with no groups.' },
   'group-created': { text: 'Group created.' },
   'group-deleted': { text: 'Group deleted.' },

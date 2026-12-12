@@ -139,7 +139,8 @@ describe('signUserToken', () => {
     await expect(signUserToken(mom, { issuer: ISSUER, audience: 'recipes', privateKey: publicJwkOf(privateJwk) })).rejects.toThrow(/private/);
   });
 
-  it('caps the lifetime at one hour', async () => {
+  it('caps the lifetime at 30 minutes', async () => {
+    expect(TOKEN_TTL_SECONDS).toBe(30 * 60);
     const k = await setupKeys();
     const token = await k.sign(mom, { ttlSeconds: 24 * 3600 });
     const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());

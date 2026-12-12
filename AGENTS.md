@@ -15,7 +15,7 @@ changing platform code.
 | `platform/account/` | `account.webecke.dev`: Google sign-in, groups, admin page, signs user tokens | **Platform: careful** |
 | `platform/gate/` | The Worker in front of every app: sign-in, access checks | **Platform: careful** |
 | `scripts/` | App registry, the deploy's app checks | **Platform: careful** |
-| `.github/workflows/` | Tests on pull requests; deploy on merge to `main` | **Platform: careful** |
+| `.github/` | Tests and builds on pull requests; deploy on merge to `main`; `CODEOWNERS` | **Platform: careful** |
 | `site/` | The portfolio (Create React App, Cloudflare Pages) | Standalone; own `package.json` |
 | `wedding/` | wedding.webecke.dev | Standalone; leave alone unless asked |
 | `docs/` | The spec and the deploy guide | Keep in step with the code |
@@ -51,8 +51,9 @@ npx tsx scripts/check-apps.ts       # the deploy's checks on every app
 node scripts/check-workspace.mjs    # package names, lockfile sources, no symlinks or .env files
 ```
 
-The CI on every pull request runs these same checks. Run them before saying
-something is done, and report failures as they are.
+The CI on every pull request runs these same checks, and also builds every app and
+packages Account and the gate. Run them before saying something is done, and report
+failures as they are.
 
 In one workspace: `npm test -w @webecke/account`, or `cd platform/account && npm run dev`.
 
@@ -119,6 +120,9 @@ an app that breaks one.
 - **Storage.**
   - Each app gets at most one D1 database, `webecke-app-<slug>`, bound as `DB`.
     Its schema lives in `apps/<slug>/migrations/*.sql`.
+  - List it in `wrangler.jsonc` with `binding`, `database_name` and `migrations_dir`, and
+    no `database_id`. The deploy creates the database and fills in its id. Locally,
+    `wrangler d1 migrations apply webecke-app-<slug> --local` sets it up.
   - Key per-user rows by `user.id`, not email.
   - Never bind another app's database.
 - **Local dev:**

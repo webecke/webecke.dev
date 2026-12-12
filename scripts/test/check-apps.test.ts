@@ -2,14 +2,9 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkApps, type D1Database } from '../check-apps';
+import { checkApps } from '../check-apps';
 
-const DB_ID = '11111111-2222-3333-4444-555555555555';
 const OTHER_ID = 'eea558a9-bfd6-4eee-82d5-7bfd901bf6ef';
-const D1: D1Database[] = [
-  { uuid: DB_ID, name: 'webecke-app-recipes' },
-  { uuid: OTHER_ID, name: 'webecke-account' },
-];
 
 let dirs: string[] = [];
 afterEach(() => {
@@ -34,7 +29,7 @@ function goodWrangler(slug = 'recipes'): Record<string, unknown> {
     workers_dev: false,
     preview_urls: false,
     assets: { directory: './dist', binding: 'ASSETS', run_worker_first: true, not_found_handling: 'single-page-application' },
-    d1_databases: [{ binding: 'DB', database_name: `webecke-app-${slug}`, database_id: DB_ID, migrations_dir: 'migrations' }],
+    d1_databases: [{ binding: 'DB', database_name: `webecke-app-${slug}`, migrations_dir: 'migrations' }],
     observability: { enabled: true },
   };
 }
@@ -65,7 +60,7 @@ const without = (key: string) => {
 
 describe('check-apps', () => {
   it('passes a well-formed app and plans its deploy', () => {
-    const { errors, plan } = checkApps(makeApps({}), D1);
+    const { errors, plan } = checkApps(makeApps({}));
     expect(errors).toEqual([]);
     expect(plan).toEqual([{ slug: 'recipes', migrate: true, build: true, assets: true }]);
   });
@@ -93,22 +88,22 @@ describe('check-apps', () => {
   it('rejects symlinks anywhere in the app, including a committed dist link', () => {
     const root = makeApps({});
     symlinkSync('/etc/hosts', join(root, 'recipes/src/env.txt'));
-    expect(checkApps(root, D1).errors.join()).toMatch(/src\/env.txt is a symlink/);
+    expect(checkApps(root).errors.join()).toMatch(/src\/env.txt is a symlink/);
     const root2 = makeApps({});
     symlinkSync('../../platform/account', join(root2, 'recipes/dist'));
-    expect(checkApps(root2, D1).errors.join()).toMatch(/dist is a symlink/);
+    expect(checkApps(root2).errors.join()).toMatch(/dist is a symlink/);
   });
 
   it('keeps main and migrations out of dist/, which the build replaces', () => {
     expect(checkApps(makeApps({ wrangler: withWrangler({ main: 'dist/worker.js' }) })).errors.join()).toMatch(/not in dist/);
-    const db = withWrangler({ d1_databases: [{ binding: 'DB', database_name: 'webecke-app-recipes', database_id: DB_ID, migrations_dir: './dist/m' }] });
+    const db = withWrangler({ d1_databases: [{ binding: 'DB', database_name: 'webecke-app-recipes', migrations_dir: './dist/m' }] });
     expect(checkApps(makeApps({ wrangler: db })).errors.join()).toMatch(/migrations_dir must be inside the app folder \(and not in dist/);
   });
 
   it('needs a build script when the app serves static files', () => {
     const root = makeApps({});
     writeFileSync(join(root, 'recipes/package.json'), JSON.stringify({ name: '@webecke-app/recipes' }));
-    expect(checkApps(root, D1).errors.join()).toMatch(/needs a "build" script/);
+    expect(checkApps(root).errors.join()).toMatch(/needs a "build" script/);
   });
 
   it('rejects broken JSONC', () => {
@@ -155,9 +150,9 @@ describe('check-apps', () => {
 
   it('accepts webeckeApp with type arguments, and only from the SDK', () => {
     const generic = "import { webeckeApp } from '@webecke/sdk/worker';\nexport default webeckeApp<{ ASSETS: Fetcher; DB: D1Database }>({ fetch: () => new Response('hi') });\n";
-    expect(checkApps(makeApps({ entry: generic }), D1).errors).toEqual([]);
+    expect(checkApps(makeApps({ entry: generic })).errors).toEqual([]);
     const local = "const webeckeApp = (x: unknown) => x;\nexport default webeckeApp({ fetch: () => new Response('hi') });\n";
-    expect(checkApps(makeApps({ entry: local }), D1).errors.join()).toMatch(/webeckeApp/);
+    expect(checkApps(makeApps({ entry: local })).errors.join()).toMatch(/webeckeApp/);
   });
 
   it('rejects WEBECKE_* vars', () => {
@@ -180,7 +175,7 @@ describe('check-apps', () => {
 
     it('public apps may serve files directly', () => {
       const w = withWrangler({ assets: { directory: './dist' } });
-      const { errors } = checkApps(makeApps({ wrangler: w, appJson: { slug: 'recipes', name: 'Recipes', access: 'public' } }), D1);
+      const { errors } = checkApps(makeApps({ wrangler: w, appJson: { slug: 'recipes', name: 'Recipes', access: 'public' } }));
       expect(errors).toEqual([]);
     });
 
@@ -191,29 +186,20 @@ describe('check-apps', () => {
   });
 
   describe('D1', () => {
-    const db = (patch: Record<string, unknown>) => withWrangler({ d1_databases: [{ binding: 'DB', database_name: 'webecke-app-recipes', database_id: DB_ID, ...patch }] });
+    const db = (patch: Record<string, unknown>) => withWrangler({ d1_databases: [{ binding: 'DB', database_name: 'webecke-app-recipes', ...patch }] });
 
     it("must be named after the app", () => {
       expect(checkApps(makeApps({ wrangler: db({ database_name: 'webecke-account' }) })).errors.join()).toMatch(/must be named "webecke-app-recipes"/);
     });
 
-    it("rejects another database's id, even under the right name", () => {
-      const errors = checkApps(makeApps({ wrangler: db({ database_id: OTHER_ID }) }), D1).errors.join();
-      expect(errors).toMatch(/belongs to "webecke-account"/);
-    });
-
-    it("rejects an id Cloudflare doesn't have", () => {
-      const errors = checkApps(makeApps({ wrangler: db({ database_id: 'nope' }) }), D1).errors.join();
-      expect(errors).toMatch(/doesn't exist in Cloudflare/);
-    });
-
-    it('only checks ids when given the list (pull requests have no Cloudflare access)', () => {
-      expect(checkApps(makeApps({ wrangler: db({ database_id: OTHER_ID }) })).errors).toEqual([]);
+    it('rejects any database id: the deploy fills it in by name, so no app can point at another database', () => {
+      const errors = checkApps(makeApps({ wrangler: db({ database_id: OTHER_ID }) })).errors.join();
+      expect(errors).toMatch(/leave out d1_databases.database_id/);
     });
 
     it('allows only one database, with migrations inside the app', () => {
       const two = withWrangler({ d1_databases: [goodWrangler().d1_databases, goodWrangler().d1_databases].flat() });
-      expect(checkApps(makeApps({ wrangler: two }), D1).errors.join()).toMatch(/one D1 database/);
+      expect(checkApps(makeApps({ wrangler: two })).errors.join()).toMatch(/one D1 database/);
       expect(checkApps(makeApps({ wrangler: db({ migrations_dir: '../../platform/account/migrations' }) })).errors.join()).toMatch(/migrations_dir must be inside/);
       expect(checkApps(makeApps({ wrangler: db({ preview_database_id: OTHER_ID }) })).errors.join()).toMatch(/preview_database_id isn't allowed/);
     });
@@ -223,19 +209,19 @@ describe('check-apps', () => {
     const bad = withWrangler({ r2_buckets: [{ binding: 'FILES', bucket_name: 'wedding-photos' }] });
     expect(checkApps(makeApps({ wrangler: bad })).errors.join()).toMatch(/R2 bucket must be named "webecke-app-recipes"/);
     const good = withWrangler({ r2_buckets: [{ binding: 'FILES', bucket_name: 'webecke-app-recipes' }] });
-    expect(checkApps(makeApps({ wrangler: good }), D1).errors).toEqual([]);
+    expect(checkApps(makeApps({ wrangler: good })).errors).toEqual([]);
   });
 
   it('rejects committed secrets files and other wrangler config formats', () => {
     for (const name of ['.dev.vars', '.env', '.env.production', 'wrangler.toml', 'wrangler.json']) {
-      expect(checkApps(makeApps({ files: { [name]: 'X=1' } }), D1).errors.length, name).toBeGreaterThan(0);
+      expect(checkApps(makeApps({ files: { [name]: 'X=1' } })).errors.length, name).toBeGreaterThan(0);
     }
-    expect(checkApps(makeApps({ files: { '.dev.vars.example': 'WEBECKE_DEV_USER=' } }), D1).errors).toEqual([]);
+    expect(checkApps(makeApps({ files: { '.dev.vars.example': 'WEBECKE_DEV_USER=' } })).errors).toEqual([]);
   });
 
   it('reports app.json problems and checks every app', () => {
     const root = makeApps({}, { slug: 'blog', appJson: { slug: 'blogg', name: 'Blog', access: 'public' } }, { slug: 'admin', appJson: { slug: 'admin', name: 'Admin' } });
-    const errors = checkApps(root, D1).errors.join('\n');
+    const errors = checkApps(root).errors.join('\n');
     expect(errors).toMatch(/apps\/blog\/app.json: slug "blogg" must match the folder name/);
     expect(errors).toMatch(/apps\/admin\/app.json: .*reserved/);
   });

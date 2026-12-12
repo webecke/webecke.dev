@@ -3,7 +3,7 @@ import { AVATARS, avatarFor } from '../src/avatars';
 import headerRules from '../public/_headers?raw';
 import { env, exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import { localKeys, verifyUserToken } from '@webecke/sdk/token';
+import { TOKEN_TTL_SECONDS, localKeys, verifyUserToken } from '@webecke/sdk/token';
 import { createLogoutTicket, exchangeCode } from '../src/app';
 import { consumeTicket, createTicket } from '../src/data';
 import { publicJwks } from '../src/keys';
@@ -109,7 +109,9 @@ describe('exchangeCode (gate RPC)', () => {
 
     const verified = await verifyUserToken(result!.token, { issuer: ORIGIN, audience: 'recipes', keys: localKeys(publicJwks(env)) });
     expect(verified).toEqual({ ok: true, user: result!.user, expiresAt: result!.expiresAt });
-    expect(result!.expiresAt - Math.floor(Date.now() / 1000)).toBeGreaterThan(3500);
+    const lifetime = result!.expiresAt - Math.floor(Date.now() / 1000);
+    expect(lifetime).toBeGreaterThan(TOKEN_TTL_SECONDS - 60);
+    expect(lifetime).toBeLessThanOrEqual(30 * 60);
 
     expect(await exchangeCode(deps(), code, 'recipes')).toBeNull();
   });

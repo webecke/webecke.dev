@@ -69,7 +69,7 @@ across ports: cross-port requests count as another site and are anonymous.
 ## Token
 
 Ed25519-signed JWT (`alg: "Ed25519"`, `typ: "webecke-user+jwt"`), issued by the account
-service, valid for one app (`aud` = slug) and at most one hour. Checked against the
+service, valid for one app (`aud` = slug) and at most 30 minutes. Checked against the
 account service's `/.well-known/jwks.json`: cached for an hour, one fetch at a time per
 isolate, unknown key ids refetch at most every 30 s, a failed fetch backs off for 5 s, and
 if the account service is down the old keys keep working for up to 24 hours.

@@ -11,18 +11,24 @@ deploy on their own, as before, and aren't part of this.
 
 `.github/workflows/deploy.yml`, one run at a time:
 
-1. **Test.** The same checks every pull request gets (`.github/workflows/test.yml`):
-   the app checks, typechecks and all tests. If anything fails, nothing deploys.
-2. **Build apps.** Installs everything, then builds and bundles each app. This job has
-   no Cloudflare access, because this is where app code runs (install scripts, Vite,
-   bundling). Only the finished bundles and `dist/` folders go on to the next job.
-3. **Deploy.** Holds the Cloudflare token, so nothing from the apps runs here:
+1. **Test and build** (`.github/workflows/test.yml`, the same checks every pull
+   request gets). If anything fails, nothing deploys.
+   - **test:** the app checks, typechecks and all tests.
+   - **build:** builds and bundles each app, and packages Account and the gate without
+     deploying them. This job has no Cloudflare access, because this is where app code
+     runs (install scripts, Vite, bundling). Only the finished app bundles and `dist/`
+     folders go on to the deploy.
+2. **Deploy.** Holds the Cloudflare token, and only the steps that talk to Cloudflare
+   get it. Nothing from the apps runs here:
    - Before installing anything, `scripts/check-workspace.mjs` checks package names and
      the lockfile, so no app can pose as a tool like `wrangler` or a library like
      `react`. It also rejects symlinks and committed `.env` files.
    - It installs with `--ignore-scripts` and calls its tools by exact path.
-   - It checks the apps again, this time also checking each app's database id against
-     Cloudflare.
+   - It checks the apps again.
+   - It creates any app database that doesn't exist yet, and writes each app's database
+     id into its config, looked up by the app's own database name
+     (`scripts/app-databases.ts`). Apps never give an id, so none can point at another
+     app's data.
    - It uploads each app's ready-made bundle, without rebuilding it.
 
    Then, in order:
@@ -30,6 +36,9 @@ deploy on their own, as before, and aren't part of this.
    2. each app: its database migrations, then the app;
    3. Account;
    4. the gate. It goes last because it can only route to apps that already exist.
+
+GitHub's actions are pinned to exact commits, so a changed tag can't change what runs
+next to the token.
 
 Everything is deployed every time, even what didn't change: an unchanged Worker just
 gets an identical new version. That way a failed run is fixed by the next one.
@@ -79,17 +88,39 @@ GitHub → the repo → **Settings → Environments → New environment**:
 
 The secrets go straight into GitHub, never into git or a chat.
 
-### 3. Protect `main` (recommended)
+### 3. Protect `main`
 
-**Settings → Branches → Add branch ruleset** for `main`:
+Without this, a direct push to `main` deploys without any checks.
+**Settings → Rules → Rulesets → New ruleset → New branch ruleset**:
 
-- require a pull request before merging, with 0 required approvals (GitHub doesn't let
-  you approve your own pull request);
-- require the **test** status check to pass;
-- block force pushes.
+- **Name:** `main`. **Enforcement status:** Active.
+- **Target branches:** Add target → **Include default branch**.
+- **Restrict deletions** and **Block force pushes**.
+- **Require a pull request before merging**, with **0** required approvals. GitHub
+  doesn't let you approve your own pull request.
+- **Require status checks to pass**: add **test** and **build**. They appear in the list
+  once they've run on a pull request.
 
-Then everything reaches `main`, and so production, through a pull request with passing
-tests.
+Then everything reaches `main`, and so production, through a pull request whose tests
+pass and whose apps, Account and gate all build.
+
+### Collaborators
+
+Give collaborators the **Write** role, never Admin or Maintain. With Write they can open
+pull requests and push branches, but can't change settings, rulesets or environments.
+`.github/CODEOWNERS` makes you the owner of everything except `apps/`. To require your
+approval for anything they change outside their apps, edit the `main` ruleset:
+
+- Under **Require a pull request before merging**, turn on **Require review from Code
+  Owners**, **Dismiss stale pull request approvals when new commits are pushed** and
+  **Require approval of the most recent reviewable push**.
+- Under **Bypass list**, add **Repository admin**, set to **For pull requests only**.
+  Your own pull requests can't get an approval from you, so you merge them with the
+  bypass box on the merge button. Tick it only once the checks are green.
+
+The Cloudflare secrets stay safe from collaborators' branches because they live only in
+the `production` environment, which only `main` can use. Keep it that way: never add
+them as repository secrets.
 
 ### 4. Check it
 
@@ -103,6 +134,7 @@ green, with Account and the gate each deployed in the last two steps.
 | Deploy a change | Merge its pull request into `main` |
 | Redeploy everything (after a failed run, or a Cloudflare hiccup) | Actions → **Deploy** → **Run workflow** |
 | See what happened | Actions → **Deploy** → the run; each app has its own collapsible section |
+| Give an app a database | Add a `d1_databases` entry named `webecke-app-<slug>` with no id, and migrations in `apps/<slug>/migrations/`. The next deploy creates it |
 | Remove an app | Delete its folder. The gate stops routing to it on the next deploy. Its Worker and database stay in Cloudflare until you delete them in the dashboard |
 
 Secrets still go in by hand (`npx wrangler secret put …` from the Worker's folder). A
@@ -117,8 +149,8 @@ deploy keeps a Worker's existing secrets.
 - **`✗ apps/<slug>: …`**: an app broke one of the platform's rules
   (`scripts/check-apps.ts`). The message says which rule and what to change. Pull requests
   get the same check, so this normally shows up before merging.
-- **"D1 database id … belongs to …" / "doesn't exist in Cloudflare"**: the app's
-  `wrangler.jsonc` has the wrong `database_id`. Each app has its own database, named
-  `webecke-app-<slug>`.
+- **"expected one D1 database named …"**: creating an app's database failed, or two
+  databases have that name. Check **Storage & Databases → D1** in the Cloudflare
+  dashboard. Each app has one database, named `webecke-app-<slug>`.
 - **A custom domain error from the gate**: the hostname already has its own DNS record
   (another site on that subdomain). Pick a different slug, or remove the old record.

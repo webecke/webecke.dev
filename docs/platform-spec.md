@@ -116,7 +116,7 @@ check it with the public key from `https://account.webecke.dev/.well-known/jwks.
   "groups": ["family"],
   "role": "member",                 // "member" | "admin"
   "iat": 1765000000,
-  "exp": 1765003600                 // 1 hour
+  "exp": 1765001800                 // 30 minutes
 }
 ```
 
@@ -126,7 +126,7 @@ check it with the public key from `https://account.webecke.dev/.well-known/jwks.
   HttpOnly, Secure, SameSite=Lax). Apps never share a cookie.
 - The gate checks it on every request and forwards it as `x-webecke-user`.
 - When it expires, the gate silently gets a new one from Account (Account's own
-  session lasts ~30 days). So removing someone's access takes effect within an hour.
+  session lasts ~30 days). So removing someone's access takes effect within 30 minutes.
 
 ## Login flow
 
@@ -153,7 +153,7 @@ check it with the public key from `https://account.webecke.dev/.well-known/jwks.
 - "Sign in" in the app runs the normal flow.
 
 **Logout:** clears this app's cookie and the hint cookie, and ends the Account session.
-Other apps' cookies stay valid until they expire (≤ 1 hour). Logout is **POST only**
+Other apps' cookies stay valid until they expire (≤ 30 minutes). Logout is **POST only**
 (the SDK's `logout()` submits a form) and the gate refuses cross-site requests
 (`Origin` must match the host; `Sec-Fetch-Site` must be `same-origin` or absent),
 so other sites can't sign people out.
@@ -189,7 +189,7 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
 - **Token check:** the `__Host-webecke` cookie (plain `webecke` over http in local dev)
   must be a valid token with `aud` = this app. A bad or expired one is cleared. The gate
   trusts `aud` for access (Account checked it when issuing; changes take effect within
-  the token's hour). Keys come from Account's JWKS over the `ACCOUNT_WEB` service binding.
+  the token's 30 minutes). Keys come from Account's JWKS over the `ACCOUNT_WEB` service binding.
   If the keys can't be loaded at all, group-only apps show a 503 page instead of
   clearing cookies.
 - **No valid token:**
@@ -258,7 +258,7 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
 - `/.well-known/jwks.json`: public signing key(s), with `kid` so keys can be rotated.
   **Rotation:** publish the new key in the JWKS at least 10 minutes before signing with
   it (verifiers cache keys and refetch an unknown `kid` at most every 30 s), and keep
-  the old key published until tokens signed with it have expired (1 hour).
+  the old key published until tokens signed with it have expired (30 minutes).
 - `/`: "your apps", the apps this person can open (public apps + their groups' apps).
 - `/admin` (admins only; checked against D1 on every request): a people × groups table,
   pending memberships ("add someone by email": straight in if they have an account,
@@ -273,7 +273,7 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   removing each other at the same moment can't leave none.
   Plain HTML forms, no JavaScript; changes are POSTs accepted only from Account's own
   pages (same-origin check, so sibling `*.webecke.dev` sites can't post them).
-  Changes reach apps when people's tokens renew (≤ 1 hour).
+  Changes reach apps when people's tokens renew (≤ 30 minutes).
 - **Pages:** React + shadcn/ui components rendered to HTML on the server; no JavaScript
   goes to browsers, and forms are plain HTML forms. Colors: forest green first, navy
   as the accent; dark mode is near-black. Sherryl B Goat (the family mascot) appears on
@@ -336,7 +336,9 @@ interface WebeckeUser {
 - **Each app gets its own D1 database** (`webecke-app-<slug>`), bound as `DB`. No
   shared database and no shared schema. An app's Worker is only bound to its own
   database, so it can't read another app's data even by accident.
-- `npm run new-app` creates the database and writes its id into the app's wrangler config.
+- The app names its database in `wrangler.jsonc` but never gives its id. The deploy
+  creates any database that doesn't exist yet and writes the id in, looked up by that
+  exact name (`scripts/app-databases.ts`), so an app can't point at another app's data.
 - Schema lives in `apps/<slug>/migrations/*.sql`; the deploy applies new migrations
   before deploying the app.
 - KV / R2 follow the same pattern (`webecke-app-<slug>`) when an app needs them.
@@ -358,13 +360,14 @@ interface WebeckeUser {
 `.github/workflows/deploy.yml`, on every push to `main` and by hand ("Run workflow").
 One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
 
-1. **Test:** `.github/workflows/test.yml`, the same checks pull requests get: the app
-   checks, typechecks, and the SDK, Account, gate and scripts tests.
-2. **Build apps (no Cloudflare access):** `npm ci`, the app checks, each app's
-   `npm run build`, then `wrangler deploy --dry-run --outdir` to bundle it. App code
-   (install scripts, Vite, bundling) runs only here. Only the bundles and `dist/`
-   folders go on.
-3. **Deploy (GitHub environment `production`, which holds the secrets; `main` only):**
+1. **Test and build:** `.github/workflows/test.yml`, the same checks pull requests get.
+   - `test`: the app checks, typechecks, and the SDK, Account, gate and scripts tests.
+   - `build` (no Cloudflare access): `npm ci`, the app checks, each app's
+     `npm run build`, then `wrangler deploy --dry-run --outdir` to bundle it; Account
+     and the gate packaged the same way, without deploying. App code (install scripts,
+     Vite, bundling) runs only here. Only the app bundles and `dist/` folders go on.
+2. **Deploy (GitHub environment `production`, which holds the secrets; `main` only).**
+   Only the steps that call Cloudflare get the secrets. Actions are pinned to commits.
    - `scripts/check-workspace.mjs` runs before anything is installed. It's plain node
      with no dependencies, and checks:
      - workspace names: platform packages by path, apps `@webecke-app/<folder>`, and
@@ -379,7 +382,10 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
      an app could stand in for `wrangler` or `react`.
    - Then `npm ci --ignore-scripts`, with tools called by path (`node
      node_modules/wrangler/bin/wrangler.js`), never through `npx` or `.bin`.
-   - The app checks again, plus each app's D1 id against `wrangler d1 list`.
+   - The app checks again.
+   - App databases: any `webecke-app-<slug>` that `wrangler d1 list` doesn't have is
+     created (`wrangler d1 create`), then each app's id is written into its
+     `wrangler.jsonc`, found by exact name (`scripts/app-databases.ts`).
    - Then Account's migrations → each app (its migrations, then its ready-made bundle
      with `--no-bundle`, and only its own `dist/`) → Account → gate (apps must exist
      before the gate binds them).
@@ -403,8 +409,9 @@ isn't allowed fails, so new kinds of bindings can't slip through.
 - No `WEBECKE_*` vars (those are local-dev settings like `WEBECKE_DEV_USER`).
 - `main` is inside the app and imports and calls `webeckeApp` from `@webecke/sdk/worker`.
 - `assets.directory` is `./dist`; group-only apps set `assets.run_worker_first: true`.
-- One D1 database, named `webecke-app-<slug>`, with migrations inside the app. At deploy,
-  its `database_id` must belong to that name in Cloudflare (wrangler binds by id).
+- One D1 database, named `webecke-app-<slug>`, with migrations inside the app, and no
+  `database_id`: the deploy fills it in by name (wrangler binds by id, so an id in the
+  app's config could point anywhere).
 - R2 buckets are named `webecke-app-<slug>`.
 - No committed `.dev.vars` or `.env` files, and no symlinks anywhere in the app.
 - `main` and `migrations_dir` are outside `dist/` (the build replaces it); an app with
@@ -457,7 +464,7 @@ their own deploys.
   routing (they're served before the Worker runs), so the "no public URL" CI checks are
   essential, and group-only apps' templates set `assets.run_worker_first: true`.
 - Access changes (removing someone, or making a public app group-only) take effect within
-  the token lifetime (≤ 1 hour); the gate trusts the token's `aud`.
+  the token lifetime (≤ 30 minutes); the gate trusts the token's `aud`.
 - Each app can only reach its own storage. This is enforced by **CI, not by Cloudflare**:
   every database lives in one Cloudflare account, and an app's wrangler config could name
   any of them. The CI check (an app may only bind resources named `webecke-app-<slug>`)
@@ -506,7 +513,7 @@ These are technical details to confirm, not decisions:
 - Portfolio moves to `site/` and isn't part of the platform.
 - Existing subdomains (`wedding`, `craft`, …) keep their own DNS; the gate claims only
   app hostnames, one at a time.
-- Token lifetime: 1 hour.
+- Token lifetime: 30 minutes.
 - Anyone can sign up; group membership is what unlocks group-only apps.
 - One D1 database per app; no shared schema.
 - Workers Paid when the app count needs it.
