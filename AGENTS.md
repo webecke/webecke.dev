@@ -11,13 +11,13 @@ changing platform code.
 | Folder | What it is | How careful |
 | --- | --- | --- |
 | `apps/<slug>/` | One family app each, served at `<slug>.webecke.dev` | Vibecode freely, within the app rules below |
+| `apps/wedding/` | wedding.webecke.dev: guests' mailing addresses | Live with real guest data; change only when asked |
 | `packages/sdk/` | `@webecke/sdk`: who's signed in, for apps | **Platform: careful** |
 | `platform/account/` | `account.webecke.dev`: Google sign-in, groups, admin page, signs user tokens | **Platform: careful** |
 | `platform/gate/` | The Worker in front of every app: sign-in, access checks | **Platform: careful** |
 | `scripts/` | App registry, the deploy's app checks | **Platform: careful** |
 | `.github/` | Tests and builds on pull requests; deploy on merge to `main`; `CODEOWNERS` | **Platform: careful** |
 | `site/` | The portfolio (Create React App, Cloudflare Pages) | Standalone; own `package.json` |
-| `wedding/` | wedding.webecke.dev | Standalone; leave alone unless asked |
 | `docs/` | The spec and the deploy guide | Keep in step with the code |
 
 ## Ground rules
