@@ -1,3 +1,5 @@
+/// <reference types="vite/client" />
+import { AVATARS, avatarFor } from '../src/avatars';
 import { env, exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { localKeys, verifyUserToken } from '@webecke/sdk/token';
@@ -293,10 +295,42 @@ describe('pages', () => {
     expect(csp).toContain("style-src 'self'");
     expect(csp).not.toContain('unsafe-inline');
     expect(csp).toContain("default-src 'none'");
+    expect(csp).toContain("img-src 'self';");
     const html = await res.text();
     expect(html.startsWith('<!doctype html>')).toBe(true);
     expect(html).toContain('<link rel="stylesheet" href="/app.css"/>');
     expect(html).toContain('/sherryl/waving.webp');
     expect(html).not.toMatch(/<script|style="/);
+  });
+
+  it("show everyone's goat in the header", async () => {
+    const { user, cookie } = await signedInUser({ groups: ['family'] });
+    const html = await (await call('/', { cookie })).text();
+    expect(html).toContain(`src="/avatars/${avatarFor(user.id)}.webp"`);
+    expect(html).not.toContain('googleusercontent');
+  });
+
+  it('animate Sherryl, with a still for people who reduce motion', async () => {
+    const html = await (await call('/nope')).text();
+    expect(html).toContain('data-pose="debugging"');
+    expect(html).toContain('<source media="(prefers-reduced-motion: reduce)" srcSet="/sherryl/debugging.webp"/>');
+    expect(html).toContain('src="/sherryl/animated/debugging.webp"');
+  });
+});
+
+describe('avatars', () => {
+  it('give each person the same goat every time, spread across all of them', () => {
+    expect(avatarFor('u-123')).toBe(avatarFor('u-123'));
+    const seen = new Set(Array.from({ length: 400 }, (_, i) => avatarFor(`user-${i}-${i * 7919}`)));
+    expect(seen.size).toBe(AVATARS.length);
+  });
+
+  it('has a picture for every goat, and a still for every Sherryl pose', () => {
+    const files = Object.keys(import.meta.glob('../public/**/*.webp'));
+    for (const name of AVATARS) expect(files, name).toContain(`../public/avatars/${name}.webp`);
+    for (const pose of ['waving', 'sleeping', 'error', 'family_logo', 'celebrating', 'debugging', 'thinking', 'waiting']) {
+      expect(files, pose).toContain(`../public/sherryl/${pose}.webp`);
+    }
+    for (const pose of ['celebrating', 'debugging', 'thinking', 'waiting']) expect(files, pose).toContain(`../public/sherryl/animated/${pose}.webp`);
   });
 });

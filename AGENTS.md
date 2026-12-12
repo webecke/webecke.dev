@@ -133,12 +133,29 @@ Apps can look however they like. For the shared webecke.dev look, as on
 - **Colors.** Forest green leads, navy is the accent. Dark mode is near-black with a
   hint of green. The tokens are in `platform/account/src/ui/styles.css`.
 - **Components.** shadcn/ui on Tailwind v4.
-- **Sherryl B Goat, the family mascot.** He appears on pages: waving on sign-in, asleep
-  on empty states, puzzled on "no access", worried on errors.
-  - Pictures: `platform/account/public/sherryl/` (320px WebP).
-  - The favicon is his icon.
+- **Sherryl B Goat, the family mascot.** He appears on pages.
+
+  | Page | Sherryl |
+  | --- | --- |
+  | Sign in | waving |
+  | Your apps | celebrating |
+  | Not found | debugging |
+  | No access | thinking |
+  | Waiting on something | waiting, with an hourglass |
+  | Errors | error |
+  | Empty states | sleeping |
+
+  - Stills: `platform/account/public/sherryl/` (320px WebP).
+  - Four of the poses are also animated, in `sherryl/animated/`. The `Sherryl`
+    component shows the still to people who reduce motion.
+  - The favicon and home-screen icon are the coder goat profile picture.
   - Keep him friendly and in character; don't redraw him or generate new pictures of
     him.
+- **Everyone's profile picture is a personality goat** (wizard, gardener, astronaut,
+  and 17 more), in `platform/account/public/avatars/`.
+  - Each person's goat is picked from their account id (`src/avatars.ts`), so it never
+    changes.
+  - Apps get it as `user.picture`; Google photos aren't used.
 
 ## Writing
 

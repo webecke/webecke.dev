@@ -11,7 +11,7 @@ import { Shell, Sherryl, SignOutButton, type Pose, type ShellUser } from './ui/l
 
 export const SECURITY_HEADERS: Record<string, string> = {
   'content-security-policy':
-    "default-src 'none'; style-src 'self'; img-src 'self' https: data:; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; base-uri 'none'",
+    "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; base-uri 'none'",
   'x-content-type-options': 'nosniff',
   // Not no-referrer: that makes browsers send `Origin: null` on our own sign-out form.
   'referrer-policy': 'same-origin',
@@ -62,7 +62,7 @@ const homeLink = (label = 'Back to your apps') => (
 
 export function notFoundPage(): Response {
   return render(
-    <MessagePage title="Not found" pose="thinking" heading="Sherryl can’t find that page" actions={homeLink('Go home')}>
+    <MessagePage title="Not found" pose="debugging" heading="Sherryl can’t find that page" actions={homeLink('Go home')}>
       <p>Check the address, or head back home.</p>
     </MessagePage>,
     404,
@@ -98,7 +98,7 @@ export function badSignInLinkPage(): Response {
 
 export function signInUnavailablePage(): Response {
   return render(
-    <MessagePage title="Sign-in unavailable" pose="error" heading="Sign-in isn’t working right now">
+    <MessagePage title="Sign-in unavailable" pose="waiting" heading="Sign-in isn’t working right now">
       <p>Please try again in a minute.</p>
     </MessagePage>,
     502,
@@ -109,7 +109,7 @@ export function pleaseSignInPage(): Response {
   return render(
     <MessagePage
       title="Sign in"
-      pose="thinking"
+      pose="waving"
       heading="Please sign in"
       actions={<ButtonLink href="/login?return=/admin">Sign in</ButtonLink>}
     >
@@ -121,7 +121,7 @@ export function pleaseSignInPage(): Response {
 
 export function adminsOnlyPage(user: ShellUser): Response {
   return render(
-    <MessagePage title="Admins only" pose="questioning" heading="Admins only" user={user} actions={homeLink()}>
+    <MessagePage title="Admins only" pose="thinking" heading="Admins only" user={user} actions={homeLink()}>
       <p>This page is for webecke.dev admins.</p>
     </MessagePage>,
     403,
@@ -132,7 +132,7 @@ export function noAccessPage(appName: string, user: ShellUser, headers: HeadersI
   return render(
     <MessagePage
       title="No access"
-      pose="questioning"
+      pose="thinking"
       heading={`You don’t have access to ${appName} yet`}
       user={user}
       actions={
@@ -225,7 +225,7 @@ export function homePage(opts: { user: ShellUser; apps: HomeApp[]; groups: strin
     <Shell title="Your apps" user={user}>
       <div className="flex flex-col gap-8">
         <div className="flex items-center gap-5">
-          <Sherryl pose="happy" size="md" />
+          <Sherryl pose="celebrating" size="md" />
           <div className="flex min-w-0 flex-col gap-1.5">
             <h1 className="text-2xl font-semibold tracking-tight">Hi, {first}!</h1>
             <p className="text-muted-foreground truncate text-sm">{user.email}</p>
