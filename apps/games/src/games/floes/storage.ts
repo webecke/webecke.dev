@@ -38,6 +38,15 @@ export function saveMode(mode: Mode) {
   write('mode', mode);
 }
 
+/** Vibration (a little buzz as you play, on phones that can): on unless you've turned it off. */
+export function loadHaptics(): boolean {
+  return read<boolean>('haptics') !== false;
+}
+
+export function saveHaptics(on: boolean) {
+  write('haptics', on);
+}
+
 function read<T>(name: string): T | null {
   try {
     const raw = localStorage.getItem(PREFIX + name);

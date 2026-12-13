@@ -13,11 +13,12 @@ import { useUser } from '@webecke/sdk/react';
 import { Button, Container, Dialog } from '@webecke/ui';
 import { ArrowLeft, Eraser, Lightbulb, RotateCcw, Trophy, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { LIVES, MARK, PENGUIN, checkPlacement, clashes as findClashes, emptyBoard, hint as findHint, isSolved, type Square } from '../../../shared/floes';
+import { LIVES, MARK, PENGUIN, checkPlacement, clashes as findClashes, emptyBoard, feelFor, hint as findHint, isSolved, type Square } from '../../../shared/floes';
 import type { SolveReport, SolveResult } from '../../../shared/leaderboard';
 import { ApiError, api } from '../../api';
 import { Link, navigate } from '../../router';
 import { Board } from './Board';
+import { haptic } from './haptics';
 import { Lives } from './Lives';
 import { levelRound, puzzleFor, type Round } from './levels';
 import { Penguin } from './Penguin';
@@ -53,6 +54,8 @@ export function FloesPlay({ round }: { round: Round }) {
   latest.current = board;
   // Set when a tap just cost a life, so finishing that tap keeps the "Splash!" message.
   const splashed = useRef(false);
+  // The undo step the last tap or drag added, so a double tap's second tap can join it.
+  const lastStep = useRef<Square[] | null>(null);
   const [outOpen, setOutOpen] = useState(false);
   const { user, login } = useUser();
   const [hinted, setHinted] = useState(saved?.hinted ?? false);
@@ -115,14 +118,13 @@ export function FloesPlay({ round }: { round: Round }) {
   useEffect(() => () => Object.values(timers.current).forEach(clearTimeout), []);
 
   function change(next: Square[]) {
-    if (!withLives) {
-      latest.current = next;
-      setBoard(next);
-      return;
-    }
-    const { board: checked, wrong } = checkPlacement(puzzle, latest.current, next);
+    const before = latest.current;
+    const { board: checked, wrong } = withLives ? checkPlacement(puzzle, before, next) : { board: next, wrong: [] };
     latest.current = checked;
     setBoard(checked);
+    // Buzz here, while the tap is being handled: phones only allow it then.
+    const feel = feelFor(before, checked, { wrong: wrong.length, solved: !done && isSolved(puzzle, checked) });
+    if (feel) haptic(feel);
     if (wrong.length === 0) return;
     const left = Math.max(0, lives - wrong.length);
     setLives(left);
@@ -134,8 +136,19 @@ export function FloesPlay({ round }: { round: Round }) {
     setMessage(left > 0 ? `Splash! No penguin goes there. ${left === 1 ? '1 life' : `${left} lives`} left.` : 'Splash! That was your last life.');
   }
 
-  function commit(before: Square[], after: Square[]) {
-    if (after.some((s, i) => s !== before[i])) setHistory((h) => [...h.slice(-199), before]);
+  /**
+   * A tap or drag finished: add an undo step if the board changed. The second tap of a
+   * double tap joins the first tap's step, so Undo takes the penguin and the × before it
+   * off together. (`after` is the board as the Board made it; lives mode may have changed
+   * it since, so compare with the board as it is.)
+   */
+  function commit(before: Square[], _after: Square[], double = false) {
+    const join = double && lastStep.current !== null && history.at(-1) === lastStep.current;
+    const from = join ? lastStep.current! : before;
+    const base = join ? history.slice(0, -1) : history;
+    const changed = latest.current.some((s, i) => s !== from[i]);
+    lastStep.current = changed ? from : null;
+    if (join || changed) setHistory(changed ? [...base.slice(-199), from] : base);
     if (splashed.current) splashed.current = false;
     else setMessage(null);
   }
@@ -149,6 +162,7 @@ export function FloesPlay({ round }: { round: Round }) {
     const last = history.at(-1);
     if (!last) return;
     setHistory((h) => h.slice(0, -1));
+    lastStep.current = null;
     setBoard(keepPenguins(last));
     setMessage(null);
   }
@@ -158,6 +172,7 @@ export function FloesPlay({ round }: { round: Round }) {
   function clear() {
     if (!clearable) return;
     setHistory((h) => [...h, board]);
+    lastStep.current = null;
     setBoard(keepPenguins(emptyBoard(round.size)));
     setMessage(null);
   }
@@ -166,6 +181,7 @@ export function FloesPlay({ round }: { round: Round }) {
     setMode(loadMode());
     setBoard(emptyBoard(round.size));
     setHistory([]);
+    lastStep.current = null;
     setSeconds(0);
     setLives(LIVES);
     setDone(false);
@@ -264,8 +280,8 @@ export function FloesPlay({ round }: { round: Round }) {
       )}
 
       <p className="text-muted-foreground max-w-md text-center text-sm">
-        One penguin in every row, column and color. Penguins can’t touch, not even corners. Tap once for ×, twice for a
-        penguin; drag to mark lots of squares.
+        One penguin in every row, column and color. Penguins can’t touch, not even corners. Tap for ×, tap again to
+        clear it, double-tap for a penguin; drag to mark lots of squares.
         {withLives && ' A wrong penguin costs a life.'}
       </p>
 
