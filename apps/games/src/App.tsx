@@ -4,6 +4,7 @@
  *
  * Pages:  /  the list of games
  *         /floes  Floes' levels;  /floes/<n>  level n;  /floes/today  today's puzzle
+ *         /floes/leaderboard…  Floes' leaderboards (see LeaderboardPage.tsx)
  */
 import { ButtonLink, Container } from '@webecke/ui';
 import { useMemo } from 'react';
@@ -11,7 +12,8 @@ import appJson from '../app.json';
 import { Header } from './components/Header';
 import { FloesHome } from './games/floes/FloesHome';
 import { FloesPlay } from './games/floes/FloesPlay';
-import { dailyRound, levelRound } from './games/floes/levels';
+import { LeaderboardPage } from './games/floes/LeaderboardPage';
+import { dailyRound, levelRound, today } from './games/floes/levels';
 import { loadProgress } from './games/floes/storage';
 import { Hub } from './Hub';
 import { Link, usePath } from './router';
@@ -30,6 +32,10 @@ function Page({ path }: { path: string }) {
   if (path === '/') return <Hub />;
   if (path === '/floes') return <FloesHome />;
   if (path === '/floes/today') return <DailyFloes />;
+  if (path === '/floes/leaderboard') return <LeaderboardPage board={`daily:${today()}`} />;
+  if (path === '/floes/leaderboard/furthest') return <LeaderboardPage board="furthest" />;
+  const board = path.match(/^\/floes\/leaderboard\/(level\/[1-9]\d{0,4}|daily\/\d{4}-\d{2}-\d{2})$/);
+  if (board) return <LeaderboardPage board={board[1]!.replace('/', ':')} />;
   const level = path.match(/^\/floes\/([1-9]\d{0,4})$/);
   if (level) return <LevelFloes level={Number(level[1])} />;
   return <NotFound />;

@@ -23,6 +23,10 @@ export interface SavedGame {
   /** The mode it was started in: a round keeps its mode until it's over. */
   mode: Mode;
   lives: number;
+  /** A hint was used: the time won't go on the leaderboard. */
+  hinted: boolean;
+  /** Solved, and the leaderboard has been told. */
+  posted: boolean;
 }
 
 /** Lives mode unless you've picked Relaxed. */
@@ -68,13 +72,35 @@ export function recordSolve(key: string, seconds: number, level?: number): Progr
   return p;
 }
 
+/**
+ * Takes in how far your account has got (from another phone, say): opens every level
+ * up to the one after it. Returns the progress as it now stands.
+ */
+export function mergeSolved(solved: number): Progress {
+  const p = loadProgress();
+  if (solved + 1 > p.level) {
+    p.level = solved + 1;
+    write('progress', p);
+  }
+  return p;
+}
+
 export function loadGame(key: string, size: number): SavedGame | null {
   const g = read<SavedGame>(`game:${key}`);
   const ok =
     g && Array.isArray(g.board) && g.board.length === size * size && g.board.every((s) => s === EMPTY || s === MARK || s === PENGUIN);
   if (!ok) return null;
   const lives = Number.isInteger(g.lives) && g.lives >= 0 && g.lives <= LIVES ? g.lives : LIVES;
-  return { board: g.board, seconds: Math.max(0, Math.floor(Number(g.seconds) || 0)), done: g.done === true, mode: g.mode === 'relaxed' ? 'relaxed' : 'lives', lives };
+  return {
+    board: g.board,
+    seconds: Math.max(0, Math.floor(Number(g.seconds) || 0)),
+    done: g.done === true,
+    mode: g.mode === 'relaxed' ? 'relaxed' : 'lives',
+    lives,
+    hinted: g.hinted === true,
+    // Rounds saved before leaderboards existed: count them as told, so old solves don't post.
+    posted: g.posted !== false,
+  };
 }
 
 export function saveGame(key: string, game: SavedGame) {
