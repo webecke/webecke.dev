@@ -223,12 +223,14 @@ async function home(r: Req): Promise<Response> {
     .filter((app) => canAccess(subject, app))
     .sort((a, b) => Number(isPublicApp(a)) - Number(isPublicApp(b)) || appName(a).localeCompare(appName(b)))
     .map((app) => ({ name: appName(app), url: appUrl(env, app.slug), isPublic: isPublicApp(app) }));
-  return homePage({ user, apps, groups: subject.groups, headers: { 'set-cookie': hintCookie(env, true) ?? '' } });
+  const pictureSaved = new URL(request.url).searchParams.get('picture') === 'saved';
+  return homePage({ user, apps, groups: subject.groups, pictureSaved, headers: { 'set-cookie': hintCookie(env, true) ?? '' } });
 }
 
 /**
  * /picture: pick your goat. GET shows them all; POST saves one, only from our own pages
- * and only a name on the AVATARS list. Apps get it at the gate's next pass re-check.
+ * and only a name on the AVATARS list, then goes back to your apps. Apps get it at the
+ * gate's next pass re-check.
  */
 async function picture(r: Req): Promise<Response> {
   const { request, deps } = r;
@@ -238,14 +240,12 @@ async function picture(r: Req): Promise<Response> {
     if (request.method === 'GET') return redirect(`/login?${new URLSearchParams({ return: '/picture' })}`);
     return pleaseSignInPage('/picture');
   }
-  if (request.method === 'GET') {
-    return picturePage({ user, saved: new URL(request.url).searchParams.has('saved') });
-  }
+  if (request.method === 'GET') return picturePage({ user });
   const f = await form(request);
   if (!f || !(await setAvatar(deps.env.DB, user.id, f.get('avatar')))) {
     return badRequestPage('Pick one of the goats and try again.');
   }
-  return redirect('/picture?saved=1', [], 303);
+  return redirect('/?picture=saved', [], 303);
 }
 
 /** /admin and below: signed-in admins only; changes only from our own pages. */

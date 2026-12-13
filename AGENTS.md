@@ -145,7 +145,6 @@ Apps can look however they like. For the shared webecke.dev look, as on
   | Page | Sherryl |
   | --- | --- |
   | Sign in | waving |
-  | Your apps | celebrating |
   | Not found | debugging |
   | No access | thinking |
   | Waiting on something | waiting, with an hourglass |
@@ -155,6 +154,7 @@ Apps can look however they like. For the shared webecke.dev look, as on
   - Stills: `platform/account/public/sherryl/` (320px WebP).
   - Four of the poses are also animated, in `sherryl/animated/`. The `Sherryl`
     component shows the still to people who reduce motion.
+  - "Your apps" shows the person's own goat instead (see below).
   - The favicon and home-screen icon are the coder goat profile picture.
   - Keep him friendly and in character; don't redraw him or generate new pictures of
     him.

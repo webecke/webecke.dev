@@ -384,6 +384,15 @@ describe('pages', () => {
     expect(html).not.toContain('googleusercontent');
   });
 
+  it("show the person's own goat on your apps, not Sherryl, linking to the picker", async () => {
+    const { user, cookie } = await signedInUser({ groups: ['family'] });
+    await env.DB.prepare('update "user" set "avatar" = \'chill\' where "id" = ?').bind(user.id).run();
+    const html = await (await call('/', { cookie })).text();
+    expect(html).toMatch(/<a href="\/picture" aria-label="Change your picture" data-home-goat="true"[^>]*><span data-slot="avatar"[^>]*><img [^>]*src="\/avatars\/chill.webp"/);
+    expect(html).not.toContain('data-pose="celebrating"');
+    expect(html).not.toContain('data-flash');
+  });
+
   it('animate Sherryl, with a still for people who reduce motion', async () => {
     const html = await (await call('/nope')).text();
     expect(html).toContain('data-pose="debugging"');
