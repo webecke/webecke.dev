@@ -11,7 +11,7 @@ import { PALETTE, type ShowSummary } from '../../shared/types';
 import { api } from '../api';
 import type { Actions } from '../lib/useCouchLog';
 import { Poster, showPoster } from './Poster';
-import { ColorPicker } from './ShowView';
+import { ColorPicker } from './ColorPicker';
 import { ShowEditor } from './ShowEditor';
 import { WebResults } from './WebResults';
 

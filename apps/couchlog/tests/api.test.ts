@@ -318,6 +318,10 @@ describe('episodes', () => {
     expect((await call(SAM, 'PATCH', base, { plan: { ...plan, from: 157 } })).status).toBe(400);
     expect((await call(SAM, 'PATCH', base, { plan: { ...plan, mode: 'end', end: '2026-01-01' } })).status).toBe(400);
     expect((await call(SAM, 'PATCH', base, { color: 'red' })).status).toBe(400);
+    // Any color from the wheel, kept in capitals.
+    expect((await call(SAM, 'PATCH', base, { color: '#3a7b5c' })).status).toBe(200);
+    expect((await couch(SAM, home)).shows[0]!.color).toBe('#3A7B5C');
+    expect((await call(SAM, 'PATCH', base, { color: '#fff' })).status).toBe(400);
     expect((await call(SAM, 'PATCH', base, { plan: null })).status).toBe(200);
     expect((await couch(SAM, home)).shows[0]!.plan).toBeNull();
   });
