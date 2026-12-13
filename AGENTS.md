@@ -160,8 +160,8 @@ Apps can look however they like. For the shared webecke.dev look, as on
     him.
 - **Everyone's profile picture is a personality goat** (wizard, gardener, astronaut,
   and 17 more), in `platform/account/public/avatars/`.
-  - Each person's goat is picked from their account id (`src/avatars.ts`), so it never
-    changes.
+  - Each person's goat is stored on their account: random at sign-up, and they can
+    switch it at `account.webecke.dev/picture` (`src/avatars.ts`).
   - Apps get it as `user.picture`; Google photos aren't used.
 
 ## Writing

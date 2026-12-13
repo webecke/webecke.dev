@@ -6,18 +6,20 @@ import { avatarUrl } from './avatars';
 import type { AppConfig, WebeckeUser } from '@webecke/sdk';
 import { canAccess, isPublicApp, safeReturnPath } from '@webecke/sdk/access';
 import { TOKEN_TTL_SECONDS, signUserToken } from '@webecke/sdk/token';
-import { handleAdmin } from './admin';
+import { form, handleAdmin } from './admin';
 import { createAuth, PUBLIC_AUTH_PATHS, SESSION_DAYS, type Auth } from './auth';
-import { cleanupTickets, consumeTicket, createTicket, loadSubject, loadUser, sessionIsLive, type AccountUser } from './data';
+import { cleanupTickets, consumeTicket, createTicket, loadSubject, loadUser, sessionIsLive, setAvatar, type AccountUser } from './data';
 import { appUrl, type Env } from './env';
 import { publicJwks, signingKey } from './keys';
 import {
   adminsOnlyPage,
+  badRequestPage,
   badSignInLinkPage,
   forbiddenPage,
   homePage,
   noAccessPage,
   notFoundPage,
+  picturePage,
   pleaseSignInPage,
   SECURITY_HEADERS,
   signInPage,
@@ -224,6 +226,28 @@ async function home(r: Req): Promise<Response> {
   return homePage({ user, apps, groups: subject.groups, headers: { 'set-cookie': hintCookie(env, true) ?? '' } });
 }
 
+/**
+ * /picture: pick your goat. GET shows them all; POST saves one, only from our own pages
+ * and only a name on the AVATARS list. Apps get it at the gate's next pass re-check.
+ */
+async function picture(r: Req): Promise<Response> {
+  const { request, deps } = r;
+  if (request.method === 'POST' && !isSameOrigin(request, deps.env)) return forbiddenPage();
+  const user = await currentUser(authOf(deps), r);
+  if (!user) {
+    if (request.method === 'GET') return redirect(`/login?${new URLSearchParams({ return: '/picture' })}`);
+    return pleaseSignInPage('/picture');
+  }
+  if (request.method === 'GET') {
+    return picturePage({ user, saved: new URL(request.url).searchParams.has('saved') });
+  }
+  const f = await form(request);
+  if (!f || !(await setAvatar(deps.env.DB, user.id, f.get('avatar')))) {
+    return badRequestPage('Pick one of the goats and try again.');
+  }
+  return redirect('/picture?saved=1', [], 303);
+}
+
 /** /admin and below: signed-in admins only; changes only from our own pages. */
 async function admin(r: Req): Promise<Response> {
   const { request, deps } = r;
@@ -259,6 +283,7 @@ export async function handleRequest(request: Request, deps: Deps): Promise<Respo
     : path === '/login' && method === 'GET' ? login
     : path === '/logout' && (method === 'GET' || method === 'POST') ? logout
     : path === '/' && method === 'GET' ? home
+    : path === '/picture' && (method === 'GET' || method === 'POST') ? picture
     : path === '/admin' || path.startsWith('/admin/') ? admin
     : null;
   if (route) {
@@ -272,7 +297,7 @@ export async function handleRequest(request: Request, deps: Deps): Promise<Respo
     }
     return res;
   }
-  if (['/authorize', '/login', '/logout', '/'].includes(path)) {
+  if (['/authorize', '/login', '/logout', '/', '/picture'].includes(path)) {
     return new Response('Method not allowed', { status: 405, headers: SECURITY_HEADERS });
   }
   return notFoundPage();
@@ -315,8 +340,8 @@ async function issuePass(deps: Deps, userId: string, app: AppConfig, sessionId: 
     id: user.id,
     email: user.email,
     name: (user.name || user.email).slice(0, 100),
-    // Everyone's picture is their webecke.dev goat, not their Google photo.
-    picture: safePicture(avatarUrl(deps.env.ACCOUNT_ORIGIN, user.id)),
+    // Everyone's picture is the webecke.dev goat they picked, not their Google photo.
+    picture: safePicture(avatarUrl(deps.env.ACCOUNT_ORIGIN, user.avatar)),
     groups: subject.groups,
     role: subject.isAdmin || subject.adminGrants.includes(app.slug) ? 'admin' : 'member',
   };

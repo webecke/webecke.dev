@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { AVATARS, avatarFor } from '../src/avatars';
+import { AVATARS, legacyAvatar } from '../src/avatars';
 import headerRules from '../public/_headers?raw';
 import { env, exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
@@ -375,10 +375,12 @@ describe('pages', () => {
     expect(html).not.toMatch(/<script|style="/);
   });
 
-  it("show everyone's goat in the header", async () => {
+  it("show everyone's own goat in the header, linking to the picker", async () => {
     const { user, cookie } = await signedInUser({ groups: ['family'] });
+    await env.DB.prepare('update "user" set "avatar" = \'astronaut\', "image" = ? where "id" = ?').bind('https://lh3.googleusercontent.com/a/photo', user.id).run();
     const html = await (await call('/', { cookie })).text();
-    expect(html).toContain(`src="/avatars/${avatarFor(user.id)}.webp"`);
+    expect(html).toContain('src="/avatars/astronaut.webp"');
+    expect(html).toContain('href="/picture"');
     expect(html).not.toContain('googleusercontent');
   });
 
@@ -391,9 +393,9 @@ describe('pages', () => {
 });
 
 describe('avatars', () => {
-  it('give each person the same goat every time, spread across all of them', () => {
-    expect(avatarFor('u-123')).toBe(avatarFor('u-123'));
-    const seen = new Set(Array.from({ length: 400 }, (_, i) => avatarFor(`user-${i}-${i * 7919}`)));
+  it('the old pick from the id gives each id the same goat every time, spread across all of them', () => {
+    expect(legacyAvatar('u-123')).toBe(legacyAvatar('u-123'));
+    const seen = new Set(Array.from({ length: 400 }, (_, i) => legacyAvatar(`user-${i}-${i * 7919}`)));
     expect(seen.size).toBe(AVATARS.length);
   });
 

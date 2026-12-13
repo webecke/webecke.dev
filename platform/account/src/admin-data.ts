@@ -2,6 +2,7 @@
  * D1 reads and writes behind the admin page. Callers check that the signed-in
  * person is an admin; these functions only validate their inputs.
  */
+import { avatarOf, type AvatarName } from './avatars';
 
 /** Group names: lowercase, start with a letter, ≤ 32 chars. "public" means something else in app.json. */
 export const GROUP_NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;
@@ -23,6 +24,7 @@ export interface Person {
   email: string;
   name: string;
   isAdmin: boolean;
+  avatar: AvatarName;
   createdAt: string;
   groups: string[];
   grants: { app: string; role: 'member' | 'admin' }[];
@@ -39,16 +41,17 @@ export interface Pending {
   groupName: string;
 }
 
-type UserRow = { id: string; email: string; name: string; isAdmin: number | null; createdAt: string };
+type UserRow = { id: string; email: string; name: string; isAdmin: number | null; avatar: unknown; createdAt: string };
 
 function toPerson(u: UserRow, groups: string[], grants: Person['grants']): Person {
-  return { id: u.id, email: u.email, name: u.name, isAdmin: u.isAdmin === 1, createdAt: u.createdAt, groups, grants };
+  const avatar = avatarOf(u.id, u.avatar);
+  return { id: u.id, email: u.email, name: u.name, isAdmin: u.isAdmin === 1, avatar, createdAt: u.createdAt, groups, grants };
 }
 
 /** Everyone, with their groups and grants. Family-sized: no paging. */
 export async function listPeople(db: D1Database): Promise<Person[]> {
   const [users, memberships, grants] = await db.batch([
-    db.prepare('select "id", "email", "name", "isAdmin", "createdAt" from "user" order by lower("name"), "email"'),
+    db.prepare('select "id", "email", "name", "isAdmin", "avatar", "createdAt" from "user" order by lower("name"), "email"'),
     db.prepare('select "userId", "groupName" from "user_groups" order by "groupName"'),
     db.prepare('select "userId", "app", "role" from "grants" order by "app"'),
   ]);
@@ -65,7 +68,7 @@ export async function listPeople(db: D1Database): Promise<Person[]> {
 
 export async function getPerson(db: D1Database, id: string): Promise<Person | null> {
   const [users, memberships, grants] = await db.batch([
-    db.prepare('select "id", "email", "name", "isAdmin", "createdAt" from "user" where "id" = ?').bind(id),
+    db.prepare('select "id", "email", "name", "isAdmin", "avatar", "createdAt" from "user" where "id" = ?').bind(id),
     db.prepare('select "groupName" from "user_groups" where "userId" = ? order by "groupName"').bind(id),
     db.prepare('select "app", "role" from "grants" where "userId" = ? order by "app"').bind(id),
   ]);

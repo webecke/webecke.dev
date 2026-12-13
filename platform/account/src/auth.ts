@@ -1,5 +1,6 @@
 /** Better Auth: Google sign-in, users and sessions, stored in D1. */
 import { betterAuth } from 'better-auth';
+import { randomAvatar } from './avatars';
 import { applyPendingMemberships, onUserCreated } from './data';
 import { adminEmails, type Env } from './env';
 
@@ -37,6 +38,8 @@ export function createAuth(env: Env, ctx?: Pick<ExecutionContext, 'waitUntil'>) 
     user: {
       additionalFields: {
         isAdmin: { type: 'boolean', required: false, defaultValue: false, input: false },
+        // Their goat (src/avatars.ts). Set at sign-up and on /picture, never from Better Auth input.
+        avatar: { type: 'string', required: false, input: false },
       },
     },
     session: {
@@ -58,10 +61,11 @@ export function createAuth(env: Env, ctx?: Pick<ExecutionContext, 'waitUntil'>) 
       user: {
         create: {
           // Anyone with a verified Google email can sign up; ADMIN_EMAILS become admins.
+          // Everyone starts with a random goat.
           before: async (user) => {
             if (!user.emailVerified) return false;
             const email = user.email.toLowerCase();
-            return { data: { ...user, email, isAdmin: admins.has(email) } };
+            return { data: { ...user, email, isAdmin: admins.has(email), avatar: randomAvatar() } };
           },
           after: async (user) => {
             await onUserCreated(env.DB, user, admins.has(user.email.toLowerCase()));

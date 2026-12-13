@@ -2,7 +2,6 @@
  * Regression tests for the security review of the account service: cookie tossing,
  * account linking, sign-out forms, logout CSRF, session refresh, exposed routes.
  */
-import { avatarFor } from '../src/avatars';
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAuth } from '../src/auth';
@@ -171,6 +170,7 @@ describe('token claims', () => {
     const res = await call(authorizePath('recipes'), { cookie });
     const r = await exchangeCode(deps(), location(res).searchParams.get('code')!, 'recipes');
     expect(r!.user.name).toHaveLength(100);
-    expect(r!.user.picture).toBe(`https://account.webecke.dev/avatars/${avatarFor(user.id)}.webp`);
+    const { avatar } = (await env.DB.prepare('select "avatar" from "user" where "id" = ?').bind(user.id).first<{ avatar: string }>())!;
+    expect(r!.user.picture).toBe(`https://account.webecke.dev/avatars/${avatar}.webp`);
   });
 });
