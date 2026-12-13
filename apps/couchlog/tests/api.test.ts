@@ -290,6 +290,22 @@ describe('the shared catalog', () => {
     expect(show.canEdit).toBe(false);
   });
 
+  it('also starts with Gravity Falls, episode titles and all', async () => {
+    const r = await call(SAM, 'GET', '/api/shows?q=gravity');
+    expect(r.body.shows).toEqual([{ id: 'gravity-falls', title: 'Gravity Falls', year: 2012, seasonCount: 2, episodeCount: 40 } satisfies ShowSummary]);
+    const show = (await call(SAM, 'GET', '/api/shows/gravity-falls')).body.show;
+    expect(show.seasons[0].episodes[0]).toBe('Tourist Trapped');
+    expect(show.seasons[1].episodes[19]).toBe('Weirdmageddon 3: Take Back The Falls');
+  });
+
+  it('also starts with Gravity Falls, episode titles and all', async () => {
+    const r = await call(SAM, 'GET', '/api/shows?q=gravity');
+    expect(r.body.shows).toEqual([{ id: 'gravity-falls', title: 'Gravity Falls', year: 2012, seasonCount: 2, episodeCount: 40 } satisfies ShowSummary]);
+    const show = (await call(SAM, 'GET', '/api/shows/gravity-falls')).body.show;
+    expect(show.seasons[0].episodes[0]).toBe('Tourist Trapped');
+    expect(show.seasons[1].episodes[19]).toBe('Weirdmageddon 3: Take Back The Falls');
+  });
+
   it('lets anyone add a show that someone else can then pull in', async () => {
     const made = await call(SAM, 'POST', '/api/shows', { ...PARKS, title: '  Parks and Recreation ' });
     expect(made.status).toBe(201);
@@ -352,7 +368,7 @@ describe('moving from the first Couch Log', () => {
     expect(gg.plan).toMatchObject({ start: '2026-09-21', mode: 'rate', n: 4 });
     expect(c.shows.find((s) => s.show.title === 'Bluey')!.show.canEdit).toBe(true);
     expect(c.currentShowId).toBe('gilmore-girls');
-    expect(count('select count(*) as n from shows')).toBe(2);
+    expect(count('select count(*) as n from shows')).toBe(3);
     // Doing it twice changes nothing.
     await call(SAM, 'POST', `/api/couches/${home.id}/import`, { shows: backup });
     expect(count('select count(*) as n from watched')).toBe(5);
