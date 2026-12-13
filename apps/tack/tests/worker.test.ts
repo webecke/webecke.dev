@@ -1,36 +1,25 @@
-// The Worker through its real entry (webeckeApp), as the gate would reach it.
+// Tack moved into Games: this app only forwards old links there.
 import { describe, expect, it } from 'vitest';
+import type { WebeckeEnv } from '@webecke/sdk/worker';
 import worker from '../worker/index';
-import type { Env } from '../worker/env';
+import { newHome } from '../worker/forward';
 
 const ctx = { waitUntil() {}, passThroughOnException() {}, props: {} } as unknown as ExecutionContext;
-const assets = { fetch: async () => new Response('<!doctype html><title>page</title>', { headers: { 'content-type': 'text/html' } }) } as unknown as Fetcher;
-const devUser = JSON.stringify({ id: 'dev:sam@example.com', name: 'Sam Example', email: 'sam@example.com', groups: ['family'] });
+const call = (url: string, user = 'anonymous') =>
+  worker.fetch!(new Request(url) as Request<unknown, IncomingRequestCfProperties>, { WEBECKE_DEV_USER: user } as unknown as WebeckeEnv, ctx);
 
-const call = (request: Request, user = devUser) =>
-  worker.fetch!(request as Request<unknown, IncomingRequestCfProperties>, { ASSETS: assets, WEBECKE_DEV_USER: user } as unknown as Env, ctx);
-
-describe('Tack worker', () => {
-  it('is public: lets in someone who isn\'t signed in', async () => {
-    const res = await call(new Request('https://tack.webecke.dev/'), 'anonymous');
-    expect(res.status).toBe(200);
-    expect(res.headers.get('content-security-policy')).toContain("default-src 'self'");
+describe('Tack, moved to Games', () => {
+  it('sends every page to Tack in Games', () => {
+    expect(newHome(new URL('https://tack.webecke.dev/'))).toBe('https://games.webecke.dev/tack');
+    expect(newHome(new URL('https://tack.webecke.dev/anything?x=1'))).toBe('https://games.webecke.dev/tack');
   });
 
-  it('serves the page with its security headers', async () => {
-    const res = await call(new Request('http://localhost:8787/'));
-    expect(res.status).toBe(200);
-    expect(res.headers.get('content-security-policy')).toContain("default-src 'self'");
-    expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
-    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
-  });
-
-  it('lets Sign out reach account.webecke.dev', async () => {
-    // Sign out POSTs a form to the gate, which redirects to account.webecke.dev/logout.
-    // Browsers apply form-action to that redirect too: without Account here, the
-    // browser blocks it and Sign out does nothing.
-    const res = await call(new Request('http://localhost:8787/'));
-    const formAction = res.headers.get('content-security-policy')!.split(';').map((d) => d.trim()).find((d) => d.startsWith('form-action'));
-    expect(formAction?.split(/\s+/)).toEqual(['form-action', "'self'", 'https://account.webecke.dev']);
+  it('forwards for everyone, signed in or not, with a permanent redirect', async () => {
+    const signedIn = JSON.stringify({ id: 'dev:sam@example.com', name: 'Sam Example', email: 'sam@example.com', groups: ['family'] });
+    for (const user of ['anonymous', signedIn]) {
+      const res = await call('https://tack.webecke.dev/', user);
+      expect(res.status).toBe(301);
+      expect(res.headers.get('location')).toBe(newHome(new URL('https://tack.webecke.dev/')));
+    }
   });
 });
