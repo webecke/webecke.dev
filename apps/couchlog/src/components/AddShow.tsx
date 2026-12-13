@@ -32,7 +32,7 @@ export function AddShow({
   onAdded: (showId: string) => void;
   onCancel?: () => void;
   toast: (m: string) => void;
-  /** Put it on the couch's watchlist instead of starting it (the Slick theme). */
+  /** Put it on the couch's watchlist instead of starting it */
   queued?: boolean;
 }) {
   const [q, setQ] = useState('');

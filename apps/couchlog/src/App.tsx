@@ -20,14 +20,13 @@ import { Credits } from './components/Credits';
 import { Header, TvLogo } from './components/Header';
 import { PosterShelf } from './components/PosterShelf';
 import { ShowEditor } from './components/ShowEditor';
-import { MoviesView, today } from './components/MoviesView';
+import { today } from './components/MoviesView';
 import { RateEpisodePrompt, ShowRatings } from './components/EpisodeRatings';
 import { RatingCard } from './components/RatingCard';
 import { ShowView } from './components/ShowView';
-import { SlickHome, type HomeTab } from './components/SlickHome';
-import { SlickMovie } from './components/SlickMovie';
+import { CouchHome, type HomeTab } from './components/CouchHome';
+import { MovieView } from './components/MovieView';
 import { confetti, ToastProvider, useToast } from './lib/feedback';
-import type { ThemeId } from './lib/theme';
 import { myEpisodeStars } from './lib/ratings';
 import { useCouchLog } from './lib/useCouchLog';
 import { useMembers } from './lib/useMembers';
@@ -41,7 +40,7 @@ export function App() {
       <div className="flex min-h-svh flex-col">
         <Header appName={appJson.name} theme={theme} onTheme={setTheme} />
         <Container className="flex flex-1 flex-col gap-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:gap-5 sm:py-8">
-          {loading ? <Spinner text="Loading…" /> : user ? <CouchLog user={user} theme={theme} /> : <Landing />}
+          {loading ? <Spinner text="Loading…" /> : user ? <CouchLog user={user} /> : <Landing />}
         </Container>
       </div>
     </ToastProvider>
@@ -82,26 +81,22 @@ function useShowColor(color: string | null) {
   }, [color]);
 }
 
-/**
- * What's open below the tabs. `home` (stats, diary, watchlist) and `movie` (one movie)
- * are the Slick theme's; the other themes use `movies` for the couch's movies.
- */
-type View = { kind: 'show' } | { kind: 'movies' } | { kind: 'home' } | { kind: 'movie'; id: string } | { kind: 'add'; what: 'show' | 'movie'; queued?: boolean } | { kind: 'edit'; show: Show };
+/** What's open under the shelf: the home (stats, diary, watchlist), a show, a movie, adding, or editing a show. */
+type View = { kind: 'show' } | { kind: 'home' } | { kind: 'movie'; id: string } | { kind: 'add'; what: 'show' | 'movie'; queued?: boolean } | { kind: 'edit'; show: Show };
 
 const NO_ONE: Member[] = [];
 
-function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
+function CouchLog({ user }: { user: WebeckeUser }) {
   const toast = useToast();
   const onError = useCallback((m: string) => toast(m), [toast]);
   const { couches, couch, sync, fatal, setCouchId, actions } = useCouchLog(onError);
   const [selected, setSelected] = useState<string | null>(null);
-  const slick = theme === 'slick';
-  const [stored, setView] = useState<View>({ kind: slick ? 'home' : 'show' });
+  const [stored, setView] = useState<View>({ kind: 'home' });
   const [homeTab, setHomeTab] = useState<HomeTab>('stats');
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [lastAction, setLastAction] = useState<(Ep & { showId: string }) | null>(null);
   const [openSeasons, setOpenSeasons] = useState<Record<string, Set<number>>>({});
-  // Slick: the episode just marked, to offer its rating at the bottom of the screen.
+  // The episode just marked, to offer its rating at the bottom of the screen.
   const [rateEp, setRateEp] = useState<(Ep & { showId: string }) | null>(null);
   const lastCouch = useRef<string | null>(null);
 
@@ -111,25 +106,19 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
     if (lastCouch.current !== couch.id) {
       lastCouch.current = couch.id;
       setSelected(couch.currentShowId ?? couch.shows[0]?.show.id ?? null);
-      setView({ kind: slick ? 'home' : 'show' });
+      setView({ kind: 'home' });
       setLastAction(null);
     } else if (selected && !couch.shows.some((s) => s.show.id === selected)) {
       setSelected(couch.currentShowId ?? couch.shows[0]?.show.id ?? null);
     } else if (!selected && couch.shows[0]) {
       setSelected(couch.currentShowId ?? couch.shows[0].show.id);
     }
-  }, [couch, selected, slick]);
+  }, [couch, selected]);
 
   const members = useMembers(couch?.members ?? NO_ONE);
   const cs = couch?.shows.find((s) => s.show.id === selected) ?? null;
-  // Each theme reads the views it has: switching themes never strands you on another's.
-  // In Slick, a show or movie that's gone (removed, or a different couch) goes back home.
-  const view: View =
-    !slick && (stored.kind === 'home' || stored.kind === 'movie')
-      ? { kind: 'show' }
-      : slick && (stored.kind === 'movies' || (stored.kind === 'show' && !cs) || (stored.kind === 'movie' && !couch?.movies.some((m) => m.movie.id === stored.id)))
-        ? { kind: 'home' }
-        : stored;
+  // A show or movie that's gone (removed, or on another couch) goes back home.
+  const view: View = (stored.kind === 'show' && !cs) || (stored.kind === 'movie' && !couch?.movies.some((m) => m.movie.id === stored.id)) ? { kind: 'home' } : stored;
   useShowColor(view.kind === 'show' && cs ? cs.color : null);
   const onCouch = useMemo(() => new Set(couch?.shows.map((s) => s.show.id) ?? []), [couch]);
   const moviesOnCouch = useMemo(() => new Set(couch?.movies.map((m) => m.movie.id) ?? []), [couch]);
@@ -143,10 +132,7 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
   if (!couches || !couch) return <Spinner text="Finding your couch…" />;
 
   const isOwner = couch.role === 'owner';
-  const hasMovies = couch.movies.length > 0;
-  const empty = couch.shows.length === 0 && !hasMovies;
-  // With no shows, "the show" view is the movies (or adding something, on an empty couch).
-  const showingMovies = hasMovies && (view.kind === 'movies' || (view.kind === 'show' && !cs));
+  const empty = couch.shows.length === 0 && couch.movies.length === 0;
 
   /** Marks episodes, celebrating a finished season or show. */
   function mark(target: CouchShow, si: number, episodes: number[], watched: boolean, single: boolean) {
@@ -159,8 +145,8 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
     const st = stats(target.show, after);
     const finishedSeason = watched && before.w !== before.n && st.per[si]!.w === st.per[si]!.n;
     if (single) setLastAction(watched ? { showId: target.show.id, si, e: episodes[0]! } : null);
-    // Slick asks for the episode's stars; that card says what was marked, so no toast too.
-    const prompt = slick && single && watched;
+    // One episode marked: ask for its stars. That card says what was marked, so no toast too.
+    const prompt = single && watched;
     if (prompt) setRateEp({ showId: target.show.id, si, e: episodes[0]! });
     if (finishedSeason) {
       const all = st.next === null;
@@ -182,80 +168,26 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
     }
   }
 
-  // Slick shows the couch's shows as a shelf of posters; the other themes as tabs.
   const pick = (id: string) => {
     setRateEp(null);
     setSelected(id);
     setView({ kind: 'show' });
   };
-  const moviesWatched = couch.movies.filter((m) => m.watches.length).length;
-  const addWhat = showingMovies ? 'movie' : 'show';
   const goHome = (tab?: HomeTab) => {
     if (tab) setHomeTab(tab);
     setRateEp(null);
     setView({ kind: 'home' });
   };
-  const tabs = slick ? (
-    !empty && (
-      <PosterShelf
-        couch={couch}
-        picked={view.kind === 'show' && cs ? { kind: 'show', id: cs.show.id } : view.kind === 'movie' ? { kind: 'movie', id: view.id } : null}
-        adding={view.kind === 'add'}
-        onPick={(p) => (p.kind === 'show' ? pick(p.id) : setView({ kind: 'movie', id: p.id }))}
-        onAdd={() => setView({ kind: 'add', what: 'show' })}
-        onHome={view.kind === 'home' ? null : () => goHome()}
-      />
-    )
-  ) : (
-    <nav className="cl-tabs relative -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" aria-label="Shows and movies">
-      {couch.shows.map((s) => {
-        const p = PALETTE.find((x) => x.c === s.color) ?? PALETTE[0];
-        const on = view.kind === 'show' && !showingMovies && s.show.id === selected;
-        const current = s.show.id === couch.currentShowId;
-        return (
-          <button
-            key={s.show.id}
-            type="button"
-            aria-current={on ? 'page' : undefined}
-            onClick={() => pick(s.show.id)}
-            className="bg-card flex min-h-11 shrink-0 items-center gap-2 rounded-full border-[1.5px] py-1.5 pr-3.5 pl-2 text-sm font-semibold whitespace-nowrap"
-            style={on ? { background: p.c, borderColor: p.c, color: p.on } : undefined}
-          >
-            <span className="grid size-5 place-items-center rounded-full text-[10px]" style={{ background: p.c, color: p.on, boxShadow: on ? `0 0 0 2px ${p.on}` : undefined }} aria-hidden>
-              {current ? '▶' : ''}
-            </span>
-            {s.show.title}
-            <span className="font-normal tabular-nums opacity-75">{stats(s.show, s.watched).pct}%</span>
-            {current && <span className="sr-only">(watching now)</span>}
-          </button>
-        );
-      })}
-      {hasMovies && (
-        <button
-          type="button"
-          aria-current={showingMovies ? 'page' : undefined}
-          onClick={() => setView({ kind: 'movies' })}
-          className="bg-card aria-[current=page]:bg-foreground aria-[current=page]:border-foreground aria-[current=page]:text-background flex min-h-11 shrink-0 items-center gap-2 rounded-full border-[1.5px] py-1.5 pr-3.5 pl-2.5 text-sm font-semibold whitespace-nowrap"
-        >
-          <Clapperboard className="size-4" aria-hidden />
-          Movies
-          <span className="font-normal tabular-nums opacity-75">
-            {moviesWatched}/{couch.movies.length}
-            <span className="sr-only"> watched</span>
-          </span>
-        </button>
-      )}
-      {!empty && (
-        <button
-          type="button"
-          aria-current={view.kind === 'add' ? 'page' : undefined}
-          onClick={() => setView({ kind: 'add', what: addWhat })}
-          className="text-muted-foreground aria-[current=page]:border-foreground aria-[current=page]:text-foreground flex min-h-11 shrink-0 items-center rounded-full border-[1.5px] border-dashed px-3.5 text-sm font-semibold whitespace-nowrap"
-        >
-          + Add
-        </button>
-      )}
-    </nav>
+  // The couch's shows and movies as a shelf of posters across the top.
+  const shelf = !empty && (
+    <PosterShelf
+      couch={couch}
+      picked={view.kind === 'show' && cs ? { kind: 'show', id: cs.show.id } : view.kind === 'movie' ? { kind: 'movie', id: view.id } : null}
+      adding={view.kind === 'add'}
+      onPick={(p) => (p.kind === 'show' ? pick(p.id) : setView({ kind: 'movie', id: p.id }))}
+      onAdd={() => setView({ kind: 'add', what: 'show' })}
+      onHome={view.kind === 'home' ? null : () => goHome()}
+    />
   );
 
   /** Makes a show the couch's current one, taking it off the watchlist. */
@@ -280,9 +212,9 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
         }}
       />
     );
-  } else if (slick && view.kind === 'home' && !empty) {
+  } else if (view.kind === 'home' && !empty) {
     body = (
-      <SlickHome
+      <CouchHome
         couch={couch}
         members={members}
         me={user.id}
@@ -302,10 +234,10 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
         onAdd={() => setView({ kind: 'add', what: 'show', queued: true })}
       />
     );
-  } else if (slick && view.kind === 'movie') {
+  } else if (view.kind === 'movie') {
     const cm = couch.movies.find((m) => m.movie.id === view.id)!;
     body = (
-      <SlickMovie
+      <MovieView
         key={cm.movie.id}
         cm={cm}
         isOwner={isOwner}
@@ -325,12 +257,10 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
         }
       />
     );
-  } else if (!slick && showingMovies) {
-    body = <MoviesView movies={couch.movies} isOwner={isOwner} actions={actions} toast={toast} onAdd={() => setView({ kind: 'add', what: 'movie' })} />;
   } else if (view.kind === 'add' || view.kind === 'home' || !cs) {
     const what = view.kind === 'add' ? view.what : 'show';
-    const queued = slick && view.kind === 'add' && !!view.queued;
-    const onCancel = empty ? undefined : () => setView({ kind: slick ? 'home' : 'show' });
+    const queued = view.kind === 'add' && !!view.queued;
+    const onCancel = empty ? undefined : () => goHome();
     body = (
       <div className="flex flex-col gap-3">
         <AddSwitch what={what} onPick={(w) => setView({ kind: 'add', what: w, queued })} />
@@ -358,8 +288,8 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
             actions={actions}
             toast={toast}
             onCancel={onCancel}
-            // In Slick a new movie waits on the watchlist (and the shelf) until it's watched.
-            onAdded={() => (slick ? goHome('watchlist') : setView({ kind: 'movies' }))}
+            // A new movie waits on the watchlist (and the shelf) until it's watched.
+            onAdded={() => goHome('watchlist')}
           />
         )}
       </div>
@@ -397,11 +327,11 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
         onMakeCurrent={makeCurrent}
         onColor={(c) => actions.setColor(cs.show.id, c)}
         onEditShow={() => setView({ kind: 'edit', show: cs.show })}
-        extra={slick && <ShowRatings cs={cs} couch={couch} members={members} me={user.id} onRateShow={(stars) => actions.setRating(user.id, 'show', cs.show.id, stars)} />}
+        extra={<ShowRatings cs={cs} couch={couch} members={members} me={user.id} onRateShow={(stars) => actions.setRating(user.id, 'show', cs.show.id, stars)} />}
         onRemove={async () => {
           if (!(await actions.removeShow(cs.show.id))) return;
           toast(`${cs.show.title} removed`);
-          if (slick) goHome();
+          goHome();
         }}
         plan={{
           save: (p) => actions.setPlan(cs.show.id, p),
@@ -413,7 +343,7 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
   }
 
   // Only while that episode's show is open and the episode is still marked.
-  const rating = slick && view.kind === 'show' && cs && rateEp?.showId === cs.show.id && (cs.watched['s' + (rateEp.si + 1)] ?? []).includes(rateEp.e) ? rateEp : null;
+  const rating = view.kind === 'show' && cs && rateEp?.showId === cs.show.id && (cs.watched['s' + (rateEp.si + 1)] ?? []).includes(rateEp.e) ? rateEp : null;
   const ratePrompt = rating && cs && (
     <>
       {/* Room at the bottom of the page, so the card never covers its end. */}
@@ -438,10 +368,10 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
         onOpen={() => setPeopleOpen(true)}
         onPick={(id) => {
           setCouchId(id);
-          setView({ kind: slick ? 'home' : 'show' });
+          setView({ kind: 'home' });
         }}
       />
-      {tabs}
+      {shelf}
       {body}
       <Credits />
       {ratePrompt}

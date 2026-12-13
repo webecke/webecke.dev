@@ -108,7 +108,7 @@ export interface CouchShow {
   plan: Plan | null;
   watched: Watched;
   addedAt: string;
-  /** On the couch's watchlist, not started yet (the Slick theme keeps it off the shelf). */
+  /** On the couch's watchlist, not started yet (kept off the shelf). */
   queued: boolean;
 }
 
@@ -142,7 +142,7 @@ export interface EpisodeWatch {
   at: string;
 }
 
-/** A couch's watch history, for the Slick theme's diary and stats. */
+/** A couch's watch history, for the home's diary and stats. */
 export interface History {
   /** Newest first. */
   episodes: EpisodeWatch[];
@@ -180,6 +180,6 @@ export interface Couch {
   shows: CouchShow[];
   movies: CouchMovie[];
   ratings: Rating[];
-  /** Episode ratings (the Slick theme); a show's own stars wait until it's finished. */
+  /** Episode ratings; a show's own stars wait until it's finished. */
   episodeRatings: EpisodeRating[];
 }

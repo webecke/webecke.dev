@@ -20,6 +20,13 @@
   /* The open show's color (set by the page) and the text color that reads on it. */
   --show: #ef5b6e;
   --on-show: #ffffff;
+  /* Episode stars and the weekly chart: the plum, lighter in the dark. */
+  --cl-ep: var(--brand);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --cl-ep: #b9a3ec;
+  }
 }
 
 @theme inline {
@@ -27,12 +34,51 @@
   --color-on-show: var(--on-show);
 }
 
-/* ---------- Show tabs ---------- */
-.cl-tabs {
+/* ---------- Poster shelf (src/components/PosterShelf.tsx) ---------- */
+.cl-shelf {
   scrollbar-width: none;
+  scroll-padding-inline: 1rem;
 }
-.cl-tabs::-webkit-scrollbar {
+.cl-shelf::-webkit-scrollbar {
   display: none;
+}
+.cl-shelf-poster {
+  box-shadow: 0 8px 20px -12px rgb(30 20 50 / 0.5);
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
+}
+/* Shows without a poster: their letter on a wash of the show's color. */
+.cl-shelf-poster > span[aria-hidden]:first-child {
+  background: linear-gradient(160deg, color-mix(in oklab, var(--tile) 45%, var(--muted)), var(--muted) 75%);
+  color: var(--foreground);
+}
+.cl-shelf-poster.is-on {
+  box-shadow:
+    0 0 0 2px var(--background),
+    0 0 0 4px var(--tile),
+    0 14px 28px -14px var(--tile);
+  transform: translateY(-2px);
+}
+
+/* ---------- Stars, the weekly chart and the rating card ---------- */
+/* Shows and movies get gold stars; episodes (.cl-star-ep) the theme's own color. */
+.cl-star {
+  color: #d97706;
+}
+.cl-star-ep {
+  color: var(--cl-ep);
+}
+.cl-bar-fill {
+  background: var(--cl-ep);
+}
+.cl-rate-prompt {
+  box-shadow: 0 18px 40px -12px rgb(30 20 50 / 0.35);
+}
+@media (prefers-color-scheme: dark) {
+  .cl-star {
+    color: #f5a524;
+  }
 }
 
 /* ---------- Hero: progress ring ---------- */
@@ -130,7 +176,8 @@
   .cl-tile,
   .cl-ring .bar,
   .cl-bar > span,
-  .cl-toast {
+  .cl-toast,
+  .cl-shelf-poster {
     transition: none;
   }
   .cl-tile.w {

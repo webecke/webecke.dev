@@ -1,5 +1,5 @@
 /**
- * The open couch's watch history (worker/history.ts), for the Slick theme's diary and
+ * The open couch's watch history (worker/history.ts), for the home's diary and
  * stats. Loaded while they're on screen, and again whenever the couch's episode count
  * changes (someone marked or unmarked one, here or on another phone).
  */

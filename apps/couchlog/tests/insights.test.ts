@@ -103,9 +103,10 @@ describe('the stats', () => {
   });
 
   it('writes time short', () => {
-    expect(formatMinutes(45)).toBe('45 m');
-    expect(formatMinutes(120)).toBe('2 h');
-    expect(formatMinutes(754)).toBe('12 h 34 m');
-    expect(formatMinutes(60 * 1204)).toBe('1,204 h');
+    expect(formatMinutes(45)).toBe('45m');
+    expect(formatMinutes(120)).toBe('2h');
+    expect(formatMinutes(554)).toBe('9h 14m');
+    expect(formatMinutes(754)).toBe('13h');
+    expect(formatMinutes(60 * 1204)).toBe('1,204h');
   });
 });

@@ -12,7 +12,7 @@ const cs = (watched: CouchShow['watched']): CouchShow => ({
 });
 const r = (season: number, episode: number, userId: string, stars: number, showId = 'gg'): EpisodeRating => ({ showId, season, episode, userId, stars });
 
-describe('the Slick theme ratings math', () => {
+describe('the ratings math', () => {
   it('counts a show as finished only with every episode watched', () => {
     expect(isFinished(cs({ s1: [1, 2, 3], s2: [1] }))).toBe(false);
     expect(isFinished(cs({ s1: [1, 2, 3], s2: [1, 2] }))).toBe(true);

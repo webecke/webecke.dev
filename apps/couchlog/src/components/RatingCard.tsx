@@ -1,4 +1,4 @@
-/** Your stars for a show or movie, and everyone else's on the couch (the Slick theme). */
+/** Your stars for a show or movie, and everyone else's on the couch */
 import { Avatar } from '@webecke/ui';
 import type { Member, Rating } from '../../shared/types';
 import { RateStars, Stars, starText } from './Stars';

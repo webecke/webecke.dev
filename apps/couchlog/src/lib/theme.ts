@@ -1,6 +1,6 @@
 /**
  * The look people pick in Settings. Classic, the plum couch from the first Couch Log, is
- * everyone's default; the others restyle the whole app through `data-theme` on <html>
+ * everyone's default; the others restyle the whole app (the layout is the same in all) through `data-theme` on <html>
  * (the rules are in src/themes.css). The choice is kept on this device only, and
  * useTheme.ts puts it on the page. This file has no DOM in it, so the tests can use it.
  *
@@ -25,18 +25,25 @@ export const THEMES = [
     bar: '#0f0f14',
   },
   {
-    id: 'fantasy',
-    name: 'Fantasy',
-    blurb: 'Parchment, forest green and gold, like an old storybook.',
-    swatch: ['#f1e5c8', '#fbf5e6', '#24382e', '#e3b448'],
-    bar: '#1c2a22',
+    id: 'movie-night',
+    name: 'Movie Night',
+    blurb: 'A dark cinema: red velvet, marquee lights and a ticket stub.',
+    swatch: ['#120a0c', '#1e1215', '#8e1b2c', '#f3c35b'],
+    bar: '#6d1120',
   },
   {
-    id: 'anime',
-    name: 'Anime',
-    blurb: 'Bold outlines, pop colors and speed lines.',
-    swatch: ['#fff2f8', '#ffffff', '#e0245e', '#4de1ff'],
-    bar: '#e0245e',
+    id: 'cozy',
+    name: 'Cozy',
+    blurb: 'Warm and soft: oatmeal, terracotta and sage, with a knitted header.',
+    swatch: ['#f6efe4', '#fffaf2', '#b0533a', '#9db896'],
+    bar: '#a84e36',
+  },
+  {
+    id: 'retro-tv',
+    name: 'Retro TV',
+    blurb: 'An old TV guide: bold colors, scan lines and an on-air light.',
+    swatch: ['#fff6df', '#ffffff', '#1d3fcf', '#ffcc00'],
+    bar: '#1d3fcf',
   },
 ] as const;
 
@@ -48,7 +55,7 @@ export function isTheme(v: unknown): v is ThemeId {
   return THEMES.some((t) => t.id === v);
 }
 
-/** The saved theme, or Classic when nothing (or something unknown) is saved. */
+/** The saved theme, or Classic when nothing (or something unknown, like a removed theme) is saved. */
 export function readTheme(storage: { getItem(key: string): string | null } | null | undefined): ThemeId {
   try {
     const v = storage?.getItem(THEME_KEY);

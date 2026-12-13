@@ -184,7 +184,7 @@ export function useCouchLog(onError: (msg: string) => void) {
     setCurrent(showId: string | null) {
       return write((c) => ({ ...c, currentShowId: showId }), () => api(base, { method: 'PATCH', body: JSON.stringify({ currentShowId: showId }) }));
     },
-    /** Puts a show on the couch; `queued`: on its watchlist, for later (the Slick theme). */
+    /** Puts a show on the couch; `queued`: on its watchlist, for later */
     async addShow(showId: string, color: string, queued = false) {
       const r = await write(null, () => api<{ couch: Couch }>(`${base}/shows`, { method: 'POST', body: JSON.stringify({ showId, color, ...(queued ? { queued } : {}) }) }), replaceCouch);
       return !!r;

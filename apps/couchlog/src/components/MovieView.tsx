@@ -1,5 +1,5 @@
 /**
- * One movie, opened from the Slick theme's shelf, watchlist or diary: its poster and
+ * One movie, opened from the shelf, watchlist or diary: its poster and
  * details, your stars and the couch's, and the viewings (the same panel as the movie list's
  * dialog: log one on any day, change or take one back, or, for the owner, remove it).
  */
@@ -9,7 +9,7 @@ import type { Actions } from '../lib/useCouchLog';
 import { formatDay, meta, MoviePanel } from './MoviesView';
 import { moviePoster, Poster } from './Poster';
 
-export function SlickMovie({ cm, isOwner, actions, toast, onDone, rating }: { cm: CouchMovie; isOwner: boolean; actions: Actions; toast: (m: string) => void; onDone: () => void; rating: ReactNode }) {
+export function MovieView({ cm, isOwner, actions, toast, onDone, rating }: { cm: CouchMovie; isOwner: boolean; actions: Actions; toast: (m: string) => void; onDone: () => void; rating: ReactNode }) {
   const last = cm.watches[0];
   return (
     <div className="flex flex-col gap-4">
