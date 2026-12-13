@@ -113,4 +113,11 @@ describe('check-workspace', () => {
     expect(out).toMatch(/apps\/recipes\/\.dev\.vars: secrets/);
     expect(out).toMatch(/\.wrangler\/ is wrangler's local state/);
   });
+
+  it("rejects committed node_modules, which the bundler would use instead of what's installed", () => {
+    const r = repo();
+    r.files.push({ path: 'apps/recipes/node_modules/@webecke/sdk/src/durable.ts', mode: '100644' });
+    expect(run(r)).toMatch(/apps\/recipes\/node_modules\/@webecke\/sdk\/src\/durable\.ts: node_modules\/ must not be committed/);
+    expect(run(repo())).not.toMatch(/node_modules\/ must not/);
+  });
 });

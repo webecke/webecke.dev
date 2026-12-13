@@ -9,11 +9,12 @@
     "./worker": "./src/worker.ts",
     "./react": "./src/react.ts",
     "./token": "./src/token.ts",
-    "./access": "./src/access.ts"
+    "./access": "./src/access.ts",
+    "./durable": "./src/durable.ts"
   },
   "scripts": {
-    "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.worker.json && tsc -p tsconfig.react.json"
+    "test": "vitest run && vitest run -c vitest.durable.config.ts",
+    "typecheck": "tsc -p tsconfig.worker.json && tsc -p tsconfig.react.json && tsc -p test/durable/tsconfig.json"
   },
   "dependencies": {
     "jose": "6.2.18"
@@ -27,6 +28,7 @@
     }
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.9.2",
     "@cloudflare/workers-types": "5.20261124.2",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",

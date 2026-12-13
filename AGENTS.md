@@ -145,9 +145,11 @@ breaks one:
   on Account's "Your apps". The template's `webeckeIcons()` in `vite.config.ts` does
   this, and `app.json` keeps `"/icons/"` in `publicPaths` so phones can fetch them.
   Don't add a service worker unless the owner asks for offline use.
-- **`package.json`.** It must be named `@webecke-app/<slug>`, with no `bin`. A
-  `build` script writes `dist/`.
-- **No symlinks or committed `.env`/`.dev.vars` files.**
+- **`package.json`.** It must be named `@webecke-app/<slug>`, with no `bin` and no
+  `browser` field. A `build` script writes `dist/`.
+- **No `paths` or `baseUrl` in a tsconfig**, and `extends` only to tsconfig files inside
+  the app (they could swap the SDK for another file when the app is bundled).
+- **No symlinks or committed `.env`/`.dev.vars` files or `node_modules`.**
 - **`wrangler.jsonc` only.** These keys must be set:
 
   | Key | Value |
@@ -168,6 +170,22 @@ breaks one:
     `wrangler d1 migrations apply webecke-app-<slug> --local` sets it up.
   - Key per-user rows by `user.id`, not email.
   - Never bind another app's database.
+- **Durable Objects**, for live shared state (lasting records stay in D1):
+  - Every class extends `WebeckeObject` from `@webecke/sdk/durable` and is exported by
+    `main` (declared there, or `export { Name } from './file'`). Bindings have only
+    `name` and `class_name`; migrations use only `new_sqlite_classes`,
+    `renamed_classes` and `deleted_classes`.
+  - An object's storage is deleted after 30 days without use. `static expireAfter`
+    takes 1–365 days or `'never'`; `'never'` means the app deletes its objects itself.
+  - `main` exports its Worker as `export default webeckeApp(…)` (or
+    `{ ...app, scheduled }` for crons, with `const app = webeckeApp(…)`) and, by name,
+    only its Durable Object classes.
+  - The SDK owns the alarm: use `this.setAlarm()` / `onAlarm()`; `ctx.storage.setAlarm()`
+    and `deleteAlarm()` throw. An `RpcTarget` an RPC method returns calls
+    `markUsed()` on the object in each method, or the object can expire while in use.
+  - WebSockets: `this.ctx.acceptWebSocket(ws)` (hibernation), never `ws.accept()`,
+    which bills for the whole connection. Check the person in the Worker before
+    forwarding the upgrade, and reconnect from the page when it becomes visible again.
 - **Local dev:**
   - Put a fake user in `.dev.vars` as `WEBECKE_DEV_USER`; see the SDK README.
   - Never put `WEBECKE_*` settings in wrangler config.

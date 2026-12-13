@@ -589,6 +589,38 @@ describe('WebSockets', () => {
     res.webSocket!.accept();
     res.webSocket!.close();
   });
+  it('a signed-in, same-origin upgrade reaches a group-only app as the user, and comes back 101', async () => {
+    const { gate, seen } = setup({
+      app: () => {
+        const pair = new WebSocketPair();
+        pair[1].accept();
+        return new Response(null, { status: 101, webSocket: pair[0] });
+      },
+    });
+    const token = await tokenFor('recipes');
+    const res = await gate('https://recipes.webecke.dev/api/games/1/live', {
+      cookie: `__Host-webecke=${token}`,
+      headers: { upgrade: 'websocket', 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'websocket', origin: 'https://recipes.webecke.dev' },
+    });
+    expect(res.status).toBe(101);
+    expect(res.webSocket).toBeTruthy();
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.headers.upgrade).toBe('websocket');
+    expect(seen[0]!.headers['x-webecke-user']).toBe(token);
+    res.webSocket!.accept();
+    res.webSocket!.close();
+  });
+
+  it('a cross-site upgrade to a group-only app never reaches it', async () => {
+    const { gate, seen } = setup();
+    const token = await tokenFor('recipes');
+    const res = await gate('https://recipes.webecke.dev/api/games/1/live', {
+      cookie: `__Host-webecke=${token}`,
+      headers: { upgrade: 'websocket', 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'websocket', origin: 'https://evil.example' },
+    });
+    expect(res.status).not.toBe(101);
+    expect(seen).toHaveLength(0);
+  });
 });
 
 describe('human check', () => {

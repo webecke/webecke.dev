@@ -12,6 +12,15 @@
  *   npx tsx scripts/check-apps.ts                       # check (needs no Cloudflare access)
  *   npx tsx scripts/check-apps.ts --plan plan.json      # also write the deploy plan
  *
+ * The Worker's source is parsed (app-source.ts), not matched as text: main must export
+ * webeckeApp() as its default, and nothing else but its Durable Object classes. No
+ * tsconfig paths/baseUrl or package.json "browser" field may swap the SDK for another
+ * file when the app is bundled.
+ *
+ * Durable Objects: an app binds only its own classes, each a WebeckeObject from
+ * @webecke/sdk/durable (which deletes unused objects), and its migrations can't take
+ * another Worker's objects (checkDurableObjects).
+ *
  * It also checks each app's icon.svg, if it has one (checkIcons).
  *
  * Apps never give a database id; scripts/app-databases.ts fills it in at deploy time.
@@ -21,6 +30,7 @@ import { dirname, isAbsolute, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse, parseTree, printParseErrorCode, type Node, type ParseError } from 'jsonc-parser';
 import { ICON_FILE, checkIcon } from '@webecke/ui/icons';
+import { declaresWebeckeObject, exportsWebeckeApp, namedExports, readSource, resolveImport } from './app-source';
 import { buildRegistry } from './gen-registry';
 
 export interface AppPlan {
@@ -54,6 +64,8 @@ const ALLOWED_KEYS = new Set([
   'd1_databases',
   'r2_buckets',
   'triggers',
+  'durable_objects',
+  'migrations',
   'observability',
   'limits',
   'minify',
@@ -64,6 +76,12 @@ const ASSET_KEYS = new Set(['directory', 'binding', 'run_worker_first', 'not_fou
 // name (scripts/app-databases.ts), so an app can't point at another app's data.
 const D1_KEYS = new Set(['binding', 'database_name', 'migrations_dir']);
 const R2_KEYS = new Set(['binding', 'bucket_name']);
+// Durable Objects: no script_name or environment, which bind another Worker's objects.
+const DO_BINDING_KEYS = new Set(['name', 'class_name']);
+// No transferred_classes (its from_script pulls in another Worker's objects and data) and
+// no new_classes (key-value-backed objects; apps use SQLite-backed ones).
+const DO_MIGRATION_KEYS = new Set(['tag', 'new_sqlite_classes', 'renamed_classes', 'deleted_classes']);
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 /** Files that hold secrets or change where wrangler deploys; never committed in an app. */
 const FORBIDDEN_FILES = ['.dev.vars', '.env', 'wrangler.toml', 'wrangler.json'];
 
@@ -109,10 +127,74 @@ function trickyKeys(node: Node | undefined, path = ''): string[] {
   return found;
 }
 
-/** The entry imports webeckeApp from the SDK and calls it (with or without type arguments). */
-export function usesWebeckeApp(source: string): boolean {
-  const imported = /import\s*\{[^}]*\bwebeckeApp\b[^}]*\}\s*from\s*['"]@webecke\/sdk\/worker['"]/.test(source);
-  return imported && /\bwebeckeApp\s*(<[\s\S]*?>\s*)?\(/.test(source);
+/** Files in the app (outside node_modules and dist), as paths relative to it. */
+function appFiles(dir: string, rel = ''): string[] {
+  const found: string[] = [];
+  for (const entry of readdirSync(join(dir, rel), { withFileTypes: true })) {
+    const path = rel ? `${rel}/${entry.name}` : entry.name;
+    if (entry.name === 'node_modules' || (!rel && entry.name === 'dist')) continue;
+    if (entry.isDirectory()) found.push(...appFiles(dir, path));
+    else if (entry.isFile()) found.push(path);
+  }
+  return found;
+}
+
+/**
+ * tsconfig/jsconfig files the bundler reads: no paths or baseUrl, which can point
+ * "@webecke/sdk/…" at a file of the app's own, and nothing extended from outside the app.
+ */
+function checkTsconfigs(appDir: string, fail: (msg: string) => void): void {
+  for (const file of appFiles(appDir)) {
+    const base = file.split('/').pop()!;
+    if (!/^(ts|js)config.*\.json$/.test(base)) continue;
+    const { value, errors } = readJsonc(readFileSync(join(appDir, file), 'utf8'));
+    if (errors.length || !isObject(value)) {
+      fail(`${file} is not valid JSONC`);
+      continue;
+    }
+    const options = value.compilerOptions;
+    for (const key of ['paths', 'baseUrl']) {
+      if (isObject(options) && key in options) fail(`${file}: compilerOptions.${key} isn't allowed (it can swap the SDK for another file when the app is bundled)`);
+    }
+    if (!('extends' in value)) continue;
+    const list = typeof value.extends === 'string' ? [value.extends] : value.extends;
+    const ok = (e: unknown) => typeof e === 'string' && e.startsWith('.') && inside(join(dirname(file), e)) && /(^|\/)(ts|js)config[^/]*\.json$/.test(e);
+    if (!Array.isArray(list) || !list.every(ok)) fail(`${file}: "extends" may only name tsconfig files inside the app`);
+  }
+}
+
+/**
+ * Why Durable Object class `name` isn't one the app may use, or null if it is: `main`
+ * must export it, declared there or re-exported from a file inside the app, and it must
+ * extend WebeckeObject from @webecke/sdk/durable (which deletes unused objects).
+ */
+function durableClassProblem(appDir: string, main: string, name: string): string | null {
+  const why = `Durable Object class ${name} must be exported by ${main} and extend WebeckeObject from @webecke/sdk/durable`;
+  const source = readSource(appDir, main);
+  if (declaresWebeckeObject(source, name)) return null;
+  const reexport = namedExports(source).exports.find((e) => e.name === name && e.from !== undefined);
+  if (!reexport || reexport.local !== name) return why;
+  const target = resolveImport(appDir, main, reexport.from!, inside);
+  if ('problem' in target) return `${why} (${target.problem})`;
+  if (!declaresWebeckeObject(readSource(appDir, target.file), name)) return `${why} (${reexport.from} doesn't declare it)`;
+  return null;
+}
+
+/**
+ * What main exports: webeckeApp() as its default, and by name only the Durable Object
+ * classes the migrations leave in place. Cloudflare keeps a class's objects for as long as
+ * main exports a class of that name, so this holds even if the migrations were edited.
+ */
+function checkMainExports(appDir: string, main: string, live: Set<string>, fail: (msg: string) => void): void {
+  const source = readSource(appDir, main);
+  if (!exportsWebeckeApp(source)) {
+    fail(`${main} must export its Worker as \`export default webeckeApp(…)\` (or \`{ ...app, scheduled }\`, with no fetch of its own), with webeckeApp from @webecke/sdk/worker`);
+  }
+  const { exports, star } = namedExports(source);
+  if (star) fail(`${main}: \`export *\` isn't allowed; export its Durable Object classes by name`);
+  for (const e of exports) {
+    if (!live.has(e.name)) fail(`${main} exports ${e.name}, but main may export only its Worker (the default) and its Durable Object classes`);
+  }
 }
 
 export function readJsonc(text: string): { value: unknown; errors: string[] } {
@@ -163,8 +245,8 @@ export function checkApp(appDir: string, slug: string, access: string[] | 'publi
   } else {
     const entry = join(appDir, config.main);
     if (!existsSync(entry)) fail(`wrangler.jsonc: "main" file ${config.main} doesn't exist`);
-    else if (!usesWebeckeApp(readFileSync(entry, 'utf8'))) fail(`${config.main} must export its Worker through webeckeApp() from @webecke/sdk/worker`);
   }
+  checkTsconfigs(appDir, fail);
 
   if ('compatibility_flags' in config && !(Array.isArray(config.compatibility_flags) && config.compatibility_flags.every((f) => typeof f === 'string'))) {
     fail('wrangler.jsonc: "compatibility_flags" must be a list of strings');
@@ -236,12 +318,15 @@ export function checkApp(appDir: string, slug: string, access: string[] | 'publi
     if (!isObject(t) || Object.keys(t).some((k) => k !== 'crons')) fail('wrangler.jsonc: "triggers" may only hold "crons"');
   }
 
+  checkDurableObjects(config, appDir, fail);
+
   let build = false;
   const pkgFile = join(appDir, 'package.json');
   if (existsSync(pkgFile)) {
     try {
-      const pkg = JSON.parse(readFileSync(pkgFile, 'utf8')) as { scripts?: Record<string, string> };
+      const pkg = JSON.parse(readFileSync(pkgFile, 'utf8')) as { scripts?: Record<string, string>; browser?: unknown };
       build = typeof pkg.scripts?.build === 'string';
+      if ('browser' in pkg) fail('package.json: "browser" isn\'t allowed (it can swap the SDK for another file when the app is bundled)');
     } catch {
       fail('package.json is not valid JSON');
     }
@@ -251,6 +336,92 @@ export function checkApp(appDir: string, slug: string, access: string[] | 'publi
   if (assets && !build) fail('package.json: an app with "assets" needs a "build" script that writes dist/');
 
   return { errors, plan: { slug, migrate, build, assets } };
+}
+
+const stringList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+
+/**
+ * Durable Objects: bound and migrated by class name only, each class one of the app's
+ * own WebeckeObjects. Every class the migrations leave in place counts, bound or not:
+ * the Worker can reach its own classes through ctx.exports too.
+ */
+function checkDurableObjects(config: Record<string, unknown>, appDir: string, fail: (msg: string) => void): void {
+  const live = new Set<string>();
+  if ('migrations' in config) {
+    const list = config.migrations;
+    if (!Array.isArray(list)) fail('wrangler.jsonc: "migrations" must be a list');
+    else {
+      const tags = new Set<string>();
+      for (const m of list) {
+        if (!isObject(m)) {
+          fail('wrangler.jsonc: each migrations entry must be an object');
+          continue;
+        }
+        for (const key of Object.keys(m)) {
+          if (key === 'transferred_classes') fail("wrangler.jsonc: migrations.transferred_classes isn't allowed (it takes another Worker's objects and their data)");
+          else if (key === 'new_classes') fail("wrangler.jsonc: migrations.new_classes isn't allowed; use new_sqlite_classes (key-value-backed objects aren't supported)");
+          else if (!DO_MIGRATION_KEYS.has(key)) fail(`wrangler.jsonc: migrations.${key} isn't allowed`);
+        }
+        if (typeof m.tag !== 'string' || !m.tag) fail('wrangler.jsonc: each migration needs a "tag"');
+        else if (tags.has(m.tag)) fail(`wrangler.jsonc: migration tag "${m.tag}" appears twice`);
+        else tags.add(m.tag);
+        for (const key of ['new_sqlite_classes', 'deleted_classes'] as const) {
+          if (key in m && !(stringList(m[key]) && m[key].every((c) => IDENTIFIER.test(c)))) fail(`wrangler.jsonc: migrations.${key} must be a list of class names`);
+        }
+        const renamed = m.renamed_classes ?? [];
+        const renames = Array.isArray(renamed) && renamed.every((r) => isObject(r) && Object.keys(r).every((k) => k === 'from' || k === 'to') && typeof r.from === 'string' && typeof r.to === 'string' && IDENTIFIER.test(r.to))
+          ? (renamed as { from: string; to: string }[])
+          : null;
+        if (!renames) fail('wrangler.jsonc: migrations.renamed_classes must be a list of { "from": …, "to": … } class names');
+        // In the order wrangler applies them: deletes, then renames, then new classes.
+        for (const c of stringList(m.deleted_classes) ? m.deleted_classes : []) {
+          if (!live.delete(c)) fail(`wrangler.jsonc: migrations delete class ${c}, which no earlier migration created`);
+        }
+        for (const r of renames ?? []) {
+          if (!live.delete(r.from)) fail(`wrangler.jsonc: migrations rename class ${r.from}, which no earlier migration created`);
+          if (live.has(r.to)) fail(`wrangler.jsonc: migrations rename ${r.from} to ${r.to}, which already exists`);
+          live.add(r.to);
+        }
+        for (const c of stringList(m.new_sqlite_classes) ? m.new_sqlite_classes : []) {
+          if (live.has(c)) fail(`wrangler.jsonc: migrations create class ${c}, which already exists`);
+          live.add(c);
+        }
+      }
+    }
+  }
+
+  if ('durable_objects' in config) {
+    const d = config.durable_objects;
+    if (!isObject(d) || Object.keys(d).some((k) => k !== 'bindings') || !Array.isArray(d.bindings)) {
+      fail('wrangler.jsonc: "durable_objects" may only hold a "bindings" list');
+    } else {
+      const names = new Set<string>();
+      for (const b of d.bindings) {
+        if (!isObject(b)) {
+          fail('wrangler.jsonc: each durable_objects binding must be an object');
+          continue;
+        }
+        for (const key of Object.keys(b)) {
+          if (key === 'script_name' || key === 'environment') fail(`wrangler.jsonc: durable_objects.bindings.${key} isn't allowed (it binds another Worker's objects)`);
+          else if (!DO_BINDING_KEYS.has(key)) fail(`wrangler.jsonc: durable_objects.bindings.${key} isn't allowed`);
+        }
+        if (typeof b.name !== 'string' || !IDENTIFIER.test(b.name)) fail('wrangler.jsonc: each durable_objects binding needs a "name"');
+        else if (names.has(b.name)) fail(`wrangler.jsonc: durable_objects binding ${b.name} appears twice`);
+        else names.add(b.name);
+        if (typeof b.class_name !== 'string' || !IDENTIFIER.test(b.class_name)) fail('wrangler.jsonc: each durable_objects binding needs a "class_name"');
+        else if (!live.has(b.class_name)) fail(`wrangler.jsonc: durable_objects class ${b.class_name} needs a migration that creates it (new_sqlite_classes)`);
+      }
+    }
+  }
+
+  // Only once "main" is known good (checked above).
+  const main = config.main;
+  if (typeof main !== 'string' || !inside(main) || !existsSync(join(appDir, main))) return;
+  checkMainExports(appDir, main, live, fail);
+  for (const name of live) {
+    const problem = durableClassProblem(appDir, main, name);
+    if (problem) fail(problem);
+  }
 }
 
 export function checkApps(appsDir: string): CheckResult {

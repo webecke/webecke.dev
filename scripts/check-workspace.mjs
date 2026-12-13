@@ -103,6 +103,8 @@ export function checkWorkspace({ rootPackage, workspaces, lock, files, npmrc = n
     if (mode === '120000') errors.push(`${path}: symlinks aren't allowed in this repo`);
     if (/^(\.env|\.dev\.vars)(\..+)?$/.test(base) && !base.endsWith('.example')) errors.push(`${path}: secrets files must not be committed`);
     if (path.split('/').includes('.wrangler')) errors.push(`${path}: .wrangler/ is wrangler's local state and must not be committed`);
+    // The bundler would take packages from here instead of the installed ones (an SDK of an app's own, say).
+    if (path.split('/').includes('node_modules')) errors.push(`${path}: node_modules/ must not be committed`);
     // npm would install from these instead of package-lock.json / with other settings.
     if (base === 'npm-shrinkwrap.json') errors.push(`${path}: npm-shrinkwrap.json isn't allowed (use package-lock.json)`);
     if (base === '.npmrc' && path !== '.npmrc') errors.push(`${path}: only the repo root may have an .npmrc`);
