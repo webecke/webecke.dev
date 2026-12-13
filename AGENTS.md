@@ -41,11 +41,17 @@ changing platform code.
   - **An app's pull request** you may merge yourself (squash) when all of these hold:
     every changed file is inside one `apps/<slug>/` folder (not `apps/_template/`),
     the **test** and **build** checks are green, and the owner asked for the work.
+  - **The root `package-lock.json` counts as part of that app** when
+    `npx tsx scripts/lockfile-diff.ts --app <slug>` passes on the pull request's
+    branch. It passes when the lockfile only gains, changes or loses that app's own
+    entries, so nothing new gets downloaded: a new app does this, and so does an app
+    that uses a version the lockfile already has. Run it after the last commit.
   - **Anything else waits for the owner** to say to merge that pull request: the SDK,
     UI, Account, the gate, scripts, the template, `.github/`, `docs/`, `site/`,
-    `AGENTS.md`, and the root `package-lock.json` (so an app that adds a dependency
-    waits too). This is the same split as `.github/CODEOWNERS`. An OK for one pull
-    request doesn't cover another, or new commits pushed after it.
+    `AGENTS.md`, and any other change to the root `package-lock.json` (so an app that
+    adds a new dependency waits). This is the same split as `.github/CODEOWNERS`,
+    except that CODEOWNERS can't look inside the lockfile. An OK for one pull request
+    doesn't cover another, or new commits pushed after it.
   - **After merging, watch the deploy** (`gh run watch` on the **Deploy** run for
     `main`) and say how it went. If it fails, say so and what failed; don't push fixes
     to `main`.
@@ -64,6 +70,7 @@ npm run typecheck                   # all typechecks
 npm run new-app <slug>              # start a new app from apps/_template
 npx tsx scripts/check-apps.ts       # the deploy's checks on every app
 node scripts/check-workspace.mjs    # package names, lockfile sources, no symlinks or .env files
+npx tsx scripts/lockfile-diff.ts --app <slug>   # is the lockfile change only this app's own entries?
 ```
 
 The CI on every pull request runs these same checks, and also builds every app and the
