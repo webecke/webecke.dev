@@ -138,10 +138,10 @@ export async function addWebMovie(ctx: Ctx, raw: string): Promise<Response> {
   }
 }
 
-/** A TMDB poster, served from this site: only file names shaped like TMDB's. */
-export async function moviePoster(file: string): Promise<Response> {
+/** A TMDB poster, served from this site: only file names shaped like TMDB's. `large` is 500 wide. */
+export async function moviePoster(file: string, large = false): Promise<Response> {
   if (!MOVIE_POSTER_FILE.test(file)) return error('Not found', 404);
-  const img = await fetchMoviePoster(file);
+  const img = await fetchMoviePoster(file, large);
   if (!img) return error('Not found', 404);
   return new Response(img.body, { headers: { 'content-type': img.type, 'cache-control': 'private, max-age=31536000, immutable' } });
 }
@@ -166,6 +166,7 @@ export async function removeMovieFromCouch(ctx: Ctx, couchId: string, role: Role
   await ctx.db.batch([
     ctx.db.prepare('delete from movie_watches where couch_id = ? and movie_id = ?').bind(couchId, movieId),
     ctx.db.prepare('delete from couch_movies where couch_id = ? and movie_id = ?').bind(couchId, movieId),
+    ctx.db.prepare(`delete from ratings where couch_id = ? and kind = 'movie' and item_id = ?`).bind(couchId, movieId),
   ]);
   return couchJson(ctx, couchId, role);
 }

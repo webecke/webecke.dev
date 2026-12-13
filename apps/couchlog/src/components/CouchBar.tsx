@@ -1,12 +1,16 @@
 /** Which couch you're on, who's on it, and the panel for changing it. */
 import type { WebeckeUser } from '@webecke/sdk';
 import { Alert, AlertDescription, Avatar, Button, Dialog, Input, Label, NativeSelect } from '@webecke/ui';
-import { LoaderCircle, Mail, Plus, Settings2, UserMinus, Users, X } from 'lucide-react';
+import { LoaderCircle, Mail, Plus, Settings2, Sofa, UserMinus, Users, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { LIMITS, type Couch, type CouchSummary } from '../../shared/types';
 import type { Actions, SyncState } from '../lib/useCouchLog';
+import { useMembers } from '../lib/useMembers';
+import { AddPerson } from './AddPerson';
+import { JoinRequests, VisibilityPicker } from './Sharing';
 import { TapAgain } from './TapAgain';
 
+const NO_ONE: Couch['members'] = [];
 const SYNC_TEXT: Record<SyncState, string> = { loading: 'Loading…', synced: 'Synced', saving: 'Saving…', offline: 'Not synced' };
 
 export function CouchBar({
@@ -15,15 +19,23 @@ export function CouchBar({
   sync,
   onOpen,
   onPick,
+  newCouches,
+  onFind,
 }: {
   couches: CouchSummary[];
   couch: Couch | null;
   sync: SyncState;
   onOpen: () => void;
   onPick: (id: string) => void;
+  /** Couches in your groups you haven't seen yet. */
+  newCouches: number;
+  onFind: () => void;
 }) {
   const current = couches.find((c) => c.id === couch?.id);
-  const people = couch?.members ?? [];
+  const people = useMembers(couch?.members ?? NO_ONE);
+  // People asking to join your couches: the open couch's own list is the freshest.
+  const asking = (c: CouchSummary) => (c.id === couch?.id ? couch.requests.length : c.requests);
+  const waiting = couches.reduce((n, c) => n + asking(c), 0);
   return (
     <div className="flex items-center gap-2">
       <div className="min-w-0 flex-1">
@@ -32,6 +44,7 @@ export function CouchBar({
             {couches.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
+                {asking(c) > 0 && ` · ${asking(c)} asking to join`}
               </option>
             ))}
           </NativeSelect>
@@ -43,7 +56,33 @@ export function CouchBar({
           {SYNC_TEXT[sync]}
         </p>
       </div>
-      <Button variant="outline" onClick={onOpen} aria-haspopup="dialog" aria-label="People and couches" className="shrink-0 px-2.5">
+      <Button
+        variant="outline"
+        onClick={onFind}
+        aria-haspopup="dialog"
+        aria-label={newCouches ? `Couches in your groups: ${newCouches} new` : 'Couches in your groups'}
+        className="relative shrink-0 px-2.5"
+      >
+        {newCouches > 0 && (
+          <span aria-hidden className="bg-highlight text-highlight-foreground ring-card absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full text-xs font-bold ring-2">
+            {newCouches > 9 ? '9+' : newCouches}
+          </span>
+        )}
+        <Sofa />
+        <span className="hidden sm:inline">Find couches</span>
+      </Button>
+      <Button
+        variant="outline"
+        onClick={onOpen}
+        aria-haspopup="dialog"
+        aria-label={waiting ? `People and couches: ${waiting} asking to join` : 'People and couches'}
+        className="relative shrink-0 px-2.5"
+      >
+        {waiting > 0 && (
+          <span aria-hidden className="bg-destructive ring-card absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full text-xs font-bold text-white ring-2">
+            {waiting > 9 ? '9+' : waiting}
+          </span>
+        )}
         {people.length > 1 ? (
           <span className="flex -space-x-2">
             {people.slice(0, 3).map((m) => (
@@ -77,7 +116,7 @@ export function CouchDialog({ open, onClose, ...rest }: { open: boolean; onClose
 function CouchPanel({ user, couch, actions, onClose, toast }: { user: WebeckeUser; couch: Couch; actions: Actions; onClose: () => void; toast: (m: string) => void }) {
   const owner = couch.role === 'owner';
   const [name, setName] = useState(couch.name);
-  const [email, setEmail] = useState('');
+  const members = useMembers(couch.members);
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -97,15 +136,6 @@ function CouchPanel({ user, couch, actions, onClose, toast }: { user: WebeckeUse
   const rename = (e: FormEvent) => {
     e.preventDefault();
     if (name.trim() && name.trim() !== couch.name) run('rename', async () => (await actions.rename(name)) && toast('Couch renamed'));
-  };
-  const invite = (e: FormEvent) => {
-    e.preventDefault();
-    if (email.trim()) run('invite', async () => {
-      if (await actions.invite(email)) {
-        toast(`Added ${email.trim()}. They'll join when they sign in.`);
-        setEmail('');
-      }
-    });
   };
   const create = (e: FormEvent) => {
     e.preventDefault();
@@ -139,7 +169,7 @@ function CouchPanel({ user, couch, actions, onClose, toast }: { user: WebeckeUse
       <div className="flex flex-col gap-2">
         <h3 className="text-lg font-bold">On this couch</h3>
         <ul className="flex flex-col divide-y rounded-lg border">
-          {couch.members.map((m) => (
+          {members.map((m) => (
             <li key={m.userId} className="flex min-h-14 items-center gap-3 py-1.5 pr-1.5 pl-3">
               <Avatar name={m.name} src={m.picture} className="size-9" />
               <div className="min-w-0 flex-1">
@@ -173,18 +203,11 @@ function CouchPanel({ user, couch, actions, onClose, toast }: { user: WebeckeUse
         </ul>
       </div>
 
-      {owner && (
-        <form onSubmit={invite} className="flex flex-col gap-2">
-          <Label htmlFor="c-email">Add someone by email</Label>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Input id="c-email" type="email" inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="their Google email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <Button type="submit" disabled={busy === 'invite' || !email.trim()} className="shrink-0">
-              {busy === 'invite' ? <LoaderCircle className="animate-spin" /> : <Plus />} Add
-            </Button>
-          </div>
-          <p className="text-muted-foreground text-sm">No email is sent. Tell them to open couchlog.webecke.dev and sign in with that address.</p>
-        </form>
-      )}
+      {owner && <JoinRequests couch={couch} actions={actions} toast={toast} />}
+
+      {owner && <AddPerson couch={couch} actions={actions} toast={toast} />}
+
+      {owner && <VisibilityPicker couch={couch} actions={actions} toast={toast} />}
 
       <div className="flex flex-col gap-2 border-t pt-4">
         <form onSubmit={create} className="flex flex-col gap-2">

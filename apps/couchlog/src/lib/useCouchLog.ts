@@ -7,7 +7,7 @@
  *   seconds while the page is visible, and whenever you come back to it.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Couch, CouchMovie, CouchShow, CouchSummary, Plan, Watched } from '../../shared/types';
+import type { Couch, CouchMovie, CouchShow, CouchSummary, EpisodeRating, Plan, Rating, Visibility, Watched } from '../../shared/types';
 import { api } from '../api';
 
 const LS_COUCH = 'couchlog.couch';
@@ -159,12 +159,17 @@ export function useCouchLog(onError: (msg: string) => void) {
     /** Marks or unmarks episodes of one season (1-based season). */
     setWatched(showId: string, season: number, episodes: number[], watched: boolean) {
       const key = 's' + season;
+      // Unmarked episodes lose their ratings (the server drops them too).
+      const unrated = (c: Couch): Couch => (watched ? c : { ...c, episodeRatings: c.episodeRatings.filter((r) => !(r.showId === showId && r.season === season && episodes.includes(r.episode))) });
       return write(
-        mapShow(showId, (s) => {
-          const set = new Set(s.watched[key] ?? []);
-          episodes.forEach((e) => (watched ? set.add(e) : set.delete(e)));
-          return { ...s, watched: { ...s.watched, [key]: [...set].sort((a, b) => a - b) } };
-        }),
+        (c) =>
+          unrated(
+            mapShow(showId, (s) => {
+              const set = new Set(s.watched[key] ?? []);
+              episodes.forEach((e) => (watched ? set.add(e) : set.delete(e)));
+              return { ...s, watched: { ...s.watched, [key]: [...set].sort((a, b) => a - b) } };
+            })(c),
+          ),
         () => api<{ watched: Watched }>(`${showPath(showId)}/watched`, { method: 'POST', body: JSON.stringify({ season, episodes, watched }) }),
         // Only take the server's copy once every tap has landed, so a quick second tap isn't undone.
         (r, c) => (pending.current === 0 ? mapShow(showId, (s) => ({ ...s, watched: r.watched }))(c) : c),
@@ -179,9 +184,40 @@ export function useCouchLog(onError: (msg: string) => void) {
     setCurrent(showId: string | null) {
       return write((c) => ({ ...c, currentShowId: showId }), () => api(base, { method: 'PATCH', body: JSON.stringify({ currentShowId: showId }) }));
     },
-    async addShow(showId: string, color: string) {
-      const r = await write(null, () => api<{ couch: Couch }>(`${base}/shows`, { method: 'POST', body: JSON.stringify({ showId, color }) }), replaceCouch);
+    /** Puts a show on the couch; `queued`: on its watchlist, for later */
+    async addShow(showId: string, color: string, queued = false) {
+      const r = await write(null, () => api<{ couch: Couch }>(`${base}/shows`, { method: 'POST', body: JSON.stringify({ showId, color, ...(queued ? { queued } : {}) }) }), replaceCouch);
       return !!r;
+    },
+    /** Moves a show onto the watchlist, or (false) off it and onto the shelf. */
+    setQueued(showId: string, queued: boolean) {
+      return write(mapShow(showId, (s) => ({ ...s, queued })), () => api(showPath(showId), { method: 'PATCH', body: JSON.stringify({ queued }) }));
+    },
+    /** Your stars (1–10 half stars) for a show or movie on the couch, or null to take them back. */
+    setRating(userId: string, kind: Rating['kind'], itemId: string, stars: number | null) {
+      const mine = (r: Rating) => r.kind === kind && r.id === itemId && r.userId === userId;
+      return write(
+        (c) => {
+          const has = c.ratings.some(mine);
+          const ratings = stars === null ? c.ratings.filter((r) => !mine(r)) : has ? c.ratings.map((r) => (mine(r) ? { ...r, stars } : r)) : [...c.ratings, { kind, id: itemId, userId, stars }];
+          return { ...c, ratings };
+        },
+        () => api<{ ratings: Rating[] }>(`${base}/ratings`, { method: 'PUT', body: JSON.stringify({ kind, id: itemId, stars }) }),
+        (r, c) => (pending.current === 0 ? { ...c, ratings: r.ratings } : c),
+      );
+    },
+    /** Your stars (1–10 half stars) for an episode the couch watched, or null to take them back. */
+    setEpisodeRating(userId: string, showId: string, season: number, episode: number, stars: number | null) {
+      const mine = (r: EpisodeRating) => r.userId === userId && r.showId === showId && r.season === season && r.episode === episode;
+      return write(
+        (c) => {
+          const has = c.episodeRatings.some(mine);
+          const episodeRatings = stars === null ? c.episodeRatings.filter((r) => !mine(r)) : has ? c.episodeRatings.map((r) => (mine(r) ? { ...r, stars } : r)) : [...c.episodeRatings, { showId, season, episode, userId, stars }];
+          return { ...c, episodeRatings };
+        },
+        () => api<{ episodeRatings: EpisodeRating[] }>(`${base}/episode-ratings`, { method: 'PUT', body: JSON.stringify({ showId, season, episode, stars }) }),
+        (r, c) => (pending.current === 0 ? { ...c, episodeRatings: r.episodeRatings } : c),
+      );
     },
     async removeShow(showId: string) {
       const r = await write(
@@ -234,6 +270,47 @@ export function useCouchLog(onError: (msg: string) => void) {
       const r = await write(null, () => api<{ couch: Couch }>(base, { method: 'PATCH', body: JSON.stringify({ name }) }), replaceCouch);
       if (r) setCouches((list) => list?.map((c) => (c.id === id ? { ...c, name: r.couch.name } : c)) ?? null);
       return !!r;
+    },
+    /** Someone found with the people search, by their account id: on the couch at once. */
+    async addMember(person: { id: string; name: string; picture: string | null }) {
+      // The couch has no name for them until they come by; show the one just picked meanwhile.
+      const named = (r: { couch: Couch }): Couch => ({
+        ...r.couch,
+        members: r.couch.members.map((m) => (m.userId === person.id && !m.name ? { ...m, name: person.name, picture: person.picture } : m)),
+      });
+      return !!(await write(null, () => api<{ couch: Couch }>(`${base}/members`, { method: 'POST', body: JSON.stringify({ userId: person.id }) }), named));
+    },
+    /** Who can find the couch (owner only). Going private turns away anyone asking. */
+    async setVisibility(visibility: Visibility) {
+      return !!(await write(
+        (c) => ({ ...c, visibility, requests: visibility === 'private' ? [] : c.requests }),
+        () => api<{ couch: Couch }>(base, { method: 'PATCH', body: JSON.stringify({ visibility }) }),
+        replaceCouch,
+      ));
+    },
+    /** The owner lets someone asking to join onto the couch (yes), or turns them away. */
+    async answerRequest(userId: string, yes: boolean) {
+      return !!(await write(
+        (c) => ({ ...c, requests: c.requests.filter((r) => r !== userId) }),
+        () => api<{ couch: Couch }>(`${base}/requests/${encodeURIComponent(userId)}`, { method: yes ? 'POST' : 'DELETE' }),
+        replaceCouch,
+      ));
+    },
+    /**
+     * Joins someone else's open couch and opens it (true), or asks to join an invite
+     * couch (false). Throws with the API's message if it can't.
+     */
+    async joinCouch(couchId: string) {
+      const r = await api<{ joined: boolean }>(`/api/couches/${encodeURIComponent(couchId)}/join`, { method: 'POST' });
+      if (r.joined) {
+        await loadMe();
+        setCouchId(couchId);
+      }
+      return r.joined;
+    },
+    /** Takes back a request to join. */
+    async cancelRequest(couchId: string) {
+      await api(`/api/couches/${encodeURIComponent(couchId)}/join`, { method: 'DELETE' });
     },
     async invite(email: string) {
       return !!(await write(null, () => api<{ couch: Couch }>(`${base}/invites`, { method: 'POST', body: JSON.stringify({ email }) }), replaceCouch));

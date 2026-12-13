@@ -716,6 +716,14 @@ GitHub secrets (in the `production` environment, limited to `main`):
 - The checks themselves are code in `scripts/`, `package.json` and the workflows, so
   admin review must cover those as well as `platform/` and `packages/` (and
   `package-lock.json` and `.npmrc`, though `check-workspace.mjs` checks them).
+- The one exception: an agent may merge an app's pull request that also changes the
+  lockfile, when `scripts/lockfile-diff.ts --app <slug>` passes. It compares the lockfile
+  at the merge base with the branch's and allows only that app's own entries:
+  `apps/<slug>` (named `@webecke-app/<slug>`, nothing to download), the
+  `node_modules/@webecke-app/<slug>` link to exactly `apps/<slug>`, and packages under
+  `apps/<slug>/node_modules/` whose tarball (URL and hash) the lockfile already has.
+  Anything else, such as a new or changed shared package, the template, another app or
+  the lockfile's own fields, waits for the owner. Nothing new can be downloaded that way.
 - Only Account has the private key. Apps can check tokens but not create them.
 - Host-only cookies per app. The only `.webecke.dev` cookie is the signed-in hint, which
   carries no secret.

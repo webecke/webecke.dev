@@ -2,7 +2,7 @@
 import { Container } from '@webecke/ui';
 import { ChevronRight } from 'lucide-react';
 import { GAMES } from './games';
-import { Penguin } from './games/floes/Penguin';
+import { Penguin } from './games/waddle/Penguin';
 import { Link } from './router';
 
 export function Hub() {

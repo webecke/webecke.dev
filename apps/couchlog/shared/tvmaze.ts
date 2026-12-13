@@ -15,6 +15,9 @@ export interface TvmazeShow {
   url?: string | null;
   image?: { medium?: string | null } | null;
   premiered?: string | null;
+  /** Minutes: the usual episode length, and the average over its episodes. */
+  runtime?: number | null;
+  averageRuntime?: number | null;
   network?: { name?: string | null } | null;
   webChannel?: { name?: string | null } | null;
   _embedded?: { episodes?: TvmazeEpisode[] | null } | null;
@@ -51,9 +54,12 @@ export const TVMAZE_URL = 'https://www.tvmaze.com';
  * people's phones never contact TVmaze.
  */
 export const POSTER_BASE = 'https://static.tvmaze.com/uploads/images/medium_portrait/';
+/** The same poster, as big as TVmaze has it (same path), for a closer look before adding a show. */
+export const POSTER_LARGE_BASE = 'https://static.tvmaze.com/uploads/images/original_untouched/';
 export const POSTER_PATH = /^\d{1,6}\/\d{1,12}\.(?:jpg|jpeg|png)$/;
 /** Where the page loads a poster from. */
 export const posterSrc = (poster: string) => `/api/posters/${poster}`;
+export const largePosterSrc = (poster: string) => `/api/posters/large/${poster}`;
 
 /** A TVmaze show's poster path, or null if it has none (or it's somewhere unexpected). */
 export function posterOf(show: Pick<TvmazeShow, 'image'>): string | null {
@@ -61,6 +67,12 @@ export function posterOf(show: Pick<TvmazeShow, 'image'>): string | null {
   if (typeof url !== 'string' || !url.startsWith(POSTER_BASE)) return null;
   const path = url.slice(POSTER_BASE.length);
   return POSTER_PATH.test(path) ? path : null;
+}
+
+/** A show's episode length in minutes, or null when TVmaze doesn't say (or says something odd). */
+export function runtimeOf(show: Pick<TvmazeShow, 'runtime' | 'averageRuntime'>): number | null {
+  for (const m of [show.averageRuntime, show.runtime]) if (typeof m === 'number' && Number.isInteger(m) && m >= 1 && m <= 600) return m;
+  return null;
 }
 
 const clean = (s: unknown) => (typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f]/g, ' ').trim() : '');

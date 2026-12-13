@@ -1,0 +1,55 @@
+/*
+ * The shared webecke.dev look (packages/ui): shapes, sizes, type and fonts. Change
+ * them there and every app follows. This app's own colors and styles go below.
+ */
+@import "tailwindcss";
+@import "@webecke/ui/styles.css";
+@import "@webecke/ui/fonts.css";
+/* Let Tailwind see the classes used in this app. */
+@source "../src";
+
+/* Field green and trophy gold. */
+:root {
+  --brand: #14532d;
+  --brand-accent: #fbbf24;
+  /* Right, close-ish and wrong, for pick results. */
+  --win: #15803d;
+  --miss: #b42318;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --win: #4ade80;
+    --miss: #f87171;
+  }
+}
+
+@theme inline {
+  --color-win: var(--win);
+  --color-miss: var(--miss);
+}
+
+/* Yard lines across the header and the big banners. */
+.yard-lines {
+  background-image: repeating-linear-gradient(90deg, transparent 0 46px, rgb(255 255 255 / 0.09) 46px 48px);
+}
+
+/* A new game sliding in, in the pick flow. */
+@keyframes slide-in {
+  from { opacity: 0; transform: translateX(24px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes slide-in-back {
+  from { opacity: 0; transform: translateX(-24px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes pop {
+  0% { transform: scale(0.6); opacity: 0; }
+  60% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); }
+}
+.slide-in { animation: slide-in 220ms ease-out; }
+.slide-in-back { animation: slide-in-back 220ms ease-out; }
+.pop { animation: pop 320ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .slide-in, .slide-in-back, .pop { animation: none; }
+}

@@ -118,6 +118,10 @@ approval for anything they change outside their apps, edit the `main` ruleset:
   Your own pull requests can't get an approval from you, so you merge them with the
   bypass box on the merge button. Tick it only once the checks are green.
 
+CODEOWNERS can't look inside a file, so a collaborator's new app still asks for your
+approval: it changes `package-lock.json`. To see whether that change is only the app's
+own entries, run `npx tsx scripts/lockfile-diff.ts --app <slug>` on their branch.
+
 The Cloudflare secrets stay safe from collaborators' branches because they live only in
 the `production` environment, which only `main` can use. Keep it that way: never add
 them as repository secrets.
@@ -131,7 +135,7 @@ green, with Account and the gate each deployed in the last two steps.
 
 | You want to | Do this |
 | --- | --- |
-| Deploy a change | Merge its pull request into `main`. Agents merge app-only pull requests themselves once the checks pass; anything outside `apps/` waits for your OK ([AGENTS.md](../AGENTS.md)) |
+| Deploy a change | Merge its pull request into `main`. Agents merge app-only pull requests themselves once the checks pass, including a lockfile change that is only that app's own entries (`scripts/lockfile-diff.ts`); anything else outside `apps/` waits for your OK ([AGENTS.md](../AGENTS.md)) |
 | Redeploy everything (after a failed run, or a Cloudflare hiccup) | Actions → **Deploy** → **Run workflow** |
 | See what happened | Actions → **Deploy** → the run; each app has its own collapsible section |
 | Give an app a database | Add a `d1_databases` entry named `webecke-app-<slug>` with no id, and migrations in `apps/<slug>/migrations/`. The next deploy creates it |

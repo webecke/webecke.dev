@@ -19,8 +19,39 @@ Watch Plan to finish by a date or at a pace.
   couch on their first visit and can start more. Anyone on a couch can mark episodes,
   add shows, make plans and pick the current show ("Now watching"). The owner renames
   it, adds people by email, removes people and shows, and deletes it.
-- **Adding people.** The owner enters an email. Nothing is sent: when someone signs in
-  with that email, `/api/me` puts them on the couch. Only the owner sees pending emails.
+- **Adding people.** The owner searches by name or email with the SDK's people search
+  (`usePeopleSearch`, in `src/components/AddPerson.tsx`) and taps Add: that person is on
+  the couch at once (`POST /api/couches/<id>/members` with their id). Nothing is sent;
+  they see it next time they open Couch Log. Someone without a webecke.dev account can
+  be added by email instead: when they sign in with it, `/api/me` puts them on the
+  couch. Only the owner sees pending emails. Names and goats on the page come from
+  `usePeople` (`src/lib/useMembers.ts`); `couch_members.name` is only a fallback.
+- **Finding couches through groups.** The owner picks who can find a couch (in the
+  people panel, `src/components/Sharing.tsx`): **Invite**, the default for every couch
+  (people in a webecke.dev group with the owner see it and ask to join; the owner taps
+  Let in or says no), **Open** (they see it and join in one tap) or **Private** (only
+  people on it). Migration 0010 moved every couch to invite; the Worker makes new ones
+  with `'invite'` (the column's own default is still `'private'`). Couches you could
+  join (`GET /api/discover`, `src/lib/useFoundCouches.ts`) show in two places
+  (`src/components/FindCouches.tsx`):
+  - **"Couches in your groups"**, a row of cards on the home and on an empty couch's
+    screen, whenever there are any.
+  - **The sofa button** in the couch bar, which opens the full list. Its yellow count is
+    couches you haven't seen in that list yet, remembered on this device
+    (`couchlog.seenCouches` in `localStorage`).
+
+  The code is `worker/sharing.ts`:
+  - The Worker learns someone's groups only from their own requests, so `/api/me` saves
+    each person's groups in `person_groups`. A couch shows up when the owner's saved
+    groups share one with the finder's groups on this request. If the owner leaves a
+    group, their couches drop out of it the next time they open Couch Log.
+  - `POST /api/couches/<id>/join` joins (open) or asks (invite, a `couch_requests` row);
+    `DELETE` takes the request back. Anyone who can't find the couch gets the same 404
+    as for a couch that doesn't exist. The owner answers with `POST` (yes) or `DELETE`
+    (no) on `/api/couches/<id>/requests/<userId>`, and only the owner sees requests.
+  - Going private drops every request. Adding someone another way clears theirs.
+  - The people button in the couch bar shows a red count of people asking to join any
+    of your couches.
 - **The catalog** (`shows`) is shared by everyone, so a show is typed in once and anyone
   can pull it in, episode titles and all. Search first; duplicates (same name, unless the
   years differ) are refused with a pointer to the existing show. Only the person who
@@ -38,12 +69,16 @@ Watch Plan to finish by a date or at a pace.
   fetching it from TVmaze once and caching it, so people's phones never contact TVmaze.
   That route only takes paths shaped like TVmaze's posters. `Poster` shows it in the
   catalog list, TVmaze's results and the show's card, or a letter tile without one.
-- **Movies.** A couch has movies as well as shows. The Movies pill shows up once a
-  couch has a movie; "+ Add" (or, on an empty couch, the Add screen) has a TV show /
+  In search results (the catalog, TVmaze and TMDB), tapping a poster opens it bigger
+  (`PosterZoom`), with its details, a link to its TVmaze or TMDB page and the Add
+  button, to check it's the right one. The big one is `/api/posters/large/<path>`
+  (TVmaze's full-size image) or `/api/movie-posters/large/<file>` (TMDB's 500 wide).
+- **Movies.** A couch has movies as well as shows, each with its own poster on the
+  shelf. The shelf's Add tile (or, on an empty couch, the Add screen) has a TV show /
   Movie switch. Movies have their own shared catalog (`movies`), searched first like
   shows. Each time a couch watches one is a `movie_watches` row with its day, so
   rewatches count. "Watched" marks today in one tap; tapping a movie changes the day,
-  logs a rewatch or takes one back. Anyone on the couch can do that; only the owner
+  logs a rewatch or takes one back (on the movie's page, `src/components/MovieView.tsx`). Anyone on the couch can do that; only the owner
   removes a movie from it. The code is `worker/movies.ts`.
 - **Movies from TMDB.** "Look it up online" searches TMDB (`worker/tmdb.ts`), and one
   tap adds the movie, with its year, runtime and poster, keeping its `tmdb_id`. It needs
@@ -55,20 +90,56 @@ Watch Plan to finish by a date or at a pace.
   TMDB" link next to its results. Keep both.
 - **Progress** is one `watched` row per episode per couch, so two people tapping at once
   never undo each other. Plans and colors live on `couch_shows`.
+- **Show colors.** Each show on a couch has a color: one of the 11 in `PALETTE`, or any
+  `#RRGGBB` from the phone's color wheel (`src/components/ColorPicker.tsx`; it saves when
+  the wheel closes). The rules are `shared/color.ts` (tested): text on the color is white
+  or dark, whichever reads, and the show's color used as text (`text-show-ink`) is
+  nudged darker or lighter until it reads on the card, so a pale or dark pick works in
+  light and dark mode.
 - **Sync.** The open couch reloads every 15 seconds while the page is visible and when
   you come back to it. Taps show at once and save in the background.
-- **Themes.** Settings (the gear in the header) picks the look: Classic (everyone's
-  default, the plum couch), Slick, Fantasy or Anime. The choice is kept in this
-  device's `localStorage` only, never on the server. A theme is `data-theme` on `<html>`;
-  its rules are in `src/themes.css` (colors for light and dark, fonts, and its own touches
-  on `.cl-header`, `.cl-card`, buttons, tiles and the toast). The list is
+- **The layout** (`src/App.tsx`), the same in every theme:
+  - **The header** stays pinned to the top with a solid color (`.cl-header` in
+    `styles.css`). iPhones blur page content that scrolls under the clock and battery;
+    a pinned header means nothing does. Don't make it scroll away.
+  - **Poster shelf** (`src/components/PosterShelf.tsx`) across the top: each show
+    being watched (percentage, progress bar, what's next; the current one first) and
+    every movie (to watch first, then watched, latest first), in one scrolling row.
+  - **Home** under the shelf until a poster is tapped (`src/components/CouchHome.tsx`;
+    "← Home" goes back), with three tabs. **Stats**: episodes, movies and hours this
+    week, month, year or all time, the streak of days in a row, and a 12-week chart.
+    Hours use TVmaze's episode length (`shows.runtime`, filled in a few shows at a time
+    by `GET /history`), else 30 minutes an episode and 110 a movie, marked "about".
+    **Diary**: what was watched each day, one line per show per day ("S1 E8–E10") and
+    one per movie viewing, with who marked it and the stars. **Watchlist**: shows put
+    on it (`couch_shows.queued`; Start, or marking an episode, moves one to the shelf)
+    and every unwatched movie. The math is `src/lib/insights.ts` (tested).
+  - **Star ratings**, each person's own, out of 5 in half stars (stored 1–10):
+    - **Episodes** (`.cl-star-ep`, the theme's `--cl-ep` color;
+      `src/components/EpisodeRatings.tsx`): after marking one episode, a card at the
+      bottom asks for its stars; the diary's star button rates that day's episodes
+      later. Only watched episodes can be rated; unmarking one drops its ratings.
+      `episode_ratings`, `PUT /api/couches/<id>/episode-ratings`.
+    - **Shows** (gold, `.cl-star`; `RatingCard`) only once the couch has watched every
+      episode (the API refuses earlier, 409). Until then a show's page shows its
+      episodes' average, everyone's and each person's. Movies can be rated any time.
+      `ratings`, `PUT /api/couches/<id>/ratings`.
+    - The diary shows each line's average: that day's episodes, or the movie. The math
+      is `src/lib/ratings.ts` (tested). All ratings go with the show, movie, person or
+      couch.
+- **Themes.** Settings (the gear in the header) picks the look: Retro TV (everyone's
+  default), Classic (the plum couch), Slick, Movie Night (always dark) or Cozy. Themes
+  change only the look, never the layout. The choice is kept in this device's
+  `localStorage` only, never on the server. A theme is `data-theme` on <html>; its
+  rules are in `src/themes.css` (colors for light and dark, fonts, and its own touches
+  on `.cl-header`, `.cl-card`, buttons, the shelf, tiles, the toast and the shelf's
+  "Now" badge, `.cl-badge`). A theme's `.cl-tile` rule outranks the shared
+  `.cl-tile.w`, so its `.cl-tile.w` must set the watched fill again. The list is
   `src/lib/theme.ts`; `public/theme-boot.js` applies the saved one before the first
-  paint and must list the same themes (a test checks). Classic is plain `styles.css`:
-  never put Classic rules in `themes.css`. Give new cards the `cl-card` class.
-  Slick also swaps the show tabs for a poster shelf (`src/components/PosterShelf.tsx`,
-  chosen in `App.tsx`): each show's poster with its percentage, a progress bar and
-  what's next, the show being watched now first; it scrolls on phones and is a grid
-  wider up. The other themes keep the tabs.
+  paint and must list the same themes (a test checks). A saved theme that no longer
+  exists (Fantasy and Anime were removed) falls back to Retro TV. Classic is plain
+  `styles.css`: never put Classic rules in `themes.css`. Give new cards the `cl-card`
+  class.
 - **Moving from the first Couch Log.** "Bring over a backup" (under Add a show) takes
   the old artifact's `shows` data and puts each show on the open couch with its progress
   and plan (`POST /api/couches/<id>/import`).
@@ -92,14 +163,17 @@ on first run). Set it to `anonymous` to see the app signed out.
 
 | Path | What |
 | --- | --- |
-| `src/App.tsx` | The page: signed-out intro, couch bar, show tabs, and which view is open |
+| `src/App.tsx` | The page: signed-out intro, couch bar, poster shelf, and which view is open (home, a show, a movie, adding) |
 | `src/lib/useCouchLog.ts` | Loading, polling and saving the open couch |
 | `src/components/` | Show view, Watch Plan, add-a-show search, show editor, people panel |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** (the Classic theme) |
 | `src/themes.css`, `src/lib/theme.ts`, `src/lib/useTheme.ts`, `public/theme-boot.js` | The other themes picked in Settings (`src/components/Settings.tsx`) |
 | `worker/index.ts` | The Worker: `webeckeApp()` hands you `user`; sets security headers |
 | `worker/api.ts` | The API under `/api/*`: couches, people, the catalog, progress, import |
+| `worker/sharing.ts` | Finding couches through groups: who can find a couch, joining, asking to join and the owner's answers |
 | `worker/tvmaze.ts` | Calls to TVmaze's API (cached for an hour) and its posters (cached for a year) |
+| `worker/history.ts` | The home's history (every episode marked, with who and when) and star ratings for shows, movies and episodes |
+| `src/lib/insights.ts`, `src/lib/ratings.ts` | The home's diary and stats, worked out in the browser from that history, and the ratings averages |
 | `worker/movies.ts`, `worker/tmdb.ts` | Movies: the catalog, couches' movies and viewings, and calls to TMDB |
 | `shared/` | Types, limits, input checks, the progress/Watch Plan math, turning TVmaze's answers into shows (`tvmaze.ts`) and TMDB's into movies (`tmdb.ts`), used by both sides |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |

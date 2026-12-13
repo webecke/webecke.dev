@@ -1,0 +1,434 @@
+{
+ "events": [
+  {
+   "id": "401874295",
+   "date": "2026-12-19T01:00Z",
+   "name": "Indiana Hoosiers at BYU Cougars",
+   "shortName": "IU @ BYU",
+   "status": {
+    "clock": 0,
+    "displayClock": "0:00",
+    "period": 0,
+    "type": {
+     "id": "1",
+     "name": "STATUS_SCHEDULED",
+     "state": "pre",
+     "completed": false,
+     "description": "Scheduled",
+     "detail": "Fri, December 18th at 8:00 PM EST",
+     "shortDetail": "12/18 - 8:00 PM EST"
+    }
+   },
+   "competitions": [
+    {
+     "id": "401874295",
+     "date": "2026-12-19T01:00Z",
+     "status": {
+      "clock": 0,
+      "displayClock": "0:00",
+      "period": 0,
+      "type": {
+       "id": "1",
+       "name": "STATUS_SCHEDULED",
+       "state": "pre",
+       "completed": false,
+       "description": "Scheduled",
+       "detail": "Fri, December 18th at 8:00 PM EST",
+       "shortDetail": "12/18 - 8:00 PM EST"
+      }
+     },
+     "notes": [
+      {
+       "type": "event",
+       "headline": "College Football Playoff First Round Game"
+      }
+     ],
+     "competitors": [
+      {
+       "id": "252",
+       "homeAway": "home",
+       "score": "0",
+       "curatedRank": {
+        "current": 8
+       },
+       "team": {
+        "id": "252",
+        "location": "BYU",
+        "name": "Cougars",
+        "abbreviation": "BYU",
+        "displayName": "BYU Cougars",
+        "shortDisplayName": "BYU",
+        "color": "0047ba",
+        "alternateColor": "002e5d",
+        "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/252.png",
+        "conferenceId": "4"
+       },
+       "records": [
+        {
+         "type": "total",
+         "summary": "10-2"
+        },
+        {
+         "type": "homerecord",
+         "summary": "7-0"
+        },
+        {
+         "type": "awayrecord",
+         "summary": "3-2"
+        },
+        {
+         "type": "vsconf",
+         "summary": "7-2"
+        }
+       ]
+      },
+      {
+       "id": "84",
+       "homeAway": "away",
+       "score": "0",
+       "curatedRank": {
+        "current": 9
+       },
+       "team": {
+        "id": "84",
+        "location": "Indiana",
+        "name": "Hoosiers",
+        "abbreviation": "IU",
+        "displayName": "Indiana Hoosiers",
+        "shortDisplayName": "Indiana",
+        "color": "970310",
+        "alternateColor": "ffffff",
+        "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/84.png",
+        "conferenceId": "5"
+       },
+       "records": [
+        {
+         "type": "total",
+         "summary": "11-2"
+        },
+        {
+         "type": "homerecord",
+         "summary": "7-1"
+        },
+        {
+         "type": "awayrecord",
+         "summary": "3-1"
+        },
+        {
+         "type": "vsconf",
+         "summary": "7-2"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401874425",
+   "date": "2026-12-29T22:30Z",
+   "name": "Oklahoma State Cowboys at Clemson Tigers",
+   "shortName": "OKST VS CLEM",
+   "status": {
+    "clock": 0,
+    "displayClock": "0:00",
+    "period": 0,
+    "type": {
+     "id": "1",
+     "name": "STATUS_SCHEDULED",
+     "state": "pre",
+     "completed": false,
+     "description": "Scheduled",
+     "detail": "Tue, December 29th at 5:30 PM EST",
+     "shortDetail": "12/29 - 5:30 PM EST"
+    }
+   },
+   "competitions": [
+    {
+     "id": "401874425",
+     "date": "2026-12-29T22:30Z",
+     "status": {
+      "clock": 0,
+      "displayClock": "0:00",
+      "period": 0,
+      "type": {
+       "id": "1",
+       "name": "STATUS_SCHEDULED",
+       "state": "pre",
+       "completed": false,
+       "description": "Scheduled",
+       "detail": "Tue, December 29th at 5:30 PM EST",
+       "shortDetail": "12/29 - 5:30 PM EST"
+      }
+     },
+     "notes": [
+      {
+       "type": "event",
+       "headline": "Pop-Tarts Bowl"
+      }
+     ],
+     "competitors": [
+      {
+       "id": "228",
+       "homeAway": "home",
+       "score": "0",
+       "curatedRank": {
+        "current": 99
+       },
+       "team": {
+        "id": "228",
+        "location": "Clemson",
+        "name": "Tigers",
+        "abbreviation": "CLEM",
+        "displayName": "Clemson Tigers",
+        "shortDisplayName": "Clemson",
+        "color": "f56600",
+        "alternateColor": "ffffff",
+        "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/228.png",
+        "conferenceId": "1"
+       },
+       "records": [
+        {
+         "type": "total",
+         "summary": "8-4"
+        },
+        {
+         "type": "homerecord",
+         "summary": "4-3"
+        },
+        {
+         "type": "awayrecord",
+         "summary": "4-1"
+        },
+        {
+         "type": "vsconf",
+         "summary": "5-3"
+        }
+       ]
+      },
+      {
+       "id": "197",
+       "homeAway": "away",
+       "score": "0",
+       "curatedRank": {
+        "current": 99
+       },
+       "team": {
+        "id": "197",
+        "location": "Oklahoma State",
+        "name": "Cowboys",
+        "abbreviation": "OKST",
+        "displayName": "Oklahoma State Cowboys",
+        "shortDisplayName": "Oklahoma St",
+        "color": "fe5c00",
+        "alternateColor": "000000",
+        "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/197.png",
+        "conferenceId": "4"
+       },
+       "records": [
+        {
+         "type": "total",
+         "summary": "8-4"
+        },
+        {
+         "type": "homerecord",
+         "summary": "5-1"
+        },
+        {
+         "type": "awayrecord",
+         "summary": "3-3"
+        },
+        {
+         "type": "vsconf",
+         "summary": "6-3"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401874299",
+   "date": "2026-12-31T00:30Z",
+   "name": "TBD at Utah Utes",
+   "shortName": "TBD VS UTAH",
+   "status": {
+    "clock": 0,
+    "displayClock": "0:00",
+    "period": 0,
+    "type": {
+     "id": "1",
+     "name": "STATUS_SCHEDULED",
+     "state": "pre",
+     "completed": false,
+     "description": "Scheduled",
+     "detail": "Wed, December 30th at 7:30 PM EST",
+     "shortDetail": "12/30 - 7:30 PM EST"
+    }
+   },
+   "competitions": [
+    {
+     "id": "401874299",
+     "date": "2026-12-31T00:30Z",
+     "status": {
+      "clock": 0,
+      "displayClock": "0:00",
+      "period": 0,
+      "type": {
+       "id": "1",
+       "name": "STATUS_SCHEDULED",
+       "state": "pre",
+       "completed": false,
+       "description": "Scheduled",
+       "detail": "Wed, December 30th at 7:30 PM EST",
+       "shortDetail": "12/30 - 7:30 PM EST"
+      }
+     },
+     "notes": [
+      {
+       "type": "event",
+       "headline": "College Football Playoff Quarterfinal at the Vrbo Fiesta Bowl"
+      }
+     ],
+     "competitors": [
+      {
+       "id": "254",
+       "homeAway": "home",
+       "score": "0",
+       "curatedRank": {
+        "current": 2
+       },
+       "team": {
+        "id": "254",
+        "location": "Utah",
+        "name": "Utes",
+        "abbreviation": "UTAH",
+        "displayName": "Utah Utes",
+        "shortDisplayName": "Utah",
+        "color": "be0000",
+        "alternateColor": "ffffff",
+        "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/254.png",
+        "conferenceId": "4"
+       },
+       "records": [
+        {
+         "type": "total",
+         "summary": "13-0"
+        },
+        {
+         "type": "homerecord",
+         "summary": "7-0"
+        },
+        {
+         "type": "awayrecord",
+         "summary": "5-0"
+        },
+        {
+         "type": "vsconf",
+         "summary": "9-0"
+        }
+       ]
+      },
+      {
+       "id": "-2",
+       "homeAway": "away",
+       "score": "0",
+       "curatedRank": {
+        "current": 99
+       },
+       "team": {
+        "id": "-2",
+        "location": "TBD",
+        "name": "TBD",
+        "abbreviation": "TBD",
+        "displayName": "TBD",
+        "shortDisplayName": "TBD"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401874322",
+   "date": "2027-01-26T00:30Z",
+   "name": "TBD at TBD",
+   "shortName": "TBD VS TBD",
+   "status": {
+    "clock": 0,
+    "displayClock": "0:00",
+    "period": 0,
+    "type": {
+     "id": "1",
+     "name": "STATUS_SCHEDULED",
+     "state": "pre",
+     "completed": false,
+     "description": "Scheduled",
+     "detail": "Mon, January 25th at 7:30 PM EST",
+     "shortDetail": "1/25 - 7:30 PM EST"
+    }
+   },
+   "competitions": [
+    {
+     "id": "401874322",
+     "date": "2027-01-26T00:30Z",
+     "status": {
+      "clock": 0,
+      "displayClock": "0:00",
+      "period": 0,
+      "type": {
+       "id": "1",
+       "name": "STATUS_SCHEDULED",
+       "state": "pre",
+       "completed": false,
+       "description": "Scheduled",
+       "detail": "Mon, January 25th at 7:30 PM EST",
+       "shortDetail": "1/25 - 7:30 PM EST"
+      }
+     },
+     "notes": [
+      {
+       "type": "event",
+       "headline": "College Football Playoff National Championship Presented by AT&T"
+      }
+     ],
+     "competitors": [
+      {
+       "id": "-1",
+       "homeAway": "home",
+       "score": "0",
+       "curatedRank": {
+        "current": 99
+       },
+       "team": {
+        "id": "-1",
+        "location": "TBD",
+        "name": "TBD",
+        "abbreviation": "TBD",
+        "displayName": "TBD",
+        "shortDisplayName": "TBD"
+       }
+      },
+      {
+       "id": "-2",
+       "homeAway": "away",
+       "score": "0",
+       "curatedRank": {
+        "current": 99
+       },
+       "team": {
+        "id": "-2",
+        "location": "TBD",
+        "name": "TBD",
+        "abbreviation": "TBD",
+        "displayName": "TBD",
+        "shortDisplayName": "TBD"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

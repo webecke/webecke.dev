@@ -4,7 +4,8 @@
  */
 import { MOVIE_POSTER_FILE, type MovieInput } from './tmdb';
 import { POSTER_PATH } from './tvmaze';
-import { COLORS, LIMITS, type Plan, type Season } from './types';
+import { normalizeColor } from './color';
+import { LIMITS, VISIBILITIES, type Plan, type Season, type Visibility } from './types';
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 const fail = (error: string) => ({ ok: false as const, error });
@@ -36,8 +37,13 @@ export function validateCouchName(raw: unknown): Result<string> {
   return { ok: true, value: name };
 }
 
+export function validateVisibility(raw: unknown): Result<Visibility> {
+  return VISIBILITIES.includes(raw as Visibility) ? { ok: true, value: raw as Visibility } : fail('Pick private, invite or open.');
+}
+
 export function validateColor(raw: unknown): Result<string> {
-  return typeof raw === 'string' && COLORS.includes(raw) ? { ok: true, value: raw } : fail('Pick one of the colors.');
+  const color = normalizeColor(raw);
+  return color ? { ok: true, value: color } : fail('Pick a color.');
 }
 
 export interface ShowInput {

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WebMovie } from '../shared/tmdb';
 import type { WebShow } from '../shared/tvmaze';
-import type { Couch, CouchSummary, ShowSummary } from '../shared/types';
+import { LIMITS, type Couch, type CouchSummary, type FoundCouch, type ShowSummary } from '../shared/types';
 import type { Env } from '../worker/env';
 import worker from '../worker/index';
 import { testDb } from './d1';
@@ -22,7 +22,7 @@ const SAM = { id: 'usr_sam', name: 'Sam Example', email: 'sam@example.com', grou
 const ALEX = { id: 'usr_alex', name: 'Alex Example', email: 'Alex@Example.com', groups: [] };
 const ROBIN = { id: 'usr_robin', name: 'Robin Example', email: 'robin@example.com', groups: [] };
 const ADMIN = { id: 'usr_admin', name: 'Admin Example', email: 'admin@example.com', groups: [], role: 'admin' };
-type Person = typeof SAM | typeof ADMIN | 'anonymous';
+type Person = { id: string; name: string; email: string; groups: string[]; role?: string } | 'anonymous';
 
 /** Settings a test adds to the Worker's env, such as a TMDB token. */
 let extraEnv: Partial<Env> = {};
@@ -84,7 +84,7 @@ describe('signing in', () => {
   it('gives each person their own couch on the first visit, once', async () => {
     const a = await call(SAM, 'GET', '/api/me');
     const b = await call(SAM, 'GET', '/api/me');
-    expect(a.body.couches).toEqual([{ id: expect.stringMatching(/^home-/), name: "Sam's couch", role: 'owner', people: 1 }]);
+    expect(a.body.couches).toEqual([{ id: expect.stringMatching(/^home-/), name: "Sam's couch", role: 'owner', people: 1, requests: 0 }]);
     expect(b.body.couches).toEqual(a.body.couches);
     expect(a.headers.get('cache-control')).toBe('no-store');
     expect((await homeCouch(ALEX)).id).not.toBe(a.body.couches[0].id);
@@ -102,7 +102,7 @@ describe('couches and the people on them', () => {
     expect((await call(ROBIN, 'GET', `/api/couches/${home.id}`)).status).toBe(404);
 
     const alex = await call(ALEX, 'GET', '/api/me');
-    expect(alex.body.couches).toEqual([{ id: home.id, name: "Sam's couch", role: 'member', people: 2 }]);
+    expect(alex.body.couches).toEqual([{ id: home.id, name: "Sam's couch", role: 'member', people: 2, requests: 0 }]);
     const seen = await couch(SAM, home.id);
     expect(seen.invites).toEqual([]);
     expect(seen.members.map((m) => [m.name, m.role])).toEqual([
@@ -127,6 +127,7 @@ describe('couches and the people on them', () => {
       ['DELETE', ''],
       ['POST', '/invites', { email: 'robin@example.com' }],
       ['DELETE', `/members/${SAM.id}`],
+      ['POST', '/members', { userId: ROBIN.id }],
       ['POST', '/shows', { showId, color: '#EF5B6E' }],
       ['PATCH', `/shows/${showId}`, { color: '#1FA59A' }],
       ['DELETE', `/shows/${showId}`],
@@ -169,6 +170,51 @@ describe('couches and the people on them', () => {
     expect((await call(SAM, 'DELETE', `/api/couches/${home.id}/members/${SAM.id}`)).status).toBe(400);
     expect((await call(ALEX, 'DELETE', `/api/couches/${home.id}/members/${encodeURIComponent(ALEX.id)}`)).status).toBe(204);
     expect((await call(ALEX, 'GET', `/api/couches/${home.id}`)).status).toBe(404);
+  });
+
+  it('lets the owner add someone found with the people search, by their id, at once', async () => {
+    const home = await homeCouch(SAM);
+    await call(ALEX, 'GET', '/api/me'); // Alex has their own couch already
+    const r = await call(SAM, 'POST', `/api/couches/${home.id}/members`, { userId: ALEX.id });
+    expect(r.status).toBe(201);
+    // No name yet: the page shows the SDK's, and the couch's copy fills in when they come by.
+    expect(r.body.couch.members).toEqual([
+      { userId: SAM.id, name: 'Sam Example', picture: null, role: 'owner' },
+      { userId: ALEX.id, name: '', picture: null, role: 'member' },
+    ]);
+    expect((await couch(ALEX, home.id)).name).toBe("Sam's couch");
+    const alex = await call(ALEX, 'GET', '/api/me');
+    expect(alex.body.couches.map((c: CouchSummary) => [c.name, c.role]).sort()).toEqual([
+      ["Alex's couch", 'owner'],
+      ["Sam's couch", 'member'],
+    ]);
+    expect((await couch(SAM, home.id)).members.map((m) => m.name)).toEqual(['Sam Example', 'Alex Example']);
+
+    // Adding them again changes nothing.
+    const again = await call(SAM, 'POST', `/api/couches/${home.id}/members`, { userId: ALEX.id });
+    expect(again.status).toBe(200);
+    expect(again.body.couch.members).toHaveLength(2);
+    expect(count('select count(*) as n from couch_members where couch_id = ?', home.id)).toBe(2);
+  });
+
+  it('refuses adding people by id except by the owner, and odd ids', async () => {
+    const home = await homeCouch(SAM);
+    await call(SAM, 'POST', `/api/couches/${home.id}/members`, { userId: ALEX.id });
+    const asMember = await call(ALEX, 'POST', `/api/couches/${home.id}/members`, { userId: ROBIN.id });
+    expect(asMember.status).toBe(403);
+    expect((await call(SAM, 'POST', `/api/couches/${home.id}/members`, { userId: SAM.id })).status).toBe(400);
+    for (const userId of ['', ' ', 'a b', 'x'.repeat(101), 'usr_\u0000x', 42, null, ['usr_robin']]) {
+      expect((await call(SAM, 'POST', `/api/couches/${home.id}/members`, { userId })).status, JSON.stringify(userId)).toBe(400);
+    }
+    expect((await call(SAM, 'POST', `/api/couches/${home.id}/members`, 'not json')).status).toBe(400);
+    expect((await couch(SAM, home.id)).members.map((m) => m.userId)).toEqual([SAM.id, ALEX.id]);
+
+    // Room for 20 people, counting invites.
+    for (let i = 0; i < 18; i++) expect((await call(SAM, 'POST', `/api/couches/${home.id}/members`, { userId: `usr_p${i}` })).status).toBe(201);
+    const full = await call(SAM, 'POST', `/api/couches/${home.id}/members`, { userId: ROBIN.id });
+    expect(full.status).toBe(400);
+    expect(full.body.error).toContain('up to 20');
+    expect((await call(SAM, 'POST', `/api/couches/${home.id}/invites`, { email: 'robin@example.com' })).status).toBe(400);
   });
 
   it('lets the owner remove someone and take back an invite', async () => {
@@ -272,6 +318,10 @@ describe('episodes', () => {
     expect((await call(SAM, 'PATCH', base, { plan: { ...plan, from: 157 } })).status).toBe(400);
     expect((await call(SAM, 'PATCH', base, { plan: { ...plan, mode: 'end', end: '2026-01-01' } })).status).toBe(400);
     expect((await call(SAM, 'PATCH', base, { color: 'red' })).status).toBe(400);
+    // Any color from the wheel, kept in capitals.
+    expect((await call(SAM, 'PATCH', base, { color: '#3a7b5c' })).status).toBe(200);
+    expect((await couch(SAM, home)).shows[0]!.color).toBe('#3A7B5C');
+    expect((await call(SAM, 'PATCH', base, { color: '#fff' })).status).toBe(400);
     expect((await call(SAM, 'PATCH', base, { plan: null })).status).toBe(200);
     expect((await couch(SAM, home)).shows[0]!.plan).toBeNull();
   });
@@ -373,6 +423,7 @@ describe('shows from TVmaze', () => {
   const SEARCH = 'https://api.tvmaze.com/search/shows?q=gravity%20falls';
   const SHOW = 'https://api.tvmaze.com/shows/396?embed=episodes';
   const POSTER = 'https://static.tvmaze.com/uploads/images/medium_portrait/2/6140.jpg';
+  const LARGE_POSTER = 'https://static.tvmaze.com/uploads/images/original_untouched/2/6140.jpg';
   afterEach(() => void vi.unstubAllGlobals());
   /** Takes the seeded Gravity Falls out, as if no one had added it. */
   const emptyCatalog = () => raw.prepare("delete from shows where title_key = 'gravityfalls'").run();
@@ -481,6 +532,20 @@ describe('shows from TVmaze', () => {
     expect([...calls[0]!.headers.entries()].flat().join(' ')).not.toMatch(/sam|example\.com|usr_/i);
   });
 
+  it('serves the large poster too, for a closer look before adding a show', async () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9]);
+    const calls = tvmaze({ [LARGE_POSTER]: () => new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } }) });
+    const r = await call(SAM, 'GET', '/api/posters/large/2/6140.jpg');
+    expect(r.status).toBe(200);
+    expect(r.bytes).toEqual(jpeg);
+    expect(calls.map((c) => c.url)).toEqual([LARGE_POSTER]);
+    expect((await call('anonymous', 'GET', '/api/posters/large/2/6140.jpg')).status).toBe(401);
+    for (const path of ['large/2/6140.gif', 'large/6140.jpg', 'large/x/6140.jpg', 'large/2/6140.jpg/x', 'large/..%2F2/6140.jpg', 'big/2/6140.jpg', 'large/large/2/6140.jpg']) {
+      expect((await call(SAM, 'GET', `/api/posters/${path}`)).status, path).toBe(404);
+    }
+    expect(calls.length).toBe(1);
+  });
+
   it('serves only TVmaze poster images, to signed-in people', async () => {
     const calls = tvmaze({});
     expect((await call('anonymous', 'GET', '/api/posters/2/6140.jpg')).status).toBe(401);
@@ -581,6 +646,7 @@ describe('movies', () => {
   const SEARCH = 'https://api.themoviedb.org/3/search/movie?query=fight%20club&include_adult=false&language=en-US&page=1';
   const STAR_WARS = 'https://api.themoviedb.org/3/movie/11?language=en-US';
   const POSTER = 'https://image.tmdb.org/t/p/w185/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg';
+  const LARGE_POSTER = 'https://image.tmdb.org/t/p/w500/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg';
   const aboutSam = /sam|example\.com|usr_/i;
   beforeEach(() => void (extraEnv = { TMDB_TOKEN: TOKEN }));
   afterEach(() => void vi.unstubAllGlobals());
@@ -755,6 +821,20 @@ describe('movies', () => {
     expect(sent).not.toContain(TOKEN);
   });
 
+  it('serves the large TMDB poster too, without the token', async () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9]);
+    const calls = tmdb({ [LARGE_POSTER]: () => new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } }) });
+    const r = await call(SAM, 'GET', '/api/movie-posters/large/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg');
+    expect(r.status).toBe(200);
+    expect(r.bytes).toEqual(jpeg);
+    expect(calls.map((c) => c.url)).toEqual([LARGE_POSTER]);
+    expect([...calls[0]!.headers.entries()].flat().join(' ')).not.toContain(TOKEN);
+    for (const file of ['large/short.jpg', 'large/6FfCtAuVAW8XJjZ7eWeLibRLWTw.gif', 'large/a/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg', 'big/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg']) {
+      expect((await call(SAM, 'GET', `/api/movie-posters/${file}`)).status, file).toBe(404);
+    }
+    expect(calls.length).toBe(1);
+  });
+
   it('serves only TMDB poster images', async () => {
     const calls = tmdb({});
     for (const file of ['6FfCtAuVAW8XJjZ7eWeLibRLWTw.gif', 'short.jpg', '..%2F6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg', '%2e%2e%2fabcdefghij.jpg', 'abc-defghij.jpg', 'a/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg', '6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg%3Fx']) {
@@ -775,5 +855,375 @@ describe('movies', () => {
       expect(r.body.error).toContain('TMDB');
       expect(r.body.error).not.toContain(TOKEN);
     }
+  });
+});
+
+describe("the home: watchlist, ratings and history", () => {
+  /** Sam's couch with Alex on it, and the TVmaze stand-in that answers for Gilmore Girls. */
+  async function setup() {
+    const home = await homeCouch(SAM);
+    await call(SAM, 'POST', `/api/couches/${home.id}/invites`, { email: 'alex@example.com' });
+    await call(ALEX, 'GET', '/api/me');
+    return `/api/couches/${home.id}`;
+  }
+  const GILMORE = 'https://api.tvmaze.com/shows/525?embed=episodes';
+  function tvmaze(answer: string | Error) {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const req = new Request(input, init);
+      calls.push(req.url);
+      if (answer instanceof Error) throw answer;
+      return req.url === GILMORE ? new Response(answer, { headers: { 'content-type': 'application/json' } }) : new Response('not found', { status: 404 });
+    });
+    return calls;
+  }
+  afterEach(() => void vi.unstubAllGlobals());
+  /** Marks every episode of a show on the couch, so it's finished. */
+  async function finish(base: string, showId: string) {
+    const c = await couch(SAM, base.split('/').pop()!);
+    const cs = c.shows.find((s) => s.show.id === showId)!;
+    for (const [i, season] of cs.show.seasons.entries()) {
+      await call(SAM, 'POST', `${base}/shows/${showId}/watched`, { season: i + 1, episodes: season.episodes.map((_, e) => e + 1), watched: true });
+    }
+  }
+
+  it('puts a show on the watchlist without making it the current show, and starts it later', async () => {
+    const base = await setup();
+    const r = await call(SAM, 'POST', `${base}/shows`, { showId: 'gilmore-girls', color: '#EF5B6E', queued: true });
+    expect(r.status).toBe(201);
+    expect(r.body.couch.shows[0].queued).toBe(true);
+    expect(r.body.couch.currentShowId).toBeNull();
+    expect((await call(ALEX, 'PATCH', `${base}/shows/gilmore-girls`, { queued: false })).status).toBe(200);
+    expect((await couch(SAM, base.split('/').pop()!)).shows[0].queued).toBe(false);
+    // Added the usual way, a show isn't queued.
+    const gf = await call(SAM, 'POST', `${base}/shows`, { showId: 'gravity-falls', color: '#4C7BEA' });
+    expect(gf.body.couch.shows.find((s: { show: { id: string } }) => s.show.id === 'gravity-falls').queued).toBe(false);
+    expect((await call(SAM, 'POST', `${base}/shows`, { showId: 'gilmore-girls', color: '#EF5B6E', queued: 'yes' })).status).toBe(400);
+    expect((await call(SAM, 'PATCH', `${base}/shows/gilmore-girls`, { queued: 1 })).status).toBe(400);
+  });
+
+  it("keeps each person's stars for shows and movies on the couch, and takes them back", async () => {
+    const base = await setup();
+    await call(SAM, 'POST', `${base}/shows`, { showId: 'gilmore-girls', color: '#EF5B6E' });
+    const movieId: string = (await call(SAM, 'POST', '/api/movies', { title: 'A Test Movie', year: 2020 })).body.movie.id;
+    await call(SAM, 'POST', `${base}/movies`, { movieId });
+    await finish(base, 'gilmore-girls');
+
+    expect((await call(SAM, 'PUT', `${base}/ratings`, { kind: 'show', id: 'gilmore-girls', stars: 7 })).status).toBe(200);
+    await call(ALEX, 'PUT', `${base}/ratings`, { kind: 'show', id: 'gilmore-girls', stars: 10 });
+    const r = await call(ALEX, 'PUT', `${base}/ratings`, { kind: 'movie', id: movieId, stars: 3 });
+    expect(r.body.ratings).toEqual([
+      { kind: 'show', id: 'gilmore-girls', userId: SAM.id, stars: 7 },
+      { kind: 'show', id: 'gilmore-girls', userId: ALEX.id, stars: 10 },
+      { kind: 'movie', id: movieId, userId: ALEX.id, stars: 3 },
+    ]);
+    await call(SAM, 'PUT', `${base}/ratings`, { kind: 'show', id: 'gilmore-girls', stars: 8 }); // changes Sam's, not Alex's
+    await call(ALEX, 'PUT', `${base}/ratings`, { kind: 'movie', id: movieId, stars: null });
+    expect((await couch(SAM, base.split('/').pop()!)).ratings).toEqual([
+      { kind: 'show', id: 'gilmore-girls', userId: SAM.id, stars: 8 },
+      { kind: 'show', id: 'gilmore-girls', userId: ALEX.id, stars: 10 },
+    ]);
+  });
+
+  it('refuses odd stars, things not on the couch, and people not on it', async () => {
+    const base = await setup();
+    await call(SAM, 'POST', `${base}/shows`, { showId: 'gilmore-girls', color: '#EF5B6E' });
+    for (const stars of [0, 11, 3.5, '5', undefined]) {
+      expect((await call(SAM, 'PUT', `${base}/ratings`, { kind: 'show', id: 'gilmore-girls', stars })).status).toBe(400);
+    }
+    expect((await call(SAM, 'PUT', `${base}/ratings`, { kind: 'book', id: 'gilmore-girls', stars: 5 })).status).toBe(400);
+    expect((await call(SAM, 'PUT', `${base}/ratings`, { kind: 'show', id: 'gravity-falls', stars: 5 })).status).toBe(404);
+    expect((await call(SAM, 'PUT', `${base}/ratings`, { kind: 'movie', id: 'gilmore-girls', stars: 5 })).status).toBe(404);
+    expect((await call(ROBIN, 'PUT', `${base}/ratings`, { kind: 'show', id: 'gilmore-girls', stars: 5 })).status).toBe(404);
+    expect(count('select count(*) as n from ratings')).toBe(0);
+  });
+
+  it('drops the stars with the show, the person, or the couch', async () => {
+    const base = await setup();
+    const id = base.split('/').pop()!;
+    await call(SAM, 'POST', `${base}/shows`, { showId: 'gilmore-girls', color: '#EF5B6E' });
+    await call(SAM, 'POST', `${base}/shows`, { showId: 'gravity-falls', color: '#4C7BEA' });
+    await finish(base, 'gilmore-girls');
+    await finish(base, 'gravity-falls');
+    for (const who of [SAM, ALEX]) for (const show of ['gilmore-girls', 'gravity-falls']) await call(who, 'PUT', `${base}/ratings`, { kind: 'show', id: show, stars: 6 });
+    await call(SAM, 'DELETE', `${base}/shows/gravity-falls`);
+    expect(count('select count(*) as n from ratings')).toBe(2);
+    await call(SAM, 'DELETE', `${base}/members/${ALEX.id}`);
+    expect((await couch(SAM, id)).ratings).toEqual([{ kind: 'show', id: 'gilmore-girls', userId: SAM.id, stars: 6 }]);
+    await call(SAM, 'DELETE', base);
+    expect(count('select count(*) as n from ratings')).toBe(0);
+  });
+
+  it('gives a show stars only once every episode is watched', async () => {
+    const base = await setup();
+    await call(SAM, 'POST', `${base}/shows`, { showId: 'gravity-falls', color: '#4C7BEA' });
+    await call(SAM, 'POST', `${base}/shows/gravity-falls/watched`, { season: 1, episodes: [1, 2], watched: true });
+    const early = await call(SAM, 'PUT', `${base}/ratings`, { kind: 'show', id: 'gravity-falls', stars: 8 });
+    expect(early.status).toBe(409);
+    expect(early.body.error).toMatch(/Finish the show/);
+    // Taking stars back is always allowed.
+    expect((await call(SAM, 'PUT', `${base}/ratings`, { kind: 'show', id: 'gravity-falls', stars: null })).status).toBe(200);
+    await finish(base, 'gravity-falls');
+    expect((await call(ALEX, 'PUT', `${base}/ratings`, { kind: 'show', id: 'gravity-falls', stars: 8 })).status).toBe(200);
+    expect(count('select count(*) as n from ratings')).toBe(1);
+  });
+
+  it("keeps each person's stars for episodes they've watched, and drops them when the episode is unmarked", async () => {
+    const base = await setup();
+    const id = base.split('/').pop()!;
+    await call(SAM, 'POST', `${base}/shows`, { showId: 'gilmore-girls', color: '#EF5B6E' });
+    const ep = (season: number, episode: number, stars: number | null) => ({ showId: 'gilmore-girls', season, episode, stars });
+
+    const unwatched = await call(SAM, 'PUT', `${base}/episode-ratings`, ep(1, 1, 8));
+    expect(unwatched.status).toBe(409);
+    expect(unwatched.body.error).toMatch(/Mark the episode watched/);
+
+    await call(SAM, 'POST', `${base}/shows/gilmore-girls/watched`, { season: 1, episodes: [1, 2, 3], watched: true });
+    expect((await call(SAM, 'PUT', `${base}/episode-ratings`, ep(1, 1, 8))).status).toBe(200);
+    await call(ALEX, 'PUT', `${base}/episode-ratings`, ep(1, 1, 5));
+    await call(SAM, 'PUT', `${base}/episode-ratings`, ep(1, 2, 3));
+    const r = await call(SAM, 'PUT', `${base}/episode-ratings`, ep(1, 1, 9)); // changes Sam's, not Alex's
+    expect(r.body.episodeRatings).toEqual([
+      { showId: 'gilmore-girls', season: 1, episode: 1, userId: SAM.id, stars: 9 },
+      { showId: 'gilmore-girls', season: 1, episode: 1, userId: ALEX.id, stars: 5 },
+      { showId: 'gilmore-girls', season: 1, episode: 2, userId: SAM.id, stars: 3 },
+    ]);
+    await call(SAM, 'PUT', `${base}/episode-ratings`, ep(1, 2, null));
+    expect((await couch(ALEX, id)).episodeRatings).toHaveLength(2);
+
+    for (const bad of [ep(1, 3, 0), ep(1, 3, 11), ep(1, 3, 4.5), { showId: 'gilmore-girls', season: '1', episode: 3, stars: 4 }, { season: 1, episode: 3, stars: 4 }]) {
+      expect((await call(SAM, 'PUT', `${base}/episode-ratings`, bad)).status).toBe(400);
+    }
+    expect((await call(ROBIN, 'PUT', `${base}/episode-ratings`, ep(1, 3, 4))).status).toBe(404);
+
+    // Unmarking an episode takes everyone's ratings for it.
+    await call(SAM, 'POST', `${base}/shows/gilmore-girls/watched`, { season: 1, episodes: [1], watched: false });
+    expect(count('select count(*) as n from episode_ratings')).toBe(0);
+  });
+
+  it('drops episode ratings with the show, the person, or the couch', async () => {
+    const base = await setup();
+    await call(SAM, 'POST', `${base}/shows`, { showId: 'gilmore-girls', color: '#EF5B6E' });
+    await call(SAM, 'POST', `${base}/shows`, { showId: 'gravity-falls', color: '#4C7BEA' });
+    for (const show of ['gilmore-girls', 'gravity-falls']) {
+      await call(SAM, 'POST', `${base}/shows/${show}/watched`, { season: 1, episodes: [1], watched: true });
+      for (const who of [SAM, ALEX]) await call(who, 'PUT', `${base}/episode-ratings`, { showId: show, season: 1, episode: 1, stars: 6 });
+    }
+    expect(count('select count(*) as n from episode_ratings')).toBe(4);
+    await call(SAM, 'DELETE', `${base}/shows/gravity-falls`);
+    expect(count('select count(*) as n from episode_ratings')).toBe(2);
+    await call(SAM, 'DELETE', `${base}/members/${ALEX.id}`);
+    expect(count('select count(*) as n from episode_ratings')).toBe(1);
+    await call(SAM, 'DELETE', base);
+    expect(count('select count(*) as n from episode_ratings')).toBe(0);
+  });
+
+  it('gives the couch its history, newest first with who marked each, and keeps TVmaze episode lengths', async () => {
+    const calls = tvmaze(JSON.stringify({ id: 525, name: 'Gilmore Girls', averageRuntime: 44, runtime: 60 }));
+    const base = await setup();
+    await call(SAM, 'POST', `${base}/shows`, { showId: 'gilmore-girls', color: '#EF5B6E' });
+    await call(SAM, 'POST', `${base}/shows/gilmore-girls/watched`, { season: 1, episodes: [1, 2], watched: true });
+    raw.prepare(`update watched set at = '2026-01-01T20:00:00.000Z'`).run();
+    await call(ALEX, 'POST', `${base}/shows/gilmore-girls/watched`, { season: 1, episodes: [3], watched: true });
+
+    const r = await call(ALEX, 'GET', `${base}/history`);
+    expect(r.status).toBe(200);
+    expect(r.body.history.episodes.map((e: { season: number; episode: number; by: string }) => [e.season, e.episode, e.by])).toEqual([
+      [1, 3, ALEX.id],
+      [1, 2, SAM.id],
+      [1, 1, SAM.id],
+    ]);
+    expect(r.body.history.episodes[2]).toEqual({ showId: 'gilmore-girls', season: 1, episode: 1, by: SAM.id, at: '2026-01-01T20:00:00.000Z' });
+    expect(r.body.history.runtimes).toEqual({ 'gilmore-girls': 44 });
+    expect(calls).toEqual([GILMORE]);
+    await call(SAM, 'GET', `${base}/history`);
+    expect(calls).toHaveLength(1); // kept, not asked again
+    expect((await call(ROBIN, 'GET', `${base}/history`)).status).toBe(404);
+  });
+
+  it("still answers when TVmaze is down, and doesn't ask again about a show it has no length for", async () => {
+    const base = await setup();
+    await call(SAM, 'POST', `${base}/shows`, { showId: 'gilmore-girls', color: '#EF5B6E' });
+    tvmaze(new Error('down'));
+    let r = await call(SAM, 'GET', `${base}/history`);
+    expect(r.status).toBe(200);
+    expect(r.body.history).toEqual({ episodes: [], runtimes: { 'gilmore-girls': null } });
+    const calls = tvmaze(JSON.stringify({ id: 525, name: 'Gilmore Girls' }));
+    r = await call(SAM, 'GET', `${base}/history`);
+    expect(r.body.history.runtimes).toEqual({ 'gilmore-girls': null });
+    await call(SAM, 'GET', `${base}/history`);
+    expect(calls).toHaveLength(1);
+  });
+});
+
+describe('finding couches through groups', () => {
+  // Sam owns the couches. Alex and Jo share the family group with Sam; Robin is only in
+  // friends; Lee has no groups (a new account).
+  const OWNER = { ...SAM, groups: ['family'] };
+  const FAM = { ...ALEX, groups: ['family', 'friends'] };
+  const JO = { id: 'usr_jo', name: 'Jo Example', email: 'jo@example.com', groups: ['family'] };
+  const FRIEND = { ...ROBIN, groups: ['friends'] };
+  const LEE = { id: 'usr_lee', name: 'Lee Example', email: 'lee@example.com', groups: [] as string[] };
+
+  /** Sam's couch, set to `visibility`, after Sam has opened Couch Log (which saves Sam's groups). */
+  async function ownersCouch(visibility: 'private' | 'invite' | 'open', as = OWNER): Promise<string> {
+    const id = (await homeCouch(as)).id;
+    expect((await call(as, 'PATCH', `/api/couches/${id}`, { visibility })).body.couch.visibility).toBe(visibility);
+    return id;
+  }
+  const found = async (as: Person) => (await call(as, 'GET', '/api/discover')).body.couches as FoundCouch[];
+  /** Only this couch, from what someone finds (their own home couches show up for each other too). */
+  const foundOne = async (as: Person, id: string) => (await found(as)).filter((c) => c.id === id);
+
+  it('makes every couch invite unless its owner changes it, home couches and new ones alike', async () => {
+    const home = (await homeCouch(OWNER)).id;
+    const made = (await call(OWNER, 'POST', '/api/couches', { name: 'Date night' })).body.couch.id;
+    for (const id of [home, made]) expect((await couch(OWNER, id)).visibility).toBe('invite');
+    expect((await found(FAM)).map((c) => [c.id, c.visibility]).sort()).toEqual([[home, 'invite'], [made, 'invite']].sort());
+  });
+
+  it('keeps a private couch to the people on it', async () => {
+    const id = await ownersCouch('private');
+    expect((await couch(OWNER, id)).visibility).toBe('private');
+    expect(await found(FAM)).toEqual([]);
+    expect((await call(FAM, 'POST', `/api/couches/${id}/join`)).status).toBe(404);
+    expect((await call(FAM, 'GET', `/api/couches/${id}`)).status).toBe(404);
+    expect(count('select count(*) as n from couch_requests')).toBe(0);
+  });
+
+  it('shows invite and open couches only to people in a group with the owner', async () => {
+    const id = await ownersCouch('open');
+    expect(await found(FAM)).toEqual([{ id, name: "Sam's couch", visibility: 'open', ownerId: SAM.id, people: 1, requested: false }]);
+    expect(await found(JO)).toHaveLength(1);
+    // Not in a group with Sam: no couch, and joining is a 404 like a couch that doesn't exist.
+    for (const outsider of [FRIEND, LEE]) {
+      expect(await found(outsider)).toEqual([]);
+      expect((await call(outsider, 'POST', `/api/couches/${id}/join`)).status).toBe(404);
+    }
+    // Sam doesn't find their own couch, and nobody finds a couch they're on.
+    expect(await found(OWNER)).toEqual([]);
+    expect(count('select count(*) as n from couch_members where couch_id = ?', id)).toBe(1);
+  });
+
+  it('uses the owner\'s groups from their last visit and the finder\'s groups now', async () => {
+    const id = await ownersCouch('invite');
+    expect(await found(FAM)).toHaveLength(1);
+    // Alex out of the family group (and friends): Sam's couch is gone for them.
+    expect(await found({ ...FAM, groups: [] })).toEqual([]);
+    expect((await call({ ...FAM, groups: ['friends'] }, 'POST', `/api/couches/${id}/join`)).status).toBe(404);
+    // Sam moves from family to friends: family no longer finds it, friends do.
+    await call({ ...OWNER, groups: ['friends'] }, 'GET', '/api/me');
+    expect(await found(JO)).toEqual([]);
+    expect((await found(FRIEND)).map((c) => c.id)).toEqual([id]);
+  });
+
+  it('lets people in the group join an open couch in one tap', async () => {
+    const id = await ownersCouch('open');
+    const r = await call(FAM, 'POST', `/api/couches/${id}/join`);
+    expect(r.status).toBe(201);
+    expect(r.body).toEqual({ joined: true, couch: { id, name: "Sam's couch", role: 'member', people: 2, requests: 0 } });
+    const c = await couch(FAM, id);
+    expect(c.members.map((m) => [m.name, m.role])).toEqual([
+      ['Sam Example', 'owner'],
+      ['Alex Example', 'member'],
+    ]);
+    // A member sees no requests or invites, and can't change who can find it.
+    expect(c.requests).toEqual([]);
+    expect((await call(FAM, 'PATCH', `/api/couches/${id}`, { visibility: 'private' })).status).toBe(403);
+    expect(await found(FAM)).toEqual([]);
+    // Joining again changes nothing.
+    expect((await call(FAM, 'POST', `/api/couches/${id}/join`)).status).toBe(200);
+    expect(count('select count(*) as n from couch_members where couch_id = ?', id)).toBe(2);
+  });
+
+  it('makes people ask to join an invite couch, and lets the owner say yes or no', async () => {
+    const id = await ownersCouch('invite');
+    await call(FAM, 'GET', '/api/me');
+    await call(JO, 'GET', '/api/me');
+
+    const asked = await call(FAM, 'POST', `/api/couches/${id}/join`);
+    expect(asked.status).toBe(202);
+    expect(asked.body).toEqual({ joined: false, requested: true });
+    expect((await call(FAM, 'POST', `/api/couches/${id}/join`)).status).toBe(200); // asking twice is one request
+    expect(await call(JO, 'POST', `/api/couches/${id}/join`)).toMatchObject({ status: 202 });
+    expect(count('select count(*) as n from couch_requests where couch_id = ?', id)).toBe(2);
+
+    // Asking doesn't let them in.
+    expect((await call(FAM, 'GET', `/api/couches/${id}`)).status).toBe(404);
+    expect(await foundOne(FAM, id)).toEqual([expect.objectContaining({ id, visibility: 'invite', requested: true })]);
+    // The owner sees who's asking, on the couch and in their list of couches.
+    expect((await couch(OWNER, id)).requests).toEqual([ALEX.id, JO.id]);
+    expect((await homeCouch(OWNER)).requests).toBe(2);
+
+    // Only the owner answers, and only the owner sees who's asking.
+    await call(OWNER, 'POST', `/api/couches/${id}/members`, { userId: ROBIN.id });
+    expect((await call(FRIEND, 'POST', `/api/couches/${id}/requests/${ALEX.id}`)).status).toBe(403);
+    expect((await call(FRIEND, 'DELETE', `/api/couches/${id}/requests/${ALEX.id}`)).status).toBe(403);
+    expect((await couch(FRIEND, id)).requests).toEqual([]);
+    expect((await call(LEE, 'POST', `/api/couches/${id}/requests/${ALEX.id}`)).status).toBe(404);
+
+    // Yes: Alex is on the couch.
+    const yes = await call(OWNER, 'POST', `/api/couches/${id}/requests/${ALEX.id}`);
+    expect(yes.status).toBe(200);
+    expect(yes.body.couch.members.map((m: { userId: string }) => m.userId)).toContain(ALEX.id);
+    expect(yes.body.couch.requests).toEqual([JO.id]);
+    expect((await call(FAM, 'GET', `/api/couches/${id}`)).status).toBe(200);
+    expect((await call(OWNER, 'POST', `/api/couches/${id}/requests/${ALEX.id}`)).status).toBe(404); // nothing left to answer
+
+    // No: Jo isn't, and can ask again later.
+    const no = await call(OWNER, 'DELETE', `/api/couches/${id}/requests/${JO.id}`);
+    expect(no.body.couch.requests).toEqual([]);
+    expect((await call(JO, 'GET', `/api/couches/${id}`)).status).toBe(404);
+    expect(await foundOne(JO, id)).toEqual([expect.objectContaining({ id, requested: false })]);
+  });
+
+  it('lets people take back a request', async () => {
+    const id = await ownersCouch('invite');
+    await call(FAM, 'POST', `/api/couches/${id}/join`);
+    expect((await call(FAM, 'DELETE', `/api/couches/${id}/join`)).status).toBe(204);
+    expect((await couch(OWNER, id)).requests).toEqual([]);
+  });
+
+  it('clears a request when the owner adds the person another way', async () => {
+    const id = await ownersCouch('invite');
+    await call(FAM, 'POST', `/api/couches/${id}/join`);
+    await call(OWNER, 'POST', `/api/couches/${id}/members`, { userId: ALEX.id });
+    expect((await couch(OWNER, id)).requests).toEqual([]);
+
+    await call(JO, 'POST', `/api/couches/${id}/join`);
+    await call(OWNER, 'POST', `/api/couches/${id}/invites`, { email: JO.email });
+    await call(JO, 'GET', '/api/me'); // joins by the email invite
+    expect((await couch(OWNER, id)).requests).toEqual([]);
+  });
+
+  it('drops requests and hides the couch when it goes private', async () => {
+    const id = await ownersCouch('invite');
+    await call(FAM, 'POST', `/api/couches/${id}/join`);
+    await call(OWNER, 'PATCH', `/api/couches/${id}`, { visibility: 'private' });
+    expect((await couch(OWNER, id)).requests).toEqual([]);
+    expect(await found(FAM)).toEqual([]);
+    expect((await call(FAM, 'POST', `/api/couches/${id}/join`)).status).toBe(404);
+  });
+
+  it('refuses odd visibilities, and full couches', async () => {
+    const id = await ownersCouch('private');
+    for (const visibility of ['public', '', null, 3]) {
+      expect((await call(OWNER, 'PATCH', `/api/couches/${id}`, { visibility })).status).toBe(400);
+    }
+    expect((await couch(OWNER, id)).visibility).toBe('private');
+
+    await call(OWNER, 'PATCH', `/api/couches/${id}`, { visibility: 'open' });
+    const add = raw.prepare(`insert into couch_members (couch_id, user_id, name, role, joined_at) values (?, ?, '', 'member', '2026-12-01')`);
+    for (let i = 1; i < LIMITS.peoplePerCouch; i++) add.run(id, `usr_filler${i}`);
+    const r = await call(FAM, 'POST', `/api/couches/${id}/join`);
+    expect(r.status).toBe(400);
+    expect(r.body.error).toMatch(/full/);
+  });
+
+  it('deleting a couch deletes its requests', async () => {
+    const id = await ownersCouch('invite');
+    await call(FAM, 'POST', `/api/couches/${id}/join`);
+    expect((await call(OWNER, 'DELETE', `/api/couches/${id}`)).status).toBe(204);
+    expect(count('select count(*) as n from couch_requests')).toBe(0);
   });
 });

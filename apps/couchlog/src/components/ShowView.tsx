@@ -1,9 +1,10 @@
 /** One show on the couch: the progress ring, what's up next, its Watch Plan, and every season's episodes. */
 import { Badge, Button, cn } from '@webecke/ui';
 import { Check, ChevronRight, Palette, Pencil, Play, Undo2 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { code, epTitle, seasonLabel, stats, watchedSet, type Ep, type Stats } from '../../shared/progress';
-import { PALETTE, type CouchShow } from '../../shared/types';
+import { type CouchShow } from '../../shared/types';
+import { ColorPicker } from './ColorPicker';
 import { PlanCard } from './PlanCard';
 import { Poster, showPoster } from './Poster';
 import { TapAgain } from './TapAgain';
@@ -26,6 +27,8 @@ export interface ShowViewProps {
   onEditShow: () => void;
   onRemove: () => void;
   plan: Parameters<typeof PlanCard>[0]['actions'];
+  /** Shown under the show's card (its ratings). */
+  extra?: ReactNode;
 }
 
 function Ring({ st }: { st: Stats }) {
@@ -59,23 +62,26 @@ export function ShowView(p: ShowViewProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <section aria-label={`${show.title} progress`} className="cl-hero cl-card bg-card shadow-card relative grid gap-4 overflow-hidden rounded-xl border p-4 pt-6 sm:grid-cols-[auto_1fr] sm:gap-x-6 sm:p-6 sm:pt-7">
+      <section
+        aria-label={`${show.title} progress`}
+        className="cl-hero cl-card bg-card shadow-card relative grid gap-4 overflow-hidden rounded-xl border p-4 pt-6 sm:grid-cols-[auto_1fr] sm:gap-x-6 sm:p-6 sm:pt-7"
+      >
         <div className="flex items-center gap-4 sm:contents">
           <Ring st={st} />
           <div className="flex min-w-0 flex-1 items-start gap-3 self-center sm:gap-5">
-          <div className="min-w-0 flex-1">
-            {p.isCurrent && (
-              <p className="text-show mb-1 flex items-center gap-1 text-xs font-bold tracking-wider uppercase">
-                <Play className="size-3 fill-current" aria-hidden /> Now watching
+            <div className="min-w-0 flex-1">
+              {p.isCurrent && (
+                <p className="text-show-ink mb-1 flex items-center gap-1 text-xs font-bold tracking-wider uppercase">
+                  <Play className="size-3 fill-current" aria-hidden /> Now watching
+                </p>
+              )}
+              <h2 className="text-show-ink text-3xl leading-tight font-bold text-balance break-words sm:text-4xl">{show.title}</h2>
+              <p className="text-muted-foreground mt-1 text-sm tabular-nums">
+                {st.watched} of {st.total} episodes · {st.done} of {show.seasons.length} seasons done
+                {left && st.watched ? ` · ${left} to go` : ''}
               </p>
-            )}
-            <h2 className="text-show text-3xl leading-tight font-bold text-balance break-words sm:text-4xl">{show.title}</h2>
-            <p className="text-muted-foreground mt-1 text-sm tabular-nums">
-              {st.watched} of {st.total} episodes · {st.done} of {show.seasons.length} seasons done
-              {left && st.watched ? ` · ${left} to go` : ''}
-            </p>
-          </div>
-          <Poster src={showPoster(show.poster)} title={show.title} size="lg" />
+            </div>
+            <Poster src={showPoster(show.poster)} title={show.title} size="lg" />
           </div>
         </div>
 
@@ -92,7 +98,7 @@ export function ShowView(p: ShowViewProps) {
             </>
           ) : (
             <div className="min-w-0 flex-1">
-              <p className="font-heading text-show text-xl font-bold">You finished the whole show!</p>
+              <p className="font-heading text-show-ink text-xl font-bold">You finished the whole show!</p>
               {p.nextChoices.length > 0 && (
                 <div className="mt-2 flex flex-col gap-2">
                   <p className="text-muted-foreground text-sm">What's next?</p>
@@ -123,6 +129,8 @@ export function ShowView(p: ShowViewProps) {
         )}
       </section>
 
+      {p.extra}
+
       <PlanCard cs={cs} st={st} actions={p.plan} />
 
       <section aria-label="Seasons" className="flex flex-col gap-2.5">
@@ -133,12 +141,7 @@ export function ShowView(p: ShowViewProps) {
           const complete = per.n > 0 && per.w === per.n;
           return (
             <div key={si} className="cl-card bg-card shadow-card overflow-hidden rounded-xl border">
-              <button
-                type="button"
-                className="grid min-h-14 w-full grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 px-4 py-3 text-left"
-                aria-expanded={open}
-                onClick={() => p.onToggleSeason(si)}
-              >
+              <button type="button" className="grid min-h-14 w-full grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 px-4 py-3 text-left" aria-expanded={open} onClick={() => p.onToggleSeason(si)}>
                 <span className="flex items-center gap-2 font-bold">
                   <ChevronRight className={cn('text-muted-foreground size-4 transition-transform', open && 'rotate-90')} aria-hidden />
                   {seasonLabel(show, si)}
@@ -196,33 +199,18 @@ export function ShowView(p: ShowViewProps) {
               <Pencil /> Edit episodes
             </Button>
           )}
-          {p.isOwner && (
-            <TapAgain className="ml-auto" label={`Remove from couch`} armedLabel={`Tap again to remove ${show.title}`} onConfirm={p.onRemove} />
-          )}
+          {p.isOwner && <TapAgain className="ml-auto" label={`Remove from couch`} armedLabel={`Tap again to remove ${show.title}`} onConfirm={p.onRemove} />}
         </div>
-        {colors && <ColorPicker value={cs.color} onChange={(c) => { p.onColor(c); setColors(false); }} />}
+        {colors && (
+          <ColorPicker
+            value={cs.color}
+            onChange={(c) => {
+              p.onColor(c);
+              setColors(false);
+            }}
+          />
+        )}
       </div>
-    </div>
-  );
-}
-
-export function ColorPicker({ value, onChange }: { value: string; onChange: (c: string) => void }) {
-  return (
-    <div role="radiogroup" aria-label="Show color" className="flex flex-wrap gap-2.5">
-      {PALETTE.map((c, i) => (
-        <button
-          key={c.c}
-          type="button"
-          role="radio"
-          aria-checked={value === c.c}
-          aria-label={`Color ${i + 1}`}
-          onClick={() => onChange(c.c)}
-          className="grid size-11 place-items-center rounded-full border-[3px] border-transparent aria-checked:border-current"
-          style={{ background: c.c, color: c.on }}
-        >
-          {value === c.c && <Check className="size-5" strokeWidth={3} />}
-        </button>
-      ))}
     </div>
   );
 }

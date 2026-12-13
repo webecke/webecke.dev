@@ -3,15 +3,16 @@
  * already, episode titles and all). If it isn't there, look it up on TVmaze and add it in
  * one tap, or type it in.
  */
-import { Alert, AlertDescription, Button, Input, Label, Textarea } from '@webecke/ui';
+import { Alert, AlertDescription, Button, cn, Input, Label, Textarea } from '@webecke/ui';
 import { Check, Globe, LoaderCircle, Plus, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { WebShow } from '../../shared/tvmaze';
 import { PALETTE, type ShowSummary } from '../../shared/types';
 import { api } from '../api';
 import type { Actions } from '../lib/useCouchLog';
-import { Poster, showPoster } from './Poster';
-import { ColorPicker } from './ShowView';
+import { largeShowPoster, showPoster } from './Poster';
+import { ColorPicker } from './ColorPicker';
+import { PosterZoom } from './PosterZoom';
 import { ShowEditor } from './ShowEditor';
 import { WebResults } from './WebResults';
 
@@ -23,6 +24,7 @@ export function AddShow({
   onAdded,
   onCancel,
   toast,
+  queued = false,
 }: {
   first: boolean;
   onCouch: Set<string>;
@@ -31,6 +33,8 @@ export function AddShow({
   onAdded: (showId: string) => void;
   onCancel?: () => void;
   toast: (m: string) => void;
+  /** Put it on the couch's watchlist instead of starting it */
+  queued?: boolean;
 }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState<ShowSummary[] | null>(null);
@@ -61,10 +65,10 @@ export function AddShow({
 
   async function add(s: { id: string; title: string }) {
     setAdding(s.id);
-    const ok = await actions.addShow(s.id, color);
+    const ok = await actions.addShow(s.id, color, queued);
     setAdding(null);
     if (ok) {
-      toast(`${s.title} added. Happy watching!`);
+      toast(queued ? `${s.title} is on the watchlist` : `${s.title} added. Happy watching!`);
       onAdded(s.id);
     }
   }
@@ -75,8 +79,8 @@ export function AddShow({
     setAddingWeb(w.tvmazeId);
     try {
       const showId = w.showId ?? (await api<{ show: ShowSummary }>(`/api/web/shows/${w.tvmazeId}`, { method: 'POST' })).show.id;
-      if (await actions.addShow(showId, color)) {
-        toast(`${w.title} added, episode titles and all. Happy watching!`);
+      if (await actions.addShow(showId, color, queued)) {
+        toast(queued ? `${w.title} is on the watchlist, episode titles and all` : `${w.title} added, episode titles and all. Happy watching!`);
         onAdded(showId);
       }
     } catch (e) {
@@ -87,23 +91,20 @@ export function AddShow({
   }
 
   if (creating) {
-    return (
-      <ShowEditor
-        initialTitle={q.trim()}
-        onCancel={() => setCreating(false)}
-        onSaved={(show) => add(show)}
-        onUseExisting={(s) => add(s)}
-      />
-    );
+    return <ShowEditor initialTitle={q.trim()} onCancel={() => setCreating(false)} onSaved={(show) => add(show)} onUseExisting={(s) => add(s)} />;
   }
   if (importing) return <ImportBackup actions={actions} toast={toast} onDone={() => setImporting(false)} />;
 
   return (
     <section className="cl-card bg-card shadow-card flex flex-col gap-4 rounded-xl border p-4 sm:p-6">
       <div className="flex flex-col gap-1">
-        <h2 className="text-2xl font-bold">{first ? 'Start your first show' : 'Add a show'}</h2>
+        <h2 className="text-2xl font-bold">{queued ? 'Add a show to the watchlist' : first ? 'Start your first show' : 'Add a show'}</h2>
         <p className="text-muted-foreground">
-          {first ? "Nothing's on this couch yet. Find a show, add it, then tap episodes as you watch them." : 'Find it in the catalog everyone shares, or add it if no one has yet.'}
+          {queued
+            ? 'It waits on the watchlist until you start it.'
+            : first
+              ? "Nothing's on this couch yet. Find a show, add it, then tap episodes as you watch them."
+              : 'Find it in the catalog everyone shares, or add it if no one has yet.'}
         </p>
       </div>
       <div className="flex flex-col gap-2">
@@ -136,24 +137,35 @@ export function AddShow({
             <ul className="flex flex-col gap-2">
               {results.map((s) => {
                 const here = onCouch.has(s.id);
+                const detail = [s.year, `${s.seasonCount} season${s.seasonCount === 1 ? '' : 's'}`, `${s.episodeCount} episodes`].filter(Boolean).join(' · ');
+                // The row's button, also under the big poster (full width there, closing it first).
+                const button = (big: boolean, close?: () => void) =>
+                  here ? (
+                    <span className={cn('text-muted-foreground flex items-center gap-1 px-2 text-sm', big && 'min-h-11 justify-center')}>
+                      <Check className="size-4" /> On this couch
+                    </span>
+                  ) : (
+                    <Button
+                      variant={big ? 'default' : 'outline'}
+                      className={cn(big && 'w-full')}
+                      onClick={() => {
+                        close?.();
+                        add(s);
+                      }}
+                      disabled={adding !== null}
+                      aria-label={`Add ${s.title}${s.year ? ` (${s.year})` : ''}`}
+                    >
+                      {adding === s.id ? <LoaderCircle className="animate-spin" /> : <Plus />} Add
+                    </Button>
+                  );
                 return (
                   <li key={s.id} className="flex items-center gap-3 rounded-lg border p-2">
-                    <Poster src={showPoster(s.poster)} title={s.title} />
+                    <PosterZoom src={showPoster(s.poster)} large={largeShowPoster(s.poster)} title={s.title} detail={detail} action={(close) => button(true, close)} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold">{s.title}</p>
-                      <p className="text-muted-foreground text-sm tabular-nums">
-                        {[s.year, `${s.seasonCount} season${s.seasonCount === 1 ? '' : 's'}`, `${s.episodeCount} episodes`].filter(Boolean).join(' · ')}
-                      </p>
+                      <p className="text-muted-foreground text-sm tabular-nums">{detail}</p>
                     </div>
-                    {here ? (
-                      <span className="text-muted-foreground flex items-center gap-1 px-2 text-sm">
-                        <Check className="size-4" /> On this couch
-                      </span>
-                    ) : (
-                      <Button variant="outline" onClick={() => add(s)} disabled={adding !== null} aria-label={`Add ${s.title}${s.year ? ` (${s.year})` : ''}`}>
-                        {adding === s.id ? <LoaderCircle className="animate-spin" /> : <Plus />} Add
-                      </Button>
-                    )}
+                    {button(false)}
                   </li>
                 );
               })}
@@ -187,9 +199,11 @@ export function AddShow({
             </Button>
           )}
         </div>
-        <button type="button" className="text-muted-foreground min-h-11 self-start text-sm underline underline-offset-4" onClick={() => setImporting(true)}>
-          Moving from the first Couch Log? Bring over a backup
-        </button>
+        {!queued && (
+          <button type="button" className="text-muted-foreground min-h-11 self-start text-sm underline underline-offset-4" onClick={() => setImporting(true)}>
+            Moving from the first Couch Log? Bring over a backup
+          </button>
+        )}
       </div>
     </section>
   );

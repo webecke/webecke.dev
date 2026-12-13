@@ -1,0 +1,72 @@
+/// <reference types="node" />
+// The database migrations, run in order on SQLite as D1 would.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { describe, expect, it } from 'vitest';
+
+const sql = (name: string) => readFileSync(join(import.meta.dirname, '..', 'migrations', name), 'utf8');
+
+describe('0002: super penguin times', () => {
+  it('keeps every time already there, as a run without super penguin', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(sql('0001_floes_leaderboards.sql'));
+    db.prepare('insert into floes_times (user_id, round, seconds, solved_at) values (?, ?, ?, ?)').run('dev:ann@example.com', 'level:1', 30, '2026-12-13T10:00:00Z');
+    db.prepare('insert into floes_times (user_id, round, seconds, solved_at) values (?, ?, ?, ?)').run('dev:ben@example.com', 'daily:2026-12-13', 99, '2026-12-13T11:00:00Z');
+    db.exec(sql('0002_floes_super_penguin_times.sql'));
+    expect(db.prepare('select user_id, round, super, seconds, solved_at from floes_times order by user_id').all()).toEqual([
+      { user_id: 'dev:ann@example.com', round: 'level:1', super: 0, seconds: 30, solved_at: '2026-12-13T10:00:00Z' },
+      { user_id: 'dev:ben@example.com', round: 'daily:2026-12-13', super: 0, seconds: 99, solved_at: '2026-12-13T11:00:00Z' },
+    ]);
+    // One time with and one without super penguin per person and round, no more.
+    db.prepare('insert into floes_times (user_id, round, super, seconds, solved_at) values (?, ?, 1, ?, ?)').run('dev:ann@example.com', 'level:1', 10, 'x');
+    expect(() => db.prepare('insert into floes_times (user_id, round, super, seconds, solved_at) values (?, ?, 1, ?, ?)').run('dev:ann@example.com', 'level:1', 9, 'y')).toThrow();
+    expect(() => db.prepare('insert into floes_times (user_id, round, super, seconds, solved_at) values (?, ?, 2, ?, ?)').run('dev:cat@example.com', 'level:1', 9, 'y')).toThrow();
+  });
+});
+
+describe('0003: the game is Waddle now', () => {
+  it('renames the tables and their indexes, keeping every row', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(sql('0001_floes_leaderboards.sql'));
+    db.exec(sql('0002_floes_super_penguin_times.sql'));
+    db.prepare('insert into floes_progress (user_id, solved, reached_at) values (?, ?, ?)').run('dev:ann@example.com', 41, '2026-12-13T10:00:00Z');
+    db.prepare('insert into floes_times (user_id, round, super, seconds, solved_at) values (?, ?, ?, ?, ?)').run('dev:ann@example.com', 'level:1', 1, 30, '2026-12-13T10:00:00Z');
+    db.exec(sql('0003_rename_floes_to_waddle.sql'));
+    expect(db.prepare('select user_id, solved, reached_at from waddle_progress').all()).toEqual([{ user_id: 'dev:ann@example.com', solved: 41, reached_at: '2026-12-13T10:00:00Z' }]);
+    expect(db.prepare('select user_id, round, super, seconds, solved_at from waddle_times').all()).toEqual([
+      { user_id: 'dev:ann@example.com', round: 'level:1', super: 1, seconds: 30, solved_at: '2026-12-13T10:00:00Z' },
+    ]);
+    const objects = db.prepare("select type, name from sqlite_master where name not like 'sqlite_%' order by name").all();
+    expect(objects).toEqual([
+      { type: 'table', name: 'waddle_progress' },
+      { type: 'index', name: 'waddle_progress_rank' },
+      { type: 'table', name: 'waddle_times' },
+      { type: 'index', name: 'waddle_times_rank' },
+    ]);
+    // The rules came along: still one time per person, round and kind of run.
+    expect(() => db.prepare('insert into waddle_times (user_id, round, super, seconds, solved_at) values (?, ?, 1, ?, ?)').run('dev:ann@example.com', 'level:1', 9, 'y')).toThrow();
+  });
+});
+
+describe('0004: first solves', () => {
+  it('keeps every time already there as a 3-lives run without a hint, its lives and when it was played not known', () => {
+    const db = new DatabaseSync(':memory:');
+    for (const f of ['0001_floes_leaderboards.sql', '0002_floes_super_penguin_times.sql', '0003_rename_floes_to_waddle.sql']) db.exec(sql(f));
+    db.prepare('insert into waddle_times (user_id, round, super, seconds, solved_at) values (?, ?, ?, ?, ?)').run('dev:ann@example.com', 'level:1', 1, 30, '2026-12-13T10:00:00Z');
+    db.exec(sql('0004_first_solves.sql'));
+    expect(db.prepare('select user_id, round, super, seconds, solved_at, mode, hinted, played_at, lives from waddle_times').all()).toEqual([
+      { user_id: 'dev:ann@example.com', round: 'level:1', super: 1, seconds: 30, solved_at: '2026-12-13T10:00:00Z', mode: 'lives', hinted: 0, played_at: null, lives: null },
+    ]);
+    // Only the two modes, and hinted is yes or no.
+    const insert = db.prepare('insert into waddle_times (user_id, round, super, seconds, solved_at, mode, hinted) values (?, ?, 0, 9, ?, ?, ?)');
+    expect(() => insert.run('dev:ben@example.com', 'level:1', 'x', 'easy', 0)).toThrow();
+    expect(() => insert.run('dev:ben@example.com', 'level:1', 'x', 'relaxed', 2)).toThrow();
+    insert.run('dev:ben@example.com', 'level:1', 'x', 'relaxed', 1);
+    // Lives left: one to three, or not known.
+    const withLives = db.prepare("insert into waddle_times (user_id, round, super, seconds, solved_at, lives) values (?, 'level:2', 0, 9, 'x', ?)");
+    expect(() => withLives.run('dev:cat@example.com', 0)).toThrow();
+    expect(() => withLives.run('dev:cat@example.com', 4)).toThrow();
+    withLives.run('dev:cat@example.com', 2);
+  });
+});
