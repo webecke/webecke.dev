@@ -17,6 +17,7 @@ import { PALETTE, type CouchShow, type Member, type Show } from '../shared/types
 import { AddMovie } from './components/AddMovie';
 import { AddShow } from './components/AddShow';
 import { CouchBar, CouchDialog } from './components/CouchBar';
+import { FindCouchesDialog, GroupCouches } from './components/FindCouches';
 import { Credits } from './components/Credits';
 import { Header, TvLogo } from './components/Header';
 import { PosterShelf } from './components/PosterShelf';
@@ -30,6 +31,7 @@ import { MovieView } from './components/MovieView';
 import { confetti, ToastProvider, useToast } from './lib/feedback';
 import { myEpisodeStars } from './lib/ratings';
 import { useCouchLog } from './lib/useCouchLog';
+import { useFoundCouches } from './lib/useFoundCouches';
 import { useMembers } from './lib/useMembers';
 import { useTheme } from './lib/useTheme';
 
@@ -68,7 +70,7 @@ function Landing() {
       <Button size="lg" onClick={() => login()}>
         <LogIn /> Sign in with Google
       </Button>
-      <p className="text-muted-foreground text-sm">Free, with a webecke.dev account. Your couches are private unless you open them to your groups.</p>
+      <p className="text-muted-foreground text-sm">Free, with a webecke.dev account. People in your groups can ask to join your couches, and you say who gets in.</p>
     </section>
   );
 }
@@ -99,6 +101,13 @@ function CouchLog({ user }: { user: WebeckeUser }) {
   const [stored, setView] = useState<View>({ kind: 'home' });
   const [homeTab, setHomeTab] = useState<HomeTab>('stats');
   const [peopleOpen, setPeopleOpen] = useState(false);
+  const found = useFoundCouches(actions, toast);
+  const [findOpen, setFindOpen] = useState(false);
+  const openFind = () => {
+    found.reload();
+    found.markSeen();
+    setFindOpen(true);
+  };
   const [lastAction, setLastAction] = useState<(Ep & { showId: string }) | null>(null);
   const [openSeasons, setOpenSeasons] = useState<Record<string, Set<number>>>({});
   // The episode just marked, to offer its rating at the bottom of the screen.
@@ -375,12 +384,16 @@ function CouchLog({ user }: { user: WebeckeUser }) {
           setCouchId(id);
           setView({ kind: 'home' });
         }}
+        newCouches={found.unseen}
+        onFind={openFind}
       />
       {shelf}
+      {view.kind === 'home' && <GroupCouches found={found} onSeeAll={openFind} />}
       {body}
       <Credits />
       {ratePrompt}
       <CouchDialog open={peopleOpen} onClose={() => setPeopleOpen(false)} user={user} couch={couch} actions={actions} toast={toast} />
+      <FindCouchesDialog open={findOpen} onClose={() => setFindOpen(false)} found={found} />
     </>
   );
 }

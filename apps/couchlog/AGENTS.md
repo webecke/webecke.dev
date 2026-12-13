@@ -27,11 +27,20 @@ Watch Plan to finish by a date or at a pace.
   couch. Only the owner sees pending emails. Names and goats on the page come from
   `usePeople` (`src/lib/useMembers.ts`); `couch_members.name` is only a fallback.
 - **Finding couches through groups.** The owner picks who can find a couch (in the
-  people panel, `src/components/Sharing.tsx`): **Private** (only people on it; every
-  couch starts private), **Invite** (people in a webecke.dev group with the owner see it
-  and ask to join; the owner taps Let in or says no) or **Open** (they see it and join
-  in one tap). "Join a couch" in the same panel (`src/components/FindCouches.tsx`,
-  `GET /api/discover`) lists the couches you could join. The code is `worker/sharing.ts`:
+  people panel, `src/components/Sharing.tsx`): **Invite**, the default for every couch
+  (people in a webecke.dev group with the owner see it and ask to join; the owner taps
+  Let in or says no), **Open** (they see it and join in one tap) or **Private** (only
+  people on it). Migration 0010 moved every couch to invite; the Worker makes new ones
+  with `'invite'` (the column's own default is still `'private'`). Couches you could
+  join (`GET /api/discover`, `src/lib/useFoundCouches.ts`) show in two places
+  (`src/components/FindCouches.tsx`):
+  - **"Couches in your groups"**, a row of cards on the home and on an empty couch's
+    screen, whenever there are any.
+  - **The sofa button** in the couch bar, which opens the full list. Its yellow count is
+    couches you haven't seen in that list yet, remembered on this device
+    (`couchlog.seenCouches` in `localStorage`).
+
+  The code is `worker/sharing.ts`:
   - The Worker learns someone's groups only from their own requests, so `/api/me` saves
     each person's groups in `person_groups`. A couch shows up when the owner's saved
     groups share one with the finder's groups on this request. If the owner leaves a
