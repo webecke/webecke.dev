@@ -11,7 +11,6 @@ changing platform code.
 | Folder | What it is | How careful |
 | --- | --- | --- |
 | `apps/<slug>/` | One family app each, served at `<slug>.webecke.dev` | Vibecode freely, within the app rules below |
-| `apps/wedding/` | wedding.webecke.dev: guests' mailing addresses | Live with real guest data; change only when asked |
 | `apps/_template/` | What `npm run new-app` copies; never deployed | **Platform: careful**: every new app starts here |
 | `packages/sdk/` | `@webecke/sdk`: who's signed in, for apps | **Platform: careful** |
 | `packages/ui/` | `@webecke/ui`: the shared look (components, sizes, fonts, default colors) | **Platform: careful**: every app and Account use it |
@@ -69,6 +68,9 @@ This code keeps family data private. Write it carefully:
 - **Update the spec** (`docs/platform-spec.md`) and the folder's README when behavior
   changes.
 - **Keep the gate small and change it rarely.** Every app depends on it.
+- **Apps are live, many with real family data.** If a platform change needs edits inside
+  `apps/`, keep them to the minimum, list every app touched in the pull request, and ask
+  the owner before changing an app that holds people's data.
 - **The security model.** These are the rules to know before changing anything:
   - Only Account holds the signing key.
   - Apps have no public URL of their own; the gate is the only way in.
