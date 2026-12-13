@@ -334,6 +334,7 @@ body {
   --board-edge: #5c3a21;
   --sq-last: rgb(233 185 73 / 0.45);
   --sq-selected: rgb(20 85 30 / 0.45);
+  --sq-premove: rgb(40 90 200 / 0.45);
 }
 [aria-label="Chess board"] {
   container-type: inline-size;

@@ -50,6 +50,11 @@ a clock, or no clock), share its link (`/chess/g/<id>`), and someone signed in j
 Anyone can watch. The page asks for the latest every 2 seconds while a game is on. Its
 games live in this app's database (`chess_games`), and every move is checked on the
 server with chess.js (`worker/chess.ts`).
+Right after moving, a player can **take it back** until the other player moves: their
+clock runs again from when they moved, less the increment, and the other side gets back
+the time that ran meanwhile. While the other player thinks, a player can line up one
+**premove** (`src/games/chess/premove.ts`): it's kept on the page only, and played as
+soon as the other move arrives if it's legal then, or dropped if not.
 
 Waddles has **leaderboards**, called **leader birds** on the page, for anyone signed in:
 fastest on each level, fastest on each day's puzzle, and the highest level each person
@@ -90,7 +95,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
 | `worker/index.ts` | The Worker: `/api/chess/*` to `worker/chess.ts`, `/api/birdle/*` to `worker/birdle.ts`, other `/api/*` to `worker/api.ts`, the page for the rest, with security headers |
 | `worker/birdle.ts` | Birdle's leader-bird API under `/api/birdle/`: `POST results` (checks the guesses) and `GET boards/<daily:day or wins>` |
-| `worker/chess.ts` | Chess's API under `/api/chess/`: the lobby, a game, and start, join, move, resign and cancel |
+| `worker/chess.ts` | Chess's API under `/api/chess/`: the lobby, a game, and start, join, move, undo, resign and cancel |
 | `worker/api.ts` | Waddles' leaderboard API under `/api/waddle/` (`?without=super` leaves out super penguin runs) |
 | `shared/waddle.ts` | Waddles' rules, solver, puzzle maker, hints, lives and super penguin (no React) |
 | `shared/birdle.ts` | Birdle's rules: clues for a guess (doubled letters included), the day's word, sharing (no React, no word lists) |

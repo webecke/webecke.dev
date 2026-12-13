@@ -1,7 +1,8 @@
 // Chess (worker/chess.ts): the Worker through its real entry (webeckeApp), with the real migrations on SQLite.
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
-import type { Game, Lobby } from '../shared/chess';
+import { START_FEN, type Game, type Lobby } from '../shared/chess';
+import { isLegal, premoveTargets, premoveUci } from '../src/games/chess/premove';
 import worker from '../worker/index';
 import type { Env } from '../worker/env';
 import { testDb } from './d1';
@@ -63,9 +64,9 @@ describe('the page', () => {
 });
 
 describe('starting and joining', () => {
-  it('needs someone signed in to start, join, move or resign', async () => {
+  it('needs someone signed in to start, join, move, undo or resign', async () => {
     const { body } = await post('/api/chess/games', SAM, { color: 'w' });
-    for (const path of ['/api/chess/games', `/api/chess/games/${body.game.id}/join`, `/api/chess/games/${body.game.id}/move`, `/api/chess/games/${body.game.id}/resign`, `/api/chess/games/${body.game.id}/cancel`]) {
+    for (const path of ['/api/chess/games', `/api/chess/games/${body.game.id}/join`, `/api/chess/games/${body.game.id}/move`, `/api/chess/games/${body.game.id}/undo`, `/api/chess/games/${body.game.id}/resign`, `/api/chess/games/${body.game.id}/cancel`]) {
       const res = await post(path, NOBODY, { color: 'w', move: 'e2e4', ply: 0 });
       expect(res.status, path).toBe(401);
     }
@@ -218,6 +219,114 @@ describe('playing', () => {
     expect(((await call('/api/chess/games', JO)).body as Lobby).live.map((g) => g.id)).toEqual([game.id]);
     await post(`/api/chess/games/${game.id}/resign`, SAM);
     expect(((await call('/api/chess/games', JO)).body as Lobby).live).toEqual([]);
+  });
+});
+
+describe('taking a move back', () => {
+  const undo = (g: Game, who: string, ply = g.ply) => post(`/api/chess/games/${g.id}/undo`, who, { ply });
+
+  it('lets a player take back their move until the other player moves', async () => {
+    const game = await play(await startGame(), ['e2e4', 'e7e5', 'g1f3']);
+    const res = await undo(game, SAM);
+    expect(res.status).toBe(200);
+    expect(res.body.game).toMatchObject({ ply: 2, moves: ['e2e4', 'e7e5'], turn: 'w', status: 'active' });
+    // And then play something else.
+    const again = await play(res.body.game, ['d2d4']);
+    expect(again.moves).toEqual(['e2e4', 'e7e5', 'd2d4']);
+  });
+
+  it('takes back white’s first move, back to the start', async () => {
+    const res = await undo(await play(await startGame(), ['e2e4']), SAM);
+    expect(res.body.game).toMatchObject({ ply: 0, moves: [], turn: 'w' });
+    expect(res.body.game.fen).toBe(START_FEN);
+  });
+
+  it('won’t take back a move once the other player answered', async () => {
+    const game = await play(await startGame(), ['e2e4', 'e7e5']);
+    const res = await undo(game, SAM);
+    expect(res.status).toBe(409);
+    expect(res.body.game.ply).toBe(2);
+  });
+
+  it('won’t take back the other player’s move, or one on an old board', async () => {
+    const game = await play(await startGame(), ['e2e4']);
+    expect((await undo(game, ALEX)).status).toBe(409);
+    expect((await undo(game, SAM, 0)).status).toBe(409);
+    expect((await undo(game, JO)).status).toBe(403);
+    expect((await undo(game, NOBODY)).status).toBe(401);
+    expect((await call(`/api/chess/games/${game.id}`, NOBODY)).body.game.ply).toBe(1);
+  });
+
+  it('lands only one of a take-back and the answer sent at once', async () => {
+    const game = await play(await startGame(), ['e2e4']);
+    const [back, answer] = await Promise.all([undo(game, SAM), post(`/api/chess/games/${game.id}/move`, ALEX, { move: 'e7e5', ply: 1 })]);
+    expect([back.status, answer.status].sort()).toEqual([200, 409]);
+  });
+
+  it('can’t take back a move that ended the game', async () => {
+    const game = await play(await startGame(), ['f2f3', 'e7e5', 'g2g4', 'd8h4']);
+    expect(game.status).toBe('finished');
+    expect((await undo(game, ALEX)).status).toBe(409);
+  });
+
+  it('gives the clocks back: the mover’s runs again from their move, less the increment; the other side loses nothing', async () => {
+    const made = await post('/api/chess/games', SAM, { color: 'w', minutes: 5, increment: 2 });
+    const game = await play((await post(`/api/chess/games/${made.body.game.id}/join`, ALEX)).body.game, ['e2e4', 'e7e5']);
+    // White thought 30 seconds, then moved (earning 2).
+    db.raw.exec(`update chess_games set clock_since = '${new Date(Date.now() - 30_000).toISOString()}' where id = '${game.id}'`);
+    const moved = (await post(`/api/chess/games/${game.id}/move`, SAM, { move: 'g1f3', ply: 2 })).body.game as Game;
+    const whiteAfterMove = moved.clock!.white;
+    // Black's clock ran 10 seconds before white took it back.
+    db.raw.exec(`update chess_games set clock_since = '${new Date(Date.now() - 10_000).toISOString()}' where id = '${game.id}'`);
+    const res = await undo(moved, SAM);
+    expect(res.status).toBe(200);
+    const clock = res.body.game.clock;
+    expect(clock.running).toBe('w');
+    // Black gets back every millisecond since white's move (the move's answer had already ticked a few off).
+    expect(clock.black).toBeGreaterThanOrEqual(moved.clock!.black);
+    expect(clock.black).toBeLessThan(moved.clock!.black + 1_000);
+    // Back to before the increment, and the 10 seconds since count as white's.
+    expect(clock.white).toBeGreaterThan(whiteAfterMove - 2_000 - 11_000);
+    expect(clock.white).toBeLessThanOrEqual(whiteAfterMove - 2_000 - 10_000);
+  });
+
+  it('stops the clocks when white’s first move is taken back', async () => {
+    const made = await post('/api/chess/games', SAM, { color: 'w', minutes: 5, increment: 2 });
+    const game = await play((await post(`/api/chess/games/${made.body.game.id}/join`, ALEX)).body.game, ['e2e4']);
+    const res = await undo(game, SAM);
+    expect(res.body.game.clock).toEqual({ minutes: 5, increment: 2, white: 300_000, black: 300_000, running: null });
+  });
+});
+
+describe('premoves', () => {
+  const sorted = (l: string[]) => [...l].sort();
+
+  it('offers every square along a piece’s lines, ignoring what’s in the way', () => {
+    // The rook on a1 at the start is boxed in, but could premove up the file or along the rank.
+    expect(sorted(premoveTargets(START_FEN, 'a1', 'w'))).toEqual(sorted(['a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'b1', 'c1', 'd1', 'e1', 'f1', 'g1', 'h1']));
+    expect(premoveTargets(START_FEN, 'g1', 'w').sort()).toEqual(['e2', 'f3', 'h3']);
+  });
+
+  it('offers pawn steps and captures, and castling', () => {
+    expect(sorted(premoveTargets(START_FEN, 'e2', 'w'))).toEqual(['d3', 'e3', 'e4', 'f3']);
+    expect(sorted(premoveTargets(START_FEN, 'e7', 'b'))).toEqual(['d6', 'e5', 'e6', 'f6']);
+    expect(premoveTargets(START_FEN, 'e1', 'w')).toEqual(expect.arrayContaining(['g1', 'c1', 'd1', 'f1']));
+  });
+
+  it('offers nothing for the other side’s pieces or an empty square', () => {
+    expect(premoveTargets(START_FEN, 'e7', 'w')).toEqual([]);
+    expect(premoveTargets(START_FEN, 'e4', 'w')).toEqual([]);
+  });
+
+  it('makes a pawn reaching the end a queen', () => {
+    expect(premoveUci('8/4P3/8/8/8/8/8/k6K b - - 0 1', 'e7', 'e8')).toBe('e7e8q');
+    expect(premoveUci(START_FEN, 'e2', 'e4')).toBe('e2e4');
+  });
+
+  it('plays a premove only if it’s legal once the other player has moved', () => {
+    const afterE5 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
+    expect(isLegal(afterE5, 'g1f3')).toBe(true);
+    expect(isLegal(afterE5, 'e4e5')).toBe(false);
   });
 });
 

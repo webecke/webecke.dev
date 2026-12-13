@@ -4,16 +4,21 @@
  * every 2 seconds while the game is on, so the other player's moves show up by themselves.
  * With a clock, the side to move counts down here between answers; the server's time
  * is what counts, and it ends the game when a clock reaches zero.
+ *
+ * Right after moving, a player can take it back until the other player moves. While
+ * the other player thinks, a player can line up a premove, sent as soon as it's their
+ * turn if it's legal then (dropped if not).
  */
 import { useUser } from '@webecke/sdk/react';
 import { Alert, Avatar, Button, ButtonLink, cn } from '@webecke/ui';
 import { Chess } from 'chess.js';
-import { ArrowLeft, Check, Flag, LoaderCircle, LogIn, Share2, Timer, X } from 'lucide-react';
+import { ArrowLeft, Check, Flag, LoaderCircle, LogIn, Share2, Timer, Undo2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { timeControlLabel, type Clock, type Color, type Game, type Player } from '../../../shared/chess';
 import { ApiError, api, postJson } from './api';
 import { Board } from './Board';
 import { formatClock, linkTo, useNow, usePoll } from './hooks';
+import { isLegal } from './premove';
 
 export function GamePage({ id }: { id: string }) {
   const { user, loading: userLoading, login } = useUser();
@@ -22,6 +27,8 @@ export function GamePage({ id }: { id: string }) {
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  /** A move lined up for when it's this person's turn, in UCI. */
+  const [premove, setPremove] = useState<string | null>(null);
   // When the clock last came from the server (or from a move made here), to count down from.
   const [clockBase, setClockBase] = useState<{ clock: Clock | null; at: number }>({ clock: null, at: 0 });
   const clockNow = useNow(!!game?.clock?.running);
@@ -34,7 +41,9 @@ export function GamePage({ id }: { id: string }) {
       // Don't let a poll overwrite a move that's on its way.
       if (busy === 'move') return;
       return api<{ game: Game }>(`/api/chess/games/${id}`)
-        .then(({ game: g }) => setGame((old) => (old && old.ply > g.ply && old.status === g.status ? old : g)))
+        // An answer that left before a move made here shows the board without it: keep the
+        // move. A take-back also lowers the ply, but it's newer than what's shown.
+        .then(({ game: g }) => setGame((old) => (old && old.ply > g.ply && old.status === g.status && g.updatedAt <= old.updatedAt ? old : g)))
         .catch((e: ApiError) => (e.status === 404 ? setMissing(true) : setError(e.message)));
     },
     2000,
@@ -62,6 +71,22 @@ export function GamePage({ id }: { id: string }) {
   useEffect(() => {
     if (flagged) refresh();
   }, [flagged, refresh]);
+
+  // When the other player's move arrives, play the premove if it's legal now; drop it if not.
+  useEffect(() => {
+    if (!premove || !game) return;
+    if (game.status !== 'active' || !game.you) return setPremove(null);
+    if (game.turn !== game.you || busy !== null || flagged) return;
+    setPremove(null);
+    if (isLegal(game.fen, premove)) move(premove);
+    // move() reads the game this render has; it's the one that just arrived.
+  }, [game, premove, busy, flagged]);
+
+  function undo() {
+    if (!game) return;
+    setPremove(null);
+    void act('undo', () => postJson(`/api/chess/games/${id}/undo`, { ply: game.ply }));
+  }
 
   function move(uci: string) {
     if (!game) return;
@@ -111,6 +136,8 @@ export function GamePage({ id }: { id: string }) {
   const bottom: Color = game.you ?? 'w';
   const top: Color = bottom === 'w' ? 'b' : 'w';
   const playing = game.status === 'active' && game.you !== null;
+  // Right after your move, until the other player answers, you can take it back.
+  const canUndo = playing && game.turn !== game.you && game.ply > 0;
   const timeLeft = (c: Color) => (clock ? clock[c === 'w' ? 'white' : 'black'] : null);
 
   return (
@@ -128,13 +155,33 @@ export function GamePage({ id }: { id: string }) {
       <PlayerBar player={top === 'w' ? game.white : game.black} color={top} game={game} timeLeft={timeLeft(top)} running={clock?.running === top} />
       {/* A little wider than the page on phones, so each square is at least 44px. */}
       <div className="-mx-2 sm:mx-0">
-        <Board fen={game.fen} orientation={bottom} canMove={playing && busy !== 'move' && !flagged ? game.you : null} lastMove={game.moves.at(-1)} onMove={move} />
+        <Board
+          fen={game.fen}
+          orientation={bottom}
+          // While your own move is on its way it's already the other side's turn here, so taps line up a premove.
+          canMove={playing && busy !== 'undo' && busy !== 'resign' && !flagged ? game.you : null}
+          lastMove={game.moves.at(-1)}
+          onMove={move}
+          premove={premove}
+          onPremove={setPremove}
+        />
       </div>
       <PlayerBar player={bottom === 'w' ? game.white : game.black} color={bottom} game={game} timeLeft={timeLeft(bottom)} running={clock?.running === bottom} />
 
       <p className="text-center text-xl font-bold" aria-live="polite">
         {statusText(game)}
       </p>
+
+      {premove && playing && (
+        <div className="flex items-center justify-between gap-3 rounded-lg border px-3 py-1">
+          <p className="text-sm">
+            Premove: <span className="font-mono font-semibold whitespace-nowrap">{premove.slice(0, 2)} → {premove.slice(2, 4)}</span>
+          </p>
+          <Button variant="ghost" aria-label="Cancel premove" onClick={() => setPremove(null)}>
+            <X /> Cancel
+          </Button>
+        </div>
+      )}
 
       {error && <Alert variant="destructive">{error}</Alert>}
 
@@ -169,15 +216,23 @@ export function GamePage({ id }: { id: string }) {
       )}
 
       {playing && (
-        <Button
-          variant="outline"
-          disabled={busy !== null}
-          onClick={() => {
-            if (window.confirm('Resign this game? Your opponent wins.')) void act('resign', () => postJson(`/api/chess/games/${id}/resign`));
-          }}
-        >
-          {busy === 'resign' ? <LoaderCircle className="animate-spin" /> : <Flag />} Resign
-        </Button>
+        <div className="flex gap-2">
+          {canUndo && (
+            <Button variant="outline" className="flex-1" disabled={busy !== null} onClick={undo}>
+              {busy === 'undo' ? <LoaderCircle className="animate-spin" /> : <Undo2 />} Take back
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            className="flex-1"
+            disabled={busy !== null}
+            onClick={() => {
+              if (window.confirm('Resign this game? Your opponent wins.')) void act('resign', () => postJson(`/api/chess/games/${id}/resign`));
+            }}
+          >
+            {busy === 'resign' ? <LoaderCircle className="animate-spin" /> : <Flag />} Resign
+          </Button>
+        </div>
       )}
 
       {(game.status === 'finished' || game.status === 'cancelled') && (

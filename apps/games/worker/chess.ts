@@ -6,6 +6,11 @@
  * each write is one conditional UPDATE (D1 has no transactions): a move lands only if
  * the game is still at the ply the player saw.
  *
+ * Undo: a player can take back their own last move until the other player moves (the
+ * same conditional UPDATE decides which lands first). Their clock picks up where it was
+ * when they moved, less the increment it earned; the other side gets back the time
+ * that ran while it was briefly their turn.
+ *
  * Clocks: the database keeps each side's time left as of `clock_since`; the side to move
  * has been using its own since then. A move stops the mover's clock (adding the
  * increment) and starts the other's. Nothing runs in the background, so a game whose
@@ -213,7 +218,7 @@ export async function handleChess(request: Request, env: Env, user: WebeckeUser 
     return json(lobby);
   }
 
-  const one = pathname.match(/^\/api\/chess\/games\/([0-9a-f-]{36})(?:\/(join|move|resign|cancel))?$/);
+  const one = pathname.match(/^\/api\/chess\/games\/([0-9a-f-]{36})(?:\/(join|move|undo|resign|cancel))?$/);
 
   // One game: open to everyone, so people can watch.
   if (one && !one[2] && method === 'GET') {
@@ -299,6 +304,41 @@ export async function handleChess(request: Request, env: Env, user: WebeckeUser 
       .run();
     if (!res.meta.changes) return fail('This game already ended.', 409);
     return json({ game: toGame((await getRow(env, id))!, user) });
+  }
+
+  if (action === 'undo') {
+    if (body.ply !== row.ply) return json({ error: 'The board changed. Here’s the latest.', game: toGame(row, user) }, 409);
+    const moves = row.moves ? row.moves.split(' ') : [];
+    // It's the other side's turn only right after this player moved, before they answer.
+    if (!moves.length || turnOf(row.fen) === me) return json({ error: 'Your opponent already moved, so you can’t take yours back.', game: toGame(row, user) }, 409);
+    const kept = moves.slice(0, -1).join(' ');
+    const chess = replay(kept);
+    const ply = row.ply - 1;
+    let [whiteMs, blackMs, since] = [row.white_ms, row.black_ms, row.clock_since];
+    if (row.clock_minutes !== null) {
+      // The stored times are as of the move (clock_since): the mover's included the
+      // increment, which only moves after white's first one earn. Keeping clock_since
+      // runs the mover's clock again from the moment they moved; the other side's
+      // stored time never had the seconds since then taken off it.
+      const bonus = row.ply >= 2 ? row.clock_increment * 1000 : 0;
+      if (me === 'w') whiteMs = Math.max(0, (whiteMs ?? 0) - bonus);
+      else blackMs = Math.max(0, (blackMs ?? 0) - bonus);
+      // No clock runs before white's first move.
+      if (ply === 0) since = null;
+    }
+    const res = await env.DB.prepare(
+      `update chess_games set moves = ?, fen = ?, ply = ?, white_ms = ?, black_ms = ?, clock_since = ?, updated_at = ?
+       where id = ? and ply = ? and status = 'active'`,
+    )
+      .bind(kept, chess.fen(), ply, whiteMs, blackMs, since, stamp, id, row.ply)
+      .run();
+    if (!res.meta.changes) {
+      const latest = await getRow(env, id);
+      return json({ error: 'Your opponent already moved, so you can’t take yours back.', game: latest && toGame(latest, user) }, 409);
+    }
+    // The mover's clock may have run out while they thought about taking it back.
+    const after = await settleClock(env, (await getRow(env, id))!, now.getTime());
+    return json({ game: toGame(after, user, now.getTime()) });
   }
 
   // action === 'move'
