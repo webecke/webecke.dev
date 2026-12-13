@@ -5,9 +5,10 @@
 import schema from '../migrations/0001_schema.sql?raw';
 import season2026 from '../migrations/0002_season_2026.sql?raw';
 import teamDetails from '../migrations/0003_team_details.sql?raw';
+import moreBowls from '../migrations/0004_more_bowls.sql?raw';
 
 /** Every migration, in order. Add new ones here too. */
-const MIGRATIONS = [schema, season2026, teamDetails];
+const MIGRATIONS = [schema, season2026, teamDetails, moreBowls];
 
 // node:sqlite has no types in this project's (Workers) setup.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
