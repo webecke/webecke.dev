@@ -122,17 +122,20 @@ export default defineConfig({ plugins: [react(), tailwindcss(), webeckeIcons()] 
 - No service worker: phones don't need one to add the app to the home screen, and one
   that caches pages could show private pages to the next person on a shared phone.
 
-## Phones first
+## Phones first, good on desktop too
 
 Sizes are set for phones and for people of every age: 16px text (iOS zooms into smaller
 fields), 44px buttons and fields (`sm` is 36px, `lg` 52px), 20px checkboxes, cards that
 tighten their padding on small screens, and tables that scroll sideways in their own
-box. Keep it that way when changing anything here.
+box. On wide screens, `Container` keeps text to a readable 672px (`wide`: 1024px for
+lists and dashboards), `Dialog` becomes a centered card, and every component works with
+a mouse and keyboard, with a visible focus ring. Keep it that way when changing anything
+here.
 
 ## Changing it
 
-- Every app and Account change with it. Look at an app and Account at phone width, in
-  light and dark mode, before merging.
+- Every app and Account change with it. Look at an app and Account at phone width and
+  desktop width, in light and dark mode, before merging.
 - Components every app would want go here; one-off components stay in the app.
 - `npm test -w @webecke/ui` checks the sizes, the color tokens, and that the stylesheet
   builds the way apps use it.

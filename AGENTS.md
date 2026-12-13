@@ -192,21 +192,42 @@ breaks one:
   - Put a fake user in `.dev.vars` as `WEBECKE_DEV_USER`; see the SDK README.
   - Never put `WEBECKE_*` settings in wrangler config.
 
-## Phones first
+## Phones first, good on desktop too
 
-Most people open these apps on a phone. Everything, apps and Account alike, must work
-really well on one:
+Most people open these apps on a phone, so design there first. But some open them on a
+laptop, and a phone layout stretched across a wide screen isn't good enough. Everything,
+apps and Account alike, must work really well on both.
 
-- Design for a 375px-wide screen first, then widen with `sm:` and up. Check every
-  screen at phone width (and in dark mode) before calling it done.
+**On a phone:**
+
+- Design for a 375px-wide screen first, then widen with `sm:` and up.
 - Tap targets are at least 44px; field text is at least 16px, or iOS zooms in. The
   shared components already are.
-- Nothing that only works on hover; icon-only buttons get an `aria-label`.
 - No sideways scrolling of the page; wide tables scroll inside their own box.
 - Use the phone's own controls: `type="date"`, `inputMode`, native `<select>`.
 - Keep content clear of the notch and home bar (`viewport-fit=cover` and
   `env(safe-area-inset-*)`, as the template does).
+
+**On a desktop:**
+
+- Use the room on purpose. Text and forms stay readable width (`Container`, 672px);
+  lists, boards and dashboards use `<Container wide>` (1024px) and add columns or put
+  things side by side with `md:` and `lg:`. No single column of cards floating in a sea
+  of empty space, and no text lines running the full width of the screen.
+- Everything works with a mouse and a keyboard: Tab reaches every control in a sensible
+  order with a visible focus ring, Enter submits forms, Escape closes dialogs. The
+  shared components already do this; keep it when building your own.
+- Hover can add polish (a highlight, a tooltip) but never be the only way to reach
+  something. A swipe or long-press needs a button that does the same thing.
+- Buttons and fields don't stretch to full width on a wide screen unless they sit in a
+  narrow column or card.
+
+**Everywhere:**
+
+- Nothing that only works on hover; icon-only buttons get an `aria-label`.
 - Show progress while something loads or saves.
+- Check every screen at 375px and at about 1280px wide, in light and dark mode, before
+  calling it done.
 
 ## Look and feel
 
