@@ -8,10 +8,11 @@
     "./rpc": "./src/rpc-types.ts"
   },
   "scripts": {
-    "dev": "npm run registry && npm run css && wrangler dev --port 8790 --local-upstream localhost:8790",
-    "deploy": "npm run registry && npm run css && wrangler deploy",
+    "dev": "npm run registry && npm run css && npm run icons && wrangler dev --port 8790 --local-upstream localhost:8790",
+    "deploy": "npm run registry && npm run css && npm run icons && wrangler deploy",
     "css": "tailwindcss -i src/ui/styles.css -o public/app.css --minify && rm -rf public/fonts && cp -R ../../packages/ui/fonts public/fonts",
     "registry": "tsx ../../scripts/gen-registry.ts",
+    "icons": "tsx ../../scripts/app-icons.ts",
     "keygen": "tsx scripts/keygen.ts",
     "db:migrate:local": "wrangler d1 migrations apply webecke-account --local",
     "db:migrate:remote": "wrangler d1 migrations apply webecke-account --remote",

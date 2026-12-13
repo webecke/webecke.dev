@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Couch Log's icon: the browser tab, phone home screens and "Your apps". A couch. -->
+  <rect width="512" height="512" fill="#3b2a5c"/>
+  <rect x="140" y="168" width="232" height="120" rx="30" fill="#ffc94a"/>
+  <rect x="124" y="262" width="264" height="74" rx="24" fill="#e8a92c"/>
+  <rect x="96" y="224" width="68" height="132" rx="30" fill="#ffc94a"/>
+  <rect x="348" y="224" width="68" height="132" rx="30" fill="#ffc94a"/>
+  <rect x="122" y="350" width="24" height="34" rx="8" fill="#ffc94a"/>
+  <rect x="366" y="350" width="24" height="34" rx="8" fill="#ffc94a"/>
+</svg>

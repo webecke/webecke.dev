@@ -321,6 +321,17 @@ describe('pages', () => {
     expect(html).not.toContain('secret.webecke.dev');
   });
 
+  it("home shows each app's icon, or the first letter of its name when it has none", async () => {
+    const { cookie } = await signedInUser({ groups: ['family'] });
+    const html = await (await call('/', { cookie })).text();
+    // Recipes has an icon (the test registry says so); Board games doesn't.
+    expect(html).toMatch(/href="https:\/\/recipes\.webecke\.dev\/"[^>]*><img src="\/app-icons\/recipes\.png" alt=""[^>]*data-app-icon/);
+    expect(html).toMatch(/href="https:\/\/board\.webecke\.dev\/"[^>]*><span aria-hidden="true"[^>]*>B<\/span>/);
+    expect(html).not.toContain('/app-icons/board.png');
+    // Only PNGs from Account itself, never an app's SVG.
+    expect(html).not.toMatch(/app-icons\/[^"]*\.svg/);
+  });
+
   it('home escapes names', async () => {
     const { user, cookie } = await signedInUser();
     await env.DB.prepare('update "user" set "name" = ? where "id" = ?').bind('<script>alert(1)</script>', user.id).run();

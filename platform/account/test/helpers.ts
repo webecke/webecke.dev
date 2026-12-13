@@ -8,7 +8,7 @@ export const ORIGIN = 'https://account.webecke.dev';
 
 export const testRegistry: Registry = {
   apps: [
-    { slug: 'recipes', name: 'Recipes', access: ['family'] },
+    { slug: 'recipes', name: 'Recipes', access: ['family'], icon: true },
     { slug: 'board', name: 'Board games', access: ['family', 'friends'] },
     { slug: 'blog', name: 'Blog', access: 'public' },
     { slug: 'secret', name: 'Secret', access: [] },

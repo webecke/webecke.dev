@@ -1,9 +1,11 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import { webeckeIcons } from '@webecke/ui/vite';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  // webeckeIcons(): the tab icon, home-screen icon and manifest, all from icon.svg.
+  plugins: [react(), tailwindcss(), webeckeIcons()],
   server: {
     // `npm run dev` runs this app's Worker on :8787 next to Vite. The page calls its own
     // origin and Vite passes these on, so the Worker sees same-site requests.

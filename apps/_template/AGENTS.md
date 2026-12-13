@@ -31,6 +31,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
 | `tests/` | Tests for the Worker (Vitest) |
 | `app.json` | The app's name and who can open it |
+| `icon.svg` | The app's icon: browser tab, phone home screen, and "Your apps" |
 
 ## Phones first
 
@@ -68,6 +69,20 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
 Dark mode works itself out from these. Set `theme-color` in `index.html` to the brand
 color too. Use the color tokens (`bg-primary`, `text-muted-foreground`, `bg-highlight`,
 `border-border`…), not raw colors, so dark mode keeps working.
+
+**The icon is this app's too.** Replace `icon.svg` with the app's own:
+
+- A square `viewBox` (e.g. `0 0 512 512`) that starts with a full-size `<rect>` in an
+  opaque color: phones show see-through parts as black.
+- Shapes only, no `<text>` (there are no fonts when it's drawn); turn words into paths.
+- Keep the important part in the middle 80%; Android crops icons to circles and squircles.
+- Under 64 KB, nothing linked from outside the file.
+
+`npm run build` makes the tab icon, the home-screen icons and the manifest from it, so
+people can add the app to their phone's home screen; a bad icon fails the build with
+what to fix. Keep `"/icons/"` in `publicPaths` in `app.json`: phones fetch these without
+signing in. Don't add a service worker; the app doesn't need one to go on the home
+screen, and one that caches pages could show someone else's on a shared phone.
 
 Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 `@webecke/ui` if the app wants something playful. People's profile pictures come as

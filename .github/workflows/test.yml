@@ -77,6 +77,7 @@ jobs:
         run: |
           npx tsx scripts/gen-registry.ts
           npm run css --workspace platform/account
+          npm run icons --workspace platform/account
           npx wrangler deploy --dry-run --config platform/account/wrangler.jsonc --outdir "$RUNNER_TEMP/account"
       - name: Package the gate
         run: |

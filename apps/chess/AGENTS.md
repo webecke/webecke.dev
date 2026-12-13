@@ -54,6 +54,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
 | `tests/` | Tests for the Worker (Vitest); `sqlite-d1.mjs` is D1 over Node's SQLite |
 | `app.json` | The app's name and who can open it |
+| `icon.svg` | The app's icon: browser tab, phone home screen, and "Your apps" (rules in `apps/_template/AGENTS.md`) |
 
 ## Phones first
 

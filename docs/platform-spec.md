@@ -359,9 +359,11 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   server; no JavaScript goes to browsers, and forms are plain HTML forms. They use the
   shared look's default colors (navy, cyan accent; near-black dark mode). Sherryl B Goat (the family mascot) appears on
   the pages: four poses are animated WebP, with a still for `prefers-reduced-motion`
-  (no JavaScript). Everyone's avatar is their goat. The stylesheet, pictures and favicon
-  are Workers static assets (`public/`; `npm run css` copies the shared fonts to
-  `public/fonts/`); the CSP allows only those (`style-src 'self'`, `img-src 'self'`,
+  (no JavaScript). Everyone's avatar is their goat. "Your apps" shows each app's icon
+  (see "App icons"), or the first letter of its name for an app without one. The
+  stylesheet, pictures and favicon are Workers static assets (`public/`; `npm run css`
+  copies the shared fonts to `public/fonts/`, and `npm run icons` renders the app icons
+  to `public/app-icons/<slug>.png`); the CSP allows only those (`style-src 'self'`, `img-src 'self'`,
   `font-src 'self'`, no inline styles or scripts).
 - RPC entrypoint `AccountRPC` (service binding only): `exchangeCode(code, app)`,
   `refreshPass(sessionId, userId, app)`, `createLogoutTicket(app, returnPath)`,
@@ -424,8 +426,8 @@ interface WebeckeUser {
 
 - Template (`apps/_template`, copied by `npm run new-app <slug>`): React + Vite +
   TypeScript, a Worker with static assets, family-only, its own D1 database with an
-  example table, the shared look, tests, and an `AGENTS.md` for agents working in the
-  app. `npm run dev` sets up the local database and runs the Worker and Vite together.
+  example table, the shared look, its own icon (`icon.svg`, ready for phones' home
+  screens), tests, and an `AGENTS.md` for agents working in the app. `npm run dev` sets up the local database and runs the Worker and Vite together.
   Folders starting with `_` aren't apps, so it's never deployed; CI builds it and
   checks it against the app rules so it can't rot. Vanilla JS is fine for tiny apps;
   the platform doesn't care about the frontend.
@@ -453,6 +455,43 @@ interface WebeckeUser {
   it). Every other color, dark mode included, is worked out from them with
   `color-mix()`. The defaults are webecke.dev's navy and cyan, which Account uses.
 - Sherryl B Goat is optional in apps; Account uses him on its pages.
+
+### App icons and the home screen
+
+- An app's icon is one file, `apps/<slug>/icon.svg`: a square that fills itself with an
+  opaque background (an iPhone shows see-through parts as black), made of shapes only
+  (no `<text>`: there are no fonts when it's drawn), with its important part in the
+  middle 80% (Android crops icons to its own shapes). Under 64 KB, no scripts, event
+  attributes, `<foreignObject>`, entities, or links to anything outside the file
+  (`href` and `url()` only to `#…`). `checkIcon()` in `@webecke/ui/icons` holds these
+  rules; check-apps, the Vite plugin and Account's renderer all use it.
+- It's drawn to PNG with resvg (WebAssembly, `@resvg/resvg-wasm`), so the deploy needs
+  no native code or install scripts. **Only PNGs are served:** an SVG opened on its own
+  can run script, and on account.webecke.dev that would be Account's origin.
+- In the app, the Vite plugin `webeckeIcons()` (`@webecke/ui/vite`) makes
+  `/icons/icon-32.png` (browser tab), `icon-180.png` (iPhone home screen),
+  `icon-192.png` and `icon-512.png` (Android) and `manifest.webmanifest` (name from
+  `app.json`, colors from `index.html`'s `theme-color`, `display: standalone`,
+  `start_url` `/`), and links them all from `index.html`, replacing any older icon
+  links. `vite build` writes them to `dist/icons/`; `vite` serves them in dev. A bad icon
+  fails the build.
+- `/icons/` is on the template's `publicPaths`: browsers fetch the manifest, and phones
+  the icons, without cookies, so a group-only app would turn them away. They're the
+  same for everyone.
+- Adding the app to a phone's home screen needs only these: the manifest and the
+  apple-touch-icon. There is **no service worker**: Safari and Chrome don't need one to
+  add or install the app, and one that caches pages could show an earlier person's
+  private pages on a shared phone, or stale ones after a deploy. Add one only for an
+  app that must work offline, and never let it cache `/api/` or `/_webecke/`.
+- An iPhone home-screen app keeps its own cookies, apart from Safari's, so people sign
+  in once more inside it (to account.webecke.dev and back).
+- On Account, "Your apps" shows each app's icon at 40px from `/app-icons/<slug>.png`
+  (128px PNGs, rendered by `scripts/app-icons.ts` in Account's `dev` and `deploy` and
+  in the deploy workflow; not committed). `registry.json` marks apps that have one
+  (`"icon": true`). Apps without `icon.svg` keep the letter tile and the shared goat
+  favicon. An app with hand-made tab and home-screen icons can leave out the plugin and
+  keep its own; its `icon.svg` then only gives it its tile on "Your apps" (the wedding
+  site does this, for its painted rose).
 
 ### Storage
 
@@ -512,8 +551,9 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
      created (`wrangler d1 create`), then each app's id is written into its
      `wrangler.jsonc`, found by exact name (`scripts/app-databases.ts`).
    - Then Account's migrations → each app (its migrations, then its ready-made bundle
-     with `--no-bundle`, and only its own `dist/`) → Account → gate (apps must exist
-     before the gate binds them).
+     with `--no-bundle`, and only its own `dist/`) → Account (after building its
+     registry, stylesheet, fonts and app icons) → gate (apps must exist before the gate
+     binds them).
 
 Everything deploys every run, changed or not, so the live site matches `main` even after
 a failed run. Time grows with the number of apps; add change detection if it gets slow.
@@ -543,6 +583,7 @@ isn't allowed fails, so new kinds of bindings can't slip through.
   `assets` has a `build` script.
 - No `__proto__`/`constructor`/`prototype` keys and no duplicate keys, which could hide
   settings from the check.
+- An `icon.svg`, if there is one, passes `checkIcon()` (see "App icons").
 
 **Removing an app:** delete its folder; the next deploy drops its hostname from the gate.
 Its Worker and database stay in Cloudflare until deleted by hand.

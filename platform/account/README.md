@@ -20,7 +20,9 @@ The design is in [`docs/platform-spec.md`](../../docs/platform-spec.md) ("Login 
 - `public/`: the stylesheet (`npm run css` builds `app.css` from `src/ui/styles.css` and
   copies the shared fonts to `public/fonts/`; `dev` and `deploy` run it), Sherryl B Goat in `public/sherryl/` (stills, plus four
   animated poses in `animated/`), everyone's goat avatars in `public/avatars/`
-  (listed in `src/avatars.ts`), and the favicon.
+  (listed in `src/avatars.ts`), and the favicon. `npm run icons` renders each app's
+  `icon.svg` to `public/app-icons/<slug>.png` for "Your apps" (`dev` and `deploy` run
+  it; the files aren't committed). Apps without one show their first letter.
 - `migrations/`: D1 schema (Better Auth's tables + ours)
 
 ## Develop

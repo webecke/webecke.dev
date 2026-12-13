@@ -218,6 +218,8 @@ export interface HomeApp {
   name: string;
   url: string;
   isPublic: boolean;
+  /** The app's icon (rendered from its icon.svg), or null for the first letter of its name. */
+  icon: string | null;
 }
 
 /** The signed-in person on "your apps", with the profile settings its pop-ups change. */
@@ -311,9 +313,13 @@ export function homePage(opts: {
                     href={`${a.url}/`}
                     className="group bg-card hover:border-primary/50 flex items-center gap-3 rounded-xl border p-4 shadow-sm transition-colors"
                   >
-                    <span className="bg-primary text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-lg text-lg font-semibold">
-                      {a.name.slice(0, 1).toUpperCase()}
-                    </span>
+                    {a.icon ? (
+                      <img src={a.icon} alt="" width={40} height={40} data-app-icon className="ring-border size-10 shrink-0 rounded-lg ring-1" />
+                    ) : (
+                      <span aria-hidden="true" className="bg-primary text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-lg text-lg font-semibold">
+                        {a.name.slice(0, 1).toUpperCase()}
+                      </span>
+                    )}
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate font-medium">{a.name}</span>
                       <span className="text-muted-foreground flex items-center gap-1 text-xs">

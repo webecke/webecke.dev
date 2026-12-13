@@ -42,6 +42,18 @@ describe('the template app', () => {
     }
   });
 
+  it('serves its icons and manifest to anyone, since phones fetch them without cookies', async () => {
+    for (const path of ['/icons/icon-180.png', '/icons/manifest.webmanifest']) {
+      const { res, calls } = await call(new Request(`https://template.webecke.dev${path}`));
+      expect(res.status, path).toBe(200);
+      expect(calls).toHaveLength(0);
+    }
+    // Only what's under /icons/: not a look-alike path, and not the page.
+    for (const path of ['/iconsx/a.png', '/icons.png', '/']) {
+      expect((await call(new Request(`https://template.webecke.dev${path}`))).res.status, path).not.toBe(200);
+    }
+  });
+
   it('serves the page with its security headers', async () => {
     const { res } = await call(local('/'));
     expect(res.status).toBe(200);

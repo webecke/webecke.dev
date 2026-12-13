@@ -22,6 +22,10 @@
 /apple-touch-icon.png
   Cache-Control: no-cache
 
+# Each app's icon, rendered from its icon.svg by scripts/app-icons.ts.
+/app-icons/*
+  Cache-Control: no-cache
+
 # The shared fonts, copied from packages/ui/fonts by `npm run css`.
 /fonts/*
   Cache-Control: no-cache
