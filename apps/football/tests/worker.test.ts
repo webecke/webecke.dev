@@ -61,6 +61,12 @@ describe('the Worker', () => {
     const board = (await anon.json()) as Board;
     expect(board.me).toBeNull();
     expect(board.games.length).toBeGreaterThan(10);
+    // The Bowl Bowl: championship weekend and ten bowls in kickoff order, every team known with its record.
+    const bowls = board.games.filter((g) => g.contest === 'bowls');
+    expect(bowls.filter((g) => g.name.endsWith(' Bowl'))).toHaveLength(10);
+    expect(bowls.map((g) => g.kickoff)).toEqual(bowls.map((g) => g.kickoff).sort());
+    const teams = new Map(board.teams.map((t) => [t.id, t]));
+    for (const g of bowls) for (const id of [g.a.team, g.b.team]) expect(teams.get(id!)?.record).toMatch(/^\d+-\d+$/);
     const put = await worker.fetch!(
       new Request('https://football.webecke.dev/api/picks/cfp-r1-8v9', { method: 'PUT', body: '{}' }) as Request<unknown, IncomingRequestCfProperties>,
       env,
