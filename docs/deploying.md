@@ -131,7 +131,7 @@ green, with Account and the gate each deployed in the last two steps.
 
 | You want to | Do this |
 | --- | --- |
-| Deploy a change | Merge its pull request into `main` |
+| Deploy a change | Merge its pull request into `main`. Agents merge app-only pull requests themselves once the checks pass; anything outside `apps/` waits for your OK ([AGENTS.md](../AGENTS.md)) |
 | Redeploy everything (after a failed run, or a Cloudflare hiccup) | Actions → **Deploy** → **Run workflow** |
 | See what happened | Actions → **Deploy** → the run; each app has its own collapsible section |
 | Give an app a database | Add a `d1_databases` entry named `webecke-app-<slug>` with no id, and migrations in `apps/<slug>/migrations/`. The next deploy creates it |
