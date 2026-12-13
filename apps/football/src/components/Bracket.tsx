@@ -13,7 +13,8 @@ import { gameOptions, scorePick, sideSeed, sideTeam, type GameMap } from '../../
 import type { ContestId, Game, PickView, Side } from '../../shared/types';
 import { isHidden } from '../../shared/types';
 import { useBoard } from '../data';
-import { HiddenPick, PointsBadge, scoreLabel, StatusLine, TeamLogo } from './bits';
+import { bowlLogo } from '../bowls';
+import { BowlLogo, HiddenPick, PointsBadge, scoreLabel, StatusLine, teamColors, TeamLogo } from './bits';
 
 const bySort = (x: Game, y: Game) => x.round - y.round || x.sort - y.sort || x.kickoff.localeCompare(y.kickoff);
 
@@ -174,7 +175,10 @@ export function GameBox({
   return (
     <div className={cn('bg-background flex h-full flex-col overflow-hidden rounded-lg border text-sm', className)}>
       <div className="text-muted-foreground flex items-center justify-between gap-2 px-2 pt-1.5 text-[11px] leading-tight">
-        <span className="truncate font-medium">{game.name === roundName(game.contest, game.round) ? '' : game.name}</span>
+        <span className="flex min-w-0 items-center gap-1">
+          <BowlLogo name={game.name} className="size-4 rounded-sm p-px" />
+          <span className="truncate font-medium">{game.name === roundName(game.contest, game.round) ? '' : game.name}</span>
+        </span>
         <StatusLine game={game} short className="shrink-0" />
       </div>
       {rows.map((r) => {
@@ -266,12 +270,24 @@ export function MiniBracket({ contest, current }: { contest: ContestId; current:
               <span
                 key={g.id}
                 className={cn(
-                  'bg-card flex size-9 items-center justify-center rounded-full border-2 transition-transform',
-                  pick ? 'border-primary' : 'border-dashed',
+                  'bg-card relative flex size-10 items-center justify-center rounded-full border-2 transition-transform',
+                  !pick && 'border-dashed',
                   g.id === current && 'ring-brand-accent scale-110 ring-3',
                 )}
+                style={pick && teams[pick] ? { borderColor: teamColors(teams[pick]).backgroundColor } : undefined}
               >
-                {pick ? <TeamLogo team={teams[pick]} className="size-6" /> : <span className="text-muted-foreground text-xs">?</span>}
+                {bowlLogo(g.name) ? (
+                  <img src={bowlLogo(g.name)!} alt="" className="size-7 rounded-full bg-white object-contain p-0.5" />
+                ) : pick ? (
+                  <TeamLogo team={teams[pick]} className="size-6" />
+                ) : (
+                  <span className="text-muted-foreground text-xs">?</span>
+                )}
+                {pick && bowlLogo(g.name) && (
+                  <span className="bg-card absolute -right-1.5 -bottom-1.5 flex size-5 items-center justify-center rounded-full border">
+                    <TeamLogo team={teams[pick]} className="size-3.5" />
+                  </span>
+                )}
               </span>
             );
           })}
@@ -308,15 +324,12 @@ export function MiniBracket({ contest, current }: { contest: ContestId; current:
                 {(['a', 'b'] as const).map((k) => {
                   const side = projectedSide(g[k], gameMap, mine);
                   const t = side.team ? teams[side.team] : null;
+                  const isPick = !!t && side.team === pick;
                   return (
                     <Fragment key={k}>
                       <span
-                        className={cn(
-                          'flex flex-1 items-center gap-1 truncate px-1',
-                          side.projected && 'italic',
-                          pick && side.team === pick && 'bg-primary text-primary-foreground',
-                          !t && 'text-muted-foreground',
-                        )}
+                        className={cn('flex flex-1 items-center gap-1 truncate px-1', side.projected && 'italic', !t && 'text-muted-foreground')}
+                        style={isPick ? teamColors(t) : undefined}
                       >
                         {t ? t.abbr : '—'}
                       </span>

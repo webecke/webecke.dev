@@ -4,6 +4,7 @@ import { CircleHelp, Lock } from 'lucide-react';
 import { multOf } from '../../shared/contests';
 import { type PickScore } from '../../shared/scoring';
 import type { Game, Team } from '../../shared/types';
+import { bowlLogo } from '../bowls';
 import { kickoffText, shortKickoffText } from '../data';
 
 export function TeamLogo({ team, className }: { team: Team | null | undefined; className?: string }) {
@@ -19,6 +20,17 @@ export function TeamLogo({ team, className }: { team: Team | null | undefined; c
       <source srcSet={team.logoDark} media="(prefers-color-scheme: dark)" />
       <img src={team.logo} alt="" className="size-full object-contain" loading="lazy" decoding="async" />
     </picture>
+  );
+}
+
+/** A bowl's logo on a white chip (so it reads in dark mode too), or nothing for games without one. */
+export function BowlLogo({ name, className }: { name: string; className?: string }) {
+  const src = bowlLogo(name);
+  if (!src) return null;
+  return (
+    <span className={cn('inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-white p-0.5', className)}>
+      <img src={src} alt="" className="size-full object-contain" loading="lazy" decoding="async" />
+    </span>
   );
 }
 
@@ -76,6 +88,20 @@ export function HiddenPick({ className }: { className?: string }) {
       <Lock className="size-3.5 shrink-0" aria-hidden /> Hidden until kickoff
     </span>
   );
+}
+
+/** A team's color as CSS, with white or near-black text, whichever reads better on it. */
+export function teamColors(team: Team): { backgroundColor: string; color: string } {
+  const hex = /^[0-9a-f]{6}$/i.test(team.color) ? team.color : '555555';
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  // Contrast against white vs. against near-black (#111): pick the bigger.
+  const onWhite = 1.05 / (lum + 0.05);
+  const onBlack = (lum + 0.05) / 0.0555;
+  return { backgroundColor: `#${hex}`, color: onWhite >= onBlack ? '#ffffff' : '#111111' };
 }
 
 export const roundMultText = (g: Game) => {
