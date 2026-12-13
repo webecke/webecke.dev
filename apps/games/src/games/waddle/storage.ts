@@ -4,6 +4,7 @@
  * (sessionStorage, so it's gone once the browser closes).
  */
 import { EMPTY, LIVES, MARK, PENGUIN, QUESTION, type Square } from '../../../shared/waddle';
+import { countsForTime } from '../../../shared/leaderboard';
 import { isView, type View } from './view';
 
 const PREFIX = 'games:waddle:v1:';
@@ -154,8 +155,8 @@ export function loadGame(key: string, size: number, now = Date.now()): SavedGame
     mode: g.mode === 'relaxed' ? 'relaxed' : 'lives',
     lives,
     hinted: g.hinted === true,
-    // Sent already, or nothing waiting to send (sync.ts may have sent it from another page).
-    posted: g.posted === true || !isUnsent(key),
+    // Sent already, or not waiting to be sent (sync.ts may have sent it from another page).
+    posted: g.posted === true || !isWaiting(key, cleanFacts(g)),
     superPenguin: g.superPenguin === true,
     view: g.view,
   };
@@ -179,48 +180,86 @@ const isSquare = (s: unknown) => s === EMPTY || s === MARK || s === PENGUIN || s
 /** What the leader bird needs to know about a solved round. */
 export type SolveFacts = Pick<SavedGame, 'seconds' | 'mode' | 'lives' | 'hinted' | 'superPenguin'>;
 
+/**
+ * Each round waits as a short list, so playing it again before the first solve has gone
+ * can't lose a time the leader bird would have kept. The list holds the runs the leader
+ * bird would keep: the fastest timed run without super penguin and the fastest with it
+ * (it keeps those apart), or, if none gets a time, the latest solve, which still counts
+ * toward furthest.
+ */
 const UNSENT = 'unsent:';
 
 /** A solved round, waiting to go to the leader bird. */
 export function queueSolve(key: string, facts: SolveFacts) {
-  const { seconds, mode, lives, hinted, superPenguin } = facts;
-  write(UNSENT + key, { seconds, mode, lives, hinted, superPenguin });
+  writeWaiting(key, keepBest([...readWaiting(key), cleanFacts(facts)]));
 }
 
-function isUnsent(key: string): boolean {
-  return read(UNSENT + key) !== null;
-}
-
-/** Solved rounds the leader bird hasn't heard about yet, by round key. */
+/** Solved rounds the leader bird hasn't heard about yet: a round may have two. */
 export function unsentSolves(): { key: string; facts: SolveFacts }[] {
   tidyOldGames();
   const out: { key: string; facts: SolveFacts }[] = [];
   for (const name of keysStartingWith(PREFIX + UNSENT)) {
     const key = name.slice((PREFIX + UNSENT).length);
-    const f = read<Partial<SolveFacts>>(UNSENT + key);
-    if (!f) continue;
-    out.push({
-      key,
-      facts: {
-        seconds: Math.max(0, Math.floor(Number(f.seconds) || 0)),
-        mode: f.mode === 'relaxed' ? 'relaxed' : 'lives',
-        lives: Number.isInteger(f.lives) ? f.lives! : LIVES,
-        hinted: f.hinted === true,
-        superPenguin: f.superPenguin === true,
-      },
-    });
+    for (const facts of readWaiting(key)) out.push({ key, facts });
   }
   return out;
 }
 
-/** The leader bird has this round (or refused it for good): don't send it again. */
-export function markSent(key: string) {
-  moveFromFloes();
-  try {
-    localStorage.removeItem(PREFIX + UNSENT + key);
-  } catch {
-    // As above.
+/** The leader bird has this solve (or refused it for good): don't send it again. */
+export function markSent(key: string, facts: SolveFacts) {
+  writeWaiting(key, readWaiting(key).filter((f) => !sameSolve(f, facts)));
+}
+
+function isWaiting(key: string, facts: SolveFacts): boolean {
+  return readWaiting(key).some((f) => sameSolve(f, facts));
+}
+
+function keepBest(solves: SolveFacts[]): SolveFacts[] {
+  const timed = solves.filter((f) => countsForTime(f).counted);
+  if (timed.length === 0) return solves.slice(-1);
+  const out: SolveFacts[] = [];
+  for (const superPenguin of [false, true]) {
+    const runs = timed.filter((f) => f.superPenguin === superPenguin);
+    // The earlier of two equal times, as on the leader bird.
+    if (runs.length) out.push(runs.reduce((best, f) => (f.seconds < best.seconds ? f : best)));
   }
+  return out;
+}
+
+/** The same solve, as the leader bird would see it (it counts at least a second). */
+function sameSolve(a: SolveFacts, b: SolveFacts): boolean {
+  return (
+    Math.max(1, a.seconds) === Math.max(1, b.seconds) && a.mode === b.mode && a.lives === b.lives && a.hinted === b.hinted && a.superPenguin === b.superPenguin
+  );
+}
+
+function readWaiting(key: string): SolveFacts[] {
+  const raw = read<unknown>(UNSENT + key);
+  // One solve on its own is how a round waited before it could hold more.
+  const list = Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? [raw] : [];
+  return list.filter((f): f is object => !!f && typeof f === 'object').map(cleanFacts);
+}
+
+function writeWaiting(key: string, solves: SolveFacts[]) {
+  if (solves.length) write(UNSENT + key, solves);
+  else {
+    moveFromFloes();
+    try {
+      localStorage.removeItem(PREFIX + UNSENT + key);
+    } catch {
+      // As above.
+    }
+  }
+}
+
+function cleanFacts(f: Partial<SolveFacts>): SolveFacts {
+  return {
+    seconds: Math.max(0, Math.floor(Number(f.seconds) || 0)),
+    mode: f.mode === 'relaxed' ? 'relaxed' : 'lives',
+    lives: Number.isInteger(f.lives) ? f.lives! : LIVES,
+    hinted: f.hinted === true,
+    superPenguin: f.superPenguin === true,
+  };
 }
 
 function keysStartingWith(prefix: string): string[] {
@@ -303,15 +342,7 @@ function tidyOldGames() {
   for (const name of keysStartingWith(`${PREFIX}game:`)) {
     const key = name.slice(`${PREFIX}game:`.length);
     const g = read<Partial<SavedGame>>(`game:${key}`);
-    if (g?.done === true && g.posted === false) {
-      queueSolve(key, {
-        seconds: Math.max(0, Math.floor(Number(g.seconds) || 0)),
-        mode: g.mode === 'relaxed' ? 'relaxed' : 'lives',
-        lives: Number.isInteger(g.lives) ? g.lives! : LIVES,
-        hinted: g.hinted === true,
-        superPenguin: g.superPenguin === true,
-      });
-    }
+    if (g?.done === true && g.posted === false) queueSolve(key, cleanFacts(g));
     try {
       localStorage.removeItem(name);
     } catch {

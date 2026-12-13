@@ -131,6 +131,9 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   (keys start `games:<game>:v1:`), so anyone can play without signing in. Waddle keeps
   the round in progress in `sessionStorage` instead, so it's gone when the browser
   closes; solves waiting for the leader bird stay in `localStorage` (`unsent:<round>`).
+  Each round there keeps the runs the leader bird would: the fastest timed run with and
+  without super penguin, or else the latest solve, so playing it again before the first
+  solve has gone can't lose a time.
 - Waddle's leaderboards live in this app's database (`env.DB`, `webecke-app-games`):
   `waddle_progress` (each person's highest level solved) and `waddle_times` (each person's
   best time per round, one with super penguin and one without). Rows are keyed by `user.id`, never email, and hold no names:
