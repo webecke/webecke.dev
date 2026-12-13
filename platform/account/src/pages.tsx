@@ -314,7 +314,7 @@ export function homePage(opts: {
                     className="group bg-card hover:border-primary/50 flex items-center gap-3 rounded-xl border p-4 shadow-sm transition-colors"
                   >
                     {a.icon ? (
-                      <img src={a.icon} alt="" width={40} height={40} data-app-icon className="size-10 shrink-0 rounded-lg" />
+                      <img src={a.icon} alt="" width={40} height={40} data-app-icon className="ring-border size-10 shrink-0 rounded-lg ring-1" />
                     ) : (
                       <span aria-hidden="true" className="bg-primary text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-lg text-lg font-semibold">
                         {a.name.slice(0, 1).toUpperCase()}

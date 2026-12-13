@@ -16,7 +16,7 @@ import type { Env } from './env';
  */
 const CSP = [
   "default-src 'self'",
-  // Sherryl, profile goats and the icon come from account.webecke.dev.
+  // Sherryl and profile goats come from account.webecke.dev.
   "img-src 'self' data: https://account.webecke.dev",
   "frame-ancestors 'none'",
   "base-uri 'none'",

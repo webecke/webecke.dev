@@ -29,6 +29,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/game.ts` | The game's rules and the computer player (no React) |
 | `tests/` | Tests for the rules and the Worker (Vitest) |
 | `app.json` | The app's name and who can open it |
+| `icon.svg` | The app's icon: browser tab, phone home screen, and "Your apps" (rules in `apps/_template/AGENTS.md`) |
 
 ## Phones first
 

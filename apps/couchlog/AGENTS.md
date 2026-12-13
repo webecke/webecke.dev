@@ -62,6 +62,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
 | `tests/` | API tests against real SQLite with the migrations applied (`tests/d1.ts`), and the plan math |
 | `app.json` | The app's name and who can open it |
+| `icon.svg` | The app's icon: browser tab, phone home screen, and "Your apps" (rules in `apps/_template/AGENTS.md`) |
 
 ## Phones first
 

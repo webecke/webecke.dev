@@ -489,7 +489,9 @@ interface WebeckeUser {
   (128px PNGs, rendered by `scripts/app-icons.ts` in Account's `dev` and `deploy` and
   in the deploy workflow; not committed). `registry.json` marks apps that have one
   (`"icon": true`). Apps without `icon.svg` keep the letter tile and the shared goat
-  favicon.
+  favicon. An app with hand-made tab and home-screen icons can leave out the plugin and
+  keep its own; its `icon.svg` then only gives it its tile on "Your apps" (the wedding
+  site does this, for its painted rose).
 
 ### Storage
 
