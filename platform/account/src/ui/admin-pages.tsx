@@ -23,7 +23,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from './components/ui';
+} from '@webecke/ui';
 import { avatarPath } from '../avatars';
 import { Shell, Sherryl, type ShellUser } from './layout';
 

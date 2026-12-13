@@ -11,11 +11,11 @@ The design is in [`docs/platform-spec.md`](../../docs/platform-spec.md) ("Login 
   sign-up, switched at `/picture`. Only names on the list are ever shown or signed into
   a pass; a missing or unknown value falls back to the old pick from their id.
 - `src/admin.tsx`, `src/admin-data.ts`: the admin page (`/admin`, admins only)
-- `src/pages.tsx`, `src/ui/`: the pages. React + [shadcn/ui](https://ui.shadcn.com)
-  components rendered to HTML on the server; no JavaScript is sent to browsers.
-  Colors (forest green first, navy as the accent) are shadcn's tokens in `src/ui/styles.css`.
-- `public/`: the stylesheet (`npm run css` builds `app.css` from `src/ui/styles.css`;
-  `dev` and `deploy` run it), Sherryl B Goat in `public/sherryl/` (stills, plus four
+- `src/pages.tsx`, `src/ui/`: the pages. React with the shared `@webecke/ui` components
+  (`packages/ui`, in its default colors), rendered to HTML on the server; no JavaScript
+  is sent to browsers. `src/ui/layout.tsx` is the page frame.
+- `public/`: the stylesheet (`npm run css` builds `app.css` from `src/ui/styles.css` and
+  copies the shared fonts to `public/fonts/`; `dev` and `deploy` run it), Sherryl B Goat in `public/sherryl/` (stills, plus four
   animated poses in `animated/`), everyone's goat avatars in `public/avatars/`
   (listed in `src/avatars.ts`), and the favicon.
 - `migrations/`: D1 schema (Better Auth's tables + ours)

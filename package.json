@@ -10,7 +10,8 @@
   ],
   "scripts": {
     "test": "npm run test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "new-app": "tsx scripts/new-app.ts"
   },
   "engines": {
     "node": ">=22"

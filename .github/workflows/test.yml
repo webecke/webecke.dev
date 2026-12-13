@@ -68,6 +68,10 @@ jobs:
             if [ "$assets" = true ]; then cp -R "apps/$slug/dist" "$out/$slug/dist"; fi
             echo "::endgroup::"
           done 3< "$RUNNER_TEMP/apps.txt"
+      # Not deployed (folders starting with "_" aren't apps), but every new app starts
+      # from it, so it must keep building.
+      - name: Build the app template
+        run: npm run build --workspace apps/_template
       # The same steps the deploy runs for these two, stopping short of uploading.
       - name: Package Account
         run: |
