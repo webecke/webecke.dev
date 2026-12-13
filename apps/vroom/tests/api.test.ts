@@ -2,7 +2,7 @@
 // with the migrations applied. Locally, WEBECKE_DEV_USER stands in for whoever the gate
 // would have signed in.
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { VroomData, Car, FillUpInput, ServiceInput } from '../shared/types';
+import type { VroomData, Car, FillUpInput, ImportFillUp, ServiceInput } from '../shared/types';
 import type { Env } from '../worker/env';
 import worker from '../worker/index';
 import { testDb } from './d1';
@@ -16,8 +16,9 @@ beforeEach(() => ({ db, raw } = testDb()));
 
 const SAM = { id: 'usr_sam', name: 'Sam Example', email: 'sam@example.com', groups: ['family'] };
 const ALEX = { id: 'usr_alex', name: 'Alex Example', email: 'alex@example.com', groups: ['family'] };
-const ROBIN = { id: 'usr_robin', name: 'Robin Example', email: 'robin@example.com', groups: ['family'] };
-type Person = typeof SAM | 'anonymous';
+// Not family: stations are shared by group, so Robin sees only what's shared with Robin.
+const ROBIN = { id: 'usr_robin', name: 'Robin Example', email: 'robin@example.com', groups: ['friends'] };
+type Person = { id: string; name: string; email: string; groups: string[] } | 'anonymous';
 
 async function call(as: Person, method: string, path: string, body?: unknown, host = 'http://localhost:8787') {
   const env = { DB: db, ASSETS: assets, WEBECKE_DEV_USER: as === 'anonymous' ? 'anonymous' : JSON.stringify(as) } as unknown as Env;
@@ -125,9 +126,10 @@ describe('cars', () => {
     expect((await call(ROBIN, 'DELETE', `/api/cars/${car.id}`)).status).toBe(404);
     expect((await call(SAM, 'DELETE', `/api/cars/${car.id}`)).status).toBe(204);
     for (const t of ['cars', 'car_members', 'fillups', 'services', 'car_reminders']) expect(count(`select count(*) as n from ${t}`), t).toBe(0);
-    // The station stays with the person who named it.
+    // The station stays with the person who named it, and their groups.
     expect((await data(SAM)).stations.map((s) => s.name)).toEqual(['Costco Orem']);
-    expect((await data(ALEX)).stations).toEqual([]);
+    expect((await data(ALEX)).stations.map((s) => s.name)).toEqual(['Costco Orem']);
+    expect((await data(ROBIN)).stations).toEqual([]);
   });
 });
 
@@ -195,7 +197,7 @@ describe('fill-ups', () => {
     const id = uuid();
     const r = await call(SAM, 'PUT', `/api/fillups/${id}`, fill(car.id, { at: '2026-12-01T10:30:00-07:00' }));
     expect(r.status).toBe(201);
-    expect(r.body.fillup).toEqual({ id, carId: car.id, at: '2026-12-01T17:30:00.000Z', odometer: 41_200, gallons: 11.4, costCents: 3456, stationId: null, addedBy: SAM.id });
+    expect(r.body.fillup).toEqual({ id, carId: car.id, at: '2026-12-01T17:30:00.000Z', odometer: 41_200, gallons: 11.4, costCents: 3456, stationId: null, addedBy: SAM.id, missedBefore: false });
     expect((await data(SAM)).cars[0]!.fillups).toEqual([r.body.fillup]);
   });
 
@@ -374,5 +376,170 @@ describe('maintenance', () => {
     expect((await call(ROBIN, 'PUT', `/api/services/${uuid()}`, service(car.id))).status).toBe(404);
     expect((await call(ROBIN, 'DELETE', `/api/services/${id}`)).status).toBe(404);
     expect((await call(SAM, 'DELETE', `/api/services/${id}`)).status).toBe(204);
+  });
+});
+
+describe('stations shared by group', () => {
+  it('shows a station to people in the namer’s groups, and to no one else', async () => {
+    const car = await newCar();
+    await call(SAM, 'PUT', `/api/fillups/${uuid()}`, fill(car.id, { station: COSTCO }));
+    // Alex isn't on Sam's car, but they're both family.
+    expect((await data(ALEX)).stations.map((s) => s.id)).toEqual([COSTCO.id]);
+    expect((await data(ROBIN)).stations).toEqual([]);
+    // Alex can use it; Robin can't.
+    const alexCar = await newCar(ALEX, 'Alex’s');
+    expect((await call(ALEX, 'PUT', `/api/fillups/${uuid()}`, fill(alexCar.id, { station: COSTCO }))).status).toBe(201);
+    const robinCar = await newCar(ROBIN, 'Robin’s');
+    expect((await call(ROBIN, 'PUT', `/api/fillups/${uuid()}`, fill(robinCar.id, { station: COSTCO }))).status).toBe(400);
+    // Only the station is shared, not where anyone went: Alex sees none of Sam's fill-ups.
+    expect((await data(ALEX)).cars.flatMap((c) => c.fillups).every((f) => f.carId === alexCar.id)).toBe(true);
+  });
+
+  it('shares with every group the namer is in', async () => {
+    const both = { ...ROBIN, id: 'usr_casey', groups: ['family', 'friends'] };
+    const car = await newCar(both, 'Casey’s');
+    await call(both, 'PUT', `/api/fillups/${uuid()}`, fill(car.id, { station: COSTCO }));
+    expect((await data(SAM)).stations.map((s) => s.id)).toEqual([COSTCO.id]);
+    expect((await data(ROBIN)).stations.map((s) => s.id)).toEqual([COSTCO.id]);
+  });
+
+  it('stops sharing with a group the namer left, the next time they open Vroom', async () => {
+    const car = await newCar();
+    await call(SAM, 'PUT', `/api/fillups/${uuid()}`, fill(car.id, { station: COSTCO }));
+    expect((await data(ALEX)).stations).toHaveLength(1);
+    await data({ ...SAM, groups: [] });
+    expect((await data(ALEX)).stations).toEqual([]);
+    // Still Sam's own.
+    expect((await data({ ...SAM, groups: [] })).stations).toHaveLength(1);
+  });
+
+  it('shares stations named before groups counted, once their namer opens Vroom', async () => {
+    raw.exec(`insert into stations values ('${COSTCO.id}', 'Costco Orem', 40.29671, -111.69411, '${SAM.id}', '2026-12-01')`);
+    expect((await data(ALEX)).stations).toEqual([]);
+    await data(SAM);
+    expect((await data(ALEX)).stations.map((s) => s.id)).toEqual([COSTCO.id]);
+  });
+});
+
+describe('stations without a location', () => {
+  const ALPINE = { id: uuid(), name: 'Alpine Junction', lat: null, lng: null };
+  const HERE = { lat: 40.453_219, lng: -111.778_31 };
+
+  it('takes a new station with no location, but never half of one', async () => {
+    const car = await newCar();
+    expect((await call(SAM, 'PUT', `/api/fillups/${uuid()}`, fill(car.id, { station: ALPINE }))).status).toBe(201);
+    expect((await data(SAM)).stations).toEqual([ALPINE]);
+    const half = { id: uuid(), name: 'Half', lat: 40.1, lng: null };
+    expect((await call(SAM, 'PUT', `/api/fillups/${uuid()}`, fill(car.id, { station: half as never }))).status).toBe(400);
+  });
+
+  it('learns where it is when someone picks it at the pump, and never moves after', async () => {
+    const car = await newCar();
+    await call(SAM, 'PUT', `/api/fillups/${uuid()}`, fill(car.id, { station: ALPINE }));
+    // Alex sees it through the family, and is the one at the pump.
+    const alexCar = await newCar(ALEX, 'Alex’s');
+    const r = await call(ALEX, 'PUT', `/api/fillups/${uuid()}`, fill(alexCar.id, { station: { ...ALPINE, ...HERE } }));
+    expect(r.status).toBe(201);
+    expect(r.body.station).toEqual({ ...ALPINE, lat: 40.45322, lng: -111.77831 });
+    await call(SAM, 'PUT', `/api/fillups/${uuid()}`, fill(car.id, { station: { ...ALPINE, lat: 41, lng: -112 } }));
+    expect((await data(SAM)).stations).toEqual([{ ...ALPINE, lat: 40.45322, lng: -111.77831 }]);
+  });
+
+  it('can’t be given a location by someone who can’t see it', async () => {
+    const car = await newCar();
+    await call(SAM, 'PUT', `/api/fillups/${uuid()}`, fill(car.id, { station: ALPINE }));
+    const robinCar = await newCar(ROBIN, 'Robin’s');
+    expect((await call(ROBIN, 'PUT', `/api/fillups/${uuid()}`, fill(robinCar.id, { station: { ...ALPINE, ...HERE } }))).status).toBe(400);
+    expect((await data(SAM)).stations).toEqual([ALPINE]);
+  });
+});
+
+describe('missed fill-ups', () => {
+  it('saves the flag, off unless it’s sent', async () => {
+    const car = await newCar();
+    const id = uuid();
+    expect((await call(SAM, 'PUT', `/api/fillups/${id}`, fill(car.id))).body.fillup.missedBefore).toBe(false);
+    expect((await call(SAM, 'PUT', `/api/fillups/${id}`, fill(car.id, { missedBefore: true }))).body.fillup.missedBefore).toBe(true);
+    expect((await data(SAM)).cars[0]!.fillups[0]!.missedBefore).toBe(true);
+    expect((await call(SAM, 'PUT', `/api/fillups/${id}`, fill(car.id, { missedBefore: false }))).body.fillup.missedBefore).toBe(false);
+  });
+});
+
+describe('importing fill-ups', () => {
+  const row = (extra: Partial<ImportFillUp> = {}): ImportFillUp => ({ id: uuid(), at: '2025-08-03T18:00:00.000Z', odometer: 32_290, gallons: 15.012, costCents: 5403, stationId: null, missedBefore: false, ...extra });
+  const importInto = (as: Person, carId: string, body: unknown) => call(as, 'POST', `/api/cars/${carId}/import`, body);
+
+  it('saves the fill-ups and the stations they name, with no location yet', async () => {
+    const car = await newCar();
+    const alpine = { id: uuid(), name: 'Alpine Junction' };
+    const rows = [row({ stationId: alpine.id }), row({ at: '2025-08-17T18:00:00.000Z', odometer: 32_599, stationId: alpine.id, missedBefore: true }), row({ at: '2025-08-23T18:00:00.000Z', odometer: 32_803 })];
+    const r = await importInto(SAM, car.id, { stations: [alpine], fillups: rows });
+    expect(r.status).toBe(200);
+    expect(r.body.imported).toBe(3);
+    expect(r.body.car.fillups.map((f: { odometer: number }) => f.odometer)).toEqual([32_803, 32_599, 32_290]);
+    expect(r.body.car.fillups[1]).toMatchObject({ stationId: alpine.id, missedBefore: true, addedBy: SAM.id });
+    expect((await data(SAM)).stations).toEqual([{ ...alpine, lat: null, lng: null }]);
+    // Shared with Sam's groups, like any station Sam names.
+    expect((await data(ALEX)).stations.map((s) => s.id)).toEqual([alpine.id]);
+  });
+
+  it('updates rows imported before instead of adding them again', async () => {
+    const car = await newCar();
+    const rows = [row(), row({ odometer: 32_599 })];
+    await importInto(SAM, car.id, { stations: [], fillups: rows });
+    await importInto(SAM, car.id, { stations: [], fillups: [{ ...rows[0]!, gallons: 15.5 }, rows[1]] });
+    expect(count('select count(*) as n from fillups')).toBe(2);
+    expect(count('select gallons as n from fillups where id = ?', rows[0]!.id)).toBe(15.5);
+  });
+
+  it('uses stations the person can already see, and leaves out ones no row uses', async () => {
+    const car = await newCar();
+    await call(SAM, 'PUT', `/api/fillups/${uuid()}`, fill(car.id, { station: COSTCO }));
+    const unused = { id: uuid(), name: 'Never used' };
+    const r = await importInto(SAM, car.id, { stations: [unused], fillups: [row({ stationId: COSTCO.id })] });
+    expect(r.status).toBe(200);
+    expect(count('select count(*) as n from stations')).toBe(1);
+  });
+
+  it('refuses a station the person can’t see, whether used or named again, and saves nothing', async () => {
+    const robinCar = await newCar(ROBIN, 'Robin’s');
+    const robins = { id: uuid(), name: 'Robin’s spot', lat: 40, lng: -111 };
+    await call(ROBIN, 'PUT', `/api/fillups/${uuid()}`, fill(robinCar.id, { station: robins }));
+    const car = await newCar();
+    expect((await importInto(SAM, car.id, { stations: [], fillups: [row({ stationId: robins.id })] })).status).toBe(400);
+    // Naming it as new doesn't take it over either.
+    expect((await importInto(SAM, car.id, { stations: [{ id: robins.id, name: 'Mine now' }], fillups: [row({ stationId: robins.id })] })).status).toBe(400);
+    // Nor a made-up id that's neither new nor known.
+    expect((await importInto(SAM, car.id, { stations: [], fillups: [row({ stationId: uuid() })] })).status).toBe(400);
+    expect(count('select count(*) as n from fillups where car_id = ?', car.id)).toBe(0);
+    expect((await data(ROBIN)).stations[0]!.name).toBe('Robin’s spot');
+  });
+
+  it('saves nothing when any row is wrong, and says which', async () => {
+    const car = await newCar();
+    const r = await importInto(SAM, car.id, { stations: [], fillups: [row(), row({ gallons: 0 })] });
+    expect(r.status).toBe(400);
+    expect(r.body.error).toMatch(/^Fill-up 2:/);
+    const twice = row();
+    expect((await importInto(SAM, car.id, { stations: [], fillups: [twice, twice] })).status).toBe(400);
+    expect(count('select count(*) as n from fillups')).toBe(0);
+  });
+
+  it('keeps imports to the people on the car, and never moves a fill-up between cars', async () => {
+    const car = await newCar();
+    expect((await importInto(ROBIN, car.id, { stations: [], fillups: [row()] })).status).toBe(404);
+    const other = await newCar(SAM, 'Second');
+    const id = uuid();
+    await call(SAM, 'PUT', `/api/fillups/${id}`, fill(other.id));
+    expect((await importInto(SAM, car.id, { stations: [], fillups: [row({ id })] })).status).toBe(409);
+    expect(count('select count(*) as n from fillups where car_id = ?', car.id)).toBe(0);
+  });
+
+  it('takes up to 2000 rows at once', async () => {
+    const car = await newCar();
+    const many = Array.from({ length: 2000 }, (_, i) => row({ odometer: 30_000 + i * 300 }));
+    expect((await importInto(SAM, car.id, { stations: [], fillups: many })).status).toBe(200);
+    expect(count('select count(*) as n from fillups')).toBe(2000);
+    expect((await importInto(SAM, car.id, { stations: [], fillups: [...many, row()] })).status).toBe(400);
   });
 });

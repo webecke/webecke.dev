@@ -134,11 +134,13 @@ export function withPending(data: VroomData, items: OutboxItem[]): VroomData {
     for (const item of items) {
       if (item.body.carId !== car.id) continue;
       if (item.kind === 'fillup') {
-        const { station, ...rest } = item.body;
+        const { station, missedBefore, ...rest } = item.body;
         const old = fillups.find((f) => f.id === item.id);
-        const f: FillUp = { ...rest, id: item.id, stationId: station?.id ?? null, addedBy: old?.addedBy ?? item.userId };
+        const f: FillUp = { ...rest, id: item.id, stationId: station?.id ?? null, addedBy: old?.addedBy ?? item.userId, missedBefore: missedBefore ?? false };
         fillups = [f, ...fillups.filter((x) => x.id !== item.id)];
-        if (station && !stations.has(station.id)) stations.set(station.id, station);
+        // A station named offline, or one that learns its location when this sends.
+        const known = station && stations.get(station.id);
+        if (station && (!known || (known.lat === null && station.lat !== null))) stations.set(station.id, known ? { ...known, lat: station.lat, lng: station.lng } : station);
       } else {
         const old = services.find((s) => s.id === item.id);
         const s: Service = { ...item.body, id: item.id, addedBy: old?.addedBy ?? item.userId };
@@ -191,8 +193,8 @@ export function savedData(kv: KV, userId: string): VroomData | null {
   try {
     const d = JSON.parse(kv.getItem(dataKey(userId)) ?? 'null') as VroomData | null;
     if (!d || !Array.isArray(d.cars) || !Array.isArray(d.stations)) return null;
-    // Saved before cars had reminder intervals: use the defaults.
-    return { ...d, cars: d.cars.map((c) => ({ ...c, reminders: c.reminders ?? DEFAULT_REMINDERS })) };
+    // Saved before cars had reminder intervals, or fill-ups a missed flag: the defaults.
+    return { ...d, cars: d.cars.map((c) => ({ ...c, reminders: c.reminders ?? DEFAULT_REMINDERS, fillups: c.fillups.map((f) => ({ ...f, missedBefore: f.missedBefore ?? false })) })) };
   } catch {
     return null;
   }

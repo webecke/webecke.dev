@@ -2,12 +2,13 @@
  * Log a fill-up, or fix one. It saves to the phone first, so it works with no signal.
  *
  * The gas station: the phone's location (GPS works offline) picks a station you've used
- * within 150 m. Somewhere new, you name it once, and Vroom knows it next time.
+ * within 150 m. Somewhere new, you name it once, and Vroom knows it next time. A station
+ * imported from a spreadsheet doesn't know where it is: picked here at the pump, it learns.
  */
-import { Button, Dialog, Input, Label, NativeSelect } from '@webecke/ui';
+import { Button, Checkbox, Dialog, Input, Label, NativeSelect } from '@webecke/ui';
 import { LoaderCircle, LocateFixed, MapPin, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { lastOdometer, stationHere, stationsByDistance } from '../../shared/stats';
+import { isLocated, lastOdometer, stationHere, stationsByDistance } from '../../shared/stats';
 import type { Car, FillUpInput, Station } from '../../shared/types';
 import { MAX_STATION_NAME, parseDollars } from '../../shared/validate';
 import { mi, perGallon, parseNumber, toLocalInput } from '../lib/format';
@@ -36,6 +37,9 @@ export function FillUpDialog({ vroom, car, stations, draft, open, onClose, onSav
   const [when, setWhen] = useState('');
   const [choice, setChoice] = useState(NONE);
   const [newName, setNewName] = useState('');
+  const [missed, setMissed] = useState(false);
+  // Save where the phone is as the picked station's location, when it has none yet.
+  const [placeIt, setPlaceIt] = useState(true);
   const [where, setWhere] = useState<Where>({ state: 'idle' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +74,9 @@ export function FillUpDialog({ vroom, car, stations, draft, open, onClose, onSav
     setWhen(toLocalInput(b?.at ?? new Date().toISOString()));
     setChoice(b?.station?.id ?? NONE);
     setNewName('');
+    setMissed(b?.missedBefore ?? false);
+    // At the pump for a new fill-up; maybe not when fixing an old one.
+    setPlaceIt(!draft);
     setError(null);
     setWhere({ state: 'idle' });
     // A new fill-up: you're probably at the pump, so find the station.
@@ -77,7 +84,13 @@ export function FillUpDialog({ vroom, car, stations, draft, open, onClose, onSav
   }, [open]); // Only when it opens: a re-render mustn't reset what they typed.
 
   const here = where.state === 'found' ? where.here : null;
-  const options = here ? stationsByDistance(known, here).map((x) => ({ station: x.station, label: `${x.station.name} · ${distance(x.meters)}` })) : [...known].sort((a, b) => a.name.localeCompare(b.name)).map((station) => ({ station, label: station.name }));
+  const byName = (list: Station[]) => [...list].sort((a, b) => a.name.localeCompare(b.name));
+  // Nearest first when the phone knows where it is; stations that don't know where they are after, by name.
+  const options = here
+    ? [...stationsByDistance(known, here).map((x) => ({ station: x.station as Station, label: `${x.station.name} · ${distance(x.meters)}` })), ...byName(known.filter((s) => !isLocated(s))).map((station) => ({ station, label: station.name }))]
+    : byName(known).map((station) => ({ station, label: station.name }));
+  const picked = choice !== NONE && choice !== NEW ? (known.find((s) => s.id === choice) ?? null) : null;
+  const unplaced = picked !== null && !isLocated(picked);
 
   const odo = parseNumber(odometer);
   const gal = parseNumber(gallons);
@@ -92,8 +105,8 @@ export function FillUpDialog({ vroom, car, stations, draft, open, onClose, onSav
     if (!ready) return;
     let station: Station | null = null;
     if (choice === NEW && here) station = { id: crypto.randomUUID(), name: newName.trim().slice(0, MAX_STATION_NAME), lat: here.lat, lng: here.lng };
-    else if (choice !== NONE) station = known.find((s) => s.id === choice) ?? null;
-    const body: FillUpInput = { carId: car.id, at: new Date(when).toISOString(), odometer: odo!, gallons: gal!, costCents: cents!, station };
+    else if (picked) station = unplaced && here && placeIt ? { ...picked, lat: here.lat, lng: here.lng } : picked;
+    const body: FillUpInput = { carId: car.id, at: new Date(when).toISOString(), odometer: odo!, gallons: gal!, costCents: cents!, station, missedBefore: missed };
     vroom.saveFillUp(draft?.id ?? crypto.randomUUID(), body);
     onSaved(vroom.connection === 'online' ? 'Fill-up saved.' : 'Fill-up saved on this phone. It sends when you’re back online.');
     onClose();
@@ -146,6 +159,22 @@ export function FillUpDialog({ vroom, car, stations, draft, open, onClose, onSav
               </button>
             </p>
           )}
+          {unplaced &&
+            (here ? (
+              <Label className="min-h-11 text-base font-normal">
+                <Checkbox checked={placeIt} onChange={(e) => setPlaceIt(e.target.checked)} />
+                I’m at this station: save where it is, so Vroom knows it next time
+              </Label>
+            ) : (
+              <div className="flex flex-col items-start gap-2">
+                <p className="text-muted-foreground text-sm">Vroom doesn’t know where this station is yet. At the pump? Save where it is.</p>
+                {where.state !== 'locating' && (
+                  <Button type="button" variant="outline" size="sm" onClick={() => findMe(false)}>
+                    <LocateFixed /> Use my location
+                  </Button>
+                )}
+              </div>
+            ))}
           {choice === NEW &&
             (here ? (
               <Input aria-label="New station's name" value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={MAX_STATION_NAME} placeholder="Name it: Costco on State St…" autoComplete="off" enterKeyHint="next" />
@@ -182,6 +211,11 @@ export function FillUpDialog({ vroom, car, stations, draft, open, onClose, onSav
           <Label htmlFor="f-odo">Odometer</Label>
           <Input id="f-odo" inputMode="decimal" value={odometer} onChange={(e) => setOdometer(e.target.value)} placeholder={before !== null ? `Last: ${mi(before)}` : 'Miles'} autoComplete="off" enterKeyHint="done" required />
           {odoLow && <p className="text-highlight-foreground bg-highlight rounded-md px-2 py-1 text-sm">That’s less than the last reading ({mi(before!)}). Double-check it?</p>}
+          <Label className="min-h-11 text-base font-normal">
+            <Checkbox checked={missed} onChange={(e) => setMissed(e.target.checked)} />
+            I missed logging a fill-up before this one
+          </Label>
+          {missed && <p className="text-muted-foreground -mt-2 text-sm">MPG skips the miles before this one, since some of their gas wasn’t logged.</p>}
         </div>
 
         <div className="flex flex-col gap-2">

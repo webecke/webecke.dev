@@ -20,6 +20,8 @@ export interface FillUp {
   costCents: number;
   stationId: string | null;
   addedBy: string;
+  /** A fill-up wasn't logged before this one, so MPG skips the stretch before it. */
+  missedBefore: boolean;
 }
 
 export interface Service {
@@ -33,11 +35,13 @@ export interface Service {
   addedBy: string;
 }
 
+/** People see the stations they named, ones on fill-ups of cars they're on, and ones named by people in their groups. */
 export interface Station {
   id: string;
   name: string;
-  lat: number;
-  lng: number;
+  /** Both empty until someone picks it at the pump (stations imported from a spreadsheet). */
+  lat: number | null;
+  lng: number | null;
 }
 
 export interface Car {
@@ -68,7 +72,30 @@ export interface FillUpInput {
   odometer: number;
   gallons: number;
   costCents: number;
+  /**
+   * Its location, for a new one or one that doesn't have one yet; a station's location
+   * is never moved once set.
+   */
   station: Station | null;
+  /** Left out by phones that saved before this existed: false. */
+  missedBefore?: boolean;
+}
+
+/** One row of POST /api/cars/:id/import. Ids come from the row (shared/importCsv.ts), so importing again updates instead of adding. */
+export interface ImportFillUp {
+  id: string;
+  at: string;
+  odometer: number;
+  gallons: number;
+  costCents: number;
+  stationId: string | null;
+  missedBefore: boolean;
+}
+
+/** POST /api/cars/:id/import: stations it names, with no location yet, and the fill-ups. All of it saves, or none. */
+export interface ImportInput {
+  stations: { id: string; name: string }[];
+  fillups: ImportFillUp[];
 }
 
 /** PUT /api/services/:id. */

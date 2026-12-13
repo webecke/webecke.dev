@@ -9,7 +9,7 @@
  *   back to the front, after each save, and every 30 seconds while something waits.
  * - The last data from the server is kept on the phone for the person it belongs to, so
  *   the app opens with no signal. Signing out, or someone else signing in, drops it.
- * - Everything else (cars, sharing, reminder intervals, deleting) needs a connection.
+ * - Everything else (cars, sharing, reminder intervals, deleting, importing) needs a connection.
  */
 import { createUserStore, logout as sdkLogout, useUser } from '@webecke/sdk/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -31,7 +31,7 @@ import {
   type OutboxItem,
   type WhoAmI,
 } from '../../shared/outbox';
-import type { VroomData, Car, FillUpInput, Member, ServiceInput } from '../../shared/types';
+import type { VroomData, Car, FillUpInput, ImportInput, Member, ServiceInput } from '../../shared/types';
 import type { Reminders } from '../../shared/reminders';
 import { api } from '../api';
 
@@ -252,6 +252,16 @@ export function useVroom() {
     [load],
   );
 
+  /** Fill-ups from a spreadsheet, all at once. */
+  const importFillUps = useCallback(
+    async (carId: string, input: ImportInput) => {
+      const { imported } = await api<{ imported: number }>(`/api/cars/${carId}/import`, { method: 'POST', body: JSON.stringify(input) });
+      await load();
+      return imported;
+    },
+    [load],
+  );
+
   /** Sign out: forget this person's saved data here. Their waiting entries stay, for them. */
   const logout = useCallback(() => {
     forgetUser(kv);
@@ -281,6 +291,7 @@ export function useVroom() {
     addMember,
     removeMember,
     setReminders,
+    importFillUps,
     logout,
   };
 }

@@ -14,18 +14,26 @@
  *   POST   /api/cars/:id/members          { userId }                 → { members } owner only
  *   DELETE /api/cars/:id/members/:userId  the owner removes someone, or someone leaves
  *   PUT    /api/cars/:id/reminders        Reminders                  → { car }   anyone on it
+ *   POST   /api/cars/:id/import           ImportInput                → { imported, car } anyone on it
  *   PUT    /api/fillups/:id               FillUpInput                → { fillup, station }
  *   DELETE /api/fillups/:id
  *   PUT    /api/services/:id              ServiceInput               → { service }
  *   DELETE /api/services/:id
+ *
+ * Gas stations: someone sees the ones they named, ones on fill-ups of cars they're on, and
+ * ones named by people in their groups. Only the fill-ups say who went where, and those
+ * stay with the car. A station imported from a spreadsheet has no location until someone
+ * picks it at the pump; once set, a location never moves.
  */
 import type { WebeckeUser } from '@webecke/sdk';
 import type { VroomData, Car, FillUp, Member, Role, Service, Station } from '../shared/types';
-import { MAX_CARS_PER_PERSON, MAX_PEOPLE_PER_CAR, checkCarName, checkColor, checkFillUp, checkService, isId, isUserId } from '../shared/validate';
+import { MAX_CARS_PER_PERSON, MAX_PEOPLE_PER_CAR, checkCarName, checkColor, checkFillUp, checkImport, checkService, isId, isUserId } from '../shared/validate';
 import { DEFAULT_REMINDERS, checkReminders, type ReminderKind, type Reminders } from '../shared/reminders';
 import type { Env } from './env';
 
 const MAX_BODY = 16 * 1024;
+/** An import: up to 2000 fill-ups at about 200 bytes each. */
+const MAX_IMPORT_BODY = 1024 * 1024;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -38,9 +46,9 @@ const NOT_YOURS = "That car isn't shared with you (anymore).";
 
 class BadRequest extends Error {}
 
-async function readJson(request: Request): Promise<unknown> {
+async function readJson(request: Request, max = MAX_BODY): Promise<unknown> {
   const text = await request.text();
-  if (text.length > MAX_BODY) throw new BadRequest('That’s too much at once.');
+  if (text.length > max) throw new BadRequest('That’s too much at once.');
   try {
     return JSON.parse(text);
   } catch {
@@ -73,6 +81,7 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
       if (c === 'members' && !d && m === 'POST') return await addMember(ctx, b, await readJson(request));
       if (c === 'members' && d && !e && m === 'DELETE') return await removeMember(ctx, b, decodeURIComponent(d));
       if (c === 'reminders' && !d && m === 'PUT') return await setReminders(ctx, b, await readJson(request));
+      if (c === 'import' && !d && m === 'POST') return await importFillUps(ctx, b, await readJson(request, MAX_IMPORT_BODY));
     }
 
     if ((a === 'fillups' || a === 'services') && isId(b) && !c) {
@@ -93,19 +102,42 @@ async function roleOn(ctx: Ctx, carId: string): Promise<Role | null> {
 }
 
 const MY_CARS = 'select car_id from car_members where user_id = ?';
-const FILLUP_COLS = 'id, car_id as carId, at, odometer, gallons, cost_cents as costCents, station_id as stationId, added_by as addedBy';
+const FILLUP_COLS = 'id, car_id as carId, at, odometer, gallons, cost_cents as costCents, station_id as stationId, added_by as addedBy, missed_before as missedBefore';
 const SERVICE_COLS = 'id, car_id as carId, kind, at, odometer, cost_cents as costCents, notes, added_by as addedBy';
-/** Stations someone sees: ones they named, and ones on fill-ups of cars they're on. */
-const VISIBLE_STATION = `(created_by = ? or id in (select f.station_id from fillups f join car_members m on m.car_id = f.car_id where m.user_id = ? and f.station_id is not null))`;
+/** SQLite has no booleans: missed_before comes back 0 or 1. */
+const toFillUp = (row: Omit<FillUp, 'missedBefore'> & { missedBefore: number | boolean }): FillUp => ({ ...row, missedBefore: !!row.missedBefore });
+
+/**
+ * Stations someone sees: ones they named, ones on fill-ups of cars they're on, and ones
+ * named by people in their groups. Bind visibleTo(user) for its three `?`.
+ */
+const VISIBLE_STATION = `(created_by = ?
+  or id in (select f.station_id from fillups f join car_members m on m.car_id = f.car_id where m.user_id = ? and f.station_id is not null)
+  or id in (select station_id from station_groups where grp in (select value from json_each(?))))`;
+const visibleTo = (user: WebeckeUser) => [user.id, user.id, JSON.stringify(user.groups)];
+
+/**
+ * Brings the groups on this person's stations in step with their groups now. The Worker
+ * only knows the signed-in person's groups, so this runs whenever they open Vroom or name
+ * a station: someone who leaves a group stops sharing their stations with it then.
+ */
+function syncStationGroups(ctx: Ctx): D1PreparedStatement[] {
+  const groups = JSON.stringify(ctx.user.groups);
+  return [
+    ctx.db.prepare('delete from station_groups where station_id in (select id from stations where created_by = ?) and grp not in (select value from json_each(?))').bind(ctx.user.id, groups),
+    ctx.db.prepare('insert or ignore into station_groups (station_id, grp) select s.id, g.value from stations s join json_each(?) g where s.created_by = ?').bind(groups, ctx.user.id),
+  ];
+}
 
 async function loadData(ctx: Ctx): Promise<VroomData> {
   const { db, user } = ctx;
-  const [cars, members, fillups, services, stations, reminders] = await db.batch([
+  const [, , cars, members, fillups, services, stations, reminders] = await db.batch([
+    ...syncStationGroups(ctx),
     db.prepare(`select c.id, c.name, c.color, m.role from car_members m join cars c on c.id = m.car_id where m.user_id = ? order by c.created_at, c.id`).bind(user.id),
     db.prepare(`select car_id as carId, user_id as userId, role from car_members where car_id in (${MY_CARS}) order by role = 'owner' desc, added_at`).bind(user.id),
     db.prepare(`select ${FILLUP_COLS} from fillups where car_id in (${MY_CARS}) order by at desc, created_at desc`).bind(user.id),
     db.prepare(`select ${SERVICE_COLS} from services where car_id in (${MY_CARS}) order by at desc, created_at desc`).bind(user.id),
-    db.prepare(`select id, name, lat, lng from stations where ${VISIBLE_STATION} order by name`).bind(user.id, user.id),
+    db.prepare(`select id, name, lat, lng from stations where ${VISIBLE_STATION} order by name`).bind(...visibleTo(user)),
     db.prepare(`select car_id as carId, kind, every_miles as everyMiles, every_months as everyMonths from car_reminders where car_id in (${MY_CARS})`).bind(user.id),
   ]);
   const byCar = <T extends { carId: string }>(rows: T[]) => {
@@ -114,7 +146,7 @@ async function loadData(ctx: Ctx): Promise<VroomData> {
     return map;
   };
   const membersByCar = byCar(members!.results as (Member & { carId: string })[]);
-  const fillupsByCar = byCar(fillups!.results as FillUp[]);
+  const fillupsByCar = byCar((fillups!.results as Parameters<typeof toFillUp>[0][]).map(toFillUp));
   const servicesByCar = byCar(services!.results as Service[]);
   const remindersByCar = byCar(reminders!.results as { carId: string; kind: ReminderKind; everyMiles: number | null; everyMonths: number | null }[]);
   const resolve = (carId: string): Reminders => {
@@ -261,32 +293,90 @@ async function putFillUp(ctx: Ctx, id: string, body: unknown): Promise<Response>
 
   const { db, user } = ctx;
   if (f.station) {
-    // Named on the phone, maybe offline: create it the first time it's sent. A station
-    // that already exists keeps its name; then it must be one this person can see.
-    await db
-      .prepare('insert or ignore into stations (id, name, lat, lng, created_by, created_at) values (?, ?, ?, ?, ?, ?)')
-      .bind(f.station.id, f.station.name, f.station.lat, f.station.lng, user.id, new Date().toISOString())
-      .run();
-    const seen = await db.prepare(`select 1 from stations where id = ? and ${VISIBLE_STATION}`).bind(f.station.id, user.id, user.id).first();
-    if (!seen) return error(400, "That gas station isn't one you've been to. Name it again.");
+    // Named on the phone, maybe offline: create it the first time it's sent, shared with
+    // this person's groups. A station that already exists keeps its name; then it must be
+    // one this person can see.
+    await db.batch([
+      db.prepare('insert or ignore into stations (id, name, lat, lng, created_by, created_at) values (?, ?, ?, ?, ?, ?)').bind(f.station.id, f.station.name, f.station.lat, f.station.lng, user.id, new Date().toISOString()),
+      ...syncStationGroups(ctx),
+    ]);
+    const seen = await db.prepare(`select 1 from stations where id = ? and ${VISIBLE_STATION}`).bind(f.station.id, ...visibleTo(user)).first();
+    if (!seen) return error(400, "That gas station isn't one you can see. Pick it again.");
+    // Picked at the pump, and it didn't know where it is yet: now it does. Never moved after.
+    if (f.station.lat !== null) await db.prepare('update stations set lat = ?, lng = ? where id = ? and lat is null').bind(f.station.lat, f.station.lng, f.station.id).run();
   }
 
   const now = new Date().toISOString();
   // On conflict, only on the same car (checked above; `where` keeps it so in a race).
   await db
     .prepare(
-      `insert into fillups (id, car_id, at, odometer, gallons, cost_cents, station_id, added_by, created_at, updated_at)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `insert into fillups (id, car_id, at, odometer, gallons, cost_cents, station_id, missed_before, added_by, created_at, updated_at)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        on conflict (id) do update set at = excluded.at, odometer = excluded.odometer, gallons = excluded.gallons,
-         cost_cents = excluded.cost_cents, station_id = excluded.station_id, updated_at = excluded.updated_at
+         cost_cents = excluded.cost_cents, station_id = excluded.station_id, missed_before = excluded.missed_before,
+         updated_at = excluded.updated_at
        where fillups.car_id = excluded.car_id`,
     )
-    .bind(id, f.carId, f.at, f.odometer, f.gallons, f.costCents, f.station?.id ?? null, user.id, now, now)
+    .bind(id, f.carId, f.at, f.odometer, f.gallons, f.costCents, f.station?.id ?? null, f.missedBefore ? 1 : 0, user.id, now, now)
     .run();
-  const fillup = await db.prepare(`select ${FILLUP_COLS} from fillups where id = ? and car_id = ?`).bind(id, f.carId).first<FillUp>();
-  if (!fillup) return error(409, "That fill-up is on another car. It can't move.");
+  const row = await db.prepare(`select ${FILLUP_COLS} from fillups where id = ? and car_id = ?`).bind(id, f.carId).first<Parameters<typeof toFillUp>[0]>();
+  if (!row) return error(409, "That fill-up is on another car. It can't move.");
+  const fillup = toFillUp(row);
   const station = f.station ? await db.prepare('select id, name, lat, lng from stations where id = ?').bind(f.station.id).first<Station>() : null;
   return json({ fillup, station }, was ? 200 : 201);
+}
+
+/**
+ * Fill-ups from a spreadsheet, all at once: every row saves, or none does. Rows keep the
+ * ids the phone made from them, so importing the same file again updates them instead of
+ * adding them twice. Stations it names start with no location.
+ */
+async function importFillUps(ctx: Ctx, carId: string, body: unknown): Promise<Response> {
+  if (!(await roleOn(ctx, carId))) return error(404, NOT_YOURS);
+  const checked = checkImport(body);
+  if (!checked.ok) return error(400, checked.error);
+  const { db, user } = ctx;
+  const { fillups } = checked.value;
+  const used = new Set(fillups.flatMap((f) => (f.stationId ? [f.stationId] : [])));
+  const stations = checked.value.stations.filter((s) => used.has(s.id));
+  const named = new Set(stations.map((s) => s.id));
+
+  // Every station a row uses is new, or one this person can already see. A new one's id
+  // mustn't already belong to someone else's station.
+  const { results: found } = await db
+    .prepare(`select id, ${VISIBLE_STATION} as seen from stations where id in (select value from json_each(?))`)
+    .bind(...visibleTo(user), JSON.stringify([...used]))
+    .all<{ id: string; seen: number }>();
+  const seen = new Map(found.map((r) => [r.id, !!r.seen]));
+  for (const id of used) {
+    if (seen.has(id) ? !seen.get(id) : !named.has(id)) return error(400, "One of those gas stations isn't one you can see. Check them and import again.");
+  }
+  // Ids are made from the car too, so one on another car means something's wrong.
+  const clash = await db.prepare('select 1 from fillups where id in (select value from json_each(?)) and car_id != ? limit 1').bind(JSON.stringify(fillups.map((f) => f.id)), carId).first();
+  if (clash) return error(409, "Some of those fill-ups are on another car. They can't move.");
+
+  const now = new Date().toISOString();
+  const rows = fillups.map((f) => ({ ...f, missedBefore: f.missedBefore ? 1 : 0 }));
+  // One batch: three statements, however many rows.
+  await db.batch([
+    db
+      .prepare(`insert or ignore into stations (id, name, lat, lng, created_by, created_at) select json_extract(value, '$.id'), json_extract(value, '$.name'), null, null, ?, ? from json_each(?)`)
+      .bind(user.id, now, JSON.stringify(stations.filter((s) => !seen.has(s.id)))),
+    ...syncStationGroups(ctx),
+    db
+      .prepare(
+        `insert into fillups (id, car_id, at, odometer, gallons, cost_cents, station_id, missed_before, added_by, created_at, updated_at)
+         select json_extract(value, '$.id'), ?, json_extract(value, '$.at'), json_extract(value, '$.odometer'), json_extract(value, '$.gallons'),
+           json_extract(value, '$.costCents'), json_extract(value, '$.stationId'), json_extract(value, '$.missedBefore'), ?, ?, ?
+         from json_each(?) where true
+         on conflict (id) do update set at = excluded.at, odometer = excluded.odometer, gallons = excluded.gallons,
+           cost_cents = excluded.cost_cents, station_id = excluded.station_id, missed_before = excluded.missed_before,
+           updated_at = excluded.updated_at
+         where fillups.car_id = excluded.car_id`,
+      )
+      .bind(carId, user.id, now, now, JSON.stringify(rows)),
+  ]);
+  return json({ imported: fillups.length, car: await oneCar(ctx, carId) });
 }
 
 async function putService(ctx: Ctx, id: string, body: unknown): Promise<Response> {

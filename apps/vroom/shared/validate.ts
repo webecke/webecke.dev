@@ -1,5 +1,5 @@
 /** Limits and checks used by both the page (to explain) and the Worker (to enforce). */
-import type { FillUpInput, ServiceInput, ServiceKind, Station } from './types';
+import type { FillUpInput, ImportFillUp, ImportInput, ServiceInput, ServiceKind, Station } from './types';
 
 export const MAX_CAR_NAME = 40;
 export const MAX_STATION_NAME = 60;
@@ -9,6 +9,9 @@ export const MAX_PEOPLE_PER_CAR = 20;
 export const MAX_ODOMETER = 2_000_000;
 export const MAX_GALLONS = 200;
 export const MAX_COST_CENTS = 10_000_000; // $100,000: a fill-up or a repair
+/** One import: years of weekly fill-ups, and the stations they name. */
+export const MAX_IMPORT_ROWS = 2000;
+export const MAX_IMPORT_STATIONS = 300;
 
 /** The colors a car can be, with names for screen readers. A white car icon reads on each, in light and dark mode. */
 export const CAR_COLORS = ['#c62828', '#d9480f', '#a16207', '#2e7d32', '#00838f', '#1565c0', '#6a1b9a', '#455a64', '#212121'] as const;
@@ -78,20 +81,27 @@ export function checkCost(v: unknown, what = 'cost'): Checked<number> {
   return { ok: true, value: v as number };
 }
 
-export function checkStation(v: unknown): Checked<Station> {
-  if (!isObj(v) || !isId(v.id)) return bad('That gas station is missing its id.');
-  const name = text(v.name);
+export function checkStationName(v: unknown): Checked<string> {
+  const name = text(v);
   if (!name) return bad('Name the gas station.');
   if (name.length > MAX_STATION_NAME) return bad(`Keep the station's name under ${MAX_STATION_NAME} characters.`);
+  return { ok: true, value: name };
+}
+
+/** A station with its place, or with no place yet (both empty). */
+export function checkStation(v: unknown): Checked<Station> {
+  if (!isObj(v) || !isId(v.id)) return bad('That gas station is missing its id.');
+  const name = checkStationName(v.name);
+  if (!name.ok) return name;
+  if ((v.lat === null || v.lat === undefined) && (v.lng === null || v.lng === undefined)) return { ok: true, value: { id: v.id, name: name.value, lat: null, lng: null } };
   if (!isNum(v.lat) || !isNum(v.lng) || Math.abs(v.lat) > 90 || Math.abs(v.lng) > 180) return bad("The station's location doesn't look right.");
   // About a meter: plenty to find the same pumps again, and no more precise than that.
   const round = (n: number) => Math.round(n * 1e5) / 1e5;
-  return { ok: true, value: { id: v.id, name, lat: round(v.lat), lng: round(v.lng) } };
+  return { ok: true, value: { id: v.id, name: name.value, lat: round(v.lat), lng: round(v.lng) } };
 }
 
-export function checkFillUp(v: unknown, now = Date.now()): Checked<FillUpInput> {
-  if (!isObj(v)) return bad('Send the fill-up as JSON.');
-  if (!isId(v.carId)) return bad('Pick a car.');
+/** The numbers every fill-up needs, logged or imported. */
+function checkFillUpNumbers(v: Record<string, unknown>, now: number): Checked<{ at: string; odometer: number; gallons: number; costCents: number }> {
   const at = checkTime(v.at, now);
   if (!at.ok) return at;
   const odometer = checkOdometer(v.odometer);
@@ -99,13 +109,50 @@ export function checkFillUp(v: unknown, now = Date.now()): Checked<FillUpInput> 
   if (!isNum(v.gallons) || v.gallons <= 0 || v.gallons > MAX_GALLONS) return bad('Enter how many gallons you added.');
   const cost = checkCost(v.costCents, 'amount you paid');
   if (!cost.ok) return cost;
+  return { ok: true, value: { at: at.value, odometer: odometer.value, gallons: Math.round(v.gallons * 1000) / 1000, costCents: cost.value } };
+}
+
+export function checkFillUp(v: unknown, now = Date.now()): Checked<FillUpInput> {
+  if (!isObj(v)) return bad('Send the fill-up as JSON.');
+  if (!isId(v.carId)) return bad('Pick a car.');
+  const nums = checkFillUpNumbers(v, now);
+  if (!nums.ok) return nums;
   let station: Station | null = null;
   if (v.station !== null && v.station !== undefined) {
     const s = checkStation(v.station);
     if (!s.ok) return s;
     station = s.value;
   }
-  return { ok: true, value: { carId: v.carId, at: at.value, odometer: odometer.value, gallons: Math.round(v.gallons * 1000) / 1000, costCents: cost.value, station } };
+  return { ok: true, value: { carId: v.carId, ...nums.value, station, missedBefore: v.missedBefore === true } };
+}
+
+/** An import: every row must be right, or none of it saves. Errors name the row. */
+export function checkImport(v: unknown, now = Date.now()): Checked<ImportInput> {
+  if (!isObj(v) || !Array.isArray(v.fillups) || !Array.isArray(v.stations)) return bad('Send the import as JSON.');
+  if (!v.fillups.length) return bad('There are no fill-ups to import.');
+  if (v.fillups.length > MAX_IMPORT_ROWS) return bad(`Import up to ${MAX_IMPORT_ROWS} fill-ups at a time.`);
+  if (v.stations.length > MAX_IMPORT_STATIONS) return bad(`Import up to ${MAX_IMPORT_STATIONS} new stations at a time.`);
+  const stations: ImportInput['stations'] = [];
+  const stationIds = new Set<string>();
+  for (const s of v.stations as unknown[]) {
+    if (!isObj(s) || !isId(s.id) || stationIds.has(s.id)) return bad('A station is missing its id.');
+    const name = checkStationName(s.name);
+    if (!name.ok) return name;
+    stationIds.add(s.id);
+    stations.push({ id: s.id, name: name.value });
+  }
+  const fillups: ImportFillUp[] = [];
+  const ids = new Set<string>();
+  for (const [i, f] of (v.fillups as unknown[]).entries()) {
+    const which = `Fill-up ${i + 1}`;
+    if (!isObj(f) || !isId(f.id) || ids.has(f.id)) return bad(`${which} is missing its id.`);
+    const nums = checkFillUpNumbers(f, now);
+    if (!nums.ok) return bad(`${which}: ${nums.error}`);
+    if (f.stationId !== null && !isId(f.stationId)) return bad(`${which}: that station is missing its id.`);
+    ids.add(f.id);
+    fillups.push({ id: f.id, ...nums.value, stationId: f.stationId, missedBefore: f.missedBefore === true });
+  }
+  return { ok: true, value: { stations, fillups } };
 }
 
 export function checkService(v: unknown, now = Date.now()): Checked<ServiceInput> {

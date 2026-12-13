@@ -213,7 +213,7 @@ describe('showing waiting entries', () => {
         color: '#2e7d32',
         role: 'owner',
         members: [],
-        fillups: [{ id: 'old', carId: CAR, at: '2026-11-01T00:00:00.000Z', odometer: 40_000, gallons: 10, costCents: 3000, stationId: null, addedBy: ALEX.id }],
+        fillups: [{ id: 'old', carId: CAR, at: '2026-11-01T00:00:00.000Z', odometer: 40_000, gallons: 10, costCents: 3000, stationId: null, addedBy: ALEX.id, missedBefore: false }],
         services: [],
         reminders: DEFAULT_REMINDERS,
       },
@@ -232,6 +232,20 @@ describe('showing waiting entries', () => {
     // An edit keeps who logged it first.
     expect(fillups[1]).toMatchObject({ gallons: 10.5, addedBy: ALEX.id });
     expect(out.stations).toEqual([station]);
+  });
+
+  it('shows a missed fill-up, and a station learning where it is, before they send', () => {
+    const imported = { id: '44444444-4444-4444-8444-444444444444', name: 'Alpine Junction', lat: null, lng: null };
+    const withImported = { ...base, stations: [imported] };
+    const picked = fillup(SAM.id, { body: body({ station: { ...imported, lat: 40.45, lng: -111.78 }, missedBefore: true }) });
+    const out = withPending(withImported, [picked]);
+    expect(out.cars[0]!.fillups[0]).toMatchObject({ stationId: imported.id, missedBefore: true });
+    expect(out.stations).toEqual([{ ...imported, lat: 40.45, lng: -111.78 }]);
+    // A station that knows where it is keeps it, whatever a waiting entry carries.
+    const located = { ...imported, lat: 40.1, lng: -111.1 };
+    expect(withPending({ ...base, stations: [located] }, [picked]).stations).toEqual([located]);
+    // Saved before the flag existed: not missed.
+    expect(withPending(base, [fillup(SAM.id)]).cars[0]!.fillups[0]!.missedBefore).toBe(false);
   });
 
   it('leaves out entries for cars that aren’t in the data', () => {
