@@ -10,6 +10,8 @@ export const LIMITS = {
   couchesPerPerson: 20,
   peoplePerCouch: 20,
   showsPerCouch: 100,
+  moviesPerCouch: 500,
+  watchesPerMovie: 100,
   email: 254,
 } as const;
 
@@ -50,6 +52,34 @@ export interface ShowSummary {
   seasonCount: number;
   episodeCount: number;
   poster: string | null;
+}
+
+/** A movie in the shared catalog. */
+export interface Movie {
+  id: string;
+  title: string;
+  year: number | null;
+  /** Minutes. */
+  runtime: number | null;
+  /** Its TMDB poster file (see shared/tmdb.ts), or null. */
+  poster: string | null;
+}
+
+/** A catalog search result for movies. */
+export type MovieSummary = Movie;
+
+/** One time a couch watched a movie. */
+export interface MovieWatch {
+  id: string;
+  /** YYYY-MM-DD */
+  on: string;
+}
+
+export interface CouchMovie {
+  movie: Movie;
+  addedAt: string;
+  /** Newest first. Empty: on the couch's list, not watched yet. */
+  watches: MovieWatch[];
 }
 
 export interface Plan {
@@ -101,4 +131,5 @@ export interface Couch {
   /** Emails added by the owner who haven't signed in yet. */
   invites: string[];
   shows: CouchShow[];
+  movies: CouchMovie[];
 }

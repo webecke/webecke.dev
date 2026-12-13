@@ -7,7 +7,7 @@
  *   seconds while the page is visible, and whenever you come back to it.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Couch, CouchShow, CouchSummary, Plan, Watched } from '../../shared/types';
+import type { Couch, CouchMovie, CouchShow, CouchSummary, Plan, Watched } from '../../shared/types';
 import { api } from '../api';
 
 const LS_COUCH = 'couchlog.couch';
@@ -146,6 +146,14 @@ export function useCouchLog(onError: (msg: string) => void) {
     shows: c.shows.map((s) => (s.show.id === showId ? fn(s) : s)),
   });
   const replaceCouch = (r: { couch: Couch }) => r.couch;
+  // Like replaceCouch, but waits until every tap has landed, so a quick second tap isn't undone.
+  const settleCouch = (r: { couch: Couch }, c: Couch) => (pending.current === 0 ? r.couch : c);
+  const moviePath = (movieId: string) => `${base}/movies/${encodeURIComponent(movieId)}`;
+  const mapMovie = (movieId: string, fn: (m: CouchMovie) => CouchMovie) => (c: Couch): Couch => ({
+    ...c,
+    movies: c.movies.map((m) => (m.movie.id === movieId ? fn(m) : m)),
+  });
+  const newestFirst = (m: CouchMovie): CouchMovie => ({ ...m, watches: [...m.watches].sort((a, b) => b.on.localeCompare(a.on)) });
 
   const actions = {
     /** Marks or unmarks episodes of one season (1-based season). */
@@ -179,6 +187,42 @@ export function useCouchLog(onError: (msg: string) => void) {
       const r = await write(
         (c) => ({ ...c, shows: c.shows.filter((s) => s.show.id !== showId), currentShowId: c.currentShowId === showId ? null : c.currentShowId }),
         () => api(showPath(showId), { method: 'DELETE' }).then(() => true),
+      );
+      return !!r;
+    },
+    async addMovie(movieId: string) {
+      return !!(await write(null, () => api<{ couch: Couch }>(`${base}/movies`, { method: 'POST', body: JSON.stringify({ movieId }) }), replaceCouch));
+    },
+    async removeMovie(movieId: string) {
+      const r = await write(
+        (c) => ({ ...c, movies: c.movies.filter((m) => m.movie.id !== movieId) }),
+        () => api<{ couch: Couch }>(moviePath(movieId), { method: 'DELETE' }),
+        settleCouch,
+      );
+      return !!r;
+    },
+    /** The couch watched a movie (again) on a day (YYYY-MM-DD). */
+    async addWatch(movieId: string, on: string) {
+      const r = await write(
+        mapMovie(movieId, (m) => newestFirst({ ...m, watches: [{ id: `new-${Date.now()}`, on }, ...m.watches] })),
+        () => api<{ couch: Couch }>(`${moviePath(movieId)}/watches`, { method: 'POST', body: JSON.stringify({ on }) }),
+        settleCouch,
+      );
+      return !!r;
+    },
+    async changeWatch(movieId: string, watchId: string, on: string) {
+      const r = await write(
+        mapMovie(movieId, (m) => newestFirst({ ...m, watches: m.watches.map((w) => (w.id === watchId ? { ...w, on } : w)) })),
+        () => api<{ couch: Couch }>(`${moviePath(movieId)}/watches/${encodeURIComponent(watchId)}`, { method: 'PATCH', body: JSON.stringify({ on }) }),
+        settleCouch,
+      );
+      return !!r;
+    },
+    async removeWatch(movieId: string, watchId: string) {
+      const r = await write(
+        mapMovie(movieId, (m) => ({ ...m, watches: m.watches.filter((w) => w.id !== watchId) })),
+        () => api<{ couch: Couch }>(`${moviePath(movieId)}/watches/${encodeURIComponent(watchId)}`, { method: 'DELETE' }),
+        settleCouch,
       );
       return !!r;
     },

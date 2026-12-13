@@ -9,7 +9,7 @@ import { fillSeasons, type WebShow } from '../../shared/tvmaze';
 import { LIMITS, type Season, type Show, type ShowSummary } from '../../shared/types';
 import { validateShow, type ShowInput } from '../../shared/validate';
 import { api, ApiError } from '../api';
-import { Poster } from './Poster';
+import { Poster, showPoster } from './Poster';
 import { WebResults } from './WebResults';
 
 interface Draft {
@@ -149,7 +149,7 @@ export function ShowEditor({
       <div className="flex flex-col gap-2">
         {lookup === null ? (
           <div className="flex items-center gap-3">
-            {d.poster && <Poster poster={d.poster} title={d.title} />}
+            {d.poster && <Poster src={showPoster(d.poster)} title={d.title} />}
             <Button type="button" variant="secondary" onClick={startLookup}>
               <Globe /> Fill from TVmaze
             </Button>

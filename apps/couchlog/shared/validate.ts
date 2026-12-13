@@ -2,6 +2,7 @@
  * Checks for what people send. The page uses them to show mistakes early; the Worker
  * uses the same ones so nothing bad is stored.
  */
+import { MOVIE_POSTER_FILE, type MovieInput } from './tmdb';
 import { POSTER_PATH } from './tvmaze';
 import { COLORS, LIMITS, type Plan, type Season } from './types';
 
@@ -108,4 +109,45 @@ export function validatePlan(raw: unknown, episodeCount: number): Result<Plan | 
   }
   if (mode === 'rate' && validDate(raw.end)) end = raw.end;
   return { ok: true, value: { start: raw.start, from, mode, n, per, end, view } };
+}
+
+/** A movie typed in by hand (title and year; runtime optional). */
+export function validateMovie(raw: unknown): Result<MovieInput> {
+  if (!isObj(raw)) return fail('Send a movie.');
+  const title = typeof raw.title === 'string' ? clean(raw.title) : '';
+  if (!title) return fail('Give the movie a name.');
+  if (title.length > LIMITS.title) return fail(`Keep the name under ${LIMITS.title} characters.`);
+  if (!titleKey(title)) return fail('The name needs at least one letter or number.');
+  let year: number | null = null;
+  if (raw.year !== null && raw.year !== undefined && raw.year !== '') {
+    const y = Number(raw.year);
+    if (!Number.isInteger(y) || y < 1880 || y > 2100) return fail('The year should look like 1999.');
+    year = y;
+  }
+  let runtime: number | null = null;
+  if (raw.runtime !== null && raw.runtime !== undefined && raw.runtime !== '') {
+    const r = Number(raw.runtime);
+    if (!Number.isInteger(r) || r < 1 || r > 999) return fail('The length should be in minutes, like 107.');
+    runtime = r;
+  }
+  let poster: string | null = null;
+  if (raw.poster !== null && raw.poster !== undefined) {
+    if (typeof raw.poster !== 'string' || !MOVIE_POSTER_FILE.test(raw.poster)) return fail("That poster isn't one of TMDB's.");
+    poster = raw.poster;
+  }
+  return { ok: true, value: { title, year, runtime, poster } };
+}
+
+/**
+ * The day a couch watched a movie: a real date, not before 1900 and not in the future.
+ * "Today" is the person's own (their phone sends it), so a day of slack covers time zones
+ * ahead of the server's.
+ */
+export function validateWatchDate(raw: unknown, now = Date.now()): Result<string> {
+  // A real day: Date.parse() lets "2026-02-30" through as March 2nd.
+  const real = validDate(raw) && new Date(raw + 'T00:00:00Z').toISOString().slice(0, 10) === raw;
+  if (!real || raw < '1900-01-01') return fail('Pick the day you watched it.');
+  const tomorrow = new Date(now + 36 * 3600_000).toISOString().slice(0, 10);
+  if (raw > tomorrow) return fail("That day hasn't happened yet.");
+  return { ok: true, value: raw };
 }

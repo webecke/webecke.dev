@@ -11,7 +11,7 @@ app never builds a login.
 
 ## What it is
 
-A TV episode tracker, grown from the first Couch Log (a single claude.ai artifact Dallin
+A TV episode and movie tracker, grown from the first Couch Log (a single claude.ai artifact Dallin
 and his fiancée shared). Tap episodes as you watch them, see what's up next, and make a
 Watch Plan to finish by a date or at a pace.
 
@@ -38,6 +38,21 @@ Watch Plan to finish by a date or at a pace.
   fetching it from TVmaze once and caching it, so people's phones never contact TVmaze.
   That route only takes paths shaped like TVmaze's posters. `Poster` shows it in the
   catalog list, TVmaze's results and the show's card, or a letter tile without one.
+- **Movies.** A couch has movies as well as shows. The Movies pill shows up once a
+  couch has a movie; "+ Add" (or, on an empty couch, the Add screen) has a TV show /
+  Movie switch. Movies have their own shared catalog (`movies`), searched first like
+  shows. Each time a couch watches one is a `movie_watches` row with its day, so
+  rewatches count. "Watched" marks today in one tap; tapping a movie changes the day,
+  logs a rewatch or takes one back. Anyone on the couch can do that; only the owner
+  removes a movie from it. The code is `worker/movies.ts`.
+- **Movies from TMDB.** "Look it up online" searches TMDB (`worker/tmdb.ts`), and one
+  tap adds the movie, with its year, runtime and poster, keeping its `tmdb_id`. It needs
+  the Worker secret `TMDB_TOKEN` (a TMDB API Read Access Token, entered by a person with
+  `npx wrangler secret put TMDB_TOKEN`; locally, in `.dev.vars`). Without it, the API
+  answers 503 and people type movies in. TMDB's posters are served at
+  `/api/movie-posters/<file>` like TVmaze's, without the token. TMDB's terms ask for its
+  logo and notice: they're in `Credits` at the bottom of the page, with a "Movie info from
+  TMDB" link next to its results. Keep both.
 - **Progress** is one `watched` row per episode per couch, so two people tapping at once
   never undo each other. Plans and colors live on `couch_shows`.
 - **Sync.** The open couch reloads every 15 seconds while the page is visible and when
@@ -72,9 +87,10 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/index.ts` | The Worker: `webeckeApp()` hands you `user`; sets security headers |
 | `worker/api.ts` | The API under `/api/*`: couches, people, the catalog, progress, import |
 | `worker/tvmaze.ts` | Calls to TVmaze's API (cached for an hour) and its posters (cached for a year) |
-| `shared/` | Types, limits, input checks, the progress/Watch Plan math, and turning TVmaze's answers into shows (`tvmaze.ts`), used by both sides |
+| `worker/movies.ts`, `worker/tmdb.ts` | Movies: the catalog, couches' movies and viewings, and calls to TMDB |
+| `shared/` | Types, limits, input checks, the progress/Watch Plan math, turning TVmaze's answers into shows (`tvmaze.ts`) and TMDB's into movies (`tmdb.ts`), used by both sides |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
-| `tests/` | API tests against real SQLite with the migrations applied (`tests/d1.ts`), the plan math, and TVmaze (with saved answers in `tests/fixtures/`; tests never call TVmaze) |
+| `tests/` | API tests against real SQLite with the migrations applied (`tests/d1.ts`), the plan math, TVmaze and TMDB (with saved answers in `tests/fixtures/`; tests never call either) |
 | `app.json` | The app's name and who can open it |
 | `icon.svg` | The app's icon: browser tab, phone home screen, and "Your apps" (rules in `apps/_template/AGENTS.md`) |
 

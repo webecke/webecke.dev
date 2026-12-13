@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { code, epTitle, seasonLabel, stats, watchedSet, type Ep, type Stats } from '../../shared/progress';
 import { PALETTE, type CouchShow } from '../../shared/types';
 import { PlanCard } from './PlanCard';
-import { Poster } from './Poster';
+import { Poster, showPoster } from './Poster';
 import { TapAgain } from './TapAgain';
 
 export interface ShowViewProps {
@@ -75,7 +75,7 @@ export function ShowView(p: ShowViewProps) {
               {left && st.watched ? ` · ${left} to go` : ''}
             </p>
           </div>
-          <Poster poster={show.poster} title={show.title} size="lg" />
+          <Poster src={showPoster(show.poster)} title={show.title} size="lg" />
           </div>
         </div>
 

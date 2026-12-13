@@ -1,0 +1,47 @@
+{
+  "page": 1,
+  "results": [
+    {
+      "adult": false,
+      "id": 550,
+      "original_title": "Fight Club",
+      "poster_path": "/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg",
+      "release_date": "1999-10-15",
+      "title": "Fight Club"
+    },
+    {
+      "adult": false,
+      "id": 289732,
+      "original_title": "屍城",
+      "poster_path": "/u8u3KVq0qfJYmNDsaTVOXy4So6f.jpg",
+      "release_date": "2014-10-23",
+      "title": "Zombie Fight Club"
+    },
+    {
+      "adult": false,
+      "id": 323667,
+      "original_title": "Вставай и бейся",
+      "poster_path": "/rPCOC0myV3Vr7nYGMAOAOpUXgH3.jpg",
+      "release_date": "2015-06-21",
+      "title": "Florence Fight Club"
+    },
+    {
+      "adult": false,
+      "id": 973534,
+      "original_title": "Бойцовский клуб (русская версия)",
+      "poster_path": null,
+      "release_date": "",
+      "title": "Fight Club (Russian version)"
+    },
+    {
+      "adult": true,
+      "id": 999999901,
+      "original_title": "Adult result (made up for the test)",
+      "poster_path": "/abcdefghijklmnop.jpg",
+      "release_date": "2001-01-01",
+      "title": "Fight Club XXX"
+    }
+  ],
+  "total_pages": 2,
+  "total_results": 39
+}

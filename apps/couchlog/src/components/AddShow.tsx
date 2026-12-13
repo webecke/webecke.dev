@@ -10,7 +10,7 @@ import type { WebShow } from '../../shared/tvmaze';
 import { PALETTE, type ShowSummary } from '../../shared/types';
 import { api } from '../api';
 import type { Actions } from '../lib/useCouchLog';
-import { Poster } from './Poster';
+import { Poster, showPoster } from './Poster';
 import { ColorPicker } from './ShowView';
 import { ShowEditor } from './ShowEditor';
 import { WebResults } from './WebResults';
@@ -138,7 +138,7 @@ export function AddShow({
                 const here = onCouch.has(s.id);
                 return (
                   <li key={s.id} className="flex items-center gap-3 rounded-lg border p-2">
-                    <Poster poster={s.poster} title={s.title} />
+                    <Poster src={showPoster(s.poster)} title={s.title} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold">{s.title}</p>
                       <p className="text-muted-foreground text-sm tabular-nums">
