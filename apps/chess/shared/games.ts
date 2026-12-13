@@ -26,10 +26,48 @@ export interface Game {
   ply: number;
   /** Whose turn it is. */
   turn: Color;
+  /** The chess clock, or null for a game without one. */
+  clock: Clock | null;
   result: '1-0' | '0-1' | '1/2-1/2' | null;
   reason: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** How long each player gets: minutes for the whole game, plus seconds added after each move. */
+export interface TimeControl {
+  minutes: number;
+  increment: number;
+}
+
+export interface Clock extends TimeControl {
+  /** Milliseconds each side has left, as of when the server answered. */
+  white: number;
+  black: number;
+  /**
+   * Whose clock is ticking, or null. No clock runs before white's first move; after
+   * that, each move stops the mover's clock and starts the other one.
+   */
+  running: Color | null;
+}
+
+/** The choices on the start screen. Any minutes and increment within the limits below work. */
+export const TIME_CONTROLS: (TimeControl & { label: string })[] = [
+  { label: '3 min', minutes: 3, increment: 0 },
+  { label: '3 min + 2 sec', minutes: 3, increment: 2 },
+  { label: '5 min', minutes: 5, increment: 0 },
+  { label: '10 min', minutes: 10, increment: 0 },
+  { label: '15 min + 10 sec', minutes: 15, increment: 10 },
+  { label: '30 min', minutes: 30, increment: 0 },
+  { label: '60 min', minutes: 60, increment: 0 },
+];
+export const MAX_CLOCK_MINUTES = 180;
+export const MAX_INCREMENT_SECONDS = 60;
+
+/** "10 min", "15 min + 10 sec": how a game's time control reads. */
+export function timeControlLabel(t: TimeControl | null): string {
+  if (!t) return 'No clock';
+  return t.increment ? `${t.minutes} min + ${t.increment} sec` : `${t.minutes} min`;
 }
 
 export interface Lobby {
