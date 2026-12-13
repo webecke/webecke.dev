@@ -94,7 +94,7 @@ export function FloesHome() {
           <span className="flex min-w-0 flex-col">
             <span className="font-medium">Super penguin</span>
             <span className="text-muted-foreground text-sm">
-              Each penguin marks × on every square it rules out. Its times go on the leader birds marked “super penguin”. Starts with your next round.
+              Each penguin marks × on every square it rules out. Stays on for every level until you turn it off. Times go on the leader birds marked “super penguin”.
             </span>
           </span>
           <input
@@ -133,6 +133,8 @@ export function FloesHome() {
             Tap a square to mark it <Mark className="inline size-5 align-middle" /> (no penguin here), and tap it again
             to clear it. Double-tap a square for a penguin. Drag across squares to mark lots at once.
           </Rule>
+          <Rule>Hold a square for a second to put a ? on it: a note that means nothing to the rules, so you can point at it. Tap it to clear it.</Rule>
+          <Rule>Each time a level starts, its board is turned and recolored: the same puzzle, a new look. Close the browser and an unfinished level starts over.</Rule>
           <Rule>Stuck? Hint points at a mistake, or at where a penguin goes.</Rule>
         </CardContent>
       </Card>

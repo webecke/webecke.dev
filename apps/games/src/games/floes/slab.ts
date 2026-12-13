@@ -9,7 +9,8 @@ import type { CSSProperties } from 'react';
 
 const FLOE = ['floe-0', 'floe-1', 'floe-2', 'floe-3', 'floe-4', 'floe-5', 'floe-6', 'floe-7', 'floe-8', 'floe-9'];
 
-export function slab(regions: readonly number[], size: number, cell: number): { className: string; style: CSSProperties } {
+/** `colors[floe]` picks each floe's color; without it, floe N gets color N. */
+export function slab(regions: readonly number[], size: number, cell: number, colors?: readonly number[]): { className: string; style: CSSProperties } {
   const row = Math.floor(cell / size);
   const col = cell % size;
   const region = regions[cell]!;
@@ -22,7 +23,7 @@ export function slab(regions: readonly number[], size: number, cell: number): { 
   return {
     className: cn(
       'slab',
-      FLOE[region],
+      FLOE[colors?.[region] ?? region],
       top && 'gap-t',
       right && 'gap-r',
       bottom && 'gap-b',

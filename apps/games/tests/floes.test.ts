@@ -12,10 +12,16 @@ import {
   isSolved,
   makePuzzle,
   seedFrom,
+  seededRandom,
+  QUESTION,
+  TURNS,
+  holdSquare,
   ruledOut,
   solve,
   superMarks,
   tapSquare,
+  turnPuzzle,
+  turnSquare,
   type Puzzle,
   type Square,
 } from '../shared/floes';
@@ -304,5 +310,97 @@ describe('super penguin', () => {
     const after = [...before];
     after[answer[0]!] = MARK;
     expect(superMarks(p, before, after)).toEqual(after);
+  });
+});
+
+describe('question marks', () => {
+  it('go on empty and marked squares when held, and leave penguins alone', () => {
+    expect(holdSquare(EMPTY)).toBe(QUESTION);
+    expect(holdSquare(MARK)).toBe(QUESTION);
+    expect(holdSquare(PENGUIN)).toBe(PENGUIN);
+    expect(holdSquare(QUESTION)).toBe(QUESTION);
+  });
+
+  it('clear with a tap, and a double tap still makes a penguin', () => {
+    const first = tapSquare(QUESTION, null, 3, 1000);
+    expect(first.square).toBe(EMPTY);
+    expect(tapSquare(EMPTY, first.tap, 3, 1200).square).toBe(PENGUIN);
+  });
+
+  it('mean nothing to the rules', () => {
+    const p = makePuzzle(5, seedFrom('questions'));
+    const board = solvedBoard(p).map((s) => (s === EMPTY ? QUESTION : s));
+    expect(isSolved(p, board)).toBe(true);
+    expect(clashes(p, board).size).toBe(0);
+    const answer = p.solution[0]!;
+    const before = emptyBoard(5);
+    before[answer] = QUESTION;
+    const next = [...before];
+    next[answer] = PENGUIN;
+    expect(checkPlacement(p, before, next).wrong).toEqual([]);
+  });
+});
+
+describe('turning the board', () => {
+  const p = makePuzzle(6, seedFrom('turns'));
+
+  it('gives eight different layouts of the same puzzle, each with exactly one answer', () => {
+    const seen = new Set<string>();
+    for (let turn = 0; turn < TURNS; turn++) {
+      const t = turnPuzzle(p, turn);
+      seen.add(t.regions.join(','));
+      expect(solve(t.size, t.regions)).toEqual([t.solution]);
+      expect(isSolved(t, solvedBoard(t))).toBe(true);
+      // The same floes: each keeps its size.
+      const sizes = (q: Puzzle) => [...Array(6).keys()].map((f) => q.regions.filter((r) => r === f).length);
+      expect(sizes(t)).toEqual(sizes(p));
+    }
+    expect(seen.size).toBe(TURNS);
+  });
+
+  it('leaves the board as it is for turn 0, and four quarter turns come back round', () => {
+    expect(turnPuzzle(p, 0)).toEqual(p);
+    let q = p;
+    for (let i = 0; i < 4; i++) q = turnPuzzle(q, 1);
+    expect(q).toEqual(p);
+    expect(turnSquare(6, 1, 0, 0)).toEqual([0, 5]); // a quarter turn clockwise: top left to top right
+  });
+});
+
+describe('super penguin, playing whole boards', () => {
+  // Plays boards the way the page does: a double tap on each penguin, in a shuffled
+  // order, checked in lives mode, then super penguin's marks. Every size, every turn.
+  const rand = seededRandom(1);
+  const sizes = [5, 6, 7, 8, 9];
+
+  it('marks everything each penguin rules out, never an answer, and ends solved', () => {
+    let singles = 0;
+    for (const size of sizes) {
+      for (let seed = 0; seed < 4; seed++) {
+        const base = makePuzzle(size, seedFrom(`super:${size}:${seed}`));
+        for (let turn = 0; turn < TURNS; turn++) {
+          for (const lives of [true, false]) {
+            const p = turnPuzzle(base, turn);
+            const answer = p.solution.map((col, row) => row * size + col);
+            let board = emptyBoard(size);
+            for (const cell of [...answer].sort(() => rand() - 0.5)) {
+              for (const [tap, now] of [[null, 1000], [{ cell, at: 1000 }, 1200]] as const) {
+                const before = board;
+                const next = [...before];
+                next[cell] = tapSquare(before[cell]!, tap, cell, now).square;
+                board = superMarks(p, before, lives ? checkPlacement(p, before, next).board : next);
+              }
+              expect(board[cell]).toBe(PENGUIN);
+              for (const i of ruledOut(p, cell)) expect(board[i]).toBe(MARK);
+              if (p.regions.filter((r) => r === p.regions[cell]).length === 1) singles++;
+            }
+            expect(isSolved(p, board)).toBe(true);
+            board.forEach((s, i) => expect(s).toBe(answer.includes(i) ? PENGUIN : MARK));
+          }
+        }
+      }
+    }
+    // One-square floes came up, and were handled like any other.
+    expect(singles).toBeGreaterThan(0);
   });
 });
