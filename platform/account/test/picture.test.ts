@@ -117,10 +117,6 @@ describe('GET /picture', () => {
     expect(html).not.toContain('data-flash');
   });
 
-  it('says when the goat was saved', async () => {
-    const { cookie } = await signedInUser();
-    expect(await (await call('/picture?saved=1', { cookie })).text()).toContain('data-flash="ok"');
-  });
 });
 
 describe('POST /picture', () => {
@@ -132,7 +128,9 @@ describe('POST /picture', () => {
 
     const res = await postPicture(cookie, new URLSearchParams({ avatar: next }));
     expect(res.status).toBe(303);
-    expect(location(res).href).toBe(`${ORIGIN}/picture?saved=1`);
+    // Back to your apps, which says it's saved.
+    expect(location(res).href).toBe(`${ORIGIN}/?picture=saved`);
+    expect(await (await call('/?picture=saved', { cookie })).text()).toContain('data-flash="ok"');
     expect(await storedAvatar(user.id)).toBe(next);
 
     // Account's header and home page.

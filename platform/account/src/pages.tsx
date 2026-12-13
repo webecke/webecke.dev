@@ -219,14 +219,29 @@ export interface HomeApp {
   isPublic: boolean;
 }
 
-export function homePage(opts: { user: ShellUser; apps: HomeApp[]; groups: string[]; headers?: HeadersInit }): Response {
-  const { user, apps, groups } = opts;
+export function homePage(opts: {
+  user: ShellUser;
+  apps: HomeApp[];
+  groups: string[];
+  /** Just came back from saving a new goat on /picture. */
+  pictureSaved?: boolean;
+  headers?: HeadersInit;
+}): Response {
+  const { user, apps, groups, pictureSaved } = opts;
   const first = (user.name || user.email).split(/[\s@]/)[0];
   return render(
     <Shell title="Your apps" user={user}>
       <div className="flex flex-col gap-8">
+        {pictureSaved ? (
+          <Alert data-flash="ok">
+            <CheckCircle2 />
+            <AlertDescription>Your picture is saved. Apps show your new goat within a minute.</AlertDescription>
+          </Alert>
+        ) : null}
         <div className="flex items-center gap-5">
-          <Sherryl pose="celebrating" size="md" />
+          <a href="/picture" aria-label="Change your picture" data-home-goat className="focus-visible:ring-ring/50 shrink-0 rounded-full focus-visible:ring-4 focus-visible:outline-none">
+            <Avatar name={user.name || user.email} src={avatarPath(user.avatar)} className="size-28" />
+          </a>
           <div className="flex min-w-0 flex-col gap-1.5">
             <h1 className="text-2xl font-semibold tracking-tight">Hi, {first}!</h1>
             <p className="text-muted-foreground truncate text-sm">{user.email}</p>
@@ -295,8 +310,8 @@ export function homePage(opts: { user: ShellUser; apps: HomeApp[]; groups: strin
 const goatLabel = (name: string) => name.slice(0, 1).toUpperCase() + name.slice(1);
 
 /** Every goat, with this person's checked. A plain form: pick one and save (POST /picture). */
-export function picturePage(opts: { user: ShellUser; saved: boolean }): Response {
-  const { user, saved } = opts;
+export function picturePage(opts: { user: ShellUser }): Response {
+  const { user } = opts;
   return render(
     <Shell title="Your picture" user={user}>
       <div className="flex flex-col gap-6">
@@ -307,12 +322,6 @@ export function picturePage(opts: { user: ShellUser; saved: boolean }): Response
             <p className="text-muted-foreground text-sm">Pick the goat that shows next to your name here and in every webecke.dev app.</p>
           </div>
         </div>
-        {saved ? (
-          <Alert data-flash="ok">
-            <CheckCircle2 />
-            <AlertDescription>Saved. Apps show your new goat within a minute.</AlertDescription>
-          </Alert>
-        ) : null}
         <form method="post" action="/picture" className="flex flex-col gap-6">
           <fieldset>
             <legend className="sr-only">Goats</legend>

@@ -289,11 +289,12 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   **Rotation:** publish the new key in the JWKS at least 10 minutes before signing with
   it (verifiers cache keys and refetch an unknown `kid` at most every 30 s), and keep
   the old key published until tokens signed with it have expired (30 minutes).
-- `/`: "your apps", the apps this person can open (public apps + their groups' apps).
+- `/`: "your apps", the apps this person can open (public apps + their groups' apps),
+  under their goat (which links to `/picture`).
 - `/picture` (signed in): every goat, with theirs picked; a plain form (radio buttons, no
   JavaScript) that POSTs back to `/picture`, accepted only from Account's own pages
-  (same-origin check) and only with a name on the list (anything else is a 400). The
-  header's goat links here. Apps get the new picture at the next pass re-check (within
+  (same-origin check) and only with a name on the list (anything else is a 400), then
+  goes back to "your apps", which says it's saved. The header's goat links here. Apps get the new picture at the next pass re-check (within
   about a minute).
 - `/admin` (admins only; checked against D1 on every request): a people × groups table,
   pending memberships ("add someone by email": straight in if they have an account,
