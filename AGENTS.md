@@ -138,9 +138,11 @@ breaks one:
   on Account's "Your apps". The template's `webeckeIcons()` in `vite.config.ts` does
   this, and `app.json` keeps `"/icons/"` in `publicPaths` so phones can fetch them.
   Don't add a service worker unless the owner asks for offline use.
-- **`package.json`.** It must be named `@webecke-app/<slug>`, with no `bin`. A
-  `build` script writes `dist/`.
-- **No symlinks or committed `.env`/`.dev.vars` files.**
+- **`package.json`.** It must be named `@webecke-app/<slug>`, with no `bin` and no
+  `browser` field. A `build` script writes `dist/`.
+- **No `paths` or `baseUrl` in a tsconfig**, and `extends` only to tsconfig files inside
+  the app (they could swap the SDK for another file when the app is bundled).
+- **No symlinks or committed `.env`/`.dev.vars` files or `node_modules`.**
 - **`wrangler.jsonc` only.** These keys must be set:
 
   | Key | Value |
@@ -168,8 +170,11 @@ breaks one:
     `renamed_classes` and `deleted_classes`.
   - An object's storage is deleted after 30 days without use. `static expireAfter`
     takes 1–365 days or `'never'`; `'never'` means the app deletes its objects itself.
-  - The SDK owns the alarm: use `this.setAlarm()` / `onAlarm()`, never
-    `ctx.storage.setAlarm()`, `deleteAlarm()` or `deleteAll()`.
+  - `main` exports its Worker as `export default webeckeApp(…)` and, by name, only its
+    Durable Object classes.
+  - The SDK owns the alarm: use `this.setAlarm()` / `onAlarm()`; `ctx.storage.setAlarm()`
+    and `deleteAlarm()` throw. An `RpcTarget` an RPC method returns calls
+    `markUsed()` on the object in each method, or the object can expire while in use.
   - WebSockets: `this.ctx.acceptWebSocket(ws)` (hibernation), never `ws.accept()`,
     which bills for the whole connection. Check the person in the Worker before
     forwarding the upgrade, and reconnect from the page when it becomes visible again.

@@ -12,6 +12,11 @@
  *   npx tsx scripts/check-apps.ts                       # check (needs no Cloudflare access)
  *   npx tsx scripts/check-apps.ts --plan plan.json      # also write the deploy plan
  *
+ * The Worker's source is parsed (app-source.ts), not matched as text: main must export
+ * webeckeApp() as its default, and nothing else but its Durable Object classes. No
+ * tsconfig paths/baseUrl or package.json "browser" field may swap the SDK for another
+ * file when the app is bundled.
+ *
  * Durable Objects: an app binds only its own classes, each a WebeckeObject from
  * @webecke/sdk/durable (which deletes unused objects), and its migrations can't take
  * another Worker's objects (checkDurableObjects).
@@ -25,6 +30,7 @@ import { dirname, isAbsolute, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse, parseTree, printParseErrorCode, type Node, type ParseError } from 'jsonc-parser';
 import { ICON_FILE, checkIcon } from '@webecke/ui/icons';
+import { declaresWebeckeObject, exportsWebeckeApp, namedExports, readSource, resolveImport } from './app-source';
 import { buildRegistry } from './gen-registry';
 
 export interface AppPlan {
@@ -121,42 +127,40 @@ function trickyKeys(node: Node | undefined, path = ''): string[] {
   return found;
 }
 
-/** The entry imports webeckeApp from the SDK and calls it (with or without type arguments). */
-export function usesWebeckeApp(source: string): boolean {
-  const imported = /import\s*\{[^}]*\bwebeckeApp\b[^}]*\}\s*from\s*['"]@webecke\/sdk\/worker['"]/.test(source);
-  return imported && /\bwebeckeApp\s*(<[\s\S]*?>\s*)?\(/.test(source);
-}
-
-/** The names in `{ a, b as c, type d }`: only plain names (no `as`, no `type`) count. */
-function plainNames(list: string): string[] {
-  return list
-    .split(',')
-    .map((n) => n.trim())
-    .filter((n) => IDENTIFIER.test(n));
+/** Files in the app (outside node_modules and dist), as paths relative to it. */
+function appFiles(dir: string, rel = ''): string[] {
+  const found: string[] = [];
+  for (const entry of readdirSync(join(dir, rel), { withFileTypes: true })) {
+    const path = rel ? `${rel}/${entry.name}` : entry.name;
+    if (entry.name === 'node_modules' || (!rel && entry.name === 'dist')) continue;
+    if (entry.isDirectory()) found.push(...appFiles(dir, path));
+    else if (entry.isFile()) found.push(path);
+  }
+  return found;
 }
 
 /**
- * The file declares class `name` extending WebeckeObject imported from the SDK, and
- * exports it (`export class Name extends WebeckeObject…`, or the class and an
- * `export { Name }`).
+ * tsconfig/jsconfig files the bundler reads: no paths or baseUrl, which can point
+ * "@webecke/sdk/…" at a file of the app's own, and nothing extended from outside the app.
  */
-export function declaresWebeckeObject(source: string, name: string): boolean {
-  const imported = [...source.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]@webecke\/sdk\/durable['"]/g)].some((m) =>
-    plainNames(m[1]).includes('WebeckeObject'),
-  );
-  if (!imported || !IDENTIFIER.test(name)) return false;
-  const cls = new RegExp(`(^|[\\s;}])(export\\s+)?class\\s+${name.replace(/\$/g, '\\$')}\\s+extends\\s+WebeckeObject\\b(?!\\s*\\.)`, 'm').exec(source);
-  if (!cls) return false;
-  if (cls[2]) return true;
-  return [...source.matchAll(/export\s*\{([^}]*)\}(?!\s*from)/g)].some((m) => plainNames(m[1]).includes(name));
-}
-
-/** `export { Name } from './file'` in the source: the relative path, or null. */
-function reexportedFrom(source: string, name: string): string | null {
-  for (const m of source.matchAll(/export\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g)) {
-    if (plainNames(m[1]).includes(name)) return m[2];
+function checkTsconfigs(appDir: string, fail: (msg: string) => void): void {
+  for (const file of appFiles(appDir)) {
+    const base = file.split('/').pop()!;
+    if (!/^(ts|js)config.*\.json$/.test(base)) continue;
+    const { value, errors } = readJsonc(readFileSync(join(appDir, file), 'utf8'));
+    if (errors.length || !isObject(value)) {
+      fail(`${file} is not valid JSONC`);
+      continue;
+    }
+    const options = value.compilerOptions;
+    for (const key of ['paths', 'baseUrl']) {
+      if (isObject(options) && key in options) fail(`${file}: compilerOptions.${key} isn't allowed (it can swap the SDK for another file when the app is bundled)`);
+    }
+    if (!('extends' in value)) continue;
+    const list = typeof value.extends === 'string' ? [value.extends] : value.extends;
+    const ok = (e: unknown) => typeof e === 'string' && e.startsWith('.') && inside(join(dirname(file), e)) && /(^|\/)(ts|js)config[^/]*\.json$/.test(e);
+    if (!Array.isArray(list) || !list.every(ok)) fail(`${file}: "extends" may only name tsconfig files inside the app`);
   }
-  return null;
 }
 
 /**
@@ -166,15 +170,29 @@ function reexportedFrom(source: string, name: string): string | null {
  */
 function durableClassProblem(appDir: string, main: string, name: string): string | null {
   const why = `Durable Object class ${name} must be exported by ${main} and extend WebeckeObject from @webecke/sdk/durable`;
-  const source = readFileSync(join(appDir, main), 'utf8');
+  const source = readSource(appDir, main);
   if (declaresWebeckeObject(source, name)) return null;
-  const from = reexportedFrom(source, name);
-  if (!from) return why;
-  const base = join(dirname(main), from);
-  if (!from.startsWith('.') || !inside(base)) return `${why} (re-export it from a file inside the app)`;
-  const file = ['', '.ts', '.tsx', '.js', '.mjs', '/index.ts'].map((ext) => `${base}${ext}`).find((f) => existsSync(join(appDir, f)) && lstatSync(join(appDir, f)).isFile());
-  if (!file || !declaresWebeckeObject(readFileSync(join(appDir, file), 'utf8'), name)) return `${why} (${from} doesn't declare it)`;
+  const reexport = namedExports(source).exports.find((e) => e.name === name && e.from !== undefined);
+  if (!reexport || reexport.local !== name) return why;
+  const target = resolveImport(appDir, main, reexport.from!, inside);
+  if ('problem' in target) return `${why} (${target.problem})`;
+  if (!declaresWebeckeObject(readSource(appDir, target.file), name)) return `${why} (${reexport.from} doesn't declare it)`;
   return null;
+}
+
+/**
+ * What main exports: webeckeApp() as its default, and by name only the Durable Object
+ * classes the migrations leave in place. Cloudflare keeps a class's objects for as long as
+ * main exports a class of that name, so this holds even if the migrations were edited.
+ */
+function checkMainExports(appDir: string, main: string, live: Set<string>, fail: (msg: string) => void): void {
+  const source = readSource(appDir, main);
+  if (!exportsWebeckeApp(source)) fail(`${main} must export its Worker as \`export default webeckeApp(…)\`, with webeckeApp from @webecke/sdk/worker`);
+  const { exports, star } = namedExports(source);
+  if (star) fail(`${main}: \`export *\` isn't allowed; export its Durable Object classes by name`);
+  for (const e of exports) {
+    if (!live.has(e.name)) fail(`${main} exports ${e.name}, but main may export only its Worker (the default) and its Durable Object classes`);
+  }
 }
 
 export function readJsonc(text: string): { value: unknown; errors: string[] } {
@@ -225,8 +243,8 @@ export function checkApp(appDir: string, slug: string, access: string[] | 'publi
   } else {
     const entry = join(appDir, config.main);
     if (!existsSync(entry)) fail(`wrangler.jsonc: "main" file ${config.main} doesn't exist`);
-    else if (!usesWebeckeApp(readFileSync(entry, 'utf8'))) fail(`${config.main} must export its Worker through webeckeApp() from @webecke/sdk/worker`);
   }
+  checkTsconfigs(appDir, fail);
 
   if ('compatibility_flags' in config && !(Array.isArray(config.compatibility_flags) && config.compatibility_flags.every((f) => typeof f === 'string'))) {
     fail('wrangler.jsonc: "compatibility_flags" must be a list of strings');
@@ -304,8 +322,9 @@ export function checkApp(appDir: string, slug: string, access: string[] | 'publi
   const pkgFile = join(appDir, 'package.json');
   if (existsSync(pkgFile)) {
     try {
-      const pkg = JSON.parse(readFileSync(pkgFile, 'utf8')) as { scripts?: Record<string, string> };
+      const pkg = JSON.parse(readFileSync(pkgFile, 'utf8')) as { scripts?: Record<string, string>; browser?: unknown };
       build = typeof pkg.scripts?.build === 'string';
+      if ('browser' in pkg) fail('package.json: "browser" isn\'t allowed (it can swap the SDK for another file when the app is bundled)');
     } catch {
       fail('package.json is not valid JSON');
     }
@@ -325,7 +344,6 @@ const stringList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x
  * the Worker can reach its own classes through ctx.exports too.
  */
 function checkDurableObjects(config: Record<string, unknown>, appDir: string, fail: (msg: string) => void): void {
-  if (!('durable_objects' in config) && !('migrations' in config)) return;
   const live = new Set<string>();
   if ('migrations' in config) {
     const list = config.migrations;
@@ -353,16 +371,18 @@ function checkDurableObjects(config: Record<string, unknown>, appDir: string, fa
           ? (renamed as { from: string; to: string }[])
           : null;
         if (!renames) fail('wrangler.jsonc: migrations.renamed_classes must be a list of { "from": …, "to": … } class names');
-        for (const c of stringList(m.new_sqlite_classes) ? m.new_sqlite_classes : []) {
-          if (live.has(c)) fail(`wrangler.jsonc: migrations create class ${c} twice`);
-          live.add(c);
+        // In the order wrangler applies them: deletes, then renames, then new classes.
+        for (const c of stringList(m.deleted_classes) ? m.deleted_classes : []) {
+          if (!live.delete(c)) fail(`wrangler.jsonc: migrations delete class ${c}, which no earlier migration created`);
         }
         for (const r of renames ?? []) {
           if (!live.delete(r.from)) fail(`wrangler.jsonc: migrations rename class ${r.from}, which no earlier migration created`);
+          if (live.has(r.to)) fail(`wrangler.jsonc: migrations rename ${r.from} to ${r.to}, which already exists`);
           live.add(r.to);
         }
-        for (const c of stringList(m.deleted_classes) ? m.deleted_classes : []) {
-          if (!live.delete(c)) fail(`wrangler.jsonc: migrations delete class ${c}, which no earlier migration created`);
+        for (const c of stringList(m.new_sqlite_classes) ? m.new_sqlite_classes : []) {
+          if (live.has(c)) fail(`wrangler.jsonc: migrations create class ${c}, which already exists`);
+          live.add(c);
         }
       }
     }
@@ -395,6 +415,7 @@ function checkDurableObjects(config: Record<string, unknown>, appDir: string, fa
   // Only once "main" is known good (checked above).
   const main = config.main;
   if (typeof main !== 'string' || !inside(main) || !existsSync(join(appDir, main))) return;
+  checkMainExports(appDir, main, live, fail);
   for (const name of live) {
     const problem = durableClassProblem(appDir, main, name);
     if (problem) fail(problem);

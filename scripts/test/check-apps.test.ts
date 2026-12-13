@@ -1,9 +1,12 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { renderAppIcons } from '../app-icons';
-import { checkApps, checkIcons, declaresWebeckeObject } from '../check-apps';
+import { declaresWebeckeObject as declares, parseSource } from '../app-source';
+import { checkApps, checkIcons } from '../check-apps';
+
+const declaresWebeckeObject = (source: string, name: string) => declares(parseSource(source, 'index.ts'), name);
 import { buildRegistry } from '../gen-registry';
 
 const OTHER_ID = 'eea558a9-bfd6-4eee-82d5-7bfd901bf6ef';
@@ -48,7 +51,10 @@ function makeApps(...apps: Fixture[]): string {
     writeFileSync(join(dir, 'wrangler.jsonc'), typeof w === 'string' ? w : JSON.stringify(w, null, 2));
     writeFileSync(join(dir, 'src/index.ts'), app.entry ?? "import { webeckeApp } from '@webecke/sdk/worker';\nexport default webeckeApp({ fetch: () => new Response('hi') });\n");
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: `@webecke-app/${slug}`, scripts: { build: 'vite build' } }));
-    for (const [name, text] of Object.entries(app.files ?? {})) writeFileSync(join(dir, name), text);
+    for (const [name, text] of Object.entries(app.files ?? {})) {
+      mkdirSync(dirname(join(dir, name)), { recursive: true });
+      writeFileSync(join(dir, name), text);
+    }
   }
   return root;
 }
@@ -154,6 +160,46 @@ describe('check-apps', () => {
     expect(checkApps(makeApps({ entry: generic })).errors).toEqual([]);
     const local = "const webeckeApp = (x: unknown) => x;\nexport default webeckeApp({ fetch: () => new Response('hi') });\n";
     expect(checkApps(makeApps({ entry: local })).errors.join()).toMatch(/webeckeApp/);
+  });
+
+  it("reads the entry as code: a commented-out webeckeApp doesn't count", () => {
+    const commented =
+      "import { webeckeApp } from '@webecke/sdk/worker';\n// export default webeckeApp({ fetch: () => new Response('hi') });\nexport default { fetch: () => new Response('hi') };\n";
+    expect(checkApps(makeApps({ entry: commented })).errors.join()).toMatch(/must export its Worker as `export default webeckeApp\(…\)`/);
+    const called = "import { webeckeApp } from '@webecke/sdk/worker';\nconst app = webeckeApp({ fetch: () => new Response('hi') });\nexport default { fetch: () => new Response('hi') };\n";
+    expect(checkApps(makeApps({ entry: called })).errors.join()).toMatch(/must export its Worker as `export default webeckeApp\(…\)`/);
+    const cast = "import { webeckeApp } from '@webecke/sdk/worker';\nexport default (webeckeApp({ fetch: () => new Response('hi') }) satisfies object);\n";
+    expect(checkApps(makeApps({ entry: cast })).errors).toEqual([]);
+  });
+
+  it('main exports only its Worker', () => {
+    const helper = "import { webeckeApp } from '@webecke/sdk/worker';\nexport const helper = 1;\nexport default webeckeApp({ fetch: () => new Response('hi') });\n";
+    expect(checkApps(makeApps({ entry: helper })).errors.join()).toMatch(/exports helper, but main may export only its Worker/);
+    const types = "import { webeckeApp } from '@webecke/sdk/worker';\nexport type Env = { DB: D1Database };\nexport interface Thing { a: 1 }\nexport default webeckeApp({ fetch: () => new Response('hi') });\n";
+    expect(checkApps(makeApps({ entry: types })).errors).toEqual([]);
+    const star = "import { webeckeApp } from '@webecke/sdk/worker';\nexport * from './other';\nexport default webeckeApp({ fetch: () => new Response('hi') });\n";
+    expect(checkApps(makeApps({ entry: star, files: { 'src/other.ts': 'export const a = 1;\n' } })).errors.join()).toMatch(/`export \*` isn't allowed/);
+  });
+
+  it("refuses tsconfig paths and baseUrl, which can swap the SDK for the app's own file", () => {
+    const fake = { 'src/fake.ts': "export const webeckeApp = (x: unknown) => x;\n" };
+    const paths = JSON.stringify({ compilerOptions: { paths: { '@webecke/sdk/worker': ['./src/fake.ts'] } } });
+    expect(checkApps(makeApps({ files: { ...fake, 'tsconfig.json': paths } })).errors.join()).toMatch(/tsconfig\.json: compilerOptions\.paths isn't allowed/);
+    const baseUrl = '{ "compilerOptions": { "baseUrl": "." } } // comments are fine';
+    expect(checkApps(makeApps({ files: { 'src/tsconfig.json': baseUrl } })).errors.join()).toMatch(/src\/tsconfig\.json: compilerOptions\.baseUrl isn't allowed/);
+    const outside = JSON.stringify({ extends: '../../tsconfig.base.json' });
+    expect(checkApps(makeApps({ files: { 'tsconfig.json': outside } })).errors.join()).toMatch(/"extends" may only name tsconfig files inside the app/);
+    const pkg = JSON.stringify({ extends: '@tsconfig/strictest' });
+    expect(checkApps(makeApps({ files: { 'jsconfig.json': pkg } })).errors.join()).toMatch(/"extends" may only name tsconfig files inside the app/);
+    const inside = JSON.stringify({ extends: './tsconfig.base.json' });
+    const base = JSON.stringify({ compilerOptions: { strict: true } });
+    expect(checkApps(makeApps({ files: { 'tsconfig.json': inside, 'tsconfig.base.json': base } })).errors).toEqual([]);
+  });
+
+  it('refuses a package.json "browser" field, which can swap the SDK too', () => {
+    const root = makeApps({});
+    writeFileSync(join(root, 'recipes/package.json'), JSON.stringify({ name: '@webecke-app/recipes', scripts: { build: 'vite build' }, browser: { '@webecke/sdk/worker': './src/fake.ts' } }));
+    expect(checkApps(root).errors.join()).toMatch(/package\.json: "browser" isn't allowed/);
   });
 
   it('rejects WEBECKE_* vars', () => {
@@ -300,6 +346,73 @@ describe('check-apps', () => {
       expect(errorsOf({ wrangler: durable(), entry: pkg })).toMatch(/re-export it from a file inside the app/);
       const missing = "import { webeckeApp } from '@webecke/sdk/worker';\nexport { Room } from './room';\nexport default webeckeApp({ fetch: () => new Response('hi') });\n";
       expect(errorsOf({ wrangler: durable(), entry: missing, files: { 'src/room.ts': 'export class Room {}\n' } })).toMatch(/\.\/room doesn't declare it/);
+    });
+
+    it('reads the source as code, not text', () => {
+      const w = durable();
+      const commented =
+        "import { webeckeApp } from '@webecke/sdk/worker';\nimport { DurableObject } from 'cloudflare:workers';\n" +
+        "// Was: import { WebeckeObject } from '@webecke/sdk/durable';\n// export class Room extends WebeckeObject {}\n" +
+        "export class Room extends DurableObject {}\nexport default webeckeApp({ fetch: () => new Response('hi') });\n";
+      expect(errorsOf({ wrangler: w, entry: commented })).toMatch(/Room must be exported by src\/index\.ts and extend WebeckeObject/);
+      const inString =
+        "import { webeckeApp } from '@webecke/sdk/worker';\nimport { DurableObject } from 'cloudflare:workers';\n" +
+        "const note = `import { WebeckeObject } from '@webecke/sdk/durable';\nexport class Room extends WebeckeObject {}`;\n" +
+        "export class Room extends DurableObject { note = note; }\nexport default webeckeApp({ fetch: () => new Response('hi') });\n";
+      expect(errorsOf({ wrangler: w, entry: inString })).toMatch(/Room must be exported by src\/index\.ts and extend WebeckeObject/);
+      const shadowed =
+        "import { webeckeApp } from '@webecke/sdk/worker';\nimport { WebeckeObject } from '@webecke/sdk/durable';\nimport { DurableObject } from 'cloudflare:workers';\n" +
+        'const Room = (() => { const WebeckeObject = DurableObject; return class Room extends WebeckeObject {}; })();\nexport { Room };\n' +
+        "export default webeckeApp({ fetch: () => new Response('hi') });\n";
+      expect(errorsOf({ wrangler: w, entry: shadowed })).toMatch(/Room must be exported by src\/index\.ts and extend WebeckeObject/);
+      const commentBeforeFrom =
+        "import { webeckeApp } from '@webecke/sdk/worker';\nimport { WebeckeObject } from '@webecke/sdk/durable';\nclass Room extends WebeckeObject {}\n" +
+        "export { Room } // the real one\n  from './plain';\nexport default webeckeApp({ fetch: () => new Response('hi') });\n";
+      const plain = "import { DurableObject } from 'cloudflare:workers';\nexport class Room extends DurableObject {}\n";
+      expect(errorsOf({ wrangler: w, entry: commentBeforeFrom, files: { 'src/plain.ts': plain } })).toMatch(/Room must be exported by src\/index\.ts.*\(\.\/plain doesn't declare it\)/);
+    });
+
+    it('refuses a re-export the bundler could resolve to another file than the check reads', () => {
+      const index = (from: string) =>
+        `import { webeckeApp } from '@webecke/sdk/worker';\nexport { Room } from '${from}';\nexport default webeckeApp({ fetch: () => new Response('hi') });\n`;
+      const room = "import { WebeckeObject } from '@webecke/sdk/durable';\nexport class Room extends WebeckeObject {}\n";
+      const plain = "import { DurableObject } from 'cloudflare:workers';\nexport class Room extends DurableObject {}\n";
+      expect(errorsOf({ wrangler: durable(), entry: index('./room'), files: { 'src/room.ts': room, 'src/room.tsx': plain } })).toMatch(
+        /\.\/room could mean src\/room\.tsx or src\/room\.ts; keep only one/,
+      );
+      expect(errorsOf({ wrangler: durable(), entry: index('./room'), files: { 'src/room/index.ts': room, 'src/room/bad.ts': plain, 'src/room/package.json': '{"main":"bad.ts"}' } })).toMatch(
+        /\.\/room is a folder; name the file/,
+      );
+      expect(checkApps(makeApps({ wrangler: durable(), entry: index('./room/index'), files: { 'src/room/index.ts': room } })).errors).toEqual([]);
+      expect(checkApps(makeApps({ wrangler: durable(), entry: index('./room.ts'), files: { 'src/room.ts': room } })).errors).toEqual([]);
+    });
+
+    it('applies migrations in the order wrangler does: deletes, renames, then new classes', () => {
+      const plainX =
+        "import { webeckeApp } from '@webecke/sdk/worker';\nimport { WebeckeObject } from '@webecke/sdk/durable';\nimport { DurableObject } from 'cloudflare:workers';\n" +
+        "export class Room extends WebeckeObject {}\nexport class X extends DurableObject {}\nexport default webeckeApp({ fetch: () => new Response('hi') });\n";
+      const w = durable({
+        migrations: [
+          { tag: 'v1', new_sqlite_classes: ['Room', 'A', 'X'] },
+          { tag: 'v2', deleted_classes: ['X'], renamed_classes: [{ from: 'A', to: 'X' }] },
+        ],
+      });
+      // After v2, X holds A's objects: it's live, so it must be a WebeckeObject.
+      expect(errorsOf({ wrangler: w, entry: plainX })).toMatch(/Durable Object class X must be exported by src\/index\.ts and extend WebeckeObject/);
+      const onto = durable({ migrations: [{ tag: 'v1', new_sqlite_classes: ['Room', 'A'] }, { tag: 'v2', renamed_classes: [{ from: 'A', to: 'Room' }] }] });
+      expect(errorsOf({ wrangler: onto, entry: entry() })).toMatch(/rename A to Room, which already exists/);
+    });
+
+    it("main can't export a class the migrations don't list, so editing them hides nothing", () => {
+      // Say Secret was created by a migration that has since been edited away: Cloudflare
+      // still has its objects, and would serve them from this class.
+      const secret =
+        "import { webeckeApp } from '@webecke/sdk/worker';\nimport { DurableObject } from 'cloudflare:workers';\n" +
+        "export class Secret extends DurableObject {}\nexport default webeckeApp({ fetch: () => new Response('hi') });\n";
+      expect(errorsOf({ entry: secret })).toMatch(/src\/index\.ts exports Secret, but main may export only its Worker/);
+      expect(errorsOf({ wrangler: durable(), entry: entry('export { Secret } from "./secret";\n'), files: { 'src/secret.ts': 'export class Secret {}\n' } })).toMatch(
+        /exports Secret, but main may export only/,
+      );
     });
 
     it('declaresWebeckeObject reads the source strictly', () => {

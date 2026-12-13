@@ -113,7 +113,8 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   without use (`static expireAfter`: 1–365 days, or `'never'` if the app deletes its
   objects itself), so keep lasting records in D1. Check the person in the Worker, then
   forward to the object. Schedule alarms with `this.setAlarm()` and `onAlarm()`, never
-  `ctx.storage.setAlarm()`. Accept WebSockets with `this.ctx.acceptWebSocket(ws)`, never
+  `ctx.storage.setAlarm()`. `worker/index.ts` exports only the Worker (the default) and
+  its Durable Object classes. Accept WebSockets with `this.ctx.acceptWebSocket(ws)`, never
   `ws.accept()`, so the object can sleep between messages. Phones drop sockets when the
   screen locks: reconnect when the page becomes visible again. See
   `packages/sdk/README.md`.

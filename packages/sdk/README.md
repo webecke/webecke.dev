@@ -158,21 +158,39 @@ export default webeckeApp<Env>({
   from 1 to 365, or `'never'`), the SDK closes the object's WebSockets and calls
   `ctx.storage.deleteAlarm()` and `ctx.storage.deleteAll()`. Any other value throws when
   the object starts. With `'never'`, your app must delete its objects itself.
-- **Use** is any call from outside to the class's own methods (`fetch`, RPC methods,
-  `webSocketMessage`) and your alarm going off. Closing a socket isn't use. Calls the
-  object makes while it starts (its constructor and `onStart()`) aren't either: put async
-  setup in `onStart()`, not `ctx.blockConcurrencyWhile()` in the constructor.
+- **Use** is a request from outside: `fetch`, an RPC method or getter, a WebSocket
+  message, or your alarm going off. Closing a socket isn't use, and neither is anything
+  the object does while it starts (constructor, `onStart()`, `blockConcurrencyWhile()`).
+  Don't leave work running from `onStart()` (`void this.refresh()`, timers): when it
+  calls the object's methods, that counts, and the object never expires.
+- **Returned RpcTargets.** If an RPC method returns an `RpcTarget` (or a function), the
+  SDK can't see calls on it: have its methods call `markUsed()` on the object, or the
+  object can expire while people use it.
+
+  ```ts
+  class Session extends RpcTarget {
+    constructor(private room: Room) { super(); }
+    say(text: string) { this.room.markUsed(); /* … */ }
+  }
+  ```
 - **Alarms.** The SDK owns the object's one alarm. Use `this.setAlarm(when)`,
-  `this.deleteAlarm()`, `this.getAlarm()` and `onAlarm()`. Don't define `alarm()` (it
-  throws at start) or call `ctx.storage.setAlarm`/`deleteAlarm`/`deleteAll`. An alarm set
-  later than the expiry never goes off: the object is deleted first. If `onAlarm()`
-  throws, the runtime retries it.
+  `this.deleteAlarm()`, `this.getAlarm()` and `onAlarm()`. Defining `alarm()` throws at
+  start, and so do `ctx.storage.setAlarm()` and `deleteAlarm()`. `ctx.storage.deleteAll()`
+  is fine. An alarm set later than the expiry never goes off: the object is deleted
+  first. If `onAlarm()` throws, it runs again after 2, 4, 8, 16 and 32 seconds, then
+  that alarm is dropped and the error logged.
+- **After expiry**, an instance still in memory is reset before its next request (that
+  request fails once), so nothing it remembered is written back. Its `webSocketClose()`
+  doesn't run for the sockets the expiry closed.
+- **Changing `expireAfter`** reaches an object the next time it's used or its alarm goes
+  off; objects made under `'never'` change only once they're used again.
 - **WebSockets:** `ctx.acceptWebSocket()` lets the object hibernate between messages, so
   it isn't billed while idle. `ws.accept()` keeps it running for the whole connection.
 - SQLite-backed only (`new_sqlite_classes`). The SDK keeps a few keys starting with
   `__webecke:` in `ctx.storage.kv`, and saves the last-use time at most once an hour.
 - CI (`scripts/check-apps.ts`) allows only bindings to your own `WebeckeObject` classes:
-  declared in `main` or re-exported there with `export { Name } from './file'`.
+  declared in `main` or re-exported there with `export { Name } from './file'`, and
+  `main` exports nothing else but its `webeckeApp()` default.
 
 ## Local development
 

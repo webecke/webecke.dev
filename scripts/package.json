@@ -12,12 +12,12 @@
   "dependencies": {
     "@webecke/sdk": "*",
     "@webecke/ui": "*",
-    "jsonc-parser": "3.3.1"
+    "jsonc-parser": "3.3.1",
+    "typescript": "5.9.3"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
     "tsx": "4.23.15",
-    "typescript": "5.9.3",
     "vitest": "4.1.12"
   }
 }

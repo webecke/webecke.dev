@@ -12,13 +12,24 @@
       { "name": "CONFIGURABLE", "class_name": "Configurable" },
       { "name": "BOOTING", "class_name": "Booting" },
       { "name": "OWN_ALARM", "class_name": "OwnAlarm" },
-      { "name": "KV_BACKED", "class_name": "KvBacked" }
+      { "name": "KV_BACKED", "class_name": "KvBacked" },
+      { "name": "GETTER", "class_name": "Getter" },
+      { "name": "TARGET", "class_name": "Target" },
+      { "name": "SLOW_START", "class_name": "SlowStart" },
+      { "name": "REMEMBERS", "class_name": "Remembers" },
+      { "name": "SAYS_BYE", "class_name": "SaysBye" },
+      { "name": "COUNTS_LEAVERS", "class_name": "CountsLeavers" },
+      { "name": "ALARM_FIELD", "class_name": "AlarmField" },
+      { "name": "RESETS", "class_name": "Resets" },
+      { "name": "HOT", "class_name": "Hot" },
+      { "name": "FIELD_HANDLERS", "class_name": "FieldHandlers" }
     ]
   },
   "migrations": [
     {
       "tag": "v1",
-      "new_sqlite_classes": ["Thing", "OneDay", "Year", "Forever", "Configurable", "Booting", "OwnAlarm"],
+      "new_sqlite_classes": ["Thing", "OneDay", "Year", "Forever", "Configurable", "Booting", "OwnAlarm",
+        "Getter", "Target", "SlowStart", "Remembers", "SaysBye", "CountsLeavers", "AlarmField", "Resets", "Hot", "FieldHandlers"],
       "new_classes": ["KvBacked"]
     }
   ]

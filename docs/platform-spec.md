@@ -408,22 +408,45 @@ interface WebeckeUser {
   Anything else throws when the object starts. App code can't list a class's objects, so
   without this, objects nobody uses would stay forever. `'never'` means the app cleans
   up its objects itself.
-- **Use** is any call from outside to one of the class's own methods (`fetch`, RPC
-  methods, `webSocketMessage`) and the app's alarm going off. The base class wraps the
-  class's methods once to see these calls. Calls the object makes while it starts (its
-  constructor and `onStart()`) aren't use, so the SDK's own alarm waking an object can't
-  keep it alive. `webSocketClose`/`webSocketError` and WebSocket auto-responses aren't use.
+- **Use** is a request from outside: `fetch`, an RPC method or getter, a WebSocket
+  message (`webSocketMessage`, also written as a class field), or the app's alarm going
+  off. The base class wraps the class's methods and getters once to see these; only the
+  outermost call counts, so the object calling itself costs next to nothing. Not use:
+  the object starting (its constructor, `onStart()` and any `blockConcurrencyWhile()`,
+  when no request can arrive), `webSocketClose`/`webSocketError`, WebSocket
+  auto-responses, and the SDK's own alarm waking the object, so an unused object can't
+  keep itself alive. The SDK can't see calls on an `RpcTarget` (or function) that an RPC
+  method returns: its methods call `this.markUsed()` on the object. Work started from
+  `onStart()` and left running (`void this.refresh()`, timers) counts as use when it
+  calls the object's methods, and would keep it alive; don't.
 - **Cheap.** The last-use time lives in `ctx.storage.kv` and is written only when the
-  saved one is over an hour old, so a busy object doesn't write on every message. There
-  are no timers, so objects still hibernate.
+  saved one is over an hour old, so a busy object doesn't write on every message; the
+  SDK keeps its times in memory too, so a use costs no storage reads. There are no
+  timers, so objects still hibernate.
 - **One alarm, owned by the SDK.** It stays at whichever comes first: the app's next
   alarm or the expiry. Apps use `this.setAlarm(when)`, `this.deleteAlarm()`,
-  `this.getAlarm()` and `onAlarm()`; defining `alarm()` throws at start, and apps never
-  call `ctx.storage.setAlarm`/`deleteAlarm`/`deleteAll`. The expiry alarm isn't moved on
-  every save: when it goes off and the object was used since, it re-arms. An app alarm
-  later than the expiry never goes off, since the expiry deletes the object first.
-- **On expiry** the SDK closes any open WebSockets (1001), then calls
-  `ctx.storage.deleteAlarm()` and `ctx.storage.deleteAll()`. Nothing is left.
+  `this.getAlarm()` and `onAlarm()`. Defining `alarm()` (as a method or a class field)
+  throws at start; `ctx.storage.setAlarm()` and `deleteAlarm()` throw.
+  `ctx.storage.deleteAll()` works and counts as use, so what's written after it expires
+  too. The expiry alarm isn't moved on every save: when it goes off and the object was
+  used since, it re-arms. An app alarm later than the expiry never goes off, since the
+  expiry deletes the object first. An app alarm that keeps setting the next one keeps
+  the object alive, since it counts as use.
+- **A failing `onAlarm()`** runs again after 2, 4, 8, 16 and 32 seconds; after 6
+  failures that alarm is dropped (logged with `console.error`) and the expiry stays set.
+  The SDK handles the retries rather than the runtime, which gives up on an alarm
+  after 6 failures and would leave the object with none.
+- **Nothing is kept for good.** Whenever an object holds anything (a key or a SQL table),
+  it has an alarm: the SDK checks when the object starts (which also restores an alarm
+  lost some other way), after each `blockConcurrencyWhile()` and after WebSockets close.
+  An object with nothing stored has none.
+- **On expiry** the SDK closes any open WebSockets (1001; the app's `webSocketClose`
+  doesn't run for these), then deletes the alarm and all storage. If that instance gets
+  another request, it's reset first (the request fails once; the next starts fresh), so
+  nothing it held in memory is written back.
+- **Changing `expireAfter`** reaches each object the next time it runs: when it's used,
+  or when its current alarm goes off. An object made under `'never'` has no alarm, so
+  it changes only once it's used again.
 - The SDK's keys in `ctx.storage.kv` start with `__webecke:`.
 - WebSockets use the hibernation API: `ctx.acceptWebSocket(ws)`, never `ws.accept()`,
   which keeps the object running (and billed) for the whole connection.
@@ -608,7 +631,17 @@ isn't allowed fails, so new kinds of bindings can't slip through.
 - `workers_dev: false` and `preview_urls: false`, set explicitly (wrangler defaults
   `workers_dev` to true).
 - No `WEBECKE_*` vars (those are local-dev settings like `WEBECKE_DEV_USER`).
-- `main` is inside the app and imports and calls `webeckeApp` from `@webecke/sdk/worker`.
+- `main` is inside the app, and its default export is `webeckeApp(…)` with `webeckeApp`
+  imported from `@webecke/sdk/worker`. Besides that it exports only its Durable Object
+  classes (types are fine; no `export *`). Cloudflare keeps a class's objects for as
+  long as `main` exports a class of that name, even if the migrations were edited, so
+  this keeps every exported class checked.
+- The source is parsed with TypeScript (`scripts/app-source.ts`), not matched as text,
+  so comments, strings and inner scopes can't pass for code.
+- Nothing can swap the SDK for another file when the app is bundled: no
+  `compilerOptions.paths` or `baseUrl` in any `tsconfig*.json`/`jsconfig*.json` in the
+  app, `extends` only to tsconfig files inside it, no `"browser"` field in its
+  `package.json`, and no committed `node_modules` (`scripts/check-workspace.mjs`).
 - `assets.directory` is `./dist`; group-only apps set `assets.run_worker_first: true`.
 - One D1 database, named `webecke-app-<slug>`, with migrations inside the app, and no
   `database_id`: the deploy fills it in by name (wrangler binds by id, so an id in the
@@ -620,11 +653,18 @@ isn't allowed fails, so new kinds of bindings can't slip through.
   - `migrations` entries hold only `tag`, `new_sqlite_classes`, `renamed_classes` and
     `deleted_classes`. No `transferred_classes` (its `from_script` takes another
     Worker's objects and their data) and no `new_classes` (key-value-backed objects).
+  - The check applies each migration's parts in wrangler's order (deletes, renames, then
+    new classes) and refuses a rename onto a class that exists.
   - Every class the migrations leave in place, bound or not (the Worker can reach its own
-    classes through `ctx.exports`), is exported by `main` (declared there, or re-exported
-    with `export { Name } from './file'` from a file inside the app) and extends
-    `WebeckeObject` imported from `@webecke/sdk/durable`. Every bound class is one of
-    them. Like the `webeckeApp` check, this reads the source.
+    classes through `ctx.exports`), is exported by `main`, declared there or re-exported
+    with `export { Name } from './file'` from a file inside the app, and is a top-level
+    class that extends `WebeckeObject` imported from `@webecke/sdk/durable`. The
+    re-export must name exactly one file, as the bundler would pick it (`./room` with
+    both `room.ts` and `room.tsx`, or a folder, is refused). Every bound class is one of
+    them.
+  - These rules catch mistakes, not an app set on getting around them (it could set
+    `expireAfter = 'never'`): what keeps apps apart is the binding and migration rules
+    above.
 - No committed `.dev.vars` or `.env` files, and no symlinks anywhere in the app.
 - `main` and `migrations_dir` are outside `dist/` (the build replaces it); an app with
   `assets` has a `build` script.
@@ -696,7 +736,8 @@ GitHub secrets (in the `production` environment, limited to `main`):
 - Durable Objects have no URL; bindings and migrations are the only way to them, so CI
   allows only bindings to the app's own classes (no `script_name`/`environment`) and no
   `transferred_classes`. Each class is a `WebeckeObject`, so unused objects delete
-  themselves: app code can't list objects to clean them up. WebSocket upgrades go
+  themselves: app code can't list objects to clean them up. (That part guards against
+  mistakes; the binding rules are the boundary.) WebSocket upgrades go
   through the gate like any request, so only the app's own pages can open one as the
   signed-in person.
 - Protect `main` (pull requests only). Once other people push code (webecke.com), changes
