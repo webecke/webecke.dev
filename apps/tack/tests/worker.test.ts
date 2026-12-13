@@ -23,4 +23,13 @@ describe('Tack worker', () => {
     expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
   });
+
+  it('lets Sign out reach account.webecke.dev', async () => {
+    // Sign out POSTs a form to the gate, which redirects to account.webecke.dev/logout.
+    // Browsers apply form-action to that redirect too: without Account here, the
+    // browser blocks it and Sign out does nothing.
+    const res = await call(new Request('http://localhost:8787/'));
+    const formAction = res.headers.get('content-security-policy')!.split(';').map((d) => d.trim()).find((d) => d.startsWith('form-action'));
+    expect(formAction?.split(/\s+/)).toEqual(['form-action', "'self'", 'https://account.webecke.dev']);
+  });
 });

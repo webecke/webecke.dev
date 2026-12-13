@@ -65,6 +65,15 @@ describe('signing in', () => {
     expect(r.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
   });
 
+  it('lets Sign out reach account.webecke.dev', async () => {
+    // Sign out POSTs a form to the gate, which redirects to account.webecke.dev/logout.
+    // Browsers apply form-action to that redirect too: without Account here, the
+    // browser blocks it and Sign out does nothing.
+    const r = await call('anonymous', 'GET', '/');
+    const formAction = r.headers.get('content-security-policy')!.split(';').map((d) => d.trim()).find((d) => d.startsWith('form-action'));
+    expect(formAction?.split(/\s+/)).toEqual(['form-action', "'self'", 'https://account.webecke.dev']);
+  });
+
   it('gives each person their own couch on the first visit, once', async () => {
     const a = await call(SAM, 'GET', '/api/me');
     const b = await call(SAM, 'GET', '/api/me');
