@@ -1,7 +1,6 @@
 /**
  * Tack: tic-tac-toe for two people on one phone, or against the computer.
  * The whole game runs here in the browser; scores last until the page is closed.
- * It was its own app at tack.webecke.dev, which now forwards here.
  */
 import { Button, Card, CardContent, Container, cn } from '@webecke/ui';
 import { ArrowLeft, Bot, RotateCcw, Users } from 'lucide-react';
