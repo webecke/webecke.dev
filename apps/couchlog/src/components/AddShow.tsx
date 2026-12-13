@@ -23,6 +23,7 @@ export function AddShow({
   onAdded,
   onCancel,
   toast,
+  queued = false,
 }: {
   first: boolean;
   onCouch: Set<string>;
@@ -31,6 +32,8 @@ export function AddShow({
   onAdded: (showId: string) => void;
   onCancel?: () => void;
   toast: (m: string) => void;
+  /** Put it on the couch's watchlist instead of starting it (the Slick theme). */
+  queued?: boolean;
 }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState<ShowSummary[] | null>(null);
@@ -61,10 +64,10 @@ export function AddShow({
 
   async function add(s: { id: string; title: string }) {
     setAdding(s.id);
-    const ok = await actions.addShow(s.id, color);
+    const ok = await actions.addShow(s.id, color, queued);
     setAdding(null);
     if (ok) {
-      toast(`${s.title} added. Happy watching!`);
+      toast(queued ? `${s.title} is on the watchlist` : `${s.title} added. Happy watching!`);
       onAdded(s.id);
     }
   }
@@ -75,8 +78,8 @@ export function AddShow({
     setAddingWeb(w.tvmazeId);
     try {
       const showId = w.showId ?? (await api<{ show: ShowSummary }>(`/api/web/shows/${w.tvmazeId}`, { method: 'POST' })).show.id;
-      if (await actions.addShow(showId, color)) {
-        toast(`${w.title} added, episode titles and all. Happy watching!`);
+      if (await actions.addShow(showId, color, queued)) {
+        toast(queued ? `${w.title} is on the watchlist, episode titles and all` : `${w.title} added, episode titles and all. Happy watching!`);
         onAdded(showId);
       }
     } catch (e) {
@@ -87,23 +90,20 @@ export function AddShow({
   }
 
   if (creating) {
-    return (
-      <ShowEditor
-        initialTitle={q.trim()}
-        onCancel={() => setCreating(false)}
-        onSaved={(show) => add(show)}
-        onUseExisting={(s) => add(s)}
-      />
-    );
+    return <ShowEditor initialTitle={q.trim()} onCancel={() => setCreating(false)} onSaved={(show) => add(show)} onUseExisting={(s) => add(s)} />;
   }
   if (importing) return <ImportBackup actions={actions} toast={toast} onDone={() => setImporting(false)} />;
 
   return (
     <section className="cl-card bg-card shadow-card flex flex-col gap-4 rounded-xl border p-4 sm:p-6">
       <div className="flex flex-col gap-1">
-        <h2 className="text-2xl font-bold">{first ? 'Start your first show' : 'Add a show'}</h2>
+        <h2 className="text-2xl font-bold">{queued ? 'Add a show to the watchlist' : first ? 'Start your first show' : 'Add a show'}</h2>
         <p className="text-muted-foreground">
-          {first ? "Nothing's on this couch yet. Find a show, add it, then tap episodes as you watch them." : 'Find it in the catalog everyone shares, or add it if no one has yet.'}
+          {queued
+            ? 'It waits on the watchlist until you start it.'
+            : first
+              ? "Nothing's on this couch yet. Find a show, add it, then tap episodes as you watch them."
+              : 'Find it in the catalog everyone shares, or add it if no one has yet.'}
         </p>
       </div>
       <div className="flex flex-col gap-2">
@@ -187,9 +187,11 @@ export function AddShow({
             </Button>
           )}
         </div>
-        <button type="button" className="text-muted-foreground min-h-11 self-start text-sm underline underline-offset-4" onClick={() => setImporting(true)}>
-          Moving from the first Couch Log? Bring over a backup
-        </button>
+        {!queued && (
+          <button type="button" className="text-muted-foreground min-h-11 self-start text-sm underline underline-offset-4" onClick={() => setImporting(true)}>
+            Moving from the first Couch Log? Bring over a backup
+          </button>
+        )}
       </div>
     </section>
   );

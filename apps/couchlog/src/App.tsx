@@ -12,7 +12,7 @@ import { Clapperboard, LoaderCircle, LogIn, Tv } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import appJson from '../app.json';
 import { code, epTitle, seasonLabel, stats, type Ep } from '../shared/progress';
-import { PALETTE, type CouchShow, type Show } from '../shared/types';
+import { PALETTE, type CouchShow, type Member, type Show } from '../shared/types';
 import { AddMovie } from './components/AddMovie';
 import { AddShow } from './components/AddShow';
 import { CouchBar, CouchDialog } from './components/CouchBar';
@@ -20,11 +20,15 @@ import { Credits } from './components/Credits';
 import { Header, TvLogo } from './components/Header';
 import { PosterShelf } from './components/PosterShelf';
 import { ShowEditor } from './components/ShowEditor';
-import { MoviesView } from './components/MoviesView';
+import { MoviesView, today } from './components/MoviesView';
+import { RatingCard } from './components/RatingCard';
 import { ShowView } from './components/ShowView';
+import { SlickHome, type HomeTab } from './components/SlickHome';
+import { SlickMovie } from './components/SlickMovie';
 import { confetti, ToastProvider, useToast } from './lib/feedback';
 import type { ThemeId } from './lib/theme';
 import { useCouchLog } from './lib/useCouchLog';
+import { useMembers } from './lib/useMembers';
 import { useTheme } from './lib/useTheme';
 
 export function App() {
@@ -76,14 +80,22 @@ function useShowColor(color: string | null) {
   }, [color]);
 }
 
-type View = { kind: 'show' } | { kind: 'movies' } | { kind: 'add'; what: 'show' | 'movie' } | { kind: 'edit'; show: Show };
+/**
+ * What's open below the tabs. `home` (stats, diary, watchlist) and `movie` (one movie)
+ * are the Slick theme's; the other themes use `movies` for the couch's movies.
+ */
+type View = { kind: 'show' } | { kind: 'movies' } | { kind: 'home' } | { kind: 'movie'; id: string } | { kind: 'add'; what: 'show' | 'movie'; queued?: boolean } | { kind: 'edit'; show: Show };
+
+const NO_ONE: Member[] = [];
 
 function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
   const toast = useToast();
   const onError = useCallback((m: string) => toast(m), [toast]);
   const { couches, couch, sync, fatal, setCouchId, actions } = useCouchLog(onError);
   const [selected, setSelected] = useState<string | null>(null);
-  const [view, setView] = useState<View>({ kind: 'show' });
+  const slick = theme === 'slick';
+  const [stored, setView] = useState<View>({ kind: slick ? 'home' : 'show' });
+  const [homeTab, setHomeTab] = useState<HomeTab>('stats');
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [lastAction, setLastAction] = useState<(Ep & { showId: string }) | null>(null);
   const [openSeasons, setOpenSeasons] = useState<Record<string, Set<number>>>({});
@@ -95,16 +107,25 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
     if (lastCouch.current !== couch.id) {
       lastCouch.current = couch.id;
       setSelected(couch.currentShowId ?? couch.shows[0]?.show.id ?? null);
-      setView({ kind: 'show' });
+      setView({ kind: slick ? 'home' : 'show' });
       setLastAction(null);
     } else if (selected && !couch.shows.some((s) => s.show.id === selected)) {
       setSelected(couch.currentShowId ?? couch.shows[0]?.show.id ?? null);
     } else if (!selected && couch.shows[0]) {
       setSelected(couch.currentShowId ?? couch.shows[0].show.id);
     }
-  }, [couch, selected]);
+  }, [couch, selected, slick]);
 
+  const members = useMembers(couch?.members ?? NO_ONE);
   const cs = couch?.shows.find((s) => s.show.id === selected) ?? null;
+  // Each theme reads the views it has: switching themes never strands you on another's.
+  // In Slick, a show or movie that's gone (removed, or a different couch) goes back home.
+  const view: View =
+    !slick && (stored.kind === 'home' || stored.kind === 'movie')
+      ? { kind: 'show' }
+      : slick && (stored.kind === 'movies' || (stored.kind === 'show' && !cs) || (stored.kind === 'movie' && !couch?.movies.some((m) => m.movie.id === stored.id)))
+        ? { kind: 'home' }
+        : stored;
   useShowColor(view.kind === 'show' && cs ? cs.color : null);
   const onCouch = useMemo(() => new Set(couch?.shows.map((s) => s.show.id) ?? []), [couch]);
   const moviesOnCouch = useMemo(() => new Set(couch?.movies.map((m) => m.movie.id) ?? []), [couch]);
@@ -126,6 +147,7 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
   /** Marks episodes, celebrating a finished season or show. */
   function mark(target: CouchShow, si: number, episodes: number[], watched: boolean, single: boolean) {
     const before = stats(target.show, target.watched).per[si]!;
+    if (watched && target.queued) actions.setQueued(target.show.id, false);
     actions.setWatched(target.show.id, si + 1, episodes, watched);
     const set = new Set(target.watched['s' + (si + 1)] ?? []);
     episodes.forEach((e) => (watched ? set.add(e) : set.delete(e)));
@@ -158,67 +180,81 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
   };
   const moviesWatched = couch.movies.filter((m) => m.watches.length).length;
   const addWhat = showingMovies ? 'movie' : 'show';
-  const tabs =
-    theme === 'slick' && couch.shows.length > 0 ? (
+  const goHome = (tab?: HomeTab) => {
+    if (tab) setHomeTab(tab);
+    setView({ kind: 'home' });
+  };
+  const tabs = slick ? (
+    !empty && (
       <PosterShelf
         couch={couch}
-        selected={view.kind === 'show' && !showingMovies ? selected : null}
+        picked={view.kind === 'show' && cs ? { kind: 'show', id: cs.show.id } : view.kind === 'movie' ? { kind: 'movie', id: view.id } : null}
         adding={view.kind === 'add'}
-        onPick={pick}
-        onAdd={() => setView({ kind: 'add', what: addWhat })}
-        movies={hasMovies ? { watched: moviesWatched, total: couch.movies.length, on: showingMovies, onPick: () => setView({ kind: 'movies' }) } : null}
+        onPick={(p) => (p.kind === 'show' ? pick(p.id) : setView({ kind: 'movie', id: p.id }))}
+        onAdd={() => setView({ kind: 'add', what: 'show' })}
+        onHome={view.kind === 'home' ? null : () => goHome()}
       />
-    ) : (
-      <nav className="cl-tabs relative -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" aria-label="Shows and movies">
-        {couch.shows.map((s) => {
-          const p = PALETTE.find((x) => x.c === s.color) ?? PALETTE[0];
-          const on = view.kind === 'show' && !showingMovies && s.show.id === selected;
-          const current = s.show.id === couch.currentShowId;
-          return (
-            <button
-              key={s.show.id}
-              type="button"
-              aria-current={on ? 'page' : undefined}
-              onClick={() => pick(s.show.id)}
-              className="bg-card flex min-h-11 shrink-0 items-center gap-2 rounded-full border-[1.5px] py-1.5 pr-3.5 pl-2 text-sm font-semibold whitespace-nowrap"
-              style={on ? { background: p.c, borderColor: p.c, color: p.on } : undefined}
-            >
-              <span className="grid size-5 place-items-center rounded-full text-[10px]" style={{ background: p.c, color: p.on, boxShadow: on ? `0 0 0 2px ${p.on}` : undefined }} aria-hidden>
-                {current ? '▶' : ''}
-              </span>
-              {s.show.title}
-              <span className="font-normal tabular-nums opacity-75">{stats(s.show, s.watched).pct}%</span>
-              {current && <span className="sr-only">(watching now)</span>}
-            </button>
-          );
-        })}
-        {hasMovies && (
+    )
+  ) : (
+    <nav className="cl-tabs relative -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" aria-label="Shows and movies">
+      {couch.shows.map((s) => {
+        const p = PALETTE.find((x) => x.c === s.color) ?? PALETTE[0];
+        const on = view.kind === 'show' && !showingMovies && s.show.id === selected;
+        const current = s.show.id === couch.currentShowId;
+        return (
           <button
+            key={s.show.id}
             type="button"
-            aria-current={showingMovies ? 'page' : undefined}
-            onClick={() => setView({ kind: 'movies' })}
-            className="bg-card aria-[current=page]:bg-foreground aria-[current=page]:border-foreground aria-[current=page]:text-background flex min-h-11 shrink-0 items-center gap-2 rounded-full border-[1.5px] py-1.5 pr-3.5 pl-2.5 text-sm font-semibold whitespace-nowrap"
+            aria-current={on ? 'page' : undefined}
+            onClick={() => pick(s.show.id)}
+            className="bg-card flex min-h-11 shrink-0 items-center gap-2 rounded-full border-[1.5px] py-1.5 pr-3.5 pl-2 text-sm font-semibold whitespace-nowrap"
+            style={on ? { background: p.c, borderColor: p.c, color: p.on } : undefined}
           >
-            <Clapperboard className="size-4" aria-hidden />
-            Movies
-            <span className="font-normal tabular-nums opacity-75">
-              {moviesWatched}/{couch.movies.length}
-              <span className="sr-only"> watched</span>
+            <span className="grid size-5 place-items-center rounded-full text-[10px]" style={{ background: p.c, color: p.on, boxShadow: on ? `0 0 0 2px ${p.on}` : undefined }} aria-hidden>
+              {current ? '▶' : ''}
             </span>
+            {s.show.title}
+            <span className="font-normal tabular-nums opacity-75">{stats(s.show, s.watched).pct}%</span>
+            {current && <span className="sr-only">(watching now)</span>}
           </button>
-        )}
-        {!empty && (
-          <button
-            type="button"
-            aria-current={view.kind === 'add' ? 'page' : undefined}
-            onClick={() => setView({ kind: 'add', what: addWhat })}
-            className="text-muted-foreground aria-[current=page]:border-foreground aria-[current=page]:text-foreground flex min-h-11 shrink-0 items-center rounded-full border-[1.5px] border-dashed px-3.5 text-sm font-semibold whitespace-nowrap"
-          >
-            + Add
-          </button>
-        )}
-      </nav>
-    );
+        );
+      })}
+      {hasMovies && (
+        <button
+          type="button"
+          aria-current={showingMovies ? 'page' : undefined}
+          onClick={() => setView({ kind: 'movies' })}
+          className="bg-card aria-[current=page]:bg-foreground aria-[current=page]:border-foreground aria-[current=page]:text-background flex min-h-11 shrink-0 items-center gap-2 rounded-full border-[1.5px] py-1.5 pr-3.5 pl-2.5 text-sm font-semibold whitespace-nowrap"
+        >
+          <Clapperboard className="size-4" aria-hidden />
+          Movies
+          <span className="font-normal tabular-nums opacity-75">
+            {moviesWatched}/{couch.movies.length}
+            <span className="sr-only"> watched</span>
+          </span>
+        </button>
+      )}
+      {!empty && (
+        <button
+          type="button"
+          aria-current={view.kind === 'add' ? 'page' : undefined}
+          onClick={() => setView({ kind: 'add', what: addWhat })}
+          className="text-muted-foreground aria-[current=page]:border-foreground aria-[current=page]:text-foreground flex min-h-11 shrink-0 items-center rounded-full border-[1.5px] border-dashed px-3.5 text-sm font-semibold whitespace-nowrap"
+        >
+          + Add
+        </button>
+      )}
+    </nav>
+  );
+
+  /** Makes a show the couch's current one, taking it off the watchlist. */
+  function makeCurrent(id: string) {
+    const target = couch!.shows.find((s) => s.show.id === id);
+    if (target?.queued) actions.setQueued(id, false);
+    actions.setCurrent(id);
+    toast(`Now watching ${target?.show.title}`);
+    setSelected(id);
+  }
 
   let body;
   if (view.kind === 'edit') {
@@ -233,30 +269,85 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
         }}
       />
     );
-  } else if (showingMovies) {
+  } else if (slick && view.kind === 'home' && !empty) {
+    body = (
+      <SlickHome
+        couch={couch}
+        members={members}
+        tab={homeTab}
+        onTab={setHomeTab}
+        onOpenShow={pick}
+        onOpenMovie={(id) => setView({ kind: 'movie', id })}
+        onStartShow={(s) => {
+          makeCurrent(s.show.id);
+          setView({ kind: 'show' });
+        }}
+        onWatchedMovie={(cm) => {
+          actions.addWatch(cm.movie.id, today());
+          toast(`✓ Watched ${cm.movie.title} today`);
+        }}
+        onAdd={() => setView({ kind: 'add', what: 'show', queued: true })}
+      />
+    );
+  } else if (slick && view.kind === 'movie') {
+    const cm = couch.movies.find((m) => m.movie.id === view.id)!;
+    body = (
+      <SlickMovie
+        key={cm.movie.id}
+        cm={cm}
+        isOwner={isOwner}
+        actions={actions}
+        toast={toast}
+        onDone={() => {}}
+        rating={
+          <RatingCard
+            kind="movie"
+            id={cm.movie.id}
+            title={cm.movie.title}
+            ratings={couch.ratings}
+            members={members}
+            me={user.id}
+            onRate={(stars) => actions.setRating(user.id, 'movie', cm.movie.id, stars)}
+          />
+        }
+      />
+    );
+  } else if (!slick && showingMovies) {
     body = <MoviesView movies={couch.movies} isOwner={isOwner} actions={actions} toast={toast} onAdd={() => setView({ kind: 'add', what: 'movie' })} />;
-  } else if (view.kind === 'add' || !cs) {
+  } else if (view.kind === 'add' || view.kind === 'home' || !cs) {
     const what = view.kind === 'add' ? view.what : 'show';
-    const onCancel = empty ? undefined : () => setView({ kind: 'show' });
+    const queued = slick && view.kind === 'add' && !!view.queued;
+    const onCancel = empty ? undefined : () => setView({ kind: slick ? 'home' : 'show' });
     body = (
       <div className="flex flex-col gap-3">
-        <AddSwitch what={what} onPick={(w) => setView({ kind: 'add', what: w })} />
+        <AddSwitch what={what} onPick={(w) => setView({ kind: 'add', what: w, queued })} />
         {what === 'show' ? (
           <AddShow
             key={couch.id}
             first={empty}
+            queued={queued}
             onCouch={onCouch}
             showCount={couch.shows.length}
             actions={actions}
             toast={toast}
             onCancel={onCancel}
             onAdded={(id) => {
+              if (queued) return goHome('watchlist');
               setSelected(id);
               setView({ kind: 'show' });
             }}
           />
         ) : (
-          <AddMovie key={couch.id} first={empty} onCouch={moviesOnCouch} actions={actions} toast={toast} onCancel={onCancel} onAdded={() => setView({ kind: 'movies' })} />
+          <AddMovie
+            key={couch.id}
+            first={empty}
+            onCouch={moviesOnCouch}
+            actions={actions}
+            toast={toast}
+            onCancel={onCancel}
+            // In Slick a new movie waits on the watchlist (and the shelf) until it's watched.
+            onAdded={() => (slick ? goHome('watchlist') : setView({ kind: 'movies' }))}
+          />
         )}
       </div>
     );
@@ -290,16 +381,26 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
         }
         onWatchNext={() => st.next && mark(cs, st.next.si, [st.next.e], true, true)}
         onUndo={() => lastAction && (mark(cs, lastAction.si, [lastAction.e], false, true), setLastAction(null))}
-        onMakeCurrent={(id) => {
-          actions.setCurrent(id);
-          const title = couch.shows.find((s) => s.show.id === id)?.show.title;
-          toast(`Now watching ${title}`);
-          setSelected(id);
-        }}
+        onMakeCurrent={makeCurrent}
         onColor={(c) => actions.setColor(cs.show.id, c)}
         onEditShow={() => setView({ kind: 'edit', show: cs.show })}
+        extra={
+          slick && (
+            <RatingCard
+              kind="show"
+              id={cs.show.id}
+              title={cs.show.title}
+              ratings={couch.ratings}
+              members={members}
+              me={user.id}
+              onRate={(stars) => actions.setRating(user.id, 'show', cs.show.id, stars)}
+            />
+          )
+        }
         onRemove={async () => {
-          if (await actions.removeShow(cs.show.id)) toast(`${cs.show.title} removed`);
+          if (!(await actions.removeShow(cs.show.id))) return;
+          toast(`${cs.show.title} removed`);
+          if (slick) goHome();
         }}
         plan={{
           save: (p) => actions.setPlan(cs.show.id, p),
@@ -319,7 +420,7 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
         onOpen={() => setPeopleOpen(true)}
         onPick={(id) => {
           setCouchId(id);
-          setView({ kind: 'show' });
+          setView({ kind: slick ? 'home' : 'show' });
         }}
       />
       {tabs}

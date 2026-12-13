@@ -13,6 +13,8 @@ export const LIMITS = {
   moviesPerCouch: 500,
   watchesPerMovie: 100,
   email: 254,
+  /** Episodes a couch's history sends, newest first. */
+  history: 20_000,
 } as const;
 
 /** Show colors. `on` is the text color that reads on it. */
@@ -106,6 +108,35 @@ export interface CouchShow {
   plan: Plan | null;
   watched: Watched;
   addedAt: string;
+  /** On the couch's watchlist, not started yet (the Slick theme keeps it off the shelf). */
+  queued: boolean;
+}
+
+/** One person's stars for a show or movie on a couch, in half stars: 1 is ½, 10 is 5. */
+export interface Rating {
+  kind: 'show' | 'movie';
+  id: string;
+  userId: string;
+  stars: number;
+}
+
+/** One episode marked watched: who marked it, and when (an ISO time). */
+export interface EpisodeWatch {
+  showId: string;
+  /** 1-based */
+  season: number;
+  /** 1-based */
+  episode: number;
+  by: string;
+  at: string;
+}
+
+/** A couch's watch history, for the Slick theme's diary and stats. */
+export interface History {
+  /** Newest first. */
+  episodes: EpisodeWatch[];
+  /** Minutes per episode for each show on the couch, or null when nobody knows. */
+  runtimes: Record<string, number | null>;
 }
 
 export interface Member {
@@ -137,4 +168,5 @@ export interface Couch {
   invites: string[];
   shows: CouchShow[];
   movies: CouchMovie[];
+  ratings: Rating[];
 }

@@ -129,6 +129,18 @@
     0 14px 28px -14px var(--tile);
   transform: translateY(-2px);
 }
+/* The home under the shelf (src/components/SlickHome.tsx): stars and the weekly chart. */
+:root[data-theme="slick"] .cl-star {
+  color: #d97706;
+}
+:root[data-theme="slick"] .cl-bar-fill {
+  background: var(--brand-accent);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="slick"] .cl-star {
+    color: #f5a524;
+  }
+}
 :root[data-theme="slick"] .cl-tabs > button {
   border-width: 1px;
 }

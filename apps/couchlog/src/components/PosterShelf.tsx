@@ -1,107 +1,118 @@
 /**
- * The Slick theme's show picker: a shelf of posters, Letterboxd-style, in place of the
- * pill tabs. Each poster shows how far along the couch is and what's up next, so a couch
- * watching several shows at once can see them all at a glance: a row that scrolls on
- * phones, a grid wider up. The show being watched now
- * comes first, then shows in progress, then finished ones, then the couch's movies (if any).
+ * The Slick theme's shelf: every show the couch is watching and every movie on it, as
+ * posters in a row that scrolls sideways, Letterboxd-style. A show's poster shows how far
+ * along the couch is and what's up next; a movie's, whether it's been watched. The show
+ * being watched now comes first, then shows in progress, not started and finished, then
+ * movies to watch and the ones watched, latest first. Shows on the watchlist wait on the
+ * home's Watchlist tab instead. Tap a poster to open it; Home goes back to the stats,
+ * diary and watchlist.
  */
-import { cn } from '@webecke/ui';
-import { Check, Clapperboard, Play, Plus } from 'lucide-react';
+import { Button, cn } from '@webecke/ui';
+import { ArrowLeft, Check, Play, Plus } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { shortCode, stats } from '../../shared/progress';
 import { PALETTE, type Couch } from '../../shared/types';
-import { Poster, showPoster } from './Poster';
+import { formatDay } from './MoviesView';
+import { moviePoster, Poster, showPoster } from './Poster';
+
+export type Picked = { kind: 'show' | 'movie'; id: string } | null;
 
 export function PosterShelf({
   couch,
-  selected,
+  picked,
   adding,
   onPick,
   onAdd,
-  movies,
+  onHome,
 }: {
   couch: Couch;
-  /** The open show, or null when another view (like Add a show) is open. */
-  selected: string | null;
+  /** The open show or movie, or null at home or while adding. */
+  picked: Picked;
   adding: boolean;
-  onPick: (showId: string) => void;
+  onPick: (p: NonNullable<Picked>) => void;
   onAdd: () => void;
-  /** The couch's movies as one tile, once it has any. */
-  movies?: { watched: number; total: number; on: boolean; onPick: () => void } | null;
+  /** Back to the home (stats, diary, watchlist); null when already there. */
+  onHome: (() => void) | null;
 }) {
-  const items = couch.shows.map((s, i) => {
-    const st = stats(s.show, s.watched);
-    const current = s.show.id === couch.currentShowId;
-    // Now watching, then in progress, then not started, then finished; couch order within each.
-    const rank = current ? 0 : !st.next ? 3 : st.watched > 0 ? 1 : 2;
-    return { s, st, current, rank, i };
+  const shows = couch.shows
+    .filter((s) => !s.queued)
+    .map((s, i) => {
+      const st = stats(s.show, s.watched);
+      const current = s.show.id === couch.currentShowId;
+      // Now watching, then in progress, then not started, then finished; couch order within each.
+      const rank = current ? 0 : !st.next ? 3 : st.watched > 0 ? 1 : 2;
+      return { s, st, current, rank, i };
+    })
+    .sort((a, b) => a.rank - b.rank || a.i - b.i);
+  const movies = [...couch.movies].sort((a, b) => {
+    const wa = a.watches[0]?.on ?? '';
+    const wb = b.watches[0]?.on ?? '';
+    return !wa !== !wb ? (wa ? 1 : -1) : wb.localeCompare(wa) || a.addedAt.localeCompare(b.addedAt);
   });
-  items.sort((a, b) => a.rank - b.rank || a.i - b.i);
-  const going = items.filter((x) => x.st.next && x.st.watched > 0).length;
+  const going = shows.filter((x) => x.st.next && x.st.watched > 0).length;
+  const count = [
+    shows.length && `${shows.length} ${shows.length === 1 ? 'show' : 'shows'}`,
+    going && `${going} in progress`,
+    movies.length && `${movies.length} ${movies.length === 1 ? 'movie' : 'movies'}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
-    <nav aria-label="Shows" className="flex flex-col gap-2">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold">On the couch</h2>
-        <p className="text-muted-foreground text-xs tabular-nums">
-          {couch.shows.length} {couch.shows.length === 1 ? 'show' : 'shows'}
-          {going > 0 && ` · ${going} in progress`}
-        </p>
+    <nav aria-label="Shows and movies" className="flex flex-col gap-2">
+      <div className="flex min-h-11 items-center justify-between gap-2">
+        {onHome ? (
+          <Button variant="ghost" onClick={onHome} className="-ml-3">
+            <ArrowLeft /> Home
+          </Button>
+        ) : (
+          <h2 className="text-sm font-semibold">On the couch</h2>
+        )}
+        <p className="text-muted-foreground text-xs tabular-nums">{count}</p>
       </div>
-      <ul className="cl-shelf -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pt-1 pb-2 sm:mx-0 sm:grid sm:grid-cols-5 sm:gap-x-4 sm:gap-y-5 sm:overflow-visible sm:px-0">
-        {items.map(({ s, st, current }) => {
-          const color = (PALETTE.find((x) => x.c === s.color) ?? PALETTE[0]).c;
-          const on = s.show.id === selected;
-          const pct = st.pct;
-          return (
-            <li key={s.show.id} className="w-[30%] max-w-32 min-w-24 shrink-0 snap-start sm:w-auto sm:max-w-none sm:min-w-0">
-              <button
-                type="button"
-                aria-current={on ? 'page' : undefined}
-                onClick={() => onPick(s.show.id)}
-                className="group flex w-full flex-col gap-1.5 text-left"
-                // The show's color, for its ring and progress bar.
-                style={{ ['--tile' as string]: color }}
-              >
-                <span className={cn('cl-shelf-poster relative block aspect-[2/3] w-full overflow-hidden rounded-lg', on && 'is-on')}>
-                  <Poster src={showPoster(s.show.poster)} title={s.show.title} size="fill" />
-                  {current && (
-                    <span className="absolute top-1.5 left-1.5 flex items-center gap-1 rounded-full bg-black/65 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase backdrop-blur-sm">
-                      <Play className="size-2.5 fill-current" aria-hidden /> Now
-                    </span>
-                  )}
-                  {/* The percentage over a shade at the poster's foot, and a bar along its edge. */}
-                  <span className="absolute inset-x-0 bottom-0 flex items-end justify-between bg-gradient-to-t from-black/80 via-black/40 to-transparent px-2 pt-8 pb-2.5 text-white">
-                    <span className="font-heading text-xl leading-none font-bold tabular-nums">
-                      {pct}
-                      <span className="text-xs font-semibold opacity-80">%</span>
-                    </span>
-                    {!st.next && <Check className="size-4" strokeWidth={3} aria-label="Finished" />}
-                  </span>
-                  <span className="absolute inset-x-0 bottom-0 h-1 bg-white/20">
-                    <span className="block h-full bg-[var(--tile)]" style={{ width: `${pct}%` }} />
-                  </span>
+      <ul className="cl-shelf -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pt-1 pb-2 sm:mx-0 sm:gap-4 sm:px-0">
+        {shows.map(({ s, st, current }) => (
+          <ShelfItem
+            key={s.show.id}
+            on={picked?.kind === 'show' && picked.id === s.show.id}
+            color={(PALETTE.find((x) => x.c === s.color) ?? PALETTE[0]).c}
+            onPick={() => onPick({ kind: 'show', id: s.show.id })}
+            poster={<Poster src={showPoster(s.show.poster)} title={s.show.title} size="fill" />}
+            badge={current ? 'Now' : null}
+            foot={
+              <>
+                <span className="font-heading text-xl leading-none font-bold tabular-nums">
+                  {st.pct}
+                  <span className="text-xs font-semibold opacity-80">%</span>
                 </span>
-                <span className="line-clamp-2 text-sm leading-tight font-semibold">{s.show.title}</span>
-                <span className="text-muted-foreground -mt-1 text-xs tabular-nums">{st.next ? `Next ${shortCode(s.show, st.next)}` : 'Finished'}</span>
-                {current && <span className="sr-only">(watching now)</span>}
-              </button>
-            </li>
+                {!st.next && <Check className="size-4" strokeWidth={3} aria-label="Finished" />}
+              </>
+            }
+            progress={st.pct}
+            title={s.show.title}
+            detail={st.next ? `Next ${shortCode(s.show, st.next)}` : 'Finished'}
+            extra={current ? '(watching now)' : null}
+          />
+        ))}
+        {movies.map((cm) => {
+          const last = cm.watches[0];
+          return (
+            <ShelfItem
+              key={cm.movie.id}
+              on={picked?.kind === 'movie' && picked.id === cm.movie.id}
+              color="var(--brand-accent)"
+              onPick={() => onPick({ kind: 'movie', id: cm.movie.id })}
+              poster={<Poster src={moviePoster(cm.movie.poster)} title={cm.movie.title} size="fill" />}
+              badge={null}
+              foot={last ? <Check className="size-5" strokeWidth={3} aria-label="Watched" /> : <span className="text-xs font-bold tracking-wide uppercase">To watch</span>}
+              progress={last ? 100 : 0}
+              title={cm.movie.title}
+              detail={last ? `Watched ${formatDay(last.on)}` : ['Movie', cm.movie.year].filter(Boolean).join(' · ')}
+              extra={null}
+            />
           );
         })}
-        {movies && (
-          <li className="w-[30%] max-w-32 min-w-24 shrink-0 snap-start sm:w-auto sm:max-w-none sm:min-w-0">
-            <button type="button" aria-current={movies.on ? 'page' : undefined} onClick={movies.onPick} className="group flex w-full flex-col gap-1.5 text-left">
-              <span className={cn('cl-shelf-poster bg-muted text-muted-foreground relative grid aspect-[2/3] w-full place-content-center overflow-hidden rounded-lg', movies.on && 'is-on')}>
-                <Clapperboard className="size-10" aria-hidden />
-              </span>
-              <span className="text-sm leading-tight font-semibold">Movies</span>
-              <span className="text-muted-foreground -mt-1 text-xs tabular-nums">
-                {movies.watched} of {movies.total} watched
-              </span>
-            </button>
-          </li>
-        )}
-        <li className="w-[30%] max-w-32 min-w-24 shrink-0 snap-start sm:w-auto sm:max-w-none sm:min-w-0">
+        <li className="w-[30%] max-w-32 min-w-24 shrink-0 snap-start sm:w-32 sm:max-w-none">
           <button
             type="button"
             aria-current={adding ? 'page' : undefined}
@@ -114,5 +125,48 @@ export function PosterShelf({
         </li>
       </ul>
     </nav>
+  );
+}
+
+function ShelfItem(p: {
+  on: boolean;
+  color: string;
+  onPick: () => void;
+  poster: ReactNode;
+  badge: string | null;
+  foot: ReactNode;
+  progress: number;
+  title: string;
+  detail: string;
+  extra: string | null;
+}) {
+  return (
+    <li className="w-[30%] max-w-32 min-w-24 shrink-0 snap-start sm:w-32 sm:max-w-none">
+      <button
+        type="button"
+        aria-current={p.on ? 'page' : undefined}
+        onClick={p.onPick}
+        className="group flex w-full flex-col gap-1.5 text-left"
+        // Its color, for the ring and the progress bar.
+        style={{ ['--tile' as string]: p.color }}
+      >
+        <span className={cn('cl-shelf-poster relative block aspect-[2/3] w-full overflow-hidden rounded-lg', p.on && 'is-on')}>
+          {p.poster}
+          {p.badge && (
+            <span className="absolute top-1.5 left-1.5 flex items-center gap-1 rounded-full bg-black/65 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase backdrop-blur-sm">
+              <Play className="size-2.5 fill-current" aria-hidden /> {p.badge}
+            </span>
+          )}
+          {/* What it shows over a shade at the poster's foot, and a bar along its edge. */}
+          <span className="absolute inset-x-0 bottom-0 flex items-end justify-between bg-gradient-to-t from-black/80 via-black/40 to-transparent px-2 pt-8 pb-2.5 text-white">{p.foot}</span>
+          <span className="absolute inset-x-0 bottom-0 h-1 bg-white/20">
+            <span className="block h-full bg-[var(--tile)]" style={{ width: `${p.progress}%` }} />
+          </span>
+        </span>
+        <span className="line-clamp-2 text-sm leading-tight font-semibold">{p.title}</span>
+        <span className="text-muted-foreground -mt-1 text-xs tabular-nums">{p.detail}</span>
+        {p.extra && <span className="sr-only">{p.extra}</span>}
+      </button>
+    </li>
   );
 }
