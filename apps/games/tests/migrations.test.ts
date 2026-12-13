@@ -48,3 +48,25 @@ describe('0003: the game is Waddle now', () => {
     expect(() => db.prepare('insert into waddle_times (user_id, round, super, seconds, solved_at) values (?, ?, 1, ?, ?)').run('dev:ann@example.com', 'level:1', 9, 'y')).toThrow();
   });
 });
+
+describe('0004: first solves', () => {
+  it('keeps every time already there as a 3-lives run without a hint, its lives and when it was played not known', () => {
+    const db = new DatabaseSync(':memory:');
+    for (const f of ['0001_floes_leaderboards.sql', '0002_floes_super_penguin_times.sql', '0003_rename_floes_to_waddle.sql']) db.exec(sql(f));
+    db.prepare('insert into waddle_times (user_id, round, super, seconds, solved_at) values (?, ?, ?, ?, ?)').run('dev:ann@example.com', 'level:1', 1, 30, '2026-12-13T10:00:00Z');
+    db.exec(sql('0004_first_solves.sql'));
+    expect(db.prepare('select user_id, round, super, seconds, solved_at, mode, hinted, played_at, lives from waddle_times').all()).toEqual([
+      { user_id: 'dev:ann@example.com', round: 'level:1', super: 1, seconds: 30, solved_at: '2026-12-13T10:00:00Z', mode: 'lives', hinted: 0, played_at: null, lives: null },
+    ]);
+    // Only the two modes, and hinted is yes or no.
+    const insert = db.prepare('insert into waddle_times (user_id, round, super, seconds, solved_at, mode, hinted) values (?, ?, 0, 9, ?, ?, ?)');
+    expect(() => insert.run('dev:ben@example.com', 'level:1', 'x', 'easy', 0)).toThrow();
+    expect(() => insert.run('dev:ben@example.com', 'level:1', 'x', 'relaxed', 2)).toThrow();
+    insert.run('dev:ben@example.com', 'level:1', 'x', 'relaxed', 1);
+    // Lives left: one to three, or not known.
+    const withLives = db.prepare("insert into waddle_times (user_id, round, super, seconds, solved_at, lives) values (?, 'level:2', 0, 9, 'x', ?)");
+    expect(() => withLives.run('dev:cat@example.com', 0)).toThrow();
+    expect(() => withLives.run('dev:cat@example.com', 4)).toThrow();
+    withLives.run('dev:cat@example.com', 2);
+  });
+});

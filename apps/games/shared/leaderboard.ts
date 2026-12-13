@@ -2,13 +2,14 @@
  * Waddles' leaderboards: what the page sends and gets back, and the checks both sides use.
  *
  * Boards: "furthest" (highest level solved), "level:<n>" and "daily:<yyyy-mm-dd>"
- * (fastest times). Only 3-lives rounds without a hint go on the time boards, however many
- * lives were lost along the way; every solve of a level counts toward "furthest". Times
- * come from the phone's clock.
+ * (fastest times). Only each person's first solve of a round counts on a time board: one
+ * with super penguin and one "organic" (without it). That first solve gets a time if it
+ * was in 3-lives mode without a hint, however many lives were lost; a Relaxed or hinted
+ * first solve uses up that turn, and replays never count. Every solve of a level counts
+ * toward "furthest". Times come from the phone's clock.
  *
- * Super penguin times count, kept apart: a time board shows every run (each person's
- * fastest, with or without super penguin) or only runs without it (`?without=super`).
- * On the page these are the "leader birds".
+ * A time board shows every run (each person's faster of their two) or only organic ones
+ * (`?without=super`). On the page these are the "leader birds".
  */
 
 export const MAX_LEVEL = 99_999;
@@ -53,17 +54,22 @@ export interface SolveReport {
   hinted: boolean;
   /** Played with super penguin (it marks what each penguin rules out). Pages from before it existed leave it out. */
   superPenguin?: boolean;
+  /** When it was solved, by the phone's clock (ms since 1970). Pages from before it existed leave it out. */
+  playedAt?: number;
 }
+
+/** How far back a phone's solve time is believed: a solve that waited longer is dated when it arrives. */
+export const PLAYED_AT_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 
 export interface SolveResult {
   /** Whether the time went on the board. */
   counted: boolean;
-  /** Why not, when it didn't. */
-  reason?: 'relaxed' | 'hinted' | 'closed';
+  /** Why not, when it didn't. `repeat`: you'd solved this round before, the same way (with super penguin or organic). */
+  reason?: 'relaxed' | 'hinted' | 'closed' | 'repeat';
   /** Your best time on this round and your place, counting every run, if you're on its board. */
   best?: number;
   rank?: number;
-  /** For a run without super penguin: your place among runs without it. */
+  /** For an organic run: your place among organic runs. */
   rankWithout?: number;
   /** The highest level you've solved, everywhere. */
   solved: number;
@@ -76,6 +82,8 @@ export interface BoardEntry {
   rank: number;
   /** On a time board: this time was set with super penguin. */
   superPenguin?: boolean;
+  /** On a time board: lives left when it was set (unknown for times from before this was kept). */
+  lives?: number;
 }
 
 export interface Board {
@@ -87,7 +95,7 @@ export interface Board {
   me: BoardEntry | null;
 }
 
-/** Whether a solve goes on the time board, and why not. */
+/** Whether a first solve gets a time on the board, and why not. */
 export function countsForTime(report: Pick<SolveReport, 'mode' | 'hinted'>): { counted: boolean; reason?: 'relaxed' | 'hinted' } {
   if (report.mode !== 'lives') return { counted: false, reason: 'relaxed' };
   if (report.hinted) return { counted: false, reason: 'hinted' };

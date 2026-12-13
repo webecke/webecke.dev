@@ -59,11 +59,80 @@ describe('solves', () => {
     expect(body).toEqual({ counted: true, solved: 4, best: 42, rank: 1, rankWithout: 1 });
   });
 
-  it('keeps each person’s fastest time', async () => {
+  it('keeps only each person’s first solve: a faster replay doesn’t count', async () => {
     const { solve } = setup();
     await solve(ann, 'level:1', 30);
-    expect((await solve(ann, 'level:1', 40)).body).toMatchObject({ best: 30 });
-    expect((await solve(ann, 'level:1', 20)).body).toMatchObject({ best: 20 });
+    expect((await solve(ann, 'level:1', 20)).body).toEqual({ counted: false, reason: 'repeat', solved: 1, best: 30, rank: 1 });
+    expect((await solve(ann, 'level:1', 40)).body).toMatchObject({ counted: false, reason: 'repeat', best: 30 });
+  });
+
+  it('counts a Relaxed or hinted first solve as that turn, so a timed replay doesn’t count', async () => {
+    const { solve, raw } = setup();
+    expect((await solve(ann, 'level:1', 50, { mode: 'relaxed', lives: 0 })).body).toEqual({ counted: false, reason: 'relaxed', solved: 1 });
+    expect((await solve(ann, 'level:1', 20)).body).toEqual({ counted: false, reason: 'repeat', solved: 1 });
+    expect((await solve(ben, 'level:1', 60, { hinted: true })).body).toEqual({ counted: false, reason: 'hinted', solved: 1 });
+    expect((await solve(ben, 'level:1', 25)).body).toEqual({ counted: false, reason: 'repeat', solved: 1 });
+    // Both first solves are kept, as they were played; neither is on the board.
+    expect(raw.prepare('select user_id, seconds, mode, hinted from waddle_times order by user_id').all()).toEqual([
+      { user_id: ann.id, seconds: 50, mode: 'relaxed', hinted: 0 },
+      { user_id: ben.id, seconds: 60, mode: 'lives', hinted: 1 },
+    ]);
+    const { api } = setup();
+    expect((await api(ann, '/api/waddle/boards/level%3A1')).body.entries).toEqual([]);
+  });
+
+  it('gives one go with super penguin and one organic, and keeps when each was played', async () => {
+    const { solve, api, raw } = setup();
+    const played = (minutesAgo: number) => NOW.getTime() - minutesAgo * 60_000;
+    expect((await solve(ann, 'level:2', 15, { superPenguin: true, playedAt: played(30) })).body).toMatchObject({ counted: true, best: 15 });
+    expect((await solve(ann, 'level:2', 40, { playedAt: played(10) })).body).toMatchObject({ counted: true, best: 15, rankWithout: 1 });
+    expect((await solve(ann, 'level:2', 9, { superPenguin: true })).body).toMatchObject({ counted: false, reason: 'repeat' });
+    expect((await solve(ann, 'level:2', 9)).body).toMatchObject({ counted: false, reason: 'repeat' });
+    // The super penguin run came first, by the phone's clock.
+    expect(raw.prepare('select super, seconds, played_at from waddle_times order by played_at').all()).toEqual([
+      { super: 1, seconds: 15, played_at: new Date(played(30)).toISOString() },
+      { super: 0, seconds: 40, played_at: new Date(played(10)).toISOString() },
+    ]);
+    expect((await api(ben, '/api/waddle/boards/level%3A2?without=super')).body.entries).toEqual([{ userId: ann.id, value: 40, rank: 1, lives: 3 }]);
+  });
+
+  it('keeps and shows how many lives were left', async () => {
+    const { solve, api, raw } = setup();
+    await solve(ann, 'level:3', 30, { lives: 1 });
+    await solve(ben, 'level:3', 40, { superPenguin: true });
+    await solve(cat, 'level:3', 20, { mode: 'relaxed', lives: 0 });
+    expect(raw.prepare('select user_id, lives from waddle_times order by user_id').all()).toEqual([
+      { user_id: ann.id, lives: 1 },
+      { user_id: ben.id, lives: 3 },
+      { user_id: cat.id, lives: null },
+    ]);
+    // A time from before lives were kept shows none.
+    raw.prepare("insert into waddle_times (user_id, round, super, seconds, solved_at) values ('dev:old@example.com', 'level:3', 0, 50, 'z')").run();
+    expect((await api(ann, '/api/waddle/boards/level%3A3')).body).toEqual({
+      board: 'level:3',
+      entries: [
+        { userId: ann.id, value: 30, rank: 1, lives: 1 },
+        { userId: ben.id, value: 40, rank: 2, superPenguin: true, lives: 3 },
+        { userId: 'dev:old@example.com', value: 50, rank: 3 },
+      ],
+      me: { userId: ann.id, value: 30, rank: 1, lives: 1 },
+    });
+  });
+
+  it('dates a solve when it arrives if the phone’s clock is far off, or the page is too old to say', async () => {
+    const { solve, raw } = setup();
+    await solve(ann, 'level:1', 30, { playedAt: NOW.getTime() + 60 * 60_000 }); // an hour ahead
+    await solve(ben, 'level:1', 30, { playedAt: 1 }); // 1970
+    await solve(cat, 'level:1', 30); // no playedAt
+    const rows = raw.prepare('select played_at, solved_at from waddle_times').all() as { played_at: string; solved_at: string }[];
+    expect(rows).toHaveLength(3);
+    for (const r of rows) expect(r.played_at).toBe(r.solved_at);
+  });
+
+  it('doesn’t use up a closed day’s puzzle', async () => {
+    const { solve, raw } = setup();
+    expect((await solve(ann, 'daily:2026-12-01', 60)).body).toMatchObject({ counted: false, reason: 'closed' });
+    expect(raw.prepare('select count(*) as n from waddle_times').get()).toEqual({ n: 0 });
   });
 
   it('leaves relaxed and hinted solves off the time board, but still counts the level', async () => {
@@ -82,19 +151,20 @@ describe('solves', () => {
     expect((await solve(cat, 'daily:2026-12-13', 50, { lives: 1 })).body).toMatchObject({ counted: true, rank: 1 });
   });
 
-  it('counts super penguin solves, kept apart from runs without it', async () => {
+  it('counts super penguin solves, kept apart from organic ones', async () => {
     const { solve, raw } = setup();
     expect((await solve(ann, 'level:4', 10, { superPenguin: true })).body).toEqual({ counted: true, solved: 4, best: 10, rank: 1 });
-    // A slower run without super penguin doesn't replace the super time, and is kept too.
+    // An organic run doesn't replace the super time, and is kept too.
     expect((await solve(ann, 'level:4', 30)).body).toEqual({ counted: true, solved: 4, best: 10, rank: 1, rankWithout: 1 });
-    // Pages from before super penguin send no such field: those are runs without it.
-    expect((await solve(ann, 'level:4', 25, { superPenguin: false })).body).toMatchObject({ best: 10, rankWithout: 1 });
-    expect(raw.prepare('select super, seconds from waddle_times order by super').all()).toEqual([
-      { super: 0, seconds: 25 },
-      { super: 1, seconds: 10 },
+    // Pages from before super penguin send no such field: those are organic runs.
+    expect((await solve(ben, 'level:4', 25, { superPenguin: undefined })).body).toMatchObject({ counted: true, rankWithout: 1 });
+    expect(raw.prepare('select user_id, super, seconds from waddle_times order by user_id, super').all()).toEqual([
+      { user_id: ann.id, super: 0, seconds: 30 },
+      { user_id: ann.id, super: 1, seconds: 10 },
+      { user_id: ben.id, super: 0, seconds: 25 },
     ]);
     // A hinted super penguin run still doesn't count.
-    expect((await solve(ben, 'level:4', 5, { superPenguin: true, hinted: true })).body).toEqual({ counted: false, reason: 'hinted', solved: 4 });
+    expect((await solve(cat, 'level:4', 5, { superPenguin: true, hinted: true })).body).toEqual({ counted: false, reason: 'hinted', solved: 4 });
   });
 
   it('takes daily times only around the day itself', async () => {
@@ -121,6 +191,9 @@ describe('solves', () => {
       { hinted: 'no' },
       { superPenguin: 'yes' },
       { superPenguin: null },
+      { playedAt: 'yesterday' },
+      { playedAt: 1.5 },
+      { playedAt: -1 },
     ]) {
       expect((await api(ann, '/api/waddle/solves', { ...ok, ...wrong })).status, JSON.stringify(wrong)).toBe(400);
     }
@@ -158,11 +231,11 @@ describe('boards', () => {
     expect(body).toEqual({
       board: 'level:1',
       entries: [
-        { userId: ben.id, value: 20, rank: 1 },
-        { userId: ann.id, value: 30, rank: 2 },
-        { userId: cat.id, value: 30, rank: 3 },
+        { userId: ben.id, value: 20, rank: 1, lives: 3 },
+        { userId: ann.id, value: 30, rank: 2, lives: 3 },
+        { userId: cat.id, value: 30, rank: 3, lives: 3 },
       ],
-      me: { userId: cat.id, value: 30, rank: 3 },
+      me: { userId: cat.id, value: 30, rank: 3, lives: 3 },
     });
   });
 
@@ -173,7 +246,7 @@ describe('boards', () => {
     const { body } = await api(ann, '/api/waddle/boards/daily%3A2026-12-13');
     expect(body.entries).toHaveLength(10);
     expect(body.entries[0]).toMatchObject({ value: 11, rank: 1 });
-    expect(body.me).toEqual({ userId: ann.id, value: 99, rank: 13 });
+    expect(body.me).toEqual({ userId: ann.id, value: 99, rank: 13, lives: 3 });
   });
 
   it('ranks furthest level highest first, whoever got there first ahead', async () => {
@@ -200,20 +273,20 @@ describe('boards', () => {
     expect((await api(ann, '/api/waddle/boards/level:2')).body).toEqual({
       board: 'level:2',
       entries: [
-        { userId: ann.id, value: 10, rank: 1, superPenguin: true },
-        { userId: cat.id, value: 15, rank: 2, superPenguin: true },
-        { userId: ben.id, value: 20, rank: 3 },
+        { userId: ann.id, value: 10, rank: 1, superPenguin: true, lives: 3 },
+        { userId: cat.id, value: 15, rank: 2, superPenguin: true, lives: 3 },
+        { userId: ben.id, value: 20, rank: 3, lives: 3 },
       ],
-      me: { userId: ann.id, value: 10, rank: 1, superPenguin: true },
+      me: { userId: ann.id, value: 10, rank: 1, superPenguin: true, lives: 3 },
     });
     expect((await api(ann, '/api/waddle/boards/level:2?without=super')).body).toEqual({
       board: 'level:2',
       withoutSuper: true,
       entries: [
-        { userId: ben.id, value: 20, rank: 1 },
-        { userId: ann.id, value: 40, rank: 2 },
+        { userId: ben.id, value: 20, rank: 1, lives: 3 },
+        { userId: ann.id, value: 40, rank: 2, lives: 3 },
       ],
-      me: { userId: ann.id, value: 40, rank: 2 },
+      me: { userId: ann.id, value: 40, rank: 2, lives: 3 },
     });
     // Only super penguin runs: not on the board without it.
     expect((await api(cat, '/api/waddle/boards/level:2?without=super')).body.me).toBeNull();

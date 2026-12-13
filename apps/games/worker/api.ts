@@ -3,7 +3,7 @@
  * Signed-in people only: rows are keyed by user.id, and the page looks names up itself
  * (usePeople), so no names or emails are stored here.
  *
- *   POST /api/waddle/solves           a finished round: records progress and best time
+ *   POST /api/waddle/solves           a finished round: records progress, and the first solve of each kind
  *   POST /api/waddle/progress         { solved }: merges this phone's progress; returns the account's
  *   GET  /api/waddle/boards/<board>   the top of a board, and where you are on it;
  *                                     ?without=super leaves out super penguin runs
@@ -13,7 +13,7 @@
  */
 import type { WebeckeUser } from '@webecke/sdk';
 import { LIVES } from '../shared/waddle';
-import { BOARD_SIZE, MAX_LEVEL, MAX_SECONDS, countsForTime, dailyIsOpen, parseRound, type Board, type BoardEntry, type SolveResult } from '../shared/leaderboard';
+import { BOARD_SIZE, MAX_LEVEL, MAX_SECONDS, PLAYED_AT_WINDOW_MS, countsForTime, dailyIsOpen, parseRound, type Board, type BoardEntry, type SolveResult } from '../shared/leaderboard';
 import type { Env } from './env';
 
 const json = (body: unknown, status = 200) =>
@@ -43,27 +43,37 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
     if (typeof body.hinted !== 'boolean') return bad('Was a hint used?');
     if (body.superPenguin !== undefined && typeof body.superPenguin !== 'boolean') return bad('Was super penguin on?');
     if (body.mode === 'lives' && !isInt(body.lives, 1, LIVES)) return bad('That needs at least one life left.');
+    if (body.playedAt !== undefined && !isInt(body.playedAt, 1, Number.MAX_SAFE_INTEGER)) return bad('When was it played?');
 
     const at = now.toISOString();
     const superPenguin = body.superPenguin === true;
     const key = body.round as string;
-    let verdict: Pick<SolveResult, 'counted' | 'reason'> = countsForTime({ mode: body.mode, hinted: body.hinted });
-    if (verdict.counted && round.kind === 'daily' && !dailyIsOpen(round.day, now)) verdict = { counted: false, reason: 'closed' };
-    const { counted, reason } = verdict;
+    // The phone's clock says when it was played; one that waited too long, or is from the
+    // future, is dated when it arrives.
+    const played = body.playedAt as number | undefined;
+    const playedAt = played !== undefined && played <= now.getTime() + 5 * 60_000 && played >= now.getTime() - PLAYED_AT_WINDOW_MS ? new Date(Math.min(played, now.getTime())).toISOString() : at;
+    const closed = round.kind === 'daily' && !dailyIsOpen(round.day, now);
 
     const writes: D1PreparedStatement[] = [];
     if (round.kind === 'level') writes.push(progressUpsert(env, user.id, round.level, at));
-    if (counted) {
-      // Keeps the faster time, with and without super penguin apart; a tie keeps the earlier one.
+    // Only the first solve of each kind (with super penguin, or organic) is kept, whatever
+    // its mode: a later one changes nothing. A closed day's puzzle can't take one at all.
+    if (!closed) {
       writes.push(
         env.DB.prepare(
-          `insert into waddle_times (user_id, round, super, seconds, solved_at) values (?, ?, ?, ?, ?)
-           on conflict (user_id, round, super) do update set seconds = excluded.seconds, solved_at = excluded.solved_at
-           where excluded.seconds < waddle_times.seconds`,
-        ).bind(user.id, key, superPenguin ? 1 : 0, body.seconds, at),
+          `insert into waddle_times (user_id, round, super, seconds, solved_at, mode, hinted, played_at, lives) values (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           on conflict (user_id, round, super) do nothing`,
+        ).bind(user.id, key, superPenguin ? 1 : 0, body.seconds, at, body.mode, body.hinted ? 1 : 0, playedAt, body.mode === 'lives' ? body.lives : null),
       );
     }
-    if (writes.length) await env.DB.batch(writes);
+    const done = writes.length ? await env.DB.batch(writes) : [];
+    const first = !closed && done[done.length - 1]!.meta.changes === 1;
+
+    let verdict: Pick<SolveResult, 'counted' | 'reason'>;
+    if (closed) verdict = { counted: false, reason: 'closed' };
+    else if (!first) verdict = { counted: false, reason: 'repeat' };
+    else verdict = countsForTime({ mode: body.mode, hinted: body.hinted });
+    const { counted, reason } = verdict;
 
     const result: SolveResult = { counted, ...(reason && { reason }), solved: await solvedBy(env, user.id) };
     const me = await timeRank(env, key, user.id, false);
@@ -108,24 +118,32 @@ async function solvedBy(env: Env, userId: string): Promise<number> {
 }
 
 /**
- * Each person's best time on a round, as rows of (user_id, seconds, super, solved_at):
- * their fastest of every run, or only of runs without super penguin. Binds ?1 to the round.
+ * Each person's time on a round, as rows of (user_id, seconds, super, solved_at, lives): the
+ * faster of their first solve with super penguin and their first organic one, or only
+ * the organic one. A first solve that was Relaxed or hinted has no time. Binds ?1 to the
+ * round.
  */
 function bests(withoutSuper: boolean): string {
-  return `select user_id, seconds, super, solved_at from (
-            select user_id, seconds, super, solved_at,
+  return `select user_id, seconds, super, solved_at, lives from (
+            select user_id, seconds, super, solved_at, lives,
                    row_number() over (partition by user_id order by seconds, solved_at) as n
-            from waddle_times where round = ?1${withoutSuper ? ' and super = 0' : ''}
+            from waddle_times where round = ?1 and mode = 'lives' and hinted = 0${withoutSuper ? ' and super = 0' : ''}
           ) where n = 1`;
 }
 
-type TimeRow = { userId: string; value: number; super: number };
-const timeEntry = (r: TimeRow, rank: number): BoardEntry => ({ userId: r.userId, value: r.value, rank, ...(r.super === 1 && { superPenguin: true }) });
+type TimeRow = { userId: string; value: number; super: number; lives: number | null };
+const timeEntry = (r: TimeRow, rank: number): BoardEntry => ({
+  userId: r.userId,
+  value: r.value,
+  rank,
+  ...(r.super === 1 && { superPenguin: true }),
+  ...(r.lives !== null && { lives: r.lives }),
+});
 
 async function timeRank(env: Env, round: string, userId: string, withoutSuper: boolean): Promise<BoardEntry | null> {
   const mine = await env.DB.prepare(
     `with best as (${bests(withoutSuper)})
-     select b.user_id as userId, b.seconds as value, b.super,
+     select b.user_id as userId, b.seconds as value, b.super, b.lives,
             (select count(*) from best o where o.seconds < b.seconds or (o.seconds = b.seconds and o.solved_at < b.solved_at)) + 1 as rank
      from best b where b.user_id = ?2`,
   )
@@ -137,7 +155,7 @@ async function timeRank(env: Env, round: string, userId: string, withoutSuper: b
 async function times(env: Env, round: string, userId: string, withoutSuper: boolean): Promise<Board> {
   const { results } = await env.DB.prepare(
     `with best as (${bests(withoutSuper)})
-     select user_id as userId, seconds as value, super from best order by seconds, solved_at limit ?2`,
+     select user_id as userId, seconds as value, super, lives from best order by seconds, solved_at limit ?2`,
   )
     .bind(round, BOARD_SIZE)
     .all<TimeRow>();

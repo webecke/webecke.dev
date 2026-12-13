@@ -4,7 +4,6 @@
  * (sessionStorage, so it's gone once the browser closes).
  */
 import { EMPTY, LIVES, MARK, PENGUIN, QUESTION, type Square } from '../../../shared/waddle';
-import { countsForTime } from '../../../shared/leaderboard';
 import { isView, type View } from './view';
 
 const PREFIX = 'games:waddle:v1:';
@@ -36,6 +35,8 @@ export interface SavedGame {
   superPenguin: boolean;
   /** How this round's board is turned and colored; `board` is in its turned layout. */
   view: View;
+  /** When it was solved, by the phone's clock (ms): which of two solves came first. */
+  playedAt?: number;
 }
 
 /** Lives mode unless you've picked Relaxed. */
@@ -155,10 +156,12 @@ export function loadGame(key: string, size: number, now = Date.now()): SavedGame
     mode: g.mode === 'relaxed' ? 'relaxed' : 'lives',
     lives,
     hinted: g.hinted === true,
-    // Sent already, or not waiting to be sent (sync.ts may have sent it from another page).
-    posted: g.posted === true || !isWaiting(key, cleanFacts(g)),
+    // Solved, and sent already or not waiting to be sent (sync.ts may have sent it from
+    // another page). An unfinished round hasn't been sent, whatever it says.
+    posted: g.done === true && (g.posted === true || !isWaiting(key, cleanFacts(g))),
     superPenguin: g.superPenguin === true,
     view: g.view,
+    ...(isTime(g.playedAt) && { playedAt: g.playedAt }),
   };
 }
 
@@ -178,20 +181,19 @@ const isSquare = (s: unknown) => s === EMPTY || s === MARK || s === PENGUIN || s
 // closing, until sync.ts gets it to the leader bird.
 
 /** What the leader bird needs to know about a solved round. */
-export type SolveFacts = Pick<SavedGame, 'seconds' | 'mode' | 'lives' | 'hinted' | 'superPenguin'>;
+export type SolveFacts = Pick<SavedGame, 'seconds' | 'mode' | 'lives' | 'hinted' | 'superPenguin' | 'playedAt'>;
 
 /**
  * Each round waits as a short list, so playing it again before the first solve has gone
- * can't lose a time the leader bird would have kept. The list holds the runs the leader
- * bird would keep: the fastest timed run without super penguin and the fastest with it
- * (it keeps those apart), or, if none gets a time, the latest solve, which still counts
- * toward furthest.
+ * can't lose the one that counts. Only a person's first solve of a round counts on the
+ * leader bird, one with super penguin and one organic (Relaxed and hinted ones too: they
+ * use up that turn), so the list keeps the first of each, in the order they were played.
  */
 const UNSENT = 'unsent:';
 
 /** A solved round, waiting to go to the leader bird. */
 export function queueSolve(key: string, facts: SolveFacts) {
-  writeWaiting(key, keepBest([...readWaiting(key), cleanFacts(facts)]));
+  writeWaiting(key, keepFirst([...readWaiting(key), cleanFacts(facts)]));
 }
 
 /** Solved rounds the leader bird hasn't heard about yet: a round may have two. */
@@ -214,22 +216,19 @@ function isWaiting(key: string, facts: SolveFacts): boolean {
   return readWaiting(key).some((f) => sameSolve(f, facts));
 }
 
-function keepBest(solves: SolveFacts[]): SolveFacts[] {
-  const timed = solves.filter((f) => countsForTime(f).counted);
-  if (timed.length === 0) return solves.slice(-1);
-  const out: SolveFacts[] = [];
-  for (const superPenguin of [false, true]) {
-    const runs = timed.filter((f) => f.superPenguin === superPenguin);
-    // The earlier of two equal times, as on the leader bird.
-    if (runs.length) out.push(runs.reduce((best, f) => (f.seconds < best.seconds ? f : best)));
-  }
-  return out;
+function keepFirst(solves: SolveFacts[]): SolveFacts[] {
+  return solves.filter((f, i) => solves.findIndex((g) => g.superPenguin === f.superPenguin) === i);
 }
 
 /** The same solve, as the leader bird would see it (it counts at least a second). */
 function sameSolve(a: SolveFacts, b: SolveFacts): boolean {
   return (
-    Math.max(1, a.seconds) === Math.max(1, b.seconds) && a.mode === b.mode && a.lives === b.lives && a.hinted === b.hinted && a.superPenguin === b.superPenguin
+    Math.max(1, a.seconds) === Math.max(1, b.seconds) &&
+    a.mode === b.mode &&
+    a.lives === b.lives &&
+    a.hinted === b.hinted &&
+    a.superPenguin === b.superPenguin &&
+    a.playedAt === b.playedAt
   );
 }
 
@@ -259,8 +258,11 @@ function cleanFacts(f: Partial<SolveFacts>): SolveFacts {
     lives: Number.isInteger(f.lives) ? f.lives! : LIVES,
     hinted: f.hinted === true,
     superPenguin: f.superPenguin === true,
+    ...(isTime(f.playedAt) && { playedAt: f.playedAt }),
   };
 }
+
+const isTime = (t: unknown): t is number => typeof t === 'number' && Number.isSafeInteger(t) && t > 0;
 
 function keysStartingWith(prefix: string): string[] {
   moveFromFloes();
