@@ -59,6 +59,27 @@ describe('Dialog', () => {
     expect(renderToStaticMarkup(<Dialog open={false} onClose={() => {}} title="x" />)).not.toContain('aria-describedby');
   });
 
+  it('is as tall as its content and scrolls itself, with the title kept in view', () => {
+    // No layout runs here, so this pins the structure. A flex column with a growing
+    // (flex-1) body made Safari size the dialog from the body's flex-basis: a sliver.
+    const out = renderToStaticMarkup(
+      <Dialog open={false} onClose={() => {}} title="t" footer={<button>Save</button>}>
+        <p>body</p>
+      </Dialog>,
+    );
+    const el = new DOMParser().parseFromString(out, 'text/html').querySelector('dialog')!;
+    const [header, body, footer] = Array.from(el.children);
+    expect(el.className).toMatch(/\boverflow-y-auto\b/);
+    expect(el.className).toMatch(/\bmax-h-\[92svh\]/);
+    expect(el.className).not.toMatch(/\b(open:)?flex(-col)?\b/);
+    expect(header.className).toMatch(/\bsticky\b/);
+    expect(header.className).toMatch(/\btop-0\b/);
+    expect(header.className).toMatch(/\bbg-card\b/);
+    expect(body.className).not.toMatch(/\bflex-1\b|\boverflow-y-auto\b/);
+    expect(footer.className).toMatch(/\bsticky\b/);
+    expect(footer.className).toMatch(/\bbottom-0\b/);
+  });
+
   it('opens as a modal (showModal, not show) and closes when `open` goes false', () => {
     const showModal = vi.spyOn(HTMLDialogElement.prototype, 'showModal');
     const show = vi.spyOn(HTMLDialogElement.prototype, 'show');
@@ -67,6 +88,10 @@ describe('Dialog', () => {
     expect(show).not.toHaveBeenCalled();
     expect(dialog().open).toBe(true);
     expect(document.activeElement).toBe(dialog()); // starts on itself, not on Close
+    dialog().scrollTop = 120; // scrolled down, then closed and opened again
+    render(<Dialog open={false} onClose={() => {}} title="t" />);
+    render(<Dialog open onClose={() => {}} title="t" />);
+    expect(dialog().scrollTop).toBe(0);
     render(<Dialog open={false} onClose={() => {}} title="t" />);
     expect(dialog().open).toBe(false);
   });

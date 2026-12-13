@@ -47,9 +47,10 @@ describe('styles.css', () => {
   });
 
   it("builds the Dialog's variants, and keeps the page still behind an open one", async () => {
-    const css = await build('', ['backdrop:bg-black/50', 'open:flex', 'shadow-lifted', 'max-h-[92svh]']);
+    const css = await build('', ['backdrop:bg-black/50', 'sticky', 'shadow-lifted', 'max-h-[92svh]', 'sm:h-fit']);
     expect(css).toMatch(/::backdrop/);
-    expect(css).toMatch(/:is\(\[open\]|\[open\]/);
+    expect(css).toMatch(/\.sticky\s*\{\s*position:\s*sticky/);
+    expect(css).toMatch(/height:\s*fit-content/);
     expect(css).toMatch(/html:has\(dialog:modal\)\s*\{\s*overflow:\s*hidden/);
   });
 

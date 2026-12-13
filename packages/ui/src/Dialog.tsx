@@ -63,6 +63,7 @@ export function dialogCommand(id: string, command: 'show-modal' | 'close'): { ty
  */
 interface DialogNode {
   readonly open: boolean;
+  scrollTop: number;
   showModal(): void;
   close(): void;
   focus(): void;
@@ -96,6 +97,7 @@ export function Dialog(props: DialogProps) {
     if (!el || byCommand) return;
     if (open && !el.open) {
       el.showModal();
+      el.scrollTop = 0; // the element stays in the page, so it would reopen where it was left
       // Start on the dialog itself, not its first button: screen readers read the title
       // and description, Tab moves into it, and no focus ring flashes on Close.
       el.focus();
@@ -148,16 +150,18 @@ export function Dialog(props: DialogProps) {
             }
       }
       className={cn(
-        'bg-card text-card-foreground backdrop:bg-black/50 m-0 overflow-hidden border p-0 shadow-lifted outline-none',
+        // A plain box as tall as its content, up to the cap, that scrolls itself; the title and
+        // footer stick to its edges. Not a flex column with a growing body: Safari sizes that
+        // from the body's flex-basis (0), which squashed the body to a sliver.
+        'bg-card text-card-foreground backdrop:bg-black/50 m-0 overflow-y-auto overscroll-contain border p-0 shadow-lifted outline-none',
         // Phones: a sheet along the bottom, clear of the home bar.
         'top-auto bottom-0 left-0 max-h-[92svh] w-full max-w-none rounded-t-xl',
         // Wider: a card in the middle.
         'sm:inset-0 sm:m-auto sm:h-fit sm:max-h-[85svh] sm:w-[calc(100%-3rem)] sm:max-w-lg sm:rounded-xl',
-        'open:flex open:flex-col',
         className,
       )}
     >
-      <div className="flex items-start gap-2 border-b px-4 pt-3 pb-3 sm:px-6 sm:pt-5 sm:pb-4">
+      <div className="bg-card sticky top-0 z-10 flex items-start gap-2 border-b px-4 pt-3 pb-3 sm:px-6 sm:pt-5 sm:pb-4">
         <div className="flex min-w-0 flex-1 flex-col gap-1 pt-2">
           <h2 id={titleId} className="text-xl leading-tight font-bold break-words">
             {title}
@@ -176,11 +180,11 @@ export function Dialog(props: DialogProps) {
           {closeIcon}
         </button>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-6">
+      <div className="flex flex-col gap-4 px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-6">
         {children}
       </div>
       {footer && (
-        <div className="flex flex-col-reverse gap-2 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end sm:px-6 sm:pb-4">{footer}</div>
+        <div className="bg-card sticky bottom-0 z-10 flex flex-col-reverse gap-2 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end sm:px-6 sm:pb-4">{footer}</div>
       )}
     </dialog>
   );
