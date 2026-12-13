@@ -16,17 +16,35 @@ const JO = person('jo', 'Jo Example');
 const NOBODY = 'anonymous';
 
 let db: ReturnType<typeof sqliteD1>;
+/** What the Worker told each game's object: pushed games, and WebSockets handed over. */
+let pushed: Game[];
+let connected: { name: string; url: string }[];
+/** Stands in for env.GAMES; the object itself is tested in tests/live/. */
+const games = {
+  idFromName: (name: string) => name,
+  get: (name: string) => ({
+    update: async (game: Game) => {
+      pushed.push(game);
+    },
+    fetch: async (request: Request) => {
+      connected.push({ name, url: request.url });
+      return new Response('connected to the object');
+    },
+  }),
+};
 beforeEach(() => {
   db = sqliteD1();
+  pushed = [];
+  connected = [];
 });
 
-async function call(path: string, user: string, init?: { method?: string; body?: unknown }) {
+async function call(path: string, user: string, init?: { method?: string; body?: unknown; headers?: Record<string, string> }) {
   const req = new Request(`http://localhost:8787${path}`, {
     method: init?.method ?? 'GET',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...init?.headers },
     body: init?.body === undefined ? undefined : typeof init.body === 'string' ? init.body : JSON.stringify(init.body),
   });
-  const env = { DB: db, ASSETS: assets, WEBECKE_DEV_USER: user } as unknown as Env;
+  const env = { DB: db, ASSETS: assets, GAMES: games, WEBECKE_DEV_USER: user } as unknown as Env;
   const res = await worker.fetch!(req as Request<unknown, IncomingRequestCfProperties>, env, ctx);
   const text = await res.text();
   return { status: res.status, headers: res.headers, body: text && res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text };
@@ -313,5 +331,73 @@ describe('clocks', () => {
     expect(res.body.game.clock.running).toBeNull();
     backdate(game.id, 600_000);
     expect((await get(game.id)).clock).toMatchObject({ black, running: null });
+  });
+});
+
+describe('live play', () => {
+  const upgrade = { upgrade: 'websocket' };
+
+  it('tells the game’s object about every change, as anyone watching sees it', async () => {
+    const made = await post('/api/games', SAM, { color: 'w' });
+    expect(pushed).toEqual([]); // nobody can be watching a game that didn't exist
+    const game = await startGame();
+    await play(game, ['e2e4', 'e7e5']);
+    await post(`/api/games/${game.id}/resign`, ALEX);
+    expect(pushed.map((g) => [g.id, g.status, g.ply])).toEqual([
+      [game.id, 'active', 0],
+      [game.id, 'active', 1],
+      [game.id, 'active', 2],
+      [game.id, 'finished', 2],
+    ]);
+    // Never which side someone plays, or account ids.
+    expect(pushed.every((g) => g.you === null && g.yours === false)).toBe(true);
+    expect(JSON.stringify(pushed)).not.toMatch(/"(sam|alex)"/);
+    expect(made.status).toBe(201);
+  });
+
+  it('tells it when a waiting game is cancelled', async () => {
+    const made = await post('/api/games', SAM, { color: 'w' });
+    await post(`/api/games/${made.body.game.id}/cancel`, SAM);
+    expect(pushed.map((g) => g.status)).toEqual(['cancelled']);
+  });
+
+  it('tells nobody about a refused move', async () => {
+    const game = await startGame();
+    pushed = [];
+    await post(`/api/games/${game.id}/move`, SAM, { move: 'e2e5', ply: 0 });
+    await post(`/api/games/${game.id}/move`, ALEX, { move: 'e7e5', ply: 0 });
+    expect(pushed).toEqual([]);
+  });
+
+  it('tells it when someone loading the game finds the clock ran out', async () => {
+    const made = await post('/api/games', SAM, { color: 'w', minutes: 1 });
+    await post(`/api/games/${made.body.game.id}/join`, ALEX);
+    const game = (await post(`/api/games/${made.body.game.id}/move`, SAM, { move: 'e2e4', ply: 0 })).body.game as Game;
+    db.raw.exec(`update games set clock_since = '${new Date(Date.now() - 61_000).toISOString()}' where id = '${game.id}'`);
+    pushed = [];
+    await call(`/api/games/${game.id}`, NOBODY);
+    expect(pushed.map((g) => [g.status, g.reason])).toEqual([['finished', 'time']]);
+    await call(`/api/games/${game.id}`, NOBODY);
+    expect(pushed).toHaveLength(1);
+  });
+
+  it('hands a WebSocket for an existing game to that game’s object, signed in or not', async () => {
+    const game = await startGame();
+    const res = await call(`/api/games/${game.id}/live`, NOBODY, { headers: upgrade });
+    expect(res.body).toBe('connected to the object');
+    expect(connected).toEqual([{ name: game.id, url: `http://localhost:8787/api/games/${game.id}/live` }]);
+  });
+
+  it('refuses a plain request, and games that don’t exist, before reaching any object', async () => {
+    const game = await startGame();
+    expect((await call(`/api/games/${game.id}/live`, SAM)).status).toBe(426);
+    expect((await call('/api/games/00000000-0000-4000-8000-000000000000/live', SAM, { headers: upgrade })).status).toBe(404);
+    expect((await call('/api/games/not-a-game/live', SAM, { headers: upgrade })).status).toBe(404);
+    expect(connected).toEqual([]);
+  });
+
+  it('lets the page open its WebSocket (CSP)', async () => {
+    const res = await call('/', NOBODY);
+    expect(res.headers.get('content-security-policy')).toContain("connect-src 'self' ws://localhost:8787");
   });
 });

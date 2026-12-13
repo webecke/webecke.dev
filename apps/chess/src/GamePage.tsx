@@ -1,7 +1,9 @@
 /**
  * One game: the board, who's playing, and what happens next. Players see their own side
- * at the bottom; everyone else watches from white's side. The page asks for the latest
- * every 2 seconds while the game is on, so the other player's moves show up by themselves.
+ * at the bottom; everyone else watches from white's side. While the game is on, a
+ * WebSocket to the game's object brings each change as it happens; the page also asks
+ * for the latest when the socket (re)connects, when it comes back on screen, and every
+ * 30 seconds as a fallback (every 5 while the socket is down).
  * With a clock, the side to move counts down here between answers; the server's time
  * is what counts, and it ends the game when a clock reaches zero.
  */
@@ -9,11 +11,23 @@ import { useUser } from '@webecke/sdk/react';
 import { Alert, Avatar, Button, ButtonLink, cn } from '@webecke/ui';
 import { Chess } from 'chess.js';
 import { ArrowLeft, Check, Flag, LoaderCircle, LogIn, Share2, Timer, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { timeControlLabel, type Clock, type Color, type Game, type Player } from '../shared/games';
 import { ApiError, api, postJson } from './api';
 import { Board } from './Board';
-import { formatClock, linkTo, useNow, usePoll } from './hooks';
+import { formatClock, linkTo, useLiveSocket, useNow, usePoll } from './hooks';
+
+/** Polls while the socket is up (a safety net) and while it's down. */
+const POLL_LIVE_MS = 30_000;
+const POLL_OFFLINE_MS = 5_000;
+
+/** `pushed` (as anyone watching sees it) if it's newer than `old`, keeping whose side `old` says the person is on. */
+function newer(old: Game | null, pushed: Game): Game | null {
+  if (!old) return old; // the fetch on connect brings the first one, with `you`
+  if (old.id !== pushed.id) return old;
+  if (old.ply > pushed.ply || (old.ply === pushed.ply && old.updatedAt >= pushed.updatedAt)) return old;
+  return { ...pushed, you: old.you, yours: old.yours };
+}
 
 export function GamePage({ id }: { id: string }) {
   const { user, loading: userLoading, login } = useUser();
@@ -29,6 +43,16 @@ export function GamePage({ id }: { id: string }) {
   const clock = shownClock(clockBase.clock, clockNow - clockBase.at);
 
   const live = !game || game.status === 'waiting' || game.status === 'active';
+  const watching = live && !missing && !userLoading;
+  // Each (re)connect fetches the game, for anything missed while the socket was down.
+  const refreshRef = useRef<() => void>(() => {});
+  const connected = useLiveSocket(`/api/games/${id}/live`, watching, {
+    onOpen: () => refreshRef.current(),
+    onMessage(data) {
+      const msg = JSON.parse(data) as { type?: string; game?: Game };
+      if (msg.type === 'game' && msg.game) setGame((old) => newer(old, msg.game!));
+    },
+  });
   const refresh = usePoll(
     () => {
       // Don't let a poll overwrite a move that's on its way.
@@ -37,9 +61,10 @@ export function GamePage({ id }: { id: string }) {
         .then(({ game: g }) => setGame((old) => (old && old.ply > g.ply && old.status === g.status ? old : g)))
         .catch((e: ApiError) => (e.status === 404 ? setMissing(true) : setError(e.message)));
     },
-    2000,
-    live && !missing && !userLoading,
+    connected ? POLL_LIVE_MS : POLL_OFFLINE_MS,
+    watching,
   );
+  refreshRef.current = refresh;
 
   /** Run an action; a 409 that carries the latest game puts that on the board. */
   async function act(name: string, fn: () => Promise<{ game: Game }>, before?: Game) {

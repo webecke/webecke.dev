@@ -17,5 +17,9 @@
   },
   // The deploy creates this database and fills in its id. Schema: migrations/.
   "d1_databases": [{ "binding": "DB", "database_name": "webecke-app-chess", "migrations_dir": "migrations" }],
+  // One object per game for live play (worker/live.ts); it deletes itself 30 days after
+  // its last use. Add a migration (never edit one that has shipped) to rename or delete it.
+  "durable_objects": { "bindings": [{ "name": "GAMES", "class_name": "ChessGame" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChessGame"] }],
   "observability": { "enabled": true }
 }

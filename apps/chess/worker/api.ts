@@ -8,8 +8,12 @@
  *
  * Clocks: the database keeps each side's time left as of `clock_since`; the side to move
  * has been using its own since then. A move stops the mover's clock (adding the
- * increment) and starts the other's. Nothing runs in the background, so a game whose
- * clock ran out is ended the next time anyone loads it (the page asks every 2 seconds).
+ * increment) and starts the other's. The game's object (worker/live.ts) ends a game on
+ * time when the running clock reaches zero; anyone loading it then does too.
+ *
+ * Live play: after every change, `live.changed(game)` hands the game to its object,
+ * which pushes it to everyone watching. GET /api/games/<id>/live opens that WebSocket.
+ * The database stays the record of every game; the object holds only live play.
  */
 import type { WebeckeUser } from '@webecke/sdk';
 import { Chess } from 'chess.js';
@@ -28,6 +32,14 @@ import {
   type Status,
 } from '../shared/games';
 import type { Env } from './env';
+
+/** The game's live object (worker/live.ts), as the API sees it. */
+export interface Live {
+  /** A game changed: push it to everyone watching. Never throws or waits. */
+  changed(game: Game): void;
+  /** Hands a WebSocket upgrade to the game's object. */
+  connect(id: string, request: Request): Promise<Response>;
+}
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -141,7 +153,7 @@ function onlyKing(fen: string, color: Color): boolean {
  * If the side to move has run out of time, end the game: the other side wins, or it's a
  * draw if they have only their king. Returns the row as it is now.
  */
-async function settleClock(env: Env, r: Row, now: number): Promise<Row> {
+async function settleClock(env: Env, r: Row, now: number, live?: Live): Promise<Row> {
   const clock = clockAt(r, now);
   if (!clock?.running || clock[clock.running === 'w' ? 'white' : 'black'] > 0) return r;
   const out = clock.running;
@@ -156,7 +168,18 @@ async function settleClock(env: Env, r: Row, now: number): Promise<Row> {
     .bind(result, reason, clock.white, clock.black, new Date(now).toISOString(), r.id, r.ply)
     .run();
   // Whether this update landed or a move did just before it, the row now says what happened.
-  return (await getRow(env, r.id)) ?? r;
+  const latest = (await getRow(env, r.id)) ?? r;
+  if (latest.status !== r.status) live?.changed(toGame(latest, null, now));
+  return latest;
+}
+
+/**
+ * The game as anyone watching sees it (no `you`), ended first if its clock ran out. For
+ * the game's object, whose alarm goes off when the running clock reaches zero.
+ */
+export async function loadGame(env: Env, id: string, now = Date.now()): Promise<Game | null> {
+  const row = await getRow(env, id);
+  return row && toGame(await settleClock(env, row, now), null, now);
 }
 
 /** The clock fields to store when the game stops (resignation): each side's time left, nothing running. */
@@ -176,10 +199,15 @@ function readTimeControl(body: Record<string, unknown>): { minutes: number; incr
   return { minutes, increment };
 }
 
-export async function handleApi(request: Request, env: Env, user: WebeckeUser | null): Promise<Response> {
+export async function handleApi(request: Request, env: Env, user: WebeckeUser | null, live?: Live): Promise<Response> {
   const { pathname } = new URL(request.url);
   const method = request.method;
   const now = new Date();
+  /** The row as it now stands, told to everyone watching, and as the asker sees it. */
+  const changed = (row: Row) => {
+    live?.changed(toGame(row, null, now.getTime()));
+    return toGame(row, user, now.getTime());
+  };
 
   // The lobby: open to everyone.
   if (pathname === '/api/games' && method === 'GET') {
@@ -187,7 +215,7 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
     const waiting = await env.DB.prepare(`select ${COLUMNS} from games where status = 'waiting' and created_at > ? order by created_at desc limit 50`)
       .bind(since)
       .all<Row>();
-    const live = await env.DB.prepare(`select ${COLUMNS} from games where status = 'active' order by updated_at desc limit 20`).all<Row>();
+    const playingNow = await env.DB.prepare(`select ${COLUMNS} from games where status = 'active' order by updated_at desc limit 20`).all<Row>();
     let mine: Row[] = [];
     if (user) {
       mine = (
@@ -200,10 +228,10 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
     }
     // End games whose clock ran out while nobody was looking.
     const t = now.getTime();
-    const settle = (rows: Row[]) => Promise.all(rows.map((r) => settleClock(env, r, t)));
+    const settle = (rows: Row[]) => Promise.all(rows.map((r) => settleClock(env, r, t, live)));
     const playing = (rows: Row[]) => rows.filter((r) => r.status === 'active' || r.status === 'waiting');
     mine = playing(await settle(mine));
-    const liveRows = playing(await settle(live.results));
+    const liveRows = playing(await settle(playingNow.results));
     const mineIds = new Set(mine.map((r) => r.id));
     const lobby: Lobby = {
       mine: mine.map((r) => toGame(r, user, t)),
@@ -213,13 +241,23 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
     return json(lobby);
   }
 
+  // Watching a game live: a WebSocket to its object, which pushes each change. Open to
+  // everyone, like the game itself. The page fetches the game when the socket opens.
+  const watch = pathname.match(/^\/api\/games\/([0-9a-f-]{36})\/live$/);
+  if (watch && method === 'GET') {
+    if ((request.headers.get('upgrade') ?? '').toLowerCase() !== 'websocket') return fail('Open this as a WebSocket.', 426);
+    if (!live) return fail('Not found', 404);
+    if (!(await getRow(env, watch[1]!))) return fail('That game doesn’t exist.', 404);
+    return live.connect(watch[1]!, request);
+  }
+
   const one = pathname.match(/^\/api\/games\/([0-9a-f-]{36})(?:\/(join|move|resign|cancel))?$/);
 
   // One game: open to everyone, so people can watch.
   if (one && !one[2] && method === 'GET') {
     const row = await getRow(env, one[1]!);
     if (!row) return fail('That game doesn’t exist.', 404);
-    return json({ game: toGame(await settleClock(env, row, now.getTime()), user, now.getTime()) });
+    return json({ game: toGame(await settleClock(env, row, now.getTime(), live), user, now.getTime()) });
   }
 
   const isWrite = (pathname === '/api/games' || (one && one[2])) && method === 'POST';
@@ -258,7 +296,7 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
   const action = one![2]!;
   const found = await getRow(env, id);
   if (!found) return fail('That game doesn’t exist.', 404);
-  const row = await settleClock(env, found, now.getTime());
+  const row = await settleClock(env, found, now.getTime(), live);
   if (row.status !== found.status) return json({ error: 'Time ran out, so the game is over.', game: toGame(row, user, now.getTime()) }, 409);
 
   if (action === 'join') {
@@ -275,14 +313,14 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
       .bind(user.id, firstName(user), user.picture, stamp, id)
       .run();
     if (!res.meta.changes) return fail('Someone else already joined, or the game ended.', 409);
-    return json({ game: toGame((await getRow(env, id))!, user) });
+    return json({ game: changed((await getRow(env, id))!) });
   }
 
   if (action === 'cancel') {
     if (row.creator_id !== user.id) return fail('Only the person who started a game can cancel it.', 403);
     const res = await env.DB.prepare(`update games set status = 'cancelled', updated_at = ? where id = ? and status = 'waiting'`).bind(stamp, id).run();
     if (!res.meta.changes) return fail('Someone already joined, so it can’t be cancelled. You can resign instead.', 409);
-    return json({ game: toGame((await getRow(env, id))!, user) });
+    return json({ game: changed((await getRow(env, id))!) });
   }
 
   const me: Color | null = row.white_id === user.id ? 'w' : row.black_id === user.id ? 'b' : null;
@@ -298,7 +336,7 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
       .bind(me === 'w' ? '0-1' : '1-0', whiteMs, blackMs, stamp, id)
       .run();
     if (!res.meta.changes) return fail('This game already ended.', 409);
-    return json({ game: toGame((await getRow(env, id))!, user) });
+    return json({ game: changed((await getRow(env, id))!) });
   }
 
   // action === 'move'
@@ -334,5 +372,5 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
     const latest = await getRow(env, id);
     return json({ error: 'The board changed. Here’s the latest.', game: latest && toGame(latest, user) }, 409);
   }
-  return json({ game: toGame((await getRow(env, id))!, user) });
+  return json({ game: changed((await getRow(env, id))!) });
 }

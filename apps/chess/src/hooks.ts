@@ -1,4 +1,4 @@
-/** Small hooks: the page's path (a two-page app needs no router library) and polling. */
+/** Small hooks: the page's path (a two-page app needs no router library), polling and a live socket. */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
 
 const listeners = new Set<() => void>();
@@ -35,7 +35,8 @@ export function linkTo(path: string) {
 
 /**
  * Calls `fn` now and then every `ms` while `active` and the page is on screen; again at
- * once when it comes back on screen. Returns a function to call it right away.
+ * once when it comes back on screen. Changing `ms` changes the pace without an extra
+ * call. Returns a function to call it right away.
  */
 export function usePoll(fn: () => Promise<unknown> | void, ms: number, active = true): () => void {
   const saved = useRef(fn);
@@ -44,15 +45,104 @@ export function usePoll(fn: () => Promise<unknown> | void, ms: number, active = 
   useEffect(() => {
     if (!active) return;
     run();
-    const t = setInterval(() => document.visibilityState === 'visible' && run(), ms);
     const onShow = () => document.visibilityState === 'visible' && run();
     document.addEventListener('visibilitychange', onShow);
-    return () => {
-      clearInterval(t);
-      document.removeEventListener('visibilitychange', onShow);
-    };
+    return () => document.removeEventListener('visibilitychange', onShow);
+  }, [active, run]);
+  useEffect(() => {
+    if (!active) return;
+    const t = setInterval(() => document.visibilityState === 'visible' && run(), ms);
+    return () => clearInterval(t);
   }, [active, ms, run]);
   return run;
+}
+
+/** How often an open socket is checked, and how long the answer may take. */
+const PING_EVERY_MS = 30_000;
+const PONG_WITHIN_MS = 5_000;
+const MAX_RETRY_MS = 30_000;
+
+/**
+ * Keeps a WebSocket to this site's `path` open while `active` and the page is on screen.
+ * `onOpen` runs each time it (re)connects, so the page can fetch what it missed;
+ * `onMessage` gets each message. Returns whether it's connected.
+ *
+ * Phones drop sockets when the screen locks, sometimes without saying so. When the page
+ * comes back on screen it reconnects at once, or checks an open socket with a ping and
+ * reconnects if nothing comes back. While hidden it doesn't retry.
+ */
+export function useLiveSocket(path: string, active: boolean, handlers: { onOpen(): void; onMessage(data: string): void }): boolean {
+  const saved = useRef(handlers);
+  saved.current = handlers;
+  const [connected, setConnected] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    const url = `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}${path}`;
+    let ws: WebSocket | null = null;
+    let stopped = false;
+    let attempts = 0;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let ping: ReturnType<typeof setInterval> | undefined;
+    let pong: ReturnType<typeof setTimeout> | undefined;
+
+    const check = (sock: WebSocket) => {
+      if (sock.readyState !== WebSocket.OPEN || pong) return;
+      sock.send('ping');
+      pong = setTimeout(() => sock.close(), PONG_WITHIN_MS);
+    };
+    const connect = () => {
+      clearTimeout(retry);
+      if (stopped || document.visibilityState !== 'visible') return;
+      if (ws && ws.readyState <= WebSocket.OPEN) return; // connecting or open
+      const sock = new WebSocket(url);
+      ws = sock;
+      sock.onopen = () => {
+        attempts = 0;
+        setConnected(true);
+        ping = setInterval(() => check(sock), PING_EVERY_MS);
+        saved.current.onOpen();
+      };
+      sock.onmessage = (e) => {
+        const data = String(e.data);
+        if (data === 'pong') {
+          clearTimeout(pong);
+          pong = undefined;
+        } else saved.current.onMessage(data);
+      };
+      sock.onclose = () => {
+        clearInterval(ping);
+        clearTimeout(pong);
+        pong = undefined;
+        if (ws !== sock) return;
+        ws = null;
+        setConnected(false);
+        if (!stopped) retry = setTimeout(connect, Math.min(MAX_RETRY_MS, 1000 * 2 ** attempts++));
+      };
+    };
+    const onShow = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (ws?.readyState === WebSocket.OPEN) check(ws);
+      else {
+        attempts = 0;
+        connect();
+      }
+    };
+    connect();
+    document.addEventListener('visibilitychange', onShow);
+    window.addEventListener('online', onShow);
+    return () => {
+      stopped = true;
+      clearTimeout(retry);
+      clearInterval(ping);
+      clearTimeout(pong);
+      document.removeEventListener('visibilitychange', onShow);
+      window.removeEventListener('online', onShow);
+      ws?.close();
+      ws = null;
+      setConnected(false);
+    };
+  }, [active, path]);
+  return connected;
 }
 
 /** "just now", "5 min ago", "2 h ago", "3 days ago". */

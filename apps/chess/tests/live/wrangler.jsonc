@@ -1,0 +1,10 @@
+// Only for the live-play tests (vitest.live.config.ts): the app's Worker with its
+// database and game objects, but no static files. Never deployed.
+{
+  "name": "chess-live-test",
+  "main": "../../worker/index.ts",
+  "compatibility_date": "2026-11-20",
+  "d1_databases": [{ "binding": "DB", "database_name": "chess-live-test", "migrations_dir": "../../migrations" }],
+  "durable_objects": { "bindings": [{ "name": "GAMES", "class_name": "ChessGame" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChessGame"] }]
+}
