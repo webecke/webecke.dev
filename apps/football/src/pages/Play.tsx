@@ -10,7 +10,7 @@ import { CONTESTS, MAX_MARGIN, MIN_MARGIN, multOf, roundName } from '../../share
 import { hasStarted, holderOf, lockAt, POINTS, sideSeed } from '../../shared/scoring';
 import type { ContestId, Game, Team } from '../../shared/types';
 import { MiniBracket, projectedSide } from '../components/Bracket';
-import { roundMultText, StatusLine, TeamLogo } from '../components/bits';
+import { BowlLogo, roundMultText, StatusLine, TeamLogo } from '../components/bits';
 import { marginWords, useBoard } from '../data';
 import { Link, navigate } from '../router';
 
@@ -188,7 +188,7 @@ function PickCard({ game, className, onSaved }: { game: Game; className?: string
     <Card className={cn('overflow-hidden', className)}>
       <div className="bg-primary text-primary-foreground yard-lines flex items-center justify-between gap-2 px-4 py-2 text-sm">
         <span className="font-semibold">
-          {CONTESTS[game.contest].kind === 'bracket' ? roundName(game.contest, game.round) : game.name}
+          {CONTESTS[game.contest].kind === 'bracket' ? roundName(game.contest, game.round) : CONTESTS[game.contest].name}
           {roundMultText(game) && (
             <span className="bg-brand-accent text-brand-accent-foreground ml-2 rounded-full px-2 py-0.5 text-xs font-bold">{roundMultText(game)}</span>
           )}
@@ -196,8 +196,11 @@ function PickCard({ game, className, onSaved }: { game: Game; className?: string
         <StatusLine game={game} className="text-xs opacity-90" />
       </div>
       <CardContent className="flex flex-col gap-5 pt-4">
-        {CONTESTS[game.contest].kind === 'bracket' && game.name !== roundName(game.contest, game.round) && (
-          <p className="-mb-2 text-center font-semibold">{game.name}</p>
+        {game.name !== roundName(game.contest, game.round) && (
+          <div className="-mb-2 flex flex-col items-center gap-2">
+            <BowlLogo name={game.name} className="size-20 rounded-xl p-1.5" />
+            <p className="text-center text-lg font-semibold">{game.name}</p>
+          </div>
         )}
 
         {late && (
