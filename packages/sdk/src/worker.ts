@@ -9,9 +9,12 @@
  *     async fetch(request, env, { user }) { ... },
  *   });
  */
-import { isPublicApp, isPublicPath, safeReturnPath, validateAppConfig } from './access';
+import { isPublicApp, isPublicPath, needsHumanCheck, safeReturnPath, validateAppConfig } from './access';
 import { checkIssuer, remoteKeys, verifyUserToken, type KeySource } from './token';
-import { RESERVED_PATH_PREFIX, USER_HEADER, type AppConfig, type WebeckeUser } from './types';
+import { HUMAN_CHECK_FAILED, HUMAN_HEADER, RESERVED_PATH_PREFIX, USER_HEADER, type AppConfig, type WebeckeUser } from './types';
+
+/** Cloudflare's published test site key: the widget always passes, on any host. */
+export const DEV_TURNSTILE_SITE_KEY = '1x00000000000000000000AA';
 
 export const DEFAULT_ACCOUNT_URL = 'https://account.webecke.dev';
 
@@ -159,6 +162,9 @@ function devRoute(request: Request, user: WebeckeUser | null): Response {
   if (path === '/_webecke/login') {
     return noStore(null, { status: 302, headers: { location: back, 'set-cookie': `${DEV_ANON_COOKIE}=; Path=/; Max-Age=0` } });
   }
+  if (path === '/_webecke/human-check') {
+    return noStore(JSON.stringify({ siteKey: DEV_TURNSTILE_SITE_KEY }), { headers: { 'content-type': 'application/json; charset=utf-8' } });
+  }
   if (path === '/_webecke/logout') {
     // POST from this site only, like the gate, so other sites can't sign you out.
     if (request.method !== 'POST') return noStore('Method not allowed', { status: 405, headers: { allow: 'POST' } });
@@ -183,6 +189,14 @@ export function webeckeApp<E extends WebeckeEnv = WebeckeEnv>(opts: WebeckeAppOp
       }
 
       const { user, keysDown } = await resolveUser(request, env, app, opts.keys, ctx);
+      // Locally there's no gate, so stand in for its human check: an anonymous write to a
+      // humanCheck path needs an answer. (Test keys can't be verified; any answer does.)
+      if (dev !== undefined && !user && needsHumanCheck(request.method, url.pathname, app.humanCheck) && !request.headers.get(HUMAN_HEADER)) {
+        return noStore(JSON.stringify({ error: HUMAN_CHECK_FAILED, message: 'No human check answer: send the headers from useHumanCheck().' }), {
+          status: 403,
+          headers: { 'content-type': 'application/json; charset=utf-8' },
+        });
+      }
       if (!user && !isPublicApp(app) && !isPublicPath(url.pathname, app.publicPaths)) {
         // Signed in, but the account service's keys can't be loaded right now: say so
         // (like the gate does) instead of claiming they're signed out.
@@ -193,6 +207,7 @@ export function webeckeApp<E extends WebeckeEnv = WebeckeEnv>(opts: WebeckeAppOp
       // Apps read the user from `context.user`, never from the raw header.
       const headers = new Headers(request.headers);
       headers.delete(USER_HEADER);
+      headers.delete(HUMAN_HEADER);
       const clean = new Request(request, { headers });
       verified.set(clean, { slug: app.slug, user });
       return opts.fetch(clean, env, { user, ctx });

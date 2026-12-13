@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createUserStore, login, logout, useUser, type UserStore } from '../src/react';
+import { createUserStore, isHumanCheckFailed, login, logout, useHumanCheck, useUser, type HumanCheck, type UserStore } from '../src/react';
 import { mom } from './helpers';
 
 function Hello({ store }: { store: UserStore }) {
@@ -70,5 +70,107 @@ describe('login / logout', () => {
     });
     logout('/list');
     expect(submitted).toEqual([{ method: 'post', action: '/_webecke/logout?return=%2Flist' }]);
+  });
+});
+
+describe('useHumanCheck', () => {
+  /** A stand-in for Cloudflare's script: answers when told to. */
+  function fakeTurnstile() {
+    const widgets: { el: HTMLElement; opts: Record<string, unknown> }[] = [];
+    const api = {
+      render: vi.fn((el: HTMLElement, opts: Record<string, unknown>) => {
+        widgets.push({ el, opts });
+        return `w${widgets.length}`;
+      }),
+      reset: vi.fn(),
+      remove: vi.fn(),
+    };
+    (window as unknown as { turnstile?: unknown }).turnstile = api;
+    const answer = (a: string) => act(() => (widgets.at(-1)!.opts.callback as (a: string) => void)(a));
+    return { api, widgets, answer };
+  }
+  afterEach(() => {
+    delete (window as unknown as { turnstile?: unknown }).turnstile;
+  });
+
+  function Form({ onReady, siteKey = 'site-key', timeoutMs }: { onReady(h: HumanCheck): void; siteKey?: string | null; timeoutMs?: number }) {
+    const human = useHumanCheck({ fetch: (async () => Response.json({ siteKey })) as unknown as typeof fetch, timeoutMs });
+    onReady(human);
+    return <div data-testid="check" ref={human.ref}>{human.unavailable ? 'unavailable' : ''}</div>;
+  }
+
+  it('shows the widget with the platform’s site key, in the div', async () => {
+    const t = fakeTurnstile();
+    render(<Form onReady={() => {}} />);
+    await vi.waitFor(() => expect(t.api.render).toHaveBeenCalled());
+    expect(t.widgets[0]!.el).toBe(screen.getByTestId('check'));
+    expect(t.widgets[0]!.opts.sitekey).toBe('site-key');
+  });
+
+  it('headers() waits for the answer, uses it once and starts a fresh check', async () => {
+    const t = fakeTurnstile();
+    let human!: HumanCheck;
+    render(<Form onReady={(h) => (human = h)} />);
+    await vi.waitFor(() => expect(t.api.render).toHaveBeenCalled());
+    const pending = human.headers();
+    t.answer('answer-1');
+    expect(await pending).toEqual({ 'x-webecke-human': 'answer-1' });
+    expect(t.api.reset).toHaveBeenCalledWith('w1');
+    // The spent answer isn't handed out again.
+    t.answer('answer-2');
+    expect(await human.headers()).toEqual({ 'x-webecke-human': 'answer-2' });
+  });
+
+  it('headers() gives up with {} after the timeout', async () => {
+    const t = fakeTurnstile();
+    let human!: HumanCheck;
+    render(<Form onReady={(h) => (human = h)} timeoutMs={20} />);
+    await vi.waitFor(() => expect(t.api.render).toHaveBeenCalled());
+    expect(await human.headers()).toEqual({});
+  });
+
+  it('says unavailable, and headers() gives {}, without a site key', async () => {
+    fakeTurnstile();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let human!: HumanCheck;
+    render(<Form onReady={(h) => (human = h)} siteKey={null} />);
+    expect(await screen.findByText('unavailable')).toBeTruthy();
+    expect(await human.headers()).toEqual({});
+  });
+
+  it('follows the div when it goes away and comes back', async () => {
+    const t = fakeTurnstile();
+    let human!: HumanCheck;
+    function Page({ thanks }: { thanks: boolean }) {
+      const h = useHumanCheck({ fetch: (async () => Response.json({ siteKey: 'site-key' })) as unknown as typeof fetch });
+      human = h;
+      return thanks ? <p>thanks</p> : <div data-testid="check" ref={h.ref} />;
+    }
+    const { rerender } = render(<Page thanks={false} />);
+    await vi.waitFor(() => expect(t.api.render).toHaveBeenCalledTimes(1));
+    t.answer('first');
+    rerender(<Page thanks={true} />);
+    expect(t.api.remove).toHaveBeenCalledWith('w1');
+    rerender(<Page thanks={false} />);
+    await vi.waitFor(() => expect(t.api.render).toHaveBeenCalledTimes(2));
+    expect(t.widgets[1]!.el).toBe(screen.getByTestId('check'));
+    // The old widget's answer went with it; the new one's is used.
+    const pending = human.headers();
+    t.answer('second');
+    expect(await pending).toEqual({ 'x-webecke-human': 'second' });
+  });
+
+  it('removes the widget when the form goes away', async () => {
+    const t = fakeTurnstile();
+    const { unmount } = render(<Form onReady={() => {}} />);
+    await vi.waitFor(() => expect(t.api.render).toHaveBeenCalled());
+    unmount();
+    expect(t.api.remove).toHaveBeenCalledWith('w1');
+  });
+
+  it('isHumanCheckFailed spots the gate’s refusal', () => {
+    expect(isHumanCheckFailed({ error: 'human_check_failed', message: 'x' })).toBe(true);
+    expect(isHumanCheckFailed({ error: 'other' })).toBe(false);
+    expect(isHumanCheckFailed(null)).toBe(false);
   });
 });

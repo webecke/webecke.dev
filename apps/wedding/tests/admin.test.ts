@@ -72,9 +72,19 @@ describe('wedding admin', () => {
     expect(isWeddingAdmin(null)).toBe(false);
   });
 
-  it('keeps the public parts open to everyone', async () => {
-    const { res } = await call(live('/api/config'), { TURNSTILE_SITE_KEY: 'site-key' });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ turnstileSiteKey: 'site-key' });
+  it('the form needs the human check from guests (the SDK stands in for the gate locally)', async () => {
+    const guest = { WEBECKE_DEV_USER: 'anonymous' };
+    const form = (headers: Record<string, string> = {}) =>
+      local('/api/invite', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', ...headers },
+        body: JSON.stringify({ householdName: 'The Jensens', street1: '1 Main St', city: 'Lindon', state: 'UT', postalCode: '84042' }),
+      });
+    const refused = await call(form(), guest);
+    expect(refused.res.status).toBe(403);
+    expect(refused.writes).toHaveLength(0);
+    const saved = await call(form({ 'x-webecke-human': 'XXXX.DUMMY.TOKEN.XXXX' }), guest);
+    expect(saved.res.status).toBe(201);
+    expect(saved.writes).toHaveLength(1);
   });
 });

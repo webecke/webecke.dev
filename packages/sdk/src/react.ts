@@ -5,9 +5,11 @@
  *
  * Backed by /_webecke/me, which the gate answers on every app host (and the
  * SDK answers locally in dev mode).
+ *
+ *   const human = useHumanCheck();   // for forms on app.json's humanCheck paths
  */
-import { useSyncExternalStore } from 'react';
-import type { WebeckeUser } from './types';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { HUMAN_CHECK_FAILED, HUMAN_HEADER, type WebeckeUser } from './types';
 
 export type UserState =
   | { status: 'loading'; user: null; error: null }
@@ -111,4 +113,187 @@ export function useUser(userStore: UserStore = store()): UseUser {
     logout,
     refresh: userStore.refresh,
   };
+}
+
+// ---------- the human check ----------
+
+interface TurnstileApi {
+  render(el: HTMLElement, opts: Record<string, unknown>): string;
+  reset(id: string): void;
+  remove(id: string): void;
+}
+
+const TURNSTILE_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+let turnstileScript: Promise<TurnstileApi> | null = null;
+
+function turnstileApi(): TurnstileApi | undefined {
+  return (window as unknown as { turnstile?: TurnstileApi }).turnstile;
+}
+
+function loadTurnstile(): Promise<TurnstileApi> {
+  const ready = turnstileApi();
+  if (ready) return Promise.resolve(ready);
+  turnstileScript ??= new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = TURNSTILE_SRC;
+    s.async = true;
+    s.onload = () => {
+      const api = turnstileApi();
+      if (api) resolve(api);
+      else reject(new Error('Turnstile didn’t load'));
+    };
+    s.onerror = () => {
+      turnstileScript = null;
+      reject(new Error('Turnstile didn’t load'));
+    };
+    document.head.appendChild(s);
+  });
+  return turnstileScript;
+}
+
+export interface HumanCheck {
+  /**
+   * Put on an empty <div>. Usually nothing shows; Cloudflare adds a checkbox only when
+   * unsure. The div can come and go (say, a "thanks" screen in between): the check
+   * follows it.
+   */
+  ref: (el: HTMLDivElement | null) => void;
+  /**
+   * Headers to send with the write. Waits for the check (up to 15 seconds), uses its
+   * answer once (each answer works once) and starts a fresh check for next time.
+   * Resolves to {} if there's no answer; signed-in people get through without one.
+   */
+  headers(): Promise<Record<string, string>>;
+  /** Start the check over, e.g. after the gate said it failed. */
+  reset(): void;
+  /** The check couldn't load (blocked or offline), so anonymous writes will be refused. */
+  unavailable: boolean;
+}
+
+export interface HumanCheckOptions {
+  /** For tests. */
+  fetch?: typeof fetch;
+  /** How long headers() waits for an answer. Default 15 seconds. */
+  timeoutMs?: number;
+}
+
+/**
+ * The platform's human check (Cloudflare Turnstile) for a form that posts to one of
+ * app.json's `humanCheck` paths. The gate verifies the answer before the request
+ * reaches the app; the app never sees a key or an answer.
+ *
+ *   const human = useHumanCheck();
+ *   <div ref={human.ref} />
+ *   const res = await fetch('/api/sign', { method: 'POST', headers: { ...(await human.headers()), 'content-type': 'application/json' }, body });
+ *   if (res.status === 403 && isHumanCheckFailed(await res.json())) { ... ask them to try again ... }
+ *
+ * The app's CSP must allow https://challenges.cloudflare.com in script-src and frame-src.
+ */
+export function useHumanCheck(options: HumanCheckOptions = {}): HumanCheck {
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const [siteKey, setSiteKey] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  const widget = useRef<string | null>(null);
+  const answer = useRef<string | null>(null);
+  const waiters = useRef<Array<(a: string | null) => void>>([]);
+  const failed = useRef(false);
+  const mounted = useRef(true);
+  const fetchImpl = options.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+  const timeoutMs = options.timeoutMs ?? 15_000;
+
+  const giveUp = (err: unknown) => {
+    console.warn('human check unavailable:', err);
+    failed.current = true;
+    waiters.current.splice(0).forEach((w) => w(null));
+    if (mounted.current) setUnavailable(true);
+  };
+
+  // The site key, once per form (fetchImpl is only swapped in tests).
+  useEffect(() => {
+    mounted.current = true;
+    (async () => {
+      try {
+        const res = await fetchImpl('/_webecke/human-check', { credentials: 'same-origin' });
+        const body = (await res.json()) as { siteKey?: string | null };
+        if (!body.siteKey) throw new Error('no site key');
+        if (mounted.current) setSiteKey(body.siteKey);
+      } catch (err) {
+        giveUp(err);
+      }
+    })();
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  // A widget in whichever div is on screen; removed when the div goes.
+  useEffect(() => {
+    if (!el || !siteKey) return;
+    let cancelled = false;
+    let id: string | null = null;
+    loadTurnstile()
+      .then((api) => {
+        if (cancelled) return;
+        id = api.render(el, {
+          sitekey: siteKey,
+          appearance: 'interaction-only',
+          size: 'flexible',
+          callback: (a: string) => {
+            answer.current = a;
+            waiters.current.splice(0).forEach((w) => w(a));
+          },
+          'expired-callback': () => {
+            answer.current = null;
+          },
+          'error-callback': () => {
+            answer.current = null;
+          },
+        });
+        widget.current = id;
+      })
+      .catch((err) => {
+        if (!cancelled) giveUp(err);
+      });
+    return () => {
+      cancelled = true;
+      answer.current = null; // it belonged to the widget that's going
+      const api = turnstileApi();
+      if (id && api) api.remove(id);
+      if (widget.current === id) widget.current = null;
+    };
+  }, [el, siteKey]);
+
+  const reset = useCallback(() => {
+    answer.current = null;
+    const api = turnstileApi();
+    if (widget.current && api) api.reset(widget.current);
+  }, []);
+
+  const headers = useCallback((): Promise<Record<string, string>> => {
+    const use = (a: string | null): Record<string, string> => {
+      if (!a) return {};
+      reset(); // this answer is spent: start the next one now
+      return { [HUMAN_HEADER]: a };
+    };
+    if (answer.current) return Promise.resolve(use(answer.current));
+    if (failed.current) return Promise.resolve({});
+    return new Promise((resolve) => {
+      const waiter = (a: string | null) => {
+        clearTimeout(timer);
+        resolve(use(a));
+      };
+      const timer = setTimeout(() => {
+        waiters.current = waiters.current.filter((w) => w !== waiter);
+        resolve({});
+      }, timeoutMs);
+      waiters.current.push(waiter);
+    });
+  }, [reset, timeoutMs]);
+
+  return { ref: setEl, headers, reset, unavailable };
+}
+
+/** Is this response body the gate saying the human check failed? (It comes with status 403.) */
+export function isHumanCheckFailed(body: unknown): boolean {
+  return !!body && typeof body === 'object' && (body as { error?: unknown }).error === HUMAN_CHECK_FAILED;
 }

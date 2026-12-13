@@ -7,9 +7,14 @@ over a service binding with the user token attached. Design: [`docs/platform-spe
 - `src/gate.ts`: all the request handling (testable, no bindings)
 - `src/index.ts`: wires in the account service, its public keys, and the app bindings
 - `src/cookies.ts`: the gate's cookies, and which app cookies are allowed through
+- `src/human.ts`: the human check, asking Cloudflare Turnstile whether a form's answer is genuine
 - `scripts/gen-config.ts`: writes `wrangler.jsonc` (one custom domain + `SVC_<SLUG>` binding per app)
 
 `wrangler.jsonc` is generated: edit `wrangler.base.jsonc` instead.
+
+Secret: `TURNSTILE_SECRET_KEY`, the Turnstile widget's secret key, for apps' `humanCheck`
+paths (`npx wrangler secret put TURNSTILE_SECRET_KEY --name webecke-gate`). Without it,
+those writes get a 503.
 
 ```bash
 npm test          # regenerates the registry + config, runs in workerd

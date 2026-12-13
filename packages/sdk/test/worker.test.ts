@@ -266,3 +266,57 @@ describe('remote keys default', () => {
     }
   });
 });
+
+describe('human check', () => {
+  const app: AppConfig = { slug: 'guests', access: 'public', humanCheck: ['/api/sign'] };
+  function make() {
+    const seen: (string | null)[] = [];
+    const handler = webeckeApp({
+      app,
+      fetch(request: Request) {
+        seen.push(request.headers.get('x-webecke-human'));
+        return new Response('saved');
+      },
+    });
+    const send = (url: string, e: WebeckeEnv, headers: Record<string, string> = {}, method = 'POST') =>
+      handler.fetch!(new Request(url, { method, headers: { 'sec-fetch-site': 'same-origin', ...headers } }) as never, e, ctx);
+    return { seen, send };
+  }
+  const anon: WebeckeEnv = { WEBECKE_DEV_USER: 'anonymous' };
+  const signedIn: WebeckeEnv = { WEBECKE_DEV_USER: 'dev@example.com' };
+  const sign = 'http://localhost:8788/api/sign';
+
+  it('locally, refuses an anonymous write without an answer, like the gate', async () => {
+    const { seen, send } = make();
+    const res = await send(sign, anon);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: 'human_check_failed' });
+    expect(seen).toEqual([]);
+  });
+
+  it('locally, accepts any answer and hides it from the app', async () => {
+    const { seen, send } = make();
+    expect((await send(sign, anon, { 'x-webecke-human': 'XXXX.DUMMY.TOKEN.XXXX' })).status).toBe(200);
+    expect(seen).toEqual([null]);
+  });
+
+  it('locally, signed-in people and reads skip it', async () => {
+    const { seen, send } = make();
+    expect((await send(sign, signedIn)).status).toBe(200);
+    expect((await send(sign, anon, {}, 'GET')).status).toBe(200);
+    expect((await send('http://localhost:8788/api/other', anon)).status).toBe(200);
+    expect(seen).toHaveLength(3);
+  });
+
+  it('locally, /_webecke/human-check gives Cloudflare’s always-pass test key', async () => {
+    const { send } = make();
+    const res = await send('http://localhost:8788/_webecke/human-check', anon, {}, 'GET');
+    expect(await res.json()).toEqual({ siteKey: '1x00000000000000000000AA' });
+  });
+
+  it('in production, leaves the check to the gate', async () => {
+    const { seen, send } = make();
+    expect((await send('https://guests.webecke.dev/api/sign', env)).status).toBe(200);
+    expect(seen).toEqual([null]);
+  });
+});

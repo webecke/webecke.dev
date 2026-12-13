@@ -35,10 +35,6 @@ async function route(request: Request, env: Env, user: WebeckeUser | null): Prom
   if (path === '/api/invite') {
     return request.method === 'POST' ? handleInvite(request, env) : methodNotAllowed('POST');
   }
-  if (path === '/api/config') {
-    if (request.method !== 'GET') return methodNotAllowed('GET');
-    return json({ turnstileSiteKey: env.TURNSTILE_SITE_KEY ?? null }, 200, { 'cache-control': 'public, max-age=300' });
-  }
 
   if (path === '/admin' || path.startsWith('/admin/')) {
     const denied = checkAdmin(request, user);

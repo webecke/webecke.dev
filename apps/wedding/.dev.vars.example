@@ -1,6 +1,4 @@
-# Copy to .dev.vars for `npm run preview`. These are Cloudflare's published
-# Turnstile TEST keys: they always pass and only work for local development.
-TURNSTILE_SITE_KEY=1x00000000000000000000AA
-TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+# Copy to .dev.vars for `npm run preview`.
 # Who you are locally (there's no gate on localhost). In wedding-admins, so /admin opens.
+# To try the form as a guest (with the human check), use WEBECKE_DEV_USER=anonymous.
 WEBECKE_DEV_USER={"name":"Dev","email":"dev@example.com","groups":["family","wedding-admins"]}

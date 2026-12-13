@@ -80,7 +80,8 @@ the SDK into each Worker at deploy. Nothing is published to npm.
   "slug": "recipes",        // subdomain; must match the folder name
   "name": "Recipes",
   "access": ["family"],     // default. Groups allowed in, or "public"
-  "publicPaths": ["/about"] // optional: paths anyone can see on a group-only app
+  "publicPaths": ["/about"], // optional: paths anyone can see on a group-only app
+  "humanCheck": ["/api/sign"] // optional: writes here need the human check (see Gate)
 }
 ```
 
@@ -207,6 +208,7 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   - `POST /_webecke/logout?return=…` (same-origin only) → clears the token, gets a logout
     ticket from Account, 303 to Account's `/logout?ticket=…`
   - `GET /_webecke/me` → `{ user: WebeckeUser | null }` (no-store)
+  - `GET /_webecke/human-check` → `{ siteKey }`, the Turnstile widget's public key
   - later: `/_webecke/members` (people who can use this app, for "share with" pickers)
 - **Who counts as signed in:** only same-origin requests and top-level GET page loads
   carry the user to the app. Every `*.webecke.dev` site is "same-site" to every other,
@@ -228,6 +230,21 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   `Vary: Cookie`), so a shared family computer doesn't show the last person's pages.
   Logout sends `Clear-Site-Data: "cache"`. If Account can't be reached at logout, the
   app's cookie is still cleared and a page says the webecke.dev session is still on.
+- **Human check** (Cloudflare Turnstile, for public forms): a write (any method but
+  GET, HEAD, OPTIONS) to a path on the app's `humanCheck` list, from someone not signed
+  in, needs the browser's Turnstile answer in `x-webecke-human`. Paths match like
+  `publicPaths`, but doubt means checked: case is ignored, and paths with `%2f`, `%5c`
+  or `%25` are always checked.
+  - The gate asks Cloudflare's siteverify (secret `TURNSTILE_SECRET_KEY`, visitor IP,
+    5-second timeout). The answer must be genuine and from this app's own host, since
+    one widget (hostname `webecke.dev`) covers every app.
+  - No or bad answer, or one from another app → `403 {"error":"human_check_failed"}`.
+    No secret, Cloudflare erroring, or a timeout → `503
+    {"error":"human_check_unavailable"}`. Either way the app never sees the request.
+  - Signed-in people skip it: they've shown they're a person by signing in. (Writes
+    from other sites are anonymous, so they're checked.)
+  - The answer header is stripped with the other `x-webecke-*` headers, so apps never
+    see an answer or a key.
 - **Silent checks never show an error page:** any failure carries on anonymously and
   sets the silent cookie.
 - **Outages:** keys unavailable → group-only apps and `/_webecke/me` answer 503 (the
@@ -314,12 +331,19 @@ interface WebeckeUser {
 
 **Browser: `@webecke/sdk/react`**
 - `useUser()` → `{ user, loading, login(), logout() }`, backed by `/_webecke/me`.
+- `useHumanCheck()` → `{ ref, headers(), reset(), unavailable }`: renders Turnstile in
+  the `ref` div with the key from `/_webecke/human-check`; `headers()` hands over one
+  answer as `x-webecke-human` and starts a fresh check. `isHumanCheckFailed(body)`
+  spots the gate's 403.
 
 **Local dev**
 - No gate locally. With `WEBECKE_DEV_USER` set in `.dev.vars` (a JSON user, an email, or
   `anonymous`), the SDK uses that fake user, and only when the request host is
   `localhost` / `127.0.0.1`. It also answers `/_webecke/me`, `/login` and `/logout`
   locally, so `useUser()` works without a gate.
+- It stands in for the human check too: `/_webecke/human-check` gives Cloudflare's
+  always-pass test key, and an anonymous write to a `humanCheck` path without an answer
+  gets the gate's 403. (Any answer is accepted; test answers can't be verified.)
 
 ## Apps
 
@@ -442,6 +466,8 @@ GitHub secrets (in the `production` environment, limited to `main`):
 2. Cloudflare: upgrade to Workers Paid; D1 database for Account; Account Worker on
    `account.webecke.dev`.
 3. Account secrets: Google client id/secret, Better Auth secret, Ed25519 signing key.
+   Gate secret: `TURNSTILE_SECRET_KEY`, from a Turnstile widget whose hostname is
+   `webecke.dev` (it covers every subdomain). Its site key is in `wrangler.base.jsonc`.
 4. Cloudflare API token and the `production` GitHub environment for the deploy
    workflow ([deploying.md](deploying.md)).
 5. First admin: seed your own account as admin and in `family`.

@@ -1,7 +1,7 @@
 // The Worker behind wedding.webecke.dev, reached only through the gate.
 // Static files in dist/ are served directly; /api/*, /admin* and /_webecke/* (local
-// dev sign-in) run the Worker (worker/index.ts). Secrets: TURNSTILE_SECRET_KEY, set
-// with `npx wrangler secret put TURNSTILE_SECRET_KEY --name webecke-app-wedding`.
+// dev sign-in) run the Worker (worker/index.ts). No secrets: the gate does the form's
+// spam check (app.json: humanCheck).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "webecke-app-wedding",
@@ -13,10 +13,6 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "run_worker_first": ["/api/*", "/admin", "/admin/*", "/_webecke/*"]
-  },
-  "vars": {
-    // Public Turnstile site key (Cloudflare dashboard → Turnstile → the widget).
-    "TURNSTILE_SITE_KEY": "0x4AAAAAAGCnGAGLjCOeJjiq"
   },
   // Created by the deploy, which also fills in its id. Schema: migrations/.
   "d1_databases": [{ "binding": "DB", "database_name": "webecke-app-wedding", "migrations_dir": "migrations" }],

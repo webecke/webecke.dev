@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appAccess, canAccess, isPublicApp, isPublicPath, isValidSlug, safeReturnPath, validateAppConfig } from '../src/access';
+import { appAccess, canAccess, isPublicApp, isPublicPath, isValidSlug, needsHumanCheck, safeReturnPath, validateAppConfig } from '../src/access';
 
 describe('app access', () => {
   it('defaults to family-only', () => {
@@ -103,6 +103,8 @@ describe('validateAppConfig', () => {
     expect(validateAppConfig({ slug: 'recipes' })).toEqual([]);
     expect(validateAppConfig({ slug: 'blog', name: 'Blog', access: 'public' })).toEqual([]);
     expect(validateAppConfig({ slug: 'games', access: ['family', 'friends'], publicPaths: ['/about', '/help/'] })).toEqual([]);
+    expect(validateAppConfig({ slug: 'wedding', access: 'public', humanCheck: ['/api/invite'] })).toEqual([]);
+    expect(validateAppConfig({ slug: 'guestbook', access: 'public', humanCheck: ['/'] })).toEqual([]);
   });
 
   it.each([
@@ -124,5 +126,44 @@ describe('validateAppConfig', () => {
     [{ slug: 'recipes', publicPaths: ['/.'] }],
     [{ slug: 'recipes', publicPaths: ['/./'] }],
     [{ slug: 'recipes', name: 5 }],
+    [{ slug: 'recipes', humanCheck: '/api' }],
+    [{ slug: 'recipes', humanCheck: ['api'] }],
+    [{ slug: 'recipes', humanCheck: ['//api'] }],
+    [{ slug: 'recipes', humanCheck: ['/api%2Finvite'] }],
+    [{ slug: 'recipes', humanCheck: ['/api/..'] }],
+    [{ slug: 'recipes', humanCheck: [7] }],
   ])('rejects %j', (app) => expect(validateAppConfig(app).length).toBeGreaterThan(0));
+});
+
+describe('needsHumanCheck', () => {
+  const paths = ['/api/invite', '/guestbook/'];
+
+  it('checks writes to listed paths and everything under them', () => {
+    for (const m of ['POST', 'PUT', 'PATCH', 'DELETE', 'post']) expect(needsHumanCheck(m, '/api/invite', paths)).toBe(true);
+    expect(needsHumanCheck('POST', '/api/invite/', paths)).toBe(true);
+    expect(needsHumanCheck('POST', '/api/invite/extra', paths)).toBe(true);
+    expect(needsHumanCheck('POST', '/guestbook', paths)).toBe(true);
+  });
+
+  it('never checks reads or preflights', () => {
+    for (const m of ['GET', 'HEAD', 'OPTIONS']) expect(needsHumanCheck(m, '/api/invite', paths)).toBe(false);
+  });
+
+  it('leaves other paths and apps without a list alone', () => {
+    expect(needsHumanCheck('POST', '/api/invitex', paths)).toBe(false);
+    expect(needsHumanCheck('POST', '/api', paths)).toBe(false);
+    expect(needsHumanCheck('POST', '/api/invite', undefined)).toBe(false);
+    expect(needsHumanCheck('POST', '/api/invite', [])).toBe(false);
+  });
+
+  it('"/" checks every write', () => {
+    expect(needsHumanCheck('POST', '/anything', ['/'])).toBe(true);
+  });
+
+  it('errs toward checking: case and encoded slashes can’t get around it', () => {
+    expect(needsHumanCheck('POST', '/API/Invite', paths)).toBe(true);
+    expect(needsHumanCheck('POST', '/api%2Finvite', paths)).toBe(true);
+    expect(needsHumanCheck('POST', '/api%5cinvite', paths)).toBe(true);
+    expect(needsHumanCheck('POST', '/api%252Finvite', paths)).toBe(true);
+  });
 });

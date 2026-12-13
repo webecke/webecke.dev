@@ -18,49 +18,36 @@ const req = (body: unknown, headers: Record<string, string> = {}) =>
     method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body),
   });
 
-const valid = { householdName: 'The Jensens', street1: '1 Main St', city: 'Lindon', state: 'UT', postalCode: '84042', turnstileToken: 'tok' };
-const siteverify = (success: boolean) => (async () => new Response(JSON.stringify({ success }))) as unknown as typeof fetch;
+const valid = { householdName: 'The Jensens', street1: '1 Main St', city: 'Lindon', state: 'UT', postalCode: '84042' };
 
 describe('POST /api/invite', () => {
-  it('saves a valid, verified request', async () => {
+  it('saves a valid request', async () => {
     const { db, calls } = fakeDb();
-    const env: Env = { DB: db, TURNSTILE_SECRET_KEY: 'real-secret' };
-    const res = await handleInvite(req(valid), env, { fetch: siteverify(true), id: () => 'id-1', now: () => new Date('2026-11-14T00:00:00Z') });
+    const env: Env = { DB: db };
+    const res = await handleInvite(req(valid), env, { id: () => 'id-1', now: () => new Date('2026-11-14T00:00:00Z') });
     expect(res.status).toBe(201);
     expect(calls).toHaveLength(1);
     expect(calls[0].slice(0, 4)).toEqual(['id-1', '2026-11-14T00:00:00.000Z', 'The Jensens', 'mail']);
     expect(calls[0][13]).toBe('addr:1mainst||84042');
   });
 
-  it('rejects when Turnstile fails, without saving', async () => {
-    const { db, calls } = fakeDb();
-    const res = await handleInvite(req(valid), { DB: db, TURNSTILE_SECRET_KEY: 's' }, { fetch: siteverify(false) });
-    expect(res.status).toBe(403);
-    expect(calls).toHaveLength(0);
-  });
-
   it('returns field errors for invalid input', async () => {
     const { db } = fakeDb();
-    const res = await handleInvite(req({ ...valid, postalCode: 'abc' }), { DB: db, TURNSTILE_SECRET_KEY: 's' }, { fetch: siteverify(true) });
+    const res = await handleInvite(req({ ...valid, postalCode: 'abc' }), { DB: db });
     expect(res.status).toBe(400);
     expect(((await res.json()) as { fields: object }).fields).toHaveProperty('postalCode');
   });
 
   it('quietly drops honeypot submissions', async () => {
     const { db, calls } = fakeDb();
-    const res = await handleInvite(req({ ...valid, website: 'spam.example' }), { DB: db, TURNSTILE_SECRET_KEY: 's' }, { fetch: siteverify(true) });
+    const res = await handleInvite(req({ ...valid, website: 'spam.example' }), { DB: db });
     expect(res.status).toBe(201);
     expect(calls).toHaveLength(0);
   });
 
-  it('refuses to accept anything when Turnstile is not configured', async () => {
-    const { db } = fakeDb();
-    expect((await handleInvite(req(valid), { DB: db })).status).toBe(503);
-  });
-
   it('rejects malformed and oversized bodies', async () => {
     const { db } = fakeDb();
-    const env = { DB: db, TURNSTILE_SECRET_KEY: 's' };
+    const env = { DB: db };
     expect((await handleInvite(req('{nope'), env)).status).toBe(400);
     expect((await handleInvite(req({ ...valid, note: 'x'.repeat(9000) }), env)).status).toBe(413);
   });
