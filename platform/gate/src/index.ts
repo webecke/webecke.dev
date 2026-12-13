@@ -33,6 +33,8 @@ interface Env extends GateEnv {
   ACCOUNT_WEB: Fetcher;
   /** Secret (wrangler secret put): the Turnstile widget's secret key, for the human check. */
   TURNSTILE_SECRET_KEY?: string;
+  /** Rate limit on human-checked writes (wrangler.base.jsonc "ratelimits"). */
+  HUMAN_LIMIT?: RateLimit;
   [binding: `SVC_${string}`]: Fetcher | undefined;
 }
 
@@ -54,6 +56,7 @@ export default {
         fetch: (url, init) => env.ACCOUNT_WEB.fetch(url, init),
       }),
       human: env.TURNSTILE_SECRET_KEY ? turnstileVerifier(env.TURNSTILE_SECRET_KEY) : null,
+      humanLimit: env.HUMAN_LIMIT ?? null,
       app: (slug) => env[appBinding(slug) as `SVC_${string}`] ?? null,
     });
   },

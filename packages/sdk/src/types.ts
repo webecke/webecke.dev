@@ -26,9 +26,10 @@ export interface AppConfig {
   /** Paths anyone can see on a group-only app, e.g. ["/about"]. */
   publicPaths?: string[];
   /**
-   * Paths where the gate asks anonymous visitors to prove they're a person
-   * (Cloudflare Turnstile) before a write reaches the app, e.g. ["/api/invite"].
-   * Signed-in people skip it. See `useHumanCheck()` in @webecke/sdk/react.
+   * Paths where the gate asks visitors to prove they're a person (Cloudflare
+   * Turnstile) before a write reaches the app, e.g. ["/api/invite"]. Signed-in people
+   * in a group, and the app's admins, skip it; everyone else (anonymous, or signed in
+   * with no group) needs it. See `useHumanCheck()` in @webecke/sdk/react.
    */
   humanCheck?: string[];
 }

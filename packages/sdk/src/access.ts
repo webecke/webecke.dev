@@ -2,7 +2,7 @@
  * Access rules shared by the gate, the account service and apps, so all three
  * agree on who may open what.
  */
-import { DEFAULT_ACCESS, type AppAccess, type AppConfig } from './types';
+import { DEFAULT_ACCESS, type AppAccess, type AppConfig, type WebeckeUser } from './types';
 
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/;
 
@@ -124,6 +124,18 @@ export function needsHumanCheck(method: string, pathname: string, humanCheck: re
     if (p === '') return true; // "/" checks every write
     return path === p || path.startsWith(`${p}/`);
   });
+}
+
+/**
+ * Does this person skip the human check? Only people the platform vouches for: a
+ * member of at least one group, or an admin of this app (webecke.dev admins, and anyone
+ * given an admin grant for it). Both are set by an admin on Account's admin page.
+ * Anyone can sign up with a Google account, so being signed in alone proves nothing:
+ * a new account has no groups until an admin adds it to one.
+ */
+export function skipsHumanCheck(user: Pick<WebeckeUser, 'groups' | 'role'> | null | undefined): boolean {
+  if (!user) return false;
+  return user.role === 'admin' || (Array.isArray(user.groups) && user.groups.length > 0);
 }
 
 /**

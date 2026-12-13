@@ -300,12 +300,24 @@ describe('human check', () => {
     expect(seen).toEqual([null]);
   });
 
-  it('locally, signed-in people and reads skip it', async () => {
+  it('locally, people in a group, admins and reads skip it', async () => {
     const { seen, send } = make();
     expect((await send(sign, signedIn)).status).toBe(200);
+    expect((await send(sign, { WEBECKE_DEV_USER: '{"email":"boss@example.com","groups":[],"role":"admin"}' })).status).toBe(200);
     expect((await send(sign, anon, {}, 'GET')).status).toBe(200);
     expect((await send('http://localhost:8788/api/other', anon)).status).toBe(200);
-    expect(seen).toHaveLength(3);
+    expect(seen).toHaveLength(4);
+  });
+
+  it('locally, refuses a signed-in person with no group and no answer, like the gate', async () => {
+    const { seen, send } = make();
+    const stranger: WebeckeEnv = { WEBECKE_DEV_USER: '{"email":"new@example.com","groups":[]}' };
+    const res = await send(sign, stranger);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: 'human_check_failed' });
+    expect(seen).toEqual([]);
+    expect((await send(sign, stranger, { 'x-webecke-human': 'XXXX.DUMMY.TOKEN.XXXX' })).status).toBe(200);
+    expect(seen).toEqual([null]);
   });
 
   it('locally, /_webecke/human-check gives Cloudflare’s always-pass test key', async () => {

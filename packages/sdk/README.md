@@ -99,7 +99,11 @@ if (res.status === 403 && isHumanCheckFailed(await res.clone().json())) {
 ```
 
 - Writes (POST, PUT, PATCH, DELETE) to those paths need it; reads don't. Signed-in
-  people skip it.
+  people in a group, and the app's admins, skip it. Anyone else needs it, including
+  someone signed in with a new account (anyone can sign up), so always render the
+  widget and send `headers()`; the gate ignores the answer from people who skip it.
+- Someone who needs the check gets at most 10 writes a minute per app; after that the
+  gate answers `429 {"error":"rate_limited","message":"…"}`.
 - Each answer works once; `headers()` starts a fresh check for the next submission.
 - Your app needs no keys and never sees an answer. If your pages set a CSP, allow
   `https://challenges.cloudflare.com` in `script-src` and `frame-src`.
@@ -218,9 +222,10 @@ WEBECKE_DEV_PEOPLE=[{"name":"Grandma Jo","email":"jo@example.com"},{"id":"p2","n
 ```
 
 The human check works locally too: the widget uses Cloudflare's always-pass test key,
-and an anonymous write to a `humanCheck` path without `human.headers()` gets the same
-403 as from the gate. Use `WEBECKE_DEV_USER=anonymous` to see it, since signed-in people
-skip it.
+and a write to a `humanCheck` path without `human.headers()` gets the same 403 as from
+the gate. To see it, use `WEBECKE_DEV_USER=anonymous`, or a user with no groups
+(`{"email":"new@example.com","groups":[]}`), since the default dev user is in `family`
+and skips it.
 
 ## For the gate and account service
 

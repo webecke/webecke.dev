@@ -173,12 +173,13 @@ export interface HumanCheck {
   /**
    * Headers to send with the write. Waits for the check (up to 15 seconds), uses its
    * answer once (each answer works once) and starts a fresh check for next time.
-   * Resolves to {} if there's no answer; signed-in people get through without one.
+   * Resolves to {} if there's no answer. Only people in a group, and the app's admins,
+   * get through without one, so the widget shows for everyone.
    */
   headers(): Promise<Record<string, string>>;
   /** Start the check over, e.g. after the gate said it failed. */
   reset(): void;
-  /** The check couldn't load (blocked or offline), so anonymous writes will be refused. */
+  /** The check couldn't load (blocked or offline), so writes from anyone who needs it will be refused. */
   unavailable: boolean;
 }
 

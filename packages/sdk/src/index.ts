@@ -8,6 +8,7 @@ export {
   isValidSlug,
   needsHumanCheck,
   safeReturnPath,
+  skipsHumanCheck,
   validateAppConfig,
   type AccessSubject,
 } from './access';

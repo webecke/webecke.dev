@@ -278,8 +278,8 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   Logout sends `Clear-Site-Data: "cache"`. If Account can't be reached at logout, the
   app's cookie is still cleared and a page says the webecke.dev session is still on.
 - **Human check** (Cloudflare Turnstile, for public forms): a write (any method but
-  GET, HEAD, OPTIONS) to a path on the app's `humanCheck` list, from someone not signed
-  in, needs the browser's Turnstile answer in `x-webecke-human`. Paths match like
+  GET, HEAD, OPTIONS) to a path on the app's `humanCheck` list needs the browser's
+  Turnstile answer in `x-webecke-human`, unless the person skips it (below). Paths match like
   `publicPaths`, but doubt means checked: case is ignored, and paths with `%2f`, `%5c`
   or `%25` are always checked.
   - The gate asks Cloudflare's siteverify (secret `TURNSTILE_SECRET_KEY`, visitor IP,
@@ -288,8 +288,18 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   - No or bad answer, or one from another app → `403 {"error":"human_check_failed"}`.
     No secret, Cloudflare erroring, or a timeout → `503
     {"error":"human_check_unavailable"}`. Either way the app never sees the request.
-  - Signed-in people skip it: they've shown they're a person by signing in. (Writes
-    from other sites are anonymous, so they're checked.)
+  - Who skips it: signed-in people in at least one group, and the app's admins (role
+    `admin`: webecke.dev admins and admin grants), going by the pass after its re-check
+    (`skipsHumanCheck` in `@webecke/sdk/access`). Only admins give out groups and admin
+    roles. Anyone can sign up with a Google account, so being signed in alone
+    isn't enough: a new account, or one with only a member grant, is checked like
+    anyone else. (Writes from other sites are anonymous, so they're checked.)
+  - Rate limit: before asking Cloudflare, the gate counts these writes, at most 10 a
+    minute per app and person (anonymous: per IP), with a Workers rate limit binding
+    (`HUMAN_LIMIT` in `wrangler.base.jsonc`; counted per Cloudflare location, so
+    roughly). Over it → `429 {"error":"rate_limited"}` with `Retry-After: 60`. If the
+    limit can't be checked, the human check still runs. People who skip the check
+    aren't counted.
   - The answer header is stripped with the other `x-webecke-*` headers, so apps never
     see an answer or a key.
 - **Silent checks never show an error page:** any failure carries on anonymously and
@@ -461,8 +471,9 @@ interface WebeckeUser {
   (`status`, `code`). Types: `WebeckePerson` in `@webecke/sdk`.
 - `useHumanCheck()` → `{ ref, headers(), reset(), unavailable }`: renders Turnstile in
   the `ref` div with the key from `/_webecke/human-check`; `headers()` hands over one
-  answer as `x-webecke-human` and starts a fresh check. `isHumanCheckFailed(body)`
-  spots the gate's 403.
+  answer as `x-webecke-human` and starts a fresh check. It shows for everyone and
+  doesn't look at who's signed in: the gate decides who skips the check and ignores
+  the answer from them. `isHumanCheckFailed(body)` spots the gate's 403.
 
 **Local dev**
 - No gate locally. With `WEBECKE_DEV_USER` set in `.dev.vars` (a JSON user, an email, or
@@ -472,8 +483,8 @@ interface WebeckeUser {
 - It answers `/_webecke/people` too, over a few example people (`DEV_PEOPLE`) or the
   JSON list in `WEBECKE_DEV_PEOPLE`, with the gate's rules for who's asking.
 - It stands in for the human check too: `/_webecke/human-check` gives Cloudflare's
-  always-pass test key, and an anonymous write to a `humanCheck` path without an answer
-  gets the gate's 403. (Any answer is accepted; test answers can't be verified.)
+  always-pass test key, and a write to a `humanCheck` path without an answer, from
+  anyone the gate wouldn't skip, gets the gate's 403. (Any answer is accepted; test answers can't be verified.)
 
 ## Apps
 

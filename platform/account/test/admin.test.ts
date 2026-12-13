@@ -188,6 +188,10 @@ describe('changing someone’s groups', () => {
     expect(res.status).toBe(303);
     expect(location(res).pathname).toBe(`/admin/people/${user.id}`);
     expect(location(res).searchParams.get('done')).toBe('groups-saved');
+    // Passes are re-checked with Account about once a minute (the gate's refreshPass).
+    const flash = await (await call(`/admin/people/${user.id}?done=groups-saved`, { cookie })).text();
+    expect(flash).toContain('Apps they already have open notice within about a minute.');
+    expect(flash).not.toContain('30 minutes');
     expect((await subjectOf(user.id))?.groups).toEqual(['family']);
     // Nothing ticked: no groups.
     await post(`/admin/people/${user.id}/groups`, cookie, { shown: ['family', 'friends'] });

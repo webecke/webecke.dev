@@ -16,7 +16,9 @@ answers apps' people searches (`/_webecke/people`) by asking account.webecke.dev
 
 Secret: `TURNSTILE_SECRET_KEY`, the Turnstile widget's secret key, for apps' `humanCheck`
 paths (`npx wrangler secret put TURNSTILE_SECRET_KEY --name webecke-gate`). Without it,
-those writes get a 503.
+those writes get a 503. People in a group and the app's admins skip the check; everyone
+else, signed in or not, needs it, at most 10 writes a minute per app and person or IP
+(the `HUMAN_LIMIT` rate limit binding in `wrangler.base.jsonc`).
 
 ```bash
 npm test          # regenerates the registry + config, runs in workerd

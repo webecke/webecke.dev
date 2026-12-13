@@ -9,7 +9,7 @@
  *     async fetch(request, env, { user }) { ... },
  *   });
  */
-import { isPublicApp, isPublicPath, needsHumanCheck, safeReturnPath, validateAppConfig } from './access';
+import { isPublicApp, isPublicPath, needsHumanCheck, safeReturnPath, skipsHumanCheck, validateAppConfig } from './access';
 import { checkIssuer, remoteKeys, verifyUserToken, type KeySource } from './token';
 import {
   HUMAN_CHECK_FAILED,
@@ -263,9 +263,10 @@ export function webeckeApp<E extends WebeckeEnv = WebeckeEnv>(opts: WebeckeAppOp
       }
 
       const { user, keysDown } = await resolveUser(request, env, app, opts.keys, ctx);
-      // Locally there's no gate, so stand in for its human check: an anonymous write to a
-      // humanCheck path needs an answer. (Test keys can't be verified; any answer does.)
-      if (dev !== undefined && !user && needsHumanCheck(request.method, url.pathname, app.humanCheck) && !request.headers.get(HUMAN_HEADER)) {
+      // Locally there's no gate, so stand in for its human check: a write to a humanCheck
+      // path from anyone it doesn't skip (anonymous, or no groups and not an admin) needs
+      // an answer. (Test keys can't be verified; any answer does.)
+      if (dev !== undefined && !skipsHumanCheck(user) && needsHumanCheck(request.method, url.pathname, app.humanCheck) && !request.headers.get(HUMAN_HEADER)) {
         return noStore(JSON.stringify({ error: HUMAN_CHECK_FAILED, message: 'No human check answer: send the headers from useHumanCheck().' }), {
           status: 403,
           headers: { 'content-type': 'application/json; charset=utf-8' },
