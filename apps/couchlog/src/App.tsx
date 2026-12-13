@@ -70,7 +70,7 @@ function Landing() {
       <Button size="lg" onClick={() => login()}>
         <LogIn /> Sign in with Google
       </Button>
-      <p className="text-muted-foreground text-sm">Free, with a webecke.dev account. People in your groups can ask to join your couches, and you say who gets in.</p>
+      <p className="text-muted-foreground text-sm">Free, with a webecke.dev account. Your first couch is private; people in your groups can ask to join the couches you start after it.</p>
     </section>
   );
 }

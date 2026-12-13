@@ -1075,11 +1075,12 @@ describe('finding couches through groups', () => {
   /** Only this couch, from what someone finds (their own home couches show up for each other too). */
   const foundOne = async (as: Person, id: string) => (await found(as)).filter((c) => c.id === id);
 
-  it('makes every couch invite unless its owner changes it, home couches and new ones alike', async () => {
+  it('starts your own first couch private, and every couch you start after it as invite', async () => {
     const home = (await homeCouch(OWNER)).id;
     const made = (await call(OWNER, 'POST', '/api/couches', { name: 'Date night' })).body.couch.id;
-    for (const id of [home, made]) expect((await couch(OWNER, id)).visibility).toBe('invite');
-    expect((await found(FAM)).map((c) => [c.id, c.visibility]).sort()).toEqual([[home, 'invite'], [made, 'invite']].sort());
+    expect((await couch(OWNER, home)).visibility).toBe('private');
+    expect((await couch(OWNER, made)).visibility).toBe('invite');
+    expect((await found(FAM)).map((c) => [c.id, c.visibility])).toEqual([[made, 'invite']]);
   });
 
   it('keeps a private couch to the people on it', async () => {

@@ -197,7 +197,8 @@ async function me(ctx: Ctx): Promise<Response> {
   if (!couches.length) {
     const id = await homeCouchId(user.id);
     await db.batch([
-      db.prepare(`insert or ignore into couches (id, name, owner_id, created_at, visibility) values (?, ?, ?, ?, 'invite')`).bind(id, `${firstName(user.name)}'s couch`, user.id, t),
+      // Your own first couch starts private; couches you start later start as invite.
+      db.prepare(`insert or ignore into couches (id, name, owner_id, created_at, visibility) values (?, ?, ?, ?, 'private')`).bind(id, `${firstName(user.name)}'s couch`, user.id, t),
       db
         .prepare(`insert or ignore into couch_members (couch_id, user_id, name, picture, role, joined_at) values (?, ?, ?, ?, 'owner', ?)`)
         .bind(id, user.id, user.name, user.picture, t),

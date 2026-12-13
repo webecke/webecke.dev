@@ -27,11 +27,13 @@ Watch Plan to finish by a date or at a pace.
   couch. Only the owner sees pending emails. Names and goats on the page come from
   `usePeople` (`src/lib/useMembers.ts`); `couch_members.name` is only a fallback.
 - **Finding couches through groups.** The owner picks who can find a couch (in the
-  people panel, `src/components/Sharing.tsx`): **Invite**, the default for every couch
-  (people in a webecke.dev group with the owner see it and ask to join; the owner taps
-  Let in or says no), **Open** (they see it and join in one tap) or **Private** (only
-  people on it). Migration 0010 moved every couch to invite; the Worker makes new ones
-  with `'invite'` (the column's own default is still `'private'`). Couches you could
+  people panel, `src/components/Sharing.tsx`): **Invite** (people in a webecke.dev
+  group with the owner see it and ask to join; the owner taps Let in or says no),
+  **Open** (they see it and join in one tap) or **Private** (only people on it). Each
+  person's first couch, made on their first visit, starts private; every couch they
+  start after that starts as invite (the Worker sets both on insert). Migration 0010
+  moved every couch there was then to invite; later changes leave existing couches
+  alone. Couches you could
   join (`GET /api/discover`, `src/lib/useFoundCouches.ts`) show in two places
   (`src/components/FindCouches.tsx`):
   - **"Couches in your groups"**, a row of cards on the home and on an empty couch's

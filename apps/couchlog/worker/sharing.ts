@@ -3,7 +3,8 @@
  *
  * - Each couch is private (only the people on it see it), invite (people in a group
  *   with the owner see it and ask to join; the owner says yes or no) or open (they see
- *   it and join in one tap). Couches are invite unless the owner changes it.
+ *   it and join in one tap). Each person's first couch starts private; couches they
+ *   start later start as invite.
  * - "In a group with the owner": the owner's webecke.dev groups as of the last time they
  *   opened Couch Log (`person_groups`, saved by /api/me), against the finder's groups on
  *   this request. The Worker only ever learns someone's groups from their own requests.

@@ -11,7 +11,7 @@ import type { Actions } from '../lib/useCouchLog';
 
 const CHOICES: { id: Visibility; name: string; blurb: string; Icon: typeof Lock }[] = [
   { id: 'private', name: 'Private', blurb: 'Only people you add.', Icon: Lock },
-  { id: 'invite', name: 'Invite (default)', blurb: 'People in your groups can see it and ask to join. You say yes or no.', Icon: Mail },
+  { id: 'invite', name: 'Invite', blurb: 'People in your groups can see it and ask to join. You say yes or no.', Icon: Mail },
   { id: 'open', name: 'Open', blurb: 'People in your groups can see it and join.', Icon: Globe },
 ];
 
