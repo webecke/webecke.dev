@@ -24,7 +24,8 @@ Watch Plan to finish by a date or at a pace.
 - **The catalog** (`shows`) is shared by everyone, so a show is typed in once and anyone
   can pull it in, episode titles and all. Search first; duplicates (same name, unless the
   years differ) are refused with a pointer to the existing show. Only the person who
-  added a show, or an admin, can change it. Gilmore Girls is loaded by a migration.
+  added a show, or an admin, can change it. Gilmore Girls and Gravity Falls are loaded by
+  migrations.
 - **Progress** is one `watched` row per episode per couch, so two people tapping at once
   never undo each other. Plans and colors live on `couch_shows`.
 - **Sync.** The open couch reloads every 15 seconds while the page is visible and when
