@@ -300,6 +300,37 @@ export function checkPlacement(puzzle: Puzzle, before: Square[], next: Square[])
   return { board, wrong };
 }
 
+/**
+ * The squares a penguin rules out: the rest of its row, its column and its floe, and the
+ * eight squares around it.
+ */
+export function ruledOut(puzzle: Puzzle, cell: number): number[] {
+  const { size, regions } = puzzle;
+  const row = Math.floor(cell / size);
+  const col = cell % size;
+  const out: number[] = [];
+  for (let i = 0; i < size * size; i++) {
+    if (i === cell) continue;
+    const r = Math.floor(i / size);
+    const c = i % size;
+    if (r === row || c === col || regions[i] === regions[cell] || (Math.abs(r - row) <= 1 && Math.abs(c - col) <= 1)) out.push(i);
+  }
+  return out;
+}
+
+/**
+ * Super penguin: when a change puts a penguin down, every empty square it rules out
+ * gets a ×. Penguins and marks already there stay as they are.
+ */
+export function superMarks(puzzle: Puzzle, before: Square[], after: Square[]): Square[] {
+  const board = [...after];
+  after.forEach((s, cell) => {
+    if (s !== PENGUIN || before[cell] === PENGUIN) return;
+    for (const i of ruledOut(puzzle, cell)) if (board[i] === EMPTY) board[i] = MARK;
+  });
+  return board;
+}
+
 /** How a change on the board feels on a phone that can buzz (see src/games/floes/haptics.ts). */
 export type Feel = 'tick' | 'buzz' | 'celebrate';
 

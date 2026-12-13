@@ -75,6 +75,16 @@ describe('solves', () => {
     expect((await solve(ben, 'level:1', 5, { hinted: true })).body).toMatchObject({ counted: false, best: 50 });
   });
 
+  it('leaves super penguin solves off the time board, but still counts the level', async () => {
+    const { solve } = setup();
+    expect((await solve(ann, 'level:4', 10, { superPenguin: true })).body).toEqual({ counted: false, reason: 'super', solved: 4 });
+    await solve(ben, 'daily:2026-12-13', 50);
+    expect((await solve(ben, 'daily:2026-12-13', 5, { superPenguin: true })).body).toMatchObject({ counted: false, reason: 'super', best: 50 });
+    // Pages from before super penguin send no such field: those count as without it.
+    expect((await solve(ann, 'level:4', 12)).body).toMatchObject({ counted: true, rank: 1 });
+    expect((await solve(ann, 'level:4', 11, { superPenguin: false })).body).toMatchObject({ counted: true, best: 11 });
+  });
+
   it('takes daily times only around the day itself', async () => {
     const { solve } = setup();
     expect((await solve(ann, 'daily:2026-12-13', 60)).body).toMatchObject({ counted: true, rank: 1 });
@@ -97,6 +107,8 @@ describe('solves', () => {
       { lives: 0 },
       { lives: 4 },
       { hinted: 'no' },
+      { superPenguin: 'yes' },
+      { superPenguin: null },
     ]) {
       expect((await api(ann, '/api/floes/solves', { ...ok, ...wrong })).status, JSON.stringify(wrong)).toBe(400);
     }

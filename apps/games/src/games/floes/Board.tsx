@@ -9,6 +9,7 @@ import { useId, useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import { EMPTY, MARK, PENGUIN, tapSquare, type Puzzle, type Square, type Tap } from '../../../shared/floes';
 import { asSwitch, startTap, takeTick, tapThroughWanted } from './haptics';
 import { Mark, Penguin } from './Penguin';
+import { slab } from './slab';
 
 const COLS: Record<number, string> = {
   4: 'grid-cols-4 grid-rows-4',
@@ -19,7 +20,6 @@ const COLS: Record<number, string> = {
   9: 'grid-cols-9 grid-rows-9',
   10: 'grid-cols-10 grid-rows-10',
 };
-const FLOE = ['floe-0', 'floe-1', 'floe-2', 'floe-3', 'floe-4', 'floe-5', 'floe-6', 'floe-7', 'floe-8', 'floe-9'];
 const NAMES = ['pink', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'gray', 'tan', 'lilac'];
 
 interface Props {
@@ -153,7 +153,7 @@ export function Board({ puzzle, board, clashes, flash, oops, done, locked, onCha
   }
 
   return (
-    <div className="sea-frame rounded-2xl p-1.5">
+    <div className="ice-board rounded-2xl p-1.5">
     {tapThrough && (
       <input id={switchId} ref={asSwitch} type="checkbox" tabIndex={-1} aria-hidden className="pointer-events-none fixed top-0 left-0 opacity-0" />
     )}
@@ -171,8 +171,7 @@ export function Board({ puzzle, board, clashes, flash, oops, done, locked, onCha
         const row = Math.floor(cell / size);
         const col = cell % size;
         const region = regions[cell]!;
-        const edgeRight = col < size - 1 && regions[cell + 1] !== region;
-        const edgeBottom = row < size - 1 && regions[cell + size] !== region;
+        const ice = slab(regions, size, cell);
         const label = `Row ${row + 1}, column ${col + 1}, ${NAMES[region]}${square === PENGUIN ? ', penguin' : square === MARK ? ', marked' : ''}`;
         return (
           <button
@@ -182,16 +181,14 @@ export function Board({ puzzle, board, clashes, flash, oops, done, locked, onCha
             tabIndex={cell === 0 ? 0 : -1}
             aria-label={label}
             onKeyDown={(e) => key(e, cell)}
-            className={cn(
-              'ice relative flex items-center justify-center outline-none focus-visible:z-10 focus-visible:ring-4 focus-visible:ring-slate-900 focus-visible:ring-inset',
-              FLOE[region],
-              col < size - 1 && (edgeRight ? 'edge-r' : 'line-r'),
-              row < size - 1 && (edgeBottom ? 'edge-b' : 'line-b'),
-              clashes.has(cell) && 'clash',
-              flash === cell && 'flash',
-              oops === cell && 'oops',
-            )}
+            className="group relative flex items-center justify-center outline-none"
           >
+            <span
+              aria-hidden
+              className={cn(ice.className, clashes.has(cell) && 'clash', flash === cell && 'flash', oops === cell && 'oops')}
+              style={ice.style}
+            />
+            <span aria-hidden className="pointer-events-none absolute inset-0 hidden ring-4 ring-slate-900 ring-inset group-focus-visible:block" />
             {square === PENGUIN && (
               <Penguin
                 mood={done ? 'happy' : clashes.has(cell) && clashingPenguin(cell) ? 'cross' : 'calm'}

@@ -17,10 +17,14 @@ has exactly one answer.
 It plays with **3 lives** by default: each penguin is checked as it's placed, a wrong
 one costs a life, and losing all three starts the level over. **Relaxed** mode (picked
 on Floes' page) has no lives and shows rule breaks in red instead.
+**Super penguin** (a switch on Floes' page) marks × on every square a new penguin rules
+out: its row, column, floe and the squares around it. A round keeps its mode and super
+penguin setting until it's over.
 
 Floes has **leaderboards** for anyone signed in: fastest on each level, fastest on
-each day's puzzle, and furthest level reached. Only 3-lives rounds without a hint get a
-time on them (Hint warns first); times come from the phone's clock.
+each day's puzzle, and furthest level reached. Each round's board shows under the game.
+Only 3-lives rounds without a hint or super penguin get a time on them (Hint warns
+first); every solved level counts toward furthest. Times come from the phone's clock.
 
 ## Run it
 
@@ -41,12 +45,12 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/router.tsx` | A tiny router: `usePath()`, `navigate()`, `Link` |
 | `src/Hub.tsx` | The front page: the list of games |
 | `src/games/index.ts` | Every game in the app; add new ones here |
-| `src/games/floes/` | Floes' pages, board, penguin art, levels, and what it saves on the phone |
+| `src/games/floes/` | Floes' pages, board (`slab.ts` draws each square's ice), penguin art, levels, and what it saves on the phone |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect |
 | `worker/index.ts` | The Worker: `/api/*` to `worker/api.ts`, the page for the rest, with security headers |
 | `worker/api.ts` | Floes' leaderboard API under `/api/floes/` |
-| `shared/floes.ts` | Floes' rules, solver, puzzle maker, hints and lives (no React) |
+| `shared/floes.ts` | Floes' rules, solver, puzzle maker, hints, lives and super penguin (no React) |
 | `shared/leaderboard.ts` | Floes' boards: what's a valid round and time, and what counts |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
 | `tests/` | Tests for the rules, the levels, the API (`d1.ts` is SQLite standing in for D1) and the Worker |

@@ -34,11 +34,12 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
     if (!isInt(body.seconds, 1, MAX_SECONDS)) return bad('That time doesn’t look right.');
     if (body.mode !== 'lives' && body.mode !== 'relaxed') return bad('Which mode was it?');
     if (typeof body.hinted !== 'boolean') return bad('Was a hint used?');
+    if (body.superPenguin !== undefined && typeof body.superPenguin !== 'boolean') return bad('Was super penguin on?');
     if (body.mode === 'lives' && !isInt(body.lives, 1, LIVES)) return bad('That needs at least one life left.');
 
     const at = now.toISOString();
     const key = body.round as string;
-    let verdict: Pick<SolveResult, 'counted' | 'reason'> = countsForTime({ mode: body.mode, hinted: body.hinted });
+    let verdict: Pick<SolveResult, 'counted' | 'reason'> = countsForTime({ mode: body.mode, hinted: body.hinted, superPenguin: body.superPenguin === true });
     if (verdict.counted && round.kind === 'daily' && !dailyIsOpen(round.day, now)) verdict = { counted: false, reason: 'closed' };
     const { counted, reason } = verdict;
 
