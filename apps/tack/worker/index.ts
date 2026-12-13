@@ -20,7 +20,9 @@ const CSP = [
   "img-src 'self' data: https://account.webecke.dev",
   "frame-ancestors 'none'",
   "base-uri 'none'",
-  "form-action 'self'",
+  // Sign out posts a form to the gate, which redirects to Account; browsers check that
+  // redirect against form-action too, so Account must be allowed or Sign out does nothing.
+  "form-action 'self' https://account.webecke.dev",
 ].join('; ');
 
 export default webeckeApp<Env>({
