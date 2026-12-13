@@ -1,7 +1,6 @@
 /**
  * Chess, for anyone: start a game, someone joins it, and you play. Two pages: /chess is
- * the lobby, /chess/g/<id> is a game. It was its own app at chess.webecke.dev, which now
- * forwards here (/g/<id> there goes to /chess/g/<id>).
+ * the lobby, /chess/g/<id> is a game.
  */
 import { Container } from '@webecke/ui';
 import { ArrowLeft } from 'lucide-react';

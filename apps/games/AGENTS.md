@@ -46,9 +46,6 @@ Anyone can watch. The page asks for the latest every 2 seconds while a game is o
 games live in this app's database (`chess_games`), and every move is checked on the
 server with chess.js (`worker/chess.ts`).
 
-Tack and Chess were their own apps, at `tack.webecke.dev` and `chess.webecke.dev`. Those
-apps now only forward old links here (`apps/tack`, `apps/chess`); see "Moved in" below.
-
 Waddles has **leaderboards**, called **leader birds** on the page, for anyone signed in:
 fastest on each level, fastest on each day's puzzle, and the highest level each person
 has beaten. Waddles' page shows the furthest one; each round's shows under the game.
@@ -193,13 +190,6 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   people who aren't signed in can watch. Writes are one conditional `UPDATE` each (a
   move lands only if the game is still at the move the player saw), as D1 has no
   transactions.
-- **Moved in.** Tack and Chess were their own apps, and moved here:
-  - `tack.webecke.dev` forwards to `/tack`, and `chess.webecke.dev/g/<id>` to
-    `/chess/g/<id>` (the rest of chess.webecke.dev goes to `/chess`). Those apps' folders
-    now hold only the forwarding Worker.
-  - Chess games played before the move are in the old app's database,
-    `webecke-app-chess`, which still exists in Cloudflare. They don't show here unless
-    someone copies them into `chess_games` (the columns are the same).
 - Change the schema only with a new migration file; never edit one that has shipped.
   The deploy applies new ones before the new code goes live.
 - Birdle keeps each day's guesses and result (`day:<date>`), the practice round
