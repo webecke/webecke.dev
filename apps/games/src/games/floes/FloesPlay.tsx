@@ -9,7 +9,8 @@ import { PENGUIN, clashes as findClashes, emptyBoard, hint as findHint, isSolved
 import { navigate } from '../../router';
 import { Board } from './Board';
 import { levelRound, puzzleFor, type Round } from './levels';
-import { Penguin } from './Penguin';
+import { Scene } from './Scene';
+import { Snow } from './Snow';
 import { clock, loadGame, loadProgress, recordSolve, saveGame } from './storage';
 
 const HINT_TEXT = {
@@ -98,7 +99,7 @@ export function FloesPlay({ round }: { round: Round }) {
   const next = round.level !== undefined ? levelRound(round.level + 1) : null;
   const status = done
     ? `Solved in ${clock(seconds)}`
-    : (message ?? (clashes.size > 0 ? 'Two penguins are fighting over the ice.' : `${placed} of ${round.size} penguins`));
+    : (message ?? (clashes.size > 0 ? 'Those penguins are squabbling!' : `${placed} of ${round.size} penguins`));
 
   return (
     <Container className="flex flex-1 flex-col items-center gap-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-8">
@@ -179,14 +180,9 @@ export function FloesPlay({ round }: { round: Round }) {
           )
         }
       >
-        <div className="flex items-end justify-center gap-1 py-4" aria-hidden>
-          {[0, 1, 2].map((i) => (
-            <Penguin
-              key={i}
-              className={`${i === 1 ? 'size-24' : 'size-16'} motion-safe:animate-[hop_0.7s_ease-in-out_infinite] ${['', '[animation-delay:120ms]', '[animation-delay:240ms]'][i]}`}
-            />
-          ))}
-        </div>
+        <Scene className="h-44">
+          <Snow count={30} />
+        </Scene>
       </Dialog>
     </Container>
   );

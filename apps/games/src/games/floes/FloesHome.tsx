@@ -5,6 +5,7 @@ import { useMemo, type ReactNode } from 'react';
 import { Link, navigate } from '../../router';
 import { dailyRound, levelRound } from './levels';
 import { Mark, Penguin } from './Penguin';
+import { Scene } from './Scene';
 import { clock, loadGame, loadProgress } from './storage';
 
 export function FloesHome() {
@@ -16,15 +17,12 @@ export function FloesHome() {
 
   return (
     <Container className="flex flex-1 flex-col gap-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-10">
-      <div className="flex items-center gap-4">
-        <div className="floe-5 flex size-20 shrink-0 items-center justify-center rounded-2xl border-[3px] border-slate-900">
-          <Penguin className="size-16" />
+      <Scene className="h-56 sm:h-64">
+        <div className="relative max-w-[75%] px-5 pt-4">
+          <h2 className="text-4xl font-bold text-[#0d3b52] dark:text-white">Floes</h2>
+          <p className="font-medium text-[#24536b] dark:text-sky-100">Every penguin needs its own ice.</p>
         </div>
-        <div>
-          <h2 className="text-3xl font-bold">Floes</h2>
-          <p className="text-muted-foreground">Every penguin needs its own ice.</p>
-        </div>
-      </div>
+      </Scene>
 
       <div className="flex flex-col gap-2 sm:flex-row">
         <Button size="lg" className="w-full sm:flex-1" onClick={() => navigate(`/floes/${progress.level}`)}>
@@ -64,13 +62,19 @@ export function FloesHome() {
                   href={`/floes/${level}`}
                   aria-label={`Level ${level}${best !== undefined ? `, solved in ${clock(best)}` : ''}`}
                   className={cn(
-                    'flex h-14 flex-col items-center justify-center rounded-md border text-lg font-semibold tabular-nums',
+                    'ice relative flex h-16 flex-col items-center justify-center overflow-hidden rounded-xl text-lg font-bold tabular-nums',
                     'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
-                    best !== undefined ? 'bg-card shadow-card' : 'bg-primary text-primary-foreground border-transparent',
+                    best !== undefined ? `${TILE[(level - 1) % TILE.length]} text-[#0d3b52]` : 'sea-frame text-white',
                   )}
                 >
-                  {level}
-                  {best !== undefined && <span className="text-muted-foreground text-xs font-normal">{clock(best)}</span>}
+                  {best !== undefined ? (
+                    <>
+                      <Penguin className="relative size-9" mood="happy" />
+                      <span className="relative -mt-0.5 text-xs font-bold">{level}</span>
+                    </>
+                  ) : (
+                    <span className="relative">{level}</span>
+                  )}
                 </Link>
               </li>
             );
@@ -82,10 +86,14 @@ export function FloesHome() {
   );
 }
 
+const TILE = ['floe-5', 'floe-4', 'floe-3', 'floe-2', 'floe-1', 'floe-0', 'floe-6'];
+
 function Rule({ children }: { children: ReactNode }) {
   return (
     <p className="flex gap-3">
-      <Penguin className="mt-0.5 size-5 shrink-0" />
+      <span className="floe-5 mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full">
+        <Penguin className="size-5" />
+      </span>
       <span>{children}</span>
     </p>
   );

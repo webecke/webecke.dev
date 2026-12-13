@@ -19,8 +19,46 @@
 }
 
 /*
- * Floes' ice colors, one per floe. Pale enough for the dark penguins and marks to read
- * on, and the same in dark mode: the board is its own little world.
+ * The polar look: a pale icy page by day, a deep polar night in dark mode. The shared
+ * tokens follow, so cards, buttons and text keep working in both.
+ */
+:root {
+  --background: #eef6fb;
+  --muted: #e0edf5;
+  --muted-foreground: #4f6273;
+  --border: #d3e3ee;
+  --input: #b9cfdf;
+  /* The sea between the floes, and around the board. */
+  --sea: #0d4a66;
+  --sea-deep: #083247;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #06121d;
+    --card: #0c1e2d;
+    --muted: #10283a;
+    --border: #173247;
+    --sea: #1f6f93;
+    --sea-deep: #031019;
+  }
+}
+body {
+  background-image:
+    radial-gradient(120% 60% at 50% 0%, rgb(255 255 255 / 0.9), transparent 70%),
+    linear-gradient(#dff0fa, var(--background) 420px);
+  background-repeat: no-repeat;
+}
+@media (prefers-color-scheme: dark) {
+  body {
+    background-image:
+      radial-gradient(90% 45% at 15% 0%, rgb(45 212 191 / 0.16), transparent 70%),
+      radial-gradient(80% 40% at 90% 5%, rgb(129 140 248 / 0.14), transparent 70%);
+  }
+}
+
+/*
+ * Floes' ice colors, one per floe. Pale enough for the penguins and marks to read on,
+ * and the same in dark mode: the board is its own little world.
  */
 .floe-0 { background-color: #f6a9bb; }
 .floe-1 { background-color: #f9b77f; }
@@ -29,17 +67,32 @@
 .floe-4 { background-color: #7fd4c8; }
 .floe-5 { background-color: #9cc8f2; }
 .floe-6 { background-color: #bea9ec; }
-.floe-7 { background-color: #d9dee4; }
+.floe-7 { background-color: #e2e8ee; }
 .floe-8 { background-color: #d8bb8f; }
 .floe-9 { background-color: #e7b3e3; }
-
 @media (prefers-color-scheme: dark) {
-  [class*="floe-"] { filter: brightness(0.9) saturate(0.95); }
+  [class*="floe-"] { filter: brightness(0.92) saturate(0.95); }
+}
+
+/* The board floats in the sea: the frame and the cracks between floes are water. */
+.sea-frame {
+  background: var(--sea);
+  box-shadow: 0 10px 30px -12px rgb(8 50 71 / 0.55), inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+
+/* Each square catches the light like ice. */
+.ice::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(140deg, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0) 42%),
+    linear-gradient(320deg, rgb(8 50 71 / 0.1), rgb(8 50 71 / 0) 35%);
 }
 
 /* Squares where penguins break a rule: red stripes over the ice. */
 .clash {
-  background-image: repeating-linear-gradient(-45deg, rgb(220 38 38 / 0.45) 0 4px, transparent 4px 10px);
+  background-image: repeating-linear-gradient(-45deg, rgb(220 38 38 / 0.42) 0 4px, transparent 4px 10px);
 }
 
 /* A hint pointing at a square. */
@@ -49,15 +102,81 @@
 }
 @keyframes flash {
   0%, 100% { box-shadow: inset 0 0 0 0 transparent; }
-  50% { box-shadow: inset 0 0 0 5px #0f172a; }
+  50% { box-shadow: inset 0 0 0 5px var(--sea-deep); }
 }
-@media (prefers-reduced-motion: reduce) {
-  .flash { animation: none; box-shadow: inset 0 0 0 5px #0f172a; }
+
+/* A penguin hops onto its square. */
+.pop { animation: pop 0.32s cubic-bezier(0.3, 1.7, 0.6, 1); }
+@keyframes pop {
+  0% { transform: translateY(-30%) scale(0.4); opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+
+/* A cross penguin shakes. */
+.shake { animation: shake 0.5s ease-in-out 2; }
+@keyframes shake {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-9deg); }
+  75% { transform: rotate(9deg); }
 }
 
 /* Solved: the penguins hop. */
 @keyframes hop {
   0%, 100% { transform: translateY(0); }
-  40% { transform: translateY(-14%) rotate(-4deg); }
-  60% { transform: translateY(-14%) rotate(4deg); }
+  40% { transform: translateY(-14%) rotate(-5deg); }
+  60% { transform: translateY(-14%) rotate(5deg); }
+}
+
+/* Waddling, for the penguins on the front pages. */
+.waddle { animation: waddle 1.6s ease-in-out infinite; transform-origin: 50% 95%; }
+@keyframes waddle {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(4deg); }
+}
+
+/* Snow that falls once, when you solve a puzzle. */
+.snowflake {
+  position: absolute;
+  top: -12px;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 0 4px rgb(13 74 102 / 0.35);
+  animation: snow linear forwards;
+}
+@keyframes snow {
+  0% { transform: translate(0, 0); opacity: 0; }
+  10% { opacity: 1; }
+  100% { transform: translate(var(--drift, 20px), 105vh); opacity: 0.2; }
+}
+
+/* The sea's gentle swell, on the Floes scene. */
+.swell { animation: swell 4s ease-in-out infinite; }
+@keyframes swell {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(-18px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flash { animation: none; box-shadow: inset 0 0 0 5px var(--sea-deep); }
+  .pop, .shake, .waddle, .swell { animation: none; }
+  .snowflake { display: none; }
+}
+
+/* Lines on the board: water between floes, faint cracks within one. */
+.edge-r { border-right: 3px solid var(--sea); }
+.edge-b { border-bottom: 3px solid var(--sea); }
+.line-r { border-right: 1px solid rgb(8 50 71 / 0.16); }
+.line-b { border-bottom: 1px solid rgb(8 50 71 / 0.16); }
+
+/* The Floes scene: sky, sun, sea. Night sky with an aurora in dark mode. */
+.scene-sky { background: linear-gradient(#bfe6fb, #e9f7fe 70%); }
+.scene-sun { background: radial-gradient(circle, #fff6c9 0 45%, rgb(255 246 201 / 0) 70%); }
+@media (prefers-color-scheme: dark) {
+  .scene-sky {
+    background:
+      radial-gradient(70% 55% at 30% 10%, rgb(45 212 191 / 0.35), transparent 70%),
+      radial-gradient(60% 50% at 80% 0%, rgb(129 140 248 / 0.3), transparent 70%),
+      linear-gradient(#061a2b, #0b2a40 75%);
+  }
+  .scene-sun { background: radial-gradient(circle, #f1f5f9 0 38%, rgb(241 245 249 / 0) 62%); }
 }

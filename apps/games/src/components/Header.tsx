@@ -2,6 +2,7 @@
 import { useUser } from '@webecke/sdk/react';
 import { Avatar, Button } from '@webecke/ui';
 import { LogOut } from 'lucide-react';
+import { Penguin } from '../games/floes/Penguin';
 import { Link } from '../router';
 
 export function Header({ appName }: { appName: string }) {
@@ -10,7 +11,10 @@ export function Header({ appName }: { appName: string }) {
     <header className="bg-header text-header-foreground border-header-line border-b-[3px] pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex h-14 max-w-2xl items-center gap-3 px-4 sm:px-6">
         <h1 className="truncate text-lg font-bold">
-          <Link href="/" className="rounded-sm focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none">
+          <Link href="/" className="flex items-center gap-2 rounded-sm focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none">
+            <span className="flex size-9 items-center justify-center rounded-full bg-white/15">
+              <Penguin className="size-7" />
+            </span>
             {appName}
           </Link>
         </h1>

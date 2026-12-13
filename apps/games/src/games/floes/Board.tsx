@@ -41,6 +41,11 @@ export function Board({ puzzle, board, clashes, flash, done, onChange, onCommit 
   current.current = board;
   const drag = useRef<{ start: number; last: number; mode: 'mark' | 'erase' | 'none' | null; before: Square[] } | null>(null);
 
+  /** A penguin that's breaking a rule itself (not just standing in a striped row). */
+  function clashingPenguin(cell: number): boolean {
+    return board[cell] === PENGUIN && clashes.has(cell);
+  }
+
   function cellAt(e: PointerEvent): number | null {
     const box = grid.current!.getBoundingClientRect();
     const col = Math.floor(((e.clientX - box.left) / box.width) * size);
@@ -124,11 +129,12 @@ export function Board({ puzzle, board, clashes, flash, done, onChange, onCommit 
   }
 
   return (
+    <div className="sea-frame rounded-2xl p-1.5">
     <div
       ref={grid}
       role="grid"
       aria-label={`${size} by ${size} board`}
-      className={cn('grid aspect-square w-full touch-none overflow-hidden rounded-lg border-[3px] border-slate-900 select-none', COLS[size])}
+      className={cn('grid aspect-square w-full touch-none overflow-hidden rounded-xl select-none', COLS[size])}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}
@@ -150,21 +156,28 @@ export function Board({ puzzle, board, clashes, flash, done, onChange, onCommit 
             aria-label={label}
             onKeyDown={(e) => key(e, cell)}
             className={cn(
-              'relative flex items-center justify-center border-slate-900/20 outline-none focus-visible:z-10 focus-visible:ring-4 focus-visible:ring-slate-900 focus-visible:ring-inset',
+              'ice relative flex items-center justify-center outline-none focus-visible:z-10 focus-visible:ring-4 focus-visible:ring-slate-900 focus-visible:ring-inset',
               FLOE[region],
-              col < size - 1 && (edgeRight ? 'border-r-[3px] border-r-slate-900' : 'border-r'),
-              row < size - 1 && (edgeBottom ? 'border-b-[3px] border-b-slate-900' : 'border-b'),
+              col < size - 1 && (edgeRight ? 'edge-r' : 'line-r'),
+              row < size - 1 && (edgeBottom ? 'edge-b' : 'line-b'),
               clashes.has(cell) && 'clash',
               flash === cell && 'flash',
             )}
           >
             {square === PENGUIN && (
-              <Penguin className={cn('size-[78%]', done && 'motion-safe:animate-[hop_0.7s_ease-in-out_infinite]', done && HOP_DELAY[row % HOP_DELAY.length])} />
+              <Penguin
+                mood={done ? 'happy' : clashes.has(cell) && clashingPenguin(cell) ? 'cross' : 'calm'}
+                className={cn(
+                  'relative size-[80%]',
+                  done ? cn('motion-safe:animate-[hop_0.7s_ease-in-out_infinite]', HOP_DELAY[row % HOP_DELAY.length]) : clashingPenguin(cell) ? 'shake' : 'pop',
+                )}
+              />
             )}
-            {square === MARK && <Mark className="size-[42%] text-slate-900/55" />}
+            {square === MARK && <Mark className="relative size-[40%] text-[#0d4a66]/70" />}
           </button>
         );
       })}
+    </div>
     </div>
   );
 }
