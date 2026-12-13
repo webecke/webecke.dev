@@ -1,0 +1,60 @@
+/**
+ * Games: little games for phones, with no ads. Each game runs in the browser and
+ * keeps its progress on the phone, so there's no API or database.
+ *
+ * Pages:  /  the list of games
+ *         /floes  Floes' levels;  /floes/<n>  level n;  /floes/today  today's puzzle
+ */
+import { ButtonLink, Container } from '@webecke/ui';
+import { useMemo } from 'react';
+import appJson from '../app.json';
+import { Header } from './components/Header';
+import { FloesHome } from './games/floes/FloesHome';
+import { FloesPlay } from './games/floes/FloesPlay';
+import { dailyRound, levelRound } from './games/floes/levels';
+import { loadProgress } from './games/floes/storage';
+import { Hub } from './Hub';
+import { Link, usePath } from './router';
+
+export function App() {
+  const path = usePath().replace(/\/+$/, '') || '/';
+  return (
+    <div className="flex min-h-svh flex-col">
+      <Header appName={appJson.name} />
+      <Page path={path} />
+    </div>
+  );
+}
+
+function Page({ path }: { path: string }) {
+  if (path === '/') return <Hub />;
+  if (path === '/floes') return <FloesHome />;
+  if (path === '/floes/today') return <DailyFloes />;
+  const level = path.match(/^\/floes\/([1-9]\d{0,4})$/);
+  if (level) return <LevelFloes level={Number(level[1])} />;
+  return <NotFound />;
+}
+
+function DailyFloes() {
+  const round = useMemo(() => dailyRound(), []);
+  return <FloesPlay key={round.key} round={round} />;
+}
+
+function LevelFloes({ level }: { level: number }) {
+  const round = useMemo(() => levelRound(level), [level]);
+  // Levels open one at a time, by solving the one before.
+  if (level > loadProgress().level) return <NotFound text={`Level ${level} isn’t open yet. Solve the levels before it first.`} back="/floes" />;
+  return <FloesPlay key={round.key} round={round} />;
+}
+
+function NotFound({ text = 'There’s no page here.', back = '/' }: { text?: string; back?: string }) {
+  return (
+    <Container className="flex flex-1 flex-col items-center justify-center gap-4 py-10 text-center">
+      <p className="text-lg">{text}</p>
+      <ButtonLink href={back}>Back</ButtonLink>
+      <Link href="/" className="text-muted-foreground text-sm underline">
+        All games
+      </Link>
+    </Container>
+  );
+}

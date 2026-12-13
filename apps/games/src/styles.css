@@ -1,0 +1,63 @@
+/*
+ * The shared webecke.dev look (packages/ui): shapes, sizes, type and fonts. Change
+ * them there and every app follows. This app's own colors and styles go below.
+ */
+@import "tailwindcss";
+@import "@webecke/ui/styles.css";
+@import "@webecke/ui/fonts.css";
+/* Let Tailwind see the classes used in this app. */
+@source "../src";
+
+/*
+ * This app's colors: deep sea blue, and penguin-feet orange. The brand color needs
+ * white text to read on it; the accent needs dark text. Dark mode works itself out
+ * from these. Also change theme-color in index.html to the brand color.
+ */
+:root {
+  --brand: #0b4f6c;
+  --brand-accent: #ffb703;
+}
+
+/*
+ * Floes' ice colors, one per floe. Pale enough for the dark penguins and marks to read
+ * on, and the same in dark mode: the board is its own little world.
+ */
+.floe-0 { background-color: #f6a9bb; }
+.floe-1 { background-color: #f9b77f; }
+.floe-2 { background-color: #f5dc79; }
+.floe-3 { background-color: #addb8f; }
+.floe-4 { background-color: #7fd4c8; }
+.floe-5 { background-color: #9cc8f2; }
+.floe-6 { background-color: #bea9ec; }
+.floe-7 { background-color: #d9dee4; }
+.floe-8 { background-color: #d8bb8f; }
+.floe-9 { background-color: #e7b3e3; }
+
+@media (prefers-color-scheme: dark) {
+  [class*="floe-"] { filter: brightness(0.9) saturate(0.95); }
+}
+
+/* Squares where penguins break a rule: red stripes over the ice. */
+.clash {
+  background-image: repeating-linear-gradient(-45deg, rgb(220 38 38 / 0.45) 0 4px, transparent 4px 10px);
+}
+
+/* A hint pointing at a square. */
+.flash {
+  z-index: 1;
+  animation: flash 0.8s ease-in-out 3;
+}
+@keyframes flash {
+  0%, 100% { box-shadow: inset 0 0 0 0 transparent; }
+  50% { box-shadow: inset 0 0 0 5px #0f172a; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flash { animation: none; box-shadow: inset 0 0 0 5px #0f172a; }
+}
+
+/* Solved: the penguins hop. */
+@keyframes hop {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-14%) rotate(-4deg); }
+  60% { transform: translateY(-14%) rotate(4deg); }
+}

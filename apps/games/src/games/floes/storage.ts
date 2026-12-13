@@ -1,0 +1,85 @@
+/**
+ * What Floes keeps on this phone (localStorage): how far you've got, best times, and
+ * the board you're partway through. Nothing goes to a server.
+ */
+import { EMPTY, MARK, PENGUIN, type Square } from '../../../shared/floes';
+
+const PREFIX = 'games:floes:v1:';
+
+export interface Progress {
+  /** The highest level you can play: one past the last one you solved. */
+  level: number;
+  /** Fastest solve in seconds, by round key. */
+  best: Record<string, number>;
+}
+
+export interface SavedGame {
+  board: Square[];
+  seconds: number;
+  done: boolean;
+}
+
+function read<T>(name: string): T | null {
+  try {
+    const raw = localStorage.getItem(PREFIX + name);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function write(name: string, value: unknown) {
+  try {
+    localStorage.setItem(PREFIX + name, JSON.stringify(value));
+  } catch {
+    // Private browsing or a full disk: the game still plays, it just won't remember.
+  }
+}
+
+export function loadProgress(): Progress {
+  const p = read<Partial<Progress>>('progress');
+  return {
+    level: Number.isInteger(p?.level) && p!.level! >= 1 ? p!.level! : 1,
+    best: p?.best && typeof p.best === 'object' ? p.best : {},
+  };
+}
+
+/** Records a solve: unlocks the next level and keeps the best time. */
+export function recordSolve(key: string, seconds: number, level?: number): Progress {
+  const p = loadProgress();
+  if (level !== undefined && level >= p.level) p.level = level + 1;
+  if (!(p.best[key] <= seconds)) p.best[key] = seconds;
+  write('progress', p);
+  return p;
+}
+
+export function loadGame(key: string, size: number): SavedGame | null {
+  const g = read<SavedGame>(`game:${key}`);
+  const ok =
+    g && Array.isArray(g.board) && g.board.length === size * size && g.board.every((s) => s === EMPTY || s === MARK || s === PENGUIN);
+  return ok ? { board: g.board, seconds: Math.max(0, Math.floor(Number(g.seconds) || 0)), done: g.done === true } : null;
+}
+
+export function saveGame(key: string, game: SavedGame) {
+  if (key.startsWith('daily:')) forgetOtherDays(key);
+  write(`game:${key}`, game);
+}
+
+/** Only today's daily board is worth keeping. */
+function forgetOtherDays(key: string) {
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const name = localStorage.key(i);
+      if (name?.startsWith(`${PREFIX}game:daily:`) && name !== `${PREFIX}game:${key}`) localStorage.removeItem(name);
+    }
+  } catch {
+    // As above.
+  }
+}
+
+/** 83 → "1:23". */
+export function clock(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}

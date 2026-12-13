@@ -1,0 +1,278 @@
+/**
+ * Floes: the rules and the puzzle maker. No React, so the tests can run it directly.
+ *
+ * A puzzle is a size × size grid split into `size` colored ice floes (regions). The
+ * player puts one penguin in every row, every column and every floe, and no two
+ * penguins may touch, not even at a corner.
+ *
+ * Puzzles come from a seed, so the same level or day gives everyone the same board.
+ * Each has exactly one answer: the maker checks with a solver and reshapes the floes
+ * until no other answer fits.
+ */
+
+export interface Puzzle {
+  size: number;
+  /** regions[row * size + col] is that square's floe, 0 to size - 1. */
+  regions: number[];
+  /** The answer: solution[row] is the column of that row's penguin. */
+  solution: number[];
+}
+
+/** What's on a square: nothing, a "no penguin here" mark, or a penguin. */
+export type Square = 0 | 1 | 2;
+export const EMPTY: Square = 0;
+export const MARK: Square = 1;
+export const PENGUIN: Square = 2;
+
+export const MIN_SIZE = 4;
+export const MAX_SIZE = 10;
+
+// ── Random numbers from a seed ─────────────────────────────────────────────────────────
+
+/** A small, fast seeded generator (mulberry32): the same seed gives the same numbers. */
+export function seededRandom(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Turns a name like "level:12" into a seed (FNV-1a). */
+export function seedFrom(text: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+function shuffle<T>(list: T[], rand: () => number): T[] {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [list[i], list[j]] = [list[j]!, list[i]!];
+  }
+  return list;
+}
+
+// ── Solving ────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Finds up to `limit` answers for these floes, each as the penguin's column per row.
+ * One penguin per row and column means the only touching to rule out is between
+ * neighboring rows, so each row's column must be at least 2 away from the last.
+ */
+export function solve(size: number, regions: number[], limit = 2): number[][] {
+  const found: number[][] = [];
+  const cols: number[] = [];
+  let usedCols = 0;
+  let usedRegions = 0;
+
+  const place = (row: number): void => {
+    if (row === size) {
+      found.push([...cols]);
+      return;
+    }
+    for (let col = 0; col < size && found.length < limit; col++) {
+      if (usedCols & (1 << col)) continue;
+      if (row > 0 && Math.abs(col - cols[row - 1]!) < 2) continue;
+      const region = regions[row * size + col]!;
+      if (usedRegions & (1 << region)) continue;
+      cols[row] = col;
+      usedCols |= 1 << col;
+      usedRegions |= 1 << region;
+      place(row + 1);
+      usedCols &= ~(1 << col);
+      usedRegions &= ~(1 << region);
+    }
+  };
+  place(0);
+  return found;
+}
+
+// ── Making puzzles ─────────────────────────────────────────────────────────────────────
+
+/** A random answer: one penguin per row and column, none touching. */
+function randomAnswer(size: number, rand: () => number): number[] {
+  const cols: number[] = [];
+  const used = new Set<number>();
+  const place = (row: number): boolean => {
+    if (row === size) return true;
+    for (const col of shuffle([...Array(size).keys()], rand)) {
+      if (used.has(col) || (row > 0 && Math.abs(col - cols[row - 1]!) < 2)) continue;
+      cols[row] = col;
+      used.add(col);
+      if (place(row + 1)) return true;
+      used.delete(col);
+    }
+    return false;
+  };
+  if (!place(0)) throw new Error(`No answer fits a ${size}×${size} board`);
+  return cols;
+}
+
+/** The squares up, down, left and right of this one. */
+function sides(size: number, cell: number): number[] {
+  const r = Math.floor(cell / size);
+  const c = cell % size;
+  const out: number[] = [];
+  if (r > 0) out.push(cell - size);
+  if (r < size - 1) out.push(cell + size);
+  if (c > 0) out.push(cell - 1);
+  if (c < size - 1) out.push(cell + 1);
+  return out;
+}
+
+/** Grows one floe from each penguin of the answer until every square belongs to one. */
+function growFloes(size: number, answer: number[], rand: () => number): number[] {
+  const regions = new Array<number>(size * size).fill(-1);
+  answer.forEach((col, row) => (regions[row * size + col] = row));
+  let left = size * size - size;
+  while (left > 0) {
+    const edge: number[] = [];
+    regions.forEach((reg, cell) => {
+      if (reg === -1 && sides(size, cell).some((n) => regions[n]! >= 0)) edge.push(cell);
+    });
+    const cell = edge[Math.floor(rand() * edge.length)]!;
+    const options = sides(size, cell).filter((n) => regions[n]! >= 0);
+    regions[cell] = regions[options[Math.floor(rand() * options.length)]!]!;
+    left--;
+  }
+  return regions;
+}
+
+/** Whether `region` stays in one piece without `cell`, starting from `from`. */
+function staysWhole(size: number, regions: number[], region: number, cell: number, from: number): boolean {
+  const total = regions.filter((r) => r === region).length - 1;
+  const seen = new Set([from]);
+  const queue = [from];
+  while (queue.length) {
+    for (const n of sides(size, queue.pop()!)) {
+      if (n !== cell && regions[n] === region && !seen.has(n)) {
+        seen.add(n);
+        queue.push(n);
+      }
+    }
+  }
+  return seen.size === total;
+}
+
+/**
+ * Reshapes the floes until the answer is the only one. Each time the solver finds
+ * another answer, a square holding one of its penguins (never one of ours) moves to a
+ * neighboring floe. That floe then holds two of the other answer's penguins, so it no
+ * longer fits, while ours still does. Gives up (false) if it gets stuck.
+ */
+function makeUnique(size: number, regions: number[], answer: number[], rand: () => number): boolean {
+  for (let step = 0; step < size * size * 2; step++) {
+    const other = solve(size, regions, 2).find((s) => s.some((col, row) => col !== answer[row]));
+    if (!other) return true;
+    let moved = false;
+    const rows = shuffle(
+      other.flatMap((col, row) => (col !== answer[row] ? [row] : [])),
+      rand,
+    );
+    for (const row of rows) {
+      const cell = row * size + other[row]!;
+      const from = regions[cell]!;
+      // While growing and reshaping, a floe's id is the row of its penguin in our answer,
+      // and that square never moves, so it's where the floe must stay joined to.
+      const anchor = from * size + answer[from]!;
+      if (!staysWhole(size, regions, from, cell, anchor)) continue;
+      const to = shuffle(sides(size, cell).map((n) => regions[n]!).filter((r) => r !== from), rand)[0];
+      if (to === undefined) continue;
+      regions[cell] = to;
+      moved = true;
+      break;
+    }
+    if (!moved) return false;
+  }
+  return false;
+}
+
+/** Makes the puzzle for a seed: always the same one for the same size and seed. */
+export function makePuzzle(size: number, seed: number): Puzzle {
+  if (!Number.isInteger(size) || size < MIN_SIZE || size > MAX_SIZE) throw new Error(`Boards are ${MIN_SIZE}×${MIN_SIZE} to ${MAX_SIZE}×${MAX_SIZE}`);
+  const rand = seededRandom(seed);
+  for (;;) {
+    const answer = randomAnswer(size, rand);
+    const regions = growFloes(size, answer, rand);
+    if (!makeUnique(size, regions, answer, rand)) continue;
+    // Give the floes a random order, so the colors don't follow the rows.
+    const order = shuffle([...Array(size).keys()], rand);
+    return { size, regions: regions.map((r) => order[r]!), solution: answer };
+  }
+}
+
+// ── Playing ────────────────────────────────────────────────────────────────────────────
+
+export function emptyBoard(size: number): Square[] {
+  return new Array<Square>(size * size).fill(EMPTY);
+}
+
+/** One tap: empty → mark → penguin → empty. */
+export function nextSquare(s: Square): Square {
+  return s === EMPTY ? MARK : s === MARK ? PENGUIN : EMPTY;
+}
+
+/**
+ * The squares to show as breaking a rule: every square of a row, column or floe with
+ * more than one penguin, and any two penguins that touch.
+ */
+export function clashes(puzzle: Puzzle, board: Square[]): Set<number> {
+  const { size, regions } = puzzle;
+  const out = new Set<number>();
+  const penguins = board.flatMap((s, i) => (s === PENGUIN ? [i] : []));
+  const groups: [string, (cell: number) => number][] = [
+    ['row', (cell) => Math.floor(cell / size)],
+    ['col', (cell) => cell % size],
+    ['floe', (cell) => regions[cell]!],
+  ];
+  for (const [, key] of groups) {
+    const count = new Map<number, number>();
+    for (const p of penguins) count.set(key(p), (count.get(key(p)) ?? 0) + 1);
+    for (let cell = 0; cell < size * size; cell++) if ((count.get(key(cell)) ?? 0) > 1) out.add(cell);
+  }
+  for (const a of penguins) {
+    for (const b of penguins) {
+      if (b <= a) continue;
+      const dr = Math.abs(Math.floor(a / size) - Math.floor(b / size));
+      const dc = Math.abs((a % size) - (b % size));
+      if (dr <= 1 && dc <= 1) {
+        out.add(a);
+        out.add(b);
+      }
+    }
+  }
+  return out;
+}
+
+/** Solved: a penguin in every row and none breaking a rule. */
+export function isSolved(puzzle: Puzzle, board: Square[]): boolean {
+  const penguins = board.filter((s) => s === PENGUIN).length;
+  return penguins === puzzle.size && clashes(puzzle, board).size === 0;
+}
+
+export type Hint =
+  | { kind: 'wrong-penguin'; cell: number }
+  | { kind: 'wrong-mark'; cell: number }
+  | { kind: 'penguin-here'; cell: number };
+
+/**
+ * A nudge: first a penguin in the wrong place, then a mark on a square that needs a
+ * penguin, then where the next missing penguin goes. Null once it's solved.
+ */
+export function hint(puzzle: Puzzle, board: Square[]): Hint | null {
+  const { size, solution } = puzzle;
+  const right = new Set(solution.map((col, row) => row * size + col));
+  const wrong = board.findIndex((s, i) => s === PENGUIN && !right.has(i));
+  if (wrong >= 0) return { kind: 'wrong-penguin', cell: wrong };
+  const marked = board.findIndex((s, i) => s === MARK && right.has(i));
+  if (marked >= 0) return { kind: 'wrong-mark', cell: marked };
+  const missing = [...right].find((i) => board[i] !== PENGUIN);
+  return missing === undefined ? null : { kind: 'penguin-here', cell: missing };
+}

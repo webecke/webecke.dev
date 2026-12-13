@@ -1,0 +1,19 @@
+// This app's Worker. It's reached only through the gate at <slug>.webecke.dev, which
+// signs people in and checks access first. The deploy checks this file against an
+// allow-list (scripts/check-apps.ts): no routes, domains or other apps' resources.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "webecke-app-games",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-20",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // Every request runs the Worker (and its sign-in check) first, static files included.
+    "run_worker_first": true,
+    "not_found_handling": "single-page-application"
+  },
+  "observability": { "enabled": true }
+}

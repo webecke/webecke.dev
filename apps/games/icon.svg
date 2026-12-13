@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Games' icon: the browser tab, phone home screens and "Your apps". A penguin on a floe. -->
+  <rect width="512" height="512" fill="#0b4f6c"/>
+  <ellipse cx="256" cy="402" rx="168" ry="38" fill="#cfeaf7"/>
+  <ellipse cx="216" cy="394" rx="34" ry="17" fill="#f59e0b"/>
+  <ellipse cx="296" cy="394" rx="34" ry="17" fill="#f59e0b"/>
+  <ellipse cx="160" cy="276" rx="24" ry="62" fill="#14203a" transform="rotate(18 160 276)"/>
+  <ellipse cx="352" cy="276" rx="24" ry="62" fill="#14203a" transform="rotate(-18 352 276)"/>
+  <ellipse cx="256" cy="256" rx="96" ry="124" fill="#14203a"/>
+  <path d="M256 178c-35 0-58 22-58 48 0 9 3 16 6 22-6 13-10 29-10 45 0 46 29 72 62 72s62-26 62-72c0-16-4-32-10-45 3-6 6-13 6-22 0-26-23-48-58-48z" fill="#f8fafc"/>
+  <circle cx="227" cy="216" r="14" fill="#14203a"/>
+  <circle cx="285" cy="216" r="14" fill="#14203a"/>
+  <circle cx="232" cy="211" r="5" fill="#ffffff"/>
+  <circle cx="290" cy="211" r="5" fill="#ffffff"/>
+  <circle cx="208" cy="250" r="11" fill="#fda4af"/>
+  <circle cx="304" cy="250" r="11" fill="#fda4af"/>
+  <path d="M237 236h38l-19 22z" fill="#ffb703"/>
+</svg>
