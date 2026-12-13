@@ -36,6 +36,8 @@ export interface Show {
   title: string;
   year: number | null;
   seasons: Season[];
+  /** Its TVmaze poster path (see shared/tvmaze.ts), or null. */
+  poster: string | null;
   /** Did the signed-in person add it (so they may edit it)? */
   canEdit: boolean;
 }
@@ -47,6 +49,7 @@ export interface ShowSummary {
   year: number | null;
   seasonCount: number;
   episodeCount: number;
+  poster: string | null;
 }
 
 export interface Plan {

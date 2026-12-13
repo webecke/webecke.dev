@@ -8,6 +8,7 @@ import { Check, ExternalLink, LoaderCircle } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { TVMAZE_CREDIT, TVMAZE_URL, type WebShow } from '../../shared/tvmaze';
 import { api } from '../api';
+import { Poster } from './Poster';
 
 export function WebResults({
   query,
@@ -58,15 +59,11 @@ export function WebResults({
           {shows.map((s) => {
             const note = done?.(s);
             return (
-              <li key={s.tvmazeId} className="flex items-center gap-3 rounded-lg border py-2 pr-2 pl-3.5">
+              <li key={s.tvmazeId} className="flex items-center gap-3 rounded-lg border p-2">
+                <Poster poster={s.poster} title={s.title} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold">
-                    {s.title}
-                    {s.year && <span className="text-muted-foreground font-normal"> ({s.year})</span>}
-                  </p>
-                  <p className="text-muted-foreground truncate text-sm">
-                    {[s.network, s.showId ? 'In the catalog' : null].filter(Boolean).join(' · ') || ' '}
-                  </p>
+                  <p className="truncate font-semibold">{s.title}</p>
+                  <p className="text-muted-foreground text-sm">{[s.year, s.network, s.showId ? 'In the catalog' : null].filter(Boolean).join(' · ') || ' '}</p>
                 </div>
                 {note ? (
                   <span className="text-muted-foreground flex items-center gap-1 px-2 text-sm">

@@ -56,6 +56,28 @@ describe('Gravity Falls in the catalog', () => {
     expect(raw.prepare(`select show_id from couch_shows`).all()).toEqual([{ show_id: 'show-hand' }]);
   });
 
+  it('links the shows loaded by migrations to TVmaze, with their posters', () => {
+    const rows = migrate().prepare(`select id, tvmaze_id, poster from shows order by id`).all();
+    expect(rows).toEqual([
+      { id: 'gilmore-girls', tvmaze_id: 525, poster: '4/11308.jpg' },
+      { id: 'gravity-falls', tvmaze_id: 396, poster: '2/6140.jpg' },
+    ]);
+  });
+
+  it('links a hand-added Gravity Falls instead, and only one copy when there are two', () => {
+    const raw = migrate({
+      '0003_seed_gravity_falls.sql': (raw) => addByHand(raw),
+      '0005_tvmaze.sql': (raw) =>
+        raw
+          .prepare(`insert into shows (id, title, title_key, year, seasons, episode_count, created_by, created_at, updated_at) values ('show-two', 'Gravity Falls', 'gravityfalls', 2012, ?, 40, 'usr_alex', ?, ?)`)
+          .run(blank(20, 20), '2026-12-02T00:00:00.000Z', T),
+    });
+    expect(raw.prepare(`select id, tvmaze_id, poster from shows where title_key = 'gravityfalls' order by id`).all()).toEqual([
+      { id: 'show-hand', tvmaze_id: 396, poster: '2/6140.jpg' },
+      { id: 'show-two', tvmaze_id: null, poster: null },
+    ]);
+  });
+
   it('leaves a hand-added copy alone once someone has marked an episode watched', () => {
     const raw = migrate({
       '0003_seed_gravity_falls.sql': (raw) => {

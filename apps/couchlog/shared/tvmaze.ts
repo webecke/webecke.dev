@@ -13,6 +13,7 @@ export interface TvmazeShow {
   id: number;
   name: string;
   url?: string | null;
+  image?: { medium?: string | null } | null;
   premiered?: string | null;
   network?: { name?: string | null } | null;
   webChannel?: { name?: string | null } | null;
@@ -35,12 +36,32 @@ export interface WebShow {
   network: string | null;
   /** The show's page on TVmaze: the credit TVmaze's license asks for. */
   url: string;
+  /** Its poster, as a path for posterSrc(). */
+  poster: string | null;
   /** The catalog's copy, if it already has this show. */
   showId: string | null;
 }
 
 export const TVMAZE_CREDIT = 'Show and episode info from TVmaze';
 export const TVMAZE_URL = 'https://www.tvmaze.com';
+
+/**
+ * Posters are TVmaze's medium-size portrait images. The catalog keeps only the end of the
+ * address ("2/6140.jpg"); the Worker fetches the image and serves it from this site, so
+ * people's phones never contact TVmaze.
+ */
+export const POSTER_BASE = 'https://static.tvmaze.com/uploads/images/medium_portrait/';
+export const POSTER_PATH = /^\d{1,6}\/\d{1,12}\.(?:jpg|jpeg|png)$/;
+/** Where the page loads a poster from. */
+export const posterSrc = (poster: string) => `/api/posters/${poster}`;
+
+/** A TVmaze show's poster path, or null if it has none (or it's somewhere unexpected). */
+export function posterOf(show: Pick<TvmazeShow, 'image'>): string | null {
+  const url = show.image?.medium;
+  if (typeof url !== 'string' || !url.startsWith(POSTER_BASE)) return null;
+  const path = url.slice(POSTER_BASE.length);
+  return POSTER_PATH.test(path) ? path : null;
+}
 
 const clean = (s: unknown) => (typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f]/g, ' ').trim() : '');
 
@@ -56,6 +77,7 @@ export function toWebShow(show: TvmazeShow, showId: string | null = null): WebSh
     year: yearOf(show.premiered),
     network: clean(show.network?.name ?? show.webChannel?.name) || null,
     url: typeof show.url === 'string' && show.url.startsWith(`${TVMAZE_URL}/`) ? show.url : `${TVMAZE_URL}/shows/${show.id}`,
+    poster: posterOf(show),
     showId,
   };
 }
@@ -85,7 +107,7 @@ export function toShowInput(show: TvmazeShow): ShowInput {
     .sort(([a], [b]) => a - b)
     .slice(0, LIMITS.seasons)
     .map(([, eps]) => ({ episodes: eps.sort((a, b) => a.number - b.number).slice(0, LIMITS.episodesPerSeason).map((e) => e.name) }));
-  return { title: clean(show.name).slice(0, LIMITS.title), year: yearOf(show.premiered), seasons };
+  return { title: clean(show.name).slice(0, LIMITS.title), year: yearOf(show.premiered), seasons, poster: posterOf(show) };
 }
 
 /**

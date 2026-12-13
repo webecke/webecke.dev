@@ -10,6 +10,7 @@ import type { WebShow } from '../../shared/tvmaze';
 import { PALETTE, type ShowSummary } from '../../shared/types';
 import { api } from '../api';
 import type { Actions } from '../lib/useCouchLog';
+import { Poster } from './Poster';
 import { ColorPicker } from './ShowView';
 import { ShowEditor } from './ShowEditor';
 import { WebResults } from './WebResults';
@@ -136,14 +137,12 @@ export function AddShow({
               {results.map((s) => {
                 const here = onCouch.has(s.id);
                 return (
-                  <li key={s.id} className="flex items-center gap-3 rounded-lg border py-2 pr-2 pl-3.5">
+                  <li key={s.id} className="flex items-center gap-3 rounded-lg border p-2">
+                    <Poster poster={s.poster} title={s.title} />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-semibold">
-                        {s.title}
-                        {s.year && <span className="text-muted-foreground font-normal"> ({s.year})</span>}
-                      </p>
+                      <p className="truncate font-semibold">{s.title}</p>
                       <p className="text-muted-foreground text-sm tabular-nums">
-                        {s.seasonCount} season{s.seasonCount === 1 ? '' : 's'} · {s.episodeCount} episodes
+                        {[s.year, `${s.seasonCount} season${s.seasonCount === 1 ? '' : 's'}`, `${s.episodeCount} episodes`].filter(Boolean).join(' · ')}
                       </p>
                     </div>
                     {here ? (
@@ -151,7 +150,7 @@ export function AddShow({
                         <Check className="size-4" /> On this couch
                       </span>
                     ) : (
-                      <Button variant="outline" onClick={() => add(s)} disabled={adding !== null} aria-label={`Add ${s.title}`}>
+                      <Button variant="outline" onClick={() => add(s)} disabled={adding !== null} aria-label={`Add ${s.title}${s.year ? ` (${s.year})` : ''}`}>
                         {adding === s.id ? <LoaderCircle className="animate-spin" /> : <Plus />} Add
                       </Button>
                     )}

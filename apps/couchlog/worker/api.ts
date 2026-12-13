@@ -9,15 +9,16 @@
  *   adds and removes people, removes shows and deletes it.
  * - People are keyed by user.id. Email is used only to match the owner's invites.
  * - /api/web/shows looks shows up on TVmaze, so a show can join the catalog, episode
- *   titles and all, in one tap (worker/tvmaze.ts).
+ *   titles and all, in one tap (worker/tvmaze.ts). /api/posters serves TVmaze's posters
+ *   from this site.
  */
 import type { WebeckeUser } from '@webecke/sdk';
 import { LIMITS, type Couch, type CouchShow, type CouchSummary, type Member, type Plan, type Season, type Show, type ShowSummary, type Watched } from '../shared/types';
-import { toShowInput, toWebShow, type WebShow } from '../shared/tvmaze';
+import { POSTER_PATH, toShowInput, toWebShow, type WebShow } from '../shared/tvmaze';
 import { normalizeEmail, titleKey, validateColor, validateCouchName, validatePlan, validateShow, type ShowInput } from '../shared/validate';
 import type { Env } from './env';
 import { error, json, newId, noContent, now, readJson } from './http';
-import { searchTvmaze, tvmazeShow, TvmazeUnavailable } from './tvmaze';
+import { fetchPoster, searchTvmaze, tvmazeShow, TvmazeUnavailable } from './tvmaze';
 
 type Role = 'owner' | 'member';
 type Ctx = { env: Env; db: D1Database; user: WebeckeUser };
@@ -40,6 +41,8 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
       if (b && !c && m === 'GET') return await getShow(ctx, b);
       if (b && !c && m === 'PUT') return await updateShow(ctx, b, await readJson(request));
     }
+
+    if (a === 'posters' && b && c && !d && m === 'GET') return await poster(`${b}/${c}`);
 
     if (a === 'web' && b === 'shows') {
       if (!c && m === 'GET') return await searchWeb(ctx, new URL(request.url).searchParams.get('q') ?? '');
@@ -173,6 +176,7 @@ interface CouchShowRow {
   year: number | null;
   seasons: string;
   created_by: string | null;
+  poster: string | null;
   color: string;
   plan: string | null;
   added_at: string;
@@ -186,7 +190,7 @@ export async function loadCouch(ctx: Ctx, couchId: string, role: Role): Promise<
     db.prepare('select email from couch_invites where couch_id = ? order by created_at').bind(couchId),
     db
       .prepare(
-        `select cs.show_id, s.title, s.year, s.seasons, s.created_by, cs.color, cs.plan, cs.added_at
+        `select cs.show_id, s.title, s.year, s.seasons, s.created_by, s.poster, cs.color, cs.plan, cs.added_at
          from couch_shows cs join shows s on s.id = cs.show_id where cs.couch_id = ? order by cs.added_at, cs.show_id`,
       )
       .bind(couchId),
@@ -200,7 +204,7 @@ export async function loadCouch(ctx: Ctx, couchId: string, role: Role): Promise<
     watchedBy.set(r.show_id, w);
   }
   const shows: CouchShow[] = (showsRes!.results as unknown as CouchShowRow[]).map((r) => ({
-    show: { id: r.show_id, title: r.title, year: r.year, seasons: JSON.parse(r.seasons) as Season[], canEdit: canEditShow(user, r.created_by) },
+    show: { id: r.show_id, title: r.title, year: r.year, seasons: JSON.parse(r.seasons) as Season[], poster: r.poster, canEdit: canEditShow(user, r.created_by) },
     color: r.color,
     plan: r.plan ? (JSON.parse(r.plan) as Plan) : null,
     watched: watchedBy.get(r.show_id) ?? {},
@@ -407,17 +411,18 @@ interface ShowRow {
   year: number | null;
   seasons: string;
   created_by: string | null;
+  poster: string | null;
 }
 
 function toShow(user: WebeckeUser, r: ShowRow): Show {
-  return { id: r.id, title: r.title, year: r.year, seasons: JSON.parse(r.seasons) as Season[], canEdit: canEditShow(user, r.created_by) };
+  return { id: r.id, title: r.title, year: r.year, seasons: JSON.parse(r.seasons) as Season[], poster: r.poster, canEdit: canEditShow(user, r.created_by) };
 }
 
 async function searchShows({ db }: Ctx, q: string): Promise<Response> {
   const key = titleKey(q.slice(0, LIMITS.title));
   const { results } = await db
     .prepare(
-      `select s.id, s.title, s.year, json_array_length(s.seasons) as seasonCount, s.episode_count as episodeCount,
+      `select s.id, s.title, s.year, json_array_length(s.seasons) as seasonCount, s.episode_count as episodeCount, s.poster,
          (select count(*) from couch_shows cs where cs.show_id = s.id) as couches
        from shows s where s.title_key like ? order by (s.title_key like ?) desc, couches desc, s.title limit 30`,
     )
@@ -427,7 +432,7 @@ async function searchShows({ db }: Ctx, q: string): Promise<Response> {
 }
 
 async function getShow({ db, user }: Ctx, id: string): Promise<Response> {
-  const row = await db.prepare('select id, title, year, seasons, created_by from shows where id = ?').bind(id).first<ShowRow>();
+  const row = await db.prepare('select id, title, year, seasons, created_by, poster from shows where id = ?').bind(id).first<ShowRow>();
   return row ? json({ show: toShow(user, row) }) : error("That show isn't in the catalog.", 404);
 }
 
@@ -435,7 +440,7 @@ async function getShow({ db, user }: Ctx, id: string): Promise<Response> {
 async function findDuplicate(db: D1Database, input: ShowInput, exceptId?: string): Promise<ShowSummary | null> {
   const row = await db
     .prepare(
-      `select id, title, year, json_array_length(seasons) as seasonCount, episode_count as episodeCount from shows
+      `select id, title, year, json_array_length(seasons) as seasonCount, episode_count as episodeCount, poster from shows
        where title_key = ? and id != ? and (year is null or ? is null or year = ?) limit 1`,
     )
     .bind(titleKey(input.title), exceptId ?? '', input.year, input.year)
@@ -456,10 +461,10 @@ async function insertShow(db: D1Database, user: WebeckeUser, input: ShowInput, t
   const t = now();
   await db
     .prepare(
-      `insert into shows (id, title, title_key, year, seasons, episode_count, created_by, created_at, updated_at, tvmaze_id)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `insert into shows (id, title, title_key, year, seasons, episode_count, created_by, created_at, updated_at, tvmaze_id, poster)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .bind(id, input.title, titleKey(input.title), input.year, JSON.stringify(input.seasons), input.seasons.reduce((n, s) => n + s.episodes.length, 0), user.id, t, t, tvmazeId)
+    .bind(id, input.title, titleKey(input.title), input.year, JSON.stringify(input.seasons), input.seasons.reduce((n, s) => n + s.episodes.length, 0), user.id, t, t, tvmazeId, input.poster ?? null)
     .run();
   return id;
 }
@@ -472,11 +477,11 @@ async function createShow({ db, user }: Ctx, body: unknown): Promise<Response> {
     return json({ error: `${dup.title}${dup.year ? ` (${dup.year})` : ''} is already in the catalog. Add that one, or give this show its year if it's a different one.`, existing: dup }, 409);
   }
   const id = await insertShow(db, user, input.value);
-  return json({ show: { id, ...input.value, canEdit: true } satisfies Show }, 201);
+  return json({ show: { id, ...input.value, poster: input.value.poster ?? null, canEdit: true } satisfies Show }, 201);
 }
 
 async function updateShow({ db, user }: Ctx, id: string, body: unknown): Promise<Response> {
-  const row = await db.prepare('select created_by from shows where id = ?').bind(id).first<{ created_by: string | null }>();
+  const row = await db.prepare('select created_by, poster from shows where id = ?').bind(id).first<{ created_by: string | null; poster: string | null }>();
   if (!row) return error("That show isn't in the catalog.", 404);
   if (!canEditShow(user, row.created_by)) return error('Only the person who added this show can change it.', 403);
   const input = validateShow(body);
@@ -484,16 +489,30 @@ async function updateShow({ db, user }: Ctx, id: string, body: unknown): Promise
   const dup = await findDuplicate(db, input.value, id);
   if (dup) return json({ error: `${dup.title}${dup.year ? ` (${dup.year})` : ''} is already in the catalog.`, existing: dup }, 409);
   const v = input.value;
+  // Left out means "keep the poster it has".
+  const poster = v.poster === undefined ? row.poster : v.poster;
   await db
-    .prepare('update shows set title = ?, title_key = ?, year = ?, seasons = ?, episode_count = ?, updated_at = ? where id = ?')
-    .bind(v.title, titleKey(v.title), v.year, JSON.stringify(v.seasons), v.seasons.reduce((n, s) => n + s.episodes.length, 0), now(), id)
+    .prepare('update shows set title = ?, title_key = ?, year = ?, seasons = ?, episode_count = ?, poster = ?, updated_at = ? where id = ?')
+    .bind(v.title, titleKey(v.title), v.year, JSON.stringify(v.seasons), v.seasons.reduce((n, s) => n + s.episodes.length, 0), poster, now(), id)
     .run();
-  return json({ show: { id, ...v, canEdit: true } satisfies Show });
+  return json({ show: { id, ...v, poster, canEdit: true } satisfies Show });
 }
 
 /* ---------- shows from TVmaze ---------- */
 
-const SUMMARY = `select id, title, year, json_array_length(seasons) as seasonCount, episode_count as episodeCount from shows`;
+const SUMMARY = `select id, title, year, json_array_length(seasons) as seasonCount, episode_count as episodeCount, poster from shows`;
+
+/**
+ * A TVmaze poster, served from this site: only paths shaped like TVmaze's poster images,
+ * so this can't be used to fetch anything else. Posters never change at an address, so
+ * phones may keep them.
+ */
+async function poster(path: string): Promise<Response> {
+  if (!POSTER_PATH.test(path)) return error('Not found', 404);
+  const img = await fetchPoster(path);
+  if (!img) return error('Not found', 404);
+  return new Response(img.body, { headers: { 'content-type': img.type, 'cache-control': 'private, max-age=31536000, immutable' } });
+}
 
 /** A TVmaze show id from the path, or null. */
 function tvmazeIdOf(raw: string): number | null {
@@ -553,7 +572,7 @@ async function addFromWeb({ db, user }: Ctx, raw: string): Promise<Response> {
     throw err;
   }
   const v = input.value;
-  const summary: ShowSummary = { id, title: v.title, year: v.year, seasonCount: v.seasons.length, episodeCount: v.seasons.reduce((n, s) => n + s.episodes.length, 0) };
+  const summary: ShowSummary = { id, title: v.title, year: v.year, seasonCount: v.seasons.length, episodeCount: v.seasons.reduce((n, s) => n + s.episodes.length, 0), poster: v.poster ?? null };
   return json({ show: summary, created: true }, 201);
 }
 

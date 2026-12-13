@@ -1,10 +1,10 @@
 /**
- * Calls to TVmaze's public API (no key). Only the show name someone typed, or a TVmaze
- * show id, is sent: nothing about the person. Answers are cached at Cloudflare's edge for
- * an hour, which also keeps us well under TVmaze's rate limit (about 20 calls every 10
- * seconds).
+ * Calls to TVmaze's public API (no key) and its poster images. Only the show name
+ * someone typed, a TVmaze show id or a poster's path is sent: nothing about the person.
+ * Answers are cached at Cloudflare's edge for an hour (posters for a year), which also
+ * keeps us well under TVmaze's rate limit (about 20 calls every 10 seconds).
  */
-import type { TvmazeShow } from '../shared/tvmaze';
+import { POSTER_BASE, type TvmazeShow } from '../shared/tvmaze';
 
 const API = 'https://api.tvmaze.com';
 
@@ -41,4 +41,32 @@ export async function searchTvmaze(q: string): Promise<TvmazeShow[]> {
 export async function tvmazeShow(id: number): Promise<TvmazeShow | null> {
   const show = await get<TvmazeShow>(`/shows/${id}?embed=episodes`);
   return show && Number.isInteger(show.id) && typeof show.name === 'string' ? show : null;
+}
+
+/** Posters are at most this big; TVmaze's medium ones are around 30 KB. */
+const POSTER_MAX = 2_000_000;
+
+/**
+ * A poster (its path checked by the caller against POSTER_PATH), or null if TVmaze has
+ * no such image. Kept in Cloudflare's cache for a year: an image at an address never
+ * changes.
+ */
+export async function fetchPoster(path: string): Promise<{ body: ArrayBuffer; type: string } | null> {
+  let res: Response;
+  try {
+    res = await fetch(POSTER_BASE + path, {
+      headers: { accept: 'image/*', 'user-agent': 'couchlog.webecke.dev' },
+      signal: AbortSignal.timeout(8000),
+      cf: { cacheTtl: 31_536_000, cacheEverything: true },
+    });
+  } catch (err) {
+    throw new TvmazeUnavailable(String(err));
+  }
+  if (res.status === 404) return null;
+  if (!res.ok) throw new TvmazeUnavailable(`TVmaze answered ${res.status} for a poster`);
+  const type = (res.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+  if (!['image/jpeg', 'image/png'].includes(type)) throw new TvmazeUnavailable(`poster came back as ${type || 'nothing'}`);
+  const body = await res.arrayBuffer();
+  if (body.byteLength > POSTER_MAX) throw new TvmazeUnavailable('poster too big');
+  return { body, type };
 }

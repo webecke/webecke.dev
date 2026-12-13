@@ -9,9 +9,12 @@ import { fillSeasons, type WebShow } from '../../shared/tvmaze';
 import { LIMITS, type Season, type Show, type ShowSummary } from '../../shared/types';
 import { validateShow, type ShowInput } from '../../shared/validate';
 import { api, ApiError } from '../api';
+import { Poster } from './Poster';
 import { WebResults } from './WebResults';
 
 interface Draft {
+  /** TVmaze poster path, from the show or from Fill from TVmaze. */
+  poster: string | null;
   title: string;
   year: string;
   counts: string;
@@ -19,9 +22,10 @@ interface Draft {
   titles: string[];
 }
 
-function fromShow(show?: Pick<Show, 'title' | 'year' | 'seasons'> | null, title = ''): Draft {
-  if (!show) return { title, year: '', counts: '', labels: [], titles: [] };
+function fromShow(show?: Pick<Show, 'title' | 'year' | 'seasons' | 'poster'> | null, title = ''): Draft {
+  if (!show) return { poster: null, title, year: '', counts: '', labels: [], titles: [] };
   return {
+    poster: show.poster,
     title: show.title,
     year: show.year ? String(show.year) : '',
     counts: show.seasons.map((s) => s.episodes.length).join(', '),
@@ -84,7 +88,7 @@ export function ShowEditor({
     try {
       const web = (await api<{ show: ShowInput }>(`/api/web/shows/${w.tvmazeId}`)).show;
       const { seasons, reshaped } = fillSeasons(counts ? toSeasons(d, counts) : [], web.seasons);
-      setD(fromShow({ title: d.title.trim() || web.title, year: d.year ? Number(d.year) : web.year, seasons }));
+      setD(fromShow({ title: d.title.trim() || web.title, year: d.year ? Number(d.year) : web.year, seasons, poster: web.poster ?? d.poster }));
       setDetails(true);
       setLookup(null);
       const shape = `${seasons.length} season${seasons.length === 1 ? '' : 's'} (${seasons.map((s) => s.episodes.length).join(', ')} episodes)`;
@@ -107,7 +111,7 @@ export function ShowEditor({
     setErr(null);
     setExisting(null);
     if (!counts) return setErr('List episodes per season as whole numbers, like 10, 12, 8.');
-    const body = { title: d.title, year: d.year.trim() || null, seasons: toSeasons(d, counts) };
+    const body = { title: d.title, year: d.year.trim() || null, seasons: toSeasons(d, counts), poster: d.poster };
     const checked = validateShow(body);
     if (!checked.ok) return setErr(checked.error);
     setSaving(true);
@@ -144,9 +148,12 @@ export function ShowEditor({
       </div>
       <div className="flex flex-col gap-2">
         {lookup === null ? (
-          <Button type="button" variant="secondary" className="self-start" onClick={startLookup}>
-            <Globe /> Fill from TVmaze
-          </Button>
+          <div className="flex items-center gap-3">
+            {d.poster && <Poster poster={d.poster} title={d.title} />}
+            <Button type="button" variant="secondary" onClick={startLookup}>
+              <Globe /> Fill from TVmaze
+            </Button>
+          </div>
         ) : (
           <div className="bg-muted flex flex-col gap-2 rounded-lg p-3">
             <div className="flex items-center justify-between gap-2">

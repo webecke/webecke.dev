@@ -33,6 +33,11 @@ Watch Plan to finish by a date or at a pace.
   (`worker/tvmaze.ts`) and sends TVmaze only the show's name or TVmaze id. Specials are
   left out. A show added this way keeps its `tvmaze_id`, so it's only added once.
   TVmaze's data is CC BY-SA: keep the "from TVmaze" link wherever its results show.
+- **Posters.** Shows from TVmaze (and the two loaded by migrations) keep the path of
+  their TVmaze poster in `shows.poster`. The Worker serves it at `/api/posters/<path>`,
+  fetching it from TVmaze once and caching it, so people's phones never contact TVmaze.
+  That route only takes paths shaped like TVmaze's posters. `Poster` shows it in the
+  catalog list, TVmaze's results and the show's card, or a letter tile without one.
 - **Progress** is one `watched` row per episode per couch, so two people tapping at once
   never undo each other. Plans and colors live on `couch_shows`.
 - **Sync.** The open couch reloads every 15 seconds while the page is visible and when
@@ -66,7 +71,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `worker/index.ts` | The Worker: `webeckeApp()` hands you `user`; sets security headers |
 | `worker/api.ts` | The API under `/api/*`: couches, people, the catalog, progress, import |
-| `worker/tvmaze.ts` | Calls to TVmaze's API, cached for an hour |
+| `worker/tvmaze.ts` | Calls to TVmaze's API (cached for an hour) and its posters (cached for a year) |
 | `shared/` | Types, limits, input checks, the progress/Watch Plan math, and turning TVmaze's answers into shows (`tvmaze.ts`), used by both sides |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
 | `tests/` | API tests against real SQLite with the migrations applied (`tests/d1.ts`), the plan math, and TVmaze (with saved answers in `tests/fixtures/`; tests never call TVmaze) |

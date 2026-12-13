@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fillSeasons, toShowInput, toWebShow, type TvmazeShow } from '../shared/tvmaze';
+import { fillSeasons, posterOf, toShowInput, toWebShow, type TvmazeShow } from '../shared/tvmaze';
 
 const fixture = (name: string) => JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', name), 'utf8'));
 const GRAVITY_FALLS: TvmazeShow = fixture('tvmaze-show-396.json');
@@ -56,12 +56,36 @@ describe('a TVmaze show as a catalog show', () => {
 describe('a TVmaze search result', () => {
   it('has the name, year, network and the link back to TVmaze', () => {
     const [hit] = fixture('tvmaze-search-gravity-falls.json') as { show: TvmazeShow }[];
-    expect(toWebShow(hit!.show)).toEqual({ tvmazeId: 396, title: 'Gravity Falls', year: 2012, network: 'Disney XD', url: 'https://www.tvmaze.com/shows/396/gravity-falls', showId: null });
+    expect(toWebShow(hit!.show)).toEqual({ tvmazeId: 396, title: 'Gravity Falls', year: 2012, network: 'Disney XD', url: 'https://www.tvmaze.com/shows/396/gravity-falls', poster: '2/6140.jpg', showId: null });
   });
 
   it('uses the streaming service when there is no network, and only links to TVmaze', () => {
     const w = toWebShow({ id: 9, name: 'Streamed', premiered: 'soon', network: null, webChannel: { name: 'Netflix' }, url: 'https://example.com/elsewhere' });
     expect(w).toMatchObject({ year: null, network: 'Netflix', url: 'https://www.tvmaze.com/shows/9' });
+  });
+});
+
+describe('posters', () => {
+  it("keep only the end of a TVmaze medium poster's address", () => {
+    expect(posterOf(GRAVITY_FALLS)).toBe('2/6140.jpg');
+    expect(toShowInput(GRAVITY_FALLS).poster).toBe('2/6140.jpg');
+  });
+
+  it('are left out when missing or from anywhere else', () => {
+    for (const medium of [
+      undefined,
+      null,
+      'https://example.com/uploads/images/medium_portrait/2/6140.jpg',
+      'http://static.tvmaze.com/uploads/images/medium_portrait/2/6140.jpg',
+      'https://static.tvmaze.com/uploads/images/original_untouched/2/6140.jpg',
+      'https://static.tvmaze.com/uploads/images/medium_portrait/2/6140.gif',
+      'https://static.tvmaze.com/uploads/images/medium_portrait/2/../../x.jpg',
+      'https://static.tvmaze.com/uploads/images/medium_portrait/2/6140.jpg?x=1',
+    ]) {
+      expect(posterOf({ image: { medium } }), String(medium)).toBeNull();
+    }
+    expect(posterOf({ image: null })).toBeNull();
+    expect(posterOf({})).toBeNull();
   });
 });
 

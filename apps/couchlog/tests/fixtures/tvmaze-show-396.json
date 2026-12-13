@@ -7,6 +7,10 @@
   "name": "Disney XD"
  },
  "webChannel": null,
+ "image": {
+  "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/2/6140.jpg",
+  "original": "https://static.tvmaze.com/uploads/images/original_untouched/2/6140.jpg"
+ },
  "_embedded": {
   "episodes": [
    {
