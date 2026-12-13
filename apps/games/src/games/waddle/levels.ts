@@ -1,5 +1,5 @@
 /** Which board each level and day gets. A level's board comes from its name, so it's the same for everyone. */
-import { makePuzzle, seedFrom, type Puzzle } from '../../../shared/floes';
+import { makePuzzle, seedFrom, type Puzzle } from '../../../shared/waddle';
 
 /** Levels get bigger as you go: 5×5 to start, 9×9 from level 66 on. */
 export function sizeForLevel(level: number): number {

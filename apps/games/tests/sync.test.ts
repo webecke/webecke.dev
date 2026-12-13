@@ -1,8 +1,8 @@
-// What Floes keeps on the phone (storage.ts), and sending solves to the leader bird (sync.ts).
+// What Waddle keeps on the phone (storage.ts), and sending solves to the leader bird (sync.ts).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { EMPTY, MARK, PENGUIN, QUESTION } from '../shared/floes';
-import { AWAY_MS, loadGame, queueSolve, resetTidyForTests, saveGame, unsentSolves, type SavedGame, type SolveFacts } from '../src/games/floes/storage';
-import { sendUnsent } from '../src/games/floes/sync';
+import { EMPTY, MARK, PENGUIN, QUESTION } from '../shared/waddle';
+import { AWAY_MS, loadGame, loadMode, loadProgress, loadSuperPenguin, queueSolve, resetStorageForTests, saveGame, unsentSolves, type SavedGame, type SolveFacts } from '../src/games/waddle/storage';
+import { sendUnsent } from '../src/games/waddle/sync';
 
 /** The browser's localStorage or sessionStorage, in memory. */
 class MemoryStorage {
@@ -24,7 +24,10 @@ class MemoryStorage {
   }
 }
 
-const PREFIX = 'games:floes:v1:';
+const PREFIX = 'games:waddle:v1:';
+/** Where it all was when the game was called Floes. */
+const OLD = 'games:floes:v1:';
+const names = (store: Storage) => [...Array(store.length).keys()].map((i) => store.key(i)).sort();
 const NOW = 1_800_000_000_000;
 const facts = (extra: Partial<SolveFacts> = {}): SolveFacts => ({ seconds: 42, mode: 'lives', lives: 3, hinted: false, superPenguin: false, ...extra });
 const round = (extra: Partial<SavedGame> = {}): SavedGame => ({
@@ -59,7 +62,7 @@ beforeEach(() => {
   vi.unstubAllGlobals();
   vi.stubGlobal('localStorage', new MemoryStorage());
   vi.stubGlobal('sessionStorage', new MemoryStorage());
-  resetTidyForTests();
+  resetStorageForTests();
 });
 
 describe('the round you’re partway through', () => {
@@ -102,12 +105,70 @@ describe('the round you’re partway through', () => {
 describe('rounds saved before this', () => {
   it('queue the solves the leader bird never got, and forget the rest', () => {
     const old = (extra: object) => JSON.stringify({ board: new Array(25).fill(0), seconds: 30, done: true, mode: 'lives', lives: 2, hinted: false, posted: false, ...extra });
-    localStorage.setItem(`${PREFIX}game:level:1`, old({}));
-    localStorage.setItem(`${PREFIX}game:level:2`, old({ posted: true }));
-    localStorage.setItem(`${PREFIX}game:level:3`, old({ done: false }));
-    localStorage.setItem(`${PREFIX}progress`, JSON.stringify({ level: 4, best: {} }));
+    // Saved in localStorage, back when the game was Floes.
+    localStorage.setItem(`${OLD}game:level:1`, old({}));
+    localStorage.setItem(`${OLD}game:level:2`, old({ posted: true }));
+    localStorage.setItem(`${OLD}game:level:3`, old({ done: false }));
+    localStorage.setItem(`${OLD}progress`, JSON.stringify({ level: 4, best: {} }));
     expect(unsentSolves()).toEqual([{ key: 'level:1', facts: facts({ seconds: 30, lives: 2 }) }]);
-    expect([...Array(localStorage.length).keys()].map((i) => localStorage.key(i)).sort()).toEqual([`${PREFIX}progress`, `${PREFIX}unsent:level:1`]);
+    expect(names(localStorage)).toEqual([`${PREFIX}progress`, `${PREFIX}unsent:level:1`]);
+  });
+});
+
+describe('moving over from Floes, the game’s old name', () => {
+  it('keeps levels, times, settings, queued solves and the round in progress', () => {
+    localStorage.setItem(`${OLD}progress`, JSON.stringify({ level: 12, best: { 'level:3': 40 } }));
+    localStorage.setItem(`${OLD}mode`, JSON.stringify('relaxed'));
+    localStorage.setItem(`${OLD}super`, JSON.stringify(true));
+    localStorage.setItem(`${OLD}unsent:level:11`, JSON.stringify(facts({ seconds: 77 })));
+    sessionStorage.setItem(`${OLD}round:level:12`, JSON.stringify({ ...round(), savedAt: NOW }));
+    localStorage.setItem('someone-else', 'x');
+
+    // The first thing the page reads finds it all under the new name.
+    expect(loadMode()).toBe('relaxed');
+    expect(loadSuperPenguin()).toBe(true);
+    expect(loadProgress()).toEqual({ level: 12, best: { 'level:3': 40 } });
+    expect(unsentSolves()).toEqual([{ key: 'level:11', facts: facts({ seconds: 77 }) }]);
+    expect(loadGame('level:12', 5, NOW)).toEqual({ ...round(), posted: true });
+
+    // And nothing is left under the old one; other apps' things are left alone.
+    expect(names(localStorage)).toEqual([`${PREFIX}mode`, `${PREFIX}progress`, `${PREFIX}super`, `${PREFIX}unsent:level:11`, 'someone-else']);
+    expect(names(sessionStorage)).toEqual([`${PREFIX}round:level:12`]);
+  });
+
+  it('merges with progress already under the new name, from a tab that was still on the old page', () => {
+    localStorage.setItem(`${PREFIX}progress`, JSON.stringify({ level: 9, best: { 'level:1': 20, 'level:2': 50 } }));
+    localStorage.setItem(`${OLD}progress`, JSON.stringify({ level: 14, best: { 'level:2': 35, 'level:13': 90 } }));
+    expect(loadProgress()).toEqual({ level: 14, best: { 'level:1': 20, 'level:2': 35, 'level:13': 90 } });
+    expect(names(localStorage)).toEqual([`${PREFIX}progress`]);
+  });
+
+  it('keeps a setting already changed under the new name', () => {
+    localStorage.setItem(`${PREFIX}mode`, JSON.stringify('lives'));
+    localStorage.setItem(`${OLD}mode`, JSON.stringify('relaxed'));
+    expect(loadMode()).toBe('lives');
+    expect(names(localStorage)).toEqual([`${PREFIX}mode`]);
+  });
+
+  it('copes with old progress that doesn’t parse', () => {
+    localStorage.setItem(`${OLD}progress`, '{oops');
+    expect(loadProgress()).toEqual({ level: 1, best: {} });
+  });
+
+  it('still plays when storage refuses to be read', () => {
+    vi.stubGlobal('localStorage', {
+      get length(): number {
+        throw new Error('denied');
+      },
+      getItem() {
+        throw new Error('denied');
+      },
+      setItem() {
+        throw new Error('denied');
+      },
+    });
+    expect(loadMode()).toBe('lives');
+    expect(loadProgress()).toEqual({ level: 1, best: {} });
   });
 });
 

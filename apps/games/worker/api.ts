@@ -1,15 +1,18 @@
 /**
- * Floes' leaderboard API (the page calls them "leader birds"), under /api/floes/.
+ * Waddle's leaderboard API (the page calls them "leader birds"), under /api/waddle/.
  * Signed-in people only: rows are keyed by user.id, and the page looks names up itself
  * (usePeople), so no names or emails are stored here.
  *
- *   POST /api/floes/solves            a finished round: records progress and best time
- *   POST /api/floes/progress          { solved }: merges this phone's progress; returns the account's
- *   GET  /api/floes/boards/<board>    the top of a board, and where you are on it;
+ *   POST /api/waddle/solves           a finished round: records progress and best time
+ *   POST /api/waddle/progress         { solved }: merges this phone's progress; returns the account's
+ *   GET  /api/waddle/boards/<board>   the top of a board, and where you are on it;
  *                                     ?without=super leaves out super penguin runs
+ *
+ * The game was called Floes, and /api/floes/… still answers the same, for pages loaded
+ * before the rename.
  */
 import type { WebeckeUser } from '@webecke/sdk';
-import { LIVES } from '../shared/floes';
+import { LIVES } from '../shared/waddle';
 import { BOARD_SIZE, MAX_LEVEL, MAX_SECONDS, countsForTime, dailyIsOpen, parseRound, type Board, type BoardEntry, type SolveResult } from '../shared/leaderboard';
 import type { Env } from './env';
 
@@ -23,12 +26,15 @@ const bad = (error: string) => json({ error }, 400);
 const isInt = (v: unknown, min: number, max: number): v is number => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 
 export async function handleApi(request: Request, env: Env, user: WebeckeUser | null, now = new Date()): Promise<Response> {
-  const { pathname, searchParams } = new URL(request.url);
-  if (!pathname.startsWith('/api/floes/')) return json({ error: 'Not found' }, 404);
+  const url = new URL(request.url);
+  const { searchParams } = url;
+  // The game was Floes: a page loaded before the rename still calls /api/floes/.
+  const pathname = url.pathname.replace(/^\/api\/floes\//, '/api/waddle/');
+  if (!pathname.startsWith('/api/waddle/')) return json({ error: 'Not found' }, 404);
   // Anyone can play; only signed-in people are on the boards.
   if (!user) return json({ error: 'Sign in to see the leader birds.' }, 401);
 
-  if (pathname === '/api/floes/solves' && request.method === 'POST') {
+  if (pathname === '/api/waddle/solves' && request.method === 'POST') {
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     const round = parseRound(body?.round);
     if (!body || !round) return bad('Which puzzle was it?');
@@ -51,9 +57,9 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
       // Keeps the faster time, with and without super penguin apart; a tie keeps the earlier one.
       writes.push(
         env.DB.prepare(
-          `insert into floes_times (user_id, round, super, seconds, solved_at) values (?, ?, ?, ?, ?)
+          `insert into waddle_times (user_id, round, super, seconds, solved_at) values (?, ?, ?, ?, ?)
            on conflict (user_id, round, super) do update set seconds = excluded.seconds, solved_at = excluded.solved_at
-           where excluded.seconds < floes_times.seconds`,
+           where excluded.seconds < waddle_times.seconds`,
         ).bind(user.id, key, superPenguin ? 1 : 0, body.seconds, at),
       );
     }
@@ -69,14 +75,14 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
     return json(result);
   }
 
-  if (pathname === '/api/floes/progress' && request.method === 'POST') {
+  if (pathname === '/api/waddle/progress' && request.method === 'POST') {
     const body = (await request.json().catch(() => null)) as { solved?: unknown } | null;
     if (!body || !isInt(body.solved, 0, MAX_LEVEL)) return bad('How far have you got?');
     if (body.solved > 0) await progressUpsert(env, user.id, body.solved, now.toISOString()).run();
     return json({ solved: await solvedBy(env, user.id) });
   }
 
-  const board = pathname.match(/^\/api\/floes\/boards\/([^/]+)$/);
+  const board = pathname.match(/^\/api\/waddle\/boards\/([^/]+)$/);
   if (board && request.method === 'GET') {
     const name = decodeURIComponent(board[1]!);
     if (name === 'furthest') return json(await furthest(env, user.id));
@@ -90,14 +96,14 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
 /** Raises a person's furthest level, never lowers it; a tie keeps when they first got there. */
 function progressUpsert(env: Env, userId: string, solved: number, at: string) {
   return env.DB.prepare(
-    `insert into floes_progress (user_id, solved, reached_at) values (?, ?, ?)
+    `insert into waddle_progress (user_id, solved, reached_at) values (?, ?, ?)
      on conflict (user_id) do update set solved = excluded.solved, reached_at = excluded.reached_at
-     where excluded.solved > floes_progress.solved`,
+     where excluded.solved > waddle_progress.solved`,
   ).bind(userId, solved, at);
 }
 
 async function solvedBy(env: Env, userId: string): Promise<number> {
-  const row = await env.DB.prepare('select solved from floes_progress where user_id = ?').bind(userId).first<{ solved: number }>();
+  const row = await env.DB.prepare('select solved from waddle_progress where user_id = ?').bind(userId).first<{ solved: number }>();
   return row?.solved ?? 0;
 }
 
@@ -109,7 +115,7 @@ function bests(withoutSuper: boolean): string {
   return `select user_id, seconds, super, solved_at from (
             select user_id, seconds, super, solved_at,
                    row_number() over (partition by user_id order by seconds, solved_at) as n
-            from floes_times where round = ?1${withoutSuper ? ' and super = 0' : ''}
+            from waddle_times where round = ?1${withoutSuper ? ' and super = 0' : ''}
           ) where n = 1`;
 }
 
@@ -144,13 +150,13 @@ async function times(env: Env, round: string, userId: string, withoutSuper: bool
 }
 
 async function furthest(env: Env, userId: string): Promise<Board> {
-  const { results } = await env.DB.prepare('select user_id as userId, solved as value from floes_progress order by solved desc, reached_at limit ?')
+  const { results } = await env.DB.prepare('select user_id as userId, solved as value from waddle_progress order by solved desc, reached_at limit ?')
     .bind(BOARD_SIZE)
     .all<{ userId: string; value: number }>();
-  const mine = await env.DB.prepare('select solved, reached_at as at from floes_progress where user_id = ?').bind(userId).first<{ solved: number; at: string }>();
+  const mine = await env.DB.prepare('select solved, reached_at as at from waddle_progress where user_id = ?').bind(userId).first<{ solved: number; at: string }>();
   let me: BoardEntry | null = null;
   if (mine) {
-    const ahead = await env.DB.prepare('select count(*) as n from floes_progress where solved > ? or (solved = ? and reached_at < ?)')
+    const ahead = await env.DB.prepare('select count(*) as n from waddle_progress where solved > ? or (solved = ? and reached_at < ?)')
       .bind(mine.solved, mine.solved, mine.at)
       .first<{ n: number }>();
     me = { userId, value: mine.solved, rank: (ahead?.n ?? 0) + 1 };

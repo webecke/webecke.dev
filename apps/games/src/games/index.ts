@@ -3,7 +3,7 @@
  * here, and add its routes in src/App.tsx.
  */
 import type { ComponentType } from 'react';
-import { FloesIcon } from './floes/FloesIcon';
+import { WaddleIcon } from './waddle/WaddleIcon';
 
 export interface Game {
   slug: string;
@@ -12,4 +12,4 @@ export interface Game {
   Icon: ComponentType<{ className?: string }>;
 }
 
-export const GAMES: Game[] = [{ slug: 'floes', name: 'Floes', tagline: 'A logic puzzle: one penguin per row, column and color of ice.', Icon: FloesIcon }];
+export const GAMES: Game[] = [{ slug: 'waddle', name: 'Waddle', tagline: 'A logic puzzle: one penguin per row, column and color of ice.', Icon: WaddleIcon }];

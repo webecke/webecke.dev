@@ -1,12 +1,14 @@
 /**
- * What Floes keeps on this phone: how far you've got, best times, settings and solves
+ * What Waddle keeps on this phone: how far you've got, best times, settings and solves
  * waiting for the leader bird (localStorage), and the round you're partway through
  * (sessionStorage, so it's gone once the browser closes).
  */
-import { EMPTY, LIVES, MARK, PENGUIN, QUESTION, type Square } from '../../../shared/floes';
+import { EMPTY, LIVES, MARK, PENGUIN, QUESTION, type Square } from '../../../shared/waddle';
 import { isView, type View } from './view';
 
-const PREFIX = 'games:floes:v1:';
+const PREFIX = 'games:waddle:v1:';
+/** The game was called Floes, and kept its things under this. */
+const OLD_PREFIX = 'games:floes:v1:';
 
 export interface Progress {
   /** The highest level you can play: one past the last one you solved. */
@@ -74,6 +76,7 @@ export function saveHaptics(on: boolean) {
 }
 
 function read<T>(name: string): T | null {
+  moveFromFloes();
   try {
     const raw = localStorage.getItem(PREFIX + name);
     return raw ? (JSON.parse(raw) as T) : null;
@@ -83,6 +86,7 @@ function read<T>(name: string): T | null {
 }
 
 function write(name: string, value: unknown) {
+  moveFromFloes();
   try {
     localStorage.setItem(PREFIX + name, JSON.stringify(value));
   } catch {
@@ -131,6 +135,7 @@ export const AWAY_MS = 60 * 60 * 1000;
 const ROUND = `${PREFIX}round:`;
 
 export function loadGame(key: string, size: number, now = Date.now()): SavedGame | null {
+  moveFromFloes();
   tidyOldGames();
   let g: (Partial<SavedGame> & { savedAt?: number }) | null = null;
   try {
@@ -157,6 +162,7 @@ export function loadGame(key: string, size: number, now = Date.now()): SavedGame
 }
 
 export function saveGame(key: string, game: SavedGame, now = Date.now()) {
+  moveFromFloes();
   try {
     sessionStorage.setItem(ROUND + key, JSON.stringify({ ...game, savedAt: now }));
   } catch {
@@ -209,6 +215,7 @@ export function unsentSolves(): { key: string; facts: SolveFacts }[] {
 
 /** The leader bird has this round (or refused it for good): don't send it again. */
 export function markSent(key: string) {
+  moveFromFloes();
   try {
     localStorage.removeItem(PREFIX + UNSENT + key);
   } catch {
@@ -217,16 +224,70 @@ export function markSent(key: string) {
 }
 
 function keysStartingWith(prefix: string): string[] {
+  moveFromFloes();
+  return namesIn(localStorage, prefix);
+}
+
+function namesIn(store: Storage, prefix: string): string[] {
   const out: string[] = [];
   try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const name = localStorage.key(i);
+    for (let i = 0; i < store.length; i++) {
+      const name = store.key(i);
       if (name?.startsWith(prefix)) out.push(name);
     }
   } catch {
     // As above: nothing there.
   }
   return out;
+}
+
+let moved = false;
+
+/**
+ * Once per page: moves what the game kept as Floes over to Waddle's names, so nobody
+ * loses their levels, times, settings, a solve waiting to be sent or the round they're
+ * in. It looks again on every page load, so a tab still running the old page can't
+ * strand anything: progress is merged, and anything else already moved is kept.
+ */
+function moveFromFloes() {
+  if (moved) return;
+  moved = true;
+  for (const storage of [() => localStorage, () => sessionStorage]) {
+    try {
+      const store = storage();
+      for (const old of namesIn(store, OLD_PREFIX)) {
+        const name = PREFIX + old.slice(OLD_PREFIX.length);
+        const value = store.getItem(old);
+        if (value !== null) {
+          if (name === `${PREFIX}progress`) store.setItem(name, mergedProgress(store.getItem(name), value));
+          else if (store.getItem(name) === null) store.setItem(name, value);
+        }
+        store.removeItem(old);
+      }
+    } catch {
+      // Private browsing or a full disk: nothing to move, or nowhere to put it.
+    }
+  }
+}
+
+/** Two saved progresses as one: the further level, and the faster time for each round. */
+function mergedProgress(a: string | null, b: string): string {
+  const parse = (raw: string | null): Partial<Progress> => {
+    try {
+      const p = raw ? JSON.parse(raw) : null;
+      return p && typeof p === 'object' ? p : {};
+    } catch {
+      return {};
+    }
+  };
+  const x = parse(a);
+  const y = parse(b);
+  const level = Math.max(Number.isInteger(x.level) ? x.level! : 1, Number.isInteger(y.level) ? y.level! : 1);
+  const best: Record<string, number> = { ...(y.best && typeof y.best === 'object' ? y.best : {}) };
+  for (const [key, seconds] of Object.entries(x.best && typeof x.best === 'object' ? x.best : {})) {
+    if (!(best[key]! <= seconds)) best[key] = seconds;
+  }
+  return JSON.stringify({ level, best });
 }
 
 let tidied = false;
@@ -259,8 +320,9 @@ function tidyOldGames() {
   }
 }
 
-/** For tests: tidy again on the next call. */
-export function resetTidyForTests() {
+/** For tests: move and tidy again on the next call. */
+export function resetStorageForTests() {
+  moved = false;
   tidied = false;
 }
 

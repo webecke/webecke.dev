@@ -1,4 +1,4 @@
-// Floes' leaderboard API, against a real SQLite database with migrations/ applied.
+// Waddle's leaderboard API, against a real SQLite database with migrations/ applied.
 import type { WebeckeUser } from '@webecke/sdk';
 import { describe, expect, it } from 'vitest';
 import { handleApi } from '../worker/api';
@@ -22,32 +22,32 @@ function setup() {
     return { status: res.status, body: (await res.json()) as Record<string, any> };
   };
   const solve = (user: WebeckeUser, round: string, seconds: number, extra: Record<string, unknown> = {}) =>
-    api(user, '/api/floes/solves', { round, seconds, mode: 'lives', lives: 3, hinted: false, ...extra });
+    api(user, '/api/waddle/solves', { round, seconds, mode: 'lives', lives: 3, hinted: false, ...extra });
   return { api, solve, raw };
 }
 
 describe('who can use it', () => {
   it('turns away anyone not signed in, without touching the database', async () => {
     const { api, raw } = setup();
-    for (const [path, body] of [['/api/floes/solves', { round: 'level:1', seconds: 5, mode: 'lives', lives: 3, hinted: false }], ['/api/floes/progress', { solved: 3 }], ['/api/floes/boards/furthest', undefined]] as const) {
+    for (const [path, body] of [['/api/waddle/solves', { round: 'level:1', seconds: 5, mode: 'lives', lives: 3, hinted: false }], ['/api/waddle/progress', { solved: 3 }], ['/api/waddle/boards/furthest', undefined]] as const) {
       expect((await api(null, path, body)).status, path).toBe(401);
     }
-    expect(raw.prepare('select count(*) as n from floes_progress').get()).toEqual({ n: 0 });
-    expect(raw.prepare('select count(*) as n from floes_times').get()).toEqual({ n: 0 });
+    expect(raw.prepare('select count(*) as n from waddle_progress').get()).toEqual({ n: 0 });
+    expect(raw.prepare('select count(*) as n from waddle_times').get()).toEqual({ n: 0 });
   });
 
   it('is reached through the Worker, which signs nobody in by itself', async () => {
     const { db } = testDb();
     const ctx = { waitUntil() {}, passThroughOnException() {}, props: {} } as unknown as ExecutionContext;
     const env = { DB: db, ASSETS: { fetch: async () => new Response('page') }, WEBECKE_DEV_USER: 'anonymous' } as unknown as Env;
-    const res = await worker.fetch!(new Request('http://localhost:8787/api/floes/boards/furthest') as Request<unknown, IncomingRequestCfProperties>, env, ctx);
+    const res = await worker.fetch!(new Request('http://localhost:8787/api/waddle/boards/furthest') as Request<unknown, IncomingRequestCfProperties>, env, ctx);
     expect(res.status).toBe(401);
   });
 
   it('records the signed-in person, whatever the body says', async () => {
     const { api, raw } = setup();
-    await api(ann, '/api/floes/solves', { round: 'level:1', seconds: 9, mode: 'lives', lives: 3, hinted: false, userId: ben.id });
-    expect(raw.prepare('select user_id from floes_times').all()).toEqual([{ user_id: ann.id }]);
+    await api(ann, '/api/waddle/solves', { round: 'level:1', seconds: 9, mode: 'lives', lives: 3, hinted: false, userId: ben.id });
+    expect(raw.prepare('select user_id from waddle_times').all()).toEqual([{ user_id: ann.id }]);
   });
 });
 
@@ -89,7 +89,7 @@ describe('solves', () => {
     expect((await solve(ann, 'level:4', 30)).body).toEqual({ counted: true, solved: 4, best: 10, rank: 1, rankWithout: 1 });
     // Pages from before super penguin send no such field: those are runs without it.
     expect((await solve(ann, 'level:4', 25, { superPenguin: false })).body).toMatchObject({ best: 10, rankWithout: 1 });
-    expect(raw.prepare('select super, seconds from floes_times order by super').all()).toEqual([
+    expect(raw.prepare('select super, seconds from waddle_times order by super').all()).toEqual([
       { super: 0, seconds: 25 },
       { super: 1, seconds: 10 },
     ]);
@@ -122,19 +122,29 @@ describe('solves', () => {
       { superPenguin: 'yes' },
       { superPenguin: null },
     ]) {
-      expect((await api(ann, '/api/floes/solves', { ...ok, ...wrong })).status, JSON.stringify(wrong)).toBe(400);
+      expect((await api(ann, '/api/waddle/solves', { ...ok, ...wrong })).status, JSON.stringify(wrong)).toBe(400);
     }
-    expect((await api(ann, '/api/floes/solves', ok)).status).toBe(200);
+    expect((await api(ann, '/api/waddle/solves', ok)).status).toBe(200);
   });
 });
 
 describe('progress', () => {
   it('only ever moves forward, and answers with the account’s level', async () => {
     const { api } = setup();
-    expect((await api(ann, '/api/floes/progress', { solved: 0 })).body).toEqual({ solved: 0 });
-    expect((await api(ann, '/api/floes/progress', { solved: 7 })).body).toEqual({ solved: 7 });
-    expect((await api(ann, '/api/floes/progress', { solved: 3 })).body).toEqual({ solved: 7 });
-    expect((await api(ann, '/api/floes/progress', { solved: -1 })).status).toBe(400);
+    expect((await api(ann, '/api/waddle/progress', { solved: 0 })).body).toEqual({ solved: 0 });
+    expect((await api(ann, '/api/waddle/progress', { solved: 7 })).body).toEqual({ solved: 7 });
+    expect((await api(ann, '/api/waddle/progress', { solved: 3 })).body).toEqual({ solved: 7 });
+    expect((await api(ann, '/api/waddle/progress', { solved: -1 })).status).toBe(400);
+  });
+});
+
+describe('the old /api/floes/ addresses', () => {
+  it('still answer, for a page loaded before the game was renamed', async () => {
+    const { api } = setup();
+    expect((await api(ann, '/api/floes/progress', { solved: 4 })).body).toEqual({ solved: 4 });
+    expect((await api(ann, '/api/waddle/progress', { solved: 0 })).body).toEqual({ solved: 4 });
+    expect((await api(ann, '/api/floes/boards/furthest')).status).toBe(200);
+    expect((await api(ann, '/api/elsewhere/progress', { solved: 4 })).status).toBe(404);
   });
 });
 
@@ -144,7 +154,7 @@ describe('boards', () => {
     await solve(ann, 'level:1', 30);
     await solve(ben, 'level:1', 20);
     await solve(cat, 'level:1', 30);
-    const { body } = await api(cat, '/api/floes/boards/level:1');
+    const { body } = await api(cat, '/api/waddle/boards/level:1');
     expect(body).toEqual({
       board: 'level:1',
       entries: [
@@ -160,7 +170,7 @@ describe('boards', () => {
     const { api, solve } = setup();
     for (let i = 1; i <= 12; i++) await solve(person(`p${i}`), 'daily:2026-12-13', 10 + i);
     await solve(ann, 'daily:2026-12-13', 99);
-    const { body } = await api(ann, '/api/floes/boards/daily%3A2026-12-13');
+    const { body } = await api(ann, '/api/waddle/boards/daily%3A2026-12-13');
     expect(body.entries).toHaveLength(10);
     expect(body.entries[0]).toMatchObject({ value: 11, rank: 1 });
     expect(body.me).toEqual({ userId: ann.id, value: 99, rank: 13 });
@@ -172,7 +182,7 @@ describe('boards', () => {
     await solve(ben, 'level:9', 30);
     await solve(cat, 'level:5', 30);
     await solve(ann, 'level:3', 30); // going back doesn't lower it
-    const { body } = await api(cat, '/api/floes/boards/furthest');
+    const { body } = await api(cat, '/api/waddle/boards/furthest');
     expect(body.entries).toEqual([
       { userId: ben.id, value: 9, rank: 1 },
       { userId: ann.id, value: 5, rank: 2 },
@@ -187,7 +197,7 @@ describe('boards', () => {
     await solve(ann, 'level:2', 40);
     await solve(ben, 'level:2', 20);
     await solve(cat, 'level:2', 15, { superPenguin: true });
-    expect((await api(ann, '/api/floes/boards/level:2')).body).toEqual({
+    expect((await api(ann, '/api/waddle/boards/level:2')).body).toEqual({
       board: 'level:2',
       entries: [
         { userId: ann.id, value: 10, rank: 1, superPenguin: true },
@@ -196,7 +206,7 @@ describe('boards', () => {
       ],
       me: { userId: ann.id, value: 10, rank: 1, superPenguin: true },
     });
-    expect((await api(ann, '/api/floes/boards/level:2?without=super')).body).toEqual({
+    expect((await api(ann, '/api/waddle/boards/level:2?without=super')).body).toEqual({
       board: 'level:2',
       withoutSuper: true,
       entries: [
@@ -206,18 +216,18 @@ describe('boards', () => {
       me: { userId: ann.id, value: 40, rank: 2 },
     });
     // Only super penguin runs: not on the board without it.
-    expect((await api(cat, '/api/floes/boards/level:2?without=super')).body.me).toBeNull();
+    expect((await api(cat, '/api/waddle/boards/level:2?without=super')).body.me).toBeNull();
   });
 
   it('has nobody on it yet, and no "me" until you are', async () => {
     const { api } = setup();
-    expect((await api(ann, '/api/floes/boards/level:3')).body).toEqual({ board: 'level:3', entries: [], me: null });
+    expect((await api(ann, '/api/waddle/boards/level:3')).body).toEqual({ board: 'level:3', entries: [], me: null });
   });
 
   it('knows only real boards', async () => {
     const { api } = setup();
-    expect((await api(ann, '/api/floes/boards/level:0')).status).toBe(404);
-    expect((await api(ann, '/api/floes/boards/everything')).status).toBe(404);
+    expect((await api(ann, '/api/waddle/boards/level:0')).status).toBe(404);
+    expect((await api(ann, '/api/waddle/boards/everything')).status).toBe(404);
     expect((await api(ann, '/api/notes')).status).toBe(404);
   });
 });

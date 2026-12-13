@@ -1,4 +1,4 @@
-/** Floes' front page: carry on, today's puzzle, how to play, and every level you've reached. */
+/** Waddle's front page: carry on, today's puzzle, how to play, and every level you've reached. */
 import { Button, Card, CardContent, CardHeader, CardTitle, Container, cn } from '@webecke/ui';
 import { CalendarDays, Check, Play } from 'lucide-react';
 import { useUser } from '@webecke/sdk/react';
@@ -14,7 +14,7 @@ import { Lives } from './Lives';
 import { asSwitch, haptic, hapticsAvailable } from './haptics';
 import { clock, loadGame, loadHaptics, loadMode, loadProgress, loadSuperPenguin, mergeSolved, saveHaptics, saveMode, saveSuperPenguin, type Mode } from './storage';
 
-export function FloesHome() {
+export function WaddleHome() {
   const [progress, setProgress] = useState(loadProgress);
   const { user } = useUser();
   // Set once this phone's progress has reached the account, so the furthest leader bird
@@ -25,7 +25,7 @@ export function FloesHome() {
   // phone, and send any solves that didn't reach the leader bird when they were made.
   useEffect(() => {
     if (!user) return;
-    api<{ solved: number }>('/api/floes/progress', { method: 'POST', body: JSON.stringify({ solved: loadProgress().level - 1 }) })
+    api<{ solved: number }>('/api/waddle/progress', { method: 'POST', body: JSON.stringify({ solved: loadProgress().level - 1 }) })
       .then(({ solved }) => setProgress(mergeSolved(solved)))
       .then(() => sendUnsent())
       .catch(() => {}) // Offline: this phone's progress is enough for now.
@@ -60,16 +60,16 @@ export function FloesHome() {
     <Container className="flex flex-1 flex-col gap-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-10">
       <Scene className="h-56 sm:h-64">
         <div className="relative max-w-[75%] px-5 pt-4">
-          <h2 className="text-4xl font-bold text-[#0d3b52] dark:text-white">Floes</h2>
+          <h2 className="text-4xl font-bold text-[#0d3b52] dark:text-white">Waddle</h2>
           <p className="font-medium text-[#24536b] dark:text-sky-100">Every penguin needs its own ice.</p>
         </div>
       </Scene>
 
       <div className="flex flex-col gap-2 sm:flex-row">
-        <Button size="lg" className="w-full sm:flex-1" onClick={() => navigate(`/floes/${progress.level}`)}>
+        <Button size="lg" className="w-full sm:flex-1" onClick={() => navigate(`/waddle/${progress.level}`)}>
           <Play /> {started ? 'Keep going' : 'Play'}: level {progress.level}
         </Button>
-        <Button size="lg" variant="outline" className="w-full sm:flex-1" onClick={() => navigate('/floes/today')}>
+        <Button size="lg" variant="outline" className="w-full sm:flex-1" onClick={() => navigate('/waddle/today')}>
           {dailyBest !== undefined ? <Check /> : <CalendarDays />}
           Today’s puzzle{dailyBest !== undefined && ` · ${clock(dailyBest)}`}
         </Button>
@@ -147,7 +147,7 @@ export function FloesHome() {
             return (
               <li key={level}>
                 <Link
-                  href={`/floes/${level}`}
+                  href={`/waddle/${level}`}
                   aria-label={`Level ${level}${best !== undefined ? `, solved in ${clock(best)}` : ''}`}
                   className={cn(
                     'ice relative flex h-16 flex-col items-center justify-center overflow-hidden rounded-xl text-lg font-bold tabular-nums',

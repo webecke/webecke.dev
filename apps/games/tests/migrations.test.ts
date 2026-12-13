@@ -24,3 +24,27 @@ describe('0002: super penguin times', () => {
     expect(() => db.prepare('insert into floes_times (user_id, round, super, seconds, solved_at) values (?, ?, 2, ?, ?)').run('dev:cat@example.com', 'level:1', 9, 'y')).toThrow();
   });
 });
+
+describe('0003: the game is Waddle now', () => {
+  it('renames the tables and their indexes, keeping every row', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(sql('0001_floes_leaderboards.sql'));
+    db.exec(sql('0002_floes_super_penguin_times.sql'));
+    db.prepare('insert into floes_progress (user_id, solved, reached_at) values (?, ?, ?)').run('dev:ann@example.com', 41, '2026-12-13T10:00:00Z');
+    db.prepare('insert into floes_times (user_id, round, super, seconds, solved_at) values (?, ?, ?, ?, ?)').run('dev:ann@example.com', 'level:1', 1, 30, '2026-12-13T10:00:00Z');
+    db.exec(sql('0003_rename_floes_to_waddle.sql'));
+    expect(db.prepare('select user_id, solved, reached_at from waddle_progress').all()).toEqual([{ user_id: 'dev:ann@example.com', solved: 41, reached_at: '2026-12-13T10:00:00Z' }]);
+    expect(db.prepare('select user_id, round, super, seconds, solved_at from waddle_times').all()).toEqual([
+      { user_id: 'dev:ann@example.com', round: 'level:1', super: 1, seconds: 30, solved_at: '2026-12-13T10:00:00Z' },
+    ]);
+    const objects = db.prepare("select type, name from sqlite_master where name not like 'sqlite_%' order by name").all();
+    expect(objects).toEqual([
+      { type: 'table', name: 'waddle_progress' },
+      { type: 'index', name: 'waddle_progress_rank' },
+      { type: 'table', name: 'waddle_times' },
+      { type: 'index', name: 'waddle_times_rank' },
+    ]);
+    // The rules came along: still one time per person, round and kind of run.
+    expect(() => db.prepare('insert into waddle_times (user_id, round, super, seconds, solved_at) values (?, ?, 1, ?, ?)').run('dev:ann@example.com', 'level:1', 9, 'y')).toThrow();
+  });
+});

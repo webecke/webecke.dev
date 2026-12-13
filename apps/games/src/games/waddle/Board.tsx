@@ -1,13 +1,13 @@
 /**
  * The board. Tap a square to mark it (×), tap again to clear it, or double-tap for a
- * penguin (`tapSquare` in shared/floes.ts has the timing). Hold a square for a second to
+ * penguin (`tapSquare` in shared/waddle.ts has the timing). Hold a square for a second to
  * put a question mark on it (a note that means nothing to the rules); tap it to clear
  * it. Drag across squares to mark them all, or start on a mark and drag to rub marks
  * out. Drags never change penguins or question marks.
  */
 import { cn } from '@webecke/ui';
 import { useEffect, useId, useRef, type KeyboardEvent, type PointerEvent } from 'react';
-import { EMPTY, HOLD_MS, MARK, PENGUIN, QUESTION, holdSquare, tapSquare, type Puzzle, type Square, type Tap } from '../../../shared/floes';
+import { EMPTY, HOLD_MS, MARK, PENGUIN, QUESTION, holdSquare, tapSquare, type Puzzle, type Square, type Tap } from '../../../shared/waddle';
 import { asSwitch, startTap, takeTick, tapThroughWanted } from './haptics';
 import { Mark, Penguin } from './Penguin';
 import { slab } from './slab';

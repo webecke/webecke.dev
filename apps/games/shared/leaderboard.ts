@@ -1,5 +1,5 @@
 /**
- * Floes' leaderboards: what the page sends and gets back, and the checks both sides use.
+ * Waddle's leaderboards: what the page sends and gets back, and the checks both sides use.
  *
  * Boards: "furthest" (highest level solved), "level:<n>" and "daily:<yyyy-mm-dd>"
  * (fastest times). Only 3-lives rounds without a hint go on the time boards, however many

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY, MARK, PENGUIN, emptyBoard, feelFor } from '../shared/floes';
+import { EMPTY, MARK, PENGUIN, emptyBoard, feelFor } from '../shared/waddle';
 
 describe('what a change feels like', () => {
   const before = emptyBoard(5);

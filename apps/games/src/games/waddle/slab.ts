@@ -1,5 +1,5 @@
 /**
- * One square's ice on a Floes board (see `.slab` in styles.css). The ice stops short on
+ * One square's ice on a Waddle board (see `.slab` in styles.css). The ice stops short on
  * each side where the next square is another floe or the board's edge, so water shows
  * between floes; corners round off where two such sides meet. Within a floe, squares
  * join with a faint seam. The style places the square in the board-wide sheen.
