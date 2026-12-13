@@ -37,7 +37,8 @@ export function CouchBar({
   const asking = (c: CouchSummary) => (c.id === couch?.id ? couch.requests.length : c.requests);
   const waiting = couches.reduce((n, c) => n + asking(c), 0);
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-start gap-2">
+      {/* items-start: the buttons line up with the couch picker, not with it plus the sync line. */}
       <div className="min-w-0 flex-1">
         {couches.length > 1 ? (
           <NativeSelect aria-label="Couch" value={couch?.id ?? ''} onChange={(e) => onPick(e.target.value)} className="font-heading w-full max-w-full truncate text-lg font-bold sm:w-auto">
@@ -85,7 +86,7 @@ export function CouchBar({
         )}
         {people.length > 1 ? (
           <span className="flex -space-x-2">
-            {people.slice(0, 3).map((m) => (
+            {people.slice(0, 2).map((m) => (
               <Avatar key={m.userId} name={m.name} src={m.picture} className="ring-card size-7 ring-2" />
             ))}
           </span>

@@ -21,14 +21,16 @@ function readSeen(): Set<string> {
 
 export function useFoundCouches(actions: Actions, toast: (m: string) => void) {
   const [couches, setCouches] = useState<FoundCouch[] | null>(null);
+  const [inGroups, setInGroups] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [seen, setSeen] = useState(readSeen);
 
   const load = useCallback(async () => {
     try {
-      const r = await api<{ couches: FoundCouch[] }>('/api/discover');
+      const r = await api<{ couches: FoundCouch[]; inGroups: boolean }>('/api/discover');
       setCouches(r.couches);
+      setInGroups(r.inGroups);
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -91,7 +93,7 @@ export function useFoundCouches(actions: Actions, toast: (m: string) => void) {
     }
   }, [couches]);
 
-  return { couches, error, busy, join, takeBack, reload: load, unseen, markSeen };
+  return { couches, inGroups, error, busy, join, takeBack, reload: load, unseen, markSeen };
 }
 
 export type FoundCouches = ReturnType<typeof useFoundCouches>;

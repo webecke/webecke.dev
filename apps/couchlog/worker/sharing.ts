@@ -32,10 +32,13 @@ export function saveGroupsStatements(db: D1Database, user: WebeckeUser): D1Prepa
 const FINDABLE = `c.visibility in ('invite', 'open')
   and exists (select 1 from person_groups g where g.user_id = c.owner_id and g.group_name in (select value from json_each(?)))`;
 
-/** GET /api/discover: couches the person could join or ask to join, but isn't on. */
+/**
+ * GET /api/discover: couches the person could join or ask to join, but isn't on.
+ * `inGroups` says whether they're in any group at all, so the page can say why it's empty.
+ */
 export async function findCouches({ db, user }: Ctx): Promise<Response> {
   const groups = groupsJson(user);
-  if (groups === '[]') return json({ couches: [] });
+  if (groups === '[]') return json({ couches: [], inGroups: false });
   const { results } = await db
     .prepare(
       `select c.id, c.name, c.visibility, c.owner_id as ownerId,
@@ -48,7 +51,7 @@ export async function findCouches({ db, user }: Ctx): Promise<Response> {
     )
     .bind(user.id, groups, user.id)
     .all<Omit<FoundCouch, 'requested'> & { requested: number }>();
-  return json({ couches: results.map((r) => ({ ...r, requested: !!r.requested }) satisfies FoundCouch) });
+  return json({ couches: results.map((r) => ({ ...r, requested: !!r.requested }) satisfies FoundCouch), inGroups: true });
 }
 
 async function couchCount(db: D1Database, userId: string): Promise<number> {
