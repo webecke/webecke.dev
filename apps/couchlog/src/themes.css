@@ -101,6 +101,34 @@
 :root[data-theme="slick"] [data-slot="button"] {
   border-radius: 999px;
 }
+/* The poster shelf (src/components/PosterShelf.tsx), which only Slick shows. */
+:root[data-theme="slick"] .cl-shelf {
+  scrollbar-width: none;
+  scroll-padding-inline: 1rem;
+}
+:root[data-theme="slick"] .cl-shelf::-webkit-scrollbar {
+  display: none;
+}
+:root[data-theme="slick"] .cl-shelf-poster {
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.06) inset,
+    0 10px 24px -14px rgb(15 15 20 / 0.55);
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
+}
+/* Shows without a poster: their letter on a wash of the show's color. */
+:root[data-theme="slick"] .cl-shelf-poster > span[aria-hidden]:first-child {
+  background: linear-gradient(160deg, color-mix(in oklab, var(--tile) 45%, var(--muted)), var(--muted) 75%);
+  color: var(--foreground);
+}
+:root[data-theme="slick"] .cl-shelf-poster.is-on {
+  box-shadow:
+    0 0 0 2px var(--background),
+    0 0 0 4px var(--tile),
+    0 14px 28px -14px var(--tile);
+  transform: translateY(-2px);
+}
 :root[data-theme="slick"] .cl-tabs > button {
   border-width: 1px;
 }
@@ -538,5 +566,8 @@
 @media (prefers-reduced-motion: reduce) {
   :root[data-theme] .cl-tile.next-up {
     animation: none;
+  }
+  :root[data-theme="slick"] .cl-shelf-poster {
+    transition: none;
   }
 }

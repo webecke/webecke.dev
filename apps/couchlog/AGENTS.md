@@ -50,6 +50,10 @@ Watch Plan to finish by a date or at a pace.
   `src/lib/theme.ts`; `public/theme-boot.js` applies the saved one before the first
   paint and must list the same themes (a test checks). Classic is plain `styles.css`:
   never put Classic rules in `themes.css`. Give new cards the `cl-card` class.
+  Slick also swaps the show tabs for a poster shelf (`src/components/PosterShelf.tsx`,
+  chosen in `App.tsx`): each show's poster with its percentage, a progress bar and
+  what's next, the show being watched now first; it scrolls on phones and is a grid
+  wider up. The other themes keep the tabs.
 - **Moving from the first Couch Log.** "Bring over a backup" (under Add a show) takes
   the old artifact's `shows` data and puts each show on the open couch with its progress
   and plan (`POST /api/couches/<id>/import`).

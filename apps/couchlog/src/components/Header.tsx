@@ -3,12 +3,11 @@ import { useUser } from '@webecke/sdk/react';
 import { Avatar, Button } from '@webecke/ui';
 import { LogOut, Settings } from 'lucide-react';
 import { useState } from 'react';
-import { useTheme } from '../lib/useTheme';
+import type { ThemeId } from '../lib/theme';
 import { SettingsDialog } from './Settings';
 
-export function Header({ appName }: { appName: string }) {
+export function Header({ appName, theme, onTheme }: { appName: string; theme: ThemeId; onTheme: (id: ThemeId) => void }) {
   const { user, logout } = useUser();
-  const [theme, setTheme] = useTheme();
   const [settings, setSettings] = useState(false);
   return (
     <>
@@ -37,7 +36,7 @@ export function Header({ appName }: { appName: string }) {
           </div>
         </div>
       </header>
-      <SettingsDialog open={settings} onClose={() => setSettings(false)} theme={theme} onTheme={setTheme} />
+      <SettingsDialog open={settings} onClose={() => setSettings(false)} theme={theme} onTheme={onTheme} />
     </>
   );
 }
