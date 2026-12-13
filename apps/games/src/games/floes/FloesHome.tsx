@@ -1,10 +1,11 @@
 /** Floes' front page: carry on, today's puzzle, how to play, and every level you've reached. */
 import { Button, Card, CardContent, CardHeader, CardTitle, Container, cn } from '@webecke/ui';
-import { CalendarDays, Check, Play, Trophy } from 'lucide-react';
+import { CalendarDays, Check, Play } from 'lucide-react';
 import { useUser } from '@webecke/sdk/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '../../api';
 import { Link, navigate } from '../../router';
+import { FurthestLeaderBird } from './LeaderboardPage';
 import { dailyRound, levelRound } from './levels';
 import { Mark, Penguin } from './Penguin';
 import { Scene } from './Scene';
@@ -15,6 +16,9 @@ import { clock, loadGame, loadHaptics, loadMode, loadProgress, loadSuperPenguin,
 export function FloesHome() {
   const [progress, setProgress] = useState(loadProgress);
   const { user } = useUser();
+  // Set once this phone's progress has reached the account, so the furthest leader bird
+  // shows it.
+  const [synced, setSynced] = useState(false);
 
   // Signed in: share this phone's progress with the account, and pick up any made on
   // another phone. Only how far you've got; times go up as you solve.
@@ -22,7 +26,8 @@ export function FloesHome() {
     if (!user) return;
     api<{ solved: number }>('/api/floes/progress', { method: 'POST', body: JSON.stringify({ solved: loadProgress().level - 1 }) })
       .then(({ solved }) => setProgress(mergeSolved(solved)))
-      .catch(() => {}); // Offline: this phone's progress is enough for now.
+      .catch(() => {}) // Offline: this phone's progress is enough for now.
+      .finally(() => setSynced(true));
   }, [user]);
   const daily = dailyRound();
   const dailyBest = progress.best[daily.key];
@@ -67,9 +72,7 @@ export function FloesHome() {
           Today’s puzzle{dailyBest !== undefined && ` · ${clock(dailyBest)}`}
         </Button>
       </div>
-      <Button variant="secondary" className="w-full" onClick={() => navigate('/floes/leaderboard')}>
-        <Trophy /> Leaderboards
-      </Button>
+      <FurthestLeaderBird key={String(synced)} />
 
       <div className="flex flex-col gap-2">
         <div className="bg-muted grid grid-cols-2 gap-1 rounded-lg p-1" role="group" aria-label="Mode">
@@ -83,13 +86,13 @@ export function FloesHome() {
         <p className="text-muted-foreground text-center text-sm">
           {mode === 'lives'
             ? 'Every penguin is checked as you place it. A wrong one costs a life; lose all three and the level starts over.'
-            : 'No lives: place penguins anywhere, and rule breaks show in red. Good for learning; it doesn’t go on the leaderboard.'}
+            : 'No lives: place penguins anywhere, and rule breaks show in red. Good for learning; it doesn’t go on the leader bird.'}
         </p>
         <label className="bg-muted flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2">
           <span className="flex min-w-0 flex-col">
             <span className="font-medium">Super penguin</span>
             <span className="text-muted-foreground text-sm">
-              Each penguin marks × on every square it rules out. Times don’t go on the leaderboard. Starts with your next round.
+              Each penguin marks × on every square it rules out. Its times go on the leader birds marked “super penguin”. Starts with your next round.
             </span>
           </span>
           <input

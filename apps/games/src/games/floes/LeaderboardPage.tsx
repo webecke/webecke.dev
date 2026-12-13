@@ -1,31 +1,34 @@
 /**
- * Floes' leaderboards: fastest on today's puzzle and on each level, and furthest level
- * reached. Signed-in people only; names and pictures come from usePeople(), as the
- * leaderboard stores account ids only.
+ * Floes' leader birds (its leaderboards): fastest on today's puzzle and on each level,
+ * and the highest level each person has beaten. Signed-in people only; names and
+ * pictures come from usePeople(), as the boards store account ids only.
  *
- *   /floes/leaderboard                  today's puzzle
- *   /floes/leaderboard/daily/<day>      another day's puzzle
- *   /floes/leaderboard/level/<n>        level n
- *   /floes/leaderboard/furthest         furthest level
+ * Time boards show every run (each person's fastest, with or without super penguin)
+ * or only runs without super penguin; the choice is kept on the phone.
+ *
+ *   /floes/leaderbird                  today's puzzle
+ *   /floes/leaderbird/daily/<day>      another day's puzzle
+ *   /floes/leaderbird/level/<n>        level n
+ *   /floes/leaderbird/furthest         furthest level
  */
 import { usePeople, useUser } from '@webecke/sdk/react';
 import { Avatar, Button, Container, NativeSelect, cn } from '@webecke/ui';
 import { ArrowLeft, LoaderCircle, Trophy } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Board, BoardEntry } from '../../../shared/leaderboard';
 import { api } from '../../api';
 import { Link, navigate } from '../../router';
 import { today } from './levels';
 import { Penguin } from './Penguin';
 import { Scene } from './Scene';
-import { clock, loadProgress } from './storage';
+import { clock, loadProgress, loadRuns, saveRuns, type Runs } from './storage';
 
 /** The page for a board: "furthest", "level:12" or "daily:2026-12-13". */
 export function boardPath(board: string): string {
-  if (board === 'furthest') return '/floes/leaderboard/furthest';
-  if (board.startsWith('level:')) return `/floes/leaderboard/level/${board.slice(6)}`;
+  if (board === 'furthest') return '/floes/leaderbird/furthest';
+  if (board.startsWith('level:')) return `/floes/leaderbird/level/${board.slice(6)}`;
   const day = board.slice(6);
-  return day === today() ? '/floes/leaderboard' : `/floes/leaderboard/daily/${day}`;
+  return day === today() ? '/floes/leaderbird' : `/floes/leaderbird/daily/${day}`;
 }
 
 const TABS = [
@@ -34,8 +37,21 @@ const TABS = [
   { id: 'furthest', label: 'Furthest' },
 ] as const;
 
+/** Every run, or only runs without super penguin: kept on the phone, for every time board. */
+function useRuns(): [Runs, (runs: Runs) => void] {
+  const [runs, setRuns] = useState<Runs>(loadRuns);
+  return [
+    runs,
+    (next) => {
+      setRuns(next);
+      saveRuns(next);
+    },
+  ];
+}
+
 export function LeaderboardPage({ board }: { board: string }) {
   const { user, loading, login } = useUser();
+  const [runs, setRuns] = useRuns();
   const tab = board === 'furthest' ? 'furthest' : board.startsWith('level:') ? 'level' : 'today';
   const reached = useMemo(() => loadProgress().level, []);
   const level = board.startsWith('level:') ? Number(board.slice(6)) : null;
@@ -43,8 +59,7 @@ export function LeaderboardPage({ board }: { board: string }) {
   const levels = Array.from({ length: Math.max(reached, level ?? 1) }, (_, i) => i + 1);
   const lastSolved = Math.max(1, reached - 1);
 
-  const tabPath = { today: '/floes/leaderboard', level: `/floes/leaderboard/level/${lastSolved}`, furthest: '/floes/leaderboard/furthest' };
-  const heading = tab === 'furthest' ? 'Who’s got the furthest' : tab === 'level' ? `Fastest on level ${level}` : board === `daily:${today()}` ? 'Fastest on today’s puzzle' : `Fastest on ${board.slice(6)}`;
+  const tabPath = { today: '/floes/leaderbird', level: `/floes/leaderbird/level/${lastSolved}`, furthest: '/floes/leaderbird/furthest' };
 
   return (
     <Container className="flex flex-1 flex-col gap-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-8">
@@ -52,11 +67,11 @@ export function LeaderboardPage({ board }: { board: string }) {
         <Button variant="ghost" size="icon" aria-label="Back to Floes" onClick={() => navigate('/floes')}>
           <ArrowLeft />
         </Button>
-        <h2 className="flex-1 text-2xl font-bold">Leaderboards</h2>
+        <h2 className="flex-1 text-2xl font-bold">Leader birds</h2>
         <Trophy className="size-6 text-[#f59e0b]" aria-hidden />
       </div>
 
-      <nav className="bg-muted grid grid-cols-3 gap-1 rounded-lg p-1" aria-label="Leaderboards">
+      <nav className="bg-muted grid grid-cols-3 gap-1 rounded-lg p-1" aria-label="Leader birds">
         {TABS.map((t) => (
           <Link
             key={t.id}
@@ -75,7 +90,7 @@ export function LeaderboardPage({ board }: { board: string }) {
       {tab === 'level' && (
         <label className="flex items-center gap-3">
           <span className="font-medium">Level</span>
-          <NativeSelect className="flex-1" value={level ?? 1} onChange={(e) => navigate(`/floes/leaderboard/level/${e.target.value}`, true)}>
+          <NativeSelect className="flex-1" value={level ?? 1} onChange={(e) => navigate(`/floes/leaderbird/level/${e.target.value}`, true)}>
             {levels.map((n) => (
               <option key={n} value={n}>
                 Level {n}
@@ -86,64 +101,105 @@ export function LeaderboardPage({ board }: { board: string }) {
       )}
 
       <div className="flex flex-col gap-1">
-        <h3 className="text-lg font-bold">{heading}</h3>
+        <h3 className="text-lg font-bold">{heading(board)}</h3>
         <p className="text-muted-foreground text-sm">
-          {tab === 'furthest' ? 'The highest level each person has solved. A tie goes to whoever got there first.' : 'Best times with 3 lives, no hints and no super penguin. A tie goes to whoever set it first.'}
+          {tab === 'furthest'
+            ? 'The highest level each person has beaten. A tie goes to whoever got there first.'
+            : 'Best times with 3 lives and no hints. A tie goes to whoever set it first.'}
         </p>
       </div>
+      {tab !== 'furthest' && <RunsSwitch runs={runs} onChange={setRuns} />}
 
       {loading ? (
         <Spinner />
       ) : !user ? (
         <div className="flex flex-col items-center gap-4 text-center">
           <Scene className="h-40 w-full" />
-          <p>Sign in to see who’s fastest, and to get on the leaderboards yourself.</p>
+          <p>Sign in to see who’s fastest and furthest, and to get on the leader birds yourself.</p>
           <Button onClick={() => login()}>
             <Trophy /> Sign in
           </Button>
         </div>
       ) : (
-        <BoardList key={board} board={board} />
+        <BoardList key={`${board}:${runs}`} board={board} withoutSuper={tab !== 'furthest' && runs === 'without-super'} />
       )}
     </Container>
   );
 }
 
-/** Under a round's board: who's fastest on it, and where you are. */
-export function RoundLeaderboard({ board }: { board: string }) {
-  const { user, loading, login } = useUser();
-  const heading = board.startsWith('level:') ? `Fastest on level ${board.slice(6)}` : board === `daily:${today()}` ? 'Fastest on today’s puzzle' : `Fastest on ${board.slice(6)}`;
+function heading(board: string): string {
+  if (board === 'furthest') return 'Who’s got the furthest';
+  if (board.startsWith('level:')) return `Fastest on level ${board.slice(6)}`;
+  return board === `daily:${today()}` ? 'Fastest on today’s puzzle' : `Fastest on ${board.slice(6)}`;
+}
+
+function RunsSwitch({ runs, onChange }: { runs: Runs; onChange: (runs: Runs) => void }) {
   return (
-    <section className="flex w-full max-w-md flex-col gap-3 pt-2" aria-label="Leaderboard">
+    <div className="bg-muted grid grid-cols-2 gap-1 rounded-lg p-1" role="group" aria-label="Which runs">
+      <Button variant={runs === 'all' ? 'default' : 'ghost'} aria-pressed={runs === 'all'} onClick={() => onChange('all')}>
+        All runs
+      </Button>
+      <Button variant={runs === 'without-super' ? 'default' : 'ghost'} aria-pressed={runs === 'without-super'} onClick={() => onChange('without-super')}>
+        No super penguin
+      </Button>
+    </div>
+  );
+}
+
+/** A leader bird inside another page: under a round's board, or on Floes' page. */
+function Section({ board, children }: { board: string; children: ReactNode }) {
+  const { user, loading, login } = useUser();
+  return (
+    <section className="flex w-full flex-col gap-3" aria-label="Leader bird">
       <div className="flex items-center gap-2">
-        <Trophy className="size-5 text-[#f59e0b]" aria-hidden />
-        <h3 className="flex-1 text-lg font-bold">{heading}</h3>
-        <Link href={boardPath(board)} className="text-primary -my-2 flex min-h-11 items-center text-sm font-semibold underline-offset-4 hover:underline">
-          All boards
+        <Trophy className="size-5 shrink-0 text-[#f59e0b]" aria-hidden />
+        <h3 className="min-w-0 flex-1 text-lg font-bold">{heading(board)}</h3>
+        <Link href={boardPath(board)} className="text-primary -my-2 flex min-h-11 shrink-0 items-center text-sm font-semibold underline-offset-4 hover:underline">
+          All leader birds
         </Link>
       </div>
       {loading ? (
         <Spinner />
       ) : !user ? (
         <div className="bg-card shadow-card flex flex-col items-center gap-3 rounded-xl border p-4 text-center">
-          <p className="text-muted-foreground text-sm">Sign in to see who’s fastest, and to get on the leaderboard yourself.</p>
+          <p className="text-muted-foreground text-sm">Sign in to see the leader bird, and to get on it yourself.</p>
           <Button variant="outline" size="sm" onClick={() => login()}>
             <Trophy /> Sign in
           </Button>
         </div>
       ) : (
-        <BoardList board={board} />
+        children
       )}
     </section>
   );
 }
 
-function BoardList({ board }: { board: string }) {
+/** Under a round's board: who's fastest on it, and where you are. */
+export function RoundLeaderboard({ board }: { board: string }) {
+  const [runs, setRuns] = useRuns();
+  return (
+    <Section board={board}>
+      <RunsSwitch runs={runs} onChange={setRuns} />
+      <BoardList key={runs} board={board} withoutSuper={runs === 'without-super'} />
+    </Section>
+  );
+}
+
+/** On Floes' page: who's beaten the highest level. */
+export function FurthestLeaderBird() {
+  return (
+    <Section board="furthest">
+      <BoardList board="furthest" withoutSuper={false} />
+    </Section>
+  );
+}
+
+function BoardList({ board, withoutSuper }: { board: string; withoutSuper: boolean }) {
   const [data, setData] = useState<Board | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    api<Board>(`/api/floes/boards/${encodeURIComponent(board)}`).then(setData, (e: Error) => setError(e.message));
-  }, [board]);
+    api<Board>(`/api/floes/boards/${encodeURIComponent(board)}${withoutSuper ? '?without=super' : ''}`).then(setData, (e: Error) => setError(e.message));
+  }, [board, withoutSuper]);
 
   const rows = data ? [...data.entries, ...(data.me && !data.entries.some((e) => e.userId === data.me!.userId) ? [data.me] : [])] : [];
   const { people } = usePeople(rows.map((r) => r.userId));
@@ -154,7 +210,13 @@ function BoardList({ board }: { board: string }) {
     return (
       <div className="text-muted-foreground flex flex-col items-center gap-2 py-8 text-center">
         <Penguin className="size-16" />
-        <p>{board === 'furthest' ? 'Nobody’s solved a level yet.' : 'Nobody’s on this one yet. Solve it with 3 lives, no hints and no super penguin to be first.'}</p>
+        <p>
+          {board === 'furthest'
+            ? 'Nobody’s beaten a level yet.'
+            : withoutSuper
+              ? 'Nobody’s on this one yet. Solve it with 3 lives, no hints and no super penguin to be first.'
+              : 'Nobody’s on this one yet. Solve it with 3 lives and no hints to be first.'}
+        </p>
       </div>
     );
   }
@@ -169,7 +231,7 @@ function BoardList({ board }: { board: string }) {
           picture={people[row.userId]?.picture}
           me={row.userId === data.me?.userId}
           gap={i === data.entries.length && i > 0}
-          value={furthest ? `Level ${row.value}` : clock(row.value)}
+          value={furthest ? `Beat level ${row.value}` : clock(row.value)}
         />
       ))}
     </ol>
@@ -186,9 +248,12 @@ function Row({ row, name, picture, me, gap, value }: { row: BoardEntry; name: st
         <Avatar name={name} src={picture} className="size-9" />
         <span className="min-w-0 flex-1 truncate font-medium">
           {name}
-          {me && <span className="text-muted-foreground font-normal"> (you)</span>}
+          {me && <span className="opacity-70 font-normal"> (you)</span>}
         </span>
-        <span className="font-semibold tabular-nums">{value}</span>
+        <span className="flex shrink-0 flex-col items-end leading-tight">
+          <span className="font-semibold tabular-nums">{value}</span>
+          {row.superPenguin && <span className="text-xs font-medium opacity-70">super penguin</span>}
+        </span>
       </div>
     </li>
   );

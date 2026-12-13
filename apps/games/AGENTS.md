@@ -21,10 +21,13 @@ on Floes' page) has no lives and shows rule breaks in red instead.
 out: its row, column, floe and the squares around it. A round keeps its mode and super
 penguin setting until it's over.
 
-Floes has **leaderboards** for anyone signed in: fastest on each level, fastest on
-each day's puzzle, and furthest level reached. Each round's board shows under the game.
-Only 3-lives rounds without a hint or super penguin get a time on them (Hint warns
-first); every solved level counts toward furthest. Times come from the phone's clock.
+Floes has **leaderboards**, called **leader birds** on the page, for anyone signed in:
+fastest on each level, fastest on each day's puzzle, and the highest level each person
+has beaten. Floes' page shows the furthest one; each round's shows under the game. Only
+3-lives rounds without a hint get a time (Hint warns first); every solved level counts
+toward furthest. Super penguin times count too, kept apart: a time board shows every
+run, with super penguin times marked, or only runs without it. Times come from the
+phone's clock.
 
 ## Run it
 
@@ -49,7 +52,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect |
 | `worker/index.ts` | The Worker: `/api/*` to `worker/api.ts`, the page for the rest, with security headers |
-| `worker/api.ts` | Floes' leaderboard API under `/api/floes/` |
+| `worker/api.ts` | Floes' leaderboard API under `/api/floes/` (`?without=super` leaves out super penguin runs) |
 | `shared/floes.ts` | Floes' rules, solver, puzzle maker, hints, lives and super penguin (no React) |
 | `shared/leaderboard.ts` | Floes' boards: what's a valid round and time, and what counts |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
@@ -120,7 +123,7 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   (keys start `games:<game>:v1:`), so anyone can play without signing in.
 - Floes' leaderboards live in this app's database (`env.DB`, `webecke-app-games`):
   `floes_progress` (each person's highest level solved) and `floes_times` (each person's
-  best time per round). Rows are keyed by `user.id`, never email, and hold no names:
+  best time per round, one with super penguin and one without). Rows are keyed by `user.id`, never email, and hold no names:
   the page looks names up with `usePeople()`. Only signed-in people can read or write
   them. Signing in shares the phone's progress with the account (`/api/floes/progress`),
   and a solve made signed out goes up once you sign in.

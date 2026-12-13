@@ -1,0 +1,26 @@
+/// <reference types="node" />
+// The database migrations, run in order on SQLite as D1 would.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { describe, expect, it } from 'vitest';
+
+const sql = (name: string) => readFileSync(join(import.meta.dirname, '..', 'migrations', name), 'utf8');
+
+describe('0002: super penguin times', () => {
+  it('keeps every time already there, as a run without super penguin', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(sql('0001_floes_leaderboards.sql'));
+    db.prepare('insert into floes_times (user_id, round, seconds, solved_at) values (?, ?, ?, ?)').run('dev:ann@example.com', 'level:1', 30, '2026-12-13T10:00:00Z');
+    db.prepare('insert into floes_times (user_id, round, seconds, solved_at) values (?, ?, ?, ?)').run('dev:ben@example.com', 'daily:2026-12-13', 99, '2026-12-13T11:00:00Z');
+    db.exec(sql('0002_floes_super_penguin_times.sql'));
+    expect(db.prepare('select user_id, round, super, seconds, solved_at from floes_times order by user_id').all()).toEqual([
+      { user_id: 'dev:ann@example.com', round: 'level:1', super: 0, seconds: 30, solved_at: '2026-12-13T10:00:00Z' },
+      { user_id: 'dev:ben@example.com', round: 'daily:2026-12-13', super: 0, seconds: 99, solved_at: '2026-12-13T11:00:00Z' },
+    ]);
+    // One time with and one without super penguin per person and round, no more.
+    db.prepare('insert into floes_times (user_id, round, super, seconds, solved_at) values (?, ?, 1, ?, ?)').run('dev:ann@example.com', 'level:1', 10, 'x');
+    expect(() => db.prepare('insert into floes_times (user_id, round, super, seconds, solved_at) values (?, ?, 1, ?, ?)').run('dev:ann@example.com', 'level:1', 9, 'y')).toThrow();
+    expect(() => db.prepare('insert into floes_times (user_id, round, super, seconds, solved_at) values (?, ?, 2, ?, ?)').run('dev:cat@example.com', 'level:1', 9, 'y')).toThrow();
+  });
+});

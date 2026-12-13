@@ -4,10 +4,11 @@
  *
  * Pages:  /  the list of games
  *         /floes  Floes' levels;  /floes/<n>  level n;  /floes/today  today's puzzle
- *         /floes/leaderboard…  Floes' leaderboards (see LeaderboardPage.tsx)
+ *         /floes/leaderbird…   Floes' leader birds, its leaderboards (see LeaderboardPage.tsx;
+ *                              the old /floes/leaderboard… paths still work)
  */
 import { ButtonLink, Container } from '@webecke/ui';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import appJson from '../app.json';
 import { Header } from './components/Header';
 import { FloesHome } from './games/floes/FloesHome';
@@ -16,7 +17,7 @@ import { LeaderboardPage } from './games/floes/LeaderboardPage';
 import { dailyRound, levelRound, today } from './games/floes/levels';
 import { loadProgress } from './games/floes/storage';
 import { Hub } from './Hub';
-import { Link, usePath } from './router';
+import { Link, navigate, usePath } from './router';
 
 export function App() {
   const path = usePath().replace(/\/+$/, '') || '/';
@@ -28,13 +29,18 @@ export function App() {
   );
 }
 
-function Page({ path }: { path: string }) {
+function Page({ path: asked }: { path: string }) {
+  // The leader birds were "leaderboards" at first; old links still land on them.
+  const path = asked.replace(/^\/floes\/leaderboard(?=\/|$)/, '/floes/leaderbird');
+  useEffect(() => {
+    if (path !== asked) navigate(path, true);
+  }, [path, asked]);
   if (path === '/') return <Hub />;
   if (path === '/floes') return <FloesHome />;
   if (path === '/floes/today') return <DailyFloes />;
-  if (path === '/floes/leaderboard') return <LeaderboardPage board={`daily:${today()}`} />;
-  if (path === '/floes/leaderboard/furthest') return <LeaderboardPage board="furthest" />;
-  const board = path.match(/^\/floes\/leaderboard\/(level\/[1-9]\d{0,4}|daily\/\d{4}-\d{2}-\d{2})$/);
+  if (path === '/floes/leaderbird') return <LeaderboardPage board={`daily:${today()}`} />;
+  if (path === '/floes/leaderbird/furthest') return <LeaderboardPage board="furthest" />;
+  const board = path.match(/^\/floes\/leaderbird\/(level\/[1-9]\d{0,4}|daily\/\d{4}-\d{2}-\d{2})$/);
   if (board) return <LeaderboardPage board={board[1]!.replace('/', ':')} />;
   const level = path.match(/^\/floes\/([1-9]\d{0,4})$/);
   if (level) return <LevelFloes level={Number(level[1])} />;

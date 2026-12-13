@@ -49,6 +49,17 @@ export function saveSuperPenguin(on: boolean) {
   write('super', on);
 }
 
+/** Which runs the time leader birds show: every run, or only runs without super penguin. */
+export type Runs = 'all' | 'without-super';
+
+export function loadRuns(): Runs {
+  return read<Runs>('runs') === 'without-super' ? 'without-super' : 'all';
+}
+
+export function saveRuns(runs: Runs) {
+  write('runs', runs);
+}
+
 /** Vibration (a little buzz as you play, on phones that can): on unless you've turned it off. */
 export function loadHaptics(): boolean {
   return read<boolean>('haptics') !== false;
