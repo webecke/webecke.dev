@@ -1,5 +1,5 @@
 /**
- * One round of Waddle: the board, the clock, lives, undo, clear and hints. The board,
+ * One round of Waddles: the board, the clock, lives, undo, clear and hints. The board,
  * clock and lives are saved as you go, so you can leave and come back, until the browser
  * closes or you've been away an hour (see loadGame). A fresh round gets a new look: the
  * board turned or flipped and the floes recolored (view.ts), the same puzzle underneath.
@@ -8,7 +8,7 @@
  * slips off, the square gets a ×, and it costs one of three lives. Run out and the
  * level starts over. Relaxed mode has no lives; rule breaks show in red instead.
  *
- * Super penguin (a switch on Waddle's page) marks × on every square a new penguin rules
+ * Super penguin (a switch on Waddles' page) marks × on every square a new penguin rules
  * out. It's on for every level, rounds already started included, until it's turned off;
  * a round it was on for at any point goes to the leader bird as a super penguin run.
  *
@@ -50,7 +50,7 @@ export function WaddlePlay({ round }: { round: Round }) {
   const puzzle = useMemo(() => turnPuzzle(puzzleFor(round), view.turn), [round, view.turn]);
   // An unfinished round keeps the mode it started in; anything else uses today's choice.
   const [mode, setMode] = useState<Mode>(saved && !saved.done ? saved.mode : loadMode());
-  // Super penguin follows the switch on Waddle's page, on every level (one already started
+  // Super penguin follows the switch on Waddles' page, on every level (one already started
   // too), until it's turned off there.
   const [superOn, setSuperOn] = useState(loadSuperPenguin);
   // Whether this round is a super penguin run, for the leader bird: on at any point in it.
@@ -259,7 +259,7 @@ export function WaddlePlay({ round }: { round: Round }) {
   return (
     <Container className="flex flex-1 flex-col items-center gap-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-8">
       <div className="flex w-full max-w-md items-center gap-2">
-        <Button variant="ghost" size="icon" aria-label="Back to Waddle" onClick={() => navigate('/waddle')}>
+        <Button variant="ghost" size="icon" aria-label="Back to Waddles" onClick={() => navigate('/waddles')}>
           <ArrowLeft />
         </Button>
         <div className="min-w-0 flex-1">
@@ -297,13 +297,13 @@ export function WaddlePlay({ round }: { round: Round }) {
             <RotateCcw /> {out ? 'Try again' : 'Play again'}
           </Button>
           {out ? (
-            <Button variant="outline" onClick={() => navigate('/waddle')}>
+            <Button variant="outline" onClick={() => navigate('/waddles')}>
               All levels
             </Button>
           ) : next ? (
-            <Button onClick={() => navigate(`/waddle/${next.level}`)}>Next level</Button>
+            <Button onClick={() => navigate(`/waddles/${next.level}`)}>Next level</Button>
           ) : (
-            <Button onClick={() => navigate('/waddle')}>More puzzles</Button>
+            <Button onClick={() => navigate('/waddles')}>More puzzles</Button>
           )}
         </div>
       ) : (
@@ -359,7 +359,7 @@ export function WaddlePlay({ round }: { round: Round }) {
             <Button variant="outline" onClick={() => setWon(false)}>
               Look at it
             </Button>
-            {next ? <Button onClick={() => navigate(`/waddle/${next.level}`)}>Next level</Button> : <Button onClick={() => navigate('/waddle')}>Done</Button>}
+            {next ? <Button onClick={() => navigate(`/waddles/${next.level}`)}>Next level</Button> : <Button onClick={() => navigate('/waddles')}>Done</Button>}
           </>
         }
       >
@@ -376,7 +376,7 @@ export function WaddlePlay({ round }: { round: Round }) {
         description="Three penguins slipped into the sea. Have another go: it’s the same board."
         footer={
           <>
-            <Button variant="outline" onClick={() => navigate('/waddle')}>
+            <Button variant="outline" onClick={() => navigate('/waddles')}>
               All levels
             </Button>
             <Button onClick={playAgain}>

@@ -1,15 +1,15 @@
 /**
- * Waddle's leader birds (its leaderboards): fastest on today's puzzle and on each level,
+ * Waddles' leader birds (its leaderboards): fastest on today's puzzle and on each level,
  * and the highest level each person has beaten. Signed-in people only; names and
  * pictures come from usePeople(), as the boards store account ids only.
  *
  * Time boards show every run (each person's fastest, with or without super penguin)
  * or only runs without super penguin; the choice is kept on the phone.
  *
- *   /waddle/leaderbird                  today's puzzle
- *   /waddle/leaderbird/daily/<day>      another day's puzzle
- *   /waddle/leaderbird/level/<n>        level n
- *   /waddle/leaderbird/furthest         furthest level
+ *   /waddles/leaderbird                 today's puzzle
+ *   /waddles/leaderbird/daily/<day>     another day's puzzle
+ *   /waddles/leaderbird/level/<n>       level n
+ *   /waddles/leaderbird/furthest        furthest level
  */
 import { usePeople, useUser } from '@webecke/sdk/react';
 import { Avatar, Button, Container, NativeSelect, cn } from '@webecke/ui';
@@ -26,10 +26,10 @@ import { sendUnsent } from './sync';
 
 /** The page for a board: "furthest", "level:12" or "daily:2026-12-13". */
 export function boardPath(board: string): string {
-  if (board === 'furthest') return '/waddle/leaderbird/furthest';
-  if (board.startsWith('level:')) return `/waddle/leaderbird/level/${board.slice(6)}`;
+  if (board === 'furthest') return '/waddles/leaderbird/furthest';
+  if (board.startsWith('level:')) return `/waddles/leaderbird/level/${board.slice(6)}`;
   const day = board.slice(6);
-  return day === today() ? '/waddle/leaderbird' : `/waddle/leaderbird/daily/${day}`;
+  return day === today() ? '/waddles/leaderbird' : `/waddles/leaderbird/daily/${day}`;
 }
 
 const TABS = [
@@ -61,12 +61,12 @@ export function LeaderboardPage({ board }: { board: string }) {
   const levels = Array.from({ length: Math.max(reached, level ?? 1) }, (_, i) => i + 1);
   const lastSolved = Math.max(1, reached - 1);
 
-  const tabPath = { today: '/waddle/leaderbird', level: `/waddle/leaderbird/level/${lastSolved}`, furthest: '/waddle/leaderbird/furthest' };
+  const tabPath = { today: '/waddles/leaderbird', level: `/waddles/leaderbird/level/${lastSolved}`, furthest: '/waddles/leaderbird/furthest' };
 
   return (
     <Container className="flex flex-1 flex-col gap-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-8">
       <div className="flex items-center gap-2">
-        <Button variant="ghost" size="icon" aria-label="Back to Waddle" onClick={() => navigate('/waddle')}>
+        <Button variant="ghost" size="icon" aria-label="Back to Waddles" onClick={() => navigate('/waddles')}>
           <ArrowLeft />
         </Button>
         <h2 className="flex-1 text-2xl font-bold">Leader birds</h2>
@@ -92,7 +92,7 @@ export function LeaderboardPage({ board }: { board: string }) {
       {tab === 'level' && (
         <label className="flex items-center gap-3">
           <span className="font-medium">Level</span>
-          <NativeSelect className="flex-1" value={level ?? 1} onChange={(e) => navigate(`/waddle/leaderbird/level/${e.target.value}`, true)}>
+          <NativeSelect className="flex-1" value={level ?? 1} onChange={(e) => navigate(`/waddles/leaderbird/level/${e.target.value}`, true)}>
             {levels.map((n) => (
               <option key={n} value={n}>
                 Level {n}
@@ -167,7 +167,7 @@ function RunsSwitch({ runs, onChange }: { runs: Runs; onChange: (runs: Runs) => 
   );
 }
 
-/** A leader bird inside another page: under a round's board, or on Waddle's page. */
+/** A leader bird inside another page: under a round's board, or on Waddles' page. */
 function Section({ board, children }: { board: string; children: ReactNode }) {
   const { user, loading, login } = useUser();
   return (
@@ -206,7 +206,7 @@ export function RoundLeaderboard({ board }: { board: string }) {
   );
 }
 
-/** On Waddle's page: who's beaten the highest level. */
+/** On Waddles' page: who's beaten the highest level. */
 export function FurthestLeaderBird() {
   return (
     <Section board="furthest">

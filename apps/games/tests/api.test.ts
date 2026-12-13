@@ -1,4 +1,4 @@
-// Waddle's leaderboard API, against a real SQLite database with migrations/ applied.
+// Waddles' leaderboard API, against a real SQLite database with migrations/ applied.
 import type { WebeckeUser } from '@webecke/sdk';
 import { describe, expect, it } from 'vitest';
 import { handleApi } from '../worker/api';

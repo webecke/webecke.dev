@@ -1,5 +1,5 @@
 /**
- * Waddle's leaderboard API (the page calls them "leader birds"), under /api/waddle/.
+ * Waddles' leaderboard API (the page calls them "leader birds"), under /api/waddle/.
  * Signed-in people only: rows are keyed by user.id, and the page looks names up itself
  * (usePeople), so no names or emails are stored here.
  *
