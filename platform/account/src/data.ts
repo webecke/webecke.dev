@@ -1,11 +1,19 @@
 /** D1 access for webecke.dev's own tables (Better Auth manages its own). */
 import type { AccessSubject } from '@webecke/sdk/access';
 import { avatarOf, isAvatar, type AvatarName } from './avatars';
+import { visibilityOf, type Visibility } from './people';
 
 export interface AccountUser {
   id: string;
   email: string;
+  /** The name everyone sees: the one they chose on "your apps", or else their Google name. */
   name: string;
+  /** Their name from Google. */
+  googleName: string;
+  /** The name they chose on "your apps", or null to use their Google name. */
+  displayName: string | null;
+  /** Whether people outside their groups can find them in apps (see src/people.ts). */
+  visibility: Visibility;
   image: string | null;
   isAdmin: boolean;
   /** Their goat: always one of AVATARS. */
@@ -22,10 +30,31 @@ export interface Subject extends AccessSubject {
 
 export async function loadUser(db: D1Database, userId: string): Promise<AccountUser | null> {
   const row = await db
-    .prepare('select "id", "email", "name", "image", "isAdmin", "avatar" from "user" where "id" = ?')
+    .prepare('select "id", "email", "name", "displayName", "visibility", "image", "isAdmin", "avatar" from "user" where "id" = ?')
     .bind(userId)
-    .first<{ id: string; email: string; name: string; image: string | null; isAdmin: number | null; avatar: unknown }>();
-  return row ? { ...row, isAdmin: row.isAdmin === 1, avatar: avatarOf(row.id, row.avatar) } : null;
+    .first<{
+      id: string;
+      email: string;
+      name: string | null;
+      displayName: string | null;
+      visibility: unknown;
+      image: string | null;
+      isAdmin: number | null;
+      avatar: unknown;
+    }>();
+  if (!row) return null;
+  const displayName = row.displayName || null;
+  return {
+    id: row.id,
+    email: row.email,
+    name: displayName ?? row.name ?? '',
+    googleName: row.name ?? '',
+    displayName,
+    visibility: visibilityOf(row.visibility),
+    image: row.image,
+    isAdmin: row.isAdmin === 1,
+    avatar: avatarOf(row.id, row.avatar),
+  };
 }
 
 /** Sets someone's goat. Only names on the AVATARS list are accepted; returns whether it was saved. */

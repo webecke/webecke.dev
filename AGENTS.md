@@ -109,6 +109,9 @@ breaks one:
   - Browser: use `useUser()` from `@webecke/sdk/react`.
   - Never read the `x-webecke-user` header or cookies, and never build a login.
   - See [packages/sdk/README.md](packages/sdk/README.md).
+- **Finding other people** (share-with pickers, "added by"): `usePeopleSearch()` and
+  `usePeople()` from `@webecke/sdk/react`. Store people's ids, never their names or
+  emails, and look names up when you show them. Never keep your own list of users.
 - **Spam on public forms:** list the form's paths in `humanCheck` in `app.json` and use
   `useHumanCheck()`; the gate checks with Cloudflare Turnstile. Never add Turnstile keys
   or your own check to an app.
@@ -193,7 +196,8 @@ every app and for Account. Changing it changes every app on the next deploy.
 - **Everyone's profile picture is a personality goat** (wizard, gardener, astronaut,
   and 17 more), in `platform/account/public/avatars/`.
   - Each person's goat is stored on their account: random at sign-up, and they can
-    switch it at `account.webecke.dev/picture` (`src/avatars.ts`).
+    switch it at `account.webecke.dev/picture` (`src/avatars.ts`). The name apps show
+    is theirs to pick too, with the small pencil next to their name on "Your apps".
   - Apps get it as `user.picture` and show it with `Avatar`; Google photos aren't used.
 
 ## Writing

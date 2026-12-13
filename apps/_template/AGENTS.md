@@ -83,6 +83,11 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   The deploy applies new ones before the new code goes live.
 - When the API answers 401, the person's sign-in ended: `src/api.ts` sends them to
   sign in again.
+- To find other people (to share something with, or to show who added what), use
+  `usePeopleSearch()` and `usePeople()` from `@webecke/sdk/react`. Store their `id`s,
+  never names or emails, and look names up when you show them; someone the lookup
+  leaves out shows as "Someone". Locally you get a few example people (see
+  `packages/sdk/README.md`).
 - A public form that takes writes from people who aren't signed in needs the spam
   check: list its paths in `humanCheck` in `app.json` and use `useHumanCheck()`
   (see `packages/sdk/README.md`).

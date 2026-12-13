@@ -4,6 +4,9 @@
  */
 import { avatarOf, type AvatarName } from './avatars';
 
+/** The name people chose on "your apps", or else their Google name: what everyone sees. */
+const SHOWN_NAME = `coalesce(nullif("displayName", ''), "name")`;
+
 /** Group names: lowercase, start with a letter, ≤ 32 chars. "public" means something else in app.json. */
 export const GROUP_NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;
 const RESERVED_GROUP_NAMES = new Set(['public']);
@@ -51,7 +54,7 @@ function toPerson(u: UserRow, groups: string[], grants: Person['grants']): Perso
 /** Everyone, with their groups and grants. Family-sized: no paging. */
 export async function listPeople(db: D1Database): Promise<Person[]> {
   const [users, memberships, grants] = await db.batch([
-    db.prepare('select "id", "email", "name", "isAdmin", "avatar", "createdAt" from "user" order by lower("name"), "email"'),
+    db.prepare(`select "id", "email", ${SHOWN_NAME} as "name", "isAdmin", "avatar", "createdAt" from "user" order by lower(${SHOWN_NAME}), "email"`),
     db.prepare('select "userId", "groupName" from "user_groups" order by "groupName"'),
     db.prepare('select "userId", "app", "role" from "grants" order by "app"'),
   ]);
@@ -68,7 +71,7 @@ export async function listPeople(db: D1Database): Promise<Person[]> {
 
 export async function getPerson(db: D1Database, id: string): Promise<Person | null> {
   const [users, memberships, grants] = await db.batch([
-    db.prepare('select "id", "email", "name", "isAdmin", "avatar", "createdAt" from "user" where "id" = ?').bind(id),
+    db.prepare(`select "id", "email", ${SHOWN_NAME} as "name", "isAdmin", "avatar", "createdAt" from "user" where "id" = ?`).bind(id),
     db.prepare('select "groupName" from "user_groups" where "userId" = ? order by "groupName"').bind(id),
     db.prepare('select "app", "role" from "grants" where "userId" = ? order by "app"').bind(id),
   ]);

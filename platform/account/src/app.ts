@@ -17,6 +17,7 @@ import {
   badSignInLinkPage,
   forbiddenPage,
   homePage,
+  type Saved,
   noAccessPage,
   notFoundPage,
   picturePage,
@@ -26,8 +27,9 @@ import {
   signInUnavailablePage,
   signOutConfirmPage,
 } from './pages';
+import { cleanDisplayName, findPeople as findVisiblePeople, isVisibility, parsePeopleRequest, saveProfile, type Visibility } from './people';
 import { findApp, type Registry } from './registry';
-import type { ExchangeResult } from './rpc-types';
+import type { ExchangeResult, FindPeopleResult } from './rpc-types';
 
 export const CODE_TTL_MS = 60_000;
 export const LOGOUT_TICKET_TTL_MS = 60_000;
@@ -41,6 +43,8 @@ export interface Deps {
   ctx?: Pick<ExecutionContext, 'waitUntil'>;
   /** Injected in tests. */
   auth?: Auth;
+  /** Injected in tests; defaults to env.PEOPLE_LIMIT. */
+  peopleLimit?: RateLimit;
   now?: () => number;
 }
 
@@ -223,8 +227,11 @@ async function home(r: Req): Promise<Response> {
     .filter((app) => canAccess(subject, app))
     .sort((a, b) => Number(isPublicApp(a)) - Number(isPublicApp(b)) || appName(a).localeCompare(appName(b)))
     .map((app) => ({ name: appName(app), url: appUrl(env, app.slug), isPublic: isPublicApp(app) }));
-  const pictureSaved = new URL(request.url).searchParams.get('picture') === 'saved';
-  return homePage({ user, apps, groups: subject.groups, pictureSaved, headers: { 'set-cookie': hintCookie(env, true) ?? '' } });
+  const q = new URL(request.url).searchParams;
+  const profileSaved = q.get('profile');
+  const saved: Saved | null =
+    q.get('picture') === 'saved' ? 'picture' : profileSaved === 'name' || profileSaved === 'visibility' ? profileSaved : null;
+  return homePage({ user, apps, groups: subject.groups, saved, headers: { 'set-cookie': hintCookie(env, true) ?? '' } });
 }
 
 /**
@@ -246,6 +253,34 @@ async function picture(r: Req): Promise<Response> {
     return badRequestPage('Pick one of the goats and try again.');
   }
   return redirect('/?picture=saved', [], 303);
+}
+
+/**
+ * POST /profile: saves the name apps show, or who can find you, from the pop-ups on
+ * "your apps" (each form sends only its own setting). Only from our own pages; then back
+ * to your apps, which says it's saved. Apps get a new name at the gate's next pass
+ * re-check; searches see changes straight away.
+ */
+async function profile(r: Req): Promise<Response> {
+  const { request, deps } = r;
+  if (!isSameOrigin(request, deps.env)) return forbiddenPage();
+  const user = await currentUser(authOf(deps), r);
+  if (!user) return pleaseSignInPage('/');
+  const f = await form(request);
+  const change: { displayName?: string | null; visibility?: Visibility } = {};
+  if (f?.has('name')) {
+    const displayName = cleanDisplayName(f.get('name'));
+    if (displayName === undefined) return badRequestPage('Names can be up to 60 characters, without special invisible characters.');
+    change.displayName = displayName;
+  }
+  if (f?.has('visibility')) {
+    const visibility = f.get('visibility');
+    if (!isVisibility(visibility)) return badRequestPage('Pick public or private and try again.');
+    change.visibility = visibility;
+  }
+  if (!('displayName' in change) && !('visibility' in change)) return badRequestPage();
+  if (!(await saveProfile(deps.env.DB, user.id, change))) return badRequestPage();
+  return redirect(`/?profile=${'displayName' in change ? 'name' : 'visibility'}`, [], 303);
 }
 
 /** /admin and below: signed-in admins only; changes only from our own pages. */
@@ -284,6 +319,7 @@ export async function handleRequest(request: Request, deps: Deps): Promise<Respo
     : path === '/logout' && (method === 'GET' || method === 'POST') ? logout
     : path === '/' && method === 'GET' ? home
     : path === '/picture' && (method === 'GET' || method === 'POST') ? picture
+    : path === '/profile' && method === 'POST' ? profile
     : path === '/admin' || path.startsWith('/admin/') ? admin
     : null;
   if (route) {
@@ -297,7 +333,7 @@ export async function handleRequest(request: Request, deps: Deps): Promise<Respo
     }
     return res;
   }
-  if (['/authorize', '/login', '/logout', '/', '/picture'].includes(path)) {
+  if (['/authorize', '/login', '/logout', '/', '/picture', '/profile'].includes(path)) {
     return new Response('Method not allowed', { status: 405, headers: SECURITY_HEADERS });
   }
   return notFoundPage();
@@ -353,6 +389,32 @@ async function issuePass(deps: Deps, userId: string, app: AppConfig, sessionId: 
     ...(sessionId ? { sessionId } : {}),
   });
   return { token, expiresAt: Math.floor(now / 1000) + TOKEN_TTL_SECONDS, user: webeckeUser };
+}
+
+/**
+ * An app's people search or lookup, for the person behind a pass the gate holds: only
+ * while that sign-in is on and they can still open the app, and at most PEOPLE_LIMIT
+ * a minute per person. What they can see is decided in src/people.ts.
+ */
+export async function findPeople(
+  deps: Deps,
+  sessionId: unknown,
+  userId: unknown,
+  slug: unknown,
+  request: unknown,
+): Promise<FindPeopleResult> {
+  if (typeof sessionId !== 'string' || typeof userId !== 'string' || typeof slug !== 'string') return { ok: false, error: 'bad_request' };
+  if (sessionId === '' || sessionId.length > 128 || userId === '' || userId.length > 128) return { ok: false, error: 'bad_request' };
+  const app = findApp(deps.registry, slug);
+  if (!app) return { ok: false, error: 'bad_request' };
+  const parsed = parsePeopleRequest(request);
+  if (!parsed) return { ok: false, error: 'bad_request' };
+  if (!(await sessionIsLive(deps.env.DB, sessionId, userId, nowOf(deps)))) return { ok: false, error: 'signed_out' };
+  const user = await loadUser(deps.env.DB, userId);
+  if (!user || !canAccess(await loadSubject(deps.env.DB, user), app)) return { ok: false, error: 'signed_out' };
+  const { success } = await (deps.peopleLimit ?? deps.env.PEOPLE_LIMIT).limit({ key: user.id });
+  if (!success) return { ok: false, error: 'rate_limited' };
+  return { ok: true, people: await findVisiblePeople(deps.env.DB, deps.env.ACCOUNT_ORIGIN, user.id, app, parsed) };
 }
 
 export async function createLogoutTicket(deps: Deps, slug: unknown, returnPath: unknown): Promise<string | null> {

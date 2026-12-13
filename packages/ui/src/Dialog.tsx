@@ -5,18 +5,24 @@
  * on a tap outside, and no scrolling of the page behind (styles.css).
  *
  * Controlled: the caller owns `open` and gets `onClose` for Escape, a tap outside and the
- * close button. Needs JavaScript, so it's for apps, not account.webecke.dev's pages.
+ * close button. This needs JavaScript (apps).
  *
  *   const [open, setOpen] = useState(false);
  *   <Dialog open={open} onClose={() => setOpen(false)} title="Rename">…</Dialog>
+ *
+ * Or, on pages that send no JavaScript (account.webecke.dev), give it an `id` and no
+ * `open`: buttons with `dialogCommand(id, 'show-modal')` open it and
+ * `dialogCommand(id, 'close')` close it, by the browser alone (HTML invoker commands).
+ * Escape and the close button close it too, and a tap outside where the browser
+ * supports `closedby`.
+ *
+ *   <Button {...dialogCommand('rename', 'show-modal')}>Rename</Button>
+ *   <Dialog id="rename" title="Rename"><form method="post">…</form></Dialog>
  */
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { cn } from './components';
 
-export interface DialogProps {
-  open: boolean;
-  /** Escape, a tap outside, or the close button. Set `open` to false here. */
-  onClose: () => void;
+interface DialogContent {
   /** The heading; also the dialog's name for screen readers. */
   title: ReactNode;
   description?: ReactNode;
@@ -24,6 +30,31 @@ export interface DialogProps {
   /** Buttons along the bottom, e.g. Cancel and Save. */
   footer?: ReactNode;
   className?: string;
+}
+
+/** Opened and closed from React state. */
+interface ControlledDialogProps extends DialogContent {
+  open: boolean;
+  /** Escape, a tap outside, or the close button. Set `open` to false here. */
+  onClose: () => void;
+  id?: string;
+}
+
+/** Opened and closed by the browser, with no JavaScript: see dialogCommand(). */
+interface CommandDialogProps extends DialogContent {
+  id: string;
+  open?: undefined;
+  onClose?: undefined;
+}
+
+export type DialogProps = ControlledDialogProps | CommandDialogProps;
+
+/**
+ * Attributes for a button that opens ('show-modal') or closes ('close') the Dialog with
+ * this id, with no JavaScript (HTML invoker commands).
+ */
+export function dialogCommand(id: string, command: 'show-modal' | 'close'): { type: 'button'; command: string; commandfor: string } {
+  return { type: 'button', command, commandfor: id };
 }
 
 /**
@@ -46,7 +77,11 @@ const closeIcon = (
   </svg>
 );
 
-export function Dialog({ open, onClose, title, description, children, footer, className }: DialogProps) {
+export function Dialog(props: DialogProps) {
+  const { open, title, description, children, footer, className } = props;
+  const onClose = props.onClose ?? (() => {});
+  // No `open`: the browser opens and closes it (dialogCommand), and React leaves it alone.
+  const byCommand = open === undefined;
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -58,7 +93,7 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
 
   useEffect(() => {
     const el = node(ref.current);
-    if (!el) return;
+    if (!el || byCommand) return;
     if (open && !el.open) {
       el.showModal();
       // Start on the dialog itself, not its first button: screen readers read the title
@@ -70,7 +105,7 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
   // Closed by the browser some other way (a form with method="dialog"): tell the caller.
   useEffect(() => {
     const el = node(ref.current);
-    if (!el) return;
+    if (!el || byCommand) return;
     const onNativeClose = () => {
       if (open) onCloseRef.current();
     };
@@ -81,23 +116,37 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
   return (
     <dialog
       ref={ref}
+      id={props.id}
       data-slot="dialog"
       tabIndex={-1}
+      closedby={byCommand ? 'any' : undefined}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
-      onCancel={(e) => {
-        // Escape: let the caller decide, so `open` stays the one source of truth.
-        e.preventDefault();
-        onClose();
-      }}
-      onPointerDown={(e) => {
-        downOnBackdrop.current = e.target === e.currentTarget;
-      }}
-      onClick={(e) => {
-        // The backdrop belongs to the <dialog> itself; the content fills it edge to edge.
-        if (e.target === e.currentTarget && downOnBackdrop.current) onClose();
-        downOnBackdrop.current = false;
-      }}
+      onCancel={
+        byCommand
+          ? undefined
+          : (e) => {
+              // Escape: let the caller decide, so `open` stays the one source of truth.
+              e.preventDefault();
+              onClose();
+            }
+      }
+      onPointerDown={
+        byCommand
+          ? undefined
+          : (e) => {
+              downOnBackdrop.current = e.target === e.currentTarget;
+            }
+      }
+      onClick={
+        byCommand
+          ? undefined
+          : (e) => {
+              // The backdrop belongs to the <dialog> itself; the content fills it edge to edge.
+              if (e.target === e.currentTarget && downOnBackdrop.current) onClose();
+              downOnBackdrop.current = false;
+            }
+      }
       className={cn(
         'bg-card text-card-foreground backdrop:bg-black/50 m-0 overflow-hidden border p-0 shadow-lifted outline-none',
         // Phones: a sheet along the bottom, clear of the home bar.
@@ -120,8 +169,7 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
           )}
         </div>
         <button
-          type="button"
-          onClick={onClose}
+          {...(byCommand ? dialogCommand(props.id, 'close') : { type: 'button' as const, onClick: onClose })}
           aria-label="Close"
           className="hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring/60 -mr-2 grid size-11 shrink-0 cursor-pointer place-items-center rounded-md outline-none focus-visible:ring-[3px]"
         >

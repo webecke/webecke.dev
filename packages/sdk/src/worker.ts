@@ -11,7 +11,20 @@
  */
 import { isPublicApp, isPublicPath, needsHumanCheck, safeReturnPath, validateAppConfig } from './access';
 import { checkIssuer, remoteKeys, verifyUserToken, type KeySource } from './token';
-import { HUMAN_CHECK_FAILED, HUMAN_HEADER, RESERVED_PATH_PREFIX, USER_HEADER, type AppConfig, type WebeckeUser } from './types';
+import {
+  HUMAN_CHECK_FAILED,
+  HUMAN_HEADER,
+  PEOPLE_MAX_IDS,
+  PEOPLE_MAX_QUERY,
+  PEOPLE_MAX_RESULTS,
+  PEOPLE_MIN_QUERY,
+  PEOPLE_PATH,
+  RESERVED_PATH_PREFIX,
+  USER_HEADER,
+  type AppConfig,
+  type WebeckePerson,
+  type WebeckeUser,
+} from './types';
 
 /** Cloudflare's published test site key: the widget always passes, on any host. */
 export const DEV_TURNSTILE_SITE_KEY = '1x00000000000000000000AA';
@@ -28,6 +41,63 @@ export interface WebeckeEnv {
    * Only honoured when the request is for localhost.
    */
   WEBECKE_DEV_USER?: string;
+  /**
+   * Local development only, like WEBECKE_DEV_USER: the people `usePeopleSearch()` and
+   * `usePeople()` find, as a JSON list of { id?, name, email?, picture? }. Without it,
+   * dev mode has a few example people (DEV_PEOPLE).
+   */
+  WEBECKE_DEV_PEOPLE?: string;
+}
+
+/** Dev mode's stand-in people, when WEBECKE_DEV_PEOPLE isn't set. */
+export const DEV_PEOPLE: readonly (WebeckePerson & { email: string })[] = [
+  { id: 'dev:alex', name: 'Alex Example', email: 'alex@example.com', picture: `${DEFAULT_ACCOUNT_URL}/avatars/gardener.webp` },
+  { id: 'dev:jordan', name: 'Jordan Example', email: 'jordan@example.com', picture: `${DEFAULT_ACCOUNT_URL}/avatars/astronaut.webp` },
+  { id: 'dev:riley', name: 'Riley Example', email: 'riley@example.com', picture: `${DEFAULT_ACCOUNT_URL}/avatars/wizard.webp` },
+  { id: 'dev:taylor', name: 'Taylor Example', email: 'taylor@example.com', picture: `${DEFAULT_ACCOUNT_URL}/avatars/musician.webp` },
+];
+
+function devPeople(env: WebeckeEnv): (WebeckePerson & { email?: string })[] {
+  const raw = env.WEBECKE_DEV_PEOPLE?.trim();
+  if (!raw) return [...DEV_PEOPLE];
+  let list: unknown;
+  try {
+    list = JSON.parse(raw);
+  } catch {
+    throw new Error('WEBECKE_DEV_PEOPLE is not valid JSON');
+  }
+  if (!Array.isArray(list)) throw new Error('WEBECKE_DEV_PEOPLE must be a JSON list');
+  return list.map((p: Partial<WebeckePerson & { email: string }>, i) => {
+    if (!p || typeof p.name !== 'string') throw new Error('each WEBECKE_DEV_PEOPLE entry needs a "name"');
+    return { id: p.id ?? `dev:person-${i + 1}`, name: p.name, picture: p.picture ?? null, ...(p.email ? { email: p.email } : {}) };
+  });
+}
+
+/** Local stand-in for the gate's people search and lookup, over the dev people. */
+function devPeopleRoute(url: URL, user: WebeckeUser | null, env: WebeckeEnv): Response {
+  const json = (body: unknown, status = 200) =>
+    noStore(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
+  if (!user) return json({ error: 'login_required', login: '/_webecke/login' }, 401);
+  const q = url.searchParams.get('q');
+  const ids = url.searchParams.get('ids');
+  if ((q === null) === (ids === null)) return json({ error: 'bad_request' }, 400);
+  const everyone = devPeople(env);
+  const show = ({ id, name, picture }: WebeckePerson): WebeckePerson => ({ id, name, picture });
+  if (ids !== null) {
+    const wanted = new Set(ids.split(','));
+    if (wanted.size === 0 || wanted.size > PEOPLE_MAX_IDS) return json({ error: 'bad_request' }, 400);
+    const me: WebeckePerson = { id: user.id, name: user.name, picture: user.picture };
+    return json({ people: [me, ...everyone].filter((p) => wanted.has(p.id)).map(show) });
+  }
+  const query = q!.replace(/\s+/g, ' ').trim();
+  if (query.length > PEOPLE_MAX_QUERY || (!query.includes('@') && query.length < PEOPLE_MIN_QUERY)) return json({ error: 'bad_request' }, 400);
+  const lower = query.toLowerCase();
+  const found = everyone
+    .filter((p) => p.id !== user.id)
+    .filter((p) => (query.includes('@') ? p.email?.toLowerCase() === lower : p.name.toLowerCase().includes(lower)))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .slice(0, PEOPLE_MAX_RESULTS);
+  return json({ people: found.map(show) });
 }
 
 export interface WebeckeContext {
@@ -152,7 +222,7 @@ function noStore(body: BodyInit | null, init: ResponseInit & { headers?: Record<
 }
 
 /** Local stand-ins for the gate's /_webecke/* routes, so `useUser()` works in dev. */
-function devRoute(request: Request, user: WebeckeUser | null): Response {
+function devRoute(request: Request, user: WebeckeUser | null, env: WebeckeEnv): Response {
   const url = new URL(request.url);
   const path = url.pathname;
   const back = safeReturnPath(url.searchParams.get('return'));
@@ -164,6 +234,10 @@ function devRoute(request: Request, user: WebeckeUser | null): Response {
   }
   if (path === '/_webecke/human-check') {
     return noStore(JSON.stringify({ siteKey: DEV_TURNSTILE_SITE_KEY }), { headers: { 'content-type': 'application/json; charset=utf-8' } });
+  }
+  if (path === PEOPLE_PATH) {
+    if (request.method !== 'GET' && request.method !== 'HEAD') return noStore('Method not allowed', { status: 405, headers: { allow: 'GET' } });
+    return devPeopleRoute(url, user, env);
   }
   if (path === '/_webecke/logout') {
     // POST from this site only, like the gate, so other sites can't sign you out.
@@ -185,7 +259,7 @@ export function webeckeApp<E extends WebeckeEnv = WebeckeEnv>(opts: WebeckeAppOp
 
       if (url.pathname.startsWith(RESERVED_PATH_PREFIX)) {
         // In production the gate answers these; they never reach the app.
-        return dev !== undefined ? devRoute(request, dev) : noStore('Not found', { status: 404 });
+        return dev !== undefined ? devRoute(request, dev, env) : noStore('Not found', { status: 404 });
       }
 
       const { user, keysDown } = await resolveUser(request, env, app, opts.keys, ctx);

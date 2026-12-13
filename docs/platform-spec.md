@@ -1,6 +1,6 @@
 # webecke.dev app platform: spec
 
-_Status: Dec 2026. Built: SDK, shared look, Account, gate, admin page, deploy workflow, app template and `new-app`. Next: a first real family-only app._
+_Status: Dec 2026. Built: SDK, shared look, Account, gate, admin page, deploy workflow, app template and `new-app`, profiles and people search. Next: a first real family-only app._
 
 ## Goal
 
@@ -66,7 +66,9 @@ Nothing is published to npm, so a change to either reaches every app on the next
 - An admin adds people to groups on the admin page. That's what opens group-only apps.
 
 ### People and groups (D1, managed on the admin page)
-- **Users:** id, email, name, `isAdmin`, and `avatar` (their goat). Created on first Google login.
+- **Users:** id, email, name (from Google), `isAdmin`, `avatar` (their goat), and their
+  profile: `displayName` (null = use the Google name) and `visibility` (`public`, the
+  default, or `private`). Created on first Google login.
 - **Groups:** e.g. `family`, `friends`, `other`. Admins create them. Names are lowercase
   letters, digits and dashes, starting with a letter, ≤ 32 chars, and never `public`.
   Only empty groups can be deleted (no members, nobody waiting), never `family` (every
@@ -74,6 +76,34 @@ Nothing is published to npm, so a change to either reaches every app on the next
 - **Group membership:** which users are in which groups.
 - **Grants:** one-off exceptions, "this person can use this app" (optional role `admin`).
 - People data never goes in git (the repo may be public).
+
+### Profiles and finding people
+
+- **Name.** Everyone sees the name a person picks on "your apps" (account.webecke.dev), or
+  their Google name if they leave it empty: in passes (`user.name`), searches, Account's
+  pages and the admin page. Up to 60 characters; no control or invisible formatting
+  characters (they could reorder or hide text), though emoji joiners are fine.
+- **Who can find you** (`visibility`, the Public / Private button on "your apps"): **public** (the default, for
+  existing accounts too): anyone signed in can find you in apps you can both open.
+  **Private**: only people who share a group with you.
+- **Apps search and look people up** through the gate (`GET /_webecke/people`, below),
+  which asks Account (`findPeople` RPC). A search (a name, matched anywhere in it,
+  2+ characters; or an exact email address) returns people who:
+  - aren't the person searching;
+  - can open the app (the same rule as access: admins, the app's groups, grants;
+    everyone for a public app);
+  - are public, or share a group with the person searching.
+  At most 20, by name. A lookup by ids (at most 50) uses the same visibility rule but
+  not the "can open the app" one, so apps can still show someone who has since lost
+  access, and includes the person asking.
+- Each result is `{ id, name, picture }`, never an email. Apps store ids and look names up
+  when they show them; an id the lookup leaves out (deleted, or private and outside your
+  groups) shows as "Someone".
+- Only signed-in people can search, from the app's own pages, while the sign-in behind
+  their pass is on and they can open the app. Each person gets 60 searches or lookups a
+  minute (a Workers rate limit binding, `PEOPLE_LIMIT`, on Account).
+- Finding someone doesn't give them access: sharing with a person in an app doesn't let
+  them open it.
 
 ### Per-app access (git, in `apps/<slug>/app.json`)
 
@@ -221,7 +251,11 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
     ticket from Account, 303 to Account's `/logout?ticket=…`
   - `GET /_webecke/me` → `{ user: WebeckeUser | null }` (no-store)
   - `GET /_webecke/human-check` → `{ siteKey }`, the Turnstile widget's public key
-  - later: `/_webecke/members` (people who can use this app, for "share with" pickers)
+  - `GET /_webecke/people?q=…` (search) or `?ids=a,b` (lookup) → `{ people: WebeckePerson[] }`
+    (no-store), from Account's `findPeople` with the pass's sign-in, person and app (see
+    "Profiles and finding people"). Signed out, or a request from another site → 401;
+    both or neither of `q` and `ids` → 400; Account's answer: signed out → 401, too many
+    → 429 (`retry-after: 60`), bad request → 400; Account unreachable or keys down → 503.
 - **Who counts as signed in:** only same-origin requests and top-level GET page loads
   carry the user to the app. Every `*.webecke.dev` site is "same-site" to every other,
   so SameSite cookies don't stop a sibling (say, an XSS in another app) from POSTing or
@@ -276,7 +310,7 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
 - **Cookies:** Account's session and OAuth-state cookies are `__Host-account.*` (Secure,
   Path=/, no Domain), so no other `*.webecke.dev` site can plant one (cookie tossing →
   login CSRF). Checking a session can roll it forward; the refreshed cookie is sent back.
-- Tokens carry `name` (≤ 100 chars) and `picture`: the person's webecke.dev goat
+- Tokens carry `name` (≤ 100 chars: the name from their profile, else their Google name) and `picture`: the person's webecke.dev goat
   (`https://account.webecke.dev/avatars/<goat>.webp`), one of 20 personality goats
   (`src/avatars.ts`), stored in `user.avatar`. Sign-up picks one at random; people switch
   at `/picture`. Accounts from before goats were stored kept the one they had, picked
@@ -298,6 +332,15 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   (same-origin check) and only with a name on the list (anything else is a 400), then
   goes back to "your apps", which says it's saved. The header's goat links here. Apps get the new picture at the next pass re-check (within
   about a minute).
+- **Profile settings on "your apps"**, not a page of their own: a small pencil next to
+  "Hi, …!" opens a dialog for the name apps show (empty = their Google name, shown as the
+  placeholder), and a small globe or lock on the email's line opens one for who can find
+  them. Both are the shared `Dialog`, opened by the browser with no JavaScript
+  (`dialogCommand`); Escape, Close, Cancel or a tap outside closes them. The icons are
+  muted but keep a 44px tap area. Each dialog holds a plain form with only its own setting, POSTed to
+  `/profile` (POST only), accepted only from Account's own pages, then back to "your
+  apps", which says what was saved. Apps get a new name at the next pass re-check;
+  searches see changes straight away.
 - `/admin` (admins only; checked against D1 on every request): a people × groups table,
   pending memberships ("add someone by email": straight in if they have an account,
   otherwise at first sign-in), groups (create; delete if no app uses them), and the
@@ -321,11 +364,13 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   `public/fonts/`); the CSP allows only those (`style-src 'self'`, `img-src 'self'`,
   `font-src 'self'`, no inline styles or scripts).
 - RPC entrypoint `AccountRPC` (service binding only): `exchangeCode(code, app)`,
-  `refreshPass(sessionId, userId, app)`, `createLogoutTicket(app, returnPath)`. Login
+  `refreshPass(sessionId, userId, app)`, `createLogoutTicket(app, returnPath)`,
+  `findPeople(sessionId, userId, app, { query } | { ids })` → `{ ok: true, people }` or
+  `{ ok: false, error: 'signed_out' | 'bad_request' | 'rate_limited' }` (`src/people.ts`). Login
   codes remember the sign-in they came from (`auth_tickets.sessionId`), so passes carry it. Types in `platform/account/src/rpc-types.ts`.
 - Reads `platform/registry.json` (generated by `scripts/gen-registry.ts`, bundled at
   deploy) to know each app's `access` settings.
-- D1: Better Auth's tables (`user` with `isAdmin` and `avatar`, `session`, `account`, `verification`)
+- D1: Better Auth's tables (`user` with `isAdmin`, `avatar`, `displayName` and `visibility`, `session`, `account`, `verification`)
   + `groups` (seeded `family`, `friends`), `user_groups`, `pending_memberships`,
   `grants`, `auth_tickets` (login codes and logout tickets, stored as SHA-256 hashes).
 - Secrets: `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
@@ -354,6 +399,11 @@ interface WebeckeUser {
 
 **Browser: `@webecke/sdk/react`**
 - `useUser()` → `{ user, loading, login(), logout() }`, backed by `/_webecke/me`.
+- `usePeopleSearch(text)` → `{ people, loading, error }`: searches as you type (waits
+  250 ms for a pause; skips text too short to search). `usePeople(ids)` →
+  `{ people: { [id]: person }, loading, error }`. `findPeople(query)` and
+  `getPeople(ids)` (batches of 50) are the same without React; refusals are `PeopleError`
+  (`status`, `code`). Types: `WebeckePerson` in `@webecke/sdk`.
 - `useHumanCheck()` → `{ ref, headers(), reset(), unavailable }`: renders Turnstile in
   the `ref` div with the key from `/_webecke/human-check`; `headers()` hands over one
   answer as `x-webecke-human` and starts a fresh check. `isHumanCheckFailed(body)`
@@ -364,6 +414,8 @@ interface WebeckeUser {
   `anonymous`), the SDK uses that fake user, and only when the request host is
   `localhost` / `127.0.0.1`. It also answers `/_webecke/me`, `/login` and `/logout`
   locally, so `useUser()` works without a gate.
+- It answers `/_webecke/people` too, over a few example people (`DEV_PEOPLE`) or the
+  JSON list in `WEBECKE_DEV_PEOPLE`, with the gate's rules for who's asking.
 - It stands in for the human check too: `/_webecke/human-check` gives Cloudflare's
   always-pass test key, and an anonymous write to a `humanCheck` path without an answer
   gets the gate's 403. (Any answer is accepted; test answers can't be verified.)
@@ -392,9 +444,10 @@ interface WebeckeUser {
   Space Grotesk headings and Inter text (served by each site itself, no font CDN), and
   fixed sizes: 16px text, 44px controls, 10px corners on controls and 16px on cards,
   4px spacing steps.
-- Modals use its `Dialog` (the browser's own `<dialog>` opened with `showModal()`): a
-  bottom sheet on phones, a centered card from `sm` up. Apps only; Account's pages send
-  no JavaScript.
+- Modals use its `Dialog` (the browser's own `<dialog>`): a bottom sheet on phones, a
+  centered card from `sm` up. Apps open it from React (`showModal()`); Account's pages,
+  which send no JavaScript, give it an `id` and open it with HTML invoker commands
+  (`dialogCommand(id, 'show-modal')`, `command` / `commandfor`).
 - **Each app picks its colors** with two CSS variables, `--brand` (header, main
   buttons; white text on it) and `--brand-accent` (one bright highlight; dark text on
   it). Every other color, dark mode included, is worked out from them with
@@ -536,6 +589,9 @@ GitHub secrets (in the `production` environment, limited to `main`):
   That backstop covers the app's code, but **not its static files** under default asset
   routing (they're served before the Worker runs), so the "no public URL" CI checks are
   essential, and group-only apps' templates set `assets.run_worker_first: true`.
+- Apps never get other people's emails or a list of users: only the people search and
+  lookup, through the gate, which follow each person's profile setting and are rate
+  limited. App Workers can't call them (no binding to Account).
 - Signing out, group changes and removals reach apps within about a minute (the gate's
   pass re-check). If Account is down, passes keep working until they expire (≤ 30
   minutes), so in an outage those changes wait for Account.

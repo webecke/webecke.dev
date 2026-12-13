@@ -46,3 +46,23 @@ export const HUMAN_HEADER = 'x-webecke-human';
 export const HUMAN_CHECK_FAILED = 'human_check_failed';
 
 export const DEFAULT_ACCESS: readonly string[] = ['family'];
+
+/**
+ * Someone an app can show or share with: what people search and lookups return.
+ * Never their email. `name` is the name they chose on their webecke.dev profile.
+ */
+export interface WebeckePerson {
+  id: string;
+  name: string;
+  picture: string | null;
+}
+
+/** The gate's people search and lookup (and, locally, the SDK's stand-in). */
+export const PEOPLE_PATH = '/_webecke/people';
+/** A name search needs at least this many characters (an exact email needs none). */
+export const PEOPLE_MIN_QUERY = 2;
+export const PEOPLE_MAX_QUERY = 100;
+/** A search returns at most this many people. */
+export const PEOPLE_MAX_RESULTS = 20;
+/** A lookup takes at most this many ids at once (the SDK splits bigger ones). */
+export const PEOPLE_MAX_IDS = 50;
