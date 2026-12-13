@@ -91,6 +91,10 @@
 /* ---------- Toast and confetti ---------- */
 .cl-toast {
   position: fixed;
+  /* Undo the browser's popover box: no centering, border or own colors. */
+  inset: auto;
+  margin: 0;
+  border: 0;
   left: 50%;
   bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   transform: translate(-50%, 20px);

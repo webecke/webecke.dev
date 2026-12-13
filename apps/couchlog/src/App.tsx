@@ -14,7 +14,7 @@ import appJson from '../app.json';
 import { code, epTitle, seasonLabel, stats, type Ep } from '../shared/progress';
 import { PALETTE, type CouchShow, type Show } from '../shared/types';
 import { AddShow } from './components/AddShow';
-import { CouchBar, CouchPanel } from './components/CouchBar';
+import { CouchBar, CouchDialog } from './components/CouchBar';
 import { Header, TvLogo } from './components/Header';
 import { ShowEditor } from './components/ShowEditor';
 import { ShowView } from './components/ShowView';
@@ -69,7 +69,7 @@ function useShowColor(color: string | null) {
   }, [color]);
 }
 
-type View = { kind: 'show' } | { kind: 'add' } | { kind: 'people' } | { kind: 'edit'; show: Show };
+type View = { kind: 'show' } | { kind: 'add' } | { kind: 'edit'; show: Show };
 
 function CouchLog({ user }: { user: WebeckeUser }) {
   const toast = useToast();
@@ -77,6 +77,7 @@ function CouchLog({ user }: { user: WebeckeUser }) {
   const { couches, couch, sync, fatal, setCouchId, actions } = useCouchLog(onError);
   const [selected, setSelected] = useState<string | null>(null);
   const [view, setView] = useState<View>({ kind: 'show' });
+  const [peopleOpen, setPeopleOpen] = useState(false);
   const [lastAction, setLastAction] = useState<(Ep & { showId: string }) | null>(null);
   const [openSeasons, setOpenSeasons] = useState<Record<string, Set<number>>>({});
   const lastCouch = useRef<string | null>(null);
@@ -87,7 +88,7 @@ function CouchLog({ user }: { user: WebeckeUser }) {
     if (lastCouch.current !== couch.id) {
       lastCouch.current = couch.id;
       setSelected(couch.currentShowId ?? couch.shows[0]?.show.id ?? null);
-      setView((v) => (v.kind === 'people' ? v : { kind: 'show' }));
+      setView({ kind: 'show' });
       setLastAction(null);
     } else if (selected && !couch.shows.some((s) => s.show.id === selected)) {
       setSelected(couch.currentShowId ?? couch.shows[0]?.show.id ?? null);
@@ -174,9 +175,7 @@ function CouchLog({ user }: { user: WebeckeUser }) {
   );
 
   let body;
-  if (view.kind === 'people') {
-    body = <CouchPanel key={couch.id} user={user} couch={couch} actions={actions} toast={toast} onClose={() => setView({ kind: 'show' })} />;
-  } else if (view.kind === 'edit') {
+  if (view.kind === 'edit') {
     body = (
       <ShowEditor
         show={view.show}
@@ -252,15 +251,15 @@ function CouchLog({ user }: { user: WebeckeUser }) {
         couches={couches}
         couch={couch}
         sync={sync}
-        open={view.kind === 'people'}
-        onOpen={() => setView((v) => (v.kind === 'people' ? { kind: 'show' } : { kind: 'people' }))}
+        onOpen={() => setPeopleOpen(true)}
         onPick={(id) => {
           setCouchId(id);
           setView({ kind: 'show' });
         }}
       />
-      {view.kind !== 'people' && tabs}
+      {tabs}
       {body}
+      <CouchDialog open={peopleOpen} onClose={() => setPeopleOpen(false)} user={user} couch={couch} actions={actions} toast={toast} />
     </>
   );
 }

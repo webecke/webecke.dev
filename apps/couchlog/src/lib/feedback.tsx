@@ -1,4 +1,9 @@
-/** A toast at the bottom of the screen, and confetti for finished seasons. */
+/**
+ * A toast at the bottom of the screen, and confetti for finished seasons.
+ *
+ * The toast is a popover, so it shows in the browser's top layer: above an open modal
+ * Dialog, which would otherwise cover it (and any error it reports).
+ */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
 type Toast = (msg: string) => void;
@@ -9,9 +14,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [msg, setMsg] = useState('');
   const [on, setOn] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const el = useRef<HTMLDivElement>(null);
   const toast = useCallback<Toast>((m) => {
     setMsg(m);
     setOn(true);
+    // Show it again each time, so it lands above anything opened since (like a Dialog).
+    const t = el.current;
+    if (t?.showPopover) {
+      if (t.matches(':popover-open')) t.hidePopover();
+      t.showPopover();
+    }
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setOn(false), 2600);
   }, []);
@@ -19,7 +31,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={toast}>
       {children}
-      <div className={`cl-toast${on ? ' on' : ''}`} role="status" aria-live="polite">
+      <div ref={el} popover="manual" className={`cl-toast${on ? ' on' : ''}`} role="status" aria-live="polite">
         {msg}
       </div>
     </ToastContext.Provider>

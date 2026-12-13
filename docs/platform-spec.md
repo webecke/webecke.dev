@@ -392,6 +392,9 @@ interface WebeckeUser {
   Space Grotesk headings and Inter text (served by each site itself, no font CDN), and
   fixed sizes: 16px text, 44px controls, 10px corners on controls and 16px on cards,
   4px spacing steps.
+- Modals use its `Dialog` (the browser's own `<dialog>` opened with `showModal()`): a
+  bottom sheet on phones, a centered card from `sm` up. Apps only; Account's pages send
+  no JavaScript.
 - **Each app picks its colors** with two CSS variables, `--brand` (header, main
   buttons; white text on it) and `--brand-accent` (one bright highlight; dark text on
   it). Every other color, dark mode included, is worked out from them with
