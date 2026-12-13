@@ -2,7 +2,7 @@
  * One round of Birdle: today's word (the same for everyone, `daily`) or a practice word
  * (`practice`, as many as you like). Type with the keys on the page or a keyboard. Each
  * guess is saved as it's made, so you can leave and come back; a finished daily goes in
- * the stats, once.
+ * the stats, once, and in the queue for the leader birds (timed from its first letter).
  */
 import { Button, Card, CardContent, Container } from '@webecke/ui';
 import { ArrowLeft, RotateCcw, Share2 } from 'lucide-react';
@@ -12,9 +12,13 @@ import { ANSWERS, GUESSES } from '../../../shared/birdle-words';
 import { Link, navigate } from '../../router';
 import { today } from '../waddle/levels';
 import { Bird } from './Bird';
+import { DayLeaderbird } from './Leaderbird';
 import { Keys, Nest } from './Nest';
 import { StatsCard } from './StatsCard';
-import { finishDay, loadDay, loadPractice, loadStats, saveDay, savePractice } from './storage';
+import { finishDay, loadDay, loadPractice, loadStats, queueResult, saveDay, savePractice } from './storage';
+
+/** A day doesn't take longer than this; a longer time is left out. */
+const MAX_SECONDS = 24 * 60 * 60;
 
 const CHEERS = ['Hatched on the first try!', 'Brilliant!', 'Lovely!', 'Nicely done!', 'Got it!', 'Phew, just made it!'];
 
@@ -28,6 +32,10 @@ export function BirdlePlay({ kind }: { kind: 'daily' | 'practice' }) {
   const [shake, setShake] = useState(false);
   const [reveal, setReveal] = useState<number | null>(null);
   const [stats, setStats] = useState(loadStats);
+  const [timing, setTiming] = useState(() => {
+    const d = kind === 'daily' ? loadDay(day) : null;
+    return { started: d?.started, queued: d?.queued === true };
+  });
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const result = outcome(guesses, answer);
@@ -35,9 +43,22 @@ export function BirdlePlay({ kind }: { kind: 'daily' | 'practice' }) {
   const clues = useMemo(() => letterClues(guesses, answer), [guesses, answer]);
 
   useEffect(() => {
-    if (kind === 'daily') saveDay(day, { guesses, result: outcome(guesses, answer) });
+    if (kind === 'daily') saveDay(day, { guesses, result: outcome(guesses, answer), ...(timing.started !== undefined && { started: timing.started }), ...(timing.queued && { queued: true }) });
     else savePractice({ answer, guesses });
-  }, [kind, day, answer, guesses]);
+  }, [kind, day, answer, guesses, timing]);
+
+  // A daily finished before the leader birds existed goes in the queue too, untimed.
+  useEffect(() => {
+    if (kind === 'daily' && done && !timing.queued) queue(guesses);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Queues a finished daily for the leader birds (DayLeaderbird sends it). */
+  function queue(finished: string[], at?: number) {
+    const seconds = timing.started !== undefined && at !== undefined ? Math.max(1, Math.round((at - timing.started) / 1000)) : undefined;
+    queueResult({ day, guesses: finished, ...(seconds !== undefined && seconds <= MAX_SECONDS && { seconds }), ...(at !== undefined && { playedAt: at }) });
+    setTiming((t) => ({ ...t, queued: true }));
+  }
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -65,14 +86,18 @@ export function BirdlePlay({ kind }: { kind: 'daily' | 'practice' }) {
         if (end === 'won') say(CHEERS[next.length - 1]!);
         else if (end === 'lost') say(`The word was ${answer.toUpperCase()}.`);
         else setMessage(null);
-        if (end !== 'playing' && kind === 'daily') setStats(finishDay(day, next, answer));
+        if (end !== 'playing' && kind === 'daily') {
+          setStats(finishDay(day, next, answer));
+          if (!timing.queued) queue(next, Date.now());
+        }
       } else if (/^[a-z]$/.test(key) && typing.length < LENGTH) {
+        if (kind === 'daily' && timing.started === undefined) setTiming((t) => ({ ...t, started: Date.now() }));
         setTyping((t) => t + key);
         setMessage(null);
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [done, typing, guesses, answer, kind, day],
+    [done, typing, guesses, answer, kind, day, timing],
   );
 
   // A computer's keyboard works too.
@@ -151,6 +176,7 @@ export function BirdlePlay({ kind }: { kind: 'daily' | 'practice' }) {
                   <RotateCcw /> Practice words
                 </Button>
               </div>
+              <DayLeaderbird day={day} />
               <StatsCard stats={stats} today={day} highlight={result === 'won' ? guesses.length : null} />
               <p className="text-muted-foreground text-center text-sm">A new word every day at midnight.</p>
             </>

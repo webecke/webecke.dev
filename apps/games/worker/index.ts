@@ -4,6 +4,7 @@
  * webeckeApp() checks the gate's pass and hands over `user`.
  *
  * - /api/chess/*: Chess's games (worker/chess.ts)
+ * - /api/birdle/*: Birdle's leader birds (worker/birdle.ts)
  * - /api/*: Waddles' leaderboards (worker/api.ts)
  * - everything else: the built page from dist/ (the React app in src/). The other
  *   games run in the browser.
@@ -12,6 +13,7 @@ import type { AppConfig } from '@webecke/sdk';
 import { webeckeApp } from '@webecke/sdk/worker';
 import appJson from '../app.json';
 import { handleApi } from './api';
+import { handleBirdle } from './birdle';
 import { handleChess } from './chess';
 import type { Env } from './env';
 
@@ -37,9 +39,11 @@ export default webeckeApp<Env>({
     const url = new URL(request.url);
     const res = url.pathname.startsWith('/api/chess/')
       ? await handleChess(request, env, user)
-      : url.pathname.startsWith('/api/')
-        ? await handleApi(request, env, user)
-        : await env.ASSETS.fetch(request);
+      : url.pathname.startsWith('/api/birdle/')
+        ? await handleBirdle(request, env, user)
+        : url.pathname.startsWith('/api/')
+          ? await handleApi(request, env, user)
+          : await env.ASSETS.fetch(request);
     const out = new Response(res.body, res);
     out.headers.set('content-security-policy', CSP);
     out.headers.set('x-content-type-options', 'nosniff');

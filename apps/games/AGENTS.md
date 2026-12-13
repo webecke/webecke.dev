@@ -35,7 +35,12 @@ the word somewhere else, and **pale** for one that isn't. Everyone gets the same
 each day (`/birdle/today`, picked by the day's number from `ANSWERS`), and **Practice**
 (`/birdle/practice`) gives as many extra words as you like. Daily results go in stats on
 the phone (played, won, streaks, tries); Share copies the clues as emoji, no letters.
-Birdle has no leaderboard and nothing in the database.
+Birdle has **leader birds** too, for anyone signed in: today's word (fewest tries,
+then quickest, timed from the first letter typed to the last guess) and all time (most
+days won, then fewest tries on average). Only each person's first go at a day's word
+counts, and practice never does. The page sends the guesses, and the server checks them
+and works out the result itself. They show under a finished daily word and at
+`/birdle/leaderbird` (`/wins` for all time).
 
 **Tack** (`/tack`) is tic-tac-toe for two people on one phone, or against a beatable
 computer. It all runs in the browser; the score lasts until the page closes.
@@ -83,7 +88,8 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect |
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
-| `worker/index.ts` | The Worker: `/api/*` to `worker/api.ts`, the page for the rest, with security headers |
+| `worker/index.ts` | The Worker: `/api/chess/*` to `worker/chess.ts`, `/api/birdle/*` to `worker/birdle.ts`, other `/api/*` to `worker/api.ts`, the page for the rest, with security headers |
+| `worker/birdle.ts` | Birdle's leader-bird API under `/api/birdle/`: `POST results` (checks the guesses) and `GET boards/<daily:day or wins>` |
 | `worker/chess.ts` | Chess's API under `/api/chess/`: the lobby, a game, and start, join, move, resign and cancel |
 | `worker/api.ts` | Waddles' leaderboard API under `/api/waddle/` (`?without=super` leaves out super penguin runs) |
 | `shared/waddle.ts` | Waddles' rules, solver, puzzle maker, hints, lives and super penguin (no React) |
@@ -92,6 +98,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/tack.ts` | Tack's rules and the computer player (no React) |
 | `shared/chess.ts` | Chess's types and limits, for the page and the Worker |
 | `shared/leaderboard.ts` | Waddles' boards: what's a valid round and time, and what counts |
+| `shared/birdle-board.ts` | Birdle's boards: what the page sends and gets back |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
 | `tests/` | Tests for the rules, the levels, the API (`d1.ts` is SQLite standing in for D1) and the Worker |
 | `app.json` | The app's name and who can open it |
@@ -192,8 +199,15 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   transactions.
 - Change the schema only with a new migration file; never edit one that has shipped.
   The deploy applies new ones before the new code goes live.
-- Birdle keeps each day's guesses and result (`day:<date>`), the practice round
-  (`practice`) and the daily stats (`stats`) under `games:birdle:v1:`.
+- Birdle keeps each day's guesses, result and start time (`day:<date>`), the practice
+  round (`practice`), the daily stats (`stats`) and finished days waiting for the leader
+  birds (`unsent:<date>`) under `games:birdle:v1:`. A waiting day goes up the next time a
+  leader bird shows while you're signed in (`src/games/birdle/sync.ts`); the server only
+  takes a day from the day before to the day after.
+- Birdle's leader birds are in `birdle_results` (`migrations/0005`): each person's first
+  finished result for each day, keyed by `user.id` (no names): won, tries, seconds
+  (empty if untimed), when the phone says it was played, and when it arrived
+  (`solved_at`, which breaks ties).
 - Reordering or removing Birdle's `ANSWERS`, or changing `FIRST_DAY` in
   `shared/birdle.ts`, changes the word for every day. Add new answers at the end only.
 - Changing how Waddles makes puzzles (`shared/waddle.ts`) or which size a level gets
