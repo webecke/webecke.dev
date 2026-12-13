@@ -1,6 +1,6 @@
 /** Which couch you're on, who's on it, and the panel for changing it. */
 import type { WebeckeUser } from '@webecke/sdk';
-import { Alert, Avatar, Button, Dialog, Input, Label, NativeSelect } from '@webecke/ui';
+import { Alert, AlertDescription, Avatar, Button, Dialog, Input, Label, NativeSelect } from '@webecke/ui';
 import { LoaderCircle, Mail, Plus, Settings2, UserMinus, Users, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { LIMITS, type Couch, type CouchSummary } from '../../shared/types';
@@ -118,7 +118,11 @@ function CouchPanel({ user, couch, actions, onClose, toast }: { user: WebeckeUse
 
   return (
     <>
-      {err && <Alert variant="destructive">{err}</Alert>}
+      {err && (
+        <Alert variant="destructive">
+          <AlertDescription>{err}</AlertDescription>
+        </Alert>
+      )}
 
       {owner && (
         <form onSubmit={rename} className="flex flex-col gap-2">

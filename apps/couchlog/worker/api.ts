@@ -8,12 +8,16 @@
  *   episodes, add shows, make plans and pick the current show. The owner renames it,
  *   adds and removes people, removes shows and deletes it.
  * - People are keyed by user.id. Email is used only to match the owner's invites.
+ * - /api/web/shows looks shows up on TVmaze, so a show can join the catalog, episode
+ *   titles and all, in one tap (worker/tvmaze.ts).
  */
 import type { WebeckeUser } from '@webecke/sdk';
 import { LIMITS, type Couch, type CouchShow, type CouchSummary, type Member, type Plan, type Season, type Show, type ShowSummary, type Watched } from '../shared/types';
+import { toShowInput, toWebShow, type WebShow } from '../shared/tvmaze';
 import { normalizeEmail, titleKey, validateColor, validateCouchName, validatePlan, validateShow, type ShowInput } from '../shared/validate';
 import type { Env } from './env';
 import { error, json, newId, noContent, now, readJson } from './http';
+import { searchTvmaze, tvmazeShow, TvmazeUnavailable } from './tvmaze';
 
 type Role = 'owner' | 'member';
 type Ctx = { env: Env; db: D1Database; user: WebeckeUser };
@@ -37,6 +41,12 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
       if (b && !c && m === 'PUT') return await updateShow(ctx, b, await readJson(request));
     }
 
+    if (a === 'web' && b === 'shows') {
+      if (!c && m === 'GET') return await searchWeb(ctx, new URL(request.url).searchParams.get('q') ?? '');
+      if (c && !d && m === 'GET') return await webShow(c);
+      if (c && !d && m === 'POST') return await addFromWeb(ctx, c);
+    }
+
     if (a === 'couches') {
       if (!b && m === 'POST') return await createCouch(ctx, await readJson(request));
       if (!b) return error('Not found', 404);
@@ -56,6 +66,10 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
       if (c === 'shows' && d && e === 'watched' && !f && m === 'POST') return await markWatched(ctx, b, d, await readJson(request));
     }
   } catch (err) {
+    if (err instanceof TvmazeUnavailable) {
+      console.error('tvmaze', pathname, err.message);
+      return error("Couldn't reach TVmaze just now. Try again in a minute, or add the show by hand.", 502);
+    }
     console.error('api error', pathname, err);
     return error('Something went wrong on our end. Try again in a moment.', 500);
   }
@@ -437,15 +451,15 @@ const slugify = (title: string) =>
     .replace(/^-|-$/g, '')
     .slice(0, 40) || 'show';
 
-async function insertShow(db: D1Database, user: WebeckeUser, input: ShowInput): Promise<string> {
+async function insertShow(db: D1Database, user: WebeckeUser, input: ShowInput, tvmazeId: number | null = null): Promise<string> {
   const id = `${slugify(input.title)}-${newId().slice(0, 6).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`;
   const t = now();
   await db
     .prepare(
-      `insert into shows (id, title, title_key, year, seasons, episode_count, created_by, created_at, updated_at)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `insert into shows (id, title, title_key, year, seasons, episode_count, created_by, created_at, updated_at, tvmaze_id)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .bind(id, input.title, titleKey(input.title), input.year, JSON.stringify(input.seasons), input.seasons.reduce((n, s) => n + s.episodes.length, 0), user.id, t, t)
+    .bind(id, input.title, titleKey(input.title), input.year, JSON.stringify(input.seasons), input.seasons.reduce((n, s) => n + s.episodes.length, 0), user.id, t, t, tvmazeId)
     .run();
   return id;
 }
@@ -475,6 +489,72 @@ async function updateShow({ db, user }: Ctx, id: string, body: unknown): Promise
     .bind(v.title, titleKey(v.title), v.year, JSON.stringify(v.seasons), v.seasons.reduce((n, s) => n + s.episodes.length, 0), now(), id)
     .run();
   return json({ show: { id, ...v, canEdit: true } satisfies Show });
+}
+
+/* ---------- shows from TVmaze ---------- */
+
+const SUMMARY = `select id, title, year, json_array_length(seasons) as seasonCount, episode_count as episodeCount from shows`;
+
+/** A TVmaze show id from the path, or null. */
+function tvmazeIdOf(raw: string): number | null {
+  const n = Number(raw);
+  return /^\d{1,9}$/.test(raw) && n > 0 ? n : null;
+}
+
+/** The catalog's copy of a TVmaze show: one added from it, or one with the same name and year. */
+async function catalogCopy(db: D1Database, web: { tvmazeId: number; title: string; year: number | null }): Promise<ShowSummary | null> {
+  const linked = await db.prepare(`${SUMMARY} where tvmaze_id = ?`).bind(web.tvmazeId).first<ShowSummary>();
+  return linked ?? (await findDuplicate(db, { title: web.title, year: web.year, seasons: [] }));
+}
+
+async function searchWeb({ db }: Ctx, raw: string): Promise<Response> {
+  const q = raw.trim().slice(0, LIMITS.title);
+  if (!titleKey(q)) return error('Type the name of a show to look up.');
+  const found = (await searchTvmaze(q)).slice(0, 8).map((s) => toWebShow(s)).filter((s) => titleKey(s.title));
+  const shows: WebShow[] = [];
+  for (const s of found) shows.push({ ...s, showId: (await catalogCopy(db, s))?.id ?? null });
+  return json({ shows });
+}
+
+/** A TVmaze show as a catalog show, for filling in the show editor. Nothing is saved. */
+async function webShow(raw: string): Promise<Response> {
+  const id = tvmazeIdOf(raw);
+  const show = id ? await tvmazeShow(id) : null;
+  if (!show) return error("TVmaze doesn't have that show.", 404);
+  const input = toShowInput(show);
+  if (!input.seasons.length) return error(`TVmaze doesn't list any episodes for ${input.title} yet.`, 422);
+  return json({ show: input });
+}
+
+/**
+ * Puts a TVmaze show in the catalog, episode titles and all, and answers with the
+ * catalog's copy: the new one, or the one already there.
+ */
+async function addFromWeb({ db, user }: Ctx, raw: string): Promise<Response> {
+  const tvmazeId = tvmazeIdOf(raw);
+  if (!tvmazeId) return error("TVmaze doesn't have that show.", 404);
+  const linked = await db.prepare(`${SUMMARY} where tvmaze_id = ?`).bind(tvmazeId).first<ShowSummary>();
+  if (linked) return json({ show: linked, created: false });
+
+  const show = await tvmazeShow(tvmazeId);
+  if (!show) return error("TVmaze doesn't have that show.", 404);
+  const input = validateShow(toShowInput(show));
+  if (!input.ok) return error(`TVmaze doesn't list the episodes for ${show.name} yet. Add it by hand instead.`, 422);
+  const dup = await findDuplicate(db, input.value);
+  if (dup) return json({ show: dup, created: false });
+
+  let id: string;
+  try {
+    id = await insertShow(db, user, input.value, tvmazeId);
+  } catch (err) {
+    // Someone else added it at the same moment: use theirs.
+    const theirs = await db.prepare(`${SUMMARY} where tvmaze_id = ?`).bind(tvmazeId).first<ShowSummary>();
+    if (theirs) return json({ show: theirs, created: false });
+    throw err;
+  }
+  const v = input.value;
+  const summary: ShowSummary = { id, title: v.title, year: v.year, seasonCount: v.seasons.length, episodeCount: v.seasons.reduce((n, s) => n + s.episodes.length, 0) };
+  return json({ show: summary, created: true }, 201);
 }
 
 /* ---------- moving from the first Couch Log ---------- */

@@ -3,7 +3,8 @@
 // would have signed in.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { WebShow } from '../shared/tvmaze';
 import type { Couch, CouchSummary, ShowSummary } from '../shared/types';
 import type { Env } from '../worker/env';
 import worker from '../worker/index';
@@ -343,6 +344,133 @@ describe('the shared catalog', () => {
     ]) {
       expect((await call(SAM, 'POST', '/api/shows', body)).status, JSON.stringify(body).slice(0, 60)).toBe(400);
     }
+  });
+});
+
+describe('shows from TVmaze', () => {
+  const fixture = (name: string) => readFileSync(join(import.meta.dirname, 'fixtures', name), 'utf8');
+  /** Stands in for TVmaze: what each request URL answers, and every request made. */
+  function tvmaze(answers: Record<string, string | number | Error>) {
+    const calls: Request[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const req = new Request(input, init);
+      calls.push(req);
+      const a = answers[req.url];
+      if (a instanceof Error) throw a;
+      if (typeof a === 'number') return new Response('nope', { status: a });
+      if (a === undefined) return new Response('not found', { status: 404 });
+      return new Response(a, { headers: { 'content-type': 'application/json' } });
+    });
+    return calls;
+  }
+  const SEARCH = 'https://api.tvmaze.com/search/shows?q=gravity%20falls';
+  const SHOW = 'https://api.tvmaze.com/shows/396?embed=episodes';
+  afterEach(() => void vi.unstubAllGlobals());
+  /** Takes the seeded Gravity Falls out, as if no one had added it. */
+  const emptyCatalog = () => raw.prepare("delete from shows where title_key = 'gravityfalls'").run();
+
+  it('needs a sign-in, and asks TVmaze nothing without one', async () => {
+    const calls = tvmaze({});
+    for (const [m, path] of [['GET', '/api/web/shows?q=gravity'], ['GET', '/api/web/shows/396'], ['POST', '/api/web/shows/396']] as const) {
+      expect((await call('anonymous', m, path)).status).toBe(401);
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it('finds shows by name, sending TVmaze only the name, and points to the catalog copy', async () => {
+    const calls = tvmaze({ [SEARCH]: fixture('tvmaze-search-gravity-falls.json') });
+    const r = await call(SAM, 'GET', '/api/web/shows?q=gravity%20falls');
+    expect(r.status).toBe(200);
+    expect(r.body.shows).toEqual([
+      { tvmazeId: 396, title: 'Gravity Falls', year: 2012, network: 'Disney XD', url: 'https://www.tvmaze.com/shows/396/gravity-falls', showId: 'gravity-falls' } satisfies WebShow,
+    ]);
+    expect(calls.map((c) => c.url)).toEqual([SEARCH]);
+    const sent = [...calls[0]!.headers.entries()].flat().join(' ');
+    expect(sent).not.toMatch(/sam|example\.com|usr_/i);
+
+    emptyCatalog();
+    expect((await call(SAM, 'GET', '/api/web/shows?q=gravity%20falls')).body.shows[0].showId).toBeNull();
+  });
+
+  it('needs a name to look up', async () => {
+    const calls = tvmaze({});
+    expect((await call(SAM, 'GET', '/api/web/shows?q=%20!!%20')).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it('adds a show in one tap, episode titles and all, and only once', async () => {
+    emptyCatalog();
+    tvmaze({ [SHOW]: fixture('tvmaze-show-396.json') });
+    const r = await call(SAM, 'POST', '/api/web/shows/396');
+    expect(r.status).toBe(201);
+    expect(r.body).toEqual({ show: { id: expect.stringMatching(/^gravity-falls-/), title: 'Gravity Falls', year: 2012, seasonCount: 2, episodeCount: 40 }, created: true });
+    const show = (await call(ALEX, 'GET', `/api/shows/${r.body.show.id}`)).body.show;
+    expect(show.seasons[0].episodes[0]).toBe('Tourist Trapped');
+    expect(show.seasons.map((x: { episodes: string[] }) => x.episodes.length)).toEqual([20, 20]);
+    expect(JSON.stringify(show.seasons)).not.toContain("Dipper's Guide");
+    expect(show.canEdit).toBe(false);
+    expect(count('select count(*) as n from shows where tvmaze_id = 396 and created_by = ?', SAM.id)).toBe(1);
+
+    // Anyone adding it again gets the same copy, without asking TVmaze.
+    const calls = tvmaze({});
+    const again = await call(ALEX, 'POST', '/api/web/shows/396');
+    expect(again.body).toEqual({ show: r.body.show, created: false });
+    expect(calls).toEqual([]);
+    expect(count("select count(*) as n from shows where title_key = 'gravityfalls'")).toBe(1);
+  });
+
+  it('gives the catalog copy of a show someone typed in, instead of a second one', async () => {
+    tvmaze({ [SHOW]: fixture('tvmaze-show-396.json') });
+    const r = await call(SAM, 'POST', '/api/web/shows/396');
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ show: { id: 'gravity-falls', title: 'Gravity Falls', year: 2012, seasonCount: 2, episodeCount: 40 }, created: false });
+    expect(count("select count(*) as n from shows where title_key = 'gravityfalls'")).toBe(1);
+  });
+
+  it('then goes on the couch like any catalog show', async () => {
+    emptyCatalog();
+    tvmaze({ [SHOW]: fixture('tvmaze-show-396.json') });
+    const { show } = (await call(SAM, 'POST', '/api/web/shows/396')).body;
+    const home = await homeCouch(SAM);
+    expect((await call(SAM, 'POST', `/api/couches/${home.id}/shows`, { showId: show.id, color: '#EF5B6E' })).status).toBe(201);
+    expect((await couch(SAM, home.id)).shows.map((s) => s.show.title)).toEqual(['Gravity Falls']);
+  });
+
+  it('looks up a show for the editor without saving anything', async () => {
+    emptyCatalog();
+    tvmaze({ [SHOW]: fixture('tvmaze-show-396.json') });
+    const r = await call(SAM, 'GET', '/api/web/shows/396');
+    expect(r.status).toBe(200);
+    expect(r.body.show.title).toBe('Gravity Falls');
+    expect(r.body.show.seasons.map((s: { episodes: string[] }) => s.episodes.length)).toEqual([20, 20]);
+    expect(count('select count(*) as n from shows where tvmaze_id is not null')).toBe(0);
+  });
+
+  it("refuses a show TVmaze doesn't have, or has no episodes for yet", async () => {
+    emptyCatalog();
+    const calls = tvmaze({ 'https://api.tvmaze.com/shows/7?embed=episodes': JSON.stringify({ id: 7, name: 'Coming Soon', _embedded: { episodes: [] } }) });
+    expect((await call(SAM, 'POST', '/api/web/shows/abc')).status).toBe(404);
+    expect((await call(SAM, 'POST', '/api/web/shows/0')).status).toBe(404);
+    expect(calls).toEqual([]);
+    expect((await call(SAM, 'POST', '/api/web/shows/8')).status).toBe(404);
+    const soon = await call(SAM, 'POST', '/api/web/shows/7');
+    expect(soon.status).toBe(422);
+    expect(soon.body.error).toContain('Coming Soon');
+    expect((await call(SAM, 'GET', '/api/web/shows/7')).status).toBe(422);
+    expect(count('select count(*) as n from shows where tvmaze_id is not null')).toBe(0);
+  });
+
+  it('says so when TVmaze is down or busy', async () => {
+    emptyCatalog();
+    for (const answer of [new TypeError('fetch failed'), 429, 500, 'not json']) {
+      tvmaze({ [SEARCH]: answer, [SHOW]: answer });
+      for (const [m, path] of [['GET', '/api/web/shows?q=gravity%20falls'], ['POST', '/api/web/shows/396']] as const) {
+        const r = await call(SAM, m, path);
+        expect(r.status).toBe(502);
+        expect(r.body.error).toMatch(/Couldn't reach TVmaze/);
+      }
+    }
+    expect(count("select count(*) as n from shows where title_key = 'gravityfalls'")).toBe(0);
   });
 });
 
