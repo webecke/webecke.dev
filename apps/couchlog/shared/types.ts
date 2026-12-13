@@ -110,6 +110,11 @@ export interface CouchShow {
 
 export interface Member {
   userId: string;
+  /**
+   * The name they had when they last opened Couch Log: blank for someone added from the
+   * people search who hasn't been in yet. The page shows the SDK's current name instead
+   * (src/lib/useMembers.ts).
+   */
   name: string;
   picture: string | null;
   role: 'owner' | 'member';

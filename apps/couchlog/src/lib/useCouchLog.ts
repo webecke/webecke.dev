@@ -235,6 +235,15 @@ export function useCouchLog(onError: (msg: string) => void) {
       if (r) setCouches((list) => list?.map((c) => (c.id === id ? { ...c, name: r.couch.name } : c)) ?? null);
       return !!r;
     },
+    /** Someone found with the people search, by their account id: on the couch at once. */
+    async addMember(person: { id: string; name: string; picture: string | null }) {
+      // The couch has no name for them until they come by; show the one just picked meanwhile.
+      const named = (r: { couch: Couch }): Couch => ({
+        ...r.couch,
+        members: r.couch.members.map((m) => (m.userId === person.id && !m.name ? { ...m, name: person.name, picture: person.picture } : m)),
+      });
+      return !!(await write(null, () => api<{ couch: Couch }>(`${base}/members`, { method: 'POST', body: JSON.stringify({ userId: person.id }) }), named));
+    },
     async invite(email: string) {
       return !!(await write(null, () => api<{ couch: Couch }>(`${base}/invites`, { method: 'POST', body: JSON.stringify({ email }) }), replaceCouch));
     },

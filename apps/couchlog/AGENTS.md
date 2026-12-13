@@ -19,8 +19,13 @@ Watch Plan to finish by a date or at a pace.
   couch on their first visit and can start more. Anyone on a couch can mark episodes,
   add shows, make plans and pick the current show ("Now watching"). The owner renames
   it, adds people by email, removes people and shows, and deletes it.
-- **Adding people.** The owner enters an email. Nothing is sent: when someone signs in
-  with that email, `/api/me` puts them on the couch. Only the owner sees pending emails.
+- **Adding people.** The owner searches by name or email with the SDK's people search
+  (`usePeopleSearch`, in `src/components/AddPerson.tsx`) and taps Add: that person is on
+  the couch at once (`POST /api/couches/<id>/members` with their id). Nothing is sent;
+  they see it next time they open Couch Log. Someone without a webecke.dev account can
+  be added by email instead: when they sign in with it, `/api/me` puts them on the
+  couch. Only the owner sees pending emails. Names and goats on the page come from
+  `usePeople` (`src/lib/useMembers.ts`); `couch_members.name` is only a fallback.
 - **The catalog** (`shows`) is shared by everyone, so a show is typed in once and anyone
   can pull it in, episode titles and all. Search first; duplicates (same name, unless the
   years differ) are refused with a pointer to the existing show. Only the person who

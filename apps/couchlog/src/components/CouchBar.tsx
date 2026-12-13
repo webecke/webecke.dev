@@ -5,8 +5,11 @@ import { LoaderCircle, Mail, Plus, Settings2, UserMinus, Users, X } from 'lucide
 import { useState, type FormEvent } from 'react';
 import { LIMITS, type Couch, type CouchSummary } from '../../shared/types';
 import type { Actions, SyncState } from '../lib/useCouchLog';
+import { useMembers } from '../lib/useMembers';
+import { AddPerson } from './AddPerson';
 import { TapAgain } from './TapAgain';
 
+const NO_ONE: Couch['members'] = [];
 const SYNC_TEXT: Record<SyncState, string> = { loading: 'Loading…', synced: 'Synced', saving: 'Saving…', offline: 'Not synced' };
 
 export function CouchBar({
@@ -23,7 +26,7 @@ export function CouchBar({
   onPick: (id: string) => void;
 }) {
   const current = couches.find((c) => c.id === couch?.id);
-  const people = couch?.members ?? [];
+  const people = useMembers(couch?.members ?? NO_ONE);
   return (
     <div className="flex items-center gap-2">
       <div className="min-w-0 flex-1">
@@ -77,7 +80,7 @@ export function CouchDialog({ open, onClose, ...rest }: { open: boolean; onClose
 function CouchPanel({ user, couch, actions, onClose, toast }: { user: WebeckeUser; couch: Couch; actions: Actions; onClose: () => void; toast: (m: string) => void }) {
   const owner = couch.role === 'owner';
   const [name, setName] = useState(couch.name);
-  const [email, setEmail] = useState('');
+  const members = useMembers(couch.members);
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -97,15 +100,6 @@ function CouchPanel({ user, couch, actions, onClose, toast }: { user: WebeckeUse
   const rename = (e: FormEvent) => {
     e.preventDefault();
     if (name.trim() && name.trim() !== couch.name) run('rename', async () => (await actions.rename(name)) && toast('Couch renamed'));
-  };
-  const invite = (e: FormEvent) => {
-    e.preventDefault();
-    if (email.trim()) run('invite', async () => {
-      if (await actions.invite(email)) {
-        toast(`Added ${email.trim()}. They'll join when they sign in.`);
-        setEmail('');
-      }
-    });
   };
   const create = (e: FormEvent) => {
     e.preventDefault();
@@ -139,7 +133,7 @@ function CouchPanel({ user, couch, actions, onClose, toast }: { user: WebeckeUse
       <div className="flex flex-col gap-2">
         <h3 className="text-lg font-bold">On this couch</h3>
         <ul className="flex flex-col divide-y rounded-lg border">
-          {couch.members.map((m) => (
+          {members.map((m) => (
             <li key={m.userId} className="flex min-h-14 items-center gap-3 py-1.5 pr-1.5 pl-3">
               <Avatar name={m.name} src={m.picture} className="size-9" />
               <div className="min-w-0 flex-1">
@@ -173,18 +167,7 @@ function CouchPanel({ user, couch, actions, onClose, toast }: { user: WebeckeUse
         </ul>
       </div>
 
-      {owner && (
-        <form onSubmit={invite} className="flex flex-col gap-2">
-          <Label htmlFor="c-email">Add someone by email</Label>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Input id="c-email" type="email" inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="their Google email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <Button type="submit" disabled={busy === 'invite' || !email.trim()} className="shrink-0">
-              {busy === 'invite' ? <LoaderCircle className="animate-spin" /> : <Plus />} Add
-            </Button>
-          </div>
-          <p className="text-muted-foreground text-sm">No email is sent. Tell them to open couchlog.webecke.dev and sign in with that address.</p>
-        </form>
-      )}
+      {owner && <AddPerson couch={couch} actions={actions} toast={toast} />}
 
       <div className="flex flex-col gap-2 border-t pt-4">
         <form onSubmit={create} className="flex flex-col gap-2">
