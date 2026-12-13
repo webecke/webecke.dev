@@ -1,7 +1,21 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createUserStore, isHumanCheckFailed, login, logout, useHumanCheck, useUser, type HumanCheck, type UserStore } from '../src/react';
+import {
+  createUserStore,
+  findPeople,
+  getPeople,
+  isHumanCheckFailed,
+  login,
+  logout,
+  PeopleError,
+  useHumanCheck,
+  usePeople,
+  usePeopleSearch,
+  useUser,
+  type HumanCheck,
+  type UserStore,
+} from '../src/react';
 import { mom } from './helpers';
 
 function Hello({ store }: { store: UserStore }) {
@@ -172,5 +186,78 @@ describe('useHumanCheck', () => {
     expect(isHumanCheckFailed({ error: 'human_check_failed', message: 'x' })).toBe(true);
     expect(isHumanCheckFailed({ error: 'other' })).toBe(false);
     expect(isHumanCheckFailed(null)).toBe(false);
+  });
+});
+
+describe('people', () => {
+  const dad = { id: 'u2', name: 'Dad', picture: null };
+  const answer = (people: unknown[] = [dad]) => vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ people }));
+  const asFetch = (f: unknown) => f as typeof fetch;
+
+  it('findPeople asks the gate, and skips queries too short to ask', async () => {
+    const f = answer();
+    expect(await findPeople('  Da ', { fetch: asFetch(f) })).toEqual([dad]);
+    expect(f).toHaveBeenCalledWith('/_webecke/people?q=Da', expect.objectContaining({ credentials: 'same-origin', cache: 'no-store' }));
+    expect(await findPeople('D', { fetch: asFetch(f) })).toEqual([]);
+    expect(await findPeople('x'.repeat(101), { fetch: asFetch(f) })).toEqual([]);
+    expect(f).toHaveBeenCalledTimes(1);
+    // An email needs no minimum.
+    await findPeople('d@example.com', { fetch: asFetch(f) });
+    expect(f).toHaveBeenLastCalledWith('/_webecke/people?q=d%40example.com', expect.anything());
+  });
+
+  it('getPeople asks in batches of 50, once per id', async () => {
+    const f = vi.fn(async (url: string) => {
+      const ids = new URL(url, 'https://x.invalid').searchParams.get('ids')!.split(',');
+      return Response.json({ people: ids.map((id) => ({ id, name: id, picture: null })) });
+    });
+    const ids = Array.from({ length: 120 }, (_, i) => `u${i}`);
+    const found = await getPeople([...ids, 'u1', '', 'a,b'], { fetch: asFetch(f) });
+    expect(found).toHaveLength(120);
+    expect(f).toHaveBeenCalledTimes(3);
+    expect(await getPeople([], { fetch: asFetch(f) })).toEqual([]);
+    expect(f).toHaveBeenCalledTimes(3);
+  });
+
+  it('turns the gate’s refusals into PeopleError', async () => {
+    const f = vi.fn(async () => Response.json({ error: 'rate_limited' }, { status: 429 }));
+    const err = await findPeople('Dad', { fetch: asFetch(f) }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PeopleError);
+    expect(err).toMatchObject({ status: 429, code: 'rate_limited' });
+    const broken = await findPeople('Dad', { fetch: asFetch(vi.fn(async () => new Response('oops', { status: 502 }))) }).catch((e: unknown) => e);
+    expect(broken).toMatchObject({ status: 502, code: 'unavailable' });
+  });
+
+  function Search({ q, f }: { q: string; f: typeof fetch }) {
+    const { people, loading, error } = usePeopleSearch(q, { fetch: f, debounceMs: 10 });
+    if (error) return <p>error</p>;
+    if (loading) return <p>searching</p>;
+    return <p>{people.length ? people.map((p) => p.name).join(',') : 'nobody'}</p>;
+  }
+
+  it('usePeopleSearch waits for typing to pause and keeps only the latest answer', async () => {
+    const f = answer();
+    const { rerender } = render(<Search q="D" f={asFetch(f)} />);
+    expect(screen.getByText('nobody')).toBeTruthy();
+    rerender(<Search q="Da" f={asFetch(f)} />);
+    rerender(<Search q="Dad" f={asFetch(f)} />);
+    expect(screen.getByText('searching')).toBeTruthy();
+    expect(await screen.findByText('Dad')).toBeTruthy();
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(f.mock.calls[0]![0]).toBe('/_webecke/people?q=Dad');
+  });
+
+  function Names({ ids, f }: { ids: string[]; f: typeof fetch }) {
+    const { people, loading } = usePeople(ids, { fetch: f });
+    if (loading) return <p>loading</p>;
+    return <p>{ids.map((id) => people[id]?.name ?? 'Someone').join(',')}</p>;
+  }
+
+  it('usePeople gives names by id, and leaves out who it can’t show', async () => {
+    const f = answer();
+    render(<Names ids={['u2', 'gone']} f={asFetch(f)} />);
+    expect(screen.getByText('loading')).toBeTruthy();
+    expect(await screen.findByText('Dad,Someone')).toBeTruthy();
+    expect(f.mock.calls[0]![0]).toBe('/_webecke/people?ids=gone%2Cu2');
   });
 });

@@ -7,9 +7,21 @@
  * SDK answers locally in dev mode).
  *
  *   const human = useHumanCheck();   // for forms on app.json's humanCheck paths
+ *
+ *   const { people } = usePeopleSearch(text);   // find people, e.g. to share with
+ *   const { people } = usePeople(ids);          // names and goats for stored ids
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { HUMAN_CHECK_FAILED, HUMAN_HEADER, type WebeckeUser } from './types';
+import {
+  HUMAN_CHECK_FAILED,
+  HUMAN_HEADER,
+  PEOPLE_MAX_IDS,
+  PEOPLE_MAX_QUERY,
+  PEOPLE_MIN_QUERY,
+  PEOPLE_PATH,
+  type WebeckePerson,
+  type WebeckeUser,
+} from './types';
 
 export type UserState =
   | { status: 'loading'; user: null; error: null }
@@ -296,4 +308,128 @@ export function useHumanCheck(options: HumanCheckOptions = {}): HumanCheck {
 /** Is this response body the gate saying the human check failed? (It comes with status 403.) */
 export function isHumanCheckFailed(body: unknown): boolean {
   return !!body && typeof body === 'object' && (body as { error?: unknown }).error === HUMAN_CHECK_FAILED;
+}
+
+// ---------- people ----------
+
+/** A people search or lookup the gate refused. `code`: login_required, rate_limited, bad_request, unavailable. */
+export class PeopleError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(`people ${code} (${status})`);
+    this.name = 'PeopleError';
+  }
+}
+
+export interface PeopleOptions {
+  /** For tests. */
+  fetch?: typeof fetch;
+  signal?: AbortSignal;
+}
+
+async function askPeople(params: URLSearchParams, options: PeopleOptions): Promise<WebeckePerson[]> {
+  const fetchImpl = options.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+  const res = await fetchImpl(`${PEOPLE_PATH}?${params}`, { credentials: 'same-origin', cache: 'no-store', signal: options.signal });
+  const body = (await res.json().catch(() => null)) as { people?: WebeckePerson[]; error?: string } | null;
+  if (!res.ok || !Array.isArray(body?.people)) throw new PeopleError(res.status, body?.error ?? 'unavailable');
+  return body.people;
+}
+
+const cleanQuery = (query: string) => query.replace(/\s+/g, ' ').trim();
+
+/** Would findPeople() ask at all? Names need 2 characters; an email (with "@") needs none. */
+export function isPeopleQuery(query: string): boolean {
+  const q = cleanQuery(query);
+  return q.length <= PEOPLE_MAX_QUERY && (q.includes('@') || q.length >= PEOPLE_MIN_QUERY);
+}
+
+/**
+ * People the signed-in person can find from this app, by name (anywhere in it) or by an
+ * exact email address: at most 20, never themself, only people who can open the app, and
+ * private people only if they share a group. Each has an id, a name and a goat (no email).
+ * Too short a query gives [] without asking.
+ */
+export async function findPeople(query: string, options: PeopleOptions = {}): Promise<WebeckePerson[]> {
+  if (!isPeopleQuery(query)) return [];
+  return askPeople(new URLSearchParams({ q: cleanQuery(query) }), options);
+}
+
+/**
+ * The current name and goat for people an app stored by id (say, who something is shared
+ * with). Ids it can't show (deleted accounts, private people outside your groups) are
+ * left out: show them as "Someone".
+ */
+export async function getPeople(ids: readonly string[], options: PeopleOptions = {}): Promise<WebeckePerson[]> {
+  const unique = [...new Set(ids.filter((id) => typeof id === 'string' && id !== '' && !id.includes(',')))];
+  const chunks: string[][] = [];
+  for (let i = 0; i < unique.length; i += PEOPLE_MAX_IDS) chunks.push(unique.slice(i, i + PEOPLE_MAX_IDS));
+  const found = await Promise.all(chunks.map((c) => askPeople(new URLSearchParams({ ids: c.join(',') }), options)));
+  return found.flat();
+}
+
+export interface PeopleSearch {
+  people: WebeckePerson[];
+  /** Waiting for the typing to pause, or for the answer. */
+  loading: boolean;
+  error: Error | null;
+}
+
+/**
+ * findPeople() as you type: asks once the text stops changing for `debounceMs` (default
+ * 250), and drops answers for text that has since changed.
+ */
+export function usePeopleSearch(query: string, options: { debounceMs?: number; fetch?: typeof fetch } = {}): PeopleSearch {
+  const [state, setState] = useState<PeopleSearch>({ people: [], loading: false, error: null });
+  const fetchImpl = options.fetch;
+  const debounceMs = options.debounceMs ?? 250;
+  useEffect(() => {
+    if (!isPeopleQuery(query)) {
+      setState({ people: [], loading: false, error: null });
+      return;
+    }
+    setState((s) => ({ ...s, loading: true, error: null }));
+    const abort = new AbortController();
+    const timer = setTimeout(() => {
+      findPeople(query, { fetch: fetchImpl, signal: abort.signal }).then(
+        (people) => !abort.signal.aborted && setState({ people, loading: false, error: null }),
+        (err) => !abort.signal.aborted && setState({ people: [], loading: false, error: err instanceof Error ? err : new Error(String(err)) }),
+      );
+    }, debounceMs);
+    return () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+  }, [query, debounceMs, fetchImpl]);
+  return state;
+}
+
+export interface PeopleLookup {
+  /** By id. An id that's missing can't be shown: show "Someone". */
+  people: Record<string, WebeckePerson>;
+  loading: boolean;
+  error: Error | null;
+}
+
+/** getPeople() for a list of ids; asks again when the set of ids changes. */
+export function usePeople(ids: readonly string[], options: { fetch?: typeof fetch } = {}): PeopleLookup {
+  const key = [...new Set(ids)].sort().join('\n');
+  const [state, setState] = useState<PeopleLookup>({ people: {}, loading: key !== '', error: null });
+  const fetchImpl = options.fetch;
+  useEffect(() => {
+    const list = key === '' ? [] : key.split('\n');
+    if (!list.length) {
+      setState({ people: {}, loading: false, error: null });
+      return;
+    }
+    setState((s) => ({ ...s, loading: true, error: null }));
+    const abort = new AbortController();
+    getPeople(list, { fetch: fetchImpl, signal: abort.signal }).then(
+      (found) => !abort.signal.aborted && setState({ people: Object.fromEntries(found.map((p) => [p.id, p])), loading: false, error: null }),
+      (err) => !abort.signal.aborted && setState({ people: {}, loading: false, error: err instanceof Error ? err : new Error(String(err)) }),
+    );
+    return () => abort.abort();
+  }, [key, fetchImpl]);
+  return state;
 }

@@ -41,6 +41,36 @@ return user
 All components share one request to `/_webecke/me`. `login()` / `logout()` go through the
 gate and come back to the current page. `logout()` submits a POST form; there's no GET logout.
 
+## Finding people
+
+For "share with" pickers and showing who did what. Each person is an id, a name and a
+goat (`WebeckePerson`), never an email.
+
+```tsx
+import { usePeople, usePeopleSearch } from '@webecke/sdk/react';
+
+// A picker: searches by name (2+ letters) or an exact email, as you type.
+const { people, loading, error } = usePeopleSearch(text);
+
+// Names and goats for ids you stored. Missing ids can't be shown: say "Someone".
+const { people: byId } = usePeople(note.sharedWith);
+byId[id]?.name ?? 'Someone';
+```
+
+`findPeople(query)` and `getPeople(ids)` are the same without React.
+
+- **Store ids, not names.** People change their names and goats on their profile; look
+  them up when you show them.
+- **Who comes back:** never the person searching; only people who can open your app; and
+  people who chose "only people in my groups" on their profile only if they share a group
+  with the person searching. At most 20 per search.
+- Only signed-in people can search (anonymous visitors get a `PeopleError` with code
+  `login_required`), and each person can search about once a second (`rate_limited`).
+- It runs in the browser only: the gate answers `/_webecke/people` and asks
+  account.webecke.dev. Your Worker never sees anyone else's account.
+- Finding someone doesn't let them in: a person you share with still needs access to the
+  app (`access` in `app.json`, or a grant).
+
 ## Stopping spam on a public form
 
 The gate can check that someone is a person (Cloudflare Turnstile) before a form reaches
@@ -91,6 +121,13 @@ anonymous and "Sign in" switches back. Make sure `/_webecke/*` reaches your Work
 (`run_worker_first` in wrangler config). If the page runs on a separate dev server (e.g.
 Vite on :5173), proxy `/api` and `/_webecke` to the Worker rather than calling it directly
 across ports: cross-port requests count as another site and are anonymous.
+
+People search works locally too, over a few example people (`DEV_PEOPLE`), or your own
+list in `.dev.vars`:
+
+```
+WEBECKE_DEV_PEOPLE=[{"name":"Grandma Jo","email":"jo@example.com"},{"id":"p2","name":"Uncle Bo"}]
+```
 
 The human check works locally too: the widget uses Cloudflare's always-pass test key,
 and an anonymous write to a `humanCheck` path without `human.headers()` gets the same

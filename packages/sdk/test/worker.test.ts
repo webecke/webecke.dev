@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { USER_HEADER, type AppConfig, type WebeckeUser } from '../src/types';
-import { getUser, webeckeApp, type WebeckeContext, type WebeckeEnv } from '../src/worker';
+import { DEV_PEOPLE, getUser, webeckeApp, type WebeckeContext, type WebeckeEnv } from '../src/worker';
 import { resetKeyCache } from '../src/token';
 import { ISSUER, mom, setupKeys } from './helpers';
 
@@ -318,5 +318,54 @@ describe('human check', () => {
     const { seen, send } = make();
     expect((await send('https://guests.webecke.dev/api/sign', env)).status).toBe(200);
     expect(seen).toEqual([null]);
+  });
+});
+
+describe('dev mode: people', () => {
+  const e = (extra: WebeckeEnv = {}): WebeckeEnv => ({ ...env, WEBECKE_DEV_USER: '{"id":"dev:me","name":"Sam Example","email":"sam@example.com"}', ...extra });
+  const people = async (res: Response) => ((await res.json()) as { people: { id: string; name: string }[] }).people;
+
+  it('searches the example people by name or exact email, never yourself, with no emails in the answer', async () => {
+    const { call, seen } = await makeApp({ slug: 'recipes' });
+    const res = await call('http://localhost:8787/_webecke/people?q=example', {}, e());
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    const found = await people(res);
+    expect(found.map((p) => p.name)).toEqual(DEV_PEOPLE.map((p) => p.name).sort());
+    expect(JSON.stringify(found)).not.toContain('@');
+    expect((await people(await call('http://localhost:8787/_webecke/people?q=RILEY', {}, e()))).map((p) => p.id)).toEqual(['dev:riley']);
+    expect((await people(await call('http://localhost:8787/_webecke/people?q=jordan@example.com', {}, e()))).map((p) => p.id)).toEqual(['dev:jordan']);
+    expect(await people(await call('http://localhost:8787/_webecke/people?q=jordan@', {}, e()))).toEqual([]);
+    expect(await people(await call('http://localhost:8787/_webecke/people?q=Sam', {}, e()))).toEqual([]);
+    expect(seen).toHaveLength(0);
+  });
+
+  it('looks people up by id, yourself included', async () => {
+    const { call } = await makeApp({ slug: 'recipes' });
+    const found = await people(await call('http://localhost:8787/_webecke/people?ids=dev:me,dev:alex,nobody', {}, e()));
+    expect(found.map((p) => p.id)).toEqual(['dev:me', 'dev:alex']);
+  });
+
+  it('uses WEBECKE_DEV_PEOPLE when it’s set', async () => {
+    const { call } = await makeApp({ slug: 'recipes' });
+    const list = JSON.stringify([{ name: 'Grandma Jo', email: 'jo@example.com' }, { id: 'p2', name: 'Uncle Bo' }]);
+    const found = await people(await call('http://localhost:8787/_webecke/people?q=jo', {}, e({ WEBECKE_DEV_PEOPLE: list })));
+    expect(found).toEqual([{ id: 'dev:person-1', name: 'Grandma Jo', picture: null }]);
+    await expect(call('http://localhost:8787/_webecke/people?q=jo', {}, e({ WEBECKE_DEV_PEOPLE: 'nope' }))).rejects.toThrow('WEBECKE_DEV_PEOPLE');
+  });
+
+  it('acts like the gate: signed-in, this site only, a search or a lookup, GET only', async () => {
+    const { call, post } = await makeApp({ slug: 'recipes' });
+    expect((await call('http://localhost:8787/_webecke/people?q=alex', {}, e({ WEBECKE_DEV_USER: 'anonymous' }))).status).toBe(401);
+    expect((await call('http://localhost:8787/_webecke/people?q=alex', { 'sec-fetch-site': 'cross-site' }, e())).status).toBe(401);
+    for (const q of ['', 'q=a', 'q=alex&ids=dev:alex']) {
+      expect((await call(`http://localhost:8787/_webecke/people?${q}`, {}, e())).status, q).toBe(400);
+    }
+    expect((await post('http://localhost:8787/_webecke/people?q=alex', e())).status).toBe(405);
+  });
+
+  it('is 404 in production (the gate answers it)', async () => {
+    const { call } = await makeApp({ slug: 'recipes' });
+    expect((await call('https://recipes.webecke.dev/_webecke/people?q=alex', {}, e())).status).toBe(404);
   });
 });

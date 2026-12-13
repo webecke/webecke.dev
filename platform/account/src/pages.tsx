@@ -3,11 +3,12 @@
  * No JavaScript is sent to the browser; forms are plain HTML forms. React escapes
  * every value it renders, so names and emails can't inject markup.
  */
-import { ArrowUpRight, CheckCircle2, Globe, Lock } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, Globe, Lock, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AVATARS, avatarPath } from './avatars';
-import { Alert, AlertDescription, Avatar, Badge, Button, ButtonLink, Card, CardDescription, CardHeader, CardTitle } from '@webecke/ui';
+import { MAX_DISPLAY_NAME, type Visibility } from './people';
+import { Alert, AlertDescription, Avatar, Badge, Button, ButtonLink, Card, CardDescription, CardHeader, CardTitle, Input, Label } from '@webecke/ui';
 import { Shell, Sherryl, SignOutButton, type Pose, type ShellUser } from './ui/layout';
 
 export const SECURITY_HEADERS: Record<string, string> = {
@@ -223,19 +224,23 @@ export function homePage(opts: {
   user: ShellUser;
   apps: HomeApp[];
   groups: string[];
-  /** Just came back from saving a new goat on /picture. */
-  pictureSaved?: boolean;
+  /** Just came back from saving a new goat (/picture) or profile (/profile). */
+  saved?: 'picture' | 'profile' | null;
   headers?: HeadersInit;
 }): Response {
-  const { user, apps, groups, pictureSaved } = opts;
+  const { user, apps, groups, saved } = opts;
   const first = (user.name || user.email).split(/[\s@]/)[0];
   return render(
     <Shell title="Your apps" user={user}>
       <div className="flex flex-col gap-8">
-        {pictureSaved ? (
+        {saved ? (
           <Alert data-flash="ok">
             <CheckCircle2 />
-            <AlertDescription>Your picture is saved. Apps show your new goat within a minute.</AlertDescription>
+            <AlertDescription>
+              {saved === 'picture'
+                ? 'Your picture is saved. Apps show your new goat within a minute.'
+                : 'Your profile is saved. Apps show your name within a minute.'}
+            </AlertDescription>
           </Alert>
         ) : null}
         <div className="flex items-center gap-5">
@@ -245,9 +250,14 @@ export function homePage(opts: {
           <div className="flex min-w-0 flex-col gap-1.5">
             <h1 className="text-2xl font-semibold tracking-tight">Hi, {first}!</h1>
             <p className="text-muted-foreground truncate text-sm">{user.email}</p>
-            <a href="/picture" className="text-primary text-sm font-medium underline-offset-4 hover:underline">
-              Change your picture
-            </a>
+            <div className="flex flex-wrap gap-x-4">
+              <a href="/picture" className="text-primary py-1 text-sm font-medium underline-offset-4 hover:underline">
+                Change your picture
+              </a>
+              <a href="/profile" className="text-primary py-1 text-sm font-medium underline-offset-4 hover:underline">
+                Edit your profile
+              </a>
+            </div>
             {groups.length ? (
               <div className="flex flex-wrap items-center gap-1.5" data-groups={groups.join(',')}>
                 <span className="text-muted-foreground text-xs">Groups</span>
@@ -339,6 +349,87 @@ export function picturePage(opts: { user: ShellUser }): Response {
                 </label>
               ))}
             </div>
+          </fieldset>
+          <div className="flex flex-wrap gap-2">
+            <Button>Save</Button>
+            <ButtonLink href="/" variant="outline">
+              Back to your apps
+            </ButtonLink>
+          </div>
+        </form>
+      </div>
+    </Shell>,
+  );
+}
+
+// ---------- your profile ----------
+
+const VISIBILITY_CHOICES: { value: Visibility; title: string; text: string; icon: ReactNode }[] = [
+  {
+    value: 'public',
+    title: 'Anyone signed in',
+    text: 'Anyone with a webecke.dev account can find you by name in apps you can both open.',
+    icon: <Globe aria-hidden="true" className="size-5" />,
+  },
+  {
+    value: 'private',
+    title: 'Only people in my groups',
+    text: 'Only people in a group with you, like family, can find you.',
+    icon: <Users aria-hidden="true" className="size-5" />,
+  },
+];
+
+/** The name apps show and who can find you. A plain form (POST /profile). */
+export function profilePage(opts: { user: ShellUser & { googleName: string; displayName: string | null; visibility: Visibility } }): Response {
+  const { user } = opts;
+  return render(
+    <Shell title="Your profile" user={user}>
+      <div className="flex flex-col gap-6">
+        <div className="flex items-center gap-4">
+          <a href="/picture" aria-label="Change your picture" className="focus-visible:ring-ring/50 shrink-0 rounded-full focus-visible:ring-4 focus-visible:outline-none">
+            <Avatar name={user.name || user.email} src={avatarPath(user.avatar)} className="size-16" />
+          </a>
+          <div className="flex min-w-0 flex-col gap-1">
+            <h1 className="text-2xl font-semibold tracking-tight">Your profile</h1>
+            <p className="text-muted-foreground text-sm">How you show up in every webecke.dev app.</p>
+          </div>
+        </div>
+        <form method="post" action="/profile" className="flex flex-col gap-6">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="name">Your name</Label>
+            <Input
+              id="name"
+              name="name"
+              defaultValue={user.displayName ?? ''}
+              placeholder={user.googleName || undefined}
+              maxLength={MAX_DISPLAY_NAME}
+              autoComplete="nickname"
+              aria-describedby="name-help"
+            />
+            <p id="name-help" className="text-muted-foreground text-sm">
+              {user.googleName
+                ? `Leave it empty to use your Google name, ${user.googleName}.`
+                : 'Leave it empty to use your Google name.'}
+            </p>
+          </div>
+          <fieldset className="flex flex-col gap-3">
+            <legend className="mb-1 text-sm font-medium">Who can find you in apps</legend>
+            {VISIBILITY_CHOICES.map((c) => (
+              <label
+                key={c.value}
+                data-visibility={c.value}
+                className="bg-card hover:border-primary/50 has-checked:border-primary has-checked:bg-primary/10 has-focus-visible:ring-ring/50 flex cursor-pointer items-start gap-3 rounded-xl border-2 p-4 transition-colors has-focus-visible:ring-4"
+              >
+                <input type="radio" name="visibility" value={c.value} defaultChecked={c.value === user.visibility} required className="peer sr-only" />
+                <span className="text-muted-foreground peer-checked:text-primary mt-0.5">{c.icon}</span>
+                <span className="flex flex-1 flex-col gap-0.5">
+                  <span className="font-medium">{c.title}</span>
+                  <span className="text-muted-foreground text-sm">{c.text}</span>
+                </span>
+                <CheckCircle2 aria-hidden="true" className="text-primary hidden size-5 shrink-0 peer-checked:block" />
+              </label>
+            ))}
+            <p className="text-muted-foreground text-sm">People can also find you by your exact email address, under the same rule. Searches never show your email.</p>
           </fieldset>
           <div className="flex flex-wrap gap-2">
             <Button>Save</Button>

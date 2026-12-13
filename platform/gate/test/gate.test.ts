@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { handleGate, type GateDeps, type Registry } from '../src/gate';
 import { allowedAppSetCookie, stripGateCookies } from '../src/cookies';
 import type { HumanVerifier } from '../src/human';
+import type { FindPeopleResult } from '@webecke/account/rpc';
 
 const ACCOUNT = 'https://account.webecke.dev';
 const registry: Registry = {
@@ -59,6 +60,15 @@ function setup(
       code === 'good-code' ? { token: await tokenFor(app), expiresAt: Math.floor(Date.now() / 1000) + 3600, user: mom } : null,
     ),
     createLogoutTicket: vi.fn(async () => 'ticket-123'),
+    /** Account's people search: a query names what to answer, so tests can steer it. */
+    findPeople: vi.fn(async (_sessionId: string, _userId: string, _app: string, request: { query: string } | { ids: string[] }): Promise<FindPeopleResult> => {
+      const q = 'query' in request ? request.query : '';
+      if (q === 'down') throw new Error('account unreachable');
+      if (q === 'ended') return { ok: false, error: 'signed_out' };
+      if (q === 'busy') return { ok: false, error: 'rate_limited' };
+      if (q === 'x') return { ok: false, error: 'bad_request' };
+      return { ok: true, people: [{ id: 'u2', name: 'Dad', picture: null }] };
+    }),
     /** Account's re-check: "live" is a sign-in that's still on, "down" can't be answered. */
     refreshPass: vi.fn(async (sessionId: string, _userId: string, app: string) => {
       if (sessionId === 'down') throw new Error('account unreachable');
@@ -398,7 +408,7 @@ describe('local dev (http)', () => {
     const res = await handleGate(new Request('http://recipes.localhost:8788/', { headers: { 'sec-fetch-mode': 'navigate' } }), {
       env: { ACCOUNT_ORIGIN: 'http://localhost:8790', APP_URL_TEMPLATE: 'http://{slug}.localhost:8788' },
       registry,
-      account: { exchangeCode: async () => null, refreshPass: async () => null, createLogoutTicket: async () => null },
+      account: { exchangeCode: async () => null, refreshPass: async () => null, createLogoutTicket: async () => null, findPeople: async () => ({ ok: false, error: 'signed_out' as const }) },
       keys,
       app: () => null,
       human: null,
@@ -743,5 +753,79 @@ describe('re-checking passes with Account', () => {
       cookie: `__Host-webecke=${await oldPass('recipes')}`,
     });
     expect(account.refreshPass).not.toHaveBeenCalled();
+  });
+});
+
+describe('/_webecke/people', () => {
+  const url = (q: string, host = 'recipes') => `https://${host}.webecke.dev/_webecke/people?${q}`;
+  const signedIn = async (app = 'recipes', sessionId?: string | null) => ({ cookie: `__Host-webecke=${await tokenFor(app, { sessionId })}` });
+
+  it('asks Account with the pass’s sign-in, person and app, and passes the people on', async () => {
+    const { gate, account, seen } = setup();
+    const res = await gate(url('q=Da'), { ...(await signedIn()), headers: { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors' } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ people: [{ id: 'u2', name: 'Dad', picture: null }] });
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(account.findPeople).toHaveBeenCalledWith('live', 'u1', 'recipes', { query: 'Da' });
+
+    await gate(url('ids=u2,u3'), await signedIn());
+    expect(account.findPeople).toHaveBeenLastCalledWith('live', 'u1', 'recipes', { ids: ['u2', 'u3'] });
+    // Public apps too.
+    await gate(url('q=Da', 'blog'), await signedIn('blog'));
+    expect(account.findPeople).toHaveBeenLastCalledWith('live', 'u1', 'blog', { query: 'Da' });
+    expect(seen).toHaveLength(0);
+  });
+
+  it('needs someone signed in, through a pass that names its sign-in', async () => {
+    const { gate, account } = setup();
+    for (const init of [{}, await signedIn('recipes', null), await signedIn('blog')]) {
+      const res = await gate(url('q=Da'), init);
+      expect(res.status).toBe(401);
+      expect(await res.json()).toMatchObject({ error: 'login_required' });
+    }
+    expect(account.findPeople).not.toHaveBeenCalled();
+  });
+
+  it('won’t answer other sites, including sibling apps', async () => {
+    const { gate, account } = setup();
+    for (const headers of [
+      { 'sec-fetch-site': 'same-site', 'sec-fetch-mode': 'cors' },
+      { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'no-cors' },
+    ]) {
+      expect((await gate(url('q=Da'), { ...(await signedIn()), headers })).status, JSON.stringify(headers)).toBe(401);
+    }
+    expect(account.findPeople).not.toHaveBeenCalled();
+  });
+
+  it('takes a search or a lookup, not both or neither', async () => {
+    const { gate, account } = setup();
+    for (const q of ['', 'q=Da&ids=u2', 'name=Da']) expect((await gate(url(q), await signedIn())).status, q).toBe(400);
+    expect(account.findPeople).not.toHaveBeenCalled();
+  });
+
+  it('passes on what Account says: signed out, too many, bad request, or unavailable', async () => {
+    const { gate } = setup();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await gate(url('q=ended'), await signedIn())).status).toBe(401);
+    const busy = await gate(url('q=busy'), await signedIn());
+    expect(busy.status).toBe(429);
+    expect(busy.headers.get('retry-after')).toBe('60');
+    expect((await gate(url('q=x'), await signedIn())).status).toBe(400);
+    expect((await gate(url('q=down'), await signedIn())).status).toBe(503);
+  });
+
+  it('is GET only', async () => {
+    const { gate, account } = setup();
+    const res = await gate(url('q=Da'), { ...(await signedIn()), method: 'POST', headers: { origin: 'https://recipes.webecke.dev' } });
+    expect(res.status).toBe(405);
+    expect(account.findPeople).not.toHaveBeenCalled();
+  });
+
+  it('says unavailable when the account keys are down', async () => {
+    const down: KeySource = async () => {
+      throw new JwksUnavailable('down');
+    };
+    const { gate } = setup({ keys: down });
+    expect((await gate(url('q=Da'), await signedIn())).status).toBe(503);
   });
 });

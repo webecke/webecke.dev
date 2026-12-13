@@ -5,10 +5,10 @@
  * - AccountRPC: methods only the gate can call, over a service binding
  */
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import { createLogoutTicket, exchangeCode, handleRequest, refreshPass } from './app';
+import { createLogoutTicket, exchangeCode, findPeople, handleRequest, refreshPass } from './app';
 import { checkEnv, type Env } from './env';
 import { registry } from './registry';
-import type { AccountRpcApi, ExchangeResult } from './rpc-types';
+import type { AccountRpcApi, ExchangeResult, FindPeopleResult, PeopleRequest } from './rpc-types';
 
 export class AccountRPC extends WorkerEntrypoint<Env> implements AccountRpcApi {
   async exchangeCode(code: string, app: string): Promise<ExchangeResult | null> {
@@ -24,6 +24,11 @@ export class AccountRPC extends WorkerEntrypoint<Env> implements AccountRpcApi {
   async createLogoutTicket(app: string, returnPath: string): Promise<string | null> {
     checkEnv(this.env);
     return createLogoutTicket({ env: this.env, registry, ctx: this.ctx }, app, returnPath);
+  }
+
+  async findPeople(sessionId: string, userId: string, app: string, request: PeopleRequest): Promise<FindPeopleResult> {
+    checkEnv(this.env);
+    return findPeople({ env: this.env, registry, ctx: this.ctx }, sessionId, userId, app, request);
   }
 }
 

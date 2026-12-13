@@ -16,11 +16,13 @@ export interface Env {
   SIGNING_KEY: string;
   /** Optional JSON array of old *public* JWKs to keep publishing during a key rotation. */
   OLD_PUBLIC_KEYS?: string;
+  /** Rate limit on apps' people searches and lookups, per person (wrangler.jsonc "ratelimits"). */
+  PEOPLE_LIMIT: RateLimit;
 }
 
 const REQUIRED: (keyof Env)[] = [
   'DB', 'ACCOUNT_ORIGIN', 'APP_URL_TEMPLATE', 'BETTER_AUTH_SECRET',
-  'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'SIGNING_KEY',
+  'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'SIGNING_KEY', 'PEOPLE_LIMIT',
 ];
 
 /** Throws a clear error naming any missing configuration. */

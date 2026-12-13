@@ -6,7 +6,7 @@ import type { AccountRpcApi } from '@webecke/account/rpc';
 import type { AppConfig, WebeckeUser } from '@webecke/sdk';
 import { isPublicApp, isPublicPath, needsHumanCheck, safeReturnPath } from '@webecke/sdk/access';
 import { TOKEN_RECHECK_SECONDS, verifyUserToken, type KeySource } from '@webecke/sdk/token';
-import { HUMAN_CHECK_FAILED, HUMAN_HEADER, USER_HEADER } from '@webecke/sdk';
+import { HUMAN_CHECK_FAILED, HUMAN_HEADER, PEOPLE_PATH, USER_HEADER } from '@webecke/sdk';
 import { appOrigin } from './bindings';
 import { MAX_ANSWER_LENGTH, type HumanVerifier } from './human';
 import { allowedAppSetCookie, clearCookie, cookieNames, cookieValues, HINT_COOKIE, parseCookies, setCookie, stripGateCookies } from './cookies';
@@ -31,7 +31,7 @@ export interface GateEnv {
 export interface GateDeps {
   env: GateEnv;
   registry: Registry;
-  account: Pick<AccountRpcApi, 'exchangeCode' | 'refreshPass' | 'createLogoutTicket'>;
+  account: Pick<AccountRpcApi, 'exchangeCode' | 'refreshPass' | 'createLogoutTicket' | 'findPeople'>;
   keys: KeySource;
   /** The app's Worker (service binding), or null if it isn't deployed. */
   app(slug: string): Fetcher | null;
@@ -173,6 +173,8 @@ interface Ctx {
   /** Valid token for this app, and who it's for. */
   token: string | null;
   user: WebeckeUser | null;
+  /** The Account sign-in behind the pass (its `sid`), if it names one. */
+  sessionId: string | null;
   /** The account service's keys couldn't be loaded, so the token couldn't be checked. */
   keysDown: boolean;
   /** Cookies to set on whatever response goes out. */
@@ -305,12 +307,41 @@ async function logout(c: Ctx): Promise<Response> {
   return res;
 }
 
+/**
+ * GET /_webecke/people?q=… (search by name, or an exact email) or ?ids=a,b (lookup):
+ * signed-in people only, from this app's own pages (like everything that acts as them).
+ * Account decides who they may see (platform/account/src/people.ts).
+ */
+async function people(c: Ctx): Promise<Response> {
+  if (c.keysDown) return json({ error: 'unavailable' }, 503);
+  if (!c.user || !c.sessionId) return json({ error: 'login_required', login: '/_webecke/login' }, 401);
+  const q = c.url.searchParams;
+  const query = q.get('q');
+  const ids = q.get('ids');
+  if ((query === null) === (ids === null)) return json({ error: 'bad_request' }, 400);
+  let result: Awaited<ReturnType<AccountRpcApi['findPeople']>>;
+  try {
+    result = await c.deps.account.findPeople(c.sessionId, c.user.id, c.app.slug, query !== null ? { query } : { ids: ids!.split(',') });
+  } catch (err) {
+    console.error('gate: findPeople failed', err);
+    return json({ error: 'unavailable' }, 503);
+  }
+  if (result.ok) return json({ people: result.people });
+  if (result.error === 'signed_out') return json({ error: 'login_required', login: '/_webecke/login' }, 401);
+  if (result.error === 'rate_limited') {
+    const res = json({ error: 'rate_limited' }, 429);
+    res.headers.set('retry-after', '60');
+    return res;
+  }
+  return json({ error: 'bad_request' }, 400);
+}
+
 async function reserved(c: Ctx): Promise<Response> {
   const path = c.url.pathname;
   const method = c.request.method;
   if (path === '/_webecke/logout') return logout(c);
   if (method !== 'GET' && method !== 'HEAD') {
-    return path === '/_webecke/login' || path === '/_webecke/callback' || path === '/_webecke/me' || path === '/_webecke/human-check'
+    return path === '/_webecke/login' || path === '/_webecke/callback' || path === '/_webecke/me' || path === '/_webecke/human-check' || path === PEOPLE_PATH
       ? new Response('Method not allowed', { status: 405, headers: { allow: 'GET' } })
       : new Response('Not found', { status: 404 });
   }
@@ -323,6 +354,7 @@ async function reserved(c: Ctx): Promise<Response> {
   }
   if (path === '/_webecke/callback') return callback(c);
   if (path === '/_webecke/human-check') return json({ siteKey: c.deps.env.TURNSTILE_SITE_KEY || null });
+  if (path === PEOPLE_PATH) return people(c);
   return new Response('Not found', { status: 404 });
 }
 
@@ -447,7 +479,7 @@ export async function handleGate(request: Request, deps: GateDeps): Promise<Resp
   const secure = origin.startsWith('https:');
   const names = cookieNames(secure);
   const cookies = parseCookies(request.headers.get('cookie'));
-  const c: Ctx = { request, url, origin, deps, app, secure, names, cookies, token: null, user: null, keysDown: false, out: [] };
+  const c: Ctx = { request, url, origin, deps, app, secure, names, cookies, token: null, user: null, sessionId: null, keysDown: false, out: [] };
 
   // A browser can end up with more than one copy of the token cookie (one planted by
   // a quirk elsewhere); use the first that checks out, and only clear a lone bad one.
@@ -473,7 +505,10 @@ export async function handleGate(request: Request, deps: GateDeps): Promise<Resp
     c.user = null;
   }
 
-  if (c.user && pass && nowSeconds(deps) - pass.issuedAt >= TOKEN_RECHECK_SECONDS) await recheckPass(c, pass.sessionId);
+  if (c.user && pass) {
+    c.sessionId = pass.sessionId;
+    if (nowSeconds(deps) - pass.issuedAt >= TOKEN_RECHECK_SECONDS) await recheckPass(c, pass.sessionId);
+  }
 
   const res = await route(c);
   if (!c.out.length) return res;
