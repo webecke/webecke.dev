@@ -1,5 +1,5 @@
 /**
- * The app's API. Anyone can read the lobby and watch games; starting, joining, moving
+ * Chess's API, under /api/chess/. Anyone can read the lobby and watch games; starting, joining, moving
  * and resigning need a signed-in person. Players are keyed by user.id.
  *
  * Every move is replayed with chess.js here, so the page can't make an illegal one, and
@@ -26,7 +26,7 @@ import {
   type Lobby,
   type Player,
   type Status,
-} from '../shared/games';
+} from '../shared/chess';
 import type { Env } from './env';
 
 const json = (body: unknown, status = 200) =>
@@ -107,7 +107,7 @@ function toGame(r: Row, user: WebeckeUser | null, now = Date.now()): Game {
 const firstName = (user: WebeckeUser) => user.name.trim().split(/\s+/)[0]?.slice(0, 40) || 'Player';
 
 async function getRow(env: Env, id: string): Promise<Row | null> {
-  return env.DB.prepare(`select ${COLUMNS} from games where id = ?`).bind(id).first<Row>();
+  return env.DB.prepare(`select ${COLUMNS} from chess_games where id = ?`).bind(id).first<Row>();
 }
 
 const UCI = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
@@ -150,7 +150,7 @@ async function settleClock(env: Env, r: Row, now: number): Promise<Row> {
   const result = draw ? '1/2-1/2' : other === 'w' ? '1-0' : '0-1';
   const reason = draw ? `${out === 'w' ? 'white' : 'black'} ran out of time, but ${other === 'w' ? 'white' : 'black'} has only a king` : 'time';
   await env.DB.prepare(
-    `update games set status = 'finished', result = ?, reason = ?, white_ms = ?, black_ms = ?, clock_since = null, updated_at = ?
+    `update chess_games set status = 'finished', result = ?, reason = ?, white_ms = ?, black_ms = ?, clock_since = null, updated_at = ?
      where id = ? and ply = ? and status = 'active'`,
   )
     .bind(result, reason, clock.white, clock.black, new Date(now).toISOString(), r.id, r.ply)
@@ -176,23 +176,23 @@ function readTimeControl(body: Record<string, unknown>): { minutes: number; incr
   return { minutes, increment };
 }
 
-export async function handleApi(request: Request, env: Env, user: WebeckeUser | null): Promise<Response> {
+export async function handleChess(request: Request, env: Env, user: WebeckeUser | null): Promise<Response> {
   const { pathname } = new URL(request.url);
   const method = request.method;
   const now = new Date();
 
   // The lobby: open to everyone.
-  if (pathname === '/api/games' && method === 'GET') {
+  if (pathname === '/api/chess/games' && method === 'GET') {
     const since = new Date(now.getTime() - WAITING_EXPIRES_MS).toISOString();
-    const waiting = await env.DB.prepare(`select ${COLUMNS} from games where status = 'waiting' and created_at > ? order by created_at desc limit 50`)
+    const waiting = await env.DB.prepare(`select ${COLUMNS} from chess_games where status = 'waiting' and created_at > ? order by created_at desc limit 50`)
       .bind(since)
       .all<Row>();
-    const live = await env.DB.prepare(`select ${COLUMNS} from games where status = 'active' order by updated_at desc limit 20`).all<Row>();
+    const live = await env.DB.prepare(`select ${COLUMNS} from chess_games where status = 'active' order by updated_at desc limit 20`).all<Row>();
     let mine: Row[] = [];
     if (user) {
       mine = (
         await env.DB.prepare(
-          `select ${COLUMNS} from games where (white_id = ? or black_id = ?) and (status = 'active' or (status = 'waiting' and created_at > ?)) order by updated_at desc limit 50`,
+          `select ${COLUMNS} from chess_games where (white_id = ? or black_id = ?) and (status = 'active' or (status = 'waiting' and created_at > ?)) order by updated_at desc limit 50`,
         )
           .bind(user.id, user.id, since)
           .all<Row>()
@@ -213,7 +213,7 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
     return json(lobby);
   }
 
-  const one = pathname.match(/^\/api\/games\/([0-9a-f-]{36})(?:\/(join|move|resign|cancel))?$/);
+  const one = pathname.match(/^\/api\/chess\/games\/([0-9a-f-]{36})(?:\/(join|move|resign|cancel))?$/);
 
   // One game: open to everyone, so people can watch.
   if (one && !one[2] && method === 'GET') {
@@ -222,7 +222,7 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
     return json({ game: toGame(await settleClock(env, row, now.getTime()), user, now.getTime()) });
   }
 
-  const isWrite = (pathname === '/api/games' || (one && one[2])) && method === 'POST';
+  const isWrite = (pathname === '/api/chess/games' || (one && one[2])) && method === 'POST';
   if (!isWrite) return fail('Not found', 404);
   // Everything below changes a game: it needs someone signed in.
   if (!user) return fail('Sign in to play.', 401);
@@ -230,13 +230,13 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
   const stamp = now.toISOString();
 
   // Start a game.
-  if (pathname === '/api/games') {
+  if (pathname === '/api/chess/games') {
     const want = body.color;
     if (want !== 'w' && want !== 'b' && want !== 'random') return fail('Pick white, black or random.', 400);
     const time = readTimeControl(body);
     if (typeof time === 'string') return fail(time, 400);
     const color: Color = want === 'random' ? (crypto.getRandomValues(new Uint8Array(1))[0]! & 1 ? 'w' : 'b') : want;
-    const open = await env.DB.prepare(`select count(*) as n from games where (white_id = ? or black_id = ?) and status in ('waiting', 'active')`)
+    const open = await env.DB.prepare(`select count(*) as n from chess_games where (white_id = ? or black_id = ?) and status in ('waiting', 'active')`)
       .bind(user.id, user.id)
       .first<{ n: number }>();
     if ((open?.n ?? 0) >= MAX_OPEN_GAMES) return fail(`You have ${MAX_OPEN_GAMES} games going. Finish or cancel one first.`, 429);
@@ -245,7 +245,7 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
     const none = [null, null, null];
     const [white, black] = color === 'w' ? [me, none] : [none, me];
     await env.DB.prepare(
-      `insert into games (id, status, creator_id, white_id, white_name, white_picture, black_id, black_name, black_picture, moves, fen, ply, created_at, updated_at,
+      `insert into chess_games (id, status, creator_id, white_id, white_name, white_picture, black_id, black_name, black_picture, moves, fen, ply, created_at, updated_at,
          clock_minutes, clock_increment, white_ms, black_ms)
        values (?, 'waiting', ?, ?, ?, ?, ?, ?, ?, '', ?, 0, ?, ?, ?, ?, ?, ?)`,
     )
@@ -269,7 +269,7 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
     // join at once, one update changes the row and the other changes nothing.
     const side = row.white_id ? 'black' : 'white';
     const res = await env.DB.prepare(
-      `update games set status = 'active', ${side}_id = ?, ${side}_name = ?, ${side}_picture = ?, updated_at = ?
+      `update chess_games set status = 'active', ${side}_id = ?, ${side}_name = ?, ${side}_picture = ?, updated_at = ?
        where id = ? and status = 'waiting' and ${side}_id is null`,
     )
       .bind(user.id, firstName(user), user.picture, stamp, id)
@@ -280,7 +280,7 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
 
   if (action === 'cancel') {
     if (row.creator_id !== user.id) return fail('Only the person who started a game can cancel it.', 403);
-    const res = await env.DB.prepare(`update games set status = 'cancelled', updated_at = ? where id = ? and status = 'waiting'`).bind(stamp, id).run();
+    const res = await env.DB.prepare(`update chess_games set status = 'cancelled', updated_at = ? where id = ? and status = 'waiting'`).bind(stamp, id).run();
     if (!res.meta.changes) return fail('Someone already joined, so it can’t be cancelled. You can resign instead.', 409);
     return json({ game: toGame((await getRow(env, id))!, user) });
   }
@@ -292,7 +292,7 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
   if (action === 'resign') {
     const [whiteMs, blackMs] = stopClock(row, now.getTime());
     const res = await env.DB.prepare(
-      `update games set status = 'finished', result = ?, reason = 'resignation', white_ms = ?, black_ms = ?, clock_since = null, updated_at = ?
+      `update chess_games set status = 'finished', result = ?, reason = 'resignation', white_ms = ?, black_ms = ?, clock_since = null, updated_at = ?
        where id = ? and status = 'active'`,
     )
       .bind(me === 'w' ? '0-1' : '1-0', whiteMs, blackMs, stamp, id)
@@ -325,7 +325,7 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
   }
   const since = clock && !end ? stamp : null;
   const res = await env.DB.prepare(
-    `update games set moves = ?, fen = ?, ply = ?, status = ?, result = ?, reason = ?, white_ms = ?, black_ms = ?, clock_since = ?, updated_at = ?
+    `update chess_games set moves = ?, fen = ?, ply = ?, status = ?, result = ?, reason = ?, white_ms = ?, black_ms = ?, clock_since = ?, updated_at = ?
      where id = ? and ply = ? and status = 'active'`,
   )
     .bind(row.moves ? `${row.moves} ${move}` : move, chess.fen(), ply, end ? 'finished' : 'active', end?.result ?? null, end?.reason ?? null, whiteMs, blackMs, since, stamp, id, row.ply)

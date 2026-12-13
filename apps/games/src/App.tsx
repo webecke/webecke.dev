@@ -6,12 +6,14 @@
  *         /waddles  Waddles' levels;  /waddles/<n>  level n;  /waddles/today  today's puzzle
  *         /waddles/leaderbird…   Waddles' leader birds, its leaderboards (see LeaderboardPage.tsx)
  *         /birdle  Birdle's page;  /birdle/today  today's word;  /birdle/practice  practice words
+ *         /tack  Tack (tic-tac-toe)
+ *         /chess  Chess's lobby;  /chess/g/<id>  a chess game
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
  * birds were leaderboards.
  */
 import { ButtonLink, Container } from '@webecke/ui';
-import { Suspense, lazy, useEffect, useMemo } from 'react';
+import { Suspense, lazy, useEffect, useMemo, type ReactNode } from 'react';
 import appJson from '../app.json';
 import { Header } from './components/Header';
 import { BirdleHome } from './games/birdle/BirdleHome';
@@ -24,8 +26,12 @@ import { Hub } from './Hub';
 import { Link, navigate, usePath } from './router';
 import { useFreshSignIn } from './session';
 
-// Birdle's word lists are big, so its game loads only when someone plays it.
+// Birdle's word lists and Chess's rules (chess.js) are big, so they load only when
+// someone opens them.
 const BirdlePlay = lazy(() => import('./games/birdle/BirdlePlay').then((m) => ({ default: m.BirdlePlay })));
+const ChessLobby = lazy(() => import('./games/chess/ChessPages').then((m) => ({ default: m.ChessLobby })));
+const ChessGame = lazy(() => import('./games/chess/ChessPages').then((m) => ({ default: m.ChessGame })));
+const TackPlay = lazy(() => import('./games/tack/TackPlay').then((m) => ({ default: m.TackPlay })));
 
 export function App() {
   const path = usePath().replace(/\/+$/, '') || '/';
@@ -51,11 +57,30 @@ function Page({ path: asked }: { path: string }) {
   if (path === '/birdle/today' || path === '/birdle/practice') {
     const kind = path === '/birdle/today' ? 'daily' : 'practice';
     return (
-      <Suspense fallback={<p className="text-muted-foreground py-10 text-center">Loading the nest…</p>}>
+      <Loading>
         <BirdlePlay key={kind} kind={kind} />
-      </Suspense>
+      </Loading>
     );
   }
+  if (path === '/tack')
+    return (
+      <Loading>
+        <TackPlay />
+      </Loading>
+    );
+  if (path === '/chess')
+    return (
+      <Loading>
+        <ChessLobby />
+      </Loading>
+    );
+  const chess = path.match(/^\/chess\/g\/([0-9a-f-]{36})$/);
+  if (chess)
+    return (
+      <Loading>
+        <ChessGame id={chess[1]!} />
+      </Loading>
+    );
   if (path === '/waddles/today') return <DailyWaddle />;
   if (path === '/waddles/leaderbird') return <LeaderboardPage board={`daily:${today()}`} />;
   if (path === '/waddles/leaderbird/furthest') return <LeaderboardPage board="furthest" />;
@@ -76,6 +101,11 @@ function LevelWaddle({ level }: { level: number }) {
   // Levels open one at a time, by solving the one before.
   if (level > loadProgress().level) return <NotFound text={`Level ${level} isn’t open yet. Solve the levels before it first.`} back="/waddles" />;
   return <WaddlePlay key={round.key} round={round} />;
+}
+
+/** A game that's still loading its code. */
+function Loading({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<p className="text-muted-foreground flex-1 py-10 text-center">Loading…</p>}>{children}</Suspense>;
 }
 
 function NotFound({ text = 'There’s no page here.', back = '/' }: { text?: string; back?: string }) {

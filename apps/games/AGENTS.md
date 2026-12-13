@@ -37,6 +37,18 @@ each day (`/birdle/today`, picked by the day's number from `ANSWERS`), and **Pra
 the phone (played, won, streaks, tries); Share copies the clues as emoji, no letters.
 Birdle has no leaderboard and nothing in the database.
 
+**Tack** (`/tack`) is tic-tac-toe for two people on one phone, or against a beatable
+computer. It all runs in the browser; the score lasts until the page closes.
+
+**Chess** (`/chess`) is played online between two people: start a game (pick a side and
+a clock, or no clock), share its link (`/chess/g/<id>`), and someone signed in joins.
+Anyone can watch. The page asks for the latest every 2 seconds while a game is on. Its
+games live in this app's database (`chess_games`), and every move is checked on the
+server with chess.js (`worker/chess.ts`).
+
+Tack and Chess were their own apps, at `tack.webecke.dev` and `chess.webecke.dev`. Those
+apps now only forward old links here (`apps/tack`, `apps/chess`); see "Moved in" below.
+
 Waddles has **leaderboards**, called **leader birds** on the page, for anyone signed in:
 fastest on each level, fastest on each day's puzzle, and the highest level each person
 has beaten. Waddles' page shows the furthest one; each round's shows under the game. Only
@@ -65,15 +77,20 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/Hub.tsx` | The front page: the list of games |
 | `src/games/index.ts` | Every game in the app; add new ones here |
 | `src/games/birdle/` | Birdle's pages, the egg board and keyboard (`Nest.tsx`), the bird art and icon, stats, and what it saves on the phone. Its play page loads lazily, so the word lists only download when someone plays |
+| `src/games/tack/` | Tack's page and icon |
+| `src/games/chess/` | Chess's lobby, game page and board, its own API calls (`api.ts`: a 401 sends you to sign in, since it comes from trying to play) and its hooks (polling, the clock) |
 | `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, and `sync.ts`, which gets solves to the leader birds |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect |
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
 | `worker/index.ts` | The Worker: `/api/*` to `worker/api.ts`, the page for the rest, with security headers |
+| `worker/chess.ts` | Chess's API under `/api/chess/`: the lobby, a game, and start, join, move, resign and cancel |
 | `worker/api.ts` | Waddles' leaderboard API under `/api/waddle/` (`?without=super` leaves out super penguin runs) |
 | `shared/waddle.ts` | Waddles' rules, solver, puzzle maker, hints, lives and super penguin (no React) |
 | `shared/birdle.ts` | Birdle's rules: clues for a guess (doubled letters included), the day's word, sharing (no React, no word lists) |
 | `shared/birdle-words.ts` | Birdle's words: `ANSWERS` in daily order, and every word it accepts as a guess |
+| `shared/tack.ts` | Tack's rules and the computer player (no React) |
+| `shared/chess.ts` | Chess's types and limits, for the page and the Worker |
 | `shared/leaderboard.ts` | Waddles' boards: what's a valid round and time, and what counts |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
 | `tests/` | Tests for the rules, the levels, the API (`d1.ts` is SQLite standing in for D1) and the Worker |
@@ -164,6 +181,18 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   - `storage.ts` moves anything saved under `games:floes:v1:` to `games:waddle:v1:` the
     first time a page reads or writes, merging progress if both are there.
   - Migrations `0001` and `0002` still say `floes_`; `0003` renamed the tables.
+- Chess's games are in `chess_games` (`migrations/0004`). Players are keyed by
+  `user.id`; unlike Waddles, a game keeps each player's first name and goat picture, so
+  people who aren't signed in can watch. Writes are one conditional `UPDATE` each (a
+  move lands only if the game is still at the move the player saw), as D1 has no
+  transactions.
+- **Moved in.** Tack and Chess were their own apps, and moved here:
+  - `tack.webecke.dev` forwards to `/tack`, and `chess.webecke.dev/g/<id>` to
+    `/chess/g/<id>` (the rest of chess.webecke.dev goes to `/chess`). Those apps' folders
+    now hold only the forwarding Worker.
+  - Chess games played before the move are in the old app's database,
+    `webecke-app-chess`, which still exists in Cloudflare. They don't show here unless
+    someone copies them into `chess_games` (the columns are the same).
 - Change the schema only with a new migration file; never edit one that has shipped.
   The deploy applies new ones before the new code goes live.
 - Birdle keeps each day's guesses and result (`day:<date>`), the practice round

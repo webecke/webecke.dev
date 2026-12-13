@@ -1,5 +1,5 @@
 /**
- * One game: the board, who's playing, and what happens next. Players see their own side
+ * One chess game: the board, who's playing, and what happens next. Players see their own side
  * at the bottom; everyone else watches from white's side. The page asks for the latest
  * every 2 seconds while the game is on, so the other player's moves show up by themselves.
  * With a clock, the side to move counts down here between answers; the server's time
@@ -10,7 +10,7 @@ import { Alert, Avatar, Button, ButtonLink, cn } from '@webecke/ui';
 import { Chess } from 'chess.js';
 import { ArrowLeft, Check, Flag, LoaderCircle, LogIn, Share2, Timer, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { timeControlLabel, type Clock, type Color, type Game, type Player } from '../shared/games';
+import { timeControlLabel, type Clock, type Color, type Game, type Player } from '../../../shared/chess';
 import { ApiError, api, postJson } from './api';
 import { Board } from './Board';
 import { formatClock, linkTo, useNow, usePoll } from './hooks';
@@ -33,7 +33,7 @@ export function GamePage({ id }: { id: string }) {
     () => {
       // Don't let a poll overwrite a move that's on its way.
       if (busy === 'move') return;
-      return api<{ game: Game }>(`/api/games/${id}`)
+      return api<{ game: Game }>(`/api/chess/games/${id}`)
         .then(({ game: g }) => setGame((old) => (old && old.ply > g.ply && old.status === g.status ? old : g)))
         .catch((e: ApiError) => (e.status === 404 ? setMissing(true) : setError(e.message)));
     },
@@ -74,7 +74,7 @@ export function GamePage({ id }: { id: string }) {
     }
     const before = game;
     setGame({ ...game, fen: chess.fen(), moves: [...game.moves, uci], ply: game.ply + 1, turn: chess.turn(), clock: afterMove(clock, game.turn) });
-    void act('move', () => postJson(`/api/games/${id}/move`, { move: uci, ply: before.ply }), before);
+    void act('move', () => postJson(`/api/chess/games/${id}/move`, { move: uci, ply: before.ply }), before);
   }
 
   async function share() {
@@ -94,8 +94,8 @@ export function GamePage({ id }: { id: string }) {
     return (
       <div className="flex flex-col items-center gap-4 py-10 text-center">
         <p className="text-xl font-bold">That game doesn’t exist.</p>
-        <ButtonLink {...linkTo('/')}>
-          <ArrowLeft /> All games
+        <ButtonLink {...linkTo('/chess')}>
+          <ArrowLeft /> All chess games
         </ButtonLink>
       </div>
     );
@@ -115,8 +115,8 @@ export function GamePage({ id }: { id: string }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <a {...linkTo('/')} className="text-muted-foreground flex min-h-11 w-fit items-center gap-1 font-semibold">
-        <ArrowLeft className="size-5" /> All games
+      <a {...linkTo('/chess')} className="text-muted-foreground flex min-h-11 w-fit items-center gap-1 font-semibold">
+        <ArrowLeft className="size-5" /> All chess games
       </a>
 
       {game.clock && (
@@ -140,17 +140,17 @@ export function GamePage({ id }: { id: string }) {
 
       {game.status === 'waiting' && game.yours && (
         <div className="flex flex-col gap-2 sm:flex-row">
-          <Button size="lg" className="flex-1" onClick={share}>
+          <Button size="lg" className="sm:flex-1" onClick={share}>
             {copied ? <Check /> : <Share2 />} {copied ? 'Link copied' : 'Share the link'}
           </Button>
-          <Button size="lg" variant="outline" className="flex-1" disabled={busy !== null} onClick={() => act('cancel', () => postJson(`/api/games/${id}/cancel`))}>
+          <Button size="lg" variant="outline" className="sm:flex-1" disabled={busy !== null} onClick={() => act('cancel', () => postJson(`/api/chess/games/${id}/cancel`))}>
             {busy === 'cancel' ? <LoaderCircle className="animate-spin" /> : <X />} Cancel game
           </Button>
         </div>
       )}
 
       {game.status === 'waiting' && !game.yours && (
-        <Button size="lg" disabled={busy !== null} onClick={() => (user ? act('join', () => postJson(`/api/games/${id}/join`)) : login())}>
+        <Button size="lg" disabled={busy !== null} onClick={() => (user ? act('join', () => postJson(`/api/chess/games/${id}/join`)) : login())}>
           {busy === 'join' ? <LoaderCircle className="animate-spin" /> : user ? null : <LogIn />}
           {user ? `Join and play ${game.white ? 'black' : 'white'}` : 'Sign in to join'}
         </Button>
@@ -173,7 +173,7 @@ export function GamePage({ id }: { id: string }) {
           variant="outline"
           disabled={busy !== null}
           onClick={() => {
-            if (window.confirm('Resign this game? Your opponent wins.')) void act('resign', () => postJson(`/api/games/${id}/resign`));
+            if (window.confirm('Resign this game? Your opponent wins.')) void act('resign', () => postJson(`/api/chess/games/${id}/resign`));
           }}
         >
           {busy === 'resign' ? <LoaderCircle className="animate-spin" /> : <Flag />} Resign
@@ -181,7 +181,7 @@ export function GamePage({ id }: { id: string }) {
       )}
 
       {(game.status === 'finished' || game.status === 'cancelled') && (
-        <ButtonLink size="lg" {...linkTo('/')}>
+        <ButtonLink size="lg" {...linkTo('/chess')}>
           New game
         </ButtonLink>
       )}

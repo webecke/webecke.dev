@@ -6,7 +6,7 @@
 import { cn } from '@webecke/ui';
 import { Chess, type PieceSymbol, type Square } from 'chess.js';
 import { useMemo, useState } from 'react';
-import type { Color } from '../shared/games';
+import type { Color } from '../../../shared/chess';
 
 const FILES = 'abcdefgh';
 /** The filled glyphs for both sides (coloured in CSS); ︎ keeps phones from drawing emoji. */

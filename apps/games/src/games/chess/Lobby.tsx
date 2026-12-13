@@ -1,12 +1,12 @@
 /**
- * The front page: start a game, join one that's waiting, carry on with your own, or
+ * Chess's front page (/chess): start a game, join one that's waiting, carry on with your own, or
  * watch one being played. Anyone can look; starting and joining need a sign-in.
  */
 import { useUser } from '@webecke/sdk/react';
 import { Alert, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Label, NativeSelect, cn } from '@webecke/ui';
 import { Eye, LoaderCircle, LogIn, Swords } from 'lucide-react';
 import { useState } from 'react';
-import { TIME_CONTROLS, timeControlLabel, type Color, type Game, type Lobby as LobbyData } from '../shared/games';
+import { TIME_CONTROLS, timeControlLabel, type Color, type Game, type Lobby as LobbyData } from '../../../shared/chess';
 import { api, postJson } from './api';
 import { ago, linkTo, navigate, usePoll } from './hooks';
 
@@ -30,7 +30,7 @@ export function Lobby() {
 
   usePoll(
     () =>
-      api<LobbyData>('/api/games')
+      api<LobbyData>('/api/chess/games')
         .then((l) => {
           setLobby(l);
           setError(null);
@@ -45,8 +45,8 @@ export function Lobby() {
     setError(null);
     try {
       const control = time === NO_CLOCK ? null : TIME_CONTROLS[Number(time)]!;
-      const { game } = await postJson<{ game: Game }>('/api/games', { color: pick, minutes: control?.minutes, increment: control?.increment });
-      navigate(`/g/${game.id}`);
+      const { game } = await postJson<{ game: Game }>('/api/chess/games', { color: pick, minutes: control?.minutes, increment: control?.increment });
+      navigate(`/chess/g/${game.id}`);
     } catch (e) {
       setError((e as Error).message);
       setBusy(null);
@@ -57,8 +57,8 @@ export function Lobby() {
     setBusy(id);
     setError(null);
     try {
-      await postJson(`/api/games/${id}/join`);
-      navigate(`/g/${id}`);
+      await postJson(`/api/chess/games/${id}/join`);
+      navigate(`/chess/g/${id}`);
     } catch (e) {
       setError((e as Error).message);
       setBusy(null);
@@ -183,7 +183,7 @@ function GameRow({ game, children }: { game: Game; children: React.ReactNode }) 
   return (
     <li>
       <a
-        {...linkTo(`/g/${game.id}`)}
+        {...linkTo(`/chess/g/${game.id}`)}
         className={cn('bg-card shadow-card flex min-h-14 items-center gap-3 rounded-lg border p-3', 'active:bg-muted focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none')}
       >
         <div className="min-w-0 flex-1">

@@ -1,25 +1,8 @@
-/** Small hooks: the page's path (a two-page app needs no router library) and polling. */
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
+/** Chess's small hooks: links within the app, polling, and the clock. */
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { navigate } from '../../router';
 
-const listeners = new Set<() => void>();
-window.addEventListener('popstate', () => listeners.forEach((l) => l()));
-
-export function navigate(path: string) {
-  if (path === window.location.pathname) return;
-  window.history.pushState(null, '', path);
-  window.scrollTo(0, 0);
-  listeners.forEach((l) => l());
-}
-
-export function usePath(): string {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => window.location.pathname,
-  );
-}
+export { navigate };
 
 /** onClick for an <a href>: moves within the app without reloading, but lets ⌘/ctrl-click open a tab. */
 export function linkTo(path: string) {

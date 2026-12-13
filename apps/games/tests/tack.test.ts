@@ -1,5 +1,6 @@
+// Tack's rules (shared/tack.ts): moves, wins, draws and the computer player.
 import { describe, expect, it } from 'vitest';
-import { EMPTY_BOARD, computerMove, nextMark, outcome, play, type Board } from '../shared/game';
+import { EMPTY_BOARD, computerMove, nextMark, outcome, play, type Board } from '../shared/tack';
 
 const b = (s: string): Board => [...s].map((c) => (c === '.' ? null : (c as 'X' | 'O')));
 const moves = (...cells: number[]) => cells.reduce(play, EMPTY_BOARD);

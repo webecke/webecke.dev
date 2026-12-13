@@ -1,4 +1,4 @@
-/** Types and limits used by both the page (src/) and the Worker (worker/). */
+/** Chess: types and limits used by both the page (src/games/chess/) and the Worker (worker/chess.ts). */
 
 export type Color = 'w' | 'b';
 export type Status = 'waiting' | 'active' | 'finished' | 'cancelled';
