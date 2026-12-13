@@ -94,28 +94,6 @@ describe('admin page', () => {
   });
 });
 
-import { checkAdmin } from '../server/admin';
-
-describe('admin lock', () => {
-  const get = (url: string) => new Request(url);
-  it('stays locked when Access is not configured', async () => {
-    const res = await checkAdmin(get('https://wedding.webecke.dev/admin'), { DB: {} as D1Database });
-    expect(res?.status).toBe(503);
-  });
-  it('ignores the dev bypass on real hostnames', async () => {
-    const res = await checkAdmin(get('https://wedding-webecke-dev.pages.dev/admin'), { DB: {} as D1Database, ADMIN_DEV_BYPASS: 'true' });
-    expect(res?.status).toBe(503);
-  });
-  it('allows the dev bypass on localhost', async () => {
-    expect(await checkAdmin(get('http://localhost:8788/admin'), { DB: {} as D1Database, ADMIN_DEV_BYPASS: 'true' })).toBeNull();
-  });
-  it('rejects requests without an Access token', async () => {
-    const env = { DB: {} as D1Database, ACCESS_TEAM_DOMAIN: 'https://x.cloudflareaccess.com', ACCESS_AUD: 'a' };
-    const res = await checkAdmin(get('https://wedding.webecke.dev/admin'), env, (async () => new Response('{"keys":[]}')) as unknown as typeof fetch);
-    expect(res?.status).toBe(403);
-  });
-});
-
 describe('Mountain time', () => {
   it('shows winter times in MST and summer times in MDT', async () => {
     const { mountainFriendly, mountainSortable } = await import('../server/time');

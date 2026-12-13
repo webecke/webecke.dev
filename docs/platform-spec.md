@@ -50,7 +50,7 @@ scripts/gen-registry.ts  app.json files → registry.json + gate config
 AGENTS.md                instructions for coding agents (CLAUDE.md points to it)
 scripts/check-apps.ts    the deploy's checks on every app
 site/                    the portfolio, moved from the repo root (to be overhauled; not part of the platform)
-wedding/                 unchanged, stays outside the platform
+apps/wedding/            wedding.webecke.dev, a public app (moved in from wedding/)
 ```
 
 npm workspaces tie `packages/*`, `platform/*` and `apps/*` together; wrangler bundles
@@ -97,7 +97,7 @@ the SDK into each Worker at deploy. Nothing is published to npm.
 - Role in the app: `admin` if they're a webecke.dev admin or their grant says `admin`;
   otherwise `member`.
 - A group name in `app.json` that doesn't exist matches nobody.
-- Reserved slugs: `account`, `www`, `wedding`, `craft`, `api`, `admin`, `gate`, `mail`.
+- Reserved slugs: `account`, `www`, `craft`, `api`, `admin`, `gate`, `mail`.
   The deploy also fails if the hostname already has its own DNS record.
 
 ## The user token
@@ -180,8 +180,8 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
 - **Hostnames:** the gate's `wrangler.jsonc` is generated (`platform/gate/scripts/gen-config.ts`)
   from `wrangler.base.jsonc` + the registry, with one custom domain per app
   (`recipes.webecke.dev`, …). Deploying the gate creates each app's DNS record and
-  certificate. No wildcard DNS or wildcard route, so existing subdomains (`craft`,
-  `wedding`, …) are never touched. Any other host → 404.
+  certificate. No wildcard DNS or wildcard route, so existing subdomains (`craft`, …)
+  are never touched. Any other host → 404.
 - **Apps:** one service binding per app, `SVC_<SLUG>` → Worker `webecke-app-<slug>`
   (`board-games` → `SVC_BOARD_GAMES`). App Workers have no routes, `workers.dev` or preview
   URLs; the gate is the only way in. Apps deploy before the gate (a binding to a missing
@@ -424,8 +424,7 @@ Its Worker and database stay in Cloudflare until deleted by hand.
 
 GitHub secrets (in the `production` environment, limited to `main`):
 `CLOUDFLARE_API_TOKEN` (Workers, D1, and DNS edit for custom domains) and
-`CLOUDFLARE_ACCOUNT_ID`. The portfolio (Pages) and wedding site (Workers Builds) keep
-their own deploys.
+`CLOUDFLARE_ACCOUNT_ID`. The portfolio (Pages) keeps its own deploy.
 
 ## Plan and limits
 
@@ -511,7 +510,7 @@ These are technical details to confirm, not decisions:
 ## Decided
 
 - Portfolio moves to `site/` and isn't part of the platform.
-- Existing subdomains (`wedding`, `craft`, …) keep their own DNS; the gate claims only
+- Existing subdomains (`craft`, …) keep their own DNS; the gate claims only
   app hostnames, one at a time.
 - Token lifetime: 30 minutes.
 - Anyone can sign up; group membership is what unlocks group-only apps.

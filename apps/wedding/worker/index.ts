@@ -1,8 +1,13 @@
 /**
- * The Worker behind wedding.webecke.dev. Static files (the page, images,
- * calendar files) are served straight from `dist/` by Cloudflare; only
- * /api/* and /admin* reach this code (see `run_worker_first` in wrangler.toml).
+ * The Worker behind wedding.webecke.dev, a public app on the webecke.dev platform:
+ * the gate forwards every request here. Static files (the page, images, calendar
+ * files) are served straight from `dist/` by Cloudflare; only /api/* and /admin*
+ * reach this code (see `run_worker_first` in wrangler.jsonc). /admin is for the
+ * wedding-admins group (server/admin.ts).
  */
+import type { AppConfig, WebeckeUser } from '@webecke/sdk';
+import { webeckeApp } from '@webecke/sdk/worker';
+import appJson from '../app.json';
 import { checkAdmin } from '../server/admin';
 import { renderAdminPage } from '../server/adminPage';
 import { toCsv } from '../server/csv';
@@ -23,7 +28,7 @@ function withSiteHeaders(res: Response, extra: Record<string, string> = {}): Res
 
 const methodNotAllowed = (allow: string) => json({ error: 'Method not allowed' }, 405, { allow });
 
-async function route(request: Request, env: Env): Promise<Response> {
+async function route(request: Request, env: Env, user: WebeckeUser | null): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '') || '/';
 
@@ -36,7 +41,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
 
   if (path === '/admin' || path.startsWith('/admin/')) {
-    const denied = await checkAdmin(request, env);
+    const denied = checkAdmin(request, user);
     if (denied) return denied;
     if (path === '/admin/processed') {
       return request.method === 'POST' ? handleProcessed(request, env) : methodNotAllowed('POST');
@@ -62,10 +67,12 @@ async function route(request: Request, env: Env): Promise<Response> {
   return json({ error: 'Not found' }, 404);
 }
 
-export default {
-  async fetch(request, env): Promise<Response> {
-    const res = await route(request, env);
+// JSON imports type "public" as string; webeckeApp checks the config when it starts.
+export default webeckeApp<Env>({
+  app: appJson as AppConfig,
+  async fetch(request, env, { user }): Promise<Response> {
+    const res = await route(request, env, user);
     const isAdmin = new URL(request.url).pathname.startsWith('/admin');
     return withSiteHeaders(res, isAdmin ? { 'cache-control': 'no-store' } : {});
   },
-} satisfies ExportedHandler<Env>;
+});

@@ -4,8 +4,8 @@ Every push to `main` deploys the platform: every app under `apps/`, Account
 (`account.webecke.dev`) and the gate. Merging a pull request is the deploy; nobody
 runs `npm run deploy` by hand any more.
 
-The portfolio (`site/`, Cloudflare Pages) and the wedding site (its own Workers Builds)
-deploy on their own, as before, and aren't part of this.
+The portfolio (`site/`, Cloudflare Pages) deploys on its own, as before, and isn't part
+of this. The wedding site is an app here (`apps/wedding/`).
 
 ## How it works
 
@@ -69,7 +69,7 @@ Then:
 4. Create it, and copy the token. Cloudflare shows it once.
 
 Leave everything else off: KV, R2, Pages, Tail, Builds, Containers and so on. The portfolio
-and the wedding site deploy through Cloudflare's own Git integration, not this token. The
+deploys through Cloudflare's own Git integration, not this token. The
 first app that uses an R2 bucket needs **Account → Workers R2 Storage → Edit** added.
 
 You also need your **Account ID**: on the dashboard's Workers & Pages overview, or in

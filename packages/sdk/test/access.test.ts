@@ -35,8 +35,9 @@ describe('app access', () => {
 });
 
 describe('isValidSlug', () => {
-  it.each(['recipes', 'a', 'my-app', 'app2'])('accepts %s', (s) => expect(isValidSlug(s)).toBe(true));
-  it.each(['', 'Recipes', '-app', 'app-', 'my_app', 'a.b', 'account', 'craft', 'wedding', 'x'.repeat(33)])(
+  // wedding was reserved while the old wedding site owned wedding.webecke.dev; it's an app now.
+  it.each(['recipes', 'a', 'my-app', 'app2', 'wedding'])('accepts %s', (s) => expect(isValidSlug(s)).toBe(true));
+  it.each(['', 'Recipes', '-app', 'app-', 'my_app', 'a.b', 'account', 'craft', 'x'.repeat(33)])(
     'rejects %j',
     (s) => expect(isValidSlug(s)).toBe(false),
   );
