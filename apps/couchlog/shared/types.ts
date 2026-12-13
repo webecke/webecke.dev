@@ -1,0 +1,101 @@
+/** Types and limits used by both the page (src/) and the Worker (worker/). */
+
+export const LIMITS = {
+  title: 120,
+  episodeTitle: 200,
+  seasonLabel: 60,
+  seasons: 60,
+  episodesPerSeason: 300,
+  couchName: 60,
+  couchesPerPerson: 20,
+  peoplePerCouch: 20,
+  showsPerCouch: 100,
+  email: 254,
+} as const;
+
+/** Show colors. `on` is the text color that reads on it. */
+export const PALETTE = [
+  { c: '#EF5B6E', on: '#FFFFFF' },
+  { c: '#1FA59A', on: '#FFFFFF' },
+  { c: '#4C7BEA', on: '#FFFFFF' },
+  { c: '#9B5DE5', on: '#FFFFFF' },
+  { c: '#F2A922', on: '#2A1F3D' },
+  { c: '#6DBB4A', on: '#1F2A15' },
+] as const;
+export const COLORS: readonly string[] = PALETTE.map((p) => p.c);
+
+/** A season in the catalog. A label marks a special (e.g. "A Year in the Life"). */
+export interface Season {
+  label?: string;
+  episodes: string[];
+}
+
+/** A show in the shared catalog. */
+export interface Show {
+  id: string;
+  title: string;
+  year: number | null;
+  seasons: Season[];
+  /** Did the signed-in person add it (so they may edit it)? */
+  canEdit: boolean;
+}
+
+/** A catalog search result: enough to pick one, without every episode title. */
+export interface ShowSummary {
+  id: string;
+  title: string;
+  year: number | null;
+  seasonCount: number;
+  episodeCount: number;
+}
+
+export interface Plan {
+  /** YYYY-MM-DD */
+  start: string;
+  /** 0-based index across the whole show of the episode the plan starts at. */
+  from: number;
+  mode: 'rate' | 'end';
+  /** Episodes per `per` (mode "rate"). */
+  n: number;
+  per: 'day' | 'week' | 'month';
+  /** YYYY-MM-DD (mode "end"). */
+  end: string | null;
+  /** How the schedule is grouped. */
+  view: 'week' | 'month';
+}
+
+/** Season key "s<1-based>" → sorted 1-based episode numbers. */
+export type Watched = Record<string, number[]>;
+
+export interface CouchShow {
+  show: Show;
+  color: string;
+  plan: Plan | null;
+  watched: Watched;
+  addedAt: string;
+}
+
+export interface Member {
+  userId: string;
+  name: string;
+  picture: string | null;
+  role: 'owner' | 'member';
+}
+
+export interface CouchSummary {
+  id: string;
+  name: string;
+  role: 'owner' | 'member';
+  people: number;
+}
+
+export interface Couch {
+  id: string;
+  name: string;
+  role: 'owner' | 'member';
+  currentShowId: string | null;
+  members: Member[];
+  /** Emails added by the owner who haven't signed in yet. */
+  invites: string[];
+  shows: CouchShow[];
+}

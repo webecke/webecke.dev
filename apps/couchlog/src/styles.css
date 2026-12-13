@@ -1,0 +1,133 @@
+/*
+ * The shared webecke.dev look (packages/ui): shapes, sizes, type and fonts. Change
+ * them there and every app follows. This app's own colors and styles go below.
+ */
+@import "tailwindcss";
+@import "@webecke/ui/styles.css";
+@import "@webecke/ui/fonts.css";
+/* Let Tailwind see the classes used in this app. */
+@source "../src";
+
+/*
+ * Couch Log's colors: a plum couch and a sunny yellow, from the first Couch Log.
+ * Also change theme-color in index.html if the brand changes.
+ */
+:root {
+  --brand: #3b2a5c;
+  --brand-accent: #ffc94a;
+  /* The open show's color (set by the page) and the text color that reads on it. */
+  --show: #ef5b6e;
+  --on-show: #ffffff;
+}
+
+@theme inline {
+  --color-show: var(--show);
+  --color-on-show: var(--on-show);
+}
+
+/* ---------- Show tabs ---------- */
+.cl-tabs {
+  scrollbar-width: none;
+}
+.cl-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+/* ---------- Hero: progress ring ---------- */
+.cl-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 6px;
+  background: repeating-linear-gradient(90deg, var(--show) 0 22px, var(--brand-accent) 22px 44px);
+}
+.cl-ring svg {
+  transform: rotate(-90deg);
+}
+.cl-ring .track {
+  stroke: var(--muted);
+}
+.cl-ring .bar {
+  stroke: var(--show);
+  transition: stroke-dashoffset 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* ---------- Episode tiles ---------- */
+.cl-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 7px;
+}
+.cl-tile {
+  aspect-ratio: 1;
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--background);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+  transition: transform 0.15s, background-color 0.15s;
+}
+.cl-tile.w {
+  background: var(--show);
+  border-color: var(--show);
+  color: var(--on-show);
+}
+.cl-tile.w:nth-child(3n) {
+  transform: rotate(-3deg);
+}
+.cl-tile.w:nth-child(3n + 1) {
+  transform: rotate(2deg);
+}
+.cl-tile.next-up {
+  border: 2.5px dashed var(--show);
+}
+.cl-bar > span {
+  transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* ---------- Toast and confetti ---------- */
+.cl-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  transform: translate(-50%, 20px);
+  background: var(--foreground);
+  color: var(--background);
+  padding: 10px 16px;
+  border-radius: 14px;
+  font-weight: 600;
+  font-size: 15px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+  max-width: calc(100% - 32px);
+  text-align: center;
+  z-index: 10;
+}
+.cl-toast.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.cl-confetti {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 9;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cl-tile,
+  .cl-ring .bar,
+  .cl-bar > span,
+  .cl-toast {
+    transition: none;
+  }
+  .cl-tile.w {
+    transform: none !important;
+  }
+}
