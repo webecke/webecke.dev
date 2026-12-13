@@ -1,0 +1,19 @@
+/*
+ * The shared webecke.dev look (packages/ui): shapes, sizes, type and fonts. Change
+ * them there and every app follows. This app's own colors and styles go below.
+ */
+@import "tailwindcss";
+@import "@webecke/ui/styles.css";
+@import "@webecke/ui/fonts.css";
+/* Let Tailwind see the classes used in this app. */
+@source "../src";
+
+/*
+ * Vroom's colors: a burnt orange, like a turn signal, and a headlight yellow. White text
+ * reads on the brand color; dark text on the accent. Dark mode works itself out from
+ * these. theme-color in index.html matches --brand.
+ */
+:root {
+  --brand: #c2410c;
+  --brand-accent: #facc15;
+}
