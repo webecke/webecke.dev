@@ -63,6 +63,9 @@ Watch Plan to finish by a date or at a pace.
 - **Sync.** The open couch reloads every 15 seconds while the page is visible and when
   you come back to it. Taps show at once and save in the background.
 - **The layout** (`src/App.tsx`), the same in every theme:
+  - **The header** stays pinned to the top with a solid color (`.cl-header` in
+    `styles.css`). iPhones blur page content that scrolls under the clock and battery;
+    a pinned header means nothing does. Don't make it scroll away.
   - **Poster shelf** (`src/components/PosterShelf.tsx`) across the top: each show
     being watched (percentage, progress bar, what's next; the current one first) and
     every movie (to watch first, then watched, latest first), in one scrolling row.
