@@ -1,8 +1,16 @@
 # Checks every pull request, and runs first in every deploy (deploy.yml calls it):
 # - test: the platform's tests and typechecks, and the app checks;
-# - build: builds and bundles every app and packages Account and the gate, without
-#   deploying. On main, the deploy uploads exactly the app bundles built here.
+# - plan: the app checks, and the list of apps to build;
+# - app: builds and bundles one app per job, and uploads it as app-builds-<slug>. On
+#   main, the deploy uploads exactly these bundles, each as its own app;
+# - build: the app template, and packages Account and the gate, without deploying.
+#   Passes only if every app built.
 # Needs no secrets. Actions are pinned to exact commits (the comment says which tag).
+#
+# App code (tests, builds, Vite configs) runs only inside .github/sandbox.sh, a
+# throwaway container with no network that sees only a copy of the checkout. So it
+# can't reach the jobs' tokens or another app's job, and can't leave anything running.
+# Installs use --ignore-scripts, so no package's install script runs at all.
 name: Test
 
 on:
@@ -30,18 +38,18 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: node scripts/check-workspace.mjs
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Check apps
         run: npx tsx scripts/check-apps.ts
-      - run: npm run typecheck
-      - run: npm test
+      - name: Typecheck and test (in the sandbox)
+        run: .github/sandbox.sh "$RUNNER_TEMP/sandbox" 'npm run typecheck && npm test'
 
-  # App code runs here (npm install scripts, Vite, bundling), so this job never gets
-  # Cloudflare access. Its output, finished bundles and dist/ folders, is all the
-  # deploy job takes from the apps.
-  build:
+  # Runs no app code: the app checks, and their plan (one entry per app) for the matrix.
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
+    outputs:
+      apps: ${{ steps.plan.outputs.apps }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -51,27 +59,84 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: node scripts/check-workspace.mjs
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Check apps
-        run: npx tsx scripts/check-apps.ts --plan "$RUNNER_TEMP/plan.json"
-      - name: Build and bundle apps
+        id: plan
         run: |
-          set -euo pipefail
-          out="$RUNNER_TEMP/app-builds"
-          mkdir -p "$out"
-          date -u > "$out/built-at.txt"   # so the artifact always exists
-          jq -r '.[] | "\(.slug) \(.build) \(.assets)"' "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/apps.txt"
-          while read -r slug build assets <&3; do
-            echo "::group::Build $slug"
-            if [ "$build" = true ]; then npm run build --workspace "apps/$slug"; fi
-            npx wrangler deploy --dry-run --config "apps/$slug/wrangler.jsonc" --outdir "$out/$slug/bundle"
-            if [ "$assets" = true ]; then cp -R "apps/$slug/dist" "$out/$slug/dist"; fi
-            echo "::endgroup::"
-          done 3< "$RUNNER_TEMP/apps.txt"
+          npx tsx scripts/check-apps.ts --plan "$RUNNER_TEMP/plan.json"
+          echo "apps=$(jq -c . "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+
+  # One job per app, each on its own runner from a clean checkout, so one app's build
+  # can't touch another's. The deploy takes each app's bundle only from its own
+  # artifact, app-builds-<slug>.
+  app:
+    needs: plan
+    if: needs.plan.outputs.apps != '[]'
+    name: Build ${{ matrix.app.slug }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.plan.outputs.apps) }}
+    env:
+      SLUG: ${{ matrix.app.slug }}
+      BUILD: ${{ matrix.app.build }}
+      ASSETS: ${{ matrix.app.assets }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: node scripts/check-workspace.mjs
+      - run: npm ci --ignore-scripts
+      # The same checks, on this checkout, before any app code runs.
+      - name: Check apps
+        run: npx tsx scripts/check-apps.ts
+      # In the sandbox, then checks no file in git changed and copies out only this
+      # app's bundle and dist/.
+      - name: Build and bundle ${{ matrix.app.slug }}
+        run: .github/build-app.sh "$SLUG" "$BUILD" "$ASSETS" "$RUNNER_TEMP/app-build"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: app-builds-${{ matrix.app.slug }}
+          path: ${{ runner.temp }}/app-build/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 7
+
+  # The required check for pull requests: fails unless every app built.
+  build:
+    needs: [plan, app]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Every app built
+        env:
+          PLAN: ${{ needs.plan.result }}
+          APPS: ${{ needs.plan.outputs.apps }}
+          APP: ${{ needs.app.result }}
+        run: |
+          if [ "$PLAN" != success ]; then echo "::error::The app checks failed."; exit 1; fi
+          if [ "$APP" = success ] || { [ "$APP" = skipped ] && [ "$APPS" = '[]' ]; }; then exit 0; fi
+          echo "::error::An app didn't build (see the Build jobs)."; exit 1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: node scripts/check-workspace.mjs
+      - run: npm ci --ignore-scripts
       # Not deployed (folders starting with "_" aren't apps), but every new app starts
       # from it, so it must keep building.
-      - name: Build the app template
-        run: npm run build --workspace apps/_template
+      - name: Build the app template (in the sandbox)
+        run: .github/sandbox.sh "$RUNNER_TEMP/sandbox" 'npm run build --workspace apps/_template'
       # The same steps the deploy runs for these two, stopping short of uploading.
       - name: Package Account
         run: |
@@ -83,9 +148,3 @@ jobs:
         run: |
           npx tsx platform/gate/scripts/gen-config.ts
           npx wrangler deploy --dry-run --config platform/gate/wrangler.jsonc --outdir "$RUNNER_TEMP/gate"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: app-builds
-          path: ${{ runner.temp }}/app-builds/
-          include-hidden-files: true
-          retention-days: 7

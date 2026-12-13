@@ -13,11 +13,16 @@ of this. The wedding site is an app here (`apps/wedding/`).
 
 1. **Test and build** (`.github/workflows/test.yml`, the same checks every pull
    request gets). If anything fails, nothing deploys.
+   None of these jobs has Cloudflare access. App code (tests, Vite, builds) runs only
+   inside a throwaway container with no network (`.github/sandbox.sh`), and no
+   package's install scripts run at all.
    - **test:** the app checks, typechecks and all tests.
-   - **build:** builds and bundles each app, and packages Account and the gate without
-     deploying them. This job has no Cloudflare access, because this is where app code
-     runs (install scripts, Vite, bundling). Only the finished app bundles and `dist/`
-     folders go on to the deploy.
+   - **Build `<slug>`:** one job per app, each on its own runner from a clean checkout,
+     so one app's build can't touch another's. It builds and bundles the app, checks
+     the build changed no file in git, and uploads the bundle and `dist/` as that
+     app's own artifact, `app-builds-<slug>`.
+   - **build:** passes only if every app built. Builds the app template and packages
+     Account and the gate, without deploying them.
 2. **Deploy.** Holds the Cloudflare token, and only the steps that talk to Cloudflare
    get it. Nothing from the apps runs here:
    - Before installing anything, `scripts/check-workspace.mjs` checks package names and
@@ -29,7 +34,8 @@ of this. The wedding site is an app here (`apps/wedding/`).
      id into its config, looked up by the app's own database name
      (`scripts/app-databases.ts`). Apps never give an id, so none can point at another
      app's data.
-   - It uploads each app's ready-made bundle, without rebuilding it.
+   - It uploads each app's ready-made bundle, taken only from that app's own artifact,
+     without rebuilding it.
 
    Then, in order:
    1. Account's database migrations;
@@ -99,7 +105,8 @@ Without this, a direct push to `main` deploys without any checks.
 - **Require a pull request before merging**, with **0** required approvals. GitHub
   doesn't let you approve your own pull request.
 - **Require status checks to pass**: add **test** and **build**. They appear in the list
-  once they've run on a pull request.
+  once they've run on a pull request. (**build** waits for every **Build `<slug>`**
+  job, so it covers them all; new apps need no change here.)
 
 Then everything reaches `main`, and so production, through a pull request whose tests
 pass and whose apps, Account and gate all build.
@@ -150,6 +157,11 @@ deploy keeps a Worker's existing secrets.
   `production` environment (step 2), or the run isn't on `main`.
 - **Authentication or permission errors from wrangler**: the token is missing a
   permission from step 1. The error names the API that refused it.
+- **"the build changed files in git"** (a **Build `<slug>`** job): the app's build
+  writes into its own source, or anywhere else in the repo. Builds may only write
+  `dist/` and other files git ignores.
+- **A build or test that needs the internet**: there is none in CI. Mock it in tests;
+  don't fetch anything while building.
 - **`✗ apps/<slug>: …`**: an app broke one of the platform's rules
   (`scripts/check-apps.ts`). The message says which rule and what to change. Pull requests
   get the same check, so this normally shows up before merging.

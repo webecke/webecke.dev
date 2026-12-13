@@ -47,7 +47,8 @@ apps/_template/          React + Vite + TS app, already wired to the SDK and the
 apps/<slug>/             one folder per app, with its own migrations/
 scripts/new-app.ts       npm run new-app <slug>
 scripts/gen-registry.ts  app.json files → registry.json + gate config
-.github/workflows/deploy.yml
+.github/workflows/       test.yml (pull requests) and deploy.yml (main)
+.github/sandbox.sh       the container app code runs in, in CI; build-app.sh builds one app in it
 AGENTS.md                instructions for coding agents (CLAUDE.md points to it)
 scripts/check-apps.ts    the deploy's checks on every app
 site/                    the portfolio, moved from the repo root (to be overhauled; not part of the platform)
@@ -581,13 +582,31 @@ interface WebeckeUser {
 One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
 
 1. **Test and build:** `.github/workflows/test.yml`, the same checks pull requests get.
-   - `test`: the app checks, typechecks, and the SDK, UI, Account, gate, scripts and
-     app tests.
-   - `build` (no Cloudflare access): `npm ci`, the app checks, each app's
-     `npm run build`, then `wrangler deploy --dry-run --outdir` to bundle it; Account
-     and the gate packaged the same way, without deploying. The app template is built
-     too, though never deployed. App code (install scripts,
-     Vite, bundling) runs only here. Only the app bundles and `dist/` folders go on.
+   No job here has Cloudflare access, and each installs with `npm ci --ignore-scripts`,
+   so no package's install script runs anywhere.
+   - `test`: the app checks, then typechecks and the SDK, UI, Account, gate, scripts
+     and app tests, in the sandbox (below).
+   - `plan`: the app checks, and their plan: one entry per app.
+   - `app`: one job per app (a matrix over the plan), each on its own runner from a
+     clean checkout, so no app's build can touch another's. Each runs the app checks,
+     then `.github/build-app.sh`: the app's `npm run build` and `wrangler deploy
+     --dry-run --outdir` (the bundle) in the sandbox; then, outside it, every file in
+     git must be unchanged in the sandbox's copy (so the bundle was made from what the
+     checks passed), and the bundle and `dist/` must be plain files and folders. Only
+     those are uploaded, as the artifact `app-builds-<slug>`.
+   - `build`: passes only if every `app` job did. Builds the app template in the
+     sandbox (never deployed, but every new app starts from it), and packages Account
+     and the gate as the deploy does, without deploying.
+
+   **The sandbox** (`.github/sandbox.sh`) is where all app code runs: tests, builds,
+   Vite configs. It's a throwaway container (Ubuntu, pinned by digest) given a copy of
+   the checkout without `.git`, the job's Node read-only and the runner's CA
+   certificates, and nothing else: no network, no capabilities, no docker socket,
+   running as the job's user. Everything it started ends with it. So app code can't
+   read a job's tokens (actions get `ACTIONS_RUNTIME_TOKEN`, which can upload and
+   delete any artifact in the run, so it could swap another app's bundle), can't leave
+   a process running into later steps, and can't change the checkout those steps use.
+   The job only reads files from the copy afterwards, never runs anything from it.
 2. **Deploy (GitHub environment `production`, which holds the secrets; `main` only).**
    Only the steps that call Cloudflare get the secrets. Actions are pinned to commits.
    - `scripts/check-workspace.mjs` runs before anything is installed. It's plain node
@@ -605,14 +624,18 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
    - Then `npm ci --ignore-scripts`, with tools called by path (`node
      node_modules/wrangler/bin/wrangler.js`), never through `npx` or `.bin`.
    - The app checks again.
+   - Each app's build comes only from its own artifact: all `app-builds-*` artifacts
+     are downloaded, each into a folder of its own name, and the deploy reads only
+     `app-builds-<slug>/` for the apps in its own plan. One that's missing, or holds
+     anything but plain files and folders, stops the deploy.
    - App databases: any `webecke-app-<slug>` that `wrangler d1 list` doesn't have is
      created (`wrangler d1 create`), then each app's id is written into its
      `wrangler.jsonc`, found by exact name (`scripts/app-databases.ts`).
-   - Then Account's migrations → each app (its D1 migrations, then its ready-made bundle
-     with `--no-bundle`, and only its own `dist/`; wrangler uploads any Durable Object
-     `migrations` from its `wrangler.jsonc` that aren't applied yet) → Account (after building its
-     registry, stylesheet, fonts and app icons) → gate (apps must exist before the gate
-     binds them).
+   - Then Account's migrations → each app (its D1 migrations, then the bundle from its
+     own artifact with `--no-bundle`, and only its own `dist/`; wrangler uploads any
+     Durable Object `migrations` from its `wrangler.jsonc` that aren't applied yet) →
+     Account (after building its registry, stylesheet, fonts and app icons) → gate
+     (apps must exist before the gate binds them).
 
 Everything deploys every run, changed or not, so the live site matches `main` even after
 a failed run. Time grows with the number of apps; add change detection if it gets slow.
@@ -713,9 +736,15 @@ GitHub secrets (in the `production` environment, limited to `main`):
 ## Security rules
 
 - Gate, Account and SDK are written carefully, reviewed and tested, never loosely vibecoded.
-- App code never runs where the Cloudflare token is: apps are built and bundled in a job
+- App code never runs where the Cloudflare token is: apps are built and bundled in jobs
   without it; the deploy job checks package names and the lockfile before installing,
   installs with `--ignore-scripts`, and only uploads the bundles.
+- App code runs only in the sandbox (`.github/sandbox.sh`), and each app is built in its
+  own job, from a clean checkout. So one app can't change another's code or bundle,
+  read a job's token to replace another app's artifact, or change its own files after
+  the checks pass. The deploy takes each app's bundle only from that app's own
+  artifact. Install scripts never run in CI (`--ignore-scripts`), so a change to one
+  app's `package.json` can't run code in another app's job.
 - The checks themselves are code in `scripts/`, `package.json` and the workflows, so
   admin review must cover those as well as `platform/` and `packages/` (and
   `package-lock.json` and `.npmrc`, though `check-workspace.mjs` checks them).

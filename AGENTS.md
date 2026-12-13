@@ -150,6 +150,8 @@ breaks one:
 - **No `paths` or `baseUrl` in a tsconfig**, and `extends` only to tsconfig files inside
   the app (they could swap the SDK for another file when the app is bundled).
 - **No symlinks or committed `.env`/`.dev.vars` files or `node_modules`.**
+- **CI builds and tests apps with no internet**, in a throwaway container, and a build
+  may only write `dist/` and other files git ignores. Mock network calls in tests.
 - **`wrangler.jsonc` only.** These keys must be set:
 
   | Key | Value |
