@@ -34,6 +34,16 @@
   --color-on-show: var(--on-show);
 }
 
+/* ---------- Header ---------- */
+/* Pinned in every theme, so the phone's status bar (the clock and battery) always
+   sits over the header's own color: iPhones blur whatever page content scrolls
+   under it. */
+.cl-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
 /* ---------- Poster shelf (src/components/PosterShelf.tsx) ---------- */
 .cl-shelf {
   scrollbar-width: none;
