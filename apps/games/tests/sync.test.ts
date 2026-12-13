@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMPTY, MARK, PENGUIN, QUESTION } from '../shared/waddle';
 import { AWAY_MS, loadGame, loadMode, loadProgress, loadSuperPenguin, queueSolve, resetStorageForTests, saveGame, unsentSolves, type SavedGame, type SolveFacts } from '../src/games/waddle/storage';
-import { reportFor, sendSolve, sendUnsent } from '../src/games/waddle/sync';
+import { reportFor, sendRound, sendSolve, sendUnsent } from '../src/games/waddle/sync';
 
 /** The browser's localStorage or sessionStorage, in memory. */
 class MemoryStorage {
@@ -68,8 +68,13 @@ beforeEach(() => {
 describe('the round you’re partway through', () => {
   it('comes back as it was, turn and colors included, while the browser stays open', () => {
     saveGame('level:1', round(), NOW);
-    // Nothing queued for it, so nothing to send: it counts as sent.
-    expect(loadGame('level:1', 5, NOW + 60_000)).toEqual({ ...round(), posted: true });
+    expect(loadGame('level:1', 5, NOW + 60_000)).toEqual(round());
+  });
+
+  it('isn’t sent yet while it’s unfinished, so finishing it after a reload still sends it', () => {
+    // A phone reloads the page after switching apps: the round comes back partway through.
+    saveGame('level:1', round({ done: false, posted: false }), NOW);
+    expect(loadGame('level:1', 5, NOW)!.posted).toBe(false);
   });
 
   it('lives in sessionStorage, so it’s gone once the browser closes', () => {
@@ -132,7 +137,7 @@ describe('moving over from Floes, the game’s old name', () => {
     expect(loadSuperPenguin()).toBe(true);
     expect(loadProgress()).toEqual({ level: 12, best: { 'level:3': 40 } });
     expect(unsentSolves()).toEqual([{ key: 'level:11', facts: facts({ seconds: 77 }) }]);
-    expect(loadGame('level:12', 5, NOW)).toEqual({ ...round(), posted: true });
+    expect(loadGame('level:12', 5, NOW)).toEqual(round());
 
     // And nothing is left under the old one; other apps' things are left alone.
     expect(names(localStorage)).toEqual([`${PREFIX}mode`, `${PREFIX}progress`, `${PREFIX}super`, `${PREFIX}unsent:level:11`, 'someone-else']);
@@ -178,32 +183,51 @@ describe('moving over from Floes, the game’s old name', () => {
 describe('playing a level again before its solve has gone', () => {
   const waiting = () => unsentSolves().map((u) => u.facts);
 
-  it('keeps the faster time', () => {
-    queueSolve('level:1', facts({ seconds: 40 }));
-    queueSolve('level:1', facts({ seconds: 90 }));
-    expect(waiting()).toEqual([facts({ seconds: 40 })]);
-    queueSolve('level:1', facts({ seconds: 25, lives: 1 }));
-    expect(waiting()).toEqual([facts({ seconds: 25, lives: 1 })]);
+  it('keeps the first solve, not a faster replay', () => {
+    queueSolve('level:1', facts({ seconds: 40, playedAt: NOW }));
+    queueSolve('level:1', facts({ seconds: 20, playedAt: NOW + 60_000 }));
+    expect(waiting()).toEqual([facts({ seconds: 40, playedAt: NOW })]);
   });
 
-  it('keeps a timed run over a Relaxed or hinted one', () => {
-    queueSolve('level:1', facts({ seconds: 40 }));
-    queueSolve('level:1', facts({ seconds: 10, mode: 'relaxed' }));
-    queueSolve('level:1', facts({ seconds: 10, hinted: true }));
-    expect(waiting()).toEqual([facts({ seconds: 40 })]);
+  it('keeps a Relaxed or hinted first solve: it used up that turn', () => {
+    queueSolve('level:1', facts({ seconds: 40, mode: 'relaxed' }));
+    queueSolve('level:1', facts({ seconds: 20 }));
+    expect(waiting()).toEqual([facts({ seconds: 40, mode: 'relaxed' })]);
+    queueSolve('level:2', facts({ seconds: 40, hinted: true }));
+    queueSolve('level:2', facts({ seconds: 20 }));
+    expect(unsentSolves().filter((u) => u.key === 'level:2').map((u) => u.facts)).toEqual([facts({ seconds: 40, hinted: true })]);
   });
 
-  it('keeps the fastest with and without super penguin, as the leader bird does', () => {
+  it('keeps the first with super penguin and the first organic, in the order they were played', () => {
+    queueSolve('level:1', facts({ seconds: 30, superPenguin: true }));
     queueSolve('level:1', facts({ seconds: 40 }));
     queueSolve('level:1', facts({ seconds: 20, superPenguin: true }));
-    queueSolve('level:1', facts({ seconds: 30, superPenguin: true }));
-    expect(waiting()).toEqual([facts({ seconds: 40 }), facts({ seconds: 20, superPenguin: true })]);
+    queueSolve('level:1', facts({ seconds: 10 }));
+    expect(waiting()).toEqual([facts({ seconds: 30, superPenguin: true }), facts({ seconds: 40 })]);
   });
 
-  it('keeps the latest solve when none gets a time, for furthest', () => {
-    queueSolve('level:1', facts({ seconds: 40, mode: 'relaxed' }));
-    queueSolve('level:1', facts({ seconds: 50, hinted: true }));
-    expect(waiting()).toEqual([facts({ seconds: 50, hinted: true })]);
+  it('keeps when it was played', () => {
+    queueSolve('level:1', facts({ playedAt: NOW }));
+    expect(waiting()).toEqual([facts({ playedAt: NOW })]);
+    expect(reportFor('level:1', waiting()[0]!)).toMatchObject({ playedAt: NOW });
+  });
+
+  it('sends an earlier waiting solve of a round before the one its page just finished', async () => {
+    queueSolve('level:1', facts({ seconds: 40, playedAt: NOW }));
+    queueSolve('level:1', facts({ seconds: 20, playedAt: NOW + 60_000 })); // a replay: not kept
+    const sent = server([200, 200]);
+    await sendRound('level:1', facts({ seconds: 20, playedAt: NOW + 60_000 }));
+    expect(sent).toEqual([reportFor('level:1', facts({ seconds: 40, playedAt: NOW })), reportFor('level:1', facts({ seconds: 20, playedAt: NOW + 60_000 }))]);
+    expect(waiting()).toEqual([]);
+  });
+
+  it('leaves a round out when its page sends its own', async () => {
+    queueSolve('level:1', facts());
+    queueSolve('level:2', facts());
+    const sent = server([200]);
+    expect(await sendUnsent('level:1')).toEqual({ sent: 1, signedOut: false });
+    expect(sent).toEqual([reportFor('level:2', facts())]);
+    expect(unsentSolves().map((u) => u.key)).toEqual(['level:1']);
   });
 
   it('reads a solve queued before a level could hold two', () => {

@@ -11,11 +11,26 @@ import { markSent, mergeSolved, unsentSolves, type SolveFacts } from './storage'
 
 /** What the phone tells the leader bird about a solved round. */
 export function reportFor(key: string, game: SolveFacts): SolveReport {
-  return { round: key, seconds: Math.max(1, game.seconds), mode: game.mode, lives: game.lives, hinted: game.hinted, superPenguin: game.superPenguin };
+  return {
+    round: key,
+    seconds: Math.max(1, game.seconds),
+    mode: game.mode,
+    lives: game.lives,
+    hinted: game.hinted,
+    superPenguin: game.superPenguin,
+    ...(game.playedAt !== undefined && { playedAt: game.playedAt }),
+  };
 }
 
 function factsIn(report: SolveReport): SolveFacts {
-  return { seconds: report.seconds, mode: report.mode, lives: report.lives, hinted: report.hinted, superPenguin: report.superPenguin === true };
+  return {
+    seconds: report.seconds,
+    mode: report.mode,
+    lives: report.lives,
+    hinted: report.hinted,
+    superPenguin: report.superPenguin === true,
+    ...(report.playedAt !== undefined && { playedAt: report.playedAt }),
+  };
 }
 
 /**
@@ -35,13 +50,36 @@ export async function sendSolve(report: SolveReport): Promise<SolveResult> {
 }
 
 /**
- * Sends every solve still waiting on this phone, by round key (a round can have two). Stops at the first
+ * Sends a round's solve from its own page, and returns where it landed. Only the first
+ * solve of a round counts, so any earlier one of this round still waiting on the phone
+ * goes first.
+ */
+export async function sendRound(key: string, facts: SolveFacts): Promise<SolveResult> {
+  const mine = reportFor(key, facts);
+  for (const waiting of unsentSolves().filter((u) => u.key === key)) {
+    const earlier = reportFor(key, waiting.facts);
+    if (JSON.stringify(earlier) === JSON.stringify(mine)) continue;
+    try {
+      await sendSolve(earlier);
+    } catch (e) {
+      // Refused for good: it's gone, carry on. Anything else: this one waits too, behind it.
+      if (!(e instanceof ApiError && e.status === 400)) throw e;
+    }
+  }
+  return sendSolve(mine);
+}
+
+/**
+ * Sends every solve still waiting on this phone, by round key (a round can have two, in
+ * the order they were played). `except` leaves out one round, whose page sends its own. Stops at the first
  * one that can't go (not signed in, or offline), as the rest wouldn't either. Returns
  * how many went, and whether it stopped because you're not signed in.
  */
-export async function sendUnsent(): Promise<{ sent: number; signedOut: boolean }> {
+export async function sendUnsent(except?: string): Promise<{ sent: number; signedOut: boolean }> {
   let sent = 0;
-  for (const { key, facts } of unsentSolves().sort((a, b) => a.key.localeCompare(b.key))) {
+  for (const { key, facts } of unsentSolves()
+    .filter((u) => u.key !== except)
+    .sort((a, b) => a.key.localeCompare(b.key))) {
     try {
       await sendSolve(reportFor(key, facts));
       sent++;

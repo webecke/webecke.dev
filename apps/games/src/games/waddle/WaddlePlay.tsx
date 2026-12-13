@@ -13,9 +13,9 @@
  * a round it was on for at any point goes to the leader bird as a super penguin run.
  *
  * Solved rounds go to the leader bird (the leaderboard) when you're signed in, or as soon
- * as you sign in. Only 3-lives rounds without a hint get a time on it, so Hint asks
- * first; super penguin times count, marked as such. The round's leader bird shows
- * under the board.
+ * as you sign in. Only your first solve of a round counts there, one with super penguin
+ * and one organic, and it gets a time only in 3-lives mode without a hint, so Hint asks
+ * first. Replays are for fun. The round's leader bird shows under the board.
  */
 import { useUser } from '@webecke/sdk/react';
 import { Button, Container, Dialog } from '@webecke/ui';
@@ -35,7 +35,7 @@ import { Snow } from './Snow';
 import { RoundLeaderboard, boardPath } from './LeaderboardPage';
 import { clock, loadGame, loadMode, loadProgress, loadSuperPenguin, queueSolve, recordSolve, saveGame, type Mode } from './storage';
 import { randomView, type View } from './view';
-import { reportFor, sendSolve } from './sync';
+import { sendRound, sendUnsent } from './sync';
 
 const HINT_TEXT = {
   'wrong-penguin': 'That penguin is in the wrong spot.',
@@ -81,6 +81,8 @@ export function WaddlePlay({ round }: { round: Round }) {
   const { user, login, refresh } = useUser();
   const [hinted, setHinted] = useState(saved?.hinted ?? false);
   const [posted, setPosted] = useState(saved?.posted ?? false);
+  /** When it was solved, by the phone's clock: which of two solves of a round came first. */
+  const [playedAt, setPlayedAt] = useState(saved?.playedAt);
   const [askHint, setAskHint] = useState(false);
   /** What the leader bird said about this solve. */
   const [ranking, setRanking] = useState<{ result?: SolveResult; error?: string } | null>(null);
@@ -103,8 +105,8 @@ export function WaddlePlay({ round }: { round: Round }) {
   }, [done, out]);
 
   useEffect(
-    () => saveGame(round.key, { board, seconds, done, mode, lives, hinted, posted, superPenguin, view }),
-    [round.key, board, seconds, done, mode, lives, hinted, posted, superPenguin, view],
+    () => saveGame(round.key, { board, seconds, done, mode, lives, hinted, posted, superPenguin, view, ...(playedAt !== undefined && { playedAt }) }),
+    [round.key, board, seconds, done, mode, lives, hinted, posted, superPenguin, view, playedAt],
   );
 
   // Tell the leader bird about a solve: right away if signed in, or once you sign in.
@@ -113,10 +115,12 @@ export function WaddlePlay({ round }: { round: Round }) {
   useEffect(() => {
     if (!user || !done || posted || posting.current) return;
     posting.current = true;
-    sendSolve(reportFor(round.key, { seconds, mode, lives, hinted, superPenguin }))
+    sendRound(round.key, { seconds, mode, lives, hinted, superPenguin, playedAt })
       .then((result) => {
         setRanking({ result });
         setPosted(true);
+        // Anything else still waiting on this phone goes now too.
+        void sendUnsent(round.key);
       })
       .catch((e: ApiError) => {
         // A report the leader bird refuses won't do better next time.
@@ -132,16 +136,25 @@ export function WaddlePlay({ round }: { round: Round }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, done, posted]);
 
+  // Signed in: any solve still waiting on this phone (from another round) goes now. This
+  // round's own goes from the effect above, so the two can't race.
+  useEffect(() => {
+    if (user) void sendUnsent(round.key);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!user]);
+
   // Solved: stop the clock, keep the time, unlock the next level.
   useEffect(() => {
     if (done || !isSolved(puzzle, board)) return;
+    const at = Date.now();
     setDone(true);
+    setPlayedAt(at);
     setWon(true);
     setFlash(null);
     setMessage(null);
     setBest(recordSolve(round.key, seconds, round.level).best[round.key]);
     // Queued on the phone first, so it reaches the leader bird even if sending now fails.
-    queueSolve(round.key, { seconds, mode, lives, hinted, superPenguin });
+    queueSolve(round.key, { seconds, mode, lives, hinted, superPenguin, playedAt: at });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [board]);
 
@@ -230,6 +243,7 @@ export function WaddlePlay({ round }: { round: Round }) {
     setMessage(null);
     setHinted(false);
     setPosted(false);
+    setPlayedAt(undefined);
     setRanking(null);
   }
 
@@ -346,7 +360,7 @@ export function WaddlePlay({ round }: { round: Round }) {
           </>
         }
       >
-        <p>This round won’t go on the leader bird. It still opens the next level.</p>
+        <p>This solve won’t get a time on the leader bird, and only your first solve of a level counts there, so a replay won’t either. It still opens the next level.</p>
       </Dialog>
 
       <Dialog
@@ -394,9 +408,10 @@ export function WaddlePlay({ round }: { round: Round }) {
 }
 
 const NOT_COUNTED = {
-  relaxed: 'Relaxed rounds don’t go on the leader bird.',
+  relaxed: 'Relaxed rounds don’t get a time on the leader bird.',
   hinted: 'A hint was used, so this time isn’t on the leader bird.',
   closed: 'That day’s puzzle is closed, so this time isn’t on the leader bird.',
+  repeat: 'Only your first solve counts on the leader bird (one with super penguin, one organic), so this replay doesn’t.',
 } as const;
 
 /** Under the win scene: where this solve landed on the leader bird. */
@@ -418,8 +433,8 @@ function Ranking({ result, error, signedIn, posting, onSignIn, board }: { result
   else if (!result.counted) text = NOT_COUNTED[result.reason ?? 'relaxed'];
   else {
     const place = result.rank === 1 ? 'You’re #1 on the leader bird!' : `You’re #${result.rank} on the leader bird.`;
-    // Without super penguin, you may place higher among runs without it.
-    text = result.rankWithout !== undefined && result.rankWithout !== result.rank ? `${place} #${result.rankWithout} without super penguin.` : place;
+    // Organic (without super penguin), you may place higher among organic runs.
+    text = result.rankWithout !== undefined && result.rankWithout !== result.rank ? `${place} #${result.rankWithout} among organic runs.` : place;
   }
   return (
     <div className="mt-3 flex flex-col items-center gap-1 text-center">

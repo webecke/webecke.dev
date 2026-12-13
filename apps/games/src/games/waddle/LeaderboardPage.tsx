@@ -19,6 +19,7 @@ import type { Board, BoardEntry } from '../../../shared/leaderboard';
 import { api } from '../../api';
 import { Link, navigate } from '../../router';
 import { today } from './levels';
+import { Lives } from './Lives';
 import { Penguin } from './Penguin';
 import { Scene } from './Scene';
 import { clock, loadProgress, loadRuns, saveRuns, type Runs } from './storage';
@@ -107,7 +108,7 @@ export function LeaderboardPage({ board }: { board: string }) {
         <p className="text-muted-foreground text-sm">
           {tab === 'furthest'
             ? 'The highest level each person has beaten. A tie goes to whoever got there first.'
-            : 'Best times in 3-lives mode without a hint, however many lives were lost. A tie goes to whoever set it first.'}
+            : 'Each person’s first solve, timed if it was in 3-lives mode without a hint (however many lives were lost). Replays don’t count. A tie goes to whoever set it first.'}
         </p>
       </div>
       {tab !== 'furthest' && <RunsSwitch runs={runs} onChange={setRuns} />}
@@ -156,13 +157,18 @@ function heading(board: string): string {
 
 function RunsSwitch({ runs, onChange }: { runs: Runs; onChange: (runs: Runs) => void }) {
   return (
-    <div className="bg-muted grid grid-cols-2 gap-1 rounded-lg p-1" role="group" aria-label="Which runs">
-      <Button variant={runs === 'all' ? 'default' : 'ghost'} aria-pressed={runs === 'all'} onClick={() => onChange('all')}>
-        All runs
-      </Button>
-      <Button variant={runs === 'without-super' ? 'default' : 'ghost'} aria-pressed={runs === 'without-super'} onClick={() => onChange('without-super')}>
-        No super penguin
-      </Button>
+    <div className="flex flex-col gap-1.5">
+      <div className="bg-muted grid grid-cols-2 gap-1 rounded-lg p-1" role="group" aria-label="Which runs">
+        <Button variant={runs === 'all' ? 'default' : 'ghost'} aria-pressed={runs === 'all'} onClick={() => onChange('all')}>
+          All runs
+        </Button>
+        <Button variant={runs === 'without-super' ? 'default' : 'ghost'} aria-pressed={runs === 'without-super'} onClick={() => onChange('without-super')}>
+          Organic
+        </Button>
+      </div>
+      <p className="text-muted-foreground text-center text-sm">
+        Organic: solved without super penguin. Each person gets one go at each: their first solve with super penguin, and their first organic one.
+      </p>
     </div>
   );
 }
@@ -235,7 +241,7 @@ function BoardList({ board, withoutSuper }: { board: string; withoutSuper: boole
           {board === 'furthest'
             ? 'Nobody’s beaten a level yet.'
             : withoutSuper
-              ? 'Nobody’s on this one yet. Solve it in 3-lives mode, without a hint or super penguin, to be first.'
+              ? 'Nobody’s on this one yet. Solve it organic, in 3-lives mode without a hint, to be first.'
               : 'Nobody’s on this one yet. Solve it in 3-lives mode without a hint to be first.'}
         </p>
       </div>
@@ -267,13 +273,16 @@ function Row({ row, name, picture, me, gap, value }: { row: BoardEntry; name: st
       <div className={cn('shadow-card flex items-center gap-3 rounded-xl border px-3 py-2', me ? 'bg-highlight text-highlight-foreground border-transparent' : 'bg-card')}>
         <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-bold tabular-nums', MEDAL[row.rank - 1] ?? 'bg-muted')}>{row.rank}</span>
         <Avatar name={name} src={picture} className="size-9" />
-        <span className="min-w-0 flex-1 truncate font-medium">
-          {name}
-          {me && <span className="opacity-70 font-normal"> (you)</span>}
-        </span>
-        <span className="flex shrink-0 flex-col items-end leading-tight">
-          <span className="font-semibold tabular-nums">{value}</span>
+        <span className="flex min-w-0 flex-1 flex-col leading-tight">
+          <span className="truncate font-medium">
+            {name}
+            {me && <span className="opacity-70 font-normal"> (you)</span>}
+          </span>
           {row.superPenguin && <span className="text-xs font-medium opacity-70">super penguin</span>}
+        </span>
+        <span className="flex shrink-0 flex-col items-end gap-1 leading-tight">
+          <span className="font-semibold tabular-nums">{value}</span>
+          {row.lives !== undefined && <Lives left={row.lives} small />}
         </span>
       </div>
     </li>

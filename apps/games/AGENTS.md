@@ -30,11 +30,14 @@ is kept until the browser closes (sessionStorage) or for an hour without a move.
 
 Waddles has **leaderboards**, called **leader birds** on the page, for anyone signed in:
 fastest on each level, fastest on each day's puzzle, and the highest level each person
-has beaten. Waddles' page shows the furthest one; each round's shows under the game. Only
-3-lives rounds without a hint get a time, however many lives were lost (Hint warns first); every solved level counts
-toward furthest. Super penguin times count too, kept apart: a time board shows every
-run, with super penguin times marked, or only runs without it. Times come from the
-phone's clock.
+has beaten. Waddles' page shows the furthest one; each round's shows under the game.
+**Only each person's first solve of a round counts** on a time board: one with super
+penguin and one **organic** (without it). That first solve gets a time if it was in
+3-lives mode without a hint, however many lives were lost (Hint warns first); a Relaxed
+or hinted first solve uses up that turn, and replays never count. Every solved level
+counts toward furthest. A time board shows every run, with super penguin times marked,
+or only organic ones, and each time shows the lives left (as fish). Times, and when each
+solve was played, come from the phone's clock.
 
 ## Run it
 
@@ -131,17 +134,21 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   (keys start `games:<game>:v1:`), so anyone can play without signing in. Waddles keeps
   the round in progress in `sessionStorage` instead, so it's gone when the browser
   closes; solves waiting for the leader bird stay in `localStorage` (`unsent:<round>`).
-  Each round there keeps the runs the leader bird would: the fastest timed run with and
-  without super penguin, or else the latest solve, so playing it again before the first
-  solve has gone can't lose a time.
+  Each round there keeps the solves the leader bird would: the first with super penguin
+  and the first organic, in the order they were played, so a replay before the first
+  solve has gone can't take its place. A round's own page sends any earlier waiting
+  solve of that round before its own (`sendRound`).
 - Waddles' leaderboards live in this app's database (`env.DB`, `webecke-app-games`):
   `waddle_progress` (each person's highest level solved) and `waddle_times` (each person's
-  best time per round, one with super penguin and one without). Rows are keyed by `user.id`, never email, and hold no names:
+  first solve of each round, one with super penguin and one organic: its time, mode,
+  lives left (`lives`, empty for Relaxed), whether a hint was used, when the phone says it was played (`played_at`) and when it
+  arrived (`solved_at`, which breaks ties); rows from before migration `0004` have no
+  `played_at` or `lives`). Rows are keyed by `user.id`, never email, and hold no names:
   the page looks names up with `usePeople()`. Only signed-in people can read or write
   them. Signing in shares the phone's progress with the account (`/api/waddle/progress`).
   Every solve is queued on the phone and sent at once; one that couldn't go (signed out,
   no signal, or a pass that ran out while the phone sat idle) stays queued and goes up
-  the next time Waddles' page or a leader bird opens signed in (`sync.ts`).
+  the next time Waddles' page, a level or a leader bird opens signed in (`sync.ts`).
 - **The old names.** Waddles was called Floes, then (for a day) Waddle:
   - The game's pages are at `/waddles…`. Its code, storage, API and tables say `waddle`
     (`src/games/waddle/`, `games:waddle:v1:`, `/api/waddle/`, `waddle_…`); people don't
