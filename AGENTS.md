@@ -177,8 +177,9 @@ breaks one:
     `renamed_classes` and `deleted_classes`.
   - An object's storage is deleted after 30 days without use. `static expireAfter`
     takes 1–365 days or `'never'`; `'never'` means the app deletes its objects itself.
-  - `main` exports its Worker as `export default webeckeApp(…)` and, by name, only its
-    Durable Object classes.
+  - `main` exports its Worker as `export default webeckeApp(…)` (or
+    `{ ...app, scheduled }` for crons, with `const app = webeckeApp(…)`) and, by name,
+    only its Durable Object classes.
   - The SDK owns the alarm: use `this.setAlarm()` / `onAlarm()`; `ctx.storage.setAlarm()`
     and `deleteAlarm()` throw. An `RpcTarget` an RPC method returns calls
     `markUsed()` on the object in each method, or the object can expire while in use.

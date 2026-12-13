@@ -172,6 +172,20 @@ describe('check-apps', () => {
     expect(checkApps(makeApps({ entry: cast })).errors).toEqual([]);
   });
 
+  it('allows other handlers next to webeckeApp, but never another fetch', () => {
+    const entry = (members: string, decl = 'const') =>
+      `import { webeckeApp } from '@webecke/sdk/worker';\n${decl} app = webeckeApp({ fetch: () => new Response('hi') });\nexport default { ${members} } satisfies ExportedHandler;\n`;
+    expect(checkApps(makeApps({ entry: entry('...app, async scheduled() {}') })).errors).toEqual([]);
+    expect(checkApps(makeApps({ entry: entry("...app, 'scheduled': async () => {}") })).errors).toEqual([]);
+    const refused = /must export its Worker as `export default webeckeApp\(…\)`/;
+    expect(checkApps(makeApps({ entry: entry('...app, fetch: () => new Response("open")') })).errors.join()).toMatch(refused);
+    expect(checkApps(makeApps({ entry: entry("...app, 'fetch': () => new Response('open')") })).errors.join()).toMatch(refused);
+    expect(checkApps(makeApps({ entry: entry("...app, ['fe' + 'tch']: () => new Response('open')") })).errors.join()).toMatch(refused);
+    expect(checkApps(makeApps({ entry: entry('...app, ...{ fetch: () => new Response("open") }') })).errors.join()).toMatch(refused);
+    expect(checkApps(makeApps({ entry: entry('scheduled() {}, ...app') })).errors.join()).toMatch(refused);
+    expect(checkApps(makeApps({ entry: entry('...app, async scheduled() {}', 'let') })).errors.join()).toMatch(refused);
+  });
+
   it('main exports only its Worker', () => {
     const helper = "import { webeckeApp } from '@webecke/sdk/worker';\nexport const helper = 1;\nexport default webeckeApp({ fetch: () => new Response('hi') });\n";
     expect(checkApps(makeApps({ entry: helper })).errors.join()).toMatch(/exports helper, but main may export only its Worker/);

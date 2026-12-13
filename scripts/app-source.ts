@@ -32,13 +32,32 @@ function bare(e: ts.Expression): ts.Expression {
   return e;
 }
 
-/** `export default webeckeApp(…)`, with webeckeApp imported from the SDK. */
+const callsWebeckeApp = (e: ts.Expression) => {
+  const b = bare(e);
+  return ts.isCallExpression(b) && ts.isIdentifier(b.expression) && b.expression.text === 'webeckeApp';
+};
+
+/**
+ * The default export is webeckeApp(…), imported from the SDK: either directly, or an
+ * object that spreads a top-level `const app = webeckeApp(…)` and adds other handlers
+ * (`scheduled` for crons), so long as it has no `fetch` of its own to replace the
+ * signed-in one, no other spreads and no computed keys.
+ */
 export function exportsWebeckeApp(source: ts.SourceFile): boolean {
   if (!plainImports(source, '@webecke/sdk/worker').has('webeckeApp')) return false;
+  const apps = new Set<string>();
+  for (const s of source.statements) {
+    if (!ts.isVariableStatement(s) || !(s.declarationList.flags & ts.NodeFlags.Const)) continue;
+    for (const d of s.declarationList.declarations) if (ts.isIdentifier(d.name) && d.initializer && callsWebeckeApp(d.initializer)) apps.add(d.name.text);
+  }
   return source.statements.some((s) => {
     if (!ts.isExportAssignment(s) || s.isExportEquals) return false;
+    if (callsWebeckeApp(s.expression)) return true;
     const e = bare(s.expression);
-    return ts.isCallExpression(e) && ts.isIdentifier(e.expression) && e.expression.text === 'webeckeApp';
+    if (!ts.isObjectLiteralExpression(e)) return false;
+    const [first, ...rest] = e.properties;
+    if (!first || !ts.isSpreadAssignment(first) || !ts.isIdentifier(first.expression) || !apps.has(first.expression.text)) return false;
+    return rest.every((p) => !ts.isSpreadAssignment(p) && p.name !== undefined && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) && p.name.text !== 'fetch');
   });
 }
 

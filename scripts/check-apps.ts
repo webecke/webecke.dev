@@ -187,7 +187,9 @@ function durableClassProblem(appDir: string, main: string, name: string): string
  */
 function checkMainExports(appDir: string, main: string, live: Set<string>, fail: (msg: string) => void): void {
   const source = readSource(appDir, main);
-  if (!exportsWebeckeApp(source)) fail(`${main} must export its Worker as \`export default webeckeApp(…)\`, with webeckeApp from @webecke/sdk/worker`);
+  if (!exportsWebeckeApp(source)) {
+    fail(`${main} must export its Worker as \`export default webeckeApp(…)\` (or \`{ ...app, scheduled }\`, with no fetch of its own), with webeckeApp from @webecke/sdk/worker`);
+  }
   const { exports, star } = namedExports(source);
   if (star) fail(`${main}: \`export *\` isn't allowed; export its Durable Object classes by name`);
   for (const e of exports) {

@@ -632,7 +632,10 @@ isn't allowed fails, so new kinds of bindings can't slip through.
   `workers_dev` to true).
 - No `WEBECKE_*` vars (those are local-dev settings like `WEBECKE_DEV_USER`).
 - `main` is inside the app, and its default export is `webeckeApp(…)` with `webeckeApp`
-  imported from `@webecke/sdk/worker`. Besides that it exports only its Durable Object
+  imported from `@webecke/sdk/worker`, or an object that spreads a top-level
+  `const app = webeckeApp(…)` first and adds other handlers (`scheduled` for crons) but
+  no `fetch`, no other spreads and no computed keys, so nothing replaces the signed-in
+  `fetch`. Besides that it exports only its Durable Object
   classes (types are fine; no `export *`). Cloudflare keeps a class's objects for as
   long as `main` exports a class of that name, even if the migrations were edited, so
   this keeps every exported class checked.
