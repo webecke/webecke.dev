@@ -3,7 +3,7 @@ import { averageMpg, lastOdometer, lastService, metersBetween, mpgById, pricePer
 import type { FillUp, Service } from '../shared/types';
 import { parseDollars } from '../shared/validate';
 
-const f = (id: string, odometer: number, gallons: number, at = '2026-12-01T00:00:00.000Z', costCents = 3500): FillUp => ({ id, carId: 'c', at, odometer, gallons, costCents, stationId: null, addedBy: 'u' });
+const f = (id: string, odometer: number, gallons: number, at = '2026-12-01T00:00:00.000Z', costCents = 3500): FillUp => ({ id, carId: 'c', at, odometer, gallons, costCents, stationId: null, addedBy: 'u', missedBefore: false });
 const s = (kind: Service['kind'], at: string, odometer: number | null = null, costCents: number | null = null): Service => ({ id: at, carId: 'c', kind, at, odometer, costCents, notes: '', addedBy: 'u' });
 
 describe('miles per gallon', () => {
@@ -18,6 +18,13 @@ describe('miles per gallon', () => {
   it('leaves out nonsense from a missed fill-up or a typo', () => {
     expect(mpgById([f('a', 10_000, 10), f('b', 13_000, 10)]).size).toBe(0);
     expect(averageMpg([f('a', 10_000, 10)])).toBeNull();
+  });
+
+  it('skips the stretch before a fill-up that follows a missed one', () => {
+    // 600 miles on 10 gallons would be 60 MPG: believable enough to skew the average.
+    const each = mpgById([f('a', 10_000, 10), f('b', 10_300, 10), { ...f('c', 10_900, 10), missedBefore: true }, f('d', 11_200, 10)]);
+    expect([...each.keys()]).toEqual(['b', 'd']);
+    expect(averageMpg([f('a', 10_000, 10), f('b', 10_300, 10), { ...f('c', 10_900, 10), missedBefore: true }])).toBe(30);
   });
 });
 
@@ -62,5 +69,11 @@ describe('knowing the station you’re at', () => {
     expect(stationHere([maverik, costco], { lat: 40.31, lng: -111.6941 })).toBeNull();
     expect(stationHere([], { lat: 40, lng: -111 })).toBeNull();
     expect(stationsByDistance([costco, maverik], { lat: 40.3, lng: -111.6941 }).map((x) => x.station.id)).toEqual(['maverik', 'costco']);
+  });
+
+  it('leaves out stations that don’t know where they are yet', () => {
+    const imported = { id: 'alpine', name: 'Alpine Junction', lat: null, lng: null };
+    expect(stationsByDistance([imported, costco], { lat: 40.2975, lng: -111.6943 }).map((x) => x.station.id)).toEqual(['costco']);
+    expect(stationHere([imported], { lat: 40, lng: -111 })).toBeNull();
   });
 });

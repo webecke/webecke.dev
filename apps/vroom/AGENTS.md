@@ -11,8 +11,8 @@ so the app never builds a login.
 Vroom tracks cars: fill-ups (odometer, gallons, cost, time, gas station), and maintenance
 (oil changes, new tires, rotations, anything else), with warnings when oil, a rotation or
 tires are coming due. A car's owner shares it with people, found with the SDK's people
-search. Fill-ups and maintenance **save with no signal** and
-send later; see "Offline" below.
+search. Fill-ups can be imported from a spreadsheet. Fill-ups and maintenance **save with
+no signal** and send later; see "Offline" below.
 
 ## Run it
 
@@ -33,10 +33,10 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `worker/index.ts` | The Worker: `webeckeApp()` hands you `user`; sets security headers |
 | `worker/api.ts` | The API under `/api/*` |
-| `shared/` | Types, limits and checks (`validate.ts`), the outbox (`outbox.ts`), mileage and station matching (`stats.ts`), maintenance reminders (`reminders.ts`) |
+| `shared/` | Types, limits and checks (`validate.ts`), the outbox (`outbox.ts`), mileage and station matching (`stats.ts`), maintenance reminders (`reminders.ts`), reading a spreadsheet to import (`importCsv.ts`) |
 | `sw/sw.js` | The service worker; `vite.config.ts` fills in this build's files and writes `dist/sw.js` |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
-| `tests/` | Vitest: the API on real SQLite, the outbox, the numbers, reminders, and the service worker |
+| `tests/` | Vitest: the API on real SQLite, each migration on rows from the ones before, the outbox, the numbers, reminders, importing, and the service worker |
 | `app.json` | The app's name and who can open it |
 | `icon.svg` | The app's icon: browser tab, phone home screen, and "Your apps" |
 
@@ -129,6 +129,36 @@ rotation count over.
 - They're worked out on the phone from the car's data, waiting entries included, so they
   work offline and clear as soon as you log the maintenance.
 
+## Gas stations
+
+- **Who sees one:** whoever named it, the people on cars with a fill-up there, and people
+  in any of the namer's groups (`station_groups`). The Worker only knows the signed-in
+  person's groups, so it brings their stations' groups up to date each time they open
+  Vroom. Only the station is shared: fill-ups, which say who went where, stay with the car.
+- **Location:** a station named at the pump gets the phone's location. One imported from a
+  spreadsheet has none until someone picks it at the pump with "I'm at this station"
+  ticked. Once set, a location never moves.
+- **MPG** is the miles since the last fill-up over the gallons added. A fill-up marked
+  "I missed logging a fill-up before this one" (`missed_before`) has none, so a gap
+  doesn't skew the average.
+
+## Importing
+
+The car page's "Import fill-ups from a spreadsheet" takes a CSV, or rows pasted from a
+spreadsheet. The phone reads it (`shared/importCsv.ts`); nothing is sent until Import.
+
+- Columns are found by name: Date, Odometer, Gallons, Cost (or Total, Paid, Amount),
+  and Station if there is one. Everything else is left out.
+- Rows it can't import are listed with the reason. One between two fill-ups it can
+  means a fill-up is missing, so the next one is marked missed.
+- Station names that differ only in capitals, spaces or word order are one station. The
+  person can rename a station, fold one name into another, or use a station they have.
+- Each fill-up's id comes from the car, date and odometer, so importing the same file
+  again updates it. On a second import, names default to the stations their rows got
+  last time. A row at an odometer the car already has (logged by hand) is left out.
+- `POST /api/cars/:id/import` saves it all in one batch, or none of it. Up to 2000 rows.
+  It needs a connection.
+
 ## Offline
 
 The owner asked for Vroom to work at the pump with no signal. How it does, and the rules
@@ -153,9 +183,10 @@ that keep it safe on a shared phone:
   don't support Background Sync, so nothing sends while the app is closed.
 - The last data from the server is kept for the person it belongs to, so the app opens
   offline. Signing out, or someone else signing in, drops it (not the outbox).
-- Everything else (cars, sharing, reminder intervals, deleting) needs a connection.
+- Everything else (cars, sharing, reminder intervals, deleting, importing) needs a connection.
 - Gas stations: the phone's location (GPS works offline) picks a station within 150 m
-  of one the person has used. A new one is named once, with an id made on the phone.
+  of one the person can see. A new one is named once, with an id made on the phone; an
+  imported one learns its location when it's sent.
 
 ## Don't
 

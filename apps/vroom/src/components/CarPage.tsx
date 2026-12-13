@@ -1,7 +1,7 @@
 /** One car: its numbers, a big Fill up button, and its fill-up and maintenance history. */
 import { usePeople } from '@webecke/sdk/react';
 import { Badge, Button, Card } from '@webecke/ui';
-import { ArrowLeft, CloudUpload, Droplet, Fuel, Pencil, Users, Wrench } from 'lucide-react';
+import { ArrowLeft, CloudUpload, Droplet, FileUp, Fuel, Pencil, Users, Wrench } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { averageMpg, lastOdometer, mpgById, pricePerGallon, spentSince } from '../../shared/stats';
 import type { Car, FillUp, Service, ServiceKind, Station } from '../../shared/types';
@@ -11,11 +11,12 @@ import type { Vroom } from '../lib/useVroom';
 import { CarBadge } from './CarIcon';
 import { CarDialog } from './CarDialog';
 import { FillUpDialog, type FillUpDraft } from './FillUpDialog';
+import { ImportDialog } from './ImportDialog';
 import { PeopleDialog } from './PeopleDialog';
 import { ReminderSchedule, ReminderWarnings, RemindersDialog } from './Reminders';
 import { ServiceDialog, type ServiceDraft } from './ServiceDialog';
 
-export type Open = { kind: 'fillup'; draft: FillUpDraft | null } | { kind: 'service'; draft: ServiceDraft | null; preset?: ServiceKind } | { kind: 'edit' } | { kind: 'people' } | { kind: 'reminders' } | null;
+export type Open = { kind: 'fillup'; draft: FillUpDraft | null } | { kind: 'service'; draft: ServiceDraft | null; preset?: ServiceKind } | { kind: 'edit' } | { kind: 'people' } | { kind: 'reminders' } | { kind: 'import' } | null;
 
 export function CarPage({ vroom, car, stations, open, setOpen, onBack, toast }: { vroom: Vroom; car: Car; stations: Station[]; open: Open; setOpen: (o: Open) => void; onBack: () => void; toast: (m: string) => void }) {
   const [tab, setTab] = useState<'fillups' | 'services'>('fillups');
@@ -33,7 +34,7 @@ export function CarPage({ vroom, car, stations, open, setOpen, onBack, toast }: 
 
   const editFillUp = (f: FillUp) => {
     const s = f.stationId ? stations.find((x) => x.id === f.stationId) : undefined;
-    setOpen({ kind: 'fillup', draft: { id: f.id, body: { carId: f.carId, at: f.at, odometer: f.odometer, gallons: f.gallons, costCents: f.costCents, station: s ?? null } } });
+    setOpen({ kind: 'fillup', draft: { id: f.id, body: { carId: f.carId, at: f.at, odometer: f.odometer, gallons: f.gallons, costCents: f.costCents, station: s ?? null, missedBefore: f.missedBefore } } });
   };
   const editService = (s: Service) => setOpen({ kind: 'service', draft: { id: s.id, body: { carId: s.carId, kind: s.kind, at: s.at, odometer: s.odometer, costCents: s.costCents, notes: s.notes } } });
 
@@ -96,15 +97,21 @@ export function CarPage({ vroom, car, stations, open, setOpen, onBack, toast }: 
                     <p className="font-semibold tabular-nums">{dollars(f.costCents)}</p>
                   </div>
                   <p className="text-muted-foreground text-sm">
-                    {[dayAndTime(f.at), gal(f.gallons), perGallon(pricePerGallon(f)), mpgs.has(f.id) ? mpg(mpgs.get(f.id)!) : null, mi(f.odometer), shared ? who(f.addedBy) : null].filter(Boolean).join(' · ')}
+                    {[dayAndTime(f.at), gal(f.gallons), perGallon(pricePerGallon(f)), mpgs.has(f.id) ? mpg(mpgs.get(f.id)!) : f.missedBefore ? 'after a missed fill-up' : null, mi(f.odometer), shared ? who(f.addedBy) : null].filter(Boolean).join(' · ')}
                   </p>
                   {vroom.pendingIds.has(f.id) && <Waiting />}
                 </Row>
               </li>
             ))}
+            <li className="flex justify-center">
+              <ImportButton onClick={() => setOpen({ kind: 'import' })} />
+            </li>
           </ul>
         ) : (
-          <Empty icon={<Fuel className="size-8" />} text="No fill-ups yet. Tap Fill up at the pump." />
+          <div className="flex flex-col items-center">
+            <Empty icon={<Fuel className="size-8" />} text="No fill-ups yet. Tap Fill up at the pump, or bring in the ones you’ve kept in a spreadsheet." />
+            <ImportButton onClick={() => setOpen({ kind: 'import' })} />
+          </div>
         )
       ) : car.services.length ? (
         <ul className="flex flex-col gap-2">
@@ -137,6 +144,7 @@ export function CarPage({ vroom, car, stations, open, setOpen, onBack, toast }: 
       <RemindersDialog vroom={vroom} car={car} open={open?.kind === 'reminders'} onClose={close} onSaved={toast} />
       <CarDialog vroom={vroom} car={car} open={open?.kind === 'edit'} onClose={close} onDeleted={onBack} />
       <PeopleDialog vroom={vroom} car={car} open={open?.kind === 'people'} onClose={close} onLeft={onBack} />
+      <ImportDialog vroom={vroom} car={car} stations={stations} open={open?.kind === 'import'} onClose={close} onDone={toast} />
     </div>
   );
 }
@@ -156,6 +164,14 @@ function Row({ onClick, label, children }: { onClick: () => void; label: string;
     <button type="button" onClick={onClick} title={label} className="bg-card shadow-card hover:bg-accent/40 focus-visible:ring-ring/40 flex w-full cursor-pointer flex-col gap-0.5 rounded-lg border px-4 py-3 text-left focus-visible:ring-3 focus-visible:outline-none">
       {children}
     </button>
+  );
+}
+
+function ImportButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button variant="ghost" className="text-muted-foreground self-center" onClick={onClick}>
+      <FileUp /> Import fill-ups from a spreadsheet
+    </Button>
   );
 }
 

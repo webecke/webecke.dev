@@ -3,7 +3,7 @@ import { DEFAULT_REMINDERS, addMonths, checkReminders, reminderStatus, reminderS
 import type { FillUp, Service } from '../shared/types';
 
 const NOW = Date.parse('2026-12-13T12:00:00.000Z');
-const fill = (odometer: number, at = '2026-12-10T12:00:00.000Z'): FillUp => ({ id: `f${odometer}`, carId: 'c', at, odometer, gallons: 10, costCents: 3000, stationId: null, addedBy: 'u' });
+const fill = (odometer: number, at = '2026-12-10T12:00:00.000Z'): FillUp => ({ id: `f${odometer}`, carId: 'c', at, odometer, gallons: 10, costCents: 3000, stationId: null, addedBy: 'u', missedBefore: false });
 const svc = (kind: Service['kind'], at: string, odometer: number | null): Service => ({ id: `${kind}${at}`, carId: 'c', kind, at, odometer, costCents: null, notes: '', addedBy: 'u' });
 const car = (services: Service[], odometer = 50_000, reminders: Reminders = DEFAULT_REMINDERS) => ({ fillups: [fill(odometer)], services, reminders });
 

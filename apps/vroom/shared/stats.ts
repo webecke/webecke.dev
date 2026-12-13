@@ -1,6 +1,8 @@
 /**
  * Numbers about a car, worked out from its fill-ups and maintenance. MPG assumes each
- * fill-up fills the tank: miles since the fill-up before it, over the gallons added.
+ * fill-up fills the tank: miles since the fill-up before it, over the gallons added. A
+ * fill-up marked "missed one before this" has no MPG: the gallons for those miles weren't
+ * all logged.
  */
 import type { Car, FillUp, Service, ServiceKind, Station } from './types';
 
@@ -9,6 +11,7 @@ export function mpgById(fillups: FillUp[]): Map<string, number> {
   const out = new Map<string, number>();
   const byOdo = [...fillups].sort((a, b) => a.odometer - b.odometer || a.at.localeCompare(b.at));
   for (let i = 1; i < byOdo.length; i++) {
+    if (byOdo[i]!.missedBefore) continue;
     const miles = byOdo[i]!.odometer - byOdo[i - 1]!.odometer;
     const mpg = miles / byOdo[i]!.gallons;
     // A missed fill-up or a typo gives nonsense; leave those out rather than skew things.
@@ -66,9 +69,16 @@ export function metersBetween(a: { lat: number; lng: number }, b: { lat: number;
 /** How close counts as "the same station": a big lot plus a phone's GPS wobble. */
 export const SAME_STATION_METERS = 150;
 
-/** Stations by distance from here, nearest first. */
-export function stationsByDistance(stations: Station[], here: { lat: number; lng: number }): { station: Station; meters: number }[] {
-  return stations.map((station) => ({ station, meters: metersBetween(here, station) })).sort((a, b) => a.meters - b.meters);
+export type Located = Station & { lat: number; lng: number };
+/** Stations imported from a spreadsheet don't know where they are until someone picks one at the pump. */
+export const isLocated = (s: Station): s is Located => s.lat !== null && s.lng !== null;
+
+/** Stations that know where they are, by distance from here, nearest first. */
+export function stationsByDistance(stations: Station[], here: { lat: number; lng: number }): { station: Located; meters: number }[] {
+  return stations
+    .filter(isLocated)
+    .map((station) => ({ station, meters: metersBetween(here, station) }))
+    .sort((a, b) => a.meters - b.meters);
 }
 
 /** The station you're at, if one you know is close enough. */

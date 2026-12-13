@@ -10,10 +10,28 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
 
-export function testDb(): { db: D1Database; raw: DatabaseSync } {
+export const migrationFiles = () => readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort();
+
+/** Runs one migration as D1 does: all in one transaction, foreign keys checked at the end if it defers them. */
+export function applyMigration(raw: DatabaseSync, file: string) {
+  raw.exec('begin');
+  try {
+    raw.exec(readFileSync(join(MIGRATIONS, file), 'utf8'));
+    raw.exec('commit');
+  } catch (e) {
+    raw.exec('rollback');
+    throw e;
+  }
+}
+
+/** `upTo`: apply only the migrations before this file, to test the next one on real rows. */
+export function testDb(upTo?: string): { db: D1Database; raw: DatabaseSync } {
   const raw = new DatabaseSync(':memory:');
   raw.exec('pragma foreign_keys = on'); // as D1 does
-  for (const f of readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort()) raw.exec(readFileSync(join(MIGRATIONS, f), 'utf8'));
+  for (const f of migrationFiles()) {
+    if (upTo && f >= upTo) break;
+    applyMigration(raw, f);
+  }
 
   const toValue = (v: unknown): SQLInputValue => (v === undefined ? null : typeof v === 'boolean' ? Number(v) : (v as SQLInputValue));
 
