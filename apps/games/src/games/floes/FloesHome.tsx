@@ -10,7 +10,7 @@ import { Mark, Penguin } from './Penguin';
 import { Scene } from './Scene';
 import { Lives } from './Lives';
 import { asSwitch, haptic, hapticsAvailable } from './haptics';
-import { clock, loadGame, loadHaptics, loadMode, loadProgress, mergeSolved, saveHaptics, saveMode, type Mode } from './storage';
+import { clock, loadGame, loadHaptics, loadMode, loadProgress, loadSuperPenguin, mergeSolved, saveHaptics, saveMode, saveSuperPenguin, type Mode } from './storage';
 
 export function FloesHome() {
   const [progress, setProgress] = useState(loadProgress);
@@ -31,10 +31,16 @@ export function FloesHome() {
   const [mode, setMode] = useState<Mode>(loadMode);
 
   const [haptics, setHaptics] = useState(loadHaptics);
+  const [superPenguin, setSuperPenguin] = useState(loadSuperPenguin);
 
   function pick(m: Mode) {
     setMode(m);
     saveMode(m);
+  }
+
+  function pickSuper(on: boolean) {
+    setSuperPenguin(on);
+    saveSuperPenguin(on);
   }
 
   function pickHaptics(on: boolean) {
@@ -79,6 +85,21 @@ export function FloesHome() {
             ? 'Every penguin is checked as you place it. A wrong one costs a life; lose all three and the level starts over.'
             : 'No lives: place penguins anywhere, and rule breaks show in red. Good for learning; it doesn’t go on the leaderboard.'}
         </p>
+        <label className="bg-muted flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2">
+          <span className="flex min-w-0 flex-col">
+            <span className="font-medium">Super penguin</span>
+            <span className="text-muted-foreground text-sm">
+              Each penguin marks × on every square it rules out. Times don’t go on the leaderboard. Starts with your next round.
+            </span>
+          </span>
+          <input
+            ref={asSwitch}
+            type="checkbox"
+            checked={superPenguin}
+            onChange={(e) => pickSuper(e.target.checked)}
+            className="accent-primary size-6 shrink-0 cursor-pointer"
+          />
+        </label>
         {hapticsAvailable() && (
           // A native switch: Safari draws it as one (and it ticks on iPhones); others show a checkbox.
           <label className="bg-muted flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2">

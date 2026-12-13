@@ -74,7 +74,7 @@ body {
   [class*="floe-"] { filter: brightness(0.92) saturate(0.95); }
 }
 
-/* The board floats in the sea: the frame and the cracks between floes are water. */
+/* Sea-colored tiles, for levels not reached yet. */
 .sea-frame {
   background: var(--sea);
   box-shadow: 0 10px 30px -12px rgb(8 50 71 / 0.55), inset 0 0 0 1px rgb(255 255 255 / 0.08);
@@ -90,14 +90,8 @@ body {
     linear-gradient(320deg, rgb(8 50 71 / 0.1), rgb(8 50 71 / 0) 35%);
 }
 
-/* Squares where penguins break a rule: red stripes over the ice. */
-.clash {
-  background-image: repeating-linear-gradient(-45deg, rgb(220 38 38 / 0.42) 0 4px, transparent 4px 10px);
-}
-
 /* A hint pointing at a square. */
 .flash {
-  z-index: 1;
   animation: flash 0.8s ease-in-out 3;
 }
 @keyframes flash {
@@ -162,12 +156,6 @@ body {
   .snowflake { display: none; }
 }
 
-/* Lines on the board: water between floes, faint cracks within one. */
-.edge-r { border-right: 3px solid var(--sea); }
-.edge-b { border-bottom: 3px solid var(--sea); }
-.line-r { border-right: 1px solid rgb(8 50 71 / 0.16); }
-.line-b { border-bottom: 1px solid rgb(8 50 71 / 0.16); }
-
 /* The Floes scene: sky, sun, sea. Night sky with an aurora in dark mode. */
 .scene-sky { background: linear-gradient(#bfe6fb, #e9f7fe 70%); }
 .scene-sun { background: radial-gradient(circle, #fff6c9 0 45%, rgb(255 246 201 / 0) 70%); }
@@ -203,3 +191,48 @@ body {
   .oops, .slip, .lost { animation: none; }
   .slip { display: none; }
 }
+
+/*
+ * The board: an ice sheet broken into floes. Each square's ice is a slab that stops
+ * short where the next square is another floe, so water shows between floes, and its
+ * corners round off where a floe turns. The sheen and frost run across the whole board.
+ */
+.ice-board {
+  --gap: 4px;
+  --round: 7px;
+  background: var(--sea);
+  box-shadow: 0 10px 30px -12px rgb(8 50 71 / 0.55), inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+.ice-small { --gap: 3px; --round: 4px; }
+.slab {
+  position: absolute;
+  inset: 0;
+  --edge-t: 0 0 #0000;
+  --edge-r: 0 0 #0000;
+  --edge-b: 0 0 #0000;
+  --edge-l: 0 0 #0000;
+  --seam-r: 0 0 #0000;
+  --seam-b: 0 0 #0000;
+  --clash: linear-gradient(#0000, #0000);
+  background-image: var(--clash),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.1 -.58'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23f)'/%3E%3C/svg%3E"),
+    linear-gradient(135deg, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0) 26%, rgb(255 255 255 / 0.25) 40%, rgb(255 255 255 / 0) 50%, rgb(255 255 255 / 0) 72%, rgb(8 50 71 / 0.1));
+  background-size: auto, 96px 96px, calc(var(--n) * 100%) calc(var(--n) * 100%);
+  background-position: 0 0, 0 0, var(--sx) var(--sy);
+  box-shadow: var(--edge-t), var(--edge-r), var(--edge-b), var(--edge-l), var(--seam-r), var(--seam-b);
+}
+/* Each floe is a raised slab: lit along the top and left, thicker along the bottom. */
+.gap-t { top: calc(var(--gap) / 2); --edge-t: inset 0 2px 0 rgb(255 255 255 / 0.7); }
+.gap-r { right: calc(var(--gap) / 2); --edge-r: inset -2px 0 0 rgb(8 50 71 / 0.1); }
+.gap-b { bottom: calc(var(--gap) / 2); --edge-b: inset 0 -3px 0 rgb(8 50 71 / 0.18); }
+.gap-l { left: calc(var(--gap) / 2); --edge-l: inset 2px 0 0 rgb(255 255 255 / 0.45); }
+.round-tl { border-top-left-radius: var(--round); }
+.round-tr { border-top-right-radius: var(--round); }
+.round-br { border-bottom-right-radius: var(--round); }
+.round-bl { border-bottom-left-radius: var(--round); }
+/* Faint lines between the squares of one floe, so rows and columns still count. */
+.seam-r { --seam-r: inset -1px 0 0 rgb(8 50 71 / 0.13); }
+.seam-b { --seam-b: inset 0 -1px 0 rgb(8 50 71 / 0.13); }
+
+/* Squares where penguins break a rule: red stripes over the ice. */
+.clash { --clash: repeating-linear-gradient(-45deg, rgb(220 38 38 / 0.42) 0 4px, transparent 4px 10px); }

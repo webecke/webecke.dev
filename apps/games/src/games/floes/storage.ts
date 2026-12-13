@@ -27,6 +27,8 @@ export interface SavedGame {
   hinted: boolean;
   /** Solved, and the leaderboard has been told. */
   posted: boolean;
+  /** Played with super penguin: a round keeps it until it's over, like its mode. */
+  superPenguin: boolean;
 }
 
 /** Lives mode unless you've picked Relaxed. */
@@ -36,6 +38,15 @@ export function loadMode(): Mode {
 
 export function saveMode(mode: Mode) {
   write('mode', mode);
+}
+
+/** Super penguin: each penguin you place marks × on every square it rules out. Off unless you turn it on. */
+export function loadSuperPenguin(): boolean {
+  return read<boolean>('super') === true;
+}
+
+export function saveSuperPenguin(on: boolean) {
+  write('super', on);
 }
 
 /** Vibration (a little buzz as you play, on phones that can): on unless you've turned it off. */
@@ -109,6 +120,7 @@ export function loadGame(key: string, size: number): SavedGame | null {
     hinted: g.hinted === true,
     // Rounds saved before leaderboards existed: count them as told, so old solves don't post.
     posted: g.posted !== false,
+    superPenguin: g.superPenguin === true,
   };
 }
 

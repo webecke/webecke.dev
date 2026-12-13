@@ -2,8 +2,8 @@
  * Floes' leaderboards: what the page sends and gets back, and the checks both sides use.
  *
  * Boards: "furthest" (highest level solved), "level:<n>" and "daily:<yyyy-mm-dd>"
- * (fastest times). Only 3-lives rounds without a hint go on the time boards; every solve
- * of a level counts toward "furthest". Times come from the phone's clock.
+ * (fastest times). Only 3-lives rounds without a hint or super penguin go on the time
+ * boards; every solve of a level counts toward "furthest". Times come from the phone's clock.
  */
 
 export const MAX_LEVEL = 99_999;
@@ -46,13 +46,15 @@ export interface SolveReport {
   /** Lives left at the end (lives mode). */
   lives: number;
   hinted: boolean;
+  /** Played with super penguin (it marks what each penguin rules out). Pages from before it existed leave it out. */
+  superPenguin?: boolean;
 }
 
 export interface SolveResult {
   /** Whether the time went on the board. */
   counted: boolean;
   /** Why not, when it didn't. */
-  reason?: 'relaxed' | 'hinted' | 'closed';
+  reason?: 'relaxed' | 'hinted' | 'super' | 'closed';
   /** Your best time on this round and your place, if you're on its board. */
   best?: number;
   rank?: number;
@@ -75,8 +77,9 @@ export interface Board {
 }
 
 /** Whether a solve goes on the time board, and why not. */
-export function countsForTime(report: Pick<SolveReport, 'mode' | 'hinted'>): { counted: boolean; reason?: 'relaxed' | 'hinted' } {
+export function countsForTime(report: Pick<SolveReport, 'mode' | 'hinted' | 'superPenguin'>): { counted: boolean; reason?: 'relaxed' | 'hinted' | 'super' } {
   if (report.mode !== 'lives') return { counted: false, reason: 'relaxed' };
   if (report.hinted) return { counted: false, reason: 'hinted' };
+  if (report.superPenguin) return { counted: false, reason: 'super' };
   return { counted: true };
 }

@@ -12,7 +12,9 @@ import {
   isSolved,
   makePuzzle,
   seedFrom,
+  ruledOut,
   solve,
+  superMarks,
   tapSquare,
   type Puzzle,
   type Square,
@@ -257,5 +259,50 @@ describe('lives mode', () => {
 
   it('starts with three lives', () => {
     expect(LIVES).toBe(3);
+  });
+});
+
+describe('super penguin', () => {
+  const p = makePuzzle(6, seedFrom('super'));
+  const answer = p.solution.map((col, row) => row * 6 + col);
+  const cell = answer[2]!; // row 2: has squares on every side
+  const row = 2;
+  const col = cell % 6;
+
+  it('rules out the rest of the row, the column, the floe and the squares around', () => {
+    const out = new Set(ruledOut(p, cell));
+    expect(out.has(cell)).toBe(false);
+    for (let i = 0; i < 36; i++) {
+      if (i === cell) continue;
+      const r = Math.floor(i / 6);
+      const c = i % 6;
+      const expected = r === row || c === col || p.regions[i] === p.regions[cell] || (Math.abs(r - row) <= 1 && Math.abs(c - col) <= 1);
+      expect(out.has(i), `square ${i}`).toBe(expected);
+    }
+  });
+
+  it('never rules out a square of the answer', () => {
+    for (const a of answer) for (const i of ruledOut(p, a)) expect(answer).not.toContain(i);
+  });
+
+  it('marks what a new penguin rules out, and leaves penguins and other squares alone', () => {
+    const before = emptyBoard(6);
+    before[answer[0]!] = PENGUIN;
+    const after = [...before];
+    after[cell] = PENGUIN;
+    const marked = superMarks(p, before, after);
+    const out = new Set(ruledOut(p, cell));
+    marked.forEach((s, i) => {
+      if (i === cell || i === answer[0]) expect(s).toBe(PENGUIN);
+      else expect(s).toBe(out.has(i) ? MARK : EMPTY);
+    });
+  });
+
+  it('does nothing for a penguin that was already there, or for marks', () => {
+    const before = emptyBoard(6);
+    before[cell] = PENGUIN;
+    const after = [...before];
+    after[answer[0]!] = MARK;
+    expect(superMarks(p, before, after)).toEqual(after);
   });
 });

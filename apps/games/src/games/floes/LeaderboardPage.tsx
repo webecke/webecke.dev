@@ -88,7 +88,7 @@ export function LeaderboardPage({ board }: { board: string }) {
       <div className="flex flex-col gap-1">
         <h3 className="text-lg font-bold">{heading}</h3>
         <p className="text-muted-foreground text-sm">
-          {tab === 'furthest' ? 'The highest level each person has solved. A tie goes to whoever got there first.' : 'Best times with 3 lives and no hints. A tie goes to whoever set it first.'}
+          {tab === 'furthest' ? 'The highest level each person has solved. A tie goes to whoever got there first.' : 'Best times with 3 lives, no hints and no super penguin. A tie goes to whoever set it first.'}
         </p>
       </div>
 
@@ -109,6 +109,35 @@ export function LeaderboardPage({ board }: { board: string }) {
   );
 }
 
+/** Under a round's board: who's fastest on it, and where you are. */
+export function RoundLeaderboard({ board }: { board: string }) {
+  const { user, loading, login } = useUser();
+  const heading = board.startsWith('level:') ? `Fastest on level ${board.slice(6)}` : board === `daily:${today()}` ? 'Fastest on today’s puzzle' : `Fastest on ${board.slice(6)}`;
+  return (
+    <section className="flex w-full max-w-md flex-col gap-3 pt-2" aria-label="Leaderboard">
+      <div className="flex items-center gap-2">
+        <Trophy className="size-5 text-[#f59e0b]" aria-hidden />
+        <h3 className="flex-1 text-lg font-bold">{heading}</h3>
+        <Link href={boardPath(board)} className="text-primary -my-2 flex min-h-11 items-center text-sm font-semibold underline-offset-4 hover:underline">
+          All boards
+        </Link>
+      </div>
+      {loading ? (
+        <Spinner />
+      ) : !user ? (
+        <div className="bg-card shadow-card flex flex-col items-center gap-3 rounded-xl border p-4 text-center">
+          <p className="text-muted-foreground text-sm">Sign in to see who’s fastest, and to get on the leaderboard yourself.</p>
+          <Button variant="outline" size="sm" onClick={() => login()}>
+            <Trophy /> Sign in
+          </Button>
+        </div>
+      ) : (
+        <BoardList board={board} />
+      )}
+    </section>
+  );
+}
+
 function BoardList({ board }: { board: string }) {
   const [data, setData] = useState<Board | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -125,7 +154,7 @@ function BoardList({ board }: { board: string }) {
     return (
       <div className="text-muted-foreground flex flex-col items-center gap-2 py-8 text-center">
         <Penguin className="size-16" />
-        <p>{board === 'furthest' ? 'Nobody’s solved a level yet.' : 'Nobody’s on this one yet. Solve it with 3 lives and no hints to be first.'}</p>
+        <p>{board === 'furthest' ? 'Nobody’s solved a level yet.' : 'Nobody’s on this one yet. Solve it with 3 lives, no hints and no super penguin to be first.'}</p>
       </div>
     );
   }
