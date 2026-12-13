@@ -5,7 +5,8 @@
  * Pages:  /  the list of games
  *         /waddles  Waddles' levels;  /waddles/<n>  level n;  /waddles/today  today's puzzle
  *         /waddles/leaderbird…   Waddles' leader birds, its leaderboards (see LeaderboardPage.tsx)
- *         /birdle  Birdle's page;  /birdle/today  today's word;  /birdle/practice  practice words
+ *         /birdle  Birdle's page;  /birdle/today  today's word;  /birdle/practice  practice words;
+ *         /birdle/leaderbird(/wins)  Birdle's leader birds
  *         /tack  Tack (tic-tac-toe)
  *         /chess  Chess's lobby;  /chess/g/<id>  a chess game
  *
@@ -17,6 +18,7 @@ import { Suspense, lazy, useEffect, useMemo, type ReactNode } from 'react';
 import appJson from '../app.json';
 import { Header } from './components/Header';
 import { BirdleHome } from './games/birdle/BirdleHome';
+import { BirdleLeaderPage } from './games/birdle/Leaderbird';
 import { WaddleHome } from './games/waddle/WaddleHome';
 import { WaddlePlay } from './games/waddle/WaddlePlay';
 import { LeaderboardPage } from './games/waddle/LeaderboardPage';
@@ -54,6 +56,8 @@ function Page({ path: asked }: { path: string }) {
   if (path === '/') return <Hub />;
   if (path === '/waddles') return <WaddleHome />;
   if (path === '/birdle') return <BirdleHome />;
+  if (path === '/birdle/leaderbird') return <BirdleLeaderPage board="today" />;
+  if (path === '/birdle/leaderbird/wins') return <BirdleLeaderPage board="wins" />;
   if (path === '/birdle/today' || path === '/birdle/practice') {
     const kind = path === '/birdle/today' ? 'daily' : 'practice';
     return (
