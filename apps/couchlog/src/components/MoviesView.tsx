@@ -54,7 +54,7 @@ export function MoviesView({
   }
 
   return (
-    <section aria-labelledby="movies-h" className="bg-card shadow-card flex flex-col gap-5 rounded-xl border p-4 sm:p-6">
+    <section aria-labelledby="movies-h" className="cl-card bg-card shadow-card flex flex-col gap-5 rounded-xl border p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 id="movies-h" className="text-3xl font-bold">

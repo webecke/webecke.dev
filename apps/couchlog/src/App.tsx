@@ -18,20 +18,24 @@ import { AddShow } from './components/AddShow';
 import { CouchBar, CouchDialog } from './components/CouchBar';
 import { Credits } from './components/Credits';
 import { Header, TvLogo } from './components/Header';
+import { PosterShelf } from './components/PosterShelf';
 import { ShowEditor } from './components/ShowEditor';
 import { MoviesView } from './components/MoviesView';
 import { ShowView } from './components/ShowView';
 import { confetti, ToastProvider, useToast } from './lib/feedback';
+import type { ThemeId } from './lib/theme';
 import { useCouchLog } from './lib/useCouchLog';
+import { useTheme } from './lib/useTheme';
 
 export function App() {
   const { user, loading } = useUser();
+  const [theme, setTheme] = useTheme();
   return (
     <ToastProvider>
       <div className="flex min-h-svh flex-col">
-        <Header appName={appJson.name} />
+        <Header appName={appJson.name} theme={theme} onTheme={setTheme} />
         <Container className="flex flex-1 flex-col gap-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:gap-5 sm:py-8">
-          {loading ? <Spinner text="Loading…" /> : user ? <CouchLog user={user} /> : <Landing />}
+          {loading ? <Spinner text="Loading…" /> : user ? <CouchLog user={user} theme={theme} /> : <Landing />}
         </Container>
       </div>
     </ToastProvider>
@@ -49,7 +53,7 @@ function Spinner({ text }: { text: string }) {
 function Landing() {
   const { login } = useUser();
   return (
-    <section className="cl-hero bg-card shadow-card relative flex flex-col items-start gap-4 overflow-hidden rounded-xl border p-6 pt-8 sm:p-8 sm:pt-10">
+    <section className="cl-hero cl-card bg-card shadow-card relative flex flex-col items-start gap-4 overflow-hidden rounded-xl border p-6 pt-8 sm:p-8 sm:pt-10">
       <TvLogo className="text-foreground h-14 w-16" />
       <h2 className="text-3xl font-bold text-balance sm:text-4xl">Keep track of every episode, together.</h2>
       <p className="text-muted-foreground max-w-prose text-lg">
@@ -74,7 +78,7 @@ function useShowColor(color: string | null) {
 
 type View = { kind: 'show' } | { kind: 'movies' } | { kind: 'add'; what: 'show' | 'movie' } | { kind: 'edit'; show: Show };
 
-function CouchLog({ user }: { user: WebeckeUser }) {
+function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
   const toast = useToast();
   const onError = useCallback((m: string) => toast(m), [toast]);
   const { couches, couch, sync, fatal, setCouchId, actions } = useCouchLog(onError);
@@ -147,60 +151,74 @@ function CouchLog({ user }: { user: WebeckeUser }) {
     }
   }
 
-  const tabs = (
-    <nav className="cl-tabs -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" aria-label="Shows">
-      {couch.shows.map((s) => {
-        const p = PALETTE.find((x) => x.c === s.color) ?? PALETTE[0];
-        const on = view.kind === 'show' && s.show.id === selected;
-        const current = s.show.id === couch.currentShowId;
-        return (
+  // Slick shows the couch's shows as a shelf of posters; the other themes as tabs.
+  const pick = (id: string) => {
+    setSelected(id);
+    setView({ kind: 'show' });
+  };
+  const moviesWatched = couch.movies.filter((m) => m.watches.length).length;
+  const addWhat = showingMovies ? 'movie' : 'show';
+  const tabs =
+    theme === 'slick' && couch.shows.length > 0 ? (
+      <PosterShelf
+        couch={couch}
+        selected={view.kind === 'show' && !showingMovies ? selected : null}
+        adding={view.kind === 'add'}
+        onPick={pick}
+        onAdd={() => setView({ kind: 'add', what: addWhat })}
+        movies={hasMovies ? { watched: moviesWatched, total: couch.movies.length, on: showingMovies, onPick: () => setView({ kind: 'movies' }) } : null}
+      />
+    ) : (
+      <nav className="cl-tabs relative -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" aria-label="Shows and movies">
+        {couch.shows.map((s) => {
+          const p = PALETTE.find((x) => x.c === s.color) ?? PALETTE[0];
+          const on = view.kind === 'show' && !showingMovies && s.show.id === selected;
+          const current = s.show.id === couch.currentShowId;
+          return (
+            <button
+              key={s.show.id}
+              type="button"
+              aria-current={on ? 'page' : undefined}
+              onClick={() => pick(s.show.id)}
+              className="bg-card flex min-h-11 shrink-0 items-center gap-2 rounded-full border-[1.5px] py-1.5 pr-3.5 pl-2 text-sm font-semibold whitespace-nowrap"
+              style={on ? { background: p.c, borderColor: p.c, color: p.on } : undefined}
+            >
+              <span className="grid size-5 place-items-center rounded-full text-[10px]" style={{ background: p.c, color: p.on, boxShadow: on ? `0 0 0 2px ${p.on}` : undefined }} aria-hidden>
+                {current ? '▶' : ''}
+              </span>
+              {s.show.title}
+              <span className="font-normal tabular-nums opacity-75">{stats(s.show, s.watched).pct}%</span>
+              {current && <span className="sr-only">(watching now)</span>}
+            </button>
+          );
+        })}
+        {hasMovies && (
           <button
-            key={s.show.id}
             type="button"
-            aria-current={on ? 'page' : undefined}
-            onClick={() => {
-              setSelected(s.show.id);
-              setView({ kind: 'show' });
-            }}
-            className="bg-card flex min-h-11 shrink-0 items-center gap-2 rounded-full border-[1.5px] py-1.5 pr-3.5 pl-2 text-sm font-semibold whitespace-nowrap"
-            style={on ? { background: p.c, borderColor: p.c, color: p.on } : undefined}
+            aria-current={showingMovies ? 'page' : undefined}
+            onClick={() => setView({ kind: 'movies' })}
+            className="bg-card aria-[current=page]:bg-foreground aria-[current=page]:border-foreground aria-[current=page]:text-background flex min-h-11 shrink-0 items-center gap-2 rounded-full border-[1.5px] py-1.5 pr-3.5 pl-2.5 text-sm font-semibold whitespace-nowrap"
           >
-            <span className="grid size-5 place-items-center rounded-full text-[10px]" style={{ background: p.c, color: p.on, boxShadow: on ? `0 0 0 2px ${p.on}` : undefined }} aria-hidden>
-              {current ? '▶' : ''}
+            <Clapperboard className="size-4" aria-hidden />
+            Movies
+            <span className="font-normal tabular-nums opacity-75">
+              {moviesWatched}/{couch.movies.length}
+              <span className="sr-only"> watched</span>
             </span>
-            {s.show.title}
-            <span className="font-normal tabular-nums opacity-75">{stats(s.show, s.watched).pct}%</span>
-            {current && <span className="sr-only">(watching now)</span>}
           </button>
-        );
-      })}
-      {hasMovies && (
-        <button
-          type="button"
-          aria-current={showingMovies ? 'page' : undefined}
-          onClick={() => setView({ kind: 'movies' })}
-          className="bg-card aria-[current=page]:bg-foreground aria-[current=page]:border-foreground aria-[current=page]:text-background flex min-h-11 shrink-0 items-center gap-2 rounded-full border-[1.5px] py-1.5 pr-3.5 pl-2.5 text-sm font-semibold whitespace-nowrap"
-        >
-          <Clapperboard className="size-4" aria-hidden />
-          Movies
-          <span className="font-normal tabular-nums opacity-75">
-            {couch.movies.filter((m) => m.watches.length).length}/{couch.movies.length}
-            <span className="sr-only"> watched</span>
-          </span>
-        </button>
-      )}
-      {!empty && (
-        <button
-          type="button"
-          aria-current={view.kind === 'add' ? 'page' : undefined}
-          onClick={() => setView({ kind: 'add', what: showingMovies ? 'movie' : 'show' })}
-          className="text-muted-foreground aria-[current=page]:border-foreground aria-[current=page]:text-foreground flex min-h-11 shrink-0 items-center rounded-full border-[1.5px] border-dashed px-3.5 text-sm font-semibold whitespace-nowrap"
-        >
-          + Add
-        </button>
-      )}
-    </nav>
-  );
+        )}
+        {!empty && (
+          <button
+            type="button"
+            aria-current={view.kind === 'add' ? 'page' : undefined}
+            onClick={() => setView({ kind: 'add', what: addWhat })}
+            className="text-muted-foreground aria-[current=page]:border-foreground aria-[current=page]:text-foreground flex min-h-11 shrink-0 items-center rounded-full border-[1.5px] border-dashed px-3.5 text-sm font-semibold whitespace-nowrap"
+          >
+            + Add
+          </button>
+        )}
+      </nav>
+    );
 
   let body;
   if (view.kind === 'edit') {
@@ -261,7 +279,15 @@ function CouchLog({ user }: { user: WebeckeUser }) {
           setOpenSeasons((o) => ({ ...o, [cs.show.id]: next }));
         }}
         onEpisode={(ep, w) => mark(cs, ep.si, [ep.e], w, true)}
-        onSeason={(si, w) => mark(cs, si, Array.from({ length: cs.show.seasons[si]!.episodes.length }, (_, i) => i + 1), w, false)}
+        onSeason={(si, w) =>
+          mark(
+            cs,
+            si,
+            Array.from({ length: cs.show.seasons[si]!.episodes.length }, (_, i) => i + 1),
+            w,
+            false,
+          )
+        }
         onWatchNext={() => st.next && mark(cs, st.next.si, [st.next.e], true, true)}
         onUndo={() => lastAction && (mark(cs, lastAction.si, [lastAction.e], false, true), setLastAction(null))}
         onMakeCurrent={(id) => {

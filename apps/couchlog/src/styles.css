@@ -5,6 +5,8 @@
 @import "tailwindcss";
 @import "@webecke/ui/styles.css";
 @import "@webecke/ui/fonts.css";
+/* The themes people can pick in Settings. Classic (below) stays everyone's default. */
+@import "./themes.css";
 /* Let Tailwind see the classes used in this app. */
 @source "../src";
 

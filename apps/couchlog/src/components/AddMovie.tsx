@@ -81,7 +81,7 @@ export function AddMovie({
   if (typing) return <TypeMovie initialTitle={q.trim()} onCancel={() => setTyping(false)} onPick={add} />;
 
   return (
-    <section className="bg-card shadow-card flex flex-col gap-4 rounded-xl border p-4 sm:p-6">
+    <section className="cl-card bg-card shadow-card flex flex-col gap-4 rounded-xl border p-4 sm:p-6">
       <div className="flex flex-col gap-1">
         <h2 className="text-2xl font-bold">{first ? 'Start with a movie' : 'Add a movie'}</h2>
         <p className="text-muted-foreground">
@@ -262,7 +262,7 @@ function TypeMovie({ initialTitle, onCancel, onPick }: { initialTitle: string; o
   }
 
   return (
-    <form onSubmit={save} className="bg-card shadow-card flex flex-col gap-4 rounded-xl border p-4 sm:p-6">
+    <form onSubmit={save} className="cl-card bg-card shadow-card flex flex-col gap-4 rounded-xl border p-4 sm:p-6">
       <div className="flex flex-col gap-1">
         <h2 className="text-2xl font-bold">Type in a movie</h2>
         <p className="text-muted-foreground">It goes in the catalog everyone shares, so others can add it too.</p>

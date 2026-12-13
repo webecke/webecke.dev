@@ -16,7 +16,7 @@ export interface PlanActions {
   toast: (msg: string) => void;
 }
 
-const card = 'bg-card shadow-card flex min-w-0 flex-col gap-4 rounded-xl border p-4 sm:p-5';
+const card = 'cl-card bg-card shadow-card flex min-w-0 flex-col gap-4 rounded-xl border p-4 sm:p-5';
 
 function EpRow({ cs, ep, onToggle }: { cs: CouchShow; ep: Ep; onToggle: PlanActions['toggle'] }) {
   const w = isWatched(cs.watched, ep);

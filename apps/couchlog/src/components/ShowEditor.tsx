@@ -127,7 +127,7 @@ export function ShowEditor({
   }
 
   return (
-    <form onSubmit={submit} noValidate className="bg-card shadow-card flex flex-col gap-4 rounded-xl border p-4 sm:p-6">
+    <form onSubmit={submit} noValidate className="cl-card bg-card shadow-card flex flex-col gap-4 rounded-xl border p-4 sm:p-6">
       <div className="flex flex-col gap-1">
         <h2 className="text-2xl font-bold">{show ? `Edit ${show.title}` : 'Add a show to the catalog'}</h2>
         <p className="text-muted-foreground">

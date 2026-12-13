@@ -57,6 +57,18 @@ Watch Plan to finish by a date or at a pace.
   never undo each other. Plans and colors live on `couch_shows`.
 - **Sync.** The open couch reloads every 15 seconds while the page is visible and when
   you come back to it. Taps show at once and save in the background.
+- **Themes.** Settings (the gear in the header) picks the look: Classic (everyone's
+  default, the plum couch), Slick, Fantasy or Anime. The choice is kept in this
+  device's `localStorage` only, never on the server. A theme is `data-theme` on `<html>`;
+  its rules are in `src/themes.css` (colors for light and dark, fonts, and its own touches
+  on `.cl-header`, `.cl-card`, buttons, tiles and the toast). The list is
+  `src/lib/theme.ts`; `public/theme-boot.js` applies the saved one before the first
+  paint and must list the same themes (a test checks). Classic is plain `styles.css`:
+  never put Classic rules in `themes.css`. Give new cards the `cl-card` class.
+  Slick also swaps the show tabs for a poster shelf (`src/components/PosterShelf.tsx`,
+  chosen in `App.tsx`): each show's poster with its percentage, a progress bar and
+  what's next, the show being watched now first; it scrolls on phones and is a grid
+  wider up. The other themes keep the tabs.
 - **Moving from the first Couch Log.** "Bring over a backup" (under Add a show) takes
   the old artifact's `shows` data and puts each show on the open couch with its progress
   and plan (`POST /api/couches/<id>/import`).
@@ -69,7 +81,7 @@ are unless Dallin asks: they were agreed with him.
 
 ```bash
 npm run dev      # sets up the local database, runs the Worker and Vite; open http://localhost:5173
-npm test         # the API (against real SQLite) and Watch Plan tests
+npm test         # the API (against real SQLite), Watch Plan and theme tests
 npm run build    # typecheck + build, as CI does
 ```
 
@@ -83,7 +95,8 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/App.tsx` | The page: signed-out intro, couch bar, show tabs, and which view is open |
 | `src/lib/useCouchLog.ts` | Loading, polling and saving the open couch |
 | `src/components/` | Show view, Watch Plan, add-a-show search, show editor, people panel |
-| `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
+| `src/styles.css` | Tailwind, the shared look, and **this app's colors** (the Classic theme) |
+| `src/themes.css`, `src/lib/theme.ts`, `src/lib/useTheme.ts`, `public/theme-boot.js` | The other themes picked in Settings (`src/components/Settings.tsx`) |
 | `worker/index.ts` | The Worker: `webeckeApp()` hands you `user`; sets security headers |
 | `worker/api.ts` | The API under `/api/*`: couches, people, the catalog, progress, import |
 | `worker/tvmaze.ts` | Calls to TVmaze's API (cached for an hour) and its posters (cached for a year) |
