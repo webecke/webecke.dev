@@ -14,6 +14,8 @@ export interface Team {
   color: string; // hex without '#'
   logo: string;
   logoDark: string;
+  record: string; // '10-2', or '' when unknown
+  conference: string; // 'Big 12', or ''
 }
 
 /** One side of a game: a set team, or the winner of an earlier game. */
