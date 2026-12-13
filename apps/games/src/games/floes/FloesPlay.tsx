@@ -1,6 +1,8 @@
 /**
  * One round of Floes: the board, the clock, lives, undo, clear and hints. The board,
- * clock and lives are saved on this phone as you go, so you can leave and come back.
+ * clock and lives are saved as you go, so you can leave and come back, until the browser
+ * closes or you've been away an hour (see loadGame). A fresh round gets a new look: the
+ * board turned or flipped and the floes recolored (view.ts), the same puzzle underneath.
  *
  * In lives mode (the default) every penguin is checked as it's placed: a wrong one
  * slips off, the square gets a ×, and it costs one of three lives. Run out and the
@@ -18,7 +20,7 @@ import { useUser } from '@webecke/sdk/react';
 import { Button, Container, Dialog } from '@webecke/ui';
 import { ArrowLeft, Eraser, Lightbulb, RotateCcw, Trophy, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { LIVES, MARK, PENGUIN, checkPlacement, clashes as findClashes, emptyBoard, feelFor, hint as findHint, isSolved, superMarks, type Square } from '../../../shared/floes';
+import { LIVES, MARK, PENGUIN, QUESTION, turnPuzzle, checkPlacement, clashes as findClashes, emptyBoard, feelFor, hint as findHint, isSolved, superMarks, type Square } from '../../../shared/floes';
 import type { SolveResult } from '../../../shared/leaderboard';
 import type { ApiError } from '../../api';
 import { Link, navigate } from '../../router';
@@ -30,7 +32,8 @@ import { Penguin } from './Penguin';
 import { Scene } from './Scene';
 import { Snow } from './Snow';
 import { RoundLeaderboard, boardPath } from './LeaderboardPage';
-import { clock, loadGame, loadMode, loadProgress, loadSuperPenguin, recordSolve, saveGame, type Mode } from './storage';
+import { clock, loadGame, loadMode, loadProgress, loadSuperPenguin, queueSolve, recordSolve, saveGame, type Mode } from './storage';
+import { randomView, type View } from './view';
 import { reportFor, sendSolve } from './sync';
 
 const HINT_TEXT = {
@@ -40,8 +43,10 @@ const HINT_TEXT = {
 } as const;
 
 export function FloesPlay({ round }: { round: Round }) {
-  const puzzle = useMemo(() => puzzleFor(round), [round]);
   const saved = useMemo(() => loadGame(round.key, round.size), [round]);
+  // A fresh round gets a new look (turned, recolored); a round you come back to keeps its own.
+  const [view, setView] = useState<View>(() => saved?.view ?? randomView(round.size));
+  const puzzle = useMemo(() => turnPuzzle(puzzleFor(round), view.turn), [round, view.turn]);
   // An unfinished round keeps the mode it started in; anything else uses today's choice.
   const [mode, setMode] = useState<Mode>(saved && !saved.done ? saved.mode : loadMode());
   const [superPenguin, setSuperPenguin] = useState(saved && !saved.done ? saved.superPenguin : loadSuperPenguin());
@@ -89,8 +94,8 @@ export function FloesPlay({ round }: { round: Round }) {
   }, [done, out]);
 
   useEffect(
-    () => saveGame(round.key, { board, seconds, done, mode, lives, hinted, posted, superPenguin }),
-    [round.key, board, seconds, done, mode, lives, hinted, posted, superPenguin],
+    () => saveGame(round.key, { board, seconds, done, mode, lives, hinted, posted, superPenguin, view }),
+    [round.key, board, seconds, done, mode, lives, hinted, posted, superPenguin, view],
   );
 
   // Tell the leader bird about a solve: right away if signed in, or once you sign in.
@@ -126,6 +131,8 @@ export function FloesPlay({ round }: { round: Round }) {
     setFlash(null);
     setMessage(null);
     setBest(recordSolve(round.key, seconds, round.level).best[round.key]);
+    // Queued on the phone first, so it reaches the leader bird even if sending now fails.
+    queueSolve(round.key, { seconds, mode, lives, hinted, superPenguin });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [board]);
 
@@ -187,7 +194,7 @@ export function FloesPlay({ round }: { round: Round }) {
     setMessage(null);
   }
 
-  const clearable = withLives ? board.includes(MARK) : board.some(Boolean);
+  const clearable = withLives ? board.some((s) => s === MARK || s === QUESTION) : board.some(Boolean);
 
   function clear() {
     if (!clearable) return;
@@ -198,6 +205,7 @@ export function FloesPlay({ round }: { round: Round }) {
   }
 
   function playAgain() {
+    setView(randomView(round.size));
     setMode(loadMode());
     setSuperPenguin(loadSuperPenguin());
     setBoard(emptyBoard(round.size));
@@ -262,7 +270,7 @@ export function FloesPlay({ round }: { round: Round }) {
       </div>
 
       <div className="w-full max-w-md">
-        <Board puzzle={puzzle} board={board} clashes={clashes} flash={flash} oops={oops} done={done} locked={out} onChange={change} onCommit={commit} />
+        <Board puzzle={puzzle} colors={view.colors} board={board} clashes={clashes} flash={flash} oops={oops} done={done} locked={out} onChange={change} onCommit={commit} />
       </div>
 
       <p
@@ -303,7 +311,7 @@ export function FloesPlay({ round }: { round: Round }) {
 
       <p className="text-muted-foreground max-w-md text-center text-sm">
         One penguin in every row, column and color. Penguins can’t touch, not even corners. Tap for ×, tap again to
-        clear it, double-tap for a penguin; drag to mark lots of squares.
+        clear it, double-tap for a penguin, hold for a ? (just a note); drag to mark lots of squares.
         {withLives && ' A wrong penguin costs a life.'}
         {superPenguin && ' Super penguin marks the squares each penguin rules out.'}
       </p>

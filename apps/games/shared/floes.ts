@@ -18,11 +18,16 @@ export interface Puzzle {
   solution: number[];
 }
 
-/** What's on a square: nothing, a "no penguin here" mark, or a penguin. */
-export type Square = 0 | 1 | 2;
+/**
+ * What's on a square: nothing, a "no penguin here" mark, a penguin, or a question mark.
+ * A question mark means nothing to the rules: it's a note, so people can point at a
+ * square ("what about the ? one?").
+ */
+export type Square = 0 | 1 | 2 | 3;
 export const EMPTY: Square = 0;
 export const MARK: Square = 1;
 export const PENGUIN: Square = 2;
+export const QUESTION: Square = 3;
 
 export const MIN_SIZE = 4;
 export const MAX_SIZE = 10;
@@ -235,6 +240,14 @@ export function tapSquare(square: Square, previous: Tap | null, cell: number, no
   return { square: square === EMPTY ? MARK : EMPTY, tap: { cell, at: now }, double: false };
 }
 
+/** Holding a finger on a square this long (milliseconds) puts a question mark on it. */
+export const HOLD_MS = 1000;
+
+/** What holding a square does: an empty or marked square gets a question mark; penguins and question marks stay. */
+export function holdSquare(square: Square): Square {
+  return square === EMPTY || square === MARK ? QUESTION : square;
+}
+
 /**
  * The squares to show as breaking a rule: every square of a row, column or floe with
  * more than one penguin, and any two penguins that touch.
@@ -275,6 +288,42 @@ export function isSolved(puzzle: Puzzle, board: Square[]): boolean {
 
 /** Lives mode: how many wrong penguins you can place before the round is over. */
 export const LIVES = 3;
+
+// ── Turning the board ──────────────────────────────────────────────────────────────────
+
+/** The eight ways to turn or flip a square board: 0 is as made, 1–3 quarter turns, 4–7 those flipped. */
+export const TURNS = 8;
+
+/** Where square (row, col) lands when the board is turned `turn` (0 to 7). */
+export function turnSquare(size: number, turn: number, row: number, col: number): [number, number] {
+  const n = size - 1;
+  // Flip first (mirror left to right), then turn clockwise a quarter at a time.
+  let [r, c] = turn >= 4 ? [row, n - col] : [row, col];
+  for (let i = 0; i < turn % 4; i++) [r, c] = [c, n - r];
+  return [r, c];
+}
+
+/**
+ * The same puzzle, turned or flipped: the same floe shapes and the same answer, seen
+ * from another side. Rows, columns, floes and touching all survive a turn, so it still
+ * has exactly one answer.
+ */
+export function turnPuzzle(puzzle: Puzzle, turn: number): Puzzle {
+  const { size } = puzzle;
+  const regions = new Array<number>(size * size);
+  for (let row = 0; row < size; row++) {
+    for (let col = 0; col < size; col++) {
+      const [r, c] = turnSquare(size, turn, row, col);
+      regions[r * size + c] = puzzle.regions[row * size + col]!;
+    }
+  }
+  const solution = new Array<number>(size);
+  puzzle.solution.forEach((col, row) => {
+    const [r, c] = turnSquare(size, turn, row, col);
+    solution[r] = c;
+  });
+  return { size, regions, solution };
+}
 
 /** The squares where the answer's penguins go. */
 export function answerCells(puzzle: Puzzle): Set<number> {

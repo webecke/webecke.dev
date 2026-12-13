@@ -1,12 +1,13 @@
 /**
  * The board. Tap a square to mark it (×), tap again to clear it, or double-tap for a
- * penguin (`tapSquare` in shared/floes.ts has the timing). Drag across squares to mark
- * them all, or start on a mark and drag to rub marks out. Penguins are never changed by
- * a drag.
+ * penguin (`tapSquare` in shared/floes.ts has the timing). Hold a square for a second to
+ * put a question mark on it (a note that means nothing to the rules); tap it to clear
+ * it. Drag across squares to mark them all, or start on a mark and drag to rub marks
+ * out. Drags never change penguins or question marks.
  */
 import { cn } from '@webecke/ui';
-import { useId, useRef, type KeyboardEvent, type PointerEvent } from 'react';
-import { EMPTY, MARK, PENGUIN, tapSquare, type Puzzle, type Square, type Tap } from '../../../shared/floes';
+import { useEffect, useId, useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import { EMPTY, HOLD_MS, MARK, PENGUIN, QUESTION, holdSquare, tapSquare, type Puzzle, type Square, type Tap } from '../../../shared/floes';
 import { asSwitch, startTap, takeTick, tapThroughWanted } from './haptics';
 import { Mark, Penguin } from './Penguin';
 import { slab } from './slab';
@@ -24,6 +25,8 @@ const NAMES = ['pink', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'g
 
 interface Props {
   puzzle: Puzzle;
+  /** colors[floe]: each floe's color (an index into the floe-N classes). */
+  colors: readonly number[];
   board: Square[];
   clashes: Set<number>;
   /** A square to point at (a hint). */
@@ -43,12 +46,16 @@ interface Props {
   onCommit: (before: Square[], after: Square[], double?: boolean) => void;
 }
 
-export function Board({ puzzle, board, clashes, flash, oops, done, locked, onChange, onCommit }: Props) {
+export function Board({ puzzle, colors, board, clashes, flash, oops, done, locked, onChange, onCommit }: Props) {
   const { size, regions } = puzzle;
   const grid = useRef<HTMLDivElement>(null);
   const current = useRef(board);
   current.current = board;
-  const drag = useRef<{ start: number; last: number; mode: 'mark' | 'erase' | 'none' | null; before: Square[] } | null>(null);
+  // A finger (or mouse) on the board: where it went down, where it is, what a drag is
+  // doing, and whether holding it still has put a question mark down.
+  const drag = useRef<{ start: number; last: number; mode: 'mark' | 'erase' | 'none' | null; before: Square[]; held: boolean } | null>(null);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(holdTimer.current), []);
   // The last single tap, so a quick second tap on the same square makes a penguin.
   const lastTap = useRef<Tap | null>(null);
   // iPhone haptics: a see-through label over the squares, for a hidden switch (see haptics.ts).
@@ -87,7 +94,26 @@ export function Board({ puzzle, board, clashes, flash, oops, done, locked, onCha
       e.preventDefault();
       grid.current!.setPointerCapture(e.pointerId);
     }
-    drag.current = { start: cell, last: cell, mode: null, before: current.current };
+    drag.current = { start: cell, last: cell, mode: null, before: current.current, held: false };
+    clearTimeout(holdTimer.current);
+    holdTimer.current = setTimeout(() => {
+      const d = drag.current;
+      if (!d || d.mode !== null || d.start !== cell) return;
+      d.held = true;
+      lastTap.current = null;
+      hold(cell);
+    }, HOLD_MS);
+  }
+
+  /** Holding a square: a question mark on it, as its own undo step. */
+  function hold(cell: number) {
+    const before = current.current;
+    const square = holdSquare(before[cell]!);
+    if (square === before[cell]) return;
+    const next = [...before];
+    next[cell] = square;
+    update(next);
+    onCommit(before, next);
   }
 
   function move(e: PointerEvent<HTMLDivElement>) {
@@ -95,7 +121,9 @@ export function Board({ puzzle, board, clashes, flash, oops, done, locked, onCha
     if (!d) return;
     const cell = cellAt(e);
     if (cell === null || cell === d.last) return;
+    if (d.held) return; // the question mark is down; the finger sliding off does nothing
     if (d.mode === null) {
+      clearTimeout(holdTimer.current);
       lastTap.current = null;
       const s = current.current[d.start];
       d.mode = s === EMPTY ? 'mark' : s === MARK ? 'erase' : 'none';
@@ -109,7 +137,8 @@ export function Board({ puzzle, board, clashes, flash, oops, done, locked, onCha
   function up() {
     const d = drag.current;
     drag.current = null;
-    if (!d) return;
+    clearTimeout(holdTimer.current);
+    if (!d || d.held) return;
     if (d.mode === null) onCommit(d.before, ...tap(d.start));
     else onCommit(d.before, current.current);
   }
@@ -149,6 +178,11 @@ export function Board({ puzzle, board, clashes, flash, oops, done, locked, onCha
       e.preventDefault();
       const before = current.current;
       onCommit(before, ...tap(cell));
+    } else if (e.key === '?' && !done && !locked) {
+      // The keyboard's hold: a question mark.
+      e.preventDefault();
+      lastTap.current = null;
+      hold(cell);
     }
   }
 
@@ -171,8 +205,8 @@ export function Board({ puzzle, board, clashes, flash, oops, done, locked, onCha
         const row = Math.floor(cell / size);
         const col = cell % size;
         const region = regions[cell]!;
-        const ice = slab(regions, size, cell);
-        const label = `Row ${row + 1}, column ${col + 1}, ${NAMES[region]}${square === PENGUIN ? ', penguin' : square === MARK ? ', marked' : ''}`;
+        const ice = slab(regions, size, cell, colors);
+        const label = `Row ${row + 1}, column ${col + 1}, ${NAMES[colors[region] ?? region]}${square === PENGUIN ? ', penguin' : square === MARK ? ', marked' : square === QUESTION ? ', question mark' : ''}`;
         return (
           <button
             key={cell}
@@ -197,6 +231,11 @@ export function Board({ puzzle, board, clashes, flash, oops, done, locked, onCha
                   done ? cn('motion-safe:animate-[hop_0.7s_ease-in-out_infinite]', HOP_DELAY[row % HOP_DELAY.length]) : clashingPenguin(cell) ? 'shake' : 'pop',
                 )}
               />
+            )}
+            {square === QUESTION && (
+              <span aria-hidden className="pop relative font-heading text-[min(7vw,2rem)] leading-none font-bold text-[#0d4a66]/80">
+                ?
+              </span>
             )}
             {square === MARK && <Mark className={cn('relative size-[40%]', oops === cell ? 'text-red-700' : 'text-[#0d4a66]/70')} />}
             {oops === cell && <Penguin mood="cross" className="slip absolute size-[80%]" />}

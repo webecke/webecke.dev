@@ -1,8 +1,10 @@
 /**
- * What Floes keeps on this phone (localStorage): how far you've got, best times, and
- * the board you're partway through. Nothing goes to a server.
+ * What Floes keeps on this phone: how far you've got, best times, settings and solves
+ * waiting for the leader bird (localStorage), and the round you're partway through
+ * (sessionStorage, so it's gone once the browser closes).
  */
-import { EMPTY, LIVES, MARK, PENGUIN, type Square } from '../../../shared/floes';
+import { EMPTY, LIVES, MARK, PENGUIN, QUESTION, type Square } from '../../../shared/floes';
+import { isView, type View } from './view';
 
 const PREFIX = 'games:floes:v1:';
 
@@ -25,10 +27,12 @@ export interface SavedGame {
   lives: number;
   /** A hint was used: the time won't go on the leaderboard. */
   hinted: boolean;
-  /** Solved, and the leaderboard has been told. */
+  /** Solved, and the leader bird has been told. */
   posted: boolean;
   /** Played with super penguin: a round keeps it until it's over, like its mode. */
   superPenguin: boolean;
+  /** How this round's board is turned and colored; `board` is in its turned layout. */
+  view: View;
 }
 
 /** Lives mode unless you've picked Relaxed. */
@@ -116,12 +120,28 @@ export function mergeSolved(solved: number): Progress {
   return p;
 }
 
-export function loadGame(key: string, size: number): SavedGame | null {
-  const g = read<SavedGame>(`game:${key}`);
-  const ok =
-    g && Array.isArray(g.board) && g.board.length === size * size && g.board.every((s) => s === EMPTY || s === MARK || s === PENGUIN);
-  if (!ok) return null;
-  const lives = Number.isInteger(g.lives) && g.lives >= 0 && g.lives <= LIVES ? g.lives : LIVES;
+/**
+ * The round you're partway through lives only as long as the browser does: it's kept in
+ * sessionStorage, which the browser clears when the tab or the browser is closed, and
+ * it's forgotten after AWAY_MS without a move (phones sometimes bring an old tab back).
+ * Either way the level starts fresh, with a new turn and new colors.
+ */
+export const AWAY_MS = 60 * 60 * 1000;
+
+const ROUND = `${PREFIX}round:`;
+
+export function loadGame(key: string, size: number, now = Date.now()): SavedGame | null {
+  tidyOldGames();
+  let g: (Partial<SavedGame> & { savedAt?: number }) | null = null;
+  try {
+    const raw = sessionStorage.getItem(ROUND + key);
+    g = raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+  if (!g || !Array.isArray(g.board) || g.board.length !== size * size || !g.board.every(isSquare)) return null;
+  if (!isView(g.view, size) || !(typeof g.savedAt === 'number' && now - g.savedAt < AWAY_MS && g.savedAt <= now + 60_000)) return null;
+  const lives = Number.isInteger(g.lives) && g.lives! >= 0 && g.lives! <= LIVES ? g.lives! : LIVES;
   return {
     board: g.board,
     seconds: Math.max(0, Math.floor(Number(g.seconds) || 0)),
@@ -129,55 +149,119 @@ export function loadGame(key: string, size: number): SavedGame | null {
     mode: g.mode === 'relaxed' ? 'relaxed' : 'lives',
     lives,
     hinted: g.hinted === true,
-    // Rounds saved before leaderboards existed: count them as told, so old solves don't post.
-    posted: g.posted !== false,
+    // Sent already, or nothing waiting to send (sync.ts may have sent it from another page).
+    posted: g.posted === true || !isUnsent(key),
     superPenguin: g.superPenguin === true,
+    view: g.view,
   };
 }
 
-const isUnsent = (g: Partial<SavedGame> | null) => g?.done === true && g.posted === false;
-
-/** Solved rounds the leader bird hasn't heard about yet: round key and the saved round. */
-export function unsentSolves(): { key: string; game: SavedGame }[] {
-  const out: { key: string; game: SavedGame }[] = [];
+export function saveGame(key: string, game: SavedGame, now = Date.now()) {
   try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const name = localStorage.key(i);
-      if (!name?.startsWith(`${PREFIX}game:`)) continue;
-      const key = name.slice(`${PREFIX}game:`.length);
-      const raw = read<SavedGame>(`game:${key}`);
-      if (!isUnsent(raw) || !Array.isArray(raw!.board)) continue;
-      const game = loadGame(key, Math.round(Math.sqrt(raw!.board.length)));
-      if (game) out.push({ key, game });
-    }
+    sessionStorage.setItem(ROUND + key, JSON.stringify({ ...game, savedAt: now }));
   } catch {
-    // As above: nothing to send.
+    // Private browsing or a full disk: the round still plays, it just won't come back.
+  }
+}
+
+const isSquare = (s: unknown) => s === EMPTY || s === MARK || s === PENGUIN || s === QUESTION;
+
+// ── Solves waiting for the leader bird ─────────────────────────────────────────────────
+// Kept in localStorage, so a solve made signed out or offline survives the browser
+// closing, until sync.ts gets it to the leader bird.
+
+/** What the leader bird needs to know about a solved round. */
+export type SolveFacts = Pick<SavedGame, 'seconds' | 'mode' | 'lives' | 'hinted' | 'superPenguin'>;
+
+const UNSENT = 'unsent:';
+
+/** A solved round, waiting to go to the leader bird. */
+export function queueSolve(key: string, facts: SolveFacts) {
+  const { seconds, mode, lives, hinted, superPenguin } = facts;
+  write(UNSENT + key, { seconds, mode, lives, hinted, superPenguin });
+}
+
+function isUnsent(key: string): boolean {
+  return read(UNSENT + key) !== null;
+}
+
+/** Solved rounds the leader bird hasn't heard about yet, by round key. */
+export function unsentSolves(): { key: string; facts: SolveFacts }[] {
+  tidyOldGames();
+  const out: { key: string; facts: SolveFacts }[] = [];
+  for (const name of keysStartingWith(PREFIX + UNSENT)) {
+    const key = name.slice((PREFIX + UNSENT).length);
+    const f = read<Partial<SolveFacts>>(UNSENT + key);
+    if (!f) continue;
+    out.push({
+      key,
+      facts: {
+        seconds: Math.max(0, Math.floor(Number(f.seconds) || 0)),
+        mode: f.mode === 'relaxed' ? 'relaxed' : 'lives',
+        lives: Number.isInteger(f.lives) ? f.lives! : LIVES,
+        hinted: f.hinted === true,
+        superPenguin: f.superPenguin === true,
+      },
+    });
   }
   return out;
 }
 
 /** The leader bird has this round (or refused it for good): don't send it again. */
 export function markSent(key: string) {
-  const g = read<SavedGame>(`game:${key}`);
-  if (g) write(`game:${key}`, { ...g, posted: true });
-}
-
-export function saveGame(key: string, game: SavedGame) {
-  if (key.startsWith('daily:')) forgetOtherDays(key);
-  write(`game:${key}`, game);
-}
-
-/** Only today's daily board is worth keeping. */
-function forgetOtherDays(key: string) {
   try {
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const name = localStorage.key(i);
-      // A solve the leader bird hasn't heard about yet stays until it's sent.
-      if (name?.startsWith(`${PREFIX}game:daily:`) && name !== `${PREFIX}game:${key}` && !isUnsent(read<SavedGame>(name.slice(PREFIX.length)))) localStorage.removeItem(name);
-    }
+    localStorage.removeItem(PREFIX + UNSENT + key);
   } catch {
     // As above.
   }
+}
+
+function keysStartingWith(prefix: string): string[] {
+  const out: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const name = localStorage.key(i);
+      if (name?.startsWith(prefix)) out.push(name);
+    }
+  } catch {
+    // As above: nothing there.
+  }
+  return out;
+}
+
+let tidied = false;
+
+/**
+ * Rounds used to be kept in localStorage ("game:<key>"). Once per page: a solve there
+ * the leader bird never got goes in the queue, and the rest are forgotten, as rounds
+ * now are when the browser closes.
+ */
+function tidyOldGames() {
+  if (tidied) return;
+  tidied = true;
+  for (const name of keysStartingWith(`${PREFIX}game:`)) {
+    const key = name.slice(`${PREFIX}game:`.length);
+    const g = read<Partial<SavedGame>>(`game:${key}`);
+    if (g?.done === true && g.posted === false) {
+      queueSolve(key, {
+        seconds: Math.max(0, Math.floor(Number(g.seconds) || 0)),
+        mode: g.mode === 'relaxed' ? 'relaxed' : 'lives',
+        lives: Number.isInteger(g.lives) ? g.lives! : LIVES,
+        hinted: g.hinted === true,
+        superPenguin: g.superPenguin === true,
+      });
+    }
+    try {
+      localStorage.removeItem(name);
+    } catch {
+      // As above.
+    }
+  }
+}
+
+/** For tests: tidy again on the next call. */
+export function resetTidyForTests() {
+  tidied = false;
 }
 
 /** 83 → "1:23". */

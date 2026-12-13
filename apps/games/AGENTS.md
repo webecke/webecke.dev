@@ -19,7 +19,12 @@ one costs a life, and losing all three starts the level over. **Relaxed** mode (
 on Floes' page) has no lives and shows rule breaks in red instead.
 **Super penguin** (a switch on Floes' page) marks × on every square a new penguin rules
 out: its row, column, floe and the squares around it. A round keeps its mode and super
-penguin setting until it's over.
+penguin setting until it's over. Holding a square for a second puts a **?** on it: a
+note that means nothing to the rules.
+
+Each time a level starts fresh, its board is **turned or flipped and recolored**
+(`view.ts`, `turnPuzzle`): the same puzzle and answer, a new look. A round in progress
+is kept until the browser closes (sessionStorage) or for an hour without a move.
 
 Floes has **leaderboards**, called **leader birds** on the page, for anyone signed in:
 fastest on each level, fastest on each day's puzzle, and the highest level each person
@@ -48,7 +53,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/router.tsx` | A tiny router: `usePath()`, `navigate()`, `Link` |
 | `src/Hub.tsx` | The front page: the list of games |
 | `src/games/index.ts` | Every game in the app; add new ones here |
-| `src/games/floes/` | Floes' pages, board (`slab.ts` draws each square's ice), penguin art, levels, what it saves on the phone, and `sync.ts`, which gets solves to the leader birds |
+| `src/games/floes/` | Floes' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, and `sync.ts`, which gets solves to the leader birds |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect |
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
@@ -121,15 +126,17 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 - `useUser()` (page) and the `user` that `webeckeApp()` passes (Worker) say who's signed
   in. Never read cookies or the `x-webecke-user` header, and never build a login.
 - Each game runs in the browser and keeps its progress in the phone's `localStorage`
-  (keys start `games:<game>:v1:`), so anyone can play without signing in.
+  (keys start `games:<game>:v1:`), so anyone can play without signing in. Floes keeps
+  the round in progress in `sessionStorage` instead, so it's gone when the browser
+  closes; solves waiting for the leader bird stay in `localStorage` (`unsent:<round>`).
 - Floes' leaderboards live in this app's database (`env.DB`, `webecke-app-games`):
   `floes_progress` (each person's highest level solved) and `floes_times` (each person's
   best time per round, one with super penguin and one without). Rows are keyed by `user.id`, never email, and hold no names:
   the page looks names up with `usePeople()`. Only signed-in people can read or write
   them. Signing in shares the phone's progress with the account (`/api/floes/progress`).
-  A solve that couldn't be sent when it was made (signed out, no signal, or a pass that
-  ran out while the phone sat idle) stays marked unsent on the phone and goes up the next
-  time Floes' page or a leader bird opens signed in (`sync.ts`).
+  Every solve is queued on the phone and sent at once; one that couldn't go (signed out,
+  no signal, or a pass that ran out while the phone sat idle) stays queued and goes up
+  the next time Floes' page or a leader bird opens signed in (`sync.ts`).
 - Change the schema only with a new migration file; never edit one that has shipped.
   The deploy applies new ones before the new code goes live.
 - Changing how Floes makes puzzles (`shared/floes.ts`) or which size a level gets

@@ -1,21 +1,22 @@
 /**
- * Getting solves to the leader bird. A solve is sent as soon as it's made when you're
- * signed in. If that didn't work (signed out, no signal, or a sign-in that ran out while
- * the phone sat idle), the round stays marked unsent on the phone, and `sendUnsent()`
- * sends it the next time Floes' page or a leader bird opens while you're signed in.
+ * Getting solves to the leader bird. Every solve goes in a queue on the phone
+ * (queueSolve in storage.ts) and is sent at once when you're signed in. If that didn't
+ * work (signed out, no signal, or a sign-in that ran out while the phone sat idle), it
+ * stays queued, and `sendUnsent()` sends it the next time Floes' page or a leader bird
+ * opens while you're signed in.
  */
 import type { SolveReport, SolveResult } from '../../../shared/leaderboard';
 import { ApiError, api } from '../../api';
-import { markSent, mergeSolved, unsentSolves, type SavedGame } from './storage';
+import { markSent, mergeSolved, unsentSolves, type SolveFacts } from './storage';
 
 /** What the phone tells the leader bird about a solved round. */
-export function reportFor(key: string, game: Pick<SavedGame, 'seconds' | 'mode' | 'lives' | 'hinted' | 'superPenguin'>): SolveReport {
+export function reportFor(key: string, game: SolveFacts): SolveReport {
   return { round: key, seconds: Math.max(1, game.seconds), mode: game.mode, lives: game.lives, hinted: game.hinted, superPenguin: game.superPenguin };
 }
 
 /**
- * Sends one solve. On success, or when the leader bird refuses it for good (400), the
- * round is marked sent; anything else leaves it to try again later.
+ * Sends one solve. On success, or when the leader bird refuses it for good (400), it
+ * leaves the queue; anything else leaves it to try again later.
  */
 export async function sendSolve(report: SolveReport): Promise<SolveResult> {
   try {
@@ -36,9 +37,9 @@ export async function sendSolve(report: SolveReport): Promise<SolveResult> {
  */
 export async function sendUnsent(): Promise<{ sent: number; signedOut: boolean }> {
   let sent = 0;
-  for (const { key, game } of unsentSolves().sort((a, b) => a.key.localeCompare(b.key))) {
+  for (const { key, facts } of unsentSolves().sort((a, b) => a.key.localeCompare(b.key))) {
     try {
-      await sendSolve(reportFor(key, game));
+      await sendSolve(reportFor(key, facts));
       sent++;
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0;
