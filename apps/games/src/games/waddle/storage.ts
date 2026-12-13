@@ -1,5 +1,5 @@
 /**
- * What Waddle keeps on this phone: how far you've got, best times, settings and solves
+ * What Waddles keeps on this phone: how far you've got, best times, settings and solves
  * waiting for the leader bird (localStorage), and the round you're partway through
  * (sessionStorage, so it's gone once the browser closes).
  */
@@ -283,7 +283,7 @@ function namesIn(store: Storage, prefix: string): string[] {
 let moved = false;
 
 /**
- * Once per page: moves what the game kept as Floes over to Waddle's names, so nobody
+ * Once per page: moves what the game kept as Floes over to its new names, so nobody
  * loses their levels, times, settings, a solve waiting to be sent or the round they're
  * in. It looks again on every page load, so a tab still running the old page can't
  * strand anything: progress is merged, and anything else already moved is kept.

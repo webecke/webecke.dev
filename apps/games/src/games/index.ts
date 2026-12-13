@@ -12,4 +12,4 @@ export interface Game {
   Icon: ComponentType<{ className?: string }>;
 }
 
-export const GAMES: Game[] = [{ slug: 'waddle', name: 'Waddle', tagline: 'A logic puzzle: one penguin per row, column and color of ice.', Icon: WaddleIcon }];
+export const GAMES: Game[] = [{ slug: 'waddles', name: 'Waddles', tagline: 'A logic puzzle: one penguin per row, column and color of ice.', Icon: WaddleIcon }];

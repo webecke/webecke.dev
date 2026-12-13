@@ -1,12 +1,13 @@
 /**
  * Games: little games for phones, with no ads. Each game runs in the browser and
- * keeps its progress on the phone; Waddle's leader birds live in the app's database.
+ * keeps its progress on the phone; Waddles' leader birds live in the app's database.
  *
  * Pages:  /  the list of games
- *         /waddle  Waddle's levels;  /waddle/<n>  level n;  /waddle/today  today's puzzle
- *         /waddle/leaderbird…   Waddle's leader birds, its leaderboards (see LeaderboardPage.tsx)
+ *         /waddles  Waddles' levels;  /waddles/<n>  level n;  /waddles/today  today's puzzle
+ *         /waddles/leaderbird…   Waddles' leader birds, its leaderboards (see LeaderboardPage.tsx)
  *
- * Old links still work: the game was Floes (/floes…), and leader birds were leaderboards.
+ * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
+ * birds were leaderboards.
  */
 import { ButtonLink, Container } from '@webecke/ui';
 import { useEffect, useMemo } from 'react';
@@ -33,20 +34,20 @@ export function App() {
 }
 
 function Page({ path: asked }: { path: string }) {
-  // The game was Floes and the leader birds were "leaderboards" at first; old links
-  // (and home-screen shortcuts) still land in the right place.
-  const path = asked.replace(/^\/floes(?=\/|$)/, '/waddle').replace(/^\/waddle\/leaderboard(?=\/|$)/, '/waddle/leaderbird');
+  // The game was Floes, then Waddles, and the leader birds were "leaderboards" at first;
+  // old links (and home-screen shortcuts) still land in the right place.
+  const path = asked.replace(/^\/(floes|waddle)(?=\/|$)/, '/waddles').replace(/^\/waddles\/leaderboard(?=\/|$)/, '/waddles/leaderbird');
   useEffect(() => {
     if (path !== asked) navigate(path, true);
   }, [path, asked]);
   if (path === '/') return <Hub />;
-  if (path === '/waddle') return <WaddleHome />;
-  if (path === '/waddle/today') return <DailyWaddle />;
-  if (path === '/waddle/leaderbird') return <LeaderboardPage board={`daily:${today()}`} />;
-  if (path === '/waddle/leaderbird/furthest') return <LeaderboardPage board="furthest" />;
-  const board = path.match(/^\/waddle\/leaderbird\/(level\/[1-9]\d{0,4}|daily\/\d{4}-\d{2}-\d{2})$/);
+  if (path === '/waddles') return <WaddleHome />;
+  if (path === '/waddles/today') return <DailyWaddle />;
+  if (path === '/waddles/leaderbird') return <LeaderboardPage board={`daily:${today()}`} />;
+  if (path === '/waddles/leaderbird/furthest') return <LeaderboardPage board="furthest" />;
+  const board = path.match(/^\/waddles\/leaderbird\/(level\/[1-9]\d{0,4}|daily\/\d{4}-\d{2}-\d{2})$/);
   if (board) return <LeaderboardPage board={board[1]!.replace('/', ':')} />;
-  const level = path.match(/^\/waddle\/([1-9]\d{0,4})$/);
+  const level = path.match(/^\/waddles\/([1-9]\d{0,4})$/);
   if (level) return <LevelWaddle level={Number(level[1])} />;
   return <NotFound />;
 }
@@ -59,7 +60,7 @@ function DailyWaddle() {
 function LevelWaddle({ level }: { level: number }) {
   const round = useMemo(() => levelRound(level), [level]);
   // Levels open one at a time, by solving the one before.
-  if (level > loadProgress().level) return <NotFound text={`Level ${level} isn’t open yet. Solve the levels before it first.`} back="/waddle" />;
+  if (level > loadProgress().level) return <NotFound text={`Level ${level} isn’t open yet. Solve the levels before it first.`} back="/waddles" />;
   return <WaddlePlay key={round.key} round={round} />;
 }
 

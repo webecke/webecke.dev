@@ -1,4 +1,4 @@
-// What Waddle keeps on the phone (storage.ts), and sending solves to the leader bird (sync.ts).
+// What Waddles keeps on the phone (storage.ts), and sending solves to the leader bird (sync.ts).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMPTY, MARK, PENGUIN, QUESTION } from '../shared/waddle';
 import { AWAY_MS, loadGame, loadMode, loadProgress, loadSuperPenguin, queueSolve, resetStorageForTests, saveGame, unsentSolves, type SavedGame, type SolveFacts } from '../src/games/waddle/storage';
