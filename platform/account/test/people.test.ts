@@ -78,27 +78,34 @@ describe('profiles', () => {
   });
 });
 
-describe('your apps: the name and "who can find you" pop-ups', () => {
-  it('a pencil opens the name pop-up, and a Public/Private button opens the other, without JavaScript', async () => {
+describe('your apps: the name and "who can find you" dialogs', () => {
+  it('a small pencil and a Public/Private icon by the email open the shared Dialog, without JavaScript', async () => {
     const p = await person('Pat Google', { displayName: 'Pat' });
     const html = await (await call('/', { cookie: p.cookie })).text();
-    // HTML attribute names are case-insensitive (React writes popoverTarget).
-    expect(html).toMatch(/<button [^>]*popovertarget="name-dialog"[^>]*aria-label="Change your name"/i);
-    expect(html).toMatch(/<button [^>]*popovertarget="visibility-dialog"[^>]*data-visibility-now="public"[^>]*>.*?Public<\/button>/i);
-    expect(html).toMatch(/<div id="name-dialog" popover="auto" role="dialog"/);
-    expect(html).toMatch(/<div id="visibility-dialog" popover="auto" role="dialog"/);
-    expect(html.match(/<form [^>]*action="\/profile" method="post"/g)).toHaveLength(2);
+    expect(html).toMatch(/<button type="button" command="show-modal" commandfor="name-dialog"[^>]*aria-label="Change your name"/);
+    expect(html).toMatch(/<button type="button" command="show-modal" commandfor="visibility-dialog"[^>]*aria-label="Who can find you: public"[^>]*data-visibility-now="public"/);
+    // The icon sits on the email's line.
+    expect(html).toMatch(new RegExp(`<p [^>]*>${p.email.replace(/[.]/g, '\\.')}</p><button [^>]*commandfor="visibility-dialog"`));
+    for (const id of ['name-dialog', 'visibility-dialog']) {
+      expect(html).toMatch(new RegExp(`<dialog id="${id}" data-slot="dialog"[^>]*closedby="any"`));
+      expect(html).toMatch(new RegExp(`command="close" commandfor="${id}"[^>]*aria-label="Close"`));
+    }
+    expect(html).not.toMatch(/<dialog[^>]*\sopen(=|\s|>)/);
+    // Save sits in the footer and names its form.
+    expect(html).toMatch(/<form id="name-form" [^>]*action="\/profile" method="post"/);
+    expect(html).toMatch(/<form id="visibility-form" [^>]*action="\/profile" method="post"/);
+    expect(html).toMatch(/<button [^>]*type="submit" form="name-form"[^>]*>Save<\/button>/);
+    expect(html).toMatch(/<button [^>]*type="submit" form="visibility-form"[^>]*>Save<\/button>/);
     expect(html).toMatch(/<input [^>]*name="name"[^>]*value="Pat"/);
     expect(html).toContain('placeholder="Pat Google"');
     expect(html).toMatch(/<input [^>]*checked="" value="public"\/>/);
-    expect(html.match(/name="visibility"/g)).toHaveLength(2);
     expect(html).not.toMatch(/<script|style="/);
   });
 
-  it('shows Private for private people', async () => {
+  it('shows a lock for private people', async () => {
     const p = await person('Pat', { visibility: 'private' });
     const html = await (await call('/', { cookie: p.cookie })).text();
-    expect(html).toMatch(/data-visibility-now="private"[^>]*>.*?Private<\/button>/);
+    expect(html).toMatch(/aria-label="Who can find you: private"[^>]*data-visibility-now="private"/);
     expect(html).toMatch(/<input [^>]*checked="" value="private"\/>/);
   });
 

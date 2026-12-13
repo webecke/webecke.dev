@@ -3,7 +3,7 @@ import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Dialog } from '../src';
+import { Dialog, dialogCommand } from '../src';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -121,5 +121,38 @@ describe('Dialog', () => {
     render(<Page onClose={onClose} />);
     act(() => dialog().close());
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Dialog without JavaScript (an id and no `open`)', () => {
+  it('is opened and closed by the browser: command buttons, closedby, never open in the markup', () => {
+    const out = renderToStaticMarkup(
+      <>
+        <button {...dialogCommand('rename', 'show-modal')}>Rename</button>
+        <Dialog id="rename" title="Rename" footer={<button {...dialogCommand('rename', 'close')}>Cancel</button>}>
+          <form method="post" />
+        </Dialog>
+      </>,
+    );
+    expect(out).toContain('<button type="button" command="show-modal" commandfor="rename">Rename</button>');
+    expect(out).toMatch(/<dialog id="rename"[^>]*closedby="any"/);
+    expect(out).not.toMatch(/<dialog[^>]*\sopen(=|\s|>)/);
+    expect(out).toMatch(/<button type="button" command="close" commandfor="rename"[^>]*aria-label="Close"/);
+    expect(out).toContain('<button type="button" command="close" commandfor="rename">Cancel</button>');
+  });
+
+  it('leaves opening, Escape and taps outside to the browser', () => {
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, 'showModal');
+    render(<Dialog id="rename" title="Rename" />);
+    expect(showModal).not.toHaveBeenCalled();
+    const cancel = new Event('cancel', { cancelable: true });
+    dialog().dispatchEvent(cancel);
+    expect(cancel.defaultPrevented).toBe(false);
+  });
+
+  it('a controlled Dialog doesn’t get closedby or commands', () => {
+    const out = renderToStaticMarkup(<Dialog open={false} onClose={() => {}} title="x" />);
+    expect(out).not.toContain('closedby');
+    expect(out).not.toContain('command');
   });
 });

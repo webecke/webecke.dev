@@ -332,11 +332,12 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   (same-origin check) and only with a name on the list (anything else is a 400), then
   goes back to "your apps", which says it's saved. The header's goat links here. Apps get the new picture at the next pass re-check (within
   about a minute).
-- **Profile settings on "your apps"**, not a page of their own: a pencil next to "Hi, …!"
-  opens a pop-up for the name apps show (empty = their Google name, shown as the
-  placeholder), and a Public / Private button (globe or lock) opens one for who can find
-  them. They're HTML popovers (`popovertarget`), so no JavaScript; Escape, a tap outside
-  or Cancel closes them. Each holds a plain form with only its own setting, POSTed to
+- **Profile settings on "your apps"**, not a page of their own: a small pencil next to
+  "Hi, …!" opens a dialog for the name apps show (empty = their Google name, shown as the
+  placeholder), and a small globe or lock on the email's line opens one for who can find
+  them. Both are the shared `Dialog`, opened by the browser with no JavaScript
+  (`dialogCommand`); Escape, Close, Cancel or a tap outside closes them. The icons are
+  muted but keep a 44px tap area. Each dialog holds a plain form with only its own setting, POSTed to
   `/profile` (POST only), accepted only from Account's own pages, then back to "your
   apps", which says what was saved. Apps get a new name at the next pass re-check;
   searches see changes straight away.
@@ -443,9 +444,10 @@ interface WebeckeUser {
   Space Grotesk headings and Inter text (served by each site itself, no font CDN), and
   fixed sizes: 16px text, 44px controls, 10px corners on controls and 16px on cards,
   4px spacing steps.
-- Modals use its `Dialog` (the browser's own `<dialog>` opened with `showModal()`): a
-  bottom sheet on phones, a centered card from `sm` up. Apps only; Account's pages send
-  no JavaScript.
+- Modals use its `Dialog` (the browser's own `<dialog>`): a bottom sheet on phones, a
+  centered card from `sm` up. Apps open it from React (`showModal()`); Account's pages,
+  which send no JavaScript, give it an `id` and open it with HTML invoker commands
+  (`dialogCommand(id, 'show-modal')`, `command` / `commandfor`).
 - **Each app picks its colors** with two CSS variables, `--brand` (header, main
   buttons; white text on it) and `--brand-accent` (one bright highlight; dark text on
   it). Every other color, dark mode included, is worked out from them with

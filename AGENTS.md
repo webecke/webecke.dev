@@ -197,7 +197,7 @@ every app and for Account. Changing it changes every app on the next deploy.
   and 17 more), in `platform/account/public/avatars/`.
   - Each person's goat is stored on their account: random at sign-up, and they can
     switch it at `account.webecke.dev/picture` (`src/avatars.ts`). The name apps show
-    is theirs to pick too, with the pencil next to their name on "Your apps".
+    is theirs to pick too, with the small pencil next to their name on "Your apps".
   - Apps get it as `user.picture` and show it with `Avatar`; Google photos aren't used.
 
 ## Writing

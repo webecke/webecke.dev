@@ -14,8 +14,8 @@ one place, so a change here reaches every app on the next deploy.
   parts, `Container`, and `cn()` for class names.
 - **`Dialog`**: a modal on the browser's own `<dialog>` (focus stays inside, the page
   behind is inert and doesn't scroll, Escape and a tap outside close it). A bottom sheet
-  on phones, a centered card from `sm` up. It needs JavaScript, so it's for apps, not
-  Account's pages. See below.
+  on phones, a centered card from `sm` up. Apps control it from React; pages with no
+  JavaScript (Account's) give it an `id` and open it with `dialogCommand()`. See below.
 - **`Sherryl`**: Sherryl B Goat, the family mascot. Optional: for apps that want
   something playful.
 
@@ -71,6 +71,30 @@ const [open, setOpen] = useState(false);
 - A modal sits in the browser's top layer, above everything else on the page,
   `position: fixed` toasts included. Show toasts as a `popover` (call `showPopover()`
   each time) so they appear above an open Dialog.
+
+### Without JavaScript
+
+Pages rendered on the server with no scripts (account.webecke.dev) give the Dialog an
+`id` and no `open`. The browser then opens and closes it by itself, with HTML invoker
+commands (`command` / `commandfor`):
+
+```tsx
+import { Button, Dialog, dialogCommand } from '@webecke/ui';
+
+<button {...dialogCommand('rename', 'show-modal')} aria-haspopup="dialog">Rename</button>
+<Dialog
+  id="rename"
+  title="Rename"
+  footer={<><Button variant="outline" {...dialogCommand('rename', 'close')}>Cancel</Button><Button type="submit" form="rename-form">Save</Button></>}
+>
+  <form id="rename-form" method="post" action="/rename">…</form>
+</Dialog>
+```
+
+- Escape and the close button close it; so does a tap outside, where the browser
+  supports `closedby` (it's set to `any`).
+- Invoker commands need a current browser (Safari 26.2, Chrome 135, Firefox 144 or
+  later). On older ones the opener does nothing.
 
 ## Phones first
 

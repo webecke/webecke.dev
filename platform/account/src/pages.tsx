@@ -3,12 +3,12 @@
  * No JavaScript is sent to the browser; forms are plain HTML forms. React escapes
  * every value it renders, so names and emails can't inject markup.
  */
-import { ArrowUpRight, CheckCircle2, Globe, Lock, Pencil, X } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, Globe, Lock, Pencil } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AVATARS, avatarPath } from './avatars';
 import { MAX_DISPLAY_NAME, type Visibility } from './people';
-import { Alert, AlertDescription, Avatar, Badge, Button, ButtonLink, Card, CardDescription, CardHeader, CardTitle, Input, Label } from '@webecke/ui';
+import { Alert, AlertDescription, Avatar, Badge, Button, ButtonLink, Card, CardDescription, CardHeader, CardTitle, Dialog, dialogCommand, Input, Label } from '@webecke/ui';
 import { Shell, Sherryl, SignOutButton, type Pose, type ShellUser } from './ui/layout';
 
 export const SECURITY_HEADERS: Record<string, string> = {
@@ -258,30 +258,36 @@ export function homePage(opts: {
             <Avatar name={user.name || user.email} src={avatarPath(user.avatar)} className="size-28" />
           </a>
           <div className="flex min-w-0 flex-col gap-1.5">
-            <div className="flex min-w-0 items-center gap-1">
+            {/* The small icons keep a 44px tap area; negative margins keep the lines tight. */}
+            <div className="flex min-w-0 items-center">
               <h1 className="truncate text-2xl font-semibold tracking-tight">Hi, {first}!</h1>
-              <Button type="button" variant="ghost" size="icon" popoverTarget="name-dialog" aria-label="Change your name" data-open="name" className="-my-2 shrink-0">
-                <Pencil />
-              </Button>
+              <button
+                {...dialogCommand('name-dialog', 'show-modal')}
+                aria-haspopup="dialog"
+                aria-label="Change your name"
+                data-open="name"
+                className={QUIET_ICON_BUTTON}
+              >
+                <Pencil aria-hidden="true" className="size-3.5" />
+              </button>
             </div>
-            <p className="text-muted-foreground truncate text-sm">{user.email}</p>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <Button
-                type="button"
-                variant="outline"
-                popoverTarget="visibility-dialog"
+            <div className="flex min-w-0 items-center">
+              <p className="text-muted-foreground truncate text-sm">{user.email}</p>
+              <button
+                {...dialogCommand('visibility-dialog', 'show-modal')}
+                aria-haspopup="dialog"
+                aria-label={isPublic ? 'Who can find you: public' : 'Who can find you: private'}
+                title={isPublic ? 'Public' : 'Private'}
                 data-open="visibility"
                 data-visibility-now={user.visibility}
-                className="-ml-0.5 rounded-full px-3 text-sm"
+                className={QUIET_ICON_BUTTON}
               >
-                {isPublic ? <Globe /> : <Lock />}
-                <span className="sr-only">Who can find you: </span>
-                {isPublic ? 'Public' : 'Private'}
-              </Button>
-              <a href="/picture" className="text-primary py-1 text-sm font-medium underline-offset-4 hover:underline">
-                Change your picture
-              </a>
+                {isPublic ? <Globe aria-hidden="true" className="size-3.5" /> : <Lock aria-hidden="true" className="size-3.5" />}
+              </button>
             </div>
+            <a href="/picture" className="text-primary self-start py-1 text-sm font-medium underline-offset-4 hover:underline">
+              Change your picture
+            </a>
             {groups.length ? (
               <div className="flex flex-wrap items-center gap-1.5" data-groups={groups.join(',')}>
                 <span className="text-muted-foreground text-xs">Groups</span>
@@ -341,68 +347,53 @@ export function homePage(opts: {
   );
 }
 
-// ---------- the pop-ups on your apps ----------
+// ---------- the dialogs on your apps ----------
 //
-// HTML popovers: the buttons above open them (popovertarget), with no JavaScript. Escape
-// or a tap outside closes them, as does Cancel. Each holds a plain form that POSTs to
-// /profile with just its own setting.
+// The shared Dialog, opened and closed by the browser (dialogCommand), since these pages
+// send no JavaScript. Each holds a plain form that POSTs to /profile with just its own
+// setting; Save sits in the dialog's footer and names its form.
 
-function Dialog({ id, title, children }: { id: string; title: string; children: ReactNode }) {
-  return (
-    <div
-      id={id}
-      popover="auto"
-      role="dialog"
-      aria-labelledby={`${id}-title`}
-      className="bg-card text-card-foreground shadow-lifted m-auto max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border p-5 backdrop:bg-black/50 sm:p-6"
-    >
-      <div className="mb-4 flex items-center justify-between gap-2">
-        <h2 id={`${id}-title`} className="text-lg font-semibold">
-          {title}
-        </h2>
-        <Button type="button" variant="ghost" size="icon" popoverTarget={id} popoverTargetAction="hide" aria-label="Close" className="-my-2 -mr-2">
-          <X />
-        </Button>
-      </div>
-      {children}
-    </div>
-  );
-}
+/** A small, muted icon button with a full 44px tap area. */
+const QUIET_ICON_BUTTON =
+  'text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 -my-3 -ml-1.5 grid size-11 shrink-0 cursor-pointer place-items-center rounded-full outline-none focus-visible:ring-[3px]';
 
-function DialogButtons({ id }: { id: string }) {
+function DialogButtons({ id, form }: { id: string; form: string }) {
   return (
-    <div className="flex flex-wrap justify-end gap-2">
-      <Button type="button" variant="outline" popoverTarget={id} popoverTargetAction="hide">
+    <>
+      <Button variant="outline" {...dialogCommand(id, 'close')}>
         Cancel
       </Button>
-      <Button>Save</Button>
-    </div>
+      <Button type="submit" form={form}>
+        Save
+      </Button>
+    </>
   );
 }
 
 function NameDialog({ user }: { user: HomeUser }) {
   return (
-    <Dialog id="name-dialog" title="Your name">
-      <form method="post" action="/profile" className="flex flex-col gap-5">
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="name" className="sr-only">
-            Your name
-          </Label>
-          <Input
-            id="name"
-            name="name"
-            defaultValue={user.displayName ?? ''}
-            placeholder={user.googleName || undefined}
-            maxLength={MAX_DISPLAY_NAME}
-            autoComplete="nickname"
-            aria-describedby="name-help"
-          />
-          <p id="name-help" className="text-muted-foreground text-sm">
-            What every webecke.dev app shows.{' '}
-            {user.googleName ? `Leave it empty to use your Google name, ${user.googleName}.` : 'Leave it empty to use your Google name.'}
-          </p>
-        </div>
-        <DialogButtons id="name-dialog" />
+    <Dialog
+      id="name-dialog"
+      title="Your name"
+      description="What every webecke.dev app shows."
+      footer={<DialogButtons id="name-dialog" form="name-form" />}
+    >
+      <form id="name-form" method="post" action="/profile" className="flex flex-col gap-2">
+        <Label htmlFor="name" className="sr-only">
+          Your name
+        </Label>
+        <Input
+          id="name"
+          name="name"
+          defaultValue={user.displayName ?? ''}
+          placeholder={user.googleName || undefined}
+          maxLength={MAX_DISPLAY_NAME}
+          autoComplete="nickname"
+          aria-describedby="name-help"
+        />
+        <p id="name-help" className="text-muted-foreground text-sm">
+          {user.googleName ? `Leave it empty to use your Google name, ${user.googleName}.` : 'Leave it empty to use your Google name.'}
+        </p>
       </form>
     </Dialog>
   );
@@ -425,8 +416,8 @@ const VISIBILITY_CHOICES: { value: Visibility; title: string; text: string; icon
 
 function VisibilityDialog({ user }: { user: HomeUser }) {
   return (
-    <Dialog id="visibility-dialog" title="Who can find you">
-      <form method="post" action="/profile" className="flex flex-col gap-5">
+    <Dialog id="visibility-dialog" title="Who can find you" footer={<DialogButtons id="visibility-dialog" form="visibility-form" />}>
+      <form id="visibility-form" method="post" action="/profile">
         <fieldset className="flex flex-col gap-3">
           <legend className="sr-only">Who can find you in apps</legend>
           {VISIBILITY_CHOICES.map((c) => (
@@ -446,7 +437,6 @@ function VisibilityDialog({ user }: { user: HomeUser }) {
           ))}
           <p className="text-muted-foreground text-sm">Someone with your exact email can find you too, under the same rule. Apps never show your email.</p>
         </fieldset>
-        <DialogButtons id="visibility-dialog" />
       </form>
     </Dialog>
   );

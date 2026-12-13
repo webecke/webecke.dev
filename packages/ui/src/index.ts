@@ -4,4 +4,4 @@
  */
 export * from './components';
 export { SHERRYL_ART, Sherryl, type AnimatedPose, type Pose } from './Sherryl';
-export { Dialog, type DialogProps } from './Dialog';
+export { Dialog, dialogCommand, type DialogProps } from './Dialog';
