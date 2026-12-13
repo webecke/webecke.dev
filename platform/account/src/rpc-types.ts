@@ -20,6 +20,13 @@ export interface AccountRpcApi {
    */
   exchangeCode(code: string, app: string): Promise<ExchangeResult | null>;
   /**
+   * A fresh token for one the gate holds, with the person's current groups. Null if
+   * the sign-in behind it (`sid`) has ended (signed out or expired), isn't this
+   * person's, or they no longer have access to the app: the gate then drops the pass.
+   * Throws if Account can't answer; the gate keeps the current pass then.
+   */
+  refreshPass(sessionId: string, userId: string, app: string): Promise<ExchangeResult | null>;
+  /**
    * A single-use ticket that lets the browser end its account session at
    * account.webecke.dev/logout?ticket=…, then return to `returnPath` on the app.
    * The gate calls this only for a same-site POST to /_webecke/logout.

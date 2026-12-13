@@ -5,7 +5,7 @@
 import type { AccountRpcApi } from '@webecke/account/rpc';
 import type { AppConfig, WebeckeUser } from '@webecke/sdk';
 import { isPublicApp, isPublicPath, needsHumanCheck, safeReturnPath } from '@webecke/sdk/access';
-import { verifyUserToken, type KeySource } from '@webecke/sdk/token';
+import { TOKEN_RECHECK_SECONDS, verifyUserToken, type KeySource } from '@webecke/sdk/token';
 import { HUMAN_CHECK_FAILED, HUMAN_HEADER, USER_HEADER } from '@webecke/sdk';
 import { appOrigin } from './bindings';
 import { MAX_ANSWER_LENGTH, type HumanVerifier } from './human';
@@ -31,7 +31,7 @@ export interface GateEnv {
 export interface GateDeps {
   env: GateEnv;
   registry: Registry;
-  account: Pick<AccountRpcApi, 'exchangeCode' | 'createLogoutTicket'>;
+  account: Pick<AccountRpcApi, 'exchangeCode' | 'refreshPass' | 'createLogoutTicket'>;
   keys: KeySource;
   /** The app's Worker (service binding), or null if it isn't deployed. */
   app(slug: string): Fetcher | null;
@@ -180,6 +180,33 @@ interface Ctx {
 }
 
 const nowSeconds = (deps: GateDeps) => Math.floor((deps.now ?? Date.now)() / 1000);
+
+/**
+ * Ask Account whether the sign-in behind this pass is still on and the person still has
+ * access, and swap in a fresh pass with their current groups. Runs once the pass is
+ * TOKEN_RECHECK_SECONDS old, so signing out and group changes reach apps that fast.
+ * Account says no → drop the pass. Account can't answer → keep the pass until it expires.
+ */
+async function recheckPass(c: Ctx, sessionId: string | null): Promise<void> {
+  const drop = () => {
+    c.token = null;
+    c.user = null;
+    c.out.push(clearCookie(c.names.token, c.secure));
+  };
+  // Passes from before passes named their sign-in can't be checked: sign in again.
+  if (!sessionId || !c.user) return drop();
+  let result: Awaited<ReturnType<AccountRpcApi['refreshPass']>>;
+  try {
+    result = await c.deps.account.refreshPass(sessionId, c.user.id, c.app.slug);
+  } catch (err) {
+    console.error('gate: refreshPass failed; keeping the current pass', err);
+    return;
+  }
+  if (!result) return drop();
+  c.token = result.token;
+  c.user = result.user;
+  c.out.push(setCookie(c.names.token, result.token, { secure: c.secure, maxAge: result.expiresAt - nowSeconds(c.deps) }));
+}
 
 /** Send the browser to Account to sign in (or, silently, to check whether it already is). */
 function startLogin(c: Ctx, returnTo: string, silent: boolean): Response {
@@ -426,11 +453,13 @@ export async function handleGate(request: Request, deps: GateDeps): Promise<Resp
   // a quirk elsewhere); use the first that checks out, and only clear a lone bad one.
   const copies = cookieValues(request.headers.get('cookie'), names.token);
   let bad = 0;
+  let pass: { sessionId: string | null; issuedAt: number } | null = null;
   for (const raw of copies) {
     const result = await verifyUserToken(raw, { issuer: deps.env.ACCOUNT_ORIGIN, audience: app.slug, keys: deps.keys });
     if (result.ok) {
       c.token = raw;
       c.user = result.user;
+      pass = { sessionId: result.sessionId, issuedAt: result.issuedAt };
       break;
     }
     if (result.reason === 'ERR_JWKS_UNAVAILABLE') c.keysDown = true; // keep the cookie; it may be fine once Account is back
@@ -443,6 +472,8 @@ export async function handleGate(request: Request, deps: GateDeps): Promise<Resp
     c.token = null;
     c.user = null;
   }
+
+  if (c.user && pass && nowSeconds(deps) - pass.issuedAt >= TOKEN_RECHECK_SECONDS) await recheckPass(c, pass.sessionId);
 
   const res = await route(c);
   if (!c.out.length) return res;

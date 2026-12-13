@@ -2,7 +2,8 @@
 
 The Worker in front of every `<app>.webecke.dev`: signs people in through
 account.webecke.dev, blocks people without access, and forwards to each app's Worker
-over a service binding with the user token attached. Design: [`docs/platform-spec.md`](../../docs/platform-spec.md) ("Gate").
+over a service binding with the user token attached. Once a pass is a minute old it asks
+account.webecke.dev whether the sign-in is still on, and swaps in a fresh pass (or drops it). Design: [`docs/platform-spec.md`](../../docs/platform-spec.md) ("Gate").
 
 - `src/gate.ts`: all the request handling (testable, no bindings)
 - `src/index.ts`: wires in the account service, its public keys, and the app bindings

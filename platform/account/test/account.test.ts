@@ -4,7 +4,7 @@ import headerRules from '../public/_headers?raw';
 import { env, exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { TOKEN_TTL_SECONDS, localKeys, verifyUserToken } from '@webecke/sdk/token';
-import { createLogoutTicket, exchangeCode } from '../src/app';
+import { createLogoutTicket, exchangeCode, refreshPass } from '../src/app';
 import { consumeTicket, createTicket } from '../src/data';
 import { publicJwks } from '../src/keys';
 import { call, deps, location, ORIGIN, setCookies, signedInUser, STATE } from './helpers';
@@ -108,7 +108,7 @@ describe('exchangeCode (gate RPC)', () => {
     expect(result!.user).toMatchObject({ id: user.id, email: user.email, groups: ['family'], role: 'member' });
 
     const verified = await verifyUserToken(result!.token, { issuer: ORIGIN, audience: 'recipes', keys: localKeys(publicJwks(env)) });
-    expect(verified).toEqual({ ok: true, user: result!.user, expiresAt: result!.expiresAt });
+    expect(verified).toMatchObject({ ok: true, user: result!.user, expiresAt: result!.expiresAt });
     const lifetime = result!.expiresAt - Math.floor(Date.now() / 1000);
     expect(lifetime).toBeGreaterThan(TOKEN_TTL_SECONDS - 60);
     expect(lifetime).toBeLessThanOrEqual(30 * 60);
@@ -153,6 +153,72 @@ describe('exchangeCode (gate RPC)', () => {
     const appAdmin = await signedInUser({ groups: ['family'], grants: [{ app: 'board', role: 'admin' }] });
     expect((await exchangeCode(deps(), await codeFor(appAdmin.cookie, 'board'), 'board'))!.user.role).toBe('admin');
     expect((await exchangeCode(deps(), await codeFor(appAdmin.cookie, 'recipes'), 'recipes'))!.user.role).toBe('member');
+  });
+});
+
+describe('refreshPass (gate RPC)', () => {
+  const keys = () => localKeys(publicJwks(env));
+  /** Sign in, get a pass for the app, and read the sign-in it carries. */
+  async function pass(opts: Parameters<typeof signedInUser>[0], app = 'recipes') {
+    const person = await signedInUser(opts);
+    const result = await exchangeCode(deps(), await codeFor(person.cookie, app), app);
+    const verified = await verifyUserToken(result!.token, { issuer: ORIGIN, audience: app, keys: keys() });
+    if (!verified.ok) throw new Error(verified.reason);
+    return { ...person, sessionId: verified.sessionId! };
+  }
+
+  it('passes carry the sign-in they came from', async () => {
+    const { session, sessionId } = await pass({ groups: ['family'] });
+    expect(sessionId).toBe(session.id);
+  });
+
+  it('gives a fresh pass with current groups while the sign-in is on', async () => {
+    const { user, sessionId } = await pass({ groups: ['family'] });
+    await env.DB.prepare('insert into "user_groups" ("userId", "groupName") values (?, ?)').bind(user.id, 'friends').run();
+    const fresh = await refreshPass(deps(), sessionId, user.id, 'recipes');
+    expect(fresh!.user.groups).toEqual(['family', 'friends']);
+    const verified = await verifyUserToken(fresh!.token, { issuer: ORIGIN, audience: 'recipes', keys: keys() });
+    expect(verified).toMatchObject({ ok: true, sessionId });
+  });
+
+  it('says no once they sign out', async () => {
+    const { user, cookie, sessionId } = await pass({ groups: ['family'] });
+    expect((await call('/logout', { method: 'POST', cookie, headers: { origin: ORIGIN } })).status).toBe(303);
+    expect(await refreshPass(deps(), sessionId, user.id, 'recipes')).toBeNull();
+  });
+
+  it('says no once the sign-in expires', async () => {
+    const { user, sessionId } = await pass({ groups: ['family'] });
+    expect(await refreshPass(deps({ now: () => Date.now() + 31 * 24 * 60 * 60 * 1000 }), sessionId, user.id, 'recipes')).toBeNull();
+  });
+
+  it('says no once access is gone', async () => {
+    const { user, sessionId } = await pass({ groups: ['family'] });
+    await env.DB.prepare('delete from "user_groups" where "userId" = ?').bind(user.id).run();
+    expect(await refreshPass(deps(), sessionId, user.id, 'recipes')).toBeNull();
+    // A public app still lets them in.
+    expect(await refreshPass(deps(), sessionId, user.id, 'blog')).not.toBeNull();
+  });
+
+  it('won’t lend one person’s sign-in to another', async () => {
+    const a = await pass({ groups: ['family'] });
+    const b = await signedInUser({ groups: ['family'] });
+    expect(await refreshPass(deps(), a.sessionId, b.user.id, 'recipes')).toBeNull();
+  });
+
+  it('rejects junk without throwing', async () => {
+    const { user, sessionId } = await pass({ groups: ['family'] });
+    for (const [s, u, a] of [
+      [sessionId, user.id, 'nope'],
+      ['', user.id, 'recipes'],
+      ['x'.repeat(129), user.id, 'recipes'],
+      ['missing-session', user.id, 'recipes'],
+      [sessionId, '', 'recipes'],
+      [undefined, user.id, 'recipes'],
+      [{}, [], null],
+    ]) {
+      expect(await refreshPass(deps(), s, u, a)).toBeNull();
+    }
   });
 });
 
@@ -286,8 +352,11 @@ describe('the deployed Worker', () => {
   });
 
   it('exposes the RPC entrypoint', async () => {
-    const rpc = (exports as unknown as { AccountRPC: { exchangeCode(c: string, a: string): Promise<unknown> } }).AccountRPC;
+    const rpc = (exports as unknown as {
+      AccountRPC: { exchangeCode(c: string, a: string): Promise<unknown>; refreshPass(s: string, u: string, a: string): Promise<unknown> };
+    }).AccountRPC;
     expect(await rpc.exchangeCode('a'.repeat(43), 'nope')).toBeNull();
+    expect(await rpc.refreshPass('missing', 'nobody', 'recipes')).toBeNull();
   });
 });
 

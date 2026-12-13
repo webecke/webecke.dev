@@ -107,7 +107,9 @@ skip it.
 ## Token
 
 Ed25519-signed JWT (`alg: "Ed25519"`, `typ: "webecke-user+jwt"`), issued by the account
-service, valid for one app (`aud` = slug) and at most 30 minutes. Checked against the
+service, valid for one app (`aud` = slug) and at most 30 minutes. The gate re-checks
+passes with the account service once they're a minute old (`sid` names the sign-in), so
+apps always get current groups. Checked against the
 account service's `/.well-known/jwks.json`: cached for an hour, one fetch at a time per
 isolate, unknown key ids refetch at most every 30 s, a failed fetch backs off for 5 s, and
 if the account service is down the old keys keep working for up to 24 hours.
