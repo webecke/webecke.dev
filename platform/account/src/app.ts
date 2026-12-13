@@ -8,7 +8,7 @@ import { canAccess, isPublicApp, safeReturnPath } from '@webecke/sdk/access';
 import { TOKEN_TTL_SECONDS, signUserToken } from '@webecke/sdk/token';
 import { handleAdmin } from './admin';
 import { createAuth, PUBLIC_AUTH_PATHS, SESSION_DAYS, type Auth } from './auth';
-import { cleanupTickets, consumeTicket, createTicket, loadSubject, loadUser, type AccountUser } from './data';
+import { cleanupTickets, consumeTicket, createTicket, loadSubject, loadUser, sessionIsLive, type AccountUser } from './data';
 import { appUrl, type Env } from './env';
 import { publicJwks, signingKey } from './keys';
 import {
@@ -87,11 +87,16 @@ interface Req {
  * The signed-in user, if any. Better Auth may roll the session forward while
  * checking it; its refreshed cookie is kept so the browser's copy moves forward too.
  */
-async function currentUser(auth: Auth, r: Req): Promise<AccountUser | null> {
+async function currentSignIn(auth: Auth, r: Req): Promise<{ user: AccountUser; sessionId: string } | null> {
   const { headers, response: session } = await auth.api.getSession({ headers: r.request.headers, returnHeaders: true });
   r.cookies.push(...headers.getSetCookie());
   if (!session) return null;
-  return loadUser(r.deps.env.DB, session.user.id);
+  const user = await loadUser(r.deps.env.DB, session.user.id);
+  return user ? { user, sessionId: session.session.id } : null;
+}
+
+async function currentUser(auth: Auth, r: Req): Promise<AccountUser | null> {
+  return (await currentSignIn(auth, r))?.user ?? null;
 }
 
 /** Start Google sign-in, coming back to `callbackURL` (a path on this site). */
@@ -147,8 +152,9 @@ async function authorize(r: Req): Promise<Response> {
     `${appUrl(env, app.slug)}/_webecke/callback?${new URLSearchParams(params)}`;
 
   const auth = authOf(deps);
-  const user = await currentUser(auth, r);
-  if (!user) {
+  const signIn = await currentSignIn(auth, r);
+  const user = signIn?.user;
+  if (!signIn || !user) {
     if (prompt === 'none') return redirect(callback({ error: 'login_required', state }), [hintCookie(env, false)]);
     return startGoogleSignIn(auth, request, `/authorize?${url.searchParams}`);
   }
@@ -159,7 +165,14 @@ async function authorize(r: Req): Promise<Response> {
     return noAccessPage(appName(app), user, { 'set-cookie': hintCookie(env, true) ?? '' });
   }
 
-  const code = await createTicket(env.DB, { kind: 'code', app: app.slug, userId: user.id, ttlMs: CODE_TTL_MS, now: nowOf(deps) });
+  const code = await createTicket(env.DB, {
+    kind: 'code',
+    app: app.slug,
+    userId: user.id,
+    sessionId: signIn.sessionId,
+    ttlMs: CODE_TTL_MS,
+    now: nowOf(deps),
+  });
   deps.ctx?.waitUntil(cleanupTickets(env.DB, nowOf(deps)).catch(() => {}));
   return redirect(callback({ code, state }), [hintCookie(env, true)]);
 }
@@ -271,10 +284,30 @@ export async function exchangeCode(deps: Deps, code: unknown, slug: unknown): Pr
   if (typeof code !== 'string' || typeof slug !== 'string') return null;
   const app = findApp(deps.registry, slug);
   if (!app) return null;
-  const now = nowOf(deps);
-  const ticket = await consumeTicket(deps.env.DB, 'code', code, app.slug, now);
+  const ticket = await consumeTicket(deps.env.DB, 'code', code, app.slug, nowOf(deps));
   if (!ticket?.userId) return null;
-  const user = await loadUser(deps.env.DB, ticket.userId);
+  return issuePass(deps, ticket.userId, app, ticket.sessionId);
+}
+
+/**
+ * A fresh pass for a pass the gate already holds, if the sign-in behind it is still on
+ * (not signed out or expired) and the person still has access to the app. Null means
+ * drop the pass. The gate asks about once a minute per person and app
+ * (TOKEN_RECHECK_SECONDS), so signing out and group changes reach apps that fast.
+ */
+export async function refreshPass(deps: Deps, sessionId: unknown, userId: unknown, slug: unknown): Promise<ExchangeResult | null> {
+  if (typeof sessionId !== 'string' || typeof userId !== 'string' || typeof slug !== 'string') return null;
+  if (sessionId === '' || sessionId.length > 128 || userId === '' || userId.length > 128) return null;
+  const app = findApp(deps.registry, slug);
+  if (!app) return null;
+  if (!(await sessionIsLive(deps.env.DB, sessionId, userId, nowOf(deps)))) return null;
+  return issuePass(deps, userId, app, sessionId);
+}
+
+/** A signed pass for this person and app with their current groups, or null if they no longer have access. */
+async function issuePass(deps: Deps, userId: string, app: AppConfig, sessionId: string | null): Promise<ExchangeResult | null> {
+  const now = nowOf(deps);
+  const user = await loadUser(deps.env.DB, userId);
   if (!user) return null;
   const subject = await loadSubject(deps.env.DB, user);
   if (!canAccess(subject, app)) return null;
@@ -292,6 +325,7 @@ export async function exchangeCode(deps: Deps, code: unknown, slug: unknown): Pr
     audience: app.slug,
     privateKey: signingKey(deps.env),
     now: new Date(now),
+    ...(sessionId ? { sessionId } : {}),
   });
   return { token, expiresAt: Math.floor(now / 1000) + TOKEN_TTL_SECONDS, user: webeckeUser };
 }

@@ -22,15 +22,32 @@ import type { Role, WebeckeUser } from './types';
 export const TOKEN_ALG = 'Ed25519';
 /** JWT `typ` header, so no other kind of JWT the account key signs can pass as a user token. */
 export const TOKEN_TYP = 'webecke-user+jwt';
-/** How long an app's pass lasts. The gate quietly gets a new one when it runs out. */
+/**
+ * How long an app's pass lasts. The gate re-checks it with Account much sooner (see
+ * TOKEN_RECHECK_SECONDS); this is how long apps keep working if Account is down.
+ */
 export const TOKEN_TTL_SECONDS = 30 * 60;
+/**
+ * How old a pass gets before the gate asks Account whether the sign-in behind it is
+ * still on and the person still has access, and swaps in a fresh one. Signing out,
+ * group changes and removals reach apps within about this long.
+ */
+export const TOKEN_RECHECK_SECONDS = 60;
 export const CLOCK_TOLERANCE_SECONDS = 60;
 export const JWKS_PATH = '/.well-known/jwks.json';
 
 export type KeySource = JWTVerifyGetKey;
 
 export type VerifyResult =
-  | { ok: true; user: WebeckeUser; expiresAt: number }
+  | {
+      ok: true;
+      user: WebeckeUser;
+      expiresAt: number;
+      /** When Account issued it, seconds since the epoch. */
+      issuedAt: number;
+      /** The webecke.dev sign-in (Account session) it came from; null on old passes. */
+      sessionId: string | null;
+    }
   | { ok: false; reason: string };
 
 export interface VerifyOptions {
@@ -279,7 +296,9 @@ export async function verifyUserToken(token: string | null | undefined, opts: Ve
     });
     const user = claimsToUser(payload);
     if (!user) return { ok: false, reason: 'bad claims' };
-    return { ok: true, user, expiresAt: payload.exp! };
+    const sid = (payload as Record<string, unknown>).sid;
+    const sessionId = isString(sid) && sid !== '' && sid.length <= 128 ? sid : null;
+    return { ok: true, user, expiresAt: payload.exp!, issuedAt: payload.iat!, sessionId };
   } catch (err) {
     if (err instanceof errors.JOSEError) return { ok: false, reason: err.code };
     return { ok: false, reason: 'invalid token' };
@@ -293,6 +312,8 @@ export interface SignOptions {
   privateKey: JWK;
   ttlSeconds?: number;
   now?: Date;
+  /** The Account session this pass comes from (the `sid` claim), so the gate can re-check it. */
+  sessionId?: string;
 }
 
 /** Sign a user token. Only the account service (and tests) should ever call this. */
@@ -308,6 +329,7 @@ export async function signUserToken(user: WebeckeUser, opts: SignOptions): Promi
     picture: user.picture,
     groups: user.groups,
     role: user.role,
+    ...(opts.sessionId ? { sid: opts.sessionId } : {}),
   })
     .setProtectedHeader({ alg: TOKEN_ALG, kid: opts.privateKey.kid, typ: TOKEN_TYP })
     .setIssuer(normalizeIssuer(opts.issuer))

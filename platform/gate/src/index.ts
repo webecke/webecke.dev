@@ -12,6 +12,22 @@ import data from '../../registry.json';
 
 const registry = data as Registry;
 
+/**
+ * A page load sends many requests at once; once a pass is due for its re-check, they'd
+ * all ask Account. Share one answer per pass for a few seconds (per isolate).
+ */
+const RECHECK_SHARE_MS = 5_000;
+const rechecks = new Map<string, { at: number; answer: ReturnType<AccountRpcApi['refreshPass']> }>();
+function sharedRecheck(key: string, ask: () => ReturnType<AccountRpcApi['refreshPass']>): ReturnType<AccountRpcApi['refreshPass']> {
+  const now = Date.now();
+  const hit = rechecks.get(key);
+  if (hit && now - hit.at < RECHECK_SHARE_MS) return hit.answer;
+  if (rechecks.size > 1000) for (const [k, v] of rechecks) if (now - v.at >= RECHECK_SHARE_MS) rechecks.delete(k);
+  const answer = ask();
+  rechecks.set(key, { at: now, answer });
+  return answer;
+}
+
 interface Env extends GateEnv {
   ACCOUNT: Service<AccountRpcApi & Rpc.WorkerEntrypointBranded>;
   ACCOUNT_WEB: Fetcher;
@@ -28,6 +44,8 @@ export default {
       registry,
       account: {
         exchangeCode: (code, app) => env.ACCOUNT.exchangeCode(code, app),
+        refreshPass: (sessionId, userId, app) =>
+          sharedRecheck(JSON.stringify([sessionId, userId, app]), () => env.ACCOUNT.refreshPass(sessionId, userId, app)),
         createLogoutTicket: (app, returnPath) => env.ACCOUNT.createLogoutTicket(app, returnPath),
       },
       keys: remoteKeys(issuer, {

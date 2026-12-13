@@ -126,6 +126,35 @@ describe('verifyUserToken', () => {
   });
 });
 
+describe('the sign-in behind a pass', () => {
+  it('carries the session id and issue time when signed with one', async () => {
+    const k = await setupKeys();
+    const now = new Date('2026-12-13T10:00:00Z');
+    const token = await k.sign(mom, { sessionId: 'sess_abc', now });
+    const res = await verifyUserToken(token, { issuer: ISSUER, audience: 'recipes', keys: k.keys, now });
+    expect(res).toEqual({
+      ok: true,
+      user: mom,
+      expiresAt: now.getTime() / 1000 + TOKEN_TTL_SECONDS,
+      issuedAt: now.getTime() / 1000,
+      sessionId: 'sess_abc',
+    });
+  });
+
+  it('says null for passes without one, or with a malformed one', async () => {
+    const k = await setupKeys();
+    const key = await importJWK(k.privateJwk, 'Ed25519');
+    const signed = (sid: unknown) =>
+      new SignJWT(basePayload(sid === undefined ? {} : { sid }))
+        .setProtectedHeader({ alg: 'Ed25519', kid: 'k1', typ: TOKEN_TYP })
+        .sign(key);
+    for (const sid of [undefined, '', 42, 'x'.repeat(129), ['a']]) {
+      const res = await verifyUserToken(await signed(sid), { issuer: ISSUER, audience: 'recipes', keys: k.keys });
+      expect(res).toMatchObject({ ok: true, sessionId: null });
+    }
+  });
+});
+
 describe('claimsToUser', () => {
   it('fills picture with null when absent', () => {
     expect(claimsToUser({ ...basePayload(), picture: undefined })?.picture).toBeNull();

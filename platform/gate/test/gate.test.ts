@@ -24,8 +24,14 @@ beforeAll(async () => {
   keys = localKeys({ keys: [k.publicJwk] });
 });
 
-const tokenFor = (audience: string, opts: { now?: Date; user?: WebeckeUser } = {}) =>
-  signUserToken(opts.user ?? mom, { issuer: ACCOUNT, audience, privateKey: privateJwk, now: opts.now });
+const tokenFor = (audience: string, opts: { now?: Date; user?: WebeckeUser; sessionId?: string | null } = {}) =>
+  signUserToken(opts.user ?? mom, {
+    issuer: ACCOUNT,
+    audience,
+    privateKey: privateJwk,
+    now: opts.now,
+    ...(opts.sessionId === null ? {} : { sessionId: opts.sessionId ?? 'live' }),
+  });
 
 interface Seen {
   url: string;
@@ -53,6 +59,13 @@ function setup(
       code === 'good-code' ? { token: await tokenFor(app), expiresAt: Math.floor(Date.now() / 1000) + 3600, user: mom } : null,
     ),
     createLogoutTicket: vi.fn(async () => 'ticket-123'),
+    /** Account's re-check: "live" is a sign-in that's still on, "down" can't be answered. */
+    refreshPass: vi.fn(async (sessionId: string, _userId: string, app: string) => {
+      if (sessionId === 'down') throw new Error('account unreachable');
+      if (sessionId !== 'live') return null;
+      const user = { ...mom, groups: ['family', 'cousins'] };
+      return { token: await tokenFor(app, { user }), expiresAt: Math.floor(Date.now() / 1000) + 1800, user };
+    }),
   };
   const fetcher = {
     fetch: async (input: RequestInfo, init?: RequestInit) => {
@@ -385,7 +398,7 @@ describe('local dev (http)', () => {
     const res = await handleGate(new Request('http://recipes.localhost:8788/', { headers: { 'sec-fetch-mode': 'navigate' } }), {
       env: { ACCOUNT_ORIGIN: 'http://localhost:8790', APP_URL_TEMPLATE: 'http://{slug}.localhost:8788' },
       registry,
-      account: { exchangeCode: async () => null, createLogoutTicket: async () => null },
+      account: { exchangeCode: async () => null, refreshPass: async () => null, createLogoutTicket: async () => null },
       keys,
       app: () => null,
       human: null,
@@ -658,5 +671,77 @@ describe('human check', () => {
     expect(await res.json()).toEqual({ siteKey: 'site-key' });
     expect((await gate('https://guests.webecke.dev/_webecke/human-check', { method: 'POST' })).status).toBe(405);
     expect(seen).toHaveLength(0);
+  });
+});
+
+describe('re-checking passes with Account', () => {
+  const twoMinutesAgo = () => new Date(Date.now() - 2 * 60 * 1000);
+  const oldPass = (app: string, sessionId: string | null = 'live') => tokenFor(app, { now: twoMinutesAgo(), sessionId });
+
+  it('leaves a pass under a minute old alone', async () => {
+    const { gate, account, seen } = setup();
+    const token = await tokenFor('recipes');
+    await gate('https://recipes.webecke.dev/', { cookie: `__Host-webecke=${token}`, nav: true });
+    expect(account.refreshPass).not.toHaveBeenCalled();
+    expect(seen[0]!.headers['x-webecke-user']).toBe(token);
+  });
+
+  it('swaps an older pass for a fresh one with current groups', async () => {
+    const { gate, account, seen } = setup();
+    const res = await gate('https://recipes.webecke.dev/', { cookie: `__Host-webecke=${await oldPass('recipes')}`, nav: true });
+    expect(account.refreshPass).toHaveBeenCalledWith('live', mom.id, 'recipes');
+    const fresh = cookie(res, '__Host-webecke')!;
+    expect(fresh).toMatch(/Max-Age=(17|18)\d\d/);
+    const token = fresh.split(';')[0]!.slice('__Host-webecke='.length);
+    expect(seen[0]!.headers['x-webecke-user']).toBe(token);
+    const me = await gate('https://recipes.webecke.dev/_webecke/me', { cookie: `__Host-webecke=${token}` });
+    expect(((await me.json()) as { user: WebeckeUser }).user.groups).toEqual(['family', 'cousins']);
+  });
+
+  it('drops the pass when Account says no (signed out, or no access)', async () => {
+    const { gate, seen } = setup();
+    const ended = await oldPass('recipes', 'ended');
+    const page = await gate('https://recipes.webecke.dev/list', { cookie: `__Host-webecke=${ended}`, nav: true });
+    expect(page.status).toBe(302);
+    expect(loc(page).pathname).toBe('/authorize');
+    expect(cookie(page, '__Host-webecke')).toMatch(/Max-Age=0/);
+    const call = await gate('https://recipes.webecke.dev/api/list', { cookie: `__Host-webecke=${ended}` });
+    expect(call.status).toBe(401);
+    expect(seen).toHaveLength(0);
+  });
+
+  it('on a public app, carries on signed out', async () => {
+    const { gate, seen } = setup();
+    const res = await gate('https://blog.webecke.dev/_webecke/me', { cookie: `__Host-webecke=${await oldPass('blog', 'ended')}` });
+    expect(await res.json()).toEqual({ user: null });
+    await gate('https://blog.webecke.dev/post', { cookie: `__Host-webecke=${await oldPass('blog', 'ended')}` });
+    expect(seen[0]!.headers['x-webecke-user']).toBeUndefined();
+  });
+
+  it('keeps the pass if Account can’t answer', async () => {
+    const { gate, seen } = setup();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const token = await oldPass('recipes', 'down');
+    const res = await gate('https://recipes.webecke.dev/', { cookie: `__Host-webecke=${token}`, nav: true });
+    expect(res.status).toBe(200);
+    expect(seen[0]!.headers['x-webecke-user']).toBe(token);
+    expect(cookie(res, '__Host-webecke')).toBeUndefined();
+  });
+
+  it('drops an older pass that doesn’t name its sign-in, without asking', async () => {
+    const { gate, account } = setup();
+    const res = await gate('https://recipes.webecke.dev/', { cookie: `__Host-webecke=${await oldPass('recipes', null)}`, nav: true });
+    expect(account.refreshPass).not.toHaveBeenCalled();
+    expect(loc(res).pathname).toBe('/authorize');
+  });
+
+  it('doesn’t re-check for requests from other sites (they get no user anyway)', async () => {
+    const { gate, account } = setup();
+    await gate('https://recipes.webecke.dev/api/save', {
+      method: 'POST',
+      headers: { 'sec-fetch-site': 'same-site' },
+      cookie: `__Host-webecke=${await oldPass('recipes')}`,
+    });
+    expect(account.refreshPass).not.toHaveBeenCalled();
   });
 });

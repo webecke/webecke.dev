@@ -56,8 +56,9 @@ export function renderAdminPage(rows: InviteRow[], all: boolean): string {
   header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
   h1 { margin:0; font: 600 1.6rem Georgia, serif; }
   .actions { display:flex; gap:8px; flex-wrap:wrap; }
-  a.btn { background:var(--navy); color:#fff; text-decoration:none; padding:8px 14px; border-radius:999px; font-weight:600; }
-  a.btn.ghost { background:#fff; color:var(--navy); border:1px solid var(--line); }
+  .btn { background:var(--navy); color:#fff; text-decoration:none; padding:8px 14px; border:1px solid var(--navy); border-radius:999px; font:600 15px/1.5 system-ui, sans-serif; cursor:pointer; }
+  .btn.ghost { background:#fff; color:var(--navy); border-color:var(--line); }
+  .actions form { margin:0; }
   .stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; }
   .stat { background:#fff; border:1px solid var(--line); border-radius:12px; padding:10px 14px; }
   .stat b { display:block; font-size:1.5rem; font-variant-numeric: tabular-nums; color:var(--navy); }
@@ -83,6 +84,7 @@ export function renderAdminPage(rows: InviteRow[], all: boolean): string {
     <div class="actions">
       <a class="btn" href="/admin/export${all ? '?all=1' : ''}">Download CSV</a>
       <a class="btn ghost" href="/admin${all ? '' : '?all=1'}">${all ? 'Show one row per household' : 'Show every submission'}</a>
+      <form method="post" action="/_webecke/logout?return=%2F"><button class="btn ghost" type="submit">Sign out</button></form>
     </div>
   </header>
   <div class="stats">${stats.map(([l, n]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('')}</div>

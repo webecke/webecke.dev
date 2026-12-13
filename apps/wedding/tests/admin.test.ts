@@ -67,6 +67,16 @@ describe('wedding admin', () => {
     expect(tick.writes).toHaveLength(1);
   });
 
+  it('has a Sign out button that signs out through the platform', async () => {
+    const env = { WEBECKE_DEV_USER: devUser(['family', ADMIN_GROUP]) };
+    const html = await (await call(local('/admin'), env)).res.text();
+    expect(html).toContain('<form method="post" action="/_webecke/logout?return=%2F">');
+    // Locally the SDK stands in for the gate's sign-out: back to the home page, signed out.
+    const out = await call(local('/_webecke/logout?return=%2F', { method: 'POST', headers: { 'sec-fetch-site': 'same-origin' } }), env);
+    expect(out.res.status).toBe(303);
+    expect(out.res.headers.get('location')).toBe('/');
+  });
+
   it('lets webecke.dev admins in too', async () => {
     expect((await call(local('/admin'), { WEBECKE_DEV_USER: devUser([], 'admin') })).res.status).toBe(200);
     expect(isWeddingAdmin(null)).toBe(false);
