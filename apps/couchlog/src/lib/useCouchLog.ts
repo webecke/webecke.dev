@@ -7,7 +7,7 @@
  *   seconds while the page is visible, and whenever you come back to it.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Couch, CouchMovie, CouchShow, CouchSummary, Plan, Watched } from '../../shared/types';
+import type { Couch, CouchMovie, CouchShow, CouchSummary, Plan, Rating, Watched } from '../../shared/types';
 import { api } from '../api';
 
 const LS_COUCH = 'couchlog.couch';
@@ -179,9 +179,27 @@ export function useCouchLog(onError: (msg: string) => void) {
     setCurrent(showId: string | null) {
       return write((c) => ({ ...c, currentShowId: showId }), () => api(base, { method: 'PATCH', body: JSON.stringify({ currentShowId: showId }) }));
     },
-    async addShow(showId: string, color: string) {
-      const r = await write(null, () => api<{ couch: Couch }>(`${base}/shows`, { method: 'POST', body: JSON.stringify({ showId, color }) }), replaceCouch);
+    /** Puts a show on the couch; `queued`: on its watchlist, for later (the Slick theme). */
+    async addShow(showId: string, color: string, queued = false) {
+      const r = await write(null, () => api<{ couch: Couch }>(`${base}/shows`, { method: 'POST', body: JSON.stringify({ showId, color, ...(queued ? { queued } : {}) }) }), replaceCouch);
       return !!r;
+    },
+    /** Moves a show onto the watchlist, or (false) off it and onto the shelf. */
+    setQueued(showId: string, queued: boolean) {
+      return write(mapShow(showId, (s) => ({ ...s, queued })), () => api(showPath(showId), { method: 'PATCH', body: JSON.stringify({ queued }) }));
+    },
+    /** Your stars (1–10 half stars) for a show or movie on the couch, or null to take them back. */
+    setRating(userId: string, kind: Rating['kind'], itemId: string, stars: number | null) {
+      const mine = (r: Rating) => r.kind === kind && r.id === itemId && r.userId === userId;
+      return write(
+        (c) => {
+          const has = c.ratings.some(mine);
+          const ratings = stars === null ? c.ratings.filter((r) => !mine(r)) : has ? c.ratings.map((r) => (mine(r) ? { ...r, stars } : r)) : [...c.ratings, { kind, id: itemId, userId, stars }];
+          return { ...c, ratings };
+        },
+        () => api<{ ratings: Rating[] }>(`${base}/ratings`, { method: 'PUT', body: JSON.stringify({ kind, id: itemId, stars }) }),
+        (r, c) => (pending.current === 0 ? { ...c, ratings: r.ratings } : c),
+      );
     },
     async removeShow(showId: string) {
       const r = await write(

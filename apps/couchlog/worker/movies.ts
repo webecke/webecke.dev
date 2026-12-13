@@ -166,6 +166,7 @@ export async function removeMovieFromCouch(ctx: Ctx, couchId: string, role: Role
   await ctx.db.batch([
     ctx.db.prepare('delete from movie_watches where couch_id = ? and movie_id = ?').bind(couchId, movieId),
     ctx.db.prepare('delete from couch_movies where couch_id = ? and movie_id = ?').bind(couchId, movieId),
+    ctx.db.prepare(`delete from ratings where couch_id = ? and kind = 'movie' and item_id = ?`).bind(couchId, movieId),
   ]);
   return couchJson(ctx, couchId, role);
 }

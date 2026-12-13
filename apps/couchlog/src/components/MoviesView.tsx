@@ -25,7 +25,7 @@ export function formatDay(on: string): string {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(thisYear ? {} : { year: 'numeric' }) });
 }
 
-const meta = (m: Movie) => [m.year, formatRuntime(m.runtime)].filter(Boolean).join(' · ');
+export const meta = (m: Movie) => [m.year, formatRuntime(m.runtime)].filter(Boolean).join(' · ');
 const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 /** Viewings not yet saved have a made-up id; they can't be changed until they land. */
 const saving = (w: MovieWatch) => w.id.startsWith('new-');
@@ -123,7 +123,7 @@ function MovieButton({ movie, detail, onClick }: { movie: Movie; detail: string;
 }
 
 /** One movie: log a viewing on any day, change or take back the ones logged, or (owner) remove it. */
-function MoviePanel({ cm, isOwner, actions, toast, onClose }: { cm: CouchMovie; isOwner: boolean; actions: Actions; toast: (m: string) => void; onClose: () => void }) {
+export function MoviePanel({ cm, isOwner, actions, toast, onClose }: { cm: CouchMovie; isOwner: boolean; actions: Actions; toast: (m: string) => void; onClose: () => void }) {
   const [on, setOn] = useState(today());
   const max = today();
   const seen = cm.watches.length > 0;

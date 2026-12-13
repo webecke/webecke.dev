@@ -70,10 +70,25 @@ Watch Plan to finish by a date or at a pace.
   `src/lib/theme.ts`; `public/theme-boot.js` applies the saved one before the first
   paint and must list the same themes (a test checks). Classic is plain `styles.css`:
   never put Classic rules in `themes.css`. Give new cards the `cl-card` class.
-  Slick also swaps the show tabs for a poster shelf (`src/components/PosterShelf.tsx`,
-  chosen in `App.tsx`): each show's poster with its percentage, a progress bar and
-  what's next, the show being watched now first; it scrolls on phones and is a grid
-  wider up. The other themes keep the tabs.
+  Slick also changes the layout (chosen in `App.tsx`); the other themes keep the tabs:
+  - **Poster shelf** (`src/components/PosterShelf.tsx`) in place of the tabs: each
+    show being watched (percentage, progress bar, what's next; the current one first)
+    and every movie (to watch first, then watched, latest first), in one scrolling row.
+  - **Home** under the shelf until a poster is tapped (`src/components/SlickHome.tsx`;
+    "← Home" goes back), with three tabs. **Stats**: episodes, movies and hours this
+    week, month, year or all time, the streak of days in a row, and a 12-week chart.
+    Hours use TVmaze's episode length (`shows.runtime`, filled in a few shows at a time
+    by `GET /history`), else 30 minutes an episode and 110 a movie, marked "about".
+    **Diary**: what was watched each day, one line per show per day ("S1 E8–E10") and
+    one per movie viewing, with who marked it and the couch's stars. **Watchlist**:
+    shows put on it (`couch_shows.queued`; Start, or marking an episode, moves one to
+    the shelf) and every unwatched movie. The math is `src/lib/insights.ts` (tested).
+  - **Star ratings**: each person rates a show or movie out of 5 in half stars on its
+    page (`RatingCard`); the diary shows the couch's average. Stored per person in
+    `ratings` (`PUT /api/couches/<id>/ratings`, 1–10 half stars); they go with the
+    show, movie, person or couch.
+  Queued shows and ratings live in the database for every theme, but only Slick shows
+  them: elsewhere a queued show is an ordinary tab.
 - **Moving from the first Couch Log.** "Bring over a backup" (under Add a show) takes
   the old artifact's `shows` data and puts each show on the open couch with its progress
   and plan (`POST /api/couches/<id>/import`).
@@ -105,6 +120,8 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/index.ts` | The Worker: `webeckeApp()` hands you `user`; sets security headers |
 | `worker/api.ts` | The API under `/api/*`: couches, people, the catalog, progress, import |
 | `worker/tvmaze.ts` | Calls to TVmaze's API (cached for an hour) and its posters (cached for a year) |
+| `worker/history.ts` | The Slick home's history (every episode marked, with who and when) and star ratings |
+| `src/lib/insights.ts` | The Slick home's diary and stats, worked out in the browser from that history |
 | `worker/movies.ts`, `worker/tmdb.ts` | Movies: the catalog, couches' movies and viewings, and calls to TMDB |
 | `shared/` | Types, limits, input checks, the progress/Watch Plan math, turning TVmaze's answers into shows (`tvmaze.ts`) and TMDB's into movies (`tmdb.ts`), used by both sides |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |

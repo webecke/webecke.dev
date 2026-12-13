@@ -823,3 +823,126 @@ describe('movies', () => {
     }
   });
 });
+
+describe("the Slick theme's home: watchlist, ratings and history", () => {
+  /** Sam's couch with Alex on it, and the TVmaze stand-in that answers for Gilmore Girls. */
+  async function setup() {
+    const home = await homeCouch(SAM);
+    await call(SAM, 'POST', `/api/couches/${home.id}/invites`, { email: 'alex@example.com' });
+    await call(ALEX, 'GET', '/api/me');
+    return `/api/couches/${home.id}`;
+  }
+  const GILMORE = 'https://api.tvmaze.com/shows/525?embed=episodes';
+  function tvmaze(answer: string | Error) {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const req = new Request(input, init);
+      calls.push(req.url);
+      if (answer instanceof Error) throw answer;
+      return req.url === GILMORE ? new Response(answer, { headers: { 'content-type': 'application/json' } }) : new Response('not found', { status: 404 });
+    });
+    return calls;
+  }
+  afterEach(() => void vi.unstubAllGlobals());
+
+  it('puts a show on the watchlist without making it the current show, and starts it later', async () => {
+    const base = await setup();
+    const r = await call(SAM, 'POST', `${base}/shows`, { showId: 'gilmore-girls', color: '#EF5B6E', queued: true });
+    expect(r.status).toBe(201);
+    expect(r.body.couch.shows[0].queued).toBe(true);
+    expect(r.body.couch.currentShowId).toBeNull();
+    expect((await call(ALEX, 'PATCH', `${base}/shows/gilmore-girls`, { queued: false })).status).toBe(200);
+    expect((await couch(SAM, base.split('/').pop()!)).shows[0].queued).toBe(false);
+    // Added the usual way, a show isn't queued.
+    const gf = await call(SAM, 'POST', `${base}/shows`, { showId: 'gravity-falls', color: '#4C7BEA' });
+    expect(gf.body.couch.shows.find((s: { show: { id: string } }) => s.show.id === 'gravity-falls').queued).toBe(false);
+    expect((await call(SAM, 'POST', `${base}/shows`, { showId: 'gilmore-girls', color: '#EF5B6E', queued: 'yes' })).status).toBe(400);
+    expect((await call(SAM, 'PATCH', `${base}/shows/gilmore-girls`, { queued: 1 })).status).toBe(400);
+  });
+
+  it("keeps each person's stars for shows and movies on the couch, and takes them back", async () => {
+    const base = await setup();
+    await call(SAM, 'POST', `${base}/shows`, { showId: 'gilmore-girls', color: '#EF5B6E' });
+    const movieId: string = (await call(SAM, 'POST', '/api/movies', { title: 'A Test Movie', year: 2020 })).body.movie.id;
+    await call(SAM, 'POST', `${base}/movies`, { movieId });
+
+    expect((await call(SAM, 'PUT', `${base}/ratings`, { kind: 'show', id: 'gilmore-girls', stars: 7 })).status).toBe(200);
+    await call(ALEX, 'PUT', `${base}/ratings`, { kind: 'show', id: 'gilmore-girls', stars: 10 });
+    const r = await call(ALEX, 'PUT', `${base}/ratings`, { kind: 'movie', id: movieId, stars: 3 });
+    expect(r.body.ratings).toEqual([
+      { kind: 'show', id: 'gilmore-girls', userId: SAM.id, stars: 7 },
+      { kind: 'show', id: 'gilmore-girls', userId: ALEX.id, stars: 10 },
+      { kind: 'movie', id: movieId, userId: ALEX.id, stars: 3 },
+    ]);
+    await call(SAM, 'PUT', `${base}/ratings`, { kind: 'show', id: 'gilmore-girls', stars: 8 }); // changes Sam's, not Alex's
+    await call(ALEX, 'PUT', `${base}/ratings`, { kind: 'movie', id: movieId, stars: null });
+    expect((await couch(SAM, base.split('/').pop()!)).ratings).toEqual([
+      { kind: 'show', id: 'gilmore-girls', userId: SAM.id, stars: 8 },
+      { kind: 'show', id: 'gilmore-girls', userId: ALEX.id, stars: 10 },
+    ]);
+  });
+
+  it('refuses odd stars, things not on the couch, and people not on it', async () => {
+    const base = await setup();
+    await call(SAM, 'POST', `${base}/shows`, { showId: 'gilmore-girls', color: '#EF5B6E' });
+    for (const stars of [0, 11, 3.5, '5', undefined]) {
+      expect((await call(SAM, 'PUT', `${base}/ratings`, { kind: 'show', id: 'gilmore-girls', stars })).status).toBe(400);
+    }
+    expect((await call(SAM, 'PUT', `${base}/ratings`, { kind: 'book', id: 'gilmore-girls', stars: 5 })).status).toBe(400);
+    expect((await call(SAM, 'PUT', `${base}/ratings`, { kind: 'show', id: 'gravity-falls', stars: 5 })).status).toBe(404);
+    expect((await call(SAM, 'PUT', `${base}/ratings`, { kind: 'movie', id: 'gilmore-girls', stars: 5 })).status).toBe(404);
+    expect((await call(ROBIN, 'PUT', `${base}/ratings`, { kind: 'show', id: 'gilmore-girls', stars: 5 })).status).toBe(404);
+    expect(count('select count(*) as n from ratings')).toBe(0);
+  });
+
+  it('drops the stars with the show, the person, or the couch', async () => {
+    const base = await setup();
+    const id = base.split('/').pop()!;
+    await call(SAM, 'POST', `${base}/shows`, { showId: 'gilmore-girls', color: '#EF5B6E' });
+    await call(SAM, 'POST', `${base}/shows`, { showId: 'gravity-falls', color: '#4C7BEA' });
+    for (const who of [SAM, ALEX]) for (const show of ['gilmore-girls', 'gravity-falls']) await call(who, 'PUT', `${base}/ratings`, { kind: 'show', id: show, stars: 6 });
+    await call(SAM, 'DELETE', `${base}/shows/gravity-falls`);
+    expect(count('select count(*) as n from ratings')).toBe(2);
+    await call(SAM, 'DELETE', `${base}/members/${ALEX.id}`);
+    expect((await couch(SAM, id)).ratings).toEqual([{ kind: 'show', id: 'gilmore-girls', userId: SAM.id, stars: 6 }]);
+    await call(SAM, 'DELETE', base);
+    expect(count('select count(*) as n from ratings')).toBe(0);
+  });
+
+  it('gives the couch its history, newest first with who marked each, and keeps TVmaze episode lengths', async () => {
+    const calls = tvmaze(JSON.stringify({ id: 525, name: 'Gilmore Girls', averageRuntime: 44, runtime: 60 }));
+    const base = await setup();
+    await call(SAM, 'POST', `${base}/shows`, { showId: 'gilmore-girls', color: '#EF5B6E' });
+    await call(SAM, 'POST', `${base}/shows/gilmore-girls/watched`, { season: 1, episodes: [1, 2], watched: true });
+    raw.prepare(`update watched set at = '2026-01-01T20:00:00.000Z'`).run();
+    await call(ALEX, 'POST', `${base}/shows/gilmore-girls/watched`, { season: 1, episodes: [3], watched: true });
+
+    const r = await call(ALEX, 'GET', `${base}/history`);
+    expect(r.status).toBe(200);
+    expect(r.body.history.episodes.map((e: { season: number; episode: number; by: string }) => [e.season, e.episode, e.by])).toEqual([
+      [1, 3, ALEX.id],
+      [1, 2, SAM.id],
+      [1, 1, SAM.id],
+    ]);
+    expect(r.body.history.episodes[2]).toEqual({ showId: 'gilmore-girls', season: 1, episode: 1, by: SAM.id, at: '2026-01-01T20:00:00.000Z' });
+    expect(r.body.history.runtimes).toEqual({ 'gilmore-girls': 44 });
+    expect(calls).toEqual([GILMORE]);
+    await call(SAM, 'GET', `${base}/history`);
+    expect(calls).toHaveLength(1); // kept, not asked again
+    expect((await call(ROBIN, 'GET', `${base}/history`)).status).toBe(404);
+  });
+
+  it("still answers when TVmaze is down, and doesn't ask again about a show it has no length for", async () => {
+    const base = await setup();
+    await call(SAM, 'POST', `${base}/shows`, { showId: 'gilmore-girls', color: '#EF5B6E' });
+    tvmaze(new Error('down'));
+    let r = await call(SAM, 'GET', `${base}/history`);
+    expect(r.status).toBe(200);
+    expect(r.body.history).toEqual({ episodes: [], runtimes: { 'gilmore-girls': null } });
+    const calls = tvmaze(JSON.stringify({ id: 525, name: 'Gilmore Girls' }));
+    r = await call(SAM, 'GET', `${base}/history`);
+    expect(r.body.history.runtimes).toEqual({ 'gilmore-girls': null });
+    await call(SAM, 'GET', `${base}/history`);
+    expect(calls).toHaveLength(1);
+  });
+});

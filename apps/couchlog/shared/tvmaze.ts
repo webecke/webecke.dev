@@ -15,6 +15,9 @@ export interface TvmazeShow {
   url?: string | null;
   image?: { medium?: string | null } | null;
   premiered?: string | null;
+  /** Minutes: the usual episode length, and the average over its episodes. */
+  runtime?: number | null;
+  averageRuntime?: number | null;
   network?: { name?: string | null } | null;
   webChannel?: { name?: string | null } | null;
   _embedded?: { episodes?: TvmazeEpisode[] | null } | null;
@@ -61,6 +64,12 @@ export function posterOf(show: Pick<TvmazeShow, 'image'>): string | null {
   if (typeof url !== 'string' || !url.startsWith(POSTER_BASE)) return null;
   const path = url.slice(POSTER_BASE.length);
   return POSTER_PATH.test(path) ? path : null;
+}
+
+/** A show's episode length in minutes, or null when TVmaze doesn't say (or says something odd). */
+export function runtimeOf(show: Pick<TvmazeShow, 'runtime' | 'averageRuntime'>): number | null {
+  for (const m of [show.averageRuntime, show.runtime]) if (typeof m === 'number' && Number.isInteger(m) && m >= 1 && m <= 600) return m;
+  return null;
 }
 
 const clean = (s: unknown) => (typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f]/g, ' ').trim() : '');
