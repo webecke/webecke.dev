@@ -1,0 +1,92 @@
+# Tack (tack.webecke.dev)
+
+Instructions for coding agents working on this app. Claude Code reads them through
+`CLAUDE.md`. The repo-wide rules in [/AGENTS.md](../../AGENTS.md) apply too; this file
+covers what you need day to day.
+
+This app runs at `https://<slug>.webecke.dev`, behind the webecke.dev gate. The gate signs
+people in with Google and lets in only the groups in `app.json` (family, by default),
+so the app never builds a login.
+
+## Run it
+
+```bash
+npm run dev      # runs the Worker and Vite; open http://localhost:5173
+npm test         # the game's rules and the Worker
+npm run build    # typecheck + build, as CI does
+```
+
+You're signed in locally as the fake user in `.dev.vars` (made from `.dev.vars.example`
+on first run). Set it to `anonymous` to see the app signed out.
+
+## Where things go
+
+| Path | What |
+| --- | --- |
+| `src/` | The page: React + Vite. `App.tsx` is the game screen |
+| `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
+| `worker/index.ts` | The Worker: serves the page behind `webeckeApp()`, with security headers |
+| `shared/game.ts` | The game's rules and the computer player (no React) |
+| `tests/` | Tests for the rules and the Worker (Vitest) |
+| `app.json` | The app's name and who can open it |
+
+## Phones first
+
+Most people will open this on a phone. Build every screen for a phone first, then let it
+widen. Check it at 375px wide before calling anything done.
+
+- One column on phones. Use `sm:` and up to add columns or put things side by side.
+- Things people tap are at least 44px: the shared `Button` and `Input` already are.
+- Fields keep 16px text (`text-base`); anything smaller makes iOS zoom in.
+- Nothing that only works on hover. No tiny icon buttons without an `aria-label`.
+- Wide tables scroll sideways inside `Table`; don't let the page scroll sideways.
+- Use the phone's own pickers: `type="date"`, `inputMode`, `NativeSelect`.
+- Keep content clear of the notch and home bar: the template's header and page already
+  pad with `env(safe-area-inset-*)`.
+- Show that something is happening while it saves or loads.
+
+## Look and feel
+
+The shared look (`@webecke/ui`, in `packages/ui`) sets fonts, sizes, corners and spacing
+for every app, and updates every app when it changes. Use its components
+(`Button`, `Card`, `Input`, `Label`, `Alert`, `Badge`, `Avatar`, `Table`, `Container`…)
+and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.com into
+`src/components/`, in the same style.
+
+**Colors are this app's choice.** Set them in `src/styles.css`:
+
+```css
+:root {
+  --brand: #9f1d2d;        /* header, main buttons: white text must read on it */
+  --brand-accent: #f5b700; /* one bright highlight: dark text must read on it */
+}
+```
+
+Dark mode works itself out from these. Set `theme-color` in `index.html` to the brand
+color too. Use the color tokens (`bg-primary`, `text-muted-foreground`, `bg-highlight`,
+`border-border`…), not raw colors, so dark mode keeps working.
+
+Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
+`@webecke/ui` if the app wants something playful. People's profile pictures come as
+`user.picture`; show them with `Avatar`.
+
+## Sign-in and data
+
+- `useUser()` (page) and the `user` that `webeckeApp()` passes (Worker) say who's signed
+  in. Never read cookies or the `x-webecke-user` header, and never build a login.
+- Tack has no API or database: the game and its score live in the browser and reset
+  when the page closes. To keep scores, add a D1 database (`DB`, named
+  `webecke-app-tack`, schema in `migrations/`) and key rows by `user.id`, never
+  email; see `apps/_template` for the pattern.
+- A public form that takes writes from people who aren't signed in needs the spam
+  check: list its paths in `humanCheck` in `app.json` and use `useHumanCheck()`
+  (see `packages/sdk/README.md`).
+
+## Don't
+
+- Don't change `wrangler.jsonc` beyond what CI allows (`scripts/check-apps.ts`): no
+  routes, domains, other apps' databases, or `WEBECKE_*` settings.
+- Don't commit `.dev.vars` or anything secret, or real people's details. Use
+  `example.com` addresses in tests.
+- Don't change anything outside this folder without the owner's OK.
+- Don't deploy. Merging to `main` deploys every app.
