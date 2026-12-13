@@ -36,7 +36,20 @@ changing platform code.
 - **Don't put people's personal details in git or in requests to outside services.**
   Admin emails are a Cloudflare secret (`ADMIN_EMAILS`) for this reason. Tests and
   examples use `example.com` addresses.
-- **Commit and push only when asked.** Don't merge pull requests.
+- **Commit and push only when asked.**
+- **Merging deploys to production, so it has its own rule:**
+  - **An app's pull request** you may merge yourself (squash) when all of these hold:
+    every changed file is inside one `apps/<slug>/` folder (not `apps/_template/`),
+    the **test** and **build** checks are green, and the owner asked for the work.
+  - **Anything else waits for the owner** to say to merge that pull request: the SDK,
+    UI, Account, the gate, scripts, the template, `.github/`, `docs/`, `site/`,
+    `AGENTS.md`, and the root `package-lock.json` (so an app that adds a dependency
+    waits too). This is the same split as `.github/CODEOWNERS`. An OK for one pull
+    request doesn't cover another, or new commits pushed after it.
+  - **After merging, watch the deploy** (`gh run watch` on the **Deploy** run for
+    `main`) and say how it went. If it fails, say so and what failed; don't push fixes
+    to `main`.
+  - GitHub doesn't enforce this split while agents use the owner's account; you do.
 - **When working on an app, stay inside `apps/<slug>/`.** Changing the platform for an
   app's sake needs the owner's OK first.
 
