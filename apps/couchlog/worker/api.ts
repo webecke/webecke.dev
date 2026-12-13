@@ -11,6 +11,9 @@
  * - /api/web/shows looks shows up on TVmaze, so a show can join the catalog, episode
  *   titles and all, in one tap (worker/tvmaze.ts). /api/posters serves TVmaze's posters
  *   from this site.
+ * - Movies (worker/movies.ts): /api/movies is the movie catalog, /api/web/movies looks
+ *   movies up on TMDB, /api/movie-posters serves TMDB's posters, and
+ *   /api/couches/<id>/movies is a couch's movies and each time they watched one.
  */
 import type { WebeckeUser } from '@webecke/sdk';
 import { LIMITS, type Couch, type CouchShow, type CouchSummary, type Member, type Plan, type Season, type Show, type ShowSummary, type Watched } from '../shared/types';
@@ -18,10 +21,12 @@ import { POSTER_PATH, toShowInput, toWebShow, type WebShow } from '../shared/tvm
 import { normalizeEmail, titleKey, validateColor, validateCouchName, validatePlan, validateShow, type ShowInput } from '../shared/validate';
 import type { Env } from './env';
 import { error, json, newId, noContent, now, readJson } from './http';
+import { addMovieToCouch, addWatch, addWebMovie, changeWatch, couchMovies, couchMovieStatements, createMovie, moviePoster, removeMovieFromCouch, removeWatch, searchMovies, searchWebMovies } from './movies';
+import { TmdbNotSetUp, TmdbUnavailable } from './tmdb';
 import { fetchPoster, searchTvmaze, tvmazeShow, TvmazeUnavailable } from './tvmaze';
 
-type Role = 'owner' | 'member';
-type Ctx = { env: Env; db: D1Database; user: WebeckeUser };
+export type Role = 'owner' | 'member';
+export type Ctx = { env: Env; db: D1Database; user: WebeckeUser };
 
 export async function handleApi(request: Request, env: Env, user: WebeckeUser | null): Promise<Response> {
   if (!user) return error('Sign in first.', 401);
@@ -31,6 +36,7 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
   const parts = pathname.replace(/\/+$/, '').split('/').slice(2).map(safeDecode);
   if (parts.some((p) => p === null)) return error('Not found', 404);
   const [a, b, c, d, e, f] = parts as string[];
+  if (parts.length > 6) return error('Not found', 404);
 
   try {
     if (a === 'me' && !b && m === 'GET') return await me(ctx);
@@ -43,6 +49,16 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
     }
 
     if (a === 'posters' && b && c && !d && m === 'GET') return await poster(`${b}/${c}`);
+    if (a === 'movie-posters' && b && !c && m === 'GET') return await moviePoster(b);
+
+    if (a === 'movies' && !b) {
+      if (m === 'GET') return await searchMovies(ctx, new URL(request.url).searchParams.get('q') ?? '');
+      if (m === 'POST') return await createMovie(ctx, await readJson(request));
+    }
+    if (a === 'web' && b === 'movies') {
+      if (!c && m === 'GET') return await searchWebMovies(ctx, new URL(request.url).searchParams.get('q') ?? '');
+      if (c && !d && m === 'POST') return await addWebMovie(ctx, c);
+    }
 
     if (a === 'web' && b === 'shows') {
       if (!c && m === 'GET') return await searchWeb(ctx, new URL(request.url).searchParams.get('q') ?? '');
@@ -67,8 +83,18 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
       if (c === 'shows' && d && !e && m === 'PATCH') return await patchCouchShow(ctx, b, d, await readJson(request));
       if (c === 'shows' && d && !e && m === 'DELETE') return await removeFromCouch(ctx, b, role, d);
       if (c === 'shows' && d && e === 'watched' && !f && m === 'POST') return await markWatched(ctx, b, d, await readJson(request));
+      if (c === 'movies' && !d && m === 'POST') return await addMovieToCouch(ctx, b, role, await readJson(request));
+      if (c === 'movies' && d && !e && m === 'DELETE') return await removeMovieFromCouch(ctx, b, role, d);
+      if (c === 'movies' && d && e === 'watches' && !f && m === 'POST') return await addWatch(ctx, b, role, d, await readJson(request));
+      if (c === 'movies' && d && e === 'watches' && f && m === 'PATCH') return await changeWatch(ctx, b, role, d, f, await readJson(request));
+      if (c === 'movies' && d && e === 'watches' && f && m === 'DELETE') return await removeWatch(ctx, b, role, d, f);
     }
   } catch (err) {
+    if (err instanceof TmdbNotSetUp) return error("Looking up movies isn't set up yet. Type the movie in instead.", 503);
+    if (err instanceof TmdbUnavailable) {
+      console.error('tmdb', pathname, err.message);
+      return error("Couldn't reach TMDB just now. Try again in a minute, or type the movie in.", 502);
+    }
     if (err instanceof TvmazeUnavailable) {
       console.error('tvmaze', pathname, err.message);
       return error("Couldn't reach TVmaze just now. Try again in a minute, or add the show by hand.", 502);
@@ -184,7 +210,7 @@ interface CouchShowRow {
 
 export async function loadCouch(ctx: Ctx, couchId: string, role: Role): Promise<Couch> {
   const { db, user } = ctx;
-  const [couchRes, membersRes, invitesRes, showsRes, watchedRes] = await db.batch([
+  const [couchRes, membersRes, invitesRes, showsRes, watchedRes, moviesRes, movieWatchesRes] = await db.batch([
     db.prepare('select id, name, current_show_id from couches where id = ?').bind(couchId),
     db.prepare(`select user_id, name, picture, role from couch_members where couch_id = ? order by role = 'owner' desc, joined_at`).bind(couchId),
     db.prepare('select email from couch_invites where couch_id = ? order by created_at').bind(couchId),
@@ -195,6 +221,7 @@ export async function loadCouch(ctx: Ctx, couchId: string, role: Role): Promise<
       )
       .bind(couchId),
     db.prepare('select show_id, season, episode from watched where couch_id = ? order by season, episode').bind(couchId),
+    ...couchMovieStatements(db, couchId),
   ]);
   const couch = couchRes!.results[0] as { id: string; name: string; current_show_id: string | null };
   const watchedBy = new Map<string, Watched>();
@@ -225,6 +252,7 @@ export async function loadCouch(ctx: Ctx, couchId: string, role: Role): Promise<
     // Only the owner manages invites, so only the owner sees the emails.
     invites: role === 'owner' ? (invitesRes!.results as { email: string }[]).map((r) => r.email) : [],
     shows,
+    movies: couchMovies(moviesRes!, movieWatchesRes!),
   };
 }
 
@@ -258,6 +286,8 @@ async function deleteCouch({ db }: Ctx, couchId: string, role: Role): Promise<Re
   await db.batch([
     db.prepare('delete from watched where couch_id = ?').bind(couchId),
     db.prepare('delete from couch_shows where couch_id = ?').bind(couchId),
+    db.prepare('delete from movie_watches where couch_id = ?').bind(couchId),
+    db.prepare('delete from couch_movies where couch_id = ?').bind(couchId),
     db.prepare('delete from couch_invites where couch_id = ?').bind(couchId),
     db.prepare('delete from couch_members where couch_id = ?').bind(couchId),
     db.prepare('delete from couches where id = ?').bind(couchId),

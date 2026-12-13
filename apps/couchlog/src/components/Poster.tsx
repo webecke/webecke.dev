@@ -1,9 +1,10 @@
 /**
- * A show's poster from TVmaze (served from this site, see worker/tvmaze.ts), or a tile with
- * its first letter for shows without one. Always the same size, so lists don't jump while
+ * A show's or movie's poster (served from this site: TVmaze's through worker/tvmaze.ts,
+ * TMDB's through worker/tmdb.ts), or a tile with its first letter when there's none. Always the same size, so lists don't jump while
  * posters load.
  */
 import { useState } from 'react';
+import { moviePosterSrc } from '../../shared/tmdb';
 import { posterSrc } from '../../shared/tvmaze';
 
 const SIZES = {
@@ -12,11 +13,15 @@ const SIZES = {
   fill: 'size-full text-4xl', // fills its box: the Slick theme's poster shelf
 } as const;
 
-export function Poster({ poster, title, size = 'sm', className = '' }: { poster: string | null; title: string; size?: keyof typeof SIZES; className?: string }) {
+/** Where a show's poster (a TVmaze path) or a movie's (a TMDB file) is served. */
+export const showPoster = (p: string | null) => (p ? posterSrc(p) : null);
+export const moviePoster = (f: string | null) => (f ? moviePosterSrc(f) : null);
+
+export function Poster({ src, title, size = 'sm', className = '' }: { src: string | null; title: string; size?: keyof typeof SIZES; className?: string }) {
   const [failed, setFailed] = useState<string | null>(null);
   const box = `${SIZES[size]} shrink-0 overflow-hidden ${className}`;
-  if (poster && failed !== poster) {
-    return <img src={posterSrc(poster)} alt="" loading="lazy" decoding="async" className={`${box} bg-muted object-cover`} onError={() => setFailed(poster)} />;
+  if (src && failed !== src) {
+    return <img src={src} alt="" loading="lazy" decoding="async" className={`${box} bg-muted object-cover`} onError={() => setFailed(src)} />;
   }
   const letter = title.trim().match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? '';
   return (

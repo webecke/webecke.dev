@@ -2,3 +2,8 @@
 # (which git ignores). Use an example.com address; add "role":"admin" to test admin
 # things, or set it to `anonymous`. See packages/sdk/README.md.
 WEBECKE_DEV_USER={"name":"Sam Example","email":"sam@example.com","groups":[]}
+
+# Optional: a TMDB "API Read Access Token" (https://www.themoviedb.org/settings/api),
+# so "Look it up online" works for movies. Without it, movies are typed in by hand.
+# In production it's a Worker secret: `npx wrangler secret put TMDB_TOKEN`.
+# TMDB_TOKEN=

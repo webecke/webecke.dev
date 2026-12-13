@@ -3,13 +3,13 @@
  * pill tabs. Each poster shows how far along the couch is and what's up next, so a couch
  * watching several shows at once can see them all at a glance: a row that scrolls on
  * phones, a grid wider up. The show being watched now
- * comes first, then shows in progress, then finished ones.
+ * comes first, then shows in progress, then finished ones, then the couch's movies (if any).
  */
 import { cn } from '@webecke/ui';
-import { Check, Play, Plus } from 'lucide-react';
+import { Check, Clapperboard, Play, Plus } from 'lucide-react';
 import { shortCode, stats } from '../../shared/progress';
 import { PALETTE, type Couch } from '../../shared/types';
-import { Poster } from './Poster';
+import { Poster, showPoster } from './Poster';
 
 export function PosterShelf({
   couch,
@@ -17,6 +17,7 @@ export function PosterShelf({
   adding,
   onPick,
   onAdd,
+  movies,
 }: {
   couch: Couch;
   /** The open show, or null when another view (like Add a show) is open. */
@@ -24,6 +25,8 @@ export function PosterShelf({
   adding: boolean;
   onPick: (showId: string) => void;
   onAdd: () => void;
+  /** The couch's movies as one tile, once it has any. */
+  movies?: { watched: number; total: number; on: boolean; onPick: () => void } | null;
 }) {
   const items = couch.shows.map((s, i) => {
     const st = stats(s.show, s.watched);
@@ -60,7 +63,7 @@ export function PosterShelf({
                 style={{ ['--tile' as string]: color }}
               >
                 <span className={cn('cl-shelf-poster relative block aspect-[2/3] w-full overflow-hidden rounded-lg', on && 'is-on')}>
-                  <Poster poster={s.show.poster} title={s.show.title} size="fill" />
+                  <Poster src={showPoster(s.show.poster)} title={s.show.title} size="fill" />
                   {current && (
                     <span className="absolute top-1.5 left-1.5 flex items-center gap-1 rounded-full bg-black/65 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase backdrop-blur-sm">
                       <Play className="size-2.5 fill-current" aria-hidden /> Now
@@ -85,6 +88,19 @@ export function PosterShelf({
             </li>
           );
         })}
+        {movies && (
+          <li className="w-[30%] max-w-32 min-w-24 shrink-0 snap-start sm:w-auto sm:max-w-none sm:min-w-0">
+            <button type="button" aria-current={movies.on ? 'page' : undefined} onClick={movies.onPick} className="group flex w-full flex-col gap-1.5 text-left">
+              <span className={cn('cl-shelf-poster bg-muted text-muted-foreground relative grid aspect-[2/3] w-full place-content-center overflow-hidden rounded-lg', movies.on && 'is-on')}>
+                <Clapperboard className="size-10" aria-hidden />
+              </span>
+              <span className="text-sm leading-tight font-semibold">Movies</span>
+              <span className="text-muted-foreground -mt-1 text-xs tabular-nums">
+                {movies.watched} of {movies.total} watched
+              </span>
+            </button>
+          </li>
+        )}
         <li className="w-[30%] max-w-32 min-w-24 shrink-0 snap-start sm:w-auto sm:max-w-none sm:min-w-0">
           <button
             type="button"
@@ -93,7 +109,7 @@ export function PosterShelf({
             className="text-muted-foreground aria-[current=page]:border-foreground aria-[current=page]:text-foreground hover:text-foreground flex aspect-[2/3] w-full flex-col items-center justify-center gap-1.5 rounded-lg border-[1.5px] border-dashed text-sm font-semibold"
           >
             <Plus className="size-6" aria-hidden />
-            Add a show
+            Add
           </button>
         </li>
       </ul>

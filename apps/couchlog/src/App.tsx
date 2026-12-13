@@ -2,22 +2,25 @@
  * Couch Log: track the shows you watch, alone or together.
  *
  * Anyone can sign in (the app is public; signed-out visitors see a short intro). Each
- * person has couches; a couch is a room of people sharing shows and progress. The show
- * catalog is shared by everyone, so a show only has to be typed in once.
+ * person has couches; a couch is a room of people sharing shows, movies and progress.
+ * The catalogs are shared by everyone, so a show or movie only has to be typed in once.
  */
 import type { WebeckeUser } from '@webecke/sdk';
 import { useUser } from '@webecke/sdk/react';
 import { Alert, AlertDescription, Button, Container } from '@webecke/ui';
-import { LoaderCircle, LogIn } from 'lucide-react';
+import { Clapperboard, LoaderCircle, LogIn, Tv } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import appJson from '../app.json';
 import { code, epTitle, seasonLabel, stats, type Ep } from '../shared/progress';
 import { PALETTE, type CouchShow, type Show } from '../shared/types';
+import { AddMovie } from './components/AddMovie';
 import { AddShow } from './components/AddShow';
 import { CouchBar, CouchDialog } from './components/CouchBar';
+import { Credits } from './components/Credits';
 import { Header, TvLogo } from './components/Header';
 import { PosterShelf } from './components/PosterShelf';
 import { ShowEditor } from './components/ShowEditor';
+import { MoviesView } from './components/MoviesView';
 import { ShowView } from './components/ShowView';
 import { confetti, ToastProvider, useToast } from './lib/feedback';
 import type { ThemeId } from './lib/theme';
@@ -73,7 +76,7 @@ function useShowColor(color: string | null) {
   }, [color]);
 }
 
-type View = { kind: 'show' } | { kind: 'add' } | { kind: 'edit'; show: Show };
+type View = { kind: 'show' } | { kind: 'movies' } | { kind: 'add'; what: 'show' | 'movie' } | { kind: 'edit'; show: Show };
 
 function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
   const toast = useToast();
@@ -104,6 +107,7 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
   const cs = couch?.shows.find((s) => s.show.id === selected) ?? null;
   useShowColor(view.kind === 'show' && cs ? cs.color : null);
   const onCouch = useMemo(() => new Set(couch?.shows.map((s) => s.show.id) ?? []), [couch]);
+  const moviesOnCouch = useMemo(() => new Set(couch?.movies.map((m) => m.movie.id) ?? []), [couch]);
 
   if (fatal)
     return (
@@ -114,6 +118,10 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
   if (!couches || !couch) return <Spinner text="Finding your couch…" />;
 
   const isOwner = couch.role === 'owner';
+  const hasMovies = couch.movies.length > 0;
+  const empty = couch.shows.length === 0 && !hasMovies;
+  // With no shows, "the show" view is the movies (or adding something, on an empty couch).
+  const showingMovies = hasMovies && (view.kind === 'movies' || (view.kind === 'show' && !cs));
 
   /** Marks episodes, celebrating a finished season or show. */
   function mark(target: CouchShow, si: number, episodes: number[], watched: boolean, single: boolean) {
@@ -148,24 +156,30 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
     setSelected(id);
     setView({ kind: 'show' });
   };
+  const moviesWatched = couch.movies.filter((m) => m.watches.length).length;
+  const addWhat = showingMovies ? 'movie' : 'show';
   const tabs =
     theme === 'slick' && couch.shows.length > 0 ? (
-      <PosterShelf couch={couch} selected={view.kind === 'show' ? selected : null} adding={view.kind === 'add'} onPick={pick} onAdd={() => setView({ kind: 'add' })} />
+      <PosterShelf
+        couch={couch}
+        selected={view.kind === 'show' && !showingMovies ? selected : null}
+        adding={view.kind === 'add'}
+        onPick={pick}
+        onAdd={() => setView({ kind: 'add', what: addWhat })}
+        movies={hasMovies ? { watched: moviesWatched, total: couch.movies.length, on: showingMovies, onPick: () => setView({ kind: 'movies' }) } : null}
+      />
     ) : (
-      <nav className="cl-tabs -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" aria-label="Shows">
+      <nav className="cl-tabs relative -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" aria-label="Shows and movies">
         {couch.shows.map((s) => {
           const p = PALETTE.find((x) => x.c === s.color) ?? PALETTE[0];
-          const on = view.kind === 'show' && s.show.id === selected;
+          const on = view.kind === 'show' && !showingMovies && s.show.id === selected;
           const current = s.show.id === couch.currentShowId;
           return (
             <button
               key={s.show.id}
               type="button"
               aria-current={on ? 'page' : undefined}
-              onClick={() => {
-                setSelected(s.show.id);
-                setView({ kind: 'show' });
-              }}
+              onClick={() => pick(s.show.id)}
               className="bg-card flex min-h-11 shrink-0 items-center gap-2 rounded-full border-[1.5px] py-1.5 pr-3.5 pl-2 text-sm font-semibold whitespace-nowrap"
               style={on ? { background: p.c, borderColor: p.c, color: p.on } : undefined}
             >
@@ -178,14 +192,29 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
             </button>
           );
         })}
-        {couch.shows.length > 0 && (
+        {hasMovies && (
+          <button
+            type="button"
+            aria-current={showingMovies ? 'page' : undefined}
+            onClick={() => setView({ kind: 'movies' })}
+            className="bg-card aria-[current=page]:bg-foreground aria-[current=page]:border-foreground aria-[current=page]:text-background flex min-h-11 shrink-0 items-center gap-2 rounded-full border-[1.5px] py-1.5 pr-3.5 pl-2.5 text-sm font-semibold whitespace-nowrap"
+          >
+            <Clapperboard className="size-4" aria-hidden />
+            Movies
+            <span className="font-normal tabular-nums opacity-75">
+              {moviesWatched}/{couch.movies.length}
+              <span className="sr-only"> watched</span>
+            </span>
+          </button>
+        )}
+        {!empty && (
           <button
             type="button"
             aria-current={view.kind === 'add' ? 'page' : undefined}
-            onClick={() => setView({ kind: 'add' })}
+            onClick={() => setView({ kind: 'add', what: addWhat })}
             className="text-muted-foreground aria-[current=page]:border-foreground aria-[current=page]:text-foreground flex min-h-11 shrink-0 items-center rounded-full border-[1.5px] border-dashed px-3.5 text-sm font-semibold whitespace-nowrap"
           >
-            + Add a show
+            + Add
           </button>
         )}
       </nav>
@@ -204,21 +233,32 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
         }}
       />
     );
+  } else if (showingMovies) {
+    body = <MoviesView movies={couch.movies} isOwner={isOwner} actions={actions} toast={toast} onAdd={() => setView({ kind: 'add', what: 'movie' })} />;
   } else if (view.kind === 'add' || !cs) {
+    const what = view.kind === 'add' ? view.what : 'show';
+    const onCancel = empty ? undefined : () => setView({ kind: 'show' });
     body = (
-      <AddShow
-        key={couch.id}
-        first={couch.shows.length === 0}
-        onCouch={onCouch}
-        showCount={couch.shows.length}
-        actions={actions}
-        toast={toast}
-        onCancel={couch.shows.length ? () => setView({ kind: 'show' }) : undefined}
-        onAdded={(id) => {
-          setSelected(id);
-          setView({ kind: 'show' });
-        }}
-      />
+      <div className="flex flex-col gap-3">
+        <AddSwitch what={what} onPick={(w) => setView({ kind: 'add', what: w })} />
+        {what === 'show' ? (
+          <AddShow
+            key={couch.id}
+            first={empty}
+            onCouch={onCouch}
+            showCount={couch.shows.length}
+            actions={actions}
+            toast={toast}
+            onCancel={onCancel}
+            onAdded={(id) => {
+              setSelected(id);
+              setView({ kind: 'show' });
+            }}
+          />
+        ) : (
+          <AddMovie key={couch.id} first={empty} onCouch={moviesOnCouch} actions={actions} toast={toast} onCancel={onCancel} onAdded={() => setView({ kind: 'movies' })} />
+        )}
+      </div>
     );
   } else {
     const st = stats(cs.show, cs.watched);
@@ -284,7 +324,28 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
       />
       {tabs}
       {body}
+      <Credits />
       <CouchDialog open={peopleOpen} onClose={() => setPeopleOpen(false)} user={user} couch={couch} actions={actions} toast={toast} />
     </>
+  );
+}
+
+/** On the Add screen: a TV show or a movie. */
+function AddSwitch({ what, onPick }: { what: 'show' | 'movie'; onPick: (w: 'show' | 'movie') => void }) {
+  const opt = (w: 'show' | 'movie', label: string, Icon: typeof Tv) => (
+    <button
+      type="button"
+      aria-pressed={what === w}
+      onClick={() => onPick(w)}
+      className="text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-card flex min-h-11 flex-1 items-center justify-center gap-2 rounded-md text-sm font-semibold sm:flex-none sm:px-5"
+    >
+      <Icon className="size-4" aria-hidden /> {label}
+    </button>
+  );
+  return (
+    <div role="group" aria-label="What to add" className="bg-muted flex gap-1 self-stretch rounded-lg p-1 sm:self-start">
+      {opt('show', 'TV show', Tv)}
+      {opt('movie', 'Movie', Clapperboard)}
+    </div>
   );
 }

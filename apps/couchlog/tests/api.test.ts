@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { WebMovie } from '../shared/tmdb';
 import type { WebShow } from '../shared/tvmaze';
 import type { Couch, CouchSummary, ShowSummary } from '../shared/types';
 import type { Env } from '../worker/env';
@@ -23,8 +24,12 @@ const ROBIN = { id: 'usr_robin', name: 'Robin Example', email: 'robin@example.co
 const ADMIN = { id: 'usr_admin', name: 'Admin Example', email: 'admin@example.com', groups: [], role: 'admin' };
 type Person = typeof SAM | typeof ADMIN | 'anonymous';
 
+/** Settings a test adds to the Worker's env, such as a TMDB token. */
+let extraEnv: Partial<Env> = {};
+beforeEach(() => void (extraEnv = {}));
+
 async function call(as: Person, method: string, path: string, body?: unknown, host = 'http://localhost:8787') {
-  const env = { DB: db, ASSETS: assets, WEBECKE_DEV_USER: as === 'anonymous' ? 'anonymous' : JSON.stringify(as) } as unknown as Env;
+  const env = { DB: db, ASSETS: assets, WEBECKE_DEV_USER: as === 'anonymous' ? 'anonymous' : JSON.stringify(as), ...extraEnv } as unknown as Env;
   const init: RequestInit = { method };
   if (body !== undefined) {
     init.headers = { 'content-type': 'application/json' };
@@ -552,5 +557,223 @@ describe('moving from the first Couch Log', () => {
     // Doing it twice changes nothing.
     await call(SAM, 'POST', `/api/couches/${home.id}/import`, { shows: backup });
     expect(count('select count(*) as n from watched')).toBe(5);
+  });
+});
+
+describe('movies', () => {
+  const fixture = (name: string) => readFileSync(join(import.meta.dirname, 'fixtures', name), 'utf8');
+  /** Stands in for TMDB: what each request URL answers, and every request made. */
+  function tmdb(answers: Record<string, string | number | Error | (() => Response)>) {
+    const calls: Request[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const req = new Request(input, init);
+      calls.push(req);
+      const a = answers[req.url];
+      if (a instanceof Error) throw a;
+      if (typeof a === 'function') return a();
+      if (typeof a === 'number') return new Response('nope', { status: a });
+      if (a === undefined) return new Response('not found', { status: 404 });
+      return new Response(a, { headers: { 'content-type': 'application/json' } });
+    });
+    return calls;
+  }
+  const TOKEN = 'test-token-not-real';
+  const SEARCH = 'https://api.themoviedb.org/3/search/movie?query=fight%20club&include_adult=false&language=en-US&page=1';
+  const STAR_WARS = 'https://api.themoviedb.org/3/movie/11?language=en-US';
+  const POSTER = 'https://image.tmdb.org/t/p/w185/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg';
+  const aboutSam = /sam|example\.com|usr_/i;
+  beforeEach(() => void (extraEnv = { TMDB_TOKEN: TOKEN }));
+  afterEach(() => void vi.unstubAllGlobals());
+
+  /** Sam's couch with Alex on it too, and Star Wars in the catalog. */
+  async function couchWithStarWars() {
+    tmdb({ [STAR_WARS]: fixture('tmdb-movie-11.json') });
+    const home = await homeCouch(SAM);
+    await call(SAM, 'POST', `/api/couches/${home.id}/invites`, { email: 'alex@example.com' });
+    await call(ALEX, 'GET', '/api/me');
+    const movieId: string = (await call(SAM, 'POST', '/api/web/movies/11')).body.movie.id;
+    return { id: home.id, movieId, base: `/api/couches/${home.id}/movies/${movieId}` };
+  }
+
+  it('needs a sign-in, and asks TMDB nothing without one', async () => {
+    const calls = tmdb({});
+    for (const [m, path] of [['GET', '/api/movies?q=x'], ['POST', '/api/movies'], ['GET', '/api/web/movies?q=fight'], ['POST', '/api/web/movies/11'], ['GET', '/api/movie-posters/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg']] as const) {
+      expect((await call('anonymous', m, path)).status, path).toBe(401);
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it('finds movies on TMDB by name, sending only the name and the token, and leaves out adult titles', async () => {
+    const calls = tmdb({ [SEARCH]: fixture('tmdb-search-fight-club.json') });
+    const r = await call(SAM, 'GET', '/api/web/movies?q=fight%20club');
+    expect(r.status).toBe(200);
+    expect(r.body.movies[0]).toEqual({ tmdbId: 550, title: 'Fight Club', year: 1999, poster: 'pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg', url: 'https://www.themoviedb.org/movie/550', movieId: null } satisfies WebMovie);
+    expect(r.body.movies.map((m: WebMovie) => m.title)).toEqual(['Fight Club', 'Zombie Fight Club', 'Florence Fight Club', 'Fight Club (Russian version)']);
+    expect(r.body.movies[3]).toMatchObject({ year: null, poster: null });
+    expect(calls.map((c) => c.url)).toEqual([SEARCH]);
+    expect(calls[0]!.headers.get('authorization')).toBe(`Bearer ${TOKEN}`);
+    expect([...calls[0]!.headers.entries()].flat().join(' ')).not.toMatch(aboutSam);
+
+    // Once someone has typed it in, the result points to the catalog's copy.
+    const typed = await call(ALEX, 'POST', '/api/movies', { title: 'Fight Club', year: 1999 });
+    expect((await call(SAM, 'GET', '/api/web/movies?q=fight%20club')).body.movies[0].movieId).toBe(typed.body.movie.id);
+  });
+
+  it('needs a name to look up', async () => {
+    const calls = tmdb({});
+    expect((await call(SAM, 'GET', '/api/web/movies?q=%20!!%20')).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it('says so when looking movies up is not set up, and typing one in still works', async () => {
+    extraEnv = {};
+    const calls = tmdb({});
+    for (const [m, path] of [['GET', '/api/web/movies?q=fight'], ['POST', '/api/web/movies/11']] as const) {
+      const r = await call(SAM, m, path);
+      expect(r.status).toBe(503);
+      expect(r.body.error).toContain('Type the movie in');
+    }
+    expect(calls).toEqual([]);
+    expect((await call(SAM, 'POST', '/api/movies', { title: 'Home Movie' })).status).toBe(201);
+  });
+
+  it('adds a TMDB movie in one tap, with its runtime and poster, and only once', async () => {
+    const calls = tmdb({ [STAR_WARS]: fixture('tmdb-movie-11.json') });
+    const r = await call(SAM, 'POST', '/api/web/movies/11');
+    expect(r.status).toBe(201);
+    expect(r.body).toEqual({ movie: { id: expect.stringMatching(/^star-wars-/), title: 'Star Wars', year: 1977, runtime: 121, poster: '6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg' }, created: true });
+    const again = await call(ALEX, 'POST', '/api/web/movies/11');
+    expect(again.status).toBe(200);
+    expect(again.body).toEqual({ movie: r.body.movie, created: false });
+    expect(calls).toHaveLength(1); // the second time, the catalog answered
+    expect(count('select count(*) as n from movies where tmdb_id = 11')).toBe(1);
+    expect((await call(ALEX, 'GET', '/api/movies?q=star')).body.movies).toEqual([r.body.movie]);
+  });
+
+  it('refuses a movie TMDB does not have, and odd ids without asking TMDB', async () => {
+    const calls = tmdb({});
+    expect((await call(SAM, 'POST', '/api/web/movies/12')).status).toBe(404);
+    expect(calls).toHaveLength(1);
+    for (const id of ['0', '-1', 'abc', '1e3', '1234567890']) {
+      expect((await call(SAM, 'POST', `/api/web/movies/${id}`)).status, id).toBe(404);
+    }
+    expect(calls).toHaveLength(1);
+    expect(count('select count(*) as n from movies')).toBe(0);
+  });
+
+  it('points to the existing movie instead of making a duplicate, unless the years differ', async () => {
+    const first = await call(SAM, 'POST', '/api/movies', { title: 'Little Women', year: 2019 });
+    expect(first.status).toBe(201);
+    const dup = await call(ALEX, 'POST', '/api/movies', { title: '  little women ' });
+    expect(dup.status).toBe(409);
+    expect(dup.body.existing).toEqual(first.body.movie);
+    expect((await call(ALEX, 'POST', '/api/movies', { title: 'Little Women', year: 1994 })).status).toBe(201);
+    for (const bad of [{ title: '' }, { title: 'X', year: 1700 }, { title: 'X', runtime: 5000 }, { title: 'X', poster: '../../etc/passwd' }, { title: 'X', poster: 'https://example.com/a.jpg' }]) {
+      expect((await call(SAM, 'POST', '/api/movies', bad)).status, JSON.stringify(bad)).toBe(400);
+    }
+  });
+
+  it('puts movies on a couch, where anyone on it logs each time they watch one, rewatches and all', async () => {
+    const { id, movieId, base } = await couchWithStarWars();
+    const added = await call(ALEX, 'POST', `/api/couches/${id}/movies`, { movieId });
+    expect(added.status).toBe(201);
+    expect(added.body.couch.movies).toEqual([{ movie: expect.objectContaining({ id: movieId, title: 'Star Wars' }), addedAt: expect.any(String), watches: [] }]);
+    await call(SAM, 'POST', `/api/couches/${id}/movies`, { movieId }); // adding it twice keeps one
+    expect((await couch(SAM, id)).movies).toHaveLength(1);
+
+    expect((await call(SAM, 'POST', `${base}/watches`, { on: '2025-05-04' })).status).toBe(201);
+    const second = await call(ALEX, 'POST', `${base}/watches`, { on: '2026-01-02' });
+    const watches = second.body.couch.movies[0].watches;
+    expect(watches.map((w: { on: string }) => w.on)).toEqual(['2026-01-02', '2025-05-04']); // newest first
+
+    const moved = await call(ALEX, 'PATCH', `${base}/watches/${watches[1].id}`, { on: '2026-03-01' });
+    expect(moved.body.couch.movies[0].watches.map((w: { on: string }) => w.on)).toEqual(['2026-03-01', '2026-01-02']);
+    const undone = await call(SAM, 'DELETE', `${base}/watches/${watches[0].id}`);
+    expect(undone.body.couch.movies[0].watches.map((w: { on: string }) => w.on)).toEqual(['2026-03-01']);
+    expect((await call(SAM, 'PATCH', `${base}/watches/${watches[0].id}`, { on: '2026-03-01' })).status).toBe(404);
+  });
+
+  it('refuses days that are not dates or have not happened yet, and movies not on the couch', async () => {
+    const { id, movieId, base } = await couchWithStarWars();
+    expect((await call(SAM, 'POST', `${base}/watches`, { on: '2026-01-01' })).status).toBe(404);
+    await call(SAM, 'POST', `/api/couches/${id}/movies`, { movieId });
+    const future = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+    for (const on of [future, '2026-02-30', 'yesterday', '', null, '1850-01-01']) {
+      expect((await call(SAM, 'POST', `${base}/watches`, { on })).status, String(on)).toBe(400);
+    }
+    expect((await call(SAM, 'POST', `/api/couches/${id}/movies`, { movieId: 'nope' })).status).toBe(404);
+    expect((await call(SAM, 'POST', `/api/couches/${id}/movies`, {})).status).toBe(400);
+    expect(count('select count(*) as n from movie_watches')).toBe(0);
+  });
+
+  it('keeps everyone else out of a couch\'s movies, and lets only the owner remove one', async () => {
+    const { id, movieId, base } = await couchWithStarWars();
+    await call(SAM, 'POST', `/api/couches/${id}/movies`, { movieId });
+    const watch = (await call(SAM, 'POST', `${base}/watches`, { on: '2026-01-01' })).body.couch.movies[0].watches[0];
+    for (const [method, path, body] of [
+      ['POST', `/api/couches/${id}/movies`, { movieId }],
+      ['DELETE', base],
+      ['POST', `${base}/watches`, { on: '2026-01-02' }],
+      ['PATCH', `${base}/watches/${watch.id}`, { on: '2026-01-02' }],
+      ['DELETE', `${base}/watches/${watch.id}`],
+    ] as const) {
+      expect((await call(ROBIN, method, path, body)).status, `${method} ${path}`).toBe(404);
+    }
+    expect((await call(ALEX, 'DELETE', base)).status).toBe(403);
+    expect((await couch(SAM, id)).movies[0].watches).toEqual([{ id: watch.id, on: '2026-01-01' }]);
+
+    const removed = await call(SAM, 'DELETE', base);
+    expect(removed.status).toBe(200);
+    expect(removed.body.couch.movies).toEqual([]);
+    expect(count('select count(*) as n from movie_watches')).toBe(0);
+    expect(count('select count(*) as n from movies where id = ?', movieId)).toBe(1); // the catalog stays
+  });
+
+  it('deleting a couch deletes its movies and viewings', async () => {
+    const { id, movieId, base } = await couchWithStarWars();
+    const other = (await call(SAM, 'POST', '/api/couches', { name: 'Date night' })).body.couch.id;
+    for (const c of [id, other]) await call(SAM, 'POST', `/api/couches/${c}/movies`, { movieId });
+    await call(SAM, 'POST', `${base}/watches`, { on: '2026-01-01' });
+    await call(SAM, 'POST', `/api/couches/${other}/movies/${movieId}/watches`, { on: '2026-01-01' });
+    expect((await call(SAM, 'DELETE', `/api/couches/${id}`)).status).toBe(204);
+    expect(count('select count(*) as n from couch_movies where couch_id = ?', id)).toBe(0);
+    expect(count('select count(*) as n from movie_watches where couch_id = ?', id)).toBe(0);
+    expect(count('select count(*) as n from movie_watches where couch_id = ?', other)).toBe(1);
+  });
+
+  it('serves TMDB posters from this site, sending TMDB neither the token nor anything about the person', async () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+    const calls = tmdb({ [POSTER]: () => new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } }) });
+    const r = await call(SAM, 'GET', '/api/movie-posters/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg');
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-type')).toBe('image/jpeg');
+    expect(r.headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
+    expect(r.bytes).toEqual(jpeg);
+    expect(calls.map((c) => c.url)).toEqual([POSTER]);
+    const sent = [...calls[0]!.headers.entries()].flat().join(' ');
+    expect(sent).not.toMatch(aboutSam);
+    expect(sent).not.toContain(TOKEN);
+  });
+
+  it('serves only TMDB poster images', async () => {
+    const calls = tmdb({});
+    for (const file of ['6FfCtAuVAW8XJjZ7eWeLibRLWTw.gif', 'short.jpg', '..%2F6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg', '%2e%2e%2fabcdefghij.jpg', 'abc-defghij.jpg', 'a/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg', '6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg%3Fx']) {
+      expect((await call(SAM, 'GET', `/api/movie-posters/${file}`)).status, file).toBe(404);
+    }
+    expect(calls).toEqual([]);
+    for (const answer of [() => new Response('<html>', { headers: { 'content-type': 'text/html' } }), 500, new TypeError('fetch failed')]) {
+      tmdb({ [POSTER]: answer });
+      expect((await call(SAM, 'GET', '/api/movie-posters/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg')).status).toBe(502);
+    }
+  });
+
+  it('says so when TMDB is down, busy or refuses the token', async () => {
+    for (const answer of [500, 429, 401, new TypeError('fetch failed'), () => new Response('not json', { headers: { 'content-type': 'application/json' } })]) {
+      tmdb({ [SEARCH]: answer });
+      const r = await call(SAM, 'GET', '/api/web/movies?q=fight%20club');
+      expect(r.status).toBe(502);
+      expect(r.body.error).toContain('TMDB');
+      expect(r.body.error).not.toContain(TOKEN);
+    }
   });
 });
