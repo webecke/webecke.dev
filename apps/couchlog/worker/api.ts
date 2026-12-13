@@ -52,7 +52,9 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
       if (b && !c && m === 'PUT') return await updateShow(ctx, b, await readJson(request));
     }
 
+    if (a === 'posters' && b === 'large' && c && d && !e && m === 'GET') return await poster(`${c}/${d}`, true);
     if (a === 'posters' && b && c && !d && m === 'GET') return await poster(`${b}/${c}`);
+    if (a === 'movie-posters' && b === 'large' && c && !d && m === 'GET') return await moviePoster(c, true);
     if (a === 'movie-posters' && b && !c && m === 'GET') return await moviePoster(b);
 
     if (a === 'movies' && !b) {
@@ -595,11 +597,11 @@ const SUMMARY = `select id, title, year, json_array_length(seasons) as seasonCou
 /**
  * A TVmaze poster, served from this site: only paths shaped like TVmaze's poster images,
  * so this can't be used to fetch anything else. Posters never change at an address, so
- * phones may keep them.
+ * phones may keep them. `large` is the same poster as big as TVmaze has it.
  */
-async function poster(path: string): Promise<Response> {
+async function poster(path: string, large = false): Promise<Response> {
   if (!POSTER_PATH.test(path)) return error('Not found', 404);
-  const img = await fetchPoster(path);
+  const img = await fetchPoster(path, large);
   if (!img) return error('Not found', 404);
   return new Response(img.body, { headers: { 'content-type': img.type, 'cache-control': 'private, max-age=31536000, immutable' } });
 }

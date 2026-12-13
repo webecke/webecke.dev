@@ -44,8 +44,11 @@ export interface MovieInput {
  * Worker fetches the image and serves it from this site, so phones never contact TMDB.
  */
 export const MOVIE_POSTER_BASE = 'https://image.tmdb.org/t/p/w185/';
+/** The same poster at 500 wide, for a closer look before adding a movie. */
+export const MOVIE_POSTER_LARGE_BASE = 'https://image.tmdb.org/t/p/w500/';
 export const MOVIE_POSTER_FILE = /^[A-Za-z0-9]{8,64}\.(?:jpg|jpeg|png)$/;
 export const moviePosterSrc = (file: string) => `/api/movie-posters/${file}`;
+export const largeMoviePosterSrc = (file: string) => `/api/movie-posters/large/${file}`;
 
 const clean = (s: unknown) => (typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f]/g, ' ').trim() : '');
 

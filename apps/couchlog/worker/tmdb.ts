@@ -4,7 +4,7 @@
  * about the person. The token is a secret (env.TMDB_TOKEN). Answers are cached at
  * Cloudflare's edge for an hour, posters for a year.
  */
-import { MOVIE_POSTER_BASE, type TmdbMovie } from '../shared/tmdb';
+import { MOVIE_POSTER_BASE, MOVIE_POSTER_LARGE_BASE, type TmdbMovie } from '../shared/tmdb';
 
 const API = 'https://api.themoviedb.org/3';
 
@@ -51,11 +51,11 @@ export async function tmdbMovie(token: string | undefined, id: number): Promise<
 
 const POSTER_MAX = 2_000_000;
 
-/** A poster (its file name checked by the caller), or null if TMDB has no such image. Needs no token. */
-export async function fetchMoviePoster(file: string): Promise<{ body: ArrayBuffer; type: string } | null> {
+/** A poster (its file name checked by the caller), small or large, or null if TMDB has no such image. Needs no token. */
+export async function fetchMoviePoster(file: string, large = false): Promise<{ body: ArrayBuffer; type: string } | null> {
   let res: Response;
   try {
-    res = await fetch(MOVIE_POSTER_BASE + file, {
+    res = await fetch((large ? MOVIE_POSTER_LARGE_BASE : MOVIE_POSTER_BASE) + file, {
       headers: { accept: 'image/*', 'user-agent': 'couchlog.webecke.dev' },
       signal: AbortSignal.timeout(8000),
       cf: { cacheTtl: 31_536_000, cacheEverything: true },

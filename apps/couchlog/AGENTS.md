@@ -43,6 +43,10 @@ Watch Plan to finish by a date or at a pace.
   fetching it from TVmaze once and caching it, so people's phones never contact TVmaze.
   That route only takes paths shaped like TVmaze's posters. `Poster` shows it in the
   catalog list, TVmaze's results and the show's card, or a letter tile without one.
+  In search results (the catalog, TVmaze and TMDB), tapping a poster opens it bigger
+  (`PosterZoom`), with its details, a link to its TVmaze or TMDB page and the Add
+  button, to check it's the right one. The big one is `/api/posters/large/<path>`
+  (TVmaze's full-size image) or `/api/movie-posters/large/<file>` (TMDB's 500 wide).
 - **Movies.** A couch has movies as well as shows, each with its own poster on the
   shelf. The shelf's Add tile (or, on an empty couch, the Add screen) has a TV show /
   Movie switch. Movies have their own shared catalog (`movies`), searched first like
