@@ -172,7 +172,7 @@ export function PlanCard({ cs, st, actions }: { cs: CouchShow; st: Stats; action
           return (
             <li key={b.key} className={cn('grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 border-b px-1 py-2.5 last:border-b-0', b.b < info.today && !cur && 'opacity-60')}>
               <div>
-                <b className={cn(cur && 'text-show')}>
+                <b className={cn(cur && 'text-show-ink')}>
                   {cur && '▶ '}
                   {b.label}
                 </b>

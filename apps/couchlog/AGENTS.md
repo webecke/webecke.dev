@@ -60,6 +60,10 @@ Watch Plan to finish by a date or at a pace.
   fetching it from TVmaze once and caching it, so people's phones never contact TVmaze.
   That route only takes paths shaped like TVmaze's posters. `Poster` shows it in the
   catalog list, TVmaze's results and the show's card, or a letter tile without one.
+  In search results (the catalog, TVmaze and TMDB), tapping a poster opens it bigger
+  (`PosterZoom`), with its details, a link to its TVmaze or TMDB page and the Add
+  button, to check it's the right one. The big one is `/api/posters/large/<path>`
+  (TVmaze's full-size image) or `/api/movie-posters/large/<file>` (TMDB's 500 wide).
 - **Movies.** A couch has movies as well as shows, each with its own poster on the
   shelf. The shelf's Add tile (or, on an empty couch, the Add screen) has a TV show /
   Movie switch. Movies have their own shared catalog (`movies`), searched first like
@@ -77,6 +81,12 @@ Watch Plan to finish by a date or at a pace.
   TMDB" link next to its results. Keep both.
 - **Progress** is one `watched` row per episode per couch, so two people tapping at once
   never undo each other. Plans and colors live on `couch_shows`.
+- **Show colors.** Each show on a couch has a color: one of the 11 in `PALETTE`, or any
+  `#RRGGBB` from the phone's color wheel (`src/components/ColorPicker.tsx`; it saves when
+  the wheel closes). The rules are `shared/color.ts` (tested): text on the color is white
+  or dark, whichever reads, and the show's color used as text (`text-show-ink`) is
+  nudged darker or lighter until it reads on the card, so a pale or dark pick works in
+  light and dark mode.
 - **Sync.** The open couch reloads every 15 seconds while the page is visible and when
   you come back to it. Taps show at once and save in the background.
 - **The layout** (`src/App.tsx`), the same in every theme:
@@ -108,8 +118,8 @@ Watch Plan to finish by a date or at a pace.
     - The diary shows each line's average: that day's episodes, or the movie. The math
       is `src/lib/ratings.ts` (tested). All ratings go with the show, movie, person or
       couch.
-- **Themes.** Settings (the gear in the header) picks the look: Classic (everyone's
-  default, the plum couch), Slick, Movie Night (always dark), Cozy or Retro TV. Themes
+- **Themes.** Settings (the gear in the header) picks the look: Retro TV (everyone's
+  default), Classic (the plum couch), Slick, Movie Night (always dark) or Cozy. Themes
   change only the look, never the layout. The choice is kept in this device's
   `localStorage` only, never on the server. A theme is `data-theme` on <html>; its
   rules are in `src/themes.css` (colors for light and dark, fonts, and its own touches
@@ -118,7 +128,7 @@ Watch Plan to finish by a date or at a pace.
   `.cl-tile.w`, so its `.cl-tile.w` must set the watched fill again. The list is
   `src/lib/theme.ts`; `public/theme-boot.js` applies the saved one before the first
   paint and must list the same themes (a test checks). A saved theme that no longer
-  exists (Fantasy and Anime were removed) falls back to Classic. Classic is plain
+  exists (Fantasy and Anime were removed) falls back to Retro TV. Classic is plain
   `styles.css`: never put Classic rules in `themes.css`. Give new cards the `cl-card`
   class.
 - **Moving from the first Couch Log.** "Bring over a backup" (under Add a show) takes

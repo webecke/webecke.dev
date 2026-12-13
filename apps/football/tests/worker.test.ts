@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Board } from '../shared/types';
 import { handleApi, OLD_PICKS_URL, type ApiDeps } from '../worker/api';
 import type { Env } from '../worker/env';
+import { upsertTeamStatement } from '../worker/db';
 import { parseScoreboard, parseSummary } from '../worker/espn';
 import worker from '../worker/index';
 import { syncScores } from '../worker/sync';
@@ -220,7 +221,14 @@ describe('scores from ESPN', () => {
     const games = parseScoreboard(fixture('espn-cfb-scoreboard.json'), 'ncaa');
     const pop = games.find((g) => g.espnId === '401874425')!;
     expect(pop).toMatchObject({ title: 'Pop-Tarts Bowl', state: 'pre', date: '2026-12-29T22:30:00.000Z' });
-    expect(pop.home.team).toMatchObject({ id: 'ncaa-228', name: 'Clemson', abbr: 'CLEM', logo: 'https://a.espncdn.com/i/teamlogos/ncaa/500/228.png' });
+    expect(pop.home.team).toMatchObject({
+      id: 'ncaa-228',
+      name: 'Clemson',
+      abbr: 'CLEM',
+      logo: 'https://a.espncdn.com/i/teamlogos/ncaa/500/228.png',
+      record: '8-4',
+      conference: 'ACC',
+    });
     expect(pop.home.score).toBeNull();
     // A quarterfinal still waiting on its opponent.
     expect(games.find((g) => g.espnId === '401874299')!.away.team).toBeNull();
@@ -228,10 +236,13 @@ describe('scores from ESPN', () => {
     const acc = parseSummary(fixture('espn-summary-final.json'), 'ncaa')!;
     expect(acc).toMatchObject({ espnId: '401858318', state: 'post', completed: true });
     expect([acc.away.team?.abbr, acc.away.score, acc.home.team?.abbr, acc.home.score]).toEqual(['WAKE', 34, 'MIA', 31]);
+    // A summary keeps the record and conference in other places than the scoreboard.
+    expect(acc.home.team).toMatchObject({ record: '11-2', conference: 'ACC' });
 
     const nfl = parseScoreboard(fixture('espn-nfl-scoreboard.json'), 'nfl');
     expect(nfl[0]).toMatchObject({ state: 'in' });
     expect(nfl[0].clock).toBeTruthy();
+    expect(nfl[0].home.team!.conference).toBe('');
     expect(nfl[0].home.team!.logo).toMatch(/^https:\/\/a\.espncdn\.com\/i\/teamlogos\/nfl\/500\/[a-z]+\.png$/);
   });
 
@@ -290,6 +301,34 @@ describe('scores from ESPN', () => {
     await syncScores(env.DB, async () => Response.json(board), Date.parse('2027-01-03T00:00:00Z'));
     const g = await env.DB.prepare("select * from games where id = 'cfp-sf-1'").first<Record<string, unknown>>();
     expect(g).toMatchObject({ espn_id: '401874300', name: 'Orange Bowl', status: 'scheduled' });
+  });
+
+  it('serves each team’s record and conference, and keeps records current from the scoreboard', async () => {
+    const { env, api } = setup();
+    const { body } = await api(null, 'GET', '/api/board');
+    expect(body.teams.find((t) => t.id === 'ncaa-252')).toMatchObject({ record: '10-2', conference: 'Big 12' });
+
+    // Adding a game from ESPN with no record for a team we know keeps what we know.
+    const byu = body.teams.find((t) => t.id === 'ncaa-252')!;
+    await upsertTeamStatement(env.DB, { ...byu, record: '', conference: '' }).run();
+    expect(await env.DB.prepare("select record, conference from teams where id = 'ncaa-252'").first()).toEqual({ record: '10-2', conference: 'Big 12' });
+
+    // BYU won its first-round game; the scoreboard now says 11-2. Odd or missing records change nothing.
+    const board = fixture('espn-cfb-scoreboard.json');
+    for (const e of board.events) {
+      for (const c of e.competitions[0].competitors) {
+        if (c.team.id === '252') c.records = [{ type: 'total', summary: '11-2' }];
+        if (c.team.id === '84') c.records = [{ type: 'total', summary: 'lots' }];
+        if (c.team.id === '228') delete c.records;
+      }
+    }
+    await syncScores(env.DB, async () => Response.json(board), BEFORE);
+    const rows = await env.DB.prepare("select id, record, conference from teams where id in ('ncaa-252', 'ncaa-84', 'ncaa-228') order by id").all();
+    expect(rows.results).toEqual([
+      { id: 'ncaa-228', record: '8-4', conference: 'ACC' },
+      { id: 'ncaa-252', record: '11-2', conference: 'Big 12' },
+      { id: 'ncaa-84', record: '11-2', conference: 'Big Ten' },
+    ]);
   });
 
   it('asks ESPN nothing when no games are coming up', async () => {

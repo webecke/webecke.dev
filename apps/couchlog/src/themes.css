@@ -1,7 +1,7 @@
 /*
  * Couch Log's themes, picked in Settings (src/lib/theme.ts). Every theme has the same
- * layout; a theme only changes the look. Classic needs nothing here: it is styles.css,
- * and it is what everyone gets unless they pick another. Each other theme is
+ * layout; a theme only changes the look. Retro TV is everyone's default. Classic needs
+ * nothing here: it is styles.css alone. Each other theme is
  * `data-theme` on <html>: its colors (the shared tokens, so every component follows),
  * fonts, corners, and a few touches of its own on the header, cards, buttons, shelf,
  * episode tiles and toast.
@@ -152,6 +152,7 @@
  * ====================================================================== */
 :root[data-theme="movie-night"] {
   color-scheme: dark;
+  --show-ink: var(--show-ink-dark, var(--show));
   --brand: #8e1b2c;
   --brand-foreground: #ffffff;
   --brand-accent: #f3c35b;

@@ -1,8 +1,8 @@
-// What Waddle keeps on the phone (storage.ts), and sending solves to the leader bird (sync.ts).
+// What Waddles keeps on the phone (storage.ts), and sending solves to the leader bird (sync.ts).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMPTY, MARK, PENGUIN, QUESTION } from '../shared/waddle';
 import { AWAY_MS, loadGame, loadMode, loadProgress, loadSuperPenguin, queueSolve, resetStorageForTests, saveGame, unsentSolves, type SavedGame, type SolveFacts } from '../src/games/waddle/storage';
-import { sendUnsent } from '../src/games/waddle/sync';
+import { reportFor, sendSolve, sendUnsent } from '../src/games/waddle/sync';
 
 /** The browser's localStorage or sessionStorage, in memory. */
 class MemoryStorage {
@@ -94,10 +94,13 @@ describe('the round you’re partway through', () => {
     expect(loadGame('level:3', 5, NOW)).toBeNull();
   });
 
-  it('counts as sent unless its solve is still queued', () => {
+  it('counts as sent unless its own solve is still queued', () => {
     saveGame('level:1', round({ done: true }), NOW);
     expect(loadGame('level:1', 5, NOW)!.posted).toBe(true);
-    queueSolve('level:1', facts());
+    // Another solve of the same level waiting doesn't make this one unsent.
+    queueSolve('level:1', facts({ seconds: 5, superPenguin: true }));
+    expect(loadGame('level:1', 5, NOW)!.posted).toBe(true);
+    queueSolve('level:1', facts({ seconds: 12, lives: 2 }));
     expect(loadGame('level:1', 5, NOW)!.posted).toBe(false);
   });
 });
@@ -169,6 +172,58 @@ describe('moving over from Floes, the game’s old name', () => {
     });
     expect(loadMode()).toBe('lives');
     expect(loadProgress()).toEqual({ level: 1, best: {} });
+  });
+});
+
+describe('playing a level again before its solve has gone', () => {
+  const waiting = () => unsentSolves().map((u) => u.facts);
+
+  it('keeps the faster time', () => {
+    queueSolve('level:1', facts({ seconds: 40 }));
+    queueSolve('level:1', facts({ seconds: 90 }));
+    expect(waiting()).toEqual([facts({ seconds: 40 })]);
+    queueSolve('level:1', facts({ seconds: 25, lives: 1 }));
+    expect(waiting()).toEqual([facts({ seconds: 25, lives: 1 })]);
+  });
+
+  it('keeps a timed run over a Relaxed or hinted one', () => {
+    queueSolve('level:1', facts({ seconds: 40 }));
+    queueSolve('level:1', facts({ seconds: 10, mode: 'relaxed' }));
+    queueSolve('level:1', facts({ seconds: 10, hinted: true }));
+    expect(waiting()).toEqual([facts({ seconds: 40 })]);
+  });
+
+  it('keeps the fastest with and without super penguin, as the leader bird does', () => {
+    queueSolve('level:1', facts({ seconds: 40 }));
+    queueSolve('level:1', facts({ seconds: 20, superPenguin: true }));
+    queueSolve('level:1', facts({ seconds: 30, superPenguin: true }));
+    expect(waiting()).toEqual([facts({ seconds: 40 }), facts({ seconds: 20, superPenguin: true })]);
+  });
+
+  it('keeps the latest solve when none gets a time, for furthest', () => {
+    queueSolve('level:1', facts({ seconds: 40, mode: 'relaxed' }));
+    queueSolve('level:1', facts({ seconds: 50, hinted: true }));
+    expect(waiting()).toEqual([facts({ seconds: 50, hinted: true })]);
+  });
+
+  it('reads a solve queued before a level could hold two', () => {
+    localStorage.setItem(`${PREFIX}unsent:level:1`, JSON.stringify(facts({ seconds: 40 })));
+    queueSolve('level:1', facts({ seconds: 20, superPenguin: true }));
+    expect(waiting()).toEqual([facts({ seconds: 40 }), facts({ seconds: 20, superPenguin: true })]);
+  });
+
+  it('sends both, and sending the latest one doesn’t take the other off the queue', async () => {
+    queueSolve('level:1', facts({ seconds: 40 }));
+    queueSolve('level:1', facts({ seconds: 20, superPenguin: true }));
+    // The round's own page sends its solve first...
+    server([200]);
+    await sendSolve(reportFor('level:1', facts({ seconds: 20, superPenguin: true })));
+    expect(waiting()).toEqual([facts({ seconds: 40 })]);
+    // ...and the other goes with the rest.
+    const sent = server([200]);
+    expect(await sendUnsent()).toEqual({ sent: 1, signedOut: false });
+    expect(sent).toEqual([reportFor('level:1', facts({ seconds: 40 }))]);
+    expect(waiting()).toEqual([]);
   });
 });
 

@@ -1,5 +1,5 @@
 /**
- * Waddle: the rules and the puzzle maker. No React, so the tests can run it directly.
+ * Waddles: the rules and the puzzle maker. No React, so the tests can run it directly.
  *
  * A puzzle is a size × size grid split into `size` colored ice floes (regions). The
  * player puts one penguin in every row, every column and every floe, and no two

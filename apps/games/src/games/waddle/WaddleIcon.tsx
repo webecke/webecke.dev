@@ -1,4 +1,4 @@
-/** Waddle on the games list: a little board in the sea with a penguin on it. */
+/** Waddles on the games list: a little board in the sea with a penguin on it. */
 import { cn } from '@webecke/ui';
 import { Penguin } from './Penguin';
 import { slab } from './slab';

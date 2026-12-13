@@ -1,7 +1,7 @@
 /** Settings: for now, the app's theme. The choice stays on this device. */
 import { Dialog } from '@webecke/ui';
 import { Check } from 'lucide-react';
-import { THEMES, type ThemeId } from '../lib/theme';
+import { DEFAULT_THEME, THEMES, type ThemeId } from '../lib/theme';
 
 export function SettingsDialog({ open, onClose, theme, onTheme }: { open: boolean; onClose: () => void; theme: ThemeId; onTheme: (id: ThemeId) => void }) {
   return (
@@ -37,7 +37,7 @@ export function SettingsDialog({ open, onClose, theme, onTheme }: { open: boolea
                   <span className="min-w-0 flex-1">
                     <span className="block font-bold">
                       {t.name}
-                      {t.id === 'classic' && <span className="text-muted-foreground font-normal"> (default)</span>}
+                      {t.id === DEFAULT_THEME && <span className="text-muted-foreground font-normal"> (default)</span>}
                     </span>
                     <span className="text-muted-foreground block text-sm">{t.blurb}</span>
                   </span>

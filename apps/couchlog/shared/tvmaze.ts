@@ -54,9 +54,12 @@ export const TVMAZE_URL = 'https://www.tvmaze.com';
  * people's phones never contact TVmaze.
  */
 export const POSTER_BASE = 'https://static.tvmaze.com/uploads/images/medium_portrait/';
+/** The same poster, as big as TVmaze has it (same path), for a closer look before adding a show. */
+export const POSTER_LARGE_BASE = 'https://static.tvmaze.com/uploads/images/original_untouched/';
 export const POSTER_PATH = /^\d{1,6}\/\d{1,12}\.(?:jpg|jpeg|png)$/;
 /** Where the page loads a poster from. */
 export const posterSrc = (poster: string) => `/api/posters/${poster}`;
+export const largePosterSrc = (poster: string) => `/api/posters/large/${poster}`;
 
 /** A TVmaze show's poster path, or null if it has none (or it's somewhere unexpected). */
 export function posterOf(show: Pick<TvmazeShow, 'image'>): string | null {

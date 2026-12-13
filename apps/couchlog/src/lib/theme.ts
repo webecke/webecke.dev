@@ -1,13 +1,21 @@
 /**
- * The look people pick in Settings. Classic, the plum couch from the first Couch Log, is
- * everyone's default; the others restyle the whole app (the layout is the same in all) through `data-theme` on <html>
- * (the rules are in src/themes.css). The choice is kept on this device only, and
+ * The look people pick in Settings. Retro TV is everyone's default. Classic, the plum couch
+ * from the first Couch Log, is plain styles.css; every other theme restyles the whole app
+ * (the layout is the same in all) through `data-theme` on <html> (the rules are in
+ * src/themes.css). The choice is kept on this device only, and
  * useTheme.ts puts it on the page. This file has no DOM in it, so the tests can use it.
  *
  * public/theme-boot.js applies the saved choice before the page first paints, so keep
  * its key and names in step with these.
  */
 export const THEMES = [
+  {
+    id: 'retro-tv',
+    name: 'Retro TV',
+    blurb: 'An old TV guide: bold colors, scan lines and an on-air light.',
+    swatch: ['#fff6df', '#ffffff', '#1d3fcf', '#ffcc00'],
+    bar: '#1d3fcf',
+  },
   {
     id: 'classic',
     name: 'Classic',
@@ -38,35 +46,30 @@ export const THEMES = [
     swatch: ['#f6efe4', '#fffaf2', '#b0533a', '#9db896'],
     bar: '#a84e36',
   },
-  {
-    id: 'retro-tv',
-    name: 'Retro TV',
-    blurb: 'An old TV guide: bold colors, scan lines and an on-air light.',
-    swatch: ['#fff6df', '#ffffff', '#1d3fcf', '#ffcc00'],
-    bar: '#1d3fcf',
-  },
 ] as const;
 
 export type ThemeId = (typeof THEMES)[number]['id'];
-export const DEFAULT_THEME: ThemeId = 'classic';
+export const DEFAULT_THEME: ThemeId = 'retro-tv';
+/** The theme that is styles.css alone, with no `data-theme`. */
+export const PLAIN_THEME: ThemeId = 'classic';
 export const THEME_KEY = 'couchlog-theme';
 
 export function isTheme(v: unknown): v is ThemeId {
   return THEMES.some((t) => t.id === v);
 }
 
-/** The saved theme, or Classic when nothing (or something unknown, like a removed theme) is saved. */
+/** The saved theme, or the default when nothing (or something unknown, like a removed theme) is saved. */
 export function readTheme(storage: { getItem(key: string): string | null } | null | undefined): ThemeId {
   try {
     const v = storage?.getItem(THEME_KEY);
     return isTheme(v) ? v : DEFAULT_THEME;
   } catch {
-    // Storage can be blocked (private modes, strict settings): fall back to Classic.
+    // Storage can be blocked (private modes, strict settings): fall back to the default.
     return DEFAULT_THEME;
   }
 }
 
-/** Saves the choice. Classic is saved by removing the key, so the default stays the default. */
+/** Saves the choice. The default is saved by removing the key, so it stays the default. */
 export function saveTheme(storage: { setItem(key: string, value: string): void; removeItem(key: string): void } | null | undefined, id: ThemeId) {
   try {
     if (id === DEFAULT_THEME) storage?.removeItem(THEME_KEY);

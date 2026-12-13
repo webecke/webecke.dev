@@ -39,10 +39,40 @@ export function logoUrls(league: League, espnId: string, abbr: string): { logo: 
   return { logo: `https://a.espncdn.com/i/teamlogos/nfl/500/${a}.png`, logoDark: `https://a.espncdn.com/i/teamlogos/nfl/500-dark/${a}.png` };
 }
 
+/** ESPN's FBS conference ids (from its standings), by the short names people use. */
+export const CONFERENCES: Record<string, string> = {
+  '1': 'ACC',
+  '4': 'Big 12',
+  '5': 'Big Ten',
+  '8': 'SEC',
+  '9': 'Pac-12',
+  '12': 'CUSA',
+  '15': 'MAC',
+  '17': 'Mountain West',
+  '18': 'Independent',
+  '37': 'Sun Belt',
+  '151': 'American',
+};
+
 export const teamId = (league: League, espnId: string) => `${league}-${espnId}`;
 
-function parseTeam(raw: unknown, league: League): Team | null {
-  const t = obj(raw);
+/** A competitor's overall record ("10-2"): the scoreboard calls the list `records`, a game summary `record`. */
+function parseRecord(competitor: Record<string, unknown>): string {
+  const list = Array.isArray(competitor.records) ? competitor.records : Array.isArray(competitor.record) ? competitor.record : [];
+  const total = list.map(obj).find((r) => r.type === 'total');
+  const summary = str(total?.summary);
+  return summary && /^\d{1,2}-\d{1,2}(-\d{1,2})?$/.test(summary) ? summary : '';
+}
+
+/** A college team's conference: `conferenceId` on the scoreboard, `groups.id` in a game summary. */
+function parseConference(t: Record<string, unknown>, league: League): string {
+  if (league !== 'ncaa') return '';
+  const id = str(t.conferenceId) ?? str(obj(t.groups).id) ?? (typeof t.conferenceId === 'number' ? String(t.conferenceId) : null);
+  return (id && CONFERENCES[id]) || '';
+}
+
+function parseTeam(competitor: Record<string, unknown>, league: League): Team | null {
+  const t = obj(competitor.team);
   const espnId = str(t.id);
   if (!espnId || !/^\d{1,8}$/.test(espnId)) return null; // TBD sides have ids like "-2"
   const abbr = str(t.abbreviation) ?? '';
@@ -56,6 +86,8 @@ function parseTeam(raw: unknown, league: League): Team | null {
     abbr: abbr.slice(0, 8),
     color: color && /^[0-9a-fA-F]{6}$/.test(color) ? color.toLowerCase() : '555555',
     ...logoUrls(league, espnId, abbr),
+    record: parseRecord(competitor),
+    conference: parseConference(t, league),
   };
 }
 
@@ -64,7 +96,7 @@ function parseSide(raw: unknown, league: League, pre: boolean): EspnSide | null 
   const homeAway = c.homeAway === 'home' ? 'home' : c.homeAway === 'away' ? 'away' : null;
   if (!homeAway) return null;
   const n = Number(str(c.score) ?? (typeof c.score === 'number' ? c.score : NaN));
-  return { homeAway, team: parseTeam(c.team, league), score: pre || !Number.isFinite(n) ? null : Math.max(0, Math.round(n)) };
+  return { homeAway, team: parseTeam(c, league), score: pre || !Number.isFinite(n) ? null : Math.max(0, Math.round(n)) };
 }
 
 /** A game's name from ESPN's headline, e.g. "Valero Alamo Bowl" or "Quarterfinal at the Vrbo Fiesta Bowl". */

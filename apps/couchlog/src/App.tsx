@@ -12,6 +12,7 @@ import { Clapperboard, LoaderCircle, LogIn, Tv } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import appJson from '../app.json';
 import { code, epTitle, seasonLabel, stats, type Ep } from '../shared/progress';
+import { inkOn, normalizeColor, textOn } from '../shared/color';
 import { PALETTE, type CouchShow, type Member, type Show } from '../shared/types';
 import { AddMovie } from './components/AddMovie';
 import { AddShow } from './components/AddShow';
@@ -72,12 +73,16 @@ function Landing() {
   );
 }
 
-/** Sets the open show's color on the whole page (the header TV, buttons, tiles). */
+/** Sets the open show's color on the whole page (the header TV, buttons, tiles, titles). */
 function useShowColor(color: string | null) {
   useEffect(() => {
-    const p = PALETTE.find((x) => x.c === color) ?? PALETTE[0];
-    document.documentElement.style.setProperty('--show', p.c);
-    document.documentElement.style.setProperty('--on-show', p.on);
+    const c = normalizeColor(color) ?? PALETTE[0].c;
+    const style = document.documentElement.style;
+    style.setProperty('--show', c);
+    style.setProperty('--on-show', textOn(c));
+    // As text: against a white card, and against the lightest of the themes' dark cards.
+    style.setProperty('--show-ink-light', inkOn(c, '#FFFFFF'));
+    style.setProperty('--show-ink-dark', inkOn(c, '#2C221D'));
   }, [color]);
 }
 

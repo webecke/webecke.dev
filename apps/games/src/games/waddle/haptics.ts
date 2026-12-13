@@ -13,7 +13,7 @@
  * - Anything else (computers, older phones): nothing, quietly. iPads take the iPhone path,
  *   but have no haptics to play, so nothing happens there either.
  *
- * People turn it off on Waddle's page (`saveHaptics`); off means none of this runs.
+ * People turn it off on Waddles' page (`saveHaptics`); off means none of this runs.
  */
 import type { Feel } from '../../../shared/waddle';
 import { loadHaptics } from './storage';

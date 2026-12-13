@@ -11,6 +11,7 @@ import { Button, cn } from '@webecke/ui';
 import { ArrowLeft, Check, Play, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { shortCode, stats } from '../../shared/progress';
+import { normalizeColor } from '../../shared/color';
 import { PALETTE, type Couch } from '../../shared/types';
 import { formatDay } from './MoviesView';
 import { moviePoster, Poster, showPoster } from './Poster';
@@ -75,7 +76,7 @@ export function PosterShelf({
           <ShelfItem
             key={s.show.id}
             on={picked?.kind === 'show' && picked.id === s.show.id}
-            color={(PALETTE.find((x) => x.c === s.color) ?? PALETTE[0]).c}
+            color={normalizeColor(s.color) ?? PALETTE[0].c}
             onPick={() => onPick({ kind: 'show', id: s.show.id })}
             poster={<Poster src={showPoster(s.show.poster)} title={s.show.title} size="fill" />}
             badge={current ? 'Now' : null}
