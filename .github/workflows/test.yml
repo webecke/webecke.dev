@@ -1,7 +1,10 @@
 # Checks every pull request, and runs first in every deploy (deploy.yml calls it):
 # - test: the platform's tests and typechecks, and the app checks;
-# - build: builds and bundles every app and packages Account and the gate, without
-#   deploying. On main, the deploy uploads exactly the app bundles built here.
+# - build-app: builds and bundles each app in its own job, on its own runner, with only
+#   that app's packages installed, and uploads it as its own artifact (app-<slug>).
+#   On main, the deploy uploads exactly the app bundles built here.
+# - build: the required check. Passes only if every app built; also builds the app
+#   template and packages Account and the gate, without deploying.
 # Needs no secrets. Actions are pinned to exact commits (the comment says which tag).
 name: Test
 
@@ -36,12 +39,13 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
-  # App code runs here (npm install scripts, Vite, bundling), so this job never gets
-  # Cloudflare access. Its output, finished bundles and dist/ folders, is all the
-  # deploy job takes from the apps.
-  build:
+  # Lists the apps to build. Runs no app code: no install scripts, and the app checks
+  # only read config files.
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
+    outputs:
+      apps: ${{ steps.plan.outputs.apps }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -51,23 +55,85 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: node scripts/check-workspace.mjs
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Check apps
         run: npx tsx scripts/check-apps.ts --plan "$RUNNER_TEMP/plan.json"
-      - name: Build and bundle apps
+      - id: plan
+        run: echo "apps=$(jq -c . "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+
+  # App code runs here (npm install scripts, Vite, bundling), so these jobs never get
+  # Cloudflare access. Each app builds on a fresh runner with only its own packages
+  # installed, and uploads its own artifact. So one app's build, or a bad dependency
+  # of one app, can't change another app's bundle: the deploy takes each app's code
+  # only from that app's artifact.
+  build-app:
+    needs: plan
+    if: needs.plan.outputs.apps != '[]'
+    name: build ${{ matrix.slug }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.apps) }}
+    env:
+      SLUG: ${{ matrix.slug }}
+      BUILD: ${{ matrix.build }}
+      ASSETS: ${{ matrix.assets }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: node scripts/check-workspace.mjs
+      # Only this app's packages (and the shared packages it uses), not every app's.
+      - run: npm ci --workspace "apps/$SLUG"
+      - name: Build and bundle
         run: |
           set -euo pipefail
-          out="$RUNNER_TEMP/app-builds"
-          mkdir -p "$out"
-          date -u > "$out/built-at.txt"   # so the artifact always exists
-          jq -r '.[] | "\(.slug) \(.build) \(.assets)"' "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/apps.txt"
-          while read -r slug build assets <&3; do
-            echo "::group::Build $slug"
-            if [ "$build" = true ]; then npm run build --workspace "apps/$slug"; fi
-            npx wrangler deploy --dry-run --config "apps/$slug/wrangler.jsonc" --outdir "$out/$slug/bundle"
-            if [ "$assets" = true ]; then cp -R "apps/$slug/dist" "$out/$slug/dist"; fi
-            echo "::endgroup::"
-          done 3< "$RUNNER_TEMP/apps.txt"
+          out="$RUNNER_TEMP/app-build"
+          if [ "$BUILD" = true ]; then npm run build --workspace "apps/$SLUG"; fi
+          npx wrangler deploy --dry-run --config "apps/$SLUG/wrangler.jsonc" --outdir "$out/bundle"
+          if [ "$ASSETS" = true ]; then cp -R "apps/$SLUG/dist" "$out/dist"; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: app-${{ matrix.slug }}
+          path: ${{ runner.temp }}/app-build/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  # The required "build" check: fails unless every app built. Also builds what isn't
+  # deployed from here (the template) and packages Account and the gate.
+  build:
+    needs: [plan, build-app]
+    # Runs even when an app failed, so this check fails rather than being skipped.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Every app built
+        env:
+          PLAN: ${{ needs.plan.result }}
+          APPS: ${{ needs.build-app.result }}
+        run: |
+          echo "plan: $PLAN, app builds: $APPS"
+          # Skipped only when there are no apps.
+          if [ "$PLAN" != success ] || { [ "$APPS" != success ] && [ "$APPS" != skipped ]; }; then
+            echo "::error::An app failed to build (see the build jobs above)."; exit 1
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: node scripts/check-workspace.mjs
+      - run: npm ci
       # Not deployed (folders starting with "_" aren't apps), but every new app starts
       # from it, so it must keep building.
       - name: Build the app template
@@ -83,9 +149,3 @@ jobs:
         run: |
           npx tsx platform/gate/scripts/gen-config.ts
           npx wrangler deploy --dry-run --config platform/gate/wrangler.jsonc --outdir "$RUNNER_TEMP/gate"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: app-builds
-          path: ${{ runner.temp }}/app-builds/
-          include-hidden-files: true
-          retention-days: 7

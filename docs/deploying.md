@@ -14,10 +14,14 @@ of this. The wedding site is an app here (`apps/wedding/`).
 1. **Test and build** (`.github/workflows/test.yml`, the same checks every pull
    request gets). If anything fails, nothing deploys.
    - **test:** the app checks, typechecks and all tests.
-   - **build:** builds and bundles each app, and packages Account and the gate without
-     deploying them. This job has no Cloudflare access, because this is where app code
-     runs (install scripts, Vite, bundling). Only the finished app bundles and `dist/`
-     folders go on to the deploy.
+   - **build <slug>:** one job per app. Each builds and bundles one app on its own
+     runner, with only that app's packages installed, and uploads it as its own
+     artifact (`app-<slug>`). These jobs have no Cloudflare access, because this is
+     where app code runs (install scripts, Vite, bundling). Only the finished app
+     bundles and `dist/` folders go on to the deploy, and since no two apps share a
+     runner, one app's build can't change another's.
+   - **build:** passes only if every app built. It also packages Account and the gate
+     without deploying them, and builds the app template.
 2. **Deploy.** Holds the Cloudflare token, and only the steps that talk to Cloudflare
    get it. Nothing from the apps runs here:
    - Before installing anything, `scripts/check-workspace.mjs` checks package names and
@@ -29,7 +33,8 @@ of this. The wedding site is an app here (`apps/wedding/`).
      id into its config, looked up by the app's own database name
      (`scripts/app-databases.ts`). Apps never give an id, so none can point at another
      app's data.
-   - It uploads each app's ready-made bundle, without rebuilding it.
+   - It uploads each app's ready-made bundle, taken only from that app's own artifact,
+     without rebuilding it.
 
    Then, in order:
    1. Account's database migrations;
@@ -99,7 +104,8 @@ Without this, a direct push to `main` deploys without any checks.
 - **Require a pull request before merging**, with **0** required approvals. GitHub
   doesn't let you approve your own pull request.
 - **Require status checks to pass**: add **test** and **build**. They appear in the list
-  once they've run on a pull request.
+  once they've run on a pull request. (Leave out the per-app **build <slug>** checks:
+  **build** fails whenever one of them does, and new apps add new ones.)
 
 Then everything reaches `main`, and so production, through a pull request whose tests
 pass and whose apps, Account and gate all build.
@@ -152,5 +158,9 @@ deploy keeps a Worker's existing secrets.
 - **"expected one D1 database named …"**: creating an app's database failed, or two
   databases have that name. Check **Storage & Databases → D1** in the Cloudflare
   dashboard. Each app has one database, named `webecke-app-<slug>`.
+- **"The app artifacts don't match the apps to deploy"**: an app's build job didn't
+  upload its `app-<slug>` artifact, or something uploaded an artifact that isn't an
+  app. The diff in the log shows which. Rerun the whole workflow; if it repeats, look at
+  that app's **build <slug>** job.
 - **A custom domain error from the gate**: the hostname already has its own DNS record
   (another site on that subdomain). Pick a different slug, or remove the old record.

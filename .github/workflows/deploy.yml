@@ -17,8 +17,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The pull-request checks, plus building every app (test.yml's build job, which
-  # uploads the app bundles this deploy uses).
+  # The pull-request checks, plus building every app (test.yml's build-app jobs, which
+  # upload each app's bundle as its own artifact, app-<slug>).
   test:
     uses: ./.github/workflows/test.yml
 
@@ -63,14 +63,26 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Check apps
         run: node "$TSX" scripts/check-apps.ts --plan "$RUNNER_TEMP/plan.json"
+      # Each app's artifact lands in its own folder, app-builds/app-<slug>/, named by
+      # the artifact, so an app's code comes only from the job that built that app.
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: app-builds
+          pattern: app-*
+          merge-multiple: false
           path: ${{ runner.temp }}/app-builds
       - name: Check the build output
         run: |
-          if [ -n "$(find "$RUNNER_TEMP/app-builds" -type l)" ]; then
+          set -euo pipefail
+          builds="$RUNNER_TEMP/app-builds"
+          mkdir -p "$builds"
+          if [ -n "$(find "$builds" -type l)" ]; then
             echo "::error::The app builds contain symlinks."; exit 1
+          fi
+          # Exactly one artifact per app in the plan: none missing, none extra.
+          jq -r '.[].slug | "app-\(.)"' "$RUNNER_TEMP/plan.json" | sort > "$RUNNER_TEMP/want.txt"
+          find "$builds" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort > "$RUNNER_TEMP/got.txt"
+          if ! diff "$RUNNER_TEMP/want.txt" "$RUNNER_TEMP/got.txt"; then
+            echo "::error::The app artifacts don't match the apps to deploy."; exit 1
           fi
       # Apps name their database but never give its id (check-apps rejects one). Create
       # any that don't exist yet, then write each app's id in, looked up by its exact
@@ -110,11 +122,11 @@ jobs:
           while read -r slug migrate assets <&3; do
             echo "::group::Deploy $slug"
             rm -rf "apps/$slug/dist"
-            if [ "$assets" = true ]; then cp -R "$builds/$slug/dist" "apps/$slug/dist"; fi
+            if [ "$assets" = true ]; then cp -R "$builds/app-$slug/dist" "apps/$slug/dist"; fi
             if [ "$migrate" = true ]; then
               node "$WRANGLER" d1 migrations apply "webecke-app-$slug" --remote --config "apps/$slug/wrangler.jsonc"
             fi
-            node "$WRANGLER" deploy "$builds/$slug/bundle/index.js" --no-bundle --config "apps/$slug/wrangler.jsonc"
+            node "$WRANGLER" deploy "$builds/app-$slug/bundle/index.js" --no-bundle --config "apps/$slug/wrangler.jsonc"
             echo "::endgroup::"
           done 3< "$RUNNER_TEMP/apps.txt"
       - name: Prepare Account

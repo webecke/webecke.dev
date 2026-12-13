@@ -525,11 +525,18 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
 1. **Test and build:** `.github/workflows/test.yml`, the same checks pull requests get.
    - `test`: the app checks, typechecks, and the SDK, UI, Account, gate, scripts and
      app tests.
-   - `build` (no Cloudflare access): `npm ci`, the app checks, each app's
-     `npm run build`, then `wrangler deploy --dry-run --outdir` to bundle it; Account
-     and the gate packaged the same way, without deploying. The app template is built
-     too, though never deployed. App code (install scripts,
-     Vite, bundling) runs only here. Only the app bundles and `dist/` folders go on.
+   - `build <slug>`, one job per app (no Cloudflare access): on its own fresh runner,
+     `npm ci --workspace apps/<slug>` (only that app's packages and the shared ones it
+     uses), its `npm run build`, then `wrangler deploy --dry-run --outdir` to bundle it.
+     Each uploads its own artifact, `app-<slug>`. A `plan` job lists the apps first
+     (the app checks, with `--ignore-scripts`, so no app code runs there).
+   - `build`, the required check: fails unless every app built. It also builds the app
+     template, though it's never deployed, and packages Account and the gate the same
+     way the deploy does, without deploying.
+   - App code (install scripts, Vite, bundling) runs only in these jobs. Only the app
+     bundles and `dist/` folders go on, each app's in its own artifact. Since no two
+     apps build on the same runner, one app's build, or a bad dependency of one app,
+     can't change another app's bundle (which deploys with that app's database).
 2. **Deploy (GitHub environment `production`, which holds the secrets; `main` only).**
    Only the steps that call Cloudflare get the secrets. Actions are pinned to commits.
    - `scripts/check-workspace.mjs` runs before anything is installed. It's plain node
@@ -547,6 +554,8 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
    - Then `npm ci --ignore-scripts`, with tools called by path (`node
      node_modules/wrangler/bin/wrangler.js`), never through `npx` or `.bin`.
    - The app checks again.
+   - Downloads the `app-*` artifacts, each into its own folder named after it, and
+     checks there's exactly one per app in the plan and no symlinks.
    - App databases: any `webecke-app-<slug>` that `wrangler d1 list` doesn't have is
      created (`wrangler d1 create`), then each app's id is written into its
      `wrangler.jsonc`, found by exact name (`scripts/app-databases.ts`).
@@ -639,7 +648,9 @@ GitHub secrets (in the `production` environment, limited to `main`):
 - Each app can only reach its own storage. This is enforced by **CI, not by Cloudflare**:
   every database lives in one Cloudflare account, and an app's wrangler config could name
   any of them. The CI check (an app may only bind resources named `webecke-app-<slug>`)
-  is what stops that, and apps never get Cloudflare API tokens.
+  is what stops that, and apps never get Cloudflare API tokens. Each app is also built
+  on its own runner and deployed only from its own artifact, so one app's build can't
+  swap in code for another app (which would then run with that app's database).
 - Protect `main` (pull requests only). Once other people push code (webecke.com), changes
   to `.github/`, `platform/` and `packages/` need review from an admin, since editing the
   workflow could turn the CI check off. Hard isolation without relying on CI would mean
