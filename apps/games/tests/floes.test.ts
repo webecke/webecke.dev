@@ -12,6 +12,7 @@ import {
   isSolved,
   makePuzzle,
   seedFrom,
+  seededRandom,
   QUESTION,
   TURNS,
   holdSquare,
@@ -363,5 +364,43 @@ describe('turning the board', () => {
     for (let i = 0; i < 4; i++) q = turnPuzzle(q, 1);
     expect(q).toEqual(p);
     expect(turnSquare(6, 1, 0, 0)).toEqual([0, 5]); // a quarter turn clockwise: top left to top right
+  });
+});
+
+describe('super penguin, playing whole boards', () => {
+  // Plays boards the way the page does: a double tap on each penguin, in a shuffled
+  // order, checked in lives mode, then super penguin's marks. Every size, every turn.
+  const rand = seededRandom(1);
+  const sizes = [5, 6, 7, 8, 9];
+
+  it('marks everything each penguin rules out, never an answer, and ends solved', () => {
+    let singles = 0;
+    for (const size of sizes) {
+      for (let seed = 0; seed < 4; seed++) {
+        const base = makePuzzle(size, seedFrom(`super:${size}:${seed}`));
+        for (let turn = 0; turn < TURNS; turn++) {
+          for (const lives of [true, false]) {
+            const p = turnPuzzle(base, turn);
+            const answer = p.solution.map((col, row) => row * size + col);
+            let board = emptyBoard(size);
+            for (const cell of [...answer].sort(() => rand() - 0.5)) {
+              for (const [tap, now] of [[null, 1000], [{ cell, at: 1000 }, 1200]] as const) {
+                const before = board;
+                const next = [...before];
+                next[cell] = tapSquare(before[cell]!, tap, cell, now).square;
+                board = superMarks(p, before, lives ? checkPlacement(p, before, next).board : next);
+              }
+              expect(board[cell]).toBe(PENGUIN);
+              for (const i of ruledOut(p, cell)) expect(board[i]).toBe(MARK);
+              if (p.regions.filter((r) => r === p.regions[cell]).length === 1) singles++;
+            }
+            expect(isSolved(p, board)).toBe(true);
+            board.forEach((s, i) => expect(s).toBe(answer.includes(i) ? PENGUIN : MARK));
+          }
+        }
+      }
+    }
+    // One-square floes came up, and were handled like any other.
+    expect(singles).toBeGreaterThan(0);
   });
 });

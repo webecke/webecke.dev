@@ -94,7 +94,7 @@ export function FloesHome() {
           <span className="flex min-w-0 flex-col">
             <span className="font-medium">Super penguin</span>
             <span className="text-muted-foreground text-sm">
-              Each penguin marks × on every square it rules out. Its times go on the leader birds marked “super penguin”. Starts with your next round.
+              Each penguin marks × on every square it rules out. Stays on for every level until you turn it off. Times go on the leader birds marked “super penguin”.
             </span>
           </span>
           <input

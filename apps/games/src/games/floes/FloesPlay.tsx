@@ -8,8 +8,9 @@
  * slips off, the square gets a ×, and it costs one of three lives. Run out and the
  * level starts over. Relaxed mode has no lives; rule breaks show in red instead.
  *
- * Super penguin (a setting on Floes' page) marks × on every square a new penguin rules
- * out. A round keeps it, like its mode, until the round is over.
+ * Super penguin (a switch on Floes' page) marks × on every square a new penguin rules
+ * out. It's on for every level, rounds already started included, until it's turned off;
+ * a round it was on for at any point goes to the leader bird as a super penguin run.
  *
  * Solved rounds go to the leader bird (the leaderboard) when you're signed in, or as soon
  * as you sign in. Only 3-lives rounds without a hint get a time on it, so Hint asks
@@ -20,7 +21,7 @@ import { useUser } from '@webecke/sdk/react';
 import { Button, Container, Dialog } from '@webecke/ui';
 import { ArrowLeft, Eraser, Lightbulb, RotateCcw, Trophy, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { LIVES, MARK, PENGUIN, QUESTION, turnPuzzle, checkPlacement, clashes as findClashes, emptyBoard, feelFor, hint as findHint, isSolved, superMarks, type Square } from '../../../shared/floes';
+import { EMPTY, LIVES, MARK, PENGUIN, QUESTION, turnPuzzle, checkPlacement, clashes as findClashes, emptyBoard, feelFor, hint as findHint, isSolved, superMarks, type Square } from '../../../shared/floes';
 import type { SolveResult } from '../../../shared/leaderboard';
 import type { ApiError } from '../../api';
 import { Link, navigate } from '../../router';
@@ -49,8 +50,16 @@ export function FloesPlay({ round }: { round: Round }) {
   const puzzle = useMemo(() => turnPuzzle(puzzleFor(round), view.turn), [round, view.turn]);
   // An unfinished round keeps the mode it started in; anything else uses today's choice.
   const [mode, setMode] = useState<Mode>(saved && !saved.done ? saved.mode : loadMode());
-  const [superPenguin, setSuperPenguin] = useState(saved && !saved.done ? saved.superPenguin : loadSuperPenguin());
-  const [board, setBoard] = useState<Square[]>(saved?.board ?? emptyBoard(round.size));
+  // Super penguin follows the switch on Floes' page, on every level (one already started
+  // too), until it's turned off there.
+  const [superOn, setSuperOn] = useState(loadSuperPenguin);
+  // Whether this round is a super penguin run, for the leader bird: on at any point in it.
+  const [superPenguin, setSuperPenguin] = useState(() => (saved?.done ? saved.superPenguin : superOn || saved?.superPenguin === true));
+  const [board, setBoard] = useState<Square[]>(() => {
+    const start = saved?.board ?? emptyBoard(round.size);
+    // Turned on since this round began: the penguins already down get their ×s too.
+    return superOn && !saved?.done ? superMarks(puzzle, start.map((s) => (s === PENGUIN ? EMPTY : s)), start) : start;
+  });
   const [seconds, setSeconds] = useState(saved?.seconds ?? 0);
   const [done, setDone] = useState(saved?.done ?? false);
   const [lives, setLives] = useState(saved && !saved.done ? saved.lives : LIVES);
@@ -141,7 +150,7 @@ export function FloesPlay({ round }: { round: Round }) {
   function change(next: Square[]) {
     const before = latest.current;
     const { board: placed, wrong } = withLives ? checkPlacement(puzzle, before, next) : { board: next, wrong: [] };
-    const checked = superPenguin ? superMarks(puzzle, before, placed) : placed;
+    const checked = superOn ? superMarks(puzzle, before, placed) : placed;
     latest.current = checked;
     setBoard(checked);
     // Buzz here, while the tap is being handled: phones only allow it then.
@@ -182,7 +191,7 @@ export function FloesPlay({ round }: { round: Round }) {
   function keepPenguins(next: Square[]): Square[] {
     if (!withLives) return next;
     const kept = next.map((s, i) => (board[i] === PENGUIN ? PENGUIN : s));
-    return superPenguin ? superMarks(puzzle, next, kept) : kept;
+    return superOn ? superMarks(puzzle, next, kept) : kept;
   }
 
   function undo() {
@@ -207,7 +216,9 @@ export function FloesPlay({ round }: { round: Round }) {
   function playAgain() {
     setView(randomView(round.size));
     setMode(loadMode());
-    setSuperPenguin(loadSuperPenguin());
+    const on = loadSuperPenguin();
+    setSuperOn(on);
+    setSuperPenguin(on);
     setBoard(emptyBoard(round.size));
     setHistory([]);
     lastStep.current = null;
@@ -313,7 +324,7 @@ export function FloesPlay({ round }: { round: Round }) {
         One penguin in every row, column and color. Penguins can’t touch, not even corners. Tap for ×, tap again to
         clear it, double-tap for a penguin, hold for a ? (just a note); drag to mark lots of squares.
         {withLives && ' A wrong penguin costs a life.'}
-        {superPenguin && ' Super penguin marks the squares each penguin rules out.'}
+        {superOn && ' Super penguin marks the squares each penguin rules out.'}
       </p>
 
       <div className="w-full max-w-md pt-2">

@@ -18,8 +18,9 @@ It plays with **3 lives** by default: each penguin is checked as it's placed, a 
 one costs a life, and losing all three starts the level over. **Relaxed** mode (picked
 on Floes' page) has no lives and shows rule breaks in red instead.
 **Super penguin** (a switch on Floes' page) marks × on every square a new penguin rules
-out: its row, column, floe and the squares around it. A round keeps its mode and super
-penguin setting until it's over. Holding a square for a second puts a **?** on it: a
+out: its row, column, floe and the squares around it. It stays on for every level,
+rounds already started included, until it's turned off; a round it was on for at any
+point is a super penguin run on the leader birds. A round keeps its mode until it's over. Holding a square for a second puts a **?** on it: a
 note that means nothing to the rules.
 
 Each time a level starts fresh, its board is **turned or flipped and recolored**
