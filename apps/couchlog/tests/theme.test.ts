@@ -21,8 +21,11 @@ describe('themes', () => {
   });
 
   it('reads a saved theme, and ignores anything it does not know', () => {
-    expect(readTheme(memory({ [THEME_KEY]: 'anime' }))).toBe('anime');
+    expect(readTheme(memory({ [THEME_KEY]: 'slick' }))).toBe('slick');
     expect(readTheme(memory({ [THEME_KEY]: 'neon' }))).toBe('classic');
+    // Fantasy and Anime were removed: anyone who picked one is back on Classic.
+    expect(readTheme(memory({ [THEME_KEY]: 'fantasy' }))).toBe('classic');
+    expect(readTheme(memory({ [THEME_KEY]: 'anime' }))).toBe('classic');
   });
 
   it('falls back to Classic when storage is blocked', () => {
@@ -37,8 +40,8 @@ describe('themes', () => {
 
   it('saves a pick, and saves Classic by clearing it', () => {
     const s = memory();
-    saveTheme(s, 'fantasy');
-    expect(s.data.get(THEME_KEY)).toBe('fantasy');
+    saveTheme(s, 'slick');
+    expect(s.data.get(THEME_KEY)).toBe('slick');
     saveTheme(s, 'classic');
     expect(s.data.has(THEME_KEY)).toBe(false);
   });
@@ -55,5 +58,9 @@ describe('themes', () => {
       expect(boot).toContain(`${t.id}: '${t.bar}'`);
     }
     expect(boot).toContain(`'${THEME_KEY}'`);
+    for (const gone of ['fantasy', 'anime']) {
+      expect(css).not.toContain(`data-theme="${gone}"`);
+      expect(boot).not.toContain(`${gone}:`);
+    }
   });
 });

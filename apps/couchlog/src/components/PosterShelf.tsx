@@ -1,5 +1,5 @@
 /**
- * The Slick theme's shelf: every show the couch is watching and every movie on it, as
+ * The poster shelf across the top: every show the couch is watching and every movie on it, as
  * posters in a row that scrolls sideways, Letterboxd-style. A show's poster shows how far
  * along the couch is and what's up next; a movie's, whether it's been watched. The show
  * being watched now comes first, then shows in progress, not started and finished, then

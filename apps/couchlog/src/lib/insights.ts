@@ -1,5 +1,5 @@
 /**
- * The Slick theme's diary and stats, worked out from a couch's history (episodes marked,
+ * The home's diary and stats, worked out from a couch's history (episodes marked,
  * who marked them and when; see worker/history.ts) and its movie viewings. No DOM and no
  * network, so the tests can use it. Days are the phone's own days ("YYYY-MM-DD"); weeks
  * run Sunday to Saturday, as the Watch Plan's do.
@@ -177,10 +177,12 @@ export function computeStats(
   return { ...t, weeks, streak: { current, best } };
 }
 
-/** "12 h 30 m", "45 m", "1,204 h". */
+/** "45m", "9h 14m", "13h", "1,204h". */
 export function formatMinutes(min: number): string {
-  if (min < 60) return `${min} m`;
+  if (min < 60) return `${min}m`;
+  // Short enough for a third of a phone: minutes only while there are few hours.
+  if (min >= 600) return `${Math.round(min / 60).toLocaleString()}h`;
   const h = Math.floor(min / 60);
   const m = min % 60;
-  return h >= 100 || !m ? `${h.toLocaleString()} h` : `${h} h ${m} m`;
+  return m ? `${h}h ${m}m` : `${h}h`;
 }

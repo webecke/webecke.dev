@@ -3,7 +3,8 @@
 // Keep the key, names and bar colors in step with src/lib/theme.ts.
 (function () {
   try {
-    var bars = { slick: '#0f0f14', fantasy: '#1c2a22', anime: '#e0245e' };
+    // A theme that's gone (Fantasy and Anime were removed) leaves the page on Classic.
+    var bars = { slick: '#0f0f14' };
     var t = localStorage.getItem('couchlog-theme');
     if (!t || !bars[t]) return;
     document.documentElement.setAttribute('data-theme', t);

@@ -11,7 +11,7 @@
  * - /api/web/shows looks shows up on TVmaze, so a show can join the catalog, episode
  *   titles and all, in one tap (worker/tvmaze.ts). /api/posters serves TVmaze's posters
  *   from this site.
- * - The Slick theme's home (worker/history.ts): /api/couches/<id>/history is the couch's
+ * - The home (worker/history.ts): /api/couches/<id>/history is the couch's
  *   watch history for its diary and stats; /api/couches/<id>/ratings and
  *   /episode-ratings are each person's stars for shows, movies and episodes.
  * - Movies (worker/movies.ts): /api/movies is the movie catalog, /api/web/movies looks

@@ -26,7 +26,7 @@ export interface ShowViewProps {
   onEditShow: () => void;
   onRemove: () => void;
   plan: Parameters<typeof PlanCard>[0]['actions'];
-  /** Shown under the show's card (the Slick theme's ratings). */
+  /** Shown under the show's card (its ratings). */
   extra?: ReactNode;
 }
 

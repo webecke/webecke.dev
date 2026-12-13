@@ -43,12 +43,12 @@ Watch Plan to finish by a date or at a pace.
   fetching it from TVmaze once and caching it, so people's phones never contact TVmaze.
   That route only takes paths shaped like TVmaze's posters. `Poster` shows it in the
   catalog list, TVmaze's results and the show's card, or a letter tile without one.
-- **Movies.** A couch has movies as well as shows. The Movies pill shows up once a
-  couch has a movie; "+ Add" (or, on an empty couch, the Add screen) has a TV show /
+- **Movies.** A couch has movies as well as shows, each with its own poster on the
+  shelf. The shelf's Add tile (or, on an empty couch, the Add screen) has a TV show /
   Movie switch. Movies have their own shared catalog (`movies`), searched first like
   shows. Each time a couch watches one is a `movie_watches` row with its day, so
   rewatches count. "Watched" marks today in one tap; tapping a movie changes the day,
-  logs a rewatch or takes one back. Anyone on the couch can do that; only the owner
+  logs a rewatch or takes one back (on the movie's page, `src/components/MovieView.tsx`). Anyone on the couch can do that; only the owner
   removes a movie from it. The code is `worker/movies.ts`.
 - **Movies from TMDB.** "Look it up online" searches TMDB (`worker/tmdb.ts`), and one
   tap adds the movie, with its year, runtime and poster, keeping its `tmdb_id`. It needs
@@ -62,41 +62,42 @@ Watch Plan to finish by a date or at a pace.
   never undo each other. Plans and colors live on `couch_shows`.
 - **Sync.** The open couch reloads every 15 seconds while the page is visible and when
   you come back to it. Taps show at once and save in the background.
-- **Themes.** Settings (the gear in the header) picks the look: Classic (everyone's
-  default, the plum couch), Slick, Fantasy or Anime. The choice is kept in this
-  device's `localStorage` only, never on the server. A theme is `data-theme` on `<html>`;
-  its rules are in `src/themes.css` (colors for light and dark, fonts, and its own touches
-  on `.cl-header`, `.cl-card`, buttons, tiles and the toast). The list is
-  `src/lib/theme.ts`; `public/theme-boot.js` applies the saved one before the first
-  paint and must list the same themes (a test checks). Classic is plain `styles.css`:
-  never put Classic rules in `themes.css`. Give new cards the `cl-card` class.
-  Slick also changes the layout (chosen in `App.tsx`); the other themes keep the tabs:
-  - **Poster shelf** (`src/components/PosterShelf.tsx`) in place of the tabs: each
-    show being watched (percentage, progress bar, what's next; the current one first)
-    and every movie (to watch first, then watched, latest first), in one scrolling row.
-  - **Home** under the shelf until a poster is tapped (`src/components/SlickHome.tsx`;
+- **The layout** (`src/App.tsx`), the same in every theme:
+  - **Poster shelf** (`src/components/PosterShelf.tsx`) across the top: each show
+    being watched (percentage, progress bar, what's next; the current one first) and
+    every movie (to watch first, then watched, latest first), in one scrolling row.
+  - **Home** under the shelf until a poster is tapped (`src/components/CouchHome.tsx`;
     "← Home" goes back), with three tabs. **Stats**: episodes, movies and hours this
     week, month, year or all time, the streak of days in a row, and a 12-week chart.
     Hours use TVmaze's episode length (`shows.runtime`, filled in a few shows at a time
     by `GET /history`), else 30 minutes an episode and 110 a movie, marked "about".
     **Diary**: what was watched each day, one line per show per day ("S1 E8–E10") and
-    one per movie viewing, with who marked it and the couch's stars. **Watchlist**:
-    shows put on it (`couch_shows.queued`; Start, or marking an episode, moves one to
-    the shelf) and every unwatched movie. The math is `src/lib/insights.ts` (tested).
+    one per movie viewing, with who marked it and the stars. **Watchlist**: shows put
+    on it (`couch_shows.queued`; Start, or marking an episode, moves one to the shelf)
+    and every unwatched movie. The math is `src/lib/insights.ts` (tested).
   - **Star ratings**, each person's own, out of 5 in half stars (stored 1–10):
-    - **Episodes** (purple stars, `src/components/EpisodeRatings.tsx`): after marking
-      one episode, a card at the bottom asks for its stars; the diary's star button
-      rates that day's episodes later. Only watched episodes can be rated; unmarking
-      one drops its ratings. `episode_ratings`, `PUT /api/couches/<id>/episode-ratings`.
-    - **Shows** (gold stars, `RatingCard`) only once the couch has watched every
+    - **Episodes** (`.cl-star-ep`, the theme's `--cl-ep` color;
+      `src/components/EpisodeRatings.tsx`): after marking one episode, a card at the
+      bottom asks for its stars; the diary's star button rates that day's episodes
+      later. Only watched episodes can be rated; unmarking one drops its ratings.
+      `episode_ratings`, `PUT /api/couches/<id>/episode-ratings`.
+    - **Shows** (gold, `.cl-star`; `RatingCard`) only once the couch has watched every
       episode (the API refuses earlier, 409). Until then a show's page shows its
       episodes' average, everyone's and each person's. Movies can be rated any time.
       `ratings`, `PUT /api/couches/<id>/ratings`.
     - The diary shows each line's average: that day's episodes, or the movie. The math
       is `src/lib/ratings.ts` (tested). All ratings go with the show, movie, person or
       couch.
-  Queued shows and ratings live in the database for every theme, but only Slick shows
-  them: elsewhere a queued show is an ordinary tab.
+- **Themes.** Settings (the gear in the header) picks the look: Classic (everyone's
+  default, the plum couch) or Slick. Themes change only the look, never the layout.
+  The choice is kept in this device's `localStorage` only, never on the server. A theme
+  is `data-theme` on <html>; its rules are in `src/themes.css` (colors for light and
+  dark, fonts, and its own touches on `.cl-header`, `.cl-card`, buttons, the shelf,
+  tiles and the toast). The list is `src/lib/theme.ts`; `public/theme-boot.js` applies
+  the saved one before the first paint and must list the same themes (a test checks).
+  A saved theme that no longer exists (Fantasy and Anime were removed) falls back to
+  Classic. Classic is plain `styles.css`: never put Classic rules in `themes.css`. Give
+  new cards the `cl-card` class.
 - **Moving from the first Couch Log.** "Bring over a backup" (under Add a show) takes
   the old artifact's `shows` data and puts each show on the open couch with its progress
   and plan (`POST /api/couches/<id>/import`).
@@ -120,7 +121,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 
 | Path | What |
 | --- | --- |
-| `src/App.tsx` | The page: signed-out intro, couch bar, show tabs, and which view is open |
+| `src/App.tsx` | The page: signed-out intro, couch bar, poster shelf, and which view is open (home, a show, a movie, adding) |
 | `src/lib/useCouchLog.ts` | Loading, polling and saving the open couch |
 | `src/components/` | Show view, Watch Plan, add-a-show search, show editor, people panel |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** (the Classic theme) |
@@ -128,8 +129,8 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/index.ts` | The Worker: `webeckeApp()` hands you `user`; sets security headers |
 | `worker/api.ts` | The API under `/api/*`: couches, people, the catalog, progress, import |
 | `worker/tvmaze.ts` | Calls to TVmaze's API (cached for an hour) and its posters (cached for a year) |
-| `worker/history.ts` | The Slick home's history (every episode marked, with who and when) and star ratings for shows, movies and episodes |
-| `src/lib/insights.ts` | The Slick home's diary and stats, worked out in the browser from that history |
+| `worker/history.ts` | The home's history (every episode marked, with who and when) and star ratings for shows, movies and episodes |
+| `src/lib/insights.ts`, `src/lib/ratings.ts` | The home's diary and stats, worked out in the browser from that history, and the ratings averages |
 | `worker/movies.ts`, `worker/tmdb.ts` | Movies: the catalog, couches' movies and viewings, and calls to TMDB |
 | `shared/` | Types, limits, input checks, the progress/Watch Plan math, turning TVmaze's answers into shows (`tvmaze.ts`) and TMDB's into movies (`tmdb.ts`), used by both sides |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |

@@ -824,7 +824,7 @@ describe('movies', () => {
   });
 });
 
-describe("the Slick theme's home: watchlist, ratings and history", () => {
+describe("the home: watchlist, ratings and history", () => {
   /** Sam's couch with Alex on it, and the TVmaze stand-in that answers for Gilmore Girls. */
   async function setup() {
     const home = await homeCouch(SAM);

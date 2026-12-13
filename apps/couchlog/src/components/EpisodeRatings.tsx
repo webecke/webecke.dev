@@ -1,5 +1,5 @@
 /**
- * Episode ratings in the Slick theme. Each person gives an episode stars right after
+ * Episode ratings. Each person gives an episode stars right after
  * marking it (the prompt) or later from the diary; the show is known by its episodes'
  * average until the couch has watched every episode, when the show's own stars unlock.
  * Episode stars wear the theme's accent, the show's gold, so the two never look alike.

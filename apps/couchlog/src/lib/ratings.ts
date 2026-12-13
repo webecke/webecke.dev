@@ -1,5 +1,5 @@
 /**
- * The Slick theme's ratings math, kept apart from the page so it can be tested. Stars are
+ * The ratings math, kept apart from the page so it can be tested. Stars are
  * half stars, 1 (½) to 10 (5). A show gets its own stars only once the couch has watched
  * every episode; until then it's known by its episodes' average.
  */

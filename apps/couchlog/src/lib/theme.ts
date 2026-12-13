@@ -1,6 +1,6 @@
 /**
  * The look people pick in Settings. Classic, the plum couch from the first Couch Log, is
- * everyone's default; the others restyle the whole app through `data-theme` on <html>
+ * everyone's default; the others restyle the whole app (the layout is the same in all) through `data-theme` on <html>
  * (the rules are in src/themes.css). The choice is kept on this device only, and
  * useTheme.ts puts it on the page. This file has no DOM in it, so the tests can use it.
  *
@@ -24,20 +24,6 @@ export const THEMES = [
     swatch: ['#f6f6f8', '#ffffff', '#0f0f14', '#8b7bff'],
     bar: '#0f0f14',
   },
-  {
-    id: 'fantasy',
-    name: 'Fantasy',
-    blurb: 'Parchment, forest green and gold, like an old storybook.',
-    swatch: ['#f1e5c8', '#fbf5e6', '#24382e', '#e3b448'],
-    bar: '#1c2a22',
-  },
-  {
-    id: 'anime',
-    name: 'Anime',
-    blurb: 'Bold outlines, pop colors and speed lines.',
-    swatch: ['#fff2f8', '#ffffff', '#e0245e', '#4de1ff'],
-    bar: '#e0245e',
-  },
 ] as const;
 
 export type ThemeId = (typeof THEMES)[number]['id'];
@@ -48,7 +34,7 @@ export function isTheme(v: unknown): v is ThemeId {
   return THEMES.some((t) => t.id === v);
 }
 
-/** The saved theme, or Classic when nothing (or something unknown) is saved. */
+/** The saved theme, or Classic when nothing (or something unknown, like a removed theme) is saved. */
 export function readTheme(storage: { getItem(key: string): string | null } | null | undefined): ThemeId {
   try {
     const v = storage?.getItem(THEME_KEY);

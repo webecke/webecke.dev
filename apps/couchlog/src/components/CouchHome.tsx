@@ -1,5 +1,5 @@
 /**
- * The Slick theme's home, under the poster shelf while no poster is open: the couch's
+ * The couch's home, under the poster shelf while no poster is open: the couch's
  * Stats, its Diary (what was watched when, like Letterboxd's) and its Watchlist (shows
  * queued for later and movies not watched yet). The diary and stats come from the
  * couch's history (src/lib/useHistory.ts); the rest from the couch itself.
@@ -23,7 +23,7 @@ const TABS: { id: HomeTab; label: string }[] = [
   { id: 'watchlist', label: 'Watchlist' },
 ];
 
-export function SlickHome({
+export function CouchHome({
   couch,
   members,
   me,
@@ -155,7 +155,7 @@ function StatsPanel({ couch, history }: { couch: Couch; history: NonNullable<Ret
 function StatTile({ label, value }: { label: string; value: string }) {
   return (
     <div className="cl-card bg-card shadow-card flex min-w-0 flex-col gap-1 rounded-xl border p-3 sm:p-4">
-      <span className="font-heading truncate text-2xl leading-none font-bold tabular-nums sm:text-3xl">{value}</span>
+      <span className="font-heading text-xl leading-tight font-bold tabular-nums sm:text-3xl">{value}</span>
       <span className="text-muted-foreground text-xs font-medium">{label}</span>
     </div>
   );

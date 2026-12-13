@@ -1,5 +1,5 @@
 /**
- * What the Slick theme's home shows beyond the couch itself:
+ * What the home shows beyond the couch itself:
  *
  * - GET /api/couches/<id>/history: every episode the couch marked, who marked it and when
  *   (newest first), and each show's episode length, for the diary and the stats. Movie
