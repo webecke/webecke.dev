@@ -1,0 +1,66 @@
+{
+ "header": {
+  "id": "401858318",
+  "competitions": [
+   {
+    "id": "401858318",
+    "date": "2026-12-05T17:00Z",
+    "status": {
+     "type": {
+      "id": "3",
+      "name": "STATUS_FINAL",
+      "state": "post",
+      "completed": true,
+      "description": "Final",
+      "detail": "Final",
+      "shortDetail": "Final"
+     }
+    },
+    "competitors": [
+     {
+      "id": "2390",
+      "homeAway": "home",
+      "winner": false,
+      "score": "31",
+      "team": {
+       "id": "2390",
+       "location": "Miami",
+       "abbreviation": "MIA",
+       "displayName": "Miami Hurricanes",
+       "color": "f47423",
+       "logos": [
+        {
+         "href": "https://a.espncdn.com/i/teamlogos/ncaa/500/2390.png"
+        },
+        {
+         "href": "https://a.espncdn.com/i/teamlogos/ncaa/500-dark/2390.png"
+        }
+       ]
+      }
+     },
+     {
+      "id": "154",
+      "homeAway": "away",
+      "winner": true,
+      "score": "34",
+      "team": {
+       "id": "154",
+       "location": "Wake Forest",
+       "abbreviation": "WAKE",
+       "displayName": "Wake Forest Demon Deacons",
+       "color": "2c2a29",
+       "logos": [
+        {
+         "href": "https://a.espncdn.com/i/teamlogos/ncaa/500/154.png"
+        },
+        {
+         "href": "https://a.espncdn.com/i/teamlogos/ncaa/500-dark/154.png"
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ]
+ }
+}
