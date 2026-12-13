@@ -33,20 +33,40 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `app.json` | The app's name and who can open it |
 | `icon.svg` | The app's icon: browser tab, phone home screen, and "Your apps" |
 
-## Phones first
+## Phones first, good on desktop too
 
-Most people will open this on a phone. Build every screen for a phone first, then let it
-widen. Check it at 375px wide before calling anything done.
+Most people will open this on a phone, so build every screen for a phone first. Some
+will open it on a laptop, and a phone layout stretched across a wide screen isn't good
+enough there. Check it at 375px and at about 1280px wide before calling anything done.
+
+On a phone:
 
 - One column on phones. Use `sm:` and up to add columns or put things side by side.
 - Things people tap are at least 44px: the shared `Button` and `Input` already are.
 - Fields keep 16px text (`text-base`); anything smaller makes iOS zoom in.
-- Nothing that only works on hover. No tiny icon buttons without an `aria-label`.
 - Wide tables scroll sideways inside `Table`; don't let the page scroll sideways.
 - Use the phone's own pickers: `type="date"`, `inputMode`, `NativeSelect`.
 - Keep content clear of the notch and home bar: the template's header and page already
   pad with `env(safe-area-inset-*)`.
+
+On a desktop:
+
+- Use the room on purpose. Text and forms stay readable width (`Container`, 672px);
+  lists, boards and dashboards use `<Container wide>` (1024px, and widen the header to
+  match) with more columns from `md:` and `lg:`. No lone column of cards in a wide empty
+  page, and no text lines running the full width of the screen.
+- Everything works with a mouse and keyboard: Tab reaches every control in order with a
+  visible focus ring, Enter submits, Escape closes dialogs. The shared components do;
+  keep it when you build your own.
+- Buttons and fields don't stretch across a wide screen unless they're in a narrow
+  column or card.
+
+Both:
+
+- Nothing that only works on hover, swipe or long-press; give it a button too. No tiny
+  icon buttons without an `aria-label`.
 - Show that something is happening while it saves or loads.
+- Check light and dark mode.
 
 ## Look and feel
 

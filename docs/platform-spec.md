@@ -495,9 +495,12 @@ interface WebeckeUser {
   Folders starting with `_` aren't apps, so it's never deployed; CI builds it and
   checks it against the app rules so it can't rot. Vanilla JS is fine for tiny apps;
   the platform doesn't care about the frontend.
-- **Phones first.** Most people use these apps on a phone: every screen is designed at
-  375px wide first, with 44px tap targets, 16px field text, nothing hover-only, and
-  room for the notch (`AGENTS.md` has the list).
+- **Phones first, good on desktop too.** Most people use these apps on a phone: every
+  screen is designed at 375px wide first, with 44px tap targets, 16px field text,
+  nothing hover-only, and room for the notch. On a laptop it uses the room on purpose
+  (readable text width, more columns for lists and dashboards) and works with a mouse
+  and keyboard. Every screen is checked at 375px and about 1280px (`AGENTS.md` has the
+  list).
 - Worker name `webecke-app-<slug>`. **No** routes, no custom domain,
   `workers_dev = false`, `preview_urls = false`. Reachable only through the gate.
 - `AGENTS.md` rules (root and per app): always use `webeckeApp` / `useUser`; never read
