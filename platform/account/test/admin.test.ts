@@ -169,6 +169,15 @@ describe('admin overview', () => {
     ).text();
     expect(html).toContain('match nobody: cousins');
   });
+
+  it('shows the goat each person picked', async () => {
+    const { cookie } = await adminUser();
+    const { user: person } = await signedInUser();
+    await env.DB.prepare('update "user" set "avatar" = \'royal\' where "id" = ?').bind(person.id).run();
+    const row = (await (await call('/admin', { cookie })).text()).split(`data-person="${person.id}"`)[1]!.split('</tr>')[0];
+    expect(row).toContain('src="/avatars/royal.webp"');
+    expect(await (await call(`/admin/people/${person.id}`, { cookie })).text()).toContain('src="/avatars/royal.webp"');
+  });
 });
 
 describe('changing someone’s groups', () => {

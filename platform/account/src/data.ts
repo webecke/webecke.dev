@@ -1,5 +1,6 @@
 /** D1 access for webecke.dev's own tables (Better Auth manages its own). */
 import type { AccessSubject } from '@webecke/sdk/access';
+import { avatarOf, isAvatar, type AvatarName } from './avatars';
 
 export interface AccountUser {
   id: string;
@@ -7,6 +8,8 @@ export interface AccountUser {
   name: string;
   image: string | null;
   isAdmin: boolean;
+  /** Their goat: always one of AVATARS. */
+  avatar: AvatarName;
 }
 
 export interface Subject extends AccessSubject {
@@ -19,10 +22,17 @@ export interface Subject extends AccessSubject {
 
 export async function loadUser(db: D1Database, userId: string): Promise<AccountUser | null> {
   const row = await db
-    .prepare('select "id", "email", "name", "image", "isAdmin" from "user" where "id" = ?')
+    .prepare('select "id", "email", "name", "image", "isAdmin", "avatar" from "user" where "id" = ?')
     .bind(userId)
-    .first<{ id: string; email: string; name: string; image: string | null; isAdmin: number | null }>();
-  return row ? { ...row, isAdmin: row.isAdmin === 1 } : null;
+    .first<{ id: string; email: string; name: string; image: string | null; isAdmin: number | null; avatar: unknown }>();
+  return row ? { ...row, isAdmin: row.isAdmin === 1, avatar: avatarOf(row.id, row.avatar) } : null;
+}
+
+/** Sets someone's goat. Only names on the AVATARS list are accepted; returns whether it was saved. */
+export async function setAvatar(db: D1Database, userId: string, avatar: unknown): Promise<boolean> {
+  if (!isAvatar(avatar)) return false;
+  const { meta } = await db.prepare('update "user" set "avatar" = ? where "id" = ?').bind(avatar, userId).run();
+  return meta.changes === 1;
 }
 
 export async function loadSubject(db: D1Database, user: AccountUser): Promise<Subject> {

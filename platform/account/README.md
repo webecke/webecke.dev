@@ -4,9 +4,12 @@ Google sign-in, users, groups, and the user tokens every webecke.dev app trusts.
 The design is in [`docs/platform-spec.md`](../../docs/platform-spec.md) ("Login flow", "Account").
 
 - `src/index.ts`: the Worker (website + the gate-only `AccountRPC` entrypoint)
-- `src/app.ts`: `/authorize`, `/login`, `/logout`, `/`, JWKS, and the RPC methods
+- `src/app.ts`: `/authorize`, `/login`, `/logout`, `/`, `/picture`, JWKS, and the RPC methods
 - `src/auth.ts`: Better Auth config (Google, D1, sign-up hooks)
-- `src/data.ts`: groups, grants, and one-time tickets in D1
+- `src/data.ts`: users, groups, grants, and one-time tickets in D1
+- `src/avatars.ts`: the goats. Each person's is stored in `user.avatar`: random at
+  sign-up, switched at `/picture`. Only names on the list are ever shown or signed into
+  a pass; a missing or unknown value falls back to the old pick from their id.
 - `src/admin.tsx`, `src/admin-data.ts`: the admin page (`/admin`, admins only)
 - `src/pages.tsx`, `src/ui/`: the pages. React + [shadcn/ui](https://ui.shadcn.com)
   components rendered to HTML on the server; no JavaScript is sent to browsers.
@@ -14,7 +17,7 @@ The design is in [`docs/platform-spec.md`](../../docs/platform-spec.md) ("Login 
 - `public/`: the stylesheet (`npm run css` builds `app.css` from `src/ui/styles.css`;
   `dev` and `deploy` run it), Sherryl B Goat in `public/sherryl/` (stills, plus four
   animated poses in `animated/`), everyone's goat avatars in `public/avatars/`
-  (picked by `src/avatars.ts`), and the favicon.
+  (listed in `src/avatars.ts`), and the favicon.
 - `migrations/`: D1 schema (Better Auth's tables + ours)
 
 ## Develop
@@ -68,3 +71,5 @@ with it, and the old one must stay published until its tokens expire.
   groups and grants at `/admin`.
 - Only Better Auth's Google callback and error routes are reachable over HTTP.
 - Session and OAuth-state cookies are `__Host-account.*` over https.
+- Adding a goat: put its 192px WebP in `public/avatars/` and add its name to the end of
+  `AVATARS`. People only get it by picking it (or at random when they sign up).

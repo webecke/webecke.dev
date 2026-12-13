@@ -1,7 +1,7 @@
 /** The frame around every account.webecke.dev page, and Sherryl B Goat. */
 import { LogOut, ShieldCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { avatarPath } from '../avatars';
+import { avatarPath, type AvatarName } from '../avatars';
 import { Avatar, Button, ButtonLink, cn } from './components/ui';
 
 /** Sherryl B Goat, the webecke family mascot. Pictures are in public/sherryl/. */
@@ -38,6 +38,7 @@ export interface ShellUser {
   name: string;
   email: string;
   isAdmin: boolean;
+  avatar: AvatarName;
 }
 
 export function SignOutButton({
@@ -90,7 +91,9 @@ export function Shell({ title, user, wide, children }: { title: string; user?: S
                     <span className="hidden sm:inline">Admin</span>
                   </ButtonLink>
                 ) : null}
-                <Avatar name={user.name || user.email} src={avatarPath(user.id)} className="size-8 ring-2 ring-white/30" />
+                <a href="/picture" aria-label="Change your picture" title="Change your picture" className="rounded-full focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none">
+                  <Avatar name={user.name || user.email} src={avatarPath(user.avatar)} className="size-8 ring-2 ring-white/30" />
+                </a>
                 <SignOutButton compact label="Sign out" variant="ghost" className="h-8 px-2.5 text-white hover:bg-white/10 hover:text-white" />
               </div>
             ) : null}

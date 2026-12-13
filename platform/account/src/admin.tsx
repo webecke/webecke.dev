@@ -173,7 +173,8 @@ async function personPage(url: URL, deps: AdminDeps, me: AccountUser, id: string
 
 // ---------- actions ----------
 
-async function form(request: Request): Promise<FormData | null> {
+/** A form POST's fields, or null if it isn't a form. */
+export async function form(request: Request): Promise<FormData | null> {
   const type = request.headers.get('content-type') ?? '';
   if (!type.startsWith('application/x-www-form-urlencoded') && !type.startsWith('multipart/form-data')) return null;
   try {

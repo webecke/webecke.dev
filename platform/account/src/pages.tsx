@@ -3,10 +3,11 @@
  * No JavaScript is sent to the browser; forms are plain HTML forms. React escapes
  * every value it renders, so names and emails can't inject markup.
  */
-import { ArrowUpRight, Globe, Lock } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, Globe, Lock } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Alert, AlertDescription, Badge, ButtonLink, Card, CardDescription, CardHeader, CardTitle } from './ui/components/ui';
+import { AVATARS, avatarPath } from './avatars';
+import { Alert, AlertDescription, Avatar, Badge, Button, ButtonLink, Card, CardDescription, CardHeader, CardTitle } from './ui/components/ui';
 import { Shell, Sherryl, SignOutButton, type Pose, type ShellUser } from './ui/layout';
 
 export const SECURITY_HEADERS: Record<string, string> = {
@@ -105,13 +106,13 @@ export function signInUnavailablePage(): Response {
   );
 }
 
-export function pleaseSignInPage(): Response {
+export function pleaseSignInPage(returnPath = '/admin'): Response {
   return render(
     <MessagePage
       title="Sign in"
       pose="waving"
       heading="Please sign in"
-      actions={<ButtonLink href="/login?return=/admin">Sign in</ButtonLink>}
+      actions={<ButtonLink href={`/login?${new URLSearchParams({ return: returnPath })}`}>Sign in</ButtonLink>}
     >
       <p>Sign in and try that again.</p>
     </MessagePage>,
@@ -229,6 +230,9 @@ export function homePage(opts: { user: ShellUser; apps: HomeApp[]; groups: strin
           <div className="flex min-w-0 flex-col gap-1.5">
             <h1 className="text-2xl font-semibold tracking-tight">Hi, {first}!</h1>
             <p className="text-muted-foreground truncate text-sm">{user.email}</p>
+            <a href="/picture" className="text-primary text-sm font-medium underline-offset-4 hover:underline">
+              Change your picture
+            </a>
             {groups.length ? (
               <div className="flex flex-wrap items-center gap-1.5" data-groups={groups.join(',')}>
                 <span className="text-muted-foreground text-xs">Groups</span>
@@ -283,5 +287,58 @@ export function homePage(opts: { user: ShellUser; apps: HomeApp[]; groups: strin
     </Shell>,
     200,
     opts.headers,
+  );
+}
+
+// ---------- your picture ----------
+
+const goatLabel = (name: string) => name.slice(0, 1).toUpperCase() + name.slice(1);
+
+/** Every goat, with this person's checked. A plain form: pick one and save (POST /picture). */
+export function picturePage(opts: { user: ShellUser; saved: boolean }): Response {
+  const { user, saved } = opts;
+  return render(
+    <Shell title="Your picture" user={user}>
+      <div className="flex flex-col gap-6">
+        <div className="flex items-center gap-4">
+          <Avatar name={user.name || user.email} src={avatarPath(user.avatar)} className="size-16" />
+          <div className="flex min-w-0 flex-col gap-1">
+            <h1 className="text-2xl font-semibold tracking-tight">Your picture</h1>
+            <p className="text-muted-foreground text-sm">Pick the goat that shows next to your name here and in every webecke.dev app.</p>
+          </div>
+        </div>
+        {saved ? (
+          <Alert data-flash="ok">
+            <CheckCircle2 />
+            <AlertDescription>Saved. Apps show your new goat within a minute.</AlertDescription>
+          </Alert>
+        ) : null}
+        <form method="post" action="/picture" className="flex flex-col gap-6">
+          <fieldset>
+            <legend className="sr-only">Goats</legend>
+            <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5">
+              {AVATARS.map((name) => (
+                <label
+                  key={name}
+                  data-goat={name}
+                  className="bg-card hover:border-primary/50 has-checked:border-primary has-checked:bg-primary/10 has-focus-visible:ring-ring/50 relative flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 p-3 transition-colors has-focus-visible:ring-4"
+                >
+                  <input type="radio" name="avatar" value={name} defaultChecked={name === user.avatar} required className="peer sr-only" />
+                  <CheckCircle2 aria-hidden="true" className="bg-primary text-primary-foreground absolute top-1.5 right-1.5 hidden size-6 rounded-full peer-checked:block" />
+                  <img src={avatarPath(name)} alt="" width={192} height={192} className="aspect-square w-full rounded-full object-cover" />
+                  <span className="text-muted-foreground peer-checked:text-foreground text-sm font-medium">{goatLabel(name)}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <div className="flex flex-wrap gap-2">
+            <Button>Save</Button>
+            <ButtonLink href="/" variant="outline">
+              Back to your apps
+            </ButtonLink>
+          </div>
+        </form>
+      </div>
+    </Shell>,
   );
 }
