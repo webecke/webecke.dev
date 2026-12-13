@@ -107,7 +107,7 @@ export function LeaderboardPage({ board }: { board: string }) {
         <p className="text-muted-foreground text-sm">
           {tab === 'furthest'
             ? 'The highest level each person has beaten. A tie goes to whoever got there first.'
-            : 'Best times with 3 lives and no hints. A tie goes to whoever set it first.'}
+            : 'Best times in 3-lives mode without a hint, however many lives were lost. A tie goes to whoever set it first.'}
         </p>
       </div>
       {tab !== 'furthest' && <RunsSwitch runs={runs} onChange={setRuns} />}
@@ -235,8 +235,8 @@ function BoardList({ board, withoutSuper }: { board: string; withoutSuper: boole
           {board === 'furthest'
             ? 'Nobody’s beaten a level yet.'
             : withoutSuper
-              ? 'Nobody’s on this one yet. Solve it with 3 lives, no hints and no super penguin to be first.'
-              : 'Nobody’s on this one yet. Solve it with 3 lives and no hints to be first.'}
+              ? 'Nobody’s on this one yet. Solve it in 3-lives mode, without a hint or super penguin, to be first.'
+              : 'Nobody’s on this one yet. Solve it in 3-lives mode without a hint to be first.'}
         </p>
       </div>
     );

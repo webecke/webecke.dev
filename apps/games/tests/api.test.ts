@@ -75,6 +75,13 @@ describe('solves', () => {
     expect((await solve(ben, 'level:1', 5, { hinted: true })).body).toMatchObject({ counted: false, best: 50 });
   });
 
+  it('counts a 3-lives round however many lives were lost', async () => {
+    const { solve } = setup();
+    expect((await solve(ann, 'level:2', 40, { lives: 1 })).body).toMatchObject({ counted: true, rank: 1 });
+    expect((await solve(ben, 'level:2', 30, { lives: 2 })).body).toMatchObject({ counted: true, rank: 1 });
+    expect((await solve(cat, 'daily:2026-12-13', 50, { lives: 1 })).body).toMatchObject({ counted: true, rank: 1 });
+  });
+
   it('counts super penguin solves, kept apart from runs without it', async () => {
     const { solve, raw } = setup();
     expect((await solve(ann, 'level:4', 10, { superPenguin: true })).body).toEqual({ counted: true, solved: 4, best: 10, rank: 1 });

@@ -24,7 +24,7 @@ penguin setting until it's over.
 Floes has **leaderboards**, called **leader birds** on the page, for anyone signed in:
 fastest on each level, fastest on each day's puzzle, and the highest level each person
 has beaten. Floes' page shows the furthest one; each round's shows under the game. Only
-3-lives rounds without a hint get a time (Hint warns first); every solved level counts
+3-lives rounds without a hint get a time, however many lives were lost (Hint warns first); every solved level counts
 toward furthest. Super penguin times count too, kept apart: a time board shows every
 run, with super penguin times marked, or only runs without it. Times come from the
 phone's clock.

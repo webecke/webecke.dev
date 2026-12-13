@@ -2,8 +2,9 @@
  * Floes' leaderboards: what the page sends and gets back, and the checks both sides use.
  *
  * Boards: "furthest" (highest level solved), "level:<n>" and "daily:<yyyy-mm-dd>"
- * (fastest times). Only 3-lives rounds without a hint go on the time boards; every solve
- * of a level counts toward "furthest". Times come from the phone's clock.
+ * (fastest times). Only 3-lives rounds without a hint go on the time boards, however many
+ * lives were lost along the way; every solve of a level counts toward "furthest". Times
+ * come from the phone's clock.
  *
  * Super penguin times count, kept apart: a time board shows every run (each person's
  * fastest, with or without super penguin) or only runs without it (`?without=super`).
