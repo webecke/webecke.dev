@@ -127,6 +127,7 @@ describe('couches and the people on them', () => {
       ['DELETE', ''],
       ['POST', '/invites', { email: 'robin@example.com' }],
       ['DELETE', `/members/${SAM.id}`],
+      ['POST', '/members', { userId: ROBIN.id }],
       ['POST', '/shows', { showId, color: '#EF5B6E' }],
       ['PATCH', `/shows/${showId}`, { color: '#1FA59A' }],
       ['DELETE', `/shows/${showId}`],
@@ -169,6 +170,51 @@ describe('couches and the people on them', () => {
     expect((await call(SAM, 'DELETE', `/api/couches/${home.id}/members/${SAM.id}`)).status).toBe(400);
     expect((await call(ALEX, 'DELETE', `/api/couches/${home.id}/members/${encodeURIComponent(ALEX.id)}`)).status).toBe(204);
     expect((await call(ALEX, 'GET', `/api/couches/${home.id}`)).status).toBe(404);
+  });
+
+  it('lets the owner add someone found with the people search, by their id, at once', async () => {
+    const home = await homeCouch(SAM);
+    await call(ALEX, 'GET', '/api/me'); // Alex has their own couch already
+    const r = await call(SAM, 'POST', `/api/couches/${home.id}/members`, { userId: ALEX.id });
+    expect(r.status).toBe(201);
+    // No name yet: the page shows the SDK's, and the couch's copy fills in when they come by.
+    expect(r.body.couch.members).toEqual([
+      { userId: SAM.id, name: 'Sam Example', picture: null, role: 'owner' },
+      { userId: ALEX.id, name: '', picture: null, role: 'member' },
+    ]);
+    expect((await couch(ALEX, home.id)).name).toBe("Sam's couch");
+    const alex = await call(ALEX, 'GET', '/api/me');
+    expect(alex.body.couches.map((c: CouchSummary) => [c.name, c.role]).sort()).toEqual([
+      ["Alex's couch", 'owner'],
+      ["Sam's couch", 'member'],
+    ]);
+    expect((await couch(SAM, home.id)).members.map((m) => m.name)).toEqual(['Sam Example', 'Alex Example']);
+
+    // Adding them again changes nothing.
+    const again = await call(SAM, 'POST', `/api/couches/${home.id}/members`, { userId: ALEX.id });
+    expect(again.status).toBe(200);
+    expect(again.body.couch.members).toHaveLength(2);
+    expect(count('select count(*) as n from couch_members where couch_id = ?', home.id)).toBe(2);
+  });
+
+  it('refuses adding people by id except by the owner, and odd ids', async () => {
+    const home = await homeCouch(SAM);
+    await call(SAM, 'POST', `/api/couches/${home.id}/members`, { userId: ALEX.id });
+    const asMember = await call(ALEX, 'POST', `/api/couches/${home.id}/members`, { userId: ROBIN.id });
+    expect(asMember.status).toBe(403);
+    expect((await call(SAM, 'POST', `/api/couches/${home.id}/members`, { userId: SAM.id })).status).toBe(400);
+    for (const userId of ['', ' ', 'a b', 'x'.repeat(101), 'usr_\u0000x', 42, null, ['usr_robin']]) {
+      expect((await call(SAM, 'POST', `/api/couches/${home.id}/members`, { userId })).status, JSON.stringify(userId)).toBe(400);
+    }
+    expect((await call(SAM, 'POST', `/api/couches/${home.id}/members`, 'not json')).status).toBe(400);
+    expect((await couch(SAM, home.id)).members.map((m) => m.userId)).toEqual([SAM.id, ALEX.id]);
+
+    // Room for 20 people, counting invites.
+    for (let i = 0; i < 18; i++) expect((await call(SAM, 'POST', `/api/couches/${home.id}/members`, { userId: `usr_p${i}` })).status).toBe(201);
+    const full = await call(SAM, 'POST', `/api/couches/${home.id}/members`, { userId: ROBIN.id });
+    expect(full.status).toBe(400);
+    expect(full.body.error).toContain('up to 20');
+    expect((await call(SAM, 'POST', `/api/couches/${home.id}/invites`, { email: 'robin@example.com' })).status).toBe(400);
   });
 
   it('lets the owner remove someone and take back an invite', async () => {

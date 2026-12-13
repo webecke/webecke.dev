@@ -77,6 +77,7 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
       if (!c && m === 'DELETE') return await deleteCouch(ctx, b, role);
       if (c === 'invites' && !d && m === 'POST') return await invite(ctx, b, role, await readJson(request));
       if (c === 'invites' && d && !e && m === 'DELETE') return await uninvite(ctx, b, role, d);
+      if (c === 'members' && !d && m === 'POST') return await addMember(ctx, b, role, await readJson(request));
       if (c === 'members' && d && !e && m === 'DELETE') return await removeMember(ctx, b, role, d);
       if (c === 'import' && !d && m === 'POST') return await importOld(ctx, b, await readJson(request));
       if (c === 'shows' && !d && m === 'POST') return await addToCouch(ctx, b, await readJson(request));
@@ -295,17 +296,46 @@ async function deleteCouch({ db }: Ctx, couchId: string, role: Role): Promise<Re
   return noContent();
 }
 
+async function roomFor(db: D1Database, couchId: string): Promise<boolean> {
+  const counts = await db
+    .prepare('select (select count(*) from couch_members where couch_id = ?) + (select count(*) from couch_invites where couch_id = ?) as n')
+    .bind(couchId, couchId)
+    .first<{ n: number }>();
+  return (counts?.n ?? 0) < LIMITS.peoplePerCouch;
+}
+
+/** A webecke.dev account id, as the SDK's people search gives it. */
+const PERSON_ID = /^[\x21-\x7e]{1,100}$/;
+
+/**
+ * The owner adds someone they found with the SDK's people search (`usePeopleSearch`), by
+ * their account id. They're on the couch at once. Their name and picture come from the
+ * SDK on the page; the copy here is filled in the next time they open Couch Log.
+ */
+async function addMember(ctx: Ctx, couchId: string, role: Role, body: unknown): Promise<Response> {
+  const { db, user } = ctx;
+  if (role !== 'owner') return error('Only the couch owner can add people.', 403);
+  const userId = isObj(body) ? body.userId : undefined;
+  if (typeof userId !== 'string' || !PERSON_ID.test(userId)) return error('Pick someone to add.');
+  if (userId === user.id) return error("You're already on this couch.");
+  const already = await db.prepare('select 1 from couch_members where couch_id = ? and user_id = ?').bind(couchId, userId).first();
+  if (!already) {
+    if (!(await roomFor(db, couchId))) return error(`A couch can have up to ${LIMITS.peoplePerCouch} people.`);
+    await db
+      .prepare(`insert or ignore into couch_members (couch_id, user_id, name, picture, role, joined_at) values (?, ?, '', null, 'member', ?)`)
+      .bind(couchId, userId, now())
+      .run();
+  }
+  return json({ couch: await loadCouch(ctx, couchId, role) }, already ? 200 : 201);
+}
+
 async function invite(ctx: Ctx, couchId: string, role: Role, body: unknown): Promise<Response> {
   const { db, user } = ctx;
   if (role !== 'owner') return error('Only the couch owner can add people.', 403);
   const email = normalizeEmail(isObj(body) ? body.email : undefined);
   if (!email.ok) return error(email.error);
   if (email.value === user.email.toLowerCase()) return error("You're already on this couch.");
-  const counts = await db
-    .prepare('select (select count(*) from couch_members where couch_id = ?) + (select count(*) from couch_invites where couch_id = ?) as n')
-    .bind(couchId, couchId)
-    .first<{ n: number }>();
-  if ((counts?.n ?? 0) >= LIMITS.peoplePerCouch) return error(`A couch can have up to ${LIMITS.peoplePerCouch} people.`);
+  if (!(await roomFor(db, couchId))) return error(`A couch can have up to ${LIMITS.peoplePerCouch} people.`);
   await db
     .prepare('insert or ignore into couch_invites (couch_id, email, invited_by, created_at) values (?, ?, ?, ?)')
     .bind(couchId, email.value, user.id, now())
