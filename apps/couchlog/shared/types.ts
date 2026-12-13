@@ -17,16 +17,8 @@ export const LIMITS = {
   history: 20_000,
 } as const;
 
-/** Show colors. `on` is the text color that reads on it. */
-export const PALETTE = [
-  { c: '#EF5B6E', on: '#FFFFFF' },
-  { c: '#1FA59A', on: '#FFFFFF' },
-  { c: '#4C7BEA', on: '#FFFFFF' },
-  { c: '#9B5DE5', on: '#FFFFFF' },
-  { c: '#F2A922', on: '#2A1F3D' },
-  { c: '#6DBB4A', on: '#1F2A15' },
-] as const;
-export const COLORS: readonly string[] = PALETTE.map((p) => p.c);
+/** Show colors: the palette to pick from, or any #RRGGBB (shared/color.ts). */
+export { PALETTE } from './color';
 
 /** A season in the catalog. A label marks a special (e.g. "A Year in the Life"). */
 export interface Season {

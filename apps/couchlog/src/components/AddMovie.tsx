@@ -2,14 +2,15 @@
  * Adding a movie to the couch: search the catalog everyone shares first. If it isn't
  * there, look it up on TMDB and add it in one tap, or type in its name and year.
  */
-import { Alert, AlertDescription, Button, Input, Label } from '@webecke/ui';
+import { Alert, AlertDescription, Button, cn, Input, Label } from '@webecke/ui';
 import { Check, ExternalLink, Globe, LoaderCircle, Plus, Search } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { formatRuntime, TMDB_URL, type WebMovie } from '../../shared/tmdb';
 import { LIMITS, type Movie } from '../../shared/types';
 import { api, ApiError } from '../api';
 import type { Actions } from '../lib/useCouchLog';
-import { moviePoster, Poster } from './Poster';
+import { largeMoviePoster, moviePoster } from './Poster';
+import { PosterZoom } from './PosterZoom';
 
 export function AddMovie({
   first,
@@ -160,23 +161,53 @@ export function AddMovie({
   );
 }
 
-function MovieRow(p: { title: string; poster: string | null; detail: string; done: boolean; busy: boolean; disabled: boolean; label: string; onAdd: () => void }) {
+function MovieRow(p: {
+  title: string;
+  poster: string | null;
+  detail: string;
+  done: boolean;
+  busy: boolean;
+  disabled: boolean;
+  label: string;
+  onAdd: () => void;
+  /** Its page on TMDB, for a result found there. */
+  link?: string;
+}) {
+  // The row's button, also under the big poster (full width there, closing it first).
+  const button = (big: boolean, close?: () => void) =>
+    p.done ? (
+      <span className={cn('text-muted-foreground flex items-center gap-1 px-2 text-sm', big && 'min-h-11 justify-center')}>
+        <Check className="size-4" /> On this couch
+      </span>
+    ) : (
+      <Button
+        variant={big ? 'default' : 'outline'}
+        className={cn(big && 'w-full')}
+        onClick={() => {
+          close?.();
+          p.onAdd();
+        }}
+        disabled={p.disabled}
+        aria-label={p.label}
+      >
+        {p.busy ? <LoaderCircle className="animate-spin" /> : <Plus />} Add
+      </Button>
+    );
   return (
     <li className="flex items-center gap-3 rounded-lg border p-2">
-      <Poster src={moviePoster(p.poster)} title={p.title} />
+      <PosterZoom
+        src={moviePoster(p.poster)}
+        large={largeMoviePoster(p.poster)}
+        title={p.title}
+        detail={p.detail}
+        link={p.link ? { href: p.link, label: 'See it on TMDB' } : undefined}
+        action={(close) => button(true, close)}
+      />
       <div className="min-w-0 flex-1">
         <p className="line-clamp-2 font-semibold break-words">{p.title}</p>
         <p className="text-muted-foreground text-sm tabular-nums">{p.detail || ' '}</p>
       </div>
-      {p.done ? (
-        <span className="text-muted-foreground flex items-center gap-1 px-2 text-sm">
-          <Check className="size-4" /> On this couch
-        </span>
-      ) : (
-        <Button variant="outline" onClick={p.onAdd} disabled={p.disabled} aria-label={p.label}>
-          {p.busy ? <LoaderCircle className="animate-spin" /> : <Plus />} Add
-        </Button>
-      )}
+      {button(false)}
     </li>
   );
 }
@@ -223,6 +254,7 @@ function WebMovies({ query, busy, onCouch, onPick }: { query: string; busy: numb
               disabled={busy !== null}
               label={`Add ${m.title}${m.year ? ` (${m.year})` : ''}`}
               onAdd={() => onPick(m)}
+              link={m.url}
             />
           ))}
         </ul>

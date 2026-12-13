@@ -3,15 +3,16 @@
  * already, episode titles and all). If it isn't there, look it up on TVmaze and add it in
  * one tap, or type it in.
  */
-import { Alert, AlertDescription, Button, Input, Label, Textarea } from '@webecke/ui';
+import { Alert, AlertDescription, Button, cn, Input, Label, Textarea } from '@webecke/ui';
 import { Check, Globe, LoaderCircle, Plus, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { WebShow } from '../../shared/tvmaze';
 import { PALETTE, type ShowSummary } from '../../shared/types';
 import { api } from '../api';
 import type { Actions } from '../lib/useCouchLog';
-import { Poster, showPoster } from './Poster';
-import { ColorPicker } from './ShowView';
+import { largeShowPoster, showPoster } from './Poster';
+import { ColorPicker } from './ColorPicker';
+import { PosterZoom } from './PosterZoom';
 import { ShowEditor } from './ShowEditor';
 import { WebResults } from './WebResults';
 
@@ -136,24 +137,35 @@ export function AddShow({
             <ul className="flex flex-col gap-2">
               {results.map((s) => {
                 const here = onCouch.has(s.id);
+                const detail = [s.year, `${s.seasonCount} season${s.seasonCount === 1 ? '' : 's'}`, `${s.episodeCount} episodes`].filter(Boolean).join(' · ');
+                // The row's button, also under the big poster (full width there, closing it first).
+                const button = (big: boolean, close?: () => void) =>
+                  here ? (
+                    <span className={cn('text-muted-foreground flex items-center gap-1 px-2 text-sm', big && 'min-h-11 justify-center')}>
+                      <Check className="size-4" /> On this couch
+                    </span>
+                  ) : (
+                    <Button
+                      variant={big ? 'default' : 'outline'}
+                      className={cn(big && 'w-full')}
+                      onClick={() => {
+                        close?.();
+                        add(s);
+                      }}
+                      disabled={adding !== null}
+                      aria-label={`Add ${s.title}${s.year ? ` (${s.year})` : ''}`}
+                    >
+                      {adding === s.id ? <LoaderCircle className="animate-spin" /> : <Plus />} Add
+                    </Button>
+                  );
                 return (
                   <li key={s.id} className="flex items-center gap-3 rounded-lg border p-2">
-                    <Poster src={showPoster(s.poster)} title={s.title} />
+                    <PosterZoom src={showPoster(s.poster)} large={largeShowPoster(s.poster)} title={s.title} detail={detail} action={(close) => button(true, close)} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold">{s.title}</p>
-                      <p className="text-muted-foreground text-sm tabular-nums">
-                        {[s.year, `${s.seasonCount} season${s.seasonCount === 1 ? '' : 's'}`, `${s.episodeCount} episodes`].filter(Boolean).join(' · ')}
-                      </p>
+                      <p className="text-muted-foreground text-sm tabular-nums">{detail}</p>
                     </div>
-                    {here ? (
-                      <span className="text-muted-foreground flex items-center gap-1 px-2 text-sm">
-                        <Check className="size-4" /> On this couch
-                      </span>
-                    ) : (
-                      <Button variant="outline" onClick={() => add(s)} disabled={adding !== null} aria-label={`Add ${s.title}${s.year ? ` (${s.year})` : ''}`}>
-                        {adding === s.id ? <LoaderCircle className="animate-spin" /> : <Plus />} Add
-                      </Button>
-                    )}
+                    {button(false)}
                   </li>
                 );
               })}

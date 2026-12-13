@@ -318,6 +318,10 @@ describe('episodes', () => {
     expect((await call(SAM, 'PATCH', base, { plan: { ...plan, from: 157 } })).status).toBe(400);
     expect((await call(SAM, 'PATCH', base, { plan: { ...plan, mode: 'end', end: '2026-01-01' } })).status).toBe(400);
     expect((await call(SAM, 'PATCH', base, { color: 'red' })).status).toBe(400);
+    // Any color from the wheel, kept in capitals.
+    expect((await call(SAM, 'PATCH', base, { color: '#3a7b5c' })).status).toBe(200);
+    expect((await couch(SAM, home)).shows[0]!.color).toBe('#3A7B5C');
+    expect((await call(SAM, 'PATCH', base, { color: '#fff' })).status).toBe(400);
     expect((await call(SAM, 'PATCH', base, { plan: null })).status).toBe(200);
     expect((await couch(SAM, home)).shows[0]!.plan).toBeNull();
   });
@@ -419,6 +423,7 @@ describe('shows from TVmaze', () => {
   const SEARCH = 'https://api.tvmaze.com/search/shows?q=gravity%20falls';
   const SHOW = 'https://api.tvmaze.com/shows/396?embed=episodes';
   const POSTER = 'https://static.tvmaze.com/uploads/images/medium_portrait/2/6140.jpg';
+  const LARGE_POSTER = 'https://static.tvmaze.com/uploads/images/original_untouched/2/6140.jpg';
   afterEach(() => void vi.unstubAllGlobals());
   /** Takes the seeded Gravity Falls out, as if no one had added it. */
   const emptyCatalog = () => raw.prepare("delete from shows where title_key = 'gravityfalls'").run();
@@ -527,6 +532,20 @@ describe('shows from TVmaze', () => {
     expect([...calls[0]!.headers.entries()].flat().join(' ')).not.toMatch(/sam|example\.com|usr_/i);
   });
 
+  it('serves the large poster too, for a closer look before adding a show', async () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9]);
+    const calls = tvmaze({ [LARGE_POSTER]: () => new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } }) });
+    const r = await call(SAM, 'GET', '/api/posters/large/2/6140.jpg');
+    expect(r.status).toBe(200);
+    expect(r.bytes).toEqual(jpeg);
+    expect(calls.map((c) => c.url)).toEqual([LARGE_POSTER]);
+    expect((await call('anonymous', 'GET', '/api/posters/large/2/6140.jpg')).status).toBe(401);
+    for (const path of ['large/2/6140.gif', 'large/6140.jpg', 'large/x/6140.jpg', 'large/2/6140.jpg/x', 'large/..%2F2/6140.jpg', 'big/2/6140.jpg', 'large/large/2/6140.jpg']) {
+      expect((await call(SAM, 'GET', `/api/posters/${path}`)).status, path).toBe(404);
+    }
+    expect(calls.length).toBe(1);
+  });
+
   it('serves only TVmaze poster images, to signed-in people', async () => {
     const calls = tvmaze({});
     expect((await call('anonymous', 'GET', '/api/posters/2/6140.jpg')).status).toBe(401);
@@ -627,6 +646,7 @@ describe('movies', () => {
   const SEARCH = 'https://api.themoviedb.org/3/search/movie?query=fight%20club&include_adult=false&language=en-US&page=1';
   const STAR_WARS = 'https://api.themoviedb.org/3/movie/11?language=en-US';
   const POSTER = 'https://image.tmdb.org/t/p/w185/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg';
+  const LARGE_POSTER = 'https://image.tmdb.org/t/p/w500/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg';
   const aboutSam = /sam|example\.com|usr_/i;
   beforeEach(() => void (extraEnv = { TMDB_TOKEN: TOKEN }));
   afterEach(() => void vi.unstubAllGlobals());
@@ -799,6 +819,20 @@ describe('movies', () => {
     const sent = [...calls[0]!.headers.entries()].flat().join(' ');
     expect(sent).not.toMatch(aboutSam);
     expect(sent).not.toContain(TOKEN);
+  });
+
+  it('serves the large TMDB poster too, without the token', async () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9]);
+    const calls = tmdb({ [LARGE_POSTER]: () => new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } }) });
+    const r = await call(SAM, 'GET', '/api/movie-posters/large/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg');
+    expect(r.status).toBe(200);
+    expect(r.bytes).toEqual(jpeg);
+    expect(calls.map((c) => c.url)).toEqual([LARGE_POSTER]);
+    expect([...calls[0]!.headers.entries()].flat().join(' ')).not.toContain(TOKEN);
+    for (const file of ['large/short.jpg', 'large/6FfCtAuVAW8XJjZ7eWeLibRLWTw.gif', 'large/a/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg', 'big/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg']) {
+      expect((await call(SAM, 'GET', `/api/movie-posters/${file}`)).status, file).toBe(404);
+    }
+    expect(calls.length).toBe(1);
   });
 
   it('serves only TMDB poster images', async () => {
