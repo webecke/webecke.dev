@@ -11,9 +11,9 @@ import { fillServiceWorker } from './sw/fill';
  * from them, so the app opens with no signal (see sw/sw.js). Only for builds: in dev
  * there's no service worker, and the page doesn't register one.
  */
-export function beepServiceWorker(source = readFileSync(new URL('./sw/sw.js', import.meta.url), 'utf8')): Plugin {
+export function vroomServiceWorker(source = readFileSync(new URL('./sw/sw.js', import.meta.url), 'utf8')): Plugin {
   return {
-    name: 'beep-service-worker',
+    name: 'vroom-service-worker',
     apply: 'build',
     generateBundle: {
       order: 'post',
@@ -37,7 +37,7 @@ export function beepServiceWorker(source = readFileSync(new URL('./sw/sw.js', im
 
 export default defineConfig({
   // webeckeIcons(): the tab icon, home-screen icon and manifest, all from icon.svg.
-  plugins: [react(), tailwindcss(), webeckeIcons(), beepServiceWorker()],
+  plugins: [react(), tailwindcss(), webeckeIcons(), vroomServiceWorker()],
   server: {
     // `npm run dev` runs this app's Worker on :8787 next to Vite. The page calls its own
     // origin and Vite passes these on, so the Worker sees same-site requests.

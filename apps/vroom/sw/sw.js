@@ -1,5 +1,5 @@
 /*
- * Beep's service worker: it keeps this build's own files (the page, its scripts and
+ * Vroom's service worker: it keeps this build's own files (the page, its scripts and
  * styles, the icons) so the app opens with no signal. Then the page saves fill-ups to
  * its outbox and sends them when it can (shared/outbox.ts).
  *
@@ -17,7 +17,7 @@
  */
 const VERSION = __VERSION__;
 const FILES = __FILES__;
-const CACHE = `beep-${VERSION}`;
+const CACHE = `vroom-${VERSION}`;
 const SHELL = '/';
 const NAVIGATION_TIMEOUT_MS = 5000;
 
@@ -41,7 +41,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      for (const name of await caches.keys()) if (name.startsWith('beep-') && name !== CACHE) await caches.delete(name);
+      for (const name of await caches.keys()) if (name.startsWith('vroom-') && name !== CACHE) await caches.delete(name);
       await self.clients.claim();
     })(),
   );

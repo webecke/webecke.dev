@@ -7,7 +7,7 @@ import { Alert, AlertDescription, Button } from '@webecke/ui';
 import { CircleAlert, CloudOff, CloudUpload, LoaderCircle } from 'lucide-react';
 import { SERVICE_LABELS } from '../../shared/validate';
 import type { OutboxItem } from '../../shared/outbox';
-import type { Beep } from '../lib/useBeep';
+import type { Vroom } from '../lib/useVroom';
 import { day } from '../lib/format';
 
 const entries = (n: number) => (n === 1 ? '1 entry' : `${n} entries`);
@@ -17,8 +17,8 @@ function describe(item: OutboxItem, carName: (id: string) => string): string {
   return `${what} for ${carName(item.body.carId)}, ${day(item.body.at)}`;
 }
 
-export function Status({ beep, onEdit }: { beep: Beep; onEdit: (item: OutboxItem) => void }) {
-  const { connection, waiting, refused, heldForOthers, syncing, data } = beep;
+export function Status({ vroom, onEdit }: { vroom: Vroom; onEdit: (item: OutboxItem) => void }) {
+  const { connection, waiting, refused, heldForOthers, syncing, data } = vroom;
   const carName = (id: string) => data?.cars.find((c) => c.id === id)?.name ?? 'a car';
   return (
     <div className="flex flex-col gap-2 empty:hidden" aria-live="polite">
@@ -65,7 +65,7 @@ export function Status({ beep, onEdit }: { beep: Beep; onEdit: (item: OutboxItem
                   Fix it
                 </Button>
               )}
-              <Button size="sm" variant="ghost" onClick={() => beep.discard(item.id)}>
+              <Button size="sm" variant="ghost" onClick={() => vroom.discard(item.id)}>
                 Throw it away
               </Button>
             </div>

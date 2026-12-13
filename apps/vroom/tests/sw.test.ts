@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { fillServiceWorker } from '../sw/fill';
 
 const SOURCE = readFileSync(join(import.meta.dirname, '..', 'sw', 'sw.js'), 'utf8');
-const ORIGIN = 'https://beep.webecke.dev';
+const ORIGIN = 'https://vroom.webecke.dev';
 const FILES = ['/', '/assets/index-abc.js', '/assets/index-abc.css', '/icons/icon-192.png'];
 
 type Handler = (event: any) => void;
@@ -74,8 +74,8 @@ describe('the service worker', () => {
   });
 
   it('saves exactly this build’s files when it installs', () => {
-    expect([...sw.stores.keys()]).toEqual(['beep-v1']);
-    expect([...sw.stores.get('beep-v1')!.keys()]).toEqual(FILES);
+    expect([...sw.stores.keys()]).toEqual(['vroom-v1']);
+    expect([...sw.stores.get('vroom-v1')!.keys()]).toEqual(FILES);
   });
 
   it('never answers for the API or sign-in, whatever the request', async () => {
@@ -110,7 +110,7 @@ describe('the service worker', () => {
       return basic('page');
     });
     // Same caches as before: reuse the installed one.
-    sw2.stores.set('beep-v1', offline.stores.get('beep-v1')!);
+    sw2.stores.set('vroom-v1', offline.stores.get('vroom-v1')!);
     net.down = true;
     expect(await (await request(sw2.handlers, '/cars/123', { mode: 'navigate' }))!.text()).toBe('installed');
   });
@@ -128,11 +128,11 @@ describe('the service worker', () => {
 
   it('drops the files of earlier builds once a new one takes over', async () => {
     const next = load('v2', async () => basic('new'));
-    next.stores.set('beep-v1', sw.stores.get('beep-v1')!);
+    next.stores.set('vroom-v1', sw.stores.get('vroom-v1')!);
     next.stores.set('someone-elses-cache', new Map());
     await lifecycle(next.handlers, 'install');
     await lifecycle(next.handlers, 'activate');
-    expect([...next.stores.keys()].sort()).toEqual(['beep-v2', 'someone-elses-cache']);
+    expect([...next.stores.keys()].sort()).toEqual(['someone-elses-cache', 'vroom-v2']);
   });
 });
 

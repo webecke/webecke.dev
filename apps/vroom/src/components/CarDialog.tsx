@@ -4,9 +4,9 @@ import { Check, LoaderCircle, Trash2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Car } from '../../shared/types';
 import { CAR_COLORS, COLOR_NAMES, MAX_CAR_NAME } from '../../shared/validate';
-import type { Beep } from '../lib/useBeep';
+import type { Vroom } from '../lib/useVroom';
 
-export function CarDialog({ beep, car, open, onClose, onSaved, onDeleted }: { beep: Beep; car?: Car; open: boolean; onClose: () => void; onSaved?: (car: Car) => void; onDeleted?: () => void }) {
+export function CarDialog({ vroom, car, open, onClose, onSaved, onDeleted }: { vroom: Vroom; car?: Car; open: boolean; onClose: () => void; onSaved?: (car: Car) => void; onDeleted?: () => void }) {
   const [name, setName] = useState('');
   const [color, setColor] = useState<string>(CAR_COLORS[5]);
   const [busy, setBusy] = useState<'save' | 'delete' | null>(null);
@@ -27,10 +27,10 @@ export function CarDialog({ beep, car, open, onClose, onSaved, onDeleted }: { be
     setError(null);
     try {
       if (car) {
-        await beep.updateCar(car.id, { name, color });
+        await vroom.updateCar(car.id, { name, color });
         onClose();
       } else {
-        onSaved?.(await beep.addCar(name, color));
+        onSaved?.(await vroom.addCar(name, color));
       }
     } catch (err) {
       setError((err as Error).message);
@@ -44,7 +44,7 @@ export function CarDialog({ beep, car, open, onClose, onSaved, onDeleted }: { be
     setBusy('delete');
     setError(null);
     try {
-      await beep.deleteCar(car.id);
+      await vroom.deleteCar(car.id);
       onDeleted?.();
     } catch (err) {
       setError((err as Error).message);

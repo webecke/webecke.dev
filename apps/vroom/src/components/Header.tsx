@@ -1,14 +1,14 @@
-/** The bar across the top: Beep, whether there's signal, who's signed in, and Sign out. */
+/** The bar across the top: Vroom, whether there's signal, who's signed in, and Sign out. */
 import { Avatar, Button, Dialog } from '@webecke/ui';
 import { CloudOff, LogOut } from 'lucide-react';
 import { useState } from 'react';
-import type { Beep } from '../lib/useBeep';
+import type { Vroom } from '../lib/useVroom';
 import { Logo } from './Logo';
 
-export function Header({ beep, onHome }: { beep: Beep; onHome: () => void }) {
-  const { me, connection, waiting } = beep;
+export function Header({ vroom, onHome }: { vroom: Vroom; onHome: () => void }) {
+  const { me, connection, waiting } = vroom;
   const [confirm, setConfirm] = useState(false);
-  const signOut = () => (waiting.length ? setConfirm(true) : beep.logout());
+  const signOut = () => (waiting.length ? setConfirm(true) : vroom.logout());
   return (
     <header className="bg-header text-header-foreground border-header-line border-b-[3px] pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex h-14 max-w-2xl items-center gap-2 px-4 sm:px-6">
@@ -21,7 +21,7 @@ export function Header({ beep, onHome }: { beep: Beep; onHome: () => void }) {
           className="-ml-1 flex min-h-11 items-center gap-2 rounded-md px-1 text-lg font-bold focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
         >
           <Logo className="size-7" />
-          Beep
+          Vroom
         </a>
         {connection === 'offline' && (
           <span className="flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-sm font-medium">
@@ -51,7 +51,7 @@ export function Header({ beep, onHome }: { beep: Beep; onHome: () => void }) {
             <Button variant="outline" onClick={() => setConfirm(false)}>
               Stay signed in
             </Button>
-            <Button variant="destructive" onClick={beep.logout}>
+            <Button variant="destructive" onClick={vroom.logout}>
               Sign out anyway
             </Button>
           </>

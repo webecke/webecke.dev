@@ -9,7 +9,7 @@
 @source "../src";
 
 /*
- * Beep's colors: a burnt orange, like a turn signal, and a headlight yellow. White text
+ * Vroom's colors: a burnt orange, like a turn signal, and a headlight yellow. White text
  * reads on the brand color; dark text on the accent. Dark mode works itself out from
  * these. theme-color in index.html matches --brand.
  */

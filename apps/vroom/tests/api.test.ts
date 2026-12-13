@@ -2,7 +2,7 @@
 // with the migrations applied. Locally, WEBECKE_DEV_USER stands in for whoever the gate
 // would have signed in.
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { BeepData, Car, FillUpInput, ServiceInput } from '../shared/types';
+import type { VroomData, Car, FillUpInput, ServiceInput } from '../shared/types';
 import type { Env } from '../worker/env';
 import worker from '../worker/index';
 import { testDb } from './d1';
@@ -32,7 +32,7 @@ async function call(as: Person, method: string, path: string, body?: unknown, ho
 }
 
 const count = (sql: string, ...args: (string | number)[]) => (raw.prepare(sql).get(...args) as { n: number }).n;
-const data = async (as: Person): Promise<BeepData> => (await call(as, 'GET', '/api/data')).body;
+const data = async (as: Person): Promise<VroomData> => (await call(as, 'GET', '/api/data')).body;
 const uuid = () => crypto.randomUUID();
 
 async function newCar(as: Person = SAM, name = 'The Bean', color = '#2e7d32'): Promise<Car> {
@@ -71,7 +71,7 @@ describe('signing in', () => {
       expect((await call('anonymous', method, path, method === 'GET' ? undefined : {})).status).toBe(401);
     }
     // In production nothing but the gate's pass counts: no pass, no user.
-    expect((await call(SAM, 'POST', '/api/cars', { name: 'x', color: '#2e7d32' }, 'https://beep.webecke.dev')).status).toBe(401);
+    expect((await call(SAM, 'POST', '/api/cars', { name: 'x', color: '#2e7d32' }, 'https://vroom.webecke.dev')).status).toBe(401);
     expect(count('select count(*) as n from cars')).toBe(0);
   });
 
@@ -124,7 +124,7 @@ describe('cars', () => {
     expect((await call(ALEX, 'DELETE', `/api/cars/${car.id}`)).status).toBe(403);
     expect((await call(ROBIN, 'DELETE', `/api/cars/${car.id}`)).status).toBe(404);
     expect((await call(SAM, 'DELETE', `/api/cars/${car.id}`)).status).toBe(204);
-    for (const t of ['cars', 'car_members', 'fillups', 'services']) expect(count(`select count(*) as n from ${t}`), t).toBe(0);
+    for (const t of ['cars', 'car_members', 'fillups', 'services', 'car_reminders']) expect(count(`select count(*) as n from ${t}`), t).toBe(0);
     // The station stays with the person who named it.
     expect((await data(SAM)).stations.map((s) => s.name)).toEqual(['Costco Orem']);
     expect((await data(ALEX)).stations).toEqual([]);
@@ -307,6 +307,42 @@ describe('gas stations', () => {
       expect((await call(SAM, 'PUT', `/api/fillups/${uuid()}`, fill(car.id, { station: station as never }))).status).toBe(400);
     }
     expect(count('select count(*) as n from stations')).toBe(0);
+  });
+});
+
+describe('reminders', () => {
+  const custom = { oil: { everyMiles: 10_000, everyMonths: null }, rotation: { everyMiles: 5000, everyMonths: 6 }, tires: { everyMiles: null, everyMonths: null } };
+
+  it('starts every car on the default intervals', async () => {
+    const car = await newCar();
+    expect(car.reminders).toEqual({ oil: { everyMiles: 7500, everyMonths: 12 }, rotation: { everyMiles: 6000, everyMonths: 6 }, tires: { everyMiles: 50_000, everyMonths: 72 } });
+  });
+
+  it('lets anyone on the car change them, for everyone on it', async () => {
+    const car = await newCar();
+    await call(SAM, 'POST', `/api/cars/${car.id}/members`, { userId: ALEX.id });
+    const r = await call(ALEX, 'PUT', `/api/cars/${car.id}/reminders`, custom);
+    expect(r.status).toBe(200);
+    expect(r.body.car.reminders).toEqual(custom);
+    expect((await data(SAM)).cars[0]!.reminders).toEqual(custom);
+    // Changing them again replaces them.
+    expect((await call(SAM, 'PUT', `/api/cars/${car.id}/reminders`, { ...custom, oil: { everyMiles: 5000, everyMonths: 6 } })).body.car.reminders.oil).toEqual({ everyMiles: 5000, everyMonths: 6 });
+    expect(count('select count(*) as n from car_reminders')).toBe(3);
+  });
+
+  it('keeps them to the people on the car, and refuses ones that don’t make sense', async () => {
+    const car = await newCar();
+    expect((await call(ROBIN, 'PUT', `/api/cars/${car.id}/reminders`, custom)).status).toBe(404);
+    expect((await call(SAM, 'PUT', `/api/cars/${car.id}/reminders`, { ...custom, oil: { everyMiles: -5, everyMonths: 6 } })).status).toBe(400);
+    expect((await call(SAM, 'PUT', `/api/cars/${car.id}/reminders`, { oil: custom.oil })).status).toBe(400);
+    expect(count('select count(*) as n from car_reminders')).toBe(0);
+  });
+
+  it('go with the car when it’s deleted', async () => {
+    const car = await newCar();
+    await call(SAM, 'PUT', `/api/cars/${car.id}/reminders`, custom);
+    await call(SAM, 'DELETE', `/api/cars/${car.id}`);
+    expect(count('select count(*) as n from car_reminders')).toBe(0);
   });
 });
 

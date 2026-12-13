@@ -18,7 +18,8 @@ import {
   type OutboxItem,
   type WhoAmI,
 } from '../shared/outbox';
-import type { BeepData, FillUpInput } from '../shared/types';
+import { DEFAULT_REMINDERS } from '../shared/reminders';
+import type { VroomData, FillUpInput } from '../shared/types';
 
 function memory(): KV & { map: Map<string, string> } {
   const map = new Map<string, string>();
@@ -162,7 +163,7 @@ describe('sending: only as the person who saved it', () => {
 });
 
 describe('who was signed in last, and their data', () => {
-  const data: BeepData = { cars: [], stations: [] };
+  const data: VroomData = { cars: [], stations: [] };
   const sam = { id: SAM.id, name: 'Sam', picture: null };
 
   it('remembers the person and their data for opening offline', () => {
@@ -172,6 +173,13 @@ describe('who was signed in last, and their data', () => {
     expect(lastUser(kv)).toEqual(sam);
     expect(savedData(kv, SAM.id)).toEqual(data);
     expect(savedData(kv, ALEX.id)).toBeNull();
+  });
+
+  it('fills in default reminders for data saved before cars had them', () => {
+    const kv = memory();
+    const old = { cars: [{ id: CAR, name: 'Bean', color: '#2e7d32', role: 'owner', members: [], fillups: [], services: [] }], stations: [] };
+    kv.setItem(`vroom:data:v1:${SAM.id}`, JSON.stringify(old));
+    expect(savedData(kv, SAM.id)!.cars[0]!.reminders).toEqual(DEFAULT_REMINDERS);
   });
 
   it('drops the last person’s data when someone else signs in, but not their outbox', () => {
@@ -197,7 +205,7 @@ describe('who was signed in last, and their data', () => {
 });
 
 describe('showing waiting entries', () => {
-  const base: BeepData = {
+  const base: VroomData = {
     cars: [
       {
         id: CAR,
@@ -207,6 +215,7 @@ describe('showing waiting entries', () => {
         members: [],
         fillups: [{ id: 'old', carId: CAR, at: '2026-11-01T00:00:00.000Z', odometer: 40_000, gallons: 10, costCents: 3000, stationId: null, addedBy: ALEX.id }],
         services: [],
+        reminders: DEFAULT_REMINDERS,
       },
     ],
     stations: [],

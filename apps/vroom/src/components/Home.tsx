@@ -2,11 +2,12 @@
 import { Button } from '@webecke/ui';
 import { ChevronRight, Plus, Users } from 'lucide-react';
 import { averageMpg, lastOdometer } from '../../shared/stats';
-import type { BeepData } from '../../shared/types';
+import type { VroomData } from '../../shared/types';
 import { day, mi, mpg } from '../lib/format';
 import { CarBadge } from './CarIcon';
+import { ReminderBadges } from './Reminders';
 
-export function Home({ data, offline, onOpen, onAdd }: { data: BeepData; offline: boolean; onOpen: (carId: string) => void; onAdd: () => void }) {
+export function Home({ data, offline, onOpen, onAdd }: { data: VroomData; offline: boolean; onOpen: (carId: string) => void; onAdd: () => void }) {
   return (
     <div className="flex flex-col gap-4">
       <h2 className="text-2xl font-bold">Your cars</h2>
@@ -14,7 +15,7 @@ export function Home({ data, offline, onOpen, onAdd }: { data: BeepData; offline
         <div className="bg-card shadow-card flex flex-col items-center gap-3 rounded-xl border px-6 py-10 text-center">
           <CarBadge color="var(--brand)" className="size-16" />
           <p className="text-lg font-semibold">No cars yet</p>
-          <p className="text-muted-foreground">Add your car, then log fill-ups at the pump. Beep works out your mileage and remembers your gas stations.</p>
+          <p className="text-muted-foreground">Add your car, then log fill-ups at the pump. Vroom works out your mileage and remembers your gas stations.</p>
         </div>
       ) : (
         <ul className="flex flex-col gap-2">
@@ -38,6 +39,7 @@ export function Home({ data, offline, onOpen, onAdd }: { data: BeepData; offline
                     <p className="text-muted-foreground text-sm">
                       {[odo !== null ? mi(odo) : null, avg !== null ? mpg(avg) : null, last ? `filled ${day(last.at)}` : 'no fill-ups yet'].filter(Boolean).join(' · ')}
                     </p>
+                    <ReminderBadges car={car} />
                   </div>
                   <ChevronRight className="text-muted-foreground size-5 shrink-0" aria-hidden />
                 </button>

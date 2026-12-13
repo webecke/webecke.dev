@@ -6,14 +6,14 @@ import { lastOdometer } from '../../shared/stats';
 import type { Car, ServiceInput, ServiceKind } from '../../shared/types';
 import { MAX_NOTES, SERVICE_KINDS, SERVICE_LABELS, parseDollars } from '../../shared/validate';
 import { fromDateInput, mi, parseNumber, toDateInput } from '../lib/format';
-import type { Beep } from '../lib/useBeep';
+import type { Vroom } from '../lib/useVroom';
 
 export interface ServiceDraft {
   id: string;
   body: ServiceInput;
 }
 
-export function ServiceDialog({ beep, car, draft, open, onClose, onSaved }: { beep: Beep; car: Car; draft: ServiceDraft | null; open: boolean; onClose: () => void; onSaved: (message: string) => void }) {
+export function ServiceDialog({ vroom, car, draft, preset, open, onClose, onSaved }: { vroom: Vroom; car: Car; draft: ServiceDraft | null; preset?: ServiceKind; open: boolean; onClose: () => void; onSaved: (message: string) => void }) {
   const editing = !!draft && car.services.some((s) => s.id === draft.id);
   const [kind, setKind] = useState<ServiceKind>('oil');
   const [date, setDate] = useState('');
@@ -26,7 +26,7 @@ export function ServiceDialog({ beep, car, draft, open, onClose, onSaved }: { be
   useEffect(() => {
     if (!open) return;
     const b = draft?.body;
-    setKind(b?.kind ?? 'oil');
+    setKind(b?.kind ?? preset ?? 'oil');
     setDate(toDateInput(b?.at ?? new Date().toISOString()));
     setOdometer(b?.odometer != null ? String(b.odometer) : '');
     setCost(b?.costCents != null ? (b.costCents / 100).toFixed(2) : '');
@@ -44,8 +44,8 @@ export function ServiceDialog({ beep, car, draft, open, onClose, onSaved }: { be
   function submit(e: FormEvent) {
     e.preventDefault();
     if (!ready) return;
-    beep.saveService(draft?.id ?? crypto.randomUUID(), { carId: car.id, kind, at: fromDateInput(date), odometer: odo, costCents: cents, notes: notes.trim() });
-    onSaved(beep.connection === 'online' ? `${SERVICE_LABELS[kind]} saved.` : `${SERVICE_LABELS[kind]} saved on this phone. It sends when you’re back online.`);
+    vroom.saveService(draft?.id ?? crypto.randomUUID(), { carId: car.id, kind, at: fromDateInput(date), odometer: odo, costCents: cents, notes: notes.trim() });
+    onSaved(vroom.connection === 'online' ? `${SERVICE_LABELS[kind]} saved.` : `${SERVICE_LABELS[kind]} saved on this phone. It sends when you’re back online.`);
     onClose();
   }
 
@@ -54,7 +54,7 @@ export function ServiceDialog({ beep, car, draft, open, onClose, onSaved }: { be
     setBusy(true);
     setError(null);
     try {
-      await beep.deleteEntry('service', draft.id);
+      await vroom.deleteEntry('service', draft.id);
       onSaved('Deleted.');
       onClose();
     } catch (err) {

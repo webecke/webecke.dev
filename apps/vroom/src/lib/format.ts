@@ -1,4 +1,4 @@
-/** How numbers and dates read in Beep. */
+/** How numbers and dates read in Vroom. */
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const miles = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 const one = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });

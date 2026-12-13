@@ -1,4 +1,4 @@
--- Beep: cars, the people who share them, fill-ups, gas stations and maintenance.
+-- Vroom: cars, the people who share them, fill-ups, gas stations and maintenance.
 -- People are only ever stored as user ids (the signed-in person's stable id), never
 -- names or emails: the page looks names up with the SDK's people search.
 -- Add new files for later changes (0002_….sql); the deploy applies them first.
@@ -63,3 +63,13 @@ create table services (
   updated_at text not null
 );
 create index services_car on services (car_id, at);
+
+-- How often a car's oil, tire rotations and tires are due. No row: the defaults in
+-- shared/reminders.ts. A null is "don't count this" (both null: no reminder).
+create table car_reminders (
+  car_id text not null references cars (id) on delete cascade,
+  kind text not null check (kind in ('oil', 'rotation', 'tires')),
+  every_miles integer,
+  every_months integer,
+  primary key (car_id, kind)
+);

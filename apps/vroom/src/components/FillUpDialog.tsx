@@ -2,7 +2,7 @@
  * Log a fill-up, or fix one. It saves to the phone first, so it works with no signal.
  *
  * The gas station: the phone's location (GPS works offline) picks a station you've used
- * within 150 m. Somewhere new, you name it once, and Beep knows it next time.
+ * within 150 m. Somewhere new, you name it once, and Vroom knows it next time.
  */
 import { Button, Dialog, Input, Label, NativeSelect } from '@webecke/ui';
 import { LoaderCircle, LocateFixed, MapPin, Trash2 } from 'lucide-react';
@@ -12,7 +12,7 @@ import type { Car, FillUpInput, Station } from '../../shared/types';
 import { MAX_STATION_NAME, parseDollars } from '../../shared/validate';
 import { mi, perGallon, parseNumber, toLocalInput } from '../lib/format';
 import { locate, type Here } from '../lib/location';
-import type { Beep } from '../lib/useBeep';
+import type { Vroom } from '../lib/useVroom';
 
 export interface FillUpDraft {
   id: string;
@@ -28,7 +28,7 @@ function distance(m: number): string {
   return m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1609.34).toFixed(1)} mi`;
 }
 
-export function FillUpDialog({ beep, car, stations, draft, open, onClose, onSaved }: { beep: Beep; car: Car; stations: Station[]; draft: FillUpDraft | null; open: boolean; onClose: () => void; onSaved: (message: string) => void }) {
+export function FillUpDialog({ vroom, car, stations, draft, open, onClose, onSaved }: { vroom: Vroom; car: Car; stations: Station[]; draft: FillUpDraft | null; open: boolean; onClose: () => void; onSaved: (message: string) => void }) {
   const editing = !!draft && car.fillups.some((f) => f.id === draft.id);
   const [odometer, setOdometer] = useState('');
   const [gallons, setGallons] = useState('');
@@ -94,8 +94,8 @@ export function FillUpDialog({ beep, car, stations, draft, open, onClose, onSave
     if (choice === NEW && here) station = { id: crypto.randomUUID(), name: newName.trim().slice(0, MAX_STATION_NAME), lat: here.lat, lng: here.lng };
     else if (choice !== NONE) station = known.find((s) => s.id === choice) ?? null;
     const body: FillUpInput = { carId: car.id, at: new Date(when).toISOString(), odometer: odo!, gallons: gal!, costCents: cents!, station };
-    beep.saveFillUp(draft?.id ?? crypto.randomUUID(), body);
-    onSaved(beep.connection === 'online' ? 'Fill-up saved.' : 'Fill-up saved on this phone. It sends when you’re back online.');
+    vroom.saveFillUp(draft?.id ?? crypto.randomUUID(), body);
+    onSaved(vroom.connection === 'online' ? 'Fill-up saved.' : 'Fill-up saved on this phone. It sends when you’re back online.');
     onClose();
   }
 
@@ -104,7 +104,7 @@ export function FillUpDialog({ beep, car, stations, draft, open, onClose, onSave
     setBusy(true);
     setError(null);
     try {
-      await beep.deleteEntry('fillup', draft.id);
+      await vroom.deleteEntry('fillup', draft.id);
       onSaved('Fill-up deleted.');
       onClose();
     } catch (err) {
@@ -140,7 +140,7 @@ export function FillUpDialog({ beep, car, stations, draft, open, onClose, onSave
           )}
           {(where.state === 'denied' || where.state === 'unavailable') && (
             <p className="text-muted-foreground text-sm">
-              {where.state === 'denied' ? 'Location is off for Beep, so it can’t tell which station you’re at.' : 'Couldn’t find where you are.'}{' '}
+              {where.state === 'denied' ? 'Location is off for Vroom, so it can’t tell which station you’re at.' : 'Couldn’t find where you are.'}{' '}
               <button type="button" className="text-primary min-h-11 font-semibold underline-offset-4 hover:underline" onClick={() => findMe(true)}>
                 Try again
               </button>
@@ -151,7 +151,7 @@ export function FillUpDialog({ beep, car, stations, draft, open, onClose, onSave
               <Input aria-label="New station's name" value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={MAX_STATION_NAME} placeholder="Name it: Costco on State St…" autoComplete="off" enterKeyHint="next" />
             ) : (
               <div className="flex flex-col items-start gap-2">
-                <p className="text-muted-foreground text-sm">A new station needs your location, so Beep can find it next time.</p>
+                <p className="text-muted-foreground text-sm">A new station needs your location, so Vroom can find it next time.</p>
                 {where.state !== 'locating' && (
                   <Button type="button" variant="outline" size="sm" onClick={() => findMe(false)}>
                     <LocateFixed /> Use my location

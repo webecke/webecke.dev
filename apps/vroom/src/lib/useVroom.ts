@@ -1,5 +1,5 @@
 /**
- * Beep's state on the page: who's signed in (or was, while offline), their cars, and
+ * Vroom's state on the page: who's signed in (or was, while offline), their cars, and
  * their outbox.
  *
  * - Fill-ups and maintenance are always saved to the outbox first, stamped with the
@@ -9,7 +9,7 @@
  *   back to the front, after each save, and every 30 seconds while something waits.
  * - The last data from the server is kept on the phone for the person it belongs to, so
  *   the app opens with no signal. Signing out, or someone else signing in, drops it.
- * - Everything else (cars, sharing, deleting) needs a connection.
+ * - Everything else (cars, sharing, reminder intervals, deleting) needs a connection.
  */
 import { createUserStore, logout as sdkLogout, useUser } from '@webecke/sdk/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -31,7 +31,8 @@ import {
   type OutboxItem,
   type WhoAmI,
 } from '../../shared/outbox';
-import type { BeepData, Car, FillUpInput, Member, ServiceInput } from '../../shared/types';
+import type { VroomData, Car, FillUpInput, Member, ServiceInput } from '../../shared/types';
+import type { Reminders } from '../../shared/reminders';
 import { api } from '../api';
 
 /** One sign-in check for the whole page, which the outbox can also ask (see whoAmI). */
@@ -61,10 +62,10 @@ async function send(item: OutboxItem): Promise<Response> {
 
 export type Connection = 'online' | 'offline' | 'signed-out';
 
-export function useBeep() {
+export function useVroom() {
   const { user, loading, error: userError } = useUser(userStore);
   const [known, setKnown] = useState<KnownUser | null>(() => lastUser(kv));
-  const [serverData, setServerData] = useState<BeepData | null>(() => {
+  const [serverData, setServerData] = useState<VroomData | null>(() => {
     const k = lastUser(kv);
     return k ? savedData(kv, k.id) : null;
   });
@@ -113,7 +114,7 @@ export function useBeep() {
     }
     if (res.status === 401) return setConnection('signed-out');
     if (!res.ok) return setLoadError(`Couldn't load your cars (${res.status}). Pull down or reopen to try again.`);
-    const data = (await res.json()) as BeepData;
+    const data = (await res.json()) as VroomData;
     saveData(kv, who.id, data);
     setServerData(data);
     setLoadError(null);
@@ -144,7 +145,7 @@ export function useBeep() {
     const onOnline = () => void sync();
     const onOffline = () => setConnection('offline');
     const onVisible = () => document.visibilityState === 'visible' && void sync();
-    // Another tab of Beep saved or sent something.
+    // Another tab of Vroom saved or sent something.
     const onStorage = () => setItems(readOutbox(kv));
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
@@ -243,6 +244,14 @@ export function useBeep() {
     [load],
   );
 
+  const setReminders = useCallback(
+    async (carId: string, reminders: Reminders) => {
+      await api(`/api/cars/${carId}/reminders`, { method: 'PUT', body: JSON.stringify(reminders) });
+      await load();
+    },
+    [load],
+  );
+
   /** Sign out: forget this person's saved data here. Their waiting entries stay, for them. */
   const logout = useCallback(() => {
     forgetUser(kv);
@@ -271,8 +280,9 @@ export function useBeep() {
     deleteCar,
     addMember,
     removeMember,
+    setReminders,
     logout,
   };
 }
 
-export type Beep = ReturnType<typeof useBeep>;
+export type Vroom = ReturnType<typeof useVroom>;

@@ -1,8 +1,8 @@
 /**
- * Beep: cars, fill-ups and maintenance, shared with the people who drive them.
+ * Vroom: cars, fill-ups and maintenance, shared with the people who drive them.
  *
  * Screens: your cars (/), and one car (/cars/<id>). Fill-ups and maintenance save on the
- * phone first and send when there's signal (lib/useBeep.ts); the rest needs a connection.
+ * phone first and send when there's signal (lib/useVroom.ts); the rest needs a connection.
  */
 import { login } from '@webecke/sdk/react';
 import { Alert, Button, Container, Sherryl } from '@webecke/ui';
@@ -14,12 +14,12 @@ import { CarPage, type Open } from './components/CarPage';
 import { Header } from './components/Header';
 import { Home } from './components/Home';
 import { Status } from './components/Status';
-import { useBeep } from './lib/useBeep';
+import { useVroom } from './lib/useVroom';
 
 const carFromPath = (path: string) => path.match(/^\/cars\/([0-9a-f-]{36})\/?$/)?.[1] ?? null;
 
 export function App() {
-  const beep = useBeep();
+  const vroom = useVroom();
   const [carId, setCarId] = useState(() => carFromPath(location.pathname));
   const [open, setOpen] = useState<Open>(null);
   const [adding, setAdding] = useState(false);
@@ -51,10 +51,10 @@ export function App() {
     setOpen(item.kind === 'fillup' ? { kind: 'fillup', draft: { id: item.id, body: item.body } } : { kind: 'service', draft: { id: item.id, body: item.body } });
   };
 
-  const car = carId ? beep.data?.cars.find((c) => c.id === carId) : undefined;
+  const car = carId ? vroom.data?.cars.find((c) => c.id === carId) : undefined;
 
   let body;
-  if (beep.signedOut) {
+  if (vroom.signedOut) {
     body = (
       <div className="flex flex-col items-center gap-4 py-10 text-center">
         <Sherryl pose="waving" size="lg" />
@@ -64,16 +64,16 @@ export function App() {
         </Button>
       </div>
     );
-  } else if (!beep.me && beep.connection === 'offline') {
+  } else if (!vroom.me && vroom.connection === 'offline') {
     body = (
       <div className="text-muted-foreground flex flex-col items-center gap-3 py-10 text-center">
         <CloudOff className="size-8" />
-        <p>No signal. Open Beep once with a connection, and after that it works offline too.</p>
+        <p>No signal. Open Vroom once with a connection, and after that it works offline too.</p>
       </div>
     );
-  } else if (!beep.data) {
-    body = beep.loadError ? (
-      <Alert variant="destructive">{beep.loadError}</Alert>
+  } else if (!vroom.data) {
+    body = vroom.loadError ? (
+      <Alert variant="destructive">{vroom.loadError}</Alert>
     ) : (
       <p className="text-muted-foreground flex items-center justify-center gap-2 py-10">
         <LoaderCircle className="size-5 animate-spin" /> Loading…
@@ -90,21 +90,21 @@ export function App() {
       </div>
     );
   } else if (car) {
-    body = <CarPage beep={beep} car={car} stations={beep.data.stations} open={open} setOpen={setOpen} onBack={() => go(null)} toast={toast} />;
+    body = <CarPage vroom={vroom} car={car} stations={vroom.data.stations} open={open} setOpen={setOpen} onBack={() => go(null)} toast={toast} />;
   } else {
-    body = <Home data={beep.data} offline={beep.connection === 'offline'} onOpen={go} onAdd={() => setAdding(true)} />;
+    body = <Home data={vroom.data} offline={vroom.connection === 'offline'} onOpen={go} onAdd={() => setAdding(true)} />;
   }
 
   return (
     <div className="flex min-h-svh flex-col">
-      <Header beep={beep} onHome={() => go(null)} />
+      <Header vroom={vroom} onHome={() => go(null)} />
       <Container className="flex flex-1 flex-col gap-4 py-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:gap-6 sm:py-8">
-        <Status beep={beep} onEdit={fix} />
-        {beep.loadError && beep.data && <Alert variant="destructive">{beep.loadError}</Alert>}
+        <Status vroom={vroom} onEdit={fix} />
+        {vroom.loadError && vroom.data && <Alert variant="destructive">{vroom.loadError}</Alert>}
         {body}
       </Container>
       <CarDialog
-        beep={beep}
+        vroom={vroom}
         open={adding}
         onClose={() => setAdding(false)}
         onSaved={(c) => {

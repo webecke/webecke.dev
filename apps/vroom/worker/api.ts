@@ -1,5 +1,5 @@
 /**
- * Beep's API. Everything is about cars, and a car is seen and changed only by the people
+ * Vroom's API. Everything is about cars, and a car is seen and changed only by the people
  * on it (car_members). The owner shares it and can delete it; anyone on it logs fill-ups
  * and maintenance, and can fix or delete them.
  *
@@ -7,20 +7,22 @@
  * can keep them while offline and send them later, more than once if it must: the same
  * id saves the same row.
  *
- *   GET    /api/data                      everything this person can see (BeepData)
+ *   GET    /api/data                      everything this person can see (VroomData)
  *   POST   /api/cars                      { name, color }            → { car }
  *   PATCH  /api/cars/:id                  { name?, color? }          → { car }   anyone on it
  *   DELETE /api/cars/:id                                                         owner only
  *   POST   /api/cars/:id/members          { userId }                 → { members } owner only
  *   DELETE /api/cars/:id/members/:userId  the owner removes someone, or someone leaves
+ *   PUT    /api/cars/:id/reminders        Reminders                  → { car }   anyone on it
  *   PUT    /api/fillups/:id               FillUpInput                → { fillup, station }
  *   DELETE /api/fillups/:id
  *   PUT    /api/services/:id              ServiceInput               → { service }
  *   DELETE /api/services/:id
  */
 import type { WebeckeUser } from '@webecke/sdk';
-import type { BeepData, Car, FillUp, Member, Role, Service, Station } from '../shared/types';
+import type { VroomData, Car, FillUp, Member, Role, Service, Station } from '../shared/types';
 import { MAX_CARS_PER_PERSON, MAX_PEOPLE_PER_CAR, checkCarName, checkColor, checkFillUp, checkService, isId, isUserId } from '../shared/validate';
+import { DEFAULT_REMINDERS, checkReminders, type ReminderKind, type Reminders } from '../shared/reminders';
 import type { Env } from './env';
 
 const MAX_BODY = 16 * 1024;
@@ -70,6 +72,7 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
       if (!c && m === 'DELETE') return await deleteCar(ctx, b);
       if (c === 'members' && !d && m === 'POST') return await addMember(ctx, b, await readJson(request));
       if (c === 'members' && d && !e && m === 'DELETE') return await removeMember(ctx, b, decodeURIComponent(d));
+      if (c === 'reminders' && !d && m === 'PUT') return await setReminders(ctx, b, await readJson(request));
     }
 
     if ((a === 'fillups' || a === 'services') && isId(b) && !c) {
@@ -95,14 +98,15 @@ const SERVICE_COLS = 'id, car_id as carId, kind, at, odometer, cost_cents as cos
 /** Stations someone sees: ones they named, and ones on fill-ups of cars they're on. */
 const VISIBLE_STATION = `(created_by = ? or id in (select f.station_id from fillups f join car_members m on m.car_id = f.car_id where m.user_id = ? and f.station_id is not null))`;
 
-async function loadData(ctx: Ctx): Promise<BeepData> {
+async function loadData(ctx: Ctx): Promise<VroomData> {
   const { db, user } = ctx;
-  const [cars, members, fillups, services, stations] = await db.batch([
+  const [cars, members, fillups, services, stations, reminders] = await db.batch([
     db.prepare(`select c.id, c.name, c.color, m.role from car_members m join cars c on c.id = m.car_id where m.user_id = ? order by c.created_at, c.id`).bind(user.id),
     db.prepare(`select car_id as carId, user_id as userId, role from car_members where car_id in (${MY_CARS}) order by role = 'owner' desc, added_at`).bind(user.id),
     db.prepare(`select ${FILLUP_COLS} from fillups where car_id in (${MY_CARS}) order by at desc, created_at desc`).bind(user.id),
     db.prepare(`select ${SERVICE_COLS} from services where car_id in (${MY_CARS}) order by at desc, created_at desc`).bind(user.id),
     db.prepare(`select id, name, lat, lng from stations where ${VISIBLE_STATION} order by name`).bind(user.id, user.id),
+    db.prepare(`select car_id as carId, kind, every_miles as everyMiles, every_months as everyMonths from car_reminders where car_id in (${MY_CARS})`).bind(user.id),
   ]);
   const byCar = <T extends { carId: string }>(rows: T[]) => {
     const map = new Map<string, T[]>();
@@ -112,12 +116,19 @@ async function loadData(ctx: Ctx): Promise<BeepData> {
   const membersByCar = byCar(members!.results as (Member & { carId: string })[]);
   const fillupsByCar = byCar(fillups!.results as FillUp[]);
   const servicesByCar = byCar(services!.results as Service[]);
+  const remindersByCar = byCar(reminders!.results as { carId: string; kind: ReminderKind; everyMiles: number | null; everyMonths: number | null }[]);
+  const resolve = (carId: string): Reminders => {
+    const out = structuredClone(DEFAULT_REMINDERS);
+    for (const r of remindersByCar.get(carId) ?? []) out[r.kind] = { everyMiles: r.everyMiles, everyMonths: r.everyMonths };
+    return out;
+  };
   return {
     cars: (cars!.results as { id: string; name: string; color: string; role: Role }[]).map((car) => ({
       ...car,
       members: (membersByCar.get(car.id) ?? []).map(({ userId, role }) => ({ userId, role })),
       fillups: fillupsByCar.get(car.id) ?? [],
       services: servicesByCar.get(car.id) ?? [],
+      reminders: resolve(car.id),
     })),
     stations: stations!.results as Station[],
   };
@@ -160,6 +171,23 @@ async function updateCar(ctx: Ctx, carId: string, body: unknown): Promise<Respon
   return json({ car: await oneCar(ctx, carId) });
 }
 
+async function setReminders(ctx: Ctx, carId: string, body: unknown): Promise<Response> {
+  if (!(await roleOn(ctx, carId))) return error(404, NOT_YOURS);
+  const checked = checkReminders(body);
+  if (!checked.ok) return error(400, checked.error);
+  await ctx.db.batch(
+    Object.entries(checked.value).map(([kind, r]) =>
+      ctx.db
+        .prepare(
+          `insert into car_reminders (car_id, kind, every_miles, every_months) values (?, ?, ?, ?)
+           on conflict (car_id, kind) do update set every_miles = excluded.every_miles, every_months = excluded.every_months`,
+        )
+        .bind(carId, kind, r.everyMiles, r.everyMonths),
+    ),
+  );
+  return json({ car: await oneCar(ctx, carId) });
+}
+
 async function deleteCar(ctx: Ctx, carId: string): Promise<Response> {
   const role = await roleOn(ctx, carId);
   if (!role) return error(404, NOT_YOURS);
@@ -169,6 +197,7 @@ async function deleteCar(ctx: Ctx, carId: string): Promise<Response> {
     ctx.db.prepare('delete from fillups where car_id = ?').bind(carId),
     ctx.db.prepare('delete from services where car_id = ?').bind(carId),
     ctx.db.prepare('delete from car_members where car_id = ?').bind(carId),
+    ctx.db.prepare('delete from car_reminders where car_id = ?').bind(carId),
     ctx.db.prepare('delete from cars where id = ?').bind(carId),
   ]);
   return noContent();

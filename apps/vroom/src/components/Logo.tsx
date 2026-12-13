@@ -1,4 +1,4 @@
-/** Beep's car, as in icon.svg: a car front with two sound waves. */
+/** Vroom's car, as in icon.svg: a car front with two sound waves. */
 export function Logo({ className = 'size-7' }: { className?: string }) {
   return (
     <svg viewBox="40 120 432 300" aria-hidden="true" className={`shrink-0 ${className}`}>

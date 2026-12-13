@@ -1,16 +1,17 @@
-# Beep (beep.webecke.dev)
+# Vroom (vroom.webecke.dev)
 
 Instructions for coding agents working on this app. Claude Code reads them through
 `CLAUDE.md`. The repo-wide rules in [/AGENTS.md](../../AGENTS.md) apply too; this file
 covers what you need day to day.
 
-This app runs at `https://beep.webecke.dev`, behind the webecke.dev gate. The gate signs
+This app runs at `https://vroom.webecke.dev`, behind the webecke.dev gate. The gate signs
 people in with Google and lets in only the groups in `app.json` (family, by default),
 so the app never builds a login.
 
-Beep tracks cars: fill-ups (odometer, gallons, cost, time, gas station), and maintenance
-(oil changes, new tires, rotations, anything else). A car's owner shares it with people,
-found with the SDK's people search. Fill-ups and maintenance **save with no signal** and
+Vroom tracks cars: fill-ups (odometer, gallons, cost, time, gas station), and maintenance
+(oil changes, new tires, rotations, anything else), with warnings when oil, a rotation or
+tires are coming due. A car's owner shares it with people, found with the SDK's people
+search. Fill-ups and maintenance **save with no signal** and
 send later; see "Offline" below.
 
 ## Run it
@@ -28,14 +29,14 @@ on first run). Set it to `anonymous` to see the app signed out.
 
 | Path | What |
 | --- | --- |
-| `src/` | The page: React + Vite. `App.tsx` picks the screen; `lib/useBeep.ts` holds the state |
+| `src/` | The page: React + Vite. `App.tsx` picks the screen; `lib/useVroom.ts` holds the state |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `worker/index.ts` | The Worker: `webeckeApp()` hands you `user`; sets security headers |
 | `worker/api.ts` | The API under `/api/*` |
-| `shared/` | Types, limits and checks (`validate.ts`), the outbox (`outbox.ts`), mileage and station matching (`stats.ts`) |
+| `shared/` | Types, limits and checks (`validate.ts`), the outbox (`outbox.ts`), mileage and station matching (`stats.ts`), maintenance reminders (`reminders.ts`) |
 | `sw/sw.js` | The service worker; `vite.config.ts` fills in this build's files and writes `dist/sw.js` |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
-| `tests/` | Vitest: the API on real SQLite, the outbox, the numbers, and the service worker |
+| `tests/` | Vitest: the API on real SQLite, the outbox, the numbers, reminders, and the service worker |
 | `app.json` | The app's name and who can open it |
 | `icon.svg` | The app's icon: browser tab, phone home screen, and "Your apps" |
 
@@ -112,9 +113,25 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   check: list its paths in `humanCheck` in `app.json` and use `useHumanCheck()`
   (see `packages/sdk/README.md`).
 
+## Reminders
+
+Oil changes, tire rotations and new tires are due by miles or by time, whichever comes
+first, counted from the last one logged (`shared/reminders.ts`). New tires also start the
+rotation count over.
+
+- Defaults: oil 7,500 mi or 12 months; rotation 6,000 mi or 6 months; tires 50,000 mi
+  or 6 years. Anyone on a car can change its intervals (`car_reminders`; no row means
+  the defaults, a null means "don't count this").
+- "Soon" is within 15% of the interval, but no earlier than 1,000 miles or 30 days ahead.
+  Soon and overdue show at the top of the car and as badges on the home screen.
+- Miles count from the last one's odometer to the car's highest reading. If the last one
+  has no odometer, only time counts.
+- They're worked out on the phone from the car's data, waiting entries included, so they
+  work offline and clear as soon as you log the maintenance.
+
 ## Offline
 
-The owner asked for Beep to work at the pump with no signal. How it does, and the rules
+The owner asked for Vroom to work at the pump with no signal. How it does, and the rules
 that keep it safe on a shared phone:
 
 - **The service worker (`sw/sw.js`) keeps only this build's own files**: the page,
@@ -136,7 +153,7 @@ that keep it safe on a shared phone:
   don't support Background Sync, so nothing sends while the app is closed.
 - The last data from the server is kept for the person it belongs to, so the app opens
   offline. Signing out, or someone else signing in, drops it (not the outbox).
-- Everything else (cars, sharing, deleting) needs a connection.
+- Everything else (cars, sharing, reminder intervals, deleting) needs a connection.
 - Gas stations: the phone's location (GPS works offline) picks a station within 150 m
   of one the person has used. A new one is named once, with an id made on the phone.
 

@@ -1,4 +1,5 @@
 /** What the page and the Worker say to each other. People are user ids; the page looks names up. */
+import type { Reminders } from './reminders';
 
 export type Role = 'owner' | 'member';
 export type ServiceKind = 'oil' | 'tires' | 'rotation' | 'other';
@@ -50,10 +51,12 @@ export interface Car {
   fillups: FillUp[];
   /** Newest first. */
   services: Service[];
+  /** How often oil, rotations and tires are due: the car's own, or the defaults. */
+  reminders: Reminders;
 }
 
 /** GET /api/data: everything the signed-in person can see. Also what the page keeps for offline. */
-export interface BeepData {
+export interface VroomData {
   cars: Car[];
   stations: Station[];
 }

@@ -10,7 +10,8 @@
  * Plain functions over a small key-value store (localStorage in the page), so tests can
  * run them without a browser.
  */
-import type { BeepData, FillUp, FillUpInput, Service, ServiceInput, Station } from './types';
+import type { VroomData, FillUp, FillUpInput, Service, ServiceInput, Station } from './types';
+import { DEFAULT_REMINDERS } from './reminders';
 import { isId } from './validate';
 
 export interface KV {
@@ -30,7 +31,7 @@ interface Base {
 }
 export type OutboxItem = (Base & { kind: 'fillup'; body: FillUpInput }) | (Base & { kind: 'service'; body: ServiceInput });
 
-export const OUTBOX_KEY = 'beep:outbox:v1';
+export const OUTBOX_KEY = 'vroom:outbox:v1';
 
 function isItem(v: unknown): v is OutboxItem {
   const o = v as Partial<OutboxItem> | null;
@@ -124,7 +125,7 @@ export function requestFor(item: OutboxItem): { path: string; init: RequestInit 
  * What the page shows: the server's data with this person's waiting entries laid over it
  * (new ones added, edited ones replaced), and stations named offline added to the list.
  */
-export function withPending(data: BeepData, items: OutboxItem[]): BeepData {
+export function withPending(data: VroomData, items: OutboxItem[]): VroomData {
   if (!items.length) return data;
   const stations = new Map<string, Station>(data.stations.map((s) => [s.id, s]));
   const cars = data.cars.map((car) => {
@@ -157,8 +158,8 @@ export interface KnownUser {
   name: string;
   picture: string | null;
 }
-const USER_KEY = 'beep:user:v1';
-const dataKey = (userId: string) => `beep:data:v1:${userId}`;
+const USER_KEY = 'vroom:user:v1';
+const dataKey = (userId: string) => `vroom:data:v1:${userId}`;
 
 export function lastUser(kv: KV): KnownUser | null {
   try {
@@ -186,16 +187,18 @@ export function forgetUser(kv: KV): void {
   kv.removeItem(USER_KEY);
 }
 
-export function savedData(kv: KV, userId: string): BeepData | null {
+export function savedData(kv: KV, userId: string): VroomData | null {
   try {
-    const d = JSON.parse(kv.getItem(dataKey(userId)) ?? 'null') as BeepData | null;
-    return d && Array.isArray(d.cars) && Array.isArray(d.stations) ? d : null;
+    const d = JSON.parse(kv.getItem(dataKey(userId)) ?? 'null') as VroomData | null;
+    if (!d || !Array.isArray(d.cars) || !Array.isArray(d.stations)) return null;
+    // Saved before cars had reminder intervals: use the defaults.
+    return { ...d, cars: d.cars.map((c) => ({ ...c, reminders: c.reminders ?? DEFAULT_REMINDERS })) };
   } catch {
     return null;
   }
 }
 
-export function saveData(kv: KV, userId: string, data: BeepData): void {
+export function saveData(kv: KV, userId: string, data: VroomData): void {
   try {
     kv.setItem(dataKey(userId), JSON.stringify(data));
   } catch {

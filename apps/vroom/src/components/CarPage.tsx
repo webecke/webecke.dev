@@ -3,30 +3,31 @@ import { usePeople } from '@webecke/sdk/react';
 import { Badge, Button, Card } from '@webecke/ui';
 import { ArrowLeft, CloudUpload, Droplet, Fuel, Pencil, Users, Wrench } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
-import { averageMpg, lastOdometer, lastService, mpgById, pricePerGallon, spentSince } from '../../shared/stats';
-import type { Car, FillUp, Service, Station } from '../../shared/types';
+import { averageMpg, lastOdometer, mpgById, pricePerGallon, spentSince } from '../../shared/stats';
+import type { Car, FillUp, Service, ServiceKind, Station } from '../../shared/types';
 import { SERVICE_LABELS } from '../../shared/validate';
 import { day, dayAndTime, dollars, gal, mi, mpg, perGallon } from '../lib/format';
-import type { Beep } from '../lib/useBeep';
+import type { Vroom } from '../lib/useVroom';
 import { CarBadge } from './CarIcon';
 import { CarDialog } from './CarDialog';
 import { FillUpDialog, type FillUpDraft } from './FillUpDialog';
 import { PeopleDialog } from './PeopleDialog';
+import { ReminderSchedule, ReminderWarnings, RemindersDialog } from './Reminders';
 import { ServiceDialog, type ServiceDraft } from './ServiceDialog';
 
-export type Open = { kind: 'fillup'; draft: FillUpDraft | null } | { kind: 'service'; draft: ServiceDraft | null } | { kind: 'edit' } | { kind: 'people' } | null;
+export type Open = { kind: 'fillup'; draft: FillUpDraft | null } | { kind: 'service'; draft: ServiceDraft | null; preset?: ServiceKind } | { kind: 'edit' } | { kind: 'people' } | { kind: 'reminders' } | null;
 
-export function CarPage({ beep, car, stations, open, setOpen, onBack, toast }: { beep: Beep; car: Car; stations: Station[]; open: Open; setOpen: (o: Open) => void; onBack: () => void; toast: (m: string) => void }) {
+export function CarPage({ vroom, car, stations, open, setOpen, onBack, toast }: { vroom: Vroom; car: Car; stations: Station[]; open: Open; setOpen: (o: Open) => void; onBack: () => void; toast: (m: string) => void }) {
   const [tab, setTab] = useState<'fillups' | 'services'>('fillups');
   const shared = car.members.length > 1;
   const { people } = usePeople(shared ? car.members.map((m) => m.userId) : []);
-  const who = (id: string) => (id === beep.me?.id ? 'You' : (people[id]?.name.split(' ')[0] ?? 'Someone'));
+  const who = (id: string) => (id === vroom.me?.id ? 'You' : (people[id]?.name.split(' ')[0] ?? 'Someone'));
   const stationName = useMemo(() => new Map(stations.map((s) => [s.id, s.name])), [stations]);
   const mpgs = useMemo(() => mpgById(car.fillups), [car.fillups]);
 
   const avg = averageMpg(car.fillups);
   const odo = lastOdometer(car);
-  const oil = lastService(car.services, 'oil');
+  const lastFill = car.fillups[0];
   const yearStart = new Date(new Date().getFullYear(), 0, 1).toISOString();
   const close = () => setOpen(null);
 
@@ -52,10 +53,12 @@ export function CarPage({ beep, car, stations, open, setOpen, onBack, toast }: {
         </Button>
       </div>
 
+      <ReminderWarnings car={car} onLog={(kind) => setOpen({ kind: 'service', draft: null, preset: kind })} />
+
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Average" value={avg !== null ? mpg(avg) : '—'} hint={avg === null ? 'After 2 fill-ups' : undefined} />
         <Stat label="Odometer" value={odo !== null ? mi(odo) : '—'} />
-        <Stat label="Last oil change" value={oil ? (oil.odometer !== null && odo !== null ? `${mi(odo - oil.odometer)} ago` : day(oil.at)) : '—'} hint={oil ? day(oil.at) : 'None logged'} />
+        <Stat label="Last gas price" value={lastFill ? perGallon(pricePerGallon(lastFill)) : '—'} hint={lastFill ? day(lastFill.at) : undefined} />
         <Stat label={`Spent in ${new Date().getFullYear()}`} value={dollars(spentSince(car, yearStart))} />
       </dl>
 
@@ -95,7 +98,7 @@ export function CarPage({ beep, car, stations, open, setOpen, onBack, toast }: {
                   <p className="text-muted-foreground text-sm">
                     {[dayAndTime(f.at), gal(f.gallons), perGallon(pricePerGallon(f)), mpgs.has(f.id) ? mpg(mpgs.get(f.id)!) : null, mi(f.odometer), shared ? who(f.addedBy) : null].filter(Boolean).join(' · ')}
                   </p>
-                  {beep.pendingIds.has(f.id) && <Waiting />}
+                  {vroom.pendingIds.has(f.id) && <Waiting />}
                 </Row>
               </li>
             ))}
@@ -105,6 +108,9 @@ export function CarPage({ beep, car, stations, open, setOpen, onBack, toast }: {
         )
       ) : car.services.length ? (
         <ul className="flex flex-col gap-2">
+          <li>
+            <ReminderSchedule car={car} onEdit={() => setOpen({ kind: 'reminders' })} />
+          </li>
           {car.services.map((s) => (
             <li key={s.id}>
               <Row onClick={() => editService(s)} label={`Edit ${SERVICE_LABELS[s.kind]} from ${day(s.at)}`}>
@@ -114,19 +120,23 @@ export function CarPage({ beep, car, stations, open, setOpen, onBack, toast }: {
                 </div>
                 <p className="text-muted-foreground text-sm">{[day(s.at), s.odometer !== null ? mi(s.odometer) : null, shared ? who(s.addedBy) : null].filter(Boolean).join(' · ')}</p>
                 {s.kind !== 'other' && s.notes && <p className="text-sm break-words">{s.notes}</p>}
-                {beep.pendingIds.has(s.id) && <Waiting />}
+                {vroom.pendingIds.has(s.id) && <Waiting />}
               </Row>
             </li>
           ))}
         </ul>
       ) : (
-        <Empty icon={<Droplet className="size-8" />} text="No maintenance yet: oil changes, tires and rotations go here." />
+        <div className="flex flex-col gap-2">
+          <ReminderSchedule car={car} onEdit={() => setOpen({ kind: 'reminders' })} />
+          <Empty icon={<Droplet className="size-8" />} text="No maintenance yet. Log your last oil change, rotation and tires, and Vroom will warn you before the next ones are due." />
+        </div>
       )}
 
-      <FillUpDialog beep={beep} car={car} stations={stations} draft={open?.kind === 'fillup' ? open.draft : null} open={open?.kind === 'fillup'} onClose={close} onSaved={toast} />
-      <ServiceDialog beep={beep} car={car} draft={open?.kind === 'service' ? open.draft : null} open={open?.kind === 'service'} onClose={close} onSaved={toast} />
-      <CarDialog beep={beep} car={car} open={open?.kind === 'edit'} onClose={close} onDeleted={onBack} />
-      <PeopleDialog beep={beep} car={car} open={open?.kind === 'people'} onClose={close} onLeft={onBack} />
+      <FillUpDialog vroom={vroom} car={car} stations={stations} draft={open?.kind === 'fillup' ? open.draft : null} open={open?.kind === 'fillup'} onClose={close} onSaved={toast} />
+      <ServiceDialog vroom={vroom} car={car} draft={open?.kind === 'service' ? open.draft : null} preset={open?.kind === 'service' ? open.preset : undefined} open={open?.kind === 'service'} onClose={close} onSaved={toast} />
+      <RemindersDialog vroom={vroom} car={car} open={open?.kind === 'reminders'} onClose={close} onSaved={toast} />
+      <CarDialog vroom={vroom} car={car} open={open?.kind === 'edit'} onClose={close} onDeleted={onBack} />
+      <PeopleDialog vroom={vroom} car={car} open={open?.kind === 'people'} onClose={close} onLeft={onBack} />
     </div>
   );
 }

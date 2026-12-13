@@ -10,11 +10,11 @@ import { Check, LoaderCircle, LogOut, Plus, Search, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Car } from '../../shared/types';
 import { MAX_PEOPLE_PER_CAR } from '../../shared/validate';
-import type { Beep } from '../lib/useBeep';
+import type { Vroom } from '../lib/useVroom';
 
 const looksLikeEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
 
-export function PeopleDialog({ beep, car, open, onClose, onLeft }: { beep: Beep; car: Car; open: boolean; onClose: () => void; onLeft: () => void }) {
+export function PeopleDialog({ vroom, car, open, onClose, onLeft }: { vroom: Vroom; car: Car; open: boolean; onClose: () => void; onLeft: () => void }) {
   const owner = car.role === 'owner';
   const { people: byId } = usePeople(open ? car.members.map((m) => m.userId) : []);
   const [busy, setBusy] = useState<string | null>(null);
@@ -38,18 +38,18 @@ export function PeopleDialog({ beep, car, open, onClose, onLeft }: { beep: Beep;
       <div className="flex flex-col gap-5">
         <ul className="flex flex-col divide-y rounded-lg border">
           {car.members.map((m) => {
-            const isMe = m.userId === beep.me?.id;
+            const isMe = m.userId === vroom.me?.id;
             const person = byId[m.userId];
-            const name = isMe ? `${beep.me!.name} (you)` : (person?.name ?? 'Someone');
+            const name = isMe ? `${vroom.me!.name} (you)` : (person?.name ?? 'Someone');
             return (
               <li key={m.userId} className="flex min-h-14 items-center gap-3 py-1.5 pr-1.5 pl-3">
-                <Avatar name={name} src={isMe ? beep.me!.picture : person?.picture} className="size-9" />
+                <Avatar name={name} src={isMe ? vroom.me!.picture : person?.picture} className="size-9" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold">{name}</p>
                   {m.role === 'owner' && <p className="text-muted-foreground text-sm">Owner</p>}
                 </div>
                 {owner && m.role !== 'owner' && (
-                  <Button variant="ghost" size="icon" aria-label={`Remove ${name}`} disabled={busy !== null} onClick={() => run(m.userId, () => beep.removeMember(car.id, m.userId))}>
+                  <Button variant="ghost" size="icon" aria-label={`Remove ${name}`} disabled={busy !== null} onClick={() => run(m.userId, () => vroom.removeMember(car.id, m.userId))}>
                     {busy === m.userId ? <LoaderCircle className="animate-spin" /> : <X />}
                   </Button>
                 )}
@@ -58,7 +58,7 @@ export function PeopleDialog({ beep, car, open, onClose, onLeft }: { beep: Beep;
           })}
         </ul>
 
-        {owner && car.members.length < MAX_PEOPLE_PER_CAR && <AddPerson car={car} disabled={busy !== null} onAdd={(p) => run(p.id, () => beep.addMember(car.id, p.id))} busyId={busy} />}
+        {owner && car.members.length < MAX_PEOPLE_PER_CAR && <AddPerson car={car} disabled={busy !== null} onAdd={(p) => run(p.id, () => vroom.addMember(car.id, p.id))} busyId={busy} />}
 
         {error && (
           <p role="alert" className="text-destructive text-sm">
@@ -73,7 +73,7 @@ export function PeopleDialog({ beep, car, open, onClose, onLeft }: { beep: Beep;
             disabled={busy !== null}
             onClick={() =>
               run('leave', async () => {
-                await beep.removeMember(car.id, beep.me!.id);
+                await vroom.removeMember(car.id, vroom.me!.id);
                 onLeft();
               })
             }
@@ -140,7 +140,7 @@ function AddPerson({ car, disabled, busyId, onAdd }: { car: Car; disabled: boole
         )}
         {searched && people.length === 0 && (
           <p className="text-muted-foreground py-1 text-sm">
-            {looksLikeEmail(query) ? 'No one has signed in to webecke.dev with that email yet. Ask them to open beep.webecke.dev once, then add them.' : 'No one by that name. Try their email instead.'}
+            {looksLikeEmail(query) ? 'No one has signed in to webecke.dev with that email yet. Ask them to open vroom.webecke.dev once, then add them.' : 'No one by that name. Try their email instead.'}
           </p>
         )}
       </div>
