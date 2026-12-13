@@ -116,7 +116,11 @@ export function FindCouchesDialog({ open, onClose, found }: { open: boolean; onC
       ) : found.couches.length === 0 ? (
         <div className="text-muted-foreground flex flex-col items-center gap-2 py-6 text-center">
           <Users className="size-8" aria-hidden />
-          <p>No couches to join yet. When someone in your groups starts one, it shows up here.</p>
+          {found.inGroups ? (
+            <p>No couches to join yet. Someone's couches show up here once they've opened Couch Log, or when they start a new one.</p>
+          ) : (
+            <p>You're not in any webecke.dev groups yet, so there are no couches to find. Whoever runs webecke.dev can add you to one.</p>
+          )}
         </div>
       ) : (
         <ul className="flex flex-col divide-y rounded-lg border">

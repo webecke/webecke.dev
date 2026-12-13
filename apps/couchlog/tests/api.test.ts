@@ -1096,6 +1096,9 @@ describe('finding couches through groups', () => {
     expect(await found(FAM)).toEqual([{ id, name: "Sam's couch", visibility: 'open', ownerId: SAM.id, people: 1, requested: false }]);
     expect(await found(JO)).toHaveLength(1);
     // Not in a group with Sam: no couch, and joining is a 404 like a couch that doesn't exist.
+    // Someone in no group is told so, for the page to explain the empty list.
+    expect((await call(LEE, 'GET', '/api/discover')).body).toEqual({ couches: [], inGroups: false });
+    expect((await call(FRIEND, 'GET', '/api/discover')).body).toEqual({ couches: [], inGroups: true });
     for (const outsider of [FRIEND, LEE]) {
       expect(await found(outsider)).toEqual([]);
       expect((await call(outsider, 'POST', `/api/couches/${id}/join`)).status).toBe(404);
