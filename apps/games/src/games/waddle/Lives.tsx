@@ -1,6 +1,6 @@
 /** Lives, shown as fish: a full one for each life left, an empty outline for each lost. */
 import { cn } from '@webecke/ui';
-import { LIVES } from '../../../shared/floes';
+import { LIVES } from '../../../shared/waddle';
 
 /** `decorative`: just the picture, when words next to it already say it. */
 export function Lives({ left, decorative }: { left: number; decorative?: boolean }) {

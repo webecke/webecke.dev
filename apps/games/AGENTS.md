@@ -9,15 +9,16 @@ for phones, with no ads. It's public (`"access": "public"` in `app.json`): anyon
 play without signing in. People who are signed in see their picture and Sign out in the
 header; the app never builds a login.
 
-The first game is **Floes**, a logic puzzle: put one penguin in every row, column and
-color of ice, with no two penguins touching. Boards come from a seed (`level:12`,
+The first game is **Waddle**, a logic puzzle: put one penguin in every row, column and
+color of ice (a **floe**), with no two penguins touching. It was called Floes at first;
+see "The old name" below. Boards come from a seed (`level:12`,
 `daily:2026-12-13`), so everyone gets the same board for a level or a day, and each
 has exactly one answer.
 
 It plays with **3 lives** by default: each penguin is checked as it's placed, a wrong
 one costs a life, and losing all three starts the level over. **Relaxed** mode (picked
-on Floes' page) has no lives and shows rule breaks in red instead.
-**Super penguin** (a switch on Floes' page) marks × on every square a new penguin rules
+on Waddle's page) has no lives and shows rule breaks in red instead.
+**Super penguin** (a switch on Waddle's page) marks × on every square a new penguin rules
 out: its row, column, floe and the squares around it. It stays on for every level,
 rounds already started included, until it's turned off; a round it was on for at any
 point is a super penguin run on the leader birds. A round keeps its mode until it's over. Holding a square for a second puts a **?** on it: a
@@ -27,9 +28,9 @@ Each time a level starts fresh, its board is **turned or flipped and recolored**
 (`view.ts`, `turnPuzzle`): the same puzzle and answer, a new look. A round in progress
 is kept until the browser closes (sessionStorage) or for an hour without a move.
 
-Floes has **leaderboards**, called **leader birds** on the page, for anyone signed in:
+Waddle has **leaderboards**, called **leader birds** on the page, for anyone signed in:
 fastest on each level, fastest on each day's puzzle, and the highest level each person
-has beaten. Floes' page shows the furthest one; each round's shows under the game. Only
+has beaten. Waddle's page shows the furthest one; each round's shows under the game. Only
 3-lives rounds without a hint get a time, however many lives were lost (Hint warns first); every solved level counts
 toward furthest. Super penguin times count too, kept apart: a time board shows every
 run, with super penguin times marked, or only runs without it. Times come from the
@@ -54,14 +55,14 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/router.tsx` | A tiny router: `usePath()`, `navigate()`, `Link` |
 | `src/Hub.tsx` | The front page: the list of games |
 | `src/games/index.ts` | Every game in the app; add new ones here |
-| `src/games/floes/` | Floes' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, and `sync.ts`, which gets solves to the leader birds |
+| `src/games/waddle/` | Waddle's pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, and `sync.ts`, which gets solves to the leader birds |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect |
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
 | `worker/index.ts` | The Worker: `/api/*` to `worker/api.ts`, the page for the rest, with security headers |
-| `worker/api.ts` | Floes' leaderboard API under `/api/floes/` (`?without=super` leaves out super penguin runs) |
-| `shared/floes.ts` | Floes' rules, solver, puzzle maker, hints, lives and super penguin (no React) |
-| `shared/leaderboard.ts` | Floes' boards: what's a valid round and time, and what counts |
+| `worker/api.ts` | Waddle's leaderboard API under `/api/waddle/` (`?without=super` leaves out super penguin runs) |
+| `shared/waddle.ts` | Waddle's rules, solver, puzzle maker, hints, lives and super penguin (no React) |
+| `shared/leaderboard.ts` | Waddle's boards: what's a valid round and time, and what counts |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
 | `tests/` | Tests for the rules, the levels, the API (`d1.ts` is SQLite standing in for D1) and the Worker |
 | `app.json` | The app's name and who can open it |
@@ -127,21 +128,28 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 - `useUser()` (page) and the `user` that `webeckeApp()` passes (Worker) say who's signed
   in. Never read cookies or the `x-webecke-user` header, and never build a login.
 - Each game runs in the browser and keeps its progress in the phone's `localStorage`
-  (keys start `games:<game>:v1:`), so anyone can play without signing in. Floes keeps
+  (keys start `games:<game>:v1:`), so anyone can play without signing in. Waddle keeps
   the round in progress in `sessionStorage` instead, so it's gone when the browser
   closes; solves waiting for the leader bird stay in `localStorage` (`unsent:<round>`).
-- Floes' leaderboards live in this app's database (`env.DB`, `webecke-app-games`):
-  `floes_progress` (each person's highest level solved) and `floes_times` (each person's
+- Waddle's leaderboards live in this app's database (`env.DB`, `webecke-app-games`):
+  `waddle_progress` (each person's highest level solved) and `waddle_times` (each person's
   best time per round, one with super penguin and one without). Rows are keyed by `user.id`, never email, and hold no names:
   the page looks names up with `usePeople()`. Only signed-in people can read or write
-  them. Signing in shares the phone's progress with the account (`/api/floes/progress`).
+  them. Signing in shares the phone's progress with the account (`/api/waddle/progress`).
   Every solve is queued on the phone and sent at once; one that couldn't go (signed out,
   no signal, or a pass that ran out while the phone sat idle) stays queued and goes up
-  the next time Floes' page or a leader bird opens signed in (`sync.ts`).
+  the next time Waddle's page or a leader bird opens signed in (`sync.ts`).
+- **The old name.** Waddle was called Floes, and some of that is still around on purpose:
+  - `/floes…` pages forward to `/waddle…` (`src/App.tsx`), for old links and home-screen
+    shortcuts, and `/api/floes/…` answers like `/api/waddle/…` for pages loaded before
+    the rename.
+  - `storage.ts` moves anything saved under `games:floes:v1:` to `games:waddle:v1:` the
+    first time a page reads or writes, merging progress if both are there.
+  - Migrations `0001` and `0002` still say `floes_`; `0003` renamed the tables.
 - Change the schema only with a new migration file; never edit one that has shipped.
   The deploy applies new ones before the new code goes live.
-- Changing how Floes makes puzzles (`shared/floes.ts`) or which size a level gets
-  (`src/games/floes/levels.ts`) changes every board people have already played. Don't,
+- Changing how Waddle makes puzzles (`shared/waddle.ts`) or which size a level gets
+  (`src/games/waddle/levels.ts`) changes every board people have already played. Don't,
   unless the owner asks.
 - A public form that takes writes from people who aren't signed in needs the spam
   check: list its paths in `humanCheck` in `app.json` and use `useHumanCheck()`

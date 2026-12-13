@@ -2,7 +2,7 @@
 import { useUser } from '@webecke/sdk/react';
 import { Avatar, Button } from '@webecke/ui';
 import { LogOut } from 'lucide-react';
-import { Penguin } from '../games/floes/Penguin';
+import { Penguin } from '../games/waddle/Penguin';
 import { Link } from '../router';
 
 export function Header({ appName }: { appName: string }) {

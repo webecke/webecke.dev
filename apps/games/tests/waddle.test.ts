@@ -24,7 +24,7 @@ import {
   turnSquare,
   type Puzzle,
   type Square,
-} from '../shared/floes';
+} from '../shared/waddle';
 
 const solvedBoard = (p: Puzzle): Square[] => {
   const b = emptyBoard(p.size);

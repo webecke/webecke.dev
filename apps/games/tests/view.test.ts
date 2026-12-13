@@ -1,7 +1,7 @@
-// How a round looks: its turn and colors (src/games/floes/view.ts).
+// How a round looks: its turn and colors (src/games/waddle/view.ts).
 import { describe, expect, it } from 'vitest';
-import { seededRandom } from '../shared/floes';
-import { PALETTE, isView, randomView } from '../src/games/floes/view';
+import { seededRandom } from '../shared/waddle';
+import { PALETTE, isView, randomView } from '../src/games/waddle/view';
 
 describe('a new look', () => {
   it('turns the board one of eight ways and gives every floe its own color', () => {

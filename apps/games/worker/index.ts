@@ -3,7 +3,7 @@
  * this app (Games is public, so `user` is null for anyone not signed in);
  * webeckeApp() checks the gate's pass and hands over `user`.
  *
- * - /api/*: Floes' leaderboards (worker/api.ts)
+ * - /api/*: Waddle's leaderboards (worker/api.ts)
  * - everything else: the built page from dist/ (the React app in src/). The games
  *   themselves run in the browser.
  */

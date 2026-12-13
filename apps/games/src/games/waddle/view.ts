@@ -2,9 +2,9 @@
  * How a round looks: which way the board is turned, and which color each floe gets.
  * Every time a level starts fresh it gets a new look, so the same puzzle doesn't look
  * the same twice; the floe shapes and the answer don't change, so everyone still plays
- * the same puzzle (see turnPuzzle in shared/floes.ts).
+ * the same puzzle (see turnPuzzle in shared/waddle.ts).
  */
-import { TURNS } from '../../../shared/floes';
+import { TURNS } from '../../../shared/waddle';
 
 export interface View {
   /** 0 to 7: see turnSquare. */
