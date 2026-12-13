@@ -298,14 +298,6 @@ describe('the shared catalog', () => {
     expect(show.seasons[1].episodes[19]).toBe('Weirdmageddon 3: Take Back The Falls');
   });
 
-  it('also starts with Gravity Falls, episode titles and all', async () => {
-    const r = await call(SAM, 'GET', '/api/shows?q=gravity');
-    expect(r.body.shows).toEqual([{ id: 'gravity-falls', title: 'Gravity Falls', year: 2012, seasonCount: 2, episodeCount: 40 } satisfies ShowSummary]);
-    const show = (await call(SAM, 'GET', '/api/shows/gravity-falls')).body.show;
-    expect(show.seasons[0].episodes[0]).toBe('Tourist Trapped');
-    expect(show.seasons[1].episodes[19]).toBe('Weirdmageddon 3: Take Back The Falls');
-  });
-
   it('lets anyone add a show that someone else can then pull in', async () => {
     const made = await call(SAM, 'POST', '/api/shows', { ...PARKS, title: '  Parks and Recreation ' });
     expect(made.status).toBe(201);
