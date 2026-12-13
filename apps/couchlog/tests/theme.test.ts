@@ -55,12 +55,12 @@ describe('themes', () => {
         continue;
       }
       expect(css).toContain(`:root[data-theme="${t.id}"]`);
-      expect(boot).toContain(`${t.id}: '${t.bar}'`);
+      expect(boot).toContain(`'${t.id}': '${t.bar}'`);
     }
     expect(boot).toContain(`'${THEME_KEY}'`);
     for (const gone of ['fantasy', 'anime']) {
       expect(css).not.toContain(`data-theme="${gone}"`);
-      expect(boot).not.toContain(`${gone}:`);
+      expect(boot).not.toContain(`'${gone}'`);
     }
   });
 });

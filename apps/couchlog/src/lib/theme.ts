@@ -24,6 +24,27 @@ export const THEMES = [
     swatch: ['#f6f6f8', '#ffffff', '#0f0f14', '#8b7bff'],
     bar: '#0f0f14',
   },
+  {
+    id: 'movie-night',
+    name: 'Movie Night',
+    blurb: 'A dark cinema: red velvet, marquee lights and a ticket stub.',
+    swatch: ['#120a0c', '#1e1215', '#8e1b2c', '#f3c35b'],
+    bar: '#6d1120',
+  },
+  {
+    id: 'cozy',
+    name: 'Cozy',
+    blurb: 'Warm and soft: oatmeal, terracotta and sage, with a knitted header.',
+    swatch: ['#f6efe4', '#fffaf2', '#b0533a', '#9db896'],
+    bar: '#a84e36',
+  },
+  {
+    id: 'retro-tv',
+    name: 'Retro TV',
+    blurb: 'An old TV guide: bold colors, scan lines and an on-air light.',
+    swatch: ['#fff6df', '#ffffff', '#1d3fcf', '#ffcc00'],
+    bar: '#1d3fcf',
+  },
 ] as const;
 
 export type ThemeId = (typeof THEMES)[number]['id'];

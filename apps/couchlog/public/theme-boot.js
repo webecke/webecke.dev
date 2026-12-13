@@ -4,7 +4,7 @@
 (function () {
   try {
     // A theme that's gone (Fantasy and Anime were removed) leaves the page on Classic.
-    var bars = { slick: '#0f0f14' };
+    var bars = { 'slick': '#0f0f14', 'movie-night': '#6d1120', 'cozy': '#a84e36', 'retro-tv': '#1d3fcf' };
     var t = localStorage.getItem('couchlog-theme');
     if (!t || !bars[t]) return;
     document.documentElement.setAttribute('data-theme', t);

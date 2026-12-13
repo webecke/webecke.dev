@@ -153,7 +153,7 @@ function ShelfItem(p: {
         <span className={cn('cl-shelf-poster relative block aspect-[2/3] w-full overflow-hidden rounded-lg', p.on && 'is-on')}>
           {p.poster}
           {p.badge && (
-            <span className="absolute top-1.5 left-1.5 flex items-center gap-1 rounded-full bg-black/65 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase backdrop-blur-sm">
+            <span className="cl-badge absolute top-1.5 left-1.5 flex items-center gap-1 rounded-full bg-black/65 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase backdrop-blur-sm">
               <Play className="size-2.5 fill-current" aria-hidden /> {p.badge}
             </span>
           )}

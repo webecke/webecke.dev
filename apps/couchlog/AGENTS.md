@@ -89,15 +89,18 @@ Watch Plan to finish by a date or at a pace.
       is `src/lib/ratings.ts` (tested). All ratings go with the show, movie, person or
       couch.
 - **Themes.** Settings (the gear in the header) picks the look: Classic (everyone's
-  default, the plum couch) or Slick. Themes change only the look, never the layout.
-  The choice is kept in this device's `localStorage` only, never on the server. A theme
-  is `data-theme` on <html>; its rules are in `src/themes.css` (colors for light and
-  dark, fonts, and its own touches on `.cl-header`, `.cl-card`, buttons, the shelf,
-  tiles and the toast). The list is `src/lib/theme.ts`; `public/theme-boot.js` applies
-  the saved one before the first paint and must list the same themes (a test checks).
-  A saved theme that no longer exists (Fantasy and Anime were removed) falls back to
-  Classic. Classic is plain `styles.css`: never put Classic rules in `themes.css`. Give
-  new cards the `cl-card` class.
+  default, the plum couch), Slick, Movie Night (always dark), Cozy or Retro TV. Themes
+  change only the look, never the layout. The choice is kept in this device's
+  `localStorage` only, never on the server. A theme is `data-theme` on <html>; its
+  rules are in `src/themes.css` (colors for light and dark, fonts, and its own touches
+  on `.cl-header`, `.cl-card`, buttons, the shelf, tiles, the toast and the shelf's
+  "Now" badge, `.cl-badge`). A theme's `.cl-tile` rule outranks the shared
+  `.cl-tile.w`, so its `.cl-tile.w` must set the watched fill again. The list is
+  `src/lib/theme.ts`; `public/theme-boot.js` applies the saved one before the first
+  paint and must list the same themes (a test checks). A saved theme that no longer
+  exists (Fantasy and Anime were removed) falls back to Classic. Classic is plain
+  `styles.css`: never put Classic rules in `themes.css`. Give new cards the `cl-card`
+  class.
 - **Moving from the first Couch Log.** "Bring over a backup" (under Add a show) takes
   the old artifact's `shows` data and puts each show on the open couch with its progress
   and plan (`POST /api/couches/<id>/import`).
