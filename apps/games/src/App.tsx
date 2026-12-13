@@ -5,13 +5,15 @@
  * Pages:  /  the list of games
  *         /waddle  Waddle's levels;  /waddle/<n>  level n;  /waddle/today  today's puzzle
  *         /waddle/leaderbird…   Waddle's leader birds, its leaderboards (see LeaderboardPage.tsx)
+ *         /birdle  Birdle's page;  /birdle/today  today's word;  /birdle/practice  practice words
  *
  * Old links still work: the game was Floes (/floes…), and leader birds were leaderboards.
  */
 import { ButtonLink, Container } from '@webecke/ui';
-import { useEffect, useMemo } from 'react';
+import { Suspense, lazy, useEffect, useMemo } from 'react';
 import appJson from '../app.json';
 import { Header } from './components/Header';
+import { BirdleHome } from './games/birdle/BirdleHome';
 import { WaddleHome } from './games/waddle/WaddleHome';
 import { WaddlePlay } from './games/waddle/WaddlePlay';
 import { LeaderboardPage } from './games/waddle/LeaderboardPage';
@@ -20,6 +22,9 @@ import { loadProgress } from './games/waddle/storage';
 import { Hub } from './Hub';
 import { Link, navigate, usePath } from './router';
 import { useFreshSignIn } from './session';
+
+// Birdle's word lists are big, so its game loads only when someone plays it.
+const BirdlePlay = lazy(() => import('./games/birdle/BirdlePlay').then((m) => ({ default: m.BirdlePlay })));
 
 export function App() {
   const path = usePath().replace(/\/+$/, '') || '/';
@@ -41,6 +46,15 @@ function Page({ path: asked }: { path: string }) {
   }, [path, asked]);
   if (path === '/') return <Hub />;
   if (path === '/waddle') return <WaddleHome />;
+  if (path === '/birdle') return <BirdleHome />;
+  if (path === '/birdle/today' || path === '/birdle/practice') {
+    const kind = path === '/birdle/today' ? 'daily' : 'practice';
+    return (
+      <Suspense fallback={<p className="text-muted-foreground py-10 text-center">Loading the nest…</p>}>
+        <BirdlePlay key={kind} kind={kind} />
+      </Suspense>
+    );
+  }
   if (path === '/waddle/today') return <DailyWaddle />;
   if (path === '/waddle/leaderbird') return <LeaderboardPage board={`daily:${today()}`} />;
   if (path === '/waddle/leaderbird/furthest') return <LeaderboardPage board="furthest" />;

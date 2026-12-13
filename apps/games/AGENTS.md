@@ -28,6 +28,15 @@ Each time a level starts fresh, its board is **turned or flipped and recolored**
 (`view.ts`, `turnPuzzle`): the same puzzle and answer, a new look. A round in progress
 is kept until the browser closes (sessionStorage) or for an hour without a move.
 
+The second game is **Birdle**, a word game: guess the hidden five-letter word in six
+tries. Each letter sits in an egg that shows a clue: **hatched** (sea blue, with a beak)
+for the right letter in the right spot, a **speckled egg** (orange) for a letter that's in
+the word somewhere else, and **pale** for one that isn't. Everyone gets the same word
+each day (`/birdle/today`, picked by the day's number from `ANSWERS`), and **Practice**
+(`/birdle/practice`) gives as many extra words as you like. Daily results go in stats on
+the phone (played, won, streaks, tries); Share copies the clues as emoji, no letters.
+Birdle has no leaderboard and nothing in the database.
+
 Waddle has **leaderboards**, called **leader birds** on the page, for anyone signed in:
 fastest on each level, fastest on each day's puzzle, and the highest level each person
 has beaten. Waddle's page shows the furthest one; each round's shows under the game. Only
@@ -55,6 +64,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/router.tsx` | A tiny router: `usePath()`, `navigate()`, `Link` |
 | `src/Hub.tsx` | The front page: the list of games |
 | `src/games/index.ts` | Every game in the app; add new ones here |
+| `src/games/birdle/` | Birdle's pages, the egg board and keyboard (`Nest.tsx`), the bird art and icon, stats, and what it saves on the phone. Its play page loads lazily, so the word lists only download when someone plays |
 | `src/games/waddle/` | Waddle's pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, and `sync.ts`, which gets solves to the leader birds |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect |
@@ -62,6 +72,8 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/index.ts` | The Worker: `/api/*` to `worker/api.ts`, the page for the rest, with security headers |
 | `worker/api.ts` | Waddle's leaderboard API under `/api/waddle/` (`?without=super` leaves out super penguin runs) |
 | `shared/waddle.ts` | Waddle's rules, solver, puzzle maker, hints, lives and super penguin (no React) |
+| `shared/birdle.ts` | Birdle's rules: clues for a guess (doubled letters included), the day's word, sharing (no React, no word lists) |
+| `shared/birdle-words.ts` | Birdle's words: `ANSWERS` in daily order, and every word it accepts as a guess |
 | `shared/leaderboard.ts` | Waddle's boards: what's a valid round and time, and what counts |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
 | `tests/` | Tests for the rules, the levels, the API (`d1.ts` is SQLite standing in for D1) and the Worker |
@@ -148,6 +160,10 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   - Migrations `0001` and `0002` still say `floes_`; `0003` renamed the tables.
 - Change the schema only with a new migration file; never edit one that has shipped.
   The deploy applies new ones before the new code goes live.
+- Birdle keeps each day's guesses and result (`day:<date>`), the practice round
+  (`practice`) and the daily stats (`stats`) under `games:birdle:v1:`.
+- Reordering or removing Birdle's `ANSWERS`, or changing `FIRST_DAY` in
+  `shared/birdle.ts`, changes the word for every day. Add new answers at the end only.
 - Changing how Waddle makes puzzles (`shared/waddle.ts`) or which size a level gets
   (`src/games/waddle/levels.ts`) changes every board people have already played. Don't,
   unless the owner asks.
