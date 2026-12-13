@@ -2,8 +2,13 @@
  * Floes' leaderboards: what the page sends and gets back, and the checks both sides use.
  *
  * Boards: "furthest" (highest level solved), "level:<n>" and "daily:<yyyy-mm-dd>"
- * (fastest times). Only 3-lives rounds without a hint or super penguin go on the time
- * boards; every solve of a level counts toward "furthest". Times come from the phone's clock.
+ * (fastest times). Only 3-lives rounds without a hint go on the time boards, however many
+ * lives were lost along the way; every solve of a level counts toward "furthest". Times
+ * come from the phone's clock.
+ *
+ * Super penguin times count, kept apart: a time board shows every run (each person's
+ * fastest, with or without super penguin) or only runs without it (`?without=super`).
+ * On the page these are the "leader birds".
  */
 
 export const MAX_LEVEL = 99_999;
@@ -54,32 +59,37 @@ export interface SolveResult {
   /** Whether the time went on the board. */
   counted: boolean;
   /** Why not, when it didn't. */
-  reason?: 'relaxed' | 'hinted' | 'super' | 'closed';
-  /** Your best time on this round and your place, if you're on its board. */
+  reason?: 'relaxed' | 'hinted' | 'closed';
+  /** Your best time on this round and your place, counting every run, if you're on its board. */
   best?: number;
   rank?: number;
+  /** For a run without super penguin: your place among runs without it. */
+  rankWithout?: number;
   /** The highest level you've solved, everywhere. */
   solved: number;
 }
 
 export interface BoardEntry {
   userId: string;
-  /** Seconds on a time board; a level on "furthest". */
+  /** Seconds on a time board; on "furthest", the highest level they've solved. */
   value: number;
   rank: number;
+  /** On a time board: this time was set with super penguin. */
+  superPenguin?: boolean;
 }
 
 export interface Board {
   board: string;
+  /** Only runs without super penguin (time boards). */
+  withoutSuper?: boolean;
   entries: BoardEntry[];
   /** You, if you're on this board (even below the top). */
   me: BoardEntry | null;
 }
 
 /** Whether a solve goes on the time board, and why not. */
-export function countsForTime(report: Pick<SolveReport, 'mode' | 'hinted' | 'superPenguin'>): { counted: boolean; reason?: 'relaxed' | 'hinted' | 'super' } {
+export function countsForTime(report: Pick<SolveReport, 'mode' | 'hinted'>): { counted: boolean; reason?: 'relaxed' | 'hinted' } {
   if (report.mode !== 'lives') return { counted: false, reason: 'relaxed' };
   if (report.hinted) return { counted: false, reason: 'hinted' };
-  if (report.superPenguin) return { counted: false, reason: 'super' };
   return { counted: true };
 }

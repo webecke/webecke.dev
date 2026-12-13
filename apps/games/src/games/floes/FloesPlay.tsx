@@ -9,17 +9,18 @@
  * Super penguin (a setting on Floes' page) marks × on every square a new penguin rules
  * out. A round keeps it, like its mode, until the round is over.
  *
- * Solved rounds go to the leaderboard when you're signed in (or as soon as you sign in).
- * Only 3-lives rounds without a hint or super penguin get a time on it, so Hint asks
- * first. The round's leaderboard shows under the board.
+ * Solved rounds go to the leader bird (the leaderboard) when you're signed in, or as soon
+ * as you sign in. Only 3-lives rounds without a hint get a time on it, so Hint asks
+ * first; super penguin times count, marked as such. The round's leader bird shows
+ * under the board.
  */
 import { useUser } from '@webecke/sdk/react';
 import { Button, Container, Dialog } from '@webecke/ui';
 import { ArrowLeft, Eraser, Lightbulb, RotateCcw, Trophy, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LIVES, MARK, PENGUIN, checkPlacement, clashes as findClashes, emptyBoard, feelFor, hint as findHint, isSolved, superMarks, type Square } from '../../../shared/floes';
-import type { SolveReport, SolveResult } from '../../../shared/leaderboard';
-import { ApiError, api } from '../../api';
+import type { SolveResult } from '../../../shared/leaderboard';
+import type { ApiError } from '../../api';
 import { Link, navigate } from '../../router';
 import { Board } from './Board';
 import { haptic } from './haptics';
@@ -29,7 +30,8 @@ import { Penguin } from './Penguin';
 import { Scene } from './Scene';
 import { Snow } from './Snow';
 import { RoundLeaderboard, boardPath } from './LeaderboardPage';
-import { clock, loadGame, loadMode, loadProgress, loadSuperPenguin, mergeSolved, recordSolve, saveGame, type Mode } from './storage';
+import { clock, loadGame, loadMode, loadProgress, loadSuperPenguin, recordSolve, saveGame, type Mode } from './storage';
+import { reportFor, sendSolve } from './sync';
 
 const HINT_TEXT = {
   'wrong-penguin': 'That penguin is in the wrong spot.',
@@ -62,13 +64,15 @@ export function FloesPlay({ round }: { round: Round }) {
   // The undo step the last tap or drag added, so a double tap's second tap can join it.
   const lastStep = useRef<Square[] | null>(null);
   const [outOpen, setOutOpen] = useState(false);
-  const { user, login } = useUser();
+  const { user, login, refresh } = useUser();
   const [hinted, setHinted] = useState(saved?.hinted ?? false);
   const [posted, setPosted] = useState(saved?.posted ?? false);
   const [askHint, setAskHint] = useState(false);
-  /** What the leaderboard said about this solve. */
+  /** What the leader bird said about this solve. */
   const [ranking, setRanking] = useState<{ result?: SolveResult; error?: string } | null>(null);
   const posting = useRef(false);
+  // A 401 checks the sign-in again once; a second one shows the error instead of looping.
+  const rechecked = useRef(false);
 
   const withLives = mode === 'lives';
   const out = withLives && lives === 0 && !done;
@@ -89,21 +93,26 @@ export function FloesPlay({ round }: { round: Round }) {
     [round.key, board, seconds, done, mode, lives, hinted, posted, superPenguin],
   );
 
-  // Tell the leaderboard about a solve: right away if signed in, or once you sign in.
+  // Tell the leader bird about a solve: right away if signed in, or once you sign in.
+  // `user` changes each time the sign-in is checked again (useFreshSignIn), so a solve
+  // that didn't go (no signal, say) is tried again then.
   useEffect(() => {
     if (!user || !done || posted || posting.current) return;
     posting.current = true;
-    const report: SolveReport = { round: round.key, seconds: Math.max(1, seconds), mode, lives, hinted, superPenguin };
-    api<SolveResult>('/api/floes/solves', { method: 'POST', body: JSON.stringify(report) })
+    sendSolve(reportFor(round.key, { seconds, mode, lives, hinted, superPenguin }))
       .then((result) => {
         setRanking({ result });
         setPosted(true);
-        mergeSolved(result.solved);
       })
       .catch((e: ApiError) => {
-        setRanking({ error: e.message });
-        // A report the leaderboard refuses won't do better next time.
+        // A report the leader bird refuses won't do better next time.
         if (e.status === 400) setPosted(true);
+        // Turned away as nobody: the sign-in ran out. Check again, so the page offers
+        // Sign in; the solve goes once you're back.
+        if (e.status === 401 && !rechecked.current) {
+          rechecked.current = true;
+          void refresh();
+        } else setRanking({ error: e.message });
       })
       .finally(() => (posting.current = false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -205,8 +214,8 @@ export function FloesPlay({ round }: { round: Round }) {
     setRanking(null);
   }
 
-  /** A hint takes a 3-lives round off the leaderboard, so the first one asks (unless super penguin already did). */
-  const hintCosts = withLives && !hinted && !superPenguin;
+  /** A hint takes a 3-lives round off the leader bird, so the first one asks. */
+  const hintCosts = withLives && !hinted;
 
   function showHint() {
     if (hintCosts && !askHint) return setAskHint(true);
@@ -299,7 +308,9 @@ export function FloesPlay({ round }: { round: Round }) {
         {superPenguin && ' Super penguin marks the squares each penguin rules out.'}
       </p>
 
-      <RoundLeaderboard key={`${round.key}:${posted}`} board={round.key} />
+      <div className="w-full max-w-md pt-2">
+        <RoundLeaderboard key={`${round.key}:${posted}`} board={round.key} />
+      </div>
 
       <Dialog
         open={askHint}
@@ -316,7 +327,7 @@ export function FloesPlay({ round }: { round: Round }) {
           </>
         }
       >
-        <p>This round won’t count for the leaderboard. It still opens the next level.</p>
+        <p>This round won’t go on the leader bird. It still opens the next level.</p>
       </Dialog>
 
       <Dialog
@@ -364,18 +375,17 @@ export function FloesPlay({ round }: { round: Round }) {
 }
 
 const NOT_COUNTED = {
-  relaxed: 'Relaxed rounds don’t go on the leaderboard.',
-  hinted: 'A hint was used, so this time isn’t on the leaderboard.',
-  super: 'Super penguin was on, so this time isn’t on the leaderboard.',
-  closed: 'That day’s puzzle is closed, so this time isn’t on the leaderboard.',
+  relaxed: 'Relaxed rounds don’t go on the leader bird.',
+  hinted: 'A hint was used, so this time isn’t on the leader bird.',
+  closed: 'That day’s puzzle is closed, so this time isn’t on the leader bird.',
 } as const;
 
-/** Under the win scene: where this solve landed on the leaderboard. */
+/** Under the win scene: where this solve landed on the leader bird. */
 function Ranking({ result, error, signedIn, posting, onSignIn, board }: { result?: SolveResult; error?: string; signedIn: boolean; posting: boolean; onSignIn: () => void; board: string }) {
   if (!signedIn) {
     return (
       <div className="mt-3 flex flex-col items-center gap-2 text-center">
-        <p className="text-muted-foreground text-sm">Sign in to put your time on the leaderboard.</p>
+        <p className="text-muted-foreground text-sm">Sign in to put your time on the leader bird.</p>
         <Button variant="outline" size="sm" onClick={onSignIn}>
           <Trophy /> Sign in
         </Button>
@@ -383,11 +393,15 @@ function Ranking({ result, error, signedIn, posting, onSignIn, board }: { result
     );
   }
   let text: string;
-  if (posting) text = 'Saving to the leaderboard…';
+  if (posting) text = 'Saving to the leader bird…';
   else if (error) text = error;
   else if (!result) return null;
   else if (!result.counted) text = NOT_COUNTED[result.reason ?? 'relaxed'];
-  else text = result.rank === 1 ? 'You’re #1 on the leaderboard!' : `You’re #${result.rank} on the leaderboard.`;
+  else {
+    const place = result.rank === 1 ? 'You’re #1 on the leader bird!' : `You’re #${result.rank} on the leader bird.`;
+    // Without super penguin, you may place higher among runs without it.
+    text = result.rankWithout !== undefined && result.rankWithout !== result.rank ? `${place} #${result.rankWithout} without super penguin.` : place;
+  }
   return (
     <div className="mt-3 flex flex-col items-center gap-1 text-center">
       <p className={result?.rank === 1 && result.counted ? 'font-semibold' : 'text-muted-foreground text-sm'} aria-live="polite">
@@ -395,7 +409,7 @@ function Ranking({ result, error, signedIn, posting, onSignIn, board }: { result
       </p>
       {!posting && (
         <Link href={boardPath(board)} className="text-primary text-sm font-semibold underline-offset-4 hover:underline">
-          See the leaderboard
+          See the leader bird
         </Link>
       )}
     </div>

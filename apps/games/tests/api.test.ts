@@ -56,7 +56,7 @@ describe('solves', () => {
     const { solve } = setup();
     const { status, body } = await solve(ann, 'level:4', 42);
     expect(status).toBe(200);
-    expect(body).toEqual({ counted: true, solved: 4, best: 42, rank: 1 });
+    expect(body).toEqual({ counted: true, solved: 4, best: 42, rank: 1, rankWithout: 1 });
   });
 
   it('keeps each person’s fastest time', async () => {
@@ -75,14 +75,26 @@ describe('solves', () => {
     expect((await solve(ben, 'level:1', 5, { hinted: true })).body).toMatchObject({ counted: false, best: 50 });
   });
 
-  it('leaves super penguin solves off the time board, but still counts the level', async () => {
+  it('counts a 3-lives round however many lives were lost', async () => {
     const { solve } = setup();
-    expect((await solve(ann, 'level:4', 10, { superPenguin: true })).body).toEqual({ counted: false, reason: 'super', solved: 4 });
-    await solve(ben, 'daily:2026-12-13', 50);
-    expect((await solve(ben, 'daily:2026-12-13', 5, { superPenguin: true })).body).toMatchObject({ counted: false, reason: 'super', best: 50 });
-    // Pages from before super penguin send no such field: those count as without it.
-    expect((await solve(ann, 'level:4', 12)).body).toMatchObject({ counted: true, rank: 1 });
-    expect((await solve(ann, 'level:4', 11, { superPenguin: false })).body).toMatchObject({ counted: true, best: 11 });
+    expect((await solve(ann, 'level:2', 40, { lives: 1 })).body).toMatchObject({ counted: true, rank: 1 });
+    expect((await solve(ben, 'level:2', 30, { lives: 2 })).body).toMatchObject({ counted: true, rank: 1 });
+    expect((await solve(cat, 'daily:2026-12-13', 50, { lives: 1 })).body).toMatchObject({ counted: true, rank: 1 });
+  });
+
+  it('counts super penguin solves, kept apart from runs without it', async () => {
+    const { solve, raw } = setup();
+    expect((await solve(ann, 'level:4', 10, { superPenguin: true })).body).toEqual({ counted: true, solved: 4, best: 10, rank: 1 });
+    // A slower run without super penguin doesn't replace the super time, and is kept too.
+    expect((await solve(ann, 'level:4', 30)).body).toEqual({ counted: true, solved: 4, best: 10, rank: 1, rankWithout: 1 });
+    // Pages from before super penguin send no such field: those are runs without it.
+    expect((await solve(ann, 'level:4', 25, { superPenguin: false })).body).toMatchObject({ best: 10, rankWithout: 1 });
+    expect(raw.prepare('select super, seconds from floes_times order by super').all()).toEqual([
+      { super: 0, seconds: 25 },
+      { super: 1, seconds: 10 },
+    ]);
+    // A hinted super penguin run still doesn't count.
+    expect((await solve(ben, 'level:4', 5, { superPenguin: true, hinted: true })).body).toEqual({ counted: false, reason: 'hinted', solved: 4 });
   });
 
   it('takes daily times only around the day itself', async () => {
@@ -167,6 +179,34 @@ describe('boards', () => {
       { userId: cat.id, value: 5, rank: 3 },
     ]);
     expect(body.me).toEqual({ userId: cat.id, value: 5, rank: 3 });
+  });
+
+  it('shows every run, or only runs without super penguin', async () => {
+    const { api, solve } = setup();
+    await solve(ann, 'level:2', 10, { superPenguin: true });
+    await solve(ann, 'level:2', 40);
+    await solve(ben, 'level:2', 20);
+    await solve(cat, 'level:2', 15, { superPenguin: true });
+    expect((await api(ann, '/api/floes/boards/level:2')).body).toEqual({
+      board: 'level:2',
+      entries: [
+        { userId: ann.id, value: 10, rank: 1, superPenguin: true },
+        { userId: cat.id, value: 15, rank: 2, superPenguin: true },
+        { userId: ben.id, value: 20, rank: 3 },
+      ],
+      me: { userId: ann.id, value: 10, rank: 1, superPenguin: true },
+    });
+    expect((await api(ann, '/api/floes/boards/level:2?without=super')).body).toEqual({
+      board: 'level:2',
+      withoutSuper: true,
+      entries: [
+        { userId: ben.id, value: 20, rank: 1 },
+        { userId: ann.id, value: 40, rank: 2 },
+      ],
+      me: { userId: ann.id, value: 40, rank: 2 },
+    });
+    // Only super penguin runs: not on the board without it.
+    expect((await api(cat, '/api/floes/boards/level:2?without=super')).body.me).toBeNull();
   });
 
   it('has nobody on it yet, and no "me" until you are', async () => {
