@@ -104,6 +104,76 @@ if (res.status === 403 && isHumanCheckFailed(await res.clone().json())) {
 - Your app needs no keys and never sees an answer. If your pages set a CSP, allow
   `https://challenges.cloudflare.com` in `script-src` and `frame-src`.
 
+## Durable Objects
+
+For live, shared state: a game in progress, a room of people with WebSockets open. Every
+app Durable Object extends `WebeckeObject`, which deletes the object's storage once it
+goes unused, because app code can't list its objects to clean them up later. Lasting
+records belong in D1.
+
+```ts
+// worker/room.ts
+import { WebeckeObject } from '@webecke/sdk/durable';
+import type { Env } from './env';
+
+export class Room extends WebeckeObject<Env> {
+  // static expireAfter = 30;  // days without use (the default); 1–365, or 'never'
+
+  async fetch(request: Request) {
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server); // hibernates; never server.accept()
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
+    for (const other of this.ctx.getWebSockets()) other.send(message);
+  }
+
+  async announce(text: string) { /* an RPC method: env.ROOMS.get(id).announce('hi') */ }
+
+  protected async onAlarm() { /* runs at the time given to this.setAlarm(when) */ }
+}
+```
+
+```ts
+// worker/index.ts: export the class from main, and check the person before forwarding.
+export { Room } from './room';
+export default webeckeApp<Env>({
+  app,
+  async fetch(request, env, { user }) {
+    if (!user) return new Response('Sign in required', { status: 401 });
+    const room = env.ROOMS.get(env.ROOMS.idFromName('lobby'));
+    return room.fetch(request);
+  },
+});
+```
+
+```jsonc
+// wrangler.jsonc
+"durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+```
+
+- **Expiry.** After `expireAfter` days without use (30 unless you set it; a whole number
+  from 1 to 365, or `'never'`), the SDK closes the object's WebSockets and calls
+  `ctx.storage.deleteAlarm()` and `ctx.storage.deleteAll()`. Any other value throws when
+  the object starts. With `'never'`, your app must delete its objects itself.
+- **Use** is any call from outside to the class's own methods (`fetch`, RPC methods,
+  `webSocketMessage`) and your alarm going off. Closing a socket isn't use. Calls the
+  object makes while it starts (its constructor and `onStart()`) aren't either: put async
+  setup in `onStart()`, not `ctx.blockConcurrencyWhile()` in the constructor.
+- **Alarms.** The SDK owns the object's one alarm. Use `this.setAlarm(when)`,
+  `this.deleteAlarm()`, `this.getAlarm()` and `onAlarm()`. Don't define `alarm()` (it
+  throws at start) or call `ctx.storage.setAlarm`/`deleteAlarm`/`deleteAll`. An alarm set
+  later than the expiry never goes off: the object is deleted first. If `onAlarm()`
+  throws, the runtime retries it.
+- **WebSockets:** `ctx.acceptWebSocket()` lets the object hibernate between messages, so
+  it isn't billed while idle. `ws.accept()` keeps it running for the whole connection.
+- SQLite-backed only (`new_sqlite_classes`). The SDK keeps a few keys starting with
+  `__webecke:` in `ctx.storage.kv`, and saves the last-use time at most once an hour.
+- CI (`scripts/check-apps.ts`) allows only bindings to your own `WebeckeObject` classes:
+  declared in `main` or re-exported there with `export { Name } from './file'`.
+
 ## Local development
 
 There's no gate locally. Put a fake user in `.dev.vars` (never in wrangler config):
@@ -154,6 +224,6 @@ if the account service is down the old keys keep working for up to 24 hours.
 ## Development
 
 ```bash
-npm test            # vitest
+npm test            # vitest; then the Durable Object tests in workerd (vitest.durable.config.ts)
 npm run typecheck   # worker files against workers-types, react.ts against the DOM
 ```

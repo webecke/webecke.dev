@@ -1,0 +1,25 @@
+// Only for the SDK's Durable Object tests (vitest.durable.config.ts); never deployed.
+{
+  "name": "sdk-durable-test",
+  "main": "./worker.ts",
+  "compatibility_date": "2026-11-20",
+  "durable_objects": {
+    "bindings": [
+      { "name": "THING", "class_name": "Thing" },
+      { "name": "ONE_DAY", "class_name": "OneDay" },
+      { "name": "YEAR", "class_name": "Year" },
+      { "name": "FOREVER", "class_name": "Forever" },
+      { "name": "CONFIGURABLE", "class_name": "Configurable" },
+      { "name": "BOOTING", "class_name": "Booting" },
+      { "name": "OWN_ALARM", "class_name": "OwnAlarm" },
+      { "name": "KV_BACKED", "class_name": "KvBacked" }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["Thing", "OneDay", "Year", "Forever", "Configurable", "Booting", "OwnAlarm"],
+      "new_classes": ["KvBacked"]
+    }
+  ]
+}

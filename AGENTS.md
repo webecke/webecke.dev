@@ -161,6 +161,18 @@ breaks one:
     `wrangler d1 migrations apply webecke-app-<slug> --local` sets it up.
   - Key per-user rows by `user.id`, not email.
   - Never bind another app's database.
+- **Durable Objects**, for live shared state (lasting records stay in D1):
+  - Every class extends `WebeckeObject` from `@webecke/sdk/durable` and is exported by
+    `main` (declared there, or `export { Name } from './file'`). Bindings have only
+    `name` and `class_name`; migrations use only `new_sqlite_classes`,
+    `renamed_classes` and `deleted_classes`.
+  - An object's storage is deleted after 30 days without use. `static expireAfter`
+    takes 1–365 days or `'never'`; `'never'` means the app deletes its objects itself.
+  - The SDK owns the alarm: use `this.setAlarm()` / `onAlarm()`, never
+    `ctx.storage.setAlarm()`, `deleteAlarm()` or `deleteAll()`.
+  - WebSockets: `this.ctx.acceptWebSocket(ws)` (hibernation), never `ws.accept()`,
+    which bills for the whole connection. Check the person in the Worker before
+    forwarding the upgrade, and reconnect from the page when it becomes visible again.
 - **Local dev:**
   - Put a fake user in `.dev.vars` as `WEBECKE_DEV_USER`; see the SDK README.
   - Never put `WEBECKE_*` settings in wrangler config.

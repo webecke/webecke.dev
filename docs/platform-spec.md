@@ -399,6 +399,35 @@ interface WebeckeUser {
   access rules (`canAccess`, `isPublicPath`, `safeReturnPath`, slug rules) that the gate
   and Account reuse, so all three agree.
 
+**Durable Objects: `@webecke/sdk/durable`**
+- `WebeckeObject<Env>`: the base class for every app Durable Object (CI refuses others).
+  It extends `DurableObject` from `cloudflare:workers`, so `fetch`, RPC methods and the
+  WebSocket handlers work as usual. SQLite-backed only (`new_sqlite_classes`).
+- **Expiry.** An object's storage is deleted after it goes unused for `static
+  expireAfter` days: 30 by default, any whole number from 1 to 365, or `'never'`.
+  Anything else throws when the object starts. App code can't list a class's objects, so
+  without this, objects nobody uses would stay forever. `'never'` means the app cleans
+  up its objects itself.
+- **Use** is any call from outside to one of the class's own methods (`fetch`, RPC
+  methods, `webSocketMessage`) and the app's alarm going off. The base class wraps the
+  class's methods once to see these calls. Calls the object makes while it starts (its
+  constructor and `onStart()`) aren't use, so the SDK's own alarm waking an object can't
+  keep it alive. `webSocketClose`/`webSocketError` and WebSocket auto-responses aren't use.
+- **Cheap.** The last-use time lives in `ctx.storage.kv` and is written only when the
+  saved one is over an hour old, so a busy object doesn't write on every message. There
+  are no timers, so objects still hibernate.
+- **One alarm, owned by the SDK.** It stays at whichever comes first: the app's next
+  alarm or the expiry. Apps use `this.setAlarm(when)`, `this.deleteAlarm()`,
+  `this.getAlarm()` and `onAlarm()`; defining `alarm()` throws at start, and apps never
+  call `ctx.storage.setAlarm`/`deleteAlarm`/`deleteAll`. The expiry alarm isn't moved on
+  every save: when it goes off and the object was used since, it re-arms. An app alarm
+  later than the expiry never goes off, since the expiry deletes the object first.
+- **On expiry** the SDK closes any open WebSockets (1001), then calls
+  `ctx.storage.deleteAlarm()` and `ctx.storage.deleteAll()`. Nothing is left.
+- The SDK's keys in `ctx.storage.kv` start with `__webecke:`.
+- WebSockets use the hibernation API: `ctx.acceptWebSocket(ws)`, never `ws.accept()`,
+  which keeps the object running (and billed) for the whole connection.
+
 **Browser: `@webecke/sdk/react`**
 - `useUser()` → `{ user, loading, login(), logout() }`, backed by `/_webecke/me`.
 - `usePeopleSearch(text)` → `{ people, loading, error }`: searches as you type (waits
@@ -504,6 +533,12 @@ interface WebeckeUser {
 - Schema lives in `apps/<slug>/migrations/*.sql`; the deploy applies new migrations
   before deploying the app.
 - KV / R2 follow the same pattern (`webecke-app-<slug>`) when an app needs them.
+- **Durable Objects** are for live, shared state (a game in progress, a room of open
+  WebSockets). An app binds only its own classes, each a `WebeckeObject` from
+  `@webecke/sdk/durable` (see "SDK"), so objects delete themselves once unused. Lasting
+  records belong in D1. They have no URL: an app's Worker reaches them through its
+  binding, after `webeckeApp()` has checked who's asking. The deploy applies the
+  `migrations` in `wrangler.jsonc` with each deploy.
 - Per-user rows are keyed by `user.id` (stable, unlike email).
 - No storage SDK: the per-app binding already gives the isolation, and plain D1 is what
   models write best. The template includes an example table and query.
@@ -550,8 +585,9 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
    - App databases: any `webecke-app-<slug>` that `wrangler d1 list` doesn't have is
      created (`wrangler d1 create`), then each app's id is written into its
      `wrangler.jsonc`, found by exact name (`scripts/app-databases.ts`).
-   - Then Account's migrations → each app (its migrations, then its ready-made bundle
-     with `--no-bundle`, and only its own `dist/`) → Account (after building its
+   - Then Account's migrations → each app (its D1 migrations, then its ready-made bundle
+     with `--no-bundle`, and only its own `dist/`; wrangler uploads any Durable Object
+     `migrations` from its `wrangler.jsonc` that aren't applied yet) → Account (after building its
      registry, stylesheet, fonts and app icons) → gate (apps must exist before the gate
      binds them).
 
@@ -563,11 +599,11 @@ isn't allowed fails, so new kinds of bindings can't slip through.
 - `app.json` is valid (slug = folder, not reserved, valid `access`).
 - `wrangler.jsonc` only (no `wrangler.toml`/`.json`). Allowed keys: `name`, `main`,
   compatibility settings, `workers_dev`, `preview_urls`, `assets`, `vars`,
-  `d1_databases`, `r2_buckets`, `triggers.crons`, `observability`, `limits`,
-  `minify`. (`upload_source_maps` is out: the deploy would read whatever file the
+  `d1_databases`, `r2_buckets`, `triggers.crons`, `durable_objects`, `migrations`,
+  `observability`, `limits`, `minify`. (`upload_source_maps` is out: the deploy would read whatever file the
   bundle's source-map comment names.) So no routes or custom domains, `env` blocks,
-  `services`, Durable Objects, `tail_consumers`, dispatch namespaces, `account_id` or
-  custom `build` commands.
+  `services`, `exports`, `tail_consumers`, dispatch namespaces, `account_id` or custom
+  `build` commands.
 - `name` is `webecke-app-<slug>`, so one app can't deploy over another, Account or the gate.
 - `workers_dev: false` and `preview_urls: false`, set explicitly (wrangler defaults
   `workers_dev` to true).
@@ -578,6 +614,17 @@ isn't allowed fails, so new kinds of bindings can't slip through.
   `database_id`: the deploy fills it in by name (wrangler binds by id, so an id in the
   app's config could point anywhere).
 - R2 buckets are named `webecke-app-<slug>`.
+- Durable Objects reach only the app's own classes:
+  - `durable_objects` holds only `bindings`, each with only `name` and `class_name`. No
+    `script_name` or `environment`, which bind another Worker's objects.
+  - `migrations` entries hold only `tag`, `new_sqlite_classes`, `renamed_classes` and
+    `deleted_classes`. No `transferred_classes` (its `from_script` takes another
+    Worker's objects and their data) and no `new_classes` (key-value-backed objects).
+  - Every class the migrations leave in place, bound or not (the Worker can reach its own
+    classes through `ctx.exports`), is exported by `main` (declared there, or re-exported
+    with `export { Name } from './file'` from a file inside the app) and extends
+    `WebeckeObject` imported from `@webecke/sdk/durable`. Every bound class is one of
+    them. Like the `webeckeApp` check, this reads the source.
 - No committed `.dev.vars` or `.env` files, and no symlinks anywhere in the app.
 - `main` and `migrations_dir` are outside `dist/` (the build replaces it); an app with
   `assets` has a `build` script.
@@ -599,6 +646,12 @@ GitHub secrets (in the `production` environment, limited to `main`):
   50,000 and raises the request limits.
 - Each page view runs the gate and usually the app: fine for family use. Check the
   numbers again before webecke.com.
+- **Durable Objects** (checked 2026-12-13) are included in Workers Paid up to 1 million
+  requests and 400,000 GB-s of running time a month; their SQLite storage is billed like
+  D1. A WebSocket connection is one request, incoming messages count 20 to a request,
+  and outgoing messages are free. Hibernating objects aren't billed while idle, which is
+  why apps use `ctx.acceptWebSocket()` and never `accept()`. Alarms count as requests;
+  the SDK sets one per object per expiry period.
 
 ## One-time setup (by hand)
 
@@ -640,6 +693,12 @@ GitHub secrets (in the `production` environment, limited to `main`):
   every database lives in one Cloudflare account, and an app's wrangler config could name
   any of them. The CI check (an app may only bind resources named `webecke-app-<slug>`)
   is what stops that, and apps never get Cloudflare API tokens.
+- Durable Objects have no URL; bindings and migrations are the only way to them, so CI
+  allows only bindings to the app's own classes (no `script_name`/`environment`) and no
+  `transferred_classes`. Each class is a `WebeckeObject`, so unused objects delete
+  themselves: app code can't list objects to clean them up. WebSocket upgrades go
+  through the gate like any request, so only the app's own pages can open one as the
+  signed-in person.
 - Protect `main` (pull requests only). Once other people push code (webecke.com), changes
   to `.github/`, `platform/` and `packages/` need review from an admin, since editing the
   workflow could turn the CI check off. Hard isolation without relying on CI would mean

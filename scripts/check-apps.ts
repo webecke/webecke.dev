@@ -12,6 +12,10 @@
  *   npx tsx scripts/check-apps.ts                       # check (needs no Cloudflare access)
  *   npx tsx scripts/check-apps.ts --plan plan.json      # also write the deploy plan
  *
+ * Durable Objects: an app binds only its own classes, each a WebeckeObject from
+ * @webecke/sdk/durable (which deletes unused objects), and its migrations can't take
+ * another Worker's objects (checkDurableObjects).
+ *
  * It also checks each app's icon.svg, if it has one (checkIcons).
  *
  * Apps never give a database id; scripts/app-databases.ts fills it in at deploy time.
@@ -54,6 +58,8 @@ const ALLOWED_KEYS = new Set([
   'd1_databases',
   'r2_buckets',
   'triggers',
+  'durable_objects',
+  'migrations',
   'observability',
   'limits',
   'minify',
@@ -64,6 +70,12 @@ const ASSET_KEYS = new Set(['directory', 'binding', 'run_worker_first', 'not_fou
 // name (scripts/app-databases.ts), so an app can't point at another app's data.
 const D1_KEYS = new Set(['binding', 'database_name', 'migrations_dir']);
 const R2_KEYS = new Set(['binding', 'bucket_name']);
+// Durable Objects: no script_name or environment, which bind another Worker's objects.
+const DO_BINDING_KEYS = new Set(['name', 'class_name']);
+// No transferred_classes (its from_script pulls in another Worker's objects and data) and
+// no new_classes (key-value-backed objects; apps use SQLite-backed ones).
+const DO_MIGRATION_KEYS = new Set(['tag', 'new_sqlite_classes', 'renamed_classes', 'deleted_classes']);
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 /** Files that hold secrets or change where wrangler deploys; never committed in an app. */
 const FORBIDDEN_FILES = ['.dev.vars', '.env', 'wrangler.toml', 'wrangler.json'];
 
@@ -113,6 +125,56 @@ function trickyKeys(node: Node | undefined, path = ''): string[] {
 export function usesWebeckeApp(source: string): boolean {
   const imported = /import\s*\{[^}]*\bwebeckeApp\b[^}]*\}\s*from\s*['"]@webecke\/sdk\/worker['"]/.test(source);
   return imported && /\bwebeckeApp\s*(<[\s\S]*?>\s*)?\(/.test(source);
+}
+
+/** The names in `{ a, b as c, type d }`: only plain names (no `as`, no `type`) count. */
+function plainNames(list: string): string[] {
+  return list
+    .split(',')
+    .map((n) => n.trim())
+    .filter((n) => IDENTIFIER.test(n));
+}
+
+/**
+ * The file declares class `name` extending WebeckeObject imported from the SDK, and
+ * exports it (`export class Name extends WebeckeObject…`, or the class and an
+ * `export { Name }`).
+ */
+export function declaresWebeckeObject(source: string, name: string): boolean {
+  const imported = [...source.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]@webecke\/sdk\/durable['"]/g)].some((m) =>
+    plainNames(m[1]).includes('WebeckeObject'),
+  );
+  if (!imported || !IDENTIFIER.test(name)) return false;
+  const cls = new RegExp(`(^|[\\s;}])(export\\s+)?class\\s+${name.replace(/\$/g, '\\$')}\\s+extends\\s+WebeckeObject\\b(?!\\s*\\.)`, 'm').exec(source);
+  if (!cls) return false;
+  if (cls[2]) return true;
+  return [...source.matchAll(/export\s*\{([^}]*)\}(?!\s*from)/g)].some((m) => plainNames(m[1]).includes(name));
+}
+
+/** `export { Name } from './file'` in the source: the relative path, or null. */
+function reexportedFrom(source: string, name: string): string | null {
+  for (const m of source.matchAll(/export\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g)) {
+    if (plainNames(m[1]).includes(name)) return m[2];
+  }
+  return null;
+}
+
+/**
+ * Why Durable Object class `name` isn't one the app may use, or null if it is: `main`
+ * must export it, declared there or re-exported from a file inside the app, and it must
+ * extend WebeckeObject from @webecke/sdk/durable (which deletes unused objects).
+ */
+function durableClassProblem(appDir: string, main: string, name: string): string | null {
+  const why = `Durable Object class ${name} must be exported by ${main} and extend WebeckeObject from @webecke/sdk/durable`;
+  const source = readFileSync(join(appDir, main), 'utf8');
+  if (declaresWebeckeObject(source, name)) return null;
+  const from = reexportedFrom(source, name);
+  if (!from) return why;
+  const base = join(dirname(main), from);
+  if (!from.startsWith('.') || !inside(base)) return `${why} (re-export it from a file inside the app)`;
+  const file = ['', '.ts', '.tsx', '.js', '.mjs', '/index.ts'].map((ext) => `${base}${ext}`).find((f) => existsSync(join(appDir, f)) && lstatSync(join(appDir, f)).isFile());
+  if (!file || !declaresWebeckeObject(readFileSync(join(appDir, file), 'utf8'), name)) return `${why} (${from} doesn't declare it)`;
+  return null;
 }
 
 export function readJsonc(text: string): { value: unknown; errors: string[] } {
@@ -236,6 +298,8 @@ export function checkApp(appDir: string, slug: string, access: string[] | 'publi
     if (!isObject(t) || Object.keys(t).some((k) => k !== 'crons')) fail('wrangler.jsonc: "triggers" may only hold "crons"');
   }
 
+  checkDurableObjects(config, appDir, fail);
+
   let build = false;
   const pkgFile = join(appDir, 'package.json');
   if (existsSync(pkgFile)) {
@@ -251,6 +315,90 @@ export function checkApp(appDir: string, slug: string, access: string[] | 'publi
   if (assets && !build) fail('package.json: an app with "assets" needs a "build" script that writes dist/');
 
   return { errors, plan: { slug, migrate, build, assets } };
+}
+
+const stringList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+
+/**
+ * Durable Objects: bound and migrated by class name only, each class one of the app's
+ * own WebeckeObjects. Every class the migrations leave in place counts, bound or not:
+ * the Worker can reach its own classes through ctx.exports too.
+ */
+function checkDurableObjects(config: Record<string, unknown>, appDir: string, fail: (msg: string) => void): void {
+  if (!('durable_objects' in config) && !('migrations' in config)) return;
+  const live = new Set<string>();
+  if ('migrations' in config) {
+    const list = config.migrations;
+    if (!Array.isArray(list)) fail('wrangler.jsonc: "migrations" must be a list');
+    else {
+      const tags = new Set<string>();
+      for (const m of list) {
+        if (!isObject(m)) {
+          fail('wrangler.jsonc: each migrations entry must be an object');
+          continue;
+        }
+        for (const key of Object.keys(m)) {
+          if (key === 'transferred_classes') fail("wrangler.jsonc: migrations.transferred_classes isn't allowed (it takes another Worker's objects and their data)");
+          else if (key === 'new_classes') fail("wrangler.jsonc: migrations.new_classes isn't allowed; use new_sqlite_classes (key-value-backed objects aren't supported)");
+          else if (!DO_MIGRATION_KEYS.has(key)) fail(`wrangler.jsonc: migrations.${key} isn't allowed`);
+        }
+        if (typeof m.tag !== 'string' || !m.tag) fail('wrangler.jsonc: each migration needs a "tag"');
+        else if (tags.has(m.tag)) fail(`wrangler.jsonc: migration tag "${m.tag}" appears twice`);
+        else tags.add(m.tag);
+        for (const key of ['new_sqlite_classes', 'deleted_classes'] as const) {
+          if (key in m && !(stringList(m[key]) && m[key].every((c) => IDENTIFIER.test(c)))) fail(`wrangler.jsonc: migrations.${key} must be a list of class names`);
+        }
+        const renamed = m.renamed_classes ?? [];
+        const renames = Array.isArray(renamed) && renamed.every((r) => isObject(r) && Object.keys(r).every((k) => k === 'from' || k === 'to') && typeof r.from === 'string' && typeof r.to === 'string' && IDENTIFIER.test(r.to))
+          ? (renamed as { from: string; to: string }[])
+          : null;
+        if (!renames) fail('wrangler.jsonc: migrations.renamed_classes must be a list of { "from": …, "to": … } class names');
+        for (const c of stringList(m.new_sqlite_classes) ? m.new_sqlite_classes : []) {
+          if (live.has(c)) fail(`wrangler.jsonc: migrations create class ${c} twice`);
+          live.add(c);
+        }
+        for (const r of renames ?? []) {
+          if (!live.delete(r.from)) fail(`wrangler.jsonc: migrations rename class ${r.from}, which no earlier migration created`);
+          live.add(r.to);
+        }
+        for (const c of stringList(m.deleted_classes) ? m.deleted_classes : []) {
+          if (!live.delete(c)) fail(`wrangler.jsonc: migrations delete class ${c}, which no earlier migration created`);
+        }
+      }
+    }
+  }
+
+  if ('durable_objects' in config) {
+    const d = config.durable_objects;
+    if (!isObject(d) || Object.keys(d).some((k) => k !== 'bindings') || !Array.isArray(d.bindings)) {
+      fail('wrangler.jsonc: "durable_objects" may only hold a "bindings" list');
+    } else {
+      const names = new Set<string>();
+      for (const b of d.bindings) {
+        if (!isObject(b)) {
+          fail('wrangler.jsonc: each durable_objects binding must be an object');
+          continue;
+        }
+        for (const key of Object.keys(b)) {
+          if (key === 'script_name' || key === 'environment') fail(`wrangler.jsonc: durable_objects.bindings.${key} isn't allowed (it binds another Worker's objects)`);
+          else if (!DO_BINDING_KEYS.has(key)) fail(`wrangler.jsonc: durable_objects.bindings.${key} isn't allowed`);
+        }
+        if (typeof b.name !== 'string' || !IDENTIFIER.test(b.name)) fail('wrangler.jsonc: each durable_objects binding needs a "name"');
+        else if (names.has(b.name)) fail(`wrangler.jsonc: durable_objects binding ${b.name} appears twice`);
+        else names.add(b.name);
+        if (typeof b.class_name !== 'string' || !IDENTIFIER.test(b.class_name)) fail('wrangler.jsonc: each durable_objects binding needs a "class_name"');
+        else if (!live.has(b.class_name)) fail(`wrangler.jsonc: durable_objects class ${b.class_name} needs a migration that creates it (new_sqlite_classes)`);
+      }
+    }
+  }
+
+  // Only once "main" is known good (checked above).
+  const main = config.main;
+  if (typeof main !== 'string' || !inside(main) || !existsSync(join(appDir, main))) return;
+  for (const name of live) {
+    const problem = durableClassProblem(appDir, main, name);
+    if (problem) fail(problem);
+  }
 }
 
 export function checkApps(appsDir: string): CheckResult {

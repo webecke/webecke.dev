@@ -106,6 +106,17 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 - A public form that takes writes from people who aren't signed in needs the spam
   check: list its paths in `humanCheck` in `app.json` and use `useHumanCheck()`
   (see `packages/sdk/README.md`).
+- For live, shared state (a game in progress, people watching the same page), use a
+  Durable Object: a class that extends `WebeckeObject` from `@webecke/sdk/durable`,
+  exported from `worker/index.ts`, listed under `durable_objects` and
+  `new_sqlite_classes` in `wrangler.jsonc`. Its storage is deleted after 30 days
+  without use (`static expireAfter`: 1–365 days, or `'never'` if the app deletes its
+  objects itself), so keep lasting records in D1. Check the person in the Worker, then
+  forward to the object. Schedule alarms with `this.setAlarm()` and `onAlarm()`, never
+  `ctx.storage.setAlarm()`. Accept WebSockets with `this.ctx.acceptWebSocket(ws)`, never
+  `ws.accept()`, so the object can sleep between messages. Phones drop sockets when the
+  screen locks: reconnect when the page becomes visible again. See
+  `packages/sdk/README.md`.
 
 ## Don't
 

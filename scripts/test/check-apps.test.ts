@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { renderAppIcons } from '../app-icons';
-import { checkApps, checkIcons } from '../check-apps';
+import { checkApps, checkIcons, declaresWebeckeObject } from '../check-apps';
 import { buildRegistry } from '../gen-registry';
 
 const OTHER_ID = 'eea558a9-bfd6-4eee-82d5-7bfd901bf6ef';
@@ -125,7 +125,6 @@ describe('check-apps', () => {
     ['route', 'recipes.example.com/*'],
     ['env', { staging: { name: 'webecke-account' } }],
     ['services', [{ binding: 'ACCOUNT', service: 'webecke-account', entrypoint: 'AccountRPC' }]],
-    ['durable_objects', { bindings: [{ name: 'X', class_name: 'X', script_name: 'webecke-gate' }] }],
     ['tail_consumers', [{ service: 'webecke-app-blog' }]],
     ['dispatch_namespaces', [{ binding: 'D', namespace: 'x' }]],
     ['kv_namespaces', [{ binding: 'KV', id: 'abc' }]],
@@ -204,6 +203,114 @@ describe('check-apps', () => {
       expect(checkApps(makeApps({ wrangler: two })).errors.join()).toMatch(/one D1 database/);
       expect(checkApps(makeApps({ wrangler: db({ migrations_dir: '../../platform/account/migrations' }) })).errors.join()).toMatch(/migrations_dir must be inside/);
       expect(checkApps(makeApps({ wrangler: db({ preview_database_id: OTHER_ID }) })).errors.join()).toMatch(/preview_database_id isn't allowed/);
+    });
+  });
+
+  describe('Durable Objects', () => {
+    const entry = (more = '') =>
+      "import { webeckeApp } from '@webecke/sdk/worker';\n" +
+      "import { WebeckeObject } from '@webecke/sdk/durable';\n" +
+      'export class Room extends WebeckeObject<Env> {}\n' +
+      more +
+      "export default webeckeApp({ fetch: () => new Response('hi') });\n";
+    const durable = (patch: Record<string, unknown> = {}) =>
+      withWrangler({
+        durable_objects: { bindings: [{ name: 'ROOMS', class_name: 'Room' }] },
+        migrations: [{ tag: 'v1', new_sqlite_classes: ['Room'] }],
+        ...patch,
+      });
+    const errorsOf = (f: Fixture) => checkApps(makeApps(f)).errors.join('\n');
+
+    it('allows an app its own SQLite-backed WebeckeObject', () => {
+      expect(checkApps(makeApps({ wrangler: durable(), entry: entry() })).errors).toEqual([]);
+    });
+
+    it('allows renaming and deleting classes in later migrations', () => {
+      const w = durable({
+        durable_objects: { bindings: [{ name: 'ROOMS', class_name: 'Room' }] },
+        migrations: [
+          { tag: 'v1', new_sqlite_classes: ['Hall', 'Old'] },
+          { tag: 'v2', renamed_classes: [{ from: 'Hall', to: 'Room' }] },
+          { tag: 'v3', deleted_classes: ['Old'] },
+        ],
+      });
+      expect(checkApps(makeApps({ wrangler: w, entry: entry() })).errors).toEqual([]);
+    });
+
+    it('allows the class to be re-exported from a file inside the app', () => {
+      const index = "import { webeckeApp } from '@webecke/sdk/worker';\nexport { Room } from './room';\nexport default webeckeApp({ fetch: () => new Response('hi') });\n";
+      const room = "import { WebeckeObject } from '@webecke/sdk/durable';\nexport class Room extends WebeckeObject {}\n";
+      expect(checkApps(makeApps({ wrangler: durable(), entry: index, files: { 'src/room.ts': room } })).errors).toEqual([]);
+    });
+
+    it("refuses script_name and environment, which bind another Worker's objects", () => {
+      const other = durable({ durable_objects: { bindings: [{ name: 'ROOMS', class_name: 'Room', script_name: 'webecke-app-other' }] } });
+      expect(errorsOf({ wrangler: other, entry: entry() })).toMatch(/durable_objects\.bindings\.script_name isn't allowed \(it binds another Worker's objects\)/);
+      const env = durable({ durable_objects: { bindings: [{ name: 'ROOMS', class_name: 'Room', environment: 'production' }] } });
+      expect(errorsOf({ wrangler: env, entry: entry() })).toMatch(/durable_objects\.bindings\.environment isn't allowed \(it binds another Worker's objects\)/);
+      const extra = durable({ durable_objects: { bindings: [{ name: 'ROOMS', class_name: 'Room' }], namespaces: [] } });
+      expect(errorsOf({ wrangler: extra, entry: entry() })).toMatch(/"durable_objects" may only hold a "bindings" list/);
+    });
+
+    it("refuses transferred_classes, which takes another Worker's objects and data", () => {
+      const w = durable({ migrations: [{ tag: 'v1', new_sqlite_classes: ['Room'] }, { tag: 'v2', transferred_classes: [{ from: 'Room', from_script: 'webecke-app-other', to: 'Room' }] }] });
+      expect(errorsOf({ wrangler: w, entry: entry() })).toMatch(/migrations\.transferred_classes isn't allowed \(it takes another Worker's objects and their data\)/);
+    });
+
+    it('refuses new_classes (key-value-backed objects)', () => {
+      const w = durable({ migrations: [{ tag: 'v1', new_classes: ['Room'] }] });
+      expect(errorsOf({ wrangler: w, entry: entry() })).toMatch(/migrations\.new_classes isn't allowed; use new_sqlite_classes/);
+    });
+
+    it('refuses other migration keys and bad migrations', () => {
+      expect(errorsOf({ wrangler: durable({ migrations: [{ tag: 'v1', new_sqlite_classes: ['Room'], unsafe: true }] }), entry: entry() })).toMatch(/migrations\.unsafe isn't allowed/);
+      expect(errorsOf({ wrangler: durable({ migrations: [{ new_sqlite_classes: ['Room'] }] }), entry: entry() })).toMatch(/each migration needs a "tag"/);
+      expect(errorsOf({ wrangler: durable({ migrations: [{ tag: 'v1', new_sqlite_classes: ['Room'] }, { tag: 'v1' }] }), entry: entry() })).toMatch(/tag "v1" appears twice/);
+      expect(errorsOf({ wrangler: durable({ migrations: [{ tag: 'v1', new_sqlite_classes: ['Room'] }, { tag: 'v2', deleted_classes: ['Nope'] }] }), entry: entry() })).toMatch(/delete class Nope/);
+      expect(errorsOf({ wrangler: durable({ migrations: [{ tag: 'v1', new_sqlite_classes: ['Room'] }, { tag: 'v2', renamed_classes: [{ from: 'Room', to: 'Room2', from_script: 'x' }] }] }), entry: entry() })).toMatch(/renamed_classes must be a list/);
+    });
+
+    it('refuses a binding to a class no migration creates, or one deleted since', () => {
+      expect(errorsOf({ wrangler: durable({ migrations: [] }), entry: entry() })).toMatch(/class Room needs a migration/);
+      const deleted = durable({ migrations: [{ tag: 'v1', new_sqlite_classes: ['Room'] }, { tag: 'v2', deleted_classes: ['Room'] }] });
+      expect(errorsOf({ wrangler: deleted, entry: entry() })).toMatch(/class Room needs a migration/);
+    });
+
+    it("refuses a class main doesn't export", () => {
+      const index = "import { webeckeApp } from '@webecke/sdk/worker';\nimport { WebeckeObject } from '@webecke/sdk/durable';\nclass Room extends WebeckeObject {}\nexport default webeckeApp({ fetch: () => new Response('hi') });\n";
+      expect(errorsOf({ wrangler: durable(), entry: index })).toMatch(/class Room must be exported by src\/index\.ts and extend WebeckeObject/);
+    });
+
+    it("refuses a class that doesn't extend WebeckeObject from the SDK", () => {
+      const plain = "import { webeckeApp } from '@webecke/sdk/worker';\nimport { DurableObject } from 'cloudflare:workers';\nexport class Room extends DurableObject {}\nexport default webeckeApp({ fetch: () => new Response('hi') });\n";
+      expect(errorsOf({ wrangler: durable(), entry: plain })).toMatch(/class Room must be exported by src\/index\.ts and extend WebeckeObject/);
+      const fake = "import { webeckeApp } from '@webecke/sdk/worker';\nimport { WebeckeObject } from './my-sdk';\nexport class Room extends WebeckeObject {}\nexport default webeckeApp({ fetch: () => new Response('hi') });\n";
+      expect(errorsOf({ wrangler: durable(), entry: fake })).toMatch(/class Room must be exported/);
+    });
+
+    it("refuses an unbound class the migrations create that isn't a WebeckeObject (ctx.exports can reach it)", () => {
+      const w = durable({ migrations: [{ tag: 'v1', new_sqlite_classes: ['Room', 'Secret'] }] });
+      expect(errorsOf({ wrangler: w, entry: entry('export class Secret {}\n') })).toMatch(/class Secret must be exported/);
+    });
+
+    it('refuses a re-export from outside the app, or from a file that lacks the class', () => {
+      const outside = "import { webeckeApp } from '@webecke/sdk/worker';\nexport { Room } from '../../other/src/room';\nexport default webeckeApp({ fetch: () => new Response('hi') });\n";
+      expect(errorsOf({ wrangler: durable(), entry: outside })).toMatch(/re-export it from a file inside the app/);
+      const pkg = "import { webeckeApp } from '@webecke/sdk/worker';\nexport { Room } from 'some-package';\nexport default webeckeApp({ fetch: () => new Response('hi') });\n";
+      expect(errorsOf({ wrangler: durable(), entry: pkg })).toMatch(/re-export it from a file inside the app/);
+      const missing = "import { webeckeApp } from '@webecke/sdk/worker';\nexport { Room } from './room';\nexport default webeckeApp({ fetch: () => new Response('hi') });\n";
+      expect(errorsOf({ wrangler: durable(), entry: missing, files: { 'src/room.ts': 'export class Room {}\n' } })).toMatch(/\.\/room doesn't declare it/);
+    });
+
+    it('declaresWebeckeObject reads the source strictly', () => {
+      const imp = "import { WebeckeObject } from '@webecke/sdk/durable';\n";
+      expect(declaresWebeckeObject(`${imp}export class Room extends WebeckeObject<Env> {}`, 'Room')).toBe(true);
+      expect(declaresWebeckeObject(`${imp}class Room extends WebeckeObject {}\nexport { Room };`, 'Room')).toBe(true);
+      expect(declaresWebeckeObject(`${imp}class Room extends WebeckeObject {}\nexport { Room as Hall };`, 'Room')).toBe(false);
+      expect(declaresWebeckeObject(`import { WebeckeObject as W } from '@webecke/sdk/durable';\nexport class Room extends W {}`, 'Room')).toBe(false);
+      expect(declaresWebeckeObject(`import type { WebeckeObject } from '@webecke/sdk/durable';\nexport class Room extends WebeckeObject {}`, 'Room')).toBe(false);
+      expect(declaresWebeckeObject(`${imp}export class Room extends WebeckeObjectish {}`, 'Room')).toBe(false);
+      expect(declaresWebeckeObject(`${imp}export class Rooms extends WebeckeObject {}`, 'Room')).toBe(false);
     });
   });
 
