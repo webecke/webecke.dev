@@ -17,6 +17,7 @@ export function RatingCard({
   members,
   me,
   onRate,
+  heading = 'Your rating',
 }: {
   kind: Rating['kind'];
   id: string;
@@ -25,6 +26,7 @@ export function RatingCard({
   members: Member[];
   me: string;
   onRate: (stars: number | null) => void;
+  heading?: string;
 }) {
   const here = ratings.filter((r) => r.kind === kind && r.id === id);
   const mine = here.find((r) => r.userId === me)?.stars ?? null;
@@ -34,7 +36,7 @@ export function RatingCard({
     <section aria-label={`Ratings for ${title}`} className="cl-card bg-card shadow-card flex flex-col gap-3 rounded-xl border p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <div>
-          <h3 className="text-sm font-semibold">Your rating</h3>
+          <h3 className="text-sm font-semibold">{heading}</h3>
           <RateStars value={mine} onChange={onRate} label={`Your rating for ${title}`} />
         </div>
         {avg !== null && here.length > 1 && (

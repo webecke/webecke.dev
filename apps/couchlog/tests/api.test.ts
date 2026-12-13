@@ -844,6 +844,14 @@ describe("the Slick theme's home: watchlist, ratings and history", () => {
     return calls;
   }
   afterEach(() => void vi.unstubAllGlobals());
+  /** Marks every episode of a show on the couch, so it's finished. */
+  async function finish(base: string, showId: string) {
+    const c = await couch(SAM, base.split('/').pop()!);
+    const cs = c.shows.find((s) => s.show.id === showId)!;
+    for (const [i, season] of cs.show.seasons.entries()) {
+      await call(SAM, 'POST', `${base}/shows/${showId}/watched`, { season: i + 1, episodes: season.episodes.map((_, e) => e + 1), watched: true });
+    }
+  }
 
   it('puts a show on the watchlist without making it the current show, and starts it later', async () => {
     const base = await setup();
@@ -865,6 +873,7 @@ describe("the Slick theme's home: watchlist, ratings and history", () => {
     await call(SAM, 'POST', `${base}/shows`, { showId: 'gilmore-girls', color: '#EF5B6E' });
     const movieId: string = (await call(SAM, 'POST', '/api/movies', { title: 'A Test Movie', year: 2020 })).body.movie.id;
     await call(SAM, 'POST', `${base}/movies`, { movieId });
+    await finish(base, 'gilmore-girls');
 
     expect((await call(SAM, 'PUT', `${base}/ratings`, { kind: 'show', id: 'gilmore-girls', stars: 7 })).status).toBe(200);
     await call(ALEX, 'PUT', `${base}/ratings`, { kind: 'show', id: 'gilmore-girls', stars: 10 });
@@ -900,6 +909,8 @@ describe("the Slick theme's home: watchlist, ratings and history", () => {
     const id = base.split('/').pop()!;
     await call(SAM, 'POST', `${base}/shows`, { showId: 'gilmore-girls', color: '#EF5B6E' });
     await call(SAM, 'POST', `${base}/shows`, { showId: 'gravity-falls', color: '#4C7BEA' });
+    await finish(base, 'gilmore-girls');
+    await finish(base, 'gravity-falls');
     for (const who of [SAM, ALEX]) for (const show of ['gilmore-girls', 'gravity-falls']) await call(who, 'PUT', `${base}/ratings`, { kind: 'show', id: show, stars: 6 });
     await call(SAM, 'DELETE', `${base}/shows/gravity-falls`);
     expect(count('select count(*) as n from ratings')).toBe(2);
@@ -907,6 +918,70 @@ describe("the Slick theme's home: watchlist, ratings and history", () => {
     expect((await couch(SAM, id)).ratings).toEqual([{ kind: 'show', id: 'gilmore-girls', userId: SAM.id, stars: 6 }]);
     await call(SAM, 'DELETE', base);
     expect(count('select count(*) as n from ratings')).toBe(0);
+  });
+
+  it('gives a show stars only once every episode is watched', async () => {
+    const base = await setup();
+    await call(SAM, 'POST', `${base}/shows`, { showId: 'gravity-falls', color: '#4C7BEA' });
+    await call(SAM, 'POST', `${base}/shows/gravity-falls/watched`, { season: 1, episodes: [1, 2], watched: true });
+    const early = await call(SAM, 'PUT', `${base}/ratings`, { kind: 'show', id: 'gravity-falls', stars: 8 });
+    expect(early.status).toBe(409);
+    expect(early.body.error).toMatch(/Finish the show/);
+    // Taking stars back is always allowed.
+    expect((await call(SAM, 'PUT', `${base}/ratings`, { kind: 'show', id: 'gravity-falls', stars: null })).status).toBe(200);
+    await finish(base, 'gravity-falls');
+    expect((await call(ALEX, 'PUT', `${base}/ratings`, { kind: 'show', id: 'gravity-falls', stars: 8 })).status).toBe(200);
+    expect(count('select count(*) as n from ratings')).toBe(1);
+  });
+
+  it("keeps each person's stars for episodes they've watched, and drops them when the episode is unmarked", async () => {
+    const base = await setup();
+    const id = base.split('/').pop()!;
+    await call(SAM, 'POST', `${base}/shows`, { showId: 'gilmore-girls', color: '#EF5B6E' });
+    const ep = (season: number, episode: number, stars: number | null) => ({ showId: 'gilmore-girls', season, episode, stars });
+
+    const unwatched = await call(SAM, 'PUT', `${base}/episode-ratings`, ep(1, 1, 8));
+    expect(unwatched.status).toBe(409);
+    expect(unwatched.body.error).toMatch(/Mark the episode watched/);
+
+    await call(SAM, 'POST', `${base}/shows/gilmore-girls/watched`, { season: 1, episodes: [1, 2, 3], watched: true });
+    expect((await call(SAM, 'PUT', `${base}/episode-ratings`, ep(1, 1, 8))).status).toBe(200);
+    await call(ALEX, 'PUT', `${base}/episode-ratings`, ep(1, 1, 5));
+    await call(SAM, 'PUT', `${base}/episode-ratings`, ep(1, 2, 3));
+    const r = await call(SAM, 'PUT', `${base}/episode-ratings`, ep(1, 1, 9)); // changes Sam's, not Alex's
+    expect(r.body.episodeRatings).toEqual([
+      { showId: 'gilmore-girls', season: 1, episode: 1, userId: SAM.id, stars: 9 },
+      { showId: 'gilmore-girls', season: 1, episode: 1, userId: ALEX.id, stars: 5 },
+      { showId: 'gilmore-girls', season: 1, episode: 2, userId: SAM.id, stars: 3 },
+    ]);
+    await call(SAM, 'PUT', `${base}/episode-ratings`, ep(1, 2, null));
+    expect((await couch(ALEX, id)).episodeRatings).toHaveLength(2);
+
+    for (const bad of [ep(1, 3, 0), ep(1, 3, 11), ep(1, 3, 4.5), { showId: 'gilmore-girls', season: '1', episode: 3, stars: 4 }, { season: 1, episode: 3, stars: 4 }]) {
+      expect((await call(SAM, 'PUT', `${base}/episode-ratings`, bad)).status).toBe(400);
+    }
+    expect((await call(ROBIN, 'PUT', `${base}/episode-ratings`, ep(1, 3, 4))).status).toBe(404);
+
+    // Unmarking an episode takes everyone's ratings for it.
+    await call(SAM, 'POST', `${base}/shows/gilmore-girls/watched`, { season: 1, episodes: [1], watched: false });
+    expect(count('select count(*) as n from episode_ratings')).toBe(0);
+  });
+
+  it('drops episode ratings with the show, the person, or the couch', async () => {
+    const base = await setup();
+    await call(SAM, 'POST', `${base}/shows`, { showId: 'gilmore-girls', color: '#EF5B6E' });
+    await call(SAM, 'POST', `${base}/shows`, { showId: 'gravity-falls', color: '#4C7BEA' });
+    for (const show of ['gilmore-girls', 'gravity-falls']) {
+      await call(SAM, 'POST', `${base}/shows/${show}/watched`, { season: 1, episodes: [1], watched: true });
+      for (const who of [SAM, ALEX]) await call(who, 'PUT', `${base}/episode-ratings`, { showId: show, season: 1, episode: 1, stars: 6 });
+    }
+    expect(count('select count(*) as n from episode_ratings')).toBe(4);
+    await call(SAM, 'DELETE', `${base}/shows/gravity-falls`);
+    expect(count('select count(*) as n from episode_ratings')).toBe(2);
+    await call(SAM, 'DELETE', `${base}/members/${ALEX.id}`);
+    expect(count('select count(*) as n from episode_ratings')).toBe(1);
+    await call(SAM, 'DELETE', base);
+    expect(count('select count(*) as n from episode_ratings')).toBe(0);
   });
 
   it('gives the couch its history, newest first with who marked each, and keeps TVmaze episode lengths', async () => {

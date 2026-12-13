@@ -21,12 +21,14 @@ import { Header, TvLogo } from './components/Header';
 import { PosterShelf } from './components/PosterShelf';
 import { ShowEditor } from './components/ShowEditor';
 import { MoviesView, today } from './components/MoviesView';
+import { RateEpisodePrompt, ShowRatings } from './components/EpisodeRatings';
 import { RatingCard } from './components/RatingCard';
 import { ShowView } from './components/ShowView';
 import { SlickHome, type HomeTab } from './components/SlickHome';
 import { SlickMovie } from './components/SlickMovie';
 import { confetti, ToastProvider, useToast } from './lib/feedback';
 import type { ThemeId } from './lib/theme';
+import { myEpisodeStars } from './lib/ratings';
 import { useCouchLog } from './lib/useCouchLog';
 import { useMembers } from './lib/useMembers';
 import { useTheme } from './lib/useTheme';
@@ -99,6 +101,8 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [lastAction, setLastAction] = useState<(Ep & { showId: string }) | null>(null);
   const [openSeasons, setOpenSeasons] = useState<Record<string, Set<number>>>({});
+  // Slick: the episode just marked, to offer its rating at the bottom of the screen.
+  const [rateEp, setRateEp] = useState<(Ep & { showId: string }) | null>(null);
   const lastCouch = useRef<string | null>(null);
 
   // On opening a couch, start on the show it's watching now.
@@ -155,10 +159,15 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
     const st = stats(target.show, after);
     const finishedSeason = watched && before.w !== before.n && st.per[si]!.w === st.per[si]!.n;
     if (single) setLastAction(watched ? { showId: target.show.id, si, e: episodes[0]! } : null);
+    // Slick asks for the episode's stars; that card says what was marked, so no toast too.
+    const prompt = slick && single && watched;
+    if (prompt) setRateEp({ showId: target.show.id, si, e: episodes[0]! });
     if (finishedSeason) {
       const all = st.next === null;
       toast(all ? `🎉 You finished ${target.show.title}!` : `🎉 ${seasonLabel(target.show, si)} complete!`);
       confetti(target.color, all);
+    } else if (prompt) {
+      // The rating card is the confirmation.
     } else if (single) {
       const ep = { si, e: episodes[0]! };
       const t = epTitle(target.show, ep);
@@ -175,6 +184,7 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
 
   // Slick shows the couch's shows as a shelf of posters; the other themes as tabs.
   const pick = (id: string) => {
+    setRateEp(null);
     setSelected(id);
     setView({ kind: 'show' });
   };
@@ -182,6 +192,7 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
   const addWhat = showingMovies ? 'movie' : 'show';
   const goHome = (tab?: HomeTab) => {
     if (tab) setHomeTab(tab);
+    setRateEp(null);
     setView({ kind: 'home' });
   };
   const tabs = slick ? (
@@ -274,6 +285,8 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
       <SlickHome
         couch={couch}
         members={members}
+        me={user.id}
+        onRateEpisode={(showId, season, episode, stars) => actions.setEpisodeRating(user.id, showId, season, episode, stars)}
         tab={homeTab}
         onTab={setHomeTab}
         onOpenShow={pick}
@@ -384,19 +397,7 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
         onMakeCurrent={makeCurrent}
         onColor={(c) => actions.setColor(cs.show.id, c)}
         onEditShow={() => setView({ kind: 'edit', show: cs.show })}
-        extra={
-          slick && (
-            <RatingCard
-              kind="show"
-              id={cs.show.id}
-              title={cs.show.title}
-              ratings={couch.ratings}
-              members={members}
-              me={user.id}
-              onRate={(stars) => actions.setRating(user.id, 'show', cs.show.id, stars)}
-            />
-          )
-        }
+        extra={slick && <ShowRatings cs={cs} couch={couch} members={members} me={user.id} onRateShow={(stars) => actions.setRating(user.id, 'show', cs.show.id, stars)} />}
         onRemove={async () => {
           if (!(await actions.removeShow(cs.show.id))) return;
           toast(`${cs.show.title} removed`);
@@ -410,6 +411,23 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
       />
     );
   }
+
+  // Only while that episode's show is open and the episode is still marked.
+  const rating = slick && view.kind === 'show' && cs && rateEp?.showId === cs.show.id && (cs.watched['s' + (rateEp.si + 1)] ?? []).includes(rateEp.e) ? rateEp : null;
+  const ratePrompt = rating && cs && (
+    <>
+      {/* Room at the bottom of the page, so the card never covers its end. */}
+      <div className="h-32" aria-hidden />
+      <RateEpisodePrompt
+        key={`${rating.si}:${rating.e}`}
+        cs={cs}
+        ep={rating}
+        value={myEpisodeStars(couch.episodeRatings, user.id, cs.show.id, rating.si + 1, rating.e)}
+        onRate={(stars) => actions.setEpisodeRating(user.id, cs.show.id, rating.si + 1, rating.e, stars)}
+        onClose={() => setRateEp(null)}
+      />
+    </>
+  );
 
   return (
     <>
@@ -426,6 +444,7 @@ function CouchLog({ user, theme }: { user: WebeckeUser; theme: ThemeId }) {
       {tabs}
       {body}
       <Credits />
+      {ratePrompt}
       <CouchDialog open={peopleOpen} onClose={() => setPeopleOpen(false)} user={user} couch={couch} actions={actions} toast={toast} />
     </>
   );

@@ -12,7 +12,8 @@
  *   titles and all, in one tap (worker/tvmaze.ts). /api/posters serves TVmaze's posters
  *   from this site.
  * - The Slick theme's home (worker/history.ts): /api/couches/<id>/history is the couch's
- *   watch history for its diary and stats; /api/couches/<id>/ratings is each person's stars.
+ *   watch history for its diary and stats; /api/couches/<id>/ratings and
+ *   /episode-ratings are each person's stars for shows, movies and episodes.
  * - Movies (worker/movies.ts): /api/movies is the movie catalog, /api/web/movies looks
  *   movies up on TMDB, /api/movie-posters serves TMDB's posters, and
  *   /api/couches/<id>/movies is a couch's movies and each time they watched one.
@@ -22,7 +23,7 @@ import { LIMITS, type Couch, type CouchShow, type CouchSummary, type Member, typ
 import { POSTER_PATH, runtimeOf, toShowInput, toWebShow, type WebShow } from '../shared/tvmaze';
 import { normalizeEmail, titleKey, validateColor, validateCouchName, validatePlan, validateShow, type ShowInput } from '../shared/validate';
 import type { Env } from './env';
-import { couchRatings, history, ratingStatement, setRating } from './history';
+import { couchEpisodeRatings, couchRatings, episodeRatingStatement, history, ratingStatement, setEpisodeRating, setRating } from './history';
 import { error, json, newId, noContent, now, readJson } from './http';
 import { addMovieToCouch, addWatch, addWebMovie, changeWatch, couchMovies, couchMovieStatements, createMovie, moviePoster, removeMovieFromCouch, removeWatch, searchMovies, searchWebMovies } from './movies';
 import { TmdbNotSetUp, TmdbUnavailable } from './tmdb';
@@ -89,6 +90,7 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
       if (c === 'shows' && d && e === 'watched' && !f && m === 'POST') return await markWatched(ctx, b, d, await readJson(request));
       if (c === 'history' && !d && m === 'GET') return await history(ctx, b);
       if (c === 'ratings' && !d && m === 'PUT') return await setRating(ctx, b, await readJson(request));
+      if (c === 'episode-ratings' && !d && m === 'PUT') return await setEpisodeRating(ctx, b, await readJson(request));
       if (c === 'movies' && !d && m === 'POST') return await addMovieToCouch(ctx, b, role, await readJson(request));
       if (c === 'movies' && d && !e && m === 'DELETE') return await removeMovieFromCouch(ctx, b, role, d);
       if (c === 'movies' && d && e === 'watches' && !f && m === 'POST') return await addWatch(ctx, b, role, d, await readJson(request));
@@ -217,7 +219,7 @@ interface CouchShowRow {
 
 export async function loadCouch(ctx: Ctx, couchId: string, role: Role): Promise<Couch> {
   const { db, user } = ctx;
-  const [couchRes, membersRes, invitesRes, showsRes, watchedRes, ratingsRes, moviesRes, movieWatchesRes] = await db.batch([
+  const [couchRes, membersRes, invitesRes, showsRes, watchedRes, ratingsRes, episodeRatingsRes, moviesRes, movieWatchesRes] = await db.batch([
     db.prepare('select id, name, current_show_id from couches where id = ?').bind(couchId),
     db.prepare(`select user_id, name, picture, role from couch_members where couch_id = ? order by role = 'owner' desc, joined_at`).bind(couchId),
     db.prepare('select email from couch_invites where couch_id = ? order by created_at').bind(couchId),
@@ -229,6 +231,7 @@ export async function loadCouch(ctx: Ctx, couchId: string, role: Role): Promise<
       .bind(couchId),
     db.prepare('select show_id, season, episode from watched where couch_id = ? order by season, episode').bind(couchId),
     ratingStatement(db, couchId),
+    episodeRatingStatement(db, couchId),
     ...couchMovieStatements(db, couchId),
   ]);
   const couch = couchRes!.results[0] as { id: string; name: string; current_show_id: string | null };
@@ -263,6 +266,7 @@ export async function loadCouch(ctx: Ctx, couchId: string, role: Role): Promise<
     shows,
     movies: couchMovies(moviesRes!, movieWatchesRes!),
     ratings: couchRatings(ratingsRes!),
+    episodeRatings: couchEpisodeRatings(episodeRatingsRes!),
   };
 }
 
@@ -299,6 +303,7 @@ async function deleteCouch({ db }: Ctx, couchId: string, role: Role): Promise<Re
     db.prepare('delete from movie_watches where couch_id = ?').bind(couchId),
     db.prepare('delete from couch_movies where couch_id = ?').bind(couchId),
     db.prepare('delete from ratings where couch_id = ?').bind(couchId),
+    db.prepare('delete from episode_ratings where couch_id = ?').bind(couchId),
     db.prepare('delete from couch_invites where couch_id = ?').bind(couchId),
     db.prepare('delete from couch_members where couch_id = ?').bind(couchId),
     db.prepare('delete from couches where id = ?').bind(couchId),
@@ -369,6 +374,7 @@ async function removeMember(ctx: Ctx, couchId: string, role: Role, userId: strin
   await db.batch([
     db.prepare(`delete from couch_members where couch_id = ? and user_id = ? and role = 'member'`).bind(couchId, userId),
     db.prepare('delete from ratings where couch_id = ? and user_id = ?').bind(couchId, userId),
+    db.prepare('delete from episode_ratings where couch_id = ? and user_id = ?').bind(couchId, userId),
   ]);
   return self ? noContent() : json({ couch: await loadCouch(ctx, couchId, role) });
 }
@@ -438,6 +444,7 @@ async function removeFromCouch({ db }: Ctx, couchId: string, role: Role, showId:
     db.prepare('delete from couch_shows where couch_id = ? and show_id = ?').bind(couchId, showId),
     db.prepare('update couches set current_show_id = null where id = ? and current_show_id = ?').bind(couchId, showId),
     db.prepare(`delete from ratings where couch_id = ? and kind = 'show' and item_id = ?`).bind(couchId, showId),
+    db.prepare('delete from episode_ratings where couch_id = ? and show_id = ?').bind(couchId, showId),
   ]);
   return noContent();
 }
@@ -474,10 +481,12 @@ async function markWatched({ db, user }: Ctx, couchId: string, showId: string, b
       .bind(couchId, showId, season, user.id, now(), JSON.stringify(eps))
       .run();
   } else {
-    await db
-      .prepare('delete from watched where couch_id = ? and show_id = ? and season = ? and episode in (select value from json_each(?))')
-      .bind(couchId, showId, season, JSON.stringify(eps))
-      .run();
+    // An episode no longer watched can't keep its ratings.
+    await db.batch(
+      ['watched', 'episode_ratings'].map((table) =>
+        db.prepare(`delete from ${table} where couch_id = ? and show_id = ? and season = ? and episode in (select value from json_each(?))`).bind(couchId, showId, season, JSON.stringify(eps)),
+      ),
+    );
   }
   return json({ watched: await readWatched(db, couchId, showId) });
 }

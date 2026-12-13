@@ -5,14 +5,16 @@
  * couch's history (src/lib/useHistory.ts); the rest from the couch itself.
  */
 import { Avatar, Badge, Button, cn } from '@webecke/ui';
-import { Check, Flame, LoaderCircle, Play, Plus, RotateCcw } from 'lucide-react';
+import { Check, Flame, LoaderCircle, Play, Plus, RotateCcw, Star } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
+import { epTitle, shortCode } from '../../shared/progress';
 import type { Couch, CouchMovie, CouchShow, Member } from '../../shared/types';
 import { addDays, buildDiary, computeStats, formatMinutes, localDay, type DiaryLine, type Tally } from '../lib/insights';
+import { averageFor, myEpisodeStars } from '../lib/ratings';
 import { useHistory } from '../lib/useHistory';
 import { average } from './RatingCard';
 import { moviePoster, Poster, showPoster } from './Poster';
-import { Stars } from './Stars';
+import { RateStars, Stars } from './Stars';
 
 export type HomeTab = 'stats' | 'diary' | 'watchlist';
 const TABS: { id: HomeTab; label: string }[] = [
@@ -24,6 +26,8 @@ const TABS: { id: HomeTab; label: string }[] = [
 export function SlickHome({
   couch,
   members,
+  me,
+  onRateEpisode,
   tab,
   onTab,
   onOpenShow,
@@ -34,6 +38,8 @@ export function SlickHome({
 }: {
   couch: Couch;
   members: Member[];
+  me: string;
+  onRateEpisode: RateEpisode;
   tab: HomeTab;
   onTab: (t: HomeTab) => void;
   onOpenShow: (id: string) => void;
@@ -81,7 +87,7 @@ export function SlickHome({
         ) : tab === 'stats' ? (
           <StatsPanel couch={couch} history={history} />
         ) : (
-          <Diary couch={couch} members={members} history={history} onOpenShow={onOpenShow} onOpenMovie={onOpenMovie} />
+          <Diary couch={couch} members={members} me={me} onRateEpisode={onRateEpisode} history={history} onOpenShow={onOpenShow} onOpenMovie={onOpenMovie} />
         )}
       </div>
     </section>
@@ -237,12 +243,16 @@ function dayHeading(day: string, today: string): string {
 function Diary({
   couch,
   members,
+  me,
+  onRateEpisode,
   history,
   onOpenShow,
   onOpenMovie,
 }: {
   couch: Couch;
   members: Member[];
+  me: string;
+  onRateEpisode: RateEpisode;
   history: NonNullable<ReturnType<typeof useHistory>['history']>;
   onOpenShow: (id: string) => void;
   onOpenMovie: (id: string) => void;
@@ -262,7 +272,16 @@ function Diary({
           <h3 className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">{dayHeading(d.day, today)}</h3>
           <ul className="cl-card bg-card shadow-card flex flex-col divide-y overflow-hidden rounded-xl border">
             {d.lines.map((line) => (
-              <DiaryRow key={line.kind === 'show' ? line.showId : line.watchId} line={line} couch={couch} members={members} onOpenShow={onOpenShow} onOpenMovie={onOpenMovie} />
+              <DiaryRow
+                key={line.kind === 'show' ? line.showId : line.watchId}
+                line={line}
+                couch={couch}
+                members={members}
+                me={me}
+                onRateEpisode={onRateEpisode}
+                onOpenShow={onOpenShow}
+                onOpenMovie={onOpenMovie}
+              />
             ))}
           </ul>
         </section>
@@ -276,13 +295,33 @@ function Diary({
   );
 }
 
-function DiaryRow({ line, couch, members, onOpenShow, onOpenMovie }: { line: DiaryLine; couch: Couch; members: Member[]; onOpenShow: (id: string) => void; onOpenMovie: (id: string) => void }) {
+type RateEpisode = (showId: string, season: number, episode: number, stars: number | null) => void;
+
+function DiaryRow({
+  line,
+  couch,
+  members,
+  me,
+  onRateEpisode,
+  onOpenShow,
+  onOpenMovie,
+}: {
+  line: DiaryLine;
+  couch: Couch;
+  members: Member[];
+  me: string;
+  onRateEpisode: RateEpisode;
+  onOpenShow: (id: string) => void;
+  onOpenMovie: (id: string) => void;
+}) {
+  const [rating, setRating] = useState(false);
   let poster: ReactNode;
   let title: string;
   let detail: ReactNode;
   let side: ReactNode = null;
   let open: () => void;
-  let stars: number | null;
+  let stars: ReactNode = null;
+  let rate: CouchShow | null = null;
   if (line.kind === 'show') {
     const cs = couch.shows.find((s) => s.show.id === line.showId);
     if (!cs) return null; // removed from the couch since
@@ -300,7 +339,10 @@ function DiaryRow({ line, couch, members, onOpenShow, onOpenMovie }: { line: Dia
       );
     }
     open = () => onOpenShow(cs.show.id);
-    stars = average(couch.ratings, 'show', cs.show.id);
+    // The stars for that day's episodes (the show's own wait until it's finished).
+    const avg = averageFor(couch.episodeRatings, cs.show.id, line.eps);
+    if (avg) stars = <Stars value={avg.stars} tone="episode" className="mt-0.5" />;
+    rate = cs;
   } else {
     const cm = couch.movies.find((m) => m.movie.id === line.movieId);
     if (!cm) return null;
@@ -317,19 +359,54 @@ function DiaryRow({ line, couch, members, onOpenShow, onOpenMovie }: { line: Dia
       </span>
     );
     open = () => onOpenMovie(cm.movie.id);
-    stars = average(couch.ratings, 'movie', cm.movie.id);
+    const avg = average(couch.ratings, 'movie', cm.movie.id);
+    if (avg !== null) stars = <Stars value={avg} className="mt-0.5" />;
   }
+  // Only episodes still marked can be rated.
+  const rateable = rate && line.kind === 'show' ? line.eps.filter((e) => (rate.watched['s' + e.season] ?? []).includes(e.episode)) : [];
   return (
     <li>
-      <button type="button" onClick={open} className="hover:bg-accent flex min-h-16 w-full items-center gap-3 px-3 py-2 text-left">
-        {poster}
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold">{title}</span>
-          <span className="text-muted-foreground block text-sm">{detail}</span>
-          {stars !== null && <Stars value={stars} className="mt-0.5" />}
-        </span>
-        {side}
-      </button>
+      <div className="flex items-center">
+        <button type="button" onClick={open} className="hover:bg-accent flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-3 text-left">
+          {poster}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-semibold">{title}</span>
+            <span className="text-muted-foreground block text-sm">{detail}</span>
+            {stars}
+          </span>
+          {side}
+        </button>
+        {rateable.length > 0 && (
+          <button
+            type="button"
+            aria-expanded={rating}
+            aria-label={`Rate the ${rateable.length === 1 ? 'episode' : `${rateable.length} episodes`} of ${title}`}
+            onClick={() => setRating((r) => !r)}
+            className="text-muted-foreground aria-expanded:bg-accent aria-expanded:text-foreground mr-2 grid size-11 shrink-0 place-items-center rounded-full"
+          >
+            <Star className="size-5" aria-hidden />
+          </button>
+        )}
+      </div>
+      {rating && rate && (
+        <ul aria-label={`Rate ${title}`} className="bg-muted/50 flex flex-col divide-y border-t">
+          {rateable.map((e) => {
+            const ep = { si: e.season - 1, e: e.episode };
+            const name = `${shortCode(rate.show, ep)}${epTitle(rate.show, ep) ? ` · ${epTitle(rate.show, ep)}` : ''}`;
+            return (
+              <li key={`${e.season}:${e.episode}`} className="flex flex-col px-3 pt-2 pb-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:py-1.5">
+                <span className="min-w-0 truncate text-sm font-medium sm:flex-1">{name}</span>
+                <RateStars
+                  value={myEpisodeStars(couch.episodeRatings, me, rate.show.id, e.season, e.episode)}
+                  onChange={(stars) => onRateEpisode(rate.show.id, e.season, e.episode, stars)}
+                  tone="episode"
+                  label={`Your rating for ${title} ${name}`}
+                />
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </li>
   );
 }
