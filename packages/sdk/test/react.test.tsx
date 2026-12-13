@@ -121,6 +121,22 @@ describe('useHumanCheck', () => {
     expect(t.widgets[0]!.opts.sitekey).toBe('site-key');
   });
 
+  it('shows the widget for everyone, without asking who’s signed in (the gate decides who skips it)', async () => {
+    const t = fakeTurnstile();
+    const fetchImpl = vi.fn(async () => Response.json({ siteKey: 'site-key' }));
+    let human!: HumanCheck;
+    function Signed() {
+      human = useHumanCheck({ fetch: fetchImpl as unknown as typeof fetch });
+      return <div ref={human.ref} />;
+    }
+    render(<Signed />);
+    await vi.waitFor(() => expect(t.api.render).toHaveBeenCalled());
+    expect(fetchImpl.mock.calls.map((c) => String((c as unknown[])[0]))).toEqual(['/_webecke/human-check']);
+    const pending = human.headers();
+    t.answer('answer-1');
+    expect(await pending).toEqual({ 'x-webecke-human': 'answer-1' });
+  });
+
   it('headers() waits for the answer, uses it once and starts a fresh check', async () => {
     const t = fakeTurnstile();
     let human!: HumanCheck;

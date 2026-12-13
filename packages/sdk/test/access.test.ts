@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appAccess, canAccess, isPublicApp, isPublicPath, isValidSlug, needsHumanCheck, safeReturnPath, validateAppConfig } from '../src/access';
+import { appAccess, canAccess, isPublicApp, isPublicPath, isValidSlug, needsHumanCheck, safeReturnPath, skipsHumanCheck, validateAppConfig } from '../src/access';
 
 describe('app access', () => {
   it('defaults to family-only', () => {
@@ -165,5 +165,24 @@ describe('needsHumanCheck', () => {
     expect(needsHumanCheck('POST', '/api%2Finvite', paths)).toBe(true);
     expect(needsHumanCheck('POST', '/api%5cinvite', paths)).toBe(true);
     expect(needsHumanCheck('POST', '/api%252Finvite', paths)).toBe(true);
+  });
+});
+
+describe('skipsHumanCheck', () => {
+  it('skips people in a group, and the app’s admins', () => {
+    expect(skipsHumanCheck({ groups: ['family'], role: 'member' })).toBe(true);
+    expect(skipsHumanCheck({ groups: ['cousins'], role: 'member' })).toBe(true);
+    expect(skipsHumanCheck({ groups: [], role: 'admin' })).toBe(true);
+  });
+
+  it('checks everyone else: anonymous, or signed in with no group (anyone can sign up)', () => {
+    expect(skipsHumanCheck(null)).toBe(false);
+    expect(skipsHumanCheck(undefined)).toBe(false);
+    expect(skipsHumanCheck({ groups: [], role: 'member' })).toBe(false);
+  });
+
+  it('checks a user that isn’t shaped right', () => {
+    expect(skipsHumanCheck({ groups: 'family' as unknown as string[], role: 'member' })).toBe(false);
+    expect(skipsHumanCheck({ groups: undefined as unknown as string[], role: 'owner' as 'member' })).toBe(false);
   });
 });

@@ -1,3 +1,4 @@
+import { env } from 'cloudflare:workers';
 import type { WebeckeUser } from '@webecke/sdk';
 import { generateSigningKey, JwksUnavailable, localKeys, signUserToken, type KeySource } from '@webecke/sdk/token';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
@@ -52,7 +53,13 @@ const fakeHuman: HumanVerifier = async (answer) => {
 };
 
 function setup(
-  over: { app?: (req: Request) => Response | Promise<Response>; keys?: KeySource; deployed?: boolean; human?: HumanVerifier | null } = {},
+  over: {
+    app?: (req: Request) => Response | Promise<Response>;
+    keys?: KeySource;
+    deployed?: boolean;
+    human?: HumanVerifier | null;
+    humanLimit?: GateDeps['humanLimit'];
+  } = {},
 ) {
   const seen: Seen[] = [];
   const account = {
@@ -91,6 +98,7 @@ function setup(
     keys: over.keys ?? keys,
     app: () => (over.deployed === false ? null : fetcher),
     human: over.human === undefined ? vi.fn(fakeHuman) : over.human,
+    humanLimit: over.humanLimit,
   };
   const gate = (url: string, init: RequestInit & { cookie?: string; nav?: boolean } = {}) => {
     const headers = new Headers(init.headers);
@@ -640,22 +648,118 @@ describe('human check', () => {
     expect(seen).toHaveLength(0);
   });
 
-  it('lets signed-in people skip it', async () => {
+  // Anyone can sign up with a Google account, so a pass alone doesn't skip the check.
+  const stranger: WebeckeUser = { ...mom, id: 'u9', email: 'new@example.com', name: 'New', groups: [] };
+  const passFor = async (user: WebeckeUser) => `__Host-webecke=${await tokenFor('guests', { user })}`;
+
+  it('lets signed-in people in a group skip it', async () => {
     const { gate, seen, human } = setup();
-    const res = await gate(sign, { ...post(), cookie: `__Host-webecke=${await tokenFor('guests')}` });
+    const res = await gate(sign, { ...post(), cookie: await passFor(mom) });
     expect(res.status).toBe(200);
     expect(human).not.toHaveBeenCalled();
     expect(seen[0]!.headers['x-webecke-user']).toBeTruthy();
   });
 
-  it('still checks a signed-in person’s cookie sent from another site', async () => {
+  it('lets the app’s admins skip it, even with no group', async () => {
+    const { gate, seen, human } = setup();
+    const res = await gate(sign, { ...post(), cookie: await passFor({ ...stranger, role: 'admin' }) });
+    expect(res.status).toBe(200);
+    expect(human).not.toHaveBeenCalled();
+    expect(seen).toHaveLength(1);
+  });
+
+  it.each([
+    ['no answer', undefined],
+    ['a wrong answer', 'garbage'],
+    ['an answer from another app’s page', 'from-blog'],
+  ])('refuses a signed-in person with no group and %s, before the app', async (_, answer) => {
+    const { gate, seen } = setup();
+    // A script with the cookie and no Origin or fetch metadata still acts as the user.
+    const res = await gate(sign, { method: 'POST', body: '{"name":"A"}', headers: answer ? { 'x-webecke-human': answer } : {}, cookie: await passFor(stranger) });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: 'human_check_failed' });
+    expect(seen).toHaveLength(0);
+  });
+
+  it('forwards a signed-in person with no group who passes it, as them and without the answer', async () => {
+    const { gate, seen, human } = setup();
+    const res = await gate(sign, { ...post('good'), cookie: await passFor(stranger) });
+    expect(res.status).toBe(200);
+    expect(human).toHaveBeenCalledWith('good', '203.0.113.9');
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.headers['x-webecke-user']).toBeTruthy();
+    expect(seen[0]!.headers['x-webecke-human']).toBeUndefined();
+  });
+
+  it('checks someone whose groups were taken away, from the fresh pass', async () => {
+    const { gate, seen, account } = setup();
+    account.refreshPass.mockImplementationOnce(async (_sessionId: string, _userId: string, app: string) => {
+      const user = { ...mom, groups: [] };
+      return { token: await tokenFor(app, { user }), expiresAt: Math.floor(Date.now() / 1000) + 1800, user };
+    });
+    const old = await tokenFor('guests', { now: new Date(Date.now() - 2 * 60 * 1000) });
+    const res = await gate(sign, { ...post(), cookie: `__Host-webecke=${old}` });
+    expect(account.refreshPass).toHaveBeenCalled();
+    expect(res.status).toBe(403);
+    expect(seen).toHaveLength(0);
+  });
+
+  it('still checks a family member’s cookie sent from another site', async () => {
     const { gate, seen } = setup();
     const res = await gate(sign, {
       ...post(undefined, { 'sec-fetch-site': 'same-site' }),
-      cookie: `__Host-webecke=${await tokenFor('guests')}`,
+      cookie: await passFor(mom),
     });
     expect(res.status).toBe(403);
     expect(seen).toHaveLength(0);
+  });
+
+  describe('rate limit', () => {
+    /** Says yes to every key but `full`. */
+    const limiter = (full: string) => ({ limit: vi.fn(async ({ key }: { key: string }) => ({ success: key !== full })) });
+
+    it('counts anonymous writes per app and IP, and signed-in ones per app and person', async () => {
+      const humanLimit = limiter('none');
+      const { gate, seen } = setup({ humanLimit });
+      expect((await gate(sign, post('good'))).status).toBe(200);
+      expect((await gate(sign, { ...post('good'), cookie: await passFor(stranger) })).status).toBe(200);
+      expect(humanLimit.limit.mock.calls).toEqual([[{ key: 'guests:ip:203.0.113.9' }], [{ key: 'guests:user:u9' }]]);
+      expect(seen).toHaveLength(2);
+    });
+
+    it('says 429 over the limit, before Turnstile and the app', async () => {
+      const { gate, seen, human } = setup({ humanLimit: limiter('guests:ip:203.0.113.9') });
+      const res = await gate(sign, post('good'));
+      expect(res.status).toBe(429);
+      expect(res.headers.get('retry-after')).toBe('60');
+      expect(await res.json()).toMatchObject({ error: 'rate_limited' });
+      expect(human).not.toHaveBeenCalled();
+      expect(seen).toHaveLength(0);
+      const signedIn = await gate(sign, { ...post('good'), cookie: await passFor(stranger) });
+      expect(signedIn.status).toBe(200);
+    });
+
+    it('leaves people who skip the check, and writes elsewhere, alone', async () => {
+      const humanLimit = limiter('none');
+      const { gate, seen } = setup({ humanLimit });
+      expect((await gate(sign, { ...post(), cookie: await passFor(mom) })).status).toBe(200);
+      expect((await gate('https://guests.webecke.dev/api/other', post())).status).toBe(200);
+      expect(humanLimit.limit).not.toHaveBeenCalled();
+      expect(seen).toHaveLength(2);
+    });
+
+    it('still runs the human check if the limit can’t be checked', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const humanLimit = { limit: vi.fn(async () => Promise.reject(new Error('down'))) };
+      const { gate, seen } = setup({ humanLimit });
+      expect((await gate(sign, post())).status).toBe(403);
+      expect((await gate(sign, post('good'))).status).toBe(200);
+      expect(seen).toHaveLength(1);
+    });
+
+    it('the deployed gate has its binding', () => {
+      expect((env as unknown as { HUMAN_LIMIT?: unknown }).HUMAN_LIMIT).toBeDefined();
+    });
   });
 
   it('covers paths under the listed one, and encoded or differently cased ones', async () => {

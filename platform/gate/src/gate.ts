@@ -4,7 +4,7 @@
  */
 import type { AccountRpcApi } from '@webecke/account/rpc';
 import type { AppConfig, WebeckeUser } from '@webecke/sdk';
-import { isPublicApp, isPublicPath, needsHumanCheck, safeReturnPath } from '@webecke/sdk/access';
+import { isPublicApp, isPublicPath, needsHumanCheck, safeReturnPath, skipsHumanCheck } from '@webecke/sdk/access';
 import { TOKEN_RECHECK_SECONDS, verifyUserToken, type KeySource } from '@webecke/sdk/token';
 import { HUMAN_CHECK_FAILED, HUMAN_HEADER, PEOPLE_PATH, USER_HEADER } from '@webecke/sdk';
 import { appOrigin } from './bindings';
@@ -37,6 +37,8 @@ export interface GateDeps {
   app(slug: string): Fetcher | null;
   /** Checks a Turnstile answer, or null if the secret isn't set (human-checked writes then get 503). */
   human: HumanVerifier | null;
+  /** Rate limit on human-checked writes (wrangler "ratelimits": HUMAN_LIMIT), or null for none. */
+  humanLimit?: Pick<RateLimit, 'limit'> | null;
   now?: () => number;
 }
 
@@ -397,9 +399,10 @@ const humanUnavailable = () =>
   json({ error: 'human_check_unavailable', message: 'This form can’t take submissions right now. Please try again later.' }, 503);
 
 /**
- * The human check, for an anonymous write to one of the app's humanCheck paths: the
- * browser's Turnstile answer (HUMAN_HEADER) must be genuine and from this app's own
- * pages. Returns the refusal, or null to carry on. The header never reaches the app.
+ * The human check, for a write to one of the app's humanCheck paths from anyone who
+ * doesn't skip it (see skipsHumanCheck): the browser's Turnstile answer (HUMAN_HEADER)
+ * must be genuine and from this app's own pages. Returns the refusal, or null to carry
+ * on. The header never reaches the app.
  */
 async function checkHuman(c: Ctx): Promise<Response | null> {
   if (!c.deps.human) {
@@ -428,6 +431,25 @@ async function checkHuman(c: Ctx): Promise<Response | null> {
   return null;
 }
 
+/**
+ * At most HUMAN_LIMIT human-checked writes a minute per app and person (or, anonymous,
+ * per IP), counted before asking Turnstile. Returns the refusal, or null to carry on.
+ * If the limit can't be checked, the human check still runs.
+ */
+async function overHumanLimit(c: Ctx): Promise<Response | null> {
+  if (!c.deps.humanLimit) return null;
+  const who = c.user ? `user:${c.user.id}` : `ip:${c.request.headers.get('cf-connecting-ip') ?? 'unknown'}`;
+  try {
+    if ((await c.deps.humanLimit.limit({ key: `${c.app.slug}:${who}` })).success) return null;
+  } catch (err) {
+    console.error('gate: human-check rate limit failed to run; carrying on', err);
+    return null;
+  }
+  const res = json({ error: 'rate_limited', message: 'Too many tries. Please wait a minute and try again.' }, 429);
+  res.headers.set('retry-after', '60');
+  return res;
+}
+
 /** Reachable without signing in: a public app, or one of a group-only app's publicPaths. */
 function isOpen(c: Ctx): boolean {
   return isPublicApp(c.app) || isPublicPath(c.url.pathname, c.app.publicPaths);
@@ -453,11 +475,12 @@ async function route(c: Ctx): Promise<Response> {
     ) {
       return startLogin(c, safeReturnPath(path + c.url.search), true);
     }
-    // Signed-in people have already shown they're a person; everyone else proves it.
-    if (needsHumanCheck(c.request.method, path, c.app.humanCheck)) {
-      const refused = await checkHuman(c);
-      if (refused) return refused;
-    }
+  }
+  // Anyone can sign up, so only people in a group, or the app's admins, skip the human
+  // check; everyone else proves they're a person, signed in or not.
+  if (!skipsHumanCheck(c.user) && needsHumanCheck(c.request.method, path, c.app.humanCheck)) {
+    const refused = (await overHumanLimit(c)) ?? (await checkHuman(c));
+    if (refused) return refused;
   }
   return forward(c);
 }
