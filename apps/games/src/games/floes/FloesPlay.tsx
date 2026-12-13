@@ -19,8 +19,8 @@ import { Button, Container, Dialog } from '@webecke/ui';
 import { ArrowLeft, Eraser, Lightbulb, RotateCcw, Trophy, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LIVES, MARK, PENGUIN, checkPlacement, clashes as findClashes, emptyBoard, feelFor, hint as findHint, isSolved, superMarks, type Square } from '../../../shared/floes';
-import type { SolveReport, SolveResult } from '../../../shared/leaderboard';
-import { ApiError, api } from '../../api';
+import type { SolveResult } from '../../../shared/leaderboard';
+import type { ApiError } from '../../api';
 import { Link, navigate } from '../../router';
 import { Board } from './Board';
 import { haptic } from './haptics';
@@ -30,7 +30,8 @@ import { Penguin } from './Penguin';
 import { Scene } from './Scene';
 import { Snow } from './Snow';
 import { RoundLeaderboard, boardPath } from './LeaderboardPage';
-import { clock, loadGame, loadMode, loadProgress, loadSuperPenguin, mergeSolved, recordSolve, saveGame, type Mode } from './storage';
+import { clock, loadGame, loadMode, loadProgress, loadSuperPenguin, recordSolve, saveGame, type Mode } from './storage';
+import { reportFor, sendSolve } from './sync';
 
 const HINT_TEXT = {
   'wrong-penguin': 'That penguin is in the wrong spot.',
@@ -63,13 +64,15 @@ export function FloesPlay({ round }: { round: Round }) {
   // The undo step the last tap or drag added, so a double tap's second tap can join it.
   const lastStep = useRef<Square[] | null>(null);
   const [outOpen, setOutOpen] = useState(false);
-  const { user, login } = useUser();
+  const { user, login, refresh } = useUser();
   const [hinted, setHinted] = useState(saved?.hinted ?? false);
   const [posted, setPosted] = useState(saved?.posted ?? false);
   const [askHint, setAskHint] = useState(false);
   /** What the leader bird said about this solve. */
   const [ranking, setRanking] = useState<{ result?: SolveResult; error?: string } | null>(null);
   const posting = useRef(false);
+  // A 401 checks the sign-in again once; a second one shows the error instead of looping.
+  const rechecked = useRef(false);
 
   const withLives = mode === 'lives';
   const out = withLives && lives === 0 && !done;
@@ -91,20 +94,25 @@ export function FloesPlay({ round }: { round: Round }) {
   );
 
   // Tell the leader bird about a solve: right away if signed in, or once you sign in.
+  // `user` changes each time the sign-in is checked again (useFreshSignIn), so a solve
+  // that didn't go (no signal, say) is tried again then.
   useEffect(() => {
     if (!user || !done || posted || posting.current) return;
     posting.current = true;
-    const report: SolveReport = { round: round.key, seconds: Math.max(1, seconds), mode, lives, hinted, superPenguin };
-    api<SolveResult>('/api/floes/solves', { method: 'POST', body: JSON.stringify(report) })
+    sendSolve(reportFor(round.key, { seconds, mode, lives, hinted, superPenguin }))
       .then((result) => {
         setRanking({ result });
         setPosted(true);
-        mergeSolved(result.solved);
       })
       .catch((e: ApiError) => {
-        setRanking({ error: e.message });
         // A report the leader bird refuses won't do better next time.
         if (e.status === 400) setPosted(true);
+        // Turned away as nobody: the sign-in ran out. Check again, so the page offers
+        // Sign in; the solve goes once you're back.
+        if (e.status === 401 && !rechecked.current) {
+          rechecked.current = true;
+          void refresh();
+        } else setRanking({ error: e.message });
       })
       .finally(() => (posting.current = false));
     // eslint-disable-next-line react-hooks/exhaustive-deps

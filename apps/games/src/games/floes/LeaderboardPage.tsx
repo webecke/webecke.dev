@@ -22,6 +22,7 @@ import { today } from './levels';
 import { Penguin } from './Penguin';
 import { Scene } from './Scene';
 import { clock, loadProgress, loadRuns, saveRuns, type Runs } from './storage';
+import { sendUnsent } from './sync';
 
 /** The page for a board: "furthest", "level:12" or "daily:2026-12-13". */
 export function boardPath(board: string): string {
@@ -52,6 +53,7 @@ function useRuns(): [Runs, (runs: Runs) => void] {
 export function LeaderboardPage({ board }: { board: string }) {
   const { user, loading, login } = useUser();
   const [runs, setRuns] = useRuns();
+  const sent = useSendUnsent();
   const tab = board === 'furthest' ? 'furthest' : board.startsWith('level:') ? 'level' : 'today';
   const reached = useMemo(() => loadProgress().level, []);
   const level = board.startsWith('level:') ? Number(board.slice(6)) : null;
@@ -121,10 +123,29 @@ export function LeaderboardPage({ board }: { board: string }) {
           </Button>
         </div>
       ) : (
-        <BoardList key={`${board}:${runs}`} board={board} withoutSuper={tab !== 'furthest' && runs === 'without-super'} />
+        <BoardList key={`${board}:${runs}:${sent}`} board={board} withoutSuper={tab !== 'furthest' && runs === 'without-super'} />
       )}
     </Container>
   );
+}
+
+/**
+ * Sends any solves this phone still holds (see sync.ts) once you're signed in. Returns a
+ * number that goes up when some went, so the board on show can load again.
+ */
+function useSendUnsent(): number {
+  const { user } = useUser();
+  const signedIn = !!user;
+  const [sent, setSent] = useState(0);
+  useEffect(() => {
+    if (!signedIn) return;
+    let live = true;
+    void sendUnsent().then((r) => live && r.sent > 0 && setSent((n) => n + 1));
+    return () => {
+      live = false;
+    };
+  }, [signedIn]);
+  return sent;
 }
 
 function heading(board: string): string {
@@ -231,7 +252,7 @@ function BoardList({ board, withoutSuper }: { board: string; withoutSuper: boole
           picture={people[row.userId]?.picture}
           me={row.userId === data.me?.userId}
           gap={i === data.entries.length && i > 0}
-          value={furthest ? `Beat level ${row.value}` : clock(row.value)}
+          value={furthest ? `Level ${row.value}` : clock(row.value)}
         />
       ))}
     </ol>

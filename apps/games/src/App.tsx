@@ -1,6 +1,6 @@
 /**
  * Games: little games for phones, with no ads. Each game runs in the browser and
- * keeps its progress on the phone, so there's no API or database.
+ * keeps its progress on the phone; Floes' leader birds live in the app's database.
  *
  * Pages:  /  the list of games
  *         /floes  Floes' levels;  /floes/<n>  level n;  /floes/today  today's puzzle
@@ -18,9 +18,11 @@ import { dailyRound, levelRound, today } from './games/floes/levels';
 import { loadProgress } from './games/floes/storage';
 import { Hub } from './Hub';
 import { Link, navigate, usePath } from './router';
+import { useFreshSignIn } from './session';
 
 export function App() {
   const path = usePath().replace(/\/+$/, '') || '/';
+  useFreshSignIn();
   return (
     <div className="flex min-h-svh flex-col">
       <Header appName={appJson.name} />

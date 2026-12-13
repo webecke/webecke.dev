@@ -135,6 +135,33 @@ export function loadGame(key: string, size: number): SavedGame | null {
   };
 }
 
+const isUnsent = (g: Partial<SavedGame> | null) => g?.done === true && g.posted === false;
+
+/** Solved rounds the leader bird hasn't heard about yet: round key and the saved round. */
+export function unsentSolves(): { key: string; game: SavedGame }[] {
+  const out: { key: string; game: SavedGame }[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const name = localStorage.key(i);
+      if (!name?.startsWith(`${PREFIX}game:`)) continue;
+      const key = name.slice(`${PREFIX}game:`.length);
+      const raw = read<SavedGame>(`game:${key}`);
+      if (!isUnsent(raw) || !Array.isArray(raw!.board)) continue;
+      const game = loadGame(key, Math.round(Math.sqrt(raw!.board.length)));
+      if (game) out.push({ key, game });
+    }
+  } catch {
+    // As above: nothing to send.
+  }
+  return out;
+}
+
+/** The leader bird has this round (or refused it for good): don't send it again. */
+export function markSent(key: string) {
+  const g = read<SavedGame>(`game:${key}`);
+  if (g) write(`game:${key}`, { ...g, posted: true });
+}
+
 export function saveGame(key: string, game: SavedGame) {
   if (key.startsWith('daily:')) forgetOtherDays(key);
   write(`game:${key}`, game);
@@ -145,7 +172,8 @@ function forgetOtherDays(key: string) {
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const name = localStorage.key(i);
-      if (name?.startsWith(`${PREFIX}game:daily:`) && name !== `${PREFIX}game:${key}`) localStorage.removeItem(name);
+      // A solve the leader bird hasn't heard about yet stays until it's sent.
+      if (name?.startsWith(`${PREFIX}game:daily:`) && name !== `${PREFIX}game:${key}` && !isUnsent(read<SavedGame>(name.slice(PREFIX.length)))) localStorage.removeItem(name);
     }
   } catch {
     // As above.

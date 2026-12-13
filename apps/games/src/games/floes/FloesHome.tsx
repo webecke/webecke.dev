@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '../../api';
 import { Link, navigate } from '../../router';
 import { FurthestLeaderBird } from './LeaderboardPage';
+import { sendUnsent } from './sync';
 import { dailyRound, levelRound } from './levels';
 import { Mark, Penguin } from './Penguin';
 import { Scene } from './Scene';
@@ -20,12 +21,13 @@ export function FloesHome() {
   // shows it.
   const [synced, setSynced] = useState(false);
 
-  // Signed in: share this phone's progress with the account, and pick up any made on
-  // another phone. Only how far you've got; times go up as you solve.
+  // Signed in: share this phone's progress with the account, pick up any made on another
+  // phone, and send any solves that didn't reach the leader bird when they were made.
   useEffect(() => {
     if (!user) return;
     api<{ solved: number }>('/api/floes/progress', { method: 'POST', body: JSON.stringify({ solved: loadProgress().level - 1 }) })
       .then(({ solved }) => setProgress(mergeSolved(solved)))
+      .then(() => sendUnsent())
       .catch(() => {}) // Offline: this phone's progress is enough for now.
       .finally(() => setSynced(true));
   }, [user]);

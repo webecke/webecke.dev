@@ -48,9 +48,10 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/router.tsx` | A tiny router: `usePath()`, `navigate()`, `Link` |
 | `src/Hub.tsx` | The front page: the list of games |
 | `src/games/index.ts` | Every game in the app; add new ones here |
-| `src/games/floes/` | Floes' pages, board (`slab.ts` draws each square's ice), penguin art, levels, and what it saves on the phone |
+| `src/games/floes/` | Floes' pages, board (`slab.ts` draws each square's ice), penguin art, levels, what it saves on the phone, and `sync.ts`, which gets solves to the leader birds |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect |
+| `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
 | `worker/index.ts` | The Worker: `/api/*` to `worker/api.ts`, the page for the rest, with security headers |
 | `worker/api.ts` | Floes' leaderboard API under `/api/floes/` (`?without=super` leaves out super penguin runs) |
 | `shared/floes.ts` | Floes' rules, solver, puzzle maker, hints, lives and super penguin (no React) |
@@ -125,8 +126,10 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   `floes_progress` (each person's highest level solved) and `floes_times` (each person's
   best time per round, one with super penguin and one without). Rows are keyed by `user.id`, never email, and hold no names:
   the page looks names up with `usePeople()`. Only signed-in people can read or write
-  them. Signing in shares the phone's progress with the account (`/api/floes/progress`),
-  and a solve made signed out goes up once you sign in.
+  them. Signing in shares the phone's progress with the account (`/api/floes/progress`).
+  A solve that couldn't be sent when it was made (signed out, no signal, or a pass that
+  ran out while the phone sat idle) stays marked unsent on the phone and goes up the next
+  time Floes' page or a leader bird opens signed in (`sync.ts`).
 - Change the schema only with a new migration file; never edit one that has shipped.
   The deploy applies new ones before the new code goes live.
 - Changing how Floes makes puzzles (`shared/floes.ts`) or which size a level gets
