@@ -11,6 +11,8 @@ interface TeamRow {
   color: string;
   logo: string;
   logo_dark: string;
+  record: string;
+  conference: string;
 }
 
 interface GameRow {
@@ -54,6 +56,8 @@ const toTeam = (r: TeamRow): Team => ({
   color: r.color,
   logo: r.logo,
   logoDark: r.logo_dark,
+  record: r.record,
+  conference: r.conference,
 });
 
 export const toGame = (r: GameRow): Game => ({
@@ -116,8 +120,19 @@ export const savePickStatement = (db: D1Database, player: string, gameId: string
 export const upsertTeamStatement = (db: D1Database, t: Team) =>
   db
     .prepare(
-      `insert into teams (id, league, espn_id, name, nickname, abbr, color, logo, logo_dark) values (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `insert into teams (id, league, espn_id, name, nickname, abbr, color, logo, logo_dark, record, conference) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        on conflict (id) do update set name = excluded.name, nickname = excluded.nickname, abbr = excluded.abbr,
-         color = excluded.color, logo = excluded.logo, logo_dark = excluded.logo_dark`,
+         color = excluded.color, logo = excluded.logo, logo_dark = excluded.logo_dark,
+         record = coalesce(nullif(excluded.record, ''), teams.record),
+         conference = coalesce(nullif(excluded.conference, ''), teams.conference)`,
     )
-    .bind(t.id, t.league, t.espnId, t.name, t.nickname, t.abbr, t.color, t.logo, t.logoDark);
+    .bind(t.id, t.league, t.espnId, t.name, t.nickname, t.abbr, t.color, t.logo, t.logoDark, t.record, t.conference);
+
+/** Keeps a team's record (and conference) current; blanks from ESPN never erase what's known. */
+export const updateTeamDetailsStatement = (db: D1Database, t: Team) =>
+  db
+    .prepare(
+      `update teams set record = coalesce(nullif(?, ''), record), conference = coalesce(nullif(?, ''), conference)
+       where id = ? and (record != coalesce(nullif(?, ''), record) or conference != coalesce(nullif(?, ''), conference))`,
+    )
+    .bind(t.record, t.conference, t.id, t.record, t.conference);

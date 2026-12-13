@@ -6,10 +6,11 @@
  * - A game with no ESPN id yet (a bracket slot whose teams were just decided) is
  *   matched by its two teams.
  * - Scores an admin entered by hand (manual) are left alone.
+ * - Teams' records (and conferences) follow what the scoreboard says.
  */
 import { byId, sideTeam } from '../shared/scoring';
-import type { Game, GameStatus, League } from '../shared/types';
-import { loadGames } from './db';
+import type { Game, GameStatus, League, Team } from '../shared/types';
+import { loadGames, loadTeams, updateTeamDetailsStatement } from './db';
 import { fetchGame, fetchScoreboard, type EspnGame, type Fetch } from './espn';
 
 const DAY = 86_400_000;
@@ -58,6 +59,7 @@ export async function syncScores(db: D1Database, fetcher: Fetch, now = Date.now(
     if (!event && g.espnId && Date.parse(g.kickoff) <= now) {
       try {
         event = await fetchGame(fetcher, leagueOf(g), g.espnId);
+        if (event) events.set(event.espnId, event);
       } catch (err) {
         result.errors.push(String(err));
       }
@@ -73,8 +75,19 @@ export async function syncScores(db: D1Database, fetcher: Fetch, now = Date.now(
         .bind(...cols.map((c) => change[c]), new Date(now).toISOString(), g.id),
     );
   }
-  if (statements.length) await db.batch(statements);
   result.updated = statements.length;
+
+  // Records change as teams play; keep ours in step with the scoreboard.
+  const teams = new Map((await loadTeams(db)).map((t) => [t.id, t]));
+  const fresh = new Map<string, Team>();
+  for (const e of events.values()) for (const t of [e.home.team, e.away.team]) if (t) fresh.set(t.id, t);
+  for (const t of fresh.values()) {
+    const known = teams.get(t.id);
+    if (known && ((t.record && t.record !== known.record) || (t.conference && t.conference !== known.conference))) {
+      statements.push(updateTeamDetailsStatement(db, t));
+    }
+  }
+  if (statements.length) await db.batch(statements);
   return result;
 }
 

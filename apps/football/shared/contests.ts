@@ -20,6 +20,23 @@ export interface Contest {
 
 export const SEASON = 2026;
 
+/**
+ * This season's college conference champions, by team id, from ESPN's results for
+ * championship weekend. Update it each December.
+ */
+export const CHAMPIONS: Record<string, string> = {
+  'ncaa-254': 'Big 12', // Utah
+  'ncaa-154': 'ACC', // Wake Forest
+  'ncaa-61': 'SEC', // Georgia
+  'ncaa-84': 'Big Ten', // Indiana
+  'ncaa-68': 'Pac-12', // Boise State
+  'ncaa-2636': 'American', // UTSA
+  'ncaa-55': 'CUSA', // Jacksonville State
+  'ncaa-2649': 'MAC', // Toledo
+  'ncaa-167': 'Mountain West', // New Mexico
+  'ncaa-290': 'Sun Belt', // Georgia Southern
+};
+
 export const CONTESTS: Record<ContestId, Contest> = {
   bowls: {
     id: 'bowls',

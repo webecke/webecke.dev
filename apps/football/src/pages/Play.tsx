@@ -4,9 +4,9 @@
  */
 import { useUser } from '@webecke/sdk/react';
 import { Alert, Button, Card, CardContent, cn, Container, Sherryl } from '@webecke/ui';
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, LoaderCircle, LogIn, Minus, Plus, Undo2 } from 'lucide-react';
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, LoaderCircle, LogIn, Minus, Plus, Trophy, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { CONTESTS, MAX_MARGIN, MIN_MARGIN, multOf, roundName } from '../../shared/contests';
+import { CHAMPIONS, CONTESTS, MAX_MARGIN, MIN_MARGIN, multOf, roundName } from '../../shared/contests';
 import { hasStarted, holderOf, lockAt, POINTS, sideSeed } from '../../shared/scoring';
 import type { ContestId, Game, Team } from '../../shared/types';
 import { MiniBracket, projectedSide } from '../components/Bracket';
@@ -334,6 +334,13 @@ function TeamButton({
         </span>
         <span className="text-muted-foreground text-xs">{projected ? 'your pick to get here' : team.nickname}</span>
       </span>
+      {(team.record || team.conference) && <span className="text-muted-foreground text-xs">{[team.record, team.conference].filter(Boolean).join(' · ')}</span>}
+      {CHAMPIONS[team.id] && (
+        <span className="bg-brand-accent text-brand-accent-foreground inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold">
+          <Trophy className="size-3.5" aria-hidden />
+          {CHAMPIONS[team.id]} champs
+        </span>
+      )}
     </button>
   );
 }

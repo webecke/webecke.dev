@@ -7,7 +7,8 @@ import type { Game, Team } from '../../shared/types';
 import { bowlLogo } from '../bowls';
 import { kickoffText, shortKickoffText } from '../data';
 
-export function TeamLogo({ team, className }: { team: Team | null | undefined; className?: string }) {
+/** A team's logo; the dark-mode version in dark mode, unless `light` (for logos on a white chip). */
+export function TeamLogo({ team, className, light }: { team: Team | null | undefined; className?: string; light?: boolean }) {
   if (!team) {
     return (
       <span className={cn('bg-muted text-muted-foreground inline-flex size-8 shrink-0 items-center justify-center rounded-full', className)}>
@@ -17,7 +18,7 @@ export function TeamLogo({ team, className }: { team: Team | null | undefined; c
   }
   return (
     <picture className={cn('inline-flex size-8 shrink-0', className)}>
-      <source srcSet={team.logoDark} media="(prefers-color-scheme: dark)" />
+      {!light && <source srcSet={team.logoDark} media="(prefers-color-scheme: dark)" />}
       <img src={team.logo} alt="" className="size-full object-contain" loading="lazy" decoding="async" />
     </picture>
   );

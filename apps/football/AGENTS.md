@@ -29,8 +29,8 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `worker/index.ts` | The Worker: `webeckeApp()` hands you `user`; sets security headers |
 | `worker/api.ts` | The API under `/api/*` |
-| `shared/` | Types, the contests, and **the scoring rules** (`scoring.ts`), used by both the page and the Worker |
-| `worker/espn.ts`, `worker/sync.ts` | Scores from ESPN's public scoreboard, every five minutes (`triggers` in `wrangler.jsonc`) |
+| `shared/` | Types, the contests (and the season's conference champions, `CHAMPIONS` in `contests.ts`: update it each December), and **the scoring rules** (`scoring.ts`), used by both the page and the Worker |
+| `worker/espn.ts`, `worker/sync.ts` | Scores and team records from ESPN's public scoreboard, every five minutes (`triggers` in `wrangler.jsonc`) |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
 | `tests/` | Tests (Vitest): scoring, and the API against real SQLite (`tests/d1.ts`; add new migrations there too) |
 | `app.json` | The app's name and who can open it |

@@ -35,8 +35,25 @@
         {
          "href": "https://a.espncdn.com/i/teamlogos/ncaa/500-dark/2390.png"
         }
-       ]
-      }
+       ],
+       "groups": {
+        "id": "1"
+       }
+      },
+      "record": [
+       {
+        "type": "total",
+        "summary": "11-2"
+       },
+       {
+        "type": "home",
+        "summary": "7-0"
+       },
+       {
+        "type": "vsconf",
+        "summary": "9-0"
+       }
+      ]
      },
      {
       "id": "154",
@@ -56,8 +73,25 @@
         {
          "href": "https://a.espncdn.com/i/teamlogos/ncaa/500-dark/154.png"
         }
-       ]
-      }
+       ],
+       "groups": {
+        "id": "1"
+       }
+      },
+      "record": [
+       {
+        "type": "total",
+        "summary": "12-1"
+       },
+       {
+        "type": "road",
+        "summary": "6-0"
+       },
+       {
+        "type": "vsconf",
+        "summary": "8-1"
+       }
+      ]
      }
     ]
    }

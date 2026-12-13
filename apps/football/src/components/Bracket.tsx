@@ -183,14 +183,40 @@ export function GameBox({
       </div>
       {rows.map((r) => {
         const t = r.team ? teams[r.team] : null;
+        // The shown pick is filled in its team's colors; every other team gets a stripe of its color.
+        const isPick = !!t && r.team === picked;
         return (
           <div
             key={r.k}
-            className={cn('flex h-[30px] items-center gap-1.5 px-2', final && !r.won && 'opacity-55', picked && r.team === picked && 'bg-highlight/50')}
+            className={cn('relative flex h-[30px] items-center gap-1.5 px-2', final && !r.won && 'opacity-55')}
+            style={isPick ? teamColors(t) : undefined}
           >
-            <span className="text-muted-foreground w-4 text-right text-[11px] tabular-nums">{r.seed ?? ''}</span>
-            {t ? <TeamLogo team={t} className={cn('size-5', r.projected && 'opacity-50')} /> : <span className="size-5" />}
-            <span className={cn('min-w-0 flex-1 truncate', r.won && 'font-bold', (!t || r.projected) && 'text-muted-foreground italic', !t && 'text-xs')}>
+            {t && !isPick && (
+              <span
+                className={cn('absolute inset-y-1 left-0 w-[3px] rounded-r-full', r.projected && 'opacity-50')}
+                style={{ backgroundColor: teamColors(t).backgroundColor }}
+                aria-hidden
+              />
+            )}
+            <span className={cn('w-4 text-right text-[11px] tabular-nums', !isPick && 'text-muted-foreground')}>{r.seed ?? ''}</span>
+            {t && isPick ? (
+              <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-white p-px">
+                <TeamLogo team={t} light className="size-full" />
+              </span>
+            ) : t ? (
+              <TeamLogo team={t} className={cn('size-5', r.projected && 'opacity-50')} />
+            ) : (
+              <span className="size-5" />
+            )}
+            <span
+              className={cn(
+                'min-w-0 flex-1 truncate',
+                (r.won || isPick) && 'font-bold',
+                (!t || r.projected) && 'italic',
+                (!t || r.projected) && !isPick && 'text-muted-foreground',
+                !t && 'text-xs',
+              )}
+            >
               {t ? t.name : r.waiting}
             </span>
             {r.score != null && game.status !== 'scheduled' && <span className={cn('tabular-nums', r.won && 'font-bold')}>{r.score}</span>}
