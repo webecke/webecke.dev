@@ -2,7 +2,9 @@
 # - test: the platform's tests and typechecks, and the app checks;
 # - build-app: builds and bundles each app in its own job, on its own runner, with only
 #   that app's packages installed, and uploads it as its own artifact (app-<slug>).
-#   On main, the deploy uploads exactly the app bundles built here.
+#   A pull request builds only the apps it changes, or every app if it changes shared
+#   code (scripts/changed-apps.ts). On main every app builds, and the deploy uploads
+#   exactly the app bundles built here.
 # - build: the required check. Passes only if every app built; also builds the app
 #   template and packages Account and the gate, without deploying.
 # Needs no secrets. Actions are pinned to exact commits (the comment says which tag).
@@ -40,7 +42,7 @@ jobs:
       - run: npm test
 
   # Lists the apps to build. Runs no app code: no install scripts, and the app checks
-  # only read config files.
+  # only read config files. On pull requests, only the apps the change needs.
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -50,6 +52,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          # A pull request checks out its merge commit: parent 1 is main as it is now,
+          # so the diff against it is exactly what the pull request changes.
+          fetch-depth: 2
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
@@ -59,7 +64,18 @@ jobs:
       - name: Check apps
         run: npx tsx scripts/check-apps.ts --plan "$RUNNER_TEMP/plan.json"
       - id: plan
-        run: echo "apps=$(jq -c . "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ]; then
+            git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
+            apps=$(npx tsx scripts/changed-apps.ts --plan "$RUNNER_TEMP/plan.json" --changed "$RUNNER_TEMP/changed.txt")
+          else
+            apps=$(jq -c . "$RUNNER_TEMP/plan.json")  # main: every app, for the deploy
+          fi
+          echo "Apps to build: $(echo "$apps" | jq -r 'map(.slug) | join(", ") | if . == "" then "none" else . end')"
+          echo "apps=$apps" >> "$GITHUB_OUTPUT"
 
   # App code runs here (npm install scripts, Vite, bundling), so these jobs never get
   # Cloudflare access. Each app builds on a fresh runner with only its own packages
@@ -121,7 +137,7 @@ jobs:
           APPS: ${{ needs.build-app.result }}
         run: |
           echo "plan: $PLAN, app builds: $APPS"
-          # Skipped only when there are no apps.
+          # Skipped only when there's no app to build (none changed, on a pull request).
           if [ "$PLAN" != success ] || { [ "$APPS" != success ] && [ "$APPS" != skipped ]; }; then
             echo "::error::An app failed to build (see the build jobs above)."; exit 1
           fi

@@ -14,13 +14,14 @@ of this. The wedding site is an app here (`apps/wedding/`).
 1. **Test and build** (`.github/workflows/test.yml`, the same checks every pull
    request gets). If anything fails, nothing deploys.
    - **test:** the app checks, typechecks and all tests.
-   - **build <slug>:** one job per app. Each builds and bundles one app on its own
+   - **build <slug>:** one job per app (on a pull request, only the apps it changes,
+     or all of them if it changes shared code). Each builds and bundles one app on its own
      runner, with only that app's packages installed, and uploads it as its own
      artifact (`app-<slug>`). These jobs have no Cloudflare access, because this is
      where app code runs (install scripts, Vite, bundling). Only the finished app
      bundles and `dist/` folders go on to the deploy, and since no two apps share a
      runner, one app's build can't change another's.
-   - **build:** passes only if every app built. It also packages Account and the gate
+   - **build:** passes only if every app it needed built. It also packages Account and the gate
      without deploying them, and builds the app template.
 2. **Deploy.** Holds the Cloudflare token, and only the steps that talk to Cloudflare
    get it. Nothing from the apps runs here:

@@ -529,7 +529,11 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
      `npm ci --workspace apps/<slug>` (only that app's packages and the shared ones it
      uses), its `npm run build`, then `wrangler deploy --dry-run --outdir` to bundle it.
      Each uploads its own artifact, `app-<slug>`. A `plan` job lists the apps first
-     (the app checks, with `--ignore-scripts`, so no app code runs there).
+     (the app checks, with `--ignore-scripts`, so no app code runs there). A pull
+     request builds only the apps whose folders it changes, and every app if it changes
+     anything else they could depend on (`scripts/changed-apps.ts`: only `docs/`,
+     `site/`, `apps/_template/` and top-level Markdown are exempt). On `main` every app
+     builds, since the deploy ships them all.
    - `build`, the required check: fails unless every app built. It also builds the app
      template, though it's never deployed, and packages Account and the gate the same
      way the deploy does, without deploying.
