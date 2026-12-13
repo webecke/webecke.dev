@@ -1,12 +1,13 @@
 /** Floes' front page: carry on, today's puzzle, how to play, and every level you've reached. */
 import { Button, Card, CardContent, CardHeader, CardTitle, Container, cn } from '@webecke/ui';
 import { CalendarDays, Check, Play } from 'lucide-react';
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Link, navigate } from '../../router';
 import { dailyRound, levelRound } from './levels';
 import { Mark, Penguin } from './Penguin';
 import { Scene } from './Scene';
-import { clock, loadGame, loadProgress } from './storage';
+import { Lives } from './Lives';
+import { clock, loadGame, loadMode, loadProgress, saveMode, type Mode } from './storage';
 
 export function FloesHome() {
   const progress = useMemo(loadProgress, []);
@@ -14,6 +15,12 @@ export function FloesHome() {
   const dailyBest = progress.best[daily.key];
   const current = levelRound(progress.level);
   const started = loadGame(current.key, current.size)?.board.some(Boolean);
+  const [mode, setMode] = useState<Mode>(loadMode);
+
+  function pick(m: Mode) {
+    setMode(m);
+    saveMode(m);
+  }
 
   return (
     <Container className="flex flex-1 flex-col gap-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-10">
@@ -32,6 +39,22 @@ export function FloesHome() {
           {dailyBest !== undefined ? <Check /> : <CalendarDays />}
           Today’s puzzle{dailyBest !== undefined && ` · ${clock(dailyBest)}`}
         </Button>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <div className="bg-muted grid grid-cols-2 gap-1 rounded-lg p-1" role="group" aria-label="Mode">
+          <Button variant={mode === 'lives' ? 'default' : 'ghost'} aria-pressed={mode === 'lives'} onClick={() => pick('lives')}>
+            <Lives left={3} decorative /> 3 lives
+          </Button>
+          <Button variant={mode === 'relaxed' ? 'default' : 'ghost'} aria-pressed={mode === 'relaxed'} onClick={() => pick('relaxed')}>
+            Relaxed
+          </Button>
+        </div>
+        <p className="text-muted-foreground text-center text-sm">
+          {mode === 'lives'
+            ? 'Every penguin is checked as you place it. A wrong one costs a life; lose all three and the level starts over.'
+            : 'No lives: place penguins anywhere, and rule breaks show in red. Good for learning.'}
+        </p>
       </div>
 
       <Card>

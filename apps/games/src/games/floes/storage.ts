@@ -2,7 +2,7 @@
  * What Floes keeps on this phone (localStorage): how far you've got, best times, and
  * the board you're partway through. Nothing goes to a server.
  */
-import { EMPTY, MARK, PENGUIN, type Square } from '../../../shared/floes';
+import { EMPTY, LIVES, MARK, PENGUIN, type Square } from '../../../shared/floes';
 
 const PREFIX = 'games:floes:v1:';
 
@@ -13,10 +13,25 @@ export interface Progress {
   best: Record<string, number>;
 }
 
+/** Lives: a wrong penguin costs one of three lives. Relaxed: no lives, rule breaks show in red. */
+export type Mode = 'lives' | 'relaxed';
+
 export interface SavedGame {
   board: Square[];
   seconds: number;
   done: boolean;
+  /** The mode it was started in: a round keeps its mode until it's over. */
+  mode: Mode;
+  lives: number;
+}
+
+/** Lives mode unless you've picked Relaxed. */
+export function loadMode(): Mode {
+  return read<Mode>('mode') === 'relaxed' ? 'relaxed' : 'lives';
+}
+
+export function saveMode(mode: Mode) {
+  write('mode', mode);
 }
 
 function read<T>(name: string): T | null {
@@ -57,7 +72,9 @@ export function loadGame(key: string, size: number): SavedGame | null {
   const g = read<SavedGame>(`game:${key}`);
   const ok =
     g && Array.isArray(g.board) && g.board.length === size * size && g.board.every((s) => s === EMPTY || s === MARK || s === PENGUIN);
-  return ok ? { board: g.board, seconds: Math.max(0, Math.floor(Number(g.seconds) || 0)), done: g.done === true } : null;
+  if (!ok) return null;
+  const lives = Number.isInteger(g.lives) && g.lives >= 0 && g.lives <= LIVES ? g.lives : LIVES;
+  return { board: g.board, seconds: Math.max(0, Math.floor(Number(g.seconds) || 0)), done: g.done === true, mode: g.mode === 'relaxed' ? 'relaxed' : 'lives', lives };
 }
 
 export function saveGame(key: string, game: SavedGame) {

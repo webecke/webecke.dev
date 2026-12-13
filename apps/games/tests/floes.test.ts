@@ -3,6 +3,8 @@ import {
   EMPTY,
   MARK,
   PENGUIN,
+  LIVES,
+  checkPlacement,
   clashes,
   emptyBoard,
   hint,
@@ -141,5 +143,44 @@ describe('hints', () => {
   it('then at the next missing penguin, and nothing once solved', () => {
     expect(hint(p, emptyBoard(6))).toEqual({ kind: 'penguin-here', cell: answer[0] });
     expect(hint(p, solvedBoard(p))).toBeNull();
+  });
+});
+
+describe('lives mode', () => {
+  const p = makePuzzle(6, seedFrom('lives'));
+  const answer = p.solution.map((col, row) => row * 6 + col);
+  const wrongCell = [...Array(36).keys()].find((i) => !answer.includes(i))!;
+
+  it('takes a wrong penguin straight off, marks the square, and reports it', () => {
+    const before = emptyBoard(6);
+    const next = [...before];
+    next[wrongCell] = PENGUIN;
+    const { board, wrong } = checkPlacement(p, before, next);
+    expect(wrong).toEqual([wrongCell]);
+    expect(board[wrongCell]).toBe(MARK);
+  });
+
+  it('keeps a right penguin, and locks it in', () => {
+    const before = emptyBoard(6);
+    const placed = [...before];
+    placed[answer[0]!] = PENGUIN;
+    const once = checkPlacement(p, before, placed);
+    expect(once).toEqual({ board: placed, wrong: [] });
+
+    const tappedOff = [...placed];
+    tappedOff[answer[0]!] = EMPTY;
+    expect(checkPlacement(p, placed, tappedOff).board[answer[0]!]).toBe(PENGUIN);
+  });
+
+  it('lets marks come and go freely, and doesn’t count penguins already there', () => {
+    const before = emptyBoard(6);
+    before[wrongCell] = PENGUIN; // from relaxed play, say
+    const next = [...before];
+    next[answer[1]!] = MARK;
+    expect(checkPlacement(p, before, next)).toEqual({ board: next, wrong: [] });
+  });
+
+  it('starts with three lives', () => {
+    expect(LIVES).toBe(3);
   });
 });

@@ -26,15 +26,19 @@ interface Props {
   clashes: Set<number>;
   /** A square to point at (a hint). */
   flash?: number | null;
+  /** A square where a wrong penguin just slipped off (lives mode). */
+  oops?: number | null;
   /** Solved: the board stops taking taps and the penguins dance. */
   done?: boolean;
+  /** Out of lives: the board stops taking taps. */
+  locked?: boolean;
   /** The board as it is now, while a tap or drag is under way. */
   onChange: (board: Square[]) => void;
   /** A tap or drag finished: the board before it (for undo) and after it. */
   onCommit: (before: Square[], after: Square[]) => void;
 }
 
-export function Board({ puzzle, board, clashes, flash, done, onChange, onCommit }: Props) {
+export function Board({ puzzle, board, clashes, flash, oops, done, locked, onChange, onCommit }: Props) {
   const { size, regions } = puzzle;
   const grid = useRef<HTMLDivElement>(null);
   const current = useRef(board);
@@ -63,7 +67,7 @@ export function Board({ puzzle, board, clashes, flash, done, onChange, onCommit 
   }
 
   function down(e: PointerEvent<HTMLDivElement>) {
-    if (done || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (done || locked || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const cell = cellAt(e);
     if (cell === null) return;
     e.preventDefault();
@@ -120,7 +124,7 @@ export function Board({ puzzle, board, clashes, flash, done, onChange, onCommit 
       e.preventDefault();
       const n = to[e.key];
       if (n != null) grid.current!.querySelectorAll<HTMLButtonElement>('button')[n]?.focus();
-    } else if ((e.key === 'Enter' || e.key === ' ') && !done) {
+    } else if ((e.key === 'Enter' || e.key === ' ') && !done && !locked) {
       e.preventDefault();
       const before = current.current;
       tap(cell);
@@ -162,6 +166,7 @@ export function Board({ puzzle, board, clashes, flash, done, onChange, onCommit 
               row < size - 1 && (edgeBottom ? 'edge-b' : 'line-b'),
               clashes.has(cell) && 'clash',
               flash === cell && 'flash',
+              oops === cell && 'oops',
             )}
           >
             {square === PENGUIN && (
@@ -173,7 +178,8 @@ export function Board({ puzzle, board, clashes, flash, done, onChange, onCommit 
                 )}
               />
             )}
-            {square === MARK && <Mark className="relative size-[40%] text-[#0d4a66]/70" />}
+            {square === MARK && <Mark className={cn('relative size-[40%]', oops === cell ? 'text-red-700' : 'text-[#0d4a66]/70')} />}
+            {oops === cell && <Penguin mood="cross" className="slip absolute size-[80%]" />}
           </button>
         );
       })}

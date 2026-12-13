@@ -14,6 +14,10 @@ color of ice, with no two penguins touching. Boards come from a seed (`level:12`
 `daily:2026-12-13`), so everyone gets the same board for a level or a day, and each
 has exactly one answer.
 
+It plays with **3 lives** by default: each penguin is checked as it's placed, a wrong
+one costs a life, and losing all three starts the level over. **Relaxed** mode (picked
+on Floes' page) has no lives and shows rule breaks in red instead.
+
 ## Run it
 
 ```bash

@@ -257,6 +257,33 @@ export function isSolved(puzzle: Puzzle, board: Square[]): boolean {
   return penguins === puzzle.size && clashes(puzzle, board).size === 0;
 }
 
+/** Lives mode: how many wrong penguins you can place before the round is over. */
+export const LIVES = 3;
+
+/** The squares where the answer's penguins go. */
+export function answerCells(puzzle: Puzzle): Set<number> {
+  return new Set(puzzle.solution.map((col, row) => row * puzzle.size + col));
+}
+
+/**
+ * Lives mode checks each penguin the moment it's placed. A wrong one comes straight
+ * off (the square gets a × instead) and is reported in `wrong`, to cost a life. A right
+ * one is locked in: nothing takes it off again.
+ */
+export function checkPlacement(puzzle: Puzzle, before: Square[], next: Square[]): { board: Square[]; wrong: number[] } {
+  const right = answerCells(puzzle);
+  const board = [...next];
+  const wrong: number[] = [];
+  board.forEach((s, i) => {
+    if (before[i] === PENGUIN && right.has(i)) board[i] = PENGUIN;
+    else if (s === PENGUIN && before[i] !== PENGUIN && !right.has(i)) {
+      board[i] = MARK;
+      wrong.push(i);
+    }
+  });
+  return { board, wrong };
+}
+
 export type Hint =
   | { kind: 'wrong-penguin'; cell: number }
   | { kind: 'wrong-mark'; cell: number }
@@ -267,8 +294,7 @@ export type Hint =
  * penguin, then where the next missing penguin goes. Null once it's solved.
  */
 export function hint(puzzle: Puzzle, board: Square[]): Hint | null {
-  const { size, solution } = puzzle;
-  const right = new Set(solution.map((col, row) => row * size + col));
+  const right = answerCells(puzzle);
   const wrong = board.findIndex((s, i) => s === PENGUIN && !right.has(i));
   if (wrong >= 0) return { kind: 'wrong-penguin', cell: wrong };
   const marked = board.findIndex((s, i) => s === MARK && right.has(i));
