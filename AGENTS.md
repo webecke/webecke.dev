@@ -99,6 +99,9 @@ an app that breaks one.
   - Browser: use `useUser()` from `@webecke/sdk/react`.
   - Never read the `x-webecke-user` header or cookies, and never build a login.
   - See [packages/sdk/README.md](packages/sdk/README.md).
+- **Spam on public forms:** list the form's paths in `humanCheck` in `app.json` and use
+  `useHumanCheck()`; the gate checks with Cloudflare Turnstile. Never add Turnstile keys
+  or your own check to an app.
 - **Who can open it:** `access` in `apps/<slug>/app.json`. Leave out the field for
   family-only, give a list of groups, or set `"public"`. One-off people get grants on
   the admin page, not code.

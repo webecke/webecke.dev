@@ -6,6 +6,7 @@ export {
   isPublicApp,
   isPublicPath,
   isValidSlug,
+  needsHumanCheck,
   safeReturnPath,
   validateAppConfig,
   type AccessSubject,

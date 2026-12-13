@@ -13,7 +13,9 @@ change it with care.
   `/api/*` and `/admin*` run the Worker.
 - **Data:** D1 database `webecke-app-wedding`, one table (`migrations/`). The deploy
   creates it and applies new migrations.
-- **Spam:** Cloudflare Turnstile.
+- **Spam:** the platform's human check (Cloudflare Turnstile): `humanCheck` in
+  `app.json` makes the gate verify each guest before `/api/invite` runs, plus a honeypot
+  field. Signed-in people skip the check.
 - **Admin:** `/admin`, for the **wedding-admins** group and webecke.dev admins. People
   sign in with Google through the platform; add or remove them on the admin page at
   account.webecke.dev/admin. Nobody's email is in the code.
@@ -24,7 +26,7 @@ change it with care.
 ```bash
 npm ci                               # once, from the repo root
 cd apps/wedding
-cp .dev.vars.example .dev.vars       # Turnstile test keys + a fake signed-in admin
+cp .dev.vars.example .dev.vars       # a fake signed-in admin
 npm run db:migrate:local             # creates the local SQLite table
 npm run preview                      # builds, then serves page + API on http://localhost:8788
 npm test                             # unit tests
@@ -32,7 +34,8 @@ npm test                             # unit tests
 
 `npm run dev` gives hot reload for page-only work (the form needs `preview`).
 Locally there's no gate: `WEBECKE_DEV_USER` in `.dev.vars` says who you are. Take
-`wedding-admins` out of its groups to see what everyone else sees at `/admin`.
+`wedding-admins` out of its groups to see what everyone else sees at `/admin`, or set
+it to `anonymous` to try the form as a guest, human check included.
 
 ## What changes where
 
@@ -46,11 +49,6 @@ Locally there's no gate: `WEBECKE_DEV_USER` in `.dev.vars` says who you are. Tak
 
 ## Setup
 
-- **Turnstile:** a *Managed* widget for `wedding.webecke.dev`. The site key is in
-  `wrangler.jsonc`. The secret key is set on the Worker (from any folder, signed in with
-  `npx wrangler login`):
-  `npx wrangler secret put TURNSTILE_SECRET_KEY --name webecke-app-wedding`.
-  Until it's set, the form refuses submissions.
 - **Admins:** the `wedding-admins` group on account.webecke.dev/admin.
 
 ## Data

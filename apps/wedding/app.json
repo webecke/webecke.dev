@@ -1,5 +1,5 @@
 {
   "slug": "wedding",
   "name": "Wedding",
-  "access": "public"
+  "access": "public", "humanCheck": ["/api/invite"]
 }

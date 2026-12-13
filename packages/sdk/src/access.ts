@@ -44,6 +44,22 @@ export function canAccess(subject: AccessSubject | null, app: Pick<AppConfig, 's
   return access.some((g) => subject.groups.includes(g));
 }
 
+/** Problems with a list of paths in app.json (publicPaths, humanCheck). */
+function pathListErrors(field: string, value: unknown): string[] {
+  if (!Array.isArray(value)) return [`${field} must be a list of paths`];
+  const errors: string[] = [];
+  for (const p of value) {
+    if (typeof p !== 'string' || !p.startsWith('/') || p.startsWith('//') || p.includes('\\')) {
+      errors.push(`${field} entry ${JSON.stringify(p)} must be a path starting with a single "/"`);
+    } else if (p.includes('%')) {
+      errors.push(`${field} entry ${JSON.stringify(p)} cannot contain encoded characters`);
+    } else if (p.split('/').some((seg) => seg === '.' || seg === '..')) {
+      errors.push(`${field} entry ${JSON.stringify(p)} cannot contain "." or ".." segments`);
+    }
+  }
+  return errors;
+}
+
 /**
  * Problems with an app.json, or [] if it's fine. The gate's registry build and
  * webeckeApp() both use this, so a bad config never deploys or runs.
@@ -51,7 +67,7 @@ export function canAccess(subject: AccessSubject | null, app: Pick<AppConfig, 's
 export function validateAppConfig(app: unknown): string[] {
   const errors: string[] = [];
   if (!app || typeof app !== 'object') return ['app config must be an object'];
-  const { slug, access, publicPaths, name } = app as Record<string, unknown>;
+  const { slug, access, publicPaths, humanCheck, name } = app as Record<string, unknown>;
   if (typeof slug !== 'string' || !isValidSlug(slug)) {
     errors.push(`invalid or reserved slug ${JSON.stringify(slug)}`);
   }
@@ -62,22 +78,12 @@ export function validateAppConfig(app: unknown): string[] {
     }
   }
   if (publicPaths !== undefined) {
-    if (!Array.isArray(publicPaths)) {
-      errors.push('publicPaths must be a list of paths');
-    } else {
-      for (const p of publicPaths) {
-        if (typeof p !== 'string' || !p.startsWith('/') || p.startsWith('//') || p.includes('\\')) {
-          errors.push(`publicPaths entry ${JSON.stringify(p)} must be a path starting with a single "/"`);
-        } else if (p.replace(/\/+$/, '') === '') {
-          errors.push('publicPaths cannot contain "/"; use "access": "public" for a public app');
-        } else if (p.includes('%')) {
-          errors.push(`publicPaths entry ${JSON.stringify(p)} cannot contain encoded characters`);
-        } else if (p.split('/').some((seg) => seg === '.' || seg === '..')) {
-          errors.push(`publicPaths entry ${JSON.stringify(p)} cannot contain "." or ".." segments`);
-        }
-      }
+    errors.push(...pathListErrors('publicPaths', publicPaths));
+    if (Array.isArray(publicPaths) && publicPaths.some((p) => typeof p === 'string' && p.replace(/\/+$/, '') === '')) {
+      errors.push('publicPaths cannot contain "/"; use "access": "public" for a public app');
     }
   }
+  if (humanCheck !== undefined) errors.push(...pathListErrors('humanCheck', humanCheck));
   return errors;
 }
 
@@ -96,6 +102,27 @@ export function isPublicPath(pathname: string, publicPaths: readonly string[] | 
     const p = raw.replace(/\/+$/, '');
     if (p === '') return true; // "/" makes the whole app public
     return pathname === p || pathname.startsWith(`${p}/`);
+  });
+}
+
+/** Methods that never need the human check (reads, and CORS preflights). */
+const SAFE_METHODS = ['GET', 'HEAD', 'OPTIONS'];
+
+/**
+ * Does this request need the human check? Only writes (POST, PUT, PATCH, DELETE, …)
+ * to a path on the app's `humanCheck` list, matched like publicPaths ("/api/invite"
+ * covers "/api/invite" and "/api/invite/…"). Unlike publicPaths, doubt means yes:
+ * matching ignores case, and a path with encoded slashes, backslashes or "%25" is
+ * always checked, so an app that decodes paths can't be reached around the check.
+ */
+export function needsHumanCheck(method: string, pathname: string, humanCheck: readonly string[] | undefined): boolean {
+  if (!humanCheck?.length || SAFE_METHODS.includes(method.toUpperCase())) return false;
+  if (/%2f|%5c|%25/i.test(pathname)) return true;
+  const path = pathname.toLowerCase();
+  return humanCheck.some((raw) => {
+    const p = raw.replace(/\/+$/, '').toLowerCase();
+    if (p === '') return true; // "/" checks every write
+    return path === p || path.startsWith(`${p}/`);
   });
 }
 

@@ -3,6 +3,7 @@ import { generateSigningKey, JwksUnavailable, localKeys, signUserToken, type Key
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { handleGate, type GateDeps, type Registry } from '../src/gate';
 import { allowedAppSetCookie, stripGateCookies } from '../src/cookies';
+import type { HumanVerifier } from '../src/human';
 
 const ACCOUNT = 'https://account.webecke.dev';
 const registry: Registry = {
@@ -10,6 +11,7 @@ const registry: Registry = {
     { slug: 'recipes', name: 'Recipes', access: ['family'] },
     { slug: 'blog', name: 'Blog', access: 'public' },
     { slug: 'docs', name: 'Docs', access: ['family'], publicPaths: ['/about'] },
+    { slug: 'guests', name: 'Guests', access: 'public', humanCheck: ['/api/sign'] },
   ],
 };
 const mom: WebeckeUser = { id: 'u1', email: 'mom@example.com', name: 'Mom', picture: null, groups: ['family'], role: 'member' };
@@ -32,7 +34,19 @@ interface Seen {
   body: string;
 }
 
-function setup(over: { app?: (req: Request) => Response | Promise<Response>; keys?: KeySource; deployed?: boolean } = {}) {
+/** A stand-in for Turnstile: the answer says what Cloudflare would. */
+const fakeHuman: HumanVerifier = async (answer) => {
+  if (answer === 'good') return { ok: true, hostname: 'guests.webecke.dev' };
+  if (answer === 'from-blog') return { ok: true, hostname: 'blog.webecke.dev' };
+  if (answer === 'test-secret') return { ok: true, hostname: null };
+  if (answer === 'cloudflare-down') return { ok: false, unavailable: true, codes: ['internal-error'] };
+  if (answer === 'throws') throw new Error('timeout');
+  return { ok: false, unavailable: false, codes: ['invalid-input-response'] };
+};
+
+function setup(
+  over: { app?: (req: Request) => Response | Promise<Response>; keys?: KeySource; deployed?: boolean; human?: HumanVerifier | null } = {},
+) {
   const seen: Seen[] = [];
   const account = {
     exchangeCode: vi.fn(async (code: string, app: string) =>
@@ -48,11 +62,12 @@ function setup(over: { app?: (req: Request) => Response | Promise<Response>; key
     },
   } as unknown as Fetcher;
   const deps: GateDeps = {
-    env: { ACCOUNT_ORIGIN: ACCOUNT, APP_URL_TEMPLATE: 'https://{slug}.webecke.dev' },
+    env: { ACCOUNT_ORIGIN: ACCOUNT, APP_URL_TEMPLATE: 'https://{slug}.webecke.dev', TURNSTILE_SITE_KEY: 'site-key' },
     registry,
     account,
     keys: over.keys ?? keys,
     app: () => (over.deployed === false ? null : fetcher),
+    human: over.human === undefined ? vi.fn(fakeHuman) : over.human,
   };
   const gate = (url: string, init: RequestInit & { cookie?: string; nav?: boolean } = {}) => {
     const headers = new Headers(init.headers);
@@ -60,7 +75,7 @@ function setup(over: { app?: (req: Request) => Response | Promise<Response>; key
     if (init.nav) headers.set('sec-fetch-mode', 'navigate');
     return handleGate(new Request(url, { ...init, headers }), deps);
   };
-  return { gate, seen, account };
+  return { gate, seen, account, human: deps.human };
 }
 
 const loc = (res: Response) => new URL(res.headers.get('location')!, 'https://x.invalid');
@@ -373,6 +388,7 @@ describe('local dev (http)', () => {
       account: { exchangeCode: async () => null, createLogoutTicket: async () => null },
       keys,
       app: () => null,
+      human: null,
     });
     expect(loc(res).origin).toBe('http://localhost:8790');
     const [state] = cookiesOf(res);
@@ -549,5 +565,98 @@ describe('WebSockets', () => {
     expect(cookiesOf(res)).toEqual(['ok=1; Path=/']);
     res.webSocket!.accept();
     res.webSocket!.close();
+  });
+});
+
+describe('human check', () => {
+  const sign = 'https://guests.webecke.dev/api/sign';
+  const post = (answer?: string, more: Record<string, string> = {}) => ({
+    method: 'POST',
+    body: '{"name":"A"}',
+    headers: { 'sec-fetch-site': 'same-origin', 'cf-connecting-ip': '203.0.113.9', ...(answer ? { 'x-webecke-human': answer } : {}), ...more },
+  });
+
+  it('forwards an anonymous write with a genuine answer, without the answer', async () => {
+    const { gate, seen, human } = setup();
+    const res = await gate(sign, post('good'));
+    expect(res.status).toBe(200);
+    expect(human).toHaveBeenCalledWith('good', '203.0.113.9');
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.body).toBe('{"name":"A"}');
+    expect(seen[0]!.headers['x-webecke-human']).toBeUndefined();
+  });
+
+  it.each([
+    ['no answer', undefined],
+    ['a wrong answer', 'garbage'],
+    ['an answer from another app’s page', 'from-blog'],
+    ['an answer that’s too long', 'x'.repeat(2049)],
+  ])('refuses %s with 403, before the app', async (_, answer) => {
+    const { gate, seen } = setup();
+    const res = await gate(sign, post(answer));
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: 'human_check_failed' });
+    expect(seen).toHaveLength(0);
+  });
+
+  it('accepts the test secret’s answers, which name no host', async () => {
+    const { gate, seen } = setup();
+    expect((await gate(sign, post('test-secret'))).status).toBe(200);
+    expect(seen).toHaveLength(1);
+  });
+
+  it.each([
+    ['Cloudflare says it’s broken', 'cloudflare-down', undefined],
+    ['the check can’t run', 'throws', undefined],
+    ['the secret isn’t set', 'good', null],
+  ])('says 503 when %s, and never forwards', async (_, answer, human) => {
+    const { gate, seen } = setup({ human });
+    const res = await gate(sign, post(answer));
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ error: 'human_check_unavailable' });
+    expect(seen).toHaveLength(0);
+  });
+
+  it('lets signed-in people skip it', async () => {
+    const { gate, seen, human } = setup();
+    const res = await gate(sign, { ...post(), cookie: `__Host-webecke=${await tokenFor('guests')}` });
+    expect(res.status).toBe(200);
+    expect(human).not.toHaveBeenCalled();
+    expect(seen[0]!.headers['x-webecke-user']).toBeTruthy();
+  });
+
+  it('still checks a signed-in person’s cookie sent from another site', async () => {
+    const { gate, seen } = setup();
+    const res = await gate(sign, {
+      ...post(undefined, { 'sec-fetch-site': 'same-site' }),
+      cookie: `__Host-webecke=${await tokenFor('guests')}`,
+    });
+    expect(res.status).toBe(403);
+    expect(seen).toHaveLength(0);
+  });
+
+  it('covers paths under the listed one, and encoded or differently cased ones', async () => {
+    const { gate, seen } = setup();
+    for (const url of [`${sign}/more`, 'https://guests.webecke.dev/API/Sign', 'https://guests.webecke.dev/api%2Fsign']) {
+      expect((await gate(url, post())).status).toBe(403);
+    }
+    expect(seen).toHaveLength(0);
+  });
+
+  it('leaves reads, other paths and other apps alone', async () => {
+    const { gate, seen, human } = setup();
+    expect((await gate(sign)).status).toBe(200);
+    expect((await gate('https://guests.webecke.dev/api/other', post())).status).toBe(200);
+    expect((await gate('https://blog.webecke.dev/api/sign', post())).status).toBe(200);
+    expect(seen).toHaveLength(3);
+    expect(human).not.toHaveBeenCalled();
+  });
+
+  it('/_webecke/human-check gives the widget’s site key, GET only', async () => {
+    const { gate, seen } = setup();
+    const res = await gate('https://guests.webecke.dev/_webecke/human-check');
+    expect(await res.json()).toEqual({ siteKey: 'site-key' });
+    expect((await gate('https://guests.webecke.dev/_webecke/human-check', { method: 'POST' })).status).toBe(405);
+    expect(seen).toHaveLength(0);
   });
 });

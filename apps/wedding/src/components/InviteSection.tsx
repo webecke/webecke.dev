@@ -4,7 +4,7 @@ import {
   LIMITS, validateInvite,
   type Attending, type Field, type Messages,
 } from '../../shared/validate';
-import { useTurnstile } from '../turnstile';
+import { useHumanCheck } from '@webecke/sdk/react';
 import { Picture, Sprig } from './Art';
 
 interface Values {
@@ -40,7 +40,7 @@ export function InviteSection() {
   const [formError, setFormError] = useState<string | null>(null);
   const honeypot = useRef<HTMLInputElement>(null);
   const firstField = useRef<HTMLInputElement>(null);
-  const turnstile = useTurnstile();
+  const human = useHumanCheck();
   const uid = useId();
 
   const payload = () => ({ ...values, attending });
@@ -79,24 +79,24 @@ export function InviteSection() {
     }
 
     setStatus('sending');
-    const token = await turnstile.getToken();
+    // The platform's "are you a person?" check; the gate verifies it before the API.
+    const check = await human.headers();
     try {
       const res = await fetch('/api/invite', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ...payload(), turnstileToken: token ?? '', website: honeypot.current?.value ?? '' }),
+        headers: { ...check, 'content-type': 'application/json' },
+        body: JSON.stringify({ ...payload(), website: honeypot.current?.value ?? '' }),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string; fields?: Messages };
+      // The API says what's wrong in `error`; the gate (human check) in `message`.
+      const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string; fields?: Messages };
       if (!res.ok) {
-        turnstile.reset();
         if (data.fields) setErrors(data.fields);
-        setFormError(data.error ?? 'Something went wrong sending the form. Please try again.');
+        setFormError(data.message ?? data.error ?? 'Something went wrong sending the form. Please try again.');
         setStatus('editing');
         return;
       }
       setStatus('sent');
     } catch {
-      turnstile.reset();
       setFormError('We couldn’t reach the server. Check your connection and try again.');
       setStatus('editing');
     }
@@ -110,7 +110,6 @@ export function InviteSection() {
     setZipConfirmed(false);
     setTriedSubmit(false);
     setFormError(null);
-    turnstile.reset();
     setStatus('editing');
     requestAnimationFrame(() => firstField.current?.focus());
   }
@@ -227,7 +226,7 @@ export function InviteSection() {
               <input ref={honeypot} id={`${uid}-website`} name="website" tabIndex={-1} autoComplete="off" />
             </div>
 
-            <div ref={turnstile.containerRef} className="turnstile" />
+            <div ref={human.ref} className="turnstile" />
 
             {formError && <p className="form-error" role="alert">{formError}</p>}
 

@@ -48,6 +48,7 @@ export function buildRegistry(dir: string): { registry: Registry; errors: string
       name: app.name ?? app.slug,
       access: app.access ?? ['family'],
       ...(app.publicPaths ? { publicPaths: app.publicPaths } : {}),
+      ...(app.humanCheck ? { humanCheck: app.humanCheck } : {}),
     });
   }
   return { registry: { apps }, errors };

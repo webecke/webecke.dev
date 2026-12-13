@@ -4,10 +4,11 @@
  */
 import type { AccountRpcApi } from '@webecke/account/rpc';
 import type { AppConfig, WebeckeUser } from '@webecke/sdk';
-import { isPublicApp, isPublicPath, safeReturnPath } from '@webecke/sdk/access';
+import { isPublicApp, isPublicPath, needsHumanCheck, safeReturnPath } from '@webecke/sdk/access';
 import { verifyUserToken, type KeySource } from '@webecke/sdk/token';
-import { USER_HEADER } from '@webecke/sdk';
+import { HUMAN_CHECK_FAILED, HUMAN_HEADER, USER_HEADER } from '@webecke/sdk';
 import { appOrigin } from './bindings';
+import { MAX_ANSWER_LENGTH, type HumanVerifier } from './human';
 import { allowedAppSetCookie, clearCookie, cookieNames, cookieValues, HINT_COOKIE, parseCookies, setCookie, stripGateCookies } from './cookies';
 
 export const STATE_TTL_SECONDS = 10 * 60;
@@ -23,6 +24,8 @@ export interface Registry {
 export interface GateEnv {
   ACCOUNT_ORIGIN: string;
   APP_URL_TEMPLATE: string;
+  /** Turnstile's public site key, for the human check's widget. */
+  TURNSTILE_SITE_KEY?: string;
 }
 
 export interface GateDeps {
@@ -32,6 +35,8 @@ export interface GateDeps {
   keys: KeySource;
   /** The app's Worker (service binding), or null if it isn't deployed. */
   app(slug: string): Fetcher | null;
+  /** Checks a Turnstile answer, or null if the secret isn't set (human-checked writes then get 503). */
+  human: HumanVerifier | null;
   now?: () => number;
 }
 
@@ -278,7 +283,7 @@ async function reserved(c: Ctx): Promise<Response> {
   const method = c.request.method;
   if (path === '/_webecke/logout') return logout(c);
   if (method !== 'GET' && method !== 'HEAD') {
-    return path === '/_webecke/login' || path === '/_webecke/callback' || path === '/_webecke/me'
+    return path === '/_webecke/login' || path === '/_webecke/callback' || path === '/_webecke/me' || path === '/_webecke/human-check'
       ? new Response('Method not allowed', { status: 405, headers: { allow: 'GET' } })
       : new Response('Not found', { status: 404 });
   }
@@ -290,6 +295,7 @@ async function reserved(c: Ctx): Promise<Response> {
     return c.user ? redirect(ret) : startLogin(c, ret, false);
   }
   if (path === '/_webecke/callback') return callback(c);
+  if (path === '/_webecke/human-check') return json({ siteKey: c.deps.env.TURNSTILE_SITE_KEY || null });
   return new Response('Not found', { status: 404 });
 }
 
@@ -326,6 +332,43 @@ async function forward(c: Ctx): Promise<Response> {
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers: outHeaders });
 }
 
+const humanFailed = () =>
+  json({ error: HUMAN_CHECK_FAILED, message: 'We couldn’t confirm you’re a person. Please try again.' }, 403);
+const humanUnavailable = () =>
+  json({ error: 'human_check_unavailable', message: 'This form can’t take submissions right now. Please try again later.' }, 503);
+
+/**
+ * The human check, for an anonymous write to one of the app's humanCheck paths: the
+ * browser's Turnstile answer (HUMAN_HEADER) must be genuine and from this app's own
+ * pages. Returns the refusal, or null to carry on. The header never reaches the app.
+ */
+async function checkHuman(c: Ctx): Promise<Response | null> {
+  if (!c.deps.human) {
+    console.error(`gate: TURNSTILE_SECRET_KEY isn't set; refusing human-checked writes to ${c.app.slug}`);
+    return humanUnavailable();
+  }
+  const answer = c.request.headers.get(HUMAN_HEADER) ?? '';
+  if (!answer || answer.length > MAX_ANSWER_LENGTH) return humanFailed();
+  let result: Awaited<ReturnType<HumanVerifier>>;
+  try {
+    result = await c.deps.human(answer, c.request.headers.get('cf-connecting-ip'));
+  } catch (err) {
+    console.error('gate: human check failed to run', err);
+    return humanUnavailable();
+  }
+  if (!result.ok) {
+    if (result.unavailable) {
+      console.error(`gate: human check unavailable: ${result.codes.join(', ')}`);
+      return humanUnavailable();
+    }
+    return humanFailed();
+  }
+  // One Turnstile widget covers every app, so an answer from another app's page
+  // (say, one that let someone script it) must not work here.
+  if (result.hostname !== null && result.hostname !== new URL(c.origin).hostname) return humanFailed();
+  return null;
+}
+
 /** Reachable without signing in: a public app, or one of a group-only app's publicPaths. */
 function isOpen(c: Ctx): boolean {
   return isPublicApp(c.app) || isPublicPath(c.url.pathname, c.app.publicPaths);
@@ -350,6 +393,11 @@ async function route(c: Ctx): Promise<Response> {
       !c.keysDown
     ) {
       return startLogin(c, safeReturnPath(path + c.url.search), true);
+    }
+    // Signed-in people have already shown they're a person; everyone else proves it.
+    if (needsHumanCheck(c.request.method, path, c.app.humanCheck)) {
+      const refused = await checkHuman(c);
+      if (refused) return refused;
     }
   }
   return forward(c);

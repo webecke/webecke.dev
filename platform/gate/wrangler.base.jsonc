@@ -10,7 +10,11 @@
   "preview_urls": false,
   "vars": {
     "ACCOUNT_ORIGIN": "https://account.webecke.dev",
-    "APP_URL_TEMPLATE": "https://{slug}.webecke.dev"
+    "APP_URL_TEMPLATE": "https://{slug}.webecke.dev",
+    // The human check's Turnstile widget. Public by design (it's in every page that
+    // shows the widget); its hostname list is webecke.dev, which covers every app.
+    // The secret key is a Worker secret: wrangler secret put TURNSTILE_SECRET_KEY.
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGCnGAGLjCOeJjiq"
   },
   "services": [
     // Code exchange and logout tickets (RPC; not reachable from the internet).

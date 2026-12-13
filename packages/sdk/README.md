@@ -41,6 +41,39 @@ return user
 All components share one request to `/_webecke/me`. `login()` / `logout()` go through the
 gate and come back to the current page. `logout()` submits a POST form; there's no GET logout.
 
+## Stopping spam on a public form
+
+The gate can check that someone is a person (Cloudflare Turnstile) before a form reaches
+your app. List the paths in `app.json`:
+
+```json
+{ "slug": "guestbook", "access": "public", "humanCheck": ["/api/sign"] }
+```
+
+Then use the check in the form, and send its headers with the request:
+
+```tsx
+import { isHumanCheckFailed, useHumanCheck } from '@webecke/sdk/react';
+
+const human = useHumanCheck();
+// in the form: <div ref={human.ref} />   (usually empty; a checkbox appears only if Cloudflare is unsure)
+
+const res = await fetch('/api/sign', {
+  method: 'POST',
+  headers: { ...(await human.headers()), 'content-type': 'application/json' },
+  body: JSON.stringify(entry),
+});
+if (res.status === 403 && isHumanCheckFailed(await res.clone().json())) {
+  // "We couldn't confirm you're a person. Please try again."
+}
+```
+
+- Writes (POST, PUT, PATCH, DELETE) to those paths need it; reads don't. Signed-in
+  people skip it.
+- Each answer works once; `headers()` starts a fresh check for the next submission.
+- Your app needs no keys and never sees an answer. If your pages set a CSP, allow
+  `https://challenges.cloudflare.com` in `script-src` and `frame-src`.
+
 ## Local development
 
 There's no gate locally. Put a fake user in `.dev.vars` (never in wrangler config):
@@ -58,6 +91,11 @@ anonymous and "Sign in" switches back. Make sure `/_webecke/*` reaches your Work
 (`run_worker_first` in wrangler config). If the page runs on a separate dev server (e.g.
 Vite on :5173), proxy `/api` and `/_webecke` to the Worker rather than calling it directly
 across ports: cross-port requests count as another site and are anonymous.
+
+The human check works locally too: the widget uses Cloudflare's always-pass test key,
+and an anonymous write to a `humanCheck` path without `human.headers()` gets the same
+403 as from the gate. Use `WEBECKE_DEV_USER=anonymous` to see it, since signed-in people
+skip it.
 
 ## For the gate and account service
 
