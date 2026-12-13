@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WebMovie } from '../shared/tmdb';
 import type { WebShow } from '../shared/tvmaze';
-import { LIMITS, type Couch, type CouchSummary, type ShowSummary } from '../shared/types';
+import { LIMITS, type Couch, type CouchSummary, type FoundCouch, type ShowSummary } from '../shared/types';
 import type { Env } from '../worker/env';
 import worker from '../worker/index';
 import { testDb } from './d1';
@@ -1068,12 +1068,21 @@ describe('finding couches through groups', () => {
   /** Sam's couch, set to `visibility`, after Sam has opened Couch Log (which saves Sam's groups). */
   async function ownersCouch(visibility: 'private' | 'invite' | 'open', as = OWNER): Promise<string> {
     const id = (await homeCouch(as)).id;
-    if (visibility !== 'private') expect((await call(as, 'PATCH', `/api/couches/${id}`, { visibility })).body.couch.visibility).toBe(visibility);
+    expect((await call(as, 'PATCH', `/api/couches/${id}`, { visibility })).body.couch.visibility).toBe(visibility);
     return id;
   }
-  const found = async (as: Person) => (await call(as, 'GET', '/api/discover')).body.couches as { id: string }[];
+  const found = async (as: Person) => (await call(as, 'GET', '/api/discover')).body.couches as FoundCouch[];
+  /** Only this couch, from what someone finds (their own home couches show up for each other too). */
+  const foundOne = async (as: Person, id: string) => (await found(as)).filter((c) => c.id === id);
 
-  it('keeps every couch private until its owner opens it', async () => {
+  it('makes every couch invite unless its owner changes it, home couches and new ones alike', async () => {
+    const home = (await homeCouch(OWNER)).id;
+    const made = (await call(OWNER, 'POST', '/api/couches', { name: 'Date night' })).body.couch.id;
+    for (const id of [home, made]) expect((await couch(OWNER, id)).visibility).toBe('invite');
+    expect((await found(FAM)).map((c) => [c.id, c.visibility]).sort()).toEqual([[home, 'invite'], [made, 'invite']].sort());
+  });
+
+  it('keeps a private couch to the people on it', async () => {
     const id = await ownersCouch('private');
     expect((await couch(OWNER, id)).visibility).toBe('private');
     expect(await found(FAM)).toEqual([]);
@@ -1141,7 +1150,7 @@ describe('finding couches through groups', () => {
 
     // Asking doesn't let them in.
     expect((await call(FAM, 'GET', `/api/couches/${id}`)).status).toBe(404);
-    expect(await found(FAM)).toEqual([expect.objectContaining({ id, visibility: 'invite', requested: true })]);
+    expect(await foundOne(FAM, id)).toEqual([expect.objectContaining({ id, visibility: 'invite', requested: true })]);
     // The owner sees who's asking, on the couch and in their list of couches.
     expect((await couch(OWNER, id)).requests).toEqual([ALEX.id, JO.id]);
     expect((await homeCouch(OWNER)).requests).toBe(2);
@@ -1165,7 +1174,7 @@ describe('finding couches through groups', () => {
     const no = await call(OWNER, 'DELETE', `/api/couches/${id}/requests/${JO.id}`);
     expect(no.body.couch.requests).toEqual([]);
     expect((await call(JO, 'GET', `/api/couches/${id}`)).status).toBe(404);
-    expect(await found(JO)).toEqual([expect.objectContaining({ id, requested: false })]);
+    expect(await foundOne(JO, id)).toEqual([expect.objectContaining({ id, requested: false })]);
   });
 
   it('lets people take back a request', async () => {

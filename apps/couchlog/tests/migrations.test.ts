@@ -88,3 +88,18 @@ describe('Gravity Falls in the catalog', () => {
     expect(gravityFalls(raw)).toEqual([{ id: 'show-hand', title: 'gravity falls', year: null, seasons: blank(40), episode_count: 40, created_by: 'usr_sam' }]);
   });
 });
+
+describe('invite by default', () => {
+  it('moves every couch that was private to invite, and leaves open ones open', () => {
+    const raw = migrate({
+      '0010_invite_by_default.sql': (db) => {
+        db.prepare(`insert into couches (id, name, owner_id, created_at) values ('c-private', 'Private', 'usr_sam', ?)`).run(T);
+        db.prepare(`insert into couches (id, name, owner_id, created_at, visibility) values ('c-open', 'Open', 'usr_sam', ?, 'open')`).run(T);
+      },
+    });
+    expect(raw.prepare('select id, visibility from couches order by id').all()).toEqual([
+      { id: 'c-open', visibility: 'open' },
+      { id: 'c-private', visibility: 'invite' },
+    ]);
+  });
+});

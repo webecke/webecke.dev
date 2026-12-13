@@ -197,7 +197,7 @@ async function me(ctx: Ctx): Promise<Response> {
   if (!couches.length) {
     const id = await homeCouchId(user.id);
     await db.batch([
-      db.prepare('insert or ignore into couches (id, name, owner_id, created_at) values (?, ?, ?, ?)').bind(id, `${firstName(user.name)}'s couch`, user.id, t),
+      db.prepare(`insert or ignore into couches (id, name, owner_id, created_at, visibility) values (?, ?, ?, ?, 'invite')`).bind(id, `${firstName(user.name)}'s couch`, user.id, t),
       db
         .prepare(`insert or ignore into couch_members (couch_id, user_id, name, picture, role, joined_at) values (?, ?, ?, ?, 'owner', ?)`)
         .bind(id, user.id, user.name, user.picture, t),
@@ -216,7 +216,7 @@ async function createCouch(ctx: Ctx, body: unknown): Promise<Response> {
   const id = newId();
   const t = now();
   await db.batch([
-    db.prepare('insert into couches (id, name, owner_id, created_at) values (?, ?, ?, ?)').bind(id, name.value, user.id, t),
+    db.prepare(`insert into couches (id, name, owner_id, created_at, visibility) values (?, ?, ?, ?, 'invite')`).bind(id, name.value, user.id, t),
     db
       .prepare(`insert into couch_members (couch_id, user_id, name, picture, role, joined_at) values (?, ?, ?, ?, 'owner', ?)`)
       .bind(id, user.id, user.name, user.picture, t),

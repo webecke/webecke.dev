@@ -1,13 +1,12 @@
 /** Which couch you're on, who's on it, and the panel for changing it. */
 import type { WebeckeUser } from '@webecke/sdk';
 import { Alert, AlertDescription, Avatar, Button, Dialog, Input, Label, NativeSelect } from '@webecke/ui';
-import { LoaderCircle, Mail, Plus, Settings2, UserMinus, Users, X } from 'lucide-react';
+import { LoaderCircle, Mail, Plus, Settings2, Sofa, UserMinus, Users, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { LIMITS, type Couch, type CouchSummary } from '../../shared/types';
 import type { Actions, SyncState } from '../lib/useCouchLog';
 import { useMembers } from '../lib/useMembers';
 import { AddPerson } from './AddPerson';
-import { FindCouches } from './FindCouches';
 import { JoinRequests, VisibilityPicker } from './Sharing';
 import { TapAgain } from './TapAgain';
 
@@ -20,12 +19,17 @@ export function CouchBar({
   sync,
   onOpen,
   onPick,
+  newCouches,
+  onFind,
 }: {
   couches: CouchSummary[];
   couch: Couch | null;
   sync: SyncState;
   onOpen: () => void;
   onPick: (id: string) => void;
+  /** Couches in your groups you haven't seen yet. */
+  newCouches: number;
+  onFind: () => void;
 }) {
   const current = couches.find((c) => c.id === couch?.id);
   const people = useMembers(couch?.members ?? NO_ONE);
@@ -52,6 +56,21 @@ export function CouchBar({
           {SYNC_TEXT[sync]}
         </p>
       </div>
+      <Button
+        variant="outline"
+        onClick={onFind}
+        aria-haspopup="dialog"
+        aria-label={newCouches ? `Couches in your groups: ${newCouches} new` : 'Couches in your groups'}
+        className="relative shrink-0 px-2.5"
+      >
+        {newCouches > 0 && (
+          <span aria-hidden className="bg-highlight text-highlight-foreground ring-card absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full text-xs font-bold ring-2">
+            {newCouches > 9 ? '9+' : newCouches}
+          </span>
+        )}
+        <Sofa />
+        <span className="hidden sm:inline">Find couches</span>
+      </Button>
       <Button
         variant="outline"
         onClick={onOpen}
@@ -189,10 +208,6 @@ function CouchPanel({ user, couch, actions, onClose, toast }: { user: WebeckeUse
       {owner && <AddPerson couch={couch} actions={actions} toast={toast} />}
 
       {owner && <VisibilityPicker couch={couch} actions={actions} toast={toast} />}
-
-      <div className="border-t pt-4">
-        <FindCouches actions={actions} toast={toast} onJoined={onClose} />
-      </div>
 
       <div className="flex flex-col gap-2 border-t pt-4">
         <form onSubmit={create} className="flex flex-col gap-2">
