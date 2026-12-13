@@ -67,7 +67,7 @@ function Landing() {
       <Button size="lg" onClick={() => login()}>
         <LogIn /> Sign in with Google
       </Button>
-      <p className="text-muted-foreground text-sm">Free, with a webecke.dev account. Nobody sees your couch unless you add them.</p>
+      <p className="text-muted-foreground text-sm">Free, with a webecke.dev account. Your couches are private unless you open them to your groups.</p>
     </section>
   );
 }

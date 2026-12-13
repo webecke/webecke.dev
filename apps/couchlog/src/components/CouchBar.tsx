@@ -7,6 +7,8 @@ import { LIMITS, type Couch, type CouchSummary } from '../../shared/types';
 import type { Actions, SyncState } from '../lib/useCouchLog';
 import { useMembers } from '../lib/useMembers';
 import { AddPerson } from './AddPerson';
+import { FindCouches } from './FindCouches';
+import { JoinRequests, VisibilityPicker } from './Sharing';
 import { TapAgain } from './TapAgain';
 
 const NO_ONE: Couch['members'] = [];
@@ -27,6 +29,9 @@ export function CouchBar({
 }) {
   const current = couches.find((c) => c.id === couch?.id);
   const people = useMembers(couch?.members ?? NO_ONE);
+  // People asking to join your couches: the open couch's own list is the freshest.
+  const asking = (c: CouchSummary) => (c.id === couch?.id ? couch.requests.length : c.requests);
+  const waiting = couches.reduce((n, c) => n + asking(c), 0);
   return (
     <div className="flex items-center gap-2">
       <div className="min-w-0 flex-1">
@@ -35,6 +40,7 @@ export function CouchBar({
             {couches.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
+                {asking(c) > 0 && ` · ${asking(c)} asking to join`}
               </option>
             ))}
           </NativeSelect>
@@ -46,7 +52,18 @@ export function CouchBar({
           {SYNC_TEXT[sync]}
         </p>
       </div>
-      <Button variant="outline" onClick={onOpen} aria-haspopup="dialog" aria-label="People and couches" className="shrink-0 px-2.5">
+      <Button
+        variant="outline"
+        onClick={onOpen}
+        aria-haspopup="dialog"
+        aria-label={waiting ? `People and couches: ${waiting} asking to join` : 'People and couches'}
+        className="relative shrink-0 px-2.5"
+      >
+        {waiting > 0 && (
+          <span aria-hidden className="bg-destructive ring-card absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full text-xs font-bold text-white ring-2">
+            {waiting > 9 ? '9+' : waiting}
+          </span>
+        )}
         {people.length > 1 ? (
           <span className="flex -space-x-2">
             {people.slice(0, 3).map((m) => (
@@ -167,7 +184,15 @@ function CouchPanel({ user, couch, actions, onClose, toast }: { user: WebeckeUse
         </ul>
       </div>
 
+      {owner && <JoinRequests couch={couch} actions={actions} toast={toast} />}
+
       {owner && <AddPerson couch={couch} actions={actions} toast={toast} />}
+
+      {owner && <VisibilityPicker couch={couch} actions={actions} toast={toast} />}
+
+      <div className="border-t pt-4">
+        <FindCouches actions={actions} toast={toast} onJoined={onClose} />
+      </div>
 
       <div className="flex flex-col gap-2 border-t pt-4">
         <form onSubmit={create} className="flex flex-col gap-2">

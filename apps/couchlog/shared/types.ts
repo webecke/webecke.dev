@@ -9,6 +9,8 @@ export const LIMITS = {
   couchName: 60,
   couchesPerPerson: 20,
   peoplePerCouch: 20,
+  /** People waiting for an answer on one couch. */
+  requestsPerCouch: 50,
   showsPerCouch: 100,
   moviesPerCouch: 500,
   watchesPerMovie: 100,
@@ -162,21 +164,44 @@ export interface Member {
   role: 'owner' | 'member';
 }
 
+/**
+ * Who can find a couch: only the people on it (private), or also people who share a
+ * webecke.dev group with its owner, who ask to join (invite) or just join (open).
+ */
+export type Visibility = 'private' | 'invite' | 'open';
+export const VISIBILITIES: readonly Visibility[] = ['private', 'invite', 'open'];
+
 export interface CouchSummary {
   id: string;
   name: string;
   role: 'owner' | 'member';
   people: number;
+  /** People asking to join (only counted for the owner; 0 for everyone else). */
+  requests: number;
+}
+
+/** A couch someone could join: its owner shares a group with them, and it isn't private. */
+export interface FoundCouch {
+  id: string;
+  name: string;
+  visibility: 'invite' | 'open';
+  ownerId: string;
+  people: number;
+  /** Has this person already asked to join it? */
+  requested: boolean;
 }
 
 export interface Couch {
   id: string;
   name: string;
   role: 'owner' | 'member';
+  visibility: Visibility;
   currentShowId: string | null;
   members: Member[];
   /** Emails added by the owner who haven't signed in yet. */
   invites: string[];
+  /** User ids of people asking to join, oldest first (only the owner sees them). */
+  requests: string[];
   shows: CouchShow[];
   movies: CouchMovie[];
   ratings: Rating[];
