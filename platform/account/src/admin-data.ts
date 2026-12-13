@@ -4,7 +4,7 @@
  */
 import { avatarOf, type AvatarName } from './avatars';
 
-/** The name people chose on /profile, or else their Google name: what everyone sees. */
+/** The name people chose on "your apps", or else their Google name: what everyone sees. */
 const SHOWN_NAME = `coalesce(nullif("displayName", ''), "name")`;
 
 /** Group names: lowercase, start with a letter, ≤ 32 chars. "public" means something else in app.json. */

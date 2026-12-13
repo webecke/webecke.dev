@@ -78,59 +78,75 @@ describe('profiles', () => {
   });
 });
 
-describe('GET /profile', () => {
-  it('sends a signed-out person to sign in, then back', async () => {
-    const loc = location(await call('/profile'));
-    expect(loc.pathname).toBe('/login');
-    expect(loc.searchParams.get('return')).toBe('/profile');
-  });
-
-  it('shows the name and who can find you, as a plain form', async () => {
+describe('your apps: the name and "who can find you" pop-ups', () => {
+  it('a pencil opens the name pop-up, and a Public/Private button opens the other, without JavaScript', async () => {
     const p = await person('Pat Google', { displayName: 'Pat' });
-    const res = await call('/profile', { cookie: p.cookie });
-    expect(res.status).toBe(200);
-    const html = await res.text();
-    expect(html).toMatch(/<form [^>]*action="\/profile" method="post">/);
+    const html = await (await call('/', { cookie: p.cookie })).text();
+    // HTML attribute names are case-insensitive (React writes popoverTarget).
+    expect(html).toMatch(/<button [^>]*popovertarget="name-dialog"[^>]*aria-label="Change your name"/i);
+    expect(html).toMatch(/<button [^>]*popovertarget="visibility-dialog"[^>]*data-visibility-now="public"[^>]*>.*?Public<\/button>/i);
+    expect(html).toMatch(/<div id="name-dialog" popover="auto" role="dialog"/);
+    expect(html).toMatch(/<div id="visibility-dialog" popover="auto" role="dialog"/);
+    expect(html.match(/<form [^>]*action="\/profile" method="post"/g)).toHaveLength(2);
     expect(html).toMatch(/<input [^>]*name="name"[^>]*value="Pat"/);
     expect(html).toContain('placeholder="Pat Google"');
     expect(html).toMatch(/<input [^>]*checked="" value="public"\/>/);
-    expect(html.match(/type="radio"/g)).toHaveLength(2);
+    expect(html.match(/name="visibility"/g)).toHaveLength(2);
     expect(html).not.toMatch(/<script|style="/);
   });
 
-  it('is linked from your apps', async () => {
+  it('shows Private for private people', async () => {
+    const p = await person('Pat', { visibility: 'private' });
+    const html = await (await call('/', { cookie: p.cookie })).text();
+    expect(html).toMatch(/data-visibility-now="private"[^>]*>.*?Private<\/button>/);
+    expect(html).toMatch(/<input [^>]*checked="" value="private"\/>/);
+  });
+
+  it('there’s no separate profile page', async () => {
     const { cookie } = await signedInUser();
-    expect(await (await call('/', { cookie })).text()).toContain('href="/profile"');
+    expect((await call('/profile', { cookie })).status).toBe(405);
   });
 });
 
 describe('POST /profile', () => {
-  it('saves the name and who can find you; the name shows on Account and in the next pass', async () => {
-    const p = await person('Patricia Example', { groups: ['family'] });
-    const res = await postProfile(p.cookie, new URLSearchParams({ name: '  Grandma  Pat ', visibility: 'private' }));
+  it('saves the name on its own; it shows on Account and in the next pass', async () => {
+    const p = await person('Patricia Example', { groups: ['family'], visibility: 'private' });
+    const res = await postProfile(p.cookie, new URLSearchParams({ name: '  Grandma  Pat ' }));
     expect(res.status).toBe(303);
-    expect(location(res).href).toBe(`${ORIGIN}/?profile=saved`);
+    expect(location(res).href).toBe(`${ORIGIN}/?profile=name`);
     expect(await stored(p.id)).toEqual({ displayName: 'Grandma Pat', visibility: 'private' });
-    const home = await (await call('/?profile=saved', { cookie: p.cookie })).text();
+    const home = await (await call('/?profile=name', { cookie: p.cookie })).text();
     expect(home).toContain('data-flash="ok"');
+    expect(home).toContain('Your name is saved');
     expect(home).toContain('Hi, Grandma!');
     expect((await passFor(p.cookie, 'recipes'))!.user.name).toBe('Grandma Pat');
 
     // Empty goes back to the Google name.
-    expect((await postProfile(p.cookie, new URLSearchParams({ name: '', visibility: 'public' }))).status).toBe(303);
-    expect(await stored(p.id)).toEqual({ displayName: null, visibility: 'public' });
+    expect((await postProfile(p.cookie, new URLSearchParams({ name: '' }))).status).toBe(303);
+    expect(await stored(p.id)).toEqual({ displayName: null, visibility: 'private' });
     expect((await passFor(p.cookie, 'recipes'))!.user.name).toBe('Patricia Example');
   });
 
-  it('refuses bad names, bad choices and anything that isn’t a form', async () => {
+  it('saves who can find you on its own, and says what it means', async () => {
+    const p = await person('Pat', { displayName: 'Grandma Pat' });
+    const res = await postProfile(p.cookie, new URLSearchParams({ visibility: 'private' }));
+    expect(res.status).toBe(303);
+    expect(location(res).href).toBe(`${ORIGIN}/?profile=visibility`);
+    expect(await stored(p.id)).toEqual({ displayName: 'Grandma Pat', visibility: 'private' });
+    expect(await (await call('/?profile=visibility', { cookie: p.cookie })).text()).toContain('Only people in your groups can find you now');
+    await postProfile(p.cookie, new URLSearchParams({ visibility: 'public' }));
+    expect(await (await call('/?profile=visibility', { cookie: p.cookie })).text()).toContain('Anyone signed in can find you');
+  });
+
+  it('refuses bad names, bad choices, nothing to save and anything that isn’t a form', async () => {
     const p = await person('Pat', { displayName: 'Before' });
     const bad: [BodyInit | null, Record<string, string>?][] = [
-      [new URLSearchParams({ name: 'x'.repeat(61), visibility: 'public' })],
-      [new URLSearchParams({ name: 'Mom‮evil', visibility: 'public' })],
+      [new URLSearchParams({ name: 'x'.repeat(61) })],
+      [new URLSearchParams({ name: 'Mom‮evil' })],
       [new URLSearchParams({ name: 'Mom', visibility: 'everyone' })],
-      [new URLSearchParams({ name: 'Mom', visibility: '' })],
-      [new URLSearchParams({ name: 'Mom' })],
-      [new URLSearchParams({ visibility: 'public' })],
+      [new URLSearchParams({ visibility: 'everyone' })],
+      [new URLSearchParams({ visibility: '' })],
+      [new URLSearchParams({ other: 'x' })],
       [JSON.stringify({ name: 'Mom', visibility: 'public' }), { 'content-type': 'application/json' }],
       [null],
     ];
@@ -155,10 +171,8 @@ describe('POST /profile', () => {
     expect(await stored(p.id)).toEqual({ displayName: null, visibility: 'public' });
   });
 
-  it('needs someone signed in, and only GET and POST', async () => {
-    expect((await postProfile('', new URLSearchParams({ name: 'x', visibility: 'public' }))).status).toBe(401);
-    const { cookie } = await signedInUser();
-    expect((await call('/profile', { method: 'PUT', cookie })).status).toBe(405);
+  it('needs someone signed in', async () => {
+    expect((await postProfile('', new URLSearchParams({ visibility: 'public' }))).status).toBe(401);
   });
 });
 

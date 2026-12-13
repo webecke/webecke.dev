@@ -17,17 +17,17 @@ import {
   badSignInLinkPage,
   forbiddenPage,
   homePage,
+  type Saved,
   noAccessPage,
   notFoundPage,
   picturePage,
   pleaseSignInPage,
-  profilePage,
   SECURITY_HEADERS,
   signInPage,
   signInUnavailablePage,
   signOutConfirmPage,
 } from './pages';
-import { cleanDisplayName, findPeople as findVisiblePeople, isVisibility, parsePeopleRequest, saveProfile } from './people';
+import { cleanDisplayName, findPeople as findVisiblePeople, isVisibility, parsePeopleRequest, saveProfile, type Visibility } from './people';
 import { findApp, type Registry } from './registry';
 import type { ExchangeResult, FindPeopleResult } from './rpc-types';
 
@@ -228,7 +228,9 @@ async function home(r: Req): Promise<Response> {
     .sort((a, b) => Number(isPublicApp(a)) - Number(isPublicApp(b)) || appName(a).localeCompare(appName(b)))
     .map((app) => ({ name: appName(app), url: appUrl(env, app.slug), isPublic: isPublicApp(app) }));
   const q = new URL(request.url).searchParams;
-  const saved = q.get('picture') === 'saved' ? 'picture' : q.get('profile') === 'saved' ? 'profile' : null;
+  const profileSaved = q.get('profile');
+  const saved: Saved | null =
+    q.get('picture') === 'saved' ? 'picture' : profileSaved === 'name' || profileSaved === 'visibility' ? profileSaved : null;
   return homePage({ user, apps, groups: subject.groups, saved, headers: { 'set-cookie': hintCookie(env, true) ?? '' } });
 }
 
@@ -254,27 +256,31 @@ async function picture(r: Req): Promise<Response> {
 }
 
 /**
- * /profile: the name apps show and who can find you. GET shows the form; POST saves it,
- * only from our own pages, then goes back to your apps. Apps get the new name at the
- * gate's next pass re-check; searches see it straight away.
+ * POST /profile: saves the name apps show, or who can find you, from the pop-ups on
+ * "your apps" (each form sends only its own setting). Only from our own pages; then back
+ * to your apps, which says it's saved. Apps get a new name at the gate's next pass
+ * re-check; searches see changes straight away.
  */
 async function profile(r: Req): Promise<Response> {
   const { request, deps } = r;
-  if (request.method === 'POST' && !isSameOrigin(request, deps.env)) return forbiddenPage();
+  if (!isSameOrigin(request, deps.env)) return forbiddenPage();
   const user = await currentUser(authOf(deps), r);
-  if (!user) {
-    if (request.method === 'GET') return redirect(`/login?${new URLSearchParams({ return: '/profile' })}`);
-    return pleaseSignInPage('/profile');
-  }
-  if (request.method === 'GET') return profilePage({ user });
+  if (!user) return pleaseSignInPage('/');
   const f = await form(request);
-  const displayName = cleanDisplayName(f?.get('name'));
-  const visibility = f?.get('visibility');
-  if (displayName === undefined || !isVisibility(visibility)) {
-    return badRequestPage('Names can be up to 60 characters. Pick who can find you and try again.');
+  const change: { displayName?: string | null; visibility?: Visibility } = {};
+  if (f?.has('name')) {
+    const displayName = cleanDisplayName(f.get('name'));
+    if (displayName === undefined) return badRequestPage('Names can be up to 60 characters, without special invisible characters.');
+    change.displayName = displayName;
   }
-  if (!(await saveProfile(deps.env.DB, user.id, { displayName, visibility }))) return badRequestPage();
-  return redirect('/?profile=saved', [], 303);
+  if (f?.has('visibility')) {
+    const visibility = f.get('visibility');
+    if (!isVisibility(visibility)) return badRequestPage('Pick public or private and try again.');
+    change.visibility = visibility;
+  }
+  if (!('displayName' in change) && !('visibility' in change)) return badRequestPage();
+  if (!(await saveProfile(deps.env.DB, user.id, change))) return badRequestPage();
+  return redirect(`/?profile=${'displayName' in change ? 'name' : 'visibility'}`, [], 303);
 }
 
 /** /admin and below: signed-in admins only; changes only from our own pages. */
@@ -313,7 +319,7 @@ export async function handleRequest(request: Request, deps: Deps): Promise<Respo
     : path === '/logout' && (method === 'GET' || method === 'POST') ? logout
     : path === '/' && method === 'GET' ? home
     : path === '/picture' && (method === 'GET' || method === 'POST') ? picture
-    : path === '/profile' && (method === 'GET' || method === 'POST') ? profile
+    : path === '/profile' && method === 'POST' ? profile
     : path === '/admin' || path.startsWith('/admin/') ? admin
     : null;
   if (route) {

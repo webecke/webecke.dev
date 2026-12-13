@@ -47,13 +47,26 @@ export function cleanDisplayName(input: unknown): string | null | undefined {
   return name;
 }
 
-/** Saves someone's profile; returns whether it was saved. */
-export async function saveProfile(db: D1Database, userId: string, profile: { displayName: string | null; visibility: Visibility }): Promise<boolean> {
-  if (!isVisibility(profile.visibility)) return false;
-  const { meta } = await db
-    .prepare('update "user" set "displayName" = ?, "visibility" = ? where "id" = ?')
-    .bind(profile.displayName, profile.visibility, userId)
-    .run();
+/** Saves the parts of someone's profile given; returns whether it was saved. */
+export async function saveProfile(
+  db: D1Database,
+  userId: string,
+  change: { displayName?: string | null; visibility?: Visibility },
+): Promise<boolean> {
+  const sets: string[] = [];
+  const params: (string | null)[] = [];
+  if ('displayName' in change) {
+    if (change.displayName !== null && cleanDisplayName(change.displayName) !== change.displayName) return false;
+    sets.push('"displayName" = ?');
+    params.push(change.displayName ?? null);
+  }
+  if ('visibility' in change) {
+    if (!isVisibility(change.visibility)) return false;
+    sets.push('"visibility" = ?');
+    params.push(change.visibility);
+  }
+  if (!sets.length) return false;
+  const { meta } = await db.prepare(`update "user" set ${sets.join(', ')} where "id" = ?`).bind(...params, userId).run();
   return meta.changes === 1;
 }
 

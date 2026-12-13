@@ -59,10 +59,10 @@ byId[id]?.name ?? 'Someone';
 
 `findPeople(query)` and `getPeople(ids)` are the same without React.
 
-- **Store ids, not names.** People change their names and goats on their profile; look
+- **Store ids, not names.** People change their names and goats on account.webecke.dev; look
   them up when you show them.
 - **Who comes back:** never the person searching; only people who can open your app; and
-  people who chose "only people in my groups" on their profile only if they share a group
+  people who set themselves to private only if they share a group
   with the person searching. At most 20 per search.
 - Only signed-in people can search (anonymous visitors get a `PeopleError` with code
   `login_required`), and each person can search about once a second (`rate_limited`).

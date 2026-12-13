@@ -79,11 +79,11 @@ Nothing is published to npm, so a change to either reaches every app on the next
 
 ### Profiles and finding people
 
-- **Name.** Everyone sees the name a person picks at `account.webecke.dev/profile`, or
+- **Name.** Everyone sees the name a person picks on "your apps" (account.webecke.dev), or
   their Google name if they leave it empty: in passes (`user.name`), searches, Account's
   pages and the admin page. Up to 60 characters; no control or invisible formatting
   characters (they could reorder or hide text), though emoji joiners are fine.
-- **Who can find you** (`visibility`, also at `/profile`): **public** (the default, for
+- **Who can find you** (`visibility`, the Public / Private button on "your apps"): **public** (the default, for
   existing accounts too): anyone signed in can find you in apps you can both open.
   **Private**: only people who share a group with you.
 - **Apps search and look people up** through the gate (`GET /_webecke/people`, below),
@@ -332,11 +332,14 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   (same-origin check) and only with a name on the list (anything else is a 400), then
   goes back to "your apps", which says it's saved. The header's goat links here. Apps get the new picture at the next pass re-check (within
   about a minute).
-- `/profile` (signed in): the name apps show (empty = their Google name, shown as the
-  placeholder) and who can find them (public or private); a plain form that POSTs back to
-  `/profile`, accepted only from Account's own pages, then back to "your apps", which says
-  it's saved. Apps get the new name at the next pass re-check; searches straight away.
-  "Your apps" links here next to "Change your picture".
+- **Profile settings on "your apps"**, not a page of their own: a pencil next to "Hi, …!"
+  opens a pop-up for the name apps show (empty = their Google name, shown as the
+  placeholder), and a Public / Private button (globe or lock) opens one for who can find
+  them. They're HTML popovers (`popovertarget`), so no JavaScript; Escape, a tap outside
+  or Cancel closes them. Each holds a plain form with only its own setting, POSTed to
+  `/profile` (POST only), accepted only from Account's own pages, then back to "your
+  apps", which says what was saved. Apps get a new name at the next pass re-check;
+  searches see changes straight away.
 - `/admin` (admins only; checked against D1 on every request): a people × groups table,
   pending memberships ("add someone by email": straight in if they have an account,
   otherwise at first sign-in), groups (create; delete if no app uses them), and the

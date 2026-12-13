@@ -3,7 +3,7 @@
  * No JavaScript is sent to the browser; forms are plain HTML forms. React escapes
  * every value it renders, so names and emails can't inject markup.
  */
-import { ArrowUpRight, CheckCircle2, Globe, Lock, Users } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, Globe, Lock, Pencil, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AVATARS, avatarPath } from './avatars';
@@ -220,27 +220,37 @@ export interface HomeApp {
   isPublic: boolean;
 }
 
+/** The signed-in person on "your apps", with the profile settings its pop-ups change. */
+export type HomeUser = ShellUser & { googleName: string; displayName: string | null; visibility: Visibility };
+
+/** What was just saved: a goat (/picture), or a name or "who can find you" (POST /profile). */
+export type Saved = 'picture' | 'name' | 'visibility';
+
+function savedMessage(saved: Saved, user: HomeUser): string {
+  if (saved === 'picture') return 'Your picture is saved. Apps show your new goat within a minute.';
+  if (saved === 'name') return 'Your name is saved. Apps show it within a minute.';
+  return user.visibility === 'public'
+    ? 'Saved. Anyone signed in can find you in apps you can both open.'
+    : 'Saved. Only people in your groups can find you now.';
+}
+
 export function homePage(opts: {
-  user: ShellUser;
+  user: HomeUser;
   apps: HomeApp[];
   groups: string[];
-  /** Just came back from saving a new goat (/picture) or profile (/profile). */
-  saved?: 'picture' | 'profile' | null;
+  saved?: Saved | null;
   headers?: HeadersInit;
 }): Response {
   const { user, apps, groups, saved } = opts;
   const first = (user.name || user.email).split(/[\s@]/)[0];
+  const isPublic = user.visibility === 'public';
   return render(
     <Shell title="Your apps" user={user}>
       <div className="flex flex-col gap-8">
         {saved ? (
           <Alert data-flash="ok">
             <CheckCircle2 />
-            <AlertDescription>
-              {saved === 'picture'
-                ? 'Your picture is saved. Apps show your new goat within a minute.'
-                : 'Your profile is saved. Apps show your name within a minute.'}
-            </AlertDescription>
+            <AlertDescription>{savedMessage(saved, user)}</AlertDescription>
           </Alert>
         ) : null}
         <div className="flex items-center gap-5">
@@ -248,14 +258,28 @@ export function homePage(opts: {
             <Avatar name={user.name || user.email} src={avatarPath(user.avatar)} className="size-28" />
           </a>
           <div className="flex min-w-0 flex-col gap-1.5">
-            <h1 className="text-2xl font-semibold tracking-tight">Hi, {first}!</h1>
+            <div className="flex min-w-0 items-center gap-1">
+              <h1 className="truncate text-2xl font-semibold tracking-tight">Hi, {first}!</h1>
+              <Button type="button" variant="ghost" size="icon" popoverTarget="name-dialog" aria-label="Change your name" data-open="name" className="-my-2 shrink-0">
+                <Pencil />
+              </Button>
+            </div>
             <p className="text-muted-foreground truncate text-sm">{user.email}</p>
-            <div className="flex flex-wrap gap-x-4">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Button
+                type="button"
+                variant="outline"
+                popoverTarget="visibility-dialog"
+                data-open="visibility"
+                data-visibility-now={user.visibility}
+                className="-ml-0.5 rounded-full px-3 text-sm"
+              >
+                {isPublic ? <Globe /> : <Lock />}
+                <span className="sr-only">Who can find you: </span>
+                {isPublic ? 'Public' : 'Private'}
+              </Button>
               <a href="/picture" className="text-primary py-1 text-sm font-medium underline-offset-4 hover:underline">
                 Change your picture
-              </a>
-              <a href="/profile" className="text-primary py-1 text-sm font-medium underline-offset-4 hover:underline">
-                Edit your profile
               </a>
             </div>
             {groups.length ? (
@@ -309,9 +333,122 @@ export function homePage(opts: {
           </Card>
         )}
       </div>
+      <NameDialog user={user} />
+      <VisibilityDialog user={user} />
     </Shell>,
     200,
     opts.headers,
+  );
+}
+
+// ---------- the pop-ups on your apps ----------
+//
+// HTML popovers: the buttons above open them (popovertarget), with no JavaScript. Escape
+// or a tap outside closes them, as does Cancel. Each holds a plain form that POSTs to
+// /profile with just its own setting.
+
+function Dialog({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <div
+      id={id}
+      popover="auto"
+      role="dialog"
+      aria-labelledby={`${id}-title`}
+      className="bg-card text-card-foreground shadow-lifted m-auto max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border p-5 backdrop:bg-black/50 sm:p-6"
+    >
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <h2 id={`${id}-title`} className="text-lg font-semibold">
+          {title}
+        </h2>
+        <Button type="button" variant="ghost" size="icon" popoverTarget={id} popoverTargetAction="hide" aria-label="Close" className="-my-2 -mr-2">
+          <X />
+        </Button>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function DialogButtons({ id }: { id: string }) {
+  return (
+    <div className="flex flex-wrap justify-end gap-2">
+      <Button type="button" variant="outline" popoverTarget={id} popoverTargetAction="hide">
+        Cancel
+      </Button>
+      <Button>Save</Button>
+    </div>
+  );
+}
+
+function NameDialog({ user }: { user: HomeUser }) {
+  return (
+    <Dialog id="name-dialog" title="Your name">
+      <form method="post" action="/profile" className="flex flex-col gap-5">
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="name" className="sr-only">
+            Your name
+          </Label>
+          <Input
+            id="name"
+            name="name"
+            defaultValue={user.displayName ?? ''}
+            placeholder={user.googleName || undefined}
+            maxLength={MAX_DISPLAY_NAME}
+            autoComplete="nickname"
+            aria-describedby="name-help"
+          />
+          <p id="name-help" className="text-muted-foreground text-sm">
+            What every webecke.dev app shows.{' '}
+            {user.googleName ? `Leave it empty to use your Google name, ${user.googleName}.` : 'Leave it empty to use your Google name.'}
+          </p>
+        </div>
+        <DialogButtons id="name-dialog" />
+      </form>
+    </Dialog>
+  );
+}
+
+const VISIBILITY_CHOICES: { value: Visibility; title: string; text: string; icon: ReactNode }[] = [
+  {
+    value: 'public',
+    title: 'Public',
+    text: 'Anyone signed in to webecke.dev can find you by name in apps you can both open.',
+    icon: <Globe aria-hidden="true" className="size-5" />,
+  },
+  {
+    value: 'private',
+    title: 'Private',
+    text: 'Only people in a group with you, like family, can find you.',
+    icon: <Lock aria-hidden="true" className="size-5" />,
+  },
+];
+
+function VisibilityDialog({ user }: { user: HomeUser }) {
+  return (
+    <Dialog id="visibility-dialog" title="Who can find you">
+      <form method="post" action="/profile" className="flex flex-col gap-5">
+        <fieldset className="flex flex-col gap-3">
+          <legend className="sr-only">Who can find you in apps</legend>
+          {VISIBILITY_CHOICES.map((c) => (
+            <label
+              key={c.value}
+              data-visibility={c.value}
+              className="hover:border-primary/50 has-checked:border-primary has-checked:bg-primary/10 has-focus-visible:ring-ring/50 flex cursor-pointer items-start gap-3 rounded-xl border-2 p-4 transition-colors has-focus-visible:ring-4"
+            >
+              <input type="radio" name="visibility" value={c.value} defaultChecked={c.value === user.visibility} required className="peer sr-only" />
+              <span className="text-muted-foreground peer-checked:text-primary mt-0.5">{c.icon}</span>
+              <span className="flex flex-1 flex-col gap-0.5">
+                <span className="font-medium">{c.title}</span>
+                <span className="text-muted-foreground text-sm">{c.text}</span>
+              </span>
+              <CheckCircle2 aria-hidden="true" className="text-primary hidden size-5 shrink-0 peer-checked:block" />
+            </label>
+          ))}
+          <p className="text-muted-foreground text-sm">Someone with your exact email can find you too, under the same rule. Apps never show your email.</p>
+        </fieldset>
+        <DialogButtons id="visibility-dialog" />
+      </form>
+    </Dialog>
   );
 }
 
@@ -349,87 +486,6 @@ export function picturePage(opts: { user: ShellUser }): Response {
                 </label>
               ))}
             </div>
-          </fieldset>
-          <div className="flex flex-wrap gap-2">
-            <Button>Save</Button>
-            <ButtonLink href="/" variant="outline">
-              Back to your apps
-            </ButtonLink>
-          </div>
-        </form>
-      </div>
-    </Shell>,
-  );
-}
-
-// ---------- your profile ----------
-
-const VISIBILITY_CHOICES: { value: Visibility; title: string; text: string; icon: ReactNode }[] = [
-  {
-    value: 'public',
-    title: 'Anyone signed in',
-    text: 'Anyone with a webecke.dev account can find you by name in apps you can both open.',
-    icon: <Globe aria-hidden="true" className="size-5" />,
-  },
-  {
-    value: 'private',
-    title: 'Only people in my groups',
-    text: 'Only people in a group with you, like family, can find you.',
-    icon: <Users aria-hidden="true" className="size-5" />,
-  },
-];
-
-/** The name apps show and who can find you. A plain form (POST /profile). */
-export function profilePage(opts: { user: ShellUser & { googleName: string; displayName: string | null; visibility: Visibility } }): Response {
-  const { user } = opts;
-  return render(
-    <Shell title="Your profile" user={user}>
-      <div className="flex flex-col gap-6">
-        <div className="flex items-center gap-4">
-          <a href="/picture" aria-label="Change your picture" className="focus-visible:ring-ring/50 shrink-0 rounded-full focus-visible:ring-4 focus-visible:outline-none">
-            <Avatar name={user.name || user.email} src={avatarPath(user.avatar)} className="size-16" />
-          </a>
-          <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="text-2xl font-semibold tracking-tight">Your profile</h1>
-            <p className="text-muted-foreground text-sm">How you show up in every webecke.dev app.</p>
-          </div>
-        </div>
-        <form method="post" action="/profile" className="flex flex-col gap-6">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="name">Your name</Label>
-            <Input
-              id="name"
-              name="name"
-              defaultValue={user.displayName ?? ''}
-              placeholder={user.googleName || undefined}
-              maxLength={MAX_DISPLAY_NAME}
-              autoComplete="nickname"
-              aria-describedby="name-help"
-            />
-            <p id="name-help" className="text-muted-foreground text-sm">
-              {user.googleName
-                ? `Leave it empty to use your Google name, ${user.googleName}.`
-                : 'Leave it empty to use your Google name.'}
-            </p>
-          </div>
-          <fieldset className="flex flex-col gap-3">
-            <legend className="mb-1 text-sm font-medium">Who can find you in apps</legend>
-            {VISIBILITY_CHOICES.map((c) => (
-              <label
-                key={c.value}
-                data-visibility={c.value}
-                className="bg-card hover:border-primary/50 has-checked:border-primary has-checked:bg-primary/10 has-focus-visible:ring-ring/50 flex cursor-pointer items-start gap-3 rounded-xl border-2 p-4 transition-colors has-focus-visible:ring-4"
-              >
-                <input type="radio" name="visibility" value={c.value} defaultChecked={c.value === user.visibility} required className="peer sr-only" />
-                <span className="text-muted-foreground peer-checked:text-primary mt-0.5">{c.icon}</span>
-                <span className="flex flex-1 flex-col gap-0.5">
-                  <span className="font-medium">{c.title}</span>
-                  <span className="text-muted-foreground text-sm">{c.text}</span>
-                </span>
-                <CheckCircle2 aria-hidden="true" className="text-primary hidden size-5 shrink-0 peer-checked:block" />
-              </label>
-            ))}
-            <p className="text-muted-foreground text-sm">People can also find you by your exact email address, under the same rule. Searches never show your email.</p>
           </fieldset>
           <div className="flex flex-wrap gap-2">
             <Button>Save</Button>

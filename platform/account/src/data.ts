@@ -6,11 +6,11 @@ import { visibilityOf, type Visibility } from './people';
 export interface AccountUser {
   id: string;
   email: string;
-  /** The name everyone sees: the one they chose on /profile, or else their Google name. */
+  /** The name everyone sees: the one they chose on "your apps", or else their Google name. */
   name: string;
   /** Their name from Google. */
   googleName: string;
-  /** The name they chose on /profile, or null to use their Google name. */
+  /** The name they chose on "your apps", or null to use their Google name. */
   displayName: string | null;
   /** Whether people outside their groups can find them in apps (see src/people.ts). */
   visibility: Visibility;

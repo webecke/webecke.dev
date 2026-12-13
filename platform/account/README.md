@@ -4,13 +4,13 @@ Google sign-in, users, groups, and the user tokens every webecke.dev app trusts.
 The design is in [`docs/platform-spec.md`](../../docs/platform-spec.md) ("Login flow", "Account").
 
 - `src/index.ts`: the Worker (website + the gate-only `AccountRPC` entrypoint)
-- `src/app.ts`: `/authorize`, `/login`, `/logout`, `/`, `/picture`, `/profile`, JWKS, and the RPC methods
+- `src/app.ts`: `/authorize`, `/login`, `/logout`, `/`, `/picture`, `POST /profile`, JWKS, and the RPC methods
 - `src/auth.ts`: Better Auth config (Google, D1, sign-up hooks)
 - `src/data.ts`: users, groups, grants, and one-time tickets in D1
 - `src/avatars.ts`: the goats. Each person's is stored in `user.avatar`: random at
   sign-up, switched at `/picture`. Only names on the list are ever shown or signed into
   a pass; a missing or unknown value falls back to the old pick from their id.
-- `src/people.ts`: profiles (the name apps show, and who can find you, at `/profile`) and
+- `src/people.ts`: profiles (the name apps show, and who can find you: pop-ups on "your apps" that POST to `/profile`) and
   apps' people search, which the gate asks for over RPC (`findPeople`). Who you can find
   is decided here. Searches are rate limited per person (`PEOPLE_LIMIT` in `wrangler.jsonc`).
 - `src/admin.tsx`, `src/admin-data.ts`: the admin page (`/admin`, admins only)
