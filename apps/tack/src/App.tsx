@@ -1,5 +1,5 @@
 /**
- * EFW-Tack: tic-tac-toe for two people on one phone, or against the computer.
+ * Tack: tic-tac-toe for two people on one phone, or against the computer.
  * The whole game runs here in the browser; scores last until the page is closed.
  */
 import { Button, Card, CardContent, Container, cn } from '@webecke/ui';

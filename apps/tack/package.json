@@ -1,5 +1,5 @@
 {
-  "name": "@webecke-app/efw-tack",
+  "name": "@webecke-app/tack",
   "private": true,
   "type": "module",
   "scripts": {

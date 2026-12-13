@@ -10,9 +10,9 @@ const devUser = JSON.stringify({ id: 'dev:sam@example.com', name: 'Sam Example',
 const call = (request: Request) =>
   worker.fetch!(request as Request<unknown, IncomingRequestCfProperties>, { ASSETS: assets, WEBECKE_DEV_USER: devUser } as unknown as Env, ctx);
 
-describe('EFW-Tack worker', () => {
+describe('Tack worker', () => {
   it("turns away anyone the gate didn't sign in", async () => {
-    const res = await call(new Request('https://efw-tack.webecke.dev/'));
+    const res = await call(new Request('https://tack.webecke.dev/'));
     expect(res.status).not.toBe(200);
   });
 

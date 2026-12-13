@@ -1,4 +1,4 @@
-# EFW-Tack (efw-tack.webecke.dev)
+# Tack (tack.webecke.dev)
 
 Instructions for coding agents working on this app. Claude Code reads them through
 `CLAUDE.md`. The repo-wide rules in [/AGENTS.md](../../AGENTS.md) apply too; this file
@@ -74,9 +74,9 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 
 - `useUser()` (page) and the `user` that `webeckeApp()` passes (Worker) say who's signed
   in. Never read cookies or the `x-webecke-user` header, and never build a login.
-- EFW-Tack has no API or database: the game and its score live in the browser and reset
+- Tack has no API or database: the game and its score live in the browser and reset
   when the page closes. To keep scores, add a D1 database (`DB`, named
-  `webecke-app-efw-tack`, schema in `migrations/`) and key rows by `user.id`, never
+  `webecke-app-tack`, schema in `migrations/`) and key rows by `user.id`, never
   email; see `apps/_template` for the pattern.
 - A public form that takes writes from people who aren't signed in needs the spam
   check: list its paths in `humanCheck` in `app.json` and use `useHumanCheck()`

@@ -1,4 +1,4 @@
-/** EFW-Tack's rules: plain tic-tac-toe on a 3×3 board. No React, so it's easy to test. */
+/** Tack's rules: plain tic-tac-toe on a 3×3 board. No React, so it's easy to test. */
 
 export type Mark = 'X' | 'O';
 export type Cell = Mark | null;

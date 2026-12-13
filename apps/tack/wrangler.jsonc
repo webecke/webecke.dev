@@ -3,7 +3,7 @@
 // allow-list (scripts/check-apps.ts): no routes, domains or other apps' resources.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
-  "name": "webecke-app-efw-tack",
+  "name": "webecke-app-tack",
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-20",
   "workers_dev": false,

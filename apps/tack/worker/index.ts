@@ -2,7 +2,7 @@
  * The app's Worker. The gate has already signed the person in and checked they may use
  * this app; webeckeApp() checks the gate's pass and hands over `user`.
  *
- * EFW-Tack has no API or database: the game runs in the browser. The Worker serves the
+ * Tack has no API or database: the game runs in the browser. The Worker serves the
  * built page from dist/ (the React app in src/) with its security headers.
  */
 import type { AppConfig } from '@webecke/sdk';
