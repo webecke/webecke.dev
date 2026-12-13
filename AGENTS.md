@@ -12,10 +12,12 @@ changing platform code.
 | --- | --- | --- |
 | `apps/<slug>/` | One family app each, served at `<slug>.webecke.dev` | Vibecode freely, within the app rules below |
 | `apps/wedding/` | wedding.webecke.dev: guests' mailing addresses | Live with real guest data; change only when asked |
+| `apps/_template/` | What `npm run new-app` copies; never deployed | **Platform: careful**: every new app starts here |
 | `packages/sdk/` | `@webecke/sdk`: who's signed in, for apps | **Platform: careful** |
+| `packages/ui/` | `@webecke/ui`: the shared look (components, sizes, fonts, default colors) | **Platform: careful**: every app and Account use it |
 | `platform/account/` | `account.webecke.dev`: Google sign-in, groups, admin page, signs user tokens | **Platform: careful** |
 | `platform/gate/` | The Worker in front of every app: sign-in, access checks | **Platform: careful** |
-| `scripts/` | App registry, the deploy's app checks | **Platform: careful** |
+| `scripts/` | App registry, the deploy's app checks, `new-app` | **Platform: careful** |
 | `.github/` | Tests and builds on pull requests; deploy on merge to `main`; `CODEOWNERS` | **Platform: careful** |
 | `site/` | The portfolio (Create React App, Cloudflare Pages) | Standalone; own `package.json` |
 | `docs/` | The spec and the deploy guide | Keep in step with the code |
@@ -45,19 +47,20 @@ From the repo root (Node 22, npm workspaces):
 
 ```bash
 npm ci                              # install everything
-npm test                            # all tests: SDK, Account, gate, scripts
+npm test                            # all tests: SDK, UI, Account, gate, scripts, apps
 npm run typecheck                   # all typechecks
+npm run new-app <slug>              # start a new app from apps/_template
 npx tsx scripts/check-apps.ts       # the deploy's checks on every app
 node scripts/check-workspace.mjs    # package names, lockfile sources, no symlinks or .env files
 ```
 
-The CI on every pull request runs these same checks, and also builds every app and
-packages Account and the gate. Run them before saying something is done, and report
+The CI on every pull request runs these same checks, and also builds every app and the
+template, and packages Account and the gate. Run them before saying something is done, and report
 failures as they are.
 
 In one workspace: `npm test -w @webecke/account`, or `cd platform/account && npm run dev`.
 
-## Platform code: SDK, Account, gate, scripts, workflows
+## Platform code: SDK, UI, Account, gate, scripts, template, workflows
 
 This code keeps family data private. Write it carefully:
 
@@ -73,11 +76,12 @@ This code keeps family data private. Write it carefully:
     `scripts/check-apps.ts` is an allow-list. Loosening it needs the owner's OK and a test.
   - Cookies are host-only, except the `.webecke.dev` signed-in hint.
   - Account accepts POSTs only from its own pages.
-- **Account's pages** are React rendered to HTML on the server, with shadcn/ui components
-  (`platform/account/src/ui/`):
+- **Account's pages** are React rendered to HTML on the server, with the shared components
+  from `@webecke/ui` (`platform/account/src/ui/` has the page frame):
   - No JavaScript goes to browsers. Forms are plain HTML forms.
   - The CSP allows no inline styles or scripts: style with Tailwind classes, never `style=`.
-  - `npm run css` rebuilds the stylesheet; `dev` and `deploy` run it for you.
+  - `npm run css` rebuilds the stylesheet and copies the shared fonts to `public/fonts/`;
+    `dev` and `deploy` run it for you.
 - **Known traps:**
   - `wrangler dev` for Account needs `--local-upstream localhost:8790` (the `dev` script
     has it). Otherwise wrangler rewrites `Origin`, and every admin form gets a 403.
@@ -90,9 +94,13 @@ This code keeps family data private. Write it carefully:
 
 ## Apps
 
-The app template and `npm run new-app` aren't built yet (step 6 of the spec's build
-order). Until then, follow these rules. CI enforces most of them, and the deploy refuses
-an app that breaks one.
+**Start a new app with `npm run new-app <slug>`** (add `-- --name "Family Recipes"` for
+its display name). It copies `apps/_template/`: a family-only React app with its own
+database, the shared look, local dev that works on the first run, tests, and an
+`AGENTS.md` for working inside it. Read that file when working on an app.
+
+The rules every app follows. CI enforces most of them, and the deploy refuses an app that
+breaks one:
 
 - **Sign-in comes from the SDK only.**
   - Server: export the Worker through `webeckeApp()` from `@webecke/sdk/worker`.
@@ -132,15 +140,36 @@ an app that breaks one.
   - Put a fake user in `.dev.vars` as `WEBECKE_DEV_USER`; see the SDK README.
   - Never put `WEBECKE_*` settings in wrangler config.
 
+## Phones first
+
+Most people open these apps on a phone. Everything, apps and Account alike, must work
+really well on one:
+
+- Design for a 375px-wide screen first, then widen with `sm:` and up. Check every
+  screen at phone width (and in dark mode) before calling it done.
+- Tap targets are at least 44px; field text is at least 16px, or iOS zooms in. The
+  shared components already are.
+- Nothing that only works on hover; icon-only buttons get an `aria-label`.
+- No sideways scrolling of the page; wide tables scroll inside their own box.
+- Use the phone's own controls: `type="date"`, `inputMode`, native `<select>`.
+- Keep content clear of the notch and home bar (`viewport-fit=cover` and
+  `env(safe-area-inset-*)`, as the template does).
+- Show progress while something loads or saves.
+
 ## Look and feel
 
-Apps can look however they like. For the shared webecke.dev look, as on
-`account.webecke.dev`:
+The shared look is `@webecke/ui` ([packages/ui](packages/ui/README.md)). It sets the
+fonts (Space Grotesk headings, Inter text), sizes, corners, spacing and components for
+every app and for Account. Changing it changes every app on the next deploy.
 
-- **Colors.** Forest green leads, navy is the accent. Dark mode is near-black with a
-  hint of green. The tokens are in `platform/account/src/ui/styles.css`.
-- **Components.** shadcn/ui on Tailwind v4.
-- **Sherryl B Goat, the family mascot.** He appears on pages.
+- **Colors are each app's own.** An app sets `--brand` and `--brand-accent` in its
+  `src/styles.css`; everything else, dark mode included, follows. Without them it gets
+  webecke.dev's navy and cyan, which Account uses.
+- **Components.** shadcn/ui on Tailwind v4, sized for phones. Use the color tokens
+  (`bg-primary`, `text-muted-foreground`…), not raw colors, so dark mode keeps working.
+- **Sherryl B Goat, the family mascot, is optional in apps**: a playful touch for apps
+  that want one (`<Sherryl pose="…" />` from `@webecke/ui`). Apps can be about anything,
+  from football to church, so none needs him. Account uses him on its pages:
 
   | Page | Sherryl |
   | --- | --- |
@@ -151,7 +180,8 @@ Apps can look however they like. For the shared webecke.dev look, as on
   | Errors | error |
   | Empty states | sleeping |
 
-  - Stills: `platform/account/public/sherryl/` (320px WebP).
+  - Stills: `platform/account/public/sherryl/` (320px WebP); apps load them from
+    `account.webecke.dev`.
   - Four of the poses are also animated, in `sherryl/animated/`. The `Sherryl`
     component shows the still to people who reduce motion.
   - "Your apps" shows the person's own goat instead (see below).
@@ -162,7 +192,7 @@ Apps can look however they like. For the shared webecke.dev look, as on
   and 17 more), in `platform/account/public/avatars/`.
   - Each person's goat is stored on their account: random at sign-up, and they can
     switch it at `account.webecke.dev/picture` (`src/avatars.ts`).
-  - Apps get it as `user.picture`; Google photos aren't used.
+  - Apps get it as `user.picture` and show it with `Avatar`; Google photos aren't used.
 
 ## Writing
 

@@ -7,12 +7,12 @@ import { ArrowUpRight, CheckCircle2, Globe, Lock } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AVATARS, avatarPath } from './avatars';
-import { Alert, AlertDescription, Avatar, Badge, Button, ButtonLink, Card, CardDescription, CardHeader, CardTitle } from './ui/components/ui';
+import { Alert, AlertDescription, Avatar, Badge, Button, ButtonLink, Card, CardDescription, CardHeader, CardTitle } from '@webecke/ui';
 import { Shell, Sherryl, SignOutButton, type Pose, type ShellUser } from './ui/layout';
 
 export const SECURITY_HEADERS: Record<string, string> = {
   'content-security-policy':
-    "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; base-uri 'none'",
+    "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; base-uri 'none'",
   'x-content-type-options': 'nosniff',
   // Not no-referrer: that makes browsers send `Origin: null` on our own sign-out form.
   'referrer-policy': 'same-origin',
@@ -271,7 +271,7 @@ export function homePage(opts: {
                     href={`${a.url}/`}
                     className="group bg-card hover:border-primary/50 flex items-center gap-3 rounded-xl border p-4 shadow-sm transition-colors"
                   >
-                    <span className="bg-pine flex size-10 shrink-0 items-center justify-center rounded-lg text-lg font-semibold text-white">
+                    <span className="bg-primary text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-lg text-lg font-semibold">
                       {a.name.slice(0, 1).toUpperCase()}
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col">

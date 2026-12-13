@@ -121,6 +121,9 @@ jobs:
         run: |
           node "$TSX" scripts/gen-registry.ts
           node "$TAILWIND" -i platform/account/src/ui/styles.css -o platform/account/public/app.css --minify
+          # The shared fonts (Account's `npm run css` does the same).
+          rm -rf platform/account/public/fonts
+          cp -R packages/ui/fonts platform/account/public/fonts
       - name: Deploy Account
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

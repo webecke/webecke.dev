@@ -1,0 +1,155 @@
+/*
+ * The webecke.dev look, shared by every app and account.webecke.dev: Tailwind v4 with
+ * shadcn/ui's design tokens. Shapes, sizes and type are fixed here; colors come from
+ * four app colors, so each app can be its own (see "App colors" below).
+ *
+ * In an app's styles.css (the template already has this):
+ *
+ *   @import "tailwindcss";
+ *   @import "@webecke/ui/styles.css";
+ *   @import "@webecke/ui/fonts.css";
+ *   :root { --brand: #9f1d2d; --brand-accent: #f5b700; }
+ *
+ * Made for phones first: 16px text (so iOS never zooms into a field), 44px controls,
+ * nothing that only works on hover. Dark mode follows the device setting.
+ */
+@source "./";
+
+/* ---------- App colors: the only colors an app needs to set ---------- */
+:root {
+  /* Leads: the header, main buttons, links, tints. Dark enough for white text on it. */
+  --brand: #1b2550;
+  --brand-foreground: #ffffff;
+  /* One bright highlight: the line under the header, focus rings, badges, and the main
+     buttons in dark mode. Light enough for dark text on it. */
+  --brand-accent: #2bd4f0;
+  --brand-accent-foreground: #0a0f1f;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-highlight: var(--highlight);
+  --color-highlight-foreground: var(--highlight-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-header: var(--header);
+  --color-header-foreground: var(--header-foreground);
+  --color-header-line: var(--brand-accent);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-accent: var(--brand-accent);
+  --color-brand-accent-foreground: var(--brand-accent-foreground);
+  --color-spot: var(--spot);
+  /* Corners: 8 small buttons and badges, 10 buttons and fields, 16 cards and dialogs. */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-heading: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --shadow-card: 0 1px 2px rgb(20 27 51 / 0.06);
+  --shadow-lifted: 0 8px 24px rgb(20 27 51 / 0.14);
+}
+
+/* ---------- Derived colors: worked out from the app colors ---------- */
+:root {
+  --radius: 0.75rem;
+  --background: #fbf7f0;
+  --foreground: #141b33;
+  --card: #ffffff;
+  --card-foreground: #141b33;
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-foreground);
+  --secondary: color-mix(in oklab, var(--brand) 10%, #ffffff);
+  --secondary-foreground: var(--brand);
+  --muted: #f1ece3;
+  --muted-foreground: #565e74;
+  /* shadcn's "accent" is the quiet hover tint; the bright one is --highlight. */
+  --accent: color-mix(in oklab, var(--brand) 7%, #ffffff);
+  --accent-foreground: var(--brand);
+  --highlight: color-mix(in oklab, var(--brand-accent) 30%, #ffffff);
+  --highlight-foreground: #141b33;
+  --destructive: #b42318;
+  --border: #e7e1d6;
+  --input: #d2cabb;
+  --ring: var(--brand-accent);
+  --header: var(--brand);
+  --header-foreground: var(--brand-foreground);
+  /* Behind Sherryl and other drawings with dark outlines: always light. */
+  --spot: color-mix(in oklab, var(--brand) 8%, #ffffff);
+}
+
+@media (prefers-color-scheme: dark) {
+  /* Near-black with a hint of the brand; the bright accent leads. */
+  :root {
+    --background: color-mix(in oklab, var(--brand) 14%, #05070c);
+    --foreground: #e8ecf3;
+    --card: color-mix(in oklab, var(--brand) 20%, #0a0d14);
+    --card-foreground: #e8ecf3;
+    --primary: var(--brand-accent);
+    --primary-foreground: var(--brand-accent-foreground);
+    --secondary: color-mix(in oklab, var(--brand) 40%, #0e121a);
+    --secondary-foreground: #e8ecf3;
+    --muted: color-mix(in oklab, var(--brand) 22%, #0e121a);
+    --muted-foreground: #a0a9bd;
+    --accent: color-mix(in oklab, var(--brand) 32%, #0e121a);
+    --accent-foreground: #e8ecf3;
+    --highlight: color-mix(in oklab, var(--brand-accent) 22%, #0e121a);
+    --highlight-foreground: #e8ecf3;
+    --destructive: #f97066;
+    --border: color-mix(in oklab, var(--brand) 30%, #161b26);
+    --input: color-mix(in oklab, var(--brand) 35%, #262d3b);
+    --ring: var(--brand-accent);
+    --header: color-mix(in oklab, var(--brand) 60%, #05070c);
+    --header-foreground: #ffffff;
+    --spot: color-mix(in oklab, var(--brand) 6%, #f4f1ea);
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/60;
+  }
+  html {
+    color-scheme: light dark;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-heading;
+  }
+  /* No double-tap-to-zoom delay on things people tap. */
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  label,
+  summary {
+    touch-action: manipulation;
+  }
+}

@@ -1,6 +1,6 @@
 # webecke.dev app platform: spec
 
-_Status: Dec 2026. Built: SDK, Account, gate, admin page, deploy workflow. Next: the app template._
+_Status: Dec 2026. Built: SDK, shared look, Account, gate, admin page, deploy workflow, app template and `new-app`. Next: a first real family-only app._
 
 ## Goal
 
@@ -40,9 +40,10 @@ browser ──► Gate Worker (a custom domain for each app hostname)
 
 ```
 packages/sdk/            @webecke/sdk
+packages/ui/             @webecke/ui: the shared look (components, sizes, fonts, default colors)
 platform/account/        account.webecke.dev Worker + D1 migrations
 platform/gate/           gate Worker (its wrangler config is partly generated)
-apps/_template/          React + Vite + TS app, already wired to the SDK
+apps/_template/          React + Vite + TS app, already wired to the SDK and the shared look (never deployed)
 apps/<slug>/             one folder per app, with its own migrations/
 scripts/new-app.ts       npm run new-app <slug>
 scripts/gen-registry.ts  app.json files → registry.json + gate config
@@ -54,7 +55,8 @@ apps/wedding/            wedding.webecke.dev, a public app (moved in from weddin
 ```
 
 npm workspaces tie `packages/*`, `platform/*` and `apps/*` together; wrangler bundles
-the SDK into each Worker at deploy. Nothing is published to npm.
+the SDK into each Worker at deploy, and Vite bundles `@webecke/ui` into each app's page.
+Nothing is published to npm, so a change to either reaches every app on the next deploy.
 
 ## Accounts, groups and access
 
@@ -310,13 +312,14 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   Plain HTML forms, no JavaScript; changes are POSTs accepted only from Account's own
   pages (same-origin check, so sibling `*.webecke.dev` sites can't post them).
   Changes reach apps at people's next pass re-check (within about a minute).
-- **Pages:** React + shadcn/ui components rendered to HTML on the server; no JavaScript
-  goes to browsers, and forms are plain HTML forms. Colors: forest green first, navy
-  as the accent; dark mode is near-black. Sherryl B Goat (the family mascot) appears on
+- **Pages:** React with the shared `@webecke/ui` components, rendered to HTML on the
+  server; no JavaScript goes to browsers, and forms are plain HTML forms. They use the
+  shared look's default colors (navy, cyan accent; near-black dark mode). Sherryl B Goat (the family mascot) appears on
   the pages: four poses are animated WebP, with a still for `prefers-reduced-motion`
   (no JavaScript). Everyone's avatar is their goat. The stylesheet, pictures and favicon
-  are Workers static assets (`public/`); the CSP allows only those (`style-src 'self'`,
-  `img-src 'self'`, no inline styles or scripts).
+  are Workers static assets (`public/`; `npm run css` copies the shared fonts to
+  `public/fonts/`); the CSP allows only those (`style-src 'self'`, `img-src 'self'`,
+  `font-src 'self'`, no inline styles or scripts).
 - RPC entrypoint `AccountRPC` (service binding only): `exchangeCode(code, app)`,
   `refreshPass(sessionId, userId, app)`, `createLogoutTicket(app, returnPath)`. Login
   codes remember the sign-in they came from (`auth_tickets.sessionId`), so passes carry it. Types in `platform/account/src/rpc-types.ts`.
@@ -367,13 +370,33 @@ interface WebeckeUser {
 
 ## Apps
 
-- Template: React + Vite + TypeScript, Worker with static assets.
-  Vanilla JS is fine for tiny apps; the platform doesn't care about the frontend.
+- Template (`apps/_template`, copied by `npm run new-app <slug>`): React + Vite +
+  TypeScript, a Worker with static assets, family-only, its own D1 database with an
+  example table, the shared look, tests, and an `AGENTS.md` for agents working in the
+  app. `npm run dev` sets up the local database and runs the Worker and Vite together.
+  Folders starting with `_` aren't apps, so it's never deployed; CI builds it and
+  checks it against the app rules so it can't rot. Vanilla JS is fine for tiny apps;
+  the platform doesn't care about the frontend.
+- **Phones first.** Most people use these apps on a phone: every screen is designed at
+  375px wide first, with 44px tap targets, 16px field text, nothing hover-only, and
+  room for the notch (`AGENTS.md` has the list).
 - Worker name `webecke-app-<slug>`. **No** routes, no custom domain,
   `workers_dev = false`, `preview_urls = false`. Reachable only through the gate.
-- `CLAUDE.md` rules: always use `webeckeApp` / `useUser`; never read `x-webecke-user`
-  or cookies directly; never add routes or domains to an app's wrangler config; never
-  bind another app's database.
+- `AGENTS.md` rules (root and per app): always use `webeckeApp` / `useUser`; never read
+  `x-webecke-user` or cookies directly; never add routes or domains to an app's wrangler
+  config; never bind another app's database.
+
+### Look
+
+- `@webecke/ui` (`packages/ui`) is the shared look: shadcn/ui components on Tailwind v4,
+  Space Grotesk headings and Inter text (served by each site itself, no font CDN), and
+  fixed sizes: 16px text, 44px controls, 10px corners on controls and 16px on cards,
+  4px spacing steps.
+- **Each app picks its colors** with two CSS variables, `--brand` (header, main
+  buttons; white text on it) and `--brand-accent` (one bright highlight; dark text on
+  it). Every other color, dark mode included, is worked out from them with
+  `color-mix()`. The defaults are webecke.dev's navy and cyan, which Account uses.
+- Sherryl B Goat is optional in apps; Account uses him on its pages.
 
 ### Storage
 
@@ -405,10 +428,12 @@ interface WebeckeUser {
 One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
 
 1. **Test and build:** `.github/workflows/test.yml`, the same checks pull requests get.
-   - `test`: the app checks, typechecks, and the SDK, Account, gate and scripts tests.
+   - `test`: the app checks, typechecks, and the SDK, UI, Account, gate, scripts and
+     app tests.
    - `build` (no Cloudflare access): `npm ci`, the app checks, each app's
      `npm run build`, then `wrangler deploy --dry-run --outdir` to bundle it; Account
-     and the gate packaged the same way, without deploying. App code (install scripts,
+     and the gate packaged the same way, without deploying. The app template is built
+     too, though never deployed. App code (install scripts,
      Vite, bundling) runs only here. Only the app bundles and `dist/` folders go on.
 2. **Deploy (GitHub environment `production`, which holds the secrets; `main` only).**
    Only the steps that call Cloudflare get the secrets. Actions are pinned to commits.
@@ -533,8 +558,8 @@ Google client and signing key. Whoever runs it manages people from its own admin
 3. ✅ Account: Better Auth + Google + D1 schema, `/authorize`, code exchange, JWKS (`platform/account`).
 4. ✅ Gate: registry lookup, login/callback/logout/me, forwarding, public-app hint check (`platform/gate`).
 5. ✅ Admin + "your apps" pages (`platform/account/src/admin.ts`).
-6. Template (with D1 + migrations), `new-app`, app-specific agent instructions.
-   (Repo-wide `AGENTS.md` is done.)
+6. ✅ Template (with D1 + migrations), `new-app`, app-specific agent instructions, and
+   the shared look (`packages/ui`).
 7. ✅ Deploy workflow + app checks (`.github/workflows/deploy.yml`, `scripts/check-apps.ts`).
 8. One-time setup, then a first real app end to end.
 

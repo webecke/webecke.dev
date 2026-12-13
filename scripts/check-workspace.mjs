@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 /** The platform's own workspaces: path → package name. Add new ones here. */
 export const PLATFORM_WORKSPACES = {
   'packages/sdk': '@webecke/sdk',
+  'packages/ui': '@webecke/ui',
   'platform/account': '@webecke/account',
   'platform/gate': '@webecke/gate',
   scripts: '@webecke/scripts',

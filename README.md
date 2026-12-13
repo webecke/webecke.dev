@@ -14,6 +14,8 @@ This is my personal website. I'm building it mostly for fun, but also for front 
 `site/` is a standalone project with its own `package.json` and lockfile; it isn't part
 of the root npm workspace.
 
+Starting a new family app? `npm run new-app <slug>` copies the template in `apps/_template/`.
+
 Working with a coding agent? It reads [AGENTS.md](AGENTS.md) (Claude Code reads it through `CLAUDE.md`).
 
 ### Site Deployment

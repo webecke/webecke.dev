@@ -1,0 +1,40 @@
+{
+  "name": "@webecke/ui",
+  "private": true,
+  "type": "module",
+  "description": "The webecke.dev look: shadcn/ui components in webecke.dev's sizes, design tokens with per-app colors, fonts, and Sherryl B Goat",
+  "exports": {
+    ".": "./src/index.ts",
+    "./styles.css": {
+      "style": "./src/styles.css",
+      "default": "./src/styles.css"
+    },
+    "./fonts.css": {
+      "style": "./fonts/fonts.css",
+      "default": "./fonts/fonts.css"
+    }
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "tailwind-merge": "3.7.3"
+  },
+  "peerDependencies": {
+    "react": ">=19"
+  },
+  "devDependencies": {
+    "@tailwindcss/node": "4.3.5",
+    "@types/node": "26.6.12",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "react": "19.2.9",
+    "react-dom": "19.2.9",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
+  }
+}

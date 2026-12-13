@@ -368,9 +368,11 @@ describe('pages', () => {
     expect(csp).not.toContain('unsafe-inline');
     expect(csp).toContain("default-src 'none'");
     expect(csp).toContain("img-src 'self';");
+    expect(csp).toContain("font-src 'self';");
     const html = await res.text();
     expect(html.startsWith('<!doctype html>')).toBe(true);
     expect(html).toContain('<link rel="stylesheet" href="/app.css"/>');
+    expect(html).toContain('<link rel="stylesheet" href="/fonts/fonts.css"/>');
     expect(html).toContain('/sherryl/waving.webp');
     expect(html).not.toMatch(/<script|style="/);
   });

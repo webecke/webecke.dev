@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "npm run registry && npm run css && wrangler dev --port 8790 --local-upstream localhost:8790",
     "deploy": "npm run registry && npm run css && wrangler deploy",
-    "css": "tailwindcss -i src/ui/styles.css -o public/app.css --minify",
+    "css": "tailwindcss -i src/ui/styles.css -o public/app.css --minify && rm -rf public/fonts && cp -R ../../packages/ui/fonts public/fonts",
     "registry": "tsx ../../scripts/gen-registry.ts",
     "keygen": "tsx scripts/keygen.ts",
     "db:migrate:local": "wrangler d1 migrations apply webecke-account --local",
@@ -20,13 +20,11 @@
   },
   "dependencies": {
     "@webecke/sdk": "*",
+    "@webecke/ui": "*",
     "better-auth": "1.7.28",
-    "class-variance-authority": "0.7.1",
-    "clsx": "2.1.1",
     "lucide-react": "1.90.0",
     "react": "19.2.9",
     "react-dom": "19.2.9",
-    "tailwind-merge": "3.7.3",
     "zod": "4.6.7"
   },
   "devDependencies": {
