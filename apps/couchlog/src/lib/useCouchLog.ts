@@ -7,7 +7,7 @@
  *   seconds while the page is visible, and whenever you come back to it.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Couch, CouchMovie, CouchShow, CouchSummary, EpisodeRating, Plan, Rating, Watched } from '../../shared/types';
+import type { Couch, CouchMovie, CouchShow, CouchSummary, EpisodeRating, Plan, Rating, Visibility, Watched } from '../../shared/types';
 import { api } from '../api';
 
 const LS_COUCH = 'couchlog.couch';
@@ -279,6 +279,38 @@ export function useCouchLog(onError: (msg: string) => void) {
         members: r.couch.members.map((m) => (m.userId === person.id && !m.name ? { ...m, name: person.name, picture: person.picture } : m)),
       });
       return !!(await write(null, () => api<{ couch: Couch }>(`${base}/members`, { method: 'POST', body: JSON.stringify({ userId: person.id }) }), named));
+    },
+    /** Who can find the couch (owner only). Going private turns away anyone asking. */
+    async setVisibility(visibility: Visibility) {
+      return !!(await write(
+        (c) => ({ ...c, visibility, requests: visibility === 'private' ? [] : c.requests }),
+        () => api<{ couch: Couch }>(base, { method: 'PATCH', body: JSON.stringify({ visibility }) }),
+        replaceCouch,
+      ));
+    },
+    /** The owner lets someone asking to join onto the couch (yes), or turns them away. */
+    async answerRequest(userId: string, yes: boolean) {
+      return !!(await write(
+        (c) => ({ ...c, requests: c.requests.filter((r) => r !== userId) }),
+        () => api<{ couch: Couch }>(`${base}/requests/${encodeURIComponent(userId)}`, { method: yes ? 'POST' : 'DELETE' }),
+        replaceCouch,
+      ));
+    },
+    /**
+     * Joins someone else's open couch and opens it (true), or asks to join an invite
+     * couch (false). Throws with the API's message if it can't.
+     */
+    async joinCouch(couchId: string) {
+      const r = await api<{ joined: boolean }>(`/api/couches/${encodeURIComponent(couchId)}/join`, { method: 'POST' });
+      if (r.joined) {
+        await loadMe();
+        setCouchId(couchId);
+      }
+      return r.joined;
+    },
+    /** Takes back a request to join. */
+    async cancelRequest(couchId: string) {
+      await api(`/api/couches/${encodeURIComponent(couchId)}/join`, { method: 'DELETE' });
     },
     async invite(email: string) {
       return !!(await write(null, () => api<{ couch: Couch }>(`${base}/invites`, { method: 'POST', body: JSON.stringify({ email }) }), replaceCouch));

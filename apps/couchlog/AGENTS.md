@@ -26,6 +26,23 @@ Watch Plan to finish by a date or at a pace.
   be added by email instead: when they sign in with it, `/api/me` puts them on the
   couch. Only the owner sees pending emails. Names and goats on the page come from
   `usePeople` (`src/lib/useMembers.ts`); `couch_members.name` is only a fallback.
+- **Finding couches through groups.** The owner picks who can find a couch (in the
+  people panel, `src/components/Sharing.tsx`): **Private** (only people on it; every
+  couch starts private), **Invite** (people in a webecke.dev group with the owner see it
+  and ask to join; the owner taps Let in or says no) or **Open** (they see it and join
+  in one tap). "Join a couch" in the same panel (`src/components/FindCouches.tsx`,
+  `GET /api/discover`) lists the couches you could join. The code is `worker/sharing.ts`:
+  - The Worker learns someone's groups only from their own requests, so `/api/me` saves
+    each person's groups in `person_groups`. A couch shows up when the owner's saved
+    groups share one with the finder's groups on this request. If the owner leaves a
+    group, their couches drop out of it the next time they open Couch Log.
+  - `POST /api/couches/<id>/join` joins (open) or asks (invite, a `couch_requests` row);
+    `DELETE` takes the request back. Anyone who can't find the couch gets the same 404
+    as for a couch that doesn't exist. The owner answers with `POST` (yes) or `DELETE`
+    (no) on `/api/couches/<id>/requests/<userId>`, and only the owner sees requests.
+  - Going private drops every request. Adding someone another way clears theirs.
+  - The people button in the couch bar shows a red count of people asking to join any
+    of your couches.
 - **The catalog** (`shows`) is shared by everyone, so a show is typed in once and anyone
   can pull it in, episode titles and all. Search first; duplicates (same name, unless the
   years differ) are refused with a pointer to the existing show. Only the person who
@@ -144,6 +161,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/themes.css`, `src/lib/theme.ts`, `src/lib/useTheme.ts`, `public/theme-boot.js` | The other themes picked in Settings (`src/components/Settings.tsx`) |
 | `worker/index.ts` | The Worker: `webeckeApp()` hands you `user`; sets security headers |
 | `worker/api.ts` | The API under `/api/*`: couches, people, the catalog, progress, import |
+| `worker/sharing.ts` | Finding couches through groups: who can find a couch, joining, asking to join and the owner's answers |
 | `worker/tvmaze.ts` | Calls to TVmaze's API (cached for an hour) and its posters (cached for a year) |
 | `worker/history.ts` | The home's history (every episode marked, with who and when) and star ratings for shows, movies and episodes |
 | `src/lib/insights.ts`, `src/lib/ratings.ts` | The home's diary and stats, worked out in the browser from that history, and the ratings averages |

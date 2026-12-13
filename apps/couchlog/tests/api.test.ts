@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WebMovie } from '../shared/tmdb';
 import type { WebShow } from '../shared/tvmaze';
-import type { Couch, CouchSummary, ShowSummary } from '../shared/types';
+import { LIMITS, type Couch, type CouchSummary, type ShowSummary } from '../shared/types';
 import type { Env } from '../worker/env';
 import worker from '../worker/index';
 import { testDb } from './d1';
@@ -22,7 +22,7 @@ const SAM = { id: 'usr_sam', name: 'Sam Example', email: 'sam@example.com', grou
 const ALEX = { id: 'usr_alex', name: 'Alex Example', email: 'Alex@Example.com', groups: [] };
 const ROBIN = { id: 'usr_robin', name: 'Robin Example', email: 'robin@example.com', groups: [] };
 const ADMIN = { id: 'usr_admin', name: 'Admin Example', email: 'admin@example.com', groups: [], role: 'admin' };
-type Person = typeof SAM | typeof ADMIN | 'anonymous';
+type Person = { id: string; name: string; email: string; groups: string[]; role?: string } | 'anonymous';
 
 /** Settings a test adds to the Worker's env, such as a TMDB token. */
 let extraEnv: Partial<Env> = {};
@@ -84,7 +84,7 @@ describe('signing in', () => {
   it('gives each person their own couch on the first visit, once', async () => {
     const a = await call(SAM, 'GET', '/api/me');
     const b = await call(SAM, 'GET', '/api/me');
-    expect(a.body.couches).toEqual([{ id: expect.stringMatching(/^home-/), name: "Sam's couch", role: 'owner', people: 1 }]);
+    expect(a.body.couches).toEqual([{ id: expect.stringMatching(/^home-/), name: "Sam's couch", role: 'owner', people: 1, requests: 0 }]);
     expect(b.body.couches).toEqual(a.body.couches);
     expect(a.headers.get('cache-control')).toBe('no-store');
     expect((await homeCouch(ALEX)).id).not.toBe(a.body.couches[0].id);
@@ -102,7 +102,7 @@ describe('couches and the people on them', () => {
     expect((await call(ROBIN, 'GET', `/api/couches/${home.id}`)).status).toBe(404);
 
     const alex = await call(ALEX, 'GET', '/api/me');
-    expect(alex.body.couches).toEqual([{ id: home.id, name: "Sam's couch", role: 'member', people: 2 }]);
+    expect(alex.body.couches).toEqual([{ id: home.id, name: "Sam's couch", role: 'member', people: 2, requests: 0 }]);
     const seen = await couch(SAM, home.id);
     expect(seen.invites).toEqual([]);
     expect(seen.members.map((m) => [m.name, m.role])).toEqual([
@@ -1053,5 +1053,168 @@ describe("the home: watchlist, ratings and history", () => {
     expect(r.body.history.runtimes).toEqual({ 'gilmore-girls': null });
     await call(SAM, 'GET', `${base}/history`);
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe('finding couches through groups', () => {
+  // Sam owns the couches. Alex and Jo share the family group with Sam; Robin is only in
+  // friends; Lee has no groups (a new account).
+  const OWNER = { ...SAM, groups: ['family'] };
+  const FAM = { ...ALEX, groups: ['family', 'friends'] };
+  const JO = { id: 'usr_jo', name: 'Jo Example', email: 'jo@example.com', groups: ['family'] };
+  const FRIEND = { ...ROBIN, groups: ['friends'] };
+  const LEE = { id: 'usr_lee', name: 'Lee Example', email: 'lee@example.com', groups: [] as string[] };
+
+  /** Sam's couch, set to `visibility`, after Sam has opened Couch Log (which saves Sam's groups). */
+  async function ownersCouch(visibility: 'private' | 'invite' | 'open', as = OWNER): Promise<string> {
+    const id = (await homeCouch(as)).id;
+    if (visibility !== 'private') expect((await call(as, 'PATCH', `/api/couches/${id}`, { visibility })).body.couch.visibility).toBe(visibility);
+    return id;
+  }
+  const found = async (as: Person) => (await call(as, 'GET', '/api/discover')).body.couches as { id: string }[];
+
+  it('keeps every couch private until its owner opens it', async () => {
+    const id = await ownersCouch('private');
+    expect((await couch(OWNER, id)).visibility).toBe('private');
+    expect(await found(FAM)).toEqual([]);
+    expect((await call(FAM, 'POST', `/api/couches/${id}/join`)).status).toBe(404);
+    expect((await call(FAM, 'GET', `/api/couches/${id}`)).status).toBe(404);
+    expect(count('select count(*) as n from couch_requests')).toBe(0);
+  });
+
+  it('shows invite and open couches only to people in a group with the owner', async () => {
+    const id = await ownersCouch('open');
+    expect(await found(FAM)).toEqual([{ id, name: "Sam's couch", visibility: 'open', ownerId: SAM.id, people: 1, requested: false }]);
+    expect(await found(JO)).toHaveLength(1);
+    // Not in a group with Sam: no couch, and joining is a 404 like a couch that doesn't exist.
+    for (const outsider of [FRIEND, LEE]) {
+      expect(await found(outsider)).toEqual([]);
+      expect((await call(outsider, 'POST', `/api/couches/${id}/join`)).status).toBe(404);
+    }
+    // Sam doesn't find their own couch, and nobody finds a couch they're on.
+    expect(await found(OWNER)).toEqual([]);
+    expect(count('select count(*) as n from couch_members where couch_id = ?', id)).toBe(1);
+  });
+
+  it('uses the owner\'s groups from their last visit and the finder\'s groups now', async () => {
+    const id = await ownersCouch('invite');
+    expect(await found(FAM)).toHaveLength(1);
+    // Alex out of the family group (and friends): Sam's couch is gone for them.
+    expect(await found({ ...FAM, groups: [] })).toEqual([]);
+    expect((await call({ ...FAM, groups: ['friends'] }, 'POST', `/api/couches/${id}/join`)).status).toBe(404);
+    // Sam moves from family to friends: family no longer finds it, friends do.
+    await call({ ...OWNER, groups: ['friends'] }, 'GET', '/api/me');
+    expect(await found(JO)).toEqual([]);
+    expect((await found(FRIEND)).map((c) => c.id)).toEqual([id]);
+  });
+
+  it('lets people in the group join an open couch in one tap', async () => {
+    const id = await ownersCouch('open');
+    const r = await call(FAM, 'POST', `/api/couches/${id}/join`);
+    expect(r.status).toBe(201);
+    expect(r.body).toEqual({ joined: true, couch: { id, name: "Sam's couch", role: 'member', people: 2, requests: 0 } });
+    const c = await couch(FAM, id);
+    expect(c.members.map((m) => [m.name, m.role])).toEqual([
+      ['Sam Example', 'owner'],
+      ['Alex Example', 'member'],
+    ]);
+    // A member sees no requests or invites, and can't change who can find it.
+    expect(c.requests).toEqual([]);
+    expect((await call(FAM, 'PATCH', `/api/couches/${id}`, { visibility: 'private' })).status).toBe(403);
+    expect(await found(FAM)).toEqual([]);
+    // Joining again changes nothing.
+    expect((await call(FAM, 'POST', `/api/couches/${id}/join`)).status).toBe(200);
+    expect(count('select count(*) as n from couch_members where couch_id = ?', id)).toBe(2);
+  });
+
+  it('makes people ask to join an invite couch, and lets the owner say yes or no', async () => {
+    const id = await ownersCouch('invite');
+    await call(FAM, 'GET', '/api/me');
+    await call(JO, 'GET', '/api/me');
+
+    const asked = await call(FAM, 'POST', `/api/couches/${id}/join`);
+    expect(asked.status).toBe(202);
+    expect(asked.body).toEqual({ joined: false, requested: true });
+    expect((await call(FAM, 'POST', `/api/couches/${id}/join`)).status).toBe(200); // asking twice is one request
+    expect(await call(JO, 'POST', `/api/couches/${id}/join`)).toMatchObject({ status: 202 });
+    expect(count('select count(*) as n from couch_requests where couch_id = ?', id)).toBe(2);
+
+    // Asking doesn't let them in.
+    expect((await call(FAM, 'GET', `/api/couches/${id}`)).status).toBe(404);
+    expect(await found(FAM)).toEqual([expect.objectContaining({ id, visibility: 'invite', requested: true })]);
+    // The owner sees who's asking, on the couch and in their list of couches.
+    expect((await couch(OWNER, id)).requests).toEqual([ALEX.id, JO.id]);
+    expect((await homeCouch(OWNER)).requests).toBe(2);
+
+    // Only the owner answers, and only the owner sees who's asking.
+    await call(OWNER, 'POST', `/api/couches/${id}/members`, { userId: ROBIN.id });
+    expect((await call(FRIEND, 'POST', `/api/couches/${id}/requests/${ALEX.id}`)).status).toBe(403);
+    expect((await call(FRIEND, 'DELETE', `/api/couches/${id}/requests/${ALEX.id}`)).status).toBe(403);
+    expect((await couch(FRIEND, id)).requests).toEqual([]);
+    expect((await call(LEE, 'POST', `/api/couches/${id}/requests/${ALEX.id}`)).status).toBe(404);
+
+    // Yes: Alex is on the couch.
+    const yes = await call(OWNER, 'POST', `/api/couches/${id}/requests/${ALEX.id}`);
+    expect(yes.status).toBe(200);
+    expect(yes.body.couch.members.map((m: { userId: string }) => m.userId)).toContain(ALEX.id);
+    expect(yes.body.couch.requests).toEqual([JO.id]);
+    expect((await call(FAM, 'GET', `/api/couches/${id}`)).status).toBe(200);
+    expect((await call(OWNER, 'POST', `/api/couches/${id}/requests/${ALEX.id}`)).status).toBe(404); // nothing left to answer
+
+    // No: Jo isn't, and can ask again later.
+    const no = await call(OWNER, 'DELETE', `/api/couches/${id}/requests/${JO.id}`);
+    expect(no.body.couch.requests).toEqual([]);
+    expect((await call(JO, 'GET', `/api/couches/${id}`)).status).toBe(404);
+    expect(await found(JO)).toEqual([expect.objectContaining({ id, requested: false })]);
+  });
+
+  it('lets people take back a request', async () => {
+    const id = await ownersCouch('invite');
+    await call(FAM, 'POST', `/api/couches/${id}/join`);
+    expect((await call(FAM, 'DELETE', `/api/couches/${id}/join`)).status).toBe(204);
+    expect((await couch(OWNER, id)).requests).toEqual([]);
+  });
+
+  it('clears a request when the owner adds the person another way', async () => {
+    const id = await ownersCouch('invite');
+    await call(FAM, 'POST', `/api/couches/${id}/join`);
+    await call(OWNER, 'POST', `/api/couches/${id}/members`, { userId: ALEX.id });
+    expect((await couch(OWNER, id)).requests).toEqual([]);
+
+    await call(JO, 'POST', `/api/couches/${id}/join`);
+    await call(OWNER, 'POST', `/api/couches/${id}/invites`, { email: JO.email });
+    await call(JO, 'GET', '/api/me'); // joins by the email invite
+    expect((await couch(OWNER, id)).requests).toEqual([]);
+  });
+
+  it('drops requests and hides the couch when it goes private', async () => {
+    const id = await ownersCouch('invite');
+    await call(FAM, 'POST', `/api/couches/${id}/join`);
+    await call(OWNER, 'PATCH', `/api/couches/${id}`, { visibility: 'private' });
+    expect((await couch(OWNER, id)).requests).toEqual([]);
+    expect(await found(FAM)).toEqual([]);
+    expect((await call(FAM, 'POST', `/api/couches/${id}/join`)).status).toBe(404);
+  });
+
+  it('refuses odd visibilities, and full couches', async () => {
+    const id = await ownersCouch('private');
+    for (const visibility of ['public', '', null, 3]) {
+      expect((await call(OWNER, 'PATCH', `/api/couches/${id}`, { visibility })).status).toBe(400);
+    }
+    expect((await couch(OWNER, id)).visibility).toBe('private');
+
+    await call(OWNER, 'PATCH', `/api/couches/${id}`, { visibility: 'open' });
+    const add = raw.prepare(`insert into couch_members (couch_id, user_id, name, role, joined_at) values (?, ?, '', 'member', '2026-12-01')`);
+    for (let i = 1; i < LIMITS.peoplePerCouch; i++) add.run(id, `usr_filler${i}`);
+    const r = await call(FAM, 'POST', `/api/couches/${id}/join`);
+    expect(r.status).toBe(400);
+    expect(r.body.error).toMatch(/full/);
+  });
+
+  it('deleting a couch deletes its requests', async () => {
+    const id = await ownersCouch('invite');
+    await call(FAM, 'POST', `/api/couches/${id}/join`);
+    expect((await call(OWNER, 'DELETE', `/api/couches/${id}`)).status).toBe(204);
+    expect(count('select count(*) as n from couch_requests')).toBe(0);
   });
 });
