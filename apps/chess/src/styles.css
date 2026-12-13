@@ -1,0 +1,47 @@
+/*
+ * The shared webecke.dev look (packages/ui): shapes, sizes, type and fonts. Change
+ * them there and every app follows. This app's own colors and styles go below.
+ */
+@import "tailwindcss";
+@import "@webecke/ui/styles.css";
+@import "@webecke/ui/fonts.css";
+/* Let Tailwind see the classes used in this app. */
+@source "../src";
+
+/*
+ * This app's colors. Leave these out for webecke.dev's navy and cyan. The brand color
+ * needs white text to read on it; the accent needs dark text. Dark mode works itself
+ * out from these. Also change theme-color in index.html to the brand color.
+ */
+:root {
+  --brand: #5c3a21;
+  --brand-accent: #e9b949;
+
+  /* The board: wood colours, the same in light and dark mode. */
+  --sq-light: #f0d9b5;
+  --sq-dark: #b58863;
+  --board-edge: #5c3a21;
+  --sq-last: rgb(233 185 73 / 0.45);
+  --sq-selected: rgb(20 85 30 / 0.45);
+}
+
+/* The board sizes its pieces to itself, so they fit any screen. */
+[aria-label="Chess board"] {
+  container-type: inline-size;
+}
+[aria-label="Chess board"] .piece {
+  font-size: 10.5cqw;
+}
+/* Filled glyphs for both sides: white ones get a dark outline so they read on light squares. */
+.piece {
+  font-family: "Apple Symbols", "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", sans-serif;
+  line-height: 1;
+}
+.piece-w {
+  color: #fff;
+  text-shadow: 0 0 1px #1a1a1a, 1px 0 0 #1a1a1a, -1px 0 0 #1a1a1a, 0 1px 0 #1a1a1a, 0 -1px 0 #1a1a1a, 0 2px 2px rgb(0 0 0 / 0.3);
+}
+.piece-b {
+  color: #1a1a1a;
+  text-shadow: 0 1px 1px rgb(255 255 255 / 0.25);
+}

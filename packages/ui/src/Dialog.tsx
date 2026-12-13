@@ -1,0 +1,139 @@
+/**
+ * A modal dialog, on the browser's own <dialog> with showModal(): it keeps focus inside,
+ * makes the page behind inert, closes on Escape, and gives focus back to whatever opened
+ * it. It starts focused on itself. On top of that: a bottom sheet on phones and a centered card from `sm` up, closing
+ * on a tap outside, and no scrolling of the page behind (styles.css).
+ *
+ * Controlled: the caller owns `open` and gets `onClose` for Escape, a tap outside and the
+ * close button. Needs JavaScript, so it's for apps, not account.webecke.dev's pages.
+ *
+ *   const [open, setOpen] = useState(false);
+ *   <Dialog open={open} onClose={() => setOpen(false)} title="Rename">…</Dialog>
+ */
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { cn } from './components';
+
+export interface DialogProps {
+  open: boolean;
+  /** Escape, a tap outside, or the close button. Set `open` to false here. */
+  onClose: () => void;
+  /** The heading; also the dialog's name for screen readers. */
+  title: ReactNode;
+  description?: ReactNode;
+  children?: ReactNode;
+  /** Buttons along the bottom, e.g. Cancel and Save. */
+  footer?: ReactNode;
+  className?: string;
+}
+
+/**
+ * The parts of <dialog> used here. Account typechecks this package without the browser's
+ * DOM types (its pages render on the server), where HTMLDialogElement is an empty stub.
+ */
+interface DialogNode {
+  readonly open: boolean;
+  showModal(): void;
+  close(): void;
+  focus(): void;
+  addEventListener(type: 'close', listener: () => void): void;
+  removeEventListener(type: 'close', listener: () => void): void;
+}
+const node = (el: HTMLDialogElement | null) => el as unknown as DialogNode | null;
+
+const closeIcon = (
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    <path d="M18 6 6 18M6 6l12 12" />
+  </svg>
+);
+
+export function Dialog({ open, onClose, title, description, children, footer, className }: DialogProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const descriptionId = useId();
+  // Where the pointer went down: a drag that starts inside and ends on the backdrop
+  // (selecting text, say) isn't a tap outside.
+  const downOnBackdrop = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    const el = node(ref.current);
+    if (!el) return;
+    if (open && !el.open) {
+      el.showModal();
+      // Start on the dialog itself, not its first button: screen readers read the title
+      // and description, Tab moves into it, and no focus ring flashes on Close.
+      el.focus();
+    } else if (!open && el.open) el.close();
+  }, [open]);
+
+  // Closed by the browser some other way (a form with method="dialog"): tell the caller.
+  useEffect(() => {
+    const el = node(ref.current);
+    if (!el) return;
+    const onNativeClose = () => {
+      if (open) onCloseRef.current();
+    };
+    el.addEventListener('close', onNativeClose);
+    return () => el.removeEventListener('close', onNativeClose);
+  }, [open]);
+
+  return (
+    <dialog
+      ref={ref}
+      data-slot="dialog"
+      tabIndex={-1}
+      aria-labelledby={titleId}
+      aria-describedby={description ? descriptionId : undefined}
+      onCancel={(e) => {
+        // Escape: let the caller decide, so `open` stays the one source of truth.
+        e.preventDefault();
+        onClose();
+      }}
+      onPointerDown={(e) => {
+        downOnBackdrop.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        // The backdrop belongs to the <dialog> itself; the content fills it edge to edge.
+        if (e.target === e.currentTarget && downOnBackdrop.current) onClose();
+        downOnBackdrop.current = false;
+      }}
+      className={cn(
+        'bg-card text-card-foreground backdrop:bg-black/50 m-0 overflow-hidden border p-0 shadow-lifted outline-none',
+        // Phones: a sheet along the bottom, clear of the home bar.
+        'top-auto bottom-0 left-0 max-h-[92svh] w-full max-w-none rounded-t-xl',
+        // Wider: a card in the middle.
+        'sm:inset-0 sm:m-auto sm:h-fit sm:max-h-[85svh] sm:w-[calc(100%-3rem)] sm:max-w-lg sm:rounded-xl',
+        'open:flex open:flex-col',
+        className,
+      )}
+    >
+      <div className="flex items-start gap-2 border-b px-4 pt-3 pb-3 sm:px-6 sm:pt-5 sm:pb-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-1 pt-2">
+          <h2 id={titleId} className="text-xl leading-tight font-bold break-words">
+            {title}
+          </h2>
+          {description && (
+            <p id={descriptionId} className="text-muted-foreground text-sm">
+              {description}
+            </p>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className="hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring/60 -mr-2 grid size-11 shrink-0 cursor-pointer place-items-center rounded-md outline-none focus-visible:ring-[3px]"
+        >
+          {closeIcon}
+        </button>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-6">
+        {children}
+      </div>
+      {footer && (
+        <div className="flex flex-col-reverse gap-2 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end sm:px-6 sm:pb-4">{footer}</div>
+      )}
+    </dialog>
+  );
+}

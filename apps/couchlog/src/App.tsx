@@ -1,0 +1,265 @@
+/**
+ * Couch Log: track the shows you watch, alone or together.
+ *
+ * Anyone can sign in (the app is public; signed-out visitors see a short intro). Each
+ * person has couches; a couch is a room of people sharing shows and progress. The show
+ * catalog is shared by everyone, so a show only has to be typed in once.
+ */
+import type { WebeckeUser } from '@webecke/sdk';
+import { useUser } from '@webecke/sdk/react';
+import { Alert, Button, Container } from '@webecke/ui';
+import { LoaderCircle, LogIn } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import appJson from '../app.json';
+import { code, epTitle, seasonLabel, stats, type Ep } from '../shared/progress';
+import { PALETTE, type CouchShow, type Show } from '../shared/types';
+import { AddShow } from './components/AddShow';
+import { CouchBar, CouchDialog } from './components/CouchBar';
+import { Header, TvLogo } from './components/Header';
+import { ShowEditor } from './components/ShowEditor';
+import { ShowView } from './components/ShowView';
+import { confetti, ToastProvider, useToast } from './lib/feedback';
+import { useCouchLog } from './lib/useCouchLog';
+
+export function App() {
+  const { user, loading } = useUser();
+  return (
+    <ToastProvider>
+      <div className="flex min-h-svh flex-col">
+        <Header appName={appJson.name} />
+        <Container className="flex flex-1 flex-col gap-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:gap-5 sm:py-8">
+          {loading ? <Spinner text="Loading…" /> : user ? <CouchLog user={user} /> : <Landing />}
+        </Container>
+      </div>
+    </ToastProvider>
+  );
+}
+
+function Spinner({ text }: { text: string }) {
+  return (
+    <p className="text-muted-foreground flex items-center justify-center gap-2 py-16">
+      <LoaderCircle className="size-5 animate-spin" /> {text}
+    </p>
+  );
+}
+
+function Landing() {
+  const { login } = useUser();
+  return (
+    <section className="cl-hero bg-card shadow-card relative flex flex-col items-start gap-4 overflow-hidden rounded-xl border p-6 pt-8 sm:p-8 sm:pt-10">
+      <TvLogo className="text-foreground h-14 w-16" />
+      <h2 className="text-3xl font-bold text-balance sm:text-4xl">Keep track of every episode, together.</h2>
+      <p className="text-muted-foreground max-w-prose text-lg">
+        Tap episodes as you watch them, see what's up next, and make a plan to finish by a date. Start a couch with the people you watch with, and you all share the same progress.
+      </p>
+      <Button size="lg" onClick={() => login()}>
+        <LogIn /> Sign in with Google
+      </Button>
+      <p className="text-muted-foreground text-sm">Free, with a webecke.dev account. Nobody sees your couch unless you add them.</p>
+    </section>
+  );
+}
+
+/** Sets the open show's color on the whole page (the header TV, buttons, tiles). */
+function useShowColor(color: string | null) {
+  useEffect(() => {
+    const p = PALETTE.find((x) => x.c === color) ?? PALETTE[0];
+    document.documentElement.style.setProperty('--show', p.c);
+    document.documentElement.style.setProperty('--on-show', p.on);
+  }, [color]);
+}
+
+type View = { kind: 'show' } | { kind: 'add' } | { kind: 'edit'; show: Show };
+
+function CouchLog({ user }: { user: WebeckeUser }) {
+  const toast = useToast();
+  const onError = useCallback((m: string) => toast(m), [toast]);
+  const { couches, couch, sync, fatal, setCouchId, actions } = useCouchLog(onError);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [view, setView] = useState<View>({ kind: 'show' });
+  const [peopleOpen, setPeopleOpen] = useState(false);
+  const [lastAction, setLastAction] = useState<(Ep & { showId: string }) | null>(null);
+  const [openSeasons, setOpenSeasons] = useState<Record<string, Set<number>>>({});
+  const lastCouch = useRef<string | null>(null);
+
+  // On opening a couch, start on the show it's watching now.
+  useEffect(() => {
+    if (!couch) return;
+    if (lastCouch.current !== couch.id) {
+      lastCouch.current = couch.id;
+      setSelected(couch.currentShowId ?? couch.shows[0]?.show.id ?? null);
+      setView({ kind: 'show' });
+      setLastAction(null);
+    } else if (selected && !couch.shows.some((s) => s.show.id === selected)) {
+      setSelected(couch.currentShowId ?? couch.shows[0]?.show.id ?? null);
+    } else if (!selected && couch.shows[0]) {
+      setSelected(couch.currentShowId ?? couch.shows[0].show.id);
+    }
+  }, [couch, selected]);
+
+  const cs = couch?.shows.find((s) => s.show.id === selected) ?? null;
+  useShowColor(view.kind === 'show' && cs ? cs.color : null);
+  const onCouch = useMemo(() => new Set(couch?.shows.map((s) => s.show.id) ?? []), [couch]);
+
+  if (fatal) return <Alert variant="destructive">{fatal}</Alert>;
+  if (!couches || !couch) return <Spinner text="Finding your couch…" />;
+
+  const isOwner = couch.role === 'owner';
+
+  /** Marks episodes, celebrating a finished season or show. */
+  function mark(target: CouchShow, si: number, episodes: number[], watched: boolean, single: boolean) {
+    const before = stats(target.show, target.watched).per[si]!;
+    actions.setWatched(target.show.id, si + 1, episodes, watched);
+    const set = new Set(target.watched['s' + (si + 1)] ?? []);
+    episodes.forEach((e) => (watched ? set.add(e) : set.delete(e)));
+    const after = { ...target.watched, ['s' + (si + 1)]: [...set] };
+    const st = stats(target.show, after);
+    const finishedSeason = watched && before.w !== before.n && st.per[si]!.w === st.per[si]!.n;
+    if (single) setLastAction(watched ? { showId: target.show.id, si, e: episodes[0]! } : null);
+    if (finishedSeason) {
+      const all = st.next === null;
+      toast(all ? `🎉 You finished ${target.show.title}!` : `🎉 ${seasonLabel(target.show, si)} complete!`);
+      confetti(target.color, all);
+    } else if (single) {
+      const ep = { si, e: episodes[0]! };
+      const t = epTitle(target.show, ep);
+      toast(`${watched ? '✓ ' : 'Unmarked '}${code(target.show, ep)}${t ? ` · ${t}` : ''}`);
+    } else {
+      toast(`${seasonLabel(target.show, si)} ${watched ? 'marked watched' : 'cleared'}`);
+    }
+    // Open the season that's up next.
+    if (st.next) {
+      const n = st.next.si;
+      setOpenSeasons((o) => ({ ...o, [target.show.id]: new Set([...(o[target.show.id] ?? []), n]) }));
+    }
+  }
+
+  const tabs = (
+    <nav className="cl-tabs -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" aria-label="Shows">
+      {couch.shows.map((s) => {
+        const p = PALETTE.find((x) => x.c === s.color) ?? PALETTE[0];
+        const on = view.kind === 'show' && s.show.id === selected;
+        const current = s.show.id === couch.currentShowId;
+        return (
+          <button
+            key={s.show.id}
+            type="button"
+            aria-current={on ? 'page' : undefined}
+            onClick={() => {
+              setSelected(s.show.id);
+              setView({ kind: 'show' });
+            }}
+            className="bg-card flex min-h-11 shrink-0 items-center gap-2 rounded-full border-[1.5px] py-1.5 pr-3.5 pl-2 text-sm font-semibold whitespace-nowrap"
+            style={on ? { background: p.c, borderColor: p.c, color: p.on } : undefined}
+          >
+            <span className="grid size-5 place-items-center rounded-full text-[10px]" style={{ background: p.c, color: p.on, boxShadow: on ? `0 0 0 2px ${p.on}` : undefined }} aria-hidden>
+              {current ? '▶' : ''}
+            </span>
+            {s.show.title}
+            <span className="font-normal tabular-nums opacity-75">{stats(s.show, s.watched).pct}%</span>
+            {current && <span className="sr-only">(watching now)</span>}
+          </button>
+        );
+      })}
+      {couch.shows.length > 0 && (
+        <button
+          type="button"
+          aria-current={view.kind === 'add' ? 'page' : undefined}
+          onClick={() => setView({ kind: 'add' })}
+          className="text-muted-foreground aria-[current=page]:border-foreground aria-[current=page]:text-foreground flex min-h-11 shrink-0 items-center rounded-full border-[1.5px] border-dashed px-3.5 text-sm font-semibold whitespace-nowrap"
+        >
+          + Add a show
+        </button>
+      )}
+    </nav>
+  );
+
+  let body;
+  if (view.kind === 'edit') {
+    body = (
+      <ShowEditor
+        show={view.show}
+        onCancel={() => setView({ kind: 'show' })}
+        onSaved={async () => {
+          await actions.refresh();
+          toast('Show updated');
+          setView({ kind: 'show' });
+        }}
+      />
+    );
+  } else if (view.kind === 'add' || !cs) {
+    body = (
+      <AddShow
+        key={couch.id}
+        first={couch.shows.length === 0}
+        onCouch={onCouch}
+        showCount={couch.shows.length}
+        actions={actions}
+        toast={toast}
+        onCancel={couch.shows.length ? () => setView({ kind: 'show' }) : undefined}
+        onAdded={(id) => {
+          setSelected(id);
+          setView({ kind: 'show' });
+        }}
+      />
+    );
+  } else {
+    const st = stats(cs.show, cs.watched);
+    const open = openSeasons[cs.show.id] ?? new Set(st.next ? [st.next.si] : []);
+    body = (
+      <ShowView
+        key={cs.show.id}
+        cs={cs}
+        isCurrent={cs.show.id === couch.currentShowId}
+        isOwner={isOwner}
+        nextChoices={couch.shows.filter((s) => s.show.id !== cs.show.id && stats(s.show, s.watched).next)}
+        lastAction={lastAction}
+        open={open}
+        onToggleSeason={(si) => {
+          const next = new Set(open);
+          if (next.has(si)) next.delete(si);
+          else next.add(si);
+          setOpenSeasons((o) => ({ ...o, [cs.show.id]: next }));
+        }}
+        onEpisode={(ep, w) => mark(cs, ep.si, [ep.e], w, true)}
+        onSeason={(si, w) => mark(cs, si, Array.from({ length: cs.show.seasons[si]!.episodes.length }, (_, i) => i + 1), w, false)}
+        onWatchNext={() => st.next && mark(cs, st.next.si, [st.next.e], true, true)}
+        onUndo={() => lastAction && (mark(cs, lastAction.si, [lastAction.e], false, true), setLastAction(null))}
+        onMakeCurrent={(id) => {
+          actions.setCurrent(id);
+          const title = couch.shows.find((s) => s.show.id === id)?.show.title;
+          toast(`Now watching ${title}`);
+          setSelected(id);
+        }}
+        onColor={(c) => actions.setColor(cs.show.id, c)}
+        onEditShow={() => setView({ kind: 'edit', show: cs.show })}
+        onRemove={async () => {
+          if (await actions.removeShow(cs.show.id)) toast(`${cs.show.title} removed`);
+        }}
+        plan={{
+          save: (p) => actions.setPlan(cs.show.id, p),
+          toggle: (ep, w) => mark(cs, ep.si, [ep.e], w, true),
+          toast,
+        }}
+      />
+    );
+  }
+
+  return (
+    <>
+      <CouchBar
+        couches={couches}
+        couch={couch}
+        sync={sync}
+        onOpen={() => setPeopleOpen(true)}
+        onPick={(id) => {
+          setCouchId(id);
+          setView({ kind: 'show' });
+        }}
+      />
+      {tabs}
+      {body}
+      <CouchDialog open={peopleOpen} onClose={() => setPeopleOpen(false)} user={user} couch={couch} actions={actions} toast={toast} />
+    </>
+  );
+}

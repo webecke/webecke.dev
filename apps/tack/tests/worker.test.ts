@@ -7,13 +7,14 @@ const ctx = { waitUntil() {}, passThroughOnException() {}, props: {} } as unknow
 const assets = { fetch: async () => new Response('<!doctype html><title>page</title>', { headers: { 'content-type': 'text/html' } }) } as unknown as Fetcher;
 const devUser = JSON.stringify({ id: 'dev:sam@example.com', name: 'Sam Example', email: 'sam@example.com', groups: ['family'] });
 
-const call = (request: Request) =>
-  worker.fetch!(request as Request<unknown, IncomingRequestCfProperties>, { ASSETS: assets, WEBECKE_DEV_USER: devUser } as unknown as Env, ctx);
+const call = (request: Request, user = devUser) =>
+  worker.fetch!(request as Request<unknown, IncomingRequestCfProperties>, { ASSETS: assets, WEBECKE_DEV_USER: user } as unknown as Env, ctx);
 
 describe('Tack worker', () => {
-  it("turns away anyone the gate didn't sign in", async () => {
-    const res = await call(new Request('https://tack.webecke.dev/'));
-    expect(res.status).not.toBe(200);
+  it('is public: lets in someone who isn\'t signed in', async () => {
+    const res = await call(new Request('https://tack.webecke.dev/'), 'anonymous');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-security-policy')).toContain("default-src 'self'");
   });
 
   it('serves the page with its security headers', async () => {
@@ -22,5 +23,14 @@ describe('Tack worker', () => {
     expect(res.headers.get('content-security-policy')).toContain("default-src 'self'");
     expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('lets Sign out reach account.webecke.dev', async () => {
+    // Sign out POSTs a form to the gate, which redirects to account.webecke.dev/logout.
+    // Browsers apply form-action to that redirect too: without Account here, the
+    // browser blocks it and Sign out does nothing.
+    const res = await call(new Request('http://localhost:8787/'));
+    const formAction = res.headers.get('content-security-policy')!.split(';').map((d) => d.trim()).find((d) => d.startsWith('form-action'));
+    expect(formAction?.split(/\s+/)).toEqual(['form-action', "'self'", 'https://account.webecke.dev']);
   });
 });
