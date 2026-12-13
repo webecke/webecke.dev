@@ -1,11 +1,13 @@
 /**
- * The board. Tap a square to cycle it (empty → mark → penguin → empty). Drag across
- * squares to mark them all, or start on a mark and drag to rub marks out. Penguins
- * are never changed by a drag.
+ * The board. Tap a square to mark it (×), tap again to clear it, or double-tap for a
+ * penguin (`tapSquare` in shared/floes.ts has the timing). Drag across squares to mark
+ * them all, or start on a mark and drag to rub marks out. Penguins are never changed by
+ * a drag.
  */
 import { cn } from '@webecke/ui';
-import { useRef, type KeyboardEvent, type PointerEvent } from 'react';
-import { EMPTY, MARK, PENGUIN, nextSquare, type Puzzle, type Square } from '../../../shared/floes';
+import { useId, useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import { EMPTY, MARK, PENGUIN, tapSquare, type Puzzle, type Square, type Tap } from '../../../shared/floes';
+import { asSwitch, startTap, takeTick, tapThroughWanted } from './haptics';
 import { Mark, Penguin } from './Penguin';
 
 const COLS: Record<number, string> = {
@@ -34,8 +36,11 @@ interface Props {
   locked?: boolean;
   /** The board as it is now, while a tap or drag is under way. */
   onChange: (board: Square[]) => void;
-  /** A tap or drag finished: the board before it (for undo) and after it. */
-  onCommit: (before: Square[], after: Square[]) => void;
+  /**
+   * A tap or drag finished: the board before it (for undo) and after it. `double` is the
+   * second tap of a double tap, which can join the first tap's undo step.
+   */
+  onCommit: (before: Square[], after: Square[], double?: boolean) => void;
 }
 
 export function Board({ puzzle, board, clashes, flash, oops, done, locked, onChange, onCommit }: Props) {
@@ -44,6 +49,11 @@ export function Board({ puzzle, board, clashes, flash, oops, done, locked, onCha
   const current = useRef(board);
   current.current = board;
   const drag = useRef<{ start: number; last: number; mode: 'mark' | 'erase' | 'none' | null; before: Square[] } | null>(null);
+  // The last single tap, so a quick second tap on the same square makes a penguin.
+  const lastTap = useRef<Tap | null>(null);
+  // iPhone haptics: a see-through label over the squares, for a hidden switch (see haptics.ts).
+  const tapThrough = tapThroughWanted();
+  const switchId = useId();
 
   /** A penguin that's breaking a rule itself (not just standing in a striped row). */
   function clashingPenguin(cell: number): boolean {
@@ -70,8 +80,13 @@ export function Board({ puzzle, board, clashes, flash, oops, done, locked, onCha
     if (done || locked || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const cell = cellAt(e);
     if (cell === null) return;
-    e.preventDefault();
-    grid.current!.setPointerCapture(e.pointerId);
+    // Over the iPhone's see-through label, a finger's tap must stay a real click on the
+    // label, so leave it alone: touches are captured by the label anyway, and the board
+    // can't scroll (touch-none).
+    if (!(tapThrough && e.pointerType !== 'mouse')) {
+      e.preventDefault();
+      grid.current!.setPointerCapture(e.pointerId);
+    }
     drag.current = { start: cell, last: cell, mode: null, before: current.current };
   }
 
@@ -81,6 +96,7 @@ export function Board({ puzzle, board, clashes, flash, oops, done, locked, onCha
     const cell = cellAt(e);
     if (cell === null || cell === d.last) return;
     if (d.mode === null) {
+      lastTap.current = null;
       const s = current.current[d.start];
       d.mode = s === EMPTY ? 'mark' : s === MARK ? 'erase' : 'none';
       paint([d.start, cell], d.mode);
@@ -94,14 +110,18 @@ export function Board({ puzzle, board, clashes, flash, oops, done, locked, onCha
     const d = drag.current;
     drag.current = null;
     if (!d) return;
-    if (d.mode === null) tap(d.start);
-    onCommit(d.before, current.current);
+    if (d.mode === null) onCommit(d.before, ...tap(d.start));
+    else onCommit(d.before, current.current);
   }
 
-  function tap(cell: number) {
+  /** One tap on a square; returns the board after it, and whether it was a double tap. */
+  function tap(cell: number): [Square[], boolean] {
+    const t = tapSquare(current.current[cell]!, lastTap.current, cell, performance.now());
+    lastTap.current = t.tap;
     const next = [...current.current];
-    next[cell] = nextSquare(next[cell]!);
+    next[cell] = t.square;
     update(next);
+    return [next, t.double];
   }
 
   // Kept here too, so a tap's commit sees the new board before React re-renders.
@@ -110,7 +130,8 @@ export function Board({ puzzle, board, clashes, flash, oops, done, locked, onCha
     onChange(next);
   }
 
-  // Keyboards: arrow keys move between squares, Enter or Space cycles one.
+  // Keyboards: arrow keys move between squares; Enter or Space taps one, and pressing it
+  // twice quickly is a double tap.
   function key(e: KeyboardEvent<HTMLButtonElement>, cell: number) {
     const r = Math.floor(cell / size);
     const c = cell % size;
@@ -127,18 +148,20 @@ export function Board({ puzzle, board, clashes, flash, oops, done, locked, onCha
     } else if ((e.key === 'Enter' || e.key === ' ') && !done && !locked) {
       e.preventDefault();
       const before = current.current;
-      tap(cell);
-      onCommit(before, current.current);
+      onCommit(before, ...tap(cell));
     }
   }
 
   return (
     <div className="sea-frame rounded-2xl p-1.5">
+    {tapThrough && (
+      <input id={switchId} ref={asSwitch} type="checkbox" tabIndex={-1} aria-hidden className="pointer-events-none fixed top-0 left-0 opacity-0" />
+    )}
     <div
       ref={grid}
       role="grid"
       aria-label={`${size} by ${size} board`}
-      className={cn('grid aspect-square w-full touch-none overflow-hidden rounded-xl select-none', COLS[size])}
+      className={cn('relative grid aspect-square w-full touch-none overflow-hidden rounded-xl select-none', COLS[size])}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}
@@ -183,6 +206,19 @@ export function Board({ puzzle, board, clashes, flash, oops, done, locked, onCha
           </button>
         );
       })}
+      {tapThrough && (
+        // The iPhone's tap lands here; its click reaches the switch (and ticks) only if
+        // the tap placed something. The board reads taps from pointer events on the grid.
+        <label
+          htmlFor={switchId}
+          aria-hidden
+          className="absolute inset-0 z-20 [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none]"
+          onPointerDown={startTap}
+          onClick={(e) => {
+            if (!takeTick()) e.preventDefault();
+          }}
+        />
+      )}
     </div>
     </div>
   );

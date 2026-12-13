@@ -1,13 +1,16 @@
 /**
  * The app's Worker. The gate has already signed the person in and checked they may use
- * this app; webeckeApp() checks the gate's pass and hands over `user`.
+ * this app (Games is public, so `user` is null for anyone not signed in);
+ * webeckeApp() checks the gate's pass and hands over `user`.
  *
- * Games has no API or database: every game runs in the browser. The Worker serves the
- * built page from dist/ (the React app in src/) with its security headers.
+ * - /api/*: Floes' leaderboards (worker/api.ts)
+ * - everything else: the built page from dist/ (the React app in src/). The games
+ *   themselves run in the browser.
  */
 import type { AppConfig } from '@webecke/sdk';
 import { webeckeApp } from '@webecke/sdk/worker';
 import appJson from '../app.json';
+import { handleApi } from './api';
 import type { Env } from './env';
 
 /**
@@ -28,8 +31,9 @@ const CSP = [
 export default webeckeApp<Env>({
   // JSON imports widen "public" to string; webeckeApp checks the config when it starts.
   app: appJson as AppConfig,
-  async fetch(request, env) {
-    const res = await env.ASSETS.fetch(request);
+  async fetch(request, env, { user }) {
+    const url = new URL(request.url);
+    const res = url.pathname.startsWith('/api/') ? await handleApi(request, env, user) : await env.ASSETS.fetch(request);
     const out = new Response(res.body, res);
     out.headers.set('content-security-policy', CSP);
     out.headers.set('x-content-type-options', 'nosniff');

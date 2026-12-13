@@ -5,19 +5,27 @@
  * In lives mode (the default) every penguin is checked as it's placed: a wrong one
  * slips off, the square gets a ×, and it costs one of three lives. Run out and the
  * level starts over. Relaxed mode has no lives; rule breaks show in red instead.
+ *
+ * Solved rounds go to the leaderboard when you're signed in (or as soon as you sign in).
+ * Only 3-lives rounds without a hint get a time on it, so Hint asks first.
  */
+import { useUser } from '@webecke/sdk/react';
 import { Button, Container, Dialog } from '@webecke/ui';
-import { ArrowLeft, Eraser, Lightbulb, RotateCcw, Undo2 } from 'lucide-react';
+import { ArrowLeft, Eraser, Lightbulb, RotateCcw, Trophy, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { LIVES, MARK, PENGUIN, checkPlacement, clashes as findClashes, emptyBoard, hint as findHint, isSolved, type Square } from '../../../shared/floes';
-import { navigate } from '../../router';
+import { LIVES, MARK, PENGUIN, checkPlacement, clashes as findClashes, emptyBoard, feelFor, hint as findHint, isSolved, type Square } from '../../../shared/floes';
+import type { SolveReport, SolveResult } from '../../../shared/leaderboard';
+import { ApiError, api } from '../../api';
+import { Link, navigate } from '../../router';
 import { Board } from './Board';
+import { haptic } from './haptics';
 import { Lives } from './Lives';
 import { levelRound, puzzleFor, type Round } from './levels';
 import { Penguin } from './Penguin';
 import { Scene } from './Scene';
 import { Snow } from './Snow';
-import { clock, loadGame, loadMode, loadProgress, recordSolve, saveGame, type Mode } from './storage';
+import { boardPath } from './LeaderboardPage';
+import { clock, loadGame, loadMode, loadProgress, mergeSolved, recordSolve, saveGame, type Mode } from './storage';
 
 const HINT_TEXT = {
   'wrong-penguin': 'That penguin is in the wrong spot.',
@@ -46,7 +54,16 @@ export function FloesPlay({ round }: { round: Round }) {
   latest.current = board;
   // Set when a tap just cost a life, so finishing that tap keeps the "Splash!" message.
   const splashed = useRef(false);
+  // The undo step the last tap or drag added, so a double tap's second tap can join it.
+  const lastStep = useRef<Square[] | null>(null);
   const [outOpen, setOutOpen] = useState(false);
+  const { user, login } = useUser();
+  const [hinted, setHinted] = useState(saved?.hinted ?? false);
+  const [posted, setPosted] = useState(saved?.posted ?? false);
+  const [askHint, setAskHint] = useState(false);
+  /** What the leaderboard said about this solve. */
+  const [ranking, setRanking] = useState<{ result?: SolveResult; error?: string } | null>(null);
+  const posting = useRef(false);
 
   const withLives = mode === 'lives';
   const out = withLives && lives === 0 && !done;
@@ -62,7 +79,30 @@ export function FloesPlay({ round }: { round: Round }) {
     return () => clearInterval(t);
   }, [done, out]);
 
-  useEffect(() => saveGame(round.key, { board, seconds, done, mode, lives }), [round.key, board, seconds, done, mode, lives]);
+  useEffect(
+    () => saveGame(round.key, { board, seconds, done, mode, lives, hinted, posted }),
+    [round.key, board, seconds, done, mode, lives, hinted, posted],
+  );
+
+  // Tell the leaderboard about a solve: right away if signed in, or once you sign in.
+  useEffect(() => {
+    if (!user || !done || posted || posting.current) return;
+    posting.current = true;
+    const report: SolveReport = { round: round.key, seconds: Math.max(1, seconds), mode, lives, hinted };
+    api<SolveResult>('/api/floes/solves', { method: 'POST', body: JSON.stringify(report) })
+      .then((result) => {
+        setRanking({ result });
+        setPosted(true);
+        mergeSolved(result.solved);
+      })
+      .catch((e: ApiError) => {
+        setRanking({ error: e.message });
+        // A report the leaderboard refuses won't do better next time.
+        if (e.status === 400) setPosted(true);
+      })
+      .finally(() => (posting.current = false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, done, posted]);
 
   // Solved: stop the clock, keep the time, unlock the next level.
   useEffect(() => {
@@ -78,14 +118,13 @@ export function FloesPlay({ round }: { round: Round }) {
   useEffect(() => () => Object.values(timers.current).forEach(clearTimeout), []);
 
   function change(next: Square[]) {
-    if (!withLives) {
-      latest.current = next;
-      setBoard(next);
-      return;
-    }
-    const { board: checked, wrong } = checkPlacement(puzzle, latest.current, next);
+    const before = latest.current;
+    const { board: checked, wrong } = withLives ? checkPlacement(puzzle, before, next) : { board: next, wrong: [] };
     latest.current = checked;
     setBoard(checked);
+    // Buzz here, while the tap is being handled: phones only allow it then.
+    const feel = feelFor(before, checked, { wrong: wrong.length, solved: !done && isSolved(puzzle, checked) });
+    if (feel) haptic(feel);
     if (wrong.length === 0) return;
     const left = Math.max(0, lives - wrong.length);
     setLives(left);
@@ -97,8 +136,19 @@ export function FloesPlay({ round }: { round: Round }) {
     setMessage(left > 0 ? `Splash! No penguin goes there. ${left === 1 ? '1 life' : `${left} lives`} left.` : 'Splash! That was your last life.');
   }
 
-  function commit(before: Square[], after: Square[]) {
-    if (after.some((s, i) => s !== before[i])) setHistory((h) => [...h.slice(-199), before]);
+  /**
+   * A tap or drag finished: add an undo step if the board changed. The second tap of a
+   * double tap joins the first tap's step, so Undo takes the penguin and the × before it
+   * off together. (`after` is the board as the Board made it; lives mode may have changed
+   * it since, so compare with the board as it is.)
+   */
+  function commit(before: Square[], _after: Square[], double = false) {
+    const join = double && lastStep.current !== null && history.at(-1) === lastStep.current;
+    const from = join ? lastStep.current! : before;
+    const base = join ? history.slice(0, -1) : history;
+    const changed = latest.current.some((s, i) => s !== from[i]);
+    lastStep.current = changed ? from : null;
+    if (join || changed) setHistory(changed ? [...base.slice(-199), from] : base);
     if (splashed.current) splashed.current = false;
     else setMessage(null);
   }
@@ -112,6 +162,7 @@ export function FloesPlay({ round }: { round: Round }) {
     const last = history.at(-1);
     if (!last) return;
     setHistory((h) => h.slice(0, -1));
+    lastStep.current = null;
     setBoard(keepPenguins(last));
     setMessage(null);
   }
@@ -121,6 +172,7 @@ export function FloesPlay({ round }: { round: Round }) {
   function clear() {
     if (!clearable) return;
     setHistory((h) => [...h, board]);
+    lastStep.current = null;
     setBoard(keepPenguins(emptyBoard(round.size)));
     setMessage(null);
   }
@@ -129,15 +181,25 @@ export function FloesPlay({ round }: { round: Round }) {
     setMode(loadMode());
     setBoard(emptyBoard(round.size));
     setHistory([]);
+    lastStep.current = null;
     setSeconds(0);
     setLives(LIVES);
     setDone(false);
     setWon(false);
     setOutOpen(false);
     setMessage(null);
+    setHinted(false);
+    setPosted(false);
+    setRanking(null);
   }
 
+  /** A hint takes a 3-lives round off the leaderboard, so the first one asks. */
+  const hintCosts = withLives && !hinted;
+
   function showHint() {
+    if (hintCosts && !askHint) return setAskHint(true);
+    setAskHint(false);
+    setHinted(true);
     const h = findHint(puzzle, board);
     if (!h) return;
     setFlash(h.cell);
@@ -165,6 +227,7 @@ export function FloesPlay({ round }: { round: Round }) {
           <p className="text-muted-foreground text-sm">
             {round.size}×{round.size}
             {!withLives && ' · relaxed'}
+            {withLives && hinted && ' · hint used'}
             {best !== undefined && ` · best ${clock(best)}`}
           </p>
         </div>
@@ -217,10 +280,28 @@ export function FloesPlay({ round }: { round: Round }) {
       )}
 
       <p className="text-muted-foreground max-w-md text-center text-sm">
-        One penguin in every row, column and color. Penguins can’t touch, not even corners. Tap once for ×, twice for a
-        penguin; drag to mark lots of squares.
+        One penguin in every row, column and color. Penguins can’t touch, not even corners. Tap for ×, tap again to
+        clear it, double-tap for a penguin; drag to mark lots of squares.
         {withLives && ' A wrong penguin costs a life.'}
       </p>
+
+      <Dialog
+        open={askHint}
+        onClose={() => setAskHint(false)}
+        title="Use a hint?"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setAskHint(false)}>
+              Keep going
+            </Button>
+            <Button onClick={showHint}>
+              <Lightbulb /> Use a hint
+            </Button>
+          </>
+        }
+      >
+        <p>This round won’t count for the leaderboard. It still opens the next level.</p>
+      </Dialog>
 
       <Dialog
         open={won}
@@ -239,6 +320,7 @@ export function FloesPlay({ round }: { round: Round }) {
         <Scene className="h-44">
           <Snow count={30} />
         </Scene>
+        <Ranking result={ranking?.result} error={ranking?.error} signedIn={!!user} posting={!!user && !posted && !ranking} onSignIn={() => login()} board={round.key} />
       </Dialog>
 
       <Dialog
@@ -262,5 +344,43 @@ export function FloesPlay({ round }: { round: Round }) {
         </div>
       </Dialog>
     </Container>
+  );
+}
+
+const NOT_COUNTED = {
+  relaxed: 'Relaxed rounds don’t go on the leaderboard.',
+  hinted: 'A hint was used, so this time isn’t on the leaderboard.',
+  closed: 'That day’s puzzle is closed, so this time isn’t on the leaderboard.',
+} as const;
+
+/** Under the win scene: where this solve landed on the leaderboard. */
+function Ranking({ result, error, signedIn, posting, onSignIn, board }: { result?: SolveResult; error?: string; signedIn: boolean; posting: boolean; onSignIn: () => void; board: string }) {
+  if (!signedIn) {
+    return (
+      <div className="mt-3 flex flex-col items-center gap-2 text-center">
+        <p className="text-muted-foreground text-sm">Sign in to put your time on the leaderboard.</p>
+        <Button variant="outline" size="sm" onClick={onSignIn}>
+          <Trophy /> Sign in
+        </Button>
+      </div>
+    );
+  }
+  let text: string;
+  if (posting) text = 'Saving to the leaderboard…';
+  else if (error) text = error;
+  else if (!result) return null;
+  else if (!result.counted) text = NOT_COUNTED[result.reason ?? 'relaxed'];
+  else text = result.rank === 1 ? 'You’re #1 on the leaderboard!' : `You’re #${result.rank} on the leaderboard.`;
+  return (
+    <div className="mt-3 flex flex-col items-center gap-1 text-center">
+      <p className={result?.rank === 1 && result.counted ? 'font-semibold' : 'text-muted-foreground text-sm'} aria-live="polite">
+        {text}
+      </p>
+      {!posting && (
+        <Link href={boardPath(board)} className="text-primary text-sm font-semibold underline-offset-4 hover:underline">
+          See the leaderboard
+        </Link>
+      )}
+    </div>
   );
 }

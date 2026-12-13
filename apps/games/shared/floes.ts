@@ -214,9 +214,25 @@ export function emptyBoard(size: number): Square[] {
   return new Array<Square>(size * size).fill(EMPTY);
 }
 
-/** One tap: empty → mark → penguin → empty. */
-export function nextSquare(s: Square): Square {
-  return s === EMPTY ? MARK : s === MARK ? PENGUIN : EMPTY;
+/** A second tap on the same square this soon (in milliseconds) makes it a penguin. */
+export const DOUBLE_TAP_MS = 500;
+
+/** The last single tap: which square, and when (milliseconds, any steady clock). */
+export interface Tap {
+  cell: number;
+  at: number;
+}
+
+/**
+ * What a tap does. A single tap marks an empty square (×) and clears anything else.
+ * A second tap on the same square within DOUBLE_TAP_MS makes a penguin, whatever the
+ * square was before the first tap. Keep the returned `tap` for the next call: it's null
+ * after a double tap, so a third tap starts afresh.
+ */
+export function tapSquare(square: Square, previous: Tap | null, cell: number, now: number): { square: Square; tap: Tap | null; double: boolean } {
+  const gap = previous && previous.cell === cell ? now - previous.at : Infinity;
+  if (gap >= 0 && gap < DOUBLE_TAP_MS) return { square: PENGUIN, tap: null, double: true };
+  return { square: square === EMPTY ? MARK : EMPTY, tap: { cell, at: now }, double: false };
 }
 
 /**
@@ -282,6 +298,20 @@ export function checkPlacement(puzzle: Puzzle, before: Square[], next: Square[])
     }
   });
   return { board, wrong };
+}
+
+/** How a change on the board feels on a phone that can buzz (see src/games/floes/haptics.ts). */
+export type Feel = 'tick' | 'buzz' | 'celebrate';
+
+/**
+ * What a change on the board should feel like: a stronger buzz when a wrong penguin cost
+ * a life, a celebration when it solved the puzzle, a tick when it placed a × or a penguin,
+ * and nothing when it only cleared squares.
+ */
+export function feelFor(before: Square[], after: Square[], { wrong, solved }: { wrong: number; solved: boolean }): Feel | null {
+  if (wrong > 0) return 'buzz';
+  if (solved) return 'celebrate';
+  return after.some((s, i) => s !== EMPTY && s !== before[i]) ? 'tick' : null;
 }
 
 export type Hint =

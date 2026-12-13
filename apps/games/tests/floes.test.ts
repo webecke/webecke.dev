@@ -4,15 +4,16 @@ import {
   MARK,
   PENGUIN,
   LIVES,
+  DOUBLE_TAP_MS,
   checkPlacement,
   clashes,
   emptyBoard,
   hint,
   isSolved,
   makePuzzle,
-  nextSquare,
   seedFrom,
   solve,
+  tapSquare,
   type Puzzle,
   type Square,
 } from '../shared/floes';
@@ -67,12 +68,6 @@ describe('making puzzles', () => {
 describe('the rules', () => {
   const p = makePuzzle(6, seedFrom('rules'));
 
-  it('cycles a square: empty, mark, penguin, empty', () => {
-    expect(nextSquare(EMPTY)).toBe(MARK);
-    expect(nextSquare(MARK)).toBe(PENGUIN);
-    expect(nextSquare(PENGUIN)).toBe(EMPTY);
-  });
-
   it('knows the answer is solved, and a partial board isn’t', () => {
     const b = solvedBoard(p);
     expect(isSolved(p, b)).toBe(true);
@@ -119,6 +114,64 @@ describe('the rules', () => {
     b[other] = PENGUIN;
     expect(clashes(p, b).has(0)).toBe(true);
     expect(p.regions.every((r, i) => r !== region || clashes(p, b).has(i))).toBe(true);
+  });
+});
+
+describe('tapping a square', () => {
+  const soon = DOUBLE_TAP_MS - 100;
+  const later = DOUBLE_TAP_MS + 500;
+
+  it('marks an empty square with one tap, and clears a mark or a penguin', () => {
+    expect(tapSquare(EMPTY, null, 3, 1000)).toEqual({ square: MARK, tap: { cell: 3, at: 1000 }, double: false });
+    expect(tapSquare(MARK, null, 3, 1000).square).toBe(EMPTY);
+    expect(tapSquare(PENGUIN, null, 3, 1000).square).toBe(EMPTY);
+  });
+
+  it('makes a penguin from a fast double tap on an empty square', () => {
+    const first = tapSquare(EMPTY, null, 7, 1000);
+    expect(first.square).toBe(MARK);
+    const second = tapSquare(first.square, first.tap, 7, 1000 + soon);
+    expect(second).toEqual({ square: PENGUIN, tap: null, double: true });
+  });
+
+  it('clears the × when the second tap comes later', () => {
+    const first = tapSquare(EMPTY, null, 7, 1000);
+    const second = tapSquare(first.square, first.tap, 7, 1000 + later);
+    expect(second.square).toBe(EMPTY);
+    expect(second.double).toBe(false);
+    expect(second.tap).toEqual({ cell: 7, at: 1000 + later });
+  });
+
+  it('counts the window from the first tap, and stops at DOUBLE_TAP_MS', () => {
+    const first = tapSquare(EMPTY, null, 7, 1000);
+    expect(tapSquare(MARK, first.tap, 7, 1000 + DOUBLE_TAP_MS - 1).double).toBe(true);
+    expect(tapSquare(MARK, first.tap, 7, 1000 + DOUBLE_TAP_MS).double).toBe(false);
+  });
+
+  it('makes a penguin from a double tap on an old ×', () => {
+    const first = tapSquare(MARK, { cell: 7, at: 0 }, 7, 5000);
+    expect(first.square).toBe(EMPTY);
+    expect(tapSquare(first.square, first.tap, 7, 5000 + soon).square).toBe(PENGUIN);
+  });
+
+  it('starts afresh when the next tap is on a different square', () => {
+    const first = tapSquare(EMPTY, null, 7, 1000);
+    const other = tapSquare(MARK, first.tap, 8, 1000 + soon);
+    expect(other).toEqual({ square: EMPTY, tap: { cell: 8, at: 1000 + soon }, double: false });
+    // Back on the first square: the tap on 8 came between, so it's a single tap again.
+    expect(tapSquare(MARK, other.tap, 7, 1000 + soon + 50).square).toBe(EMPTY);
+  });
+
+  it('takes a penguin off with one tap, and a third quick tap starts afresh', () => {
+    const off = tapSquare(PENGUIN, null, 2, 1000);
+    expect(off.square).toBe(EMPTY);
+    const on = tapSquare(off.square, off.tap, 2, 1000 + soon);
+    expect(on.square).toBe(PENGUIN);
+    expect(tapSquare(on.square, on.tap, 2, 1000 + soon + 50)).toMatchObject({ square: EMPTY, double: false });
+  });
+
+  it('ignores a previous tap from a clock that went backwards', () => {
+    expect(tapSquare(MARK, { cell: 7, at: 2000 }, 7, 1000).double).toBe(false);
   });
 });
 
@@ -178,6 +231,28 @@ describe('lives mode', () => {
     const next = [...before];
     next[answer[1]!] = MARK;
     expect(checkPlacement(p, before, next)).toEqual({ board: next, wrong: [] });
+  });
+
+  it('keeps a right penguin when a single tap would clear it', () => {
+    const placed = emptyBoard(6);
+    placed[answer[0]!] = PENGUIN;
+    const tapped = [...placed];
+    tapped[answer[0]!] = tapSquare(PENGUIN, null, answer[0]!, 1000).square;
+    expect(checkPlacement(p, placed, tapped)).toEqual({ board: placed, wrong: [] });
+  });
+
+  it('charges a double tap on a wrong square once, for the penguin, not the × before it', () => {
+    const start = emptyBoard(6);
+    const first = tapSquare(EMPTY, null, wrongCell, 1000);
+    const afterFirst = [...start];
+    afterFirst[wrongCell] = first.square;
+    const one = checkPlacement(p, start, afterFirst);
+    expect(one.wrong).toEqual([]);
+    const afterSecond = [...one.board];
+    afterSecond[wrongCell] = tapSquare(MARK, first.tap, wrongCell, 1200).square;
+    const two = checkPlacement(p, one.board, afterSecond);
+    expect(two.wrong).toEqual([wrongCell]);
+    expect(two.board[wrongCell]).toBe(MARK);
   });
 
   it('starts with three lives', () => {

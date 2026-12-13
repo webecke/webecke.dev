@@ -18,11 +18,15 @@ It plays with **3 lives** by default: each penguin is checked as it's placed, a 
 one costs a life, and losing all three starts the level over. **Relaxed** mode (picked
 on Floes' page) has no lives and shows rule breaks in red instead.
 
+Floes has **leaderboards** for anyone signed in: fastest on each level, fastest on
+each day's puzzle, and furthest level reached. Only 3-lives rounds without a hint get a
+time on them (Hint warns first); times come from the phone's clock.
+
 ## Run it
 
 ```bash
-npm run dev      # runs the Worker and Vite; open http://localhost:5173
-npm test         # the games' rules and the Worker
+npm run dev      # sets up the local database, runs the Worker and Vite; open http://localhost:5173
+npm test         # the games' rules, the leaderboard API (on real SQLite) and the Worker
 npm run build    # typecheck + build, as CI does
 ```
 
@@ -39,9 +43,13 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/index.ts` | Every game in the app; add new ones here |
 | `src/games/floes/` | Floes' pages, board, penguin art, levels, and what it saves on the phone |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
-| `worker/index.ts` | The Worker: serves the page behind `webeckeApp()`, with security headers |
-| `shared/floes.ts` | Floes' rules, solver, puzzle maker and hints (no React) |
-| `tests/` | Tests for the rules, the levels and the Worker (Vitest) |
+| `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect |
+| `worker/index.ts` | The Worker: `/api/*` to `worker/api.ts`, the page for the rest, with security headers |
+| `worker/api.ts` | Floes' leaderboard API under `/api/floes/` |
+| `shared/floes.ts` | Floes' rules, solver, puzzle maker, hints and lives (no React) |
+| `shared/leaderboard.ts` | Floes' boards: what's a valid round and time, and what counts |
+| `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
+| `tests/` | Tests for the rules, the levels, the API (`d1.ts` is SQLite standing in for D1) and the Worker |
 | `app.json` | The app's name and who can open it |
 | `icon.svg` | The app's icon: browser tab, phone home screen, and "Your apps" |
 
@@ -104,11 +112,16 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 
 - `useUser()` (page) and the `user` that `webeckeApp()` passes (Worker) say who's signed
   in. Never read cookies or the `x-webecke-user` header, and never build a login.
-- Games has no API or database: each game runs in the browser and keeps its progress
-  in the phone's `localStorage` (keys start `games:<game>:v1:`). To share scores or
-  leaderboards, add a D1 database (`DB`, named `webecke-app-games`, schema in
-  `migrations/`) and key rows by `user.id`, never email; see `apps/_template` for the
-  pattern.
+- Each game runs in the browser and keeps its progress in the phone's `localStorage`
+  (keys start `games:<game>:v1:`), so anyone can play without signing in.
+- Floes' leaderboards live in this app's database (`env.DB`, `webecke-app-games`):
+  `floes_progress` (each person's highest level solved) and `floes_times` (each person's
+  best time per round). Rows are keyed by `user.id`, never email, and hold no names:
+  the page looks names up with `usePeople()`. Only signed-in people can read or write
+  them. Signing in shares the phone's progress with the account (`/api/floes/progress`),
+  and a solve made signed out goes up once you sign in.
+- Change the schema only with a new migration file; never edit one that has shipped.
+  The deploy applies new ones before the new code goes live.
 - Changing how Floes makes puzzles (`shared/floes.ts`) or which size a level gets
   (`src/games/floes/levels.ts`) changes every board people have already played. Don't,
   unless the owner asks.

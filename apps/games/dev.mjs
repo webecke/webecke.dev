@@ -1,6 +1,6 @@
-// `npm run dev`: runs the Worker (:8787) and Vite
+// `npm run dev`: sets up the local database, then runs the Worker (:8787) and Vite
 // (:5173, with hot reload) together. Open http://localhost:5173. Ctrl-C stops both.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 
 if (!existsSync('.dev.vars')) {
@@ -8,6 +8,11 @@ if (!existsSync('.dev.vars')) {
   console.log('Made .dev.vars from .dev.vars.example (a fake signed-in user for local dev).');
 }
 mkdirSync('dist', { recursive: true }); // wrangler wants the assets folder to exist
+
+const config = JSON.parse(spawnSync('node', ['-e', 'process.stdout.write(JSON.stringify(require("./app.json")))'], { encoding: 'utf8' }).stdout);
+const db = `webecke-app-${config.slug}`;
+const migrate = spawnSync('npx', ['wrangler', 'd1', 'migrations', 'apply', db, '--local'], { stdio: 'inherit' });
+if (migrate.status !== 0) process.exit(migrate.status ?? 1);
 
 const children = [
   spawn('npx', ['wrangler', 'dev', '--local', '--port', '8787', '--show-interactive-dev-session=false'], { stdio: 'inherit' }),

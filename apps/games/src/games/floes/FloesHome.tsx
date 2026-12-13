@@ -1,25 +1,46 @@
 /** Floes' front page: carry on, today's puzzle, how to play, and every level you've reached. */
 import { Button, Card, CardContent, CardHeader, CardTitle, Container, cn } from '@webecke/ui';
-import { CalendarDays, Check, Play } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { CalendarDays, Check, Play, Trophy } from 'lucide-react';
+import { useUser } from '@webecke/sdk/react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { api } from '../../api';
 import { Link, navigate } from '../../router';
 import { dailyRound, levelRound } from './levels';
 import { Mark, Penguin } from './Penguin';
 import { Scene } from './Scene';
 import { Lives } from './Lives';
-import { clock, loadGame, loadMode, loadProgress, saveMode, type Mode } from './storage';
+import { asSwitch, haptic, hapticsAvailable } from './haptics';
+import { clock, loadGame, loadHaptics, loadMode, loadProgress, mergeSolved, saveHaptics, saveMode, type Mode } from './storage';
 
 export function FloesHome() {
-  const progress = useMemo(loadProgress, []);
+  const [progress, setProgress] = useState(loadProgress);
+  const { user } = useUser();
+
+  // Signed in: share this phone's progress with the account, and pick up any made on
+  // another phone. Only how far you've got; times go up as you solve.
+  useEffect(() => {
+    if (!user) return;
+    api<{ solved: number }>('/api/floes/progress', { method: 'POST', body: JSON.stringify({ solved: loadProgress().level - 1 }) })
+      .then(({ solved }) => setProgress(mergeSolved(solved)))
+      .catch(() => {}); // Offline: this phone's progress is enough for now.
+  }, [user]);
   const daily = dailyRound();
   const dailyBest = progress.best[daily.key];
   const current = levelRound(progress.level);
   const started = loadGame(current.key, current.size)?.board.some(Boolean);
   const [mode, setMode] = useState<Mode>(loadMode);
 
+  const [haptics, setHaptics] = useState(loadHaptics);
+
   function pick(m: Mode) {
     setMode(m);
     saveMode(m);
+  }
+
+  function pickHaptics(on: boolean) {
+    setHaptics(on);
+    saveHaptics(on);
+    if (on) haptic('tick'); // A sample, so you know what it feels like.
   }
 
   return (
@@ -40,6 +61,9 @@ export function FloesHome() {
           Today’s puzzle{dailyBest !== undefined && ` · ${clock(dailyBest)}`}
         </Button>
       </div>
+      <Button variant="secondary" className="w-full" onClick={() => navigate('/floes/leaderboard')}>
+        <Trophy /> Leaderboards
+      </Button>
 
       <div className="flex flex-col gap-2">
         <div className="bg-muted grid grid-cols-2 gap-1 rounded-lg p-1" role="group" aria-label="Mode">
@@ -53,8 +77,21 @@ export function FloesHome() {
         <p className="text-muted-foreground text-center text-sm">
           {mode === 'lives'
             ? 'Every penguin is checked as you place it. A wrong one costs a life; lose all three and the level starts over.'
-            : 'No lives: place penguins anywhere, and rule breaks show in red. Good for learning.'}
+            : 'No lives: place penguins anywhere, and rule breaks show in red. Good for learning; it doesn’t go on the leaderboard.'}
         </p>
+        {hapticsAvailable() && (
+          // A native switch: Safari draws it as one (and it ticks on iPhones); others show a checkbox.
+          <label className="bg-muted flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2">
+            <span className="font-medium">Vibrate as you play</span>
+            <input
+              ref={asSwitch}
+              type="checkbox"
+              checked={haptics}
+              onChange={(e) => pickHaptics(e.target.checked)}
+              className="accent-primary size-6 shrink-0 cursor-pointer"
+            />
+          </label>
+        )}
       </div>
 
       <Card>
@@ -67,8 +104,8 @@ export function FloesHome() {
           </Rule>
           <Rule>Penguins need their space: two can’t touch, not even at the corners.</Rule>
           <Rule>
-            Tap a square once to mark it <Mark className="inline size-5 align-middle" /> (no penguin here), twice for a
-            penguin, and again to clear it. Drag across squares to mark lots at once.
+            Tap a square to mark it <Mark className="inline size-5 align-middle" /> (no penguin here), and tap it again
+            to clear it. Double-tap a square for a penguin. Drag across squares to mark lots at once.
           </Rule>
           <Rule>Stuck? Hint points at a mistake, or at where a penguin goes.</Rule>
         </CardContent>
