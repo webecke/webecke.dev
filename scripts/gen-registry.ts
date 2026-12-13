@@ -13,18 +13,25 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateAppConfig } from '@webecke/sdk/access';
 import type { AppConfig } from '@webecke/sdk';
+import { ICON_FILE } from '@webecke/ui/icons';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const appsDir = join(root, 'apps');
 const out = join(root, 'platform', 'registry.json');
 
+/** An app as the gate and Account see it: its app.json, plus what the build found. */
+export interface RegistryApp extends AppConfig {
+  /** It has an icon.svg; Account shows it on "Your apps" (scripts/app-icons.ts renders it). */
+  icon?: true;
+}
+
 export interface Registry {
-  apps: AppConfig[];
+  apps: RegistryApp[];
 }
 
 export function buildRegistry(dir: string): { registry: Registry; errors: string[] } {
   const errors: string[] = [];
-  const apps: AppConfig[] = [];
+  const apps: RegistryApp[] = [];
   const folders = existsSync(dir)
     ? readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('_') && !d.name.startsWith('.'))
     : [];
@@ -49,6 +56,7 @@ export function buildRegistry(dir: string): { registry: Registry; errors: string
       access: app.access ?? ['family'],
       ...(app.publicPaths ? { publicPaths: app.publicPaths } : {}),
       ...(app.humanCheck ? { humanCheck: app.humanCheck } : {}),
+      ...(existsSync(join(dir, folder, ICON_FILE)) ? { icon: true as const } : {}),
     });
   }
   return { registry: { apps }, errors };

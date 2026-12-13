@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The app's icon: the browser tab, phone home screens and "Your apps" all use it.
+       Replace it with your app's. Fill the whole square (no see-through parts), use
+       shapes only (no <text>), and keep the important part in the middle 80%. -->
+  <rect width="512" height="512" fill="#1b2550"/>
+  <rect x="146" y="116" width="220" height="280" rx="28" fill="#ffffff"/>
+  <rect x="186" y="176" width="140" height="22" rx="11" fill="#2bd4f0"/>
+  <rect x="186" y="236" width="140" height="22" rx="11" fill="#c8cde0"/>
+  <rect x="186" y="296" width="96" height="22" rx="11" fill="#c8cde0"/>
+</svg>

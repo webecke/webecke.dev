@@ -12,12 +12,15 @@
  *   npx tsx scripts/check-apps.ts                       # check (needs no Cloudflare access)
  *   npx tsx scripts/check-apps.ts --plan plan.json      # also write the deploy plan
  *
+ * It also checks each app's icon.svg, if it has one (checkIcons).
+ *
  * Apps never give a database id; scripts/app-databases.ts fills it in at deploy time.
  */
 import { existsSync, lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse, parseTree, printParseErrorCode, type Node, type ParseError } from 'jsonc-parser';
+import { ICON_FILE, checkIcon } from '@webecke/ui/icons';
 import { buildRegistry } from './gen-registry';
 
 export interface AppPlan {
@@ -262,13 +265,34 @@ export function checkApps(appsDir: string): CheckResult {
   return { errors, plan };
 }
 
+/**
+ * Problems with apps' icon.svg files. An icon is optional; one that's there must be
+ * one the renderer draws safely (see checkIcon in @webecke/ui/icons). Its own function
+ * because drawing is async.
+ */
+export async function checkIcons(appsDir: string, slugs: string[]): Promise<string[]> {
+  const errors: string[] = [];
+  for (const slug of slugs) {
+    const file = join(appsDir, slug, ICON_FILE);
+    if (!existsSync(file)) continue;
+    if (!lstatSync(file).isFile()) {
+      errors.push(`apps/${slug}: ${ICON_FILE} must be a file`);
+      continue;
+    }
+    for (const problem of await checkIcon(readFileSync(file))) errors.push(`apps/${slug}: ${ICON_FILE} ${problem}`);
+  }
+  return errors;
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   const arg = (name: string) => {
     const i = process.argv.indexOf(name);
     return i > 0 ? process.argv[i + 1] : undefined;
   };
-  const { errors, plan } = checkApps(join(root, 'apps'));
+  const appsDir = join(root, 'apps');
+  const { errors, plan } = checkApps(appsDir);
+  errors.push(...(await checkIcons(appsDir, plan.map((p) => p.slug))));
   if (errors.length) {
     console.error(errors.map((e) => `✗ ${e}`).join('\n'));
     process.exit(1);

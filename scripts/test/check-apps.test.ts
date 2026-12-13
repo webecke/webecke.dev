@@ -1,8 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkApps } from '../check-apps';
+import { renderAppIcons } from '../app-icons';
+import { checkApps, checkIcons } from '../check-apps';
+import { buildRegistry } from '../gen-registry';
 
 const OTHER_ID = 'eea558a9-bfd6-4eee-82d5-7bfd901bf6ef';
 
@@ -229,5 +231,61 @@ describe('check-apps', () => {
   it('skips _template and other underscore folders', () => {
     const root = makeApps({ slug: '_template', wrangler: '{}' });
     expect(checkApps(root)).toEqual({ errors: [], plan: [] });
+  });
+});
+
+const ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#9f1d2d"/></svg>';
+
+describe('app icons', () => {
+  it('an icon is optional', async () => {
+    const root = makeApps({});
+    expect(await checkIcons(root, ['recipes'])).toEqual([]);
+    expect(buildRegistry(root).registry.apps[0]).not.toHaveProperty('icon');
+  });
+
+  it('accepts a good icon.svg, and the registry notes it', async () => {
+    const root = makeApps({ files: { 'icon.svg': ICON } });
+    expect(await checkIcons(root, ['recipes'])).toEqual([]);
+    expect(buildRegistry(root).registry.apps[0]).toMatchObject({ slug: 'recipes', icon: true });
+  });
+
+  it('refuses an icon.svg the renderer would refuse, naming the app', async () => {
+    const root = makeApps(
+      { files: { 'icon.svg': ICON.replace('</svg>', '<script>alert(1)</script></svg>') } },
+      { slug: 'blog', files: { 'icon.svg': ICON.replace('</svg>', '<image href="https://example.com/x.png"/></svg>') } },
+      { slug: 'chess', files: { 'icon.svg': ICON.replace('0 0 64 64', '0 0 64 32') } },
+    );
+    const errors = (await checkIcons(root, ['blog', 'chess', 'recipes'])).join('\n');
+    expect(errors).toMatch(/apps\/recipes: icon.svg cannot have <script>/);
+    expect(errors).toMatch(/apps\/blog: icon.svg cannot link to "https:\/\/example.com\/x.png"/);
+    expect(errors).toMatch(/apps\/chess: icon.svg must be square/);
+  });
+
+  it('refuses an icon.svg that is a folder', async () => {
+    const root = makeApps({});
+    mkdirSync(join(root, 'recipes', 'icon.svg'));
+    expect(await checkIcons(root, ['recipes'])).toEqual(['apps/recipes: icon.svg must be a file']);
+  });
+
+  it('renders PNGs for Account, only for apps with an icon, replacing old ones', async () => {
+    const root = makeApps({ files: { 'icon.svg': ICON } }, { slug: 'blog' });
+    const out = mkdtempSync(join(tmpdir(), 'app-icons-'));
+    dirs.push(out);
+    writeFileSync(join(out, 'gone.png'), 'old');
+    const { rendered, errors } = await renderAppIcons(root, out);
+    expect(errors).toEqual([]);
+    expect(rendered).toEqual(['recipes']);
+    expect(readdirSync(out)).toEqual(['recipes.png']);
+    expect([...readFileSync(join(out, 'recipes.png')).subarray(1, 4)].map((c) => String.fromCharCode(c)).join('')).toBe('PNG');
+  });
+
+  it("won't render a bad icon for Account", async () => {
+    const root = makeApps({ files: { 'icon.svg': ICON.replace('</svg>', '<text>Hi</text></svg>') } });
+    const out = mkdtempSync(join(tmpdir(), 'app-icons-'));
+    dirs.push(out);
+    const { rendered, errors } = await renderAppIcons(root, out);
+    expect(rendered).toEqual([]);
+    expect(errors.join()).toMatch(/apps\/recipes: icon.svg cannot have <text>/);
+    expect(existsSync(join(out, 'recipes.png'))).toBe(false);
   });
 });

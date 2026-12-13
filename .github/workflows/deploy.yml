@@ -120,6 +120,8 @@ jobs:
       - name: Prepare Account
         run: |
           node "$TSX" scripts/gen-registry.ts
+          # Each app's icon.svg as a PNG for "Your apps" (Account's `npm run icons` does the same).
+          node "$TSX" scripts/app-icons.ts
           node "$TAILWIND" -i platform/account/src/ui/styles.css -o platform/account/public/app.css --minify
           # The shared fonts (Account's `npm run css` does the same).
           rm -rf platform/account/public/fonts

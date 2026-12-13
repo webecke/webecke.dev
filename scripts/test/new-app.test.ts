@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkApps } from '../check-apps';
+import { checkApps, checkIcons } from '../check-apps';
 import { TEMPLATE_DIR, createApp, defaultName, slugProblem } from '../new-app';
 
 const realApps = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'apps');
@@ -33,10 +33,11 @@ function appsDir(): string {
 const json = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 
 describe('new-app', () => {
-  it('makes an app that passes the deploy\'s checks', () => {
+  it('makes an app that passes the deploy\'s checks', async () => {
     const dir = appsDir();
     const app = createApp(dir, 'recipes', 'Family Recipes');
-    expect(json(join(app, 'app.json'))).toEqual({ slug: 'recipes', name: 'Family Recipes' });
+    // /icons/ is public: phones fetch the home-screen icon and manifest without cookies.
+    expect(json(join(app, 'app.json'))).toEqual({ slug: 'recipes', name: 'Family Recipes', publicPaths: ['/icons/'] });
     expect(json(join(app, 'package.json')).name).toBe('@webecke-app/recipes');
     expect(json(join(app, 'package.json')).scripts['db:migrate:local']).toContain('webecke-app-recipes');
     const wrangler = readFileSync(join(app, 'wrangler.jsonc'), 'utf8');
@@ -49,6 +50,8 @@ describe('new-app', () => {
     const { errors, plan } = checkApps(dir);
     expect(errors).toEqual([]);
     expect(plan).toEqual([{ slug: 'recipes', migrate: true, build: true, assets: true }]);
+    expect(existsSync(join(app, 'icon.svg'))).toBe(true);
+    expect(await checkIcons(dir, ['recipes'])).toEqual([]);
   });
 
   it('never copies local secrets, installs, builds or wrangler state', () => {

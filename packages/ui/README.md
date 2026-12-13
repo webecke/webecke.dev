@@ -96,6 +96,32 @@ import { Button, Dialog, dialogCommand } from '@webecke/ui';
 - Invoker commands need a current browser (Safari 26.2, Chrome 135, Firefox 144 or
   later). On older ones the opener does nothing.
 
+## App icons
+
+Each app draws one square `icon.svg` next to its `app.json`. The Vite plugin turns it into
+the browser-tab icon, the iPhone and Android home-screen icons, and the web app manifest,
+and links them from `index.html`:
+
+```ts
+// vite.config.ts (the template already has this)
+import { webeckeIcons } from '@webecke/ui/vite';
+export default defineConfig({ plugins: [react(), tailwindcss(), webeckeIcons()] });
+```
+
+- It writes `dist/icons/` (`icon-32.png`, `icon-180.png`, `icon-192.png`, `icon-512.png`,
+  `manifest.webmanifest`) and serves the same in dev. The app's `app.json` needs
+  `"publicPaths": ["/icons/"]`: phones fetch these without cookies.
+- The manifest takes the app's name from `app.json` and its color from `theme-color` in
+  `index.html`. People can add the app to their home screen; it opens full screen.
+- The icon must fill its square with an opaque background, use shapes only (no
+  `<text>`), stay under 64 KB and link to nothing outside itself. A bad one fails the
+  build and the deploy's checks, saying what to fix.
+- `@webecke/ui/icons` (Node only) holds the rules (`checkIcon`) and the renderer
+  (resvg, as WebAssembly). `scripts/check-apps.ts` and `scripts/app-icons.ts` (Account's
+  "Your apps" icons) use it too.
+- No service worker: phones don't need one to add the app to the home screen, and one
+  that caches pages could show private pages to the next person on a shared phone.
+
 ## Phones first
 
 Sizes are set for phones and for people of every age: 16px text (iOS zooms into smaller

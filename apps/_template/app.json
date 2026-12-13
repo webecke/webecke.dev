@@ -1,1 +1,1 @@
-{ "slug": "template", "name": "Template" }
+{ "slug": "template", "name": "Template", "publicPaths": ["/icons/"] }

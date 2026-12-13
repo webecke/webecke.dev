@@ -12,13 +12,16 @@
     "./fonts.css": {
       "style": "./fonts/fonts.css",
       "default": "./fonts/fonts.css"
-    }
+    },
+    "./vite": "./src/vite.ts",
+    "./icons": "./src/icons.ts"
   },
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@resvg/resvg-wasm": "2.6.2",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "tailwind-merge": "3.7.3"
@@ -36,6 +39,7 @@
     "react-dom": "19.2.9",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
+    "vite": "7.3.8",
     "vitest": "4.1.12"
   }
 }

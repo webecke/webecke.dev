@@ -83,7 +83,8 @@ This code keeps family data private. Write it carefully:
   - No JavaScript goes to browsers. Forms are plain HTML forms.
   - The CSP allows no inline styles or scripts: style with Tailwind classes, never `style=`.
   - `npm run css` rebuilds the stylesheet and copies the shared fonts to `public/fonts/`;
-    `dev` and `deploy` run it for you.
+    `npm run icons` renders apps' icons to `public/app-icons/`. `dev` and `deploy` run
+    both for you.
 - **Known traps:**
   - `wrangler dev` for Account needs `--local-upstream localhost:8790` (the `dev` script
     has it). Otherwise wrangler rewrites `Origin`, and every admin form gets a 403.
@@ -118,6 +119,12 @@ breaks one:
 - **Who can open it:** `access` in `apps/<slug>/app.json`. Leave out the field for
   family-only, give a list of groups, or set `"public"`. One-off people get grants on
   the admin page, not code.
+- **Icon:** `apps/<slug>/icon.svg`, a square that fills itself with an opaque
+  background, shapes only (no `<text>`), under 64 KB, linking to nothing outside itself.
+  It becomes the browser-tab icon, the home-screen icon on phones, and the app's icon
+  on Account's "Your apps". The template's `webeckeIcons()` in `vite.config.ts` does
+  this, and `app.json` keeps `"/icons/"` in `publicPaths` so phones can fetch them.
+  Don't add a service worker unless the owner asks for offline use.
 - **`package.json`.** It must be named `@webecke-app/<slug>`, with no `bin`. A
   `build` script writes `dist/`.
 - **No symlinks or committed `.env`/`.dev.vars` files.**
@@ -190,7 +197,8 @@ every app and for Account. Changing it changes every app on the next deploy.
   - Four of the poses are also animated, in `sherryl/animated/`. The `Sherryl`
     component shows the still to people who reduce motion.
   - "Your apps" shows the person's own goat instead (see below).
-  - The favicon and home-screen icon are the coder goat profile picture.
+  - Account's favicon and home-screen icon are the coder goat profile picture (apps
+    use their own `icon.svg`).
   - Keep him friendly and in character; don't redraw him or generate new pictures of
     him.
 - **Everyone's profile picture is a personality goat** (wizard, gardener, astronaut,

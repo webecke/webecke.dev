@@ -226,7 +226,7 @@ async function home(r: Req): Promise<Response> {
   const apps = deps.registry.apps
     .filter((app) => canAccess(subject, app))
     .sort((a, b) => Number(isPublicApp(a)) - Number(isPublicApp(b)) || appName(a).localeCompare(appName(b)))
-    .map((app) => ({ name: appName(app), url: appUrl(env, app.slug), isPublic: isPublicApp(app) }));
+    .map((app) => ({ name: appName(app), url: appUrl(env, app.slug), isPublic: isPublicApp(app), icon: app.icon ? `/app-icons/${app.slug}.png` : null }));
   const q = new URL(request.url).searchParams;
   const profileSaved = q.get('profile');
   const saved: Saved | null =
