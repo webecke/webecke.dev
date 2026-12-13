@@ -99,7 +99,7 @@ export function AddShow({
   if (importing) return <ImportBackup actions={actions} toast={toast} onDone={() => setImporting(false)} />;
 
   return (
-    <section className="bg-card shadow-card flex flex-col gap-4 rounded-xl border p-4 sm:p-6">
+    <section className="cl-card bg-card shadow-card flex flex-col gap-4 rounded-xl border p-4 sm:p-6">
       <div className="flex flex-col gap-1">
         <h2 className="text-2xl font-bold">{first ? 'Start your first show' : 'Add a show'}</h2>
         <p className="text-muted-foreground">
@@ -219,7 +219,7 @@ function ImportBackup({ actions, toast, onDone }: { actions: Actions; toast: (m:
     }
   }
   return (
-    <section className="bg-card shadow-card flex flex-col gap-4 rounded-xl border p-4 sm:p-6">
+    <section className="cl-card bg-card shadow-card flex flex-col gap-4 rounded-xl border p-4 sm:p-6">
       <div className="flex flex-col gap-1">
         <h2 className="text-2xl font-bold">Bring over a backup</h2>
         <p className="text-muted-foreground">Paste the first Couch Log's shows backup. Each show lands on this couch with its progress and Watch Plan.</p>

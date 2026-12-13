@@ -46,7 +46,7 @@ function Spinner({ text }: { text: string }) {
 function Landing() {
   const { login } = useUser();
   return (
-    <section className="cl-hero bg-card shadow-card relative flex flex-col items-start gap-4 overflow-hidden rounded-xl border p-6 pt-8 sm:p-8 sm:pt-10">
+    <section className="cl-hero cl-card bg-card shadow-card relative flex flex-col items-start gap-4 overflow-hidden rounded-xl border p-6 pt-8 sm:p-8 sm:pt-10">
       <TvLogo className="text-foreground h-14 w-16" />
       <h2 className="text-3xl font-bold text-balance sm:text-4xl">Keep track of every episode, together.</h2>
       <p className="text-muted-foreground max-w-prose text-lg">
