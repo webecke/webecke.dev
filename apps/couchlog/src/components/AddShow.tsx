@@ -1,15 +1,19 @@
 /**
  * Adding a show to the couch: search the shared catalog first (someone may have loaded it
- * already, episode titles and all), and add it to the catalog if it isn't there.
+ * already, episode titles and all). If it isn't there, look it up on TVmaze and add it in
+ * one tap, or type it in.
  */
-import { Alert, Button, Input, Label, Textarea } from '@webecke/ui';
-import { Check, LoaderCircle, Plus, Search } from 'lucide-react';
+import { Alert, AlertDescription, Button, Input, Label, Textarea } from '@webecke/ui';
+import { Check, Globe, LoaderCircle, Plus, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import type { WebShow } from '../../shared/tvmaze';
 import { PALETTE, type ShowSummary } from '../../shared/types';
 import { api } from '../api';
 import type { Actions } from '../lib/useCouchLog';
+import { Poster } from './Poster';
 import { ColorPicker } from './ShowView';
 import { ShowEditor } from './ShowEditor';
+import { WebResults } from './WebResults';
 
 export function AddShow({
   first,
@@ -36,9 +40,12 @@ export function AddShow({
   const [adding, setAdding] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [web, setWeb] = useState<string | null>(null);
+  const [addingWeb, setAddingWeb] = useState<number | null>(null);
 
   useEffect(() => {
     let live = true;
+    setWeb(null);
     setSearching(true);
     const t = setTimeout(() => {
       api<{ shows: ShowSummary[] }>(`/api/shows?q=${encodeURIComponent(q.trim())}`)
@@ -59,6 +66,23 @@ export function AddShow({
     if (ok) {
       toast(`${s.title} added. Happy watching!`);
       onAdded(s.id);
+    }
+  }
+
+  /** A TVmaze show: into the catalog if it isn't there yet, then onto the couch. */
+  async function addWeb(w: WebShow) {
+    setErr(null);
+    setAddingWeb(w.tvmazeId);
+    try {
+      const showId = w.showId ?? (await api<{ show: ShowSummary }>(`/api/web/shows/${w.tvmazeId}`, { method: 'POST' })).show.id;
+      if (await actions.addShow(showId, color)) {
+        toast(`${w.title} added, episode titles and all. Happy watching!`);
+        onAdded(showId);
+      }
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setAddingWeb(null);
     }
   }
 
@@ -94,7 +118,11 @@ export function AddShow({
         <ColorPicker value={color} onChange={setColor} />
       </div>
 
-      {err && <Alert variant="destructive">{err}</Alert>}
+      {err && (
+        <Alert variant="destructive">
+          <AlertDescription>{err}</AlertDescription>
+        </Alert>
+      )}
       <div aria-live="polite" className="flex flex-col gap-2">
         {results === null ? (
           <p className="text-muted-foreground flex items-center gap-2 py-4">
@@ -109,14 +137,12 @@ export function AddShow({
               {results.map((s) => {
                 const here = onCouch.has(s.id);
                 return (
-                  <li key={s.id} className="flex items-center gap-3 rounded-lg border py-2 pr-2 pl-3.5">
+                  <li key={s.id} className="flex items-center gap-3 rounded-lg border p-2">
+                    <Poster poster={s.poster} title={s.title} />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-semibold">
-                        {s.title}
-                        {s.year && <span className="text-muted-foreground font-normal"> ({s.year})</span>}
-                      </p>
+                      <p className="truncate font-semibold">{s.title}</p>
                       <p className="text-muted-foreground text-sm tabular-nums">
-                        {s.seasonCount} season{s.seasonCount === 1 ? '' : 's'} · {s.episodeCount} episodes
+                        {[s.year, `${s.seasonCount} season${s.seasonCount === 1 ? '' : 's'}`, `${s.episodeCount} episodes`].filter(Boolean).join(' · ')}
                       </p>
                     </div>
                     {here ? (
@@ -124,7 +150,7 @@ export function AddShow({
                         <Check className="size-4" /> On this couch
                       </span>
                     ) : (
-                      <Button variant="outline" onClick={() => add(s)} disabled={adding !== null} aria-label={`Add ${s.title}`}>
+                      <Button variant="outline" onClick={() => add(s)} disabled={adding !== null} aria-label={`Add ${s.title}${s.year ? ` (${s.year})` : ''}`}>
                         {adding === s.id ? <LoaderCircle className="animate-spin" /> : <Plus />} Add
                       </Button>
                     )}
@@ -137,11 +163,23 @@ export function AddShow({
         {searching && results !== null && <span className="sr-only">Searching…</span>}
       </div>
 
+      {q.trim() &&
+        (web === null ? (
+          <Button variant="secondary" className="self-start" onClick={() => setWeb(q.trim())}>
+            <Globe /> Look up “{q.trim()}” online
+          </Button>
+        ) : (
+          <div className="flex flex-col gap-2 border-t pt-4">
+            <p className="font-semibold">On TVmaze</p>
+            <WebResults query={web} action="Add" busy={addingWeb} onPick={addWeb} done={(s) => (s.showId && onCouch.has(s.showId) ? 'On this couch' : null)} />
+          </div>
+        ))}
+
       <div className="flex flex-col gap-2 border-t pt-4">
         <p className="text-muted-foreground">Can't find it?</p>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={() => setCreating(true)}>
-            <Plus /> Add a new show to the catalog
+          <Button variant="outline" onClick={() => setCreating(true)}>
+            <Plus /> Type in a show by hand
           </Button>
           {onCancel && (
             <Button variant="outline" onClick={onCancel}>
@@ -187,7 +225,11 @@ function ImportBackup({ actions, toast, onDone }: { actions: Actions; toast: (m:
         <p className="text-muted-foreground">Paste the first Couch Log's shows backup. Each show lands on this couch with its progress and Watch Plan.</p>
       </div>
       <Textarea aria-label="Backup" rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder='{ "gilmore-girls": { "title": "Gilmore Girls", … } }' className="font-mono" />
-      {err && <Alert variant="destructive">{err}</Alert>}
+      {err && (
+        <Alert variant="destructive">
+          <AlertDescription>{err}</AlertDescription>
+        </Alert>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button onClick={go} disabled={busy || !text.trim()}>
           {busy && <LoaderCircle className="animate-spin" />} Bring it over

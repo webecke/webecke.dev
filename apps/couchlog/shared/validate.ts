@@ -2,6 +2,7 @@
  * Checks for what people send. The page uses them to show mistakes early; the Worker
  * uses the same ones so nothing bad is stored.
  */
+import { POSTER_PATH } from './tvmaze';
 import { COLORS, LIMITS, type Plan, type Season } from './types';
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -42,6 +43,8 @@ export interface ShowInput {
   title: string;
   year: number | null;
   seasons: Season[];
+  /** A TVmaze poster path; left out when changing a show means "keep the one it has". */
+  poster?: string | null;
 }
 
 export function validateShow(raw: unknown): Result<ShowInput> {
@@ -70,7 +73,13 @@ export function validateShow(raw: unknown): Result<ShowInput> {
     if (typeof s.label === 'string' && clean(s.label)) season.label = clean(s.label).slice(0, LIMITS.seasonLabel);
     seasons.push(season);
   }
-  return { ok: true, value: { title, year, seasons } };
+  const value: ShowInput = { title, year, seasons };
+  if (raw.poster === null) value.poster = null;
+  else if (raw.poster !== undefined) {
+    if (typeof raw.poster !== 'string' || !POSTER_PATH.test(raw.poster)) return fail("That poster isn't one of TVmaze's.");
+    value.poster = raw.poster;
+  }
+  return { ok: true, value };
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

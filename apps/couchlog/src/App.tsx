@@ -7,7 +7,7 @@
  */
 import type { WebeckeUser } from '@webecke/sdk';
 import { useUser } from '@webecke/sdk/react';
-import { Alert, Button, Container } from '@webecke/ui';
+import { Alert, AlertDescription, Button, Container } from '@webecke/ui';
 import { LoaderCircle, LogIn } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import appJson from '../app.json';
@@ -101,7 +101,12 @@ function CouchLog({ user }: { user: WebeckeUser }) {
   useShowColor(view.kind === 'show' && cs ? cs.color : null);
   const onCouch = useMemo(() => new Set(couch?.shows.map((s) => s.show.id) ?? []), [couch]);
 
-  if (fatal) return <Alert variant="destructive">{fatal}</Alert>;
+  if (fatal)
+    return (
+      <Alert variant="destructive">
+        <AlertDescription>{fatal}</AlertDescription>
+      </Alert>
+    );
   if (!couches || !couch) return <Spinner text="Finding your couch…" />;
 
   const isOwner = couch.role === 'owner';

@@ -1,0 +1,264 @@
+{
+ "id": 396,
+ "url": "https://www.tvmaze.com/shows/396/gravity-falls",
+ "name": "Gravity Falls",
+ "premiered": "2012-06-15",
+ "network": {
+  "name": "Disney XD"
+ },
+ "webChannel": null,
+ "image": {
+  "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/2/6140.jpg",
+  "original": "https://static.tvmaze.com/uploads/images/original_untouched/2/6140.jpg"
+ },
+ "_embedded": {
+  "episodes": [
+   {
+    "name": "Tourist Trapped",
+    "season": 1,
+    "number": 1,
+    "type": "regular"
+   },
+   {
+    "name": "The Legend of the Gobblewonker",
+    "season": 1,
+    "number": 2,
+    "type": "regular"
+   },
+   {
+    "name": "Headhunters",
+    "season": 1,
+    "number": 3,
+    "type": "regular"
+   },
+   {
+    "name": "Dipper's Guide to the Unexplained: Candy Monster",
+    "season": 1,
+    "number": null,
+    "type": "insignificant_special"
+   },
+   {
+    "name": "The Hand That Rocks the Mabel",
+    "season": 1,
+    "number": 4,
+    "type": "regular"
+   },
+   {
+    "name": "The Inconveniencing",
+    "season": 1,
+    "number": 5,
+    "type": "regular"
+   },
+   {
+    "name": "Dipper vs. Manliness",
+    "season": 1,
+    "number": 6,
+    "type": "regular"
+   },
+   {
+    "name": "Double Dipper",
+    "season": 1,
+    "number": 7,
+    "type": "regular"
+   },
+   {
+    "name": "Irrational Treasure",
+    "season": 1,
+    "number": 8,
+    "type": "regular"
+   },
+   {
+    "name": "The Time Traveler's Pig",
+    "season": 1,
+    "number": 9,
+    "type": "regular"
+   },
+   {
+    "name": "Fight Fighters",
+    "season": 1,
+    "number": 10,
+    "type": "regular"
+   },
+   {
+    "name": "Little Dipper",
+    "season": 1,
+    "number": 11,
+    "type": "regular"
+   },
+   {
+    "name": "Summerween",
+    "season": 1,
+    "number": 12,
+    "type": "regular"
+   },
+   {
+    "name": "Boss Mabel",
+    "season": 1,
+    "number": 13,
+    "type": "regular"
+   },
+   {
+    "name": "Bottomless Pit!",
+    "season": 1,
+    "number": 14,
+    "type": "regular"
+   },
+   {
+    "name": "The Deep End",
+    "season": 1,
+    "number": 15,
+    "type": "regular"
+   },
+   {
+    "name": "Carpet Diem",
+    "season": 1,
+    "number": 16,
+    "type": "regular"
+   },
+   {
+    "name": "Boyz Crazy",
+    "season": 1,
+    "number": 17,
+    "type": "regular"
+   },
+   {
+    "name": "Land Before Swine",
+    "season": 1,
+    "number": 18,
+    "type": "regular"
+   },
+   {
+    "name": "Dreamscaperers",
+    "season": 1,
+    "number": 19,
+    "type": "regular"
+   },
+   {
+    "name": "Gideon Rises",
+    "season": 1,
+    "number": 20,
+    "type": "regular"
+   },
+   {
+    "name": "Scary-Oke",
+    "season": 2,
+    "number": 1,
+    "type": "regular"
+   },
+   {
+    "name": "Into the Bunker",
+    "season": 2,
+    "number": 2,
+    "type": "regular"
+   },
+   {
+    "name": "The Golf War",
+    "season": 2,
+    "number": 3,
+    "type": "regular"
+   },
+   {
+    "name": "Sock Opera",
+    "season": 2,
+    "number": 4,
+    "type": "regular"
+   },
+   {
+    "name": "Soos and the Real Girl",
+    "season": 2,
+    "number": 5,
+    "type": "regular"
+   },
+   {
+    "name": "Little Gift Shop of Horrors",
+    "season": 2,
+    "number": 6,
+    "type": "regular"
+   },
+   {
+    "name": "Society of the Blind Eye",
+    "season": 2,
+    "number": 7,
+    "type": "regular"
+   },
+   {
+    "name": "Blendin's Game",
+    "season": 2,
+    "number": 8,
+    "type": "regular"
+   },
+   {
+    "name": "The Love God",
+    "season": 2,
+    "number": 9,
+    "type": "regular"
+   },
+   {
+    "name": "Northwest Mansion Noir",
+    "season": 2,
+    "number": 10,
+    "type": "regular"
+   },
+   {
+    "name": "Not What He Seems",
+    "season": 2,
+    "number": 11,
+    "type": "regular"
+   },
+   {
+    "name": "A Tale of Two Stans",
+    "season": 2,
+    "number": 12,
+    "type": "regular"
+   },
+   {
+    "name": "Dungeons, Dungeons, & More Dungeons",
+    "season": 2,
+    "number": 13,
+    "type": "regular"
+   },
+   {
+    "name": "The Stanchurian Candidate",
+    "season": 2,
+    "number": 14,
+    "type": "regular"
+   },
+   {
+    "name": "The Last Mabelcorn",
+    "season": 2,
+    "number": 15,
+    "type": "regular"
+   },
+   {
+    "name": "Roadside Attraction",
+    "season": 2,
+    "number": 16,
+    "type": "regular"
+   },
+   {
+    "name": "Dipper and Mabel vs. the Future",
+    "season": 2,
+    "number": 17,
+    "type": "regular"
+   },
+   {
+    "name": "Weirdmageddon (1)",
+    "season": 2,
+    "number": 18,
+    "type": "regular"
+   },
+   {
+    "name": "Weirdmageddon (2): Escape from Reality",
+    "season": 2,
+    "number": 19,
+    "type": "regular"
+   },
+   {
+    "name": "Weirdmageddon (3): Take Back the Falls",
+    "season": 2,
+    "number": 20,
+    "type": "regular"
+   }
+  ]
+ }
+}

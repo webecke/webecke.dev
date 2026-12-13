@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { code, epTitle, seasonLabel, stats, watchedSet, type Ep, type Stats } from '../../shared/progress';
 import { PALETTE, type CouchShow } from '../../shared/types';
 import { PlanCard } from './PlanCard';
+import { Poster } from './Poster';
 import { TapAgain } from './TapAgain';
 
 export interface ShowViewProps {
@@ -61,7 +62,8 @@ export function ShowView(p: ShowViewProps) {
       <section aria-label={`${show.title} progress`} className="cl-hero bg-card shadow-card relative grid gap-4 overflow-hidden rounded-xl border p-4 pt-6 sm:grid-cols-[auto_1fr] sm:gap-x-6 sm:p-6 sm:pt-7">
         <div className="flex items-center gap-4 sm:contents">
           <Ring st={st} />
-          <div className="min-w-0 self-center">
+          <div className="flex min-w-0 flex-1 items-start gap-3 self-center sm:gap-5">
+          <div className="min-w-0 flex-1">
             {p.isCurrent && (
               <p className="text-show mb-1 flex items-center gap-1 text-xs font-bold tracking-wider uppercase">
                 <Play className="size-3 fill-current" aria-hidden /> Now watching
@@ -72,6 +74,8 @@ export function ShowView(p: ShowViewProps) {
               {st.watched} of {st.total} episodes · {st.done} of {show.seasons.length} seasons done
               {left && st.watched ? ` · ${left} to go` : ''}
             </p>
+          </div>
+          <Poster poster={show.poster} title={show.title} size="lg" />
           </div>
         </div>
 

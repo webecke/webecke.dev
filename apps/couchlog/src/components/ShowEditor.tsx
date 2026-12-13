@@ -1,15 +1,20 @@
 /**
  * Adds a show to the shared catalog, or changes one you added. Episode counts are enough;
- * titles and special names are optional and can be added later.
+ * titles and special names are optional and can be added later, or filled in from TVmaze.
  */
-import { Alert, Button, Input, Label, Textarea } from '@webecke/ui';
-import { ChevronRight, LoaderCircle } from 'lucide-react';
+import { Alert, AlertDescription, Button, Input, Label, Textarea } from '@webecke/ui';
+import { ChevronRight, Globe, LoaderCircle } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { fillSeasons, type WebShow } from '../../shared/tvmaze';
 import { LIMITS, type Season, type Show, type ShowSummary } from '../../shared/types';
-import { validateShow } from '../../shared/validate';
+import { validateShow, type ShowInput } from '../../shared/validate';
 import { api, ApiError } from '../api';
+import { Poster } from './Poster';
+import { WebResults } from './WebResults';
 
 interface Draft {
+  /** TVmaze poster path, from the show or from Fill from TVmaze. */
+  poster: string | null;
   title: string;
   year: string;
   counts: string;
@@ -17,9 +22,10 @@ interface Draft {
   titles: string[];
 }
 
-function fromShow(show?: Show | null, title = ''): Draft {
-  if (!show) return { title, year: '', counts: '', labels: [], titles: [] };
+function fromShow(show?: Pick<Show, 'title' | 'year' | 'seasons' | 'poster'> | null, title = ''): Draft {
+  if (!show) return { poster: null, title, year: '', counts: '', labels: [], titles: [] };
   return {
+    poster: show.poster,
     title: show.title,
     year: show.year ? String(show.year) : '',
     counts: show.seasons.map((s) => s.episodes.length).join(', '),
@@ -63,14 +69,49 @@ export function ShowEditor({
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [existing, setExisting] = useState<ShowSummary | null>(null);
+  const [lookup, setLookup] = useState<string | null>(null);
+  const [filling, setFilling] = useState<number | null>(null);
+  const [filled, setFilled] = useState<string | null>(null);
   const counts = parseCounts(d.counts);
+
+  function startLookup() {
+    setErr(null);
+    setFilled(null);
+    if (!d.title.trim()) return setErr("Type the show's name first, then look it up.");
+    setLookup(d.title.trim());
+  }
+
+  /** TVmaze's episode titles into the form. Nothing is saved until Save. */
+  async function fill(w: WebShow) {
+    setErr(null);
+    setFilling(w.tvmazeId);
+    try {
+      const web = (await api<{ show: ShowInput }>(`/api/web/shows/${w.tvmazeId}`)).show;
+      const { seasons, reshaped } = fillSeasons(counts ? toSeasons(d, counts) : [], web.seasons);
+      setD(fromShow({ title: d.title.trim() || web.title, year: d.year ? Number(d.year) : web.year, seasons, poster: web.poster ?? d.poster }));
+      setDetails(true);
+      setLookup(null);
+      const shape = `${seasons.length} season${seasons.length === 1 ? '' : 's'} (${seasons.map((s) => s.episodes.length).join(', ')} episodes)`;
+      setFilled(
+        reshaped && show
+          ? `TVmaze lists ${shape}, so the seasons now match it. If a couch has marked episodes of this show, check them after you save.`
+          : reshaped
+            ? `Filled in ${shape} from TVmaze. Check it over, then add the show.`
+            : `Filled in the episode titles from TVmaze. ${show ? 'Save to keep them.' : 'Check them over, then add the show.'}`,
+      );
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setFilling(null);
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setErr(null);
     setExisting(null);
     if (!counts) return setErr('List episodes per season as whole numbers, like 10, 12, 8.');
-    const body = { title: d.title, year: d.year.trim() || null, seasons: toSeasons(d, counts) };
+    const body = { title: d.title, year: d.year.trim() || null, seasons: toSeasons(d, counts), poster: d.poster };
     const checked = validateShow(body);
     if (!checked.ok) return setErr(checked.error);
     setSaving(true);
@@ -92,7 +133,7 @@ export function ShowEditor({
         <p className="text-muted-foreground">
           {show
             ? 'Changes here reach every couch watching this show.'
-            : 'Once it\'s in, anyone on Couch Log can add it to their couch. Wikipedia\'s episode list for the show has the counts.'}
+            : 'Once it\'s in, anyone on Couch Log can add it to their couch. Fill from TVmaze gets the seasons and titles for you.'}
         </p>
       </div>
       <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
@@ -104,6 +145,31 @@ export function ShowEditor({
           <Label htmlFor="s-year">First aired</Label>
           <Input id="s-year" value={d.year} inputMode="numeric" maxLength={4} placeholder="2009" autoComplete="off" onChange={(e) => setD({ ...d, year: e.target.value.replace(/\D/g, '') })} />
         </div>
+      </div>
+      <div className="flex flex-col gap-2">
+        {lookup === null ? (
+          <div className="flex items-center gap-3">
+            {d.poster && <Poster poster={d.poster} title={d.title} />}
+            <Button type="button" variant="secondary" onClick={startLookup}>
+              <Globe /> Fill from TVmaze
+            </Button>
+          </div>
+        ) : (
+          <div className="bg-muted flex flex-col gap-2 rounded-lg p-3">
+            <div className="flex items-center justify-between gap-2">
+              <b>Which one?</b>
+              <Button type="button" variant="ghost" onClick={() => setLookup(null)}>
+                Cancel
+              </Button>
+            </div>
+            <WebResults query={lookup} action="Use" busy={filling} onPick={fill} />
+          </div>
+        )}
+        {filled && (
+          <Alert>
+            <AlertDescription>{filled}</AlertDescription>
+          </Alert>
+        )}
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="s-eps">Episodes per season</Label>
