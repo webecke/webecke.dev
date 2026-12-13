@@ -1,0 +1,134 @@
+# Games (games.webecke.dev)
+
+Instructions for coding agents working on this app. Claude Code reads them through
+`CLAUDE.md`. The repo-wide rules in [/AGENTS.md](../../AGENTS.md) apply too; this file
+covers what you need day to day.
+
+This app runs at `https://games.webecke.dev`, behind the webecke.dev gate: little games
+for phones, with no ads. It's public (`"access": "public"` in `app.json`): anyone can
+play without signing in. People who are signed in see their picture and Sign out in the
+header; the app never builds a login.
+
+The first game is **Floes**, a logic puzzle: put one penguin in every row, column and
+color of ice, with no two penguins touching. Boards come from a seed (`level:12`,
+`daily:2026-12-13`), so everyone gets the same board for a level or a day, and each
+has exactly one answer.
+
+It plays with **3 lives** by default: each penguin is checked as it's placed, a wrong
+one costs a life, and losing all three starts the level over. **Relaxed** mode (picked
+on Floes' page) has no lives and shows rule breaks in red instead.
+
+## Run it
+
+```bash
+npm run dev      # runs the Worker and Vite; open http://localhost:5173
+npm test         # the games' rules and the Worker
+npm run build    # typecheck + build, as CI does
+```
+
+You're signed in locally as the fake user in `.dev.vars` (made from `.dev.vars.example`
+on first run). Set it to `anonymous` to see the app signed out.
+
+## Where things go
+
+| Path | What |
+| --- | --- |
+| `src/App.tsx` | The pages: which path shows what |
+| `src/router.tsx` | A tiny router: `usePath()`, `navigate()`, `Link` |
+| `src/Hub.tsx` | The front page: the list of games |
+| `src/games/index.ts` | Every game in the app; add new ones here |
+| `src/games/floes/` | Floes' pages, board, penguin art, levels, and what it saves on the phone |
+| `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
+| `worker/index.ts` | The Worker: serves the page behind `webeckeApp()`, with security headers |
+| `shared/floes.ts` | Floes' rules, solver, puzzle maker and hints (no React) |
+| `tests/` | Tests for the rules, the levels and the Worker (Vitest) |
+| `app.json` | The app's name and who can open it |
+| `icon.svg` | The app's icon: browser tab, phone home screen, and "Your apps" |
+
+## Phones first
+
+Most people will open this on a phone. Build every screen for a phone first, then let it
+widen. Check it at 375px wide before calling anything done.
+
+- One column on phones. Use `sm:` and up to add columns or put things side by side.
+- Things people tap are at least 44px: the shared `Button` and `Input` already are.
+- Fields keep 16px text (`text-base`); anything smaller makes iOS zoom in.
+- Nothing that only works on hover. No tiny icon buttons without an `aria-label`.
+- Wide tables scroll sideways inside `Table`; don't let the page scroll sideways.
+- Use the phone's own pickers: `type="date"`, `inputMode`, `NativeSelect`.
+- Keep content clear of the notch and home bar: the template's header and page already
+  pad with `env(safe-area-inset-*)`.
+- Show that something is happening while it saves or loads.
+
+## Look and feel
+
+The shared look (`@webecke/ui`, in `packages/ui`) sets fonts, sizes, corners and spacing
+for every app, and updates every app when it changes. Use its components
+(`Button`, `Card`, `Input`, `Label`, `Alert`, `Badge`, `Avatar`, `Table`, `Container`,
+`Dialog` for modals…)
+and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.com into
+`src/components/`, in the same style.
+
+**Colors are this app's choice.** Set them in `src/styles.css`:
+
+```css
+:root {
+  --brand: #9f1d2d;        /* header, main buttons: white text must read on it */
+  --brand-accent: #f5b700; /* one bright highlight: dark text must read on it */
+}
+```
+
+Dark mode works itself out from these. Set `theme-color` in `index.html` to the brand
+color too. Use the color tokens (`bg-primary`, `text-muted-foreground`, `bg-highlight`,
+`border-border`…), not raw colors, so dark mode keeps working.
+
+**The icon is this app's too.** Replace `icon.svg` with the app's own:
+
+- A square `viewBox` (e.g. `0 0 512 512`) that starts with a full-size `<rect>` in an
+  opaque color: phones show see-through parts as black.
+- Shapes only, no `<text>` (there are no fonts when it's drawn); turn words into paths.
+- Keep the important part in the middle 80%; Android crops icons to circles and squircles.
+- Under 64 KB, nothing linked from outside the file.
+
+`npm run build` makes the tab icon, the home-screen icons and the manifest from it, so
+people can add the app to their phone's home screen; a bad icon fails the build with
+what to fix. Keep `"/icons/"` in `publicPaths` in `app.json`: phones fetch these without
+signing in. Don't add a service worker; the app doesn't need one to go on the home
+screen, and one that caches pages could show someone else's on a shared phone.
+
+Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
+`@webecke/ui` if the app wants something playful. People's profile pictures come as
+`user.picture`; show them with `Avatar`.
+
+## Sign-in and data
+
+- `useUser()` (page) and the `user` that `webeckeApp()` passes (Worker) say who's signed
+  in. Never read cookies or the `x-webecke-user` header, and never build a login.
+- Games has no API or database: each game runs in the browser and keeps its progress
+  in the phone's `localStorage` (keys start `games:<game>:v1:`). To share scores or
+  leaderboards, add a D1 database (`DB`, named `webecke-app-games`, schema in
+  `migrations/`) and key rows by `user.id`, never email; see `apps/_template` for the
+  pattern.
+- Changing how Floes makes puzzles (`shared/floes.ts`) or which size a level gets
+  (`src/games/floes/levels.ts`) changes every board people have already played. Don't,
+  unless the owner asks.
+- A public form that takes writes from people who aren't signed in needs the spam
+  check: list its paths in `humanCheck` in `app.json` and use `useHumanCheck()`
+  (see `packages/sdk/README.md`).
+
+## Adding a game
+
+1. Make `src/games/<slug>/` with its pages, and its rules in `shared/<slug>.ts` with
+   tests in `tests/`.
+2. Add it to `GAMES` in `src/games/index.ts` (name, one-line tagline, a small icon).
+3. Add its paths in `Page` in `src/App.tsx`, under `/<slug>`.
+4. Check it at 375px wide, light and dark, before calling it done.
+
+## Don't
+
+- Don't change `wrangler.jsonc` beyond what CI allows (`scripts/check-apps.ts`): no
+  routes, domains, other apps' databases, or `WEBECKE_*` settings.
+- Don't commit `.dev.vars` or anything secret, or real people's details. Use
+  `example.com` addresses in tests.
+- Don't change anything outside this folder without the owner's OK.
+- Don't deploy. Merging to `main` deploys every app.
