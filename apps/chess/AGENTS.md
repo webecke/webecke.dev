@@ -17,7 +17,14 @@ move belongs to a real player. The app never builds a login.
   the game is on (apps can't use WebSockets or Durable Objects), and the lobby every 5.
 - **Rules live in the Worker.** `worker/api.ts` replays every move with `chess.js`, so
   the page can't cheat; it ends games on checkmate, stalemate, repetition, the
-  fifty-move rule, too few pieces, or resignation. There are no clocks or draw offers yet.
+  fifty-move rule, too few pieces, resignation, or running out of time. There are no draw
+  offers yet.
+- **Clocks** are optional: the starter picks a time per player (and seconds added per
+  move) or no clock. No clock runs before white's first move; after that each move stops
+  the mover's clock and starts the other's. The database keeps each side's time left as
+  of `clock_since`; nothing runs in the background, so the Worker ends a game on time the
+  next time anyone loads it or the lobby (the page counts down and asks as soon as a
+  clock hits zero). Out of time is a loss, or a draw if the other side has only a king.
 - **One write = one conditional `UPDATE`** (D1 has no transactions): a move lands only if
   the game is still at the `ply` the player saw, and only one person can join.
 - **Privacy:** the app is public, so it stores and shows only first names and goat

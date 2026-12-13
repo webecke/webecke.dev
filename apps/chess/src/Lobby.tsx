@@ -3,10 +3,10 @@
  * watch one being played. Anyone can look; starting and joining need a sign-in.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Alert, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, cn } from '@webecke/ui';
+import { Alert, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Label, NativeSelect, cn } from '@webecke/ui';
 import { Eye, LoaderCircle, LogIn, Swords } from 'lucide-react';
 import { useState } from 'react';
-import type { Color, Game, Lobby as LobbyData } from '../shared/games';
+import { TIME_CONTROLS, timeControlLabel, type Color, type Game, type Lobby as LobbyData } from '../shared/games';
 import { api, postJson } from './api';
 import { ago, linkTo, navigate, usePoll } from './hooks';
 
@@ -16,12 +16,16 @@ const PICKS: { value: Pick; label: string }[] = [
   { value: 'random', label: 'Random' },
   { value: 'b', label: 'Black' },
 ];
+/** The time picker's value: an index into TIME_CONTROLS, or 'none'. */
+const NO_CLOCK = 'none';
+const DEFAULT_TIME = String(TIME_CONTROLS.findIndex((t) => t.minutes === 10 && !t.increment));
 
 export function Lobby() {
   const { user, loading: userLoading, login } = useUser();
   const [lobby, setLobby] = useState<LobbyData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pick, setPick] = useState<Pick>('random');
+  const [time, setTime] = useState(DEFAULT_TIME);
   const [busy, setBusy] = useState<string | null>(null);
 
   usePoll(
@@ -40,7 +44,8 @@ export function Lobby() {
     setBusy('start');
     setError(null);
     try {
-      const { game } = await postJson<{ game: Game }>('/api/games', { color: pick });
+      const control = time === NO_CLOCK ? null : TIME_CONTROLS[Number(time)]!;
+      const { game } = await postJson<{ game: Game }>('/api/games', { color: pick, minutes: control?.minutes, increment: control?.increment });
       navigate(`/g/${game.id}`);
     } catch (e) {
       setError((e as Error).message);
@@ -78,6 +83,17 @@ export function Lobby() {
                     {p.label}
                   </Button>
                 ))}
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="time">Time for each player</Label>
+                <NativeSelect id="time" className="w-full" value={time} onChange={(e) => setTime(e.target.value)}>
+                  {TIME_CONTROLS.map((t, i) => (
+                    <option key={t.label} value={String(i)}>
+                      {t.label}
+                    </option>
+                  ))}
+                  <option value={NO_CLOCK}>No clock</option>
+                </NativeSelect>
               </div>
               <Button size="lg" onClick={start} disabled={busy !== null}>
                 {busy === 'start' ? <LoaderCircle className="animate-spin" /> : <Swords />} Start game
@@ -119,7 +135,7 @@ export function Lobby() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold">{(g.white ?? g.black)?.name} wants a game</p>
                       <p className="text-muted-foreground text-sm">
-                        You’d play {g.white ? 'black' : 'white'} · {ago(g.createdAt)}
+                        You’d play {g.white ? 'black' : 'white'} · {timeControlLabel(g.clock)} · {ago(g.createdAt)}
                       </p>
                     </div>
                     <Button onClick={() => (user ? join(g.id) : login())} disabled={busy !== null}>
@@ -173,7 +189,7 @@ function GameRow({ game, children }: { game: Game; children: React.ReactNode }) 
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{game.status === 'waiting' ? 'Your open game' : names}</p>
           <p className="text-muted-foreground text-sm">
-            {game.status === 'waiting' ? `Started ${ago(game.createdAt)}` : `Move ${Math.floor(game.ply / 2) + 1} · ${ago(game.updatedAt)}`}
+            {game.status === 'waiting' ? `Started ${ago(game.createdAt)}` : `Move ${Math.floor(game.ply / 2) + 1} · ${ago(game.updatedAt)}`} · {timeControlLabel(game.clock)}
           </p>
         </div>
         {children}

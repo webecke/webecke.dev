@@ -218,3 +218,100 @@ describe('playing', () => {
     expect(((await call('/api/games', JO)).body as Lobby).live).toEqual([]);
   });
 });
+
+describe('clocks', () => {
+  /** Sam (white) and Alex (black), 5 minutes each plus 2 seconds a move. */
+  async function startTimed(): Promise<Game> {
+    const made = await post('/api/games', SAM, { color: 'w', minutes: 5, increment: 2 });
+    expect(made.status).toBe(201);
+    return (await post(`/api/games/${made.body.game.id}/join`, ALEX)).body.game;
+  }
+  /** Pretend the clock that's running started `ms` ago. */
+  const backdate = (id: string, ms: number) =>
+    db.raw.exec(`update games set clock_since = '${new Date(Date.now() - ms).toISOString()}' where id = '${id}'`);
+  const get = async (id: string, user = NOBODY) => (await call(`/api/games/${id}`, user)).body.game as Game;
+
+  it('has no clock unless one is picked', async () => {
+    const game = await startGame();
+    expect(game.clock).toBeNull();
+    expect((await play(game, ['e2e4'])).clock).toBeNull();
+  });
+
+  it('refuses a bad time control', async () => {
+    for (const body of [{ minutes: 0 }, { minutes: 181 }, { minutes: 2.5 }, { minutes: '5' }, { minutes: 5, increment: -1 }, { minutes: 5, increment: 61 }])
+      expect((await post('/api/games', SAM, { color: 'w', ...body })).status, JSON.stringify(body)).toBe(400);
+  });
+
+  it('starts no clock until white’s first move, then runs black’s', async () => {
+    const game = await startTimed();
+    expect(game.clock).toEqual({ minutes: 5, increment: 2, white: 300_000, black: 300_000, running: null });
+    const moved = await play(game, ['e2e4']);
+    expect(moved.clock).toMatchObject({ white: 300_000, running: 'b' });
+    backdate(game.id, 10_000);
+    const watched = await get(game.id);
+    expect(watched.clock!.black).toBeGreaterThan(289_000);
+    expect(watched.clock!.black).toBeLessThanOrEqual(290_000);
+    expect(watched.clock!.white).toBe(300_000);
+  });
+
+  it('stops the mover’s clock on a move, adds the increment, and starts the other one', async () => {
+    const game = await play(await startTimed(), ['e2e4']);
+    backdate(game.id, 30_000);
+    const res = await post(`/api/games/${game.id}/move`, ALEX, { move: 'e7e5', ply: 1 });
+    expect(res.status).toBe(200);
+    const clock = res.body.game.clock;
+    expect(clock.running).toBe('w');
+    expect(clock.black).toBeGreaterThan(271_000);
+    expect(clock.black).toBeLessThanOrEqual(272_000);
+    // Black's clock is stopped now: time passing doesn't change it.
+    backdate(game.id, 60_000);
+    const later = await get(game.id);
+    expect(later.clock!.black).toBe(clock.black);
+    expect(later.clock!.white).toBeLessThanOrEqual(240_000);
+  });
+
+  it('ends the game when the clock runs out, and refuses moves after', async () => {
+    const game = await play(await startTimed(), ['e2e4']);
+    backdate(game.id, 301_000);
+    const ended = await get(game.id);
+    expect(ended).toMatchObject({ status: 'finished', result: '1-0', reason: 'time' });
+    expect(ended.clock).toMatchObject({ black: 0, white: 300_000, running: null });
+    const res = await post(`/api/games/${game.id}/move`, ALEX, { move: 'e7e5', ply: 1 });
+    expect(res.status).toBe(409);
+  });
+
+  it('refuses a move made after the time ran out, even before anyone looked', async () => {
+    const game = await play(await startTimed(), ['e2e4']);
+    backdate(game.id, 301_000);
+    const res = await post(`/api/games/${game.id}/move`, ALEX, { move: 'e7e5', ply: 1 });
+    expect(res.status).toBe(409);
+    expect(res.body.game).toMatchObject({ status: 'finished', result: '1-0', reason: 'time', ply: 1 });
+  });
+
+  it('calls it a draw on time if the other side has only a king', async () => {
+    const game = await play(await startTimed(), ['e2e4']);
+    db.raw.exec(`update games set fen = '4k3/8/8/8/8/8/8/4K2q b - - 0 40' where id = '${game.id}'`);
+    backdate(game.id, 301_000);
+    expect(await get(game.id)).toMatchObject({ status: 'finished', result: '1/2-1/2' });
+  });
+
+  it('ends timed-out games in the lobby too', async () => {
+    const game = await play(await startTimed(), ['e2e4']);
+    backdate(game.id, 301_000);
+    const lobby = (await call('/api/games', SAM)).body as Lobby;
+    expect(lobby.mine).toEqual([]);
+    expect(lobby.live).toEqual([]);
+    expect((await get(game.id)).reason).toBe('time');
+  });
+
+  it('stops both clocks on resignation', async () => {
+    const game = await play(await startTimed(), ['e2e4']);
+    backdate(game.id, 20_000);
+    const res = await post(`/api/games/${game.id}/resign`, ALEX);
+    expect(res.body.game).toMatchObject({ status: 'finished', reason: 'resignation' });
+    const black = res.body.game.clock.black;
+    expect(res.body.game.clock.running).toBeNull();
+    backdate(game.id, 600_000);
+    expect((await get(game.id)).clock).toMatchObject({ black, running: null });
+  });
+});
