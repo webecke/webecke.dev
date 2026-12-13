@@ -1,0 +1,206 @@
+/** Which couch you're on, who's on it, and the panel for changing it. */
+import type { WebeckeUser } from '@webecke/sdk';
+import { Alert, Avatar, Button, Input, Label, NativeSelect } from '@webecke/ui';
+import { LoaderCircle, Mail, Plus, Settings2, UserMinus, Users, X } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { LIMITS, type Couch, type CouchSummary } from '../../shared/types';
+import type { Actions, SyncState } from '../lib/useCouchLog';
+import { TapAgain } from './TapAgain';
+
+const SYNC_TEXT: Record<SyncState, string> = { loading: 'Loading…', synced: 'Synced', saving: 'Saving…', offline: 'Not synced' };
+
+export function CouchBar({
+  couches,
+  couch,
+  sync,
+  open,
+  onOpen,
+  onPick,
+}: {
+  couches: CouchSummary[];
+  couch: Couch | null;
+  sync: SyncState;
+  open: boolean;
+  onOpen: () => void;
+  onPick: (id: string) => void;
+}) {
+  const current = couches.find((c) => c.id === couch?.id);
+  const people = couch?.members ?? [];
+  return (
+    <div className="flex items-center gap-2">
+      <div className="min-w-0 flex-1">
+        {couches.length > 1 ? (
+          <NativeSelect aria-label="Couch" value={couch?.id ?? ''} onChange={(e) => onPick(e.target.value)} className="font-heading w-full max-w-full truncate text-lg font-bold sm:w-auto">
+            {couches.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </NativeSelect>
+        ) : (
+          <p className="font-heading truncate text-xl font-bold">{current?.name ?? couch?.name ?? ''}</p>
+        )}
+        <p className="text-muted-foreground mt-0.5 flex items-center gap-1.5 text-xs">
+          <i aria-hidden className={`inline-block size-2 rounded-full ${sync === 'synced' ? 'bg-green-500' : sync === 'offline' ? 'bg-red-500' : 'bg-muted-foreground'}`} />
+          {SYNC_TEXT[sync]}
+        </p>
+      </div>
+      <Button variant="outline" onClick={onOpen} aria-expanded={open} aria-label="People and couches" className="shrink-0 px-2.5">
+        {people.length > 1 ? (
+          <span className="flex -space-x-2">
+            {people.slice(0, 3).map((m) => (
+              <Avatar key={m.userId} name={m.name} src={m.picture} className="ring-card size-7 ring-2" />
+            ))}
+          </span>
+        ) : (
+          <Users />
+        )}
+        <Settings2 className="size-4" />
+      </Button>
+    </div>
+  );
+}
+
+export function CouchPanel({ user, couch, actions, onClose, toast }: { user: WebeckeUser; couch: Couch; actions: Actions; onClose: () => void; toast: (m: string) => void }) {
+  const owner = couch.role === 'owner';
+  const [name, setName] = useState(couch.name);
+  const [email, setEmail] = useState('');
+  const [newName, setNewName] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function run(key: string, fn: () => Promise<unknown>) {
+    setBusy(key);
+    setErr(null);
+    try {
+      return await fn();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const rename = (e: FormEvent) => {
+    e.preventDefault();
+    if (name.trim() && name.trim() !== couch.name) run('rename', async () => (await actions.rename(name)) && toast('Couch renamed'));
+  };
+  const invite = (e: FormEvent) => {
+    e.preventDefault();
+    if (email.trim()) run('invite', async () => {
+      if (await actions.invite(email)) {
+        toast(`Added ${email.trim()}. They'll join when they sign in.`);
+        setEmail('');
+      }
+    });
+  };
+  const create = (e: FormEvent) => {
+    e.preventDefault();
+    if (newName.trim()) run('create', async () => {
+      const c = await actions.createCouch(newName);
+      toast(`${c.name} is ready. Add people to it here.`);
+      setNewName('');
+    });
+  };
+
+  return (
+    <section aria-label="People and couches" className="bg-card shadow-card flex flex-col gap-5 rounded-xl border p-4 sm:p-6">
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-2xl font-bold">{couch.name}</h2>
+          <p className="text-muted-foreground">Everyone on a couch shares its shows and progress, and anyone on it can mark episodes and pick what's next.</p>
+        </div>
+        <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close">
+          <X />
+        </Button>
+      </div>
+
+      {err && <Alert variant="destructive">{err}</Alert>}
+
+      {owner && (
+        <form onSubmit={rename} className="flex flex-col gap-2">
+          <Label htmlFor="c-name">Couch name</Label>
+          <div className="flex gap-2">
+            <Input id="c-name" value={name} maxLength={LIMITS.couchName} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+            <Button type="submit" variant="outline" disabled={busy === 'rename' || !name.trim() || name.trim() === couch.name}>
+              Save
+            </Button>
+          </div>
+        </form>
+      )}
+
+      <div className="flex flex-col gap-2">
+        <h3 className="text-lg font-bold">On this couch</h3>
+        <ul className="flex flex-col divide-y rounded-lg border">
+          {couch.members.map((m) => (
+            <li key={m.userId} className="flex min-h-14 items-center gap-3 py-1.5 pr-1.5 pl-3">
+              <Avatar name={m.name} src={m.picture} className="size-9" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-semibold">
+                  {m.name}
+                  {m.userId === user.id && <span className="text-muted-foreground font-normal"> (you)</span>}
+                </p>
+                <p className="text-muted-foreground text-sm">{m.role === 'owner' ? 'Owner' : 'Member'}</p>
+              </div>
+              {owner && m.role !== 'owner' && (
+                <Button variant="ghost" size="icon" aria-label={`Remove ${m.name}`} disabled={busy !== null} onClick={() => run('rm' + m.userId, () => actions.removeMember(m.userId))}>
+                  <UserMinus />
+                </Button>
+              )}
+            </li>
+          ))}
+          {couch.invites.map((e) => (
+            <li key={e} className="flex min-h-14 items-center gap-3 py-1.5 pr-1.5 pl-3">
+              <span className="bg-muted grid size-9 shrink-0 place-items-center rounded-full">
+                <Mail className="text-muted-foreground size-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-semibold">{e}</p>
+                <p className="text-muted-foreground text-sm">Joins when they sign in</p>
+              </div>
+              <Button variant="ghost" size="icon" aria-label={`Take back the invite for ${e}`} disabled={busy !== null} onClick={() => run('un' + e, () => actions.uninvite(e))}>
+                <X />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {owner && (
+        <form onSubmit={invite} className="flex flex-col gap-2">
+          <Label htmlFor="c-email">Add someone by email</Label>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input id="c-email" type="email" inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="their Google email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Button type="submit" disabled={busy === 'invite' || !email.trim()} className="shrink-0">
+              {busy === 'invite' ? <LoaderCircle className="animate-spin" /> : <Plus />} Add
+            </Button>
+          </div>
+          <p className="text-muted-foreground text-sm">No email is sent. Tell them to open couchlog.webecke.dev and sign in with that address.</p>
+        </form>
+      )}
+
+      <div className="flex flex-col gap-2 border-t pt-4">
+        <form onSubmit={create} className="flex flex-col gap-2">
+          <Label htmlFor="c-new">Start another couch</Label>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input id="c-new" placeholder="e.g. Date night" maxLength={LIMITS.couchName} value={newName} onChange={(e) => setNewName(e.target.value)} autoComplete="off" />
+            <Button type="submit" variant="outline" disabled={busy === 'create' || !newName.trim()} className="shrink-0">
+              {busy === 'create' ? <LoaderCircle className="animate-spin" /> : <Plus />} New couch
+            </Button>
+          </div>
+        </form>
+        <TapAgain
+          className="self-start"
+          label={owner ? 'Delete this couch' : 'Leave this couch'}
+          armedLabel={owner ? `Tap again to delete ${couch.name} and its progress` : `Tap again to leave ${couch.name}`}
+          onConfirm={() => run('leave', async () => {
+            if (await actions.leaveOrDelete(user.id, owner)) {
+              toast(owner ? `${couch.name} deleted` : `You left ${couch.name}`);
+              onClose();
+            }
+          })}
+        />
+      </div>
+    </section>
+  );
+}

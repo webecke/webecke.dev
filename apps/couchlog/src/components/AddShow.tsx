@@ -1,0 +1,201 @@
+/**
+ * Adding a show to the couch: search the shared catalog first (someone may have loaded it
+ * already, episode titles and all), and add it to the catalog if it isn't there.
+ */
+import { Alert, Button, Input, Label, Textarea } from '@webecke/ui';
+import { Check, LoaderCircle, Plus, Search } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { PALETTE, type ShowSummary } from '../../shared/types';
+import { api } from '../api';
+import type { Actions } from '../lib/useCouchLog';
+import { ColorPicker } from './ShowView';
+import { ShowEditor } from './ShowEditor';
+
+export function AddShow({
+  first,
+  onCouch,
+  showCount,
+  actions,
+  onAdded,
+  onCancel,
+  toast,
+}: {
+  first: boolean;
+  onCouch: Set<string>;
+  showCount: number;
+  actions: Actions;
+  onAdded: (showId: string) => void;
+  onCancel?: () => void;
+  toast: (m: string) => void;
+}) {
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState<ShowSummary[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [color, setColor] = useState<string>(PALETTE[showCount % PALETTE.length]!.c);
+  const [adding, setAdding] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    setSearching(true);
+    const t = setTimeout(() => {
+      api<{ shows: ShowSummary[] }>(`/api/shows?q=${encodeURIComponent(q.trim())}`)
+        .then((r) => live && (setResults(r.shows), setErr(null)))
+        .catch((e: Error) => live && setErr(e.message))
+        .finally(() => live && setSearching(false));
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [q]);
+
+  async function add(s: { id: string; title: string }) {
+    setAdding(s.id);
+    const ok = await actions.addShow(s.id, color);
+    setAdding(null);
+    if (ok) {
+      toast(`${s.title} added. Happy watching!`);
+      onAdded(s.id);
+    }
+  }
+
+  if (creating) {
+    return (
+      <ShowEditor
+        initialTitle={q.trim()}
+        onCancel={() => setCreating(false)}
+        onSaved={(show) => add(show)}
+        onUseExisting={(s) => add(s)}
+      />
+    );
+  }
+  if (importing) return <ImportBackup actions={actions} toast={toast} onDone={() => setImporting(false)} />;
+
+  return (
+    <section className="bg-card shadow-card flex flex-col gap-4 rounded-xl border p-4 sm:p-6">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-2xl font-bold">{first ? 'Start your first show' : 'Add a show'}</h2>
+        <p className="text-muted-foreground">
+          {first ? "Nothing's on this couch yet. Find a show, add it, then tap episodes as you watch them." : 'Find it in the catalog everyone shares, or add it if no one has yet.'}
+        </p>
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="q">Find a show</Label>
+        <div className="relative">
+          <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" aria-hidden />
+          <Input id="q" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. Gilmore Girls" autoComplete="off" enterKeyHint="search" className="pl-10" autoFocus />
+        </div>
+      </div>
+      <div className="flex flex-col gap-2">
+        <span className="text-sm font-medium">Color on this couch</span>
+        <ColorPicker value={color} onChange={setColor} />
+      </div>
+
+      {err && <Alert variant="destructive">{err}</Alert>}
+      <div aria-live="polite" className="flex flex-col gap-2">
+        {results === null ? (
+          <p className="text-muted-foreground flex items-center gap-2 py-4">
+            <LoaderCircle className="size-5 animate-spin" /> Looking…
+          </p>
+        ) : results.length === 0 ? (
+          <p className="text-muted-foreground py-2">{q.trim() ? `No one has added “${q.trim()}” yet.` : 'The catalog is empty so far.'}</p>
+        ) : (
+          <>
+            {!q.trim() && <p className="text-muted-foreground text-sm">Popular on Couch Log</p>}
+            <ul className="flex flex-col gap-2">
+              {results.map((s) => {
+                const here = onCouch.has(s.id);
+                return (
+                  <li key={s.id} className="flex items-center gap-3 rounded-lg border py-2 pr-2 pl-3.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold">
+                        {s.title}
+                        {s.year && <span className="text-muted-foreground font-normal"> ({s.year})</span>}
+                      </p>
+                      <p className="text-muted-foreground text-sm tabular-nums">
+                        {s.seasonCount} season{s.seasonCount === 1 ? '' : 's'} · {s.episodeCount} episodes
+                      </p>
+                    </div>
+                    {here ? (
+                      <span className="text-muted-foreground flex items-center gap-1 px-2 text-sm">
+                        <Check className="size-4" /> On this couch
+                      </span>
+                    ) : (
+                      <Button variant="outline" onClick={() => add(s)} disabled={adding !== null} aria-label={`Add ${s.title}`}>
+                        {adding === s.id ? <LoaderCircle className="animate-spin" /> : <Plus />} Add
+                      </Button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+        {searching && results !== null && <span className="sr-only">Searching…</span>}
+      </div>
+
+      <div className="flex flex-col gap-2 border-t pt-4">
+        <p className="text-muted-foreground">Can't find it?</p>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => setCreating(true)}>
+            <Plus /> Add a new show to the catalog
+          </Button>
+          {onCancel && (
+            <Button variant="outline" onClick={onCancel}>
+              Cancel
+            </Button>
+          )}
+        </div>
+        <button type="button" className="text-muted-foreground min-h-11 self-start text-sm underline underline-offset-4" onClick={() => setImporting(true)}>
+          Moving from the first Couch Log? Bring over a backup
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function ImportBackup({ actions, toast, onDone }: { actions: Actions; toast: (m: string) => void; onDone: () => void }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  async function go() {
+    setErr(null);
+    let data: unknown;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      return setErr("That isn't a backup. Paste the whole thing, starting with {.");
+    }
+    setBusy(true);
+    try {
+      const names = await actions.importBackup(data);
+      toast(`Brought over ${names.join(', ')}`);
+      onDone();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="bg-card shadow-card flex flex-col gap-4 rounded-xl border p-4 sm:p-6">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-2xl font-bold">Bring over a backup</h2>
+        <p className="text-muted-foreground">Paste the first Couch Log's shows backup. Each show lands on this couch with its progress and Watch Plan.</p>
+      </div>
+      <Textarea aria-label="Backup" rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder='{ "gilmore-girls": { "title": "Gilmore Girls", … } }' className="font-mono" />
+      {err && <Alert variant="destructive">{err}</Alert>}
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={go} disabled={busy || !text.trim()}>
+          {busy && <LoaderCircle className="animate-spin" />} Bring it over
+        </Button>
+        <Button variant="outline" onClick={onDone}>
+          Cancel
+        </Button>
+      </div>
+    </section>
+  );
+}
