@@ -4,9 +4,9 @@ Instructions for coding agents working on this app. Claude Code reads them throu
 `CLAUDE.md`. The repo-wide rules in [/AGENTS.md](../../AGENTS.md) apply too; this file
 covers what you need day to day.
 
-This app runs at `https://<slug>.webecke.dev`, behind the webecke.dev gate. The gate signs
-people in with Google and lets in only the groups in `app.json` (family, by default),
-so the app never builds a login.
+This app runs at `https://tack.webecke.dev`, behind the webecke.dev gate. It's public
+(`"access": "public"` in `app.json`): anyone can play without signing in. People who are
+signed in see their picture and Sign out in the header; the app never builds a login.
 
 ## Run it
 
