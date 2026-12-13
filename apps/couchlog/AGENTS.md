@@ -83,10 +83,18 @@ Watch Plan to finish by a date or at a pace.
     one per movie viewing, with who marked it and the couch's stars. **Watchlist**:
     shows put on it (`couch_shows.queued`; Start, or marking an episode, moves one to
     the shelf) and every unwatched movie. The math is `src/lib/insights.ts` (tested).
-  - **Star ratings**: each person rates a show or movie out of 5 in half stars on its
-    page (`RatingCard`); the diary shows the couch's average. Stored per person in
-    `ratings` (`PUT /api/couches/<id>/ratings`, 1–10 half stars); they go with the
-    show, movie, person or couch.
+  - **Star ratings**, each person's own, out of 5 in half stars (stored 1–10):
+    - **Episodes** (purple stars, `src/components/EpisodeRatings.tsx`): after marking
+      one episode, a card at the bottom asks for its stars; the diary's star button
+      rates that day's episodes later. Only watched episodes can be rated; unmarking
+      one drops its ratings. `episode_ratings`, `PUT /api/couches/<id>/episode-ratings`.
+    - **Shows** (gold stars, `RatingCard`) only once the couch has watched every
+      episode (the API refuses earlier, 409). Until then a show's page shows its
+      episodes' average, everyone's and each person's. Movies can be rated any time.
+      `ratings`, `PUT /api/couches/<id>/ratings`.
+    - The diary shows each line's average: that day's episodes, or the movie. The math
+      is `src/lib/ratings.ts` (tested). All ratings go with the show, movie, person or
+      couch.
   Queued shows and ratings live in the database for every theme, but only Slick shows
   them: elsewhere a queued show is an ordinary tab.
 - **Moving from the first Couch Log.** "Bring over a backup" (under Add a show) takes
@@ -120,7 +128,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/index.ts` | The Worker: `webeckeApp()` hands you `user`; sets security headers |
 | `worker/api.ts` | The API under `/api/*`: couches, people, the catalog, progress, import |
 | `worker/tvmaze.ts` | Calls to TVmaze's API (cached for an hour) and its posters (cached for a year) |
-| `worker/history.ts` | The Slick home's history (every episode marked, with who and when) and star ratings |
+| `worker/history.ts` | The Slick home's history (every episode marked, with who and when) and star ratings for shows, movies and episodes |
 | `src/lib/insights.ts` | The Slick home's diary and stats, worked out in the browser from that history |
 | `worker/movies.ts`, `worker/tmdb.ts` | Movies: the catalog, couches' movies and viewings, and calls to TMDB |
 | `shared/` | Types, limits, input checks, the progress/Watch Plan math, turning TVmaze's answers into shows (`tvmaze.ts`) and TMDB's into movies (`tmdb.ts`), used by both sides |

@@ -120,6 +120,17 @@ export interface Rating {
   stars: number;
 }
 
+/** One person's stars for one episode they've watched, in half stars: 1 is ½, 10 is 5. */
+export interface EpisodeRating {
+  showId: string;
+  /** 1-based */
+  season: number;
+  /** 1-based */
+  episode: number;
+  userId: string;
+  stars: number;
+}
+
 /** One episode marked watched: who marked it, and when (an ISO time). */
 export interface EpisodeWatch {
   showId: string;
@@ -169,4 +180,6 @@ export interface Couch {
   shows: CouchShow[];
   movies: CouchMovie[];
   ratings: Rating[];
+  /** Episode ratings (the Slick theme); a show's own stars wait until it's finished. */
+  episodeRatings: EpisodeRating[];
 }

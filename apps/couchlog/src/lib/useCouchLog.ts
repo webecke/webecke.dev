@@ -7,7 +7,7 @@
  *   seconds while the page is visible, and whenever you come back to it.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Couch, CouchMovie, CouchShow, CouchSummary, Plan, Rating, Watched } from '../../shared/types';
+import type { Couch, CouchMovie, CouchShow, CouchSummary, EpisodeRating, Plan, Rating, Watched } from '../../shared/types';
 import { api } from '../api';
 
 const LS_COUCH = 'couchlog.couch';
@@ -159,12 +159,17 @@ export function useCouchLog(onError: (msg: string) => void) {
     /** Marks or unmarks episodes of one season (1-based season). */
     setWatched(showId: string, season: number, episodes: number[], watched: boolean) {
       const key = 's' + season;
+      // Unmarked episodes lose their ratings (the server drops them too).
+      const unrated = (c: Couch): Couch => (watched ? c : { ...c, episodeRatings: c.episodeRatings.filter((r) => !(r.showId === showId && r.season === season && episodes.includes(r.episode))) });
       return write(
-        mapShow(showId, (s) => {
-          const set = new Set(s.watched[key] ?? []);
-          episodes.forEach((e) => (watched ? set.add(e) : set.delete(e)));
-          return { ...s, watched: { ...s.watched, [key]: [...set].sort((a, b) => a - b) } };
-        }),
+        (c) =>
+          unrated(
+            mapShow(showId, (s) => {
+              const set = new Set(s.watched[key] ?? []);
+              episodes.forEach((e) => (watched ? set.add(e) : set.delete(e)));
+              return { ...s, watched: { ...s.watched, [key]: [...set].sort((a, b) => a - b) } };
+            })(c),
+          ),
         () => api<{ watched: Watched }>(`${showPath(showId)}/watched`, { method: 'POST', body: JSON.stringify({ season, episodes, watched }) }),
         // Only take the server's copy once every tap has landed, so a quick second tap isn't undone.
         (r, c) => (pending.current === 0 ? mapShow(showId, (s) => ({ ...s, watched: r.watched }))(c) : c),
@@ -199,6 +204,19 @@ export function useCouchLog(onError: (msg: string) => void) {
         },
         () => api<{ ratings: Rating[] }>(`${base}/ratings`, { method: 'PUT', body: JSON.stringify({ kind, id: itemId, stars }) }),
         (r, c) => (pending.current === 0 ? { ...c, ratings: r.ratings } : c),
+      );
+    },
+    /** Your stars (1–10 half stars) for an episode the couch watched, or null to take them back. */
+    setEpisodeRating(userId: string, showId: string, season: number, episode: number, stars: number | null) {
+      const mine = (r: EpisodeRating) => r.userId === userId && r.showId === showId && r.season === season && r.episode === episode;
+      return write(
+        (c) => {
+          const has = c.episodeRatings.some(mine);
+          const episodeRatings = stars === null ? c.episodeRatings.filter((r) => !mine(r)) : has ? c.episodeRatings.map((r) => (mine(r) ? { ...r, stars } : r)) : [...c.episodeRatings, { showId, season, episode, userId, stars }];
+          return { ...c, episodeRatings };
+        },
+        () => api<{ episodeRatings: EpisodeRating[] }>(`${base}/episode-ratings`, { method: 'PUT', body: JSON.stringify({ showId, season, episode, stars }) }),
+        (r, c) => (pending.current === 0 ? { ...c, episodeRatings: r.episodeRatings } : c),
       );
     },
     async removeShow(showId: string) {

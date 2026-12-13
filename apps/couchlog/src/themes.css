@@ -133,12 +133,21 @@
 :root[data-theme="slick"] .cl-star {
   color: #d97706;
 }
+:root[data-theme="slick"] .cl-star-ep {
+  color: color-mix(in oklab, var(--brand-accent) 82%, #000);
+}
+:root[data-theme="slick"] .cl-rate-prompt {
+  box-shadow: 0 18px 40px -12px rgb(15 15 20 / 0.35);
+}
 :root[data-theme="slick"] .cl-bar-fill {
   background: var(--brand-accent);
 }
 @media (prefers-color-scheme: dark) {
   :root[data-theme="slick"] .cl-star {
     color: #f5a524;
+  }
+  :root[data-theme="slick"] .cl-star-ep {
+    color: var(--brand-accent);
   }
 }
 :root[data-theme="slick"] .cl-tabs > button {

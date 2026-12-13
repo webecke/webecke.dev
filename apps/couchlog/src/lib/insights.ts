@@ -42,6 +42,8 @@ export type DiaryLine =
       showId: string;
       /** "S1 E8–E10, S2 E1" */
       episodes: string;
+      /** The same episodes, in order. */
+      eps: { season: number; episode: number }[];
       count: number;
       /** Who marked them, in the order they first did. */
       by: string[];
@@ -102,7 +104,8 @@ export function buildDiary(episodes: EpisodeWatch[], movies: CouchMovie[], shows
           .map(([showId, s]): DiaryLine => {
             const by: string[] = [];
             for (const e of [...s.eps].sort((a, b) => a.at.localeCompare(b.at))) if (!by.includes(e.by)) by.push(e.by);
-            return { kind: 'show', showId, episodes: episodeRanges(shows[showId], s.eps), count: s.eps.length, by };
+            const eps = s.eps.map((e) => ({ season: e.season, episode: e.episode })).sort((a, b) => a.season - b.season || a.episode - b.episode);
+            return { kind: 'show', showId, episodes: episodeRanges(shows[showId], s.eps), eps, count: s.eps.length, by };
           }),
       ],
     }));

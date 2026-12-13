@@ -47,8 +47,18 @@ describe('the diary', () => {
     expect(days.map((d) => d.day)).toEqual(['2026-12-12', '2026-12-10', '2026-11-01']);
     expect(days[0]!.lines).toEqual([
       { kind: 'movie', movieId: 'heat', watchId: 'heat-0', rewatch: true },
-      { kind: 'show', showId: 'gg', episodes: 'S1 E2–E3', count: 2, by: ['usr_sam', 'usr_alex'] },
-      { kind: 'show', showId: 'gf', episodes: 'S1 E1', count: 1, by: ['usr_sam'] },
+      {
+        kind: 'show',
+        showId: 'gg',
+        episodes: 'S1 E2–E3',
+        eps: [
+          { season: 1, episode: 2 },
+          { season: 1, episode: 3 },
+        ],
+        count: 2,
+        by: ['usr_sam', 'usr_alex'],
+      },
+      { kind: 'show', showId: 'gf', episodes: 'S1 E1', eps: [{ season: 1, episode: 1 }], count: 1, by: ['usr_sam'] },
     ]);
     expect(days[2]!.lines).toEqual([{ kind: 'movie', movieId: 'heat', watchId: 'heat-1', rewatch: false }]);
   });
