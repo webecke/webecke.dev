@@ -82,7 +82,8 @@ widen. Check it at 375px wide before calling anything done.
 
 The shared look (`@webecke/ui`, in `packages/ui`) sets fonts, sizes, corners and spacing
 for every app, and updates every app when it changes. Use its components
-(`Button`, `Card`, `Input`, `Label`, `Alert`, `Badge`, `Avatar`, `Table`, `Container`…)
+(`Button`, `Card`, `Input`, `Label`, `Alert`, `Badge`, `Avatar`, `Table`, `Container`,
+`Dialog` for modals…)
 and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.com into
 `src/components/`, in the same style.
 

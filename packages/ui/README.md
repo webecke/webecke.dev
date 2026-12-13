@@ -12,6 +12,10 @@ one place, so a change here reaches every app on the next deploy.
   server): `Button`, `ButtonLink`, `Card` and its parts, `Input`, `Textarea`,
   `NativeSelect`, `Label`, `Checkbox`, `Badge`, `Alert`, `Avatar`, `Table` and its
   parts, `Container`, and `cn()` for class names.
+- **`Dialog`**: a modal on the browser's own `<dialog>` (focus stays inside, the page
+  behind is inert and doesn't scroll, Escape and a tap outside close it). A bottom sheet
+  on phones, a centered card from `sm` up. It needs JavaScript, so it's for apps, not
+  Account's pages. See below.
 - **`Sherryl`**: Sherryl B Goat, the family mascot. Optional: for apps that want
   something playful.
 
@@ -41,6 +45,32 @@ don't read well, also set `--brand-foreground` and `--brand-accent-foreground`. 
 color tokens (`bg-primary`, `bg-secondary`, `text-muted-foreground`, `bg-highlight`,
 `border-border`, `bg-header`…) rather than raw colors, so the app's colors and dark mode
 apply everywhere.
+
+## Dialogs
+
+```tsx
+import { Button, Dialog } from '@webecke/ui';
+
+const [open, setOpen] = useState(false);
+
+<Button onClick={() => setOpen(true)} aria-haspopup="dialog">Rename</Button>
+<Dialog
+  open={open}
+  onClose={() => setOpen(false)}   // Escape, a tap outside, or the close button
+  title="Rename the couch"
+  description="Everyone on it sees the new name."
+  footer={<><Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button>Save</Button></>}
+>
+  …fields…
+</Dialog>
+```
+
+- The caller owns `open`; `onClose` asks to close, and the Dialog closes when `open`
+  goes false. Focus starts on the dialog and goes back to whatever opened it.
+- The body scrolls on its own when it's long; the title and footer stay put.
+- A modal sits in the browser's top layer, above everything else on the page,
+  `position: fixed` toasts included. Show toasts as a `popover` (call `showPopover()`
+  each time) so they appear above an open Dialog.
 
 ## Phones first
 

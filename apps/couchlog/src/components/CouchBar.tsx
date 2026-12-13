@@ -1,6 +1,6 @@
 /** Which couch you're on, who's on it, and the panel for changing it. */
 import type { WebeckeUser } from '@webecke/sdk';
-import { Alert, Avatar, Button, Input, Label, NativeSelect } from '@webecke/ui';
+import { Alert, Avatar, Button, Dialog, Input, Label, NativeSelect } from '@webecke/ui';
 import { LoaderCircle, Mail, Plus, Settings2, UserMinus, Users, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { LIMITS, type Couch, type CouchSummary } from '../../shared/types';
@@ -13,14 +13,12 @@ export function CouchBar({
   couches,
   couch,
   sync,
-  open,
   onOpen,
   onPick,
 }: {
   couches: CouchSummary[];
   couch: Couch | null;
   sync: SyncState;
-  open: boolean;
   onOpen: () => void;
   onPick: (id: string) => void;
 }) {
@@ -45,7 +43,7 @@ export function CouchBar({
           {SYNC_TEXT[sync]}
         </p>
       </div>
-      <Button variant="outline" onClick={onOpen} aria-expanded={open} aria-label="People and couches" className="shrink-0 px-2.5">
+      <Button variant="outline" onClick={onOpen} aria-haspopup="dialog" aria-label="People and couches" className="shrink-0 px-2.5">
         {people.length > 1 ? (
           <span className="flex -space-x-2">
             {people.slice(0, 3).map((m) => (
@@ -61,7 +59,22 @@ export function CouchBar({
   );
 }
 
-export function CouchPanel({ user, couch, actions, onClose, toast }: { user: WebeckeUser; couch: Couch; actions: Actions; onClose: () => void; toast: (m: string) => void }) {
+/** Who's on the couch, adding people, renaming, more couches, and leaving or deleting: a modal over the page. */
+export function CouchDialog({ open, onClose, ...rest }: { open: boolean; onClose: () => void; user: WebeckeUser; couch: Couch; actions: Actions; toast: (m: string) => void }) {
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={rest.couch.name}
+      description="Everyone on a couch shares its shows and progress, and anyone on it can mark episodes and pick what's next."
+    >
+      {/* Keyed by couch: switching couches (say, after starting a new one) starts the fields fresh. */}
+      <CouchPanel key={rest.couch.id} onClose={onClose} {...rest} />
+    </Dialog>
+  );
+}
+
+function CouchPanel({ user, couch, actions, onClose, toast }: { user: WebeckeUser; couch: Couch; actions: Actions; onClose: () => void; toast: (m: string) => void }) {
   const owner = couch.role === 'owner';
   const [name, setName] = useState(couch.name);
   const [email, setEmail] = useState('');
@@ -104,17 +117,7 @@ export function CouchPanel({ user, couch, actions, onClose, toast }: { user: Web
   };
 
   return (
-    <section aria-label="People and couches" className="bg-card shadow-card flex flex-col gap-5 rounded-xl border p-4 sm:p-6">
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-2xl font-bold">{couch.name}</h2>
-          <p className="text-muted-foreground">Everyone on a couch shares its shows and progress, and anyone on it can mark episodes and pick what's next.</p>
-        </div>
-        <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close">
-          <X />
-        </Button>
-      </div>
-
+    <>
       {err && <Alert variant="destructive">{err}</Alert>}
 
       {owner && (
@@ -201,6 +204,6 @@ export function CouchPanel({ user, couch, actions, onClose, toast }: { user: Web
           })}
         />
       </div>
-    </section>
+    </>
   );
 }

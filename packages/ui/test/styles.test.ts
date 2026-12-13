@@ -46,6 +46,13 @@ describe('styles.css', () => {
     expect(css).toMatch(/\.rounded-xl\s*\{[^}]*calc\(var\(--radius\) \+ 4px\)/);
   });
 
+  it("builds the Dialog's variants, and keeps the page still behind an open one", async () => {
+    const css = await build('', ['backdrop:bg-black/50', 'open:flex', 'shadow-lifted', 'max-h-[92svh]']);
+    expect(css).toMatch(/::backdrop/);
+    expect(css).toMatch(/:is\(\[open\]|\[open\]/);
+    expect(css).toMatch(/html:has\(dialog:modal\)\s*\{\s*overflow:\s*hidden/);
+  });
+
   it('serves its own fonts, no font CDN', () => {
     const fonts = readFileSync(join(root, 'fonts/fonts.css'), 'utf8');
     const urls = [...fonts.matchAll(/url\(([^)]+)\)/g)].map((m) => m[1]!);
