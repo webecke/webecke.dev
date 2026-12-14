@@ -1,6 +1,7 @@
 /**
- * The arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles and Spellweave. Each is an endless run that
- * ends when you're out of hearts, for the highest score. This file is what they share:
+ * The arcade games: Dungeon Dash, Parry, Spell Slinger and Tiles. Each is an endless run that
+ * ends when you're out of hearts, for the highest score. (Spellweave was one too, before it
+ * had levels: its leaderboard rows and API stay, but its page no longer sends runs.) This file is what they share:
  * a seeded random number generator, the 1-of-3 boon pick, and what the page sends to the
  * leaderboards and gets back. No React.
  *

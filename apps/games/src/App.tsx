@@ -18,7 +18,8 @@
  *         /sumo  Goat Sumo;  /sumo/play/<friend|easy|medium|hard>  a match on this phone
  *         /royale  Goat Royale;  /royale/<CODE>/tv  a room on a big screen;  /royale/<CODE>  a phone as a controller;
  *                  /royale/play/<foes>/<level>  a brawl on this screen
- *         /dash, /parry, /slinger, /tiles, /weave  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles, Spellweave;
+ *         /weave  Spellweave's map of levels;  /weave/<n>  level n
+ *         /dash, /parry, /slinger, /tiles  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles;
  *         /<game>/leaderbird(/best)  their leaderboards, today and all time
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
@@ -38,6 +39,7 @@ import { today } from '../shared/boards';
 import { dailyRound, levelRound } from './games/waddle/levels';
 import { loadProgress } from './games/waddle/storage';
 import type { ArcadeGame } from '../shared/arcade';
+import { levelAt } from '../shared/weave-levels';
 import { ArcadeLeaderboardPage } from './games/arcade/Leaderboard';
 import { Hub } from './Hub';
 import { Link, navigate, usePath } from './router';
@@ -81,6 +83,7 @@ const DashPlay = lazy(() => import('./games/dash/DashPlay').then((m) => ({ defau
 const ParryPlay = lazy(() => import('./games/parry/ParryPlay').then((m) => ({ default: m.ParryPlay })));
 const SlingerPlay = lazy(() => import('./games/slinger/SlingerPlay').then((m) => ({ default: m.SlingerPlay })));
 const TilesPlay = lazy(() => import('./games/tiles/TilesPlay').then((m) => ({ default: m.TilesPlay })));
+const WeaveMap = lazy(() => import('./games/weave/WeaveMap').then((m) => ({ default: m.WeaveMap })));
 const WeavePlay = lazy(() => import('./games/weave/WeavePlay').then((m) => ({ default: m.WeavePlay })));
 
 export function App() {
@@ -274,11 +277,25 @@ function Page({ path: asked }: { path: string }) {
         )}
       </Loading>
     );
-  const arcade = path.match(/^\/(dash|parry|slinger|tiles|weave)(\/leaderbird(\/best)?)?$/);
+  if (path === '/weave')
+    return (
+      <Loading>
+        <WeaveMap />
+      </Loading>
+    );
+  const weave = path.match(/^\/weave\/([1-9][0-9]?)$/);
+  const weaveLevel = weave ? levelAt(Number(weave[1])) : null;
+  if (weaveLevel)
+    return (
+      <Loading>
+        <WeavePlay key={weaveLevel.n} n={weaveLevel.n} level={weaveLevel} />
+      </Loading>
+    );
+  const arcade = path.match(/^\/(dash|parry|slinger|tiles)(\/leaderbird(\/best)?)?$/);
   if (arcade) {
     const game = arcade[1] as ArcadeGame;
     if (arcade[2]) return <ArcadeLeaderboardPage key={game} game={game} board={arcade[3] ? 'best' : 'today'} />;
-    const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay, tiles: TilesPlay, weave: WeavePlay }[game];
+    const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay, tiles: TilesPlay }[game as Exclude<ArcadeGame, 'weave'>];
     return (
       <Loading>
         <Play key={game} />

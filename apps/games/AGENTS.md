@@ -9,11 +9,11 @@ for phones, with no ads. It's public (`"access": "public"` in `app.json`): anyon
 play without signing in. People who are signed in see their picture and Sign out in the
 header; the app never builds a login.
 
-The games come in five **families** (`shared/games.ts`): **puzzle** (Waddles, Birdle, Rounds),
-**arcade** (Dungeon Dash, Parry, Spell Slinger, Tiles, Spellweave), **turn based** (Chess, Tack),
+The games come in five **families** (`shared/games.ts`): **puzzle** (Waddles, Birdle, Rounds, Spellweave),
+**arcade** (Dungeon Dash, Parry, Spell Slinger, Tiles), **turn based** (Chess, Tack),
 **party** (Mafia) and **versus** (Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, table games, below; Goat Sumo and Goat Royale). Each game has its own API at `/api/<id>/`, and what games have in
 common is shared: the arcade games share one handler and table, the real-time games
-(the arcade games, Goat Sumo and a Goat Royale brawl here) share full screen play
+(the arcade games, Spellweave, Goat Sumo and a Goat Royale brawl here) share full screen play
 (`src/components/PlayFrame.tsx`), and every game with
 leaderboards uses the same board code (`shared/boards.ts`, `worker/boards.ts`,
 `src/components/Leaderboard.tsx`).
@@ -106,20 +106,28 @@ On phones the ultimate board zooms into the small board you're sent to, with a m
 the whole board beside it; from `sm` up the whole board is big enough to play on directly
 (`Board.tsx`). From `lg` up a game puts the board on the left and the rest beside it.
 
-**Spellweave** (`/weave`; its id is `weave`) is the arcade's match-3 game, its rules in
-`shared/weave.ts` and its page in `src/games/weave/`. Swap two gems side by side (swipe,
-tap one then the other, or arrows and Enter) to line up three or more of a kind. Every
-**hex stone** beside a cleared gem cracks; gold-ringed ones take two cracks. The shape of
-a match casts a spell: 4 in a line **Fire** (its row or column), 5 **Inferno** (row and
-column), an L **Frost** (the hex rises two moves later, and the hex around the corner
-shatters), a T **Storm** (every gem of that kind), a 2×2 square **Ward** (blocks the next
-breakthrough; only a square your own swap makes, two at most). Every few moves the hex
-**rises**: everything moves up a row and a new row comes in at the bottom; hex pushed off
-the top costs a heart. Breaking enough hex finishes a **chapter** and offers a boon; the
-chapter is `reached` on the leader birds. Rises come faster, and rows bring more and
-thicker hex, as chapters go on (`riseEvery`, `hexPerRow`, `thickChance`). A move resolves
-at once in the rules, which keep each stage in `frames`; the page plays them back, so
-pieces slide and fall (CSS transitions on `.weave-*` in `src/styles.css`).
+**Spellweave** (`/weave`; its id is `weave`) is a match-3 game played level by level along
+a map. Its rules are in `shared/weave.ts`, its 50 levels in `shared/weave-levels.ts` (five
+chapters of ten), and its pages in `src/games/weave/`: the map at `/weave` (`WeaveMap.tsx`)
+and a level at `/weave/<n>` (`WeavePlay.tsx`). Swap two gems side by side (swipe, tap one
+then the other, or arrows and Enter) to line up three or more of a kind. Each level has a
+number of moves and goals: a score, gems of a kind, every **hex stone** broken (a stone
+beside a cleared gem cracks; gold-ringed ones take more cracks), every **glyph** under the
+gems faded, or **relics** brought down to the bottom row. Some later levels' hex **rises**
+every few moves; hex pushed off the top loses the level. Bigger matches leave a **charged
+gem**: 4 in a line **Fire** (clears its row or column), an L or T **Nova** (a blast around
+it), a 2×2 square **Wisp** (flies to a goal and clears it), and 5 in a line a **Storm** orb
+(swap it with a gem to strike every gem of that kind). Swapping two charged gems together
+combines them. Moves left when the goals are met set off a **surge** of points. One star
+needs the goals; two and three need the level's scores in `stars`, which were set from many
+plays by a simple computer player (good enough to win most levels), so they may want
+adjusting after people play. Progress (stars and best score per level) stays on the phone,
+in local storage (`progress.ts`); a level opens when the one before is won. Spellweave no
+longer sends runs to the arcade leaderboard; its old rows, and `weave` in `ARCADE_GAMES`,
+stay so the API and old boards keep working. A move resolves at once in the rules, which
+keep each stage in `frames`; the page plays them back, so pieces slide, fall (further falls
+take longer), pop and cast (CSS on `.weave-*` in `src/styles.css`, quieter for people who
+reduce motion).
 
 **Chess** (`/chess`) is played online between two people: start a game (pick a side and
 a clock, or no clock), share its link (`/chess/g/<id>`), and someone signed in joins.
@@ -373,7 +381,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/heist/` | Heist Night's pages (`HeistPages.tsx`; they load lazily), the museum map (`Museum.tsx`), and the icon and role pictures (`art.tsx`) |
 | `src/games/royale/` | Goat Royale's pages (`RoyalePages.tsx`; they load lazily: the front page, the TV, a phone as a controller, a brawl here), the brawl loop (`useBrawl.ts`), the canvas (`draw.ts`), the controls (`controls.tsx`) and icon (`art.tsx`) |
 | `src/tv.ts` | What a page on a TV needs (Mafia's and Goat Royale's): growing with the screen, keeping it awake, full screen |
-| `src/components/PlayFrame.tsx` | Full screen play for the real-time games (the arcade games, Goat Sumo and a Goat Royale brawl here): a button that pins the game over the whole page (and asks the browser for full screen where it can, not on iPhone), locks scrolling and keeps the screen awake; `Fit` sizes a board to the room it has; `useQuietFocus` focuses a button without scrolling the page |
+| `src/components/PlayFrame.tsx` | Full screen play for the real-time games (the arcade games, Spellweave, Goat Sumo and a Goat Royale brawl here): a button that pins the game over the whole page (and asks the browser for full screen where it can, not on iPhone), locks scrolling and keeps the screen awake; `Fit` sizes a board to the room it has; `useQuietFocus` focuses a button without scrolling the page |
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack and Mafia: reconnects by itself, pings to stay open |
 | `src/games/chess/` | Chess's lobby, game page and board, its own API calls (`api.ts`: a 401 sends you to sign in, since it comes from trying to play) and its hooks (polling, the clock) |
@@ -381,7 +389,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect. `sendWaiting` sends what waits on the phone (Birdle's and the arcade games' results, Tack's games against the computer): a 400 drops one, anything else stops until next time |
 | `src/components/Leaderboard.tsx` | What every game's leaderboards are made of: the page header and tabs, the sign-in prompt, the short board beside a game (`LeaderboardSection`) and the list (`BoardList`: the top, then you below a dashed line). Each game says what a row shows and how to load its board |
-| `src/games/arcade/` | What the arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Spellweave) share: the page frame, hearts, boon pick, end of a run and keys (`Arcade.tsx`), their leaderboards (`Leaderboard.tsx`), and what they keep on the phone |
+| `src/games/arcade/` | What the arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles) share: the page frame, hearts, boon pick, end of a run and keys (`Arcade.tsx`), their leaderboards (`Leaderboard.tsx`), and what they keep on the phone |
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
 | `worker/index.ts` | The Worker: `/api/<game>/*` to that game's API (`worker/games.ts`), the page for the rest, with security headers. It also exports the Durable Object classes (Tack's, Mafia's, the table games' and Goat Royale's) |
 | `worker/games.ts` | Every game's API by id (`GAME_APIS`; it has to have every game), and `routeApi`, which sends each request to its game or answers 404 |
