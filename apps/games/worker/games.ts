@@ -4,8 +4,8 @@
  * address. The list has to have every game, so a new game can't be left out.
  */
 import type { WebeckeUser } from '@webecke/sdk';
-import type { GameId } from '../shared/games';
-import { handleArcade, handleOldArcade } from './arcade';
+import { isGameId, type GameId } from '../shared/games';
+import { handleArcade } from './arcade';
 import { handleBirdle } from './birdle';
 import { handleChess } from './chess';
 import type { Env } from './env';
@@ -29,17 +29,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   mafia: (request, env, user) => handleMafia(request, env, user),
 };
 
-/** Old addresses that still answer, for pages loaded before they moved. */
-const OLD_APIS: Record<string, GameApi> = {
-  // Waddles was Floes; handleWaddle answers /api/floes/ as /api/waddle/.
-  floes: handleWaddle,
-  // The arcade games were all under /api/arcade/.
-  arcade: handleOldArcade,
-};
-
 /** A request for /api/…: to its game's API, or 404 if there's no such game. */
 export function routeApi(request: Request, env: Env, user: WebeckeUser | null, now?: Date): Promise<Response> {
   const id = new URL(request.url).pathname.split('/')[2] ?? '';
-  const api = Object.hasOwn(GAME_APIS, id) ? GAME_APIS[id as GameId] : Object.hasOwn(OLD_APIS, id) ? OLD_APIS[id] : undefined;
-  return api ? api(request, env, user, now) : Promise.resolve(fail('Not found', 404));
+  return isGameId(id) ? GAME_APIS[id](request, env, user, now) : Promise.resolve(fail('Not found', 404));
 }

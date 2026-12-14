@@ -44,13 +44,8 @@ describe('addresses', () => {
     expect((await call('/api/mafia/records')).status).toBe(200);
   });
 
-  it('still answers the old addresses', async () => {
-    expect(await call('/api/floes/boards/furthest')).toMatchObject({ status: 200, body: { board: 'furthest' } });
-    expect(await call('/api/arcade/boards/dash/best')).toMatchObject({ status: 200, body: { board: 'best' } });
-  });
-
   it('has nothing for a game that doesn’t exist, signed in or not', async () => {
-    for (const path of ['/api/', '/api/tetris/boards/best', '/api/waddles/boards/furthest', '/api/boards/furthest', '/api/toString/x']) {
+    for (const path of ['/api/', '/api/tetris/boards/best', '/api/waddles/boards/furthest', '/api/boards/furthest', '/api/toString/x', '/api/floes/boards/furthest', '/api/arcade/boards/dash/best']) {
       expect(await call(path), path).toEqual({ status: 404, body: { error: 'Not found' } });
       expect((await call(path, null)).status, path).toBe(404);
     }

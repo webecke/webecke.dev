@@ -187,12 +187,12 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/arcade/` | What the arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles) share: the page frame, hearts, boon pick, end of a run and keys (`Arcade.tsx`), their leaderboards (`Leaderboard.tsx`), and what they keep on the phone |
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
 | `worker/index.ts` | The Worker: `/api/<game>/*` to that game's API (`worker/games.ts`), the page for the rest, with security headers. It also exports Tack's and Mafia's Durable Object classes |
-| `worker/games.ts` | Every game's API by id (`GAME_APIS`; it has to have every game), the old addresses that still answer (`/api/floes/`, `/api/arcade/`), and `routeApi`, which sends each request to its game or answers 404 |
+| `worker/games.ts` | Every game's API by id (`GAME_APIS`; it has to have every game), and `routeApi`, which sends each request to its game or answers 404 |
 | `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, forfeits included, and records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `room.ts` (one game's rules: join, move, resign, rematch, cancel) |
 | `worker/mafia/` | Mafia online: `api.ts` (start a game, check a code, a game's WebSocket (`?tv=1` connects as a watcher), your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (sockets, saving, the alarm, writing the code's row and records) |
 | `worker/boards.ts` | Reading any game's leaderboard: each game ranks with its own query (`Ranking`), and `readBoard` and `rankOf` run it for the top and for one person |
 | `worker/http.ts` | The JSON answers every API sends (`json`, `fail`, `bad`) |
-| `worker/arcade.ts` | The arcade games' leaderboard API, one handler for all four, each at its own address: `POST /api/<game>/scores` and `GET /api/<game>/boards/<daily:day or best>`. `handleOldArcade` answers the old `/api/arcade/` addresses |
+| `worker/arcade.ts` | The arcade games' leaderboard API, one handler for all four, each at its own address: `POST /api/<game>/scores` and `GET /api/<game>/boards/<daily:day or best>`. |
 | `worker/birdle.ts` | Birdle's leader-bird API under `/api/birdle/`: `POST results` (checks the guesses) and `GET boards/<daily:day or wins>` |
 | `worker/chess.ts` | Chess's API under `/api/chess/`: the lobby, a game, and start, join, move, resign and cancel |
 | `worker/waddle.ts` | Waddles' leaderboard API under `/api/waddle/` (`?without=super` leaves out super penguin runs) |
@@ -336,9 +336,7 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
     (`src/games/waddle/`, `games:waddle:v1:`, `/api/waddle/`, `waddle_…`); people don't
     see those, so they kept that name.
   - `/floes…` and `/waddle…` pages forward to `/waddles…` (`src/App.tsx`), for old links
-    and home-screen shortcuts, and `/api/floes/…` answers like `/api/waddle/…` for pages
-    loaded before the first rename. In the same way, `/api/arcade/…` (where the arcade
-    games' scores and boards were at first) still answers like `/api/<game>/…`.
+    and home-screen shortcuts.
   - `storage.ts` moves anything saved under `games:floes:v1:` to `games:waddle:v1:` the
     first time a page reads or writes, merging progress if both are there.
   - Migrations `0001` and `0002` still say `floes_`; `0003` renamed the tables.

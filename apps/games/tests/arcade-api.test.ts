@@ -161,23 +161,6 @@ describe('addresses', () => {
     expect((await api(ann, '/api/tiles/boards/best/more')).status).toBe(404);
     expect((await api(ann, '/api/tiles/nothing')).status).toBe(404);
   });
-
-  it('still answers the old /api/arcade/ ones, for pages loaded before they moved', async () => {
-    const { api, raw } = setup();
-    expect((await api(null, '/api/arcade/scores', { game: 'dash', day: DAY, score: 1, reached: 1, seconds: 1 })).status).toBe(401);
-    expect((await api(ann, '/api/arcade/scores', { game: 'slinger', day: DAY, score: 300, reached: 3, seconds: 90 })).body).toEqual({ counted: true, rank: 1 });
-    expect(raw.prepare('select user_id, game, score from arcade_scores').all()).toEqual([{ user_id: ann.id, game: 'slinger', score: 300 }]);
-    const { body } = await api(ann, '/api/arcade/boards/slinger/best');
-    expect(body).toMatchObject({ board: 'best', me: { userId: ann.id, rank: 1, score: 300 } });
-    expect((await api(ann, '/api/arcade/scores', { game: 'tetris', day: DAY, score: 1, reached: 1, seconds: 1 })).status).toBe(400);
-    expect((await api(ann, '/api/arcade/boards/chess/best')).status).toBe(404);
-  });
-
-  it('turns away a body that isn’t JSON on the old address', async () => {
-    const env = { DB: testDb().db } as unknown as Env;
-    const res = await routeApi(new Request('https://games.webecke.dev/api/arcade/scores', { method: 'POST', body: '{nope' }), env, ann, NOW);
-    expect(res.status).toBe(400);
-  });
 });
 
 describe('plausible', () => {

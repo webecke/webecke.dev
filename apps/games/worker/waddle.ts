@@ -7,9 +7,6 @@
  *   POST /api/waddle/progress         { solved }: merges this phone's progress; returns the account's
  *   GET  /api/waddle/boards/<board>   the top of a board, and where you are on it;
  *                                     ?without=super leaves out super penguin runs
- *
- * The game was called Floes, and /api/floes/… still answers the same, for pages loaded
- * before the rename.
  */
 import type { WebeckeUser } from '@webecke/sdk';
 import { LIVES } from '../shared/waddle';
@@ -22,10 +19,7 @@ import { bad, fail, json } from './http';
 const isInt = (v: unknown, min: number, max: number): v is number => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 
 export async function handleWaddle(request: Request, env: Env, user: WebeckeUser | null, now = new Date()): Promise<Response> {
-  const url = new URL(request.url);
-  const { searchParams } = url;
-  // The game was Floes: a page loaded before the rename still calls /api/floes/.
-  const pathname = url.pathname.replace(/^\/api\/floes\//, '/api/waddle/');
+  const { pathname, searchParams } = new URL(request.url);
   if (!pathname.startsWith('/api/waddle/')) return fail('Not found', 404);
   // Anyone can play; only signed-in people are on the boards.
   if (!user) return fail('Sign in to see the leader birds.', 401);

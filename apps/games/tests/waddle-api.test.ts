@@ -211,16 +211,6 @@ describe('progress', () => {
   });
 });
 
-describe('the old /api/floes/ addresses', () => {
-  it('still answer, for a page loaded before the game was renamed', async () => {
-    const { api } = setup();
-    expect((await api(ann, '/api/floes/progress', { solved: 4 })).body).toEqual({ solved: 4 });
-    expect((await api(ann, '/api/waddle/progress', { solved: 0 })).body).toEqual({ solved: 4 });
-    expect((await api(ann, '/api/floes/boards/furthest')).status).toBe(200);
-    expect((await api(ann, '/api/elsewhere/progress', { solved: 4 })).status).toBe(404);
-  });
-});
-
 describe('boards', () => {
   it('ranks times fastest first, the earlier of two equal times first', async () => {
     const { api, solve } = setup();
