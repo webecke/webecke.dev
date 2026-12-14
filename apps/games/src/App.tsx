@@ -7,7 +7,8 @@
  *         /waddles/leaderbird…   Waddles' leader birds, its leaderboards (see LeaderboardPage.tsx)
  *         /birdle  Birdle's page;  /birdle/today  today's word;  /birdle/practice  practice words;
  *         /birdle/leaderbird(/wins)  Birdle's leader birds
- *         /tack  Tack (tic-tac-toe)
+ *         /tack  Tack (tic-tac-toe, classic and ultimate);  /tack/play/<board>/<who>  a game on this phone;
+ *         /tack/g/<id>  an online game;  /tack/records  your Tack records
  *         /chess  Chess's lobby;  /chess/g/<id>  a chess game
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
@@ -33,7 +34,10 @@ import { useFreshSignIn } from './session';
 const BirdlePlay = lazy(() => import('./games/birdle/BirdlePlay').then((m) => ({ default: m.BirdlePlay })));
 const ChessLobby = lazy(() => import('./games/chess/ChessPages').then((m) => ({ default: m.ChessLobby })));
 const ChessGame = lazy(() => import('./games/chess/ChessPages').then((m) => ({ default: m.ChessGame })));
-const TackPlay = lazy(() => import('./games/tack/TackPlay').then((m) => ({ default: m.TackPlay })));
+const TackHome = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.TackHome })));
+const TackLocal = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.LocalPlay })));
+const TackOnline = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.OnlinePlay })));
+const TackRecords = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.TackRecords })));
 
 export function App() {
   const path = usePath().replace(/\/+$/, '') || '/';
@@ -69,7 +73,27 @@ function Page({ path: asked }: { path: string }) {
   if (path === '/tack')
     return (
       <Loading>
-        <TackPlay />
+        <TackHome />
+      </Loading>
+    );
+  if (path === '/tack/records')
+    return (
+      <Loading>
+        <TackRecords />
+      </Loading>
+    );
+  const tackLocal = path.match(/^\/tack\/play\/(classic|ultimate)\/(friend|easy|medium|hard)$/);
+  if (tackLocal)
+    return (
+      <Loading>
+        <TackLocal key={path} variant={tackLocal[1] as 'classic' | 'ultimate'} opponent={tackLocal[2] as 'friend' | 'easy' | 'medium' | 'hard'} />
+      </Loading>
+    );
+  const tackOnline = path.match(/^\/tack\/g\/([a-z2-9]{10})$/);
+  if (tackOnline)
+    return (
+      <Loading>
+        <TackOnline key={tackOnline[1]} id={tackOnline[1]!} />
       </Loading>
     );
   if (path === '/chess')

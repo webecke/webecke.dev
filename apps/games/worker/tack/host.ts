@@ -1,0 +1,157 @@
+/**
+ * Everything one online game's Durable Object does, written against small interfaces
+ * (saved data, open sockets, the database) so tests can run it with fakes. The Durable
+ * Object (object.ts) plugs Cloudflare's versions in.
+ *
+ * After every change it saves the game, sends everyone connected the new state, and
+ * writes the lobby's copy and any finished rounds' records to the database. If that
+ * write fails, the game keeps the records and tries again a minute later.
+ */
+import type { ServerMessage } from '../../shared/tack/online';
+import { parseClientMessage } from '../../shared/tack/online';
+import { cancel, createRoom, join, move, rematch, resign, turnOf, view, type Change, type RoomData, type Seat } from './room';
+import type { Variant } from '../../shared/tack/rules';
+
+/** A connected page: who it is (null for someone not signed in) and how to reach it. */
+export interface Socket {
+  user: Seat | null;
+  send(message: string): void;
+}
+
+export interface HostDeps {
+  load(): RoomData | null;
+  save(data: RoomData): void;
+  /** Every open socket, the one that just closed excluded. The same socket is the same object each time. */
+  sockets(): Socket[];
+  db: D1Database;
+  /** Run report() again at this time (the object's alarm). */
+  retryAt(when: number): void;
+  now(): Date;
+}
+
+export const RETRY_MS = 60_000;
+
+export class RoomHost {
+  constructor(private readonly deps: HostDeps) {}
+
+  get data(): RoomData | null {
+    return this.deps.load();
+  }
+
+  /** Starts the game. False if this object already holds one. */
+  async create(input: { id: string; variant: Variant; host: Seat; hostPlaysX: boolean }): Promise<boolean> {
+    if (this.deps.load()) return false;
+    this.deps.save(createRoom({ ...input, now: this.deps.now() }));
+    await this.report();
+    return true;
+  }
+
+  /** A page connected: send it the game, or say there isn't one. */
+  welcome(socket: Socket): void {
+    const d = this.deps.load();
+    if (!d) return send(socket, { t: 'gone' });
+    const watching = this.watching(d);
+    send(socket, { t: 'state', game: view(d, socket.user?.id ?? null, watching) });
+    // Everyone else's watcher count changed too.
+    this.broadcast(d, socket);
+  }
+
+  /** A page went away: the others' watcher count changed. */
+  left(): void {
+    const d = this.deps.load();
+    if (d) this.broadcast(d);
+  }
+
+  async message(socket: Socket, raw: string | ArrayBuffer): Promise<void> {
+    const d = this.deps.load();
+    if (!d) return send(socket, { t: 'gone' });
+    const msg = parseClientMessage(typeof raw === 'string' ? raw : null);
+    if (!msg) return send(socket, { t: 'error', message: 'That message didn’t make sense.' });
+    const now = this.deps.now();
+    const who = socket.user;
+    const change: Change =
+      msg.t === 'join'
+        ? join(d, who, now)
+        : msg.t === 'move'
+          ? move(d, who, msg.cell, msg.ply, now)
+          : msg.t === 'resign'
+            ? resign(d, who, now)
+            : msg.t === 'rematch'
+              ? rematch(d, who, now)
+              : cancel(d, who, now);
+    if ('error' in change) {
+      send(socket, { t: 'error', message: change.error });
+      // A stale board is the usual reason: send the latest along with it.
+      send(socket, { t: 'state', game: view(d, who?.id ?? null, this.watching(d)) });
+      return;
+    }
+    if (change.data === d) return;
+    this.deps.save(change.data);
+    this.broadcast(change.data);
+    await this.report();
+  }
+
+  /**
+   * Writes the lobby's copy of the game and any unreported records. Safe to run twice:
+   * an older version never overwrites a newer one, and a record is written once.
+   */
+  async report(): Promise<void> {
+    const d = this.deps.load();
+    if (!d) return;
+    const x = d.seats[d.xSeat];
+    const o = d.seats[1 - d.xSeat];
+    const db = this.deps.db;
+    const statements = [
+      db
+        .prepare(
+          `insert into tack_games (id, variant, status, host_id, x_id, x_name, x_picture, o_id, o_name, o_picture, turn, moves, round, version, created_at, updated_at)
+           values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           on conflict (id) do update set status = excluded.status, x_id = excluded.x_id, x_name = excluded.x_name, x_picture = excluded.x_picture,
+             o_id = excluded.o_id, o_name = excluded.o_name, o_picture = excluded.o_picture, turn = excluded.turn, moves = excluded.moves,
+             round = excluded.round, version = excluded.version, updated_at = excluded.updated_at
+           where excluded.version > tack_games.version`,
+        )
+        .bind(d.id, d.variant, d.status, d.seats[0].id, x?.id ?? null, x?.name ?? null, x?.picture ?? null, o?.id ?? null, o?.name ?? null, o?.picture ?? null,
+          turnOf(d), d.moves.length, d.round, d.version, d.createdAt, d.updatedAt),
+      ...d.unreported.map((r) =>
+        db
+          .prepare(
+            `insert or ignore into tack_records (game, user_id, kind, variant, level, opponent_id, outcome, mark, moves, finished_at)
+             values (?, ?, 'online', ?, null, ?, ?, ?, ?, ?)`,
+          )
+          .bind(r.game, r.userId, r.variant, r.opponentId, r.outcome, r.mark, r.moves, r.finishedAt),
+      ),
+    ];
+    try {
+      await db.batch(statements);
+    } catch (error) {
+      console.error('Tack: saving to the database failed; trying again soon', error);
+      this.deps.retryAt(this.deps.now().getTime() + RETRY_MS);
+      return;
+    }
+    if (d.unreported.length === 0) return;
+    // Other changes may have landed while this wrote: drop only what was written.
+    const written = new Set(d.unreported.map((r) => `${r.game} ${r.userId}`));
+    const latest = this.deps.load()!;
+    this.deps.save({ ...latest, unreported: latest.unreported.filter((r) => !written.has(`${r.game} ${r.userId}`)) });
+  }
+
+  /** People connected who aren't playing. */
+  private watching(d: RoomData): number {
+    return this.deps.sockets().filter((s) => !s.user || !d.seats.some((seat) => seat.id === s.user!.id)).length;
+  }
+
+  /** Sends everyone (but `skip`) the game as they see it. */
+  private broadcast(d: RoomData, skip?: Socket): void {
+    const watching = this.watching(d);
+    for (const s of this.deps.sockets()) if (s !== skip) send(s, { t: 'state', game: view(d, s.user?.id ?? null, watching) });
+  }
+}
+
+function send(socket: Socket, message: ServerMessage): void {
+  try {
+    socket.send(JSON.stringify(message));
+  } catch {
+    // The page went away mid-send; it gets the latest when it reconnects.
+  }
+}
