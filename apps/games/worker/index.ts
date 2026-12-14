@@ -6,6 +6,7 @@
  * - /api/chess/*: Chess's games (worker/chess.ts)
  * - /api/birdle/*: Birdle's leader birds (worker/birdle.ts)
  * - /api/tack/*: Tack's lobby, records, and WebSockets to its online games (worker/tack/)
+ * - /api/arcade/*: the arcade games' leader birds (worker/arcade.ts)
  * - /api/*: Waddles' leaderboards (worker/api.ts)
  * - everything else: the built page from dist/ (the React app in src/). The other
  *   games run in the browser.
@@ -14,6 +15,7 @@ import type { AppConfig } from '@webecke/sdk';
 import { webeckeApp } from '@webecke/sdk/worker';
 import appJson from '../app.json';
 import { handleApi } from './api';
+import { handleArcade } from './arcade';
 import { handleBirdle } from './birdle';
 import { handleChess } from './chess';
 import type { Env } from './env';
@@ -48,6 +50,8 @@ export default webeckeApp<Env>({
         ? await handleTack(request, env, user)
       : url.pathname.startsWith('/api/birdle/')
         ? await handleBirdle(request, env, user)
+        : url.pathname.startsWith('/api/arcade/')
+          ? await handleArcade(request, env, user)
         : url.pathname.startsWith('/api/')
           ? await handleApi(request, env, user)
           : await env.ASSETS.fetch(request);

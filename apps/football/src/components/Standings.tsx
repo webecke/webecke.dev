@@ -68,10 +68,44 @@ export function ContestStandings({ contest, rows, viewing }: { contest: ContestI
   );
 }
 
-export function AllAroundStandings({ rows }: { rows: AllAroundRow[] }) {
+/** The All-Around's top three on a podium: second, first, third. */
+export function Podium({ rows }: { rows: AllAroundRow[] }) {
   const { nameOf } = usePlayerNames();
   const { board } = useBoard();
-  if (!rows.length) return <p className="text-muted-foreground px-4 py-6 text-center">No picks yet.</p>;
+  const order = [rows[1], rows[0], rows[2]];
+  const height = ['h-16', 'h-24', 'h-12'];
+  return (
+    <ol className="mx-auto grid w-full max-w-md grid-cols-3 items-end gap-2 px-4" aria-label="Top three">
+      {order.map((r, i) => {
+        if (!r) return <li key={i} />;
+        const who = nameOf(r.player);
+        const me = r.player === board?.me?.id;
+        return (
+          <li key={r.player} className="flex min-w-0 flex-col items-center gap-1 text-center">
+            {r.rank === 1 && r.total > 0 && <Trophy className="text-brand-accent size-6" aria-hidden />}
+            <Avatar name={who.name} src={who.picture} className={cn(i === 1 ? 'size-14' : 'size-11', me && 'ring-brand-accent ring-3')} />
+            <span className="w-full truncate text-sm font-semibold">{me ? 'You' : who.name}</span>
+            <span className="text-lg leading-none font-bold tabular-nums">{r.total}</span>
+            <span
+              className={cn(
+                'mt-1 flex w-full items-start justify-center rounded-t-lg pt-1.5 text-lg font-bold',
+                height[i],
+                MEDAL[r.rank - 1] ?? 'bg-muted text-muted-foreground',
+              )}
+            >
+              {r.rank}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function AllAroundStandings({ rows, empty = 'No picks yet.' }: { rows: AllAroundRow[]; empty?: string | null }) {
+  const { nameOf } = usePlayerNames();
+  const { board } = useBoard();
+  if (!rows.length) return empty ? <p className="text-muted-foreground px-4 py-6 text-center">{empty}</p> : <SignInToSeeNames />;
   return (
     <div>
       <ol className="divide-y">

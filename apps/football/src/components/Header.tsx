@@ -1,16 +1,16 @@
 /** The bar across the top: the app's name, and who's signed in (or a Sign in button). */
 import { useUser } from '@webecke/sdk/react';
-import { Avatar, Button } from '@webecke/ui';
+import { Avatar, Button, cn } from '@webecke/ui';
 import { LogIn, LogOut, Wrench } from 'lucide-react';
 import { useBoard } from '../data';
 import { Link } from '../router';
 
-export function Header({ appName }: { appName: string }) {
+export function Header({ appName, wide }: { appName: string; wide?: boolean }) {
   const { user, login, logout } = useUser();
   const { board } = useBoard();
   return (
     <header className="bg-header text-header-foreground border-header-line yard-lines border-b-[3px] pt-[env(safe-area-inset-top)]">
-      <div className="mx-auto flex h-14 max-w-3xl items-center gap-2 px-4 sm:px-6">
+      <div className={cn('mx-auto flex h-14 items-center gap-2 px-4 sm:px-6', wide ? 'max-w-5xl' : 'max-w-3xl')}>
         <h1 className="min-w-0 truncate text-lg font-bold">
           <Link href="/" className="flex items-center gap-2 rounded-sm focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none">
             <img src="/icons/icon-192.png" alt="" className="size-8 rounded-lg" />

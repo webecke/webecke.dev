@@ -10,14 +10,17 @@
  *         /tack  Tack (tic-tac-toe, classic and ultimate);  /tack/new…  starting a game, step by step;
  *         /tack/play/<board>/<who>  a game on this phone;  /tack/g/<id>  an online game;  /tack/records  your Tack records
  *         /chess  Chess's lobby;  /chess/g/<id>  a chess game
+ *         /dash, /parry, /slinger  the arcade games: Dungeon Dash, Parry, Spell Slinger;
+ *         /<game>/leaderbird(/best)  their leader birds, today and all time
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
  * birds were leaderboards.
  */
 import { ButtonLink, Container } from '@webecke/ui';
-import { Suspense, lazy, useEffect, useMemo, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import appJson from '../app.json';
 import { Header } from './components/Header';
+import { themeFor } from './games';
 import { BirdleHome } from './games/birdle/BirdleHome';
 import { BirdleLeaderPage } from './games/birdle/Leaderbird';
 import { WaddleHome } from './games/waddle/WaddleHome';
@@ -25,6 +28,7 @@ import { WaddlePlay } from './games/waddle/WaddlePlay';
 import { LeaderboardPage } from './games/waddle/LeaderboardPage';
 import { dailyRound, levelRound, today } from './games/waddle/levels';
 import { loadProgress } from './games/waddle/storage';
+import { ArcadeLeaderPage } from './games/arcade/Leaderbird';
 import { Hub } from './Hub';
 import { Link, navigate, usePath } from './router';
 import { useFreshSignIn } from './session';
@@ -39,17 +43,35 @@ const TackLocal = lazy(() => import('./games/tack/TackPages').then((m) => ({ def
 const TackOnline = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.OnlinePlay })));
 const TackNew = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.NewGame })));
 const TackRecords = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.TackRecords })));
+const DashPlay = lazy(() => import('./games/dash/DashPlay').then((m) => ({ default: m.DashPlay })));
+const ParryPlay = lazy(() => import('./games/parry/ParryPlay').then((m) => ({ default: m.ParryPlay })));
+const SlingerPlay = lazy(() => import('./games/slinger/SlingerPlay').then((m) => ({ default: m.SlingerPlay })));
 
 export function App() {
   const path = usePath().replace(/\/+$/, '') || '/';
   useFreshSignIn();
+  useTheme(path);
   return (
     <div className="flex min-h-svh flex-col">
-      {/* Tack's pages use a desktop's room, so the header lines up with them. */}
-      <Header appName={appJson.name} wide={path === '/tack' || path.startsWith('/tack/')} />
+      {/* The games list and Tack's pages use a desktop's room, so the header lines up with them. */}
+      <Header appName={appJson.name} wide={path === '/' || path === '/tack' || path.startsWith('/tack/')} />
       <Page path={path} />
     </div>
   );
+}
+
+/**
+ * Dresses the page for where you are: the games list in the app's carnival look, each
+ * game in its own (`theme` in src/games/index.ts). Set before the browser paints, so a
+ * game's page never flashes the carnival first.
+ */
+function useTheme(path: string) {
+  // Old Waddles links (/floes…, /waddle…) are Waddles too, before they forward.
+  const { name, color } = themeFor(path.replace(/^\/(floes|waddle)(?=\/|$)/, '/waddles'));
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = name;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
+  }, [name, color]);
 }
 
 function Page({ path: asked }: { path: string }) {
@@ -105,6 +127,17 @@ function Page({ path: asked }: { path: string }) {
         <TackOnline key={tackOnline[1]} id={tackOnline[1]!} />
       </Loading>
     );
+  const arcade = path.match(/^\/(dash|parry|slinger)(\/leaderbird(\/best)?)?$/);
+  if (arcade) {
+    const game = arcade[1] as 'dash' | 'parry' | 'slinger';
+    if (arcade[2]) return <ArcadeLeaderPage key={game} game={game} board={arcade[3] ? 'best' : 'today'} />;
+    const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay }[game];
+    return (
+      <Loading>
+        <Play key={game} />
+      </Loading>
+    );
+  }
   if (path === '/chess')
     return (
       <Loading>
