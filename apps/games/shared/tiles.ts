@@ -22,8 +22,6 @@ export const HEAL_EVERY = 50;
 export const START_SPEED = 1.8;
 export const SPEED_PER_TILE = 0.04;
 export const MAX_SPEED = 12;
-/** After a mistake, a moment where the keys stand still so you can find your place. */
-export const RECOVER_MS = 600;
 
 export interface Row {
   /** Which lane the dark tile is in. */
@@ -51,14 +49,12 @@ export interface TilesState {
   hearts: number;
   score: number;
   tiles: number;
-  /** The keys stand still until this time, after a mistake. */
-  heldUntil: number;
   phase: 'ready' | 'play' | 'dead';
   events: TilesEvent[];
 }
 
 export function newRun(seed: number): TilesState {
-  const s: TilesState = { seed, t: 0, y: 0, rows: [], next: 0, hearts: MAX_HEARTS, score: 0, tiles: 0, heldUntil: 0, phase: 'ready', events: [] };
+  const s: TilesState = { seed, t: 0, y: 0, rows: [], next: 0, hearts: MAX_HEARTS, score: 0, tiles: 0, phase: 'ready', events: [] };
   fill(s);
   return s;
 }
@@ -86,8 +82,7 @@ export function step(s: TilesState, ms: number) {
   s.events = [];
   if (s.phase !== 'play') return;
   s.t += ms;
-  if (s.t < s.heldUntil) return;
-  s.y += (speed(s.tiles) * Math.min(ms, s.t - s.heldUntil)) / 1000;
+  s.y += (speed(s.tiles) * ms) / 1000;
   // A row whose tile has scrolled all the way off the bottom got away.
   while (rowBottom(s, s.next) <= -1) {
     const row = s.rows[s.next]!;
@@ -95,7 +90,7 @@ export function step(s: TilesState, ms: number) {
     s.events.push({ type: 'missed', row: s.next, lane: row.lane });
     s.next += 1;
     if (hurt(s)) return;
-    // Pull the board back so the next tile is on the bottom row again.
+    // Pull the board back so the next tile is on the bottom row again (it keeps moving).
     s.y = s.next;
   }
   fill(s);
@@ -128,7 +123,7 @@ export function tap(s: TilesState, lane: number) {
   hurt(s);
 }
 
-/** Lose a heart; true if that was the last. Otherwise the keys hold still a moment. */
+/** Lose a heart; true if that was the last. The keys keep scrolling either way. */
 function hurt(s: TilesState): boolean {
   s.hearts -= 1;
   if (s.hearts <= 0) {
@@ -136,6 +131,5 @@ function hurt(s: TilesState): boolean {
     s.phase = 'dead';
     return true;
   }
-  s.heldUntil = s.t + RECOVER_MS;
   return false;
 }

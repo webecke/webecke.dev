@@ -1,7 +1,7 @@
 // Tiles' rules.
 import { describe, expect, it } from 'vitest';
 import { plausible } from '../shared/arcade';
-import { HEAL_EVERY, MAX_HEARTS, MAX_SPEED, RECOVER_MS, level, newRun, rowBottom, speed, step, tap, type TilesState } from '../shared/tiles';
+import { HEAL_EVERY, MAX_HEARTS, MAX_SPEED, level, newRun, rowBottom, speed, step, tap, type TilesState } from '../shared/tiles';
 
 /** Taps the next tile whenever it's on the bottom two rows, checking every `ms`. */
 function play(s: TilesState, ms: number, every = 16) {
@@ -58,7 +58,7 @@ describe('a run', () => {
 });
 
 describe('tapping', () => {
-  it('a wrong lane costs a heart and holds the keys still a moment; the tile waits for you', () => {
+  it('a wrong lane costs a heart, and the keys keep scrolling', () => {
     const s = newRun(5);
     tap(s, s.rows[0]!.lane);
     step(s, 100);
@@ -67,8 +67,8 @@ describe('tapping', () => {
     expect(s.events).toEqual([{ type: 'wrong', row: 1, lane: (lane + 1) % 4 }]);
     expect(s.hearts).toBe(MAX_HEARTS - 1);
     const y = s.y;
-    step(s, RECOVER_MS - 10);
-    expect(s.y).toBe(y);
+    step(s, 100);
+    expect(s.y).toBeGreaterThan(y);
     tap(s, lane);
     expect(s.tiles).toBe(2);
   });
