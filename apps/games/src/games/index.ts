@@ -43,8 +43,14 @@ export const GAMES: Game[] = [
     name: 'Birdle',
     tagline: 'A word game: hatch the hidden five-letter word in six tries.',
     Icon: BirdleIcon,
-    theme: { name: 'sky', color: '#0b4f6c' },
+    theme: { name: 'meadow', color: '#2e6b34' },
   },
-  { slug: 'chess', name: 'Chess', tagline: 'Play anyone online: start a game, share the link, take turns.', Icon: ChessIcon },
+  {
+    slug: 'chess',
+    name: 'Chess',
+    tagline: 'Play anyone online: start a game, share the link, take turns.',
+    Icon: ChessIcon,
+    theme: { name: 'club', color: '#1c1a17' },
+  },
   { slug: 'tack', name: 'Tack', tagline: 'Tic-tac-toe and ultimate tic-tac-toe: play the computer, a friend, or anyone online.', Icon: TackIcon },
 ];
