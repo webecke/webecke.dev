@@ -1,5 +1,5 @@
 /**
- * The arcade games: Dungeon Dash, Parry, Spell Slinger and Tiles. Each is an endless run that
+ * The arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles and Spellweave. Each is an endless run that
  * ends when you're out of hearts, for the highest score. This file is what they share:
  * a seeded random number generator, the 1-of-3 boon pick, and what the page sends to the
  * leaderboards and gets back. No React.
@@ -12,16 +12,17 @@
 
 import { MAX_SECONDS, dailyBoardDay, type Leaderboard, type RankedEntry } from './boards';
 
-export const ARCADE_GAMES = ['dash', 'parry', 'slinger', 'tiles'] as const;
+export const ARCADE_GAMES = ['dash', 'parry', 'slinger', 'tiles', 'weave'] as const;
 export type ArcadeGame = (typeof ARCADE_GAMES)[number];
 
-export const ARCADE_NAMES: Record<ArcadeGame, string> = { dash: 'Dungeon Dash', parry: 'Parry', slinger: 'Spell Slinger', tiles: 'Tiles' };
+export const ARCADE_NAMES: Record<ArcadeGame, string> = { dash: 'Dungeon Dash', parry: 'Parry', slinger: 'Spell Slinger', tiles: 'Tiles', weave: 'Spellweave' };
 
-/** What `reached` counts in each game: the deepest floor, parries made, the wave reached, tiles tapped. */
+/** What `reached` counts in each game: the deepest floor, parries made, the wave reached, tiles tapped, the chapter reached. */
 export function reachedLabel(game: ArcadeGame, reached: number): string {
   if (game === 'dash') return `Floor ${reached}`;
   if (game === 'parry') return `${reached} ${reached === 1 ? 'parry' : 'parries'}`;
   if (game === 'tiles') return `${reached} ${reached === 1 ? 'tile' : 'tiles'}`;
+  if (game === 'weave') return `Chapter ${reached}`;
   return `Wave ${reached}`;
 }
 
@@ -38,7 +39,7 @@ export interface ArcadeReport {
   /** The day it was played, by the phone's clock, as 2026-12-13. */
   day: string;
   score: number;
-  /** Floor (Dungeon Dash), parries (Parry), wave (Spell Slinger) or tiles (Tiles). */
+  /** Floor (Dungeon Dash), parries (Parry), wave (Spell Slinger), tiles (Tiles) or chapter (Spellweave). */
   reached: number;
   /** How long the run lasted. */
   seconds: number;
@@ -88,6 +89,11 @@ export function plausible(game: ArcadeGame, score: number, reached: number, seco
   if (game === 'tiles') {
     // The keys top out at 12 rows a second, and a tile is worth its level (one more every 25).
     return reached <= seconds * 13 + 10 && score <= reached * (1 + reached / 25);
+  }
+  if (game === 'weave') {
+    // Turn-based, but a chapter takes several moves and a move's cascades take a moment to
+    // play, and even a lucky move scores well under this.
+    return reached <= Math.ceil(seconds / 2) + 1 && score <= seconds * 20_000 + 2000;
   }
   // Spell Slinger: a wave takes a few seconds at least.
   return reached <= Math.ceil(seconds / 3) + 1 && score <= seconds * 5000 + 1000;

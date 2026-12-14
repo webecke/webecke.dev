@@ -12,7 +12,7 @@ const ann = { id: 'dev:ann@example.com', name: 'ann', email: 'ann@example.com', 
 describe('the games', () => {
   it('puts every game in a family', () => {
     expect(gamesIn('puzzle')).toEqual(['waddle', 'birdle']);
-    expect(gamesIn('arcade')).toEqual(['dash', 'parry', 'slinger', 'tiles']);
+    expect(gamesIn('arcade')).toEqual(['dash', 'parry', 'slinger', 'tiles', 'weave']);
     expect(gamesIn('turn-based')).toEqual(['chess', 'tack']);
     expect(gamesIn('party')).toEqual(['mafia']);
     expect(gamesIn('versus')).toEqual(['runes', 'sumo', 'orbit']);

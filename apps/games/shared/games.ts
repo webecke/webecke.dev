@@ -29,6 +29,7 @@ export const GAME_FAMILIES = {
   parry: 'arcade',
   slinger: 'arcade',
   tiles: 'arcade',
+  weave: 'arcade',
   chess: 'turn-based',
   mafia: 'party',
   tack: 'turn-based',
