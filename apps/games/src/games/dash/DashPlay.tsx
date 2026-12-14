@@ -35,7 +35,7 @@ export function DashPlay() {
     setState(next);
   }
 
-  // The run's over: keep it, queue it for the leader birds, and show how it went.
+  // The run's over: keep it, queue it for the leaderboards, and show how it went.
   useEffect(() => {
     if (state.phase !== 'dead' || over) return;
     const run = { score: score(state), reached: state.depth, seconds: (Date.now() - (started.current ?? Date.now())) / 1000 };

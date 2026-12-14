@@ -71,7 +71,7 @@ describe('0004: first solves', () => {
   });
 });
 
-describe('0008: Tiles on the arcade leader birds', () => {
+describe('0008: Tiles on the arcade leaderboards', () => {
   it('keeps every run and both indexes, and lets Tiles in', () => {
     const db = new DatabaseSync(':memory:');
     db.exec(sql('0007_arcade_scores.sql'));

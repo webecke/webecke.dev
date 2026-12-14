@@ -6,7 +6,7 @@
  * the longer you last; every 20 parries, the attackers back off and you pick a boon.
  *
  * Score: 10 for a good parry, 25 for a perfect one, times your combo multiplier (one more
- * for every 10 parries in a row, up to ×5). `reached` on the leader birds is parries made.
+ * for every 10 parries in a row, up to ×5). `reached` on the leaderboards is parries made.
  *
  * Time is in milliseconds of play (paused time doesn't count). Unlike Dungeon Dash's,
  * these functions change the state they're given, as they run every frame; `events` holds

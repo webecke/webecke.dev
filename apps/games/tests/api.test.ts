@@ -264,6 +264,16 @@ describe('boards', () => {
     expect(body.me).toEqual({ userId: cat.id, value: 5, rank: 3, lives: 3 });
   });
 
+  it('shows you on furthest even when you’re below the top ten', async () => {
+    const { api, solve } = setup();
+    for (let i = 1; i <= 11; i++) await solve(person(`p${i}`), `level:${10 + i}`, 30);
+    await solve(ann, 'level:2', 30, { lives: 2 });
+    const { body } = await api(ann, '/api/waddle/boards/furthest');
+    expect(body.entries).toHaveLength(10);
+    expect(body.entries[0]).toMatchObject({ value: 21, rank: 1 });
+    expect(body.me).toEqual({ userId: ann.id, value: 2, rank: 12, lives: 2 });
+  });
+
   it('shows the lives left on the solve that reached each person’s furthest level', async () => {
     const { api, solve, raw } = setup();
     // Ann reached level 4 with one life left; her later super penguin solve of it doesn't change that.

@@ -135,7 +135,9 @@ chat.
   killer they found, and votes pile up. Practice games have no timers, aren't saved, and
   aren't recorded. Each role on Mafia's page opens its practice game.
 
-Waddles has **leaderboards**, called **leader birds** on the page, for anyone signed in:
+Waddles has **leaderboards**, called **leader birds** on the page (the code, file names
+and comments say leaderboard; only what people see, and the `/leaderbird` addresses,
+say leader bird), for anyone signed in:
 fastest on each level, fastest on each day's puzzle, and the highest level each person
 has beaten. Waddles' page shows the furthest one; each round's shows under the game.
 **Only each person's first solve of a round counts** on a time board: one with super
@@ -173,11 +175,16 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/chess/` | Chess's lobby, game page and board, its own API calls (`api.ts`: a 401 sends you to sign in, since it comes from trying to play) and its hooks (polling, the clock) |
 | `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, and `sync.ts`, which gets solves to the leader birds |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
-| `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect |
+| `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect. `sendWaiting` sends what waits on the phone (Birdle's and the arcade games' results, Tack's games against the computer): a 400 drops one, anything else stops until next time |
+| `src/components/Leaderboard.tsx` | What every game's leaderboards are made of: the page header and tabs, the sign-in prompt, the short board beside a game (`LeaderboardSection`) and the list (`BoardList`: the top, then you below a dashed line). Each game says what a row shows and how to load its board |
+| `src/games/arcade/` | What the arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles) share: the page frame, hearts, boon pick, end of a run and keys (`Arcade.tsx`), their leaderboards (`Leaderboard.tsx`), and what they keep on the phone |
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
-| `worker/index.ts` | The Worker: `/api/chess/*` to `worker/chess.ts`, `/api/tack/*` to `worker/tack/api.ts`, `/api/birdle/*` to `worker/birdle.ts`, `/api/mafia/*` to `worker/mafia/api.ts`, other `/api/*` to `worker/api.ts`, the page for the rest, with security headers. It also exports Tack's and Mafia's Durable Object classes |
+| `worker/index.ts` | The Worker: `/api/chess/*` to `worker/chess.ts`, `/api/tack/*` to `worker/tack/api.ts`, `/api/birdle/*` to `worker/birdle.ts`, `/api/arcade/*` to `worker/arcade.ts`, `/api/mafia/*` to `worker/mafia/api.ts`, other `/api/*` to `worker/api.ts`, the page for the rest, with security headers. It also exports Tack's and Mafia's Durable Object classes |
 | `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, forfeits included, and records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `room.ts` (one game's rules: join, move, resign, rematch, cancel) |
 | `worker/mafia/` | Mafia online: `api.ts` (start a game, check a code, a game's WebSocket (`?tv=1` connects as a watcher), your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (sockets, saving, the alarm, writing the code's row and records) |
+| `worker/boards.ts` | Reading any game's leaderboard: each game ranks with its own query (`Ranking`), and `readBoard` and `rankOf` run it for the top and for one person |
+| `worker/http.ts` | The JSON answers every API sends (`json`, `fail`, `bad`) |
+| `worker/arcade.ts` | The arcade games' leader-bird API under `/api/arcade/`: `POST scores` and `GET boards/<game>/<daily:day or best>` |
 | `worker/birdle.ts` | Birdle's leader-bird API under `/api/birdle/`: `POST results` (checks the guesses) and `GET boards/<daily:day or wins>` |
 | `worker/chess.ts` | Chess's API under `/api/chess/`: the lobby, a game, and start, join, move, resign and cancel |
 | `worker/api.ts` | Waddles' leaderboard API under `/api/waddle/` (`?without=super` leaves out super penguin runs) |
@@ -187,7 +194,8 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/tack/` | Tack's rules for both games (`rules.ts`), the computer player (`ai.ts`), and what the page and the Worker send each other online (`online.ts`). No React |
 | `shared/mafia/` | Mafia's roles, setups and settings (`roles.ts`), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`room.ts`, run by the Durable Object and by practice games), and the computer players (`practice.ts`). No React |
 | `shared/chess.ts` | Chess's types and limits, for the page and the Worker |
-| `shared/leaderboard.ts` | Waddles' boards: what's a valid round and time, and what counts |
+| `shared/boards.ts` | What every game's leaderboards share, page and Worker: today, a real day, how long a day stays open, when a run was played, a board's shape, the rows a page shows, and `clock` |
+| `shared/waddle-board.ts` | Waddles' boards: what's a valid round and time, and what counts |
 | `shared/birdle-board.ts` | Birdle's boards: what the page sends and gets back |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
 | `tests/` | Tests for the rules, the levels, the API (`d1.ts` is SQLite standing in for D1) and the Worker |

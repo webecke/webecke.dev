@@ -6,7 +6,7 @@
 import { login } from '@webecke/sdk/react';
 import type { Lobby, Records } from '../../../shared/tack/online';
 import type { Variant } from '../../../shared/tack/rules';
-import { ApiError, api } from '../../api';
+import { ApiError, api, sendWaiting } from '../../api';
 import { markResultSent, unsentResults } from './storage';
 
 export { ApiError };
@@ -28,25 +28,7 @@ export async function startGame(variant: Variant, side: 'X' | 'O' | 'random'): P
   }
 }
 
-/**
- * Sends every game against the computer waiting on this phone. One the server refuses
- * for good (400) is dropped; anything else stops, as the rest wouldn't go either.
- * Returns how many went.
- */
-export async function sendResults(): Promise<number> {
-  let sent = 0;
-  for (const result of unsentResults()) {
-    try {
-      await api('/api/tack/computer', { method: 'POST', body: JSON.stringify(result) });
-      markResultSent(result.id);
-      sent++;
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 400) {
-        markResultSent(result.id);
-        continue;
-      }
-      break;
-    }
-  }
-  return sent;
+/** Sends every game against the computer waiting on this phone (see sendWaiting). Returns how many went. */
+export function sendResults(): Promise<number> {
+  return sendWaiting(unsentResults(), (result) => api('/api/tack/computer', { method: 'POST', body: JSON.stringify(result) }), (result) => markResultSent(result.id));
 }

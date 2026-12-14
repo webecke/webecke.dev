@@ -1,4 +1,4 @@
-// What Waddles keeps on the phone (storage.ts), and sending solves to the leader bird (sync.ts).
+// What Waddles keeps on the phone (storage.ts), and sending solves to the leaderboard (sync.ts).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMPTY, MARK, PENGUIN, QUESTION } from '../shared/waddle';
 import { AWAY_MS, loadGame, loadMode, loadProgress, loadSuperPenguin, queueSolve, resetStorageForTests, saveGame, unsentSolves, type SavedGame, type SolveFacts } from '../src/games/waddle/storage';
@@ -111,7 +111,7 @@ describe('the round you’re partway through', () => {
 });
 
 describe('rounds saved before this', () => {
-  it('queue the solves the leader bird never got, and forget the rest', () => {
+  it('queue the solves the leaderboard never got, and forget the rest', () => {
     const old = (extra: object) => JSON.stringify({ board: new Array(25).fill(0), seconds: 30, done: true, mode: 'lives', lives: 2, hinted: false, posted: false, ...extra });
     // Saved in localStorage, back when the game was Floes.
     localStorage.setItem(`${OLD}game:level:1`, old({}));
@@ -280,7 +280,7 @@ describe('sending solves', () => {
     expect(unsentSolves().map((u) => u.key)).toEqual(['level:2']);
   });
 
-  it('gives up on one the leader bird refuses, and carries on', async () => {
+  it('gives up on one the leaderboard refuses, and carries on', async () => {
     queueSolve('level:1', facts());
     queueSolve('level:2', facts());
     server([400, 200]);

@@ -7,7 +7,7 @@
  * doesn't work. Clear a wave to pick a boon.
  *
  * Score: 10 for every rune stripped, times the number of creatures that one cast hit,
- * plus 20 × the wave for each creature beaten. `reached` on the leader birds is the wave.
+ * plus 20 × the wave for each creature beaten. `reached` on the leaderboards is the wave.
  *
  * The field is FIELD_W × FIELD_H units; the page scales it to fit. Like Parry's, these
  * functions change the state they're given; `events` holds what happened in the last call.

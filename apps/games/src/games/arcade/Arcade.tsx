@@ -1,18 +1,17 @@
 /**
  * What the arcade games' pages share: the page frame (title, best, how to play, today's
- * leader bird), hearts, the 1-of-3 boon pick, the end of a run, and keyboard handling.
+ * leaderboard), hearts, the 1-of-3 boon pick, the end of a run, and keyboard handling.
  */
 import { Button, Container, cn } from '@webecke/ui';
 import { ArrowLeft, Heart, RotateCcw, Trophy } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { ARCADE_NAMES, reachedLabel, type ArcadeGame, type Boon } from '../../../shared/arcade';
 import { Link } from '../../router';
-import { clock } from '../birdle/Leaderbird';
-import { today } from '../waddle/levels';
-import { TodayLeaderbird } from './Leaderbird';
+import { clock, today } from '../../../shared/boards';
+import { TodayLeaderboard } from './Leaderboard';
 import { loadBest, queueRun, saveIfBest, type Best } from './storage';
 
-/** The page: the game on the left (on top on phones), how to play and the leader bird beside it. */
+/** The page: the game on the left (on top on phones), how to play and the leaderboard beside it. */
 export function ArcadePage({ game, best, status, stage, howTo, refresh }: { game: ArcadeGame; best: Best | null; status?: ReactNode; stage: ReactNode; howTo: ReactNode; refresh: number }) {
   return (
     <Container className="flex flex-1 flex-col gap-4 py-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-6">
@@ -44,7 +43,7 @@ export function ArcadePage({ game, best, status, stage, howTo, refresh }: { game
             <h3 className="text-lg font-bold">How to play</h3>
             <div className="text-muted-foreground flex flex-col gap-2 text-sm [&_b]:text-foreground [&_kbd]:bg-muted [&_kbd]:text-foreground [&_kbd]:rounded [&_kbd]:px-1.5 [&_kbd]:py-0.5 [&_kbd]:font-mono [&_kbd]:text-xs">{howTo}</div>
           </section>
-          <TodayLeaderbird game={game} refresh={refresh} />
+          <TodayLeaderboard game={game} refresh={refresh} />
         </div>
       </div>
     </Container>
@@ -158,7 +157,7 @@ export interface FinishedRun {
 }
 
 /**
- * A run has ended: keep it if it's your best, and queue it for the leader birds. True if
+ * A run has ended: keep it if it's your best, and queue it for the leaderboards. True if
  * it's a new best. A run that scored nothing isn't worth either.
  */
 export function finishRun(game: ArcadeGame, run: FinishedRun): boolean {

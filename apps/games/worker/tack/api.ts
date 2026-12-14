@@ -34,13 +34,7 @@ import { VARIANTS, isVariant, replay, type Mark, type Variant } from '../../shar
 import type { Env } from '../env';
 import { PLAYER_HEADER } from './object';
 import type { Seat } from './room';
-
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-  });
-const fail = (error: string, status: number) => json({ error }, status);
+import { fail, json } from '../http';
 
 /** Only a first name goes on the board; the app is public. */
 const firstName = (user: WebeckeUser) => user.name.trim().split(/\s+/)[0]?.slice(0, 40) || 'Player';

@@ -4,9 +4,9 @@
  * webeckeApp() checks the gate's pass and hands over `user`.
  *
  * - /api/chess/*: Chess's games (worker/chess.ts)
- * - /api/birdle/*: Birdle's leader birds (worker/birdle.ts)
+ * - /api/birdle/*: Birdle's leaderboards (worker/birdle.ts)
  * - /api/tack/*: Tack's lobby, records, and WebSockets to its online games (worker/tack/)
- * - /api/arcade/*: the arcade games' leader birds (worker/arcade.ts)
+ * - /api/arcade/*: the arcade games' leaderboards (worker/arcade.ts)
  * - /api/mafia/*: Mafia's games and records, and WebSockets to its games (worker/mafia/)
  * - /api/*: Waddles' leaderboards (worker/api.ts)
  * - everything else: the built page from dist/ (the React app in src/). The other

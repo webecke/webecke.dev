@@ -10,19 +10,19 @@
  *
  * Super penguin (a switch on Waddles' page) marks × on every square a new penguin rules
  * out. It's on for every level, rounds already started included, until it's turned off;
- * a round it was on for at any point goes to the leader bird as a super penguin run.
+ * a round it was on for at any point goes to the leaderboard as a super penguin run.
  *
- * Solved rounds go to the leader bird (the leaderboard) when you're signed in, or as soon
+ * Solved rounds go to the leaderboard when you're signed in, or as soon
  * as you sign in. Only your first solve of a round counts there, one with super penguin
  * and one organic, and it gets a time only in 3-lives mode without a hint, so Hint asks
- * first. Replays are for fun. The round's leader bird shows under the board.
+ * first. Replays are for fun. The round's leaderboard shows under the board.
  */
 import { useUser } from '@webecke/sdk/react';
 import { Button, Container, Dialog } from '@webecke/ui';
 import { ArrowLeft, Eraser, Lightbulb, RotateCcw, Trophy, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { EMPTY, LIVES, MARK, PENGUIN, QUESTION, turnPuzzle, checkPlacement, clashes as findClashes, emptyBoard, feelFor, hint as findHint, isSolved, superMarks, type Square } from '../../../shared/waddle';
-import type { SolveResult } from '../../../shared/leaderboard';
+import type { SolveResult } from '../../../shared/waddle-board';
 import type { ApiError } from '../../api';
 import { Link, navigate } from '../../router';
 import { Board } from './Board';
@@ -33,7 +33,8 @@ import { Penguin } from './Penguin';
 import { Scene } from './Scene';
 import { Snow } from './Snow';
 import { RoundLeaderboard, boardPath } from './LeaderboardPage';
-import { clock, loadGame, loadMode, loadProgress, loadSuperPenguin, queueSolve, recordSolve, saveGame, type Mode } from './storage';
+import { clock } from '../../../shared/boards';
+import { loadGame, loadMode, loadProgress, loadSuperPenguin, queueSolve, recordSolve, saveGame, type Mode } from './storage';
 import { randomView, type View } from './view';
 import { sendRound, sendUnsent } from './sync';
 
@@ -53,7 +54,7 @@ export function WaddlePlay({ round }: { round: Round }) {
   // Super penguin follows the switch on Waddles' page, on every level (one already started
   // too), until it's turned off there.
   const [superOn, setSuperOn] = useState(loadSuperPenguin);
-  // Whether this round is a super penguin run, for the leader bird: on at any point in it.
+  // Whether this round is a super penguin run, for the leaderboard: on at any point in it.
   const [superPenguin, setSuperPenguin] = useState(() => (saved?.done ? saved.superPenguin : superOn || saved?.superPenguin === true));
   const [board, setBoard] = useState<Square[]>(() => {
     const start = saved?.board ?? emptyBoard(round.size);
@@ -84,7 +85,7 @@ export function WaddlePlay({ round }: { round: Round }) {
   /** When it was solved, by the phone's clock: which of two solves of a round came first. */
   const [playedAt, setPlayedAt] = useState(saved?.playedAt);
   const [askHint, setAskHint] = useState(false);
-  /** What the leader bird said about this solve. */
+  /** What the leaderboard said about this solve. */
   const [ranking, setRanking] = useState<{ result?: SolveResult; error?: string } | null>(null);
   const posting = useRef(false);
   // A 401 checks the sign-in again once; a second one shows the error instead of looping.
@@ -109,7 +110,7 @@ export function WaddlePlay({ round }: { round: Round }) {
     [round.key, board, seconds, done, mode, lives, hinted, posted, superPenguin, view, playedAt],
   );
 
-  // Tell the leader bird about a solve: right away if signed in, or once you sign in.
+  // Tell the leaderboard about a solve: right away if signed in, or once you sign in.
   // `user` changes each time the sign-in is checked again (useFreshSignIn), so a solve
   // that didn't go (no signal, say) is tried again then.
   useEffect(() => {
@@ -123,7 +124,7 @@ export function WaddlePlay({ round }: { round: Round }) {
         void sendUnsent(round.key);
       })
       .catch((e: ApiError) => {
-        // A report the leader bird refuses won't do better next time.
+        // A report the leaderboard refuses won't do better next time.
         if (e.status === 400) setPosted(true);
         // Turned away as nobody: the sign-in ran out. Check again, so the page offers
         // Sign in; the solve goes once you're back.
@@ -153,7 +154,7 @@ export function WaddlePlay({ round }: { round: Round }) {
     setFlash(null);
     setMessage(null);
     setBest(recordSolve(round.key, seconds, round.level).best[round.key]);
-    // Queued on the phone first, so it reaches the leader bird even if sending now fails.
+    // Queued on the phone first, so it reaches the leaderboard even if sending now fails.
     queueSolve(round.key, { seconds, mode, lives, hinted, superPenguin, playedAt: at });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [board]);
@@ -247,7 +248,7 @@ export function WaddlePlay({ round }: { round: Round }) {
     setRanking(null);
   }
 
-  /** A hint takes a 3-lives round off the leader bird, so the first one asks. */
+  /** A hint takes a 3-lives round off the leaderboard, so the first one asks. */
   const hintCosts = withLives && !hinted;
 
   function showHint() {
@@ -414,7 +415,7 @@ const NOT_COUNTED = {
   repeat: 'Only your first solve counts on the leader bird (one with super penguin, one organic), so this replay doesn’t.',
 } as const;
 
-/** Under the win scene: where this solve landed on the leader bird. */
+/** Under the win scene: where this solve landed on the leaderboard. */
 function Ranking({ result, error, signedIn, posting, onSignIn, board }: { result?: SolveResult; error?: string; signedIn: boolean; posting: boolean; onSignIn: () => void; board: string }) {
   if (!signedIn) {
     return (

@@ -2,13 +2,15 @@
  * The arcade games: Dungeon Dash, Parry, Spell Slinger and Tiles. Each is an endless run that
  * ends when you're out of hearts, for the highest score. This file is what they share:
  * a seeded random number generator, the 1-of-3 boon pick, and what the page sends to the
- * leader birds and gets back. No React.
+ * leaderboards and gets back. No React.
  *
- * Leader birds: "daily:<yyyy-mm-dd>" (each person's best run that day) and "best" (each
+ * Leaderboards: "daily:<yyyy-mm-dd>" (each person's best run that day) and "best" (each
  * person's best run ever). The server keeps one row per person, game and day: their best
  * that day. Scores come from the phone, so the server only turns away ones no real run
  * could reach (`plausible`); it can't prove a run happened.
  */
+
+import { MAX_SECONDS, dailyBoardDay, type Leaderboard, type RankedEntry } from './boards';
 
 export const ARCADE_GAMES = ['dash', 'parry', 'slinger', 'tiles'] as const;
 export type ArcadeGame = (typeof ARCADE_GAMES)[number];
@@ -27,8 +29,6 @@ export function isArcadeGame(game: unknown): game is ArcadeGame {
   return typeof game === 'string' && (ARCADE_GAMES as readonly string[]).includes(game);
 }
 
-/** A run longer than a day isn't one. */
-export const MAX_RUN_SECONDS = 24 * 60 * 60;
 export const MAX_SCORE = 100_000_000;
 export const MAX_REACHED = 100_000;
 
@@ -54,30 +54,19 @@ export interface ArcadeResult {
   rank?: number;
 }
 
-export interface ArcadeEntry {
-  userId: string;
-  rank: number;
+export interface ArcadeEntry extends RankedEntry {
   score: number;
   reached: number;
   seconds: number;
 }
 
-export interface ArcadeBoard {
-  board: string;
-  entries: ArcadeEntry[];
-  /** You, if you're on this board (even below the top). */
-  me: ArcadeEntry | null;
-}
+export type ArcadeBoard = Leaderboard<ArcadeEntry>;
 
 /** "best" or "daily:2026-12-13" (a real date), or null. */
 export function parseArcadeBoard(name: unknown): { kind: 'best' } | { kind: 'daily'; day: string } | null {
   if (name === 'best') return { kind: 'best' };
-  if (typeof name !== 'string') return null;
-  const m = name.match(/^daily:(\d{4}-\d{2}-\d{2})$/);
-  if (!m) return null;
-  const [y, mo, d] = m[1]!.split('-').map(Number) as [number, number, number];
-  const date = new Date(Date.UTC(y, mo - 1, d));
-  return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d ? { kind: 'daily', day: m[1]! } : null;
+  const day = dailyBoardDay(name);
+  return day ? { kind: 'daily', day } : null;
 }
 
 const isInt = (v: unknown, min: number, max: number): v is number => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
@@ -87,7 +76,7 @@ const isInt = (v: unknown, min: number, max: number): v is number => Number.isIn
  * made-up numbers, not a good run. Each limit comes from the game's own rules.
  */
 export function plausible(game: ArcadeGame, score: number, reached: number, seconds: number): boolean {
-  if (!isInt(score, 0, MAX_SCORE) || !isInt(reached, game === 'parry' || game === 'tiles' ? 0 : 1, MAX_REACHED) || !isInt(seconds, 1, MAX_RUN_SECONDS)) return false;
+  if (!isInt(score, 0, MAX_SCORE) || !isInt(reached, game === 'parry' || game === 'tiles' ? 0 : 1, MAX_REACHED) || !isInt(seconds, 1, MAX_SECONDS)) return false;
   if (game === 'dash') {
     // Turn-based, so no speed limit; a floor's gold and stairs are worth well under this.
     return score <= 1000 * reached * reached + 1000;

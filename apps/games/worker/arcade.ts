@@ -1,5 +1,5 @@
 /**
- * The arcade games' leader birds, under /api/arcade/. Signed-in people only: rows are
+ * The arcade games' leaderboards, under /api/arcade/. Signed-in people only: rows are
  * keyed by user.id and hold no names (the page looks them up with usePeople()).
  *
  *   POST /api/arcade/scores                  a finished run: { game, day, score, reached, seconds, playedAt? }
@@ -11,21 +11,15 @@
  * before to the day after, as Waddles' and Birdle's do.
  */
 import type { WebeckeUser } from '@webecke/sdk';
-import { isArcadeGame, parseArcadeBoard, plausible, type ArcadeBoard, type ArcadeEntry, type ArcadeResult } from '../shared/arcade';
-import { isDay } from '../shared/birdle-board';
-import { BOARD_SIZE, PLAYED_AT_WINDOW_MS, dailyIsOpen } from '../shared/leaderboard';
+import { isArcadeGame, parseArcadeBoard, plausible, type ArcadeEntry, type ArcadeResult } from '../shared/arcade';
+import { dailyIsOpen, isDay, playedAtFrom } from '../shared/boards';
+import { rankOf, readBoard, type Ranking } from './boards';
 import type { Env } from './env';
-
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-  });
-const bad = (error: string) => json({ error }, 400);
+import { bad, fail, json } from './http';
 
 export async function handleArcade(request: Request, env: Env, user: WebeckeUser | null, now = new Date()): Promise<Response> {
   const { pathname } = new URL(request.url);
-  if (!user) return json({ error: 'Sign in to see the leader birds.' }, 401);
+  if (!user) return fail('Sign in to see the leader birds.', 401);
 
   if (pathname === '/api/arcade/scores' && request.method === 'POST') {
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
@@ -37,8 +31,7 @@ export async function handleArcade(request: Request, env: Env, user: WebeckeUser
     if (!dailyIsOpen(day, now)) return json({ counted: false, reason: 'closed' } satisfies ArcadeResult);
 
     const at = now.toISOString();
-    const played = body.playedAt as number | undefined;
-    const playedAt = played !== undefined && played <= now.getTime() + 5 * 60_000 && played >= now.getTime() - PLAYED_AT_WINDOW_MS ? new Date(Math.min(played, now.getTime())).toISOString() : at;
+    const playedAt = playedAtFrom(body.playedAt as number | undefined, now);
     // One statement, as D1 has no transactions: the first run of the day goes in, and a
     // later one replaces it only if it scored more.
     const { meta } = await env.DB.prepare(
@@ -50,7 +43,7 @@ export async function handleArcade(request: Request, env: Env, user: WebeckeUser
     )
       .bind(user.id, game, day, score, reached, seconds, playedAt, at)
       .run();
-    const me = await rankOf(env, game, { kind: 'daily', day }, user.id);
+    const me = await rankOf<Row>(env.DB, ranked(game, { kind: 'daily', day }), user.id);
     const out: ArcadeResult = meta.changes === 1 ? { counted: true } : { counted: false, reason: 'lower' };
     if (me) out.rank = me.rank;
     return json(out);
@@ -61,15 +54,11 @@ export async function handleArcade(request: Request, env: Env, user: WebeckeUser
     const game = board[1]!;
     const name = decodeURIComponent(board[2]!);
     const which = parseArcadeBoard(name);
-    if (!isArcadeGame(game) || !which) return json({ error: 'There’s no such board.' }, 404);
-    const { sql, args } = ranked(game, which);
-    const { results } = await env.DB.prepare(`${sql} select * from ranked order by rank limit ?${args.length + 1}`)
-      .bind(...args, BOARD_SIZE)
-      .all<Row>();
-    return json({ board: name, entries: results.map(entry), me: await rankOf(env, game, which, user.id) } satisfies ArcadeBoard);
+    if (!isArcadeGame(game) || !which) return fail('There’s no such board.', 404);
+    return json(await readBoard(env.DB, name, ranked(game, which), user.id, entry));
   }
 
-  return json({ error: 'Not found' }, 404);
+  return fail('Not found', 404);
 }
 
 type Which = { kind: 'best' } | { kind: 'daily'; day: string };
@@ -80,7 +69,7 @@ const entry = (r: Row): ArcadeEntry => ({ userId: r.userId, rank: r.rank, score:
  * A board, ranked: highest score, then furthest, then whoever got there first. "best"
  * takes each person's best day. Binds ?1 to the game (and ?2 to the day).
  */
-function ranked(game: string, which: Which): { sql: string; args: string[] } {
+function ranked(game: string, which: Which): Ranking {
   if (which.kind === 'daily') {
     return {
       sql: `with ranked as (
@@ -103,12 +92,4 @@ function ranked(game: string, which: Which): { sql: string; args: string[] } {
       )`,
     args: [game],
   };
-}
-
-async function rankOf(env: Env, game: string, which: Which, userId: string): Promise<ArcadeEntry | null> {
-  const { sql, args } = ranked(game, which);
-  const row = await env.DB.prepare(`${sql} select * from ranked where userId = ?${args.length + 1}`)
-    .bind(...args, userId)
-    .first<Row>();
-  return row ? entry(row) : null;
 }
