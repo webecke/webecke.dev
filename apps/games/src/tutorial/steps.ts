@@ -1,0 +1,521 @@
+/**
+ * The tutorial card each game shows the first time someone opens it: a few short steps,
+ * each with a picture (src/tutorial/art.tsx draws them, by `art`). No React, so the tests
+ * can check every game has one.
+ */
+import { GAME_IDS, isGameId, type GameId } from '../../shared/games';
+
+export interface TutorialStep {
+  title: string;
+  text: string;
+  /** Its picture in art.tsx: `<game>-<n>`. */
+  art: ArtName;
+}
+
+/** Every picture art.tsx draws. TypeScript makes sure each one has a drawing. */
+export const ART_NAMES = [
+  'waddle-1',
+  'waddle-2',
+  'waddle-3',
+  'waddle-4',
+  'birdle-1',
+  'birdle-2',
+  'birdle-3',
+  'rounds-1',
+  'rounds-2',
+  'rounds-3',
+  'rounds-4',
+  'dash-1',
+  'dash-2',
+  'dash-3',
+  'dash-4',
+  'parry-1',
+  'parry-2',
+  'parry-3',
+  'slinger-1',
+  'slinger-2',
+  'slinger-3',
+  'tiles-1',
+  'tiles-2',
+  'tiles-3',
+  'weave-1',
+  'weave-2',
+  'weave-3',
+  'weave-4',
+  'chess-1',
+  'chess-2',
+  'chess-3',
+  'tack-1',
+  'tack-2',
+  'tack-3',
+  'tack-4',
+  'tidepool-1',
+  'tidepool-2',
+  'tidepool-3',
+  'skyfleet-1',
+  'skyfleet-2',
+  'skyfleet-3',
+  'runes-1',
+  'runes-2',
+  'runes-3',
+  'orbit-1',
+  'orbit-2',
+  'orbit-3',
+  'heist-1',
+  'heist-2',
+  'heist-3',
+  'heist-4',
+  'crowns-1',
+  'crowns-2',
+  'crowns-3',
+  'crowns-4',
+  'sumo-1',
+  'sumo-2',
+  'sumo-3',
+  'royale-1',
+  'royale-2',
+  'royale-3',
+  'royale-4',
+  'mafia-1',
+  'mafia-2',
+  'mafia-3',
+  'mafia-4',
+  'undertow-1',
+  'undertow-2',
+  'undertow-3',
+  'undertow-4',
+] as const;
+export type ArtName = (typeof ART_NAMES)[number];
+
+export const TUTORIALS: Record<GameId, TutorialStep[]> = {
+  waddle: [
+    {
+      title: 'One penguin per row',
+      text: 'Every row and every column gets exactly one penguin. Tap a square to place one.',
+      art: 'waddle-1',
+    },
+    {
+      title: 'One per color of ice',
+      text: 'Each colored patch of ice (a floe) gets exactly one penguin too.',
+      art: 'waddle-2',
+    },
+    {
+      title: 'No huddling',
+      text: 'Penguins can’t touch, not even corner to corner.',
+      art: 'waddle-3',
+    },
+    {
+      title: 'Three lives',
+      text: 'A wrong penguin costs a life. Want it calmer? Pick Relaxed mode, or turn on Super penguin to mark the squares each one rules out.',
+      art: 'waddle-4',
+    },
+  ],
+  birdle: [
+    {
+      title: 'Guess the word',
+      text: 'Type any five-letter word and press Enter. You get six tries to find the hidden one.',
+      art: 'birdle-1',
+    },
+    {
+      title: 'Read the eggs',
+      text: 'Hatched (blue): right letter, right spot. Speckled (orange): in the word, wrong spot. Pale: not in the word.',
+      art: 'birdle-2',
+    },
+    {
+      title: 'Hatch it',
+      text: 'Use the clues to narrow it down. Everyone gets the same word each day, and Practice has as many extra as you like.',
+      art: 'birdle-3',
+    },
+  ],
+  rounds: [
+    {
+      title: 'One call per card',
+      text: 'Each card is a decision in an emergency. Swipe left or right, or use the buttons, to choose.',
+      art: 'rounds-1',
+    },
+    {
+      title: 'Watch the meters',
+      text: 'Stability, time, trust and resources move with every choice. Dots show which ones a choice will move as you lean the card.',
+      art: 'rounds-2',
+    },
+    {
+      title: 'Don’t hit the edge',
+      text: 'A meter that reaches empty or full ends the case.',
+      art: 'rounds-3',
+    },
+    {
+      title: 'Learn from the debrief',
+      text: 'After each case you see every call explained. Get 80% best calls to master it and unlock harder cases.',
+      art: 'rounds-4',
+    },
+  ],
+  dash: [
+    {
+      title: 'Find the stairs',
+      text: 'Every floor has stairs down. Move with the arrows, the pad, or by tapping the board.',
+      art: 'dash-1',
+    },
+    {
+      title: 'Bump to fight',
+      text: 'Step into a monster to hit it. Every time you move, the monsters move too.',
+      art: 'dash-2',
+    },
+    {
+      title: 'Grab the loot',
+      text: 'Gold adds to your score; potions give back two hearts.',
+      art: 'dash-3',
+    },
+    {
+      title: 'Pick a boon',
+      text: 'Each time you go down, choose one of three boons. How deep can you go?',
+      art: 'dash-4',
+    },
+  ],
+  parry: [
+    {
+      title: 'Four lanes',
+      text: 'Attackers rush at you from four sides.',
+      art: 'parry-1',
+    },
+    {
+      title: 'Parry at the gate',
+      text: 'Tap that side (or press that arrow) just as an attacker reaches your gate. Spot on is a perfect.',
+      art: 'parry-2',
+    },
+    {
+      title: 'Keep the streak',
+      text: 'Parries in a row build your multiplier. A miss costs a heart, and parrying at nothing makes you stagger.',
+      art: 'parry-3',
+    },
+  ],
+  slinger: [
+    {
+      title: 'Creatures carry runes',
+      text: 'Each creature marching at you holds a stack of runes. Strip them all to beat it.',
+      art: 'slinger-1',
+    },
+    {
+      title: 'Draw to cast',
+      text: 'Draw on the field: a line for Fire, a circle for Frost, a V for Storm.',
+      art: 'slinger-2',
+    },
+    {
+      title: 'Hit the front rune',
+      text: 'A spell removes that rune from every creature showing it at the front. Hit several at once for more points.',
+      art: 'slinger-3',
+    },
+  ],
+  tiles: [
+    {
+      title: 'Tap the dark tiles',
+      text: 'Keys scroll down four lanes. Tap the lane of each dark tile, lowest first.',
+      art: 'tiles-1',
+    },
+    {
+      title: 'Don’t miss',
+      text: 'A tap in the wrong lane, or a tile that slips off the bottom, costs a heart.',
+      art: 'tiles-2',
+    },
+    {
+      title: 'It speeds up',
+      text: 'Every tile makes the keys a little faster. Every 50 gives a heart back.',
+      art: 'tiles-3',
+    },
+  ],
+  weave: [
+    {
+      title: 'Swap to match',
+      text: 'Swap two gems side by side to line up three or more of a kind. Swipe, or tap one then the other.',
+      art: 'weave-1',
+    },
+    {
+      title: 'Crack the hex',
+      text: 'Hex stones next to a cleared gem crack. Gold-ringed ones take two hits.',
+      art: 'weave-2',
+    },
+    {
+      title: 'Shapes cast spells',
+      text: '4 in a line is Fire, 5 is Inferno, an L is Frost, a T is Storm, and a square is Ward.',
+      art: 'weave-3',
+    },
+    {
+      title: 'Hold back the rise',
+      text: 'Every few moves the hex rises a row. Hex pushed off the top costs a heart.',
+      art: 'weave-4',
+    },
+  ],
+  chess: [
+    {
+      title: 'Start a game',
+      text: 'Pick a side and a clock (or none). Signing in is needed to play.',
+      art: 'chess-1',
+    },
+    {
+      title: 'Share the link',
+      text: 'Send the game’s link to a friend. Whoever opens it first takes the other side.',
+      art: 'chess-2',
+    },
+    {
+      title: 'Take turns',
+      text: 'Tap a piece, then where it goes. Checkmate wins, and anyone with the link can watch.',
+      art: 'chess-3',
+    },
+  ],
+  tack: [
+    {
+      title: 'Three in a row',
+      text: 'Classic is tic-tac-toe: take turns, and three in a row wins.',
+      art: 'tack-1',
+    },
+    {
+      title: 'Ultimate: nine boards',
+      text: 'Ultimate has nine small boards. Win a small board with three in a row.',
+      art: 'tack-2',
+    },
+    {
+      title: 'Where you play sends them',
+      text: 'The square you pick sends the other player to the matching small board.',
+      art: 'tack-3',
+    },
+    {
+      title: 'Win three boards',
+      text: 'Three small boards in a row win. Play the computer, a friend on this phone, or anyone online.',
+      art: 'tack-4',
+    },
+  ],
+  tidepool: [
+    {
+      title: 'Slide your shells',
+      text: 'On your turn, move one shell, or a straight line of 2 or 3, one step.',
+      art: 'tidepool-1',
+    },
+    {
+      title: 'Outnumber to shove',
+      text: 'Along the line you can push fewer of their shells: 2 push 1, 3 push 1 or 2.',
+      art: 'tidepool-2',
+    },
+    {
+      title: 'Into the sea',
+      text: 'Shove 4 of their shells off the edge to win.',
+      art: 'tidepool-3',
+    },
+  ],
+  skyfleet: [
+    {
+      title: 'Lost in the fog',
+      text: 'You only see what your ships can see. Ships in clouds are hidden unless you’re right next to them.',
+      art: 'skyfleet-1',
+    },
+    {
+      title: 'Move, then fire',
+      text: 'Each turn, move one ship, then fire one ship at any cell in range, seen or not.',
+      art: 'skyfleet-2',
+    },
+    {
+      title: 'Listen and sink',
+      text: 'Everyone hears every shot. Use what you hear to find their fleet, and sink it all to win.',
+      art: 'skyfleet-3',
+    },
+  ],
+  runes: [
+    {
+      title: 'Pick in secret',
+      text: 'Every wizard picks one rune at the same time. Nobody sees the others’ picks.',
+      art: 'runes-1',
+    },
+    {
+      title: 'All at once',
+      text: 'When everyone has picked, all the runes go off together.',
+      art: 'runes-2',
+    },
+    {
+      title: 'Outguess them',
+      text: 'Spark and Storm hit, Ward blocks, Mirror throws back, Mend heals, Focus builds mana. Last wizard standing wins.',
+      art: 'runes-3',
+    },
+  ],
+  orbit: [
+    {
+      title: 'Aim your shot',
+      text: 'Drag the arrow from your moon: its direction is the angle, its length the power.',
+      art: 'orbit-1',
+    },
+    {
+      title: 'Gravity bends it',
+      text: 'Everyone fires together, and planets pull every shot along the way.',
+      art: 'orbit-2',
+    },
+    {
+      title: 'Last moon wins',
+      text: 'A direct hit does the most damage; a near miss splashes. Be the last moon standing.',
+      art: 'orbit-3',
+    },
+  ],
+  heist: [
+    {
+      title: 'One crew',
+      text: 'You all win or lose together: crack the vault and get the gem out the door.',
+      art: 'heist-1',
+    },
+    {
+      title: 'Each sees a part',
+      text: 'The Lookout sees guards, the Hacker cameras, the Fixer plates, and the Safecracker the vault.',
+      art: 'heist-2',
+    },
+    {
+      title: 'Ping your crew',
+      text: 'Drop a danger or go ping so the crew knows what only you can see.',
+      art: 'heist-3',
+    },
+    {
+      title: 'Stay unseen',
+      text: 'Everyone picks a step in secret. Get spotted and the alarm rises; full alarm or dawn and it’s over.',
+      art: 'heist-4',
+    },
+  ],
+  crowns: [
+    {
+      title: 'Write your orders',
+      text: 'Each round, give every army an order in secret: hold, march next door, or support.',
+      art: 'crowns-1',
+    },
+    {
+      title: 'All at once',
+      text: 'Orders happen together. The stronger army wins; each support adds one. A tie bounces.',
+      art: 'crowns-2',
+    },
+    {
+      title: 'Take the crowns',
+      text: 'Towns are worth 1, castles 1 and the throne 2. A crown is yours while your army last stood on it.',
+      art: 'crowns-3',
+    },
+    {
+      title: 'Most crowns wins',
+      text: 'Hold your castle to raise more armies. After 12 rounds, the most crowns wins.',
+      art: 'crowns-4',
+    },
+  ],
+  sumo: [
+    {
+      title: 'Your arrow spins',
+      text: 'Your goat’s arrow keeps turning. Hold your button to stop it and wind up.',
+      art: 'sumo-1',
+    },
+    {
+      title: 'Let go to charge',
+      text: 'Release and your goat charges where the arrow points.',
+      art: 'sumo-2',
+    },
+    {
+      title: 'Shove them out',
+      text: 'Push the other goat out of the ring. It shrinks, so be quick. First to 3 rounds wins.',
+      art: 'sumo-3',
+    },
+  ],
+  royale: [
+    {
+      title: 'Run around',
+      text: 'Move with the stick (or WASD / arrows).',
+      art: 'royale-1',
+    },
+    {
+      title: 'Butt to charge',
+      text: 'Hold the butt button to wind up, let go to charge the way you face.',
+      art: 'royale-2',
+    },
+    {
+      title: 'Send them flying',
+      text: 'Every hit makes a goat dizzier, so the next one sends it further. Fall off and lose a life.',
+      art: 'royale-3',
+    },
+    {
+      title: 'Last goat standing',
+      text: 'The island crumbles as you play. Grab a golden clover to grow big and heavy.',
+      art: 'royale-4',
+    },
+  ],
+  mafia: [
+    {
+      title: 'Get your role',
+      text: 'Everyone joins with a code on their own phone and gets a secret role: town, Mafia, or something stranger.',
+      art: 'mafia-1',
+    },
+    {
+      title: 'Night',
+      text: 'Everyone taps something at night. The Mafia picks a victim; the Doctor, Detective and others use their powers.',
+      art: 'mafia-2',
+    },
+    {
+      title: 'Day',
+      text: 'See who fell, talk it over, and vote someone out.',
+      art: 'mafia-3',
+    },
+    {
+      title: 'Win for your side',
+      text: 'Town wins when the killers are gone. The Mafia wins once it’s half of those left.',
+      art: 'mafia-4',
+    },
+  ],
+  undertow: [
+    {
+      title: 'Divers and Mimics',
+      text: 'Most players are divers. One to three are Mimics wearing diving suits.',
+      art: 'undertow-1',
+    },
+    {
+      title: 'Walk and fix',
+      text: 'Drag (or use the arrows) to walk the station. Divers do jobs: little games at stations.',
+      art: 'undertow-2',
+    },
+    {
+      title: 'Your lamp',
+      text: 'You only see what your lamp lights up. Mimics ambush divers in the dark and sabotage.',
+      art: 'undertow-3',
+    },
+    {
+      title: 'Meet and vote',
+      text: 'Report a helmet or ring the bell to meet, talk, and vote someone up to the surface.',
+      art: 'undertow-4',
+    },
+  ],
+};
+
+/** The game whose pages these are, by the path's first part (Waddles' is `waddles`). */
+export function gameAt(path: string): GameId | null {
+  const slug = path.split('/')[1] ?? '';
+  if (slug === 'waddles') return 'waddle';
+  return isGameId(slug) && slug !== 'waddle' ? slug : null;
+}
+
+/**
+ * Pages that open no tutorial: big-screen TV pages, which the room watches and nobody
+ * reads up close.
+ */
+export function showsTutorial(path: string): boolean {
+  return gameAt(path) !== null && !/^\/(mafia|royale)\/[A-Za-z]{4}\/tv$/.test(path);
+}
+
+/** The window event that opens the card again (the header's "How to play"). */
+export const OPEN_TUTORIAL = 'games:tutorial';
+
+const KEY = 'games:tutorials-seen:v1';
+
+/** The games whose tutorial this phone has already seen. */
+export function loadSeen(storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): Set<GameId> {
+  try {
+    const v = JSON.parse(storage?.getItem(KEY) ?? '[]') as unknown;
+    return new Set(Array.isArray(v) ? v.filter((id): id is GameId => (GAME_IDS as unknown[]).includes(id)) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export function markSeen(id: GameId, storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = globalThis.localStorage) {
+  try {
+    const seen = loadSeen(storage);
+    seen.add(id);
+    storage?.setItem(KEY, JSON.stringify([...seen]));
+  } catch {
+    // It'll just show again next time.
+  }
+}

@@ -1,13 +1,15 @@
-/** The bar across the top: the app's name, who's signed in, and Sign out. */
+/** The bar across the top: the app's name, How to play on a game's pages, who's signed in, and Sign out. */
 import { useUser } from '@webecke/sdk/react';
 import { Avatar, Button, cn } from '@webecke/ui';
-import { LogOut } from 'lucide-react';
+import { CircleHelp, LogOut } from 'lucide-react';
 import { Tent } from './Carnival';
-import { Link } from '../router';
+import { Link, usePath } from '../router';
+import { OPEN_TUTORIAL, showsTutorial } from '../tutorial/steps';
 
 /** `wide`: as wide as a page in a wide Container (the games list). */
 export function Header({ appName, wide }: { appName: string; wide?: boolean }) {
   const { user, logout } = useUser();
+  const help = showsTutorial(usePath());
   return (
     <header className="bg-header text-header-foreground border-header-line border-b-[3px] pt-[env(safe-area-inset-top)]">
       <div className={cn('mx-auto flex h-14 items-center gap-3 px-4 sm:px-6', wide ? 'max-w-5xl' : 'max-w-2xl')}>
@@ -19,18 +21,26 @@ export function Header({ appName, wide }: { appName: string; wide?: boolean }) {
             {appName}
           </Link>
         </h1>
-        {user && (
-          <div className="ml-auto flex shrink-0 items-center gap-1">
-            <a href="https://account.webecke.dev" aria-label="Your account and apps" className="rounded-full p-1.5 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none">
-              <Avatar name={user.name} src={user.picture} className="size-8" />
-            </a>
-            {/* Icon only on phones; 44px either way, so it's easy to tap. */}
-            <Button variant="ghost" className="px-3 text-current hover:bg-white/15 hover:text-current" onClick={() => logout('/')} aria-label="Sign out">
-              <LogOut />
-              <span className="hidden sm:inline">Sign out</span>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          {help && (
+            <Button variant="ghost" className="px-3 text-current hover:bg-white/15 hover:text-current" onClick={() => window.dispatchEvent(new Event(OPEN_TUTORIAL))} aria-label="How to play">
+              <CircleHelp />
+              <span className="hidden sm:inline">How to play</span>
             </Button>
-          </div>
-        )}
+          )}
+          {user && (
+            <>
+              <a href="https://account.webecke.dev" aria-label="Your account and apps" className="rounded-full p-1.5 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none">
+                <Avatar name={user.name} src={user.picture} className="size-8" />
+              </a>
+              {/* Icon only on phones; 44px either way, so it's easy to tap. */}
+              <Button variant="ghost" className="px-3 text-current hover:bg-white/15 hover:text-current" onClick={() => logout('/')} aria-label="Sign out">
+                <LogOut />
+                <span className="hidden sm:inline">Sign out</span>
+              </Button>
+            </>
+          )}
+        </div>
       </div>
     </header>
   );

@@ -1700,3 +1700,52 @@ html.play-full body {
   overflow: hidden;
   overscroll-behavior: none;
 }
+
+/* The tutorial card (src/tutorial/): each step's picture slides in, taps pulse, a few
+   things bob or turn. All still for people who reduce motion. */
+.tut-step {
+  animation: tut-in 0.25s ease-out;
+}
+.tut-pulse {
+  animation: tut-pulse 1.4s ease-out infinite;
+}
+.tut-float {
+  animation: tut-float 2s ease-in-out infinite;
+}
+.tut-spin {
+  animation: tut-spin 3s linear infinite;
+}
+@keyframes tut-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+@keyframes tut-pulse {
+  0% {
+    transform: scale(0.6);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+@keyframes tut-float {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes tut-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tut-step,
+  .tut-pulse,
+  .tut-float,
+  .tut-spin {
+    animation: none;
+  }
+}

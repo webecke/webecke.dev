@@ -13,7 +13,7 @@
  */
 import { Button, cn } from '@webecke/ui';
 import { Check, Crosshair, Hourglass, Minus, Plus, Rocket, RotateCcw, RotateCw, Shield, Skull, Timer } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type Dispatch, type PointerEvent, type ReactNode, type SetStateAction } from 'react';
+import { useEffect, useMemo, useRef, useState, type Dispatch, type PointerEvent, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import { H, MAX_HP, MOON_R, W, fly, type Aim, type Options, type Shot, type TurnLog, type View } from '../../../shared/orbit';
 import type { SeatView, TableView } from '../../../shared/table/online';
 import type { BoardProps } from '../../table/pages';
@@ -39,6 +39,8 @@ export function Field({ t: table, onMove, stamp, fresh }: BoardProps<View, Optio
   const canAim = !!onMove && !!me && me.fell === null && !v.yourAim && !v.places;
   const [aim, setAim] = useState<Aim>(() => defaultAim(v, you));
   const svg = useRef<SVGSVGElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  useNoScroll(box);
   const grab = useRef<{ id: number; start: { x: number; y: number }; handle: { x: number; y: number } } | null>(null);
   const flight = useFlight(v.log, !!fresh);
   const fire = () => onMove?.(aim);
@@ -119,11 +121,18 @@ export function Field({ t: table, onMove, stamp, fresh }: BoardProps<View, Optio
           <span className="font-heading text-lg font-bold">{v.places ? 'The battle is over' : `Turn ${v.turn}`}</span>
           <TurnClock timeLeft={v.timeLeft} stamp={stamp} />
         </div>
-        <div className="relative mx-auto w-full max-w-[max(16rem,min(100%,calc((100svh-21rem)*0.75)))] lg:max-w-[min(100%,calc((100svh-10rem)*0.75))]">
+        {/* The field is locked in place: touching it never scrolls or zooms the page. Safari
+            ignores touch-action on an <svg>, so it is set on this box instead, and the
+            touchmove listener (useNoScroll) covers older phones. */}
+        <div
+          ref={box}
+          className="relative mx-auto w-full max-w-[max(16rem,min(100%,calc((100svh-21rem)*0.75)))] touch-none overscroll-none select-none [-webkit-touch-callout:none] lg:max-w-[min(100%,calc((100svh-10rem)*0.75))]"
+          onContextMenu={(e) => e.preventDefault()}
+        >
           <svg
             ref={svg}
             viewBox={`0 0 ${W} ${H}`}
-            className={cn('block w-full rounded-3xl border bg-[#05070f]', canAim && 'cursor-crosshair touch-none select-none [-webkit-touch-callout:none]')}
+            className={cn('block w-full rounded-3xl border bg-[#05070f]', canAim && 'cursor-crosshair')}
             role="img"
             aria-label={canAim ? `The field. Aiming at ${aim.angle}°, ${Math.round(aim.power * 100)}% power. Drag to aim; arrow keys turn and change power; Enter fires.` : 'The field'}
             tabIndex={canAim ? 0 : undefined}
@@ -184,6 +193,22 @@ export function Field({ t: table, onMove, stamp, fresh }: BoardProps<View, Optio
       </aside>
     </div>
   );
+}
+
+/**
+ * Keeps a finger on `box` from scrolling the page. React's touch listeners are passive, so
+ * they can't stop a scroll; this one isn't.
+ */
+function useNoScroll(box: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const stop = (e: TouchEvent) => {
+      if (e.cancelable) e.preventDefault();
+    };
+    el.addEventListener('touchmove', stop, { passive: false });
+    return () => el.removeEventListener('touchmove', stop);
+  }, [box]);
 }
 
 /** The start of your shot, as dots that fade the further out they go. */
