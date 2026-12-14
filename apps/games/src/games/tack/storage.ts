@@ -3,7 +3,8 @@
  *
  * - `prefs`: the board, computer level and side picked last.
  * - `local:<board>:<opponent>`: a game on this phone (against a friend or the computer),
- *   so a refresh or closing the tab doesn't lose it, with its score.
+ *   so a refresh or closing the tab doesn't lose it, with its score. Unfinished ones show
+ *   under Continue on Tack's page (`listLocal`).
  * - `unsent`: finished games against the computer waiting to go to your records. They go
  *   up whenever a Tack page opens while you're signed in (sync.ts), so games played
  *   signed out count once you sign in.
@@ -64,6 +65,10 @@ export interface LocalGame {
   computer: Mark | null;
   /** Against the computer: you, it and draws. Against a friend: X, O and draws. */
   score: [number, number, number];
+  /** You gave this game up against the computer (it counts as a loss). */
+  forfeited?: boolean;
+  /** When the last move was made (ms), to sort Continue. */
+  playedAt?: number;
 }
 
 export function loadLocal(variant: Variant, opponent: Opponent): LocalGame | null {
@@ -74,6 +79,29 @@ export function loadLocal(variant: Variant, opponent: Opponent): LocalGame | nul
 
 export function saveLocal(variant: Variant, opponent: Opponent, game: LocalGame): void {
   write(`local:${variant}:${opponent}`, game);
+}
+
+/** A fresh game against a friend (computer null) or the computer playing `computer`, keeping the score. */
+export const freshLocal = (computer: Mark | null, score: LocalGame['score'] = [0, 0, 0]): LocalGame => ({ id: crypto.randomUUID(), moves: [], computer, score });
+
+export interface SavedGame {
+  variant: Variant;
+  opponent: Opponent;
+  game: LocalGame;
+}
+
+/**
+ * Games on this phone that have started and aren't over (the moves are replayed by the
+ * caller to tell), newest first. `isOver` says whether a saved game has finished.
+ */
+export function listLocal(isOver: (variant: Variant, moves: number[]) => boolean): SavedGame[] {
+  const found: SavedGame[] = [];
+  for (const variant of ['classic', 'ultimate'] as const)
+    for (const opponent of ['easy', 'medium', 'hard', 'friend'] as const) {
+      const game = loadLocal(variant, opponent);
+      if (game && game.moves.length > 0 && !game.forfeited && !isOver(variant, game.moves)) found.push({ variant, opponent, game });
+    }
+  return found.sort((a, b) => (b.game.playedAt ?? 0) - (a.game.playedAt ?? 0));
 }
 
 export function unsentResults(): ComputerResult[] {
@@ -89,4 +117,25 @@ export function queueResult(result: ComputerResult): void {
 export function markResultSent(id: string): void {
   const left = unsentResults().filter((r) => r.id !== id);
   write('unsent', left.length ? left : null);
+}
+
+/** Against the computer: you've made at least one move this game (X moves first). */
+export function youHaveMoved(game: LocalGame): boolean {
+  if (!game.computer) return game.moves.length > 0;
+  return game.moves.length >= (game.computer === 'O' ? 1 : 2);
+}
+
+/**
+ * Gives up an unfinished game against the computer: it goes to your records as a loss
+ * (if you'd moved at all; otherwise it's just dropped) and counts for the computer in
+ * the score. Returns the game as it's now saved.
+ */
+export function forfeitLocal(variant: Variant, level: Level, game: LocalGame): LocalGame {
+  if (!game.computer || game.forfeited) return game;
+  const counts = youHaveMoved(game);
+  const you: Mark = game.computer === 'X' ? 'O' : 'X';
+  if (counts) queueResult({ id: game.id, variant, level, mark: you, moves: game.moves, forfeit: true });
+  const next: LocalGame = { ...game, forfeited: true, score: counts ? [game.score[0], game.score[1] + 1, game.score[2]] : game.score };
+  saveLocal(variant, level, next);
+  return next;
 }

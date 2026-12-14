@@ -1,5 +1,5 @@
 /**
- * Tack's board, for both games.
+ * Tack's board, for both games, drawn in chalk.
  *
  * Classic is a plain 3×3. Ultimate's 9×9 is too small to tap on a phone (about 36px a
  * square at 375px wide), so on phones it zooms: the whole board shows while it's not
@@ -7,31 +7,27 @@
  * the whole board beside it (what's won, and which board you're in). When you can play
  * anywhere, tap a board to zoom in. After your move it zooms back out, so you see where
  * you sent the other player. From `sm` up, the whole board is big enough to play on.
+ *
+ * The newest mark draws itself in; three in a row gets a yellow chalk strike.
  */
 import { Button, cn } from '@webecke/ui';
 import { Grid3x3 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { playableBoards, type Game, type Mark } from '../../../shared/tack/rules';
+import { playableBoards, type Game } from '../../../shared/tack/rules';
+import { ChalkGrid, ChalkMark, StrikeLine } from './chalk';
 
 export const BOARD_NAMES = ['top-left', 'top', 'top-right', 'left', 'middle', 'right', 'bottom-left', 'bottom', 'bottom-right'] as const;
 /** Each small board zooms out of its own corner. */
 const ORIGINS = ['origin-top-left', 'origin-top', 'origin-top-right', 'origin-left', 'origin-center', 'origin-right', 'origin-bottom-left', 'origin-bottom', 'origin-bottom-right'];
-const markColor = (m: Mark) => (m === 'X' ? 'text-tack-x' : 'text-tack-o');
-
-/** An X or an O, drawn (so it looks the same everywhere), in its own color. */
-export function MarkIcon({ mark, className }: { mark: Mark; className?: string }) {
-  return (
-    <svg viewBox="0 0 100 100" className={cn(markColor(mark), className)} aria-hidden fill="none" stroke="currentColor" strokeLinecap="round">
-      {mark === 'X' ? <path d="M24 24 76 76M76 24 24 76" strokeWidth="15" /> : <circle cx="50" cy="50" r="28" strokeWidth="14" />}
-    </svg>
-  );
-}
+const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
 interface BoardProps {
   game: Game;
   /** The person looking may move now. */
   canPlay: boolean;
   onPlay: (cell: number) => void;
+  /** The game ended before the board did (someone forfeited): nothing glows. */
+  ended?: boolean;
 }
 
 export function TackBoard(props: BoardProps) {
@@ -43,32 +39,54 @@ function squareLabel(game: Game, cell: number): string {
   const where = game.variant === 'classic' ? `Square ${cell + 1}` : `${cap(BOARD_NAMES[Math.floor(cell / 9)]!)} board, square ${(cell % 9) + 1}`;
   return `${where}, ${c ?? 'empty'}`;
 }
-const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
+
+/**
+ * One 3×3 of squares over hand-drawn lines: a classic board, a zoomed-in small board,
+ * or one small board of the whole ultimate board. With `onPlay`, open squares are
+ * buttons; without it, they're just drawings.
+ */
+function Squares({ game, board, open, onPlay, wobble, small = false, label }: { game: Game; board: number; open: boolean; onPlay?: (cell: number) => void; wobble: number; small?: boolean; label: string }) {
+  const last = game.moves.at(-1);
+  const won = game.boards[board];
+  const line = game.boardLines[board];
+  return (
+    <div className="relative aspect-square w-full" role="group" aria-label={label}>
+      <ChalkGrid wobble={wobble} className={small ? 'text-foreground/55' : 'text-foreground/85'} />
+      <div className={cn('relative grid size-full grid-cols-3 grid-rows-3', small ? 'gap-[7%] p-[2%]' : 'gap-[6%] p-[1%]')}>
+        {Array.from({ length: 9 }, (_, s) => {
+          const cell = board * 9 + s;
+          const c = game.cells[cell];
+          const mark = c && <ChalkMark mark={c} draw={cell === last} className={cn('size-full', won && won !== 'draw' && game.variant === 'ultimate' && 'opacity-30')} />;
+          if (!onPlay) return <span key={s} className="flex items-center justify-center">{mark}</span>;
+          const can = open && !c;
+          return (
+            <button
+              key={s}
+              type="button"
+              aria-label={squareLabel(game, cell)}
+              disabled={!can}
+              onClick={() => onPlay(cell)}
+              className={cn(
+                'flex items-center justify-center transition-colors',
+                small ? 'rounded-[3px]' : 'rounded-lg',
+                'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
+                can && 'hover:bg-white/8 active:bg-white/12 cursor-pointer',
+              )}
+            >
+              {mark}
+            </button>
+          );
+        })}
+      </div>
+      {line && <StrikeLine line={line} className={game.variant === 'ultimate' ? 'opacity-70' : undefined} />}
+    </div>
+  );
+}
 
 function ClassicBoard({ game, canPlay, onPlay }: BoardProps) {
-  const line: readonly number[] = game.result && game.result.winner !== 'draw' ? game.result.line : [];
   return (
-    <div className="grid w-full max-w-sm grid-cols-3 gap-2" role="grid" aria-label="Board">
-      {game.cells.map((c, i) => {
-        const open = canPlay && !c && !game.result;
-        return (
-          <button
-            key={i}
-            type="button"
-            aria-label={squareLabel(game, i)}
-            disabled={!open}
-            onClick={() => onPlay(i)}
-            className={cn(
-              'bg-card shadow-card flex aspect-square items-center justify-center rounded-lg border transition-colors',
-              'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
-              open && 'active:bg-muted',
-              line.includes(i) && 'bg-highlight',
-            )}
-          >
-            {c && <MarkIcon mark={c} className="mark-in size-3/4" />}
-          </button>
-        );
-      })}
+    <div className="w-full max-w-[22rem] sm:max-w-[26rem]">
+      <Squares game={game} board={0} open={canPlay && !game.result} onPlay={onPlay} wobble={0} label="Board" />
     </div>
   );
 }
@@ -86,16 +104,17 @@ function useWide(): boolean {
   return wide;
 }
 
-function UltimateBoard({ game, canPlay, onPlay }: BoardProps) {
+function UltimateBoard(props: BoardProps) {
+  const { game, canPlay, onPlay } = props;
   const wide = useWide();
   /** The small board zoomed into (phones only), or null for the whole board. */
   const [focus, setFocus] = useState<number | null>(null);
   const first = useRef(true);
-  const playable = new Set(playableBoards(game));
+  const playable = new Set(props.ended ? [] : playableBoards(game));
 
   // Zoom to where the move goes when it's yours; otherwise show the whole board. After
   // a move, zoom out first, so everyone sees where the next move was sent.
-  const target = canPlay && !game.result && game.active !== null ? game.active : null;
+  const target = canPlay && !game.result && !props.ended && game.active !== null ? game.active : null;
   useEffect(() => {
     if (wide) return;
     if (first.current) {
@@ -104,13 +123,13 @@ function UltimateBoard({ game, canPlay, onPlay }: BoardProps) {
       return;
     }
     // When the game ends, show the whole board at once.
-    const out = setTimeout(() => setFocus(null), game.result ? 0 : 320);
+    const out = setTimeout(() => setFocus(null), game.result || props.ended ? 0 : 320);
     const into = target === null ? undefined : setTimeout(() => setFocus(target), 1000);
     return () => {
       clearTimeout(out);
       clearTimeout(into);
     };
-  }, [wide, target, game.moves.length, game.result]);
+  }, [wide, target, game.moves.length, game.result, props.ended]);
 
   if (wide || focus === null) {
     return (
@@ -133,40 +152,19 @@ function UltimateBoard({ game, canPlay, onPlay }: BoardProps) {
         : 'You were sent here.'
       : 'You can’t play here. See all boards to pick another.';
   return (
-    <div className="flex w-full max-w-sm flex-col gap-3">
+    <div className="flex w-full max-w-[22rem] flex-col gap-3">
       <div className="flex items-center gap-3">
         <MiniMap game={game} focus={focus} playable={playable} onBoard={canPlay && game.active === null ? setFocus : undefined} />
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
-          <p className="font-semibold">{cap(BOARD_NAMES[focus]!)} board</p>
+          <p className="chalk-text font-heading text-lg font-bold">{cap(BOARD_NAMES[focus]!)} board</p>
           <p className="text-muted-foreground text-sm">{hint}</p>
-          <Button variant="outline" className="mt-1" onClick={() => setFocus(null)}>
+          <Button variant="outline" className="mt-1 bg-transparent" onClick={() => setFocus(null)}>
             <Grid3x3 /> All boards
           </Button>
         </div>
       </div>
-      <div key={focus} className={cn('zoom-in grid grid-cols-3 gap-2', ORIGINS[focus])} role="grid" aria-label={`${cap(BOARD_NAMES[focus]!)} board`}>
-        {Array.from({ length: 9 }, (_, s) => {
-          const cell = focus * 9 + s;
-          const c = game.cells[cell];
-          const open = here && !c;
-          return (
-            <button
-              key={s}
-              type="button"
-              aria-label={squareLabel(game, cell)}
-              disabled={!open}
-              onClick={() => onPlay(cell)}
-              className={cn(
-                'bg-card shadow-card flex aspect-square items-center justify-center rounded-lg border transition-colors',
-                'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
-                open && 'active:bg-muted',
-                cell === game.moves.at(-1) && 'ring-foreground/40 ring-2',
-              )}
-            >
-              {c && <MarkIcon mark={c} className="mark-in size-3/4" />}
-            </button>
-          );
-        })}
+      <div key={focus} className={cn('zoom-in rounded-xl p-1', here && 'bg-chalk-yellow/6', ORIGINS[focus])}>
+        <Squares game={game} board={focus} open={here} onPlay={onPlay} wobble={focus} label={`${cap(BOARD_NAMES[focus]!)} board`} />
       </div>
     </div>
   );
@@ -177,90 +175,66 @@ function UltimateBoard({ game, canPlay, onPlay }: BoardProps) {
  * `onBoard`, small boards are tapped to zoom in (phones).
  */
 function Overview({ game, playable, canPlay, onCell, onBoard }: { game: Game; playable: Set<number>; canPlay: boolean; onCell?: (cell: number) => void; onBoard?: (b: number) => void }) {
-  const bigLine: readonly number[] = game.result && game.result.winner !== 'draw' ? game.result.line : [];
-  const last = game.moves.at(-1);
+  const bigLine = game.result && game.result.winner !== 'draw' ? game.result.line : null;
   return (
-    <div className="bg-border grid w-full max-w-sm grid-cols-3 gap-1.5 rounded-xl p-1.5 sm:max-w-[30rem] sm:gap-2 sm:p-2" role="grid" aria-label="Board">
-      {game.boards.map((result, b) => {
-        const next = playable.has(b) && !game.result;
-        const won = result === 'X' || result === 'O' ? result : null;
-        const inner = (
-          <>
-            {Array.from({ length: 9 }, (_, s) => {
-              const cell = b * 9 + s;
-              const c = game.cells[cell];
-              const cls = cn(
-                'bg-muted flex aspect-square items-center justify-center rounded-[4px] sm:rounded-md',
-                cell === last && 'ring-foreground/50 ring-2',
-              );
-              const mark = c && <MarkIcon mark={c} className="mark-in size-4/5" />;
-              if (!onCell) return <span key={s} className={cls}>{mark}</span>;
-              const open = canPlay && next && !c;
-              return (
-                <button
-                  key={s}
-                  type="button"
-                  aria-label={squareLabel(game, cell)}
-                  disabled={!open}
-                  onClick={() => onCell(cell)}
-                  className={cn(cls, 'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none', open && 'hover:bg-card active:bg-card')}
-                >
-                  {mark}
-                </button>
-              );
-            })}
-            {won && (
-              <span className="bg-card/80 absolute inset-0 flex items-center justify-center rounded-lg">
-                <MarkIcon mark={won} className="mark-in size-[90%]" />
-              </span>
-            )}
-          </>
-        );
-        const cls = cn(
-          'bg-card relative grid grid-cols-3 gap-0.5 rounded-lg p-0.5 sm:gap-1 sm:p-1',
-          next && 'tack-next',
-          bigLine.includes(b) && 'bg-highlight',
-          result === 'draw' && 'opacity-45',
-        );
-        const label = `${cap(BOARD_NAMES[b]!)} board${won ? `, won by ${won}` : result === 'draw' ? ', full' : next ? ', next move goes here' : ''}`;
-        if (onBoard && result === null)
-          return (
-            <button key={b} type="button" className={cn(cls, 'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none')} aria-label={`${label}. Zoom in`} onClick={() => onBoard(b)}>
-              {inner}
-            </button>
+    <div className="relative aspect-square w-full max-w-[22rem] sm:max-w-[32rem]" role="grid" aria-label="Board">
+      <ChalkGrid thick wobble={1} className="text-foreground/90" />
+      <div className="relative grid size-full grid-cols-3 grid-rows-3">
+        {game.boards.map((result, b) => {
+          const next = playable.has(b) && !game.result;
+          const won = result === 'X' || result === 'O' ? result : null;
+          const label = `${cap(BOARD_NAMES[b]!)} board${won ? `, won by ${won}` : result === 'draw' ? ', full' : next ? ', next move goes here' : ''}`;
+          const inner = (
+            <>
+              <Squares game={game} board={b} open={canPlay && next} onPlay={onCell} wobble={b} small label={label} />
+              {won && (
+                <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                  <ChalkMark mark={won} draw={game.moves.at(-1) !== undefined && Math.floor(game.moves.at(-1)! / 9) === b} className="size-[92%]" />
+                </span>
+              )}
+            </>
           );
-        return (
-          <div key={b} className={cls} role="group" aria-label={label}>
-            {inner}
-          </div>
-        );
-      })}
+          const cls = cn('relative m-[9%] rounded-lg p-[3%] transition-colors', next && 'tack-next bg-chalk-yellow/6', result === 'draw' && 'opacity-40');
+          if (onBoard && result === null)
+            return (
+              <button key={b} type="button" className={cn(cls, 'focus-visible:ring-ring cursor-pointer focus-visible:ring-2 focus-visible:outline-none')} aria-label={`${label}. Zoom in`} onClick={() => onBoard(b)}>
+                {inner}
+              </button>
+            );
+          return (
+            <div key={b} className={cls}>
+              {inner}
+            </div>
+          );
+        })}
+      </div>
+      {bigLine && <StrikeLine line={bigLine} />}
     </div>
   );
 }
 
 /** The whole board, small: what's won and which board you're in. Tap a board to move there when you can play anywhere. */
-function MiniMap({ game, focus, playable, onBoard }: { game: Game; focus: number; playable: Set<number>; onBoard?: (b: number) => void }) {
+export function MiniMap({ game, focus, playable, onBoard, className }: { game: Game; focus?: number; playable?: Set<number>; onBoard?: (b: number) => void; className?: string }) {
   return (
-    <div className="bg-border grid w-[8.5rem] shrink-0 grid-cols-3 gap-[3px] rounded-md p-[3px]" role="group" aria-label="The whole board">
+    <div className={cn('relative grid aspect-square w-[8.5rem] shrink-0 grid-cols-3 gap-1', className)} role="group" aria-label="The whole board">
       {game.boards.map((result, b) => {
         const won = result === 'X' || result === 'O' ? result : null;
         const cls = cn(
-          'bg-card relative grid aspect-square grid-cols-3 gap-px rounded-[3px] p-px',
-          playable.has(b) && !game.result && 'tack-next',
+          'relative grid aspect-square grid-cols-3 gap-px rounded-[4px] border border-foreground/30 p-px',
+          playable?.has(b) && !game.result && 'tack-next',
           // An outline, not a ring: the glow on the next board is a box-shadow too.
           b === focus && 'outline-foreground z-10 outline-2 outline-offset-1',
-          result === 'draw' && 'opacity-45',
+          result === 'draw' && 'opacity-40',
         );
         const inner = (
           <>
             {Array.from({ length: 9 }, (_, s) => {
               const c = game.cells[b * 9 + s];
-              return <span key={s} className={cn('rounded-[1px]', c === 'X' ? 'bg-tack-x' : c === 'O' ? 'bg-tack-o' : 'bg-muted')} />;
+              return <span key={s} className={cn('rounded-[1px]', c === 'X' ? 'bg-tack-x' : c === 'O' ? 'bg-tack-o' : 'bg-white/6', won && 'opacity-30')} />;
             })}
             {won && (
-              <span className="bg-card/85 absolute inset-0 flex items-center justify-center">
-                <MarkIcon mark={won} className="size-full" />
+              <span className="absolute inset-0 flex items-center justify-center">
+                <ChalkMark mark={won} className="size-full" />
               </span>
             )}
           </>
@@ -277,6 +251,16 @@ function MiniMap({ game, focus, playable, onBoard }: { game: Game; focus: number
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** A small picture of a game in progress, for lists: the classic board, or ultimate's mini map. */
+export function Thumbnail({ game, className }: { game: Game; className?: string }) {
+  if (game.variant === 'ultimate') return <MiniMap game={game} className={cn('w-14', className)} />;
+  return (
+    <div className={cn('w-14 shrink-0', className)} aria-hidden>
+      <Squares game={game} board={0} open={false} wobble={2} small label="" />
     </div>
   );
 }
