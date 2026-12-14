@@ -9,12 +9,12 @@
  *         /birdle/leaderbird(/wins)  Birdle's leaderboards
  *         /tack  Tack (tic-tac-toe, classic and ultimate);  /tack/new…  starting a game, step by step;
  *         /tack/play/<board>/<who>  a game on this phone;  /tack/g/<id>  an online game;  /tack/records  your Tack records
- *         /chess  Chess's lobby;  /chess/g/<id>  a chess game
+ *         /chess/g/<id>  a chess game from before Chess moved to the table
  *         /mafia  Mafia: host or join a game;  /mafia/<CODE>  a game;  /mafia/<CODE>/tv  it on a TV, nobody's secrets
  *         /mafia/practice(/<role>)  practise a role against the computer
  *         /undertow  Undertow: host, join or practise;  /undertow/<CODE>  a game;
  *         /undertow/practice/<diver|mimic|any>  a game against the computer
- *         /runes, /orbit, /tidepool, /skyfleet, /heist, /crowns  the table games (Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns): /<game>/<CODE>  a table online;
+ *         /chess, /runes, /orbit, /tidepool, /skyfleet, /heist, /crowns  the table games (Chess, Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns): /<game>/<CODE>  a table online;
  *         /<game>/play/computer/<foes>/<level>  against the computer;  /<game>/play/friends/<n>  friends passing one phone
  *         /rounds  Rounds' cases;  /rounds/case/<id>  one case;  /rounds/shift  a shift of three;  /rounds/write  write a case
  *         /sumo  Goat Sumo;  /sumo/play/<friend|easy|medium|hard>  a match on this phone
@@ -49,7 +49,6 @@ import { useFreshSignIn } from './session';
 // Birdle's word lists and Chess's rules (chess.js) are big, so they load only when
 // someone opens them.
 const BirdlePlay = lazy(() => import('./games/birdle/BirdlePlay').then((m) => ({ default: m.BirdlePlay })));
-const ChessLobby = lazy(() => import('./games/chess/ChessPages').then((m) => ({ default: m.ChessLobby })));
 const ChessGame = lazy(() => import('./games/chess/ChessPages').then((m) => ({ default: m.ChessGame })));
 const TackHome = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.TackHome })));
 const TackLocal = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.LocalPlay })));
@@ -66,6 +65,7 @@ const UndertowGame = lazy(() => import('./games/undertow/UndertowPages').then((m
 const UndertowPractice = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowPractice })));
 // Table games (shared/table/): each game's pages load with it.
 const TABLE_GAME_PAGES = {
+  chess: lazy(() => import('./games/chess/ChessPages').then((m) => ({ default: m.ChessPages }))),
   runes: lazy(() => import('./games/runes/RunesPages').then((m) => ({ default: m.RunesPages }))),
   orbit: lazy(() => import('./games/orbit/OrbitPages').then((m) => ({ default: m.OrbitPages }))),
   tidepool: lazy(() => import('./games/tidepool/TidepoolPages').then((m) => ({ default: m.TidepoolPages }))),
@@ -139,7 +139,7 @@ function Page({ path: asked }: { path: string }) {
     .replace(/^\/undertow\/([a-zA-Z]{4})$/, (_, code: string) => `/undertow/${code.toUpperCase()}`)
     .replace(/^\/(mafia|royale)\/([a-zA-Z]{4})(\/tv)?$/, (_, game: string, code: string, tv?: string) => `/${game}/${code.toUpperCase()}${tv ?? ''}`)
     // So are table games' codes.
-    .replace(/^\/(runes|orbit|tidepool|skyfleet|heist|crowns)\/([b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4})$/, (_, game: string, code: string) => `/${game}/${code.toUpperCase()}`);
+    .replace(/^\/(chess|runes|orbit|tidepool|skyfleet|heist|crowns)\/([b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4})$/, (_, game: string, code: string) => `/${game}/${code.toUpperCase()}`);
   useEffect(() => {
     if (path !== asked) navigate(path, true);
   }, [path, asked]);
@@ -242,7 +242,15 @@ function Page({ path: asked }: { path: string }) {
         <UndertowGame key={undertow[1]} code={undertow[1]!} />
       </Loading>
     );
-  const tableGame = path.match(/^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(?=\/|$)/);
+  // Chess games from before it moved to the table.
+  const oldChess = path.match(/^\/chess\/g\/([0-9a-f-]{36})$/);
+  if (oldChess)
+    return (
+      <Loading>
+        <ChessGame id={oldChess[1]!} />
+      </Loading>
+    );
+  const tableGame = path.match(/^\/(chess|runes|orbit|tidepool|skyfleet|heist|crowns)(?=\/|$)/);
   if (tableGame) {
     const Pages = TABLE_GAME_PAGES[tableGame[1] as keyof typeof TABLE_GAME_PAGES];
     return (
@@ -319,19 +327,6 @@ function Page({ path: asked }: { path: string }) {
       </Loading>
     );
   }
-  if (path === '/chess')
-    return (
-      <Loading>
-        <ChessLobby />
-      </Loading>
-    );
-  const chess = path.match(/^\/chess\/g\/([0-9a-f-]{36})$/);
-  if (chess)
-    return (
-      <Loading>
-        <ChessGame id={chess[1]!} />
-      </Loading>
-    );
   if (path === '/waddles/today') return <DailyWaddle />;
   if (path === '/waddles/leaderbird') return <LeaderboardPage board={`daily:${today()}`} />;
   if (path === '/waddles/leaderbird/furthest') return <LeaderboardPage board="furthest" />;

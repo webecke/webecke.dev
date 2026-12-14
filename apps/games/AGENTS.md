@@ -11,10 +11,12 @@ header; the app never builds a login.
 
 The games come in five **game types** (`shared/games.ts`), by whether you think or react,
 alone or together: **puzzle** (Waddles, Birdle, Rounds), **arcade** (Dungeon Dash, Parry,
-Spell Slinger, Tiles, Spellweave), **turn based** (Chess, Tack, and the table games below:
+Spell Slinger, Tiles, Spellweave), **turn based** (Tack, and the table games below: Chess,
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns), **brawl**
 (Goat Sumo, Goat Royale) and **party** (Mafia, Undertow). The front page has a section for
-each type, and every game's card says how many can play. Each game has its own API at `/api/<id>/`, and what games have in
+each type, and every game's card says how many can play (from 1 when one person can
+play the computer) and, with a robot, whether computer players can join a real game, not just
+practice (`players` in `src/games/index.ts`). Each game has its own API at `/api/<id>/`, and what games have in
 common is shared: the arcade games share one handler and table, the real-time games
 (the arcade games, Goat Sumo and a Goat Royale brawl here) share full screen play
 (`src/components/PlayFrame.tsx`), and every game with
@@ -124,11 +126,23 @@ thicker hex, as chapters go on (`riseEvery`, `hexPerRow`, `thickChance`). A move
 at once in the rules, which keep each stage in `frames`; the page plays them back, so
 pieces slide and fall (CSS transitions on `.weave-*` in `src/styles.css`).
 
-**Chess** (`/chess`) is played online between two people: start a game (pick a side and
-a clock, or no clock), share its link (`/chess/g/<id>`), and someone signed in joins.
-Anyone can watch. The page asks for the latest every 2 seconds while a game is on. Its
-games live in this app's database (`chess_games`), and every move is checked on the
-server with chess.js (`worker/chess.ts`).
+**Chess** (`/chess`) is a table game (see "Table games" below): against the computer, with
+a friend passing one phone, or online by a join code (`/chess/<CODE>`). The host picks
+the side they play in the first game (white, black or random; the sides swap each game
+after) and a clock, or none. With a clock, each side has minutes for the whole game plus
+seconds after each move; no clock runs before white's first move, and running out loses
+(a draw if the other side has only a king, or a king and one bishop or knight). chess.js
+checks every move and spots mate, stalemate, a position three times, too few pieces to
+mate and fifty moves. The computer players look one move ahead (easy, and it slips),
+two (medium), or two and then at what's left hanging (hard), quick enough for a phone;
+they play from the position alone. The rules and computer players are
+`shared/chess-table.ts`; the pages and board are `src/games/chess/` (`ChessPages.tsx`,
+`Board.tsx`).
+
+Chess used to be online only, with its own lobby and links (`/chess/g/<id>`). Games
+started that way still play out there: `GamePage.tsx` polls `worker/chess.ts` (under
+`/api/chess/games`) every 2 seconds, and Chess's page lists your own until they're done.
+Once none are left, that code and `chess_games` can go.
 
 **Mafia** (`/mafia`) is the party game (also called Werewolf) for 4 to 20 people in one
 room or on a call, each on their own phone. Someone signed in hosts and gets a 4-letter
@@ -395,7 +409,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/App.tsx` | The pages: which path shows what |
 | `src/router.tsx` | A tiny router: `usePath()`, `navigate()`, `Link` |
 | `src/Hub.tsx` | The front page: a section for each game type (Puzzle, Arcade, Turn based, Brawl, Party), with a jump link to each; every card says how many play |
-| `src/games/players.ts` | How many play (`playersLabel`), and the front page's sections (`byType`): each type's games by the most who can play at once (`players.max`; against the computer counts as 1), ties in `shared/games.ts`' order |
+| `src/games/players.ts` | How many play (`playersLabel`), and the front page's sections (`byType`): each type's games by the most people who can play at once (`players.max`), ties in `shared/games.ts`' order |
 | `src/games/index.ts` | Every game as the page shows it (name, tagline, icon, how many play, theme), keyed by its id, so TypeScript checks none is missing; `GAMES` is them in `shared/games.ts`' order |
 | `src/games/birdle/` | Birdle's pages, the egg board and keyboard (`Nest.tsx`), the bird art and icon, stats, and what it saves on the phone. Its play page loads lazily, so the word lists only download when someone plays |
 | `src/games/tack/` | Tack's pages (`TackPages.tsx` lists them; they load lazily): the front page (`Home.tsx`), the new-game steps (`NewGame.tsx`), a game on this phone (`LocalPlay.tsx`), an online game (`OnlinePlay.tsx`) and records. Also the board (`Board.tsx`, with the phone zoom), the chalk drawing kit (`chalk.tsx`), the computers' names and faces (`computers.tsx`), the computer's Web Worker and hook, its live connection to an online game (`useGameSocket.ts`), and what it keeps on the phone |
@@ -415,7 +429,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`), the lobby, the game screens (`Screen.tsx`: the reveal, play, meetings and the end), the station on a canvas (`Stage.tsx`: lamps, walking, who's near), the buttons, stick and map over it (`PlayField.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), an online game (`Game.tsx`), practice (`Practice.tsx`) and the art (`art.tsx`) |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack, Mafia and Undertow: reconnects by itself, pings to stay open. Messages other than `state`, `error` and `gone` (Undertow's `pos`) go to its third argument |
-| `src/games/chess/` | Chess's lobby, game page and board, its own API calls (`api.ts`: a 401 sends you to sign in, since it comes from trying to play) and its hooks (polling, the clock) |
+| `src/games/chess/` | Chess's pages (`ChessPages.tsx`: the table game's board, settings and how-to, and your games from before) and the board (`Board.tsx`). The old online games' page (`GamePage.tsx`), its API calls (`api.ts`: a 401 sends you to sign in) and hooks (polling, the clock) stay until those games are done |
 | `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, and `sync.ts`, which gets solves to the leader birds |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect. `sendWaiting` sends what waits on the phone (Birdle's and the arcade games' results, Tack's games against the computer): a 400 drops one, anything else stops until next time |
@@ -432,7 +446,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/http.ts` | The JSON answers every API sends (`json`, `fail`, `bad`) |
 | `worker/arcade.ts` | The arcade games' leaderboard API, one handler for all of them, each at its own address: `POST /api/<game>/scores` and `GET /api/<game>/boards/<daily:day or best>`. |
 | `worker/birdle.ts` | Birdle's leader-bird API under `/api/birdle/`: `POST results` (checks the guesses) and `GET boards/<daily:day or wins>` |
-| `worker/chess.ts` | Chess's API under `/api/chess/`: the lobby, a game, and start, join, move, resign and cancel |
+| `worker/chess.ts` | The old Chess games' API under `/api/chess/games`: the lobby, a game, and start, join, move, resign and cancel. The rest of `/api/chess/` is the table's (`worker/games.ts`) |
 | `worker/waddle.ts` | Waddles' leaderboard API under `/api/waddle/` (`?without=super` leaves out super penguin runs) |
 | `shared/waddle.ts` | Waddles' rules, solver, puzzle maker, hints, lives and super penguin (no React) |
 | `shared/birdle.ts` | Birdle's rules: clues for a guess (doubled letters included), the day's word, sharing (no React, no word lists) |
@@ -452,7 +466,8 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/crowns.ts` | Four Crowns' realm, orders and battles, harvests, and computer kingdoms (no React) |
 | `shared/royale.ts` | Goat Royale's rules, physics and computer goats (no React) |
 | `shared/royale-online.ts` | What Goat Royale's room, TV and phones send each other, and the goats' colors (no React) |
-| `shared/chess.ts` | Chess's types and limits, for the page and the Worker |
+| `shared/chess-table.ts` | Chess as a table game: moves, the end of a game, the clock and the computer players (no React) |
+| `shared/chess.ts` | The old Chess games' types and limits, and the time controls both use |
 | `shared/games.ts` | The game types (`GAME_TYPES`, with the front page's name and line for each) and every game's id (its code and API name: `/api/<id>/`) and type (`GAME_TYPE_OF`). Adding a game starts here |
 | `shared/boards.ts` | What every game's leaderboards share, page and Worker: today, a real day, how long a day stays open, when a run was played, a board's shape, the rows a page shows, and `clock` |
 | `shared/waddle-board.ts` | Waddles' boards: what's a valid round and time, and what counts |
@@ -613,7 +628,7 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   - `storage.ts` moves anything saved under `games:floes:v1:` to `games:waddle:v1:` the
     first time a page reads or writes, merging progress if both are there.
   - Migrations `0001` and `0002` still say `floes_`; `0003` renamed the tables.
-- Chess's games are in `chess_games` (`migrations/0004`). Players are keyed by
+- Chess's games are tables now (below). Games from before are in `chess_games` (`migrations/0004`). Players are keyed by
   `user.id`; unlike Waddles, a game keeps each player's first name and goat picture, so
   people who aren't signed in can watch. Writes are one conditional `UPDATE` each (a
   move lands only if the game is still at the move the player saw), as D1 has no
@@ -715,7 +730,8 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 2. Make `src/games/<slug>/` with its pages, and its rules in `shared/<slug>.ts` with
    tests in `tests/`.
 3. Add it to `PAGES` in `src/games/index.ts` (name, one-line tagline, a small icon, how
-   many play (`players`: shown on its card, and its place in its section), and
+   many people play and whether computer players can (`players`: shown on its card, and
+   its place in its section), and
    its own `theme` when it gets one; until then it wears the carnival. See "Look and feel").
 4. Give it an API in `worker/games.ts`, answering under `/api/<id>/`. An arcade game uses
    the shared one (and needs a migration: `arcade_scores` only takes the games it names).

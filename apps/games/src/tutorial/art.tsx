@@ -1428,7 +1428,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
     <Scene bg="#1c1a17">
       <rect x="30" y="58" width="150" height="34" rx="8" fill="#f8f5ee" />
       <Label x={40} y={80} c="#5f574b" size={11} anchor="start">
-        games…/chess/g/…
+        games…/chess/PFWS
       </Label>
       <g transform="translate(205 75)" stroke="#c9a227" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round">
         <path d="M-10 0v12h20V0M0-14v18M-7-8l7-7 7 7" />

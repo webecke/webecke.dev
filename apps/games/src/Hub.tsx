@@ -1,6 +1,6 @@
 /** games.webecke.dev's front page: the games in a section for each game type, each showing how many play. */
 import { Container } from '@webecke/ui';
-import { ChevronRight, Users } from 'lucide-react';
+import { Bot, ChevronRight, Users } from 'lucide-react';
 import { GAMES, type Game } from './games';
 import { GAME_TYPE_INFO } from '../shared/games';
 import { byType, playersLabel } from './games/players';
@@ -66,6 +66,13 @@ function GameCard({ game: { slug, name, tagline, Icon, players } }: { game: Game
           <span className="text-muted-foreground mt-1 inline-flex items-center gap-1 text-xs font-medium">
             <Users aria-hidden className="size-3.5" />
             {playersLabel(players)}
+            {players.computer && (
+              <>
+                <span aria-hidden>·</span>
+                <Bot aria-hidden className="size-3.5" />
+                <span className="sr-only">, computer players can join in</span>
+              </>
+            )}
           </span>
         </span>
         <ChevronRight className="text-muted-foreground size-5 shrink-0" />
