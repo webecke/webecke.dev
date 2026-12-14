@@ -17,8 +17,17 @@
   },
   // The deploy creates this database and fills in its id. Schema: migrations/.
   "d1_databases": [{ "binding": "DB", "database_name": "webecke-app-games", "migrations_dir": "migrations" }],
-  // Tack's online games: one Durable Object per game (worker/tack/object.ts).
-  "durable_objects": { "bindings": [{ "name": "TACK_GAMES", "class_name": "TackGame" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TackGame"] }],
+  // Online games, one Durable Object per game: Tack's (worker/tack/object.ts) and
+  // Mafia's (worker/mafia/object.ts).
+  "durable_objects": {
+    "bindings": [
+      { "name": "TACK_GAMES", "class_name": "TackGame" },
+      { "name": "MAFIA_GAMES", "class_name": "MafiaGame" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["TackGame"] },
+    { "tag": "v2", "new_sqlite_classes": ["MafiaGame"] }
+  ],
   "observability": { "enabled": true }
 }

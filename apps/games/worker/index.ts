@@ -7,6 +7,7 @@
  * - /api/birdle/*: Birdle's leader birds (worker/birdle.ts)
  * - /api/tack/*: Tack's lobby, records, and WebSockets to its online games (worker/tack/)
  * - /api/arcade/*: the arcade games' leader birds (worker/arcade.ts)
+ * - /api/mafia/*: Mafia's games and records, and WebSockets to its games (worker/mafia/)
  * - /api/*: Waddles' leaderboards (worker/api.ts)
  * - everything else: the built page from dist/ (the React app in src/). The other
  *   games run in the browser.
@@ -19,10 +20,13 @@ import { handleArcade } from './arcade';
 import { handleBirdle } from './birdle';
 import { handleChess } from './chess';
 import type { Env } from './env';
+import { handleMafia } from './mafia/api';
 import { handleTack } from './tack/api';
 
 // Tack's online games, one Durable Object each.
 export { TackGame } from './tack/object';
+// Mafia's games, one Durable Object each.
+export { MafiaGame } from './mafia/object';
 
 /**
  * Where pages may load things from. Widen it when the app needs another source (and
@@ -52,6 +56,8 @@ export default webeckeApp<Env>({
         ? await handleBirdle(request, env, user)
         : url.pathname.startsWith('/api/arcade/')
           ? await handleArcade(request, env, user)
+        : url.pathname.startsWith('/api/mafia/')
+          ? await handleMafia(request, env, user)
         : url.pathname.startsWith('/api/')
           ? await handleApi(request, env, user)
           : await env.ASSETS.fetch(request);
