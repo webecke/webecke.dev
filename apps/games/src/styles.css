@@ -155,6 +155,128 @@ body {
   }
 }
 
+/* Dungeon Dash's dungeon: worn stone and torchlight. Slate and torch amber on a pale
+   stone wall by day; by night, a dark crypt lit from the corners. */
+:root[data-theme='dungeon'] {
+  --brand: #3a3631;
+  --brand-accent: #f59e0b;
+  --background: #f2eee7;
+  --muted: #e7e1d6;
+  --muted-foreground: #5e574d;
+  --border: #ddd4c5;
+  --input: #c4b8a3;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='dungeon'] {
+    --background: #0f0e0d;
+    --card: #1a1816;
+    --muted: #24211e;
+    --muted-foreground: #b3aa9e;
+    --border: #302c28;
+    --input: #423c35;
+  }
+}
+:root[data-theme='dungeon'] body {
+  background-image:
+    linear-gradient(transparent, var(--background) 320px),
+    radial-gradient(40% 30% at 0% 0%, rgb(245 158 11 / 0.16), transparent 70%),
+    radial-gradient(40% 30% at 100% 0%, rgb(245 158 11 / 0.16), transparent 70%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Cpath d='M0 .5H48M0 24.5H48M.5 0V24M24.5 24V48' fill='none' stroke='%233a3631' stroke-opacity='.09'/%3E%3C/svg%3E");
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='dungeon'] body {
+    background-image:
+      linear-gradient(transparent, var(--background) 320px),
+      radial-gradient(45% 35% at 0% 0%, rgb(245 158 11 / 0.2), transparent 70%),
+      radial-gradient(45% 35% at 100% 0%, rgb(234 88 12 / 0.16), transparent 70%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Cpath d='M0 .5H48M0 24.5H48M.5 0V24M24.5 24V48' fill='none' stroke='%23f2eee7' stroke-opacity='.06'/%3E%3C/svg%3E");
+  }
+}
+
+/* Parry's arena: steel and gold. A cool steel page crossed with faint blade strokes; by
+   night, a dark arena under steel-blue and gold lights. */
+:root[data-theme='arena'] {
+  --brand: #27324d;
+  --brand-accent: #f5c542;
+  --background: #eef1f6;
+  --muted: #e2e7ef;
+  --muted-foreground: #4f5a6e;
+  --border: #d5dce7;
+  --input: #b8c2d3;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='arena'] {
+    --background: #161c2a;
+    --card: #1d2536;
+    --muted: #252f43;
+    --muted-foreground: #a7b1c5;
+    --border: #303c56;
+    --input: #3f4d6b;
+  }
+}
+:root[data-theme='arena'] body {
+  background-image:
+    linear-gradient(transparent, var(--background) 300px),
+    repeating-linear-gradient(45deg, rgb(39 50 77 / 0.06) 0 1px, transparent 1px 22px),
+    repeating-linear-gradient(-45deg, rgb(39 50 77 / 0.06) 0 1px, transparent 1px 22px);
+  background-repeat: no-repeat, repeat, repeat;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='arena'] body {
+    background-image:
+      radial-gradient(60% 35% at 15% 0%, rgb(96 130 200 / 0.18), transparent 70%),
+      radial-gradient(50% 30% at 90% 0%, rgb(245 197 66 / 0.12), transparent 70%),
+      linear-gradient(transparent, var(--background) 300px),
+      repeating-linear-gradient(45deg, rgb(167 177 197 / 0.05) 0 1px, transparent 1px 22px),
+      repeating-linear-gradient(-45deg, rgb(167 177 197 / 0.05) 0 1px, transparent 1px 22px);
+    background-repeat: no-repeat, no-repeat, no-repeat, repeat, repeat;
+  }
+}
+
+/* Spell Slinger's arcane: violet and frost light. A soft lavender page with a glow of
+   magic; by night, a violet sky with a scatter of stars. */
+:root[data-theme='arcane'] {
+  --brand: #5b2a86;
+  --brand-accent: #5eead4;
+  --background: #f6f2fb;
+  --muted: #ece4f6;
+  --muted-foreground: #5d4f72;
+  --border: #e0d4ef;
+  --input: #c8b5e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='arcane'] {
+    --background: #170e27;
+    --card: #211634;
+    --muted: #2a1d42;
+    --muted-foreground: #bcaed2;
+    --border: #3a2a57;
+    --input: #4a3670;
+  }
+}
+:root[data-theme='arcane'] body {
+  background-image:
+    radial-gradient(70% 40% at 20% 0%, rgb(167 112 230 / 0.22), transparent 70%),
+    radial-gradient(50% 30% at 90% 5%, rgb(94 234 212 / 0.18), transparent 70%);
+  background-repeat: no-repeat;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='arcane'] body {
+    background-image:
+      radial-gradient(1.5px 1.5px at 12% 8%, #fff, transparent),
+      radial-gradient(1px 1px at 28% 22%, #fff, transparent),
+      radial-gradient(1.5px 1.5px at 47% 6%, #e9d5ff, transparent),
+      radial-gradient(1px 1px at 63% 18%, #fff, transparent),
+      radial-gradient(1.5px 1.5px at 81% 10%, #99f6e4, transparent),
+      radial-gradient(1px 1px at 92% 27%, #fff, transparent),
+      radial-gradient(1px 1px at 6% 30%, #fff, transparent),
+      radial-gradient(70% 40% at 20% 0%, rgb(124 58 237 / 0.28), transparent 70%),
+      radial-gradient(50% 30% at 90% 5%, rgb(94 234 212 / 0.12), transparent 70%);
+    background-size: 100% 420px, 100% 420px, 100% 420px, 100% 420px, 100% 420px, 100% 420px, 100% 420px, 100% 100%, 100% 100%;
+  }
+}
+
 /* The sea between Waddles' floes, and around its board (Birdle's eggs use it too). */
 :root {
   --sea: #0d4a66;
