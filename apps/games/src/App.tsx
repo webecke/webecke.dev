@@ -12,6 +12,8 @@
  *         /chess  Chess's lobby;  /chess/g/<id>  a chess game
  *         /mafia  Mafia: host or join a game;  /mafia/<CODE>  a game;  /mafia/<CODE>/tv  it on a TV, nobody's secrets
  *         /mafia/practice(/<role>)  practise a role against the computer
+ *         /undertow  Undertow: host, join or practise;  /undertow/<CODE>  a game;
+ *         /undertow/practice/<diver|mimic|any>  a game against the computer
  *         /runes, /orbit, /tidepool, /skyfleet, /heist, /crowns  the table games (Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns): /<game>/<CODE>  a table online;
  *         /<game>/play/computer/<foes>/<level>  against the computer;  /<game>/play/friends/<n>  friends passing one phone
  *         /rounds  Rounds' cases;  /rounds/case/<id>  one case;  /rounds/shift  a shift of three;  /rounds/write  write a case
@@ -60,6 +62,9 @@ const MafiaGame = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ d
 const MafiaPractice = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.MafiaPractice })));
 const PracticePicker = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.PracticePicker })));
 const MafiaTv = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.TvGame })));
+const UndertowHome = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowHome })));
+const UndertowGame = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowGame })));
+const UndertowPractice = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowPractice })));
 // Table games (shared/table/): each game's pages load with it.
 const TABLE_GAME_PAGES = {
   runes: lazy(() => import('./games/runes/RunesPages').then((m) => ({ default: m.RunesPages }))),
@@ -99,7 +104,7 @@ export function App() {
       {!tv && (
         <Header
           appName={appJson.name}
-          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path)}
+          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path)}
         />
       )}
       <Page path={path} />
@@ -125,7 +130,8 @@ function Page({ path: asked }: { path: string }) {
   // The game was Floes, then Waddles, and the leaderboards' pages were /waddles/leaderboard at first;
   // old links (and home-screen shortcuts) still land in the right place.
   const path = asked.replace(/^\/(floes|waddle)(?=\/|$)/, '/waddles').replace(/^\/waddles\/leaderboard(?=\/|$)/, '/waddles/leaderbird')
-    // Mafia's and Goat Royale's codes are capitals; one typed in lowercase still finds its game.
+    // Mafia's, Goat Royale's and Undertow's codes are capitals; one typed in lowercase still finds its game.
+    .replace(/^\/undertow\/([a-zA-Z]{4})$/, (_, code: string) => `/undertow/${code.toUpperCase()}`)
     .replace(/^\/(mafia|royale)\/([a-zA-Z]{4})(\/tv)?$/, (_, game: string, code: string, tv?: string) => `/${game}/${code.toUpperCase()}${tv ?? ''}`)
     // So are table games' codes.
     .replace(/^\/(runes|orbit|tidepool|skyfleet|heist|crowns)\/([b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4})$/, (_, game: string, code: string) => `/${game}/${code.toUpperCase()}`);
@@ -209,6 +215,26 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <MafiaTv key={mafiaTv[1]} code={mafiaTv[1]!} />
+      </Loading>
+    );
+  if (path === '/undertow')
+    return (
+      <Loading>
+        <UndertowHome />
+      </Loading>
+    );
+  const undertowPractice = path.match(/^\/undertow\/practice\/(diver|mimic|any)$/);
+  if (undertowPractice)
+    return (
+      <Loading>
+        <UndertowPractice key={undertowPractice[1]} role={undertowPractice[1] as 'diver' | 'mimic' | 'any'} />
+      </Loading>
+    );
+  const undertow = path.match(/^\/undertow\/([A-Z]{4})$/);
+  if (undertow)
+    return (
+      <Loading>
+        <UndertowGame key={undertow[1]} code={undertow[1]!} />
       </Loading>
     );
   const tableGame = path.match(/^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(?=\/|$)/);

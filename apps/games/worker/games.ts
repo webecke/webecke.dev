@@ -14,6 +14,7 @@ import { handleMafia } from './mafia/api';
 import { handleRoyale } from './royale/api';
 import { handleTable } from './table/api';
 import { handleTack } from './tack/api';
+import { handleUndertow } from './undertow/api';
 import { handleWaddle } from './waddle';
 
 /** Answers a request under /api/<id>/. `now` is for tests. */
@@ -41,6 +42,7 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   heist: (request, env, user) => handleTable('heist', request, env, user),
   crowns: (request, env, user) => handleTable('crowns', request, env, user),
   royale: (request, env, user) => handleRoyale(request, env, user),
+  undertow: (request, env, user) => handleUndertow(request, env, user),
 };
 
 /** A request for /api/…: to its game's API, or 404 if there's no such game. */

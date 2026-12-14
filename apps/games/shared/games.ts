@@ -34,6 +34,7 @@ export const GAME_FAMILIES = {
   tiles: 'arcade',
   chess: 'turn-based',
   mafia: 'party',
+  undertow: 'party',
   tack: 'turn-based',
   runes: 'versus',
   sumo: 'versus',
