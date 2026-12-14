@@ -14,6 +14,7 @@
  *         /mafia/practice(/<role>)  practise a role against the computer
  *         /runes  Rune Duel;  /runes/<CODE>  a table online;  /runes/play/computer/<foes>/<level>  against the computer;
  *         /runes/play/friends/<n>  friends passing one phone
+ *         /sumo  Goat Sumo;  /sumo/play/<friend|easy|medium|hard>  a match on this phone
  *         /dash, /parry, /slinger, /tiles, /weave  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles, Spellweave;
  *         /<game>/leaderbird(/best)  their leaderboards, today and all time
  *
@@ -58,6 +59,8 @@ const RunesHome = lazy(() => import('./games/runes/RunesPages').then((m) => ({ d
 const RunesTable = lazy(() => import('./games/runes/RunesPages').then((m) => ({ default: m.RunesTable })));
 const RunesComputer = lazy(() => import('./games/runes/RunesPages').then((m) => ({ default: m.RunesComputer })));
 const RunesFriends = lazy(() => import('./games/runes/RunesPages').then((m) => ({ default: m.RunesFriends })));
+const SumoHome = lazy(() => import('./games/sumo/SumoPages').then((m) => ({ default: m.SumoHome })));
+const SumoPlay = lazy(() => import('./games/sumo/SumoPages').then((m) => ({ default: m.SumoPlay })));
 const DashPlay = lazy(() => import('./games/dash/DashPlay').then((m) => ({ default: m.DashPlay })));
 const ParryPlay = lazy(() => import('./games/parry/ParryPlay').then((m) => ({ default: m.ParryPlay })));
 const SlingerPlay = lazy(() => import('./games/slinger/SlingerPlay').then((m) => ({ default: m.SlingerPlay })));
@@ -76,7 +79,7 @@ export function App() {
       {!tv && (
         <Header
           appName={appJson.name}
-          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path === '/runes' || path.startsWith('/runes/')}
+          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path === '/runes' || path.startsWith('/runes/') || path === '/sumo'}
         />
       )}
       <Page path={path} />
@@ -213,6 +216,19 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <RunesFriends key={path} players={Number(runesFriends[1])} />
+      </Loading>
+    );
+  if (path === '/sumo')
+    return (
+      <Loading>
+        <SumoHome />
+      </Loading>
+    );
+  const sumo = path.match(/^\/sumo\/play\/(friend|easy|medium|hard)$/);
+  if (sumo)
+    return (
+      <Loading>
+        <SumoPlay key={path} opponent={sumo[1] as 'friend' | 'easy' | 'medium' | 'hard'} />
       </Loading>
     );
   const arcade = path.match(/^\/(dash|parry|slinger|tiles|weave)(\/leaderbird(\/best)?)?$/);

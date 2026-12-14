@@ -11,7 +11,7 @@ header; the app never builds a login.
 
 The games come in five **families** (`shared/games.ts`): **puzzle** (Waddles, Birdle),
 **arcade** (Dungeon Dash, Parry, Spell Slinger, Tiles, Spellweave), **turn based** (Chess, Tack),
-**party** (Mafia) and **versus** (Rune Duel: table games, below). Each game has its own API at `/api/<id>/`, and what games have in
+**party** (Mafia) and **versus** (Rune Duel, a table game, below; Goat Sumo). Each game has its own API at `/api/<id>/`, and what games have in
 common is shared: the arcade games share one handler and table, and every game with
 leaderboards uses the same board code (`shared/boards.ts`, `worker/boards.ts`,
 `src/components/Leaderboard.tsx`).
@@ -186,6 +186,17 @@ the round's reveal, the hand of runes, the history). On one phone, a curtain hid
 pick until the next person says they're holding it, and everyone watches each round go
 off together.
 
+**Goat Sumo** (`/sumo`) is two goats in a shrinking ring, live on one phone laid flat
+between two players (`/sumo/play/friend`: the bottom half of the screen is Red's button,
+the top half, upside down, Blue's; A and L on a keyboard), or one player against the
+computer's goat (`/sumo/play/<easy|medium|hard>`). Each goat's arrow keeps turning; hold
+to stop it and wind up, let go to charge that way. Goats bounce apart (heavier and faster
+shoves harder); a goat whose middle leaves the ring loses the round, both at once scores
+for nobody. The ring shrinks after 5 seconds, and a golden clover now and then makes the
+goat that eats it heavy and big for 6 seconds. First to 3 rounds. The rules, physics and
+the computer goat are `shared/sumo.ts`; the page draws on a canvas
+(`src/games/sumo/SumoPages.tsx`). It keeps nothing, on the phone or the server.
+
 Waddles has **leaderboards**, called **leader birds** on the page (the code, file names
 and comments say leaderboard; only what people see, and the `/leaderbird` addresses,
 say leader bird), for anyone signed in:
@@ -224,6 +235,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/mafia/` | Mafia's pages (`MafiaPages.tsx`; they load lazily): the front page, the game (`MafiaGame.tsx`: the stage, the town, the host's tools), TV mode (`TvGame.tsx`), the lobby and setup (`Lobby.tsx`), each phase (`Play.tsx`), practice against the computer (`Practice.tsx`), the art and skyline (`art.tsx`), its words (`words.ts`: death lines, night questions, the narration), sound and voice (`sound.ts`) |
 | `src/table/` | What every table game's pages share: `useTable.ts` (a table online, or run on this phone) and `parts.tsx` (the page frame, lobby, seats, invite, game over, the pass-the-phone curtain, and on a game's front page: open a table, join by code, your tables, your record) |
 | `src/games/runes/` | Rune Duel's pages (`RunesPages.tsx`; they load lazily), the arena (`Arena.tsx`) and the art (`art.tsx`: rune glyphs, icon, sigil) |
+| `src/games/sumo/` | Goat Sumo's pages and canvas (`SumoPages.tsx`) and icon |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack and Mafia: reconnects by itself, pings to stay open |
 | `src/games/chess/` | Chess's lobby, game page and board, its own API calls (`api.ts`: a 401 sends you to sign in, since it comes from trying to play) and its hooks (polling, the clock) |
 | `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, and `sync.ts`, which gets solves to the leader birds |
@@ -250,6 +262,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/mafia/` | Mafia's roles, setups and settings (`roles.ts`), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`room.ts`, run by the Durable Object and by practice games), and the computer players (`practice.ts`). No React |
 | `shared/table/` | The shared table for table games: what a game's rules provide (`rules.ts`), every table game (`games.ts`), one table's lobby, seats, play and records (`room.ts`), and what the page and the Worker send each other (`online.ts`). No React |
 | `shared/runes.ts` | Rune Duel's rules and computer wizards (no React) |
+| `shared/sumo.ts` | Goat Sumo's rules, physics and computer goat (no React) |
 | `shared/chess.ts` | Chess's types and limits, for the page and the Worker |
 | `shared/games.ts` | Every game's id (its code and API name: `/api/<id>/`) and family, in the front page's order. Adding a game starts here |
 | `shared/boards.ts` | What every game's leaderboards share, page and Worker: today, a real day, how long a day stays open, when a run was played, a board's shape, the rows a page shows, and `clock` |
@@ -333,6 +346,7 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
     pages are drawn on `.chalk`, which sets the tokens to chalk on slate.
   - Rune Duel: `sanctum`, ember and gold in a midnight-blue duelling hall, dark in both
     modes, with an old-book serif for headings and each rune's own color (`art.tsx`).
+  - Goat Sumo: `dohyo`, rust red and gold on sand, faint wooden slats; brown by night.
 
   The arcade boards are dark in both modes, so a theme's dark page stays a step lighter
   than its board.
