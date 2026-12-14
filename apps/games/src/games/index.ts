@@ -36,9 +36,10 @@ export interface Game {
   tagline: string;
   Icon: ComponentType<{ className?: string }>;
   /**
-   * How many people can play at once, and whether computer players can join in (as
-   * opponents, crewmates or practice). The front page shows it on the game's card, and
-   * lists each type's games by it (src/games/players.ts).
+   * How many can play at once, and whether computer players can join in (as opponents,
+   * crewmates or practice). `min` is 1 when one person can play a game against or with
+   * the computer (a party game's practice doesn't count). The front page shows it on the
+   * game's card, and lists each type's games by `max` (src/games/players.ts).
    */
   players: Players;
   /**
@@ -129,7 +130,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Chess',
     tagline: 'Play the computer, a friend on this phone, or anyone online, with a clock or without.',
     Icon: ChessIcon,
-    players: { min: 2, max: 2, computer: true },
+    players: { min: 1, max: 2, computer: true },
     theme: { name: 'club', color: '#1c1a17' },
   },
   mafia: {
@@ -153,7 +154,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Tack',
     tagline: 'Tic-tac-toe and ultimate tic-tac-toe: play the computer, a friend, or anyone online.',
     Icon: TackIcon,
-    players: { min: 2, max: 2, computer: true },
+    players: { min: 1, max: 2, computer: true },
     theme: { name: 'chalkboard', color: '#5e4029' },
   },
   runes: {
@@ -161,7 +162,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Rune Duel',
     tagline: 'Wizards cast at once: bluff, block and blast. Duel one rival or brawl with four, online or on one phone.',
     Icon: RunesIcon,
-    players: { min: 2, max: 4, computer: true },
+    players: { min: 1, max: 4, computer: true },
     theme: { name: 'sanctum', color: '#3a1608' },
   },
   sumo: {
@@ -169,7 +170,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Goat Sumo',
     tagline: 'Two goats, one ring, one phone between you. Wind up, charge, shove them out.',
     Icon: SumoIcon,
-    players: { min: 2, max: 2, computer: true },
+    players: { min: 1, max: 2, computer: true },
     theme: { name: 'dohyo', color: '#7a3b1e' },
   },
   orbit: {
@@ -177,7 +178,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Orbit Artillery',
     tagline: 'Aim in secret, fire together, and bend your shots round the planets. 2 to 4 gunners.',
     Icon: OrbitIcon,
-    players: { min: 2, max: 4, computer: true },
+    players: { min: 1, max: 4, computer: true },
     theme: { name: 'cosmos', color: '#0b1030' },
   },
   tidepool: {
@@ -185,7 +186,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Tidepool',
     tagline: 'Line up your shells and shove the other side’s into the sea. 2 players.',
     Icon: TidepoolIcon,
-    players: { min: 2, max: 2, computer: true },
+    players: { min: 1, max: 2, computer: true },
     theme: { name: 'tidepool', color: '#0f5e5b' },
   },
   skyfleet: {
@@ -193,7 +194,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Skyfleet',
     tagline: 'Airships hunting each other through fog and cloud. 2 captains, a turn whenever you like.',
     Icon: SkyfleetIcon,
-    players: { min: 2, max: 2, computer: true },
+    players: { min: 1, max: 2, computer: true },
     theme: { name: 'aether', color: '#2c3f73' },
   },
   heist: {
@@ -201,7 +202,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Heist Night',
     tagline: 'A crew of thieves, each seeing a different part of the plan. Crack the vault together.',
     Icon: HeistIcon,
-    players: { min: 2, max: 4, computer: true },
+    players: { min: 1, max: 4, computer: true },
     theme: { name: 'gallery', color: '#1b1714' },
   },
   crowns: {
@@ -209,7 +210,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Four Crowns',
     tagline: 'Kingdoms write their orders in secret, then march all at once. Hold the most crowns.',
     Icon: CrownsIcon,
-    players: { min: 2, max: 4, computer: true },
+    players: { min: 1, max: 4, computer: true },
     theme: { name: 'heraldry', color: '#5a1530' },
   },
   royale: {
@@ -217,7 +218,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Goat Royale',
     tagline: 'A live brawl on a floating island: the TV shows it, your phones are the controllers.',
     Icon: RoyaleIcon,
-    players: { min: 2, max: 4, computer: true },
+    players: { min: 1, max: 4, computer: true },
     theme: { name: 'skyland', color: '#2f80c9' },
   },
 };

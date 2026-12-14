@@ -63,16 +63,15 @@ function GameCard({ game: { slug, name, tagline, Icon, players } }: { game: Game
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="text-lg font-bold">{name}</span>
           <span className="text-muted-foreground text-sm">{tagline}</span>
-          <span className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs font-medium">
-            <span className="inline-flex items-center gap-1">
-              <Users aria-hidden className="size-3.5" />
-              {playersLabel(players)}
-            </span>
+          <span className="text-muted-foreground mt-1 inline-flex items-center gap-1 text-xs font-medium">
+            <Users aria-hidden className="size-3.5" />
+            {playersLabel(players)}
             {players.computer && (
-              <span className="inline-flex items-center gap-1">
+              <>
+                <span aria-hidden>·</span>
                 <Bot aria-hidden className="size-3.5" />
-                Computer players
-              </span>
+                <span className="sr-only">, computer players can join in</span>
+              </>
             )}
           </span>
         </span>

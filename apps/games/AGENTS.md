@@ -14,8 +14,9 @@ alone or together: **puzzle** (Waddles, Birdle, Rounds), **arcade** (Dungeon Das
 Spell Slinger, Tiles, Spellweave), **turn based** (Tack, and the table games below: Chess,
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns), **brawl**
 (Goat Sumo, Goat Royale) and **party** (Mafia, Undertow). The front page has a section for
-each type, and every game's card says how many people can play and whether computer
-players can join in (`players` in `src/games/index.ts`). Each game has its own API at `/api/<id>/`, and what games have in
+each type, and every game's card says how many can play (from 1 when one person can
+play the computer) and, with a robot, whether computer players can join in (`players`
+in `src/games/index.ts`). Each game has its own API at `/api/<id>/`, and what games have in
 common is shared: the arcade games share one handler and table, the real-time games
 (the arcade games, Goat Sumo and a Goat Royale brawl here) share full screen play
 (`src/components/PlayFrame.tsx`), and every game with

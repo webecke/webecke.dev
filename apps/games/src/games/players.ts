@@ -4,7 +4,7 @@
  */
 import { GAME_TYPES, GAME_TYPE_OF, type GameId, type GameType } from '../../shared/games';
 
-/** How many people can play a game at once (computer players don't count). */
+/** How many people can play a game at once: 1 at least when one can play the computer. */
 export interface Players {
   min: number;
   max: number;
