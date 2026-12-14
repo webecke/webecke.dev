@@ -18,6 +18,8 @@ import { routeApi } from './games';
 export { TackGame } from './tack/object';
 // Mafia's games, one Durable Object each.
 export { MafiaGame } from './mafia/object';
+// Undertow's games, one Durable Object each.
+export { UndertowGame } from './undertow/object';
 
 /**
  * Where pages may load things from. Widen it when the app needs another source (and

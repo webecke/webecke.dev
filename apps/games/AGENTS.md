@@ -11,7 +11,7 @@ header; the app never builds a login.
 
 The games come in four **families** (`shared/games.ts`): **puzzle** (Waddles, Birdle),
 **arcade** (Dungeon Dash, Parry, Spell Slinger, Tiles), **turn based** (Chess, Tack) and
-**party** (Mafia). Each game has its own API at `/api/<id>/`, and what games have in
+**party** (Mafia, Undertow). Each game has its own API at `/api/<id>/`, and what games have in
 common is shared: the arcade games share one handler and table, and every game with
 leaderboards uses the same board code (`shared/boards.ts`, `worker/boards.ts`,
 `src/components/Leaderboard.tsx`).
@@ -142,6 +142,40 @@ chat.
   killer they found, and votes pile up. Practice games have no timers, aren't saved, and
   aren't recorded. Each role on Mafia's page opens its practice game.
 
+**Undertow** (`/undertow`) is the other party game: a hidden-traitor game for 4 to 12
+people, each on their own phone, walking around a deep-sea station drawn from above.
+Most are **divers**, fixing the station; one to three are **Mimics**, things wearing
+diving suits. Hosting, codes (`/undertow/<CODE>`), joining and watching work as in Mafia.
+The host picks the rules in the lobby: Mimics, jobs each, the wait between ambushes, the
+talking and voting time, bells each, and whether the one voted up is said to be a Mimic.
+
+- **Walking.** Arrow keys or WASD, or drag anywhere on a phone (a stick appears under the
+  finger). The page moves you at once and sends where you are ten times a second; the
+  Durable Object checks each step (no faster than you can walk, no walking through
+  walls) and sends you back if not (`warp`). Ghosts drift through walls.
+- **Your lamp.** You only see what's near you and not behind a wall
+  (`lightPolygon` and `canSee` in `shared/undertow/map.ts`). The server sends each page
+  only the people inside its lamp (`positions` in `room.ts`), so the page can't cheat by
+  looking. Mimics see further; cut lights shrink the divers' lamps.
+- **Jobs** are little games at stations around the station (`Minigames.tsx`): sonar,
+  pressure, cables, barnacles, breakers, keypad and valve. A job only counts if it was
+  open for `MIN_TASK_MS`, standing next to it. When every diver's job is done, the divers
+  win. Mimics get pretend jobs that count for nothing. Ghosts keep doing theirs.
+- **Mimics** ambush a diver in reach (a wait between ambushes), leaving an empty
+  helmet; slip through linked pipes unseen; and sabotage: cut the lights (fixed at the
+  fuse box in the Pumps) or crack the hull (shut both valves in 45 seconds or the Mimics
+  win).
+- **Meetings.** Reporting a helmet in reach, or ringing the bell in the moon pool (a few
+  times each), calls everyone back: talk (chat), then vote; the most votes sends someone
+  up to the surface, unless skipping got as many or there's a tie at the top. Ghosts
+  chat only with ghosts and don't vote.
+- The divers win when every Mimic is gone or every job is done; the Mimics when they're
+  as many as the divers, or the hull gives way. The end tells the whole story.
+- **Practice** (`/undertow/practice/diver`, `/mimic` or `/any`) is the real rules on
+  this phone against seven computer divers (`shared/undertow/practice.ts`): they walk to
+  their jobs, ambush when nobody's looking, report helmets they see, say a few lines and
+  vote for whoever they saw. Nothing is saved or recorded.
+
 Waddles has **leaderboards**, called **leader birds** on the page (the code, file names
 and comments say leaderboard; only what people see, and the `/leaderbird` addresses,
 say leader bird), for anyone signed in:
@@ -178,7 +212,8 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/birdle/` | Birdle's pages, the egg board and keyboard (`Nest.tsx`), the bird art and icon, stats, and what it saves on the phone. Its play page loads lazily, so the word lists only download when someone plays |
 | `src/games/tack/` | Tack's pages (`TackPages.tsx` lists them; they load lazily): the front page (`Home.tsx`), the new-game steps (`NewGame.tsx`), a game on this phone (`LocalPlay.tsx`), an online game (`OnlinePlay.tsx`) and records. Also the board (`Board.tsx`, with the phone zoom), the chalk drawing kit (`chalk.tsx`), the computers' names and faces (`computers.tsx`), the computer's Web Worker and hook, its live connection to an online game (`useGameSocket.ts`), and what it keeps on the phone |
 | `src/games/mafia/` | Mafia's pages (`MafiaPages.tsx`; they load lazily): the front page, the game (`MafiaGame.tsx`: the stage, the town, the host's tools), TV mode (`TvGame.tsx`), the lobby and setup (`Lobby.tsx`), each phase (`Play.tsx`), practice against the computer (`Practice.tsx`), the art and skyline (`art.tsx`), its words (`words.ts`: death lines, night questions, the narration), sound and voice (`sound.ts`) |
-| `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack and Mafia: reconnects by itself, pings to stay open |
+| `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`), the lobby, the game screens (`Screen.tsx`: the reveal, play, meetings and the end), the station on a canvas (`Stage.tsx`: lamps, walking, who's near), the buttons, stick and map over it (`PlayField.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), an online game (`Game.tsx`), practice (`Practice.tsx`) and the art (`art.tsx`) |
+| `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack, Mafia and Undertow: reconnects by itself, pings to stay open. Messages other than `state`, `error` and `gone` (Undertow's `pos`) go to its third argument |
 | `src/games/chess/` | Chess's lobby, game page and board, its own API calls (`api.ts`: a 401 sends you to sign in, since it comes from trying to play) and its hooks (polling, the clock) |
 | `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, and `sync.ts`, which gets solves to the leader birds |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
@@ -186,7 +221,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/components/Leaderboard.tsx` | What every game's leaderboards are made of: the page header and tabs, the sign-in prompt, the short board beside a game (`LeaderboardSection`) and the list (`BoardList`: the top, then you below a dashed line). Each game says what a row shows and how to load its board |
 | `src/games/arcade/` | What the arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles) share: the page frame, hearts, boon pick, end of a run and keys (`Arcade.tsx`), their leaderboards (`Leaderboard.tsx`), and what they keep on the phone |
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
-| `worker/index.ts` | The Worker: `/api/<game>/*` to that game's API (`worker/games.ts`), the page for the rest, with security headers. It also exports Tack's and Mafia's Durable Object classes |
+| `worker/index.ts` | The Worker: `/api/<game>/*` to that game's API (`worker/games.ts`), the page for the rest, with security headers. It also exports Tack's, Mafia's and Undertow's Durable Object classes |
 | `worker/games.ts` | Every game's API by id (`GAME_APIS`; it has to have every game), and `routeApi`, which sends each request to its game or answers 404 |
 | `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, forfeits included, and records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `room.ts` (one game's rules: join, move, resign, rematch, cancel) |
 | `worker/mafia/` | Mafia online: `api.ts` (start a game, check a code, a game's WebSocket (`?tv=1` connects as a watcher), your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (sockets, saving, the alarm, writing the code's row and records) |
@@ -200,6 +235,8 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/birdle.ts` | Birdle's rules: clues for a guess (doubled letters included), the day's word, sharing (no React, no word lists) |
 | `shared/birdle-words.ts` | Birdle's words: `ANSWERS` in daily order, and every word it accepts as a guess |
 | `shared/tack/` | Tack's rules for both games (`rules.ts`), the computer player (`ai.ts`), and what the page and the Worker send each other online (`online.ts`). No React |
+| `worker/undertow/` | Undertow online: `api.ts` (start a game, check a code, a game's WebSocket, your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (sockets, the game's clock while it's on, saving, writing the code's row and records) |
+| `shared/undertow/` | Undertow's station (`map.ts`: rooms, walls, stations, pipes, paths, lamps), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`room.ts`, run by the Durable Object and by practice) and the computer divers (`practice.ts`). No React |
 | `shared/mafia/` | Mafia's roles, setups and settings (`roles.ts`), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`room.ts`, run by the Durable Object and by practice games), and the computer players (`practice.ts`). No React |
 | `shared/chess.ts` | Chess's types and limits, for the page and the Worker |
 | `shared/games.ts` | Every game's id (its code and API name: `/api/<id>/`) and family, in the front page's order. Adding a game starts here |
@@ -275,6 +312,8 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
     world, like Waddles' board), with Didot-style headings, side colors (`--town`,
     `--mafia`, `--neutral`; a `team-<side>` class sets `--team`), and a dawn glow over
     the page during the day (`data-phase="day"` on `<html>`, set by the game page).
+  - Undertow: `abyss`, deep-sea blue and glowing teal, with pink for the Mimics
+    (`--glow`, `--mimic`). Dark in both modes. A game in progress fills the screen.
   - Dungeon Dash: `dungeon`, slate and torch amber on a faint stone-brick wall.
   - Parry: `arena`, steel navy and gold, crossed with faint blade strokes.
   - Spell Slinger: `arcane`, violet and frost cyan, with stars in dark mode.
@@ -365,8 +404,8 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   The Worker passes the signed-in person to the object in a header it sets itself on a
   fresh request; nothing else from the browser reaches it.
 - Tests run in Node, where `cloudflare:workers` doesn't exist: `vitest.config.ts` points
-  it at `tests/cloudflare-workers.ts`. Tack's and Mafia's online tests drive `RoomHost` and
-  `MafiaHost` with fake sockets and real SQLite; the Durable Object shell itself only runs in `wrangler dev`.
+  it at `tests/cloudflare-workers.ts`. Tack's, Mafia's and Undertow's online tests drive
+  `RoomHost`, `MafiaHost` and `UndertowHost` with fake sockets and real SQLite; the Durable Object shell itself only runs in `wrangler dev`.
 - Mafia's games live in their Durable Objects (`MafiaGame`, named by the code; storage
   key `room`). After every change the object writes the code's row (`mafia_games`:
   host, phase, player count, with a `version` and `created_at` so an older write never
@@ -383,6 +422,21 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   `key`. The tests check a villager's view has nothing more. Roles are dealt with
   `crypto.getRandomValues`. The phone keeps the last game you were in (`last`, for a
   day) and the sound and voice switches under `games:mafia:v1:`.
+- Undertow's games live in their Durable Objects (`UndertowGame`, named by the code;
+  storage key `room`). Unlike Mafia's, the game stays in memory while anyone is
+  connected, and a clock runs ten times a second during a game: it moves the reveal and
+  meetings along and sends each page where the people it can see are. Where people
+  walk isn't saved; everything else is, as it happens. The code's row
+  (`undertow_games`) is written when the phase or the number of players changes, and
+  each finished game's records (`undertow_records`, a row per player: role, won,
+  survived) once, from `migrations/0010`; a failed write is tried again a minute later
+  by the alarm. No names in either. Only codes in `undertow_games` get a WebSocket; a
+  code unused for 2 days can start a new game; a host may run 5 at once. Each page gets
+  the game as its player may see it (`view` in `shared/undertow/room.ts`): a diver sees
+  no one's role but their own, and doesn't learn someone was ambushed until the helmet
+  is found; a Mimic sees the other Mimics; ghosts and the end see everything. Roles are
+  dealt with `crypto.getRandomValues`. The phone keeps the last game you were in under
+  `games:undertow:v1:last`.
 - Change the schema only with a new migration file; never edit one that has shipped.
   The deploy applies new ones before the new code goes live.
 - Birdle keeps each day's guesses, result and start time (`day:<date>`), the practice

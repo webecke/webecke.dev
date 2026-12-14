@@ -12,6 +12,8 @@
  *         /chess  Chess's lobby;  /chess/g/<id>  a chess game
  *         /mafia  Mafia: host or join a game;  /mafia/<CODE>  a game;  /mafia/<CODE>/tv  it on a TV, nobody's secrets
  *         /mafia/practice(/<role>)  practise a role against the computer
+ *         /undertow  Undertow: host, join or practise;  /undertow/<CODE>  a game;
+ *         /undertow/practice/<diver|mimic|any>  a game against the computer
  *         /dash, /parry, /slinger, /tiles  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles;
  *         /<game>/leaderbird(/best)  their leaderboards, today and all time
  *
@@ -52,6 +54,9 @@ const MafiaGame = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ d
 const MafiaPractice = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.MafiaPractice })));
 const PracticePicker = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.PracticePicker })));
 const MafiaTv = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.TvGame })));
+const UndertowHome = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowHome })));
+const UndertowGame = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowGame })));
+const UndertowPractice = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowPractice })));
 const DashPlay = lazy(() => import('./games/dash/DashPlay').then((m) => ({ default: m.DashPlay })));
 const ParryPlay = lazy(() => import('./games/parry/ParryPlay').then((m) => ({ default: m.ParryPlay })));
 const SlingerPlay = lazy(() => import('./games/slinger/SlingerPlay').then((m) => ({ default: m.SlingerPlay })));
@@ -69,7 +74,7 @@ export function App() {
       {!tv && (
         <Header
           appName={appJson.name}
-          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia')}
+          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow')}
         />
       )}
       <Page path={path} />
@@ -96,7 +101,8 @@ function Page({ path: asked }: { path: string }) {
   // old links (and home-screen shortcuts) still land in the right place.
   const path = asked.replace(/^\/(floes|waddle)(?=\/|$)/, '/waddles').replace(/^\/waddles\/leaderboard(?=\/|$)/, '/waddles/leaderbird')
     // Mafia's codes are capitals; one typed in lowercase still finds its game.
-    .replace(/^\/mafia\/([a-zA-Z]{4})(\/tv)?$/, (_, code: string, tv?: string) => `/mafia/${code.toUpperCase()}${tv ?? ''}`);
+    .replace(/^\/mafia\/([a-zA-Z]{4})(\/tv)?$/, (_, code: string, tv?: string) => `/mafia/${code.toUpperCase()}${tv ?? ''}`)
+    .replace(/^\/undertow\/([a-zA-Z]{4})$/, (_, code: string) => `/undertow/${code.toUpperCase()}`);
   useEffect(() => {
     if (path !== asked) navigate(path, true);
   }, [path, asked]);
@@ -177,6 +183,26 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <MafiaTv key={mafiaTv[1]} code={mafiaTv[1]!} />
+      </Loading>
+    );
+  if (path === '/undertow')
+    return (
+      <Loading>
+        <UndertowHome />
+      </Loading>
+    );
+  const undertowPractice = path.match(/^\/undertow\/practice\/(diver|mimic|any)$/);
+  if (undertowPractice)
+    return (
+      <Loading>
+        <UndertowPractice key={undertowPractice[1]} role={undertowPractice[1] as 'diver' | 'mimic' | 'any'} />
+      </Loading>
+    );
+  const undertow = path.match(/^\/undertow\/([A-Z]{4})$/);
+  if (undertow)
+    return (
+      <Loading>
+        <UndertowGame key={undertow[1]} code={undertow[1]!} />
       </Loading>
     );
   const arcade = path.match(/^\/(dash|parry|slinger|tiles)(\/leaderbird(\/best)?)?$/);

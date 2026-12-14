@@ -913,3 +913,102 @@ body {
   .twinkle, .drift, .rise, .reveal, .jolt, .urgent, .glow { animation: none; }
   .flip-inner { transition: none; }
 }
+
+/*
+ * Undertow's abyss: the deep sea at night, deep navy with bioluminescent teal, and the
+ * Mimics' hot pink. Dark in both modes (the game is its own world, like Mafia's noir).
+ * `--glow` is the divers' color, `--mimic` the Mimics'.
+ */
+:root[data-theme='abyss'] {
+  color-scheme: dark;
+  --brand: #06263d;
+  --brand-accent: #3ee6c8;
+  --brand-accent-foreground: #02201b;
+  --background: #031420;
+  --foreground: #e3f3f8;
+  --card: #0a2133;
+  --card-foreground: #e3f3f8;
+  --primary: var(--brand-accent);
+  --primary-foreground: #02201b;
+  --secondary: #0f2e45;
+  --secondary-foreground: #e3f3f8;
+  --muted: #0e2a3f;
+  --muted-foreground: #93b3c2;
+  --accent: #123552;
+  --accent-foreground: #e3f3f8;
+  --highlight: #0f3b3b;
+  --highlight-foreground: #c9fff3;
+  --destructive: #ff6b6b;
+  --border: #173a52;
+  --input: #1f4a66;
+  --ring: var(--brand-accent);
+  --header: #06263d;
+  --header-foreground: #ffffff;
+  --glow: #3ee6c8;
+  --mimic: #ff4f8b;
+}
+:root[data-theme='abyss'] body {
+  background-image:
+    radial-gradient(70% 40% at 15% 0%, rgb(62 230 200 / 0.12), transparent 70%),
+    radial-gradient(60% 35% at 90% 10%, rgb(61 123 255 / 0.16), transparent 70%);
+  background-repeat: no-repeat;
+}
+
+/* The banner on Undertow's page: light falling into the deep. */
+.deep {
+  background:
+    radial-gradient(60% 80% at 30% -10%, rgb(120 230 255 / 0.28), transparent 60%),
+    linear-gradient(180deg, #0b4a6b 0%, #06263d 45%, #020a14 100%);
+}
+/* Bubbles rising. */
+.bubbles {
+  background-image:
+    radial-gradient(4px 4px at 10% 80%, rgb(190 250 255 / 0.5), transparent),
+    radial-gradient(3px 3px at 30% 60%, rgb(190 250 255 / 0.4), transparent),
+    radial-gradient(5px 5px at 55% 90%, rgb(190 250 255 / 0.4), transparent),
+    radial-gradient(3px 3px at 75% 70%, rgb(190 250 255 / 0.5), transparent),
+    radial-gradient(4px 4px at 90% 85%, rgb(190 250 255 / 0.35), transparent);
+  background-size: 100% 100%;
+  animation: bubbles 7s linear infinite;
+}
+@keyframes bubbles {
+  from { background-position: 0 0; }
+  to { background-position: 0 -320px; }
+}
+.drift-0 { animation: bob 4s ease-in-out infinite; }
+.drift-1 { animation: bob 4.6s ease-in-out -1.3s infinite; }
+@keyframes bob {
+  50% { transform: translateY(-8px); }
+}
+/* Eyes in the dark blink now and then. */
+.eyes { animation: eyes 6s steps(1) infinite; }
+@keyframes eyes {
+  0%, 40%, 100% { opacity: 0; }
+  45%, 70% { opacity: 0.9; }
+  72% { opacity: 0; }
+  74%, 85% { opacity: 0.9; }
+}
+/* Someone floats up to the surface. */
+.float-up { animation: float-up 4s ease-in both; }
+@keyframes float-up {
+  from { transform: translateY(40px); opacity: 0; }
+  20% { opacity: 1; }
+  to { transform: translateY(-60px) rotate(8deg); opacity: 0.85; }
+}
+.reveal-in { animation: reveal-in 0.6s ease-out both; }
+@keyframes reveal-in {
+  from { opacity: 0; transform: scale(1.04); }
+}
+.alarm { animation: alarm 1s ease-in-out infinite; }
+@keyframes alarm {
+  50% { opacity: 0.55; }
+}
+.shake { animation: shake 0.3s ease-in-out; }
+@keyframes shake {
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+.glow-win { box-shadow: 0 0 48px -8px currentColor; }
+@media (prefers-reduced-motion: reduce) {
+  .bubbles, .drift-0, .drift-1, .eyes, .float-up, .reveal-in, .alarm, .shake { animation: none; }
+}

@@ -13,6 +13,7 @@ import { ParryIcon } from './parry/ParryIcon';
 import { SlingerIcon } from './slinger/SlingerIcon';
 import { TackIcon } from './tack/TackIcon';
 import { TilesIcon } from './tiles/TilesIcon';
+import { UndertowIcon } from './undertow/art';
 import { WaddleIcon } from './waddle/WaddleIcon';
 
 export interface Game {
@@ -102,6 +103,13 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     tagline: 'The party game of lies: find the killers before they find you. 4 to 20 players, each on their phone.',
     Icon: MafiaIcon,
     theme: { name: 'noir', color: '#3f0a14' },
+  },
+  undertow: {
+    slug: 'undertow',
+    name: 'Undertow',
+    tagline: 'Divers fix a deep-sea station. Some of them aren’t divers. 4 to 12 players, each on their phone.',
+    Icon: UndertowIcon,
+    theme: { name: 'abyss', color: '#06263d' },
   },
   tack: {
     slug: 'tack',

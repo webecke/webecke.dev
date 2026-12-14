@@ -28,6 +28,7 @@ export const GAME_FAMILIES = {
   tiles: 'arcade',
   chess: 'turn-based',
   mafia: 'party',
+  undertow: 'party',
   tack: 'turn-based',
 } as const satisfies Record<string, Family>;
 

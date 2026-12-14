@@ -5,7 +5,8 @@
  * now and then so the connection isn't dropped while nobody moves.
  *
  * The game sends `{ t: 'state', game }` after every change, `{ t: 'error', message }` when
- * it refuses something, and `{ t: 'gone' }` when there's no such game.
+ * it refuses something, and `{ t: 'gone' }` when there's no such game. Anything else goes
+ * to `onOther`, outside React (Undertow's positions, ten times a second).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -28,8 +29,10 @@ const PING_MS = 25_000;
  * in ('' for nobody), or undefined while that's still loading; it waits, so the game sees
  * the right person.
  */
-export function useLiveSocket<G, C>(path: string, signedInAs: string | undefined): LiveSocket<G, C> {
+export function useLiveSocket<G, C>(path: string, signedInAs: string | undefined, onOther?: (message: unknown) => void): LiveSocket<G, C> {
   const [game, setGame] = useState<G | null>(null);
+  const other = useRef(onOther);
+  other.current = onOther;
   const [gone, setGone] = useState(false);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +60,7 @@ export function useLiveSocket<G, C>(path: string, signedInAs: string | undefined
       };
       ws.onmessage = (e: MessageEvent<string>) => {
         if (e.data === 'pong') return;
-        const m = JSON.parse(e.data) as ServerMessage<G>;
+        const m = JSON.parse(e.data) as ServerMessage<G> | { t: '' };
         if (m.t === 'state') {
           setGame(m.game);
           setError(null);
@@ -66,7 +69,7 @@ export function useLiveSocket<G, C>(path: string, signedInAs: string | undefined
           setGone(true);
           stopped = true;
           ws.close();
-        }
+        } else other.current?.(m);
       };
       ws.onclose = () => {
         clearInterval(ping);
