@@ -10,6 +10,7 @@ import { MafiaIcon } from './mafia/MafiaIcon';
 import { ParryIcon } from './parry/ParryIcon';
 import { SlingerIcon } from './slinger/SlingerIcon';
 import { TackIcon } from './tack/TackIcon';
+import { TilesIcon } from './tiles/TilesIcon';
 import { WaddleIcon } from './waddle/WaddleIcon';
 
 export interface Game {
@@ -49,9 +50,34 @@ export const GAMES: Game[] = [
     Icon: BirdleIcon,
     theme: { name: 'meadow', color: '#2e6b34' },
   },
-  { slug: 'dash', name: 'Dungeon Dash', tagline: 'A quick dungeon crawl: fight your way down, floor after floor. How deep can you go?', Icon: DashIcon },
-  { slug: 'parry', name: 'Parry', tagline: 'Block every attack right on time. It only gets faster.', Icon: ParryIcon },
-  { slug: 'slinger', name: 'Spell Slinger', tagline: 'Draw runes to blast the creatures marching at you, wave after wave.', Icon: SlingerIcon },
+  {
+    slug: 'dash',
+    name: 'Dungeon Dash',
+    tagline: 'A quick dungeon crawl: fight your way down, floor after floor. How deep can you go?',
+    Icon: DashIcon,
+    theme: { name: 'dungeon', color: '#3a3631' },
+  },
+  {
+    slug: 'parry',
+    name: 'Parry',
+    tagline: 'Block every attack right on time. It only gets faster.',
+    Icon: ParryIcon,
+    theme: { name: 'arena', color: '#27324d' },
+  },
+  {
+    slug: 'slinger',
+    name: 'Spell Slinger',
+    tagline: 'Draw runes to blast the creatures marching at you, wave after wave.',
+    Icon: SlingerIcon,
+    theme: { name: 'arcane', color: '#5b2a86' },
+  },
+  {
+    slug: 'tiles',
+    name: 'Tiles',
+    tagline: 'Tap the dark piano keys as they scroll down. They keep getting faster.',
+    Icon: TilesIcon,
+    theme: { name: 'recital', color: '#1d1a2b' },
+  },
   {
     slug: 'chess',
     name: 'Chess',
@@ -66,5 +92,11 @@ export const GAMES: Game[] = [
     Icon: MafiaIcon,
     theme: { name: 'noir', color: '#3f0a14' },
   },
-  { slug: 'tack', name: 'Tack', tagline: 'Tic-tac-toe and ultimate tic-tac-toe: play the computer, a friend, or anyone online.', Icon: TackIcon },
+  {
+    slug: 'tack',
+    name: 'Tack',
+    tagline: 'Tic-tac-toe and ultimate tic-tac-toe: play the computer, a friend, or anyone online.',
+    Icon: TackIcon,
+    theme: { name: 'chalkboard', color: '#5e4029' },
+  },
 ];

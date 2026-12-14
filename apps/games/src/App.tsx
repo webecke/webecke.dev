@@ -7,11 +7,11 @@
  *         /waddles/leaderbird…   Waddles' leader birds, its leaderboards (see LeaderboardPage.tsx)
  *         /birdle  Birdle's page;  /birdle/today  today's word;  /birdle/practice  practice words;
  *         /birdle/leaderbird(/wins)  Birdle's leader birds
- *         /tack  Tack (tic-tac-toe, classic and ultimate);  /tack/play/<board>/<who>  a game on this phone;
- *         /tack/g/<id>  an online game;  /tack/records  your Tack records
+ *         /tack  Tack (tic-tac-toe, classic and ultimate);  /tack/new…  starting a game, step by step;
+ *         /tack/play/<board>/<who>  a game on this phone;  /tack/g/<id>  an online game;  /tack/records  your Tack records
  *         /chess  Chess's lobby;  /chess/g/<id>  a chess game
  *         /mafia  Mafia: host or join a game;  /mafia/<CODE>  a game
- *         /dash, /parry, /slinger  the arcade games: Dungeon Dash, Parry, Spell Slinger;
+ *         /dash, /parry, /slinger, /tiles  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles;
  *         /<game>/leaderbird(/best)  their leader birds, today and all time
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
@@ -29,6 +29,7 @@ import { WaddlePlay } from './games/waddle/WaddlePlay';
 import { LeaderboardPage } from './games/waddle/LeaderboardPage';
 import { dailyRound, levelRound, today } from './games/waddle/levels';
 import { loadProgress } from './games/waddle/storage';
+import type { ArcadeGame } from '../shared/arcade';
 import { ArcadeLeaderPage } from './games/arcade/Leaderbird';
 import { Hub } from './Hub';
 import { Link, navigate, usePath } from './router';
@@ -42,12 +43,14 @@ const ChessGame = lazy(() => import('./games/chess/ChessPages').then((m) => ({ d
 const TackHome = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.TackHome })));
 const TackLocal = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.LocalPlay })));
 const TackOnline = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.OnlinePlay })));
+const TackNew = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.NewGame })));
 const TackRecords = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.TackRecords })));
 const MafiaHome = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.MafiaHome })));
 const MafiaGame = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.MafiaGame })));
 const DashPlay = lazy(() => import('./games/dash/DashPlay').then((m) => ({ default: m.DashPlay })));
 const ParryPlay = lazy(() => import('./games/parry/ParryPlay').then((m) => ({ default: m.ParryPlay })));
 const SlingerPlay = lazy(() => import('./games/slinger/SlingerPlay').then((m) => ({ default: m.SlingerPlay })));
+const TilesPlay = lazy(() => import('./games/tiles/TilesPlay').then((m) => ({ default: m.TilesPlay })));
 
 export function App() {
   const path = usePath().replace(/\/+$/, '') || '/';
@@ -55,7 +58,11 @@ export function App() {
   useTheme(path);
   return (
     <div className="flex min-h-svh flex-col">
-      <Header appName={appJson.name} wide={path === '/' || path.startsWith('/mafia')} />
+      {/* The games list, Tack's and Mafia's pages use a desktop's room, so the header lines up with them. */}
+      <Header
+        appName={appJson.name}
+        wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia')}
+      />
       <Page path={path} />
     </div>
   );
@@ -109,6 +116,13 @@ function Page({ path: asked }: { path: string }) {
         <TackRecords />
       </Loading>
     );
+  const tackNew = path.match(/^\/tack\/new(?:\/(classic|ultimate)(?:\/(computer|online))?)?$/);
+  if (tackNew)
+    return (
+      <Loading>
+        <TackNew key={path} variant={tackNew[1] as 'classic' | 'ultimate' | undefined} step={tackNew[2] as 'computer' | 'online' | undefined} />
+      </Loading>
+    );
   const tackLocal = path.match(/^\/tack\/play\/(classic|ultimate)\/(friend|easy|medium|hard)$/);
   if (tackLocal)
     return (
@@ -136,11 +150,11 @@ function Page({ path: asked }: { path: string }) {
         <MafiaGame key={mafia[1]} code={mafia[1]!} />
       </Loading>
     );
-  const arcade = path.match(/^\/(dash|parry|slinger)(\/leaderbird(\/best)?)?$/);
+  const arcade = path.match(/^\/(dash|parry|slinger|tiles)(\/leaderbird(\/best)?)?$/);
   if (arcade) {
-    const game = arcade[1] as 'dash' | 'parry' | 'slinger';
+    const game = arcade[1] as ArcadeGame;
     if (arcade[2]) return <ArcadeLeaderPage key={game} game={game} board={arcade[3] ? 'best' : 'today'} />;
-    const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay }[game];
+    const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay, tiles: TilesPlay }[game];
     return (
       <Loading>
         <Play key={game} />

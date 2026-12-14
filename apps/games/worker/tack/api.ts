@@ -4,7 +4,7 @@
  * - GET  games              the lobby (anyone)
  * - POST games              start an online game: { variant, side } (signed in)
  * - GET  games/<id>/socket  a WebSocket to the game: to play, or to watch (anyone)
- * - POST computer           record a finished game against the computer (signed in)
+ * - POST computer           record a game against the computer, finished or forfeited (signed in)
  * - GET  records            your records (signed in)
  *
  * Each online game is a Durable Object (object.ts), which keeps the game and writes the
@@ -119,8 +119,9 @@ export async function handleTack(request: Request, env: Env, user: WebeckeUser |
     if (!result) return fail('That isn’t a game.', 400);
     const game = replay(result.variant, result.moves);
     if (!game) return fail('Those moves aren’t allowed.', 400);
-    if (!game.result) return fail('That game isn’t over.', 400);
-    const outcome = game.result.winner === 'draw' ? 'draw' : game.result.winner === result.mark ? 'win' : 'loss';
+    // A forfeit ends a game that's still on; anything else must have ended on the board.
+    if (result.forfeit ? game.result : !game.result) return fail(result.forfeit ? 'That game was already over.' : 'That game isn’t over.', 400);
+    const outcome = !game.result ? 'loss' : game.result.winner === 'draw' ? 'draw' : game.result.winner === result.mark ? 'win' : 'loss';
     await env.DB.prepare(
       `insert or ignore into tack_records (game, user_id, kind, variant, level, opponent_id, outcome, mark, moves, finished_at)
        values (?, ?, 'computer', ?, ?, null, ?, ?, ?, ?)`,
@@ -154,8 +155,8 @@ async function lobby(env: Env, user: WebeckeUser | null, now: number): Promise<L
   const activeSince = new Date(now - ACTIVE_SHOWN_MS).toISOString();
   const [waiting, live, mine] = await Promise.all([
     env.DB.prepare(`select ${GAME_COLUMNS} from tack_games where status = 'waiting' and created_at > ? order by created_at desc limit 50`).bind(waitingSince).all<GameRow>(),
-    env.DB.prepare(`select ${GAME_COLUMNS} from tack_games where status = 'active' and updated_at > ? order by updated_at desc limit 20`)
-      .bind(new Date(now - 60 * 60 * 1000).toISOString())
+    env.DB.prepare(`select ${GAME_COLUMNS} from tack_games where status = 'active' and updated_at > ? order by updated_at desc limit 30`)
+      .bind(activeSince)
       .all<GameRow>(),
     user
       ? env.DB.prepare(
@@ -172,7 +173,7 @@ async function lobby(env: Env, user: WebeckeUser | null, now: number): Promise<L
   return {
     mine: mine.results.map((r) => toLobbyGame(r, user)),
     waiting: waiting.results.filter((r) => !mineIds.has(r.id)).map((r) => toLobbyGame(r, user)),
-    // Being played now: a move in the last hour.
+    // Being played: other people's games with a move in the last two weeks.
     live: live.results.filter((r) => !mineIds.has(r.id)).map((r) => toLobbyGame(r, user)),
   };
 }

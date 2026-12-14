@@ -155,6 +155,179 @@ body {
   }
 }
 
+/* Tack's chalkboard: a wooden frame (the header) around slate, the same by day and by
+   night. The pages themselves are drawn on `.chalk` (below); this is the page around them. */
+:root[data-theme='chalkboard'] {
+  --brand: #5e4029;
+  --brand-accent: #f4dc72;
+  --header: #5e4029;
+  --header-foreground: #ffffff;
+  --background: #1e2b25;
+  color-scheme: dark;
+}
+:root[data-theme='chalkboard'] body {
+  background-image: none;
+}
+
+/* Dungeon Dash's dungeon: worn stone and torchlight. Slate and torch amber on a pale
+   stone wall by day; by night, a dark crypt lit from the corners. */
+:root[data-theme='dungeon'] {
+  --brand: #3a3631;
+  --brand-accent: #f59e0b;
+  --background: #f2eee7;
+  --muted: #e7e1d6;
+  --muted-foreground: #5e574d;
+  --border: #ddd4c5;
+  --input: #c4b8a3;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='dungeon'] {
+    --background: #0f0e0d;
+    --card: #1a1816;
+    --muted: #24211e;
+    --muted-foreground: #b3aa9e;
+    --border: #302c28;
+    --input: #423c35;
+  }
+}
+:root[data-theme='dungeon'] body {
+  background-image:
+    linear-gradient(transparent, var(--background) 320px),
+    radial-gradient(40% 30% at 0% 0%, rgb(245 158 11 / 0.16), transparent 70%),
+    radial-gradient(40% 30% at 100% 0%, rgb(245 158 11 / 0.16), transparent 70%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Cpath d='M0 .5H48M0 24.5H48M.5 0V24M24.5 24V48' fill='none' stroke='%233a3631' stroke-opacity='.09'/%3E%3C/svg%3E");
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='dungeon'] body {
+    background-image:
+      linear-gradient(transparent, var(--background) 320px),
+      radial-gradient(45% 35% at 0% 0%, rgb(245 158 11 / 0.2), transparent 70%),
+      radial-gradient(45% 35% at 100% 0%, rgb(234 88 12 / 0.16), transparent 70%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Cpath d='M0 .5H48M0 24.5H48M.5 0V24M24.5 24V48' fill='none' stroke='%23f2eee7' stroke-opacity='.06'/%3E%3C/svg%3E");
+  }
+}
+
+/* Parry's arena: steel and gold. A cool steel page crossed with faint blade strokes; by
+   night, a dark arena under steel-blue and gold lights. */
+:root[data-theme='arena'] {
+  --brand: #27324d;
+  --brand-accent: #f5c542;
+  --background: #eef1f6;
+  --muted: #e2e7ef;
+  --muted-foreground: #4f5a6e;
+  --border: #d5dce7;
+  --input: #b8c2d3;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='arena'] {
+    --background: #161c2a;
+    --card: #1d2536;
+    --muted: #252f43;
+    --muted-foreground: #a7b1c5;
+    --border: #303c56;
+    --input: #3f4d6b;
+  }
+}
+:root[data-theme='arena'] body {
+  background-image:
+    linear-gradient(transparent, var(--background) 300px),
+    repeating-linear-gradient(45deg, rgb(39 50 77 / 0.06) 0 1px, transparent 1px 22px),
+    repeating-linear-gradient(-45deg, rgb(39 50 77 / 0.06) 0 1px, transparent 1px 22px);
+  background-repeat: no-repeat, repeat, repeat;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='arena'] body {
+    background-image:
+      radial-gradient(60% 35% at 15% 0%, rgb(96 130 200 / 0.18), transparent 70%),
+      radial-gradient(50% 30% at 90% 0%, rgb(245 197 66 / 0.12), transparent 70%),
+      linear-gradient(transparent, var(--background) 300px),
+      repeating-linear-gradient(45deg, rgb(167 177 197 / 0.05) 0 1px, transparent 1px 22px),
+      repeating-linear-gradient(-45deg, rgb(167 177 197 / 0.05) 0 1px, transparent 1px 22px);
+    background-repeat: no-repeat, no-repeat, no-repeat, repeat, repeat;
+  }
+}
+
+/* Spell Slinger's arcane: violet and frost light. A soft lavender page with a glow of
+   magic; by night, a violet sky with a scatter of stars. */
+:root[data-theme='arcane'] {
+  --brand: #5b2a86;
+  --brand-accent: #5eead4;
+  --background: #f6f2fb;
+  --muted: #ece4f6;
+  --muted-foreground: #5d4f72;
+  --border: #e0d4ef;
+  --input: #c8b5e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='arcane'] {
+    --background: #170e27;
+    --card: #211634;
+    --muted: #2a1d42;
+    --muted-foreground: #bcaed2;
+    --border: #3a2a57;
+    --input: #4a3670;
+  }
+}
+:root[data-theme='arcane'] body {
+  background-image:
+    radial-gradient(70% 40% at 20% 0%, rgb(167 112 230 / 0.22), transparent 70%),
+    radial-gradient(50% 30% at 90% 5%, rgb(94 234 212 / 0.18), transparent 70%);
+  background-repeat: no-repeat;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='arcane'] body {
+    background-image:
+      radial-gradient(1.5px 1.5px at 12% 8%, #fff, transparent),
+      radial-gradient(1px 1px at 28% 22%, #fff, transparent),
+      radial-gradient(1.5px 1.5px at 47% 6%, #e9d5ff, transparent),
+      radial-gradient(1px 1px at 63% 18%, #fff, transparent),
+      radial-gradient(1.5px 1.5px at 81% 10%, #99f6e4, transparent),
+      radial-gradient(1px 1px at 92% 27%, #fff, transparent),
+      radial-gradient(1px 1px at 6% 30%, #fff, transparent),
+      radial-gradient(70% 40% at 20% 0%, rgb(124 58 237 / 0.28), transparent 70%),
+      radial-gradient(50% 30% at 90% 5%, rgb(94 234 212 / 0.12), transparent 70%);
+    background-size: 100% 420px, 100% 420px, 100% 420px, 100% 420px, 100% 420px, 100% 420px, 100% 420px, 100% 100%, 100% 100%;
+  }
+}
+
+/* Tiles' recital: ink and ivory, like the keys, with a rose-gold accent. A pale ivory
+   page with faint staff lines; by night, a concert hall's deep ink. */
+:root[data-theme='recital'] {
+  --brand: #1d1a2b;
+  --brand-accent: #f4a6b8;
+  --background: #faf7f0;
+  --muted: #efeae0;
+  --muted-foreground: #5a5566;
+  --border: #e4ddd0;
+  --input: #cfc6b6;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='recital'] {
+    --background: #12101b;
+    --card: #1b1828;
+    --muted: #242036;
+    --muted-foreground: #b3adc4;
+    --border: #2f2a45;
+    --input: #3e3858;
+  }
+}
+:root[data-theme='recital'] body {
+  background-image:
+    linear-gradient(transparent, var(--background) 320px),
+    repeating-linear-gradient(transparent 0 15px, rgb(29 26 43 / 0.07) 15px 16px, transparent 16px 80px);
+  background-repeat: no-repeat, repeat;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='recital'] body {
+    background-image:
+      radial-gradient(60% 35% at 50% 0%, rgb(244 166 184 / 0.14), transparent 70%),
+      linear-gradient(transparent, var(--background) 320px),
+      repeating-linear-gradient(transparent 0 15px, rgb(179 173 196 / 0.06) 15px 16px, transparent 16px 80px);
+    background-repeat: no-repeat, no-repeat, repeat;
+  }
+}
+
 /* The sea between Waddles' floes, and around its board (Birdle's eggs use it too). */
 :root {
   --sea: #0d4a66;
@@ -477,47 +650,101 @@ body {
 }
 
 /*
- * Tack's marks: X in sea blue, O in orange, brighter in dark mode so both read on the
- * cards. Used as text-tack-x / text-tack-o (and bg-, ring-).
+ * Tack's chalkboard, in light and dark mode alike. `.chalk` wraps every Tack page and
+ * sets the shared color tokens to chalk on slate, so the shared buttons, cards and
+ * dialogs follow. Marks are chalk blue (X) and chalk pink (O); yellow chalk highlights.
  */
-:root {
-  --tack-x: #0b5f84;
-  --tack-o: #d9590b;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --tack-x: #62c6ee;
-    --tack-o: #ffb703;
-  }
+.chalk {
+  --background: #1e2b25;
+  --foreground: #f3f1e7;
+  --card: #26352e;
+  --card-foreground: #f3f1e7;
+  --primary: #f3f1e7;
+  --primary-foreground: #1e2b25;
+  --secondary: #304239;
+  --secondary-foreground: #f3f1e7;
+  --muted: #2c3d35;
+  --muted-foreground: #b9c6bd;
+  --accent: #33463d;
+  --accent-foreground: #f3f1e7;
+  --highlight: #f4dc72;
+  --highlight-foreground: #1e2b25;
+  --destructive: #d9554a;
+  --border: #415349;
+  --input: #56695e;
+  --ring: #f4dc72;
+  --tack-x: #8fd3ff;
+  --tack-o: #ff9db5;
+  --chalk-yellow: #f4dc72;
+  color-scheme: dark;
+  color: var(--foreground);
+  background-color: var(--background);
+  /* Old chalk dust: soft smudges, and the faint marks of rubbed-out lessons. */
+  background-image:
+    radial-gradient(60% 40% at 20% 10%, rgb(255 255 255 / 0.06), transparent 70%),
+    radial-gradient(50% 35% at 85% 30%, rgb(255 255 255 / 0.045), transparent 70%),
+    radial-gradient(70% 45% at 50% 95%, rgb(255 255 255 / 0.05), transparent 70%),
+    repeating-linear-gradient(115deg, rgb(255 255 255 / 0.012) 0 2px, transparent 2px 7px);
 }
 @theme inline {
   --color-tack-x: var(--tack-x);
   --color-tack-o: var(--tack-o);
+  --color-chalk-yellow: var(--chalk-yellow);
 }
-
-/* A mark lands on its square. */
-.mark-in { animation: mark-in 0.22s cubic-bezier(0.3, 1.5, 0.6, 1); }
-@keyframes mark-in {
-  0% { transform: scale(0.3); opacity: 0; }
-  100% { transform: none; opacity: 1; }
+/* Chalk writing: a little dusty. */
+.chalk-text { text-shadow: 0 0 1px rgb(243 241 231 / 0.6), 0 0 6px rgb(243 241 231 / 0.12); }
+/* A card drawn on the board: a chalk outline rather than a box. */
+.chalk-card {
+  background: rgb(255 255 255 / 0.035);
+  border: 2px solid rgb(243 241 231 / 0.28);
+  border-radius: 14px 18px 15px 17px / 17px 14px 18px 15px;
 }
+.chalk-card-active { border-color: var(--chalk-yellow); box-shadow: 0 0 0 1px var(--chalk-yellow), 0 0 18px -4px var(--chalk-yellow); }
 
-/* Tack's ultimate board zooms into a small board (and back out). */
+/* A mark is drawn on, stroke by stroke (pathLength is 1). */
+.chalk-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: chalk-draw 0.28s ease-out forwards; }
+.chalk-draw-2 { animation-delay: 0.14s; }
+@keyframes chalk-draw { to { stroke-dashoffset: 0; } }
+.chalk-strike { stroke-dasharray: 1; stroke-dashoffset: 1; animation: chalk-draw 0.5s 0.25s ease-out forwards; }
+
+/* Tack's ultimate board zooms into a small board. */
 .zoom-in { animation: zoom-in 0.24s ease-out; }
 @keyframes zoom-in {
   0% { transform: scale(0.35); opacity: 0; }
   100% { transform: none; opacity: 1; }
 }
 
-/* The board the next move goes in: a gentle glow. */
+/* The board the next move goes in: yellow chalk, gently pulsing. */
 .tack-next { animation: tack-next 1.6s ease-in-out infinite; }
 @keyframes tack-next {
-  0%, 100% { box-shadow: 0 0 0 2px var(--brand-accent); }
-  50% { box-shadow: 0 0 0 4px var(--brand-accent); }
+  0%, 100% { box-shadow: 0 0 0 2px var(--chalk-yellow), 0 0 10px -2px var(--chalk-yellow); }
+  50% { box-shadow: 0 0 0 3px var(--chalk-yellow), 0 0 18px 0 var(--chalk-yellow); }
 }
+
+/* Confetti of X's and O's, falling once. */
+.confetti-piece {
+  position: absolute;
+  top: -40px;
+  animation: confetti-fall linear forwards;
+}
+@keyframes confetti-fall {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translate(var(--drift), 105vh) rotate(var(--spin)); opacity: 0; }
+}
+
+/* A step of the new-game flow slides in. */
+.step-in { animation: step-in 0.22s ease-out; }
+@keyframes step-in {
+  0% { transform: translateX(18px); opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .mark-in, .zoom-in, .tack-next { animation: none; }
-  .tack-next { box-shadow: 0 0 0 3px var(--brand-accent); }
+  .chalk-draw, .chalk-strike { animation: none; stroke-dashoffset: 0; }
+  .zoom-in, .step-in, .tack-next { animation: none; }
+  .tack-next { box-shadow: 0 0 0 3px var(--chalk-yellow); }
+  .confetti-piece { display: none; }
 }
 
 /*

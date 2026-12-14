@@ -19,10 +19,11 @@ import { Play } from './pages/Play';
 import { usePath } from './router';
 
 export function App() {
+  const path = usePath();
   return (
     <BoardProvider>
       <div className="flex min-h-svh flex-col">
-        <Header appName={appJson.name} />
+        <Header appName={appJson.name} wide={path === '/'} />
         <main className="flex flex-1 flex-col">
           <Page />
         </main>

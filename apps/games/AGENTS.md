@@ -46,25 +46,39 @@ and works out the result itself. They show under a finished daily word and at
 small boards in one: where you play in a small board sends the other player to the
 matching board; three in a row wins a small board, which then closes for good; being
 sent to a closed board lets you play in any open one; a full board with no winner counts
-for nobody; three small boards in a row win). Play it three ways:
+for nobody; three small boards in a row win). It's drawn as a **chalkboard**, in light
+and dark mode alike: `.chalk` in `src/styles.css` sets the shared color tokens for Tack's
+pages, and `chalk.tsx` has the chalk texture (an SVG filter), marks that draw themselves
+in, hand-drawn grids, the yellow strike through three in a row, and confetti.
 
-- **The computer**, Easy, Medium or Hard, without signing in. It thinks in a Web Worker
-  (`ai.worker.ts`). Classic Hard looks at every game and never loses; ultimate uses
-  Monte Carlo tree search, and the level is how many random games it plays (Hard stops at
-  1.5 seconds). You go first in the first game, then you take turns.
-- **A friend on this phone.**
-- **Online**, signed in: start a game from the lobby on `/tack` and share its link
-  (`/tack/g/<id>`). Anyone signed in can join a waiting game, and anyone can watch. Each
-  game is a **Durable Object** (`TackGame`, one per game, named by its id), and pages talk
-  to it over a WebSocket, so moves show up at once. After a round, both players can ask
-  for a rematch in the same game, which swaps who goes first.
+Tack's page (`/tack`) has a big **New game** button, then **Continue** (your unfinished
+games, on this phone and online, your move first), **Join a game** (online games waiting
+for a second player), **Watch** (other people's games with a move in the last two weeks)
+and your records. New game is a few steps, each its own address (`NewGame.tsx`):
+`/tack/new` (which game), `/tack/new/<board>` (who against), then
+`/tack/new/<board>/computer` or `/tack/new/<board>/online`. Play it three ways:
 
-Everyone signed in has **records** (`/tack/records`): wins, losses and draws against the
-computer by game and level, online by game, and against each person.
+- **The computer**, without signing in. Each level is a character (`computers.tsx`):
+  **Scribbles** (easy), **Professor Chalk** (medium) and **Deep Slate** (hard), with a
+  chalk face. It thinks in a Web Worker (`ai.worker.ts`). Classic Hard looks at every
+  game and never loses; ultimate uses Monte Carlo tree search, and the level is how many
+  random games it plays (Hard stops at 1.5 seconds). You pick who goes first before each
+  game. **Forfeit** gives up a game you've moved in: it counts as a loss. Starting a new
+  game against a computer you have a game going with asks first, then forfeits it.
+- **A friend on this phone.** "Start over" wipes the game, keeping the score.
+- **Online**, signed in: start a game and send its link (`/tack/g/<id>`); the page shows
+  the link with Share and Copy while it waits. Anyone signed in who opens the link first
+  takes the other seat, and anyone can watch. Each game is a **Durable Object**
+  (`TackGame`, one per game, named by its id), and pages talk to it over a WebSocket, so
+  moves show up at once. Forfeit gives the round to the other player. After a round,
+  both players can ask for a rematch in the same game, which swaps who goes first.
+
+Everyone signed in has **records** (`/tack/records`): wins, losses and draws against each
+computer by game, online by game, and against each person.
 
 On phones the ultimate board zooms into the small board you're sent to, with a mini map of
 the whole board beside it; from `sm` up the whole board is big enough to play on directly
-(`Board.tsx`).
+(`Board.tsx`). From `lg` up a game puts the board on the left and the rest beside it.
 
 **Chess** (`/chess`) is played online between two people: start a game (pick a side and
 a clock, or no clock), share its link (`/chess/g/<id>`), and someone signed in joins.
@@ -134,7 +148,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/Hub.tsx` | The front page: the list of games |
 | `src/games/index.ts` | Every game in the app; add new ones here |
 | `src/games/birdle/` | Birdle's pages, the egg board and keyboard (`Nest.tsx`), the bird art and icon, stats, and what it saves on the phone. Its play page loads lazily, so the word lists only download when someone plays |
-| `src/games/tack/` | Tack's pages (`TackPages.tsx` lists them; they load lazily), the board (`Board.tsx`, with the phone zoom), the computer's Web Worker and hook, its live connection to an online game (`useGameSocket.ts`), and what it keeps on the phone |
+| `src/games/tack/` | Tack's pages (`TackPages.tsx` lists them; they load lazily): the front page (`Home.tsx`), the new-game steps (`NewGame.tsx`), a game on this phone (`LocalPlay.tsx`), an online game (`OnlinePlay.tsx`) and records. Also the board (`Board.tsx`, with the phone zoom), the chalk drawing kit (`chalk.tsx`), the computers' names and faces (`computers.tsx`), the computer's Web Worker and hook, its live connection to an online game (`useGameSocket.ts`), and what it keeps on the phone |
 | `src/games/mafia/` | Mafia's pages (`MafiaPages.tsx`; they load lazily): the front page, the game (`MafiaGame.tsx`: the stage, the town, the host's tools), the lobby and setup (`Lobby.tsx`), each phase (`Play.tsx`), the art and skyline (`art.tsx`), its words (`words.ts`: death lines, night questions, the narration), sound and voice (`sound.ts`) |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack and Mafia: reconnects by itself, pings to stay open |
 | `src/games/chess/` | Chess's lobby, game page and board, its own API calls (`api.ts`: a 401 sends you to sign in, since it comes from trying to play) and its hooks (polling, the clock) |
@@ -143,7 +157,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect |
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
 | `worker/index.ts` | The Worker: `/api/chess/*` to `worker/chess.ts`, `/api/tack/*` to `worker/tack/api.ts`, `/api/birdle/*` to `worker/birdle.ts`, `/api/mafia/*` to `worker/mafia/api.ts`, other `/api/*` to `worker/api.ts`, the page for the rest, with security headers. It also exports Tack's and Mafia's Durable Object classes |
-| `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `room.ts` (one game's rules: join, move, resign, rematch, cancel) |
+| `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, forfeits included, and records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `room.ts` (one game's rules: join, move, resign, rematch, cancel) |
 | `worker/mafia/` | Mafia: `api.ts` (start a game, check a code, a game's WebSocket, your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (sockets, saving, the alarm, writing the code's row and records), `room.ts` (the rules and what each person may see: `view`) |
 | `worker/birdle.ts` | Birdle's leader-bird API under `/api/birdle/`: `POST results` (checks the guesses) and `GET boards/<daily:day or wins>` |
 | `worker/chess.ts` | Chess's API under `/api/chess/`: the lobby, a game, and start, join, move, resign and cancel |
@@ -225,6 +239,14 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
     world, like Waddles' board), with Didot-style headings, side colors (`--town`,
     `--mafia`, `--neutral`; a `team-<side>` class sets `--team`), and a dawn glow over
     the page during the day (`data-phase="day"` on `<html>`, set by the game page).
+  - Dungeon Dash: `dungeon`, slate and torch amber on a faint stone-brick wall.
+  - Parry: `arena`, steel navy and gold, crossed with faint blade strokes.
+  - Spell Slinger: `arcane`, violet and frost cyan, with stars in dark mode.
+  - Tack: `chalkboard`, a wooden-frame header on slate, the same light and dark. Its
+    pages are drawn on `.chalk`, which sets the tokens to chalk on slate.
+
+  The arcade boards are dark in both modes, so a theme's dark page stays a step lighter
+  than its board.
 
 Dark mode works itself out from `--brand` and `--brand-accent`; a theme that changes the
 page colors sets its dark ones too. `theme-color` in `index.html` is the carnival red.
@@ -289,11 +311,12 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   move lands only if the game is still at the move the player saw), as D1 has no
   transactions.
 - Tack keeps on the phone, under `games:tack:v1:`, the board, level and side picked last
-  (`prefs`), each game on this phone with its score (`local:<board>:<opponent>`), and
-  finished games against the computer waiting for your records (`unsent`). Those go up
-  whenever a Tack page opens signed in, so games played signed out count once you sign in.
-  The server replays each one's moves and records it only if the game is legal and over
-  (it can't check the computer's moves were really the computer's).
+  (`prefs`), each game on this phone with its score (`local:<board>:<opponent>`; Continue
+  lists the unfinished ones), and finished or forfeited games against the computer
+  waiting for your records (`unsent`). Those go up whenever a Tack page opens signed in,
+  so games played signed out count once you sign in. The server replays each one's moves
+  and records it only if they're legal and the game is over, or, for a forfeit, not over
+  yet (it can't check the computer's moves were really the computer's).
 - Tack's online games live in their Durable Objects (each object's own storage, key
   `room`). After every change the object writes the lobby's copy (`tack_games`, with a
   `version` so an older write never overwrites a newer one) and each finished round's
@@ -313,7 +336,7 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   key `room`). After every change the object writes the code's row (`mafia_games`:
   host, phase, player count, with a `version` and `created_at` so an older write never
   wins) and each finished game's records (`mafia_records`, a row per player: role, side,
-  won, survived), from `migrations/0008`. No names are kept in either; the page looks
+  won, survived), from `migrations/0009`. No names are kept in either; the page looks
   nothing up, since a record has no other people in it. Only codes in `mafia_games` get
   a WebSocket. The object's one alarm runs the phase's clock and retries a failed
   database write a minute later. A code nobody has touched for 2 days can start a new
