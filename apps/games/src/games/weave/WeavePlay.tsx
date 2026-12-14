@@ -35,6 +35,7 @@ import {
   type Spell,
   type WeaveState,
 } from '../../../shared/weave';
+import { Fit } from '../../components/PlayFrame';
 import { ArcadePage, BoonPick, RunOver, RunStatus, finishRun, keyDirection, type FinishedRun } from '../arcade/Arcade';
 import { loadBest } from '../arcade/storage';
 import { haptic } from '../waddle/haptics';
@@ -303,7 +304,7 @@ export function WeavePlay() {
       }
       stage={
         <>
-          <div className="relative mx-auto aspect-[7/9] w-full max-w-[calc((100svh-17rem)*7/9)] min-w-64">
+          <Fit ratio={7 / 9} reserve="17rem" minWidth="16rem">
             <div
               role="application"
               aria-roledescription="game board"
@@ -378,7 +379,7 @@ export function WeavePlay() {
               />
             )}
             {over && <RunOver game="weave" run={over.run} newBest={over.newBest} onAgain={again} />}
-          </div>
+          </Fit>
           <Progress s={s} />
         </>
       }

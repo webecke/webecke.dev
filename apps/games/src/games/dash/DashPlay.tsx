@@ -10,6 +10,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Hourglass } from 'lucide-rea
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { newSeed } from '../../../shared/arcade';
 import { BOONS, H, KINDS, W, act, choose, leechEvery, newRun, score, type BoonId, type DashEvent, type DashState, type Dir } from '../../../shared/dash';
+import { Fit } from '../../components/PlayFrame';
 import { ArcadePage, BoonPick, RunOver, RunStatus, finishRun, keyDirection, useKeys, type FinishedRun } from '../arcade/Arcade';
 import { loadBest } from '../arcade/storage';
 import { haptic } from '../waddle/haptics';
@@ -92,10 +93,10 @@ export function DashPlay() {
       status={<RunStatus hearts={p.hp} maxHearts={p.maxHp} score={score(state)} detail={`Floor ${state.depth}`} />}
       stage={
         <>
-          <div className="relative mx-auto aspect-[7/9] w-full max-w-[calc((100svh-14rem)*7/9)] min-w-64">
+          <Fit ratio={7 / 9} reserve="14rem" minWidth="16rem">
             <svg
               viewBox={`0 0 ${W * CELL} ${H * CELL}`}
-              className="block size-full touch-manipulation rounded-2xl bg-[#262a35] shadow-[0_10px_30px_-12px_rgb(0_0_0/0.6)] select-none"
+              className="block size-full touch-none rounded-2xl bg-[#262a35] shadow-[0_10px_30px_-12px_rgb(0_0_0/0.6)] select-none"
               onPointerDown={tap}
               role="img"
               aria-label={`Floor ${state.depth}. You have ${p.hp} of ${p.maxHp} hearts, ${state.enemies.length} ${state.enemies.length === 1 ? 'monster' : 'monsters'} left.`}
@@ -123,7 +124,7 @@ export function DashPlay() {
             </svg>
             {state.phase === 'boon' && <BoonPick title={`Down to floor ${state.depth}. Pick one:`} boons={state.offer.map((id) => ({ id, ...BOONS[id] }))} onPick={(id) => setState(choose(state, id as BoonId))} />}
             {over && <RunOver game="dash" run={over.run} newBest={over.newBest} onAgain={again} />}
-          </div>
+          </Fit>
           <p className="text-muted-foreground min-h-5 text-sm">{perks.length ? perks.join(' · ') : state.phase === 'dead' && state.killedBy ? `Done in by a ${KINDS[state.killedBy].name}.` : ' '}</p>
           <Pad onMove={move} disabled={state.phase !== 'play'} />
         </>
@@ -231,14 +232,14 @@ function Pad({ onMove, disabled }: { onMove: (a: Dir | 'wait') => void; disabled
       disabled={disabled}
       onClick={() => onMove(action)}
       className={cn(
-        'bg-card shadow-card focus-visible:ring-ring active:bg-muted hover:bg-muted flex h-12 touch-manipulation items-center justify-center rounded-xl border disabled:opacity-50 focus-visible:ring-2 focus-visible:outline-none',
+        'bg-card shadow-card focus-visible:ring-ring active:bg-muted hover:bg-muted flex h-14 touch-none items-center justify-center rounded-xl border disabled:opacity-50 focus-visible:ring-2 focus-visible:outline-none',
       )}
     >
       {icon}
     </button>
   );
   return (
-    <div className="mx-auto grid w-full max-w-sm grid-cols-5 gap-2" role="group" aria-label="Move">
+    <div className="mx-auto grid w-full max-w-sm touch-none grid-cols-5 gap-2 select-none" role="group" aria-label="Move">
       {button(3, 'Left', <ArrowLeft className="size-6" />)}
       {button(0, 'Up', <ArrowUp className="size-6" />)}
       {button('wait', 'Wait a turn', <Hourglass className="size-5" />)}

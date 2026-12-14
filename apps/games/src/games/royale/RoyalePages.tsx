@@ -20,6 +20,7 @@ import { normalizeCode } from '../../../shared/table/online';
 import { ApiError, api } from '../../api';
 import { navigate } from '../../router';
 import { LEVEL_NAMES, Panel, Segmented, TablePage, placeName } from '../../table/parts';
+import { Fit, FullScreenButton, PlayFrame, useFullScreenPlay, useQuietFocus } from '../../components/PlayFrame';
 import { useFullscreen, useTvScreen } from '../../tv';
 import { RoyaleIcon } from './art';
 import { TouchPad, buzz, either, gamepadInputs, keyboardInput, useKeys } from './controls';
@@ -181,22 +182,8 @@ function Hearts({ lives, className }: { lives: number; className?: string }) {
   );
 }
 
-function GoatChip({ slot, name, lives, daze, out, sub, compact }: { slot: number; name: string; lives: number; daze: number; out: boolean; sub?: ReactNode; compact?: boolean }) {
+function GoatChip({ slot, name, lives, daze, out, sub }: { slot: number; name: string; lives: number; daze: number; out: boolean; sub?: ReactNode }) {
   const look = GOAT_LOOKS[slot]!;
-  // Compact, two to a row under a phone's controls: the name on top, the dizziness and lives under it.
-  if (compact)
-    return (
-      <div className={cn('flex min-w-0 flex-col rounded-2xl border-2 bg-white/85 px-2.5 py-1 text-slate-900 shadow-sm', out && 'opacity-50 grayscale')} style={{ borderColor: look.color }}>
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span className="size-2.5 shrink-0 rounded-full" style={{ background: look.color }} />
-          <span className="truncate font-bold">{name}</span>
-        </span>
-        <span className="flex items-center justify-between gap-2">
-          <span className="font-heading text-[1.1em] font-bold tabular-nums">{out ? 'Out' : `${daze}%`}</span>
-          <Hearts lives={lives} className="text-[0.85em]" />
-        </span>
-      </div>
-    );
   return (
     <div className={cn('flex min-w-0 items-center gap-2 rounded-2xl border-2 bg-white/85 px-3 py-1.5 text-slate-900 shadow-sm', out && 'opacity-50 grayscale')} style={{ borderColor: look.color }}>
       <span className="size-3 shrink-0 rounded-full" style={{ background: look.color }} />
@@ -207,6 +194,16 @@ function GoatChip({ slot, name, lives, daze, out, sub, compact }: { slot: number
       <span className="font-heading text-[1.1em] font-bold tabular-nums">{out ? 'Out' : `${daze}%`}</span>
       <Hearts lives={lives} className="text-[0.9em]" />
     </div>
+  );
+}
+
+/** Focused for Enter, without scrolling the page to it. */
+function AgainButton({ onClick, label }: { onClick: () => void; label: string }) {
+  const ref = useQuietFocus<HTMLButtonElement>();
+  return (
+    <Button ref={ref} size="lg" onClick={onClick}>
+      <RotateCcw /> {label}
+    </Button>
   );
 }
 
@@ -240,9 +237,7 @@ function Results({ board, names, slots, onAgain, again, extra }: { board: Board;
           ))}
         </ol>
         {onAgain && (
-          <Button size="lg" onClick={onAgain} autoFocus>
-            <RotateCcw /> {again ?? 'Again'}
-          </Button>
+          <AgainButton onClick={onAgain} label={again ?? 'Again'} />
         )}
         {extra}
       </div>
@@ -311,33 +306,45 @@ export function RoyaleLocal({ foes, level }: { foes: number; level: BotLevel }) 
     return () => clearTimeout(t);
   }, [board?.phase]);
 
+  // On a phone it fills the screen from the start, so the island, the goats and the stick all fit.
+  const play = useFullScreenPlay({ touchDefault: true });
+  const full = play.on;
+
   return (
-    <TablePage title={`${NAME} · against the computer`} back="/royale" backLabel={NAME}>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <div className="flex min-w-0 flex-col gap-3">
-          {/* On a touch screen the controls sit right under the island, so they're always in reach; the island shrinks to leave them room. */}
-          <div className={cn('relative mx-auto aspect-square w-full overflow-hidden rounded-3xl border shadow-sm', touchy ? 'max-w-[min(100%,calc(100svh-22rem))]' : 'max-w-[min(100%,calc(100svh-12rem))]')}>
-            <canvas ref={canvas} className="block size-full" aria-label="The island" role="img" />
+    <TablePage title={`${NAME} · against the computer`} back="/royale" backLabel={NAME} action={<FullScreenButton play={play} />}>
+      <PlayFrame
+        play={play}
+        className={full ? undefined : 'gap-4'}
+        bar={
+          <>
+            <FullScreenButton play={play} className="-ml-2 shrink-0" />
+            <span className="min-w-0 flex-1 truncate font-bold">{NAME}</span>
+          </>
+        }
+      >
+        <div className={full ? 'mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col gap-2' : 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]'}>
+          <Fit ratio={1} reserve="12rem" className="overflow-hidden rounded-3xl border shadow-sm">
+            <canvas ref={canvas} className="block size-full touch-none" aria-label="The island" role="img" />
             {board && (
               <div className="pointer-events-none absolute top-2 right-2">
                 <Clock secs={board.timeLeft} />
               </div>
             )}
             {board?.phase === 'over' && board.places && <Results board={board} names={names} slots={names.map((_, i) => i)} onAgain={() => setRound((r) => r + 1)} />}
+          </Fit>
+          <div className={full ? 'order-first grid grid-cols-2 gap-1.5 text-sm' : 'flex flex-col gap-2'}>
+            {board?.goats.map((g, i) => (
+              <GoatChip key={i} slot={i} name={names[i]!} lives={g.lives} daze={g.daze} out={g.out} sub={!full && i > 0 && players[i - 1] === undefined ? `${LEVEL_NAMES[level]} computer` : undefined} />
+            ))}
+            {!touchy && (
+              <p className={cn('text-muted-foreground text-sm', full ? 'col-span-2' : 'mt-2')}>
+                <Gamepad2 className="mr-1 inline size-4" /> WASD or arrows to run, Space to wind up and charge.{full ? '' : ' Another game controller? Press A on it to take over a computer goat.'}
+              </p>
+            )}
           </div>
-          {touchy && board?.phase !== 'over' && <TouchPad className="h-36 shrink-0" compact onPage color={GOAT_LOOKS[0]!.color} onChange={(i) => (touch.current = i)} />}
         </div>
-        <div className={cn('gap-2', touchy ? 'grid grid-cols-2 text-sm' : 'flex flex-col')}>
-          {board?.goats.map((g, i) => (
-            <GoatChip key={i} slot={i} name={names[i]!} lives={g.lives} daze={g.daze} out={g.out} compact={touchy} sub={i > 0 && players[i - 1] === undefined ? `${LEVEL_NAMES[level]} computer` : undefined} />
-          ))}
-          {!touchy && (
-            <p className="text-muted-foreground mt-2 text-sm">
-              <Gamepad2 className="mr-1 inline size-4" /> WASD or arrows to run, Space to wind up and charge. Another game controller? Press A on it to take over a computer goat.
-            </p>
-          )}
-        </div>
-      </div>
+        {touchy && board?.phase !== 'over' && <TouchPad className={cn('mx-auto w-full shrink-0', full ? 'h-40 max-w-xl' : 'h-44')} compact onPage color={GOAT_LOOKS[0]!.color} onChange={(i) => (touch.current = i)} />}
+      </PlayFrame>
     </TablePage>
   );
 }
@@ -702,7 +709,7 @@ export function RoyalePad({ code }: { code: string }) {
               : 'You’re out. Watch the big screen.'
             : 'Joining at the next brawl.';
   return (
-    <div className="flex h-svh flex-col gap-3 px-[max(0.75rem,env(safe-area-inset-left))] pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] text-white" style={{ background: `linear-gradient(160deg, ${look.color}, #1e293b)` }}>
+    <div className="flex h-svh touch-none flex-col gap-3 overflow-hidden overscroll-none px-[max(0.75rem,env(safe-area-inset-left))] pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] text-white select-none [-webkit-touch-callout:none]" style={{ background: `linear-gradient(160deg, ${look.color}, #1e293b)` }}>
       <div className="flex items-center gap-3">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white">
           <span className="size-6 rounded-full" style={{ background: look.color }} />

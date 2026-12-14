@@ -1669,8 +1669,8 @@ body {
   74%, 85% { opacity: 0.9; }
 }
 /* Someone floats up to the surface. */
-.float-up { animation: float-up 4s ease-in both; }
-@keyframes float-up {
+.abyss-float { animation: abyss-float 4s ease-in both; }
+@keyframes abyss-float {
   from { transform: translateY(40px); opacity: 0; }
   20% { opacity: 1; }
   to { transform: translateY(-60px) rotate(8deg); opacity: 0.85; }
@@ -1683,12 +1683,20 @@ body {
 @keyframes alarm {
   50% { opacity: 0.55; }
 }
-.shake { animation: shake 0.3s ease-in-out; }
-@keyframes shake {
+.abyss-shake { animation: abyss-shake 0.3s ease-in-out; }
+@keyframes abyss-shake {
   25% { transform: translateX(-6px); }
   75% { transform: translateX(6px); }
 }
 .glow-win { box-shadow: 0 0 48px -8px currentColor; }
 @media (prefers-reduced-motion: reduce) {
-  .bubbles, .drift-0, .drift-1, .eyes, .float-up, .reveal-in, .alarm, .shake { animation: none; }
+  .bubbles, .drift-0, .drift-1, .eyes, .abyss-float, .reveal-in, .alarm, .abyss-shake { animation: none; }
+}
+
+/* Full screen play (src/components/PlayFrame.tsx): the page under the game can't scroll,
+   bounce or zoom while it fills the screen. */
+html.play-full,
+html.play-full body {
+  overflow: hidden;
+  overscroll-behavior: none;
 }

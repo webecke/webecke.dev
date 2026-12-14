@@ -171,7 +171,7 @@ function Result({ game }: { game: GameView }) {
       <div className="bubbles pointer-events-none absolute inset-0" aria-hidden />
       {out ? (
         <>
-          <DiverBadge suit={out.suit} className="float-up size-28" />
+          <DiverBadge suit={out.suit} className="abyss-float size-28" />
           <h2 className="font-heading text-3xl font-bold">{out.name} was sent up to the surface.</h2>
           {r.mimic !== null && (
             <p className={cn('text-xl font-semibold', r.mimic ? 'text-(--mimic)' : 'text-(--glow)')}>{r.mimic ? `${out.name} was a Mimic.` : `${out.name} was not a Mimic.`}</p>

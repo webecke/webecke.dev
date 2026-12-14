@@ -14,7 +14,7 @@ import { OrbitIcon } from './OrbitIcon';
 
 function HowToPlay({ narrow }: { narrow?: boolean }) {
   const items = [
-    ['Aim in secret', 'Drag from your moon (or use the sliders) to set an angle and power. A dotted line shows how your shot starts.'],
+    ['Aim in secret', 'Drag anywhere on the field to move the handle on your arrow: its direction is your angle, its distance your power. The buttons under the field fine-tune it. Dots show how your shot starts, and a faint line shows your last shot.'],
     ['Fire together', 'When everyone has fired, every shot flies at once. Planets pull them off course, sometimes right round the back.'],
     ['Hit hard', `A direct hit takes ${DIRECT} shields. Hitting a planet next to a moon splashes it for up to ${SPLASH}. Careful: you can hit yourself.`],
     ['Last moon standing', `Every moon has ${MAX_HP} shields. The last one left wins; after ${MAX_TURNS} turns, the most shields does.`],

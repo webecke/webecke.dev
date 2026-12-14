@@ -11,7 +11,8 @@ import { Pause, Play, Shield } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { newSeed } from '../../../shared/arcade';
 import { BOONS, GOOD_MS, choose, distance, multiplier, newRun, parry, step, type BoonId, type Dir, type ParryEvent, type ParryState } from '../../../shared/parry';
-import { ArcadePage, BoonPick, Overlay, RunOver, RunStatus, finishRun, keyDirection, useKeys, type FinishedRun } from '../arcade/Arcade';
+import { Fit } from '../../components/PlayFrame';
+import { ArcadePage, BoonPick, Overlay, OverlayButton, RunOver, RunStatus, finishRun, keyDirection, useKeys, type FinishedRun } from '../arcade/Arcade';
 import { loadBest } from '../arcade/storage';
 import { haptic } from '../waddle/haptics';
 
@@ -212,23 +213,23 @@ export function ParryPlay() {
         />
       }
       stage={
-        <div className="relative mx-auto aspect-square w-full max-w-[calc(100svh-12rem)] min-w-64">
+        <Fit ratio={1} reserve="12rem" minWidth="16rem">
           <canvas ref={canvas} className="block size-full touch-none rounded-2xl shadow-[0_10px_30px_-12px_rgb(0_0_0/0.6)] select-none" onPointerDown={tap} aria-label="The arena. Parry with the arrow keys, or tap the side an attacker comes from." role="img" />
           {mode === 'ready' && !over && (
             <Overlay>
               <p className="text-lg font-bold text-white">Ready?</p>
               <p className="max-w-64 text-center text-sm text-white/80">Parry each attacker just as it reaches the gate in front of you.</p>
-              <Button size="lg" autoFocus onClick={() => setMode('play')}>
+              <OverlayButton onClick={() => setMode('play')}>
                 <Play /> Start
-              </Button>
+              </OverlayButton>
             </Overlay>
           )}
           {mode === 'paused' && s.phase === 'play' && (
             <Overlay>
               <p className="text-lg font-bold text-white">Paused</p>
-              <Button size="lg" autoFocus onClick={() => setMode('play')}>
+              <OverlayButton onClick={() => setMode('play')}>
                 <Play /> Carry on
-              </Button>
+              </OverlayButton>
             </Overlay>
           )}
           {s.phase === 'boon' && (
@@ -243,7 +244,7 @@ export function ParryPlay() {
             />
           )}
           {over && <RunOver game="parry" run={over.run} newBest={over.newBest} onAgain={again} />}
-        </div>
+        </Fit>
       }
       howTo={
         <>

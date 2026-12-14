@@ -12,7 +12,9 @@ header; the app never builds a login.
 The games come in five **families** (`shared/games.ts`): **puzzle** (Waddles, Birdle, Rounds),
 **arcade** (Dungeon Dash, Parry, Spell Slinger, Tiles, Spellweave), **turn based** (Chess, Tack),
 **party** (Mafia, Undertow) and **versus** (Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, table games, below; Goat Sumo and Goat Royale). Each game has its own API at `/api/<id>/`, and what games have in
-common is shared: the arcade games share one handler and table, and every game with
+common is shared: the arcade games share one handler and table, the real-time games
+(the arcade games, Goat Sumo and a Goat Royale brawl here) share full screen play
+(`src/components/PlayFrame.tsx`), and every game with
 leaderboards uses the same board code (`shared/boards.ts`, `worker/boards.ts`,
 `src/components/Leaderboard.tsx`).
 
@@ -245,13 +247,20 @@ table game's pages in `TABLE_GAME_PAGES`. A new table game adds its rules, a `Ta
 and its board, and the line in `App.tsx`.
 
 **Orbit Artillery** (`/orbit`) is moons around planets: 2 to 4 gunners each aim one shot
-in secret (by dragging from their moon, or with the angle and power sliders), then every
+in secret, then every
 shot flies at once, bent by the planets' gravity. A direct hit does 34, landing near
 a moon splashes it for up to 16; last moon standing wins. The planets move each game,
 and after 20 turns each, the most health wins. Online tables may have a turn clock (a
 missed turn fires nothing). The rules, the shot's flight and the computer gunners are
 `shared/orbit.ts`; the pages are `src/games/orbit/` (`Field.tsx` is the board). The
 flight is worked out once, by the rules, and the page only replays its path.
+Aiming is an arrow from your moon with a handle: its direction is the angle, its distance
+the power (`aiming.ts` turns one into the other). Dragging anywhere on the field moves the
+handle; a finger moves it by as much as the finger moves, so it never hides the handle,
+and a mouse click away from the handle puts it there. Under the field (beside it on wide
+screens), held buttons turn the shot and change its power a little at a time; the arrow
+keys do the same (Shift for bigger steps) and Enter fires. The guide shows the start of
+the shot as fading dots, and your last shot stays on the field, faint.
 
 **Tidepool** (`/tidepool`) is two players taking turns on a hex rock pool, 11 shells a
 side (Coral starts at the bottom, Pearl at the top) and two rocks that move each game. A
@@ -315,6 +324,8 @@ for nobody. The ring shrinks after 5 seconds, and a golden clover now and then m
 goat that eats it heavy and big for 6 seconds. First to 3 rounds. The rules, physics and
 the computer goat are `shared/sumo.ts`; the page draws on a canvas
 (`src/games/sumo/SumoPages.tsx`). It keeps nothing, on the phone or the server.
+On a touch screen it starts full screen (`PlayFrame.tsx`), so a quick tap never scrolls
+the page; the button beside Pause leaves it.
 
 **Goat Royale** (`/royale`) is a live brawl for up to 4 goats on a floating island. A
 stick runs; holding the butt button winds up (the goat slows down; a full charge takes
@@ -340,10 +351,7 @@ most lives, then knock-outs. Two ways to play:
   who opened a room can be its TV. A room lasts a day.
 - **Here** (`/royale/play/<1-3>/<level>`): you against 1 to 3 computer goats, with touch
   controls on a phone, WASD or the arrows and Space on a keyboard, or a game controller;
-  another controller that presses a button takes over a computer goat. On a touch screen
-  the controls sit right under the island (which shrinks to leave them room), with the
-  goats' % and lives two to a row below them, so the controls are never off the bottom
-  of the screen.
+  another controller that presses a button takes over a computer goat.
 
 The rules and the computer goats (they get between a goat and the middle, then ram it
 toward the edge; harder ones wind up just enough and dodge) are `shared/royale.ts`; what
@@ -399,6 +407,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/heist/` | Heist Night's pages (`HeistPages.tsx`; they load lazily), the museum map (`Museum.tsx`), and the icon and role pictures (`art.tsx`) |
 | `src/games/royale/` | Goat Royale's pages (`RoyalePages.tsx`; they load lazily: the front page, the TV, a phone as a controller, a brawl here), the brawl loop (`useBrawl.ts`), the canvas (`draw.ts`), the controls (`controls.tsx`) and icon (`art.tsx`) |
 | `src/tv.ts` | What a page on a TV needs (Mafia's and Goat Royale's): growing with the screen, keeping it awake, full screen |
+| `src/components/PlayFrame.tsx` | Full screen play for the real-time games (the arcade games, Goat Sumo and a Goat Royale brawl here): a button that pins the game over the whole page (and asks the browser for full screen where it can, not on iPhone), locks scrolling and keeps the screen awake; `Fit` sizes a board to the room it has; `useQuietFocus` focuses a button without scrolling the page |
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`), the lobby, the game screens (`Screen.tsx`: the reveal, play, meetings and the end), the station on a canvas (`Stage.tsx`: lamps, walking, who's near), the buttons, stick and map over it (`PlayField.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), an online game (`Game.tsx`), practice (`Practice.tsx`) and the art (`art.tsx`) |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack, Mafia and Undertow: reconnects by itself, pings to stay open. Messages other than `state`, `error` and `gone` (Undertow's `pos`) go to its third argument |

@@ -95,7 +95,7 @@ function Sonar({ onDone }: GameProps) {
   return (
     <div className="flex flex-col items-center">
       <Hint>Press Ping as the sweep passes the blip. {hits}/3</Hint>
-      <svg viewBox="-100 -100 200 200" className={cn('size-56 rounded-full', miss && 'shake')} aria-hidden>
+      <svg viewBox="-100 -100 200 200" className={cn('size-56 rounded-full', miss && 'abyss-shake')} aria-hidden>
         <circle r="96" fill="#04261f" stroke="#5fe3c0" strokeWidth="3" />
         {[30, 60, 90].map((r) => (
           <circle key={r} r={r} fill="none" stroke="#5fe3c0" strokeOpacity="0.25" />
@@ -190,7 +190,7 @@ function Cables({ onDone }: GameProps) {
   return (
     <div>
       <Hint>Tap a wire, then the socket of its color.</Hint>
-      <div className={cn('relative flex justify-between', wrong && 'shake')}>
+      <div className={cn('relative flex justify-between', wrong && 'abyss-shake')}>
         <svg className="pointer-events-none absolute inset-0 size-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
           {joined.map((i) => (
             <line key={i} x1="18" y1={12.5 + i * 25} x2="82" y2={12.5 + right.indexOf(i) * 25} stroke={WIRE[i]} strokeWidth="3" vectorEffect="non-scaling-stroke" />
@@ -327,7 +327,7 @@ function Keypad({ onDone }: GameProps) {
     <div className="flex flex-col items-center gap-3">
       <div className="flex w-full items-center justify-between gap-3">
         <div className="-rotate-2 rounded-md bg-[#fff6c8] px-3 py-2 font-mono text-lg font-bold text-[#3a2a00] shadow">Code: {code}</div>
-        <div className={cn('flex h-12 flex-1 items-center justify-center rounded-lg bg-black/50 font-mono text-2xl tracking-[0.4em] text-[#8fd3ff]', wrong && 'shake text-red-400')} aria-live="polite">
+        <div className={cn('flex h-12 flex-1 items-center justify-center rounded-lg bg-black/50 font-mono text-2xl tracking-[0.4em] text-[#8fd3ff]', wrong && 'abyss-shake text-red-400')} aria-live="polite">
           {typed.padEnd(4, '·')}
         </div>
       </div>

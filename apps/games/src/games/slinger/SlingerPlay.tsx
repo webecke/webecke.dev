@@ -32,7 +32,8 @@ import {
   type SlingerEvent,
   type SlingerState,
 } from '../../../shared/slinger';
-import { ArcadePage, BoonPick, Overlay, RunOver, RunStatus, finishRun, useKeys, type FinishedRun } from '../arcade/Arcade';
+import { Fit } from '../../components/PlayFrame';
+import { ArcadePage, BoonPick, Overlay, OverlayButton, RunOver, RunStatus, finishRun, useKeys, type FinishedRun } from '../arcade/Arcade';
 import { loadBest } from '../arcade/storage';
 import { haptic } from '../waddle/haptics';
 
@@ -268,7 +269,7 @@ export function SlingerPlay() {
       }
       stage={
         <>
-          <div className="relative mx-auto aspect-[2/3] w-full max-w-[calc((100svh-17rem)*2/3)] min-w-60">
+          <Fit ratio={2 / 3} reserve="17rem" minWidth="15rem">
             <canvas
               ref={canvas}
               className="block size-full touch-none rounded-2xl shadow-[0_10px_30px_-12px_rgb(0_0_0/0.6)] select-none"
@@ -283,17 +284,17 @@ export function SlingerPlay() {
               <Overlay>
                 <p className="text-lg font-bold text-white">Ready?</p>
                 <p className="max-w-64 text-center text-sm text-white/80">Draw a rune anywhere on the field to strip it off every creature showing it.</p>
-                <Button size="lg" autoFocus onClick={() => setMode('play')}>
+                <OverlayButton onClick={() => setMode('play')}>
                   <Play /> Start
-                </Button>
+                </OverlayButton>
               </Overlay>
             )}
             {mode === 'paused' && s.phase === 'play' && (
               <Overlay>
                 <p className="text-lg font-bold text-white">Paused</p>
-                <Button size="lg" autoFocus onClick={() => setMode('play')}>
+                <OverlayButton onClick={() => setMode('play')}>
                   <Play /> Carry on
-                </Button>
+                </OverlayButton>
               </Overlay>
             )}
             {s.phase === 'boon' && (
@@ -308,7 +309,7 @@ export function SlingerPlay() {
               />
             )}
             {over && <RunOver game="slinger" run={over.run} newBest={over.newBest} onAgain={again} />}
-          </div>
+          </Fit>
           <div className="mx-auto flex w-full max-w-sm items-center gap-2">
             <ul className={cn('flex flex-1 items-center justify-around gap-2 rounded-xl border px-2 py-2 transition-opacity', !ready && running && 'opacity-50')} aria-label="Runes to draw">
               {RUNES.map((rune) => (
@@ -324,7 +325,7 @@ export function SlingerPlay() {
                 disabled={!running}
                 onClick={() => spell('nova')}
                 aria-label={`Nova, ${s.novas} left (Space)`}
-                className="focus-visible:ring-ring flex h-12 w-16 shrink-0 touch-manipulation items-center justify-center gap-1 rounded-xl bg-[#a21caf] font-semibold text-white shadow-card active:brightness-90 disabled:opacity-50 focus-visible:ring-2 focus-visible:outline-none"
+                className="focus-visible:ring-ring flex h-12 w-16 shrink-0 touch-none items-center justify-center gap-1 rounded-xl bg-[#a21caf] font-semibold text-white shadow-card active:brightness-90 disabled:opacity-50 focus-visible:ring-2 focus-visible:outline-none"
               >
                 <Sparkles className="size-5" /> {s.novas}
               </button>
