@@ -11,7 +11,7 @@ header; the app never builds a login.
 
 The games come in five **families** (`shared/games.ts`): **puzzle** (Waddles, Birdle),
 **arcade** (Dungeon Dash, Parry, Spell Slinger, Tiles, Spellweave), **turn based** (Chess, Tack),
-**party** (Mafia) and **versus** (Rune Duel, a table game, below; Goat Sumo). Each game has its own API at `/api/<id>/`, and what games have in
+**party** (Mafia) and **versus** (Rune Duel and Orbit Artillery, table games, below; Goat Sumo). Each game has its own API at `/api/<id>/`, and what games have in
 common is shared: the arcade games share one handler and table, and every game with
 leaderboards uses the same board code (`shared/boards.ts`, `worker/boards.ts`,
 `src/components/Leaderboard.tsx`).
@@ -186,6 +186,22 @@ the round's reveal, the hand of runes, the history). On one phone, a curtain hid
 pick until the next person says they're holding it, and everyone watches each round go
 off together.
 
+A table game's pages are mostly shared: `src/table/pages.tsx` builds its front page and
+the online, computer and one-phone games from a `TableGameUi` (its name, board, settings
+and how-to, and whether moves are secret), and `src/table/routes.tsx` maps its paths
+(`/<game>`, `/<game>/play/computer/<foes>/<level>`, `/<game>/play/friends/<players>`, `/<game>/<CODE>`). `App.tsx` lists each
+table game's pages in `TABLE_GAME_PAGES`. A new table game adds its rules, a `TableGameUi`
+and its board, and the line in `App.tsx`.
+
+**Orbit Artillery** (`/orbit`) is moons around planets: 2 to 4 gunners each aim one shot
+in secret (by dragging from their moon, or with the angle and power sliders), then every
+shot flies at once, bent by the planets' gravity. A direct hit does 34, landing near
+a moon splashes it for up to 16; last moon standing wins. The planets move each game,
+and after 20 turns each, the most health wins. Online tables may have a turn clock (a
+missed turn fires nothing). The rules, the shot's flight and the computer gunners are
+`shared/orbit.ts`; the pages are `src/games/orbit/` (`Field.tsx` is the board). The
+flight is worked out once, by the rules, and the page only replays its path.
+
 **Goat Sumo** (`/sumo`) is two goats in a shrinking ring, live on one phone laid flat
 between two players (`/sumo/play/friend`: the bottom half of the screen is Red's button,
 the top half, upside down, Blue's; A and L on a keyboard), or one player against the
@@ -234,9 +250,10 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/birdle/` | Birdle's pages, the egg board and keyboard (`Nest.tsx`), the bird art and icon, stats, and what it saves on the phone. Its play page loads lazily, so the word lists only download when someone plays |
 | `src/games/tack/` | Tack's pages (`TackPages.tsx` lists them; they load lazily): the front page (`Home.tsx`), the new-game steps (`NewGame.tsx`), a game on this phone (`LocalPlay.tsx`), an online game (`OnlinePlay.tsx`) and records. Also the board (`Board.tsx`, with the phone zoom), the chalk drawing kit (`chalk.tsx`), the computers' names and faces (`computers.tsx`), the computer's Web Worker and hook, its live connection to an online game (`useGameSocket.ts`), and what it keeps on the phone |
 | `src/games/mafia/` | Mafia's pages (`MafiaPages.tsx`; they load lazily): the front page, the game (`MafiaGame.tsx`: the stage, the town, the host's tools), TV mode (`TvGame.tsx`), the lobby and setup (`Lobby.tsx`), each phase (`Play.tsx`), practice against the computer (`Practice.tsx`), the art and skyline (`art.tsx`), its words (`words.ts`: death lines, night questions, the narration), sound and voice (`sound.ts`) |
-| `src/table/` | What every table game's pages share: `useTable.ts` (a table online, or run on this phone) and `parts.tsx` (the page frame, lobby, seats, invite, game over, the pass-the-phone curtain, and on a game's front page: open a table, join by code, your tables, your record) |
+| `src/table/` | What every table game's pages share: `useTable.ts` (a table online, or run on this phone) and `parts.tsx` (the page frame, lobby, seats, invite, game over, the pass-the-phone curtain, and on a game's front page: open a table, join by code, your tables, your record), `pages.tsx` (a table game's pages, built from its `TableGameUi`) and `routes.tsx` (its paths) |
 | `src/games/runes/` | Rune Duel's pages (`RunesPages.tsx`; they load lazily), the arena (`Arena.tsx`) and the art (`art.tsx`: rune glyphs, icon, sigil) |
 | `src/games/sumo/` | Goat Sumo's pages and canvas (`SumoPages.tsx`) and icon |
+| `src/games/orbit/` | Orbit Artillery's pages (`OrbitPages.tsx`; they load lazily), the field (`Field.tsx`) and icon |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack and Mafia: reconnects by itself, pings to stay open |
 | `src/games/chess/` | Chess's lobby, game page and board, its own API calls (`api.ts`: a 401 sends you to sign in, since it comes from trying to play) and its hooks (polling, the clock) |
 | `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, and `sync.ts`, which gets solves to the leader birds |
@@ -264,6 +281,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/table/` | The shared table for table games: what a game's rules provide (`rules.ts`), every table game (`games.ts`), one table's lobby, seats, play and records (`room.ts`), and what the page and the Worker send each other (`online.ts`). No React |
 | `shared/runes.ts` | Rune Duel's rules and computer wizards (no React) |
 | `shared/sumo.ts` | Goat Sumo's rules, physics and computer goat (no React) |
+| `shared/orbit.ts` | Orbit Artillery's rules, shot flight and computer gunners (no React) |
 | `shared/chess.ts` | Chess's types and limits, for the page and the Worker |
 | `shared/games.ts` | Every game's id (its code and API name: `/api/<id>/`) and family, in the front page's order (within each player-count section). Adding a game starts here |
 | `shared/boards.ts` | What every game's leaderboards share, page and Worker: today, a real day, how long a day stays open, when a run was played, a board's shape, the rows a page shows, and `clock` |
@@ -348,6 +366,8 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
   - Rune Duel: `sanctum`, ember and gold in a midnight-blue duelling hall, dark in both
     modes, with an old-book serif for headings and each rune's own color (`art.tsx`).
   - Goat Sumo: `dohyo`, rust red and gold on sand, faint wooden slats; brown by night.
+  - Orbit Artillery: `cosmos`, deep space blue with starlight, dark in both modes; each
+    gunner has their own color (`Field.tsx`).
 
   The arcade boards are dark in both modes, so a theme's dark page stays a step lighter
   than its board.

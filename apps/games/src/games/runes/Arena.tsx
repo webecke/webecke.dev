@@ -7,16 +7,19 @@
 import { Button, cn } from '@webecke/ui';
 import { Check, Droplet, Heart, Hourglass, Skull, Snowflake, Sparkles, Timer } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { MAX_HP, MAX_MANA, RUNES, RUNE_IDS, canCast, type Pick, type RoundLog, type RuneId, type View, type WizardView } from '../../../shared/runes';
+import { MAX_HP, MAX_MANA, RUNES, RUNE_IDS, canCast, type Options, type Pick, type RoundLog, type RuneId, type View, type WizardView } from '../../../shared/runes';
 import type { SeatView, TableView } from '../../../shared/table/online';
 import { SeatFace } from '../../table/parts';
+import type { BoardProps } from '../../table/pages';
 import { RUNE_COLORS, RuneGlyph, Sigil } from './art';
 
 /** How long a round's reveal stays on the cards. */
 const REVEAL_MS = 2600;
 
 /** `fresh`: play the last round's reveal as soon as it shows (after passing the phone round). */
-export function Arena({ t, onCast, stamp, fresh }: { t: TableView<View>; onCast?: (p: Pick) => void; stamp: number; fresh?: boolean }) {
+export function Arena({ t: table, onMove, stamp, fresh }: BoardProps<View, Options>) {
+  const t = table as TableView<View>;
+  const onCast = onMove as ((p: Pick) => void) | undefined;
   const v = t.state!;
   const you = t.you;
   const me = you !== null ? v.wizards[you] : null;

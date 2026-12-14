@@ -9,6 +9,7 @@ import { BirdleIcon } from './birdle/Bird';
 import { ChessIcon } from './chess/ChessIcon';
 import { DashIcon } from './dash/Sprites';
 import { MafiaIcon } from './mafia/MafiaIcon';
+import { OrbitIcon } from './orbit/OrbitIcon';
 import { ParryIcon } from './parry/ParryIcon';
 import { RunesIcon } from './runes/art';
 import { SumoIcon } from './sumo/SumoIcon';
@@ -151,6 +152,13 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: SumoIcon,
     players: { min: 1, max: 2 },
     theme: { name: 'dohyo', color: '#7a3b1e' },
+  },
+  orbit: {
+    slug: 'orbit',
+    name: 'Orbit Artillery',
+    tagline: 'Aim in secret, fire together, and bend your shots round the planets. 2 to 4 gunners.',
+    Icon: OrbitIcon,
+    theme: { name: 'cosmos', color: '#0b1030' },
   },
 };
 
