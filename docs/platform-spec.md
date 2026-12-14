@@ -51,6 +51,7 @@ scripts/gen-registry.ts  app.json files → registry.json + gate config
 .github/sandbox.sh       the container app code runs in, in CI; build-app.sh builds one app in it
 AGENTS.md                instructions for coding agents (CLAUDE.md points to it)
 scripts/check-apps.ts    the deploy's checks on every app
+scripts/ci-scope.ts      whether a pull request only changes one app, so CI checks just that one
 site/                    the portfolio, moved from the repo root (to be overhauled; not part of the platform)
 apps/wedding/            wedding.webecke.dev, a public app (moved in from wedding/)
 ```
@@ -608,9 +609,25 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
      git must be unchanged in the sandbox's copy (so the bundle was made from what the
      checks passed), and the bundle and `dist/` must be plain files and folders. Only
      those are uploaded, as the artifact `app-builds-<slug>`.
-   - `build`: passes only if every `app` job did. Builds the app template in the
-     sandbox (never deployed, but every new app starts from it), and packages Account
-     and the gate as the deploy does, without deploying.
+   - `platform`: builds the app template in the sandbox (never deployed, but every new
+     app starts from it), and packages Account and the gate as the deploy does, without
+     deploying. It runs alongside the others.
+   - `build`: the required check. Passes only if `plan`, every `app` job and `platform`
+     did.
+
+   **One-app pull requests** (`scripts/ci-scope.ts`). When every file a pull request
+   changes is inside one `apps/<slug>/` (not `_template`), apart from lockfile changes
+   that `lockfile-diff.ts --app <slug>` allows, CI checks only that app: `test`
+   typechecks and tests just it, and the matrix builds just it. `platform` skips the
+   template. Everything else still runs: the app checks on every app, and packaging
+   Account and the gate (both read every app's `app.json`). Anything else, and every
+   run that isn't a pull request (so every deploy), checks everything. The script
+   compares GitHub's merge commit with its first parent (the base branch's tip), so it
+   sees exactly what merging would change, renames counted on both sides; when in
+   doubt it checks everything. It isn't a security boundary: a pull request that edits
+   it or the workflows changes files outside `apps/`, so it gets a full run and waits
+   for the owner. The deploy doesn't rely on it either: it checks that every app in its
+   own plan has a build artifact.
 
    **The sandbox** (`.github/sandbox.sh`) is where all app code runs: tests, builds,
    Vite configs. It's a throwaway container (Ubuntu, pinned by digest) given a copy of
@@ -653,6 +670,7 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
 
 Everything deploys every run, changed or not, so the live site matches `main` even after
 a failed run. Time grows with the number of apps; add change detection if it gets slow.
+(Pull requests already have it, above; the deploy doesn't.)
 
 **App checks** (`scripts/check-apps.ts`). These are an allow-list: a wrangler key that
 isn't allowed fails, so new kinds of bindings can't slip through.

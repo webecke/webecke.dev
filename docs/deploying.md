@@ -21,8 +21,13 @@ of this. The wedding site is an app here (`apps/wedding/`).
      so one app's build can't touch another's. It builds and bundles the app, checks
      the build changed no file in git, and uploads the bundle and `dist/` as that
      app's own artifact, `app-builds-<slug>`.
-   - **build:** passes only if every app built. Builds the app template and packages
-     Account and the gate, without deploying them.
+   - **platform:** builds the app template and packages Account and the gate, without
+     deploying them.
+   - **build:** passes only if every app and **platform** built.
+
+   A pull request that only changes one app checks and builds just that app
+   (`scripts/ci-scope.ts`; "Deploy" in [platform-spec.md](platform-spec.md)). The
+   deploy always runs everything.
 2. **Deploy.** Holds the Cloudflare token, and only the steps that talk to Cloudflare
    get it. Nothing from the apps runs here:
    - Before installing anything, `scripts/check-workspace.mjs` checks package names and
@@ -106,7 +111,7 @@ Without this, a direct push to `main` deploys without any checks.
   doesn't let you approve your own pull request.
 - **Require status checks to pass**: add **test** and **build**. They appear in the list
   once they've run on a pull request. (**build** waits for every **Build `<slug>`**
-  job, so it covers them all; new apps need no change here.)
+  job and **platform**, so it covers them all; new apps need no change here.)
 
 Then everything reaches `main`, and so production, through a pull request whose tests
 pass and whose apps, Account and gate all build.

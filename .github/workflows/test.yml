@@ -3,9 +3,15 @@
 # - plan: the app checks, and the list of apps to build;
 # - app: builds and bundles one app per job, and uploads it as app-builds-<slug>. On
 #   main, the deploy uploads exactly these bundles, each as its own app;
-# - build: the app template, and packages Account and the gate, without deploying.
-#   Passes only if every app built.
+# - platform: builds the app template, and packages Account and the gate, without
+#   deploying;
+# - build: the required check. Passes only if every app and the platform built.
 # Needs no secrets. Actions are pinned to exact commits (the comment says which tag).
+#
+# A pull request that only changes one app (scripts/ci-scope.ts) typechecks, tests and
+# builds just that app, and skips the platform's tests and the template. The app checks
+# still cover every app, and Account and the gate still package. Pushes to main, and so
+# every deploy, check everything.
 #
 # App code (tests, builds, Vite configs) runs only inside .github/sandbox.sh, a
 # throwaway container with no network that sees only a copy of the checkout. So it
@@ -33,6 +39,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          # The merge commit and its first parent, the base: what ci-scope.ts compares.
+          fetch-depth: 2
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
@@ -41,8 +49,27 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Check apps
         run: npx tsx scripts/check-apps.ts
+      # One app's slug, or empty for everything. See scripts/ci-scope.ts.
+      - name: Scope
+        id: scope
+        run: |
+          app=$(npx tsx scripts/ci-scope.ts --event "$GITHUB_EVENT_NAME")
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+      # The sandbox has no git, so the scope's tests against a real repo run here.
+      - name: Test the scope against git
+        if: steps.scope.outputs.app == ''
+        env:
+          CI_SCOPE_GIT_TESTS: '1'
+        run: npm test --workspace @webecke/scripts -- test/ci-scope.test.ts
       - name: Typecheck and test (in the sandbox)
-        run: .github/sandbox.sh "$RUNNER_TEMP/sandbox" 'npm run typecheck && npm test'
+        env:
+          APP: ${{ steps.scope.outputs.app }}
+        run: |
+          if [ -n "$APP" ]; then
+            .github/sandbox.sh "$RUNNER_TEMP/sandbox" 'npm run typecheck --if-present --workspace "apps/$1" && npm test --if-present --workspace "apps/$1"' "$APP"
+          else
+            .github/sandbox.sh "$RUNNER_TEMP/sandbox" 'npm run typecheck && npm test'
+          fi
 
   # Runs no app code: the app checks, and their plan (one entry per app) for the matrix.
   plan:
@@ -54,17 +81,32 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          # The merge commit and its first parent, the base: what ci-scope.ts compares.
+          fetch-depth: 2
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: node scripts/check-workspace.mjs
       - run: npm ci --ignore-scripts
+      # One app's slug, or empty for everything. See scripts/ci-scope.ts.
+      - name: Scope
+        id: scope
+        run: |
+          app=$(npx tsx scripts/ci-scope.ts --event "$GITHUB_EVENT_NAME")
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+      # Every app is checked; a pull request that changes one app builds only that one.
       - name: Check apps
         id: plan
+        env:
+          APP: ${{ steps.scope.outputs.app }}
         run: |
           npx tsx scripts/check-apps.ts --plan "$RUNNER_TEMP/plan.json"
-          echo "apps=$(jq -c . "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+          apps=$(jq -c --arg app "$APP" 'if $app == "" then . else map(select(.slug == $app)) end' "$RUNNER_TEMP/plan.json")
+          if [ -n "$APP" ] && [ "$apps" = '[]' ]; then
+            echo "::error::apps/$APP isn't in the app checks' plan."; exit 1
+          fi
+          echo "apps=$apps" >> "$GITHUB_OUTPUT"
 
   # One job per app, each on its own runner from a clean checkout, so one app's build
   # can't touch another's. The deploy takes each app's bundle only from its own
@@ -108,36 +150,35 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
-  # The required check for pull requests: fails unless every app built.
-  build:
-    needs: [plan, app]
-    if: ${{ !cancelled() }}
+  # Runs alongside the others, so no pull request waits on it after the app builds.
+  platform:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Every app built
-        env:
-          PLAN: ${{ needs.plan.result }}
-          APPS: ${{ needs.plan.outputs.apps }}
-          APP: ${{ needs.app.result }}
-        run: |
-          if [ "$PLAN" != success ]; then echo "::error::The app checks failed."; exit 1; fi
-          if [ "$APP" = success ] || { [ "$APP" = skipped ] && [ "$APPS" = '[]' ]; }; then exit 0; fi
-          echo "::error::An app didn't build (see the Build jobs)."; exit 1
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          # The merge commit and its first parent, the base: what ci-scope.ts compares.
+          fetch-depth: 2
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: node scripts/check-workspace.mjs
       - run: npm ci --ignore-scripts
+      # One app's slug, or empty for everything. See scripts/ci-scope.ts.
+      - name: Scope
+        id: scope
+        run: |
+          app=$(npx tsx scripts/ci-scope.ts --event "$GITHUB_EVENT_NAME")
+          echo "app=$app" >> "$GITHUB_OUTPUT"
       # Not deployed (folders starting with "_" aren't apps), but every new app starts
-      # from it, so it must keep building.
+      # from it, so it must keep building. A one-app change can't touch it.
       - name: Build the app template (in the sandbox)
+        if: steps.scope.outputs.app == ''
         run: .github/sandbox.sh "$RUNNER_TEMP/sandbox" 'npm run build --workspace apps/_template'
-      # The same steps the deploy runs for these two, stopping short of uploading.
+      # The same steps the deploy runs for these two, stopping short of uploading. Both
+      # read every app's app.json (and Account its icon), so they run for every change.
       - name: Package Account
         run: |
           npx tsx scripts/gen-registry.ts
@@ -148,3 +189,22 @@ jobs:
         run: |
           npx tsx platform/gate/scripts/gen-config.ts
           npx wrangler deploy --dry-run --config platform/gate/wrangler.jsonc --outdir "$RUNNER_TEMP/gate"
+
+  # The required check for pull requests: fails unless every app and the platform built.
+  build:
+    needs: [plan, app, platform]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every app and the platform built
+        env:
+          PLAN: ${{ needs.plan.result }}
+          APPS: ${{ needs.plan.outputs.apps }}
+          APP: ${{ needs.app.result }}
+          PLATFORM: ${{ needs.platform.result }}
+        run: |
+          if [ "$PLAN" != success ]; then echo "::error::The app checks failed."; exit 1; fi
+          if [ "$PLATFORM" != success ]; then echo "::error::The template, Account or the gate didn't build (see the platform job)."; exit 1; fi
+          if [ "$APP" = success ] || { [ "$APP" = skipped ] && [ "$APPS" = '[]' ]; }; then exit 0; fi
+          echo "::error::An app didn't build (see the Build jobs)."; exit 1
