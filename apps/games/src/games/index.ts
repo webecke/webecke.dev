@@ -168,6 +168,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Tidepool',
     tagline: 'Line up your shells and shove the other side’s into the sea. 2 players.',
     Icon: TidepoolIcon,
+    players: { min: 1, max: 2 },
     theme: { name: 'tidepool', color: '#0f5e5b' },
   },
   skyfleet: {
@@ -175,6 +176,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Skyfleet',
     tagline: 'Airships hunting each other through fog and cloud. 2 captains, a turn whenever you like.',
     Icon: SkyfleetIcon,
+    players: { min: 1, max: 2 },
     theme: { name: 'aether', color: '#2c3f73' },
   },
 };
