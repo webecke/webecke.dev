@@ -94,7 +94,7 @@ describe('0008: Tiles on the arcade leaderboards', () => {
   });
 });
 
-describe('0010: Spellweave on the arcade leaderboards', () => {
+describe('0012: Spellweave on the arcade leaderboards', () => {
   it('keeps every run and both indexes, and lets Spellweave in', () => {
     const db = new DatabaseSync(':memory:');
     db.exec(sql('0007_arcade_scores.sql'));
@@ -102,7 +102,7 @@ describe('0010: Spellweave on the arcade leaderboards', () => {
     const add = (game: string) => db.prepare('insert into arcade_scores (user_id, game, day, score, reached, seconds, played_at, solved_at) values (?, ?, ?, ?, ?, ?, ?, ?)').run('dev:ann@example.com', game, '2026-12-13', 90, 4, 60, 'p', 's');
     add('tiles');
     expect(() => add('weave')).toThrow();
-    db.exec(sql('0010_arcade_weave.sql'));
+    db.exec(sql('0012_arcade_weave.sql'));
     expect(db.prepare('select user_id, game, day, score, reached, seconds, played_at, solved_at from arcade_scores').all()).toEqual([
       { user_id: 'dev:ann@example.com', game: 'tiles', day: '2026-12-13', score: 90, reached: 4, seconds: 60, played_at: 'p', solved_at: 's' },
     ]);

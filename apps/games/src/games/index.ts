@@ -10,6 +10,7 @@ import { ChessIcon } from './chess/ChessIcon';
 import { DashIcon } from './dash/Sprites';
 import { MafiaIcon } from './mafia/MafiaIcon';
 import { ParryIcon } from './parry/ParryIcon';
+import { RunesIcon } from './runes/art';
 import { SlingerIcon } from './slinger/SlingerIcon';
 import { TackIcon } from './tack/TackIcon';
 import { TilesIcon } from './tiles/TilesIcon';
@@ -117,6 +118,13 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     tagline: 'Tic-tac-toe and ultimate tic-tac-toe: play the computer, a friend, or anyone online.',
     Icon: TackIcon,
     theme: { name: 'chalkboard', color: '#5e4029' },
+  },
+  runes: {
+    slug: 'runes',
+    name: 'Rune Duel',
+    tagline: 'Wizards cast at once: bluff, block and blast. Duel one rival or brawl with four, online or on one phone.',
+    Icon: RunesIcon,
+    theme: { name: 'sanctum', color: '#3a1608' },
   },
 };
 

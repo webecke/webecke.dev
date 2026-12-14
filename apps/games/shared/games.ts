@@ -12,11 +12,13 @@
  * - arcade: endless runs for the best score of the day; one handler and table for all.
  * - turn-based: two people taking turns, by a link to the game, with watchers and records.
  * - party: a room of people on their own phones, by a join code, with a host.
+ * - versus: 2 to 4 players at a shared table (shared/table/): online by a join code,
+ *   against computer players, or with friends on one phone.
  */
-export const FAMILIES = ['puzzle', 'arcade', 'turn-based', 'party'] as const;
+export const FAMILIES = ['puzzle', 'arcade', 'turn-based', 'party', 'versus'] as const;
 export type Family = (typeof FAMILIES)[number];
 
-export const FAMILY_NAMES: Record<Family, string> = { puzzle: 'Puzzle', arcade: 'Arcade', 'turn-based': 'Turn based', party: 'Party' };
+export const FAMILY_NAMES: Record<Family, string> = { puzzle: 'Puzzle', arcade: 'Arcade', 'turn-based': 'Turn based', party: 'Party', versus: 'Versus' };
 
 /** Every game, by id, and its family, in the front page's order. Adding a game starts here. */
 export const GAME_FAMILIES = {
@@ -30,6 +32,7 @@ export const GAME_FAMILIES = {
   chess: 'turn-based',
   mafia: 'party',
   tack: 'turn-based',
+  runes: 'versus',
 } as const satisfies Record<string, Family>;
 
 export type GameId = keyof typeof GAME_FAMILIES;

@@ -12,6 +12,8 @@
  *         /chess  Chess's lobby;  /chess/g/<id>  a chess game
  *         /mafia  Mafia: host or join a game;  /mafia/<CODE>  a game;  /mafia/<CODE>/tv  it on a TV, nobody's secrets
  *         /mafia/practice(/<role>)  practise a role against the computer
+ *         /runes  Rune Duel;  /runes/<CODE>  a table online;  /runes/play/computer/<foes>/<level>  against the computer;
+ *         /runes/play/friends/<n>  friends passing one phone
  *         /dash, /parry, /slinger, /tiles, /weave  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles, Spellweave;
  *         /<game>/leaderbird(/best)  their leaderboards, today and all time
  *
@@ -52,6 +54,10 @@ const MafiaGame = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ d
 const MafiaPractice = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.MafiaPractice })));
 const PracticePicker = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.PracticePicker })));
 const MafiaTv = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.TvGame })));
+const RunesHome = lazy(() => import('./games/runes/RunesPages').then((m) => ({ default: m.RunesHome })));
+const RunesTable = lazy(() => import('./games/runes/RunesPages').then((m) => ({ default: m.RunesTable })));
+const RunesComputer = lazy(() => import('./games/runes/RunesPages').then((m) => ({ default: m.RunesComputer })));
+const RunesFriends = lazy(() => import('./games/runes/RunesPages').then((m) => ({ default: m.RunesFriends })));
 const DashPlay = lazy(() => import('./games/dash/DashPlay').then((m) => ({ default: m.DashPlay })));
 const ParryPlay = lazy(() => import('./games/parry/ParryPlay').then((m) => ({ default: m.ParryPlay })));
 const SlingerPlay = lazy(() => import('./games/slinger/SlingerPlay').then((m) => ({ default: m.SlingerPlay })));
@@ -70,7 +76,7 @@ export function App() {
       {!tv && (
         <Header
           appName={appJson.name}
-          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia')}
+          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path === '/runes' || path.startsWith('/runes/')}
         />
       )}
       <Page path={path} />
@@ -97,7 +103,9 @@ function Page({ path: asked }: { path: string }) {
   // old links (and home-screen shortcuts) still land in the right place.
   const path = asked.replace(/^\/(floes|waddle)(?=\/|$)/, '/waddles').replace(/^\/waddles\/leaderboard(?=\/|$)/, '/waddles/leaderbird')
     // Mafia's codes are capitals; one typed in lowercase still finds its game.
-    .replace(/^\/mafia\/([a-zA-Z]{4})(\/tv)?$/, (_, code: string, tv?: string) => `/mafia/${code.toUpperCase()}${tv ?? ''}`);
+    .replace(/^\/mafia\/([a-zA-Z]{4})(\/tv)?$/, (_, code: string, tv?: string) => `/mafia/${code.toUpperCase()}${tv ?? ''}`)
+    // So are table games' codes.
+    .replace(/^\/(runes)\/([b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4})$/, (_, game: string, code: string) => `/${game}/${code.toUpperCase()}`);
   useEffect(() => {
     if (path !== asked) navigate(path, true);
   }, [path, asked]);
@@ -178,6 +186,33 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <MafiaTv key={mafiaTv[1]} code={mafiaTv[1]!} />
+      </Loading>
+    );
+  if (path === '/runes')
+    return (
+      <Loading>
+        <RunesHome />
+      </Loading>
+    );
+  const runesTable = path.match(/^\/runes\/([B-DF-HJ-NP-TV-XZ]{4})$/);
+  if (runesTable)
+    return (
+      <Loading>
+        <RunesTable key={runesTable[1]} code={runesTable[1]!} />
+      </Loading>
+    );
+  const runesComputer = path.match(/^\/runes\/play\/computer\/([1-3])\/(easy|medium|hard)$/);
+  if (runesComputer)
+    return (
+      <Loading>
+        <RunesComputer key={path} foes={Number(runesComputer[1])} level={runesComputer[2] as 'easy' | 'medium' | 'hard'} />
+      </Loading>
+    );
+  const runesFriends = path.match(/^\/runes\/play\/friends\/([2-4])$/);
+  if (runesFriends)
+    return (
+      <Loading>
+        <RunesFriends key={path} players={Number(runesFriends[1])} />
       </Loading>
     );
   const arcade = path.match(/^\/(dash|parry|slinger|tiles|weave)(\/leaderbird(\/best)?)?$/);
