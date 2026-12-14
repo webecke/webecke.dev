@@ -37,7 +37,7 @@ export interface LockDiff {
  * An app's folder name: what `apps/<slug>` can be. Not the template's: its folder is
  * `_template` and its package `@webecke-app/template`, and `new-app` refuses that slug.
  */
-const SLUG = '(?!template(?:/|$))[a-z0-9][a-z0-9-]*';
+export const SLUG = '(?!template(?:/|$))[a-z0-9][a-z0-9-]*';
 const APP_ENTRY = new RegExp(`^apps/(${SLUG})$`);
 const APP_LINK = new RegExp(`^node_modules/@webecke-app/(${SLUG})$`);
 /** A package installed under one app, because its version differs from the shared one. */

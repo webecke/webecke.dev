@@ -74,8 +74,10 @@ npx tsx scripts/lockfile-diff.ts --app <slug>   # is the lockfile change only th
 ```
 
 The CI on every pull request runs these same checks, and also builds every app and the
-template, and packages Account and the gate. Run them before saying something is done, and report
-failures as they are.
+template, and packages Account and the gate. A pull request that only changes one app
+(`scripts/ci-scope.ts`) gets that app's typecheck, tests and build, the checks on every app, and
+Account and the gate packaged; the rest is skipped. Run them before saying something is done, and
+report failures as they are.
 
 In one workspace: `npm test -w @webecke/account`, or `cd platform/account && npm run dev`.
 
