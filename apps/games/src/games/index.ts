@@ -19,6 +19,7 @@ import { TackIcon } from './tack/TackIcon';
 import { TilesIcon } from './tiles/TilesIcon';
 import { WeaveIcon } from './weave/Art';
 import { WaddleIcon } from './waddle/WaddleIcon';
+import type { Players } from './players';
 
 export interface Game {
   /** The name its code and API use (shared/games.ts): `/api/<id>/…`. */
@@ -28,6 +29,11 @@ export interface Game {
   name: string;
   tagline: string;
   Icon: ComponentType<{ className?: string }>;
+  /**
+   * How many can play at once, against the computer counting as 1. The most decides its
+   * section on the front page (src/games/players.ts): solo, two players, up to four, party.
+   */
+  players: Players;
   /**
    * The game's own look on its pages: a `data-theme` name, styled in src/styles.css
    * (`:root[data-theme='…']`), and the phone's browser-bar color to go with it (the
@@ -57,6 +63,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Waddles',
     tagline: 'A logic puzzle: one penguin per row, column and color of ice.',
     Icon: WaddleIcon,
+    players: { min: 1, max: 1 },
     theme: { name: 'polar', color: '#0b4f6c' },
   },
   birdle: {
@@ -64,6 +71,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Birdle',
     tagline: 'A word game: hatch the hidden five-letter word in six tries.',
     Icon: BirdleIcon,
+    players: { min: 1, max: 1 },
     theme: { name: 'meadow', color: '#2e6b34' },
   },
   dash: {
@@ -71,6 +79,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Dungeon Dash',
     tagline: 'A quick dungeon crawl: fight your way down, floor after floor. How deep can you go?',
     Icon: DashIcon,
+    players: { min: 1, max: 1 },
     theme: { name: 'dungeon', color: '#3a3631' },
   },
   parry: {
@@ -78,6 +87,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Parry',
     tagline: 'Block every attack right on time. It only gets faster.',
     Icon: ParryIcon,
+    players: { min: 1, max: 1 },
     theme: { name: 'arena', color: '#27324d' },
   },
   slinger: {
@@ -85,6 +95,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Spell Slinger',
     tagline: 'Draw runes to blast the creatures marching at you, wave after wave.',
     Icon: SlingerIcon,
+    players: { min: 1, max: 1 },
     theme: { name: 'arcane', color: '#5b2a86' },
   },
   tiles: {
@@ -92,6 +103,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Tiles',
     tagline: 'Tap the dark piano keys as they scroll down. They keep getting faster.',
     Icon: TilesIcon,
+    players: { min: 1, max: 1 },
     theme: { name: 'recital', color: '#1d1a2b' },
   },
   weave: {
@@ -99,6 +111,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Spellweave',
     tagline: 'Match gems to cast spells and hold back the rising hex. Each shape is a different spell.',
     Icon: WeaveIcon,
+    players: { min: 1, max: 1 },
     theme: { name: 'grimoire', color: '#1e5b45' },
   },
   chess: {
@@ -106,6 +119,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Chess',
     tagline: 'Play anyone online: start a game, share the link, take turns.',
     Icon: ChessIcon,
+    players: { min: 2, max: 2 },
     theme: { name: 'club', color: '#1c1a17' },
   },
   mafia: {
@@ -113,6 +127,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Mafia',
     tagline: 'The party game of lies: find the killers before they find you. 4 to 20 players, each on their phone.',
     Icon: MafiaIcon,
+    players: { min: 4, max: 20 },
     theme: { name: 'noir', color: '#3f0a14' },
   },
   tack: {
@@ -120,6 +135,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Tack',
     tagline: 'Tic-tac-toe and ultimate tic-tac-toe: play the computer, a friend, or anyone online.',
     Icon: TackIcon,
+    players: { min: 1, max: 2 },
     theme: { name: 'chalkboard', color: '#5e4029' },
   },
   runes: {
@@ -127,6 +143,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Rune Duel',
     tagline: 'Wizards cast at once: bluff, block and blast. Duel one rival or brawl with four, online or on one phone.',
     Icon: RunesIcon,
+    players: { min: 1, max: 4 },
     theme: { name: 'sanctum', color: '#3a1608' },
   },
   sumo: {
@@ -134,6 +151,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Goat Sumo',
     tagline: 'Two goats, one ring, one phone between you. Wind up, charge, shove them out.',
     Icon: SumoIcon,
+    players: { min: 1, max: 2 },
     theme: { name: 'dohyo', color: '#7a3b1e' },
   },
   orbit: {
@@ -141,6 +159,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Orbit Artillery',
     tagline: 'Aim in secret, fire together, and bend your shots round the planets. 2 to 4 gunners.',
     Icon: OrbitIcon,
+    players: { min: 1, max: 4 },
     theme: { name: 'cosmos', color: '#0b1030' },
   },
   tidepool: {
