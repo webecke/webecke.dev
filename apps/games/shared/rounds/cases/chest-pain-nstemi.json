@@ -1,0 +1,247 @@
+{
+  "id": "chest-pain-nstemi",
+  "title": "Chest tightness on the stairs",
+  "diagnosis": "Acute coronary syndrome (NSTEMI)",
+  "tier": 1,
+  "patient": "Rob, 47, walk-in with chest pain",
+  "summary": "A sweaty smoker with exertional chest pressure walks into a packed ED.",
+  "start": { "stability": 50, "time": 70, "trust": 60 },
+  "cast": {
+    "rob": { "preset": "patient", "skin": "#c68a64", "hair": "#6e6259", "mood": "worry", "extras": ["sweat"] }
+  },
+  "cards": [
+    {
+      "id": "triage",
+      "scene": "ED · Triage desk",
+      "speaker": "nurse",
+      "name": "Ray, triage nurse",
+      "text": "Rob, 47, walked in holding his chest. It feels tight, like pressure. It started 40 minutes ago while he was carrying boxes upstairs and hasn't fully eased. He's sweaty. He smokes a pack a day, and his father had a heart attack at 52. BP 152/94, HR 92. The waiting room is packed.",
+      "prompt": "Where does he go first?",
+      "left": {
+        "label": "Waiting room: he's talking and his vitals are fine",
+        "verdict": "dangerous",
+        "effects": { "stability": -15, "time": -15, "trust": -5 },
+        "next": "waiting-room",
+        "outcome": "Rob takes a seat between a sprained ankle and a toddler with an ear infection.",
+        "why": "Triage on risk features, not on appearance. Pressure-like chest pain that began on exertion, has lasted over 20 minutes and comes with sweating, in a 47-year-old smoker with premature family history (father under 55), is ACS until proven otherwise. Many patients having an MI walk in and talk normally."
+      },
+      "right": {
+        "label": "12-lead ECG now: within 10 minutes of arrival",
+        "verdict": "best",
+        "effects": { "stability": 5, "time": -2, "trust": 5, "resources": -3 },
+        "outcome": "ECG done six minutes after he walked in.",
+        "why": "The 2021 AHA/ACC chest pain guideline calls for an ECG within 10 minutes of arrival for anyone with possible ACS. It's quick, cheap and decides in minutes whether he needs emergency reperfusion. If it shows a STEMI, the goal is door-to-balloon within 90 minutes."
+      }
+    },
+    {
+      "id": "waiting-room",
+      "branch": true,
+      "scene": "ED · Waiting room",
+      "speaker": "nurse",
+      "name": "Ray, triage nurse",
+      "text": "Thirty-five minutes later, Ray finds Rob gray and clammy, gripping the armrest. His pain is now 9/10. BP 104/68.",
+      "prompt": "Now what?",
+      "left": {
+        "label": "12-lead now and move him to a monitored bed",
+        "verdict": "okay",
+        "effects": { "stability": 5, "time": -5, "resources": -3 },
+        "outcome": "He's on a monitor in Bed 7, and the ECG is printing.",
+        "why": "Correct now, but 35 minutes late. If that ECG had shown a STEMI, those minutes would have come straight out of heart muscle. Re-triage any patient whose pain worsens, who looks unwell, or whose vital signs change."
+      },
+      "right": {
+        "label": "Recheck his vitals in 15 minutes",
+        "verdict": "dangerous",
+        "effects": { "stability": -25, "time": -10, "trust": -10 },
+        "outcome": "Fifteen minutes later, Rob slumps sideways in his chair.",
+        "why": "Worsening pain, a gray color and a falling blood pressure in a patient with possible ACS can mean a large infarct, cardiogenic shock or an imminent arrhythmia. He needs a monitor, a defibrillator in reach and an ECG now, not a scheduled recheck."
+      }
+    },
+    {
+      "id": "ecg",
+      "scene": "ED · Bed 7",
+      "speaker": "resident",
+      "name": "Dr. Sato, ED resident",
+      "text": "ECG: sinus rhythm at 92. There's 1.5 mm of horizontal ST depression in V4–V6, no ST elevation in any lead, and the posterior leads V7–V9 are normal. SpO2 98% on room air. The resident asks: \"Should I call the cath lab?\"",
+      "prompt": "Activate the cath lab for a STEMI?",
+      "left": {
+        "label": "No: treat as NSTE-ACS, with repeat ECGs and hs-troponin now and at 1–2 h",
+        "verdict": "best",
+        "effects": { "stability": 4, "time": -3, "resources": -3 },
+        "outcome": "Monitor on, repeat ECG every 15–30 minutes, first troponin sent.",
+        "why": "ST depression is a sign of ischemia in the inner layer of the heart wall: this is NSTE-ACS (unstable angina or NSTEMI), not STEMI. It still means a monitored bed, antithrombotic therapy, repeat ECGs while the pain continues (a STEMI can develop in front of you), and high-sensitivity troponin at 0 and 1–2 hours. Angiography within 2 hours is reserved for very high-risk NSTE-ACS: pain that won't settle, hemodynamic or electrical instability, or acute heart failure."
+      },
+      "right": {
+        "label": "Yes: call the cath team in now",
+        "verdict": "wrong",
+        "effects": { "time": -4, "resources": -18 },
+        "outcome": "The on-call cath team arrives, reads the ECG and cancels.",
+        "why": "STEMI criteria are new ST elevation at the J point in two contiguous leads (≥1 mm in most leads, with higher cutoffs in V2–V3), or a posterior-MI pattern. Rob has neither. A false activation pulls a team away from the next true STEMI. That doesn't make him low-risk, though: he still needs urgent NSTE-ACS care."
+      }
+    },
+    {
+      "id": "aspirin",
+      "scene": "ED · Bed 7",
+      "speaker": "nurse",
+      "name": "Ray, ED nurse",
+      "text": "Rob's pressure is 6/10 and he's still sweaty. He has no aspirin allergy, no history of GI bleeding, and takes no blood thinners.",
+      "prompt": "Aspirin now, or wait for the troponin?",
+      "left": {
+        "label": "Aspirin 162–325 mg, chewed, not enteric-coated, now",
+        "verdict": "best",
+        "effects": { "stability": 5, "time": -1, "trust": 3 },
+        "outcome": "Rob chews four 81 mg tablets.",
+        "why": "In the ISIS-2 trial, aspirin alone cut vascular death at 5 weeks after an MI by about 23%. Chewing a tablet without an enteric coating gets it absorbed within minutes. Give it as soon as ACS is suspected, before troponins and before any cath lab decision, unless there's a true allergy or active bleeding."
+      },
+      "right": {
+        "label": "Wait: we don't know it's cardiac yet",
+        "verdict": "wrong",
+        "effects": { "stability": -8, "time": -5 },
+        "outcome": "The aspirin sits in the med room.",
+        "why": "A normal first troponin doesn't exclude an MI because troponin takes time to rise. Delaying aspirin gives up one of the cheapest mortality benefits in medicine. Suspicion of ACS is enough."
+      }
+    },
+    {
+      "id": "dissection",
+      "scene": "ED · Bed 7",
+      "speaker": "attending",
+      "name": "Dr. Hale, ED attending",
+      "text": "\"Before we anticoagulate him: is there anything here that mimics ACS and that heparin would make worse?\"",
+      "prompt": "Take two minutes for a can't-miss screen?",
+      "left": {
+        "label": "Skip it: the ECG already says cardiac",
+        "verdict": "wrong",
+        "effects": { "stability": -5, "time": 3 },
+        "outcome": "You move on without checking.",
+        "why": "That's anchoring: locking onto the first plausible diagnosis. Aortic dissection can mimic ACS and even cause it, when the flap covers a coronary artery's opening (usually the right one, producing an inferior STEMI). Anticoagulating a dissection can be fatal. Can't-miss diagnoses get actively excluded, not assumed away. Here the screen would have been reassuring, but you only know that by doing it."
+      },
+      "right": {
+        "label": "Yes: BP in both arms, pulses, back pain, murmur, chest X-ray",
+        "verdict": "best",
+        "effects": { "stability": 3, "time": -3, "trust": 2 },
+        "outcome": "Right arm 152/94, left 148/92. Pulses equal, no back pain, no diastolic murmur. Chest X-ray: normal mediastinum.",
+        "why": "The aortic dissection detection risk score (ADD-RS) looks at three things. High-risk conditions: Marfan syndrome, family history of aortic disease, known aortic valve disease or aneurysm, recent aortic surgery. High-risk pain: abrupt, severe, ripping or tearing. High-risk exam findings: a pulse deficit, more than 20 mmHg systolic difference between arms, a focal neurologic deficit with pain, a new aortic regurgitation murmur, or hypotension. Rob has none of them."
+      }
+    },
+    {
+      "id": "pe",
+      "scene": "ED · Bed 7",
+      "speaker": "rob",
+      "name": "Rob",
+      "text": "\"My buddy had a clot in his lung last year. Shouldn't I get that scan?\" Rob is 47, HR 92, SpO2 98%. No coughing up blood, no leg swelling, no surgery or trauma in the past month, no prior clots, no hormone use.",
+      "prompt": "Order a CT pulmonary angiogram?",
+      "left": {
+        "label": "Yes: CT angiogram to be safe",
+        "verdict": "wrong",
+        "effects": { "time": -8, "trust": 3, "resources": -12 },
+        "outcome": "The CT is negative, and he's had a contrast load and a dose of radiation.",
+        "why": "Testing patients with a low pretest probability yields false positives, incidental findings, radiation and a contrast load right before he probably needs a contrast-heavy coronary angiogram. If the PERC rule had been positive, the next step would have been a D-dimer, not a CT straight away."
+      },
+      "right": {
+        "label": "No: low pretest probability and PERC-negative. Explain why.",
+        "verdict": "best",
+        "effects": { "trust": 5, "resources": 5 },
+        "outcome": "Rob nods. \"So the odds say it's not a clot.\"",
+        "why": "The PERC rule (Pulmonary Embolism Rule-out Criteria) applies only when your clinical judgment already puts the risk of PE below about 15%. If all eight criteria are absent (age 50 or over, HR 100 or over, SpO2 below 95%, hemoptysis, estrogen use, prior VTE, unilateral leg swelling, recent surgery or trauma), no further testing is needed. Rob is negative on all eight, and ACS explains his picture far better."
+      }
+    },
+    {
+      "id": "nitro",
+      "scene": "ED · Bed 7",
+      "speaker": "nurse",
+      "name": "Ray, ED nurse",
+      "text": "His pain is still 5/10. You're holding 0.4 mg of sublingual nitroglycerin. BP 150/92, HR 90.",
+      "prompt": "Give it?",
+      "left": {
+        "label": "Ask first: any erectile-dysfunction medicine lately?",
+        "verdict": "best",
+        "effects": { "stability": 5, "time": -2, "trust": 4 },
+        "outcome": "He hesitates, then admits he took sildenafil last night, about 10 hours ago. Nitro held; oral metoprolol given, and his pain eases to 3/10.",
+        "why": "Nitroglycerin relieves ischemic pain mainly by dilating veins (less preload, less strain on the heart wall) and also dilates coronary arteries, but it doesn't reduce mortality, and it can be dangerous. Don't give it after a PDE-5 inhibitor within 24 hours (sildenafil, vardenafil) or 48 hours (tadalafil), with SBP under 90 or 30+ below baseline, with marked bradycardia or tachycardia, or with suspected right-ventricular infarction. Patients rarely volunteer these medicines, so ask directly and without judgment."
+      },
+      "right": {
+        "label": "Give it now: ongoing ischemia can't wait",
+        "verdict": "dangerous",
+        "effects": { "stability": -22, "trust": -5, "resources": -5 },
+        "outcome": "Four minutes later: BP 74/40, gray and nauseated. Then he mentions the sildenafil he took last night.",
+        "why": "Sildenafil blocks PDE-5, the enzyme that breaks down cGMP, and nitrates generate nitric oxide, which makes more cGMP. Together they cause profound and sometimes refractory hypotension, and in a heart already short of oxygen, low pressure cuts coronary perfusion further. Treatment is leg elevation, IV fluids and pressors if needed."
+      }
+    },
+    {
+      "id": "troponin",
+      "scene": "ED · Bed 7",
+      "speaker": "resident",
+      "name": "Dr. Sato, ED resident",
+      "text": "hs-troponin I was 38 ng/L at arrival and 214 ng/L at 2 hours (this lab's 99th percentile is 26 ng/L). His left chest wall is tender where he carried the boxes. The resident wonders: \"Tender chest wall. Could this just be a muscle strain?\"",
+      "prompt": "What's the diagnosis?",
+      "left": {
+        "label": "NSTEMI: anticoagulate, statin, cardiology admission, angiography within 24 h",
+        "verdict": "best",
+        "effects": { "stability": 8, "time": -3, "resources": -8 },
+        "outcome": "Heparin and high-intensity atorvastatin started. Next morning, a 90% narrowing of his circumflex artery is stented.",
+        "why": "A troponin rising from 38 to 214 ng/L, above the 99th percentile, together with ischemic symptoms and ST depression, meets the Fourth Universal Definition of myocardial infarction: this is an NSTEMI. Treatment: aspirin, a parenteral anticoagulant (heparin or enoxaparin), a high-intensity statin, a beta-blocker if there's no heart failure, and an early invasive strategy (angiography within 24 hours for a confirmed NSTEMI). Cardiology adds a P2Y12 inhibitor. Note that ST depression doesn't tell you which artery is blocked."
+      },
+      "right": {
+        "label": "Muscle strain: discharge with ibuprofen",
+        "verdict": "dangerous",
+        "effects": { "stability": -25, "trust": -5, "resources": 5 },
+        "outcome": "Six hours after discharge, EMS brings him back in ventricular fibrillation.",
+        "why": "Chest wall tenderness lowers the odds of ACS (likelihood ratio about 0.3) but doesn't exclude it, and a rising troponin outweighs any exam finding. Call it a strain only after the dangerous causes are excluded. NSAIDs other than aspirin also raise cardiovascular risk after an MI."
+      }
+    },
+    {
+      "id": "smoking",
+      "scene": "Cardiology ward",
+      "speaker": "rob",
+      "name": "Rob",
+      "text": "The day after his stent: \"So it was a heart attack. I'll quit smoking... once work calms down.\"",
+      "prompt": "Address the smoking now?",
+      "left": {
+        "label": "Yes: brief counseling now, and start varenicline or combination nicotine replacement",
+        "verdict": "best",
+        "effects": { "stability": 2, "time": -2, "trust": 6, "resources": -2 },
+        "outcome": "Rob leaves with a nicotine patch, lozenges and a quitline follow-up call booked.",
+        "why": "Quitting after a coronary event cuts the risk of death by roughly a third (Critchley & Capewell, JAMA 2003), as much as any drug he'll be prescribed. A hospital stay is a teachable moment: counseling started in hospital, plus medication (varenicline or combination nicotine replacement) and follow-up after discharge, raises quit rates. Ask, Advise, Assist, Arrange."
+      },
+      "right": {
+        "label": "Let it go for now: one thing at a time",
+        "verdict": "wrong",
+        "effects": { "trust": -4 },
+        "outcome": "Rob lights up in the parking lot on his way home.",
+        "why": "Right after an MI is when patients are most motivated, and when the benefit of quitting is largest. Leaving it for later usually means it never happens. Smoking cessation is secondary prevention, as important as the statin and the stent."
+      }
+    }
+  ],
+  "teaching": [
+    "ECG within 10 minutes of arrival for anyone with possible ACS. Triage on risk, not on how calm the patient seems.",
+    "Most likely vs. can't-miss: list the chest-pain killers (ACS, PE, aortic dissection, tension pneumothorax, cardiac tamponade, esophageal rupture) and actively exclude each, even when one diagnosis clearly leads.",
+    "STEMI means new ST elevation in two contiguous leads and needs emergency reperfusion. ST depression or T-wave inversion means NSTE-ACS: anticoagulation, serial troponins and angiography timed to risk.",
+    "Aspirin 162–325 mg, chewed, as soon as ACS is suspected, unless there's allergy or active bleeding.",
+    "No nitrates within 24 h of sildenafil or vardenafil, or 48 h of tadalafil; hold them for SBP under 90 or suspected right-ventricular infarction.",
+    "Clinical features shift probability (Swap & Nagurney, JAMA 2005): pain on exertion has a likelihood ratio of about 2.4 and sweating about 2.0, while pain reproduced by palpation is about 0.3 and pleuritic pain about 0.2. Lower odds aren't zero.",
+    "Myocardial infarction = a rise and/or fall of troponin with at least one value above the 99th percentile, plus evidence of ischemia (Fourth Universal Definition)."
+  ],
+  "table": {
+    "caption": "Rob's differential: most likely vs. can't-miss",
+    "columns": ["Diagnosis", "Typical picture", "How you sort it out", "In Rob"],
+    "rows": [
+      ["Stable angina", "Predictable pressure on exertion, relieved within minutes by rest or nitro", "Normal troponin; stress testing as an outpatient", "Pain lasted 40 min and didn't settle with rest: not stable"],
+      ["ACS (unstable angina, NSTEMI, STEMI)", "Pressure at rest or new or worsening, sweating, radiation to arm or jaw", "ECG within 10 min; serial hs-troponin", "ST depression and a rising troponin: NSTEMI"],
+      ["Muscle strain", "Sharp, positional, reproduced by pressing, after exertion", "A diagnosis made only after the dangerous causes are excluded", "Tender chest wall, which doesn't exclude MI"],
+      ["Pulmonary embolism", "Pleuritic pain, breathlessness, fast heart rate, low oxygen, clot risk factors", "Gestalt or Wells score, then PERC, D-dimer, CT angiogram", "Low pretest probability and PERC-negative"],
+      ["Aortic dissection", "Abrupt tearing pain to the back, pulse or BP difference between arms, new murmur", "ADD-RS; CT angiogram of the aorta", "Equal arm pressures, no back pain, normal mediastinum"]
+    ]
+  },
+  "tieins": {
+    "mcat": [
+      "Nitroglycerin releases nitric oxide, which activates guanylyl cyclase and raises cGMP, relaxing smooth muscle. PDE-5 inhibitors block cGMP breakdown, so the two together cause profound hypotension.",
+      "Aspirin irreversibly acetylates COX-1, blocking thromboxane A2 for the platelet's whole 7–10 day lifespan. Platelets have no nucleus, so they can't make new enzyme.",
+      "Troponins I, T and C regulate actin–myosin binding in the sarcomere. Their cardiac-specific forms leak from dying heart-muscle cells, which is why they mark infarction.",
+      "Blood flows to the left ventricle's muscle mainly during diastole, so a fast heart rate (shorter diastole) both raises oxygen demand and cuts supply."
+    ],
+    "ems": [
+      "Take a chest pain history with OPQRST, get a 12-lead early, transmit it if your system allows, and notify the hospital.",
+      "Chewed aspirin 160–325 mg is within EMT scope under most protocols. You can assist with the patient's own nitroglycerin per protocol, usually only with SBP above 90–100 and no PDE-5 inhibitor.",
+      "Don't let a calm patient fool you: sweating with pressure-like pain warrants priority transport."
+    ]
+  }
+}

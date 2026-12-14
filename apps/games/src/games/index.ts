@@ -16,6 +16,7 @@ import { RoyaleIcon } from './royale/art';
 import { SkyfleetIcon } from './skyfleet/SkyfleetIcon';
 import { TidepoolIcon } from './tidepool/TidepoolIcon';
 import { ParryIcon } from './parry/ParryIcon';
+import { RoundsIcon } from './rounds/art';
 import { RunesIcon } from './runes/art';
 import { SumoIcon } from './sumo/SumoIcon';
 import { SlingerIcon } from './slinger/SlingerIcon';
@@ -77,6 +78,14 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: BirdleIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'meadow', color: '#2e6b34' },
+  },
+  rounds: {
+    slug: 'rounds',
+    name: 'Rounds',
+    tagline: 'Swipe through medical emergencies one call at a time, then learn why each call was right or wrong.',
+    Icon: RoundsIcon,
+    players: { min: 1, max: 1 },
+    theme: { name: 'ward', color: '#145c74' },
   },
   dash: {
     slug: 'dash',

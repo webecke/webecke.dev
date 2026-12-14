@@ -1,0 +1,224 @@
+{
+  "id": "stroke-lvo",
+  "title": "Her words won't come out",
+  "diagnosis": "Acute ischemic stroke (large-vessel occlusion)",
+  "tier": 2,
+  "unlock": { "mastered": 2 },
+  "patient": "Ruth, 68, sudden weakness and trouble speaking",
+  "summary": "A race against the clock from the living room to the angiography suite.",
+  "start": { "stability": 50, "time": 70, "trust": 60 },
+  "cast": {
+    "walt": { "preset": "family" },
+    "neuro": { "preset": "neurologist" }
+  },
+  "cards": [
+    {
+      "id": "lkw",
+      "scene": "Home · EMS call",
+      "speaker": "walt",
+      "name": "Walt, Ruth's husband",
+      "text": "Walt found his wife Ruth, 68, slumped in her armchair at 8:50 a.m. Her right arm is limp, the right side of her face droops, and she can't get words out. She was fine at breakfast at 7:40. \"She has high blood pressure and atrial fibrillation, but she stopped her blood thinner months ago.\"",
+      "prompt": "What onset time goes on the stroke alert?",
+      "left": {
+        "label": "8:50, when Walt found her",
+        "verdict": "dangerous",
+        "effects": { "stability": -10 },
+        "outcome": "Stroke alert called with onset 08:50, 70 minutes later than the truth.",
+        "why": "Using the time symptoms were discovered makes the treatment window look 70 minutes longer than it really is. That can lead to a thrombolytic being given outside the safe window, when the risk of bleeding outweighs the benefit."
+      },
+      "right": {
+        "label": "7:40, when she was last known well",
+        "verdict": "best",
+        "effects": { "stability": 3, "time": -2, "trust": 3 },
+        "outcome": "Stroke alert called: last known well 07:40, witnessed by her husband.",
+        "why": "Stroke windows are measured from the last time the patient was known to be at their neurologic baseline, not from when the symptoms were found. Someone who wakes up with symptoms was last known well at bedtime. Record the exact time and who witnessed it: it decides eligibility for thrombolysis (up to 4.5 hours) and thrombectomy (up to 24 hours with imaging selection)."
+      }
+    },
+    {
+      "id": "glucose",
+      "scene": "Home · EMS call",
+      "speaker": "medic",
+      "name": "Jess, your EMT partner",
+      "text": "BE-FAST is positive: facial droop, right arm drift, and she can't find her words. Jess has the stair chair ready.",
+      "prompt": "Check a fingerstick glucose before you move her?",
+      "left": {
+        "label": "Yes: it takes 30 seconds, and low blood sugar mimics stroke",
+        "verdict": "best",
+        "effects": { "stability": 3, "time": -2, "resources": 3 },
+        "outcome": "Glucose 134 mg/dL. You notify the comprehensive stroke center en route.",
+        "why": "Hypoglycemia can cause focal deficits that look exactly like a stroke, and dextrose fixes it. Glucose is also the one lab result required before thrombolysis. Other mimics include a seizure with post-ictal (Todd) paralysis, complicated migraine and functional disorders. Prehospital notification lets the stroke team meet you at the door, and severe deficits like hers (aphasia with a dense arm weakness) on a large-vessel occlusion screen (such as RACE or LAMS) favor a center that can do thrombectomy."
+      },
+      "right": {
+        "label": "No: load and go, the ED will check it",
+        "verdict": "wrong",
+        "effects": { "stability": -3, "time": 2, "resources": -5 },
+        "outcome": "You're moving. Nobody knows her glucose yet.",
+        "why": "Speed matters, but a glucose check takes seconds and can change everything. Hypoglycemia treated in the field reverses the \"stroke\", and a stroke team activated for a mimic is a team that isn't available for the next patient."
+      }
+    },
+    {
+      "id": "imaging",
+      "scene": "ED · Stroke bay",
+      "speaker": "neuro",
+      "name": "Dr. Mensah, stroke neurologist",
+      "text": "Door time 9:22. NIHSS 14: right face and arm weakness and severe expressive aphasia. \"Which imaging first?\"",
+      "prompt": "Choose the first scan.",
+      "left": {
+        "label": "Non-contrast head CT, immediately",
+        "verdict": "best",
+        "effects": { "stability": 3, "time": -3, "resources": -3 },
+        "outcome": "CT at 9:31: no hemorrhage, and only subtle early changes (ASPECTS 9).",
+        "why": "The first question is bleed or no bleed, and a non-contrast CT answers it in minutes. Early ischemic stroke often looks normal on CT, which is fine: the CT is there to exclude hemorrhage and large established infarcts. Targets: door-to-imaging within 20 minutes and door-to-needle within 60 (ideally 45). A CT angiogram to look for a large-vessel occlusion follows right after, often on the same trip."
+      },
+      "right": {
+        "label": "MRI brain: it's more sensitive for early ischemia",
+        "verdict": "wrong",
+        "effects": { "stability": -8, "time": -15, "resources": -5 },
+        "outcome": "Forty minutes of metal screening and scanning later, you have a beautiful diffusion image.",
+        "why": "Diffusion MRI is more sensitive, but it takes longer, needs metal screening and isn't available everywhere around the clock. Time is brain: about 1.9 million neurons are lost each minute in a typical large-vessel stroke (Saver, Stroke 2006). Use MRI when it doesn't delay treatment, or when the onset time is unclear."
+      }
+    },
+    {
+      "id": "bp",
+      "scene": "ED · Stroke bay",
+      "speaker": "nurse",
+      "name": "Tasha, ED nurse",
+      "text": "No bleed on CT. BP is 196/108. Otherwise she's a candidate for thrombolysis.",
+      "prompt": "How do you manage her blood pressure?",
+      "left": {
+        "label": "Bring it down hard to 120/80 to protect her brain",
+        "verdict": "dangerous",
+        "effects": { "stability": -15, "time": -3 },
+        "outcome": "At 118/70 her arm, which had been flickering, goes completely flat.",
+        "why": "Dropping blood pressure aggressively starves the penumbra and can enlarge the infarct. The goal is a threshold (under 185/110), not a normal reading."
+      },
+      "right": {
+        "label": "IV labetalol or nicardipine to get under 185/110, then thrombolysis",
+        "verdict": "best",
+        "effects": { "stability": 5, "time": -3 },
+        "outcome": "Labetalol 10 mg IV. On recheck: 176/98.",
+        "why": "Before thrombolysis, BP must be under 185/110, then kept under 180/105 for 24 hours afterward to limit the risk of bleeding. If she weren't getting a lytic, you'd allow BP up to 220/120 (permissive hypertension), because the ischemic penumbra (threatened but salvageable tissue around the core) has lost autoregulation and depends on pressure for its blood flow."
+      }
+    },
+    {
+      "id": "lytic",
+      "scene": "ED · Stroke bay",
+      "speaker": "neuro",
+      "name": "Dr. Mensah, stroke neurologist",
+      "text": "BP 176/98. Glucose 134. No anticoagulant for months, no recent surgery or bleeding. Platelets and INR aren't back yet. \"Thrombolysis now, or wait for the CT angiogram first?\"",
+      "prompt": "Give the lytic?",
+      "left": {
+        "label": "Tenecteplase (or alteplase) now; CTA right after",
+        "verdict": "best",
+        "effects": { "stability": 8, "time": -3, "resources": -5 },
+        "outcome": "Tenecteplase pushed at 9:58, 2 h 18 min after she was last known well. Straight on to CTA.",
+        "why": "IV thrombolysis is indicated within 4.5 hours of last known well for a disabling deficit without contraindications. Don't wait for platelets or INR unless you suspect an abnormality (anticoagulant use, liver disease, known low platelets), and never hold the lytic to get a CTA first: the two happen in parallel. Alteplase is 0.9 mg/kg (max 90 mg), 10% as a bolus and the rest over 60 minutes. Tenecteplase is 0.25 mg/kg (max 25 mg) as a single bolus; it's simpler and was FDA-approved for stroke in 2025."
+      },
+      "right": {
+        "label": "Wait for the CTA: if there's a clot, she'll get thrombectomy instead",
+        "verdict": "wrong",
+        "effects": { "stability": -10, "time": -15 },
+        "outcome": "The lytic waits while the CTA is done and read.",
+        "why": "Thrombolysis and thrombectomy aren't either/or. Eligible patients get the lytic and then go for thrombectomy (\"bridging\"). Each delay in door-to-needle time measurably worsens outcomes."
+      }
+    },
+    {
+      "id": "thrombectomy",
+      "scene": "ED · CT angiography",
+      "speaker": "neuro",
+      "name": "Dr. Mensah, stroke neurologist",
+      "text": "CTA: the left middle cerebral artery is blocked in its M1 segment. Her deficits haven't improved since the lytic.",
+      "prompt": "Mechanical thrombectomy?",
+      "left": {
+        "label": "No: she's had the lytic; admit and watch",
+        "verdict": "dangerous",
+        "effects": { "stability": -15, "time": -5, "trust": -5 },
+        "outcome": "Twelve hours later, Ruth still can't speak or move her right arm.",
+        "why": "IV lytics rarely open a large clot in a big proximal artery, so leaving an M1 occlusion to the lytic alone leaves most of her left MCA territory to die."
+      },
+      "right": {
+        "label": "Yes: straight to the angiography suite",
+        "verdict": "best",
+        "effects": { "stability": 8, "time": -3, "resources": -10 },
+        "outcome": "Clot retrieved at 11:05. Flow restored to the left MCA territory.",
+        "why": "Large-vessel occlusions (internal carotid, M1) rarely open with IV lytics alone. Since 2015, trials such as MR CLEAN and ESCAPE (pooled in the HERMES analysis) have shown that thrombectomy greatly improves outcomes: about one patient in every 2.6 treated ends up less disabled. It's done up to 6 hours from last known well, and from 6 to 24 hours in patients selected with perfusion imaging (DAWN, DEFUSE 3)."
+      }
+    },
+    {
+      "id": "swallow",
+      "scene": "Stroke unit",
+      "speaker": "nurse",
+      "name": "Tasha, stroke unit nurse",
+      "text": "Ruth is in the stroke unit, more alert now, and pointing urgently at the water jug.",
+      "prompt": "Give her a drink?",
+      "left": {
+        "label": "Not yet: nothing by mouth until she passes a bedside swallow screen",
+        "verdict": "best",
+        "effects": { "stability": 3, "trust": -2 },
+        "outcome": "She fails the screen, coughing on a teaspoon of water. Speech-language pathology will assess her tomorrow.",
+        "why": "Trouble swallowing (dysphagia) is common after stroke, and many patients aspirate silently, without coughing. Guidelines call for a swallow screen before anything goes by mouth (food, water or pills) to prevent aspiration pneumonia, a leading cause of death after stroke. Explain the reason to her and Walt; mouth swabs help with thirst."
+      },
+      "right": {
+        "label": "A few sips can't hurt",
+        "verdict": "dangerous",
+        "effects": { "stability": -12, "resources": -5 },
+        "outcome": "She coughs, then goes quiet. Two days later: fever and a right lower lobe infiltrate.",
+        "why": "Silent aspiration is common after stroke, and a weak cough can't clear what goes down. Aspirated material usually lands in the right lower lobe because the right main bronchus is wider, shorter and more vertical than the left."
+      }
+    },
+    {
+      "id": "prevention",
+      "scene": "Stroke unit",
+      "speaker": "walt",
+      "name": "Walt, Ruth's husband",
+      "text": "\"The neurologist says the atrial fibrillation caused this. Can she just take a baby aspirin? She hated the blood thinner.\"",
+      "prompt": "What do you tell Walt?",
+      "left": {
+        "label": "AF needs an anticoagulant; the stroke team will time the restart",
+        "verdict": "best",
+        "effects": { "stability": 3, "trust": 5 },
+        "outcome": "Walt nods. You ask what made her stop it: the cost. A social worker is on it.",
+        "why": "In AF, clots form in the stagnant left atrial appendage and travel to the brain (a cardioembolic stroke). Anticoagulants prevent them far better than aspirin: in the AVERROES trial, apixaban cut stroke or systemic embolism by more than half compared with aspirin, with similar rates of major bleeding. Ruth's CHA2DS2-VASc score is 5 (age 65–74, female, hypertension, and 2 points for prior stroke). Timing: no antithrombotics for 24 hours after thrombolysis, until a scan excludes bleeding. The ELAN trial (2023) supports starting a DOAC within about 48 hours after small or moderate strokes and around day 6–7 after large ones. Ask why she stopped: cost, side effects and fear of bleeding can all be addressed."
+      },
+      "right": {
+        "label": "Aspirin is fine if she prefers it",
+        "verdict": "wrong",
+        "effects": { "stability": -6, "trust": 3 },
+        "outcome": "Walt looks relieved. Ruth's stroke risk stays high.",
+        "why": "Aspirin isn't adequate stroke prevention in atrial fibrillation. With a CHA2DS2-VASc of 5, her yearly stroke risk without an anticoagulant is high, and her next stroke could be larger. The kind answer is the honest one, along with real help removing whatever made her stop."
+      }
+    }
+  ],
+  "teaching": [
+    "The clock starts at last known well, not at the time symptoms were found.",
+    "Check glucose: hypoglycemia is the classic stroke mimic.",
+    "Non-contrast CT first to exclude hemorrhage, then CTA for a large-vessel occlusion. Door-to-needle within 60 minutes.",
+    "IV thrombolysis within 4.5 h of last known well, with BP under 185/110. Thrombectomy for large-vessel occlusion up to 24 h with imaging selection. Eligible patients get both.",
+    "With no lytic, permit BP up to 220/120. After a lytic, keep it under 180/105 for 24 hours.",
+    "Nothing by mouth until a swallow screen is passed. Stroke from AF means anticoagulation, timed to infarct size."
+  ],
+  "table": {
+    "caption": "Stroke territories",
+    "columns": ["Artery", "Typical deficits"],
+    "rows": [
+      ["Left MCA (dominant hemisphere)", "Right face and arm weakness more than the leg, right-sided sensory loss, aphasia"],
+      ["Right MCA", "Left face and arm weakness, left-sided neglect"],
+      ["Anterior cerebral artery", "Weakness of the opposite leg more than the arm"],
+      ["Posterior cerebral artery", "Loss of the opposite half of the visual field in both eyes (homonymous hemianopia)"],
+      ["Basilar artery", "Vertigo, ataxia, double vision, crossed signs; \"locked-in\" syndrome in severe pontine strokes"]
+    ]
+  },
+  "tieins": {
+    "mcat": [
+      "Left MCA in a right-handed person: damage to Broca's area (inferior frontal gyrus) gives slow, effortful speech with comprehension intact, while damage to Wernicke's area (superior temporal gyrus) gives fluent but meaningless speech. Weakness is on the opposite side because the corticospinal tracts cross in the medullary pyramids.",
+      "Alteplase and tenecteplase are tissue plasminogen activators: they convert plasminogen into plasmin, which cleaves fibrin.",
+      "Core vs. penumbra: without ATP, the Na+/K+-ATPase fails and cells swell (cytotoxic edema), and glutamate excitotoxicity (NMDA receptors, Ca2+ influx) spreads the injury.",
+      "The right main bronchus is wider, shorter and more vertical than the left, so aspirated material usually goes right."
+    ],
+    "ems": [
+      "BE-FAST: Balance, Eyes, Face, Arms, Speech, Time. The Cincinnati Prehospital Stroke Scale checks facial droop, arm drift and abnormal speech.",
+      "Get the last-known-well time from a witness, and bring that witness (or their phone number) with you.",
+      "Check glucose, notify the hospital early, and follow your destination protocol for suspected large-vessel occlusion."
+    ]
+  }
+}

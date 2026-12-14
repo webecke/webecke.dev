@@ -31,6 +31,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   tack: (request, env, user) => handleTack(request, env, user),
   mafia: (request, env, user) => handleMafia(request, env, user),
   runes: (request, env, user) => handleTable('runes', request, env, user),
+  // Rounds keeps its progress on the phone: nothing on the server.
+  rounds: async () => fail('Not found', 404),
   // Goat Sumo is played on one phone: it keeps nothing on the server.
   sumo: async () => fail('Not found', 404),
   orbit: (request, env, user) => handleTable('orbit', request, env, user),

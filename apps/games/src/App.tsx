@@ -14,6 +14,7 @@
  *         /mafia/practice(/<role>)  practise a role against the computer
  *         /runes, /orbit, /tidepool, /skyfleet, /heist, /crowns  the table games (Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns): /<game>/<CODE>  a table online;
  *         /<game>/play/computer/<foes>/<level>  against the computer;  /<game>/play/friends/<n>  friends passing one phone
+ *         /rounds  Rounds' cases;  /rounds/case/<id>  one case;  /rounds/shift  a shift of three;  /rounds/write  write a case
  *         /sumo  Goat Sumo;  /sumo/play/<friend|easy|medium|hard>  a match on this phone
  *         /royale  Goat Royale;  /royale/<CODE>/tv  a room on a big screen;  /royale/<CODE>  a phone as a controller;
  *                  /royale/play/<foes>/<level>  a brawl on this screen
@@ -66,6 +67,10 @@ const TABLE_GAME_PAGES = {
   heist: lazy(() => import('./games/heist/HeistPages').then((m) => ({ default: m.HeistPages }))),
   crowns: lazy(() => import('./games/crowns/CrownsPages').then((m) => ({ default: m.CrownsPages }))),
 };
+const RoundsHome = lazy(() => import('./games/rounds/RoundsPages').then((m) => ({ default: m.RoundsHome })));
+const RoundsCase = lazy(() => import('./games/rounds/RoundsPages').then((m) => ({ default: m.RoundsCaseRoute })));
+const RoundsShift = lazy(() => import('./games/rounds/RoundsPages').then((m) => ({ default: m.RoundsShiftRoute })));
+const RoundsWrite = lazy(() => import('./games/rounds/RoundsPages').then((m) => ({ default: m.RoundsWrite })));
 const SumoHome = lazy(() => import('./games/sumo/SumoPages').then((m) => ({ default: m.SumoHome })));
 const SumoPlay = lazy(() => import('./games/sumo/SumoPages').then((m) => ({ default: m.SumoPlay })));
 const RoyaleHome = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleHome })));
@@ -91,7 +96,7 @@ export function App() {
       {!tv && (
         <Header
           appName={appJson.name}
-          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale')}
+          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path)}
         />
       )}
       <Page path={path} />
@@ -212,6 +217,31 @@ function Page({ path: asked }: { path: string }) {
       </Loading>
     );
   }
+  if (path === '/rounds')
+    return (
+      <Loading>
+        <RoundsHome />
+      </Loading>
+    );
+  if (path === '/rounds/shift')
+    return (
+      <Loading>
+        <RoundsShift />
+      </Loading>
+    );
+  if (path === '/rounds/write')
+    return (
+      <Loading>
+        <RoundsWrite />
+      </Loading>
+    );
+  const roundsCase = path.match(/^\/rounds\/case\/([^/]+)$/);
+  if (roundsCase)
+    return (
+      <Loading>
+        <RoundsCase key={path} id={safeDecode(roundsCase[1]!)} />
+      </Loading>
+    );
   if (path === '/sumo')
     return (
       <Loading>
@@ -291,6 +321,15 @@ function LevelWaddle({ level }: { level: number }) {
 }
 
 /** A game that's still loading its code. */
+/** A path part as written, if it isn't valid percent-encoding. */
+function safeDecode(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
 function Loading({ children }: { children: ReactNode }) {
   return <Suspense fallback={<p className="text-muted-foreground flex-1 py-10 text-center">Loading…</p>}>{children}</Suspense>;
 }
