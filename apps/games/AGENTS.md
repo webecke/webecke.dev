@@ -178,9 +178,9 @@ and how-to, and whether moves are secret), and `src/table/routes.tsx` maps its p
 table game's pages in `TABLE_GAME_PAGES`. A new table game adds its rules, a `TableGameUi`
 and its board, and the line in `App.tsx`.
 
-**Orbit Artillery** (`/orbit`) is moons around planets: 2 to 4 gunners take turns firing
-one shot each (aim by dragging back from your moon, or with the angle and power
-sliders), and the planets' gravity bends every shot. A direct hit does 34, landing near
+**Orbit Artillery** (`/orbit`) is moons around planets: 2 to 4 gunners each aim one shot
+in secret (by dragging from their moon, or with the angle and power sliders), then every
+shot flies at once, bent by the planets' gravity. A direct hit does 34, landing near
 a moon splashes it for up to 16; last moon standing wins. The planets move each game,
 and after 20 turns each, the most health wins. Online tables may have a turn clock (a
 missed turn fires nothing). The rules, the shot's flight and the computer gunners are
