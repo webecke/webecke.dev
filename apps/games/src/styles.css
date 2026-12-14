@@ -354,3 +354,47 @@ body {
   color: #1a1a1a;
   text-shadow: 0 1px 1px rgb(255 255 255 / 0.25);
 }
+
+/*
+ * Tack's marks: X in sea blue, O in orange, brighter in dark mode so both read on the
+ * cards. Used as text-tack-x / text-tack-o (and bg-, ring-).
+ */
+:root {
+  --tack-x: #0b5f84;
+  --tack-o: #d9590b;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --tack-x: #62c6ee;
+    --tack-o: #ffb703;
+  }
+}
+@theme inline {
+  --color-tack-x: var(--tack-x);
+  --color-tack-o: var(--tack-o);
+}
+
+/* A mark lands on its square. */
+.mark-in { animation: mark-in 0.22s cubic-bezier(0.3, 1.5, 0.6, 1); }
+@keyframes mark-in {
+  0% { transform: scale(0.3); opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+
+/* Tack's ultimate board zooms into a small board (and back out). */
+.zoom-in { animation: zoom-in 0.24s ease-out; }
+@keyframes zoom-in {
+  0% { transform: scale(0.35); opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+
+/* The board the next move goes in: a gentle glow. */
+.tack-next { animation: tack-next 1.6s ease-in-out infinite; }
+@keyframes tack-next {
+  0%, 100% { box-shadow: 0 0 0 2px var(--brand-accent); }
+  50% { box-shadow: 0 0 0 4px var(--brand-accent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mark-in, .zoom-in, .tack-next { animation: none; }
+  .tack-next { box-shadow: 0 0 0 3px var(--brand-accent); }
+}

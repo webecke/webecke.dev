@@ -5,6 +5,7 @@
  *
  * - /api/chess/*: Chess's games (worker/chess.ts)
  * - /api/birdle/*: Birdle's leader birds (worker/birdle.ts)
+ * - /api/tack/*: Tack's lobby, records, and WebSockets to its online games (worker/tack/)
  * - /api/*: Waddles' leaderboards (worker/api.ts)
  * - everything else: the built page from dist/ (the React app in src/). The other
  *   games run in the browser.
@@ -16,6 +17,10 @@ import { handleApi } from './api';
 import { handleBirdle } from './birdle';
 import { handleChess } from './chess';
 import type { Env } from './env';
+import { handleTack } from './tack/api';
+
+// Tack's online games, one Durable Object each.
+export { TackGame } from './tack/object';
 
 /**
  * Where pages may load things from. Widen it when the app needs another source (and
@@ -39,11 +44,15 @@ export default webeckeApp<Env>({
     const url = new URL(request.url);
     const res = url.pathname.startsWith('/api/chess/')
       ? await handleChess(request, env, user)
+      : url.pathname.startsWith('/api/tack/')
+        ? await handleTack(request, env, user)
       : url.pathname.startsWith('/api/birdle/')
         ? await handleBirdle(request, env, user)
         : url.pathname.startsWith('/api/')
           ? await handleApi(request, env, user)
           : await env.ASSETS.fetch(request);
+    // A WebSocket goes back as it came: its headers can't be changed.
+    if (res.webSocket) return res;
     const out = new Response(res.body, res);
     out.headers.set('content-security-policy', CSP);
     out.headers.set('x-content-type-options', 'nosniff');

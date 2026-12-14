@@ -42,8 +42,29 @@ counts, and practice never does. The page sends the guesses, and the server chec
 and works out the result itself. They show under a finished daily word and at
 `/birdle/leaderbird` (`/wins` for all time).
 
-**Tack** (`/tack`) is tic-tac-toe for two people on one phone, or against a beatable
-computer. It all runs in the browser; the score lasts until the page closes.
+**Tack** (`/tack`) is tic-tac-toe in two games: **classic** (3×3) and **ultimate** (nine
+small boards in one: where you play in a small board sends the other player to the
+matching board; three in a row wins a small board, which then closes for good; being
+sent to a closed board lets you play in any open one; a full board with no winner counts
+for nobody; three small boards in a row win). Play it three ways:
+
+- **The computer**, Easy, Medium or Hard, without signing in. It thinks in a Web Worker
+  (`ai.worker.ts`). Classic Hard looks at every game and never loses; ultimate uses
+  Monte Carlo tree search, and the level is how many random games it plays (Hard stops at
+  1.5 seconds). You go first in the first game, then you take turns.
+- **A friend on this phone.**
+- **Online**, signed in: start a game from the lobby on `/tack` and share its link
+  (`/tack/g/<id>`). Anyone signed in can join a waiting game, and anyone can watch. Each
+  game is a **Durable Object** (`TackGame`, one per game, named by its id), and pages talk
+  to it over a WebSocket, so moves show up at once. After a round, both players can ask
+  for a rematch in the same game, which swaps who goes first.
+
+Everyone signed in has **records** (`/tack/records`): wins, losses and draws against the
+computer by game and level, online by game, and against each person.
+
+On phones the ultimate board zooms into the small board you're sent to, with a mini map of
+the whole board beside it; from `sm` up the whole board is big enough to play on directly
+(`Board.tsx`).
 
 **Chess** (`/chess`) is played online between two people: start a game (pick a side and
 a clock, or no clock), share its link (`/chess/g/<id>`), and someone signed in joins.
@@ -82,20 +103,21 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/Hub.tsx` | The front page: the list of games |
 | `src/games/index.ts` | Every game in the app; add new ones here |
 | `src/games/birdle/` | Birdle's pages, the egg board and keyboard (`Nest.tsx`), the bird art and icon, stats, and what it saves on the phone. Its play page loads lazily, so the word lists only download when someone plays |
-| `src/games/tack/` | Tack's page and icon |
+| `src/games/tack/` | Tack's pages (`TackPages.tsx` lists them; they load lazily), the board (`Board.tsx`, with the phone zoom), the computer's Web Worker and hook, the live connection to an online game (`useGameSocket.ts`), and what it keeps on the phone |
 | `src/games/chess/` | Chess's lobby, game page and board, its own API calls (`api.ts`: a 401 sends you to sign in, since it comes from trying to play) and its hooks (polling, the clock) |
 | `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, and `sync.ts`, which gets solves to the leader birds |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect |
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
-| `worker/index.ts` | The Worker: `/api/chess/*` to `worker/chess.ts`, `/api/birdle/*` to `worker/birdle.ts`, other `/api/*` to `worker/api.ts`, the page for the rest, with security headers |
+| `worker/index.ts` | The Worker: `/api/chess/*` to `worker/chess.ts`, `/api/tack/*` to `worker/tack/api.ts`, `/api/birdle/*` to `worker/birdle.ts`, other `/api/*` to `worker/api.ts`, the page for the rest, with security headers. It also exports Tack's Durable Object class |
+| `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `room.ts` (one game's rules: join, move, resign, rematch, cancel) |
 | `worker/birdle.ts` | Birdle's leader-bird API under `/api/birdle/`: `POST results` (checks the guesses) and `GET boards/<daily:day or wins>` |
 | `worker/chess.ts` | Chess's API under `/api/chess/`: the lobby, a game, and start, join, move, resign and cancel |
 | `worker/api.ts` | Waddles' leaderboard API under `/api/waddle/` (`?without=super` leaves out super penguin runs) |
 | `shared/waddle.ts` | Waddles' rules, solver, puzzle maker, hints, lives and super penguin (no React) |
 | `shared/birdle.ts` | Birdle's rules: clues for a guess (doubled letters included), the day's word, sharing (no React, no word lists) |
 | `shared/birdle-words.ts` | Birdle's words: `ANSWERS` in daily order, and every word it accepts as a guess |
-| `shared/tack.ts` | Tack's rules and the computer player (no React) |
+| `shared/tack/` | Tack's rules for both games (`rules.ts`), the computer player (`ai.ts`), and what the page and the Worker send each other online (`online.ts`). No React |
 | `shared/chess.ts` | Chess's types and limits, for the page and the Worker |
 | `shared/leaderboard.ts` | Waddles' boards: what's a valid round and time, and what counts |
 | `shared/birdle-board.ts` | Birdle's boards: what the page sends and gets back |
@@ -197,6 +219,27 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   people who aren't signed in can watch. Writes are one conditional `UPDATE` each (a
   move lands only if the game is still at the move the player saw), as D1 has no
   transactions.
+- Tack keeps on the phone, under `games:tack:v1:`, the board, level and side picked last
+  (`prefs`), each game on this phone with its score (`local:<board>:<opponent>`), and
+  finished games against the computer waiting for your records (`unsent`). Those go up
+  whenever a Tack page opens signed in, so games played signed out count once you sign in.
+  The server replays each one's moves and records it only if the game is legal and over
+  (it can't check the computer's moves were really the computer's).
+- Tack's online games live in their Durable Objects (each object's own storage, key
+  `room`). After every change the object writes the lobby's copy (`tack_games`, with a
+  `version` so an older write never overwrites a newer one) and each finished round's
+  records (`tack_records`, a row per player), from `migrations/0006`. If the database
+  write fails, the object keeps the records and tries again a minute later (its alarm).
+  Like Chess, `tack_games` keeps each player's first name and goat for watchers;
+  `tack_records` is keyed by `user.id` with no names (the page looks them up). An object
+  nobody opens for 30 days deletes itself; the lobby stops showing waiting games after 2
+  days and quiet ones after 14.
+- Only games in `tack_games` get a WebSocket, so a made-up id never creates an object.
+  The Worker passes the signed-in person to the object in a header it sets itself on a
+  fresh request; nothing else from the browser reaches it.
+- Tests run in Node, where `cloudflare:workers` doesn't exist: `vitest.config.ts` points
+  it at `tests/cloudflare-workers.ts`. Tack's online tests drive `RoomHost` with fake
+  sockets and real SQLite; the Durable Object shell itself only runs in `wrangler dev`.
 - Change the schema only with a new migration file; never edit one that has shipped.
   The deploy applies new ones before the new code goes live.
 - Birdle keeps each day's guesses, result and start time (`day:<date>`), the practice

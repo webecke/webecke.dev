@@ -19,5 +19,5 @@ export const GAMES: Game[] = [
   { slug: 'waddles', name: 'Waddles', tagline: 'A logic puzzle: one penguin per row, column and color of ice.', Icon: WaddleIcon },
   { slug: 'birdle', name: 'Birdle', tagline: 'A word game: hatch the hidden five-letter word in six tries.', Icon: BirdleIcon },
   { slug: 'chess', name: 'Chess', tagline: 'Play anyone online: start a game, share the link, take turns.', Icon: ChessIcon },
-  { slug: 'tack', name: 'Tack', tagline: 'Tic-tac-toe with a friend on one phone, or against the computer.', Icon: TackIcon },
+  { slug: 'tack', name: 'Tack', tagline: 'Tic-tac-toe and ultimate tic-tac-toe: play the computer, a friend, or anyone online.', Icon: TackIcon },
 ];
