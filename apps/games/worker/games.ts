@@ -34,6 +34,7 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   sumo: async () => fail('Not found', 404),
   orbit: (request, env, user) => handleTable('orbit', request, env, user),
   tidepool: (request, env, user) => handleTable('tidepool', request, env, user),
+  skyfleet: (request, env, user) => handleTable('skyfleet', request, env, user),
 };
 
 /** A request for /api/…: to its game's API, or 404 if there's no such game. */

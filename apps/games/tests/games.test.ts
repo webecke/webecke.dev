@@ -15,7 +15,7 @@ describe('the games', () => {
     expect(gamesIn('arcade')).toEqual(['dash', 'parry', 'slinger', 'tiles', 'weave']);
     expect(gamesIn('turn-based')).toEqual(['chess', 'tack']);
     expect(gamesIn('party')).toEqual(['mafia']);
-    expect(gamesIn('versus')).toEqual(['runes', 'sumo', 'orbit', 'tidepool']);
+    expect(gamesIn('versus')).toEqual(['runes', 'sumo', 'orbit', 'tidepool', 'skyfleet']);
     expect(FAMILIES.flatMap(gamesIn).sort()).toEqual([...GAME_IDS].sort());
   });
 
@@ -46,6 +46,7 @@ describe('addresses', () => {
     expect((await call('/api/runes/records')).status).toBe(200);
     expect((await call('/api/orbit/records')).status).toBe(200);
     expect((await call('/api/tidepool/records')).status).toBe(200);
+    expect((await call('/api/skyfleet/records')).status).toBe(200);
   });
 
   it('has nothing for a game that doesn’t exist, signed in or not', async () => {

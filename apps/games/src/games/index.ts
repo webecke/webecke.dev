@@ -10,6 +10,7 @@ import { ChessIcon } from './chess/ChessIcon';
 import { DashIcon } from './dash/Sprites';
 import { MafiaIcon } from './mafia/MafiaIcon';
 import { OrbitIcon } from './orbit/OrbitIcon';
+import { SkyfleetIcon } from './skyfleet/SkyfleetIcon';
 import { TidepoolIcon } from './tidepool/TidepoolIcon';
 import { ParryIcon } from './parry/ParryIcon';
 import { RunesIcon } from './runes/art';
@@ -149,6 +150,13 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     tagline: 'Line up your shells and shove the other side’s into the sea. 2 players.',
     Icon: TidepoolIcon,
     theme: { name: 'tidepool', color: '#0f5e5b' },
+  },
+  skyfleet: {
+    slug: 'skyfleet',
+    name: 'Skyfleet',
+    tagline: 'Airships hunting each other through fog and cloud. 2 captains, a turn whenever you like.',
+    Icon: SkyfleetIcon,
+    theme: { name: 'aether', color: '#2c3f73' },
   },
 };
 

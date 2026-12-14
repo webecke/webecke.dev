@@ -11,7 +11,7 @@ header; the app never builds a login.
 
 The games come in five **families** (`shared/games.ts`): **puzzle** (Waddles, Birdle),
 **arcade** (Dungeon Dash, Parry, Spell Slinger, Tiles, Spellweave), **turn based** (Chess, Tack),
-**party** (Mafia) and **versus** (Rune Duel, Orbit Artillery and Tidepool, table games, below; Goat Sumo). Each game has its own API at `/api/<id>/`, and what games have in
+**party** (Mafia) and **versus** (Rune Duel, Orbit Artillery, Tidepool and Skyfleet, table games, below; Goat Sumo). Each game has its own API at `/api/<id>/`, and what games have in
 common is shared: the arcade games share one handler and table, and every game with
 leaderboards uses the same board code (`shared/boards.ts`, `worker/boards.ts`,
 `src/components/Leaderboard.tsx`).
@@ -212,6 +212,19 @@ out and your move is skipped). The rules and the computer players (a look-ahead 
 1, 2 or 3 moves deep) are `shared/tidepool.ts`; the board is `src/games/tidepool/Pool.tsx`
 (tap shells, then an arrow; moves that arrive together slide in one after another).
 
+**Skyfleet** (`/skyfleet`) is two fleets of airships (Flagship, Frigate, Scout: health,
+speed, gun range and sight in `SHIPS`) on an 8 × 10 sky with mirrored cloud banks. Each
+side sees only what its ships see; a ship in a cloud only from right next to it. A turn
+is: move one ship, then fire one ship at any cell in range, seen or not; a shot hits
+every enemy in that cell for 1. Everyone hears every shot (where from, where it landed,
+what it hit and sank). Sink the whole fleet to win; after 30 turns each, the most health
+left wins. It's made to be played slowly online (the turn clock is off, 1 minute or 5);
+on one phone a curtain goes up between turns, since each side's view is secret. `view`
+hides every enemy ship your fleet can't see (watchers see none until the end), and the
+computer captains play from that same view, never the whole state (a test checks it).
+The rules are `shared/skyfleet.ts`; the map is `src/games/skyfleet/SkyMap.tsx`, drawn
+with your own fleet at the bottom.
+
 **Goat Sumo** (`/sumo`) is two goats in a shrinking ring, live on one phone laid flat
 between two players (`/sumo/play/friend`: the bottom half of the screen is Red's button,
 the top half, upside down, Blue's; A and L on a keyboard), or one player against the
@@ -264,6 +277,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/sumo/` | Goat Sumo's pages and canvas (`SumoPages.tsx`) and icon |
 | `src/games/orbit/` | Orbit Artillery's pages (`OrbitPages.tsx`; they load lazily), the field (`Field.tsx`) and icon |
 | `src/games/tidepool/` | Tidepool's pages (`TidepoolPages.tsx`; they load lazily), the pool (`Pool.tsx`) and icon |
+| `src/games/skyfleet/` | Skyfleet's pages (`SkyfleetPages.tsx`; they load lazily), the sky map (`SkyMap.tsx`) and icon |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack and Mafia: reconnects by itself, pings to stay open |
 | `src/games/chess/` | Chess's lobby, game page and board, its own API calls (`api.ts`: a 401 sends you to sign in, since it comes from trying to play) and its hooks (polling, the clock) |
 | `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, and `sync.ts`, which gets solves to the leader birds |
@@ -293,6 +307,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/sumo.ts` | Goat Sumo's rules, physics and computer goat (no React) |
 | `shared/orbit.ts` | Orbit Artillery's rules, shot flight and computer gunners (no React) |
 | `shared/tidepool.ts` | Tidepool's rules, the pool's cells and computer players (no React) |
+| `shared/skyfleet.ts` | Skyfleet's rules, what each side sees, and computer captains (no React) |
 | `shared/chess.ts` | Chess's types and limits, for the page and the Worker |
 | `shared/games.ts` | Every game's id (its code and API name: `/api/<id>/`) and family, in the front page's order. Adding a game starts here |
 | `shared/boards.ts` | What every game's leaderboards share, page and Worker: today, a real day, how long a day stays open, when a run was played, a board's shape, the rows a page shows, and `clock` |
@@ -381,6 +396,8 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
     gunner has their own color (`Field.tsx`).
   - Tidepool: `tidepool`, sea teal and coral on warm sand, faint ripples; a dark cove by
     night.
+  - Skyfleet: `aether`, steel blue and brass under a dusk sky; storm blue by night. The
+    fleets are Amber and Azure (`SkyMap.tsx`).
 
   The arcade boards are dark in both modes, so a theme's dark page stays a step lighter
   than its board.
