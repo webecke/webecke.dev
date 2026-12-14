@@ -3,8 +3,8 @@
  * The rules, and reading a drawn rune, are in shared/slinger.ts; this runs the clock,
  * draws, and passes your spells in.
  *
- * Cast by drawing a rune on the field, with the buttons, or with 1, 2 and 3 (Space for a
- * nova). The clock stops while the page is hidden, while you pick a boon, and on Pause
+ * Cast only by drawing a rune on the field: there are no buttons or keys for runes, so
+ * everyone on the leader birds played the same way. A nova (a boon) has a button and Space. The clock stops while the page is hidden, while you pick a boon, and on Pause
  * (Escape or P).
  */
 import { Button, cn } from '@webecke/ui';
@@ -197,11 +197,7 @@ export function SlingerPlay() {
       return;
     }
     if (e.repeat) return;
-    const rune = ({ '1': 'line', j: 'line', '2': 'circle', k: 'circle', '3': 'vee', l: 'vee' } as Record<string, Rune>)[e.key];
-    if (rune) {
-      e.preventDefault();
-      spell(rune);
-    } else if (e.key === ' ') {
+    if (e.key === ' ') {
       e.preventDefault();
       spell('nova');
     }
@@ -281,12 +277,12 @@ export function SlingerPlay() {
               onPointerUp={up}
               onPointerCancel={up}
               role="img"
-              aria-label="The field. Draw a rune on it, or use the rune buttons below."
+              aria-label="The field. Draw a rune on it: a line, a circle or a V."
             />
             {mode === 'ready' && !over && (
               <Overlay>
                 <p className="text-lg font-bold text-white">Ready?</p>
-                <p className="max-w-64 text-center text-sm text-white/80">Draw a rune anywhere on the field (or use the buttons) to strip it off every creature showing it.</p>
+                <p className="max-w-64 text-center text-sm text-white/80">Draw a rune anywhere on the field to strip it off every creature showing it.</p>
                 <Button size="lg" autoFocus onClick={() => setMode('play')}>
                   <Play /> Start
                 </Button>
@@ -313,27 +309,22 @@ export function SlingerPlay() {
             )}
             {over && <RunOver game="slinger" run={over.run} newBest={over.newBest} onAgain={again} />}
           </div>
-          <div className={cn('mx-auto grid w-full max-w-sm gap-2', s.novas > 0 ? 'grid-cols-4' : 'grid-cols-3')} role="group" aria-label="Cast">
-            {RUNES.map((rune, i) => (
-              <button
-                key={rune}
-                type="button"
-                disabled={!ready}
-                onClick={() => spell(rune)}
-                aria-label={`Cast ${RUNE_NAMES[rune]} (${i + 1})`}
-                className="bg-card shadow-card focus-visible:ring-ring active:bg-muted hover:bg-muted flex h-14 touch-manipulation items-center justify-center gap-1.5 rounded-xl border font-semibold disabled:opacity-50 focus-visible:ring-2 focus-visible:outline-none"
-              >
-                <RuneGlyph rune={rune} className="size-6" />
-                <span className="text-sm">{RUNE_NAMES[rune]}</span>
-              </button>
-            ))}
+          <div className="mx-auto flex w-full max-w-sm items-center gap-2">
+            <ul className={cn('flex flex-1 items-center justify-around gap-2 rounded-xl border px-2 py-2 transition-opacity', !ready && running && 'opacity-50')} aria-label="Runes to draw">
+              {RUNES.map((rune) => (
+                <li key={rune} className="flex items-center gap-1.5 text-sm font-semibold">
+                  <RuneGlyph rune={rune} className="size-6" />
+                  {RUNE_NAMES[rune]}
+                </li>
+              ))}
+            </ul>
             {s.novas > 0 && (
               <button
                 type="button"
                 disabled={!running}
                 onClick={() => spell('nova')}
                 aria-label={`Nova, ${s.novas} left (Space)`}
-                className="focus-visible:ring-ring flex h-14 touch-manipulation items-center justify-center gap-1 rounded-xl bg-[#a21caf] font-semibold text-white shadow-card active:brightness-90 disabled:opacity-50 focus-visible:ring-2 focus-visible:outline-none"
+                className="focus-visible:ring-ring flex h-12 w-16 shrink-0 touch-manipulation items-center justify-center gap-1 rounded-xl bg-[#a21caf] font-semibold text-white shadow-card active:brightness-90 disabled:opacity-50 focus-visible:ring-2 focus-visible:outline-none"
               >
                 <Sparkles className="size-5" /> {s.novas}
               </button>
@@ -347,7 +338,7 @@ export function SlingerPlay() {
             Creatures march at you, each carrying a stack of runes. <b>Cast</b> a rune and every creature with it at the front loses it. Strip all of a creature’s runes to beat it.
           </p>
           <p>
-            Draw on the field: a <b className="!text-[#e8602c] dark:!text-[#ff7a45]">line</b> for Fire, a <b className="!text-[#0b8fbf] dark:!text-[#4cc9f0]">circle</b> for Frost, a <b className="!text-[#b7791f] dark:!text-[#ffd166]">V</b> for Storm. Or use the buttons, or <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>.
+            Draw on the field: a <b className="!text-[#e8602c] dark:!text-[#ff7a45]">line</b> for Fire, a <b className="!text-[#0b8fbf] dark:!text-[#4cc9f0]">circle</b> for Frost, a <b className="!text-[#b7791f] dark:!text-[#ffd166]">V</b> for Storm. Drawing is the only way to cast, so make it quick.
           </p>
           <p>
             One spell that hits several at once scores more. A spell that hits nothing leaves you <b>dazed</b> for a moment. Clear a wave to pick a boon. <kbd>Esc</kbd> pauses.
