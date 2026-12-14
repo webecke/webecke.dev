@@ -1,0 +1,155 @@
+// The arcade games' leader-bird API, against a real SQLite database with migrations/ applied.
+import type { WebeckeUser } from '@webecke/sdk';
+import { describe, expect, it } from 'vitest';
+import { plausible } from '../shared/arcade';
+import { handleArcade } from '../worker/arcade';
+import type { Env } from '../worker/env';
+import worker from '../worker/index';
+import { testDb } from './d1';
+
+const NOW = new Date('2026-12-14T18:00:00Z');
+const DAY = '2026-12-14';
+const person = (name: string): WebeckeUser => ({ id: `dev:${name}@example.com`, name, email: `${name}@example.com`, picture: null, groups: [], role: 'member' }) as unknown as WebeckeUser;
+const [ann, ben, cat] = [person('ann'), person('ben'), person('cat')];
+
+function setup() {
+  const { db, raw } = testDb();
+  const env = { DB: db } as unknown as Env;
+  let tick = 0;
+  const api = async (user: WebeckeUser | null, path: string, body?: unknown, now?: Date) => {
+    const at = now ?? new Date(NOW.getTime() + 1000 * tick++);
+    const init: RequestInit = body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+    const res = await handleArcade(new Request(`https://games.webecke.dev${path}`, init), env, user, at);
+    return { status: res.status, body: (await res.json()) as Record<string, any> };
+  };
+  const send = (user: WebeckeUser, run: Record<string, unknown>, now?: Date) => api(user, '/api/arcade/scores', { game: 'dash', day: DAY, score: 500, reached: 4, seconds: 120, ...run }, now);
+  return { api, send, raw };
+}
+
+describe('who can use it', () => {
+  it('turns away anyone not signed in, without touching the database', async () => {
+    const { api, raw } = setup();
+    expect((await api(null, '/api/arcade/scores', { game: 'dash', day: DAY, score: 1, reached: 1, seconds: 1 })).status).toBe(401);
+    expect((await api(null, `/api/arcade/boards/dash/daily:${DAY}`)).status).toBe(401);
+    expect(raw.prepare('select count(*) as n from arcade_scores').get()).toEqual({ n: 0 });
+  });
+
+  it('is reached through the Worker, which signs nobody in by itself', async () => {
+    const { db } = testDb();
+    const ctx = { waitUntil() {}, passThroughOnException() {}, props: {} } as unknown as ExecutionContext;
+    const env = { DB: db, ASSETS: { fetch: async () => new Response('page') }, WEBECKE_DEV_USER: 'anonymous' } as unknown as Env;
+    const res = await worker.fetch!(new Request('http://localhost:8787/api/arcade/boards/parry/best') as Request<unknown, IncomingRequestCfProperties>, env, ctx);
+    expect(res.status).toBe(401);
+  });
+
+  it('records the signed-in person, whatever the body says', async () => {
+    const { send, raw } = setup();
+    await send(ann, { userId: ben.id });
+    expect(raw.prepare('select user_id, game, day, score, reached, seconds from arcade_scores').all()).toEqual([{ user_id: ann.id, game: 'dash', day: DAY, score: 500, reached: 4, seconds: 120 }]);
+  });
+});
+
+describe('runs', () => {
+  it('keeps each person’s best run of the day', async () => {
+    const { send, raw } = setup();
+    expect((await send(ann, { score: 300 })).body).toEqual({ counted: true, rank: 1 });
+    expect((await send(ann, { score: 200 })).body).toEqual({ counted: false, reason: 'lower', rank: 1 });
+    expect((await send(ann, { score: 300 })).body).toMatchObject({ counted: false, reason: 'lower' });
+    expect((await send(ann, { score: 900, reached: 7 })).body).toEqual({ counted: true, rank: 1 });
+    expect(raw.prepare('select score, reached from arcade_scores').all()).toEqual([{ score: 900, reached: 7 }]);
+  });
+
+  it('keeps each game and day apart', async () => {
+    const { send, raw } = setup();
+    await send(ann, { score: 100 });
+    await send(ann, { game: 'parry', score: 100, reached: 10, seconds: 30 });
+    await send(ann, { game: 'slinger', score: 100, reached: 2, seconds: 30 });
+    await send(ann, { day: '2026-12-13', score: 50 });
+    expect(raw.prepare('select count(*) as n from arcade_scores').get()).toEqual({ n: 4 });
+  });
+
+  it('takes a day only from the day before to the day after', async () => {
+    const { send, raw } = setup();
+    expect((await send(ann, { day: '2026-12-15' })).body).toMatchObject({ counted: true });
+    expect((await send(ann, { day: '2026-12-11' })).body).toEqual({ counted: false, reason: 'closed' });
+    expect(raw.prepare('select day from arcade_scores').all()).toEqual([{ day: '2026-12-15' }]);
+  });
+
+  it('turns away runs that don’t make sense', async () => {
+    const { send, raw } = setup();
+    for (const run of [
+      { game: 'tetris' },
+      { day: '2026-02-30' },
+      { score: -1 },
+      { score: 1.5 },
+      { score: '500' },
+      { reached: 0 },
+      { seconds: 0 },
+      { seconds: 2 * 24 * 60 * 60 },
+      { score: 99_999_999 },
+      { game: 'parry', reached: 500, seconds: 10 },
+      { game: 'slinger', reached: 40, seconds: 30 },
+      { playedAt: 'yesterday' },
+    ]) {
+      expect((await send(ann, run)).status, JSON.stringify(run)).toBe(400);
+    }
+    expect(raw.prepare('select count(*) as n from arcade_scores').get()).toEqual({ n: 0 });
+  });
+
+  it('uses the phone’s time for when it was played, within reason', async () => {
+    const { send, raw } = setup();
+    await send(ann, { playedAt: NOW.getTime() - 60_000 }, NOW);
+    await send(ben, { playedAt: NOW.getTime() + 24 * 3600_000 }, NOW);
+    expect(raw.prepare('select user_id, played_at from arcade_scores order by user_id').all()).toEqual([
+      { user_id: ann.id, played_at: new Date(NOW.getTime() - 60_000).toISOString() },
+      { user_id: ben.id, played_at: NOW.toISOString() },
+    ]);
+  });
+});
+
+describe('boards', () => {
+  it('ranks the day by score, then furthest, then first in, and shows you below the top', async () => {
+    const { api, send } = setup();
+    await send(ann, { score: 400, reached: 3 });
+    await send(ben, { score: 400, reached: 5 });
+    await send(cat, { score: 900 });
+    await send(ann, { game: 'parry', score: 9999, reached: 40, seconds: 60 });
+    const { body } = await api(ann, `/api/arcade/boards/dash/daily:${DAY}`);
+    expect(body.entries.map((e: any) => [e.userId, e.rank, e.score, e.reached])).toEqual([
+      [cat.id, 1, 900, 4],
+      [ben.id, 2, 400, 5],
+      [ann.id, 3, 400, 3],
+    ]);
+    expect(body.me).toMatchObject({ userId: ann.id, rank: 3 });
+  });
+
+  it('takes each person’s best day for all time', async () => {
+    const { api, send } = setup();
+    await send(ann, { day: '2026-12-13', score: 700 });
+    await send(ann, { score: 100 });
+    await send(ben, { score: 600 });
+    const { body } = await api(ben, '/api/arcade/boards/dash/best');
+    expect(body.entries.map((e: any) => [e.userId, e.rank, e.score])).toEqual([
+      [ann.id, 1, 700],
+      [ben.id, 2, 600],
+    ]);
+    expect(body.me).toMatchObject({ userId: ben.id, rank: 2 });
+  });
+
+  it('shows nobody yet, and no such board', async () => {
+    const { api } = setup();
+    expect((await api(ann, '/api/arcade/boards/slinger/best')).body).toEqual({ board: 'best', entries: [], me: null });
+    expect((await api(ann, '/api/arcade/boards/chess/best')).status).toBe(404);
+    expect((await api(ann, '/api/arcade/boards/dash/daily:2026-13-01')).status).toBe(404);
+  });
+});
+
+describe('plausible', () => {
+  it('lets real runs through', () => {
+    expect(plausible('dash', 0, 1, 5)).toBe(true);
+    expect(plausible('dash', 4200, 12, 900)).toBe(true);
+    expect(plausible('parry', 0, 0, 3)).toBe(true);
+    expect(plausible('parry', 18_000, 150, 120)).toBe(true);
+    expect(plausible('slinger', 6000, 6, 150)).toBe(true);
+  });
+});

@@ -10,6 +10,8 @@
  *         /tack  Tack (tic-tac-toe, classic and ultimate);  /tack/play/<board>/<who>  a game on this phone;
  *         /tack/g/<id>  an online game;  /tack/records  your Tack records
  *         /chess  Chess's lobby;  /chess/g/<id>  a chess game
+ *         /dash, /parry, /slinger  the arcade games: Dungeon Dash, Parry, Spell Slinger;
+ *         /<game>/leaderbird(/best)  their leader birds, today and all time
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
  * birds were leaderboards.
@@ -25,6 +27,7 @@ import { WaddlePlay } from './games/waddle/WaddlePlay';
 import { LeaderboardPage } from './games/waddle/LeaderboardPage';
 import { dailyRound, levelRound, today } from './games/waddle/levels';
 import { loadProgress } from './games/waddle/storage';
+import { ArcadeLeaderPage } from './games/arcade/Leaderbird';
 import { Hub } from './Hub';
 import { Link, navigate, usePath } from './router';
 import { useFreshSignIn } from './session';
@@ -38,6 +41,9 @@ const TackHome = lazy(() => import('./games/tack/TackPages').then((m) => ({ defa
 const TackLocal = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.LocalPlay })));
 const TackOnline = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.OnlinePlay })));
 const TackRecords = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.TackRecords })));
+const DashPlay = lazy(() => import('./games/dash/DashPlay').then((m) => ({ default: m.DashPlay })));
+const ParryPlay = lazy(() => import('./games/parry/ParryPlay').then((m) => ({ default: m.ParryPlay })));
+const SlingerPlay = lazy(() => import('./games/slinger/SlingerPlay').then((m) => ({ default: m.SlingerPlay })));
 
 export function App() {
   const path = usePath().replace(/\/+$/, '') || '/';
@@ -96,6 +102,17 @@ function Page({ path: asked }: { path: string }) {
         <TackOnline key={tackOnline[1]} id={tackOnline[1]!} />
       </Loading>
     );
+  const arcade = path.match(/^\/(dash|parry|slinger)(\/leaderbird(\/best)?)?$/);
+  if (arcade) {
+    const game = arcade[1] as 'dash' | 'parry' | 'slinger';
+    if (arcade[2]) return <ArcadeLeaderPage key={game} game={game} board={arcade[3] ? 'best' : 'today'} />;
+    const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay }[game];
+    return (
+      <Loading>
+        <Play key={game} />
+      </Loading>
+    );
+  }
   if (path === '/chess')
     return (
       <Loading>

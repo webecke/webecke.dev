@@ -398,3 +398,35 @@ body {
   .mark-in, .zoom-in, .tack-next { animation: none; }
   .tack-next { box-shadow: 0 0 0 3px var(--brand-accent); }
 }
+
+/*
+ * The arcade games (Dungeon Dash, Parry, Spell Slinger): each board is its own dark
+ * little world, the same in light and dark mode.
+ */
+/* Dungeon Dash: things slide from square to square. */
+.dash-slide { transition: transform 110ms ease-out; }
+/* A monster you hit flashes. */
+.dash-flash { animation: dash-flash 0.25s ease-out; }
+@keyframes dash-flash {
+  0% { filter: brightness(3); transform: translateX(4px); }
+  50% { transform: translateX(-4px); }
+  100% { filter: none; transform: none; }
+}
+/* You got hit: the board's edge glows red. */
+.dash-hurt { animation: dash-hurt 0.45s ease-out forwards; }
+@keyframes dash-hurt {
+  0% { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+/* Gold, damage and healing float up and fade. */
+.dash-pop { animation: dash-pop 0.8s ease-out forwards; }
+@keyframes dash-pop {
+  0% { transform: translateY(6px); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateY(-34px); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dash-slide { transition: none; }
+  .dash-flash, .dash-pop { animation: none; }
+  .dash-pop { opacity: 0; }
+}
