@@ -1,5 +1,5 @@
 // Mafia: the roles and setups (shared/mafia/roles.ts), one game's rules
-// (worker/mafia/room.ts), the Durable Object's work (worker/mafia/host.ts, with fake
+// (shared/mafia/room.ts), the Durable Object's work (worker/mafia/host.ts, with fake
 // sockets and real SQLite), and the API (worker/mafia/api.ts).
 import { describe, expect, it, vi } from 'vitest';
 import type { WebeckeUser } from '@webecke/sdk';
@@ -33,7 +33,7 @@ import {
   type Ctx,
   type RoomData,
   type Seat,
-} from '../worker/mafia/room';
+} from '../shared/mafia/room';
 import type { Env } from '../worker/env';
 import { isCode, normalizeCode, parseClientMessage, type GameView, type MafiaRecord, type ServerMessage } from '../shared/mafia/online';
 import { DEFAULT_SETTINGS, MAX_PLAYERS, ROLES, ROLE_IDS, SPECIAL_ROLES, noRoles, parseSettings, setupProblem, suggestRoles, type RoleId, type Settings } from '../shared/mafia/roles';

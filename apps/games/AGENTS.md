@@ -126,6 +126,14 @@ chat.
   moves. The host can start another game with the same players and setup.
 - Sound and the narrator voice (the phone's own speech, reading the news aloud) are made
   on the phone, nothing downloaded, and off until turned on (`sound.ts`).
+- **Practice** (`/mafia/practice`) lets anyone try a role without signing in: pick one
+  (or "Surprise me") and play a whole game as it at `/mafia/practice/<role>`, against 8
+  computer players, on this phone. It's the real game: the same rules
+  (`shared/mafia/room.ts`) run in the page instead of the Durable Object, and the same
+  screens show it. The computer players (`shared/mafia/practice.ts`) act at random within
+  the rules: the Mafia agrees on one victim and whispers it, a Detective votes for a
+  killer they found, and votes pile up. Practice games have no timers, aren't saved, and
+  aren't recorded. Each role on Mafia's page opens its practice game.
 
 Waddles has **leaderboards**, called **leader birds** on the page, for anyone signed in:
 fastest on each level, fastest on each day's puzzle, and the highest level each person
@@ -160,7 +168,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/index.ts` | Every game in the app; add new ones here |
 | `src/games/birdle/` | Birdle's pages, the egg board and keyboard (`Nest.tsx`), the bird art and icon, stats, and what it saves on the phone. Its play page loads lazily, so the word lists only download when someone plays |
 | `src/games/tack/` | Tack's pages (`TackPages.tsx` lists them; they load lazily): the front page (`Home.tsx`), the new-game steps (`NewGame.tsx`), a game on this phone (`LocalPlay.tsx`), an online game (`OnlinePlay.tsx`) and records. Also the board (`Board.tsx`, with the phone zoom), the chalk drawing kit (`chalk.tsx`), the computers' names and faces (`computers.tsx`), the computer's Web Worker and hook, its live connection to an online game (`useGameSocket.ts`), and what it keeps on the phone |
-| `src/games/mafia/` | Mafia's pages (`MafiaPages.tsx`; they load lazily): the front page, the game (`MafiaGame.tsx`: the stage, the town, the host's tools), TV mode (`TvGame.tsx`), the lobby and setup (`Lobby.tsx`), each phase (`Play.tsx`), the art and skyline (`art.tsx`), its words (`words.ts`: death lines, night questions, the narration), sound and voice (`sound.ts`) |
+| `src/games/mafia/` | Mafia's pages (`MafiaPages.tsx`; they load lazily): the front page, the game (`MafiaGame.tsx`: the stage, the town, the host's tools), TV mode (`TvGame.tsx`), the lobby and setup (`Lobby.tsx`), each phase (`Play.tsx`), practice against the computer (`Practice.tsx`), the art and skyline (`art.tsx`), its words (`words.ts`: death lines, night questions, the narration), sound and voice (`sound.ts`) |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack and Mafia: reconnects by itself, pings to stay open |
 | `src/games/chess/` | Chess's lobby, game page and board, its own API calls (`api.ts`: a 401 sends you to sign in, since it comes from trying to play) and its hooks (polling, the clock) |
 | `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, and `sync.ts`, which gets solves to the leader birds |
@@ -169,7 +177,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
 | `worker/index.ts` | The Worker: `/api/chess/*` to `worker/chess.ts`, `/api/tack/*` to `worker/tack/api.ts`, `/api/birdle/*` to `worker/birdle.ts`, `/api/mafia/*` to `worker/mafia/api.ts`, other `/api/*` to `worker/api.ts`, the page for the rest, with security headers. It also exports Tack's and Mafia's Durable Object classes |
 | `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, forfeits included, and records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `room.ts` (one game's rules: join, move, resign, rematch, cancel) |
-| `worker/mafia/` | Mafia: `api.ts` (start a game, check a code, a game's WebSocket (`?tv=1` connects as a watcher), your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (sockets, saving, the alarm, writing the code's row and records), `room.ts` (the rules and what each person may see: `view`) |
+| `worker/mafia/` | Mafia online: `api.ts` (start a game, check a code, a game's WebSocket (`?tv=1` connects as a watcher), your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (sockets, saving, the alarm, writing the code's row and records) |
 | `worker/birdle.ts` | Birdle's leader-bird API under `/api/birdle/`: `POST results` (checks the guesses) and `GET boards/<daily:day or wins>` |
 | `worker/chess.ts` | Chess's API under `/api/chess/`: the lobby, a game, and start, join, move, resign and cancel |
 | `worker/api.ts` | Waddles' leaderboard API under `/api/waddle/` (`?without=super` leaves out super penguin runs) |
@@ -177,7 +185,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/birdle.ts` | Birdle's rules: clues for a guess (doubled letters included), the day's word, sharing (no React, no word lists) |
 | `shared/birdle-words.ts` | Birdle's words: `ANSWERS` in daily order, and every word it accepts as a guess |
 | `shared/tack/` | Tack's rules for both games (`rules.ts`), the computer player (`ai.ts`), and what the page and the Worker send each other online (`online.ts`). No React |
-| `shared/mafia/` | Mafia's roles, setups and settings (`roles.ts`), and what the page and the Worker send each other (`online.ts`). No React |
+| `shared/mafia/` | Mafia's roles, setups and settings (`roles.ts`), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`room.ts`, run by the Durable Object and by practice games), and the computer players (`practice.ts`). No React |
 | `shared/chess.ts` | Chess's types and limits, for the page and the Worker |
 | `shared/leaderboard.ts` | Waddles' boards: what's a valid round and time, and what counts |
 | `shared/birdle-board.ts` | Birdle's boards: what the page sends and gets back |
@@ -352,7 +360,7 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   a WebSocket. The object's one alarm runs the phase's clock and retries a failed
   database write a minute later. A code nobody has touched for 2 days can start a new
   game; a host may run 5 unfinished games at once.
-- Each person gets the Mafia game as they may see it (`view` in `worker/mafia/room.ts`):
+- Each person gets the Mafia game as they may see it (`view` in `shared/mafia/room.ts`):
   their own role, their Mafia teammates if they're in the Mafia, the dead's roles or
   sides as the settings say, a revealed Mayor, and everything at the end or to a
   narrating host. Account ids never reach the page: players are known by a made-up

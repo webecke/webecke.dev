@@ -1,16 +1,16 @@
 /**
  * Mafia's front page (/mafia): host a game, join one with its code, your record, and the
- * roles. A game is played with everyone in the same room (or on a call), each on their
+ * roles (each opens a practice game as it). A game is played with everyone in the same room (or on a call), each on their
  * own phone; the host can play too, or narrate from a laptop on the TV.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Alert, Button, Input } from '@webecke/ui';
-import { ArrowRight, BookOpen, LoaderCircle, LogIn, Moon, Sun, Trophy, Users, Vote } from 'lucide-react';
+import { Alert, Button, ButtonLink, Input } from '@webecke/ui';
+import { ArrowRight, BookOpen, ChevronRight, Drama, GraduationCap, LoaderCircle, LogIn, Moon, Sun, Trophy, Users, Vote } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { CODE_LENGTH, isCode, normalizeCode, type GameSummary, type MafiaRecord } from '../../../shared/mafia/online';
 import { MAX_PLAYERS, MIN_PLAYERS, ROLES, ROLE_IDS, type Team } from '../../../shared/mafia/roles';
 import { ApiError, api } from '../../api';
-import { navigate } from '../../router';
+import { Link, navigate } from '../../router';
 import { RoleIcon, Scene, TEAM_NAMES } from './art';
 import { MafiaPage, Panel } from './parts';
 import { lastGame } from './storage';
@@ -64,6 +64,17 @@ export function MafiaHome() {
         <JoinBox />
       </div>
 
+      <Panel title="Practice a role" icon={<GraduationCap className="text-(--gold) size-5" />}>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <p className="text-muted-foreground flex-1">
+            New to a role? Pick any one and play a whole game as it against the computer, on your own. No code, no sign-in, nothing recorded.
+          </p>
+          <ButtonLink href="/mafia/practice" variant="outline" size="lg">
+            <Drama /> Pick a role
+          </ButtonLink>
+        </div>
+      </Panel>
+
       {user && <RecordCard />}
 
       <Panel title="How it works" icon={<BookOpen className="text-(--gold) size-5" />}>
@@ -88,22 +99,32 @@ export function MafiaHome() {
       </Panel>
 
       <section className="flex flex-col gap-3">
-        <h3 className="text-lg font-bold">The roles</h3>
+        <div>
+          <h3 className="text-lg font-bold">The roles</h3>
+          <p className="text-muted-foreground text-sm">Tap one to practise it against the computer.</p>
+        </div>
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {ROLE_IDS.map((id) => {
             const r = ROLES[id];
             return (
-              <li key={id} className={`team-${r.team} bg-card shadow-card flex gap-3 rounded-2xl border border-l-4 border-l-(--team) p-3`}>
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-(--team)/12">
-                  <RoleIcon role={id} className="size-6" />
-                </span>
-                <span className="flex min-w-0 flex-col">
-                  <span className="flex items-baseline gap-2">
-                    <span className="font-bold">{r.name}</span>
-                    <span className="text-xs font-semibold tracking-wide text-(--team) uppercase">{TEAM_NAMES[r.team]}</span>
+              <li key={id}>
+                <Link
+                  href={`/mafia/practice/${id}`}
+                  aria-label={`${r.name}: ${r.short} Practise it`}
+                  className={`team-${r.team} bg-card shadow-card hover:border-(--team)/60 focus-visible:ring-ring flex h-full gap-3 rounded-2xl border border-l-4 border-l-(--team) p-3 transition-colors focus-visible:ring-2 focus-visible:outline-none`}
+                >
+                  <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-(--team)/12">
+                    <RoleIcon role={id} className="size-6" />
                   </span>
-                  <span className="text-muted-foreground text-sm">{r.short}</span>
-                </span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="flex items-baseline gap-2">
+                      <span className="font-bold">{r.name}</span>
+                      <span className="text-xs font-semibold tracking-wide text-(--team) uppercase">{TEAM_NAMES[r.team]}</span>
+                    </span>
+                    <span className="text-muted-foreground text-sm">{r.short}</span>
+                  </span>
+                  <ChevronRight className="text-muted-foreground size-5 shrink-0 self-center" aria-hidden />
+                </Link>
               </li>
             );
           })}

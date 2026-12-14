@@ -11,6 +11,7 @@
  *         /tack/play/<board>/<who>  a game on this phone;  /tack/g/<id>  an online game;  /tack/records  your Tack records
  *         /chess  Chess's lobby;  /chess/g/<id>  a chess game
  *         /mafia  Mafia: host or join a game;  /mafia/<CODE>  a game;  /mafia/<CODE>/tv  it on a TV, nobody's secrets
+ *         /mafia/practice(/<role>)  practise a role against the computer
  *         /dash, /parry, /slinger, /tiles  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles;
  *         /<game>/leaderbird(/best)  their leader birds, today and all time
  *
@@ -47,6 +48,8 @@ const TackNew = lazy(() => import('./games/tack/TackPages').then((m) => ({ defau
 const TackRecords = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.TackRecords })));
 const MafiaHome = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.MafiaHome })));
 const MafiaGame = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.MafiaGame })));
+const MafiaPractice = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.MafiaPractice })));
+const PracticePicker = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.PracticePicker })));
 const MafiaTv = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.TvGame })));
 const DashPlay = lazy(() => import('./games/dash/DashPlay').then((m) => ({ default: m.DashPlay })));
 const ParryPlay = lazy(() => import('./games/parry/ParryPlay').then((m) => ({ default: m.ParryPlay })));
@@ -146,6 +149,19 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <MafiaHome />
+      </Loading>
+    );
+  if (path === '/mafia/practice')
+    return (
+      <Loading>
+        <PracticePicker />
+      </Loading>
+    );
+  const practice = path.match(/^\/mafia\/practice\/([a-z]+)$/);
+  if (practice)
+    return (
+      <Loading>
+        <MafiaPractice key={practice[1]} role={practice[1]!} />
       </Loading>
     );
   const mafia = path.match(/^\/mafia\/([A-Z]{4})$/);

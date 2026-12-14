@@ -17,7 +17,7 @@ import { CODE_ALPHABET, CODE_LENGTH, CODE_REUSE_MS, MAX_HOSTED, isCode, type Gam
 import { isRoleId, type RoleId, type Team } from '../../shared/mafia/roles';
 import type { Env } from '../env';
 import { PLAYER_HEADER } from './object';
-import type { Seat } from './room';
+import type { Seat } from '../../shared/mafia/room';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
