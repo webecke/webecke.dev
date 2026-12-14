@@ -5,6 +5,9 @@
 import type { ComponentType } from 'react';
 import { BirdleIcon } from './birdle/Bird';
 import { ChessIcon } from './chess/ChessIcon';
+import { DashIcon } from './dash/Sprites';
+import { ParryIcon } from './parry/ParryIcon';
+import { SlingerIcon } from './slinger/SlingerIcon';
 import { TackIcon } from './tack/TackIcon';
 import { WaddleIcon } from './waddle/WaddleIcon';
 
@@ -18,6 +21,9 @@ export interface Game {
 export const GAMES: Game[] = [
   { slug: 'waddles', name: 'Waddles', tagline: 'A logic puzzle: one penguin per row, column and color of ice.', Icon: WaddleIcon },
   { slug: 'birdle', name: 'Birdle', tagline: 'A word game: hatch the hidden five-letter word in six tries.', Icon: BirdleIcon },
+  { slug: 'dash', name: 'Dungeon Dash', tagline: 'A quick dungeon crawl: fight your way down, floor after floor. How deep can you go?', Icon: DashIcon },
+  { slug: 'parry', name: 'Parry', tagline: 'Block every attack right on time. It only gets faster.', Icon: ParryIcon },
+  { slug: 'slinger', name: 'Spell Slinger', tagline: 'Draw runes to blast the creatures marching at you, wave after wave.', Icon: SlingerIcon },
   { slug: 'chess', name: 'Chess', tagline: 'Play anyone online: start a game, share the link, take turns.', Icon: ChessIcon },
   { slug: 'tack', name: 'Tack', tagline: 'Tic-tac-toe and ultimate tic-tac-toe: play the computer, a friend, or anyone online.', Icon: TackIcon },
 ];
