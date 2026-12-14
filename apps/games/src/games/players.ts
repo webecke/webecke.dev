@@ -4,10 +4,12 @@
  */
 import { GAME_TYPES, GAME_TYPE_OF, type GameId, type GameType } from '../../shared/games';
 
-/** How many people can play a game at once. Against the computer counts as 1. */
+/** How many people can play a game at once (computer players don't count). */
 export interface Players {
   min: number;
   max: number;
+  /** Computer players can join in: as opponents, crewmates or for practice. */
+  computer?: boolean;
 }
 
 /** "1 player", "2 players", "1–4 players". */

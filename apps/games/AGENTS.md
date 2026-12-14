@@ -14,7 +14,8 @@ alone or together: **puzzle** (Waddles, Birdle, Rounds), **arcade** (Dungeon Das
 Spell Slinger, Tiles, Spellweave), **turn based** (Chess, Tack, and the table games below:
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns), **brawl**
 (Goat Sumo, Goat Royale) and **party** (Mafia, Undertow). The front page has a section for
-each type, and every game's card says how many can play. Each game has its own API at `/api/<id>/`, and what games have in
+each type, and every game's card says how many people can play and whether computer
+players can join in (`players` in `src/games/index.ts`). Each game has its own API at `/api/<id>/`, and what games have in
 common is shared: the arcade games share one handler and table, the real-time games
 (the arcade games, Goat Sumo and a Goat Royale brawl here) share full screen play
 (`src/components/PlayFrame.tsx`), and every game with
@@ -395,7 +396,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/App.tsx` | The pages: which path shows what |
 | `src/router.tsx` | A tiny router: `usePath()`, `navigate()`, `Link` |
 | `src/Hub.tsx` | The front page: a section for each game type (Puzzle, Arcade, Turn based, Brawl, Party), with a jump link to each; every card says how many play |
-| `src/games/players.ts` | How many play (`playersLabel`), and the front page's sections (`byType`): each type's games by the most who can play at once (`players.max`; against the computer counts as 1), ties in `shared/games.ts`' order |
+| `src/games/players.ts` | How many play (`playersLabel`), and the front page's sections (`byType`): each type's games by the most people who can play at once (`players.max`), ties in `shared/games.ts`' order |
 | `src/games/index.ts` | Every game as the page shows it (name, tagline, icon, how many play, theme), keyed by its id, so TypeScript checks none is missing; `GAMES` is them in `shared/games.ts`' order |
 | `src/games/birdle/` | Birdle's pages, the egg board and keyboard (`Nest.tsx`), the bird art and icon, stats, and what it saves on the phone. Its play page loads lazily, so the word lists only download when someone plays |
 | `src/games/tack/` | Tack's pages (`TackPages.tsx` lists them; they load lazily): the front page (`Home.tsx`), the new-game steps (`NewGame.tsx`), a game on this phone (`LocalPlay.tsx`), an online game (`OnlinePlay.tsx`) and records. Also the board (`Board.tsx`, with the phone zoom), the chalk drawing kit (`chalk.tsx`), the computers' names and faces (`computers.tsx`), the computer's Web Worker and hook, its live connection to an online game (`useGameSocket.ts`), and what it keeps on the phone |
@@ -714,7 +715,8 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 2. Make `src/games/<slug>/` with its pages, and its rules in `shared/<slug>.ts` with
    tests in `tests/`.
 3. Add it to `PAGES` in `src/games/index.ts` (name, one-line tagline, a small icon, how
-   many play (`players`: shown on its card, and its place in its section), and
+   many people play and whether computer players can (`players`: shown on its card, and
+   its place in its section), and
    its own `theme` when it gets one; until then it wears the carnival. See "Look and feel").
 4. Give it an API in `worker/games.ts`, answering under `/api/<id>/`. An arcade game uses
    the shared one (and needs a migration: `arcade_scores` only takes the games it names).
