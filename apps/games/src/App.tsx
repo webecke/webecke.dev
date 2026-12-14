@@ -15,9 +15,10 @@
  * birds were leaderboards.
  */
 import { ButtonLink, Container } from '@webecke/ui';
-import { Suspense, lazy, useEffect, useMemo, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import appJson from '../app.json';
 import { Header } from './components/Header';
+import { themeFor } from './games';
 import { BirdleHome } from './games/birdle/BirdleHome';
 import { BirdleLeaderPage } from './games/birdle/Leaderbird';
 import { WaddleHome } from './games/waddle/WaddleHome';
@@ -42,12 +43,27 @@ const TackRecords = lazy(() => import('./games/tack/TackPages').then((m) => ({ d
 export function App() {
   const path = usePath().replace(/\/+$/, '') || '/';
   useFreshSignIn();
+  useTheme(path);
   return (
     <div className="flex min-h-svh flex-col">
-      <Header appName={appJson.name} />
+      <Header appName={appJson.name} wide={path === '/'} />
       <Page path={path} />
     </div>
   );
+}
+
+/**
+ * Dresses the page for where you are: the games list in the app's carnival look, each
+ * game in its own (`theme` in src/games/index.ts). Set before the browser paints, so a
+ * game's page never flashes the carnival first.
+ */
+function useTheme(path: string) {
+  // Old Waddles links (/floes…, /waddle…) are Waddles too, before they forward.
+  const { name, color } = themeFor(path.replace(/^\/(floes|waddle)(?=\/|$)/, '/waddles'));
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = name;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
+  }, [name, color]);
 }
 
 function Page({ path: asked }: { path: string }) {
