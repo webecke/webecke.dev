@@ -257,11 +257,34 @@ describe('boards', () => {
     await solve(ann, 'level:3', 30); // going back doesn't lower it
     const { body } = await api(cat, '/api/waddle/boards/furthest');
     expect(body.entries).toEqual([
-      { userId: ben.id, value: 9, rank: 1 },
-      { userId: ann.id, value: 5, rank: 2 },
-      { userId: cat.id, value: 5, rank: 3 },
+      { userId: ben.id, value: 9, rank: 1, lives: 3 },
+      { userId: ann.id, value: 5, rank: 2, lives: 3 },
+      { userId: cat.id, value: 5, rank: 3, lives: 3 },
     ]);
-    expect(body.me).toEqual({ userId: cat.id, value: 5, rank: 3 });
+    expect(body.me).toEqual({ userId: cat.id, value: 5, rank: 3, lives: 3 });
+  });
+
+  it('shows the lives left on the solve that reached each person’s furthest level', async () => {
+    const { api, solve, raw } = setup();
+    // Ann reached level 4 with one life left; her later super penguin solve of it doesn't change that.
+    await solve(ann, 'level:3', 30, { lives: 3 });
+    await solve(ann, 'level:4', 30, { lives: 1 });
+    await solve(ann, 'level:4', 20, { lives: 3, superPenguin: true });
+    // Ben reached level 6 in Relaxed: no lives.
+    await solve(ben, 'level:6', 30, { mode: 'relaxed', lives: 0 });
+    // Cat's level 2 came from another phone (progress only), and Dan's from before lives were kept.
+    await api(cat, '/api/waddle/progress', { solved: 2 });
+    const dan = person('dan');
+    await solve(dan, 'level:1', 30);
+    raw.prepare('update waddle_times set lives = null where user_id = ?').run(dan.id);
+    const { body } = await api(ann, '/api/waddle/boards/furthest');
+    expect(body.entries).toEqual([
+      { userId: ben.id, value: 6, rank: 1 },
+      { userId: ann.id, value: 4, rank: 2, lives: 1 },
+      { userId: cat.id, value: 2, rank: 3 },
+      { userId: dan.id, value: 1, rank: 4 },
+    ]);
+    expect(body.me).toEqual({ userId: ann.id, value: 4, rank: 2, lives: 1 });
   });
 
   it('shows every run, or only runs without super penguin', async () => {

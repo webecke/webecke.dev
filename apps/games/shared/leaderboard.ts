@@ -82,7 +82,10 @@ export interface BoardEntry {
   rank: number;
   /** On a time board: this time was set with super penguin. */
   superPenguin?: boolean;
-  /** On a time board: lives left when it was set (unknown for times from before this was kept). */
+  /**
+   * Lives left: on a time board, when that time was set; on "furthest", on the solve that
+   * reached that level. Missing for Relaxed solves and ones from before lives were kept.
+   */
   lives?: number;
 }
 
