@@ -15,9 +15,10 @@
  */
 import { Avatar, Button, ButtonLink, cn } from '@webecke/ui';
 import { Check, Crosshair, Crown, DoorOpen, Eye, Gavel, Ghost, Landmark, LoaderCircle, Maximize, Minimize, Moon, Skull, Trophy, Vote, WifiOff, X } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useMemo, type CSSProperties, type ReactNode } from 'react';
 import type { ClientMessage, DeathCause, GameView, NewsItem, PlayerView } from '../../../shared/mafia/online';
 import { setupProblem } from '../../../shared/mafia/roles';
+import { useFullscreen, useTvScreen } from '../../tv';
 import { useLiveSocket } from '../../useLiveSocket';
 import { RoleBadge, Scene, TeamBadge, type SceneTime } from './art';
 import { SetupSummary } from './Lobby';
@@ -454,54 +455,4 @@ function Graveyard({ g }: { g: GameView }) {
       </ul>
     </Panel>
   );
-}
-
-// ---------- The screen ----------
-
-/** Grows the page with the screen (styles.css, `data-tv`) and keeps the screen awake. */
-function useTvScreen() {
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    root.dataset.tv = '';
-    return () => {
-      delete root.dataset.tv;
-    };
-  }, []);
-  useEffect(() => {
-    if (!('wakeLock' in navigator)) return;
-    let lock: WakeLockSentinel | null = null;
-    let stopped = false;
-    const grab = () => {
-      if (stopped || document.visibilityState !== 'visible') return;
-      navigator.wakeLock.request('screen').then(
-        (l) => {
-          if (stopped) void l.release();
-          else lock = l;
-        },
-        () => {},
-      );
-    };
-    // The browser lets go when the page is hidden; take it again when it's back.
-    grab();
-    document.addEventListener('visibilitychange', grab);
-    return () => {
-      stopped = true;
-      document.removeEventListener('visibilitychange', grab);
-      void lock?.release();
-    };
-  }, []);
-}
-
-function useFullscreen() {
-  const [on, setOn] = useState(() => !!document.fullscreenElement);
-  useEffect(() => {
-    const update = () => setOn(!!document.fullscreenElement);
-    document.addEventListener('fullscreenchange', update);
-    return () => document.removeEventListener('fullscreenchange', update);
-  }, []);
-  const toggle = () => {
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-    else void document.documentElement.requestFullscreen().catch(() => {});
-  };
-  return { can: !!document.fullscreenEnabled, on, toggle };
 }

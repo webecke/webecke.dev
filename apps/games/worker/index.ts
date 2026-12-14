@@ -20,6 +20,8 @@ export { TackGame } from './tack/object';
 export { MafiaGame } from './mafia/object';
 // Table games' tables (Rune Duel and the rest), one Durable Object each.
 export { TableGame } from './table/object';
+// Goat Royale's rooms, one Durable Object each.
+export { RoyaleRoom } from './royale/object';
 
 /**
  * Where pages may load things from. Widen it when the app needs another source (and

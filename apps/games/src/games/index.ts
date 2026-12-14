@@ -12,6 +12,7 @@ import { MafiaIcon } from './mafia/MafiaIcon';
 import { OrbitIcon } from './orbit/OrbitIcon';
 import { HeistIcon } from './heist/art';
 import { CrownsIcon } from './crowns/art';
+import { RoyaleIcon } from './royale/art';
 import { SkyfleetIcon } from './skyfleet/SkyfleetIcon';
 import { TidepoolIcon } from './tidepool/TidepoolIcon';
 import { ParryIcon } from './parry/ParryIcon';
@@ -196,6 +197,14 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: CrownsIcon,
     players: { min: 1, max: 4 },
     theme: { name: 'heraldry', color: '#5a1530' },
+  },
+  royale: {
+    slug: 'royale',
+    name: 'Goat Royale',
+    tagline: 'A live brawl on a floating island: the TV shows it, your phones are the controllers.',
+    Icon: RoyaleIcon,
+    players: { min: 1, max: 4 },
+    theme: { name: 'skyland', color: '#2f80c9' },
   },
 };
 

@@ -1,5 +1,6 @@
 import type { WebeckeEnv } from '@webecke/sdk/worker';
 import type { MafiaGame } from './mafia/object';
+import type { RoyaleRoom } from './royale/object';
 import type { TableGame } from './table/object';
 import type { TackGame } from './tack/object';
 
@@ -12,6 +13,8 @@ export interface Env extends WebeckeEnv {
   MAFIA_GAMES: DurableObjectNamespace<MafiaGame>;
   /** Table games' tables (Rune Duel and the rest): one Durable Object per table, named by its join code (worker/table/object.ts). */
   TABLES: DurableObjectNamespace<TableGame>;
+  /** Goat Royale's rooms: one Durable Object per room, named by its join code (worker/royale/object.ts). */
+  ROYALE_ROOMS: DurableObjectNamespace<RoyaleRoom>;
   /** The built page (dist/). */
   ASSETS: Fetcher;
 }
