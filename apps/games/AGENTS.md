@@ -9,6 +9,13 @@ for phones, with no ads. It's public (`"access": "public"` in `app.json`): anyon
 play without signing in. People who are signed in see their picture and Sign out in the
 header; the app never builds a login.
 
+The games come in four **families** (`shared/games.ts`): **puzzle** (Waddles, Birdle),
+**arcade** (Dungeon Dash, Parry, Spell Slinger, Tiles), **turn based** (Chess, Tack) and
+**party** (Mafia). Each game has its own API at `/api/<id>/`, and what games have in
+common is shared: the arcade games share one handler and table, and every game with
+leaderboards uses the same board code (`shared/boards.ts`, `worker/boards.ts`,
+`src/components/Leaderboard.tsx`).
+
 The first game is **Waddles**, a logic puzzle: put one penguin in every row, column and
 color of ice (a **floe**), with no two penguins touching. It was called Floes at first;
 see "The old name" below. Boards come from a seed (`level:12`,
@@ -167,7 +174,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/App.tsx` | The pages: which path shows what |
 | `src/router.tsx` | A tiny router: `usePath()`, `navigate()`, `Link` |
 | `src/Hub.tsx` | The front page: the list of games |
-| `src/games/index.ts` | Every game in the app; add new ones here |
+| `src/games/index.ts` | Every game as the page shows it (name, tagline, icon, theme), keyed by its id, so TypeScript checks none is missing; `GAMES` is them in the front page's order |
 | `src/games/birdle/` | Birdle's pages, the egg board and keyboard (`Nest.tsx`), the bird art and icon, stats, and what it saves on the phone. Its play page loads lazily, so the word lists only download when someone plays |
 | `src/games/tack/` | Tack's pages (`TackPages.tsx` lists them; they load lazily): the front page (`Home.tsx`), the new-game steps (`NewGame.tsx`), a game on this phone (`LocalPlay.tsx`), an online game (`OnlinePlay.tsx`) and records. Also the board (`Board.tsx`, with the phone zoom), the chalk drawing kit (`chalk.tsx`), the computers' names and faces (`computers.tsx`), the computer's Web Worker and hook, its live connection to an online game (`useGameSocket.ts`), and what it keeps on the phone |
 | `src/games/mafia/` | Mafia's pages (`MafiaPages.tsx`; they load lazily): the front page, the game (`MafiaGame.tsx`: the stage, the town, the host's tools), TV mode (`TvGame.tsx`), the lobby and setup (`Lobby.tsx`), each phase (`Play.tsx`), practice against the computer (`Practice.tsx`), the art and skyline (`art.tsx`), its words (`words.ts`: death lines, night questions, the narration), sound and voice (`sound.ts`) |
@@ -179,21 +186,23 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/components/Leaderboard.tsx` | What every game's leaderboards are made of: the page header and tabs, the sign-in prompt, the short board beside a game (`LeaderboardSection`) and the list (`BoardList`: the top, then you below a dashed line). Each game says what a row shows and how to load its board |
 | `src/games/arcade/` | What the arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles) share: the page frame, hearts, boon pick, end of a run and keys (`Arcade.tsx`), their leaderboards (`Leaderboard.tsx`), and what they keep on the phone |
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
-| `worker/index.ts` | The Worker: `/api/chess/*` to `worker/chess.ts`, `/api/tack/*` to `worker/tack/api.ts`, `/api/birdle/*` to `worker/birdle.ts`, `/api/arcade/*` to `worker/arcade.ts`, `/api/mafia/*` to `worker/mafia/api.ts`, other `/api/*` to `worker/api.ts`, the page for the rest, with security headers. It also exports Tack's and Mafia's Durable Object classes |
+| `worker/index.ts` | The Worker: `/api/<game>/*` to that game's API (`worker/games.ts`), the page for the rest, with security headers. It also exports Tack's and Mafia's Durable Object classes |
+| `worker/games.ts` | Every game's API by id (`GAME_APIS`; it has to have every game), the old addresses that still answer (`/api/floes/`, `/api/arcade/`), and `routeApi`, which sends each request to its game or answers 404 |
 | `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, forfeits included, and records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `room.ts` (one game's rules: join, move, resign, rematch, cancel) |
 | `worker/mafia/` | Mafia online: `api.ts` (start a game, check a code, a game's WebSocket (`?tv=1` connects as a watcher), your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (sockets, saving, the alarm, writing the code's row and records) |
 | `worker/boards.ts` | Reading any game's leaderboard: each game ranks with its own query (`Ranking`), and `readBoard` and `rankOf` run it for the top and for one person |
 | `worker/http.ts` | The JSON answers every API sends (`json`, `fail`, `bad`) |
-| `worker/arcade.ts` | The arcade games' leader-bird API under `/api/arcade/`: `POST scores` and `GET boards/<game>/<daily:day or best>` |
+| `worker/arcade.ts` | The arcade games' leaderboard API, one handler for all four, each at its own address: `POST /api/<game>/scores` and `GET /api/<game>/boards/<daily:day or best>`. `handleOldArcade` answers the old `/api/arcade/` addresses |
 | `worker/birdle.ts` | Birdle's leader-bird API under `/api/birdle/`: `POST results` (checks the guesses) and `GET boards/<daily:day or wins>` |
 | `worker/chess.ts` | Chess's API under `/api/chess/`: the lobby, a game, and start, join, move, resign and cancel |
-| `worker/api.ts` | Waddles' leaderboard API under `/api/waddle/` (`?without=super` leaves out super penguin runs) |
+| `worker/waddle.ts` | Waddles' leaderboard API under `/api/waddle/` (`?without=super` leaves out super penguin runs) |
 | `shared/waddle.ts` | Waddles' rules, solver, puzzle maker, hints, lives and super penguin (no React) |
 | `shared/birdle.ts` | Birdle's rules: clues for a guess (doubled letters included), the day's word, sharing (no React, no word lists) |
 | `shared/birdle-words.ts` | Birdle's words: `ANSWERS` in daily order, and every word it accepts as a guess |
 | `shared/tack/` | Tack's rules for both games (`rules.ts`), the computer player (`ai.ts`), and what the page and the Worker send each other online (`online.ts`). No React |
 | `shared/mafia/` | Mafia's roles, setups and settings (`roles.ts`), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`room.ts`, run by the Durable Object and by practice games), and the computer players (`practice.ts`). No React |
 | `shared/chess.ts` | Chess's types and limits, for the page and the Worker |
+| `shared/games.ts` | Every game's id (its code and API name: `/api/<id>/`) and family, in the front page's order. Adding a game starts here |
 | `shared/boards.ts` | What every game's leaderboards share, page and Worker: today, a real day, how long a day stays open, when a run was played, a board's shape, the rows a page shows, and `clock` |
 | `shared/waddle-board.ts` | Waddles' boards: what's a valid round and time, and what counts |
 | `shared/birdle-board.ts` | Birdle's boards: what the page sends and gets back |
@@ -328,7 +337,8 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
     see those, so they kept that name.
   - `/floes…` and `/waddle…` pages forward to `/waddles…` (`src/App.tsx`), for old links
     and home-screen shortcuts, and `/api/floes/…` answers like `/api/waddle/…` for pages
-    loaded before the first rename.
+    loaded before the first rename. In the same way, `/api/arcade/…` (where the arcade
+    games' scores and boards were at first) still answers like `/api/<game>/…`.
   - `storage.ts` moves anything saved under `games:floes:v1:` to `games:waddle:v1:` the
     first time a page reads or writes, merging progress if both are there.
   - Migrations `0001` and `0002` still say `floes_`; `0003` renamed the tables.
@@ -397,12 +407,16 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 
 ## Adding a game
 
-1. Make `src/games/<slug>/` with its pages, and its rules in `shared/<slug>.ts` with
+1. Give it an id and a family in `shared/games.ts` (where it goes there is where it shows
+   on the front page).
+2. Make `src/games/<slug>/` with its pages, and its rules in `shared/<slug>.ts` with
    tests in `tests/`.
-2. Add it to `GAMES` in `src/games/index.ts` (name, one-line tagline, a small icon, and
+3. Add it to `PAGES` in `src/games/index.ts` (name, one-line tagline, a small icon, and
    its own `theme` when it gets one; until then it wears the carnival. See "Look and feel").
-3. Add its paths in `Page` in `src/App.tsx`, under `/<slug>`.
-4. Check it at 375px and at about 1280px wide, light and dark, before calling it done.
+4. Give it an API in `worker/games.ts`, answering under `/api/<id>/`. An arcade game uses
+   the shared one (and needs a migration: `arcade_scores` only takes the games it names).
+5. Add its paths in `Page` in `src/App.tsx`, under `/<slug>`.
+6. Check it at 375px and at about 1280px wide, light and dark, before calling it done.
 
 ## Don't
 

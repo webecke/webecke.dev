@@ -21,7 +21,7 @@ import { bad, fail, json } from './http';
 
 const isInt = (v: unknown, min: number, max: number): v is number => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 
-export async function handleApi(request: Request, env: Env, user: WebeckeUser | null, now = new Date()): Promise<Response> {
+export async function handleWaddle(request: Request, env: Env, user: WebeckeUser | null, now = new Date()): Promise<Response> {
   const url = new URL(request.url);
   const { searchParams } = url;
   // The game was Floes: a page loaded before the rename still calls /api/floes/.

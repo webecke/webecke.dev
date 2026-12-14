@@ -1,7 +1,7 @@
 // Waddles' leaderboard API, against a real SQLite database with migrations/ applied.
 import type { WebeckeUser } from '@webecke/sdk';
 import { describe, expect, it } from 'vitest';
-import { handleApi } from '../worker/api';
+import { handleWaddle } from '../worker/waddle';
 import type { Env } from '../worker/env';
 import worker from '../worker/index';
 import { testDb } from './d1';
@@ -18,7 +18,7 @@ function setup() {
   const api = async (user: WebeckeUser | null, path: string, body?: unknown) => {
     const now = new Date(NOW.getTime() + 1000 * tick++);
     const init: RequestInit = body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
-    const res = await handleApi(new Request(`https://games.webecke.dev${path}`, init), env, user, now);
+    const res = await handleWaddle(new Request(`https://games.webecke.dev${path}`, init), env, user, now);
     return { status: res.status, body: (await res.json()) as Record<string, any> };
   };
   const solve = (user: WebeckeUser, round: string, seconds: number, extra: Record<string, unknown> = {}) =>

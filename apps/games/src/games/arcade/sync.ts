@@ -10,5 +10,5 @@ import { markRunSent, unsentRuns } from './storage';
 
 /** Sends every run of `game` waiting on this phone (see sendWaiting). Returns how many went. */
 export function sendRuns(game: ArcadeGame): Promise<number> {
-  return sendWaiting(unsentRuns(game), (report) => api('/api/arcade/scores', { method: 'POST', body: JSON.stringify(report) }), markRunSent);
+  return sendWaiting(unsentRuns(game), (report) => api(`/api/${game}/scores`, { method: 'POST', body: JSON.stringify(report) }), markRunSent);
 }

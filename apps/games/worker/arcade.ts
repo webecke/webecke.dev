@@ -1,9 +1,13 @@
 /**
- * The arcade games' leaderboards, under /api/arcade/. Signed-in people only: rows are
+ * The arcade games' leaderboards: one handler for all four, each at its own address,
+ * /api/<game>/ (dash, parry, slinger, tiles). Signed-in people only: rows are
  * keyed by user.id and hold no names (the page looks them up with usePeople()).
  *
- *   POST /api/arcade/scores                  a finished run: { game, day, score, reached, seconds, playedAt? }
- *   GET  /api/arcade/boards/<game>/<board>   "daily:<day>" or "best": the top, and where you are
+ *   POST /api/<game>/scores           a finished run: { day, score, reached, seconds, playedAt? }
+ *   GET  /api/<game>/boards/<board>   "daily:<day>" or "best": the top, and where you are
+ *
+ * They were all under /api/arcade/ at first (the game in the body, or after boards/);
+ * handleOldArcade still answers there, for pages loaded before they moved.
  *
  * The server keeps each person's best run of each game per day; a worse run that day
  * changes nothing. Runs are scored on the phone, so the server can only turn away numbers
@@ -11,21 +15,22 @@
  * before to the day after, as Waddles' and Birdle's do.
  */
 import type { WebeckeUser } from '@webecke/sdk';
-import { isArcadeGame, parseArcadeBoard, plausible, type ArcadeEntry, type ArcadeResult } from '../shared/arcade';
+import { isArcadeGame, parseArcadeBoard, plausible, type ArcadeEntry, type ArcadeGame, type ArcadeResult } from '../shared/arcade';
 import { dailyIsOpen, isDay, playedAtFrom } from '../shared/boards';
 import { rankOf, readBoard, type Ranking } from './boards';
 import type { Env } from './env';
 import { bad, fail, json } from './http';
 
-export async function handleArcade(request: Request, env: Env, user: WebeckeUser | null, now = new Date()): Promise<Response> {
+export async function handleArcade(game: ArcadeGame, request: Request, env: Env, user: WebeckeUser | null, now = new Date()): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (!user) return fail('Sign in to see the leader birds.', 401);
 
-  if (pathname === '/api/arcade/scores' && request.method === 'POST') {
+  if (pathname === `/api/${game}/scores` && request.method === 'POST') {
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-    if (!body || !isArcadeGame(body.game)) return bad('Which game was it?');
+    // Pages say which game in the body too: it has to be this one.
+    if (!body || (body.game !== undefined && body.game !== game)) return bad('Which game was it?');
     if (!isDay(body.day)) return bad('Which day was it played?');
-    const { game, day, score, reached, seconds } = body as { game: typeof body.game; day: string; score: number; reached: number; seconds: number };
+    const { day, score, reached, seconds } = body as { day: string; score: number; reached: number; seconds: number };
     if (!plausible(game, score, reached, seconds)) return bad('That run doesn’t look right.');
     if (body.playedAt !== undefined && !(Number.isInteger(body.playedAt) && (body.playedAt as number) > 0)) return bad('When was it played?');
     if (!dailyIsOpen(day, now)) return json({ counted: false, reason: 'closed' } satisfies ArcadeResult);
@@ -49,15 +54,43 @@ export async function handleArcade(request: Request, env: Env, user: WebeckeUser
     return json(out);
   }
 
-  const board = pathname.match(/^\/api\/arcade\/boards\/([^/]+)\/([^/]+)$/);
-  if (board && request.method === 'GET') {
-    const game = board[1]!;
-    const name = decodeURIComponent(board[2]!);
+  const board = pathname.startsWith(`/api/${game}/boards/`) ? pathname.slice(`/api/${game}/boards/`.length) : null;
+  if (board && !board.includes('/') && request.method === 'GET') {
+    const name = decodeURIComponent(board);
     const which = parseArcadeBoard(name);
-    if (!isArcadeGame(game) || !which) return fail('There’s no such board.', 404);
+    if (!which) return fail('There’s no such board.', 404);
     return json(await readBoard(env.DB, name, ranked(game, which), user.id, entry));
   }
 
+  return fail('Not found', 404);
+}
+
+/**
+ * The old addresses, /api/arcade/scores (the game in the body) and
+ * /api/arcade/boards/<game>/<board>: answered as the game's own.
+ */
+export async function handleOldArcade(request: Request, env: Env, user: WebeckeUser | null, now = new Date()): Promise<Response> {
+  const url = new URL(request.url);
+  if (!user) return fail('Sign in to see the leader birds.', 401);
+  const at = (path: string, init: RequestInit = {}) => new Request(new URL(path, url), { method: request.method, headers: request.headers, ...init });
+
+  const board = url.pathname.match(/^\/api\/arcade\/boards\/([^/]+)\/([^/]+)$/);
+  if (board && request.method === 'GET') {
+    const game = board[1];
+    if (!isArcadeGame(game)) return fail('There’s no such board.', 404);
+    return handleArcade(game, at(`/api/${game}/boards/${board[2]}`), env, user, now);
+  }
+  if (url.pathname === '/api/arcade/scores' && request.method === 'POST') {
+    const text = await request.text();
+    let game: unknown;
+    try {
+      game = (JSON.parse(text) as { game?: unknown } | null)?.game;
+    } catch {
+      return bad('Which game was it?');
+    }
+    if (!isArcadeGame(game)) return bad('Which game was it?');
+    return handleArcade(game, at(`/api/${game}/scores`, { body: text }), env, user, now);
+  }
   return fail('Not found', 404);
 }
 

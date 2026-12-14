@@ -46,7 +46,7 @@ function ArcadeBoardList({ game, board, refresh, limit }: { game: ArcadeGame; bo
   return (
     <BoardList<ArcadeEntry>
       board={`${game}:${board}`}
-      load={() => sendRuns(game).then(() => api<ArcadeBoard>(`/api/arcade/boards/${game}/${encodeURIComponent(board)}`))}
+      load={() => sendRuns(game).then(() => api<ArcadeBoard>(`/api/${game}/boards/${encodeURIComponent(board)}`))}
       refresh={refresh}
       limit={limit}
       compact={limit !== undefined}
