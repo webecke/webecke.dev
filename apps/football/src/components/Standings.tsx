@@ -53,7 +53,7 @@ export function ContestStandings({ contest, rows, viewing }: { contest: ContestI
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{who.name}</span>
                   <span className="text-muted-foreground block text-xs">
-                    {r.scored ? `${r.right} of ${r.scored} right · margins off by ${r.off}` : 'Waiting on games'}
+                    {r.scored ? `${r.right} of ${r.scored} right · off by ${r.off}` : 'Waiting on games'}
                   </span>
                 </span>
                 <span className="text-xl font-bold tabular-nums">{r.points}</span>

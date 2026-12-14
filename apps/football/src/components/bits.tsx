@@ -3,9 +3,12 @@ import { cn } from '@webecke/ui';
 import { CircleHelp, Lock } from 'lucide-react';
 import { multOf } from '../../shared/contests';
 import { type PickScore } from '../../shared/scoring';
-import type { Game, Team } from '../../shared/types';
+import type { ContestId, Game, Team } from '../../shared/types';
 import { bowlLogo } from '../bowls';
 import { kickoffText, shortKickoffText } from '../data';
+
+/** Each contest's emoji: a bowl for the Bowl Bowl, a trophy for the CFP, a stadium for the NFL. */
+export const CONTEST_EMOJI: Record<ContestId, string> = { bowls: '🥣', cfp: '🏆', nfl: '🏟️' };
 
 /** A team's logo; the dark-mode version in dark mode, unless `light` (for logos on a white chip). */
 export function TeamLogo({ team, className, light }: { team: Team | null | undefined; className?: string; light?: boolean }) {

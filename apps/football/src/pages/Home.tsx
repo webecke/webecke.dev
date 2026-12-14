@@ -6,13 +6,11 @@ import { useRef } from 'react';
 import { CONTEST_IDS, CONTESTS, roundName, SEASON } from '../../shared/contests';
 import { hasStarted, sideTeam } from '../../shared/scoring';
 import type { ContestId, Game } from '../../shared/types';
-import { BowlLogo, teamColors, TeamLogo } from '../components/bits';
+import { BowlLogo, CONTEST_EMOJI, teamColors, TeamLogo } from '../components/bits';
 import { Rules } from '../components/Rules';
 import { AllAroundStandings, Podium } from '../components/Standings';
 import { dayText, shortKickoffText, useBoard } from '../data';
 import { Link } from '../router';
-
-const EMOJI: Record<ContestId, string> = { bowls: '🥣', cfp: '🏆', nfl: '🏟️' };
 
 /** "in 45 min", "in 5 hr", "in 3 days". */
 function untilText(ms: number): string {
@@ -246,7 +244,7 @@ function ContestCard({ contest }: { contest: ContestId }) {
     <Link href={`/c/${contest}`} className="bg-card shadow-card hover:shadow-lifted group flex flex-col gap-3 rounded-xl border p-4 transition-shadow">
       <div className="flex items-center gap-3">
         <span className="bg-primary/10 flex size-12 shrink-0 items-center justify-center rounded-xl text-2xl" aria-hidden>
-          {EMOJI[contest]}
+          {CONTEST_EMOJI[contest]}
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
