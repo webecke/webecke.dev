@@ -12,7 +12,7 @@
 import { WebeckeObject } from '@webecke/sdk/durable';
 import type { Env } from '../env';
 import { MafiaHost, type Socket } from './host';
-import type { RoomData, Seat } from './room';
+import type { RoomData, Seat } from '../../shared/mafia/room';
 
 /** The signed-in person, as JSON ({ id, name, picture }), from the Worker. Absent for someone not signed in. */
 export const PLAYER_HEADER = 'x-mafia-player';

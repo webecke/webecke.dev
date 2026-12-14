@@ -1,7 +1,8 @@
 /**
- * One Mafia game: its rules as plain functions on the saved game. The Durable Object
- * (object.ts) keeps the data and the WebSockets; host.ts runs these, so tests can drive a
- * whole game without Cloudflare.
+ * One Mafia game: its rules as plain functions on the saved game. Online, the Durable
+ * Object (worker/mafia/object.ts) keeps the data and the WebSockets and host.ts runs
+ * these; practice games (practice.ts) run them on the phone. Tests drive whole games
+ * without Cloudflare.
  *
  * The game goes: lobby (people join, the host sets it up) → roles (everyone reads their
  * card) → night 1 → day 1 → night 2 → … → over. A Hunter who dies gets a phase of their
@@ -11,7 +12,7 @@
  * and returns the changed game or why the change isn't allowed. Nothing here sends: the
  * host works out what each person sees with `view`.
  */
-import type { ChatLine, DeathCause, Finding, GameView, NewsItem, Note, PlayerView, Secrets, StoryLine, YouView } from '../../shared/mafia/online';
+import type { ChatLine, ClientMessage, DeathCause, Finding, GameView, NewsItem, Note, PlayerView, Secrets, StoryLine, YouView } from './online';
 import {
   DEFAULT_SETTINGS,
   ROLES,
@@ -23,7 +24,7 @@ import {
   type Settings,
   type Team,
   type Winner,
-} from '../../shared/mafia/roles';
+} from './roles';
 
 export interface Seat {
   /** The person's account id. Never sent to pages. */
@@ -694,6 +695,42 @@ export function cancel(d: RoomData, who: Seat | null, ctx: Ctx): Change {
   if (!isHost(d, who)) return { error: 'Only the host can end the game.' };
   if (d.phase === 'over' || d.phase === 'cancelled') return { data: d };
   return changed(d, ctx, { phase: 'cancelled', deadline: null, closing: false, hunter: null });
+}
+
+/** One message from a player's page, applied to the game. */
+export function applyMessage(d: RoomData, who: Seat | null, msg: ClientMessage, ctx: Ctx): Change {
+  switch (msg.t) {
+    case 'join':
+      return join(d, who, ctx);
+    case 'leave':
+      return leave(d, who, ctx);
+    case 'kick':
+      return kick(d, who, msg.key, ctx);
+    case 'settings':
+      return setSettings(d, who, msg.settings, ctx);
+    case 'start':
+      return start(d, who, ctx);
+    case 'ready':
+      return ready(d, who, ctx);
+    case 'act':
+      return act(d, who, msg.target, ctx);
+    case 'chat':
+      return chat(d, who, msg.text, ctx);
+    case 'vote':
+      return vote(d, who, msg.target, ctx);
+    case 'reveal':
+      return reveal(d, who, ctx);
+    case 'shoot':
+      return shoot(d, who, msg.target, ctx);
+    case 'advance':
+      return advance(d, who, ctx);
+    case 'remove':
+      return remove(d, who, msg.key, ctx);
+    case 'again':
+      return again(d, who, ctx);
+    case 'cancel':
+      return cancel(d, who, ctx);
+  }
 }
 
 // ---------- What each person sees ----------

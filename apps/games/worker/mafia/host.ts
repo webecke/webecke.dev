@@ -10,29 +10,14 @@
  */
 import { CODE_REUSE_MS, parseClientMessage, type ServerMessage } from '../../shared/mafia/online';
 import {
-  act,
-  advance,
-  again,
-  cancel,
-  chat,
+  applyMessage,
   createRoom,
-  join,
-  kick,
-  leave,
-  ready,
-  remove,
-  reveal,
-  setSettings,
-  shoot,
-  start,
   timeout,
   view,
-  vote,
-  type Change,
   type Ctx,
   type RoomData,
   type Seat,
-} from './room';
+} from '../../shared/mafia/room';
 
 /** A connected page: who it is (null for someone not signed in) and how to reach it. */
 export interface Socket {
@@ -94,55 +79,7 @@ export class MafiaHost {
     const msg = parseClientMessage(typeof raw === 'string' ? raw : null);
     if (!msg) return send(socket, { t: 'error', message: 'That message didn’t make sense.' });
     const ctx = this.ctx();
-    const who = socket.user;
-    let change: Change;
-    switch (msg.t) {
-      case 'join':
-        change = join(d, who, ctx);
-        break;
-      case 'leave':
-        change = leave(d, who, ctx);
-        break;
-      case 'kick':
-        change = kick(d, who, msg.key, ctx);
-        break;
-      case 'settings':
-        change = setSettings(d, who, msg.settings, ctx);
-        break;
-      case 'start':
-        change = start(d, who, ctx);
-        break;
-      case 'ready':
-        change = ready(d, who, ctx);
-        break;
-      case 'act':
-        change = act(d, who, msg.target, ctx);
-        break;
-      case 'chat':
-        change = chat(d, who, msg.text, ctx);
-        break;
-      case 'vote':
-        change = vote(d, who, msg.target, ctx);
-        break;
-      case 'reveal':
-        change = reveal(d, who, ctx);
-        break;
-      case 'shoot':
-        change = shoot(d, who, msg.target, ctx);
-        break;
-      case 'advance':
-        change = advance(d, who, ctx);
-        break;
-      case 'remove':
-        change = remove(d, who, msg.key, ctx);
-        break;
-      case 'again':
-        change = again(d, who, ctx);
-        break;
-      case 'cancel':
-        change = cancel(d, who, ctx);
-        break;
-    }
+    const change = applyMessage(d, socket.user, msg, ctx);
     if ('error' in change) {
       send(socket, { t: 'error', message: change.error });
       this.sendTo(socket, d);

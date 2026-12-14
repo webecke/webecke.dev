@@ -8,7 +8,7 @@
 import { useUser } from '@webecke/sdk/react';
 import { Alert, Button, ButtonLink, Dialog, Label, NativeSelect } from '@webecke/ui';
 import { Check, Eye, FastForward, LoaderCircle, LogOut, Square, UserX, WifiOff, X } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ClientMessage, GameView, PlayerView } from '../../../shared/mafia/online';
 import { useLiveSocket } from '../../useLiveSocket';
 import { Scene, type SceneTime } from './art';
@@ -28,8 +28,6 @@ export function MafiaGame({ code }: { code: string }) {
   const byKey = useMemo(() => new Map((g?.players ?? []).map((p) => [p.key, p])), [g]);
   const who = useCallback((key: string) => byKey.get(key), [byKey]);
 
-  useAtmosphere(g?.phase);
-  useAnnouncer(g, who);
   useEffect(() => {
     if (g?.you && g.phase !== 'over' && g.phase !== 'cancelled') saveLastGame(code);
     if (g?.phase === 'cancelled') forgetLastGame(code);
@@ -51,40 +49,82 @@ export function MafiaGame({ code }: { code: string }) {
       </MafiaPage>
     );
 
-  const props: PlayProps = { g, send: sock.send, connected: sock.connected, who, stamp };
   return (
-    <MafiaPage
+    <GameScreen
+      g={g}
+      send={sock.send}
+      connected={sock.connected}
+      who={who}
+      stamp={stamp}
       title={
         <span className="flex items-baseline gap-2">
           Mafia <span className="font-heading text-(--gold) tracking-[0.2em]">{g.code}</span>
         </span>
       }
       action={
-        <span className="flex items-center">
-          {g.watching > 0 && (
-            <span className="text-muted-foreground mr-1 flex items-center gap-1 text-sm" aria-label={`${g.watching} watching`}>
-              <Eye className="size-4" /> {g.watching}
-            </span>
+        g.watching > 0 && (
+          <span className="text-muted-foreground mr-1 flex items-center gap-1 text-sm" aria-label={`${g.watching} watching`}>
+            <Eye className="size-4" /> {g.watching}
+          </span>
+        )
+      }
+      notice={
+        <>
+          {!sock.connected && (
+            <p className="text-muted-foreground flex items-center gap-2 text-sm">
+              <WifiOff className="size-4" /> Reconnecting…
+            </p>
           )}
+          {sock.error && <Alert variant="destructive">{sock.error}</Alert>}
+        </>
+      }
+      aside={
+        <>
+          {g.host && <HostTools g={g} send={sock.send} connected={sock.connected} />}
+          {g.you?.alive && g.phase !== 'lobby' && g.phase !== 'over' && g.phase !== 'cancelled' && <LeaveButton send={sock.send} connected={sock.connected} />}
+        </>
+      }
+    />
+  );
+}
+
+/**
+ * A game on screen, online or practice (Practice.tsx): the stage, your part, and the town
+ * beside it on a desktop. `aside` goes under the town.
+ */
+export function GameScreen({
+  title,
+  action,
+  notice,
+  aside,
+  back,
+  backLabel,
+  ...props
+}: PlayProps & { title: ReactNode; action?: ReactNode; notice?: ReactNode; aside?: ReactNode; back?: string; backLabel?: string }) {
+  const { g } = props;
+  useAtmosphere(g.phase);
+  useAnnouncer(g, props.who);
+  return (
+    <MafiaPage
+      title={title}
+      back={back}
+      backLabel={backLabel}
+      action={
+        <span className="flex items-center">
+          {action}
           <SoundSwitches />
         </span>
       }
     >
-      <Stage g={g} stamp={stamp} />
-      {!sock.connected && (
-        <p className="text-muted-foreground flex items-center gap-2 text-sm">
-          <WifiOff className="size-4" /> Reconnecting…
-        </p>
-      )}
-      {sock.error && <Alert variant="destructive">{sock.error}</Alert>}
+      <Stage g={g} stamp={props.stamp} />
+      {notice}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="flex min-w-0 flex-col gap-4">
           <Main {...props} />
         </div>
         <aside className="flex flex-col gap-4">
-          <Town g={g} send={sock.send} connected={sock.connected} />
-          {g.host && <HostTools g={g} send={sock.send} connected={sock.connected} />}
-          {g.you?.alive && g.phase !== 'lobby' && g.phase !== 'over' && g.phase !== 'cancelled' && <LeaveButton send={sock.send} connected={sock.connected} />}
+          <Town g={g} send={props.send} connected={props.connected} />
+          {aside}
         </aside>
       </div>
     </MafiaPage>
@@ -324,7 +364,7 @@ function LeaveButton({ send, connected }: { send: (m: ClientMessage) => void; co
 }
 
 /** Day breaks over the whole page during the day (styles.css, `data-phase`). */
-function useAtmosphere(phase: GameView['phase'] | undefined) {
+function useAtmosphere(phase: GameView['phase']) {
   useLayoutEffect(() => {
     const root = document.documentElement;
     if (phase === 'day') root.dataset.phase = 'day';
@@ -340,10 +380,9 @@ function useAtmosphere(phase: GameView['phase'] | undefined) {
  * death) and, if the narrator is on, is read aloud. Not on the first load, so reopening
  * the page doesn't replay the night.
  */
-function useAnnouncer(g: GameView | null, who: (key: string) => PlayerView | undefined) {
+function useAnnouncer(g: GameView, who: (key: string) => PlayerView | undefined) {
   const seen = useRef<number | null>(null);
   useEffect(() => {
-    if (!g) return;
     if (seen.current === null || g.newsId === seen.current) {
       seen.current = g.newsId;
       return;
