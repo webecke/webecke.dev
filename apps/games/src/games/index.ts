@@ -10,6 +10,7 @@ import { ChessIcon } from './chess/ChessIcon';
 import { DashIcon } from './dash/Sprites';
 import { MafiaIcon } from './mafia/MafiaIcon';
 import { OrbitIcon } from './orbit/OrbitIcon';
+import { HeistIcon } from './heist/art';
 import { SkyfleetIcon } from './skyfleet/SkyfleetIcon';
 import { TidepoolIcon } from './tidepool/TidepoolIcon';
 import { ParryIcon } from './parry/ParryIcon';
@@ -178,6 +179,14 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: SkyfleetIcon,
     players: { min: 1, max: 2 },
     theme: { name: 'aether', color: '#2c3f73' },
+  },
+  heist: {
+    slug: 'heist',
+    name: 'Heist Night',
+    tagline: 'A crew of thieves, each seeing a different part of the plan. Crack the vault together.',
+    Icon: HeistIcon,
+    players: { min: 1, max: 4 },
+    theme: { name: 'gallery', color: '#1b1714' },
   },
 };
 

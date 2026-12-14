@@ -1323,3 +1323,49 @@ body {
   .sky-craft { transition: none; }
   .sky-trail, .sky-boom { animation: none; }
 }
+
+/*
+ * Heist Night's gallery: a museum after closing. Ink and torch-yellow on pale marble by
+ * day; by night, a dark hall with the same torchlight.
+ */
+:root[data-theme='gallery'] {
+  --brand: #2b2622;
+  --brand-accent: #ffd43b;
+  --brand-accent-foreground: #2a2000;
+  --background: #f3f0ea;
+  --card: #fdfcf9;
+  --muted: #e8e3d9;
+  --muted-foreground: #5c554c;
+  --border: #ddd6c9;
+  --input: #c4baa8;
+  --highlight: #fff3bf;
+  --highlight-foreground: #4a3b00;
+  --header: #1b1714;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='gallery'] {
+    --background: #121010;
+    --card: #1c1917;
+    --muted: #26221f;
+    --muted-foreground: #b5aca1;
+    --border: #332d29;
+    --input: #4a423c;
+    --primary: var(--brand-accent);
+    --primary-foreground: #2a2000;
+    --ring: var(--brand-accent);
+    --highlight: #3b3110;
+    --highlight-foreground: #ffe9a3;
+  }
+}
+:root[data-theme='gallery'] body {
+  background-image: radial-gradient(40% 30% at 90% 0%, rgb(255 212 59 / 0.12), transparent 70%);
+}
+.heist-token { transition: transform 450ms ease-in-out; }
+.heist-cell:focus { outline: none; }
+.heist-cell:focus-visible { stroke: var(--ring); stroke-width: 4px; }
+.heist-siren { animation: heist-siren 0.5s ease-in-out 3; }
+@keyframes heist-siren { 50% { transform: scale(1.3) rotate(-10deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .heist-token { transition: none; }
+  .heist-siren { animation: none; }
+}
