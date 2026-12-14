@@ -23,7 +23,7 @@ export function App() {
   return (
     <BoardProvider>
       <div className="flex min-h-svh flex-col">
-        <Header appName={appJson.name} wide={path === '/'} />
+        <Header appName={appJson.name} wide={path === '/' || path.startsWith('/c/')} />
         <main className="flex flex-1 flex-col">
           <Page />
         </main>
