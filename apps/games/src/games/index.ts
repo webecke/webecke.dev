@@ -158,6 +158,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Orbit Artillery',
     tagline: 'Aim in secret, fire together, and bend your shots round the planets. 2 to 4 gunners.',
     Icon: OrbitIcon,
+    players: { min: 1, max: 4 },
     theme: { name: 'cosmos', color: '#0b1030' },
   },
 };
