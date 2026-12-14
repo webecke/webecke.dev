@@ -246,18 +246,18 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
   ],
   chess: [
     {
-      title: 'Start a game',
-      text: 'Pick a side and a clock (or none). Signing in is needed to play.',
+      title: 'Pick how to play',
+      text: 'The computer, a friend on this phone, or anyone online. Online, the host picks a side and a clock (or none).',
       art: 'chess-1',
     },
     {
-      title: 'Share the link',
-      text: 'Send the game’s link to a friend. Whoever opens it first takes the other side.',
+      title: 'Send the code',
+      text: 'Online, send your table’s code or link. Whoever joins takes the other side, and anyone can watch.',
       art: 'chess-2',
     },
     {
       title: 'Take turns',
-      text: 'Tap a piece, then where it goes. Checkmate wins, and anyone with the link can watch.',
+      text: 'Tap a piece, then where it goes. Checkmate wins; the sides swap for the next game.',
       art: 'chess-3',
     },
   ],
