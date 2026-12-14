@@ -35,6 +35,7 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   orbit: (request, env, user) => handleTable('orbit', request, env, user),
   tidepool: (request, env, user) => handleTable('tidepool', request, env, user),
   skyfleet: (request, env, user) => handleTable('skyfleet', request, env, user),
+  heist: (request, env, user) => handleTable('heist', request, env, user),
 };
 
 /** A request for /api/…: to its game's API, or 404 if there's no such game. */

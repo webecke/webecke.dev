@@ -11,7 +11,7 @@ header; the app never builds a login.
 
 The games come in five **families** (`shared/games.ts`): **puzzle** (Waddles, Birdle),
 **arcade** (Dungeon Dash, Parry, Spell Slinger, Tiles, Spellweave), **turn based** (Chess, Tack),
-**party** (Mafia) and **versus** (Rune Duel, Orbit Artillery, Tidepool and Skyfleet, table games, below; Goat Sumo). Each game has its own API at `/api/<id>/`, and what games have in
+**party** (Mafia) and **versus** (Rune Duel, Orbit Artillery, Tidepool, Skyfleet and Heist Night, table games, below; Goat Sumo). Each game has its own API at `/api/<id>/`, and what games have in
 common is shared: the arcade games share one handler and table, and every game with
 leaderboards uses the same board code (`shared/boards.ts`, `worker/boards.ts`,
 `src/components/Leaderboard.tsx`).
@@ -225,6 +225,20 @@ computer captains play from that same view, never the whole state (a test checks
 The rules are `shared/skyfleet.ts`; the map is `src/games/skyfleet/SkyMap.tsx`, drawn
 with your own fleet at the bottom.
 
+**Heist Night** (`/heist`) is co-op: 2 to 4 thieves (computer crewmates can fill seats)
+crack a museum vault and get the gem out of the door, winning or losing together (all
+first or all last in the records). Four roles are dealt round the crew, some holding two:
+the Lookout sees the guards and where they'll look next, the Hacker sees cameras and
+loops one by ending a round next to it, the Safecracker knows the vault and cracks it in
+2 rounds (then carries the gem), the Fixer sees pressure plates and disarms one from
+next door. Everyone sees the walls, the crew, and a guard within 2 rooms. Each thief can
+drop one ping a round (danger or go) for the crew to see. Everyone picks a step in
+secret; then the crew moves, plates go off, roles do their thing, guards step, and being
+seen raises the alarm (once a round; each plate once more). The alarm full (5) or dawn
+(round 30) loses; giving up calls it off for everyone. The rules and the crewmates (who
+plan from their own view and the pings, like a person) are `shared/heist.ts`; the board
+is `src/games/heist/Museum.tsx`.
+
 **Goat Sumo** (`/sumo`) is two goats in a shrinking ring, live on one phone laid flat
 between two players (`/sumo/play/friend`: the bottom half of the screen is Red's button,
 the top half, upside down, Blue's; A and L on a keyboard), or one player against the
@@ -279,6 +293,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/orbit/` | Orbit Artillery's pages (`OrbitPages.tsx`; they load lazily), the field (`Field.tsx`) and icon |
 | `src/games/tidepool/` | Tidepool's pages (`TidepoolPages.tsx`; they load lazily), the pool (`Pool.tsx`) and icon |
 | `src/games/skyfleet/` | Skyfleet's pages (`SkyfleetPages.tsx`; they load lazily), the sky map (`SkyMap.tsx`) and icon |
+| `src/games/heist/` | Heist Night's pages (`HeistPages.tsx`; they load lazily), the museum map (`Museum.tsx`), and the icon and role pictures (`art.tsx`) |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack and Mafia: reconnects by itself, pings to stay open |
 | `src/games/chess/` | Chess's lobby, game page and board, its own API calls (`api.ts`: a 401 sends you to sign in, since it comes from trying to play) and its hooks (polling, the clock) |
 | `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, and `sync.ts`, which gets solves to the leader birds |
@@ -309,6 +324,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/orbit.ts` | Orbit Artillery's rules, shot flight and computer gunners (no React) |
 | `shared/tidepool.ts` | Tidepool's rules, the pool's cells and computer players (no React) |
 | `shared/skyfleet.ts` | Skyfleet's rules, what each side sees, and computer captains (no React) |
+| `shared/heist.ts` | Heist Night's museum, roles, rounds, what each role sees, and computer crewmates (no React) |
 | `shared/chess.ts` | Chess's types and limits, for the page and the Worker |
 | `shared/games.ts` | Every game's id (its code and API name: `/api/<id>/`) and family, in the front page's order (within each player-count section). Adding a game starts here |
 | `shared/boards.ts` | What every game's leaderboards share, page and Worker: today, a real day, how long a day stays open, when a run was played, a board's shape, the rows a page shows, and `clock` |
@@ -399,6 +415,8 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
     night.
   - Skyfleet: `aether`, steel blue and brass under a dusk sky; storm blue by night. The
     fleets are Amber and Azure (`SkyMap.tsx`).
+  - Heist Night: `gallery`, ink and torch yellow on pale marble; a dark hall by night.
+    The museum map itself is night in both modes.
 
   The arcade boards are dark in both modes, so a theme's dark page stays a step lighter
   than its board.

@@ -4,6 +4,7 @@
  * or with friends on one phone. Adding one: write its rules (shared/table/rules.ts) and
  * list them here.
  */
+import { heist } from '../heist';
 import { orbit } from '../orbit';
 import { skyfleet } from '../skyfleet';
 import { tidepool } from '../tidepool';
@@ -15,6 +16,7 @@ export const TABLE_GAMES = {
   orbit,
   tidepool,
   skyfleet,
+  heist,
 } as const satisfies Record<string, AnyRules>;
 
 export type TableGameId = keyof typeof TABLE_GAMES;
