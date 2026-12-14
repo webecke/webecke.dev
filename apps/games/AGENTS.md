@@ -9,7 +9,7 @@ for phones, with no ads. It's public (`"access": "public"` in `app.json`): anyon
 play without signing in. People who are signed in see their picture and Sign out in the
 header; the app never builds a login.
 
-The games come in five **families** (`shared/games.ts`): **puzzle** (Waddles, Birdle),
+The games come in five **families** (`shared/games.ts`): **puzzle** (Waddles, Birdle, Rounds),
 **arcade** (Dungeon Dash, Parry, Spell Slinger, Tiles, Spellweave), **turn based** (Chess, Tack),
 **party** (Mafia) and **versus** (Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, table games, below; Goat Sumo and Goat Royale). Each game has its own API at `/api/<id>/`, and what games have in
 common is shared: the arcade games share one handler and table, and every game with
@@ -48,6 +48,23 @@ days won, then fewest tries on average). Only each person's first go at a day's 
 counts, and practice never does. The page sends the guesses, and the server checks them
 and works out the result itself. They show under a finished daily word and at
 `/birdle/leaderbird` (`/wins` for all time).
+
+**Rounds** (`/rounds`) is a clinical decision game for studying medicine: each case is a
+chain of cards, and each card is one call in an emergency, swiped left or right (or the
+two buttons under it, or the arrow keys); which choice sits on which side is shuffled each
+time. Four meters (patient stability, time, patient trust, hospital resources, 0–100) move
+with each choice, and one reaching 0 or 100 ends the case. Dots over the meters show which
+ones a choice will move as you lean the card. A choice can jump to a **branch** card (what
+happens after a mistake). After each case a **debrief** goes through every decision (each
+choice is best, acceptable, not indicated or dangerous, with why), the cards not reached,
+teaching points, a table and links to the MCAT and EMT training. Finishing a case with 80%
+best calls **masters** its diagnosis, and harder tiers unlock as diagnoses are mastered. A
+**shift** (`/rounds/shift`) is up to three open cases, unmastered first, with the hospital's
+resources carried from one to the next (25–75). Cases are JSON (`shared/rounds/cases/`,
+listed in `cases.ts`; `validateCase` in `shared/rounds/rules.ts` says what a case needs),
+and anyone can paste or load their own at `/rounds/write`: it's checked and kept on the
+phone. Progress and written cases stay on the phone; nothing goes to the server. The cases
+teach real medicine: keep them accurate, and a test plays every path through each one.
 
 **Tack** (`/tack`) is tic-tac-toe in two games: **classic** (3×3) and **ultimate** (nine
 small boards in one: where you play in a small board sends the other player to the
@@ -337,6 +354,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/mafia/` | Mafia's pages (`MafiaPages.tsx`; they load lazily): the front page, the game (`MafiaGame.tsx`: the stage, the town, the host's tools), TV mode (`TvGame.tsx`), the lobby and setup (`Lobby.tsx`), each phase (`Play.tsx`), practice against the computer (`Practice.tsx`), the art and skyline (`art.tsx`), its words (`words.ts`: death lines, night questions, the narration), sound and voice (`sound.ts`) |
 | `src/table/` | What every table game's pages share: `useTable.ts` (a table online, or run on this phone) and `parts.tsx` (the page frame, lobby, seats, invite, game over, the pass-the-phone curtain, and on a game's front page: open a table, join by code, your tables, your record), `pages.tsx` (a table game's pages, built from its `TableGameUi`) and `routes.tsx` (its paths) |
 | `src/games/runes/` | Rune Duel's pages (`RunesPages.tsx`; they load lazily), the arena (`Arena.tsx`) and the art (`art.tsx`: rune glyphs, icon, sigil) |
+| `src/games/rounds/` | Rounds' pages (`RoundsPages.tsx`; they load lazily): the front page, playing a case or a shift (the swipe deck and meters), the debrief, the shift summary and writing a case. Also the portraits, meter icons and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/sumo/` | Goat Sumo's pages and canvas (`SumoPages.tsx`) and icon |
 | `src/games/orbit/` | Orbit Artillery's pages (`OrbitPages.tsx`; they load lazily), the field (`Field.tsx`) and icon |
 | `src/games/tidepool/` | Tidepool's pages (`TidepoolPages.tsx`; they load lazily), the pool (`Pool.tsx`) and icon |
@@ -372,6 +390,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/mafia/` | Mafia's roles, setups and settings (`roles.ts`), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`room.ts`, run by the Durable Object and by practice games), and the computer players (`practice.ts`). No React |
 | `shared/table/` | The shared table for table games: what a game's rules provide (`rules.ts`), every table game (`games.ts`), one table's lobby, seats, play and records (`room.ts`), and what the page and the Worker send each other (`online.ts`). No React |
 | `shared/runes.ts` | Rune Duel's rules and computer wizards (no React) |
+| `shared/rounds/` | Rounds' rules (`rules.ts`: checking a case, playing a card, scoring, mastery, unlocking, picking a shift) and its cases (`cases/*.json`, in order in `cases.ts`). No React |
 | `shared/sumo.ts` | Goat Sumo's rules, physics and computer goat (no React) |
 | `shared/orbit.ts` | Orbit Artillery's rules, shot flight and computer gunners (no React) |
 | `shared/tidepool.ts` | Tidepool's rules, the pool's cells and computer players (no React) |
@@ -463,6 +482,8 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
     pages are drawn on `.chalk`, which sets the tokens to chalk on slate.
   - Rune Duel: `sanctum`, ember and gold in a midnight-blue duelling hall, dark in both
     modes, with an old-book serif for headings and each rune's own color (`art.tsx`).
+  - Rounds: `ward`, clinical teal and monitor blue on pale scrubs with a faint ECG-paper
+    grid; a night shift by night. The verdicts have their own colors (`--verdict-*`).
   - Goat Sumo: `dohyo`, rust red and gold on sand, faint wooden slats; brown by night.
   - Orbit Artillery: `cosmos`, deep space blue with starlight, dark in both modes; each
     gunner has their own color (`Field.tsx`).
@@ -542,6 +563,9 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   people who aren't signed in can watch. Writes are one conditional `UPDATE` each (a
   move lands only if the game is still at the move the player saw), as D1 has no
   transactions.
+- Rounds keeps on the phone, under `games:rounds:v1:`, its progress (`progress`: each
+  case's attempts and best, each diagnosis's mastery) and the cases written there
+  (`custom`, checked again whenever they're read).
 - Tack keeps on the phone, under `games:tack:v1:`, the board, level and side picked last
   (`prefs`), each game on this phone with its score (`local:<board>:<opponent>`; Continue
   lists the unfinished ones), and finished or forfeited games against the computer

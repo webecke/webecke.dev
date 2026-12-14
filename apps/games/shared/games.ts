@@ -8,7 +8,8 @@
  */
 
 /**
- * - puzzle: a puzzle each day (Waddles has levels too), each game with its own rules.
+ * - puzzle: a puzzle each day (Waddles has levels too), each game with its own rules;
+ *   Rounds is cases to solve, one decision at a time.
  * - arcade: endless runs for the best score of the day; one handler and table for all.
  * - turn-based: two people taking turns, by a link to the game, with watchers and records.
  * - party: a room of people on their own phones, by a join code, with a host.
@@ -25,6 +26,7 @@ export const FAMILY_NAMES: Record<Family, string> = { puzzle: 'Puzzle', arcade: 
 export const GAME_FAMILIES = {
   waddle: 'puzzle',
   birdle: 'puzzle',
+  rounds: 'puzzle',
   dash: 'arcade',
   parry: 'arcade',
   slinger: 'arcade',

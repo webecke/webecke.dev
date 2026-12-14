@@ -1,0 +1,226 @@
+{
+  "id": "anaphylaxis",
+  "title": "Hives, a hoarse voice and a falling pressure",
+  "diagnosis": "Anaphylaxis",
+  "tier": 1,
+  "patient": "Maya, 24, sudden reaction at a restaurant",
+  "summary": "A known peanut allergy, a satay skewer, and ten minutes to get it right.",
+  "start": { "stability": 50, "time": 70, "trust": 60 },
+  "cast": {
+    "maya": { "preset": "patient", "skin": "#e3b08c", "hair": "#1d1d1d", "hairStyle": "long", "top": "cardigan", "topColor": "#3f7d6e", "mood": "worry", "extras": ["flush"], "bg": "#ffe3b3" },
+    "priya": { "preset": "friend", "skin": "#9a6248", "hairStyle": "long", "top": "suit", "topColor": "#5a4a7a", "extras": [], "bg": "#a7d8ff" }
+  },
+  "cards": [
+    {
+      "id": "epi-first",
+      "scene": "Restaurant · EMS call",
+      "speaker": "priya",
+      "name": "Priya, Maya's coworker",
+      "text": "Maya, 24, has a peanut allergy and bit into a satay skewer 10 minutes ago. Hives are spreading across her chest, her lips are swelling, her voice is hoarse and she's wheezing. BP 84/50, HR 128, SpO2 92%. Priya holds up Maya's epinephrine auto-injector: \"She has Benadryl in her bag too. Should we start with that?\"",
+      "prompt": "What goes in first?",
+      "left": {
+        "label": "Diphenhydramine first; save the epinephrine in case she gets worse",
+        "verdict": "dangerous",
+        "effects": { "stability": -18, "time": -12 },
+        "next": "worse",
+        "outcome": "She swallows the tablets. You wait.",
+        "why": "Antihistamines relieve itching and hives, but they don't reverse airway swelling, bronchospasm or shock, and tablets take up to an hour to work. \"Antihistamine first, epinephrine if it gets worse\" is the most common error in anaphylaxis care, and deaths cluster among patients whose epinephrine was delayed. She was already worse: a hoarse voice, a wheeze and low blood pressure."
+      },
+      "right": {
+        "label": "Epinephrine IM into the outer thigh, now",
+        "verdict": "best",
+        "effects": { "stability": 7, "time": -2, "trust": 3 },
+        "outcome": "Auto-injector into her outer thigh, through her jeans. Within minutes the wheeze softens.",
+        "why": "This is anaphylaxis: skin and lip swelling plus airway involvement and low blood pressure minutes after a known allergen. Intramuscular epinephrine into the anterolateral thigh is first-line, and it's the only drug that reverses all of it. Its α1 effect constricts vessels (raising BP, reducing swelling), its β1 effect increases cardiac output, and its β2 effect opens the airways and stabilizes mast cells. Adult dose: 0.01 mg/kg of the 1 mg/mL solution, up to 0.5 mg; adult auto-injectors give 0.3 mg. Nothing is an absolute contraindication in anaphylaxis, and delayed epinephrine is the factor most consistently linked to death."
+      }
+    },
+    {
+      "id": "worse",
+      "branch": true,
+      "scene": "Restaurant · EMS call",
+      "speaker": "medic",
+      "name": "Jess, your EMT partner",
+      "text": "Eight minutes later Maya's voice is a whisper, she has stridor (a high-pitched noise as she breathes in), and her BP is 70/40.",
+      "prompt": "Now what?",
+      "left": {
+        "label": "Epinephrine IM now, and call for paramedic backup",
+        "verdict": "okay",
+        "effects": { "stability": 6, "time": -4, "resources": -3 },
+        "outcome": "Epinephrine in. Paramedics are four minutes out.",
+        "why": "The right drug, given late. Stridor means her upper airway is closing; epinephrine is the treatment, and advanced airway support may be needed. The minutes spent waiting on an antihistamine are minutes the swelling had to progress."
+      },
+      "right": {
+        "label": "A second dose of diphenhydramine",
+        "verdict": "dangerous",
+        "effects": { "stability": -25, "time": -8 },
+        "outcome": "She slumps against the booth. Her radial pulse is gone.",
+        "why": "More antihistamine can't open a closing airway or raise her blood pressure. Stridor and hypotension in anaphylaxis call for epinephrine immediately, with airway support and paramedic backup."
+      }
+    },
+    {
+      "id": "position",
+      "scene": "Restaurant · EMS call",
+      "speaker": "maya",
+      "name": "Maya",
+      "text": "Maya says she feels lightheaded but insists she can walk to the ambulance, which is parked 30 meters away. BP 90/56.",
+      "prompt": "Let her walk?",
+      "left": {
+        "label": "No: lay her flat with legs raised, and bring the stretcher to her",
+        "verdict": "best",
+        "effects": { "stability": 5, "time": -3, "trust": -2 },
+        "outcome": "She's lying flat with her legs up. Her color improves.",
+        "why": "In anaphylactic shock, blood pools in dilated vessels and leaks out of capillaries. Standing or sitting up suddenly can leave the heart without enough returning blood to fill, and fatal reactions have happened moments after patients stood up or were held upright (Pumphrey, 2003). Lay the patient flat with legs elevated. If breathing is the main problem, let them sit with legs out in front; position a pregnant patient on her left side, and a vomiting patient in the recovery position."
+      },
+      "right": {
+        "label": "Let her walk: she says she's fine",
+        "verdict": "dangerous",
+        "effects": { "stability": -15, "trust": 3 },
+        "outcome": "Halfway to the ambulance her knees buckle. BP 68/40.",
+        "why": "Her pressure is held up mostly by the epinephrine, and her vessels are still leaking. Getting up and walking moves blood away from the heart, and that's when anaphylactic patients collapse. Bring the stretcher to the patient, not the patient to the stretcher."
+      }
+    },
+    {
+      "id": "repeat-dose",
+      "scene": "Ambulance",
+      "speaker": "medic",
+      "name": "Jess, your EMT partner",
+      "text": "Five minutes after the first dose, Maya is still wheezing. BP 88/54 and her hives haven't faded. You carry a second auto-injector.",
+      "prompt": "Another dose of epinephrine?",
+      "left": {
+        "label": "No: one dose is the limit before hospital",
+        "verdict": "dangerous",
+        "effects": { "stability": -12 },
+        "outcome": "You wait. Her wheeze tightens.",
+        "why": "There's no one-dose limit. IM epinephrine's effect fades within about 10–20 minutes, and a reaction that hasn't responded needs another dose, not observation. Waiting lets the shock and bronchospasm deepen during transport."
+      },
+      "right": {
+        "label": "Yes: repeat IM epinephrine. It can be given every 5–15 minutes.",
+        "verdict": "best",
+        "effects": { "stability": 6, "time": -2, "resources": -2 },
+        "outcome": "Second dose given. You call ahead to the ED.",
+        "why": "IM epinephrine can be repeated every 5–15 minutes when symptoms persist or come back, and some patients need more than one dose. That's why patients are told to carry two auto-injectors and why many EMS protocols allow a second dose. Needing repeat doses also marks a more severe reaction, which matters later for how long she's observed."
+      }
+    },
+    {
+      "id": "refractory",
+      "scene": "ED · Resus bay 1",
+      "speaker": "attending",
+      "name": "Dr. Hale, ED attending",
+      "text": "In the ED after two IM doses: BP 78/44, HR 136, still wheezing. A large-bore IV is in.",
+      "prompt": "What's next?",
+      "left": {
+        "label": "Rapid IV fluids (1–2 L) and a titrated epinephrine infusion on a monitor",
+        "verdict": "best",
+        "effects": { "stability": 8, "time": -3, "resources": -6 },
+        "outcome": "Two liters in and the epinephrine infusion running. BP 92/58.",
+        "why": "Anaphylaxis that persists after two IM doses is refractory. Leaky capillaries can shift a large share of plasma out of the bloodstream within minutes, so give large volumes of crystalloid quickly. Epinephrine moves to a continuous IV infusion, started low and titrated with continuous cardiac monitoring. Inhaled albuterol can help a wheeze that persists. Plan early for a difficult airway."
+      },
+      "right": {
+        "label": "Epinephrine 1 mg IV push, as in cardiac arrest",
+        "verdict": "dangerous",
+        "effects": { "stability": -20, "trust": -5 },
+        "outcome": "Her heart rate leaps to 190, BP to 240/130, and she grabs her chest. The monitor shows ventricular tachycardia.",
+        "why": "1 mg IV push is the cardiac-arrest dose. In a patient with a pulse it can cause extreme hypertension, ventricular arrhythmias and myocardial ischemia. Epinephrine dosing errors (mixing up the 1 mg/mL and 0.1 mg/mL concentrations, or the IM and IV routes) are a known source of serious harm. With a pulse, IV epinephrine for anaphylaxis is a carefully titrated infusion or small diluted boluses given by experienced clinicians."
+      }
+    },
+    {
+      "id": "beta-blocker",
+      "scene": "ED · Resus bay 1",
+      "speaker": "pharmacist",
+      "name": "Lena, ED pharmacist",
+      "text": "\"Her medication list shows propranolol for migraine prevention.\" Despite fluids and the epinephrine infusion, Maya is still hypotensive at 84/50 with a heart rate that won't rise.",
+      "prompt": "What drug do you add?",
+      "left": {
+        "label": "Higher-dose antihistamines and IV steroids",
+        "verdict": "wrong",
+        "effects": { "stability": -10, "time": -4 },
+        "outcome": "Methylprednisolone and more diphenhydramine. Her BP doesn't move.",
+        "why": "Antihistamines and corticosteroids are add-ons in anaphylaxis: they can ease hives and itching, but they don't raise blood pressure or open airways in the short term. Steroids take hours to act and haven't been shown to prevent biphasic reactions. They do nothing for a β-blockade that's stopping epinephrine from working."
+      },
+      "right": {
+        "label": "Glucagon IV",
+        "verdict": "best",
+        "effects": { "stability": 8, "resources": -3 },
+        "outcome": "Glucagon given over 5 minutes. Her heart rate climbs and BP rises to 100/62. She vomits once; you roll her onto her side.",
+        "why": "Beta-blockers blunt epinephrine's β effects, and a nonselective one like propranolol can leave its α effects unopposed. Glucagon raises cAMP in heart muscle through its own receptor, bypassing the blocked β-receptor, which increases heart rate and contractility. Dose: 1–5 mg IV over 5 minutes, then an infusion. It often causes vomiting, so protect the airway."
+      }
+    },
+    {
+      "id": "observe",
+      "scene": "ED · Resus bay 1",
+      "speaker": "resident",
+      "name": "Dr. Sato, ED resident",
+      "text": "Two hours later Maya feels fine. The hives have faded, her BP is 118/72, and she's off the infusion. \"I feel totally normal. Can I go home?\"",
+      "prompt": "Discharge her now?",
+      "left": {
+        "label": "Yes: she's back to normal",
+        "verdict": "dangerous",
+        "effects": { "stability": -15, "trust": 3 },
+        "outcome": "At 3 a.m. her hives and wheeze come back at home, with no auto-injector left.",
+        "why": "Feeling normal after a severe reaction doesn't mean it's over. Maya had every risk factor for a biphasic reaction: a severe initial reaction, more than one dose of epinephrine, an infusion, and a beta-blocker that makes the next episode harder to treat. She also has no epinephrine left at home."
+      },
+      "right": {
+        "label": "No: her reaction was severe, so admit her for monitoring overnight",
+        "verdict": "best",
+        "effects": { "stability": 4, "trust": -3, "resources": -4 },
+        "outcome": "Admitted to a monitored bed. Overnight she has a brief return of hives, treated early.",
+        "why": "A biphasic reaction is a return of symptoms hours later without new exposure. It happens in roughly 5% of cases, usually within 12 hours. Severe initial reactions and needing more than one epinephrine dose raise the risk, and the 2020 anaphylaxis practice parameter supports extended observation for those patients. Maya needed two IM doses, an infusion and glucagon, so she's admitted. A blood tryptase drawn within a few hours of onset can help confirm mast-cell activation afterward."
+      }
+    },
+    {
+      "id": "discharge-plan",
+      "scene": "Ward · next morning",
+      "speaker": "maya",
+      "name": "Maya",
+      "text": "\"I used both auto-injectors. Do I really need to carry those things everywhere? They're expensive, and I'll just be more careful about peanuts.\"",
+      "prompt": "What do you send her home with?",
+      "left": {
+        "label": "Two auto-injectors at all times, training, a written action plan and an allergist referral",
+        "verdict": "best",
+        "effects": { "trust": 6, "time": -2, "resources": -2 },
+        "outcome": "She practices with a trainer device, gets a coupon for a generic, and has an allergist appointment next month.",
+        "why": "Even careful avoidance fails: hidden ingredients and cross-contact cause most accidental exposures. Two devices, because some reactions need a second dose and a device can fail. Teach the technique: outer thigh, through clothing if needed, hold per the device's instructions, then call emergency services. An allergist confirms triggers and can discuss options like oral immunotherapy. Lower-cost generic devices and assistance programs exist. Ask her prescriber to reconsider the propranolol, since beta-blockers make anaphylaxis harder to treat."
+      },
+      "right": {
+        "label": "An antihistamine prescription and strict peanut avoidance should be enough",
+        "verdict": "wrong",
+        "effects": { "stability": -6, "trust": -3 },
+        "outcome": "She leaves with a box of cetirizine.",
+        "why": "An antihistamine can't treat the next anaphylactic reaction, and avoidance alone fails often enough that every patient with a history of anaphylaxis should carry epinephrine. The patients who die from food anaphylaxis are often the ones without it on hand."
+      }
+    }
+  ],
+  "teaching": [
+    "Anaphylaxis is likely when a reaction comes on over minutes to hours with skin or mucosal involvement plus breathing trouble or low blood pressure, or when two or more body systems (skin, breathing, circulation, gut) are involved after a likely allergen.",
+    "IM epinephrine into the outer thigh, immediately: adults 0.01 mg/kg of 1 mg/mL, up to 0.5 mg (auto-injectors give 0.3 mg). Repeat every 5–15 minutes if needed.",
+    "Antihistamines and steroids are add-ons. They don't treat airway swelling, bronchospasm or shock.",
+    "Lay the patient flat with legs raised (or sitting if breathing is the problem). Sudden standing can be fatal.",
+    "Refractory anaphylaxis: rapid IV fluids and a titrated epinephrine infusion. Never the 1 mg cardiac-arrest push in a patient with a pulse.",
+    "On beta-blockers, epinephrine may fail. Glucagon works through its own receptor.",
+    "Observe longer after severe reactions (biphasic reactions occur in about 5%). Discharge with two auto-injectors, an action plan and an allergist referral."
+  ],
+  "table": {
+    "caption": "Anaphylaxis and its look-alikes",
+    "columns": ["Condition", "Key features", "Treatment"],
+    "rows": [
+      ["Anaphylaxis", "Rapid onset after an allergen; hives or swelling plus breathing trouble, low BP, or GI symptoms", "IM epinephrine, positioning, fluids"],
+      ["Isolated hives (urticaria)", "Itchy wheals only; normal breathing and BP", "Antihistamines; watch for progression"],
+      ["ACE-inhibitor angioedema", "Lip or tongue swelling without hives, on an ACE inhibitor; driven by bradykinin", "Airway management; epinephrine and antihistamines often fail"],
+      ["Vasovagal syncope", "Faint with a slow pulse, pallor and sweating; no hives or wheeze", "Lie flat; recovers quickly"],
+      ["Asthma attack", "Wheeze without skin signs or a trigger allergen; BP normal", "Bronchodilators, steroids"]
+    ]
+  },
+  "tieins": {
+    "mcat": [
+      "Anaphylaxis is a type I hypersensitivity. A first exposure makes IgE that binds Fc receptors on mast cells; on re-exposure, the allergen cross-links that IgE, and the cells degranulate, releasing histamine, tryptase and leukotrienes.",
+      "Epinephrine acts on adrenergic G-protein-coupled receptors: α1 (Gq, raising Ca2+) constricts vessels; β1 and β2 (Gs, raising cAMP) increase cardiac contractility and relax bronchial smooth muscle.",
+      "Glucagon raises cAMP through its own Gs-coupled receptor, which is why it still works when β-receptors are blocked.",
+      "Histamine raises capillary permeability, so plasma leaks into tissues: edema, hives, and a drop in circulating volume."
+    ],
+    "ems": [
+      "EMTs can give epinephrine by auto-injector (the patient's own, or carried per local protocol) into the anterolateral thigh, through clothing if needed.",
+      "Reassess every 5 minutes. A second dose is often allowed by protocol, and paramedic backup is worth calling early for stridor or shock.",
+      "Bring the stretcher to the patient: no walking, no sudden sitting up. Ask about beta-blockers and recent exposures for your handoff report."
+    ]
+  }
+}
