@@ -420,7 +420,7 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   `crypto.getRandomValues`. The phone keeps the last game you were in (`last`, for a
   day) and the sound and voice switches under `games:mafia:v1:`.
 - Table games' tables live in their Durable Objects (`TableGame`, named by the code;
-  storage key `room`), from `migrations/0010`. After every change the object writes the
+  storage key `room`), from `migrations/0011`. After every change the object writes the
   table's row (`table_games`: game, host, phase, seats, with a `version` and
   `created_at` so an older write never wins), who sits there and whether it's their move
   (`table_seats`, for "Your tables"), and each finished game's results (`table_records`:
