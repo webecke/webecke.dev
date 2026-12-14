@@ -17,19 +17,24 @@
   },
   // The deploy creates this database and fills in its id. Schema: migrations/.
   "d1_databases": [{ "binding": "DB", "database_name": "webecke-app-games", "migrations_dir": "migrations" }],
-  // Online games, one Durable Object per game: Tack's (worker/tack/object.ts),
-  // Mafia's (worker/mafia/object.ts) and Undertow's (worker/undertow/object.ts).
+  // Online games, one Durable Object per game: Tack's (worker/tack/object.ts), Mafia's
+  // (worker/mafia/object.ts), every table game's (worker/table/object.ts), Goat
+  // Royale's rooms (worker/royale/object.ts) and Undertow's (worker/undertow/object.ts).
   "durable_objects": {
     "bindings": [
       { "name": "TACK_GAMES", "class_name": "TackGame" },
       { "name": "MAFIA_GAMES", "class_name": "MafiaGame" },
+      { "name": "TABLES", "class_name": "TableGame" },
+      { "name": "ROYALE_ROOMS", "class_name": "RoyaleRoom" },
       { "name": "UNDERTOW_GAMES", "class_name": "UndertowGame" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["TackGame"] },
     { "tag": "v2", "new_sqlite_classes": ["MafiaGame"] },
-    { "tag": "v3", "new_sqlite_classes": ["UndertowGame"] }
+    { "tag": "v3", "new_sqlite_classes": ["TableGame"] },
+    { "tag": "v4", "new_sqlite_classes": ["RoyaleRoom"] },
+    { "tag": "v5", "new_sqlite_classes": ["UndertowGame"] }
   ],
   "observability": { "enabled": true }
 }

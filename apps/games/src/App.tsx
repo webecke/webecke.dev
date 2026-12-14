@@ -14,7 +14,13 @@
  *         /mafia/practice(/<role>)  practise a role against the computer
  *         /undertow  Undertow: host, join or practise;  /undertow/<CODE>  a game;
  *         /undertow/practice/<diver|mimic|any>  a game against the computer
- *         /dash, /parry, /slinger, /tiles  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles;
+ *         /runes, /orbit, /tidepool, /skyfleet, /heist, /crowns  the table games (Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns): /<game>/<CODE>  a table online;
+ *         /<game>/play/computer/<foes>/<level>  against the computer;  /<game>/play/friends/<n>  friends passing one phone
+ *         /rounds  Rounds' cases;  /rounds/case/<id>  one case;  /rounds/shift  a shift of three;  /rounds/write  write a case
+ *         /sumo  Goat Sumo;  /sumo/play/<friend|easy|medium|hard>  a match on this phone
+ *         /royale  Goat Royale;  /royale/<CODE>/tv  a room on a big screen;  /royale/<CODE>  a phone as a controller;
+ *                  /royale/play/<foes>/<level>  a brawl on this screen
+ *         /dash, /parry, /slinger, /tiles, /weave  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles, Spellweave;
  *         /<game>/leaderbird(/best)  their leaderboards, today and all time
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
@@ -57,24 +63,45 @@ const MafiaTv = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ def
 const UndertowHome = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowHome })));
 const UndertowGame = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowGame })));
 const UndertowPractice = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowPractice })));
+// Table games (shared/table/): each game's pages load with it.
+const TABLE_GAME_PAGES = {
+  runes: lazy(() => import('./games/runes/RunesPages').then((m) => ({ default: m.RunesPages }))),
+  orbit: lazy(() => import('./games/orbit/OrbitPages').then((m) => ({ default: m.OrbitPages }))),
+  tidepool: lazy(() => import('./games/tidepool/TidepoolPages').then((m) => ({ default: m.TidepoolPages }))),
+  skyfleet: lazy(() => import('./games/skyfleet/SkyfleetPages').then((m) => ({ default: m.SkyfleetPages }))),
+  heist: lazy(() => import('./games/heist/HeistPages').then((m) => ({ default: m.HeistPages }))),
+  crowns: lazy(() => import('./games/crowns/CrownsPages').then((m) => ({ default: m.CrownsPages }))),
+};
+const RoundsHome = lazy(() => import('./games/rounds/RoundsPages').then((m) => ({ default: m.RoundsHome })));
+const RoundsCase = lazy(() => import('./games/rounds/RoundsPages').then((m) => ({ default: m.RoundsCaseRoute })));
+const RoundsShift = lazy(() => import('./games/rounds/RoundsPages').then((m) => ({ default: m.RoundsShiftRoute })));
+const RoundsWrite = lazy(() => import('./games/rounds/RoundsPages').then((m) => ({ default: m.RoundsWrite })));
+const SumoHome = lazy(() => import('./games/sumo/SumoPages').then((m) => ({ default: m.SumoHome })));
+const SumoPlay = lazy(() => import('./games/sumo/SumoPages').then((m) => ({ default: m.SumoPlay })));
+const RoyaleHome = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleHome })));
+const RoyaleLocal = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleLocal })));
+const RoyaleTv = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleTv })));
+const RoyalePad = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyalePad })));
 const DashPlay = lazy(() => import('./games/dash/DashPlay').then((m) => ({ default: m.DashPlay })));
 const ParryPlay = lazy(() => import('./games/parry/ParryPlay').then((m) => ({ default: m.ParryPlay })));
 const SlingerPlay = lazy(() => import('./games/slinger/SlingerPlay').then((m) => ({ default: m.SlingerPlay })));
 const TilesPlay = lazy(() => import('./games/tiles/TilesPlay').then((m) => ({ default: m.TilesPlay })));
+const WeavePlay = lazy(() => import('./games/weave/WeavePlay').then((m) => ({ default: m.WeavePlay })));
 
 export function App() {
   const path = usePath().replace(/\/+$/, '') || '/';
   useFreshSignIn();
   useTheme(path);
-  // Mafia's TV mode fills the screen, with no header (and nobody's picture in it).
-  const tv = /^\/mafia\/[a-zA-Z]{4}\/tv$/.test(path);
+  // Mafia's and Goat Royale's TV screens fill the screen, with no header (and nobody's
+  // picture in it); so does a phone that's a Goat Royale controller.
+  const tv = /^\/(mafia|royale)\/[a-zA-Z]{4}\/tv$/.test(path) || /^\/royale\/[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4}$/.test(path);
   return (
     <div className="flex min-h-svh flex-col">
       {/* The games list, Tack's and Mafia's pages use a desktop's room, so the header lines up with them. */}
       {!tv && (
         <Header
           appName={appJson.name}
-          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow')}
+          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path)}
         />
       )}
       <Page path={path} />
@@ -100,9 +127,11 @@ function Page({ path: asked }: { path: string }) {
   // The game was Floes, then Waddles, and the leaderboards' pages were /waddles/leaderboard at first;
   // old links (and home-screen shortcuts) still land in the right place.
   const path = asked.replace(/^\/(floes|waddle)(?=\/|$)/, '/waddles').replace(/^\/waddles\/leaderboard(?=\/|$)/, '/waddles/leaderbird')
-    // Mafia's codes are capitals; one typed in lowercase still finds its game.
-    .replace(/^\/mafia\/([a-zA-Z]{4})(\/tv)?$/, (_, code: string, tv?: string) => `/mafia/${code.toUpperCase()}${tv ?? ''}`)
-    .replace(/^\/undertow\/([a-zA-Z]{4})$/, (_, code: string) => `/undertow/${code.toUpperCase()}`);
+    // Mafia's, Goat Royale's and Undertow's codes are capitals; one typed in lowercase still finds its game.
+    .replace(/^\/undertow\/([a-zA-Z]{4})$/, (_, code: string) => `/undertow/${code.toUpperCase()}`)
+    .replace(/^\/(mafia|royale)\/([a-zA-Z]{4})(\/tv)?$/, (_, game: string, code: string, tv?: string) => `/${game}/${code.toUpperCase()}${tv ?? ''}`)
+    // So are table games' codes.
+    .replace(/^\/(runes|orbit|tidepool|skyfleet|heist|crowns)\/([b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4})$/, (_, game: string, code: string) => `/${game}/${code.toUpperCase()}`);
   useEffect(() => {
     if (path !== asked) navigate(path, true);
   }, [path, asked]);
@@ -205,11 +234,77 @@ function Page({ path: asked }: { path: string }) {
         <UndertowGame key={undertow[1]} code={undertow[1]!} />
       </Loading>
     );
-  const arcade = path.match(/^\/(dash|parry|slinger|tiles)(\/leaderbird(\/best)?)?$/);
+  const tableGame = path.match(/^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(?=\/|$)/);
+  if (tableGame) {
+    const Pages = TABLE_GAME_PAGES[tableGame[1] as keyof typeof TABLE_GAME_PAGES];
+    return (
+      <Loading>
+        <Pages path={path} />
+      </Loading>
+    );
+  }
+  if (path === '/rounds')
+    return (
+      <Loading>
+        <RoundsHome />
+      </Loading>
+    );
+  if (path === '/rounds/shift')
+    return (
+      <Loading>
+        <RoundsShift />
+      </Loading>
+    );
+  if (path === '/rounds/write')
+    return (
+      <Loading>
+        <RoundsWrite />
+      </Loading>
+    );
+  const roundsCase = path.match(/^\/rounds\/case\/([^/]+)$/);
+  if (roundsCase)
+    return (
+      <Loading>
+        <RoundsCase key={path} id={safeDecode(roundsCase[1]!)} />
+      </Loading>
+    );
+  if (path === '/sumo')
+    return (
+      <Loading>
+        <SumoHome />
+      </Loading>
+    );
+  const sumo = path.match(/^\/sumo\/play\/(friend|easy|medium|hard)$/);
+  if (sumo)
+    return (
+      <Loading>
+        <SumoPlay key={path} opponent={sumo[1] as 'friend' | 'easy' | 'medium' | 'hard'} />
+      </Loading>
+    );
+  if (path === '/royale')
+    return (
+      <Loading>
+        <RoyaleHome />
+      </Loading>
+    );
+  const royale = path.match(/^\/royale\/(?:play\/([1-3])\/(easy|medium|hard)|([A-Z]{4})(\/tv)?)$/);
+  if (royale)
+    return (
+      <Loading>
+        {royale[1] ? (
+          <RoyaleLocal key={path} foes={Number(royale[1])} level={royale[2] as 'easy' | 'medium' | 'hard'} />
+        ) : royale[4] ? (
+          <RoyaleTv key={path} code={royale[3]!} />
+        ) : (
+          <RoyalePad key={path} code={royale[3]!} />
+        )}
+      </Loading>
+    );
+  const arcade = path.match(/^\/(dash|parry|slinger|tiles|weave)(\/leaderbird(\/best)?)?$/);
   if (arcade) {
     const game = arcade[1] as ArcadeGame;
     if (arcade[2]) return <ArcadeLeaderboardPage key={game} game={game} board={arcade[3] ? 'best' : 'today'} />;
-    const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay, tiles: TilesPlay }[game];
+    const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay, tiles: TilesPlay, weave: WeavePlay }[game];
     return (
       <Loading>
         <Play key={game} />
@@ -252,6 +347,15 @@ function LevelWaddle({ level }: { level: number }) {
 }
 
 /** A game that's still loading its code. */
+/** A path part as written, if it isn't valid percent-encoding. */
+function safeDecode(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
 function Loading({ children }: { children: ReactNode }) {
   return <Suspense fallback={<p className="text-muted-foreground flex-1 py-10 text-center">Loading…</p>}>{children}</Suspense>;
 }

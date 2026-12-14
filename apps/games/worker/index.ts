@@ -18,6 +18,10 @@ import { routeApi } from './games';
 export { TackGame } from './tack/object';
 // Mafia's games, one Durable Object each.
 export { MafiaGame } from './mafia/object';
+// Table games' tables (Rune Duel and the rest), one Durable Object each.
+export { TableGame } from './table/object';
+// Goat Royale's rooms, one Durable Object each.
+export { RoyaleRoom } from './royale/object';
 // Undertow's games, one Durable Object each.
 export { UndertowGame } from './undertow/object';
 

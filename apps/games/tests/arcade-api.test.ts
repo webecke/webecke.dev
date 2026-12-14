@@ -174,5 +174,10 @@ describe('plausible', () => {
     expect(plausible('tiles', 2400, 300, 60)).toBe(true);
     expect(plausible('tiles', 5000, 300, 60)).toBe(false);
     expect(plausible('tiles', 300, 300, 5)).toBe(false);
+    expect(plausible('weave', 0, 1, 1)).toBe(true);
+    expect(plausible('weave', 600_000, 8, 300)).toBe(true);
+    expect(plausible('weave', 600_000, 8, 10)).toBe(false); // eight chapters in ten seconds
+    expect(plausible('weave', 50_000_000, 8, 600)).toBe(false);
+    expect(plausible('weave', 100, 0, 30)).toBe(false); // every run is in chapter 1 or later
   });
 });

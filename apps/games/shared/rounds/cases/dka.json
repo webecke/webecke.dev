@@ -1,0 +1,226 @@
+{
+  "id": "dka",
+  "title": "Vomiting, deep breathing and a fruity smell",
+  "diagnosis": "Diabetic ketoacidosis (DKA)",
+  "tier": 3,
+  "unlock": { "mastered": 3 },
+  "patient": "Jordan, 20, type 1 diabetes and two days of vomiting",
+  "summary": "An acid–base emergency where the glucose number is the least important one.",
+  "start": { "stability": 50, "time": 70, "trust": 60 },
+  "cast": {
+    "jordan": { "preset": "patient", "skin": "#7a4b33", "hair": "#141414", "mood": "worry", "extras": ["sweat"] },
+    "sam": { "preset": "friend", "skin": "#f0c3a0", "hair": "#8a5a2b", "hairStyle": "short", "topColor": "#2f7fbf" }
+  },
+  "cards": [
+    {
+      "id": "glucose-check",
+      "scene": "Apartment · EMS call",
+      "speaker": "sam",
+      "name": "Sam, Jordan's roommate",
+      "text": "Jordan, 20, has type 1 diabetes and two days of vomiting. He's drowsy, breathing fast and deep, and his breath smells fruity, like nail-polish remover. Sam is unscrewing a tube of glucose gel: \"He's diabetic. He needs sugar, right?\"",
+      "prompt": "Give the glucose gel?",
+      "left": {
+        "label": "Check a fingerstick glucose first",
+        "verdict": "best",
+        "effects": { "stability": 3, "time": -2, "trust": 3 },
+        "outcome": "The meter reads 486 mg/dL. You notify the ED and transport.",
+        "why": "Low and high blood sugar can both make a person with diabetes confused, and their treatments are opposite, so measure first. Deep, rapid (Kussmaul) breathing and a fruity, acetone smell point to diabetic ketoacidosis. Oral glucose is only for a patient who is awake enough to swallow and protect their airway."
+      },
+      "right": {
+        "label": "Yes: squeeze the gel into his cheek",
+        "verdict": "dangerous",
+        "effects": { "stability": -10, "trust": -3 },
+        "outcome": "He gags and vomits. His meter, found later, reads 486 mg/dL.",
+        "why": "A drowsy, vomiting patient can aspirate anything put in their mouth. Here the sugar was already high, so the gel added risk and no benefit. In an altered patient with diabetes, never guess: check the glucose."
+      }
+    },
+    {
+      "id": "fluids-first",
+      "scene": "ED · Bed 4",
+      "speaker": "resident",
+      "name": "Dr. Sato, ED resident",
+      "text": "HR 122, BP 102/64, dry mouth. Labs: glucose 486 mg/dL, venous pH 7.12, PCO2 22, bicarbonate 9, Na 131, Cl 94, β-hydroxybutyrate 6.8 mmol/L. Potassium is still running. The resident says: \"Let's push an insulin bolus now and get that sugar down.\"",
+      "prompt": "What comes first?",
+      "left": {
+        "label": "IV fluids now, and confirm the potassium before any insulin",
+        "verdict": "best",
+        "effects": { "stability": 8, "time": -3, "resources": -3 },
+        "outcome": "A liter of isotonic fluid is running. Potassium comes back at 5.6, so the insulin infusion starts.",
+        "why": "People in DKA are typically several liters dry from vomiting and osmotic diuresis. Fluids come first: 1–1.5 L (about 15–20 mL/kg) of isotonic crystalloid in the first hour. They restore circulation and also lower glucose through dilution and better kidney clearance. Insulin drives potassium into cells, so know the potassium before insulin starts: if it's below about 3.5 mmol/L, replace potassium first and hold the insulin. Otherwise start an infusion around 0.1 units/kg/hour."
+      },
+      "right": {
+        "label": "Insulin bolus now, before fluids or the potassium result",
+        "verdict": "dangerous",
+        "effects": { "stability": -12, "time": -2 },
+        "outcome": "The insulin goes in, and his BP drifts to 88/54. The potassium turns out to be 5.6, so this time you got lucky.",
+        "why": "Insulin moves glucose, and the water that follows it, out of the blood into cells, which can drop blood pressure further in someone already depleted. It also pulls potassium into cells: given before you know the potassium, it can cause life-threatening hypokalemia. Fluids and a potassium check come first."
+      }
+    },
+    {
+      "id": "bicarb",
+      "scene": "ED · Bed 4",
+      "speaker": "resident",
+      "name": "Dr. Sato, ED resident",
+      "text": "\"His pH is 7.12 and his bicarbonate is 9. Shouldn't we give bicarbonate to fix the acidosis?\"",
+      "prompt": "Give sodium bicarbonate?",
+      "left": {
+        "label": "Yes: push an amp of sodium bicarbonate",
+        "verdict": "wrong",
+        "effects": { "stability": -6, "resources": -2 },
+        "outcome": "The bicarbonate goes in. His potassium dips, and his ketones clear no faster.",
+        "why": "Trials show no benefit from bicarbonate in DKA at these pH levels, and there are possible harms: it drives potassium into cells (worsening hypokalemia), it can slow ketone clearance, and the CO2 it generates crosses the blood–brain barrier faster than bicarbonate does, which may acidify the cerebrospinal fluid. In children it's linked to cerebral edema."
+      },
+      "right": {
+        "label": "No: fluids and insulin clear the acid. Bicarbonate only for pH below about 7.0.",
+        "verdict": "best",
+        "effects": { "stability": 3, "resources": 3 },
+        "outcome": "No bicarbonate. You check a venous gas and electrolytes every 2 hours.",
+        "why": "The acidosis comes from ketoacids made because there's no insulin. Insulin stops the ketone production, and the body then metabolizes the ketones it has, regenerating bicarbonate. Guidelines reserve bicarbonate for severe acidosis (pH below about 7.0), where very low pH can impair heart function."
+      }
+    },
+    {
+      "id": "potassium",
+      "scene": "ED · Bed 4",
+      "speaker": "nurse",
+      "name": "Tasha, ED nurse",
+      "text": "Three hours in: glucose 310, pH 7.21, and potassium down to 3.9 mmol/L.",
+      "prompt": "Add potassium to his fluids?",
+      "left": {
+        "label": "Yes: add potassium to each liter of fluid and recheck every 2 hours",
+        "verdict": "best",
+        "effects": { "stability": 6, "resources": -2 },
+        "outcome": "Potassium added. The next level is 4.2.",
+        "why": "His potassium started high (5.6) only because acidosis and the lack of insulin shift potassium out of cells. His body's total potassium is low, lost through vomiting and urine. As insulin and fluids work, the potassium moves back into cells and the blood level falls fast. Add potassium (typically 20–30 mEq per liter) once the level drops below about 5.0–5.3, aim for 4–5 mmol/L, and recheck every 2 hours. Low potassium causes arrhythmias and muscle weakness, including the breathing muscles."
+      },
+      "right": {
+        "label": "No: he was hyperkalemic when he arrived",
+        "verdict": "dangerous",
+        "effects": { "stability": -18 },
+        "outcome": "Two hours later his potassium is 2.8 and the monitor shows runs of premature ventricular beats.",
+        "why": "The arrival level described the shift, not the total. Insulin keeps moving potassium into cells, and without replacement his level is heading toward dangerous hypokalemia. Watch the trend, not the first number."
+      }
+    },
+    {
+      "id": "dextrose",
+      "scene": "ED · Bed 4",
+      "speaker": "resident",
+      "name": "Dr. Sato, ED resident",
+      "text": "Glucose is down to 228 mg/dL, but the anion gap is still 18 and bicarbonate is 14. \"His sugar's almost normal. Can we stop the insulin?\"",
+      "prompt": "Stop the insulin infusion?",
+      "left": {
+        "label": "Yes: stop the infusion",
+        "verdict": "dangerous",
+        "effects": { "stability": -15, "time": -10 },
+        "next": "rebound",
+        "outcome": "Insulin stopped. Over the next hours, his breathing deepens again.",
+        "why": "Treating the glucose number instead of the disease. The ketoacidosis isn't resolved (the gap is still open), and without insulin his body goes straight back to breaking down fat into ketoacids."
+      },
+      "right": {
+        "label": "Keep the insulin running and add dextrose to the fluids",
+        "verdict": "best",
+        "effects": { "stability": 6, "time": -2 },
+        "outcome": "5% dextrose added; insulin continues at a lower rate. By evening the anion gap has closed.",
+        "why": "The goal is to clear the ketoacids, not just to normalize the glucose. Insulin is what stops ketone production, and glucose usually comes down well before the acidosis does. When glucose falls below about 250 mg/dL, add dextrose (D5 or D10) to keep it around 150–200 and keep insulin going, often at a reduced rate, until DKA resolves: anion gap 12 or less with bicarbonate at least 15–18 and pH above 7.3, or β-hydroxybutyrate below 0.6 mmol/L."
+      }
+    },
+    {
+      "id": "rebound",
+      "branch": true,
+      "scene": "ED · Bed 4",
+      "speaker": "nurse",
+      "name": "Tasha, ED nurse",
+      "text": "Four hours off insulin, Jordan is vomiting again and breathing deep and fast. pH 7.08, anion gap 26.",
+      "prompt": "Now what?",
+      "left": {
+        "label": "Restart the insulin infusion, with dextrose in the fluids",
+        "verdict": "okay",
+        "effects": { "stability": 5, "time": -5, "resources": -5 },
+        "outcome": "Insulin restarted, now with dextrose. The gap starts closing again.",
+        "why": "Correct, but it costs him hours of treatment and more time in the ICU. Dextrose in the fluids is what lets insulin run safely while the glucose is near normal."
+      },
+      "right": {
+        "label": "Give bicarbonate to buy time",
+        "verdict": "dangerous",
+        "effects": { "stability": -15, "time": -5 },
+        "outcome": "The bicarbonate briefly nudges his pH. The ketones keep coming.",
+        "why": "Bicarbonate treats a lab value, not the cause. Only insulin switches off ketone production. Without it, the acid keeps being made faster than any amount of bicarbonate can neutralize."
+      }
+    },
+    {
+      "id": "transition",
+      "scene": "Medical ward · next morning",
+      "speaker": "nurse",
+      "name": "Tasha, ward nurse",
+      "text": "Anion gap 10, bicarbonate 20, pH 7.34. Jordan is hungry and eating breakfast. The insulin infusion is still running.",
+      "prompt": "Switch off the infusion?",
+      "left": {
+        "label": "Give his long-acting insulin under the skin, then stop the infusion 1–2 hours later",
+        "verdict": "best",
+        "effects": { "stability": 5, "trust": 3 },
+        "outcome": "Basal insulin given at 8:00; infusion stopped at 10:00. His glucose stays steady.",
+        "why": "IV insulin works for only minutes after it stops. If the infusion is stopped before subcutaneous insulin is absorbed, he has no insulin on board, and ketoacidosis can return within hours. Overlap them by 1–2 hours (some centers give basal insulin even earlier, while the infusion is still running). Mealtime insulin restarts once he's eating."
+      },
+      "right": {
+        "label": "Stop the infusion now; he'll take his usual insulin at bedtime",
+        "verdict": "dangerous",
+        "effects": { "stability": -15, "trust": -3 },
+        "outcome": "By mid-afternoon his ketones are climbing again.",
+        "why": "That leaves him with no insulin for most of a day. People with type 1 diabetes make no insulin of their own, so a gap in coverage quickly restarts the fat breakdown and ketone production that caused the DKA."
+      }
+    },
+    {
+      "id": "sick-day",
+      "scene": "Medical ward",
+      "speaker": "jordan",
+      "name": "Jordan",
+      "text": "\"I stopped my long-acting insulin when I got the stomach bug. I wasn't eating, so I figured no food meant no insulin.\"",
+      "prompt": "What do you teach him?",
+      "left": {
+        "label": "Sick-day rules: never stop basal insulin, check glucose and ketones often, keep drinking, get help early",
+        "verdict": "best",
+        "effects": { "trust": 8, "time": -2 },
+        "outcome": "Jordan writes down the plan and sets up a ketone meter before discharge.",
+        "why": "With type 1 diabetes, the body needs basal insulin even without food, to keep fat breakdown and ketone production switched off. Illness makes it worse: stress hormones (cortisol, glucagon, catecholamines) push glucose and ketones up. Sick-day rules: keep taking basal insulin (sometimes more), check glucose every 2–4 hours along with blood or urine ketones, drink fluids, and seek care for persistent vomiting, moderate or large ketones, or rapid breathing. Common DKA triggers: missed insulin, infection, new-onset diabetes, and SGLT2-inhibitor drugs, which can cause DKA with near-normal glucose."
+      },
+      "right": {
+        "label": "Tell him it's fine to skip insulin when he isn't eating, as long as he watches his sugar",
+        "verdict": "dangerous",
+        "effects": { "stability": -6, "trust": -3 },
+        "outcome": "He nods, reassured. That's exactly the reasoning that brought him in.",
+        "why": "This repeats the mistake that caused his DKA. Without insulin, ketones build up even if the glucose isn't dramatically high. Basal insulin is never simply stopped in type 1 diabetes."
+      }
+    }
+  ],
+  "teaching": [
+    "DKA (2024 consensus criteria): glucose of 200 mg/dL or more (or known diabetes), β-hydroxybutyrate of 3.0 mmol/L or more (or strongly positive urine ketones), and pH below 7.3 or bicarbonate below 18.",
+    "Order of care: fluids, then check potassium, then an insulin infusion (about 0.1 units/kg/h), then potassium replacement, then dextrose once glucose is below 250, then insulin until the acidosis resolves, then overlap with subcutaneous insulin.",
+    "Serum potassium can be normal or high while the body's total potassium is low. Insulin will drop it fast.",
+    "Insulin treats the ketosis, not just the glucose. Never stop it because the glucose looks good.",
+    "Bicarbonate only for severe acidosis (pH below about 7.0).",
+    "Always find the trigger: missed insulin, infection, myocardial infarction, drugs (steroids, SGLT2 inhibitors), new-onset diabetes.",
+    "In children, watch for cerebral edema: headache, falling consciousness, a slowing heart rate."
+  ],
+  "table": {
+    "caption": "Diabetic emergencies compared",
+    "columns": ["Condition", "Glucose", "Ketones and pH", "Typical patient"],
+    "rows": [
+      ["DKA", "Usually 250–600 mg/dL", "High ketones; pH below 7.3", "Type 1 diabetes; missed insulin or illness"],
+      ["Hyperosmolar hyperglycemic state", "Often above 600 mg/dL", "Little or no ketosis; pH above 7.3; very high osmolality", "Older adult with type 2 diabetes; severe dehydration and confusion"],
+      ["Euglycemic DKA", "Below 250 mg/dL", "High ketones; pH below 7.3", "On an SGLT2 inhibitor, pregnant, or not eating"],
+      ["Hypoglycemia", "Below 70 mg/dL", "Normal", "On insulin or sulfonylureas; sweaty, shaky, confused"]
+    ]
+  },
+  "tieins": {
+    "mcat": [
+      "With no insulin and excess glucagon, hormone-sensitive lipase breaks down fat. The liver β-oxidizes the free fatty acids into acetyl-CoA, which becomes ketone bodies: acetoacetate, β-hydroxybutyrate, and acetone, which gives the fruity breath.",
+      "Kussmaul breathing is respiratory compensation for metabolic acidosis (CO2 + H2O ⇌ H2CO3 ⇌ H+ + HCO3−). By Winter's formula, the expected PCO2 is 1.5 × 9 + 8 ± 2 ≈ 21.5, so Jordan's 22 is appropriate compensation.",
+      "Anion gap = Na − (Cl + HCO3) = 131 − (94 + 9) = 28: the unmeasured anions are the ketoacids.",
+      "Once glucose exceeds the kidney's reabsorptive capacity (about 180 mg/dL), it spills into the urine and drags water with it: osmotic diuresis, dehydration, and loss of total-body potassium."
+    ],
+    "ems": [
+      "Check a glucose on every patient with altered mental status. Give oral glucose only if the patient is alert and can swallow.",
+      "Deep, rapid breathing in DKA is compensation. If you must assist ventilation, don't slow it down: matching their rate keeps CO2 low.",
+      "Bring the patient's meter, insulin and any ketone strips, and ask when the last basal insulin dose was."
+    ]
+  }
+}

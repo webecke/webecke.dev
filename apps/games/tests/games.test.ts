@@ -11,10 +11,11 @@ const ann = { id: 'dev:ann@example.com', name: 'ann', email: 'ann@example.com', 
 
 describe('the games', () => {
   it('puts every game in a family', () => {
-    expect(gamesIn('puzzle')).toEqual(['waddle', 'birdle']);
-    expect(gamesIn('arcade')).toEqual(['dash', 'parry', 'slinger', 'tiles']);
+    expect(gamesIn('puzzle')).toEqual(['waddle', 'birdle', 'rounds']);
+    expect(gamesIn('arcade')).toEqual(['dash', 'parry', 'slinger', 'tiles', 'weave']);
     expect(gamesIn('turn-based')).toEqual(['chess', 'tack']);
     expect(gamesIn('party')).toEqual(['mafia', 'undertow']);
+    expect(gamesIn('versus')).toEqual(['runes', 'sumo', 'orbit', 'tidepool', 'skyfleet', 'heist', 'crowns', 'royale']);
     expect(FAMILIES.flatMap(gamesIn).sort()).toEqual([...GAME_IDS].sort());
   });
 
@@ -42,6 +43,13 @@ describe('addresses', () => {
     expect((await call('/api/chess/games')).status).toBe(200);
     expect((await call('/api/tack/records')).status).toBe(200);
     expect((await call('/api/mafia/records')).status).toBe(200);
+    expect((await call('/api/runes/records')).status).toBe(200);
+    expect((await call('/api/orbit/records')).status).toBe(200);
+    expect((await call('/api/tidepool/records')).status).toBe(200);
+    expect((await call('/api/skyfleet/records')).status).toBe(200);
+    expect((await call('/api/heist/records')).status).toBe(200);
+    expect((await call('/api/crowns/records')).status).toBe(200);
+    expect((await call('/api/royale/rooms/BCDF')).status).toBe(404);
     expect((await call('/api/undertow/records')).status).toBe(200);
   });
 

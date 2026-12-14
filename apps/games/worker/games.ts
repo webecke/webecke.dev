@@ -11,6 +11,8 @@ import { handleChess } from './chess';
 import type { Env } from './env';
 import { fail } from './http';
 import { handleMafia } from './mafia/api';
+import { handleRoyale } from './royale/api';
+import { handleTable } from './table/api';
 import { handleTack } from './tack/api';
 import { handleUndertow } from './undertow/api';
 import { handleWaddle } from './waddle';
@@ -25,9 +27,21 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   parry: (request, env, user, now) => handleArcade('parry', request, env, user, now),
   slinger: (request, env, user, now) => handleArcade('slinger', request, env, user, now),
   tiles: (request, env, user, now) => handleArcade('tiles', request, env, user, now),
+  weave: (request, env, user, now) => handleArcade('weave', request, env, user, now),
   chess: (request, env, user) => handleChess(request, env, user),
   tack: (request, env, user) => handleTack(request, env, user),
   mafia: (request, env, user) => handleMafia(request, env, user),
+  runes: (request, env, user) => handleTable('runes', request, env, user),
+  // Rounds keeps its progress on the phone: nothing on the server.
+  rounds: async () => fail('Not found', 404),
+  // Goat Sumo is played on one phone: it keeps nothing on the server.
+  sumo: async () => fail('Not found', 404),
+  orbit: (request, env, user) => handleTable('orbit', request, env, user),
+  tidepool: (request, env, user) => handleTable('tidepool', request, env, user),
+  skyfleet: (request, env, user) => handleTable('skyfleet', request, env, user),
+  heist: (request, env, user) => handleTable('heist', request, env, user),
+  crowns: (request, env, user) => handleTable('crowns', request, env, user),
+  royale: (request, env, user) => handleRoyale(request, env, user),
   undertow: (request, env, user) => handleUndertow(request, env, user),
 };
 

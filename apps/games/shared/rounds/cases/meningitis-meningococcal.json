@@ -1,0 +1,270 @@
+{
+  "id": "meningitis-meningococcal",
+  "title": "Fever, rash and a stiff neck",
+  "diagnosis": "Bacterial meningitis (meningococcal)",
+  "tier": 1,
+  "patient": "Marcus, 19, college sophomore",
+  "summary": "A dorm call for a feverish, confused student with a rash that won't blanch.",
+  "start": { "stability": 50, "time": 70, "trust": 60 },
+  "cast": {
+    "marcus": { "preset": "patient", "mood": "worry", "extras": ["sweat", "flush"] },
+    "dev": { "preset": "friend" }
+  },
+  "cards": [
+    {
+      "id": "masks",
+      "scene": "Dorm room · EMS call",
+      "speaker": "medic",
+      "name": "Jess, your EMT partner",
+      "text": "Marcus, 19, is curled up on his dorm bed with the lights off. He's had a fever since last night and says it's the worst headache of his life. He winces when Jess tries to bend his chin to his chest, and he isn't sure what day it is. His roommate points out dark purple spots on his shins.",
+      "prompt": "Mask up before you move him?",
+      "left": {
+        "label": "Surgical masks on Marcus and the crew, then move",
+        "verdict": "best",
+        "effects": { "time": -3, "trust": 5 },
+        "outcome": "Masks on in under a minute. Marcus is on the stretcher.",
+        "why": "Fever, headache, a stiff neck and confusion with a purple rash means meningococcal disease until proven otherwise. Neisseria meningitidis spreads by respiratory droplets, so you add droplet precautions to standard ones: a surgical mask on you, and one on the patient if he can tolerate it. It costs seconds, and it keeps the crew from becoming close contacts."
+      },
+      "right": {
+        "label": "Skip the masks and load him: he's too sick to wait",
+        "verdict": "dangerous",
+        "effects": { "time": 4, "resources": -15 },
+        "outcome": "You're rolling fast, but the whole crew has been exposed.",
+        "why": "You save a few seconds, but everyone who was near his airway without a mask is now an exposed contact. They may need antibiotic prophylaxis and an exposure report, and they could carry the infection to the next patient. PPE is the one thing you do before touching anyone, however sick they look."
+      }
+    },
+    {
+      "id": "treat-first",
+      "scene": "ED · Resus bay 2",
+      "speaker": "resident",
+      "name": "Dr. Sato, ED resident",
+      "text": "T 39.6 °C, HR 124, BP 96/58, RR 24, SpO2 96%. Marcus opens his eyes to voice but is confused (GCS 13). The spots don't fade when you press a glass against them. The resident says: \"Let's get a head CT and an LP so we know what we're treating.\"",
+      "prompt": "Treat now, or confirm the diagnosis first?",
+      "left": {
+        "label": "Blood cultures, then dexamethasone and antibiotics right now",
+        "verdict": "best",
+        "effects": { "stability": 8, "time": -5, "trust": 3, "resources": -5 },
+        "outcome": "Two sets of blood cultures drawn. Dexamethasone and antibiotics ordered.",
+        "why": "In suspected bacterial meningitis, every hour of delay to antibiotics raises the risk of death and disability. Blood cultures take a couple of minutes and often grow the organism, so draw them first, but never wait for imaging or a lumbar puncture. If a CT is needed before the LP (and with his confusion, it is), dexamethasone and antibiotics go in before he leaves for the scanner. CSF taken a few hours after antibiotics still shows the inflammatory picture, and PCR can still identify the organism."
+      },
+      "right": {
+        "label": "CT, then LP, then antibiotics once you know the bug",
+        "verdict": "dangerous",
+        "effects": { "stability": -12, "time": -15, "resources": -5 },
+        "next": "ct-wait",
+        "outcome": "He's on the list for CT. The scanner is backed up.",
+        "why": "This is the classic fatal sequence. Imaging plus an LP routinely delays antibiotics by an hour or more, and meningococcal disease can take a patient from talking to shocked within hours. The diagnostic workup can wait; the antibiotics can't. The order is blood cultures, then dexamethasone and antibiotics, then CT if indicated, then LP."
+      }
+    },
+    {
+      "id": "ct-wait",
+      "branch": true,
+      "scene": "ED · Hallway outside CT",
+      "speaker": "nurse",
+      "name": "Tasha, ED nurse",
+      "text": "The scanner is backed up 45 minutes. Marcus now opens his eyes only to pain, the purple spots have spread to his thighs, and his BP is 88/54. Nothing has been given yet.",
+      "prompt": "Keep waiting for the scan?",
+      "left": {
+        "label": "Blood cultures and treatment now; scan when it frees up",
+        "verdict": "okay",
+        "effects": { "stability": 4, "time": -5, "resources": -5 },
+        "outcome": "Dexamethasone and antibiotics running in the hallway. Still no CT slot.",
+        "why": "The right call, made late. You can always treat before imaging, and it is the standard of care when a CT would delay the LP. The 45 minutes he spent untreated were 45 minutes of bacteria multiplying in his blood and meninges."
+      },
+      "right": {
+        "label": "Hold antibiotics so they don't spoil the LP",
+        "verdict": "dangerous",
+        "effects": { "stability": -25, "time": -10, "trust": -10 },
+        "outcome": "He's harder to rouse, and the rash is spreading by the minute.",
+        "why": "The fear of sterilizing the CSF is real but minor. Cell count, glucose, protein, Gram stain and PCR stay useful for hours after antibiotics, and blood cultures drawn first still grow the organism. Untreated meningococcemia can kill within hours. Never trade the patient's life for a cleaner culture."
+      }
+    },
+    {
+      "id": "regimen",
+      "scene": "ED · Resus bay 2",
+      "speaker": "pharmacist",
+      "name": "Lena, ED pharmacist",
+      "text": "\"Healthy 19-year-old, community-acquired, no immune problems, no recent head surgery or trauma. Which empiric regimen do you want?\"",
+      "prompt": "Pick the antibiotics.",
+      "left": {
+        "label": "Ampicillin + gentamicin",
+        "verdict": "dangerous",
+        "effects": { "stability": -10, "time": -3 },
+        "outcome": "Lena pauses: \"That's the newborn regimen. Are you sure?\" You switch, minutes later.",
+        "why": "Ampicillin with gentamicin (or cefotaxime) is a neonatal regimen, aimed at group B strep, E. coli and Listeria. Gentamicin crosses the blood–brain barrier poorly, and ampicillin misses penicillin-resistant pneumococcus. Match the empiric regimen to the patient's age and risk factors."
+      },
+      "right": {
+        "label": "Ceftriaxone 2 g IV + vancomycin",
+        "verdict": "best",
+        "effects": { "stability": 5, "time": -3, "resources": -5 },
+        "outcome": "Ceftriaxone and vancomycin are hung.",
+        "why": "From age 2 to 50, the likely organisms are Streptococcus pneumoniae and Neisseria meningitidis. Ceftriaxone, a third-generation cephalosporin, covers both at meningeal doses. Vancomycin is added because some pneumococci resist cephalosporins. Add ampicillin for Listeria in adults over 50, in pregnancy, and in immunocompromise. Once the organism and its sensitivities are known, narrow treatment: meningococcus gets ceftriaxone or penicillin G for about 7 days."
+      }
+    },
+    {
+      "id": "dex-timing",
+      "scene": "ED · Resus bay 2",
+      "speaker": "nurse",
+      "name": "Tasha, ED nurse",
+      "text": "The antibiotics are drawn up and ready. Pharmacy says the dexamethasone is still about 20 minutes from reaching the department.",
+      "prompt": "Wait, so the steroid can go first?",
+      "left": {
+        "label": "Hang the antibiotics now; give dexamethasone when it arrives",
+        "verdict": "best",
+        "effects": { "stability": 3, "time": -2 },
+        "outcome": "Antibiotics running. Dexamethasone goes in 20 minutes later.",
+        "why": "Antibiotics never wait for the steroid. Guidelines differ on a late dose: European guidance (ESCMID) allows dexamethasone up to 4 hours after the first antibiotic dose, while US guidance (IDSA) advises not starting it once antibiotics are in. In both, the steroid is stopped if the cause turns out not to be pneumococcus, so in confirmed meningococcal disease it's usually discontinued."
+      },
+      "right": {
+        "label": "Hold the antibiotics 20 minutes so dexamethasone goes first",
+        "verdict": "dangerous",
+        "effects": { "stability": -8, "time": -12 },
+        "outcome": "Twenty minutes pass. His heart rate climbs to 132.",
+        "why": "Dexamethasone (0.15 mg/kg IV every 6 hours for 2–4 days) is ideally given 10–20 minutes before, or with, the first antibiotic dose, because it blunts the inflammatory surge when antibiotics lyse bacteria. It cuts death and hearing loss, mainly in pneumococcal meningitis. But no steroid benefit is worth a delay in antibiotics."
+      }
+    },
+    {
+      "id": "ct-before-lp",
+      "scene": "ED · Resus bay 2",
+      "speaker": "resident",
+      "name": "Dr. Sato, ED resident",
+      "text": "The antibiotics are running. Marcus is still disoriented (GCS 13) but moves all four limbs. The resident has the LP kit open: \"Treatment's in. Can we skip the CT and tap him now?\"",
+      "prompt": "Head CT before the lumbar puncture?",
+      "left": {
+        "label": "Tap now: the CT just delays things",
+        "verdict": "dangerous",
+        "effects": { "stability": -15, "time": 3 },
+        "next": "shock",
+        "outcome": "Opening pressure is 42 cm H2O. Minutes later his right pupil starts to dilate.",
+        "why": "With an altered level of consciousness, he meets the criteria for CT before LP. If intracranial pressure is high or there's a mass, draining CSF from below can let the brain herniate through the foramen magnum. Normal opening pressure is about 10–20 cm H2O. Even a normal CT lowers the risk of herniation without removing it."
+      },
+      "right": {
+        "label": "CT first: his mental status is altered",
+        "verdict": "best",
+        "effects": { "stability": 2, "time": -6, "resources": -5 },
+        "outcome": "Head CT: no mass, no hydrocephalus, no sign of herniation.",
+        "why": "IDSA lists the reasons to image before an LP: immunocompromise, a history of CNS disease (mass, stroke, focal infection), a seizure in the past week, papilledema, an abnormal level of consciousness, or a focal neurologic deficit. A mass or raised intracranial pressure makes an LP dangerous. His antibiotics are already in, so the scan costs time but delays no treatment."
+      }
+    },
+    {
+      "id": "coags",
+      "scene": "ED · Resus bay 2",
+      "speaker": "attending",
+      "name": "Dr. Hale, ED attending",
+      "text": "The CT is clear, but the labs are back: platelets 38,000/µL, INR 1.9, fibrinogen low. The purple spots are merging into larger patches.",
+      "prompt": "Do the LP now?",
+      "left": {
+        "label": "Defer the LP: he's in DIC",
+        "verdict": "best",
+        "effects": { "stability": 2 },
+        "outcome": "LP deferred. Blood PCR for N. meningitidis sent; platelets and cryoprecipitate on standby.",
+        "why": "Meningococcemia often triggers disseminated intravascular coagulation (DIC): clotting factors and platelets are used up, which produces the spreading purpura (purpura fulminans). An LP through a coagulopathy risks a spinal epidural hematoma and permanent paralysis; many centers won't tap with platelets under about 50,000/µL or a clearly raised INR. The diagnosis can come from blood cultures, blood PCR, or an LP once the coagulopathy is corrected. Treatment doesn't depend on the tap."
+      },
+      "right": {
+        "label": "Go ahead: the CSF is the diagnosis",
+        "verdict": "dangerous",
+        "effects": { "stability": -15, "trust": -5, "resources": -5 },
+        "outcome": "The tap is bloody. Two hours later he has new back pain and weak legs: a spinal epidural hematoma.",
+        "why": "His treatment is already running and won't change with the CSF result, so the tap adds risk with almost no benefit. With platelets at 38,000 and an INR of 1.9, bleeding into the spinal canal is a real risk, and the resulting compression can leave a patient paraplegic."
+      }
+    },
+    {
+      "id": "shock",
+      "scene": "ED · Resus bay 2",
+      "speaker": "nurse",
+      "name": "Tasha, ED nurse",
+      "text": "BP 82/46, HR 136. His legs are cool and mottled, capillary refill takes 4 seconds, lactate is 4.6 mmol/L, and he's made almost no urine.",
+      "prompt": "His pressure is falling. Fluids?",
+      "left": {
+        "label": "30 mL/kg crystalloid, reassess, norepinephrine if MAP stays under 65",
+        "verdict": "best",
+        "effects": { "stability": 8, "time": -5, "resources": -8 },
+        "outcome": "After fluids and a norepinephrine infusion, his MAP is 70. ICU bed requested.",
+        "why": "This is septic shock from meningococcemia. Surviving Sepsis Campaign guidance is at least 30 mL/kg of IV crystalloid within the first 3 hours for hypotension or a lactate of 4 or more, frequent reassessment, and norepinephrine as the first vasopressor to keep MAP at 65 mmHg or above. Shock that won't respond should raise concern for adrenal hemorrhage (Waterhouse–Friderichsen syndrome), treated with stress-dose hydrocortisone."
+      },
+      "right": {
+        "label": "Restrict fluids: you're worried about cerebral edema",
+        "verdict": "dangerous",
+        "effects": { "stability": -18, "time": -5 },
+        "outcome": "His MAP drops to 55. He stops responding to pain.",
+        "why": "Older teaching restricted fluids in meningitis for fear of cerebral edema and SIADH. Trials don't support it, and low blood pressure is the bigger danger to the brain: cerebral perfusion pressure = mean arterial pressure − intracranial pressure, so a falling MAP starves an already swollen brain. Treat the shock."
+      }
+    },
+    {
+      "id": "contacts",
+      "scene": "ED · Family room",
+      "speaker": "dev",
+      "name": "Dev, Marcus's roommate",
+      "text": "Dev and Marcus's girlfriend, Ana, are in the family room. Ana kissed him goodbye last night. Dev asks: \"Do we need to take anything?\"",
+      "prompt": "Prophylaxis for them?",
+      "left": {
+        "label": "Only if they develop symptoms",
+        "verdict": "dangerous",
+        "effects": { "trust": -12, "resources": -8 },
+        "outcome": "Dev and Ana go home without antibiotics.",
+        "why": "Waiting for symptoms defeats the purpose. Secondary cases usually appear within days of the first case, and once symptoms start the disease can be fulminant. Prophylaxis clears carriage of the bacteria from the nose and throat before it can become invasive disease."
+      },
+      "right": {
+        "label": "Yes: single-dose ciprofloxacin (or rifampin, or IM ceftriaxone) today",
+        "verdict": "best",
+        "effects": { "trust": 8, "time": -3, "resources": -3 },
+        "outcome": "Both get a single dose of ciprofloxacin. Public health has been notified.",
+        "why": "Household-type contacts face a risk of meningococcal disease roughly 500–800 times that of the general population. Close contacts are household members and roommates, childcare contacts, and anyone directly exposed to oral secretions (kissing, mouth-to-mouth, intubation without a mask). Options: ciprofloxacin 500 mg by mouth once; rifampin 600 mg every 12 hours for 2 days; or ceftriaxone 250 mg IM once, which is preferred in pregnancy. Give it as soon as possible, ideally within 24 hours of identifying the case. Where ciprofloxacin-resistant strains have been reported, public health will advise an alternative. Meningococcal disease is reportable."
+      }
+    },
+    {
+      "id": "lecture-hall",
+      "scene": "Phone call",
+      "speaker": "dean",
+      "name": "Dr. Brandt, dean of students",
+      "text": "\"Marcus sat in a 300-seat lecture two days ago. Should we give the whole class antibiotics?\"",
+      "prompt": "Mass prophylaxis for the lecture?",
+      "left": {
+        "label": "No: close contacts only, plus an information letter from public health",
+        "verdict": "best",
+        "effects": { "time": -2, "trust": 2, "resources": 5 },
+        "outcome": "Public health drafts a letter on symptoms to watch for, plus a vaccine reminder.",
+        "why": "Prophylaxis is for close contacts only. A letter telling classmates which symptoms to watch for (fever, headache, stiff neck, rash) is reasonable. It's also a good moment to remind everyone about vaccines: MenACWY (with a booster at 16) and MenB, which is offered to 16–23-year-olds by shared decision and recommended during campus outbreaks."
+      },
+      "right": {
+        "label": "Yes: prophylaxis for all 300",
+        "verdict": "wrong",
+        "effects": { "time": -5, "trust": 4, "resources": -20 },
+        "outcome": "Three hundred courses of ciprofloxacin go out. Two students come back with tendon pain and one with a rash.",
+        "why": "Sitting in the same lecture hall isn't close contact; the risk to casual contacts is barely above baseline. Mass prophylaxis wastes antibiotics, causes side effects and drives resistance. Decisions about wider outbreaks (two or more cases in one organization) belong to public health, who may recommend a vaccination campaign instead."
+      }
+    }
+  ],
+  "teaching": [
+    "Most adults with bacterial meningitis don't have the full triad of fever, neck stiffness and altered mental status (under half do), but nearly all have at least two of headache, fever, neck stiffness and altered mental status (van de Beek, NEJM 2004).",
+    "Order of operations: blood cultures, then dexamethasone and empiric antibiotics, then CT if indicated, then LP. Antibiotics never wait for imaging.",
+    "CT before LP if the patient is immunocompromised, has known CNS disease, a recent seizure, papilledema, altered consciousness or a focal deficit.",
+    "Empiric regimen from age 2 to 50: ceftriaxone + vancomycin. Add ampicillin for Listeria if over 50, pregnant or immunocompromised.",
+    "Dexamethasone goes with or just before the first antibiotic dose, and continues only if the cause is pneumococcal.",
+    "Fever with a non-blanching petechial or purpuric rash is meningococcemia until proven otherwise. Expect DIC and septic shock, and treat the shock.",
+    "Droplet precautions until 24 hours of effective therapy. Chemoprophylaxis for close contacts only. Notify public health."
+  ],
+  "table": {
+    "caption": "CSF patterns to know",
+    "columns": ["CSF", "White cells", "Glucose", "Protein"],
+    "rows": [
+      ["Normal", "0–5/µL, lymphocytes", "About 60% of serum", "Normal (15–45 mg/dL)"],
+      ["Bacterial", "Often 1,000+/µL, neutrophils", "Low (CSF:serum ≤ 0.4)", "High"],
+      ["Viral", "Tens to hundreds, lymphocytes", "Normal", "Normal or mildly high"],
+      ["Fungal or TB", "Tens to hundreds, lymphocytes", "Low", "High"]
+    ]
+  },
+  "tieins": {
+    "mcat": [
+      "N. meningitidis is a Gram-negative diplococcus. Its polysaccharide capsule is the vaccine target, and its lipooligosaccharide endotoxin drives the shock and DIC.",
+      "Deficiency of the terminal complement proteins (C5–C9, the membrane attack complex) predisposes to recurrent Neisseria infections, as does the complement-blocking drug eculizumab.",
+      "The blood–brain barrier (tight junctions between capillary endothelial cells) limits which antibiotics reach the CSF. Inflamed meninges are leakier, and high doses push enough drug across.",
+      "CPP = MAP − ICP explains why low blood pressure is so damaging when intracranial pressure is high."
+    ],
+    "ems": [
+      "Droplet precautions: a surgical mask on you and, if tolerated, on the patient. Report exposures to your agency's designated infection control officer.",
+      "The glass (tumbler) test: a rash that doesn't fade under pressure is non-blanching, meaning petechiae or purpura. Say so in your radio report.",
+      "Fever with altered mental status: check a glucose, support airway and perfusion, transport rapidly and notify the hospital early."
+    ]
+  }
+}
