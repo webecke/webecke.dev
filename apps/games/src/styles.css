@@ -1235,3 +1235,44 @@ body {
     animation-duration: 1ms;
   }
 }
+
+/*
+ * Tidepool's rock pool: sea teal and coral on warm sand by day; a moonlit cove by night.
+ */
+:root[data-theme='tidepool'] {
+  --brand: #0f6b67;
+  --brand-accent: #ff7a59;
+  --brand-accent-foreground: #2a0d05;
+  --background: #f7f0e1;
+  --card: #fffbf2;
+  --muted: #efe3c8;
+  --muted-foreground: #5d5440;
+  --border: #e4d4b0;
+  --input: #d2bb8a;
+  --highlight: #d8f1ee;
+  --highlight-foreground: #0b3f3c;
+  --header: #0f5e5b;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='tidepool'] {
+    --background: #071a1c;
+    --card: #0d2629;
+    --muted: #123135;
+    --muted-foreground: #a9c4c2;
+    --border: #1b3e42;
+    --input: #2a565b;
+    --highlight: #0f3d3d;
+    --highlight-foreground: #c9f1ec;
+  }
+}
+:root[data-theme='tidepool'] body {
+  background-image:
+    radial-gradient(120% 60% at 50% 0%, rgb(127 214 207 / 0.22), transparent 70%),
+    repeating-radial-gradient(circle at 50% -40%, transparent 0 46px, rgb(15 107 103 / 0.04) 46px 48px);
+}
+/* Tidepool's shells and arrows are SVG buttons: a ring of their own instead of the box outline. */
+.tide-shell:focus, .tide-arrow:focus { outline: none; }
+.tide-shell:focus-visible .tide-focus, .tide-arrow:focus-visible .tide-focus { stroke: var(--ring); }
+@media (prefers-reduced-motion: reduce) {
+  .tide-shell { transition: none !important; }
+}

@@ -33,6 +33,7 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   // Goat Sumo is played on one phone: it keeps nothing on the server.
   sumo: async () => fail('Not found', 404),
   orbit: (request, env, user) => handleTable('orbit', request, env, user),
+  tidepool: (request, env, user) => handleTable('tidepool', request, env, user),
 };
 
 /** A request for /api/…: to its game's API, or 404 if there's no such game. */

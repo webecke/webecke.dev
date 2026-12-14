@@ -70,7 +70,7 @@ export function TableHome<V, O>({ ui, hero, onlineBlurb }: { ui: TableGameUi<V, 
         </Panel>
         <Panel title="Friends on this phone" icon={<Users className="text-primary size-5" />}>
           <p className="text-muted-foreground">{ui.secret ? 'Pass the phone round. Each move stays hidden until everyone’s in.' : 'Pass the phone round, taking turns.'}</p>
-          <Segmented label="How many players" value={friends} onChange={setFriends} options={Array.from({ length: max - min + 1 }, (_, i) => ({ value: min + i, label: `${min + i} players` }))} />
+          {max > min && <Segmented label="How many players" value={friends} onChange={setFriends} options={Array.from({ length: max - min + 1 }, (_, i) => ({ value: min + i, label: `${min + i} players` }))} />}
           <Button size="lg" onClick={() => navigate(`/${ui.game}/play/friends/${friends}`)}>
             <Play /> Start
           </Button>

@@ -10,6 +10,7 @@ import { ChessIcon } from './chess/ChessIcon';
 import { DashIcon } from './dash/Sprites';
 import { MafiaIcon } from './mafia/MafiaIcon';
 import { OrbitIcon } from './orbit/OrbitIcon';
+import { TidepoolIcon } from './tidepool/TidepoolIcon';
 import { ParryIcon } from './parry/ParryIcon';
 import { RunesIcon } from './runes/art';
 import { SumoIcon } from './sumo/SumoIcon';
@@ -141,6 +142,13 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     tagline: 'Aim in secret, fire together, and bend your shots round the planets. 2 to 4 gunners.',
     Icon: OrbitIcon,
     theme: { name: 'cosmos', color: '#0b1030' },
+  },
+  tidepool: {
+    slug: 'tidepool',
+    name: 'Tidepool',
+    tagline: 'Line up your shells and shove the other side’s into the sea. 2 players.',
+    Icon: TidepoolIcon,
+    theme: { name: 'tidepool', color: '#0f5e5b' },
   },
 };
 
