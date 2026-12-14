@@ -1,6 +1,0 @@
-import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
-/** Tiles on the games list: four lanes of ivory keys with dark tiles stepping down. */
-import { cn } from '@webecke/ui';
-export function TilesIcon({ className }) {
-    return (_jsxs("svg", { viewBox: "0 0 512 512", className: cn('rounded-2xl', className), "aria-hidden": true, children: [_jsx("rect", { width: "512", height: "512", fill: "#fbf8f1" }), _jsx("g", { stroke: "#1d1a2b", strokeOpacity: "0.18", strokeWidth: "4", children: _jsx("path", { d: "M128 0v512M256 0v512M384 0v512" }) }), _jsxs("g", { fill: "#1d1a2b", children: [_jsx("rect", { x: "262", y: "-20", width: "116", height: "150", rx: "14" }), _jsx("rect", { x: "6", y: "136", width: "116", height: "150", rx: "14" }), _jsx("rect", { x: "390", y: "292", width: "116", height: "150", rx: "14" })] }), _jsx("rect", { x: "134", y: "448", width: "116", height: "150", rx: "14", fill: "#1d1a2b", opacity: "0.18" }), _jsx("circle", { cx: "192", cy: "470", r: "34", fill: "none", stroke: "#ffb703", strokeWidth: "10" }), _jsxs("g", { fill: "#ffffff", opacity: "0.1", children: [_jsx("rect", { x: "274", y: "-8", width: "92", height: "12", rx: "6" }), _jsx("rect", { x: "18", y: "148", width: "92", height: "12", rx: "6" }), _jsx("rect", { x: "402", y: "304", width: "92", height: "12", rx: "6" })] })] }));
-}
