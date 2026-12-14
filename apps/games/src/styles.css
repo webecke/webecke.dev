@@ -1369,3 +1369,50 @@ body {
   .heist-token { transition: none; }
   .heist-siren { animation: none; }
 }
+
+/*
+ * Four Crowns' heraldry: wine red and crown gold on vellum by day; by night, a
+ * candlelit great hall.
+ */
+:root[data-theme='heraldry'] {
+  --brand: #7a1c3a;
+  --brand-accent: #f2c94c;
+  --brand-accent-foreground: #3a2a00;
+  --background: #f6f0e1;
+  --card: #fffbf2;
+  --muted: #ece3cf;
+  --muted-foreground: #5f5244;
+  --border: #e0d4ba;
+  --input: #c9b994;
+  --highlight: #fbefc4;
+  --highlight-foreground: #4a3600;
+  --header: #5a1530;
+  --font-heading: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='heraldry'] {
+    --background: #1a0f13;
+    --card: #24151b;
+    --muted: #301c24;
+    --muted-foreground: #c4b0b6;
+    --border: #3f2630;
+    --input: #5a3845;
+    --primary: var(--brand-accent);
+    --primary-foreground: #3a2a00;
+    --ring: var(--brand-accent);
+    --highlight: #3d3012;
+    --highlight-foreground: #fbe6a6;
+  }
+}
+:root[data-theme='heraldry'] body {
+  background-image: radial-gradient(45% 30% at 85% 0%, rgb(242 201 76 / 0.14), transparent 70%);
+}
+.crowns-token { transition: transform 500ms ease-in-out; }
+.crowns-cell:focus { outline: none; }
+.crowns-cell:focus-visible { stroke: var(--ring); stroke-width: 4px; }
+.crowns-pick { animation: crowns-pick 1.2s ease-in-out infinite; }
+@keyframes crowns-pick { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .crowns-token { transition: none; }
+  .crowns-pick { animation: none; }
+}

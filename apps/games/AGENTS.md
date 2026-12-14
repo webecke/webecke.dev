@@ -11,7 +11,7 @@ header; the app never builds a login.
 
 The games come in five **families** (`shared/games.ts`): **puzzle** (Waddles, Birdle),
 **arcade** (Dungeon Dash, Parry, Spell Slinger, Tiles, Spellweave), **turn based** (Chess, Tack),
-**party** (Mafia) and **versus** (Rune Duel, Orbit Artillery, Tidepool, Skyfleet and Heist Night, table games, below; Goat Sumo). Each game has its own API at `/api/<id>/`, and what games have in
+**party** (Mafia) and **versus** (Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, table games, below; Goat Sumo). Each game has its own API at `/api/<id>/`, and what games have in
 common is shared: the arcade games share one handler and table, and every game with
 leaderboards uses the same board code (`shared/boards.ts`, `worker/boards.ts`,
 `src/components/Leaderboard.tsx`).
@@ -239,6 +239,21 @@ seen raises the alarm (once a round; each plate once more). The alarm full (5) o
 plan from their own view and the pings, like a person) are `shared/heist.ts`; the board
 is `src/games/heist/Museum.tsx`.
 
+**Four Crowns** (`/crowns`) is 2 to 4 kingdoms on a 7 × 7 realm: fields, four lakes, eight
+towns (1 crown each), a castle in each corner (1 crown; a kingdom raises armies at its own)
+and the throne in the middle (2 crowns). A crown belongs to whoever's army stood on it
+last. Each round every kingdom gives each army an order in secret (hold, march to a land
+next door, or support one), and when all are in they happen at once: an army is 1 plus
+its supports; the strongest army into a land takes it and destroys the one there, a tie
+bounces, and an attack on a supporter cuts its support (`adjudicate`). Every 2 rounds a
+kingdom holding its castle raises armies, up to 3 more than its crowns. After 12 rounds
+the most crowns wins (then armies). With three, the kingdom between the other two starts
+with an extra army. Online tables may have a round clock (none, 2 minutes or a day, for a
+slow war): armies without orders hold. The rules and the computer kingdoms (greedy on
+easy and medium; hard tries several plans against guesses at everyone else's) are
+`shared/crowns.ts`; the board is `src/games/crowns/Realm.tsx`, turned so your castle is
+bottom left. The kingdoms are Ruby, Sapphire, Emerald and Topaz, by seat.
+
 **Goat Sumo** (`/sumo`) is two goats in a shrinking ring, live on one phone laid flat
 between two players (`/sumo/play/friend`: the bottom half of the screen is Red's button,
 the top half, upside down, Blue's; A and L on a keyboard), or one player against the
@@ -294,6 +309,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/tidepool/` | Tidepool's pages (`TidepoolPages.tsx`; they load lazily), the pool (`Pool.tsx`) and icon |
 | `src/games/skyfleet/` | Skyfleet's pages (`SkyfleetPages.tsx`; they load lazily), the sky map (`SkyMap.tsx`) and icon |
 | `src/games/heist/` | Heist Night's pages (`HeistPages.tsx`; they load lazily), the museum map (`Museum.tsx`), and the icon and role pictures (`art.tsx`) |
+| `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack and Mafia: reconnects by itself, pings to stay open |
 | `src/games/chess/` | Chess's lobby, game page and board, its own API calls (`api.ts`: a 401 sends you to sign in, since it comes from trying to play) and its hooks (polling, the clock) |
 | `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, and `sync.ts`, which gets solves to the leader birds |
@@ -325,6 +341,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/tidepool.ts` | Tidepool's rules, the pool's cells and computer players (no React) |
 | `shared/skyfleet.ts` | Skyfleet's rules, what each side sees, and computer captains (no React) |
 | `shared/heist.ts` | Heist Night's museum, roles, rounds, what each role sees, and computer crewmates (no React) |
+| `shared/crowns.ts` | Four Crowns' realm, orders and battles, harvests, and computer kingdoms (no React) |
 | `shared/chess.ts` | Chess's types and limits, for the page and the Worker |
 | `shared/games.ts` | Every game's id (its code and API name: `/api/<id>/`) and family, in the front page's order (within each player-count section). Adding a game starts here |
 | `shared/boards.ts` | What every game's leaderboards share, page and Worker: today, a real day, how long a day stays open, when a run was played, a board's shape, the rows a page shows, and `clock` |
@@ -417,6 +434,8 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
     fleets are Amber and Azure (`SkyMap.tsx`).
   - Heist Night: `gallery`, ink and torch yellow on pale marble; a dark hall by night.
     The museum map itself is night in both modes.
+  - Four Crowns: `heraldry`, wine red and crown gold on vellum, serif headings; a
+    candlelit great hall by night. The realm itself is the same in both modes.
 
   The arcade boards are dark in both modes, so a theme's dark page stays a step lighter
   than its board.

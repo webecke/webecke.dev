@@ -39,6 +39,7 @@ export const GAME_FAMILIES = {
   tidepool: 'versus',
   skyfleet: 'versus',
   heist: 'versus',
+  crowns: 'versus',
 } as const satisfies Record<string, Family>;
 
 export type GameId = keyof typeof GAME_FAMILIES;

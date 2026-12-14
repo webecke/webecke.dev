@@ -12,7 +12,7 @@
  *         /chess  Chess's lobby;  /chess/g/<id>  a chess game
  *         /mafia  Mafia: host or join a game;  /mafia/<CODE>  a game;  /mafia/<CODE>/tv  it on a TV, nobody's secrets
  *         /mafia/practice(/<role>)  practise a role against the computer
- *         /runes, /orbit, /tidepool, /skyfleet, /heist  the table games (Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night): /<game>/<CODE>  a table online;
+ *         /runes, /orbit, /tidepool, /skyfleet, /heist, /crowns  the table games (Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns): /<game>/<CODE>  a table online;
  *         /<game>/play/computer/<foes>/<level>  against the computer;  /<game>/play/friends/<n>  friends passing one phone
  *         /sumo  Goat Sumo;  /sumo/play/<friend|easy|medium|hard>  a match on this phone
  *         /dash, /parry, /slinger, /tiles, /weave  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles, Spellweave;
@@ -62,6 +62,7 @@ const TABLE_GAME_PAGES = {
   tidepool: lazy(() => import('./games/tidepool/TidepoolPages').then((m) => ({ default: m.TidepoolPages }))),
   skyfleet: lazy(() => import('./games/skyfleet/SkyfleetPages').then((m) => ({ default: m.SkyfleetPages }))),
   heist: lazy(() => import('./games/heist/HeistPages').then((m) => ({ default: m.HeistPages }))),
+  crowns: lazy(() => import('./games/crowns/CrownsPages').then((m) => ({ default: m.CrownsPages }))),
 };
 const SumoHome = lazy(() => import('./games/sumo/SumoPages').then((m) => ({ default: m.SumoHome })));
 const SumoPlay = lazy(() => import('./games/sumo/SumoPages').then((m) => ({ default: m.SumoPlay })));
@@ -83,7 +84,7 @@ export function App() {
       {!tv && (
         <Header
           appName={appJson.name}
-          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || /^\/(runes|orbit|tidepool|skyfleet|heist)(\/|$)/.test(path) || path === '/sumo'}
+          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo'}
         />
       )}
       <Page path={path} />
@@ -112,7 +113,7 @@ function Page({ path: asked }: { path: string }) {
     // Mafia's codes are capitals; one typed in lowercase still finds its game.
     .replace(/^\/mafia\/([a-zA-Z]{4})(\/tv)?$/, (_, code: string, tv?: string) => `/mafia/${code.toUpperCase()}${tv ?? ''}`)
     // So are table games' codes.
-    .replace(/^\/(runes|orbit|tidepool|skyfleet|heist)\/([b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4})$/, (_, game: string, code: string) => `/${game}/${code.toUpperCase()}`);
+    .replace(/^\/(runes|orbit|tidepool|skyfleet|heist|crowns)\/([b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4})$/, (_, game: string, code: string) => `/${game}/${code.toUpperCase()}`);
   useEffect(() => {
     if (path !== asked) navigate(path, true);
   }, [path, asked]);
@@ -195,7 +196,7 @@ function Page({ path: asked }: { path: string }) {
         <MafiaTv key={mafiaTv[1]} code={mafiaTv[1]!} />
       </Loading>
     );
-  const tableGame = path.match(/^\/(runes|orbit|tidepool|skyfleet|heist)(?=\/|$)/);
+  const tableGame = path.match(/^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(?=\/|$)/);
   if (tableGame) {
     const Pages = TABLE_GAME_PAGES[tableGame[1] as keyof typeof TABLE_GAME_PAGES];
     return (

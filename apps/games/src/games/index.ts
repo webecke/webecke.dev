@@ -11,6 +11,7 @@ import { DashIcon } from './dash/Sprites';
 import { MafiaIcon } from './mafia/MafiaIcon';
 import { OrbitIcon } from './orbit/OrbitIcon';
 import { HeistIcon } from './heist/art';
+import { CrownsIcon } from './crowns/art';
 import { SkyfleetIcon } from './skyfleet/SkyfleetIcon';
 import { TidepoolIcon } from './tidepool/TidepoolIcon';
 import { ParryIcon } from './parry/ParryIcon';
@@ -187,6 +188,14 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: HeistIcon,
     players: { min: 1, max: 4 },
     theme: { name: 'gallery', color: '#1b1714' },
+  },
+  crowns: {
+    slug: 'crowns',
+    name: 'Four Crowns',
+    tagline: 'Kingdoms write their orders in secret, then march all at once. Hold the most crowns.',
+    Icon: CrownsIcon,
+    players: { min: 1, max: 4 },
+    theme: { name: 'heraldry', color: '#5a1530' },
   },
 };
 
