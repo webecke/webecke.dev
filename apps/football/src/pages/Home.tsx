@@ -41,7 +41,7 @@ export function Home() {
           <Card className="overflow-hidden">
             <CardHeader>
               <CardTitle>All-Around</CardTitle>
-              <p className="text-muted-foreground text-sm">Every contest counts. Win one, or win them all.</p>
+              <p className="text-muted-foreground text-sm">Every contest, added up.</p>
             </CardHeader>
             {overall.length >= 3 ? (
               <>
@@ -182,7 +182,7 @@ function GameCard({ game }: { game: Game }) {
   const title = game.name === roundName(game.contest, game.round) ? `${CONTESTS[game.contest].name}: ${game.name}` : game.name;
   return (
     <Link href={`/c/${game.contest}`} className="bg-card shadow-card flex h-full flex-col gap-2 rounded-xl border p-3">
-      <div className="text-muted-foreground flex items-center gap-1.5 text-xs">
+      <div className="text-muted-foreground flex items-center gap-1.5 px-2 text-xs">
         <BowlLogo name={game.name} className="size-5 rounded-sm p-px" />
         <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
       </div>
@@ -217,7 +217,7 @@ function GameCard({ game }: { game: Game }) {
           </div>
         );
       })}
-      <div className="mt-auto flex items-center justify-between gap-2 pt-1 text-xs">
+      <div className="mt-auto flex min-h-6 items-center justify-between gap-2 px-2 text-xs">
         {live ? (
           <span className="text-miss inline-flex items-center gap-1 font-semibold">
             <span className="bg-miss size-1.5 animate-pulse rounded-full" aria-hidden />

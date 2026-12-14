@@ -75,7 +75,7 @@ export function Podium({ rows }: { rows: AllAroundRow[] }) {
   const order = [rows[1], rows[0], rows[2]];
   const height = ['h-16', 'h-24', 'h-12'];
   return (
-    <ol className="mx-auto grid w-full max-w-md grid-cols-3 items-end gap-2 px-4 pt-2" aria-label="Top three">
+    <ol className="mx-auto grid w-full max-w-md grid-cols-3 items-end gap-2 px-4" aria-label="Top three">
       {order.map((r, i) => {
         if (!r) return <li key={i} />;
         const who = nameOf(r.player);

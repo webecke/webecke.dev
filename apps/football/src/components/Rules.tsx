@@ -15,16 +15,16 @@ export function Rules() {
   return (
     <>
       <details className="bg-card shadow-card group rounded-xl border lg:hidden">
-        <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-6 py-4 text-lg font-bold [&::-webkit-details-marker]:hidden">
+        <summary className="font-heading flex min-h-14 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-4 py-4 text-lg leading-tight font-semibold [&::-webkit-details-marker]:hidden">
           How scoring works
           <ChevronDown className="text-muted-foreground size-5 transition-transform group-open:rotate-180" aria-hidden />
         </summary>
-        <div className="px-6 pb-6">
+        <div className="px-4 pb-5">
           <RulesBody />
         </div>
       </details>
       <section className="bg-card shadow-card hidden rounded-xl border p-6 lg:block">
-        <h2 className="mb-4 text-lg font-bold">How scoring works</h2>
+        <h2 className="font-heading mb-4 text-lg leading-tight font-semibold">How scoring works</h2>
         <RulesBody />
       </section>
     </>
