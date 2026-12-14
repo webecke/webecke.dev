@@ -12,7 +12,7 @@
  *         /chess  Chess's lobby;  /chess/g/<id>  a chess game
  *         /mafia  Mafia: host or join a game;  /mafia/<CODE>  a game;  /mafia/<CODE>/tv  it on a TV, nobody's secrets
  *         /mafia/practice(/<role>)  practise a role against the computer
- *         /dash, /parry, /slinger, /tiles  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles;
+ *         /dash, /parry, /slinger, /tiles, /weave  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles, Spellweave;
  *         /<game>/leaderbird(/best)  their leaderboards, today and all time
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
@@ -56,6 +56,7 @@ const DashPlay = lazy(() => import('./games/dash/DashPlay').then((m) => ({ defau
 const ParryPlay = lazy(() => import('./games/parry/ParryPlay').then((m) => ({ default: m.ParryPlay })));
 const SlingerPlay = lazy(() => import('./games/slinger/SlingerPlay').then((m) => ({ default: m.SlingerPlay })));
 const TilesPlay = lazy(() => import('./games/tiles/TilesPlay').then((m) => ({ default: m.TilesPlay })));
+const WeavePlay = lazy(() => import('./games/weave/WeavePlay').then((m) => ({ default: m.WeavePlay })));
 
 export function App() {
   const path = usePath().replace(/\/+$/, '') || '/';
@@ -179,11 +180,11 @@ function Page({ path: asked }: { path: string }) {
         <MafiaTv key={mafiaTv[1]} code={mafiaTv[1]!} />
       </Loading>
     );
-  const arcade = path.match(/^\/(dash|parry|slinger|tiles)(\/leaderbird(\/best)?)?$/);
+  const arcade = path.match(/^\/(dash|parry|slinger|tiles|weave)(\/leaderbird(\/best)?)?$/);
   if (arcade) {
     const game = arcade[1] as ArcadeGame;
     if (arcade[2]) return <ArcadeLeaderboardPage key={game} game={game} board={arcade[3] ? 'best' : 'today'} />;
-    const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay, tiles: TilesPlay }[game];
+    const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay, tiles: TilesPlay, weave: WeavePlay }[game];
     return (
       <Loading>
         <Play key={game} />

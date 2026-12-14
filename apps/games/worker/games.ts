@@ -24,6 +24,7 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   parry: (request, env, user, now) => handleArcade('parry', request, env, user, now),
   slinger: (request, env, user, now) => handleArcade('slinger', request, env, user, now),
   tiles: (request, env, user, now) => handleArcade('tiles', request, env, user, now),
+  weave: (request, env, user, now) => handleArcade('weave', request, env, user, now),
   chess: (request, env, user) => handleChess(request, env, user),
   tack: (request, env, user) => handleTack(request, env, user),
   mafia: (request, env, user) => handleMafia(request, env, user),

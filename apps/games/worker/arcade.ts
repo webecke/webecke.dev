@@ -1,6 +1,6 @@
 /**
- * The arcade games' leaderboards: one handler for all four, each at its own address,
- * /api/<game>/ (dash, parry, slinger, tiles). Signed-in people only: rows are
+ * The arcade games' leaderboards: one handler for all of them, each at its own address,
+ * /api/<game>/ (dash, parry, slinger, tiles, weave). Signed-in people only: rows are
  * keyed by user.id and hold no names (the page looks them up with usePeople()).
  *
  *   POST /api/<game>/scores           a finished run: { day, score, reached, seconds, playedAt? }
