@@ -10,7 +10,7 @@ play without signing in. People who are signed in see their picture and Sign out
 header; the app never builds a login.
 
 The games come in five **families** (`shared/games.ts`): **puzzle** (Waddles, Birdle),
-**arcade** (Dungeon Dash, Parry, Spell Slinger, Tiles), **turn based** (Chess, Tack),
+**arcade** (Dungeon Dash, Parry, Spell Slinger, Tiles, Spellweave), **turn based** (Chess, Tack),
 **party** (Mafia) and **versus** (Rune Duel, a table game, below; Goat Sumo). Each game has its own API at `/api/<id>/`, and what games have in
 common is shared: the arcade games share one handler and table, and every game with
 leaderboards uses the same board code (`shared/boards.ts`, `worker/boards.ts`,
@@ -86,6 +86,21 @@ computer by game, online by game, and against each person.
 On phones the ultimate board zooms into the small board you're sent to, with a mini map of
 the whole board beside it; from `sm` up the whole board is big enough to play on directly
 (`Board.tsx`). From `lg` up a game puts the board on the left and the rest beside it.
+
+**Spellweave** (`/weave`; its id is `weave`) is the arcade's match-3 game, its rules in
+`shared/weave.ts` and its page in `src/games/weave/`. Swap two gems side by side (swipe,
+tap one then the other, or arrows and Enter) to line up three or more of a kind. Every
+**hex stone** beside a cleared gem cracks; gold-ringed ones take two cracks. The shape of
+a match casts a spell: 4 in a line **Fire** (its row or column), 5 **Inferno** (row and
+column), an L **Frost** (the hex rises two moves later, and the hex around the corner
+shatters), a T **Storm** (every gem of that kind), a 2×2 square **Ward** (blocks the next
+breakthrough; only a square your own swap makes, two at most). Every few moves the hex
+**rises**: everything moves up a row and a new row comes in at the bottom; hex pushed off
+the top costs a heart. Breaking enough hex finishes a **chapter** and offers a boon; the
+chapter is `reached` on the leader birds. Rises come faster, and rows bring more and
+thicker hex, as chapters go on (`riseEvery`, `hexPerRow`, `thickChance`). A move resolves
+at once in the rules, which keep each stage in `frames`; the page plays them back, so
+pieces slide and fall (CSS transitions on `.weave-*` in `src/styles.css`).
 
 **Chess** (`/chess`) is played online between two people: start a game (pick a side and
 a clock, or no clock), share its link (`/chess/g/<id>`), and someone signed in joins.
@@ -227,7 +242,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect. `sendWaiting` sends what waits on the phone (Birdle's and the arcade games' results, Tack's games against the computer): a 400 drops one, anything else stops until next time |
 | `src/components/Leaderboard.tsx` | What every game's leaderboards are made of: the page header and tabs, the sign-in prompt, the short board beside a game (`LeaderboardSection`) and the list (`BoardList`: the top, then you below a dashed line). Each game says what a row shows and how to load its board |
-| `src/games/arcade/` | What the arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles) share: the page frame, hearts, boon pick, end of a run and keys (`Arcade.tsx`), their leaderboards (`Leaderboard.tsx`), and what they keep on the phone |
+| `src/games/arcade/` | What the arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Spellweave) share: the page frame, hearts, boon pick, end of a run and keys (`Arcade.tsx`), their leaderboards (`Leaderboard.tsx`), and what they keep on the phone |
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
 | `worker/index.ts` | The Worker: `/api/<game>/*` to that game's API (`worker/games.ts`), the page for the rest, with security headers. It also exports Tack's and Mafia's Durable Object classes |
 | `worker/games.ts` | Every game's API by id (`GAME_APIS`; it has to have every game), and `routeApi`, which sends each request to its game or answers 404 |
@@ -236,7 +251,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/table/` | Every table game online: `api.ts` (open a table, look up a code, its WebSocket, your tables, your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (sockets, saving, the alarm, writing `table_games`, `table_seats` and `table_records`) |
 | `worker/boards.ts` | Reading any game's leaderboard: each game ranks with its own query (`Ranking`), and `readBoard` and `rankOf` run it for the top and for one person |
 | `worker/http.ts` | The JSON answers every API sends (`json`, `fail`, `bad`) |
-| `worker/arcade.ts` | The arcade games' leaderboard API, one handler for all four, each at its own address: `POST /api/<game>/scores` and `GET /api/<game>/boards/<daily:day or best>`. |
+| `worker/arcade.ts` | The arcade games' leaderboard API, one handler for all of them, each at its own address: `POST /api/<game>/scores` and `GET /api/<game>/boards/<daily:day or best>`. |
 | `worker/birdle.ts` | Birdle's leader-bird API under `/api/birdle/`: `POST results` (checks the guesses) and `GET boards/<daily:day or wins>` |
 | `worker/chess.ts` | Chess's API under `/api/chess/`: the lobby, a game, and start, join, move, resign and cancel |
 | `worker/waddle.ts` | Waddles' leaderboard API under `/api/waddle/` (`?without=super` leaves out super penguin runs) |
@@ -325,6 +340,8 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
   - Dungeon Dash: `dungeon`, slate and torch amber on a faint stone-brick wall.
   - Parry: `arena`, steel navy and gold, crossed with faint blade strokes.
   - Spell Slinger: `arcane`, violet and frost cyan, with stars in dark mode.
+  - Spellweave: `grimoire`, deep emerald and candle gold on parchment, a dark green
+    study by night.
   - Tack: `chalkboard`, a wooden-frame header on slate, the same light and dark. Its
     pages are drawn on `.chalk`, which sets the tokens to chalk on slate.
   - Rune Duel: `sanctum`, ember and gold in a midnight-blue duelling hall, dark in both

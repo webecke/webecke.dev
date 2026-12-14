@@ -15,6 +15,7 @@ import { SumoIcon } from './sumo/SumoIcon';
 import { SlingerIcon } from './slinger/SlingerIcon';
 import { TackIcon } from './tack/TackIcon';
 import { TilesIcon } from './tiles/TilesIcon';
+import { WeaveIcon } from './weave/Art';
 import { WaddleIcon } from './waddle/WaddleIcon';
 
 export interface Game {
@@ -90,6 +91,13 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     tagline: 'Tap the dark piano keys as they scroll down. They keep getting faster.',
     Icon: TilesIcon,
     theme: { name: 'recital', color: '#1d1a2b' },
+  },
+  weave: {
+    slug: 'weave',
+    name: 'Spellweave',
+    tagline: 'Match gems to cast spells and hold back the rising hex. Each shape is a different spell.',
+    Icon: WeaveIcon,
+    theme: { name: 'grimoire', color: '#1e5b45' },
   },
   chess: {
     slug: 'chess',

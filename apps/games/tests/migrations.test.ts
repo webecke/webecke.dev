@@ -93,3 +93,27 @@ describe('0008: Tiles on the arcade leaderboards', () => {
     ]);
   });
 });
+
+describe('0012: Spellweave on the arcade leaderboards', () => {
+  it('keeps every run and both indexes, and lets Spellweave in', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(sql('0007_arcade_scores.sql'));
+    db.exec(sql('0008_arcade_tiles.sql'));
+    const add = (game: string) => db.prepare('insert into arcade_scores (user_id, game, day, score, reached, seconds, played_at, solved_at) values (?, ?, ?, ?, ?, ?, ?, ?)').run('dev:ann@example.com', game, '2026-12-13', 90, 4, 60, 'p', 's');
+    add('tiles');
+    expect(() => add('weave')).toThrow();
+    db.exec(sql('0012_arcade_weave.sql'));
+    expect(db.prepare('select user_id, game, day, score, reached, seconds, played_at, solved_at from arcade_scores').all()).toEqual([
+      { user_id: 'dev:ann@example.com', game: 'tiles', day: '2026-12-13', score: 90, reached: 4, seconds: 60, played_at: 'p', solved_at: 's' },
+    ]);
+    add('weave');
+    expect(() => add('weave')).toThrow(); // Still one row per person, game and day.
+    expect(() => add('chess')).toThrow();
+    const objects = db.prepare("select type, name from sqlite_master where name not like 'sqlite_%' order by name").all();
+    expect(objects).toEqual([
+      { type: 'table', name: 'arcade_scores' },
+      { type: 'index', name: 'arcade_scores_by_day' },
+      { type: 'index', name: 'arcade_scores_by_game' },
+    ]);
+  });
+});
