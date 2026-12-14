@@ -187,6 +187,12 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
   - Birdle: `meadow`, leaf green and chick yellow under a sunny sky.
   - Chess: `club`, ink black and brass on ivory, serif headings (a theme can set
     `--font-heading`), a faint checkerboard.
+  - Dungeon Dash: `dungeon`, slate and torch amber on a faint stone-brick wall.
+  - Parry: `arena`, steel navy and gold, crossed with faint blade strokes.
+  - Spell Slinger: `arcane`, violet and frost cyan, with stars in dark mode.
+
+  The arcade boards are dark in both modes, so a theme's dark page stays a step lighter
+  than its board.
 
 Dark mode works itself out from `--brand` and `--brand-accent`; a theme that changes the
 page colors sets its dark ones too. `theme-color` in `index.html` is the carnival red.
