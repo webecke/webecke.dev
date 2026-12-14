@@ -15,7 +15,7 @@ describe('the games', () => {
     expect(gamesIn('arcade')).toEqual(['dash', 'parry', 'slinger', 'tiles']);
     expect(gamesIn('turn-based')).toEqual(['chess', 'tack']);
     expect(gamesIn('party')).toEqual(['mafia']);
-    expect(gamesIn('versus')).toEqual(['runes']);
+    expect(gamesIn('versus')).toEqual(['runes', 'sumo']);
     expect(FAMILIES.flatMap(gamesIn).sort()).toEqual([...GAME_IDS].sort());
   });
 

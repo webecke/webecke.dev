@@ -987,3 +987,34 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .flare, .float-up, .jolt { animation: none; }
 }
+
+/*
+ * Goat Sumo's dohyo: packed sand and straw rope under a warm wooden roof, a rust-red
+ * header and gold. Light by day; a lantern-lit brown hall by night.
+ */
+:root[data-theme='dohyo'] {
+  --brand: #9a3a1a;
+  --brand-accent: #e0a531;
+  --brand-accent-foreground: #2a1605;
+  --background: #f8efe0;
+  --card: #fffaf1;
+  --muted: #f0e2ca;
+  --muted-foreground: #6d5638;
+  --border: #e6d2b0;
+  --input: #d6bb8f;
+  --header: #7a3b1e;
+  --font-heading: "Space Grotesk", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='dohyo'] {
+    --background: #1d140d;
+    --card: #291d14;
+    --muted: #33251a;
+    --muted-foreground: #cdb594;
+    --border: #45331f;
+    --input: #5b4429;
+  }
+}
+:root[data-theme='dohyo'] body {
+  background-image: repeating-linear-gradient(90deg, rgb(154 58 26 / 0.05) 0 2px, transparent 2px 46px);
+}

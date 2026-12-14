@@ -11,6 +11,7 @@ import { DashIcon } from './dash/Sprites';
 import { MafiaIcon } from './mafia/MafiaIcon';
 import { ParryIcon } from './parry/ParryIcon';
 import { RunesIcon } from './runes/art';
+import { SumoIcon } from './sumo/SumoIcon';
 import { SlingerIcon } from './slinger/SlingerIcon';
 import { TackIcon } from './tack/TackIcon';
 import { TilesIcon } from './tiles/TilesIcon';
@@ -117,6 +118,13 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     tagline: 'Wizards cast at once: bluff, block and blast. Duel one rival or brawl with four, online or on one phone.',
     Icon: RunesIcon,
     theme: { name: 'sanctum', color: '#3a1608' },
+  },
+  sumo: {
+    slug: 'sumo',
+    name: 'Goat Sumo',
+    tagline: 'Two goats, one ring, one phone between you. Wind up, charge, shove them out.',
+    Icon: SumoIcon,
+    theme: { name: 'dohyo', color: '#7a3b1e' },
   },
 };
 

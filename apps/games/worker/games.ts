@@ -29,6 +29,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   tack: (request, env, user) => handleTack(request, env, user),
   mafia: (request, env, user) => handleMafia(request, env, user),
   runes: (request, env, user) => handleTable('runes', request, env, user),
+  // Goat Sumo is played on one phone: it keeps nothing on the server.
+  sumo: async () => fail('Not found', 404),
 };
 
 /** A request for /api/…: to its game's API, or 404 if there's no such game. */
