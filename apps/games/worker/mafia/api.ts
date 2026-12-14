@@ -3,7 +3,9 @@
  *
  * - POST games                start a game; answers its join code (signed in)
  * - GET  games/<code>         is there a game with this code? (anyone; the join box asks)
- * - GET  games/<code>/socket  a WebSocket to the game: to play, or to watch (anyone)
+ * - GET  games/<code>/socket  a WebSocket to the game: to play, or to watch (anyone).
+ *                             With ?tv=1 it watches even when someone is signed in, so a
+ *                             TV showing the game never gets that person's secrets.
  * - GET  records              your record (signed in)
  *
  * Each game is a Durable Object (object.ts) named by its code. It writes the code's row
@@ -34,7 +36,7 @@ function newCode(): string {
 }
 
 export async function handleMafia(request: Request, env: Env, user: WebeckeUser | null): Promise<Response> {
-  const { pathname } = new URL(request.url);
+  const { pathname, searchParams } = new URL(request.url);
   const method = request.method;
 
   const game = pathname.match(/^\/api\/mafia\/games\/([A-Z]+)(\/socket)?$/);
@@ -48,7 +50,8 @@ export async function handleMafia(request: Request, env: Env, user: WebeckeUser 
     if (!game[2]) return json({ code: row.code, phase: row.phase, players: row.players } satisfies GameSummary);
     if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return fail('Connect with a WebSocket.', 426);
     const headers = new Headers({ upgrade: 'websocket' });
-    if (user) headers.set(PLAYER_HEADER, JSON.stringify(seatFor(user)));
+    // TV mode is a watcher whoever is signed in: the game never learns it's them.
+    if (user && !searchParams.has('tv')) headers.set(PLAYER_HEADER, JSON.stringify(seatFor(user)));
     // A fresh request, so nothing the browser sent but the upgrade reaches the game.
     return env.MAFIA_GAMES.get(env.MAFIA_GAMES.idFromName(code)).fetch('https://mafia-game/socket', { headers });
   }

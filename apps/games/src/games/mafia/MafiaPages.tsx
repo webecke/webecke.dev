@@ -2,3 +2,4 @@
 export { MafiaHome } from './MafiaHome';
 export { MafiaGame } from './MafiaGame';
 export { MafiaPractice, PracticePicker } from './Practice';
+export { TvGame } from './TvGame';

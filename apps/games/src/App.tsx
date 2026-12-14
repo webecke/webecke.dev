@@ -10,7 +10,7 @@
  *         /tack  Tack (tic-tac-toe, classic and ultimate);  /tack/new…  starting a game, step by step;
  *         /tack/play/<board>/<who>  a game on this phone;  /tack/g/<id>  an online game;  /tack/records  your Tack records
  *         /chess  Chess's lobby;  /chess/g/<id>  a chess game
- *         /mafia  Mafia: host or join a game;  /mafia/<CODE>  a game;
+ *         /mafia  Mafia: host or join a game;  /mafia/<CODE>  a game;  /mafia/<CODE>/tv  it on a TV, nobody's secrets
  *         /mafia/practice(/<role>)  practise a role against the computer
  *         /dash, /parry, /slinger, /tiles  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles;
  *         /<game>/leaderbird(/best)  their leader birds, today and all time
@@ -50,6 +50,7 @@ const MafiaHome = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ d
 const MafiaGame = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.MafiaGame })));
 const MafiaPractice = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.MafiaPractice })));
 const PracticePicker = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.PracticePicker })));
+const MafiaTv = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.TvGame })));
 const DashPlay = lazy(() => import('./games/dash/DashPlay').then((m) => ({ default: m.DashPlay })));
 const ParryPlay = lazy(() => import('./games/parry/ParryPlay').then((m) => ({ default: m.ParryPlay })));
 const SlingerPlay = lazy(() => import('./games/slinger/SlingerPlay').then((m) => ({ default: m.SlingerPlay })));
@@ -59,13 +60,17 @@ export function App() {
   const path = usePath().replace(/\/+$/, '') || '/';
   useFreshSignIn();
   useTheme(path);
+  // Mafia's TV mode fills the screen, with no header (and nobody's picture in it).
+  const tv = /^\/mafia\/[a-zA-Z]{4}\/tv$/.test(path);
   return (
     <div className="flex min-h-svh flex-col">
       {/* The games list, Tack's and Mafia's pages use a desktop's room, so the header lines up with them. */}
-      <Header
-        appName={appJson.name}
-        wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia')}
-      />
+      {!tv && (
+        <Header
+          appName={appJson.name}
+          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia')}
+        />
+      )}
       <Page path={path} />
     </div>
   );
@@ -90,7 +95,7 @@ function Page({ path: asked }: { path: string }) {
   // old links (and home-screen shortcuts) still land in the right place.
   const path = asked.replace(/^\/(floes|waddle)(?=\/|$)/, '/waddles').replace(/^\/waddles\/leaderboard(?=\/|$)/, '/waddles/leaderbird')
     // Mafia's codes are capitals; one typed in lowercase still finds its game.
-    .replace(/^\/mafia\/([a-zA-Z]{4})$/, (_, code: string) => `/mafia/${code.toUpperCase()}`);
+    .replace(/^\/mafia\/([a-zA-Z]{4})(\/tv)?$/, (_, code: string, tv?: string) => `/mafia/${code.toUpperCase()}${tv ?? ''}`);
   useEffect(() => {
     if (path !== asked) navigate(path, true);
   }, [path, asked]);
@@ -164,6 +169,13 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <MafiaGame key={mafia[1]} code={mafia[1]!} />
+      </Loading>
+    );
+  const mafiaTv = path.match(/^\/mafia\/([A-Z]{4})\/tv$/);
+  if (mafiaTv)
+    return (
+      <Loading>
+        <MafiaTv key={mafiaTv[1]} code={mafiaTv[1]!} />
       </Loading>
     );
   const arcade = path.match(/^\/(dash|parry|slinger|tiles)(\/leaderbird(\/best)?)?$/);

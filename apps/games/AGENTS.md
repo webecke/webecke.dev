@@ -95,7 +95,18 @@ each role (Villagers fill the rest), or the suggested setup for the players ther
 the most votes to vote someone out; day and night timers; whether killing starts on night
 1; whether the Doctor may protect themself; the Vigilante's bullets. The host plays too,
 or **narrates**: they get no role and see every role, every night move and the Mafia's
-chat (good on a laptop on the TV).
+chat.
+
+- **TV mode** (`/mafia/<CODE>/tv`, the TV button on a game's page; `TvGame.tsx`) is the
+  game for a big landscape screen the room can see. Its WebSocket asks with `?tv=1`, and
+  the Worker then connects it as a watcher whoever is signed in, so a player can put
+  their own laptop on the TV and nothing of theirs (role, night move, notes, the Mafia's
+  chat, a narrator's secrets) ever reaches that screen. It fills the screen without
+  scrolling: the skyline with the phase and its clock (the join code in the lobby),
+  everyone as a card in their seat (the dead stay put; votes fill the accused red), and a
+  column with what's happening now, the news, the graveyard and the roles in play (the
+  winner and the whole story at the end). The page grows with the screen (`data-tv` on
+  `<html>` sets the root font size), keeps the screen awake and can go full screen.
 
 - The roles (`shared/mafia/roles.ts`): town (Villager, Doctor, Detective, Vigilante,
   Bartender, Hunter, Mayor), Mafia (Mafioso, Godfather) and neutral (Jester, Serial
@@ -157,7 +168,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/index.ts` | Every game in the app; add new ones here |
 | `src/games/birdle/` | Birdle's pages, the egg board and keyboard (`Nest.tsx`), the bird art and icon, stats, and what it saves on the phone. Its play page loads lazily, so the word lists only download when someone plays |
 | `src/games/tack/` | Tack's pages (`TackPages.tsx` lists them; they load lazily): the front page (`Home.tsx`), the new-game steps (`NewGame.tsx`), a game on this phone (`LocalPlay.tsx`), an online game (`OnlinePlay.tsx`) and records. Also the board (`Board.tsx`, with the phone zoom), the chalk drawing kit (`chalk.tsx`), the computers' names and faces (`computers.tsx`), the computer's Web Worker and hook, its live connection to an online game (`useGameSocket.ts`), and what it keeps on the phone |
-| `src/games/mafia/` | Mafia's pages (`MafiaPages.tsx`; they load lazily): the front page, the game (`MafiaGame.tsx`: the stage, the town, the host's tools), the lobby and setup (`Lobby.tsx`), each phase (`Play.tsx`), practice against the computer (`Practice.tsx`), the art and skyline (`art.tsx`), its words (`words.ts`: death lines, night questions, the narration), sound and voice (`sound.ts`) |
+| `src/games/mafia/` | Mafia's pages (`MafiaPages.tsx`; they load lazily): the front page, the game (`MafiaGame.tsx`: the stage, the town, the host's tools), TV mode (`TvGame.tsx`), the lobby and setup (`Lobby.tsx`), each phase (`Play.tsx`), practice against the computer (`Practice.tsx`), the art and skyline (`art.tsx`), its words (`words.ts`: death lines, night questions, the narration), sound and voice (`sound.ts`) |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack and Mafia: reconnects by itself, pings to stay open |
 | `src/games/chess/` | Chess's lobby, game page and board, its own API calls (`api.ts`: a 401 sends you to sign in, since it comes from trying to play) and its hooks (polling, the clock) |
 | `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, and `sync.ts`, which gets solves to the leader birds |
@@ -166,7 +177,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
 | `worker/index.ts` | The Worker: `/api/chess/*` to `worker/chess.ts`, `/api/tack/*` to `worker/tack/api.ts`, `/api/birdle/*` to `worker/birdle.ts`, `/api/mafia/*` to `worker/mafia/api.ts`, other `/api/*` to `worker/api.ts`, the page for the rest, with security headers. It also exports Tack's and Mafia's Durable Object classes |
 | `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, forfeits included, and records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `room.ts` (one game's rules: join, move, resign, rematch, cancel) |
-| `worker/mafia/` | Mafia online: `api.ts` (start a game, check a code, a game's WebSocket, your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (sockets, saving, the alarm, writing the code's row and records) |
+| `worker/mafia/` | Mafia online: `api.ts` (start a game, check a code, a game's WebSocket (`?tv=1` connects as a watcher), your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (sockets, saving, the alarm, writing the code's row and records) |
 | `worker/birdle.ts` | Birdle's leader-bird API under `/api/birdle/`: `POST results` (checks the guesses) and `GET boards/<daily:day or wins>` |
 | `worker/chess.ts` | Chess's API under `/api/chess/`: the lobby, a game, and start, join, move, resign and cancel |
 | `worker/api.ts` | Waddles' leaderboard API under `/api/waddle/` (`?without=super` leaves out super penguin runs) |

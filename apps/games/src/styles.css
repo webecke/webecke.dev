@@ -832,6 +832,9 @@ body {
     radial-gradient(60% 30% at 85% 0%, rgb(224 177 74 / 0.18), transparent 70%);
 }
 
+/* Mafia's TV mode (/mafia/<CODE>/tv): everything grows with the screen, so it reads from the couch. */
+:root[data-tv] { font-size: clamp(16px, 1.1vw, 30px); }
+
 .team-town { --team: var(--town); }
 .team-mafia { --team: var(--mafia); }
 .team-neutral { --team: var(--neutral); }

@@ -229,6 +229,9 @@ describe('who sees what', () => {
     const w = view(d, null, new Set(), 2, T.getTime());
     expect(w.you).toBeNull();
     expect(Object.values(roles(w)).every((r) => r === null)).toBe(true);
+    expect(w.secrets).toBeNull();
+    expect(w.story).toBeNull();
+    expect(w.host).toBe(false);
     expect(w.watching).toBe(2);
     const narrated = { ...d, host: seat('Zed'), settings: { ...d.settings, hostPlays: false } };
     const n = view(narrated, 'u-zed', new Set(), 0, T.getTime());
@@ -653,6 +656,18 @@ describe('Mafia’s API', () => {
     expect(sockets).toEqual([
       { code, header: null },
       { code, header: JSON.stringify({ id: 'u-ben', name: 'Ben', picture: null }) },
+    ]);
+  });
+
+  it('opens a TV’s WebSocket as a watcher, even when someone is signed in', async () => {
+    const { env, sockets } = apiEnv();
+    const { code } = (await (await call(env, '/api/mafia/games', user('Ann'), { method: 'POST' })).json()) as { code: string };
+    const upgrade = { headers: { upgrade: 'websocket' } };
+    await call(env, `/api/mafia/games/${code}/socket?tv=1`, user('Ann'), upgrade);
+    await call(env, `/api/mafia/games/${code}/socket?tv`, user('Ben'), upgrade);
+    expect(sockets).toEqual([
+      { code, header: null },
+      { code, header: null },
     ]);
   });
 

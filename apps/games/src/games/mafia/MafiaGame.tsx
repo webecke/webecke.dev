@@ -2,12 +2,12 @@
  * One Mafia game (/mafia/<CODE>), live over a WebSocket. Everyone sees the same town (who's
  * alive, the news, the votes) and their own secrets: their role, their night move, what
  * they found out. On a phone: the stage, then your part, then the town. On a desktop the
- * town sits beside your part. Open it on a laptop on the TV without joining, turn on the
- * narrator, and it reads the news to the room.
+ * town sits beside your part. For a TV, open TV mode (`/mafia/<CODE>/tv`, TvGame.tsx): it
+ * shows only what the whole room may see, even on a laptop signed in as a player.
  */
 import { useUser } from '@webecke/sdk/react';
 import { Alert, Button, ButtonLink, Dialog, Label, NativeSelect } from '@webecke/ui';
-import { Check, Eye, FastForward, LoaderCircle, LogOut, Square, UserX, WifiOff, X } from 'lucide-react';
+import { Check, Eye, FastForward, LoaderCircle, LogOut, Square, Tv, UserX, WifiOff, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ClientMessage, GameView, PlayerView } from '../../../shared/mafia/online';
 import { useLiveSocket } from '../../useLiveSocket';
@@ -62,11 +62,16 @@ export function MafiaGame({ code }: { code: string }) {
         </span>
       }
       action={
-        g.watching > 0 && (
-          <span className="text-muted-foreground mr-1 flex items-center gap-1 text-sm" aria-label={`${g.watching} watching`}>
-            <Eye className="size-4" /> {g.watching}
-          </span>
-        )
+        <>
+          {g.watching > 0 && (
+            <span className="text-muted-foreground mr-1 flex items-center gap-1 text-sm" aria-label={`${g.watching} watching`}>
+              <Eye className="size-4" /> {g.watching}
+            </span>
+          )}
+          <ButtonLink href={`/mafia/${g.code}/tv`} variant="ghost" size="icon" aria-label="TV mode: show the game on a TV" title="TV mode">
+            <Tv />
+          </ButtonLink>
+        </>
       }
       notice={
         <>
@@ -364,7 +369,7 @@ function LeaveButton({ send, connected }: { send: (m: ClientMessage) => void; co
 }
 
 /** Day breaks over the whole page during the day (styles.css, `data-phase`). */
-function useAtmosphere(phase: GameView['phase']) {
+export function useAtmosphere(phase: GameView['phase'] | undefined) {
   useLayoutEffect(() => {
     const root = document.documentElement;
     if (phase === 'day') root.dataset.phase = 'day';
@@ -380,9 +385,10 @@ function useAtmosphere(phase: GameView['phase']) {
  * death) and, if the narrator is on, is read aloud. Not on the first load, so reopening
  * the page doesn't replay the night.
  */
-function useAnnouncer(g: GameView, who: (key: string) => PlayerView | undefined) {
+export function useAnnouncer(g: GameView | null, who: (key: string) => PlayerView | undefined) {
   const seen = useRef<number | null>(null);
   useEffect(() => {
+    if (!g) return;
     if (seen.current === null || g.newsId === seen.current) {
       seen.current = g.newsId;
       return;
