@@ -9,9 +9,12 @@ for phones, with no ads. It's public (`"access": "public"` in `app.json`): anyon
 play without signing in. People who are signed in see their picture and Sign out in the
 header; the app never builds a login.
 
-The games come in five **families** (`shared/games.ts`): **puzzle** (Waddles, Birdle, Rounds),
-**arcade** (Dungeon Dash, Parry, Spell Slinger, Tiles, Spellweave), **turn based** (Chess, Tack),
-**party** (Mafia, Undertow) and **versus** (Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, table games, below; Goat Sumo and Goat Royale). Each game has its own API at `/api/<id>/`, and what games have in
+The games come in five **game types** (`shared/games.ts`), by whether you think or react,
+alone or together: **puzzle** (Waddles, Birdle, Rounds), **arcade** (Dungeon Dash, Parry,
+Spell Slinger, Tiles, Spellweave), **turn based** (Chess, Tack, and the table games below:
+Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns), **brawl**
+(Goat Sumo, Goat Royale) and **party** (Mafia, Undertow). The front page has a section for
+each type, and every game's card says how many can play. Each game has its own API at `/api/<id>/`, and what games have in
 common is shared: the arcade games share one handler and table, the real-time games
 (the arcade games, Goat Sumo and a Goat Royale brawl here) share full screen play
 (`src/components/PlayFrame.tsx`), and every game with
@@ -210,7 +213,7 @@ talking and voting time, bells each, and whether the one voted up is said to be 
   their jobs, ambush when nobody's looking, report helmets they see, say a few lines and
   vote for whoever they saw. Nothing is saved or recorded.
 
-**Table games** (the versus family) are games for 2 to 4 seats played at a shared
+**Table games** (most of the turn-based type) are games for 2 to 4 seats played at a shared
 **table** (`shared/table/`): online by a 4-letter join code (`/<game>/<CODE>`, the same
 kind of code as Mafia's), against computer players, or with friends passing one phone.
 A game brings only its rules (`TableRules` in `shared/table/rules.ts`: deal, move, what
@@ -391,9 +394,9 @@ on first run). Set it to `anonymous` to see the app signed out.
 | --- | --- |
 | `src/App.tsx` | The pages: which path shows what |
 | `src/router.tsx` | A tiny router: `usePath()`, `navigate()`, `Link` |
-| `src/Hub.tsx` | The front page: the games in sections by player count (Solo, Two players, Four players, Party), with a jump link to each |
-| `src/games/players.ts` | The front page's sections: a game goes in the one for the most people who can play it at once (`players.max`; against the computer counts as 1) |
-| `src/games/index.ts` | Every game as the page shows it (name, tagline, icon, how many play, theme), keyed by its id, so TypeScript checks none is missing; `GAMES` is them in the front page's order |
+| `src/Hub.tsx` | The front page: a section for each game type (Puzzle, Arcade, Turn based, Brawl, Party), with a jump link to each; every card says how many play |
+| `src/games/players.ts` | How many play (`playersLabel`), and the front page's sections (`byType`): each type's games by the most who can play at once (`players.max`; against the computer counts as 1), ties in `shared/games.ts`' order |
+| `src/games/index.ts` | Every game as the page shows it (name, tagline, icon, how many play, theme), keyed by its id, so TypeScript checks none is missing; `GAMES` is them in `shared/games.ts`' order |
 | `src/games/birdle/` | Birdle's pages, the egg board and keyboard (`Nest.tsx`), the bird art and icon, stats, and what it saves on the phone. Its play page loads lazily, so the word lists only download when someone plays |
 | `src/games/tack/` | Tack's pages (`TackPages.tsx` lists them; they load lazily): the front page (`Home.tsx`), the new-game steps (`NewGame.tsx`), a game on this phone (`LocalPlay.tsx`), an online game (`OnlinePlay.tsx`) and records. Also the board (`Board.tsx`, with the phone zoom), the chalk drawing kit (`chalk.tsx`), the computers' names and faces (`computers.tsx`), the computer's Web Worker and hook, its live connection to an online game (`useGameSocket.ts`), and what it keeps on the phone |
 | `src/games/mafia/` | Mafia's pages (`MafiaPages.tsx`; they load lazily): the front page, the game (`MafiaGame.tsx`: the stage, the town, the host's tools), TV mode (`TvGame.tsx`), the lobby and setup (`Lobby.tsx`), each phase (`Play.tsx`), practice against the computer (`Practice.tsx`), the art and skyline (`art.tsx`), its words (`words.ts`: death lines, night questions, the narration), sound and voice (`sound.ts`) |
@@ -449,7 +452,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/royale.ts` | Goat Royale's rules, physics and computer goats (no React) |
 | `shared/royale-online.ts` | What Goat Royale's room, TV and phones send each other, and the goats' colors (no React) |
 | `shared/chess.ts` | Chess's types and limits, for the page and the Worker |
-| `shared/games.ts` | Every game's id (its code and API name: `/api/<id>/`) and family, in the front page's order (within each player-count section). Adding a game starts here |
+| `shared/games.ts` | The game types (`GAME_TYPES`, with the front page's name and line for each) and every game's id (its code and API name: `/api/<id>/`) and type (`GAME_TYPE_OF`). Adding a game starts here |
 | `shared/boards.ts` | What every game's leaderboards share, page and Worker: today, a real day, how long a day stays open, when a run was played, a board's shape, the rows a page shows, and `clock` |
 | `shared/waddle-board.ts` | Waddles' boards: what's a valid round and time, and what counts |
 | `shared/birdle-board.ts` | Birdle's boards: what the page sends and gets back |
@@ -706,12 +709,12 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 
 ## Adding a game
 
-1. Give it an id and a family in `shared/games.ts` (its place there is its order within
-   its front-page section).
+1. Give it an id and a game type in `shared/games.ts`. Its section on the front page is
+   its type; within it, games with the same most players go in this list's order.
 2. Make `src/games/<slug>/` with its pages, and its rules in `shared/<slug>.ts` with
    tests in `tests/`.
 3. Add it to `PAGES` in `src/games/index.ts` (name, one-line tagline, a small icon, how
-   many play (`players`: its section on the front page), and
+   many play (`players`: shown on its card, and its place in its section), and
    its own `theme` when it gets one; until then it wears the carnival. See "Look and feel").
 4. Give it an API in `worker/games.ts`, answering under `/api/<id>/`. An arcade game uses
    the shared one (and needs a migration: `arcade_scores` only takes the games it names).
