@@ -534,7 +534,7 @@ export function OverPanel({ g, send, connected, who }: PlayProps) {
 }
 
 /** The whole story, night by night, with every secret out. */
-function Story({ story, who }: { story: StoryLine[]; who: PlayProps['who'] }) {
+export function Story({ story, who }: { story: StoryLine[]; who: PlayProps['who'] }) {
   const name = nameOf(who);
   const chapters: { day: number; time: 'night' | 'day'; lines: StoryLine[] }[] = [];
   for (const l of story) {
