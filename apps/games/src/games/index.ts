@@ -1,10 +1,10 @@
 /**
- * Every game in the app, as the page shows it. To add one: give it an id and a family in
+ * Every game in the app, as the page shows it. To add one: give it an id and a game type in
  * shared/games.ts, make src/games/<slug>/, give it a page, add it here, and add its
  * routes in src/App.tsx.
  */
 import type { ComponentType } from 'react';
-import { GAME_FAMILIES, GAME_IDS, type Family, type GameId } from '../../shared/games';
+import { GAME_IDS, type GameId } from '../../shared/games';
 import { BirdleIcon } from './birdle/Bird';
 import { ChessIcon } from './chess/ChessIcon';
 import { DashIcon } from './dash/Sprites';
@@ -36,8 +36,8 @@ export interface Game {
   tagline: string;
   Icon: ComponentType<{ className?: string }>;
   /**
-   * How many can play at once, against the computer counting as 1. The most decides its
-   * section on the front page (src/games/players.ts): solo, two players, up to four, party.
+   * How many can play at once, against the computer counting as 1. The front page shows
+   * it on the game's card, and lists each type's games by it (src/games/players.ts).
    */
   players: Players;
   /**
@@ -46,11 +46,6 @@ export interface Game {
    * theme's --brand). Leave it out and the game wears the app's carnival look.
    */
   theme?: { name: string; color: string };
-}
-
-/** A game's family: puzzle, arcade, turn based or party. */
-export function familyOf(game: Game): Family {
-  return GAME_FAMILIES[game.id];
 }
 
 /** The app's own look, for the games list and any game without a theme of its own. */
@@ -226,5 +221,5 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   },
 };
 
-/** Every game, in the order shared/games.ts lists them: the front page's order. */
+/** Every game, in the order shared/games.ts lists them. */
 export const GAMES: Game[] = GAME_IDS.map((id) => ({ id, ...PAGES[id] }));
