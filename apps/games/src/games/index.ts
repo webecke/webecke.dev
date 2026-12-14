@@ -167,6 +167,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Tidepool',
     tagline: 'Line up your shells and shove the other side’s into the sea. 2 players.',
     Icon: TidepoolIcon,
+    players: { min: 1, max: 2 },
     theme: { name: 'tidepool', color: '#0f5e5b' },
   },
 };
