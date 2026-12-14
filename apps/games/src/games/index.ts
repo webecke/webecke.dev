@@ -6,6 +6,7 @@ import type { ComponentType } from 'react';
 import { BirdleIcon } from './birdle/Bird';
 import { ChessIcon } from './chess/ChessIcon';
 import { DashIcon } from './dash/Sprites';
+import { MafiaIcon } from './mafia/MafiaIcon';
 import { ParryIcon } from './parry/ParryIcon';
 import { SlingerIcon } from './slinger/SlingerIcon';
 import { TackIcon } from './tack/TackIcon';
@@ -57,6 +58,13 @@ export const GAMES: Game[] = [
     tagline: 'Play anyone online: start a game, share the link, take turns.',
     Icon: ChessIcon,
     theme: { name: 'club', color: '#1c1a17' },
+  },
+  {
+    slug: 'mafia',
+    name: 'Mafia',
+    tagline: 'The party game of lies: find the killers before they find you. 4 to 20 players, each on their phone.',
+    Icon: MafiaIcon,
+    theme: { name: 'noir', color: '#3f0a14' },
   },
   { slug: 'tack', name: 'Tack', tagline: 'Tic-tac-toe and ultimate tic-tac-toe: play the computer, a friend, or anyone online.', Icon: TackIcon },
 ];

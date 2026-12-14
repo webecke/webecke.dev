@@ -551,3 +551,135 @@ body {
   .dash-flash, .dash-pop { animation: none; }
   .dash-pop { opacity: 0; }
 }
+
+/*
+ * Mafia's noir: blood red and old gold in a city after dark. It's night here whatever
+ * the phone's setting (like Waddles' board, the game is its own little world), so the
+ * tokens are dark in both modes. Headings set in a high-contrast serif, like an old
+ * paperback cover. During the day (`data-phase="day"` on <html>, set by the game page)
+ * a warm dawn breaks over the top of the page.
+ */
+:root[data-theme='noir'] {
+  color-scheme: dark;
+  --brand: #8e1528;
+  --brand-accent: #e0b14a;
+  --brand-accent-foreground: #1a1206;
+  --background: #09080d;
+  --foreground: #ede6d8;
+  --card: #141219;
+  --card-foreground: #ede6d8;
+  --primary: var(--brand-accent);
+  --primary-foreground: #1a1206;
+  --secondary: #2a1820;
+  --secondary-foreground: #ede6d8;
+  --muted: #1c1922;
+  --muted-foreground: #a8a092;
+  --accent: #251f2b;
+  --accent-foreground: #ede6d8;
+  --highlight: #3a2d14;
+  --highlight-foreground: #f6e7c1;
+  --destructive: #ff6b6b;
+  --border: #2a2531;
+  --input: #3b3445;
+  --ring: var(--brand-accent);
+  --header: #3f0a14;
+  --header-foreground: #ffffff;
+  --spot: #f4f1ea;
+  --font-heading: "Didot", "Bodoni 72", "Bodoni MT", "Playfair Display", "Iowan Old Style", Georgia, serif;
+  /* The three sides. */
+  --town: #5fd39b;
+  --mafia: #ff5a6e;
+  --neutral: #b89cff;
+  --gold: #e0b14a;
+}
+:root[data-theme='noir'] body {
+  background-image:
+    radial-gradient(55% 30% at 82% 0%, rgb(224 177 74 / 0.12), transparent 70%),
+    radial-gradient(70% 40% at 10% 0%, rgb(142 21 40 / 0.28), transparent 70%);
+  background-repeat: no-repeat;
+  transition: background-image 1s;
+}
+:root[data-theme='noir'][data-phase='day'] body {
+  background-image:
+    radial-gradient(70% 38% at 50% 0%, rgb(255 170 90 / 0.22), transparent 70%),
+    radial-gradient(60% 30% at 85% 0%, rgb(224 177 74 / 0.18), transparent 70%);
+}
+
+.team-town { --team: var(--town); }
+.team-mafia { --team: var(--mafia); }
+.team-neutral { --team: var(--neutral); }
+
+/* Stars twinkle over the town at night. */
+.twinkle { animation: twinkle 3.4s ease-in-out infinite; }
+@keyframes twinkle {
+  0%, 100% { opacity: 0.9; }
+  50% { opacity: 0.25; }
+}
+/* Fog drifts across the rooftops. */
+.drift { animation: drift 28s linear infinite; }
+@keyframes drift {
+  from { transform: translateX(-30%); }
+  to { transform: translateX(30%); }
+}
+/* The moon (or the sun) rises into the sky as a phase begins. */
+.rise { animation: rise 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes rise {
+  from { transform: translateY(40%); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+/* A role card turns over. */
+.flip-card { perspective: 1200px; }
+.flip-inner {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.7s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+.flip-card.flipped .flip-inner { transform: rotateY(180deg); }
+.flip-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.flip-back { transform: rotateY(180deg); }
+
+/* The back of a role card: a deco pattern in gold on red. */
+.card-back {
+  background:
+    radial-gradient(circle at 50% 50%, transparent 38%, rgb(224 177 74 / 0.35) 39% 40%, transparent 41%),
+    repeating-linear-gradient(45deg, rgb(224 177 74 / 0.16) 0 2px, transparent 2px 14px),
+    repeating-linear-gradient(-45deg, rgb(224 177 74 / 0.16) 0 2px, transparent 2px 14px),
+    linear-gradient(160deg, #8e1528, #3f0a14);
+}
+
+/* News arrives one line at a time. */
+.reveal { animation: reveal 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes reveal {
+  from { transform: translateY(12px); opacity: 0; filter: blur(4px); }
+  to { transform: none; opacity: 1; filter: none; }
+}
+/* A death lands with a jolt. */
+.jolt { animation: jolt 0.5s ease-in-out both; }
+@keyframes jolt {
+  0% { transform: scale(1.08); opacity: 0; }
+  40% { transform: scale(0.98); opacity: 1; }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+  100% { transform: none; }
+}
+/* The last seconds on the clock. */
+.urgent { animation: urgent 1s ease-in-out infinite; }
+@keyframes urgent {
+  50% { transform: scale(1.08); }
+}
+/* The winners' banner glows. */
+.glow { animation: glow 2.4s ease-in-out infinite; }
+@keyframes glow {
+  0%, 100% { box-shadow: 0 0 24px -6px var(--team, var(--gold)); }
+  50% { box-shadow: 0 0 48px 0 var(--team, var(--gold)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .twinkle, .drift, .rise, .reveal, .jolt, .urgent, .glow { animation: none; }
+  .flip-inner { transition: none; }
+}

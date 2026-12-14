@@ -72,6 +72,36 @@ Anyone can watch. The page asks for the latest every 2 seconds while a game is o
 games live in this app's database (`chess_games`), and every move is checked on the
 server with chess.js (`worker/chess.ts`).
 
+**Mafia** (`/mafia`) is the party game (also called Werewolf) for 4 to 20 people in one
+room or on a call, each on their own phone. Someone signed in hosts and gets a 4-letter
+**code** (`/mafia/<CODE>`; letters with no vowels, so no words); anyone signed in joins
+with it while the game is in its lobby, and anyone can watch. The host picks how many of
+each role (Villagers fill the rest), or the suggested setup for the players there
+(`suggestRoles`), and the rules: reveal the dead's role, side or nothing; a majority or
+the most votes to vote someone out; day and night timers; whether killing starts on night
+1; whether the Doctor may protect themself; the Vigilante's bullets. The host plays too,
+or **narrates**: they get no role and see every role, every night move and the Mafia's
+chat (good on a laptop on the TV).
+
+- The roles (`shared/mafia/roles.ts`): town (Villager, Doctor, Detective, Vigilante,
+  Bartender, Hunter, Mayor), Mafia (Mafioso, Godfather) and neutral (Jester, Serial
+  Killer). Everyone taps something at night, so nobody can tell who has a power: players
+  without one pick a "hunch" that does nothing.
+- A night resolves in order: the Bartender's drink (that player's move doesn't happen),
+  the Doctor's protection, the Detective's finding (the Godfather reads innocent), then
+  the killings (the Mafia's pick is the Godfather's, or the most-picked, a tie at random).
+  It ends when everyone alive has moved, at the timer, or when the host ends it.
+- A day ends when the timer runs out or the host closes the vote; once everyone has voted
+  it closes 10 seconds later (`CLOSING_MS`), so people can still change their minds. A
+  revealed Mayor's vote counts twice. A Hunter who dies gets 90 seconds for a last shot.
+- The town wins when no Mafia and no Serial Killer are left; the Mafia when it's at least
+  half of those left (and the killer is gone); the killer when one other is left; the
+  Jester by being voted out.
+- At the end every role is turned over and "What really happened" tells every night's
+  moves. The host can start another game with the same players and setup.
+- Sound and the narrator voice (the phone's own speech, reading the news aloud) are made
+  on the phone, nothing downloaded, and off until turned on (`sound.ts`).
+
 Waddles has **leaderboards**, called **leader birds** on the page, for anyone signed in:
 fastest on each level, fastest on each day's puzzle, and the highest level each person
 has beaten. Waddles' page shows the furthest one; each round's shows under the game.
@@ -104,14 +134,17 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/Hub.tsx` | The front page: the list of games |
 | `src/games/index.ts` | Every game in the app; add new ones here |
 | `src/games/birdle/` | Birdle's pages, the egg board and keyboard (`Nest.tsx`), the bird art and icon, stats, and what it saves on the phone. Its play page loads lazily, so the word lists only download when someone plays |
-| `src/games/tack/` | Tack's pages (`TackPages.tsx` lists them; they load lazily), the board (`Board.tsx`, with the phone zoom), the computer's Web Worker and hook, the live connection to an online game (`useGameSocket.ts`), and what it keeps on the phone |
+| `src/games/tack/` | Tack's pages (`TackPages.tsx` lists them; they load lazily), the board (`Board.tsx`, with the phone zoom), the computer's Web Worker and hook, its live connection to an online game (`useGameSocket.ts`), and what it keeps on the phone |
+| `src/games/mafia/` | Mafia's pages (`MafiaPages.tsx`; they load lazily): the front page, the game (`MafiaGame.tsx`: the stage, the town, the host's tools), the lobby and setup (`Lobby.tsx`), each phase (`Play.tsx`), the art and skyline (`art.tsx`), its words (`words.ts`: death lines, night questions, the narration), sound and voice (`sound.ts`) |
+| `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack and Mafia: reconnects by itself, pings to stay open |
 | `src/games/chess/` | Chess's lobby, game page and board, its own API calls (`api.ts`: a 401 sends you to sign in, since it comes from trying to play) and its hooks (polling, the clock) |
 | `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, and `sync.ts`, which gets solves to the leader birds |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect |
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
-| `worker/index.ts` | The Worker: `/api/chess/*` to `worker/chess.ts`, `/api/tack/*` to `worker/tack/api.ts`, `/api/birdle/*` to `worker/birdle.ts`, other `/api/*` to `worker/api.ts`, the page for the rest, with security headers. It also exports Tack's Durable Object class |
+| `worker/index.ts` | The Worker: `/api/chess/*` to `worker/chess.ts`, `/api/tack/*` to `worker/tack/api.ts`, `/api/birdle/*` to `worker/birdle.ts`, `/api/mafia/*` to `worker/mafia/api.ts`, other `/api/*` to `worker/api.ts`, the page for the rest, with security headers. It also exports Tack's and Mafia's Durable Object classes |
 | `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `room.ts` (one game's rules: join, move, resign, rematch, cancel) |
+| `worker/mafia/` | Mafia: `api.ts` (start a game, check a code, a game's WebSocket, your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (sockets, saving, the alarm, writing the code's row and records), `room.ts` (the rules and what each person may see: `view`) |
 | `worker/birdle.ts` | Birdle's leader-bird API under `/api/birdle/`: `POST results` (checks the guesses) and `GET boards/<daily:day or wins>` |
 | `worker/chess.ts` | Chess's API under `/api/chess/`: the lobby, a game, and start, join, move, resign and cancel |
 | `worker/api.ts` | Waddles' leaderboard API under `/api/waddle/` (`?without=super` leaves out super penguin runs) |
@@ -119,6 +152,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/birdle.ts` | Birdle's rules: clues for a guess (doubled letters included), the day's word, sharing (no React, no word lists) |
 | `shared/birdle-words.ts` | Birdle's words: `ANSWERS` in daily order, and every word it accepts as a guess |
 | `shared/tack/` | Tack's rules for both games (`rules.ts`), the computer player (`ai.ts`), and what the page and the Worker send each other online (`online.ts`). No React |
+| `shared/mafia/` | Mafia's roles, setups and settings (`roles.ts`), and what the page and the Worker send each other (`online.ts`). No React |
 | `shared/chess.ts` | Chess's types and limits, for the page and the Worker |
 | `shared/leaderboard.ts` | Waddles' boards: what's a valid round and time, and what counts |
 | `shared/birdle-board.ts` | Birdle's boards: what the page sends and gets back |
@@ -187,6 +221,10 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
   - Birdle: `meadow`, leaf green and chick yellow under a sunny sky.
   - Chess: `club`, ink black and brass on ivory, serif headings (a theme can set
     `--font-heading`), a faint checkerboard.
+  - Mafia: `noir`, blood red and old gold. It's dark in both modes (the game is its own
+    world, like Waddles' board), with Didot-style headings, side colors (`--town`,
+    `--mafia`, `--neutral`; a `team-<side>` class sets `--team`), and a dawn glow over
+    the page during the day (`data-phase="day"` on `<html>`, set by the game page).
 
 Dark mode works itself out from `--brand` and `--brand-accent`; a theme that changes the
 page colors sets its dark ones too. `theme-color` in `index.html` is the carnival red.
@@ -269,8 +307,24 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   The Worker passes the signed-in person to the object in a header it sets itself on a
   fresh request; nothing else from the browser reaches it.
 - Tests run in Node, where `cloudflare:workers` doesn't exist: `vitest.config.ts` points
-  it at `tests/cloudflare-workers.ts`. Tack's online tests drive `RoomHost` with fake
-  sockets and real SQLite; the Durable Object shell itself only runs in `wrangler dev`.
+  it at `tests/cloudflare-workers.ts`. Tack's and Mafia's online tests drive `RoomHost` and
+  `MafiaHost` with fake sockets and real SQLite; the Durable Object shell itself only runs in `wrangler dev`.
+- Mafia's games live in their Durable Objects (`MafiaGame`, named by the code; storage
+  key `room`). After every change the object writes the code's row (`mafia_games`:
+  host, phase, player count, with a `version` and `created_at` so an older write never
+  wins) and each finished game's records (`mafia_records`, a row per player: role, side,
+  won, survived), from `migrations/0008`. No names are kept in either; the page looks
+  nothing up, since a record has no other people in it. Only codes in `mafia_games` get
+  a WebSocket. The object's one alarm runs the phase's clock and retries a failed
+  database write a minute later. A code nobody has touched for 2 days can start a new
+  game; a host may run 5 unfinished games at once.
+- Each person gets the Mafia game as they may see it (`view` in `worker/mafia/room.ts`):
+  their own role, their Mafia teammates if they're in the Mafia, the dead's roles or
+  sides as the settings say, a revealed Mayor, and everything at the end or to a
+  narrating host. Account ids never reach the page: players are known by a made-up
+  `key`. The tests check a villager's view has nothing more. Roles are dealt with
+  `crypto.getRandomValues`. The phone keeps the last game you were in (`last`, for a
+  day) and the sound and voice switches under `games:mafia:v1:`.
 - Change the schema only with a new migration file; never edit one that has shipped.
   The deploy applies new ones before the new code goes live.
 - Birdle keeps each day's guesses, result and start time (`day:<date>`), the practice
