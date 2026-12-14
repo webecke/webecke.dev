@@ -10,15 +10,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LENGTH, TRIES, answerFor, letterClues, outcome, practiceAnswer, problemWith, shareText } from '../../../shared/birdle';
 import { ANSWERS, GUESSES } from '../../../shared/birdle-words';
 import { Link, navigate } from '../../router';
-import { today } from '../../../shared/boards';
+import { MAX_SECONDS, today } from '../../../shared/boards';
 import { Bird } from './Bird';
 import { DayLeaderboard } from './Leaderboard';
 import { Keys, Nest } from './Nest';
 import { StatsCard } from './StatsCard';
 import { finishDay, loadDay, loadPractice, loadStats, queueResult, saveDay, savePractice } from './storage';
 
-/** A day doesn't take longer than this; a longer time is left out. */
-const MAX_SECONDS = 24 * 60 * 60;
 
 const CHEERS = ['Hatched on the first try!', 'Brilliant!', 'Lovely!', 'Nicely done!', 'Got it!', 'Phew, just made it!'];
 
