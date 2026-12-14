@@ -1,15 +1,24 @@
 /**
- * Orbit Artillery's board: the field of planets and moons, aiming (drag on the field from
- * your moon, or the two sliders), a dotted guide for the start of your shot, the turn's
- * shots flying and bursting, and each gunner's shields and what happened each turn.
+ * Orbit Artillery's board: the field of planets and moons, aiming, a dotted guide for the
+ * start of your shot, the turn's shots flying and bursting, and each gunner's shields and
+ * what happened each turn.
+ *
+ * Aiming: an arrow from your moon ends in a handle. The handle's direction is the angle and
+ * its distance is the power. Drag anywhere on the field to move it: with a finger the
+ * handle moves by as much as your finger does (so your finger never hides it); with a
+ * mouse, clicking away from the handle puts it there. Under the field, buttons turn the
+ * shot and change its power a little at a time (hold to repeat), and the arrow keys do the
+ * same (Shift for bigger steps; Enter fires). Your last shot stays on the field, faint, to
+ * adjust from.
  */
 import { Button, cn } from '@webecke/ui';
-import { Check, Crosshair, Hourglass, Rocket, Shield, Skull, Timer } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { Check, Crosshair, Hourglass, Minus, Plus, Rocket, RotateCcw, RotateCw, Shield, Skull, Timer } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type Dispatch, type PointerEvent, type ReactNode, type SetStateAction } from 'react';
 import { H, MAX_HP, MOON_R, W, fly, type Aim, type Options, type Shot, type TurnLog, type View } from '../../../shared/orbit';
 import type { SeatView, TableView } from '../../../shared/table/online';
 import type { BoardProps } from '../../table/pages';
 import { SeatFace } from '../../table/parts';
+import { GRAB_R, aimToward, handleAt, nudge } from './aiming';
 
 export const SEAT_COLORS = ['#ff6b6b', '#4dabf7', '#69db7c', '#ffd43b'];
 const PLANET_LOOKS = [
@@ -20,8 +29,8 @@ const PLANET_LOOKS = [
 ];
 /** How long a turn's shots take to fly on the page. */
 const FLIGHT_MS = 2400;
-const GUIDE_STEPS = 50;
-
+/** How much of your shot the guide shows, in the rules' steps (a shot flies up to 540). */
+const GUIDE_STEPS = 75;
 export function Field({ t: table, onMove, stamp, fresh }: BoardProps<View, Options>) {
   const t = table as TableView<View>;
   const v = t.state!;
@@ -30,8 +39,9 @@ export function Field({ t: table, onMove, stamp, fresh }: BoardProps<View, Optio
   const canAim = !!onMove && !!me && me.fell === null && !v.yourAim && !v.places;
   const [aim, setAim] = useState<Aim>(() => defaultAim(v, you));
   const svg = useRef<SVGSVGElement>(null);
-  const dragging = useRef(false);
+  const grab = useRef<{ id: number; start: { x: number; y: number }; handle: { x: number; y: number } } | null>(null);
   const flight = useFlight(v.log, !!fresh);
+  const fire = () => onMove?.(aim);
 
   // A new turn: keep the last aim (gunners adjust from it), but point a new player at their foe.
   useEffect(() => {
@@ -39,42 +49,88 @@ export function Field({ t: table, onMove, stamp, fresh }: BoardProps<View, Optio
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [you]);
 
-  const guide = useMemo(() => (canAim && you !== null ? fly(v, you, aim, GUIDE_STEPS) : null), [canAim, v, you, aim]);
+  // Arrow keys turn the shot and change its power; Enter fires. Not while typing somewhere.
+  const fireRef = useRef(fire);
+  fireRef.current = fire;
+  useEffect(() => {
+    if (!canAim) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      const big = e.shiftKey ? 5 : 1;
+      const move: Record<string, [number, number]> = {
+        ArrowLeft: [-big, 0],
+        ArrowRight: [big, 0],
+        ArrowUp: [0, big],
+        ArrowDown: [0, -big],
+      };
+      if (move[e.key]) {
+        e.preventDefault();
+        const [d, p] = move[e.key]!;
+        setAim((a) => nudge(a, d, p));
+      } else if (e.key === 'Enter' && !(el && /^(BUTTON|A)$/.test(el.tagName))) {
+        e.preventDefault();
+        fireRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [canAim]);
 
-  function pointAt(e: PointerEvent<SVGSVGElement>) {
-    if (!canAim || you === null || !svg.current) return;
-    const r = svg.current.getBoundingClientRect();
-    const x = ((e.clientX - r.left) / r.width) * W;
-    const y = ((e.clientY - r.top) / r.height) * H;
-    const g = v.gunners[you]!;
-    const angle = (((Math.atan2(y - g.y, x - g.x) * 180) / Math.PI + 360) % 360);
-    const power = Math.min(1, Math.max(0.1, Math.hypot(x - g.x, y - g.y) / 320));
-    setAim({ angle: Math.round(angle * 2) / 2, power: Math.round(power * 100) / 100 });
+  const guide = useMemo(() => (canAim && you !== null ? fly(v, you, aim, GUIDE_STEPS) : null), [canAim, v, you, aim]);
+  const lastShot = canAim && you !== null && !flight.log ? (v.log.at(-1)?.shots.find((s) => s.from === you) ?? null) : null;
+  const handle = canAim && me ? handleAt(me, aim) : null;
+
+  function toField(e: PointerEvent<SVGSVGElement>) {
+    const r = svg.current!.getBoundingClientRect();
+    return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
+  }
+
+  function onDown(e: PointerEvent<SVGSVGElement>) {
+    if (!canAim || !me || !svg.current || grab.current) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const p = toField(e);
+    let h = handleAt(me, aim);
+    // A mouse click away from the handle moves it there; a finger always drags it from where it is.
+    if (e.pointerType === 'mouse' && Math.hypot(p.x - h.x, p.y - h.y) > GRAB_R) {
+      h = p;
+      setAim(aimToward(me, p.x, p.y));
+    }
+    grab.current = { id: e.pointerId, start: p, handle: h };
+  }
+
+  function onDrag(e: PointerEvent<SVGSVGElement>) {
+    const g = grab.current;
+    if (!g || g.id !== e.pointerId || !me) return;
+    const p = toField(e);
+    setAim(aimToward(me, g.handle.x + p.x - g.start.x, g.handle.y + p.y - g.start.y));
+  }
+
+  function onUp(e: PointerEvent<SVGSVGElement>) {
+    if (grab.current?.id === e.pointerId) grab.current = null;
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <div className="flex flex-col gap-3">
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
+      <div className="flex flex-col gap-3 lg:row-span-2">
         <div className="flex items-center justify-between gap-2">
           <span className="font-heading text-lg font-bold">{v.places ? 'The battle is over' : `Turn ${v.turn}`}</span>
           <TurnClock timeLeft={v.timeLeft} stamp={stamp} />
         </div>
-        <div className="relative mx-auto w-full max-w-[min(100%,calc((100svh-10rem)*0.75))]">
+        <div className="relative mx-auto w-full max-w-[max(16rem,min(100%,calc((100svh-21rem)*0.75)))] lg:max-w-[min(100%,calc((100svh-10rem)*0.75))]">
           <svg
             ref={svg}
             viewBox={`0 0 ${W} ${H}`}
-            className={cn('block w-full rounded-3xl border bg-[#05070f]', canAim && 'cursor-crosshair touch-none')}
+            className={cn('block w-full rounded-3xl border bg-[#05070f]', canAim && 'cursor-crosshair touch-none select-none [-webkit-touch-callout:none]')}
             role="img"
-            aria-label="The field"
-            onPointerDown={(e) => {
-              if (!canAim) return;
-              dragging.current = true;
-              e.currentTarget.setPointerCapture(e.pointerId);
-              pointAt(e);
-            }}
-            onPointerMove={(e) => dragging.current && pointAt(e)}
-            onPointerUp={() => (dragging.current = false)}
-            onPointerCancel={() => (dragging.current = false)}
+            aria-label={canAim ? `The field. Aiming at ${aim.angle}°, ${Math.round(aim.power * 100)}% power. Drag to aim; arrow keys turn and change power; Enter fires.` : 'The field'}
+            tabIndex={canAim ? 0 : undefined}
+            onPointerDown={onDown}
+            onPointerMove={onDrag}
+            onPointerUp={onUp}
+            onPointerCancel={onUp}
           >
             <Stars />
             <defs>
@@ -97,38 +153,31 @@ export function Field({ t: table, onMove, stamp, fresh }: BoardProps<View, Optio
                 {p.kind % 2 === 0 && <ellipse cx={p.x} cy={p.y} rx={p.r * 1.5} ry={p.r * 0.32} fill="none" stroke={PLANET_LOOKS[p.kind % 4]![0]} strokeOpacity={0.45} strokeWidth={3} transform={`rotate(-18 ${p.x} ${p.y})`} />}
               </g>
             ))}
-            {guide && <path d={pathD(guide.path)} fill="none" stroke={SEAT_COLORS[you!]} strokeWidth={3} strokeDasharray="2 9" strokeLinecap="round" opacity={0.9} />}
+            {lastShot && <path d={pathD(lastShot.path)} fill="none" stroke={SEAT_COLORS[you!]} strokeWidth={2} strokeDasharray="6 8" strokeLinecap="round" opacity={0.3} />}
+            {guide && <Guide shot={guide} color={SEAT_COLORS[you!]!} />}
             {v.gunners.map((g, i) => (
               <Moon key={i} g={g} i={i} seat={t.seats[i]!} you={i === you} aim={i === you && canAim ? aim : (v.log.at(-1)?.aims[i] ?? null)} hit={flight.done ? (flight.log?.damage[i] ?? 0) : 0} />
             ))}
+            {handle && me && <AimHandle from={me} at={handle} aim={aim} color={SEAT_COLORS[you!]!} />}
             {flight.log && <Shots log={flight.log} progress={flight.progress} />}
           </svg>
         </div>
-
-        {canAim && (
-          <section className="bg-card shadow-card flex flex-col gap-3 rounded-2xl border p-3 sm:p-4" aria-label="Aim">
-            <p className="text-muted-foreground text-sm">Drag on the field from your moon to aim: further out is more power. Or use the sliders.</p>
-            <Slider label="Angle" value={aim.angle} min={0} max={359.5} step={0.5} unit="°" onChange={(angle) => setAim({ ...aim, angle })} />
-            <Slider label="Power" value={Math.round(aim.power * 100)} min={10} max={100} step={1} unit="%" onChange={(p) => setAim({ ...aim, power: p / 100 })} />
-            <Button size="lg" onClick={() => onMove!(aim)}>
-              <Rocket /> Fire
-            </Button>
-          </section>
-        )}
-        {!canAim && me && me.fell === null && v.yourAim && !v.places && (
-          <section className="bg-card shadow-card flex items-center gap-3 rounded-2xl border p-4">
-            <Crosshair className="text-primary size-8 shrink-0" />
-            <div>
-              <p className="font-bold">
-                Loaded: {Math.round(v.yourAim.angle)}°, {Math.round(v.yourAim.power * 100)}% power.
-              </p>
-              <p className="text-muted-foreground flex items-center gap-1 text-sm">
-                <Hourglass className="size-4" /> Waiting for {waitingFor(t)}…
-              </p>
-            </div>
-          </section>
-        )}
       </div>
+
+      {canAim && <AimBar aim={aim} setAim={setAim} onFire={fire} hasLast={!!lastShot} />}
+      {!canAim && me && me.fell === null && v.yourAim && !v.places && (
+        <section className="bg-card shadow-card flex items-center gap-3 rounded-2xl border p-4">
+          <Crosshair className="text-primary size-8 shrink-0" />
+          <div>
+            <p className="font-bold">
+              Loaded: {Math.round(v.yourAim.angle)}°, {Math.round(v.yourAim.power * 100)}% power.
+            </p>
+            <p className="text-muted-foreground flex items-center gap-1 text-sm">
+              <Hourglass className="size-4" /> Waiting for {waitingFor(t)}…
+            </p>
+          </div>
+        </section>
+      )}
       <aside className="flex flex-col gap-4">
         <Gunners t={t} />
         <History log={v.log} seats={t.seats} />
@@ -137,6 +186,119 @@ export function Field({ t: table, onMove, stamp, fresh }: BoardProps<View, Optio
   );
 }
 
+/** The start of your shot, as dots that fade the further out they go. */
+function Guide({ shot, color }: { shot: Shot; color: string }) {
+  const n = shot.path.length / 2;
+  const dots = [];
+  for (let i = 1; i < n; i++) {
+    const f = i / n;
+    dots.push(<circle key={i} cx={shot.path[i * 2]} cy={shot.path[i * 2 + 1]} r={4.5 - f * 2} fill={color} opacity={1 - f * 0.75} />);
+  }
+  return <g>{dots}</g>;
+}
+
+/** The aim arrow from your moon, its handle, and the angle and power beside it. */
+function AimHandle({ from, at, aim, color }: { from: { x: number; y: number }; at: { x: number; y: number }; aim: Aim; color: string }) {
+  const a = (aim.angle * Math.PI) / 180;
+  const sx = from.x + Math.cos(a) * (MOON_R + 14);
+  const sy = from.y + Math.sin(a) * (MOON_R + 14);
+  // The label sits beside the handle, on the side away from the moon, kept on the field.
+  const lx = Math.min(W - 70, Math.max(70, at.x + Math.cos(a) * 46));
+  const ly = Math.min(H - 16, Math.max(26, at.y + Math.sin(a) * 34 + 6));
+  return (
+    <g pointerEvents="none">
+      <line x1={sx} y1={sy} x2={at.x} y2={at.y} stroke={color} strokeWidth={3} strokeOpacity={0.55} strokeLinecap="round" />
+      <circle cx={at.x} cy={at.y} r={24} fill={color} opacity={0.18} />
+      <circle cx={at.x} cy={at.y} r={15} fill={color} fillOpacity={0.45} stroke="#fff" strokeWidth={3} />
+      <circle cx={at.x} cy={at.y} r={4} fill="#fff" />
+      <g fontFamily="Inter, system-ui, sans-serif" fontWeight={700} textAnchor="middle">
+        <rect x={lx - 60} y={ly - 19} width={120} height={26} rx={13} fill="#05070f" fillOpacity={0.75} />
+        <text x={lx} y={ly} fill="#e8ecf5" fontSize={17}>
+          {aim.angle}° · {Math.round(aim.power * 100)}%
+        </text>
+      </g>
+    </g>
+  );
+}
+
+/** Under the field: turn the shot, change its power, and fire. */
+function AimBar({ aim, setAim, onFire, hasLast }: { aim: Aim; setAim: Dispatch<SetStateAction<Aim>>; onFire: () => void; hasLast: boolean }) {
+  return (
+    <section className="bg-card shadow-card flex flex-col gap-2 rounded-2xl border p-3 select-none sm:p-4" aria-label="Aim">
+      <div className="grid grid-cols-2 gap-2">
+        <Stepper label="Angle" value={`${aim.angle}°`} less={{ label: 'Turn left', icon: <RotateCcw />, step: () => setAim((a) => nudge(a, -0.5, 0)) }} more={{ label: 'Turn right', icon: <RotateCw />, step: () => setAim((a) => nudge(a, 0.5, 0)) }} />
+        <Stepper label="Power" value={`${Math.round(aim.power * 100)}%`} less={{ label: 'Less power', icon: <Minus />, step: () => setAim((a) => nudge(a, 0, -1)) }} more={{ label: 'More power', icon: <Plus />, step: () => setAim((a) => nudge(a, 0, 1)) }} />
+      </div>
+      <Button size="lg" className="touch-manipulation" onClick={onFire}>
+        <Rocket /> Fire
+      </Button>
+      <p className="text-muted-foreground text-center text-xs">
+        Drag anywhere on the field to aim. Hold a button to keep turning.{hasLast ? ' The faint line is your last shot.' : ''}
+        <span className="hidden md:inline"> Arrow keys work too.</span>
+      </p>
+    </section>
+  );
+}
+
+interface Step {
+  label: string;
+  icon: ReactNode;
+  step: () => void;
+}
+
+function Stepper({ label, value, less, more }: { label: string; value: string; less: Step; more: Step }) {
+  return (
+    <div className="bg-muted/50 flex items-center justify-between gap-1 rounded-xl p-1">
+      <HoldButton s={less} />
+      <span className="flex min-w-0 flex-col items-center leading-tight">
+        <span className="text-muted-foreground text-xs">{label}</span>
+        <span className="font-bold tabular-nums">{value}</span>
+      </span>
+      <HoldButton s={more} />
+    </div>
+  );
+}
+
+/** A button that steps once on a press, then keeps stepping, faster and faster, while held. */
+function HoldButton({ s }: { s: Step }) {
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const step = useRef(s.step);
+  step.current = s.step;
+  const stop = () => clearTimeout(timer.current);
+  useEffect(() => stop, []);
+  function start(e: PointerEvent<HTMLButtonElement>) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    stop();
+    step.current();
+    let n = 0;
+    const again = () => {
+      n++;
+      const times = n > 40 ? 4 : n > 15 ? 2 : 1;
+      for (let i = 0; i < times; i++) step.current();
+      timer.current = setTimeout(again, 50);
+    };
+    timer.current = setTimeout(again, 350);
+  }
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="size-11 shrink-0 touch-none"
+      aria-label={s.label}
+      onPointerDown={start}
+      onPointerUp={stop}
+      onPointerCancel={stop}
+      onLostPointerCapture={stop}
+      onContextMenu={(e) => e.preventDefault()}
+      // A press with Enter or Space (no pointer) still steps once.
+      onClick={(e) => e.detail === 0 && s.step()}
+    >
+      {s.icon}
+    </Button>
+  );
+}
 function defaultAim(v: View, you: number | null): Aim {
   if (you === null) return { angle: 270, power: 0.6 };
   const me = v.gunners[you]!;
@@ -262,19 +424,6 @@ function Stars() {
         <circle key={i} cx={st.x} cy={st.y} r={st.r} fill="#fff" opacity={st.o} />
       ))}
     </g>
-  );
-}
-
-function Slider({ label, value, min, max, step, unit, onChange }: { label: string; value: number; min: number; max: number; step: number; unit: string; onChange: (v: number) => void }) {
-  return (
-    <label className="flex items-center gap-3">
-      <span className="w-14 font-semibold">{label}</span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="accent-primary h-11 min-w-0 flex-1" />
-      <span className="w-14 text-right font-bold tabular-nums">
-        {value}
-        {unit}
-      </span>
-    </label>
   );
 }
 

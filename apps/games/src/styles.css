@@ -1593,3 +1593,11 @@ body {
   .rounds-enter, .rounds-up, .rounds-down { animation: none !important; }
   .rounds-fill, .rounds-lab, .rounds-dot { transition: none !important; }
 }
+
+/* Full screen play (src/components/PlayFrame.tsx): the page under the game can't scroll,
+   bounce or zoom while it fills the screen. */
+html.play-full,
+html.play-full body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}

@@ -12,7 +12,8 @@ import { Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { newSeed } from '../../../shared/arcade';
 import { LANES, VISIBLE_ROWS, level, newRun, rowBottom, speed, step, tap, type TilesEvent, type TilesState } from '../../../shared/tiles';
-import { ArcadePage, Overlay, RunOver, RunStatus, finishRun, useKeys, type FinishedRun } from '../arcade/Arcade';
+import { Fit } from '../../components/PlayFrame';
+import { ArcadePage, Overlay, OverlayButton, RunOver, RunStatus, finishRun, useKeys, type FinishedRun } from '../arcade/Arcade';
 import { loadBest } from '../arcade/storage';
 import { haptic } from '../waddle/haptics';
 import { notes } from './notes';
@@ -202,7 +203,7 @@ export function TilesPlay() {
         />
       }
       stage={
-        <div className="relative mx-auto aspect-[2/3] w-full max-w-[calc((100svh-13rem)*2/3)] min-w-60">
+        <Fit ratio={2 / 3} reserve="13rem" minWidth="15rem">
           <canvas
             ref={canvas}
             className="block size-full touch-none rounded-2xl shadow-[0_10px_30px_-12px_rgb(0_0_0/0.6)] select-none"
@@ -213,13 +214,13 @@ export function TilesPlay() {
           {paused && s.phase === 'play' && !over && (
             <Overlay>
               <p className="text-lg font-bold text-white">Paused</p>
-              <Button size="lg" autoFocus onClick={() => setPaused(false)}>
+              <OverlayButton onClick={() => setPaused(false)}>
                 <Play /> Carry on
-              </Button>
+              </OverlayButton>
             </Overlay>
           )}
           {over && <RunOver game="tiles" run={over.run} newBest={over.newBest} onAgain={again} />}
-        </div>
+        </Fit>
       }
       howTo={
         <>
