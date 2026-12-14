@@ -1,7 +1,7 @@
 /**
  * Spell Slinger's rules (no React): you're a mage at the bottom of the field, and
- * creatures march down at you, each carrying a stack of runes. Cast a rune, by drawing
- * its shape or with its button, and every creature whose front rune matches loses it.
+ * creatures march down at you, each carrying a stack of runes. Cast a rune by drawing
+ * its shape, and every creature whose front rune matches loses it.
  * Strip all of a creature's runes and it's gone. One that reaches you costs a heart.
  * A cast that hits nothing misfires and leaves you dazed for a moment, so spamming
  * doesn't work. Clear a wave to pick a boon.
@@ -114,10 +114,12 @@ export function newRun(seed: number): SlingerState {
   return s;
 }
 
-export const waveSize = (wave: number) => 3 + 2 * wave;
-export const spawnGapMs = (wave: number) => Math.max(550, 1800 - 120 * wave);
+export const waveSize = (wave: number) => 4 + 2 * wave;
+export const spawnGapMs = (wave: number) => Math.max(420, 1600 - 150 * wave);
 /** The most runes a creature carries in a wave. */
-export const maxRunes = (wave: number) => Math.min(4, 1 + Math.floor(wave / 2));
+export const maxRunes = (wave: number) => Math.min(5, 1 + Math.floor((wave + 1) / 2));
+/** Units a second a creature marches in a wave, before its own ±15%. */
+export const marchSpeed = (wave: number) => 50 + 8 * wave;
 
 function startWave(s: SlingerState) {
   s.wave += 1;
@@ -137,13 +139,14 @@ export function step(s: SlingerState, ms: number) {
 
   while (s.toSpawn > 0 && s.t >= s.nextSpawnAt) {
     s.toSpawn -= 1;
-    const count = 1 + Math.floor(dice.next() ** 1.6 * maxRunes(s.wave));
+    // Later waves carry longer stacks more often.
+    const count = 1 + Math.floor(dice.next() ** Math.max(0.9, 1.6 - 0.1 * s.wave) * maxRunes(s.wave));
     s.creatures.push({
       id: s.nextId++,
       x: 70 + dice.next() * (FIELD_W - 140),
       y: -30,
       runes: Array.from({ length: Math.min(count, maxRunes(s.wave)) }, () => dice.pick(RUNES)),
-      speed: (44 + 5 * s.wave) * (0.85 + dice.next() * 0.3),
+      speed: marchSpeed(s.wave) * (0.85 + dice.next() * 0.3),
     });
     s.nextSpawnAt += spawnGapMs(s.wave) * (0.7 + dice.next() * 0.6);
   }
