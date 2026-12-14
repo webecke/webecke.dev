@@ -43,6 +43,7 @@ import type { ArcadeGame } from '../shared/arcade';
 import { ArcadeLeaderboardPage } from './games/arcade/Leaderboard';
 import { Hub } from './Hub';
 import { Link, navigate, usePath } from './router';
+import { showsTutorial } from './tutorial/steps';
 import { useFreshSignIn } from './session';
 
 // Birdle's word lists and Chess's rules (chess.js) are big, so they load only when
@@ -86,6 +87,8 @@ const DashPlay = lazy(() => import('./games/dash/DashPlay').then((m) => ({ defau
 const ParryPlay = lazy(() => import('./games/parry/ParryPlay').then((m) => ({ default: m.ParryPlay })));
 const SlingerPlay = lazy(() => import('./games/slinger/SlingerPlay').then((m) => ({ default: m.SlingerPlay })));
 const TilesPlay = lazy(() => import('./games/tiles/TilesPlay').then((m) => ({ default: m.TilesPlay })));
+// The tutorial card's pictures load only on a game's pages.
+const Tutorial = lazy(() => import('./tutorial/Tutorial').then((m) => ({ default: m.Tutorial })));
 const WeavePlay = lazy(() => import('./games/weave/WeavePlay').then((m) => ({ default: m.WeavePlay })));
 
 export function App() {
@@ -105,6 +108,11 @@ export function App() {
         />
       )}
       <Page path={path} />
+      {showsTutorial(path) && (
+        <Suspense fallback={null}>
+          <Tutorial path={path} />
+        </Suspense>
+      )}
     </div>
   );
 }

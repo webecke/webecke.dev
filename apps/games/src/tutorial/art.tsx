@@ -1,0 +1,1994 @@
+/**
+ * The pictures on the tutorial cards (steps.ts names them). Each is a small scene with its
+ * own background, so it looks the same in light and dark mode. A few parts pulse or move
+ * (`.tut-*` in src/styles.css), and stay still for people who reduce motion.
+ */
+import type { ReactNode } from 'react';
+import { GemArt, HexArt } from '../games/weave/Art';
+import type { ArtName } from './steps';
+
+const W = 240;
+const H = 150;
+
+function Scene({ bg, children }: { bg: string; children: ReactNode }) {
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" aria-hidden="true" fontFamily="inherit">
+      <rect width={W} height={H} rx="14" fill={bg} />
+      {children}
+    </svg>
+  );
+}
+
+/** A finger tap: a ring that pulses where to touch. */
+function Tap({ x, y, c = '#ffffff' }: { x: number; y: number; c?: string }) {
+  return (
+    <g>
+      <circle className="tut-pulse" cx={x} cy={y} r="12" fill="none" stroke={c} strokeWidth="2.5" style={{ transformOrigin: `${x}px ${y}px` }} />
+      <circle cx={x} cy={y} r="5" fill={c} opacity="0.9" />
+    </g>
+  );
+}
+
+function Arrow({ x1, y1, x2, y2, c = '#ffffff', w = 3, dash }: { x1: number; y1: number; x2: number; y2: number; c?: string; w?: number; dash?: string }) {
+  const a = Math.atan2(y2 - y1, x2 - x1);
+  const h = 4 + w * 2;
+  const p = (d: number) => `${x2 - h * Math.cos(a + d)},${y2 - h * Math.sin(a + d)}`;
+  return (
+    <g>
+      <line
+        x1={x1}
+        y1={y1}
+        x2={x2 - Math.cos(a) * h * 0.6}
+        y2={y2 - Math.sin(a) * h * 0.6}
+        stroke={c}
+        strokeWidth={w}
+        strokeLinecap="round"
+        strokeDasharray={dash}
+      />
+      <polygon points={`${x2},${y2} ${p(0.5)} ${p(-0.5)}`} fill={c} />
+    </g>
+  );
+}
+
+function Heart({ x, y, s = 1, c = '#ef4444' }: { x: number; y: number; s?: number; c?: string }) {
+  return <path transform={`translate(${x} ${y}) scale(${s})`} d="M0 4C-2-2-10-1-10 5c0 5 7 9 10 12 3-3 10-7 10-12 0-6-8-7-10-1Z" fill={c} />;
+}
+
+function Label({
+  x,
+  y,
+  children,
+  c = '#ffffff',
+  size = 12,
+  anchor = 'middle',
+}: {
+  x: number;
+  y: number;
+  children: ReactNode;
+  c?: string;
+  size?: number;
+  anchor?: 'start' | 'middle' | 'end';
+}) {
+  return (
+    <text x={x} y={y} fill={c} fontSize={size} fontWeight="700" textAnchor={anchor}>
+      {children}
+    </text>
+  );
+}
+
+function Cross({ x, y, s = 8, c = '#ef4444', w = 3 }: { x: number; y: number; s?: number; c?: string; w?: number }) {
+  return <path d={`M${x - s} ${y - s}L${x + s} ${y + s}M${x + s} ${y - s}L${x - s} ${y + s}`} stroke={c} strokeWidth={w} strokeLinecap="round" />;
+}
+
+function Check({ x, y, s = 8, c = '#22c55e', w = 3 }: { x: number; y: number; s?: number; c?: string; w?: number }) {
+  return (
+    <path
+      d={`M${x - s} ${y}l${s * 0.7} ${s * 0.7} ${s * 1.3}-${s * 1.4}`}
+      stroke={c}
+      strokeWidth={w}
+      fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  );
+}
+
+// ——— Waddles ———
+
+const FLOES = ['AAABB', 'AABBB', 'CCDDE', 'CCDDE', 'CCDDE'];
+const FLOE_COLORS: Record<string, string> = {
+  A: '#bfe3f7',
+  B: '#c9d8ff',
+  C: '#d4f1e4',
+  D: '#fde8c8',
+  E: '#f3d4ec',
+};
+const ANSWER = [1, 3, 0, 2, 4];
+const CELL = 24;
+const GX = 60;
+const GY = 15;
+
+function Penguin({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`}>
+      <ellipse cx="0" cy="1" rx="7" ry="9" fill="#1f2937" />
+      <ellipse cx="0" cy="3" rx="4.5" ry="6" fill="#ffffff" />
+      <circle cx="-2" cy="-4" r="1.2" fill="#ffffff" />
+      <circle cx="2" cy="-4" r="1.2" fill="#ffffff" />
+      <path d="M-2-1.5h4l-2 2.5Z" fill="#f59e0b" />
+    </g>
+  );
+}
+
+function Floes({ dim, children }: { dim?: (r: number, c: number) => boolean; children?: ReactNode }) {
+  const cells: ReactNode[] = [];
+  for (let r = 0; r < 5; r++)
+    for (let c = 0; c < 5; c++)
+      cells.push(
+        <rect
+          key={`${r}-${c}`}
+          x={GX + c * CELL}
+          y={GY + r * CELL}
+          width={CELL}
+          height={CELL}
+          fill={FLOE_COLORS[FLOES[r]![c]!]}
+          stroke="#8fb3c9"
+          strokeWidth="0.75"
+          opacity={dim?.(r, c) ? 0.35 : 1}
+        />,
+      );
+  return (
+    <Scene bg="#0b4f6c">
+      <rect x={GX - 3} y={GY - 3} width={CELL * 5 + 6} height={CELL * 5 + 6} rx="6" fill="#e9f5fc" />
+      {cells}
+      {children}
+    </Scene>
+  );
+}
+
+const at = (r: number, c: number) => ({
+  x: GX + c * CELL + CELL / 2,
+  y: GY + r * CELL + CELL / 2,
+});
+
+// ——— Birdle ———
+
+function Egg({ x, y, kind, letter }: { x: number; y: number; kind: 'hatched' | 'speckled' | 'pale' | 'empty'; letter?: string }) {
+  const fill = {
+    hatched: '#1d8fa8',
+    speckled: '#f08a24',
+    pale: '#cfd6c4',
+    empty: '#f6f3e8',
+  }[kind];
+  const text = kind === 'empty' || kind === 'pale' ? '#3a4a35' : '#ffffff';
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <ellipse cx="0" cy="0" rx="13" ry="16" fill={fill} stroke={kind === 'empty' ? '#c9c3ad' : 'none'} />
+      {kind === 'speckled' && (
+        <g fill="#ffffff" opacity="0.6">
+          <circle cx="-6" cy="-7" r="1.4" />
+          <circle cx="6" cy="-3" r="1.2" />
+          <circle cx="-5" cy="8" r="1.1" />
+        </g>
+      )}
+      {kind === 'hatched' && <path d="M-12-9l4 3 4-4 4 4 4-4 4 4 4-3" stroke="#ffffff" strokeWidth="1.3" fill="none" opacity="0.7" />}
+      {kind === 'hatched' && <path d="M9-12l6-2-4 5Z" fill="#ffc233" />}
+      {letter && (
+        <Label x={0} y={5} c={text} size={14}>
+          {letter}
+        </Label>
+      )}
+    </g>
+  );
+}
+
+// ——— Rounds ———
+
+function Meter({ x, y, value, c, icon, dot }: { x: number; y: number; value: number; c: string; icon: ReactNode; dot?: boolean }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <rect x="-14" y="-14" width="28" height="28" rx="8" fill="#ffffff" opacity="0.15" />
+      <g>{icon}</g>
+      <rect x="-14" y="20" width="28" height="56" rx="5" fill="#0d3c4c" />
+      <rect x="-14" y={20 + 56 * (1 - value)} width="28" height={56 * value} rx="5" fill={c} />
+      {dot && <circle className="tut-pulse" cx="0" cy="-22" r="4" fill="#ffffff" style={{ transformOrigin: '0px -22px' }} />}
+    </g>
+  );
+}
+
+const METERS = [
+  { c: '#ef4444', icon: <Heart x={0} y={-6} s={0.7} c="#ffffff" /> },
+  {
+    c: '#f59e0b',
+    icon: (
+      <g stroke="#ffffff" strokeWidth="2" fill="none">
+        <circle r="7" />
+        <path d="M0-4v4l3 2" />
+      </g>
+    ),
+  },
+  {
+    c: '#22c55e',
+    icon: (
+      <g fill="#ffffff">
+        <circle cx="-3" cy="-2" r="3" />
+        <circle cx="4" cy="-2" r="3" />
+        <path d="M-8 7a5 5 0 0 1 10 0ZM-1 7a5 5 0 0 1 10 0Z" />
+      </g>
+    ),
+  },
+  {
+    c: '#3b82f6',
+    icon: (
+      <g fill="#ffffff">
+        <rect x="-7" y="-6" width="14" height="12" rx="2" />
+        <rect x="-2" y="-3" width="4" height="6" fill="#145c74" />
+      </g>
+    ),
+  },
+];
+
+function Card({ x, y, rot = 0, children }: { x: number; y: number; rot?: number; children?: ReactNode }) {
+  return (
+    <g transform={`translate(${x} ${y}) rotate(${rot})`}>
+      <rect x="-40" y="-52" width="80" height="104" rx="10" fill="#ffffff" stroke="#bcdbe4" />
+      {children}
+    </g>
+  );
+}
+
+// ——— Dungeon Dash ———
+
+const TILE = 22;
+
+function DungeonFloor({ cols = 8, rows = 5, x0 = 32, y0 = 20, walls = [] as [number, number][] }) {
+  const t: ReactNode[] = [];
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++) {
+      const wall = walls.some(([wr, wc]) => wr === r && wc === c);
+      t.push(
+        <rect key={`${r}-${c}`} x={x0 + c * TILE} y={y0 + r * TILE} width={TILE} height={TILE} fill={wall ? '#57514a' : (r + c) % 2 ? '#3b3630' : '#443e37'} />,
+      );
+    }
+  return <g>{t}</g>;
+}
+
+const tile = (r: number, c: number, x0 = 32, y0 = 20) => ({
+  x: x0 + c * TILE + TILE / 2,
+  y: y0 + r * TILE + TILE / 2,
+});
+
+function Hero({ x, y }: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <circle cx="0" cy="-3" r="5" fill="#f3d2a2" />
+      <rect x="-5" y="1" width="10" height="8" rx="2" fill="#3b82f6" />
+      <path d="M-6-8h12l-2 3h-8Z" fill="#9ca3af" />
+      <path d="M6 0l6-8" stroke="#e5e7eb" strokeWidth="2" strokeLinecap="round" />
+    </g>
+  );
+}
+
+function Slime({ x, y }: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <path d="M-8 7c0-10 4-14 8-14s8 4 8 14Z" fill="#4ade80" />
+      <circle cx="-3" cy="0" r="1.5" fill="#14532d" />
+      <circle cx="3" cy="0" r="1.5" fill="#14532d" />
+    </g>
+  );
+}
+
+function Stairs({ x, y }: { x: number; y: number }) {
+  return <path transform={`translate(${x - 9} ${y - 9})`} d="M0 18h18V0h-5v5H8v5H4v4H0Z" fill="#f59e0b" />;
+}
+
+function Coin({ x, y, r = 5 }: { x: number; y: number; r?: number }) {
+  return (
+    <g>
+      <circle cx={x} cy={y} r={r} fill="#fbbf24" stroke="#b45309" strokeWidth="1.2" />
+      <circle cx={x} cy={y} r={r * 0.45} fill="none" stroke="#b45309" strokeWidth="1" />
+    </g>
+  );
+}
+
+function Potion({ x, y }: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <rect x="-2" y="-9" width="4" height="4" fill="#d1d5db" />
+      <circle cx="0" cy="1" r="6.5" fill="#ef4444" />
+      <ellipse cx="-2" cy="-1" rx="1.5" ry="2.5" fill="#ffffff" opacity="0.6" />
+    </g>
+  );
+}
+
+// ——— Parry ———
+
+function ParryArena({ children }: { children?: ReactNode }) {
+  return (
+    <Scene bg="#27324d">
+      <path d="M120 0V150M30 75H210" stroke="#3c4a6c" strokeWidth="22" />
+      <circle cx="120" cy="75" r="22" fill="none" stroke="#f5c542" strokeWidth="2" strokeDasharray="6 5" />
+      <circle cx="120" cy="75" r="11" fill="#f5c542" />
+      <path d="M114 70h12v6c0 4-3 7-6 8-3-1-6-4-6-8Z" fill="#27324d" />
+      {children}
+    </Scene>
+  );
+}
+
+function Attacker({ x, y, c = '#f87171', s = 1 }: { x: number; y: number; c?: string; s?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`}>
+      <circle r="7" fill={c} />
+      <path d="M-3-1h6" stroke="#27324d" strokeWidth="2" strokeLinecap="round" />
+    </g>
+  );
+}
+
+// ——— Spell Slinger ———
+
+const RUNE_COLOR = {
+  line: '#ff7a45',
+  circle: '#4cc9f0',
+  v: '#ffd166',
+} as const;
+type RuneKind = keyof typeof RUNE_COLOR;
+
+function Rune({ x, y, kind, s = 1 }: { x: number; y: number; kind: RuneKind; s?: number }) {
+  const c = RUNE_COLOR[kind];
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`}>
+      <rect x="-8" y="-8" width="16" height="16" rx="4" fill="#2a1645" stroke={c} strokeWidth="1.5" />
+      <g stroke={c} strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round">
+        {kind === 'line' && <path d="M-4 0h8" />}
+        {kind === 'circle' && <circle r="3.8" />}
+        {kind === 'v' && <path d="M-4-3l4 6 4-6" />}
+      </g>
+    </g>
+  );
+}
+
+function Creature({ x, y, runes }: { x: number; y: number; runes: RuneKind[] }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <ellipse cx="0" cy="8" rx="11" ry="9" fill="#7c3aed" />
+      <circle cx="-4" cy="6" r="2" fill="#f5f3ff" />
+      <circle cx="4" cy="6" r="2" fill="#f5f3ff" />
+      {runes.map((k, i) => (
+        <Rune key={i} x={0} y={-8 - i * 17} kind={k} s={0.9} />
+      ))}
+    </g>
+  );
+}
+
+// ——— Tiles ———
+
+function Keys({ dark, wrong, children }: { dark: [number, number][]; wrong?: number; children?: ReactNode }) {
+  const x0 = 60;
+  const lw = 30;
+  return (
+    <Scene bg="#1d1a2b">
+      <rect x={x0} y="8" width={lw * 4} height="134" rx="6" fill="#fbf8f1" />
+      {wrong !== undefined && <rect x={x0 + wrong * lw} y="8" width={lw} height="134" fill="#ef4444" opacity="0.5" />}
+      {[1, 2, 3].map((i) => (
+        <line key={i} x1={x0 + i * lw} y1="8" x2={x0 + i * lw} y2="142" stroke="#d9d3c5" />
+      ))}
+      {dark.map(([lane, y], i) => (
+        <rect key={i} x={x0 + lane * lw + 2} y={y} width={lw - 4} height="34" rx="3" fill="#1d1a2b" />
+      ))}
+      {children}
+    </Scene>
+  );
+}
+
+// ——— Spellweave ———
+
+/** Another picture (a 100 × 100 one) drawn s wide, centered on x, y. */
+function Fit({ x, y, s, children }: { x: number; y: number; s: number; children: ReactNode }) {
+  return (
+    <svg x={x - s / 2} y={y - s / 2} width={s} height={s} viewBox="0 0 100 100" overflow="visible">
+      {children}
+    </svg>
+  );
+}
+
+/** Spellweave's gems: 0 flame, 1 tide, 2 spark, 3 leaf, 4 dusk. */
+function Gem({ x, y, k, glow, s = 19 }: { x: number; y: number; k: number; glow?: boolean; s?: number }) {
+  return (
+    <g>
+      {glow && <circle cx={x} cy={y} r={s * 0.62} fill="#fff7c2" opacity="0.45" />}
+      <Fit x={x} y={y} s={s}>
+        <GemArt color={k} />
+      </Fit>
+    </g>
+  );
+}
+
+function Hex({ x, y, cracked, gold }: { x: number; y: number; cracked?: boolean; gold?: boolean }) {
+  return (
+    <g>
+      <Fit x={x} y={y} s={20}>
+        <HexArt hp={gold ? 2 : 1} />
+      </Fit>
+      {cracked && (
+        <path transform={`translate(${x} ${y})`} d="M-6-8l3 5-4 3 5 7M3-7l2 4 4 1" stroke="#ffffff" strokeWidth="1.4" fill="none" strokeLinecap="round" />
+      )}
+    </g>
+  );
+}
+
+const WG = 22;
+const wg = (r: number, c: number, x0 = 65, y0 = 20) => ({
+  x: x0 + c * WG + WG / 2,
+  y: y0 + r * WG + WG / 2,
+});
+
+function WeaveBoard({ children }: { children?: ReactNode }) {
+  return (
+    <Scene bg="#163f31">
+      <rect x="62" y="17" width={WG * 5 + 6} height={WG * 5 + 6} rx="8" fill="#0f2c22" />
+      {children}
+    </Scene>
+  );
+}
+
+// ——— Chess ———
+
+function Board8({ x, y, size, children }: { x: number; y: number; size: number; children?: ReactNode }) {
+  const s = size / 8;
+  const sq: ReactNode[] = [];
+  for (let r = 0; r < 8; r++)
+    for (let c = 0; c < 8; c++) sq.push(<rect key={`${r}${c}`} x={x + c * s} y={y + r * s} width={s} height={s} fill={(r + c) % 2 ? '#8b6b46' : '#ecdcbc'} />);
+  return (
+    <g>
+      {sq}
+      {children}
+    </g>
+  );
+}
+
+function Piece({ x, y, glyph, white, size = 14 }: { x: number; y: number; glyph: string; white?: boolean; size?: number }) {
+  return (
+    <text
+      x={x}
+      y={y + size * 0.35}
+      fontSize={size}
+      textAnchor="middle"
+      fill={white ? '#ffffff' : '#1c1a17'}
+      stroke={white ? '#1c1a17' : 'none'}
+      strokeWidth="0.6"
+    >
+      {glyph}
+    </text>
+  );
+}
+
+// ——— Tack ———
+
+function ChalkGrid({ x, y, size, w = 2.5, c = '#f2f2ec' }: { x: number; y: number; size: number; w?: number; c?: string }) {
+  const t = size / 3;
+  return (
+    <path
+      d={`M${x + t} ${y}V${y + size}M${x + 2 * t} ${y}V${y + size}M${x} ${y + t}H${x + size}M${x} ${y + 2 * t}H${x + size}`}
+      stroke={c}
+      strokeWidth={w}
+      strokeLinecap="round"
+      opacity="0.9"
+    />
+  );
+}
+
+function ChalkX({ x, y, s = 9, c = '#f2f2ec', w = 3 }: { x: number; y: number; s?: number; c?: string; w?: number }) {
+  return <Cross x={x} y={y} s={s} c={c} w={w} />;
+}
+
+function ChalkO({ x, y, r = 9, c = '#f4dc72', w = 3 }: { x: number; y: number; r?: number; c?: string; w?: number }) {
+  return <circle cx={x} cy={y} r={r} fill="none" stroke={c} strokeWidth={w} />;
+}
+
+// ——— Tidepool ———
+
+const HR = 11;
+/** A hex cell's middle, in rows that shift half a cell. */
+const hx = (r: number, c: number, x0 = 50, y0 = 40) => ({
+  x: x0 + c * HR * 1.8 + (r % 2 ? HR * 0.9 : 0),
+  y: y0 + r * HR * 1.6,
+});
+
+function HexCell({ x, y, fill = '#e7d7b5' }: { x: number; y: number; fill?: string }) {
+  const p = [0, 1, 2, 3, 4, 5].map((i) => {
+    const a = (Math.PI / 3) * i + Math.PI / 6;
+    return `${x + HR * Math.cos(a)},${y + HR * Math.sin(a)}`;
+  });
+  return <polygon points={p.join(' ')} fill={fill} stroke="#c9b48a" strokeWidth="1" />;
+}
+
+function Shell({ x, y, coral }: { x: number; y: number; coral?: boolean }) {
+  const c = coral ? '#f26b5b' : '#f4efe4';
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <path d="M-7 4a7 7 0 1 1 14 0Z" fill={c} stroke={coral ? '#b8402f' : '#b9ad95'} strokeWidth="1" />
+      <path d="M0 4V-5M-4 4l-2-6M4 4l2-6" stroke={coral ? '#b8402f' : '#b9ad95'} strokeWidth="0.9" />
+    </g>
+  );
+}
+
+function Pool({ cells, children }: { cells: [number, number][]; children?: ReactNode }) {
+  return (
+    <Scene bg="#0f5e5b">
+      {cells.map(([r, c]) => {
+        const p = hx(r, c);
+        return <HexCell key={`${r}-${c}`} x={p.x} y={p.y} />;
+      })}
+      {children}
+    </Scene>
+  );
+}
+
+const poolCells = (rows: number, cols: number): [number, number][] => Array.from({ length: rows * cols }, (_, i) => [Math.floor(i / cols), i % cols]);
+
+// ——— Skyfleet ———
+
+function Airship({ x, y, c = '#f59e0b', flip }: { x: number; y: number; c?: string; flip?: boolean }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${flip ? -1 : 1} 1)`}>
+      <ellipse cx="0" cy="-3" rx="13" ry="6" fill={c} />
+      <path d="M11-3l6-5v10Z" fill={c} />
+      <rect x="-5" y="3" width="10" height="4" rx="1.5" fill="#5b4636" />
+      <path d="M-4 2-2 3M4 2 2 3" stroke="#5b4636" />
+    </g>
+  );
+}
+
+function Cloud({ x, y, s = 1, o = 0.95 }: { x: number; y: number; s?: number; o?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`} fill="#e6ecf7" opacity={o}>
+      <circle cx="-12" cy="3" r="9" />
+      <circle cx="0" cy="-3" r="12" />
+      <circle cx="13" cy="3" r="9" />
+      <rect x="-20" y="3" width="40" height="9" rx="4" />
+    </g>
+  );
+}
+
+function Sky({ children }: { children?: ReactNode }) {
+  const lines: ReactNode[] = [];
+  for (let i = 1; i < 10; i++) lines.push(<line key={`v${i}`} x1={i * 24} y1="0" x2={i * 24} y2="150" stroke="#ffffff" opacity="0.07" />);
+  for (let i = 1; i < 6; i++) lines.push(<line key={`h${i}`} x1="0" y1={i * 25} x2="240" y2={i * 25} stroke="#ffffff" opacity="0.07" />);
+  return (
+    <Scene bg="#2c3f73">
+      {lines}
+      {children}
+    </Scene>
+  );
+}
+
+function Burst({ x, y, r = 10, c = '#fbbf24' }: { x: number; y: number; r?: number; c?: string }) {
+  const pts = Array.from({ length: 16 }, (_, i) => {
+    const a = (Math.PI / 8) * i;
+    const d = i % 2 ? r * 0.5 : r;
+    return `${x + d * Math.cos(a)},${y + d * Math.sin(a)}`;
+  });
+  return <polygon points={pts.join(' ')} fill={c} />;
+}
+
+// ——— Rune Duel ———
+
+function Wizard({ x, y, c, flip }: { x: number; y: number; c: string; flip?: boolean }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${flip ? -1 : 1} 1)`}>
+      <path d="M-12 24 0-4l12 28Z" fill={c} />
+      <circle cx="0" cy="-8" r="6" fill="#f3d2a2" />
+      <path d="M-10-10h20L2-34Z" fill={c} />
+      <path d="M8 4l10-10" stroke="#a16207" strokeWidth="2.5" strokeLinecap="round" />
+      <circle cx="18" cy="-6" r="3" fill="#fde68a" />
+    </g>
+  );
+}
+
+const DUEL_RUNE = {
+  spark: '#facc15',
+  frost: '#67e8f9',
+  storm: '#a78bfa',
+  ward: '#60a5fa',
+  mirror: '#e5e7eb',
+  mend: '#4ade80',
+  focus: '#f472b6',
+} as const;
+
+function DuelRune({ x, y, kind, s = 1 }: { x: number; y: number; kind: keyof typeof DUEL_RUNE; s?: number }) {
+  const c = DUEL_RUNE[kind];
+  const glyph = {
+    spark: <path d="M1-7-4 1h4l-1 6 5-8H0Z" fill={c} />,
+    frost: <path d="M0-7V7M-6-3.5l12 7M-6 3.5l12-7" stroke={c} strokeWidth="1.8" strokeLinecap="round" />,
+    storm: <path d="M-5-5h10L-2 1h6l-8 7" stroke={c} strokeWidth="1.8" fill="none" strokeLinejoin="round" />,
+    ward: <path d="M0-7l6 2v4c0 4-3 6-6 7-3-1-6-3-6-7v-4Z" fill="none" stroke={c} strokeWidth="1.8" />,
+    mirror: <ellipse rx="4.5" ry="7" fill="none" stroke={c} strokeWidth="1.8" />,
+    mend: <path d="M0-6v12M-6 0h12" stroke={c} strokeWidth="2.4" strokeLinecap="round" />,
+    focus: (
+      <g fill="none" stroke={c} strokeWidth="1.8">
+        <circle r="6" />
+        <circle r="2" fill={c} />
+      </g>
+    ),
+  }[kind];
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`}>
+      <rect x="-11" y="-14" width="22" height="28" rx="4" fill="#1e1b3a" stroke={c} strokeWidth="1.2" />
+      {glyph}
+    </g>
+  );
+}
+
+function FaceDown({ x, y }: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <rect x="-11" y="-14" width="22" height="28" rx="4" fill="#5b2a14" stroke="#d6a24a" strokeWidth="1.2" />
+      <Label x={0} y={5} c="#d6a24a" size={14}>
+        ?
+      </Label>
+    </g>
+  );
+}
+
+// ——— Orbit ———
+
+function Space({ children }: { children?: ReactNode }) {
+  const stars = [
+    [20, 20],
+    [60, 130],
+    [100, 12],
+    [150, 140],
+    [210, 30],
+    [225, 110],
+    [35, 85],
+    [180, 75],
+    [130, 40],
+    [80, 60],
+  ];
+  return (
+    <Scene bg="#0b1030">
+      {stars.map(([x, y], i) => (
+        <circle key={i} cx={x} cy={y} r="1" fill="#ffffff" opacity="0.7" />
+      ))}
+      {children}
+    </Scene>
+  );
+}
+
+function Planet({ x, y, r = 22 }: { x: number; y: number; r?: number }) {
+  return (
+    <g>
+      <circle cx={x} cy={y} r={r} fill="#7c5cff" />
+      <ellipse cx={x} cy={y} rx={r * 1.6} ry={r * 0.35} fill="none" stroke="#c4b5fd" strokeWidth="2" opacity="0.7" />
+      <circle cx={x - r * 0.35} cy={y - r * 0.3} r={r * 0.25} fill="#ffffff" opacity="0.15" />
+    </g>
+  );
+}
+
+function Moon({ x, y, c, hp }: { x: number; y: number; c: string; hp?: number }) {
+  return (
+    <g>
+      <circle cx={x} cy={y} r="9" fill={c} />
+      <circle cx={x - 3} cy={y - 2} r="2" fill="#000000" opacity="0.15" />
+      {hp !== undefined && (
+        <g>
+          <rect x={x - 12} y={y - 18} width="24" height="4" rx="2" fill="#1f2547" />
+          <rect x={x - 12} y={y - 18} width={24 * hp} height="4" rx="2" fill={hp > 0.4 ? '#4ade80' : '#ef4444'} />
+        </g>
+      )}
+    </g>
+  );
+}
+
+// ——— Heist Night ———
+
+function Museum({ children }: { children?: ReactNode }) {
+  return (
+    <Scene bg="#17130f">
+      <rect x="20" y="15" width="200" height="120" rx="4" fill="#2a2520" stroke="#6b5f52" strokeWidth="3" />
+      <path d="M90 15v45M90 85v50M150 15v30M150 70v65M20 75h40M85 75h70M180 75h40" stroke="#6b5f52" strokeWidth="3" />
+      {children}
+    </Scene>
+  );
+}
+
+function Thief({ x, y, c = '#f4c430' }: { x: number; y: number; c?: string }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <circle r="7" fill={c} />
+      <rect x="-6" y="-3" width="12" height="3.5" rx="1.5" fill="#1b1714" />
+    </g>
+  );
+}
+
+function Guard({ x, y, dir = 0 }: { x: number; y: number; dir?: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <path transform={`rotate(${dir})`} d="M0 0 34-12v24Z" fill="#fde047" opacity="0.25" />
+      <circle r="7" fill="#3b82f6" />
+      <rect x="-6" y="-8" width="12" height="4" rx="1" fill="#1e3a8a" />
+    </g>
+  );
+}
+
+function Jewel({ x, y }: { x: number; y: number }) {
+  return <path transform={`translate(${x} ${y})`} d="M-8-3l4-5h8l4 5-8 10Z" fill="#38bdf8" stroke="#e0f2fe" strokeWidth="1" />;
+}
+
+const ROLE_ICONS = {
+  lookout: (
+    <g fill="none" stroke="#f4c430" strokeWidth="2">
+      <path d="M-9 0c4-6 14-6 18 0-4 6-14 6-18 0Z" />
+      <circle r="3" fill="#f4c430" />
+    </g>
+  ),
+  hacker: (
+    <g fill="#f4c430">
+      <rect x="-8" y="-5" width="12" height="9" rx="2" />
+      <path d="M4-2l6-3v9l-6-3Z" />
+    </g>
+  ),
+  fixer: (
+    <g fill="none" stroke="#f4c430" strokeWidth="2">
+      <rect x="-8" y="-6" width="16" height="12" rx="1" />
+      <path d="M-4-2h8M-4 2h8" />
+    </g>
+  ),
+  safecracker: (
+    <g fill="none" stroke="#f4c430" strokeWidth="2">
+      <circle r="8" />
+      <path d="M0-8v4M0 0l4 3" />
+    </g>
+  ),
+};
+
+// ——— Four Crowns ———
+
+const RC = 24;
+const rc = (r: number, c: number, x0 = 48, y0 = 9) => ({
+  x: x0 + c * RC + RC / 2,
+  y: y0 + r * RC + RC / 2,
+});
+
+function Realm({ lakes = [] as [number, number][], children }: { lakes?: [number, number][]; children?: ReactNode }) {
+  const t: ReactNode[] = [];
+  for (let r = 0; r < 5; r++)
+    for (let c = 0; c < 6; c++) {
+      const lake = lakes.some(([a, b]) => a === r && b === c);
+      t.push(
+        <rect
+          key={`${r}${c}`}
+          x={48 + c * RC}
+          y={9 + r * RC}
+          width={RC - 1}
+          height={RC - 1}
+          rx="3"
+          fill={lake ? '#7fb3d5' : (r + c) % 2 ? '#c9d79e' : '#d3dfa9'}
+        />,
+      );
+    }
+  return (
+    <Scene bg="#5a1530">
+      <rect x="44" y="5" width={RC * 6 + 7} height={RC * 5 + 7} rx="6" fill="#f3ead5" />
+      {t}
+      {children}
+    </Scene>
+  );
+}
+
+function Army({ x, y, c, n }: { x: number; y: number; c: string; n?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(0.62)`}>
+      <path d="M-12 -13h24v10c0 9 -6 14 -12 17c-6 -3 -12 -8 -12 -17z" fill={c} stroke="#2b0a16" strokeWidth={2.5} strokeLinejoin="round" />
+      {n === undefined ? (
+        <path d="M-6 -6l12 12M6 -6l-12 12" stroke="#ffffff" strokeWidth={2.5} strokeLinecap="round" opacity="0.85" />
+      ) : (
+        <Label x={0} y={5} size={15}>
+          {n}
+        </Label>
+      )}
+    </g>
+  );
+}
+
+function Crown({ x, y, s = 1, c = '#e8b829' }: { x: number; y: number; s?: number; c?: string }) {
+  return <path transform={`translate(${x} ${y}) scale(${s})`} d="M-8 5-9-6l5 4 4-7 4 7 5-4-1 11Z" fill={c} stroke="#8a6a12" strokeWidth="0.8" />;
+}
+
+function Castle({ x, y, c }: { x: number; y: number; c: string }) {
+  return <path transform={`translate(${x} ${y})`} d="M-9 9V-3h3v-4h3v4h6v-4h3v4h3V9h-6V3h-6v6Z" fill={c} stroke="#2b0a16" strokeWidth="0.8" />;
+}
+
+const KINGDOM = {
+  ruby: '#c81e4a',
+  sapphire: '#2563eb',
+  emerald: '#059669',
+  topaz: '#d97706',
+};
+
+// ——— Goats (Sumo, Royale) ———
+
+function Goat({ x, y, c = '#f8fafc', rot = 0, s = 1, band }: { x: number; y: number; c?: string; rot?: number; s?: number; band?: string }) {
+  return (
+    <g transform={`translate(${x} ${y}) rotate(${rot}) scale(${s})`}>
+      <ellipse cx="0" cy="0" rx="13" ry="9" fill={c} stroke="#475569" strokeWidth="1" />
+      {band && <rect x="-3" y="-9" width="5" height="18" fill={band} />}
+      <circle cx="13" cy="0" r="6" fill={c} stroke="#475569" strokeWidth="1" />
+      <path d="M14-5c3-4 7-3 8-1M14 5c3 4 7 3 8 1" stroke="#a8a29e" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+      <circle cx="16" cy="-1.5" r="1.1" fill="#1f2937" />
+    </g>
+  );
+}
+
+function SpeedLines({ x, y, dx = -1 }: { x: number; y: number; dx?: number }) {
+  return (
+    <g stroke="#ffffff" strokeWidth="2" strokeLinecap="round" opacity="0.8">
+      <path d={`M${x} ${y - 6}h${14 * dx}M${x + 4 * dx} ${y}h${18 * dx}M${x} ${y + 6}h${14 * dx}`} />
+    </g>
+  );
+}
+
+function Clover({ x, y }: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`} fill="#facc15" stroke="#a16207" strokeWidth="0.8">
+      <circle cx="0" cy="-4" r="4" />
+      <circle cx="-4" cy="1" r="4" />
+      <circle cx="4" cy="1" r="4" />
+      <path d="M0 3v7" stroke="#a16207" strokeWidth="1.5" />
+    </g>
+  );
+}
+
+function Island({ crumble }: { crumble?: boolean }) {
+  return (
+    <g>
+      <ellipse cx="120" cy="88" rx="92" ry="40" fill="#8b5a2b" />
+      <ellipse cx="120" cy="80" rx="92" ry="38" fill="#7cc45a" />
+      {crumble && (
+        <g fill="#8b5a2b">
+          <path d="M28 80l10-6 6 10-8 8Z" />
+          <path d="M200 70l12 4-4 12-10-4Z" />
+          <rect x="22" y="104" width="8" height="8" transform="rotate(20 26 108)" />
+          <rect x="214" y="98" width="7" height="7" transform="rotate(-15 217 101)" />
+        </g>
+      )}
+    </g>
+  );
+}
+
+// ——— Mafia ———
+
+function Phone({ x, y, children }: { x: number; y: number; children?: ReactNode }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <rect x="-24" y="-46" width="48" height="92" rx="9" fill="#111111" stroke="#c9a227" strokeWidth="1.5" />
+      <rect x="-20" y="-40" width="40" height="80" rx="5" fill="#2a0a12" />
+      {children}
+    </g>
+  );
+}
+
+function Person({ x, y, c = '#e5e7eb', s = 1 }: { x: number; y: number; c?: string; s?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`} fill={c}>
+      <circle cx="0" cy="-8" r="5" />
+      <path d="M-8 8a8 9 0 0 1 16 0Z" />
+    </g>
+  );
+}
+
+function Skyline({ night }: { night?: boolean }) {
+  return (
+    <path d="M0 150V110h18V96h14v14h10V88h20v22h12V100h16v10h14V84h18v26h14V98h12v12h16V92h20v18h10v-8h16v8h18V150Z" fill={night ? '#12060a' : '#5b1b26'} />
+  );
+}
+
+// ——— Undertow ———
+
+function Helmet({ x, y, mimic, s = 1, empty }: { x: number; y: number; mimic?: boolean; s?: number; empty?: boolean }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`}>
+      {!empty && <rect x="-9" y="6" width="18" height="12" rx="4" fill="#f59e0b" />}
+      <circle r="11" fill="#cbd5e1" stroke="#64748b" strokeWidth="1.5" />
+      <circle r="6.5" fill={empty ? '#0f172a' : '#0b3b5a'} />
+      {mimic && (
+        <g>
+          <ellipse cx="0" cy="0" rx="4" ry="2.8" fill="#f472b6" />
+          <circle cx="0" cy="0" r="1.4" fill="#0f172a" />
+        </g>
+      )}
+      {!mimic && !empty && <circle cx="-2" cy="-2" r="1.8" fill="#7dd3fc" opacity="0.7" />}
+    </g>
+  );
+}
+
+function Station({ children }: { children?: ReactNode }) {
+  return (
+    <Scene bg="#06263d">
+      <g fill="#0d3b5a" stroke="#1f6f8b" strokeWidth="2">
+        <rect x="20" y="18" width="70" height="50" rx="6" />
+        <rect x="150" y="18" width="70" height="50" rx="6" />
+        <rect x="20" y="88" width="70" height="46" rx="6" />
+        <rect x="150" y="88" width="70" height="46" rx="6" />
+        <rect x="90" y="36" width="60" height="14" />
+        <rect x="90" y="104" width="60" height="14" />
+        <rect x="48" y="68" width="14" height="20" />
+        <rect x="178" y="68" width="14" height="20" />
+      </g>
+      {children}
+    </Scene>
+  );
+}
+
+// ——— The pictures ———
+
+export const ART: Record<ArtName, () => ReactNode> = {
+  'waddle-1': () => {
+    const p = at(1, ANSWER[1]!);
+    return (
+      <Floes dim={(r) => r !== 1}>
+        <rect x={GX} y={GY + CELL} width={CELL * 5} height={CELL} fill="none" stroke="#ffb703" strokeWidth="3" rx="3" />
+        <rect x={GX + 3 * CELL} y={GY} width={CELL} height={CELL * 5} fill="none" stroke="#ffb703" strokeWidth="2" strokeDasharray="4 3" rx="3" />
+        <Penguin x={p.x} y={p.y} />
+        <Tap x={p.x + 8} y={p.y + 8} />
+      </Floes>
+    );
+  },
+  'waddle-2': () => (
+    <Floes>
+      {ANSWER.map((c, r) => {
+        const p = at(r, c);
+        return <Penguin key={r} x={p.x} y={p.y} />;
+      })}
+      <Check x={210} y={75} s={10} c="#ffb703" w={4} />
+    </Floes>
+  ),
+  'waddle-3': () => {
+    const a = at(1, 1);
+    const b = at(2, 2);
+    return (
+      <Floes>
+        <Penguin x={a.x} y={a.y} />
+        <Penguin x={b.x} y={b.y} />
+        <circle cx={(a.x + b.x) / 2} cy={(a.y + b.y) / 2} r="26" fill="none" stroke="#ef4444" strokeWidth="3" />
+        <Cross x={205} y={75} s={10} w={4} />
+      </Floes>
+    );
+  },
+  'waddle-4': () => {
+    const p = at(0, 1);
+    return (
+      <Floes>
+        <Penguin x={p.x} y={p.y} />
+        {[
+          [0, 0],
+          [0, 2],
+          [0, 3],
+          [0, 4],
+          [1, 0],
+          [1, 1],
+          [1, 2],
+          [2, 1],
+          [3, 1],
+          [4, 1],
+        ].map(([r, c]) => {
+          const q = at(r!, c!);
+          return <Cross key={`${r}${c}`} x={q.x} y={q.y} s={4} c="#64748b" w={2} />;
+        })}
+        <Heart x={210} y={40} />
+        <Heart x={210} y={70} />
+        <Heart x={210} y={100} c="#ffffff" />
+      </Floes>
+    );
+  },
+  'birdle-1': () => (
+    <Scene bg="#2e6b34">
+      {[0, 1, 2].map((r) =>
+        [0, 1, 2, 3, 4].map((c) => <Egg key={`${r}${c}`} x={44 + c * 28} y={30 + r * 40} kind="empty" letter={r === 0 ? 'ROBIN'[c] : undefined} />),
+      )}
+      <rect x="184" y="17" width="46" height="26" rx="6" fill="#ffc233" />
+      <Label x={207} y={34} c="#2e6b34" size={10}>
+        ENTER
+      </Label>
+      <circle className="tut-pulse" cx="207" cy="30" r="20" fill="none" stroke="#ffffff" strokeWidth="2" style={{ transformOrigin: '207px 30px' }} />
+    </Scene>
+  ),
+  'birdle-2': () => (
+    <Scene bg="#2e6b34">
+      <Egg x={50} y={58} kind="hatched" letter="R" />
+      <Egg x={120} y={58} kind="speckled" letter="O" />
+      <Egg x={190} y={58} kind="pale" letter="B" />
+      <Label x={50} y={100} size={11}>
+        Right spot
+      </Label>
+      <Label x={120} y={100} size={11}>
+        Wrong spot
+      </Label>
+      <Label x={190} y={100} size={11}>
+        Not in it
+      </Label>
+      <Check x={50} y={124} />
+      <path d="M112 124a8 8 0 1 0 16 0" stroke="#f08a24" strokeWidth="3" fill="none" strokeLinecap="round" />
+      <Cross x={190} y={124} s={6} c="#cfd6c4" />
+    </Scene>
+  ),
+  'birdle-3': () => {
+    const rows: ('hatched' | 'speckled' | 'pale')[][] = [
+      ['pale', 'speckled', 'pale', 'pale', 'hatched'],
+      ['hatched', 'pale', 'hatched', 'speckled', 'hatched'],
+      ['hatched', 'hatched', 'hatched', 'hatched', 'hatched'],
+    ];
+    return (
+      <Scene bg="#2e6b34">
+        {rows.map((row, r) => row.map((k, c) => <Egg key={`${r}${c}`} x={64 + c * 28} y={30 + r * 40} kind={k} letter={r === 2 ? 'FINCH'[c] : undefined} />))}
+        <g className="tut-float">
+          <circle cx="214" cy="100" r="11" fill="#ffd84d" />
+          <circle cx="218" cy="97" r="1.5" fill="#1f2937" />
+          <path d="M224 100l6 2-6 2Z" fill="#f08a24" />
+        </g>
+      </Scene>
+    );
+  },
+  'rounds-1': () => (
+    <Scene bg="#145c74">
+      <Card x={120} y={78} rot={-8}>
+        <circle cx="0" cy="-26" r="12" fill="#bfe1ea" />
+        <path d="M-14-8a14 10 0 0 1 28 0" fill="#bfe1ea" />
+        <rect x="-28" y="4" width="56" height="5" rx="2.5" fill="#d7e9ee" />
+        <rect x="-28" y="14" width="44" height="5" rx="2.5" fill="#d7e9ee" />
+        <rect x="-28" y="24" width="50" height="5" rx="2.5" fill="#d7e9ee" />
+      </Card>
+      <Arrow x1={72} y1={78} x2={22} y2={78} />
+      <Arrow x1={168} y1={78} x2={218} y2={78} />
+      <rect x="10" y="100" width="54" height="22" rx="11" fill="#ffffff" opacity="0.2" />
+      <Label x={37} y={115} size={10}>
+        Choice A
+      </Label>
+      <rect x="176" y="100" width="54" height="22" rx="11" fill="#ffffff" opacity="0.2" />
+      <Label x={203} y={115} size={10}>
+        Choice B
+      </Label>
+    </Scene>
+  ),
+  'rounds-2': () => (
+    <Scene bg="#145c74">
+      {METERS.map((m, i) => (
+        <Meter key={i} x={48 + i * 48} y={34} value={[0.6, 0.45, 0.7, 0.5][i]!} c={m.c} icon={m.icon} dot={i === 0 || i === 3} />
+      ))}
+    </Scene>
+  ),
+  'rounds-3': () => (
+    <Scene bg="#145c74">
+      {METERS.map((m, i) => (
+        <Meter key={i} x={48 + i * 48} y={34} value={[0.04, 0.5, 0.6, 0.45][i]!} c={m.c} icon={m.icon} />
+      ))}
+      <rect
+        x="30"
+        y="50"
+        width="36"
+        height="64"
+        rx="7"
+        fill="none"
+        stroke="#ef4444"
+        strokeWidth="3"
+        className="tut-pulse"
+        style={{ transformOrigin: '48px 82px' }}
+      />
+      <rect x="150" y="122" width="80" height="20" rx="10" fill="#ef4444" />
+      <Label x={190} y={136} size={10}>
+        Case over
+      </Label>
+    </Scene>
+  ),
+  'rounds-4': () => (
+    <Scene bg="#145c74">
+      <rect x="30" y="18" width="120" height="114" rx="10" fill="#ffffff" />
+      {[0, 1, 2, 3].map((i) => (
+        <g key={i}>
+          <rect x="44" y={32 + i * 24} width="70" height="6" rx="3" fill="#d7e9ee" />
+          {i === 2 ? <Cross x={132} y={35 + i * 24} s={5} /> : <Check x={132} y={35 + i * 24} s={6} />}
+        </g>
+      ))}
+      <g className="tut-float">
+        <path d="M190 40l8 17 18 2-13 12 4 18-17-9-17 9 4-18-13-12 18-2Z" fill="#ffc233" />
+      </g>
+      <Label x={190} y={120} size={11}>
+        Mastered
+      </Label>
+    </Scene>
+  ),
+  'dash-1': () => {
+    const h = tile(3, 1);
+    const s = tile(1, 6);
+    return (
+      <Scene bg="#2a2723">
+        <DungeonFloor
+          walls={[
+            [0, 3],
+            [1, 3],
+            [2, 3],
+            [4, 5],
+          ]}
+        />
+        <Stairs x={s.x} y={s.y} />
+        <Hero x={h.x} y={h.y} />
+        <path d={`M${h.x + 12} ${h.y}H${tile(3, 5).x}V${s.y + 12}`} stroke="#f59e0b" strokeWidth="2.5" strokeDasharray="4 4" fill="none" />
+      </Scene>
+    );
+  },
+  'dash-2': () => {
+    const h = tile(2, 3);
+    const m = tile(2, 4);
+    return (
+      <Scene bg="#2a2723">
+        <DungeonFloor />
+        <Hero x={h.x} y={h.y} />
+        <Slime x={m.x} y={m.y} />
+        <Burst x={(h.x + m.x) / 2 + 4} y={h.y - 6} r={9} c="#fde68a" />
+        <Arrow x1={h.x - 30} y1={h.y + 30} x2={h.x - 4} y2={h.y + 30} c="#f59e0b" />
+      </Scene>
+    );
+  },
+  'dash-3': () => {
+    const h = tile(2, 2);
+    return (
+      <Scene bg="#2a2723">
+        <DungeonFloor />
+        <Hero x={h.x} y={h.y} />
+        <Coin x={tile(2, 4).x} y={tile(2, 4).y} />
+        <Coin x={tile(1, 5).x} y={tile(1, 5).y} />
+        <Potion x={tile(3, 5).x} y={tile(3, 5).y} />
+        <Heart x={214} y={40} s={0.8} />
+        <Heart x={214} y={66} s={0.8} />
+        <Label x={214} y={100} c="#f59e0b" size={14}>
+          +2
+        </Label>
+      </Scene>
+    );
+  },
+  'dash-4': () => (
+    <Scene bg="#2a2723">
+      {[0, 1, 2].map((i) => (
+        <g key={i} transform={`translate(${45 + i * 75} 75)`}>
+          <rect x="-30" y="-46" width="60" height="92" rx="8" fill={i === 1 ? '#f59e0b' : '#443e37'} stroke="#f59e0b" strokeWidth="2" />
+          {i === 0 && <Heart x={0} y={-10} s={1.1} />}
+          {i === 1 && <path d="M-10 10 10-14M4-14h6v6" stroke="#2a2723" strokeWidth="4" strokeLinecap="round" fill="none" />}
+          {i === 2 && <Coin x={0} y={-2} r={10} />}
+        </g>
+      ))}
+      <Tap x={128} y={110} />
+    </Scene>
+  ),
+  'parry-1': () => (
+    <ParryArena>
+      <Attacker x={120} y={18} />
+      <Attacker x={196} y={75} c="#facc15" s={0.8} />
+      <Attacker x={48} y={75} c="#a855f7" s={1.3} />
+      <Attacker x={120} y={134} />
+      <Arrow x1={120} y1={30} x2={120} y2={46} c="#f87171" w={2} />
+      <Arrow x1={184} y1={75} x2={160} y2={75} c="#facc15" w={2} />
+    </ParryArena>
+  ),
+  'parry-2': () => (
+    <ParryArena>
+      <Attacker x={152} y={75} />
+      <path d="M142 58a22 22 0 0 1 0 34" stroke="#ffffff" strokeWidth="5" fill="none" strokeLinecap="round" />
+      <Label x={190} y={50} c="#f5c542" size={13}>
+        PERFECT
+      </Label>
+      <Tap x={200} y={110} />
+    </ParryArena>
+  ),
+  'parry-3': () => (
+    <ParryArena>
+      <Label x={40} y={34} c="#f5c542" size={20}>
+        ×3
+      </Label>
+      <Label x={40} y={52} c="#c7d0e2" size={9}>
+        streak
+      </Label>
+      <Heart x={190} y={20} s={0.8} />
+      <Heart x={210} y={20} s={0.8} />
+      <Heart x={230} y={20} s={0.8} c="#4b5674" />
+      <Attacker x={88} y={75} />
+      <Cross x={88} y={75} s={10} c="#ffffff" />
+    </ParryArena>
+  ),
+  'slinger-1': () => (
+    <Scene bg="#1a0d2e">
+      <Creature x={60} y={110} runes={['line', 'circle', 'v']} />
+      <Creature x={120} y={110} runes={['circle', 'line']} />
+      <Creature x={180} y={110} runes={['v']} />
+    </Scene>
+  ),
+  'slinger-2': () => (
+    <Scene bg="#1a0d2e">
+      <path d="M40 40h50" stroke={RUNE_COLOR.line} strokeWidth="5" strokeLinecap="round" />
+      <circle cx="120" cy="40" r="18" fill="none" stroke={RUNE_COLOR.circle} strokeWidth="5" />
+      <path d="M160 26l15 28 15-28" stroke={RUNE_COLOR.v} strokeWidth="5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <Label x={65} y={95} c={RUNE_COLOR.line} size={13}>
+        Fire
+      </Label>
+      <Label x={120} y={95} c={RUNE_COLOR.circle} size={13}>
+        Frost
+      </Label>
+      <Label x={175} y={95} c={RUNE_COLOR.v} size={13}>
+        Storm
+      </Label>
+      <Tap x={138} y={40} />
+    </Scene>
+  ),
+  'slinger-3': () => (
+    <Scene bg="#1a0d2e">
+      <Creature x={60} y={110} runes={['circle', 'v']} />
+      <Creature x={120} y={110} runes={['circle']} />
+      <Creature x={180} y={110} runes={['line', 'circle']} />
+      <circle cx="60" cy="102" r="14" fill="none" stroke={RUNE_COLOR.circle} strokeWidth="2" className="tut-pulse" style={{ transformOrigin: '60px 102px' }} />
+      <circle
+        cx="120"
+        cy="102"
+        r="14"
+        fill="none"
+        stroke={RUNE_COLOR.circle}
+        strokeWidth="2"
+        className="tut-pulse"
+        style={{ transformOrigin: '120px 102px' }}
+      />
+      <circle cx="120" cy="30" r="14" fill="none" stroke={RUNE_COLOR.circle} strokeWidth="4" />
+      <Label x={200} y={30} c="#ffd166" size={12}>
+        ×2!
+      </Label>
+    </Scene>
+  ),
+  'tiles-1': () => (
+    <Keys
+      dark={[
+        [1, 96],
+        [3, 52],
+        [0, 10],
+      ]}
+    >
+      <Tap x={105} y={118} c="#ffc233" />
+      <Arrow x1={30} y1={30} x2={30} y2={110} c="#6c6590" />
+    </Keys>
+  ),
+  'tiles-2': () => (
+    <Keys
+      dark={[
+        [1, 100],
+        [2, 50],
+      ]}
+      wrong={3}
+    >
+      <Tap x={165} y={118} c="#ffffff" />
+      <Heart x={210} y={40} />
+      <Heart x={210} y={70} c="#4a4560" />
+    </Keys>
+  ),
+  'tiles-3': () => (
+    <Keys
+      dark={[
+        [0, 108],
+        [2, 70],
+        [1, 30],
+      ]}
+    >
+      <g stroke="#ffc233" strokeWidth="2.5" strokeLinecap="round">
+        <path d="M30 30v30M40 50v40M24 80v30" />
+        <path d="M210 30v30M200 50v40M216 80v30" />
+      </g>
+      <Heart x={210} y={130} s={0.7} />
+    </Keys>
+  ),
+  'weave-1': () => {
+    const grid = [
+      [0, 1, 2, 3, 1],
+      [2, 3, 0, 1, 4],
+      [1, 0, 3, 0, 0],
+      [4, 2, 1, 3, 2],
+      [3, 4, 2, 4, 1],
+    ];
+    const a = wg(2, 2);
+    const b = wg(1, 2);
+    return (
+      <WeaveBoard>
+        {grid.map((row, r) => row.map((k, c) => <Gem key={`${r}${c}`} x={wg(r, c).x} y={wg(r, c).y} k={k} glow={r === 2 && k === 0} />))}
+        <path d={`M${a.x + 12} ${a.y}c8-4 8-14 0-${a.y - b.y}`} stroke="#ffffff" strokeWidth="2" fill="none" />
+        <Arrow x1={a.x - 12} y1={a.y - 2} x2={a.x - 12} y2={b.y + 4} c="#ffffff" w={2} />
+        <Tap x={a.x} y={a.y} c="#facc15" />
+      </WeaveBoard>
+    );
+  },
+  'weave-2': () => (
+    <WeaveBoard>
+      {[0, 1, 2].map((c) => (
+        <Gem key={c} x={wg(1, c + 1).x} y={wg(1, c + 1).y} k={0} glow />
+      ))}
+      <Hex x={wg(2, 1).x} y={wg(2, 1).y} cracked />
+      <Hex x={wg(2, 2).x} y={wg(2, 2).y} cracked />
+      <Hex x={wg(2, 3).x} y={wg(2, 3).y} gold />
+      <Hex x={wg(3, 0).x} y={wg(3, 0).y} />
+      <Hex x={wg(3, 4).x} y={wg(3, 4).y} gold />
+      <Hex x={wg(4, 2).x} y={wg(4, 2).y} />
+      <Label x={205} y={60} c="#facc15" size={10}>
+        gold:
+      </Label>
+      <Label x={205} y={74} c="#facc15" size={10}>
+        2 hits
+      </Label>
+    </WeaveBoard>
+  ),
+  'weave-3': () => {
+    const shapes: [string, number, [number, number][]][] = [
+      [
+        'Fire',
+        0,
+        [
+          [1, 0],
+          [1, 1],
+          [1, 2],
+          [1, 3],
+        ],
+      ],
+      [
+        'Frost',
+        1,
+        [
+          [0, 0],
+          [1, 0],
+          [2, 0],
+          [2, 1],
+          [2, 2],
+        ],
+      ],
+      [
+        'Storm',
+        2,
+        [
+          [0, 0],
+          [0, 1],
+          [0, 2],
+          [1, 1],
+          [2, 1],
+        ],
+      ],
+      [
+        'Ward',
+        3,
+        [
+          [0, 0],
+          [0, 1],
+          [1, 0],
+          [1, 1],
+        ],
+      ],
+    ];
+    return (
+      <Scene bg="#163f31">
+        {shapes.map(([name, k, cells], i) => {
+          const cols = Math.max(...cells.map(([, c]) => c)) + 1;
+          const x0 = 30 + i * 60 - (cols * 13) / 2 + 6.5;
+          return (
+            <g key={name}>
+              {cells.map(([r, c], j) => (
+                <g key={j} transform={`translate(${x0 + c * 13} ${50 + r * 13}) scale(0.75)`}>
+                  <Gem x={0} y={0} k={k} />
+                </g>
+              ))}
+              <Label x={30 + i * 60} y={115} c="#f5e9c8" size={11}>
+                {name}
+              </Label>
+            </g>
+          );
+        })}
+      </Scene>
+    );
+  },
+  'weave-4': () => (
+    <WeaveBoard>
+      {[0, 1, 2, 3, 4].map((c) => (
+        <Hex key={`a${c}`} x={wg(4, c).x} y={wg(4, c).y} gold={c === 2} />
+      ))}
+      {[0, 2, 4].map((c) => (
+        <Hex key={`b${c}`} x={wg(3, c).x} y={wg(3, c).y} />
+      ))}
+      {[0, 1, 2, 3, 4].map((c) => (
+        <Gem key={`g${c}`} x={wg(1, c).x} y={wg(1, c).y} k={c} />
+      ))}
+      <g className="tut-float">
+        <Arrow x1={200} y1={120} x2={200} y2={40} c="#facc15" w={3} />
+      </g>
+      <Heart x={30} y={30} />
+      <Heart x={30} y={56} c="#4b5563" />
+    </WeaveBoard>
+  ),
+  'chess-1': () => (
+    <Scene bg="#1c1a17">
+      <g transform="translate(44 40)">
+        <rect x="-26" y="-26" width="52" height="52" rx="10" fill="#f8f5ee" />
+        <Piece x={0} y={0} glyph="♔" white size={34} />
+      </g>
+      <g transform="translate(110 40)">
+        <rect x="-26" y="-26" width="52" height="52" rx="10" fill="#3a352d" stroke="#c9a227" strokeWidth="2" />
+        <Piece x={0} y={0} glyph="♚" size={34} />
+      </g>
+      <g transform="translate(186 40)" stroke="#c9a227" strokeWidth="3" fill="none">
+        <circle r="22" />
+        <path d="M0-12V0l9 6" strokeLinecap="round" />
+      </g>
+      <rect x="60" y="96" width="120" height="34" rx="17" fill="#c9a227" />
+      <Label x={110} y={118} c="#1c1a17" size={13}>
+        Start game
+      </Label>
+      <Tap x={162} y={113} />
+    </Scene>
+  ),
+  'chess-2': () => (
+    <Scene bg="#1c1a17">
+      <rect x="30" y="58" width="150" height="34" rx="8" fill="#f8f5ee" />
+      <Label x={40} y={80} c="#5f574b" size={11} anchor="start">
+        games…/chess/g/…
+      </Label>
+      <g transform="translate(205 75)" stroke="#c9a227" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M-10 0v12h20V0M0-14v18M-7-8l7-7 7 7" />
+      </g>
+      <Person x={60} y={30} c="#f8f5ee" s={1.2} />
+      <Arrow x1={78} y1={26} x2={160} y2={26} c="#c9a227" w={2} dash="5 4" />
+      <Person x={180} y={30} c="#c9a227" s={1.2} />
+      <circle className="tut-pulse" cx="205" cy="75" r="18" fill="none" stroke="#ffffff" strokeWidth="2" style={{ transformOrigin: '205px 75px' }} />
+    </Scene>
+  ),
+  'chess-3': () => (
+    <Scene bg="#1c1a17">
+      <Board8 x={60} y={7} size={136}>
+        <Piece x={60 + 17 * 4.5} y={7 + 17 * 6.5} glyph="♘" white size={15} />
+        <Piece x={60 + 17 * 3.5} y={7 + 17 * 1.5} glyph="♛" size={15} />
+        <Piece x={60 + 17 * 6.5} y={7 + 17 * 0.5} glyph="♚" size={15} />
+        <rect x={60 + 17 * 5} y={7 + 17 * 4} width="17" height="17" fill="#c9a227" opacity="0.6" />
+      </Board8>
+      <Arrow x1={60 + 17 * 4.5} y1={7 + 17 * 6} x2={60 + 17 * 5.5} y2={7 + 17 * 4.6} c="#c9a227" w={2.5} />
+      <Tap x={60 + 17 * 5.5} y={7 + 17 * 4.5} />
+    </Scene>
+  ),
+  'tack-1': () => (
+    <Scene bg="#1e2b25">
+      <ChalkGrid x={75} y={30} size={90} />
+      <ChalkX x={90} y={45} />
+      <ChalkX x={120} y={75} />
+      <ChalkX x={150} y={105} />
+      <ChalkO x={150} y={45} />
+      <ChalkO x={90} y={105} />
+      <path d="M80 35 160 115" stroke="#f4dc72" strokeWidth="4" strokeLinecap="round" />
+    </Scene>
+  ),
+  'tack-2': () => (
+    <Scene bg="#1e2b25">
+      <ChalkGrid x={66} y={21} size={108} w={4} />
+      {[0, 1, 2].map((r) => [0, 1, 2].map((c) => <ChalkGrid key={`${r}${c}`} x={70 + c * 36} y={25 + r * 36} size={28} w={1.3} c="#cfd8cf" />))}
+      <ChalkX x={74 + 36 + 0} y={29} s={3} w={2} />
+      <ChalkX x={74 + 36 + 9} y={29 + 9} s={3} w={2} />
+      <ChalkX x={74 + 36 + 18} y={29 + 18} s={3} w={2} />
+      <path d="M108 27 132 51" stroke="#f4dc72" strokeWidth="2.5" />
+    </Scene>
+  ),
+  'tack-3': () => (
+    <Scene bg="#1e2b25">
+      <ChalkGrid x={20} y={35} size={80} w={3} />
+      <ChalkX x={20 + (80 / 6) * 5} y={35 + 80 / 6} s={8} />
+      <rect x={20 + (80 / 3) * 2} y="35" width={80 / 3} height={80 / 3} fill="#f4dc72" opacity="0.25" />
+      <Arrow x1={110} y1={50} x2={146} y2={50} c="#f4dc72" />
+      <ChalkGrid x={150} y={25} size={72} w={3} />
+      <rect x={150 + 48} y="25" width="24" height="24" fill="#f4dc72" opacity="0.35" rx="2" />
+      <Label x={60} y={136} c="#cfd8cf" size={10}>
+        top right square…
+      </Label>
+      <Label x={186} y={136} c="#cfd8cf" size={10}>
+        …top right board
+      </Label>
+    </Scene>
+  ),
+  'tack-4': () => (
+    <Scene bg="#1e2b25">
+      <ChalkGrid x={66} y={21} size={108} w={4} />
+      <ChalkX x={84} y={39} s={12} w={4} />
+      <ChalkX x={120} y={75} s={12} w={4} />
+      <ChalkX x={156} y={111} s={12} w={4} />
+      <ChalkO x={156} y={39} r={12} w={4} />
+      <path d="M72 27 168 123" stroke="#f4dc72" strokeWidth="4" strokeLinecap="round" />
+      <g className="tut-float" fill="#f4dc72">
+        <rect x="24" y="30" width="5" height="5" />
+        <rect x="200" y="40" width="5" height="5" transform="rotate(30 202 42)" />
+        <rect x="210" y="100" width="5" height="5" />
+        <rect x="30" y="110" width="5" height="5" transform="rotate(45 32 112)" />
+      </g>
+    </Scene>
+  ),
+  'tidepool-1': () => {
+    const a = hx(2, 2);
+    const b = hx(2, 3);
+    const c = hx(2, 4);
+    return (
+      <Pool cells={poolCells(5, 8)}>
+        <Shell x={a.x} y={a.y} coral />
+        <Shell x={b.x} y={b.y} coral />
+        <Shell x={hx(3, 4).x} y={hx(3, 4).y} coral />
+        <circle cx={a.x} cy={a.y} r="10" fill="none" stroke="#ffffff" strokeWidth="2" />
+        <circle cx={b.x} cy={b.y} r="10" fill="none" stroke="#ffffff" strokeWidth="2" />
+        <Arrow x1={b.x + 10} y1={b.y} x2={c.x + 4} y2={c.y} c="#ffffff" />
+      </Pool>
+    );
+  },
+  'tidepool-2': () => {
+    const cells = [2, 3, 4].map((c) => hx(2, c));
+    const p = hx(2, 5);
+    return (
+      <Pool cells={poolCells(5, 8)}>
+        {cells.map((q, i) => (
+          <Shell key={i} x={q.x} y={q.y} coral />
+        ))}
+        <Shell x={p.x} y={p.y} />
+        <Shell x={hx(2, 6).x} y={hx(2, 6).y} />
+        <Arrow x1={cells[0]!.x - 12} y1={p.y + 18} x2={hx(2, 7).x} y2={p.y + 18} c="#ffffff" />
+        <Label x={cells[1]!.x} y={20} size={11}>
+          3 push 2
+        </Label>
+      </Pool>
+    );
+  },
+  'tidepool-3': () => (
+    <Scene bg="#0f5e5b">
+      {poolCells(5, 6).map(([r, c]) => {
+        const p = hx(r, c, 40);
+        return <HexCell key={`${r}${c}`} x={p.x} y={p.y} />;
+      })}
+      <Shell x={hx(2, 4, 40).x} y={hx(2, 4, 40).y} coral />
+      <Shell x={hx(2, 5, 40).x} y={hx(2, 5, 40).y} coral />
+      <g className="tut-float">
+        <Shell x={196} y={86} />
+      </g>
+      <path d="M176 104q12-6 24 0t24 0" stroke="#7dd3c8" strokeWidth="2" fill="none" />
+      {[0, 1, 2, 3].map((i) => (
+        <g key={i} transform={`translate(${196 + (i % 2) * 18} ${30 + Math.floor(i / 2) * 18}) scale(0.7)`} opacity={i < 3 ? 1 : 0.35}>
+          <Shell x={0} y={0} />
+        </g>
+      ))}
+    </Scene>
+  ),
+  'skyfleet-1': () => (
+    <Sky>
+      <rect x="0" y="0" width="240" height="150" rx="14" fill="#0e1631" opacity="0.55" />
+      <circle cx="70" cy="110" r="52" fill="#2c3f73" />
+      <Airship x={70} y={110} />
+      <Airship x={100} y={70} c="#38bdf8" flip />
+      <Cloud x={175} y={55} s={1.4} />
+      <Label x={185} y={128} c="#c7d2fe" size={14}>
+        ?
+      </Label>
+    </Sky>
+  ),
+  'skyfleet-2': () => (
+    <Sky>
+      <Airship x={50} y={110} />
+      <Arrow x1={50} y1={96} x2={50} y2={72} c="#fde68a" dash="4 4" />
+      <path d="M50 70Q120 10 180 60" stroke="#fbbf24" strokeWidth="2" strokeDasharray="3 4" fill="none" />
+      <Burst x={180} y={62} />
+      <rect x="168" y="50" width="24" height="25" fill="none" stroke="#fbbf24" strokeWidth="1.5" />
+    </Sky>
+  ),
+  'skyfleet-3': () => (
+    <Sky>
+      <Cloud x={120} y={70} s={1.6} />
+      <Burst x={120} y={68} r={12} />
+      {[16, 26, 36].map((r) => (
+        <circle
+          key={r}
+          cx="120"
+          cy="68"
+          r={r + 10}
+          fill="none"
+          stroke="#fde68a"
+          strokeWidth="1.5"
+          opacity={1 - r / 50}
+          className="tut-pulse"
+          style={{ transformOrigin: '120px 68px' }}
+        />
+      ))}
+      <Airship x={40} y={125} />
+      <Airship x={200} y={125} c="#f59e0b" flip />
+    </Sky>
+  ),
+  'runes-1': () => (
+    <Scene bg="#1a0f2e">
+      <Wizard x={50} y={86} c="#c2410c" />
+      <Wizard x={190} y={86} c="#1d4ed8" flip />
+      <FaceDown x={98} y={60} />
+      <FaceDown x={142} y={60} />
+      <DuelRune x={64} y={130} kind="spark" s={0.8} />
+      <DuelRune x={88} y={130} kind="ward" s={0.8} />
+      <DuelRune x={112} y={130} kind="storm" s={0.8} />
+      <rect x="52" y="117" width="72" height="26" rx="4" fill="none" stroke="#f4c430" strokeWidth="1.5" />
+    </Scene>
+  ),
+  'runes-2': () => (
+    <Scene bg="#1a0f2e">
+      <Wizard x={40} y={86} c="#c2410c" />
+      <Wizard x={200} y={86} c="#1d4ed8" flip />
+      <DuelRune x={92} y={60} kind="spark" />
+      <DuelRune x={148} y={60} kind="ward" />
+      <path d="M104 60h30" stroke="#facc15" strokeWidth="3" />
+      <Burst x={136} y={60} r={14} c="#facc15" />
+      <path d="M150 40a22 22 0 0 1 0 40" stroke="#60a5fa" strokeWidth="4" fill="none" />
+    </Scene>
+  ),
+  'runes-3': () => (
+    <Scene bg="#1a0f2e">
+      {(['spark', 'frost', 'storm', 'ward', 'mirror', 'mend', 'focus'] as const).map((k, i) => (
+        <DuelRune key={k} x={30 + i * 30} y={52} kind={k} />
+      ))}
+      <Crown x={120} y={110} s={2} c="#f4c430" />
+    </Scene>
+  ),
+  'orbit-1': () => (
+    <Space>
+      <Planet x={140} y={70} />
+      <Moon x={40} y={115} c="#38bdf8" />
+      <Arrow x1={46} y1={108} x2={96} y2={60} c="#38bdf8" />
+      <circle cx="96" cy="60" r="7" fill="none" stroke="#ffffff" strokeWidth="2" />
+      <Tap x={108} y={46} />
+      <Moon x={210} y={36} c="#f472b6" />
+    </Space>
+  ),
+  'orbit-2': () => (
+    <Space>
+      <Planet x={125} y={78} r={20} />
+      <Moon x={30} y={120} c="#38bdf8" />
+      <Moon x={210} y={30} c="#f472b6" />
+      <path d="M38 112C80 70 90 30 130 40S190 40 205 36" stroke="#38bdf8" strokeWidth="2" strokeDasharray="2 5" fill="none" strokeLinecap="round" />
+      <path d="M204 38C160 70 170 120 120 118S50 118 36 118" stroke="#f472b6" strokeWidth="2" strokeDasharray="2 5" fill="none" strokeLinecap="round" />
+    </Space>
+  ),
+  'orbit-3': () => (
+    <Space>
+      <Planet x={120} y={80} r={16} />
+      <Moon x={40} y={110} c="#38bdf8" hp={0.8} />
+      <Moon x={200} y={40} c="#f472b6" hp={0.15} />
+      <Burst x={200} y={40} r={16} c="#fb923c" />
+      <Label x={200} y={78} c="#fb923c" size={12}>
+        −34
+      </Label>
+      <Crown x={40} y={80} s={1.2} />
+    </Space>
+  ),
+  'heist-1': () => (
+    <Museum>
+      <Thief x={40} y={118} />
+      <Thief x={58} y={118} c="#fb7185" />
+      <Thief x={40} y={100} c="#4ade80" />
+      <rect x="168" y="25" width="40" height="36" rx="4" fill="#3a3028" stroke="#f4c430" strokeWidth="2" />
+      <Jewel x={188} y={43} />
+      <path d="M60 100C100 80 130 60 166 46" stroke="#f4c430" strokeWidth="2" strokeDasharray="4 4" fill="none" />
+      <rect x="14" y="112" width="8" height="18" fill="#f4c430" />
+    </Museum>
+  ),
+  'heist-2': () => (
+    <Scene bg="#17130f">
+      {(['lookout', 'hacker', 'fixer', 'safecracker'] as const).map((k, i) => (
+        <g key={k} transform={`translate(${36 + i * 56} 62)`}>
+          <circle r="22" fill="#2a2520" stroke="#6b5f52" strokeWidth="2" />
+          <g transform="scale(1.4)">{ROLE_ICONS[k]}</g>
+          <Label x={0} y={46} c="#e7dcc8" size={9}>
+            {
+              {
+                lookout: 'Guards',
+                hacker: 'Cameras',
+                fixer: 'Plates',
+                safecracker: 'Vault',
+              }[k]
+            }
+          </Label>
+        </g>
+      ))}
+    </Scene>
+  ),
+  'heist-3': () => (
+    <Museum>
+      <Thief x={50} y={110} />
+      <Guard x={120} y={45} dir={160} />
+      <g className="tut-float">
+        <path d="M120 100c-8 0-12 6-12 11 0 8 12 18 12 18s12-10 12-18c0-5-4-11-12-11Z" fill="#ef4444" />
+        <Label x={120} y={117} size={11}>
+          !
+        </Label>
+      </g>
+      <g transform="translate(190 110)">
+        <path d="M0-10c-7 0-10 5-10 9 0 7 10 15 10 15s10-8 10-15c0-4-3-9-10-9Z" fill="#22c55e" />
+        <Check x={-2} y={-2} s={4} c="#ffffff" w={2} />
+      </g>
+    </Museum>
+  ),
+  'heist-4': () => (
+    <Museum>
+      <Thief x={110} y={100} />
+      <Guard x={60} y={45} dir={40} />
+      <g transform="translate(150 98)">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <rect key={i} x={i * 12} y="0" width="10" height="20" rx="2" fill={i < 2 ? '#ef4444' : '#3a3028'} stroke="#6b5f52" />
+        ))}
+        <Label x={28} y={-6} c="#e7dcc8" size={9}>
+          ALARM
+        </Label>
+      </g>
+      <circle cx="200" cy="40" r="10" fill="#fde68a" opacity="0.8" />
+    </Museum>
+  ),
+  'crowns-1': () => (
+    <Realm
+      lakes={[
+        [1, 3],
+        [3, 1],
+      ]}
+    >
+      <Castle x={rc(4, 0).x} y={rc(4, 0).y} c={KINGDOM.ruby} />
+      <Army x={rc(3, 0).x} y={rc(3, 0).y} c={KINGDOM.ruby} />
+      <Army x={rc(4, 1).x} y={rc(4, 1).y} c={KINGDOM.ruby} />
+      <Arrow x1={rc(3, 0).x} y1={rc(3, 0).y - 10} x2={rc(2, 0).x} y2={rc(2, 0).y + 6} c="#2b0a16" w={2.5} />
+      <Arrow x1={rc(4, 1).x + 10} y1={rc(4, 1).y} x2={rc(4, 2).x - 6} y2={rc(4, 2).y} c="#2b0a16" w={2.5} />
+      <g transform="translate(212 40)">
+        <rect x="-18" y="-24" width="36" height="48" rx="3" fill="#f3ead5" stroke="#c9a227" />
+        <path d="M-11-12h22M-11-4h22M-11 4h14M-11 12h18" stroke="#8a6a12" strokeWidth="1.5" />
+      </g>
+    </Realm>
+  ),
+  'crowns-2': () => (
+    <Realm>
+      <Army x={rc(2, 1).x} y={rc(2, 1).y} c={KINGDOM.ruby} n={2} />
+      <Army x={rc(3, 2).x} y={rc(3, 2).y} c={KINGDOM.ruby} />
+      <Army x={rc(2, 3).x} y={rc(2, 3).y} c={KINGDOM.sapphire} n={1} />
+      <Arrow x1={rc(2, 1).x + 10} y1={rc(2, 1).y} x2={rc(2, 2).x + 4} y2={rc(2, 2).y} c={KINGDOM.ruby} w={3} />
+      <Arrow x1={rc(2, 3).x - 10} y1={rc(2, 3).y} x2={rc(2, 2).x + 8} y2={rc(2, 2).y + 2} c={KINGDOM.sapphire} w={2} />
+      <path d={`M${rc(3, 2).x} ${rc(3, 2).y - 10}L${rc(2, 2).x} ${rc(2, 2).y + 8}`} stroke={KINGDOM.ruby} strokeWidth="2" strokeDasharray="2 3" />
+      <Burst x={rc(2, 2).x} y={rc(2, 2).y} r={8} c="#fbbf24" />
+      <Label x={214} y={130} c="#f3ead5" size={12}>
+        2 &gt; 1
+      </Label>
+    </Realm>
+  ),
+  'crowns-3': () => (
+    <Realm>
+      <Crown x={rc(2, 2).x + 12} y={rc(2, 2).y} s={1.3} />
+      <Crown x={rc(2, 3).x - 2} y={rc(2, 3).y} s={1.3} />
+      <Castle x={rc(4, 0).x} y={rc(4, 0).y} c={KINGDOM.ruby} />
+      <Crown x={rc(4, 0).x} y={rc(4, 0).y - 14} s={0.8} />
+      {[
+        [1, 1],
+        [3, 4],
+        [0, 4],
+      ].map(([r, c]) => (
+        <g key={`${r}${c}`}>
+          <rect x={rc(r!, c!).x - 9} y={rc(r!, c!).y - 6} width="18" height="12" fill="#a16207" />
+          <path d={`M${rc(r!, c!).x - 10} ${rc(r!, c!).y - 6}l10-6 10 6Z`} fill="#7c2d12" />
+          <Crown x={rc(r!, c!).x} y={rc(r!, c!).y - 16} s={0.6} />
+        </g>
+      ))}
+      <Army x={rc(1, 1).x + 10} y={rc(1, 1).y + 4} c={KINGDOM.ruby} />
+    </Realm>
+  ),
+  'crowns-4': () => (
+    <Scene bg="#5a1530">
+      <Castle x={60} y={80} c={KINGDOM.ruby} />
+      <g transform="translate(60 80)">
+        <Army x={-22} y={22} c={KINGDOM.ruby} />
+        <Army x={0} y={26} c={KINGDOM.ruby} />
+        <Army x={22} y={22} c={KINGDOM.ruby} />
+      </g>
+      <Label x={60} y={50} c="#f3ead5" size={11}>
+        + armies
+      </Label>
+      {[0, 1, 2].map((i) => (
+        <rect key={i} x="140" y={100 - i * 24} width="70" height="20" rx="4" fill={Object.values(KINGDOM)[i]} opacity={i === 2 ? 1 : 0.7} />
+      ))}
+      <Crown x={175} y={34} s={1.6} />
+    </Scene>
+  ),
+  'sumo-1': () => (
+    <Scene bg="#e8cf9e">
+      <circle cx="120" cy="75" r="62" fill="#d8b57a" stroke="#7a3b1e" strokeWidth="4" />
+      <Goat x={110} y={75} band="#dc2626" />
+      <g className="tut-spin" style={{ transformOrigin: '110px 75px' }}>
+        <Arrow x1={135} y1={75} x2={160} y2={75} c="#dc2626" />
+      </g>
+      <rect x="180" y="110" width="50" height="30" rx="8" fill="#dc2626" />
+      <Tap x={205} y={125} />
+    </Scene>
+  ),
+  'sumo-2': () => (
+    <Scene bg="#e8cf9e">
+      <circle cx="120" cy="75" r="62" fill="#d8b57a" stroke="#7a3b1e" strokeWidth="4" />
+      <Goat x={100} y={75} band="#dc2626" />
+      <SpeedLines x={82} y={75} />
+      <Arrow x1={125} y1={75} x2={150} y2={75} c="#dc2626" />
+      <Goat x={160} y={75} rot={180} band="#2563eb" />
+    </Scene>
+  ),
+  'sumo-3': () => (
+    <Scene bg="#e8cf9e">
+      <circle cx="110" cy="75" r="50" fill="#d8b57a" stroke="#7a3b1e" strokeWidth="4" />
+      <circle cx="110" cy="75" r="62" fill="none" stroke="#7a3b1e" strokeWidth="1.5" strokeDasharray="4 4" opacity="0.6" />
+      <Goat x={130} y={75} band="#dc2626" />
+      <g className="tut-float">
+        <Goat x={200} y={70} rot={200} band="#2563eb" />
+      </g>
+      <g fill="#dc2626">
+        <circle cx="20" cy="20" r="5" />
+        <circle cx="34" cy="20" r="5" />
+        <circle cx="48" cy="20" r="5" fill="#ffffff" stroke="#dc2626" />
+      </g>
+    </Scene>
+  ),
+  'royale-1': () => (
+    <Scene bg="#2f80c9">
+      <Island />
+      <Goat x={110} y={78} band="#f97316" />
+      <Arrow x1={140} y1={78} x2={168} y2={60} c="#ffffff" dash="4 3" />
+      <g transform="translate(36 118)">
+        <circle r="20" fill="#ffffff" opacity="0.3" />
+        <circle cx="6" cy="-5" r="9" fill="#ffffff" />
+      </g>
+    </Scene>
+  ),
+  'royale-2': () => (
+    <Scene bg="#2f80c9">
+      <Island />
+      <Goat x={100} y={78} band="#f97316" />
+      <SpeedLines x={82} y={78} />
+      <Arrow x1={126} y1={78} x2={160} y2={78} c="#ffffff" />
+      <g transform="translate(204 118)">
+        <circle r="20" fill="#f97316" stroke="#ffffff" strokeWidth="2" />
+        <Label x={0} y={4} size={10}>
+          BUTT
+        </Label>
+      </g>
+      <circle className="tut-pulse" cx="204" cy="118" r="24" fill="none" stroke="#ffffff" strokeWidth="2" style={{ transformOrigin: '204px 118px' }} />
+    </Scene>
+  ),
+  'royale-3': () => (
+    <Scene bg="#2f80c9">
+      <Island />
+      <Goat x={90} y={80} band="#f97316" />
+      <Burst x={118} y={74} r={10} c="#fde047" />
+      <g className="tut-float">
+        <Goat x={190} y={36} rot={-30} band="#a855f7" />
+        <Label x={190} y={18} c="#ffffff" size={12}>
+          87%
+        </Label>
+      </g>
+      <path d="M130 66Q160 40 176 40" stroke="#ffffff" strokeWidth="2" strokeDasharray="3 4" fill="none" />
+    </Scene>
+  ),
+  'royale-4': () => (
+    <Scene bg="#2f80c9">
+      <Island crumble />
+      <Goat x={120} y={78} band="#f97316" s={1.4} />
+      <Clover x={70} y={70} />
+      <Crown x={120} y={36} s={1.4} />
+    </Scene>
+  ),
+  'mafia-1': () => (
+    <Scene bg="#3f0a14">
+      <Phone x={70} y={75}>
+        <Person x={0} y={-6} c="#e5e7eb" s={1.4} />
+        <rect x="-15" y="16" width="30" height="10" rx="2" fill="#c9a227" />
+      </Phone>
+      <Phone x={170} y={75}>
+        <rect x="-15" y="-30" width="30" height="16" rx="2" fill="#c9a227" />
+        <Label x={0} y={-18} c="#3f0a14" size={10}>
+          BRWX
+        </Label>
+        <Label x={0} y={12} c="#e5e7eb" size={18}>
+          ?
+        </Label>
+      </Phone>
+    </Scene>
+  ),
+  'mafia-2': () => (
+    <Scene bg="#140812">
+      <circle cx="190" cy="34" r="16" fill="#f5f0d8" />
+      <circle cx="198" cy="30" r="14" fill="#140812" />
+      <Skyline night />
+      <g transform="translate(70 70)">
+        <Person x={0} y={0} c="#b91c1c" s={1.2} />
+        <Label x={0} y={-22} c="#fca5a5" size={10}>
+          Mafia
+        </Label>
+      </g>
+      <g transform="translate(130 70)">
+        <Person x={0} y={0} c="#60a5fa" s={1.2} />
+        <path d="M-6-20h12M0-26v12" stroke="#60a5fa" strokeWidth="3" />
+      </g>
+    </Scene>
+  ),
+  'mafia-3': () => (
+    <Scene bg="#7a2232">
+      <circle cx="200" cy="34" r="18" fill="#fbbf24" />
+      <Skyline />
+      {[0, 1, 2, 3].map((i) => (
+        <g key={i}>
+          <Person x={50 + i * 40} y={80} c="#f3e7d3" />
+          {i !== 2 && <Arrow x1={50 + i * 40} y1={62} x2={(130 + 50 + i * 40) / 2 + (i < 2 ? 10 : -10)} y2={52} c="#fbbf24" w={1.5} />}
+        </g>
+      ))}
+      <circle cx="130" cy="72" r="16" fill="none" stroke="#ef4444" strokeWidth="2.5" />
+    </Scene>
+  ),
+  'mafia-4': () => (
+    <Scene bg="#3f0a14">
+      <g transform="translate(70 70)">
+        <Person x={-18} y={0} c="#60a5fa" />
+        <Person x={0} y={-4} c="#60a5fa" s={1.2} />
+        <Person x={18} y={0} c="#60a5fa" />
+        <Label x={0} y={34} c="#bfdbfe" size={12}>
+          Town
+        </Label>
+      </g>
+      <Label x={120} y={74} c="#c9a227" size={16}>
+        vs
+      </Label>
+      <g transform="translate(170 70)">
+        <Person x={-10} y={0} c="#ef4444" />
+        <Person x={10} y={0} c="#ef4444" />
+        <Label x={0} y={34} c="#fecaca" size={12}>
+          Mafia
+        </Label>
+      </g>
+    </Scene>
+  ),
+  'undertow-1': () => (
+    <Scene bg="#06263d">
+      {[0, 1, 2, 3].map((i) => (
+        <Helmet key={i} x={44 + i * 50} y={70} s={1.4} mimic={i === 2} />
+      ))}
+      <circle cx="144" cy="70" r="24" fill="none" stroke="#f472b6" strokeWidth="2" strokeDasharray="4 3" />
+    </Scene>
+  ),
+  'undertow-2': () => (
+    <Station>
+      <Helmet x={70} y={110} />
+      <path d="M70 96V70h0V50h80" stroke="#2dd4bf" strokeWidth="2" strokeDasharray="4 4" fill="none" />
+      <g transform="translate(185 43)">
+        <rect x="-14" y="-12" width="28" height="24" rx="4" fill="#2dd4bf" />
+        <path d="M-7 0l4 4 8-8" stroke="#06263d" strokeWidth="3" fill="none" strokeLinecap="round" />
+      </g>
+      <g transform="translate(70 110)">
+        <circle r="22" fill="none" stroke="#ffffff" strokeWidth="1.5" opacity="0.4" />
+      </g>
+    </Station>
+  ),
+  'undertow-3': () => (
+    <Scene bg="#020b14">
+      <circle cx="90" cy="80" r="46" fill="#0d3b5a" />
+      <Helmet x={90} y={80} />
+      <Helmet x={118} y={62} s={0.9} />
+      <g opacity="0.85">
+        <Helmet x={190} y={70} mimic />
+      </g>
+      <path d="M176 92l-24 14" stroke="#f472b6" strokeWidth="2" strokeDasharray="3 3" />
+      <Helmet x={40} y={124} empty s={0.8} />
+    </Scene>
+  ),
+  'undertow-4': () => (
+    <Scene bg="#06263d">
+      <g transform="translate(120 36)">
+        <path d="M-14 8c0-14 4-20 14-20s14 6 14 20l4 4h-36Z" fill="#fbbf24" />
+        <circle cx="0" cy="15" r="3" fill="#fbbf24" />
+      </g>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <g key={i}>
+          <Helmet x={40 + i * 40} y={104} s={0.9} />
+          {i !== 3 && <Arrow x1={40 + i * 40} y1={88} x2={160 - (i - 3) * 4} y2={82} c="#2dd4bf" w={1.5} />}
+        </g>
+      ))}
+      <circle cx="160" cy="104" r="16" fill="none" stroke="#f472b6" strokeWidth="2.5" />
+    </Scene>
+  ),
+};
