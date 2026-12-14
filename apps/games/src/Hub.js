@@ -1,0 +1,15 @@
+import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+/** games.webecke.dev's front page: the games, in sections by how many are playing. */
+import { Container } from '@webecke/ui';
+import { ChevronRight, Users } from 'lucide-react';
+import { GAMES } from './games';
+import { GROUP_INFO, grouped, playersLabel } from './games/players';
+import { Bunting, Tent } from './components/Carnival';
+import { Link } from './router';
+export function Hub() {
+    const sections = grouped(GAMES);
+    return (_jsxs(Container, { wide: true, className: "flex flex-1 flex-col gap-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-10", children: [_jsxs("div", { className: "bg-card shadow-card overflow-hidden rounded-2xl border", children: [_jsx(Bunting, { className: "h-7" }), _jsxs("div", { className: "flex items-center gap-3 px-4 pt-1 pb-4", children: [_jsx(Tent, { className: "sway size-16 shrink-0" }), _jsxs("div", { className: "flex flex-col gap-0.5", children: [_jsx("h2", { className: "text-2xl font-bold", children: "Pick a game" }), _jsx("p", { className: "text-muted-foreground", children: "Little games for phones. No ads, ever." })] })] }), _jsx("nav", { "aria-label": "How many are playing", className: "flex flex-wrap gap-2 px-4 pb-4", children: sections.map(({ group }) => (_jsx("a", { href: `#${group}`, className: "bg-muted hover:bg-accent focus-visible:ring-ring inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold focus-visible:ring-2 focus-visible:outline-none", children: GROUP_INFO[group].name }, group))) })] }), sections.map(({ group, games }) => (_jsxs("section", { id: group, "aria-labelledby": `${group}-heading`, className: "flex scroll-mt-4 flex-col gap-3", children: [_jsxs("div", { className: "flex flex-col gap-0.5 px-1 pt-2", children: [_jsx("h2", { id: `${group}-heading`, className: "text-xl font-bold", children: GROUP_INFO[group].name }), _jsx("p", { className: "text-muted-foreground text-sm", children: GROUP_INFO[group].blurb })] }), _jsx("ul", { className: "grid gap-3 md:grid-cols-2", children: games.map((game) => (_jsx(GameCard, { game: game }, game.slug))) })] }, group))), _jsx("p", { className: "text-muted-foreground text-center text-sm", children: "More games on the way." })] }));
+}
+function GameCard({ game: { slug, name, tagline, Icon, players } }) {
+    return (_jsx("li", { children: _jsxs(Link, { href: `/${slug}`, className: "bg-card shadow-card focus-visible:ring-ring active:bg-muted flex h-full items-center gap-4 rounded-2xl border p-3 focus-visible:ring-2 focus-visible:outline-none", children: [_jsx(Icon, { className: "size-[4.5rem] shrink-0" }), _jsxs("span", { className: "flex min-w-0 flex-1 flex-col", children: [_jsx("span", { className: "text-lg font-bold", children: name }), _jsx("span", { className: "text-muted-foreground text-sm", children: tagline }), _jsxs("span", { className: "text-muted-foreground mt-1 inline-flex items-center gap-1 text-xs font-medium", children: [_jsx(Users, { "aria-hidden": true, className: "size-3.5" }), playersLabel(players)] })] }), _jsx(ChevronRight, { className: "text-muted-foreground size-5 shrink-0" })] }) }));
+}

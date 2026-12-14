@@ -1,0 +1,112 @@
+/**
+ * The arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles and Spellweave. Each is an endless run that
+ * ends when you're out of hearts, for the highest score. This file is what they share:
+ * a seeded random number generator, the 1-of-3 boon pick, and what the page sends to the
+ * leaderboards and gets back. No React.
+ *
+ * Leaderboards: "daily:<yyyy-mm-dd>" (each person's best run that day) and "best" (each
+ * person's best run ever). The server keeps one row per person, game and day: their best
+ * that day. Scores come from the phone, so the server only turns away ones no real run
+ * could reach (`plausible`); it can't prove a run happened.
+ */
+import { MAX_SECONDS, dailyBoardDay } from './boards';
+export const ARCADE_GAMES = ['dash', 'parry', 'slinger', 'tiles', 'weave'];
+export const ARCADE_NAMES = { dash: 'Dungeon Dash', parry: 'Parry', slinger: 'Spell Slinger', tiles: 'Tiles', weave: 'Spellweave' };
+/** What `reached` counts in each game: the deepest floor, parries made, the wave reached, tiles tapped, the chapter reached. */
+export function reachedLabel(game, reached) {
+    if (game === 'dash')
+        return `Floor ${reached}`;
+    if (game === 'parry')
+        return `${reached} ${reached === 1 ? 'parry' : 'parries'}`;
+    if (game === 'tiles')
+        return `${reached} ${reached === 1 ? 'tile' : 'tiles'}`;
+    if (game === 'weave')
+        return `Chapter ${reached}`;
+    return `Wave ${reached}`;
+}
+export function isArcadeGame(game) {
+    return typeof game === 'string' && ARCADE_GAMES.includes(game);
+}
+export const MAX_SCORE = 100_000_000;
+export const MAX_REACHED = 100_000;
+/** "best" or "daily:2026-12-13" (a real date), or null. */
+export function parseArcadeBoard(name) {
+    if (name === 'best')
+        return { kind: 'best' };
+    const day = dailyBoardDay(name);
+    return day ? { kind: 'daily', day } : null;
+}
+const isInt = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
+/**
+ * Whether a run could have happened at all. Generous on purpose: these catch broken or
+ * made-up numbers, not a good run. Each limit comes from the game's own rules.
+ */
+export function plausible(game, score, reached, seconds) {
+    if (!isInt(score, 0, MAX_SCORE) || !isInt(reached, game === 'parry' || game === 'tiles' ? 0 : 1, MAX_REACHED) || !isInt(seconds, 1, MAX_SECONDS))
+        return false;
+    if (game === 'dash') {
+        // Turn-based, so no speed limit; a floor's gold and stairs are worth well under this.
+        return score <= 1000 * reached * reached + 1000;
+    }
+    if (game === 'parry') {
+        // Strikes come at most a few a second, and no parry is worth more than this.
+        return reached <= seconds * 6 + 5 && score <= reached * 5000;
+    }
+    if (game === 'tiles') {
+        // The keys top out at 12 rows a second, and a tile is worth its level (one more every 25).
+        return reached <= seconds * 13 + 10 && score <= reached * (1 + reached / 25);
+    }
+    if (game === 'weave') {
+        // Turn-based, but a chapter takes several moves and a move's cascades take a moment to
+        // play, and even a lucky move scores well under this.
+        return reached <= Math.ceil(seconds / 2) + 1 && score <= seconds * 20_000 + 2000;
+    }
+    // Spell Slinger: a wave takes a few seconds at least.
+    return reached <= Math.ceil(seconds / 3) + 1 && score <= seconds * 5000 + 1000;
+}
+// ---------------------------------------------------------------------------------------
+// Random numbers that can be replayed: the same seed gives the same run, so the rules
+// can be tested. Mulberry32, kept as a plain number so a game's state stays plain data.
+/** The next number in [0, 1), and the state to keep for the one after. */
+export function nextRandom(state) {
+    const s = (state + 0x6d2b79f5) | 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return [((t ^ (t >>> 14)) >>> 0) / 4294967296, s];
+}
+/** A source of random numbers that keeps its state on a game's own state object. */
+export class Dice {
+    owner;
+    constructor(owner) {
+        this.owner = owner;
+    }
+    /** [0, 1) */
+    next() {
+        const [v, s] = nextRandom(this.owner.seed);
+        this.owner.seed = s;
+        return v;
+    }
+    /** A whole number from 0 to n - 1. */
+    int(n) {
+        return Math.floor(this.next() * n);
+    }
+    pick(items) {
+        return items[this.int(items.length)];
+    }
+    chance(p) {
+        return this.next() < p;
+    }
+    /** `count` different items, in random order. */
+    sample(items, count) {
+        const pool = [...items];
+        const out = [];
+        while (out.length < count && pool.length)
+            out.push(pool.splice(this.int(pool.length), 1)[0]);
+        return out;
+    }
+}
+/** A fresh seed for a new run. */
+export function newSeed() {
+    return Math.floor(Math.random() * 2 ** 31);
+}

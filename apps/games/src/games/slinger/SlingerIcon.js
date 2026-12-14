@@ -1,0 +1,6 @@
+import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+/** Spell Slinger on the games list: a mage's staff and the three runes. */
+import { cn } from '@webecke/ui';
+export function SlingerIcon({ className }) {
+    return (_jsxs("svg", { viewBox: "0 0 512 512", className: cn('rounded-2xl', className), "aria-hidden": true, children: [_jsx("rect", { width: "512", height: "512", fill: "#1a1240" }), _jsxs("g", { fill: "#ffffff", opacity: "0.6", children: [_jsx("circle", { cx: "90", cy: "80", r: "4" }), _jsx("circle", { cx: "420", cy: "110", r: "3" }), _jsx("circle", { cx: "380", cy: "420", r: "3" }), _jsx("circle", { cx: "70", cy: "300", r: "3" })] }), _jsx("path", { d: "M140 440V200", stroke: "#8b5a2b", strokeWidth: "26", strokeLinecap: "round" }), _jsx("circle", { cx: "140", cy: "170", r: "52", fill: "#c4b5fd", opacity: "0.35" }), _jsx("circle", { cx: "140", cy: "170", r: "34", fill: "#f0abfc" }), _jsx("circle", { cx: "128", cy: "158", r: "10", fill: "#ffffff", opacity: "0.6" }), _jsxs("g", { fill: "none", strokeWidth: "26", strokeLinecap: "round", strokeLinejoin: "round", children: [_jsx("path", { d: "M262 120h170", stroke: "#ff7a45" }), _jsx("circle", { cx: "346", cy: "262", r: "62", stroke: "#4cc9f0" }), _jsx("path", { d: "M268 360l78 100 78-100", stroke: "#ffd166" })] })] }));
+}

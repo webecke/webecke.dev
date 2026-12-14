@@ -1,0 +1,313 @@
+/**
+ * One table: the seats, the lobby, the game in play, rematches and records, for any table
+ * game (shared/table/games.ts). No React. The same code runs in the table's Durable Object
+ * (worker/table/) and in the page for games against the computer or on one phone, so
+ * every rule here holds both ways.
+ *
+ * Everything is a pure function of the table's data and returns new data:
+ *
+ * - `createRoom`: a new table in its lobby, with its host in the first seat.
+ * - `applyMessage`: someone (signed in, or null) sent a message. The answer is the new
+ *   data, or an error to show them.
+ * - `timeout`: the game's clock ran out.
+ * - `view`: the table as one person may see it.
+ *
+ * Seats hold people (an account id, first name and picture) or computer players. Nobody's
+ * account id ever leaves this file in a view: the page knows seats by number.
+ */
+import { BOT_LEVELS } from './rules';
+import { rulesFor } from './games';
+/** Names for computer players, so a table of bots reads like a table of characters. */
+export const BOT_NAMES = {
+    easy: ['Pip', 'Moss', 'Tinker', 'Bramble'],
+    medium: ['Sage', 'Wren', 'Cobble', 'Fennel'],
+    hard: ['Vex', 'Onyx', 'Raven', 'Ember'],
+};
+export function botName(seats, level) {
+    const used = new Set(seats.map((s) => (s.kind === 'bot' ? s.name : '')));
+    return BOT_NAMES[level].find((n) => !used.has(n)) ?? `${BOT_NAMES[level][0]} ${seats.length + 1}`;
+}
+export function createRoom(input) {
+    const rules = rulesFor(input.game);
+    const at = new Date(input.ctx.now).toISOString();
+    return {
+        code: input.code,
+        game: input.game,
+        host: input.host,
+        seats: [{ kind: 'person', person: input.host }],
+        options: input.options ?? rules.defaultOptions,
+        phase: 'lobby',
+        state: null,
+        round: 0,
+        again: [],
+        resigned: [],
+        places: null,
+        version: 1,
+        createdAt: at,
+        updatedAt: at,
+        retryAt: null,
+        unreported: [],
+    };
+}
+export function seatOf(d, userId) {
+    if (!userId)
+        return null;
+    const i = d.seats.findIndex((s) => s.kind === 'person' && s.person.id === userId);
+    return i < 0 ? null : i;
+}
+function touch(d, ctx) {
+    return { ...d, version: d.version + 1, updatedAt: new Date(ctx.now).toISOString() };
+}
+const no = (error) => ({ error });
+/** Everyone who can still move for themselves: people, and seats nobody has given up. */
+function humans(d) {
+    return d.seats.filter((s) => s.kind === 'person').length;
+}
+export function applyMessage(d, user, msg, ctx) {
+    const rules = rulesFor(d.game);
+    const seat = seatOf(d, user?.id);
+    const isHost = !!user && user.id === d.host.id;
+    if (d.phase === 'cancelled')
+        return no('This table was closed.');
+    switch (msg.t) {
+        case 'join': {
+            if (!user)
+                return no('Sign in to take a seat.');
+            if (seat !== null)
+                return { data: d };
+            if (d.phase !== 'lobby')
+                return no('This game has started. You can watch.');
+            // A seat held by a computer player gives way to a person.
+            const bot = d.seats.findIndex((s) => s.kind === 'bot');
+            if (d.seats.length >= rules.maxSeats && bot < 0)
+                return no('The table is full.');
+            const seats = [...d.seats];
+            if (d.seats.length >= rules.maxSeats)
+                seats[bot] = { kind: 'person', person: user };
+            else
+                seats.push({ kind: 'person', person: user });
+            return { data: touch({ ...d, seats }, ctx) };
+        }
+        case 'leave': {
+            if (seat === null)
+                return { data: d };
+            if (d.phase === 'playing')
+                return no('Give up first, or finish the game.');
+            if (isHost)
+                return no('You’re hosting. Close the table instead.');
+            return { data: touch({ ...d, seats: d.seats.filter((_, i) => i !== seat), again: d.again.filter((id) => id !== user.id) }, ctx) };
+        }
+        case 'bot': {
+            if (!isHost)
+                return no('Only the host can add computer players.');
+            if (d.phase !== 'lobby')
+                return no('Add players before the game starts.');
+            if (d.seats.length >= rules.maxSeats)
+                return no('The table is full.');
+            return { data: touch({ ...d, seats: [...d.seats, { kind: 'bot', name: botName(d.seats, msg.level), level: msg.level }] }, ctx) };
+        }
+        case 'remove': {
+            if (!isHost)
+                return no('Only the host can do that.');
+            if (d.phase === 'playing')
+                return no('Wait until the game is over.');
+            if (msg.seat <= 0 || msg.seat >= d.seats.length)
+                return no('There’s nobody in that seat.');
+            const gone = d.seats[msg.seat];
+            return {
+                data: touch({ ...d, seats: d.seats.filter((_, i) => i !== msg.seat), again: gone.kind === 'person' ? d.again.filter((id) => id !== gone.person.id) : d.again }, ctx),
+            };
+        }
+        case 'options': {
+            if (!isHost)
+                return no('Only the host can change the settings.');
+            if (d.phase !== 'lobby')
+                return no('The game has started.');
+            const options = rules.parseOptions(msg.options);
+            if (!options)
+                return no('Those settings aren’t valid.');
+            return { data: touch({ ...d, options }, ctx) };
+        }
+        case 'start': {
+            if (!isHost)
+                return no('Only the host can start the game.');
+            if (d.phase !== 'lobby')
+                return no('The game has started.');
+            if (d.seats.length < rules.minSeats)
+                return no(`This game needs at least ${rules.minSeats} players. Add a computer player, or wait for someone to join.`);
+            return { data: settle(begin(d, ctx), ctx) };
+        }
+        case 'move': {
+            if (d.phase !== 'playing')
+                return no('The game isn’t on.');
+            if (seat === null)
+                return no('You’re watching this game.');
+            const move = rules.parseMove(msg.move);
+            if (move === null)
+                return no('That move didn’t make sense.');
+            if (!rules.toAct(d.state).includes(seat))
+                return no('It’s not your move.');
+            const next = rules.move(d.state, seat, move, ctx);
+            if (next && typeof next === 'object' && 'error' in next)
+                return no(next.error);
+            return { data: settle(touch({ ...d, state: next }, ctx), ctx) };
+        }
+        case 'resign': {
+            if (d.phase !== 'playing')
+                return no('The game isn’t on.');
+            if (seat === null)
+                return no('You’re watching this game.');
+            return { data: settle(resign(d, seat, ctx), ctx) };
+        }
+        case 'again': {
+            if (d.phase !== 'over')
+                return no('The game isn’t over yet.');
+            if (seat === null)
+                return no('Only players can ask for another game.');
+            const again = d.again.includes(user.id) ? d.again : [...d.again, user.id];
+            const next = touch({ ...d, again }, ctx);
+            // Everyone at the table wants another: deal it.
+            return { data: again.length >= humans(d) ? settle(begin(next, ctx), ctx) : next };
+        }
+        case 'lobby': {
+            if (!isHost)
+                return no('Only the host can do that.');
+            if (d.phase !== 'over')
+                return no('Finish this game first.');
+            return { data: touch({ ...d, phase: 'lobby', state: null, again: [], resigned: [], places: null }, ctx) };
+        }
+        case 'cancel': {
+            if (!isHost)
+                return no('Only the host can close the table.');
+            if (d.phase === 'playing')
+                return no('Give up first, or finish the game.');
+            return { data: touch({ ...d, phase: 'cancelled' }, ctx) };
+        }
+    }
+}
+/** Deals a new game for the seats as they are, the seats taking turns at going first. */
+function begin(d, ctx) {
+    const rules = rulesFor(d.game);
+    // After the first game, the seats move round one, so someone else goes first.
+    const seats = d.round === 0 ? d.seats : [...d.seats.slice(1), d.seats[0]];
+    return touch({ ...d, seats, phase: 'playing', state: rules.start(seats.length, d.options, ctx), round: d.round + 1, again: [], resigned: [], places: null }, ctx);
+}
+function resign(d, seat, ctx) {
+    const rules = rulesFor(d.game);
+    const s = d.seats[seat];
+    const resigned = [...d.resigned, { seat, userId: s.kind === 'person' ? s.person.id : null }];
+    if (rules.resign)
+        return touch({ ...d, resigned, state: rules.resign(d.state, seat, ctx) }, ctx);
+    // Two players: the other wins. More: a computer player takes the seat, and the person
+    // who left still finishes last.
+    if (d.seats.length === 2)
+        return finish(touch({ ...d, resigned }, ctx), d.seats.map((_, i) => (i === seat ? 2 : 1)), ctx);
+    const seats = d.seats.map((s, i) => (i === seat ? { kind: 'bot', name: botName(d.seats, 'medium'), level: 'medium' } : s));
+    const next = touch({ ...d, seats, resigned }, ctx);
+    // Nobody left but computer players: no need to watch them finish it.
+    if (!seats.some((x) => x.kind === 'person'))
+        return finish(next, seats.map(() => 1), ctx);
+    return next;
+}
+/**
+ * After every change: computer players move while it's their turn, and a finished game is
+ * scored. Bots move at once; the page shows their moves as they land.
+ */
+function settle(d, ctx) {
+    const rules = rulesFor(d.game);
+    let out = d;
+    for (let guard = 0; guard < 400 && out.phase === 'playing'; guard++) {
+        const places = rules.result(out.state);
+        if (places)
+            return finish(out, places, ctx);
+        const bot = rules.toAct(out.state).find((i) => out.seats[i]?.kind === 'bot');
+        if (bot === undefined)
+            break;
+        const seat = out.seats[bot];
+        const move = rules.bot(out.state, bot, seat.level, ctx.rand);
+        const next = rules.move(out.state, bot, move, ctx);
+        if (next && typeof next === 'object' && 'error' in next) {
+            // A computer player that can't find a legal move gives up rather than stall the table.
+            console.error(`Table ${d.game}: a computer player's move was refused`, next.error);
+            out = resign(out, bot, ctx);
+            continue;
+        }
+        out = { ...out, state: next };
+    }
+    return out;
+}
+/** Ends the game with these places; anyone who gave up drops below everyone who didn't. */
+function finish(d, places, ctx) {
+    const gaveUp = new Set(d.resigned.map((r) => r.seat));
+    const final = places.map((p, i) => (gaveUp.has(i) ? d.seats.length : p));
+    const at = new Date(ctx.now).toISOString();
+    const key = `${d.code}:${d.createdAt}:${d.round}`;
+    // Who each seat belongs to for the record: a person who gave up keeps theirs, though a
+    // computer player finished it for them.
+    const owner = (i) => {
+        const r = d.resigned.find((x) => x.seat === i);
+        if (r)
+            return r.userId;
+        const s = d.seats[i];
+        return s.kind === 'person' ? s.person.id : null;
+    };
+    const owners = d.seats.map((_, i) => owner(i));
+    const bots = owners.filter((o) => o === null).length;
+    const records = owners.flatMap((userId, i) => userId ? [{ key, game: d.game, userId, place: final[i], seats: d.seats.length, bots, finishedAt: at }] : []);
+    return touch({ ...d, phase: 'over', places: final, unreported: [...d.unreported, ...records] }, ctx);
+}
+/** The game's clock ran out: what happens next, or null if nothing does. */
+export function timeout(d, ctx) {
+    const rules = rulesFor(d.game);
+    if (d.phase !== 'playing' || !rules.timeout)
+        return null;
+    const at = rules.deadline?.(d.state);
+    if (at == null || ctx.now < at)
+        return null;
+    const next = rules.timeout(d.state, ctx);
+    if (!next)
+        return null;
+    return { data: settle(touch({ ...d, state: next }, ctx), ctx) };
+}
+/** When the table next needs its alarm: the game's clock, or a database retry. */
+export function nextAlarm(d) {
+    const rules = rulesFor(d.game);
+    const times = [d.phase === 'playing' ? (rules.deadline?.(d.state) ?? null) : null, d.retryAt].filter((t) => t !== null);
+    return times.length ? Math.min(...times) : null;
+}
+/** The table as one person sees it. `online`: the account ids with the table open. */
+export function view(d, userId, online, watching, now) {
+    const rules = rulesFor(d.game);
+    const you = seatOf(d, userId);
+    const toAct = d.phase === 'playing' ? rules.toAct(d.state) : [];
+    const places = d.places;
+    const gaveUp = new Set(d.resigned.map((r) => r.seat));
+    const seats = d.seats.map((s, i) => ({
+        name: s.kind === 'person' ? s.person.name : s.name,
+        picture: s.kind === 'person' ? s.person.picture : null,
+        bot: s.kind === 'bot' ? s.level : null,
+        online: s.kind === 'bot' || online.has(s.person.id),
+        host: s.kind === 'person' && s.person.id === d.host.id,
+        toAct: toAct.includes(i),
+        again: s.kind === 'person' && d.again.includes(s.person.id),
+        place: d.phase === 'over' && places ? (places[i] ?? null) : null,
+        resigned: gaveUp.has(i),
+    }));
+    return {
+        code: d.code,
+        game: d.game,
+        phase: d.phase,
+        round: d.round,
+        host: !!userId && userId === d.host.id,
+        hostName: d.host.name,
+        seats,
+        you,
+        options: d.options,
+        state: d.phase === 'playing' || d.phase === 'over' ? rules.view(d.state, you, now) : null,
+        canJoin: d.phase === 'lobby' && you === null && (d.seats.length < rules.maxSeats || d.seats.some((s) => s.kind === 'bot')),
+        minSeats: rules.minSeats,
+        maxSeats: rules.maxSeats,
+        watching,
+    };
+}
+export { BOT_LEVELS };
