@@ -2,7 +2,7 @@
  * For admins: scores by hand, games from ESPN, bracket slots, and the old
  * championship-weekend picks.
  */
-import { usePeopleSearch } from '@webecke/sdk/react';
+import { usePeopleSearch, useUser } from '@webecke/sdk/react';
 import {
   Alert,
   Avatar,
@@ -500,27 +500,30 @@ function ImportCard() {
 
 function GuestRow({ id, name }: { id: string; name: string }) {
   const { reload } = useBoard();
+  const { user } = useUser();
   const [query, setQuery] = useState('');
   const { people, loading } = usePeopleSearch(query);
   const { busy, run, note } = useAction();
+  const claim = (userId: string) =>
+    run(async () => {
+      await api(`/api/admin/guests/${id.slice('guest:'.length)}/claim`, { method: 'POST', body: JSON.stringify({ userId }) });
+      await reload();
+    });
   return (
     <li className="flex flex-col gap-2 p-3">
-      <p className="font-semibold">“{name}”</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-semibold">“{name}”</p>
+        {/* Search never finds yourself, so your own picks get their own button. */}
+        {user && (
+          <Button variant="outline" disabled={busy} onClick={() => claim(user.id)}>
+            <Avatar name={user.name} src={user.picture} className="size-5" /> This is me
+          </Button>
+        )}
+      </div>
       <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find their account by name" aria-label={`Find the account for ${name}`} />
       {loading && <LoaderCircle className="text-muted-foreground size-4 animate-spin" />}
       {people.map((p) => (
-        <Button
-          key={p.id}
-          variant="outline"
-          className="justify-start"
-          disabled={busy}
-          onClick={() =>
-            run(async () => {
-              await api(`/api/admin/guests/${id.slice('guest:'.length)}/claim`, { method: 'POST', body: JSON.stringify({ userId: p.id }) });
-              await reload();
-            })
-          }
-        >
+        <Button key={p.id} variant="outline" className="justify-start" disabled={busy} onClick={() => claim(p.id)}>
           <Avatar name={p.name} src={p.picture} className="size-6" /> This is {p.name}
         </Button>
       ))}

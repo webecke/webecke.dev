@@ -219,6 +219,13 @@ describe('admin', () => {
     expect(Object.keys(after.picks['u-sam']).sort()).toEqual(['bowl-alamo', 'cw-acc', 'cw-sec']);
     // Importing again doesn't bring Pat back.
     expect((await api(boss, 'POST', '/api/admin/import')).body).toEqual({ imported: 0 });
+
+    // An admin can claim a guest as themselves ("This is me": search never finds yourself).
+    const robin = after.players.find((p) => p.guestName === 'Robin')!;
+    await api(boss, 'POST', `/api/admin/guests/${robin.id.slice('guest:'.length)}/claim`, { userId: boss.id });
+    const mine = (await api(boss, 'GET', '/api/board')).body;
+    expect(Object.keys(mine.picks[boss.id])).toEqual(['cw-b10']);
+    expect(mine.players.some((p) => p.guestName)).toBe(false);
   });
 });
 
