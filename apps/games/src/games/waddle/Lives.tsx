@@ -2,7 +2,7 @@
 import { cn } from '@webecke/ui';
 import { LIVES } from '../../../shared/waddle';
 
-/** `decorative`: just the picture, when words next to it already say it. `small`: for a leader bird's rows. */
+/** `decorative`: just the picture, when words next to it already say it. `small`: for a leaderboard's rows. */
 export function Lives({ left, decorative, small }: { left: number; decorative?: boolean; small?: boolean }) {
   return (
     <div className="flex gap-0.5" {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': `${left} of ${LIVES} lives left` })}>

@@ -1,10 +1,10 @@
-/** Birdle's front page: today's word, practice, the leader birds, how to play, and your stats. */
+/** Birdle's front page: today's word, practice, the leaderboards, how to play, and your stats. */
 import { Button, Card, CardContent, CardHeader, CardTitle, Container } from '@webecke/ui';
 import { CalendarDays, Check, Dumbbell, Trophy } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { TRIES } from '../../../shared/birdle';
 import { navigate } from '../../router';
-import { today } from '../waddle/levels';
+import { today } from '../../../shared/boards';
 import { Bird } from './Bird';
 import { StatsCard } from './StatsCard';
 import { loadDay, loadStats } from './storage';

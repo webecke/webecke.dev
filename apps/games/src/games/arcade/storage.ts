@@ -1,7 +1,7 @@
 /**
  * What the arcade games keep on this phone (localStorage, keys start `games:<game>:v1:`):
  * your best run (`best`), whether you've seen how to play (`seen`), and finished runs
- * waiting to go to the leader birds (`unsent:<day>`). The leader birds keep only your
+ * waiting to go to the leaderboards (`unsent:<day>`). The leaderboards keep only your
  * best run of each day, so only the best waiting run of each day is kept here too.
  */
 import type { ArcadeGame, ArcadeReport } from '../../../shared/arcade';
@@ -34,13 +34,13 @@ export function saveSeen(game: ArcadeGame) {
   write(game, 'seen', true);
 }
 
-/** Puts a finished run in the queue for the leader birds, if it's the day's best so far. */
+/** Puts a finished run in the queue for the leaderboards, if it's the day's best so far. */
 export function queueRun(report: ArcadeReport) {
   const waiting = read<ArcadeReport>(report.game, `unsent:${report.day}`);
   if (!waiting || waiting.score < report.score) write(report.game, `unsent:${report.day}`, report);
 }
 
-/** Runs still waiting to go to the leader birds, oldest day first. */
+/** Runs still waiting to go to the leaderboards, oldest day first. */
 export function unsentRuns(game: ArcadeGame): ArcadeReport[] {
   const out: ArcadeReport[] = [];
   const start = `${prefix(game)}unsent:`;

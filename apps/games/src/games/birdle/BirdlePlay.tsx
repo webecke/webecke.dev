@@ -2,7 +2,7 @@
  * One round of Birdle: today's word (the same for everyone, `daily`) or a practice word
  * (`practice`, as many as you like). Type with the keys on the page or a keyboard. Each
  * guess is saved as it's made, so you can leave and come back; a finished daily goes in
- * the stats, once, and in the queue for the leader birds (timed from its first letter).
+ * the stats, once, and in the queue for the leaderboards (timed from its first letter).
  */
 import { Button, Card, CardContent, Container } from '@webecke/ui';
 import { ArrowLeft, RotateCcw, Share2 } from 'lucide-react';
@@ -10,15 +10,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LENGTH, TRIES, answerFor, letterClues, outcome, practiceAnswer, problemWith, shareText } from '../../../shared/birdle';
 import { ANSWERS, GUESSES } from '../../../shared/birdle-words';
 import { Link, navigate } from '../../router';
-import { today } from '../waddle/levels';
+import { MAX_SECONDS, today } from '../../../shared/boards';
 import { Bird } from './Bird';
-import { DayLeaderbird } from './Leaderbird';
+import { DayLeaderboard } from './Leaderboard';
 import { Keys, Nest } from './Nest';
 import { StatsCard } from './StatsCard';
 import { finishDay, loadDay, loadPractice, loadStats, queueResult, saveDay, savePractice } from './storage';
 
-/** A day doesn't take longer than this; a longer time is left out. */
-const MAX_SECONDS = 24 * 60 * 60;
 
 const CHEERS = ['Hatched on the first try!', 'Brilliant!', 'Lovely!', 'Nicely done!', 'Got it!', 'Phew, just made it!'];
 
@@ -47,13 +45,13 @@ export function BirdlePlay({ kind }: { kind: 'daily' | 'practice' }) {
     else savePractice({ answer, guesses });
   }, [kind, day, answer, guesses, timing]);
 
-  // A daily finished before the leader birds existed goes in the queue too, untimed.
+  // A daily finished before the leaderboards existed goes in the queue too, untimed.
   useEffect(() => {
     if (kind === 'daily' && done && !timing.queued) queue(guesses);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /** Queues a finished daily for the leader birds (DayLeaderbird sends it). */
+  /** Queues a finished daily for the leaderboards (DayLeaderboard sends it). */
   function queue(finished: string[], at?: number) {
     const seconds = timing.started !== undefined && at !== undefined ? Math.max(1, Math.round((at - timing.started) / 1000)) : undefined;
     queueResult({ day, guesses: finished, ...(seconds !== undefined && seconds <= MAX_SECONDS && { seconds }), ...(at !== undefined && { playedAt: at }) });
@@ -176,7 +174,7 @@ export function BirdlePlay({ kind }: { kind: 'daily' | 'practice' }) {
                   <RotateCcw /> Practice words
                 </Button>
               </div>
-              <DayLeaderbird day={day} />
+              <DayLeaderboard day={day} />
               <StatsCard stats={stats} today={day} highlight={result === 'won' ? guesses.length : null} />
               <p className="text-muted-foreground text-center text-sm">A new word every day at midnight.</p>
             </>

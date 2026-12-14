@@ -1,8 +1,10 @@
 /**
- * Every game in the app. To add one: make src/games/<slug>/, give it a page, add it
- * here, and add its routes in src/App.tsx.
+ * Every game in the app, as the page shows it. To add one: give it an id and a family in
+ * shared/games.ts, make src/games/<slug>/, give it a page, add it here, and add its
+ * routes in src/App.tsx.
  */
 import type { ComponentType } from 'react';
+import { GAME_FAMILIES, GAME_IDS, type Family, type GameId } from '../../shared/games';
 import { BirdleIcon } from './birdle/Bird';
 import { ChessIcon } from './chess/ChessIcon';
 import { DashIcon } from './dash/Sprites';
@@ -14,6 +16,9 @@ import { TilesIcon } from './tiles/TilesIcon';
 import { WaddleIcon } from './waddle/WaddleIcon';
 
 export interface Game {
+  /** The name its code and API use (shared/games.ts): `/api/<id>/…`. */
+  id: GameId;
+  /** Its address: `/<slug>`. The same as `id`, except Waddles. */
   slug: string;
   name: string;
   tagline: string;
@@ -26,6 +31,11 @@ export interface Game {
   theme?: { name: string; color: string };
 }
 
+/** A game's family: puzzle, arcade, turn based or party. */
+export function familyOf(game: Game): Family {
+  return GAME_FAMILIES[game.id];
+}
+
 /** The app's own look, for the games list and any game without a theme of its own. */
 export const CARNIVAL = { name: 'carnival', color: '#b3122e' };
 
@@ -35,68 +45,72 @@ export function themeFor(path: string): { name: string; color: string } {
   return GAMES.find((g) => g.slug === slug)?.theme ?? CARNIVAL;
 }
 
-export const GAMES: Game[] = [
-  {
+/** What the page shows of each game. Every game in shared/games.ts has to be here. */
+const PAGES: Record<GameId, Omit<Game, 'id'>> = {
+  waddle: {
     slug: 'waddles',
     name: 'Waddles',
     tagline: 'A logic puzzle: one penguin per row, column and color of ice.',
     Icon: WaddleIcon,
     theme: { name: 'polar', color: '#0b4f6c' },
   },
-  {
+  birdle: {
     slug: 'birdle',
     name: 'Birdle',
     tagline: 'A word game: hatch the hidden five-letter word in six tries.',
     Icon: BirdleIcon,
     theme: { name: 'meadow', color: '#2e6b34' },
   },
-  {
+  dash: {
     slug: 'dash',
     name: 'Dungeon Dash',
     tagline: 'A quick dungeon crawl: fight your way down, floor after floor. How deep can you go?',
     Icon: DashIcon,
     theme: { name: 'dungeon', color: '#3a3631' },
   },
-  {
+  parry: {
     slug: 'parry',
     name: 'Parry',
     tagline: 'Block every attack right on time. It only gets faster.',
     Icon: ParryIcon,
     theme: { name: 'arena', color: '#27324d' },
   },
-  {
+  slinger: {
     slug: 'slinger',
     name: 'Spell Slinger',
     tagline: 'Draw runes to blast the creatures marching at you, wave after wave.',
     Icon: SlingerIcon,
     theme: { name: 'arcane', color: '#5b2a86' },
   },
-  {
+  tiles: {
     slug: 'tiles',
     name: 'Tiles',
     tagline: 'Tap the dark piano keys as they scroll down. They keep getting faster.',
     Icon: TilesIcon,
     theme: { name: 'recital', color: '#1d1a2b' },
   },
-  {
+  chess: {
     slug: 'chess',
     name: 'Chess',
     tagline: 'Play anyone online: start a game, share the link, take turns.',
     Icon: ChessIcon,
     theme: { name: 'club', color: '#1c1a17' },
   },
-  {
+  mafia: {
     slug: 'mafia',
     name: 'Mafia',
     tagline: 'The party game of lies: find the killers before they find you. 4 to 20 players, each on their phone.',
     Icon: MafiaIcon,
     theme: { name: 'noir', color: '#3f0a14' },
   },
-  {
+  tack: {
     slug: 'tack',
     name: 'Tack',
     tagline: 'Tic-tac-toe and ultimate tic-tac-toe: play the computer, a friend, or anyone online.',
     Icon: TackIcon,
     theme: { name: 'chalkboard', color: '#5e4029' },
   },
-];
+};
+
+/** Every game, in the order shared/games.ts lists them: the front page's order. */
+export const GAMES: Game[] = GAME_IDS.map((id) => ({ id, ...PAGES[id] }));

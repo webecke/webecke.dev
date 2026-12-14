@@ -5,24 +5,25 @@ import { useUser } from '@webecke/sdk/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '../../api';
 import { Link, navigate } from '../../router';
-import { FurthestLeaderBird } from './LeaderboardPage';
+import { FurthestLeaderboard } from './LeaderboardPage';
 import { sendUnsent } from './sync';
 import { dailyRound, levelRound } from './levels';
 import { Mark, Penguin } from './Penguin';
 import { Scene } from './Scene';
 import { Lives } from './Lives';
 import { asSwitch, haptic, hapticsAvailable } from './haptics';
-import { clock, loadGame, loadHaptics, loadMode, loadProgress, loadSuperPenguin, mergeSolved, saveHaptics, saveMode, saveSuperPenguin, type Mode } from './storage';
+import { clock } from '../../../shared/boards';
+import { loadGame, loadHaptics, loadMode, loadProgress, loadSuperPenguin, mergeSolved, saveHaptics, saveMode, saveSuperPenguin, type Mode } from './storage';
 
 export function WaddleHome() {
   const [progress, setProgress] = useState(loadProgress);
   const { user } = useUser();
-  // Set once this phone's progress has reached the account, so the furthest leader bird
+  // Set once this phone's progress has reached the account, so the furthest leaderboard
   // shows it.
   const [synced, setSynced] = useState(false);
 
   // Signed in: share this phone's progress with the account, pick up any made on another
-  // phone, and send any solves that didn't reach the leader bird when they were made.
+  // phone, and send any solves that didn't reach the leaderboard when they were made.
   useEffect(() => {
     if (!user) return;
     api<{ solved: number }>('/api/waddle/progress', { method: 'POST', body: JSON.stringify({ solved: loadProgress().level - 1 }) })
@@ -74,7 +75,7 @@ export function WaddleHome() {
           Today’s puzzle{dailyBest !== undefined && ` · ${clock(dailyBest)}`}
         </Button>
       </div>
-      <FurthestLeaderBird key={String(synced)} />
+      <FurthestLeaderboard key={String(synced)} />
 
       <div className="flex flex-col gap-2">
         <div className="bg-muted grid grid-cols-2 gap-1 rounded-lg p-1" role="group" aria-label="Mode">

@@ -4,7 +4,7 @@
  * draws, and passes your spells in.
  *
  * Cast only by drawing a rune on the field: there are no buttons or keys for runes, so
- * everyone on the leader birds played the same way. A nova (a boon) has a button and Space. The clock stops while the page is hidden, while you pick a boon, and on Pause
+ * everyone on the leaderboards played the same way. A nova (a boon) has a button and Space. The clock stops while the page is hidden, while you pick a boon, and on Pause
  * (Escape or P).
  */
 import { Button, cn } from '@webecke/ui';

@@ -1,6 +1,6 @@
 /**
  * What Waddles keeps on this phone: how far you've got, best times, settings and solves
- * waiting for the leader bird (localStorage), and the round you're partway through
+ * waiting for the leaderboard (localStorage), and the round you're partway through
  * (sessionStorage, so it's gone once the browser closes).
  */
 import { EMPTY, LIVES, MARK, PENGUIN, QUESTION, type Square } from '../../../shared/waddle';
@@ -29,7 +29,7 @@ export interface SavedGame {
   lives: number;
   /** A hint was used: the time won't go on the leaderboard. */
   hinted: boolean;
-  /** Solved, and the leader bird has been told. */
+  /** Solved, and the leaderboard has been told. */
   posted: boolean;
   /** Played with super penguin: a round keeps it until it's over, like its mode. */
   superPenguin: boolean;
@@ -57,7 +57,7 @@ export function saveSuperPenguin(on: boolean) {
   write('super', on);
 }
 
-/** Which runs the time leader birds show: every run, or only runs without super penguin. */
+/** Which runs the time leaderboards show: every run, or only runs without super penguin. */
 export type Runs = 'all' | 'without-super';
 
 export function loadRuns(): Runs {
@@ -176,27 +176,27 @@ export function saveGame(key: string, game: SavedGame, now = Date.now()) {
 
 const isSquare = (s: unknown) => s === EMPTY || s === MARK || s === PENGUIN || s === QUESTION;
 
-// ── Solves waiting for the leader bird ─────────────────────────────────────────────────
+// ── Solves waiting for the leaderboard ─────────────────────────────────────────────────
 // Kept in localStorage, so a solve made signed out or offline survives the browser
-// closing, until sync.ts gets it to the leader bird.
+// closing, until sync.ts gets it to the leaderboard.
 
-/** What the leader bird needs to know about a solved round. */
+/** What the leaderboard needs to know about a solved round. */
 export type SolveFacts = Pick<SavedGame, 'seconds' | 'mode' | 'lives' | 'hinted' | 'superPenguin' | 'playedAt'>;
 
 /**
  * Each round waits as a short list, so playing it again before the first solve has gone
  * can't lose the one that counts. Only a person's first solve of a round counts on the
- * leader bird, one with super penguin and one organic (Relaxed and hinted ones too: they
+ * leaderboard, one with super penguin and one organic (Relaxed and hinted ones too: they
  * use up that turn), so the list keeps the first of each, in the order they were played.
  */
 const UNSENT = 'unsent:';
 
-/** A solved round, waiting to go to the leader bird. */
+/** A solved round, waiting to go to the leaderboard. */
 export function queueSolve(key: string, facts: SolveFacts) {
   writeWaiting(key, keepFirst([...readWaiting(key), cleanFacts(facts)]));
 }
 
-/** Solved rounds the leader bird hasn't heard about yet: a round may have two. */
+/** Solved rounds the leaderboard hasn't heard about yet: a round may have two. */
 export function unsentSolves(): { key: string; facts: SolveFacts }[] {
   tidyOldGames();
   const out: { key: string; facts: SolveFacts }[] = [];
@@ -207,7 +207,7 @@ export function unsentSolves(): { key: string; facts: SolveFacts }[] {
   return out;
 }
 
-/** The leader bird has this solve (or refused it for good): don't send it again. */
+/** The leaderboard has this solve (or refused it for good): don't send it again. */
 export function markSent(key: string, facts: SolveFacts) {
   writeWaiting(key, readWaiting(key).filter((f) => !sameSolve(f, facts)));
 }
@@ -220,7 +220,7 @@ function keepFirst(solves: SolveFacts[]): SolveFacts[] {
   return solves.filter((f, i) => solves.findIndex((g) => g.superPenguin === f.superPenguin) === i);
 }
 
-/** The same solve, as the leader bird would see it (it counts at least a second). */
+/** The same solve, as the leaderboard would see it (it counts at least a second). */
 function sameSolve(a: SolveFacts, b: SolveFacts): boolean {
   return (
     Math.max(1, a.seconds) === Math.max(1, b.seconds) &&
@@ -335,7 +335,7 @@ let tidied = false;
 
 /**
  * Rounds used to be kept in localStorage ("game:<key>"). Once per page: a solve there
- * the leader bird never got goes in the queue, and the rest are forgotten, as rounds
+ * the leaderboard never got goes in the queue, and the rest are forgotten, as rounds
  * now are when the browser closes.
  */
 function tidyOldGames() {
@@ -357,11 +357,4 @@ function tidyOldGames() {
 export function resetStorageForTests() {
   moved = false;
   tidied = false;
-}
-
-/** 83 → "1:23". */
-export function clock(seconds: number): string {
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return `${m}:${String(s).padStart(2, '0')}`;
 }

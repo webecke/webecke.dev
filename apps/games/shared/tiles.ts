@@ -5,7 +5,7 @@
  * tap the first tile and speed up with every one after.
  *
  * Score: each tile is worth the level you're on, one more every 25 tiles. Every 50 tiles
- * gives a heart back. `reached` on the leader birds is tiles tapped.
+ * gives a heart back. `reached` on the leaderboards is tiles tapped.
  *
  * Positions are in rows: row i's bottom edge is `i - y` rows above the bottom of the
  * board, which shows 4 rows. Like Parry's, these functions change the state they're

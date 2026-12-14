@@ -1,7 +1,7 @@
 /**
  * What Birdle keeps on this phone (localStorage, keys start `games:birdle:v1:`): each
  * day's guesses, the practice round in progress, the daily stats, and finished days
- * waiting to go to the leader birds (`unsent:<day>`).
+ * waiting to go to the leaderboards (`unsent:<day>`).
  */
 import { TRIES, outcome, type Outcome } from '../../../shared/birdle';
 import type { BirdleReport } from '../../../shared/birdle-board';
@@ -31,9 +31,9 @@ export interface Day {
   guesses: string[];
   /** Kept with the guesses, so Birdle's page can show it without the word list. */
   result: Outcome;
-  /** When the first letter was typed (ms), to time it for the leader birds. */
+  /** When the first letter was typed (ms), to time it for the leaderboards. */
   started?: number;
-  /** The finished day has gone in the queue for the leader birds. */
+  /** The finished day has gone in the queue for the leaderboards. */
   queued?: boolean;
 }
 
@@ -107,12 +107,12 @@ export function savePractice(p: Practice) {
   write('practice', p);
 }
 
-/** Puts a finished day in the queue for the leader birds; the first one for a day stays. */
+/** Puts a finished day in the queue for the leaderboards; the first one for a day stays. */
 export function queueResult(report: BirdleReport) {
   if (read(`unsent:${report.day}`) === null) write(`unsent:${report.day}`, report);
 }
 
-/** Finished days still waiting to go to the leader birds, oldest first. */
+/** Finished days still waiting to go to the leaderboards, oldest first. */
 export function unsentResults(): BirdleReport[] {
   const out: BirdleReport[] = [];
   try {

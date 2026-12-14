@@ -1,15 +1,15 @@
 /**
- * Getting solves to the leader bird. Every solve goes in a queue on the phone
+ * Getting solves to the leaderboard. Every solve goes in a queue on the phone
  * (queueSolve in storage.ts) and is sent at once when you're signed in. If that didn't
  * work (signed out, no signal, or a sign-in that ran out while the phone sat idle), it
- * stays queued, and `sendUnsent()` sends it the next time Waddles' page or a leader bird
+ * stays queued, and `sendUnsent()` sends it the next time Waddles' page or a leaderboard
  * opens while you're signed in.
  */
-import type { SolveReport, SolveResult } from '../../../shared/leaderboard';
+import type { SolveReport, SolveResult } from '../../../shared/waddle-board';
 import { ApiError, api } from '../../api';
 import { markSent, mergeSolved, unsentSolves, type SolveFacts } from './storage';
 
-/** What the phone tells the leader bird about a solved round. */
+/** What the phone tells the leaderboard about a solved round. */
 export function reportFor(key: string, game: SolveFacts): SolveReport {
   return {
     round: key,
@@ -34,7 +34,7 @@ function factsIn(report: SolveReport): SolveFacts {
 }
 
 /**
- * Sends one solve. On success, or when the leader bird refuses it for good (400), it
+ * Sends one solve. On success, or when the leaderboard refuses it for good (400), it
  * leaves the queue; anything else leaves it to try again later.
  */
 export async function sendSolve(report: SolveReport): Promise<SolveResult> {

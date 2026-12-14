@@ -28,13 +28,7 @@ import {
   type Status,
 } from '../shared/chess';
 import type { Env } from './env';
-
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-  });
-const fail = (error: string, status: number) => json({ error }, status);
+import { fail, json } from './http';
 
 interface Row {
   id: string;

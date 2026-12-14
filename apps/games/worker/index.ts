@@ -3,25 +3,16 @@
  * this app (Games is public, so `user` is null for anyone not signed in);
  * webeckeApp() checks the gate's pass and hands over `user`.
  *
- * - /api/chess/*: Chess's games (worker/chess.ts)
- * - /api/birdle/*: Birdle's leader birds (worker/birdle.ts)
- * - /api/tack/*: Tack's lobby, records, and WebSockets to its online games (worker/tack/)
- * - /api/arcade/*: the arcade games' leader birds (worker/arcade.ts)
- * - /api/mafia/*: Mafia's games and records, and WebSockets to its games (worker/mafia/)
- * - /api/*: Waddles' leaderboards (worker/api.ts)
+ * - /api/<game>/*: that game's API, from the list in worker/games.ts (each game's own file,
+ *   and the arcade games' shared one)
  * - everything else: the built page from dist/ (the React app in src/). The other
  *   games run in the browser.
  */
 import type { AppConfig } from '@webecke/sdk';
 import { webeckeApp } from '@webecke/sdk/worker';
 import appJson from '../app.json';
-import { handleApi } from './api';
-import { handleArcade } from './arcade';
-import { handleBirdle } from './birdle';
-import { handleChess } from './chess';
 import type { Env } from './env';
-import { handleMafia } from './mafia/api';
-import { handleTack } from './tack/api';
+import { routeApi } from './games';
 
 // Tack's online games, one Durable Object each.
 export { TackGame } from './tack/object';
@@ -48,19 +39,7 @@ export default webeckeApp<Env>({
   app: appJson as AppConfig,
   async fetch(request, env, { user }) {
     const url = new URL(request.url);
-    const res = url.pathname.startsWith('/api/chess/')
-      ? await handleChess(request, env, user)
-      : url.pathname.startsWith('/api/tack/')
-        ? await handleTack(request, env, user)
-      : url.pathname.startsWith('/api/birdle/')
-        ? await handleBirdle(request, env, user)
-        : url.pathname.startsWith('/api/arcade/')
-          ? await handleArcade(request, env, user)
-        : url.pathname.startsWith('/api/mafia/')
-          ? await handleMafia(request, env, user)
-        : url.pathname.startsWith('/api/')
-          ? await handleApi(request, env, user)
-          : await env.ASSETS.fetch(request);
+    const res = url.pathname.startsWith('/api/') ? await routeApi(request, env, user) : await env.ASSETS.fetch(request);
     // A WebSocket goes back as it came: its headers can't be changed.
     if (res.webSocket) return res;
     const out = new Response(res.body, res);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dailyRound, levelRound, puzzleFor, sizeForLevel, today } from '../src/games/waddle/levels';
+import { today } from '../shared/boards';
+import { dailyRound, levelRound, puzzleFor, sizeForLevel } from '../src/games/waddle/levels';
 
 describe('levels', () => {
   it('grow from 5×5 to 9×9', () => {

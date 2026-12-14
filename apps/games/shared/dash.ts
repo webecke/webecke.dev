@@ -4,7 +4,7 @@
  * the stairs down, pick one of three boons, and see how deep you get.
  *
  * Score: gold picked up and taken from monsters, plus 100 for every floor cleared.
- * `reached` on the leader birds is the deepest floor.
+ * `reached` on the leaderboards is the deepest floor.
  *
  * Everything random comes from the run's seed, so a seed and the same moves give the
  * same run. State is plain data; `act` and `choose` return a new state.

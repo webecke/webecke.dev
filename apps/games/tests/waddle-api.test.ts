@@ -1,7 +1,7 @@
 // Waddles' leaderboard API, against a real SQLite database with migrations/ applied.
 import type { WebeckeUser } from '@webecke/sdk';
 import { describe, expect, it } from 'vitest';
-import { handleApi } from '../worker/api';
+import { handleWaddle } from '../worker/waddle';
 import type { Env } from '../worker/env';
 import worker from '../worker/index';
 import { testDb } from './d1';
@@ -18,7 +18,7 @@ function setup() {
   const api = async (user: WebeckeUser | null, path: string, body?: unknown) => {
     const now = new Date(NOW.getTime() + 1000 * tick++);
     const init: RequestInit = body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
-    const res = await handleApi(new Request(`https://games.webecke.dev${path}`, init), env, user, now);
+    const res = await handleWaddle(new Request(`https://games.webecke.dev${path}`, init), env, user, now);
     return { status: res.status, body: (await res.json()) as Record<string, any> };
   };
   const solve = (user: WebeckeUser, round: string, seconds: number, extra: Record<string, unknown> = {}) =>
@@ -211,16 +211,6 @@ describe('progress', () => {
   });
 });
 
-describe('the old /api/floes/ addresses', () => {
-  it('still answer, for a page loaded before the game was renamed', async () => {
-    const { api } = setup();
-    expect((await api(ann, '/api/floes/progress', { solved: 4 })).body).toEqual({ solved: 4 });
-    expect((await api(ann, '/api/waddle/progress', { solved: 0 })).body).toEqual({ solved: 4 });
-    expect((await api(ann, '/api/floes/boards/furthest')).status).toBe(200);
-    expect((await api(ann, '/api/elsewhere/progress', { solved: 4 })).status).toBe(404);
-  });
-});
-
 describe('boards', () => {
   it('ranks times fastest first, the earlier of two equal times first', async () => {
     const { api, solve } = setup();
@@ -262,6 +252,16 @@ describe('boards', () => {
       { userId: cat.id, value: 5, rank: 3, lives: 3 },
     ]);
     expect(body.me).toEqual({ userId: cat.id, value: 5, rank: 3, lives: 3 });
+  });
+
+  it('shows you on furthest even when you’re below the top ten', async () => {
+    const { api, solve } = setup();
+    for (let i = 1; i <= 11; i++) await solve(person(`p${i}`), `level:${10 + i}`, 30);
+    await solve(ann, 'level:2', 30, { lives: 2 });
+    const { body } = await api(ann, '/api/waddle/boards/furthest');
+    expect(body.entries).toHaveLength(10);
+    expect(body.entries[0]).toMatchObject({ value: 21, rank: 1 });
+    expect(body.me).toEqual({ userId: ann.id, value: 2, rank: 12, lives: 2 });
   });
 
   it('shows the lives left on the solve that reached each person’s furthest level', async () => {

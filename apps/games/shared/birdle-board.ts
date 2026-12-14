@@ -1,11 +1,14 @@
 /**
- * Birdle's leader birds: what the page sends and gets back.
+ * Birdle's leaderboards: what the page sends and gets back.
  *
  * Boards: "daily:<yyyy-mm-dd>" (that day's word: winners first, by fewest tries, then
  * fastest, then whoever finished first) and "wins" (every day's word: most wins, then
  * fewest tries on average). Only each person's first finished result for a day counts,
  * and only while that day is open (the day before to the day after, as for Waddles).
+ * What every game's boards share is in shared/boards.ts.
  */
+
+import { dailyBoardDay, type Leaderboard, type RankedEntry } from './boards';
 
 export interface BirdleReport {
   /** The day's word that was played, as 2026-12-13. */
@@ -27,9 +30,7 @@ export interface BirdleResult {
   rank?: number;
 }
 
-export interface BirdleEntry {
-  userId: string;
-  rank: number;
+export interface BirdleEntry extends RankedEntry {
   /** Daily board: whether they got it, in how many tries, and how long it took. */
   won?: boolean;
   tries?: number;
@@ -40,25 +41,11 @@ export interface BirdleEntry {
   average?: number;
 }
 
-export interface BirdleBoard {
-  board: string;
-  entries: BirdleEntry[];
-  /** You, if you're on this board (even below the top). */
-  me: BirdleEntry | null;
-}
+export type BirdleBoard = Leaderboard<BirdleEntry>;
 
 /** "wins" or "daily:2026-12-13" (a real date), or null. */
 export function parseBirdleBoard(name: unknown): { kind: 'wins' } | { kind: 'daily'; day: string } | null {
   if (name === 'wins') return { kind: 'wins' };
-  if (typeof name !== 'string') return null;
-  const m = name.match(/^daily:(\d{4}-\d{2}-\d{2})$/);
-  return m && isDay(m[1]!) ? { kind: 'daily', day: m[1]! } : null;
-}
-
-/** A real date written as 2026-12-13. */
-export function isDay(day: unknown): day is string {
-  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
-  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
-  const date = new Date(Date.UTC(y, m - 1, d));
-  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+  const day = dailyBoardDay(name);
+  return day ? { kind: 'daily', day } : null;
 }

@@ -1,19 +1,19 @@
 /**
  * Games: little games for phones, with no ads. Each game runs in the browser and
- * keeps its progress on the phone; Waddles' leader birds live in the app's database.
+ * keeps its progress on the phone; Waddles' leaderboards live in the app's database.
  *
  * Pages:  /  the list of games
  *         /waddles  Waddles' levels;  /waddles/<n>  level n;  /waddles/today  today's puzzle
  *         /waddles/leaderbird…   Waddles' leader birds, its leaderboards (see LeaderboardPage.tsx)
  *         /birdle  Birdle's page;  /birdle/today  today's word;  /birdle/practice  practice words;
- *         /birdle/leaderbird(/wins)  Birdle's leader birds
+ *         /birdle/leaderbird(/wins)  Birdle's leaderboards
  *         /tack  Tack (tic-tac-toe, classic and ultimate);  /tack/new…  starting a game, step by step;
  *         /tack/play/<board>/<who>  a game on this phone;  /tack/g/<id>  an online game;  /tack/records  your Tack records
  *         /chess  Chess's lobby;  /chess/g/<id>  a chess game
  *         /mafia  Mafia: host or join a game;  /mafia/<CODE>  a game;  /mafia/<CODE>/tv  it on a TV, nobody's secrets
  *         /mafia/practice(/<role>)  practise a role against the computer
  *         /dash, /parry, /slinger, /tiles  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles;
- *         /<game>/leaderbird(/best)  their leader birds, today and all time
+ *         /<game>/leaderbird(/best)  their leaderboards, today and all time
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
  * birds were leaderboards.
@@ -24,14 +24,15 @@ import appJson from '../app.json';
 import { Header } from './components/Header';
 import { themeFor } from './games';
 import { BirdleHome } from './games/birdle/BirdleHome';
-import { BirdleLeaderPage } from './games/birdle/Leaderbird';
+import { BirdleLeaderboardPage } from './games/birdle/Leaderboard';
 import { WaddleHome } from './games/waddle/WaddleHome';
 import { WaddlePlay } from './games/waddle/WaddlePlay';
 import { LeaderboardPage } from './games/waddle/LeaderboardPage';
-import { dailyRound, levelRound, today } from './games/waddle/levels';
+import { today } from '../shared/boards';
+import { dailyRound, levelRound } from './games/waddle/levels';
 import { loadProgress } from './games/waddle/storage';
 import type { ArcadeGame } from '../shared/arcade';
-import { ArcadeLeaderPage } from './games/arcade/Leaderbird';
+import { ArcadeLeaderboardPage } from './games/arcade/Leaderboard';
 import { Hub } from './Hub';
 import { Link, navigate, usePath } from './router';
 import { useFreshSignIn } from './session';
@@ -91,7 +92,7 @@ function useTheme(path: string) {
 }
 
 function Page({ path: asked }: { path: string }) {
-  // The game was Floes, then Waddles, and the leader birds were "leaderboards" at first;
+  // The game was Floes, then Waddles, and the leaderboards' pages were /waddles/leaderboard at first;
   // old links (and home-screen shortcuts) still land in the right place.
   const path = asked.replace(/^\/(floes|waddle)(?=\/|$)/, '/waddles').replace(/^\/waddles\/leaderboard(?=\/|$)/, '/waddles/leaderbird')
     // Mafia's codes are capitals; one typed in lowercase still finds its game.
@@ -102,8 +103,8 @@ function Page({ path: asked }: { path: string }) {
   if (path === '/') return <Hub />;
   if (path === '/waddles') return <WaddleHome />;
   if (path === '/birdle') return <BirdleHome />;
-  if (path === '/birdle/leaderbird') return <BirdleLeaderPage board="today" />;
-  if (path === '/birdle/leaderbird/wins') return <BirdleLeaderPage board="wins" />;
+  if (path === '/birdle/leaderbird') return <BirdleLeaderboardPage board="today" />;
+  if (path === '/birdle/leaderbird/wins') return <BirdleLeaderboardPage board="wins" />;
   if (path === '/birdle/today' || path === '/birdle/practice') {
     const kind = path === '/birdle/today' ? 'daily' : 'practice';
     return (
@@ -181,7 +182,7 @@ function Page({ path: asked }: { path: string }) {
   const arcade = path.match(/^\/(dash|parry|slinger|tiles)(\/leaderbird(\/best)?)?$/);
   if (arcade) {
     const game = arcade[1] as ArcadeGame;
-    if (arcade[2]) return <ArcadeLeaderPage key={game} game={game} board={arcade[3] ? 'best' : 'today'} />;
+    if (arcade[2]) return <ArcadeLeaderboardPage key={game} game={game} board={arcade[3] ? 'best' : 'today'} />;
     const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay, tiles: TilesPlay }[game];
     return (
       <Loading>
