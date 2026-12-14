@@ -127,9 +127,9 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   chess: {
     slug: 'chess',
     name: 'Chess',
-    tagline: 'Play anyone online: start a game, share the link, take turns.',
+    tagline: 'Play the computer, a friend on this phone, or anyone online, with a clock or without.',
     Icon: ChessIcon,
-    players: { min: 2, max: 2 },
+    players: { min: 2, max: 2, computer: true },
     theme: { name: 'club', color: '#1c1a17' },
   },
   mafia: {

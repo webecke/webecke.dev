@@ -4,6 +4,7 @@
  * or with friends on one phone. Adding one: write its rules (shared/table/rules.ts) and
  * list them here.
  */
+import { chess } from '../chess-table';
 import { crowns } from '../crowns';
 import { heist } from '../heist';
 import { orbit } from '../orbit';
@@ -13,6 +14,7 @@ import { runeDuel } from '../runes';
 import type { AnyRules } from './rules';
 
 export const TABLE_GAMES = {
+  chess,
   runes: runeDuel,
   orbit,
   tidepool,
