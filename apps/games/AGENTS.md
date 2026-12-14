@@ -340,7 +340,10 @@ most lives, then knock-outs. Two ways to play:
   who opened a room can be its TV. A room lasts a day.
 - **Here** (`/royale/play/<1-3>/<level>`): you against 1 to 3 computer goats, with touch
   controls on a phone, WASD or the arrows and Space on a keyboard, or a game controller;
-  another controller that presses a button takes over a computer goat.
+  another controller that presses a button takes over a computer goat. On a touch screen
+  the controls sit right under the island (which shrinks to leave them room), with the
+  goats' % and lives two to a row below them, so the controls are never off the bottom
+  of the screen.
 
 The rules and the computer goats (they get between a goat and the middle, then ram it
 toward the edge; harder ones wind up just enough and dodge) are `shared/royale.ts`; what

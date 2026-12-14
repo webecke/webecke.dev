@@ -181,8 +181,22 @@ function Hearts({ lives, className }: { lives: number; className?: string }) {
   );
 }
 
-function GoatChip({ slot, name, lives, daze, out, sub }: { slot: number; name: string; lives: number; daze: number; out: boolean; sub?: ReactNode }) {
+function GoatChip({ slot, name, lives, daze, out, sub, compact }: { slot: number; name: string; lives: number; daze: number; out: boolean; sub?: ReactNode; compact?: boolean }) {
   const look = GOAT_LOOKS[slot]!;
+  // Compact, two to a row under a phone's controls: the name on top, the dizziness and lives under it.
+  if (compact)
+    return (
+      <div className={cn('flex min-w-0 flex-col rounded-2xl border-2 bg-white/85 px-2.5 py-1 text-slate-900 shadow-sm', out && 'opacity-50 grayscale')} style={{ borderColor: look.color }}>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="size-2.5 shrink-0 rounded-full" style={{ background: look.color }} />
+          <span className="truncate font-bold">{name}</span>
+        </span>
+        <span className="flex items-center justify-between gap-2">
+          <span className="font-heading text-[1.1em] font-bold tabular-nums">{out ? 'Out' : `${daze}%`}</span>
+          <Hearts lives={lives} className="text-[0.85em]" />
+        </span>
+      </div>
+    );
   return (
     <div className={cn('flex min-w-0 items-center gap-2 rounded-2xl border-2 bg-white/85 px-3 py-1.5 text-slate-900 shadow-sm', out && 'opacity-50 grayscale')} style={{ borderColor: look.color }}>
       <span className="size-3 shrink-0 rounded-full" style={{ background: look.color }} />
@@ -300,18 +314,22 @@ export function RoyaleLocal({ foes, level }: { foes: number; level: BotLevel }) 
   return (
     <TablePage title={`${NAME} · against the computer`} back="/royale" backLabel={NAME}>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <div className="relative mx-auto aspect-square w-full max-w-[min(100%,calc(100svh-12rem))] overflow-hidden rounded-3xl border shadow-sm">
-          <canvas ref={canvas} className="block size-full" aria-label="The island" role="img" />
-          {board && (
-            <div className="pointer-events-none absolute top-2 right-2">
-              <Clock secs={board.timeLeft} />
-            </div>
-          )}
-          {board?.phase === 'over' && board.places && <Results board={board} names={names} slots={names.map((_, i) => i)} onAgain={() => setRound((r) => r + 1)} />}
+        <div className="flex min-w-0 flex-col gap-3">
+          {/* On a touch screen the controls sit right under the island, so they're always in reach; the island shrinks to leave them room. */}
+          <div className={cn('relative mx-auto aspect-square w-full overflow-hidden rounded-3xl border shadow-sm', touchy ? 'max-w-[min(100%,calc(100svh-22rem))]' : 'max-w-[min(100%,calc(100svh-12rem))]')}>
+            <canvas ref={canvas} className="block size-full" aria-label="The island" role="img" />
+            {board && (
+              <div className="pointer-events-none absolute top-2 right-2">
+                <Clock secs={board.timeLeft} />
+              </div>
+            )}
+            {board?.phase === 'over' && board.places && <Results board={board} names={names} slots={names.map((_, i) => i)} onAgain={() => setRound((r) => r + 1)} />}
+          </div>
+          {touchy && board?.phase !== 'over' && <TouchPad className="h-36 shrink-0" compact onPage color={GOAT_LOOKS[0]!.color} onChange={(i) => (touch.current = i)} />}
         </div>
-        <div className="flex flex-col gap-2">
+        <div className={cn('gap-2', touchy ? 'grid grid-cols-2 text-sm' : 'flex flex-col')}>
           {board?.goats.map((g, i) => (
-            <GoatChip key={i} slot={i} name={names[i]!} lives={g.lives} daze={g.daze} out={g.out} sub={i > 0 && players[i - 1] === undefined ? `${LEVEL_NAMES[level]} computer` : undefined} />
+            <GoatChip key={i} slot={i} name={names[i]!} lives={g.lives} daze={g.daze} out={g.out} compact={touchy} sub={i > 0 && players[i - 1] === undefined ? `${LEVEL_NAMES[level]} computer` : undefined} />
           ))}
           {!touchy && (
             <p className="text-muted-foreground mt-2 text-sm">
@@ -320,7 +338,6 @@ export function RoyaleLocal({ foes, level }: { foes: number; level: BotLevel }) 
           )}
         </div>
       </div>
-      {touchy && board?.phase !== 'over' && <TouchPad className="h-44" compact onPage color={GOAT_LOOKS[0]!.color} onChange={(i) => (touch.current = i)} />}
     </TablePage>
   );
 }
