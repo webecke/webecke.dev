@@ -171,20 +171,30 @@ for every app, and updates every app when it changes. Use its components
 and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.com into
 `src/components/`, in the same style.
 
-**Colors are this app's choice.** Set them in `src/styles.css`:
+**The app is carnival themed; each game can have its own theme.** Colors live in
+`src/styles.css`:
 
-```css
-:root {
-  --brand: #9f1d2d;        /* header, main buttons: white text must read on it */
-  --brand-accent: #f5b700; /* one bright highlight: dark text must read on it */
-}
-```
+- `:root` is the **carnival**: candy red (`--brand`, header and main buttons: white text
+  must read on it), gold (`--brand-accent`, one bright highlight: dark text must read on
+  it), a cream page with faint tent stripes, and a deep plum page in dark mode. The front
+  page wears it, and so does any game without a theme of its own (a new game starts
+  that way). `src/components/Carnival.tsx` has the tent and bunting.
+- Each game has its own theme, `theme: { name, color }` in `GAMES`
+  (`src/games/index.ts`). `App.tsx` sets `data-theme="<name>"` on `<html>` on that game's
+  pages and the phone's bar color to `color`; `styles.css` overrides the tokens under
+  `:root[data-theme='<name>']`, light and dark. The themes so far:
+  - Waddles: `polar`, sea blue and sunshine on ice.
+  - Birdle: `meadow`, leaf green and chick yellow under a sunny sky.
+  - Chess: `club`, ink black and brass on ivory, serif headings (a theme can set
+    `--font-heading`), a faint checkerboard.
 
-Dark mode works itself out from these. Set `theme-color` in `index.html` to the brand
-color too. Use the color tokens (`bg-primary`, `text-muted-foreground`, `bg-highlight`,
-`border-border`…), not raw colors, so dark mode keeps working.
+Dark mode works itself out from `--brand` and `--brand-accent`; a theme that changes the
+page colors sets its dark ones too. `theme-color` in `index.html` is the carnival red.
+Use the color tokens (`bg-primary`, `text-muted-foreground`, `bg-highlight`,
+`border-border`…), not raw colors, so themes and dark mode keep working.
 
-**The icon is this app's too.** Replace `icon.svg` with the app's own:
+**The icon is this app's too.** `icon.svg` is the striped carnival tent under a night
+sky. When changing it, follow these:
 
 - A square `viewBox` (e.g. `0 0 512 512`) that starts with a full-size `<rect>` in an
   opaque color: phones show see-through parts as black.
@@ -285,7 +295,8 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 
 1. Make `src/games/<slug>/` with its pages, and its rules in `shared/<slug>.ts` with
    tests in `tests/`.
-2. Add it to `GAMES` in `src/games/index.ts` (name, one-line tagline, a small icon).
+2. Add it to `GAMES` in `src/games/index.ts` (name, one-line tagline, a small icon, and
+   its own `theme` when it gets one; until then it wears the carnival. See "Look and feel").
 3. Add its paths in `Page` in `src/App.tsx`, under `/<slug>`.
 4. Check it at 375px and at about 1280px wide, light and dark, before calling it done.
 

@@ -1,19 +1,20 @@
 /** The bar across the top: the app's name, who's signed in, and Sign out. */
 import { useUser } from '@webecke/sdk/react';
-import { Avatar, Button } from '@webecke/ui';
+import { Avatar, Button, cn } from '@webecke/ui';
 import { LogOut } from 'lucide-react';
-import { Penguin } from '../games/waddle/Penguin';
+import { Tent } from './Carnival';
 import { Link } from '../router';
 
-export function Header({ appName }: { appName: string }) {
+/** `wide`: as wide as a page in a wide Container (the games list). */
+export function Header({ appName, wide }: { appName: string; wide?: boolean }) {
   const { user, logout } = useUser();
   return (
     <header className="bg-header text-header-foreground border-header-line border-b-[3px] pt-[env(safe-area-inset-top)]">
-      <div className="mx-auto flex h-14 max-w-2xl items-center gap-3 px-4 sm:px-6">
+      <div className={cn('mx-auto flex h-14 items-center gap-3 px-4 sm:px-6', wide ? 'max-w-5xl' : 'max-w-2xl')}>
         <h1 className="truncate text-lg font-bold">
           <Link href="/" className="flex items-center gap-2 rounded-sm focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none">
-            <span className="flex size-9 items-center justify-center rounded-full bg-white/15">
-              <Penguin className="size-7" />
+            <span className="flex size-9 items-center justify-center rounded-full bg-[#fff3e0] shadow-sm">
+              <Tent className="size-7" />
             </span>
             {appName}
           </Link>

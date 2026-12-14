@@ -9,51 +9,172 @@
 @source "../src";
 
 /*
- * This app's colors: deep sea blue, and penguin-feet orange. The brand color needs
- * white text to read on it; the accent needs dark text. Dark mode works itself out
- * from these. Also change theme-color in index.html to the brand color.
+ * Each page wears a look: the games list (and any game without one of its own) the
+ * app's carnival, and each game its own, by `data-theme` on <html> (set in App.tsx from
+ * `theme` in src/games/index.ts). A look sets the two brand colors and the page around
+ * them; the shared tokens follow, so cards, buttons and text keep working, light and
+ * dark. The brand color needs white text to read on it, the accent dark text. Keep each
+ * look's --brand the same as its `color` in src/games/index.ts (the phone's browser bar);
+ * the carnival's is also theme-color in index.html, for before the page loads.
  */
-:root {
-  --brand: #0b4f6c;
-  --brand-accent: #ffb703;
-}
 
-/*
- * The polar look: a pale icy page by day, a deep polar night in dark mode. The shared
- * tokens follow, so cards, buttons and text keep working in both.
- */
+/* The carnival: big-top red and marquee gold, on popcorn cream with faint tent stripes;
+   by night, a midway lit up against a plum sky. */
 :root {
-  --background: #eef6fb;
-  --muted: #e0edf5;
-  --muted-foreground: #4f6273;
-  --border: #d3e3ee;
-  --input: #b9cfdf;
-  /* The sea between the floes, and around the board. */
-  --sea: #0d4a66;
-  --sea-deep: #083247;
+  --brand: #b3122e;
+  --brand-accent: #ffc233;
+  --background: #fff7ea;
+  --muted: #fbecd3;
+  --muted-foreground: #6b5440;
+  --border: #f1dcbc;
+  --input: #e2c79f;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #06121d;
-    --card: #0c1e2d;
-    --muted: #10283a;
-    --border: #173247;
-    --sea: #1f6f93;
-    --sea-deep: #031019;
+    --background: #150b1c;
+    --card: #21132a;
+    --muted: #2c1a36;
+    --muted-foreground: #bfaabb;
+    --border: #3b2547;
+    --input: #4e3460;
   }
 }
 body {
   background-image:
-    radial-gradient(120% 60% at 50% 0%, rgb(255 255 255 / 0.9), transparent 70%),
-    linear-gradient(#dff0fa, var(--background) 420px);
+    linear-gradient(transparent, var(--background) 360px),
+    repeating-linear-gradient(90deg, rgb(179 18 46 / 0.07) 0 28px, transparent 28px 56px);
   background-repeat: no-repeat;
 }
 @media (prefers-color-scheme: dark) {
   body {
     background-image:
+      radial-gradient(70% 40% at 12% 0%, rgb(255 194 51 / 0.14), transparent 70%),
+      radial-gradient(60% 35% at 92% 4%, rgb(200 16 46 / 0.18), transparent 70%);
+  }
+}
+
+/* Waddles' polar look: a pale icy page by day, a deep polar night in dark mode. */
+:root[data-theme='polar'] {
+  --brand: #0b4f6c;
+  --brand-accent: #ffb703;
+  --background: #eef6fb;
+  --muted: #e0edf5;
+  --muted-foreground: #4f6273;
+  --border: #d3e3ee;
+  --input: #b9cfdf;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='polar'] {
+    --background: #06121d;
+    --card: #0c1e2d;
+    --muted: #10283a;
+    --border: #173247;
+  }
+}
+:root[data-theme='polar'] body {
+  background-image:
+    radial-gradient(120% 60% at 50% 0%, rgb(255 255 255 / 0.9), transparent 70%),
+    linear-gradient(#dff0fa, var(--background) 420px);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='polar'] body {
+    background-image:
       radial-gradient(90% 45% at 15% 0%, rgb(45 212 191 / 0.16), transparent 70%),
       radial-gradient(80% 40% at 90% 5%, rgb(129 140 248 / 0.14), transparent 70%);
   }
+}
+
+/* Birdle's spring meadow: leaf green and chick yellow on a pale spring page, under a
+   sunny sky; by night, a quiet wood. */
+:root[data-theme='meadow'] {
+  --brand: #2e6b34;
+  --brand-accent: #ffc233;
+  --background: #f5f9ee;
+  --muted: #e8f0dc;
+  --muted-foreground: #55644a;
+  --border: #d9e6c8;
+  --input: #bfd3a6;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='meadow'] {
+    --background: #0b140d;
+    --card: #122016;
+    --muted: #182a1d;
+    --muted-foreground: #a9b9a6;
+    --border: #22372a;
+    --input: #2f4a37;
+  }
+}
+:root[data-theme='meadow'] body {
+  background-image:
+    radial-gradient(60% 35% at 85% 0%, rgb(255 214 102 / 0.35), transparent 70%),
+    linear-gradient(#e3f1fb, var(--background) 380px);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='meadow'] body {
+    background-image:
+      radial-gradient(70% 40% at 85% 0%, rgb(255 236 179 / 0.1), transparent 70%),
+      radial-gradient(80% 40% at 10% 5%, rgb(74 160 96 / 0.14), transparent 70%);
+  }
+}
+
+/* Chess's club: ink black and brass on ivory, with serif headings and the faintest
+   checkerboard at the top of the page; by night, a dark-paneled room. */
+:root[data-theme='club'] {
+  --brand: #1c1a17;
+  --brand-accent: #c9a227;
+  --background: #f8f5ee;
+  --muted: #efe9dd;
+  --muted-foreground: #5f574b;
+  --border: #e4dccb;
+  --input: #cfc3aa;
+  --font-heading: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='club'] {
+    --background: #0e0d0b;
+    --card: #181613;
+    --muted: #221f1b;
+    --muted-foreground: #b0a796;
+    --border: #2e2a24;
+    --input: #3d372f;
+  }
+}
+:root[data-theme='club'] body {
+  background-image:
+    linear-gradient(transparent, var(--background) 260px),
+    repeating-conic-gradient(rgb(28 26 23 / 0.05) 0 25%, transparent 0 50%);
+  background-size: 100% 100%, 40px 40px;
+  background-repeat: no-repeat, repeat;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='club'] body {
+    background-image:
+      linear-gradient(transparent, var(--background) 260px),
+      repeating-conic-gradient(rgb(201 162 39 / 0.06) 0 25%, transparent 0 50%);
+  }
+}
+
+/* The sea between Waddles' floes, and around its board (Birdle's eggs use it too). */
+:root {
+  --sea: #0d4a66;
+  --sea-deep: #083247;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sea: #1f6f93;
+    --sea-deep: #031019;
+  }
+}
+
+/* The big top sways a little on the games list. */
+.sway { animation: sway 3.2s ease-in-out infinite; transform-origin: 50% 90%; }
+@keyframes sway {
+  0%, 100% { transform: rotate(-2deg); }
+  50% { transform: rotate(2deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sway { animation: none; }
 }
 
 /*
