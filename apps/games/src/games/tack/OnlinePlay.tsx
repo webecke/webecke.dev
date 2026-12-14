@@ -1,17 +1,22 @@
 /**
  * One online game (/tack/g/<id>), live over a WebSocket: the other player's moves show up
- * as they're made. Share the link to invite someone (anyone signed in can join a game
- * that's waiting) or to let people watch. When a round ends, both players can ask for a
- * rematch, which swaps who goes first.
+ * as they're made.
+ *
+ * While it waits for a second player, the person who started it sees the invite: the
+ * link, with Share and Copy. Anyone signed in who opens the link can take the empty
+ * seat; once both seats are taken, everyone else who opens it watches. When a round
+ * ends, both players can ask for a rematch, which swaps who goes first. Forfeiting
+ * gives the round to the other player.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Alert, Button, ButtonLink, Dialog } from '@webecke/ui';
-import { Check, Eye, Flag, LoaderCircle, LogIn, RotateCcw, Share2, Swords, WifiOff, X } from 'lucide-react';
+import { Alert, Button, ButtonLink, Dialog, Input } from '@webecke/ui';
+import { Check, Copy, Eye, Flag, LoaderCircle, LogIn, Plus, RotateCcw, Share2, Swords, WifiOff, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { GameView } from '../../../shared/tack/online';
 import { other, replay, type Game, type Mark } from '../../../shared/tack/rules';
 import { BOARD_NAMES, TackBoard } from './Board';
-import { HowToPlay, PlayersBar, TackPage, VARIANT_NAMES } from './parts';
+import { ChalkMark } from './chalk';
+import { ChalkHeading, GameLayout, HowToPlay, PlayersBar, ResultPanel, Status, TackPage, VARIANT_NAMES, type Side } from './parts';
 import { useGameSocket } from './useGameSocket';
 
 export function OnlinePlay({ id }: { id: string }) {
@@ -26,20 +31,21 @@ export function OnlinePlay({ id }: { id: string }) {
     const moves = pending && pending.ply === view.moves.length ? [...view.moves, pending.cell] : view.moves;
     return replay(view.variant, moves) ?? replay(view.variant, view.moves);
   }, [view, pending]);
-  const [resigning, setResigning] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [forfeiting, setForfeiting] = useState(false);
 
   if (sock.gone)
     return (
       <TackPage title="Tack">
         <p className="py-8 text-center text-lg">This game doesn’t exist. Games nobody opens for a month are cleared away.</p>
-        <ButtonLink href="/tack">Back to Tack</ButtonLink>
+        <ButtonLink href="/tack/new" className="self-center">
+          <Plus /> Start a new game
+        </ButtonLink>
       </TackPage>
     );
   if (!view || !game)
     return (
       <TackPage title="Tack">
-        <p className="text-muted-foreground flex items-center gap-2 py-10">
+        <p className="text-muted-foreground flex items-center justify-center gap-2 py-10">
           <LoaderCircle className="size-5 animate-spin" /> Loading the game…
         </p>
       </TackPage>
@@ -53,92 +59,182 @@ export function OnlinePlay({ id }: { id: string }) {
     sock.send({ t: 'move', cell, ply: view.moves.length });
   }
 
-  async function share() {
-    const url = location.href;
-    if (navigator.share) {
-      await navigator.share({ title: 'Play Tack with me', url }).catch(() => {});
-      return;
-    }
-    await navigator.clipboard.writeText(url).catch(() => {});
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }
-
-  const name = (m: Mark) => view.players[m]?.name ?? (m === 'X' ? 'X' : 'O');
-  const side = (m: Mark) => {
+  const name = (m: Mark) => view.players[m]?.name ?? m;
+  const side = (m: Mark): Side => {
     const p = view.players[m];
-    return p ? { name: p.name, picture: p.picture, person: true, score: view.series[m] } : { name: 'Waiting…', score: view.series[m] };
+    return p ? { name: p.name, picture: p.picture, person: true, note: view.you === m ? 'You' : undefined, score: view.series[m] } : { name: 'Empty seat', note: 'Waiting…', score: view.series[m] };
   };
-
-  return (
-    <TackPage title={`${VARIANT_NAMES[view.variant]} online`} action={<WatchCount n={view.watching} />}>
-      <PlayersBar x={side('X')} o={side('O')} draws={view.series.draws} turn={view.status === 'active' ? game.turn : null} you={view.you} />
-      <div className="flex min-h-14 flex-col items-center justify-center text-center" aria-live="polite">
-        <p className="text-2xl font-bold">{headline(view, game, name)}</p>
-        <p className="text-muted-foreground">{subline(view, game, name)}</p>
-      </div>
-
+  const title = `${VARIANT_NAMES[view.variant]} online`;
+  const connection = (
+    <>
       {!sock.connected && (
         <p className="text-muted-foreground flex items-center gap-2 text-sm">
           <WifiOff className="size-4" /> Reconnecting…
         </p>
       )}
-      {sock.error && <Alert variant="destructive" className="w-full max-w-sm sm:max-w-[30rem]">{sock.error}</Alert>}
+      {sock.error && <Alert variant="destructive">{sock.error}</Alert>}
+    </>
+  );
 
-      {view.status !== 'waiting' && view.status !== 'cancelled' && <TackBoard game={game} canPlay={canPlay} onPlay={move} />}
+  // Waiting for a second player: the invite (for whoever started it), or a seat to take.
+  if (view.status === 'waiting' || view.status === 'cancelled') {
+    const host = view.players.X ?? view.players.O;
+    const hostMark: Mark = view.players.X ? 'X' : 'O';
+    return (
+      <TackPage title={title} action={<WatchCount n={view.watching} />}>
+        <div className="step-in flex w-full flex-col gap-4">
+          {view.status === 'cancelled' ? (
+            <>
+              <Status title="This game was cancelled" />
+              <ButtonLink href="/tack/new" size="lg" className="sm:self-start">
+                <Plus /> Start a new game
+              </ButtonLink>
+            </>
+          ) : view.host ? (
+            <>
+              <Status title="Invite someone" detail={`You play ${hostMark === 'X' ? 'first, as X' : 'second, as O'}. The game starts when they open the link.`} />
+              <Invite />
+              <p className="text-muted-foreground text-sm">
+                Anyone signed in who opens the link first takes the other seat. After that, anyone with the link can watch. The game also shows under “Join a game” on
+                Tack’s page.
+              </p>
+              <p className="text-muted-foreground flex items-center gap-2" aria-live="polite">
+                <LoaderCircle className="size-4 animate-spin" /> Waiting for someone to join…
+              </p>
+              {connection}
+              <Button variant="ghost" className="sm:self-start" onClick={() => sock.send({ t: 'cancel' })} disabled={!sock.connected}>
+                <X /> Cancel this game
+              </Button>
+            </>
+          ) : (
+            <>
+              <Status title={`${host?.name ?? 'Someone'} wants a game`} detail={`${VARIANT_NAMES[view.variant]}. You’d play ${hostMark === 'X' ? 'second, as O' : 'first, as X'}.`} />
+              <div className="chalk-card flex items-center gap-3 p-4">
+                <ChalkMark mark={other(hostMark)} className="size-12" />
+                <p className="flex-1">Take the empty seat to play. Or stay on this page to watch once someone else joins.</p>
+              </div>
+              {connection}
+              {user ? (
+                <Button size="lg" className="sm:self-start sm:px-10" onClick={() => sock.send({ t: 'join' })} disabled={!sock.connected}>
+                  <Swords /> Join and play
+                </Button>
+              ) : (
+                <Button size="lg" className="sm:self-start sm:px-10" onClick={() => login()} disabled={loading}>
+                  <LogIn /> Sign in to join
+                </Button>
+              )}
+            </>
+          )}
+          <HowToPlay variant={view.variant} />
+        </div>
+      </TackPage>
+    );
+  }
 
-      <div className="flex w-full max-w-sm flex-col gap-2 sm:max-w-[30rem]">
-        {view.status === 'waiting' && !playing && (user ? (
-          <Button size="lg" onClick={() => sock.send({ t: 'join' })} disabled={!sock.connected}>
-            <Swords /> Join and play {view.players.X ? 'second' : 'first'}
-          </Button>
-        ) : (
-          <Button size="lg" onClick={() => login()}>
-            <LogIn /> Sign in to join
-          </Button>
-        ))}
-        {view.status === 'finished' && playing && <RematchButton view={view} name={name} onClick={() => sock.send({ t: 'rematch' })} disabled={!sock.connected} />}
-        <Button size="lg" variant={view.status === 'waiting' && view.host ? 'default' : 'outline'} onClick={share}>
-          {copied ? <Check /> : <Share2 />} {copied ? 'Link copied' : view.status === 'waiting' && view.host ? 'Share the link to invite someone' : 'Share the link'}
-        </Button>
+  const e = view.ending;
+  let status: string;
+  let detail = '';
+  if (view.status === 'finished' && e) {
+    if (e.winner === 'draw') status = 'It’s a draw!';
+    else if (view.you) status = e.winner === view.you ? 'You win!' : `${name(e.winner)} wins`;
+    else status = `${name(e.winner)} wins!`;
+    if (e.winner !== 'draw' && e.reason === 'resigned') detail = view.you === other(e.winner) ? 'You forfeited.' : `${name(other(e.winner))} forfeited.`;
+    else if (view.round > 1) detail = `Round ${view.round}`;
+  } else {
+    status = view.you === game.turn ? 'Your turn' : view.you ? `${name(game.turn)}’s turn` : `${name(game.turn)}’s turn (${game.turn})`;
+    if (view.variant === 'ultimate') {
+      const who = view.you === game.turn ? 'Play' : view.you ? 'They play' : 'Playing';
+      detail = game.active === null ? `${who} in any open board` : `${who} in the ${BOARD_NAMES[game.active]} board`;
+    } else if (view.round > 1) detail = `Round ${view.round}`;
+  }
+  const won = view.status === 'finished' && !!e && e.winner !== 'draw' && e.winner === view.you;
+
+  return (
+    <TackPage wide title={title} action={<WatchCount n={view.watching} />}>
+      <GameLayout
+        players={<PlayersBar x={side('X')} o={side('O')} draws={view.series.draws} turn={view.status === 'active' ? game.turn : null} />}
+        status={<Status title={status} detail={detail} />}
+        board={<TackBoard game={game} canPlay={canPlay} onPlay={move} ended={view.status !== 'active'} />}
+      >
+        {connection}
+        {view.status === 'finished' && playing && (
+          <ResultPanel title="Another round?" celebrate={won} burst={`${view.id}:${view.round}`}>
+            <RematchButton view={view} name={name} onClick={() => sock.send({ t: 'rematch' })} disabled={!sock.connected} />
+            <ButtonLink href="/tack/new" variant="ghost">
+              <Plus /> New game
+            </ButtonLink>
+          </ResultPanel>
+        )}
         {view.status === 'active' && playing && (
-          <Button variant="ghost" onClick={() => setResigning(true)}>
-            <Flag /> Resign
+          <Button variant="ghost" className="lg:self-start" onClick={() => setForfeiting(true)}>
+            <Flag /> Forfeit
           </Button>
         )}
-        {view.status === 'waiting' && view.host && (
-          <Button variant="ghost" onClick={() => sock.send({ t: 'cancel' })} disabled={!sock.connected}>
-            <X /> Cancel this game
-          </Button>
+        {!playing && (
+          <p className="text-muted-foreground flex items-center gap-2 text-sm">
+            <Eye className="size-4" /> You’re watching. Moves show up as they’re made.
+          </p>
         )}
-        {view.status === 'cancelled' && <ButtonLink href="/tack">Back to Tack</ButtonLink>}
-      </div>
-
-      <HowToPlay variant={view.variant} />
+        <div className="flex flex-col gap-2">
+          <ChalkHeading className="text-base">Invite people to watch</ChalkHeading>
+          <Invite compact />
+        </div>
+        <HowToPlay variant={view.variant} />
+      </GameLayout>
 
       <Dialog
-        open={resigning}
-        onClose={() => setResigning(false)}
-        title="Resign this round?"
-        description={`${view.you ? name(other(view.you)) : 'They'} win${view.you ? 's' : ''} this round. You can still ask for a rematch.`}
+        open={forfeiting}
+        onClose={() => setForfeiting(false)}
+        title="Forfeit this round?"
+        description={`${view.you ? name(other(view.you)) : 'They'} win${view.you ? 's' : ''} this round, and it counts as a loss in your records. You can still ask for a rematch.`}
         footer={
           <>
-            <Button variant="outline" onClick={() => setResigning(false)}>
+            <Button variant="outline" onClick={() => setForfeiting(false)}>
               Keep playing
             </Button>
             <Button
               variant="destructive"
               onClick={() => {
                 sock.send({ t: 'resign' });
-                setResigning(false);
+                setForfeiting(false);
               }}
             >
-              <Flag /> Resign
+              <Flag /> Forfeit
             </Button>
           </>
         }
       />
     </TackPage>
+  );
+}
+
+/** This game's link, with Share (where the phone has it) and Copy. */
+function Invite({ compact = false }: { compact?: boolean }) {
+  const url = location.href;
+  const [copied, setCopied] = useState(false);
+  const canShare = typeof navigator.share === 'function';
+  async function copy() {
+    await navigator.clipboard.writeText(url).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+  async function share() {
+    await navigator.share({ title: 'Play Tack with me', url }).catch(() => {});
+  }
+  return (
+    <div className={compact ? 'flex flex-col gap-2' : 'chalk-card flex flex-col gap-3 p-4'}>
+      <Input readOnly value={url} aria-label="Link to this game" onFocus={(e) => e.currentTarget.select()} className="bg-white/5 font-mono text-sm" />
+      <div className="flex gap-2">
+        {canShare && (
+          <Button size={compact ? 'default' : 'lg'} className="flex-1" onClick={share}>
+            <Share2 /> Share
+          </Button>
+        )}
+        <Button size={compact ? 'default' : 'lg'} variant={canShare ? 'outline' : 'default'} className={canShare ? 'flex-1 bg-transparent' : 'flex-1'} onClick={copy}>
+          {copied ? <Check /> : <Copy />} {copied ? 'Copied' : 'Copy link'}
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -151,49 +247,18 @@ function WatchCount({ n }: { n: number }) {
   );
 }
 
-function headline(view: GameView, game: Game, name: (m: Mark) => string): string {
-  switch (view.status) {
-    case 'waiting':
-      return view.host ? 'Waiting for someone to join' : `${name(view.players.X ? 'X' : 'O')} wants a game`;
-    case 'cancelled':
-      return 'This game was cancelled';
-    case 'active':
-      return view.you === game.turn ? 'Your turn' : view.you ? `${name(game.turn)}’s turn` : `${name(game.turn)}’s turn (${game.turn})`;
-    case 'finished': {
-      const e = view.ending!;
-      if (e.winner === 'draw') return 'It’s a draw!';
-      if (view.you) return e.winner === view.you ? 'You win!' : `${name(e.winner)} wins`;
-      return `${name(e.winner)} wins!`;
-    }
-  }
-}
-
-function subline(view: GameView, game: Game, name: (m: Mark) => string): string {
-  if (view.status === 'waiting') return view.host ? 'Anyone signed in can join from the link, or from the lobby.' : 'Join to play, or wait here to watch.';
-  if (view.status === 'finished') {
-    const e = view.ending!;
-    if (e.winner !== 'draw' && e.reason === 'resigned') return `${name(other(e.winner))} resigned.`;
-    return view.round > 1 ? `Round ${view.round}` : '';
-  }
-  if (view.status === 'active' && view.variant === 'ultimate') {
-    const who = view.you === game.turn ? 'Play' : 'They play';
-    return game.active === null ? `${who} in any open board` : `${who} in the ${BOARD_NAMES[game.active]} board`;
-  }
-  return view.round > 1 && view.status === 'active' ? `Round ${view.round}` : '';
-}
-
 function RematchButton({ view, name, onClick, disabled }: { view: GameView; name: (m: Mark) => string; onClick: () => void; disabled: boolean }) {
   const me = view.you!;
   const them = other(me);
   if (view.rematch.includes(me))
     return (
       <Button size="lg" disabled>
-        <LoaderCircle className="animate-spin" /> Waiting for {name(them)} to say yes…
+        <LoaderCircle className="animate-spin" /> Waiting for {name(them)}…
       </Button>
     );
   return (
     <Button size="lg" onClick={onClick} disabled={disabled}>
-      <RotateCcw /> {view.rematch.includes(them) ? `${name(them)} wants a rematch: play again` : 'Rematch'}
+      <RotateCcw /> {view.rematch.includes(them) ? `${name(them)} wants a rematch: play` : 'Rematch'}
     </Button>
   );
 }

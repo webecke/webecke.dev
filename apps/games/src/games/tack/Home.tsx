@@ -1,35 +1,38 @@
 /**
- * Tack's front page (/tack): pick classic or ultimate, then play the computer, a friend
- * on this phone, or someone online. The lobby lists your online games, games waiting for
- * someone to join, and games to watch; it refreshes every few seconds.
+ * Tack's front page (/tack): a big New game button (it opens the step-by-step flow,
+ * NewGame.tsx), then
+ *
+ * - Continue: your unfinished games, on this phone and online, your move first;
+ * - Join a game: online games waiting for a second player;
+ * - Watch: other people's games from the last two weeks;
+ * - your records, in short.
+ *
+ * Online games refresh every few seconds. On a desktop the lists sit in two columns.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Alert, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, buttonVariants, cn } from '@webecke/ui';
-import { Bot, Eye, Globe, LoaderCircle, LogIn, Swords, Trophy, Users } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Alert, Button, ButtonLink, buttonVariants } from '@webecke/ui';
+import { ChevronRight, LoaderCircle, LogIn, Plus, Trophy } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { LEVELS } from '../../../shared/tack/ai';
-import type { Lobby, LobbyGame, Records, SidePick } from '../../../shared/tack/online';
-import { VARIANTS } from '../../../shared/tack/rules';
-import { Link, navigate } from '../../router';
-import { ago, usePoll } from '../chess/hooks';
-import { getLobby, getRecords, sendResults, startGame } from './api';
-import { MarkIcon } from './Board';
-import { HowToPlay, LEVEL_NAMES, Picker, TackPage, VARIANT_NAMES, tallyText } from './parts';
-import { loadPrefs, savePrefs, type Prefs } from './storage';
+import { emptyTally, type Lobby, type Records, type Tally } from '../../../shared/tack/online';
+import { VARIANTS, replay } from '../../../shared/tack/rules';
+import { Link } from '../../router';
+import { usePoll } from '../chess/hooks';
+import { getLobby, getRecords, sendResults } from './api';
+import { ChalkMark } from './chalk';
+import { COMPUTERS, ComputerFace } from './computers';
+import { GameList, LocalRow, OnlineRow } from './lists';
+import { ChalkHeading, HowToPlay, TackPage, TallyLine } from './parts';
+import { listLocal } from './storage';
+
+const add = (a: Tally, b: Tally): Tally => ({ wins: a.wins + b.wins, losses: a.losses + b.losses, draws: a.draws + b.draws });
 
 export function TackHome() {
-  const { user, loading: userLoading, login } = useUser();
-  const [prefs, setPrefsState] = useState<Prefs>(loadPrefs);
-  const setPrefs = (p: Partial<Prefs>) => {
-    const next = { ...prefs, ...p };
-    setPrefsState(next);
-    savePrefs(next);
-  };
+  const { user, loading } = useUser();
   const [lobby, setLobby] = useState<Lobby | null>(null);
   const [lobbyError, setLobbyError] = useState<string | null>(null);
   const [records, setRecords] = useState<Records | null>(null);
-  const [starting, setStarting] = useState(false);
-  const [startError, setStartError] = useState<string | null>(null);
+  const local = useMemo(() => listLocal((v, moves) => !!replay(v, moves)?.result), []);
 
   usePoll(
     () =>
@@ -40,10 +43,10 @@ export function TackHome() {
         })
         .catch((e: Error) => setLobbyError(e.message)),
     5000,
-    !userLoading,
+    !loading,
   );
 
-  // Signed in: send any games against the computer played signed out, then show the record.
+  // Signed in: send any games against the computer played signed out, then show the records.
   useEffect(() => {
     if (!user) return;
     let live = true;
@@ -56,194 +59,143 @@ export function TackHome() {
     };
   }, [user]);
 
-  async function start() {
-    setStarting(true);
-    setStartError(null);
-    try {
-      navigate(`/tack/g/${await startGame(prefs.variant, prefs.side)}`);
-    } catch (e) {
-      setStartError((e as Error).message);
-      setStarting(false);
-    }
+  // Your unfinished online games: your move first, then waiting for someone to join, then their move.
+  const mine = (lobby?.mine ?? []).filter((g) => g.status === 'active' || g.status === 'waiting').sort((a, b) => rank(a) - rank(b));
+  function rank(g: Lobby['mine'][number]): number {
+    if (g.status === 'active') return g.turn === g.you ? 0 : 2;
+    return 1;
   }
-
-  const record = records?.computer[prefs.variant][prefs.level];
+  const yourMove = mine.filter((g) => g.status === 'active' && g.turn === g.you);
+  const otherMine = mine.filter((g) => !yourMove.includes(g));
 
   return (
-    <TackPage
-      title="Tack"
-      back="/"
-      backLabel="All games"
-      action={
-        user && (
-          <Link href="/tack/records" className={buttonVariants({ variant: 'ghost' })}>
-            <Trophy /> Records
-          </Link>
-        )
-      }
-    >
-      <div className="flex w-full max-w-sm flex-col gap-4 sm:max-w-[30rem]">
-        <Picker
-          label="Which game"
-          value={prefs.variant}
-          onChange={(variant) => setPrefs({ variant })}
-          options={VARIANTS.map((v) => ({ value: v, label: VARIANT_NAMES[v] }))}
-        />
-        <p className="text-muted-foreground -mt-1 text-center text-sm">
-          {prefs.variant === 'classic' ? 'Tic-tac-toe: three in a row wins.' : 'Nine boards in one. Where you play sends the other player.'}
-        </p>
+    <TackPage wide title="Tack" back="/" backLabel="All games">
+      <div className="grid w-full grid-cols-1 gap-8 lg:grid-cols-2 lg:gap-12">
+        <div className="flex flex-col gap-6">
+          <Hero />
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Bot className="size-5" /> Play the computer
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            <Picker label="How hard" value={prefs.level} onChange={(level) => setPrefs({ level })} options={LEVELS.map((l) => ({ value: l, label: LEVEL_NAMES[l] }))} />
-            <Button size="lg" onClick={() => navigate(`/tack/play/${prefs.variant}/${prefs.level}`)}>
-              Play {LEVEL_NAMES[prefs.level].toLowerCase()}
-            </Button>
-            <p className="text-muted-foreground text-center text-sm">
-              {user ? (record ? `Your record: ${tallyText(record)}` : 'Loading your record…') : 'Sign in to keep your record. Games you play now count when you do.'}
-            </p>
-          </CardContent>
-        </Card>
+          <section className="flex flex-col gap-2">
+            <ChalkHeading>Continue</ChalkHeading>
+            <GameList empty="No games going. Start one above.">
+              {[
+                ...yourMove.map((g) => <OnlineRow key={g.id} game={g} kind="mine" />),
+                ...local.map((s) => <LocalRow key={`${s.variant}:${s.opponent}`} saved={s} />),
+                ...otherMine.map((g) => <OnlineRow key={g.id} game={g} kind="mine" />),
+              ]}
+            </GameList>
+            {!lobby && !lobbyError && user && <Loading text="Loading your online games…" />}
+          </section>
+        </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Users className="size-5" /> Two players, one phone
-            </CardTitle>
-            <CardDescription>Take turns on this phone.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button size="lg" variant="outline" className="w-full" onClick={() => navigate(`/tack/play/${prefs.variant}/friend`)}>
-              Play a friend
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Globe className="size-5" /> Play online
-            </CardTitle>
-            <CardDescription>Start a game and share the link, or join one below. Anyone with the link can watch.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            {user ? (
-              <>
-                <Picker
-                  label="Play as"
-                  value={prefs.side}
-                  onChange={(side: SidePick) => setPrefs({ side })}
-                  options={[
-                    { value: 'X', label: <><MarkIcon mark="X" className="size-5" /> First</> },
-                    { value: 'random', label: 'Random' },
-                    { value: 'O', label: <><MarkIcon mark="O" className="size-5" /> Second</> },
-                  ]}
-                />
-                <Button size="lg" onClick={start} disabled={starting}>
-                  {starting ? <LoaderCircle className="animate-spin" /> : <Swords />} Start {prefs.variant === 'ultimate' ? 'an ultimate' : 'a classic'} game
-                </Button>
-                {startError && <Alert variant="destructive">{startError}</Alert>}
-              </>
+        <div className="flex flex-col gap-6">
+          <section className="flex flex-col gap-2">
+            <ChalkHeading>Join a game</ChalkHeading>
+            {lobbyError && !lobby ? (
+              <Alert variant="destructive">{lobbyError}</Alert>
+            ) : !lobby ? (
+              <Loading text="Looking for games…" />
             ) : (
-              <Button size="lg" onClick={() => login()} disabled={userLoading}>
-                <LogIn /> Sign in to play online
-              </Button>
+              <GameList empty="Nobody’s waiting for a game right now. Start one and send someone the link.">
+                {lobby.waiting.map((g) => (
+                  <OnlineRow key={g.id} game={g} kind="join" />
+                ))}
+              </GameList>
             )}
-          </CardContent>
-        </Card>
+          </section>
 
-        <LobbyList lobby={lobby} error={lobbyError} />
+          {lobby && lobby.live.length > 0 && (
+            <section className="flex flex-col gap-2">
+              <ChalkHeading>Watch</ChalkHeading>
+              <GameList>
+                {lobby.live.map((g) => (
+                  <OnlineRow key={g.id} game={g} kind="watch" />
+                ))}
+              </GameList>
+            </section>
+          )}
 
-        <HowToPlay variant={prefs.variant} />
+          <RecordsCard signedIn={!!user} loading={loading} records={records} />
+          <HowToPlay variant="ultimate" />
+        </div>
       </div>
     </TackPage>
   );
 }
 
-function LobbyList({ lobby, error }: { lobby: Lobby | null; error: string | null }) {
-  if (error && !lobby) return <Alert variant="destructive">{error}</Alert>;
-  if (!lobby)
-    return (
-      <p className="text-muted-foreground flex items-center justify-center gap-2 py-6">
-        <LoaderCircle className="size-5 animate-spin" /> Loading games…
-      </p>
-    );
+function Loading({ text }: { text: string }) {
   return (
-    <>
-      {lobby.mine.length > 0 && (
-        <Section title="Your games">
-          {lobby.mine.map((g) => (
-            <GameRow key={g.id} game={g}>
-              <Badge variant={g.status === 'active' && g.turn === g.you ? 'highlight' : 'secondary'}>{mineLabel(g)}</Badge>
-            </GameRow>
-          ))}
-        </Section>
-      )}
-      <Section title="Waiting for someone to join">
-        {lobby.waiting.length === 0 ? (
-          <p className="text-muted-foreground py-1">No open games right now. Start one above!</p>
-        ) : (
-          lobby.waiting.map((g) => (
-            <GameRow key={g.id} game={g}>
-              <Badge>Join</Badge>
-            </GameRow>
-          ))
-        )}
-      </Section>
-      {lobby.live.length > 0 && (
-        <Section title="Being played now">
-          {lobby.live.map((g) => (
-            <GameRow key={g.id} game={g}>
-              <Eye className="text-muted-foreground size-5" aria-label="Watch" />
-            </GameRow>
-          ))}
-        </Section>
-      )}
-    </>
+    <p className="text-muted-foreground flex items-center gap-2 py-1">
+      <LoaderCircle className="size-4 animate-spin" /> {text}
+    </p>
   );
 }
 
-function mineLabel(g: LobbyGame): string {
-  if (g.status === 'waiting') return 'Waiting';
-  if (g.status === 'finished') return 'Round over';
-  return g.turn === g.you ? 'Your move' : 'Their move';
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
+/** The big start: a doodle of the game, and New game. */
+function Hero() {
   return (
-    <section className="flex flex-col gap-2">
-      <h2 className="text-lg font-bold">{title}</h2>
-      <ul className="flex flex-col gap-2">{children}</ul>
-    </section>
-  );
-}
-
-/** A game as a whole-row link: who's playing, which board, how far along. */
-function GameRow({ game, children }: { game: LobbyGame; children: ReactNode }) {
-  const x = game.players.X?.name;
-  const o = game.players.O?.name;
-  const title = game.status === 'waiting' ? `${x ?? o} wants a game` : `${x ?? '?'} vs ${o ?? '?'}`;
-  const detail =
-    game.status === 'waiting'
-      ? `${VARIANT_NAMES[game.variant]} · plays ${x ? 'first' : 'second'} · ${ago(game.createdAt)}`
-      : `${VARIANT_NAMES[game.variant]} · ${game.round > 1 ? `round ${game.round} · ` : ''}${game.moves} moves · ${ago(game.updatedAt)}`;
-  return (
-    <li>
-      <Link
-        href={`/tack/g/${game.id}`}
-        className={cn('bg-card shadow-card flex min-h-14 items-center gap-3 rounded-lg border p-3', 'active:bg-muted focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none')}
-      >
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">{title}</p>
-          <p className="text-muted-foreground text-sm">{detail}</p>
+    <div className="chalk-card flex flex-col gap-4 p-5">
+      <div className="flex items-center gap-4">
+        <div className="relative grid size-20 shrink-0 grid-cols-3 grid-rows-3 gap-1" aria-hidden>
+          {(['X', null, 'O', null, 'X', null, 'O', null, 'X'] as const).map((m, i) => (
+            <span key={i} className="border-foreground/25 flex items-center justify-center rounded-sm border">
+              {m && <ChalkMark mark={m} className="size-full" />}
+            </span>
+          ))}
         </div>
-        {children}
-      </Link>
-    </li>
+        <div className="min-w-0">
+          <p className="chalk-text font-heading text-2xl leading-tight font-bold">Tic-tac-toe, and then some</p>
+          <p className="text-muted-foreground">Classic or ultimate. Play the computer, a friend here, or anyone online.</p>
+        </div>
+      </div>
+      <ButtonLink href="/tack/new" size="lg" className="text-lg">
+        <Plus /> New game
+      </ButtonLink>
+    </div>
+  );
+}
+
+function RecordsCard({ signedIn, loading, records }: { signedIn: boolean; loading: boolean; records: Records | null }) {
+  const { login } = useUser();
+  if (loading) return null;
+  if (!signedIn)
+    return (
+      <section className="chalk-card flex flex-col items-start gap-3 p-4">
+        <ChalkHeading>Your records</ChalkHeading>
+        <p className="text-muted-foreground">Sign in to keep your wins and losses, online and against each computer. Games you play now count when you do.</p>
+        <Button variant="outline" className="bg-transparent" onClick={() => login()}>
+          <LogIn /> Sign in
+        </Button>
+      </section>
+    );
+  const online = records ? VARIANTS.reduce((t, v) => add(t, records.online[v]), emptyTally()) : null;
+  return (
+    <section className="chalk-card flex flex-col gap-3 p-4">
+      <div className="flex items-center justify-between gap-2">
+        <ChalkHeading>Your records</ChalkHeading>
+        <Link href="/tack/records" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+          <Trophy /> All records <ChevronRight className="size-4" />
+        </Link>
+      </div>
+      {!records ? (
+        <Loading text="Loading…" />
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {LEVELS.map((l) => (
+            <li key={l} className="flex items-center gap-3">
+              <ComputerFace level={l} className="size-8" />
+              <span className="min-w-0 flex-1 truncate">{COMPUTERS[l].name}</span>
+              <TallyLine tally={VARIANTS.reduce((t, v) => add(t, records.computer[v][l]), emptyTally())} />
+            </li>
+          ))}
+          <li className="flex items-center gap-3">
+            <span className="flex size-8 items-center justify-center">
+              <ChalkMark mark="X" className="size-6" />
+            </span>
+            <span className="min-w-0 flex-1 truncate">Online</span>
+            <TallyLine tally={online!} />
+          </li>
+        </ul>
+      )}
+    </section>
   );
 }

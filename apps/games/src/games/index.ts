@@ -76,5 +76,11 @@ export const GAMES: Game[] = [
     Icon: ChessIcon,
     theme: { name: 'club', color: '#1c1a17' },
   },
-  { slug: 'tack', name: 'Tack', tagline: 'Tic-tac-toe and ultimate tic-tac-toe: play the computer, a friend, or anyone online.', Icon: TackIcon },
+  {
+    slug: 'tack',
+    name: 'Tack',
+    tagline: 'Tic-tac-toe and ultimate tic-tac-toe: play the computer, a friend, or anyone online.',
+    Icon: TackIcon,
+    theme: { name: 'chalkboard', color: '#5e4029' },
+  },
 ];

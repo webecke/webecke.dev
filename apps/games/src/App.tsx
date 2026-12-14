@@ -7,8 +7,8 @@
  *         /waddles/leaderbird…   Waddles' leader birds, its leaderboards (see LeaderboardPage.tsx)
  *         /birdle  Birdle's page;  /birdle/today  today's word;  /birdle/practice  practice words;
  *         /birdle/leaderbird(/wins)  Birdle's leader birds
- *         /tack  Tack (tic-tac-toe, classic and ultimate);  /tack/play/<board>/<who>  a game on this phone;
- *         /tack/g/<id>  an online game;  /tack/records  your Tack records
+ *         /tack  Tack (tic-tac-toe, classic and ultimate);  /tack/new…  starting a game, step by step;
+ *         /tack/play/<board>/<who>  a game on this phone;  /tack/g/<id>  an online game;  /tack/records  your Tack records
  *         /chess  Chess's lobby;  /chess/g/<id>  a chess game
  *         /dash, /parry, /slinger  the arcade games: Dungeon Dash, Parry, Spell Slinger;
  *         /<game>/leaderbird(/best)  their leader birds, today and all time
@@ -41,6 +41,7 @@ const ChessGame = lazy(() => import('./games/chess/ChessPages').then((m) => ({ d
 const TackHome = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.TackHome })));
 const TackLocal = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.LocalPlay })));
 const TackOnline = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.OnlinePlay })));
+const TackNew = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.NewGame })));
 const TackRecords = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.TackRecords })));
 const DashPlay = lazy(() => import('./games/dash/DashPlay').then((m) => ({ default: m.DashPlay })));
 const ParryPlay = lazy(() => import('./games/parry/ParryPlay').then((m) => ({ default: m.ParryPlay })));
@@ -52,7 +53,8 @@ export function App() {
   useTheme(path);
   return (
     <div className="flex min-h-svh flex-col">
-      <Header appName={appJson.name} wide={path === '/'} />
+      {/* The games list and Tack's pages use a desktop's room, so the header lines up with them. */}
+      <Header appName={appJson.name} wide={path === '/' || path === '/tack' || path.startsWith('/tack/')} />
       <Page path={path} />
     </div>
   );
@@ -102,6 +104,13 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <TackRecords />
+      </Loading>
+    );
+  const tackNew = path.match(/^\/tack\/new(?:\/(classic|ultimate)(?:\/(computer|online))?)?$/);
+  if (tackNew)
+    return (
+      <Loading>
+        <TackNew key={path} variant={tackNew[1] as 'classic' | 'ultimate' | undefined} step={tackNew[2] as 'computer' | 'online' | undefined} />
       </Loading>
     );
   const tackLocal = path.match(/^\/tack\/play\/(classic|ultimate)\/(friend|easy|medium|hard)$/);

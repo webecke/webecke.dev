@@ -105,7 +105,7 @@ export interface Lobby {
   mine: LobbyGame[];
   /** Games waiting for someone to join. */
   waiting: LobbyGame[];
-  /** Games being played now, to watch. */
+  /** Other people's games being played, to watch, most recently moved first. */
   live: LobbyGame[];
 }
 
@@ -136,6 +136,8 @@ export interface ComputerResult {
   /** The mark the person played. */
   mark: Mark;
   moves: number[];
+  /** The person gave up before the end: a loss, whatever the board says. */
+  forfeit?: boolean;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -143,9 +145,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** The result the page sent, or null if it isn't one (whether the moves add up is checked separately). */
 export function parseComputerResult(body: unknown): ComputerResult | null {
   if (!body || typeof body !== 'object') return null;
-  const { id, variant, level, mark, moves } = body as Record<string, unknown>;
+  const { id, variant, level, mark, moves, forfeit } = body as Record<string, unknown>;
   if (typeof id !== 'string' || !UUID.test(id)) return null;
   if (!isVariant(variant) || !isLevel(level) || (mark !== 'X' && mark !== 'O')) return null;
   if (!Array.isArray(moves) || moves.length > 81 || !moves.every((m) => Number.isInteger(m))) return null;
-  return { id, variant, level, mark, moves: moves as number[] };
+  if (forfeit !== undefined && typeof forfeit !== 'boolean') return null;
+  return { id, variant, level, mark, moves: moves as number[], ...(forfeit && { forfeit: true }) };
 }

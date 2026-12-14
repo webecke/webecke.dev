@@ -374,6 +374,10 @@ describe('the Tack API', () => {
     await t.hostFor(id).message(s, JSON.stringify({ t: 'join' }));
     expect(((await t.call('GET', '/api/tack/games', kim)).body as unknown as Lobby).live).toEqual([expect.objectContaining({ id, turn: 'X', status: 'active' })]);
     expect(((await t.call('GET', '/api/tack/games', alex)).body as unknown as Lobby).mine).toEqual([expect.objectContaining({ id, you: 'O' })]);
+    // A game nobody has moved in for days still shows, to watch…
+    t.raw.prepare('update tack_games set updated_at = ?').run(new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString());
+    expect(((await t.call('GET', '/api/tack/games', kim)).body as unknown as Lobby).live).toHaveLength(1);
+    // …but not one from long ago.
     t.raw.prepare("update tack_games set updated_at = '2020-01-01T00:00:00.000Z', created_at = '2020-01-01T00:00:00.000Z'").run();
     const old = (await t.call('GET', '/api/tack/games', alex)).body as unknown as Lobby;
     expect([...old.mine, ...old.waiting, ...old.live]).toEqual([]);
@@ -414,15 +418,22 @@ describe('the Tack API', () => {
     expect((await t.call('POST', '/api/tack/computer', sam, { ...game, moves: [0, 3] })).body).toEqual({ error: 'That game isn’t over.' });
     expect((await t.call('POST', '/api/tack/computer', sam, game)).body).toEqual({ outcome: 'loss' });
     expect((await t.call('POST', '/api/tack/computer', sam, game)).body).toEqual({ outcome: 'loss' });
+    // Forfeiting: only a game that's still on, and it's a loss.
+    expect((await t.call('POST', '/api/tack/computer', sam, { ...game, forfeit: true })).body).toEqual({ error: 'That game was already over.' });
+    expect((await t.call('POST', '/api/tack/computer', sam, { ...game, forfeit: 'yes' })).status).toBe(400);
+    const gaveUp = { ...game, id: '6f1c2a4e-1b2c-4d3e-8f9a-0b1c2d3e4f5d', variant: 'ultimate', level: 'medium', moves: [40, 36], forfeit: true };
+    expect((await t.call('POST', '/api/tack/computer', sam, gaveUp)).body).toEqual({ outcome: 'loss' });
+    expect((await t.call('POST', '/api/tack/computer', sam, { ...gaveUp, id: '6f1c2a4e-1b2c-4d3e-8f9a-0b1c2d3e4f5e', moves: [40, 40] })).status).toBe(400);
     await t.call('POST', '/api/tack/computer', sam, { ...game, id: '6f1c2a4e-1b2c-4d3e-8f9a-0b1c2d3e4f5b', mark: 'X' });
     await t.call('POST', '/api/tack/computer', sam, { ...game, id: '6f1c2a4e-1b2c-4d3e-8f9a-0b1c2d3e4f5c', level: 'easy', mark: 'X' });
-    expect(t.raw.prepare("select count(*) as n from tack_records where kind = 'computer'").get()).toEqual({ n: 3 });
+    expect(t.raw.prepare("select count(*) as n from tack_records where kind = 'computer'").get()).toEqual({ n: 4 });
 
     expect((await t.call('GET', '/api/tack/records', null)).status).toBe(401);
     const records = (await t.call('GET', '/api/tack/records', sam)).body as unknown as Records;
     expect(records.computer.classic.hard).toEqual({ wins: 1, losses: 1, draws: 0 });
     expect(records.computer.classic.easy).toEqual({ wins: 1, losses: 0, draws: 0 });
     expect(records.computer.ultimate.hard).toEqual({ wins: 0, losses: 0, draws: 0 });
+    expect(records.computer.ultimate.medium).toEqual({ wins: 0, losses: 1, draws: 0 });
     expect(records.online.classic).toEqual({ wins: 0, losses: 0, draws: 0 });
     expect(((await t.call('GET', '/api/tack/records', alex)).body as unknown as Records).computer.classic.hard).toEqual({ wins: 0, losses: 0, draws: 0 });
   });
