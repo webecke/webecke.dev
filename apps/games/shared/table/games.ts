@@ -4,11 +4,13 @@
  * or with friends on one phone. Adding one: write its rules (shared/table/rules.ts) and
  * list them here.
  */
+import { orbit } from '../orbit';
 import { runeDuel } from '../runes';
 import type { AnyRules } from './rules';
 
 export const TABLE_GAMES = {
   runes: runeDuel,
+  orbit,
 } as const satisfies Record<string, AnyRules>;
 
 export type TableGameId = keyof typeof TABLE_GAMES;
