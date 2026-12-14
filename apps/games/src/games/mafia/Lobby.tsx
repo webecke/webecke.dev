@@ -253,7 +253,7 @@ function Field({ label, htmlFor, children }: { label: string; htmlFor?: string; 
 const Hint = ({ children }: { children: React.ReactNode }) => <p className="text-muted-foreground text-sm">{children}</p>;
 
 /** What everyone but the host sees: the roles in play and the rules. */
-function SetupSummary({ g }: { g: GameView }) {
+export function SetupSummary({ g }: { g: GameView }) {
   const s = g.settings;
   const villagers = Math.max(0, g.players.length - specialCount(s.roles));
   const inPlay = SPECIAL_ROLES.filter((r) => s.roles[r] > 0);
