@@ -9,6 +9,7 @@ import { DashIcon } from './dash/Sprites';
 import { ParryIcon } from './parry/ParryIcon';
 import { SlingerIcon } from './slinger/SlingerIcon';
 import { TackIcon } from './tack/TackIcon';
+import { TilesIcon } from './tiles/TilesIcon';
 import { WaddleIcon } from './waddle/WaddleIcon';
 
 export interface Game {
@@ -68,6 +69,13 @@ export const GAMES: Game[] = [
     tagline: 'Draw runes to blast the creatures marching at you, wave after wave.',
     Icon: SlingerIcon,
     theme: { name: 'arcane', color: '#5b2a86' },
+  },
+  {
+    slug: 'tiles',
+    name: 'Tiles',
+    tagline: 'Tap the dark piano keys as they scroll down. They keep getting faster.',
+    Icon: TilesIcon,
+    theme: { name: 'recital', color: '#1d1a2b' },
   },
   {
     slug: 'chess',

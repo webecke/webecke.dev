@@ -113,7 +113,7 @@ function BoardList({ game, board, refresh = 0, limit }: { game: ArcadeGame; boar
   return (
     <ol className="flex flex-col gap-2">
       {rows.map((row, i) => (
-        <Row key={row.userId} game={game} row={row} name={people[row.userId]?.name ?? 'Someone'} picture={people[row.userId]?.picture} me={row.userId === data.me?.userId} gap={i === top.length && i > 0} />
+        <Row key={row.userId} game={game} row={row} name={people[row.userId]?.name ?? 'Someone'} picture={people[row.userId]?.picture} me={row.userId === data.me?.userId} gap={i === top.length && i > 0} compact={limit !== undefined} />
       ))}
     </ol>
   );
@@ -121,12 +121,13 @@ function BoardList({ game, board, refresh = 0, limit }: { game: ArcadeGame; boar
 
 const MEDAL = ['bg-[#f5c542] text-[#3d2e00]', 'bg-[#cfd8e3] text-[#1f2a37]', 'bg-[#e3a272] text-[#3b1d06]'];
 
-function Row({ game, row, name, picture, me, gap }: { game: ArcadeGame; row: ArcadeEntry; name: string; picture?: string | null; me: boolean; gap: boolean }) {
+/** `compact`: beside a game on a wide screen, where the column is narrow, the picture makes way for the name. */
+function Row({ game, row, name, picture, me, gap, compact }: { game: ArcadeGame; row: ArcadeEntry; name: string; picture?: string | null; me: boolean; gap: boolean; compact: boolean }) {
   return (
     <li className={cn(gap && 'mt-3 border-t border-dashed pt-3')}>
       <div className={cn('shadow-card flex items-center gap-3 rounded-xl border px-3 py-2', me ? 'bg-highlight text-highlight-foreground border-transparent' : 'bg-card')}>
         <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-bold tabular-nums', MEDAL[row.rank - 1] ?? 'bg-muted')}>{row.rank}</span>
-        <Avatar name={name} src={picture} className="size-9" />
+        <Avatar name={name} src={picture} className={cn('size-9', compact && 'md:hidden')} />
         <span className="min-w-0 flex-1 truncate font-medium">
           {name}
           {me && <span className="font-normal opacity-70"> (you)</span>}

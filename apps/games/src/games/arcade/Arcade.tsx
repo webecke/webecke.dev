@@ -34,7 +34,7 @@ export function ArcadePage({ game, best, status, stage, howTo, refresh }: { game
           <Trophy className="size-5 text-[#f59e0b]" />
         </Link>
       </div>
-      <div className="flex flex-col gap-6 md:grid md:grid-cols-[minmax(0,25rem)_minmax(0,1fr)] md:items-start">
+      <div className="flex flex-col gap-6 md:grid md:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] md:items-start">
         <div className="flex flex-col gap-2">
           {status}
           {stage}
