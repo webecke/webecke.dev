@@ -14,6 +14,7 @@ import { Button, ButtonLink, cn } from '@webecke/ui';
 import { Bot, Pause, Play, RotateCcw, Trophy, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { ARENA, CLOVER_R, COUNTDOWN, RING_START, TO_WIN, botHolds, newMatch, radiusOf, step, type SumoEvent, type SumoLevel, type SumoState } from '../../../shared/sumo';
+import { FullScreenButton, useFullScreenPlay } from '../../components/PlayFrame';
 import { Panel, TablePage } from '../../table/parts';
 import { SumoIcon } from './SumoIcon';
 
@@ -91,6 +92,8 @@ export function SumoPlay({ opponent }: { opponent: 'friend' | SumoLevel }) {
   const [paused, setPaused] = useState(false);
   const [, setTick] = useState(0);
   const vsBot = opponent !== 'friend';
+  // On a phone it fills the screen from the start (the header just takes room); the button by Pause switches.
+  const play = useFullScreenPlay({ touchDefault: true });
   const names = useMemo(() => (vsBot ? ['You', LEVELS[opponent]] : ['Red', 'Blue']), [vsBot, opponent]);
 
   const restart = useCallback(() => {
@@ -184,7 +187,10 @@ export function SumoPlay({ opponent }: { opponent: 'friend' | SumoLevel }) {
   return (
     <div
       ref={area}
-      className="relative flex flex-1 touch-none flex-col items-center justify-between gap-2 overflow-hidden px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] select-none"
+      className={cn(
+        'relative flex flex-1 touch-none flex-col items-center justify-between gap-2 overflow-hidden overscroll-none px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] select-none [-webkit-touch-callout:none]',
+        play.on && 'bg-background fixed inset-0 z-40 pt-[max(0.75rem,env(safe-area-inset-top))]',
+      )}
       onPointerDown={onDown}
       onPointerUp={onUp}
       onPointerCancel={onUp}
@@ -192,7 +198,7 @@ export function SumoPlay({ opponent }: { opponent: 'friend' | SumoLevel }) {
     >
       <Pad who={1} name={names[1]!} score={s.scores[1]} flipped={!vsBot} bot={vsBot} holding={!vsBot && held.current[1]} hint="Hold this half (or L) to wind up" />
       <div className="relative flex w-full flex-1 items-center justify-center">
-        <canvas ref={canvas} className="aspect-square max-h-full w-full max-w-[min(100%,calc(100svh-15rem))] rounded-full" aria-label="The ring" role="img" />
+        <canvas ref={canvas} className={cn('aspect-square max-h-full w-full rounded-full', play.on ? 'max-w-[min(100%,calc(100svh-11rem))]' : 'max-w-[min(100%,calc(100svh-15rem))]')} aria-label="The ring" role="img" />
         {s.phase === 'over' && (
           <div className="absolute inset-0 flex items-center justify-center">
             <div className="bg-card/95 shadow-card pop flex flex-col items-center gap-3 rounded-2xl border p-5 text-center backdrop-blur">
@@ -219,9 +225,12 @@ export function SumoPlay({ opponent }: { opponent: 'friend' | SumoLevel }) {
             </Button>
           </div>
         )}
-        <Button variant="outline" size="icon" className="absolute top-1/2 right-0 -translate-y-1/2" onClick={() => setPaused((p) => !p)} aria-label={paused ? 'Carry on' : 'Pause'}>
-          {paused ? <Play /> : <Pause />}
-        </Button>
+        <div className="absolute top-1/2 right-0 flex -translate-y-1/2 flex-col gap-2">
+          <Button variant="outline" size="icon" onClick={() => setPaused((p) => !p)} aria-label={paused ? 'Carry on' : 'Pause'}>
+            {paused ? <Play /> : <Pause />}
+          </Button>
+          <FullScreenButton play={play} variant="outline" />
+        </div>
       </div>
       <Pad who={0} name={names[0]!} score={s.scores[0]} holding={held.current[0]} hint={vsBot ? 'Hold anywhere (or Space) to wind up' : 'Hold this half (or A) to wind up'} />
     </div>

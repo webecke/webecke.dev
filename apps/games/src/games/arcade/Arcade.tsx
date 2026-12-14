@@ -8,11 +8,17 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { ARCADE_NAMES, reachedLabel, type ArcadeGame, type Boon } from '../../../shared/arcade';
 import { Link } from '../../router';
 import { clock, today } from '../../../shared/boards';
+import { FullScreenButton, PlayFrame, useFullScreenPlay, useQuietFocus } from '../../components/PlayFrame';
 import { TodayLeaderboard } from './Leaderboard';
 import { loadBest, queueRun, saveIfBest, type Best } from './storage';
 
-/** The page: the game on the left (on top on phones), how to play and the leaderboard beside it. */
+/**
+ * The page: the game on the left (on top on phones), how to play and the leaderboard beside
+ * it. The button by the title plays full screen: the score, the game and its controls fill
+ * the screen and nothing scrolls (src/components/PlayFrame.tsx).
+ */
 export function ArcadePage({ game, best, status, stage, howTo, refresh }: { game: ArcadeGame; best: Best | null; status?: ReactNode; stage: ReactNode; howTo: ReactNode; refresh: number }) {
+  const play = useFullScreenPlay();
   return (
     <Container className="flex flex-1 flex-col gap-4 py-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-6">
       <div className="flex items-center gap-2">
@@ -25,6 +31,7 @@ export function ArcadePage({ game, best, status, stage, howTo, refresh }: { game
             Best <span className="text-foreground font-semibold tabular-nums">{best.score.toLocaleString()}</span>
           </span>
         )}
+        <FullScreenButton play={play} className="shrink-0" />
         <Link
           href={`/${game}/leaderbird`}
           aria-label="Leader birds"
@@ -34,10 +41,24 @@ export function ArcadePage({ game, best, status, stage, howTo, refresh }: { game
         </Link>
       </div>
       <div className="flex flex-col gap-6 md:grid md:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] md:items-start">
-        <div className="flex flex-col gap-2">
+        <PlayFrame
+          play={play}
+          bar={
+            <>
+              <FullScreenButton play={play} className="-ml-2 shrink-0" />
+              <span className="min-w-0 flex-1 truncate font-bold">{ARCADE_NAMES[game]}</span>
+              {best && (
+                <span className="text-muted-foreground shrink-0 text-sm">
+                  Best <span className="text-foreground font-semibold tabular-nums">{best.score.toLocaleString()}</span>
+                </span>
+              )}
+            </>
+          }
+          className={play.on ? '[&>*]:mx-auto [&>*]:w-full [&>*]:max-w-xl' : undefined}
+        >
           {status}
           {stage}
-        </div>
+        </PlayFrame>
         <div className="flex flex-col gap-6">
           <section className="flex flex-col gap-2" aria-label="How to play">
             <h3 className="text-lg font-bold">How to play</h3>
@@ -78,8 +99,8 @@ export function Hearts({ hearts, max }: { hearts: number; max: number }) {
 
 /** Over the game: pick one of three boons. 1, 2 or 3 on a keyboard picks too. */
 export function BoonPick({ title, boons, onPick }: { title: string; boons: Boon[]; onPick: (id: string) => void }) {
-  const first = useRef<HTMLButtonElement>(null);
-  useEffect(() => first.current?.focus(), [boons]);
+  // Focused for the keyboard, without scrolling the page to it.
+  const first = useQuietFocus<HTMLButtonElement>(0, [boons]);
   useKeys((e) => {
     const n = Number(e.key);
     if (n >= 1 && n <= boons.length) {
@@ -115,12 +136,9 @@ export function BoonPick({ title, boons, onPick }: { title: string; boons: Boon[
 
 /** Over the game, when a run ends: the score, your best, and Play again (Enter). */
 export function RunOver({ game, run, newBest, onAgain }: { game: ArcadeGame; run: FinishedRun; newBest: boolean; onAgain: () => void }) {
-  const again = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    // A moment's pause, so a tap or key meant for the game doesn't start the next run.
-    const t = setTimeout(() => again.current?.focus(), 400);
-    return () => clearTimeout(t);
-  }, []);
+  // A moment's pause, so a tap or key meant for the game doesn't start the next run; and
+  // no scrolling the page to it.
+  const again = useQuietFocus<HTMLButtonElement>(400);
   const best = loadBest(game);
   return (
     <Overlay>
@@ -138,6 +156,16 @@ export function RunOver({ game, run, newBest, onAgain }: { game: ArcadeGame; run
         <RotateCcw /> Play again
       </Button>
     </Overlay>
+  );
+}
+
+/** A big button over the game (Start, Carry on), focused for the keyboard without scrolling the page to it. */
+export function OverlayButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  const ref = useQuietFocus<HTMLButtonElement>();
+  return (
+    <Button ref={ref} size="lg" onClick={onClick}>
+      {children}
+    </Button>
   );
 }
 

@@ -13,8 +13,13 @@ export function useTvScreen() {
       delete root.dataset.tv;
     };
   }, []);
+  useWakeLock(true);
+}
+
+/** Keeps the screen awake while `on` (and the page is showing). */
+export function useWakeLock(on: boolean) {
   useEffect(() => {
-    if (!('wakeLock' in navigator)) return;
+    if (!on || !('wakeLock' in navigator)) return;
     let lock: WakeLockSentinel | null = null;
     let stopped = false;
     const grab = () => {
@@ -35,7 +40,7 @@ export function useTvScreen() {
       document.removeEventListener('visibilitychange', grab);
       void lock?.release();
     };
-  }, []);
+  }, [on]);
 }
 
 export function useFullscreen() {
