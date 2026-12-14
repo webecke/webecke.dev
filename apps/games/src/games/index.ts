@@ -36,9 +36,9 @@ export interface Game {
   tagline: string;
   Icon: ComponentType<{ className?: string }>;
   /**
-   * How many can play at once, and whether computer players can join in (as opponents,
-   * crewmates or practice). `min` is 1 when one person can play a game against or with
-   * the computer (a party game's practice doesn't count). The front page shows it on the
+   * How many can play at once, and whether computer players can join a real game (as
+   * opponents or crewmates; practice against them doesn't count). `min` is 1 when one
+   * person can play against or with the computer. The front page shows it on the
    * game's card, and lists each type's games by `max` (src/games/players.ts).
    */
   players: Players;
@@ -138,7 +138,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Mafia',
     tagline: 'The party game of lies: find the killers before they find you. 4 to 20 players, each on their phone.',
     Icon: MafiaIcon,
-    players: { min: 4, max: 20, computer: true },
+    players: { min: 4, max: 20 },
     theme: { name: 'noir', color: '#3f0a14' },
   },
   undertow: {
@@ -146,7 +146,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Undertow',
     tagline: 'Divers fix a deep-sea station. Some of them aren’t divers. 4 to 12 players, each on their phone.',
     Icon: UndertowIcon,
-    players: { min: 4, max: 12, computer: true },
+    players: { min: 4, max: 12 },
     theme: { name: 'abyss', color: '#06263d' },
   },
   tack: {

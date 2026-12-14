@@ -8,7 +8,7 @@ import { GAME_TYPES, GAME_TYPE_OF, type GameId, type GameType } from '../../shar
 export interface Players {
   min: number;
   max: number;
-  /** Computer players can join in: as opponents, crewmates or for practice. */
+  /** Computer players can join a real game, as opponents or crewmates (practice doesn't count). */
   computer?: boolean;
 }
 
