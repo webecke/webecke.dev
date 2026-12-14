@@ -11,6 +11,7 @@ import { handleChess } from './chess';
 import type { Env } from './env';
 import { fail } from './http';
 import { handleMafia } from './mafia/api';
+import { handleTable } from './table/api';
 import { handleTack } from './tack/api';
 import { handleWaddle } from './waddle';
 
@@ -27,6 +28,7 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   chess: (request, env, user) => handleChess(request, env, user),
   tack: (request, env, user) => handleTack(request, env, user),
   mafia: (request, env, user) => handleMafia(request, env, user),
+  runes: (request, env, user) => handleTable('runes', request, env, user),
 };
 
 /** A request for /api/…: to its game's API, or 404 if there's no such game. */
