@@ -1018,3 +1018,53 @@ body {
 :root[data-theme='dohyo'] body {
   background-image: repeating-linear-gradient(90deg, rgb(154 58 26 / 0.05) 0 2px, transparent 2px 46px);
 }
+
+/*
+ * Orbit Artillery's cosmos: deep space, cool blue and a warm planet-orange accent. Space
+ * is dark whatever the phone's setting, so the tokens are dark in both modes.
+ */
+:root[data-theme='cosmos'] {
+  color-scheme: dark;
+  --brand: #2c3a8c;
+  --brand-accent: #ffb070;
+  --brand-accent-foreground: #24120a;
+  --background: #070a16;
+  --foreground: #e8ecf5;
+  --card: #10152a;
+  --card-foreground: #e8ecf5;
+  --primary: var(--brand-accent);
+  --primary-foreground: #24120a;
+  --secondary: #1a2142;
+  --secondary-foreground: #e8ecf5;
+  --muted: #161c36;
+  --muted-foreground: #a3adc8;
+  --accent: #1d2549;
+  --accent-foreground: #e8ecf5;
+  --highlight: #3a2715;
+  --highlight-foreground: #ffe0c2;
+  --destructive: #ff6b6b;
+  --border: #232b4e;
+  --input: #323d6b;
+  --ring: var(--brand-accent);
+  --header: #0b1030;
+  --header-foreground: #ffffff;
+}
+:root[data-theme='cosmos'] body {
+  background-image:
+    radial-gradient(1.5px 1.5px at 10% 12%, #fff, transparent),
+    radial-gradient(1px 1px at 30% 30%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 55% 8%, #cfe3ff, transparent),
+    radial-gradient(1px 1px at 72% 26%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 90% 14%, #ffe0c2, transparent),
+    radial-gradient(60% 35% at 85% 0%, rgb(44 58 140 / 0.45), transparent 70%);
+  background-size: 100% 520px, 100% 520px, 100% 520px, 100% 520px, 100% 520px, 100% 100%;
+}
+/* A shot bursts where it lands. */
+.burst { animation: burst 0.9s ease-out both; }
+@keyframes burst {
+  0% { transform: scale(0.2); opacity: 1; }
+  100% { transform: scale(1.4); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .burst { animation: none; opacity: 0.6; }
+}
