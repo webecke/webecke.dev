@@ -1,5 +1,5 @@
 /**
- * The arcade games: Dungeon Dash, Parry and Spell Slinger. Each is an endless run that
+ * The arcade games: Dungeon Dash, Parry, Spell Slinger and Tiles. Each is an endless run that
  * ends when you're out of hearts, for the highest score. This file is what they share:
  * a seeded random number generator, the 1-of-3 boon pick, and what the page sends to the
  * leader birds and gets back. No React.
@@ -10,15 +10,16 @@
  * could reach (`plausible`); it can't prove a run happened.
  */
 
-export const ARCADE_GAMES = ['dash', 'parry', 'slinger'] as const;
+export const ARCADE_GAMES = ['dash', 'parry', 'slinger', 'tiles'] as const;
 export type ArcadeGame = (typeof ARCADE_GAMES)[number];
 
-export const ARCADE_NAMES: Record<ArcadeGame, string> = { dash: 'Dungeon Dash', parry: 'Parry', slinger: 'Spell Slinger' };
+export const ARCADE_NAMES: Record<ArcadeGame, string> = { dash: 'Dungeon Dash', parry: 'Parry', slinger: 'Spell Slinger', tiles: 'Tiles' };
 
-/** What `reached` counts in each game: the deepest floor, parries made, the wave reached. */
+/** What `reached` counts in each game: the deepest floor, parries made, the wave reached, tiles tapped. */
 export function reachedLabel(game: ArcadeGame, reached: number): string {
   if (game === 'dash') return `Floor ${reached}`;
   if (game === 'parry') return `${reached} ${reached === 1 ? 'parry' : 'parries'}`;
+  if (game === 'tiles') return `${reached} ${reached === 1 ? 'tile' : 'tiles'}`;
   return `Wave ${reached}`;
 }
 
@@ -37,7 +38,7 @@ export interface ArcadeReport {
   /** The day it was played, by the phone's clock, as 2026-12-13. */
   day: string;
   score: number;
-  /** Floor (Dungeon Dash), parries (Parry) or wave (Spell Slinger). */
+  /** Floor (Dungeon Dash), parries (Parry), wave (Spell Slinger) or tiles (Tiles). */
   reached: number;
   /** How long the run lasted. */
   seconds: number;
@@ -86,7 +87,7 @@ const isInt = (v: unknown, min: number, max: number): v is number => Number.isIn
  * made-up numbers, not a good run. Each limit comes from the game's own rules.
  */
 export function plausible(game: ArcadeGame, score: number, reached: number, seconds: number): boolean {
-  if (!isInt(score, 0, MAX_SCORE) || !isInt(reached, game === 'parry' ? 0 : 1, MAX_REACHED) || !isInt(seconds, 1, MAX_RUN_SECONDS)) return false;
+  if (!isInt(score, 0, MAX_SCORE) || !isInt(reached, game === 'parry' || game === 'tiles' ? 0 : 1, MAX_REACHED) || !isInt(seconds, 1, MAX_RUN_SECONDS)) return false;
   if (game === 'dash') {
     // Turn-based, so no speed limit; a floor's gold and stairs are worth well under this.
     return score <= 1000 * reached * reached + 1000;
@@ -94,6 +95,10 @@ export function plausible(game: ArcadeGame, score: number, reached: number, seco
   if (game === 'parry') {
     // Strikes come at most a few a second, and no parry is worth more than this.
     return reached <= seconds * 6 + 5 && score <= reached * 5000;
+  }
+  if (game === 'tiles') {
+    // The keys top out at 12 rows a second, and a tile is worth its level (one more every 25).
+    return reached <= seconds * 13 + 10 && score <= reached * (1 + reached / 25);
   }
   // Spell Slinger: a wave takes a few seconds at least.
   return reached <= Math.ceil(seconds / 3) + 1 && score <= seconds * 5000 + 1000;

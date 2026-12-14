@@ -64,8 +64,9 @@ describe('runs', () => {
     await send(ann, { score: 100 });
     await send(ann, { game: 'parry', score: 100, reached: 10, seconds: 30 });
     await send(ann, { game: 'slinger', score: 100, reached: 2, seconds: 30 });
+    await send(ann, { game: 'tiles', score: 100, reached: 60, seconds: 30 });
     await send(ann, { day: '2026-12-13', score: 50 });
-    expect(raw.prepare('select count(*) as n from arcade_scores').get()).toEqual({ n: 4 });
+    expect(raw.prepare('select count(*) as n from arcade_scores').get()).toEqual({ n: 5 });
   });
 
   it('takes a day only from the day before to the day after', async () => {
@@ -151,5 +152,9 @@ describe('plausible', () => {
     expect(plausible('parry', 0, 0, 3)).toBe(true);
     expect(plausible('parry', 18_000, 150, 120)).toBe(true);
     expect(plausible('slinger', 6000, 6, 150)).toBe(true);
+    expect(plausible('tiles', 0, 0, 2)).toBe(true);
+    expect(plausible('tiles', 2400, 300, 60)).toBe(true);
+    expect(plausible('tiles', 5000, 300, 60)).toBe(false);
+    expect(plausible('tiles', 300, 300, 5)).toBe(false);
   });
 });

@@ -291,6 +291,43 @@ body {
   }
 }
 
+/* Tiles' recital: ink and ivory, like the keys, with a rose-gold accent. A pale ivory
+   page with faint staff lines; by night, a concert hall's deep ink. */
+:root[data-theme='recital'] {
+  --brand: #1d1a2b;
+  --brand-accent: #f4a6b8;
+  --background: #faf7f0;
+  --muted: #efeae0;
+  --muted-foreground: #5a5566;
+  --border: #e4ddd0;
+  --input: #cfc6b6;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='recital'] {
+    --background: #12101b;
+    --card: #1b1828;
+    --muted: #242036;
+    --muted-foreground: #b3adc4;
+    --border: #2f2a45;
+    --input: #3e3858;
+  }
+}
+:root[data-theme='recital'] body {
+  background-image:
+    linear-gradient(transparent, var(--background) 320px),
+    repeating-linear-gradient(transparent 0 15px, rgb(29 26 43 / 0.07) 15px 16px, transparent 16px 80px);
+  background-repeat: no-repeat, repeat;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='recital'] body {
+    background-image:
+      radial-gradient(60% 35% at 50% 0%, rgb(244 166 184 / 0.14), transparent 70%),
+      linear-gradient(transparent, var(--background) 320px),
+      repeating-linear-gradient(transparent 0 15px, rgb(179 173 196 / 0.06) 15px 16px, transparent 16px 80px);
+    background-repeat: no-repeat, no-repeat, repeat;
+  }
+}
+
 /* The sea between Waddles' floes, and around its board (Birdle's eggs use it too). */
 :root {
   --sea: #0d4a66;
