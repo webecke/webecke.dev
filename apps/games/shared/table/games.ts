@@ -5,12 +5,14 @@
  * list them here.
  */
 import { orbit } from '../orbit';
+import { tidepool } from '../tidepool';
 import { runeDuel } from '../runes';
 import type { AnyRules } from './rules';
 
 export const TABLE_GAMES = {
   runes: runeDuel,
   orbit,
+  tidepool,
 } as const satisfies Record<string, AnyRules>;
 
 export type TableGameId = keyof typeof TABLE_GAMES;

@@ -11,7 +11,7 @@ header; the app never builds a login.
 
 The games come in five **families** (`shared/games.ts`): **puzzle** (Waddles, Birdle),
 **arcade** (Dungeon Dash, Parry, Spell Slinger, Tiles, Spellweave), **turn based** (Chess, Tack),
-**party** (Mafia) and **versus** (Rune Duel and Orbit Artillery, table games, below; Goat Sumo). Each game has its own API at `/api/<id>/`, and what games have in
+**party** (Mafia) and **versus** (Rune Duel, Orbit Artillery and Tidepool, table games, below; Goat Sumo). Each game has its own API at `/api/<id>/`, and what games have in
 common is shared: the arcade games share one handler and table, and every game with
 leaderboards uses the same board code (`shared/boards.ts`, `worker/boards.ts`,
 `src/components/Leaderboard.tsx`).
@@ -202,6 +202,16 @@ missed turn fires nothing). The rules, the shot's flight and the computer gunner
 `shared/orbit.ts`; the pages are `src/games/orbit/` (`Field.tsx` is the board). The
 flight is worked out once, by the rules, and the page only replays its path.
 
+**Tidepool** (`/tidepool`) is two players taking turns on a hex rock pool, 11 shells a
+side (Coral starts at the bottom, Pearl at the top) and two rocks that move each game. A
+move slides one shell, or a straight line of 2 or 3, one step: along the line it may
+shove fewer of the other side's shells (2 push 1, 3 push 1 or 2; rocks and your own
+shells stop a shove), sideways only into empty cells. Shove 4 into the sea to win; after
+80 moves, fewer lost wins (the same is a draw). Online tables may have a move clock (run
+out and your move is skipped). The rules and the computer players (a look-ahead search:
+1, 2 or 3 moves deep) are `shared/tidepool.ts`; the board is `src/games/tidepool/Pool.tsx`
+(tap shells, then an arrow; moves that arrive together slide in one after another).
+
 **Goat Sumo** (`/sumo`) is two goats in a shrinking ring, live on one phone laid flat
 between two players (`/sumo/play/friend`: the bottom half of the screen is Red's button,
 the top half, upside down, Blue's; A and L on a keyboard), or one player against the
@@ -253,6 +263,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/runes/` | Rune Duel's pages (`RunesPages.tsx`; they load lazily), the arena (`Arena.tsx`) and the art (`art.tsx`: rune glyphs, icon, sigil) |
 | `src/games/sumo/` | Goat Sumo's pages and canvas (`SumoPages.tsx`) and icon |
 | `src/games/orbit/` | Orbit Artillery's pages (`OrbitPages.tsx`; they load lazily), the field (`Field.tsx`) and icon |
+| `src/games/tidepool/` | Tidepool's pages (`TidepoolPages.tsx`; they load lazily), the pool (`Pool.tsx`) and icon |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack and Mafia: reconnects by itself, pings to stay open |
 | `src/games/chess/` | Chess's lobby, game page and board, its own API calls (`api.ts`: a 401 sends you to sign in, since it comes from trying to play) and its hooks (polling, the clock) |
 | `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, and `sync.ts`, which gets solves to the leader birds |
@@ -281,6 +292,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/runes.ts` | Rune Duel's rules and computer wizards (no React) |
 | `shared/sumo.ts` | Goat Sumo's rules, physics and computer goat (no React) |
 | `shared/orbit.ts` | Orbit Artillery's rules, shot flight and computer gunners (no React) |
+| `shared/tidepool.ts` | Tidepool's rules, the pool's cells and computer players (no React) |
 | `shared/chess.ts` | Chess's types and limits, for the page and the Worker |
 | `shared/games.ts` | Every game's id (its code and API name: `/api/<id>/`) and family, in the front page's order. Adding a game starts here |
 | `shared/boards.ts` | What every game's leaderboards share, page and Worker: today, a real day, how long a day stays open, when a run was played, a board's shape, the rows a page shows, and `clock` |
@@ -367,6 +379,8 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
   - Goat Sumo: `dohyo`, rust red and gold on sand, faint wooden slats; brown by night.
   - Orbit Artillery: `cosmos`, deep space blue with starlight, dark in both modes; each
     gunner has their own color (`Field.tsx`).
+  - Tidepool: `tidepool`, sea teal and coral on warm sand, faint ripples; a dark cove by
+    night.
 
   The arcade boards are dark in both modes, so a theme's dark page stays a step lighter
   than its board.
