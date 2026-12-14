@@ -397,7 +397,9 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .mark-in, .zoom-in, .tack-next { animation: none; }
   .tack-next { box-shadow: 0 0 0 3px var(--brand-accent); }
+}
 
+/*
  * The arcade games (Dungeon Dash, Parry, Spell Slinger): each board is its own dark
  * little world, the same in light and dark mode.
  */
