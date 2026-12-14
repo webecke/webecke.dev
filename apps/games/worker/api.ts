@@ -167,17 +167,34 @@ async function times(env: Env, round: string, userId: string, withoutSuper: bool
   };
 }
 
+/**
+ * Lives left on the solve that took each person to their furthest level: their first
+ * solve of it (with super penguin or organic, whichever came first). None for a Relaxed
+ * solve, or a level reached before lives were kept. Goes in a query over waddle_progress p.
+ */
+const FURTHEST_LIVES = `(select t.lives from waddle_times t
+    where t.user_id = p.user_id and t.round = 'level:' || p.solved
+    order by t.solved_at limit 1) as lives`;
+
+type FurthestRow = { userId: string; value: number; lives: number | null };
+const furthestEntry = (r: FurthestRow, rank: number): BoardEntry => ({ userId: r.userId, value: r.value, rank, ...(r.lives !== null && { lives: r.lives }) });
+
 async function furthest(env: Env, userId: string): Promise<Board> {
-  const { results } = await env.DB.prepare('select user_id as userId, solved as value from waddle_progress order by solved desc, reached_at limit ?')
+  const { results } = await env.DB.prepare(
+    `select p.user_id as userId, p.solved as value, ${FURTHEST_LIVES}
+     from waddle_progress p order by p.solved desc, p.reached_at limit ?`,
+  )
     .bind(BOARD_SIZE)
-    .all<{ userId: string; value: number }>();
-  const mine = await env.DB.prepare('select solved, reached_at as at from waddle_progress where user_id = ?').bind(userId).first<{ solved: number; at: string }>();
+    .all<FurthestRow>();
+  const mine = await env.DB.prepare(`select p.solved, p.reached_at as at, ${FURTHEST_LIVES} from waddle_progress p where p.user_id = ?`)
+    .bind(userId)
+    .first<{ solved: number; at: string; lives: number | null }>();
   let me: BoardEntry | null = null;
   if (mine) {
     const ahead = await env.DB.prepare('select count(*) as n from waddle_progress where solved > ? or (solved = ? and reached_at < ?)')
       .bind(mine.solved, mine.solved, mine.at)
       .first<{ n: number }>();
-    me = { userId, value: mine.solved, rank: (ahead?.n ?? 0) + 1 };
+    me = furthestEntry({ userId, value: mine.solved, lives: mine.lives }, (ahead?.n ?? 0) + 1);
   }
-  return { board: 'furthest', entries: results.map((r, i) => ({ ...r, rank: i + 1 })), me };
+  return { board: 'furthest', entries: results.map((r, i) => furthestEntry(r, i + 1)), me };
 }

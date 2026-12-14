@@ -80,7 +80,8 @@ penguin and one **organic** (without it). That first solve gets a time if it was
 3-lives mode without a hint, however many lives were lost (Hint warns first); a Relaxed
 or hinted first solve uses up that turn, and replays never count. Every solved level
 counts toward furthest. A time board shows every run, with super penguin times marked,
-or only organic ones, and each time shows the lives left (as fish). Times, and when each
+or only organic ones, and each time shows the lives left (as fish). The furthest board
+shows the lives left on the first solve of each person's furthest level. Times, and when each
 solve was played, come from the phone's clock.
 
 ## Run it

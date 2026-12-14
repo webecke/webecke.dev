@@ -107,7 +107,7 @@ export function LeaderboardPage({ board }: { board: string }) {
         <h3 className="text-lg font-bold">{heading(board)}</h3>
         <p className="text-muted-foreground text-sm">
           {tab === 'furthest'
-            ? 'The highest level each person has beaten. A tie goes to whoever got there first.'
+            ? 'The highest level each person has beaten, and the lives they had left when they did. A tie goes to whoever got there first.'
             : 'Each person’s first solve, timed if it was in 3-lives mode without a hint (however many lives were lost). Replays don’t count. A tie goes to whoever set it first.'}
         </p>
       </div>
