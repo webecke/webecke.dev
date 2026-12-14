@@ -1416,3 +1416,45 @@ body {
   .crowns-token { transition: none; }
   .crowns-pick { animation: none; }
 }
+
+/*
+ * Goat Royale's skyland: a floating island in a clear sky. Sky blue and sunset orange on
+ * a pale sky by day; a deep evening sky by night. The island itself is the same in both.
+ */
+:root[data-theme='skyland'] {
+  --brand: #2f80c9;
+  --brand-accent: #ff9f43;
+  --brand-accent-foreground: #3a1d00;
+  --background: #eef7ff;
+  --card: #ffffff;
+  --muted: #dfeefa;
+  --muted-foreground: #4b5d70;
+  --border: #cfe2f3;
+  --input: #a9c7e2;
+  --highlight: #ffe8cc;
+  --highlight-foreground: #6b3300;
+  --header: #2f80c9;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='skyland'] {
+    --background: #0d1b2a;
+    --card: #142538;
+    --muted: #1b3049;
+    --muted-foreground: #a9bdd3;
+    --border: #23405f;
+    --input: #36597d;
+    --primary: var(--brand-accent);
+    --primary-foreground: #3a1d00;
+    --ring: var(--brand-accent);
+    --highlight: #3d2a12;
+    --highlight-foreground: #ffd8a8;
+  }
+}
+:root[data-theme='skyland'] body {
+  background-image: radial-gradient(50% 30% at 80% 0%, rgb(255 255 255 / 0.5), transparent 70%);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='skyland'] body {
+    background-image: radial-gradient(50% 30% at 80% 0%, rgb(255 159 67 / 0.12), transparent 70%);
+  }
+}

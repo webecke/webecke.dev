@@ -11,7 +11,7 @@ header; the app never builds a login.
 
 The games come in five **families** (`shared/games.ts`): **puzzle** (Waddles, Birdle),
 **arcade** (Dungeon Dash, Parry, Spell Slinger, Tiles, Spellweave), **turn based** (Chess, Tack),
-**party** (Mafia) and **versus** (Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, table games, below; Goat Sumo). Each game has its own API at `/api/<id>/`, and what games have in
+**party** (Mafia) and **versus** (Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, table games, below; Goat Sumo and Goat Royale). Each game has its own API at `/api/<id>/`, and what games have in
 common is shared: the arcade games share one handler and table, and every game with
 leaderboards uses the same board code (`shared/boards.ts`, `worker/boards.ts`,
 `src/components/Leaderboard.tsx`).
@@ -265,6 +265,39 @@ goat that eats it heavy and big for 6 seconds. First to 3 rounds. The rules, phy
 the computer goat are `shared/sumo.ts`; the page draws on a canvas
 (`src/games/sumo/SumoPages.tsx`). It keeps nothing, on the phone or the server.
 
+**Goat Royale** (`/royale`) is a live brawl for up to 4 goats on a floating island. A
+stick runs; holding the butt button winds up (the goat slows down; a full charge takes
+0.7 seconds) and letting go charges the way it faces. A goat rammed by a charge flies, the
+further the dizzier it is (each hit adds to its %, shown over its head); bumps just
+shove; charging into a rock bonks yourself. Fall off and lose one of 3 lives (the last
+goat to ram you within 5 seconds gets the knock-out); you come back in the middle, safe
+for a moment and clear-headed. The island crumbles from 40 seconds in, and a golden
+clover makes a goat big and heavy for 6 seconds. Last goat standing wins; at 2½ minutes,
+most lives, then knock-outs. Two ways to play:
+
+- **A big screen and phones.** Someone signed in opens a room on a TV or laptop
+  (`/royale/<CODE>/tv`, no header): it shows the code, who's joined, and computer goats
+  (off, easy, medium or hard) for empty spots. Up to 4 phones join with the code
+  (`/royale/<CODE>`, no sign-in needed; no header, the whole phone is the controller: a
+  stick that starts under your thumb, and a BUTT button). The TV runs the brawl itself and
+  draws it; each phone's stick and button go through the room straight to the TV, and the
+  TV tells the room what the phones show (their goat's lives and %, the end). Anyone can
+  press Start or Again on a phone. A phone that joins mid-brawl takes over a computer goat.
+  The room is a **Durable Object** (`RoyaleRoom`, named by its code; `worker/royale/`): it
+  keeps who's in which slot (a phone keeps its slot by a made-up id it keeps on the phone,
+  `games:royale:v1:pad`) and what the TV last showed, never the controls. Only the person
+  who opened a room can be its TV. A room lasts a day.
+- **Here** (`/royale/play/<1-3>/<level>`): you against 1 to 3 computer goats, with touch
+  controls on a phone, WASD or the arrows and Space on a keyboard, or a game controller;
+  another controller that presses a button takes over a computer goat.
+
+The rules and the computer goats (they get between a goat and the middle, then ram it
+toward the edge; harder ones wind up just enough and dodge) are `shared/royale.ts`; what
+the room, the TV and phones send each other is `shared/royale-online.ts`. The pages are
+`src/games/royale/`: `RoyalePages.tsx`, `useBrawl.ts` (runs a brawl at 120 steps a second
+and draws it), `draw.ts` (the canvas) and `controls.tsx` (the touch pad, keyboard and
+controllers). Nothing is recorded.
+
 Waddles has **leaderboards**, called **leader birds** on the page (the code, file names
 and comments say leaderboard; only what people see, and the `/leaderbird` addresses,
 say leader bird), for anyone signed in:
@@ -309,6 +342,8 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/tidepool/` | Tidepool's pages (`TidepoolPages.tsx`; they load lazily), the pool (`Pool.tsx`) and icon |
 | `src/games/skyfleet/` | Skyfleet's pages (`SkyfleetPages.tsx`; they load lazily), the sky map (`SkyMap.tsx`) and icon |
 | `src/games/heist/` | Heist Night's pages (`HeistPages.tsx`; they load lazily), the museum map (`Museum.tsx`), and the icon and role pictures (`art.tsx`) |
+| `src/games/royale/` | Goat Royale's pages (`RoyalePages.tsx`; they load lazily: the front page, the TV, a phone as a controller, a brawl here), the brawl loop (`useBrawl.ts`), the canvas (`draw.ts`), the controls (`controls.tsx`) and icon (`art.tsx`) |
+| `src/tv.ts` | What a page on a TV needs (Mafia's and Goat Royale's): growing with the screen, keeping it awake, full screen |
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack and Mafia: reconnects by itself, pings to stay open |
 | `src/games/chess/` | Chess's lobby, game page and board, its own API calls (`api.ts`: a 401 sends you to sign in, since it comes from trying to play) and its hooks (polling, the clock) |
@@ -318,11 +353,12 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/components/Leaderboard.tsx` | What every game's leaderboards are made of: the page header and tabs, the sign-in prompt, the short board beside a game (`LeaderboardSection`) and the list (`BoardList`: the top, then you below a dashed line). Each game says what a row shows and how to load its board |
 | `src/games/arcade/` | What the arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Spellweave) share: the page frame, hearts, boon pick, end of a run and keys (`Arcade.tsx`), their leaderboards (`Leaderboard.tsx`), and what they keep on the phone |
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
-| `worker/index.ts` | The Worker: `/api/<game>/*` to that game's API (`worker/games.ts`), the page for the rest, with security headers. It also exports Tack's and Mafia's Durable Object classes |
+| `worker/index.ts` | The Worker: `/api/<game>/*` to that game's API (`worker/games.ts`), the page for the rest, with security headers. It also exports the Durable Object classes (Tack's, Mafia's, the table games' and Goat Royale's) |
 | `worker/games.ts` | Every game's API by id (`GAME_APIS`; it has to have every game), and `routeApi`, which sends each request to its game or answers 404 |
 | `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, forfeits included, and records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `room.ts` (one game's rules: join, move, resign, rematch, cancel) |
 | `worker/mafia/` | Mafia online: `api.ts` (start a game, check a code, a game's WebSocket (`?tv=1` connects as a watcher), your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (sockets, saving, the alarm, writing the code's row and records) |
 | `worker/table/` | Every table game online: `api.ts` (open a table, look up a code, its WebSocket, your tables, your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (sockets, saving, the alarm, writing `table_games`, `table_seats` and `table_records`) |
+| `worker/royale/` | Goat Royale's rooms: `api.ts` (open a room, check a code, a room's WebSocket as the TV or a phone), `object.ts` (the Durable Object, a thin shell), `host.ts` (slots, passing controls to the TV and what it shows to the phones) |
 | `worker/boards.ts` | Reading any game's leaderboard: each game ranks with its own query (`Ranking`), and `readBoard` and `rankOf` run it for the top and for one person |
 | `worker/http.ts` | The JSON answers every API sends (`json`, `fail`, `bad`) |
 | `worker/arcade.ts` | The arcade games' leaderboard API, one handler for all of them, each at its own address: `POST /api/<game>/scores` and `GET /api/<game>/boards/<daily:day or best>`. |
@@ -342,6 +378,8 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/skyfleet.ts` | Skyfleet's rules, what each side sees, and computer captains (no React) |
 | `shared/heist.ts` | Heist Night's museum, roles, rounds, what each role sees, and computer crewmates (no React) |
 | `shared/crowns.ts` | Four Crowns' realm, orders and battles, harvests, and computer kingdoms (no React) |
+| `shared/royale.ts` | Goat Royale's rules, physics and computer goats (no React) |
+| `shared/royale-online.ts` | What Goat Royale's room, TV and phones send each other, and the goats' colors (no React) |
 | `shared/chess.ts` | Chess's types and limits, for the page and the Worker |
 | `shared/games.ts` | Every game's id (its code and API name: `/api/<id>/`) and family, in the front page's order (within each player-count section). Adding a game starts here |
 | `shared/boards.ts` | What every game's leaderboards share, page and Worker: today, a real day, how long a day stays open, when a run was played, a board's shape, the rows a page shows, and `clock` |
@@ -436,6 +474,9 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
     The museum map itself is night in both modes.
   - Four Crowns: `heraldry`, wine red and crown gold on vellum, serif headings; a
     candlelit great hall by night. The realm itself is the same in both modes.
+  - Goat Royale: `skyland`, sky blue and sunset orange on a pale sky; a deep evening sky
+    by night. The island, the TV and the phone controller (in its goat's color) are the
+    same in both modes.
 
   The arcade boards are dark in both modes, so a theme's dark page stays a step lighter
   than its board.
@@ -548,6 +589,11 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   Only codes in `table_games` get a WebSocket, and only under their own game's address.
   A code nobody has touched for a month can open a new table; a person may host 8
   unfinished tables of a game at once. Games on this phone aren't saved or recorded.
+- Goat Royale's rooms live in their Durable Objects (`RoyaleRoom`; storage key `room`):
+  the slots (a phone's made-up id, and a first name and picture if signed in) and what
+  the TV last showed. `royale_rooms` (`migrations/0013`) has each code, who opened it and
+  when, so only real codes from the last day get a WebSocket; no names. A person may open
+  12 rooms a day. Nothing about a brawl is saved or recorded.
 - Change the schema only with a new migration file; never edit one that has shipped.
   The deploy applies new ones before the new code goes live.
 - Birdle keeps each day's guesses, result and start time (`day:<date>`), the practice
