@@ -23,6 +23,7 @@ import { SlingerIcon } from './slinger/SlingerIcon';
 import { TackIcon } from './tack/TackIcon';
 import { TilesIcon } from './tiles/TilesIcon';
 import { WeaveIcon } from './weave/Art';
+import { UndertowIcon } from './undertow/art';
 import { WaddleIcon } from './waddle/WaddleIcon';
 import type { Players } from './players';
 
@@ -142,6 +143,14 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: MafiaIcon,
     players: { min: 4, max: 20 },
     theme: { name: 'noir', color: '#3f0a14' },
+  },
+  undertow: {
+    slug: 'undertow',
+    name: 'Undertow',
+    tagline: 'Divers fix a deep-sea station. Some of them aren’t divers. 4 to 12 players, each on their phone.',
+    Icon: UndertowIcon,
+    players: { min: 4, max: 12 },
+    theme: { name: 'abyss', color: '#06263d' },
   },
   tack: {
     slug: 'tack',

@@ -22,6 +22,8 @@ export { MafiaGame } from './mafia/object';
 export { TableGame } from './table/object';
 // Goat Royale's rooms, one Durable Object each.
 export { RoyaleRoom } from './royale/object';
+// Undertow's games, one Durable Object each.
+export { UndertowGame } from './undertow/object';
 
 /**
  * Where pages may load things from. Widen it when the app needs another source (and
