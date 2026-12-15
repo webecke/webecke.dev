@@ -233,7 +233,10 @@ describe('dealing and levels', () => {
   });
 
   it('grows as the levels go on', () => {
-    expect(recipeFor(1)).toMatchObject({ kinds: 3, spare: 2, capacity: 6, spread: 'full', shape: 'oval' });
+    expect(recipeFor(1)).toMatchObject({ kinds: 3, spare: 2, capacity: 6, spread: 'spread', shape: 'oval' });
+    // Level 1 has no empty box to start: every box has some, and room for more.
+    for (const box of levelFor(levelRound(1)).boxes) expect(box.length > 0 && box.length < BOX_SIZE).toBe(true);
+    expect(recipeFor(2).spread).toBe('full');
     // Each shape has its own level to start with, then they come any way.
     expect([4, 5, 6].map((n) => recipeFor(n).shape)).toEqual(['sides', 'shelves', 'island']);
     expect(new Set(Array.from({ length: 40 }, (_, i) => recipeFor(i + 7).shape)).size).toBe(SHAPES.length);

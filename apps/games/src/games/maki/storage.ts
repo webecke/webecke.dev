@@ -5,7 +5,8 @@
  */
 import type { Tap } from '../../../shared/maki';
 
-const PREFIX = 'games:maki:v1:';
+// v2: the levels changed while only the owner was playing, so progress started over.
+const PREFIX = 'games:maki:v2:';
 
 export interface Progress {
   /** The highest level you can play: one past the last one you cleared. */

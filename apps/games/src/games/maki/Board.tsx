@@ -50,7 +50,10 @@ export function Board({
   // Boxes sit inside these loops, so the middle is a wooden station, not a strip of steel.
   const roomy = track.shape === 'island' || track.shape === 'shelves';
   const tapThrough = tapThroughWanted();
-  const moving = !covered && state.status === 'playing';
+  // The plates slide from one tick to the next; after a jump (a restart, a round put back) they just move there.
+  const lastTick = useRef({ tick: state.tick, slide: false });
+  if (lastTick.current.tick !== state.tick) lastTick.current = { tick: state.tick, slide: state.tick === lastTick.current.tick + 1 };
+  const slide = lastTick.current.slide;
 
   // Pieces that have just dropped into a box get a little pop: remember where each piece
   // was, and when it last landed.
@@ -92,14 +95,15 @@ export function Board({
         <path d={g.belt} fill="none" stroke="#dde2e8" strokeWidth={BELT_W + 6} strokeLinejoin="round" />
         <path d={g.belt} fill="none" stroke="#a9b0b9" strokeWidth={BELT_W + 2} strokeLinejoin="round" />
         <path d={g.belt} fill="none" stroke="#2c3038" strokeWidth={BELT_W - 2} strokeLinejoin="round" />
+        {/* One plate a cell. They move a cell a tick, just as the sushi on them do, and stop when the belt does. */}
         <path
           d={g.belt}
           fill="none"
           stroke="#3e444e"
           strokeWidth={BELT_W - 4}
-          strokeDasharray={`${P / 2 - 2} 2`}
-          className={cn('maki-belt', !moving && 'maki-belt-still')}
-          style={{ animationDuration: `${TICK_MS / 2}ms`, ['--maki-step' as string]: `-${P / 2}` }}
+          strokeDasharray={`${P - 3} 3`}
+          className={cn(slide && 'maki-plates')}
+          style={{ strokeDashoffset: -1.5 - state.tick * P, transitionDuration: `${TICK_MS}ms` }}
         />
         <path
           d={g.belt}
@@ -107,9 +111,9 @@ export function Board({
           stroke="#ffffff"
           strokeOpacity="0.07"
           strokeWidth={BELT_W - 18}
-          strokeDasharray={`${P / 2 - 6} 6`}
-          className={cn('maki-belt', !moving && 'maki-belt-still')}
-          style={{ animationDuration: `${TICK_MS / 2}ms`, ['--maki-step' as string]: `-${P / 2}` }}
+          strokeDasharray={`${P - 11} 11`}
+          className={cn(slide && 'maki-plates')}
+          style={{ strokeDashoffset: -5.5 - state.tick * P, transitionDuration: `${TICK_MS}ms` }}
         />
 
         {/* Each box, with its steel chute to its stop on the belt and an arrow the way a piece goes. */}

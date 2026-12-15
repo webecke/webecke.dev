@@ -17,7 +17,8 @@ export interface Round {
 /**
  * Levels grow as you go: 3 kinds of sushi to start, all 8 from level 28; two spare boxes,
  * then sometimes one from level 16; the belt holds 6, then 5 from level 6, 4 from 15, and
- * sometimes only 3 from level 30. From level 5 the boxes don't always start full. The belt
+ * sometimes only 3 from level 30. Level 1's boxes all start partly full (none empty); then
+ * they start full, with the spare ones empty, until level 5, and any way after that. The belt
  * is an oval for the first three levels, then each new shape gets a level of its own, and
  * after that any shape at all.
  */
@@ -27,7 +28,8 @@ export function recipeFor(level: number): Recipe {
   const spare = level >= 16 && rand() < Math.min(0.5, (level - 10) / 40) ? 1 : 2;
   const capacity = level < 6 ? 6 : level < 15 ? 5 : level >= 30 && rand() < 0.3 ? 3 : 4;
   const r = rand();
-  const spread = level < 5 ? 'full' : r < 0.6 ? 'full' : r < 0.85 ? 'mixed' : 'spread';
+  // Level 1 starts every box partly full, so there's room everywhere and no empty box to work around.
+  const spread = level === 1 ? 'spread' : level < 5 ? 'full' : r < 0.6 ? 'full' : r < 0.85 ? 'mixed' : 'spread';
   const shape: Shape = level <= 3 ? 'oval' : level === 4 ? 'sides' : level === 5 ? 'shelves' : level === 6 ? 'island' : anyShape(rand());
   return { kinds, spare, capacity, spread, shape };
 }

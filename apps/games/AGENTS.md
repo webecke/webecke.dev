@@ -99,7 +99,7 @@ are no lives. Close every box to clear it.
   it and hides the board, and so does leaving the page).
 - Levels come from a seed like Waddles' (`level:12`, `daily:2026-12-15`) and a **recipe**
   (`src/games/maki/levels.ts`: kinds of sushi, spare boxes, belt capacity, and whether the
-  boxes start full, partly full or mixed). `makeLevel` deals one and keeps it only if
+  boxes start full, partly full or mixed; level 1's all start partly full, none empty). `makeLevel` deals one and keeps it only if
   `botPlay`, a greedy computer player with some randomness, can clear it in one of 24 goes.
   **Today's rush** (`/maki/today`) is a level everyone gets for the day.
 - The eight sushi (`Sushi.tsx`) each have their own shape and their own plate color, so
@@ -789,7 +789,8 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   (`solved_at`, which breaks ties).
 - Reordering or removing Birdle's `ANSWERS`, or changing `FIRST_DAY` in
   `shared/birdle.ts`, changes the word for every day. Add new answers at the end only.
-- Maki Loop keeps on the phone, under `games:maki:v1:`, how far you've got and your best
+- Maki Loop keeps on the phone, under `games:maki:v2:` (`v1` was from before the levels
+  changed, while only the owner played), how far you've got and your best
   times (`progress`, in milliseconds), and the round in progress as its taps
   (`round:<key>` in sessionStorage, gone after an hour untouched). Nothing goes to the
   server yet.

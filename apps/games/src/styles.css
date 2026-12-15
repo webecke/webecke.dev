@@ -1850,7 +1850,12 @@ html.play-full body {
   transition-property: transform;
   transition-timing-function: linear;
 }
-/* The belt's slats move with it. */
+/* The board's belt plates slide a cell each tick, like the pieces (Board.tsx sets how long). */
+.maki-plates {
+  transition-property: stroke-dashoffset;
+  transition-timing-function: linear;
+}
+/* The bar scene's and the tutorial's belts just keep going, at their sushi's pace. */
 .maki-belt {
   animation: maki-belt linear infinite;
 }
@@ -1920,7 +1925,8 @@ html.play-full body {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .maki-piece {
+  .maki-piece,
+  .maki-plates {
     transition: none;
   }
   .maki-belt,
