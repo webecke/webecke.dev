@@ -8,9 +8,10 @@
  * but still counts as an attempt. A daily puzzle takes attempts only while its day is
  * open. Every solve of a level counts toward "furthest". Times come from the phone's clock.
  *
- * A time board ranks each person's first attempt (`?attempt=first`, the default) or their
- * best one (`?attempt=best`), and shows every run or only "organic" ones, without super
- * penguin (`?without=super`). On the organic first-attempt board, someone whose first
+ * A time board ranks each person's first attempt (`?attempt=first`, the default), or
+ * (`?attempt=best`) their first attempt and, when a later one was faster, their best one
+ * too, as a second row. It shows every run or only "organic" ones, without super penguin
+ * (`?without=super`). On the organic first-attempt board, someone whose first
  * attempt used super penguin isn't on it. On the page these are the "leader birds". What
  * every game's boards share (the day, the clock, how a board comes back) is in
  * shared/boards.ts.
@@ -80,8 +81,6 @@ export interface BoardEntry extends RankedEntry {
   lives?: number;
   /** On a time board: which attempt set this time (1 for the first). */
   attempt?: number;
-  /** On the best-attempt board, when the best wasn't the first attempt: the first attempt's time, if it got one that this board would count. */
-  first?: number;
 }
 
 /** Which attempt a time board ranks: each person's first, or their best. */
@@ -90,7 +89,7 @@ export type Attempts = 'first' | 'best';
 export interface Board extends Leaderboard<BoardEntry> {
   /** Only runs without super penguin (time boards). */
   withoutSuper?: boolean;
-  /** Ranks each person's best attempt rather than their first (time boards). */
+  /** Each person's best attempt as well as their first (time boards). */
   best?: boolean;
 }
 
