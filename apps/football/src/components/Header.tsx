@@ -9,7 +9,10 @@ export function Header({ appName, wide }: { appName: string; wide?: boolean }) {
   const { user, login, logout } = useUser();
   const { board } = useBoard();
   return (
-    <header className="bg-header text-header-foreground border-header-line yard-lines border-b-[3px] pt-[env(safe-area-inset-top)]">
+    // Sticky, full width and opaque: on an iPhone home-screen app, iOS paints the status bar
+    // in the header's color only when the bar at the top is fixed or sticky, and blurs the
+    // top of the page otherwise.
+    <header className="bg-header text-header-foreground border-header-line yard-lines sticky top-0 z-30 border-b-[3px] pt-[env(safe-area-inset-top)]">
       <div className={cn('mx-auto flex h-14 items-center gap-2 px-4 sm:px-6', wide ? 'max-w-5xl' : 'max-w-3xl')}>
         <h1 className="min-w-0 truncate text-lg font-bold">
           <Link href="/" className="flex items-center gap-2 rounded-sm focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none">
