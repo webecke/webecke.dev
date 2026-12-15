@@ -1,12 +1,13 @@
 /**
  * Playing a Maki Loop round: the board, the clock, the belt's count, pause, and what
  * happens when it's cleared or jams. The belt runs one tick every TICK_MS once the first
- * box is tapped; the round's time is its ticks, so pausing stops the clock and hides the
- * board. The round is kept as its taps (sessionStorage) and rebuilt by replaying them.
+ * box is tapped, counted off the board's frames (so it moves in step with what's drawn);
+ * the round's time is its ticks, so pausing stops the clock and hides the board. The round is kept as its taps (sessionStorage) and rebuilt by replaying them.
  */
 import { Button, Container, Dialog } from '@webecke/ui';
 import { ArrowLeft, Pause, Play, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { BOX_SIZE, TICK_MS, cantTap, levelTrack, replay, riding, roundMs, start, step, tap, type State, type Tap } from '../../../shared/maki';
 import { navigate } from '../../router';
 import { haptic } from '../waddle/haptics';
@@ -20,13 +21,14 @@ import { KaitenScene } from './Scene';
 const SAVE_EVERY = 20;
 
 const WHY: Record<string, string> = {
-  full: 'The belt’s full: wait for a space.',
+  full: 'Every seat’s taken: wait for one to empty.',
   closed: 'That box is done.',
   empty: 'That box is empty.',
 };
 
 export function MakiPlay({ round }: { round: Round }) {
   const level = useMemo(() => levelFor(round), [round]);
+  const track = useMemo(() => levelTrack(level), [level]);
   const saved = useMemo(() => loadRound(round.key), [round.key]);
   const state = useRef<State>(saved ? replay(level, saved.taps, saved.tick) : start(level));
   const taps = useRef<Tap[]>(saved?.taps ?? []);
@@ -48,28 +50,45 @@ export function MakiPlay({ round }: { round: Round }) {
     saveRound(round.key, { taps: taps.current, tick: state.current.tick, at: Date.now() });
   }, [round.key]);
 
-  // The belt.
-  useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => {
-      const st = state.current;
-      const news = step(st, level);
-      if (news.closed.length) haptic('tick');
-      if (st.status === 'won') {
-        haptic('celebrate');
-        clearRound(round.key);
-        const progress = recordClear(round.key, roundMs(st), round.level);
-        setBest(progress.best[round.key]);
-        setEndOpen(true);
-      } else if (st.status === 'jammed') {
-        haptic('buzz');
-        clearRound(round.key);
-        setEndOpen(true);
-      } else if (st.tick % SAVE_EVERY === 0) save();
-      render();
-    }, TICK_MS);
-    return () => clearInterval(timer);
-  }, [running, level, round, save]);
+  // The belt: a tick every TICK_MS of the board's frames while it runs, and how far into
+  // the next one it is, so the board can draw the seats in between.
+  const elapsed = useRef(0);
+  const live = useRef(running);
+  live.current = running;
+  const progress = useCallback(() => elapsed.current / TICK_MS, []);
+  const advance = useCallback(() => {
+    const st = state.current;
+    const news = step(st, level);
+    if (news.closed.length) haptic('tick');
+    if (st.status === 'won') {
+      haptic('celebrate');
+      clearRound(round.key);
+      const progress = recordClear(round.key, roundMs(st), round.level);
+      setBest(progress.best[round.key]);
+      setEndOpen(true);
+    } else if (st.status === 'jammed') {
+      haptic('buzz');
+      clearRound(round.key);
+      setEndOpen(true);
+    } else if (st.tick % SAVE_EVERY === 0) save();
+  }, [level, round, save]);
+  const onFrame = useCallback(
+    (ms: number) => {
+      if (!live.current) return;
+      // A long gap (a slow phone, a throttled tab) doesn't fast-forward the belt.
+      elapsed.current += Math.min(ms, 100);
+      if (elapsed.current < TICK_MS) return;
+      flushSync(() => {
+        while (elapsed.current >= TICK_MS && state.current.status === 'playing') {
+          elapsed.current -= TICK_MS;
+          advance();
+        }
+        if (state.current.status !== 'playing') elapsed.current = 0;
+        render();
+      });
+    },
+    [advance],
+  );
 
   // Hidden (another app, the phone locked): pause.
   useEffect(() => {
@@ -131,6 +150,7 @@ export function MakiPlay({ round }: { round: Round }) {
   function playAgain() {
     clearRound(round.key);
     state.current = start(level);
+    elapsed.current = 0;
     taps.current = [];
     setStarted(false);
     setPaused(false);
@@ -142,8 +162,8 @@ export function MakiPlay({ round }: { round: Round }) {
 
   const ms = roundMs(s);
   const onBelt = riding(s);
+  const queued = s.pending.reduce((a, b) => a + b, 0);
   const kinds = new Set(level.boxes.flat()).size;
-  const track = levelTrack(level);
   const { width, height } = geometry(track);
   const shape = (width / height).toFixed(3);
   const status = over
@@ -153,7 +173,7 @@ export function MakiPlay({ round }: { round: Round }) {
     : paused
       ? 'Paused.'
       : !started
-        ? 'Tap a box to start: its last piece takes the next empty seat on the belt.'
+        ? 'Tap a box to start: its last piece hops onto the next empty seat that comes by.'
         : message;
 
   return (
@@ -174,7 +194,7 @@ export function MakiPlay({ round }: { round: Round }) {
       </div>
 
       <div className="flex w-full max-w-xl items-center justify-between gap-3">
-        <BeltCount riding={onBelt} capacity={level.capacity} />
+        <BeltCount riding={onBelt} waiting={queued} capacity={level.capacity} />
         <Button variant="outline" size="sm" disabled={!started || over} onClick={() => setPaused((p) => !p)} aria-pressed={paused}>
           {paused ? <Play /> : <Pause />} {paused ? 'Carry on' : 'Pause'}
         </Button>
@@ -182,7 +202,7 @@ export function MakiPlay({ round }: { round: Round }) {
 
       {/* As wide as there's room for, but short enough to leave the status line on screen. */}
       <div className="relative w-full max-w-xl" style={{ maxWidth: `min(36rem, calc((100svh - 16rem) * ${shape}))` }}>
-        <Board track={track} state={s} onTap={onTap} shake={shake} covered={paused && !over} />
+        <Board track={track} state={s} onTap={onTap} shake={shake} covered={paused && !over} progress={progress} onFrame={onFrame} />
         {paused && !over && (
           <button
             type="button"
@@ -257,24 +277,38 @@ export function MakiPlay({ round }: { round: Round }) {
   );
 }
 
-/** How full the belt is: a dot for each place, filled for each piece riding. */
-function BeltCount({ riding, capacity }: { riding: number; capacity: number }) {
-  const full = riding >= capacity;
+/** How full the belt is: a dot for each seat, filled for each piece riding and ringed for each waiting to get on. */
+function BeltCount({ riding, waiting, capacity }: { riding: number; waiting: number; capacity: number }) {
+  const taken = riding + waiting;
+  const full = taken >= capacity;
   return (
-    <div className="flex items-center gap-2" aria-label={`Belt: ${riding} of ${capacity}`} role="img">
+    <div
+      className="flex items-center gap-2"
+      aria-label={`Belt: ${taken} of ${capacity} seats taken${waiting ? `, ${waiting} waiting to get on` : ''}`}
+      role="img"
+    >
       <span className="text-muted-foreground text-sm font-medium">Belt</span>
       <span className="flex gap-1">
         {Array.from({ length: capacity }, (_, i) => (
           <span
             key={i}
-            className={`size-3.5 rounded-full border-2 transition-colors ${i < riding ? (full ? 'border-destructive bg-destructive' : 'border-primary bg-primary') : 'border-border'}`}
+            className={`size-3.5 rounded-full border-2 ${
+              i < riding
+                ? full
+                  ? 'border-destructive bg-destructive'
+                  : 'border-primary bg-primary'
+                : i < taken
+                  ? full
+                    ? 'border-destructive'
+                    : 'border-primary'
+                  : 'border-border'
+            }`}
           />
         ))}
       </span>
       <span className={`text-sm font-semibold tabular-nums ${full ? 'text-destructive' : ''}`}>
-        {riding}/{capacity}
+        {taken}/{capacity}
       </span>
     </div>
   );
 }
-

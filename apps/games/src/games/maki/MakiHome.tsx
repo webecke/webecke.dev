@@ -47,15 +47,18 @@ export function MakiHome() {
           <Rule kind={0}>
             Sort the sushi: every bento box ends up with <strong>{BOX_SIZE} of one kind</strong>, and then its lid closes.
           </Rule>
-          <Rule kind={3}>Tap a box to put its last piece in the next empty seat on the belt. The belt carries it round past every box.</Rule>
+          <Rule kind={3}>
+            Tap a box: its last piece waits at the box’s opening and hops onto the next empty seat that comes by. The belt carries
+            it round past every box.
+          </Rule>
           <Rule kind={5}>
             A piece drops into the <strong>first box it reaches</strong> with room: an empty box, or one with the same kind on top.
             It goes all the way round before it can drop back where it came from. Timing matters: whatever reaches an empty box
             first takes it.
           </Rule>
           <Rule kind={2}>
-            The belt has only so many seats (the dots over the board), and some levels start with sushi already riding. If every
-            seat is full and nothing on them can drop anywhere, the kitchen jams and it’s over: try again.
+            The belt has only a few seats (the dots over the board), so think before you tap. If every seat is full and nothing on
+            them can drop anywhere, the kitchen jams and it’s over: try again.
           </Rule>
           <Rule kind={6}>The clock starts at your first tap. Pause hides the board. Keys 1–9 and 0 tap boxes on a keyboard; P pauses.</Rule>
         </CardContent>

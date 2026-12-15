@@ -1845,10 +1845,14 @@ html.play-full body {
   color: #4a2f18;
   box-shadow: inset 0 0 0 2px #b98b5a, 0 2px 0 rgb(0 0 0 / 0.15);
 }
-/* Pieces, and the belt's seats, glide from place to place, one tick at a time. */
-.maki-piece {
-  transition-property: transform;
-  transition-timing-function: linear;
+/* A piece waiting at its box's opening for a seat breathes, so it's clear the tap took. */
+.maki-wait {
+  animation: maki-wait 700ms ease-in-out infinite alternate;
+}
+@keyframes maki-wait {
+  to {
+    transform: scale(1.1);
+  }
 }
 /* The bar scene's and the tutorial's belts just keep going, at their sushi's pace. */
 .maki-belt {
@@ -1897,9 +1901,9 @@ html.play-full body {
     transform: translate(calc(var(--sx) + var(--dx)), calc(var(--sy) + var(--dy))) scale(1.2) rotate(90deg);
   }
 }
-/* A piece that's just dropped into a box bounces in. */
+/* A piece that's just dropped into a box bounces in, once it's there. */
 .maki-pop {
-  animation: maki-pop 260ms ease-out;
+  animation: maki-pop 260ms ease-out 170ms;
 }
 @keyframes maki-pop {
   40% {
@@ -1920,9 +1924,7 @@ html.play-full body {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .maki-piece {
-    transition: none;
-  }
+  .maki-wait,
   .maki-belt,
   .maki-lid,
   .maki-sparkle,

@@ -51,6 +51,11 @@ export interface Geometry {
   /** The belt as an SVG path, drawn the way it runs. */
   belt: string;
   cell: (c: number) => Point;
+  /**
+   * Any point along the belt, in cells: `along(c)` is cell `c`'s middle, and in between it
+   * follows the belt round its turns, so seats glide smoothly. Wraps round the loop.
+   */
+  along: (c: number) => Point;
   /** Where box `i`'s frame goes, and how many degrees it turns. */
   frame: (i: number) => { at: Point; turn: number };
   /** Box `i` on the page. */
@@ -61,6 +66,8 @@ export interface Geometry {
   slot: (i: number, k: number) => Point;
   /** A step from box `i` toward the belt. */
   toBelt: (i: number) => Point;
+  /** Box `i`'s opening, where a piece waits for a seat. */
+  mouth: (i: number) => Point;
 }
 
 /** A rectangle in box `i`'s frame, on the page. */
@@ -80,6 +87,7 @@ export function geometry(track: Track): Geometry {
   const cells: Point[] = [];
   const corners: Point[] = [];
   const runs: { from: Point; end: Point; next: Point }[] = [];
+  const legs: { from: Point; u: Point; v: Point; cells: number; end: Point }[] = [];
   let at: Point = { x: 0, y: 0 };
   for (const leg of track.legs) {
     const u = UNIT[leg.heading];
@@ -91,6 +99,7 @@ export function geometry(track: Track): Geometry {
     cells.push({ x: end.x + R * (u.x * k + v.x * (1 - k)), y: end.y + R * (u.y * k + v.y * (1 - k)) });
     const next = { x: end.x + R * (u.x + v.x), y: end.y + R * (u.y + v.y) };
     runs.push({ from: at, end, next });
+    legs.push({ from: at, u, v, cells: leg.cells, end });
     corners.push(at, end);
     at = next;
   }
@@ -117,11 +126,28 @@ export function geometry(track: Track): Geometry {
   const belt =
     runs.map((r, i) => `${i ? 'L' : 'M'}${xy(r.from)}L${xy(r.end)}A${round(R)} ${round(R)} 0 0 1 ${xy(r.next)}`).join('') + 'Z';
 
+  // Every cell, the turns' included, is one P long along the middle of the belt.
+  const along = (c: number): Point => {
+    let d = (((c + 0.5) % track.length) + track.length) % track.length;
+    for (const l of legs) {
+      if (d < l.cells) return move({ x: l.from.x + l.u.x * d * P, y: l.from.y + l.u.y * d * P });
+      d -= l.cells;
+      if (d < 1) {
+        const a = (d * Math.PI) / 2;
+        const c = { x: l.end.x + R * l.v.x, y: l.end.y + R * l.v.y };
+        return move({ x: c.x + R * (l.u.x * Math.sin(a) - l.v.x * Math.cos(a)), y: c.y + R * (l.u.y * Math.sin(a) - l.v.y * Math.cos(a)) });
+      }
+      d -= 1;
+    }
+    return move(cells[0]!);
+  };
+
   return {
     width: Math.max(...xs) + dx + MARGIN,
     height: Math.max(...ys) + dy + MARGIN,
     belt,
     cell: (c) => move(cells[c]!),
+    along,
     frame: (i) => ({ at: move(frames[i]!.at), turn: ((frames[i]!.side + 1) % 4) * 90 }),
     box: (i) => moveRect(boxes[i]!),
     // As wide as the boxes are apart, so the tap area is a good size even when the box is narrow.
@@ -132,5 +158,10 @@ export function geometry(track: Track): Geometry {
       return move({ x: f.at.x + p.x, y: f.at.y + p.y });
     },
     toBelt: (i) => turned(frames[i]!.side, 0, 1),
+    mouth: (i) => {
+      const f = frames[i]!;
+      const p = turned(f.side, 0, -(GAP + 4));
+      return move({ x: f.at.x + p.x, y: f.at.y + p.y });
+    },
   };
 }

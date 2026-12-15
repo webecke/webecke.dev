@@ -73,6 +73,30 @@ describe('the belt', () => {
     }
   });
 
+  it('runs a smooth path through every cell, round the turns, for the seats to glide along', () => {
+    for (const shape of SHAPES) {
+      for (const boxes of [2, 5, 9]) {
+        const t = trackFor(shape, boxes);
+        const g = geometry(t);
+        const near = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+        for (let c = 0; c < t.length; c++) {
+          expect(near(g.along(c), g.cell(c))).toBeLessThan(0.01);
+          // A tenth of a cell along is a tenth of a cell's length away, on straights and turns alike.
+          for (let f = 0; f < 1; f += 0.1) expect(near(g.along(c + f), g.along(c + f + 0.1))).toBeCloseTo(3.6, 0);
+        }
+        // It wraps round.
+        expect(near(g.along(t.length + 0.5), g.along(0.5))).toBeLessThan(0.01);
+        // A piece waits in each box's opening: between the box and the belt.
+        for (let i = 0; i < boxes; i++) {
+          const m = g.mouth(i);
+          const stop = g.cell(t.stops[i]!);
+          expect(near(m, stop)).toBeGreaterThan(BELT_W / 2);
+          expect(near(m, stop)).toBeLessThan(near(g.slot(i, BOX_SIZE - 1), stop));
+        }
+      }
+    }
+  });
+
   it('lays every shape out without boxes or tap areas overlapping each other or the belt', () => {
     for (const shape of SHAPES) {
       for (let boxes = 2; boxes <= 12; boxes++) {
@@ -127,39 +151,32 @@ describe('playing', () => {
     }
     // It waited no longer than the gap between seats.
     expect(waited).toBeLessThanOrEqual(Math.ceil(length / 3));
+    // The seat had just reached the box.
     const k = s.belt.findIndex((p) => p?.id === id);
-    expect(seatCell(length, 3, k, s.tick)).toBe(stops[0]! + 1);
+    expect(seatCell(length, 3, k, s.tick)).toBe(stops[0]!);
     expect(s.boxes[0]!.pieces.map((p) => p.kind)).toEqual([0]);
     step(s, level);
-    expect(seatCell(length, 3, k, s.tick)).toBe(stops[0]! + 2);
+    expect(seatCell(length, 3, k, s.tick)).toBe(stops[0]! + 1);
     expect(where(s, id)).toBe(`seat:${k}`);
   });
 
   it('waits for an empty seat: a full seat at the box goes by', () => {
-    // A 7 rides in seat 0 with nowhere to go; box 0's tap must wait for seat 1.
-    const l: Level = { boxes: [[0, 1], [2]], capacity: 2, riding: [7] };
+    // Box 1's 3 has nowhere to go, so it rides round in its seat.
+    const l: Level = { boxes: [[0, 1], [2, 3]], capacity: 2 };
     const { length, stops } = trackFor('oval', 2);
     const s = start(l);
-    while (seatCell(length, 2, 0, s.tick) !== stops[0]) step(s, l);
+    tap(s, l, 1);
+    while (riding(s) === 0) step(s, l);
+    const full = s.belt.findIndex((p) => p !== null);
+    // Tap box 0 just as the full seat is about to reach it.
+    while (seatCell(length, 2, full, s.tick + 1) !== stops[0]) step(s, l);
     tap(s, l, 0);
     step(s, l);
     expect(s.boxes[0]!.pieces).toHaveLength(2);
     run(s, l, length);
+    // The other seat took it.
     expect(s.boxes[0]!.pieces).toHaveLength(1);
-    expect(s.belt[1]?.kind).toBe(1);
-  });
-
-  it('starts with pieces already riding, spread over the seats, and they land like any other', () => {
-    const l: Level = { boxes: [[2, 2, 2], [], [0, 1]], capacity: 4, riding: [2, 5] };
-    const s = start(l);
-    expect(riding(s)).toBe(2);
-    expect(s.belt.map((p) => p?.kind ?? null)).toEqual([2, null, 5, null]);
-    expect(pieceCount(s)).toBe(7);
-    run(s, l, lap(l));
-    // The 2 closed box 0; the 5 took the empty box 1.
-    expect(s.boxes[0]!.closed).toBe(true);
-    expect(s.boxes[1]!.pieces.map((p) => p.kind)).toEqual([5]);
-    expect(riding(s)).toBe(0);
+    expect(s.belt[1 - full]?.kind).toBe(1);
   });
 
   it('drops a piece onto the same kind, and the first empty box takes whatever reaches it', () => {
@@ -226,11 +243,6 @@ describe('playing', () => {
     expect(tap(s, l, 1)).toBe(true);
     expect(cantTap(s, l, 2)).toBe('full');
     expect(tap(s, l, 2)).toBe(false);
-    // A piece already riding takes a seat too.
-    const r: Level = { ...l, riding: [5] };
-    const t = start(r);
-    expect(tap(t, r, 0)).toBe(true);
-    expect(cantTap(t, r, 1)).toBe('full');
   });
 
   it('jams when every seat is full and nothing riding can land', () => {
@@ -262,38 +274,28 @@ describe('playing', () => {
 describe('dealing and levels', () => {
   it('deals four of each kind, never more than a box holds, and no box done at the start', () => {
     for (const spread of ['full', 'mixed', 'spread'] as const) {
-      for (const ride of [0, 2]) {
-        for (let seed = 1; seed < 40; seed++) {
-          const l = deal({ kinds: 6, spare: 1, capacity: 5, spread, riding: ride }, seed);
-          expect(l.boxes).toHaveLength(7);
-          expect(l.riding ?? []).toHaveLength(ride);
-          const all = [...l.boxes.flat(), ...(l.riding ?? [])];
-          expect(all).toHaveLength(6 * BOX_SIZE);
-          const count = new Map<number, number>();
-          for (const k of all) count.set(k, (count.get(k) ?? 0) + 1);
-          expect([...count.values()].every((n) => n === BOX_SIZE)).toBe(true);
-          for (const k of count.keys()) expect(k >= 0 && k < KINDS).toBe(true);
-          for (const b of l.boxes) {
-            expect(b.length).toBeLessThanOrEqual(BOX_SIZE);
-            expect(b.length === BOX_SIZE && b.every((k) => k === b[0])).toBe(false);
-          }
-          if (spread === 'full' && ride === 0) expect(l.boxes.filter((b) => b.length === 0)).toHaveLength(1);
-          if (spread === 'full') expect(l.boxes.filter((b) => b.length === BOX_SIZE).length).toBeGreaterThanOrEqual(5);
-          if (spread === 'spread') expect(l.boxes.every((b) => b.length > 0)).toBe(true);
+      for (let seed = 1; seed < 40; seed++) {
+        const l = deal({ kinds: 6, spare: 1, capacity: 3, spread }, seed);
+        expect(l.boxes).toHaveLength(7);
+        expect(l.capacity).toBe(3);
+        const all = l.boxes.flat();
+        expect(all).toHaveLength(6 * BOX_SIZE);
+        const count = new Map<number, number>();
+        for (const k of all) count.set(k, (count.get(k) ?? 0) + 1);
+        expect([...count.values()].every((n) => n === BOX_SIZE)).toBe(true);
+        for (const k of count.keys()) expect(k >= 0 && k < KINDS).toBe(true);
+        for (const b of l.boxes) {
+          expect(b.length).toBeLessThanOrEqual(BOX_SIZE);
+          expect(b.length === BOX_SIZE && b.every((k) => k === b[0])).toBe(false);
         }
+        if (spread === 'full') expect(l.boxes.filter((b) => b.length === 0)).toHaveLength(1);
+        if (spread === 'spread') expect(l.boxes.every((b) => b.length > 0)).toBe(true);
       }
     }
   });
 
-  it('keeps at least two cells between seats, however short the belt', () => {
-    for (const shape of SHAPES) {
-      for (let kinds = 3; kinds <= 8; kinds++) {
-        const l = deal({ kinds, spare: 1, capacity: 8, spread: 'full', shape }, 7);
-        const { length } = trackFor(shape, l.boxes.length);
-        expect(l.capacity).toBeLessThanOrEqual(Math.floor(length / 2));
-        expect(l.capacity).toBeGreaterThanOrEqual(4);
-      }
-    }
+  it('starts every round with the belt empty', () => {
+    for (let n = 1; n <= 30; n++) expect(riding(start(levelFor(levelRound(n))))).toBe(0);
   });
 
   it('makes the same level from the same name', () => {
@@ -303,22 +305,23 @@ describe('dealing and levels', () => {
   });
 
   it('grows as the levels go on', () => {
-    expect(recipeFor(1)).toMatchObject({ kinds: 3, spare: 1, capacity: 8, spread: 'spread', shape: 'oval', riding: 0 });
+    expect(recipeFor(1)).toEqual({ kinds: 3, spare: 1, capacity: 4, spread: 'spread', shape: 'oval' });
     // Level 1 has no empty box to start: every box has some, and room for more.
     for (const box of levelFor(levelRound(1)).boxes) expect(box.length > 0 && box.length < BOX_SIZE).toBe(true);
-    expect(recipeFor(2)).toMatchObject({ spread: 'full', riding: 2 });
+    expect(recipeFor(2).spread).toBe('full');
     // Each shape has its own level to start with, then they come any way.
     expect([4, 5, 6].map((n) => recipeFor(n).shape)).toEqual(['sides', 'shelves', 'island']);
     expect(new Set(Array.from({ length: 40 }, (_, i) => recipeFor(i + 7).shape)).size).toBe(SHAPES.length);
     expect(recipeFor(40).kinds).toBe(KINDS);
-    expect(recipeFor(40).capacity).toBeLessThanOrEqual(5);
-    for (let n = 1; n < 200; n++) {
-      const r = recipeFor(n);
+    // Few seats: little room to work with. The island's long loop gets one more.
+    const seats = Array.from({ length: 200 }, (_, i) => recipeFor(i + 1));
+    for (const r of seats) {
       expect(r.spare).toBe(1);
-      // Loop Master's belts have 4 to 9 seats.
-      expect(r.capacity >= 4 && r.capacity <= 8).toBe(true);
-      expect(r.riding ?? 0).toBeLessThan(r.capacity);
+      const extra = r.shape === 'island' ? 1 : 0;
+      expect(r.capacity - extra >= 2 && r.capacity - extra <= 4).toBe(true);
     }
+    expect(seats.slice(4).every((r) => r.capacity - (r.shape === 'island' ? 1 : 0) <= 3)).toBe(true);
+    expect(seats.some((r) => r.capacity === 2)).toBe(true);
     expect(dailyRecipe('2026-12-15').kinds).toBe(7);
     expect(SHAPES).toContain(dailyRecipe('2026-12-15').shape);
   });
@@ -340,7 +343,7 @@ describe('replaying a round', () => {
       const again = replay(level, taps);
       expect(again.status).toBe(state.status);
       if (state.status !== 'playing') expect(again.tick).toBe(state.tick);
-      expect(pieceCount(again)).toBe(level.boxes.flat().length + (level.riding?.length ?? 0));
+      expect(pieceCount(again)).toBe(level.boxes.flat().length);
     }
   });
 

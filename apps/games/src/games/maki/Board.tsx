@@ -1,26 +1,49 @@
 /**
  * Maki Loop's board: bento boxes beside a sushi belt, drawn in SVG. The rules only know
  * the belt as a ring of cells (shared/maki.ts); `track.ts` lays it out in the level's
- * shape and turns each cell and each box's compartment into a place on the page. Every
- * piece is one element, keyed by its id, that slides from place to place with a CSS
- * transition, so a piece glides from its box onto the belt, round the loop and into
- * another box.
+ * shape and turns each cell and each box's compartment into a place on the page.
+ *
+ * React draws what's there; a frame loop here moves it. Every frame the seats go to where
+ * the belt is between one tick and the next (`progress`), following its turns, and every
+ * piece goes to its place: a box's compartment, its box's opening while it waits for a
+ * seat, or its seat. When a piece changes place it hops from where it was drawn to the new
+ * place (onto a seat as it goes by, off a seat into a box), so nothing jumps.
  *
  * Tapping happens on buttons laid over the boxes (on iPhones with vibration on, labels for
  * a hidden switch, so each tap ticks: see src/games/waddle/haptics.ts).
  */
 import { cn } from '@webecke/ui';
-import { useRef } from 'react';
-import { BOX_SIZE, TICK_MS, seatCell, type State, type Track } from '../../../shared/maki';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { BOX_SIZE, seatCell, type State, type Track } from '../../../shared/maki';
 import { asSwitch, startTap, takeTick, tapThroughWanted } from '../waddle/haptics';
 import { SUSHI, SushiPiece } from './Sushi';
-import { BELT_W, BOX_H, BOX_W, CELL_H, GAP, geometry, type Geometry } from './track';
+import { BELT_W, BOX_H, BOX_W, CELL_H, GAP, geometry, type Geometry, type Point } from './track';
 
 /** How big a piece is in a box and on the belt. */
 const IN_BOX = 0.92;
 const ON_BELT = 0.84;
 /** A seat on the belt: a little wider than the piece in it. */
 const SEAT_R = 16;
+/** How long a piece takes to hop from one place to the next. */
+const HOP_MS = 220;
+
+/** Where a piece is drawn, and how big. */
+interface Spot extends Point {
+  s: number;
+}
+/** Where a piece belongs: somewhere fixed, or in a seat (which moves). */
+type Place = { at: Spot } | { seat: number };
+
+function samePlace(a: Place, b: Place): boolean {
+  if ('seat' in a || 'seat' in b) return 'seat' in a && 'seat' in b && a.seat === b.seat;
+  return a.at.x === b.at.x && a.at.y === b.at.y && a.at.s === b.at.s;
+}
+
+function easeOut(t: number): number {
+  return 1 - (1 - t) * (1 - t);
+}
+
+const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** What a screen reader hears for a box. Boxes are numbered row by row (or column by column), left to right and top to bottom. */
 export function boxLabel(i: number, state: State): string {
@@ -38,6 +61,8 @@ export function Board({
   onTap,
   shake,
   covered,
+  progress,
+  onFrame,
 }: {
   track: Track;
   state: State;
@@ -47,15 +72,15 @@ export function Board({
   shake: { box: number; n: number } | null;
   /** Paused: the board is hidden, so a pause can't be used to plan. */
   covered?: boolean;
+  /** How far the belt is from this tick to the next, 0 to 1. */
+  progress: () => number;
+  /** Called first in every frame with the milliseconds since the last, to run the belt. */
+  onFrame?: (ms: number) => void;
 }) {
-  const g = geometry(track);
+  const g = useMemo(() => geometry(track), [track]);
   // Boxes sit inside these loops, so the middle is a wooden station, not a strip of steel.
   const roomy = track.shape === 'island' || track.shape === 'shelves';
   const tapThrough = tapThroughWanted();
-  // The seats slide from one tick to the next; after a jump (a restart, a round put back) they just move there.
-  const lastTick = useRef({ tick: state.tick, slide: false });
-  if (lastTick.current.tick !== state.tick) lastTick.current = { tick: state.tick, slide: state.tick === lastTick.current.tick + 1 };
-  const slide = lastTick.current.slide;
 
   // Pieces that have just dropped into a box get a little pop: remember where each piece
   // was, and when it last landed.
@@ -65,27 +90,102 @@ export function Board({
   for (const id of onBeltBefore.current) if (!nowOnBelt.has(id)) landedAt.current.set(id, state.tick);
   onBeltBefore.current = nowOnBelt;
 
-  // Every piece, wherever it is.
-  const pieces: { id: number; kind: number; x: number; y: number; s: number; pop: boolean }[] = [];
+  // Every piece, and where it belongs.
+  const pieces: { id: number; kind: number; pop: boolean; wait: boolean }[] = [];
+  const places = new Map<number, Place>();
   state.boxes.forEach((b, i) => {
+    const waiting = b.closed ? 0 : state.pending[i]!;
     b.pieces.forEach((p, k) => {
-      const at = g.slot(i, k);
-      // A piece waiting to be lifted leans out toward the belt.
-      const lifting = !b.closed && k >= b.pieces.length - state.pending[i]!;
-      const lean = lifting ? 7 : 0;
-      const toward = g.toBelt(i);
+      const fromTop = b.pieces.length - 1 - k;
       const landed = landedAt.current.get(p.id);
-      pieces.push({ id: p.id, kind: p.kind, x: at.x + toward.x * lean, y: at.y + toward.y * lean, s: IN_BOX, pop: landed !== undefined && state.tick - landed <= 2 });
+      // The next piece to go waits at the box's opening; any tapped after it lean out behind it.
+      const wait = fromTop === 0 && waiting > 0;
+      let at: Spot;
+      if (wait) at = { ...g.mouth(i), s: ON_BELT };
+      else {
+        const slot = g.slot(i, k);
+        const lean = fromTop < waiting ? 7 : 0;
+        const toward = g.toBelt(i);
+        at = { x: slot.x + toward.x * lean, y: slot.y + toward.y * lean, s: IN_BOX };
+      }
+      places.set(p.id, { at });
+      pieces.push({ id: p.id, kind: p.kind, wait, pop: landed !== undefined && state.tick - landed <= 2 });
     });
   });
-  // The belt's seats, and the pieces riding in them.
-  const seats = state.belt.map((_, k) => g.cell(seatCell(track.length, state.belt.length, k, state.tick)));
   state.belt.forEach((p, k) => {
     if (!p) return;
-    pieces.push({ id: p.id, kind: p.kind, x: seats[k]!.x, y: seats[k]!.y, s: ON_BELT, pop: false });
+    places.set(p.id, { seat: k });
+    pieces.push({ id: p.id, kind: p.kind, wait: false, pop: false });
   });
-  // The same order every render, so React moves nothing in the DOM and transitions run.
+  // The same order every render, so React moves nothing in the DOM.
   pieces.sort((a, b) => a.id - b.id);
+
+  // What the frame loop draws from, and the elements it moves.
+  const seatEls = useRef<(SVGGElement | null)[]>([]);
+  const pieceEls = useRef(new Map<number, SVGGElement>());
+  const shown = useRef(new Map<number, { spot: Spot; transform: string }>());
+  const hops = useRef(new Map<number, { from: Spot; start: number }>());
+  const now = useRef({ places, tick: state.tick, seats: state.belt.length, length: track.length, g });
+  const props = useRef({ progress, onFrame });
+  props.current = { progress, onFrame };
+
+  const draw = useRef((time: number) => {
+    const { places, tick, seats, length, g } = now.current;
+    const along = props.current.progress();
+    const seatAt: Point[] = [];
+    for (let k = 0; k < seats; k++) {
+      const p = g.along(seatCell(length, seats, k, tick) + along);
+      seatAt.push(p);
+      seatEls.current[k]?.setAttribute('transform', `translate(${p.x.toFixed(2)} ${p.y.toFixed(2)})`);
+    }
+    for (const [id, place] of places) {
+      let spot: Spot = 'seat' in place ? { ...seatAt[place.seat]!, s: ON_BELT } : place.at;
+      const hop = hops.current.get(id);
+      if (hop) {
+        const t = (time - hop.start) / HOP_MS;
+        if (t >= 1) hops.current.delete(id);
+        else {
+          const e = easeOut(Math.max(0, t));
+          spot = { x: hop.from.x + (spot.x - hop.from.x) * e, y: hop.from.y + (spot.y - hop.from.y) * e, s: hop.from.s + (spot.s - hop.from.s) * e };
+        }
+      }
+      const transform = `translate(${spot.x.toFixed(2)} ${spot.y.toFixed(2)}) scale(${spot.s.toFixed(3)})`;
+      if (shown.current.get(id)?.transform !== transform) pieceEls.current.get(id)?.setAttribute('transform', transform);
+      shown.current.set(id, { spot, transform });
+    }
+  });
+
+  // After each render: a piece that changed place hops there from where it was drawn. Then draw.
+  useLayoutEffect(() => {
+    const before = now.current;
+    const time = performance.now();
+    // A restart, or a round put back: everything just goes where it belongs.
+    const jumped = state.tick < before.tick || state.tick > before.tick + 1 || before.g !== g;
+    if (jumped) {
+      hops.current.clear();
+      shown.current.clear();
+    } else if (!reduceMotion()) {
+      for (const [id, place] of places) {
+        const old = before.places.get(id);
+        const from = shown.current.get(id)?.spot;
+        if (old && from && !samePlace(old, place)) hops.current.set(id, { from, start: time });
+      }
+    }
+    now.current = { places, tick: state.tick, seats: state.belt.length, length: track.length, g };
+    draw.current(time);
+  });
+
+  // The frame loop: run the belt, then draw.
+  useEffect(() => {
+    let last = performance.now();
+    let frame = requestAnimationFrame(function next(time) {
+      props.current.onFrame?.(time - last);
+      last = time;
+      draw.current(time);
+      frame = requestAnimationFrame(next);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   return (
     <div className="relative w-full touch-manipulation select-none" style={{ aspectRatio: `${g.width} / ${g.height}` }}>
@@ -99,9 +199,9 @@ export function Board({
         <path d={g.belt} fill="none" stroke="#a9b0b9" strokeWidth={BELT_W + 2} strokeLinejoin="round" />
         <path d={g.belt} fill="none" stroke="#2c3038" strokeWidth={BELT_W - 2} strokeLinejoin="round" />
         <path d={g.belt} fill="none" stroke="#ffffff" strokeOpacity="0.06" strokeWidth="1.5" strokeDasharray="6 8" />
-        {/* The seats: steel plate holders that go round with the belt, a cell a tick, the sushi riding in them. */}
-        {seats.map((at, k) => (
-          <g key={k} className={cn(slide && 'maki-piece')} style={{ transform: `translate(${at.x}px, ${at.y}px)`, transitionDuration: `${TICK_MS}ms` }}>
+        {/* The seats: steel plate holders that go round with the belt, the sushi riding in them. */}
+        {state.belt.map((_, k) => (
+          <g key={k} ref={(el) => void (seatEls.current[k] = el)}>
             <circle r={SEAT_R + 1.5} cy="1.5" fill="#000000" opacity="0.35" />
             <circle r={SEAT_R} fill="#8b939e" stroke="#c7cdd5" strokeWidth="1.5" />
             <circle r={SEAT_R - 4} fill="#5d646f" />
@@ -125,8 +225,14 @@ export function Board({
         })}
 
         {pieces.map((p) => (
-          <g key={p.id} className="maki-piece" style={{ transform: `translate(${p.x}px, ${p.y}px) scale(${p.s})`, transitionDuration: `${TICK_MS}ms` }}>
-            <g className={cn(p.pop && 'maki-pop')}>
+          <g
+            key={p.id}
+            ref={(el) => {
+              if (el) pieceEls.current.set(p.id, el);
+              else pieceEls.current.delete(p.id);
+            }}
+          >
+            <g className={cn(p.pop && 'maki-pop', p.wait && 'maki-wait')}>
               <SushiPiece kind={p.kind} />
             </g>
           </g>
