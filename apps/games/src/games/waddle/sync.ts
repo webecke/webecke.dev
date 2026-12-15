@@ -18,6 +18,7 @@ export function reportFor(key: string, game: SolveFacts): SolveReport {
     lives: game.lives,
     hinted: game.hinted,
     superPenguin: game.superPenguin,
+    ...(game.supersPenguin && { supersPenguin: true }),
     ...(game.playedAt !== undefined && { playedAt: game.playedAt }),
   };
 }
@@ -29,6 +30,7 @@ function factsIn(report: SolveReport): SolveFacts {
     lives: report.lives,
     hinted: report.hinted,
     superPenguin: report.superPenguin === true,
+    ...(report.supersPenguin && { supersPenguin: true }),
     ...(report.playedAt !== undefined && { playedAt: report.playedAt }),
   };
 }

@@ -327,3 +327,35 @@ describe('boards', () => {
     expect((await api(ann, '/api/notes')).status).toBe(404);
   });
 });
+
+describe('Supers Penguin', () => {
+  it('gets a time like a super penguin run, marked as Supers Penguin', async () => {
+    const { api, solve, raw } = setup();
+    const res = await solve(ann, 'level:5', 12, { supersPenguin: true });
+    expect(res.body).toMatchObject({ counted: true, best: 12, rank: 1 });
+    expect(raw.prepare('select super, supers from waddle_times').all()).toEqual([{ super: 1, supers: 1 }]);
+    const board = (await api(ben, '/api/waddle/boards/level:5')).body;
+    expect(board.entries).toEqual([{ userId: ann.id, value: 12, rank: 1, superPenguin: true, supersPenguin: true, lives: 3 }]);
+  });
+
+  it('is left out of the organic board, like super penguin', async () => {
+    const { api, solve } = setup();
+    await solve(ann, 'level:5', 12, { supersPenguin: true });
+    await solve(ben, 'level:5', 40);
+    const organic = (await api(cat, '/api/waddle/boards/level:5?without=super')).body;
+    expect(organic.entries.map((e: { userId: string }) => e.userId)).toEqual([ben.id]);
+  });
+
+  it('uses the super penguin slot: a later super penguin solve of the round changes nothing', async () => {
+    const { solve, raw } = setup();
+    await solve(ann, 'level:5', 12, { supersPenguin: true });
+    const again = await solve(ann, 'level:5', 9, { superPenguin: true });
+    expect(again.body).toMatchObject({ counted: false, reason: 'repeat' });
+    expect(raw.prepare('select seconds, supers from waddle_times').all()).toEqual([{ seconds: 12, supers: 1 }]);
+  });
+
+  it('refuses a flag that isn’t true or false', async () => {
+    const { solve } = setup();
+    expect((await solve(ann, 'level:5', 12, { supersPenguin: 'yes' })).status).toBe(400);
+  });
+});

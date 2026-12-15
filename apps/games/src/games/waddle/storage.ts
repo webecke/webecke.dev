@@ -33,6 +33,8 @@ export interface SavedGame {
   posted: boolean;
   /** Played with super penguin: a round keeps it until it's over, like its mode. */
   superPenguin: boolean;
+  /** Supers Penguin's asterisks were shown at some point; such a round is a super penguin run too. */
+  supersPenguin?: boolean;
   /** How this round's board is turned and colored; `board` is in its turned layout. */
   view: View;
   /** When it was solved, by the phone's clock (ms): which of two solves came first. */
@@ -159,7 +161,8 @@ export function loadGame(key: string, size: number, now = Date.now()): SavedGame
     // Solved, and sent already or not waiting to be sent (sync.ts may have sent it from
     // another page). An unfinished round hasn't been sent, whatever it says.
     posted: g.done === true && (g.posted === true || !isWaiting(key, cleanFacts(g))),
-    superPenguin: g.superPenguin === true,
+    superPenguin: g.superPenguin === true || g.supersPenguin === true,
+    ...(g.supersPenguin === true && { supersPenguin: true }),
     view: g.view,
     ...(isTime(g.playedAt) && { playedAt: g.playedAt }),
   };
@@ -181,7 +184,7 @@ const isSquare = (s: unknown) => s === EMPTY || s === MARK || s === PENGUIN || s
 // closing, until sync.ts gets it to the leaderboard.
 
 /** What the leaderboard needs to know about a solved round. */
-export type SolveFacts = Pick<SavedGame, 'seconds' | 'mode' | 'lives' | 'hinted' | 'superPenguin' | 'playedAt'>;
+export type SolveFacts = Pick<SavedGame, 'seconds' | 'mode' | 'lives' | 'hinted' | 'superPenguin' | 'supersPenguin' | 'playedAt'>;
 
 /**
  * Each round waits as a short list, so playing it again before the first solve has gone
@@ -228,6 +231,7 @@ function sameSolve(a: SolveFacts, b: SolveFacts): boolean {
     a.lives === b.lives &&
     a.hinted === b.hinted &&
     a.superPenguin === b.superPenguin &&
+    (a.supersPenguin === true) === (b.supersPenguin === true) &&
     a.playedAt === b.playedAt
   );
 }
@@ -257,7 +261,8 @@ function cleanFacts(f: Partial<SolveFacts>): SolveFacts {
     mode: f.mode === 'relaxed' ? 'relaxed' : 'lives',
     lives: Number.isInteger(f.lives) ? f.lives! : LIVES,
     hinted: f.hinted === true,
-    superPenguin: f.superPenguin === true,
+    superPenguin: f.superPenguin === true || f.supersPenguin === true,
+    ...(f.supersPenguin === true && { supersPenguin: true }),
     ...(isTime(f.playedAt) && { playedAt: f.playedAt }),
   };
 }

@@ -32,11 +32,14 @@ export async function handleWaddle(request: Request, env: Env, user: WebeckeUser
     if (body.mode !== 'lives' && body.mode !== 'relaxed') return bad('Which mode was it?');
     if (typeof body.hinted !== 'boolean') return bad('Was a hint used?');
     if (body.superPenguin !== undefined && typeof body.superPenguin !== 'boolean') return bad('Was super penguin on?');
+    if (body.supersPenguin !== undefined && typeof body.supersPenguin !== 'boolean') return bad('Was Supers Penguin used?');
     if (body.mode === 'lives' && !isInt(body.lives, 1, LIVES)) return bad('That needs at least one life left.');
     if (body.playedAt !== undefined && !isInt(body.playedAt, 1, Number.MAX_SAFE_INTEGER)) return bad('When was it played?');
 
     const at = now.toISOString();
-    const superPenguin = body.superPenguin === true;
+    // Supers Penguin counts like a super penguin run: it takes that slot, and organic boards leave it out.
+    const supers = body.supersPenguin === true;
+    const superPenguin = body.superPenguin === true || supers;
     const key = body.round as string;
     // The phone's clock says when it was played; one that waited too long, or is from the
     // future, is dated when it arrives.
@@ -50,9 +53,9 @@ export async function handleWaddle(request: Request, env: Env, user: WebeckeUser
     if (!closed) {
       writes.push(
         env.DB.prepare(
-          `insert into waddle_times (user_id, round, super, seconds, solved_at, mode, hinted, played_at, lives) values (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `insert into waddle_times (user_id, round, super, seconds, solved_at, mode, hinted, played_at, lives, supers) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            on conflict (user_id, round, super) do nothing`,
-        ).bind(user.id, key, superPenguin ? 1 : 0, body.seconds, at, body.mode, body.hinted ? 1 : 0, playedAt, body.mode === 'lives' ? body.lives : null),
+        ).bind(user.id, key, superPenguin ? 1 : 0, body.seconds, at, body.mode, body.hinted ? 1 : 0, playedAt, body.mode === 'lives' ? body.lives : null, supers ? 1 : 0),
       );
     }
     const done = writes.length ? await env.DB.batch(writes) : [];
@@ -115,8 +118,8 @@ async function solvedBy(env: Env, userId: string): Promise<number> {
  * round.
  */
 function bests(withoutSuper: boolean): string {
-  return `select user_id, seconds, super, solved_at, lives from (
-            select user_id, seconds, super, solved_at, lives,
+  return `select user_id, seconds, super, supers, solved_at, lives from (
+            select user_id, seconds, super, supers, solved_at, lives,
                    row_number() over (partition by user_id order by seconds, solved_at) as n
             from waddle_times where round = ?1 and mode = 'lives' and hinted = 0${withoutSuper ? ' and super = 0' : ''}
           ) where n = 1`;
@@ -125,7 +128,7 @@ function bests(withoutSuper: boolean): string {
 /** A round's time board: fastest first, a tie to whoever set it first. */
 const times = (round: string, withoutSuper: boolean): Ranking => ({
   sql: `with best as (${bests(withoutSuper)}), ranked as (
-    select user_id as userId, seconds as value, super, lives,
+    select user_id as userId, seconds as value, super, supers, lives,
            row_number() over (order by seconds, solved_at) as rank
     from best
   )`,
@@ -140,7 +143,7 @@ const times = (round: string, withoutSuper: boolean): Ranking => ({
  */
 const FURTHEST: Ranking = {
   sql: `with ranked as (
-    select p.user_id as userId, p.solved as value, null as super,
+    select p.user_id as userId, p.solved as value, null as super, 0 as supers,
            (select t.lives from waddle_times t
              where t.user_id = p.user_id and t.round = 'level:' || p.solved
              order by t.solved_at limit 1) as lives,
@@ -150,11 +153,12 @@ const FURTHEST: Ranking = {
   args: [],
 };
 
-type TimeRow = { userId: string; value: number; super: number | null; lives: number | null; rank: number };
+type TimeRow = { userId: string; value: number; super: number | null; supers: number; lives: number | null; rank: number };
 const entry = (r: TimeRow): BoardEntry => ({
   userId: r.userId,
   value: r.value,
   rank: r.rank,
   ...(r.super === 1 && { superPenguin: true }),
+  ...(r.supers === 1 && { supersPenguin: true }),
   ...(r.lives !== null && { lives: r.lives }),
 });
