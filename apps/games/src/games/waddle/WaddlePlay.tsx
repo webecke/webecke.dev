@@ -3,6 +3,7 @@
  * clock and lives are saved as you go, so you can leave and come back, until the browser
  * closes or you've been away an hour (see loadGame). A fresh round gets a new look: the
  * board turned or flipped and the floes recolored (view.ts), the same puzzle underneath.
+ * Play again and Try again always give a look different from the one before.
  *
  * In lives mode (the default) every penguin is checked as it's placed: a wrong one
  * slips off, the square gets a ×, and it costs one of three lives. Run out and the
@@ -13,9 +14,10 @@
  * a round it was on for at any point goes to the leaderboard as a super penguin run.
  *
  * Solved rounds go to the leaderboard when you're signed in, or as soon
- * as you sign in. Only your first solve of a round counts there, one with super penguin
- * and one organic, and it gets a time only in 3-lives mode without a hint, so Hint asks
- * first. Replays are for fun. The round's leaderboard shows under the board.
+ * as you sign in. Every solve is an attempt there, numbered in the order you played them,
+ * and it gets a time only in 3-lives mode without a hint, so Hint asks first. The
+ * leaderboard ranks each person's first attempt or their best. The round's leaderboard
+ * shows under the board.
  */
 import { useUser } from '@webecke/sdk/react';
 import { Button, Container, Dialog } from '@webecke/ui';
@@ -33,6 +35,7 @@ import { Penguin } from './Penguin';
 import { Scene } from './Scene';
 import { Snow } from './Snow';
 import { RoundLeaderboard, boardPath } from './LeaderboardPage';
+import { rankingText } from './ranking';
 import { clock } from '../../../shared/boards';
 import { loadGame, loadMode, loadProgress, loadSuperPenguin, queueSolve, recordSolve, saveGame, type Mode } from './storage';
 import { randomView, type View } from './view';
@@ -233,7 +236,8 @@ export function WaddlePlay({ round }: { round: Round }) {
   }
 
   function playAgain() {
-    setView(randomView(round.size));
+    // A new look, never the same as this one: the same puzzle shouldn't look the same twice running.
+    setView(randomView(round.size, Math.random, view));
     setMode(loadMode());
     const on = loadSuperPenguin();
     setSuperOn(on);
@@ -389,7 +393,7 @@ export function WaddlePlay({ round }: { round: Round }) {
           </>
         }
       >
-        <p>This solve won’t get a time on the leader bird, and only your first solve of a level counts there, so a replay won’t either. It still opens the next level.</p>
+        <p>This solve won’t get a time on the leader bird, though it still counts as a try and opens the next level. Play it again without a hint for a time.</p>
       </Dialog>
 
 
@@ -417,7 +421,7 @@ export function WaddlePlay({ round }: { round: Round }) {
         open={outOpen && out}
         onClose={() => setOutOpen(false)}
         title="Out of lives"
-        description="Three penguins slipped into the sea. Have another go: it’s the same board."
+        description="Three penguins slipped into the sea. Have another go: it’s the same puzzle, turned around."
         footer={
           <>
             <Button variant="outline" onClick={() => navigate('/waddles')}>
@@ -437,13 +441,6 @@ export function WaddlePlay({ round }: { round: Round }) {
   );
 }
 
-const NOT_COUNTED = {
-  relaxed: 'Relaxed rounds don’t get a time on the leader bird.',
-  hinted: 'A hint was used, so this time isn’t on the leader bird.',
-  closed: 'That day’s puzzle is closed, so this time isn’t on the leader bird.',
-  repeat: 'Only your first solve counts on the leader bird (one with super penguin, one organic), so this replay doesn’t.',
-} as const;
-
 /** Under the win scene: where this solve landed on the leaderboard. */
 function Ranking({ result, error, signedIn, posting, onSignIn, board }: { result?: SolveResult; error?: string; signedIn: boolean; posting: boolean; onSignIn: () => void; board: string }) {
   if (!signedIn) {
@@ -460,12 +457,7 @@ function Ranking({ result, error, signedIn, posting, onSignIn, board }: { result
   if (posting) text = 'Saving to the leader bird…';
   else if (error) text = error;
   else if (!result) return null;
-  else if (!result.counted) text = NOT_COUNTED[result.reason ?? 'relaxed'];
-  else {
-    const place = result.rank === 1 ? 'You’re #1 on the leader bird!' : `You’re #${result.rank} on the leader bird.`;
-    // Organic (without super penguin), you may place higher among organic runs.
-    text = result.rankWithout !== undefined && result.rankWithout !== result.rank ? `${place} #${result.rankWithout} among organic runs.` : place;
-  }
+  else text = rankingText(result);
   return (
     <div className="mt-3 flex flex-col items-center gap-1 text-center">
       <p className={result?.rank === 1 && result.counted ? 'font-semibold' : 'text-muted-foreground text-sm'} aria-live="polite">

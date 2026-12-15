@@ -2,9 +2,10 @@
  * Waddles' leaderboards ("leader birds" on the page): fastest on today's puzzle and on each level,
  * and the highest level each person has beaten. Signed-in people only.
  *
- * Time boards show every run (each person's fastest, with or without super penguin)
- * or only runs without super penguin; the choice is kept on the phone. The parts are the
- * shared ones in components/Leaderboard.tsx.
+ * Time boards rank each person's best attempt or their first, and show every run or only
+ * runs without super penguin ("organic"); both choices are kept on the phone. On the best
+ * board, a row whose best wasn't the first try says how many tries it took and the first
+ * try's time. The parts are the shared ones in components/Leaderboard.tsx.
  *
  *   /waddles/leaderbird                 today's puzzle
  *   /waddles/leaderbird/daily/<day>     another day's puzzle
@@ -15,14 +16,15 @@ import { useUser } from '@webecke/sdk/react';
 import { Button, Container, NativeSelect } from '@webecke/ui';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { clock, today } from '../../../shared/boards';
-import type { Board, BoardEntry } from '../../../shared/waddle-board';
+import type { Attempts, Board, BoardEntry } from '../../../shared/waddle-board';
 import { api } from '../../api';
 import { BoardList, BoardTabs, EmptyBoard, LeaderboardHeader, LeaderboardSection, SignInPrompt, SignedIn } from '../../components/Leaderboard';
 import { navigate } from '../../router';
 import { Lives } from './Lives';
 import { Penguin } from './Penguin';
 import { Scene } from './Scene';
-import { loadProgress, loadRuns, saveRuns, type Runs } from './storage';
+import { ordinal } from './ranking';
+import { loadAttempts, loadProgress, loadRuns, saveAttempts, saveRuns, type Runs } from './storage';
 import { sendUnsent } from './sync';
 
 /** The page for a board: "furthest", "level:12" or "daily:2026-12-13". */
@@ -33,20 +35,26 @@ export function boardPath(board: string): string {
   return day === today() ? '/waddles/leaderbird' : `/waddles/leaderbird/daily/${day}`;
 }
 
-/** Every run, or only runs without super penguin: kept on the phone, for every time board. */
-function useRuns(): [Runs, (runs: Runs) => void] {
-  const [runs, setRuns] = useState<Runs>(loadRuns);
+/** Which attempt, and which runs, the time boards show: kept on the phone, for every time board. */
+interface Choice {
+  attempts: Attempts;
+  runs: Runs;
+}
+
+function useChoice(): [Choice, (next: Partial<Choice>) => void] {
+  const [choice, setChoice] = useState<Choice>(() => ({ attempts: loadAttempts(), runs: loadRuns() }));
   return [
-    runs,
+    choice,
     (next) => {
-      setRuns(next);
-      saveRuns(next);
+      if (next.attempts) saveAttempts(next.attempts);
+      if (next.runs) saveRuns(next.runs);
+      setChoice((c) => ({ ...c, ...next }));
     },
   ];
 }
 
 export function LeaderboardPage({ board }: { board: string }) {
-  const [runs, setRuns] = useRuns();
+  const [choice, setChoice] = useChoice();
   const sent = useSendUnsent();
   const tab = board === 'furthest' ? 'furthest' : board.startsWith('level:') ? 'level' : 'today';
   const reached = useMemo(() => loadProgress().level, []);
@@ -84,13 +92,13 @@ export function LeaderboardPage({ board }: { board: string }) {
         <p className="text-muted-foreground text-sm">
           {tab === 'furthest'
             ? 'The highest level each person has beaten, and the lives they had left when they did. A tie goes to whoever got there first.'
-            : 'Each person’s first solve, timed if it was in 3-lives mode without a hint (however many lives were lost). Replays don’t count. A tie goes to whoever set it first.'}
+            : 'Every solve is a try, in the order played. A try gets a time if it was in 3-lives mode without a hint (however many lives were lost). A tie goes to whoever set it first.'}
         </p>
       </div>
-      {tab !== 'furthest' && <RunsSwitch runs={runs} onChange={setRuns} />}
+      {tab !== 'furthest' && <Switches choice={choice} onChange={setChoice} />}
 
       <SignedIn prompt={<SignInPrompt art={<Scene className="h-40 w-full" />}>Sign in to see who’s fastest and furthest, and to get on the leader birds yourself.</SignInPrompt>}>
-        <WaddleBoardList board={board} withoutSuper={tab !== 'furthest' && runs === 'without-super'} refresh={sent} />
+        <WaddleBoardList board={board} choice={tab === 'furthest' ? FURTHEST_CHOICE : choice} refresh={sent} />
       </SignedIn>
     </Container>
   );
@@ -121,19 +129,45 @@ function heading(board: string): string {
   return board === `daily:${today()}` ? 'Fastest on today’s puzzle' : `Fastest on ${board.slice(6)}`;
 }
 
-function RunsSwitch({ runs, onChange }: { runs: Runs; onChange: (runs: Runs) => void }) {
+/** Two buttons, one of them pressed. */
+function Toggle<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (value: T) => void }) {
+  return (
+    <div className="bg-muted grid grid-cols-2 gap-1 rounded-lg p-1" role="group" aria-label={label}>
+      {options.map(([id, text]) => (
+        <Button key={id} variant={value === id ? 'default' : 'ghost'} aria-pressed={value === id} onClick={() => onChange(id)}>
+          {text}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+function Switches({ choice, onChange }: { choice: Choice; onChange: (next: Partial<Choice>) => void }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="bg-muted grid grid-cols-2 gap-1 rounded-lg p-1" role="group" aria-label="Which runs">
-        <Button variant={runs === 'all' ? 'default' : 'ghost'} aria-pressed={runs === 'all'} onClick={() => onChange('all')}>
-          All runs
-        </Button>
-        <Button variant={runs === 'without-super' ? 'default' : 'ghost'} aria-pressed={runs === 'without-super'} onClick={() => onChange('without-super')}>
-          Organic
-        </Button>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Toggle
+          label="Which try"
+          value={choice.attempts}
+          options={[
+            ['best', 'Best try'],
+            ['first', 'First try'],
+          ]}
+          onChange={(attempts) => onChange({ attempts })}
+        />
+        <Toggle
+          label="Which runs"
+          value={choice.runs}
+          options={[
+            ['all', 'All runs'],
+            ['without-super', 'Organic'],
+          ]}
+          onChange={(runs) => onChange({ runs })}
+        />
       </div>
       <p className="text-muted-foreground text-center text-sm">
-        Organic: solved without super penguin. Each person gets one go at each: their first solve with super penguin, and their first organic one.
+        {choice.attempts === 'best' ? 'Each person’s fastest try, and how many tries it took.' : 'Each person’s first try at it, with super penguin or without.'}{' '}
+        Organic: solved without super penguin.
       </p>
     </div>
   );
@@ -150,11 +184,11 @@ function Section({ board, children }: { board: string; children: ReactNode }) {
 
 /** Under a round's board: who's fastest on it, and where you are. */
 export function RoundLeaderboard({ board }: { board: string }) {
-  const [runs, setRuns] = useRuns();
+  const [choice, setChoice] = useChoice();
   return (
     <Section board={board}>
-      <RunsSwitch runs={runs} onChange={setRuns} />
-      <WaddleBoardList board={board} withoutSuper={runs === 'without-super'} />
+      <Switches choice={choice} onChange={setChoice} />
+      <WaddleBoardList board={board} choice={choice} />
     </Section>
   );
 }
@@ -163,14 +197,32 @@ export function RoundLeaderboard({ board }: { board: string }) {
 export function FurthestLeaderboard() {
   return (
     <Section board="furthest">
-      <WaddleBoardList board="furthest" withoutSuper={false} />
+      <WaddleBoardList board="furthest" choice={FURTHEST_CHOICE} />
     </Section>
   );
 }
 
-function WaddleBoardList({ board, withoutSuper, refresh }: { board: string; withoutSuper: boolean; refresh?: number }) {
+/** The furthest board has no tries or runs to pick. */
+const FURTHEST_CHOICE: Choice = { attempts: 'first', runs: 'all' };
+
+/** What a time board row says under the name: how it was played, and on the best board, which try. */
+function rowNote(row: BoardEntry, best: boolean): string | false {
+  const notes: string[] = [];
+  if (row.supersPenguin) notes.push('Supers Penguin');
+  else if (row.superPenguin) notes.push('super penguin');
+  if (best && row.attempt !== undefined) {
+    if (row.attempt === 1) notes.push('first try');
+    else notes.push(`${ordinal(row.attempt)} try${row.first !== undefined ? ` · first ${clock(row.first)}` : ''}`);
+  }
+  return notes.length > 0 && notes.join(' · ');
+}
+
+function WaddleBoardList({ board, choice, refresh }: { board: string; choice: Choice; refresh?: number }) {
   const furthest = board === 'furthest';
-  const query = withoutSuper ? '?without=super' : '';
+  const withoutSuper = !furthest && choice.runs === 'without-super';
+  const best = !furthest && choice.attempts === 'best';
+  const params = [best && 'attempt=best', withoutSuper && 'without=super'].filter(Boolean);
+  const query = params.length ? `?${params.join('&')}` : '';
   return (
     <BoardList<BoardEntry>
       board={board + query}
@@ -182,13 +234,15 @@ function WaddleBoardList({ board, withoutSuper, refresh }: { board: string; with
             ? 'Nobody’s beaten a level yet.'
             : withoutSuper
               ? 'Nobody’s on this one yet. Solve it organic, in 3-lives mode without a hint, to be first.'
-              : 'Nobody’s on this one yet. Solve it in 3-lives mode without a hint to be first.'}
+              : best
+                ? 'Nobody’s on this one yet. Solve it in 3-lives mode without a hint to be first.'
+                : 'Nobody’s on this one yet. Solve it in 3-lives mode without a hint on your first try to be first.'}
         </EmptyBoard>
       }
       show={(row) => ({
         value: furthest ? `Level ${row.value}` : clock(row.value),
         detail: row.lives !== undefined && <Lives left={row.lives} small />,
-        note: row.supersPenguin ? 'Supers Penguin' : row.superPenguin && 'super penguin',
+        note: !furthest && rowNote(row, best),
       })}
     />
   );

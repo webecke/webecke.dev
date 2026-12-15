@@ -1,7 +1,7 @@
 // What Waddles keeps on the phone (storage.ts), and sending solves to the leaderboard (sync.ts).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMPTY, MARK, PENGUIN, QUESTION } from '../shared/waddle';
-import { AWAY_MS, loadGame, loadMode, loadProgress, loadSuperPenguin, queueSolve, resetStorageForTests, saveGame, unsentSolves, type SavedGame, type SolveFacts } from '../src/games/waddle/storage';
+import { AWAY_MS, MAX_WAITING, loadAttempts, loadGame, loadMode, loadProgress, loadSuperPenguin, queueSolve, resetStorageForTests, saveAttempts, saveGame, unsentSolves, type SavedGame, type SolveFacts } from '../src/games/waddle/storage';
 import { reportFor, sendRound, sendSolve, sendUnsent } from '../src/games/waddle/sync';
 
 /** The browser's localStorage or sessionStorage, in memory. */
@@ -183,27 +183,31 @@ describe('moving over from Floes, the game’s old name', () => {
 describe('playing a level again before its solve has gone', () => {
   const waiting = () => unsentSolves().map((u) => u.facts);
 
-  it('keeps the first solve, not a faster replay', () => {
+  it('keeps every solve, in the order they were played: each is an attempt', () => {
+    queueSolve('level:1', facts({ seconds: 40, mode: 'relaxed', playedAt: NOW }));
+    queueSolve('level:1', facts({ seconds: 30, superPenguin: true, playedAt: NOW + 60_000 }));
+    queueSolve('level:1', facts({ seconds: 20, hinted: true, playedAt: NOW + 120_000 }));
+    queueSolve('level:1', facts({ seconds: 10, playedAt: NOW + 180_000 }));
+    expect(waiting()).toEqual([
+      facts({ seconds: 40, mode: 'relaxed', playedAt: NOW }),
+      facts({ seconds: 30, superPenguin: true, playedAt: NOW + 60_000 }),
+      facts({ seconds: 20, hinted: true, playedAt: NOW + 120_000 }),
+      facts({ seconds: 10, playedAt: NOW + 180_000 }),
+    ]);
+  });
+
+  it('doesn’t queue the same solve twice', () => {
     queueSolve('level:1', facts({ seconds: 40, playedAt: NOW }));
-    queueSolve('level:1', facts({ seconds: 20, playedAt: NOW + 60_000 }));
+    queueSolve('level:1', facts({ seconds: 40, playedAt: NOW }));
     expect(waiting()).toEqual([facts({ seconds: 40, playedAt: NOW })]);
   });
 
-  it('keeps a Relaxed or hinted first solve: it used up that turn', () => {
-    queueSolve('level:1', facts({ seconds: 40, mode: 'relaxed' }));
-    queueSolve('level:1', facts({ seconds: 20 }));
-    expect(waiting()).toEqual([facts({ seconds: 40, mode: 'relaxed' })]);
-    queueSolve('level:2', facts({ seconds: 40, hinted: true }));
-    queueSolve('level:2', facts({ seconds: 20 }));
-    expect(unsentSolves().filter((u) => u.key === 'level:2').map((u) => u.facts)).toEqual([facts({ seconds: 40, hinted: true })]);
-  });
-
-  it('keeps the first with super penguin and the first organic, in the order they were played', () => {
-    queueSolve('level:1', facts({ seconds: 30, superPenguin: true }));
-    queueSolve('level:1', facts({ seconds: 40 }));
-    queueSolve('level:1', facts({ seconds: 20, superPenguin: true }));
-    queueSolve('level:1', facts({ seconds: 10 }));
-    expect(waiting()).toEqual([facts({ seconds: 30, superPenguin: true }), facts({ seconds: 40 })]);
+  it('keeps the first ones when a round has a great many waiting', () => {
+    for (let i = 0; i < MAX_WAITING + 5; i++) queueSolve('level:1', facts({ seconds: 10 + i, playedAt: NOW + i }));
+    const kept = waiting();
+    expect(kept).toHaveLength(MAX_WAITING);
+    expect(kept[0]).toEqual(facts({ seconds: 10, playedAt: NOW }));
+    expect(kept.at(-1)).toEqual(facts({ seconds: 10 + MAX_WAITING - 1, playedAt: NOW + MAX_WAITING - 1 }));
   });
 
   it('keeps when it was played', () => {
@@ -214,7 +218,7 @@ describe('playing a level again before its solve has gone', () => {
 
   it('sends an earlier waiting solve of a round before the one its page just finished', async () => {
     queueSolve('level:1', facts({ seconds: 40, playedAt: NOW }));
-    queueSolve('level:1', facts({ seconds: 20, playedAt: NOW + 60_000 })); // a replay: not kept
+    queueSolve('level:1', facts({ seconds: 20, playedAt: NOW + 60_000 })); // the replay its page just finished
     const sent = server([200, 200]);
     await sendRound('level:1', facts({ seconds: 20, playedAt: NOW + 60_000 }));
     expect(sent).toEqual([reportFor('level:1', facts({ seconds: 40, playedAt: NOW })), reportFor('level:1', facts({ seconds: 20, playedAt: NOW + 60_000 }))]);
@@ -286,5 +290,15 @@ describe('sending solves', () => {
     server([400, 200]);
     expect(await sendUnsent()).toEqual({ sent: 1, signedOut: false });
     expect(unsentSolves()).toEqual([]);
+  });
+});
+
+describe('which try the leader birds rank', () => {
+  it('is each person’s best until you pick their first, and stays picked', () => {
+    expect(loadAttempts()).toBe('best');
+    saveAttempts('first');
+    expect(loadAttempts()).toBe('first');
+    saveAttempts('best');
+    expect(loadAttempts()).toBe('best');
   });
 });

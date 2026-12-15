@@ -117,3 +117,42 @@ describe('0012: Spellweave on the arcade leaderboards', () => {
     ]);
   });
 });
+
+describe('0018: every solve is an attempt', () => {
+  const upTo17 = () => {
+    const db = new DatabaseSync(':memory:');
+    for (const f of ['0001_floes_leaderboards.sql', '0002_floes_super_penguin_times.sql', '0003_rename_floes_to_waddle.sql', '0004_first_solves.sql', '0017_waddle_supers_penguin.sql']) db.exec(sql(f));
+    return db;
+  };
+
+  it('moves every first solve over, naming each as the Worker would, and drops the old table', () => {
+    const db = upTo17();
+    const add = db.prepare('insert into waddle_times (user_id, round, super, seconds, solved_at, mode, hinted, played_at, lives, supers) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    const played = Date.parse('2026-12-13T09:59:58.123Z');
+    add.run('dev:ann@example.com', 'level:1', 0, 30, '2026-12-13T10:00:00.000Z', 'lives', 0, new Date(played).toISOString(), 2, 0);
+    add.run('dev:ann@example.com', 'level:1', 1, 25, '2026-12-13T10:05:00.000Z', 'relaxed', 1, null, null, 1);
+    db.exec(sql('0018_waddle_every_solve.sql'));
+    expect(db.prepare('select user_id, round, solve_id, super, supers, seconds, mode, hinted, lives, played_at, solved_at from waddle_solves order by solved_at').all()).toEqual([
+      { user_id: 'dev:ann@example.com', round: 'level:1', solve_id: `${played}:30:0`, super: 0, supers: 0, seconds: 30, mode: 'lives', hinted: 0, lives: 2, played_at: '2026-12-13T09:59:58.123Z', solved_at: '2026-12-13T10:00:00.000Z' },
+      { user_id: 'dev:ann@example.com', round: 'level:1', solve_id: 'old:1', super: 1, supers: 1, seconds: 25, mode: 'relaxed', hinted: 1, lives: null, played_at: null, solved_at: '2026-12-13T10:05:00.000Z' },
+    ]);
+    const objects = db.prepare("select type, name from sqlite_master where name like 'waddle_%' order by name").all();
+    expect(objects).toEqual([
+      { type: 'table', name: 'waddle_progress' },
+      { type: 'index', name: 'waddle_progress_rank' },
+      { type: 'table', name: 'waddle_solves' },
+      { type: 'index', name: 'waddle_solves_round' },
+    ]);
+  });
+
+  it('takes any number of solves per person and round, but each solve once', () => {
+    const db = upTo17();
+    db.exec(sql('0018_waddle_every_solve.sql'));
+    const add = (id: string) => db.prepare("insert into waddle_solves (user_id, round, solve_id, seconds, mode, solved_at) values ('dev:ann@example.com', 'level:1', ?, 30, 'lives', 's')").run(id);
+    add('1:30:0');
+    add('2:30:0');
+    add('3:30:1');
+    expect(() => add('2:30:0')).toThrow();
+    expect(() => db.prepare("insert into waddle_solves (user_id, round, solve_id, seconds, mode, solved_at) values ('a', 'level:1', 'x', 30, 'easy', 's')").run()).toThrow();
+  });
+});

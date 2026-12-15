@@ -89,7 +89,7 @@ export function WaddleHome() {
         <p className="text-muted-foreground text-center text-sm">
           {mode === 'lives'
             ? 'Every penguin is checked as you place it. A wrong one costs a life; lose all three and the level starts over.'
-            : 'No lives: place penguins anywhere, and rule breaks show in red. Good for learning, but a Relaxed solve gets no time, and only your first solve of a level counts on the leader bird.'}
+            : 'No lives: place penguins anywhere, and rule breaks show in red. Good for learning, but a Relaxed solve gets no time on the leader bird, and it still counts as a try.'}
         </p>
         <label className="bg-muted flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2">
           <span className="flex min-w-0 flex-col">

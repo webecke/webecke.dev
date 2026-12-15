@@ -19,14 +19,26 @@ export interface View {
  */
 export const PALETTE = 9;
 
-/** A new look: a random turn, and `size` different colors in a random order. */
-export function randomView(size: number, rand: () => number = Math.random): View {
+/**
+ * A new look: one of the eight ways to turn or flip the board (four turns, and mirrored
+ * left to right, top to bottom, or across either diagonal: see turnSquare), and `size`
+ * different colors in a random order. Given the look before (`after`), the board turns
+ * or flips a different way and the floes get different colors, so playing a round again
+ * never looks the same as the go before it.
+ */
+export function randomView(size: number, rand: () => number = Math.random, after?: View): View {
   const colors = Array.from({ length: Math.max(PALETTE, size) }, (_, i) => i);
   for (let i = colors.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
     [colors[i], colors[j]] = [colors[j]!, colors[i]!];
   }
-  return { turn: Math.floor(rand() * TURNS), colors: colors.slice(0, size) };
+  const picked = colors.slice(0, size);
+  if (!after) return { turn: Math.floor(rand() * TURNS), colors: picked };
+  // Any turn but the last one: pick from the other seven.
+  const turn = (after.turn + 1 + Math.floor(rand() * (TURNS - 1))) % TURNS;
+  // The same colors in the same order is all but impossible; if it happens, move them along one.
+  const same = picked.every((c, i) => c === after.colors[i]);
+  return { turn, colors: same ? [...picked.slice(1), picked[0]!] : picked };
 }
 
 export function isView(v: unknown, size: number): v is View {
