@@ -14,13 +14,11 @@ import type { WebeckeUser } from '@webecke/sdk';
 import { ROOM_FOR_MS, isCode, isPadId } from '../../shared/royale-online';
 import type { Env } from '../env';
 import { fail, json } from '../http';
-import { openVenue } from '../venue/api';
-import { PAD_HEADER, PERSON_HEADER, ROLE_HEADER } from './object';
+import { connect, openVenue, personFor, venueFor } from '../venue/api';
+import { PAD_HEADER, ROLE_HEADER } from './venue';
 
 /** Rooms one person may open in a day. */
 export const MAX_ROOMS = 12;
-
-const firstName = (user: WebeckeUser) => user.name.trim().split(/\s+/)[0]?.slice(0, 40) || 'Player';
 
 export async function handleRoyale(request: Request, env: Env, user: WebeckeUser | null): Promise<Response> {
   const { pathname, searchParams } = new URL(request.url);
@@ -38,11 +36,11 @@ export async function handleRoyale(request: Request, env: Env, user: WebeckeUser
     if (tv && !user) return fail('Sign in to show the room on this screen.', 401);
     const pad = searchParams.get('pad');
     if (!tv && !isPadId(pad)) return fail('That phone needs an id.', 400);
-    const headers = new Headers({ upgrade: 'websocket', [ROLE_HEADER]: tv ? 'tv' : 'pad' });
-    if (!tv) headers.set(PAD_HEADER, pad!);
-    if (user) headers.set(PERSON_HEADER, JSON.stringify({ id: user.id, name: firstName(user), picture: user.picture }));
-    // A fresh request, so nothing the browser sent but the upgrade reaches the room.
-    return env.ROYALE_ROOMS.get(env.ROYALE_ROOMS.idFromName(code)).fetch('https://royale-room/socket', { headers });
+    return connect(request, venueFor(env, code), {
+      kind: 'royale',
+      person: user && personFor(user),
+      headers: tv ? { [ROLE_HEADER]: 'tv' } : { [ROLE_HEADER]: 'pad', [PAD_HEADER]: pad! },
+    });
   }
 
   if (pathname === '/api/royale/rooms' && method === 'POST') {
@@ -56,7 +54,7 @@ export async function handleRoyale(request: Request, env: Env, user: WebeckeUser
       tooMany: 'You’ve opened a lot of rooms today. Use one of those.',
       failed: 'Couldn’t open a room. Try again.',
       async create(code) {
-        if (!(await env.ROYALE_ROOMS.get(env.ROYALE_ROOMS.idFromName(code)).create({ code, hostId: user.id }))) return false;
+        if (!(await venueFor(env, code).create('royale', { code, hostId: user.id }))) return false;
         await env.DB.prepare('insert into royale_rooms (code, host_id, created_at) values (?, ?, ?) on conflict (code) do update set host_id = excluded.host_id, created_at = excluded.created_at')
           .bind(code, user.id, new Date().toISOString())
           .run();

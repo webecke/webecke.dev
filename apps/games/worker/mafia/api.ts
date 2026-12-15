@@ -17,7 +17,7 @@ import { CODE_REUSE_MS, MAX_HOSTED, isCode, type GameSummary, type MafiaRecord, 
 import { isRoleId, type RoleId, type Team } from '../../shared/mafia/roles';
 import type { Env } from '../env';
 import { fail, json } from '../http';
-import { connect, openVenue, personFor } from '../venue/api';
+import { connect, openVenue, personFor, venueFor } from '../venue/api';
 
 export async function handleMafia(request: Request, env: Env, user: WebeckeUser | null): Promise<Response> {
   const { pathname, searchParams } = new URL(request.url);
@@ -33,7 +33,7 @@ export async function handleMafia(request: Request, env: Env, user: WebeckeUser 
     if (!row) return fail('There’s no game with that code.', 404);
     if (!game[2]) return json({ code: row.code, phase: row.phase, players: row.players } satisfies GameSummary);
     // TV mode is a watcher whoever is signed in: the game never learns it's them.
-    return connect(request, env.MAFIA_GAMES.get(env.MAFIA_GAMES.idFromName(code)), user && !searchParams.has('tv') ? personFor(user) : null);
+    return connect(request, venueFor(env, code), { kind: 'mafia', person: user && !searchParams.has('tv') ? personFor(user) : null });
   }
 
   if (pathname === '/api/mafia/records' && method === 'GET') {
@@ -55,7 +55,7 @@ export async function handleMafia(request: Request, env: Env, user: WebeckeUser 
       max: MAX_HOSTED,
       tooMany: `You’re hosting ${MAX_HOSTED} games already. End one first.`,
       failed: 'Couldn’t start a game. Try again.',
-      create: (code) => env.MAFIA_GAMES.get(env.MAFIA_GAMES.idFromName(code)).create({ code, host: personFor(user) }),
+      create: (code) => venueFor(env, code).create('mafia', { code, host: personFor(user) }),
     });
   }
 

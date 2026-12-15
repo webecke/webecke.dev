@@ -1,10 +1,15 @@
-// The venue's own helpers. Its host is driven through the table's and Mafia's tests
-// (table.test.ts, mafia.test.ts), which run unchanged on it.
+// The venue's own parts: codes and people, the one code list every game shares, which
+// kind of game holds a code (VenueCore), and migration 0015. Its host is driven through
+// the table's and Mafia's tests (table.test.ts, mafia.test.ts).
+/// <reference types="node" />
+import { readdirSync, readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import type { WebeckeUser } from '@webecke/sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { connect, firstName, newCode, openVenue, personFor } from '../worker/venue/api';
 import { codeTaken, whereIs } from '../worker/venue/codes';
-import { PLAYER_HEADER, readPerson } from '../worker/venue/object';
+import { KIND_HEADER, PLAYER_HEADER, readPerson, type Kind, type VenueKind, type VenueTools } from '../worker/venue/wire';
+import { ROOM_KEY, VenueCore } from '../worker/venue/core';
 import { routeApi } from '../worker/games';
 import type { Env } from '../worker/env';
 import { CODE_ALPHABET, isCode, normalizeCode } from '../shared/venue';
@@ -67,22 +72,23 @@ describe('connect', () => {
 
   it('needs a WebSocket', async () => {
     const v = venue();
-    const res = await connect(new Request('https://games.example.com/x'), v, null);
+    const res = await connect(new Request('https://games.example.com/x'), v, { kind: 'table', person: null });
     expect(res.status).toBe(426);
     expect(v.seen).toHaveLength(0);
   });
 
   it('passes on the person and nothing the browser sent', async () => {
     const v = venue();
-    await connect(upgrade({ cookie: 'a=b', [PLAYER_HEADER]: '{"id":"u-eve","name":"Eve"}' }), v, personFor(ada));
+    await connect(upgrade({ cookie: 'a=b', [PLAYER_HEADER]: '{"id":"u-eve","name":"Eve"}', [KIND_HEADER]: 'royale' }), v, { kind: 'mafia', person: personFor(ada) });
     const sent = v.seen[0]!;
     expect(sent.headers.get('cookie')).toBeNull();
+    expect(sent.headers.get(KIND_HEADER)).toBe('mafia');
     expect(readPerson(sent.headers.get(PLAYER_HEADER))?.id).toBe('u-ada');
   });
 
   it('connects a watcher with no person, even if the browser claims one', async () => {
     const v = venue();
-    await connect(upgrade({ [PLAYER_HEADER]: '{"id":"u-eve","name":"Eve"}' }), v, null);
+    await connect(upgrade({ [PLAYER_HEADER]: '{"id":"u-eve","name":"Eve"}' }), v, { kind: 'table', person: null });
     expect(v.seen[0]!.headers.get(PLAYER_HEADER)).toBeNull();
   });
 });
@@ -161,5 +167,124 @@ describe('one set of codes for every game', () => {
     expect((await get('/api/codes/abcd')).status).toBe(404);
     res = await routeApi(new Request('https://games.example.com/api/codes/TBLS', { method: 'POST' }), env, null, NOW);
     expect(res.status).toBe(404);
+  });
+});
+
+describe('one venue per code, any kind of game', () => {
+  /** A venue's storage and a fake kind of game that keeps its code for `keepMs` after it opened. */
+  function venue() {
+    const store = new Map<string, unknown>();
+    const log: string[] = [];
+    let now = 0;
+    const tools = {
+      load: () => (store.get(ROOM_KEY) as never) ?? null,
+      save: (d: unknown) => void store.set(ROOM_KEY, d),
+    } as unknown as VenueTools;
+    const fake =
+      (kind: VenueKind, keepMs: number) =>
+      (t: VenueTools): Kind => ({
+        create: (input) => {
+          const old = t.load<{ at: number }>();
+          if (old && now < old.at + keepMs) return false;
+          t.save({ kind, at: now, input });
+          return true;
+        },
+        holdsUntil: () => {
+          const d = t.load<{ at: number }>();
+          return d ? d.at + keepMs : null;
+        },
+        accept: () => ({ attachment: null }),
+        socket: () => null,
+        welcome: () => {},
+        message: () => {},
+        left: () => {},
+        alarm: () => {},
+      });
+    const core = new VenueCore(
+      {
+        get: (k) => store.get(k) as never,
+        put: (k, v) => void store.set(k, v),
+        delete: (k) => void store.delete(k),
+        tools,
+        now: () => now,
+        clearAlarm: () => void log.push('alarm cleared'),
+        closeAll: () => void log.push('pages told it’s gone'),
+      },
+      { table: fake('table', 30), mafia: fake('mafia', 2), undertow: fake('undertow', 2), royale: fake('royale', 1) },
+    );
+    return { core, store, log, at: (t: number) => void (now = t) };
+  }
+
+  it('starts empty, then holds the kind it opened', async () => {
+    const v = venue();
+    expect(v.core.kind()).toBeNull();
+    expect(v.core.plug()).toBeNull();
+    expect(await v.core.create('mafia', { code: 'BCDF' })).toBe(true);
+    expect(v.core.kind()).toBe('mafia');
+    expect(v.store.get('kind')).toBe('mafia');
+  });
+
+  it('won’t give a code to another kind while its game holds it', async () => {
+    const v = venue();
+    await v.core.create('table', 1);
+    v.at(29);
+    expect(await v.core.create('mafia', 2)).toBe(false);
+    expect(v.core.kind()).toBe('table');
+    expect((v.store.get(ROOM_KEY) as { input: number }).input).toBe(1);
+    expect(v.log).toEqual([]);
+  });
+
+  it('hands the code over once the old game lets it go, clearing it out', async () => {
+    const v = venue();
+    await v.core.create('table', 1);
+    v.at(30);
+    expect(await v.core.create('royale', 2)).toBe(true);
+    expect(v.core.kind()).toBe('royale');
+    expect(v.store.get(ROOM_KEY)).toMatchObject({ kind: 'royale', input: 2 });
+    expect(v.log).toEqual(['pages told it’s gone', 'alarm cleared']);
+  });
+
+  it('leaves the same kind to its own rules', async () => {
+    const v = venue();
+    await v.core.create('mafia', 1);
+    v.at(1);
+    expect(await v.core.create('mafia', 2)).toBe(false);
+    v.at(2);
+    expect(await v.core.create('mafia', 3)).toBe(true);
+    expect(v.log).toEqual([]);
+  });
+
+  it('reads its kind back after waking up', async () => {
+    const v = venue();
+    await v.core.create('undertow', 1);
+    const again = new VenueCore(
+      { get: (k) => v.store.get(k) as never, put: () => {}, delete: () => {}, tools: {} as VenueTools, now: () => 0, clearAlarm: () => {}, closeAll: () => {} },
+      { table: () => ({}) as Kind, mafia: () => ({}) as Kind, undertow: () => ({ tag: 'undertow' }) as unknown as Kind, royale: () => ({}) as Kind },
+    );
+    expect(again.kind()).toBe('undertow');
+    expect(again.plug()).toEqual({ tag: 'undertow' });
+  });
+});
+
+describe('moving to one venue class (migration 0015)', () => {
+  it('cancels unfinished games whose objects went with the old classes, and keeps records', () => {
+    const raw = new DatabaseSync(':memory:');
+    const dir = `${import.meta.dirname}/../migrations`;
+    const files = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
+    for (const f of files.filter((f) => f < '0015')) raw.exec(readFileSync(`${dir}/${f}`, 'utf8'));
+    const at = '2026-12-14T00:00:00Z';
+    raw.exec(`insert into table_games (code, game, host_id, phase, players, version, created_at, updated_at) values
+      ('BCDF', 'chess', 'u-a', 'playing', 2, 3, '${at}', '${at}'), ('BCDG', 'runes', 'u-a', 'over', 2, 9, '${at}', '${at}')`);
+    raw.exec(`insert into table_seats (code, user_id, game, phase, your_move, version, created_at, updated_at) values ('BCDF', 'u-a', 'chess', 'playing', 1, 3, '${at}', '${at}')`);
+    raw.exec(`insert into table_records (game_key, user_id, game, place, seats, bots, finished_at) values ('BCDG:1', 'u-a', 'runes', 1, 2, 0, '${at}')`);
+    raw.exec(`insert into mafia_games (code, host_id, phase, players, version, created_at, updated_at) values ('BCDH', 'u-a', 'night', 5, 4, '${at}', '${at}'), ('BCDJ', 'u-a', 'over', 5, 9, '${at}', '${at}')`);
+    raw.exec(`insert into undertow_games (code, host_id, phase, players, version, created_at, updated_at) values ('BCDK', 'u-a', 'lobby', 1, 1, '${at}', '${at}')`);
+    raw.exec(readFileSync(`${dir}/0015_venues.sql`, 'utf8'));
+    const phases = (sql: string) => (raw.prepare(sql).all() as { phase: string }[]).map((r) => r.phase);
+    expect(phases(`select phase from table_games order by code`)).toEqual(['cancelled', 'over']);
+    expect(raw.prepare(`select phase, your_move from table_seats`).get()).toEqual({ phase: 'cancelled', your_move: 0 });
+    expect(phases(`select phase from mafia_games order by code`)).toEqual(['cancelled', 'over']);
+    expect(phases(`select phase from undertow_games`)).toEqual(['cancelled']);
+    expect(raw.prepare(`select count(*) as n from table_records`).get()).toEqual({ n: 1 });
   });
 });

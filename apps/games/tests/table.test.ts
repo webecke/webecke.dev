@@ -8,7 +8,7 @@ import type { Ctx } from '../shared/table/rules';
 import type { State as RuneState } from '../shared/runes';
 import { TableHost, RETRY_MS, type Socket } from '../worker/table/host';
 import { handleTable } from '../worker/table/api';
-import { PLAYER_HEADER, readPerson } from '../worker/table/object';
+import { KIND_HEADER, PLAYER_HEADER, readPerson } from '../worker/venue/wire';
 import type { Env } from '../worker/env';
 import { testDb } from './d1';
 
@@ -293,14 +293,15 @@ function apiEnv() {
   const sockets: { code: string; header: string | null }[] = [];
   const env = {
     DB: db,
-    TABLES: {
+    VENUES: {
       idFromName: (name: string) => name,
       get: (code: string) => {
         if (!hosts.has(code)) hosts.set(code, hostWith(db));
         const h = hosts.get(code)!;
         return {
-          create: (input: Parameters<TableHost['create']>[0]) => h.host.create(input),
+          create: (kind: string, input: Parameters<TableHost['create']>[0]) => (expect(kind).toBe('table'), h.host.create(input)),
           fetch: async (_url: string, init: { headers: Headers }) => {
+            expect(init.headers.get(KIND_HEADER)).toBe('table');
             sockets.push({ code, header: init.headers.get(PLAYER_HEADER) });
             return new Response('socket');
           },

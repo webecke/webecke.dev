@@ -1,108 +1,124 @@
 /**
- * A venue's side of a Durable Object: its storage, sockets, alarm and randomness, plugged
- * into a host (host.ts). Each game's object is still its own class extending
- * WebeckeObject (CI checks that), holding a `Venue` and passing each call on to it.
+ * The one Durable Object for every game joined by a code: tables, Mafia, Undertow and
+ * Goat Royale rooms. Each venue is named by its join code, so one code is one venue, and
+ * two games can never share a code. It holds one game at a time (core.ts) and passes
+ * everything to that kind's own code (KINDS below; each kind's venue.ts).
  *
- * The object holds the game in its own storage, under "room", and every page connected
- * to it over a WebSocket, players and watchers alike. Only this app's Worker reaches it:
- * it checks who's signed in and passes that along in PLAYER_HEADER, on a fresh request
- * (`connect`, api.ts). Sockets use the hibernation API, so a quiet venue costs nothing;
- * "ping" is answered without waking it.
+ * Only this app's Worker reaches it: it checks who's signed in and passes that along
+ * in PLAYER_HEADER, with the kind of game the page expects in KIND_HEADER, on a fresh
+ * request (`connect`, api.ts). Sockets use the hibernation API, so a quiet venue costs
+ * nothing; "ping" is answered without waking it. A venue nobody opens for 30 days deletes
+ * itself (WebeckeObject).
  */
-import type { Person } from '../../shared/venue';
-import type { HostDeps, Socket } from './host';
+import { WebeckeObject } from '@webecke/sdk/durable';
+import type { Env } from '../env';
+import { mafiaKind } from '../mafia/venue';
+import { royaleKind } from '../royale/venue';
+import { tableKind } from '../table/venue';
+import { undertowKind } from '../undertow/venue';
+import { ROOM_KEY, VenueCore, type MakeKind } from './core';
+import { KIND_HEADER, secureRandom, type VenueKind, type VenueTools } from './wire';
 
-/** The signed-in person, as JSON ({ id, name, picture }), from the Worker. Absent for someone not signed in. */
-export const PLAYER_HEADER = 'x-venue-player';
-const ROOM_KEY = 'room';
+export { KIND_HEADER, PLAYER_HEADER, readPerson } from './wire';
 
-export function readPerson(header: string | null): Person | null {
-  if (!header) return null;
-  try {
-    const v = JSON.parse(header) as Partial<Person>;
-    if (typeof v.id !== 'string' || typeof v.name !== 'string') return null;
-    return { id: v.id, name: v.name, picture: typeof v.picture === 'string' ? v.picture : null };
-  } catch {
-    return null;
-  }
-}
+const KINDS: Record<VenueKind, MakeKind> = { table: tableKind, mafia: mafiaKind, undertow: undertowKind, royale: royaleKind };
 
-/** A number from 0 up to 1, from the platform's secure randomness: games are dealt fairly. */
-export function secureRandom(): number {
-  return crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
-}
+export class GameVenue extends WebeckeObject<Env> {
+  static expireAfter = 30;
 
-/** What a venue's host does when the Durable Object hears something. */
-export interface VenueHostish {
-  welcome(socket: Socket): void;
-  message(socket: Socket, raw: string | ArrayBuffer): Promise<void>;
-  left(): void;
-  tick(): Promise<void>;
-}
+  readonly #core: VenueCore;
+  /** One socket per WebSocket, as the kind of game here knows it. */
+  readonly #sockets = new WeakMap<WebSocket, unknown>();
 
-export class Venue<H extends VenueHostish, D> {
-  readonly host: H;
-  /** One Socket per WebSocket, so the host can tell them apart. */
-  readonly #sockets = new WeakMap<WebSocket, Socket>();
-
-  /**
-   * `alarmAt` is the object's own (WebeckeObject's setAlarm and deleteAlarm are its to
-   * call); `makeHost` builds the game's host on what the object has.
-   */
-  constructor(
-    private readonly ctx: DurableObjectState,
-    db: D1Database,
-    alarmAt: (when: number | null) => unknown,
-    makeHost: (deps: HostDeps<D>) => H,
-  ) {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
-    this.host = makeHost({
-      load: () => ctx.storage.kv.get<D>(ROOM_KEY) ?? null,
+    const tools: VenueTools = {
+      load: <D>() => ctx.storage.kv.get<D>(ROOM_KEY) ?? null,
       save: (data) => ctx.storage.kv.put(ROOM_KEY, data),
-      sockets: () => ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN).map((ws) => this.#socket(ws)),
-      db,
-      alarmAt: (when) => void alarmAt(when),
-      now: () => new Date(),
+      sockets: <S>() => this.#open().map((ws) => this.#socket(ws) as S),
+      db: env.DB,
+      alarmAt: (when) => void (when === null ? this.deleteAlarm() : this.setAlarm(when)),
       rand: secureRandom,
-    });
+      every: (ms, fn) => {
+        const t = setInterval(fn, ms);
+        return () => clearInterval(t);
+      },
+    };
+    this.#core = new VenueCore(
+      {
+        get: (key) => ctx.storage.kv.get(key),
+        put: (key, value) => ctx.storage.kv.put(key, value),
+        delete: (key) => void ctx.storage.kv.delete(key),
+        tools,
+        now: () => Date.now(),
+        clearAlarm: () => void this.deleteAlarm(),
+        closeAll: () => {
+          for (const ws of this.#open()) gone(ws);
+        },
+      },
+      KINDS,
+    );
   }
 
-  #socket(ws: WebSocket): Socket {
-    let s = this.#sockets.get(ws);
-    if (!s) {
-      const { user } = (ws.deserializeAttachment() ?? { user: null }) as { user: Person | null };
-      s = { user, send: (m) => ws.send(m) };
-      this.#sockets.set(ws, s);
-    }
-    return s;
+  #open(): WebSocket[] {
+    return this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN);
   }
 
-  /** A page's WebSocket, from the Worker. */
-  fetch(request: Request): Response {
+  #socket(ws: WebSocket): unknown {
+    if (!this.#sockets.has(ws)) this.#sockets.set(ws, this.#core.plug()!.socket(ws.deserializeAttachment(), (m) => ws.send(m)));
+    return this.#sockets.get(ws);
+  }
+
+  /** Opens a game of this kind under this venue's code (from the Worker). False if the code is in use. */
+  async create(kind: VenueKind, input: unknown): Promise<boolean> {
+    return this.#core.create(kind, input);
+  }
+
+  /** A page's WebSocket, from the Worker. A page expecting another kind of game hears it's gone. */
+  async fetch(request: Request): Promise<Response> {
     if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
-    const user = readPerson(request.headers.get(PLAYER_HEADER));
+    const plug = this.#core.plug();
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
+    if (!plug || request.headers.get(KIND_HEADER) !== this.#core.kind()) {
+      this.ctx.acceptWebSocket(server);
+      gone(server);
+      return new Response(null, { status: 101, webSocket: client });
+    }
+    const accepted = plug.accept(request);
+    if ('refuse' in accepted) return accepted.refuse;
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ user });
-    this.host.welcome(this.#socket(server));
+    server.serializeAttachment(accepted.attachment);
+    plug.welcome(this.#socket(server));
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  async message(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    await this.host.message(this.#socket(ws), message);
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const plug = this.#core.plug();
+    if (plug) await plug.message(this.#socket(ws), message);
   }
 
-  close(ws: WebSocket, code: number): void {
+  async webSocketClose(ws: WebSocket, code: number): Promise<void> {
     try {
       ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye');
     } catch {
       // Already closed.
     }
-    this.host.left();
+    this.#core.plug()?.left();
   }
 
-  async alarm(): Promise<void> {
-    await this.host.tick();
+  protected async onAlarm(): Promise<void> {
+    await this.#core.plug()?.alarm();
+  }
+}
+
+/** Tells a page the game it wanted isn't here, and closes it. */
+function gone(ws: WebSocket): void {
+  try {
+    ws.send(JSON.stringify({ t: 'gone' }));
+    ws.close(1000, 'gone');
+  } catch {
+    // Already closed.
   }
 }

@@ -5,9 +5,10 @@
  */
 import type { WebeckeUser } from '@webecke/sdk';
 import { CODE_ALPHABET, CODE_LENGTH, type Person } from '../../shared/venue';
+import type { Env } from '../env';
 import { fail, json } from '../http';
 import { codeTaken } from './codes';
-import { PLAYER_HEADER } from './object';
+import { KIND_HEADER, PLAYER_HEADER, type VenueKind } from './wire';
 
 /** Only a first name goes in a game; the app is public. */
 export const firstName = (user: WebeckeUser) => user.name.trim().split(/\s+/)[0]?.slice(0, 40) || 'Player';
@@ -41,13 +42,27 @@ export async function openVenue(opts: {
   return fail(opts.failed, 500);
 }
 
+/** A venue, as the Worker reaches it. */
+export interface VenueStub {
+  create(kind: VenueKind, input: unknown): Promise<boolean>;
+  fetch(input: string, init?: RequestInit): Promise<Response>;
+}
+
+/** The venue for a code. One code is one venue, whatever kind of game it holds. */
+export const venueFor = (env: Pick<Env, 'VENUES'>, code: string): VenueStub => env.VENUES.get(env.VENUES.idFromName(code));
+
 /**
- * Passes a page's WebSocket to the venue, as this person (null: as a watcher). A fresh
+ * Passes a page's WebSocket to the venue, as this person (null: as a watcher), saying
+ * which kind of game the page expects (plus any headers of the kind's own). A fresh
  * request, so nothing the browser sent but the upgrade reaches it.
  */
-export function connect(request: Request, venue: { fetch(input: string, init?: RequestInit): Promise<Response> }, person: Person | null): Promise<Response> | Response {
+export function connect(
+  request: Request,
+  venue: Pick<VenueStub, 'fetch'>,
+  opts: { kind: VenueKind; person: Person | null; headers?: Record<string, string> },
+): Promise<Response> | Response {
   if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return fail('Connect with a WebSocket.', 426);
-  const headers = new Headers({ upgrade: 'websocket' });
-  if (person) headers.set(PLAYER_HEADER, JSON.stringify(person));
+  const headers = new Headers({ ...opts.headers, upgrade: 'websocket', [KIND_HEADER]: opts.kind });
+  if (opts.person) headers.set(PLAYER_HEADER, JSON.stringify(opts.person));
   return venue.fetch('https://venue/socket', { headers });
 }

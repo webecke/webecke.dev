@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { WebeckeUser } from '@webecke/sdk';
 import { handleUndertow } from '../worker/undertow/api';
 import { RETRY_MS, UndertowHost, type Socket } from '../worker/undertow/host';
-import { PLAYER_HEADER, readSeat } from '../worker/undertow/object';
+import { KIND_HEADER, PLAYER_HEADER, readPerson as readSeat } from '../worker/venue/wire';
 import type { Env } from '../worker/env';
 import { BELL, FIXES, PIPES, POOL, STATIONS, findPath, hits, reaches, spawnPoints, spotById } from '../shared/undertow/map';
 import {
@@ -562,14 +562,15 @@ function apiEnv() {
   const sockets: { code: string; header: string | null }[] = [];
   const env = {
     DB: db,
-    UNDERTOW_GAMES: {
+    VENUES: {
       idFromName: (name: string) => name,
       get: (code: string) => {
         if (!hosts.has(code)) hosts.set(code, hostWith(db));
         const h = hosts.get(code)!;
         return {
-          create: (input: { code: string; host: Seat }) => h.host.create(input),
+          create: (kind: string, input: { code: string; host: Seat }) => (expect(kind).toBe('undertow'), h.host.create(input)),
           fetch: async (_url: string, init: { headers: Headers }) => {
+            expect(init.headers.get(KIND_HEADER)).toBe('undertow');
             sockets.push({ code, header: init.headers.get(PLAYER_HEADER) });
             return new Response('socket');
           },

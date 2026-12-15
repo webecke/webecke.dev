@@ -18,7 +18,7 @@ import type { TableGameId } from '../../shared/table/games';
 import type { Phase } from '../../shared/table/room';
 import type { Env } from '../env';
 import { fail, json } from '../http';
-import { connect, openVenue, personFor } from '../venue/api';
+import { connect, openVenue, personFor, venueFor } from '../venue/api';
 
 export async function handleTable(game: TableGameId, request: Request, env: Env, user: WebeckeUser | null): Promise<Response> {
   const { pathname } = new URL(request.url);
@@ -37,7 +37,7 @@ export async function handleTable(game: TableGameId, request: Request, env: Env,
       : null;
     if (!row) return fail('There’s no table with that code.', 404);
     if (!table[2]) return json({ code: row.code, game: row.game, phase: row.phase, players: row.players } satisfies TableSummary);
-    return connect(request, env.TABLES.get(env.TABLES.idFromName(code)), user && personFor(user));
+    return connect(request, venueFor(env, code), { kind: 'table', person: user && personFor(user) });
   }
 
   if (path === '/tables' && method === 'POST') {
@@ -54,7 +54,7 @@ export async function handleTable(game: TableGameId, request: Request, env: Env,
       max: MAX_HOSTED,
       tooMany: `You have ${MAX_HOSTED} tables open already. Finish or close one first.`,
       failed: 'Couldn’t open a table. Try again.',
-      create: (code) => env.TABLES.get(env.TABLES.idFromName(code)).create({ code, game, host: personFor(user), reuseAfterMs: CODE_REUSE_MS }),
+      create: (code) => venueFor(env, code).create('table', { code, game, host: personFor(user), reuseAfterMs: CODE_REUSE_MS }),
     });
   }
 

@@ -5,7 +5,8 @@ import { COUNTDOWN, IDLE, ISLAND_START, LIVES, TIME_LIMIT, botInput, newBrain, n
 import { NO_SHOW, isCode, parsePadMessage, parseTvMessage, type ServerMessage } from '../shared/royale-online';
 import { RoyaleHost, type RoomData, type Socket } from '../worker/royale/host';
 import { handleRoyale } from '../worker/royale/api';
-import { PAD_HEADER, PERSON_HEADER, ROLE_HEADER, readPerson } from '../worker/royale/object';
+import { PAD_HEADER, PERSON_HEADER, ROLE_HEADER, readPerson } from '../worker/royale/venue';
+import { KIND_HEADER } from '../worker/venue/wire';
 import type { Env } from '../worker/env';
 import { testDb } from './d1';
 
@@ -244,14 +245,15 @@ describe('Goat Royale’s API', () => {
     const fetched: Headers[] = [];
     const env = {
       DB: db,
-      ROYALE_ROOMS: {
+      VENUES: {
         idFromName: (name: string) => name,
         get: (code: string) => {
           if (!hosts.has(code)) hosts.set(code, room());
           const r = hosts.get(code)!;
           return {
-            create: (input: { code: string; hostId: string }) => r.host.create(input),
+            create: (kind: string, input: { code: string; hostId: string }) => (expect(kind).toBe('royale'), r.host.create(input)),
             fetch: async (_url: string, init: { headers: Headers }) => {
+            expect(init.headers.get(KIND_HEADER)).toBe('royale');
               fetched.push(init.headers);
               return new Response('socket');
             },

@@ -6,7 +6,7 @@ import { GAME_TYPE_INFO } from '../shared/games';
 import { byType, playersLabel } from './games/players';
 import { Bunting, Tent } from './components/Carnival';
 import { Link } from './router';
-import { CodeJoin } from './components/CodeJoin';
+import { JoinTicket } from './components/CodeJoin';
 
 export function Hub() {
   const sections = byType(GAMES);
@@ -14,7 +14,7 @@ export function Hub() {
     <Container wide className="flex flex-1 flex-col gap-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-10">
       <div className="bg-card shadow-card overflow-hidden rounded-2xl border">
         <Bunting className="h-7" />
-        <div className="flex flex-col gap-4 px-4 pt-1 pb-4 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-col gap-5 px-4 pt-1 pb-5 md:flex-row md:items-center md:justify-between md:gap-8">
           <div className="flex items-center gap-3">
             <Tent className="sway size-16 shrink-0" />
             <div className="flex flex-col gap-0.5">
@@ -22,9 +22,8 @@ export function Hub() {
               <p className="text-muted-foreground">Little games for phones. No ads, ever.</p>
             </div>
           </div>
-          <div className="flex w-full flex-col gap-1.5 md:max-w-xs">
-            <p className="text-sm font-semibold">Got a code? Join any game.</p>
-            <CodeJoin notFound="There’s no game with that code. Check it with whoever has the game." />
+          <div className="md:w-[25rem] md:shrink-0">
+            <JoinTicket />
           </div>
         </div>
         <nav aria-label="Game types" className="flex flex-wrap gap-2 px-4 pb-4">

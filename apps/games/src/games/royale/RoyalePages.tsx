@@ -10,14 +10,14 @@
  * The TV runs the brawl (shared/royale.ts) and draws it; phones only send their stick and
  * button, through the room (worker/royale/).
  */
-import { Alert, AlertDescription, Button, ButtonLink, Input as TextInput, Label, cn } from '@webecke/ui';
+import { Alert, AlertDescription, Button, ButtonLink, Label, cn } from '@webecke/ui';
 import { useUser } from '@webecke/sdk/react';
 import { Bot, Gamepad2, Heart, LoaderCircle, LogIn, LogOut, Maximize, Minimize, Play, RotateCcw, Smartphone, Trophy, Tv, WifiOff } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CHARGE_TIME, LIVES, MAX_GOATS, newBrain, newRoyale, type BotLevel, type Input, type RoyaleEvent, type RoyaleState } from '../../../shared/royale';
 import { GOAT_LOOKS, NO_SHOW, type RoomView, type ServerMessage, type Show } from '../../../shared/royale-online';
 import { ApiError, api } from '../../api';
-import { useCodeJoin } from '../../components/CodeJoin';
+import { CodeCells, CodeStatus, useCodeJoin } from '../../components/CodeJoin';
 import { navigate } from '../../router';
 import { LEVEL_NAMES, Panel, Segmented, TablePage, placeName } from '../../table/parts';
 import { Fit, FullScreenButton, PlayFrame, useFullScreenPlay, useQuietFocus } from '../../components/PlayFrame';
@@ -133,23 +133,14 @@ function OpenRoom() {
 function JoinRoom() {
   const box = useCodeJoin('There’s no room with that code. Check the big screen.');
   return (
-    <form onSubmit={box.join} className="flex flex-col gap-2">
-      <div className="flex gap-2">
-        <TextInput
-          value={box.code}
-          onChange={(e) => box.setCode(e.target.value)}
-          placeholder="CODE"
-          aria-label="Room code"
-          autoCapitalize="characters"
-          autoComplete="off"
-          spellCheck={false}
-          className="font-heading h-13 min-w-0 flex-1 text-center text-2xl font-bold tracking-[0.4em] uppercase"
-        />
-        <Button type="submit" size="lg" disabled={box.busy || !box.ready}>
-          {box.busy ? <LoaderCircle className="animate-spin" /> : 'Join'}
+    <form onSubmit={box.join} className="flex flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <CodeCells box={box} label="Room code" className="min-w-0 flex-1" />
+        <Button type="submit" size="lg" className="h-14" disabled={box.busy || !box.ready || !!box.found}>
+          {box.busy || box.found ? <LoaderCircle className="animate-spin" /> : 'Join'}
         </Button>
       </div>
-      {box.error && <Alert variant="destructive"><AlertDescription>{box.error}</AlertDescription></Alert>}
+      <CodeStatus box={box} />
     </form>
   );
 }

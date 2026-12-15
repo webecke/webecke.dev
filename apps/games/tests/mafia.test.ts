@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { WebeckeUser } from '@webecke/sdk';
 import { handleMafia } from '../worker/mafia/api';
 import { MafiaHost, RETRY_MS, type Socket } from '../worker/mafia/host';
-import { PLAYER_HEADER, readSeat } from '../worker/mafia/object';
+import { KIND_HEADER, PLAYER_HEADER, readPerson as readSeat } from '../worker/venue/wire';
 import {
   CLOSING_MS,
   HUNTER_MS,
@@ -612,14 +612,15 @@ function apiEnv() {
   const sockets: { code: string; header: string | null }[] = [];
   const env = {
     DB: db,
-    MAFIA_GAMES: {
+    VENUES: {
       idFromName: (name: string) => name,
       get: (code: string) => {
         if (!hosts.has(code)) hosts.set(code, hostWith(db));
         const h = hosts.get(code)!;
         return {
-          create: (input: { code: string; host: Seat }) => h.host.create(input),
+          create: (kind: string, input: { code: string; host: Seat }) => (expect(kind).toBe('mafia'), h.host.create(input)),
           fetch: async (_url: string, init: { headers: Headers }) => {
+            expect(init.headers.get(KIND_HEADER)).toBe('mafia');
             sockets.push({ code, header: init.headers.get(PLAYER_HEADER) });
             return new Response('socket');
           },
