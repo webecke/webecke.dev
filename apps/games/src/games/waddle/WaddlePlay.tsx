@@ -86,7 +86,7 @@ export function WaddlePlay({ round }: { round: Round }) {
   /** When it was solved, by the phone's clock: which of two solves of a round came first. */
   const [playedAt, setPlayedAt] = useState(saved?.playedAt);
   const [askHint, setAskHint] = useState(false);
-  /** The Edmund rule: asterisks on the squares where the penguins go, and whether it asks first. */
+  /** Supers Penguin (only for Edmunds): asterisks on the squares where the penguins go, and whether it asks first. */
   const [stars, setStars] = useState(false);
   const [askStars, setAskStars] = useState(false);
   /** What the leaderboard said about this solve. */
@@ -351,7 +351,7 @@ export function WaddlePlay({ round }: { round: Round }) {
           </Button>
           {edmund && (
             <Button variant={stars ? 'default' : 'outline'} className="col-span-3" aria-pressed={stars} onClick={toggleStars}>
-              <Asterisk /> {stars ? 'Hide the asterisks' : 'Edmund rule: show where penguins go'}
+              <Asterisk /> {stars ? 'Hide the asterisks' : 'Supers Penguin: show where penguins go'}
             </Button>
           )}
         </div>
@@ -389,7 +389,7 @@ export function WaddlePlay({ round }: { round: Round }) {
       <Dialog
         open={askStars}
         onClose={() => setAskStars(false)}
-        title="Use the Edmund rule?"
+        title="Use Supers Penguin?"
         footer={
           <>
             <Button variant="outline" onClick={() => setAskStars(false)}>

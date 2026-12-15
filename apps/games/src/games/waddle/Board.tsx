@@ -31,7 +31,7 @@ interface Props {
   clashes: Set<number>;
   /** A square to point at (a hint). */
   flash?: number | null;
-  /** Squares to put an asterisk on (the Edmund rule: where the penguins go). */
+  /** Squares to put an asterisk on (Supers Penguin: where the penguins go). */
   stars?: Set<number>;
   /** A square where a wrong penguin just slipped off (lives mode). */
   oops?: number | null;

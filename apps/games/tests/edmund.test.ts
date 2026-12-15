@@ -1,10 +1,10 @@
-// The Edmund rule (src/games/waddle/edmund.ts): who gets the asterisk button.
+// Supers Penguin (src/games/waddle/edmund.ts): who gets the asterisk button.
 import { describe, expect, it } from 'vitest';
 import { goesByEdmund } from '../src/games/waddle/edmund';
 import { EMPTY, PENGUIN, answerCells, isSolved } from '../shared/waddle';
 import { puzzleFor, levelRound } from '../src/games/waddle/levels';
 
-describe('the Edmund rule', () => {
+describe('Supers Penguin', () => {
   it('goes by first name, in any case', () => {
     expect(goesByEdmund('Edmund Example')).toBe(true);
     expect(goesByEdmund('  edmund')).toBe(true);
