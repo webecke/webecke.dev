@@ -74,20 +74,22 @@ and works out the result itself. They show under a finished daily word and at
 `/birdle/leaderbird` (`/wins` for all time).
 
 **Maki Loop** (`/maki`; its id is `maki`) is a sorting puzzle: bento boxes of mixed
-sushi beside a loop of sushi belt. Tapping a box lifts its last piece onto the belt at
-the box's stop; the belt carries it round, and it drops into the **first box it reaches**
-with room: an empty box (whatever reaches an empty box first claims it, so timing
-matters) or one with the same kind on top. A piece can't drop back into the box it came
-from until it has gone all the way round. A box with 4 of one kind closes its lid and is
-done. The belt holds only so many pieces (`capacity`, the dots over the board): a tap
-with it full does nothing (the box shakes), and a full belt where nothing can land
-anywhere is a **jam**, which ends the go (Try again starts the same level over). There
-are no lives. Close every box to clear it.
+sushi beside a loop of sushi belt. The belt has a few **seats** (`capacity`, 4 to 8,
+spread evenly round the loop and moving together, like Loop Master's belt counter).
+Tapping a box sends its last piece into the next empty seat that passes the box's stop;
+the belt carries it round, and it drops into the **first box it reaches** with room: an
+empty box (whatever reaches an empty box first claims it, so timing matters) or one with
+the same kind on top. A piece can't drop back into the box it came from until it has
+gone all the way round. A box with 4 of one kind closes its lid and is done. Some levels
+start with a piece or two already riding. A tap with every seat taken (pieces riding, or
+waiting for a seat) does nothing (the box shakes), and every seat full with nothing able
+to land anywhere is a **jam**, which ends the go (Try again starts the same level over).
+There are no lives. Close every box to clear it.
 
 - The rules are `shared/maki.ts`, run in **ticks** (`TICK_MS`; the belt moves one cell a
   tick). To the rules the belt is a ring of cells with each box at one of them
   (`trackFor`): straights with a one-cell quarter turn after each, and which side of the
-  belt each box sits on. Each level has a **shape** (`Shape`): `oval` (a row of boxes
+  belt each box sits on. The seats ride round it (`seatCell` says which cell each is on). Each level has a **shape** (`Shape`): `oval` (a row of boxes
   above the loop and one below), `sides` (a loop standing up, a column either side),
   `island` (two rows back to back inside a long loop: the longest lap) and `shelves` (a
   row above the loop and one inside it). Levels 1 to 3 are ovals, 4 to 6 bring in one new
@@ -98,14 +100,15 @@ are no lives. Close every box to clear it.
   rebuilds it, and its time is its ticks (the clock starts at the first tap; Pause stops
   it and hides the board, and so does leaving the page).
 - Levels come from a seed like Waddles' (`level:12`, `daily:2026-12-15`) and a **recipe**
-  (`src/games/maki/levels.ts`: kinds of sushi, spare boxes, belt capacity, and whether the
-  boxes start full, partly full or mixed; level 1's all start partly full, none empty). `makeLevel` deals one and keeps it only if
+  (`src/games/maki/levels.ts`: kinds of sushi, one spare box, seats on the belt (8 early,
+  down to 4 or 5 late, and never closer than two cells apart), pieces riding at the start, and whether the boxes start full,
+  partly full or mixed; level 1's all start partly full, none empty, with nothing riding). `makeLevel` deals one and keeps it only if
   `botPlay`, a greedy computer player with some randomness, can clear it in one of 24 goes.
   **Today's rush** (`/maki/today`) is a level everyone gets for the day.
 - The eight sushi (`Sushi.tsx`) each have their own shape and their own plate color, so
   none depends on color alone.
 - Next: leaderboards (the Worker would replay a round's taps to check it), hidden pieces,
-  and boosters (more belt, flip a box's order).
+  and boosters (more seats, flip a box's order).
 
 **Rounds** (`/rounds`) is a clinical decision game for studying medicine: each case is a
 chain of cards, and each card is one call in an emergency, swiped left or right (or the
@@ -789,8 +792,8 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   (`solved_at`, which breaks ties).
 - Reordering or removing Birdle's `ANSWERS`, or changing `FIRST_DAY` in
   `shared/birdle.ts`, changes the word for every day. Add new answers at the end only.
-- Maki Loop keeps on the phone, under `games:maki:v2:` (`v1` was from before the levels
-  changed, while only the owner played), how far you've got and your best
+- Maki Loop keeps on the phone, under `games:maki:v3:` (`v1` and `v2` were from before
+  the levels changed, while only the owner played), how far you've got and your best
   times (`progress`, in milliseconds), and the round in progress as its taps
   (`round:<key>` in sessionStorage, gone after an hour untouched). Nothing goes to the
   server yet.

@@ -134,7 +134,7 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
   maki: [
     {
       title: 'Tap a box',
-      text: 'Its last piece of sushi goes onto the belt, which carries it round past every bento box.',
+      text: 'Its last piece of sushi takes the next empty seat on the belt, which carries it round past every bento box.',
       art: 'maki-1',
     },
     {
@@ -149,7 +149,7 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
     },
     {
       title: 'Don’t jam the belt',
-      text: 'The belt only holds so many. Full, with nothing that can drop anywhere, and the kitchen jams.',
+      text: 'The belt has only so many seats. Every seat full, with nothing that can drop anywhere, and the kitchen jams.',
       art: 'maki-4',
     },
   ],

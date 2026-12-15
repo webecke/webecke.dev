@@ -11,14 +11,16 @@
  */
 import { cn } from '@webecke/ui';
 import { useRef } from 'react';
-import { BOX_SIZE, TICK_MS, type State, type Track } from '../../../shared/maki';
+import { BOX_SIZE, TICK_MS, seatCell, type State, type Track } from '../../../shared/maki';
 import { asSwitch, startTap, takeTick, tapThroughWanted } from '../waddle/haptics';
 import { SUSHI, SushiPiece } from './Sushi';
-import { BELT_W, BOX_H, BOX_W, CELL_H, GAP, P, geometry, type Geometry } from './track';
+import { BELT_W, BOX_H, BOX_W, CELL_H, GAP, geometry, type Geometry } from './track';
 
 /** How big a piece is in a box and on the belt. */
 const IN_BOX = 0.92;
 const ON_BELT = 0.84;
+/** A seat on the belt: a little wider than the piece in it. */
+const SEAT_R = 16;
 
 /** What a screen reader hears for a box. Boxes are numbered row by row (or column by column), left to right and top to bottom. */
 export function boxLabel(i: number, state: State): string {
@@ -50,7 +52,7 @@ export function Board({
   // Boxes sit inside these loops, so the middle is a wooden station, not a strip of steel.
   const roomy = track.shape === 'island' || track.shape === 'shelves';
   const tapThrough = tapThroughWanted();
-  // The plates slide from one tick to the next; after a jump (a restart, a round put back) they just move there.
+  // The seats slide from one tick to the next; after a jump (a restart, a round put back) they just move there.
   const lastTick = useRef({ tick: state.tick, slide: false });
   if (lastTick.current.tick !== state.tick) lastTick.current = { tick: state.tick, slide: state.tick === lastTick.current.tick + 1 };
   const slide = lastTick.current.slide;
@@ -76,10 +78,11 @@ export function Board({
       pieces.push({ id: p.id, kind: p.kind, x: at.x + toward.x * lean, y: at.y + toward.y * lean, s: IN_BOX, pop: landed !== undefined && state.tick - landed <= 2 });
     });
   });
-  state.belt.forEach((p, c) => {
+  // The belt's seats, and the pieces riding in them.
+  const seats = state.belt.map((_, k) => g.cell(seatCell(track.length, state.belt.length, k, state.tick)));
+  state.belt.forEach((p, k) => {
     if (!p) return;
-    const at = g.cell(c);
-    pieces.push({ id: p.id, kind: p.kind, x: at.x, y: at.y, s: ON_BELT, pop: false });
+    pieces.push({ id: p.id, kind: p.kind, x: seats[k]!.x, y: seats[k]!.y, s: ON_BELT, pop: false });
   });
   // The same order every render, so React moves nothing in the DOM and transitions run.
   pieces.sort((a, b) => a.id - b.id);
@@ -89,32 +92,22 @@ export function Board({
       <svg viewBox={`0 0 ${g.width} ${g.height}`} className="absolute inset-0 size-full" aria-hidden>
         <Counter width={g.width} height={g.height} />
 
-        {/* The belt: steel rails either side of a run of dark plates that moves along. */}
+        {/* The belt: steel rails either side of a dark track. */}
         {/* Inside the loop: steel in a narrow one, a darker wooden station where boxes sit inside. */}
         <path d={g.belt} fill={roomy ? '#d6b383' : '#9aa1ab'} stroke="#6f7782" strokeWidth={BELT_W + 9} strokeLinejoin="round" />
         <path d={g.belt} fill="none" stroke="#dde2e8" strokeWidth={BELT_W + 6} strokeLinejoin="round" />
         <path d={g.belt} fill="none" stroke="#a9b0b9" strokeWidth={BELT_W + 2} strokeLinejoin="round" />
         <path d={g.belt} fill="none" stroke="#2c3038" strokeWidth={BELT_W - 2} strokeLinejoin="round" />
-        {/* One plate a cell. They move a cell a tick, just as the sushi on them do, and stop when the belt does. */}
-        <path
-          d={g.belt}
-          fill="none"
-          stroke="#3e444e"
-          strokeWidth={BELT_W - 4}
-          strokeDasharray={`${P - 3} 3`}
-          className={cn(slide && 'maki-plates')}
-          style={{ strokeDashoffset: -1.5 - state.tick * P, transitionDuration: `${TICK_MS}ms` }}
-        />
-        <path
-          d={g.belt}
-          fill="none"
-          stroke="#ffffff"
-          strokeOpacity="0.07"
-          strokeWidth={BELT_W - 18}
-          strokeDasharray={`${P - 11} 11`}
-          className={cn(slide && 'maki-plates')}
-          style={{ strokeDashoffset: -5.5 - state.tick * P, transitionDuration: `${TICK_MS}ms` }}
-        />
+        <path d={g.belt} fill="none" stroke="#ffffff" strokeOpacity="0.06" strokeWidth="1.5" strokeDasharray="6 8" />
+        {/* The seats: steel plate holders that go round with the belt, a cell a tick, the sushi riding in them. */}
+        {seats.map((at, k) => (
+          <g key={k} className={cn(slide && 'maki-piece')} style={{ transform: `translate(${at.x}px, ${at.y}px)`, transitionDuration: `${TICK_MS}ms` }}>
+            <circle r={SEAT_R + 1.5} cy="1.5" fill="#000000" opacity="0.35" />
+            <circle r={SEAT_R} fill="#8b939e" stroke="#c7cdd5" strokeWidth="1.5" />
+            <circle r={SEAT_R - 4} fill="#5d646f" />
+            <circle r={SEAT_R - 4} fill="none" stroke="#000000" strokeOpacity="0.25" strokeWidth="2" />
+          </g>
+        ))}
 
         {/* Each box, with its steel chute to its stop on the belt and an arrow the way a piece goes. */}
         {state.boxes.map((_, i) => {

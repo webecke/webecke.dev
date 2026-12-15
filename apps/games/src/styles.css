@@ -1845,14 +1845,9 @@ html.play-full body {
   color: #4a2f18;
   box-shadow: inset 0 0 0 2px #b98b5a, 0 2px 0 rgb(0 0 0 / 0.15);
 }
-/* Pieces glide from place to place, one tick at a time. */
+/* Pieces, and the belt's seats, glide from place to place, one tick at a time. */
 .maki-piece {
   transition-property: transform;
-  transition-timing-function: linear;
-}
-/* The board's belt plates slide a cell each tick, like the pieces (Board.tsx sets how long). */
-.maki-plates {
-  transition-property: stroke-dashoffset;
   transition-timing-function: linear;
 }
 /* The bar scene's and the tutorial's belts just keep going, at their sushi's pace. */
@@ -1925,8 +1920,7 @@ html.play-full body {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .maki-piece,
-  .maki-plates {
+  .maki-piece {
     transition: none;
   }
   .maki-belt,
