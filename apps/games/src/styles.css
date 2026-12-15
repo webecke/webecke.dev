@@ -1793,3 +1793,141 @@ html.play-full body {
     animation: none;
   }
 }
+
+/* Maki Loop's kaiten bar: indigo noren and salmon on pale hinoki wood with a faint grain;
+   by night, a lantern-lit bar. The board itself (belt, lacquer boxes) is the same in both. */
+:root[data-theme='kaiten'] {
+  --brand: #1d3557;
+  --brand-accent: #f4a261;
+  --background: #f8f1e4;
+  --card: #fffaf1;
+  --muted: #efe4d0;
+  --muted-foreground: #6b5a45;
+  --border: #e3d4bb;
+  --input: #cfbb98;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='kaiten'] {
+    --background: #120f14;
+    --card: #1c1720;
+    --muted: #261f2a;
+    --muted-foreground: #b6a99a;
+    --border: #342a36;
+    --input: #4a3d4c;
+  }
+}
+:root[data-theme='kaiten'] body {
+  background-image:
+    radial-gradient(70% 30% at 50% 0%, rgb(244 162 97 / 0.18), transparent 70%),
+    repeating-linear-gradient(90deg, rgb(160 120 70 / 0.05) 0 2px, transparent 2px 23px, rgb(160 120 70 / 0.035) 23px 24px, transparent 24px 61px);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='kaiten'] body {
+    background-image:
+      radial-gradient(40% 25% at 12% 0%, rgb(244 162 97 / 0.16), transparent 70%),
+      radial-gradient(40% 25% at 88% 0%, rgb(230 57 70 / 0.12), transparent 70%);
+  }
+}
+/* The noren strip over Maki Loop's bar picture: indigo panels on a wooden rod. */
+.maki-noren {
+  border-top: 6px solid #5a3a1e;
+  background-color: #1d3557;
+  background-image: repeating-linear-gradient(90deg, transparent 0 calc(20% - 1.5px), #132644 calc(20% - 1.5px) 20%);
+}
+/* Level tiles: black lacquer to play, the hinoki counter once cleared. */
+.maki-tile {
+  background: #17110f;
+  color: #f3d36b;
+  box-shadow: inset 0 0 0 1.5px rgb(201 162 39 / 0.7), 0 2px 0 rgb(0 0 0 / 0.25);
+}
+.maki-tile-done {
+  background: #ead2a8;
+  color: #4a2f18;
+  box-shadow: inset 0 0 0 2px #b98b5a, 0 2px 0 rgb(0 0 0 / 0.15);
+}
+/* Pieces glide from place to place, one tick at a time. */
+.maki-piece {
+  transition-property: transform;
+  transition-timing-function: linear;
+}
+/* The belt's slats move with it. */
+.maki-belt {
+  animation: maki-belt linear infinite;
+}
+.maki-belt-still {
+  animation-play-state: paused;
+}
+/* One dash period per cycle (--maki-step, negative: along the belt's way). */
+@keyframes maki-belt {
+  to {
+    stroke-dashoffset: var(--maki-step, -12);
+  }
+}
+/* A lid drops on, overshoots a little, and settles. */
+.maki-lid {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: maki-lid 380ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+@keyframes maki-lid {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(1.15);
+  }
+  40% {
+    opacity: 1;
+  }
+}
+/* Gold sparkles fly out from a box as it closes, then fade. */
+.maki-sparkle {
+  opacity: 0;
+  transform: translate(var(--sx), var(--sy));
+  animation: maki-sparkle 650ms ease-out 120ms both;
+}
+@keyframes maki-sparkle {
+  0% {
+    opacity: 0;
+    transform: translate(var(--sx), var(--sy)) scale(0.4) rotate(0deg);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--sx) + var(--dx)), calc(var(--sy) + var(--dy))) scale(1.2) rotate(90deg);
+  }
+}
+/* A piece that's just dropped into a box bounces in. */
+.maki-pop {
+  animation: maki-pop 260ms ease-out;
+}
+@keyframes maki-pop {
+  40% {
+    transform: scale(1.18);
+  }
+}
+.maki-shake {
+  animation: maki-shake 300ms ease-in-out;
+}
+@keyframes maki-shake {
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .maki-piece {
+    transition: none;
+  }
+  .maki-belt,
+  .maki-lid,
+  .maki-sparkle,
+  .maki-pop,
+  .maki-shake {
+    animation: none;
+  }
+}

@@ -9,6 +9,7 @@ import { BirdleIcon } from './birdle/Bird';
 import { ChessIcon } from './chess/ChessIcon';
 import { DashIcon } from './dash/Sprites';
 import { MafiaIcon } from './mafia/MafiaIcon';
+import { MakiIcon } from './maki/Sushi';
 import { OrbitIcon } from './orbit/OrbitIcon';
 import { HeistIcon } from './heist/art';
 import { CrownsIcon } from './crowns/art';
@@ -76,6 +77,14 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: BirdleIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'meadow', color: '#2e6b34' },
+  },
+  maki: {
+    slug: 'maki',
+    name: 'Maki Loop',
+    tagline: 'A sorting puzzle: send sushi round the belt until every bento box holds one kind.',
+    Icon: MakiIcon,
+    players: { min: 1, max: 1 },
+    theme: { name: 'kaiten', color: '#1d3557' },
   },
   rounds: {
     slug: 'rounds',

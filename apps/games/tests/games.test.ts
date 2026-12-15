@@ -11,7 +11,7 @@ const ann = { id: 'dev:ann@example.com', name: 'ann', email: 'ann@example.com', 
 
 describe('the games', () => {
   it('gives every game a type', () => {
-    expect(gamesOfType('puzzle')).toEqual(['waddle', 'birdle', 'rounds']);
+    expect(gamesOfType('puzzle')).toEqual(['waddle', 'birdle', 'maki', 'rounds']);
     expect(gamesOfType('arcade')).toEqual(['dash', 'parry', 'slinger', 'tiles', 'weave']);
     expect(gamesOfType('turn-based')).toEqual(['chess', 'tack', 'tidepool', 'skyfleet', 'runes', 'orbit', 'heist', 'crowns']);
     expect(gamesOfType('brawl')).toEqual(['sumo', 'royale']);

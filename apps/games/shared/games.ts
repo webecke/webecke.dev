@@ -11,8 +11,8 @@
  * What kind of game it is: think or react, alone or together. The front page has a
  * section for each, in this order.
  *
- * - puzzle: think, alone. A puzzle each day (Waddles has levels too); Rounds is cases to
- *   solve, one decision at a time.
+ * - puzzle: think, alone. A puzzle each day (Waddles and Maki Loop have levels too);
+ *   Rounds is cases to solve, one decision at a time.
  * - arcade: react, alone. Endless runs for the best score of the day; one handler and
  *   table for all.
  * - turn-based: think, together. Take turns, or pick in secret and reveal at once. Chess
@@ -41,6 +41,7 @@ export const GAME_TYPE_INFO: Record<GameType, { name: string; blurb: string }> =
 export const GAME_TYPE_OF = {
   waddle: 'puzzle',
   birdle: 'puzzle',
+  maki: 'puzzle',
   rounds: 'puzzle',
   dash: 'arcade',
   parry: 'arcade',

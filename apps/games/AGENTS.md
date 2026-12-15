@@ -10,7 +10,7 @@ play without signing in. People who are signed in see their picture and Sign out
 header; the app never builds a login.
 
 The games come in five **game types** (`shared/games.ts`), by whether you think or react,
-alone or together: **puzzle** (Waddles, Birdle, Rounds), **arcade** (Dungeon Dash, Parry,
+alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds), **arcade** (Dungeon Dash, Parry,
 Spell Slinger, Tiles, Spellweave), **turn based** (Tack, and the table games below: Chess,
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns), **brawl**
 (Goat Sumo, Goat Royale) and **party** (Mafia, Undertow). The front page has a section for
@@ -72,6 +72,40 @@ days won, then fewest tries on average). Only each person's first go at a day's 
 counts, and practice never does. The page sends the guesses, and the server checks them
 and works out the result itself. They show under a finished daily word and at
 `/birdle/leaderbird` (`/wins` for all time).
+
+**Maki Loop** (`/maki`; its id is `maki`) is a sorting puzzle: bento boxes of mixed
+sushi beside a loop of sushi belt. Tapping a box lifts its last piece onto the belt at
+the box's stop; the belt carries it round, and it drops into the **first box it reaches**
+with room: an empty box (whatever reaches an empty box first claims it, so timing
+matters) or one with the same kind on top. A piece can't drop back into the box it came
+from until it has gone all the way round. A box with 4 of one kind closes its lid and is
+done. The belt holds only so many pieces (`capacity`, the dots over the board): a tap
+with it full does nothing (the box shakes), and a full belt where nothing can land
+anywhere is a **jam**, which ends the go (Try again starts the same level over). There
+are no lives. Close every box to clear it.
+
+- The rules are `shared/maki.ts`, run in **ticks** (`TICK_MS`; the belt moves one cell a
+  tick). To the rules the belt is a ring of cells with each box at one of them
+  (`trackFor`): straights with a one-cell quarter turn after each, and which side of the
+  belt each box sits on. Each level has a **shape** (`Shape`): `oval` (a row of boxes
+  above the loop and one below), `sides` (a loop standing up, a column either side),
+  `island` (two rows back to back inside a long loop: the longest lap) and `shelves` (a
+  row above the loop and one inside it). Levels 1 to 3 are ovals, 4 to 6 bring in one new
+  shape each, then any shape comes. `src/games/maki/track.ts` lays any track out on the
+  page (no React; a test checks no box overlaps another or the belt), and `Board.tsx`
+  draws each box in its own frame turned to face the belt. The same level and the same taps at the same
+  ticks always end the same way, so a round is its taps (`Tap`: tick and box), `replay`
+  rebuilds it, and its time is its ticks (the clock starts at the first tap; Pause stops
+  it and hides the board, and so does leaving the page).
+- Levels come from a seed like Waddles' (`level:12`, `daily:2026-12-15`) and a **recipe**
+  (`src/games/maki/levels.ts`: kinds of sushi, spare boxes, belt capacity, and whether the
+  boxes start full, partly full or mixed). `makeLevel` deals one and keeps it only if
+  `botPlay`, a greedy computer player with some randomness, can clear it in one of 24 goes.
+  **Today's rush** (`/maki/today`) is a level everyone gets for the day.
+- The eight sushi (`Sushi.tsx`) each have their own shape and their own plate color, so
+  none depends on color alone.
+- Next: leaderboards (the Worker would replay a round's taps to check it), hidden pieces,
+  and boosters (more belt, flip a box's order).
 
 **Rounds** (`/rounds`) is a clinical decision game for studying medicine: each case is a
 chain of cards, and each card is one call in an emergency, swiped left or right (or the
@@ -450,6 +484,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`), the lobby, the game screens (`Screen.tsx`: the reveal, play, meetings and the end), the station on a canvas (`Stage.tsx`: lamps, walking, who's near), the buttons, stick and map over it (`PlayField.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), an online game (`Game.tsx`), practice (`Practice.tsx`) and the art (`art.tsx`) |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack, Mafia and Undertow: reconnects by itself, pings to stay open. Messages other than `state`, `error` and `gone` (Undertow's `pos`) go to its third argument |
 | `src/games/chess/` | Chess's pages (`ChessPages.tsx`: the table game's board, settings and how-to, and your games from before) and the board (`Board.tsx`). The old online games' page (`GamePage.tsx`), its API calls (`api.ts`: a 401 sends you to sign in) and hooks (polling, the clock) stay until those games are done |
+| `src/games/maki/` | Maki Loop's pages (`MakiPages.tsx`; they load lazily): the front page (`MakiHome.tsx`), a round (`MakiPlay.tsx`: the belt's clock, pause, clear and jam), the board (`Board.tsx`: the belt, boxes and lids, pieces that slide between places, tap areas over the boxes), where every cell, box and compartment goes for each shape (`track.ts`), the sushi and icon (`Sushi.tsx`), the bar picture on the front page and when a level is cleared (`Scene.tsx`: a noren over the counter, sushi riding the loop), each level's recipe (`levels.ts`) and what it keeps on the phone (`storage.ts`). It shares Waddles' haptics and its vibrate switch |
 | `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, `ranking.ts` (the words for where a solve landed) and `sync.ts`, which gets solves to the leader birds |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect. `sendWaiting` sends what waits on the phone (Birdle's and the arcade games' results, Tack's games against the computer): a 400 drops one, anything else stops until next time |
@@ -471,6 +506,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/chess.ts` | The old Chess games' API under `/api/chess/games`: the lobby, a game, and start, join, move, resign and cancel. The rest of `/api/chess/` is the table's (`worker/games.ts`) |
 | `worker/waddle.ts` | Waddles' leaderboard API under `/api/waddle/` (`?attempt=best` adds each person's best try as its own row when it beat their first; `?without=super` leaves out super penguin runs) |
 | `shared/waddle.ts` | Waddles' rules, solver, puzzle maker, hints, lives and super penguin (no React) |
+| `shared/maki.ts` | Maki Loop's rules: the belt, taps, ticks, jams, replaying a round, the computer player and dealing levels (no React) |
 | `shared/birdle.ts` | Birdle's rules: clues for a guess (doubled letters included), the day's word, sharing (no React, no word lists) |
 | `shared/birdle-words.ts` | Birdle's words: `ANSWERS` in daily order, and every word it accepts as a guess |
 | `shared/tack/` | Tack's rules for both games (`rules.ts`), the computer player (`ai.ts`), and what the page and the Worker send each other online (`online.ts`). No React |
@@ -562,6 +598,9 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
   `:root[data-theme='<name>']`, light and dark. The themes so far:
   - Waddles: `polar`, sea blue and sunshine on ice.
   - Birdle: `meadow`, leaf green and chick yellow under a sunny sky.
+  - Maki Loop: `kaiten`, indigo and salmon on pale hinoki wood with a faint grain; a
+    lantern-lit bar by night. The board (a hinoki counter, a steel-railed belt, black and
+    red lacquer boxes with gold-corded lids) is the same in both modes.
   - Chess: `club`, ink black and brass on ivory, serif headings (a theme can set
     `--font-heading`), a faint checkerboard.
   - Mafia: `noir`, blood red and old gold. It's dark in both modes (the game is its own
@@ -750,6 +789,13 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   (`solved_at`, which breaks ties).
 - Reordering or removing Birdle's `ANSWERS`, or changing `FIRST_DAY` in
   `shared/birdle.ts`, changes the word for every day. Add new answers at the end only.
+- Maki Loop keeps on the phone, under `games:maki:v1:`, how far you've got and your best
+  times (`progress`, in milliseconds), and the round in progress as its taps
+  (`round:<key>` in sessionStorage, gone after an hour untouched). Nothing goes to the
+  server yet.
+- Changing how Maki Loop deals or plays (`shared/maki.ts`: the belt and its shapes, `TICK_MS`,
+  the computer player) or a level's recipe (`src/games/maki/levels.ts`) changes levels people
+  have already played, and the times on them. Don't, unless the owner asks.
 - Changing how Waddles makes puzzles (`shared/waddle.ts`) or which size a level gets
   (`src/games/waddle/levels.ts`) changes every board people have already played. Don't,
   unless the owner asks.

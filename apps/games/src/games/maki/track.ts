@@ -1,0 +1,136 @@
+/**
+ * Where Maki Loop's belt and boxes go on the page, for any track (shared/maki.ts): the
+ * rules give the belt's straights, in order, and which side of its stop each box sits on;
+ * this walks the belt round and puts every cell, box and compartment somewhere. No React,
+ * so the tests can check nothing overlaps.
+ *
+ * Boxes are drawn in their own frame, as if they sat above the belt with the open end
+ * down; `turn` is how far to rotate that to face the belt.
+ */
+import { BOX_SIZE, type Dir, type Track } from '../../../shared/maki';
+
+/** A belt cell's length, in SVG units. */
+export const P = 36;
+export const BOX_W = 46;
+export const CELL_H = 40;
+/** A box's length: its compartments and the rim at each end. */
+export const BOX_H = BOX_SIZE * CELL_H + 10;
+/** From the middle of the belt to a box's open end. */
+export const GAP = 30;
+export const BELT_W = 34;
+/** The belt with its rails. */
+export const RAIL_W = BELT_W + 9;
+const MARGIN = 14;
+/** A quarter turn is one cell long. */
+const R = (2 * P) / Math.PI;
+
+export interface Point {
+  x: number;
+  y: number;
+}
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const UNIT: Record<Dir, Point> = { 0: { x: 1, y: 0 }, 1: { x: 0, y: 1 }, 2: { x: -1, y: 0 }, 3: { x: 0, y: -1 } };
+
+/** A point in a box's own frame (x across it, y toward the belt) turned to face `side`. */
+function turned(side: Dir, x: number, y: number): Point {
+  // The frame faces up (side 3) unturned; each quarter turn clockwise maps (x, y) to (-y, x).
+  let p = { x, y };
+  for (let q = 0; q < (side + 1) % 4; q++) p = { x: -p.y, y: p.x };
+  return p;
+}
+
+export interface Geometry {
+  width: number;
+  height: number;
+  /** The belt as an SVG path, drawn the way it runs. */
+  belt: string;
+  cell: (c: number) => Point;
+  /** Where box `i`'s frame goes, and how many degrees it turns. */
+  frame: (i: number) => { at: Point; turn: number };
+  /** Box `i` on the page. */
+  box: (i: number) => Rect;
+  /** The area that taps box `i`: the box, its chute and the belt in front of it. */
+  hit: (i: number) => Rect;
+  /** The middle of compartment `k` (0: the first in, furthest from the belt) of box `i`. */
+  slot: (i: number, k: number) => Point;
+  /** A step from box `i` toward the belt. */
+  toBelt: (i: number) => Point;
+}
+
+/** A rectangle in box `i`'s frame, on the page. */
+function rectIn(at: Point, side: Dir, x0: number, x1: number, y0: number, y1: number): Rect {
+  const corners = [turned(side, x0, y0), turned(side, x1, y1)];
+  const xs = corners.map((c) => at.x + c.x);
+  const ys = corners.map((c) => at.y + c.y);
+  return { x: Math.min(...xs), y: Math.min(...ys), w: Math.abs(xs[0]! - xs[1]!), h: Math.abs(ys[0]! - ys[1]!) };
+}
+
+function round(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+export function geometry(track: Track): Geometry {
+  // Walk the belt from (0, 0), noting every cell's middle and the path.
+  const cells: Point[] = [];
+  const corners: Point[] = [];
+  const runs: { from: Point; end: Point; next: Point }[] = [];
+  let at: Point = { x: 0, y: 0 };
+  for (const leg of track.legs) {
+    const u = UNIT[leg.heading];
+    const v = UNIT[((leg.heading + 1) % 4) as Dir];
+    for (let i = 0; i < leg.cells; i++) cells.push({ x: at.x + u.x * (i + 0.5) * P, y: at.y + u.y * (i + 0.5) * P });
+    const end = { x: at.x + u.x * leg.cells * P, y: at.y + u.y * leg.cells * P };
+    const k = Math.SQRT1_2;
+    // The turn's one cell, halfway round it.
+    cells.push({ x: end.x + R * (u.x * k + v.x * (1 - k)), y: end.y + R * (u.y * k + v.y * (1 - k)) });
+    const next = { x: end.x + R * (u.x + v.x), y: end.y + R * (u.y + v.y) };
+    runs.push({ from: at, end, next });
+    corners.push(at, end);
+    at = next;
+  }
+
+  const frames = track.stops.map((stop, i) => ({ at: cells[stop]!, side: track.sides[i]! }));
+  const boxes = frames.map((f) => rectIn(f.at, f.side, -BOX_W / 2, BOX_W / 2, -(GAP + BOX_H), -GAP));
+
+  // Everything drawn, to size the board.
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const p of corners) {
+    xs.push(p.x - RAIL_W / 2, p.x + RAIL_W / 2);
+    ys.push(p.y - RAIL_W / 2, p.y + RAIL_W / 2);
+  }
+  for (const b of boxes) {
+    xs.push(b.x, b.x + b.w);
+    ys.push(b.y, b.y + b.h + 2.5);
+  }
+  const dx = MARGIN - Math.min(...xs);
+  const dy = MARGIN - Math.min(...ys);
+  const move = (p: Point): Point => ({ x: p.x + dx, y: p.y + dy });
+  const moveRect = (r: Rect): Rect => ({ ...r, x: r.x + dx, y: r.y + dy });
+  const xy = (p: Point) => `${round(p.x + dx)} ${round(p.y + dy)}`;
+  const belt =
+    runs.map((r, i) => `${i ? 'L' : 'M'}${xy(r.from)}L${xy(r.end)}A${round(R)} ${round(R)} 0 0 1 ${xy(r.next)}`).join('') + 'Z';
+
+  return {
+    width: Math.max(...xs) + dx + MARGIN,
+    height: Math.max(...ys) + dy + MARGIN,
+    belt,
+    cell: (c) => move(cells[c]!),
+    frame: (i) => ({ at: move(frames[i]!.at), turn: ((frames[i]!.side + 1) % 4) * 90 }),
+    box: (i) => moveRect(boxes[i]!),
+    // As wide as the boxes are apart, so the tap area is a good size even when the box is narrow.
+    hit: (i) => moveRect(rectIn(frames[i]!.at, frames[i]!.side, -(P - 2), P - 2, -(GAP + BOX_H), BELT_W / 2)),
+    slot: (i, k) => {
+      const f = frames[i]!;
+      const p = turned(f.side, 0, -(GAP + BOX_H - 5 - (k + 0.5) * CELL_H));
+      return move({ x: f.at.x + p.x, y: f.at.y + p.y });
+    },
+    toBelt: (i) => turned(frames[i]!.side, 0, 1),
+  };
+}

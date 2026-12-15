@@ -21,6 +21,10 @@ export const ART_NAMES = [
   'birdle-1',
   'birdle-2',
   'birdle-3',
+  'maki-1',
+  'maki-2',
+  'maki-3',
+  'maki-4',
   'rounds-1',
   'rounds-2',
   'rounds-3',
@@ -125,6 +129,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Hatch it',
       text: 'Use the clues to narrow it down. Everyone gets the same word each day, and Practice has as many extra as you like.',
       art: 'birdle-3',
+    },
+  ],
+  maki: [
+    {
+      title: 'Tap a box',
+      text: 'Its last piece of sushi goes onto the belt, which carries it round past every bento box.',
+      art: 'maki-1',
+    },
+    {
+      title: 'First box with room',
+      text: 'A piece drops into the first box it reaches that’s empty or has the same kind on top. Timing matters.',
+      art: 'maki-2',
+    },
+    {
+      title: 'Four of a kind',
+      text: 'A box holding four of one kind closes its lid. Close every box to clear the level.',
+      art: 'maki-3',
+    },
+    {
+      title: 'Don’t jam the belt',
+      text: 'The belt only holds so many. Full, with nothing that can drop anywhere, and the kitchen jams.',
+      art: 'maki-4',
     },
   ],
   rounds: [
