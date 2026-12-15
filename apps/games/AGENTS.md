@@ -492,6 +492,9 @@ On a phone:
 - Use the phone's own pickers: `type="date"`, `inputMode`, `NativeSelect`.
 - Keep content clear of the notch and home bar: the template's header and page already
   pad with `env(safe-area-inset-*)`.
+- The header is sticky, full width and opaque (`Header.tsx`): on an iPhone's home
+  screen, iOS colors the status bar from it, and blurs the top of the page without one.
+  Something else sticky sits below it (`top-20`, not `top-4`).
 
 On a desktop:
 
@@ -528,7 +531,8 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
   must read on it), gold (`--brand-accent`, one bright highlight: dark text must read on
   it), a cream page with faint tent stripes, and a deep plum page in dark mode. The front
   page wears it, and so does any game without a theme of its own (a new game starts
-  that way). `src/components/Carnival.tsx` has the tent and bunting.
+  that way). The header says **Webecke Games** on every page, in webecke.dev's own fonts
+  (`.games-header`): a theme changes its colors, never its type. `src/components/Carnival.tsx` has the tent and bunting.
 - Each game has its own theme, `theme: { name, color }` in `GAMES`
   (`src/games/index.ts`). `App.tsx` sets `data-theme="<name>"` on `<html>` on that game's
   pages and the phone's bar color to `color`; `styles.css` overrides the tokens under

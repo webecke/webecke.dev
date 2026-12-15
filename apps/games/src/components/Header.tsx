@@ -6,12 +6,19 @@ import { Tent } from './Carnival';
 import { Link, usePath } from '../router';
 import { OPEN_TUTORIAL, showsTutorial } from '../tutorial/steps';
 
-/** `wide`: as wide as a page in a wide Container (the games list). */
+/**
+ * `wide`: as wide as a page in a wide Container (the games list).
+ *
+ * Sticky, full width and opaque: on an iPhone home-screen app, iOS paints the status bar
+ * in the header's color only when the bar at the top is fixed or sticky, and blurs the
+ * top of the page otherwise. `games-header` keeps webecke.dev's own fonts in it on every
+ * game's page; only its colors follow the game's look.
+ */
 export function Header({ appName, wide }: { appName: string; wide?: boolean }) {
   const { user, logout } = useUser();
   const help = showsTutorial(usePath());
   return (
-    <header className="bg-header text-header-foreground border-header-line border-b-[3px] pt-[env(safe-area-inset-top)]">
+    <header className="games-header bg-header text-header-foreground border-header-line sticky top-0 z-30 border-b-[3px] pt-[env(safe-area-inset-top)]">
       <div className={cn('mx-auto flex h-14 items-center gap-3 px-4 sm:px-6', wide ? 'max-w-5xl' : 'max-w-2xl')}>
         <h1 className="truncate text-lg font-bold">
           <Link href="/" className="flex items-center gap-2 rounded-sm focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none">

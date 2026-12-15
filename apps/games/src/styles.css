@@ -18,6 +18,14 @@
  * the carnival's is also theme-color in index.html, for before the page loads.
  */
 
+/* The header keeps webecke.dev's fonts on every page: a game's look may change its
+   colors, but not its type. (The shared stacks from @webecke/ui; looks below swap
+   --font-heading on :root, so the header sets them back for itself.) */
+.games-header {
+  --font-heading: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
 /* The carnival: big-top red and marquee gold, on popcorn cream with faint tent stripes;
    by night, a midway lit up against a plum sky. */
 :root {
