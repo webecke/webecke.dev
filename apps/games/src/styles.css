@@ -1828,17 +1828,22 @@ html.play-full body {
       radial-gradient(40% 25% at 88% 0%, rgb(230 57 70 / 0.12), transparent 70%);
   }
 }
-/* The counter the hero and win picture sit on: indigo noren over dark wood. */
-.maki-counter {
-  background: linear-gradient(#1d3557 0 58%, #6b4423 58% 62%, #4a2f18 62%);
+/* The noren strip over Maki Loop's bar picture: indigo panels on a wooden rod. */
+.maki-noren {
+  border-top: 6px solid #5a3a1e;
+  background-color: #1d3557;
+  background-image: repeating-linear-gradient(90deg, transparent 0 calc(20% - 1.5px), #132644 calc(20% - 1.5px) 20%);
 }
+/* Level tiles: black lacquer to play, the hinoki counter once cleared. */
 .maki-tile {
-  background: #3a2a1d;
-  color: #f8f1e4;
+  background: #17110f;
+  color: #f3d36b;
+  box-shadow: inset 0 0 0 1.5px rgb(201 162 39 / 0.7), 0 2px 0 rgb(0 0 0 / 0.25);
 }
 .maki-tile-done {
-  background: #f4a261;
-  color: #2b1a0e;
+  background: #ead2a8;
+  color: #4a2f18;
+  box-shadow: inset 0 0 0 2px #b98b5a, 0 2px 0 rgb(0 0 0 / 0.15);
 }
 /* Pieces glide from place to place, one tick at a time. */
 .maki-piece {
@@ -1852,18 +1857,51 @@ html.play-full body {
 .maki-belt-still {
   animation-play-state: paused;
 }
+/* One dash period per cycle (--maki-step, negative: along the belt's way). */
 @keyframes maki-belt {
   to {
-    stroke-dashoffset: -12;
+    stroke-dashoffset: var(--maki-step, -12);
   }
 }
+/* A lid drops on, overshoots a little, and settles. */
 .maki-lid {
-  animation: maki-lid 320ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
+  animation: maki-lid 380ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
 }
 @keyframes maki-lid {
   from {
     opacity: 0;
-    transform: scale(1.25);
+    transform: translateY(-14px) scale(1.15);
+  }
+  40% {
+    opacity: 1;
+  }
+}
+/* Gold sparkles fly out from a box as it closes, then fade. */
+.maki-sparkle {
+  opacity: 0;
+  transform: translate(var(--sx), var(--sy));
+  animation: maki-sparkle 650ms ease-out 120ms both;
+}
+@keyframes maki-sparkle {
+  0% {
+    opacity: 0;
+    transform: translate(var(--sx), var(--sy)) scale(0.4) rotate(0deg);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--sx) + var(--dx)), calc(var(--sy) + var(--dy))) scale(1.2) rotate(90deg);
+  }
+}
+/* A piece that's just dropped into a box bounces in. */
+.maki-pop {
+  animation: maki-pop 260ms ease-out;
+}
+@keyframes maki-pop {
+  40% {
+    transform: scale(1.18);
   }
 }
 .maki-shake {
@@ -1879,34 +1917,15 @@ html.play-full body {
     transform: translateX(4px);
   }
 }
-.maki-bounce {
-  animation: maki-bounce 900ms ease-in-out infinite;
-}
-@keyframes maki-bounce {
-  50% {
-    transform: translateY(-10px);
-  }
-}
-.maki-ride {
-  animation: maki-ride 6s linear infinite;
-}
-@keyframes maki-ride {
-  from {
-    transform: translateX(-21px);
-  }
-  to {
-    transform: translateX(21px);
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .maki-piece {
     transition: none;
   }
   .maki-belt,
   .maki-lid,
-  .maki-shake,
-  .maki-bounce,
-  .maki-ride {
+  .maki-sparkle,
+  .maki-pop,
+  .maki-shake {
     animation: none;
   }
 }

@@ -13,7 +13,7 @@ import { haptic } from '../waddle/haptics';
 import { Board, geometry } from './Board';
 import { levelFor, levelRound, type Round } from './levels';
 import { clearRound, loadProgress, loadRound, recordClear, saveRound, stopwatch } from './storage';
-import { Sushi } from './Sushi';
+import { KaitenScene } from './Scene';
 
 /** Save the round in progress every this many ticks (and on every tap). */
 const SAVE_EVERY = 20;
@@ -231,11 +231,8 @@ export function MakiPlay({ round }: { round: Round }) {
           </>
         }
       >
-        <div className="maki-counter flex h-28 items-center justify-center gap-2 rounded-2xl" aria-hidden>
-          {[...new Set(level.boxes.flat())].slice(0, 5).map((k, i) => (
-            <Sushi key={k} kind={k} className="maki-bounce size-12" style={{ animationDelay: `${i * 0.12}s` }} />
-          ))}
-        </div>
+        {/* This level's sushi, round and round the loop: eight plates, its kinds in turn. */}
+        <KaitenScene kinds={Array.from({ length: 8 }, (_, i) => [...new Set(level.boxes.flat())][i % kinds]!)} />
       </Dialog>
 
       <Dialog

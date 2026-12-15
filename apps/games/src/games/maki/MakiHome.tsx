@@ -8,7 +8,8 @@ import { asSwitch, haptic, hapticsAvailable } from '../waddle/haptics';
 import { loadHaptics, saveHaptics } from '../waddle/storage';
 import { dailyRound, levelRound } from './levels';
 import { loadProgress, loadRound, stopwatch } from './storage';
-import { SushiPiece, Sushi } from './Sushi';
+import { KaitenScene } from './Scene';
+import { Sushi } from './Sushi';
 
 export function MakiHome() {
   const [progress] = useState(loadProgress);
@@ -105,26 +106,13 @@ export function MakiHome() {
   );
 }
 
-/** The top of the page: the name over a little loop of belt with sushi riding it. */
+/** The top of the page: the name on the noren, over the counter and its belt. */
 function Hero() {
   return (
-    <div className="maki-counter relative overflow-hidden rounded-2xl">
-      <div className="relative px-5 pt-4">
-        <h2 className="text-4xl font-bold text-white">Maki Loop</h2>
-        <p className="font-medium text-orange-100">Sort the sushi before the belt backs up.</p>
-      </div>
-      <svg viewBox="0 0 400 110" className="mt-1 block h-auto w-full" aria-hidden>
-        <rect x="20" y="22" width="360" height="66" rx="33" fill="none" stroke="#3d4148" strokeWidth="30" />
-        <rect x="20" y="22" width="360" height="66" rx="33" fill="none" stroke="#6d737e" strokeWidth="22" strokeDasharray="3 9" className="maki-belt" style={{ animationDuration: '450ms' }} />
-        <g className="maki-ride">
-          {[0, 1, 2, 3, 4, 5, 6, 7].map((k) => (
-            <g key={k} transform={`translate(${50 + k * 42} ${k % 2 ? 88 : 22}) scale(0.62)`}>
-              <SushiPiece kind={k} />
-            </g>
-          ))}
-        </g>
-      </svg>
-    </div>
+    <KaitenScene>
+      <h2 className="text-4xl font-bold text-white">Maki Loop</h2>
+      <p className="max-w-[72%] font-medium text-orange-100">Sort the sushi before the belt backs up.</p>
+    </KaitenScene>
   );
 }
 

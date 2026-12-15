@@ -82,7 +82,8 @@ export type Tap = [tick: number, box: number];
  * How the boxes sit along the belt, which the page draws as a loop: the first half of the
  * boxes in a row along the top (left to right), the rest along the bottom (left to right on
  * the page, but the belt meets them right to left). Each box takes two cells of the
- * straight, and each bend takes `BEND` cells.
+ * straight and sits at the second, with one cell more at the end so a row sits in the
+ * middle of its straight; each bend takes `BEND` cells.
  */
 export const BEND = 2;
 
@@ -91,18 +92,23 @@ export function rows(boxes: number): { top: number; bottom: number } {
   return { top, bottom: boxes - top };
 }
 
+/** Cells in each straight of the belt. */
+export function straightFor(boxes: number): number {
+  return rows(boxes).top * 2 + 1;
+}
+
 export function beltFor(boxes: number): Belt {
   const { top, bottom } = rows(boxes);
-  const straight = top * 2;
+  const straight = straightFor(boxes);
   const length = straight * 2 + BEND * 2;
   const stops: number[] = [];
-  // Along the top, left to right: box j at cell 2j.
-  for (let j = 0; j < top; j++) stops.push(j * 2);
+  // Along the top, left to right: box j at cell 2j + 1.
+  for (let j = 0; j < top; j++) stops.push(j * 2 + 1);
   // Along the bottom the belt runs right to left, starting after the first bend. A short
   // bottom row is centred: one cell over for each box it's short.
   const shift = top - bottom;
   const base = straight + BEND;
-  for (let j = 0; j < bottom; j++) stops.push(base + straight - 1 - (j * 2 + shift));
+  for (let j = 0; j < bottom; j++) stops.push(base + straight - 2 - (j * 2 + shift));
   return { length, stops };
 }
 

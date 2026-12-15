@@ -478,7 +478,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`), the lobby, the game screens (`Screen.tsx`: the reveal, play, meetings and the end), the station on a canvas (`Stage.tsx`: lamps, walking, who's near), the buttons, stick and map over it (`PlayField.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), an online game (`Game.tsx`), practice (`Practice.tsx`) and the art (`art.tsx`) |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack, Mafia and Undertow: reconnects by itself, pings to stay open. Messages other than `state`, `error` and `gone` (Undertow's `pos`) go to its third argument |
 | `src/games/chess/` | Chess's pages (`ChessPages.tsx`: the table game's board, settings and how-to, and your games from before) and the board (`Board.tsx`). The old online games' page (`GamePage.tsx`), its API calls (`api.ts`: a 401 sends you to sign in) and hooks (polling, the clock) stay until those games are done |
-| `src/games/maki/` | Maki Loop's pages (`MakiPages.tsx`; they load lazily): the front page (`MakiHome.tsx`), a round (`MakiPlay.tsx`: the belt's clock, pause, clear and jam), the board (`Board.tsx`: where each cell and compartment is, pieces that slide between them, tap areas over the boxes), the sushi and icon (`Sushi.tsx`), each level's recipe (`levels.ts`) and what it keeps on the phone (`storage.ts`). It shares Waddles' haptics and its vibrate switch |
+| `src/games/maki/` | Maki Loop's pages (`MakiPages.tsx`; they load lazily): the front page (`MakiHome.tsx`), a round (`MakiPlay.tsx`: the belt's clock, pause, clear and jam), the board (`Board.tsx`: where each cell and compartment is, pieces that slide between them, tap areas over the boxes), the sushi and icon (`Sushi.tsx`), the bar picture on the front page and when a level is cleared (`Scene.tsx`: a noren over the counter, sushi riding the loop), each level's recipe (`levels.ts`) and what it keeps on the phone (`storage.ts`). It shares Waddles' haptics and its vibrate switch |
 | `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, `ranking.ts` (the words for where a solve landed) and `sync.ts`, which gets solves to the leader birds |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect. `sendWaiting` sends what waits on the phone (Birdle's and the arcade games' results, Tack's games against the computer): a 400 drops one, anything else stops until next time |
@@ -593,7 +593,8 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
   - Waddles: `polar`, sea blue and sunshine on ice.
   - Birdle: `meadow`, leaf green and chick yellow under a sunny sky.
   - Maki Loop: `kaiten`, indigo and salmon on pale hinoki wood with a faint grain; a
-    lantern-lit bar by night. The board (belt and lacquer boxes) is the same in both modes.
+    lantern-lit bar by night. The board (a hinoki counter, a steel-railed belt, black and
+    red lacquer boxes with gold-corded lids) is the same in both modes.
   - Chess: `club`, ink black and brass on ivory, serif headings (a theme can set
     `--font-heading`), a faint checkerboard.
   - Mafia: `noir`, blood red and old gold. It's dark in both modes (the game is its own

@@ -9,7 +9,8 @@
  * a hidden switch, so each tap ticks: see src/games/waddle/haptics.ts).
  */
 import { cn } from '@webecke/ui';
-import { BEND, BOX_SIZE, TICK_MS, beltFor, rows, type State } from '../../../shared/maki';
+import { useRef } from 'react';
+import { BEND, BOX_SIZE, TICK_MS, beltFor, rows, straightFor, type State } from '../../../shared/maki';
 import { asSwitch, startTap, takeTick, tapThroughWanted } from '../waddle/haptics';
 import { SUSHI, SushiPiece } from './Sushi';
 
@@ -21,9 +22,9 @@ const BOX_H = BOX_SIZE * CELL_H + 10;
 /** From a box's open end to the middle of the belt. */
 const GAP = 24;
 const BELT_W = 34;
-const MARGIN = 8;
+const MARGIN = 14;
 const R = (BEND * P) / Math.PI;
-const IN_BOX = 0.88;
+const IN_BOX = 0.86;
 const ON_BELT = 0.84;
 
 export interface Geometry {
@@ -39,7 +40,7 @@ export interface Geometry {
 
 export function geometry(boxes: number): Geometry {
   const { top } = rows(boxes);
-  const S = top * 2;
+  const S = straightFor(boxes);
   const x0 = MARGIN + R + BELT_W / 2;
   const yTop = MARGIN + BOX_H + GAP;
   const yBot = yTop + 2 * R;
@@ -59,9 +60,9 @@ export function geometry(boxes: number): Geometry {
   }
 
   function box(i: number) {
-    if (i < top) return { x: x0 + (2 * i + 0.5) * P - BOX_W / 2, y: yTop - GAP - BOX_H, w: BOX_W, h: BOX_H, side: 'top' as const };
+    if (i < top) return { x: x0 + (2 * i + 1.5) * P - BOX_W / 2, y: yTop - GAP - BOX_H, w: BOX_W, h: BOX_H, side: 'top' as const };
     const j = i - top;
-    return { x: x0 + (2 * j + shift + 0.5) * P - BOX_W / 2, y: yBot + GAP, w: BOX_W, h: BOX_H, side: 'bottom' as const };
+    return { x: x0 + (2 * j + shift + 1.5) * P - BOX_W / 2, y: yBot + GAP, w: BOX_W, h: BOX_H, side: 'bottom' as const };
   }
 
   function slot(i: number, k: number) {
@@ -101,22 +102,32 @@ export function Board({
   const g = geometry(state.boxes.length);
   const { stops } = beltFor(state.boxes.length);
   const tapThrough = tapThroughWanted();
+  const moving = !covered && state.status === 'playing';
+
+  // Pieces that have just dropped into a box get a little pop: remember where each piece
+  // was, and when it last landed.
+  const onBeltBefore = useRef(new Set<number>());
+  const landedAt = useRef(new Map<number, number>());
+  const nowOnBelt = new Set(state.belt.flatMap((p) => (p ? [p.id] : [])));
+  for (const id of onBeltBefore.current) if (!nowOnBelt.has(id)) landedAt.current.set(id, state.tick);
+  onBeltBefore.current = nowOnBelt;
 
   // Every piece, wherever it is.
-  const pieces: { id: number; kind: number; x: number; y: number; s: number; lifting?: boolean }[] = [];
+  const pieces: { id: number; kind: number; x: number; y: number; s: number; pop: boolean }[] = [];
   state.boxes.forEach((b, i) => {
     b.pieces.forEach((p, k) => {
       const at = g.slot(i, k);
       // A piece waiting to be lifted leans out toward the belt.
       const lifting = !b.closed && k >= b.pieces.length - state.pending[i]!;
-      const lean = lifting ? (g.box(i).side === 'top' ? 6 : -6) : 0;
-      pieces.push({ id: p.id, kind: p.kind, x: at.x, y: at.y + lean, s: IN_BOX, lifting });
+      const lean = lifting ? (g.box(i).side === 'top' ? 7 : -7) : 0;
+      const landed = landedAt.current.get(p.id);
+      pieces.push({ id: p.id, kind: p.kind, x: at.x, y: at.y + lean, s: IN_BOX, pop: landed !== undefined && state.tick - landed <= 2 });
     });
   });
   state.belt.forEach((p, c) => {
     if (!p) return;
     const at = g.cell(c);
-    pieces.push({ id: p.id, kind: p.kind, x: at.x, y: at.y, s: ON_BELT });
+    pieces.push({ id: p.id, kind: p.kind, x: at.x, y: at.y, s: ON_BELT, pop: false });
   });
   // The same order every render, so React moves nothing in the DOM and transitions run.
   pieces.sort((a, b) => a.id - b.id);
@@ -124,48 +135,64 @@ export function Board({
   return (
     <div className="relative w-full touch-manipulation select-none" style={{ aspectRatio: `${g.width} / ${g.height}` }}>
       <svg viewBox={`0 0 ${g.width} ${g.height}`} className="absolute inset-0 size-full" aria-hidden>
-        {/* The belt: a dark rubber loop with moving slats. */}
-        <path d={g.belt} fill="#2a2e35" stroke="#3d4148" strokeWidth={BELT_W} strokeLinejoin="round" />
-        <path d={g.belt} fill="none" stroke="#575c66" strokeWidth={BELT_W - 8} strokeLinejoin="round" />
+        <Counter width={g.width} height={g.height} />
+
+        {/* The belt: steel rails either side of a run of dark plates that moves along. */}
+        <path d={g.belt} fill="#9aa1ab" stroke="#6f7782" strokeWidth={BELT_W + 9} strokeLinejoin="round" />
+        <path d={g.belt} fill="none" stroke="#dde2e8" strokeWidth={BELT_W + 6} strokeLinejoin="round" />
+        <path d={g.belt} fill="none" stroke="#a9b0b9" strokeWidth={BELT_W + 2} strokeLinejoin="round" />
+        <path d={g.belt} fill="none" stroke="#2c3038" strokeWidth={BELT_W - 2} strokeLinejoin="round" />
         <path
           d={g.belt}
           fill="none"
-          stroke="#6d737e"
-          strokeWidth={BELT_W - 8}
-          strokeDasharray={`3 ${P / 3 - 3}`}
-          className={cn('maki-belt', (covered || state.status !== 'playing') && 'maki-belt-still')}
-          style={{ animationDuration: `${TICK_MS * 3}ms` }}
+          stroke="#3e444e"
+          strokeWidth={BELT_W - 4}
+          strokeDasharray={`${P / 2 - 2} 2`}
+          className={cn('maki-belt', !moving && 'maki-belt-still')}
+          style={{ animationDuration: `${TICK_MS / 2}ms`, ['--maki-step' as string]: `-${P / 2}` }}
         />
-        {/* Each box's chute to its stop on the belt. */}
+        <path
+          d={g.belt}
+          fill="none"
+          stroke="#ffffff"
+          strokeOpacity="0.07"
+          strokeWidth={BELT_W - 18}
+          strokeDasharray={`${P / 2 - 6} 6`}
+          className={cn('maki-belt', !moving && 'maki-belt-still')}
+          style={{ animationDuration: `${TICK_MS / 2}ms`, ['--maki-step' as string]: `-${P / 2}` }}
+        />
+
+        {/* Each box's steel chute to its stop on the belt, with an arrow the way a piece goes. */}
         {state.boxes.map((_, i) => {
           const b = g.box(i);
           const at = g.cell(stops[i]!);
-          const y1 = b.side === 'top' ? b.y + b.h : at.y + BELT_W / 2;
-          const y2 = b.side === 'top' ? at.y - BELT_W / 2 : b.y;
-          return <rect key={i} x={at.x - 13} y={y1} width={26} height={y2 - y1} rx="3" fill="#2a2f36" opacity="0.6" />;
+          const y1 = b.side === 'top' ? b.y + b.h - 2 : at.y + BELT_W / 2 + 3;
+          const y2 = b.side === 'top' ? at.y - BELT_W / 2 - 3 : b.y + 2;
+          const mid = (y1 + y2) / 2;
+          const d = b.side === 'top' ? 1 : -1;
+          return (
+            <g key={i}>
+              <rect x={at.x - 14} y={y1} width={28} height={y2 - y1} fill="#7d8590" />
+              <rect x={at.x - 11} y={y1} width={22} height={y2 - y1} fill="#c3c9d1" />
+              <path d={`M${at.x - 5} ${mid - 3 * d}l5 ${5 * d} 5 ${-5 * d}`} stroke="#6f7782" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            </g>
+          );
         })}
 
         {state.boxes.map((_, i) => {
           const b = g.box(i);
           return (
             <g key={`box-${i}-${shake?.box === i ? shake.n : 0}`} className={cn(shake?.box === i && shake.n > 0 && 'maki-shake')} style={{ transformOrigin: `${b.x + b.w / 2}px ${b.y + b.h / 2}px` }}>
-              <rect x={b.x} y={b.y} width={b.w} height={b.h} rx="9" fill="#1b1512" />
-              <rect x={b.x + 4} y={b.y + 4} width={b.w - 8} height={b.h - 8} rx="6" fill="#8a1c1c" />
-              {Array.from({ length: BOX_SIZE - 1 }, (_, k) => {
-                const y = b.y + 5 + (k + 1) * CELL_H;
-                return <line key={k} x1={b.x + 6} x2={b.x + b.w - 6} y1={y} y2={y} stroke="#5e1010" strokeWidth="2" />;
-              })}
+              <Bento i={i} g={g} />
             </g>
           );
         })}
 
         {pieces.map((p) => (
-          <g
-            key={p.id}
-            className="maki-piece"
-            style={{ transform: `translate(${p.x}px, ${p.y}px) scale(${p.s})`, transitionDuration: `${TICK_MS}ms` }}
-          >
-            <SushiPiece kind={p.kind} />
+          <g key={p.id} className="maki-piece" style={{ transform: `translate(${p.x}px, ${p.y}px) scale(${p.s})`, transitionDuration: `${TICK_MS}ms` }}>
+            <g className={cn(p.pop && 'maki-pop')}>
+              <SushiPiece kind={p.kind} />
+            </g>
           </g>
         ))}
 
@@ -237,18 +264,98 @@ export function Board({
   );
 }
 
-/** A closed box's lid: black lacquer, a gold cord, and what's inside on top. */
+/** The board sits on a pale hinoki counter with a darker edge and a faint grain. */
+function Counter({ width, height }: { width: number; height: number }) {
+  const grain = [];
+  for (let y = 14, i = 0; y < height - 6; y += 11 + ((i * 7) % 6), i++) {
+    const w = (i % 3) - 1;
+    grain.push(
+      <path
+        key={i}
+        d={`M6 ${y}C${width * 0.3} ${y + 3 * w} ${width * 0.6} ${y - 3 * w} ${width - 6} ${y + w}`}
+        stroke="#b8885a"
+        strokeWidth={i % 4 === 0 ? 1.4 : 0.8}
+        opacity={i % 4 === 0 ? 0.28 : 0.18}
+        fill="none"
+      />,
+    );
+  }
+  return (
+    <g>
+      <rect width={width} height={height} rx="16" fill="#b98b5a" />
+      <rect x="2.5" y="2.5" width={width - 5} height={height - 5} rx="14" fill="#ead2a8" />
+      <rect x="2.5" y="2.5" width={width - 5} height="5" rx="2.5" fill="#ffffff" opacity="0.25" />
+      {grain}
+    </g>
+  );
+}
+
+/** An open bento box: black lacquer with a gold line, and four red-lacquer compartments. */
+function Bento({ i, g }: { i: number; g: Geometry }) {
+  const b = g.box(i);
+  return (
+    <g>
+      <rect x={b.x} y={b.y + 2.5} width={b.w} height={b.h} rx="10" fill="#000000" opacity="0.28" />
+      <rect x={b.x} y={b.y} width={b.w} height={b.h} rx="10" fill="#17110f" />
+      <rect x={b.x + 1.5} y={b.y + 1.5} width={b.w - 3} height={b.h - 3} rx="8.5" fill="none" stroke="#ffffff" strokeOpacity="0.1" />
+      <rect x={b.x + 3.5} y={b.y + 3.5} width={b.w - 7} height={b.h - 7} rx="7" fill="#5c0f0f" stroke="#c9a227" strokeOpacity="0.75" strokeWidth="1.2" />
+      {Array.from({ length: BOX_SIZE }, (_, k) => {
+        const at = g.slot(i, k);
+        const y = at.y - CELL_H / 2 + 1.5;
+        return (
+          <g key={k}>
+            <rect x={b.x + 6.5} y={y} width={b.w - 13} height={CELL_H - 3} rx="5" fill="#9e2222" />
+            <rect x={b.x + 6.5} y={y} width={b.w - 13} height="4" rx="2" fill="#000000" opacity="0.22" />
+            <rect x={b.x + 9} y={y + CELL_H - 6} width={b.w - 18} height="1.2" rx="0.6" fill="#ffffff" opacity="0.12" />
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+/** A closed box's lid: black lacquer, a gold border and cord with a knot, and what's inside on a seal. Sparkles as it shuts. */
 function Lid({ x, y, w, h, kind }: { x: number; y: number; w: number; h: number; kind: number }) {
   const cx = x + w / 2;
   const cy = y + h / 2;
   return (
-    <g className="maki-lid" style={{ transformOrigin: `${cx}px ${cy}px` }}>
-      <rect x={x - 2} y={y - 2} width={w + 4} height={h + 4} rx="10" fill="#141414" stroke="#3a2a1a" strokeWidth="2" />
-      <rect x={cx - 3} y={y - 2} width="6" height={h + 4} fill="#d4a017" />
-      <rect x={x - 2} y={cy - 3} width={w + 4} height="6" fill="#d4a017" />
-      <g transform={`translate(${cx} ${cy}) scale(0.7)`}>
-        <SushiPiece kind={kind} />
+    <g>
+      <g className="maki-lid" style={{ transformOrigin: `${cx}px ${cy}px` }}>
+        <rect x={x - 2} y={y} width={w + 4} height={h + 3} rx="11" fill="#000000" opacity="0.3" />
+        <rect x={x - 2} y={y - 2} width={w + 4} height={h + 4} rx="11" fill="#141010" />
+        <path d={`M${x + 4} ${y + 10}Q${cx} ${y - 1} ${x + w - 4} ${y + 10}`} stroke="#ffffff" strokeOpacity="0.14" strokeWidth="5" fill="none" strokeLinecap="round" />
+        <rect x={x + 2} y={y + 2} width={w - 4} height={h - 4} rx="8" fill="none" stroke="#d4af37" strokeWidth="1.4" />
+        <rect x={cx - 2} y={y - 2} width="4" height={h + 4} fill="#c9a227" />
+        <rect x={cx - 0.6} y={y - 2} width="1.2" height={h + 4} fill="#f3d36b" />
+        {/* The knot, above the seal. */}
+        <g transform={`translate(${cx} ${cy - 30})`}>
+          <ellipse cx="-8" cy="0" rx="8" ry="4.5" fill="none" stroke="#c9a227" strokeWidth="3" />
+          <ellipse cx="8" cy="0" rx="8" ry="4.5" fill="none" stroke="#c9a227" strokeWidth="3" />
+          <circle r="3.6" fill="#e0b83c" />
+        </g>
+        <circle cx={cx} cy={cy + 6} r="18" fill="#f7f1e3" stroke="#d4af37" strokeWidth="2" />
+        <g transform={`translate(${cx} ${cy + 6}) scale(0.72)`}>
+          <SushiPiece kind={kind} shadow={false} />
+        </g>
       </g>
+      {[0, 1, 2, 3, 4, 5].map((n) => {
+        const a = (n / 6) * Math.PI * 2 + 0.4;
+        return (
+          <path
+            key={n}
+            className="maki-sparkle"
+            d="M0 -5L1.3 -1.3 5 0 1.3 1.3 0 5-1.3 1.3-5 0-1.3-1.3z"
+            fill="#ffe27a"
+            style={{
+              ['--sx' as string]: `${cx}px`,
+              ['--sy' as string]: `${cy}px`,
+              ['--dx' as string]: `${Math.cos(a) * (w * 0.75)}px`,
+              ['--dy' as string]: `${Math.sin(a) * (h * 0.45)}px`,
+              animationDelay: `${n * 25}ms`,
+            }}
+          />
+        );
+      })}
     </g>
   );
 }
