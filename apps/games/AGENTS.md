@@ -238,7 +238,7 @@ computer players moving the moment it's their turn, giving up (a 2-seat game goe
 other seat; in a bigger one a computer player takes over and the person finishes last),
 another game (everyone at the table asks; the seats move round so someone else goes
 first), back to the lobby, closing, and records. The same code runs in one Durable Object
-per table (`TableGame`, named by its code; `worker/table/`) and in the page for games on
+per table (`TableGame`, named by its code; `worker/table/`, in a venue: `worker/venue/`) and in the page for games on
 this phone (`src/table/useTable.ts`). Each table game's API is `/api/<game>/` (open a
 table, look up a code, its WebSocket, your unfinished tables, your record). Seats are
 known by number; account ids never reach the page.
@@ -439,8 +439,9 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/index.ts` | The Worker: `/api/<game>/*` to that game's API (`worker/games.ts`), the page for the rest, with security headers. It also exports the Durable Object classes (Tack's, Mafia's, the table games', Goat Royale's and Undertow's) |
 | `worker/games.ts` | Every game's API by id (`GAME_APIS`; it has to have every game), and `routeApi`, which sends each request to its game or answers 404 |
 | `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, forfeits included, and records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `room.ts` (one game's rules: join, move, resign, rematch, cancel) |
-| `worker/mafia/` | Mafia online: `api.ts` (start a game, check a code, a game's WebSocket (`?tv=1` connects as a watcher), your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (sockets, saving, the alarm, writing the code's row and records) |
-| `worker/table/` | Every table game online: `api.ts` (open a table, look up a code, its WebSocket, your tables, your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (sockets, saving, the alarm, writing `table_games`, `table_seats` and `table_records`) |
+| `worker/venue/` | What every **venue** shares: one Durable Object per join code, holding one table or one Mafia game. `host.ts` (`VenueHost`: saving, sending each person their own view, the alarm, writing the game's rows and records with retries; a game brings its `VenueRules`), `object.ts` (`Venue`: storage, sockets and alarm for a game's object, which still extends `WebeckeObject` itself and passes each call on), `api.ts` (first names, new codes, `openVenue` with the host limit, `connect` for a WebSocket) |
+| `worker/mafia/` | Mafia online, in a venue: `api.ts` (start a game, check a code, a game's WebSocket (`?tv=1` connects as a watcher), your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (Mafia's `VenueRules`: its rules and its rows, `mafia_games` and `mafia_records`) |
+| `worker/table/` | Every table game online, in a venue: `api.ts` (open a table, look up a code, its WebSocket, your tables, your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (the table's `VenueRules`: its rules and its rows, `table_games`, `table_seats` and `table_records`) |
 | `worker/royale/` | Goat Royale's rooms: `api.ts` (open a room, check a code, a room's WebSocket as the TV or a phone), `object.ts` (the Durable Object, a thin shell), `host.ts` (slots, passing controls to the TV and what it shows to the phones) |
 | `worker/boards.ts` | Reading any game's leaderboard: each game ranks with its own query (`Ranking`), and `readBoard` and `rankOf` run it for the top and for one person |
 | `worker/http.ts` | The JSON answers every API sends (`json`, `fail`, `bad`) |
@@ -455,6 +456,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/undertow/` | Undertow online: `api.ts` (start a game, check a code, a game's WebSocket, your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (sockets, the game's clock while it's on, saving, writing the code's row and records) |
 | `shared/undertow/` | Undertow's station (`map.ts`: rooms, walls, stations, pipes, paths, lamps), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`room.ts`, run by the Durable Object and by practice) and the computer divers (`practice.ts`). No React |
 | `shared/mafia/` | Mafia's roles, setups and settings (`roles.ts`), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`room.ts`, run by the Durable Object and by practice games), and the computer players (`practice.ts`). No React |
+| `shared/venue.ts` | What venues share with pages: a `Person` and the join codes (also Undertow's and Goat Royale's) |
 | `shared/table/` | The shared table for table games: what a game's rules provide (`rules.ts`), every table game (`games.ts`), one table's lobby, seats, play and records (`room.ts`), and what the page and the Worker send each other (`online.ts`). No React |
 | `shared/runes.ts` | Rune Duel's rules and computer wizards (no React) |
 | `shared/rounds/` | Rounds' rules (`rules.ts`: checking a case, playing a card, scoring, mastery, unlocking, picking a shift) and its cases (`cases/*.json`, in order in `cases.ts`). No React |
@@ -660,8 +662,9 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   The Worker passes the signed-in person to the object in a header it sets itself on a
   fresh request; nothing else from the browser reaches it.
 - Tests run in Node, where `cloudflare:workers` doesn't exist: `vitest.config.ts` points
-  it at `tests/cloudflare-workers.ts`. Tack's, Mafia's and Undertow's online tests drive `RoomHost`,
-  `MafiaHost` and `UndertowHost` with fake sockets and real SQLite; the Durable Object shell itself only runs in `wrangler dev`.
+  it at `tests/cloudflare-workers.ts`. Tack's, Mafia's, the table's and Undertow's online tests drive `RoomHost`,
+  `MafiaHost`, `TableHost` and `UndertowHost` with fake sockets and real SQLite (the
+  table's and Mafia's run on `VenueHost`); the Durable Object shell itself only runs in `wrangler dev`.
 - Mafia's games live in their Durable Objects (`MafiaGame`, named by the code; storage
   key `room`). After every change the object writes the code's row (`mafia_games`:
   host, phase, player count, with a `version` and `created_at` so an older write never

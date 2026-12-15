@@ -7,7 +7,7 @@
  * on to the TV. The TV tells the room what the phones should show (the lobby, each goat's
  * lives, the end), and the room passes that on to every phone.
  */
-import { CODE_ALPHABET, CODE_LENGTH, isCode } from './mafia/online';
+import { CODE_ALPHABET, CODE_LENGTH, isCode } from './venue';
 import { MAX_GOATS, type BotLevel } from './royale';
 
 export { CODE_ALPHABET, CODE_LENGTH, isCode };

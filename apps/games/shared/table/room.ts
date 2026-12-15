@@ -19,12 +19,9 @@ import { BOT_LEVELS, type BotLevel, type Ctx } from './rules';
 import { rulesFor, type TableGameId } from './games';
 import type { ClientMessage, SeatView, TableView } from './online';
 
-/** Someone signed in: account id, first name, picture. */
-export interface Person {
-  id: string;
-  name: string;
-  picture: string | null;
-}
+import type { Person } from '../venue';
+
+export type { Person };
 
 export type Seat = { kind: 'person'; person: Person } | { kind: 'bot'; name: string; level: BotLevel };
 
