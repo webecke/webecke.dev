@@ -611,6 +611,10 @@ channel, so either can be added later without changing apps.
 - **Opted in only.** An app can notify only people who turned notifications on for that
   app, on that device, and who can still open the app. There is no way to notify
   everyone who can open an app.
+- **People see their own settings, never anyone else's.** An app can show the signed-in
+  person whether they have notifications on for it, and on which devices, so it can have
+  a settings screen. It can't ask about anyone else: whether Grandma turned them on is
+  hers to know.
 - **Managed in both places.** People turn notifications on inside the app (the browser
   only asks from the app's own site, after a tap). They can turn them off there, or for
   all their devices on Account's Notifications page.
@@ -660,8 +664,10 @@ calls Notify, so neither has to exist before the other can deploy.
 ### In the app: `usePush()` (`@webecke/sdk/react`)
 
 ```ts
-const { status, turnOn, turnOff } = usePush();
-// status: 'loading' | 'unsupported' | 'install-first' | 'blocked' | 'off' | 'on'
+const { status, devices, turnOn, turnOff, turnOffEverywhere } = usePush();
+// status (this device): 'loading' | 'unsupported' | 'install-first' | 'blocked' | 'off' | 'on'
+// devices: this person's devices with notifications on for this app, this one included
+//   [{ kind: 'apple' | 'chrome' | 'firefox' | 'edge' | 'other', thisDevice: boolean }]
 ```
 
 - `unsupported`: this browser can't get push (old iOS, in-app browsers).
@@ -671,7 +677,12 @@ const { status, turnOn, turnOff } = usePush();
   settings can undo that.
 - `turnOn()` must run from a tap or click (Safari refuses the permission prompt
   otherwise). It asks for permission, subscribes, and sends the subscription to the gate.
-  `turnOff()` unsubscribes and tells the gate.
+  `turnOff()` unsubscribes and tells the gate. `turnOffEverywhere()` turns them off on
+  all the person's devices for this app, like Account's Notifications page does.
+- **For a settings screen:** `status` says whether this device gets notifications and,
+  if not, why; `devices` says where else they're on (say, "On for your iPhone and
+  Chrome"). `devices` is filled in even when this device can't get push, so a laptop
+  without it can still show "On for your iPhone". Signed out, it's empty.
 - How it subscribes:
   - Where the page itself offers push (`window.pushManager`, Safari 18.4+), the
     subscription is made there, with no service worker (Declarative Web Push).
@@ -679,10 +690,12 @@ const { status, turnOn, turnOff } = usePush();
     service worker (below) and subscribes through it.
   - Either way the subscription uses the platform's public push key, from
     `GET /_webecke/push/key`.
-- On load, if the browser has a subscription, the SDK asks the gate whether it's still on
-  (`/_webecke/push/check`). If Account doesn't know it (turned off on Account, or the
-  device now belongs to someone else), the status is `off` and the SDK drops the
-  browser's copy.
+- On load, when signed in, the SDK asks the gate for the person's status
+  (`/_webecke/push/status`), with this browser's subscription if it has one. If Account
+  doesn't know that subscription (turned off on Account, or the device now belongs to
+  someone else), the status is `off` and the SDK drops the browser's copy. It asks again
+  after `turnOn()`, `turnOff()` and `turnOffEverywhere()`, and when the page becomes
+  visible again, so a change on Account or another device shows up.
 - **Signing out turns notifications off on that device.** The SDK's `logout()` calls
   `turnOff()` first (best effort), so a shared iPad stops getting the last person's
   notifications. Account also moves a subscription to whoever turned it on last (below).
@@ -712,7 +725,8 @@ const { sent } = await notify(env, {
 ```
 
 - Works from request handlers and crons alike. `sent` is the number of devices it went
-  to. Apps aren't told who has notifications on.
+  to. It doesn't say who has notifications on, and there's no server-side way to ask:
+  people see their own with `usePush()` (above).
 - `to` takes up to 50 ids per call; the SDK splits longer lists. Ids of people who
   haven't turned it on, or can no longer open the app, are skipped silently.
 - Text is checked like profile names: no control or invisible formatting characters.
@@ -732,13 +746,20 @@ Its own paths, never forwarded. 404 when the app doesn't have `"notify": true`.
   `wrangler.base.jsonc`, like the Turnstile site key). Anyone may fetch it.
 - `GET /_webecke/push/sw.js` → the service worker (`no-cache`). Anyone may fetch it.
 - `POST /_webecke/push/on` `{ endpoint, keys: { p256dh, auth } }` → 204
-- `POST /_webecke/push/off` `{ endpoint }` → 204
-- `POST /_webecke/push/check` `{ endpoint }` → `{ on: boolean }`
+- `POST /_webecke/push/off` `{ endpoint }` → 204; `{ all: true }` → 204, every device of
+  this person for this app
+- `POST /_webecke/push/status` `{ endpoint? }` → `{ on: boolean, devices: [{ kind,
+  thisDevice }] }`. `on` is whether `endpoint` is this person's subscription for this
+  app (false without one). Devices are never identified beyond their kind, and endpoints
+  never come back.
 
 The three POSTs follow the rules of `/_webecke/people`: signed in (else 401), same-origin
 only (fetch metadata), JSON body ≤ 4 KB. The gate passes the pass's sign-in, person and
-app to Account (`pushOn`, `pushOff`, `pushCheck` on `AccountRPC`), which checks that the
-sign-in is still on, as `findPeople` does.
+app to Account (`pushOn`, `pushOff`, `pushStatus` on `AccountRPC`), which checks that the
+sign-in is still on, as `findPeople` does. The person always comes from the pass, never
+from the request, so the only status an app's page can get is the signed-in person's own.
+Account answers `status` and `off` only for subscriptions to this app; another app's
+don't count or show.
 
 ### Account
 
@@ -807,8 +828,8 @@ sign-in is still on, as `findPeople` does.
 ### Local dev and tests
 
 - No gate or Notify locally. The SDK's stand-in answers `/_webecke/push/*` (key `null`,
-  which tells `usePush()` it's local), keeps on/off in memory and never asks the
-  browser. `notify()` with no `WEBECKE_NOTIFY` binding and `WEBECKE_DEV_USER` set logs
+  which tells `usePush()` it's local), keeps on/off in memory (`devices` holds one
+  `other` device while on) and never asks the browser. `notify()` with no `WEBECKE_NOTIFY` binding and `WEBECKE_DEV_USER` set logs
   what it would send to the Worker's console and returns `{ sent: 0 }`.
 - With no binding and no dev user, `notify()` throws: the app forgot `"notify": true`.
 - Tests: `fakeNotify()` from `@webecke/sdk/notify` is a binding that records what was sent
