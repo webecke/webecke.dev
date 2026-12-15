@@ -593,10 +593,12 @@ interface WebeckeUser {
 4. If it's not for the default groups, edit `access` in `app.json`; for one-off people,
    add grants on the admin page.
 
-## Notifications (proposed, not built)
+## Notifications (being built)
 
-_Status: draft for review. Nothing here exists yet; when it's built, this section becomes
-the spec and the other sections listed at the end change with it._
+_Status: the SDK part is built (`@webecke/sdk/notify`, `usePush()`, the service worker and
+the local stand-in). The gate, Account and Notify parts aren't yet, so in production
+`usePush()` says `unsupported` and apps get no `WEBECKE_NOTIFY` binding. When those are
+built, the other sections listed at the end change with them._
 
 Apps can send notifications to people's phones and computers: web push to a
 **Home Screen web app** on iPhone and iPad (iOS/iPadOS 16.4+), and to the browser on
@@ -664,17 +666,22 @@ calls Notify, so neither has to exist before the other can deploy.
 ### In the app: `usePush()` (`@webecke/sdk/react`)
 
 ```ts
-const { status, devices, turnOn, turnOff, turnOffEverywhere } = usePush();
-// status (this device): 'loading' | 'unsupported' | 'install-first' | 'blocked' | 'off' | 'on'
+const { status, devices, busy, error, turnOn, turnOff, turnOffEverywhere } = usePush();
+// status (this device): 'loading' | 'signed-out' | 'unsupported' | 'install-first'
+//   | 'blocked' | 'off' | 'on' | 'unavailable'
 // devices: this person's devices with notifications on for this app, this one included
 //   [{ kind: 'apple' | 'chrome' | 'firefox' | 'edge' | 'other', thisDevice: boolean }]
+// busy: an action is running; error: what went wrong with the last one
 ```
 
-- `unsupported`: this browser can't get push (old iOS, in-app browsers).
+- `signed-out`: only signed-in people can have notifications.
+- `unsupported`: this browser can't get push (old iOS, in-app browsers), or the app
+  doesn't send notifications (the gate's key path is 404).
 - `install-first`: iPhone or iPad Safari, not opened from the Home Screen. Push only
   works there once the site is added to the Home Screen; the app shows how.
 - `blocked`: the person said no to the browser's prompt; only the phone's or browser's
   settings can undo that.
+- `unavailable`: the gate or Account couldn't answer; it asks again when the page comes back.
 - `turnOn()` must run from a tap or click (Safari refuses the permission prompt
   otherwise). It asks for permission, subscribes, and sends the subscription to the gate.
   `turnOff()` unsubscribes and tells the gate. `turnOffEverywhere()` turns them off on
@@ -697,7 +704,8 @@ const { status, devices, turnOn, turnOff, turnOffEverywhere } = usePush();
   after `turnOn()`, `turnOff()` and `turnOffEverywhere()`, and when the page becomes
   visible again, so a change on Account or another device shows up.
 - **Signing out turns notifications off on that device.** The SDK's `logout()` calls
-  `turnOff()` first (best effort), so a shared iPad stops getting the last person's
+  `turnOff()` first (best effort, up to 2 seconds, and only on a page that used
+  `usePush()`), so a shared iPad stops getting the last person's
   notifications. Account also moves a subscription to whoever turned it on last (below).
 - The template doesn't ask on first load. Apps offer a "Turn on notifications" button
   where it makes sense, saying what they'll send.
@@ -727,15 +735,20 @@ const { sent } = await notify(env, {
 - Works from request handlers and crons alike. `sent` is the number of devices it went
   to. It doesn't say who has notifications on, and there's no server-side way to ask:
   people see their own with `usePush()` (above).
-- `to` takes up to 50 ids per call; the SDK splits longer lists. Ids of people who
+- `to` takes up to 50 ids per send; `notify()` splits longer lists and drops repeats. An
+  empty list sends nothing (the message is still checked). Ids of people who
   haven't turned it on, or can no longer open the app, are skipped silently.
-- Text is checked like profile names: no control or invisible formatting characters.
-  `path` goes through `safeReturnPath`. Anything invalid → `NotifyError` (`bad_request`)
+- Text is checked like profile names: no control or invisible formatting characters (the
+  body may have line breaks), trimmed, lengths in characters. `path` goes through
+  `safeReturnPath` and can't be under `/_webecke/`; `tag` is up to 64 letters, digits and
+  `._:-`. `checkMessage()` holds these rules; Notify runs it again on receipt. Anything invalid → `NotifyError` (`bad_request`)
   and nothing is sent.
 - **Lock screens show notifications to whoever holds the phone.** Apps keep them short
   and leave out anything private; the page they open shows the rest.
-- Errors: `NotifyError` with `code` `bad_request`, `rate_limited` or `unavailable`
-  (Account or Notify down). No retries: if a notification matters, the app keeps the
+- Errors: `NotifyError` with `code` `bad_request`, `rate_limited`, `unavailable`
+  (Account or Notify down, or a nonsense answer) or `not_set_up` (no binding: the app has
+  no `"notify": true`). A list split into batches stops at the first failure; earlier
+  batches were sent. Every batch is checked before any is sent. No retries: if a notification matters, the app keeps the
   thing it's about, and the person sees it when they next open the app.
 
 ### Gate: `/_webecke/push/*`
@@ -807,14 +820,15 @@ don't count or show.
   `https://webecke.dev`, never an email). Written with WebCrypto in a small module of its own,
   tested against RFC 8291's worked example. At most 6 requests at a time. Headers: `TTL`
   86400 (a phone that's off for a day still gets it), `Urgency: normal`.
-- The message is the Declarative Web Push JSON, which Safari shows by itself and the
-  service worker shows everywhere else:
+- The message is the Declarative Web Push JSON (`pushPayload()` in
+  `@webecke/sdk/notify`), which Safari shows by itself and the service worker
+  (`PUSH_SW_SOURCE` in `@webecke/sdk/push-sw`, which the gate serves) shows everywhere else:
 
   ```json
   { "web_push": 8030,
     "notification": { "title": "New recipe", "body": "Mom added Lemon Bars",
                       "navigate": "https://recipes.webecke.dev/recipes/42",
-                      "tag": "recipe-42", "lang": "en" } }
+                      "tag": "recipe-42" } }
   ```
 
   The push services can't read it (it's encrypted for the device); Apple, Google,
@@ -831,7 +845,9 @@ don't count or show.
   which tells `usePush()` it's local), keeps on/off in memory (`devices` holds one
   `other` device while on) and never asks the browser. `notify()` with no `WEBECKE_NOTIFY` binding and `WEBECKE_DEV_USER` set logs
   what it would send to the Worker's console and returns `{ sent: 0 }`.
-- With no binding and no dev user, `notify()` throws: the app forgot `"notify": true`.
+- With no binding and no dev user, `notify()` throws `not_set_up`: the app forgot
+  `"notify": true`.
+- The stand-in is 404 for an app without `"notify": true`, like the gate.
 - Tests: `fakeNotify()` from `@webecke/sdk/notify` is a binding that records what was sent
   (`env.WEBECKE_NOTIFY = fakeNotify()`), so tests run without the network.
 
@@ -1108,7 +1124,7 @@ Google client and signing key. Whoever runs it manages people from its own admin
    the shared look (`packages/ui`).
 7. ✅ Deploy workflow + app checks (`.github/workflows/deploy.yml`, `scripts/check-apps.ts`).
 8. One-time setup, then a first real app end to end.
-9. Notifications (proposed; see "Notifications").
+9. Notifications: ✅ SDK; then Account, Notify and the gate (see "Notifications").
 
 ## To check during the build
 

@@ -67,7 +67,7 @@ function pathListErrors(field: string, value: unknown): string[] {
 export function validateAppConfig(app: unknown): string[] {
   const errors: string[] = [];
   if (!app || typeof app !== 'object') return ['app config must be an object'];
-  const { slug, access, publicPaths, humanCheck, name } = app as Record<string, unknown>;
+  const { slug, access, publicPaths, humanCheck, name, notify } = app as Record<string, unknown>;
   if (typeof slug !== 'string' || !isValidSlug(slug)) {
     errors.push(`invalid or reserved slug ${JSON.stringify(slug)}`);
   }
@@ -84,6 +84,7 @@ export function validateAppConfig(app: unknown): string[] {
     }
   }
   if (humanCheck !== undefined) errors.push(...pathListErrors('humanCheck', humanCheck));
+  if (notify !== undefined && typeof notify !== 'boolean') errors.push('notify must be true or false');
   return errors;
 }
 

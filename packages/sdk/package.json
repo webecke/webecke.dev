@@ -10,7 +10,9 @@
     "./react": "./src/react.ts",
     "./token": "./src/token.ts",
     "./access": "./src/access.ts",
-    "./durable": "./src/durable.ts"
+    "./durable": "./src/durable.ts",
+    "./notify": "./src/notify.ts",
+    "./push-sw": "./src/push-sw.ts"
   },
   "scripts": {
     "test": "vitest run && vitest run -c vitest.durable.config.ts",
