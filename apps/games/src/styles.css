@@ -359,6 +359,42 @@ body {
 }
 
 /*
+ * The front page's join box is a carnival ticket: round notches bitten out where the
+ * stub tears off (circles in the card's own color). On a phone the stub is a strip
+ * across the top, so the notches are in the sides; from sm it's down the left side, so
+ * they're in the top and bottom.
+ */
+.ticket::before,
+.ticket::after {
+  content: "";
+  position: absolute;
+  width: 1.2rem;
+  height: 1.2rem;
+  border-radius: 9999px;
+  background: var(--card);
+  top: calc(2.1rem - 0.6rem);
+}
+.ticket::before { left: -0.6rem; }
+.ticket::after { right: -0.6rem; }
+@media (min-width: 40rem) {
+  .ticket::before,
+  .ticket::after { left: calc(3.5rem - 0.6rem); right: auto; }
+  .ticket::before { top: -0.6rem; }
+  .ticket::after { top: auto; bottom: -0.6rem; }
+}
+
+/* A code no game has: the letters shake no. */
+.code-miss { animation: code-miss 0.4s ease-in-out; }
+@keyframes code-miss {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-6px); }
+  40%, 80% { transform: translateX(6px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .code-miss { animation: none; }
+}
+
+/*
  * Waddles' ice colors, one per floe. Pale enough for the penguins and marks to read on,
  * and the same in dark mode: the board is its own little world.
  */

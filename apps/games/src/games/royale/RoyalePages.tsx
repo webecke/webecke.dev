@@ -1,23 +1,23 @@
 /**
  * Goat Royale's pages (they load lazily):
  *
- * - /royale                        the front page: open a room for a TV, join one with a
+ * - /royale                        the front page: party mode on a TV, join one with a
  *                                  phone, or play here against computer goats
- * - /royale/<CODE>/tv              the room on a big screen: the lobby, then the brawl
- * - /royale/<CODE>                 a phone as a controller in that room
+ * - /royale/<CODE>/tv              party mode on a big screen: the lobby, then the brawl
+ * - /royale/<CODE>                 a phone as a controller in that game
  * - /royale/play/<foes>/<level>    a brawl on this screen against 1 to 3 computer goats
  *
  * The TV runs the brawl (shared/royale.ts) and draws it; phones only send their stick and
- * button, through the room (worker/royale/).
+ * button, through the venue (worker/royale/).
  */
-import { Alert, Button, ButtonLink, Input as TextInput, Label, cn } from '@webecke/ui';
+import { Alert, AlertDescription, Button, ButtonLink, Label, cn } from '@webecke/ui';
 import { useUser } from '@webecke/sdk/react';
 import { Bot, Gamepad2, Heart, LoaderCircle, LogIn, LogOut, Maximize, Minimize, Play, RotateCcw, Smartphone, Trophy, Tv, WifiOff } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CHARGE_TIME, LIVES, MAX_GOATS, newBrain, newRoyale, type BotLevel, type Input, type RoyaleEvent, type RoyaleState } from '../../../shared/royale';
-import { CODE_LENGTH, GOAT_LOOKS, NO_SHOW, isCode, type RoomView, type ServerMessage, type Show } from '../../../shared/royale-online';
-import { normalizeCode } from '../../../shared/table/online';
+import { GOAT_LOOKS, NO_SHOW, type RoyaleView, type ServerMessage, type Show } from '../../../shared/royale-online';
 import { ApiError, api } from '../../api';
+import { CodeCells, CodeStatus, useCodeJoin } from '../../components/CodeJoin';
 import { navigate } from '../../router';
 import { LEVEL_NAMES, Panel, Segmented, TablePage, placeName } from '../../table/parts';
 import { Fit, FullScreenButton, PlayFrame, useFullScreenPlay, useQuietFocus } from '../../components/PlayFrame';
@@ -50,13 +50,13 @@ export function RoyaleHome() {
         </div>
       </section>
       <div className="grid gap-4 md:grid-cols-3">
-        <Panel title="On a big screen" icon={<Tv className="text-primary size-5" />}>
-          <p className="text-muted-foreground">Open a room on a TV or laptop everyone can see. Up to 4 people join with their phones as controllers; computer goats can fill in.</p>
-          <OpenRoom />
+        <Panel title="Party mode" icon={<Tv className="text-primary size-5" />}>
+          <p className="text-muted-foreground">Put the game on a TV or laptop everyone can see. Up to 4 people join with their phones as controllers; computer goats can fill in.</p>
+          <OpenOnTv />
         </Panel>
         <Panel title="Join with your phone" icon={<Smartphone className="text-primary size-5" />}>
           <p className="text-muted-foreground">Type the code on the big screen. No sign-in needed.</p>
-          <JoinRoom />
+          <JoinGame />
         </Panel>
         <Panel title="Play here" icon={<Bot className="text-primary size-5" />}>
           <div className="flex flex-col gap-1.5">
@@ -102,7 +102,7 @@ function HowToPlay() {
   );
 }
 
-function OpenRoom() {
+function OpenOnTv() {
   const { user, loading, login } = useUser();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -111,61 +111,36 @@ function OpenRoom() {
     setBusy(true);
     setError(null);
     try {
-      const { code } = await api<{ code: string }>('/api/royale/rooms', { method: 'POST' });
+      const { code } = await api<{ code: string }>('/api/royale/games', { method: 'POST' });
       navigate(`/royale/${code}/tv`);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return login();
-      setError(e instanceof ApiError && e.status !== 0 ? e.message : 'Couldn’t open a room. Check your connection and try again.');
+      setError(e instanceof ApiError && e.status !== 0 ? e.message : 'Couldn’t start party mode. Check your connection and try again.');
       setBusy(false);
     }
   }
   return (
     <>
-      {error && <Alert variant="destructive">{error}</Alert>}
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       <Button size="lg" onClick={open} disabled={busy || loading}>
         {busy ? <LoaderCircle className="animate-spin" /> : user || loading ? <Tv /> : <LogIn />}
-        {user || loading ? 'Open a room' : 'Sign in to open a room'}
+        {user || loading ? 'Start party mode' : 'Sign in to start party mode'}
       </Button>
     </>
   );
 }
 
-function JoinRoom() {
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  async function join(e: FormEvent) {
-    e.preventDefault();
-    const c = normalizeCode(code);
-    if (!isCode(c)) return setError(`A code is ${CODE_LENGTH} letters, like BRKT.`);
-    setBusy(true);
-    setError(null);
-    try {
-      await api(`/api/royale/rooms/${c}`);
-      navigate(`/royale/${c}`);
-    } catch (err) {
-      setError(err instanceof ApiError && err.status === 404 ? 'There’s no room with that code. Check the big screen.' : 'Couldn’t check that code. Try again.');
-      setBusy(false);
-    }
-  }
+function JoinGame() {
+  const box = useCodeJoin('There’s no game with that code. Check the big screen.');
   return (
-    <form onSubmit={join} className="flex flex-col gap-2">
-      <div className="flex gap-2">
-        <TextInput
-          value={code}
-          onChange={(e) => setCode(normalizeCode(e.target.value).slice(0, CODE_LENGTH))}
-          placeholder="CODE"
-          aria-label="Room code"
-          autoCapitalize="characters"
-          autoComplete="off"
-          spellCheck={false}
-          className="font-heading h-13 min-w-0 flex-1 text-center text-2xl font-bold tracking-[0.4em] uppercase"
-        />
-        <Button type="submit" size="lg" disabled={busy || code.length < CODE_LENGTH}>
-          {busy ? <LoaderCircle className="animate-spin" /> : 'Join'}
+    <form onSubmit={box.join} className="flex flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <CodeCells box={box} label="Game code" className="min-w-0 flex-1" />
+        <Button type="submit" size="lg" className="h-14" disabled={box.busy || !box.ready || !!box.found}>
+          {box.busy || box.found ? <LoaderCircle className="animate-spin" /> : 'Join'}
         </Button>
       </div>
-      {error && <Alert variant="destructive">{error}</Alert>}
+      <CodeStatus box={box} />
     </form>
   );
 }
@@ -349,10 +324,10 @@ export function RoyaleLocal({ foes, level }: { foes: number; level: BotLevel }) 
   );
 }
 
-// ---------- A room online ----------
+// ---------- Party mode online ----------
 
-function useRoom(path: string | null, onMessage?: (m: ServerMessage) => void) {
-  const [room, setRoom] = useState<RoomView | null>(null);
+function useRoyaleSocket(path: string | null, onMessage?: (m: ServerMessage) => void) {
+  const [view, setView] = useState<RoyaleView | null>(null);
   const [gone, setGone] = useState(false);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -380,8 +355,8 @@ function useRoom(path: string | null, onMessage?: (m: ServerMessage) => void) {
       ws.onmessage = (e: MessageEvent<string>) => {
         if (e.data === 'pong') return;
         const m = JSON.parse(e.data) as ServerMessage;
-        if (m.t === 'room') {
-          setRoom(m.room);
+        if (m.t === 'view') {
+          setView(m.view);
           setError(null);
         } else if (m.t === 'error') setError(m.message);
         else if (m.t === 'gone') {
@@ -426,14 +401,14 @@ function useRoom(path: string | null, onMessage?: (m: ServerMessage) => void) {
     const ws = socket.current;
     if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
   }, []);
-  return { room, gone, connected, error, send };
+  return { view, gone, connected, error, send };
 }
 
 function Missing({ code }: { code: string }) {
   return (
     <TablePage title={NAME} back="/royale" backLabel={NAME}>
       <Panel>
-        <p className="text-lg font-semibold">There’s no room {code} (or it’s over a day old).</p>
+        <p className="text-lg font-semibold">There’s no game {code} (or it’s over a day old).</p>
         <p className="text-muted-foreground">Open a new one on the big screen, or check the code.</p>
         <ButtonLink href="/royale" size="lg" className="self-start">
           Back to Goat Royale
@@ -456,7 +431,7 @@ export function RoyaleTv({ code }: { code: string }) {
   const { user, loading, login } = useUser();
   const pads = useRef<Input[]>(Array.from({ length: MAX_GOATS }, () => ({ x: 0, y: 0, b: false })));
   const startRef = useRef<() => void>(() => {});
-  const { room, gone, connected, send } = useRoom(user ? `/api/royale/rooms/${code}/socket?as=tv` : null, (m) => {
+  const { view, gone, connected, send } = useRoyaleSocket(user ? `/api/royale/games/${code}/socket?as=tv` : null, (m) => {
     if (m.t === 'in') pads.current[m.slot] = { x: m.x, y: m.y, b: m.b };
     if (m.t === 'start') startRef.current();
   });
@@ -464,7 +439,7 @@ export function RoyaleTv({ code }: { code: string }) {
   const [game, setGame] = useState<TvGame | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const fs = useFullscreen();
-  const slots = room?.slots ?? [null, null, null, null];
+  const slots = view?.slots ?? [null, null, null, null];
   // A computer goat goes by its color (the board says it's a computer).
   const nameOf = (slot: number) => slots[slot]?.name || (slots[slot] ? goatName(slot) : GOAT_LOOKS[slot]!.name);
   const names = game ? game.slots.map(nameOf) : [];
@@ -510,7 +485,7 @@ export function RoyaleTv({ code }: { code: string }) {
     return (
       <TablePage title={NAME} back="/royale" backLabel={NAME}>
         <Panel>
-          <p>Sign in on this screen to show the room. It has to be the person who opened it.</p>
+          <p>Sign in on this screen to show the game. It has to be the person who started it.</p>
           <Button size="lg" onClick={() => login()} className="self-start">
             <LogIn /> Sign in
           </Button>
@@ -571,14 +546,14 @@ export function RoyaleTv({ code }: { code: string }) {
           </div>
         </div>
       ) : (
-        <TvLobby code={code} joinUrl={joinUrl} room={room} bots={bots} setBots={setBots} canStart={canStart} onStart={start} nameOf={nameOf} />
+        <TvLobby code={code} joinUrl={joinUrl} view={view} bots={bots} setBots={setBots} canStart={canStart} onStart={start} nameOf={nameOf} />
       )}
     </div>
   );
 }
 
-function TvLobby({ code, joinUrl, room, bots, setBots, canStart, onStart, nameOf }: { code: string; joinUrl: string; room: RoomView | null; bots: BotLevel | null; setBots: (b: BotLevel | null) => void; canStart: boolean; onStart: () => void; nameOf: (slot: number) => string }) {
-  const slots = room?.slots ?? [null, null, null, null];
+function TvLobby({ code, joinUrl, view, bots, setBots, canStart, onStart, nameOf }: { code: string; joinUrl: string; view: RoyaleView | null; bots: BotLevel | null; setBots: (b: BotLevel | null) => void; canStart: boolean; onStart: () => void; nameOf: (slot: number) => string }) {
+  const slots = view?.slots ?? [null, null, null, null];
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[3vh] px-[4vw] pb-[4vh]">
       <div className="text-center">
@@ -610,7 +585,7 @@ function TvLobby({ code, joinUrl, room, bots, setBots, canStart, onStart, nameOf
           <Play /> Start the brawl
         </Button>
       </div>
-      <p className="text-slate-700">{canStart ? 'Anyone can press Start on their phone too.' : room?.slots.some((s) => s) ? 'Turn on computer goats or wait for a second phone.' : 'Waiting for the first phone…'}</p>
+      <p className="text-slate-700">{canStart ? 'Anyone can press Start on their phone too.' : view?.slots.some((s) => s) ? 'Turn on computer goats or wait for a second phone.' : 'Waiting for the first phone…'}</p>
     </div>
   );
 }
@@ -633,10 +608,10 @@ function padId(): string {
 
 export function RoyalePad({ code }: { code: string }) {
   const [id] = useState(padId);
-  const { room, gone, connected, error, send } = useRoom(`/api/royale/rooms/${code}/socket?pad=${id}`);
+  const { view, gone, connected, error, send } = useRoyaleSocket(`/api/royale/games/${code}/socket?pad=${id}`);
   const last = useRef({ at: 0, input: { x: 0, y: 0, b: false } as Input, timer: undefined as ReturnType<typeof setTimeout> | undefined });
-  const you = room?.you ?? null;
-  const show = room?.show ?? NO_SHOW;
+  const you = view?.you ?? null;
+  const show = view?.show ?? NO_SHOW;
   const mine = you !== null ? show.goats[you] : null;
 
   // Controls go at most 30 times a second; the latest always gets there.
@@ -667,7 +642,7 @@ export function RoyalePad({ code }: { code: string }) {
   }, [mine, show.phase]);
 
   if (gone) return <Missing code={code} />;
-  if (!room)
+  if (!view)
     return (
       <div className="flex h-svh items-center justify-center gap-2 text-lg">
         <LoaderCircle className="animate-spin" /> Joining {code}…
@@ -677,22 +652,22 @@ export function RoyalePad({ code }: { code: string }) {
     return (
       <TablePage title={`${NAME} · ${code}`} back="/royale" backLabel={NAME}>
         <Panel>
-          <p className="text-lg font-semibold">This room is full: four goats already.</p>
+          <p className="text-lg font-semibold">This game is full: four goats already.</p>
           <p className="text-muted-foreground">When someone leaves, you can take their spot.</p>
           <Button size="lg" onClick={() => send({ t: 'join' })} className="self-start">
             Try again
           </Button>
-          {error && <Alert variant="destructive">{error}</Alert>}
+          {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
         </Panel>
       </TablePage>
     );
 
   const look = GOAT_LOOKS[you]!;
-  const name = room.slots[you]?.name || goatName(you);
+  const name = view.slots[you]?.name || goatName(you);
   const place = show.places?.[you];
   const status =
     show.phase === 'lobby'
-      ? room.tv
+      ? view.tv
         ? 'You’re in! Start when everyone’s ready.'
         : 'Waiting for the big screen…'
       : show.phase === 'countdown'
@@ -730,7 +705,7 @@ export function RoyalePad({ code }: { code: string }) {
       </div>
       {show.phase === 'lobby' || show.phase === 'over' ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-4">
-          <Button size="lg" className="h-20 w-full max-w-xs bg-white text-2xl text-slate-900 hover:bg-white/90" onClick={() => send({ t: 'start' })} disabled={!room.tv}>
+          <Button size="lg" className="h-20 w-full max-w-xs bg-white text-2xl text-slate-900 hover:bg-white/90" onClick={() => send({ t: 'start' })} disabled={!view.tv}>
             <Play /> {show.phase === 'over' ? 'Again!' : 'Start the brawl'}
           </Button>
           <p className="max-w-xs text-center text-white/85">Drag the left side to run. Hold BUTT to wind up, let go to charge. Watch the big screen!</p>
@@ -742,7 +717,7 @@ export function RoyalePad({ code }: { code: string }) {
               navigate('/royale');
             }}
           >
-            <LogOut /> Leave the room
+            <LogOut /> Leave the game
           </Button>
         </div>
       ) : (

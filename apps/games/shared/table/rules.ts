@@ -1,5 +1,5 @@
 /**
- * What a table game is: the rules one game gives the shared table (shared/table/room.ts),
+ * What a table game is: the rules one game gives the shared table (shared/table/table.ts),
  * which does everything else. No React.
  *
  * A table is a game for 2 to 4 seats, played online by a join code (a Durable Object per

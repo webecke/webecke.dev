@@ -15,6 +15,7 @@ import { handleRoyale } from './royale/api';
 import { handleTable } from './table/api';
 import { handleTack } from './tack/api';
 import { handleUndertow } from './undertow/api';
+import { handleCodes } from './venue/codes';
 import { handleWaddle } from './waddle';
 
 /** Answers a request under /api/<id>/. `now` is for tests. */
@@ -50,5 +51,7 @@ export const GAME_APIS: Record<GameId, GameApi> = {
 /** A request for /api/…: to its game's API, or 404 if there's no such game. */
 export function routeApi(request: Request, env: Env, user: WebeckeUser | null, now?: Date): Promise<Response> {
   const id = new URL(request.url).pathname.split('/')[2] ?? '';
+  // Join codes belong to every game: /api/codes/<code> says which game has one.
+  if (id === 'codes') return handleCodes(request, env, now);
   return isGameId(id) ? GAME_APIS[id](request, env, user, now) : Promise.resolve(fail('Not found', 404));
 }

@@ -3,7 +3,7 @@
  * Anyone signed in can join until the host starts.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Alert, Button, cn } from '@webecke/ui';
+import { Alert, AlertDescription, Button, cn } from '@webecke/ui';
 import { Check, Copy, Crown, LogIn, Play, Share2, UserMinus, Users, XCircle } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { MAX_PLAYERS, MIN_PLAYERS, SETTING_CHOICES, SUITS, maxMimics, type ClientMessage, type GameView, type Settings } from '../../../shared/undertow/online';
@@ -31,7 +31,7 @@ export function Lobby({ game, send, error }: { game: GameView; send: (m: ClientM
 
   return (
     <UndertowPage title={`Game ${game.code}`}>
-      {error && <Alert variant="destructive">{error}</Alert>}
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       <div className="grid gap-4 lg:grid-cols-[1fr_1.1fr]">
         <div className="flex flex-col gap-4">
           <Panel>

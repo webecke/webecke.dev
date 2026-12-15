@@ -11,7 +11,7 @@
  * asking.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Alert, Button, Dialog, cn } from '@webecke/ui';
+import { Alert, AlertDescription, Button, Dialog, cn } from '@webecke/ui';
 import { Globe, LoaderCircle, LogIn, Play, Smartphone, Swords } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { LEVELS, type Level } from '../../../shared/tack/ai';
@@ -304,7 +304,7 @@ function PickOnline({ variant }: { variant: Variant }) {
           <Button size="lg" onClick={start} disabled={starting || loading} className="sm:self-start sm:px-10">
             {starting ? <LoaderCircle className="animate-spin" /> : <Swords />} Start {variant === 'ultimate' ? 'an ultimate' : 'a classic'} game
           </Button>
-          {error && <Alert variant="destructive">{error}</Alert>}
+          {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
         </div>
       )}
 

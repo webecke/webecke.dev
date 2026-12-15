@@ -1,5 +1,5 @@
 /**
- * A Mafia game in a venue (worker/venue/): the game's rules (shared/mafia/room.ts) and its
+ * A Mafia game in a venue (worker/venue/): the game's rules (shared/mafia/game.ts) and its
  * rows in the database. The venue saves the game, sends everyone connected the game as
  * they may see it, runs the phase's clock (the night or the vote running out) and retries
  * failed writes.
@@ -8,7 +8,7 @@
  * records (mafia_records).
  */
 import { CODE_REUSE_MS, parseClientMessage, type ClientMessage } from '../../shared/mafia/online';
-import { applyMessage, createRoom, timeout, view, type Ctx, type RoomData, type Seat } from '../../shared/mafia/room';
+import { applyMessage, createGame, timeout, view, type Ctx, type GameData, type Seat } from '../../shared/mafia/game';
 import { VenueHost, type HostDeps, type VenueRules } from '../venue/host';
 
 export { RETRY_MS, type Socket } from '../venue/host';
@@ -18,11 +18,11 @@ export interface StartGame {
   host: Seat;
 }
 
-export const MAFIA_VENUE: VenueRules<RoomData, ClientMessage, Ctx, StartGame> = {
+export const MAFIA_VENUE: VenueRules<GameData, ClientMessage, Ctx, StartGame> = {
   label: 'Mafia',
   ctx: (now, rand) => ({ now, rand }),
   reuseAfterMs: () => CODE_REUSE_MS,
-  create: (input, ctx) => createRoom({ ...input, ctx }),
+  create: (input, ctx) => createGame({ ...input, ctx }),
   parse: parseClientMessage,
   apply: applyMessage,
   timeout,
@@ -53,8 +53,8 @@ export const MAFIA_VENUE: VenueRules<RoomData, ClientMessage, Ctx, StartGame> = 
   recordKey: (r) => `${r.game} ${r.userId}`,
 };
 
-export class MafiaHost extends VenueHost<RoomData, ClientMessage, Ctx, StartGame> {
-  constructor(deps: HostDeps<RoomData>) {
+export class MafiaHost extends VenueHost<GameData, ClientMessage, Ctx, StartGame> {
+  constructor(deps: HostDeps<GameData>) {
     super(MAFIA_VENUE, deps);
   }
 }

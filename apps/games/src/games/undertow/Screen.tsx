@@ -2,7 +2,7 @@
  * A game, whatever phase it's in, for online and practice games alike: the lobby as a
  * page, then the dive full screen (the reveal, playing, meetings, the ending).
  */
-import { Alert, Button, ButtonLink, cn } from '@webecke/ui';
+import { Alert, AlertDescription, Button, ButtonLink, cn } from '@webecke/ui';
 import { RotateCcw } from 'lucide-react';
 import { useEffect, useRef, type MutableRefObject, type ReactNode } from 'react';
 import type { ClientMessage, GameView, StoryLine } from '../../../shared/undertow/online';
@@ -55,7 +55,7 @@ export function Screen({
       {error && (
         <div className="pointer-events-none absolute inset-x-0 top-16 z-50 flex justify-center px-3">
           <Alert variant="destructive" className="max-w-sm shadow-lg">
-            {error}
+            <AlertDescription>{error}</AlertDescription>
           </Alert>
         </div>
       )}

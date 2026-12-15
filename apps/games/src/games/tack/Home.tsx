@@ -10,7 +10,7 @@
  * Online games refresh every few seconds. On a desktop the lists sit in two columns.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Alert, Button, ButtonLink, buttonVariants } from '@webecke/ui';
+import { Alert, AlertDescription, Button, ButtonLink, buttonVariants } from '@webecke/ui';
 import { ChevronRight, LoaderCircle, LogIn, Plus, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { LEVELS } from '../../../shared/tack/ai';
@@ -91,7 +91,7 @@ export function TackHome() {
           <section className="flex flex-col gap-2">
             <ChalkHeading>Join a game</ChalkHeading>
             {lobbyError && !lobby ? (
-              <Alert variant="destructive">{lobbyError}</Alert>
+              <Alert variant="destructive"><AlertDescription>{lobbyError}</AlertDescription></Alert>
             ) : !lobby ? (
               <Loading text="Looking for games…" />
             ) : (

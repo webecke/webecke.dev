@@ -49,7 +49,7 @@ describe('addresses', () => {
     expect((await call('/api/skyfleet/records')).status).toBe(200);
     expect((await call('/api/heist/records')).status).toBe(200);
     expect((await call('/api/crowns/records')).status).toBe(200);
-    expect((await call('/api/royale/rooms/BCDF')).status).toBe(404);
+    expect((await call('/api/royale/games/BCDF')).status).toBe(404);
     expect((await call('/api/undertow/records')).status).toBe(200);
   });
 

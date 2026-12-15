@@ -8,7 +8,7 @@
 import { useEffect, useRef, type MutableRefObject } from 'react';
 import { BELL, FIXES, GHOST_SPEED, PIPES, SPEED, lightPolygon, reaches, roomAt, slide, spotById } from '../../../shared/undertow/map';
 import { FACING_LEFT, GHOST, WALKING, type ClientMessage, type GameView, type Pos } from '../../../shared/undertow/online';
-import { BELL_RANGE, KILL_RANGE, PIPE_RANGE, REPORT_RANGE, USE_RANGE, VISION } from '../../../shared/undertow/room';
+import { BELL_RANGE, KILL_RANGE, PIPE_RANGE, REPORT_RANGE, USE_RANGE, VISION } from '../../../shared/undertow/game';
 import { MAP_PX, drawDiver, drawHelmet, drawStation } from './art';
 
 /** Where people are, as the game last said, and when that arrived. */

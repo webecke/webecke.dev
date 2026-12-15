@@ -18,7 +18,7 @@
  *         /<game>/play/computer/<foes>/<level>  against the computer;  /<game>/play/friends/<n>  friends passing one phone
  *         /rounds  Rounds' cases;  /rounds/case/<id>  one case;  /rounds/shift  a shift of three;  /rounds/write  write a case
  *         /sumo  Goat Sumo;  /sumo/play/<friend|easy|medium|hard>  a match on this phone
- *         /royale  Goat Royale;  /royale/<CODE>/tv  a room on a big screen;  /royale/<CODE>  a phone as a controller;
+ *         /royale  Goat Royale;  /royale/<CODE>/tv  party mode on a big screen;  /royale/<CODE>  a phone as a controller;
  *                  /royale/play/<foes>/<level>  a brawl on this screen
  *         /dash, /parry, /slinger, /tiles, /weave  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles, Spellweave;
  *         /<game>/leaderbird(/best)  their leaderboards, today and all time

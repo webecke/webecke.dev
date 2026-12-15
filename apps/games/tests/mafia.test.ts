@@ -1,11 +1,11 @@
 // Mafia: the roles and setups (shared/mafia/roles.ts), one game's rules
-// (shared/mafia/room.ts), the Durable Object's work (worker/mafia/host.ts, with fake
+// (shared/mafia/game.ts), the Durable Object's work (worker/mafia/host.ts, with fake
 // sockets and real SQLite), and the API (worker/mafia/api.ts).
 import { describe, expect, it, vi } from 'vitest';
 import type { WebeckeUser } from '@webecke/sdk';
 import { handleMafia } from '../worker/mafia/api';
 import { MafiaHost, RETRY_MS, type Socket } from '../worker/mafia/host';
-import { PLAYER_HEADER, readSeat } from '../worker/mafia/object';
+import { KIND_HEADER, PLAYER_HEADER, readPerson as readSeat } from '../worker/venue/wire';
 import {
   CLOSING_MS,
   HUNTER_MS,
@@ -14,7 +14,7 @@ import {
   again,
   cancel,
   chat,
-  createRoom,
+  createGame,
   join,
   kick,
   leave,
@@ -31,9 +31,9 @@ import {
   winnerOf,
   type Change,
   type Ctx,
-  type RoomData,
+  type GameData,
   type Seat,
-} from '../shared/mafia/room';
+} from '../shared/mafia/game';
 import type { Env } from '../worker/env';
 import { isCode, normalizeCode, parseClientMessage, type GameView, type MafiaRecord, type ServerMessage } from '../shared/mafia/online';
 import { DEFAULT_SETTINGS, MAX_PLAYERS, ROLES, ROLE_IDS, SPECIAL_ROLES, noRoles, parseSettings, setupProblem, suggestRoles, type RoleId, type Settings } from '../shared/mafia/roles';
@@ -51,7 +51,7 @@ const NAMES = ['Ann', 'Ben', 'Cat', 'Dan', 'Eve', 'Fay', 'Gus', 'Hal', 'Ivy', 'J
 const SEATS = NAMES.map(seat);
 const ann = SEATS[0]!;
 
-const ok = (c: Change): RoomData => {
+const ok = (c: Change): GameData => {
   if ('error' in c) throw new Error(c.error);
   return c.data;
 };
@@ -63,8 +63,8 @@ const settingsWith = (roles: Partial<Settings['roles']>, more: Partial<Settings>
 });
 
 /** A lobby with `n` players, Ann hosting and playing. */
-function lobby(n: number): RoomData {
-  let d = createRoom({ code: 'BCDF', host: ann, ctx: C });
+function lobby(n: number): GameData {
+  let d = createGame({ code: 'BCDF', host: ann, ctx: C });
   for (const s of SEATS.slice(1, n)) d = ok(join(d, s, C));
   return d;
 }
@@ -73,7 +73,7 @@ function lobby(n: number): RoomData {
  * A game at night 1 where the players have exactly these roles, in seat order (Ann, Ben, …).
  * The settings' role counts match, so start() deals the same roles; then they're put in order.
  */
-function game(roles: RoleId[], more: Partial<Settings> = {}): RoomData {
+function game(roles: RoleId[], more: Partial<Settings> = {}): GameData {
   const counts: Partial<Settings['roles']> = {};
   for (const r of roles) if (r !== 'villager') counts[r] = (counts[r] ?? 0) + 1;
   let d = ok(setSettings(lobby(roles.length), ann, settingsWith(counts, more), C));
@@ -83,12 +83,12 @@ function game(roles: RoleId[], more: Partial<Settings> = {}): RoomData {
   expect(d.phase).toBe('night');
   return d;
 }
-const key = (d: RoomData, name: string) => d.players.find((p) => p.name === name)!.key;
+const key = (d: GameData, name: string) => d.players.find((p) => p.name === name)!.key;
 const who = (name: string) => SEATS.find((s) => s.name === name)!;
-const player = (d: RoomData, name: string) => d.players.find((p) => p.name === name)!;
+const player = (d: GameData, name: string) => d.players.find((p) => p.name === name)!;
 
 /** Everyone alive moves: `moves` names the target per player (null passes); anyone left out passes. */
-function night(d: RoomData, moves: Record<string, string | null>, c: Ctx = C): RoomData {
+function night(d: GameData, moves: Record<string, string | null>, c: Ctx = C): GameData {
   for (const p of d.players.filter((q) => q.alive)) {
     if (d.phase !== 'night') break;
     const t = moves[p.name];
@@ -97,7 +97,7 @@ function night(d: RoomData, moves: Record<string, string | null>, c: Ctx = C): R
   return d;
 }
 /** Everyone alive votes as named ('skip', or a name); then the clock runs out. */
-function dayVote(d: RoomData, votes: Record<string, string>): RoomData {
+function dayVote(d: GameData, votes: Record<string, string>): GameData {
   for (const p of d.players.filter((q) => q.alive)) {
     const v = votes[p.name];
     if (v) d = ok(vote(d, who(p.name), v === 'skip' ? 'skip' : key(d, v), C));
@@ -158,7 +158,7 @@ describe('the lobby', () => {
   });
 
   it('stops at 20 players', () => {
-    let d = createRoom({ code: 'BCDF', host: ann, ctx: C });
+    let d = createGame({ code: 'BCDF', host: ann, ctx: C });
     for (let i = 1; i < MAX_PLAYERS; i++) d = ok(join(d, seat(`P${i}`), C));
     expect(err(join(d, seat('Late'), C))).toMatch(/full/);
   });
@@ -490,7 +490,7 @@ function fakeSocket(user: Seat | null) {
 }
 
 function hostWith(db: D1Database, now = { t: T.getTime() }) {
-  let data: RoomData | null = null;
+  let data: GameData | null = null;
   const sockets: Socket[] = [];
   const alarm = { at: null as number | null };
   let seed = 7;
@@ -612,14 +612,15 @@ function apiEnv() {
   const sockets: { code: string; header: string | null }[] = [];
   const env = {
     DB: db,
-    MAFIA_GAMES: {
+    VENUES: {
       idFromName: (name: string) => name,
       get: (code: string) => {
         if (!hosts.has(code)) hosts.set(code, hostWith(db));
         const h = hosts.get(code)!;
         return {
-          create: (input: { code: string; host: Seat }) => h.host.create(input),
+          create: (kind: string, input: { code: string; host: Seat }) => (expect(kind).toBe('mafia'), h.host.create(input)),
           fetch: async (_url: string, init: { headers: Headers }) => {
+            expect(init.headers.get(KIND_HEADER)).toBe('mafia');
             sockets.push({ code, header: init.headers.get(PLAYER_HEADER) });
             return new Response('socket');
           },

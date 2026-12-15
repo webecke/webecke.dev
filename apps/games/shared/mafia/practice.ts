@@ -1,6 +1,6 @@
 /**
  * Practice games: you play a role you pick, on your own phone, against computer
- * townsfolk. The real rules run on the phone (room.ts); nothing goes to the server and
+ * townsfolk. The real rules run on the phone (game.ts); nothing goes to the server and
  * nothing is recorded. The page calls `botMove` every so often, so the others seem to
  * think, and `timeout` when a clock runs out.
  *
@@ -9,7 +9,7 @@
  * out, and votes tend to pile up on whoever already has some.
  */
 import { MAX_PLAYERS, MIN_PLAYERS, ROLES, suggestRoles, type RoleId, type Settings } from './roles';
-import { act, chat, createRoom, join, nightAction, nightTargets, ready, setSettings, shoot, start, vote, type Change, type Ctx, type Player, type RoomData, type Seat } from './room';
+import { act, chat, createGame, join, nightAction, nightTargets, ready, setSettings, shoot, start, vote, type Change, type Ctx, type Player, type GameData, type Seat } from './game';
 
 /** How many are in a practice town, you included. */
 export const PRACTICE_SIZE = 9;
@@ -43,9 +43,9 @@ export function practiceSettings(role: RoleId, size: number = PRACTICE_SIZE): Se
 }
 
 /** A practice game at its first night's role cards, with you holding `role`. */
-export function startPractice(role: RoleId, ctx: Ctx, you: Seat = PRACTICE_YOU, size: number = PRACTICE_SIZE): RoomData {
+export function startPractice(role: RoleId, ctx: Ctx, you: Seat = PRACTICE_YOU, size: number = PRACTICE_SIZE): GameData {
   const n = Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, size));
-  let d = createRoom({ code: PRACTICE_CODE, host: you, ctx });
+  let d = createGame({ code: PRACTICE_CODE, host: you, ctx });
   const names = [...BOT_NAMES];
   for (let i = names.length - 1; i > 0; i--) {
     const j = Math.floor(ctx.rand() * (i + 1));
@@ -64,13 +64,13 @@ export function startPractice(role: RoleId, ctx: Ctx, you: Seat = PRACTICE_YOU, 
   return d;
 }
 
-function must(c: Change): RoomData {
+function must(c: Change): GameData {
   if ('error' in c) throw new Error(c.error);
   return c.data;
 }
 
 /** The next computer player's move, or null if none of them has anything to do. */
-export function botMove(d: RoomData, ctx: Ctx): Change | null {
+export function botMove(d: GameData, ctx: Ctx): Change | null {
   const bots = d.players.filter(isBot);
   switch (d.phase) {
     case 'roles': {
@@ -96,7 +96,7 @@ export function botMove(d: RoomData, ctx: Ctx): Change | null {
   }
 }
 
-function nightMove(d: RoomData, b: Player, ctx: Ctx): Change {
+function nightMove(d: GameData, b: Player, ctx: Ctx): Change {
   const targets = nightTargets(d, b);
   if (targets.length === 0) return act(d, b, null, ctx);
   const action = nightAction(d, b);
@@ -118,7 +118,7 @@ function nightMove(d: RoomData, b: Player, ctx: Ctx): Change {
 
 const WHISPERS = ['Let’s pay {name} a visit.', '{name}. Tonight.', 'I don’t like the way {name} looks at us.', '{name} knows too much.'] as const;
 
-function dayVote(d: RoomData, b: Player, rand: () => number): string {
+function dayVote(d: GameData, b: Player, rand: () => number): string {
   const others = d.players.filter((p) => p.alive && p !== b && !(isMafia(b.role) && isMafia(p.role)));
   if (others.length === 0) return 'skip';
   // A Detective who found a killer votes for them.

@@ -3,7 +3,7 @@
  * against each person you've played. Names and goats are looked up by id.
  */
 import { usePeople, useUser } from '@webecke/sdk/react';
-import { Alert, Avatar, Button } from '@webecke/ui';
+import { Alert, AlertDescription, Avatar, Button } from '@webecke/ui';
 import { LoaderCircle, LogIn } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { LEVELS } from '../../../shared/tack/ai';
@@ -37,7 +37,7 @@ export function TackRecords() {
           </Button>
         </div>
       ) : error ? (
-        <Alert variant="destructive">{error}</Alert>
+        <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>
       ) : !records ? (
         <p className="text-muted-foreground flex items-center justify-center gap-2 py-10">
           <LoaderCircle className="size-5 animate-spin" /> Loading your records…

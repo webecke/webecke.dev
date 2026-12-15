@@ -1,7 +1,7 @@
 // Practice games: you against computer townsfolk, the real rules running on the phone.
 import { describe, expect, it } from 'vitest';
 import { PRACTICE_SIZE, PRACTICE_YOU, botMove, practiceSettings, startPractice } from '../shared/mafia/practice';
-import { applyMessage, nightTargets, timeout, view, type Ctx, type RoomData } from '../shared/mafia/room';
+import { applyMessage, nightTargets, timeout, view, type Ctx, type GameData } from '../shared/mafia/game';
 import { ROLES, ROLE_IDS, setupProblem, type RoleId } from '../shared/mafia/roles';
 
 /** A seeded source of randomness, so every run plays the same games. */
@@ -17,10 +17,10 @@ function seeded(seed: number): () => number {
 }
 
 const at = (ms: number, rand: () => number): Ctx => ({ now: new Date(ms), rand });
-const me = (d: RoomData) => d.players.find((p) => p.id === PRACTICE_YOU.id)!;
+const me = (d: GameData) => d.players.find((p) => p.id === PRACTICE_YOU.id)!;
 
 /** Your move, picked at random from what the rules allow, or null if you have nothing to do. */
-function yourMove(d: RoomData, ctx: Ctx) {
+function yourMove(d: GameData, ctx: Ctx) {
   const p = me(d);
   if (d.phase === 'roles' && !p.ready) return applyMessage(d, PRACTICE_YOU, { t: 'ready' }, ctx);
   if (!p.alive) return null;
@@ -89,7 +89,7 @@ describe('the computer players', () => {
   it('read their cards, then wait for you', () => {
     const rand = seeded(9);
     let d = startPractice('villager', at(0, rand));
-    for (let c = botMove(d, at(0, rand)); c; c = botMove(d, at(0, rand))) d = (c as { data: RoomData }).data;
+    for (let c = botMove(d, at(0, rand)); c; c = botMove(d, at(0, rand))) d = (c as { data: GameData }).data;
     expect(d.phase).toBe('roles');
     expect(d.players.filter((p) => !p.ready).map((p) => p.id)).toEqual([PRACTICE_YOU.id]);
   });
@@ -98,10 +98,10 @@ describe('the computer players', () => {
     for (let seed = 1; seed <= 20; seed++) {
       const rand = seeded(seed);
       let d = startPractice('mafioso', at(0, rand));
-      d = (applyMessage(d, PRACTICE_YOU, { t: 'ready' }, at(0, rand)) as { data: RoomData }).data;
-      for (let c = botMove(d, at(0, rand)); c && d.phase === 'roles'; c = botMove(d, at(0, rand))) d = (c as { data: RoomData }).data;
+      d = (applyMessage(d, PRACTICE_YOU, { t: 'ready' }, at(0, rand)) as { data: GameData }).data;
+      for (let c = botMove(d, at(0, rand)); c && d.phase === 'roles'; c = botMove(d, at(0, rand))) d = (c as { data: GameData }).data;
       expect(d.phase).toBe('night');
-      for (let c = botMove(d, at(0, rand)); c; c = botMove(d, at(0, rand))) d = (c as { data: RoomData }).data;
+      for (let c = botMove(d, at(0, rand)); c; c = botMove(d, at(0, rand))) d = (c as { data: GameData }).data;
       const family = d.players.filter((p) => p.id !== PRACTICE_YOU.id && ROLES[p.role!].team === 'mafia');
       const picks = new Set(family.map((p) => d.acts[p.key]));
       expect(picks.size).toBe(1);

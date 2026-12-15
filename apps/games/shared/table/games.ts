@@ -1,6 +1,6 @@
 /**
  * Every table game's rules, by its game id (shared/games.ts). A table game is one played
- * at a shared table (shared/table/room.ts): online by a join code, against the computer,
+ * at a shared table (shared/table/table.ts): online by a join code, against the computer,
  * or with friends on one phone. Adding one: write its rules (shared/table/rules.ts) and
  * list them here.
  */

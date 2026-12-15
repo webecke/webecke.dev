@@ -121,7 +121,7 @@ export interface Secrets {
 export interface GameView {
   code: string;
   phase: Phase;
-  /** Games played in this room, counting this one. */
+  /** Games played with this code, counting this one. */
   round: number;
   /** Night N comes before day N. */
   day: number;

@@ -1,7 +1,7 @@
 /**
  * One online Tack game: a Durable Object per game, named by the game's id. It holds the
  * game (in its own storage, under "room") and every page connected to it over a
- * WebSocket, players and watchers alike. RoomHost (host.ts) does the work; this plugs in
+ * WebSocket, players and watchers alike. TackHost (host.ts) does the work; this plugs in
  * Cloudflare's storage, sockets and alarm.
  *
  * Only this app's Worker reaches it (worker/tack/api.ts), which checks who's signed in
@@ -11,13 +11,14 @@
  */
 import { WebeckeObject } from '@webecke/sdk/durable';
 import type { Env } from '../env';
-import { RoomHost, type Socket } from './host';
-import type { RoomData, Seat } from './room';
+import { TackHost, type Socket } from './host';
+import type { GameData, Seat } from './game';
 import type { Variant } from '../../shared/tack/rules';
 
 /** The signed-in person, as JSON ({ id, name, picture }), from the Worker. Absent for someone not signed in. */
 export const PLAYER_HEADER = 'x-tack-player';
-const ROOM_KEY = 'room';
+/** Still "room": Tack's games were saved under it before the rename. */
+const GAME_KEY = 'room';
 
 /** The person in PLAYER_HEADER, or null. */
 export function readSeat(header: string | null): Seat | null {
@@ -34,16 +35,16 @@ export function readSeat(header: string | null): Seat | null {
 export class TackGame extends WebeckeObject<Env> {
   static expireAfter = 30;
 
-  readonly #host: RoomHost;
-  /** One Socket per WebSocket, so RoomHost can tell them apart. */
+  readonly #host: TackHost;
+  /** One Socket per WebSocket, so TackHost can tell them apart. */
   readonly #sockets = new WeakMap<WebSocket, Socket>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
-    this.#host = new RoomHost({
-      load: () => ctx.storage.kv.get<RoomData>(ROOM_KEY) ?? null,
-      save: (data) => ctx.storage.kv.put(ROOM_KEY, data),
+    this.#host = new TackHost({
+      load: () => ctx.storage.kv.get<GameData>(GAME_KEY) ?? null,
+      save: (data) => ctx.storage.kv.put(GAME_KEY, data),
       sockets: () => ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN).map((ws) => this.#socket(ws)),
       db: env.DB,
       retryAt: (when) => this.setAlarm(when),

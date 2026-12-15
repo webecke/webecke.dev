@@ -45,7 +45,7 @@ export interface Player extends Seat {
 
 export type Phase = GameView['phase'];
 
-export interface RoomData {
+export interface GameData {
   code: string;
   host: Seat;
   settings: Settings;
@@ -101,7 +101,7 @@ export interface Ctx {
   rand: () => number;
 }
 
-export type Change = { data: RoomData } | { error: string };
+export type Change = { data: GameData } | { error: string };
 
 /** How long everyone gets to change their mind once all the votes are in. */
 export const CLOSING_MS = 10_000;
@@ -112,12 +112,12 @@ const KEY_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 
 const isMafia = (r: RoleId | null) => r !== null && ROLES[r].team === 'mafia';
 const teamOf = (r: RoleId): Team => ROLES[r].team;
-const alive = (d: RoomData) => d.players.filter((p) => p.alive);
-const byId = (d: RoomData, id: string | undefined) => (id ? d.players.find((p) => p.id === id) : undefined);
-const byKey = (d: RoomData, key: string) => d.players.find((p) => p.key === key);
-const isHost = (d: RoomData, who: Seat | null) => !!who && who.id === d.host.id;
+const alive = (d: GameData) => d.players.filter((p) => p.alive);
+const byId = (d: GameData, id: string | undefined) => (id ? d.players.find((p) => p.id === id) : undefined);
+const byKey = (d: GameData, key: string) => d.players.find((p) => p.key === key);
+const isHost = (d: GameData, who: Seat | null) => !!who && who.id === d.host.id;
 
-function newKey(d: RoomData, rand: () => number): string {
+function newKey(d: GameData, rand: () => number): string {
   for (;;) {
     let k = '';
     for (let i = 0; i < 6; i++) k += KEY_ALPHABET[Math.floor(rand() * KEY_ALPHABET.length)];
@@ -127,14 +127,14 @@ function newKey(d: RoomData, rand: () => number): string {
 
 const seated = (seat: Seat, key: string): Player => ({ ...seat, key, role: null, alive: true, died: null, ready: false });
 
-function changed(d: RoomData, ctx: Ctx, patch: Partial<RoomData>): Change {
+function changed(d: GameData, ctx: Ctx, patch: Partial<GameData>): Change {
   return { data: { ...d, ...patch, version: d.version + 1, updatedAt: ctx.now.toISOString() } };
 }
 
 /** A new game in its lobby, the host seated (they can switch to narrating). */
-export function createRoom(input: { code: string; host: Seat; ctx: Ctx }): RoomData {
+export function createGame(input: { code: string; host: Seat; ctx: Ctx }): GameData {
   const stamp = input.ctx.now.toISOString();
-  const d: RoomData = {
+  const d: GameData = {
     code: input.code,
     host: input.host,
     settings: { ...DEFAULT_SETTINGS, roles: { ...DEFAULT_SETTINGS.roles } },
@@ -168,7 +168,7 @@ export function createRoom(input: { code: string; host: Seat; ctx: Ctx }): RoomD
 
 // ---------- The lobby ----------
 
-export function join(d: RoomData, who: Seat | null, ctx: Ctx): Change {
+export function join(d: GameData, who: Seat | null, ctx: Ctx): Change {
   if (!who) return { error: 'Sign in to play.' };
   if (byId(d, who.id)) return { data: d };
   if (d.phase !== 'lobby') return { error: 'This game has already started. You can watch.' };
@@ -178,7 +178,7 @@ export function join(d: RoomData, who: Seat | null, ctx: Ctx): Change {
 }
 
 /** Leaving: from the lobby you're just gone; in a game, you die and your role is revealed as usual. */
-export function leave(d: RoomData, who: Seat | null, ctx: Ctx): Change {
+export function leave(d: GameData, who: Seat | null, ctx: Ctx): Change {
   const p = byId(d, who?.id);
   if (!p) return { error: 'You’re not in this game.' };
   if (d.phase === 'lobby') {
@@ -189,7 +189,7 @@ export function leave(d: RoomData, who: Seat | null, ctx: Ctx): Change {
 }
 
 /** The host takes someone out of the lobby. */
-export function kick(d: RoomData, who: Seat | null, key: string, ctx: Ctx): Change {
+export function kick(d: GameData, who: Seat | null, key: string, ctx: Ctx): Change {
   if (!isHost(d, who)) return { error: 'Only the host can do that.' };
   if (d.phase !== 'lobby') return { error: 'The game has started: remove them instead.' };
   const p = byKey(d, key);
@@ -199,14 +199,14 @@ export function kick(d: RoomData, who: Seat | null, key: string, ctx: Ctx): Chan
 }
 
 /** The host takes someone out of a game in progress (they went home, or their phone died): they die. */
-export function remove(d: RoomData, who: Seat | null, key: string, ctx: Ctx): Change {
+export function remove(d: GameData, who: Seat | null, key: string, ctx: Ctx): Change {
   if (!isHost(d, who)) return { error: 'Only the host can do that.' };
   const p = byKey(d, key);
   if (!p) return { data: d };
   return removeFromGame(d, p, ctx);
 }
 
-function removeFromGame(d: RoomData, p: Player, ctx: Ctx): Change {
+function removeFromGame(d: GameData, p: Player, ctx: Ctx): Change {
   if (d.phase === 'over' || d.phase === 'cancelled') return { error: 'The game is over.' };
   if (d.phase === 'lobby') return { error: 'The game hasn’t started.' };
   if (!p.alive) return { data: d };
@@ -225,7 +225,7 @@ function removeFromGame(d: RoomData, p: Player, ctx: Ctx): Change {
   return changed(n, ctx, {});
 }
 
-export function setSettings(d: RoomData, who: Seat | null, settings: Settings, ctx: Ctx): Change {
+export function setSettings(d: GameData, who: Seat | null, settings: Settings, ctx: Ctx): Change {
   if (!isHost(d, who)) return { error: 'Only the host can change the setup.' };
   if (d.phase !== 'lobby') return { error: 'The game has started.' };
   let players = d.players;
@@ -239,7 +239,7 @@ export function setSettings(d: RoomData, who: Seat | null, settings: Settings, c
 }
 
 /** Deals the roles at random and shows everyone their card. */
-export function start(d: RoomData, who: Seat | null, ctx: Ctx): Change {
+export function start(d: GameData, who: Seat | null, ctx: Ctx): Change {
   if (!isHost(d, who)) return { error: 'Only the host can start the game.' };
   if (d.phase !== 'lobby') return { error: 'The game has already started.' };
   const problem = setupProblem(d.settings, d.players.length);
@@ -257,7 +257,7 @@ export function start(d: RoomData, who: Seat | null, ctx: Ctx): Change {
 }
 
 /** A player has read their card. Once everyone has, night falls. */
-export function ready(d: RoomData, who: Seat | null, ctx: Ctx): Change {
+export function ready(d: GameData, who: Seat | null, ctx: Ctx): Change {
   const p = byId(d, who?.id);
   if (!p) return { error: 'You’re not playing in this game.' };
   if (d.phase !== 'roles') return { data: d };
@@ -270,7 +270,7 @@ export function ready(d: RoomData, who: Seat | null, ctx: Ctx): Change {
 
 // ---------- Night ----------
 
-function beginNight(d: RoomData, ctx: Ctx, news: NewsItem[]): Change {
+function beginNight(d: GameData, ctx: Ctx, news: NewsItem[]): Change {
   const day = d.day + 1;
   const timer = d.settings.nightTimer;
   return changed(d, ctx, {
@@ -287,7 +287,7 @@ function beginNight(d: RoomData, ctx: Ctx, news: NewsItem[]): Change {
 }
 
 /** What this player can do tonight, if they're alive. */
-export function nightAction(d: RoomData, p: Player): NightAction | null {
+export function nightAction(d: GameData, p: Player): NightAction | null {
   if (!p.alive || !p.role) return null;
   const action = ROLES[p.role].night;
   const killing = action === 'mafia' || action === 'kill' || action === 'shoot';
@@ -297,7 +297,7 @@ export function nightAction(d: RoomData, p: Player): NightAction | null {
 }
 
 /** Who this player may pick tonight. */
-export function nightTargets(d: RoomData, p: Player): string[] {
+export function nightTargets(d: GameData, p: Player): string[] {
   const action = nightAction(d, p);
   if (!action) return [];
   return alive(d)
@@ -309,9 +309,9 @@ export function nightTargets(d: RoomData, p: Player): string[] {
     .map((q) => q.key);
 }
 
-const nightDone = (d: RoomData) => alive(d).every((p) => p.key in d.acts);
+const nightDone = (d: GameData) => alive(d).every((p) => p.key in d.acts);
 
-export function act(d: RoomData, who: Seat | null, target: string | null, ctx: Ctx): Change {
+export function act(d: GameData, who: Seat | null, target: string | null, ctx: Ctx): Change {
   const p = byId(d, who?.id);
   if (!p) return { error: 'You’re not playing in this game.' };
   if (d.phase !== 'night') return { error: 'It isn’t night.' };
@@ -323,7 +323,7 @@ export function act(d: RoomData, who: Seat | null, target: string | null, ctx: C
 }
 
 /** Night is over: work out what happened, in order (drinks, protection, investigations, killings). */
-function resolveNight(d: RoomData, ctx: Ctx): Change {
+function resolveNight(d: GameData, ctx: Ctx): Change {
   const night = d.day;
   const story: StoryLine[] = [...d.story];
   const notes: Record<string, Note[]> = { ...d.notes };
@@ -380,7 +380,7 @@ function resolveNight(d: RoomData, ctx: Ctx): Change {
   }
   for (const a of attacks) line({ k: a.k, actor: a.actor, target: a.target });
 
-  let n: RoomData = { ...d, notes, lastProtected, fired, story };
+  let n: GameData = { ...d, notes, lastProtected, fired, story };
   const news: NewsItem[] = [{ k: 'dawn', day: night }];
   const dead: Player[] = [];
   let saved = false;
@@ -411,7 +411,7 @@ function resolveNight(d: RoomData, ctx: Ctx): Change {
  * otherwise the pick most members made, a tie broken at random. Members served a drink
  * don't count.
  */
-function pickMafiaTarget(d: RoomData, living: Player[], move: (p: Player) => string | null, rand: () => number): string | null {
+function pickMafiaTarget(d: GameData, living: Player[], move: (p: Player) => string | null, rand: () => number): string | null {
   const members = living.filter((p) => nightAction(d, p) === 'mafia');
   const boss = members.find((p) => p.role === 'godfather');
   const bossPick = boss ? move(boss) : null;
@@ -429,7 +429,7 @@ function pickMafiaTarget(d: RoomData, living: Player[], move: (p: Player) => str
 
 // ---------- Day ----------
 
-function beginDay(d: RoomData, ctx: Ctx, news: NewsItem[]): Change {
+function beginDay(d: GameData, ctx: Ctx, news: NewsItem[]): Change {
   const timer = d.settings.dayTimer;
   return changed(d, ctx, {
     phase: 'day',
@@ -442,7 +442,7 @@ function beginDay(d: RoomData, ctx: Ctx, news: NewsItem[]): Change {
   });
 }
 
-export function vote(d: RoomData, who: Seat | null, target: string, ctx: Ctx): Change {
+export function vote(d: GameData, who: Seat | null, target: string, ctx: Ctx): Change {
   const p = byId(d, who?.id);
   if (!p) return { error: 'You’re not playing in this game.' };
   if (d.phase !== 'day') return { error: 'You can only vote during the day.' };
@@ -458,14 +458,14 @@ export function vote(d: RoomData, who: Seat | null, target: string, ctx: Ctx): C
 }
 
 /** Once every living player has voted, the vote closes in a few seconds (it can still change till then). */
-function votesIn(d: RoomData, ctx: Ctx): RoomData {
+function votesIn(d: GameData, ctx: Ctx): GameData {
   if (d.closing || !alive(d).every((p) => p.key in d.votes)) return d;
   const close = ctx.now.getTime() + CLOSING_MS;
   return { ...d, closing: true, deadline: d.deadline === null ? close : Math.min(d.deadline, close) };
 }
 
 /** The Mayor shows themself: from now on their vote counts twice. */
-export function reveal(d: RoomData, who: Seat | null, ctx: Ctx): Change {
+export function reveal(d: GameData, who: Seat | null, ctx: Ctx): Change {
   const p = byId(d, who?.id);
   if (!p || p.role !== 'mayor') return { error: 'Only the Mayor can do that.' };
   if (d.phase !== 'day') return { error: 'Reveal yourself during the day.' };
@@ -476,10 +476,10 @@ export function reveal(d: RoomData, who: Seat | null, ctx: Ctx): Change {
 }
 
 /** How much someone's vote counts. */
-export const voteWeight = (d: RoomData, key: string) => (d.mayor === key ? 2 : 1);
+export const voteWeight = (d: GameData, key: string) => (d.mayor === key ? 2 : 1);
 
 /** The town's verdict. */
-function resolveDay(d: RoomData, ctx: Ctx): Change {
+function resolveDay(d: GameData, ctx: Ctx): Change {
   const living = alive(d);
   const tally = new Map<string, number>();
   for (const p of living) {
@@ -507,7 +507,7 @@ function resolveDay(d: RoomData, ctx: Ctx): Change {
     return beginNight({ ...d, story }, ctx, [{ k: 'spared', why }]);
   }
   const p = byKey(d, out)!;
-  let n: RoomData = { ...d, story: [...d.story, { day: d.day, time: 'day', k: 'voted', target: out, votes: top }] };
+  let n: GameData = { ...d, story: [...d.story, { day: d.day, time: 'day', k: 'voted', target: out, votes: top }] };
   n = kill(n, p, 'vote', 'day');
   const news: NewsItem[] = [deathNews(n, p.key, 'vote')];
   if (p.role === 'jester') return finish({ ...n, news, newsId: n.newsId + 1 }, { side: 'jester', keys: [p.key] }, ctx);
@@ -516,13 +516,13 @@ function resolveDay(d: RoomData, ctx: Ctx): Change {
 
 // ---------- Deaths, the Hunter, and the end ----------
 
-function kill(d: RoomData, p: Player, how: DeathCause, time: 'night' | 'day'): RoomData {
+function kill(d: GameData, p: Player, how: DeathCause, time: 'night' | 'day'): GameData {
   const players = d.players.map((q) => (q.key === p.key ? { ...q, alive: false, died: { day: d.day, how } } : q));
   const story = [...d.story, { day: d.day, time, k: 'died' as const, target: p.key, how }];
   return { ...d, players, story };
 }
 
-function deathNews(d: RoomData, key: string, how: DeathCause): NewsItem {
+function deathNews(d: GameData, key: string, how: DeathCause): NewsItem {
   const role = byKey(d, key)!.role!;
   return {
     k: 'died',
@@ -534,7 +534,7 @@ function deathNews(d: RoomData, key: string, how: DeathCause): NewsItem {
 }
 
 /** After deaths: a dead Hunter shoots first, then the game ends or goes on. */
-function afterDeaths(d: RoomData, ctx: Ctx, dead: Player[], news: NewsItem[], next: 'day' | 'night'): Change {
+function afterDeaths(d: GameData, ctx: Ctx, dead: Player[], news: NewsItem[], next: 'day' | 'night'): Change {
   const hunter = dead.find((p) => p.role === 'hunter');
   if (hunter && alive(d).length > 0) {
     return changed(d, ctx, {
@@ -552,18 +552,18 @@ function afterDeaths(d: RoomData, ctx: Ctx, dead: Player[], news: NewsItem[], ne
 }
 
 /** The dead Hunter's last shot (null: they hold their fire). */
-export function shoot(d: RoomData, who: Seat | null, target: string | null, ctx: Ctx): Change {
+export function shoot(d: GameData, who: Seat | null, target: string | null, ctx: Ctx): Change {
   const p = byId(d, who?.id);
   if (d.phase !== 'hunter' || !d.hunter || !p || p.key !== d.hunter.key) return { error: 'It isn’t your shot.' };
   return hunterShot(d, target, ctx);
 }
 
-function hunterShot(d: RoomData, target: string | null, ctx: Ctx): Change {
+function hunterShot(d: GameData, target: string | null, ctx: Ctx): Change {
   const hunter = d.hunter!;
   const t = target ? byKey(d, target) : null;
   if (target && (!t || !t.alive || t.key === hunter.key)) return { error: 'You can’t shoot them.' };
   const time = hunter.next === 'day' ? 'night' : 'day';
-  let n: RoomData = d;
+  let n: GameData = d;
   let news = d.news.filter((x) => !(x.k === 'aim' && x.who === hunter.key));
   if (t) {
     n = { ...n, story: [...n.story, { day: d.day, time, k: 'hunter', actor: hunter.key, target: t.key }] };
@@ -573,7 +573,7 @@ function hunterShot(d: RoomData, target: string | null, ctx: Ctx): Change {
   return afterHunter({ ...n, news }, ctx);
 }
 
-function afterHunter(d: RoomData, ctx: Ctx): Change {
+function afterHunter(d: GameData, ctx: Ctx): Change {
   const next = d.hunter!.next;
   const n = { ...d, hunter: null };
   const won = winnerOf(n);
@@ -588,7 +588,7 @@ function afterHunter(d: RoomData, ctx: Ctx): Change {
  * - no Mafia and no Serial Killer left: the town;
  * - no Serial Killer, and the Mafia is at least half of those left: the Mafia.
  */
-export function winnerOf(d: RoomData): { side: Winner; keys: string[] } | null {
+export function winnerOf(d: GameData): { side: Winner; keys: string[] } | null {
   const living = alive(d);
   const keysOf = (f: (p: Player) => boolean) => d.players.filter(f).map((p) => p.key);
   if (living.length === 0) return { side: 'nobody', keys: [] };
@@ -600,7 +600,7 @@ export function winnerOf(d: RoomData): { side: Winner; keys: string[] } | null {
   return null;
 }
 
-function finish(d: RoomData, winner: { side: Winner; keys: string[] }, ctx: Ctx): Change {
+function finish(d: GameData, winner: { side: Winner; keys: string[] }, ctx: Ctx): Change {
   const stamp = ctx.now.toISOString();
   const won = new Set(winner.keys);
   const records: RecordRow[] = d.players
@@ -628,18 +628,18 @@ function finish(d: RoomData, winner: { side: Winner; keys: string[] }, ctx: Ctx)
 // ---------- The host's buttons, and the clock ----------
 
 /** The host hurries the game on: night falls, the night ends, the vote closes, or the Hunter's time is up. */
-export function advance(d: RoomData, who: Seat | null, ctx: Ctx): Change {
+export function advance(d: GameData, who: Seat | null, ctx: Ctx): Change {
   if (!isHost(d, who)) return { error: 'Only the host can do that.' };
   return step(d, ctx) ?? { error: 'There’s nothing to hurry.' };
 }
 
 /** This phase's clock ran out (or null if it hasn't). */
-export function timeout(d: RoomData, ctx: Ctx): Change | null {
+export function timeout(d: GameData, ctx: Ctx): Change | null {
   if (d.deadline === null || ctx.now.getTime() < d.deadline) return null;
   return step(d, ctx);
 }
 
-function step(d: RoomData, ctx: Ctx): Change | null {
+function step(d: GameData, ctx: Ctx): Change | null {
   switch (d.phase) {
     case 'roles':
       return beginNight(d, ctx, []);
@@ -654,7 +654,7 @@ function step(d: RoomData, ctx: Ctx): Change | null {
   }
 }
 
-export function chat(d: RoomData, who: Seat | null, text: string, ctx: Ctx): Change {
+export function chat(d: GameData, who: Seat | null, text: string, ctx: Ctx): Change {
   const p = byId(d, who?.id);
   if (!p || !isMafia(p.role)) return { error: 'Only the Mafia can whisper.' };
   if (!p.alive) return { error: 'The dead tell no tales.' };
@@ -664,7 +664,7 @@ export function chat(d: RoomData, who: Seat | null, text: string, ctx: Ctx): Cha
 }
 
 /** After a game: everyone back to the lobby for another, with the same setup. */
-export function again(d: RoomData, who: Seat | null, ctx: Ctx): Change {
+export function again(d: GameData, who: Seat | null, ctx: Ctx): Change {
   if (!isHost(d, who)) return { error: 'Only the host can start another game.' };
   if (d.phase !== 'over' && d.phase !== 'cancelled') return { error: 'This game isn’t over.' };
   const players = d.players.map((p) => ({ ...p, role: null, alive: true, died: null, ready: false }));
@@ -691,14 +691,14 @@ export function again(d: RoomData, who: Seat | null, ctx: Ctx): Change {
 }
 
 /** The host ends the game. Nothing is recorded. */
-export function cancel(d: RoomData, who: Seat | null, ctx: Ctx): Change {
+export function cancel(d: GameData, who: Seat | null, ctx: Ctx): Change {
   if (!isHost(d, who)) return { error: 'Only the host can end the game.' };
   if (d.phase === 'over' || d.phase === 'cancelled') return { data: d };
   return changed(d, ctx, { phase: 'cancelled', deadline: null, closing: false, hunter: null });
 }
 
 /** One message from a player's page, applied to the game. */
-export function applyMessage(d: RoomData, who: Seat | null, msg: ClientMessage, ctx: Ctx): Change {
+export function applyMessage(d: GameData, who: Seat | null, msg: ClientMessage, ctx: Ctx): Change {
   switch (msg.t) {
     case 'join':
       return join(d, who, ctx);
@@ -740,7 +740,7 @@ export function applyMessage(d: RoomData, who: Seat | null, msg: ClientMessage, 
  * `online` the account ids with the game open, `watching` how many connected aren't
  * playing.
  */
-export function view(d: RoomData, userId: string | null, online: Set<string>, watching: number, nowMs: number): GameView {
+export function view(d: GameData, userId: string | null, online: Set<string>, watching: number, nowMs: number): GameView {
   const me = userId ? byId(d, userId) : undefined;
   const narrator = !!userId && userId === d.host.id && !d.settings.hostPlays;
   const over = d.phase === 'over';
