@@ -12,8 +12,8 @@
  *   nothing. If the belt is full and nothing on it can land anywhere, it's a **jam** and
  *   the go is over. Every box closed (or empty) and the belt clear is a win.
  *
- * The belt's shape is up to the page: to the rules it's a ring of `length` cells, and each
- * box sits at one of them (`stops`). Everything runs in ticks, so the same level and the
+ * The belt's shape (`Shape`) is how the page lays it out: to the rules it's a ring of cells,
+ * and each box sits at one of them (`trackFor`). Everything runs in ticks, so the same level and the
  * same taps at the same ticks always end the same way: a round is its taps, and replaying
  * them gives the same result and the same time (`ticks × TICK_MS`).
  */
@@ -46,19 +46,13 @@ export interface Box {
   closed: boolean;
 }
 
-/** How the belt runs past the boxes. The page draws it; the rules only need the ring. */
-export interface Belt {
-  /** Cells in the ring. */
-  length: number;
-  /** The cell each box sits at, by box. */
-  stops: number[];
-}
-
 export interface Level {
   /** Each box's pieces at the start, first in first (kinds, 0 to KINDS - 1). */
   boxes: number[][];
   /** Pieces that fit on the belt at once. */
   capacity: number;
+  /** How the belt is laid out (`oval` if left out). */
+  shape?: Shape;
 }
 
 export type Status = 'playing' | 'won' | 'jammed';
@@ -79,37 +73,119 @@ export type Tap = [tick: number, box: number];
 // The belt.
 
 /**
- * How the boxes sit along the belt, which the page draws as a loop: the first half of the
- * boxes in a row along the top (left to right), the rest along the bottom (left to right on
- * the page, but the belt meets them right to left). Each box takes two cells of the
- * straight and sits at the second, with one cell more at the end so a row sits in the
- * middle of its straight; each bend takes `BEND` cells.
+ * How the belt is laid out on the page. To the rules each is just a ring of cells with the
+ * boxes at some of them, but the shape sets how long a lap is, and so the timing:
+ * - `oval`: half the boxes in a row above a loop, the rest in a row below it.
+ * - `sides`: a loop standing up, with a column of boxes either side.
+ * - `island`: a long loop round two rows of boxes back to back in the middle, like the
+ *   chef's station in a sushi bar. The longest lap.
+ * - `shelves`: a row of boxes above the loop, and another inside it, above the lower run.
  */
-export const BEND = 2;
+export type Shape = 'oval' | 'sides' | 'island' | 'shelves';
+export const SHAPES: readonly Shape[] = ['oval', 'sides', 'island', 'shelves'];
 
-export function rows(boxes: number): { top: number; bottom: number } {
-  const top = Math.ceil(boxes / 2);
-  return { top, bottom: boxes - top };
+/** A way on the page: 0 right, 1 down, 2 left, 3 up. */
+export type Dir = 0 | 1 | 2 | 3;
+
+/** A straight run of the belt. A quarter turn clockwise, one cell long, follows each. */
+export interface Leg {
+  heading: Dir;
+  /** Its first cell. */
+  start: number;
+  cells: number;
 }
 
-/** Cells in each straight of the belt. */
-export function straightFor(boxes: number): number {
-  return rows(boxes).top * 2 + 1;
+export interface Track {
+  shape: Shape;
+  /** Cells in the ring. */
+  length: number;
+  /** The cell each box sits at, by box. */
+  stops: number[];
+  /** Which way each box sits from its stop, by box. */
+  sides: Dir[];
+  /** The belt's straights, in the order it runs, starting at cell 0. */
+  legs: Leg[];
 }
 
-export function beltFor(boxes: number): Belt {
-  const { top, bottom } = rows(boxes);
-  const straight = straightFor(boxes);
-  const length = straight * 2 + BEND * 2;
+/** Cells in a quarter turn. */
+export const TURN = 1;
+/** The ends of an `island` loop, long enough for two boxes back to back. */
+const ISLAND_END = 10;
+/** The ends of a `shelves` loop, long enough for a box between the runs. */
+const SHELVES_END = 6;
+
+interface LegPlan {
+  cells: number;
+  boxes?: number;
+  /** The boxes sit inside the loop, not outside. */
+  inside?: boolean;
+}
+
+/**
+ * Lays a ring out from its straights. Boxes on a straight are two cells apart, centred on
+ * it, and numbered straight by straight in the order given, each straight's left to right
+ * or top to bottom on the page (whichever way the belt runs along it).
+ */
+function loop(shape: Shape, heading: Dir, plan: LegPlan[]): Track {
+  const legs: Leg[] = [];
   const stops: number[] = [];
-  // Along the top, left to right: box j at cell 2j + 1.
-  for (let j = 0; j < top; j++) stops.push(j * 2 + 1);
-  // Along the bottom the belt runs right to left, starting after the first bend. A short
-  // bottom row is centred: one cell over for each box it's short.
-  const shift = top - bottom;
-  const base = straight + BEND;
-  for (let j = 0; j < bottom; j++) stops.push(base + straight - 2 - (j * 2 + shift));
-  return { length, stops };
+  const sides: Dir[] = [];
+  let cell = 0;
+  let h = heading;
+  for (const { cells, boxes = 0, inside = false } of plan) {
+    legs.push({ heading: h, start: cell, cells });
+    // In the order the belt meets them: box j at 2j + 1, shifted to centre the boxes.
+    const shift = (cells - 1) / 2 - boxes;
+    const offsets = Array.from({ length: boxes }, (_, j) => cell + 2 * j + 1 + shift);
+    // Running left or up, the belt meets them in the reverse of page order.
+    if (h === 2 || h === 3) offsets.reverse();
+    for (const at of offsets) {
+      stops.push(at);
+      sides.push(((h + (inside ? 1 : 3)) % 4) as Dir);
+    }
+    cell += cells + TURN;
+    h = ((h + 1) % 4) as Dir;
+  }
+  return { shape, length: cell, stops, sides, legs };
+}
+
+const tracks = new Map<string, Track>();
+
+/** The belt for a shape and a number of boxes. */
+export function trackFor(shape: Shape, boxes: number): Track {
+  const key = `${shape}:${boxes}`;
+  let track = tracks.get(key);
+  if (!track) {
+    const first = Math.ceil(boxes / 2);
+    const second = boxes - first;
+    const run = first * 2 + 1;
+    track =
+      shape === 'sides'
+        ? // Up the left column, then down the right.
+          loop(shape, 3, [{ cells: run, boxes: first }, { cells: 0 }, { cells: run, boxes: second }, { cells: 0 }])
+        : shape === 'island'
+          ? loop(shape, 0, [
+              { cells: run, boxes: first, inside: true },
+              { cells: ISLAND_END },
+              { cells: run, boxes: second, inside: true },
+              { cells: ISLAND_END },
+            ])
+          : shape === 'shelves'
+            ? loop(shape, 0, [
+                { cells: run, boxes: first },
+                { cells: SHELVES_END },
+                { cells: run, boxes: second, inside: true },
+                { cells: SHELVES_END },
+              ])
+            : loop(shape, 0, [{ cells: run, boxes: first }, { cells: 0 }, { cells: run, boxes: second }, { cells: 0 }]);
+    tracks.set(key, track);
+  }
+  return track;
+}
+
+/** A level's belt. */
+export function levelTrack(level: Level): Track {
+  return trackFor(level.shape ?? 'oval', level.boxes.length);
 }
 
 // Playing.
@@ -122,7 +198,7 @@ export function start(level: Level): State {
       const pieces = kinds.map((kind) => ({ id: id++, kind }));
       return { pieces, closed: isDone(pieces) };
     }),
-    belt: Array.from({ length: beltFor(level.boxes.length).length }, () => null),
+    belt: Array.from({ length: levelTrack(level).length }, () => null),
     pending: level.boxes.map(() => 0),
     status: 'playing',
   };
@@ -178,7 +254,7 @@ export interface TickNews {
 export function step(state: State, level: Level): TickNews {
   const news: TickNews = { lifted: 0, landed: 0, closed: [] };
   if (state.status !== 'playing') return news;
-  const { length, stops } = beltFor(state.boxes.length);
+  const { length, stops } = levelTrack(level);
 
   // Lift: a box with a tap waiting puts its last piece on its stop, if the stop is clear.
   for (let i = 0; i < state.boxes.length; i++) {
@@ -372,12 +448,15 @@ export function clearable(level: Level, seed: number, tries = 24): boolean {
  * - `capacity`: pieces that fit on the belt at once.
  * - `spread`: how the pieces start. `full`: the boxes are full, and the spare ones empty.
  *   `spread`: every box has some, and none is full. `mixed`: either way, box by box.
+ * - `shape`: how the belt is laid out.
  */
 export interface Recipe {
   kinds: number;
   spare: number;
   capacity: number;
   spread: 'full' | 'spread' | 'mixed';
+  /** How the belt is laid out (`oval` if left out). */
+  shape?: Shape;
 }
 
 function shuffle<T>(list: T[], rand: () => number): T[] {
@@ -425,7 +504,7 @@ export function deal(recipe: Recipe, seed: number): Level {
     const boxes = sizes.map((n) => pieces.slice(at, (at += n)));
     // No box starts done.
     const sorted = boxes.some((b) => b.length === BOX_SIZE && b.every((k) => k === b[0]));
-    if (!sorted) return { boxes, capacity: recipe.capacity };
+    if (!sorted) return { boxes, capacity: recipe.capacity, shape: recipe.shape ?? 'oval' };
   }
 }
 

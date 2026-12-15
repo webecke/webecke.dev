@@ -7,10 +7,11 @@
 import { Button, Container, Dialog } from '@webecke/ui';
 import { ArrowLeft, Pause, Play, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { BOX_SIZE, TICK_MS, cantTap, replay, riding, roundMs, start, step, tap, type State, type Tap } from '../../../shared/maki';
+import { BOX_SIZE, TICK_MS, cantTap, levelTrack, replay, riding, roundMs, start, step, tap, type State, type Tap } from '../../../shared/maki';
 import { navigate } from '../../router';
 import { haptic } from '../waddle/haptics';
-import { Board, geometry } from './Board';
+import { Board } from './Board';
+import { geometry } from './track';
 import { levelFor, levelRound, type Round } from './levels';
 import { clearRound, loadProgress, loadRound, recordClear, saveRound, stopwatch } from './storage';
 import { KaitenScene } from './Scene';
@@ -142,7 +143,8 @@ export function MakiPlay({ round }: { round: Round }) {
   const ms = roundMs(s);
   const onBelt = riding(s);
   const kinds = new Set(level.boxes.flat()).size;
-  const { width, height } = geometry(level.boxes.length);
+  const track = levelTrack(level);
+  const { width, height } = geometry(track);
   const shape = (width / height).toFixed(3);
   const status = over
     ? s.status === 'won'
@@ -180,7 +182,7 @@ export function MakiPlay({ round }: { round: Round }) {
 
       {/* As wide as there's room for, but short enough to leave the status line on screen. */}
       <div className="relative w-full max-w-xl" style={{ maxWidth: `min(36rem, calc((100svh - 16rem) * ${shape}))` }}>
-        <Board state={s} onTap={onTap} shake={shake} covered={paused && !over} />
+        <Board track={track} state={s} onTap={onTap} shake={shake} covered={paused && !over} />
         {paused && !over && (
           <button
             type="button"

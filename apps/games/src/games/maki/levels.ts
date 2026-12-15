@@ -4,7 +4,7 @@
  * changes levels people have already played: don't, unless the owner asks.
  */
 import { today } from '../../../shared/boards';
-import { makeLevel, type Level, type Recipe } from '../../../shared/maki';
+import { makeLevel, type Level, type Recipe, type Shape } from '../../../shared/maki';
 import { seedFrom, seededRandom } from '../../../shared/waddle';
 
 export interface Round {
@@ -17,7 +17,9 @@ export interface Round {
 /**
  * Levels grow as you go: 3 kinds of sushi to start, all 8 from level 28; two spare boxes,
  * then sometimes one from level 16; the belt holds 6, then 5 from level 6, 4 from 15, and
- * sometimes only 3 from level 30. From level 5 the boxes don't always start full.
+ * sometimes only 3 from level 30. From level 5 the boxes don't always start full. The belt
+ * is an oval for the first three levels, then each new shape gets a level of its own, and
+ * after that any shape at all.
  */
 export function recipeFor(level: number): Recipe {
   const rand = seededRandom(seedFrom(`recipe:${level}`));
@@ -26,13 +28,20 @@ export function recipeFor(level: number): Recipe {
   const capacity = level < 6 ? 6 : level < 15 ? 5 : level >= 30 && rand() < 0.3 ? 3 : 4;
   const r = rand();
   const spread = level < 5 ? 'full' : r < 0.6 ? 'full' : r < 0.85 ? 'mixed' : 'spread';
-  return { kinds, spare, capacity, spread };
+  const shape: Shape = level <= 3 ? 'oval' : level === 4 ? 'sides' : level === 5 ? 'shelves' : level === 6 ? 'island' : anyShape(rand());
+  return { kinds, spare, capacity, spread, shape };
 }
 
-/** Today's: 7 kinds, two spare boxes, a belt of 4, laid out any way. */
+/** A shape for a number from 0 to 1: the oval most often. */
+function anyShape(r: number): Shape {
+  return r < 0.35 ? 'oval' : r < 0.6 ? 'sides' : r < 0.8 ? 'shelves' : 'island';
+}
+
+/** Today's: 7 kinds, two spare boxes, a belt of 4, the boxes and the belt laid out any way. */
 export function dailyRecipe(day: string): Recipe {
-  const r = seededRandom(seedFrom(`recipe:${day}`))();
-  return { kinds: 7, spare: 2, capacity: 4, spread: r < 0.5 ? 'full' : r < 0.8 ? 'mixed' : 'spread' };
+  const rand = seededRandom(seedFrom(`recipe:${day}`));
+  const r = rand();
+  return { kinds: 7, spare: 2, capacity: 4, spread: r < 0.5 ? 'full' : r < 0.8 ? 'mixed' : 'spread', shape: anyShape(rand()) };
 }
 
 export function levelRound(level: number): Round {

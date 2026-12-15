@@ -86,8 +86,14 @@ are no lives. Close every box to clear it.
 
 - The rules are `shared/maki.ts`, run in **ticks** (`TICK_MS`; the belt moves one cell a
   tick). To the rules the belt is a ring of cells with each box at one of them
-  (`beltFor`); its shape is the page's (`src/games/maki/Board.tsx` draws the top half of
-  the boxes above a loop and the rest below). The same level and the same taps at the same
+  (`trackFor`): straights with a one-cell quarter turn after each, and which side of the
+  belt each box sits on. Each level has a **shape** (`Shape`): `oval` (a row of boxes
+  above the loop and one below), `sides` (a loop standing up, a column either side),
+  `island` (two rows back to back inside a long loop: the longest lap) and `shelves` (a
+  row above the loop and one inside it). Levels 1 to 3 are ovals, 4 to 6 bring in one new
+  shape each, then any shape comes. `src/games/maki/track.ts` lays any track out on the
+  page (no React; a test checks no box overlaps another or the belt), and `Board.tsx`
+  draws each box in its own frame turned to face the belt. The same level and the same taps at the same
   ticks always end the same way, so a round is its taps (`Tap`: tick and box), `replay`
   rebuilds it, and its time is its ticks (the clock starts at the first tap; Pause stops
   it and hides the board, and so does leaving the page).
@@ -478,7 +484,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`), the lobby, the game screens (`Screen.tsx`: the reveal, play, meetings and the end), the station on a canvas (`Stage.tsx`: lamps, walking, who's near), the buttons, stick and map over it (`PlayField.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), an online game (`Game.tsx`), practice (`Practice.tsx`) and the art (`art.tsx`) |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack, Mafia and Undertow: reconnects by itself, pings to stay open. Messages other than `state`, `error` and `gone` (Undertow's `pos`) go to its third argument |
 | `src/games/chess/` | Chess's pages (`ChessPages.tsx`: the table game's board, settings and how-to, and your games from before) and the board (`Board.tsx`). The old online games' page (`GamePage.tsx`), its API calls (`api.ts`: a 401 sends you to sign in) and hooks (polling, the clock) stay until those games are done |
-| `src/games/maki/` | Maki Loop's pages (`MakiPages.tsx`; they load lazily): the front page (`MakiHome.tsx`), a round (`MakiPlay.tsx`: the belt's clock, pause, clear and jam), the board (`Board.tsx`: where each cell and compartment is, pieces that slide between them, tap areas over the boxes), the sushi and icon (`Sushi.tsx`), the bar picture on the front page and when a level is cleared (`Scene.tsx`: a noren over the counter, sushi riding the loop), each level's recipe (`levels.ts`) and what it keeps on the phone (`storage.ts`). It shares Waddles' haptics and its vibrate switch |
+| `src/games/maki/` | Maki Loop's pages (`MakiPages.tsx`; they load lazily): the front page (`MakiHome.tsx`), a round (`MakiPlay.tsx`: the belt's clock, pause, clear and jam), the board (`Board.tsx`: the belt, boxes and lids, pieces that slide between places, tap areas over the boxes), where every cell, box and compartment goes for each shape (`track.ts`), the sushi and icon (`Sushi.tsx`), the bar picture on the front page and when a level is cleared (`Scene.tsx`: a noren over the counter, sushi riding the loop), each level's recipe (`levels.ts`) and what it keeps on the phone (`storage.ts`). It shares Waddles' haptics and its vibrate switch |
 | `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, `ranking.ts` (the words for where a solve landed) and `sync.ts`, which gets solves to the leader birds |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect. `sendWaiting` sends what waits on the phone (Birdle's and the arcade games' results, Tack's games against the computer): a 400 drops one, anything else stops until next time |
@@ -787,8 +793,8 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   times (`progress`, in milliseconds), and the round in progress as its taps
   (`round:<key>` in sessionStorage, gone after an hour untouched). Nothing goes to the
   server yet.
-- Changing how Maki Loop deals or plays (`shared/maki.ts`: the belt, `TICK_MS`, the
-  computer player) or a level's recipe (`src/games/maki/levels.ts`) changes levels people
+- Changing how Maki Loop deals or plays (`shared/maki.ts`: the belt and its shapes, `TICK_MS`,
+  the computer player) or a level's recipe (`src/games/maki/levels.ts`) changes levels people
   have already played, and the times on them. Don't, unless the owner asks.
 - Changing how Waddles makes puzzles (`shared/waddle.ts`) or which size a level gets
   (`src/games/waddle/levels.ts`) changes every board people have already played. Don't,

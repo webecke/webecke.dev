@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   BOX_SIZE,
   KINDS,
-  beltFor,
+  SHAPES,
+  trackFor,
   botPlay,
   cantTap,
   clearable,
@@ -20,6 +21,7 @@ import {
 } from '../shared/maki';
 import { seededRandom, seedFrom } from '../shared/waddle';
 import { dailyRecipe, levelFor, levelRound, recipeFor } from '../src/games/maki/levels';
+import { BELT_W, geometry, type Rect } from '../src/games/maki/track';
 
 /** Run the belt `n` ticks. */
 function run(state: State, level: Level, n: number) {
@@ -33,16 +35,63 @@ function where(state: State, id: number): string {
   return `belt:${state.belt.findIndex((p) => p?.id === id)}`;
 }
 
+/** How far two rectangles are apart (0 or less: they touch or overlap). */
+function apart(a: Rect, b: Rect): number {
+  const dx = Math.max(a.x - (b.x + b.w), b.x - (a.x + a.w));
+  const dy = Math.max(a.y - (b.y + b.h), b.y - (a.y + a.h));
+  return Math.max(dx, dy);
+}
+
 describe('the belt', () => {
-  it('gives every box its own cell, the top row left to right and the bottom right to left', () => {
+  it('keeps the oval the way it was: the top row left to right, the bottom right to left', () => {
     for (let boxes = 2; boxes <= 12; boxes++) {
-      const { length, stops } = beltFor(boxes);
-      expect(stops).toHaveLength(boxes);
-      expect(new Set(stops).size).toBe(boxes);
-      for (const s of stops) expect(s >= 0 && s < length).toBe(true);
+      const { length, stops } = trackFor('oval', boxes);
       const top = Math.ceil(boxes / 2);
+      expect(length).toBe((top * 2 + 1) * 2 + 4);
       for (let j = 1; j < top; j++) expect(stops[j]!).toBeGreaterThan(stops[j - 1]!);
       for (let j = top + 1; j < boxes; j++) expect(stops[j]!).toBeLessThan(stops[j - 1]!);
+    }
+  });
+
+  it('gives every box its own cell on a straight, in every shape', () => {
+    for (const shape of SHAPES) {
+      for (let boxes = 2; boxes <= 12; boxes++) {
+        const t = trackFor(shape, boxes);
+        expect(t.stops).toHaveLength(boxes);
+        expect(t.sides).toHaveLength(boxes);
+        expect(new Set(t.stops).size).toBe(boxes);
+        // The straights and a one-cell turn after each make up the ring.
+        expect(t.legs.reduce((n, l) => n + l.cells + 1, 0)).toBe(t.length);
+        for (const s of t.stops) expect(t.legs.some((l) => s >= l.start && s < l.start + l.cells)).toBe(true);
+      }
+    }
+  });
+
+  it('lays every shape out without boxes or tap areas overlapping each other or the belt', () => {
+    for (const shape of SHAPES) {
+      for (let boxes = 2; boxes <= 12; boxes++) {
+        const t = trackFor(shape, boxes);
+        const g = geometry(t);
+        // The loop closes: the last turn ends where the first straight starts.
+        const cells = Array.from({ length: t.length }, (_, c) => g.cell(c));
+        const step = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+        for (let c = 0; c < t.length; c++) expect(step(cells[c]!, cells[(c + 1) % t.length]!)).toBeLessThan(40);
+        for (let i = 0; i < boxes; i++) {
+          const b = g.box(i);
+          expect(b.x).toBeGreaterThan(0);
+          expect(b.y).toBeGreaterThan(0);
+          expect(b.x + b.w).toBeLessThan(g.width);
+          expect(b.y + b.h).toBeLessThan(g.height);
+          for (let j = i + 1; j < boxes; j++) {
+            expect(apart(b, g.box(j)), `${shape} ${boxes}: boxes ${i} and ${j}`).toBeGreaterThan(4);
+            expect(apart(g.hit(i), g.hit(j)), `${shape} ${boxes}: taps ${i} and ${j}`).toBeGreaterThan(0);
+          }
+          for (const p of cells) {
+            const belt = { x: p.x - BELT_W / 2, y: p.y - BELT_W / 2, w: BELT_W, h: BELT_W };
+            expect(apart(b, belt), `${shape} ${boxes}: box ${i} and the belt`).toBeGreaterThan(4);
+          }
+        }
+      }
     }
   });
 });
@@ -56,7 +105,7 @@ describe('playing', () => {
     expect(tap(s, level, 0)).toBe(true);
     const id = s.boxes[0]!.pieces.at(-1)!.id;
     step(s, level);
-    const { stops } = beltFor(4);
+    const { stops } = trackFor('oval', 4);
     expect(where(s, id)).toBe(`belt:${stops[0]! + 1}`);
     expect(s.boxes[0]!.pieces.map((p) => p.kind)).toEqual([0]);
     step(s, level);
@@ -67,12 +116,12 @@ describe('playing', () => {
     const s = start(level);
     tap(s, level, 0); // A 1 rides to box 1 (top 0: no), then box 3 (2s: no) and the empty box 2.
     const id = s.boxes[0]!.pieces.at(-1)!.id;
-    run(s, level, beltFor(4).length);
+    run(s, level, trackFor('oval', 4).length);
     expect(where(s, id)).toBe('box:2');
     // Now a 0 from box 1 lands on box 0's 0 (box 2's top is a 1).
     tap(s, level, 1);
     const zero = s.boxes[1]!.pieces.at(-1)!.id;
-    run(s, level, beltFor(4).length);
+    run(s, level, trackFor('oval', 4).length);
     expect(where(s, zero)).toBe('box:0');
   });
 
@@ -84,7 +133,7 @@ describe('playing', () => {
     run(s, l, 3);
     // Box 0 is empty now but a piece can't go back until it's been all the way round.
     expect(where(s, id).startsWith('belt')).toBe(true);
-    run(s, l, beltFor(2).length);
+    run(s, l, trackFor('oval', 2).length);
     expect(where(s, id)).toBe('box:0');
   });
 
@@ -93,7 +142,7 @@ describe('playing', () => {
     const l: Level = { boxes: [[2], [2, 2, 2], [], [0, 1]], capacity: 3 };
     const s = start(l);
     tap(s, l, 0);
-    run(s, l, beltFor(4).length);
+    run(s, l, trackFor('oval', 4).length);
     expect(s.status).toBe('playing');
     expect(s.boxes[1]!.closed).toBe(true);
     expect(cantTap(s, l, 1)).toBe('closed');
@@ -105,7 +154,7 @@ describe('playing', () => {
     const l: Level = { boxes: [[2], [], [2, 2, 2]], capacity: 3 };
     const s = start(l);
     tap(s, l, 0);
-    run(s, l, beltFor(3).length);
+    run(s, l, trackFor('oval', 3).length);
     expect(s.boxes[1]!.pieces.map((p) => p.kind)).toEqual([2]);
     expect(s.boxes[2]!.closed).toBe(false);
   });
@@ -114,7 +163,7 @@ describe('playing', () => {
     const l: Level = { boxes: [[2], [2, 2, 2], []], capacity: 3 };
     const s = start(l);
     tap(s, l, 0);
-    run(s, l, beltFor(3).length);
+    run(s, l, trackFor('oval', 3).length);
     expect(s.status).toBe('won');
   });
 
@@ -184,7 +233,10 @@ describe('dealing and levels', () => {
   });
 
   it('grows as the levels go on', () => {
-    expect(recipeFor(1)).toMatchObject({ kinds: 3, spare: 2, capacity: 6, spread: 'full' });
+    expect(recipeFor(1)).toMatchObject({ kinds: 3, spare: 2, capacity: 6, spread: 'full', shape: 'oval' });
+    // Each shape has its own level to start with, then they come any way.
+    expect([4, 5, 6].map((n) => recipeFor(n).shape)).toEqual(['sides', 'shelves', 'island']);
+    expect(new Set(Array.from({ length: 40 }, (_, i) => recipeFor(i + 7).shape)).size).toBe(SHAPES.length);
     expect(recipeFor(40).kinds).toBe(KINDS);
     expect(recipeFor(40).capacity).toBeLessThanOrEqual(4);
     for (let n = 1; n < 200; n++) {
@@ -193,6 +245,7 @@ describe('dealing and levels', () => {
       expect(r.capacity).toBeGreaterThanOrEqual(3);
     }
     expect(dailyRecipe('2026-12-15').kinds).toBe(7);
+    expect(SHAPES).toContain(dailyRecipe('2026-12-15').shape);
   });
 
   it('only gives levels the computer can clear', () => {
