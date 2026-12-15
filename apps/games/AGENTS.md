@@ -51,10 +51,12 @@ note that means nothing to the rules.
 round that puts an asterisk on each square where the answer's penguins go
 (`src/games/waddle/edmund.ts`). A round it's used in counts like a super penguin run:
 it gets a time, it's left out of organic boards, and the boards mark it "Supers Penguin"
-(`supers` in `waddle_times`, `migrations/0017`).
+(`supers` in `waddle_solves`; added in `migrations/0017`).
 
 Each time a level starts fresh, its board is **turned or flipped and recolored**
-(`view.ts`, `turnPuzzle`): the same puzzle and answer, a new look. A round in progress
+(`view.ts`, `turnPuzzle`): one of eight ways (four turns, and mirrored left to right, top
+to bottom or across either diagonal), the same puzzle and answer, a new look. Play again
+and Try again always pick a different way and different colors from the go before. A round in progress
 is kept until the browser closes (sessionStorage) or for an hour without a move.
 
 The second game is **Birdle**, a word game: guess the hidden five-letter word in six
@@ -397,13 +399,16 @@ and comments say leaderboard; only what people see, and the `/leaderbird` addres
 say leader bird), for anyone signed in:
 fastest on each level, fastest on each day's puzzle, and the highest level each person
 has beaten. Waddles' page shows the furthest one; each round's shows under the game.
-**Only each person's first solve of a round counts** on a time board: one with super
-penguin and one **organic** (without it). That first solve gets a time if it was in
-3-lives mode without a hint, however many lives were lost (Hint warns first); a Relaxed
-or hinted first solve uses up that turn, and replays never count. Every solved level
-counts toward furthest. A time board shows every run, with super penguin times marked,
-or only organic ones, and each time shows the lives left (as fish). The furthest board
-shows the lives left on the first solve of each person's furthest level. Times, and when each
+**Every solve of a round is a try** (an attempt, in the code), numbered in the order
+they were played, with super penguin or without. A try gets a time if it was in 3-lives
+mode without a hint, however many lives were lost (Hint warns first); a Relaxed or hinted
+one gets none but still counts as a try. A day's puzzle takes tries only while its day is
+open. Every solved level counts toward furthest. A time board ranks each person's
+**best try** (the default on the page; the row says which try it was and the first try's
+time) or their **first try**, and shows every run, with super penguin times marked, or
+only **organic** ones (without it). Someone whose first try used super penguin isn't on
+the organic first-try board. Each time shows the lives left (as fish). The furthest board
+shows the lives left on the first try at each person's furthest level. Times, and when each
 solve was played, come from the phone's clock.
 
 ## Run it
@@ -445,7 +450,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`), the lobby, the game screens (`Screen.tsx`: the reveal, play, meetings and the end), the station on a canvas (`Stage.tsx`: lamps, walking, who's near), the buttons, stick and map over it (`PlayField.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), an online game (`Game.tsx`), practice (`Practice.tsx`) and the art (`art.tsx`) |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack, Mafia and Undertow: reconnects by itself, pings to stay open. Messages other than `state`, `error` and `gone` (Undertow's `pos`) go to its third argument |
 | `src/games/chess/` | Chess's pages (`ChessPages.tsx`: the table game's board, settings and how-to, and your games from before) and the board (`Board.tsx`). The old online games' page (`GamePage.tsx`), its API calls (`api.ts`: a 401 sends you to sign in) and hooks (polling, the clock) stay until those games are done |
-| `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, and `sync.ts`, which gets solves to the leader birds |
+| `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, `ranking.ts` (the words for where a solve landed) and `sync.ts`, which gets solves to the leader birds |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect. `sendWaiting` sends what waits on the phone (Birdle's and the arcade games' results, Tack's games against the computer): a 400 drops one, anything else stops until next time |
 | `src/components/CodeJoin.tsx` | Joining by code, for every join box: four letter cells over one field (`CodeCells`, which joins by itself on the fourth letter), asks which game has the code, says where it's taking you and goes there (`CodeJoin`; `JoinTicket` on the front page; `useCodeJoin` for a box drawn its own way, like Goat Royale's) |
@@ -464,7 +469,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/arcade.ts` | The arcade games' leaderboard API, one handler for all of them, each at its own address: `POST /api/<game>/scores` and `GET /api/<game>/boards/<daily:day or best>`. |
 | `worker/birdle.ts` | Birdle's leader-bird API under `/api/birdle/`: `POST results` (checks the guesses) and `GET boards/<daily:day or wins>` |
 | `worker/chess.ts` | The old Chess games' API under `/api/chess/games`: the lobby, a game, and start, join, move, resign and cancel. The rest of `/api/chess/` is the table's (`worker/games.ts`) |
-| `worker/waddle.ts` | Waddles' leaderboard API under `/api/waddle/` (`?without=super` leaves out super penguin runs) |
+| `worker/waddle.ts` | Waddles' leaderboard API under `/api/waddle/` (`?attempt=best` ranks each person's best try, not their first; `?without=super` leaves out super penguin runs) |
 | `shared/waddle.ts` | Waddles' rules, solver, puzzle maker, hints, lives and super penguin (no React) |
 | `shared/birdle.ts` | Birdle's rules: clues for a guess (doubled letters included), the day's word, sharing (no React, no word lists) |
 | `shared/birdle-words.ts` | Birdle's words: `ANSWERS` in daily order, and every word it accepts as a guess |
@@ -626,16 +631,17 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   (keys start `games:<game>:v1:`), so anyone can play without signing in. Waddles keeps
   the round in progress in `sessionStorage` instead, so it's gone when the browser
   closes; solves waiting for the leader bird stay in `localStorage` (`unsent:<round>`).
-  Each round there keeps the solves the leader bird would: the first with super penguin
-  and the first organic, in the order they were played, so a replay before the first
-  solve has gone can't take its place. A round's own page sends any earlier waiting
-  solve of that round before its own (`sendRound`).
+  Each round there keeps every solve, in the order they were played (the first 20), as
+  each is a try on the leader bird. A round's own page sends any earlier waiting solve of
+  that round before its own (`sendRound`).
 - Waddles' leaderboards live in this app's database (`env.DB`, `webecke-app-games`):
-  `waddle_progress` (each person's highest level solved) and `waddle_times` (each person's
-  first solve of each round, one with super penguin and one organic: its time, mode,
-  lives left (`lives`, empty for Relaxed), whether a hint was used, when the phone says it was played (`played_at`) and when it
-  arrived (`solved_at`, which breaks ties); rows from before migration `0004` have no
-  `played_at` or `lives`). Rows are keyed by `user.id`, never email, and hold no names:
+  `waddle_progress` (each person's highest level solved) and `waddle_solves` (every solve
+  of each round: its time, mode, super penguin, lives left (`lives`, empty for Relaxed),
+  whether a hint was used, when the phone says it was played (`played_at`, which orders
+  the tries) and when it arrived (`solved_at`, which breaks ties); rows from before
+  migration `0004` have no `played_at` or `lives`). Its `solve_id` is made from when the
+  phone says the solve was played, so one sent twice is kept once. Migration `0018` moved
+  the first solves from `waddle_times` (the table before tries) over and dropped it. Rows are keyed by `user.id`, never email, and hold no names:
   the page looks names up with `usePeople()`. Only signed-in people can read or write
   them. Signing in shares the phone's progress with the account (`/api/waddle/progress`).
   Every solve is queued on the phone and sent at once; one that couldn't go (signed out,

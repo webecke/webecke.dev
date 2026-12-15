@@ -3,15 +3,16 @@
  * Signed-in people only: rows are keyed by user.id, and the page looks names up itself
  * (usePeople), so no names or emails are stored here.
  *
- *   POST /api/waddle/solves           a finished round: records progress, and the first solve of each kind
+ *   POST /api/waddle/solves           a finished round: records progress, and the solve as an attempt
  *   POST /api/waddle/progress         { solved }: merges this phone's progress; returns the account's
  *   GET  /api/waddle/boards/<board>   the top of a board, and where you are on it;
+ *                                     ?attempt=best ranks each person's best attempt, not their first;
  *                                     ?without=super leaves out super penguin runs
  */
 import type { WebeckeUser } from '@webecke/sdk';
 import { LIVES } from '../shared/waddle';
 import { MAX_SECONDS, dailyIsOpen, playedAtFrom } from '../shared/boards';
-import { MAX_LEVEL, countsForTime, parseRound, type Board, type BoardEntry, type SolveResult } from '../shared/waddle-board';
+import { MAX_LEVEL, countsForTime, parseRound, type Attempts, type Board, type BoardEntry, type SolveResult } from '../shared/waddle-board';
 import { rankOf, readBoard, type Ranking } from './boards';
 import type { Env } from './env';
 import { bad, fail, json } from './http';
@@ -37,7 +38,7 @@ export async function handleWaddle(request: Request, env: Env, user: WebeckeUser
     if (body.playedAt !== undefined && !isInt(body.playedAt, 1, Number.MAX_SAFE_INTEGER)) return bad('When was it played?');
 
     const at = now.toISOString();
-    // Supers Penguin counts like a super penguin run: it takes that slot, and organic boards leave it out.
+    // Supers Penguin counts like a super penguin run: organic boards leave it out.
     const supers = body.supersPenguin === true;
     const superPenguin = body.superPenguin === true || supers;
     const key = body.round as string;
@@ -48,31 +49,37 @@ export async function handleWaddle(request: Request, env: Env, user: WebeckeUser
 
     const writes: D1PreparedStatement[] = [];
     if (round.kind === 'level') writes.push(progressUpsert(env, user.id, round.level, at));
-    // Only the first solve of each kind (with super penguin, or organic) is kept, whatever
-    // its mode: a later one changes nothing. A closed day's puzzle can't take one at all.
+    // Every solve is an attempt, whatever its mode. The same solve sent again (its answer
+    // lost on the way back) has the same id and changes nothing. A closed day's puzzle
+    // takes none.
+    const solveId = solveIdFor(body, superPenguin);
     if (!closed) {
       writes.push(
         env.DB.prepare(
-          `insert into waddle_times (user_id, round, super, seconds, solved_at, mode, hinted, played_at, lives, supers) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-           on conflict (user_id, round, super) do nothing`,
-        ).bind(user.id, key, superPenguin ? 1 : 0, body.seconds, at, body.mode, body.hinted ? 1 : 0, playedAt, body.mode === 'lives' ? body.lives : null, supers ? 1 : 0),
+          `insert into waddle_solves (user_id, round, solve_id, super, supers, seconds, mode, hinted, lives, played_at, solved_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           on conflict (user_id, round, solve_id) do nothing`,
+        ).bind(user.id, key, solveId, superPenguin ? 1 : 0, supers ? 1 : 0, body.seconds, body.mode, body.hinted ? 1 : 0, body.mode === 'lives' ? body.lives : null, playedAt, at),
       );
     }
-    const done = writes.length ? await env.DB.batch(writes) : [];
-    const first = !closed && done[done.length - 1]!.meta.changes === 1;
+    if (writes.length) await env.DB.batch(writes);
 
-    let verdict: Pick<SolveResult, 'counted' | 'reason'>;
-    if (closed) verdict = { counted: false, reason: 'closed' };
-    else if (!first) verdict = { counted: false, reason: 'repeat' };
-    else verdict = countsForTime({ mode: body.mode, hinted: body.hinted });
-    const { counted, reason } = verdict;
-
+    const { counted, reason } = closed ? { counted: false, reason: 'closed' as const } : countsForTime({ mode: body.mode, hinted: body.hinted });
     const result: SolveResult = { counted, ...(reason && { reason }), solved: await solvedBy(env, user.id) };
-    const me = await rankOf<TimeRow>(env.DB, times(key, false), user.id);
-    if (me) Object.assign(result, { best: me.value, rank: me.rank });
+    if (!closed) {
+      const mine = await env.DB.prepare(`with ${ATTEMPTS} select attempt from attempts where user_id = ?2 and solve_id = ?3`)
+        .bind(key, user.id, solveId)
+        .first<{ attempt: number }>();
+      if (mine) result.attempt = mine.attempt;
+    }
+    const me = await rankOf<TimeRow>(env.DB, times(key, 'best', false), user.id);
+    if (me) Object.assign(result, { best: me.value, bestAttempt: me.attempt, rank: me.rank });
     if (counted && !superPenguin) {
-      const without = await rankOf<TimeRow>(env.DB, times(key, true), user.id);
+      const without = await rankOf<TimeRow>(env.DB, times(key, 'best', true), user.id);
       if (without) result.rankWithout = without.rank;
+    }
+    if (counted && result.attempt === 1) {
+      const first = await rankOf<TimeRow>(env.DB, times(key, 'first', false), user.id);
+      if (first) result.firstRank = first.rank;
     }
     return json(result);
   }
@@ -90,8 +97,9 @@ export async function handleWaddle(request: Request, env: Env, user: WebeckeUser
     if (name === 'furthest') return json(await readBoard(env.DB, 'furthest', FURTHEST, user.id, entry) satisfies Board);
     if (!parseRound(name)) return fail('There’s no such board.', 404);
     const withoutSuper = searchParams.get('without') === 'super';
-    const read = await readBoard(env.DB, name, times(name, withoutSuper), user.id, entry);
-    return json({ ...read, ...(withoutSuper && { withoutSuper: true }) } satisfies Board);
+    const best = searchParams.get('attempt') === 'best';
+    const read = await readBoard(env.DB, name, times(name, best ? 'best' : 'first', withoutSuper), user.id, entry);
+    return json({ ...read, ...(withoutSuper && { withoutSuper: true }), ...(best && { best: true }) } satisfies Board);
   }
 
   return fail('Not found', 404);
@@ -112,23 +120,47 @@ async function solvedBy(env: Env, userId: string): Promise<number> {
 }
 
 /**
- * Each person's time on a round, as rows of (user_id, seconds, super, solved_at, lives): the
- * faster of their first solve with super penguin and their first organic one, or only
- * the organic one. A first solve that was Relaxed or hinted has no time. Binds ?1 to the
- * round.
+ * The phone's solve, as the server names it: the same solve sent twice gets the same id.
+ * Pages send when it was played (ms), which is all but unique on its own; a page too old
+ * to say gets one from the rest of the report.
  */
-function bests(withoutSuper: boolean): string {
-  return `select user_id, seconds, super, supers, solved_at, lives from (
-            select user_id, seconds, super, supers, solved_at, lives,
-                   row_number() over (partition by user_id order by seconds, solved_at) as n
-            from waddle_times where round = ?1 and mode = 'lives' and hinted = 0${withoutSuper ? ' and super = 0' : ''}
-          ) where n = 1`;
+function solveIdFor(body: Record<string, unknown>, superPenguin: boolean): string {
+  const sup = superPenguin ? 1 : 0;
+  if (body.playedAt !== undefined) return `${body.playedAt}:${body.seconds}:${sup}`;
+  return `none:${body.seconds}:${body.mode}:${body.hinted ? 1 : 0}:${body.mode === 'lives' ? body.lives : ''}:${sup}`;
+}
+
+/** The order of a person's attempts: when the phone says each was played, then when it arrived. FURTHEST spells it out too. */
+const ATTEMPT_ORDER = 'coalesce(played_at, solved_at), solved_at, solve_id';
+
+/** Every solve of the round bound as ?1, each with its attempt number (1 for each person's first). */
+const ATTEMPTS = `attempts as (
+  select user_id, solve_id, seconds, super, supers, lives, mode, hinted, solved_at,
+         row_number() over (partition by user_id order by ${ATTEMPT_ORDER}) as attempt
+  from waddle_solves where round = ?1
+)`;
+
+/**
+ * Each person's time on a round, as rows of (user_id, seconds, super, supers, lives,
+ * solved_at, attempt, first): their first attempt, if it got a time, or their fastest
+ * attempt (the earlier of two the same) with their first attempt's time beside it. Only
+ * 3-lives solves without a hint have a time; `withoutSuper` counts only organic ones.
+ */
+function bests(attempts: Attempts, withoutSuper: boolean): string {
+  const timed = `timed as (select * from attempts where mode = 'lives' and hinted = 0${withoutSuper ? ' and super = 0' : ''})`;
+  if (attempts === 'first') return `${ATTEMPTS}, ${timed}, best as (select *, null as first from timed where attempt = 1)`;
+  return `${ATTEMPTS}, ${timed}, best as (
+    select t.user_id, t.seconds, t.super, t.supers, t.lives, t.solved_at, t.attempt, f.seconds as first
+    from (select *, row_number() over (partition by user_id order by seconds, attempt) as n from timed) t
+    left join timed f on f.user_id = t.user_id and f.attempt = 1
+    where t.n = 1
+  )`;
 }
 
 /** A round's time board: fastest first, a tie to whoever set it first. */
-const times = (round: string, withoutSuper: boolean): Ranking => ({
-  sql: `with best as (${bests(withoutSuper)}), ranked as (
-    select user_id as userId, seconds as value, super, supers, lives,
+const times = (round: string, attempts: Attempts, withoutSuper: boolean): Ranking => ({
+  sql: `with ${bests(attempts, withoutSuper)}, ranked as (
+    select user_id as userId, seconds as value, super, supers, lives, attempt, first,
            row_number() over (order by seconds, solved_at) as rank
     from best
   )`,
@@ -137,23 +169,22 @@ const times = (round: string, withoutSuper: boolean): Ranking => ({
 
 /**
  * Who's beaten the highest level, a tie to whoever got there first, with the lives left
- * on the solve that took each person there: their first solve of it (with super penguin
- * or organic, whichever came first). None for a Relaxed solve, or a level reached before
- * lives were kept.
+ * on the solve that took each person there: their first attempt at it. None for a Relaxed
+ * solve, or a level reached before lives were kept.
  */
 const FURTHEST: Ranking = {
   sql: `with ranked as (
-    select p.user_id as userId, p.solved as value, null as super, 0 as supers,
-           (select t.lives from waddle_times t
+    select p.user_id as userId, p.solved as value, null as super, 0 as supers, null as attempt, null as first,
+           (select t.lives from waddle_solves t
              where t.user_id = p.user_id and t.round = 'level:' || p.solved
-             order by t.solved_at limit 1) as lives,
+             order by coalesce(t.played_at, t.solved_at), t.solved_at, t.solve_id limit 1) as lives,
            row_number() over (order by p.solved desc, p.reached_at) as rank
     from waddle_progress p
   )`,
   args: [],
 };
 
-type TimeRow = { userId: string; value: number; super: number | null; supers: number; lives: number | null; rank: number };
+type TimeRow = { userId: string; value: number; super: number | null; supers: number; lives: number | null; attempt: number | null; first: number | null; rank: number };
 const entry = (r: TimeRow): BoardEntry => ({
   userId: r.userId,
   value: r.value,
@@ -161,4 +192,6 @@ const entry = (r: TimeRow): BoardEntry => ({
   ...(r.super === 1 && { superPenguin: true }),
   ...(r.supers === 1 && { supersPenguin: true }),
   ...(r.lives !== null && { lives: r.lives }),
+  ...(r.attempt !== null && { attempt: r.attempt }),
+  ...(r.first !== null && r.attempt !== 1 && { first: r.first }),
 });

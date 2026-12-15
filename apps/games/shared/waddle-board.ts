@@ -2,15 +2,18 @@
  * Waddles' leaderboards: what the page sends and gets back, and the checks both sides use.
  *
  * Boards: "furthest" (highest level solved), "level:<n>" and "daily:<yyyy-mm-dd>"
- * (fastest times). Only each person's first solve of a round counts on a time board: one
- * with super penguin and one "organic" (without it). That first solve gets a time if it
- * was in 3-lives mode without a hint, however many lives were lost; a Relaxed or hinted
- * first solve uses up that turn, and replays never count. Every solve of a level counts
- * toward "furthest". Times come from the phone's clock.
+ * (fastest times). Every solve of a round is an **attempt**, numbered in the order they
+ * were played, with super penguin or without. A solve gets a time if it was in 3-lives
+ * mode without a hint, however many lives were lost; a Relaxed or hinted one gets none
+ * but still counts as an attempt. A daily puzzle takes attempts only while its day is
+ * open. Every solve of a level counts toward "furthest". Times come from the phone's clock.
  *
- * A time board shows every run (each person's faster of their two) or only organic ones
- * (`?without=super`). On the page these are the "leader birds". What every game's boards
- * share (the day, the clock, how a board comes back) is in shared/boards.ts.
+ * A time board ranks each person's first attempt (`?attempt=first`, the default) or their
+ * best one (`?attempt=best`), and shows every run or only "organic" ones, without super
+ * penguin (`?without=super`). On the organic first-attempt board, someone whose first
+ * attempt used super penguin isn't on it. On the page these are the "leader birds". What
+ * every game's boards share (the day, the clock, how a board comes back) is in
+ * shared/boards.ts.
  */
 
 import { dailyBoardDay, type Leaderboard, type RankedEntry } from './boards';
@@ -45,15 +48,20 @@ export interface SolveReport {
 }
 
 export interface SolveResult {
-  /** Whether the time went on the board. */
+  /** Whether this solve got a time on the boards. */
   counted: boolean;
-  /** Why not, when it didn't. `repeat`: you'd solved this round before, the same way (with super penguin or organic). */
-  reason?: 'relaxed' | 'hinted' | 'closed' | 'repeat';
-  /** Your best time on this round and your place, counting every run, if you're on its board. */
+  /** Why not, when it didn't. */
+  reason?: 'relaxed' | 'hinted' | 'closed';
+  /** Which attempt at this round this was (1 for the first), unless the day was closed. */
+  attempt?: number;
+  /** Your best time on this round, which attempt set it, and your place on the best-attempt board (every run), if you're on it. */
   best?: number;
+  bestAttempt?: number;
   rank?: number;
-  /** For an organic run: your place among organic runs. */
+  /** For a timed organic solve: your place on the organic best-attempt board. */
   rankWithout?: number;
+  /** For a timed first attempt: your place on the first-attempt board (every run). */
+  firstRank?: number;
   /** The highest level you've solved, everywhere. */
   solved: number;
 }
@@ -70,14 +78,23 @@ export interface BoardEntry extends RankedEntry {
    * reached that level. Missing for Relaxed solves and ones from before lives were kept.
    */
   lives?: number;
+  /** On a time board: which attempt set this time (1 for the first). */
+  attempt?: number;
+  /** On the best-attempt board, when the best wasn't the first attempt: the first attempt's time, if it got one that this board would count. */
+  first?: number;
 }
+
+/** Which attempt a time board ranks: each person's first, or their best. */
+export type Attempts = 'first' | 'best';
 
 export interface Board extends Leaderboard<BoardEntry> {
   /** Only runs without super penguin (time boards). */
   withoutSuper?: boolean;
+  /** Ranks each person's best attempt rather than their first (time boards). */
+  best?: boolean;
 }
 
-/** Whether a first solve gets a time on the board, and why not. */
+/** Whether a solve gets a time on the boards, and why not. */
 export function countsForTime(report: Pick<SolveReport, 'mode' | 'hinted'>): { counted: boolean; reason?: 'relaxed' | 'hinted' } {
   if (report.mode !== 'lives') return { counted: false, reason: 'relaxed' };
   if (report.hinted) return { counted: false, reason: 'hinted' };
