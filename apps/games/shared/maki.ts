@@ -3,17 +3,20 @@
  *
  * - **Boxes** hold up to 4 pieces each, in order: the last piece in is the one you can lift
  *   (like rings on a pole). A box holding 4 of one kind closes its lid: it's done.
- * - **Tapping a box** lifts its last piece onto the belt, at the box's own stop.
- * - **The belt** is a ring of cells that moves one cell a tick. A piece riding it drops
- *   into the first box it reaches that has room for it: an empty box (whatever reaches an
- *   empty box first claims it), or one whose last piece is the same kind. It can't drop
- *   back into the box it came from until it has gone all the way round.
- * - Only so many pieces fit on the belt at once (`capacity`): a tap with the belt full does
- *   nothing. If the belt is full and nothing on it can land anywhere, it's a **jam** and
- *   the go is over. Every box closed (or empty) and the belt clear is a win.
+ * - **The belt** carries a few **seats** (`capacity`, 4 to 8), spread evenly round a loop
+ *   and moving one cell a tick, like plates on a sushi bar's belt. Some levels start with
+ *   pieces already riding.
+ * - **Tapping a box** lifts its last piece into the next empty seat that comes past the
+ *   box. A tap needs a free seat for it: with every seat taken or spoken for, it does
+ *   nothing.
+ * - A riding piece drops into the first box it reaches that has room for it: an empty box
+ *   (whatever reaches an empty box first claims it), or one whose last piece is the same
+ *   kind. It can't drop back into the box it came from until it has gone all the way round.
+ * - If every seat is full and nothing on them can land anywhere, it's a **jam** and the go
+ *   is over. Every box closed (or empty) and the belt clear is a win.
  *
- * The belt's shape (`Shape`) is how the page lays it out: to the rules it's a ring of cells,
- * and each box sits at one of them (`trackFor`). Everything runs in ticks, so the same level and the
+ * The belt's shape (`Shape`) is how the page lays it out: to the rules it's a ring of cells
+ * the seats move round, and each box sits at one of them (`trackFor`). Everything runs in ticks, so the same level and the
  * same taps at the same ticks always end the same way: a round is its taps, and replaying
  * them gives the same result and the same time (`ticks × TICK_MS`).
  */
@@ -34,7 +37,7 @@ export interface Piece {
 
 /** A piece on the belt. */
 export interface Riding extends Piece {
-  /** The box it was lifted from. */
+  /** The box it was lifted from (-1 for a piece that started on the belt). */
   from: number;
   /** Cells it has moved since: it may land back in `from` once this reaches the belt's length. */
   travelled: number;
@@ -49,10 +52,12 @@ export interface Box {
 export interface Level {
   /** Each box's pieces at the start, first in first (kinds, 0 to KINDS - 1). */
   boxes: number[][];
-  /** Pieces that fit on the belt at once. */
+  /** Seats on the belt: the most pieces it holds at once. */
   capacity: number;
   /** How the belt is laid out (`oval` if left out). */
   shape?: Shape;
+  /** Pieces already riding at the start (kinds), spread over the seats. */
+  riding?: number[];
 }
 
 export type Status = 'playing' | 'won' | 'jammed';
@@ -60,7 +65,7 @@ export type Status = 'playing' | 'won' | 'jammed';
 export interface State {
   tick: number;
   boxes: Box[];
-  /** The ring's cells: the piece in each, or null. */
+  /** The belt's seats: the piece in each, or null. Where each seat is: `seatCell`. */
   belt: (Riding | null)[];
   /** Taps waiting for their box's stop to be clear, by box. */
   pending: number[];
@@ -105,6 +110,8 @@ export interface Track {
   sides: Dir[];
   /** The belt's straights, in the order it runs, starting at cell 0. */
   legs: Leg[];
+  /** The box at each cell, or -1. */
+  boxAt: number[];
 }
 
 /** Cells in a quarter turn. */
@@ -146,7 +153,9 @@ function loop(shape: Shape, heading: Dir, plan: LegPlan[]): Track {
     cell += cells + TURN;
     h = ((h + 1) % 4) as Dir;
   }
-  return { shape, length: cell, stops, sides, legs };
+  const boxAt = Array.from({ length: cell }, () => -1);
+  stops.forEach((at, i) => (boxAt[at] = i));
+  return { shape, length: cell, stops, sides, legs, boxAt };
 }
 
 const tracks = new Map<string, Track>();
@@ -188,20 +197,26 @@ export function levelTrack(level: Level): Track {
   return trackFor(level.shape ?? 'oval', level.boxes.length);
 }
 
+/** The cell seat `k` of `seats` is at, `tick` ticks in: they start evenly spread and move a cell a tick. */
+export function seatCell(length: number, seats: number, k: number, tick: number): number {
+  return (Math.floor((k * length) / seats) + tick) % length;
+}
+
 // Playing.
 
 export function start(level: Level): State {
   let id = 0;
-  return {
-    tick: 0,
-    boxes: level.boxes.map((kinds) => {
-      const pieces = kinds.map((kind) => ({ id: id++, kind }));
-      return { pieces, closed: isDone(pieces) };
-    }),
-    belt: Array.from({ length: levelTrack(level).length }, () => null),
-    pending: level.boxes.map(() => 0),
-    status: 'playing',
-  };
+  const boxes = level.boxes.map((kinds) => {
+    const pieces = kinds.map((kind) => ({ id: id++, kind }));
+    return { pieces, closed: isDone(pieces) };
+  });
+  const belt: (Riding | null)[] = Array.from({ length: level.capacity }, () => null);
+  // Pieces that start on the belt sit spread out over the seats.
+  const riders = level.riding ?? [];
+  riders.forEach((kind, j) => {
+    belt[Math.floor((j * level.capacity) / riders.length)] = { id: id++, kind, from: -1, travelled: 0 };
+  });
+  return { tick: 0, boxes, belt, pending: level.boxes.map(() => 0), status: 'playing' };
 }
 
 function isDone(pieces: Piece[]): boolean {
@@ -226,7 +241,7 @@ export function cantTap(state: State, level: Level, box: number): 'over' | 'clos
   return null;
 }
 
-/** Tap a box: its last piece goes onto the belt at the next tick its stop is clear. False if nothing happens. */
+/** Tap a box: its last piece goes into the next empty seat that comes past the box. False if nothing happens. */
 export function tap(state: State, level: Level, box: number): boolean {
   if (cantTap(state, level, box)) return false;
   state.pending[box]!++;
@@ -248,41 +263,40 @@ export interface TickNews {
 }
 
 /**
- * One tick: lift the waiting taps' pieces onto the belt, move the belt a cell, and drop
- * every piece that's at a box with room for it. Then see if the round is won or jammed.
+ * One tick: lift the waiting taps' pieces into empty seats at their boxes, move the seats a
+ * cell, and drop every riding piece that's at a box with room for it. Then see if the
+ * round is won or jammed.
  */
 export function step(state: State, level: Level): TickNews {
   const news: TickNews = { lifted: 0, landed: 0, closed: [] };
   if (state.status !== 'playing') return news;
-  const { length, stops } = levelTrack(level);
+  const { length, boxAt } = levelTrack(level);
+  const seats = state.belt.length;
 
-  // Lift: a box with a tap waiting puts its last piece on its stop, if the stop is clear.
-  for (let i = 0; i < state.boxes.length; i++) {
-    const at = stops[i]!;
-    if (state.pending[i]! > 0 && !state.belt[at]) {
+  // Lift: an empty seat at a box with a tap waiting takes the box's last piece.
+  for (let k = 0; k < seats; k++) {
+    const i = boxAt[seatCell(length, seats, k, state.tick)]!;
+    if (i >= 0 && !state.belt[k] && state.pending[i]! > 0) {
       const piece = state.boxes[i]!.pieces.pop()!;
-      state.belt[at] = { ...piece, from: i, travelled: 0 };
+      state.belt[k] = { ...piece, from: i, travelled: 0 };
       state.pending[i]!--;
       news.lifted++;
     }
   }
 
-  // Move every piece one cell along.
-  const moved: (Riding | null)[] = Array.from({ length }, () => null);
-  for (let c = 0; c < length; c++) {
-    const p = state.belt[c];
-    if (p) moved[(c + 1) % length] = { ...p, travelled: p.travelled + 1 };
-  }
-  state.belt = moved;
+  // Move every seat one cell along.
+  state.tick++;
+  state.belt = state.belt.map((p) => p && { ...p, travelled: p.travelled + 1 });
 
   // Land: a piece at a box that has room for it drops in.
-  for (let i = 0; i < state.boxes.length; i++) {
-    const at = stops[i]!;
-    const p = state.belt[at];
-    if (!p || (p.from === i && p.travelled < length) || !fits(state, i, p.kind)) continue;
+  for (let k = 0; k < seats; k++) {
+    const p = state.belt[k];
+    if (!p) continue;
+    const i = boxAt[seatCell(length, seats, k, state.tick)]!;
+    if (i < 0 || (p.from === i && p.travelled < length) || !fits(state, i, p.kind)) continue;
     const box = state.boxes[i]!;
     box.pieces.push({ id: p.id, kind: p.kind });
-    state.belt[at] = null;
+    state.belt[k] = null;
     news.landed++;
     if (isDone(box.pieces)) {
       box.closed = true;
@@ -290,7 +304,6 @@ export function step(state: State, level: Level): TickNews {
     }
   }
 
-  state.tick++;
   state.status = statusOf(state, level);
   return news;
 }
@@ -344,7 +357,7 @@ export function replay(level: Level, taps: readonly Tap[], until = Infinity): St
 
 /** Run the belt with no more taps, until the round ends or a whole lap goes by with nothing landing. */
 function settle(state: State, level: Level): State {
-  const lap = state.belt.length;
+  const lap = levelTrack(level).length;
   let quiet = 0;
   while (state.status === 'playing' && quiet <= lap + 1) {
     const news = step(state, level);
@@ -445,7 +458,8 @@ export function clearable(level: Level, seed: number, tries = 24): boolean {
  * What a level is made of:
  * - `kinds`: how many kinds of sushi (4 of each).
  * - `spare`: boxes beyond one per kind, which leave room to sort in.
- * - `capacity`: pieces that fit on the belt at once.
+ * - `capacity`: seats on the belt.
+ * - `riding`: how many pieces start on the belt.
  * - `spread`: how the pieces start. `full`: the boxes are full, and the spare ones empty.
  *   `spread`: every box has some, and none is full. `mixed`: either way, box by box.
  * - `shape`: how the belt is laid out.
@@ -457,6 +471,7 @@ export interface Recipe {
   spread: 'full' | 'spread' | 'mixed';
   /** How the belt is laid out (`oval` if left out). */
   shape?: Shape;
+  riding?: number;
 }
 
 function shuffle<T>(list: T[], rand: () => number): T[] {
@@ -470,7 +485,8 @@ function shuffle<T>(list: T[], rand: () => number): T[] {
 /** How many pieces each box starts with. */
 function counts(boxes: number, pieces: number, spread: Recipe['spread'], rand: () => number): number[] {
   if (spread === 'full') {
-    const c = Array.from({ length: boxes }, (_, i) => (i < pieces / BOX_SIZE ? BOX_SIZE : 0));
+    // As many full boxes as it takes, the last one maybe not quite full.
+    const c = Array.from({ length: boxes }, (_, i) => Math.max(0, Math.min(BOX_SIZE, pieces - i * BOX_SIZE)));
     return shuffle(c, rand);
   }
   // Start every box with one (or, for `mixed`, most), and hand out the rest at random.
@@ -494,17 +510,22 @@ export function deal(recipe: Recipe, seed: number): Level {
     rand,
   ).slice(0, recipe.kinds);
   const boxCount = recipe.kinds + recipe.spare;
+  const shape = recipe.shape ?? 'oval';
+  // At least two cells between seats, so a short belt doesn't bunch them up.
+  const capacity = Math.min(recipe.capacity, Math.floor(trackFor(shape, boxCount).length / 2));
+  const riders = Math.min(recipe.riding ?? 0, capacity - 1);
   for (;;) {
     const pieces = shuffle(
       kinds.flatMap((k) => Array<number>(BOX_SIZE).fill(k)),
       rand,
     );
-    const sizes = counts(boxCount, pieces.length, recipe.spread, rand);
-    let at = 0;
+    const riding = pieces.slice(0, riders);
+    const sizes = counts(boxCount, pieces.length - riders, recipe.spread, rand);
+    let at = riders;
     const boxes = sizes.map((n) => pieces.slice(at, (at += n)));
     // No box starts done.
     const sorted = boxes.some((b) => b.length === BOX_SIZE && b.every((k) => k === b[0]));
-    if (!sorted) return { boxes, capacity: recipe.capacity, shape: recipe.shape ?? 'oval' };
+    if (!sorted) return { boxes, capacity, shape, ...(riders ? { riding } : {}) };
   }
 }
 

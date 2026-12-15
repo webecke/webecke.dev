@@ -153,7 +153,7 @@ export function MakiPlay({ round }: { round: Round }) {
     : paused
       ? 'Paused.'
       : !started
-        ? 'Tap a box to start: its last piece goes on the belt.'
+        ? 'Tap a box to start: its last piece takes the next empty seat on the belt.'
         : message;
 
   return (
@@ -216,7 +216,7 @@ export function MakiPlay({ round }: { round: Round }) {
 
       <p className="text-muted-foreground max-w-md text-center text-sm">
         Tap a box to send its last piece round the belt. It drops into the first box it reaches with room: an empty one, or one
-        with the same kind on top. {BOX_SIZE} of a kind close a box. Keys 1–9 tap boxes; P pauses.
+        with the same kind on top. {BOX_SIZE} of a kind close a box. Keys 1–9 and 0 tap boxes; P pauses.
       </p>
 
       <Dialog
