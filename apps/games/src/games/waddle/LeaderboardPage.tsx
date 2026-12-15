@@ -188,7 +188,7 @@ function WaddleBoardList({ board, withoutSuper, refresh }: { board: string; with
       show={(row) => ({
         value: furthest ? `Level ${row.value}` : clock(row.value),
         detail: row.lives !== undefined && <Lives left={row.lives} small />,
-        note: row.superPenguin && 'super penguin',
+        note: row.supersPenguin ? 'Supers Penguin' : row.superPenguin && 'super penguin',
       })}
     />
   );

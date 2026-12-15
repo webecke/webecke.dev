@@ -86,9 +86,10 @@ export function WaddlePlay({ round }: { round: Round }) {
   /** When it was solved, by the phone's clock: which of two solves of a round came first. */
   const [playedAt, setPlayedAt] = useState(saved?.playedAt);
   const [askHint, setAskHint] = useState(false);
-  /** Supers Penguin (only for Edmunds): asterisks on the squares where the penguins go, and whether it asks first. */
+  /** Supers Penguin (only for Edmunds): asterisks on the squares where the penguins go. */
   const [stars, setStars] = useState(false);
-  const [askStars, setAskStars] = useState(false);
+  /** Supers Penguin was used in this round at some point: it's a super penguin run, marked as Supers Penguin. */
+  const [supersPenguin, setSupersPenguin] = useState(saved?.supersPenguin === true);
   /** What the leaderboard said about this solve. */
   const [ranking, setRanking] = useState<{ result?: SolveResult; error?: string } | null>(null);
   const posting = useRef(false);
@@ -110,8 +111,8 @@ export function WaddlePlay({ round }: { round: Round }) {
   }, [done, out]);
 
   useEffect(
-    () => saveGame(round.key, { board, seconds, done, mode, lives, hinted, posted, superPenguin, view, ...(playedAt !== undefined && { playedAt }) }),
-    [round.key, board, seconds, done, mode, lives, hinted, posted, superPenguin, view, playedAt],
+    () => saveGame(round.key, { board, seconds, done, mode, lives, hinted, posted, superPenguin, ...(supersPenguin && { supersPenguin }), view, ...(playedAt !== undefined && { playedAt }) }),
+    [round.key, board, seconds, done, mode, lives, hinted, posted, superPenguin, supersPenguin, view, playedAt],
   );
 
   // Tell the leaderboard about a solve: right away if signed in, or once you sign in.
@@ -120,7 +121,7 @@ export function WaddlePlay({ round }: { round: Round }) {
   useEffect(() => {
     if (!user || !done || posted || posting.current) return;
     posting.current = true;
-    sendRound(round.key, { seconds, mode, lives, hinted, superPenguin, playedAt })
+    sendRound(round.key, { seconds, mode, lives, hinted, superPenguin, supersPenguin, playedAt })
       .then((result) => {
         setRanking({ result });
         setPosted(true);
@@ -159,7 +160,7 @@ export function WaddlePlay({ round }: { round: Round }) {
     setMessage(null);
     setBest(recordSolve(round.key, seconds, round.level).best[round.key]);
     // Queued on the phone first, so it reaches the leaderboard even if sending now fails.
-    queueSolve(round.key, { seconds, mode, lives, hinted, superPenguin, playedAt: at });
+    queueSolve(round.key, { seconds, mode, lives, hinted, superPenguin, supersPenguin, playedAt: at });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [board]);
 
@@ -248,6 +249,7 @@ export function WaddlePlay({ round }: { round: Round }) {
     setMessage(null);
     setHinted(false);
     setStars(false);
+    setSupersPenguin(false);
     setPosted(false);
     setPlayedAt(undefined);
     setRanking(null);
@@ -271,13 +273,17 @@ export function WaddlePlay({ round }: { round: Round }) {
   const edmund = goesByEdmund(user?.name);
   const starCells = useMemo(() => (edmund && stars && !done ? answerCells(puzzle) : undefined), [edmund, stars, done, puzzle]);
 
-  /** Shows or hides the asterisks. Like a hint, showing them takes a 3-lives round off the leader bird, so the first time asks. */
+  /**
+   * Shows or hides the asterisks. Like super penguin, a round they were shown in at any
+   * point still gets a time on the leader bird, as a super penguin run marked Supers Penguin.
+   */
   function toggleStars() {
     if (stars) return setStars(false);
-    if (hintCosts && !askStars) return setAskStars(true);
-    setAskStars(false);
-    setHinted(true);
     setStars(true);
+    if (!done) {
+      setSupersPenguin(true);
+      setSuperPenguin(true);
+    }
   }
 
   const next = round.level !== undefined ? levelRound(round.level + 1) : null;
@@ -299,7 +305,7 @@ export function WaddlePlay({ round }: { round: Round }) {
           <p className="text-muted-foreground text-sm">
             {round.size}×{round.size}
             {!withLives && ' · relaxed'}
-            {superPenguin && ' · super penguin'}
+            {supersPenguin ? ' · Supers Penguin' : superPenguin && ' · super penguin'}
             {withLives && hinted && ' · hint used'}
             {best !== undefined && ` · best ${clock(best)}`}
           </p>
@@ -386,23 +392,6 @@ export function WaddlePlay({ round }: { round: Round }) {
         <p>This solve won’t get a time on the leader bird, and only your first solve of a level counts there, so a replay won’t either. It still opens the next level.</p>
       </Dialog>
 
-      <Dialog
-        open={askStars}
-        onClose={() => setAskStars(false)}
-        title="Use Supers Penguin?"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setAskStars(false)}>
-              Keep going
-            </Button>
-            <Button onClick={toggleStars}>
-              <Asterisk /> Show them
-            </Button>
-          </>
-        }
-      >
-        <p>An asterisk goes on every square where a penguin belongs. It counts as a hint: this solve won’t get a time on the leader bird. It still opens the next level.</p>
-      </Dialog>
 
       <Dialog
         open={won}
