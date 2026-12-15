@@ -10,7 +10,10 @@ export function Header({ vroom, onHome }: { vroom: Vroom; onHome: () => void }) 
   const [confirm, setConfirm] = useState(false);
   const signOut = () => (waiting.length ? setConfirm(true) : vroom.logout());
   return (
-    <header className="bg-header text-header-foreground border-header-line border-b-[3px] pt-[env(safe-area-inset-top)]">
+    // Sticky, full width and opaque: on an iPhone home-screen app, iOS paints the status bar
+    // in the header's color only when the bar at the top is fixed or sticky, and blurs the
+    // top of the page otherwise.
+    <header className="bg-header text-header-foreground border-header-line sticky top-0 z-30 border-b-[3px] pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex h-14 max-w-2xl items-center gap-2 px-4 sm:px-6">
         <a
           href="/"
