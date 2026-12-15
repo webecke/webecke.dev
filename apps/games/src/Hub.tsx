@@ -33,7 +33,7 @@ export function Hub() {
         </nav>
       </div>
       {sections.map(({ type, games }) => (
-        <section key={type} id={type} aria-labelledby={`${type}-heading`} className="flex scroll-mt-4 flex-col gap-3">
+        <section key={type} id={type} aria-labelledby={`${type}-heading`} className="flex scroll-mt-[calc(env(safe-area-inset-top)+4.75rem)] flex-col gap-3">
           <div className="flex flex-col gap-0.5 px-1 pt-2">
             <h2 id={`${type}-heading`} className="text-xl font-bold">
               {GAME_TYPE_INFO[type].name}

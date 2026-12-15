@@ -28,7 +28,6 @@
  */
 import { ButtonLink, Container } from '@webecke/ui';
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
-import appJson from '../app.json';
 import { Header } from './components/Header';
 import { themeFor } from './games';
 import { BirdleHome } from './games/birdle/BirdleHome';
@@ -103,7 +102,7 @@ export function App() {
       {/* The games list, Tack's and Mafia's pages use a desktop's room, so the header lines up with them. */}
       {!tv && (
         <Header
-          appName={appJson.name}
+          appName="Webecke Games"
           wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path)}
         />
       )}

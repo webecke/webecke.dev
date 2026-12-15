@@ -766,7 +766,7 @@ function Debrief({
       </div>
 
       <aside className="order-first lg:order-none">
-        <div className="bg-card shadow-card flex flex-col gap-4 rounded-2xl border p-5 lg:sticky lg:top-4">
+        <div className="bg-card shadow-card flex flex-col gap-4 rounded-2xl border p-5 lg:sticky lg:top-20">
           <div className="flex items-center gap-4">
             <span className="font-heading text-6xl leading-none font-bold">{pct(score)}</span>
             <div>
