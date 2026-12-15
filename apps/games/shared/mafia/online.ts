@@ -219,12 +219,7 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
   }
 }
 
-/** Join codes: four letters with no vowels (so no words) and nothing easily mixed up. */
-export const CODE_ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ';
-export const CODE_LENGTH = 4;
-export const isCode = (v: string) => v.length === CODE_LENGTH && [...v].every((c) => CODE_ALPHABET.includes(c));
-/** Tidies what someone typed: capitals, no spaces. */
-export const normalizeCode = (v: string) => v.toUpperCase().replace(/[^A-Z]/g, '');
+export { CODE_ALPHABET, CODE_LENGTH, isCode, normalizeCode } from '../venue';
 
 /** A code's game may start over as a new one after this long without a change. */
 export const CODE_REUSE_MS = 2 * 24 * 60 * 60 * 1000;

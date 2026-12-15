@@ -8,7 +8,7 @@ import { BOT_LEVELS, type BotLevel } from './rules';
 import { isTableGame, type TableGameId } from './games';
 import type { Phase } from './room';
 
-export { CODE_ALPHABET, CODE_LENGTH, isCode, normalizeCode } from '../mafia/online';
+export { CODE_ALPHABET, CODE_LENGTH, isCode, normalizeCode } from '../venue';
 
 export type ClientMessage =
   | { t: 'join' }

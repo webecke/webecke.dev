@@ -13,20 +13,12 @@
  * every change, so only real tables get a WebSocket.
  */
 import type { WebeckeUser } from '@webecke/sdk';
-import { CODE_ALPHABET, CODE_LENGTH, CODE_REUSE_MS, MAX_HOSTED, isCode, type TableRecord, type TableSummary, type YourTable } from '../../shared/table/online';
+import { CODE_REUSE_MS, MAX_HOSTED, isCode, type TableRecord, type TableSummary, type YourTable } from '../../shared/table/online';
 import type { TableGameId } from '../../shared/table/games';
-import type { Person, Phase } from '../../shared/table/room';
+import type { Phase } from '../../shared/table/room';
 import type { Env } from '../env';
 import { fail, json } from '../http';
-import { PLAYER_HEADER } from './object';
-
-const firstName = (user: WebeckeUser) => user.name.trim().split(/\s+/)[0]?.slice(0, 40) || 'Player';
-const personFor = (user: WebeckeUser): Person => ({ id: user.id, name: firstName(user), picture: user.picture });
-
-function newCode(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
-  return [...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
-}
+import { connect, openVenue, personFor } from '../venue/api';
 
 export async function handleTable(game: TableGameId, request: Request, env: Env, user: WebeckeUser | null): Promise<Response> {
   const { pathname } = new URL(request.url);
@@ -45,11 +37,7 @@ export async function handleTable(game: TableGameId, request: Request, env: Env,
       : null;
     if (!row) return fail('There’s no table with that code.', 404);
     if (!table[2]) return json({ code: row.code, game: row.game, phase: row.phase, players: row.players } satisfies TableSummary);
-    if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return fail('Connect with a WebSocket.', 426);
-    const headers = new Headers({ upgrade: 'websocket' });
-    if (user) headers.set(PLAYER_HEADER, JSON.stringify(personFor(user)));
-    // A fresh request, so nothing the browser sent but the upgrade reaches the table.
-    return env.TABLES.get(env.TABLES.idFromName(code)).fetch('https://table/socket', { headers });
+    return connect(request, env.TABLES.get(env.TABLES.idFromName(code)), user && personFor(user));
   }
 
   if (path === '/tables' && method === 'POST') {
@@ -60,13 +48,13 @@ export async function handleTable(game: TableGameId, request: Request, env: Env,
     )
       .bind(user.id, game, since)
       .first<{ n: number }>();
-    if ((open?.n ?? 0) >= MAX_HOSTED) return fail(`You have ${MAX_HOSTED} tables open already. Finish or close one first.`, 429);
-    for (let tries = 0; tries < 8; tries++) {
-      const code = newCode();
-      const created = await env.TABLES.get(env.TABLES.idFromName(code)).create({ code, game, host: personFor(user), reuseAfterMs: CODE_REUSE_MS });
-      if (created) return json({ code }, 201);
-    }
-    return fail('Couldn’t open a table. Try again.', 500);
+    return openVenue({
+      hosting: open?.n ?? 0,
+      max: MAX_HOSTED,
+      tooMany: `You have ${MAX_HOSTED} tables open already. Finish or close one first.`,
+      failed: 'Couldn’t open a table. Try again.',
+      create: (code) => env.TABLES.get(env.TABLES.idFromName(code)).create({ code, game, host: personFor(user), reuseAfterMs: CODE_REUSE_MS }),
+    });
   }
 
   if (path === '/mine' && method === 'GET') {
