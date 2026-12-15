@@ -15,7 +15,7 @@
  * alarm tries again a minute later.
  */
 import { CODE_REUSE_MS, parseClientMessage, type ServerMessage } from '../../shared/undertow/online';
-import { apply, createRoom, positions, tick, view, type Ctx, type RoomData, type Seat } from '../../shared/undertow/room';
+import { apply, createGame, positions, tick, view, type Ctx, type GameData, type Seat } from '../../shared/undertow/game';
 
 /** A connected page: who it is (null for someone not signed in) and how to reach it. */
 export interface Socket {
@@ -24,8 +24,8 @@ export interface Socket {
 }
 
 export interface HostDeps {
-  load(): RoomData | null;
-  save(data: RoomData): void;
+  load(): GameData | null;
+  save(data: GameData): void;
   /** Every open socket. The same socket is the same object each time. */
   sockets(): Socket[];
   db: D1Database;
@@ -42,16 +42,16 @@ export const TICK_MS = 100;
 
 export class UndertowHost {
   /** The game, once loaded (undefined until then). */
-  private d: RoomData | null | undefined;
+  private d: GameData | null | undefined;
   private stopClock: (() => void) | null = null;
-  /** What each page was last sent of where people are, so a still room sends nothing. */
+  /** What each page was last sent of where people are, so a still game sends nothing. */
   private lastPos = new WeakMap<Socket, string>();
   /** The code's row as last written: phase and players. */
   private reported = '';
 
   constructor(private readonly deps: HostDeps) {}
 
-  private room(): RoomData | null {
+  private game(): GameData | null {
     if (this.d === undefined) this.d = this.deps.load();
     return this.d;
   }
@@ -62,10 +62,10 @@ export class UndertowHost {
 
   /** Starts a game under this code. False if the object holds a game that's still in use. */
   async create(input: { code: string; host: Seat }): Promise<boolean> {
-    const old = this.room();
+    const old = this.game();
     if (old && this.deps.now() - Date.parse(old.updatedAt) < CODE_REUSE_MS) return false;
     this.stop();
-    this.d = createRoom({ ...input, ctx: this.ctx() });
+    this.d = createGame({ ...input, ctx: this.ctx() });
     this.deps.save(this.d);
     await this.report();
     return true;
@@ -73,7 +73,7 @@ export class UndertowHost {
 
   /** A page connected: send it the game, or say there isn't one. */
   welcome(socket: Socket): void {
-    const d = this.room();
+    const d = this.game();
     if (!d) return send(socket, { t: 'gone' });
     this.broadcast(d);
     this.clock(d);
@@ -81,12 +81,12 @@ export class UndertowHost {
 
   /** A page went away: the others' "online" dots changed. */
   left(): void {
-    const d = this.room();
+    const d = this.game();
     if (d) this.broadcast(d);
   }
 
   async message(socket: Socket, raw: string | ArrayBuffer): Promise<void> {
-    const d = this.room();
+    const d = this.game();
     if (!d) return send(socket, { t: 'gone' });
     const msg = parseClientMessage(typeof raw === 'string' ? raw : null);
     if (!msg) return send(socket, { t: 'error', message: 'That message didn’t make sense.' });
@@ -103,7 +103,7 @@ export class UndertowHost {
 
   /** The clock, ten times a second while a game is on. */
   async tick(): Promise<void> {
-    const d = this.room();
+    const d = this.game();
     const sockets = this.deps.sockets();
     if (!d || sockets.length === 0 || !running(d)) return this.stop();
     const out = tick(d, this.ctx());
@@ -122,11 +122,11 @@ export class UndertowHost {
 
   /** The alarm: the database needs another try. */
   async alarm(): Promise<void> {
-    const d = this.room();
+    const d = this.game();
     if (d && d.retryAt !== null && this.deps.now() >= d.retryAt) await this.report();
   }
 
-  private clock(d: RoomData) {
+  private clock(d: GameData) {
     if (running(d) && !this.stopClock) this.stopClock = this.deps.every(TICK_MS, () => void this.tick());
   }
 
@@ -135,7 +135,7 @@ export class UndertowHost {
     this.stopClock = null;
   }
 
-  private async commit(d: RoomData): Promise<void> {
+  private async commit(d: GameData): Promise<void> {
     this.deps.save(d);
     this.broadcast(d);
     if (d.unreported.length || this.reported !== `${d.phase}:${d.players.length}`) await this.report();
@@ -146,7 +146,7 @@ export class UndertowHost {
    * never overwrites a newer one, and a record is written once.
    */
   async report(): Promise<void> {
-    const d = this.room();
+    const d = this.game();
     if (!d) return;
     const db = this.deps.db;
     const rows = [...d.unreported];
@@ -195,18 +195,18 @@ export class UndertowHost {
   }
 
   /** People connected who aren't playing. */
-  private watching(d: RoomData, sockets: Socket[]): number {
+  private watching(d: GameData, sockets: Socket[]): number {
     const seated = new Set(d.players.filter((p) => !p.left).map((p) => p.id));
     return sockets.filter((s) => !s.user || !seated.has(s.user.id)).length;
   }
 
-  private sendTo(socket: Socket, d: RoomData): void {
+  private sendTo(socket: Socket, d: GameData): void {
     const sockets = this.deps.sockets();
     send(socket, { t: 'state', game: view(d, socket.user?.id ?? null, this.deps.now(), this.online(sockets), this.watching(d, sockets)) });
   }
 
   /** Sends everyone the game as they may see it. */
-  private broadcast(d: RoomData): void {
+  private broadcast(d: GameData): void {
     const sockets = this.deps.sockets();
     const online = this.online(sockets);
     const watching = this.watching(d, sockets);
@@ -215,7 +215,7 @@ export class UndertowHost {
   }
 }
 
-const running = (d: RoomData) => d.phase === 'reveal' || d.phase === 'play' || d.phase === 'meeting';
+const running = (d: GameData) => d.phase === 'reveal' || d.phase === 'play' || d.phase === 'meeting';
 
 function send(socket: Socket, message: ServerMessage): void {
   raw(socket, JSON.stringify(message));

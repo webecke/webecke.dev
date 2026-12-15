@@ -14,15 +14,15 @@
 import { FIXES, ROOMS, STATIONS, findPath, reaches, roomAt, slide, SPEED, GHOST_SPEED, spotById, hits, type FixId } from './map';
 import type { ClientMessage, Role } from './online';
 import { DEFAULT_SETTINGS } from './online';
-import { KILL_RANGE, REPORT_RANGE, VISION, apply, createRoom, fixNeeded, type Ctx, type Player, type RoomData } from './room';
+import { KILL_RANGE, REPORT_RANGE, VISION, apply, createGame, fixNeeded, type Ctx, type Player, type GameData } from './game';
 
 export const PRACTICE_YOU = 'you';
 export const PRACTICE_SIZE = 8;
 const BOT_NAMES = ['Pearl', 'Finn', 'Skipper', 'Juno', 'Otto', 'Wren', 'Moss'];
 
 /** A practice game in its lobby, ready to start, with you as `role` (or either). */
-export function newPractice(role: Role | 'any', ctx: Ctx): RoomData {
-  const d = createRoom({ code: 'PRAC', host: { id: PRACTICE_YOU, name: 'You', picture: null }, ctx });
+export function newPractice(role: Role | 'any', ctx: Ctx): GameData {
+  const d = createGame({ code: 'PRAC', host: { id: PRACTICE_YOU, name: 'You', picture: null }, ctx });
   BOT_NAMES.forEach((name, i) => apply(d, `bot${i}`, { t: 'join' }, ctx, { id: `bot${i}`, name, picture: null }));
   const as: Role = role === 'any' ? (ctx.rand() < 0.3 ? 'mimic' : 'diver') : role;
   // As a Mimic you get a computer partner, quicker ambushes, and divers with more to do.
@@ -75,7 +75,7 @@ export class PracticeBots {
   }
 
   /** Runs every computer player for `dt` seconds. */
-  step(d: RoomData, now: number, dt: number): void {
+  step(d: GameData, now: number, dt: number): void {
     const ctx: Ctx = { now, rand: this.rand };
     const bots = d.players.filter((p) => p.id !== PRACTICE_YOU && !p.left);
     this.noticeAmbushes(d, bots);
@@ -89,7 +89,7 @@ export class PracticeBots {
   }
 
   /** Whoever saw an ambush happen remembers who did it. */
-  private noticeAmbushes(d: RoomData, bots: Player[]) {
+  private noticeAmbushes(d: GameData, bots: Player[]) {
     if (d.story.length < this.storyLen) this.storyLen = 0;
     for (const line of d.story.slice(this.storyLen)) {
       if (line.k !== 'taken') continue;
@@ -103,11 +103,11 @@ export class PracticeBots {
     this.storyLen = d.story.length;
   }
 
-  private send(d: RoomData, p: Player, m: ClientMessage, ctx: Ctx) {
+  private send(d: GameData, p: Player, m: ClientMessage, ctx: Ctx) {
     return apply(d, p.id, m, ctx);
   }
 
-  private play(d: RoomData, p: Player, ctx: Ctx, dt: number) {
+  private play(d: GameData, p: Player, ctx: Ctx, dt: number) {
     const b = this.brain(p);
     const now = ctx.now;
     if (p.pipe) return void this.send(d, p, { t: 'pipe', to: null }, ctx);
@@ -158,7 +158,7 @@ export class PracticeBots {
     this.walk(d, p, b, ctx, dt);
   }
 
-  private nearestTo(d: RoomData, spot: { x: number; y: number }) {
+  private nearestTo(d: GameData, spot: { x: number; y: number }) {
     let best: Player | undefined;
     let bestD = Infinity;
     for (const q of d.players) {
@@ -169,7 +169,7 @@ export class PracticeBots {
     return best;
   }
 
-  private mimicThinks(d: RoomData, p: Player, b: Brain, ctx: Ctx) {
+  private mimicThinks(d: GameData, p: Player, b: Brain, ctx: Ctx) {
     const now = ctx.now;
     if (now >= p.killAt) {
       const others = d.players.filter((q) => q.alive && !q.left && q !== p && !q.pipe);
@@ -190,7 +190,7 @@ export class PracticeBots {
     }
   }
 
-  private pickGoal(d: RoomData, p: Player, b: Brain, now: number) {
+  private pickGoal(d: GameData, p: Player, b: Brain, now: number) {
     if (p.role === 'mimic' && p.alive) {
       // Follow a lone diver about, or pretend to work.
       if (now >= p.killAt - 3000 && this.rand() < 0.6) {
@@ -229,7 +229,7 @@ export class PracticeBots {
     b.path = p.alive ? findPath(p, to) : [{ x: to.x, y: to.y }];
   }
 
-  private walk(d: RoomData, p: Player, b: Brain, ctx: Ctx, dt: number) {
+  private walk(d: GameData, p: Player, b: Brain, ctx: Ctx, dt: number) {
     const g = b.goal;
     if (!g) return;
     const spot = g.kind === 'task' || g.kind === 'fix' ? spotById(g.id) : undefined;
@@ -273,7 +273,7 @@ export class PracticeBots {
     this.send(d, p, { t: 'm', x, y }, ctx);
   }
 
-  private startMeeting(d: RoomData, bots: Player[], now: number) {
+  private startMeeting(d: GameData, bots: Player[], now: number) {
     const mt = d.meeting!;
     const talk = d.settings.talk * 1000;
     for (const p of bots) {
@@ -286,7 +286,7 @@ export class PracticeBots {
     }
   }
 
-  private meet(d: RoomData, p: Player, ctx: Ctx) {
+  private meet(d: GameData, p: Player, ctx: Ctx) {
     const mt = d.meeting;
     if (!mt) return;
     const b = this.brain(p);
@@ -310,12 +310,12 @@ export class PracticeBots {
   }
 
   /** Someone else still down here (`divers`: not a fellow Mimic). */
-  private randomOther(d: RoomData, p: Player, divers = false) {
+  private randomOther(d: GameData, p: Player, divers = false) {
     const others = d.players.filter((q) => q.alive && !q.left && q !== p && !(divers && q.role === 'mimic'));
     return others[Math.floor(this.rand() * others.length)];
   }
 
-  private pickVote(d: RoomData, p: Player, b: Brain): string {
+  private pickVote(d: GameData, p: Player, b: Brain): string {
     const alive = (key: string) => d.players.some((q) => q.key === key && q.alive && !q.left);
     if (p.role === 'diver' && b.saw && alive(b.saw)) return b.saw;
     // Someone named in the chat (an accusation), most-named first.

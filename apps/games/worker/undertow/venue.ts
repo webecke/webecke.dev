@@ -4,13 +4,13 @@
  * keeps its code.
  */
 import { CODE_REUSE_MS } from '../../shared/undertow/online';
-import type { RoomData, Seat } from '../../shared/undertow/room';
+import type { GameData, Seat } from '../../shared/undertow/game';
 import { acceptPerson, personSocket, type Kind, type PersonSocket, type VenueTools } from '../venue/wire';
 import { UndertowHost } from './host';
 
 export function undertowKind(tools: VenueTools): Kind<PersonSocket> {
   const host = new UndertowHost({
-    load: () => tools.load<RoomData>(),
+    load: () => tools.load<GameData>(),
     save: (d) => tools.save(d),
     sockets: () => tools.sockets<PersonSocket>(),
     db: tools.db,
@@ -22,7 +22,7 @@ export function undertowKind(tools: VenueTools): Kind<PersonSocket> {
   return {
     create: (input) => host.create(input as { code: string; host: Seat }),
     holdsUntil: () => {
-      const d = tools.load<RoomData>();
+      const d = tools.load<GameData>();
       return d ? Date.parse(d.updatedAt) + CODE_REUSE_MS : null;
     },
     accept: acceptPerson,

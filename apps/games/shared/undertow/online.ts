@@ -179,7 +179,7 @@ export interface StoryLine {
 export interface GameView {
   code: string;
   phase: Phase;
-  /** Games played in this room, counting this one. */
+  /** Games played with this code, counting this one. */
   round: number;
   /** The person looking is the host. */
   host: boolean;

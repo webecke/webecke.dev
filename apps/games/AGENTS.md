@@ -24,7 +24,7 @@ leaderboards uses the same board code (`shared/boards.ts`, `worker/boards.ts`,
 `src/components/Leaderboard.tsx`).
 
 **One join code means one game, across the whole site.** Tables, Mafia, Undertow and Goat
-Royale rooms all draw from the same 4-letter codes, and a new one is never a code any of
+Royale's party mode all draw from the same 4-letter codes, and a new one is never a code any of
 them is using (`worker/venue/codes.ts` looks in all their lists). So any join box takes
 any code: the front page's (the gold "Got a code?" ticket) and each game's ask
 `/api/codes/<CODE>` which game has it, say "Mafia. Taking you there…", and go to
@@ -197,7 +197,7 @@ chat.
 - **Practice** (`/mafia/practice`) lets anyone try a role without signing in: pick one
   (or "Surprise me") and play a whole game as it at `/mafia/practice/<role>`, against 8
   computer players, on this phone. It's the real game: the same rules
-  (`shared/mafia/room.ts`) run in the page instead of the Durable Object, and the same
+  (`shared/mafia/game.ts`) run in the page instead of the Durable Object, and the same
   screens show it. The computer players (`shared/mafia/practice.ts`) act at random within
   the rules: the Mafia agrees on one victim and whispers it, a Detective votes for a
   killer they found, and votes pile up. Practice games have no timers, aren't saved, and
@@ -216,7 +216,7 @@ talking and voting time, bells each, and whether the one voted up is said to be 
   walls) and sends you back if not (`warp`). Ghosts drift through walls.
 - **Your lamp.** You only see what's near you and not behind a wall
   (`lightPolygon` and `canSee` in `shared/undertow/map.ts`). The server sends each page
-  only the people inside its lamp (`positions` in `room.ts`), so the page can't cheat by
+  only the people inside its lamp (`positions` in `game.ts`), so the page can't cheat by
   looking. Mimics see further; cut lights shrink the divers' lamps.
 - **Jobs** are little games at stations around the station (`Minigames.tsx`): sonar,
   pressure, cables, barnacles, breakers, keypad and valve. A job only counts if it was
@@ -242,7 +242,7 @@ talking and voting time, bells each, and whether the one voted up is said to be 
 kind of code as Mafia's), against computer players, or with friends passing one phone.
 A game brings only its rules (`TableRules` in `shared/table/rules.ts`: deal, move, what
 each seat may see, who moves now, how it ended, a clock, a computer player) and lists
-them in `shared/table/games.ts`; the table (`shared/table/room.ts`) does the rest: the
+them in `shared/table/games.ts`; the table (`shared/table/table.ts`) does the rest: the
 lobby, seats (people or computer players at easy, medium or hard), the host's settings,
 computer players moving the moment it's their turn, giving up (a 2-seat game goes to the
 other seat; in a bigger one a computer player takes over and the person finishes last),
@@ -364,25 +364,25 @@ for a moment and clear-headed. The island crumbles from 40 seconds in, and a gol
 clover makes a goat big and heavy for 6 seconds. Last goat standing wins; at 2½ minutes,
 most lives, then knock-outs. Two ways to play:
 
-- **A big screen and phones.** Someone signed in opens a room on a TV or laptop
+- **Party mode: a big screen and phones.** Someone signed in starts it on a TV or laptop
   (`/royale/<CODE>/tv`, no header): it shows the code, who's joined, and computer goats
   (off, easy, medium or hard) for empty spots. Up to 4 phones join with the code
   (`/royale/<CODE>`, no sign-in needed; no header, the whole phone is the controller: a
   stick that starts under your thumb, and a BUTT button). The TV runs the brawl itself and
-  draws it; each phone's stick and button go through the room straight to the TV, and the
-  TV tells the room what the phones show (their goat's lives and %, the end). Anyone can
+  draws it; each phone's stick and button go through the venue straight to the TV, and the
+  TV tells the venue what the phones show (their goat's lives and %, the end). Anyone can
   press Start or Again on a phone. A phone that joins mid-brawl takes over a computer goat.
-  The room is a **Durable Object** (a `GameVenue`, named by its code; `worker/royale/`): it
+  The game is a **Durable Object** (a `GameVenue`, named by its code; `worker/royale/`): it
   keeps who's in which slot (a phone keeps its slot by a made-up id it keeps on the phone,
   `games:royale:v1:pad`) and what the TV last showed, never the controls. Only the person
-  who opened a room can be its TV. A room lasts a day.
+  who started it can be its TV. A game lasts a day.
 - **Here** (`/royale/play/<1-3>/<level>`): you against 1 to 3 computer goats, with touch
   controls on a phone, WASD or the arrows and Space on a keyboard, or a game controller;
   another controller that presses a button takes over a computer goat.
 
 The rules and the computer goats (they get between a goat and the middle, then ram it
 toward the edge; harder ones wind up just enough and dodge) are `shared/royale.ts`; what
-the room, the TV and phones send each other is `shared/royale-online.ts`. The pages are
+the venue, the TV and phones send each other is `shared/royale-online.ts`. The pages are
 `src/games/royale/`: `RoyalePages.tsx`, `useBrawl.ts` (runs a brawl at 120 steps a second
 and draws it), `draw.ts` (the canvas) and `controls.tsx` (the touch pad, keyboard and
 controllers). Nothing is recorded.
@@ -449,11 +449,11 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
 | `worker/index.ts` | The Worker: `/api/<game>/*` to that game's API (`worker/games.ts`), the page for the rest, with security headers. It also exports the two Durable Object classes: Tack's (`TackGame`) and `GameVenue` |
 | `worker/games.ts` | Every game's API by id (`GAME_APIS`; it has to have every game), and `routeApi`, which sends each request to its game (or `/api/codes/` to `worker/venue/codes.ts`) or answers 404 |
-| `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, forfeits included, and records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `room.ts` (one game's rules: join, move, resign, rematch, cancel) |
-| `worker/venue/` | The **venue**: one Durable Object per join code (`GameVenue`), holding one game of any kind: a table, Mafia, Undertow or a Goat Royale room. `object.ts` (`GameVenue`: storage, sockets and alarm, handed to whichever kind holds the code), `core.ts` (`VenueCore`: which kind holds the code, and opening a new kind there only once the old game has let the code go), `wire.ts` (what a kind plugs in: `Kind`, the tools it gets, the headers the Worker sets), `host.ts` (`VenueHost`: saving, sending each person their own view, the alarm, writing the game's rows and records with retries; tables and Mafia bring their `VenueRules`), `api.ts` (first names, new codes, `openVenue` with the host limit, `venueFor`, `connect` for a WebSocket, which names the kind it expects), `codes.ts` (one set of codes for every game: whether any game is using a code, which game has it, and `GET /api/codes/<code>`) |
+| `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, forfeits included, and records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `game.ts` (one game's rules: join, move, resign, rematch, cancel) |
+| `worker/venue/` | The **venue**: one Durable Object per join code (`GameVenue`), holding one game of any kind: a table, Mafia, Undertow or Goat Royale's party mode. `object.ts` (`GameVenue`: storage, sockets and alarm, handed to whichever kind holds the code), `core.ts` (`VenueCore`: which kind holds the code, and opening a new kind there only once the old game has let the code go), `wire.ts` (what a kind plugs in: `Kind`, the tools it gets, the headers the Worker sets), `host.ts` (`VenueHost`: saving, sending each person their own view, the alarm, writing the game's rows and records with retries; tables and Mafia bring their `VenueRules`), `api.ts` (first names, new codes, `openVenue` with the host limit, `venueFor`, `connect` for a WebSocket, which names the kind it expects), `codes.ts` (one set of codes for every game: whether any game is using a code, which game has it, and `GET /api/codes/<code>`) |
 | `worker/mafia/` | Mafia online, in a venue: `api.ts` (start a game, check a code, a game's WebSocket (`?tv=1` connects as a watcher), your record), `venue.ts` (how it plugs into the venue), `host.ts` (Mafia's `VenueRules`: its rules and its rows, `mafia_games` and `mafia_records`) |
 | `worker/table/` | Every table game online, in a venue: `api.ts` (open a table, look up a code, its WebSocket, your tables, your record), `venue.ts` (how it plugs into the venue), `host.ts` (the table's `VenueRules`: its rules and its rows, `table_games`, `table_seats` and `table_records`) |
-| `worker/royale/` | Goat Royale's rooms: `api.ts` (open a room, check a code, a room's WebSocket as the TV or a phone), `venue.ts` (how it plugs into the venue), `host.ts` (slots, passing controls to the TV and what it shows to the phones) |
+| `worker/royale/` | Goat Royale's party mode: `api.ts` (start a game, check a code, a game's WebSocket as the TV or a phone), `venue.ts` (how it plugs into the venue), `host.ts` (slots, passing controls to the TV and what it shows to the phones) |
 | `worker/boards.ts` | Reading any game's leaderboard: each game ranks with its own query (`Ranking`), and `readBoard` and `rankOf` run it for the top and for one person |
 | `worker/http.ts` | The JSON answers every API sends (`json`, `fail`, `bad`) |
 | `worker/arcade.ts` | The arcade games' leaderboard API, one handler for all of them, each at its own address: `POST /api/<game>/scores` and `GET /api/<game>/boards/<daily:day or best>`. |
@@ -465,10 +465,10 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/birdle-words.ts` | Birdle's words: `ANSWERS` in daily order, and every word it accepts as a guess |
 | `shared/tack/` | Tack's rules for both games (`rules.ts`), the computer player (`ai.ts`), and what the page and the Worker send each other online (`online.ts`). No React |
 | `worker/undertow/` | Undertow online: `api.ts` (start a game, check a code, a game's WebSocket, your record), `venue.ts` (how it plugs into the venue), `host.ts` (sockets, the game's clock while it's on, saving, writing the code's row and records) |
-| `shared/undertow/` | Undertow's station (`map.ts`: rooms, walls, stations, pipes, paths, lamps), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`room.ts`, run by the Durable Object and by practice) and the computer divers (`practice.ts`). No React |
-| `shared/mafia/` | Mafia's roles, setups and settings (`roles.ts`), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`room.ts`, run by the Durable Object and by practice games), and the computer players (`practice.ts`). No React |
+| `shared/undertow/` | Undertow's station (`map.ts`: rooms, walls, stations, pipes, paths, lamps), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`game.ts`, run by the Durable Object and by practice) and the computer divers (`practice.ts`). No React |
+| `shared/mafia/` | Mafia's roles, setups and settings (`roles.ts`), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`game.ts`, run by the Durable Object and by practice games), and the computer players (`practice.ts`). No React |
 | `shared/venue.ts` | What venues share with pages: a `Person`, the join codes (also Undertow's and Goat Royale's) and `CodeLookup` (which game has a code) |
-| `shared/table/` | The shared table for table games: what a game's rules provide (`rules.ts`), every table game (`games.ts`), one table's lobby, seats, play and records (`room.ts`), and what the page and the Worker send each other (`online.ts`). No React |
+| `shared/table/` | The shared table for table games: what a game's rules provide (`rules.ts`), every table game (`games.ts`), one table's lobby, seats, play and records (`table.ts`), and what the page and the Worker send each other (`online.ts`). No React |
 | `shared/runes.ts` | Rune Duel's rules and computer wizards (no React) |
 | `shared/rounds/` | Rounds' rules (`rules.ts`: checking a case, playing a card, scoring, mastery, unlocking, picking a shift) and its cases (`cases/*.json`, in order in `cases.ts`). No React |
 | `shared/sumo.ts` | Goat Sumo's rules, physics and computer goat (no React) |
@@ -478,7 +478,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/heist.ts` | Heist Night's museum, roles, rounds, what each role sees, and computer crewmates (no React) |
 | `shared/crowns.ts` | Four Crowns' realm, orders and battles, harvests, and computer kingdoms (no React) |
 | `shared/royale.ts` | Goat Royale's rules, physics and computer goats (no React) |
-| `shared/royale-online.ts` | What Goat Royale's room, TV and phones send each other, and the goats' colors (no React) |
+| `shared/royale-online.ts` | What Goat Royale's venue, TV and phones send each other, and the goats' colors (no React) |
 | `shared/chess-table.ts` | Chess as a table game: moves, the end of a game, the clock and the computer players (no React) |
 | `shared/chess.ts` | The old Chess games' types and limits, and the time controls both use |
 | `shared/games.ts` | The game types (`GAME_TYPES`, with the front page's name and line for each) and every game's id (its code and API name: `/api/<id>/`) and type (`GAME_TYPE_OF`). Adding a game starts here |
@@ -673,12 +673,12 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   The Worker passes the signed-in person to the object in a header it sets itself on a
   fresh request; nothing else from the browser reaches it.
 - Tests run in Node, where `cloudflare:workers` doesn't exist: `vitest.config.ts` points
-  it at `tests/cloudflare-workers.ts`. Tack's, Mafia's, the table's and Undertow's online tests drive `RoomHost`,
+  it at `tests/cloudflare-workers.ts`. Tack's, Mafia's, the table's and Undertow's online tests drive `TackHost`,
   `MafiaHost`, `TableHost` and `UndertowHost` with fake sockets and real SQLite (the
   table's and Mafia's run on `VenueHost`), and `tests/venue.test.ts` drives `VenueCore` with fake
   kinds; the Durable Object shells themselves only run in `wrangler dev`.
 - Mafia's games live in their venues (`GameVenue`, named by the code; storage
-  key `room`). After every change the object writes the code's row (`mafia_games`:
+  key `game`). After every change the object writes the code's row (`mafia_games`:
   host, phase, player count, with a `version` and `created_at` so an older write never
   wins) and each finished game's records (`mafia_records`, a row per player: role, side,
   won, survived), from `migrations/0009`. No names are kept in either; the page looks
@@ -686,7 +686,7 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   a WebSocket. The object's one alarm runs the phase's clock and retries a failed
   database write a minute later. A code nobody has touched for 2 days can start a new
   game; a host may run 5 unfinished games at once.
-- Each person gets the Mafia game as they may see it (`view` in `shared/mafia/room.ts`):
+- Each person gets the Mafia game as they may see it (`view` in `shared/mafia/game.ts`):
   their own role, their Mafia teammates if they're in the Mafia, the dead's roles or
   sides as the settings say, a revealed Mayor, and everything at the end or to a
   narrating host. Account ids never reach the page: players are known by a made-up
@@ -694,7 +694,7 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   `crypto.getRandomValues`. The phone keeps the last game you were in (`last`, for a
   day) and the sound and voice switches under `games:mafia:v1:`.
 - Undertow's games live in their venues (`GameVenue`, named by the code;
-  storage key `room`). Unlike Mafia's, the game stays in memory while anyone is
+  storage key `game`). Unlike Mafia's, the game stays in memory while anyone is
   connected, and a clock runs ten times a second during a game: it moves the reveal and
   meetings along and sends each page where the people it can see are. Where people
   walk isn't saved; everything else is, as it happens. The code's row
@@ -703,13 +703,13 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   survived) once, from `migrations/0014`; a failed write is tried again a minute later
   by the alarm. No names in either. Only codes in `undertow_games` get a WebSocket; a
   code unused for 2 days can start a new game; a host may run 5 at once. Each page gets
-  the game as its player may see it (`view` in `shared/undertow/room.ts`): a diver sees
+  the game as its player may see it (`view` in `shared/undertow/game.ts`): a diver sees
   no one's role but their own, and doesn't learn someone was ambushed until the helmet
   is found; a Mimic sees the other Mimics; ghosts and the end see everything. Roles are
   dealt with `crypto.getRandomValues`. The phone keeps the last game you were in under
   `games:undertow:v1:last`.
 - Table games' tables live in their venues (`GameVenue`, named by the code;
-  storage key `room`), from `migrations/0011`. After every change the object writes the
+  storage key `game`), from `migrations/0011`. After every change the object writes the
   table's row (`table_games`: game, host, phase, seats, with a `version` and
   `created_at` so an older write never wins), who sits there and whether it's their move
   (`table_seats`, for "Your tables"), and each finished game's results (`table_records`:
@@ -717,11 +717,11 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   Only codes in `table_games` get a WebSocket, and only under their own game's address.
   A code nobody has touched for a month can open a new table; a person may host 8
   unfinished tables of a game at once. Games on this phone aren't saved or recorded.
-- Goat Royale's rooms live in their venues (`GameVenue`; storage key `room`):
+- Goat Royale's party mode games live in their venues (`GameVenue`; storage key `game`):
   the slots (a phone's made-up id, and a first name and picture if signed in) and what
-  the TV last showed. `royale_rooms` (`migrations/0013`) has each code, who opened it and
-  when, so only real codes from the last day get a WebSocket; no names. A person may open
-  12 rooms a day. Nothing about a brawl is saved or recorded.
+  the TV last showed. `royale_games` (`migrations/0013`, renamed from `royale_rooms` in `0016`) has each code, who opened it and
+  when, so only real codes from the last day get a WebSocket; no names. A person may start
+  12 a day. Nothing about a brawl is saved or recorded.
 - Each venue also keeps which kind of game holds it (storage key `kind`). Until
   `wrangler.jsonc`'s migration `v6`, each kind had its own class (`MafiaGame`,
   `TableGame`, `UndertowGame`, `RoyaleRoom`); `v6` deleted them and their games, and

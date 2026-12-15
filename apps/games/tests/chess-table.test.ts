@@ -4,7 +4,7 @@ import type { WebeckeUser } from '@webecke/sdk';
 import { describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
 import { botMove, chess, deadlineOf, newGame, parseMove, parseOptions, play, viewOf, type Options, type State } from '../shared/chess-table';
-import { applyMessage, createRoom, type Change, type Person, type RoomData } from '../shared/table/room';
+import { applyMessage, createTable, type Change, type Person, type TableData } from '../shared/table/table';
 import type { BotLevel, Ctx } from '../shared/table/rules';
 import type { Env } from '../worker/env';
 import { routeApi } from '../worker/games';
@@ -138,13 +138,13 @@ describe('the computer players', () => {
 
 describe('at a table', () => {
   const ann: Person = { id: 'u-ann', name: 'Ann', picture: null };
-  const done = (c: Change): RoomData => {
+  const done = (c: Change): TableData => {
     if ('error' in c) throw new Error(c.error);
     return c.data;
   };
 
   it('plays against a computer player, which answers at once, and records the result', () => {
-    let d = createRoom({ code: 'BCDF', game: 'chess', host: ann, ctx: ctx(), options: { side: 'white', clock: null } });
+    let d = createTable({ code: 'BCDF', game: 'chess', host: ann, ctx: ctx(), options: { side: 'white', clock: null } });
     d = done(applyMessage(d, ann, { t: 'bot', level: 'medium' }, ctx()));
     d = done(applyMessage(d, ann, { t: 'start' }, ctx()));
     expect(d.phase).toBe('playing');

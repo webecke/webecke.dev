@@ -1,7 +1,7 @@
 /**
  * One online Tack game: its rules for joining, moving, resigning, rematches and
  * cancelling, as plain functions on its saved data. The Durable Object
- * (worker/tack/object.ts) keeps the data and the WebSockets; `Room` (below) does the
+ * (worker/tack/object.ts) keeps the data and the WebSockets; host.ts does the
  * rest, so tests can drive it without Cloudflare.
  *
  * Players are kept in seats: seat 0 is whoever started the game, seat 1 whoever joined.
@@ -19,7 +19,7 @@ export interface Seat {
   picture: string | null;
 }
 
-export interface RoomData {
+export interface GameData {
   id: string;
   variant: Variant;
   status: Status;
@@ -53,10 +53,10 @@ export interface RecordRow {
 }
 
 /** A change, or why it isn't allowed. */
-export type Change = { data: RoomData } | { error: string };
+export type Change = { data: GameData } | { error: string };
 
 /** A new game, waiting for someone to join. `xSeat` 0 means the host plays X first. */
-export function createRoom(input: { id: string; variant: Variant; host: Seat; hostPlaysX: boolean; now: Date }): RoomData {
+export function createGame(input: { id: string; variant: Variant; host: Seat; hostPlaysX: boolean; now: Date }): GameData {
   const stamp = input.now.toISOString();
   return {
     id: input.id,
@@ -76,17 +76,17 @@ export function createRoom(input: { id: string; variant: Variant; host: Seat; ho
   };
 }
 
-const seatOf = (d: RoomData, userId: string | undefined): 0 | 1 | null =>
+const seatOf = (d: GameData, userId: string | undefined): 0 | 1 | null =>
   !userId ? null : d.seats[0].id === userId ? 0 : d.seats[1]?.id === userId ? 1 : null;
-const markOf = (d: RoomData, seat: 0 | 1): Mark => (seat === d.xSeat ? 'X' : 'O');
-const seatPlaying = (d: RoomData, mark: Mark): 0 | 1 => (mark === 'X' ? d.xSeat : ((1 - d.xSeat) as 0 | 1));
+const markOf = (d: GameData, seat: 0 | 1): Mark => (seat === d.xSeat ? 'X' : 'O');
+const seatPlaying = (d: GameData, mark: Mark): 0 | 1 => (mark === 'X' ? d.xSeat : ((1 - d.xSeat) as 0 | 1));
 
-function changed(d: RoomData, now: Date, patch: Partial<RoomData>): Change {
+function changed(d: GameData, now: Date, patch: Partial<GameData>): Change {
   return { data: { ...d, ...patch, version: d.version + 1, updatedAt: now.toISOString() } };
 }
 
 /** The round is over: count it, and queue both players' records. */
-function finish(d: RoomData, ending: Ending, moves: number[], now: Date): Change {
+function finish(d: GameData, ending: Ending, moves: number[], now: Date): Change {
   const tally: [number, number, number] = [...d.tally];
   const winnerSeat = ending.winner === 'draw' ? null : seatPlaying(d, ending.winner);
   if (winnerSeat === null) tally[2]++;
@@ -105,14 +105,14 @@ function finish(d: RoomData, ending: Ending, moves: number[], now: Date): Change
   return changed(d, now, { status: 'finished', moves, ending, tally, rematch: [], unreported: [...d.unreported, ...records] });
 }
 
-export function join(d: RoomData, who: Seat | null, now: Date): Change {
+export function join(d: GameData, who: Seat | null, now: Date): Change {
   if (!who) return { error: 'Sign in to play.' };
   if (d.status !== 'waiting') return { error: seatOf(d, who.id) !== null ? 'You’re already in this game.' : 'Someone else already joined, or the game ended.' };
   if (d.seats[0].id === who.id) return { error: 'You started this game. Wait for someone else to join.' };
   return changed(d, now, { status: 'active', seats: [d.seats[0], who] });
 }
 
-export function move(d: RoomData, who: Seat | null, cell: number, ply: number, now: Date): Change {
+export function move(d: GameData, who: Seat | null, cell: number, ply: number, now: Date): Change {
   const seat = seatOf(d, who?.id);
   if (seat === null) return { error: 'You’re not playing in this game.' };
   if (d.status !== 'active') return { error: 'This game isn’t being played.' };
@@ -128,7 +128,7 @@ export function move(d: RoomData, who: Seat | null, cell: number, ply: number, n
   return changed(d, now, { moves: after.moves });
 }
 
-export function resign(d: RoomData, who: Seat | null, now: Date): Change {
+export function resign(d: GameData, who: Seat | null, now: Date): Change {
   const seat = seatOf(d, who?.id);
   if (seat === null) return { error: 'You’re not playing in this game.' };
   if (d.status !== 'active') return { error: 'This game isn’t being played.' };
@@ -137,7 +137,7 @@ export function resign(d: RoomData, who: Seat | null, now: Date): Change {
 }
 
 /** Asks for another round; once both players have, it starts, with the marks swapped. */
-export function rematch(d: RoomData, who: Seat | null, now: Date): Change {
+export function rematch(d: GameData, who: Seat | null, now: Date): Change {
   const seat = seatOf(d, who?.id);
   if (seat === null) return { error: 'You’re not playing in this game.' };
   if (d.status !== 'finished') return { error: 'The round isn’t over yet.' };
@@ -147,14 +147,14 @@ export function rematch(d: RoomData, who: Seat | null, now: Date): Change {
   return changed(d, now, { status: 'active', round: d.round + 1, xSeat: (1 - d.xSeat) as 0 | 1, moves: [], ending: null, rematch: [] });
 }
 
-export function cancel(d: RoomData, who: Seat | null, now: Date): Change {
+export function cancel(d: GameData, who: Seat | null, now: Date): Change {
   if (!who || d.seats[0].id !== who.id) return { error: 'Only the person who started a game can cancel it.' };
   if (d.status !== 'waiting') return { error: 'Someone already joined, so it can’t be cancelled. You can resign instead.' };
   return changed(d, now, { status: 'cancelled' });
 }
 
 /** The game as `userId` sees it (null for someone not signed in). */
-export function view(d: RoomData, userId: string | null, watching: number): GameView {
+export function view(d: GameData, userId: string | null, watching: number): GameView {
   const show = (seat: 0 | 1) => {
     const s = d.seats[seat];
     return s ? { name: s.name, picture: s.picture } : null;
@@ -181,7 +181,7 @@ export function view(d: RoomData, userId: string | null, watching: number): Game
 }
 
 /** Whose turn it is, while the game is on. */
-export function turnOf(d: RoomData): Mark | null {
+export function turnOf(d: GameData): Mark | null {
   if (d.status !== 'active') return null;
   return d.moves.length % 2 === 0 ? 'X' : 'O';
 }

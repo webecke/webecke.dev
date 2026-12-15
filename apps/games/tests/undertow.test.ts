@@ -1,5 +1,5 @@
 // Undertow: the station (shared/undertow/map.ts), the rules and what each person may see
-// (shared/undertow/room.ts), the computer divers (practice.ts), the Durable Object's work
+// (shared/undertow/game.ts), the computer divers (practice.ts), the Durable Object's work
 // (worker/undertow/host.ts, with fake sockets and real SQLite) and the API.
 import { describe, expect, it, vi } from 'vitest';
 import type { WebeckeUser } from '@webecke/sdk';
@@ -21,7 +21,7 @@ import {
   type Settings,
   type UndertowRecord,
 } from '../shared/undertow/online';
-import { BREACH_MS, MIN_TASK_MS, REVEAL_MS, RESULT_MS, apply, createRoom, positions, tick, view, type Ctx, type Player, type RoomData, type Seat } from '../shared/undertow/room';
+import { BREACH_MS, MIN_TASK_MS, REVEAL_MS, RESULT_MS, apply, createGame, positions, tick, view, type Ctx, type Player, type GameData, type Seat } from '../shared/undertow/game';
 import { PRACTICE_YOU, PracticeBots, newPractice } from '../shared/undertow/practice';
 import { testDb } from './d1';
 
@@ -34,25 +34,25 @@ const NAMES = ['Ann', 'Ben', 'Cat', 'Dan', 'Eve', 'Fay', 'Gus', 'Hal', 'Ivy', 'J
 const SEATS = NAMES.map(seat);
 const ann = SEATS[0]!;
 
-function send(d: RoomData, who: Seat | null, m: ClientMessage, now = T) {
+function send(d: GameData, who: Seat | null, m: ClientMessage, now = T) {
   return apply(d, who?.id ?? null, m, at(now), who ?? undefined);
 }
-function ok(d: RoomData, who: Seat | null, m: ClientMessage, now = T) {
+function ok(d: GameData, who: Seat | null, m: ClientMessage, now = T) {
   const out = send(d, who, m, now);
   if ('error' in out) throw new Error(out.error);
   return out;
 }
 const err = (out: ReturnType<typeof apply>) => ('error' in out ? out.error : null);
 
-function lobby(n: number, settings: Partial<Settings> = {}): RoomData {
-  const d = createRoom({ code: 'BCDF', host: ann, ctx: at(T) });
+function lobby(n: number, settings: Partial<Settings> = {}): GameData {
+  const d = createGame({ code: 'BCDF', host: ann, ctx: at(T) });
   for (const s of SEATS.slice(1, n)) ok(d, s, { t: 'join' });
   ok(d, ann, { t: 'settings', settings: { ...DEFAULT_SETTINGS, ...settings } });
   return d;
 }
 
 /** A game in play, started at T, with the reveal over (the clock reads T + REVEAL_MS). */
-function playing(n: number, settings: Partial<Settings> = {}): RoomData {
+function playing(n: number, settings: Partial<Settings> = {}): GameData {
   const d = lobby(n, settings);
   ok(d, ann, { t: 'start' });
   tick(d, at(T + REVEAL_MS));
@@ -61,8 +61,8 @@ function playing(n: number, settings: Partial<Settings> = {}): RoomData {
 }
 
 const PLAY = T + REVEAL_MS;
-const mimics = (d: RoomData) => d.players.filter((p) => p.role === 'mimic');
-const divers = (d: RoomData) => d.players.filter((p) => p.role === 'diver');
+const mimics = (d: GameData) => d.players.filter((p) => p.role === 'mimic');
+const divers = (d: GameData) => d.players.filter((p) => p.role === 'diver');
 const seatOf = (p: Player): Seat => SEATS.find((s) => s.id === p.id)!;
 const put = (p: Player, spot: { x: number; y: number }) => Object.assign(p, { x: spot.x, y: spot.y });
 const far = (a: { x: number; y: number }) => STATIONS.reduce((best, s) => (Math.hypot(s.x - a.x, s.y - a.y) > Math.hypot(best.x - a.x, best.y - a.y) ? s : best));
@@ -444,7 +444,7 @@ function fakeSocket(user: Seat | null) {
 }
 
 function hostWith(db: D1Database) {
-  let data: RoomData | null = null;
+  let data: GameData | null = null;
   const sockets: Socket[] = [];
   const alarm = { at: null as number | null };
   const now = { t: T };
@@ -495,7 +495,7 @@ describe('the game’s Durable Object', () => {
     h.now.t += REVEAL_MS;
     await h.host.tick();
     expect(watcher.last()?.phase).toBe('play');
-    // Each page gets where people are; a still room sends nothing new.
+    // Each page gets where people are; a still game sends nothing new.
     const posCount = () => watcher.got.filter((m) => m.t === 'pos').length;
     const before = posCount();
     expect(before).toBeGreaterThan(0);

@@ -1,5 +1,5 @@
 /**
- * A table in a venue (worker/venue/): the table's rules (shared/table/room.ts) and its
+ * A table in a venue (worker/venue/): the table's rules (shared/table/table.ts) and its
  * rows in the database. The venue saves the table, sends everyone connected the table as
  * they may see it, runs the game's clock and retries failed writes.
  *
@@ -7,7 +7,7 @@
  * finished game's records (table_records).
  */
 import { parseClientMessage, type ClientMessage } from '../../shared/table/online';
-import { applyMessage, createRoom, seatOf, timeout, view, type Person, type RoomData } from '../../shared/table/room';
+import { applyMessage, createTable, seatOf, timeout, view, type Person, type TableData } from '../../shared/table/table';
 import { rulesFor, type TableGameId } from '../../shared/table/games';
 import type { Ctx } from '../../shared/table/rules';
 import { VenueHost, type HostDeps, type VenueRules } from '../venue/host';
@@ -24,11 +24,11 @@ export interface OpenTable {
 const newer = (t: string) =>
   `where excluded.created_at > ${t}.created_at or (excluded.created_at = ${t}.created_at and excluded.version > ${t}.version)`;
 
-export const TABLE_VENUE: VenueRules<RoomData, ClientMessage, Ctx, OpenTable> = {
+export const TABLE_VENUE: VenueRules<TableData, ClientMessage, Ctx, OpenTable> = {
   label: 'Table',
   ctx: (now, rand) => ({ now: now.getTime(), rand }),
   reuseAfterMs: (input) => input.reuseAfterMs,
-  create: (input, ctx) => createRoom({ code: input.code, game: input.game, host: input.host, ctx }),
+  create: (input, ctx) => createTable({ code: input.code, game: input.game, host: input.host, ctx }),
   parse: parseClientMessage,
   apply: applyMessage,
   timeout,
@@ -76,8 +76,8 @@ export const TABLE_VENUE: VenueRules<RoomData, ClientMessage, Ctx, OpenTable> = 
   recordKey: (r) => `${r.key} ${r.userId}`,
 };
 
-export class TableHost extends VenueHost<RoomData, ClientMessage, Ctx, OpenTable> {
-  constructor(deps: HostDeps<RoomData>) {
+export class TableHost extends VenueHost<TableData, ClientMessage, Ctx, OpenTable> {
+  constructor(deps: HostDeps<TableData>) {
     super(TABLE_VENUE, deps);
   }
 }

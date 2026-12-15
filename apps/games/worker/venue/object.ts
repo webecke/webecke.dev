@@ -1,6 +1,6 @@
 /**
  * The one Durable Object for every game joined by a code: tables, Mafia, Undertow and
- * Goat Royale rooms. Each venue is named by its join code, so one code is one venue, and
+ * Goat Royale on a TV. Each venue is named by its join code, so one code is one venue, and
  * two games can never share a code. It holds one game at a time (core.ts) and passes
  * everything to that kind's own code (KINDS below; each kind's venue.ts).
  *
@@ -16,7 +16,7 @@ import { mafiaKind } from '../mafia/venue';
 import { royaleKind } from '../royale/venue';
 import { tableKind } from '../table/venue';
 import { undertowKind } from '../undertow/venue';
-import { ROOM_KEY, VenueCore, type MakeKind } from './core';
+import { GAME_KEY, VenueCore, type MakeKind } from './core';
 import { KIND_HEADER, secureRandom, type VenueKind, type VenueTools } from './wire';
 
 export { KIND_HEADER, PLAYER_HEADER, readPerson } from './wire';
@@ -34,8 +34,8 @@ export class GameVenue extends WebeckeObject<Env> {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     const tools: VenueTools = {
-      load: <D>() => ctx.storage.kv.get<D>(ROOM_KEY) ?? null,
-      save: (data) => ctx.storage.kv.put(ROOM_KEY, data),
+      load: <D>() => ctx.storage.kv.get<D>(GAME_KEY) ?? null,
+      save: (data) => ctx.storage.kv.put(GAME_KEY, data),
       sockets: <S>() => this.#open().map((ws) => this.#socket(ws) as S),
       db: env.DB,
       alarmAt: (when) => void (when === null ? this.deleteAlarm() : this.setAlarm(when)),

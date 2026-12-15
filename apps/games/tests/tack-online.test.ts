@@ -1,11 +1,11 @@
-// Tack online: one game's rules (worker/tack/room.ts), the Durable Object's work
+// Tack online: one game's rules (worker/tack/game.ts), the Durable Object's work
 // (worker/tack/host.ts, with fake sockets and real SQLite), and the API (worker/tack/api.ts).
 import { describe, expect, it, vi } from 'vitest';
 import type { WebeckeUser } from '@webecke/sdk';
 import { handleTack } from '../worker/tack/api';
-import { RETRY_MS, RoomHost, type Socket } from '../worker/tack/host';
+import { RETRY_MS, TackHost, type Socket } from '../worker/tack/host';
 import { PLAYER_HEADER, readSeat } from '../worker/tack/object';
-import { cancel, createRoom, join, move, rematch, resign, view, type Change, type RoomData, type Seat } from '../worker/tack/room';
+import { cancel, createGame, join, move, rematch, resign, view, type Change, type GameData, type Seat } from '../worker/tack/game';
 import type { Env } from '../worker/env';
 import { parseClientMessage, type GameView, type Lobby, type Records, type ServerMessage } from '../shared/tack/online';
 import { testDb } from './d1';
@@ -15,14 +15,14 @@ const sam: Seat = { id: 'u-sam', name: 'Sam', picture: '/avatars/wizard.webp' };
 const alex: Seat = { id: 'u-alex', name: 'Alex', picture: null };
 const kim: Seat = { id: 'u-kim', name: 'Kim', picture: null };
 
-const ok = (c: Change): RoomData => {
+const ok = (c: Change): GameData => {
   if ('error' in c) throw new Error(c.error);
   return c.data;
 };
 const err = (c: Change) => ('error' in c ? c.error : null);
-const room = (variant: 'classic' | 'ultimate' = 'classic', hostPlaysX = true) => createRoom({ id: 'abcdefghjk', variant, host: sam, hostPlaysX, now: T });
+const newGame = (variant: 'classic' | 'ultimate' = 'classic', hostPlaysX = true) => createGame({ id: 'abcdefghjk', variant, host: sam, hostPlaysX, now: T });
 /** Plays cells in order, each by whoever's turn it is. */
-function playAll(d: RoomData, cells: number[]): RoomData {
+function playAll(d: GameData, cells: number[]): GameData {
   for (const c of cells) {
     const xSeat = d.seats[d.xSeat]!;
     const oSeat = d.seats[1 - d.xSeat]!;
@@ -33,7 +33,7 @@ function playAll(d: RoomData, cells: number[]): RoomData {
 
 describe('a game', () => {
   it('waits for someone else to join, then starts', () => {
-    const d = room();
+    const d = newGame();
     expect(d.status).toBe('waiting');
     expect(err(join(d, sam, T))).toMatch(/You started this game/);
     expect(err(join(d, null, T))).toMatch(/Sign in/);
@@ -44,7 +44,7 @@ describe('a game', () => {
   });
 
   it('takes moves only from the player whose turn it is, at the move they saw', () => {
-    const d = ok(join(room(), alex, T)); // Sam is X
+    const d = ok(join(newGame(), alex, T)); // Sam is X
     expect(err(move(d, alex, 4, 0, T))).toMatch(/not your turn/);
     expect(err(move(d, kim, 4, 0, T))).toMatch(/not playing/);
     expect(err(move(d, sam, 4, 1, T))).toMatch(/board changed/);
@@ -56,7 +56,7 @@ describe('a game', () => {
   });
 
   it('ends on three in a row and records both players', () => {
-    const d = playAll(ok(join(room(), alex, T)), [0, 3, 1, 4, 2]);
+    const d = playAll(ok(join(newGame(), alex, T)), [0, 3, 1, 4, 2]);
     expect(d.status).toBe('finished');
     expect(d.ending).toEqual({ winner: 'X', reason: 'line' });
     expect(d.tally).toEqual([1, 0, 0]);
@@ -68,23 +68,23 @@ describe('a game', () => {
   });
 
   it('records a draw for both', () => {
-    const d = playAll(ok(join(room(), alex, T)), [0, 1, 2, 4, 3, 5, 7, 6, 8]);
+    const d = playAll(ok(join(newGame(), alex, T)), [0, 1, 2, 4, 3, 5, 7, 6, 8]);
     expect(d.ending).toEqual({ winner: 'draw', reason: 'full' });
     expect(d.unreported.map((r) => r.outcome)).toEqual(['draw', 'draw']);
     expect(d.tally).toEqual([0, 0, 1]);
   });
 
   it('lets a player resign, which the other wins', () => {
-    const d = ok(resign(playAll(ok(join(room(), alex, T)), [4]), alex, T));
+    const d = ok(resign(playAll(ok(join(newGame(), alex, T)), [4]), alex, T));
     expect(d.ending).toEqual({ winner: 'X', reason: 'resigned' });
     expect(d.unreported.find((r) => r.userId === 'u-alex')?.outcome).toBe('loss');
     expect(err(resign(d, sam, T))).toMatch(/isn’t being played/);
-    expect(err(resign(ok(join(room(), alex, T)), kim, T))).toMatch(/not playing/);
+    expect(err(resign(ok(join(newGame(), alex, T)), kim, T))).toMatch(/not playing/);
   });
 
   it('starts a rematch once both ask, with the marks swapped', () => {
-    const done = playAll(ok(join(room(), alex, T)), [0, 3, 1, 4, 2]);
-    expect(err(rematch(ok(join(room(), alex, T)), sam, T))).toMatch(/isn’t over/);
+    const done = playAll(ok(join(newGame(), alex, T)), [0, 3, 1, 4, 2]);
+    expect(err(rematch(ok(join(newGame(), alex, T)), sam, T))).toMatch(/isn’t over/);
     expect(err(rematch(done, kim, T))).toMatch(/not playing/);
     const one = ok(rematch(done, alex, T));
     expect(one.rematch).toEqual([1]);
@@ -110,14 +110,14 @@ describe('a game', () => {
   });
 
   it('can be cancelled by its host while it waits', () => {
-    const d = room();
+    const d = newGame();
     expect(err(cancel(d, alex, T))).toMatch(/Only the person who started/);
     expect(ok(cancel(d, sam, T)).status).toBe('cancelled');
     expect(err(cancel(ok(join(d, alex, T)), sam, T))).toMatch(/already joined/);
   });
 
   it('shows each person their own mark, and no account ids', () => {
-    const d = ok(join(room('ultimate', false), alex, T)); // Sam plays O
+    const d = ok(join(newGame('ultimate', false), alex, T)); // Sam plays O
     const forSam = view(d, 'u-sam', 2);
     expect(forSam).toMatchObject({ you: 'O', host: true, variant: 'ultimate', watching: 2, players: { X: { name: 'Alex' }, O: { name: 'Sam' } } });
     expect(view(d, 'u-alex', 0)).toMatchObject({ you: 'X', host: false });
@@ -125,7 +125,7 @@ describe('a game', () => {
     expect(view(d, 'u-kim', 0).you).toBe(null);
     expect(JSON.stringify(forSam)).not.toContain('u-');
     // Before anyone joins, the host's mark is already set.
-    expect(view(room('classic', false), 'u-sam', 0)).toMatchObject({ you: 'O', players: { X: null, O: { name: 'Sam' } } });
+    expect(view(newGame('classic', false), 'u-sam', 0)).toMatchObject({ you: 'O', players: { X: null, O: { name: 'Sam' } } });
   });
 });
 
@@ -151,10 +151,10 @@ describe('messages from the page', () => {
   });
 });
 
-/** A RoomHost on real SQLite, with sockets that keep what they're sent. */
+/** A TackHost on real SQLite, with sockets that keep what they're sent. */
 function setup() {
   const { db, raw } = testDb();
-  let saved: RoomData | null = null;
+  let saved: GameData | null = null;
   const sockets: (Socket & { got: ServerMessage[] })[] = [];
   const retries: number[] = [];
   let now = T;
@@ -163,7 +163,7 @@ function setup() {
     prepare: (sql: string) => db.prepare(sql),
     batch: (s: D1PreparedStatement[]) => (failWrites ? Promise.reject(new Error('D1 is down')) : db.batch(s)),
   } as unknown as D1Database;
-  const host = new RoomHost({
+  const host = new TackHost({
     load: () => saved && structuredClone(saved),
     save: (d) => {
       saved = structuredClone(d);
@@ -306,16 +306,16 @@ describe('the game’s Durable Object', () => {
 
 const user = (s: Seat): WebeckeUser => ({ id: s.id, email: `${s.name.toLowerCase()}@example.com`, name: `${s.name} Example`, picture: s.picture, groups: [], role: 'member' });
 
-/** The API with a real database, and Durable Objects stood in for by RoomHosts. */
+/** The API with a real database, and Durable Objects stood in for by TackHosts. */
 function api() {
   const { db, raw } = testDb();
-  const hosts = new Map<string, RoomHost>();
+  const hosts = new Map<string, TackHost>();
   const forwarded: { id: string; headers: Headers }[] = [];
   const hostFor = (id: string) => {
     let h = hosts.get(id);
     if (!h) {
-      let saved: RoomData | null = null;
-      h = new RoomHost({ load: () => saved, save: (d) => (saved = d), sockets: () => [], db, retryAt: () => {}, now: () => new Date() });
+      let saved: GameData | null = null;
+      h = new TackHost({ load: () => saved, save: (d) => (saved = d), sockets: () => [], db, retryAt: () => {}, now: () => new Date() });
       hosts.set(id, h);
     }
     return h;
@@ -323,7 +323,7 @@ function api() {
   const TACK_GAMES = {
     idFromName: (name: string) => name,
     get: (id: string) => ({
-      create: (input: Parameters<RoomHost['create']>[0]) => hostFor(id).create(input),
+      create: (input: Parameters<TackHost['create']>[0]) => hostFor(id).create(input),
       fetch: async (_url: string, init: RequestInit) => {
         forwarded.push({ id, headers: new Headers(init.headers) });
         return new Response('socket', { status: 200 });

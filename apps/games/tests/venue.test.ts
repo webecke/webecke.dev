@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { connect, firstName, newCode, openVenue, personFor } from '../worker/venue/api';
 import { codeTaken, whereIs } from '../worker/venue/codes';
 import { KIND_HEADER, PLAYER_HEADER, readPerson, type Kind, type VenueKind, type VenueTools } from '../worker/venue/wire';
-import { ROOM_KEY, VenueCore } from '../worker/venue/core';
+import { GAME_KEY, VenueCore } from '../worker/venue/core';
 import { routeApi } from '../worker/games';
 import type { Env } from '../worker/env';
 import { CODE_ALPHABET, isCode, normalizeCode } from '../shared/venue';
@@ -111,7 +111,7 @@ function usedCodes() {
   game('mafia_games', 'MFPZ', ago(DAY));
   game('mafia_games', 'MDLD', ago(3 * DAY)); // Mafia and Undertow keep theirs for 2 days
   game('undertow_games', 'NDRT', ago(DAY));
-  raw.exec(`insert into royale_rooms (code, host_id, created_at) values ('RXLS', 'u-host', '${ago(DAY / 2)}'), ('RLDD', 'u-host', '${ago(2 * DAY)}')`);
+  raw.exec(`insert into royale_games (code, host_id, created_at) values ('RXLS', 'u-host', '${ago(DAY / 2)}'), ('RLDD', 'u-host', '${ago(2 * DAY)}')`);
   return { db, raw };
 }
 
@@ -177,8 +177,8 @@ describe('one venue per code, any kind of game', () => {
     const log: string[] = [];
     let now = 0;
     const tools = {
-      load: () => (store.get(ROOM_KEY) as never) ?? null,
-      save: (d: unknown) => void store.set(ROOM_KEY, d),
+      load: () => (store.get(GAME_KEY) as never) ?? null,
+      save: (d: unknown) => void store.set(GAME_KEY, d),
     } as unknown as VenueTools;
     const fake =
       (kind: VenueKind, keepMs: number) =>
@@ -230,7 +230,7 @@ describe('one venue per code, any kind of game', () => {
     v.at(29);
     expect(await v.core.create('mafia', 2)).toBe(false);
     expect(v.core.kind()).toBe('table');
-    expect((v.store.get(ROOM_KEY) as { input: number }).input).toBe(1);
+    expect((v.store.get(GAME_KEY) as { input: number }).input).toBe(1);
     expect(v.log).toEqual([]);
   });
 
@@ -240,7 +240,7 @@ describe('one venue per code, any kind of game', () => {
     v.at(30);
     expect(await v.core.create('royale', 2)).toBe(true);
     expect(v.core.kind()).toBe('royale');
-    expect(v.store.get(ROOM_KEY)).toMatchObject({ kind: 'royale', input: 2 });
+    expect(v.store.get(GAME_KEY)).toMatchObject({ kind: 'royale', input: 2 });
     expect(v.log).toEqual(['pages told it’s gone', 'alarm cleared']);
   });
 

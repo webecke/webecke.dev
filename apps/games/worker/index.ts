@@ -16,7 +16,7 @@ import { routeApi } from './games';
 
 // Tack's online games, one Durable Object each.
 export { TackGame } from './tack/object';
-// Every game joined by a code (tables, Mafia, Undertow, Goat Royale rooms), one Durable Object per code.
+// Every game joined by a code (tables, Mafia, Undertow, Goat Royale on a TV), one Durable Object per code.
 export { GameVenue } from './venue/object';
 
 /**

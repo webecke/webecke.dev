@@ -188,7 +188,7 @@ export function JoinTicket() {
       <div className="flex min-w-0 flex-1 flex-col gap-3 p-4 sm:pl-5">
         <div className="flex flex-col">
           <h2 className="text-lg leading-tight font-bold">Got a code?</h2>
-          <p className="text-sm opacity-80">Type it in to join any game: Mafia, Chess, a Goat Royale room…</p>
+          <p className="text-sm opacity-80">Type it in to join any game: Mafia, Chess, Goat Royale…</p>
         </div>
         <div className="flex items-center gap-2">
           <CodeCells box={box} label="Join code" onTicket className="min-w-0 flex-1" />

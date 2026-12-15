@@ -13,7 +13,7 @@
 import type { WebeckeUser } from '@webecke/sdk';
 import { CODE_REUSE_MS, MAX_HOSTED, isCode, type GameSummary, type UndertowRecord, type Phase } from '../../shared/undertow/online';
 import type { Env } from '../env';
-import type { Seat } from '../../shared/undertow/room';
+import type { Seat } from '../../shared/undertow/game';
 import { fail, json } from '../http';
 import { connect, openVenue, venueFor } from '../venue/api';
 

@@ -15,7 +15,7 @@
 import type { WebeckeUser } from '@webecke/sdk';
 import { CODE_REUSE_MS, MAX_HOSTED, isCode, type TableRecord, type TableSummary, type YourTable } from '../../shared/table/online';
 import type { TableGameId } from '../../shared/table/games';
-import type { Phase } from '../../shared/table/room';
+import type { Phase } from '../../shared/table/table';
 import type { Env } from '../env';
 import { fail, json } from '../http';
 import { connect, openVenue, personFor, venueFor } from '../venue/api';

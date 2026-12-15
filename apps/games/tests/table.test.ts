@@ -1,8 +1,8 @@
-// The shared table for table games (shared/table/room.ts), its Durable Object's work
+// The shared table for table games (shared/table/table.ts), its Durable Object's work
 // (worker/table/host.ts) and its API (worker/table/api.ts), played with Rune Duel.
 import type { WebeckeUser } from '@webecke/sdk';
 import { describe, expect, it } from 'vitest';
-import { applyMessage, createRoom, nextAlarm, timeout, view, type Change, type Person, type RoomData } from '../shared/table/room';
+import { applyMessage, createTable, nextAlarm, timeout, view, type Change, type Person, type TableData } from '../shared/table/table';
 import { isCode, parseClientMessage, type ClientMessage, type ServerMessage, type TableView } from '../shared/table/online';
 import type { Ctx } from '../shared/table/rules';
 import type { State as RuneState } from '../shared/runes';
@@ -22,15 +22,15 @@ const eve: Person = { id: 'u-eve', name: 'Eve', picture: null };
 let seed = 5;
 const ctx = (now = T): Ctx => ({ now, rand: () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646 });
 
-function ok(c: Change): RoomData {
+function ok(c: Change): TableData {
   if ('error' in c) throw new Error(c.error);
   return c.data;
 }
-const send = (d: RoomData, who: Person | null, m: ClientMessage, now = T) => applyMessage(d, who, m, ctx(now));
-const run = (d: RoomData, who: Person | null, ...ms: ClientMessage[]) => ms.reduce((x, m) => ok(send(x, who, m)), d);
+const send = (d: TableData, who: Person | null, m: ClientMessage, now = T) => applyMessage(d, who, m, ctx(now));
+const run = (d: TableData, who: Person | null, ...ms: ClientMessage[]) => ms.reduce((x, m) => ok(send(x, who, m)), d);
 
-function table(...people: Person[]): RoomData {
-  let d = createRoom({ code: 'BCDF', game: 'runes', host: ann, ctx: ctx() });
+function table(...people: Person[]): TableData {
+  let d = createTable({ code: 'BCDF', game: 'runes', host: ann, ctx: ctx() });
   for (const p of people) d = ok(send(d, p, { t: 'join' }));
   return d;
 }
@@ -185,7 +185,7 @@ function fakeSocket(user: Person | null) {
 }
 
 function hostWith(db: D1Database, now = { t: T }) {
-  let data: RoomData | null = null;
+  let data: TableData | null = null;
   const sockets: Socket[] = [];
   const alarm = { at: null as number | null };
   let s = 3;
