@@ -6,6 +6,7 @@
 import type { WebeckeUser } from '@webecke/sdk';
 import { CODE_ALPHABET, CODE_LENGTH, type Person } from '../../shared/venue';
 import { fail, json } from '../http';
+import { codeTaken } from './codes';
 import { PLAYER_HEADER } from './object';
 
 /** Only a first name goes in a game; the app is public. */
@@ -19,10 +20,12 @@ export function newCode(): string {
 
 /**
  * Opens a venue under a new code: answers the code (201), or 429 when this person hosts
- * `max` unfinished games already. `create` asks the code's object, which says no if its
- * code is still in use; after 8 codes in use it gives up.
+ * `max` unfinished games already. A code any game is using is skipped (codes.ts), and
+ * `create` asks the code's object, which also says no if its code is still in use; after
+ * 8 codes in use it gives up.
  */
 export async function openVenue(opts: {
+  db: D1Database;
   hosting: number;
   max: number;
   tooMany: string;
@@ -32,6 +35,7 @@ export async function openVenue(opts: {
   if (opts.hosting >= opts.max) return fail(opts.tooMany, 429);
   for (let tries = 0; tries < 8; tries++) {
     const code = newCode();
+    if (await codeTaken(opts.db, code)) continue;
     if (await opts.create(code)) return json({ code }, 201);
   }
   return fail(opts.failed, 500);

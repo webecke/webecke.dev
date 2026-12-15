@@ -4,7 +4,7 @@
  * the rules; everyone else sees what's in play.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Alert, Button, Checkbox, Label, NativeSelect, cn } from '@webecke/ui';
+import { Alert, AlertDescription, Button, Checkbox, Label, NativeSelect, cn } from '@webecke/ui';
 import { Check, LogIn, LogOut, Minus, Play, Plus, Share2, Shuffle, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import type { ClientMessage, GameView } from '../../../shared/mafia/online';
@@ -60,7 +60,7 @@ export function LobbyPanel({ g, send, connected }: { g: GameView; send: Send; co
       {g.host ? <SetupEditor g={g} send={send} disabled={!connected} /> : <SetupSummary g={g} />}
       {g.host && (
         <div className="flex flex-col gap-2">
-          {problem && <Alert>{problem}</Alert>}
+          {problem && <Alert><AlertDescription>{problem}</AlertDescription></Alert>}
           <Button size="lg" onClick={() => send({ t: 'start' })} disabled={!connected || !!problem}>
             <Play /> Deal the roles
           </Button>

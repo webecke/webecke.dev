@@ -6,7 +6,7 @@
  * is what counts, and it ends the game when a clock reaches zero.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Alert, Avatar, Button, ButtonLink, cn } from '@webecke/ui';
+import { Alert, AlertDescription, Avatar, Button, ButtonLink, cn } from '@webecke/ui';
 import { Chess } from 'chess.js';
 import { ArrowLeft, Check, Flag, LoaderCircle, LogIn, Share2, Timer, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -136,7 +136,7 @@ export function GamePage({ id }: { id: string }) {
         {statusText(game)}
       </p>
 
-      {error && <Alert variant="destructive">{error}</Alert>}
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
 
       {game.status === 'waiting' && game.yours && (
         <div className="flex flex-col gap-2 sm:flex-row">

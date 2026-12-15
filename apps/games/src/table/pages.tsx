@@ -11,7 +11,7 @@
  * while they can't). `fresh` asks it to play the last turn's reveal as soon as it shows.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Alert, Button, ButtonLink, Input, Label } from '@webecke/ui';
+import { Alert, AlertDescription, Button, ButtonLink, Input, Label } from '@webecke/ui';
 import { Bot, Play, Users } from 'lucide-react';
 import { useCallback, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import type { ClientMessage, TableView } from '../../shared/table/online';
@@ -95,7 +95,7 @@ export function OnlineTable<V, O>({ ui, code }: { ui: TableGameUi<V, O>; code: s
   const { Board, Settings, HowTo } = ui;
   return (
     <TablePage title={`${ui.name} · ${code}`} back={home} backLabel={`Back to ${ui.name}`}>
-      {h.error && <Alert variant="destructive">{h.error}</Alert>}
+      {h.error && <Alert variant="destructive"><AlertDescription>{h.error}</AlertDescription></Alert>}
       {t.phase === 'cancelled' && (
         <div className="flex flex-col items-center gap-4 py-8 text-center">
           <p className="text-lg">{t.hostName} closed this table.</p>
@@ -135,7 +135,7 @@ export function ComputerTable<V, O>({ ui, foes, level }: { ui: TableGameUi<V, O>
   const { Board } = ui;
   return (
     <TablePage title={ui.name} back={`/${ui.game}`} backLabel={`Back to ${ui.name}`}>
-      {error && <Alert variant="destructive">{error}</Alert>}
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       <TableBar t={t} connected send={send}>
         <span className="text-muted-foreground text-sm">Against the computer · {LEVEL_NAMES[level]}</span>
       </TableBar>
@@ -199,7 +199,7 @@ function FriendsGame<V, O>({ ui, names, onNew }: { ui: TableGameUi<V, O>; names:
   const { Board } = ui;
   const page = (body: ReactNode) => (
     <TablePage title={`${ui.name} · on this phone`} back={`/${ui.game}`} backLabel={`Back to ${ui.name}`}>
-      {error && <Alert variant="destructive">{error}</Alert>}
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       {body}
     </TablePage>
   );

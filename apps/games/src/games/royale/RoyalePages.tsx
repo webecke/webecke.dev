@@ -10,14 +10,14 @@
  * The TV runs the brawl (shared/royale.ts) and draws it; phones only send their stick and
  * button, through the room (worker/royale/).
  */
-import { Alert, Button, ButtonLink, Input as TextInput, Label, cn } from '@webecke/ui';
+import { Alert, AlertDescription, Button, ButtonLink, Input as TextInput, Label, cn } from '@webecke/ui';
 import { useUser } from '@webecke/sdk/react';
 import { Bot, Gamepad2, Heart, LoaderCircle, LogIn, LogOut, Maximize, Minimize, Play, RotateCcw, Smartphone, Trophy, Tv, WifiOff } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CHARGE_TIME, LIVES, MAX_GOATS, newBrain, newRoyale, type BotLevel, type Input, type RoyaleEvent, type RoyaleState } from '../../../shared/royale';
-import { CODE_LENGTH, GOAT_LOOKS, NO_SHOW, isCode, type RoomView, type ServerMessage, type Show } from '../../../shared/royale-online';
-import { normalizeCode } from '../../../shared/table/online';
+import { GOAT_LOOKS, NO_SHOW, type RoomView, type ServerMessage, type Show } from '../../../shared/royale-online';
 import { ApiError, api } from '../../api';
+import { useCodeJoin } from '../../components/CodeJoin';
 import { navigate } from '../../router';
 import { LEVEL_NAMES, Panel, Segmented, TablePage, placeName } from '../../table/parts';
 import { Fit, FullScreenButton, PlayFrame, useFullScreenPlay, useQuietFocus } from '../../components/PlayFrame';
@@ -121,7 +121,7 @@ function OpenRoom() {
   }
   return (
     <>
-      {error && <Alert variant="destructive">{error}</Alert>}
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       <Button size="lg" onClick={open} disabled={busy || loading}>
         {busy ? <LoaderCircle className="animate-spin" /> : user || loading ? <Tv /> : <LogIn />}
         {user || loading ? 'Open a room' : 'Sign in to open a room'}
@@ -131,29 +131,13 @@ function OpenRoom() {
 }
 
 function JoinRoom() {
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  async function join(e: FormEvent) {
-    e.preventDefault();
-    const c = normalizeCode(code);
-    if (!isCode(c)) return setError(`A code is ${CODE_LENGTH} letters, like BRKT.`);
-    setBusy(true);
-    setError(null);
-    try {
-      await api(`/api/royale/rooms/${c}`);
-      navigate(`/royale/${c}`);
-    } catch (err) {
-      setError(err instanceof ApiError && err.status === 404 ? 'There’s no room with that code. Check the big screen.' : 'Couldn’t check that code. Try again.');
-      setBusy(false);
-    }
-  }
+  const box = useCodeJoin('There’s no room with that code. Check the big screen.');
   return (
-    <form onSubmit={join} className="flex flex-col gap-2">
+    <form onSubmit={box.join} className="flex flex-col gap-2">
       <div className="flex gap-2">
         <TextInput
-          value={code}
-          onChange={(e) => setCode(normalizeCode(e.target.value).slice(0, CODE_LENGTH))}
+          value={box.code}
+          onChange={(e) => box.setCode(e.target.value)}
           placeholder="CODE"
           aria-label="Room code"
           autoCapitalize="characters"
@@ -161,11 +145,11 @@ function JoinRoom() {
           spellCheck={false}
           className="font-heading h-13 min-w-0 flex-1 text-center text-2xl font-bold tracking-[0.4em] uppercase"
         />
-        <Button type="submit" size="lg" disabled={busy || code.length < CODE_LENGTH}>
-          {busy ? <LoaderCircle className="animate-spin" /> : 'Join'}
+        <Button type="submit" size="lg" disabled={box.busy || !box.ready}>
+          {box.busy ? <LoaderCircle className="animate-spin" /> : 'Join'}
         </Button>
       </div>
-      {error && <Alert variant="destructive">{error}</Alert>}
+      {box.error && <Alert variant="destructive"><AlertDescription>{box.error}</AlertDescription></Alert>}
     </form>
   );
 }
@@ -682,7 +666,7 @@ export function RoyalePad({ code }: { code: string }) {
           <Button size="lg" onClick={() => send({ t: 'join' })} className="self-start">
             Try again
           </Button>
-          {error && <Alert variant="destructive">{error}</Alert>}
+          {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
         </Panel>
       </TablePage>
     );

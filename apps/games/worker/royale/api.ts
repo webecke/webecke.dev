@@ -11,20 +11,16 @@
  * codes are real, so a made-up one never wakes (and so creates) an object.
  */
 import type { WebeckeUser } from '@webecke/sdk';
-import { CODE_ALPHABET, CODE_LENGTH, ROOM_FOR_MS, isCode, isPadId } from '../../shared/royale-online';
+import { ROOM_FOR_MS, isCode, isPadId } from '../../shared/royale-online';
 import type { Env } from '../env';
 import { fail, json } from '../http';
+import { openVenue } from '../venue/api';
 import { PAD_HEADER, PERSON_HEADER, ROLE_HEADER } from './object';
 
 /** Rooms one person may open in a day. */
 export const MAX_ROOMS = 12;
 
 const firstName = (user: WebeckeUser) => user.name.trim().split(/\s+/)[0]?.slice(0, 40) || 'Player';
-
-function newCode(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
-  return [...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
-}
 
 export async function handleRoyale(request: Request, env: Env, user: WebeckeUser | null): Promise<Response> {
   const { pathname, searchParams } = new URL(request.url);
@@ -52,17 +48,21 @@ export async function handleRoyale(request: Request, env: Env, user: WebeckeUser
   if (pathname === '/api/royale/rooms' && method === 'POST') {
     if (!user) return fail('Sign in to open a room.', 401);
     const opened = await env.DB.prepare('select count(*) as n from royale_rooms where host_id = ? and created_at > ?').bind(user.id, since()).first<{ n: number }>();
-    if ((opened?.n ?? 0) >= MAX_ROOMS) return fail('You’ve opened a lot of rooms today. Use one of those.', 429);
-    for (let tries = 0; tries < 8; tries++) {
-      const code = newCode();
-      const created = await env.ROYALE_ROOMS.get(env.ROYALE_ROOMS.idFromName(code)).create({ code, hostId: user.id });
-      if (!created) continue;
-      await env.DB.prepare('insert into royale_rooms (code, host_id, created_at) values (?, ?, ?) on conflict (code) do update set host_id = excluded.host_id, created_at = excluded.created_at')
-        .bind(code, user.id, new Date().toISOString())
-        .run();
-      return json({ code }, 201);
-    }
-    return fail('Couldn’t open a room. Try again.', 500);
+    // Codes are shared with every game (worker/venue/codes.ts).
+    return openVenue({
+      db: env.DB,
+      hosting: opened?.n ?? 0,
+      max: MAX_ROOMS,
+      tooMany: 'You’ve opened a lot of rooms today. Use one of those.',
+      failed: 'Couldn’t open a room. Try again.',
+      async create(code) {
+        if (!(await env.ROYALE_ROOMS.get(env.ROYALE_ROOMS.idFromName(code)).create({ code, hostId: user.id }))) return false;
+        await env.DB.prepare('insert into royale_rooms (code, host_id, created_at) values (?, ?, ?) on conflict (code) do update set host_id = excluded.host_id, created_at = excluded.created_at')
+          .bind(code, user.id, new Date().toISOString())
+          .run();
+        return true;
+      },
+    });
   }
 
   return fail('Not found', 404);

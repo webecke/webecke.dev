@@ -50,6 +50,7 @@ export async function handleMafia(request: Request, env: Env, user: WebeckeUser 
       .bind(user.id, since)
       .first<{ n: number }>();
     return openVenue({
+      db: env.DB,
       hosting: open?.n ?? 0,
       max: MAX_HOSTED,
       tooMany: `You’re hosting ${MAX_HOSTED} games already. End one first.`,

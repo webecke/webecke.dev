@@ -8,13 +8,14 @@
  * the game's theme.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Alert, Avatar, Button, Container, Input, NativeSelect, cn } from '@webecke/ui';
+import { Alert, AlertDescription, Avatar, Button, Container, NativeSelect, cn } from '@webecke/ui';
 import { ArrowLeft, ArrowRight, Bot, Check, ChevronRight, Copy, Crown, Eye, Flag, LoaderCircle, LogIn, LogOut, Play, RotateCcw, Share2, Trophy, UserX, Users, WifiOff, X } from 'lucide-react';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { CODE_LENGTH, isCode, normalizeCode, type ClientMessage, type SeatView, type TableRecord, type TableSummary, type TableView, type YourTable } from '../../shared/table/online';
+import { useEffect, useState, type ReactNode } from 'react';
+import { type ClientMessage, type SeatView, type TableRecord, type TableView, type YourTable } from '../../shared/table/online';
 import type { TableGameId } from '../../shared/table/games';
 import type { BotLevel } from '../../shared/table/rules';
 import { ApiError, api } from '../api';
+import { CodeJoin } from '../components/CodeJoin';
 import { Link, navigate } from '../router';
 
 export const LEVEL_NAMES: Record<BotLevel, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
@@ -345,53 +346,12 @@ export function HostButton({ game, label = 'Open a table' }: { game: TableGameId
   }
   return (
     <>
-      {error && <Alert variant="destructive">{error}</Alert>}
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       <Button size="lg" onClick={host} disabled={busy || loading}>
         {busy ? <LoaderCircle className="animate-spin" /> : user || loading ? <Users /> : <LogIn />}
         {user || loading ? label : 'Sign in to play online'}
       </Button>
     </>
-  );
-}
-
-/** Type a table's code to join it. */
-export function JoinBox({ game }: { game: TableGameId }) {
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  async function join(e: FormEvent) {
-    e.preventDefault();
-    const c = normalizeCode(code);
-    if (!isCode(c)) return setError(`A code is ${CODE_LENGTH} letters, like BRKT.`);
-    setBusy(true);
-    setError(null);
-    try {
-      await api<TableSummary>(`/api/${game}/tables/${c}`);
-      navigate(`/${game}/${c}`);
-    } catch (err) {
-      setError(err instanceof ApiError && err.status === 404 ? 'There’s no table with that code. Check it with whoever sent it.' : 'Couldn’t check that code. Try again.');
-      setBusy(false);
-    }
-  }
-  return (
-    <form onSubmit={join} className="flex flex-col gap-2">
-      <div className="flex gap-2">
-        <Input
-          value={code}
-          onChange={(e) => setCode(normalizeCode(e.target.value).slice(0, CODE_LENGTH))}
-          placeholder="CODE"
-          aria-label="Table code"
-          autoCapitalize="characters"
-          autoComplete="off"
-          spellCheck={false}
-          className="font-heading h-13 min-w-0 flex-1 text-center text-2xl font-bold tracking-[0.4em] uppercase"
-        />
-        <Button type="submit" size="lg" disabled={busy || code.length < CODE_LENGTH}>
-          {busy ? <LoaderCircle className="animate-spin" /> : 'Join'}
-        </Button>
-      </div>
-      {error && <Alert variant="destructive">{error}</Alert>}
-    </form>
   );
 }
 
@@ -475,7 +435,7 @@ export function OnlinePanel({ game, blurb }: { game: TableGameId; blurb: ReactNo
       <div className="text-muted-foreground flex items-center gap-2 text-sm">
         <span className="h-px flex-1 bg-current opacity-30" /> or join with a code <span className="h-px flex-1 bg-current opacity-30" />
       </div>
-      <JoinBox game={game} />
+      <CodeJoin label="Table code" notFound="There’s no table with that code. Check it with whoever sent it." />
     </Panel>
   );
 }

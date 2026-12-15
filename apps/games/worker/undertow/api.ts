@@ -11,20 +11,16 @@
  * game's records (undertow_records).
  */
 import type { WebeckeUser } from '@webecke/sdk';
-import { CODE_ALPHABET, CODE_LENGTH, CODE_REUSE_MS, MAX_HOSTED, isCode, type GameSummary, type UndertowRecord, type Phase } from '../../shared/undertow/online';
+import { CODE_REUSE_MS, MAX_HOSTED, isCode, type GameSummary, type UndertowRecord, type Phase } from '../../shared/undertow/online';
 import type { Env } from '../env';
 import { PLAYER_HEADER } from './object';
 import type { Seat } from '../../shared/undertow/room';
 import { fail, json } from '../http';
+import { openVenue } from '../venue/api';
 
 /** Only a first name goes in the game; the app is public. */
 const firstName = (user: WebeckeUser) => user.name.trim().split(/\s+/)[0]?.slice(0, 40) || 'Player';
 const seatFor = (user: WebeckeUser): Seat => ({ id: user.id, name: firstName(user), picture: user.picture });
-
-function newCode(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
-  return [...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
-}
 
 export async function handleUndertow(request: Request, env: Env, user: WebeckeUser | null): Promise<Response> {
   const { pathname } = new URL(request.url);
@@ -59,13 +55,15 @@ export async function handleUndertow(request: Request, env: Env, user: WebeckeUs
     )
       .bind(user.id, since)
       .first<{ n: number }>();
-    if ((open?.n ?? 0) >= MAX_HOSTED) return fail(`You’re hosting ${MAX_HOSTED} games already. End one first.`, 429);
-    for (let tries = 0; tries < 8; tries++) {
-      const code = newCode();
-      const created = await env.UNDERTOW_GAMES.get(env.UNDERTOW_GAMES.idFromName(code)).create({ code, host: seatFor(user) });
-      if (created) return json({ code }, 201);
-    }
-    return fail('Couldn’t start a game. Try again.', 500);
+    // Codes are shared with every game (worker/venue/codes.ts).
+    return openVenue({
+      db: env.DB,
+      hosting: open?.n ?? 0,
+      max: MAX_HOSTED,
+      tooMany: `You’re hosting ${MAX_HOSTED} games already. End one first.`,
+      failed: 'Couldn’t start a game. Try again.',
+      create: (code) => env.UNDERTOW_GAMES.get(env.UNDERTOW_GAMES.idFromName(code)).create({ code, host: seatFor(user) }),
+    });
   }
 
   return fail('Not found', 404);

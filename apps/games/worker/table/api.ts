@@ -49,6 +49,7 @@ export async function handleTable(game: TableGameId, request: Request, env: Env,
       .bind(user.id, game, since)
       .first<{ n: number }>();
     return openVenue({
+      db: env.DB,
       hosting: open?.n ?? 0,
       max: MAX_HOSTED,
       tooMany: `You have ${MAX_HOSTED} tables open already. Finish or close one first.`,

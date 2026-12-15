@@ -23,6 +23,13 @@ common is shared: the arcade games share one handler and table, the real-time ga
 leaderboards uses the same board code (`shared/boards.ts`, `worker/boards.ts`,
 `src/components/Leaderboard.tsx`).
 
+**One join code means one game, across the whole site.** Tables, Mafia, Undertow and Goat
+Royale rooms all draw from the same 4-letter codes, and a new one is never a code any of
+them is using (`worker/venue/codes.ts` looks in all their lists). So any join box takes
+any code: the front page's ("Got a code? Join any game.") and each game's ask
+`/api/codes/<CODE>` which game has it and go to `/<game>/<CODE>`
+(`src/components/CodeJoin.tsx`).
+
 The first game is **Waddles**, a logic puzzle: put one penguin in every row, column and
 color of ice (a **floe**), with no two penguins touching. It was called Floes at first;
 see "The old name" below. Boards come from a seed (`level:12`,
@@ -408,7 +415,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | --- | --- |
 | `src/App.tsx` | The pages: which path shows what |
 | `src/router.tsx` | A tiny router: `usePath()`, `navigate()`, `Link` |
-| `src/Hub.tsx` | The front page: a section for each game type (Puzzle, Arcade, Turn based, Brawl, Party), with a jump link to each; every card says how many play |
+| `src/Hub.tsx` | The front page: a box to join any game by its code, then a section for each game type (Puzzle, Arcade, Turn based, Brawl, Party), with a jump link to each; every card says how many play |
 | `src/games/players.ts` | How many play (`playersLabel`), and the front page's sections (`byType`): each type's games by the most people who can play at once (`players.max`), ties in `shared/games.ts`' order |
 | `src/games/index.ts` | Every game as the page shows it (name, tagline, icon, how many play, theme), keyed by its id, so TypeScript checks none is missing; `GAMES` is them in `shared/games.ts`' order |
 | `src/games/birdle/` | Birdle's pages, the egg board and keyboard (`Nest.tsx`), the bird art and icon, stats, and what it saves on the phone. Its play page loads lazily, so the word lists only download when someone plays |
@@ -433,13 +440,14 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, and `sync.ts`, which gets solves to the leader birds |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect. `sendWaiting` sends what waits on the phone (Birdle's and the arcade games' results, Tack's games against the computer): a 400 drops one, anything else stops until next time |
+| `src/components/CodeJoin.tsx` | Joining by code, for every join box: asks which game has the code and goes there (`CodeJoin`, or `useCodeJoin` for a box drawn its own way, like Goat Royale's) |
 | `src/components/Leaderboard.tsx` | What every game's leaderboards are made of: the page header and tabs, the sign-in prompt, the short board beside a game (`LeaderboardSection`) and the list (`BoardList`: the top, then you below a dashed line). Each game says what a row shows and how to load its board |
 | `src/games/arcade/` | What the arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Spellweave) share: the page frame, hearts, boon pick, end of a run and keys (`Arcade.tsx`), their leaderboards (`Leaderboard.tsx`), and what they keep on the phone |
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
 | `worker/index.ts` | The Worker: `/api/<game>/*` to that game's API (`worker/games.ts`), the page for the rest, with security headers. It also exports the Durable Object classes (Tack's, Mafia's, the table games', Goat Royale's and Undertow's) |
-| `worker/games.ts` | Every game's API by id (`GAME_APIS`; it has to have every game), and `routeApi`, which sends each request to its game or answers 404 |
+| `worker/games.ts` | Every game's API by id (`GAME_APIS`; it has to have every game), and `routeApi`, which sends each request to its game (or `/api/codes/` to `worker/venue/codes.ts`) or answers 404 |
 | `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, forfeits included, and records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `room.ts` (one game's rules: join, move, resign, rematch, cancel) |
-| `worker/venue/` | What every **venue** shares: one Durable Object per join code, holding one table or one Mafia game. `host.ts` (`VenueHost`: saving, sending each person their own view, the alarm, writing the game's rows and records with retries; a game brings its `VenueRules`), `object.ts` (`Venue`: storage, sockets and alarm for a game's object, which still extends `WebeckeObject` itself and passes each call on), `api.ts` (first names, new codes, `openVenue` with the host limit, `connect` for a WebSocket) |
+| `worker/venue/` | What every **venue** shares: one Durable Object per join code, holding one table or one Mafia game. `host.ts` (`VenueHost`: saving, sending each person their own view, the alarm, writing the game's rows and records with retries; a game brings its `VenueRules`), `object.ts` (`Venue`: storage, sockets and alarm for a game's object, which still extends `WebeckeObject` itself and passes each call on), `api.ts` (first names, new codes, `openVenue` with the host limit, `connect` for a WebSocket), `codes.ts` (one set of codes for every game: whether any game is using a code, which game has it, and `GET /api/codes/<code>`). Undertow and Goat Royale open through `openVenue` too |
 | `worker/mafia/` | Mafia online, in a venue: `api.ts` (start a game, check a code, a game's WebSocket (`?tv=1` connects as a watcher), your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (Mafia's `VenueRules`: its rules and its rows, `mafia_games` and `mafia_records`) |
 | `worker/table/` | Every table game online, in a venue: `api.ts` (open a table, look up a code, its WebSocket, your tables, your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (the table's `VenueRules`: its rules and its rows, `table_games`, `table_seats` and `table_records`) |
 | `worker/royale/` | Goat Royale's rooms: `api.ts` (open a room, check a code, a room's WebSocket as the TV or a phone), `object.ts` (the Durable Object, a thin shell), `host.ts` (slots, passing controls to the TV and what it shows to the phones) |
@@ -456,7 +464,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/undertow/` | Undertow online: `api.ts` (start a game, check a code, a game's WebSocket, your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (sockets, the game's clock while it's on, saving, writing the code's row and records) |
 | `shared/undertow/` | Undertow's station (`map.ts`: rooms, walls, stations, pipes, paths, lamps), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`room.ts`, run by the Durable Object and by practice) and the computer divers (`practice.ts`). No React |
 | `shared/mafia/` | Mafia's roles, setups and settings (`roles.ts`), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`room.ts`, run by the Durable Object and by practice games), and the computer players (`practice.ts`). No React |
-| `shared/venue.ts` | What venues share with pages: a `Person` and the join codes (also Undertow's and Goat Royale's) |
+| `shared/venue.ts` | What venues share with pages: a `Person`, the join codes (also Undertow's and Goat Royale's) and `CodeLookup` (which game has a code) |
 | `shared/table/` | The shared table for table games: what a game's rules provide (`rules.ts`), every table game (`games.ts`), one table's lobby, seats, play and records (`room.ts`), and what the page and the Worker send each other (`online.ts`). No React |
 | `shared/runes.ts` | Rune Duel's rules and computer wizards (no React) |
 | `shared/rounds/` | Rounds' rules (`rules.ts`: checking a case, playing a card, scoring, mastery, unlocking, picking a shift) and its cases (`cases/*.json`, in order in `cases.ts`). No React |
