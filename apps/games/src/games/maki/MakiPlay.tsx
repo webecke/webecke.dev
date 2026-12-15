@@ -1,0 +1,281 @@
+/**
+ * Playing a Maki Loop round: the board, the clock, the belt's count, pause, and what
+ * happens when it's cleared or jams. The belt runs one tick every TICK_MS once the first
+ * box is tapped; the round's time is its ticks, so pausing stops the clock and hides the
+ * board. The round is kept as its taps (sessionStorage) and rebuilt by replaying them.
+ */
+import { Button, Container, Dialog } from '@webecke/ui';
+import { ArrowLeft, Pause, Play, RotateCcw } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { BOX_SIZE, TICK_MS, cantTap, replay, riding, roundMs, start, step, tap, type State, type Tap } from '../../../shared/maki';
+import { navigate } from '../../router';
+import { haptic } from '../waddle/haptics';
+import { Board, geometry } from './Board';
+import { levelFor, levelRound, type Round } from './levels';
+import { clearRound, loadProgress, loadRound, recordClear, saveRound, stopwatch } from './storage';
+import { Sushi } from './Sushi';
+
+/** Save the round in progress every this many ticks (and on every tap). */
+const SAVE_EVERY = 20;
+
+const WHY: Record<string, string> = {
+  full: 'The belt’s full: wait for a space.',
+  closed: 'That box is done.',
+  empty: 'That box is empty.',
+};
+
+export function MakiPlay({ round }: { round: Round }) {
+  const level = useMemo(() => levelFor(round), [round]);
+  const saved = useMemo(() => loadRound(round.key), [round.key]);
+  const state = useRef<State>(saved ? replay(level, saved.taps, saved.tick) : start(level));
+  const taps = useRef<Tap[]>(saved?.taps ?? []);
+  const [, render] = useReducer((n: number) => n + 1, 0);
+  const [started, setStarted] = useState(!!saved && saved.taps.length > 0);
+  // A round picked up again starts paused, so it doesn't run before you're looking.
+  const [paused, setPaused] = useState(!!saved && saved.taps.length > 0);
+  const [shake, setShake] = useState<{ box: number; n: number } | null>(null);
+  const [message, setMessage] = useState('');
+  const [best, setBest] = useState<number | undefined>(() => loadProgress().best[round.key]);
+  const [endOpen, setEndOpen] = useState(true);
+
+  const s = state.current;
+  const over = s.status !== 'playing';
+  const running = started && !paused && !over;
+  const next = round.level !== undefined ? levelRound(round.level + 1) : null;
+
+  const save = useCallback(() => {
+    saveRound(round.key, { taps: taps.current, tick: state.current.tick, at: Date.now() });
+  }, [round.key]);
+
+  // The belt.
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => {
+      const st = state.current;
+      const news = step(st, level);
+      if (news.closed.length) haptic('tick');
+      if (st.status === 'won') {
+        haptic('celebrate');
+        clearRound(round.key);
+        const progress = recordClear(round.key, roundMs(st), round.level);
+        setBest(progress.best[round.key]);
+        setEndOpen(true);
+      } else if (st.status === 'jammed') {
+        haptic('buzz');
+        clearRound(round.key);
+        setEndOpen(true);
+      } else if (st.tick % SAVE_EVERY === 0) save();
+      render();
+    }, TICK_MS);
+    return () => clearInterval(timer);
+  }, [running, level, round, save]);
+
+  // Hidden (another app, the phone locked): pause.
+  useEffect(() => {
+    const onHide = () => {
+      if (document.hidden) {
+        setPaused(true);
+        save();
+      }
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, [save]);
+
+  const onTap = useCallback(
+    (box: number): boolean => {
+      const st = state.current;
+      if (paused || st.status !== 'playing') return false;
+      const why = cantTap(st, level, box);
+      if (why) {
+        if (why !== 'over') {
+          haptic('buzz');
+          setShake((old) => ({ box, n: (old?.n ?? 0) + 1 }));
+          setMessage(WHY[why] ?? '');
+        }
+        return false;
+      }
+      tap(st, level, box);
+      taps.current.push([st.tick, box]);
+      haptic('tick');
+      setStarted(true);
+      setMessage('');
+      save();
+      render();
+      return true;
+    },
+    [level, paused, save],
+  );
+
+  // Keys: 1–9 and 0 tap boxes in reading order; P or Escape pauses.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, dialog')) return;
+      if (/^[0-9]$/.test(e.key)) {
+        const box = e.key === '0' ? 9 : Number(e.key) - 1;
+        if (box < state.current.boxes.length) {
+          e.preventDefault();
+          onTap(box);
+        }
+      } else if ((e.key === 'p' || e.key === 'Escape') && started && !over) {
+        e.preventDefault();
+        setPaused((p) => !p);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onTap, started, over]);
+
+  function playAgain() {
+    clearRound(round.key);
+    state.current = start(level);
+    taps.current = [];
+    setStarted(false);
+    setPaused(false);
+    setMessage('');
+    setShake(null);
+    setEndOpen(true);
+    render();
+  }
+
+  const ms = roundMs(s);
+  const onBelt = riding(s);
+  const kinds = new Set(level.boxes.flat()).size;
+  const { width, height } = geometry(level.boxes.length);
+  const shape = (width / height).toFixed(3);
+  const status = over
+    ? s.status === 'won'
+      ? `Cleared in ${stopwatch(ms)}.`
+      : 'Kitchen jam: the belt is full and nothing on it has anywhere to go.'
+    : paused
+      ? 'Paused.'
+      : !started
+        ? 'Tap a box to start: its last piece goes on the belt.'
+        : message;
+
+  return (
+    <Container className="flex flex-1 flex-col items-center gap-3 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-8">
+      <div className="flex w-full max-w-xl items-center gap-2">
+        <Button variant="ghost" size="icon" aria-label="Back to Maki Loop" onClick={() => navigate('/maki')}>
+          <ArrowLeft />
+        </Button>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-xl font-bold">{round.title}</h2>
+          <p className="text-muted-foreground text-sm">
+            {kinds} kinds · {level.boxes.length} boxes{best !== undefined && ` · best ${stopwatch(best)}`}
+          </p>
+        </div>
+        <p className="bg-muted rounded-md px-2.5 py-1 text-lg leading-tight font-semibold tabular-nums" aria-label={`Time ${stopwatch(ms)}`}>
+          {stopwatch(ms)}
+        </p>
+      </div>
+
+      <div className="flex w-full max-w-xl items-center justify-between gap-3">
+        <BeltCount riding={onBelt} capacity={level.capacity} />
+        <Button variant="outline" size="sm" disabled={!started || over} onClick={() => setPaused((p) => !p)} aria-pressed={paused}>
+          {paused ? <Play /> : <Pause />} {paused ? 'Carry on' : 'Pause'}
+        </Button>
+      </div>
+
+      {/* As wide as there's room for, but short enough to leave the status line on screen. */}
+      <div className="relative w-full max-w-xl" style={{ maxWidth: `min(36rem, calc((100svh - 16rem) * ${shape}))` }}>
+        <Board state={s} onTap={onTap} shake={shake} covered={paused && !over} />
+        {paused && !over && (
+          <button
+            type="button"
+            onClick={() => setPaused(false)}
+            className="bg-background/95 focus-visible:ring-ring absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-2xl text-lg font-semibold outline-none focus-visible:ring-4"
+          >
+            <Play className="size-10" />
+            Paused · tap to carry on
+          </button>
+        )}
+      </div>
+
+      <p className={`min-h-6 text-center font-medium ${s.status === 'jammed' || message ? 'text-destructive' : ''}`} aria-live="polite">
+        {status}
+      </p>
+
+      {over && (
+        <div className="grid w-full max-w-md grid-cols-2 gap-2">
+          <Button variant={s.status === 'jammed' ? 'default' : 'outline'} onClick={playAgain}>
+            <RotateCcw /> {s.status === 'jammed' ? 'Try again' : 'Play again'}
+          </Button>
+          {s.status === 'won' && next ? (
+            <Button onClick={() => navigate(`/maki/${next.level}`)}>Next level</Button>
+          ) : (
+            <Button variant="outline" onClick={() => navigate('/maki')}>
+              All levels
+            </Button>
+          )}
+        </div>
+      )}
+
+      <p className="text-muted-foreground max-w-md text-center text-sm">
+        Tap a box to send its last piece round the belt. It drops into the first box it reaches with room: an empty one, or one
+        with the same kind on top. {BOX_SIZE} of a kind close a box. Keys 1–9 tap boxes; P pauses.
+      </p>
+
+      <Dialog
+        open={endOpen && s.status === 'won'}
+        onClose={() => setEndOpen(false)}
+        title={round.level !== undefined ? 'Level cleared!' : 'Rush cleared!'}
+        description={`${round.title} in ${stopwatch(ms)}${best !== undefined && best < ms ? ` (best ${stopwatch(best)})` : best === ms ? ', your best yet' : ''}.`}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setEndOpen(false)}>
+              Look at it
+            </Button>
+            {next ? <Button onClick={() => navigate(`/maki/${next.level}`)}>Next level</Button> : <Button onClick={() => navigate('/maki')}>Done</Button>}
+          </>
+        }
+      >
+        <div className="maki-counter flex h-28 items-center justify-center gap-2 rounded-2xl" aria-hidden>
+          {[...new Set(level.boxes.flat())].slice(0, 5).map((k, i) => (
+            <Sushi key={k} kind={k} className="maki-bounce size-12" style={{ animationDelay: `${i * 0.12}s` }} />
+          ))}
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={endOpen && s.status === 'jammed'}
+        onClose={() => setEndOpen(false)}
+        title="Kitchen jam!"
+        description="The belt filled up, and nothing on it had a box to drop into. Have another go: it’s the same level."
+        footer={
+          <>
+            <Button variant="outline" onClick={() => navigate('/maki')}>
+              All levels
+            </Button>
+            <Button onClick={playAgain}>
+              <RotateCcw /> Try again
+            </Button>
+          </>
+        }
+      />
+    </Container>
+  );
+}
+
+/** How full the belt is: a dot for each place, filled for each piece riding. */
+function BeltCount({ riding, capacity }: { riding: number; capacity: number }) {
+  const full = riding >= capacity;
+  return (
+    <div className="flex items-center gap-2" aria-label={`Belt: ${riding} of ${capacity}`} role="img">
+      <span className="text-muted-foreground text-sm font-medium">Belt</span>
+      <span className="flex gap-1">
+        {Array.from({ length: capacity }, (_, i) => (
+          <span
+            key={i}
+            className={`size-3.5 rounded-full border-2 transition-colors ${i < riding ? (full ? 'border-destructive bg-destructive' : 'border-primary bg-primary') : 'border-border'}`}
+          />
+        ))}
+      </span>
+      <span className={`text-sm font-semibold tabular-nums ${full ? 'text-destructive' : ''}`}>
+        {riding}/{capacity}
+      </span>
+    </div>
+  );
+}
+

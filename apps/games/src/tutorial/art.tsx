@@ -4,6 +4,7 @@
  * (`.tut-*` in src/styles.css), and stay still for people who reduce motion.
  */
 import type { ReactNode } from 'react';
+import { SushiPiece } from '../games/maki/Sushi';
 import { GemArt, HexArt } from '../games/weave/Art';
 import type { ArtName } from './steps';
 
@@ -923,6 +924,52 @@ function Station({ children }: { children?: ReactNode }) {
 
 // ——— The pictures ———
 
+/** Maki Loop: a bento box over the belt: pieces fill from the top, and the last one in is nearest the belt. */
+function Bento({ x, y, kinds, closed, s = 1 }: { x: number; y: number; kinds: number[]; closed?: number; s?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`}>
+      <rect x="-17" y="-48" width="34" height="96" rx="6" fill="#1b1512" />
+      <rect x="-14" y="-45" width="28" height="90" rx="4" fill="#8a1c1c" />
+      {[1, 2, 3].map((k) => (
+        <line key={k} x1="-13" x2="13" y1={-45 + k * 22.5} y2={-45 + k * 22.5} stroke="#5e1010" strokeWidth="1.5" />
+      ))}
+      {kinds.map((k, i) => (
+        <g key={i} transform={`translate(0 ${-33.75 + i * 22.5}) scale(0.5)`}>
+          <SushiPiece kind={k} />
+        </g>
+      ))}
+      {closed !== undefined && (
+        <g>
+          <rect x="-18" y="-49" width="36" height="98" rx="7" fill="#141414" />
+          <rect x="-2.5" y="-49" width="5" height="98" fill="#d4a017" />
+          <rect x="-18" y="-2.5" width="36" height="5" fill="#d4a017" />
+          <g transform="scale(0.45)">
+            <SushiPiece kind={closed} />
+          </g>
+        </g>
+      )}
+    </g>
+  );
+}
+
+/** Maki Loop: a straight run of belt. */
+function BeltRun({ y, x1 = 14, x2 = 226 }: { y: number; x1?: number; x2?: number }) {
+  return (
+    <g>
+      <rect x={x1} y={y - 13} width={x2 - x1} height="26" rx="13" fill="#3d4148" />
+      <line x1={x1 + 8} x2={x2 - 8} y1={y} y2={y} stroke="#6d737e" strokeWidth="18" strokeDasharray="2 10" className="maki-belt" style={{ animationDuration: '450ms' }} />
+    </g>
+  );
+}
+
+function OnBelt({ x, y, kind }: { x: number; y: number; kind: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(0.55)`}>
+      <SushiPiece kind={kind} />
+    </g>
+  );
+}
+
 export const ART: Record<ArtName, () => ReactNode> = {
   'waddle-1': () => {
     const p = at(1, ANSWER[1]!);
@@ -982,6 +1029,49 @@ export const ART: Record<ArtName, () => ReactNode> = {
       </Floes>
     );
   },
+  'maki-1': () => (
+    <Scene bg="#1d3557">
+      <Bento x={60} y={58} kinds={[0, 3]} />
+      <Bento x={120} y={58} kinds={[2, 2]} />
+      <Bento x={180} y={58} kinds={[]} />
+      <BeltRun y={128} />
+      <OnBelt x={88} y={128} kind={5} />
+      <Arrow x1={60} y1={100} x2={82} y2={120} c="#f4a261" />
+      <Tap x={60} y={40} />
+    </Scene>
+  ),
+  'maki-2': () => (
+    <Scene bg="#1d3557">
+      <Bento x={70} y={58} kinds={[2, 2]} />
+      <Bento x={170} y={58} kinds={[]} />
+      <BeltRun y={128} />
+      <OnBelt x={70} y={128} kind={2} />
+      <OnBelt x={130} y={128} kind={6} />
+      <Arrow x1={70} y1={118} x2={70} y2={96} c="#86efac" />
+      <Arrow x1={146} y1={124} x2={166} y2={100} c="#f4a261" dash="4 4" />
+      <Check x={98} y={98} />
+    </Scene>
+  ),
+  'maki-3': () => (
+    <Scene bg="#1d3557">
+      <Bento x={70} y={66} kinds={[4, 4, 4]} />
+      <OnBelt x={70} y={134} kind={4} />
+      <Arrow x1={92} y1={66} x2={136} y2={66} c="#ffffff" />
+      <Bento x={170} y={66} kinds={[4, 4, 4, 4]} closed={4} />
+    </Scene>
+  ),
+  'maki-4': () => (
+    <Scene bg="#1d3557">
+      <Bento x={50} y={58} kinds={[1, 3, 0, 2]} s={0.95} />
+      <Bento x={120} y={58} kinds={[3, 1, 2, 0]} s={0.95} />
+      <Bento x={190} y={58} kinds={[2, 0, 1, 7]} s={0.95} />
+      <BeltRun y={128} />
+      {[5, 6, 4, 5].map((k, i) => (
+        <OnBelt key={i} x={40 + i * 52} y={128} kind={k} />
+      ))}
+      <Cross x={212} y={128} s={9} />
+    </Scene>
+  ),
   'birdle-1': () => (
     <Scene bg="#2e6b34">
       {[0, 1, 2].map((r) =>

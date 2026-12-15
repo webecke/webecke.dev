@@ -16,6 +16,7 @@
  *         /undertow/practice/<diver|mimic|any>  a game against the computer
  *         /chess, /runes, /orbit, /tidepool, /skyfleet, /heist, /crowns  the table games (Chess, Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns): /<game>/<CODE>  a table online;
  *         /<game>/play/computer/<foes>/<level>  against the computer;  /<game>/play/friends/<n>  friends passing one phone
+ *         /maki  Maki Loop's levels;  /maki/<n>  level n;  /maki/today  today's rush
  *         /rounds  Rounds' cases;  /rounds/case/<id>  one case;  /rounds/shift  a shift of three;  /rounds/write  write a case
  *         /sumo  Goat Sumo;  /sumo/play/<friend|easy|medium|hard>  a match on this phone
  *         /royale  Goat Royale;  /royale/<CODE>/tv  party mode on a big screen;  /royale/<CODE>  a phone as a controller;
@@ -76,6 +77,8 @@ const RoundsHome = lazy(() => import('./games/rounds/RoundsPages').then((m) => (
 const RoundsCase = lazy(() => import('./games/rounds/RoundsPages').then((m) => ({ default: m.RoundsCaseRoute })));
 const RoundsShift = lazy(() => import('./games/rounds/RoundsPages').then((m) => ({ default: m.RoundsShiftRoute })));
 const RoundsWrite = lazy(() => import('./games/rounds/RoundsPages').then((m) => ({ default: m.RoundsWrite })));
+const MakiHome = lazy(() => import('./games/maki/MakiPages').then((m) => ({ default: m.MakiHome })));
+const MakiRound = lazy(() => import('./games/maki/MakiPages').then((m) => ({ default: m.MakiRound })));
 const SumoHome = lazy(() => import('./games/sumo/SumoPages').then((m) => ({ default: m.SumoHome })));
 const SumoPlay = lazy(() => import('./games/sumo/SumoPages').then((m) => ({ default: m.SumoPlay })));
 const RoyaleHome = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleHome })));
@@ -281,6 +284,19 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <RoundsCase key={path} id={safeDecode(roundsCase[1]!)} />
+      </Loading>
+    );
+  if (path === '/maki')
+    return (
+      <Loading>
+        <MakiHome />
+      </Loading>
+    );
+  const maki = path.match(/^\/maki\/(today|[1-9]\d{0,4})$/);
+  if (maki)
+    return (
+      <Loading>
+        <MakiRound key={path} level={maki[1] === 'today' ? 'today' : Number(maki[1])} />
       </Loading>
     );
   if (path === '/sumo')

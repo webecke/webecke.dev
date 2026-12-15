@@ -1793,3 +1793,120 @@ html.play-full body {
     animation: none;
   }
 }
+
+/* Maki Loop's kaiten bar: indigo noren and salmon on pale hinoki wood with a faint grain;
+   by night, a lantern-lit bar. The board itself (belt, lacquer boxes) is the same in both. */
+:root[data-theme='kaiten'] {
+  --brand: #1d3557;
+  --brand-accent: #f4a261;
+  --background: #f8f1e4;
+  --card: #fffaf1;
+  --muted: #efe4d0;
+  --muted-foreground: #6b5a45;
+  --border: #e3d4bb;
+  --input: #cfbb98;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='kaiten'] {
+    --background: #120f14;
+    --card: #1c1720;
+    --muted: #261f2a;
+    --muted-foreground: #b6a99a;
+    --border: #342a36;
+    --input: #4a3d4c;
+  }
+}
+:root[data-theme='kaiten'] body {
+  background-image:
+    radial-gradient(70% 30% at 50% 0%, rgb(244 162 97 / 0.18), transparent 70%),
+    repeating-linear-gradient(90deg, rgb(160 120 70 / 0.05) 0 2px, transparent 2px 23px, rgb(160 120 70 / 0.035) 23px 24px, transparent 24px 61px);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='kaiten'] body {
+    background-image:
+      radial-gradient(40% 25% at 12% 0%, rgb(244 162 97 / 0.16), transparent 70%),
+      radial-gradient(40% 25% at 88% 0%, rgb(230 57 70 / 0.12), transparent 70%);
+  }
+}
+/* The counter the hero and win picture sit on: indigo noren over dark wood. */
+.maki-counter {
+  background: linear-gradient(#1d3557 0 58%, #6b4423 58% 62%, #4a2f18 62%);
+}
+.maki-tile {
+  background: #3a2a1d;
+  color: #f8f1e4;
+}
+.maki-tile-done {
+  background: #f4a261;
+  color: #2b1a0e;
+}
+/* Pieces glide from place to place, one tick at a time. */
+.maki-piece {
+  transition-property: transform;
+  transition-timing-function: linear;
+}
+/* The belt's slats move with it. */
+.maki-belt {
+  animation: maki-belt linear infinite;
+}
+.maki-belt-still {
+  animation-play-state: paused;
+}
+@keyframes maki-belt {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+.maki-lid {
+  animation: maki-lid 320ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+@keyframes maki-lid {
+  from {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+.maki-shake {
+  animation: maki-shake 300ms ease-in-out;
+}
+@keyframes maki-shake {
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
+}
+.maki-bounce {
+  animation: maki-bounce 900ms ease-in-out infinite;
+}
+@keyframes maki-bounce {
+  50% {
+    transform: translateY(-10px);
+  }
+}
+.maki-ride {
+  animation: maki-ride 6s linear infinite;
+}
+@keyframes maki-ride {
+  from {
+    transform: translateX(-21px);
+  }
+  to {
+    transform: translateX(21px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .maki-piece {
+    transition: none;
+  }
+  .maki-belt,
+  .maki-lid,
+  .maki-shake,
+  .maki-bounce,
+  .maki-ride {
+    animation: none;
+  }
+}
