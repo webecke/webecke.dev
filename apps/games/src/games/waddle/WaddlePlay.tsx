@@ -19,9 +19,9 @@
  */
 import { useUser } from '@webecke/sdk/react';
 import { Button, Container, Dialog } from '@webecke/ui';
-import { ArrowLeft, Eraser, Lightbulb, RotateCcw, Trophy, Undo2 } from 'lucide-react';
+import { ArrowLeft, Asterisk, Eraser, Lightbulb, RotateCcw, Trophy, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { EMPTY, LIVES, MARK, PENGUIN, QUESTION, turnPuzzle, checkPlacement, clashes as findClashes, emptyBoard, feelFor, hint as findHint, isSolved, superMarks, type Square } from '../../../shared/waddle';
+import { EMPTY, LIVES, MARK, PENGUIN, QUESTION, answerCells, turnPuzzle, checkPlacement, clashes as findClashes, emptyBoard, feelFor, hint as findHint, isSolved, superMarks, type Square } from '../../../shared/waddle';
 import type { SolveResult } from '../../../shared/waddle-board';
 import type { ApiError } from '../../api';
 import { Link, navigate } from '../../router';
@@ -36,6 +36,7 @@ import { RoundLeaderboard, boardPath } from './LeaderboardPage';
 import { clock } from '../../../shared/boards';
 import { loadGame, loadMode, loadProgress, loadSuperPenguin, queueSolve, recordSolve, saveGame, type Mode } from './storage';
 import { randomView, type View } from './view';
+import { goesByEdmund } from './edmund';
 import { sendRound, sendUnsent } from './sync';
 
 const HINT_TEXT = {
@@ -85,6 +86,9 @@ export function WaddlePlay({ round }: { round: Round }) {
   /** When it was solved, by the phone's clock: which of two solves of a round came first. */
   const [playedAt, setPlayedAt] = useState(saved?.playedAt);
   const [askHint, setAskHint] = useState(false);
+  /** The Edmund rule: asterisks on the squares where the penguins go, and whether it asks first. */
+  const [stars, setStars] = useState(false);
+  const [askStars, setAskStars] = useState(false);
   /** What the leaderboard said about this solve. */
   const [ranking, setRanking] = useState<{ result?: SolveResult; error?: string } | null>(null);
   const posting = useRef(false);
@@ -243,6 +247,7 @@ export function WaddlePlay({ round }: { round: Round }) {
     setOutOpen(false);
     setMessage(null);
     setHinted(false);
+    setStars(false);
     setPosted(false);
     setPlayedAt(undefined);
     setRanking(null);
@@ -261,6 +266,18 @@ export function WaddlePlay({ round }: { round: Round }) {
     setMessage(HINT_TEXT[h.kind]);
     clearTimeout(timers.current.flash);
     timers.current.flash = setTimeout(() => setFlash(null), 2400);
+  }
+
+  const edmund = goesByEdmund(user?.name);
+  const starCells = useMemo(() => (edmund && stars && !done ? answerCells(puzzle) : undefined), [edmund, stars, done, puzzle]);
+
+  /** Shows or hides the asterisks. Like a hint, showing them takes a 3-lives round off the leader bird, so the first time asks. */
+  function toggleStars() {
+    if (stars) return setStars(false);
+    if (hintCosts && !askStars) return setAskStars(true);
+    setAskStars(false);
+    setHinted(true);
+    setStars(true);
   }
 
   const next = round.level !== undefined ? levelRound(round.level + 1) : null;
@@ -296,7 +313,7 @@ export function WaddlePlay({ round }: { round: Round }) {
       </div>
 
       <div className="w-full max-w-md">
-        <Board puzzle={puzzle} colors={view.colors} board={board} clashes={clashes} flash={flash} oops={oops} done={done} locked={out} onChange={change} onCommit={commit} />
+        <Board puzzle={puzzle} colors={view.colors} board={board} clashes={clashes} flash={flash} stars={starCells} oops={oops} done={done} locked={out} onChange={change} onCommit={commit} />
       </div>
 
       <p
@@ -332,6 +349,11 @@ export function WaddlePlay({ round }: { round: Round }) {
           <Button variant="outline" onClick={showHint}>
             <Lightbulb /> Hint
           </Button>
+          {edmund && (
+            <Button variant={stars ? 'default' : 'outline'} className="col-span-3" aria-pressed={stars} onClick={toggleStars}>
+              <Asterisk /> {stars ? 'Hide the asterisks' : 'Edmund rule: show where penguins go'}
+            </Button>
+          )}
         </div>
       )}
 
@@ -362,6 +384,24 @@ export function WaddlePlay({ round }: { round: Round }) {
         }
       >
         <p>This solve won’t get a time on the leader bird, and only your first solve of a level counts there, so a replay won’t either. It still opens the next level.</p>
+      </Dialog>
+
+      <Dialog
+        open={askStars}
+        onClose={() => setAskStars(false)}
+        title="Use the Edmund rule?"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setAskStars(false)}>
+              Keep going
+            </Button>
+            <Button onClick={toggleStars}>
+              <Asterisk /> Show them
+            </Button>
+          </>
+        }
+      >
+        <p>An asterisk goes on every square where a penguin belongs. It counts as a hint: this solve won’t get a time on the leader bird. It still opens the next level.</p>
       </Dialog>
 
       <Dialog
