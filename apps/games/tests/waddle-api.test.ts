@@ -303,7 +303,7 @@ describe('boards', () => {
     expect(body.me).toEqual({ userId: ann.id, value: 4, rank: 2, lives: 1 });
   });
 
-  it('ranks each person’s first try, or their best with how many tries it took', async () => {
+  it('ranks each person’s first try, or on Best try their first and their best as two rows', async () => {
     const { api, solve } = setup();
     await solve(ann, 'level:2', 50, { lives: 2 });
     await solve(ann, 'level:2', 45, { mode: 'relaxed', lives: 0 });
@@ -320,24 +320,46 @@ describe('boards', () => {
       ],
       me: { userId: ann.id, value: 50, rank: 2, lives: 2, attempt: 1 },
     });
-    // Ann's best is her 3rd try (a Relaxed one counts as a try); Cat's first try was hinted, so it has no time to show.
+    // Ann's best is her 3rd try (a Relaxed one counts as a try), so she's on it twice: that
+    // and her first. Cat's first try was hinted, so only her best has a time to show; Ben's
+    // first was his best.
     expect((await api(ann, '/api/waddle/boards/level:2?attempt=best')).body).toEqual({
       board: 'level:2',
       best: true,
       entries: [
-        { userId: ann.id, value: 18, rank: 1, lives: 1, attempt: 3, first: 50 },
+        { userId: ann.id, value: 18, rank: 1, lives: 1, attempt: 3 },
         { userId: cat.id, value: 22, rank: 2, lives: 3, attempt: 2 },
         { userId: ben.id, value: 30, rank: 3, lives: 3, attempt: 1 },
+        { userId: ann.id, value: 50, rank: 4, lives: 2, attempt: 1 },
       ],
-      me: { userId: ann.id, value: 18, rank: 1, lives: 1, attempt: 3, first: 50 },
+      me: { userId: ann.id, value: 18, rank: 1, lives: 1, attempt: 3 },
     });
+    // A slower try after the first changes nothing: still the first and the best.
+    await solve(ann, 'level:2', 60);
+    expect((await api(ann, '/api/waddle/boards/level:2?attempt=best')).body.entries.filter((e: { userId: string }) => e.userId === ann.id)).toHaveLength(2);
   });
 
-  it('gives the earlier of two equal bests', async () => {
+  it('gives the earlier of two equal bests, so a later try that only ties the first adds no row', async () => {
     const { api, solve } = setup();
     await solve(ann, 'level:1', 20);
     await solve(ann, 'level:1', 20);
-    expect((await api(ann, '/api/waddle/boards/level:1?attempt=best')).body.me).toEqual({ userId: ann.id, value: 20, rank: 1, lives: 3, attempt: 1 });
+    const { body } = await api(ann, '/api/waddle/boards/level:1?attempt=best');
+    expect(body.entries).toEqual([{ userId: ann.id, value: 20, rank: 1, lives: 3, attempt: 1 }]);
+    expect(body.me).toEqual(body.entries[0]);
+  });
+
+  it('places you by your higher row, even when your other row is further up the list than the top', async () => {
+    const { api, solve } = setup();
+    for (let i = 1; i <= 11; i++) await solve(person(`p${i}`), 'level:1', 10 + i);
+    await solve(ann, 'level:1', 90);
+    await solve(ann, 'level:1', 5);
+    const { body } = await api(ann, '/api/waddle/boards/level:1?attempt=best');
+    expect(body.entries[0]).toEqual({ userId: ann.id, value: 5, rank: 1, lives: 3, attempt: 2 });
+    expect(body.me).toEqual({ userId: ann.id, value: 5, rank: 1, lives: 3, attempt: 2 });
+    // Her first try is 13th: off the top ten, and she's already on it.
+    expect(body.entries).toHaveLength(10);
+    // The win dialog's place is her best row too.
+    expect((await solve(ann, 'level:1', 70)).body).toMatchObject({ attempt: 3, best: 5, bestAttempt: 2, rank: 1 });
   });
 
   it('shows every run, or only runs without super penguin', async () => {

@@ -403,10 +403,10 @@ has beaten. Waddles' page shows today's puzzle's, then the furthest one; each ro
 they were played, with super penguin or without. A try gets a time if it was in 3-lives
 mode without a hint, however many lives were lost (Hint warns first); a Relaxed or hinted
 one gets none but still counts as a try. A day's puzzle takes tries only while its day is
-open. Every solved level counts toward furthest. A time board ranks each person's
-**best try** (the default on the page; the row says which try it was and the first try's
-time) or their **first try**, and shows every run, with super penguin times marked, or
-only **organic** ones (without it). Someone whose first try used super penguin isn't on
+open. Every solved level counts toward furthest. A time board shows each person's
+**first try**, or (**Best try**, the default on the page) their first try and, when a
+later try was faster, that one too as a second row (each row says which try it was). It
+shows every run, with super penguin times marked, or only **organic** ones (without it). Someone whose first try used super penguin isn't on
 the organic first-try board. Each time shows the lives left (as fish). The furthest board
 shows the lives left on the first try at each person's furthest level. Times, and when each
 solve was played, come from the phone's clock.
@@ -469,7 +469,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/arcade.ts` | The arcade games' leaderboard API, one handler for all of them, each at its own address: `POST /api/<game>/scores` and `GET /api/<game>/boards/<daily:day or best>`. |
 | `worker/birdle.ts` | Birdle's leader-bird API under `/api/birdle/`: `POST results` (checks the guesses) and `GET boards/<daily:day or wins>` |
 | `worker/chess.ts` | The old Chess games' API under `/api/chess/games`: the lobby, a game, and start, join, move, resign and cancel. The rest of `/api/chess/` is the table's (`worker/games.ts`) |
-| `worker/waddle.ts` | Waddles' leaderboard API under `/api/waddle/` (`?attempt=best` ranks each person's best try, not their first; `?without=super` leaves out super penguin runs) |
+| `worker/waddle.ts` | Waddles' leaderboard API under `/api/waddle/` (`?attempt=best` adds each person's best try as its own row when it beat their first; `?without=super` leaves out super penguin runs) |
 | `shared/waddle.ts` | Waddles' rules, solver, puzzle maker, hints, lives and super penguin (no React) |
 | `shared/birdle.ts` | Birdle's rules: clues for a guess (doubled letters included), the day's word, sharing (no React, no word lists) |
 | `shared/birdle-words.ts` | Birdle's words: `ANSWERS` in daily order, and every word it accepts as a guess |

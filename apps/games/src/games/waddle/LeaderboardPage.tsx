@@ -2,10 +2,10 @@
  * Waddles' leaderboards ("leader birds" on the page): fastest on today's puzzle and on each level,
  * and the highest level each person has beaten. Signed-in people only.
  *
- * Time boards rank each person's best attempt or their first, and show every run or only
- * runs without super penguin ("organic"); both choices are kept on the phone. On the best
- * board, a row whose best wasn't the first try says how many tries it took and the first
- * try's time. The parts are the shared ones in components/Leaderboard.tsx.
+ * Time boards show each person's first try, or (Best try) their first try and, when a
+ * later one was faster, that one too as its own row; every run or only runs without super
+ * penguin ("organic"). Both choices are kept on the phone. On Best try, each row says
+ * which try it was. The parts are the shared ones in components/Leaderboard.tsx.
  *
  *   /waddles/leaderbird                 today's puzzle
  *   /waddles/leaderbird/daily/<day>     another day's puzzle
@@ -166,7 +166,7 @@ function Switches({ choice, onChange }: { choice: Choice; onChange: (next: Parti
         />
       </div>
       <p className="text-muted-foreground text-center text-sm">
-        {choice.attempts === 'best' ? 'Each person’s fastest try, and how many tries it took.' : 'Each person’s first try at it, with super penguin or without.'}{' '}
+        {choice.attempts === 'best' ? 'Each person’s first try, and their fastest too if it came later.' : 'Each person’s first try at it, with super penguin or without.'}{' '}
         Organic: solved without super penguin.
       </p>
     </div>
@@ -211,8 +211,7 @@ function rowNote(row: BoardEntry, best: boolean): string | false {
   if (row.supersPenguin) notes.push('Supers Penguin');
   else if (row.superPenguin) notes.push('super penguin');
   if (best && row.attempt !== undefined) {
-    if (row.attempt === 1) notes.push('first try');
-    else notes.push(`${ordinal(row.attempt)} try${row.first !== undefined ? ` · first ${clock(row.first)}` : ''}`);
+    notes.push(row.attempt === 1 ? 'first try' : `${ordinal(row.attempt)} try`);
   }
   return notes.length > 0 && notes.join(' · ');
 }

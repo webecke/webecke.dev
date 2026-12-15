@@ -141,26 +141,30 @@ const ATTEMPTS = `attempts as (
 )`;
 
 /**
- * Each person's time on a round, as rows of (user_id, seconds, super, supers, lives,
- * solved_at, attempt, first): their first attempt, if it got a time, or their fastest
- * attempt (the earlier of two the same) with their first attempt's time beside it. Only
- * 3-lives solves without a hint have a time; `withoutSuper` counts only organic ones.
+ * The times on a round's board, as rows of (user_id, seconds, super, supers, lives,
+ * solved_at, attempt). On the first-attempt board, each person's first attempt, if it got
+ * a time. On the best-attempt board, that too, and also their fastest attempt (the earlier
+ * of two the same) when it came later: up to two rows each. Only 3-lives solves without a
+ * hint have a time; `withoutSuper` counts only organic ones, so a first attempt with super
+ * penguin isn't on an organic board.
  */
 function bests(attempts: Attempts, withoutSuper: boolean): string {
   const timed = `timed as (select * from attempts where mode = 'lives' and hinted = 0${withoutSuper ? ' and super = 0' : ''})`;
-  if (attempts === 'first') return `${ATTEMPTS}, ${timed}, best as (select *, null as first from timed where attempt = 1)`;
+  const firsts = 'select user_id, seconds, super, supers, lives, solved_at, attempt from timed where attempt = 1';
+  if (attempts === 'first') return `${ATTEMPTS}, ${timed}, best as (${firsts})`;
   return `${ATTEMPTS}, ${timed}, best as (
-    select t.user_id, t.seconds, t.super, t.supers, t.lives, t.solved_at, t.attempt, f.seconds as first
-    from (select *, row_number() over (partition by user_id order by seconds, attempt) as n from timed) t
-    left join timed f on f.user_id = t.user_id and f.attempt = 1
-    where t.n = 1
+    ${firsts}
+    union all
+    select user_id, seconds, super, supers, lives, solved_at, attempt
+    from (select *, row_number() over (partition by user_id order by seconds, attempt) as n from timed)
+    where n = 1 and attempt > 1
   )`;
 }
 
 /** A round's time board: fastest first, a tie to whoever set it first. */
 const times = (round: string, attempts: Attempts, withoutSuper: boolean): Ranking => ({
   sql: `with ${bests(attempts, withoutSuper)}, ranked as (
-    select user_id as userId, seconds as value, super, supers, lives, attempt, first,
+    select user_id as userId, seconds as value, super, supers, lives, attempt,
            row_number() over (order by seconds, solved_at) as rank
     from best
   )`,
@@ -174,7 +178,7 @@ const times = (round: string, attempts: Attempts, withoutSuper: boolean): Rankin
  */
 const FURTHEST: Ranking = {
   sql: `with ranked as (
-    select p.user_id as userId, p.solved as value, null as super, 0 as supers, null as attempt, null as first,
+    select p.user_id as userId, p.solved as value, null as super, 0 as supers, null as attempt,
            (select t.lives from waddle_solves t
              where t.user_id = p.user_id and t.round = 'level:' || p.solved
              order by coalesce(t.played_at, t.solved_at), t.solved_at, t.solve_id limit 1) as lives,
@@ -184,7 +188,7 @@ const FURTHEST: Ranking = {
   args: [],
 };
 
-type TimeRow = { userId: string; value: number; super: number | null; supers: number; lives: number | null; attempt: number | null; first: number | null; rank: number };
+type TimeRow = { userId: string; value: number; super: number | null; supers: number; lives: number | null; attempt: number | null; rank: number };
 const entry = (r: TimeRow): BoardEntry => ({
   userId: r.userId,
   value: r.value,
@@ -193,5 +197,4 @@ const entry = (r: TimeRow): BoardEntry => ({
   ...(r.supers === 1 && { supersPenguin: true }),
   ...(r.lives !== null && { lives: r.lives }),
   ...(r.attempt !== null && { attempt: r.attempt }),
-  ...(r.first !== null && r.attempt !== 1 && { first: r.first }),
 });
