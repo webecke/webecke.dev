@@ -48,6 +48,10 @@ On a phone:
 - Use the phone's own pickers: `type="date"`, `inputMode`, `NativeSelect`.
 - Keep content clear of the notch and home bar: the template's header and page already
   pad with `env(safe-area-inset-*)`.
+- Keep the header sticky (`sticky top-0`), full width and opaque, with no
+  `backdrop-filter`. Added to an iPhone's home screen, iOS colors the status bar from a
+  fixed or sticky bar at the top and blurs the top of the page without one. Something
+  else sticky sits below it (`top-20`, not `top-4`).
 
 On a desktop:
 

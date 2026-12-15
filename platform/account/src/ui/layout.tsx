@@ -60,7 +60,10 @@ export function Shell({ title, user, wide, children }: { title: string; user?: S
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
       </head>
       <body className="flex min-h-svh flex-col">
-        <header className="bg-header text-header-foreground border-header-line border-b-[3px] pt-[env(safe-area-inset-top)]">
+        {/* Sticky, full width and opaque: on an iPhone home-screen app, iOS paints the status
+            bar in the header's color only when the bar at the top is fixed or sticky, and blurs
+            the top of the page otherwise. */}
+        <header className="bg-header text-header-foreground border-header-line sticky top-0 z-30 border-b-[3px] pt-[env(safe-area-inset-top)]">
           <div className={cn('mx-auto flex h-14 items-center gap-3 px-4 sm:px-6', width)}>
             <a href="/" className="font-heading flex items-center gap-2.5 text-lg font-bold">
               <img src="/favicon.png" alt="" width={32} height={32} className="size-8 rounded-full" />

@@ -6,7 +6,10 @@ import { LogOut } from 'lucide-react';
 export function Header({ appName }: { appName: string }) {
   const { user, logout } = useUser();
   return (
-    <header className="bg-header text-header-foreground border-header-line border-b-[3px] pt-[env(safe-area-inset-top)]">
+    // Sticky, full width and opaque: on an iPhone home-screen app, iOS paints the status
+    // bar in the header's color only when the bar at the top is fixed or sticky, and blurs
+    // the top of the page otherwise. Keep backdrop-filter off it, too.
+    <header className="bg-header text-header-foreground border-header-line sticky top-0 z-30 border-b-[3px] pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex h-14 max-w-2xl items-center gap-3 px-4 sm:px-6">
         <h1 className="truncate text-lg font-bold">{appName}</h1>
         {user && (

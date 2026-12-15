@@ -498,7 +498,9 @@ interface WebeckeUser {
   the platform doesn't care about the frontend.
 - **Phones first, good on desktop too.** Most people use these apps on a phone: every
   screen is designed at 375px wide first, with 44px tap targets, 16px field text,
-  nothing hover-only, and room for the notch. On a laptop it uses the room on purpose
+  nothing hover-only, and room for the notch. Headers are sticky, full width and opaque:
+  iOS colors a home-screen app's status bar from a fixed or sticky bar at the top, and
+  blurs the top of the page without one. On a laptop it uses the room on purpose
   (readable text width, more columns for lists and dashboards) and works with a mouse
   and keyboard. Every screen is checked at 375px and about 1280px (`AGENTS.md` has the
   list).
