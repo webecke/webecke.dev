@@ -209,6 +209,9 @@ apps and Account alike, must work really well on both.
 - Use the phone's own controls: `type="date"`, `inputMode`, native `<select>`.
 - Keep content clear of the notch and home bar (`viewport-fit=cover` and
   `env(safe-area-inset-*)`, as the template does).
+- Keep the header sticky, full width and opaque, as the template's is. On an iPhone's
+  home screen, iOS colors the status bar from a fixed or sticky bar at the top of the
+  page, and blurs the top of the page when there isn't one.
 
 **On a desktop:**
 
