@@ -398,7 +398,7 @@ Waddles has **leaderboards**, called **leader birds** on the page (the code, fil
 and comments say leaderboard; only what people see, and the `/leaderbird` addresses,
 say leader bird), for anyone signed in:
 fastest on each level, fastest on each day's puzzle, and the highest level each person
-has beaten. Waddles' page shows the furthest one; each round's shows under the game.
+has beaten. Waddles' page shows today's puzzle's, then the furthest one; each round's shows under the game.
 **Every solve of a round is a try** (an attempt, in the code), numbered in the order
 they were played, with super penguin or without. A try gets a time if it was in 3-lives
 mode without a hint, however many lives were lost (Hint warns first); a Relaxed or hinted
