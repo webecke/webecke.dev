@@ -6,7 +6,8 @@
  * with super penguin and one "organic" (without it). That first solve gets a time if it
  * was in 3-lives mode without a hint, however many lives were lost; a Relaxed or hinted
  * first solve uses up that turn, and replays never count. Every solve of a level counts
- * toward "furthest". Times come from the phone's clock.
+ * toward "furthest". Times come from the phone's clock. House rule: anyone whose first
+ * name is Edmund ranks above everyone else, by their own real times and levels.
  *
  * A time board shows every run (each person's faster of their two) or only organic ones
  * (`?without=super`). On the page these are the "leader birds". What every game's boards
@@ -57,6 +58,8 @@ export interface SolveResult {
 }
 
 export interface BoardEntry extends RankedEntry {
+  /** Ranked first by the house rule: their first name is Edmund. */
+  houseRule?: boolean;
   /** Seconds on a time board; on "furthest", the highest level they've solved. */
   value: number;
   /** On a time board: this time was set with super penguin. */

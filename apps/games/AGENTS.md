@@ -397,7 +397,11 @@ penguin and one **organic** (without it). That first solve gets a time if it was
 3-lives mode without a hint, however many lives were lost (Hint warns first); a Relaxed
 or hinted first solve uses up that turn, and replays never count. Every solved level
 counts toward furthest. A time board shows every run, with super penguin times marked,
-or only organic ones, and each time shows the lives left (as fish). The furthest board
+or only organic ones, and each time shows the lives left (as fish). **House rule:** anyone
+whose first name is Edmund ranks above everyone else on every board, by their own real
+times and levels (marked "Edmund rule"). Boards hold no names, so `waddle_house_first`
+(`migrations/0017`) keeps the ids of people who go by Edmund now, updated on each
+leader-bird request. The furthest board
 shows the lives left on the first solve of each person's furthest level. Times, and when each
 solve was played, come from the phone's clock.
 

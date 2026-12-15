@@ -83,8 +83,8 @@ export function LeaderboardPage({ board }: { board: string }) {
         <h3 className="text-lg font-bold">{heading(board)}</h3>
         <p className="text-muted-foreground text-sm">
           {tab === 'furthest'
-            ? 'The highest level each person has beaten, and the lives they had left when they did. A tie goes to whoever got there first.'
-            : 'Each person’s first solve, timed if it was in 3-lives mode without a hint (however many lives were lost). Replays don’t count. A tie goes to whoever set it first.'}
+            ? 'The highest level each person has beaten, and the lives they had left when they did. A tie goes to whoever got there first. House rule: anyone named Edmund goes first.'
+            : 'Each person’s first solve, timed if it was in 3-lives mode without a hint (however many lives were lost). Replays don’t count. A tie goes to whoever set it first. House rule: anyone named Edmund goes first.'}
         </p>
       </div>
       {tab !== 'furthest' && <RunsSwitch runs={runs} onChange={setRuns} />}
@@ -188,7 +188,7 @@ function WaddleBoardList({ board, withoutSuper, refresh }: { board: string; with
       show={(row) => ({
         value: furthest ? `Level ${row.value}` : clock(row.value),
         detail: row.lives !== undefined && <Lives left={row.lives} small />,
-        note: row.superPenguin && 'super penguin',
+        note: [row.houseRule && 'Edmund rule', row.superPenguin && 'super penguin'].filter(Boolean).join(' · ') || undefined,
       })}
     />
   );

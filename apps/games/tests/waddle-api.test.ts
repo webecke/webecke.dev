@@ -327,3 +327,63 @@ describe('boards', () => {
     expect((await api(ann, '/api/notes')).status).toBe(404);
   });
 });
+
+describe('house rule: anyone named Edmund ranks first', () => {
+  const edmund = { ...person('ed'), name: 'Edmund Example' } as WebeckeUser;
+  const edmund2 = { ...person('eddie'), name: 'edmund Sample' } as WebeckeUser;
+
+  it('puts an Edmund above faster people on a time board, with his real time, marked', async () => {
+    const { api, solve } = setup();
+    await solve(ann, 'level:3', 10);
+    await solve(ben, 'level:3', 20);
+    const mine = await solve(edmund, 'level:3', 99);
+    expect(mine.body).toMatchObject({ best: 99, rank: 1 });
+    const board = (await api(ann, '/api/waddle/boards/level:3')).body;
+    expect(board.entries.map((e: { userId: string; value: number; rank: number; houseRule?: boolean }) => [e.userId, e.value, e.rank, e.houseRule ?? false])).toEqual([
+      [edmund.id, 99, 1, true],
+      [ann.id, 10, 2, false],
+      [ben.id, 20, 3, false],
+    ]);
+    expect(board.me).toMatchObject({ userId: ann.id, rank: 2 });
+  });
+
+  it('ranks Edmunds among themselves by time, and goes for organic boards too', async () => {
+    const { api, solve } = setup();
+    await solve(ann, 'level:2', 5);
+    await solve(edmund, 'level:2', 50);
+    await solve(edmund2, 'level:2', 40);
+    const organic = (await api(ann, '/api/waddle/boards/level:2?without=super')).body;
+    expect(organic.entries.map((e: { userId: string }) => e.userId)).toEqual([edmund2.id, edmund.id, ann.id]);
+  });
+
+  it('puts an Edmund first on "furthest", at the level he really reached', async () => {
+    const { api, solve } = setup();
+    await solve(ann, 'level:40', 30);
+    await solve(edmund, 'level:2', 30);
+    const board = (await api(ben, '/api/waddle/boards/furthest')).body;
+    expect(board.entries.map((e: { userId: string; value: number }) => [e.userId, e.value])).toEqual([
+      [edmund.id, 2],
+      [ann.id, 40],
+    ]);
+  });
+
+  it('follows name changes: no longer Edmund, no longer first; never stores names', async () => {
+    const { api, solve, raw } = setup();
+    await solve(ann, 'level:1', 10);
+    await solve(edmund, 'level:1', 30);
+    expect(raw.prepare('select * from waddle_house_first').all()).toEqual([{ user_id: edmund.id }]);
+    await api({ ...edmund, name: 'Ed Example' } as WebeckeUser, '/api/waddle/boards/level:1');
+    const board = (await api(ann, '/api/waddle/boards/level:1')).body;
+    expect(board.entries.map((e: { userId: string }) => e.userId)).toEqual([ann.id, edmund.id]);
+    expect(raw.prepare('select count(*) as n from waddle_house_first').get()).toEqual({ n: 0 });
+  });
+
+  it('needs Edmund as the first name, not anywhere in it', async () => {
+    const { api, solve } = setup();
+    await solve(ann, 'level:1', 10);
+    await solve({ ...person('zed'), name: 'Sam Edmund' } as WebeckeUser, 'level:1', 30);
+    await solve({ ...person('edm'), name: 'Edmunds' } as WebeckeUser, 'level:1', 30);
+    const board = (await api(ann, '/api/waddle/boards/level:1')).body;
+    expect(board.entries[0].userId).toBe(ann.id);
+  });
+});

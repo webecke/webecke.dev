@@ -7,6 +7,10 @@
  *   POST /api/waddle/progress         { solved }: merges this phone's progress; returns the account's
  *   GET  /api/waddle/boards/<board>   the top of a board, and where you are on it;
  *                                     ?without=super leaves out super penguin runs
+ *
+ * House rule: anyone whose first name is Edmund ranks above everyone else on every board,
+ * by their own real times and levels. Each request notes whether the person goes by
+ * Edmund now (waddle_house_first holds ids only); boards rank those people first.
  */
 import type { WebeckeUser } from '@webecke/sdk';
 import { LIVES } from '../shared/waddle';
@@ -23,6 +27,7 @@ export async function handleWaddle(request: Request, env: Env, user: WebeckeUser
   if (!pathname.startsWith('/api/waddle/')) return fail('Not found', 404);
   // Anyone can play; only signed-in people are on the boards.
   if (!user) return fail('Sign in to see the leader birds.', 401);
+  await noteHouseRule(env, user);
 
   if (pathname === '/api/waddle/solves' && request.method === 'POST') {
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
@@ -94,6 +99,23 @@ export async function handleWaddle(request: Request, env: Env, user: WebeckeUser
   return fail('Not found', 404);
 }
 
+/** The house rule's first name. */
+export const HOUSE_FIRST_NAME = 'edmund';
+
+/** Whether someone goes by the house rule's first name now (any case). */
+export const goesByHouseName = (user: Pick<WebeckeUser, 'name'>) => (user.name ?? '').trim().split(/\s+/)[0]?.toLowerCase() === HOUSE_FIRST_NAME;
+
+/** Keeps waddle_house_first in step with the person's name now. */
+function noteHouseRule(env: Env, user: WebeckeUser) {
+  const sql = goesByHouseName(user)
+    ? 'insert into waddle_house_first (user_id) values (?) on conflict (user_id) do nothing'
+    : 'delete from waddle_house_first where user_id = ?';
+  return env.DB.prepare(sql).bind(user.id).run();
+}
+
+/** 1 for someone the house rule puts first, else 0; ranks sort by it first. `col` is the user id column. */
+const house = (col: string) => `(${col} in (select user_id from waddle_house_first))`;
+
 /** Raises a person's furthest level, never lowers it; a tie keeps when they first got there. */
 function progressUpsert(env: Env, userId: string, solved: number, at: string) {
   return env.DB.prepare(
@@ -122,39 +144,40 @@ function bests(withoutSuper: boolean): string {
           ) where n = 1`;
 }
 
-/** A round's time board: fastest first, a tie to whoever set it first. */
+/** A round's time board: anyone the house rule puts first, then fastest first, a tie to whoever set it first. */
 const times = (round: string, withoutSuper: boolean): Ranking => ({
   sql: `with best as (${bests(withoutSuper)}), ranked as (
-    select user_id as userId, seconds as value, super, lives,
-           row_number() over (order by seconds, solved_at) as rank
+    select user_id as userId, seconds as value, super, lives, ${house('user_id')} as houseRule,
+           row_number() over (order by ${house('user_id')} desc, seconds, solved_at) as rank
     from best
   )`,
   args: [round],
 });
 
 /**
- * Who's beaten the highest level, a tie to whoever got there first, with the lives left
+ * Who's beaten the highest level (anyone the house rule puts first above everyone), a tie to whoever got there first, with the lives left
  * on the solve that took each person there: their first solve of it (with super penguin
  * or organic, whichever came first). None for a Relaxed solve, or a level reached before
  * lives were kept.
  */
 const FURTHEST: Ranking = {
   sql: `with ranked as (
-    select p.user_id as userId, p.solved as value, null as super,
+    select p.user_id as userId, p.solved as value, null as super, ${house('p.user_id')} as houseRule,
            (select t.lives from waddle_times t
              where t.user_id = p.user_id and t.round = 'level:' || p.solved
              order by t.solved_at limit 1) as lives,
-           row_number() over (order by p.solved desc, p.reached_at) as rank
+           row_number() over (order by ${house('p.user_id')} desc, p.solved desc, p.reached_at) as rank
     from waddle_progress p
   )`,
   args: [],
 };
 
-type TimeRow = { userId: string; value: number; super: number | null; lives: number | null; rank: number };
+type TimeRow = { userId: string; value: number; super: number | null; lives: number | null; houseRule: number; rank: number };
 const entry = (r: TimeRow): BoardEntry => ({
   userId: r.userId,
   value: r.value,
   rank: r.rank,
   ...(r.super === 1 && { superPenguin: true }),
   ...(r.lives !== null && { lives: r.lives }),
+  ...(r.houseRule === 1 && { houseRule: true }),
 });
