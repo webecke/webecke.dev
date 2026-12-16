@@ -412,37 +412,18 @@ describe('boards', () => {
   });
 });
 
-describe('Supers Penguin', () => {
-  it('gets a time like a super penguin run, marked as Supers Penguin', async () => {
+describe('Supers Penguin (taken out)', () => {
+  it('refuses a solve from an old page that used it, writing nothing', async () => {
     const { api, solve, raw } = setup();
-    const res = await solve(ann, 'level:5', 12, { supersPenguin: true });
-    expect(res.body).toMatchObject({ counted: true, best: 12, rank: 1 });
-    expect(raw.prepare('select super, supers from waddle_solves').all()).toEqual([{ super: 1, supers: 1 }]);
-    const board = (await api(ben, '/api/waddle/boards/level:5')).body;
-    expect(board.entries).toEqual([{ userId: ann.id, value: 12, rank: 1, superPenguin: true, supersPenguin: true, lives: 3, attempt: 1 }]);
-  });
-
-  it('is left out of the organic board, like super penguin', async () => {
-    const { api, solve } = setup();
-    await solve(ann, 'level:5', 12, { supersPenguin: true });
-    await solve(ben, 'level:5', 40);
-    const organic = (await api(cat, '/api/waddle/boards/level:5?without=super')).body;
-    expect(organic.entries.map((e: { userId: string }) => e.userId)).toEqual([ben.id]);
-  });
-
-  it('is one attempt like any other', async () => {
-    const { solve, raw } = setup();
-    await solve(ann, 'level:5', 12, { supersPenguin: true });
-    const again = await solve(ann, 'level:5', 9, { superPenguin: true });
-    expect(again.body).toMatchObject({ counted: true, attempt: 2, best: 9, bestAttempt: 2 });
-    expect(raw.prepare('select seconds, supers from waddle_solves order by solved_at').all()).toEqual([
-      { seconds: 12, supers: 1 },
-      { seconds: 9, supers: 0 },
-    ]);
-  });
-
-  it('refuses a flag that isn’t true or false', async () => {
-    const { solve } = setup();
+    expect((await solve(ann, 'level:5', 12, { supersPenguin: true })).status).toBe(400);
     expect((await solve(ann, 'level:5', 12, { supersPenguin: 'yes' })).status).toBe(400);
+    expect(raw.prepare('select count(*) as n from waddle_solves').get()).toEqual({ n: 0 });
+    expect(raw.prepare('select count(*) as n from waddle_progress').get()).toEqual({ n: 0 });
+    expect((await api(ben, '/api/waddle/boards/level:5')).body.entries).toEqual([]);
+  });
+
+  it('still takes a solve that says it wasn’t used', async () => {
+    const { solve } = setup();
+    expect((await solve(ann, 'level:5', 12, { supersPenguin: false })).body).toMatchObject({ counted: true, best: 12, rank: 1 });
   });
 });

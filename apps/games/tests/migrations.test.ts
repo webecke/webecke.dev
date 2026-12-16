@@ -156,3 +156,57 @@ describe('0018: every solve is an attempt', () => {
     expect(() => db.prepare("insert into waddle_solves (user_id, round, solve_id, seconds, mode, solved_at) values ('a', 'level:1', 'x', 30, 'easy', 's')").run()).toThrow();
   });
 });
+
+describe('0019: Supers Penguin is taken out', () => {
+  const upTo18 = () => {
+    const db = new DatabaseSync(':memory:');
+    for (const f of ['0001_floes_leaderboards.sql', '0002_floes_super_penguin_times.sql', '0003_rename_floes_to_waddle.sql', '0004_first_solves.sql', '0017_waddle_supers_penguin.sql', '0018_waddle_every_solve.sql']) db.exec(sql(f));
+    return db;
+  };
+  const solve = (db: DatabaseSync, user: string, round: string, id: string, supers: number, at: string) =>
+    db.prepare("insert into waddle_solves (user_id, round, solve_id, super, supers, seconds, mode, solved_at) values (?, ?, ?, ?, ?, 30, 'lives', ?)").run(user, round, id, supers, supers, at);
+  const progress = (db: DatabaseSync, user: string, solved: number, at: string) =>
+    db.prepare('insert into waddle_progress (user_id, solved, reached_at) values (?, ?, ?)').run(user, solved, at);
+
+  it('deletes every solve that used it, keeps the rest, and drops the column', () => {
+    const db = upTo18();
+    solve(db, 'dev:ann@example.com', 'level:3', 'a', 1, 't1');
+    solve(db, 'dev:ann@example.com', 'level:3', 'b', 0, 't2');
+    solve(db, 'dev:ann@example.com', 'daily:2026-12-14', 'c', 1, 't3');
+    solve(db, 'dev:bob@example.com', 'daily:2026-12-14', 'd', 0, 't4');
+    db.exec(sql('0019_waddle_remove_supers_penguin.sql'));
+    expect(db.prepare('select user_id, round, solve_id from waddle_solves order by solve_id').all()).toEqual([
+      { user_id: 'dev:ann@example.com', round: 'level:3', solve_id: 'b' },
+      { user_id: 'dev:bob@example.com', round: 'daily:2026-12-14', solve_id: 'd' },
+    ]);
+    const columns = db.prepare('select name from pragma_table_info(?)').all('waddle_solves').map((c) => (c as { name: string }).name);
+    expect(columns).not.toContain('supers');
+    expect(columns).toContain('super');
+  });
+
+  it('puts the furthest board back where each person got without it', () => {
+    const db = upTo18();
+    // Ann reached level 5 only with Supers Penguin; she solved 2 and 4 without it.
+    solve(db, 'dev:ann@example.com', 'level:2', 'a2', 0, '2026-12-01');
+    solve(db, 'dev:ann@example.com', 'level:4', 'a4', 0, '2026-12-03');
+    solve(db, 'dev:ann@example.com', 'level:4', 'a4b', 0, '2026-12-04');
+    solve(db, 'dev:ann@example.com', 'level:5', 'a5', 1, '2026-12-05');
+    progress(db, 'dev:ann@example.com', 5, '2026-12-05');
+    // Bob reached level 6 both ways: he keeps it.
+    solve(db, 'dev:bob@example.com', 'level:6', 'b6s', 1, '2026-12-05');
+    solve(db, 'dev:bob@example.com', 'level:6', 'b6', 0, '2026-12-06');
+    progress(db, 'dev:bob@example.com', 6, '2026-12-05');
+    // Cy only ever solved with it: off the board.
+    solve(db, 'dev:cy@example.com', 'level:1', 'c1', 1, '2026-12-05');
+    progress(db, 'dev:cy@example.com', 1, '2026-12-05');
+    // Dee used it on a lower level; her furthest (from her phone, no solve row) stays.
+    solve(db, 'dev:dee@example.com', 'level:2', 'd2', 1, '2026-12-05');
+    progress(db, 'dev:dee@example.com', 9, '2026-12-02');
+    db.exec(sql('0019_waddle_remove_supers_penguin.sql'));
+    expect(db.prepare('select user_id, solved, reached_at from waddle_progress order by user_id').all()).toEqual([
+      { user_id: 'dev:ann@example.com', solved: 4, reached_at: '2026-12-03' },
+      { user_id: 'dev:bob@example.com', solved: 6, reached_at: '2026-12-05' },
+      { user_id: 'dev:dee@example.com', solved: 9, reached_at: '2026-12-02' },
+    ]);
+  });
+});

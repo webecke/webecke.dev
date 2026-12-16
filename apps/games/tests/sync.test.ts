@@ -302,3 +302,16 @@ describe('which try the leader birds rank', () => {
     expect(loadAttempts()).toBe('best');
   });
 });
+
+describe('Supers Penguin, taken out', () => {
+  it('drops queued solves that used it, keeping the rest', () => {
+    localStorage.setItem(`${PREFIX}unsent:level:3`, JSON.stringify([{ ...facts({ seconds: 9, superPenguin: true }), supersPenguin: true }, facts({ seconds: 30 })]));
+    localStorage.setItem(`${PREFIX}unsent:level:4`, JSON.stringify({ ...facts(), supersPenguin: true }));
+    expect(unsentSolves()).toEqual([{ key: 'level:3', facts: facts({ seconds: 30 }) }]);
+  });
+
+  it('starts a round that used it over', () => {
+    sessionStorage.setItem(`${PREFIX}round:level:1`, JSON.stringify({ ...round({ done: true, superPenguin: true }), supersPenguin: true, savedAt: NOW }));
+    expect(loadGame('level:1', 5, NOW)).toBeNull();
+  });
+});

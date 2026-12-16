@@ -47,11 +47,11 @@ out: its row, column, floe and the squares around it. It stays on for every leve
 rounds already started included, until it's turned off; a round it was on for at any
 point is a super penguin run on the leader birds. A round keeps its mode until it's over. Holding a square for a second puts a **?** on it: a
 note that means nothing to the rules.
-**Supers Penguin** (not the same as super penguin): anyone signed in whose first name is Edmund gets a button on every
-round that puts an asterisk on each square where the answer's penguins go
-(`src/games/waddle/edmund.ts`). A round it's used in counts like a super penguin run:
-it gets a time, it's left out of organic boards, and the boards mark it "Supers Penguin"
-(`supers` in `waddle_solves`; added in `migrations/0017`).
+**Supers Penguin** (a button that showed where the answer's penguins go, for people named
+Edmund) was taken out: `migrations/0019` deleted every solve that used it and moved the
+furthest board back for anyone who got there only with it, and dropped the `supers`
+column `0017` added. The Worker refuses a solve that says it used it, and the phone drops
+any such solve or round it still has.
 
 Each time a level starts fresh, its board is **turned or flipped and recolored**
 (`view.ts`, `turnPuzzle`): one of eight ways (four turns, and mirrored left to right, top

@@ -33,14 +33,14 @@ export async function handleWaddle(request: Request, env: Env, user: WebeckeUser
     if (body.mode !== 'lives' && body.mode !== 'relaxed') return bad('Which mode was it?');
     if (typeof body.hinted !== 'boolean') return bad('Was a hint used?');
     if (body.superPenguin !== undefined && typeof body.superPenguin !== 'boolean') return bad('Was super penguin on?');
-    if (body.supersPenguin !== undefined && typeof body.supersPenguin !== 'boolean') return bad('Was Supers Penguin used?');
+    // Supers Penguin (shown where the penguins go) was taken out, with its times. A page
+    // from before still sends it; refused for good, so the phone drops the solve.
+    if (body.supersPenguin !== undefined && body.supersPenguin !== false) return bad('Supers Penguin solves don’t go on the leader bird.');
     if (body.mode === 'lives' && !isInt(body.lives, 1, LIVES)) return bad('That needs at least one life left.');
     if (body.playedAt !== undefined && !isInt(body.playedAt, 1, Number.MAX_SAFE_INTEGER)) return bad('When was it played?');
 
     const at = now.toISOString();
-    // Supers Penguin counts like a super penguin run: organic boards leave it out.
-    const supers = body.supersPenguin === true;
-    const superPenguin = body.superPenguin === true || supers;
+    const superPenguin = body.superPenguin === true;
     const key = body.round as string;
     // The phone's clock says when it was played; one that waited too long, or is from the
     // future, is dated when it arrives.
@@ -56,9 +56,9 @@ export async function handleWaddle(request: Request, env: Env, user: WebeckeUser
     if (!closed) {
       writes.push(
         env.DB.prepare(
-          `insert into waddle_solves (user_id, round, solve_id, super, supers, seconds, mode, hinted, lives, played_at, solved_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `insert into waddle_solves (user_id, round, solve_id, super, seconds, mode, hinted, lives, played_at, solved_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            on conflict (user_id, round, solve_id) do nothing`,
-        ).bind(user.id, key, solveId, superPenguin ? 1 : 0, supers ? 1 : 0, body.seconds, body.mode, body.hinted ? 1 : 0, body.mode === 'lives' ? body.lives : null, playedAt, at),
+        ).bind(user.id, key, solveId, superPenguin ? 1 : 0, body.seconds, body.mode, body.hinted ? 1 : 0, body.mode === 'lives' ? body.lives : null, playedAt, at),
       );
     }
     if (writes.length) await env.DB.batch(writes);
@@ -135,13 +135,13 @@ const ATTEMPT_ORDER = 'coalesce(played_at, solved_at), solved_at, solve_id';
 
 /** Every solve of the round bound as ?1, each with its attempt number (1 for each person's first). */
 const ATTEMPTS = `attempts as (
-  select user_id, solve_id, seconds, super, supers, lives, mode, hinted, solved_at,
+  select user_id, solve_id, seconds, super, lives, mode, hinted, solved_at,
          row_number() over (partition by user_id order by ${ATTEMPT_ORDER}) as attempt
   from waddle_solves where round = ?1
 )`;
 
 /**
- * The times on a round's board, as rows of (user_id, seconds, super, supers, lives,
+ * The times on a round's board, as rows of (user_id, seconds, super, lives,
  * solved_at, attempt). On the first-attempt board, each person's first attempt, if it got
  * a time. On the best-attempt board, that too, and also their fastest attempt (the earlier
  * of two the same) when it came later: up to two rows each. Only 3-lives solves without a
@@ -150,12 +150,12 @@ const ATTEMPTS = `attempts as (
  */
 function bests(attempts: Attempts, withoutSuper: boolean): string {
   const timed = `timed as (select * from attempts where mode = 'lives' and hinted = 0${withoutSuper ? ' and super = 0' : ''})`;
-  const firsts = 'select user_id, seconds, super, supers, lives, solved_at, attempt from timed where attempt = 1';
+  const firsts = 'select user_id, seconds, super, lives, solved_at, attempt from timed where attempt = 1';
   if (attempts === 'first') return `${ATTEMPTS}, ${timed}, best as (${firsts})`;
   return `${ATTEMPTS}, ${timed}, best as (
     ${firsts}
     union all
-    select user_id, seconds, super, supers, lives, solved_at, attempt
+    select user_id, seconds, super, lives, solved_at, attempt
     from (select *, row_number() over (partition by user_id order by seconds, attempt) as n from timed)
     where n = 1 and attempt > 1
   )`;
@@ -164,7 +164,7 @@ function bests(attempts: Attempts, withoutSuper: boolean): string {
 /** A round's time board: fastest first, a tie to whoever set it first. */
 const times = (round: string, attempts: Attempts, withoutSuper: boolean): Ranking => ({
   sql: `with ${bests(attempts, withoutSuper)}, ranked as (
-    select user_id as userId, seconds as value, super, supers, lives, attempt,
+    select user_id as userId, seconds as value, super, lives, attempt,
            row_number() over (order by seconds, solved_at) as rank
     from best
   )`,
@@ -178,7 +178,7 @@ const times = (round: string, attempts: Attempts, withoutSuper: boolean): Rankin
  */
 const FURTHEST: Ranking = {
   sql: `with ranked as (
-    select p.user_id as userId, p.solved as value, null as super, 0 as supers, null as attempt,
+    select p.user_id as userId, p.solved as value, null as super, null as attempt,
            (select t.lives from waddle_solves t
              where t.user_id = p.user_id and t.round = 'level:' || p.solved
              order by coalesce(t.played_at, t.solved_at), t.solved_at, t.solve_id limit 1) as lives,
@@ -188,13 +188,12 @@ const FURTHEST: Ranking = {
   args: [],
 };
 
-type TimeRow = { userId: string; value: number; super: number | null; supers: number; lives: number | null; attempt: number | null; rank: number };
+type TimeRow = { userId: string; value: number; super: number | null; lives: number | null; attempt: number | null; rank: number };
 const entry = (r: TimeRow): BoardEntry => ({
   userId: r.userId,
   value: r.value,
   rank: r.rank,
   ...(r.super === 1 && { superPenguin: true }),
-  ...(r.supers === 1 && { supersPenguin: true }),
   ...(r.lives !== null && { lives: r.lives }),
   ...(r.attempt !== null && { attempt: r.attempt }),
 });
