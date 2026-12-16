@@ -536,12 +536,12 @@ body {
  * corners round off where a floe turns. The sheen and frost run across the whole board.
  */
 .ice-board {
-  --gap: 4px;
+  --gap: 7px;
   --round: 7px;
   background: var(--sea);
   box-shadow: 0 10px 30px -12px rgb(8 50 71 / 0.55), inset 0 0 0 1px rgb(255 255 255 / 0.08);
 }
-.ice-small { --gap: 3px; --round: 4px; }
+.ice-small { --gap: 5px; --round: 4px; }
 .slab {
   position: absolute;
   inset: 0;
