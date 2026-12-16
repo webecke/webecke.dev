@@ -1148,14 +1148,13 @@ body {
   }
 }
 
-/* Spellweave's board: a dark study table in both modes, checkered faintly, with each
-   piece one cell (1/7 wide, 1/9 high) placed by --x and --y. */
+/* Spellweave's board: open cells are tiles of a dark study table (checkered faintly; closed
+   cells are gaps), and each piece is one cell (1/7 wide, 1/9 high) placed by --x and --y.
+   A piece takes --dur to get where it's going; a falling one lands with a little bounce. */
 .weave-board {
-  background-color: #0c211b;
-  background-image: conic-gradient(rgb(255 255 255 / 0.045) 25%, transparent 0 50%, rgb(255 255 255 / 0.045) 0 75%, transparent 0);
-  background-size: calc(200% / 7) calc(200% / 9);
-  box-shadow: inset 0 0 0 2px rgb(242 193 78 / 0.25);
+  filter: drop-shadow(0 10px 18px rgb(0 0 0 / 0.35));
 }
+.weave-tile,
 .weave-piece,
 .weave-cursor {
   position: absolute;
@@ -1165,15 +1164,27 @@ body {
   height: calc(100% / 9);
   transform: translate(var(--x), var(--y));
 }
+.weave-tile {
+  background: #0c211b;
+  box-shadow: 0 0 0 0.5px #0c211b;
+}
+.weave-tile-alt {
+  background: #11291f;
+}
 .weave-piece {
-  transition: transform 260ms cubic-bezier(0.35, 0, 0.45, 1);
+  transition: transform var(--dur, 190ms) cubic-bezier(0.35, 0, 0.45, 1);
+}
+.weave-falling {
+  transition-timing-function: cubic-bezier(0.5, 0.05, 0.6, 1.22);
 }
 .weave-inner {
   width: 100%;
   height: 100%;
   /* Of the cell's own width: the piece is its containing block. */
   padding: 6%;
-  transition: transform 150ms, filter 150ms;
+  transition:
+    transform 150ms,
+    filter 150ms;
 }
 .weave-picked {
   transform: scale(1.16);
@@ -1185,18 +1196,20 @@ body {
   transition: transform 120ms;
 }
 .weave-enter {
-  animation: weave-drop 270ms cubic-bezier(0.4, 0, 0.7, 1) both;
+  animation: weave-drop var(--dur, 270ms) cubic-bezier(0.5, 0.05, 0.6, 1.22) both;
 }
 @keyframes weave-drop {
   from {
     transform: translate(var(--x), var(--from));
   }
 }
+/* Not a move: the two trade places and come back. */
 .weave-nudge {
-  animation: weave-nudge 260ms ease-in-out;
+  animation: weave-nudge 380ms ease-in-out;
 }
 @keyframes weave-nudge {
-  50% {
+  45%,
+  55% {
     transform: translate(calc(var(--x) + var(--nx)), calc(var(--y) + var(--ny)));
   }
 }
@@ -1209,26 +1222,194 @@ body {
     filter: drop-shadow(0 0 8px #fff4c2);
   }
 }
-.weave-pop {
-  padding: calc(100% / 7 * 0.06);
-  transition: none;
-  animation: weave-pop 320ms ease-out forwards;
+/* Charged gems and Storm orbs glow; a new one bursts in. */
+.weave-charged {
+  animation: weave-glow 1.6s ease-in-out infinite;
 }
-@keyframes weave-pop {
-  to {
-    opacity: 0;
-    scale: 1.6;
+@keyframes weave-glow {
+  50% {
+    filter: drop-shadow(0 0 7px #fff4c2) brightness(1.12);
   }
 }
+.weave-born {
+  animation:
+    weave-born 420ms cubic-bezier(0.3, 1.6, 0.5, 1) both,
+    weave-glow 1.6s ease-in-out 420ms infinite;
+}
+@keyframes weave-born {
+  from {
+    transform: scale(0.2);
+    filter: brightness(2.5) drop-shadow(0 0 12px #fff4c2);
+  }
+}
+.weave-storm-spin {
+  transform-origin: 50px 50px;
+  animation: weave-spin 6s linear infinite;
+}
+@keyframes weave-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+/* A cleared piece swells, flashes and shrinks away, throwing sparks. */
+.weave-pop {
+  transition: none;
+}
+.weave-pop .weave-inner {
+  animation: weave-pop 300ms ease-in forwards;
+}
+@keyframes weave-pop {
+  30% {
+    transform: scale(1.2);
+    filter: brightness(1.8);
+  }
+  to {
+    transform: scale(0);
+    opacity: 0;
+  }
+}
+.weave-spark {
+  position: absolute;
+  left: 43%;
+  top: 43%;
+  width: 14%;
+  height: 14%;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 6px var(--c);
+  animation: weave-spark 480ms cubic-bezier(0.2, 0.7, 0.4, 1) forwards;
+}
+@keyframes weave-spark {
+  to {
+    transform: translate(var(--sx), var(--sy)) scale(0.3);
+    opacity: 0;
+  }
+}
+.weave-crack {
+  border-radius: 22%;
+  box-shadow: inset 0 0 0 3px #fff4c2;
+  animation: weave-ring 360ms ease-out forwards;
+}
+@keyframes weave-ring {
+  from {
+    scale: 0.7;
+    opacity: 1;
+  }
+  to {
+    scale: 1.25;
+    opacity: 0;
+  }
+}
+/* The gems of a big match gather into the charged gem they make. */
+.weave-gather {
+  animation: weave-gather 260ms ease-in forwards;
+}
+@keyframes weave-gather {
+  to {
+    transform: translate(var(--tx), var(--ty)) scale(0.5);
+    opacity: 0.2;
+  }
+}
+/* Fire burns out from its gem along the row or column. */
 .weave-beam {
-  background: var(--beam);
-  box-shadow: 0 0 24px 6px var(--beam);
+  background: linear-gradient(var(--beam), #fff8dd 45% 55%, var(--beam));
+  box-shadow: 0 0 22px 6px var(--beam);
+  border-radius: 999px;
   mix-blend-mode: screen;
-  animation: weave-fade 600ms ease-out forwards;
+  animation-duration: 520ms;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
+@keyframes weave-beam-h {
+  from {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  35% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  to {
+    transform: scaleX(1) scaleY(0.2);
+    opacity: 0;
+  }
+}
+@keyframes weave-beam-v {
+  from {
+    transform: scaleY(0);
+    opacity: 1;
+  }
+  35% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+  to {
+    transform: scaleY(1) scaleX(0.2);
+    opacity: 0;
+  }
+}
+.weave-nova {
+  background: radial-gradient(#fff8dd 0 18%, var(--nova) 40%, transparent 70%);
+  box-shadow: 0 0 0 3px #fff4c2;
+  mix-blend-mode: screen;
+  animation: weave-nova 520ms ease-out forwards;
+}
+@keyframes weave-nova {
+  from {
+    scale: 0.2;
+    opacity: 1;
+  }
+  to {
+    scale: 1.15;
+    opacity: 0;
+  }
+}
+.weave-bolts {
+  filter: drop-shadow(0 0 4px #fff4c2);
+  animation: weave-fade 560ms ease-out forwards;
+}
+.weave-wisp {
+  animation: weave-gather-full 460ms cubic-bezier(0.45, 0, 0.3, 1) forwards;
+}
+@keyframes weave-gather-full {
+  to {
+    transform: translate(var(--tx), var(--ty));
+  }
+}
+.weave-wisp-orb {
+  position: absolute;
+  inset: 28%;
+  border-radius: 50%;
+  background: radial-gradient(#fff 0 30%, #fff4c2 55%, transparent 72%);
+  box-shadow: 0 0 14px 6px #fff4c2;
+}
+.weave-glyph-fade {
+  animation: weave-lift 600ms ease-out forwards;
+}
+.weave-relic-lift {
+  animation: weave-lift 800ms cubic-bezier(0.3, 0, 0.3, 1) forwards;
+  filter: drop-shadow(0 0 10px #f2c14e);
+}
+@keyframes weave-lift {
+  to {
+    transform: translate(var(--x), calc(var(--y) - 60%)) scale(1.3);
+    opacity: 0;
+  }
+}
+.weave-charge {
+  border-radius: 50%;
+  background: radial-gradient(#fff8dd 0 20%, rgb(242 193 78 / 0.6) 45%, transparent 70%);
+  animation: weave-ring 520ms ease-out forwards;
 }
 .weave-flash {
   background: radial-gradient(transparent 35%, var(--flash));
   animation: weave-fade 650ms ease-out forwards;
+}
+@keyframes weave-still {
+  from,
+  to {
+    opacity: 1;
+  }
 }
 @keyframes weave-fade {
   from {
@@ -1247,15 +1428,21 @@ body {
     opacity: 0.35;
   }
 }
-.weave-label {
+/* Words over the board: points float up; a cascade's word pops in big and gold. */
+.weave-points,
+.weave-word,
+.weave-word-sub {
+  color: #fff4c2;
   -webkit-text-stroke: 5px rgb(6 20 16 / 0.9);
   paint-order: stroke fill;
-  animation: weave-float 1s ease-out forwards;
+}
+.weave-points {
+  animation: weave-float 900ms ease-out forwards;
 }
 @keyframes weave-float {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.85);
+    transform: translateY(10px);
   }
   20% {
     opacity: 1;
@@ -1263,8 +1450,117 @@ body {
   }
   to {
     opacity: 0;
-    transform: translateY(-28px);
+    transform: translateY(-26px);
   }
+}
+.weave-word {
+  color: #f2c14e;
+  -webkit-text-stroke: 7px rgb(6 20 16 / 0.92);
+  animation: weave-word 1.1s cubic-bezier(0.3, 1.5, 0.5, 1) forwards;
+}
+.weave-word-sub {
+  animation: weave-word 1.3s ease-out forwards;
+}
+@keyframes weave-word {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+  25% {
+    opacity: 1;
+    scale: 1;
+  }
+  75% {
+    opacity: 1;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 1.1;
+  }
+}
+.weave-shake {
+  animation: weave-shake 320ms ease-in-out;
+}
+@keyframes weave-shake {
+  20% {
+    translate: -4px 2px;
+  }
+  40% {
+    translate: 4px -2px;
+  }
+  60% {
+    translate: -3px -1px;
+  }
+  80% {
+    translate: 2px 1px;
+  }
+}
+.weave-bump {
+  display: inline-block;
+  animation: weave-bump 260ms ease-out;
+}
+@keyframes weave-bump {
+  40% {
+    scale: 1.3;
+  }
+}
+.weave-intro {
+  animation: weave-intro 1.8s ease-in-out forwards;
+}
+@keyframes weave-intro {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+  }
+  15%,
+  80% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.weave-sheet {
+  animation: weave-sheet 300ms ease-out;
+}
+@keyframes weave-sheet {
+  from {
+    opacity: 0;
+  }
+}
+.weave-star {
+  animation: weave-star 500ms cubic-bezier(0.3, 1.7, 0.5, 1) both;
+}
+@keyframes weave-star {
+  from {
+    opacity: 0;
+    scale: 0.2;
+    rotate: -40deg;
+  }
+}
+/* The map: the level to play has a candle over it and a slow glow; one just opened pops. */
+.weave-marker {
+  animation: weave-bob 1.4s ease-in-out infinite;
+}
+@keyframes weave-bob {
+  50% {
+    translate: -50% -5px;
+  }
+}
+.weave-node-current {
+  animation: weave-node 1.8s ease-in-out infinite;
+}
+@keyframes weave-node {
+  50% {
+    box-shadow: 0 0 0 7px color-mix(in oklab, var(--glow) 45%, transparent);
+  }
+}
+.weave-node-new {
+  animation:
+    weave-born 700ms cubic-bezier(0.3, 1.6, 0.5, 1) 300ms both,
+    weave-node 1.8s ease-in-out 1s infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .weave-piece,
@@ -1275,8 +1571,31 @@ body {
   .weave-enter,
   .weave-nudge,
   .weave-hint .weave-inner,
-  .weave-label {
+  .weave-charged,
+  .weave-born,
+  .weave-storm-spin,
+  .weave-gather,
+  .weave-wisp,
+  .weave-shake,
+  .weave-bump,
+  .weave-marker,
+  .weave-node-current,
+  .weave-node-new,
+  .weave-star {
     animation-duration: 1ms;
+    animation-iteration-count: 1;
+  }
+  /* Words stay still, and stay until they're gone. */
+  .weave-word,
+  .weave-word-sub,
+  .weave-points,
+  .weave-intro {
+    animation-name: weave-still;
+  }
+  .weave-beam,
+  .weave-nova,
+  .weave-spark {
+    display: none;
   }
 }
 

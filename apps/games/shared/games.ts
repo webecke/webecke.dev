@@ -12,7 +12,7 @@
  * section for each, in this order.
  *
  * - puzzle: think, alone. A puzzle each day (Waddles and Maki Loop have levels too);
- *   Rounds is cases to solve, one decision at a time.
+ *   Rounds is cases to solve, one decision at a time; Spellweave is a map of levels.
  * - arcade: react, alone. Endless runs for the best score of the day; one handler and
  *   table for all.
  * - turn-based: think, together. Take turns, or pick in secret and reveal at once. Chess
@@ -43,11 +43,11 @@ export const GAME_TYPE_OF = {
   birdle: 'puzzle',
   maki: 'puzzle',
   rounds: 'puzzle',
+  weave: 'puzzle',
   dash: 'arcade',
   parry: 'arcade',
   slinger: 'arcade',
   tiles: 'arcade',
-  weave: 'arcade',
   chess: 'turn-based',
   tack: 'turn-based',
   tidepool: 'turn-based',

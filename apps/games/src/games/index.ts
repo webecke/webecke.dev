@@ -129,7 +129,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   weave: {
     slug: 'weave',
     name: 'Spellweave',
-    tagline: 'Match gems to cast spells and hold back the rising hex. Each shape is a different spell.',
+    tagline: 'Match gems to cast spells, level by level along a map. Bigger matches make charged gems.',
     Icon: WeaveIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'grimoire', color: '#1e5b45' },

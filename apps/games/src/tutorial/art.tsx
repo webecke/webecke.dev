@@ -1413,7 +1413,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
         gold:
       </Label>
       <Label x={205} y={74} c="#facc15" size={10}>
-        2 hits
+        more hits
       </Label>
     </WeaveBoard>
   ),
@@ -1430,7 +1430,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
         ],
       ],
       [
-        'Frost',
+        'Nova',
         1,
         [
           [0, 0],
@@ -1441,24 +1441,24 @@ export const ART: Record<ArtName, () => ReactNode> = {
         ],
       ],
       [
-        'Storm',
-        2,
-        [
-          [0, 0],
-          [0, 1],
-          [0, 2],
-          [1, 1],
-          [2, 1],
-        ],
-      ],
-      [
-        'Ward',
+        'Wisp',
         3,
         [
           [0, 0],
           [0, 1],
           [1, 0],
           [1, 1],
+        ],
+      ],
+      [
+        'Storm',
+        2,
+        [
+          [0, 0],
+          [1, 0],
+          [2, 0],
+          [3, 0],
+          [4, 0],
         ],
       ],
     ];
@@ -1470,7 +1470,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
           return (
             <g key={name}>
               {cells.map(([r, c], j) => (
-                <g key={j} transform={`translate(${x0 + c * 13} ${50 + r * 13}) scale(0.75)`}>
+                <g key={j} transform={`translate(${x0 + c * 13} ${(cells.length > 4 && cells.every(([, cc]) => cc === 0) ? 38 : 50) + r * 13}) scale(0.75)`}>
                   <Gem x={0} y={0} k={k} />
                 </g>
               ))}
@@ -1483,24 +1483,46 @@ export const ART: Record<ArtName, () => ReactNode> = {
       </Scene>
     );
   },
-  'weave-4': () => (
-    <WeaveBoard>
-      {[0, 1, 2, 3, 4].map((c) => (
-        <Hex key={`a${c}`} x={wg(4, c).x} y={wg(4, c).y} gold={c === 2} />
-      ))}
-      {[0, 2, 4].map((c) => (
-        <Hex key={`b${c}`} x={wg(3, c).x} y={wg(3, c).y} />
-      ))}
-      {[0, 1, 2, 3, 4].map((c) => (
-        <Gem key={`g${c}`} x={wg(1, c).x} y={wg(1, c).y} k={c} />
-      ))}
-      <g className="tut-float">
-        <Arrow x1={200} y1={120} x2={200} y2={40} c="#facc15" w={3} />
-      </g>
-      <Heart x={30} y={30} />
-      <Heart x={30} y={56} c="#4b5563" />
-    </WeaveBoard>
-  ),
+  'weave-4': () => {
+    // A bit of the map: two levels won, the one to play next, and one still locked.
+    const spots: [number, number][] = [
+      [40, 112],
+      [95, 78],
+      [150, 104],
+      [205, 58],
+    ];
+    const star = (x: number, y: number, on: boolean, k: number) => (
+      <path
+        key={k}
+        transform={`translate(${x} ${y}) scale(0.32)`}
+        d="M0-12l3.5 7.2 7.9 1.1-5.7 5.6 1.3 7.9L0 5.1l-7 3.7 1.3-7.9-5.7-5.6 7.9-1.1z"
+        fill={on ? '#facc15' : '#4b5563'}
+      />
+    );
+    return (
+      <Scene bg="#163f31">
+        <path d="M40 112C60 90 75 70 95 78S130 120 150 104 180 50 205 58" stroke="#0f2c22" strokeWidth="9" fill="none" strokeLinecap="round" />
+        <path d="M40 112C60 90 75 70 95 78S130 120 150 104" stroke="#facc15" strokeWidth="4" fill="none" strokeLinecap="round" />
+        {spots.map(([x, y], i) => (
+          <g key={i}>
+            {i === 2 && (
+              <g transform={`translate(${x} ${y})`}>
+                <circle r="20" fill="none" stroke="#facc15" strokeWidth="2" className="tut-pulse" />
+              </g>
+            )}
+            <circle cx={x} cy={y} r={i === 2 ? 15 : 12} fill={i < 2 ? '#c9a227' : i === 2 ? '#f5e9c8' : '#2c4a3e'} stroke={i === 2 ? '#facc15' : 'none'} strokeWidth="3" />
+            <Label x={x} y={y + 4} c={i === 3 ? '#8aa79a' : '#163f31'} size={11}>
+              {i + 1}
+            </Label>
+            {i < 2 && [0, 1, 2].map((k) => star(x - 9 + k * 9, y - 19, k <= 1 - i + 1, k))}
+          </g>
+        ))}
+        <Label x={150} y={136} c="#f5e9c8" size={10}>
+          next
+        </Label>
+      </Scene>
+    );
+  },
   'chess-1': () => (
     <Scene bg="#1c1a17">
       <g transform="translate(44 40)">
