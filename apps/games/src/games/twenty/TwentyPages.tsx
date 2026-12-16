@@ -259,11 +259,11 @@ function PlayScreen({ title, action, children }: { title: ReactNode; action?: Re
   );
 }
 
-/** The body of a play page: one column on a phone; on a wider screen, the log moves to its own column on the right. */
+/** The body of a play page: one column on a phone; on a wider screen, the log moves to its own column on the right (placed by hand: a spanned row would put it first). */
 function PlayBody({ main, log }: { main: ReactNode; log: ReactNode }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 md:grid md:grid-cols-[minmax(0,1fr)_20rem] md:grid-rows-[minmax(0,1fr)] md:gap-5">
-      <div className="contents md:flex md:min-h-0 md:flex-col md:gap-3">{main}</div>
+      <div className="contents md:col-start-1 md:row-start-1 md:flex md:min-h-0 md:flex-col md:gap-3">{main}</div>
       {log}
     </div>
   );
@@ -310,7 +310,7 @@ function Log({ children, empty, className, count }: { children: ReactNode; empty
     if (el) el.scrollTop = el.scrollHeight;
   }, [count]);
   return (
-    <div className={cn('bg-card shadow-card flex min-h-0 flex-1 flex-col rounded-2xl border md:row-span-full', className)}>
+    <div className={cn('bg-card shadow-card flex min-h-0 flex-1 flex-col rounded-2xl border md:col-start-2 md:row-start-1', className)}>
       <h3 className="text-muted-foreground border-b px-4 py-2 text-sm font-semibold">Asked so far</h3>
       {count === 0 ? (
         <p className="text-muted-foreground flex flex-1 items-center justify-center p-4 text-center text-sm">{empty}</p>
