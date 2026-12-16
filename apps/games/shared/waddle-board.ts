@@ -44,8 +44,6 @@ export interface SolveReport {
   superPenguin?: boolean;
   /** When it was solved, by the phone's clock (ms since 1970). Pages from before it existed leave it out. */
   playedAt?: number;
-  /** Supers Penguin (asterisks on the answer) was used; it counts as a super penguin run. */
-  supersPenguin?: boolean;
 }
 
 export interface SolveResult {
@@ -72,8 +70,6 @@ export interface BoardEntry extends RankedEntry {
   value: number;
   /** On a time board: this time was set with super penguin. */
   superPenguin?: boolean;
-  /** On a time board: this time was set with Supers Penguin (asterisks on the answer). */
-  supersPenguin?: boolean;
   /**
    * Lives left: on a time board, when that time was set; on "furthest", on the solve that
    * reached that level. Missing for Relaxed solves and ones from before lives were kept.

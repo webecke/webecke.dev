@@ -34,8 +34,6 @@ export interface SavedGame {
   posted: boolean;
   /** Played with super penguin: a round keeps it until it's over, like its mode. */
   superPenguin: boolean;
-  /** Supers Penguin's asterisks were shown at some point; such a round is a super penguin run too. */
-  supersPenguin?: boolean;
   /** How this round's board is turned and colored; `board` is in its turned layout. */
   view: View;
   /** When it was solved, by the phone's clock (ms): which of two solves came first. */
@@ -151,13 +149,16 @@ const ROUND = `${PREFIX}round:`;
 export function loadGame(key: string, size: number, now = Date.now()): SavedGame | null {
   moveFromFloes();
   tidyOldGames();
-  let g: (Partial<SavedGame> & { savedAt?: number }) | null = null;
+  let g: (Partial<SavedGame> & { savedAt?: number; supersPenguin?: unknown }) | null = null;
   try {
     const raw = sessionStorage.getItem(ROUND + key);
     g = raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
+  // Supers Penguin (shown where the penguins go) was taken out, with its times: a round
+  // that used it starts over instead of going to the leader bird.
+  if (g?.supersPenguin === true) return null;
   if (!g || !Array.isArray(g.board) || g.board.length !== size * size || !g.board.every(isSquare)) return null;
   if (!isView(g.view, size) || !(typeof g.savedAt === 'number' && now - g.savedAt < AWAY_MS && g.savedAt <= now + 60_000)) return null;
   const lives = Number.isInteger(g.lives) && g.lives! >= 0 && g.lives! <= LIVES ? g.lives! : LIVES;
@@ -171,8 +172,7 @@ export function loadGame(key: string, size: number, now = Date.now()): SavedGame
     // Solved, and sent already or not waiting to be sent (sync.ts may have sent it from
     // another page). An unfinished round hasn't been sent, whatever it says.
     posted: g.done === true && (g.posted === true || !isWaiting(key, cleanFacts(g))),
-    superPenguin: g.superPenguin === true || g.supersPenguin === true,
-    ...(g.supersPenguin === true && { supersPenguin: true }),
+    superPenguin: g.superPenguin === true,
     view: g.view,
     ...(isTime(g.playedAt) && { playedAt: g.playedAt }),
   };
@@ -194,7 +194,7 @@ const isSquare = (s: unknown) => s === EMPTY || s === MARK || s === PENGUIN || s
 // closing, until sync.ts gets it to the leaderboard.
 
 /** What the leaderboard needs to know about a solved round. */
-export type SolveFacts = Pick<SavedGame, 'seconds' | 'mode' | 'lives' | 'hinted' | 'superPenguin' | 'supersPenguin' | 'playedAt'>;
+export type SolveFacts = Pick<SavedGame, 'seconds' | 'mode' | 'lives' | 'hinted' | 'superPenguin' | 'playedAt'>;
 
 /**
  * Each round waits as a list, in the order the solves were played: every solve is an
@@ -242,7 +242,6 @@ function sameSolve(a: SolveFacts, b: SolveFacts): boolean {
     a.lives === b.lives &&
     a.hinted === b.hinted &&
     a.superPenguin === b.superPenguin &&
-    (a.supersPenguin === true) === (b.supersPenguin === true) &&
     a.playedAt === b.playedAt
   );
 }
@@ -251,7 +250,11 @@ function readWaiting(key: string): SolveFacts[] {
   const raw = read<unknown>(UNSENT + key);
   // One solve on its own is how a round waited before it could hold more.
   const list = Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? [raw] : [];
-  return list.filter((f): f is object => !!f && typeof f === 'object').map(cleanFacts);
+  return list
+    .filter((f): f is object => !!f && typeof f === 'object')
+    // Solves that used Supers Penguin (taken out) never go to the leader bird.
+    .filter((f) => (f as { supersPenguin?: unknown }).supersPenguin !== true)
+    .map(cleanFacts);
 }
 
 function writeWaiting(key: string, solves: SolveFacts[]) {
@@ -272,8 +275,7 @@ function cleanFacts(f: Partial<SolveFacts>): SolveFacts {
     mode: f.mode === 'relaxed' ? 'relaxed' : 'lives',
     lives: Number.isInteger(f.lives) ? f.lives! : LIVES,
     hinted: f.hinted === true,
-    superPenguin: f.superPenguin === true || f.supersPenguin === true,
-    ...(f.supersPenguin === true && { supersPenguin: true }),
+    superPenguin: f.superPenguin === true,
     ...(isTime(f.playedAt) && { playedAt: f.playedAt }),
   };
 }

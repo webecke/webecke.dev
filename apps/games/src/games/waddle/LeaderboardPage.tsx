@@ -208,8 +208,7 @@ const FURTHEST_CHOICE: Choice = { attempts: 'first', runs: 'all' };
 /** What a time board row says under the name: how it was played, and on the best board, which try. */
 function rowNote(row: BoardEntry, best: boolean): string | false {
   const notes: string[] = [];
-  if (row.supersPenguin) notes.push('Supers Penguin');
-  else if (row.superPenguin) notes.push('super penguin');
+  if (row.superPenguin) notes.push('super penguin');
   if (best && row.attempt !== undefined) {
     notes.push(row.attempt === 1 ? 'first try' : `${ordinal(row.attempt)} try`);
   }
