@@ -5,6 +5,7 @@
  *
  *   POST /api/waddle/solves           a finished round: records progress, and the solve as an attempt
  *   POST /api/waddle/progress         { solved }: merges this phone's progress; returns the account's
+ *   POST /api/waddle/reset            deletes all of your own Waddles records: every solve and how far you've got
  *   GET  /api/waddle/boards/<board>   the top of a board, and where you are on it;
  *                                     ?attempt=best ranks each person's best attempt, not their first;
  *                                     ?without=super leaves out super penguin runs
@@ -89,6 +90,15 @@ export async function handleWaddle(request: Request, env: Env, user: WebeckeUser
     if (!body || !isInt(body.solved, 0, MAX_LEVEL)) return bad('How far have you got?');
     if (body.solved > 0) await progressUpsert(env, user.id, body.solved, now.toISOString()).run();
     return json({ solved: await solvedBy(env, user.id) });
+  }
+
+  // Everything Waddles keeps for the signed-in person, and only theirs.
+  if (pathname === '/api/waddle/reset' && request.method === 'POST') {
+    await env.DB.batch([
+      env.DB.prepare('delete from waddle_solves where user_id = ?').bind(user.id),
+      env.DB.prepare('delete from waddle_progress where user_id = ?').bind(user.id),
+    ]);
+    return json({ solved: 0 });
   }
 
   const board = pathname.match(/^\/api\/waddle\/boards\/([^/]+)$/);

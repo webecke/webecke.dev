@@ -1,7 +1,7 @@
 // What Waddles keeps on the phone (storage.ts), and sending solves to the leaderboard (sync.ts).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMPTY, MARK, PENGUIN, QUESTION } from '../shared/waddle';
-import { AWAY_MS, MAX_WAITING, loadAttempts, loadGame, loadMode, loadProgress, loadSuperPenguin, queueSolve, resetStorageForTests, saveAttempts, saveGame, unsentSolves, type SavedGame, type SolveFacts } from '../src/games/waddle/storage';
+import { AWAY_MS, MAX_WAITING, forgetPlay, loadAttempts, loadGame, loadMode, loadProgress, loadSuperPenguin, queueSolve, resetStorageForTests, saveAttempts, saveGame, unsentSolves, type SavedGame, type SolveFacts } from '../src/games/waddle/storage';
 import { reportFor, sendRound, sendSolve, sendUnsent } from '../src/games/waddle/sync';
 
 /** The browser's localStorage or sessionStorage, in memory. */
@@ -313,5 +313,24 @@ describe('Supers Penguin, taken out', () => {
   it('starts a round that used it over', () => {
     sessionStorage.setItem(`${PREFIX}round:level:1`, JSON.stringify({ ...round({ done: true, superPenguin: true }), supersPenguin: true, savedAt: NOW }));
     expect(loadGame('level:1', 5, NOW)).toBeNull();
+  });
+});
+
+describe('wiping how you’ve played', () => {
+  it('forgets levels, times, waiting solves and rounds, and keeps the settings', () => {
+    localStorage.setItem(`${PREFIX}progress`, JSON.stringify({ level: 9, best: { 'level:1': 20 } }));
+    localStorage.setItem(`${PREFIX}mode`, JSON.stringify('relaxed'));
+    localStorage.setItem(`${PREFIX}super`, JSON.stringify(true));
+    localStorage.setItem(`${OLD}progress`, JSON.stringify({ level: 12, best: {} }));
+    localStorage.setItem('games:birdle:v1:stats', '{}');
+    queueSolve('level:3', facts());
+    saveGame('level:1', round(), NOW);
+    forgetPlay();
+    expect(loadProgress()).toEqual({ level: 1, best: {} });
+    expect(unsentSolves()).toEqual([]);
+    expect(loadGame('level:1', 5, NOW)).toBeNull();
+    expect(loadMode()).toBe('relaxed');
+    expect(loadSuperPenguin()).toBe(true);
+    expect(localStorage.getItem('games:birdle:v1:stats')).toBe('{}');
   });
 });
