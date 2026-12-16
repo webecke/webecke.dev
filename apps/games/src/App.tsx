@@ -24,6 +24,8 @@
  *         /weave  Spellweave's map of levels;  /weave/<n>  level n
  *         /dash, /parry, /slinger, /tiles  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles;
  *         /<game>/leaderbird(/best)  their leaderboards, today and all time
+ *         /questions  36 Questions: the packs and your game so far;  /questions/make  make your own deck;
+ *                     /questions/play  the game on this phone
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
  * birds were leaderboards.
@@ -83,6 +85,9 @@ const MakiHome = lazy(() => import('./games/maki/MakiPages').then((m) => ({ defa
 const MakiRound = lazy(() => import('./games/maki/MakiPages').then((m) => ({ default: m.MakiRound })));
 const SumoHome = lazy(() => import('./games/sumo/SumoPages').then((m) => ({ default: m.SumoHome })));
 const SumoPlay = lazy(() => import('./games/sumo/SumoPages').then((m) => ({ default: m.SumoPlay })));
+const QuestionsHome = lazy(() => import('./games/questions/QuestionsPages').then((m) => ({ default: m.QuestionsHome })));
+const QuestionsMake = lazy(() => import('./games/questions/QuestionsPages').then((m) => ({ default: m.QuestionsMake })));
+const QuestionsPlay = lazy(() => import('./games/questions/QuestionsPages').then((m) => ({ default: m.QuestionsPlay })));
 const RoyaleHome = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleHome })));
 const RoyaleLocal = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleLocal })));
 const RoyaleTv = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleTv })));
@@ -109,7 +114,7 @@ export function App() {
       {!tv && (
         <Header
           appName="Webecke Games"
-          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path)}
+          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make'}
         />
       )}
       <Page path={path} />
@@ -313,6 +318,24 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <SumoPlay key={path} opponent={sumo[1] as 'friend' | 'easy' | 'medium' | 'hard'} />
+      </Loading>
+    );
+  if (path === '/questions')
+    return (
+      <Loading>
+        <QuestionsHome />
+      </Loading>
+    );
+  if (path === '/questions/make')
+    return (
+      <Loading>
+        <QuestionsMake />
+      </Loading>
+    );
+  if (path === '/questions/play')
+    return (
+      <Loading>
+        <QuestionsPlay />
       </Loading>
     );
   if (path === '/royale')

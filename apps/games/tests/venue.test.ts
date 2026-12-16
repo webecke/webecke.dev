@@ -116,7 +116,10 @@ function usedCodes() {
 }
 
 describe('one set of codes for every game', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
 
   it('knows which game has a code, whatever kind of game', async () => {
     const { db } = usedCodes();
@@ -140,6 +143,8 @@ describe('one set of codes for every game', () => {
   });
 
   it('skips a code another kind of game is using', async () => {
+    // openVenue reads the real clock: hold it at NOW, so MFPZ's game is still a day old.
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
     const { db } = usedCodes();
     // openVenue checks codes against the real clock, so set it to NOW: MFPZ is only a day old then.
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] });

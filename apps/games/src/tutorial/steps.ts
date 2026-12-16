@@ -88,6 +88,10 @@ export const ART_NAMES = [
   'undertow-2',
   'undertow-3',
   'undertow-4',
+  'questions-1',
+  'questions-2',
+  'questions-3',
+  'questions-4',
 ] as const;
 export type ArtName = (typeof ART_NAMES)[number];
 
@@ -502,6 +506,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Meet and vote',
       text: 'Report a helmet or ring the bell to meet, talk, and vote someone up to the surface.',
       art: 'undertow-4',
+    },
+  ],
+  questions: [
+    {
+      title: 'Two of you, one phone',
+      text: 'Sit close. Pick a ready-made pack, or make your own deck from a few quick choices.',
+      art: 'questions-1',
+    },
+    {
+      title: 'Take turns reading',
+      text: 'The card says whose turn it is. Read the question out, then you both answer it.',
+      art: 'questions-2',
+    },
+    {
+      title: 'A little deeper each set',
+      text: 'Three sets, each more personal than the last. Skip any question you’d rather not answer.',
+      art: 'questions-3',
+    },
+    {
+      title: 'Face each other',
+      text: 'Lay the phone flat between you and turn on Face each other: each question turns to face whoever reads it.',
+      art: 'questions-4',
     },
   ],
 };
