@@ -1,0 +1,291 @@
+/**
+ * The bot's door: a small MCP server (Model Context Protocol, Streamable HTTP, JSON
+ * responses only, no sessions) at /mcp. Grok Bot connects to it as a custom remote
+ * connector with `Authorization: Bearer <BOT_TOKEN>`.
+ *
+ * /mcp is in app.json's publicPaths, so the gate lets it through without a Google
+ * sign-in. This file is its sign-in: no BOT_TOKEN set means nobody gets in, browsers
+ * (anything sending Origin) are refused, and the token is compared in constant time.
+ *
+ * The bot can read any request and answer it, but it can't pretend to be a builder:
+ * Ship it and cancel come only from the builder's own page (worker/api.ts). What the
+ * bot may change in the repo is enforced on GitHub (docs/builders.md), not here.
+ */
+import {
+  BOT_STATUSES,
+  isClosed,
+  MAX_MESSAGE,
+  MAX_MESSAGES,
+  MAX_SCREENSHOT_BYTES,
+  MAX_SCREENSHOTS,
+  prUrl,
+  type BuildRequest,
+  type Status,
+} from '../shared/build';
+import type { Env } from './env';
+import * as store from './store';
+
+export const MCP_PATH = '/mcp';
+const SUPPORTED_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+/** A screenshot as base64 is about 4/3 its size; leave room for the rest of the call. */
+const MAX_BODY = Math.ceil(MAX_SCREENSHOT_BYTES * 1.4) + 64 * 1024;
+const MAX_CAPTION = 200;
+const BRANCH_RE = /^(?!.*\.\.)(?!\/)[A-Za-z0-9._/-]{1,120}$/;
+const ID_RE = /^[0-9a-f-]{36}$/;
+
+type Json = Record<string, unknown>;
+
+const SERVER_INSTRUCTIONS =
+  'webecke build requests. Before working on one, read docs/builders.md in webecke/webecke.dev: it says what you may change, how to say no, and when you may merge. Call list_pending to find requests waiting on you, then get_request for one.';
+
+const TOOLS = [
+  {
+    name: 'list_pending',
+    description: 'Requests waiting on you, oldest first: new ones, replies from the builder, Ship it, and cancels.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'get_request',
+    description:
+      'One request: what the builder asked for, the whole conversation, its status, branch and pull request, and whether the builder has said Ship it (approved). Merge only when approved is true and every check is green.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false },
+  },
+  {
+    name: 'post_message',
+    description:
+      `Reply to the builder. Plain, friendly and short; they aren't programmers. Hands the turn back to them. Optionally set the status at the same time (${BOT_STATUSES.join(', ')}). Up to ${MAX_MESSAGE} characters.`,
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, text: { type: 'string' }, status: { type: 'string', enum: [...BOT_STATUSES] } },
+      required: ['id', 'text'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'set_status',
+    description:
+      'Change the status without a message. working: you are on it. question: you need the builder. review: the pull request and screenshots are ready for them (needs link_pr first). live: merged and deployed (only after they said Ship it). declined: you won\'t do it (say why with post_message).',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, status: { type: 'string', enum: [...BOT_STATUSES] } },
+      required: ['id', 'status'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'link_pr',
+    description: 'Record the branch you are working on, and its pull request number once it exists, so the builder can follow along.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, branch: { type: 'string' }, pr_number: { type: 'integer', minimum: 1 } },
+      required: ['id', 'branch'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'post_screenshot',
+    description: `Show the builder your work: a PNG, JPEG or WebP (base64, up to ${MAX_SCREENSHOT_BYTES / 1_000_000} MB), taken on your machine with test data only. Use a phone-sized screen (about 390 wide) and, when it matters, a laptop-sized one. Up to ${MAX_SCREENSHOTS} per request.`,
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, image_base64: { type: 'string' }, caption: { type: 'string', maxLength: MAX_CAPTION } },
+      required: ['id', 'image_base64', 'caption'],
+      additionalProperties: false,
+    },
+  },
+] as const;
+
+/** Thrown inside a tool: becomes a result with isError, which the bot can read and fix. */
+class ToolError extends Error {}
+
+const rpc = (id: unknown, result: unknown) => Response.json({ jsonrpc: '2.0', id, result });
+const rpcError = (id: unknown, code: number, message: string, status = 200) => Response.json({ jsonrpc: '2.0', id: id ?? null, error: { code, message } }, { status });
+
+async function digest(text: string): Promise<Uint8Array> {
+  return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+}
+
+/** Compares hashes byte by byte, all the way through, so timing says nothing about the token. */
+async function tokenMatches(given: string, expected: string): Promise<boolean> {
+  const [a, b] = await Promise.all([digest(given), digest(expected)]);
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i]! ^ b[i]!;
+  return diff === 0;
+}
+
+export async function handleMcp(request: Request, env: Env): Promise<Response> {
+  // A browser page (any Origin) must never reach the bot's door, whatever it holds.
+  if (request.headers.get('origin')) return new Response('Forbidden', { status: 403 });
+  if (!env.BOT_TOKEN) return new Response('The bot connection isn’t set up (BOT_TOKEN).', { status: 503 });
+  const auth = request.headers.get('authorization') ?? '';
+  const given = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+  if (!given || !(await tokenMatches(given, env.BOT_TOKEN))) {
+    return new Response('Unauthorized', { status: 401, headers: { 'www-authenticate': 'Bearer' } });
+  }
+  if (request.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: { allow: 'POST' } });
+
+  const length = Number(request.headers.get('content-length') ?? '0');
+  if (length > MAX_BODY) return rpcError(null, -32600, 'Request too large', 413);
+  const raw = await request.text();
+  if (raw.length > MAX_BODY) return rpcError(null, -32600, 'Request too large', 413);
+  let msg: unknown;
+  try {
+    msg = JSON.parse(raw);
+  } catch {
+    return rpcError(null, -32700, 'Parse error', 400);
+  }
+  if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return rpcError(null, -32600, 'Send one JSON-RPC message (no batches)', 400);
+  const { id, method, params } = msg as Json;
+  if (typeof method !== 'string') return rpcError(id, -32600, 'Invalid request', 400);
+
+  // Notifications (no id) get no answer.
+  if (id === undefined || id === null) return new Response(null, { status: 202 });
+
+  switch (method) {
+    case 'initialize': {
+      const asked = (params as Json | undefined)?.protocolVersion;
+      return rpc(id, {
+        protocolVersion: typeof asked === 'string' && SUPPORTED_VERSIONS.includes(asked) ? asked : SUPPORTED_VERSIONS[0],
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: 'webecke-build', version: '1.0.0' },
+        instructions: SERVER_INSTRUCTIONS,
+      });
+    }
+    case 'ping':
+      return rpc(id, {});
+    case 'tools/list':
+      return rpc(id, { tools: TOOLS });
+    case 'tools/call': {
+      const p = (params ?? {}) as Json;
+      const name = p.name;
+      const args = (p.arguments ?? {}) as Json;
+      if (typeof name !== 'string' || !TOOLS.some((t) => t.name === name)) return rpcError(id, -32602, `Unknown tool ${String(name)}`);
+      if (typeof args !== 'object' || args === null || Array.isArray(args)) return rpcError(id, -32602, 'arguments must be an object');
+      try {
+        const result = await callTool(env, name, args);
+        return rpc(id, { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result });
+      } catch (err) {
+        if (err instanceof ToolError) return rpc(id, { content: [{ type: 'text', text: err.message }], isError: true });
+        throw err;
+      }
+    }
+    default:
+      return rpcError(id, -32601, `Method not found: ${method}`);
+  }
+}
+
+function str(args: Json, key: string): string {
+  const v = args[key];
+  if (typeof v !== 'string' || !v.trim()) throw new ToolError(`${key} is required`);
+  return v.trim();
+}
+
+async function requestArg(env: Env, args: Json): Promise<BuildRequest> {
+  const id = str(args, 'id');
+  if (!ID_RE.test(id)) throw new ToolError('No such request');
+  const req = await store.getRequest(env.DB, id);
+  if (!req) throw new ToolError('No such request');
+  return req;
+}
+
+function botStatus(v: unknown): Status {
+  if (typeof v !== 'string' || !BOT_STATUSES.includes(v as Status)) throw new ToolError(`status must be one of ${BOT_STATUSES.join(', ')}`);
+  return v as Status;
+}
+
+/** Status changes the bot may make, given where the request stands. */
+function checkTransition(req: BuildRequest, to: Status): void {
+  if (req.status === 'cancelled') throw new ToolError('The builder cancelled this request. Close its pull request if there is one; no more changes.');
+  if (to === 'live' && !req.approvedAt) throw new ToolError('Only after the builder says Ship it: approved is false.');
+  if (to === 'review' && req.prNumber === null) throw new ToolError('Record the pull request with link_pr first.');
+  if (isClosed(req.status) && to !== req.status) throw new ToolError(`This request is ${req.status}; it can't change now.`);
+}
+
+function decodeImage(b64: string): { contentType: string; bytes: Uint8Array } {
+  const clean = b64.replace(/^data:image\/[a-z]+;base64,/, '').replace(/\s+/g, '');
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean)) throw new ToolError('image_base64 isn’t base64');
+  if (clean.length > Math.ceil(MAX_SCREENSHOT_BYTES / 3) * 4) throw new ToolError(`The image is over ${MAX_SCREENSHOT_BYTES / 1_000_000} MB. Use JPEG or WebP, or a smaller screen.`);
+  const bin = atob(clean);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  // Trust the bytes, not a name: PNG, JPEG or WebP only.
+  const startsWith = (...sig: number[]) => sig.every((b, i) => bytes[i] === b);
+  let contentType: string | null = null;
+  if (startsWith(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) contentType = 'image/png';
+  else if (startsWith(0xff, 0xd8, 0xff)) contentType = 'image/jpeg';
+  else if (startsWith(0x52, 0x49, 0x46, 0x46) && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) contentType = 'image/webp';
+  if (!contentType) throw new ToolError('Send a PNG, JPEG or WebP image.');
+  return { contentType, bytes };
+}
+
+async function callTool(env: Env, name: string, args: Json): Promise<Json> {
+  switch (name) {
+    case 'list_pending': {
+      const pending = await store.listPending(env.DB);
+      return {
+        requests: pending.map((r) => ({ id: r.id, title: r.title, target: r.target, status: r.status, approved: r.approvedAt !== null, updated_at: r.updatedAt })),
+      };
+    }
+    case 'get_request': {
+      const req = await requestArg(env, args);
+      const [messages, screenshots] = await Promise.all([store.getMessages(env.DB, req.id), store.getScreenshots(env.DB, req.id)]);
+      return {
+        id: req.id,
+        title: req.title,
+        // An existing app's folder (apps/<target>), or "new" for a new app.
+        target: req.target,
+        status: req.status,
+        approved: req.approvedAt !== null,
+        waiting_on_you: req.botTurn,
+        branch: req.branch,
+        pr_number: req.prNumber,
+        pr_url: req.prNumber ? prUrl(req.prNumber) : null,
+        messages: messages.map((m) => ({ from: m.author === 'person' ? 'builder' : 'you', text: m.body, at: m.createdAt })),
+        screenshots: screenshots.map((s) => ({ caption: s.caption, at: s.createdAt })),
+      };
+    }
+    case 'post_message': {
+      const req = await requestArg(env, args);
+      const text = str(args, 'text');
+      if (text.length > MAX_MESSAGE) throw new ToolError(`Keep it under ${MAX_MESSAGE} characters.`);
+      const status = args.status === undefined ? undefined : botStatus(args.status);
+      if (status) checkTransition(req, status);
+      else if (req.status === 'cancelled') {
+        // A last word after a cancel is fine ("closed the pull request").
+      } else if (isClosed(req.status)) throw new ToolError(`This request is ${req.status}.`);
+      if ((await store.countMessages(env.DB, req.id)) >= MAX_MESSAGES) throw new ToolError('This conversation is full.');
+      // The first word from the bot moves a new request along.
+      const next = status ?? (req.status === 'queued' ? 'working' : undefined);
+      const message = await store.addMessage(env.DB, req.id, 'bot', text, next);
+      return { ok: true, message_id: message.id, status: next ?? req.status };
+    }
+    case 'set_status': {
+      const req = await requestArg(env, args);
+      const status = botStatus(args.status);
+      checkTransition(req, status);
+      await store.setStatus(env.DB, req.id, status, { botTurn: false });
+      return { ok: true, status };
+    }
+    case 'link_pr': {
+      const req = await requestArg(env, args);
+      if (req.status === 'cancelled') throw new ToolError('The builder cancelled this request.');
+      const branch = str(args, 'branch');
+      if (!BRANCH_RE.test(branch)) throw new ToolError('That isn’t a branch name.');
+      const pr = args.pr_number;
+      if (pr !== undefined && !(Number.isInteger(pr) && (pr as number) > 0 && (pr as number) < 10_000_000)) throw new ToolError('pr_number must be a positive whole number.');
+      await store.linkPr(env.DB, req.id, branch, (pr as number | undefined) ?? null);
+      return { ok: true, branch, pr_number: pr ?? null, pr_url: pr ? prUrl(pr as number) : null };
+    }
+    case 'post_screenshot': {
+      const req = await requestArg(env, args);
+      if (isClosed(req.status)) throw new ToolError(`This request is ${req.status}.`);
+      const caption = str(args, 'caption');
+      if (caption.length > MAX_CAPTION) throw new ToolError(`Keep the caption under ${MAX_CAPTION} characters.`);
+      if ((await store.countScreenshots(env.DB, req.id)) >= MAX_SCREENSHOTS) throw new ToolError(`That's ${MAX_SCREENSHOTS} screenshots on this request, the most there can be.`);
+      const image = decodeImage(str(args, 'image_base64'));
+      if (image.bytes.length > MAX_SCREENSHOT_BYTES) throw new ToolError(`The image is over ${MAX_SCREENSHOT_BYTES / 1_000_000} MB.`);
+      const shot = await store.addScreenshot(env.DB, req.id, { caption, ...image });
+      return { ok: true, screenshot_id: shot.id };
+    }
+  }
+  throw new ToolError(`Unknown tool ${name}`);
+}

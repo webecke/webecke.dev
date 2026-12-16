@@ -1,0 +1,394 @@
+// The Worker through its real entry (webeckeApp), on a real SQLite database with the
+// migrations applied (tests/d1.ts), as the gate would reach it.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MAX_MESSAGE, MAX_SCREENSHOT_BYTES, WEEKLY_REQUESTS, type RequestDetail, type RequestSummary } from '../shared/build';
+import type { Env } from '../worker/env';
+import worker from '../worker/index';
+import { testDb } from './d1';
+
+const BOT_TOKEN = 'test-bot-token-0123456789abcdef';
+const assets = { fetch: async () => new Response('<!doctype html><title>page</title>', { headers: { 'content-type': 'text/html' } }) } as unknown as Fetcher;
+
+interface Person {
+  email: string;
+  role?: 'admin' | 'member';
+}
+const SAM: Person = { email: 'sam@example.com' };
+const ALEX: Person = { email: 'alex@example.com' };
+const ADMIN: Person = { email: 'admin@example.com', role: 'admin' };
+const devUser = (p: Person) => JSON.stringify({ id: `dev:${p.email}`, name: 'Sam Example', email: p.email, groups: ['builders'], role: p.role ?? 'member' });
+
+let db: D1Database;
+let waits: Promise<unknown>[];
+let webhook: ReturnType<typeof vi.fn>;
+let extraEnv: Partial<Env>;
+
+beforeEach(() => {
+  db = testDb().db;
+  waits = [];
+  extraEnv = { BOT_TOKEN, BOT_WEBHOOK_URL: 'https://hooks.example.com/routine/abc', BOT_WEBHOOK_TOKEN: 'hook-secret' };
+  webhook = vi.fn(async () => new Response('ok'));
+  vi.stubGlobal('fetch', webhook);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const ctx = () => ({ waitUntil: (p: Promise<unknown>) => waits.push(p), passThroughOnException() {}, props: {} }) as unknown as ExecutionContext;
+
+async function send(request: Request, person?: Person) {
+  const env = { DB: db, ASSETS: assets, ...extraEnv, ...(person ? { WEBECKE_DEV_USER: devUser(person) } : {}) } as unknown as Env;
+  const res = await worker.fetch!(request as Request<unknown, IncomingRequestCfProperties>, env, ctx());
+  await Promise.all(waits);
+  return res;
+}
+
+/** Locally, WEBECKE_DEV_USER stands in for whoever the gate would have signed in. */
+const local = (path: string, init?: RequestInit) => new Request(`http://localhost:8787${path}`, init);
+const post = (body: unknown) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const asJson = async <T>(res: Response) => (await res.json()) as T;
+
+async function newRequest(person: Person = SAM, body: Record<string, unknown> = {}) {
+  const res = await send(local('/api/requests', post({ title: 'A timer for Mafia', target: 'games', body: 'Add a 2 minute timer to the day vote.', ...body })), person);
+  expect(res.status).toBe(201);
+  return (await asJson<{ id: string }>(res)).id;
+}
+
+const detail = async (id: string, person: Person = SAM) => asJson<RequestDetail>(await send(local(`/api/requests/${id}`), person));
+
+/** The bot's door, from outside (no gate cookie, no dev user: a production host). */
+let rpcId = 0;
+async function mcp(method: string, params?: unknown, headers: Record<string, string> = { authorization: `Bearer ${BOT_TOKEN}` }) {
+  return send(new Request('https://build.webecke.dev/mcp', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, params }) }));
+}
+async function tool(name: string, args: Record<string, unknown>) {
+  const res = await mcp('tools/call', { name, arguments: args });
+  expect(res.status).toBe(200);
+  const body = await asJson<{ result: { isError?: boolean; content: { text: string }[]; structuredContent?: Record<string, unknown> } }>(res);
+  return body.result;
+}
+
+const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 1, 2, 3]);
+const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+
+describe('who gets in', () => {
+  it("turns away anyone the gate didn't sign in, without touching the database", async () => {
+    for (const path of ['/', '/api/requests']) {
+      expect((await send(new Request(`https://build.webecke.dev${path}`))).status, path).not.toBe(200);
+    }
+  });
+
+  it('serves its icons to anyone, since phones fetch them without cookies', async () => {
+    expect((await send(new Request('https://build.webecke.dev/icons/icon-180.png'))).status).toBe(200);
+  });
+
+  it('serves the page with its security headers', async () => {
+    const res = await send(local('/'), SAM);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-security-policy')).toContain("default-src 'self'");
+    expect(res.headers.get('content-security-policy')).toContain('form-action \'self\' https://account.webecke.dev');
+  });
+});
+
+describe('builders', () => {
+  it('starts a request with its first message, and wakes the bot with only the id', async () => {
+    const id = await newRequest();
+    const d = await detail(id);
+    expect(d.request).toMatchObject({ title: 'A timer for Mafia', target: 'games', status: 'queued', botTurn: true, userId: 'dev:sam@example.com' });
+    expect(d.messages).toMatchObject([{ author: 'person', body: 'Add a 2 minute timer to the day vote.' }]);
+    expect(d.mine).toBe(true);
+
+    expect(webhook).toHaveBeenCalledTimes(1);
+    const [url, init] = webhook.mock.calls[0]! as [URL, RequestInit];
+    expect(String(url)).toBe('https://hooks.example.com/routine/abc');
+    expect((init.headers as Record<string, string>).authorization).toBe('Bearer hook-secret');
+    const sent = JSON.parse(init.body as string);
+    expect(sent).toMatchObject({ event: 'created', request_id: id, url: `http://localhost:8787/r/${id}` });
+    // What the builder wrote never travels in the webhook.
+    expect(init.body).not.toContain('timer to the day vote');
+  });
+
+  it('takes a new app as the target', async () => {
+    const id = await newRequest(SAM, { target: 'new' });
+    expect((await detail(id)).request.target).toBe('new');
+  });
+
+  it('refuses a request without a name, a description or a valid app', async () => {
+    for (const body of [{ title: '' }, { title: 'x'.repeat(121) }, { target: 'Games!' }, { target: '../gate' }, { body: '' }, { body: 'x'.repeat(MAX_MESSAGE + 1) }]) {
+      const res = await send(local('/api/requests', post({ title: 'T', target: 'games', body: 'B', ...body })), SAM);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+    }
+    expect((await send(local('/api/requests', { method: 'POST', body: 'not json' }), SAM)).status).toBe(400);
+    expect(webhook).not.toHaveBeenCalled();
+  });
+
+  it(`allows ${WEEKLY_REQUESTS} new requests a week, except for admins`, async () => {
+    for (let i = 0; i < WEEKLY_REQUESTS; i++) await newRequest();
+    const res = await send(local('/api/requests', post({ title: 'One more', target: 'games', body: 'Please' })), SAM);
+    expect(res.status).toBe(429);
+    // Someone else has their own allowance, and admins have none.
+    await newRequest(ALEX);
+    for (let i = 0; i <= WEEKLY_REQUESTS; i++) await newRequest(ADMIN);
+  });
+
+  it('lists only your own requests', async () => {
+    const mine = await newRequest(SAM);
+    await newRequest(ALEX);
+    const { requests } = await asJson<{ requests: RequestSummary[] }>(await send(local('/api/requests'), SAM));
+    expect(requests.map((r) => r.id)).toEqual([mine]);
+  });
+
+  it("shows everyone's requests to admins only", async () => {
+    await newRequest(SAM);
+    await newRequest(ALEX);
+    expect((await send(local('/api/requests?scope=all'), SAM)).status).toBe(403);
+    const { requests } = await asJson<{ requests: RequestSummary[] }>(await send(local('/api/requests?scope=all'), ADMIN));
+    expect(requests).toHaveLength(2);
+  });
+
+  it("hides someone else's request (not found, not forbidden), but lets admins look", async () => {
+    const id = await newRequest(SAM);
+    expect((await send(local(`/api/requests/${id}`), ALEX)).status).toBe(404);
+    const seen = await detail(id, ADMIN);
+    expect(seen.request.id).toBe(id);
+    expect(seen.mine).toBe(false);
+  });
+
+  it('lets only the asker reply, ship or cancel, even an admin', async () => {
+    const id = await newRequest(SAM);
+    for (const path of ['messages', 'ship', 'cancel']) {
+      expect((await send(local(`/api/requests/${id}/${path}`, post({ body: 'hi' })), ADMIN)).status, path).toBe(403);
+      expect((await send(local(`/api/requests/${id}/${path}`, post({ body: 'hi' })), ALEX)).status, path).toBe(404);
+    }
+  });
+
+  it('a reply hands the turn to the bot and wakes it', async () => {
+    const id = await newRequest();
+    await tool('post_message', { id, text: 'How long should it be?', status: 'question' });
+    expect((await detail(id)).request.botTurn).toBe(false);
+    webhook.mockClear();
+    const res = await send(local(`/api/requests/${id}/messages`, post({ body: 'Two minutes.' })), SAM);
+    expect(res.status).toBe(201);
+    expect((await detail(id)).request.botTurn).toBe(true);
+    expect(JSON.parse(webhook.mock.calls[0]![1].body as string)).toMatchObject({ event: 'message', request_id: id });
+  });
+
+  it('ships only what is in review with a pull request, and records the approval', async () => {
+    const id = await newRequest();
+    expect((await send(local(`/api/requests/${id}/ship`, post({})), SAM)).status).toBe(409);
+    await tool('link_pr', { id, branch: 'build/mafia-timer', pr_number: 140 });
+    await tool('set_status', { id, status: 'review' });
+    const res = await send(local(`/api/requests/${id}/ship`, post({})), SAM);
+    expect(res.status).toBe(200);
+    const after = await asJson<RequestDetail>(res);
+    expect(after.request.status).toBe('shipping');
+    expect(after.request.approvedAt).not.toBeNull();
+    expect(after.request.botTurn).toBe(true);
+  });
+
+  it('cancels, hands the bot the turn to close its pull request, and then takes no more replies', async () => {
+    const id = await newRequest();
+    const res = await send(local(`/api/requests/${id}/cancel`, post({})), SAM);
+    expect((await asJson<RequestDetail>(res)).request).toMatchObject({ status: 'cancelled', botTurn: true });
+    expect((await send(local(`/api/requests/${id}/messages`, post({ body: 'wait' })), SAM)).status).toBe(409);
+    expect((await send(local(`/api/requests/${id}/cancel`, post({})), SAM)).status).toBe(409);
+  });
+
+  it('still saves the request when the webhook is down or not set up', async () => {
+    webhook.mockRejectedValueOnce(new Error('down'));
+    const a = await newRequest();
+    extraEnv = { BOT_TOKEN };
+    const b = await newRequest();
+    for (const id of [a, b]) expect((await detail(id)).request.botTurn).toBe(true);
+    expect(webhook).toHaveBeenCalledTimes(1);
+  });
+
+  it('only calls an https webhook', async () => {
+    extraEnv = { BOT_TOKEN, BOT_WEBHOOK_URL: 'http://hooks.example.com/x' };
+    await newRequest();
+    expect(webhook).not.toHaveBeenCalled();
+  });
+});
+
+describe("the bot's door (/mcp)", () => {
+  it('is shut when no token is set up', async () => {
+    extraEnv = {};
+    expect((await mcp('tools/list')).status).toBe(503);
+  });
+
+  it('needs the exact token', async () => {
+    for (const auth of [undefined, 'Bearer', `Bearer ${BOT_TOKEN}x`, `Bearer ${BOT_TOKEN.slice(0, -1)}`, BOT_TOKEN, `Basic ${BOT_TOKEN}`]) {
+      const res = await mcp('tools/list', undefined, auth ? { authorization: auth } : {});
+      expect(res.status, String(auth)).toBe(401);
+    }
+  });
+
+  it('refuses browsers, even with the token', async () => {
+    const res = await mcp('tools/list', undefined, { authorization: `Bearer ${BOT_TOKEN}`, origin: 'https://evil.example.com' });
+    expect(res.status).toBe(403);
+  });
+
+  it("doesn't let a signed-in builder in without the token", async () => {
+    const res = await send(local('/mcp', post({ jsonrpc: '2.0', id: 1, method: 'tools/list' })), SAM);
+    expect(res.status).toBe(401);
+  });
+
+  it('takes POSTs only, one message at a time', async () => {
+    const get = await send(new Request('https://build.webecke.dev/mcp', { headers: { authorization: `Bearer ${BOT_TOKEN}` } }));
+    expect(get.status).toBe(405);
+    const batch = await send(new Request('https://build.webecke.dev/mcp', { method: 'POST', headers: { authorization: `Bearer ${BOT_TOKEN}` }, body: '[]' }));
+    expect(batch.status).toBe(400);
+    expect((await send(new Request('https://build.webecke.dev/mcp/x', { method: 'POST', headers: { authorization: `Bearer ${BOT_TOKEN}` } }))).status).toBe(404);
+  });
+
+  it('introduces itself and lists its tools', async () => {
+    const init = await asJson<{ result: { protocolVersion: string; instructions: string } }>(await mcp('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'grok', version: '1' } }));
+    expect(init.result.protocolVersion).toBe('2025-03-26');
+    expect(init.result.instructions).toContain('docs/builders.md');
+    const notified = await send(new Request('https://build.webecke.dev/mcp', { method: 'POST', headers: { authorization: `Bearer ${BOT_TOKEN}` }, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) }));
+    expect(notified.status).toBe(202);
+    const list = await asJson<{ result: { tools: { name: string }[] } }>(await mcp('tools/list'));
+    expect(list.result.tools.map((t) => t.name).sort()).toEqual(['get_request', 'link_pr', 'list_pending', 'post_message', 'post_screenshot', 'set_status']);
+    expect((await asJson<{ error: { code: number } }>(await mcp('nope'))).error.code).toBe(-32601);
+  });
+
+  it('lists what waits on it, and the conversation, without names or emails', async () => {
+    const id = await newRequest();
+    const pending = await tool('list_pending', {});
+    expect(pending.structuredContent).toMatchObject({ requests: [{ id, title: 'A timer for Mafia', target: 'games', status: 'queued', approved: false }] });
+    const got = await tool('get_request', { id });
+    expect(got.structuredContent).toMatchObject({ id, target: 'games', waiting_on_you: true, messages: [{ from: 'builder', text: 'Add a 2 minute timer to the day vote.' }] });
+    expect(JSON.stringify(got)).not.toContain('sam@example.com');
+    expect(JSON.stringify(got)).not.toContain('dev:sam');
+  });
+
+  it('answering hands the turn back, and its first answer starts the work', async () => {
+    const id = await newRequest();
+    const r = await tool('post_message', { id, text: 'On it!' });
+    expect(r.isError).toBeFalsy();
+    const d = await detail(id);
+    expect(d.request).toMatchObject({ status: 'working', botTurn: false });
+    expect(d.messages.at(-1)).toMatchObject({ author: 'bot', body: 'On it!' });
+    expect((await tool('list_pending', {})).structuredContent).toEqual({ requests: [] });
+  });
+
+  it("can't take the builder's part: no shipping or cancelling, no live before Ship it", async () => {
+    const id = await newRequest();
+    for (const status of ['shipping', 'cancelled', 'queued', 'nonsense']) {
+      expect((await tool('set_status', { id, status })).isError, status).toBe(true);
+      expect((await tool('post_message', { id, text: 'x', status })).isError, status).toBe(true);
+    }
+    expect((await tool('set_status', { id, status: 'live' })).isError).toBe(true);
+    expect((await tool('set_status', { id, status: 'review' })).isError).toBe(true); // no pull request yet
+    expect((await detail(id)).request.status).toBe('queued');
+  });
+
+  it('goes live only after Ship it', async () => {
+    const id = await newRequest();
+    await tool('link_pr', { id, branch: 'build/mafia-timer', pr_number: 140 });
+    await tool('set_status', { id, status: 'review' });
+    expect((await tool('set_status', { id, status: 'live' })).isError).toBe(true);
+    await send(local(`/api/requests/${id}/ship`, post({})), SAM);
+    expect((await tool('get_request', { id })).structuredContent).toMatchObject({ approved: true, status: 'shipping' });
+    expect((await tool('set_status', { id, status: 'live' })).isError).toBeFalsy();
+    expect((await detail(id)).request.status).toBe('live');
+  });
+
+  describe('Ship it covers only what the builder saw', () => {
+    async function shipped() {
+      const id = await newRequest();
+      await tool('link_pr', { id, branch: 'build/mafia-timer', pr_number: 140 });
+      await tool('set_status', { id, status: 'review' });
+      await send(local(`/api/requests/${id}/ship`, post({})), SAM);
+      return id;
+    }
+    const approved = async (id: string) => ((await tool('get_request', { id })).structuredContent as { approved: boolean }).approved;
+
+    it('is taken back when the builder writes again', async () => {
+      const id = await shipped();
+      await send(local(`/api/requests/${id}/messages`, post({ body: 'Wait, make it 20 seconds.' })), SAM);
+      expect(await approved(id)).toBe(false);
+      expect((await detail(id)).request.status).toBe('review');
+      expect((await tool('set_status', { id, status: 'live' })).isError).toBe(true);
+    });
+
+    it.each(['working', 'question', 'review'])('is taken back when the bot goes back to %s', async (status) => {
+      const id = await shipped();
+      await tool('post_message', { id, text: 'One more change.', status });
+      expect(await approved(id)).toBe(false);
+    });
+
+    it('is taken back by set_status too', async () => {
+      const id = await shipped();
+      await tool('set_status', { id, status: 'working' });
+      expect(await approved(id)).toBe(false);
+    });
+
+    it('is taken back by a different pull request, but not by the same one again', async () => {
+      const id = await shipped();
+      await tool('link_pr', { id, branch: 'build/mafia-timer', pr_number: 140 });
+      expect(await approved(id)).toBe(true);
+      await tool('link_pr', { id, branch: 'build/mafia-timer-2', pr_number: 141 });
+      expect(await approved(id)).toBe(false);
+    });
+
+    it('stays through a plain message from the bot', async () => {
+      const id = await shipped();
+      await tool('post_message', { id, text: 'Waiting for the checks.' });
+      expect(await approved(id)).toBe(true);
+    });
+  });
+
+  it('stops at a cancel, but may say a last word', async () => {
+    const id = await newRequest();
+    await send(local(`/api/requests/${id}/cancel`, post({})), SAM);
+    expect((await tool('set_status', { id, status: 'working' })).isError).toBe(true);
+    expect((await tool('link_pr', { id, branch: 'b' })).isError).toBe(true);
+    expect((await tool('post_message', { id, text: 'Closed the pull request.' })).isError).toBeFalsy();
+    expect((await detail(id)).request).toMatchObject({ status: 'cancelled', botTurn: false });
+  });
+
+  it('checks branch names and pull request numbers', async () => {
+    const id = await newRequest();
+    for (const args of [{ branch: '../x' }, { branch: 'a b' }, { branch: '/abs' }, { branch: 'ok', pr_number: -1 }, { branch: 'ok', pr_number: 1.5 }, { branch: 'ok', pr_number: '12' }]) {
+      expect((await tool('link_pr', { id, ...args })).isError, JSON.stringify(args)).toBe(true);
+    }
+    expect((await tool('link_pr', { id, branch: 'build/mafia-timer' })).isError).toBeFalsy();
+    expect((await detail(id)).request).toMatchObject({ branch: 'build/mafia-timer', prNumber: null });
+  });
+
+  it("says so for a request that doesn't exist", async () => {
+    for (const id of ['nope', '00000000-0000-0000-0000-000000000000']) expect((await tool('get_request', { id })).isError).toBe(true);
+    expect((await asJson<{ error: { code: number } }>(await mcp('tools/call', { name: 'drop_tables', arguments: {} }))).error.code).toBe(-32602);
+  });
+
+  it('posts screenshots that only the builder (and admins) can see', async () => {
+    const id = await newRequest();
+    const r = await tool('post_screenshot', { id, image_base64: b64(PNG), caption: 'The timer on a phone' });
+    expect(r.isError).toBeFalsy();
+    const d = await detail(id);
+    expect(d.screenshots).toMatchObject([{ caption: 'The timer on a phone' }]);
+    const path = `/api/requests/${id}/screenshots/${d.screenshots[0]!.id}`;
+    const img = await send(local(path), SAM);
+    expect(img.status).toBe(200);
+    expect(img.headers.get('content-type')).toBe('image/png');
+    expect(new Uint8Array(await img.arrayBuffer())).toEqual(PNG);
+    expect((await send(local(path), ADMIN)).status).toBe(200);
+    expect((await send(local(path), ALEX)).status).toBe(404);
+    expect((await send(new Request(`https://build.webecke.dev${path}`))).status).not.toBe(200);
+  });
+
+  it('takes only real PNG, JPEG or WebP images, and not too big', async () => {
+    const id = await newRequest();
+    const svg = new TextEncoder().encode('<svg onload="alert(1)"/>');
+    for (const image of [b64(svg), 'not base64!', b64(new Uint8Array([1, 2, 3]))]) {
+      expect((await tool('post_screenshot', { id, image_base64: image, caption: 'x' })).isError).toBe(true);
+    }
+    const big = new Uint8Array(MAX_SCREENSHOT_BYTES + 10);
+    big.set(PNG);
+    let s = '';
+    for (let i = 0; i < big.length; i += 8192) s += String.fromCharCode(...big.subarray(i, i + 8192));
+    const res = await mcp('tools/call', { name: 'post_screenshot', arguments: { id, image_base64: btoa(s), caption: 'big' } });
+    const body = await asJson<{ result?: { isError: boolean } }>(res);
+    expect(res.status === 413 || body.result?.isError === true).toBe(true);
+    expect((await detail(id)).screenshots).toEqual([]);
+  });
+});

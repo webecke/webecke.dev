@@ -1,6 +1,7 @@
 # Checks every pull request, and runs first in every deploy (deploy.yml calls it):
 # - test: the platform's tests and typechecks, and the app checks;
-# - plan: the app checks, and the list of apps to build;
+# - plan: the app checks, the build guard on builder bots' pull requests
+#   (scripts/build-guard.ts), and the list of apps to build;
 # - app: builds and bundles one app per job, and uploads it as app-builds-<slug>. On
 #   main, the deploy uploads exactly these bundles, each as its own app;
 # - platform: builds the app template, and packages Account and the gate, without
@@ -95,6 +96,13 @@ jobs:
         run: |
           app=$(npx tsx scripts/ci-scope.ts --event "$GITHUB_EVENT_NAME")
           echo "app=$app" >> "$GITHUB_OUTPUT"
+      # A builder bot's pull request may change only what builders may: one app open to
+      # builders, nobody's access, nobody's data. See scripts/build-guard.ts.
+      - name: Build guard
+        if: github.event_name == 'pull_request'
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: npx tsx scripts/build-guard.ts --event "$GITHUB_EVENT_NAME" --author "$AUTHOR"
       # Every app is checked; a pull request that changes one app builds only that one.
       - name: Check apps
         id: plan

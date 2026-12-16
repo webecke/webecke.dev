@@ -105,6 +105,8 @@ describe('validateAppConfig', () => {
     expect(validateAppConfig({ slug: 'games', access: ['family', 'friends'], publicPaths: ['/about', '/help/'] })).toEqual([]);
     expect(validateAppConfig({ slug: 'wedding', access: 'public', humanCheck: ['/api/invite'] })).toEqual([]);
     expect(validateAppConfig({ slug: 'guestbook', access: 'public', humanCheck: ['/'] })).toEqual([]);
+    expect(validateAppConfig({ slug: 'games', builders: true })).toEqual([]);
+    expect(validateAppConfig({ slug: 'games', builders: false })).toEqual([]);
   });
 
   it.each([
@@ -132,6 +134,8 @@ describe('validateAppConfig', () => {
     [{ slug: 'recipes', humanCheck: ['/api%2Finvite'] }],
     [{ slug: 'recipes', humanCheck: ['/api/..'] }],
     [{ slug: 'recipes', humanCheck: [7] }],
+    [{ slug: 'recipes', builders: 'true' }],
+    [{ slug: 'recipes', builders: 1 }],
   ])('rejects %j', (app) => expect(validateAppConfig(app).length).toBeGreaterThan(0));
 });
 

@@ -32,6 +32,12 @@ export interface AppConfig {
    * with no group) needs it. See `useHumanCheck()` in @webecke/sdk/react.
    */
   humanCheck?: string[];
+  /**
+   * Builders (build.webecke.dev) may ask the bot to change this app. Only the platform
+   * reads it: CI's build guard (scripts/build-guard.ts) lets a bot's pull request
+   * change an existing app only when its app.json on `main` says true.
+   */
+  builders?: boolean;
 }
 
 /** Header the gate uses to hand the app a signed user token. */

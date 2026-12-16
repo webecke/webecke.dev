@@ -138,6 +138,32 @@ The Cloudflare secrets stay safe from collaborators' branches because they live 
 the `production` environment, which only `main` can use. Keep it that way: never add
 them as repository secrets.
 
+### The build bot (build.webecke.dev)
+
+Builders ask for changes at build.webecke.dev and a bot makes them
+([builders.md](builders.md)). The bot merges its own pull requests once the checks pass,
+so set it up with as little power as it needs:
+
+1. **The GitHub App** the bot uses: installed on this repository only, with
+   **Contents**, **Pull requests** and **Issues** set to Read and write, and
+   **Administration** and **Workflows** off. Check a test pull request's author ends in
+   `[bot]`: one that shows as you means the app acts as you, with your rights, and the
+   build guard doesn't apply.
+2. **The `main` ruleset**: turn on **Require review from Code Owners** (see
+   Collaborators), and keep the app off the **Bypass list**. Then the bot's changes
+   outside `apps/` (including to the checks themselves) and new apps (they change the
+   lockfile) wait for you.
+3. **A `builders` group** on Account's admin page, with the people who may build.
+4. **Secrets** for `webecke-app-build`, after its first deploy, from `apps/build`:
+   - `npx wrangler secret put BOT_TOKEN`: a long random token. The bot sends it as
+     `Authorization: Bearer …` to `https://build.webecke.dev/mcp`;
+   - optional, to wake the bot instead of it polling: `BOT_WEBHOOK_URL` (https) and
+     `BOT_WEBHOOK_TOKEN`, sent as a bearer token with each wake-up.
+5. **The bot**: give it the MCP server URL and token, and point it at
+   `docs/builders.md`.
+
+To let builders change another app, add `"builders": true` to its `app.json` yourself.
+
 ### 4. Check it
 
 Run it by hand on the **Actions** tab: **Deploy → Run workflow** on `main`. It should go
@@ -147,7 +173,7 @@ green, with Account and the gate each deployed in the last two steps.
 
 | You want to | Do this |
 | --- | --- |
-| Deploy a change | Merge its pull request into `main`. Agents merge app-only pull requests themselves once the checks pass, including a lockfile change that is only that app's own entries (`scripts/lockfile-diff.ts`); anything else outside `apps/` waits for your OK ([AGENTS.md](../AGENTS.md)) |
+| Deploy a change | Merge its pull request into `main`. Agents merge app-only pull requests themselves once the checks pass, including a lockfile change that is only that app's own entries (`scripts/lockfile-diff.ts`); anything else outside `apps/` waits for your OK ([AGENTS.md](../AGENTS.md)). The build bot merges its own pull requests once the builder says Ship it and the checks pass ([builders.md](builders.md)) |
 | Redeploy everything (after a failed run, or a Cloudflare hiccup) | Actions → **Deploy** → **Run workflow** |
 | See what happened | Actions → **Deploy** → the run; each app has its own collapsible section |
 | Give an app a database | Add a `d1_databases` entry named `webecke-app-<slug>` with no id, and migrations in `apps/<slug>/migrations/`. The next deploy creates it |

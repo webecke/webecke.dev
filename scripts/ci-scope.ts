@@ -72,12 +72,12 @@ export function ciScope({ changed, appExists, lockfileProblems }: ScopeInput): S
   return { app, reason: `only apps/${app} changed` };
 }
 
-function git(args: string[]): string {
+export function git(args: string[]): string {
   return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 }
 
 /** The commit to compare HEAD with, or a reason to check everything. */
-function baseCommit(event: string | undefined, base: string | undefined): { commit: string } | { reason: string } {
+export function baseCommit(event: string | undefined, base: string | undefined): { commit: string } | { reason: string } {
   if (base !== undefined) return { commit: git(['merge-base', base, 'HEAD']).trim() };
   if (event !== 'pull_request') return { reason: `not a pull request (${event || 'no --event'})` };
   // `rev-list --parents -n 1 HEAD` prints HEAD and then its parents.
