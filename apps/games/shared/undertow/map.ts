@@ -304,26 +304,112 @@ function nearestFloor(x: number, y: number): { x: number; y: number } | null {
   return null;
 }
 
+/** How far the light reaches into a wall it hits, so the face of the wall shows. */
+const WALL_LIT = 0.45;
+/** And no further than this along a wall it only grazes. */
+const WALL_ALONG = 1.0;
+
 /**
- * What a lamp at (x, y) lights up: a polygon around it, cut short by walls (each ray goes
- * a little way into the wall it hits, so the wall itself shows).
+ * What a lamp at (x, y) lights up: a polygon around it, cut short by walls. Each ray is
+ * traced tile by tile to the exact point it meets a wall, and rays go just past every
+ * corner of a wall near the lamp, so the edges of shadows run straight from the corners
+ * and hold still as you walk. Each ray then goes on into the wall it hits as far as
+ * `WALL_LIT` from open floor, so the face of the wall shows.
  */
-export function lightPolygon(x: number, y: number, radius: number, rays = 240): number[] {
+export function lightPolygon(x: number, y: number, radius: number, rays = 120): number[] {
+  const angles: number[] = [];
+  for (let i = 0; i < rays; i++) angles.push((i / rays) * Math.PI * 2 - Math.PI);
+  // Every corner where a wall meets open floor, within reach.
+  const r = Math.ceil(radius) + 1;
+  for (let cy = Math.floor(y) - r; cy <= Math.floor(y) + r + 1; cy++) {
+    for (let cx = Math.floor(x) - r; cx <= Math.floor(x) + r + 1; cx++) {
+      const n = +blocksSight(cx - 1, cy - 1) + +blocksSight(cx, cy - 1) + +blocksSight(cx - 1, cy) + +blocksSight(cx, cy);
+      if (n === 0 || n === 4) continue;
+      const dx = cx - x;
+      const dy = cy - y;
+      if (dx * dx + dy * dy > radius * radius) continue;
+      const a = Math.atan2(dy, dx);
+      angles.push(a - 1e-4, a + 1e-4);
+    }
+  }
+  angles.sort((a, b) => a - b);
   const pts: number[] = [];
-  for (let i = 0; i < rays; i++) {
-    const a = (i / rays) * Math.PI * 2;
+  let lastA = -Infinity;
+  for (const a of angles) {
+    if (a - lastA < 1e-6) continue;
+    lastA = a;
     const dx = Math.cos(a);
     const dy = Math.sin(a);
-    let d = 0;
-    let hit = radius;
-    while (d < radius) {
-      d += 0.08;
-      if (blocksSight(Math.floor(x + dx * d), Math.floor(y + dy * d))) {
-        hit = Math.min(radius, d + 0.35);
-        break;
-      }
-    }
-    pts.push(x + dx * hit, y + dy * hit);
+    const d = castRay(x, y, dx, dy, radius);
+    pts.push(x + dx * d, y + dy * d);
   }
   return pts;
+}
+
+/** How far (x, y) is from the nearest tile you can see across (0 when it's on one). */
+function wallDepth(x: number, y: number): number {
+  const fx = Math.floor(x);
+  const fy = Math.floor(y);
+  let best = Infinity;
+  for (let ty = fy - 1; ty <= fy + 1; ty++)
+    for (let tx = fx - 1; tx <= fx + 1; tx++) {
+      if (blocksSight(tx, ty)) continue;
+      const gx = Math.max(tx - x, 0, x - tx - 1);
+      const gy = Math.max(ty - y, 0, y - ty - 1);
+      best = Math.min(best, gx * gx + gy * gy);
+    }
+  return Math.sqrt(best);
+}
+
+/**
+ * How far a ray from (x, y) along (dx, dy) gets: to the first wall and then on into it
+ * while it's within `WALL_LIT` of open floor, or `radius`.
+ */
+function castRay(x: number, y: number, dx: number, dy: number, radius: number): number {
+  let tx = Math.floor(x);
+  let ty = Math.floor(y);
+  if (blocksSight(tx, ty)) return 0;
+  const stepX = dx > 0 ? 1 : -1;
+  const stepY = dy > 0 ? 1 : -1;
+  const ddx = dx === 0 ? Infinity : Math.abs(1 / dx);
+  const ddy = dy === 0 ? Infinity : Math.abs(1 / dy);
+  let nextX = dx === 0 ? Infinity : (dx > 0 ? tx + 1 - x : x - tx) * ddx;
+  let nextY = dy === 0 ? Infinity : (dy > 0 ? ty + 1 - y : y - ty) * ddy;
+  let hit = radius;
+  for (;;) {
+    let t: number;
+    if (nextX < nextY) {
+      t = nextX;
+      tx += stepX;
+      nextX += ddx;
+    } else {
+      t = nextY;
+      ty += stepY;
+      nextY += ddy;
+    }
+    if (t >= radius) return radius;
+    if (blocksSight(tx, ty)) {
+      hit = t;
+      break;
+    }
+  }
+  // Into the wall: step until past the lit band (or out of the wall, or too far along
+  // it), then narrow down on where that happens.
+  const lit = (d: number) => {
+    const px = x + dx * d;
+    const py = y + dy * d;
+    return d <= radius && d - hit <= WALL_ALONG && blocksSight(Math.floor(px), Math.floor(py)) && wallDepth(px, py) <= WALL_LIT;
+  };
+  let inside = hit;
+  let outside = hit + 0.1;
+  while (lit(outside)) {
+    inside = outside;
+    outside += 0.1;
+  }
+  for (let i = 0; i < 6; i++) {
+    const mid = (inside + outside) / 2;
+    if (lit(mid)) inside = mid;
+    else outside = mid;
+  }
+  return inside;
 }

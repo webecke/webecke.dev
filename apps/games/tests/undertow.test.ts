@@ -7,7 +7,7 @@ import { handleUndertow } from '../worker/undertow/api';
 import { RETRY_MS, UndertowHost, type Socket } from '../worker/undertow/host';
 import { KIND_HEADER, PLAYER_HEADER, readPerson as readSeat } from '../worker/venue/wire';
 import type { Env } from '../worker/env';
-import { BELL, FIXES, PIPES, POOL, STATIONS, findPath, hits, reaches, spawnPoints, spotById } from '../shared/undertow/map';
+import { BELL, FIXES, FURNITURE, PIPES, POOL, STATIONS, blocksSight, findPath, hits, lightPolygon, reaches, spawnPoints, spotById } from '../shared/undertow/map';
 import {
   DEFAULT_SETTINGS,
   GHOST,
@@ -83,6 +83,58 @@ describe('the station', () => {
     const lab = spotById('scope')!;
     expect(reaches(lab, { x: lab.x + 1, y: lab.y }, 5)).toBe(true);
     expect(reaches(lab, POOL, 100)).toBe(false);
+  });
+
+  it("lights what a lamp can see, and casts clean shadows behind walls", () => {
+    const inside = (poly: number[], x: number, y: number) => {
+      let yes = false;
+      for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) {
+        const [xi, yi, xj, yj] = [poly[i]!, poly[i + 1]!, poly[j]!, poly[j + 1]!];
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) yes = !yes;
+      }
+      return yes;
+    };
+    // In the reactor, west of the core: the floor in the open is lit, behind the core isn't.
+    const core = FURNITURE.find((f) => f.kind === 'core')!;
+    const lamp = { x: core.x - 1.5, y: core.y + core.h / 2 };
+    const poly = lightPolygon(lamp.x, lamp.y, 5.5);
+    expect(inside(poly, lamp.x + 0.5, lamp.y - 2)).toBe(true);
+    expect(inside(poly, core.x + core.w + 1, lamp.y)).toBe(false);
+    // Nothing beyond the lamp's reach, and never through a wall into the next room.
+    for (let i = 0; i < poly.length; i += 2) {
+      expect(Math.hypot(poly[i]! - lamp.x, poly[i + 1]! - lamp.y)).toBeLessThanOrEqual(5.5 + 1e-9);
+    }
+    expect(inside(poly, POOL.x, POOL.y)).toBe(false);
+    // Every point is on open floor or just inside the wall it stopped at.
+    for (let i = 0; i < poly.length; i += 2) {
+      const [px, py] = [poly[i]!, poly[i + 1]!];
+      // How far the point is from the nearest open tile (0 on open floor).
+      let gap = Infinity;
+      for (let ty = Math.floor(py) - 1; ty <= Math.floor(py) + 1; ty++)
+        for (let tx = Math.floor(px) - 1; tx <= Math.floor(px) + 1; tx++) {
+          if (blocksSight(tx, ty)) continue;
+          gap = Math.min(gap, Math.hypot(Math.max(tx - px, 0, px - tx - 1), Math.max(ty - py, 0, py - ty - 1)));
+        }
+      expect(gap, `${px},${py}`).toBeLessThanOrEqual(0.45 + 1e-6);
+    }
+  });
+
+  it("keeps shadow edges still as the lamp moves a little", () => {
+    const area = (poly: number[]) => {
+      let a = 0;
+      for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) a += poly[j]! * poly[i + 1]! - poly[i]! * poly[j + 1]!;
+      return Math.abs(a / 2);
+    };
+    const core = FURNITURE.find((f) => f.kind === 'core')!;
+    const x = core.x - 1.5;
+    const y = core.y + core.h / 2;
+    let prev = area(lightPolygon(x, y, 5.5));
+    for (let k = 1; k <= 20; k++) {
+      const next = area(lightPolygon(x, y + k * 0.01, 5.5));
+      // The lit area changes smoothly: no jumps of a whole step at a time.
+      expect(Math.abs(next - prev)).toBeLessThan(0.15);
+      prev = next;
+    }
   });
 });
 

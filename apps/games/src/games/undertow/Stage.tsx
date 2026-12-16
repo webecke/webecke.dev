@@ -1,15 +1,16 @@
 /**
  * The stage: the station on a canvas, scrolling with you. It moves you (the stick or the
  * keys), draws everyone the game says you can see (smoothed between its updates), the
- * helmets in your lamp's light and the dark around it, and works out what's in reach for
- * the buttons. It runs every frame, outside React: what changes ten times a second lives
+ * helmets in your lamp's light and the dark around it (`light.ts`), and works out what's
+ * in reach for the buttons. It runs every frame, outside React: what changes ten times a second lives
  * in refs.
  */
 import { useEffect, useRef, type MutableRefObject } from 'react';
-import { BELL, FIXES, GHOST_SPEED, PIPES, SPEED, lightPolygon, reaches, roomAt, slide, spotById } from '../../../shared/undertow/map';
+import { BELL, FIXES, GHOST_SPEED, H, PIPES, SPEED, W, lightPolygon, reaches, roomAt, slide, spotById } from '../../../shared/undertow/map';
 import { FACING_LEFT, GHOST, WALKING, type ClientMessage, type GameView, type Pos } from '../../../shared/undertow/online';
 import { BELL_RANGE, KILL_RANGE, PIPE_RANGE, REPORT_RANGE, USE_RANGE, VISION } from '../../../shared/undertow/game';
-import { MAP_PX, drawDiver, drawHelmet, drawStation } from './art';
+import { drawDiver, drawGlow, drawHelmet, drawStation } from './art';
+import { Lighting, Motes } from './light';
 
 /** Where people are, as the game last said, and when that arrived. */
 export interface Snap {
@@ -48,6 +49,7 @@ export function visionFor(game: GameView): number {
 }
 
 let station: HTMLCanvasElement | null = null;
+let glow: HTMLCanvasElement | null = null;
 
 export function Stage({
   game,
@@ -78,8 +80,9 @@ export function Stage({
     const c = canvas.current!;
     const g = c.getContext('2d')!;
     station ??= drawStation();
-    const fog = document.createElement('canvas');
-    const fg = fog.getContext('2d')!;
+    glow ??= drawGlow();
+    const lighting = new Lighting();
+    const motes = new Motes();
     let raf = 0;
     let last = performance.now();
     let sentAt = 0;
@@ -126,8 +129,7 @@ export function Stage({
       if (c.width !== Math.round(cw * dpr) || c.height !== Math.round(ch * dpr)) {
         c.width = Math.round(cw * dpr);
         c.height = Math.round(ch * dpr);
-        fog.width = c.width;
-        fog.height = c.height;
+        lighting.resize(c.width, c.height);
       }
       if (!c.width || !c.height) return;
       const s = Math.max(30, Math.min(60, Math.min(cw, ch) / 11));
@@ -141,7 +143,16 @@ export function Stage({
       g.fillRect(0, 0, c.width, c.height);
       g.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
       g.imageSmoothingEnabled = true;
-      g.drawImage(station!, 0, 0, station!.width / MAP_PX, station!.height / MAP_PX);
+      g.imageSmoothingQuality = 'high';
+      {
+        // Only the part of the station on the screen.
+        const px = station!.width / W;
+        const x0 = Math.max(0, Math.floor(-ox / s));
+        const y0 = Math.max(0, Math.floor(-oy / s));
+        const x1 = Math.min(W, Math.ceil((cw - ox) / s));
+        const y1 = Math.min(H, Math.ceil((ch - oy) / s));
+        if (x1 > x0 && y1 > y0) g.drawImage(station!, x0 * px, y0 * px, (x1 - x0) * px, (y1 - y0) * px, x0, y0, x1 - x0, y1 - y0);
+      }
 
       const target = visionFor(gm);
       radius = radius === Infinity || target === Infinity ? target : radius + (target - radius) * Math.min(1, dt * 3);
@@ -154,18 +165,24 @@ export function Stage({
           for (const task of you.tasks) {
             if (task.done) continue;
             const spot = spotById(task.id);
-            if (spot) ring(g, spot.x, spot.y, 0.55 + pulse * 0.12, 'rgba(255, 224, 102, 0.9)');
+            if (spot) ring(g, spot.x, spot.y, 0.55 + pulse * 0.12, '255, 224, 102');
           }
         if (gm.sabotage && you.alive)
           for (const f of FIXES) {
             const need = gm.sabotage.kind === 'lights' ? f.id === 'fuse' : f.id !== 'fuse';
-            if (need && !gm.sabotage.fixed.includes(f.id)) ring(g, f.x, f.y, 0.6 + pulse * 0.2, 'rgba(255, 80, 80, 0.95)');
+            if (need && !gm.sabotage.fixed.includes(f.id)) ring(g, f.x, f.y, 0.6 + pulse * 0.2, '255, 80, 80');
           }
       }
 
+      // Specks in the water.
+      if (radius !== Infinity) motes.draw(g, m.x, m.y, cw / s, ch / s, t);
+
+      // Everyone's lit by your lamp: shadows fall away from it.
+      const lamp = radius === Infinity ? undefined : { x: m.x, y: m.y };
+
       // Helmets in the light.
       for (const b of gm.phase === 'play' ? gm.bodies : []) {
-        if (radius === Infinity || reaches(m, b, radius)) drawHelmet(g, b.x, b.y, 1, b.suit);
+        if (radius === Infinity || reaches(m, b, radius)) drawHelmet(g, b.x, b.y, 1, b.suit, lamp);
       }
 
       // Everyone you can see, smoothed: drawn as they were 100ms ago.
@@ -184,40 +201,25 @@ export function Stage({
           step: p.me ? m.step : walking ? (t / 380) % 1 : 0,
           ghost: !!(p.flags & GHOST),
           t,
+          light: lamp,
         });
       }
 
-      // The dark.
+      // The dark, and the glow of the station's own lights through it.
       g.setTransform(1, 0, 0, 1, 0, 0);
       if (radius !== Infinity) {
-        if (!lit || Math.abs(lit.x - m.x) > 0.02 || Math.abs(lit.y - m.y) > 0.02 || Math.abs(lit.r - radius) > 0.02) {
+        if (!lit || Math.abs(lit.x - m.x) > 0.01 || Math.abs(lit.y - m.y) > 0.01 || Math.abs(lit.r - radius) > 0.01) {
           lit = { x: m.x, y: m.y, r: radius, poly: lightPolygon(m.x, m.y, radius) };
         }
-        fg.setTransform(1, 0, 0, 1, 0, 0);
-        fg.globalCompositeOperation = 'source-over';
-        fg.clearRect(0, 0, fog.width, fog.height);
-        fg.fillStyle = 'rgba(1, 7, 16, 0.97)';
-        fg.fillRect(0, 0, fog.width, fog.height);
-        fg.globalCompositeOperation = 'destination-out';
-        const [cx, cy] = toScreen(m.x, m.y);
-        const grad = fg.createRadialGradient(cx * dpr, cy * dpr, 0, cx * dpr, cy * dpr, radius * s * dpr);
-        grad.addColorStop(0, 'rgba(0,0,0,1)');
-        grad.addColorStop(0.7, 'rgba(0,0,0,0.95)');
-        grad.addColorStop(1, 'rgba(0,0,0,0)');
-        fg.fillStyle = grad;
-        // A soft edge where the light meets the walls.
-        fg.filter = `blur(${Math.round(s * dpr * 0.12)}px)`;
-        fg.beginPath();
-        const poly = lit.poly;
-        for (let i = 0; i < poly.length; i += 2) {
-          const [px, py] = toScreen(poly[i]!, poly[i + 1]!);
-          if (i === 0) fg.moveTo(px * dpr, py * dpr);
-          else fg.lineTo(px * dpr, py * dpr);
-        }
-        fg.closePath();
-        fg.fill();
-        fg.filter = 'none';
-        g.drawImage(fog, 0, 0);
+        const cut = gm.sabotage?.kind === 'lights';
+        lighting.draw(g, { poly: lit.poly, x: m.x, y: m.y, radius, scale: s * dpr, ox: ox * dpr, oy: oy * dpr }, cut ? 0.975 : 0.955);
+        g.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
+        g.globalCompositeOperation = 'screen';
+        g.globalAlpha = cut ? 0.22 : 0.5;
+        g.drawImage(glow!, 0, 0, W, H);
+        g.globalCompositeOperation = 'source-over';
+        g.globalAlpha = 1;
+        g.setTransform(1, 0, 0, 1, 0, 0);
       } else if (ghost) {
         g.fillStyle = 'rgba(40, 90, 140, 0.18)';
         g.fillRect(0, 0, c.width, c.height);
@@ -258,11 +260,15 @@ export function Stage({
   return <canvas ref={canvas} className="absolute inset-0 size-full touch-none select-none" aria-label="The station" />;
 }
 
-function ring(g: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) {
-  g.strokeStyle = color;
-  g.lineWidth = 0.08;
+/** A glowing ring on the floor; `rgb` is "r, g, b". */
+function ring(g: CanvasRenderingContext2D, x: number, y: number, r: number, rgb: string) {
   g.beginPath();
   g.arc(x, y, r, 0, Math.PI * 2);
+  g.strokeStyle = `rgba(${rgb}, 0.18)`;
+  g.lineWidth = 0.26;
+  g.stroke();
+  g.strokeStyle = `rgba(${rgb}, 0.95)`;
+  g.lineWidth = 0.08;
   g.stroke();
 }
 
