@@ -18,6 +18,14 @@
  * the carnival's is also theme-color in index.html, for before the page loads.
  */
 
+/* The header keeps webecke.dev's fonts on every page: a game's look may change its
+   colors, but not its type. (The shared stacks from @webecke/ui; looks below swap
+   --font-heading on :root, so the header sets them back for itself.) */
+.games-header {
+  --font-heading: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
 /* The carnival: big-top red and marquee gold, on popcorn cream with faint tent stripes;
    by night, a midway lit up against a plum sky. */
 :root {
@@ -351,6 +359,42 @@ body {
 }
 
 /*
+ * The front page's join box is a carnival ticket: round notches bitten out where the
+ * stub tears off (circles in the card's own color). On a phone the stub is a strip
+ * across the top, so the notches are in the sides; from sm it's down the left side, so
+ * they're in the top and bottom.
+ */
+.ticket::before,
+.ticket::after {
+  content: "";
+  position: absolute;
+  width: 1.2rem;
+  height: 1.2rem;
+  border-radius: 9999px;
+  background: var(--card);
+  top: calc(2.1rem - 0.6rem);
+}
+.ticket::before { left: -0.6rem; }
+.ticket::after { right: -0.6rem; }
+@media (min-width: 40rem) {
+  .ticket::before,
+  .ticket::after { left: calc(3.5rem - 0.6rem); right: auto; }
+  .ticket::before { top: -0.6rem; }
+  .ticket::after { top: auto; bottom: -0.6rem; }
+}
+
+/* A code no game has: the letters shake no. */
+.code-miss { animation: code-miss 0.4s ease-in-out; }
+@keyframes code-miss {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-6px); }
+  40%, 80% { transform: translateX(6px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .code-miss { animation: none; }
+}
+
+/*
  * Waddles' ice colors, one per floe. Pale enough for the penguins and marks to read on,
  * and the same in dark mode: the board is its own little world.
  */
@@ -492,12 +536,12 @@ body {
  * corners round off where a floe turns. The sheen and frost run across the whole board.
  */
 .ice-board {
-  --gap: 4px;
+  --gap: 7px;
   --round: 7px;
   background: var(--sea);
   box-shadow: 0 10px 30px -12px rgb(8 50 71 / 0.55), inset 0 0 0 1px rgb(255 255 255 / 0.08);
 }
-.ice-small { --gap: 3px; --round: 4px; }
+.ice-small { --gap: 5px; --round: 4px; }
 .slab {
   position: absolute;
   inset: 0;
@@ -525,8 +569,8 @@ body {
 .round-br { border-bottom-right-radius: var(--round); }
 .round-bl { border-bottom-left-radius: var(--round); }
 /* Faint lines between the squares of one floe, so rows and columns still count. */
-.seam-r { --seam-r: inset -1px 0 0 rgb(8 50 71 / 0.13); }
-.seam-b { --seam-b: inset 0 -1px 0 rgb(8 50 71 / 0.13); }
+.seam-r { --seam-r: inset -2px 0 0 rgb(8 50 71 / 0.16); }
+.seam-b { --seam-b: inset 0 -2px 0 rgb(8 50 71 / 0.16); }
 
 /* Squares where penguins break a rule: red stripes over the ice. */
 .clash { --clash: repeating-linear-gradient(-45deg, rgb(220 38 38 / 0.42) 0 4px, transparent 4px 10px); }
@@ -2018,4 +2062,193 @@ html.play-full,
 html.play-full body {
   overflow: hidden;
   overscroll-behavior: none;
+}
+
+/* The tutorial card (src/tutorial/): each step's picture slides in, taps pulse, a few
+   things bob or turn. All still for people who reduce motion. */
+.tut-step {
+  animation: tut-in 0.25s ease-out;
+}
+.tut-pulse {
+  animation: tut-pulse 1.4s ease-out infinite;
+}
+.tut-float {
+  animation: tut-float 2s ease-in-out infinite;
+}
+.tut-spin {
+  animation: tut-spin 3s linear infinite;
+}
+@keyframes tut-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+@keyframes tut-pulse {
+  0% {
+    transform: scale(0.6);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+@keyframes tut-float {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes tut-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tut-step,
+  .tut-pulse,
+  .tut-float,
+  .tut-spin {
+    animation: none;
+  }
+}
+
+/* Maki Loop's kaiten bar: indigo noren and salmon on pale hinoki wood with a faint grain;
+   by night, a lantern-lit bar. The board itself (belt, lacquer boxes) is the same in both. */
+:root[data-theme='kaiten'] {
+  --brand: #1d3557;
+  --brand-accent: #f4a261;
+  --background: #f8f1e4;
+  --card: #fffaf1;
+  --muted: #efe4d0;
+  --muted-foreground: #6b5a45;
+  --border: #e3d4bb;
+  --input: #cfbb98;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='kaiten'] {
+    --background: #120f14;
+    --card: #1c1720;
+    --muted: #261f2a;
+    --muted-foreground: #b6a99a;
+    --border: #342a36;
+    --input: #4a3d4c;
+  }
+}
+:root[data-theme='kaiten'] body {
+  background-image:
+    radial-gradient(70% 30% at 50% 0%, rgb(244 162 97 / 0.18), transparent 70%),
+    repeating-linear-gradient(90deg, rgb(160 120 70 / 0.05) 0 2px, transparent 2px 23px, rgb(160 120 70 / 0.035) 23px 24px, transparent 24px 61px);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='kaiten'] body {
+    background-image:
+      radial-gradient(40% 25% at 12% 0%, rgb(244 162 97 / 0.16), transparent 70%),
+      radial-gradient(40% 25% at 88% 0%, rgb(230 57 70 / 0.12), transparent 70%);
+  }
+}
+/* The noren strip over Maki Loop's bar picture: indigo panels on a wooden rod. */
+.maki-noren {
+  border-top: 6px solid #5a3a1e;
+  background-color: #1d3557;
+  background-image: repeating-linear-gradient(90deg, transparent 0 calc(20% - 1.5px), #132644 calc(20% - 1.5px) 20%);
+}
+/* Level tiles: black lacquer to play, the hinoki counter once cleared. */
+.maki-tile {
+  background: #17110f;
+  color: #f3d36b;
+  box-shadow: inset 0 0 0 1.5px rgb(201 162 39 / 0.7), 0 2px 0 rgb(0 0 0 / 0.25);
+}
+.maki-tile-done {
+  background: #ead2a8;
+  color: #4a2f18;
+  box-shadow: inset 0 0 0 2px #b98b5a, 0 2px 0 rgb(0 0 0 / 0.15);
+}
+/* A piece waiting at its box's opening for a seat breathes, so it's clear the tap took. */
+.maki-wait {
+  animation: maki-wait 700ms ease-in-out infinite alternate;
+}
+@keyframes maki-wait {
+  to {
+    transform: scale(1.1);
+  }
+}
+/* The bar scene's and the tutorial's belts just keep going, at their sushi's pace. */
+.maki-belt {
+  animation: maki-belt linear infinite;
+}
+.maki-belt-still {
+  animation-play-state: paused;
+}
+/* One dash period per cycle (--maki-step, negative: along the belt's way). */
+@keyframes maki-belt {
+  to {
+    stroke-dashoffset: var(--maki-step, -12);
+  }
+}
+/* A lid drops on, overshoots a little, and settles. */
+.maki-lid {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: maki-lid 380ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+@keyframes maki-lid {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(1.15);
+  }
+  40% {
+    opacity: 1;
+  }
+}
+/* Gold sparkles fly out from a box as it closes, then fade. */
+.maki-sparkle {
+  opacity: 0;
+  transform: translate(var(--sx), var(--sy));
+  animation: maki-sparkle 650ms ease-out 120ms both;
+}
+@keyframes maki-sparkle {
+  0% {
+    opacity: 0;
+    transform: translate(var(--sx), var(--sy)) scale(0.4) rotate(0deg);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--sx) + var(--dx)), calc(var(--sy) + var(--dy))) scale(1.2) rotate(90deg);
+  }
+}
+/* A piece that's just dropped into a box bounces in, once it's there. */
+.maki-pop {
+  animation: maki-pop 260ms ease-out 170ms;
+}
+@keyframes maki-pop {
+  40% {
+    transform: scale(1.18);
+  }
+}
+.maki-shake {
+  animation: maki-shake 300ms ease-in-out;
+}
+@keyframes maki-shake {
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .maki-wait,
+  .maki-belt,
+  .maki-lid,
+  .maki-sparkle,
+  .maki-pop,
+  .maki-shake {
+    animation: none;
+  }
 }

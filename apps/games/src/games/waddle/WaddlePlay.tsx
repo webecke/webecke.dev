@@ -3,6 +3,7 @@
  * clock and lives are saved as you go, so you can leave and come back, until the browser
  * closes or you've been away an hour (see loadGame). A fresh round gets a new look: the
  * board turned or flipped and the floes recolored (view.ts), the same puzzle underneath.
+ * Play again and Try again always give a look different from the one before.
  *
  * In lives mode (the default) every penguin is checked as it's placed: a wrong one
  * slips off, the square gets a ×, and it costs one of three lives. Run out and the
@@ -13,15 +14,16 @@
  * a round it was on for at any point goes to the leaderboard as a super penguin run.
  *
  * Solved rounds go to the leaderboard when you're signed in, or as soon
- * as you sign in. Only your first solve of a round counts there, one with super penguin
- * and one organic, and it gets a time only in 3-lives mode without a hint, so Hint asks
- * first. Replays are for fun. The round's leaderboard shows under the board.
+ * as you sign in. Every solve is an attempt there, numbered in the order you played them,
+ * and it gets a time only in 3-lives mode without a hint, so Hint asks first. The
+ * leaderboard ranks each person's first attempt or their best. The round's leaderboard
+ * shows under the board.
  */
 import { useUser } from '@webecke/sdk/react';
 import { Button, Container, Dialog } from '@webecke/ui';
-import { ArrowLeft, Eraser, Lightbulb, RotateCcw, Trophy, Undo2 } from 'lucide-react';
+import { ArrowLeft, Asterisk, Eraser, Lightbulb, RotateCcw, Trophy, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { EMPTY, LIVES, MARK, PENGUIN, QUESTION, turnPuzzle, checkPlacement, clashes as findClashes, emptyBoard, feelFor, hint as findHint, isSolved, superMarks, type Square } from '../../../shared/waddle';
+import { EMPTY, LIVES, MARK, PENGUIN, QUESTION, answerCells, turnPuzzle, checkPlacement, clashes as findClashes, emptyBoard, feelFor, hint as findHint, isSolved, superMarks, type Square } from '../../../shared/waddle';
 import type { SolveResult } from '../../../shared/waddle-board';
 import type { ApiError } from '../../api';
 import { Link, navigate } from '../../router';
@@ -33,9 +35,11 @@ import { Penguin } from './Penguin';
 import { Scene } from './Scene';
 import { Snow } from './Snow';
 import { RoundLeaderboard, boardPath } from './LeaderboardPage';
+import { rankingText } from './ranking';
 import { clock } from '../../../shared/boards';
 import { loadGame, loadMode, loadProgress, loadSuperPenguin, queueSolve, recordSolve, saveGame, type Mode } from './storage';
 import { randomView, type View } from './view';
+import { goesByEdmund } from './edmund';
 import { sendRound, sendUnsent } from './sync';
 
 const HINT_TEXT = {
@@ -85,6 +89,10 @@ export function WaddlePlay({ round }: { round: Round }) {
   /** When it was solved, by the phone's clock: which of two solves of a round came first. */
   const [playedAt, setPlayedAt] = useState(saved?.playedAt);
   const [askHint, setAskHint] = useState(false);
+  /** Supers Penguin (only for Edmunds): asterisks on the squares where the penguins go. */
+  const [stars, setStars] = useState(false);
+  /** Supers Penguin was used in this round at some point: it's a super penguin run, marked as Supers Penguin. */
+  const [supersPenguin, setSupersPenguin] = useState(saved?.supersPenguin === true);
   /** What the leaderboard said about this solve. */
   const [ranking, setRanking] = useState<{ result?: SolveResult; error?: string } | null>(null);
   const posting = useRef(false);
@@ -106,8 +114,8 @@ export function WaddlePlay({ round }: { round: Round }) {
   }, [done, out]);
 
   useEffect(
-    () => saveGame(round.key, { board, seconds, done, mode, lives, hinted, posted, superPenguin, view, ...(playedAt !== undefined && { playedAt }) }),
-    [round.key, board, seconds, done, mode, lives, hinted, posted, superPenguin, view, playedAt],
+    () => saveGame(round.key, { board, seconds, done, mode, lives, hinted, posted, superPenguin, ...(supersPenguin && { supersPenguin }), view, ...(playedAt !== undefined && { playedAt }) }),
+    [round.key, board, seconds, done, mode, lives, hinted, posted, superPenguin, supersPenguin, view, playedAt],
   );
 
   // Tell the leaderboard about a solve: right away if signed in, or once you sign in.
@@ -116,7 +124,7 @@ export function WaddlePlay({ round }: { round: Round }) {
   useEffect(() => {
     if (!user || !done || posted || posting.current) return;
     posting.current = true;
-    sendRound(round.key, { seconds, mode, lives, hinted, superPenguin, playedAt })
+    sendRound(round.key, { seconds, mode, lives, hinted, superPenguin, supersPenguin, playedAt })
       .then((result) => {
         setRanking({ result });
         setPosted(true);
@@ -155,7 +163,7 @@ export function WaddlePlay({ round }: { round: Round }) {
     setMessage(null);
     setBest(recordSolve(round.key, seconds, round.level).best[round.key]);
     // Queued on the phone first, so it reaches the leaderboard even if sending now fails.
-    queueSolve(round.key, { seconds, mode, lives, hinted, superPenguin, playedAt: at });
+    queueSolve(round.key, { seconds, mode, lives, hinted, superPenguin, supersPenguin, playedAt: at });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [board]);
 
@@ -228,7 +236,8 @@ export function WaddlePlay({ round }: { round: Round }) {
   }
 
   function playAgain() {
-    setView(randomView(round.size));
+    // A new look, never the same as this one: the same puzzle shouldn't look the same twice running.
+    setView(randomView(round.size, Math.random, view));
     setMode(loadMode());
     const on = loadSuperPenguin();
     setSuperOn(on);
@@ -243,6 +252,8 @@ export function WaddlePlay({ round }: { round: Round }) {
     setOutOpen(false);
     setMessage(null);
     setHinted(false);
+    setStars(false);
+    setSupersPenguin(false);
     setPosted(false);
     setPlayedAt(undefined);
     setRanking(null);
@@ -261,6 +272,22 @@ export function WaddlePlay({ round }: { round: Round }) {
     setMessage(HINT_TEXT[h.kind]);
     clearTimeout(timers.current.flash);
     timers.current.flash = setTimeout(() => setFlash(null), 2400);
+  }
+
+  const edmund = goesByEdmund(user?.name);
+  const starCells = useMemo(() => (edmund && stars && !done ? answerCells(puzzle) : undefined), [edmund, stars, done, puzzle]);
+
+  /**
+   * Shows or hides the asterisks. Like super penguin, a round they were shown in at any
+   * point still gets a time on the leader bird, as a super penguin run marked Supers Penguin.
+   */
+  function toggleStars() {
+    if (stars) return setStars(false);
+    setStars(true);
+    if (!done) {
+      setSupersPenguin(true);
+      setSuperPenguin(true);
+    }
   }
 
   const next = round.level !== undefined ? levelRound(round.level + 1) : null;
@@ -282,7 +309,7 @@ export function WaddlePlay({ round }: { round: Round }) {
           <p className="text-muted-foreground text-sm">
             {round.size}×{round.size}
             {!withLives && ' · relaxed'}
-            {superPenguin && ' · super penguin'}
+            {supersPenguin ? ' · Supers Penguin' : superPenguin && ' · super penguin'}
             {withLives && hinted && ' · hint used'}
             {best !== undefined && ` · best ${clock(best)}`}
           </p>
@@ -296,7 +323,7 @@ export function WaddlePlay({ round }: { round: Round }) {
       </div>
 
       <div className="w-full max-w-md">
-        <Board puzzle={puzzle} colors={view.colors} board={board} clashes={clashes} flash={flash} oops={oops} done={done} locked={out} onChange={change} onCommit={commit} />
+        <Board puzzle={puzzle} colors={view.colors} board={board} clashes={clashes} flash={flash} stars={starCells} oops={oops} done={done} locked={out} onChange={change} onCommit={commit} />
       </div>
 
       <p
@@ -332,6 +359,11 @@ export function WaddlePlay({ round }: { round: Round }) {
           <Button variant="outline" onClick={showHint}>
             <Lightbulb /> Hint
           </Button>
+          {edmund && (
+            <Button variant={stars ? 'default' : 'outline'} className="col-span-3" aria-pressed={stars} onClick={toggleStars}>
+              <Asterisk /> {stars ? 'Hide the asterisks' : 'Supers Penguin: show where penguins go'}
+            </Button>
+          )}
         </div>
       )}
 
@@ -361,8 +393,9 @@ export function WaddlePlay({ round }: { round: Round }) {
           </>
         }
       >
-        <p>This solve won’t get a time on the leader bird, and only your first solve of a level counts there, so a replay won’t either. It still opens the next level.</p>
+        <p>This solve won’t get a time on the leader bird, though it still counts as a try and opens the next level. Play it again without a hint for a time.</p>
       </Dialog>
+
 
       <Dialog
         open={won}
@@ -388,7 +421,7 @@ export function WaddlePlay({ round }: { round: Round }) {
         open={outOpen && out}
         onClose={() => setOutOpen(false)}
         title="Out of lives"
-        description="Three penguins slipped into the sea. Have another go: it’s the same board."
+        description="Three penguins slipped into the sea. Have another go: it’s the same puzzle, turned around."
         footer={
           <>
             <Button variant="outline" onClick={() => navigate('/waddles')}>
@@ -408,13 +441,6 @@ export function WaddlePlay({ round }: { round: Round }) {
   );
 }
 
-const NOT_COUNTED = {
-  relaxed: 'Relaxed rounds don’t get a time on the leader bird.',
-  hinted: 'A hint was used, so this time isn’t on the leader bird.',
-  closed: 'That day’s puzzle is closed, so this time isn’t on the leader bird.',
-  repeat: 'Only your first solve counts on the leader bird (one with super penguin, one organic), so this replay doesn’t.',
-} as const;
-
 /** Under the win scene: where this solve landed on the leaderboard. */
 function Ranking({ result, error, signedIn, posting, onSignIn, board }: { result?: SolveResult; error?: string; signedIn: boolean; posting: boolean; onSignIn: () => void; board: string }) {
   if (!signedIn) {
@@ -431,12 +457,7 @@ function Ranking({ result, error, signedIn, posting, onSignIn, board }: { result
   if (posting) text = 'Saving to the leader bird…';
   else if (error) text = error;
   else if (!result) return null;
-  else if (!result.counted) text = NOT_COUNTED[result.reason ?? 'relaxed'];
-  else {
-    const place = result.rank === 1 ? 'You’re #1 on the leader bird!' : `You’re #${result.rank} on the leader bird.`;
-    // Organic (without super penguin), you may place higher among organic runs.
-    text = result.rankWithout !== undefined && result.rankWithout !== result.rank ? `${place} #${result.rankWithout} among organic runs.` : place;
-  }
+  else text = rankingText(result);
   return (
     <div className="mt-3 flex flex-col items-center gap-1 text-center">
       <p className={result?.rank === 1 && result.counted ? 'font-semibold' : 'text-muted-foreground text-sm'} aria-live="polite">

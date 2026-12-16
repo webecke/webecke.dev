@@ -31,6 +31,8 @@ interface Props {
   clashes: Set<number>;
   /** A square to point at (a hint). */
   flash?: number | null;
+  /** Squares to put an asterisk on (Supers Penguin: where the penguins go). */
+  stars?: Set<number>;
   /** A square where a wrong penguin just slipped off (lives mode). */
   oops?: number | null;
   /** Solved: the board stops taking taps and the penguins dance. */
@@ -46,7 +48,7 @@ interface Props {
   onCommit: (before: Square[], after: Square[], double?: boolean) => void;
 }
 
-export function Board({ puzzle, colors, board, clashes, flash, oops, done, locked, onChange, onCommit }: Props) {
+export function Board({ puzzle, colors, board, clashes, flash, stars, oops, done, locked, onChange, onCommit }: Props) {
   const { size, regions } = puzzle;
   const grid = useRef<HTMLDivElement>(null);
   const current = useRef(board);
@@ -206,7 +208,7 @@ export function Board({ puzzle, colors, board, clashes, flash, oops, done, locke
         const col = cell % size;
         const region = regions[cell]!;
         const ice = slab(regions, size, cell, colors);
-        const label = `Row ${row + 1}, column ${col + 1}, ${NAMES[colors[region] ?? region]}${square === PENGUIN ? ', penguin' : square === MARK ? ', marked' : square === QUESTION ? ', question mark' : ''}`;
+        const label = `Row ${row + 1}, column ${col + 1}, ${NAMES[colors[region] ?? region]}${square === PENGUIN ? ', penguin' : square === MARK ? ', marked' : square === QUESTION ? ', question mark' : ''}${stars?.has(cell) ? ', asterisk' : ''}`;
         return (
           <button
             key={cell}
@@ -239,6 +241,11 @@ export function Board({ puzzle, colors, board, clashes, flash, oops, done, locke
             )}
             {square === MARK && <Mark className={cn('relative size-[40%]', oops === cell ? 'text-red-700' : 'text-[#0d4a66]/70')} />}
             {oops === cell && <Penguin mood="cross" className="slip absolute size-[80%]" />}
+            {stars?.has(cell) && (
+              <span aria-hidden className="font-heading pointer-events-none absolute top-0 right-1 text-[min(9vw,2.25rem)] leading-none font-bold text-[#0d4a66]">
+                *
+              </span>
+            )}
           </button>
         );
       })}

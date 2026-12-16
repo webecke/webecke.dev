@@ -115,7 +115,7 @@ export interface RecordRow {
   finishedAt: string;
 }
 
-export interface RoomData {
+export interface GameData {
   code: string;
   createdAt: string;
   updatedAt: string;
@@ -178,12 +178,12 @@ function newKey(rand: () => number, taken: Set<string>): string {
   }
 }
 
-function freeSuit(d: RoomData): number {
+function freeSuit(d: GameData): number {
   const used = new Set(d.players.map((p) => p.suit));
   return SUITS.findIndex((_, i) => !used.has(i));
 }
 
-function newPlayer(d: RoomData, seat: Seat, ctx: Ctx): Player {
+function newPlayer(d: GameData, seat: Seat, ctx: Ctx): Player {
   return {
     id: seat.id,
     key: newKey(ctx.rand, new Set(d.players.map((p) => p.key))),
@@ -211,9 +211,9 @@ function newPlayer(d: RoomData, seat: Seat, ctx: Ctx): Player {
   };
 }
 
-export function createRoom({ code, host, ctx }: { code: string; host: Seat; ctx: Ctx }): RoomData {
+export function createGame({ code, host, ctx }: { code: string; host: Seat; ctx: Ctx }): GameData {
   const at = new Date(ctx.now).toISOString();
-  const d: RoomData = {
+  const d: GameData = {
     code,
     createdAt: at,
     updatedAt: at,
@@ -239,26 +239,26 @@ export function createRoom({ code, host, ctx }: { code: string; host: Seat; ctx:
   return d;
 }
 
-const find = (d: RoomData, id: string | null) => (id === null ? undefined : d.players.find((p) => p.id === id));
-const byKey = (d: RoomData, key: string) => d.players.find((p) => p.key === key);
-const isHost = (d: RoomData, id: string | null) => id !== null && d.host.id === id;
+const find = (d: GameData, id: string | null) => (id === null ? undefined : d.players.find((p) => p.id === id));
+const byKey = (d: GameData, key: string) => d.players.find((p) => p.key === key);
+const isHost = (d: GameData, id: string | null) => id !== null && d.host.id === id;
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
-const inGame = (d: RoomData) => d.phase === 'reveal' || d.phase === 'play' || d.phase === 'meeting';
+const inGame = (d: GameData) => d.phase === 'reveal' || d.phase === 'play' || d.phase === 'meeting';
 
 /** Applies one message from `userId` (null: not signed in). Changes `d` in place. */
-export function apply(d: RoomData, userId: string | null, m: ClientMessage, ctx: Ctx, seat?: Seat): Outcome {
+export function apply(d: GameData, userId: string | null, m: ClientMessage, ctx: Ctx, seat?: Seat): Outcome {
   const out = applyInner(d, userId, m, ctx, seat);
   if ('error' in out) return out;
   if (out.all) touch(d, ctx);
   return out;
 }
 
-function touch(d: RoomData, ctx: Ctx) {
+function touch(d: GameData, ctx: Ctx) {
   d.version++;
   d.updatedAt = new Date(ctx.now).toISOString();
 }
 
-function applyInner(d: RoomData, userId: string | null, m: ClientMessage, ctx: Ctx, seat?: Seat): Outcome {
+function applyInner(d: GameData, userId: string | null, m: ClientMessage, ctx: Ctx, seat?: Seat): Outcome {
   const now = ctx.now;
   if (m.t === 'join') {
     if (!userId || !seat) return no('Sign in to join.');
@@ -377,10 +377,10 @@ function applyInner(d: RoomData, userId: string | null, m: ClientMessage, ctx: C
   }
 }
 
-const secs = (d: RoomData, now: number) => Math.max(0, Math.round((now - d.startedAt) / 1000));
-const living = (d: RoomData) => d.players.filter((p) => p.alive && !p.left);
+const secs = (d: GameData, now: number) => Math.max(0, Math.round((now - d.startedAt) / 1000));
+const living = (d: GameData) => d.players.filter((p) => p.alive && !p.left);
 
-function leave(d: RoomData, p: Player, ctx: Ctx): Outcome {
+function leave(d: GameData, p: Player, ctx: Ctx): Outcome {
   if (d.phase === 'lobby' || d.phase === 'cancelled') {
     d.players = d.players.filter((x) => x !== p);
   } else {
@@ -403,7 +403,7 @@ function leave(d: RoomData, p: Player, ctx: Ctx): Outcome {
   return ALL;
 }
 
-function start(d: RoomData, ctx: Ctx): Outcome {
+function start(d: GameData, ctx: Ctx): Outcome {
   if (d.phase !== 'lobby') return no('The game has started already.');
   const n = d.players.length;
   if (n < MIN_PLAYERS) return no(`You need at least ${MIN_PLAYERS} players.`);
@@ -449,7 +449,7 @@ function start(d: RoomData, ctx: Ctx): Outcome {
     meeting: null,
     winner: null,
     story: [],
-  } satisfies Partial<RoomData>);
+  } satisfies Partial<GameData>);
   return ALL;
 }
 
@@ -461,7 +461,7 @@ function shuffle<T>(a: T[], rand: () => number): T[] {
   return a;
 }
 
-function move(d: RoomData, me: Player, x: number, y: number, now: number): Outcome {
+function move(d: GameData, me: Player, x: number, y: number, now: number): Outcome {
   if (d.phase !== 'play' || me.pipe) return NOTHING;
   const speed = me.alive ? SPEED : GHOST_SPEED;
   me.budget = Math.min(3, me.budget + (Math.max(0, now - me.movedAt) / 1000) * speed * 1.5);
@@ -485,7 +485,7 @@ function move(d: RoomData, me: Player, x: number, y: number, now: number): Outco
   return NOTHING;
 }
 
-function kill(d: RoomData, me: Player, key: string, ctx: Ctx): Outcome {
+function kill(d: GameData, me: Player, key: string, ctx: Ctx): Outcome {
   if (d.phase !== 'play') return NOTHING;
   if (me.role !== 'mimic' || !me.alive) return no('Only Mimics can do that.');
   if (me.pipe) return no('Get out of the pipe first.');
@@ -505,7 +505,7 @@ function kill(d: RoomData, me: Player, key: string, ctx: Ctx): Outcome {
   return ALL;
 }
 
-function open(d: RoomData, me: Player, id: string, now: number): Outcome {
+function open(d: GameData, me: Player, id: string, now: number): Outcome {
   if (d.phase !== 'play') return NOTHING;
   if (me.pipe) return no('Get out of the pipe first.');
   const spot = spotById(id);
@@ -523,13 +523,13 @@ function open(d: RoomData, me: Player, id: string, now: number): Outcome {
   return NOTHING;
 }
 
-export function fixNeeded(d: RoomData, id: FixId): boolean {
+export function fixNeeded(d: GameData, id: FixId): boolean {
   const s = d.sabotage;
   if (!s || s.fixed.includes(id)) return false;
   return s.kind === 'lights' ? id === 'fuse' : id !== 'fuse';
 }
 
-function done(d: RoomData, me: Player, id: string, ctx: Ctx): Outcome {
+function done(d: GameData, me: Player, id: string, ctx: Ctx): Outcome {
   if (d.phase !== 'play') return NOTHING;
   const o = me.opened;
   if (!o || o.id !== id) return no('Start that job first.');
@@ -556,7 +556,7 @@ function done(d: RoomData, me: Player, id: string, ctx: Ctx): Outcome {
   return me.role === 'diver' ? ALL : ME;
 }
 
-function pipe(d: RoomData, me: Player, to: string | null, now: number): Outcome {
+function pipe(d: GameData, me: Player, to: string | null, now: number): Outcome {
   if (d.phase !== 'play') return NOTHING;
   if (me.role !== 'mimic' || !me.alive) return no('Only Mimics fit in the pipes.');
   if (!me.pipe) {
@@ -581,7 +581,7 @@ function pipe(d: RoomData, me: Player, to: string | null, now: number): Outcome 
   return ME;
 }
 
-function callMeeting(d: RoomData, by: Player, body: string | null, ctx: Ctx) {
+function callMeeting(d: GameData, by: Player, body: string | null, ctx: Ctx) {
   const now = ctx.now;
   d.story.push({ at: secs(d, now), k: body ? 'report' : 'bell', by: by.key, who: body ?? undefined });
   for (const p of d.players) if (!p.alive) p.known = true;
@@ -603,7 +603,7 @@ function callMeeting(d: RoomData, by: Player, body: string | null, ctx: Ctx) {
   };
 }
 
-function endVote(d: RoomData, ctx: Ctx) {
+function endVote(d: GameData, ctx: Ctx) {
   const mt = d.meeting!;
   const votes = new Map<string, string[]>();
   for (const p of living(d)) if (p.vote) votes.set(p.vote, [...(votes.get(p.vote) ?? []), p.key]);
@@ -634,7 +634,7 @@ function endVote(d: RoomData, ctx: Ctx) {
 }
 
 /** Ends the game if a side has won. */
-function checkWin(d: RoomData, ctx: Ctx): boolean {
+function checkWin(d: GameData, ctx: Ctx): boolean {
   if (!inGame(d)) return false;
   // An ejection is shown before the game ends.
   if (d.meeting?.stage === 'result') return false;
@@ -648,7 +648,7 @@ function checkWin(d: RoomData, ctx: Ctx): boolean {
   return false;
 }
 
-function finish(d: RoomData, side: Role, why: WinWhy, ctx: Ctx): true {
+function finish(d: GameData, side: Role, why: WinWhy, ctx: Ctx): true {
   d.phase = 'over';
   d.winner = { side, why };
   d.meeting = null;
@@ -670,7 +670,7 @@ function finish(d: RoomData, side: Role, why: WinWhy, ctx: Ctx): true {
  * The clock: ends the reveal, moves a meeting along, and lets a cracked hull give way.
  * Run it often (the Durable Object does ten times a second while a game is on).
  */
-export function tick(d: RoomData, ctx: Ctx): Outcome {
+export function tick(d: GameData, ctx: Ctx): Outcome {
   const now = ctx.now;
   let changed = false;
   if (d.phase === 'reveal' && now >= d.revealEndsAt) {
@@ -709,7 +709,7 @@ export function tick(d: RoomData, ctx: Ctx): Outcome {
 }
 
 /** When the clock next needs to run, or null. */
-export function nextDeadline(d: RoomData): number | null {
+export function nextDeadline(d: GameData): number | null {
   if (d.phase === 'reveal') return d.revealEndsAt;
   if (d.phase === 'meeting') return d.meeting?.endsAt ?? null;
   if (d.phase === 'play') return d.sabotage?.endsAt ?? null;
@@ -717,14 +717,14 @@ export function nextDeadline(d: RoomData): number | null {
 }
 
 /** How far someone's lamp reaches (Infinity for ghosts and people watching). */
-export function visionOf(d: RoomData, p: Player | undefined): number {
+export function visionOf(d: GameData, p: Player | undefined): number {
   if (!p || !p.alive || d.phase === 'over') return Infinity;
   if (p.role === 'mimic') return VISION.mimic;
   return d.sabotage?.kind === 'lights' ? VISION.dark : VISION.diver;
 }
 
 /** Where everyone `viewerId` can see is, right now. */
-export function positions(d: RoomData, viewerId: string | null, now: number): Pos[] {
+export function positions(d: GameData, viewerId: string | null, now: number): Pos[] {
   if (d.phase !== 'play' && d.phase !== 'reveal') return [];
   const viewer = find(d, viewerId);
   const me = viewer && !viewer.left ? viewer : undefined;
@@ -745,7 +745,7 @@ export function positions(d: RoomData, viewerId: string | null, now: number): Po
 }
 
 /** The game as `viewerId` may see it. */
-export function view(d: RoomData, viewerId: string | null, now: number, online: Set<string> = new Set(), watching = 0): GameView {
+export function view(d: GameData, viewerId: string | null, now: number, online: Set<string> = new Set(), watching = 0): GameView {
   const viewer = find(d, viewerId);
   const me = viewer && !viewer.left ? viewer : undefined;
   const over = d.phase === 'over' || d.phase === 'cancelled';

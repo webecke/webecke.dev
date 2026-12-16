@@ -1,19 +1,19 @@
 /**
- * Goat Royale online (no React): what the TV, the phones and the room (a Durable Object
+ * Goat Royale online (no React): what the TV, the phones and the venue (a Durable Object
  * per join code, worker/royale/) send each other.
  *
  * The TV runs the brawl itself (shared/royale.ts) and draws it; the phones are only
- * controllers. Each phone's stick and button go to the room, which passes them straight
- * on to the TV. The TV tells the room what the phones should show (the lobby, each goat's
- * lives, the end), and the room passes that on to every phone.
+ * controllers. Each phone's stick and button go to the venue, which passes them straight
+ * on to the TV. The TV tells the venue what the phones should show (the lobby, each goat's
+ * lives, the end), and the venue passes that on to every phone.
  */
-import { CODE_ALPHABET, CODE_LENGTH, isCode } from './mafia/online';
+import { CODE_ALPHABET, CODE_LENGTH, isCode } from './venue';
 import { MAX_GOATS, type BotLevel } from './royale';
 
 export { CODE_ALPHABET, CODE_LENGTH, isCode };
 
-/** A room's code can be used again a day after it was opened. */
-export const ROOM_FOR_MS = 24 * 60 * 60 * 1000;
+/** A Goat Royale code can be used again a day after it was opened. */
+export const GAME_FOR_MS = 24 * 60 * 60 * 1000;
 
 /** The goats' colors, by slot. */
 export const GOAT_LOOKS = [
@@ -42,11 +42,11 @@ export interface SlotView {
   online: boolean;
 }
 
-export interface RoomView {
+export interface RoyaleView {
   code: string;
   slots: (SlotView | null)[];
   show: Show;
-  /** The phone's own slot, or null (the TV, or a phone that found the room full). */
+  /** The phone's own slot, or null (the TV, or a phone that found the game full). */
   you: number | null;
   /** A TV is connected. */
   tv: boolean;
@@ -56,7 +56,7 @@ export type PadMessage = { t: 'in'; x: number; y: number; b: boolean } | { t: 's
 export type TvMessage = { t: 'show'; show: Show };
 
 export type ServerMessage =
-  | { t: 'room'; room: RoomView }
+  | { t: 'view'; view: RoyaleView }
   /** To the TV: a phone's controls. */
   | { t: 'in'; slot: number; x: number; y: number; b: boolean }
   /** To the TV: a phone pressed Start (or Again). */

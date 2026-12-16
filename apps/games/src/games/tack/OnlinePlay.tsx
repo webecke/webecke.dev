@@ -9,7 +9,7 @@
  * gives the round to the other player.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Alert, Button, ButtonLink, Dialog, Input } from '@webecke/ui';
+import { Alert, AlertDescription, Button, ButtonLink, Dialog, Input } from '@webecke/ui';
 import { Check, Copy, Eye, Flag, LoaderCircle, LogIn, Plus, RotateCcw, Share2, Swords, WifiOff, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { GameView } from '../../../shared/tack/online';
@@ -72,7 +72,7 @@ export function OnlinePlay({ id }: { id: string }) {
           <WifiOff className="size-4" /> Reconnecting…
         </p>
       )}
-      {sock.error && <Alert variant="destructive">{sock.error}</Alert>}
+      {sock.error && <Alert variant="destructive"><AlertDescription>{sock.error}</AlertDescription></Alert>}
     </>
   );
 

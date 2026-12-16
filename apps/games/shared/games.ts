@@ -1,31 +1,47 @@
 /**
- * Every game in the app and its family, for the page and the Worker alike. No React.
+ * Every game in the app and its game type, for the page and the Worker alike. No React.
  *
  * A game's id is the name its code, storage and API use: its API is `/api/<id>/…`. It's
  * the same as the page's address except for Waddles, whose code says `waddle`.
- * The page's list (src/games/index.ts) adds each game's name, icon and look; the
- * Worker's (worker/games.ts) adds its API.
+ * The page's list (src/games/index.ts) adds each game's name, icon, player count and
+ * look; the Worker's (worker/games.ts) adds its API.
  */
 
 /**
- * - puzzle: a puzzle each day (Waddles has levels too), each game with its own rules;
+ * What kind of game it is: think or react, alone or together. The front page has a
+ * section for each, in this order.
+ *
+ * - puzzle: think, alone. A puzzle each day (Waddles and Maki Loop have levels too);
  *   Rounds is cases to solve, one decision at a time; Spellweave is a map of levels.
- * - arcade: endless runs for the best score of the day; one handler and table for all.
- * - turn-based: two people taking turns, by a link to the game, with watchers and records.
- * - party: a room of people on their own phones, by a join code, with a host.
- * - versus: 2 to 4 players head to head. Most sit at a shared table (shared/table/):
- *   online by a join code, against computer players, or with friends on one phone;
- *   Goat Sumo is played live on one phone.
+ * - arcade: react, alone. Endless runs for the best score of the day; one handler and
+ *   table for all.
+ * - turn-based: think, together. Take turns, or pick in secret and reveal at once. Chess
+ *   and Tack have their own code; the rest sit at the shared table (shared/table/):
+ *   online by a join code, against computer players, or passing one phone.
+ * - brawl: react, together. Live goat fights on one screen: one phone, or a TV with
+ *   phones as controllers.
+ * - party: a room of people, each on their own phone, by a join code, with a host.
  */
-export const FAMILIES = ['puzzle', 'arcade', 'turn-based', 'party', 'versus'] as const;
-export type Family = (typeof FAMILIES)[number];
+export const GAME_TYPES = ['puzzle', 'arcade', 'turn-based', 'brawl', 'party'] as const;
+export type GameType = (typeof GAME_TYPES)[number];
 
-export const FAMILY_NAMES: Record<Family, string> = { puzzle: 'Puzzle', arcade: 'Arcade', 'turn-based': 'Turn based', party: 'Party', versus: 'Versus' };
+/** What the front page says about each game type. */
+export const GAME_TYPE_INFO: Record<GameType, { name: string; blurb: string }> = {
+  puzzle: { name: 'Puzzle', blurb: 'Take your time: a puzzle a day, and more when you want them.' },
+  arcade: { name: 'Arcade', blurb: 'Quick hands: one run at a time, for the best score of the day.' },
+  'turn-based': { name: 'Turn based', blurb: 'Outthink each other: online, against the computer, or passing one phone.' },
+  brawl: { name: 'Brawl', blurb: 'Live goat fights: shove each other out, on one phone or a big screen.' },
+  party: { name: 'Party', blurb: 'A whole room, everyone on their own phone.' },
+};
 
-/** Every game, by id, and its family, in the front page's order. Adding a game starts here. */
-export const GAME_FAMILIES = {
+/**
+ * Every game, by id, and its type. Adding a game starts here. The front page shows each
+ * type's games by how many can play, fewest first; this order breaks ties.
+ */
+export const GAME_TYPE_OF = {
   waddle: 'puzzle',
   birdle: 'puzzle',
+  maki: 'puzzle',
   rounds: 'puzzle',
   weave: 'puzzle',
   dash: 'arcade',
@@ -33,27 +49,27 @@ export const GAME_FAMILIES = {
   slinger: 'arcade',
   tiles: 'arcade',
   chess: 'turn-based',
+  tack: 'turn-based',
+  tidepool: 'turn-based',
+  skyfleet: 'turn-based',
+  runes: 'turn-based',
+  orbit: 'turn-based',
+  heist: 'turn-based',
+  crowns: 'turn-based',
+  sumo: 'brawl',
+  royale: 'brawl',
   mafia: 'party',
   undertow: 'party',
-  tack: 'turn-based',
-  runes: 'versus',
-  sumo: 'versus',
-  orbit: 'versus',
-  tidepool: 'versus',
-  skyfleet: 'versus',
-  heist: 'versus',
-  crowns: 'versus',
-  royale: 'versus',
-} as const satisfies Record<string, Family>;
+} as const satisfies Record<string, GameType>;
 
-export type GameId = keyof typeof GAME_FAMILIES;
-export const GAME_IDS = Object.keys(GAME_FAMILIES) as GameId[];
+export type GameId = keyof typeof GAME_TYPE_OF;
+export const GAME_IDS = Object.keys(GAME_TYPE_OF) as GameId[];
 
 export function isGameId(id: unknown): id is GameId {
-  return typeof id === 'string' && Object.hasOwn(GAME_FAMILIES, id);
+  return typeof id === 'string' && Object.hasOwn(GAME_TYPE_OF, id);
 }
 
-/** The games in a family, in the order above. */
-export function gamesIn(family: Family): GameId[] {
-  return GAME_IDS.filter((id) => GAME_FAMILIES[id] === family);
+/** The games of a type, in the order above. */
+export function gamesOfType(type: GameType): GameId[] {
+  return GAME_IDS.filter((id) => GAME_TYPE_OF[id] === type);
 }

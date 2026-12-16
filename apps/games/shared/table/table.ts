@@ -6,7 +6,7 @@
  *
  * Everything is a pure function of the table's data and returns new data:
  *
- * - `createRoom`: a new table in its lobby, with its host in the first seat.
+ * - `createTable`: a new table in its lobby, with its host in the first seat.
  * - `applyMessage`: someone (signed in, or null) sent a message. The answer is the new
  *   data, or an error to show them.
  * - `timeout`: the game's clock ran out.
@@ -19,12 +19,9 @@ import { BOT_LEVELS, type BotLevel, type Ctx } from './rules';
 import { rulesFor, type TableGameId } from './games';
 import type { ClientMessage, SeatView, TableView } from './online';
 
-/** Someone signed in: account id, first name, picture. */
-export interface Person {
-  id: string;
-  name: string;
-  picture: string | null;
-}
+import type { Person } from '../venue';
+
+export type { Person };
 
 export type Seat = { kind: 'person'; person: Person } | { kind: 'bot'; name: string; level: BotLevel };
 
@@ -43,7 +40,7 @@ export interface RecordRow {
   finishedAt: string;
 }
 
-export interface RoomData {
+export interface TableData {
   code: string;
   game: TableGameId;
   host: Person;
@@ -68,7 +65,7 @@ export interface RoomData {
   unreported: RecordRow[];
 }
 
-export type Change = { data: RoomData } | { error: string };
+export type Change = { data: TableData } | { error: string };
 
 /** Names for computer players, so a table of bots reads like a table of characters. */
 export const BOT_NAMES: Record<BotLevel, string[]> = {
@@ -82,7 +79,7 @@ export function botName(seats: Seat[], level: BotLevel): string {
   return BOT_NAMES[level].find((n) => !used.has(n)) ?? `${BOT_NAMES[level][0]} ${seats.length + 1}`;
 }
 
-export function createRoom(input: { code: string; game: TableGameId; host: Person; ctx: Ctx; options?: unknown }): RoomData {
+export function createTable(input: { code: string; game: TableGameId; host: Person; ctx: Ctx; options?: unknown }): TableData {
   const rules = rulesFor(input.game);
   const at = new Date(input.ctx.now).toISOString();
   return {
@@ -105,24 +102,24 @@ export function createRoom(input: { code: string; game: TableGameId; host: Perso
   };
 }
 
-export function seatOf(d: RoomData, userId: string | null | undefined): number | null {
+export function seatOf(d: TableData, userId: string | null | undefined): number | null {
   if (!userId) return null;
   const i = d.seats.findIndex((s) => s.kind === 'person' && s.person.id === userId);
   return i < 0 ? null : i;
 }
 
-function touch(d: RoomData, ctx: Ctx): RoomData {
+function touch(d: TableData, ctx: Ctx): TableData {
   return { ...d, version: d.version + 1, updatedAt: new Date(ctx.now).toISOString() };
 }
 
 const no = (error: string): Change => ({ error });
 
 /** Everyone who can still move for themselves: people, and seats nobody has given up. */
-function humans(d: RoomData): number {
+function humans(d: TableData): number {
   return d.seats.filter((s) => s.kind === 'person').length;
 }
 
-export function applyMessage(d: RoomData, user: Person | null, msg: ClientMessage, ctx: Ctx): Change {
+export function applyMessage(d: TableData, user: Person | null, msg: ClientMessage, ctx: Ctx): Change {
   const rules = rulesFor(d.game);
   const seat = seatOf(d, user?.id);
   const isHost = !!user && user.id === d.host.id;
@@ -215,14 +212,14 @@ export function applyMessage(d: RoomData, user: Person | null, msg: ClientMessag
 }
 
 /** Deals a new game for the seats as they are, the seats taking turns at going first. */
-function begin(d: RoomData, ctx: Ctx): RoomData {
+function begin(d: TableData, ctx: Ctx): TableData {
   const rules = rulesFor(d.game);
   // After the first game, the seats move round one, so someone else goes first.
   const seats = d.round === 0 ? d.seats : [...d.seats.slice(1), d.seats[0]!];
   return touch({ ...d, seats, phase: 'playing', state: rules.start(seats.length, d.options, ctx), round: d.round + 1, again: [], resigned: [], places: null }, ctx);
 }
 
-function resign(d: RoomData, seat: number, ctx: Ctx): RoomData {
+function resign(d: TableData, seat: number, ctx: Ctx): TableData {
   const rules = rulesFor(d.game);
   const s = d.seats[seat]!;
   const resigned = [...d.resigned, { seat, userId: s.kind === 'person' ? s.person.id : null }];
@@ -241,7 +238,7 @@ function resign(d: RoomData, seat: number, ctx: Ctx): RoomData {
  * After every change: computer players move while it's their turn, and a finished game is
  * scored. Bots move at once; the page shows their moves as they land.
  */
-function settle(d: RoomData, ctx: Ctx): RoomData {
+function settle(d: TableData, ctx: Ctx): TableData {
   const rules = rulesFor(d.game);
   let out = d;
   for (let guard = 0; guard < 400 && out.phase === 'playing'; guard++) {
@@ -264,7 +261,7 @@ function settle(d: RoomData, ctx: Ctx): RoomData {
 }
 
 /** Ends the game with these places; anyone who gave up drops below everyone who didn't. */
-function finish(d: RoomData, places: number[], ctx: Ctx): RoomData {
+function finish(d: TableData, places: number[], ctx: Ctx): TableData {
   const gaveUp = new Set(d.resigned.map((r) => r.seat));
   const final = places.map((p, i) => (gaveUp.has(i) ? d.seats.length : p));
   const at = new Date(ctx.now).toISOString();
@@ -286,7 +283,7 @@ function finish(d: RoomData, places: number[], ctx: Ctx): RoomData {
 }
 
 /** The game's clock ran out: what happens next, or null if nothing does. */
-export function timeout(d: RoomData, ctx: Ctx): Change | null {
+export function timeout(d: TableData, ctx: Ctx): Change | null {
   const rules = rulesFor(d.game);
   if (d.phase !== 'playing' || !rules.timeout) return null;
   const at = rules.deadline?.(d.state);
@@ -297,14 +294,14 @@ export function timeout(d: RoomData, ctx: Ctx): Change | null {
 }
 
 /** When the table next needs its alarm: the game's clock, or a database retry. */
-export function nextAlarm(d: RoomData): number | null {
+export function nextAlarm(d: TableData): number | null {
   const rules = rulesFor(d.game);
   const times = [d.phase === 'playing' ? (rules.deadline?.(d.state) ?? null) : null, d.retryAt].filter((t): t is number => t !== null);
   return times.length ? Math.min(...times) : null;
 }
 
 /** The table as one person sees it. `online`: the account ids with the table open. */
-export function view(d: RoomData, userId: string | null, online: Set<string>, watching: number, now: number): TableView {
+export function view(d: TableData, userId: string | null, online: Set<string>, watching: number, now: number): TableView {
   const rules = rulesFor(d.game);
   const you = seatOf(d, userId);
   const toAct = d.phase === 'playing' ? rules.toAct(d.state) : [];

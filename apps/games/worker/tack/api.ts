@@ -33,7 +33,7 @@ import {
 import { VARIANTS, isVariant, replay, type Mark, type Variant } from '../../shared/tack/rules';
 import type { Env } from '../env';
 import { PLAYER_HEADER } from './object';
-import type { Seat } from './room';
+import type { Seat } from './game';
 import { fail, json } from '../http';
 
 /** Only a first name goes on the board; the app is public. */

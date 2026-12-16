@@ -4,6 +4,7 @@
  * (sessionStorage, so it's gone once the browser closes).
  */
 import { EMPTY, LIVES, MARK, PENGUIN, QUESTION, type Square } from '../../../shared/waddle';
+import type { Attempts } from '../../../shared/waddle-board';
 import { isView, type View } from './view';
 
 const PREFIX = 'games:waddle:v1:';
@@ -33,6 +34,8 @@ export interface SavedGame {
   posted: boolean;
   /** Played with super penguin: a round keeps it until it's over, like its mode. */
   superPenguin: boolean;
+  /** Supers Penguin's asterisks were shown at some point; such a round is a super penguin run too. */
+  supersPenguin?: boolean;
   /** How this round's board is turned and colored; `board` is in its turned layout. */
   view: View;
   /** When it was solved, by the phone's clock (ms): which of two solves came first. */
@@ -66,6 +69,15 @@ export function loadRuns(): Runs {
 
 export function saveRuns(runs: Runs) {
   write('runs', runs);
+}
+
+/** Which attempt the time leaderboards rank: each person's best unless you've picked their first. */
+export function loadAttempts(): Attempts {
+  return read<Attempts>('attempts') === 'first' ? 'first' : 'best';
+}
+
+export function saveAttempts(attempts: Attempts) {
+  write('attempts', attempts);
 }
 
 /** Vibration (a little buzz as you play, on phones that can): on unless you've turned it off. */
@@ -159,7 +171,8 @@ export function loadGame(key: string, size: number, now = Date.now()): SavedGame
     // Solved, and sent already or not waiting to be sent (sync.ts may have sent it from
     // another page). An unfinished round hasn't been sent, whatever it says.
     posted: g.done === true && (g.posted === true || !isWaiting(key, cleanFacts(g))),
-    superPenguin: g.superPenguin === true,
+    superPenguin: g.superPenguin === true || g.supersPenguin === true,
+    ...(g.supersPenguin === true && { supersPenguin: true }),
     view: g.view,
     ...(isTime(g.playedAt) && { playedAt: g.playedAt }),
   };
@@ -181,22 +194,27 @@ const isSquare = (s: unknown) => s === EMPTY || s === MARK || s === PENGUIN || s
 // closing, until sync.ts gets it to the leaderboard.
 
 /** What the leaderboard needs to know about a solved round. */
-export type SolveFacts = Pick<SavedGame, 'seconds' | 'mode' | 'lives' | 'hinted' | 'superPenguin' | 'playedAt'>;
+export type SolveFacts = Pick<SavedGame, 'seconds' | 'mode' | 'lives' | 'hinted' | 'superPenguin' | 'supersPenguin' | 'playedAt'>;
 
 /**
- * Each round waits as a short list, so playing it again before the first solve has gone
- * can't lose the one that counts. Only a person's first solve of a round counts on the
- * leaderboard, one with super penguin and one organic (Relaxed and hinted ones too: they
- * use up that turn), so the list keeps the first of each, in the order they were played.
+ * Each round waits as a list, in the order the solves were played: every solve is an
+ * attempt on the leaderboard (Relaxed and hinted ones too, though they get no time), so
+ * playing a round again before an earlier solve has gone keeps both. A round keeps its
+ * first `MAX_WAITING`; more than that waiting at once is someone playing offline for a
+ * long time, and the first ones are the ones that number the rest.
  */
 const UNSENT = 'unsent:';
+export const MAX_WAITING = 20;
 
 /** A solved round, waiting to go to the leaderboard. */
 export function queueSolve(key: string, facts: SolveFacts) {
-  writeWaiting(key, keepFirst([...readWaiting(key), cleanFacts(facts)]));
+  const waiting = readWaiting(key);
+  const solve = cleanFacts(facts);
+  if (waiting.some((f) => sameSolve(f, solve))) return;
+  writeWaiting(key, [...waiting, solve].slice(0, MAX_WAITING));
 }
 
-/** Solved rounds the leaderboard hasn't heard about yet: a round may have two. */
+/** Solved rounds the leaderboard hasn't heard about yet: a round may have several. */
 export function unsentSolves(): { key: string; facts: SolveFacts }[] {
   tidyOldGames();
   const out: { key: string; facts: SolveFacts }[] = [];
@@ -216,10 +234,6 @@ function isWaiting(key: string, facts: SolveFacts): boolean {
   return readWaiting(key).some((f) => sameSolve(f, facts));
 }
 
-function keepFirst(solves: SolveFacts[]): SolveFacts[] {
-  return solves.filter((f, i) => solves.findIndex((g) => g.superPenguin === f.superPenguin) === i);
-}
-
 /** The same solve, as the leaderboard would see it (it counts at least a second). */
 function sameSolve(a: SolveFacts, b: SolveFacts): boolean {
   return (
@@ -228,6 +242,7 @@ function sameSolve(a: SolveFacts, b: SolveFacts): boolean {
     a.lives === b.lives &&
     a.hinted === b.hinted &&
     a.superPenguin === b.superPenguin &&
+    (a.supersPenguin === true) === (b.supersPenguin === true) &&
     a.playedAt === b.playedAt
   );
 }
@@ -257,7 +272,8 @@ function cleanFacts(f: Partial<SolveFacts>): SolveFacts {
     mode: f.mode === 'relaxed' ? 'relaxed' : 'lives',
     lives: Number.isInteger(f.lives) ? f.lives! : LIVES,
     hinted: f.hinted === true,
-    superPenguin: f.superPenguin === true,
+    superPenguin: f.superPenguin === true || f.supersPenguin === true,
+    ...(f.supersPenguin === true && { supersPenguin: true }),
     ...(isTime(f.playedAt) && { playedAt: f.playedAt }),
   };
 }

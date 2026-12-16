@@ -11,7 +11,10 @@ export function Header({ appName, theme, onTheme }: { appName: string; theme: Th
   const [settings, setSettings] = useState(false);
   return (
     <>
-      <header className="cl-header bg-header text-header-foreground border-header-line border-b-[3px] pt-[env(safe-area-inset-top)]">
+      {/* Sticky, full width and opaque: on an iPhone home-screen app, iOS paints the status
+          bar in the header's color only when the bar at the top is fixed or sticky, and blurs
+          the top of the page otherwise. (Slick's glass header gets the page's color there.) */}
+      <header className="cl-header bg-header text-header-foreground border-header-line sticky top-0 z-30 border-b-[3px] pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex h-14 max-w-2xl items-center gap-3 px-4 sm:px-6">
           <h1 className="flex min-w-0 items-center gap-2.5 text-lg font-bold">
             <TvLogo />

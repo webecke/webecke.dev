@@ -3,13 +3,13 @@
  * the table as the person looking sees it, and a way to send it a message.
  *
  * - `useOnlineTable`: the table's Durable Object over a WebSocket (useLiveSocket).
- * - `useLocalTable`: the same rules (shared/table/room.ts) running in the page, for games
+ * - `useLocalTable`: the same rules (shared/table/table.ts) running in the page, for games
  *   against the computer or with friends passing one phone. Each person at a local table
  *   is a made-up `local:<n>` person, and the page says which seat it's showing.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ClientMessage, TableView } from '../../shared/table/online';
-import { applyMessage, botName, createRoom, nextAlarm, timeout, view, type Person, type RoomData, type Seat } from '../../shared/table/room';
+import { applyMessage, botName, createTable, nextAlarm, timeout, view, type Person, type TableData, type Seat } from '../../shared/table/table';
 import type { TableGameId } from '../../shared/table/games';
 import type { BotLevel } from '../../shared/table/rules';
 import { useLiveSocket } from '../useLiveSocket';
@@ -35,21 +35,21 @@ export type LocalSeat = { person: string } | { bot: BotLevel };
 const localPerson = (i: number, name: string): Person => ({ id: `local:${i}`, name, picture: null });
 
 /** A fresh local table, its game already dealt. */
-export function startLocal(game: TableGameId, seats: LocalSeat[], options?: unknown): RoomData {
+export function startLocal(game: TableGameId, seats: LocalSeat[], options?: unknown): TableData {
   const ctx = { now: Date.now(), rand: Math.random };
   const people = seats.flatMap((s, i) => ('person' in s ? [localPerson(i, s.person)] : []));
   const host = people[0] ?? localPerson(0, 'You');
-  const room = createRoom({ code: 'HERE', game, host, ctx, options });
+  const fresh = createTable({ code: 'HERE', game, host, ctx, options });
   const all: Seat[] = seats.map((s, i) => ('person' in s ? { kind: 'person', person: localPerson(i, s.person) } : { kind: 'bot', name: '', level: s.bot }));
   // Bots get names the way an online table names them.
   const named = all.reduce<Seat[]>((acc, s) => [...acc, s.kind === 'bot' ? { ...s, name: botName(acc, s.level) } : s], []);
-  const d = applyMessage({ ...room, seats: named }, host, { t: 'start' }, ctx);
+  const d = applyMessage({ ...fresh, seats: named }, host, { t: 'start' }, ctx);
   if ('error' in d) throw new Error(d.error);
   return d.data;
 }
 
 export interface LocalTable<V, O> {
-  data: RoomData;
+  data: TableData;
   /** The table as `seat` sees it. */
   viewAs: (seat: number) => TableView<V, O>;
   sendAs: (seat: number, m: ClientMessage) => string | null;
@@ -62,8 +62,8 @@ export interface LocalTable<V, O> {
  * A table run in the page. `make` deals a fresh one (on first use and on restart). The
  * game's clock, if it has one, runs here too.
  */
-export function useLocalTable<V, O>(make: () => RoomData): LocalTable<V, O> {
-  const [data, setData] = useState<RoomData>(make);
+export function useLocalTable<V, O>(make: () => TableData): LocalTable<V, O> {
+  const [data, setData] = useState<TableData>(make);
   const makeRef = useRef(make);
   makeRef.current = make;
 

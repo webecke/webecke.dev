@@ -1,11 +1,11 @@
-/** Waddles' front page: carry on, today's puzzle, how to play, and every level you've reached. */
+/** Waddles' front page: carry on, today's puzzle and its leader bird, the furthest leader bird, how to play, and every level you've reached. */
 import { Button, Card, CardContent, CardHeader, CardTitle, Container, cn } from '@webecke/ui';
 import { CalendarDays, Check, Play } from 'lucide-react';
 import { useUser } from '@webecke/sdk/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '../../api';
 import { Link, navigate } from '../../router';
-import { FurthestLeaderboard } from './LeaderboardPage';
+import { FurthestLeaderboard, RoundLeaderboard } from './LeaderboardPage';
 import { sendUnsent } from './sync';
 import { dailyRound, levelRound } from './levels';
 import { Mark, Penguin } from './Penguin';
@@ -75,6 +75,8 @@ export function WaddleHome() {
           Today’s puzzle{dailyBest !== undefined && ` · ${clock(dailyBest)}`}
         </Button>
       </div>
+      {/* Loaded again once this phone's waiting solves have gone up. */}
+      <RoundLeaderboard key={`${daily.key}:${synced}`} board={daily.key} />
       <FurthestLeaderboard key={String(synced)} />
 
       <div className="flex flex-col gap-2">
@@ -89,7 +91,7 @@ export function WaddleHome() {
         <p className="text-muted-foreground text-center text-sm">
           {mode === 'lives'
             ? 'Every penguin is checked as you place it. A wrong one costs a life; lose all three and the level starts over.'
-            : 'No lives: place penguins anywhere, and rule breaks show in red. Good for learning, but a Relaxed solve gets no time, and only your first solve of a level counts on the leader bird.'}
+            : 'No lives: place penguins anywhere, and rule breaks show in red. Good for learning, but a Relaxed solve gets no time on the leader bird, and it still counts as a try.'}
         </p>
         <label className="bg-muted flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2">
           <span className="flex min-w-0 flex-col">
@@ -135,7 +137,7 @@ export function WaddleHome() {
             to clear it. Double-tap a square for a penguin. Drag across squares to mark lots at once.
           </Rule>
           <Rule>Hold a square for a second to put a ? on it: a note that means nothing to the rules, so you can point at it. Tap it to clear it.</Rule>
-          <Rule>Each time a level starts, its board is turned and recolored: the same puzzle, a new look. Close the browser and an unfinished level starts over.</Rule>
+          <Rule>Each time a level starts, its board is turned or flipped and recolored: the same puzzle, a new look. Close the browser and an unfinished level starts over.</Rule>
           <Rule>Stuck? Hint points at a mistake, or at where a penguin goes.</Rule>
         </CardContent>
       </Card>

@@ -1,14 +1,15 @@
 /**
- * Every game in the app, as the page shows it. To add one: give it an id and a family in
+ * Every game in the app, as the page shows it. To add one: give it an id and a game type in
  * shared/games.ts, make src/games/<slug>/, give it a page, add it here, and add its
  * routes in src/App.tsx.
  */
 import type { ComponentType } from 'react';
-import { GAME_FAMILIES, GAME_IDS, type Family, type GameId } from '../../shared/games';
+import { GAME_IDS, type GameId } from '../../shared/games';
 import { BirdleIcon } from './birdle/Bird';
 import { ChessIcon } from './chess/ChessIcon';
 import { DashIcon } from './dash/Sprites';
 import { MafiaIcon } from './mafia/MafiaIcon';
+import { MakiIcon } from './maki/Sushi';
 import { OrbitIcon } from './orbit/OrbitIcon';
 import { HeistIcon } from './heist/art';
 import { CrownsIcon } from './crowns/art';
@@ -36,8 +37,10 @@ export interface Game {
   tagline: string;
   Icon: ComponentType<{ className?: string }>;
   /**
-   * How many can play at once, against the computer counting as 1. The most decides its
-   * section on the front page (src/games/players.ts): solo, two players, up to four, party.
+   * How many can play at once, and whether computer players can join a real game (as
+   * opponents or crewmates; practice against them doesn't count). `min` is 1 when one
+   * person can play against or with the computer. The front page shows it on the
+   * game's card, and lists each type's games by `max` (src/games/players.ts).
    */
   players: Players;
   /**
@@ -46,11 +49,6 @@ export interface Game {
    * theme's --brand). Leave it out and the game wears the app's carnival look.
    */
   theme?: { name: string; color: string };
-}
-
-/** A game's family: puzzle, arcade, turn based or party. */
-export function familyOf(game: Game): Family {
-  return GAME_FAMILIES[game.id];
 }
 
 /** The app's own look, for the games list and any game without a theme of its own. */
@@ -79,6 +77,14 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: BirdleIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'meadow', color: '#2e6b34' },
+  },
+  maki: {
+    slug: 'maki',
+    name: 'Maki Loop',
+    tagline: 'A sorting puzzle: send sushi round the belt until every bento box holds one kind.',
+    Icon: MakiIcon,
+    players: { min: 1, max: 1 },
+    theme: { name: 'kaiten', color: '#1d3557' },
   },
   rounds: {
     slug: 'rounds',
@@ -131,9 +137,9 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   chess: {
     slug: 'chess',
     name: 'Chess',
-    tagline: 'Play anyone online: start a game, share the link, take turns.',
+    tagline: 'Play the computer, a friend on this phone, or anyone online, with a clock or without.',
     Icon: ChessIcon,
-    players: { min: 2, max: 2 },
+    players: { min: 1, max: 2, computer: true },
     theme: { name: 'club', color: '#1c1a17' },
   },
   mafia: {
@@ -157,7 +163,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Tack',
     tagline: 'Tic-tac-toe and ultimate tic-tac-toe: play the computer, a friend, or anyone online.',
     Icon: TackIcon,
-    players: { min: 1, max: 2 },
+    players: { min: 1, max: 2, computer: true },
     theme: { name: 'chalkboard', color: '#5e4029' },
   },
   runes: {
@@ -165,7 +171,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Rune Duel',
     tagline: 'Wizards cast at once: bluff, block and blast. Duel one rival or brawl with four, online or on one phone.',
     Icon: RunesIcon,
-    players: { min: 1, max: 4 },
+    players: { min: 1, max: 4, computer: true },
     theme: { name: 'sanctum', color: '#3a1608' },
   },
   sumo: {
@@ -173,7 +179,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Goat Sumo',
     tagline: 'Two goats, one ring, one phone between you. Wind up, charge, shove them out.',
     Icon: SumoIcon,
-    players: { min: 1, max: 2 },
+    players: { min: 1, max: 2, computer: true },
     theme: { name: 'dohyo', color: '#7a3b1e' },
   },
   orbit: {
@@ -181,7 +187,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Orbit Artillery',
     tagline: 'Aim in secret, fire together, and bend your shots round the planets. 2 to 4 gunners.',
     Icon: OrbitIcon,
-    players: { min: 1, max: 4 },
+    players: { min: 1, max: 4, computer: true },
     theme: { name: 'cosmos', color: '#0b1030' },
   },
   tidepool: {
@@ -189,7 +195,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Tidepool',
     tagline: 'Line up your shells and shove the other side’s into the sea. 2 players.',
     Icon: TidepoolIcon,
-    players: { min: 1, max: 2 },
+    players: { min: 1, max: 2, computer: true },
     theme: { name: 'tidepool', color: '#0f5e5b' },
   },
   skyfleet: {
@@ -197,7 +203,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Skyfleet',
     tagline: 'Airships hunting each other through fog and cloud. 2 captains, a turn whenever you like.',
     Icon: SkyfleetIcon,
-    players: { min: 1, max: 2 },
+    players: { min: 1, max: 2, computer: true },
     theme: { name: 'aether', color: '#2c3f73' },
   },
   heist: {
@@ -205,7 +211,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Heist Night',
     tagline: 'A crew of thieves, each seeing a different part of the plan. Crack the vault together.',
     Icon: HeistIcon,
-    players: { min: 1, max: 4 },
+    players: { min: 1, max: 4, computer: true },
     theme: { name: 'gallery', color: '#1b1714' },
   },
   crowns: {
@@ -213,7 +219,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Four Crowns',
     tagline: 'Kingdoms write their orders in secret, then march all at once. Hold the most crowns.',
     Icon: CrownsIcon,
-    players: { min: 1, max: 4 },
+    players: { min: 1, max: 4, computer: true },
     theme: { name: 'heraldry', color: '#5a1530' },
   },
   royale: {
@@ -221,10 +227,10 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     name: 'Goat Royale',
     tagline: 'A live brawl on a floating island: the TV shows it, your phones are the controllers.',
     Icon: RoyaleIcon,
-    players: { min: 1, max: 4 },
+    players: { min: 1, max: 4, computer: true },
     theme: { name: 'skyland', color: '#2f80c9' },
   },
 };
 
-/** Every game, in the order shared/games.ts lists them: the front page's order. */
+/** Every game, in the order shared/games.ts lists them. */
 export const GAMES: Game[] = GAME_IDS.map((id) => ({ id, ...PAGES[id] }));

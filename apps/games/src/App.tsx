@@ -9,16 +9,17 @@
  *         /birdle/leaderbird(/wins)  Birdle's leaderboards
  *         /tack  Tack (tic-tac-toe, classic and ultimate);  /tack/new…  starting a game, step by step;
  *         /tack/play/<board>/<who>  a game on this phone;  /tack/g/<id>  an online game;  /tack/records  your Tack records
- *         /chess  Chess's lobby;  /chess/g/<id>  a chess game
+ *         /chess/g/<id>  a chess game from before Chess moved to the table
  *         /mafia  Mafia: host or join a game;  /mafia/<CODE>  a game;  /mafia/<CODE>/tv  it on a TV, nobody's secrets
  *         /mafia/practice(/<role>)  practise a role against the computer
  *         /undertow  Undertow: host, join or practise;  /undertow/<CODE>  a game;
  *         /undertow/practice/<diver|mimic|any>  a game against the computer
- *         /runes, /orbit, /tidepool, /skyfleet, /heist, /crowns  the table games (Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns): /<game>/<CODE>  a table online;
+ *         /chess, /runes, /orbit, /tidepool, /skyfleet, /heist, /crowns  the table games (Chess, Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns): /<game>/<CODE>  a table online;
  *         /<game>/play/computer/<foes>/<level>  against the computer;  /<game>/play/friends/<n>  friends passing one phone
+ *         /maki  Maki Loop's levels;  /maki/<n>  level n;  /maki/today  today's rush
  *         /rounds  Rounds' cases;  /rounds/case/<id>  one case;  /rounds/shift  a shift of three;  /rounds/write  write a case
  *         /sumo  Goat Sumo;  /sumo/play/<friend|easy|medium|hard>  a match on this phone
- *         /royale  Goat Royale;  /royale/<CODE>/tv  a room on a big screen;  /royale/<CODE>  a phone as a controller;
+ *         /royale  Goat Royale;  /royale/<CODE>/tv  party mode on a big screen;  /royale/<CODE>  a phone as a controller;
  *                  /royale/play/<foes>/<level>  a brawl on this screen
  *         /weave  Spellweave's map of levels;  /weave/<n>  level n
  *         /dash, /parry, /slinger, /tiles  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles;
@@ -29,7 +30,6 @@
  */
 import { ButtonLink, Container } from '@webecke/ui';
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
-import appJson from '../app.json';
 import { Header } from './components/Header';
 import { themeFor } from './games';
 import { BirdleHome } from './games/birdle/BirdleHome';
@@ -45,12 +45,12 @@ import { levelAt } from '../shared/weave-levels';
 import { ArcadeLeaderboardPage } from './games/arcade/Leaderboard';
 import { Hub } from './Hub';
 import { Link, navigate, usePath } from './router';
+import { showsTutorial } from './tutorial/steps';
 import { useFreshSignIn } from './session';
 
 // Birdle's word lists and Chess's rules (chess.js) are big, so they load only when
 // someone opens them.
 const BirdlePlay = lazy(() => import('./games/birdle/BirdlePlay').then((m) => ({ default: m.BirdlePlay })));
-const ChessLobby = lazy(() => import('./games/chess/ChessPages').then((m) => ({ default: m.ChessLobby })));
 const ChessGame = lazy(() => import('./games/chess/ChessPages').then((m) => ({ default: m.ChessGame })));
 const TackHome = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.TackHome })));
 const TackLocal = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.LocalPlay })));
@@ -67,6 +67,7 @@ const UndertowGame = lazy(() => import('./games/undertow/UndertowPages').then((m
 const UndertowPractice = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowPractice })));
 // Table games (shared/table/): each game's pages load with it.
 const TABLE_GAME_PAGES = {
+  chess: lazy(() => import('./games/chess/ChessPages').then((m) => ({ default: m.ChessPages }))),
   runes: lazy(() => import('./games/runes/RunesPages').then((m) => ({ default: m.RunesPages }))),
   orbit: lazy(() => import('./games/orbit/OrbitPages').then((m) => ({ default: m.OrbitPages }))),
   tidepool: lazy(() => import('./games/tidepool/TidepoolPages').then((m) => ({ default: m.TidepoolPages }))),
@@ -78,6 +79,8 @@ const RoundsHome = lazy(() => import('./games/rounds/RoundsPages').then((m) => (
 const RoundsCase = lazy(() => import('./games/rounds/RoundsPages').then((m) => ({ default: m.RoundsCaseRoute })));
 const RoundsShift = lazy(() => import('./games/rounds/RoundsPages').then((m) => ({ default: m.RoundsShiftRoute })));
 const RoundsWrite = lazy(() => import('./games/rounds/RoundsPages').then((m) => ({ default: m.RoundsWrite })));
+const MakiHome = lazy(() => import('./games/maki/MakiPages').then((m) => ({ default: m.MakiHome })));
+const MakiRound = lazy(() => import('./games/maki/MakiPages').then((m) => ({ default: m.MakiRound })));
 const SumoHome = lazy(() => import('./games/sumo/SumoPages').then((m) => ({ default: m.SumoHome })));
 const SumoPlay = lazy(() => import('./games/sumo/SumoPages').then((m) => ({ default: m.SumoPlay })));
 const RoyaleHome = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleHome })));
@@ -89,6 +92,8 @@ const ParryPlay = lazy(() => import('./games/parry/ParryPlay').then((m) => ({ de
 const SlingerPlay = lazy(() => import('./games/slinger/SlingerPlay').then((m) => ({ default: m.SlingerPlay })));
 const TilesPlay = lazy(() => import('./games/tiles/TilesPlay').then((m) => ({ default: m.TilesPlay })));
 const WeaveMap = lazy(() => import('./games/weave/WeaveMap').then((m) => ({ default: m.WeaveMap })));
+// The tutorial card's pictures load only on a game's pages.
+const Tutorial = lazy(() => import('./tutorial/Tutorial').then((m) => ({ default: m.Tutorial })));
 const WeavePlay = lazy(() => import('./games/weave/WeavePlay').then((m) => ({ default: m.WeavePlay })));
 
 export function App() {
@@ -103,11 +108,16 @@ export function App() {
       {/* The games list, Tack's and Mafia's pages use a desktop's room, so the header lines up with them. */}
       {!tv && (
         <Header
-          appName={appJson.name}
+          appName="Webecke Games"
           wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path)}
         />
       )}
       <Page path={path} />
+      {showsTutorial(path) && (
+        <Suspense fallback={null}>
+          <Tutorial path={path} />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -134,7 +144,7 @@ function Page({ path: asked }: { path: string }) {
     .replace(/^\/undertow\/([a-zA-Z]{4})$/, (_, code: string) => `/undertow/${code.toUpperCase()}`)
     .replace(/^\/(mafia|royale)\/([a-zA-Z]{4})(\/tv)?$/, (_, game: string, code: string, tv?: string) => `/${game}/${code.toUpperCase()}${tv ?? ''}`)
     // So are table games' codes.
-    .replace(/^\/(runes|orbit|tidepool|skyfleet|heist|crowns)\/([b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4})$/, (_, game: string, code: string) => `/${game}/${code.toUpperCase()}`);
+    .replace(/^\/(chess|runes|orbit|tidepool|skyfleet|heist|crowns)\/([b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4})$/, (_, game: string, code: string) => `/${game}/${code.toUpperCase()}`);
   useEffect(() => {
     if (path !== asked) navigate(path, true);
   }, [path, asked]);
@@ -237,7 +247,15 @@ function Page({ path: asked }: { path: string }) {
         <UndertowGame key={undertow[1]} code={undertow[1]!} />
       </Loading>
     );
-  const tableGame = path.match(/^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(?=\/|$)/);
+  // Chess games from before it moved to the table.
+  const oldChess = path.match(/^\/chess\/g\/([0-9a-f-]{36})$/);
+  if (oldChess)
+    return (
+      <Loading>
+        <ChessGame id={oldChess[1]!} />
+      </Loading>
+    );
+  const tableGame = path.match(/^\/(chess|runes|orbit|tidepool|skyfleet|heist|crowns)(?=\/|$)/);
   if (tableGame) {
     const Pages = TABLE_GAME_PAGES[tableGame[1] as keyof typeof TABLE_GAME_PAGES];
     return (
@@ -269,6 +287,19 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <RoundsCase key={path} id={safeDecode(roundsCase[1]!)} />
+      </Loading>
+    );
+  if (path === '/maki')
+    return (
+      <Loading>
+        <MakiHome />
+      </Loading>
+    );
+  const maki = path.match(/^\/maki\/(today|[1-9]\d{0,4})$/);
+  if (maki)
+    return (
+      <Loading>
+        <MakiRound key={path} level={maki[1] === 'today' ? 'today' : Number(maki[1])} />
       </Loading>
     );
   if (path === '/sumo')
@@ -328,19 +359,6 @@ function Page({ path: asked }: { path: string }) {
       </Loading>
     );
   }
-  if (path === '/chess')
-    return (
-      <Loading>
-        <ChessLobby />
-      </Loading>
-    );
-  const chess = path.match(/^\/chess\/g\/([0-9a-f-]{36})$/);
-  if (chess)
-    return (
-      <Loading>
-        <ChessGame id={chess[1]!} />
-      </Loading>
-    );
   if (path === '/waddles/today') return <DailyWaddle />;
   if (path === '/waddles/leaderbird') return <LeaderboardPage board={`daily:${today()}`} />;
   if (path === '/waddles/leaderbird/furthest') return <LeaderboardPage board="furthest" />;

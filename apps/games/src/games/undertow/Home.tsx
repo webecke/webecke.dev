@@ -3,11 +3,12 @@
  * against the computer, your record, and how it's played.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Alert, Button, ButtonLink, Input } from '@webecke/ui';
+import { Alert, AlertDescription, Button, ButtonLink } from '@webecke/ui';
 import { ArrowRight, BookOpen, Dices, Gamepad2, GraduationCap, Keyboard, LoaderCircle, LogIn, Trophy, Users, Vote, Waves, Wrench } from 'lucide-react';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { CODE_LENGTH, MAX_PLAYERS, MIN_PLAYERS, SUITS, isCode, normalizeCode, type GameSummary, type UndertowRecord } from '../../../shared/undertow/online';
+import { useEffect, useState, type ReactNode } from 'react';
+import { MAX_PLAYERS, MIN_PLAYERS, SUITS, type UndertowRecord } from '../../../shared/undertow/online';
 import { ApiError, api } from '../../api';
+import { CodeJoin } from '../../components/CodeJoin';
 import { navigate } from '../../router';
 import { DiverBadge } from './art';
 import { HelmetMark, Panel, UndertowPage } from './parts';
@@ -58,7 +59,7 @@ export function UndertowHome() {
       <div className="grid gap-4 md:grid-cols-2">
         <Panel title="Host a game" icon={<Users className="text-(--glow) size-5" />}>
           <p className="text-muted-foreground">Start a game and get a code. Everyone joins on their own phone, in the same room or on a call.</p>
-          {error && <Alert variant="destructive">{error}</Alert>}
+          {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
           <Button size="lg" onClick={host} disabled={busy || loading}>
             {busy ? <LoaderCircle className="animate-spin" /> : user || loading ? <Waves /> : <LogIn />}
             {user || loading ? 'Host a game' : 'Sign in to host'}
@@ -138,44 +139,10 @@ function Step({ n, icon, title, children }: { n: number; icon: ReactNode; title:
 }
 
 function JoinBox() {
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function join(e: FormEvent) {
-    e.preventDefault();
-    const c = normalizeCode(code);
-    if (!isCode(c)) return setError(`A code is ${CODE_LENGTH} letters, like BRKT.`);
-    setBusy(true);
-    setError(null);
-    try {
-      await api<GameSummary>(`/api/undertow/games/${c}`);
-      navigate(`/undertow/${c}`);
-    } catch (err) {
-      setError(err instanceof ApiError && err.status === 404 ? 'There’s no game with that code. Check it with the host.' : 'Couldn’t check that code. Try again.');
-      setBusy(false);
-    }
-  }
-
   return (
     <Panel title="Join a game" icon={<ArrowRight className="text-(--glow) size-5" />}>
       <p className="text-muted-foreground">Got a code from the host? Type it here.</p>
-      <form onSubmit={join} className="flex gap-2">
-        <Input
-          value={code}
-          onChange={(e) => setCode(normalizeCode(e.target.value).slice(0, CODE_LENGTH))}
-          placeholder="CODE"
-          aria-label="Game code"
-          autoCapitalize="characters"
-          autoComplete="off"
-          spellCheck={false}
-          className="font-heading h-13 flex-1 text-center text-2xl font-bold tracking-[0.4em] uppercase"
-        />
-        <Button type="submit" size="lg" disabled={busy || code.length < CODE_LENGTH}>
-          {busy ? <LoaderCircle className="animate-spin" /> : 'Join'}
-        </Button>
-      </form>
-      {error && <Alert variant="destructive">{error}</Alert>}
+      <CodeJoin notFound="There’s no game with that code. Check it with the host." />
     </Panel>
   );
 }

@@ -9,7 +9,7 @@
  */
 import type { ServerMessage } from '../../shared/tack/online';
 import { parseClientMessage } from '../../shared/tack/online';
-import { cancel, createRoom, join, move, rematch, resign, turnOf, view, type Change, type RoomData, type Seat } from './room';
+import { cancel, createGame, join, move, rematch, resign, turnOf, view, type Change, type GameData, type Seat } from './game';
 import type { Variant } from '../../shared/tack/rules';
 
 /** A connected page: who it is (null for someone not signed in) and how to reach it. */
@@ -19,8 +19,8 @@ export interface Socket {
 }
 
 export interface HostDeps {
-  load(): RoomData | null;
-  save(data: RoomData): void;
+  load(): GameData | null;
+  save(data: GameData): void;
   /** Every open socket, the one that just closed excluded. The same socket is the same object each time. */
   sockets(): Socket[];
   db: D1Database;
@@ -31,17 +31,17 @@ export interface HostDeps {
 
 export const RETRY_MS = 60_000;
 
-export class RoomHost {
+export class TackHost {
   constructor(private readonly deps: HostDeps) {}
 
-  get data(): RoomData | null {
+  get data(): GameData | null {
     return this.deps.load();
   }
 
   /** Starts the game. False if this object already holds one. */
   async create(input: { id: string; variant: Variant; host: Seat; hostPlaysX: boolean }): Promise<boolean> {
     if (this.deps.load()) return false;
-    this.deps.save(createRoom({ ...input, now: this.deps.now() }));
+    this.deps.save(createGame({ ...input, now: this.deps.now() }));
     await this.report();
     return true;
   }
@@ -137,12 +137,12 @@ export class RoomHost {
   }
 
   /** People connected who aren't playing. */
-  private watching(d: RoomData): number {
+  private watching(d: GameData): number {
     return this.deps.sockets().filter((s) => !s.user || !d.seats.some((seat) => seat.id === s.user!.id)).length;
   }
 
   /** Sends everyone (but `skip`) the game as they see it. */
-  private broadcast(d: RoomData, skip?: Socket): void {
+  private broadcast(d: GameData, skip?: Socket): void {
     const watching = this.watching(d);
     for (const s of this.deps.sockets()) if (s !== skip) send(s, { t: 'state', game: view(d, s.user?.id ?? null, watching) });
   }

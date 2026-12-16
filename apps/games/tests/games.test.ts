@@ -1,8 +1,8 @@
-// Every game and its family (shared/games.ts), and each game's own API address. The page's list
+// Every game and its game type (shared/games.ts), and each game's own API address. The page's list
 // (src/games/index.ts) is keyed by game id, so TypeScript checks it has every game.
 import type { WebeckeUser } from '@webecke/sdk';
 import { describe, expect, it } from 'vitest';
-import { FAMILIES, GAME_IDS, gamesIn, isGameId } from '../shared/games';
+import { GAME_IDS, GAME_TYPES, gamesOfType, isGameId } from '../shared/games';
 import type { Env } from '../worker/env';
 import { GAME_APIS, routeApi } from '../worker/games';
 import { testDb } from './d1';
@@ -10,13 +10,13 @@ import { testDb } from './d1';
 const ann = { id: 'dev:ann@example.com', name: 'ann', email: 'ann@example.com', picture: null, groups: [], role: 'member' } as unknown as WebeckeUser;
 
 describe('the games', () => {
-  it('puts every game in a family', () => {
-    expect(gamesIn('puzzle')).toEqual(['waddle', 'birdle', 'rounds', 'weave']);
-    expect(gamesIn('arcade')).toEqual(['dash', 'parry', 'slinger', 'tiles']);
-    expect(gamesIn('turn-based')).toEqual(['chess', 'tack']);
-    expect(gamesIn('party')).toEqual(['mafia', 'undertow']);
-    expect(gamesIn('versus')).toEqual(['runes', 'sumo', 'orbit', 'tidepool', 'skyfleet', 'heist', 'crowns', 'royale']);
-    expect(FAMILIES.flatMap(gamesIn).sort()).toEqual([...GAME_IDS].sort());
+  it('gives every game a type', () => {
+    expect(gamesOfType('puzzle')).toEqual(['waddle', 'birdle', 'maki', 'rounds', 'weave']);
+    expect(gamesOfType('arcade')).toEqual(['dash', 'parry', 'slinger', 'tiles']);
+    expect(gamesOfType('turn-based')).toEqual(['chess', 'tack', 'tidepool', 'skyfleet', 'runes', 'orbit', 'heist', 'crowns']);
+    expect(gamesOfType('brawl')).toEqual(['sumo', 'royale']);
+    expect(gamesOfType('party')).toEqual(['mafia', 'undertow']);
+    expect(GAME_TYPES.flatMap(gamesOfType).sort()).toEqual([...GAME_IDS].sort());
   });
 
   it('knows its own ids, and nothing else', () => {
@@ -39,7 +39,7 @@ describe('addresses', () => {
   it('sends each game’s requests to its own API', async () => {
     expect(await call('/api/waddle/boards/furthest')).toMatchObject({ status: 200, body: { board: 'furthest' } });
     expect(await call('/api/birdle/boards/wins')).toMatchObject({ status: 200, body: { board: 'wins' } });
-    for (const game of gamesIn('arcade')) expect(await call(`/api/${game}/boards/best`)).toMatchObject({ status: 200, body: { board: 'best' } });
+    for (const game of gamesOfType('arcade')) expect(await call(`/api/${game}/boards/best`)).toMatchObject({ status: 200, body: { board: 'best' } });
     expect((await call('/api/chess/games')).status).toBe(200);
     expect((await call('/api/tack/records')).status).toBe(200);
     expect((await call('/api/mafia/records')).status).toBe(200);
@@ -49,7 +49,7 @@ describe('addresses', () => {
     expect((await call('/api/skyfleet/records')).status).toBe(200);
     expect((await call('/api/heist/records')).status).toBe(200);
     expect((await call('/api/crowns/records')).status).toBe(200);
-    expect((await call('/api/royale/rooms/BCDF')).status).toBe(404);
+    expect((await call('/api/royale/games/BCDF')).status).toBe(404);
     expect((await call('/api/undertow/records')).status).toBe(200);
   });
 

@@ -1,6 +1,8 @@
 node_modules/
 dist/
 build/
+# …except the build app (build.webecke.dev), which is source, not output.
+!/apps/build/
 .wrangler/
 .dev.vars
 .env

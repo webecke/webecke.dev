@@ -16,14 +16,8 @@ import { routeApi } from './games';
 
 // Tack's online games, one Durable Object each.
 export { TackGame } from './tack/object';
-// Mafia's games, one Durable Object each.
-export { MafiaGame } from './mafia/object';
-// Table games' tables (Rune Duel and the rest), one Durable Object each.
-export { TableGame } from './table/object';
-// Goat Royale's rooms, one Durable Object each.
-export { RoyaleRoom } from './royale/object';
-// Undertow's games, one Durable Object each.
-export { UndertowGame } from './undertow/object';
+// Every game joined by a code (tables, Mafia, Undertow, Goat Royale on a TV), one Durable Object per code.
+export { GameVenue } from './venue/object';
 
 /**
  * Where pages may load things from. Widen it when the app needs another source (and

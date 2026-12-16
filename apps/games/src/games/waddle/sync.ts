@@ -18,6 +18,7 @@ export function reportFor(key: string, game: SolveFacts): SolveReport {
     lives: game.lives,
     hinted: game.hinted,
     superPenguin: game.superPenguin,
+    ...(game.supersPenguin && { supersPenguin: true }),
     ...(game.playedAt !== undefined && { playedAt: game.playedAt }),
   };
 }
@@ -29,6 +30,7 @@ function factsIn(report: SolveReport): SolveFacts {
     lives: report.lives,
     hinted: report.hinted,
     superPenguin: report.superPenguin === true,
+    ...(report.supersPenguin && { supersPenguin: true }),
     ...(report.playedAt !== undefined && { playedAt: report.playedAt }),
   };
 }
@@ -50,9 +52,9 @@ export async function sendSolve(report: SolveReport): Promise<SolveResult> {
 }
 
 /**
- * Sends a round's solve from its own page, and returns where it landed. Only the first
- * solve of a round counts, so any earlier one of this round still waiting on the phone
- * goes first.
+ * Sends a round's solve from its own page, and returns where it landed. Any earlier solve
+ * of this round still waiting on the phone goes first, so the server hears them in the
+ * order they were played (it numbers attempts by when they were played either way).
  */
 export async function sendRound(key: string, facts: SolveFacts): Promise<SolveResult> {
   const mine = reportFor(key, facts);
@@ -70,8 +72,8 @@ export async function sendRound(key: string, facts: SolveFacts): Promise<SolveRe
 }
 
 /**
- * Sends every solve still waiting on this phone, by round key (a round can have two, in
- * the order they were played). `except` leaves out one round, whose page sends its own. Stops at the first
+ * Sends every solve still waiting on this phone, by round key (a round can have
+ * several, in the order they were played). `except` leaves out one round, whose page sends its own. Stops at the first
  * one that can't go (not signed in, or offline), as the rest wouldn't either. Returns
  * how many went, and whether it stopped because you're not signed in.
  */

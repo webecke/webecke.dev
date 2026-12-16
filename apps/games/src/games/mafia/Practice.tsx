@@ -1,6 +1,6 @@
 /**
  * Practice (/mafia/practice): pick any role and play a whole game with it on this phone,
- * against computer townsfolk. It's the real game, with its rules (shared/mafia/room.ts)
+ * against computer townsfolk. It's the real game, with its rules (shared/mafia/game.ts)
  * running here instead of on the server, so it plays exactly like the online one. Nobody
  * else sees it, nothing is recorded, and you don't need to sign in.
  */
@@ -9,7 +9,7 @@ import { Dices, Play as PlayIcon, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ClientMessage } from '../../../shared/mafia/online';
 import { PRACTICE_SIZE, PRACTICE_YOU, botMove, startPractice } from '../../../shared/mafia/practice';
-import { applyMessage, timeout, view, type Ctx, type RoomData } from '../../../shared/mafia/room';
+import { applyMessage, timeout, view, type Ctx, type GameData } from '../../../shared/mafia/game';
 import { ROLES, ROLE_IDS, type RoleId, type Team } from '../../../shared/mafia/roles';
 import { Link, navigate } from '../../router';
 import { RoleIcon, Scene, TEAM_NAMES } from './art';
@@ -80,7 +80,7 @@ function RoleChoice({ role }: { role: RoleId }) {
 }
 
 /** How long a computer player takes to move, so the town seems to think. */
-function thinking(d: RoomData): number {
+function thinking(d: GameData): number {
   if (d.phase === 'roles') return 250 + Math.random() * 400;
   if (d.phase === 'hunter') return 1500;
   if (d.phase === 'day') return 900 + Math.random() * 1400;
@@ -98,7 +98,7 @@ function PracticeGame({ role }: { role: RoleId }) {
   const [error, setError] = useState<string | null>(null);
   const current = useRef(d);
   current.current = d;
-  const step = useCallback((next: (cur: RoomData) => ReturnType<typeof timeout>) => {
+  const step = useCallback((next: (cur: GameData) => ReturnType<typeof timeout>) => {
     const change = next(current.current);
     if (change && 'data' in change) setD(change.data);
   }, []);

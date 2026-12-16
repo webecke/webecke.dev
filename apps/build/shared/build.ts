@@ -1,0 +1,77 @@
+/** Types and limits used by both the page (src/) and the Worker (worker/). */
+
+/**
+ * Where a request stands. Whose turn it is lives separately (`botTurn`).
+ * - queued: new; the bot hasn't picked it up yet
+ * - working: the bot is on it
+ * - question: the bot asked something; the builder's turn
+ * - review: there's a pull request and screenshots to look at; the builder can Ship it
+ * - shipping: the builder said Ship it; the bot merges once every check is green
+ * - live: merged and deployed
+ * - declined: the bot said no (outside what builders may change, or not reasonable)
+ * - cancelled: the builder called it off
+ */
+export const STATUSES = ['queued', 'working', 'question', 'review', 'shipping', 'live', 'declined', 'cancelled'] as const;
+export type Status = (typeof STATUSES)[number];
+
+/** Finished: no more messages, no Ship it. */
+export const CLOSED_STATUSES: readonly Status[] = ['live', 'declined', 'cancelled'];
+/** What the bot may set. Shipping and cancelled come only from the builder. */
+export const BOT_STATUSES: readonly Status[] = ['working', 'question', 'review', 'live', 'declined'];
+
+export const isClosed = (s: Status) => CLOSED_STATUSES.includes(s);
+
+/** A request's target: an existing app's slug, or a new app. */
+export const NEW_APP = 'new';
+export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+export const MAX_TITLE = 120;
+export const MAX_MESSAGE = 4000;
+/** Messages on one request, from both sides. */
+export const MAX_MESSAGES = 300;
+/** New requests per person in 7 days. Webecke admins have no cap. */
+export const WEEKLY_REQUESTS = 5;
+export const MAX_SCREENSHOT_BYTES = 1_000_000;
+export const MAX_SCREENSHOTS = 40;
+
+export interface RequestSummary {
+  id: string;
+  /** Whose request: an account id. Look names up with usePeople(). */
+  userId: string;
+  title: string;
+  target: string;
+  status: Status;
+  botTurn: boolean;
+  prNumber: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BuildRequest extends RequestSummary {
+  branch: string | null;
+  approvedAt: string | null;
+}
+
+export interface Message {
+  id: string;
+  author: 'person' | 'bot';
+  body: string;
+  createdAt: string;
+}
+
+export interface Screenshot {
+  id: string;
+  caption: string;
+  createdAt: string;
+}
+
+export interface RequestDetail {
+  request: BuildRequest;
+  messages: Message[];
+  screenshots: Screenshot[];
+  /** The person looking is the one who asked (admins can look at everyone's). */
+  mine: boolean;
+}
+
+export const REPO = 'webecke/webecke.dev';
+export const prUrl = (n: number) => `https://github.com/${REPO}/pull/${n}`;

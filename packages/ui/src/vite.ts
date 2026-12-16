@@ -7,7 +7,8 @@
  * - /icons/icon-192.png and icon-512.png, and /icons/manifest.webmanifest: the same on
  *   Android, opening full screen like an app;
  *
- * and links them all from index.html. `vite build` writes them to dist/icons/, and
+ * and links them all from index.html, each as `?v=<fingerprint>` so a new icon gets a
+ * new URL (browsers keep a tab icon by its URL). `vite build` writes them to dist/icons/, and
  * `vite` (dev) serves them. A bad icon.svg fails the build with what to fix.
  *
  * Phones fetch these without cookies, so /icons/ must be on the app's publicPaths
@@ -18,18 +19,23 @@ import { join, resolve } from 'node:path';
 import type { HtmlTagDescriptor, Plugin, ResolvedConfig, ViteDevServer } from 'vite';
 // By package name, not './icons': Vite loads this config file with Node, which needs
 // the exact file, and the package's exports name it.
-import { APP_ICON_SIZES, ICON_FILE, ICONS_PATH, IconError, MANIFEST_FILE, renderIcon, themeColorOf, webManifest } from '@webecke/ui/icons';
+import { APP_ICON_SIZES, ICON_FILE, ICONS_PATH, IconError, MANIFEST_FILE, fingerprint, iconUrl, renderIcon, themeColorOf, webManifest } from '@webecke/ui/icons';
 
 /** Icon links an app may already have; the plugin's replace them. */
 const OLD_LINKS = /[ \t]*<link\b[^>]*\brel\s*=\s*["']?(?:shortcut icon|icon|apple-touch-icon|manifest)["'\s>][^>]*>[ \t]*\r?\n?/gi;
 
 /** The tags the plugin adds to index.html's <head>. */
-export function iconTags(name: string): HtmlTagDescriptor[] {
+export function iconTags(name: string, files: Map<string, Uint8Array | string>): HtmlTagDescriptor[] {
   const head = (tag: string, attrs: Record<string, string>): HtmlTagDescriptor => ({ tag, attrs, injectTo: 'head' });
+  const url = (file: string) => {
+    const body = files.get(file);
+    if (body === undefined) throw new Error(`webeckeIcons: no ${file} to link`);
+    return iconUrl(file, fingerprint(body));
+  };
   return [
-    head('link', { rel: 'icon', type: 'image/png', sizes: '32x32', href: `${ICONS_PATH}icon-32.png` }),
-    head('link', { rel: 'apple-touch-icon', href: `${ICONS_PATH}icon-180.png` }),
-    head('link', { rel: 'manifest', href: `${ICONS_PATH}${MANIFEST_FILE}` }),
+    head('link', { rel: 'icon', type: 'image/png', sizes: '32x32', href: url('icon-32.png') }),
+    head('link', { rel: 'apple-touch-icon', href: url('icon-180.png') }),
+    head('link', { rel: 'manifest', href: url(MANIFEST_FILE) }),
     // The name under the icon on an iPhone's home screen.
     head('meta', { name: 'apple-mobile-web-app-title', content: name }),
     // Open from the home screen without the browser's bars (the manifest says so too).
@@ -57,7 +63,8 @@ export async function iconFiles(appDir: string): Promise<{ name: string; files: 
   }
   const pngs = await renderIcon(read(ICON_FILE), APP_ICON_SIZES);
   const files = new Map<string, Uint8Array | string>(Object.entries(pngs));
-  files.set(MANIFEST_FILE, webManifest({ name, themeColor }));
+  const versions = Object.fromEntries(Object.entries(pngs).map(([file, png]) => [file, fingerprint(png)]));
+  files.set(MANIFEST_FILE, webManifest({ name, themeColor, versions }));
   return { name, files };
 }
 
@@ -98,14 +105,15 @@ export function webeckeIcons(): Plugin {
       order: 'pre',
       async handler(html) {
         let name: string;
+        let files: Map<string, Uint8Array | string>;
         try {
-          ({ name } = await (built ?? build()));
+          ({ name, files } = await (built ?? build()));
         } catch (err) {
           if (config.command === 'build') throw new Error(describe(err));
           config.logger.error(describe(err));
           return html;
         }
-        return { html: html.replace(OLD_LINKS, ''), tags: iconTags(name) };
+        return { html: html.replace(OLD_LINKS, ''), tags: iconTags(name, files) };
       },
     },
     configureServer(server: ViteDevServer) {

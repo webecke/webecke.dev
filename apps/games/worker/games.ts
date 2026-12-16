@@ -15,6 +15,7 @@ import { handleRoyale } from './royale/api';
 import { handleTable } from './table/api';
 import { handleTack } from './tack/api';
 import { handleUndertow } from './undertow/api';
+import { handleCodes } from './venue/codes';
 import { handleWaddle } from './waddle';
 
 /** Answers a request under /api/<id>/. `now` is for tests. */
@@ -28,12 +29,16 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   slinger: (request, env, user, now) => handleArcade('slinger', request, env, user, now),
   tiles: (request, env, user, now) => handleArcade('tiles', request, env, user, now),
   weave: (request, env, user, now) => handleArcade('weave', request, env, user, now),
-  chess: (request, env, user) => handleChess(request, env, user),
+  // Chess is a table game; games from before it moved there still play out under /api/chess/games.
+  chess: (request, env, user) =>
+    /^\/api\/chess\/games(\/|$)/.test(new URL(request.url).pathname) ? handleChess(request, env, user) : handleTable('chess', request, env, user),
   tack: (request, env, user) => handleTack(request, env, user),
   mafia: (request, env, user) => handleMafia(request, env, user),
   runes: (request, env, user) => handleTable('runes', request, env, user),
   // Rounds keeps its progress on the phone: nothing on the server.
   rounds: async () => fail('Not found', 404),
+  // Maki Loop keeps its progress on the phone, for now: its leaderboards come next.
+  maki: async () => fail('Not found', 404),
   // Goat Sumo is played on one phone: it keeps nothing on the server.
   sumo: async () => fail('Not found', 404),
   orbit: (request, env, user) => handleTable('orbit', request, env, user),
@@ -48,5 +53,7 @@ export const GAME_APIS: Record<GameId, GameApi> = {
 /** A request for /api/…: to its game's API, or 404 if there's no such game. */
 export function routeApi(request: Request, env: Env, user: WebeckeUser | null, now?: Date): Promise<Response> {
   const id = new URL(request.url).pathname.split('/')[2] ?? '';
+  // Join codes belong to every game: /api/codes/<code> says which game has one.
+  if (id === 'codes') return handleCodes(request, env, now);
   return isGameId(id) ? GAME_APIS[id](request, env, user, now) : Promise.resolve(fail('Not found', 404));
 }

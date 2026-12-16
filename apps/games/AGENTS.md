@@ -9,14 +9,29 @@ for phones, with no ads. It's public (`"access": "public"` in `app.json`): anyon
 play without signing in. People who are signed in see their picture and Sign out in the
 header; the app never builds a login.
 
-The games come in five **families** (`shared/games.ts`): **puzzle** (Waddles, Birdle, Rounds, Spellweave),
-**arcade** (Dungeon Dash, Parry, Spell Slinger, Tiles), **turn based** (Chess, Tack),
-**party** (Mafia, Undertow) and **versus** (Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, table games, below; Goat Sumo and Goat Royale). Each game has its own API at `/api/<id>/`, and what games have in
+The games come in five **game types** (`shared/games.ts`), by whether you think or react,
+alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave), **arcade** (Dungeon Dash, Parry,
+Spell Slinger, Tiles), **turn based** (Tack, and the table games below: Chess,
+Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns), **brawl**
+(Goat Sumo, Goat Royale) and **party** (Mafia, Undertow). The front page has a section for
+each type, and every game's card says how many can play (from 1 when one person can
+play the computer) and, with a robot, whether computer players can join a real game, not just
+practice (`players` in `src/games/index.ts`). Each game has its own API at `/api/<id>/`, and what games have in
 common is shared: the arcade games share one handler and table, the real-time games
 (the arcade games, Spellweave, Goat Sumo and a Goat Royale brawl here) share full screen play
 (`src/components/PlayFrame.tsx`), and every game with
 leaderboards uses the same board code (`shared/boards.ts`, `worker/boards.ts`,
 `src/components/Leaderboard.tsx`).
+
+**One join code means one game, across the whole site.** Tables, Mafia, Undertow and Goat
+Royale's party mode all draw from the same 4-letter codes, and a new one is never a code any of
+them is using (`worker/venue/codes.ts` looks in all their lists). So any join box takes
+any code: the front page's (the gold "Got a code?" ticket) and each game's ask
+`/api/codes/<CODE>` which game has it, say "Mafia. Taking you there…", and go to
+`/<game>/<CODE>` (`src/components/CodeJoin.tsx`). A code for one game typed into another
+game's box lands in the right game. On the server it's the same: one Durable Object class,
+`GameVenue`, one object per code, holding whichever game opened it (a **venue**; see
+`worker/venue/`).
 
 The first game is **Waddles**, a logic puzzle: put one penguin in every row, column and
 color of ice (a **floe**), with no two penguins touching. It was called Floes at first;
@@ -32,9 +47,16 @@ out: its row, column, floe and the squares around it. It stays on for every leve
 rounds already started included, until it's turned off; a round it was on for at any
 point is a super penguin run on the leader birds. A round keeps its mode until it's over. Holding a square for a second puts a **?** on it: a
 note that means nothing to the rules.
+**Supers Penguin** (not the same as super penguin): anyone signed in whose first name is Edmund gets a button on every
+round that puts an asterisk on each square where the answer's penguins go
+(`src/games/waddle/edmund.ts`). A round it's used in counts like a super penguin run:
+it gets a time, it's left out of organic boards, and the boards mark it "Supers Penguin"
+(`supers` in `waddle_solves`; added in `migrations/0017`).
 
 Each time a level starts fresh, its board is **turned or flipped and recolored**
-(`view.ts`, `turnPuzzle`): the same puzzle and answer, a new look. A round in progress
+(`view.ts`, `turnPuzzle`): one of eight ways (four turns, and mirrored left to right, top
+to bottom or across either diagonal), the same puzzle and answer, a new look. Play again
+and Try again always pick a different way and different colors from the go before. A round in progress
 is kept until the browser closes (sessionStorage) or for an hour without a move.
 
 The second game is **Birdle**, a word game: guess the hidden five-letter word in six
@@ -50,6 +72,49 @@ days won, then fewest tries on average). Only each person's first go at a day's 
 counts, and practice never does. The page sends the guesses, and the server checks them
 and works out the result itself. They show under a finished daily word and at
 `/birdle/leaderbird` (`/wins` for all time).
+
+**Maki Loop** (`/maki`; its id is `maki`) is a sorting puzzle: bento boxes of mixed
+sushi beside a loop of sushi belt. The belt has a few **seats** (`capacity`, 2 to 4,
+spread evenly round the loop and moving together, like Loop Master's belt counter), and
+it starts empty. Tapping a box sends its last piece to the box's opening, where it waits
+for the next empty seat to pass the box's stop and hops on (a box with a piece waiting
+takes none in); the belt carries it round, and it drops into the **first box it reaches** with room: an
+empty box (whatever reaches an empty box first claims it, so timing matters) or one with
+the same kind on top. A piece can't drop back into the box it came from until it has
+gone all the way round. A box with 4 of one kind closes its lid and is done. A tap with
+every seat taken (pieces riding, or waiting for a seat) does nothing (the box shakes), and every seat full with nothing able
+to land anywhere is a **jam**, which ends the go (Try again starts the same level over).
+There are no lives. Close every box to clear it.
+
+- The rules are `shared/maki.ts`, run in **ticks** (`TICK_MS`; the belt moves one cell a
+  tick). To the rules the belt is a ring of cells with each box at one of them
+  (`trackFor`): straights with a one-cell quarter turn after each, and which side of the
+  belt each box sits on. The seats ride round it (`seatCell` says which cell each is on);
+  a tick moves them, then pieces land and lift where a seat has just reached a box. Each level has a **shape** (`Shape`): `oval` (a row of boxes
+  above the loop and one below), `sides` (a loop standing up, a column either side),
+  `island` (two rows back to back inside a long loop: the longest lap) and `shelves` (a
+  row above the loop and one inside it). Levels 1 to 3 are ovals, 4 to 6 bring in one new
+  shape each, then any shape comes. `src/games/maki/track.ts` lays any track out on the
+  page (no React; a test checks no box overlaps another or the belt), with `along` for any
+  point between cells, round the turns. `Board.tsx` draws each box in its own frame turned
+  to face the belt, and runs a frame loop: `MakiPlay` counts ticks off its frames, and every
+  frame the seats glide to where the belt is between ticks and each piece hops from where
+  it was drawn to its new place (box, opening or seat). The same level and the same taps at the same
+  ticks always end the same way, so a round is its taps (`Tap`: tick and box), `replay`
+  rebuilds it, and its time is its ticks (the clock starts at the first tap; Pause stops
+  it and hides the board, and so does leaving the page).
+- Levels come from a seed like Waddles' (`level:12`, `daily:2026-12-15`) and a **recipe**
+  (`src/games/maki/levels.ts`: kinds of sushi, one spare box, seats on the belt (4 for
+  the first levels, then 3, from level 20 sometimes 2, and one more round the island's
+  long loop), and whether the boxes start full, partly full or mixed; level 1's all start
+  partly full, none empty). Seats are the room to work with: a level with no spare box
+  can't be cleared, and with 5 seats even a random greedy player clears almost every one. `makeLevel` deals one and keeps it only if
+  `botPlay`, a greedy computer player with some randomness, can clear it in one of 24 goes.
+  **Today's rush** (`/maki/today`) is a level everyone gets for the day.
+- The eight sushi (`Sushi.tsx`) each have their own shape and their own plate color, so
+  none depends on color alone.
+- Next: leaderboards (the Worker would replay a round's taps to check it), hidden pieces,
+  and boosters (more seats, flip a box's order).
 
 **Rounds** (`/rounds`) is a clinical decision game for studying medicine: each case is a
 chain of cards, and each card is one call in an emergency, swiped left or right (or the
@@ -129,11 +194,23 @@ keep each stage in `frames`; the page plays them back, so pieces slide, fall (fu
 take longer), pop and cast (CSS on `.weave-*` in `src/styles.css`, quieter for people who
 reduce motion).
 
-**Chess** (`/chess`) is played online between two people: start a game (pick a side and
-a clock, or no clock), share its link (`/chess/g/<id>`), and someone signed in joins.
-Anyone can watch. The page asks for the latest every 2 seconds while a game is on. Its
-games live in this app's database (`chess_games`), and every move is checked on the
-server with chess.js (`worker/chess.ts`).
+**Chess** (`/chess`) is a table game (see "Table games" below): against the computer, with
+a friend passing one phone, or online by a join code (`/chess/<CODE>`). The host picks
+the side they play in the first game (white, black or random; the sides swap each game
+after) and a clock, or none. With a clock, each side has minutes for the whole game plus
+seconds after each move; no clock runs before white's first move, and running out loses
+(a draw if the other side has only a king, or a king and one bishop or knight). chess.js
+checks every move and spots mate, stalemate, a position three times, too few pieces to
+mate and fifty moves. The computer players look one move ahead (easy, and it slips),
+two (medium), or two and then at what's left hanging (hard), quick enough for a phone;
+they play from the position alone. The rules and computer players are
+`shared/chess-table.ts`; the pages and board are `src/games/chess/` (`ChessPages.tsx`,
+`Board.tsx`).
+
+Chess used to be online only, with its own lobby and links (`/chess/g/<id>`). Games
+started that way still play out there: `GamePage.tsx` polls `worker/chess.ts` (under
+`/api/chess/games`) every 2 seconds, and Chess's page lists your own until they're done.
+Once none are left, that code and `chess_games` can go.
 
 **Mafia** (`/mafia`) is the party game (also called Werewolf) for 4 to 20 people in one
 room or on a call, each on their own phone. Someone signed in hosts and gets a 4-letter
@@ -178,7 +255,7 @@ chat.
 - **Practice** (`/mafia/practice`) lets anyone try a role without signing in: pick one
   (or "Surprise me") and play a whole game as it at `/mafia/practice/<role>`, against 8
   computer players, on this phone. It's the real game: the same rules
-  (`shared/mafia/room.ts`) run in the page instead of the Durable Object, and the same
+  (`shared/mafia/game.ts`) run in the page instead of the Durable Object, and the same
   screens show it. The computer players (`shared/mafia/practice.ts`) act at random within
   the rules: the Mafia agrees on one victim and whispers it, a Detective votes for a
   killer they found, and votes pile up. Practice games have no timers, aren't saved, and
@@ -197,7 +274,7 @@ talking and voting time, bells each, and whether the one voted up is said to be 
   walls) and sends you back if not (`warp`). Ghosts drift through walls.
 - **Your lamp.** You only see what's near you and not behind a wall
   (`lightPolygon` and `canSee` in `shared/undertow/map.ts`). The server sends each page
-  only the people inside its lamp (`positions` in `room.ts`), so the page can't cheat by
+  only the people inside its lamp (`positions` in `game.ts`), so the page can't cheat by
   looking. Mimics see further; cut lights shrink the divers' lamps.
 - **Jobs** are little games at stations around the station (`Minigames.tsx`): sonar,
   pressure, cables, barnacles, breakers, keypad and valve. A job only counts if it was
@@ -218,18 +295,18 @@ talking and voting time, bells each, and whether the one voted up is said to be 
   their jobs, ambush when nobody's looking, report helmets they see, say a few lines and
   vote for whoever they saw. Nothing is saved or recorded.
 
-**Table games** (the versus family) are games for 2 to 4 seats played at a shared
+**Table games** (most of the turn-based type) are games for 2 to 4 seats played at a shared
 **table** (`shared/table/`): online by a 4-letter join code (`/<game>/<CODE>`, the same
 kind of code as Mafia's), against computer players, or with friends passing one phone.
 A game brings only its rules (`TableRules` in `shared/table/rules.ts`: deal, move, what
 each seat may see, who moves now, how it ended, a clock, a computer player) and lists
-them in `shared/table/games.ts`; the table (`shared/table/room.ts`) does the rest: the
+them in `shared/table/games.ts`; the table (`shared/table/table.ts`) does the rest: the
 lobby, seats (people or computer players at easy, medium or hard), the host's settings,
 computer players moving the moment it's their turn, giving up (a 2-seat game goes to the
 other seat; in a bigger one a computer player takes over and the person finishes last),
 another game (everyone at the table asks; the seats move round so someone else goes
 first), back to the lobby, closing, and records. The same code runs in one Durable Object
-per table (`TableGame`, named by its code; `worker/table/`) and in the page for games on
+per table (a `GameVenue`, named by its code; `worker/table/`, in a venue: `worker/venue/`) and in the page for games on
 this phone (`src/table/useTable.ts`). Each table game's API is `/api/<game>/` (open a
 table, look up a code, its WebSocket, your unfinished tables, your record). Seats are
 known by number; account ids never reach the page.
@@ -345,25 +422,25 @@ for a moment and clear-headed. The island crumbles from 40 seconds in, and a gol
 clover makes a goat big and heavy for 6 seconds. Last goat standing wins; at 2½ minutes,
 most lives, then knock-outs. Two ways to play:
 
-- **A big screen and phones.** Someone signed in opens a room on a TV or laptop
+- **Party mode: a big screen and phones.** Someone signed in starts it on a TV or laptop
   (`/royale/<CODE>/tv`, no header): it shows the code, who's joined, and computer goats
   (off, easy, medium or hard) for empty spots. Up to 4 phones join with the code
   (`/royale/<CODE>`, no sign-in needed; no header, the whole phone is the controller: a
   stick that starts under your thumb, and a BUTT button). The TV runs the brawl itself and
-  draws it; each phone's stick and button go through the room straight to the TV, and the
-  TV tells the room what the phones show (their goat's lives and %, the end). Anyone can
+  draws it; each phone's stick and button go through the venue straight to the TV, and the
+  TV tells the venue what the phones show (their goat's lives and %, the end). Anyone can
   press Start or Again on a phone. A phone that joins mid-brawl takes over a computer goat.
-  The room is a **Durable Object** (`RoyaleRoom`, named by its code; `worker/royale/`): it
+  The game is a **Durable Object** (a `GameVenue`, named by its code; `worker/royale/`): it
   keeps who's in which slot (a phone keeps its slot by a made-up id it keeps on the phone,
   `games:royale:v1:pad`) and what the TV last showed, never the controls. Only the person
-  who opened a room can be its TV. A room lasts a day.
+  who started it can be its TV. A game lasts a day.
 - **Here** (`/royale/play/<1-3>/<level>`): you against 1 to 3 computer goats, with touch
   controls on a phone, WASD or the arrows and Space on a keyboard, or a game controller;
   another controller that presses a button takes over a computer goat.
 
 The rules and the computer goats (they get between a goat and the middle, then ram it
 toward the edge; harder ones wind up just enough and dodge) are `shared/royale.ts`; what
-the room, the TV and phones send each other is `shared/royale-online.ts`. The pages are
+the venue, the TV and phones send each other is `shared/royale-online.ts`. The pages are
 `src/games/royale/`: `RoyalePages.tsx`, `useBrawl.ts` (runs a brawl at 120 steps a second
 and draws it), `draw.ts` (the canvas) and `controls.tsx` (the touch pad, keyboard and
 controllers). Nothing is recorded.
@@ -372,14 +449,17 @@ Waddles has **leaderboards**, called **leader birds** on the page (the code, fil
 and comments say leaderboard; only what people see, and the `/leaderbird` addresses,
 say leader bird), for anyone signed in:
 fastest on each level, fastest on each day's puzzle, and the highest level each person
-has beaten. Waddles' page shows the furthest one; each round's shows under the game.
-**Only each person's first solve of a round counts** on a time board: one with super
-penguin and one **organic** (without it). That first solve gets a time if it was in
-3-lives mode without a hint, however many lives were lost (Hint warns first); a Relaxed
-or hinted first solve uses up that turn, and replays never count. Every solved level
-counts toward furthest. A time board shows every run, with super penguin times marked,
-or only organic ones, and each time shows the lives left (as fish). The furthest board
-shows the lives left on the first solve of each person's furthest level. Times, and when each
+has beaten. Waddles' page shows today's puzzle's, then the furthest one; each round's shows under the game.
+**Every solve of a round is a try** (an attempt, in the code), numbered in the order
+they were played, with super penguin or without. A try gets a time if it was in 3-lives
+mode without a hint, however many lives were lost (Hint warns first); a Relaxed or hinted
+one gets none but still counts as a try. A day's puzzle takes tries only while its day is
+open. Every solved level counts toward furthest. A time board shows each person's
+**first try**, or (**Best try**, the default on the page) their first try and, when a
+later try was faster, that one too as a second row (each row says which try it was). It
+shows every run, with super penguin times marked, or only **organic** ones (without it). Someone whose first try used super penguin isn't on
+the organic first-try board. Each time shows the lives left (as fish). The furthest board
+shows the lives left on the first try at each person's furthest level. Times, and when each
 solve was played, come from the phone's clock.
 
 ## Run it
@@ -399,9 +479,9 @@ on first run). Set it to `anonymous` to see the app signed out.
 | --- | --- |
 | `src/App.tsx` | The pages: which path shows what |
 | `src/router.tsx` | A tiny router: `usePath()`, `navigate()`, `Link` |
-| `src/Hub.tsx` | The front page: the games in sections by player count (Solo, Two players, Four players, Party), with a jump link to each |
-| `src/games/players.ts` | The front page's sections: a game goes in the one for the most people who can play it at once (`players.max`; against the computer counts as 1) |
-| `src/games/index.ts` | Every game as the page shows it (name, tagline, icon, how many play, theme), keyed by its id, so TypeScript checks none is missing; `GAMES` is them in the front page's order |
+| `src/Hub.tsx` | The front page: a gold ticket to join any game by its code (`JoinTicket`), then a section for each game type (Puzzle, Arcade, Turn based, Brawl, Party), with a jump link to each; every card says how many play |
+| `src/games/players.ts` | How many play (`playersLabel`), and the front page's sections (`byType`): each type's games by the most people who can play at once (`players.max`), ties in `shared/games.ts`' order |
+| `src/games/index.ts` | Every game as the page shows it (name, tagline, icon, how many play, theme), keyed by its id, so TypeScript checks none is missing; `GAMES` is them in `shared/games.ts`' order |
 | `src/games/birdle/` | Birdle's pages, the egg board and keyboard (`Nest.tsx`), the bird art and icon, stats, and what it saves on the phone. Its play page loads lazily, so the word lists only download when someone plays |
 | `src/games/tack/` | Tack's pages (`TackPages.tsx` lists them; they load lazily): the front page (`Home.tsx`), the new-game steps (`NewGame.tsx`), a game on this phone (`LocalPlay.tsx`), an online game (`OnlinePlay.tsx`) and records. Also the board (`Board.tsx`, with the phone zoom), the chalk drawing kit (`chalk.tsx`), the computers' names and faces (`computers.tsx`), the computer's Web Worker and hook, its live connection to an online game (`useGameSocket.ts`), and what it keeps on the phone |
 | `src/games/mafia/` | Mafia's pages (`MafiaPages.tsx`; they load lazily): the front page, the game (`MafiaGame.tsx`: the stage, the town, the host's tools), TV mode (`TvGame.tsx`), the lobby and setup (`Lobby.tsx`), each phase (`Play.tsx`), practice against the computer (`Practice.tsx`), the art and skyline (`art.tsx`), its words (`words.ts`: death lines, night questions, the narration), sound and voice (`sound.ts`) |
@@ -414,38 +494,44 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/skyfleet/` | Skyfleet's pages (`SkyfleetPages.tsx`; they load lazily), the sky map (`SkyMap.tsx`) and icon |
 | `src/games/heist/` | Heist Night's pages (`HeistPages.tsx`; they load lazily), the museum map (`Museum.tsx`), and the icon and role pictures (`art.tsx`) |
 | `src/games/royale/` | Goat Royale's pages (`RoyalePages.tsx`; they load lazily: the front page, the TV, a phone as a controller, a brawl here), the brawl loop (`useBrawl.ts`), the canvas (`draw.ts`), the controls (`controls.tsx`) and icon (`art.tsx`) |
+| `src/tutorial/` | The tutorial card every game shows the first time it's opened on a phone (not on TV screens): a few steps, each with a picture. `steps.ts` has each game's steps and which games this phone has seen (`games:tutorials-seen:v1`), `art.tsx` draws the pictures, `Tutorial.tsx` is the card. **How to play** in the header opens it again. A new game needs its steps and pictures, or typecheck and `tests/tutorial.test.ts` fail |
 | `src/tv.ts` | What a page on a TV needs (Mafia's and Goat Royale's): growing with the screen, keeping it awake, full screen |
 | `src/components/PlayFrame.tsx` | Full screen play for the real-time games (the arcade games, Spellweave, Goat Sumo and a Goat Royale brawl here): a button that pins the game over the whole page (and asks the browser for full screen where it can, not on iPhone), locks scrolling and keeps the screen awake; `Fit` sizes a board to the room it has; `useQuietFocus` focuses a button without scrolling the page |
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`), the lobby, the game screens (`Screen.tsx`: the reveal, play, meetings and the end), the station on a canvas (`Stage.tsx`: lamps, walking, who's near), the buttons, stick and map over it (`PlayField.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), an online game (`Game.tsx`), practice (`Practice.tsx`) and the art (`art.tsx`) |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack, Mafia and Undertow: reconnects by itself, pings to stay open. Messages other than `state`, `error` and `gone` (Undertow's `pos`) go to its third argument |
-| `src/games/chess/` | Chess's lobby, game page and board, its own API calls (`api.ts`: a 401 sends you to sign in, since it comes from trying to play) and its hooks (polling, the clock) |
-| `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, and `sync.ts`, which gets solves to the leader birds |
+| `src/games/chess/` | Chess's pages (`ChessPages.tsx`: the table game's board, settings and how-to, and your games from before) and the board (`Board.tsx`). The old online games' page (`GamePage.tsx`), its API calls (`api.ts`: a 401 sends you to sign in) and hooks (polling, the clock) stay until those games are done |
+| `src/games/maki/` | Maki Loop's pages (`MakiPages.tsx`; they load lazily): the front page (`MakiHome.tsx`), a round (`MakiPlay.tsx`: the belt's clock, pause, clear and jam), the board (`Board.tsx`: the belt, boxes and lids, the frame loop that glides the seats and hops pieces between places, tap areas over the boxes), where every cell, box and compartment goes for each shape (`track.ts`), the sushi and icon (`Sushi.tsx`), the bar picture on the front page and when a level is cleared (`Scene.tsx`: a noren over the counter, sushi riding the loop), each level's recipe (`levels.ts`) and what it keeps on the phone (`storage.ts`). It shares Waddles' haptics and its vibrate switch |
+| `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, `ranking.ts` (the words for where a solve landed) and `sync.ts`, which gets solves to the leader birds |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect. `sendWaiting` sends what waits on the phone (Birdle's and the arcade games' results, Tack's games against the computer): a 400 drops one, anything else stops until next time |
+| `src/components/CodeJoin.tsx` | Joining by code, for every join box: four letter cells over one field (`CodeCells`, which joins by itself on the fourth letter), asks which game has the code, says where it's taking you and goes there (`CodeJoin`; `JoinTicket` on the front page; `useCodeJoin` for a box drawn its own way, like Goat Royale's) |
 | `src/components/Leaderboard.tsx` | What every game's leaderboards are made of: the page header and tabs, the sign-in prompt, the short board beside a game (`LeaderboardSection`) and the list (`BoardList`: the top, then you below a dashed line). Each game says what a row shows and how to load its board |
 | `src/games/arcade/` | What the arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles) share: the page frame, hearts, boon pick, end of a run and keys (`Arcade.tsx`), their leaderboards (`Leaderboard.tsx`), and what they keep on the phone |
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
-| `worker/index.ts` | The Worker: `/api/<game>/*` to that game's API (`worker/games.ts`), the page for the rest, with security headers. It also exports the Durable Object classes (Tack's, Mafia's, the table games', Goat Royale's and Undertow's) |
-| `worker/games.ts` | Every game's API by id (`GAME_APIS`; it has to have every game), and `routeApi`, which sends each request to its game or answers 404 |
-| `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, forfeits included, and records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `room.ts` (one game's rules: join, move, resign, rematch, cancel) |
-| `worker/mafia/` | Mafia online: `api.ts` (start a game, check a code, a game's WebSocket (`?tv=1` connects as a watcher), your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (sockets, saving, the alarm, writing the code's row and records) |
-| `worker/table/` | Every table game online: `api.ts` (open a table, look up a code, its WebSocket, your tables, your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (sockets, saving, the alarm, writing `table_games`, `table_seats` and `table_records`) |
-| `worker/royale/` | Goat Royale's rooms: `api.ts` (open a room, check a code, a room's WebSocket as the TV or a phone), `object.ts` (the Durable Object, a thin shell), `host.ts` (slots, passing controls to the TV and what it shows to the phones) |
+| `worker/index.ts` | The Worker: `/api/<game>/*` to that game's API (`worker/games.ts`), the page for the rest, with security headers. It also exports the two Durable Object classes: Tack's (`TackGame`) and `GameVenue` |
+| `worker/games.ts` | Every game's API by id (`GAME_APIS`; it has to have every game), and `routeApi`, which sends each request to its game (or `/api/codes/` to `worker/venue/codes.ts`) or answers 404 |
+| `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, forfeits included, and records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `game.ts` (one game's rules: join, move, resign, rematch, cancel) |
+| `worker/venue/` | The **venue**: one Durable Object per join code (`GameVenue`), holding one game of any kind: a table, Mafia, Undertow or Goat Royale's party mode. `object.ts` (`GameVenue`: storage, sockets and alarm, handed to whichever kind holds the code), `core.ts` (`VenueCore`: which kind holds the code, and opening a new kind there only once the old game has let the code go), `wire.ts` (what a kind plugs in: `Kind`, the tools it gets, the headers the Worker sets), `host.ts` (`VenueHost`: saving, sending each person their own view, the alarm, writing the game's rows and records with retries; tables and Mafia bring their `VenueRules`), `api.ts` (first names, new codes, `openVenue` with the host limit, `venueFor`, `connect` for a WebSocket, which names the kind it expects), `codes.ts` (one set of codes for every game: whether any game is using a code, which game has it, and `GET /api/codes/<code>`) |
+| `worker/mafia/` | Mafia online, in a venue: `api.ts` (start a game, check a code, a game's WebSocket (`?tv=1` connects as a watcher), your record), `venue.ts` (how it plugs into the venue), `host.ts` (Mafia's `VenueRules`: its rules and its rows, `mafia_games` and `mafia_records`) |
+| `worker/table/` | Every table game online, in a venue: `api.ts` (open a table, look up a code, its WebSocket, your tables, your record), `venue.ts` (how it plugs into the venue), `host.ts` (the table's `VenueRules`: its rules and its rows, `table_games`, `table_seats` and `table_records`) |
+| `worker/royale/` | Goat Royale's party mode: `api.ts` (start a game, check a code, a game's WebSocket as the TV or a phone), `venue.ts` (how it plugs into the venue), `host.ts` (slots, passing controls to the TV and what it shows to the phones) |
 | `worker/boards.ts` | Reading any game's leaderboard: each game ranks with its own query (`Ranking`), and `readBoard` and `rankOf` run it for the top and for one person |
 | `worker/http.ts` | The JSON answers every API sends (`json`, `fail`, `bad`) |
 | `worker/arcade.ts` | The arcade games' leaderboard API, one handler for all of them, each at its own address: `POST /api/<game>/scores` and `GET /api/<game>/boards/<daily:day or best>`. |
 | `worker/birdle.ts` | Birdle's leader-bird API under `/api/birdle/`: `POST results` (checks the guesses) and `GET boards/<daily:day or wins>` |
-| `worker/chess.ts` | Chess's API under `/api/chess/`: the lobby, a game, and start, join, move, resign and cancel |
-| `worker/waddle.ts` | Waddles' leaderboard API under `/api/waddle/` (`?without=super` leaves out super penguin runs) |
+| `worker/chess.ts` | The old Chess games' API under `/api/chess/games`: the lobby, a game, and start, join, move, resign and cancel. The rest of `/api/chess/` is the table's (`worker/games.ts`) |
+| `worker/waddle.ts` | Waddles' leaderboard API under `/api/waddle/` (`?attempt=best` adds each person's best try as its own row when it beat their first; `?without=super` leaves out super penguin runs) |
 | `shared/waddle.ts` | Waddles' rules, solver, puzzle maker, hints, lives and super penguin (no React) |
+| `shared/maki.ts` | Maki Loop's rules: the belt, taps, ticks, jams, replaying a round, the computer player and dealing levels (no React) |
 | `shared/birdle.ts` | Birdle's rules: clues for a guess (doubled letters included), the day's word, sharing (no React, no word lists) |
 | `shared/birdle-words.ts` | Birdle's words: `ANSWERS` in daily order, and every word it accepts as a guess |
 | `shared/tack/` | Tack's rules for both games (`rules.ts`), the computer player (`ai.ts`), and what the page and the Worker send each other online (`online.ts`). No React |
-| `worker/undertow/` | Undertow online: `api.ts` (start a game, check a code, a game's WebSocket, your record), `object.ts` (the Durable Object, a thin shell), `host.ts` (sockets, the game's clock while it's on, saving, writing the code's row and records) |
-| `shared/undertow/` | Undertow's station (`map.ts`: rooms, walls, stations, pipes, paths, lamps), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`room.ts`, run by the Durable Object and by practice) and the computer divers (`practice.ts`). No React |
-| `shared/mafia/` | Mafia's roles, setups and settings (`roles.ts`), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`room.ts`, run by the Durable Object and by practice games), and the computer players (`practice.ts`). No React |
-| `shared/table/` | The shared table for table games: what a game's rules provide (`rules.ts`), every table game (`games.ts`), one table's lobby, seats, play and records (`room.ts`), and what the page and the Worker send each other (`online.ts`). No React |
+| `worker/undertow/` | Undertow online: `api.ts` (start a game, check a code, a game's WebSocket, your record), `venue.ts` (how it plugs into the venue), `host.ts` (sockets, the game's clock while it's on, saving, writing the code's row and records) |
+| `shared/undertow/` | Undertow's station (`map.ts`: rooms, walls, stations, pipes, paths, lamps), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`game.ts`, run by the Durable Object and by practice) and the computer divers (`practice.ts`). No React |
+| `shared/mafia/` | Mafia's roles, setups and settings (`roles.ts`), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`game.ts`, run by the Durable Object and by practice games), and the computer players (`practice.ts`). No React |
+| `shared/venue.ts` | What venues share with pages: a `Person`, the join codes (also Undertow's and Goat Royale's) and `CodeLookup` (which game has a code) |
+| `shared/table/` | The shared table for table games: what a game's rules provide (`rules.ts`), every table game (`games.ts`), one table's lobby, seats, play and records (`table.ts`), and what the page and the Worker send each other (`online.ts`). No React |
 | `shared/runes.ts` | Rune Duel's rules and computer wizards (no React) |
 | `shared/rounds/` | Rounds' rules (`rules.ts`: checking a case, playing a card, scoring, mastery, unlocking, picking a shift) and its cases (`cases/*.json`, in order in `cases.ts`). No React |
 | `shared/sumo.ts` | Goat Sumo's rules, physics and computer goat (no React) |
@@ -455,9 +541,10 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/heist.ts` | Heist Night's museum, roles, rounds, what each role sees, and computer crewmates (no React) |
 | `shared/crowns.ts` | Four Crowns' realm, orders and battles, harvests, and computer kingdoms (no React) |
 | `shared/royale.ts` | Goat Royale's rules, physics and computer goats (no React) |
-| `shared/royale-online.ts` | What Goat Royale's room, TV and phones send each other, and the goats' colors (no React) |
-| `shared/chess.ts` | Chess's types and limits, for the page and the Worker |
-| `shared/games.ts` | Every game's id (its code and API name: `/api/<id>/`) and family, in the front page's order (within each player-count section). Adding a game starts here |
+| `shared/royale-online.ts` | What Goat Royale's venue, TV and phones send each other, and the goats' colors (no React) |
+| `shared/chess-table.ts` | Chess as a table game: moves, the end of a game, the clock and the computer players (no React) |
+| `shared/chess.ts` | The old Chess games' types and limits, and the time controls both use |
+| `shared/games.ts` | The game types (`GAME_TYPES`, with the front page's name and line for each) and every game's id (its code and API name: `/api/<id>/`) and type (`GAME_TYPE_OF`). Adding a game starts here |
 | `shared/boards.ts` | What every game's leaderboards share, page and Worker: today, a real day, how long a day stays open, when a run was played, a board's shape, the rows a page shows, and `clock` |
 | `shared/waddle-board.ts` | Waddles' boards: what's a valid round and time, and what counts |
 | `shared/birdle-board.ts` | Birdle's boards: what the page sends and gets back |
@@ -481,6 +568,9 @@ On a phone:
 - Use the phone's own pickers: `type="date"`, `inputMode`, `NativeSelect`.
 - Keep content clear of the notch and home bar: the template's header and page already
   pad with `env(safe-area-inset-*)`.
+- The header is sticky, full width and opaque (`Header.tsx`): on an iPhone's home
+  screen, iOS colors the status bar from it, and blurs the top of the page without one.
+  Something else sticky sits below it (`top-20`, not `top-4`).
 
 On a desktop:
 
@@ -517,13 +607,17 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
   must read on it), gold (`--brand-accent`, one bright highlight: dark text must read on
   it), a cream page with faint tent stripes, and a deep plum page in dark mode. The front
   page wears it, and so does any game without a theme of its own (a new game starts
-  that way). `src/components/Carnival.tsx` has the tent and bunting.
+  that way). The header says **Webecke Games** on every page, in webecke.dev's own fonts
+  (`.games-header`): a theme changes its colors, never its type. `src/components/Carnival.tsx` has the tent and bunting.
 - Each game has its own theme, `theme: { name, color }` in `GAMES`
   (`src/games/index.ts`). `App.tsx` sets `data-theme="<name>"` on `<html>` on that game's
   pages and the phone's bar color to `color`; `styles.css` overrides the tokens under
   `:root[data-theme='<name>']`, light and dark. The themes so far:
   - Waddles: `polar`, sea blue and sunshine on ice.
   - Birdle: `meadow`, leaf green and chick yellow under a sunny sky.
+  - Maki Loop: `kaiten`, indigo and salmon on pale hinoki wood with a faint grain; a
+    lantern-lit bar by night. The board (a hinoki counter, a steel-railed belt, black and
+    red lacquer boxes with gold-corded lids) is the same in both modes.
   - Chess: `club`, ink black and brass on ivory, serif headings (a theme can set
     `--font-heading`), a faint checkerboard.
   - Mafia: `noir`, blood red and old gold. It's dark in both modes (the game is its own
@@ -593,16 +687,17 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   (keys start `games:<game>:v1:`), so anyone can play without signing in. Waddles keeps
   the round in progress in `sessionStorage` instead, so it's gone when the browser
   closes; solves waiting for the leader bird stay in `localStorage` (`unsent:<round>`).
-  Each round there keeps the solves the leader bird would: the first with super penguin
-  and the first organic, in the order they were played, so a replay before the first
-  solve has gone can't take its place. A round's own page sends any earlier waiting
-  solve of that round before its own (`sendRound`).
+  Each round there keeps every solve, in the order they were played (the first 20), as
+  each is a try on the leader bird. A round's own page sends any earlier waiting solve of
+  that round before its own (`sendRound`).
 - Waddles' leaderboards live in this app's database (`env.DB`, `webecke-app-games`):
-  `waddle_progress` (each person's highest level solved) and `waddle_times` (each person's
-  first solve of each round, one with super penguin and one organic: its time, mode,
-  lives left (`lives`, empty for Relaxed), whether a hint was used, when the phone says it was played (`played_at`) and when it
-  arrived (`solved_at`, which breaks ties); rows from before migration `0004` have no
-  `played_at` or `lives`). Rows are keyed by `user.id`, never email, and hold no names:
+  `waddle_progress` (each person's highest level solved) and `waddle_solves` (every solve
+  of each round: its time, mode, super penguin, lives left (`lives`, empty for Relaxed),
+  whether a hint was used, when the phone says it was played (`played_at`, which orders
+  the tries) and when it arrived (`solved_at`, which breaks ties); rows from before
+  migration `0004` have no `played_at` or `lives`). Its `solve_id` is made from when the
+  phone says the solve was played, so one sent twice is kept once. Migration `0018` moved
+  the first solves from `waddle_times` (the table before tries) over and dropped it. Rows are keyed by `user.id`, never email, and hold no names:
   the page looks names up with `usePeople()`. Only signed-in people can read or write
   them. Signing in shares the phone's progress with the account (`/api/waddle/progress`).
   Every solve is queued on the phone and sent at once; one that couldn't go (signed out,
@@ -617,7 +712,7 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   - `storage.ts` moves anything saved under `games:floes:v1:` to `games:waddle:v1:` the
     first time a page reads or writes, merging progress if both are there.
   - Migrations `0001` and `0002` still say `floes_`; `0003` renamed the tables.
-- Chess's games are in `chess_games` (`migrations/0004`). Players are keyed by
+- Chess's games are tables now (below). Games from before are in `chess_games` (`migrations/0004`). Players are keyed by
   `user.id`; unlike Waddles, a game keeps each player's first name and goat picture, so
   people who aren't signed in can watch. Writes are one conditional `UPDATE` each (a
   move lands only if the game is still at the move the player saw), as D1 has no
@@ -645,10 +740,12 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   The Worker passes the signed-in person to the object in a header it sets itself on a
   fresh request; nothing else from the browser reaches it.
 - Tests run in Node, where `cloudflare:workers` doesn't exist: `vitest.config.ts` points
-  it at `tests/cloudflare-workers.ts`. Tack's, Mafia's and Undertow's online tests drive `RoomHost`,
-  `MafiaHost` and `UndertowHost` with fake sockets and real SQLite; the Durable Object shell itself only runs in `wrangler dev`.
-- Mafia's games live in their Durable Objects (`MafiaGame`, named by the code; storage
-  key `room`). After every change the object writes the code's row (`mafia_games`:
+  it at `tests/cloudflare-workers.ts`. Tack's, Mafia's, the table's and Undertow's online tests drive `TackHost`,
+  `MafiaHost`, `TableHost` and `UndertowHost` with fake sockets and real SQLite (the
+  table's and Mafia's run on `VenueHost`), and `tests/venue.test.ts` drives `VenueCore` with fake
+  kinds; the Durable Object shells themselves only run in `wrangler dev`.
+- Mafia's games live in their venues (`GameVenue`, named by the code; storage
+  key `game`). After every change the object writes the code's row (`mafia_games`:
   host, phase, player count, with a `version` and `created_at` so an older write never
   wins) and each finished game's records (`mafia_records`, a row per player: role, side,
   won, survived), from `migrations/0009`. No names are kept in either; the page looks
@@ -656,15 +753,15 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   a WebSocket. The object's one alarm runs the phase's clock and retries a failed
   database write a minute later. A code nobody has touched for 2 days can start a new
   game; a host may run 5 unfinished games at once.
-- Each person gets the Mafia game as they may see it (`view` in `shared/mafia/room.ts`):
+- Each person gets the Mafia game as they may see it (`view` in `shared/mafia/game.ts`):
   their own role, their Mafia teammates if they're in the Mafia, the dead's roles or
   sides as the settings say, a revealed Mayor, and everything at the end or to a
   narrating host. Account ids never reach the page: players are known by a made-up
   `key`. The tests check a villager's view has nothing more. Roles are dealt with
   `crypto.getRandomValues`. The phone keeps the last game you were in (`last`, for a
   day) and the sound and voice switches under `games:mafia:v1:`.
-- Undertow's games live in their Durable Objects (`UndertowGame`, named by the code;
-  storage key `room`). Unlike Mafia's, the game stays in memory while anyone is
+- Undertow's games live in their venues (`GameVenue`, named by the code;
+  storage key `game`). Unlike Mafia's, the game stays in memory while anyone is
   connected, and a clock runs ten times a second during a game: it moves the reveal and
   meetings along and sends each page where the people it can see are. Where people
   walk isn't saved; everything else is, as it happens. The code's row
@@ -673,13 +770,13 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   survived) once, from `migrations/0014`; a failed write is tried again a minute later
   by the alarm. No names in either. Only codes in `undertow_games` get a WebSocket; a
   code unused for 2 days can start a new game; a host may run 5 at once. Each page gets
-  the game as its player may see it (`view` in `shared/undertow/room.ts`): a diver sees
+  the game as its player may see it (`view` in `shared/undertow/game.ts`): a diver sees
   no one's role but their own, and doesn't learn someone was ambushed until the helmet
   is found; a Mimic sees the other Mimics; ghosts and the end see everything. Roles are
   dealt with `crypto.getRandomValues`. The phone keeps the last game you were in under
   `games:undertow:v1:last`.
-- Table games' tables live in their Durable Objects (`TableGame`, named by the code;
-  storage key `room`), from `migrations/0011`. After every change the object writes the
+- Table games' tables live in their venues (`GameVenue`, named by the code;
+  storage key `game`), from `migrations/0011`. After every change the object writes the
   table's row (`table_games`: game, host, phase, seats, with a `version` and
   `created_at` so an older write never wins), who sits there and whether it's their move
   (`table_seats`, for "Your tables"), and each finished game's results (`table_records`:
@@ -687,11 +784,15 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   Only codes in `table_games` get a WebSocket, and only under their own game's address.
   A code nobody has touched for a month can open a new table; a person may host 8
   unfinished tables of a game at once. Games on this phone aren't saved or recorded.
-- Goat Royale's rooms live in their Durable Objects (`RoyaleRoom`; storage key `room`):
+- Goat Royale's party mode games live in their venues (`GameVenue`; storage key `game`):
   the slots (a phone's made-up id, and a first name and picture if signed in) and what
-  the TV last showed. `royale_rooms` (`migrations/0013`) has each code, who opened it and
-  when, so only real codes from the last day get a WebSocket; no names. A person may open
-  12 rooms a day. Nothing about a brawl is saved or recorded.
+  the TV last showed. `royale_games` (`migrations/0013`, renamed from `royale_rooms` in `0016`) has each code, who opened it and
+  when, so only real codes from the last day get a WebSocket; no names. A person may start
+  12 a day. Nothing about a brawl is saved or recorded.
+- Each venue also keeps which kind of game holds it (storage key `kind`). Until
+  `wrangler.jsonc`'s migration `v6`, each kind had its own class (`MafiaGame`,
+  `TableGame`, `UndertowGame`, `RoyaleRoom`); `v6` deleted them and their games, and
+  `migrations/0015` marks every game that was still open as cancelled.
 - Change the schema only with a new migration file; never edit one that has shipped.
   The deploy applies new ones before the new code goes live.
 - Birdle keeps each day's guesses, result and start time (`day:<date>`), the practice
@@ -705,6 +806,14 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   (`solved_at`, which breaks ties).
 - Reordering or removing Birdle's `ANSWERS`, or changing `FIRST_DAY` in
   `shared/birdle.ts`, changes the word for every day. Add new answers at the end only.
+- Maki Loop keeps on the phone, under `games:maki:v4:` (`v1` to `v3` were from before
+  the levels changed, while only the owner played), how far you've got and your best
+  times (`progress`, in milliseconds), and the round in progress as its taps
+  (`round:<key>` in sessionStorage, gone after an hour untouched). Nothing goes to the
+  server yet.
+- Changing how Maki Loop deals or plays (`shared/maki.ts`: the belt and its shapes, `TICK_MS`,
+  the computer player) or a level's recipe (`src/games/maki/levels.ts`) changes levels people
+  have already played, and the times on them. Don't, unless the owner asks.
 - Changing how Waddles makes puzzles (`shared/waddle.ts`) or which size a level gets
   (`src/games/waddle/levels.ts`) changes every board people have already played. Don't,
   unless the owner asks.
@@ -714,17 +823,19 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 
 ## Adding a game
 
-1. Give it an id and a family in `shared/games.ts` (its place there is its order within
-   its front-page section).
+1. Give it an id and a game type in `shared/games.ts`. Its section on the front page is
+   its type; within it, games with the same most players go in this list's order.
 2. Make `src/games/<slug>/` with its pages, and its rules in `shared/<slug>.ts` with
    tests in `tests/`.
 3. Add it to `PAGES` in `src/games/index.ts` (name, one-line tagline, a small icon, how
-   many play (`players`: its section on the front page), and
+   many people play and whether computer players can (`players`: shown on its card, and
+   its place in its section), and
    its own `theme` when it gets one; until then it wears the carnival. See "Look and feel").
 4. Give it an API in `worker/games.ts`, answering under `/api/<id>/`. An arcade game uses
    the shared one (and needs a migration: `arcade_scores` only takes the games it names).
 5. Add its paths in `Page` in `src/App.tsx`, under `/<slug>`.
-6. Check it at 375px and at about 1280px wide, light and dark, before calling it done.
+6. Give it a tutorial card: 3 or 4 steps in `TUTORIALS` (`src/tutorial/steps.ts`), each with a picture in `art.tsx` drawn in the game's own look.
+7. Check it at 375px and at about 1280px wide, light and dark, before calling it done.
 
 ## Don't
 

@@ -6,7 +6,7 @@
  * shows only what the whole room may see, even on a laptop signed in as a player.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Alert, Button, ButtonLink, Dialog, Label, NativeSelect } from '@webecke/ui';
+import { Alert, AlertDescription, Button, ButtonLink, Dialog, Label, NativeSelect } from '@webecke/ui';
 import { Check, Eye, FastForward, LoaderCircle, LogOut, Square, Tv, UserX, WifiOff, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ClientMessage, GameView, PlayerView } from '../../../shared/mafia/online';
@@ -80,7 +80,7 @@ export function MafiaGame({ code }: { code: string }) {
               <WifiOff className="size-4" /> Reconnecting…
             </p>
           )}
-          {sock.error && <Alert variant="destructive">{sock.error}</Alert>}
+          {sock.error && <Alert variant="destructive"><AlertDescription>{sock.error}</AlertDescription></Alert>}
         </>
       }
       aside={

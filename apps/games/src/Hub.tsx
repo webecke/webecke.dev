@@ -1,43 +1,50 @@
-/** games.webecke.dev's front page: the games, in sections by how many are playing. */
+/** games.webecke.dev's front page: a box to join any game by its code, then the games in a section for each game type, each showing how many play. */
 import { Container } from '@webecke/ui';
-import { ChevronRight, Users } from 'lucide-react';
+import { Bot, ChevronRight, Users } from 'lucide-react';
 import { GAMES, type Game } from './games';
-import { GROUP_INFO, grouped, playersLabel } from './games/players';
+import { GAME_TYPE_INFO } from '../shared/games';
+import { byType, playersLabel } from './games/players';
 import { Bunting, Tent } from './components/Carnival';
 import { Link } from './router';
+import { JoinTicket } from './components/CodeJoin';
 
 export function Hub() {
-  const sections = grouped(GAMES);
+  const sections = byType(GAMES);
   return (
     <Container wide className="flex flex-1 flex-col gap-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-10">
       <div className="bg-card shadow-card overflow-hidden rounded-2xl border">
         <Bunting className="h-7" />
-        <div className="flex items-center gap-3 px-4 pt-1 pb-4">
-          <Tent className="sway size-16 shrink-0" />
-          <div className="flex flex-col gap-0.5">
-            <h2 className="text-2xl font-bold">Pick a game</h2>
-            <p className="text-muted-foreground">Little games for phones. No ads, ever.</p>
+        <div className="flex flex-col gap-5 px-4 pt-1 pb-5 md:flex-row md:items-center md:justify-between md:gap-8">
+          <div className="flex items-center gap-3">
+            <Tent className="sway size-16 shrink-0" />
+            <div className="flex flex-col gap-0.5">
+              <h2 className="text-2xl font-bold">Pick a game</h2>
+              <p className="text-muted-foreground">Little games for phones. No ads, ever.</p>
+            </div>
+          </div>
+          <div className="md:w-[25rem] md:shrink-0">
+            <JoinTicket />
           </div>
         </div>
-        <nav aria-label="How many are playing" className="flex flex-wrap gap-2 px-4 pb-4">
-          {sections.map(({ group }) => (
+        <nav aria-label="Game types" className="flex flex-wrap gap-2 px-4 pb-4">
+          {sections.map(({ type }) => (
             <a
-              key={group}
-              href={`#${group}`}
+              key={type}
+              href={`#${type}`}
               className="bg-muted hover:bg-accent focus-visible:ring-ring inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold focus-visible:ring-2 focus-visible:outline-none"
             >
-              {GROUP_INFO[group].name}
+              {GAME_TYPE_INFO[type].name}
             </a>
           ))}
         </nav>
       </div>
-      {sections.map(({ group, games }) => (
-        <section key={group} id={group} aria-labelledby={`${group}-heading`} className="flex scroll-mt-4 flex-col gap-3">
+      {sections.map(({ type, games }) => (
+        <section key={type} id={type} aria-labelledby={`${type}-heading`} className="flex scroll-mt-[calc(env(safe-area-inset-top)+4.75rem)] flex-col gap-3">
           <div className="flex flex-col gap-0.5 px-1 pt-2">
-            <h2 id={`${group}-heading`} className="text-xl font-bold">
-              {GROUP_INFO[group].name}
+            <h2 id={`${type}-heading`} className="text-xl font-bold">
+              {GAME_TYPE_INFO[type].name}
             </h2>
-            <p className="text-muted-foreground text-sm">{GROUP_INFO[group].blurb}</p>
+            <p className="text-muted-foreground text-sm">{GAME_TYPE_INFO[type].blurb}</p>
           </div>
           <ul className="grid gap-3 md:grid-cols-2">
             {games.map((game) => (
@@ -65,6 +72,13 @@ function GameCard({ game: { slug, name, tagline, Icon, players } }: { game: Game
           <span className="text-muted-foreground mt-1 inline-flex items-center gap-1 text-xs font-medium">
             <Users aria-hidden className="size-3.5" />
             {playersLabel(players)}
+            {players.computer && (
+              <>
+                <span aria-hidden>·</span>
+                <Bot aria-hidden className="size-3.5" />
+                <span className="sr-only">, computer players can join in</span>
+              </>
+            )}
           </span>
         </span>
         <ChevronRight className="text-muted-foreground size-5 shrink-0" />

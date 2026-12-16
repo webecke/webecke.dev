@@ -12,7 +12,7 @@ import { Bell, Footprints, LogOut, Map as MapIcon, Skull, Wrench, Zap, X } from 
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { BELL, FIXES, H, HALLS, PIPES, ROOMS, ROOM_NAMES, W, pipeById, spotById, type Minigame } from '../../../shared/undertow/map';
 import type { ClientMessage, GameView } from '../../../shared/undertow/online';
-import { MIN_TASK_MS } from '../../../shared/undertow/room';
+import { MIN_TASK_MS } from '../../../shared/undertow/game';
 import { HelmetMark, useLeft } from './parts';
 import { JobDialog } from './Minigames';
 import { NOBODY_NEAR, Stage, type Me, type Near, type Snap } from './Stage';

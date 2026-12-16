@@ -22,6 +22,8 @@ export default webeckeApp({
   token get a 401 before your code runs, except paths listed in `publicPaths`.
 - **Public apps** (`"access": "public"`): everyone gets in; `user` is null when nobody's
   signed in. Decide in your code what anonymous visitors see.
+- `"builders": true` in `app.json` lets builders ask the build bot to change the app
+  ([docs/builders.md](../../docs/builders.md)). Only CI reads it; it changes nothing at runtime.
 - Key per-user data by `user.id`, not email.
 - Never read the `x-webecke-user` header or cookies yourself; the SDK removes the header
   before your handler sees the request.

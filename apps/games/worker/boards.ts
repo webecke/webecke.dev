@@ -15,10 +15,13 @@ export interface Ranking {
   args: unknown[];
 }
 
-/** Where one person is on a board, or null if they're not on it. */
+/**
+ * Where one person is on a board, or null if they're not on it. On a board where someone
+ * can have more than one row (Waddles' best tries), their highest.
+ */
 export async function rankOf<R>(db: D1Database, ranking: Ranking, userId: string): Promise<R | null> {
   return db
-    .prepare(`${ranking.sql} select * from ranked where userId = ?${ranking.args.length + 1}`)
+    .prepare(`${ranking.sql} select * from ranked where userId = ?${ranking.args.length + 1} order by rank limit 1`)
     .bind(...ranking.args, userId)
     .first<R>();
 }

@@ -51,7 +51,7 @@ export function ContestPage({ contest, player: asked }: { contest: ContestId; pl
               <WhosePicks contest={contest} players={players} player={player} />
               <GameList games={shape.loose} player={player} />
             </div>
-            <div className="lg:sticky lg:top-4">{standings}</div>
+            <div className="lg:sticky lg:top-20">{standings}</div>
           </div>
         ) : (
           // Bracket: it needs the full width, so the standings go under it.

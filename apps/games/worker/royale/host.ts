@@ -1,15 +1,15 @@
 /**
- * Everything one Goat Royale room's Durable Object does, written against small interfaces
+ * Everything one Goat Royale party mode game's venue does, written against small interfaces
  * (saved data and open sockets) so tests can run it with fakes. The Durable Object
  * (object.ts) plugs Cloudflare's versions in.
  *
- * A room has a TV (only the person who opened it may be the TV) and up to four phones,
+ * A game has a TV (only the person who opened it may be the TV) and up to four phones,
  * each in a slot. A phone keeps its slot by its own made-up id, so it gets it back after a
  * reconnect. Phones' controls go straight to the TV and are never saved; anything else
  * that changes (who's in, what the TV shows) is saved and sent to everyone.
  */
 import { MAX_GOATS } from '../../shared/royale';
-import { NO_SHOW, ROOM_FOR_MS, parsePadMessage, parseTvMessage, type RoomView, type ServerMessage, type Show } from '../../shared/royale-online';
+import { NO_SHOW, GAME_FOR_MS, parsePadMessage, parseTvMessage, type RoyaleView, type ServerMessage, type Show } from '../../shared/royale-online';
 
 export interface Person {
   id: string;
@@ -31,7 +31,7 @@ export interface Slot {
   picture: string | null;
 }
 
-export interface RoomData {
+export interface RoyaleData {
   code: string;
   hostId: string;
   createdAt: number;
@@ -40,8 +40,8 @@ export interface RoomData {
 }
 
 export interface HostDeps {
-  load(): RoomData | null;
-  save(data: RoomData): void;
+  load(): RoyaleData | null;
+  save(data: RoyaleData): void;
   /** Every open socket. The same socket is the same object each time. */
   sockets(): Socket[];
   now(): number;
@@ -52,15 +52,15 @@ const send = (s: Socket, m: ServerMessage) => s.send(JSON.stringify(m));
 export class RoyaleHost {
   constructor(private readonly deps: HostDeps) {}
 
-  /** Opens a room under this code. False if it's still in use (opened less than a day ago). */
+  /** Opens a game under this code. False if it's still in use (opened less than a day ago). */
   create(input: { code: string; hostId: string }): boolean {
     const old = this.deps.load();
-    if (old && this.deps.now() - old.createdAt < ROOM_FOR_MS) return false;
+    if (old && this.deps.now() - old.createdAt < GAME_FOR_MS) return false;
     this.deps.save({ code: input.code, hostId: input.hostId, createdAt: this.deps.now(), slots: Array.from({ length: MAX_GOATS }, () => null), show: NO_SHOW });
     return true;
   }
 
-  /** Who may connect: the room's opener as its TV, anyone as a phone. */
+  /** Who may connect: whoever opened it as its TV, anyone as a phone. */
   allows(role: 'tv' | 'pad', person: Person | null): boolean {
     const d = this.deps.load();
     if (!d) return false;
@@ -97,7 +97,7 @@ export class RoyaleHost {
     if (!m) return send(socket, { t: 'error', message: 'That message didn’t make sense.' });
     const slot = d.slots.findIndex((s) => s?.pad === socket.pad);
     if (m.t === 'join') return this.join(d, socket);
-    if (slot < 0) return send(socket, { t: 'error', message: 'The room is full. Wait for a free spot.' });
+    if (slot < 0) return send(socket, { t: 'error', message: 'This game is full. Wait for a free spot.' });
     if (m.t === 'in') return this.toTv({ t: 'in', slot, x: m.x, y: m.y, b: m.b });
     if (m.t === 'start') return this.toTv({ t: 'start', slot });
     // Leaving frees the slot for someone else.
@@ -106,7 +106,7 @@ export class RoyaleHost {
     this.broadcast(next);
   }
 
-  private join(d: RoomData, socket: Socket) {
+  private join(d: RoyaleData, socket: Socket) {
     if (!socket.pad) return this.broadcast(d);
     let slot = d.slots.findIndex((s) => s?.pad === socket.pad);
     if (slot < 0) {
@@ -126,7 +126,7 @@ export class RoyaleHost {
     for (const s of this.deps.sockets()) if (s.role === 'tv') s.send(text);
   }
 
-  private broadcast(d: RoomData, only?: 'tv' | 'pad') {
+  private broadcast(d: RoyaleData, only?: 'tv' | 'pad') {
     const sockets = this.deps.sockets();
     const online = new Set(sockets.flatMap((s) => (s.role === 'pad' && s.pad ? [s.pad] : [])));
     const slots = d.slots.map((s) => (s ? { name: s.name, picture: s.picture, online: online.has(s.pad) } : null));
@@ -134,8 +134,8 @@ export class RoyaleHost {
     for (const s of sockets) {
       if (only && s.role !== only) continue;
       const you = s.role === 'pad' ? d.slots.findIndex((x) => x?.pad === s.pad) : -1;
-      const room: RoomView = { code: d.code, slots, show: d.show, you: you >= 0 ? you : null, tv };
-      send(s, { t: 'room', room });
+      const view: RoyaleView = { code: d.code, slots, show: d.show, you: you >= 0 ? you : null, tv };
+      send(s, { t: 'view', view });
     }
   }
 }

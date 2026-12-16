@@ -142,7 +142,7 @@ export function BoardList<E extends RankedEntry>({
     <ol className="flex flex-col gap-2">
       {rows.map((row, i) => (
         <LeaderRow
-          key={row.userId}
+          key={`${row.userId}:${row.rank}`}
           rank={row.rank}
           name={people[row.userId]?.name ?? 'Someone'}
           picture={people[row.userId]?.picture}
