@@ -111,6 +111,9 @@ export default defineConfig({ plugins: [react(), tailwindcss(), webeckeIcons()] 
 - It writes `dist/icons/` (`icon-32.png`, `icon-180.png`, `icon-192.png`, `icon-512.png`,
   `manifest.webmanifest`) and serves the same in dev. The app's `app.json` needs
   `"publicPaths": ["/icons/"]`: phones fetch these without cookies.
+- Every link (and the manifest's icons) ends in `?v=` and a hash of that file, so a
+  changed icon gets a new URL. Browsers, Safari most of all, keep a tab icon by its URL
+  and would otherwise show the old one for weeks.
 - The manifest takes the app's name from `app.json` and its color from `theme-color` in
   `index.html`. People can add the app to their home screen; it opens full screen.
 - The icon must fill its square with an opaque background, use shapes only (no

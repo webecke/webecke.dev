@@ -10,6 +10,7 @@
  * Only PNGs are ever served. An SVG opened on its own can run script, so app SVGs are
  * never put on account.webecke.dev or an app's own origin.
  */
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { Resvg, initWasm } from '@resvg/resvg-wasm';
@@ -172,13 +173,26 @@ export function themeColorOf(html: string): string | null {
 }
 
 /**
+ * A short hash of an icon file. Browsers keep a tab icon by its URL, long after the file
+ * changes (Safari for weeks), so each link says `?v=<fingerprint>`: a new icon, a new URL.
+ */
+export function fingerprint(data: Uint8Array | string): string {
+  return createHash('sha256').update(data).digest('hex').slice(0, 10);
+}
+
+/** The URL of a file under ICONS_PATH, with its fingerprint when there is one. */
+export function iconUrl(file: string, version?: string): string {
+  return `${ICONS_PATH}${file}${version ? `?v=${version}` : ''}`;
+}
+
+/**
  * The web app manifest: what a phone uses when someone adds the app to their home
  * screen. Opens full screen at the app's front page, with its own icon.
  */
-export function webManifest(opts: { name: string; themeColor?: string | null }): string {
+export function webManifest(opts: { name: string; themeColor?: string | null; versions?: Partial<Record<string, string>> }): string {
   const color = opts.themeColor && COLOR_RE.test(opts.themeColor) ? opts.themeColor : DEFAULT_THEME_COLOR;
   const icon = (file: keyof typeof APP_ICON_SIZES, purpose?: string) => ({
-    src: `${ICONS_PATH}${file}`,
+    src: iconUrl(file, opts.versions?.[file]),
     sizes: `${APP_ICON_SIZES[file]}x${APP_ICON_SIZES[file]}`,
     type: 'image/png',
     ...(purpose ? { purpose } : {}),
