@@ -9,11 +9,11 @@ for phones, with no ads. It's public (`"access": "public"` in `app.json`): anyon
 play without signing in. People who are signed in see their picture and Sign out in the
 header; the app never builds a login.
 
-The games come in five **game types** (`shared/games.ts`), by whether you think or react,
+The games come in six **game types** (`shared/games.ts`), by whether you think or react,
 alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave), **arcade** (Dungeon Dash, Parry,
 Spell Slinger, Tiles), **turn based** (Tack, and the table games below: Chess,
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns), **brawl**
-(Goat Sumo, Goat Royale) and **party** (Mafia, Undertow). The front page has a section for
+(Goat Sumo, Goat Royale), **party** (Mafia, Undertow) and **talk** (36 Questions). The front page has a section for
 each type, and every game's card says how many can play (from 1 when one person can
 play the computer) and, with a robot, whether computer players can join a real game, not just
 practice (`players` in `src/games/index.ts`). Each game has its own API at `/api/<id>/`, and what games have in
@@ -412,6 +412,23 @@ the computer goat are `shared/sumo.ts`; the page draws on a canvas
 On a touch screen it starts full screen (`PlayFrame.tsx`), so a quick tap never scrolls
 the page; the button beside Pause leaves it.
 
+**36 Questions** (`/questions`) is a conversation game for two people on one phone: take
+turns reading a question out, and both answer it. A deck is three sets of questions that
+go a little deeper each set, then a closing moment (some with a timer). Two ways to get a
+deck: one of six ready-made packs of 36 (`shared/questions/packs.ts`: The Classic, First
+Dates, Partners, Old Friends, Family, Just for Fun; 12, 24 or all 36 of them), or the deck
+maker (`/questions/make`), which deals a fresh deck from a few choices: who you are to
+each other, the mood (playful to heartfelt), how deep to go, any topics, and how many
+(`shared/questions/generate.ts`: question templates tagged by topic, depth, tone and who
+they suit, with a slot filled from a list, dealt by a seed so the same choices and seed
+always give the same deck). In a made deck, New question swaps one for another of the
+same depth. The questions are our own, in the spirit of the psychology study, none copied
+from it. It runs offline: no AI, nothing on the server. The game (`/questions/play`)
+fills the screen with no scrolling: one card at a time, whose turn it is, and Back and
+Next (or arrow keys, or a swipe). Face each other turns each question to its reader when
+the phone lies flat between them. The deck, names and step are kept on the phone
+(`deck.ts` is the game; `src/games/questions/`).
+
 **Goat Royale** (`/royale`) is a live brawl for up to 4 goats on a floating island. A
 stick runs; holding the butt button winds up (the goat slows down; a full charge takes
 0.7 seconds) and letting go charges the way it faces. A goat rammed by a charge flies, the
@@ -489,6 +506,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/runes/` | Rune Duel's pages (`RunesPages.tsx`; they load lazily), the arena (`Arena.tsx`) and the art (`art.tsx`: rune glyphs, icon, sigil) |
 | `src/games/rounds/` | Rounds' pages (`RoundsPages.tsx`; they load lazily): the front page, playing a case or a shift (the swipe deck and meters), the debrief, the shift summary and writing a case. Also the portraits, meter icons and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/sumo/` | Goat Sumo's pages and canvas (`SumoPages.tsx`) and icon |
+| `src/games/questions/` | 36 Questions' pages (`QuestionsPages.tsx`; they load lazily): the front page, the deck maker and the game. Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/orbit/` | Orbit Artillery's pages (`OrbitPages.tsx`; they load lazily), the field (`Field.tsx`) and icon |
 | `src/games/tidepool/` | Tidepool's pages (`TidepoolPages.tsx`; they load lazily), the pool (`Pool.tsx`) and icon |
 | `src/games/skyfleet/` | Skyfleet's pages (`SkyfleetPages.tsx`; they load lazily), the sky map (`SkyMap.tsx`) and icon |
@@ -535,6 +553,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/runes.ts` | Rune Duel's rules and computer wizards (no React) |
 | `shared/rounds/` | Rounds' rules (`rules.ts`: checking a case, playing a card, scoring, mastery, unlocking, picking a shift) and its cases (`cases/*.json`, in order in `cases.ts`). No React |
 | `shared/sumo.ts` | Goat Sumo's rules, physics and computer goat (no React) |
+| `shared/questions/` | 36 Questions: the packs (`packs.ts`), the deck maker (`generate.ts`) and a game (`deck.ts`: steps, whose turn, swapping, reading a saved game back). No React |
 | `shared/orbit.ts` | Orbit Artillery's rules, shot flight and computer gunners (no React) |
 | `shared/tidepool.ts` | Tidepool's rules, the pool's cells and computer players (no React) |
 | `shared/skyfleet.ts` | Skyfleet's rules, what each side sees, and computer captains (no React) |
@@ -651,6 +670,8 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
   - Goat Royale: `skyland`, sky blue and sunset orange on a pale sky; a deep evening sky
     by night. The island, the TV and the phone controller (in its goat's color) are the
     same in both modes.
+  - 36 Questions: `fireside`, deep wine and candle amber on warm cream; dark ember and
+    wine by night. Each card eases in (still for people who reduce motion).
 
   The arcade boards are dark in both modes, so a theme's dark page stays a step lighter
   than its board.
@@ -720,6 +741,9 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 - Rounds keeps on the phone, under `games:rounds:v1:`, its progress (`progress`: each
   case's attempts and best, each diagnosis's mastery) and the cases written there
   (`custom`, checked again whenever they're read).
+- 36 Questions keeps on the phone, under `games:questions:v1:`, the game in progress
+  (`game`: its deck, both names, the step, and Face each other; checked again whenever
+  it's read), the last two names (`names`) and the deck maker's last choices (`setup`).
 - Tack keeps on the phone, under `games:tack:v1:`, the board, level and side picked last
   (`prefs`), each game on this phone with its score (`local:<board>:<opponent>`; Continue
   lists the unfinished ones), and finished or forfeited games against the computer

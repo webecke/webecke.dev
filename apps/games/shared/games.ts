@@ -21,8 +21,10 @@
  * - brawl: react, together. Live goat fights on one screen: one phone, or a TV with
  *   phones as controllers.
  * - party: a room of people, each on their own phone, by a join code, with a host.
+ * - talk: no winner, just conversation. Two people and one phone, taking turns with
+ *   questions that go a little deeper as they play.
  */
-export const GAME_TYPES = ['puzzle', 'arcade', 'turn-based', 'brawl', 'party'] as const;
+export const GAME_TYPES = ['puzzle', 'arcade', 'turn-based', 'brawl', 'party', 'talk'] as const;
 export type GameType = (typeof GAME_TYPES)[number];
 
 /** What the front page says about each game type. */
@@ -32,6 +34,7 @@ export const GAME_TYPE_INFO: Record<GameType, { name: string; blurb: string }> =
   'turn-based': { name: 'Turn based', blurb: 'Outthink each other: online, against the computer, or passing one phone.' },
   brawl: { name: 'Brawl', blurb: 'Live goat fights: shove each other out, on one phone or a big screen.' },
   party: { name: 'Party', blurb: 'A whole room, everyone on their own phone.' },
+  talk: { name: 'Talk', blurb: 'No score, no winner: questions to answer together and get closer.' },
 };
 
 /**
@@ -60,6 +63,7 @@ export const GAME_TYPE_OF = {
   royale: 'brawl',
   mafia: 'party',
   undertow: 'party',
+  questions: 'talk',
 } as const satisfies Record<string, GameType>;
 
 export type GameId = keyof typeof GAME_TYPE_OF;

@@ -48,6 +48,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   crowns: (request, env, user) => handleTable('crowns', request, env, user),
   royale: (request, env, user) => handleRoyale(request, env, user),
   undertow: (request, env, user) => handleUndertow(request, env, user),
+  // 36 Questions is played on one phone: it keeps nothing on the server.
+  questions: async () => fail('Not found', 404),
 };
 
 /** A request for /api/…: to its game's API, or 404 if there's no such game. */

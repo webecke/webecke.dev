@@ -978,6 +978,46 @@ function OnBelt({ x, y, kind }: { x: number; y: number; kind: number }) {
   );
 }
 
+/** 36 Questions: someone sitting, seen from the front. */
+function Talker({ x, y, c, s = 1 }: { x: number; y: number; c: string; s?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`}>
+      <path d="M-20 34a20 20 0 0140 0z" fill={c} />
+      <circle cx="0" cy="0" r="12" fill="#f3d3b5" />
+      <path d="M-12-2a12 12 0 0124 0c-4-6-20-6-24 0z" fill="#4a2b22" />
+    </g>
+  );
+}
+
+/** 36 Questions: a phone showing a question card, with lines for its words. */
+function QuestionPhone({ x, y, rot = 0, s = 1, reader = '#8e2c48' }: { x: number; y: number; rot?: number; s?: number; reader?: string }) {
+  return (
+    <g transform={`translate(${x} ${y}) rotate(${rot}) scale(${s})`}>
+      <rect x="-24" y="-42" width="48" height="84" rx="8" fill="#2a1a20" />
+      <rect x="-20" y="-36" width="40" height="72" rx="5" fill="#fff6ea" />
+      <rect x="-12" y="-28" width="24" height="7" rx="3.5" fill={reader} />
+      <rect x="-14" y="-12" width="28" height="4" rx="2" fill="#5a1a2c" />
+      <rect x="-14" y="-4" width="28" height="4" rx="2" fill="#5a1a2c" />
+      <rect x="-9" y="4" width="18" height="4" rx="2" fill="#5a1a2c" />
+      <rect x="-14" y="22" width="28" height="7" rx="3.5" fill="#8e2c48" />
+    </g>
+  );
+}
+
+/** 36 Questions: a speech bubble. */
+function Bubble({ x, y, w = 44, c = '#f5b971', tail = 'left' }: { x: number; y: number; w?: number; c?: string; tail?: 'left' | 'right' }) {
+  const t = tail === 'left' ? `M${-w / 2 + 8} 12l-8 12 16-12z` : `M${w / 2 - 8} 12l8 12-16-12z`;
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <rect x={-w / 2} y="-14" width={w} height="28" rx="12" fill={c} />
+      <path d={t} fill={c} />
+      <circle cx="-9" cy="0" r="3" fill="#5a1a2c" />
+      <circle cx="0" cy="0" r="3" fill="#5a1a2c" />
+      <circle cx="9" cy="0" r="3" fill="#5a1a2c" />
+    </g>
+  );
+}
+
 export const ART: Record<ArtName, () => ReactNode> = {
   'waddle-1': () => {
     const p = at(1, ANSWER[1]!);
@@ -2109,6 +2149,50 @@ export const ART: Record<ArtName, () => ReactNode> = {
         </g>
       ))}
       <circle cx="160" cy="104" r="16" fill="none" stroke="#f472b6" strokeWidth="2.5" />
+    </Scene>
+  ),
+  'questions-1': () => (
+    <Scene bg="#fbeee0">
+      <circle cx="120" cy="150" r="90" fill="#f5d6b0" />
+      <Talker x={58} y={80} c="#8e2c48" s={1.4} />
+      <Talker x={182} y={80} c="#d9894a" s={1.4} />
+      <QuestionPhone x={120} y={98} s={0.7} />
+      <Heart x={120} y={32} s={0.9} c="#e05a6d" />
+    </Scene>
+  ),
+  'questions-2': () => (
+    <Scene bg="#fbeee0">
+      <QuestionPhone x={120} y={78} s={1.2} />
+      <Talker x={42} y={92} c="#8e2c48" />
+      <Bubble x={58} y={42} tail="left" />
+      <Talker x={198} y={92} c="#d9894a" />
+      <Bubble x={182} y={42} c="#fff" tail="right" />
+    </Scene>
+  ),
+  'questions-3': () => (
+    <Scene bg="#fbeee0">
+      {[0, 1, 2].map((i) => (
+        <g key={i}>
+          <rect x={30 + i * 66} y={100 - i * 26} width="54" height={30 + i * 26} rx="8" fill={['#f5b971', '#d9894a', '#8e2c48'][i]} />
+          <rect x={40 + i * 66} y={110 - i * 26} width="34" height="5" rx="2.5" fill="#fff6ea" opacity="0.85" />
+        </g>
+      ))}
+      <Arrow x1={40} y1={60} x2={196} y2={22} c="#8e2c48" w={2.5} dash="5 5" />
+      <Heart x={210} y={40} s={0.8} c="#e05a6d" />
+    </Scene>
+  ),
+  'questions-4': () => (
+    <Scene bg="#e9d2b4">
+      <rect x="40" y="40" width="160" height="70" rx="16" fill="#c79a6a" />
+      <Talker x={120} y={124} c="#8e2c48" />
+      <g transform="translate(120 26) rotate(180)">
+        <Talker x={0} y={0} c="#d9894a" />
+      </g>
+      <g className="tut-spin" style={{ transformOrigin: '120px 75px' }}>
+        <QuestionPhone x={120} y={75} rot={90} s={0.65} />
+      </g>
+      <Arrow x1={170} y1={60} x2={170} y2={36} c="#8e2c48" w={2} />
+      <Arrow x1={70} y1={90} x2={70} y2={114} c="#8e2c48" w={2} />
     </Scene>
   ),
 };

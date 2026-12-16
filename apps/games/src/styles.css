@@ -1781,6 +1781,50 @@ body {
 }
 
 /*
+ * 36 Questions' fireside: a warm evening by the fire. Deep wine and candle amber on warm
+ * cream by day; dark ember and wine by night. Each card eases in as you move on.
+ */
+:root[data-theme='fireside'] {
+  --brand: #8e2c48;
+  --brand-accent: #f5b971;
+  --brand-accent-foreground: #3b1d0e;
+  --background: #fbf3ea;
+  --card: #fffaf4;
+  --muted: #f2e3d4;
+  --muted-foreground: #6a4f4a;
+  --border: #ead5c3;
+  --input: #d4b5a0;
+  --highlight: #fde3c4;
+  --highlight-foreground: #5a2a12;
+  --header: #8e2c48;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='fireside'] {
+    --background: #1b1013;
+    --card: #26161b;
+    --muted: #331e24;
+    --muted-foreground: #cdb3b0;
+    --border: #45282f;
+    --input: #63404a;
+    --primary: var(--brand-accent);
+    --primary-foreground: #3b1d0e;
+    --ring: var(--brand-accent);
+    --highlight: #4a2a1c;
+    --highlight-foreground: #fde3c4;
+  }
+}
+:root[data-theme='fireside'] body {
+  background-image: radial-gradient(50% 35% at 50% 100%, rgb(245 185 113 / 0.18), transparent 70%);
+}
+.questions-card { animation: questions-in 0.3s ease-out; }
+@keyframes questions-in {
+  from { opacity: 0; translate: 0 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .questions-card { animation: none; }
+}
+
+/*
  * Goat Royale's skyland: a floating island in a clear sky. Sky blue and sunset orange on
  * a pale sky by day; a deep evening sky by night. The island itself is the same in both.
  */

@@ -26,6 +26,7 @@ import { TilesIcon } from './tiles/TilesIcon';
 import { WeaveIcon } from './weave/Art';
 import { UndertowIcon } from './undertow/art';
 import { WaddleIcon } from './waddle/WaddleIcon';
+import { QuestionsIcon } from './questions/art';
 import type { Players } from './players';
 
 export interface Game {
@@ -229,6 +230,14 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: RoyaleIcon,
     players: { min: 1, max: 4, computer: true },
     theme: { name: 'skyland', color: '#2f80c9' },
+  },
+  questions: {
+    slug: 'questions',
+    name: '36 Questions',
+    tagline: 'Take turns asking questions that go a little deeper each round. Pick a pack, or make your own deck.',
+    Icon: QuestionsIcon,
+    players: { min: 2, max: 2 },
+    theme: { name: 'fireside', color: '#8e2c48' },
   },
 };
 
