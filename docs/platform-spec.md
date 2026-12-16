@@ -543,7 +543,8 @@ interface WebeckeUser {
   `icon-192.png` and `icon-512.png` (Android) and `manifest.webmanifest` (name from
   `app.json`, colors from `index.html`'s `theme-color`, `display: standalone`,
   `start_url` `/`), and links them all from `index.html`, replacing any older icon
-  links. `vite build` writes them to `dist/icons/`; `vite` serves them in dev. A bad icon
+  links. Each link, and each icon in the manifest, ends in `?v=` and a hash of that
+  file: browsers keep a tab icon by its URL, so a changed icon needs a new one. `vite build` writes them to `dist/icons/`; `vite` serves them in dev. A bad icon
   fails the build.
 - `/icons/` is on the template's `publicPaths`: browsers fetch the manifest, and phones
   the icons, without cookies, so a group-only app would turn them away. They're the
