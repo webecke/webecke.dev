@@ -471,9 +471,16 @@ four, from each tribe's own first one; units on water fight as rafts or longship
 of war hides what you haven't seen; after 30 turns the best score wins, unless one tribe
 takes everyone's cities first. The rules are `shared/ember/game.ts` (no React; the map is
 `map.ts`, the grid `hex.ts`, the numbers `data.ts`), and the computer's play is `ai.ts`.
-The page (`/ember/play`) fills the screen: the map (drag, pinch, scroll or +/− to zoom;
-arrow keys and Enter with a keyboard) and a panel for what you picked, below it on a phone
-and beside it on a laptop. The tests play whole games between computer tribes.
+The page (`/ember/play`, `PlayScreen.tsx`) is laid out like phone strategy games: the
+map fills it (drag, pinch, scroll or +/− to zoom; arrow keys and Enter with a keyboard),
+a bar on top shows score, turn and stars, and round buttons along the bottom open the
+tribes and the tech tree, jump to the next unit that can still act (N) and end the turn
+(E; a second press when units can still act). Tapping a tile brings up a card (a sheet
+from the bottom on a phone, at the bottom left on a laptop) with round action buttons and
+their prices; tapping one you can't afford says why. Units glide between tiles, damage
+floats up, and the other tribes' turns play back on the map (`runComputers` takes a
+watcher for this), then the next turn drops in. The tests play whole games between
+computer tribes.
 
 **Goat Royale** (`/royale`) is a live brawl for up to 4 goats on a floating island. A
 stick runs; holding the butt button winds up (the goat slows down; a full charge takes
@@ -553,7 +560,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/rounds/` | Rounds' pages (`RoundsPages.tsx`; they load lazily): the front page, playing a case or a shift (the swipe deck and meters), the debrief, the shift summary and writing a case. Also the portraits, meter icons and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/sumo/` | Goat Sumo's pages and canvas (`SumoPages.tsx`) and icon |
 | `src/games/questions/` | 36 Questions' pages (`QuestionsPages.tsx`; they load lazily): the front page, the deck maker and the game. Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
-| `src/games/ember/` | Emberwild's pages (`EmberPages.tsx`; they load lazily): the front page and the game. Also the map (`Board.tsx`), the art, all shapes (`art.tsx`), and what it keeps on the phone (`storage.ts`) |
+| `src/games/ember/` | Emberwild's pages (`EmberPages.tsx`; they load lazily): the front page, and the game (`PlayScreen.tsx`: the bars, cards, tech tree and turn playback). Also the map (`Board.tsx`), the art, all shapes (`art.tsx`), and what it keeps on the phone (`storage.ts`) |
 | `src/games/twenty/` | 20 Questions' pages (`TwentyPages.tsx`; they load lazily): the front page and the three ways to play. Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/orbit/` | Orbit Artillery's pages (`OrbitPages.tsx`; they load lazily), the field (`Field.tsx`) and icon |
 | `src/games/tidepool/` | Tidepool's pages (`TidepoolPages.tsx`; they load lazily), the pool (`Pool.tsx`) and icon |
