@@ -1,0 +1,78 @@
+/**
+ * What Emberwild keeps on this phone (localStorage): the game you're playing, the last
+ * setup you picked, and your wins and losses. Nothing goes to the server.
+ */
+import { LEVELS, type Level } from '../../../shared/ember/data';
+import { isGame, type Game } from '../../../shared/ember/game';
+
+const GAME = 'games:ember:v1:game';
+const SETUP = 'games:ember:v1:setup';
+const RECORD = 'games:ember:v1:record';
+
+function read(key: string): unknown {
+  try {
+    const raw = globalThis.localStorage?.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function write(key: string, value: unknown) {
+  try {
+    if (value === null) globalThis.localStorage?.removeItem(key);
+    else globalThis.localStorage?.setItem(key, JSON.stringify(value));
+  } catch {
+    // Private browsing or a full phone: the game still plays, it just isn't kept.
+  }
+}
+
+export function loadGame(): Game | null {
+  const g = read(GAME);
+  return isGame(g) ? g : null;
+}
+export const saveGame = (g: Game | null) => write(GAME, g);
+
+export interface Setup {
+  tribe: number;
+  foes: number;
+  level: Level;
+}
+
+export function loadSetup(): Setup {
+  const s = read(SETUP) as Partial<Setup> | null;
+  const tribe = typeof s?.tribe === 'number' && s.tribe >= 0 && s.tribe < 4 ? Math.floor(s.tribe) : 0;
+  const foes = typeof s?.foes === 'number' && s.foes >= 1 && s.foes <= 3 ? Math.floor(s.foes) : 2;
+  const level = LEVELS.includes(s?.level as Level) ? (s!.level as Level) : 'normal';
+  return { tribe, foes, level };
+}
+export const saveSetup = (s: Setup) => write(SETUP, s);
+
+export interface Record {
+  won: number;
+  lost: number;
+  best: number;
+}
+
+export function loadRecord(): Record {
+  const r = read(RECORD) as Partial<Record> | null;
+  const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.floor(x) : 0);
+  return { won: n(r?.won), lost: n(r?.lost), best: n(r?.best) };
+}
+
+/** Adds a finished game to the record (once: the game's seed is remembered). */
+export function recordGame(g: Game) {
+  if (!g.over) return;
+  const done = read(`${RECORD}:last`);
+  if (done === g.seed) return;
+  const r = loadRecord();
+  const mine = g.over.scores[0] ?? 0;
+  if (g.over.winner === 0) r.won++;
+  else r.lost++;
+  r.best = Math.max(r.best, mine);
+  write(RECORD, r);
+  write(`${RECORD}:last`, g.seed);
+}
+
+/** A fresh seed. */
+export const newSeed = () => Math.floor(Math.random() * 2 ** 31);

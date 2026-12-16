@@ -59,6 +59,7 @@ export const GAME_TYPE_OF = {
   orbit: 'turn-based',
   heist: 'turn-based',
   crowns: 'turn-based',
+  ember: 'turn-based',
   sumo: 'brawl',
   royale: 'brawl',
   mafia: 'party',

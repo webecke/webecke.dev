@@ -12,7 +12,7 @@ header; the app never builds a login.
 The games come in six **game types** (`shared/games.ts`), by whether you think or react,
 alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave), **arcade** (Dungeon Dash, Parry,
 Spell Slinger, Tiles), **turn based** (Tack, and the table games below: Chess,
-Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns), **brawl**
+Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, and Emberwild), **brawl**
 (Goat Sumo, Goat Royale), **party** (Mafia, Undertow) and **talk** (36 Questions, 20 Questions). The front page has a section for
 each type, and every game's card says how many can play (from 1 when one person can
 play the computer) and, with a robot, whether computer players can join a real game, not just
@@ -460,6 +460,21 @@ written as the questions it says yes (or sometimes) to. Add a thing there; the t
 every thing can be told apart and guessed within twenty. It runs offline: no AI, nothing
 on the server.
 
+**Emberwild** (`/ember`) is a game of tribes on a hex map: you against 1 to 3 computer
+tribes (easy, normal or hard), on one phone, saved there after every move. Each tribe
+starts with a capital and a Spear; cities earn stars each turn, spent on units, techs and
+working the land (picking berries, hunting, fishing, farms, mines, lumber camps, markets,
+shrines), which grows a city; each new level gives a pick of two rewards. A unit that
+ends a turn on a village or an enemy city can take it. Combat goes by attack, defense,
+health and where the defender stands (forest, hill, city, walls). 16 techs in a tree of
+four, from each tribe's own first one; units on water fight as rafts or longships. Fog
+of war hides what you haven't seen; after 30 turns the best score wins, unless one tribe
+takes everyone's cities first. The rules are `shared/ember/game.ts` (no React; the map is
+`map.ts`, the grid `hex.ts`, the numbers `data.ts`), and the computer's play is `ai.ts`.
+The page (`/ember/play`) fills the screen: the map (drag, pinch, scroll or +/− to zoom;
+arrow keys and Enter with a keyboard) and a panel for what you picked, below it on a phone
+and beside it on a laptop. The tests play whole games between computer tribes.
+
 **Goat Royale** (`/royale`) is a live brawl for up to 4 goats on a floating island. A
 stick runs; holding the butt button winds up (the goat slows down; a full charge takes
 0.7 seconds) and letting go charges the way it faces. A goat rammed by a charge flies, the
@@ -538,6 +553,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/rounds/` | Rounds' pages (`RoundsPages.tsx`; they load lazily): the front page, playing a case or a shift (the swipe deck and meters), the debrief, the shift summary and writing a case. Also the portraits, meter icons and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/sumo/` | Goat Sumo's pages and canvas (`SumoPages.tsx`) and icon |
 | `src/games/questions/` | 36 Questions' pages (`QuestionsPages.tsx`; they load lazily): the front page, the deck maker and the game. Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
+| `src/games/ember/` | Emberwild's pages (`EmberPages.tsx`; they load lazily): the front page and the game. Also the map (`Board.tsx`), the art, all shapes (`art.tsx`), and what it keeps on the phone (`storage.ts`) |
 | `src/games/twenty/` | 20 Questions' pages (`TwentyPages.tsx`; they load lazily): the front page and the three ways to play. Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/orbit/` | Orbit Artillery's pages (`OrbitPages.tsx`; they load lazily), the field (`Field.tsx`) and icon |
 | `src/games/tidepool/` | Tidepool's pages (`TidepoolPages.tsx`; they load lazily), the pool (`Pool.tsx`) and icon |
@@ -586,6 +602,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/rounds/` | Rounds' rules (`rules.ts`: checking a case, playing a card, scoring, mastery, unlocking, picking a shift) and its cases (`cases/*.json`, in order in `cases.ts`). No React |
 | `shared/sumo.ts` | Goat Sumo's rules, physics and computer goat (no React) |
 | `shared/questions/` | 36 Questions: the packs (`packs.ts`), the deck maker (`generate.ts`) and a game (`deck.ts`: steps, whose turn, swapping, reading a saved game back). No React |
+| `shared/ember/` | Emberwild: the hex grid (`hex.ts`), the numbers (`data.ts`), the map maker (`map.ts`), the rules (`game.ts`) and the computer tribes (`ai.ts`). No React |
 | `shared/twenty/` | 20 Questions: the questions and things the phone knows (`things.ts`), with friends (`friends.ts`), the phone guessing (`solver.ts`) and the phone thinking (`solo.ts`). No React |
 | `shared/orbit.ts` | Orbit Artillery's rules, shot flight and computer gunners (no React) |
 | `shared/tidepool.ts` | Tidepool's rules, the pool's cells and computer players (no React) |
@@ -708,6 +725,8 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
   - 20 Questions: `mystery`, midnight navy and brass on pale paper; brass on deep night
     blue by night. Cards ease in and the newest answer flashes (still for people who
     reduce motion).
+  - Emberwild: `embers`, charcoal and campfire orange on warm ash-white; glowing orange
+    on a smoky dark by night. The map itself is the same in both modes.
 
   The arcade boards are dark in both modes, so a theme's dark page stays a step lighter
   than its board.
@@ -783,6 +802,9 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 - 20 Questions keeps on the phone, under `games:twenty:v1:`, the game with friends
   (`friends`: names, scores and the round), the last names (`names`), and the games
   against the phone (`phone` and `solo`), each checked again whenever it's read.
+- Emberwild keeps on the phone, under `games:ember:v1:`, the game you're playing (`game`,
+  checked again whenever it's read), the setup you picked last (`setup`) and your wins,
+  losses and best score (`record`, with `record:last` so a game counts once).
 - Tack keeps on the phone, under `games:tack:v1:`, the board, level and side picked last
   (`prefs`), each game on this phone with its score (`local:<board>:<opponent>`; Continue
   lists the unfinished ones), and finished or forfeited games against the computer

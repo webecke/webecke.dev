@@ -1873,6 +1873,43 @@ body {
 }
 
 /*
+ * Emberwild's embers: charcoal and a campfire's orange. Charcoal on warm ash-white paper
+ * by day; glowing orange on a smoky dark by night. The map itself looks the same in both.
+ */
+:root[data-theme='embers'] {
+  --brand: #3a2a20;
+  --brand-accent: #e8792b;
+  --brand-accent-foreground: #2a1505;
+  --background: #f7f2ec;
+  --card: #ffffff;
+  --muted: #efe6dc;
+  --muted-foreground: #6a5646;
+  --border: #e2d5c6;
+  --input: #c4ad97;
+  --highlight: #fde2c8;
+  --highlight-foreground: #5a2a08;
+  --header: #3a2a20;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='embers'] {
+    --background: #17110d;
+    --card: #221913;
+    --muted: #2e231b;
+    --muted-foreground: #c2ae9c;
+    --border: #3d2f25;
+    --input: #5a4535;
+    --primary: var(--brand-accent);
+    --primary-foreground: #2a1505;
+    --ring: var(--brand-accent);
+    --highlight: #3f2410;
+    --highlight-foreground: #fde2c8;
+  }
+}
+:root[data-theme='embers'] body {
+  background-image: radial-gradient(50% 35% at 50% 0%, rgb(232 121 43 / 0.12), transparent 70%);
+}
+
+/*
  * Goat Royale's skyland: a floating island in a clear sky. Sky blue and sunset orange on
  * a pale sky by day; a deep evening sky by night. The island itself is the same in both.
  */

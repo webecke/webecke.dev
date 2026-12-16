@@ -13,7 +13,7 @@ describe('the games', () => {
   it('gives every game a type', () => {
     expect(gamesOfType('puzzle')).toEqual(['waddle', 'birdle', 'maki', 'rounds', 'weave']);
     expect(gamesOfType('arcade')).toEqual(['dash', 'parry', 'slinger', 'tiles']);
-    expect(gamesOfType('turn-based')).toEqual(['chess', 'tack', 'tidepool', 'skyfleet', 'runes', 'orbit', 'heist', 'crowns']);
+    expect(gamesOfType('turn-based')).toEqual(['chess', 'tack', 'tidepool', 'skyfleet', 'runes', 'orbit', 'heist', 'crowns', 'ember']);
     expect(gamesOfType('brawl')).toEqual(['sumo', 'royale']);
     expect(gamesOfType('party')).toEqual(['mafia', 'undertow']);
     expect(gamesOfType('talk')).toEqual(['questions', 'twenty']);
