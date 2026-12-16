@@ -74,35 +74,41 @@ and works out the result itself. They show under a finished daily word and at
 `/birdle/leaderbird` (`/wins` for all time).
 
 **Maki Loop** (`/maki`; its id is `maki`) is a sorting puzzle: bento boxes of mixed
-sushi beside a loop of sushi belt. The belt has a few **seats** (`capacity`, 4 to 8,
-spread evenly round the loop and moving together, like Loop Master's belt counter).
-Tapping a box sends its last piece into the next empty seat that passes the box's stop;
-the belt carries it round, and it drops into the **first box it reaches** with room: an
+sushi beside a loop of sushi belt. The belt has a few **seats** (`capacity`, 2 to 4,
+spread evenly round the loop and moving together, like Loop Master's belt counter), and
+it starts empty. Tapping a box sends its last piece to the box's opening, where it waits
+for the next empty seat to pass the box's stop and hops on (a box with a piece waiting
+takes none in); the belt carries it round, and it drops into the **first box it reaches** with room: an
 empty box (whatever reaches an empty box first claims it, so timing matters) or one with
 the same kind on top. A piece can't drop back into the box it came from until it has
-gone all the way round. A box with 4 of one kind closes its lid and is done. Some levels
-start with a piece or two already riding. A tap with every seat taken (pieces riding, or
-waiting for a seat) does nothing (the box shakes), and every seat full with nothing able
+gone all the way round. A box with 4 of one kind closes its lid and is done. A tap with
+every seat taken (pieces riding, or waiting for a seat) does nothing (the box shakes), and every seat full with nothing able
 to land anywhere is a **jam**, which ends the go (Try again starts the same level over).
 There are no lives. Close every box to clear it.
 
 - The rules are `shared/maki.ts`, run in **ticks** (`TICK_MS`; the belt moves one cell a
   tick). To the rules the belt is a ring of cells with each box at one of them
   (`trackFor`): straights with a one-cell quarter turn after each, and which side of the
-  belt each box sits on. The seats ride round it (`seatCell` says which cell each is on). Each level has a **shape** (`Shape`): `oval` (a row of boxes
+  belt each box sits on. The seats ride round it (`seatCell` says which cell each is on);
+  a tick moves them, then pieces land and lift where a seat has just reached a box. Each level has a **shape** (`Shape`): `oval` (a row of boxes
   above the loop and one below), `sides` (a loop standing up, a column either side),
   `island` (two rows back to back inside a long loop: the longest lap) and `shelves` (a
   row above the loop and one inside it). Levels 1 to 3 are ovals, 4 to 6 bring in one new
   shape each, then any shape comes. `src/games/maki/track.ts` lays any track out on the
-  page (no React; a test checks no box overlaps another or the belt), and `Board.tsx`
-  draws each box in its own frame turned to face the belt. The same level and the same taps at the same
+  page (no React; a test checks no box overlaps another or the belt), with `along` for any
+  point between cells, round the turns. `Board.tsx` draws each box in its own frame turned
+  to face the belt, and runs a frame loop: `MakiPlay` counts ticks off its frames, and every
+  frame the seats glide to where the belt is between ticks and each piece hops from where
+  it was drawn to its new place (box, opening or seat). The same level and the same taps at the same
   ticks always end the same way, so a round is its taps (`Tap`: tick and box), `replay`
   rebuilds it, and its time is its ticks (the clock starts at the first tap; Pause stops
   it and hides the board, and so does leaving the page).
 - Levels come from a seed like Waddles' (`level:12`, `daily:2026-12-15`) and a **recipe**
-  (`src/games/maki/levels.ts`: kinds of sushi, one spare box, seats on the belt (8 early,
-  down to 4 or 5 late, and never closer than two cells apart), pieces riding at the start, and whether the boxes start full,
-  partly full or mixed; level 1's all start partly full, none empty, with nothing riding). `makeLevel` deals one and keeps it only if
+  (`src/games/maki/levels.ts`: kinds of sushi, one spare box, seats on the belt (4 for
+  the first levels, then 3, from level 20 sometimes 2, and one more round the island's
+  long loop), and whether the boxes start full, partly full or mixed; level 1's all start
+  partly full, none empty). Seats are the room to work with: a level with no spare box
+  can't be cleared, and with 5 seats even a random greedy player clears almost every one. `makeLevel` deals one and keeps it only if
   `botPlay`, a greedy computer player with some randomness, can clear it in one of 24 goes.
   **Today's rush** (`/maki/today`) is a level everyone gets for the day.
 - The eight sushi (`Sushi.tsx`) each have their own shape and their own plate color, so
@@ -487,7 +493,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`), the lobby, the game screens (`Screen.tsx`: the reveal, play, meetings and the end), the station on a canvas (`Stage.tsx`: lamps, walking, who's near), the buttons, stick and map over it (`PlayField.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), an online game (`Game.tsx`), practice (`Practice.tsx`) and the art (`art.tsx`) |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack, Mafia and Undertow: reconnects by itself, pings to stay open. Messages other than `state`, `error` and `gone` (Undertow's `pos`) go to its third argument |
 | `src/games/chess/` | Chess's pages (`ChessPages.tsx`: the table game's board, settings and how-to, and your games from before) and the board (`Board.tsx`). The old online games' page (`GamePage.tsx`), its API calls (`api.ts`: a 401 sends you to sign in) and hooks (polling, the clock) stay until those games are done |
-| `src/games/maki/` | Maki Loop's pages (`MakiPages.tsx`; they load lazily): the front page (`MakiHome.tsx`), a round (`MakiPlay.tsx`: the belt's clock, pause, clear and jam), the board (`Board.tsx`: the belt, boxes and lids, pieces that slide between places, tap areas over the boxes), where every cell, box and compartment goes for each shape (`track.ts`), the sushi and icon (`Sushi.tsx`), the bar picture on the front page and when a level is cleared (`Scene.tsx`: a noren over the counter, sushi riding the loop), each level's recipe (`levels.ts`) and what it keeps on the phone (`storage.ts`). It shares Waddles' haptics and its vibrate switch |
+| `src/games/maki/` | Maki Loop's pages (`MakiPages.tsx`; they load lazily): the front page (`MakiHome.tsx`), a round (`MakiPlay.tsx`: the belt's clock, pause, clear and jam), the board (`Board.tsx`: the belt, boxes and lids, the frame loop that glides the seats and hops pieces between places, tap areas over the boxes), where every cell, box and compartment goes for each shape (`track.ts`), the sushi and icon (`Sushi.tsx`), the bar picture on the front page and when a level is cleared (`Scene.tsx`: a noren over the counter, sushi riding the loop), each level's recipe (`levels.ts`) and what it keeps on the phone (`storage.ts`). It shares Waddles' haptics and its vibrate switch |
 | `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, `ranking.ts` (the words for where a solve landed) and `sync.ts`, which gets solves to the leader birds |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect. `sendWaiting` sends what waits on the phone (Birdle's and the arcade games' results, Tack's games against the computer): a 400 drops one, anything else stops until next time |
@@ -792,7 +798,7 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   (`solved_at`, which breaks ties).
 - Reordering or removing Birdle's `ANSWERS`, or changing `FIRST_DAY` in
   `shared/birdle.ts`, changes the word for every day. Add new answers at the end only.
-- Maki Loop keeps on the phone, under `games:maki:v3:` (`v1` and `v2` were from before
+- Maki Loop keeps on the phone, under `games:maki:v4:` (`v1` to `v3` were from before
   the levels changed, while only the owner played), how far you've got and your best
   times (`progress`, in milliseconds), and the round in progress as its taps
   (`round:<key>` in sessionStorage, gone after an hour untouched). Nothing goes to the
