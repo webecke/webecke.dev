@@ -17,9 +17,12 @@
 # (not even git), and copy out only what you check.
 set -euo pipefail
 
-# Ubuntu 24.04, pinned by digest. Update it with:
+# Ubuntu 24.04, pinned by digest. It comes from Google's mirror of Docker Hub, because
+# Docker Hub limits pulls by IP address without sign-in, and GitHub's runners share
+# addresses, so their pulls often get refused. The digest pins the exact bytes (docker
+# checks them), so the mirror can't hand over a different image. Update it with:
 #   docker buildx imagetools inspect ubuntu:24.04   (the first Digest line)
-IMAGE='docker.io/library/ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391'
+IMAGE='mirror.gcr.io/library/ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391'
 
 if [ $# -lt 2 ]; then
   echo "usage: $0 <dir> <script> [args…]" >&2
@@ -55,7 +58,23 @@ if [ -z "$certs" ]; then
   exit 1
 fi
 
-exec docker run --rm --init \
+# Pull it first, trying again a few times: a registry can refuse for a moment, and that
+# shouldn't fail the job. Then the run below never pulls.
+if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+  for wait in 10 30 60 done; do
+    if docker pull --quiet "$IMAGE" >/dev/null; then
+      break
+    fi
+    if [ "$wait" = done ]; then
+      echo "couldn't pull the sandbox image $IMAGE" >&2
+      exit 1
+    fi
+    echo "pulling the sandbox image failed; trying again in ${wait}s" >&2
+    sleep "$wait"
+  done
+fi
+
+exec docker run --rm --init --pull never \
   --user "$(id -u):$(id -g)" \
   --network none \
   --cap-drop ALL --security-opt no-new-privileges \
