@@ -31,7 +31,7 @@ cancel). It carries only the request's id and link, never what the builder wrote
 ## What builders may ask for
 
 - **A change to an app open to builders**: one whose `app.json` has `"builders": true`.
-  Today that's Games.
+  Check the app's `app.json` on `main`: the owner adds apps to the list.
 - **A new app**, made with `npm run new-app <slug> -- --name "Name"`. It starts
   family-only. Pick a short, plain slug that isn't taken.
 
