@@ -27,6 +27,7 @@ import { WeaveIcon } from './weave/Art';
 import { UndertowIcon } from './undertow/art';
 import { WaddleIcon } from './waddle/WaddleIcon';
 import { QuestionsIcon } from './questions/art';
+import { TwentyIcon } from './twenty/art';
 import type { Players } from './players';
 
 export interface Game {
@@ -238,6 +239,14 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: QuestionsIcon,
     players: { min: 2, max: 2 },
     theme: { name: 'fireside', color: '#8e2c48' },
+  },
+  twenty: {
+    slug: 'twenty',
+    name: '20 Questions',
+    tagline: 'Think of something; everyone else has twenty yes-or-no questions to guess it. Or try to stump the phone.',
+    Icon: TwentyIcon,
+    players: { min: 1, max: 8 },
+    theme: { name: 'mystery', color: '#233a5e' },
   },
 };
 

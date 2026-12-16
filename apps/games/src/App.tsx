@@ -26,6 +26,8 @@
  *         /<game>/leaderbird(/best)  their leaderboards, today and all time
  *         /questions  36 Questions: the packs and your game so far;  /questions/make  make your own deck;
  *                     /questions/play  the game on this phone
+ *         /twenty  20 Questions;  /twenty/play  with friends on this phone;  /twenty/phone  the phone guesses;
+ *                  /twenty/solo  the phone thinks of something
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
  * birds were leaderboards.
@@ -88,6 +90,10 @@ const SumoPlay = lazy(() => import('./games/sumo/SumoPages').then((m) => ({ defa
 const QuestionsHome = lazy(() => import('./games/questions/QuestionsPages').then((m) => ({ default: m.QuestionsHome })));
 const QuestionsMake = lazy(() => import('./games/questions/QuestionsPages').then((m) => ({ default: m.QuestionsMake })));
 const QuestionsPlay = lazy(() => import('./games/questions/QuestionsPages').then((m) => ({ default: m.QuestionsPlay })));
+const TwentyHome = lazy(() => import('./games/twenty/TwentyPages').then((m) => ({ default: m.TwentyHome })));
+const TwentyPlay = lazy(() => import('./games/twenty/TwentyPages').then((m) => ({ default: m.TwentyPlay })));
+const TwentyPhone = lazy(() => import('./games/twenty/TwentyPages').then((m) => ({ default: m.TwentyPhone })));
+const TwentySolo = lazy(() => import('./games/twenty/TwentyPages').then((m) => ({ default: m.TwentySolo })));
 const RoyaleHome = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleHome })));
 const RoyaleLocal = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleLocal })));
 const RoyaleTv = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleTv })));
@@ -114,7 +120,7 @@ export function App() {
       {!tv && (
         <Header
           appName="Webecke Games"
-          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make'}
+          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty'}
         />
       )}
       <Page path={path} />
@@ -336,6 +342,30 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <QuestionsPlay />
+      </Loading>
+    );
+  if (path === '/twenty')
+    return (
+      <Loading>
+        <TwentyHome />
+      </Loading>
+    );
+  if (path === '/twenty/play')
+    return (
+      <Loading>
+        <TwentyPlay />
+      </Loading>
+    );
+  if (path === '/twenty/phone')
+    return (
+      <Loading>
+        <TwentyPhone />
+      </Loading>
+    );
+  if (path === '/twenty/solo')
+    return (
+      <Loading>
+        <TwentySolo />
       </Loading>
     );
   if (path === '/royale')

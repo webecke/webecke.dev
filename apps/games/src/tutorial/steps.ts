@@ -92,6 +92,10 @@ export const ART_NAMES = [
   'questions-2',
   'questions-3',
   'questions-4',
+  'twenty-1',
+  'twenty-2',
+  'twenty-3',
+  'twenty-4',
 ] as const;
 export type ArtName = (typeof ART_NAMES)[number];
 
@@ -528,6 +532,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Face each other',
       text: 'Lay the phone flat between you and turn on Face each other: each question turns to face whoever reads it.',
       art: 'questions-4',
+    },
+  ],
+  twenty: [
+    {
+      title: 'Think of something',
+      text: 'One of you picks an animal, a person, a place, a food or a thing, and keeps it secret. Stuck? Tap Idea.',
+      art: 'twenty-1',
+    },
+    {
+      title: 'Yes-or-no questions',
+      text: 'Everyone else asks out loud. The thinker answers and taps Yes, No, Sometimes or Not sure.',
+      art: 'twenty-2',
+    },
+    {
+      title: 'Twenty to guess it',
+      text: 'Every question and every guess uses one. Guess it to score a point; if all twenty go, the thinker scores.',
+      art: 'twenty-3',
+    },
+    {
+      title: 'Or play the phone',
+      text: 'On your own? Think of something and let the phone ask, or let the phone think of something and you ask.',
+      art: 'twenty-4',
     },
   ],
 };

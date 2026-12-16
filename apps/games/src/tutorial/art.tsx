@@ -1018,6 +1018,29 @@ function Bubble({ x, y, w = 44, c = '#f5b971', tail = 'left' }: { x: number; y: 
   );
 }
 
+/** 20 Questions: a thought bubble with a question mark, or whatever's inside. */
+function Thought({ x, y, r = 22, children }: { x: number; y: number; r?: number; children?: ReactNode }) {
+  return (
+    <g>
+      <circle cx={x - r * 0.9} cy={y + r * 1.25} r={r * 0.16} fill="#fff4d6" />
+      <circle cx={x - r * 0.6} cy={y + r * 0.95} r={r * 0.24} fill="#fff4d6" />
+      <circle cx={x} cy={y} r={r} fill="#fff4d6" />
+      {children}
+    </g>
+  );
+}
+
+/** 20 Questions: the twenty dots, the first `used` of them filled. */
+function Pips({ x, y, used, colors }: { x: number; y: number; used: number; colors?: string[] }) {
+  return (
+    <g>
+      {Array.from({ length: 20 }, (_, i) => (
+        <circle key={i} cx={x + (i % 10) * 16} cy={y + Math.floor(i / 10) * 16} r="5.5" fill={i < used ? (colors?.[i] ?? '#f2c14e') : '#3a5480'} />
+      ))}
+    </g>
+  );
+}
+
 export const ART: Record<ArtName, () => ReactNode> = {
   'waddle-1': () => {
     const p = at(1, ANSWER[1]!);
@@ -2193,6 +2216,60 @@ export const ART: Record<ArtName, () => ReactNode> = {
       </g>
       <Arrow x1={170} y1={60} x2={170} y2={36} c="#8e2c48" w={2} />
       <Arrow x1={70} y1={90} x2={70} y2={114} c="#8e2c48" w={2} />
+    </Scene>
+  ),  'twenty-1': () => (
+    <Scene bg="#233a5e">
+      <Talker x={80} y={102} c="#f2c14e" s={1.3} />
+      <Thought x={140} y={42} r={26}>
+        <Label x={140} y={51} c="#233a5e" size={26}>?</Label>
+      </Thought>
+      <Talker x={196} y={112} c="#7f9cc9" />
+      <path d="M186 108h20" stroke="#233a5e" strokeWidth="4" strokeLinecap="round" />
+    </Scene>
+  ),
+  'twenty-2': () => (
+    <Scene bg="#233a5e">
+      <Talker x={44} y={100} c="#7f9cc9" />
+      <rect x="40" y="22" width="92" height="30" rx="14" fill="#fff4d6" />
+      <path d="M52 50l-6 12 16-12z" fill="#fff4d6" />
+      <Label x={86} y={42} c="#233a5e" size={12}>Does it fly?</Label>
+      <g transform="translate(176 78)">
+        <rect x="-36" y="-56" width="72" height="112" rx="10" fill="#0e1522" />
+        <rect x="-31" y="-49" width="62" height="98" rx="6" fill="#f3f5f9" />
+        <rect x="-25" y="-6" width="24" height="18" rx="4" fill="#059669" />
+        <rect x="1" y="-6" width="24" height="18" rx="4" fill="#e11d48" />
+        <rect x="-25" y="16" width="24" height="18" rx="4" fill="#fbbf24" />
+        <rect x="1" y="16" width="24" height="18" rx="4" fill="#cbd5e1" />
+        <Label x={-13} y={7} size={9}>Yes</Label>
+        <Label x={13} y={7} size={9}>No</Label>
+        {[0, 1, 2].map((i) => (
+          <rect key={i} x="-25" y={-40 + i * 10} width={50 - i * 12} height="5" rx="2.5" fill="#a9b6cc" />
+        ))}
+      </g>
+      <Tap x={163} y={81} />
+    </Scene>
+  ),
+  'twenty-3': () => (
+    <Scene bg="#233a5e">
+      <Pips x={48} y={44} used={13} colors={['#059669', '#e11d48', '#e11d48', '#059669', '#fbbf24', '#e11d48', '#059669', '#059669', '#e11d48', '#7c3aed', '#059669', '#e11d48', '#059669']} />
+      <Label x={120} y={100} c="#f2c14e" size={22}>7 left</Label>
+      <Label x={120} y={124} c="#cbd5e1" size={12}>Is it a penguin?</Label>
+    </Scene>
+  ),
+  'twenty-4': () => (
+    <Scene bg="#233a5e">
+      <Talker x={64} y={100} c="#f2c14e" s={1.2} />
+      <Thought x={100} y={36} r={18}>
+        <Label x={100} y={43} c="#233a5e" size={18}>?</Label>
+      </Thought>
+      <g transform="translate(172 82)">
+        <rect x="-28" y="-48" width="56" height="96" rx="9" fill="#0e1522" />
+        <rect x="-23" y="-41" width="46" height="82" rx="5" fill="#2e4b78" />
+        <circle cx="0" cy="-4" r="16" fill="#f2c14e" />
+        <Label x={0} y={3} c="#233a5e" size={20}>?</Label>
+      </g>
+      <Arrow x1={110} y1={76} x2={136} y2={76} c="#fff4d6" w={2.5} />
+      <Arrow x1={136} y1={92} x2={110} y2={92} c="#f2c14e" w={2.5} />
     </Scene>
   ),
 };

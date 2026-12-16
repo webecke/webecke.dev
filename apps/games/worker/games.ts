@@ -50,6 +50,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   undertow: (request, env, user) => handleUndertow(request, env, user),
   // 36 Questions is played on one phone: it keeps nothing on the server.
   questions: async () => fail('Not found', 404),
+  // So is 20 Questions, and the phone's own guessing runs on the phone too.
+  twenty: async () => fail('Not found', 404),
 };
 
 /** A request for /api/…: to its game's API, or 404 if there's no such game. */
