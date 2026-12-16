@@ -19,7 +19,17 @@ set -euo pipefail
 
 # Ubuntu 24.04, pinned by digest. Update it with:
 #   docker buildx imagetools inspect ubuntu:24.04   (the first Digest line)
-IMAGE='docker.io/library/ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391'
+DIGEST='sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391'
+# Where to pull it from, in order. Docker Hub refuses anonymous pulls from GitHub's
+# shared runners when too many come from one address (429 Too Many Requests), so it's
+# the last resort. AWS's and Google's public mirrors of Docker's official images serve
+# the same image under the same digest, and need no account. Pulling by digest means
+# docker checks every byte, so a mirror can't hand us a different image.
+REPOS=(
+  public.ecr.aws/docker/library/ubuntu
+  mirror.gcr.io/library/ubuntu
+  docker.io/library/ubuntu
+)
 
 if [ $# -lt 2 ]; then
   echo "usage: $0 <dir> <script> [args…]" >&2
@@ -52,6 +62,33 @@ for f in /etc/ssl/certs/ca-certificates.crt /etc/ssl/cert.pem; do
 done
 if [ -z "$certs" ]; then
   echo "no CA certificates found on this machine" >&2
+  exit 1
+fi
+
+# Use the image if this job already has it; otherwise try each place a few times.
+IMAGE=
+for repo in "${REPOS[@]}"; do
+  if docker image inspect "$repo@$DIGEST" >/dev/null 2>&1; then
+    IMAGE="$repo@$DIGEST"
+    break
+  fi
+done
+attempt=1
+while [ -z "$IMAGE" ] && [ "$attempt" -le 3 ]; do
+  for repo in "${REPOS[@]}"; do
+    if docker pull --quiet "$repo@$DIGEST" >/dev/null; then
+      IMAGE="$repo@$DIGEST"
+      break
+    fi
+    echo "couldn't pull $repo@$DIGEST (try $attempt)" >&2
+  done
+  if [ -z "$IMAGE" ]; then
+    sleep $((attempt * 10))
+    attempt=$((attempt + 1))
+  fi
+done
+if [ -z "$IMAGE" ]; then
+  echo "couldn't pull the sandbox image from any registry" >&2
   exit 1
 fi
 
