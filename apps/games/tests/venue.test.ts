@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import type { WebeckeUser } from '@webecke/sdk';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { connect, firstName, newCode, openVenue, personFor } from '../worker/venue/api';
 import { codeTaken, whereIs } from '../worker/venue/codes';
 import { KIND_HEADER, PLAYER_HEADER, readPerson, type Kind, type VenueKind, type VenueTools } from '../worker/venue/wire';
@@ -141,6 +141,9 @@ describe('one set of codes for every game', () => {
 
   it('skips a code another kind of game is using', async () => {
     const { db } = usedCodes();
+    // openVenue checks codes against the real clock, so set it to NOW: MFPZ is only a day old then.
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+    onTestFinished(() => void vi.useRealTimers());
     let call = 0;
     // The first code drawn is MFPZ's letters, the next BBBB.
     vi.spyOn(crypto, 'getRandomValues').mockImplementation(<T extends ArrayBufferView | null>(array: T): T => {
