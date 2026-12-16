@@ -642,9 +642,10 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
    own plan has a build artifact.
 
    **The sandbox** (`.github/sandbox.sh`) is where all app code runs: tests, builds,
-   Vite configs. It's a throwaway container (Ubuntu, pinned by digest) given a copy of
-   the checkout without `.git`, the job's Node read-only and the runner's CA
-   certificates, and nothing else: no network, no capabilities, no docker socket,
+   Vite configs. It's a throwaway container (Ubuntu, pinned by digest and pulled from
+   Google's mirror of Docker Hub, with retries, since Docker Hub often refuses pulls
+   from GitHub's shared runners) given a copy of the checkout without `.git`, the
+   job's Node read-only and the runner's CA certificates, and nothing else: no network, no capabilities, no docker socket,
    running as the job's user. Everything it started ends with it. So app code can't
    read a job's tokens (actions get `ACTIONS_RUNTIME_TOKEN`, which can upload and
    delete any artifact in the run, so it could swap another app's bundle), can't leave
