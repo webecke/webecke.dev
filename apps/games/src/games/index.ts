@@ -28,6 +28,7 @@ import { UndertowIcon } from './undertow/art';
 import { WaddleIcon } from './waddle/WaddleIcon';
 import { QuestionsIcon } from './questions/art';
 import { TwentyIcon } from './twenty/art';
+import { EmberIcon } from './ember/art';
 import type { Players } from './players';
 
 export interface Game {
@@ -247,6 +248,14 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: TwentyIcon,
     players: { min: 1, max: 8 },
     theme: { name: 'mystery', color: '#233a5e' },
+  },
+  ember: {
+    slug: 'ember',
+    name: 'Emberwild',
+    tagline: 'Explore a wild map, grow villages into cities, learn new skills and beat the rival tribes.',
+    Icon: EmberIcon,
+    players: { min: 1, max: 1, computer: true },
+    theme: { name: 'embers', color: '#3a2a20' },
   },
 };
 

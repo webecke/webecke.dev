@@ -6,6 +6,8 @@
 import type { ReactNode } from 'react';
 import { SushiPiece } from '../games/maki/Sushi';
 import { GemArt, HexArt } from '../games/weave/Art';
+import { CityMark, LAND, ResourceMark, TerrainMark, UnitGlyph, VillageMark } from '../games/ember/art';
+import { CORNERS } from '../../shared/ember/hex';
 import type { ArtName } from './steps';
 
 const W = 240;
@@ -1040,6 +1042,46 @@ function Pips({ x, y, used, colors }: { x: number; y: number; used: number; colo
     </g>
   );
 }
+
+
+/** Emberwild: one hex of land at (x, y), `s` pixels from middle to corner. */
+function EmberHex({ x, y, s = 26, t, children }: { x: number; y: number; s?: number; t: keyof typeof LAND; children?: ReactNode }) {
+  const pts = CORNERS.map(([cx, cy]) => `${cx * 1.01},${cy * 1.01}`).join(' ');
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`}>
+      <polygon points={pts} fill={LAND[t]} />
+      <TerrainMark t={t} />
+      {children}
+    </g>
+  );
+}
+
+/** Emberwild: a unit's token. */
+function EmberUnit({ x, y, kind, c = '#3f9b5a', d = '#1d5a31', s = 24 }: { x: number; y: number; kind: Parameters<typeof UnitGlyph>[0]['kind']; c?: string; d?: string; s?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`}>
+      <circle r="0.42" fill={c} stroke={d} strokeWidth="0.07" />
+      <UnitGlyph kind={kind} />
+    </g>
+  );
+}
+
+/** Emberwild's hexes in a little patch: [col, row, terrain]. */
+const EMBER_PATCH: [number, number, keyof typeof LAND][] = [
+  [0, 0, 'forest'],
+  [1, 0, 'field'],
+  [2, 0, 'hill'],
+  [3, 0, 'shallow'],
+  [0, 1, 'field'],
+  [1, 1, 'field'],
+  [2, 1, 'forest'],
+  [3, 1, 'shallow'],
+  [0, 2, 'mountain'],
+  [1, 2, 'field'],
+  [2, 2, 'field'],
+  [3, 2, 'deep'],
+];
+const emberAt = (col: number, row: number, s = 26) => ({ x: 46 + s * Math.sqrt(3) * (col + 0.5 * (row & 1)), y: 32 + s * 1.5 * row });
 
 export const ART: Record<ArtName, () => ReactNode> = {
   'waddle-1': () => {
@@ -2270,6 +2312,81 @@ export const ART: Record<ArtName, () => ReactNode> = {
       </g>
       <Arrow x1={110} y1={76} x2={136} y2={76} c="#fff4d6" w={2.5} />
       <Arrow x1={136} y1={92} x2={110} y2={92} c="#f2c14e" w={2.5} />
+    </Scene>
+  ),
+  'ember-1': () => (
+    <Scene bg="#2a211b">
+      {EMBER_PATCH.map(([c, r, t]) => (
+        <EmberHex key={`${c},${r}`} {...emberAt(c, r)} t={t} />
+      ))}
+      <g transform={`translate(${emberAt(1, 1).x} ${emberAt(1, 1).y}) scale(26)`}>
+        <CityMark level={2} color="#3f9b5a" dark="#1d5a31" walls={false} capital />
+      </g>
+      <g transform="translate(196 28)">
+        <rect x="-30" y="-14" width="60" height="28" rx="14" fill="#fff8ee" />
+        <path transform="translate(-26 -9) scale(0.75)" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.5L12 17.3 6.1 20.5l1.3-6.5L2.5 9.4l6.6-.8z" fill="#f2b33d" stroke="#b9791b" strokeWidth="1.2" />
+        <Label x={8} y={5} c="#2a211b" size={13}>+3</Label>
+      </g>
+    </Scene>
+  ),
+  'ember-2': () => (
+    <Scene bg="#2a211b">
+      {EMBER_PATCH.map(([c, r, t]) => (
+        <EmberHex key={`${c},${r}`} {...emberAt(c, r)} t={t} />
+      ))}
+      {[
+        [1, 0],
+        [0, 1],
+        [2, 2],
+        [1, 2],
+      ].map(([c, r]) => (
+        <circle key={`${c},${r}`} cx={emberAt(c!, r!).x} cy={emberAt(c!, r!).y} r="5" fill="#e9f8ff" stroke="#2b7fb0" strokeWidth="1.5" />
+      ))}
+      <EmberUnit {...emberAt(1, 1)} kind="spear" />
+      <g transform={`translate(${emberAt(2, 1).x} ${emberAt(2, 1).y})`}>
+        <polygon points={CORNERS.map(([x, y]) => `${x * 23},${y * 23}`).join(' ')} fill="none" stroke="#ff4a3d" strokeWidth="3" />
+      </g>
+      <EmberUnit {...emberAt(2, 1)} kind="bow" c="#c8443b" d="#7a1f19" />
+      <rect x={emberAt(2, 1).x - 14} y={emberAt(2, 1).y - 36} width="28" height="16" rx="8" fill="#c4271d" />
+      <Label x={emberAt(2, 1).x} y={emberAt(2, 1).y - 24} size={11}>−6</Label>
+      <Tap x={emberAt(2, 1).x + 4} y={emberAt(2, 1).y + 6} />
+    </Scene>
+  ),
+  'ember-3': () => (
+    <Scene bg="#2a211b">
+      {EMBER_PATCH.map(([c, r, t]) => (
+        <EmberHex key={`${c},${r}`} {...emberAt(c, r)} t={t} />
+      ))}
+      <g transform={`translate(${emberAt(1, 1).x} ${emberAt(1, 1).y}) scale(26)`}>
+        <VillageMark />
+      </g>
+      <EmberUnit {...emberAt(1, 1)} kind="rider" s={20} />
+      <Arrow x1={emberAt(0, 2).x + 8} y1={emberAt(0, 2).y - 6} x2={emberAt(1, 1).x - 14} y2={emberAt(1, 1).y + 10} c="#ffd36e" w={2.5} dash="4 4" />
+      <g transform="translate(196 118)">
+        <rect x="-34" y="-15" width="68" height="30" rx="10" fill="#e8792b" />
+        <Label x={0} y={5} c="#2a1505" size={13}>Take</Label>
+      </g>
+      <Tap x={204} y={122} />
+    </Scene>
+  ),
+  'ember-4': () => (
+    <Scene bg="#2a211b">
+      <EmberHex x={60} y={60} s={34} t="field">
+        <ResourceMark res="fruit" />
+      </EmberHex>
+      <Arrow x1={98} y1={60} x2={134} y2={60} c="#ffd36e" w={2.5} />
+      <g transform="translate(176 62) scale(34)">
+        <CityMark level={3} color="#3f9b5a" dark="#1d5a31" walls={false} capital={false} />
+      </g>
+      <Label x={176} y={24} c="#ffd36e" size={13}>Level 3!</Label>
+      {['Hunting', 'Archery', 'Bows'].map((name, i) => (
+        <g key={name} transform={`translate(${30 + i * 64} 112)`}>
+          <rect width="56" height="22" rx="8" fill={i < 2 ? '#e8792b' : '#4a3a2c'} />
+          <Label x={28} y={15} c={i < 2 ? '#2a1505' : '#efe6dc'} size={10}>{name}</Label>
+        </g>
+      ))}
+      <Arrow x1={86} y1={123} x2={93} y2={123} c="#ffd36e" w={1.5} />
+      <Arrow x1={150} y1={123} x2={157} y2={123} c="#ffd36e" w={1.5} />
     </Scene>
   ),
 };

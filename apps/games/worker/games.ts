@@ -52,6 +52,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   questions: async () => fail('Not found', 404),
   // So is 20 Questions, and the phone's own guessing runs on the phone too.
   twenty: async () => fail('Not found', 404),
+  // Emberwild is you against the computer on one phone: it keeps nothing on the server.
+  ember: async () => fail('Not found', 404),
 };
 
 /** A request for /api/…: to its game's API, or 404 if there's no such game. */

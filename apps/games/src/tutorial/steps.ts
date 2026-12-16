@@ -96,6 +96,10 @@ export const ART_NAMES = [
   'twenty-2',
   'twenty-3',
   'twenty-4',
+  'ember-1',
+  'ember-2',
+  'ember-3',
+  'ember-4',
 ] as const;
 export type ArtName = (typeof ART_NAMES)[number];
 
@@ -554,6 +558,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Or play the phone',
       text: 'On your own? Think of something and let the phone ask, or let the phone think of something and you ask.',
       art: 'twenty-4',
+    },
+  ],
+  ember: [
+    {
+      title: 'Grow a tribe',
+      text: 'You start with one city on a wild map. Each turn your cities earn stars to spend. Thirty turns, then the best score wins.',
+      art: 'ember-1',
+    },
+    {
+      title: 'Move and fight',
+      text: 'Tap a unit: blue tiles are where it can go, red ones what it can hit, with the damage it would do.',
+      art: 'ember-2',
+    },
+    {
+      title: 'Take villages',
+      text: 'End a turn with a unit on a village, then press Take: it becomes your city. Enemy cities fall the same way.',
+      art: 'ember-3',
+    },
+    {
+      title: 'Gather and learn',
+      text: 'Tap your land to gather berries, fish and more: cities grow and pick rewards. Techs unlock new units and skills.',
+      art: 'ember-4',
     },
   ],
 };

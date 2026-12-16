@@ -28,6 +28,7 @@
  *                     /questions/play  the game on this phone
  *         /twenty  20 Questions;  /twenty/play  with friends on this phone;  /twenty/phone  the phone guesses;
  *                  /twenty/solo  the phone thinks of something
+ *         /ember  Emberwild: a new game or the one you're playing;  /ember/play  the game, on this phone
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
  * birds were leaderboards.
@@ -94,6 +95,8 @@ const TwentyHome = lazy(() => import('./games/twenty/TwentyPages').then((m) => (
 const TwentyPlay = lazy(() => import('./games/twenty/TwentyPages').then((m) => ({ default: m.TwentyPlay })));
 const TwentyPhone = lazy(() => import('./games/twenty/TwentyPages').then((m) => ({ default: m.TwentyPhone })));
 const TwentySolo = lazy(() => import('./games/twenty/TwentyPages').then((m) => ({ default: m.TwentySolo })));
+const EmberHome = lazy(() => import('./games/ember/EmberPages').then((m) => ({ default: m.EmberHome })));
+const EmberPlay = lazy(() => import('./games/ember/EmberPages').then((m) => ({ default: m.EmberPlay })));
 const RoyaleHome = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleHome })));
 const RoyaleLocal = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleLocal })));
 const RoyaleTv = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleTv })));
@@ -120,7 +123,7 @@ export function App() {
       {!tv && (
         <Header
           appName="Webecke Games"
-          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty'}
+          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/ember(\/|$)/.test(path)}
         />
       )}
       <Page path={path} />
@@ -366,6 +369,18 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <TwentySolo />
+      </Loading>
+    );
+  if (path === '/ember')
+    return (
+      <Loading>
+        <EmberHome />
+      </Loading>
+    );
+  if (path === '/ember/play')
+    return (
+      <Loading>
+        <EmberPlay />
       </Loading>
     );
   if (path === '/royale')
