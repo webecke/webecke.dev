@@ -52,6 +52,8 @@ scripts/gen-registry.ts  app.json files → registry.json + gate config
 AGENTS.md                instructions for coding agents (CLAUDE.md points to it)
 scripts/check-apps.ts    the deploy's checks on every app
 scripts/ci-scope.ts      whether a pull request only changes one app, so CI checks just that one
+scripts/build-guard.ts   what the build bot's pull requests may change (docs/builders.md)
+apps/build/              build.webecke.dev: builders ask a bot for app changes
 site/                    the portfolio, moved from the repo root (to be overhauled; not part of the platform)
 apps/wedding/            wedding.webecke.dev, a public app (moved in from wedding/)
 ```
@@ -115,7 +117,8 @@ Nothing is published to npm, so a change to either reaches every app on the next
   "name": "Recipes",
   "access": ["family"],     // default. Groups allowed in, or "public"
   "publicPaths": ["/about"], // optional: paths anyone can see on a group-only app
-  "humanCheck": ["/api/sign"] // optional: writes here need the human check (see Gate)
+  "humanCheck": ["/api/sign"], // optional: writes here need the human check (see Gate)
+  "builders": true          // optional: the build bot may change this app (see Builders)
 }
 ```
 
@@ -618,6 +621,12 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
    - `build`: the required check. Passes only if `plan`, every `app` job and `platform`
      did.
 
+   **The build guard** (`scripts/build-guard.ts`), in `plan`, so it feeds `build`. For a
+   pull request whose author ends in `[bot]` (except dependabot and renovate), it fails
+   unless the change is one app (`ci-scope.ts`), that app is new or has `"builders": true`
+   on the base, and the change leaves who can open it and people's data alone. See
+   "Builders" under Apps.
+
    **One-app pull requests** (`scripts/ci-scope.ts`). When every file a pull request
    changes is inside one `apps/<slug>/` (not `_template`), apart from lockfile changes
    that `lockfile-diff.ts --app <slug>` allows, CI checks only that app: `test`
@@ -768,6 +777,35 @@ GitHub secrets (in the `production` environment, limited to `main`):
    workflow ([deploying.md](deploying.md)).
 5. First admin: seed your own account as admin and in `family`.
 
+### Builders (`build.webecke.dev`)
+
+People in the `builders` group (and admins) ask for app changes at `build.webecke.dev`,
+and a bot writes them. The app is an ordinary app (`apps/build`); the bot works in
+GitHub as a GitHub App and in the app through its MCP server.
+
+- **The app.** Each request is a conversation in the app's D1: the builder's messages,
+  the bot's replies and screenshots (PNG, JPEG or WebP, ≤ 1 MB each, stored as blobs),
+  the bot's branch and pull request, and a status (queued, working, question, review,
+  shipping, live, declined, cancelled). Builders see their own; webecke admins can see
+  everyone's but act only on their own. Five new requests a week each (admins: no cap).
+- **Ship it.** Only the builder can approve, and only a request in review with a pull
+  request. A later message from them, the bot going back to work, or a different pull
+  request takes the approval back. The bot can't mark a request live without one.
+- **The bot's door** is `/mcp` (in `publicPaths`, so the gate lets it through without a
+  sign-in). It answers only requests with the `BOT_TOKEN` secret (compared in constant
+  time) and no `Origin` header, so a page in a browser can't use it. It never sees
+  builders' names or emails.
+- **Waking the bot.** When something needs it, the Worker POSTs
+  `{ event, request_id, url }` to `BOT_WEBHOOK_URL` (https only, optional
+  `BOT_WEBHOOK_TOKEN`), never what the builder wrote. Without it the bot polls.
+- **What the bot may change** is in [builders.md](builders.md): one app with
+  `"builders": true`, or a new app, and never access settings, shipped migrations,
+  destructive SQL or Durable Object deletions. The build guard enforces it in CI, and the
+  bot may merge only when `test` and `build` pass. Code-owner review must be on, so a
+  bot's change outside `apps/` (the guard included) or to the lockfile waits for the
+  owner; the GitHub App gets no Administration or Workflows permission and isn't on the
+  ruleset's bypass list.
+
 ## Security rules
 
 - Gate, Account and SDK are written carefully, reviewed and tested, never loosely vibecoded.
@@ -820,6 +858,9 @@ GitHub secrets (in the `production` environment, limited to `main`):
   workflow could turn the CI check off. Hard isolation without relying on CI would mean
   separate Cloudflare accounts or Workers for Platforms; not needed for family use.
 - The gate is a single point of failure: keep it small and change it rarely.
+- The build bot merges its own pull requests, so the build guard is a security check for
+  it: it must keep failing a bot's change to any app without `"builders": true`, to
+  access settings, or to people's data. Its tests check each rule.
 
 ## webecke.com
 

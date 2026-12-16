@@ -1,0 +1,213 @@
+/**
+ * One request: the conversation with the bot as a terminal log, its screenshots in
+ * line, the pull request, and the builder's buttons (reply, Ship it, Cancel).
+ * Checks for news every 8 seconds while the page is on screen.
+ */
+import { usePeople } from '@webecke/sdk/react';
+import { Alert, Button, Dialog, Label, Textarea } from '@webecke/ui';
+import { ExternalLink, LoaderCircle, Rocket, X } from 'lucide-react';
+import { useState, type FormEvent, type KeyboardEvent } from 'react';
+import { isClosed, MAX_MESSAGE, prUrl, type Message, type RequestDetail, type Screenshot } from '../../shared/build';
+import { api } from '../api';
+import { Link } from '../router';
+import { ago, STATUS_HINT, STATUS_LABEL, statusClass, targetLabel } from '../status';
+import { usePolling } from '../usePolling';
+
+type Entry = { kind: 'message'; at: string; message: Message } | { kind: 'shot'; at: string; shot: Screenshot };
+
+export function Thread({ id }: { id: string }) {
+  const { data, setData, error, refresh } = usePolling(() => api<RequestDetail>(`/api/requests/${id}`), 8_000, id);
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState<'send' | 'ship' | 'cancel' | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const owner = data && !data.mine ? data.request.userId : null;
+  const { people } = usePeople(owner ? [owner] : []);
+
+  if (!data) {
+    return error ? (
+      <div className="flex flex-col gap-4">
+        <Alert variant="destructive">ERROR: {error}</Alert>
+        <BackLink />
+      </div>
+    ) : (
+      <p className="text-muted-foreground py-10">loading<span className="cursor" aria-hidden="true" /></p>
+    );
+  }
+
+  const { request, messages, screenshots, mine } = data;
+  const closed = isClosed(request.status);
+  const asker = mine ? 'you' : (people[request.userId]?.name.split(' ')[0].toLowerCase() ?? 'builder');
+  const entries: Entry[] = [
+    ...messages.map((m): Entry => ({ kind: 'message', at: m.createdAt, message: m })),
+    ...screenshots.map((s): Entry => ({ kind: 'shot', at: s.createdAt, shot: s })),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+
+  async function act(kind: 'send' | 'ship' | 'cancel', run: () => Promise<void>) {
+    setActionError(null);
+    setBusy(kind);
+    try {
+      await run();
+    } catch (e) {
+      setActionError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const send = (e?: FormEvent) => {
+    e?.preventDefault();
+    if (!draft.trim() || busy) return;
+    void act('send', async () => {
+      await api(`/api/requests/${id}/messages`, { method: 'POST', body: JSON.stringify({ body: draft }) });
+      setDraft('');
+      await refresh();
+    });
+  };
+  // Ctrl/Cmd+Enter sends; plain Enter makes a new line, as people expect in a big box.
+  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send();
+  };
+  const ship = () => act('ship', async () => setData(await api<RequestDetail>(`/api/requests/${id}/ship`, { method: 'POST' })));
+  const cancel = () =>
+    act('cancel', async () => {
+      setData(await api<RequestDetail>(`/api/requests/${id}/cancel`, { method: 'POST' }));
+      setConfirmCancel(false);
+    });
+
+  return (
+    <>
+      <BackLink />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <p className="text-muted-foreground text-sm">
+              {targetLabel(request.target, __BUILDER_APPS__)} · started {ago(request.createdAt)}
+              {!mine && <> · {people[request.userId]?.name ?? 'Someone'}’s request</>}
+            </p>
+            <h2 className="text-2xl font-bold break-words">{request.title}</h2>
+            {/* On phones the status card is at the bottom, by the reply box; say it here too. */}
+            <p className={`lg:hidden ${statusClass(request.status)}`}>[{STATUS_LABEL[request.status]}]</p>
+          </div>
+
+          <ol className="flex flex-col gap-4" aria-label="Conversation">
+            {entries.map((e) =>
+              e.kind === 'message' ? (
+                <li key={e.message.id} className="flex flex-col gap-1">
+                  <span className={`text-sm ${e.message.author === 'bot' ? 'amber' : 'text-muted-foreground'}`}>
+                    {e.message.author === 'bot' ? 'bot' : asker}&gt; <span className="text-muted-foreground">{ago(e.message.createdAt)}</span>
+                  </span>
+                  <p className="border-border border-l-2 pl-3 break-words whitespace-pre-wrap">{e.message.body}</p>
+                </li>
+              ) : (
+                <li key={e.shot.id} className="flex flex-col gap-2">
+                  <span className="amber text-sm">
+                    bot&gt; screenshot <span className="text-muted-foreground">{ago(e.shot.createdAt)}</span>
+                  </span>
+                  <figure className="border-border bg-card flex flex-col gap-2 rounded-md border p-2">
+                    <a
+                      href={`/api/requests/${id}/screenshots/${e.shot.id}`}
+                      target="_blank"
+                      rel="noopener"
+                      aria-label={`Open screenshot full size${e.shot.caption ? `: ${e.shot.caption}` : ''}`}
+                      className="focus-visible:ring-ring rounded-sm focus-visible:ring-2 focus-visible:outline-none"
+                    >
+                      <img
+                        src={`/api/requests/${id}/screenshots/${e.shot.id}`}
+                        alt={e.shot.caption || 'Screenshot from the bot'}
+                        loading="lazy"
+                        className="mx-auto max-h-[70svh] w-auto max-w-full rounded-sm"
+                      />
+                    </a>
+                    {e.shot.caption && <figcaption className="text-muted-foreground px-1 text-sm">{e.shot.caption}</figcaption>}
+                  </figure>
+                </li>
+              ),
+            )}
+            {request.botTurn && !closed && (
+              <li className="amber text-sm">
+                bot&gt; <span className="cursor" aria-label="The bot is on it" />
+              </li>
+            )}
+          </ol>
+
+          {actionError && <Alert variant="destructive">ERROR: {actionError}</Alert>}
+          {error && <Alert variant="destructive">Lost the connection: {error}. Trying again…</Alert>}
+
+          {mine && !closed && (
+            <form onSubmit={send} className="flex flex-col gap-2">
+              <Label htmlFor="reply">reply</Label>
+              <Textarea
+                id="reply"
+                rows={3}
+                value={draft}
+                maxLength={MAX_MESSAGE}
+                placeholder={request.status === 'review' ? 'What should change? Or Ship it if it’s right.' : 'Answer the bot, or add something.'}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={onKey}
+              />
+              <Button type="submit" className="self-end" disabled={!draft.trim() || busy !== null}>
+                {busy === 'send' && <LoaderCircle className="animate-spin" />}
+                send
+              </Button>
+            </form>
+          )}
+        </div>
+
+        <aside className="bg-card shadow-card flex flex-col gap-4 rounded-md border p-4 lg:sticky lg:top-20" aria-label="Status">
+          <div className="flex flex-col gap-1">
+            <span className={`text-lg ${statusClass(request.status)}`}>[{STATUS_LABEL[request.status]}]</span>
+            <p className="text-muted-foreground text-sm">{STATUS_HINT[request.status]}</p>
+          </div>
+          {request.prNumber !== null && (
+            <a
+              href={prUrl(request.prNumber)}
+              target="_blank"
+              rel="noopener"
+              className="focus-visible:ring-ring inline-flex items-center gap-2 self-start rounded-sm py-2 underline underline-offset-4 focus-visible:ring-2 focus-visible:outline-none"
+            >
+              pull request #{request.prNumber} <ExternalLink className="size-4" />
+            </a>
+          )}
+          {mine && request.status === 'review' && (
+            <Button onClick={() => void ship()} disabled={busy !== null}>
+              {busy === 'ship' ? <LoaderCircle className="animate-spin" /> : <Rocket />}
+              ship it
+            </Button>
+          )}
+          {mine && !closed && (
+            <Button variant="outline" onClick={() => setConfirmCancel(true)} disabled={busy !== null}>
+              <X /> cancel request
+            </Button>
+          )}
+        </aside>
+      </div>
+
+      <Dialog
+        open={confirmCancel}
+        onClose={() => setConfirmCancel(false)}
+        title="Cancel this request?"
+        description="The bot stops and closes its pull request. You can’t undo this; start a new request instead."
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setConfirmCancel(false)}>
+              keep it
+            </Button>
+            <Button variant="destructive" onClick={() => void cancel()} disabled={busy !== null}>
+              {busy === 'cancel' && <LoaderCircle className="animate-spin" />}
+              cancel request
+            </Button>
+          </>
+        }
+      />
+    </>
+  );
+}
+
+function BackLink() {
+  return (
+    <Link href="/" className="text-muted-foreground hover:text-foreground focus-visible:ring-ring self-start rounded-sm py-2 focus-visible:ring-2 focus-visible:outline-none">
+      &lt; cd ..
+    </Link>
+  );
+}

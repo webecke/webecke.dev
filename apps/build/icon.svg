@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- A green-screen terminal prompt: ">_" on near-black, with faint scanlines. -->
+  <rect width="512" height="512" fill="#020a04"/>
+  <rect x="64" y="96" width="384" height="320" rx="28" fill="#04120a" stroke="#145c2a" stroke-width="12"/>
+  <g fill="#0a2a14">
+    <rect x="76" y="140" width="360" height="6"/>
+    <rect x="76" y="196" width="360" height="6"/>
+    <rect x="76" y="252" width="360" height="6"/>
+    <rect x="76" y="308" width="360" height="6"/>
+    <rect x="76" y="364" width="360" height="6"/>
+  </g>
+  <path d="M136 176 L232 256 L136 336" fill="none" stroke="#33ff66" stroke-width="40" stroke-linecap="square" stroke-linejoin="miter"/>
+  <rect x="264" y="308" width="120" height="36" fill="#33ff66"/>
+</svg>
