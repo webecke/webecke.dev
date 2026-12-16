@@ -1825,6 +1825,54 @@ body {
 }
 
 /*
+ * 20 Questions' mystery: midnight navy and brass, like a quiz show after dark. Navy on a
+ * pale paper by day; brass on a deep night blue by night.
+ */
+:root[data-theme='mystery'] {
+  --brand: #233a5e;
+  --brand-accent: #f2c14e;
+  --brand-accent-foreground: #2b2205;
+  --background: #f3f5f9;
+  --card: #ffffff;
+  --muted: #e3e8f1;
+  --muted-foreground: #4c5870;
+  --border: #d3dbe8;
+  --input: #a9b6cc;
+  --highlight: #fbecc2;
+  --highlight-foreground: #4a3605;
+  --header: #233a5e;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='mystery'] {
+    --background: #0e1522;
+    --card: #162032;
+    --muted: #1f2b42;
+    --muted-foreground: #aeb9cf;
+    --border: #2a3955;
+    --input: #3d5075;
+    --primary: var(--brand-accent);
+    --primary-foreground: #2b2205;
+    --ring: var(--brand-accent);
+    --highlight: #3a3013;
+    --highlight-foreground: #fbecc2;
+  }
+}
+:root[data-theme='mystery'] body {
+  background-image: radial-gradient(50% 35% at 50% 0%, rgb(242 193 78 / 0.12), transparent 70%);
+}
+.twenty-card { animation: twenty-in 0.3s ease-out; }
+@keyframes twenty-in {
+  from { opacity: 0; scale: 0.97; }
+}
+.twenty-fresh { animation: twenty-fresh 1.2s ease-out; }
+@keyframes twenty-fresh {
+  from { background: var(--highlight); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .twenty-card, .twenty-fresh { animation: none; }
+}
+
+/*
  * Goat Royale's skyland: a floating island in a clear sky. Sky blue and sunset orange on
  * a pale sky by day; a deep evening sky by night. The island itself is the same in both.
  */

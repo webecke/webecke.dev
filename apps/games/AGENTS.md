@@ -13,7 +13,7 @@ The games come in six **game types** (`shared/games.ts`), by whether you think o
 alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave), **arcade** (Dungeon Dash, Parry,
 Spell Slinger, Tiles), **turn based** (Tack, and the table games below: Chess,
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns), **brawl**
-(Goat Sumo, Goat Royale), **party** (Mafia, Undertow) and **talk** (36 Questions). The front page has a section for
+(Goat Sumo, Goat Royale), **party** (Mafia, Undertow) and **talk** (36 Questions, 20 Questions). The front page has a section for
 each type, and every game's card says how many can play (from 1 when one person can
 play the computer) and, with a robot, whether computer players can join a real game, not just
 practice (`players` in `src/games/index.ts`). Each game has its own API at `/api/<id>/`, and what games have in
@@ -437,6 +437,24 @@ Next (or arrow keys, or a swipe). Face each other turns each question to its rea
 the phone lies flat between them. The deck, names and step are kept on the phone
 (`deck.ts` is the game; `src/games/questions/`).
 
+**20 Questions** (`/twenty`) is the guessing game: one person thinks of an animal, a
+person, a place, a food or a thing, and the rest have twenty yes-or-no questions to guess
+it. Three ways to play, each filling the screen with no scrolling: **Pass the phone**
+(`/twenty/play`, 2 to 8 players): the thinker picks a kind of thing, can ask for an idea
+and can write it down (shown at the end), then the others ask out loud and the thinker taps
+Yes, No, Sometimes or Not sure; a guess uses one of the twenty too, a right guess scores
+the guesser a point and twenty without one scores the thinker, and thinking passes round
+the table (`shared/twenty/friends.ts`). **Stump the phone** (`/twenty/phone`): you think,
+the phone asks (`solver.ts`: it weighs everything it knows by your answers, forgiving a
+wrong one, asks the question that splits what's left most evenly, and guesses once one
+thing stands clear; if you stump it, tell it what it was and it shows where your answers
+and its own differed). **Read the phone's mind** (`/twenty/solo`): the phone picks
+something and you ask from its list of questions, then type a guess (`solo.ts`). What the
+phone knows is `shared/twenty/things.ts`: about 85 questions and over 200 things, each
+written as the questions it says yes (or sometimes) to. Add a thing there; the tests check
+every thing can be told apart and guessed within twenty. It runs offline: no AI, nothing
+on the server.
+
 **Goat Royale** (`/royale`) is a live brawl for up to 4 goats on a floating island. A
 stick runs; holding the butt button winds up (the goat slows down; a full charge takes
 0.7 seconds) and letting go charges the way it faces. A goat rammed by a charge flies, the
@@ -515,6 +533,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/rounds/` | Rounds' pages (`RoundsPages.tsx`; they load lazily): the front page, playing a case or a shift (the swipe deck and meters), the debrief, the shift summary and writing a case. Also the portraits, meter icons and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/sumo/` | Goat Sumo's pages and canvas (`SumoPages.tsx`) and icon |
 | `src/games/questions/` | 36 Questions' pages (`QuestionsPages.tsx`; they load lazily): the front page, the deck maker and the game. Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
+| `src/games/twenty/` | 20 Questions' pages (`TwentyPages.tsx`; they load lazily): the front page and the three ways to play. Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/orbit/` | Orbit Artillery's pages (`OrbitPages.tsx`; they load lazily), the field (`Field.tsx`) and icon |
 | `src/games/tidepool/` | Tidepool's pages (`TidepoolPages.tsx`; they load lazily), the pool (`Pool.tsx`) and icon |
 | `src/games/skyfleet/` | Skyfleet's pages (`SkyfleetPages.tsx`; they load lazily), the sky map (`SkyMap.tsx`) and icon |
@@ -562,6 +581,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/rounds/` | Rounds' rules (`rules.ts`: checking a case, playing a card, scoring, mastery, unlocking, picking a shift) and its cases (`cases/*.json`, in order in `cases.ts`). No React |
 | `shared/sumo.ts` | Goat Sumo's rules, physics and computer goat (no React) |
 | `shared/questions/` | 36 Questions: the packs (`packs.ts`), the deck maker (`generate.ts`) and a game (`deck.ts`: steps, whose turn, swapping, reading a saved game back). No React |
+| `shared/twenty/` | 20 Questions: the questions and things the phone knows (`things.ts`), with friends (`friends.ts`), the phone guessing (`solver.ts`) and the phone thinking (`solo.ts`). No React |
 | `shared/orbit.ts` | Orbit Artillery's rules, shot flight and computer gunners (no React) |
 | `shared/tidepool.ts` | Tidepool's rules, the pool's cells and computer players (no React) |
 | `shared/skyfleet.ts` | Skyfleet's rules, what each side sees, and computer captains (no React) |
@@ -680,6 +700,9 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
     same in both modes.
   - 36 Questions: `fireside`, deep wine and candle amber on warm cream; dark ember and
     wine by night. Each card eases in (still for people who reduce motion).
+  - 20 Questions: `mystery`, midnight navy and brass on pale paper; brass on deep night
+    blue by night. Cards ease in and the newest answer flashes (still for people who
+    reduce motion).
 
   The arcade boards are dark in both modes, so a theme's dark page stays a step lighter
   than its board.
@@ -752,6 +775,9 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 - 36 Questions keeps on the phone, under `games:questions:v1:`, the game in progress
   (`game`: its deck, both names, the step, and Face each other; checked again whenever
   it's read), the last two names (`names`) and the deck maker's last choices (`setup`).
+- 20 Questions keeps on the phone, under `games:twenty:v1:`, the game with friends
+  (`friends`: names, scores and the round), the last names (`names`), and the games
+  against the phone (`phone` and `solo`), each checked again whenever it's read.
 - Tack keeps on the phone, under `games:tack:v1:`, the board, level and side picked last
   (`prefs`), each game on this phone with its score (`local:<board>:<opponent>`; Continue
   lists the unfinished ones), and finished or forfeited games against the computer
