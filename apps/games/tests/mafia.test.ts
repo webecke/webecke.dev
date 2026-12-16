@@ -1,7 +1,7 @@
 // Mafia: the roles and setups (shared/mafia/roles.ts), one game's rules
 // (shared/mafia/game.ts), the Durable Object's work (worker/mafia/host.ts, with fake
 // sockets and real SQLite), and the API (worker/mafia/api.ts).
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { WebeckeUser } from '@webecke/sdk';
 import { handleMafia } from '../worker/mafia/api';
 import { MafiaHost, RETRY_MS, type Socket } from '../worker/mafia/host';
@@ -673,6 +673,12 @@ describe('Mafia’s API', () => {
   });
 
   it('limits how many games one person hosts', async () => {
+    // The limit counts games from the last 2 days by the real clock, and the test's games
+    // are written at T: run it at T, or it fails once T is 2 days in the past.
+    vi.useFakeTimers({ toFake: ['Date'], now: T });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const { env } = apiEnv();
     for (let i = 0; i < 5; i++) expect((await call(env, '/api/mafia/games', user('Ann'), { method: 'POST' })).status).toBe(201);
     const res = await call(env, '/api/mafia/games', user('Ann'), { method: 'POST' });

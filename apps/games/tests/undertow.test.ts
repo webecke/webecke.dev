@@ -1,7 +1,7 @@
 // Undertow: the station (shared/undertow/map.ts), the rules and what each person may see
 // (shared/undertow/game.ts), the computer divers (practice.ts), the Durable Object's work
 // (worker/undertow/host.ts, with fake sockets and real SQLite) and the API.
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { WebeckeUser } from '@webecke/sdk';
 import { handleUndertow } from '../worker/undertow/api';
 import { RETRY_MS, UndertowHost, type Socket } from '../worker/undertow/host';
@@ -662,6 +662,12 @@ describe('Undertow’s API', () => {
   });
 
   it('limits how many games one person hosts', async () => {
+    // The limit counts games from the last 2 days by the real clock, and the test's games
+    // are written at T: run it at T, or it fails once T is 2 days in the past.
+    vi.useFakeTimers({ toFake: ['Date'], now: T });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const { env } = apiEnv();
     for (let i = 0; i < 5; i++) expect((await call(env, '/api/undertow/games', user('Ann'), { method: 'POST' })).status).toBe(201);
     expect((await call(env, '/api/undertow/games', user('Ann'), { method: 'POST' })).status).toBe(429);
