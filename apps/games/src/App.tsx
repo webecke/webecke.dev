@@ -32,6 +32,7 @@
  *         /chalice  Chalice: pick 3D, 4D or 5D and who you play;  /chalice/play  the game, on this phone
  *         /pulse  Pulse: pick a song and a level;  /pulse/play/<song>/<level>  play it;
  *                 /pulse/timing  tap along to set your timing
+ *         /starslice  Star Slice's levels;  /starslice/<n>  level n;  /starslice/leaderbird  its leader bird
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
  * birds were leaderboards.
@@ -104,6 +105,9 @@ const ChaliceHome = lazy(() => import('./games/chalice/ChalicePages').then((m) =
 const ChalicePlay = lazy(() => import('./games/chalice/ChalicePages').then((m) => ({ default: m.ChalicePlay })));
 const PulseHome = lazy(() => import('./games/pulse/PulsePages').then((m) => ({ default: m.PulseHome })));
 const PulsePlay = lazy(() => import('./games/pulse/PulsePages').then((m) => ({ default: m.PulsePlay })));
+const StarsliceHome = lazy(() => import('./games/starslice/StarslicePages').then((m) => ({ default: m.StarsliceHome })));
+const StarslicePlay = lazy(() => import('./games/starslice/StarslicePages').then((m) => ({ default: m.StarslicePlay })));
+const StarsliceLeaderboard = lazy(() => import('./games/starslice/StarslicePages').then((m) => ({ default: m.StarsliceLeaderboardPage })));
 const PulseTiming = lazy(() => import('./games/pulse/PulsePages').then((m) => ({ default: m.PulseTiming })));
 const RoyaleHome = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleHome })));
 const RoyaleLocal = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleLocal })));
@@ -131,7 +135,7 @@ export function App() {
       {!tv && (
         <Header
           appName="Webecke Games"
-          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing'}
+          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice'}
         />
       )}
       <Page path={path} />
@@ -420,6 +424,25 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <PulsePlay key={path} songId={pulse[1]!} difficulty={pulse[2]!} />
+      </Loading>
+    );
+  if (path === '/starslice')
+    return (
+      <Loading>
+        <StarsliceHome />
+      </Loading>
+    );
+  if (path === '/starslice/leaderbird')
+    return (
+      <Loading>
+        <StarsliceLeaderboard />
+      </Loading>
+    );
+  const starslice = path.match(/^\/starslice\/(\d{1,3})$/);
+  if (starslice)
+    return (
+      <Loading>
+        <StarslicePlay key={path} level={Number(starslice[1])} />
       </Loading>
     );
   if (path === '/royale')

@@ -1078,6 +1078,48 @@ const spoke = (cx: number, cy: number, r: number, lane: number, f: number) => {
   return [cx + Math.cos(a) * r * f, cy + Math.sin(a) * r * f] as const;
 };
 
+/** Star Slice: a five-pointed star at (x, y), `r` to its points. */
+function SliceStar({ x, y, r, c = '#ffe56a' }: { x: number; y: number; r: number; c?: string }) {
+  const pts = Array.from({ length: 10 }, (_, i) => {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const d = i % 2 === 0 ? r : r * 0.42;
+    return `${x + Math.cos(a) * d},${y + Math.sin(a) * d}`;
+  }).join(' ');
+  return (
+    <g>
+      <circle cx={x} cy={y} r={r * 1.7} fill={c} opacity="0.18" />
+      <polygon points={pts} fill={c} />
+    </g>
+  );
+}
+
+/** Star Slice: a grumpy rock at (x, y). */
+function SliceRock({ x, y, r }: { x: number; y: number; r: number }) {
+  return (
+    <g>
+      <circle cx={x} cy={y} r={r} fill="#8b909c" stroke="#5c616c" strokeWidth="1.5" />
+      <circle cx={x - r * 0.3} cy={y - r * 0.05} r={r * 0.15} fill="#f4f1ea" />
+      <circle cx={x + r * 0.3} cy={y - r * 0.05} r={r * 0.15} fill="#f4f1ea" />
+      <path d={`M${x - r * 0.5} ${y - r * 0.42} L${x - r * 0.1} ${y - r * 0.26} M${x + r * 0.5} ${y - r * 0.42} L${x + r * 0.1} ${y - r * 0.26} M${x - r * 0.22} ${y + r * 0.45} Q${x} ${y + r * 0.2} ${x + r * 0.22} ${y + r * 0.45}`} stroke="#1a1208" strokeWidth="2" strokeLinecap="round" fill="none" />
+    </g>
+  );
+}
+
+/** Star Slice: a smiling moon at (x, y). */
+function SliceMoon({ x, y, r }: { x: number; y: number; r: number }) {
+  return (
+    <g>
+      <circle cx={x} cy={y} r={r * 1.6} fill="#fff3c4" opacity="0.18" />
+      <circle cx={x} cy={y} r={r} fill="#fff3c4" />
+      <circle cx={x - r * 0.28} cy={y - r * 0.08} r={r * 0.09} fill="#3a3218" />
+      <circle cx={x + r * 0.28} cy={y - r * 0.08} r={r * 0.09} fill="#3a3218" />
+      <path d={`M${x - r * 0.3} ${y + r * 0.2} Q${x} ${y + r * 0.5} ${x + r * 0.3} ${y + r * 0.2}`} stroke="#3a3218" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+    </g>
+  );
+}
+
+const SLICE_SKY = '#141338';
+
 /** Chalice: a small board of n×n squares, `s` pixels each, its top left at (x, y). */
 function ChaliceBoard({ x, y, n = 3, s = 18, tint }: { x: number; y: number; n?: number; s?: number; tint?: (c: number, r: number) => string | undefined }) {
   return (
@@ -2571,6 +2613,39 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <Label x={190} y={56} c="#ff9a6b" size={13}>SLOW?</Label>
       <Label x={190} y={78} size={11}>Check your</Label>
       <Label x={190} y={94} size={11}>timing</Label>
+    </Scene>
+  ),
+  'starslice-1': () => (
+    <Scene bg={SLICE_SKY}>
+      <circle cx="30" cy="20" r="1.2" fill="#fff6d4" />
+      <circle cx="200" cy="30" r="1.5" fill="#fff6d4" />
+      <circle cx="120" cy="12" r="1" fill="#fff6d4" />
+      <SliceStar x={70} y={70} r={16} />
+      <SliceStar x={150} y={58} r={16} c="#9fd4ff" />
+      <SliceStar x={196} y={104} r={13} c="#ffb4d8" />
+      <Arrow x1={40} y1={112} x2={176} y2={34} c="#fff6d0" w={3} />
+      <Tap x={196} y={104} />
+      <Label x={60} y={138} c="#c9c4f0" size={11}>Drag or tap</Label>
+    </Scene>
+  ),
+  'starslice-2': () => (
+    <Scene bg={SLICE_SKY}>
+      <polygon points="50,72 98,64 98,80" fill="#b9f3ff" opacity="0.8" />
+      <SliceStar x={50} y={72} r={14} c="#9fd4ff" />
+      <Label x={60} y={116} c="#b9f3ff" size={16}>×2</Label>
+      <SliceMoon x={170} y={70} r={22} />
+      <Label x={170} y={116} c="#fff3c4" size={16}>×3</Label>
+    </Scene>
+  ),
+  'starslice-3': () => (
+    <Scene bg={SLICE_SKY}>
+      <SliceRock x={70} y={66} r={22} />
+      <Cross x={70} y={66} s={30} w={4} />
+      <SliceStar x={170} y={118} r={12} />
+      <Arrow x1={170} y1={88} x2={170} y2={140} c="#ef4444" w={2.5} dash="4 4" />
+      <Heart x={140} y={26} c="#ef4444" />
+      <Heart x={164} y={26} c="#ef4444" />
+      <Heart x={188} y={26} c="#4b4b6b" />
     </Scene>
   ),
 };

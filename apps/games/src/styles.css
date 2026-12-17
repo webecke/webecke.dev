@@ -2050,6 +2050,59 @@ body {
   background-image: radial-gradient(50% 35% at 50% 0%, rgb(62 230 255 / 0.1), transparent 70%), radial-gradient(40% 30% at 90% 10%, rgb(255 95 168 / 0.08), transparent 70%);
 }
 
+/*
+ * Star Slice's sky: deep night indigo and star gold on a pale dawn blue by day; gold on
+ * a starry midnight by night. The sky you slice in (and the top of its page) is night in
+ * both modes.
+ */
+:root[data-theme='nightsky'] {
+  --brand: #1a1458;
+  --brand-accent: #f5c518;
+  --brand-accent-foreground: #1a1204;
+  --primary: #2f25a0;
+  --primary-foreground: #ffffff;
+  --ring: #2f25a0;
+  --background: #f3f4fc;
+  --card: #ffffff;
+  --muted: #e6e7f6;
+  --muted-foreground: #4f5278;
+  --border: #d6d8ef;
+  --input: #a9acd6;
+  --highlight: #fff5cc;
+  --highlight-foreground: #3d2e00;
+  --header: #1a1458;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='nightsky'] {
+    --background: #0b0c24;
+    --card: #14163a;
+    --muted: #1d1f4a;
+    --muted-foreground: #b3b6dc;
+    --border: #2b2e63;
+    --input: #444892;
+    --primary: var(--brand-accent);
+    --primary-foreground: #1a1204;
+    --ring: var(--brand-accent);
+    --highlight: #3a320f;
+    --highlight-foreground: #ffefb0;
+  }
+}
+:root[data-theme='nightsky'] body {
+  background-image: radial-gradient(45% 30% at 50% 0%, rgb(245 197 24 / 0.08), transparent 70%);
+}
+/* The top of Star Slice's page: the night sky with a few stars. */
+.starslice-sky {
+  background-color: #141338;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 22%, #fff6d4 60%, transparent 61%),
+    radial-gradient(1px 1px at 28% 70%, #fff6d4 60%, transparent 61%),
+    radial-gradient(2px 2px at 46% 14%, #fff6d4 60%, transparent 61%),
+    radial-gradient(1px 1px at 64% 58%, #fff6d4 60%, transparent 61%),
+    radial-gradient(1.5px 1.5px at 82% 30%, #fff6d4 60%, transparent 61%),
+    radial-gradient(1px 1px at 92% 80%, #fff6d4 60%, transparent 61%),
+    linear-gradient(180deg, #07091f, #141338 62%, #2a2156);
+}
+
 /* Chalice's board: the piece that just moved slides in from where it was, and a Chalice
    that can be taken glows. */
 .chalice-slide {

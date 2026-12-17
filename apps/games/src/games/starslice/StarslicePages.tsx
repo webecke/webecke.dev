@@ -1,0 +1,363 @@
+/**
+ * Star Slice's pages (they load lazily):
+ *
+ * - /starslice: the front page: play the next level, every level, how to play, and the
+ *   leader bird.
+ * - /starslice/<n>: level n. Stars are tossed up into the night sky; drag across them (or
+ *   tap them) to slice them. Slicing a grumpy rock, or letting a star fall, costs a heart.
+ *   Escape or P pauses.
+ * - /starslice/leaderbird: how many levels each person has finished.
+ *
+ * The rules are shared/starslice/; the canvas is PlayField.tsx. Levels finished stay on
+ * the phone (storage.ts) and, signed in, go up to the leader bird.
+ */
+import { useUser } from '@webecke/sdk/react';
+import { Button, ButtonLink, Container, cn } from '@webecke/ui';
+import { ArrowLeft, Check, Lock, Pause, Play, RotateCcw, Trophy } from 'lucide-react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { STARSLICE_BOARD, type StarsliceBoard, type StarsliceEntry } from '../../../shared/starslice/board';
+import { FIELD_H, FIELD_W } from '../../../shared/starslice/game';
+import { HEARTS, LEVEL_COUNT, LEVELS, levelConfig } from '../../../shared/starslice/levels';
+import { api } from '../../api';
+import { BoardList, EmptyBoard, LeaderboardHeader, LeaderboardSection, SignInPrompt, SignedIn } from '../../components/Leaderboard';
+import { Fit, FullScreenButton, PlayFrame, useFullScreenPlay, useQuietFocus } from '../../components/PlayFrame';
+import { Link, navigate } from '../../router';
+import { Hearts } from '../arcade/Arcade';
+import { StarsliceIcon } from './art';
+import { PlayField } from './PlayField';
+import { loadDone, nextLevel, saveDone, shareDone } from './storage';
+
+const NAME = 'Star Slice';
+const SIGN_IN = 'Sign in to see the leader bird, and to get on it yourself. Levels you finish signed out count once you sign in.';
+
+/** Levels finished on this phone, shared with the account once someone's signed in. */
+function useDone(): number {
+  const { user } = useUser();
+  const [done, setDone] = useState(loadDone);
+  useEffect(() => {
+    if (!user) return;
+    let live = true;
+    shareDone().then(
+      (n) => live && setDone(n),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [user]);
+  return done;
+}
+
+export function StarsliceHome() {
+  const done = useDone();
+  const next = nextLevel(done);
+  return (
+    <Container wide className="flex flex-1 flex-col gap-5 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-8">
+      <section className="starslice-sky relative overflow-hidden rounded-3xl p-5 text-white sm:p-8">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-8">
+          <StarsliceIcon className="size-20 shrink-0 sm:size-32" />
+          <div className="flex flex-col gap-2">
+            <h2 className="text-4xl leading-none font-bold sm:text-5xl">{NAME}</h2>
+            <p className="max-w-lg text-indigo-100 sm:text-lg">
+              Stars fly up into the night sky. Slice them before they fall, and leave the grumpy rocks alone. {LEVEL_COUNT} levels, each a little faster.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <div className="flex flex-col gap-6 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] md:items-start">
+        <div className="flex flex-col gap-5">
+          <Button size="lg" className="w-full sm:w-auto sm:self-start" onClick={() => navigate(`/starslice/${next}`)}>
+            <Play /> {done === LEVEL_COUNT ? `Play level ${next} again` : done === 0 ? 'Play level 1' : `Play level ${next}`}
+          </Button>
+
+          <section className="flex flex-col gap-3" aria-label="Levels">
+            <h3 className="text-lg font-bold">Levels</h3>
+            <ol className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+              {LEVELS.map(({ level }) => {
+                const cleared = level <= done;
+                const open = level <= done + 1;
+                return (
+                  <li key={level}>
+                    {open ? (
+                      <Link
+                        href={`/starslice/${level}`}
+                        aria-label={`Level ${level}${cleared ? ', finished' : ''}`}
+                        className={cn(
+                          'focus-visible:ring-ring flex h-16 flex-col items-center justify-center rounded-xl border text-lg font-bold tabular-nums focus-visible:ring-2 focus-visible:outline-none',
+                          cleared ? 'bg-card shadow-card' : 'bg-primary text-primary-foreground shadow-card border-transparent',
+                        )}
+                      >
+                        {level}
+                        {cleared && <Check className="text-primary size-4" aria-hidden />}
+                      </Link>
+                    ) : (
+                      <span aria-label={`Level ${level}, locked`} className="bg-muted text-muted-foreground flex h-16 flex-col items-center justify-center rounded-xl text-lg font-bold tabular-nums">
+                        {level}
+                        <Lock className="size-4" aria-hidden />
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+            <p className="text-muted-foreground text-sm">Finish a level to open the next. {done === LEVEL_COUNT ? 'You’ve finished them all!' : `${done} of ${LEVEL_COUNT} finished.`}</p>
+          </section>
+
+          <section className="flex flex-col gap-2" aria-label="How to play">
+            <h3 className="text-lg font-bold">How to play</h3>
+            <HowTo />
+          </section>
+        </div>
+        <LeaderboardSection title="Leader bird" href="/starslice/leaderbird" linkLabel="See all" signIn={SIGN_IN}>
+          <StarsliceBoardList limit={5} />
+        </LeaderboardSection>
+      </div>
+    </Container>
+  );
+}
+
+function HowTo() {
+  return (
+    <ul className="text-muted-foreground flex list-disc flex-col gap-1.5 pl-5 text-sm [&_b]:text-foreground">
+      <li>
+        <b>Drag</b> across stars to slice them, or <b>tap</b> one. A mouse works the same way.
+      </li>
+      <li>
+        A <b>comet</b> counts 2 and a smiling <b>moon</b> 3.
+      </li>
+      <li>
+        You have {HEARTS} hearts. Slicing a grumpy <b>rock</b> costs one, and so does a star that falls off the bottom.
+      </li>
+      <li>
+        <b>Esc</b> or <b>P</b> pauses.
+      </li>
+    </ul>
+  );
+}
+
+type End = { outcome: 'won' | 'lost'; sliced: number };
+
+export function StarslicePlay({ level }: { level: number }) {
+  const cfg = levelConfig(level);
+  const { user } = useUser();
+  const [done, setDone] = useState(loadDone);
+  const [seed, setSeed] = useState(rollSeed);
+  const [paused, setPaused] = useState(false);
+  const [hud, setHud] = useState({ hearts: HEARTS, sliced: 0 });
+  const [end, setEnd] = useState<End | null>(null);
+  const play = useFullScreenPlay({ touchDefault: true });
+
+  const again = useCallback(() => {
+    setSeed(rollSeed());
+    setHud({ hearts: HEARTS, sliced: 0 });
+    setEnd(null);
+    setPaused(false);
+  }, []);
+
+  const onEnd = useCallback(
+    (outcome: 'won' | 'lost', sliced: number) => {
+      setEnd({ outcome, sliced });
+      if (outcome !== 'won') return;
+      setDone(saveDone(level));
+      if (user) shareDone().then(setDone, () => {});
+    },
+    [level, user],
+  );
+
+  // Escape or P pauses; leaving the page pauses too.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      const k = e.key.toLowerCase();
+      if (k === 'escape' || k === 'p') {
+        e.preventDefault();
+        setPaused((p) => !p);
+      }
+    };
+    const hide = () => document.visibilityState === 'hidden' && setPaused(true);
+    window.addEventListener('keydown', key);
+    document.addEventListener('visibilitychange', hide);
+    return () => {
+      window.removeEventListener('keydown', key);
+      document.removeEventListener('visibilitychange', hide);
+    };
+  }, []);
+
+  if (!cfg) return <Missing text={`There’s no level ${level}. There are ${LEVEL_COUNT}.`} />;
+  if (level > done + 1) return <Missing text={`Level ${level} opens once you finish level ${level - 1}.`} level={nextLevel(done)} />;
+
+  const status = (
+    <div className="flex items-center gap-3">
+      <Hearts hearts={hud.hearts} max={HEARTS} />
+      <span className="ml-auto flex items-baseline gap-2">
+        <span className="text-muted-foreground text-sm">Level {level}</span>
+        <span className="text-xl font-bold tabular-nums" aria-label={`${hud.sliced} of ${cfg.target} stars`}>
+          {Math.min(hud.sliced, cfg.target)}/{cfg.target}
+        </span>
+      </span>
+      <Button variant="outline" size="icon" aria-label={paused ? 'Carry on' : 'Pause'} aria-pressed={paused} disabled={!!end} onClick={() => setPaused((p) => !p)}>
+        {paused ? <Play /> : <Pause />}
+      </Button>
+    </div>
+  );
+
+  return (
+    <Container className="flex flex-1 flex-col gap-4 py-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-6">
+      <div className="flex items-center gap-2">
+        <Link href="/starslice" aria-label={`Back to ${NAME}`} className="hover:bg-muted focus-visible:ring-ring -ml-2 flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none">
+          <ArrowLeft className="size-5" />
+        </Link>
+        <h2 className="min-w-0 flex-1 truncate text-xl font-bold">
+          {NAME} · level {level}
+        </h2>
+        <FullScreenButton play={play} className="shrink-0" />
+        <Link
+          href="/starslice/leaderbird"
+          aria-label="Leader bird"
+          className="hover:bg-muted focus-visible:ring-ring -mr-2 flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
+        >
+          <Trophy className="size-5 text-[#f59e0b]" />
+        </Link>
+      </div>
+      <PlayFrame
+        play={play}
+        bar={
+          <>
+            <FullScreenButton play={play} className="-ml-2 shrink-0" />
+            <span className="min-w-0 flex-1 truncate font-bold">
+              {NAME} · level {level}
+            </span>
+          </>
+        }
+        className={cn('mx-auto w-full max-w-md', play.on && 'max-w-none [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-xl')}
+      >
+        {status}
+        <Fit ratio={FIELD_W / FIELD_H} reserve="13rem" minWidth="15rem">
+          <PlayField key={seed} level={level} seed={seed} paused={paused || !!end} onHud={setHud} onEnd={onEnd} />
+          {paused && !end && (
+            <Over>
+              <p className="text-2xl font-bold">Paused</p>
+              <p className="text-indigo-100">The stars will wait.</p>
+              <OverButtons>
+                <FocusedButton onClick={() => setPaused(false)}>
+                  <Play /> Carry on
+                </FocusedButton>
+                <ButtonLink href="/starslice" variant="outline">
+                  All levels
+                </ButtonLink>
+              </OverButtons>
+            </Over>
+          )}
+          {end && <EndCard level={level} end={end} target={cfg.target} signedIn={!!user} onAgain={again} />}
+        </Fit>
+      </PlayFrame>
+      {!play.on && <p className="text-muted-foreground text-center text-sm">Drag across the stars, or tap them. Leave the rocks alone.</p>}
+    </Container>
+  );
+}
+
+function EndCard({ level, end, target, signedIn, onAgain }: { level: number; end: End; target: number; signedIn: boolean; onAgain: () => void }) {
+  const won = end.outcome === 'won';
+  const last = level === LEVEL_COUNT;
+  return (
+    <Over>
+      <p className="text-2xl font-bold">{won ? (last ? 'Every level done!' : `Level ${level} done!`) : 'Out of hearts'}</p>
+      <p className="text-indigo-100">
+        {won
+          ? `You sliced ${end.sliced} of ${target}.${signedIn ? ' It’s on the leader bird.' : ''}`
+          : `You sliced ${end.sliced} of ${target}. A star fell, or a rock got sliced.`}
+      </p>
+      <OverButtons>
+        {won && !last ? (
+          <FocusedButton onClick={() => navigate(`/starslice/${level + 1}`)}>
+            <Play /> Level {level + 1}
+          </FocusedButton>
+        ) : (
+          <FocusedButton onClick={onAgain}>
+            <RotateCcw /> {won ? 'Play again' : 'Try again'}
+          </FocusedButton>
+        )}
+        {won && !last && (
+          <Button variant="outline" onClick={onAgain}>
+            <RotateCcw /> Play again
+          </Button>
+        )}
+        <ButtonLink href="/starslice" variant="outline">
+          All levels
+        </ButtonLink>
+      </OverButtons>
+    </Over>
+  );
+}
+
+/** A card over the sky: paused, or how the level went. */
+function Over({ children }: { children: ReactNode }) {
+  return (
+    <div className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-[#07091f]/75 p-4 text-center text-white" role="dialog" aria-modal="false">
+      <div className="flex w-full max-w-xs flex-col items-center gap-2">{children}</div>
+    </div>
+  );
+}
+
+function OverButtons({ children }: { children: ReactNode }) {
+  return <div className="mt-2 flex w-full flex-col gap-2 text-left [&>*]:w-full">{children}</div>;
+}
+
+/** The card's main button, focused for the keyboard (Enter) without scrolling the page. */
+function FocusedButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  const ref = useQuietFocus<HTMLButtonElement>(50);
+  return (
+    <Button ref={ref} onClick={onClick}>
+      {children}
+    </Button>
+  );
+}
+
+function Missing({ text, level }: { text: string; level?: number }) {
+  return (
+    <Container className="flex flex-1 flex-col items-center justify-center gap-4 py-10 text-center">
+      <p className="text-lg">{text}</p>
+      {level !== undefined && <ButtonLink href={`/starslice/${level}`}>Play level {level}</ButtonLink>}
+      <Link href="/starslice" className="text-muted-foreground text-sm underline">
+        All levels
+      </Link>
+    </Container>
+  );
+}
+
+/** A fresh sky each go: a random nonzero 32-bit seed. */
+function rollSeed(): number {
+  const n = Math.floor(Math.random() * 0x100000000);
+  return n === 0 ? 1 : n;
+}
+
+export function StarsliceLeaderboardPage() {
+  return (
+    <Container className="flex flex-1 flex-col gap-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-8">
+      <LeaderboardHeader title={`${NAME} leader bird`} back="/starslice" backLabel={`Back to ${NAME}`} />
+      <p className="text-muted-foreground text-sm">How many levels each person has finished. A tie goes to whoever got there first.</p>
+      <SignedIn prompt={<SignInPrompt art={<StarsliceIcon className="size-24" />}>{SIGN_IN}</SignInPrompt>}>
+        <StarsliceBoardList />
+      </SignedIn>
+    </Container>
+  );
+}
+
+function StarsliceBoardList({ limit }: { limit?: number }) {
+  return (
+    <BoardList<StarsliceEntry>
+      board={`starslice:${STARSLICE_BOARD}`}
+      // Shares this phone's levels first, so you're on it as far as you've got.
+      load={() =>
+        shareDone()
+          .catch(() => {})
+          .then(() => api<StarsliceBoard>(`/api/starslice/boards/${STARSLICE_BOARD}`))
+      }
+      limit={limit}
+      compact={limit !== undefined}
+      empty={<EmptyBoard>Nobody’s finished a level yet. Be the first!</EmptyBoard>}
+      show={(row) => ({ value: row.done === LEVEL_COUNT ? `All ${LEVEL_COUNT}` : `${row.done} of ${LEVEL_COUNT}`, detail: 'levels' })}
+    />
+  );
+}

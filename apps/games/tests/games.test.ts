@@ -12,7 +12,7 @@ const ann = { id: 'dev:ann@example.com', name: 'ann', email: 'ann@example.com', 
 describe('the games', () => {
   it('gives every game a type', () => {
     expect(gamesOfType('puzzle')).toEqual(['waddle', 'birdle', 'maki', 'rounds', 'weave']);
-    expect(gamesOfType('arcade')).toEqual(['dash', 'parry', 'slinger', 'tiles', 'pulse']);
+    expect(gamesOfType('arcade')).toEqual(['dash', 'parry', 'slinger', 'tiles', 'pulse', 'starslice']);
     expect(gamesOfType('turn-based')).toEqual(['chess', 'tack', 'tidepool', 'skyfleet', 'runes', 'orbit', 'heist', 'crowns', 'ember', 'chalice']);
     expect(gamesOfType('brawl')).toEqual(['sumo', 'royale']);
     expect(gamesOfType('party')).toEqual(['mafia', 'undertow']);
@@ -40,7 +40,7 @@ describe('addresses', () => {
   it('sends each game’s requests to its own API', async () => {
     expect(await call('/api/waddle/boards/furthest')).toMatchObject({ status: 200, body: { board: 'furthest' } });
     expect(await call('/api/birdle/boards/wins')).toMatchObject({ status: 200, body: { board: 'wins' } });
-    for (const game of gamesOfType('arcade').filter((g) => g !== 'pulse')) expect(await call(`/api/${game}/boards/best`)).toMatchObject({ status: 200, body: { board: 'best' } });
+    for (const game of gamesOfType('arcade').filter((g) => g !== 'pulse' && g !== 'starslice')) expect(await call(`/api/${game}/boards/best`)).toMatchObject({ status: 200, body: { board: 'best' } });
     expect((await call('/api/chess/games')).status).toBe(200);
     expect((await call('/api/tack/records')).status).toBe(200);
     expect((await call('/api/mafia/records')).status).toBe(200);
@@ -54,6 +54,7 @@ describe('addresses', () => {
     expect((await call('/api/undertow/records')).status).toBe(200);
     // Pulse keeps everything on the phone.
     expect((await call('/api/pulse/boards/best')).status).toBe(404);
+    expect(await call('/api/starslice/boards/levels')).toMatchObject({ status: 200, body: { board: 'levels' } });
   });
 
   it('has nothing for a game that doesn’t exist, signed in or not', async () => {
