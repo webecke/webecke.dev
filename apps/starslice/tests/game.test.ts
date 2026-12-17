@@ -1,0 +1,242 @@
+import { describe, expect, it } from 'vitest';
+import { HEARTS, LEVEL_COUNT, LEVELS, levelConfig } from '../shared/levels';
+import {
+  FIELD_H,
+  createGame,
+  cut,
+  nextToss,
+  place,
+  pointHitsCircle,
+  segmentHitsCircle,
+  setPaused,
+  step,
+  type Kind,
+} from '../shared/game';
+
+describe('levels', () => {
+  it('is a modest list that gets a bit harder', () => {
+    expect(LEVELS).toHaveLength(12);
+    expect(LEVEL_COUNT).toBe(12);
+    expect(HEARTS).toBe(3);
+    for (let i = 0; i < LEVELS.length; i++) {
+      const level = LEVELS[i]!;
+      expect(level.level).toBe(i + 1);
+      expect(level.target).toBeGreaterThanOrEqual(4);
+      expect(level.target).toBeLessThanOrEqual(24);
+      expect(level.batch).toBeGreaterThanOrEqual(1);
+      expect(level.batch).toBeLessThanOrEqual(4);
+      expect(level.speed).toBeGreaterThan(0);
+      expect(level.rockChance).toBeGreaterThanOrEqual(0);
+      expect(level.rockChance).toBeLessThan(0.6);
+      expect(levelConfig(level.level)).toBe(level);
+    }
+    expect(LEVELS[0]!.rockChance).toBe(0);
+    for (let i = 1; i < LEVELS.length; i++) {
+      expect(LEVELS[i]!.speed).toBeGreaterThanOrEqual(LEVELS[i - 1]!.speed);
+      expect(LEVELS[i]!.target).toBeGreaterThanOrEqual(LEVELS[i - 1]!.target);
+      expect(LEVELS[i]!.rockChance).toBeGreaterThanOrEqual(LEVELS[i - 1]!.rockChance);
+      expect(LEVELS[i]!.batch).toBeGreaterThanOrEqual(LEVELS[i - 1]!.batch);
+    }
+    expect(levelConfig(0)).toBeUndefined();
+    expect(levelConfig(LEVEL_COUNT + 1)).toBeUndefined();
+  });
+});
+
+describe('slice test', () => {
+  it('hits a circle the segment crosses, including an endpoint, and misses the rest', () => {
+    expect(segmentHitsCircle(-5, 0, 5, 0, 0, 0, 1)).toBe(true);
+    expect(segmentHitsCircle(0.5, -5, 0.5, 5, 0, 0, 1)).toBe(true);
+    expect(segmentHitsCircle(2, 2, 4, 2, 0, 0, 1)).toBe(false);
+    // The infinite line x = 0.5 would hit, but the segment stops short.
+    expect(segmentHitsCircle(0.5, 2, 0.5, 4, 0, 0, 1)).toBe(false);
+    expect(segmentHitsCircle(0.9, 0, 0.9, 0, 0, 0, 1)).toBe(true);
+    expect(segmentHitsCircle(2, 0, 2, 0, 0, 0, 1)).toBe(false);
+    expect(pointHitsCircle(0.5, 0.5, 0, 0, 1)).toBe(true);
+    expect(pointHitsCircle(2, 2, 0, 0, 1)).toBe(false);
+  });
+
+  it('slices a star a swipe crosses, and leaves one the swipe misses', () => {
+    const game = createGame(1, 1);
+    place(game, { kind: 'star', x: 50, y: 50 });
+    place(game, { kind: 'star', x: 20, y: 20 });
+    cut(game, { swipe: { x1: 50, y1: 0, x2: 50, y2: 100 } });
+    expect(game.bodies[0]!.slicedAt).not.toBeNull();
+    expect(game.bodies[1]!.slicedAt).toBeNull();
+    expect(game.sliced).toBe(1);
+    cut(game, { swipe: { x1: 0, y1: 0, x2: 8, y2: 0 } });
+    expect(game.bodies[1]!.slicedAt).toBeNull();
+    expect(game.sliced).toBe(1);
+  });
+
+  it('slices a star on a tap, and a second tap does not count it again', () => {
+    const game = createGame(1, 1);
+    place(game, { kind: 'star', x: 40, y: 40 });
+    cut(game, { tap: { x: 70, y: 70 } });
+    expect(game.sliced).toBe(0);
+    cut(game, { tap: { x: 41, y: 39 } });
+    expect(game.sliced).toBe(1);
+    cut(game, { tap: { x: 40, y: 40 } });
+    expect(game.sliced).toBe(1);
+  });
+});
+
+describe('round', () => {
+  it('wins when the target is sliced, and a moon counts extra', () => {
+    const game = createGame(1, 1);
+    for (let i = 0; i < 5; i++) {
+      const x = 18 + i * 14;
+      place(game, { kind: 'star', x, y: 40 });
+      cut(game, { tap: { x, y: 40 } });
+    }
+    expect(game.sliced).toBe(5);
+    expect(game.phase).toBe('won');
+    expect(game.hearts).toBe(HEARTS);
+
+    const bonus = createGame(4, 2);
+    bonus.sliced = 5;
+    place(bonus, { kind: 'moon', x: 50, y: 40 });
+    cut(bonus, { tap: { x: 50, y: 40 } });
+    expect(bonus.sliced).toBe(8);
+    expect(bonus.phase).toBe('won');
+  });
+
+  it('loses a heart for a sliced rock or a fallen star, and not for a fallen rock', () => {
+    const rocks = createGame(1, 1);
+    rocks.spawnIn = 999;
+    for (let i = 0; i < 3; i++) {
+      const x = 25 + i * 20;
+      place(rocks, { kind: 'rock', x, y: 50 });
+      cut(rocks, { tap: { x, y: 50 } });
+    }
+    expect(rocks.hearts).toBe(0);
+    expect(rocks.sliced).toBe(0);
+    expect(rocks.phase).toBe('lost');
+
+    const falls = createGame(2, 1);
+    falls.spawnIn = 999;
+    place(falls, { kind: 'star', x: 40, y: FIELD_H - 1, vy: 80, r: 4 });
+    step(falls, 0.25);
+    expect(falls.hearts).toBe(2);
+    expect(falls.phase).toBe('play');
+    place(falls, { kind: 'comet', x: 50, y: FIELD_H - 1, vy: 80, r: 4 });
+    step(falls, 0.25);
+    expect(falls.hearts).toBe(1);
+    place(falls, { kind: 'rock', x: 60, y: FIELD_H - 1, vy: 80, r: 4 });
+    step(falls, 0.25);
+    expect(falls.hearts).toBe(1);
+    place(falls, { kind: 'star', x: 70, y: FIELD_H - 1, vy: 80, r: 4 });
+    step(falls, 0.25);
+    expect(falls.hearts).toBe(0);
+    expect(falls.phase).toBe('lost');
+  });
+
+  it('does not charge a heart for a star that was sliced', () => {
+    const game = createGame(1, 1);
+    game.spawnIn = 999;
+    place(game, { kind: 'star', x: 50, y: 40, vy: 40 });
+    cut(game, { tap: { x: 50, y: 40 } });
+    step(game, 1);
+    expect(game.hearts).toBe(HEARTS);
+    expect(game.phase).toBe('play');
+  });
+
+  it('prefers a win when the last star and a rock are sliced together', () => {
+    const game = createGame(1, 1);
+    for (let i = 0; i < 4; i++) {
+      const x = 16 + i * 12;
+      place(game, { kind: 'star', x, y: 30 });
+      cut(game, { tap: { x, y: 30 } });
+    }
+    expect(game.phase).toBe('play');
+    place(game, { kind: 'rock', x: 30, y: 70 });
+    place(game, { kind: 'star', x: 70, y: 70 });
+    cut(game, { swipe: { x1: 0, y1: 70, x2: 100, y2: 70 } });
+    expect(game.sliced).toBe(5);
+    expect(game.phase).toBe('won');
+  });
+
+  it('freezes while paused and ignores cuts', () => {
+    const game = createGame(1, 1);
+    const star = place(game, { kind: 'star', x: 50, y: 40, vy: 20 });
+    setPaused(game, true);
+    step(game, 1);
+    cut(game, { tap: { x: 50, y: 40 } });
+    expect(star.y).toBe(40);
+    expect(game.sliced).toBe(0);
+    expect(game.phase).toBe('paused');
+    setPaused(game, false);
+    step(game, 0.1);
+    expect(star.y).not.toBe(40);
+  });
+
+  it('does not toss more than the level allows, and level 1 is stars only', () => {
+    const game = createGame(1, 8);
+    const kinds = new Set<Kind>();
+    let crowded = 0;
+    for (let i = 0; i < 400 && game.phase === 'play'; i++) {
+      const alive = game.bodies.filter((body) => body.slicedAt === null).length;
+      if (alive > LEVELS[0]!.batch) crowded += 1;
+      for (const body of game.bodies) kinds.add(body.kind);
+      step(game, 1 / 60);
+    }
+    expect(game.tossed).toBeGreaterThan(0);
+    expect(crowded).toBe(0);
+    expect(kinds.has('star')).toBe(true);
+    expect(kinds.has('rock')).toBe(false);
+    expect(kinds.has('moon')).toBe(false);
+    expect(kinds.has('comet')).toBe(false);
+  });
+
+  it('tosses a star up into the sky', () => {
+    const game = createGame(1, 5);
+    let peak = FIELD_H;
+    for (let i = 0; i < 200 && game.phase === 'play'; i++) {
+      step(game, 1 / 60);
+      for (const body of game.bodies) peak = Math.min(peak, body.y);
+    }
+    expect(game.tossed).toBeGreaterThan(0);
+    expect(peak).toBeLessThan(FIELD_H * 0.55);
+  });
+});
+
+describe('spawning', () => {
+  it('is the same every time for one seed, and different for another', () => {
+    const signature = (seed: number) => {
+      const game = createGame(6, seed);
+      for (let i = 0; i < 180; i++) step(game, 1 / 60);
+      return JSON.stringify({
+        tossed: game.tossed,
+        rng: game.rng,
+        hearts: game.hearts,
+        phase: game.phase,
+        bodies: game.bodies.map((body) => ({
+          kind: body.kind,
+          x: Math.round(body.x * 1000) / 1000,
+          y: Math.round(body.y * 1000) / 1000,
+        })),
+      });
+    };
+    const a = signature(123456);
+    expect(signature(123456)).toBe(a);
+    expect(signature(654321)).not.toBe(a);
+    expect(JSON.parse(a).tossed).toBeGreaterThan(0);
+  });
+
+  it('picks rocks, comets, and moons the same way every time', () => {
+    const level = levelConfig(6)!;
+    expect(nextToss(level, 99, 3)).toEqual(nextToss(level, 99, 3));
+    expect(nextToss({ ...level, rockChance: 1 }, 99, 6).kind).toBe('rock');
+    expect(nextToss({ ...LEVELS[0]!, rockChance: 0 }, 1, 6)).toMatchObject({ kind: 'star', worth: 1 });
+    expect(nextToss({ ...LEVELS[1]!, rockChance: 0 }, 1, 6)).toMatchObject({ kind: 'comet', worth: 2 });
+    expect(nextToss({ ...LEVELS[3]!, rockChance: 0 }, 1, 11)).toMatchObject({ kind: 'moon', worth: 3 });
+    const calm = { ...level, rockChance: 0 };
+    const kinds = new Set<Kind>();
+    for (let i = 0; i < 40; i++) kinds.add(nextToss(calm, 7, i).kind);
+    expect(kinds.has('rock')).toBe(false);
+  });
+
+  it('refuses a level that is not on the list', () => {
+    expect(() => createGame(0, 1)).toThrow(/No level/);
+    expect(() => createGame(13, 1)).toThrow(/No level/);
+  });
+});

@@ -1,0 +1,23 @@
+/*
+ * The shared webecke.dev look (packages/ui): shapes, sizes, type and fonts. Change
+ * them there and every app follows. This app's own colors and styles go below.
+ */
+@import "tailwindcss";
+@import "@webecke/ui/styles.css";
+@import "@webecke/ui/fonts.css";
+/* Let Tailwind see the classes used in this app. */
+@source "../src";
+
+/*
+ * This app's colors. Leave these out for webecke.dev's navy and cyan. The brand color
+ * needs white text to read on it; the accent needs dark text. Dark mode works itself
+ * out from these. Also change theme-color in index.html to the brand color.
+ */
+:root {
+  /* Deep night indigo. White text has to read on it. */
+  --brand: #1a1458;
+  --brand-foreground: #ffffff;
+  /* Star gold. Dark text has to read on it. */
+  --brand-accent: #f5c518;
+  --brand-accent-foreground: #1a1204;
+}
