@@ -12,7 +12,7 @@ import { BOX_SIZE, TICK_MS, cantTap, levelTrack, replay, riding, roundMs, start,
 import { navigate } from '../../router';
 import { haptic } from '../waddle/haptics';
 import { Board } from './Board';
-import { fitStyle, geometry } from './track';
+import { BIGGEST_BOARD, tableSize, type BoardSize } from './track';
 import { levelFor, levelRound, type Round } from './levels';
 import { clearRound, loadProgress, loadRound, recordClear, saveRound, stopwatch } from './storage';
 import { KaitenScene } from './Scene';
@@ -40,6 +40,22 @@ export function MakiPlay({ round }: { round: Round }) {
   const [message, setMessage] = useState('');
   const [best, setBest] = useState<number | undefined>(() => loadProgress().best[round.key]);
   const [endOpen, setEndOpen] = useState(true);
+  const roomRef = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState<BoardSize | null>(null);
+
+  useLayoutEffect(() => {
+    const el = roomRef.current;
+    if (!el) return;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) setRoom((prev) => (prev && prev.width === r.width && prev.height === r.height ? prev : { width: r.width, height: r.height }));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // The round fills the screen. `play-full` stops the page underneath scrolling or bouncing.
   // This is the page itself filling the screen, not the browser's full screen.
@@ -172,8 +188,8 @@ export function MakiPlay({ round }: { round: Round }) {
   const onBelt = riding(s);
   const queued = s.pending.reduce((a, b) => a + b, 0);
   const kinds = new Set(level.boxes.flat()).size;
-  // One scale for every shape: the biggest belt still fits, and this one keeps its own shape.
-  const frame = fitStyle(geometry(track));
+  // One scale for every shape: the wooden table fills the room, and the belt spreads out on it.
+  const table = useMemo(() => (room ? tableSize(room) : BIGGEST_BOARD), [room]);
   const status = over
     ? s.status === 'won'
       ? `Cleared in ${stopwatch(ms)}.`
@@ -210,21 +226,19 @@ export function MakiPlay({ round }: { round: Round }) {
         </Button>
       </div>
 
-      {/* The column is as wide as the controls. The board is centered in the room left, at the shared scale. */}
-      <div className="flex-1 min-h-0 w-full max-w-xl flex items-center justify-center" style={{ containerType: 'size' }}>
-        <div className="relative" style={frame}>
-          <Board track={track} state={s} onTap={onTap} shake={shake} covered={paused && !over} progress={progress} onFrame={onFrame} />
-          {paused && !over && (
-            <button
-              type="button"
-              onClick={() => setPaused(false)}
-              className="bg-background/95 focus-visible:ring-ring absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-2xl text-lg font-semibold outline-none focus-visible:ring-4"
-            >
-              <Play className="size-10" />
-              Paused · tap to carry on
-            </button>
-          )}
-        </div>
+      {/* The wooden table fills the room left, at the shared scale, and the belt spreads out across it. */}
+      <div ref={roomRef} className="relative flex-1 min-h-0 w-full max-w-xl">
+        <Board track={track} state={s} onTap={onTap} shake={shake} covered={paused && !over} progress={progress} onFrame={onFrame} table={table} />
+        {paused && !over && (
+          <button
+            type="button"
+            onClick={() => setPaused(false)}
+            className="bg-background/95 focus-visible:ring-ring absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-2xl text-lg font-semibold outline-none focus-visible:ring-4"
+          >
+            <Play className="size-10" />
+            Paused · tap to carry on
+          </button>
+        )}
       </div>
 
       <p

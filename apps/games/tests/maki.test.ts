@@ -22,7 +22,7 @@ import {
 } from '../shared/maki';
 import { seededRandom, seedFrom } from '../shared/waddle';
 import { dailyRecipe, levelFor, levelRound, recipeFor } from '../src/games/maki/levels';
-import { BELT_W, BIGGEST_BOARD, MOST_BOXES, fitStyle, fittedWidthPx, geometry, unitPx, type Rect } from '../src/games/maki/track';
+import { BELT_W, BIGGEST_BOARD, MOST_BOXES, fitStyle, fittedWidthPx, geometry, spreadFor, tableSize, unitPx, type Rect } from '../src/games/maki/track';
 
 /** Run the belt `n` ticks. */
 function run(state: State, level: Level, n: number) {
@@ -200,6 +200,48 @@ describe('one size on every shape', () => {
     for (let n = 1; n <= 200; n++) {
       const r = recipeFor(n);
       expect(r.kinds + r.spare).toBeLessThanOrEqual(MOST_BOXES);
+    }
+  });
+
+  it('spreads columns and rows out across a bigger table without overlaps or changing box size', () => {
+    const tallPhone = { width: 390 - 16, height: 844 - 130 };
+    const table = tableSize(tallPhone);
+    expect(table.width).toBeGreaterThanOrEqual(BIGGEST_BOARD.width - 1e-6);
+    expect(table.height).toBeGreaterThanOrEqual(BIGGEST_BOARD.height - 1e-6);
+
+    for (const shape of SHAPES) {
+      for (let boxes = 4; boxes <= MOST_BOXES; boxes++) {
+        const t = trackFor(shape, boxes);
+        const base = geometry(t);
+        const spread = spreadFor(t, table);
+        const g = geometry(t, spread);
+        expect(g.width).toBeLessThanOrEqual(table.width + 1e-6);
+        expect(g.height).toBeLessThanOrEqual(table.height + 1e-6);
+        // Fewer columns spread wider on horizontal shapes; sides spreads taller.
+        if (boxes <= 6 && shape !== 'sides') expect(g.width).toBeGreaterThan(base.width);
+        if (boxes <= 6 && shape === 'sides') expect(g.height).toBeGreaterThan(base.height);
+        // Boxes keep the exact same size, and nothing overlaps.
+        for (let i = 0; i < boxes; i++) {
+          const b = g.box(i);
+          const bb = base.box(i);
+          expect(b.w).toBeCloseTo(bb.w, 5);
+          expect(b.h).toBeCloseTo(bb.h, 5);
+          expect(b.x).toBeGreaterThan(0);
+          expect(b.y).toBeGreaterThan(0);
+          expect(b.x + b.w).toBeLessThan(g.width);
+          expect(b.y + b.h).toBeLessThan(g.height);
+          for (let j = i + 1; j < boxes; j++) {
+            expect(apart(b, g.box(j)), `${shape} ${boxes} spread: boxes ${i} and ${j}`).toBeGreaterThan(4);
+            expect(apart(g.hit(i), g.hit(j)), `${shape} ${boxes} spread: taps ${i} and ${j}`).toBeGreaterThan(0);
+          }
+        }
+        // along() still hits every cell center and wraps smoothly.
+        for (let c = 0; c < t.length; c++) {
+          const a = g.along(c);
+          const cell = g.cell(c);
+          expect(Math.hypot(a.x - cell.x, a.y - cell.y)).toBeLessThan(0.01);
+        }
+      }
     }
   });
 });

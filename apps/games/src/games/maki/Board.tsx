@@ -17,7 +17,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { BOX_SIZE, seatCell, type State, type Track } from '../../../shared/maki';
 import { asSwitch, startTap, takeTick, tapThroughWanted } from '../waddle/haptics';
 import { SUSHI, SushiPiece } from './Sushi';
-import { BELT_W, BOX_H, BOX_W, CELL_H, GAP, geometry, type Geometry, type Point } from './track';
+import { BELT_W, BOX_H, BOX_W, CELL_H, GAP, geometry, spreadFor, type BoardSize, type Geometry, type Point } from './track';
 
 /** How big a piece is in a box and on the belt. */
 const IN_BOX = 0.92;
@@ -63,6 +63,7 @@ export function Board({
   covered,
   progress,
   onFrame,
+  table,
 }: {
   track: Track;
   state: State;
@@ -76,8 +77,14 @@ export function Board({
   progress: () => number;
   /** Called first in every frame with the milliseconds since the last, to run the belt. */
   onFrame?: (ms: number) => void;
+  /** Optional wooden table size in board units; when given, the counter fills it and the belt spreads out to fit. */
+  table?: BoardSize;
 }) {
-  const g = useMemo(() => geometry(track), [track]);
+  const g = useMemo(() => geometry(track, table ? spreadFor(track, table) : undefined), [track, table]);
+  const viewW = table ? Math.max(table.width, g.width) : g.width;
+  const viewH = table ? Math.max(table.height, g.height) : g.height;
+  const ox = (viewW - g.width) / 2;
+  const oy = (viewH - g.height) / 2;
   // Boxes sit inside these loops, so the middle is a wooden station, not a strip of steel.
   const roomy = track.shape === 'island' || track.shape === 'shelves';
   const tapThrough = tapThroughWanted();
@@ -188,9 +195,13 @@ export function Board({
   }, []);
 
   return (
-    <div className="relative w-full touch-manipulation select-none" style={{ aspectRatio: `${g.width} / ${g.height}` }}>
-      <svg viewBox={`0 0 ${g.width} ${g.height}`} className="absolute inset-0 size-full" aria-hidden>
-        <Counter width={g.width} height={g.height} />
+    <div
+      className={cn('relative touch-manipulation select-none', table ? 'size-full' : 'w-full')}
+      style={table ? undefined : { aspectRatio: `${g.width} / ${g.height}` }}
+    >
+      <svg viewBox={`0 0 ${viewW} ${viewH}`} className="absolute inset-0 size-full" aria-hidden>
+        <Counter width={viewW} height={viewH} />
+        <g transform={`translate(${ox} ${oy})`}>
 
         {/* The belt: steel rails either side of a dark track. */}
         {/* Inside the loop: steel in a narrow one, a darker wooden station where boxes sit inside. */}
@@ -243,16 +254,17 @@ export function Board({
           if (!box.closed) return null;
           return <Lid key={i} g={g} i={i} kind={box.pieces[0]!.kind} />;
         })}
+        </g>
       </svg>
 
       {tapThrough && <input id="maki-tick" type="checkbox" ref={asSwitch} className="sr-only" tabIndex={-1} aria-hidden />}
       {state.boxes.map((box, i) => {
         const h = g.hit(i);
         const style = {
-          left: `${(h.x / g.width) * 100}%`,
-          top: `${(h.y / g.height) * 100}%`,
-          width: `${(h.w / g.width) * 100}%`,
-          height: `${(h.h / g.height) * 100}%`,
+          left: `${((h.x + ox) / viewW) * 100}%`,
+          top: `${((h.y + oy) / viewH) * 100}%`,
+          width: `${(h.w / viewW) * 100}%`,
+          height: `${(h.h / viewH) * 100}%`,
         };
         const label = boxLabel(i, state);
         const className = cn(

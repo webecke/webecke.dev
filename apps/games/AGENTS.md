@@ -103,10 +103,11 @@ There are no lives. Close every box to clear it.
   page (no React; a test checks no box overlaps another or the belt), with `along` for any
   point between cells, round the turns. A round fills the screen: `MakiPlay` is fixed over
   the page and adds `play-full` on `<html>` while it's open, so the page doesn't scroll or
-  bounce, and it never asks the browser for full screen. The board sits in the middle of
-  the column that leaves (`max-w-xl`, the rest of the screen's height). `fitStyle` sizes
-  it with container query units, at the one scale where the biggest belt still fits that
-  column, so a box, a piece and the belt stay the same size on every shape. The how-to-play
+  bounce, and it never asks the browser for full screen. The wooden table fills
+  the column that leaves (`max-w-xl`, the rest of the screen's height), sized via
+  `tableSize` at the one scale where the biggest belt fits (`unitPx`), so a box, a piece
+  and the belt stay the same size on every shape, and `spreadFor` spreads fewer columns or
+  rows out across the bigger table. The how-to-play
   paragraph under the board, and the longer prompt before the first tap, show only on
   level 1; later levels and the daily rush stay to a short line. `Board.tsx` draws each box in its own frame turned
   to face the belt, and runs a frame loop: `MakiPlay` counts ticks off its frames, and every
