@@ -56,6 +56,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   ember: async () => fail('Not found', 404),
   // Chalice is played on one phone, against a friend or the computer: nothing on the server.
   chalice: async () => fail('Not found', 404),
+  // Pulse keeps your best scores on the phone: nothing on the server.
+  pulse: async () => fail('Not found', 404),
 };
 
 /** A request for /api/…: to its game's API, or 404 if there's no such game. */

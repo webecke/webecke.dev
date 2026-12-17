@@ -30,6 +30,7 @@ import { QuestionsIcon } from './questions/art';
 import { TwentyIcon } from './twenty/art';
 import { EmberIcon } from './ember/art';
 import { ChaliceIcon } from './chalice/art';
+import { PulseIcon } from './pulse/art';
 import type { Players } from './players';
 
 export interface Game {
@@ -265,6 +266,14 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: ChaliceIcon,
     players: { min: 1, max: 2, computer: true },
     theme: { name: 'chalice', color: '#3b1f4a' },
+  },
+  pulse: {
+    slug: 'pulse',
+    name: 'Pulse',
+    tagline: 'A rhythm game: tap the ring of pads as the notes fly out to the beat. Three songs, four levels each.',
+    Icon: PulseIcon,
+    players: { min: 1, max: 1 },
+    theme: { name: 'neon', color: '#120e24' },
   },
 };
 

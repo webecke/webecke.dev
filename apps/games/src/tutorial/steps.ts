@@ -104,6 +104,10 @@ export const ART_NAMES = [
   'chalice-2',
   'chalice-3',
   'chalice-4',
+  'pulse-1',
+  'pulse-2',
+  'pulse-3',
+  'pulse-4',
 ] as const;
 export type ArtName = (typeof ART_NAMES)[number];
 
@@ -606,6 +610,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Take the Chalice',
       text: 'Take the enemy Chalice to win. There is no check: a red glow means a Chalice can be taken, so watch yours.',
       art: 'chalice-4',
+    },
+  ],
+  pulse: [
+    {
+      title: 'Tap as it lands',
+      text: 'Notes fly out from the middle. Tap the pad just as a note touches the ring: the closer to the beat, the more it scores.',
+      art: 'pulse-1',
+    },
+    {
+      title: 'Hold the diamonds',
+      text: 'A diamond has a tail. Press as it reaches the ring and keep holding until the tail ends.',
+      art: 'pulse-2',
+    },
+    {
+      title: 'Gold comes in pairs',
+      text: 'Gold notes joined by an arc land together: hit both pads at once, with two fingers or two keys.',
+      art: 'pulse-3',
+    },
+    {
+      title: 'Keys and timing',
+      text: 'On a keyboard the pads are W E D C X Z A Q, round S. If good taps say SLOW, check your timing from the song list.',
+      art: 'pulse-4',
     },
   ],
 };

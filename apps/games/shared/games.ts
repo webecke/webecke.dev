@@ -14,7 +14,7 @@
  * - puzzle: think, alone. A puzzle each day (Waddles and Maki Loop have levels too);
  *   Rounds is cases to solve, one decision at a time; Spellweave is a map of levels.
  * - arcade: react, alone. Endless runs for the best score of the day; one handler and
- *   table for all.
+ *   table for all. Pulse, the rhythm game, keeps its best scores on the phone instead.
  * - turn-based: think, together. Take turns, or pick in secret and reveal at once. Chess
  *   and Tack have their own code; the rest sit at the shared table (shared/table/):
  *   online by a join code, against computer players, or passing one phone.
@@ -51,6 +51,7 @@ export const GAME_TYPE_OF = {
   parry: 'arcade',
   slinger: 'arcade',
   tiles: 'arcade',
+  pulse: 'arcade',
   chess: 'turn-based',
   tack: 'turn-based',
   tidepool: 'turn-based',
