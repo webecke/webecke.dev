@@ -54,6 +54,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   twenty: async () => fail('Not found', 404),
   // Emberwild is you against the computer on one phone: it keeps nothing on the server.
   ember: async () => fail('Not found', 404),
+  // Chalice is played on one phone, against a friend or the computer: nothing on the server.
+  chalice: async () => fail('Not found', 404),
 };
 
 /** A request for /api/…: to its game's API, or 404 if there's no such game. */

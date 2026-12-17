@@ -100,6 +100,10 @@ export const ART_NAMES = [
   'ember-2',
   'ember-3',
   'ember-4',
+  'chalice-1',
+  'chalice-2',
+  'chalice-3',
+  'chalice-4',
 ] as const;
 export type ArtName = (typeof ART_NAMES)[number];
 
@@ -580,6 +584,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Gather and learn',
       text: 'Tap your land to gather berries, fish and more: cities grow and pick rewards. Techs unlock new units and skills.',
       art: 'ember-4',
+    },
+  ],
+  chalice: [
+    {
+      title: 'Boards inside boards',
+      text: 'Each small board runs across and down. Each next direction steps from one small board to the same spot on the next one.',
+      art: 'chalice-1',
+    },
+    {
+      title: 'Tap a piece',
+      text: 'Dots show where it can go and rings what it can take. Its lines light up in each direction\'s color.',
+      art: 'chalice-2',
+    },
+    {
+      title: 'One or two directions',
+      text: 'Towers slide along one direction, Seers along two at once, Leapers jump 2 and 1. More dimensions only means more ways to go.',
+      art: 'chalice-3',
+    },
+    {
+      title: 'Take the Chalice',
+      text: 'Take the enemy Chalice to win. There is no check: a red glow means a Chalice can be taken, so watch yours.',
+      art: 'chalice-4',
     },
   ],
 };
