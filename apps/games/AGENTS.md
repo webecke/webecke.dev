@@ -11,13 +11,13 @@ header; the app never builds a login.
 
 The games come in six **game types** (`shared/games.ts`), by whether you think or react,
 alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave), **arcade** (Dungeon Dash, Parry,
-Spell Slinger, Tiles), **turn based** (Tack, and the table games below: Chess,
+Spell Slinger, Tiles, Pulse), **turn based** (Tack, and the table games below: Chess,
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, Emberwild and Chalice), **brawl**
 (Goat Sumo, Goat Royale), **party** (Mafia, Undertow) and **talk** (36 Questions, 20 Questions). The front page has a section for
 each type, and every game's card says how many can play (from 1 when one person can
 play the computer) and, with a robot, whether computer players can join a real game, not just
 practice (`players` in `src/games/index.ts`). Each game has its own API at `/api/<id>/`, and what games have in
-common is shared: the arcade games share one handler and table, the real-time games
+common is shared: the arcade games (all but Pulse) share one handler and table, the real-time games
 (the arcade games, Spellweave, Goat Sumo and a Goat Royale brawl here) share full screen play
 (`src/components/PlayFrame.tsx`), and every game with
 leaderboards uses the same board code (`shared/boards.ts`, `worker/boards.ts`,
@@ -503,6 +503,27 @@ board, with Shift from board to board, with Alt from block to block; Enter picks
 Escape lets go. The tests check every piece's moves against a slow brute-force version in
 all three dimensions, and play whole games between computers.
 
+**Pulse** (`/pulse`) is a rhythm game. A ring of eight pads sits round the middle of a
+dark disc; notes fly out from the middle along eight spokes, and you tap a pad as its note
+reaches it. Diamonds are holds (keep the pad down to the end of the tail), and gold notes
+joined by an arc are pairs, to hit together. Touch picks a pad by the angle round the
+middle (several fingers, and sliding from pad to pad, work); on a keyboard the pads are
+W E D C X Z A Q (the keys around S, from the top, clockwise) or the number pad around 5,
+and Space pauses. There are three songs, all written for the game as patterns in
+`shared/pulse/songs.ts` (melody, bass, chords, drums per section); `compose()` turns one
+into notes, and the page synthesizes them once into an AudioBuffer with an
+OfflineAudioContext (`src/games/pulse/audio.ts`): no audio files. The charts come from the
+same notes (`shared/pulse/chart.ts`): four levels a song (easy, normal, hard, master),
+with rules for the grid, the gap between notes, holds, how far the lane jumps and pairs,
+and a 1–15 level from notes per second. Judging (`shared/pulse/play.ts`) is ±45 ms
+perfect, ±90 great, ±135 good, holds judged at the press and finished at the end; the
+score is out of 1,000,000 (90% accuracy, 10% best combo) with grades S+ to D. Timing runs
+on the AudioContext's clock: each tap's event time becomes the time being heard
+(`heardAt`, from getOutputTimestamp), less the player's offset, which `/pulse/timing`
+measures from taps to a click track. Pausing stops the song; carrying on goes back three
+seconds with a 3, 2, 1. Best scores stay on the phone. The tests check the songs, that
+the charts get harder level by level, and the judging.
+
 **Goat Royale** (`/royale`) is a live brawl for up to 4 goats on a floating island. A
 stick runs; holding the butt button winds up (the goat slows down; a full charge takes
 0.7 seconds) and letting go charges the way it faces. A goat rammed by a charge flies, the
@@ -583,6 +604,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/questions/` | 36 Questions' pages (`QuestionsPages.tsx`; they load lazily): the front page, the deck maker and the game. Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/ember/` | Emberwild's pages (`EmberPages.tsx`; they load lazily): the front page, and the game (`PlayScreen.tsx`: the bars, cards, tech tree and turn playback). Also the map (`Board.tsx`), the art, all shapes (`art.tsx`), and what it keeps on the phone (`storage.ts`) |
 | `src/games/chalice/` | Chalice's pages (`ChalicePages.tsx`; they load lazily): the front page and the game. Also the board (`Board.tsx`), how it's laid out flat (`layout.ts`), the pieces and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
+| `src/games/pulse/` | Pulse's pages (`PulsePages.tsx`; they load lazily): songs and settings, the ring, and the timing check. Also the canvas drawing (`draw.ts`), the music synth and audio clock (`audio.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/twenty/` | 20 Questions' pages (`TwentyPages.tsx`; they load lazily): the front page and the three ways to play. Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/orbit/` | Orbit Artillery's pages (`OrbitPages.tsx`; they load lazily), the field (`Field.tsx`) and icon |
 | `src/games/tidepool/` | Tidepool's pages (`TidepoolPages.tsx`; they load lazily), the pool (`Pool.tsx`) and icon |
@@ -633,6 +655,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/questions/` | 36 Questions: the packs (`packs.ts`), the deck maker (`generate.ts`) and a game (`deck.ts`: steps, whose turn, swapping, reading a saved game back). No React |
 | `shared/ember/` | Emberwild: the hex grid (`hex.ts`), the numbers (`data.ts`), the map maker (`map.ts`), the rules (`game.ts`) and the computer tribes (`ai.ts`). No React |
 | `shared/chalice/` | Chalice: the board in any of 3 to 5 dimensions, the pieces and the endings (`rules.ts`) and the computer player (`ai.ts`). No React |
+| `shared/pulse/` | Pulse: the songs and `compose()` (`songs.ts`), making each level's chart from them (`chart.ts`), and judging, score and grade (`play.ts`). No React |
 | `shared/twenty/` | 20 Questions: the questions and things the phone knows (`things.ts`), with friends (`friends.ts`), the phone guessing (`solver.ts`) and the phone thinking (`solo.ts`). No React |
 | `shared/orbit.ts` | Orbit Artillery's rules, shot flight and computer gunners (no React) |
 | `shared/tidepool.ts` | Tidepool's rules, the pool's cells and computer players (no React) |
@@ -759,6 +782,8 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
     on a smoky dark by night. The map itself is the same in both modes.
   - Chalice: `chalice`, deep plum and gold on pale lilac; gold on dark plum by night. The
     board is the same in both modes.
+  - Pulse: `neon`, deep violet and electric cyan on pale lavender; glowing cyan on
+    near-black violet by night. The ring is dark in both modes.
 
   The arcade boards are dark in both modes, so a theme's dark page stays a step lighter
   than its board.
@@ -840,6 +865,9 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 - Chalice keeps on the phone, under `games:chalice:v1:`, the game you're playing (`game`,
   checked again whenever it's read), the setup you picked last (`setup`) and your wins,
   losses and draws against the computer (`record`, with `record:last` so a game counts once).
+- Pulse keeps on the phone, under `games:pulse:v1:`, your settings (`settings`: note
+  speed, timing offset, hit clicks, volume), the song and level you picked last (`pick`)
+  and your best play of each song and level (`bests`), each checked again when it's read.
 - Tack keeps on the phone, under `games:tack:v1:`, the board, level and side picked last
   (`prefs`), each game on this phone with its score (`local:<board>:<opponent>`; Continue
   lists the unfinished ones), and finished or forfeited games against the computer

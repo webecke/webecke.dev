@@ -2009,6 +2009,46 @@ body {
   background-image: radial-gradient(50% 35% at 50% 0%, rgb(217 166 43 / 0.1), transparent 70%);
 }
 
+/*
+ * Pulse's hall: an arcade at night. Deep violet and electric cyan on pale lavender by
+ * day; glowing cyan on near-black violet by night. The ring is dark in both modes.
+ */
+:root[data-theme='neon'] {
+  --brand: #120e24;
+  --brand-accent: #3ee6ff;
+  --brand-accent-foreground: #0b1a24;
+  --primary: #6b2fd6;
+  --primary-foreground: #ffffff;
+  --ring: #6b2fd6;
+  --background: #f5f3fb;
+  --card: #ffffff;
+  --muted: #ebe7f6;
+  --muted-foreground: #554d6e;
+  --border: #ddd6ee;
+  --input: #b3a8d1;
+  --highlight: #e3f9ff;
+  --highlight-foreground: #0b3a48;
+  --header: #120e24;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='neon'] {
+    --background: #0b0918;
+    --card: #151127;
+    --muted: #1f1936;
+    --muted-foreground: #b4abd0;
+    --border: #2e2650;
+    --input: #4a3f75;
+    --primary: var(--brand-accent);
+    --primary-foreground: #0b1a24;
+    --ring: var(--brand-accent);
+    --highlight: #10303a;
+    --highlight-foreground: #c9f6ff;
+  }
+}
+:root[data-theme='neon'] body {
+  background-image: radial-gradient(50% 35% at 50% 0%, rgb(62 230 255 / 0.1), transparent 70%), radial-gradient(40% 30% at 90% 10%, rgb(255 95 168 / 0.08), transparent 70%);
+}
+
 /* Chalice's board: the piece that just moved slides in from where it was, and a Chalice
    that can be taken glows. */
 .chalice-slide {

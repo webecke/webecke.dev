@@ -1047,6 +1047,37 @@ function Pips({ x, y, used, colors }: { x: number; y: number; used: number; colo
 
 
 
+/** Pulse: the ring of eight pads round (cx, cy); `lit` pads glow. */
+function PulseRing({ cx, cy, r, lit = [], keys }: { cx: number; cy: number; r: number; lit?: number[]; keys?: boolean }) {
+  const pads = Array.from({ length: 8 }, (_, i) => -Math.PI / 2 + (i * Math.PI) / 4);
+  const labels = ['W', 'E', 'D', 'C', 'X', 'Z', 'A', 'Q'];
+  return (
+    <g>
+      {pads.map((a, i) => (
+        <line key={`s${i}`} x1={cx + Math.cos(a) * r * 0.25} y1={cy + Math.sin(a) * r * 0.25} x2={cx + Math.cos(a) * r} y2={cy + Math.sin(a) * r} stroke="#ffffff" strokeOpacity="0.12" strokeWidth="1.5" />
+      ))}
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#3ee6ff" strokeOpacity="0.6" strokeWidth="2.5" />
+      <circle cx={cx} cy={cy} r={r * 0.25} fill="#3ee6ff" fillOpacity="0.15" />
+      {pads.map((a, i) => (
+        <g key={`p${i}`}>
+          <circle cx={cx + Math.cos(a) * r} cy={cy + Math.sin(a) * r} r={r * 0.19} fill={lit.includes(i) ? '#ff5fa8' : '#1a1433'} stroke={lit.includes(i) ? '#ffffff' : '#3ee6ff'} strokeWidth="2" />
+          {keys ? (
+            <text x={cx + Math.cos(a) * r} y={cy + Math.sin(a) * r + 4} textAnchor="middle" fontSize="11" fontWeight="700" fill="#ffffff">
+              {labels[i]}
+            </text>
+          ) : null}
+        </g>
+      ))}
+    </g>
+  );
+}
+
+/** A point on the ring's spoke for pad `lane`, `f` of the way out. */
+const spoke = (cx: number, cy: number, r: number, lane: number, f: number) => {
+  const a = -Math.PI / 2 + (lane * Math.PI) / 4;
+  return [cx + Math.cos(a) * r * f, cy + Math.sin(a) * r * f] as const;
+};
+
 /** Chalice: a small board of n×n squares, `s` pixels each, its top left at (x, y). */
 function ChaliceBoard({ x, y, n = 3, s = 18, tint }: { x: number; y: number; n?: number; s?: number; tint?: (c: number, r: number) => string | undefined }) {
   return (
@@ -2486,6 +2517,60 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <ChalicePiece x={62 + 3 * 29 + 14.5} y={20 + 2 * 29 + 14.5} kind="tower" s={25} />
       <Arrow x1={62 + 3 * 29 + 4} y1={20 + 2 * 29 + 4} x2={62 + 2 * 29 - 2} y2={20 + 2 * 29 + 4} c="#f6c443" w={2.5} />
       <Label x={120} y={12} c="#f6c443" size={11}>Gold takes the Chalice: a win</Label>
+    </Scene>
+  ),
+  'pulse-1': () => {
+    const [nx, ny] = spoke(90, 75, 58, 2, 0.78);
+    const [fx, fy] = spoke(90, 75, 58, 7, 0.45);
+    const [px, py] = spoke(90, 75, 58, 2, 1);
+    return (
+      <Scene bg="#0e0b1c">
+        <PulseRing cx={90} cy={75} r={58} lit={[2]} />
+        <circle cx={fx} cy={fy} r="5" fill="#ff5fa8" stroke="#ffffff" strokeWidth="1.5" />
+        <circle cx={nx} cy={ny} r="8" fill="#ff5fa8" stroke="#ffffff" strokeWidth="2" />
+        <Tap x={px} y={py} />
+        <Label x={196} y={58} c="#ffe27a" size={14}>PERFECT</Label>
+        <Label x={196} y={80} c="#ff7ac8" size={12}>GREAT</Label>
+        <Label x={196} y={100} c="#6fd3ff" size={11}>GOOD</Label>
+      </Scene>
+    );
+  },
+  'pulse-2': () => {
+    const [hx, hy] = spoke(100, 75, 58, 6, 1);
+    const [tx, ty] = spoke(100, 75, 58, 6, 0.35);
+    return (
+      <Scene bg="#0e0b1c">
+        <PulseRing cx={100} cy={75} r={58} lit={[6]} />
+        <line x1={tx} y1={ty} x2={hx} y2={hy} stroke="#b46bff" strokeWidth="12" strokeLinecap="round" opacity="0.85" />
+        <polygon points={`${hx + 9},${hy} ${hx},${hy - 9} ${hx - 9},${hy} ${hx},${hy + 9}`} fill="#b46bff" stroke="#ffffff" strokeWidth="2" />
+        <Tap x={hx} y={hy} />
+        <Label x={200} y={70} size={13}>Hold</Label>
+        <Label x={200} y={88} c="#c9b8f0" size={10}>to the tail’s end</Label>
+      </Scene>
+    );
+  },
+  'pulse-3': () => {
+    const [ax, ay] = spoke(120, 75, 58, 1, 0.7);
+    const [bx, by] = spoke(120, 75, 58, 5, 0.7);
+    const [p1x, p1y] = spoke(120, 75, 58, 1, 1);
+    const [p2x, p2y] = spoke(120, 75, 58, 5, 1);
+    return (
+      <Scene bg="#0e0b1c">
+        <PulseRing cx={120} cy={75} r={58} lit={[1, 5]} />
+        <circle cx={120} cy={75} r={58 * 0.7} fill="none" stroke="#ffd166" strokeOpacity="0.5" strokeWidth="2" />
+        <circle cx={ax} cy={ay} r="8" fill="#ffd166" stroke="#ffffff" strokeWidth="2" />
+        <circle cx={bx} cy={by} r="8" fill="#ffd166" stroke="#ffffff" strokeWidth="2" />
+        <Tap x={p1x} y={p1y} />
+        <Tap x={p2x} y={p2y} />
+      </Scene>
+    );
+  },
+  'pulse-4': () => (
+    <Scene bg="#0e0b1c">
+      <PulseRing cx={80} cy={75} r={56} keys />
+      <Label x={190} y={56} c="#ff9a6b" size={13}>SLOW?</Label>
+      <Label x={190} y={78} size={11}>Check your</Label>
+      <Label x={190} y={94} size={11}>timing</Label>
     </Scene>
   ),
 };
