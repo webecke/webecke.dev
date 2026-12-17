@@ -1,11 +1,12 @@
 /** Birdle's front page: today's word, practice, the leaderboards, how to play, and your stats. */
 import { Button, Card, CardContent, CardHeader, CardTitle, Container } from '@webecke/ui';
-import { CalendarDays, Check, Dumbbell, Trophy } from 'lucide-react';
+import { CalendarDays, Check, Dumbbell } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { TRIES } from '../../../shared/birdle';
 import { navigate } from '../../router';
 import { today } from '../../../shared/boards';
 import { Bird } from './Bird';
+import { DayLeaderboard } from './Leaderboard';
 import { StatsCard } from './StatsCard';
 import { loadDay, loadStats } from './storage';
 
@@ -34,9 +35,7 @@ export function BirdleHome() {
           <Dumbbell /> Practice
         </Button>
       </div>
-      <Button size="lg" variant="outline" className="w-full" onClick={() => navigate('/birdle/leaderbird')}>
-        <Trophy className="text-[#f59e0b]" /> Leader birds
-      </Button>
+      <DayLeaderboard day={day} />
 
       <Card>
         <CardHeader>

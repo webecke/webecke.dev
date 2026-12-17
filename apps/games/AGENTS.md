@@ -75,8 +75,8 @@ Birdle has **leader birds** too, for anyone signed in: today's word (fewest trie
 then quickest, timed from the first letter typed to the last guess) and all time (most
 days won, then fewest tries on average). Only each person's first go at a day's word
 counts, and practice never does. The page sends the guesses, and the server checks them
-and works out the result itself. They show under a finished daily word and at
-`/birdle/leaderbird` (`/wins` for all time).
+and works out the result itself. They show on Birdle's page, under a finished
+daily word, and at `/birdle/leaderbird` (`/wins` for all time).
 
 **Maki Loop** (`/maki`; its id is `maki`) is a sorting puzzle: bento boxes of mixed
 sushi beside a loop of sushi belt. The belt has a few **seats** (`capacity`, 2 to 4,
