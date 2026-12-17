@@ -538,10 +538,11 @@ body {
 .ice-board {
   --gap: 7px;
   --round: 7px;
+  --seam: 4px;
   background: var(--sea);
   box-shadow: 0 10px 30px -12px rgb(8 50 71 / 0.55), inset 0 0 0 1px rgb(255 255 255 / 0.08);
 }
-.ice-small { --gap: 5px; --round: 4px; }
+.ice-small { --gap: 5px; --round: 4px; --seam: 2px; }
 .slab {
   position: absolute;
   inset: 0;
@@ -569,8 +570,8 @@ body {
 .round-br { border-bottom-right-radius: var(--round); }
 .round-bl { border-bottom-left-radius: var(--round); }
 /* Faint lines between the squares of one floe, so rows and columns still count. */
-.seam-r { --seam-r: inset -2px 0 0 rgb(8 50 71 / 0.16); }
-.seam-b { --seam-b: inset 0 -2px 0 rgb(8 50 71 / 0.16); }
+.seam-r { --seam-r: inset calc(var(--seam) * -1) 0 0 rgb(8 50 71 / 0.22); }
+.seam-b { --seam-b: inset 0 calc(var(--seam) * -1) 0 rgb(8 50 71 / 0.22); }
 
 /* Squares where penguins break a rule: red stripes over the ice. */
 .clash { --clash: repeating-linear-gradient(-45deg, rgb(220 38 38 / 0.42) 0 4px, transparent 4px 10px); }
