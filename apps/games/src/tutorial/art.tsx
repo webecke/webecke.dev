@@ -8,6 +8,8 @@ import { SushiPiece } from '../games/maki/Sushi';
 import { GemArt, HexArt } from '../games/weave/Art';
 import { CityMark, LAND, ResourceMark, TerrainMark, UnitGlyph, VillageMark } from '../games/ember/art';
 import { CORNERS } from '../../shared/ember/hex';
+import { PieceShape } from '../games/chalice/art';
+import { AXES, GARNET, GOLD, type Kind, type Side } from '../../shared/chalice/rules';
 import type { ArtName } from './steps';
 
 const W = 240;
@@ -1043,6 +1045,36 @@ function Pips({ x, y, used, colors }: { x: number; y: number; used: number; colo
   );
 }
 
+
+
+/** Chalice: a small board of n×n squares, `s` pixels each, its top left at (x, y). */
+function ChaliceBoard({ x, y, n = 3, s = 18, tint }: { x: number; y: number; n?: number; s?: number; tint?: (c: number, r: number) => string | undefined }) {
+  return (
+    <g>
+      <rect x={x - 3} y={y - 3} width={n * s + 6} height={n * s + 6} rx="5" fill="#3b1f4a" />
+      {Array.from({ length: n * n }, (_, i) => {
+        const c = i % n;
+        const r = Math.floor(i / n);
+        const t = tint?.(c, r);
+        return (
+          <g key={i}>
+            <rect x={x + c * s} y={y + r * s} width={s} height={s} fill={(c + r) % 2 ? '#c3a6d3' : '#efe4f3'} />
+            {t ? <rect x={x + c * s} y={y + r * s} width={s} height={s} fill={t} opacity="0.45" /> : null}
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+/** Chalice: a piece, `s` pixels wide, centred on (x, y). */
+function ChalicePiece({ x, y, kind, side = GOLD, s = 18 }: { x: number; y: number; kind: Kind; side?: Side; s?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s / 100})`}>
+      <PieceShape kind={kind} side={side} />
+    </g>
+  );
+}
 
 /** Emberwild: one hex of land at (x, y), `s` pixels from middle to corner. */
 function EmberHex({ x, y, s = 26, t, children }: { x: number; y: number; s?: number; t: keyof typeof LAND; children?: ReactNode }) {
@@ -2387,6 +2419,73 @@ export const ART: Record<ArtName, () => ReactNode> = {
       ))}
       <Arrow x1={86} y1={123} x2={93} y2={123} c="#ffd36e" w={1.5} />
       <Arrow x1={150} y1={123} x2={157} y2={123} c="#ffd36e" w={1.5} />
+    </Scene>
+  ),
+  'chalice-1': () => (
+    <Scene bg="#2b1636">
+      {[0, 1, 2].map((b) => (
+        <ChaliceBoard key={b} x={24 + b * 70} y={44} />
+      ))}
+      {[0, 1, 2].map((b) => (
+        <rect key={b} x={24 + b * 70 + 18} y={62} width="18" height="18" fill="none" stroke={AXES[2]!.color} strokeWidth="2.5" />
+      ))}
+      <ChalicePiece x={24 + 18 + 9} y={71} kind="tower" />
+      <Arrow x1={52} y1={34} x2={126} y2={34} c={AXES[2]!.color} w={2.5} />
+      <Arrow x1={122} y1={34} x2={196} y2={34} c={AXES[2]!.color} w={2.5} />
+      <Arrow x1={28} y1={112} x2={74} y2={112} c={AXES[0]!.color} w={2.5} />
+      <Arrow x1={16} y1={48} x2={16} y2={96} c={AXES[1]!.color} w={2.5} />
+      <Label x={52} y={132} c={AXES[0]!.color} size={11}>X: across</Label>
+      <Label x={124} y={20} c={AXES[2]!.color} size={11}>Z: board to board</Label>
+    </Scene>
+  ),
+  'chalice-2': () => (
+    <Scene bg="#2b1636">
+      <ChaliceBoard x={70} y={13} n={4} s={31} tint={(c, r) => (r === 1 ? AXES[0]!.color : c === 2 ? AXES[1]!.color : undefined)} />
+      <ChalicePiece x={70 + 2 * 31 + 15.5} y={13 + 31 + 15.5} kind="tower" s={27} />
+      {[
+        [0, 1],
+        [1, 1],
+        [3, 1],
+        [2, 0],
+        [2, 2],
+      ].map(([c, r]) => (
+        <circle key={`${c},${r}`} cx={70 + c! * 31 + 15.5} cy={13 + r! * 31 + 15.5} r="5" fill="#2b1636" opacity="0.6" />
+      ))}
+      <ChalicePiece x={70 + 2 * 31 + 15.5} y={13 + 3 * 31 + 15.5} kind="squire" side={GARNET} s={24} />
+      <circle cx={70 + 2 * 31 + 15.5} cy={13 + 3 * 31 + 15.5} r="13" fill="none" stroke="#2b1636" strokeWidth="3" />
+      <Tap x={70 + 2 * 31 + 27} y={13 + 31 + 27} />
+    </Scene>
+  ),
+  'chalice-3': () => (
+    <Scene bg="#2b1636">
+      {(['tower', 'seer', 'leaper'] as const).map((kind, i) => {
+        const x = 18 + i * 74;
+        const at = [0, 2];
+        const path: [number, number][] = kind === 'tower' ? [[1, 2], [2, 2]] : kind === 'seer' ? [[1, 1], [2, 0]] : [[2, 1]];
+        return (
+          <g key={kind}>
+            <ChaliceBoard x={x} y={34} s={20} tint={(c, r) => (path.some(([pc, pr]) => pc === c && pr === r) ? (kind === 'tower' ? AXES[0]!.color : kind === 'seer' ? AXES[3]!.color : AXES[4]!.color) : undefined)} />
+            <ChalicePiece x={x + at[0]! * 20 + 10} y={34 + at[1]! * 20 + 10} kind={kind} s={18} />
+            <Label x={x + 30} y={114} size={12}>
+              {kind === 'tower' ? 'Tower' : kind === 'seer' ? 'Seer' : 'Leaper'}
+            </Label>
+            <Label x={x + 30} y={130} size={10} c="#c3a6d3">
+              {kind === 'tower' ? '1 direction' : kind === 'seer' ? '2 at once' : '2 and 1'}
+            </Label>
+          </g>
+        );
+      })}
+    </Scene>
+  ),
+  'chalice-4': () => (
+    <Scene bg="#2b1636">
+      <ChaliceBoard x={62} y={20} n={4} s={29} />
+      <circle className="tut-pulse" cx={62 + 29 + 14.5} cy={20 + 2 * 29 + 14.5} r="15" fill="#ef4444" opacity="0.5" style={{ transformOrigin: `${62 + 29 + 14.5}px ${20 + 2 * 29 + 14.5}px` }} />
+      <ChalicePiece x={62 + 29 + 14.5} y={20 + 2 * 29 + 14.5} kind="chalice" side={GARNET} s={25} />
+      <rect x={62 + 3 * 29 + 2} y={20 + 2 * 29 + 2} width="25" height="25" rx="4" fill="none" stroke="#ef4444" strokeWidth="2.5" />
+      <ChalicePiece x={62 + 3 * 29 + 14.5} y={20 + 2 * 29 + 14.5} kind="tower" s={25} />
+      <Arrow x1={62 + 3 * 29 + 4} y1={20 + 2 * 29 + 4} x2={62 + 2 * 29 - 2} y2={20 + 2 * 29 + 4} c="#f6c443" w={2.5} />
+      <Label x={120} y={12} c="#f6c443" size={11}>Gold takes the Chalice: a win</Label>
     </Scene>
   ),
 };

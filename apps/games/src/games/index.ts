@@ -29,6 +29,7 @@ import { WaddleIcon } from './waddle/WaddleIcon';
 import { QuestionsIcon } from './questions/art';
 import { TwentyIcon } from './twenty/art';
 import { EmberIcon } from './ember/art';
+import { ChaliceIcon } from './chalice/art';
 import type { Players } from './players';
 
 export interface Game {
@@ -256,6 +257,14 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: EmberIcon,
     players: { min: 1, max: 1, computer: true },
     theme: { name: 'embers', color: '#3a2a20' },
+  },
+  chalice: {
+    slug: 'chalice',
+    name: 'Chalice',
+    tagline: 'Chess in 3, 4 or 5 dimensions: one set of rules, with boards inside boards.',
+    Icon: ChaliceIcon,
+    players: { min: 1, max: 2, computer: true },
+    theme: { name: 'chalice', color: '#3b1f4a' },
   },
 };
 

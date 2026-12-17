@@ -1973,6 +1973,65 @@ body {
 }
 
 /*
+ * Chalice's hall: deep plum and gold. Plum on pale lilac paper by day; gold on a dark
+ * plum by night. The board itself looks the same in both.
+ */
+:root[data-theme='chalice'] {
+  --brand: #3b1f4a;
+  --brand-accent: #d9a62b;
+  --brand-accent-foreground: #2b1636;
+  --background: #f7f3f9;
+  --card: #ffffff;
+  --muted: #efe7f3;
+  --muted-foreground: #5f4d6b;
+  --border: #e2d6ea;
+  --input: #bba7c8;
+  --highlight: #f8e7b8;
+  --highlight-foreground: #4a3305;
+  --header: #3b1f4a;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='chalice'] {
+    --background: #150c1b;
+    --card: #1f1327;
+    --muted: #2a1b34;
+    --muted-foreground: #bfaecb;
+    --border: #3a2848;
+    --input: #57406a;
+    --primary: var(--brand-accent);
+    --primary-foreground: #2b1636;
+    --ring: var(--brand-accent);
+    --highlight: #3c2b0c;
+    --highlight-foreground: #f8e7b8;
+  }
+}
+:root[data-theme='chalice'] body {
+  background-image: radial-gradient(50% 35% at 50% 0%, rgb(217 166 43 / 0.1), transparent 70%);
+}
+
+/* Chalice's board: the piece that just moved slides in from where it was, and a Chalice
+   that can be taken glows. */
+.chalice-slide {
+  animation: chalice-slide 260ms cubic-bezier(0.3, 0.7, 0.4, 1);
+}
+@keyframes chalice-slide {
+  from { transform: translate(var(--dx), var(--dy)); }
+  to { transform: translate(0, 0); }
+}
+.chalice-danger {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: chalice-danger 1.3s ease-in-out infinite;
+}
+@keyframes chalice-danger {
+  0%, 100% { transform: scale(0.85); opacity: 0.35; }
+  50% { transform: scale(1.05); opacity: 0.7; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chalice-slide, .chalice-danger { animation: none; }
+}
+
+/*
  * Goat Royale's skyland: a floating island in a clear sky. Sky blue and sunset orange on
  * a pale sky by day; a deep evening sky by night. The island itself is the same in both.
  */

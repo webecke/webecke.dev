@@ -12,7 +12,7 @@ header; the app never builds a login.
 The games come in six **game types** (`shared/games.ts`), by whether you think or react,
 alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave), **arcade** (Dungeon Dash, Parry,
 Spell Slinger, Tiles), **turn based** (Tack, and the table games below: Chess,
-Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, and Emberwild), **brawl**
+Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, Emberwild and Chalice), **brawl**
 (Goat Sumo, Goat Royale), **party** (Mafia, Undertow) and **talk** (36 Questions, 20 Questions). The front page has a section for
 each type, and every game's card says how many can play (from 1 when one person can
 play the computer) and, with a robot, whether computer players can join a real game, not just
@@ -482,6 +482,27 @@ floats up, and the other tribes' turns play back on the map (`runComputers` take
 watcher for this), then the next turn drops in. The tests play whole games between
 computer tribes.
 
+**Chalice** (`/chalice`) is chess in 3, 4 or 5 dimensions, with one set of rules for all
+three: every move changes one or two coordinates, so a piece moves the same however many
+directions there are. Boards are 4 a side in 3D and 4D (64 and 256 squares) and 3 a side
+in 5D (243); each side has 8, 16 and 16 pieces in a corner camp, Gold first. Towers slide
+along one direction, Seers along two at once the same distance, Leapers jump 2 and 1,
+the Chalice steps along one or two, and Squires step away from home along one and take
+along two (no promotion). There's no check: you win by taking the enemy Chalice, or when
+they have only the Chalice left or no move; after 30 moves each without a capture the side
+with more pieces wins (equal is a draw). Two people on one phone, or you against the
+computer (easy, normal, hard), saved on the phone after every move. The rules are
+`shared/chalice/rules.ts` and the computer's play `ai.ts` (alpha-beta search with a node
+budget, so hard thinks about half a second on a laptop in 4D and 5D). The page draws the
+board flat as small boards (X across, Y down) placed side by side and in rows for Z and
+W, and in blocks for V (`layout.ts` picks wide or tall, whichever gives bigger squares;
+"Bigger squares" zooms and scrolls). Each direction has a color, and a tapped piece's
+lines light up in them; dots and rings show its moves (amber when the move leaves your
+Chalice open), and a Chalice that can be taken glows red. Keys: arrows move inside a small
+board, with Shift from board to board, with Alt from block to block; Enter picks and moves,
+Escape lets go. The tests check every piece's moves against a slow brute-force version in
+all three dimensions, and play whole games between computers.
+
 **Goat Royale** (`/royale`) is a live brawl for up to 4 goats on a floating island. A
 stick runs; holding the butt button winds up (the goat slows down; a full charge takes
 0.7 seconds) and letting go charges the way it faces. A goat rammed by a charge flies, the
@@ -561,6 +582,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/sumo/` | Goat Sumo's pages and canvas (`SumoPages.tsx`) and icon |
 | `src/games/questions/` | 36 Questions' pages (`QuestionsPages.tsx`; they load lazily): the front page, the deck maker and the game. Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/ember/` | Emberwild's pages (`EmberPages.tsx`; they load lazily): the front page, and the game (`PlayScreen.tsx`: the bars, cards, tech tree and turn playback). Also the map (`Board.tsx`), the art, all shapes (`art.tsx`), and what it keeps on the phone (`storage.ts`) |
+| `src/games/chalice/` | Chalice's pages (`ChalicePages.tsx`; they load lazily): the front page and the game. Also the board (`Board.tsx`), how it's laid out flat (`layout.ts`), the pieces and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/twenty/` | 20 Questions' pages (`TwentyPages.tsx`; they load lazily): the front page and the three ways to play. Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/orbit/` | Orbit Artillery's pages (`OrbitPages.tsx`; they load lazily), the field (`Field.tsx`) and icon |
 | `src/games/tidepool/` | Tidepool's pages (`TidepoolPages.tsx`; they load lazily), the pool (`Pool.tsx`) and icon |
@@ -610,6 +632,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/sumo.ts` | Goat Sumo's rules, physics and computer goat (no React) |
 | `shared/questions/` | 36 Questions: the packs (`packs.ts`), the deck maker (`generate.ts`) and a game (`deck.ts`: steps, whose turn, swapping, reading a saved game back). No React |
 | `shared/ember/` | Emberwild: the hex grid (`hex.ts`), the numbers (`data.ts`), the map maker (`map.ts`), the rules (`game.ts`) and the computer tribes (`ai.ts`). No React |
+| `shared/chalice/` | Chalice: the board in any of 3 to 5 dimensions, the pieces and the endings (`rules.ts`) and the computer player (`ai.ts`). No React |
 | `shared/twenty/` | 20 Questions: the questions and things the phone knows (`things.ts`), with friends (`friends.ts`), the phone guessing (`solver.ts`) and the phone thinking (`solo.ts`). No React |
 | `shared/orbit.ts` | Orbit Artillery's rules, shot flight and computer gunners (no React) |
 | `shared/tidepool.ts` | Tidepool's rules, the pool's cells and computer players (no React) |
@@ -734,6 +757,8 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
     reduce motion).
   - Emberwild: `embers`, charcoal and campfire orange on warm ash-white; glowing orange
     on a smoky dark by night. The map itself is the same in both modes.
+  - Chalice: `chalice`, deep plum and gold on pale lilac; gold on dark plum by night. The
+    board is the same in both modes.
 
   The arcade boards are dark in both modes, so a theme's dark page stays a step lighter
   than its board.
@@ -812,6 +837,9 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 - Emberwild keeps on the phone, under `games:ember:v1:`, the game you're playing (`game`,
   checked again whenever it's read), the setup you picked last (`setup`) and your wins,
   losses and best score (`record`, with `record:last` so a game counts once).
+- Chalice keeps on the phone, under `games:chalice:v1:`, the game you're playing (`game`,
+  checked again whenever it's read), the setup you picked last (`setup`) and your wins,
+  losses and draws against the computer (`record`, with `record:last` so a game counts once).
 - Tack keeps on the phone, under `games:tack:v1:`, the board, level and side picked last
   (`prefs`), each game on this phone with its score (`local:<board>:<opponent>`; Continue
   lists the unfinished ones), and finished or forfeited games against the computer
