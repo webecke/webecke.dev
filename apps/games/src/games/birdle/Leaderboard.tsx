@@ -41,7 +41,7 @@ export function BirdleLeaderboardPage({ board }: { board: 'today' | 'wins' }) {
   );
 }
 
-/** Under a finished daily word: who did best on it, and where you are. */
+/** On Birdle's page and under a finished daily word: who did best on that day's word, and where you are. */
 export function DayLeaderboard({ day }: { day: string }) {
   return (
     <LeaderboardSection title="Today’s leader bird" href="/birdle/leaderbird" signIn="Sign in to see the leader bird, and to get on it yourself. Today’s word still counts if you sign in later today.">
