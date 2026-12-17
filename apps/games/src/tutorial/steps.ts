@@ -108,6 +108,9 @@ export const ART_NAMES = [
   'pulse-2',
   'pulse-3',
   'pulse-4',
+  'starslice-1',
+  'starslice-2',
+  'starslice-3',
 ] as const;
 export type ArtName = (typeof ART_NAMES)[number];
 
@@ -632,6 +635,23 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Keys and timing',
       text: 'On a keyboard the pads are W E D C X Z A Q, round S. If good taps say SLOW, check your timing from the song list.',
       art: 'pulse-4',
+    },
+  ],
+  starslice: [
+    {
+      title: 'Slice the stars',
+      text: 'Stars fly up from the bottom. Drag across them to slice them, or tap one. Slice enough to finish the level.',
+      art: 'starslice-1',
+    },
+    {
+      title: 'Comets and moons',
+      text: 'A comet counts 2 and a smiling moon counts 3, so they get you there faster.',
+      art: 'starslice-2',
+    },
+    {
+      title: 'Leave the rocks',
+      text: 'You have 3 hearts. Slicing a grumpy rock costs one, and so does a star that falls off the bottom.',
+      art: 'starslice-3',
     },
   ],
 };

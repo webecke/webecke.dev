@@ -12,6 +12,7 @@ import type { Env } from './env';
 import { fail } from './http';
 import { handleMafia } from './mafia/api';
 import { handleRoyale } from './royale/api';
+import { handleStarslice } from './starslice';
 import { handleTable } from './table/api';
 import { handleTack } from './tack/api';
 import { handleUndertow } from './undertow/api';
@@ -58,6 +59,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   chalice: async () => fail('Not found', 404),
   // Pulse keeps your best scores on the phone: nothing on the server.
   pulse: async () => fail('Not found', 404),
+  // Star Slice keeps its levels on the phone; signed in, how many you've finished goes on its leader bird.
+  starslice: handleStarslice,
 };
 
 /** A request for /api/…: to its game's API, or 404 if there's no such game. */
