@@ -22,7 +22,7 @@ import {
 } from '../shared/maki';
 import { seededRandom, seedFrom } from '../shared/waddle';
 import { dailyRecipe, levelFor, levelRound, recipeFor } from '../src/games/maki/levels';
-import { BELT_W, geometry, type Rect } from '../src/games/maki/track';
+import { BELT_W, BIGGEST_BOARD, MOST_BOXES, fitStyle, fittedWidthPx, geometry, unitPx, type Rect } from '../src/games/maki/track';
 
 /** Run the belt `n` ticks. */
 function run(state: State, level: Level, n: number) {
@@ -122,6 +122,75 @@ describe('the belt', () => {
           }
         }
       }
+    }
+  });
+});
+
+describe('one size on every shape', () => {
+  // A phone's column (390px wide, the page's 16px padding each side) and the height the page leaves the board.
+  const phone = { width: 390 - 32, height: 844 - 16 * 16 };
+
+  it('sizes the scale to the widest and tallest belt, and draws every level at it', () => {
+    let width = 0;
+    let height = 0;
+    for (const shape of SHAPES) {
+      for (let boxes = 2; boxes <= MOST_BOXES; boxes++) {
+        const g = geometry(trackFor(shape, boxes));
+        width = Math.max(width, g.width);
+        height = Math.max(height, g.height);
+      }
+    }
+    expect(BIGGEST_BOARD).toEqual({ width, height });
+
+    const scale = unitPx(phone);
+    // The biggest belt fills the tighter side of the room and stays inside the other.
+    expect(BIGGEST_BOARD.width * scale).toBeLessThanOrEqual(phone.width + 1e-6);
+    expect(BIGGEST_BOARD.height * scale).toBeLessThanOrEqual(phone.height + 1e-6);
+    const snug =
+      Math.abs(BIGGEST_BOARD.width * scale - phone.width) < 1e-6 || Math.abs(BIGGEST_BOARD.height * scale - phone.height) < 1e-6;
+    expect(snug).toBe(true);
+
+    // Level 1's oval, then the first sides, shelves and island, then a full late belt of each.
+    const belts = [
+      geometry(trackFor('oval', 4)),
+      geometry(trackFor('sides', 5)),
+      geometry(trackFor('shelves', 5)),
+      geometry(trackFor('island', 6)),
+      ...SHAPES.map((shape) => geometry(trackFor(shape, MOST_BOXES))),
+    ];
+    for (const g of belts) {
+      const drawn = fittedWidthPx(g, phone);
+      // Same pixels per board unit, and the board keeps its own shape.
+      expect(drawn / g.width).toBeCloseTo(scale, 3);
+      expect(fitStyle(g).aspectRatio).toBe(`${g.width} / ${g.height}`);
+      expect(drawn).toBeLessThanOrEqual(phone.width + 0.05);
+      expect(drawn * (g.height / g.width)).toBeLessThanOrEqual(phone.height + 0.05);
+    }
+  });
+
+  it('follows the shorter side of the screen when that limits the biggest belt', () => {
+    const wide = { width: 800, height: 400 };
+    const scale = unitPx(wide);
+    expect(BIGGEST_BOARD.width * scale).toBeLessThanOrEqual(wide.width + 1e-6);
+    expect(BIGGEST_BOARD.height * scale).toBeLessThanOrEqual(wide.height + 1e-6);
+    const oval = geometry(trackFor('oval', 4));
+    const sides = geometry(trackFor('sides', MOST_BOXES));
+    expect(fittedWidthPx(oval, wide) / oval.width).toBeCloseTo(scale, 3);
+    expect(fittedWidthPx(sides, wide) / sides.width).toBeCloseTo(scale, 3);
+  });
+
+  it('still fits one extra spare box, which does not grow the long side', () => {
+    for (const shape of SHAPES) {
+      const g = geometry(trackFor(shape, MOST_BOXES + 1));
+      expect(g.width).toBeLessThanOrEqual(BIGGEST_BOARD.width + 1e-6);
+      expect(g.height).toBeLessThanOrEqual(BIGGEST_BOARD.height + 1e-6);
+    }
+  });
+
+  it('covers every belt the recipes deal, spare included', () => {
+    for (let n = 1; n <= 200; n++) {
+      const r = recipeFor(n);
+      expect(r.kinds + r.spare).toBeLessThanOrEqual(MOST_BOXES);
     }
   });
 });

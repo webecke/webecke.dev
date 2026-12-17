@@ -7,7 +7,7 @@
  * Boxes are drawn in their own frame, as if they sat above the belt with the open end
  * down; `turn` is how far to rotate that to face the belt.
  */
-import { BOX_SIZE, type Dir, type Track } from '../../../shared/maki';
+import { BOX_SIZE, KINDS, SHAPES, trackFor, type Dir, type Track } from '../../../shared/maki';
 
 /** A belt cell's length, in SVG units. */
 export const P = 36;
@@ -164,4 +164,68 @@ export function geometry(track: Track): Geometry {
       return move({ x: f.at.x + p.x, y: f.at.y + p.y });
     },
   };
+}
+
+/** How wide and tall a belt is, in board units. */
+export interface BoardSize {
+  width: number;
+  height: number;
+}
+
+/**
+ * The most boxes a level deals: one per kind of sushi, plus the spare. One more spare
+ * (the rare level made roomier) still fits, because the long side only grows every two boxes.
+ */
+export const MOST_BOXES = KINDS + 1;
+
+function measureBiggest(): BoardSize {
+  let width = 0;
+  let height = 0;
+  for (const shape of SHAPES) {
+    for (let boxes = 2; boxes <= MOST_BOXES; boxes++) {
+      const g = geometry(trackFor(shape, boxes));
+      if (g.width > width) width = g.width;
+      if (g.height > height) height = g.height;
+    }
+  }
+  return { width, height };
+}
+
+/**
+ * The widest and the tallest belt the game lays out. Every level is drawn at the one
+ * scale that fits this, so a box, a piece and the belt stay the same size on every shape.
+ */
+export const BIGGEST_BOARD: BoardSize = measureBiggest();
+
+/** Screen pixels for one board unit, so the biggest belt fits a column this wide and tall. */
+export function unitPx(room: BoardSize, biggest: BoardSize = BIGGEST_BOARD): number {
+  return Math.min(room.width / biggest.width, room.height / biggest.height);
+}
+
+/** Shares of the column and of the height budget, rounded the same way the page draws them. */
+function fitShares(board: BoardSize, biggest: BoardSize): { across: number; down: number } {
+  return {
+    across: Number(((board.width / biggest.width) * 100).toFixed(4)),
+    down: Number((board.width / biggest.height).toFixed(4)),
+  };
+}
+
+/**
+ * How the page sizes this board. The width is the smaller of its share of the column and
+ * what the height budget allows (`100svh - 16rem`: the header, the title and the status
+ * line). That is `unitPx` for every shape. The board keeps its own shape, and the page
+ * centers it.
+ */
+export function fitStyle(board: BoardSize, biggest: BoardSize = BIGGEST_BOARD): { width: string; aspectRatio: string } {
+  const { across, down } = fitShares(board, biggest);
+  return {
+    width: `min(${across.toFixed(4)}%, calc((100svh - 16rem) * ${down.toFixed(4)}))`,
+    aspectRatio: `${board.width} / ${board.height}`,
+  };
+}
+
+/** The width `fitStyle` draws once the column and the height budget are known, in screen pixels. */
+export function fittedWidthPx(board: BoardSize, room: BoardSize, biggest: BoardSize = BIGGEST_BOARD): number {
+  const { across, down } = fitShares(board, biggest);
+  return Math.min((across / 100) * room.width, down * room.height);
 }
