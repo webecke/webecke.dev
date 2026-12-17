@@ -202,7 +202,11 @@ export function unitPx(room: BoardSize, biggest: BoardSize = BIGGEST_BOARD): num
   return Math.min(room.width / biggest.width, room.height / biggest.height);
 }
 
-/** Shares of the column and of the height budget, rounded the same way the page draws them. */
+/**
+ * Shares of the board's container, rounded the same way the page draws them. `across` is
+ * a percent of the container's width; `down` times the container's height is the width
+ * the container's height allows.
+ */
 function fitShares(board: BoardSize, biggest: BoardSize): { across: number; down: number } {
   return {
     across: Number(((board.width / biggest.width) * 100).toFixed(4)),
@@ -211,20 +215,21 @@ function fitShares(board: BoardSize, biggest: BoardSize): { across: number; down
 }
 
 /**
- * How the page sizes this board. The width is the smaller of its share of the column and
- * what the height budget allows (`100svh - 16rem`: the header, the title and the status
- * line). That is `unitPx` for every shape. The board keeps its own shape, and the page
- * centers it.
+ * How the page sizes this board inside its container (`container-type: size` on the
+ * column the board sits in). The width is the smaller of its share of that container
+ * (`cqw`) and what the container's height allows (`cqh`). That is `unitPx` for every
+ * shape, so a box, a piece and the belt stay the same size on every level. The board
+ * keeps its own shape, and the page centers it.
  */
 export function fitStyle(board: BoardSize, biggest: BoardSize = BIGGEST_BOARD): { width: string; aspectRatio: string } {
   const { across, down } = fitShares(board, biggest);
   return {
-    width: `min(${across.toFixed(4)}%, calc((100svh - 16rem) * ${down.toFixed(4)}))`,
+    width: `min(${across.toFixed(4)}cqw, ${(down * 100).toFixed(4)}cqh)`,
     aspectRatio: `${board.width} / ${board.height}`,
   };
 }
 
-/** The width `fitStyle` draws once the column and the height budget are known, in screen pixels. */
+/** The width `fitStyle` draws once the container's width and height are known, in screen pixels. */
 export function fittedWidthPx(board: BoardSize, room: BoardSize, biggest: BoardSize = BIGGEST_BOARD): number {
   const { across, down } = fitShares(board, biggest);
   return Math.min((across / 100) * room.width, down * room.height);

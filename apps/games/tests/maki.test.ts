@@ -127,8 +127,8 @@ describe('the belt', () => {
 });
 
 describe('one size on every shape', () => {
-  // A phone's column (390px wide, the page's 16px padding each side) and the height the page leaves the board.
-  const phone = { width: 390 - 32, height: 844 - 16 * 16 };
+  // A sample of the column the board sits in: a phone's width with px-2 either side, and the height left under the play screen's chrome.
+  const phone = { width: 390 - 16, height: 844 - 16 * 16 };
 
   it('sizes the scale to the widest and tallest belt, and draws every level at it', () => {
     let width = 0;
@@ -160,9 +160,18 @@ describe('one size on every shape', () => {
     ];
     for (const g of belts) {
       const drawn = fittedWidthPx(g, phone);
+      const across = Number(((g.width / BIGGEST_BOARD.width) * 100).toFixed(4));
+      const down = Number((g.width / BIGGEST_BOARD.height).toFixed(4));
+      // Container query units: cqw is 1% of the column's width, cqh 1% of its height.
+      // That is the same width fittedWidthPx draws, so every shape shares `scale`.
+      expect(fitStyle(g)).toEqual({
+        width: `min(${across.toFixed(4)}cqw, ${(down * 100).toFixed(4)}cqh)`,
+        aspectRatio: `${g.width} / ${g.height}`,
+      });
+      const fromUnits = Math.min((across / 100) * phone.width, down * phone.height);
+      expect(fromUnits).toBeCloseTo(drawn, 5);
       // Same pixels per board unit, and the board keeps its own shape.
       expect(drawn / g.width).toBeCloseTo(scale, 3);
-      expect(fitStyle(g).aspectRatio).toBe(`${g.width} / ${g.height}`);
       expect(drawn).toBeLessThanOrEqual(phone.width + 0.05);
       expect(drawn * (g.height / g.width)).toBeLessThanOrEqual(phone.height + 0.05);
     }
