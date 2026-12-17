@@ -1909,6 +1909,69 @@ body {
   background-image: radial-gradient(50% 35% at 50% 0%, rgb(232 121 43 / 0.12), transparent 70%);
 }
 
+/* Emberwild's map: units glide between tiles, numbers float up from a hit, rings burst when
+   a city changes hands or grows, ready units glow, and the turn banner drops in. */
+.ember-unit {
+  transition: transform 280ms cubic-bezier(0.3, 0.7, 0.4, 1);
+}
+.ember-float {
+  animation: ember-float 1.2s ease-out forwards;
+}
+@keyframes ember-float {
+  0% { transform: translateY(0.1px); opacity: 0; }
+  15% { transform: translateY(-0.15px); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translateY(-0.9px); opacity: 0; }
+}
+.ember-burst {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ember-burst 0.9s ease-out forwards;
+}
+@keyframes ember-burst {
+  0% { transform: scale(0.3); opacity: 0.95; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+.ember-ready {
+  animation: ember-ready 1.6s ease-in-out infinite;
+}
+@keyframes ember-ready {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.9; }
+}
+.ember-bob {
+  animation: ember-bob 1.2s ease-in-out infinite;
+}
+@keyframes ember-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-0.08px); }
+}
+.ember-banner {
+  animation: ember-banner 1.8s ease-out forwards;
+}
+@keyframes ember-banner {
+  0% { transform: translateY(-12px) scale(0.96); opacity: 0; }
+  14% { transform: translateY(0) scale(1); opacity: 1; }
+  78% { opacity: 1; }
+  100% { transform: translateY(0) scale(1); opacity: 0; }
+}
+.ember-rise {
+  animation: ember-rise 220ms ease-out;
+}
+@keyframes ember-rise {
+  0% { transform: translateY(16px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ember-unit { transition: none; }
+  .ember-float, .ember-burst, .ember-ready, .ember-bob, .ember-rise { animation: none; }
+  .ember-banner { animation: ember-banner-still 1.8s steps(1, end) forwards; }
+}
+@keyframes ember-banner-still {
+  0%, 99% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
 /*
  * Goat Royale's skyland: a floating island in a clear sky. Sky blue and sunset orange on
  * a pale sky by day; a deep evening sky by night. The island itself is the same in both.

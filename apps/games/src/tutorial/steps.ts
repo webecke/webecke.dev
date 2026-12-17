@@ -568,7 +568,7 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
     },
     {
       title: 'Move and fight',
-      text: 'Tap a unit: blue tiles are where it can go, red ones what it can hit, with the damage it would do.',
+      text: 'Tap a unit: tiles with a white dot are where it can go, red ones what it can hit, with the damage it would do.',
       art: 'ember-2',
     },
     {

@@ -8,6 +8,7 @@
 import { BUILDS, BUILD_ORDER, TECHS, TECH_ORDER, UNITS, isWater, type Build, type TechId, type UnitKind } from './data';
 import {
   apply,
+  type Action,
   buildsFor,
   canCapture,
   canResearch,
@@ -29,12 +30,31 @@ import {
 } from './game';
 import { distance, neighbors } from './hex';
 
-/** Plays every computer tribe's turn until it's yours again (or the game ends). */
-export function runComputers(g: Game) {
+/** Told about each thing a computer tribe does, after it's done; the game is as it is right after. */
+export type Watcher = (g: Game, a: Action) => void;
+let watcher: Watcher | null = null;
+
+/** Does an action, and tells whoever is watching. */
+function act(g: Game, a: Action): string | null {
+  const error = apply(g, a);
+  if (!error && watcher) watcher(g, a);
+  return error;
+}
+
+/**
+ * Plays every computer tribe's turn until it's yours again (or the game ends). `watch`
+ * hears about each thing they do, so the page can play it back.
+ */
+export function runComputers(g: Game, watch?: Watcher) {
   let guard = 0;
-  while (!g.over && !g.tribes[g.current]!.human && guard++ < 16) {
-    playTurn(g);
-    endTurn(g);
+  watcher = watch ?? null;
+  try {
+    while (!g.over && !g.tribes[g.current]!.human && guard++ < 16) {
+      playTurn(g);
+      endTurn(g);
+    }
+  } finally {
+    watcher = null;
   }
 }
 
@@ -51,7 +71,7 @@ export function playTurn(g: Game) {
     if (g.over) return;
     if (!unitById(g, u.id)) continue;
     if (canCapture(g, u.id)) {
-      apply(g, { type: 'capture', unit: u.id });
+      act(g, { type: 'capture', unit: u.id });
       continue;
     }
     if (attackIfGood(g, u.id, risk)) continue;
@@ -81,13 +101,13 @@ function spend(g: Game, ix: number) {
     // 2. Grow: the cheapest people first.
     const grow = bestBuild(g, ix);
     if (grow && me.stars >= BUILDS[grow.build].cost && (BUILDS[grow.build].pop > 0 || me.stars >= BUILDS[grow.build].cost + 4)) {
-      apply(g, { type: 'build', tile: grow.tile, build: grow.build });
+      act(g, { type: 'build', tile: grow.tile, build: grow.build });
       continue;
     }
     // 3. Learn something useful.
     const tech = bestTech(g, ix);
     if (tech && me.stars >= techCost(g, ix, tech) && (level !== 'easy' || g.turn % 2 === 0)) {
-      apply(g, { type: 'research', tech });
+      act(g, { type: 'research', tech });
       continue;
     }
     // 4. Raise an army.
@@ -106,7 +126,7 @@ function train(g: Game, cityId: number, prefer: UnitKind[]): boolean {
   if (!ok.length) return false;
   // Mix in a cheaper unit now and then so armies aren't all one kind.
   const pick = ok.length > 1 && (g.turn + cityId) % 3 === 0 ? ok[1]! : ok[0]!;
-  return apply(g, { type: 'train', city: cityId, kind: pick }) === null;
+  return act(g, { type: 'train', city: cityId, kind: pick }) === null;
 }
 
 /** The build that adds people most cheaply, anywhere on this tribe's land. */
@@ -246,7 +266,7 @@ function stepToward(g: Game, unitId: number, goal: number) {
       bestScore = s;
     }
   }
-  if (best !== null && dist[best]! < now) apply(g, { type: 'move', unit: unitId, to: best });
+  if (best !== null && dist[best]! < now) act(g, { type: 'move', unit: unitId, to: best });
 }
 
 /** Attacks the best target if the trade is good enough for this level. */
@@ -263,5 +283,5 @@ function attackIfGood(g: Game, unitId: number, risk: number): boolean {
     if (!best || s > best.score) best = { id, score: s };
   }
   if (!best || best.score <= risk) return false;
-  return apply(g, { type: 'attack', unit: unitId, target: best.id }) === null;
+  return act(g, { type: 'attack', unit: unitId, target: best.id }) === null;
 }

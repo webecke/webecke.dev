@@ -380,4 +380,29 @@ describe('turns and the computer tribes', () => {
     expect(g.turn).toBe(2);
     expect(score(g, 1)).toBeGreaterThan(0);
   });
+
+  it('shows each move to a watcher, for playing the turn back, without changing the game', () => {
+    const plain = newGame({ seed: 71, tribe: 0, foes: 2, level: 'normal' });
+    const watched = structuredClone(plain);
+    plain.tribes[0]!.human = watched.tribes[0]!.human = false;
+    const seen: { tribe: number; type: string }[] = [];
+    for (let i = 0; i < 6; i++) {
+      runComputers(plain);
+      endTurn(plain);
+      runComputers(watched, (g, a) => {
+        // The game handed over is the one being played, just after the move.
+        expect(g).toBe(watched);
+        seen.push({ tribe: g.current, type: a.type });
+      });
+      endTurn(watched);
+    }
+    expect(watched).toEqual(plain);
+    expect(seen.length).toBeGreaterThan(10);
+    expect(new Set(seen.map((s) => s.tribe)).size).toBe(3);
+    expect(seen.some((s) => s.type === 'move')).toBe(true);
+    // Later runs without a watcher don't call the old one.
+    const before = seen.length;
+    runComputers(watched);
+    expect(seen.length).toBe(before);
+  });
 });

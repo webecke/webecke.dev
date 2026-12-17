@@ -2340,7 +2340,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
         [2, 2],
         [1, 2],
       ].map(([c, r]) => (
-        <circle key={`${c},${r}`} cx={emberAt(c!, r!).x} cy={emberAt(c!, r!).y} r="5" fill="#e9f8ff" stroke="#2b7fb0" strokeWidth="1.5" />
+        <circle key={`${c},${r}`} cx={emberAt(c!, r!).x} cy={emberAt(c!, r!).y} r="5" fill="#ffffff" stroke="#00000055" strokeWidth="1.5" />
       ))}
       <EmberUnit {...emberAt(1, 1)} kind="spear" />
       <g transform={`translate(${emberAt(2, 1).x} ${emberAt(2, 1).y})`}>
