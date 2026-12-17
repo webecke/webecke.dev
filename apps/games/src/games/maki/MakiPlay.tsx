@@ -4,15 +4,15 @@
  * box is tapped, counted off the board's frames (so it moves in step with what's drawn);
  * the round's time is its ticks, so pausing stops the clock and hides the board. The round is kept as its taps (sessionStorage) and rebuilt by replaying them.
  */
-import { Button, Container, Dialog } from '@webecke/ui';
+import { Button, Dialog } from '@webecke/ui';
 import { ArrowLeft, Pause, Play, RotateCcw } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { BOX_SIZE, TICK_MS, cantTap, levelTrack, replay, riding, roundMs, start, step, tap, type State, type Tap } from '../../../shared/maki';
 import { navigate } from '../../router';
 import { haptic } from '../waddle/haptics';
 import { Board } from './Board';
-import { geometry } from './track';
+import { BIGGEST_BOARD, tableSize, type BoardSize } from './track';
 import { levelFor, levelRound, type Round } from './levels';
 import { clearRound, loadProgress, loadRound, recordClear, saveRound, stopwatch } from './storage';
 import { KaitenScene } from './Scene';
@@ -40,6 +40,30 @@ export function MakiPlay({ round }: { round: Round }) {
   const [message, setMessage] = useState('');
   const [best, setBest] = useState<number | undefined>(() => loadProgress().best[round.key]);
   const [endOpen, setEndOpen] = useState(true);
+  const roomRef = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState<BoardSize | null>(null);
+
+  useLayoutEffect(() => {
+    const el = roomRef.current;
+    if (!el) return;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) setRoom((prev) => (prev && prev.width === r.width && prev.height === r.height ? prev : { width: r.width, height: r.height }));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // The round fills the screen. `play-full` stops the page underneath scrolling or bouncing.
+  // This is the page itself filling the screen, not the browser's full screen.
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.classList.add('play-full');
+    return () => root.classList.remove('play-full');
+  }, []);
 
   const s = state.current;
   const over = s.status !== 'playing';
@@ -164,8 +188,8 @@ export function MakiPlay({ round }: { round: Round }) {
   const onBelt = riding(s);
   const queued = s.pending.reduce((a, b) => a + b, 0);
   const kinds = new Set(level.boxes.flat()).size;
-  const { width, height } = geometry(track);
-  const shape = (width / height).toFixed(3);
+  // One scale for every shape: the wooden table fills the room, and the belt spreads out on it.
+  const table = useMemo(() => (room ? tableSize(room) : BIGGEST_BOARD), [room]);
   const status = over
     ? s.status === 'won'
       ? `Cleared in ${stopwatch(ms)}.`
@@ -173,36 +197,38 @@ export function MakiPlay({ round }: { round: Round }) {
     : paused
       ? 'Paused.'
       : !started
-        ? 'Tap a box to start: its last piece hops onto the next empty seat that comes by.'
+        ? round.level === 1
+          ? 'Tap a box to start: its last piece hops onto the next empty seat that comes by.'
+          : 'Tap a box to start.'
         : message;
 
   return (
-    <Container className="flex flex-1 flex-col items-center gap-3 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-8">
-      <div className="flex w-full max-w-xl items-center gap-2">
+    <div className="bg-background fixed inset-0 z-40 flex flex-col items-center gap-1.5 overflow-hidden overscroll-none pt-[max(0.25rem,env(safe-area-inset-top))] pr-[max(0.5rem,env(safe-area-inset-right))] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))]">
+      <div className="flex w-full max-w-xl shrink-0 items-center gap-1.5">
         <Button variant="ghost" size="icon" aria-label="Back to Maki Loop" onClick={() => navigate('/maki')}>
           <ArrowLeft />
         </Button>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-xl font-bold">{round.title}</h2>
-          <p className="text-muted-foreground text-sm">
+          <h2 className="truncate text-base leading-tight font-bold">{round.title}</h2>
+          <p className="text-muted-foreground truncate text-xs leading-tight">
             {kinds} kinds · {level.boxes.length} boxes{best !== undefined && ` · best ${stopwatch(best)}`}
           </p>
         </div>
-        <p className="bg-muted rounded-md px-2.5 py-1 text-lg leading-tight font-semibold tabular-nums" aria-label={`Time ${stopwatch(ms)}`}>
+        <p className="bg-muted shrink-0 rounded-md px-2 py-0.5 text-base leading-none font-semibold tabular-nums" aria-label={`Time ${stopwatch(ms)}`}>
           {stopwatch(ms)}
         </p>
       </div>
 
-      <div className="flex w-full max-w-xl items-center justify-between gap-3">
+      <div className="flex w-full max-w-xl shrink-0 items-center justify-between gap-2">
         <BeltCount riding={onBelt} waiting={queued} capacity={level.capacity} />
         <Button variant="outline" size="sm" disabled={!started || over} onClick={() => setPaused((p) => !p)} aria-pressed={paused}>
           {paused ? <Play /> : <Pause />} {paused ? 'Carry on' : 'Pause'}
         </Button>
       </div>
 
-      {/* As wide as there's room for, but short enough to leave the status line on screen. */}
-      <div className="relative w-full max-w-xl" style={{ maxWidth: `min(36rem, calc((100svh - 16rem) * ${shape}))` }}>
-        <Board track={track} state={s} onTap={onTap} shake={shake} covered={paused && !over} progress={progress} onFrame={onFrame} />
+      {/* The wooden table fills the room left, at the shared scale, and the belt spreads out across it. */}
+      <div ref={roomRef} className="relative flex-1 min-h-0 w-full max-w-xl">
+        <Board track={track} state={s} onTap={onTap} shake={shake} covered={paused && !over} progress={progress} onFrame={onFrame} table={table} />
         {paused && !over && (
           <button
             type="button"
@@ -215,12 +241,15 @@ export function MakiPlay({ round }: { round: Round }) {
         )}
       </div>
 
-      <p className={`min-h-6 text-center font-medium ${s.status === 'jammed' || message ? 'text-destructive' : ''}`} aria-live="polite">
+      <p
+        className={`min-h-5 max-w-xl shrink-0 px-2 text-center text-sm leading-snug font-medium ${s.status === 'jammed' || message ? 'text-destructive' : ''}`}
+        aria-live="polite"
+      >
         {status}
       </p>
 
       {over && (
-        <div className="grid w-full max-w-md grid-cols-2 gap-2">
+        <div className="grid w-full max-w-md shrink-0 grid-cols-2 gap-2">
           <Button variant={s.status === 'jammed' ? 'default' : 'outline'} onClick={playAgain}>
             <RotateCcw /> {s.status === 'jammed' ? 'Try again' : 'Play again'}
           </Button>
@@ -234,10 +263,12 @@ export function MakiPlay({ round }: { round: Round }) {
         </div>
       )}
 
-      <p className="text-muted-foreground max-w-md text-center text-sm">
-        Tap a box to send its last piece round the belt. It drops into the first box it reaches with room: an empty one, or one
-        with the same kind on top. {BOX_SIZE} of a kind close a box. Keys 1–9 and 0 tap boxes; P pauses.
-      </p>
+      {round.level === 1 && (
+        <p className="text-muted-foreground max-w-md shrink-0 px-2 text-center text-sm leading-snug">
+          Tap a box to send its last piece round the belt. It drops into the first box it reaches with room: an empty one, or one
+          with the same kind on top. {BOX_SIZE} of a kind close a box. Keys 1–9 and 0 tap boxes; P pauses.
+        </p>
+      )}
 
       <Dialog
         open={endOpen && s.status === 'won'}
@@ -273,7 +304,7 @@ export function MakiPlay({ round }: { round: Round }) {
           </>
         }
       />
-    </Container>
+    </div>
   );
 }
 

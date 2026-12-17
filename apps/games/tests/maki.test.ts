@@ -22,7 +22,7 @@ import {
 } from '../shared/maki';
 import { seededRandom, seedFrom } from '../shared/waddle';
 import { dailyRecipe, levelFor, levelRound, recipeFor } from '../src/games/maki/levels';
-import { BELT_W, geometry, type Rect } from '../src/games/maki/track';
+import { BELT_W, BIGGEST_BOARD, MOST_BOXES, fitStyle, fittedWidthPx, geometry, spreadFor, tableSize, unitPx, type Rect } from '../src/games/maki/track';
 
 /** Run the belt `n` ticks. */
 function run(state: State, level: Level, n: number) {
@@ -120,6 +120,126 @@ describe('the belt', () => {
             const belt = { x: p.x - BELT_W / 2, y: p.y - BELT_W / 2, w: BELT_W, h: BELT_W };
             expect(apart(b, belt), `${shape} ${boxes}: box ${i} and the belt`).toBeGreaterThan(4);
           }
+        }
+      }
+    }
+  });
+});
+
+describe('one size on every shape', () => {
+  // A sample of the column the board sits in: a phone's width with px-2 either side, and the height left under the play screen's chrome.
+  const phone = { width: 390 - 16, height: 844 - 16 * 16 };
+
+  it('sizes the scale to the widest and tallest belt, and draws every level at it', () => {
+    let width = 0;
+    let height = 0;
+    for (const shape of SHAPES) {
+      for (let boxes = 2; boxes <= MOST_BOXES; boxes++) {
+        const g = geometry(trackFor(shape, boxes));
+        width = Math.max(width, g.width);
+        height = Math.max(height, g.height);
+      }
+    }
+    expect(BIGGEST_BOARD).toEqual({ width, height });
+
+    const scale = unitPx(phone);
+    // The biggest belt fills the tighter side of the room and stays inside the other.
+    expect(BIGGEST_BOARD.width * scale).toBeLessThanOrEqual(phone.width + 1e-6);
+    expect(BIGGEST_BOARD.height * scale).toBeLessThanOrEqual(phone.height + 1e-6);
+    const snug =
+      Math.abs(BIGGEST_BOARD.width * scale - phone.width) < 1e-6 || Math.abs(BIGGEST_BOARD.height * scale - phone.height) < 1e-6;
+    expect(snug).toBe(true);
+
+    // Level 1's oval, then the first sides, shelves and island, then a full late belt of each.
+    const belts = [
+      geometry(trackFor('oval', 4)),
+      geometry(trackFor('sides', 5)),
+      geometry(trackFor('shelves', 5)),
+      geometry(trackFor('island', 6)),
+      ...SHAPES.map((shape) => geometry(trackFor(shape, MOST_BOXES))),
+    ];
+    for (const g of belts) {
+      const drawn = fittedWidthPx(g, phone);
+      const across = Number(((g.width / BIGGEST_BOARD.width) * 100).toFixed(4));
+      const down = Number((g.width / BIGGEST_BOARD.height).toFixed(4));
+      // Container query units: cqw is 1% of the column's width, cqh 1% of its height.
+      // That is the same width fittedWidthPx draws, so every shape shares `scale`.
+      expect(fitStyle(g)).toEqual({
+        width: `min(${across.toFixed(4)}cqw, ${(down * 100).toFixed(4)}cqh)`,
+        aspectRatio: `${g.width} / ${g.height}`,
+      });
+      const fromUnits = Math.min((across / 100) * phone.width, down * phone.height);
+      expect(fromUnits).toBeCloseTo(drawn, 5);
+      // Same pixels per board unit, and the board keeps its own shape.
+      expect(drawn / g.width).toBeCloseTo(scale, 3);
+      expect(drawn).toBeLessThanOrEqual(phone.width + 0.05);
+      expect(drawn * (g.height / g.width)).toBeLessThanOrEqual(phone.height + 0.05);
+    }
+  });
+
+  it('follows the shorter side of the screen when that limits the biggest belt', () => {
+    const wide = { width: 800, height: 400 };
+    const scale = unitPx(wide);
+    expect(BIGGEST_BOARD.width * scale).toBeLessThanOrEqual(wide.width + 1e-6);
+    expect(BIGGEST_BOARD.height * scale).toBeLessThanOrEqual(wide.height + 1e-6);
+    const oval = geometry(trackFor('oval', 4));
+    const sides = geometry(trackFor('sides', MOST_BOXES));
+    expect(fittedWidthPx(oval, wide) / oval.width).toBeCloseTo(scale, 3);
+    expect(fittedWidthPx(sides, wide) / sides.width).toBeCloseTo(scale, 3);
+  });
+
+  it('still fits one extra spare box, which does not grow the long side', () => {
+    for (const shape of SHAPES) {
+      const g = geometry(trackFor(shape, MOST_BOXES + 1));
+      expect(g.width).toBeLessThanOrEqual(BIGGEST_BOARD.width + 1e-6);
+      expect(g.height).toBeLessThanOrEqual(BIGGEST_BOARD.height + 1e-6);
+    }
+  });
+
+  it('covers every belt the recipes deal, spare included', () => {
+    for (let n = 1; n <= 200; n++) {
+      const r = recipeFor(n);
+      expect(r.kinds + r.spare).toBeLessThanOrEqual(MOST_BOXES);
+    }
+  });
+
+  it('spreads columns and rows out across a bigger table without overlaps or changing box size', () => {
+    const tallPhone = { width: 390 - 16, height: 844 - 130 };
+    const table = tableSize(tallPhone);
+    expect(table.width).toBeGreaterThanOrEqual(BIGGEST_BOARD.width - 1e-6);
+    expect(table.height).toBeGreaterThanOrEqual(BIGGEST_BOARD.height - 1e-6);
+
+    for (const shape of SHAPES) {
+      for (let boxes = 4; boxes <= MOST_BOXES; boxes++) {
+        const t = trackFor(shape, boxes);
+        const base = geometry(t);
+        const spread = spreadFor(t, table);
+        const g = geometry(t, spread);
+        expect(g.width).toBeLessThanOrEqual(table.width + 1e-6);
+        expect(g.height).toBeLessThanOrEqual(table.height + 1e-6);
+        // Fewer columns spread wider on horizontal shapes; sides spreads taller.
+        if (boxes <= 6 && shape !== 'sides') expect(g.width).toBeGreaterThan(base.width);
+        if (boxes <= 6 && shape === 'sides') expect(g.height).toBeGreaterThan(base.height);
+        // Boxes keep the exact same size, and nothing overlaps.
+        for (let i = 0; i < boxes; i++) {
+          const b = g.box(i);
+          const bb = base.box(i);
+          expect(b.w).toBeCloseTo(bb.w, 5);
+          expect(b.h).toBeCloseTo(bb.h, 5);
+          expect(b.x).toBeGreaterThan(0);
+          expect(b.y).toBeGreaterThan(0);
+          expect(b.x + b.w).toBeLessThan(g.width);
+          expect(b.y + b.h).toBeLessThan(g.height);
+          for (let j = i + 1; j < boxes; j++) {
+            expect(apart(b, g.box(j)), `${shape} ${boxes} spread: boxes ${i} and ${j}`).toBeGreaterThan(4);
+            expect(apart(g.hit(i), g.hit(j)), `${shape} ${boxes} spread: taps ${i} and ${j}`).toBeGreaterThan(0);
+          }
+        }
+        // along() still hits every cell center and wraps smoothly.
+        for (let c = 0; c < t.length; c++) {
+          const a = g.along(c);
+          const cell = g.cell(c);
+          expect(Math.hypot(a.x - cell.x, a.y - cell.y)).toBeLessThan(0.01);
         }
       }
     }

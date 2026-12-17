@@ -7,7 +7,7 @@
  * Boxes are drawn in their own frame, as if they sat above the belt with the open end
  * down; `turn` is how far to rotate that to face the belt.
  */
-import { BOX_SIZE, type Dir, type Track } from '../../../shared/maki';
+import { BOX_SIZE, KINDS, SHAPES, trackFor, type Dir, type Track } from '../../../shared/maki';
 
 /** A belt cell's length, in SVG units. */
 export const P = 36;
@@ -23,6 +23,10 @@ export const RAIL_W = BELT_W + 9;
 const MARGIN = 14;
 /** A quarter turn is one cell long. */
 const R = (2 * P) / Math.PI;
+/** Widest cell pitch along a leg with boxes, so fewer columns spread out without drifting too far apart. */
+export const MAX_BOX_PITCH = 76;
+/** Widest cell pitch along an end leg without boxes, so tall loops open up gently without looking hollow. */
+export const MAX_END_PITCH = 56;
 
 export interface Point {
   x: number;
@@ -33,6 +37,11 @@ export interface Rect {
   y: number;
   w: number;
   h: number;
+}
+/** Cell length along horizontal (`px`) and vertical (`py`) straight legs, in board units. */
+export interface Spread {
+  px?: number;
+  py?: number;
 }
 
 const UNIT: Record<Dir, Point> = { 0: { x: 1, y: 0 }, 1: { x: 0, y: 1 }, 2: { x: -1, y: 0 }, 3: { x: 0, y: -1 } };
@@ -82,24 +91,27 @@ function round(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-export function geometry(track: Track): Geometry {
+export function geometry(track: Track, spread?: Spread): Geometry {
+  const px = Math.max(P, spread?.px ?? P);
+  const py = Math.max(P, spread?.py ?? P);
   // Walk the belt from (0, 0), noting every cell's middle and the path.
   const cells: Point[] = [];
   const corners: Point[] = [];
   const runs: { from: Point; end: Point; next: Point }[] = [];
-  const legs: { from: Point; u: Point; v: Point; cells: number; end: Point }[] = [];
+  const legs: { from: Point; u: Point; v: Point; cells: number; step: number; end: Point }[] = [];
   let at: Point = { x: 0, y: 0 };
   for (const leg of track.legs) {
     const u = UNIT[leg.heading];
     const v = UNIT[((leg.heading + 1) % 4) as Dir];
-    for (let i = 0; i < leg.cells; i++) cells.push({ x: at.x + u.x * (i + 0.5) * P, y: at.y + u.y * (i + 0.5) * P });
-    const end = { x: at.x + u.x * leg.cells * P, y: at.y + u.y * leg.cells * P };
+    const step = leg.heading % 2 === 0 ? px : py;
+    for (let i = 0; i < leg.cells; i++) cells.push({ x: at.x + u.x * (i + 0.5) * step, y: at.y + u.y * (i + 0.5) * step });
+    const end = { x: at.x + u.x * leg.cells * step, y: at.y + u.y * leg.cells * step };
     const k = Math.SQRT1_2;
     // The turn's one cell, halfway round it.
     cells.push({ x: end.x + R * (u.x * k + v.x * (1 - k)), y: end.y + R * (u.y * k + v.y * (1 - k)) });
     const next = { x: end.x + R * (u.x + v.x), y: end.y + R * (u.y + v.y) };
     runs.push({ from: at, end, next });
-    legs.push({ from: at, u, v, cells: leg.cells, end });
+    legs.push({ from: at, u, v, cells: leg.cells, step, end });
     corners.push(at, end);
     at = next;
   }
@@ -126,11 +138,11 @@ export function geometry(track: Track): Geometry {
   const belt =
     runs.map((r, i) => `${i ? 'L' : 'M'}${xy(r.from)}L${xy(r.end)}A${round(R)} ${round(R)} 0 0 1 ${xy(r.next)}`).join('') + 'Z';
 
-  // Every cell, the turns' included, is one P long along the middle of the belt.
+  // Every cell on a straight is `step` long; every turn cell is `P` long along the arc.
   const along = (c: number): Point => {
     let d = (((c + 0.5) % track.length) + track.length) % track.length;
     for (const l of legs) {
-      if (d < l.cells) return move({ x: l.from.x + l.u.x * d * P, y: l.from.y + l.u.y * d * P });
+      if (d < l.cells) return move({ x: l.from.x + l.u.x * d * l.step, y: l.from.y + l.u.y * d * l.step });
       d -= l.cells;
       if (d < 1) {
         const a = (d * Math.PI) / 2;
@@ -164,4 +176,111 @@ export function geometry(track: Track): Geometry {
       return move({ x: f.at.x + p.x, y: f.at.y + p.y });
     },
   };
+}
+
+/** How wide and tall a belt is, in board units. */
+export interface BoardSize {
+  width: number;
+  height: number;
+}
+
+/**
+ * The most boxes a level deals: one per kind of sushi, plus the spare. One more spare
+ * (the rare level made roomier) still fits, because the long side only grows every two boxes.
+ */
+export const MOST_BOXES = KINDS + 1;
+
+function measureBiggest(): BoardSize {
+  let width = 0;
+  let height = 0;
+  for (const shape of SHAPES) {
+    for (let boxes = 2; boxes <= MOST_BOXES; boxes++) {
+      const g = geometry(trackFor(shape, boxes));
+      if (g.width > width) width = g.width;
+      if (g.height > height) height = g.height;
+    }
+  }
+  return { width, height };
+}
+
+/**
+ * The widest and the tallest belt the game lays out. Every level is drawn at the one
+ * scale that fits this, so a box, a piece and the belt stay the same size on every shape.
+ */
+export const BIGGEST_BOARD: BoardSize = measureBiggest();
+
+/** Screen pixels for one board unit, so the biggest belt fits a column this wide and tall. */
+export function unitPx(room: BoardSize, biggest: BoardSize = BIGGEST_BOARD): number {
+  return Math.min(room.width / biggest.width, room.height / biggest.height);
+}
+
+/** How big the wooden table is in board units when it fills `room` at the shared scale. */
+export function tableSize(room: BoardSize, biggest: BoardSize = BIGGEST_BOARD): BoardSize {
+  const s = unitPx(room, biggest);
+  if (!Number.isFinite(s) || s <= 0) return biggest;
+  return { width: room.width / s, height: room.height / s };
+}
+
+/**
+ * Spread a track's columns (or rows) out across a bigger table without changing the size
+ * of any box, sushi piece, or the belt itself.
+ */
+export function spreadFor(track: Track, table: BoardSize): { px: number; py: number } {
+  const base = geometry(track);
+  let hCells = 0;
+  let vCells = 0;
+  let hBoxes = false;
+  let vBoxes = false;
+  for (const leg of track.legs) {
+    const hasStop = track.stops.some((s) => s >= leg.start && s < leg.start + leg.cells);
+    if (leg.heading % 2 === 0) {
+      if (leg.cells > hCells) hCells = leg.cells;
+      if (hasStop) hBoxes = true;
+    } else {
+      if (leg.cells > vCells) vCells = leg.cells;
+      if (hasStop) vBoxes = true;
+    }
+  }
+  const px =
+    hCells > 0 && table.width > base.width
+      ? Math.min(hBoxes ? MAX_BOX_PITCH : MAX_END_PITCH, P + (table.width - base.width) / hCells)
+      : P;
+  const py =
+    vCells > 0 && table.height > base.height
+      ? Math.min(vBoxes ? MAX_BOX_PITCH : MAX_END_PITCH, P + (table.height - base.height) / vCells)
+      : P;
+  return { px, py };
+}
+
+/**
+ * Shares of the board's container, rounded the same way the page draws them. `across` is
+ * a percent of the container's width; `down` times the container's height is the width
+ * the container's height allows.
+ */
+function fitShares(board: BoardSize, biggest: BoardSize): { across: number; down: number } {
+  return {
+    across: Number(((board.width / biggest.width) * 100).toFixed(4)),
+    down: Number((board.width / biggest.height).toFixed(4)),
+  };
+}
+
+/**
+ * How the page sizes this board inside its container (`container-type: size` on the
+ * column the board sits in). The width is the smaller of its share of that container
+ * (`cqw`) and what the container's height allows (`cqh`). That is `unitPx` for every
+ * shape, so a box, a piece and the belt stay the same size on every level. The board
+ * keeps its own shape, and the page centers it.
+ */
+export function fitStyle(board: BoardSize, biggest: BoardSize = BIGGEST_BOARD): { width: string; aspectRatio: string } {
+  const { across, down } = fitShares(board, biggest);
+  return {
+    width: `min(${across.toFixed(4)}cqw, ${(down * 100).toFixed(4)}cqh)`,
+    aspectRatio: `${board.width} / ${board.height}`,
+  };
+}
+
+/** The width `fitStyle` draws once the container's width and height are known, in screen pixels. */
+export function fittedWidthPx(board: BoardSize, room: BoardSize, biggest: BoardSize = BIGGEST_BOARD): number {
+  const { across, down } = fitShares(board, biggest);
+  return Math.min((across / 100) * room.width, down * room.height);
 }
