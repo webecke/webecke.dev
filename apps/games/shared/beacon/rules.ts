@@ -7,9 +7,11 @@
  * A run is either Endless (waves until the light goes out) or a campaign level
  * (campaign.ts: a set number of waves; clear the last one to win).
  *
+ * Everything fights on its own: the light shoots, abilities go off when they'd help, and
+ * augments (sentries, thorns, orbs, kites, a seawall, mines, a mortar, a spire) attack.
+ *
  * No React and no page: the run is a plain object that `step` moves on in fixed ticks
- * (`DT`), from a seed, so the same seed, upgrades, gear and button presses always play
- * the same. The world is a square 1000 units across with the beacon at (0, 0).
+ * (`DT`), from a seed, so the same seed, upgrades and gear always play the same. The world is a square 1000 units across with the beacon at (0, 0).
  */
 import { levelAt, starsFor, type Level } from './campaign';
 import {
@@ -18,33 +20,61 @@ import {
   BURN_STACKS,
   CHAIN_FALLOFF,
   CHAIN_REACH,
-  CINDER_REACH,
   FROST_SECS,
+  HALO_DPS,
+  HALO_ORB,
+  HALO_R,
+  HALO_SPIN,
+  KITE_DMG,
+  KITE_R,
+  KITE_RATE,
+  KITE_REACH,
+  KITE_SPIN,
+  MINE_BLAST,
+  MINE_DMG,
+  MINE_EVERY,
+  MINE_RING,
+  MINE_TOUCH,
+  MORTAR_BLAST,
+  MORTAR_DMG,
+  MORTAR_FLIGHT,
+  MORTAR_REACH,
+  SENTRY_DMG,
+  SENTRY_R,
+  SENTRY_RATE,
+  SENTRY_REACH,
+  SPIRE_DMG,
+  SPIRE_REACH,
+  THORN_DPS,
+  THORN_R,
+  WALL_DPS,
+  WALL_R,
   abilityPowerAt,
   abilityWaitAt,
+  augmentPowerAt,
   chainJumpsAt,
-  cinderAt,
-  eagleCritAt,
-  eagleReachAt,
   emberBurnAt,
   flareRadiusAt,
   freshGear,
   freshLoadout,
   frostSlowAt,
-  hunterAt,
+  haloCountAt,
   kindleHealAt,
+  kiteCountAt,
   lensAt,
-  lodestoneAt,
-  mirrorAt,
-  miserAt,
-  netAt,
-  secondWindAt,
+  mineCountAt,
+  mortarEveryAt,
+  sentryCountAt,
+  spireEveryAt,
+  spireJumpsAt,
   stormStrikesAt,
   surgeSecsAt,
   tideSecsAt,
+  wallHpAt,
+  wallRebuildAt,
   wardSecsAt,
   type AbilityId,
-  type CharmId,
+  type AugmentId,
   type GearLevels,
   type LensId,
   type Loadout,
@@ -169,30 +199,31 @@ export interface Stats {
   frostSlow: number;
   emberBurn: number;
   abilities: AbilityStats[];
-  charms: Record<CharmId, number>;
+  /** Each augment's level in the loadout (0: not taken). */
+  augments: Record<AugmentId, number>;
 }
 
-const noCharms = (): Record<CharmId, number> => ({ net: 0, eagle: 0, lodestone: 0, hunter: 0, mirror: 0, cinder: 0, miser: 0, secondwind: 0 });
+const noAugments = (): Record<AugmentId, number> => ({ sentry: 0, thorns: 0, halo: 0, kite: 0, seawall: 0, mines: 0, mortar: 0, spire: 0 });
 
 /** The beacon's numbers from your upgrades, and the gear in your loadout. */
 export function statsFor(levels: Levels, gear: GearLevels = freshGear(), loadout: Loadout = freshLoadout()): Stats {
-  const charms = noCharms();
-  for (const c of loadout.charms) charms[c] = Math.max(0, gear[c] ?? 0);
+  const augments = noAugments();
+  for (const a of loadout.augments) augments[a] = Math.max(0, gear[a] ?? 0);
   const lensLevel = Math.max(1, gear[loadout.lens] ?? 1);
   const lens = lensAt(loadout.lens, lensLevel);
   const baseDamage = damageAt(levels.power);
-  const maxHp = maxHpAt(levels.walls) * (charms.miser ? 0.8 : 1);
+  const maxHp = maxHpAt(levels.walls);
   return {
     baseDamage,
     damage: baseDamage * lens.dmg,
     fireRate: fireRateAt(levels.speed) * lens.rate,
-    range: 170 + 8 * levels.reach + eagleReachAt(charms.eagle),
+    range: 170 + 8 * levels.reach,
     bolts: 1 + levels.split,
-    crit: 0.04 * levels.crit + eagleCritAt(charms.eagle),
+    crit: 0.04 * levels.crit,
     maxHp,
     regen: maxHp * 0.001 * levels.mend,
     armor: armorAt(levels.shell),
-    bounty: (1 + 0.1 * levels.bounty) * miserAt(charms.miser),
+    bounty: 1 + 0.1 * levels.bounty,
     tribute: levels.tribute / 2,
     luck: 0.03 * levels.luck,
     lens: loadout.lens,
@@ -204,7 +235,7 @@ export function statsFor(levels: Levels, gear: GearLevels = freshGear(), loadout
       const level = Math.max(1, gear[id] ?? 1);
       return { id, level, every: ABILITY_EVERY[id] * abilityWaitAt(level, levels.flare), power: abilityPowerAt(level, levels.flare) };
     }),
-    charms,
+    augments,
   };
 }
 
@@ -246,10 +277,6 @@ export const KIND_INFO: Record<Kind, KindInfo> = {
 
 /** Kinds that come by themselves in a wave's mix. */
 export const MIX_KINDS: Kind[] = ['wisp', 'dart', 'brute', 'spitter', 'swarm', 'husk', 'warden', 'splitter'];
-/** Hunter's Mark is for these. */
-export const BIG_KINDS: Kind[] = ['brute', 'husk', 'warden', 'splitter', 'boss', 'maw'];
-/** Fine Net is for these. */
-export const SMALL_KINDS: Kind[] = ['dart', 'swarm', 'shard'];
 
 /** Spitters stop this far out and spit from there. */
 export const SPIT_RANGE = 210;
@@ -257,7 +284,7 @@ export const SPIT_RANGE = 210;
 export const WARD_STOP = 185;
 /** Shades this close to a warden take half damage. */
 export const WARD_REACH = 120;
-/** A husk takes this share of the damage from bolts, chains, Flare and bursts. */
+/** A husk takes this share of the damage from bolts, chains, Flare, thorns and orbs. */
 export const HUSK_ARMOR = 0.35;
 
 /** How much tougher a wave's shades are than the first wave's. */
@@ -334,7 +361,7 @@ export interface Shade {
   spill?: number;
 }
 
-export type ShotKind = 'bolt' | 'ember' | 'frost';
+export type ShotKind = 'bolt' | 'ember' | 'frost' | 'sentry' | 'kite';
 
 export interface Bolt {
   x: number;
@@ -354,12 +381,22 @@ export interface Spit {
   vx: number;
   vy: number;
   dmg: number;
-  /** The spitter's id, for Mirror Glass. */
-  from: number;
+}
+
+/** A mortar shell in the air, landing where it was aimed. */
+export interface Shell {
+  x: number;
+  y: number;
+  /** Seconds until it lands. */
+  left: number;
+  dmg: number;
 }
 
 /** Where damage came from: husks shrug off some, wardens shield from most. */
-type Source = 'bolt' | 'chain' | 'lance' | 'burn' | 'flare' | 'storm' | 'cinder' | 'mirror';
+type Source = 'bolt' | 'chain' | 'lance' | 'burn' | 'flare' | 'storm' | 'thorns' | 'halo' | 'wall' | 'mine' | 'mortar';
+
+/** Sources that go through a husk's armor. */
+const PIERCE: Source[] = ['lance', 'burn', 'storm', 'mine', 'mortar'];
 
 export type BeaconEvent =
   | { type: 'shot'; angle: number }
@@ -375,9 +412,9 @@ export type BeaconEvent =
   | { type: 'flare'; radius: number; hits: number }
   | { type: 'storm'; pts: number[] }
   | { type: 'heal'; amount: number }
-  | { type: 'reflect'; x: number; y: number; tx: number; ty: number }
   | { type: 'burst'; x: number; y: number; r: number }
-  | { type: 'relight' }
+  | { type: 'lob'; x: number; y: number }
+  | { type: 'wall'; up: boolean }
   | { type: 'won'; stars: number }
   | { type: 'over' };
 
@@ -414,8 +451,19 @@ export interface Run {
   frozen: number;
   ward: number;
   surge: number;
-  /** Second Wind, still to come. */
-  secondWind: boolean;
+  /** Each sentry's and kite's seconds to its next shot. */
+  sentryCool: number[];
+  kiteCool: number[];
+  /** The seawall's health (0: broken), and seconds until it's built again. */
+  wall: number;
+  wallMax: number;
+  wallBack: number;
+  /** Which mine spots have a mine, and seconds to lay the next. */
+  mines: boolean[];
+  mineCool: number;
+  shells: Shell[];
+  mortarCool: number;
+  spireCool: number;
   /** Sparks earned this run, fractions and all. */
   sparks: number;
   kills: number;
@@ -471,7 +519,16 @@ export function newRun(levels: Levels, seed: number, opts: RunOptions = {}): Run
     frozen: 0,
     ward: 0,
     surge: 0,
-    secondWind: stats.charms.secondwind > 0,
+    sentryCool: stats.augments.sentry ? Array.from({ length: sentryCountAt(stats.augments.sentry) }, (_, i) => 0.3 + i * 0.2) : [],
+    kiteCool: stats.augments.kite ? Array.from({ length: kiteCountAt(stats.augments.kite) }, () => 0.5) : [],
+    wall: stats.augments.seawall ? stats.maxHp * wallHpAt(stats.augments.seawall) : 0,
+    wallMax: stats.augments.seawall ? stats.maxHp * wallHpAt(stats.augments.seawall) : 0,
+    wallBack: 0,
+    mines: stats.augments.mines ? Array.from({ length: mineCountAt(stats.augments.mines) }, () => true) : [],
+    mineCool: MINE_EVERY,
+    shells: [],
+    mortarCool: 1.5,
+    spireCool: 1.5,
     sparks: 0,
     kills: 0,
     over: false,
@@ -526,7 +583,7 @@ function spawn(run: Run, kind: Kind, at?: { x: number; y: number }) {
 /* Abilities                                                                           */
 /* ---------------------------------------------------------------------------------- */
 
-/** Whether the ability in a slot can be used now. */
+/** Whether the ability in a slot is charged. */
 export const abilityReady = (run: Run, slot: number) => !run.over && !!run.abilities[slot] && run.abilities[slot]!.cool <= 0;
 
 /** How charged the ability in a slot is, 0 to 1. */
@@ -538,7 +595,7 @@ export function abilityCharge(run: Run, slot: number): number {
 /** The slot an ability is in, or -1. */
 export const slotOf = (run: Run, id: AbilityId) => run.abilities.findIndex((a) => a.id === id);
 
-/** Uses the ability in a slot, if it's ready. */
+/** Sets off the ability in a slot, if it's charged (the run does this itself when it would help). */
 export function useAbility(run: Run, slot: number): boolean {
   if (!abilityReady(run, slot)) return false;
   const a = run.abilities[slot]!;
@@ -569,7 +626,7 @@ export function useAbility(run: Run, slot: number): boolean {
   return true;
 }
 
-/** A blast of light round the rock (Flare, and Second Wind's). */
+/** A blast of light round the rock (Flare). */
 function blast(run: Run, radius: number, dmg: number) {
   let hits = 0;
   for (const s of run.shades) {
@@ -580,6 +637,27 @@ function blast(run: Run, radius: number, dmg: number) {
   }
   run.spits.length = 0;
   run.events.push({ type: 'flare', radius, hits });
+}
+
+/** Whether an ability would help now: the run sets one off when it's charged and this says so. */
+export function wouldHelp(run: Run, id: AbilityId): boolean {
+  const st = run.stats;
+  const near = (r: number) => run.shades.filter((s) => Math.hypot(s.x, s.y) < r).length;
+  const hp = run.hp / st.maxHp;
+  switch (id) {
+    case 'flare':
+      return near(flareRadiusAt(run.abilities[slotOf(run, 'flare')]!.level) * 0.7) > 0;
+    case 'storm':
+      return run.shades.some((s) => s.kind === 'boss' || s.kind === 'maw' || s.kind === 'warden' || s.kind === 'husk' || s.kind === 'spitter') || run.shades.length >= 6;
+    case 'tide':
+      return near(140) >= 4 || (hp < 0.6 && near(120) > 0);
+    case 'ward':
+      return hp < 0.6 && (near(100) > 0 || run.spits.length > 0);
+    case 'surge':
+      return near(st.range) >= 4;
+    case 'kindle':
+      return hp < 0.55;
+  }
 }
 
 /** Sets off Flare, if it's in the loadout and ready. */
@@ -598,13 +676,10 @@ function shielded(run: Run, s: Shade): boolean {
   return false;
 }
 
-/** How much a hit really does to a shade, after charms, armor and shields. */
+/** How much a hit really does to a shade, after armor and shields. */
 export function damageTo(run: Run, s: Shade, base: number, src: Source): number {
-  const c = run.stats.charms;
   let dmg = base;
-  if (BIG_KINDS.includes(s.kind)) dmg *= 1 + hunterAt(c.hunter);
-  if (SMALL_KINDS.includes(s.kind)) dmg *= 1 + netAt(c.net);
-  if (s.kind === 'husk' && src !== 'lance' && src !== 'burn' && src !== 'storm') dmg *= HUSK_ARMOR;
+  if (s.kind === 'husk' && !PIERCE.includes(src)) dmg *= HUSK_ARMOR;
   if (src !== 'storm' && shielded(run, s)) dmg *= 0.5;
   return dmg;
 }
@@ -621,7 +696,6 @@ function removeDead(run: Run) {
   for (let guard = 0; guard < 4 && run.shades.some((s) => s.hp <= 0); guard++) {
     const dead = run.shades.filter((s) => s.hp <= 0);
     run.shades = run.shades.filter((s) => s.hp > 0);
-    const cinder = cinderAt(run.stats.charms.cinder);
     for (const s of dead) {
       const lucky = run.rng() < run.stats.luck;
       const sparks = s.sparks * run.stats.bounty * (lucky ? 2 : 1);
@@ -629,10 +703,6 @@ function removeDead(run: Run) {
       run.kills++;
       run.events.push({ type: 'kill', x: s.x, y: s.y, kind: s.kind, sparks, lucky });
       if (s.kind === 'splitter') for (let i = 0; i < 4; i++) spawn(run, 'shard', s);
-      if (cinder > 0) {
-        run.events.push({ type: 'burst', x: s.x, y: s.y, r: CINDER_REACH });
-        for (const o of run.shades) if (Math.hypot(o.x - s.x, o.y - s.y) <= CINDER_REACH + o.r) hit(run, o, run.stats.baseDamage * cinder, 'cinder', false, true);
-      }
     }
   }
 }
@@ -645,6 +715,34 @@ function targets(run: Run, n: number): Shade[] {
   return inReach.slice(0, n);
 }
 
+/** Lightning from (x, y) to a shade, leaping on to the nearest ones it hasn't hit. */
+function chain(run: Run, x: number, y: number, first: Shade, dmg: number, jumps: number, crit: boolean) {
+  const pts = [x, y];
+  const done = new Set<number>();
+  let cur = first;
+  let d = dmg;
+  for (let j = 0; ; j++) {
+    hit(run, cur, d, 'chain', crit && j === 0);
+    done.add(cur.id);
+    pts.push(cur.x, cur.y);
+    if (j >= jumps) break;
+    let next: Shade | null = null;
+    let best = CHAIN_REACH;
+    for (const o of run.shades) {
+      if (done.has(o.id) || o.hp <= 0) continue;
+      const dd = Math.hypot(o.x - cur.x, o.y - cur.y) - o.r;
+      if (dd <= best) {
+        best = dd;
+        next = o;
+      }
+    }
+    if (!next) break;
+    cur = next;
+    d *= CHAIN_FALLOFF;
+  }
+  run.events.push({ type: 'arc', pts });
+}
+
 /** Shoots at one shade with the run's lens. */
 function shoot(run: Run, s: Shade) {
   const st = run.stats;
@@ -652,32 +750,8 @@ function shoot(run: Run, s: Shade) {
   const crit = run.rng() < st.crit;
   const dmg = st.damage * (crit ? 3 : 1);
   run.events.push({ type: 'shot', angle: a });
-  if (st.lens === 'chain') {
-    const pts = [Math.cos(a) * 26, Math.sin(a) * 26];
-    const done = new Set<number>();
-    let cur = s;
-    let d = dmg;
-    for (let j = 0; ; j++) {
-      hit(run, cur, d, 'chain', crit && j === 0);
-      done.add(cur.id);
-      pts.push(cur.x, cur.y);
-      if (j >= st.chainJumps) break;
-      let next: Shade | null = null;
-      let best = CHAIN_REACH;
-      for (const o of run.shades) {
-        if (done.has(o.id) || o.hp <= 0) continue;
-        const dd = Math.hypot(o.x - cur.x, o.y - cur.y) - o.r;
-        if (dd <= best) {
-          best = dd;
-          next = o;
-        }
-      }
-      if (!next) break;
-      cur = next;
-      d *= CHAIN_FALLOFF;
-    }
-    run.events.push({ type: 'arc', pts });
-  } else if (st.lens === 'lance') {
+  if (st.lens === 'chain') chain(run, Math.cos(a) * 26, Math.sin(a) * 26, s, dmg, st.chainJumps, crit);
+  else if (st.lens === 'lance') {
     const len = st.range + 40;
     const ux = Math.cos(a);
     const uy = Math.sin(a);
@@ -689,6 +763,176 @@ function shoot(run: Run, s: Shade) {
     run.events.push({ type: 'beam', angle: a, len });
   } else {
     run.bolts.push({ x: Math.cos(a) * 26, y: Math.sin(a) * 26, vx: Math.cos(a) * BOLT_SPEED, vy: Math.sin(a) * BOLT_SPEED, dmg, crit, target: s.id, life: 0, kind: st.lens === 'ember' ? 'ember' : st.lens === 'frost' ? 'frost' : 'bolt' });
+  }
+}
+
+
+/* ---------------------------------------------------------------------------------- */
+/* Augments                                                                            */
+/* ---------------------------------------------------------------------------------- */
+
+export interface Spot {
+  x: number;
+  y: number;
+}
+
+const ring = (n: number, r: number, start: number): Spot[] => Array.from({ length: n }, (_, i) => ({ x: Math.cos(start + (2 * Math.PI * i) / n) * r, y: Math.sin(start + (2 * Math.PI * i) / n) * r }));
+
+/** Where the sentries stand: evenly round the rock. */
+export const sentrySpots = (run: Run): Spot[] => ring(run.sentryCool.length, SENTRY_R, -Math.PI / 2 + Math.PI / Math.max(1, run.sentryCool.length));
+/** Where the Halo's orbs are now. */
+export const haloSpots = (run: Run): Spot[] => (run.stats.augments.halo ? ring(haloCountAt(run.stats.augments.halo), HALO_R, run.t * HALO_SPIN) : []);
+/** Where the kites are now. */
+export const kiteSpots = (run: Run): Spot[] => ring(run.kiteCool.length, KITE_R, -run.t * KITE_SPIN);
+/** Where the mines float (each spot may or may not have one: `run.mines`). */
+export const mineSpots = (run: Run): Spot[] => ring(run.mines.length, MINE_RING, 0.3);
+
+/** A shot from a sentry or kite at the nearest shade within its reach; false if there was none. */
+function fireFrom(run: Run, from: Spot, reach: number, dmg: number, kind: ShotKind): boolean {
+  let best: Shade | null = null;
+  let bestD = reach;
+  for (const s of run.shades) {
+    const d = Math.hypot(s.x - from.x, s.y - from.y) - s.r;
+    if (s.hp > 0 && d <= bestD) {
+      bestD = d;
+      best = s;
+    }
+  }
+  if (!best) return false;
+  const a = Math.atan2(best.y - from.y, best.x - from.x);
+  run.bolts.push({ x: from.x, y: from.y, vx: Math.cos(a) * BOLT_SPEED, vy: Math.sin(a) * BOLT_SPEED, dmg, crit: false, target: best.id, life: 0, kind });
+  return true;
+}
+
+/** A blast at a point that hurts every shade in it. */
+function blastAt(run: Run, x: number, y: number, r: number, dmg: number, src: Source) {
+  for (const o of run.shades) if (o.hp > 0 && Math.hypot(o.x - x, o.y - y) <= r + o.r) hit(run, o, dmg, src, false);
+  run.events.push({ type: 'burst', x, y, r });
+}
+
+/** Every augment in the loadout takes its turn. */
+function augmentsAct(run: Run) {
+  const st = run.stats;
+  const aug = st.augments;
+  const d = st.baseDamage;
+
+  if (aug.sentry) {
+    const spots = sentrySpots(run);
+    const dmg = SENTRY_DMG * d * augmentPowerAt(aug.sentry);
+    run.sentryCool.forEach((c, i) => {
+      run.sentryCool[i] = c - DT;
+      if (run.sentryCool[i]! <= 0) run.sentryCool[i] = fireFrom(run, spots[i]!, SENTRY_REACH, dmg, 'sentry') ? 1 / SENTRY_RATE : 0;
+    });
+  }
+
+  if (aug.kite) {
+    const spots = kiteSpots(run);
+    const dmg = KITE_DMG * d * augmentPowerAt(aug.kite);
+    run.kiteCool.forEach((c, i) => {
+      run.kiteCool[i] = c - DT;
+      if (run.kiteCool[i]! <= 0) run.kiteCool[i] = fireFrom(run, spots[i]!, KITE_REACH, dmg, 'kite') ? 1 / KITE_RATE : 0;
+    });
+  }
+
+  if (aug.thorns) {
+    const dps = THORN_DPS * d * augmentPowerAt(aug.thorns);
+    for (const s of run.shades) if (Math.hypot(s.x, s.y) - s.r <= THORN_R) hit(run, s, dps * DT, 'thorns', false, true);
+  }
+
+  if (aug.halo) {
+    const orbs = haloSpots(run);
+    const dps = HALO_DPS * d * augmentPowerAt(aug.halo);
+    for (const s of run.shades) {
+      let n = 0;
+      for (const o of orbs) if (Math.hypot(s.x - o.x, s.y - o.y) <= HALO_ORB + s.r) n++;
+      if (n) {
+        hit(run, s, n * dps * DT, 'halo', false, true);
+        s.hitAgo = 0;
+      }
+    }
+  }
+
+  if (aug.mines) {
+    const spots = mineSpots(run);
+    const dmg = MINE_DMG * d * augmentPowerAt(aug.mines);
+    run.mines.forEach((armed, i) => {
+      if (!armed) return;
+      const m = spots[i]!;
+      if (run.shades.some((s) => s.hp > 0 && Math.hypot(s.x - m.x, s.y - m.y) <= MINE_TOUCH + s.r)) {
+        run.mines[i] = false;
+        blastAt(run, m.x, m.y, MINE_BLAST, dmg, 'mine');
+      }
+    });
+    const empty = run.mines.indexOf(false);
+    if (empty >= 0) {
+      run.mineCool -= DT;
+      if (run.mineCool <= 0) {
+        run.mines[empty] = true;
+        run.mineCool = MINE_EVERY;
+      }
+    } else run.mineCool = MINE_EVERY;
+  }
+
+  if (aug.mortar) {
+    run.mortarCool -= DT;
+    if (run.mortarCool <= 0) {
+      let best: Shade | null = null;
+      let most = -1;
+      for (const s of run.shades) {
+        if (s.hp <= 0 || Math.hypot(s.x, s.y) > MORTAR_REACH) continue;
+        let n = 0;
+        for (const o of run.shades) if (Math.hypot(o.x - s.x, o.y - s.y) <= MORTAR_BLAST) n++;
+        if (n > most) {
+          most = n;
+          best = s;
+        }
+      }
+      if (best) {
+        run.shells.push({ x: best.x, y: best.y, left: MORTAR_FLIGHT, dmg: MORTAR_DMG * d * augmentPowerAt(aug.mortar) });
+        run.events.push({ type: 'lob', x: best.x, y: best.y });
+        run.mortarCool = mortarEveryAt(aug.mortar);
+      } else run.mortarCool = 0;
+    }
+  }
+  if (run.shells.length) {
+    const flying: Shell[] = [];
+    for (const sh of run.shells) {
+      sh.left -= DT;
+      if (sh.left <= 0) blastAt(run, sh.x, sh.y, MORTAR_BLAST, sh.dmg, 'mortar');
+      else flying.push(sh);
+    }
+    run.shells = flying;
+  }
+
+  if (aug.spire) {
+    run.spireCool -= DT;
+    if (run.spireCool <= 0) {
+      let far: Shade | null = null;
+      let farD = -1;
+      for (const s of run.shades) {
+        const dd = Math.hypot(s.x, s.y) - s.r;
+        if (s.hp > 0 && dd <= SPIRE_REACH && dd > farD) {
+          farD = dd;
+          far = s;
+        }
+      }
+      if (far) {
+        chain(run, 0, -22, far, SPIRE_DMG * d * augmentPowerAt(aug.spire), spireJumpsAt(aug.spire), false);
+        run.spireCool = spireEveryAt(aug.spire);
+      } else run.spireCool = 0;
+    }
+  }
+
+  if (run.wall > 0) {
+    // The wall's spikes cut the shades held against it.
+    const dps = WALL_DPS * d * augmentPowerAt(aug.seawall);
+    for (const s of run.shades) if (s.hp > 0 && Math.abs(Math.hypot(s.x, s.y) - (WALL_R + s.r)) < 3) hit(run, s, dps * DT, 'wall', false, true);
+  } else if (run.wallMax > 0) {
+    run.wallBack -= DT;
+    if (run.wallBack <= 0) {
+      run.wall = run.wallMax;
+      run.events.push({ type: 'wall', up: true });
+    }
   }
 }
 
@@ -731,6 +975,7 @@ export function tick(run: Run) {
   // The beacon heals, charges its abilities and fires.
   run.hp = Math.min(st.maxHp, run.hp + st.regen * DT);
   for (const a of run.abilities) a.cool = Math.max(0, a.cool - DT);
+  for (let i = 0; i < run.abilities.length; i++) if (run.abilities[i]!.cool <= 0 && wouldHelp(run, run.abilities[i]!.id)) useAbility(run, i);
   run.frozen = Math.max(0, run.frozen - DT);
   run.ward = Math.max(0, run.ward - DT);
   run.surge = Math.max(0, run.surge - DT);
@@ -776,6 +1021,8 @@ export function tick(run: Run) {
   }
   run.bolts = flying;
 
+  augmentsAct(run);
+
   // Burns.
   for (const s of run.shades) {
     if (s.burn && s.burn > 0) {
@@ -788,16 +1035,20 @@ export function tick(run: Run) {
   removeDead(run);
 
   // Shades come in and bite; spitters and wardens stop; the Maw spills swarms. Tide freezes them all.
+  // While the seawall stands, shades outside it stop at it and bite it instead.
   let hurt = 0;
+  let wallHurt = 0;
   const frozen = run.frozen > 0;
-  const lode = lodestoneAt(st.charms.lodestone);
+  const wallUp = run.wall > 0;
   const onlyWardens = !run.queue.length && run.shades.every((s) => s.kind === 'warden');
   const spills: Shade[] = [];
   for (const s of run.shades) {
     s.hitAgo += DT;
     if (frozen) continue;
     const d = Math.hypot(s.x, s.y);
-    const stopAt = s.kind === 'spitter' ? SPIT_RANGE : s.kind === 'warden' && !onlyWardens ? WARD_STOP : TOWER_R + s.r;
+    let stopAt = s.kind === 'spitter' ? SPIT_RANGE : s.kind === 'warden' && !onlyWardens ? WARD_STOP : TOWER_R + s.r;
+    const held = wallUp && d >= WALL_R && stopAt < WALL_R + s.r;
+    if (held) stopAt = WALL_R + s.r;
     if (s.kind === 'maw') {
       s.spill = (s.spill ?? 4) - DT;
       if (s.spill <= 0) {
@@ -808,7 +1059,6 @@ export function tick(run: Run) {
     if (d > stopAt) {
       let speed = s.speed;
       if (s.slow && s.slow > 0) speed *= 1 - (s.slowBy ?? 0);
-      if (lode > 0 && d - s.r <= st.range) speed *= 1 - lode;
       const step = Math.min(speed * DT, d - stopAt);
       s.x -= (s.x / d) * step;
       s.y -= (s.y / d) * step;
@@ -817,30 +1067,32 @@ export function tick(run: Run) {
       if (s.cool <= 0) {
         if (s.kind === 'spitter') {
           s.cool = 2;
-          run.spits.push({ x: s.x, y: s.y, vx: (-s.x / d) * SPIT_SPEED, vy: (-s.y / d) * SPIT_SPEED, dmg: s.dmg, from: s.id });
+          run.spits.push({ x: s.x, y: s.y, vx: (-s.x / d) * SPIT_SPEED, vy: (-s.y / d) * SPIT_SPEED, dmg: s.dmg });
         } else {
           s.cool = 1;
-          hurt += s.dmg;
+          if (held) wallHurt += s.dmg;
+          else hurt += s.dmg;
         }
       }
     }
   }
   for (const m of spills) for (let i = 0; i < 3; i++) spawn(run, 'swarm', m);
-  const mirror = mirrorAt(st.charms.mirror);
+  if (wallHurt > 0) {
+    run.wall -= wallHurt;
+    if (run.wall <= 0) {
+      run.wall = 0;
+      run.wallBack = wallRebuildAt(st.augments.seawall);
+      run.events.push({ type: 'wall', up: false });
+    }
+  }
   const landing: Spit[] = [];
   for (const p of run.spits) {
     if (!frozen) {
       p.x += p.vx * DT;
       p.y += p.vy * DT;
     }
-    if (Math.hypot(p.x, p.y) <= TOWER_R) {
-      hurt += p.dmg * (1 - mirror);
-      const back = mirror > 0 ? run.shades.find((s) => s.id === p.from) : undefined;
-      if (back) {
-        hit(run, back, st.baseDamage * (2 + st.charms.mirror), 'mirror', false);
-        run.events.push({ type: 'reflect', x: p.x, y: p.y, tx: back.x, ty: back.y });
-      }
-    } else landing.push(p);
+    if (Math.hypot(p.x, p.y) <= TOWER_R) hurt += p.dmg;
+    else landing.push(p);
   }
   run.spits = landing;
   removeDead(run);
@@ -852,19 +1104,9 @@ export function tick(run: Run) {
       run.hp -= dmg;
       run.events.push({ type: 'hurt', dmg });
       if (run.hp <= 0) {
-        if (run.secondWind) {
-          // Second Wind: the light comes back once, with every ability charged.
-          run.secondWind = false;
-          run.hp = st.maxHp * secondWindAt(st.charms.secondwind);
-          for (const a of run.abilities) a.cool = 0;
-          run.events.push({ type: 'relight' });
-          blast(run, 220, st.baseDamage * 5);
-          removeDead(run);
-        } else {
-          run.hp = 0;
-          run.over = true;
-          run.events.push({ type: 'over' });
-        }
+        run.hp = 0;
+        run.over = true;
+        run.events.push({ type: 'over' });
       }
     }
   }
@@ -906,36 +1148,14 @@ export function fmt(n: number): string {
 }
 
 /* ---------------------------------------------------------------------------------- */
-/* A computer player, for tests and tuning                                             */
+/* Playing with no one watching, for tests and tuning                                 */
 /* ---------------------------------------------------------------------------------- */
 
-/** Whether a computer player would use an ability now. */
-function wants(run: Run, id: AbilityId): boolean {
-  const st = run.stats;
-  const near = (r: number) => run.shades.filter((s) => Math.hypot(s.x, s.y) < r).length;
-  const hp = run.hp / st.maxHp;
-  switch (id) {
-    case 'flare':
-      return near(flareRadiusAt(run.abilities[slotOf(run, 'flare')]!.level) * 0.7) > 0;
-    case 'storm':
-      return run.shades.some((s) => s.kind === 'boss' || s.kind === 'maw' || s.kind === 'warden' || s.kind === 'husk' || s.kind === 'spitter') || run.shades.length >= 6;
-    case 'tide':
-      return near(140) >= 4 || (hp < 0.6 && near(120) > 0);
-    case 'ward':
-      return hp < 0.6 && (near(100) > 0 || run.spits.length > 0);
-    case 'surge':
-      return near(st.range) >= 4;
-    case 'kindle':
-      return hp < 0.55;
-  }
-}
-
-/** Plays a whole run with no one watching, using each ability when it would help. */
+/** Plays a whole run with no one watching. */
 export function autoplay(levels: Levels, seed: number, maxSeconds = 3600, opts: RunOptions = {}): Run {
   const run = newRun(levels, seed, opts);
   while (!run.over && run.t < maxSeconds) {
     run.events.length = 0;
-    for (let i = 0; i < run.abilities.length; i++) if (abilityReady(run, i) && wants(run, run.abilities[i]!.id)) useAbility(run, i);
     tick(run);
   }
   return run;

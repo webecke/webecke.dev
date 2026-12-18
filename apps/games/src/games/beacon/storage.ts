@@ -3,7 +3,8 @@
  * upgrade, the gear you own and its levels, your loadout and slots, your campaign stars,
  * your best Endless wave, how many runs you've played, and your settings (game speed,
  * sound). Nothing goes to the server. Saves from before gear came in get the starting
- * gear.
+ * gear. Saves from when augments were charms get back every spark spent on charms, and
+ * keep the charm slots they bought as augment slots.
  *
  * Sparks are banked while a run goes on (`bank`), not only when it ends, so closing the
  * page mid-run keeps what you'd earned.
@@ -12,7 +13,9 @@ import { LEVELS, clearedCount, starReward } from '../../../shared/beacon/campaig
 import {
   GEAR,
   GEAR_IDS,
+  OLD_SLOT_IDS,
   SLOTS,
+  charmRefund,
   SLOT_IDS,
   cleanLoadout,
   equip,
@@ -63,10 +66,13 @@ export function cleanSave(raw: unknown): Save {
   const gear = freshGear();
   const gotGear = (v.gear && typeof v.gear === 'object' ? v.gear : {}) as Record<string, unknown>;
   for (const id of GEAR_IDS) gear[id] = Math.max(gear[id], whole(gotGear[id], GEAR[id].max));
-  const slots = SLOT_IDS.filter((id) => Array.isArray(v.slots) && v.slots.includes(id));
+  const gotSlots = (Array.isArray(v.slots) ? v.slots : []).map((id) => (typeof id === 'string' && OLD_SLOT_IDS[id]) || id);
+  const slots = SLOT_IDS.filter((id) => gotSlots.includes(id));
+  // Charms are gone: give back what they cost, once (a save written since has no charm levels).
+  const refund = charmRefund(gotGear);
   const gotStars = Array.isArray(v.stars) ? v.stars : [];
   return {
-    sparks: whole(v.sparks),
+    sparks: whole(v.sparks) + refund,
     levels,
     gear,
     slots,
@@ -83,7 +89,12 @@ export function cleanSave(raw: unknown): Save {
 export function loadSave(): Save {
   try {
     const raw = globalThis.localStorage?.getItem(KEY);
-    return cleanSave(raw ? JSON.parse(raw) : null);
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    const save = cleanSave(parsed);
+    // A save with charms in it: keep the refund now, so it's only given once.
+    const gear = parsed && typeof parsed === 'object' ? (parsed as { gear?: unknown }).gear : null;
+    if (gear && typeof gear === 'object' && charmRefund(gear as Record<string, unknown>) > 0) writeSave(save);
+    return save;
   } catch {
     return freshSave();
   }

@@ -1,16 +1,17 @@
 /**
  * Beacon's pictures, drawn on a canvas every frame: the stormy sea, the rock and the
  * lighthouse with its turning beam, the shades coming out of the dark, shots of light
- * (bolts, embers, frost, chain lightning, the lance), abilities (Flare, Storm, Tide, Ward,
- * Surge, Kindle), and the little effects (sparks, blasts, numbers). The sea is dark in
+ * (bolts, embers, frost, chain lightning, the lance), the augments that fight beside it
+ * (sentries, the thorn reef, the halo, kites, the seawall, mines, mortar shells and the
+ * storm spire), abilities (Flare, Storm, Tide, Ward, Surge, Kindle), and the little
+ * effects (sparks, blasts, numbers). The sea is dark in
  * light and dark mode alike, like a night at sea.
  *
  * The view shows a little less than the whole world (`VIEW`), and shades are drawn a
  * little bigger than they are (`SIZE`), so they read well on a laptop as well as a phone.
  */
-import { GEAR } from '../../../shared/beacon/gear';
-import { KIND_INFO, SPIT_RANGE, TOWER_R, WARD_REACH, abilityReady, fmt, slotOf, type BeaconEvent, type Kind, type Run, type Shade } from '../../../shared/beacon/rules';
-import { flareRadiusAt } from '../../../shared/beacon/gear';
+import { GEAR, HALO_ORB, MORTAR_FLIGHT, THORN_R, WALL_R } from '../../../shared/beacon/gear';
+import { KIND_INFO, SPIT_RANGE, TOWER_R, WARD_REACH, fmt, haloSpots, kiteSpots, mineSpots, sentrySpots, type BeaconEvent, type Kind, type Run, type Shade } from '../../../shared/beacon/rules';
 
 /** Half the width the board shows, in world units. */
 const VIEW = 430;
@@ -31,7 +32,7 @@ export const SHADE_COLORS: Record<Kind, { body: string; glow: string }> = {
   maw: { body: '#2a1450', glow: '#b03cff' },
 };
 
-const SHOT_COLORS = { bolt: '#ffd166', ember: '#ff7a2f', frost: '#9fe8ff' } as const;
+const SHOT_COLORS = { bolt: '#ffd166', ember: '#ff7a2f', frost: '#9fe8ff', sentry: '#c9a7ff', kite: '#8ff0c8' } as const;
 
 const GOLD = '#ffd166';
 
@@ -138,14 +139,21 @@ export function react(fx: Fx, events: BeaconEvent[], waves: number | null = null
     } else if (e.type === 'heal') {
       if (e.amount >= 1) fx.floats.push({ x: 0, y: TOWER_R + 34, text: `+${fmt(e.amount)}`, color: '#6ee7a0', life: 1.2, size: 22 });
       fx.rings.push({ x: 0, y: 0, r: TOWER_R, max: TOWER_R + 60, life: 0.6, span: 0.6, color: '#6ee7a0' });
-    } else if (e.type === 'reflect') {
-      fx.arcs.push({ pts: [e.x, e.y, e.tx, e.ty], life: 0.15 });
     } else if (e.type === 'burst') {
       fx.rings.push({ x: e.x, y: e.y, r: 6, max: e.r, life: 0.35, span: 0.35, color: '#ff9a4d' });
-    } else if (e.type === 'relight') {
-      fx.banner = { text: 'Second Wind', sub: 'The light comes back', life: 2.2 };
-      fx.shake = 1;
-      burst(fx, 0, 0, 40, 260, '#fff4c2', 4);
+      burst(fx, e.x, e.y, 10, 180, '#ffb46b', 3);
+      fx.shake = Math.max(fx.shake, 0.25);
+    } else if (e.type === 'lob') {
+      fx.flash = Math.max(fx.flash, 0.3);
+    } else if (e.type === 'wall') {
+      if (e.up) fx.rings.push({ x: 0, y: 0, r: WALL_R - 20, max: WALL_R, life: 0.4, span: 0.4, color: '#9ec3e6' });
+      else {
+        for (let i = 0; i < 10; i++) {
+          const a = (i / 10) * Math.PI * 2;
+          burst(fx, Math.cos(a) * WALL_R, Math.sin(a) * WALL_R, 3, 120, '#9ec3e6', 3);
+        }
+        fx.shake = Math.max(fx.shake, 0.5);
+      }
     } else if (e.type === 'won') {
       burst(fx, 0, 0, 60, 300, GOLD, 4);
     } else if (e.type === 'flare') {
@@ -435,6 +443,188 @@ function drawBeacon(ctx: CanvasRenderingContext2D, run: Run, fx: Fx) {
   }
 }
 
+/** Augments that sit in the water, under the shades: the seawall, the thorn reef and the mines. */
+function drawGround(ctx: CanvasRenderingContext2D, run: Run, fx: Fx) {
+  const aug = run.stats.augments;
+  // The seawall: a ring of stone, fading as it's worn down, and a faint outline while it's rebuilt.
+  if (run.wallMax > 0) {
+    const up = run.wall > 0;
+    const left = up ? run.wall / run.wallMax : 0;
+    ctx.save();
+    ctx.lineWidth = 12;
+    ctx.strokeStyle = up ? `rgb(150 175 200 / ${0.35 + 0.5 * left})` : 'rgb(150 175 200 / 0.12)';
+    if (!up) ctx.setLineDash([8, 14]);
+    ctx.beginPath();
+    ctx.arc(0, 0, WALL_R, 0, Math.PI * 2);
+    ctx.stroke();
+    if (up) {
+      // Blocks.
+      ctx.strokeStyle = 'rgb(20 30 45 / 0.55)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 28; i++) {
+        const a = (i / 28) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (WALL_R - 6), Math.sin(a) * (WALL_R - 6));
+        ctx.lineTo(Math.cos(a) * (WALL_R + 6), Math.sin(a) * (WALL_R + 6));
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+  // The thorn reef: a spiky ring that hurts what crosses it.
+  if (aug.thorns) {
+    ctx.save();
+    ctx.fillStyle = 'rgb(255 120 160 / 0.08)';
+    ctx.beginPath();
+    ctx.arc(0, 0, THORN_R, 0, Math.PI * 2);
+    ctx.arc(0, 0, TOWER_R + 18, 0, Math.PI * 2, true);
+    ctx.fill();
+    ctx.strokeStyle = 'rgb(255 140 175 / 0.7)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    const n = 36;
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * Math.PI * 2 + fx.t * 0.1;
+      const r = i % 2 ? THORN_R - 7 : THORN_R + 3;
+      ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+  // Sea mines: small dark balls with spikes, bobbing; a faint mark where one is being laid.
+  const spots = mineSpots(run);
+  spots.forEach((m, i) => {
+    const armed = run.mines[i];
+    const bob = Math.sin(fx.t * 2 + i) * 1.5;
+    ctx.save();
+    ctx.translate(m.x, m.y + bob);
+    if (!armed) {
+      ctx.strokeStyle = 'rgb(255 180 100 / 0.2)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 6, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = '#e8a05a';
+      ctx.lineWidth = 2;
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI) / 3;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 6, Math.sin(a) * 6);
+        ctx.lineTo(Math.cos(a) * 10, Math.sin(a) * 10);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#2b2730';
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgb(255 90 60 / ${0.5 + 0.5 * Math.sin(fx.t * 6 + i)})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  });
+}
+
+/** Augments drawn over the shades: sentries, the storm spire, halo orbs, kites and mortar shells. */
+function drawAbove(ctx: CanvasRenderingContext2D, run: Run, fx: Fx) {
+  const aug = run.stats.augments;
+  // Sentries: little towers on posts round the rock.
+  for (const p of sentrySpots(run)) {
+    ctx.fillStyle = '#4a4458';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e9e2f5';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    ctx.shadowColor = SHOT_COLORS.sentry;
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = SHOT_COLORS.sentry;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  // The storm spire: a mast on the rock that crackles.
+  if (aug.spire) {
+    ctx.save();
+    ctx.strokeStyle = '#cfe8ff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-14, -26);
+    ctx.lineTo(-14, -44);
+    ctx.stroke();
+    ctx.fillStyle = `rgb(190 225 255 / ${0.6 + 0.4 * Math.sin(fx.t * 9)})`;
+    ctx.shadowColor = '#a8d8ff';
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(-14, -46, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  // Halo: orbs of light circling close.
+  for (const o of haloSpots(run)) {
+    ctx.shadowColor = '#ffe9a8';
+    ctx.shadowBlur = 16;
+    ctx.fillStyle = 'rgb(255 236 170 / 0.9)';
+    ctx.beginPath();
+    ctx.arc(o.x, o.y, HALO_ORB, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+  // Kites: small diamonds of light flying a wide circle.
+  const kites = kiteSpots(run);
+  kites.forEach((k, i) => {
+    const heading = Math.atan2(k.y, k.x) - Math.PI / 2;
+    ctx.save();
+    ctx.translate(k.x, k.y);
+    ctx.rotate(heading);
+    ctx.shadowColor = SHOT_COLORS.kite;
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = '#d6fff0';
+    ctx.beginPath();
+    ctx.moveTo(0, -12);
+    ctx.lineTo(8, 0);
+    ctx.lineTo(0, 10);
+    ctx.lineTo(-8, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = SHOT_COLORS.kite;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, 10);
+    ctx.quadraticCurveTo(5 * Math.sin(fx.t * 6 + i), 18, 0, 26);
+    ctx.stroke();
+    ctx.restore();
+  });
+  // Mortar shells: an arc from the rock to where they'll land, and a mark there.
+  for (const sh of run.shells) {
+    const p = Math.min(1, Math.max(0, 1 - sh.left / MORTAR_FLIGHT));
+    ctx.strokeStyle = `rgb(255 150 80 / ${0.25 + 0.35 * p})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(sh.x, sh.y, 18 * (1.2 - p), 0, Math.PI * 2);
+    ctx.stroke();
+    const h = Math.sin(Math.PI * p) * 120;
+    const x = sh.x * p;
+    const y = sh.y * p - h;
+    ctx.save();
+    ctx.shadowColor = '#ff9a4d';
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = '#ffcf9a';
+    ctx.beginPath();
+    ctx.arc(x, y, 6 + 3 * Math.sin(Math.PI * p), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
 export function draw(canvas: HTMLCanvasElement | null, run: Run, fx: Fx) {
   if (!canvas) return;
   const fit = fitCanvas(canvas);
@@ -481,16 +671,6 @@ export function draw(canvas: HTMLCanvasElement | null, run: Run, fx: Fx) {
   }
   ctx.setLineDash([]);
 
-  // Flare's reach, while it's charged.
-  const flareSlot = slotOf(run, 'flare');
-  if (flareSlot >= 0 && abilityReady(run, flareSlot)) {
-    ctx.strokeStyle = `rgb(255 244 194 / ${0.15 + 0.1 * Math.sin(fx.t * 5)})`;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(0, 0, flareRadiusAt(run.abilities[flareSlot]!.level), 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
   // Wardens' shields.
   for (const w of run.shades) {
     if (w.kind !== 'warden') continue;
@@ -503,6 +683,7 @@ export function draw(canvas: HTMLCanvasElement | null, run: Run, fx: Fx) {
     ctx.stroke();
   }
 
+  drawGround(ctx, run, fx);
   drawBeacon(ctx, run, fx);
 
   // Spit.
@@ -516,6 +697,8 @@ export function draw(canvas: HTMLCanvasElement | null, run: Run, fx: Fx) {
   // Shades, biggest underneath.
   const shades = [...run.shades].sort((a, b) => KIND_INFO[b.kind].r - KIND_INFO[a.kind].r);
   for (const s of shades) drawShade(ctx, s, fx.t, run.frozen > 0);
+
+  drawAbove(ctx, run, fx);
 
   // Bolts of light, with a short tail.
   ctx.save();
