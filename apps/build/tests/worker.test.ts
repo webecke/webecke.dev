@@ -1,10 +1,10 @@
 // The Worker through its real entry (webeckeApp), on a real SQLite database with the
 // migrations applied (tests/d1.ts), as the gate would reach it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAX_MESSAGE, MAX_PROGRESS, MAX_PROGRESS_TEXT, MAX_SCREENSHOT_BYTES, WEEKLY_REQUESTS, type RequestDetail, type RequestSummary } from '../shared/build';
+import { MAX_ATTACHMENTS, MAX_MESSAGE, MAX_PERSON_SCREENSHOTS, MAX_PROGRESS, MAX_PROGRESS_TEXT, MAX_SCREENSHOT_BYTES, WEEKLY_REQUESTS, type RequestDetail, type RequestSummary } from '../shared/build';
 import type { Env } from '../worker/env';
 import worker from '../worker/index';
-import { testDb } from './d1';
+import { applyMigration, testDb } from './d1';
 
 const BOT_TOKEN = 'test-bot-token-0123456789abcdef';
 const assets = { fetch: async () => new Response('<!doctype html><title>page</title>', { headers: { 'content-type': 'text/html' } }) } as unknown as Fetcher;
@@ -315,7 +315,7 @@ describe("the bot's door (/mcp)", () => {
     const notified = await send(new Request('https://build.webecke.dev/mcp', { method: 'POST', headers: { authorization: `Bearer ${BOT_TOKEN}` }, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) }));
     expect(notified.status).toBe(202);
     const list = await asJson<{ result: { tools: { name: string }[] } }>(await mcp('tools/list'));
-    expect(list.result.tools.map((t) => t.name).sort()).toEqual(['get_request', 'link_pr', 'list_pending', 'post_message', 'post_progress', 'post_screenshot', 'set_status']);
+    expect(list.result.tools.map((t) => t.name).sort()).toEqual(['get_request', 'get_screenshot', 'link_pr', 'list_pending', 'post_message', 'post_progress', 'post_screenshot', 'set_status']);
     expect((await asJson<{ error: { code: number } }>(await mcp('nope'))).error.code).toBe(-32601);
   });
 
@@ -535,5 +535,120 @@ describe("the bot's door (/mcp)", () => {
     const body = await asJson<{ result?: { isError: boolean } }>(res);
     expect(res.status === 413 || body.result?.isError === true).toBe(true);
     expect((await detail(id)).screenshots).toEqual([]);
+  });
+});
+
+describe("builders' screenshots", () => {
+  const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46]);
+  /** A form, as the page sends when screenshots are attached. */
+  function form(fields: Record<string, string>, files: (Uint8Array | string)[] = []) {
+    const f = new FormData();
+    for (const [k, v] of Object.entries(fields)) f.append(k, v);
+    files.forEach((b, i) => (typeof b === 'string' ? f.append('screenshot', b) : f.append('screenshot', new Blob([b.slice()], { type: 'image/png' }), `s${i}.png`)));
+    return { method: 'POST', body: f };
+  }
+  const reply = (id: string, body: string, files: (Uint8Array | string)[] = [], person = SAM) => send(local(`/api/requests/${id}/messages`, form({ body }, files)), person);
+
+  it('come with a new request, under its first message, for the asker, admins and the bot only', async () => {
+    const res = await send(local('/api/requests', form({ title: 'The timer is cut off', target: 'games', body: 'See how the timer runs off the edge?' }, [PNG, JPEG])), SAM);
+    expect(res.status).toBe(201);
+    const { id } = await asJson<{ id: string }>(res);
+    const d = await detail(id);
+    expect(d.screenshots).toHaveLength(2);
+    expect(d.screenshots.every((s) => s.author === 'person' && s.messageId === d.messages[0]!.id && s.caption === '')).toBe(true);
+    const [png, jpeg] = d.screenshots;
+    const img = await send(local(`/api/requests/${id}/screenshots/${jpeg!.id}`), SAM);
+    expect(img.headers.get('content-type')).toBe('image/jpeg');
+    expect(new Uint8Array(await img.arrayBuffer())).toEqual(JPEG);
+    expect((await send(local(`/api/requests/${id}/screenshots/${png!.id}`), ADMIN)).status).toBe(200);
+    expect((await send(local(`/api/requests/${id}/screenshots/${png!.id}`), ALEX)).status).toBe(404);
+  });
+
+  it('can be a reply on their own, which hands the turn to the bot', async () => {
+    const id = await newRequest();
+    await tool('post_message', { id, text: 'Does it look right?', status: 'question' });
+    webhook.mockClear();
+    expect((await reply(id, '', [PNG])).status).toBe(201);
+    const d = await detail(id);
+    expect(d.request.botTurn).toBe(true);
+    expect(d.messages.at(-1)).toMatchObject({ author: 'person', body: '' });
+    expect(d.screenshots).toMatchObject([{ author: 'person', messageId: d.messages.at(-1)!.id }]);
+    expect(webhook).toHaveBeenCalledOnce();
+    // Neither words nor a picture is nothing to send.
+    expect((await reply(id, '  ')).status).toBe(400);
+  });
+
+  it('takes only real PNG, JPEG or WebP pictures, a few at a time, and saves nothing otherwise', async () => {
+    const id = await newRequest();
+    const before = await detail(id);
+    const svg = new TextEncoder().encode('<svg onload="alert(1)"/>');
+    const big = new Uint8Array(MAX_SCREENSHOT_BYTES + 10);
+    big.set(PNG);
+    const tooMany = Array.from({ length: MAX_ATTACHMENTS + 1 }, () => PNG);
+    for (const files of [[svg], [PNG, new Uint8Array([1, 2, 3])], ['not a file'], [big], tooMany]) {
+      const res = await reply(id, 'look', files);
+      expect([400, 413], `${files.length} files`).toContain(res.status);
+    }
+    const after = await detail(id);
+    expect(after.messages).toHaveLength(before.messages.length);
+    expect(after.screenshots).toEqual([]);
+  });
+
+  it(`stops at ${MAX_PERSON_SCREENSHOTS} on a request, without eating into the bot's`, async () => {
+    const id = await newRequest();
+    for (let i = 0; i < MAX_PERSON_SCREENSHOTS / MAX_ATTACHMENTS; i++) {
+      expect((await reply(id, `look ${i}`, Array.from({ length: MAX_ATTACHMENTS }, () => PNG))).status).toBe(201);
+    }
+    expect((await reply(id, 'one more', [PNG])).status).toBe(409);
+    expect((await tool('post_screenshot', { id, image_base64: b64(PNG), caption: 'Mine' })).isError).toBeFalsy();
+  });
+
+  it('only the asker sends them, and not on a finished request', async () => {
+    const id = await newRequest();
+    expect((await reply(id, 'look', [PNG], ADMIN)).status).toBe(403);
+    await send(local(`/api/requests/${id}/close`, { method: 'POST' }), SAM);
+    expect((await reply(id, 'look', [PNG])).status).toBe(409);
+    expect((await detail(id)).screenshots).toEqual([]);
+  });
+
+  it('the bot sees which message they came with, and can look at each', async () => {
+    const id = await newRequest();
+    await reply(id, 'This button is under the header', [JPEG]);
+    await tool('post_screenshot', { id, image_base64: b64(PNG), caption: 'The fix' });
+    const got = (await tool('get_request', { id })).structuredContent as {
+      messages: { from: string; screenshots?: string[] }[];
+      screenshots: { id: string; from: string; message_id: string | null }[];
+    };
+    const mine = got.screenshots.find((s) => s.from === 'builder')!;
+    expect(got.messages.at(-1)!.screenshots).toEqual([mine.id]);
+    expect(got.messages[0]!.screenshots).toBeUndefined();
+    expect(got.screenshots.find((s) => s.from === 'you')).toMatchObject({ message_id: null });
+
+    const look = (await tool('get_screenshot', { id, screenshot_id: mine.id })) as unknown as { isError?: boolean; content: { type: string; data?: string; mimeType?: string }[] };
+    expect(look.isError).toBeFalsy();
+    expect(look.content.find((c) => c.type === 'image')).toEqual({ type: 'image', data: b64(JPEG), mimeType: 'image/jpeg' });
+  });
+
+  it("the bot can't look at another request's screenshots, or one that doesn't exist", async () => {
+    const id = await newRequest();
+    await reply(id, 'look', [PNG]);
+    const shotId = (await detail(id)).screenshots[0]!.id;
+    const other = await newRequest(ALEX);
+    for (const args of [{ id: other, screenshot_id: shotId }, { id, screenshot_id: '00000000-0000-0000-0000-000000000000' }, { id, screenshot_id: 'nope' }]) {
+      expect((await tool('get_screenshot', args)).isError).toBe(true);
+    }
+  });
+
+  it("marks screenshots from before as the bot's", async () => {
+    const { db: old, raw } = testDb('0004_builder_screenshots.sql');
+    db = old;
+    const id = await newRequest();
+    raw.prepare("insert into screenshots (id, request_id, caption, content_type, bytes, created_at) values (?, ?, 'Old', 'image/png', ?, '2026-01-01T00:00:00Z')").run(
+      '11111111-1111-1111-1111-111111111111',
+      id,
+      PNG,
+    );
+    applyMigration(raw, '0004_builder_screenshots.sql');
+    expect((await detail(id)).screenshots).toContainEqual(expect.objectContaining({ caption: 'Old', author: 'bot', messageId: null }));
   });
 });
