@@ -8,8 +8,9 @@ import { STATUS_LABEL, statusClass, TRACK, trackIndex } from '../status';
 
 export function StatusTrack({ status, compact = false }: { status: Status; compact?: boolean }) {
   const at = trackIndex(status);
-  // Declined and cancelled leave the track; the status alone says where it ended.
-  if (at === null) return <p className={statusClass(status)}>[{STATUS_LABEL[status]}]</p>;
+  // Declined and closed leave the track; the status alone says where it ended. The full
+  // tracker sits under the status label, so it adds nothing there.
+  if (at === null) return compact ? <p className={statusClass(status)}>[{STATUS_LABEL[status]}]</p> : null;
   const waitsOnYou = status === 'question' || status === 'review';
   const finished = status === 'live';
 
