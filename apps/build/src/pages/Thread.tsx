@@ -6,17 +6,20 @@
 import { usePeople } from '@webecke/sdk/react';
 import { Alert, Button, Dialog, Label, Textarea } from '@webecke/ui';
 import { ExternalLink, LoaderCircle, Rocket, X } from 'lucide-react';
-import { useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { isClosed, MAX_MESSAGE, prUrl, type Message, type RequestDetail, type Screenshot } from '../../shared/build';
 import { api } from '../api';
+import { threadKey } from '../keys';
 import { Link } from '../router';
-import { ago, STATUS_HINT, STATUS_LABEL, statusClass, targetLabel } from '../status';
-import { usePolling } from '../usePolling';
+import { ago, STATUS_LABEL, statusClass, targetLabel, turnLine, turnOf } from '../status';
+import { useNow, usePolling } from '../usePolling';
 
 type Entry = { kind: 'message'; at: string; message: Message } | { kind: 'shot'; at: string; shot: Screenshot };
 
 export function Thread({ id }: { id: string }) {
-  const { data, setData, error, refresh } = usePolling(() => api<RequestDetail>(`/api/requests/${id}`), 8_000, id);
+  const { data, setData, error, refresh } = usePolling(() => api<RequestDetail>(`/api/requests/${id}`), 8_000, threadKey(id));
+  const now = useNow();
+  const latest = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState<'send' | 'ship' | 'cancel' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -55,12 +58,28 @@ export function Thread({ id }: { id: string }) {
     }
   }
 
+  // The reply shows in the log straight away, and the turn goes to the bot, as the server
+  // will have it; if sending fails, the text goes back in the box.
   const send = (e?: FormEvent) => {
     e?.preventDefault();
-    if (!draft.trim() || busy) return;
+    const body = draft.trim();
+    if (!body || busy) return;
+    const before = data;
+    const pending: Message = { id: `sending-${Date.now()}`, author: 'person', body, createdAt: new Date().toISOString() };
+    setDraft('');
+    setData({
+      ...data,
+      request: { ...data.request, botTurn: true, status: data.request.status === 'shipping' ? 'review' : data.request.status },
+      messages: [...data.messages, pending],
+    });
     void act('send', async () => {
-      await api(`/api/requests/${id}/messages`, { method: 'POST', body: JSON.stringify({ body: draft }) });
-      setDraft('');
+      try {
+        await api(`/api/requests/${id}/messages`, { method: 'POST', body: JSON.stringify({ body }) });
+      } catch (err) {
+        setData(before);
+        setDraft((typed) => typed || body);
+        throw err;
+      }
       await refresh();
     });
   };
@@ -82,12 +101,24 @@ export function Thread({ id }: { id: string }) {
         <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-1">
             <p className="text-muted-foreground text-sm">
-              {targetLabel(request.target, __BUILDER_APPS__)} · started {ago(request.createdAt)}
+              {targetLabel(request.target, __BUILDER_APPS__)} · started {ago(request.createdAt, now)}
               {!mine && <> · {people[request.userId]?.name ?? 'Someone'}’s request</>}
             </p>
             <h2 className="text-2xl font-bold break-words">{request.title}</h2>
             {/* On phones the status card is at the bottom, by the reply box; say it here too. */}
-            <p className={`lg:hidden ${statusClass(request.status)}`}>[{STATUS_LABEL[request.status]}]</p>
+            <p className="flex flex-col gap-0.5 lg:hidden">
+              <span className={statusClass(request.status)}>[{STATUS_LABEL[request.status]}]</span>
+              <span className={`text-sm ${turnOf(request) === 'you' ? 'amber' : 'text-muted-foreground'}`}>{turnLine(request, mine)}</span>
+            </p>
+            {entries.length > 4 && (
+              <button
+                type="button"
+                onClick={() => latest.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                className="text-muted-foreground hover:text-foreground focus-visible:ring-ring min-h-11 self-start rounded-sm text-sm underline underline-offset-4 focus-visible:ring-2 focus-visible:outline-none"
+              >
+                jump to latest ↓
+              </button>
+            )}
           </div>
 
           <ol className="flex flex-col gap-4" aria-label="Conversation">
@@ -95,14 +126,14 @@ export function Thread({ id }: { id: string }) {
               e.kind === 'message' ? (
                 <li key={e.message.id} className="flex flex-col gap-1">
                   <span className={`text-sm ${e.message.author === 'bot' ? 'amber' : 'text-muted-foreground'}`}>
-                    {e.message.author === 'bot' ? 'bot' : asker}&gt; <span className="text-muted-foreground">{ago(e.message.createdAt)}</span>
+                    {e.message.author === 'bot' ? 'bot' : asker}&gt; <span className="text-muted-foreground">{ago(e.message.createdAt, now)}</span>
                   </span>
                   <p className="border-border border-l-2 pl-3 break-words whitespace-pre-wrap">{e.message.body}</p>
                 </li>
               ) : (
                 <li key={e.shot.id} className="flex flex-col gap-2">
                   <span className="amber text-sm">
-                    bot&gt; screenshot <span className="text-muted-foreground">{ago(e.shot.createdAt)}</span>
+                    bot&gt; screenshot <span className="text-muted-foreground">{ago(e.shot.createdAt, now)}</span>
                   </span>
                   <figure className="border-border bg-card flex flex-col gap-2 rounded-md border p-2">
                     <a
@@ -130,6 +161,7 @@ export function Thread({ id }: { id: string }) {
               </li>
             )}
           </ol>
+          <div ref={latest} />
 
           {actionError && <Alert variant="destructive">ERROR: {actionError}</Alert>}
           {error && <Alert variant="destructive">Lost the connection: {error}. Trying again…</Alert>}
@@ -157,7 +189,7 @@ export function Thread({ id }: { id: string }) {
         <aside className="bg-card shadow-card flex flex-col gap-4 rounded-md border p-4 lg:sticky lg:top-20" aria-label="Status">
           <div className="flex flex-col gap-1">
             <span className={`text-lg ${statusClass(request.status)}`}>[{STATUS_LABEL[request.status]}]</span>
-            <p className="text-muted-foreground text-sm">{STATUS_HINT[request.status]}</p>
+            <p className={`text-sm ${turnOf(request) === 'you' ? 'amber' : 'text-muted-foreground'}`}>{turnLine(request, mine)}</p>
           </div>
           {request.prNumber !== null && (
             <a
