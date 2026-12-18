@@ -11,13 +11,13 @@ header; the app never builds a login.
 
 The games come in six **game types** (`shared/games.ts`), by whether you think or react,
 alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave), **arcade** (Dungeon Dash, Parry,
-Spell Slinger, Tiles, Pulse, Star Slice), **turn based** (Tack, and the table games below: Chess,
+Spell Slinger, Tiles, Pulse, Star Slice, Beacon), **turn based** (Tack, and the table games below: Chess,
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, Emberwild and Chalice), **brawl**
 (Goat Sumo, Goat Royale), **party** (Mafia, Undertow) and **talk** (36 Questions, 20 Questions). The front page has a section for
 each type, and every game's card says how many can play (from 1 when one person can
 play the computer) and, with a robot, whether computer players can join a real game, not just
 practice (`players` in `src/games/index.ts`). Each game has its own API at `/api/<id>/`, and what games have in
-common is shared: the arcade games (all but Pulse and Star Slice) share one handler and table, the real-time games
+common is shared: the arcade games (all but Pulse, Star Slice and Beacon) share one handler and table, the real-time games
 (the arcade games, Spellweave, Goat Sumo and a Goat Royale brawl here) share full screen play
 (`src/components/PlayFrame.tsx`), and every game with
 leaderboards uses the same board code (`shared/boards.ts`, `worker/boards.ts`,
@@ -549,6 +549,24 @@ It came from a builder's request as its own app and moved here before it shipped
 **leaderboard** (`/starslice/leaderboard`, and the short one on its page) is how many levels
 each signed-in person has finished, a tie to whoever got there first.
 
+**Beacon** (`/beacon`) is a tower game with upgrades between runs. A lighthouse stands on a
+rock in the middle of a dark sea and shoots bolts by itself at the nearest shade in reach;
+shades come in from every side in waves (wisps, darts from wave 3, brutes from 5, spitters
+that stop and shoot from 7, swarms from 9, and a Leviathan every 10th wave). Each one
+sunk drops sparks. The one thing you do in a run is the Flare: tap the sea, the Flare
+button or Space when it's charged to blast every shade near the rock. When the
+lighthouse falls, the run is over, and only then can you spend sparks, in the workshop on
+`/beacon`: 12 upgrades in three branches (Light: power, speed, reach, Glint crits, Prism
+split shots; Rock: Stone walls, mending, Shell armor, the Flare; Sparks: bounty, Tribute
+per wave, Luck), some opening only once you've reached a wave. Every new best wave adds a
+bonus. `/beacon/play` is the run itself, in full screen play, with pause (P or Escape, and
+leaving the page), 1×, 2× and 3× speed and sound on or off. The rules
+(`shared/beacon/rules.ts`) are plain TypeScript on a seeded generator, ticking 60 times a
+second: stats from the upgrade levels, waves and how they scale, targeting, the Flare and
+`autoplay()`, which the tests use to check that a fresh lighthouse falls in the first
+waves and that buying upgrades run after run gets you further. Sparks are banked every
+2 seconds, so closing the page keeps what was earned. Nothing is on the server.
+
 **Goat Royale** (`/royale`) is a live brawl for up to 4 goats on a floating island. A
 stick runs; holding the butt button winds up (the goat slows down; a full charge takes
 0.7 seconds) and letting go charges the way it faces. A goat rammed by a charge flies, the
@@ -630,6 +648,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/ember/` | Emberwild's pages (`EmberPages.tsx`; they load lazily): the front page, and the game (`PlayScreen.tsx`: the bars, cards, tech tree and turn playback). Also the map (`Board.tsx`), the art, all shapes (`art.tsx`), and what it keeps on the phone (`storage.ts`) |
 | `src/games/chalice/` | Chalice's pages (`ChalicePages.tsx`; they load lazily): the front page and the game. Also the board (`Board.tsx`), how it's laid out flat (`layout.ts`), the pieces and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/starslice/` | Star Slice's pages (`StarslicePages.tsx`; they load lazily): the front page with every level, a level (hearts, pause, the end card) and the leaderboard. Also the canvas (`PlayField.tsx`), the icon (`art.tsx`) and what it keeps on the phone and shares with the leaderboard (`storage.ts`) |
+| `src/games/beacon/` | Beacon's pages (`BeaconPages.tsx`; they load lazily): the workshop with your stats and upgrades, and the run (`/beacon/play`) with the end card. Also the canvas drawing and effects (`draw.ts`), the sounds (`sound.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/pulse/` | Pulse's pages (`PulsePages.tsx`; they load lazily): songs and settings, the ring, and the timing check. Also the canvas drawing (`draw.ts`), the music synth and audio clock (`audio.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/twenty/` | 20 Questions' pages (`TwentyPages.tsx`; they load lazily): the front page and the three ways to play. Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/orbit/` | Orbit Artillery's pages (`OrbitPages.tsx`; they load lazily), the field (`Field.tsx`) and icon |
@@ -683,6 +702,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/ember/` | Emberwild: the hex grid (`hex.ts`), the numbers (`data.ts`), the map maker (`map.ts`), the rules (`game.ts`) and the computer tribes (`ai.ts`). No React |
 | `shared/chalice/` | Chalice: the board in any of 3 to 5 dimensions, the pieces and the endings (`rules.ts`) and the computer player (`ai.ts`). No React |
 | `shared/starslice/` | Star Slice: the levels (`levels.ts`), the rules (`game.ts`: tossing, gravity, slicing, hearts, winning and losing, on a seed) and its leaderboard's shape (`board.ts`). No React |
+| `shared/beacon/` | Beacon: the upgrades and their costs, the shades and waves, and the run itself (`rules.ts`: targeting, bolts, the Flare, sparks, `autoplay()`). No React |
 | `shared/pulse/` | Pulse: the songs and `compose()` (`songs.ts`), making each level's chart from them (`chart.ts`), and judging, score and grade (`play.ts`). No React |
 | `shared/twenty/` | 20 Questions: the questions and things the phone knows (`things.ts`), with friends (`friends.ts`), the phone guessing (`solver.ts`) and the phone thinking (`solo.ts`). No React |
 | `shared/orbit.ts` | Orbit Artillery's rules, shot flight and computer gunners (no React) |
@@ -815,6 +835,8 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
   - Star Slice: `nightsky`, deep night indigo and star gold on pale dawn blue; gold on a
     starry midnight by night. The sky you slice in, and the top of its page
     (`.starslice-sky`), are night in both modes.
+  - Beacon: `beacon`, deep sea blue and lamp gold on pale mist; gold on a dark sea by
+    night. The sea you play on is dark in both modes.
 
   The arcade boards are dark in both modes, so a theme's dark page stays a step lighter
   than its board.
@@ -906,6 +928,9 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   (`migrations/0020`): each person's levels finished and when they first got there
   (`reached_at`, which breaks ties), keyed by `user.id` with no names. A count only ever
   goes up, in one statement.
+- Beacon keeps on the phone, under `games:beacon:v1:save`, your sparks, upgrade levels,
+  best wave, runs, sparks earned, speed and sound (`src/games/beacon/storage.ts`), checked
+  again when it's read.
 - Tack keeps on the phone, under `games:tack:v1:`, the board, level and side picked last
   (`prefs`), each game on this phone with its score (`local:<board>:<opponent>`; Continue
   lists the unfinished ones), and finished or forfeited games against the computer

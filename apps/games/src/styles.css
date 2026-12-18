@@ -2618,3 +2618,55 @@ html.play-full body {
     --input: #4c4470;
   }
 }
+
+/*
+ * Beacon's harbor: a lighthouse at night. Deep sea blue and lamp gold on pale mist by
+ * day; gold on near-black sea by night. The sea itself is dark in both modes.
+ */
+:root[data-theme='beacon'] {
+  --brand: #0c1d2e;
+  --brand-accent: #ffc145;
+  --brand-accent-foreground: #2a1a00;
+  --primary: #1f5f8b;
+  --primary-foreground: #ffffff;
+  --ring: #1f5f8b;
+  --background: #f3f6f9;
+  --card: #ffffff;
+  --muted: #e6edf3;
+  --muted-foreground: #4b5c6b;
+  --border: #d5dee7;
+  --input: #a9bccc;
+  --highlight: #fff3d1;
+  --highlight-foreground: #4a3300;
+  --header: #0c1d2e;
+  --header-foreground: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='beacon'] {
+    --background: #070f18;
+    --card: #0e1b28;
+    --muted: #152536;
+    --muted-foreground: #a7b8c8;
+    --border: #213548;
+    --input: #36506a;
+    --primary: var(--brand-accent);
+    --primary-foreground: #2a1a00;
+    --ring: var(--brand-accent);
+    --highlight: #2a2410;
+    --highlight-foreground: #ffe7a8;
+  }
+}
+:root[data-theme='beacon'] body {
+  background-image: radial-gradient(50% 35% at 50% 0%, rgb(255 193 69 / 0.1), transparent 70%);
+}
+
+/* Beacon: a bought upgrade swells, and Flare glows while it's ready. */
+.beacon-pop { animation: pop 0.32s cubic-bezier(0.3, 1.7, 0.6, 1); }
+.beacon-ready { animation: beacon-ready 1s ease-in-out infinite; }
+@keyframes beacon-ready {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(255 193 69 / 0.6); }
+  50% { box-shadow: 0 0 18px 2px rgb(255 193 69 / 0.6); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .beacon-pop, .beacon-ready { animation: none; }
+}
