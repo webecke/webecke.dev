@@ -8,7 +8,7 @@
  * (anything sending Origin) are refused, and the token is compared in constant time.
  *
  * The bot can read any request and answer it, but it can't pretend to be a builder:
- * Ship it and cancel come only from the builder's own page (worker/api.ts). What the
+ * Ship it and closing come only from people's own pages (worker/api.ts). What the
  * bot may change in the repo is enforced on GitHub (docs/builders.md), not here.
  */
 import {
@@ -44,7 +44,7 @@ const SERVER_INSTRUCTIONS =
 const TOOLS = [
   {
     name: 'list_pending',
-    description: 'Requests waiting on you, oldest first: new ones, replies from the builder, Ship it, and cancels.',
+    description: 'Requests waiting on you, oldest first: new ones, replies from the builder, Ship it, and closed requests (status cancelled) whose branch and pull request you should clean up.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
@@ -207,7 +207,15 @@ function botStatus(v: unknown): Status {
 
 /** Status changes the bot may make, given where the request stands. */
 function checkTransition(req: BuildRequest, to: Status): void {
-  if (req.status === 'cancelled') throw new ToolError('The builder cancelled this request. Close its pull request if there is one; no more changes.');
+  if (req.status === 'cancelled') {
+    // Closed while shipping, after the bot had already merged: the record should say live.
+    if (to === 'live' && req.approvedAt) return;
+    throw new ToolError(
+      req.approvedAt
+        ? 'This request was closed without shipping. Close its pull request without merging and delete the branch. If you had already merged it, set the status to live.'
+        : 'This request was closed without shipping. Close its pull request without merging and delete the branch; no more changes.',
+    );
+  }
   if (to === 'live' && !req.approvedAt) throw new ToolError('Only after the builder says Ship it: approved is false.');
   if (to === 'review' && req.prNumber === null) throw new ToolError('Record the pull request with link_pr first.');
   if (isClosed(req.status) && to !== req.status) throw new ToolError(`This request is ${req.status}; it can't change now.`);
@@ -253,6 +261,8 @@ async function callTool(env: Env, name: string, args: Json): Promise<Json> {
         status: req.status,
         approved: req.approvedAt !== null,
         waiting_on_you: req.botTurn,
+        // Who closed it without shipping, if it's closed: the builder themselves, or an admin.
+        closed_by: req.closedBy === null ? null : req.closedBy === req.userId ? 'builder' : 'admin',
         branch: req.branch,
         pr_number: req.prNumber,
         pr_url: req.prNumber ? prUrl(req.prNumber) : null,
@@ -301,7 +311,7 @@ async function callTool(env: Env, name: string, args: Json): Promise<Json> {
     }
     case 'link_pr': {
       const req = await requestArg(env, args);
-      if (req.status === 'cancelled') throw new ToolError('The builder cancelled this request.');
+      if (req.status === 'cancelled') throw new ToolError('This request was closed without shipping. Close its pull request without merging and delete the branch.');
       const branch = str(args, 'branch');
       if (!BRANCH_RE.test(branch)) throw new ToolError('That isn’t a branch name.');
       const pr = args.pr_number;

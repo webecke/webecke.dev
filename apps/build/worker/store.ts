@@ -3,7 +3,7 @@
  * gate) and the bot (worker/mcp.ts, with its token). Callers decide who may do what;
  * this file only reads and writes.
  */
-import type { BuildRequest, Message, ProgressNote, RequestSummary, Screenshot, Status } from '../shared/build';
+import { CLOSED_STATUSES, type BuildRequest, type Message, type ProgressNote, type RequestSummary, type Screenshot, type Status } from '../shared/build';
 
 interface RequestRow {
   id: string;
@@ -15,11 +15,12 @@ interface RequestRow {
   branch: string | null;
   pr_number: number | null;
   approved_at: string | null;
+  closed_by: string | null;
   created_at: string;
   updated_at: string;
 }
 
-const REQUEST_COLUMNS = 'id, user_id, title, target, status, bot_turn, branch, pr_number, approved_at, created_at, updated_at';
+const REQUEST_COLUMNS = 'id, user_id, title, target, status, bot_turn, branch, pr_number, approved_at, closed_by, created_at, updated_at';
 
 function toRequest(r: RequestRow): BuildRequest {
   return {
@@ -32,12 +33,13 @@ function toRequest(r: RequestRow): BuildRequest {
     prNumber: r.pr_number,
     branch: r.branch,
     approvedAt: r.approved_at,
+    closedBy: r.closed_by,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
 }
 
-const toSummary = ({ branch: _b, approvedAt: _a, ...rest }: BuildRequest): RequestSummary => rest;
+const toSummary = ({ branch: _b, approvedAt: _a, closedBy: _c, ...rest }: BuildRequest): RequestSummary => rest;
 
 export const now = () => new Date().toISOString();
 
@@ -167,6 +169,20 @@ export async function setStatus(db: D1Database, requestId: string, status: Statu
   const approvedAt = opts.approved ? '?' : UNAPPROVES.includes(status) ? 'null' : 'approved_at';
   const binds = opts.approved ? [status, opts.botTurn ? 1 : 0, at, at, requestId] : [status, opts.botTurn ? 1 : 0, at, requestId];
   await db.prepare(`update requests set status = ?, bot_turn = ?, approved_at = ${approvedAt}, updated_at = ? where id = ?`).bind(...binds).run();
+}
+
+/**
+ * Closes a request without shipping it, in one statement so it can't close twice or close
+ * something that just finished. `botTurn`: whether the bot has anything to clean up (a
+ * branch or pull request). Ship it stays recorded, so a bot that had already merged can
+ * still mark it live. Returns false if it was already finished.
+ */
+export async function closeRequest(db: D1Database, requestId: string, by: string, botTurn: boolean): Promise<boolean> {
+  const result = await db
+    .prepare(`update requests set status = 'cancelled', closed_by = ?, bot_turn = ?, updated_at = ? where id = ? and status not in (${CLOSED_STATUSES.map(() => '?').join(', ')})`)
+    .bind(by, botTurn ? 1 : 0, now(), requestId, ...CLOSED_STATUSES)
+    .run();
+  return result.meta.changes > 0;
 }
 
 export async function linkPr(db: D1Database, requestId: string, branch: string, prNumber: number | null): Promise<void> {

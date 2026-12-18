@@ -17,8 +17,8 @@ every change, including the ways it must fail.
 ## The two doors
 
 - **`/api/*`, for builders** (`worker/api.ts`): their requests, messages, screenshots,
-  the bot's progress notes, Ship it and Cancel. A request is visible to the person who asked and to admins (404 to
-  anyone else); only the person who asked can act on it.
+  the bot's progress notes, Ship it and closing without shipping. A request is visible to the person who asked and to admins (404 to
+  anyone else); only the person who asked can reply or ship, and they or an admin can close it.
 - **`/mcp`, for the bot** (`worker/mcp.ts`): an MCP server (JSON-RPC over HTTP, no
   sessions). It's in `publicPaths`, so the gate lets it through without a sign-in; the
   Worker checks the `BOT_TOKEN` bearer token itself and refuses any request with an
