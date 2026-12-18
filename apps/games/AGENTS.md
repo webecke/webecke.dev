@@ -59,11 +59,6 @@ Edmund) was taken out: `migrations/0019` deleted every solve that used it and mo
 furthest board back for anyone who got there only with it, and dropped the `supers`
 column `0017` added. The Worker refuses a solve that says it used it, and the phone drops
 any such solve or round it still has.
-**Wiping your records** is hidden in Waddles' tutorial: tap "row" in its first step twice
-quickly, and after a confirm it deletes all of the signed-in person's own Waddles rows
-(`POST /api/waddle/reset`: every solve and their furthest level) and makes the phone forget
-levels, best times, waiting solves and rounds (`forgetPlay` in `storage.ts`; settings stay).
-Signed out, it wipes only the phone (`src/games/waddle/reset.ts`).
 
 Each time a level starts fresh, its board is **turned or flipped and recolored**
 (`view.ts`, `turnPuzzle`): one of eight ways (four turns, and mirrored left to right, top
@@ -670,7 +665,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/birdle.ts` | Birdle's leader-bird API under `/api/birdle/`: `POST results` (checks the guesses) and `GET boards/<daily:day or wins>` |
 | `worker/chess.ts` | The old Chess games' API under `/api/chess/games`: the lobby, a game, and start, join, move, resign and cancel. The rest of `/api/chess/` is the table's (`worker/games.ts`) |
 | `worker/starslice.ts` | Star Slice's leaderboard API under `/api/starslice/`: `POST progress` (merges the phone's levels finished, only ever up; returns the account's) and `GET boards/levels` |
-| `worker/waddle.ts` | Waddles' leaderboard API under `/api/waddle/` (`reset` deletes your own records; `?attempt=best` adds each person's best try as its own row when it beat their first; `?without=super` leaves out super penguin runs) |
+| `worker/waddle.ts` | Waddles' leaderboard API under `/api/waddle/` (`?attempt=best` adds each person's best try as its own row when it beat their first; `?without=super` leaves out super penguin runs) |
 | `shared/waddle.ts` | Waddles' rules, solver, puzzle maker, hints, lives and super penguin (no React) |
 | `shared/maki.ts` | Maki Loop's rules: the belt, taps, ticks, jams, replaying a round, the computer player and dealing levels (no React) |
 | `shared/birdle.ts` | Birdle's rules: clues for a guess (doubled letters included), the day's word, sharing (no React, no word lists) |

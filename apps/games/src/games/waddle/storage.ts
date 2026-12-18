@@ -371,28 +371,6 @@ function tidyOldGames() {
   }
 }
 
-/**
- * Forgets everything Waddles keeps on this phone about how you've played: levels opened,
- * best times, solves waiting for the leader birds and rounds in progress (old Floes ones
- * too). Settings (mode, super penguin, the boards' choices, vibration) stay.
- */
-export function forgetPlay() {
-  const played = ['progress', 'unsent:', 'game:', 'round:'];
-  for (const storage of [() => localStorage, () => sessionStorage]) {
-    try {
-      const store = storage();
-      for (const prefix of [PREFIX, OLD_PREFIX]) {
-        for (const name of namesIn(store, prefix)) {
-          const rest = name.slice(prefix.length);
-          if (played.some((p) => (p.endsWith(':') ? rest.startsWith(p) : rest === p))) store.removeItem(name);
-        }
-      }
-    } catch {
-      // Private browsing: nothing kept to forget.
-    }
-  }
-}
-
 /** For tests: move and tidy again on the next call. */
 export function resetStorageForTests() {
   moved = false;
