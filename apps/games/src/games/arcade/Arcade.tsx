@@ -9,7 +9,7 @@ import { ARCADE_NAMES, reachedLabel, type ArcadeGame, type Boon } from '../../..
 import { Link } from '../../router';
 import { clock, today } from '../../../shared/boards';
 import { FullScreenButton, PlayFrame, useFullScreenPlay, useQuietFocus } from '../../components/PlayFrame';
-import { TodayLeaderboard } from './Leaderboard';
+import { AllTimeLeaderboard, TodayLeaderboard } from './Leaderboard';
 import { loadBest, queueRun, saveIfBest, type Best } from './storage';
 
 /**
@@ -17,7 +17,7 @@ import { loadBest, queueRun, saveIfBest, type Best } from './storage';
  * it. The button by the title plays full screen: the score, the game and its controls fill
  * the screen and nothing scrolls (src/components/PlayFrame.tsx).
  */
-export function ArcadePage({ game, best, status, stage, howTo, refresh }: { game: ArcadeGame; best: Best | null; status?: ReactNode; stage: ReactNode; howTo: ReactNode; refresh: number }) {
+export function ArcadePage({ game, best, status, stage, howTo, refresh, leaderboard = 'today' }: { game: ArcadeGame; best: Best | null; status?: ReactNode; stage: ReactNode; howTo: ReactNode; refresh: number; leaderboard?: 'today' | 'best' }) {
   const play = useFullScreenPlay();
   return (
     <Container className="flex flex-1 flex-col gap-4 py-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-6">
@@ -64,7 +64,7 @@ export function ArcadePage({ game, best, status, stage, howTo, refresh }: { game
             <h3 className="text-lg font-bold">How to play</h3>
             <div className="text-muted-foreground flex flex-col gap-2 text-sm [&_b]:text-foreground [&_kbd]:bg-muted [&_kbd]:text-foreground [&_kbd]:rounded [&_kbd]:px-1.5 [&_kbd]:py-0.5 [&_kbd]:font-mono [&_kbd]:text-xs">{howTo}</div>
           </section>
-          <TodayLeaderboard game={game} refresh={refresh} />
+          {leaderboard === 'best' ? <AllTimeLeaderboard game={game} refresh={refresh} /> : <TodayLeaderboard game={game} refresh={refresh} />}
         </div>
       </div>
     </Container>

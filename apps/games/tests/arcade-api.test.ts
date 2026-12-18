@@ -139,6 +139,19 @@ describe('boards', () => {
     expect(body.me).toMatchObject({ userId: ben.id, rank: 2 });
   });
 
+  it('takes each person’s best day for Buzzy Bee all time', async () => {
+    const { api, send } = setup();
+    await send(ann, { game: 'buzzybee', day: '2026-12-13', score: 24, reached: 24, seconds: 45 });
+    await send(ann, { game: 'buzzybee', score: 8, reached: 8, seconds: 15 });
+    await send(ben, { game: 'buzzybee', score: 15, reached: 15, seconds: 30 });
+    const { body } = await api(ben, '/api/buzzybee/boards/best');
+    expect(body.entries.map((e: any) => [e.userId, e.rank, e.score])).toEqual([
+      [ann.id, 1, 24],
+      [ben.id, 2, 15],
+    ]);
+    expect(body.me).toMatchObject({ userId: ben.id, rank: 2 });
+  });
+
   it('shows nobody yet, and no such board', async () => {
     const { api } = setup();
     expect((await api(ann, '/api/slinger/boards/best')).body).toEqual({ board: 'best', entries: [], me: null });

@@ -482,10 +482,13 @@ function Page({ path: asked }: { path: string }) {
         <WeavePlay key={weaveLevel.n} n={weaveLevel.n} level={weaveLevel} />
       </Loading>
     );
-  const arcade = path.match(/^\/(dash|parry|slinger|tiles|buzzybee)(\/leaderboard(\/best)?)?$/);
+  const arcade = path.match(/^\/(dash|parry|slinger|tiles|buzzybee)(\/leaderboard(\/best|\/today)?)?$/);
   if (arcade) {
     const game = arcade[1] as ArcadeGame;
-    if (arcade[2]) return <ArcadeLeaderboardPage key={game} game={game} board={arcade[3] ? 'best' : 'today'} />;
+    if (arcade[2]) {
+      const board = arcade[3] === '/best' ? 'best' : arcade[3] === '/today' ? 'today' : game === 'buzzybee' ? 'best' : 'today';
+      return <ArcadeLeaderboardPage key={game} game={game} board={board} />;
+    }
     const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay, tiles: TilesPlay, buzzybee: BuzzyBeePlay }[game as Exclude<ArcadeGame, 'weave'>];
     return (
       <Loading>

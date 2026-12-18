@@ -181,6 +181,7 @@ export function BuzzyBeePlay() {
       game="buzzybee"
       best={best}
       refresh={refresh}
+      leaderboard="best"
       status={
         <div className="flex items-center gap-3">
           <span className="text-muted-foreground text-sm">
