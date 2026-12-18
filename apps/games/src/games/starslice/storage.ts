@@ -1,6 +1,6 @@
 /**
  * What Star Slice keeps on this phone (localStorage, `games:starslice:v1:`): how many
- * levels you've finished (`done`). Signed in, that goes up to the leader bird, and the
+ * levels you've finished (`done`). Signed in, that goes up to the leaderboard, and the
  * account's comes back, so a phone picks up where another left off.
  */
 import { isLevelsDone, type StarsliceProgress } from '../../../shared/starslice/board';

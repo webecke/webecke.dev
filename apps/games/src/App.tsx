@@ -23,7 +23,7 @@
  *                  /royale/play/<foes>/<level>  a brawl on this screen
  *         /weave  Spellweave's map of levels;  /weave/<n>  level n
  *         /dash, /parry, /slinger, /tiles  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles;
- *         /<game>/leaderbird(/best)  their leaderboards, today and all time
+ *         /<game>/leaderboard(/best)  their leaderboards, today and all time
  *         /questions  36 Questions: the packs and your game so far;  /questions/make  make your own deck;
  *                     /questions/play  the game on this phone
  *         /twenty  20 Questions;  /twenty/play  with friends on this phone;  /twenty/phone  the phone guesses;
@@ -32,10 +32,11 @@
  *         /chalice  Chalice: pick 3D, 4D or 5D and who you play;  /chalice/play  the game, on this phone
  *         /pulse  Pulse: pick a song and a level;  /pulse/play/<song>/<level>  play it;
  *                 /pulse/timing  tap along to set your timing
- *         /starslice  Star Slice's levels;  /starslice/<n>  level n;  /starslice/leaderbird  its leader bird
+ *         /starslice  Star Slice's levels;  /starslice/<n>  level n;  /starslice/leaderboard  its leaderboard
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
- * birds were leaderboards.
+ * birds were leaderboards. Only the bird games (Waddles and Birdle) have leader birds;
+ * the arcade games' and Star Slice's were /<game>/leaderbird at first, and are leaderboards.
  */
 import { ButtonLink, Container } from '@webecke/ui';
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
@@ -166,6 +167,8 @@ function Page({ path: asked }: { path: string }) {
   // The game was Floes, then Waddles, and the leaderboards' pages were /waddles/leaderboard at first;
   // old links (and home-screen shortcuts) still land in the right place.
   const path = asked.replace(/^\/(floes|waddle)(?=\/|$)/, '/waddles').replace(/^\/waddles\/leaderboard(?=\/|$)/, '/waddles/leaderbird')
+    // Only bird games have leader birds: the others' were /<game>/leaderbird at first.
+    .replace(/^\/(dash|parry|slinger|tiles|starslice)\/leaderbird(?=\/|$)/, '/$1/leaderboard')
     // Mafia's, Goat Royale's and Undertow's codes are capitals; one typed in lowercase still finds its game.
     .replace(/^\/undertow\/([a-zA-Z]{4})$/, (_, code: string) => `/undertow/${code.toUpperCase()}`)
     .replace(/^\/(mafia|royale)\/([a-zA-Z]{4})(\/tv)?$/, (_, game: string, code: string, tv?: string) => `/${game}/${code.toUpperCase()}${tv ?? ''}`)
@@ -432,7 +435,7 @@ function Page({ path: asked }: { path: string }) {
         <StarsliceHome />
       </Loading>
     );
-  if (path === '/starslice/leaderbird')
+  if (path === '/starslice/leaderboard')
     return (
       <Loading>
         <StarsliceLeaderboard />
@@ -478,7 +481,7 @@ function Page({ path: asked }: { path: string }) {
         <WeavePlay key={weaveLevel.n} n={weaveLevel.n} level={weaveLevel} />
       </Loading>
     );
-  const arcade = path.match(/^\/(dash|parry|slinger|tiles)(\/leaderbird(\/best)?)?$/);
+  const arcade = path.match(/^\/(dash|parry|slinger|tiles)(\/leaderboard(\/best)?)?$/);
   if (arcade) {
     const game = arcade[1] as ArcadeGame;
     if (arcade[2]) return <ArcadeLeaderboardPage key={game} game={game} board={arcade[3] ? 'best' : 'today'} />;

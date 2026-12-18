@@ -1,5 +1,5 @@
 /**
- * Reading a leader-bird board in the Worker. Each game ranks its board with its own query
+ * Reading a leaderboard in the Worker. Each game ranks its board with its own query
  * (`Ranking`); these run it the same way for every game: the top of the board, and where
  * one person is on it.
  */

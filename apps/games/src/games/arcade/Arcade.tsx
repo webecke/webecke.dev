@@ -33,8 +33,8 @@ export function ArcadePage({ game, best, status, stage, howTo, refresh }: { game
         )}
         <FullScreenButton play={play} className="shrink-0" />
         <Link
-          href={`/${game}/leaderbird`}
-          aria-label="Leader birds"
+          href={`/${game}/leaderboard`}
+          aria-label="Leaderboards"
           className="hover:bg-muted focus-visible:ring-ring -mr-2 flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
         >
           <Trophy className="size-5 text-[#f59e0b]" />

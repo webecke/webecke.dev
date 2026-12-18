@@ -23,6 +23,13 @@ common is shared: the arcade games (all but Pulse and Star Slice) share one hand
 leaderboards uses the same board code (`shared/boards.ts`, `worker/boards.ts`,
 `src/components/Leaderboard.tsx`).
 
+**Leaderboard or leader bird.** Only bird games call theirs **leader birds** (on the page
+and in their `/leaderbird` addresses): Waddles (penguins) and Birdle. Every other game says
+**leaderboard**, at `/<game>/leaderboard`; the shared parts say leaderboard unless a game
+passes its own words. The arcade games' and Star Slice's were `/<game>/leaderbird` at first,
+and those links forward (`src/App.tsx`). A new game's is a leaderboard unless it's about
+birds.
+
 **One join code means one game, across the whole site.** Tables, Mafia, Undertow and Goat
 Royale's party mode all draw from the same 4-letter codes, and a new one is never a code any of
 them is using (`worker/venue/codes.ts` looks in all their lists). So any join box takes
@@ -544,7 +551,7 @@ seeded generator, so the same seed always tosses the same sky; each go rolls a n
 `PlayField.tsx` runs their clock and draws them on a canvas inside a `Fit` the field's
 shape, in full screen play like the arcade games. The sky is night in both modes.
 It came from a builder's request as its own app and moved here before it shipped. Its
-**leader bird** (`/starslice/leaderbird`, and the short one on its page) is how many levels
+**leaderboard** (`/starslice/leaderboard`, and the short one on its page) is how many levels
 each signed-in person has finished, a tie to whoever got there first.
 
 **Goat Royale** (`/royale`) is a live brawl for up to 4 goats on a floating island. A
@@ -627,7 +634,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/questions/` | 36 Questions' pages (`QuestionsPages.tsx`; they load lazily): the front page, the deck maker and the game. Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/ember/` | Emberwild's pages (`EmberPages.tsx`; they load lazily): the front page, and the game (`PlayScreen.tsx`: the bars, cards, tech tree and turn playback). Also the map (`Board.tsx`), the art, all shapes (`art.tsx`), and what it keeps on the phone (`storage.ts`) |
 | `src/games/chalice/` | Chalice's pages (`ChalicePages.tsx`; they load lazily): the front page and the game. Also the board (`Board.tsx`), how it's laid out flat (`layout.ts`), the pieces and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
-| `src/games/starslice/` | Star Slice's pages (`StarslicePages.tsx`; they load lazily): the front page with every level, a level (hearts, pause, the end card) and the leader bird. Also the canvas (`PlayField.tsx`), the icon (`art.tsx`) and what it keeps on the phone and shares with the leader bird (`storage.ts`) |
+| `src/games/starslice/` | Star Slice's pages (`StarslicePages.tsx`; they load lazily): the front page with every level, a level (hearts, pause, the end card) and the leaderboard. Also the canvas (`PlayField.tsx`), the icon (`art.tsx`) and what it keeps on the phone and shares with the leaderboard (`storage.ts`) |
 | `src/games/pulse/` | Pulse's pages (`PulsePages.tsx`; they load lazily): songs and settings, the ring, and the timing check. Also the canvas drawing (`draw.ts`), the music synth and audio clock (`audio.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/twenty/` | 20 Questions' pages (`TwentyPages.tsx`; they load lazily): the front page and the three ways to play. Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/orbit/` | Orbit Artillery's pages (`OrbitPages.tsx`; they load lazily), the field (`Field.tsx`) and icon |
@@ -662,7 +669,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/arcade.ts` | The arcade games' leaderboard API, one handler for all of them, each at its own address: `POST /api/<game>/scores` and `GET /api/<game>/boards/<daily:day or best>`. |
 | `worker/birdle.ts` | Birdle's leader-bird API under `/api/birdle/`: `POST results` (checks the guesses) and `GET boards/<daily:day or wins>` |
 | `worker/chess.ts` | The old Chess games' API under `/api/chess/games`: the lobby, a game, and start, join, move, resign and cancel. The rest of `/api/chess/` is the table's (`worker/games.ts`) |
-| `worker/starslice.ts` | Star Slice's leader-bird API under `/api/starslice/`: `POST progress` (merges the phone's levels finished, only ever up; returns the account's) and `GET boards/levels` |
+| `worker/starslice.ts` | Star Slice's leaderboard API under `/api/starslice/`: `POST progress` (merges the phone's levels finished, only ever up; returns the account's) and `GET boards/levels` |
 | `worker/waddle.ts` | Waddles' leaderboard API under `/api/waddle/` (`reset` deletes your own records; `?attempt=best` adds each person's best try as its own row when it beat their first; `?without=super` leaves out super penguin runs) |
 | `shared/waddle.ts` | Waddles' rules, solver, puzzle maker, hints, lives and super penguin (no React) |
 | `shared/maki.ts` | Maki Loop's rules: the belt, taps, ticks, jams, replaying a round, the computer player and dealing levels (no React) |
@@ -680,7 +687,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/questions/` | 36 Questions: the packs (`packs.ts`), the deck maker (`generate.ts`) and a game (`deck.ts`: steps, whose turn, swapping, reading a saved game back). No React |
 | `shared/ember/` | Emberwild: the hex grid (`hex.ts`), the numbers (`data.ts`), the map maker (`map.ts`), the rules (`game.ts`) and the computer tribes (`ai.ts`). No React |
 | `shared/chalice/` | Chalice: the board in any of 3 to 5 dimensions, the pieces and the endings (`rules.ts`) and the computer player (`ai.ts`). No React |
-| `shared/starslice/` | Star Slice: the levels (`levels.ts`), the rules (`game.ts`: tossing, gravity, slicing, hearts, winning and losing, on a seed) and its leader bird's shape (`board.ts`). No React |
+| `shared/starslice/` | Star Slice: the levels (`levels.ts`), the rules (`game.ts`: tossing, gravity, slicing, hearts, winning and losing, on a seed) and its leaderboard's shape (`board.ts`). No React |
 | `shared/pulse/` | Pulse: the songs and `compose()` (`songs.ts`), making each level's chart from them (`chart.ts`), and judging, score and grade (`play.ts`). No React |
 | `shared/twenty/` | 20 Questions: the questions and things the phone knows (`things.ts`), with friends (`friends.ts`), the phone guessing (`solver.ts`) and the phone thinking (`solo.ts`). No React |
 | `shared/orbit.ts` | Orbit Artillery's rules, shot flight and computer gunners (no React) |
@@ -898,7 +905,7 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   speed, timing offset, hit clicks, volume), the song and level you picked last (`pick`)
   and your best play of each song and level (`bests`), each checked again when it's read.
 - Star Slice keeps on the phone, under `games:starslice:v1:`, how many levels you've
-  finished (`done`). Signed in, its page, the end of a won level and its leader bird send
+  finished (`done`). Signed in, its page, the end of a won level and its leaderboard send
   that up (`POST /api/starslice/progress`) and take the account's back if it's further, so
   levels finished signed out count once you sign in. The board is `starslice_progress`
   (`migrations/0020`): each person's levels finished and when they first got there

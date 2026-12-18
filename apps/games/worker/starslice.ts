@@ -1,5 +1,5 @@
 /**
- * Star Slice's leader-bird API, under /api/starslice/. Anyone can play; progress lives on
+ * Star Slice's leaderboard API, under /api/starslice/. Anyone can play; progress lives on
  * the phone, and signed-in people share it here so it shows on the board. Rows are keyed
  * by user.id with no names (the page looks them up with usePeople).
  *
@@ -15,7 +15,7 @@ import { bad, fail, json } from './http';
 export async function handleStarslice(request: Request, env: Env, user: WebeckeUser | null, now = new Date()): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (!pathname.startsWith('/api/starslice/')) return fail('Not found', 404);
-  if (!user) return fail('Sign in to see the leader bird.', 401);
+  if (!user) return fail('Sign in to see the leaderboard.', 401);
 
   if (pathname === '/api/starslice/progress' && request.method === 'POST') {
     const body = (await request.json().catch(() => null)) as { done?: unknown } | null;

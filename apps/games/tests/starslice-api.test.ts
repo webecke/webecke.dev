@@ -1,4 +1,4 @@
-// Star Slice's leader-bird API, against a real SQLite database with migrations/ applied.
+// Star Slice's leaderboard API, against a real SQLite database with migrations/ applied.
 import type { WebeckeUser } from '@webecke/sdk';
 import { describe, expect, it } from 'vitest';
 import { LEVEL_COUNT } from '../shared/starslice/levels';
@@ -84,7 +84,7 @@ describe('progress', () => {
   });
 });
 
-describe('the leader bird', () => {
+describe('the leaderboard', () => {
   it('is empty until someone finishes a level', async () => {
     const { api } = setup();
     expect((await api(ann, '/api/starslice/boards/levels')).body).toEqual({ board: 'levels', entries: [], me: null });

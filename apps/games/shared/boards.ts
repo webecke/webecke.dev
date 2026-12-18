@@ -1,5 +1,5 @@
 /**
- * What every game's leaderboards ("leader birds" on the page) share, on the page and in the Worker: the
+ * What every game's leaderboards ("leader birds" in the bird games, Waddles and Birdle) share, on the page and in the Worker: the
  * day a daily board belongs to, how long a day stays open, when a run was played, how a
  * board comes back from the server, and which rows the page shows. No React.
  *
