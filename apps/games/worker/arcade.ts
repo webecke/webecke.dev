@@ -20,7 +20,7 @@ import { bad, fail, json } from './http';
 
 export async function handleArcade(game: ArcadeGame, request: Request, env: Env, user: WebeckeUser | null, now = new Date()): Promise<Response> {
   const { pathname } = new URL(request.url);
-  if (!user) return fail('Sign in to see the leader birds.', 401);
+  if (!user) return fail('Sign in to see the leaderboards.', 401);
 
   if (pathname === `/api/${game}/scores` && request.method === 'POST') {
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;

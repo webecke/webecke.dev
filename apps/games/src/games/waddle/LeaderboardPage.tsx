@@ -72,7 +72,7 @@ export function LeaderboardPage({ board }: { board: string }) {
   return (
     <Container className="flex flex-1 flex-col gap-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-8">
       <LeaderboardHeader title="Leader birds" back="/waddles" backLabel="Back to Waddles" />
-      <BoardTabs tabs={tabs} current={tab} />
+      <BoardTabs tabs={tabs} current={tab} label="Leader birds" />
 
       {tab === 'level' && (
         <label className="flex items-center gap-3">
@@ -176,7 +176,7 @@ function Switches({ choice, onChange }: { choice: Choice; onChange: (next: Parti
 /** A leaderboard inside another page: under a round's board, or on Waddles' page. */
 function Section({ board, children }: { board: string; children: ReactNode }) {
   return (
-    <LeaderboardSection title={heading(board)} href={boardPath(board)} signIn="Sign in to see the leader bird, and to get on it yourself.">
+    <LeaderboardSection title={heading(board)} href={boardPath(board)} linkLabel="All leader birds" signIn="Sign in to see the leader bird, and to get on it yourself.">
       {children}
     </LeaderboardSection>
   );

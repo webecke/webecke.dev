@@ -1,5 +1,6 @@
 /**
- * The parts every game's leaderboards ("leader birds" on the page) are made of: the page's header and
+ * The parts every game's leaderboards are made of (the bird games, Waddles and Birdle, call
+ * theirs "leader birds" on the page; the rest say leaderboard): the page's header and
  * tabs, the sign-in prompt, the short board beside or under a game, and the list itself.
  * Names and pictures come from usePeople(), as boards hold account ids only.
  *
@@ -28,10 +29,10 @@ export function LeaderboardHeader({ title, back, backLabel }: { title: ReactNode
   );
 }
 
-/** The boards a game has, as tabs; each is its own page. */
-export function BoardTabs({ tabs, current }: { tabs: readonly { id: string; label: string; href: string }[]; current: string }) {
+/** The boards a game has, as tabs; each is its own page. `label` names them for screen readers. */
+export function BoardTabs({ tabs, current, label = 'Leaderboards' }: { tabs: readonly { id: string; label: string; href: string }[]; current: string; label?: string }) {
   return (
-    <nav className="bg-muted grid auto-cols-fr grid-flow-col gap-1 rounded-lg p-1" aria-label="Leader birds">
+    <nav className="bg-muted grid auto-cols-fr grid-flow-col gap-1 rounded-lg p-1" aria-label={label}>
       {tabs.map((t) => (
         <Link
           key={t.id}
@@ -85,7 +86,7 @@ export function SignInPrompt({ children, art, small }: { children: ReactNode; ar
 }
 
 /** A leaderboard beside or under a game: a heading, a link to the whole page, and the board for anyone signed in. */
-export function LeaderboardSection({ title, href, linkLabel = 'All leader birds', signIn, children }: { title: string; href: string; linkLabel?: string; signIn: ReactNode; children: ReactNode }) {
+export function LeaderboardSection({ title, href, linkLabel = 'All leaderboards', signIn, children }: { title: string; href: string; linkLabel?: string; signIn: ReactNode; children: ReactNode }) {
   return (
     <section className="flex w-full flex-col gap-3" aria-label={title}>
       <div className="flex items-center gap-2">

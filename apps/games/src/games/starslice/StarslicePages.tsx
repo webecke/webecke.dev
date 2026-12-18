@@ -2,14 +2,14 @@
  * Star Slice's pages (they load lazily):
  *
  * - /starslice: the front page: play the next level, every level, how to play, and the
- *   leader bird.
+ *   leaderboard.
  * - /starslice/<n>: level n. Stars are tossed up into the night sky; drag across them (or
  *   tap them) to slice them. Slicing a grumpy rock, or letting a star fall, costs a heart.
  *   Escape or P pauses.
- * - /starslice/leaderbird: how many levels each person has finished.
+ * - /starslice/leaderboard: how many levels each person has finished.
  *
  * The rules are shared/starslice/; the canvas is PlayField.tsx. Levels finished stay on
- * the phone (storage.ts) and, signed in, go up to the leader bird.
+ * the phone (storage.ts) and, signed in, go up to the leaderboard.
  */
 import { useUser } from '@webecke/sdk/react';
 import { Button, ButtonLink, Container, cn } from '@webecke/ui';
@@ -28,7 +28,7 @@ import { PlayField } from './PlayField';
 import { loadDone, nextLevel, saveDone, shareDone } from './storage';
 
 const NAME = 'Star Slice';
-const SIGN_IN = 'Sign in to see the leader bird, and to get on it yourself. Levels you finish signed out count once you sign in.';
+const SIGN_IN = 'Sign in to see the leaderboard, and to get on it yourself. Levels you finish signed out count once you sign in.';
 
 /** Levels finished on this phone, shared with the account once someone's signed in. */
 function useDone(): number {
@@ -109,7 +109,7 @@ export function StarsliceHome() {
             <HowTo />
           </section>
         </div>
-        <LeaderboardSection title="Leader bird" href="/starslice/leaderbird" linkLabel="See all" signIn={SIGN_IN}>
+        <LeaderboardSection title="Leaderboard" href="/starslice/leaderboard" linkLabel="See all" signIn={SIGN_IN}>
           <StarsliceBoardList limit={5} />
         </LeaderboardSection>
       </div>
@@ -213,8 +213,8 @@ export function StarslicePlay({ level }: { level: number }) {
         </h2>
         <FullScreenButton play={play} className="shrink-0" />
         <Link
-          href="/starslice/leaderbird"
-          aria-label="Leader bird"
+          href="/starslice/leaderboard"
+          aria-label="Leaderboard"
           className="hover:bg-muted focus-visible:ring-ring -mr-2 flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
         >
           <Trophy className="size-5 text-[#f59e0b]" />
@@ -265,7 +265,7 @@ function EndCard({ level, end, target, signedIn, onAgain }: { level: number; end
       <p className="text-2xl font-bold">{won ? (last ? 'Every level done!' : `Level ${level} done!`) : 'Out of hearts'}</p>
       <p className="text-indigo-100">
         {won
-          ? `You sliced ${end.sliced} of ${target}.${signedIn ? ' It’s on the leader bird.' : ''}`
+          ? `You sliced ${end.sliced} of ${target}.${signedIn ? ' It’s on the leaderboard.' : ''}`
           : `You sliced ${end.sliced} of ${target}. A star fell, or a rock got sliced.`}
       </p>
       <OverButtons>
@@ -335,7 +335,7 @@ function rollSeed(): number {
 export function StarsliceLeaderboardPage() {
   return (
     <Container className="flex flex-1 flex-col gap-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-8">
-      <LeaderboardHeader title={`${NAME} leader bird`} back="/starslice" backLabel={`Back to ${NAME}`} />
+      <LeaderboardHeader title={`${NAME} leaderboard`} back="/starslice" backLabel={`Back to ${NAME}`} />
       <p className="text-muted-foreground text-sm">How many levels each person has finished. A tie goes to whoever got there first.</p>
       <SignedIn prompt={<SignInPrompt art={<StarsliceIcon className="size-24" />}>{SIGN_IN}</SignInPrompt>}>
         <StarsliceBoardList />

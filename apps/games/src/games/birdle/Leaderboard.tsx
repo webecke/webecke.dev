@@ -23,7 +23,7 @@ export function BirdleLeaderboardPage({ board }: { board: 'today' | 'wins' }) {
   return (
     <Container className="flex flex-1 flex-col gap-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-8">
       <LeaderboardHeader title="Leader birds" back="/birdle" backLabel="Back to Birdle" />
-      <BoardTabs tabs={tabs} current={board} />
+      <BoardTabs tabs={tabs} current={board} label="Leader birds" />
 
       <div className="flex flex-col gap-1">
         <h3 className="text-lg font-bold">{board === 'wins' ? 'Most days won' : 'Today’s word'}</h3>
@@ -44,7 +44,7 @@ export function BirdleLeaderboardPage({ board }: { board: 'today' | 'wins' }) {
 /** On Birdle's page and under a finished daily word: who did best on that day's word, and where you are. */
 export function DayLeaderboard({ day }: { day: string }) {
   return (
-    <LeaderboardSection title="Today’s leader bird" href="/birdle/leaderbird" signIn="Sign in to see the leader bird, and to get on it yourself. Today’s word still counts if you sign in later today.">
+    <LeaderboardSection title="Today’s leader bird" href="/birdle/leaderbird" linkLabel="All leader birds" signIn="Sign in to see the leader bird, and to get on it yourself. Today’s word still counts if you sign in later today.">
       <BirdleBoardList board={`daily:${day}`} />
     </LeaderboardSection>
   );

@@ -15,7 +15,7 @@
  *   Rounds is cases to solve, one decision at a time; Spellweave is a map of levels.
  * - arcade: react, alone. Endless runs for the best score of the day; one handler and
  *   table for all. Pulse, the rhythm game, keeps its best scores on the phone instead,
- *   and Star Slice is levels, with a leader bird of how many each person has finished.
+ *   and Star Slice is levels, with a leaderboard of how many each person has finished.
  * - turn-based: think, together. Take turns, or pick in secret and reveal at once. Chess
  *   and Tack have their own code; the rest sit at the shared table (shared/table/):
  *   online by a join code, against computer players, or passing one phone.

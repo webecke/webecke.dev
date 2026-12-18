@@ -1,5 +1,5 @@
 /**
- * Star Slice's leader bird, for the page and the Worker: how many levels each person has
+ * Star Slice's leaderboard, for the page and the Worker: how many levels each person has
  * finished, a tie to whoever got there first. No React.
  */
 import type { Leaderboard, RankedEntry } from '../boards';
