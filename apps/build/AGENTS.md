@@ -16,8 +16,9 @@ every change, including the ways it must fail.
 
 ## The two doors
 
-- **`/api/*`, for builders** (`worker/api.ts`): their requests, messages, screenshots,
-  the bot's progress notes, Ship it and closing without shipping. A request is visible to the person who asked and to admins (404 to
+- **`/api/*`, for builders** (`worker/api.ts`): their requests, messages, screenshots
+  (the bot's, and the ones builders send with a message to show what's wrong), the bot's
+  progress notes, Ship it and closing without shipping. A request is visible to the person who asked and to admins (404 to
   anyone else); only the person who asked can reply or ship, and they or an admin can close it.
 - **`/mcp`, for the bot** (`worker/mcp.ts`): an MCP server (JSON-RPC over HTTP, no
   sessions). It's in `publicPaths`, so the gate lets it through without a sign-in; the
@@ -64,11 +65,14 @@ on first run). Set it to `anonymous` to see the app signed out.
 | --- | --- |
 | `src/` | The page: React + Vite. `App.tsx` routes to `pages/`: the list, a new request, one request (`/r/<id>`) |
 | `src/components/StatusTrack.tsx` | The tracker on a request: sent, building, review, shipping, live |
+| `src/components/Attachments.tsx` | Screenshots a builder is about to send: attach button, paste, drop, previews |
+| `src/screenshots.ts` | Shrinks each screenshot to a JPEG under 1 MB in the browser before it's sent |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `worker/index.ts` | The Worker: `webeckeApp()` hands you `user`; sets security headers |
 | `worker/api.ts` | The builders' API under `/api/*` |
 | `worker/mcp.ts` | The bot's MCP server at `/mcp` |
 | `worker/store.ts` | The database queries |
+| `worker/images.ts` | Checks a screenshot is a real PNG, JPEG or WebP, from either door |
 | `worker/notify.ts` | Wakes the bot |
 | `shared/build.ts` | Statuses, types and limits used by both the page and the Worker |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |

@@ -19,8 +19,8 @@ import { handleMcp, MCP_PATH } from './mcp';
  */
 const CSP = [
   "default-src 'self'",
-  // Profile goats come from account.webecke.dev.
-  "img-src 'self' data: https://account.webecke.dev",
+  // Profile goats come from account.webecke.dev; blob: is for previews of screenshots a builder is about to send.
+  "img-src 'self' data: blob: https://account.webecke.dev",
   "frame-ancestors 'none'",
   "base-uri 'none'",
   // Sign out posts a form to the gate, which redirects to Account; browsers check that

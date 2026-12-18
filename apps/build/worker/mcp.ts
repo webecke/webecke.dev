@@ -26,6 +26,7 @@ import {
   type Status,
 } from '../shared/build';
 import type { Env } from './env';
+import { imageProblem, sniffImage, toBase64, type Image } from './images';
 import * as store from './store';
 
 export const MCP_PATH = '/mcp';
@@ -39,7 +40,7 @@ const ID_RE = /^[0-9a-f-]{36}$/;
 type Json = Record<string, unknown>;
 
 const SERVER_INSTRUCTIONS =
-  'webecke build requests. Before working on one, read docs/builders.md in webecke/webecke.dev: it says what you may change, how to say no, and when you may merge. Call list_pending to find requests waiting on you, then get_request for one. While you work, keep the builder posted with post_progress.';
+  'webecke build requests. Before working on one, read docs/builders.md in webecke/webecke.dev: it says what you may change, how to say no, and when you may merge. Call list_pending to find requests waiting on you, then get_request for one. Builders can send screenshots with their messages; look at each with get_screenshot. While you work, keep the builder posted with post_progress.';
 
 const TOOLS = [
   {
@@ -50,8 +51,19 @@ const TOOLS = [
   {
     name: 'get_request',
     description:
-      'One request: what the builder asked for, the whole conversation, its status, branch and pull request, and whether the builder has said Ship it (approved). Merge only when approved is true and every check is green.',
+      'One request: what the builder asked for, the whole conversation, its status, branch and pull request, and whether the builder has said Ship it (approved). A builder\'s message lists the screenshots they sent with it; look at them with get_screenshot. Merge only when approved is true and every check is green.',
     inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false },
+  },
+  {
+    name: 'get_screenshot',
+    description:
+      "Look at a screenshot on a request: the builder's (sent with a message, usually to show what's wrong or what they mean) or one of yours. Returns the picture. A builder's screenshot can show real people's details: never copy them into code, tests, commits or the pull request, and don't post the picture anywhere else.",
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, screenshot_id: { type: 'string' } },
+      required: ['id', 'screenshot_id'],
+      additionalProperties: false,
+    },
   },
   {
     name: 'post_message',
@@ -109,6 +121,14 @@ const TOOLS = [
 
 /** Thrown inside a tool: becomes a result with isError, which the bot can read and fix. */
 class ToolError extends Error {}
+
+/** A tool's answer that includes a picture, sent as MCP image content so the bot sees it. */
+class ImageResult {
+  constructor(
+    readonly info: Json,
+    readonly image: { data: string; mimeType: string },
+  ) {}
+}
 
 const rpc = (id: unknown, result: unknown) => Response.json({ jsonrpc: '2.0', id, result });
 const rpcError = (id: unknown, code: number, message: string, status = 200) => Response.json({ jsonrpc: '2.0', id: id ?? null, error: { code, message } }, { status });
@@ -175,6 +195,9 @@ export async function handleMcp(request: Request, env: Env): Promise<Response> {
       if (typeof args !== 'object' || args === null || Array.isArray(args)) return rpcError(id, -32602, 'arguments must be an object');
       try {
         const result = await callTool(env, name, args);
+        if (result instanceof ImageResult) {
+          return rpc(id, { content: [{ type: 'text', text: JSON.stringify(result.info, null, 2) }, { type: 'image', ...result.image }] });
+        }
         return rpc(id, { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result });
       } catch (err) {
         if (err instanceof ToolError) return rpc(id, { content: [{ type: 'text', text: err.message }], isError: true });
@@ -221,7 +244,7 @@ function checkTransition(req: BuildRequest, to: Status): void {
   if (isClosed(req.status) && to !== req.status) throw new ToolError(`This request is ${req.status}; it can't change now.`);
 }
 
-function decodeImage(b64: string): { contentType: string; bytes: Uint8Array } {
+function decodeImage(b64: string): Image {
   const clean = b64.replace(/^data:image\/[a-z]+;base64,/, '').replace(/\s+/g, '');
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean)) throw new ToolError('image_base64 isn’t base64');
   if (clean.length > Math.ceil(MAX_SCREENSHOT_BYTES / 3) * 4) throw new ToolError(`The image is over ${MAX_SCREENSHOT_BYTES / 1_000_000} MB. Use JPEG or WebP, or a smaller screen.`);
@@ -229,16 +252,12 @@ function decodeImage(b64: string): { contentType: string; bytes: Uint8Array } {
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   // Trust the bytes, not a name: PNG, JPEG or WebP only.
-  const startsWith = (...sig: number[]) => sig.every((b, i) => bytes[i] === b);
-  let contentType: string | null = null;
-  if (startsWith(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) contentType = 'image/png';
-  else if (startsWith(0xff, 0xd8, 0xff)) contentType = 'image/jpeg';
-  else if (startsWith(0x52, 0x49, 0x46, 0x46) && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) contentType = 'image/webp';
-  if (!contentType) throw new ToolError('Send a PNG, JPEG or WebP image.');
-  return { contentType, bytes };
+  const problem = imageProblem(bytes);
+  if (problem) throw new ToolError(problem);
+  return { contentType: sniffImage(bytes)!, bytes };
 }
 
-async function callTool(env: Env, name: string, args: Json): Promise<Json> {
+async function callTool(env: Env, name: string, args: Json): Promise<Json | ImageResult> {
   switch (name) {
     case 'list_pending': {
       const pending = await store.listPending(env.DB);
@@ -253,6 +272,7 @@ async function callTool(env: Env, name: string, args: Json): Promise<Json> {
         store.getScreenshots(env.DB, req.id),
         store.getProgress(env.DB, req.id),
       ]);
+      const shotsOf = (messageId: string) => screenshots.filter((s) => s.messageId === messageId).map((s) => s.id);
       return {
         id: req.id,
         title: req.title,
@@ -266,11 +286,33 @@ async function callTool(env: Env, name: string, args: Json): Promise<Json> {
         branch: req.branch,
         pr_number: req.prNumber,
         pr_url: req.prNumber ? prUrl(req.prNumber) : null,
-        messages: messages.map((m) => ({ from: m.author === 'person' ? 'builder' : 'you', text: m.body, at: m.createdAt })),
-        screenshots: screenshots.map((s) => ({ caption: s.caption, at: s.createdAt })),
+        // A builder's message lists the screenshots sent with it (ids for get_screenshot).
+        messages: messages.map((m) => ({
+          from: m.author === 'person' ? 'builder' : 'you',
+          text: m.body,
+          at: m.createdAt,
+          ...(m.author === 'person' && shotsOf(m.id).length ? { screenshots: shotsOf(m.id) } : {}),
+        })),
+        screenshots: screenshots.map((s) => ({
+          id: s.id,
+          from: s.author === 'person' ? 'builder' : 'you',
+          ...(s.caption ? { caption: s.caption } : {}),
+          message_id: s.messageId,
+          at: s.createdAt,
+        })),
         // Your latest progress notes, so you know what you last told them.
         progress: progress.slice(-10).map((p) => ({ text: p.body, at: p.createdAt })),
       };
+    }
+    case 'get_screenshot': {
+      const req = await requestArg(env, args);
+      const shotId = str(args, 'screenshot_id');
+      const shot = ID_RE.test(shotId) ? await store.getScreenshotBytes(env.DB, req.id, shotId) : null;
+      if (!shot) throw new ToolError('No such screenshot on this request.');
+      return new ImageResult(
+        { screenshot_id: shot.id, from: shot.author === 'person' ? 'builder' : 'you', caption: shot.caption || null, message_id: shot.messageId, at: shot.createdAt },
+        { data: toBase64(new Uint8Array(shot.bytes)), mimeType: shot.contentType },
+      );
     }
     case 'post_message': {
       const req = await requestArg(env, args);
@@ -324,9 +366,8 @@ async function callTool(env: Env, name: string, args: Json): Promise<Json> {
       if (isClosed(req.status)) throw new ToolError(`This request is ${req.status}.`);
       const caption = str(args, 'caption');
       if (caption.length > MAX_CAPTION) throw new ToolError(`Keep the caption under ${MAX_CAPTION} characters.`);
-      if ((await store.countScreenshots(env.DB, req.id)) >= MAX_SCREENSHOTS) throw new ToolError(`That's ${MAX_SCREENSHOTS} screenshots on this request, the most there can be.`);
+      if ((await store.countScreenshots(env.DB, req.id, 'bot')) >= MAX_SCREENSHOTS) throw new ToolError(`That's ${MAX_SCREENSHOTS} screenshots on this request, the most there can be.`);
       const image = decodeImage(str(args, 'image_base64'));
-      if (image.bytes.length > MAX_SCREENSHOT_BYTES) throw new ToolError(`The image is over ${MAX_SCREENSHOT_BYTES / 1_000_000} MB.`);
       const shot = await store.addScreenshot(env.DB, req.id, { caption, ...image });
       return { ok: true, screenshot_id: shot.id };
     }

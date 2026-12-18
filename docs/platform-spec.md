@@ -821,6 +821,10 @@ GitHub as a GitHub App and in the app through its MCP server.
 
 - **The app.** Each request is a conversation in the app's D1: the builder's messages,
   the bot's replies and screenshots (PNG, JPEG or WebP, ≤ 1 MB each, stored as blobs),
+  and screenshots the builder sends with a message to show what's wrong (up to 4 a
+  message and 20 a request; the page redraws each as a JPEG under 1 MB, dropping the
+  file's metadata, and the Worker checks the bytes; the bot looks at them with
+  `get_screenshot` and keeps what's in them out of the repo),
   the bot's branch and pull request, and a status (queued, working, question, review,
   shipping, live, declined, cancelled). While the bot works it posts short progress
   notes ("Running the tests"), which don't hand the turn back, and the request page shows
