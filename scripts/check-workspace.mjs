@@ -20,6 +20,7 @@ export const PLATFORM_WORKSPACES = {
   'packages/sdk': '@webecke/sdk',
   'packages/ui': '@webecke/ui',
   'platform/account': '@webecke/account',
+  'platform/dbreader': '@webecke/dbreader',
   'platform/gate': '@webecke/gate',
   scripts: '@webecke/scripts',
 };

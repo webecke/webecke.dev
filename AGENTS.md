@@ -16,6 +16,7 @@ changing platform code.
 | `packages/ui/` | `@webecke/ui`: the shared look (components, sizes, fonts, default colors) | **Platform: careful**: every app and Account use it |
 | `platform/account/` | `account.webecke.dev`: Google sign-in, groups, admin page, signs user tokens | **Platform: careful** |
 | `platform/gate/` | The Worker in front of every app: sign-in, access checks | **Platform: careful** |
+| `platform/dbreader/` | `db.webecke.dev`: the database reader, a Claude connector that lets developers read app databases | **Platform: careful**: it can read every app's data |
 | `scripts/` | App registry, the deploy's app checks, `new-app` | **Platform: careful** |
 | `.github/` | Tests and builds on pull requests; deploy on merge to `main`; `CODEOWNERS` | **Platform: careful** |
 | `site/` | The portfolio (Create React App, Cloudflare Pages) | Standalone; own `package.json` |
@@ -28,7 +29,11 @@ changing platform code.
   never push to `main`.
 - **Never deploy or touch production yourself.** Don't run `wrangler deploy`,
   `wrangler secret put`, `wrangler d1 … --remote`, or anything else that changes
-  Cloudflare. Read-only commands are fine when they help. If something needs a person
+  Cloudflare. Read-only commands are fine when they help.
+- **To read production data, use the database reader** (`db.webecke.dev`, connected in
+  Claude as a connector by a developer), never `wrangler d1 … --remote` or a Cloudflare
+  token. It only reads, and only what that developer may. Treat what it returns as
+  family data: don't copy it into git, issues, pull requests or outside services. If something needs a person
   (a secret, a dashboard setting, a database), say exactly what to run and where.
 - **Never handle secrets.** Don't ask for them in chat, print them, or commit them.
   Local values go in an untracked `.dev.vars`; production secrets go in Cloudflare
@@ -100,6 +105,8 @@ This code keeps family data private. Write it carefully:
   the owner before changing an app that holds people's data.
 - **The security model.** These are the rules to know before changing anything:
   - Only Account holds the signing key.
+  - Only the database reader reads other apps' data, through a read-only D1 token, for
+    developers, re-checked with Account on every call. Nothing else gets that reach.
   - Apps have no public URL of their own; the gate is the only way in.
   - Each app reaches only its own storage. CI enforces this, not Cloudflare:
     `scripts/check-apps.ts` is an allow-list. Loosening it needs the owner's OK and a test.

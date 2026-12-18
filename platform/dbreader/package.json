@@ -1,0 +1,26 @@
+{
+  "name": "@webecke/dbreader",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "db.webecke.dev: the database reader, a Claude connector (MCP) for developers. See docs/platform-spec.md.",
+  "scripts": {
+    "dev": "wrangler dev --port 8791",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json && tsc -p test/tsconfig.json"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.5.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.9.2",
+    "@cloudflare/workers-types": "5.20261124.2",
+    "@webecke/account": "*",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12",
+    "wrangler": "4.168.0"
+  }
+}

@@ -1,7 +1,7 @@
 # Deploying the platform
 
 Every push to `main` deploys the platform: every app under `apps/`, Account
-(`account.webecke.dev`) and the gate. Merging a pull request is the deploy; nobody
+(`account.webecke.dev`), the gate and the database reader (`db.webecke.dev`). Merging a pull request is the deploy; nobody
 runs `npm run deploy` by hand any more.
 
 The portfolio (`site/`, Cloudflare Pages) deploys on its own, as before, and isn't part
@@ -21,8 +21,8 @@ of this. The wedding site is an app here (`apps/wedding/`).
      so one app's build can't touch another's. It builds and bundles the app, checks
      the build changed no file in git, and uploads the bundle and `dist/` as that
      app's own artifact, `app-builds-<slug>`.
-   - **platform:** builds the app template and packages Account and the gate, without
-     deploying them.
+   - **platform:** builds the app template and packages Account, the gate and the
+     database reader, without deploying them.
    - **build:** passes only if every app and **platform** built.
 
    A pull request that only changes one app checks and builds just that app
@@ -46,7 +46,9 @@ of this. The wedding site is an app here (`apps/wedding/`).
    1. Account's database migrations;
    2. each app: its database migrations, then the app;
    3. Account;
-   4. the gate. It goes last because it can only route to apps that already exist.
+   4. the gate. It comes after the apps because it can only route to apps that already exist;
+   5. the database reader, after Account because it calls Account. It's skipped, with a
+      notice, until its one-time setup is done ([platform/dbreader/README.md](../platform/dbreader/README.md)).
 
 GitHub's actions are pinned to exact commits, so a changed tag can't change what runs
 next to the token.
