@@ -125,7 +125,7 @@ export function Thread({ id }: { id: string }) {
   };
   // Said above the box before sending, since sending can't be taken back.
   const replyNote = !mine
-    ? `${ownerName ?? 'The builder'} sees this with your name, and the bot reads it as from an admin. It doesn’t change their Ship it.`
+    ? `${ownerName ?? 'The builder'} and the bot see this with your name. It doesn’t change their Ship it.`
     : request.status === 'shipping'
       ? 'It’s shipping. Sending a message takes back your Ship it, and the bot stops until you say it again.'
       : null;
