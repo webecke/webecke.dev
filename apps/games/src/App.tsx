@@ -114,6 +114,7 @@ const RoyaleHome = lazy(() => import('./games/royale/RoyalePages').then((m) => (
 const RoyaleLocal = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleLocal })));
 const RoyaleTv = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleTv })));
 const RoyalePad = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyalePad })));
+const BuzzyBeePlay = lazy(() => import('./games/buzzybee/BuzzyBeePlay').then((m) => ({ default: m.BuzzyBeePlay })));
 const DashPlay = lazy(() => import('./games/dash/DashPlay').then((m) => ({ default: m.DashPlay })));
 const ParryPlay = lazy(() => import('./games/parry/ParryPlay').then((m) => ({ default: m.ParryPlay })));
 const SlingerPlay = lazy(() => import('./games/slinger/SlingerPlay').then((m) => ({ default: m.SlingerPlay })));
@@ -481,11 +482,11 @@ function Page({ path: asked }: { path: string }) {
         <WeavePlay key={weaveLevel.n} n={weaveLevel.n} level={weaveLevel} />
       </Loading>
     );
-  const arcade = path.match(/^\/(dash|parry|slinger|tiles)(\/leaderboard(\/best)?)?$/);
+  const arcade = path.match(/^\/(dash|parry|slinger|tiles|buzzybee)(\/leaderboard(\/best)?)?$/);
   if (arcade) {
     const game = arcade[1] as ArcadeGame;
     if (arcade[2]) return <ArcadeLeaderboardPage key={game} game={game} board={arcade[3] ? 'best' : 'today'} />;
-    const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay, tiles: TilesPlay }[game as Exclude<ArcadeGame, 'weave'>];
+    const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay, tiles: TilesPlay, buzzybee: BuzzyBeePlay }[game as Exclude<ArcadeGame, 'weave'>];
     return (
       <Loading>
         <Play key={game} />

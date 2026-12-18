@@ -32,6 +32,7 @@ import { EmberIcon } from './ember/art';
 import { ChaliceIcon } from './chalice/art';
 import { PulseIcon } from './pulse/art';
 import { StarsliceIcon } from './starslice/art';
+import { BuzzyBeeIcon } from './buzzybee/BuzzyBeeIcon';
 import type { Players } from './players';
 
 export interface Game {
@@ -283,6 +284,14 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: StarsliceIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'nightsky', color: '#1a1458' },
+  },
+  buzzybee: {
+    slug: 'buzzybee',
+    name: 'Buzzy Bee',
+    tagline: 'Tap to flap a chubby little bee between flowery tree trunks. How far can she buzz?',
+    Icon: BuzzyBeeIcon,
+    players: { min: 1, max: 1 },
+    theme: { name: 'honey', color: '#b8741a' },
   },
 };
 
