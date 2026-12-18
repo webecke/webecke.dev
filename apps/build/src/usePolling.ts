@@ -13,13 +13,14 @@ const cache = new Map<string, unknown>();
 const inflight = new Map<string, Promise<unknown>>();
 
 /**
- * Start loading `url` for `key` now, if nothing's cached or on its way. Quiet: a failure
+ * Start loading `url` for `key` now, if nothing's cached or on its way. `select` turns the
+ * answer into what the page's own load returns, so the two are the same. Quiet: a failure
  * is dropped, and the page loads it again itself (and shows the error) when it opens.
  */
-export function prefetch(key: string, url: string): void {
+export function prefetch(key: string, url: string, select: (body: never) => unknown = (body) => body): void {
   if (cache.has(key) || inflight.has(key)) return;
   const p = fetch(url)
-    .then((res) => (res.ok ? (res.json() as Promise<unknown>) : null))
+    .then((res) => (res.ok ? (res.json() as Promise<never>).then(select) : null))
     .catch(() => null)
     .then((data) => {
       if (data !== null && !cache.has(key)) cache.set(key, data);
