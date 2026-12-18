@@ -16,8 +16,11 @@ import {
   isClosed,
   MAX_MESSAGE,
   MAX_MESSAGES,
+  MAX_PROGRESS,
+  MAX_PROGRESS_TEXT,
   MAX_SCREENSHOT_BYTES,
   MAX_SCREENSHOTS,
+  PROGRESS_STATUSES,
   prUrl,
   type BuildRequest,
   type Status,
@@ -36,7 +39,7 @@ const ID_RE = /^[0-9a-f-]{36}$/;
 type Json = Record<string, unknown>;
 
 const SERVER_INSTRUCTIONS =
-  'webecke build requests. Before working on one, read docs/builders.md in webecke/webecke.dev: it says what you may change, how to say no, and when you may merge. Call list_pending to find requests waiting on you, then get_request for one.';
+  'webecke build requests. Before working on one, read docs/builders.md in webecke/webecke.dev: it says what you may change, how to say no, and when you may merge. Call list_pending to find requests waiting on you, then get_request for one. While you work, keep the builder posted with post_progress.';
 
 const TOOLS = [
   {
@@ -57,6 +60,16 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string' }, text: { type: 'string' }, status: { type: 'string', enum: [...BOT_STATUSES] } },
+      required: ['id', 'text'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'post_progress',
+    description: `Tell the builder what you're doing right now, in one short, plain sentence ("Reading the Games app", "Running the tests", "Waiting for the checks to pass", "Deploying"). Post one as you start each step, and at least every few minutes during a long one, so they never wonder whether you're still on it. Only while the status is ${PROGRESS_STATUSES.join(', ')} (a queued request moves to working). It doesn't hand the turn back or change Ship it; for a question, or to say a step is ready to look at, use post_message. Up to ${MAX_PROGRESS_TEXT} characters.`,
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, text: { type: 'string', maxLength: MAX_PROGRESS_TEXT } },
       required: ['id', 'text'],
       additionalProperties: false,
     },
@@ -227,7 +240,11 @@ async function callTool(env: Env, name: string, args: Json): Promise<Json> {
     }
     case 'get_request': {
       const req = await requestArg(env, args);
-      const [messages, screenshots] = await Promise.all([store.getMessages(env.DB, req.id), store.getScreenshots(env.DB, req.id)]);
+      const [messages, screenshots, progress] = await Promise.all([
+        store.getMessages(env.DB, req.id),
+        store.getScreenshots(env.DB, req.id),
+        store.getProgress(env.DB, req.id),
+      ]);
       return {
         id: req.id,
         title: req.title,
@@ -241,6 +258,8 @@ async function callTool(env: Env, name: string, args: Json): Promise<Json> {
         pr_url: req.prNumber ? prUrl(req.prNumber) : null,
         messages: messages.map((m) => ({ from: m.author === 'person' ? 'builder' : 'you', text: m.body, at: m.createdAt })),
         screenshots: screenshots.map((s) => ({ caption: s.caption, at: s.createdAt })),
+        // Your latest progress notes, so you know what you last told them.
+        progress: progress.slice(-10).map((p) => ({ text: p.body, at: p.createdAt })),
       };
     }
     case 'post_message': {
@@ -257,6 +276,21 @@ async function callTool(env: Env, name: string, args: Json): Promise<Json> {
       const next = status ?? (req.status === 'queued' ? 'working' : undefined);
       const message = await store.addMessage(env.DB, req.id, 'bot', text, next);
       return { ok: true, message_id: message.id, status: next ?? req.status };
+    }
+    case 'post_progress': {
+      const req = await requestArg(env, args);
+      const text = str(args, 'text');
+      if (text.length > MAX_PROGRESS_TEXT) throw new ToolError(`Keep it to one short sentence, under ${MAX_PROGRESS_TEXT} characters.`);
+      if (!PROGRESS_STATUSES.includes(req.status)) {
+        throw new ToolError(
+          isClosed(req.status)
+            ? `This request is ${req.status}.`
+            : `It's the builder's turn (${req.status}). To go back to work, set the status to working first; to talk to them, use post_message.`,
+        );
+      }
+      if ((await store.countProgress(env.DB, req.id)) >= MAX_PROGRESS) throw new ToolError(`That's ${MAX_PROGRESS} progress notes on this request, the most there can be. Use post_message.`);
+      const note = await store.addProgress(env.DB, req.id, text);
+      return { ok: true, progress_id: note.id, status: req.status === 'queued' ? 'working' : req.status };
     }
     case 'set_status': {
       const req = await requestArg(env, args);

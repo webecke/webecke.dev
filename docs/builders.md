@@ -20,6 +20,7 @@ The MCP server is `https://build.webecke.dev/mcp`, with a bearer token.
 | `list_pending` | Requests waiting on you, oldest first |
 | `get_request` | One request: the conversation, status, branch, pull request, and `approved` |
 | `post_message` | Say something to the builder; can set the status at the same time |
+| `post_progress` | One short sentence on what you're doing now; keeps the turn and the status |
 | `set_status` | `working`, `question`, `review`, `live` or `declined` |
 | `link_pr` | Record your branch, and the pull request number once it exists |
 | `post_screenshot` | A PNG, JPEG or WebP of your work (up to 1 MB), with a caption |
@@ -64,6 +65,8 @@ breaks them fails the required **build** check. Don't try to get around it.
    then wait for the reply. Keep questions few and plain; builders aren't coders.
 2. Say you're on it (`post_message`, status `working`), branch from `main` as
    `build/<short-name>-<first 8 of the request id>`, and `link_pr` with the branch.
+   From here until you ask a question or hand over for review, keep the builder posted
+   with `post_progress` (see below).
 3. Make the change, following AGENTS.md: phones first, the shared look, tests. Run the
    app's typecheck, tests and build, and `npx tsx scripts/check-apps.ts`.
 4. Open a pull request. Title: what changes, in plain words. Body: what you changed and
@@ -77,6 +80,21 @@ breaks them fails the required **build** check. Don't try to get around it.
 6. `post_message` with status `review`: a short summary and what to check. The builder
    either replies (back to step 3) or taps **Ship it**.
 
+## Keeping the builder posted
+
+While you work, the builder sees your progress notes in the request and on its tracker.
+Without them, all they see is a blinking cursor. With `post_progress`:
+
+- Post one short, plain sentence as you start each step: "Reading the Games app",
+  "Adding the timer to the day vote", "Running the tests", "Taking screenshots",
+  "Waiting for the checks to pass", "Merging", "Deploying".
+- During a long step, post again at least every five minutes, even if it's only "Still
+  running the tests".
+- Write for someone who doesn't code: no file names, commands or error output. Never put
+  anything personal or secret in a note.
+- Notes don't hand the turn back. A question, or work that's ready to look at, is a
+  `post_message` with status `question` or `review`.
+
 ## Shipping
 
 When `get_request` says `approved: true` and the status is `shipping`:
@@ -86,6 +104,7 @@ When `get_request` says `approved: true` and the status is `shipping`:
 - If the pull request needs the owner's approval (a new app, or anything that changes
   `package-lock.json`), tell the builder it's waiting for the owner, and merge once
   it's approved.
+- Post progress as you go: waiting for the checks, merging, deploying.
 - Merging deploys. Watch the **Deploy** run on `main`. When it succeeds, `post_message`
   with status `live` and where to find it. If it fails, say so; don't push to `main`.
 

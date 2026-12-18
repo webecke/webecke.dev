@@ -788,7 +788,9 @@ GitHub as a GitHub App and in the app through its MCP server.
 - **The app.** Each request is a conversation in the app's D1: the builder's messages,
   the bot's replies and screenshots (PNG, JPEG or WebP, ≤ 1 MB each, stored as blobs),
   the bot's branch and pull request, and a status (queued, working, question, review,
-  shipping, live, declined, cancelled). Builders see their own; webecke admins can see
+  shipping, live, declined, cancelled). While the bot works it posts short progress
+  notes ("Running the tests"), which don't hand the turn back, and the request page shows
+  a tracker of where the request is on its way to live. Builders see their own; webecke admins can see
   everyone's but act only on their own. Five new requests a week each (admins: no cap).
 - **Ship it.** Only the builder can approve, and only a request in review with a pull
   request. A later message from them, the bot going back to work, or a different pull

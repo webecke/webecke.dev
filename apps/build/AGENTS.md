@@ -17,7 +17,7 @@ every change, including the ways it must fail.
 ## The two doors
 
 - **`/api/*`, for builders** (`worker/api.ts`): their requests, messages, screenshots,
-  Ship it and Cancel. A request is visible to the person who asked and to admins (404 to
+  the bot's progress notes, Ship it and Cancel. A request is visible to the person who asked and to admins (404 to
   anyone else); only the person who asked can act on it.
 - **`/mcp`, for the bot** (`worker/mcp.ts`): an MCP server (JSON-RPC over HTTP, no
   sessions). It's in `publicPaths`, so the gate lets it through without a sign-in; the
@@ -63,6 +63,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | Path | What |
 | --- | --- |
 | `src/` | The page: React + Vite. `App.tsx` routes to `pages/`: the list, a new request, one request (`/r/<id>`) |
+| `src/components/StatusTrack.tsx` | The tracker on a request: sent, building, review, shipping, live |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `worker/index.ts` | The Worker: `webeckeApp()` hands you `user`; sets security headers |
 | `worker/api.ts` | The builders' API under `/api/*` |

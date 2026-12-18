@@ -1,7 +1,7 @@
 // The Worker through its real entry (webeckeApp), on a real SQLite database with the
 // migrations applied (tests/d1.ts), as the gate would reach it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAX_MESSAGE, MAX_SCREENSHOT_BYTES, WEEKLY_REQUESTS, type RequestDetail, type RequestSummary } from '../shared/build';
+import { MAX_MESSAGE, MAX_PROGRESS, MAX_PROGRESS_TEXT, MAX_SCREENSHOT_BYTES, WEEKLY_REQUESTS, type RequestDetail, type RequestSummary } from '../shared/build';
 import type { Env } from '../worker/env';
 import worker from '../worker/index';
 import { testDb } from './d1';
@@ -246,7 +246,7 @@ describe("the bot's door (/mcp)", () => {
     const notified = await send(new Request('https://build.webecke.dev/mcp', { method: 'POST', headers: { authorization: `Bearer ${BOT_TOKEN}` }, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) }));
     expect(notified.status).toBe(202);
     const list = await asJson<{ result: { tools: { name: string }[] } }>(await mcp('tools/list'));
-    expect(list.result.tools.map((t) => t.name).sort()).toEqual(['get_request', 'link_pr', 'list_pending', 'post_message', 'post_screenshot', 'set_status']);
+    expect(list.result.tools.map((t) => t.name).sort()).toEqual(['get_request', 'link_pr', 'list_pending', 'post_message', 'post_progress', 'post_screenshot', 'set_status']);
     expect((await asJson<{ error: { code: number } }>(await mcp('nope'))).error.code).toBe(-32601);
   });
 
@@ -334,6 +334,66 @@ describe("the bot's door (/mcp)", () => {
       const id = await shipped();
       await tool('post_message', { id, text: 'Waiting for the checks.' });
       expect(await approved(id)).toBe(true);
+    });
+  });
+
+  describe('progress notes', () => {
+    it('show the builder what the bot is doing, without handing the turn back', async () => {
+      const id = await newRequest();
+      const r = await tool('post_progress', { id, text: 'Reading the Games app' });
+      expect(r.isError).toBeFalsy();
+      expect(r.structuredContent).toMatchObject({ ok: true, status: 'working' });
+      const d = await detail(id);
+      // The first one starts the work, and it's still the bot's turn.
+      expect(d.request).toMatchObject({ status: 'working', botTurn: true });
+      expect(d.progress).toMatchObject([{ body: 'Reading the Games app' }]);
+      // They aren't messages: the conversation is just the builder's request.
+      expect(d.messages).toHaveLength(1);
+      expect((await tool('list_pending', {})).structuredContent).toMatchObject({ requests: [{ id }] });
+      expect((await tool('get_request', { id })).structuredContent).toMatchObject({ progress: [{ text: 'Reading the Games app' }] });
+    });
+
+    it('keep the turn with the builder when it is theirs, and leave Ship it alone', async () => {
+      const id = await newRequest();
+      await tool('post_message', { id, text: 'On it!', status: 'working' });
+      await tool('post_progress', { id, text: 'Writing the timer' });
+      expect((await detail(id)).request).toMatchObject({ status: 'working', botTurn: false });
+
+      await tool('link_pr', { id, branch: 'build/mafia-timer', pr_number: 140 });
+      await tool('set_status', { id, status: 'review' });
+      await send(local(`/api/requests/${id}/ship`, post({})), SAM);
+      expect((await tool('post_progress', { id, text: 'Waiting for the checks to pass' })).isError).toBeFalsy();
+      expect((await tool('get_request', { id })).structuredContent).toMatchObject({ status: 'shipping', approved: true });
+    });
+
+    it("are refused while it's the builder's turn, and once it's finished", async () => {
+      const id = await newRequest();
+      await tool('post_message', { id, text: 'Which round?', status: 'question' });
+      expect((await tool('post_progress', { id, text: 'Still thinking' })).isError).toBe(true);
+      await tool('link_pr', { id, branch: 'build/mafia-timer', pr_number: 140 });
+      await tool('set_status', { id, status: 'review' });
+      expect((await tool('post_progress', { id, text: 'Still thinking' })).isError).toBe(true);
+      await send(local(`/api/requests/${id}/cancel`, post({})), SAM);
+      expect((await tool('post_progress', { id, text: 'Still thinking' })).isError).toBe(true);
+      expect((await detail(id)).progress).toEqual([]);
+    });
+
+    it('are short, and only so many', async () => {
+      const id = await newRequest();
+      for (const text of ['', '   ', 'x'.repeat(MAX_PROGRESS_TEXT + 1)]) {
+        expect((await tool('post_progress', { id, text })).isError, JSON.stringify(text)).toBe(true);
+      }
+      expect((await tool('post_progress', { id: 'not-an-id', text: 'Hi' })).isError).toBe(true);
+      for (let i = 0; i < MAX_PROGRESS; i++) await tool('post_progress', { id, text: `Step ${i}` });
+      expect((await tool('post_progress', { id, text: 'One more' })).isError).toBe(true);
+      expect((await detail(id)).progress).toHaveLength(MAX_PROGRESS);
+    });
+
+    it('are seen only by the builder (and admins)', async () => {
+      const id = await newRequest();
+      await tool('post_progress', { id, text: 'Reading the Games app' });
+      expect((await send(local(`/api/requests/${id}`), ALEX)).status).toBe(404);
+      expect((await detail(id, ADMIN)).progress).toMatchObject([{ body: 'Reading the Games app' }]);
     });
   });
 
