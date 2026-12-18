@@ -8,7 +8,7 @@ const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/;
 
 /** Slugs that can never be apps (existing subdomains and platform names). */
 export const RESERVED_SLUGS: readonly string[] = [
-  'account', 'admin', 'api', 'craft', 'gate', 'mail', 'www',
+  'account', 'admin', 'api', 'craft', 'db', 'gate', 'mail', 'www',
 ];
 
 export function isValidSlug(slug: string): boolean {

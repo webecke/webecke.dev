@@ -1,6 +1,6 @@
 /**
- * What the gate can ask the account service over its service binding
- * (entrypoint "AccountRPC"). These methods are not reachable from the internet.
+ * What the gate and the database reader can ask the account service over their service
+ * bindings (entrypoint "AccountRPC"). These methods are not reachable from the internet.
  */
 import type { WebeckePerson, WebeckeUser } from '@webecke/sdk';
 
@@ -22,6 +22,22 @@ export interface ExchangeResult {
   /** Token expiry, seconds since the epoch. */
   expiresAt: number;
   user: WebeckeUser;
+}
+
+/**
+ * Who is using the database reader (db.webecke.dev) and what they may read, from the
+ * Account sign-in (`sessionId`) behind their connection. See src/dbreader.ts.
+ */
+export interface DevAccess {
+  userId: string;
+  sessionId: string;
+  /** The name everyone sees (never an email). */
+  name: string;
+  isAdmin: boolean;
+  /** Slugs of the apps whose databases they may read: the apps they can open. */
+  apps: string[];
+  /** Whether they may read Account's own database (admins only). */
+  accountDb: boolean;
 }
 
 export interface AccountRpcApi {
@@ -50,4 +66,15 @@ export interface AccountRpcApi {
    * Throws if Account can't answer.
    */
   findPeople(sessionId: string, userId: string, app: string, request: PeopleRequest): Promise<FindPeopleResult>;
+  /**
+   * The database reader: swap a one-time code from /authorize?app=db for who signed in
+   * and what they may read. Null if the code is unknown, used, expired, not the reader's,
+   * or the person may not use the reader.
+   */
+  exchangeDevCode(code: string): Promise<DevAccess | null>;
+  /**
+   * The database reader: what this person may read now. Null once the sign-in behind the
+   * connection has ended, isn't theirs, or they may no longer use the reader.
+   */
+  devAccess(sessionId: string, userId: string): Promise<DevAccess | null>;
 }

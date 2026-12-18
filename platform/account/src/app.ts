@@ -8,6 +8,7 @@ import { canAccess, isPublicApp, safeReturnPath } from '@webecke/sdk/access';
 import { TOKEN_TTL_SECONDS, signUserToken } from '@webecke/sdk/token';
 import { form, handleAdmin } from './admin';
 import { createAuth, PUBLIC_AUTH_PATHS, SESSION_DAYS, type Auth } from './auth';
+import { canUseDbReader, DB_READER, DB_READER_SLUG } from './dbreader';
 import { cleanupTickets, consumeTicket, createTicket, loadSubject, loadUser, sessionIsLive, setAvatar, type AccountUser } from './data';
 import { appUrl, type Env } from './env';
 import { publicJwks, signingKey } from './keys';
@@ -148,7 +149,10 @@ async function authorize(r: Req): Promise<Response> {
   const { request, deps } = r;
   const { env } = deps;
   const url = new URL(request.url);
-  const app = findApp(deps.registry, url.searchParams.get('app'));
+  const slug = url.searchParams.get('app');
+  // The database reader signs in here like an app, but by its own rule (src/dbreader.ts).
+  const isDbReader = slug === DB_READER_SLUG;
+  const app = isDbReader ? DB_READER : findApp(deps.registry, slug);
   const state = url.searchParams.get('state') ?? '';
   const prompt = url.searchParams.get('prompt');
   if (!app || !STATE_RE.test(state) || (prompt !== null && prompt !== 'none')) {
@@ -166,7 +170,7 @@ async function authorize(r: Req): Promise<Response> {
   }
 
   const subject = await loadSubject(env.DB, user);
-  if (!canAccess(subject, app)) {
+  if (!(isDbReader ? canUseDbReader(subject) : canAccess(subject, app))) {
     if (prompt === 'none') return redirect(callback({ error: 'access_denied', state }), [hintCookie(env, true)]);
     return noAccessPage(appName(app), user, { 'set-cookie': hintCookie(env, true) ?? '' });
   }
@@ -339,7 +343,7 @@ export async function handleRequest(request: Request, deps: Deps): Promise<Respo
   return notFoundPage();
 }
 
-// ---------- RPC (gate only) ----------
+// ---------- RPC (the gate; the database reader's methods are in src/dbreader.ts) ----------
 
 export async function exchangeCode(deps: Deps, code: unknown, slug: unknown): Promise<ExchangeResult | null> {
   if (typeof code !== 'string' || typeof slug !== 'string') return null;
