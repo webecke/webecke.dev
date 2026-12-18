@@ -47,6 +47,33 @@ export function ago(iso: string, now = Date.now()): string {
   return `${Math.round(h / 24)}d ago`;
 }
 
+/**
+ * Whose move it is, which is what the list sorts by. The status alone can't say: the
+ * bot can ask something and hand the turn back while the status still reads WORKING.
+ */
+export type Turn = 'you' | 'bot' | 'done';
+export function turnOf(r: { status: Status; botTurn: boolean }): Turn {
+  if (isClosed(r.status)) return 'done';
+  return r.botTurn ? 'bot' : 'you';
+}
+
+/**
+ * One short line on what's happening, for a card or the status panel. `mine` false is an
+ * admin looking at someone else's request.
+ */
+export function turnLine(r: { status: Status; botTurn: boolean }, mine = true): string {
+  const turn = turnOf(r);
+  if (turn === 'done') return STATUS_HINT[r.status];
+  if (turn === 'you') {
+    if (!mine) return r.status === 'review' ? 'The builder’s turn: theirs to look over and ship.' : 'The builder’s turn: the bot is waiting on their reply.';
+    if (r.status === 'review') return 'Your turn: look it over, then ship it or say what to change.';
+    return 'Your turn: the bot is waiting on your reply.';
+  }
+  if (r.status === 'queued') return 'The bot’s turn: it hasn’t picked this up yet.';
+  if (r.status === 'shipping') return 'The bot’s turn: merging once every check passes.';
+  return 'The bot’s turn: it’s reading your latest and working on it.';
+}
+
 /** The road a request takes, start to finish. Question is a stop along "working". */
 export const TRACK = [
   { status: 'queued', label: 'sent to the bot' },
