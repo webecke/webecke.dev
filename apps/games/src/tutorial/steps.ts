@@ -121,6 +121,10 @@ export const ART_NAMES = [
   'gatecrash-2',
   'gatecrash-3',
   'gatecrash-4',
+  'lowstar-1',
+  'lowstar-2',
+  'lowstar-3',
+  'lowstar-4',
 ] as const;
 export type ArtName = (typeof ART_NAMES)[number];
 
@@ -718,6 +722,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Crash the Gatekeeper',
       text: 'Dodge spikes and blades. At the end, the Gatekeeper takes as many archers as its number. Have more and you win; coins from every run buy upgrades.',
       art: 'gatecrash-4',
+    },
+  ],
+  lowstar: [
+    {
+      title: 'Turns go by speed',
+      text: 'Faster fighters move more often. The line along the top of a fight shows who moves next. Tap Auto any time to let the squad fight on its own.',
+      art: 'lowstar-1',
+    },
+    {
+      title: 'Strike or use a skill',
+      text: 'On a hero’s turn, tap a monster, then Strike to earn a squad point or use the hero’s Skill to spend one. The squad shares up to 5.',
+      art: 'lowstar-2',
+    },
+    {
+      title: 'Break their guard',
+      text: 'The white bar is a monster’s guard. Only the elements shown under it crack it. Break it to knock the monster back in line, and stop a boss gathering power.',
+      art: 'lowstar-3',
+    },
+    {
+      title: 'Raise any hero to 5 stars',
+      text: 'A full charge lets a hero cut in with an ultimate. Clear floors to earn crystals for summons, gold for levels, and star shards to promote even a 1-star hero to 5.',
+      art: 'lowstar-4',
     },
   ],
 };

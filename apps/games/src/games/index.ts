@@ -35,6 +35,7 @@ import { StarsliceIcon } from './starslice/art';
 import { BuzzyBeeIcon } from './buzzybee/BuzzyBeeIcon';
 import { BeaconIcon } from './beacon/art';
 import { GatecrashIcon } from './gatecrash/art';
+import { LowstarIcon } from './lowstar/art';
 import type { Players } from './players';
 
 export interface Game {
@@ -310,6 +311,14 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: GatecrashIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'banner', color: '#2563c9' },
+  },
+  lowstar: {
+    slug: 'lowstar',
+    name: 'Lowstar',
+    tagline: 'Summon a squad of star-blessed heroes and climb a 100-floor tower in turn-based fights. Even the 1-star heroes nobody wants can become legends.',
+    Icon: LowstarIcon,
+    players: { min: 1, max: 1 },
+    theme: { name: 'starwell', color: '#a3245f' },
   },
 };
 

@@ -11,6 +11,8 @@ import { CORNERS } from '../../shared/ember/hex';
 import { PieceShape } from '../games/chalice/art';
 import { AXES, GARNET, GOLD, type Kind, type Side } from '../../shared/chalice/rules';
 import type { ArtName } from './steps';
+import { ElementMark, MonsterArt, Portrait } from '../games/lowstar/art';
+import { HERO_BY_ID } from '../../shared/lowstar/data';
 
 const BEE_SKY = '#a9dcff';
 
@@ -1335,6 +1337,37 @@ function GcBandit({ x, y }: { x: number; y: number }) {
       <circle cx={x} cy={y + 5} r="5.5" fill="#b91c1c" />
       <circle cx={x} cy={y - 2} r="4" fill="#d6a070" />
       <path d={`M${x - 4} ${y - 4}l-3-4M${x + 4} ${y - 4}l3-4`} stroke="#3f2a1a" strokeWidth="2" strokeLinecap="round" />
+    </g>
+  );
+}
+
+
+/* ---------- Lowstar ---------- */
+
+const LS_SKY = '#2a1846';
+
+/** A Lowstar hero's face at (x, y), `s` wide. */
+function LsHero({ id, x, y, s = 36 }: { id: string; x: number; y: number; s?: number }) {
+  return (
+    <svg x={x - s / 2} y={y - s / 2} width={s} height={s} viewBox="0 0 100 100">
+      <Portrait hero={HERO_BY_ID[id]} />
+    </svg>
+  );
+}
+
+function LsFoe({ x, y, s = 44, color = '#7cc35a', shape = 'blob' as const, boss = false }: { x: number; y: number; s?: number; color?: string; shape?: 'blob' | 'imp' | 'mushroom'; boss?: boolean }) {
+  return (
+    <svg x={x - s / 2} y={y - s / 2} width={s} height={s} viewBox="0 0 100 100" overflow="visible">
+      <MonsterArt shape={shape} color={color} boss={boss} />
+    </svg>
+  );
+}
+
+function LsBar({ x, y, w, fill, of = 1, c }: { x: number; y: number; w: number; fill: number; of?: number; c: string }) {
+  return (
+    <g>
+      <rect x={x} y={y} width={w} height={6} rx={3} fill="#000000" opacity="0.4" />
+      <rect x={x} y={y} width={(w * fill) / of} height={6} rx={3} fill={c} />
     </g>
   );
 }
@@ -2818,6 +2851,84 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <BeeTrunk x={150} top={44} bottom={104} look={0} />
       <BeePic x={70} y={76} />
       <Arrow x1={92} y1={78} x2={140} y2={74} c="#7a4a12" w={2.5} dash="4 4" />
+    </Scene>
+  ),
+  'lowstar-1': () => (
+    <Scene bg={LS_SKY}>
+      <Label x={120} y={22} c="#ffd166" size={11}>
+        who moves next
+      </Label>
+      <circle cx={60} cy={50} r={20} fill="none" stroke="#ffd166" strokeWidth="3" />
+      <LsHero id="hettie" x={60} y={50} s={36} />
+      <LsFoe x={104} y={50} s={30} color="#f07a3c" shape="imp" />
+      <LsHero id="pip" x={144} y={50} s={28} />
+      <LsHero id="hettie" x={182} y={50} s={28} />
+      <Arrow x1={40} y1={96} x2={200} y2={96} c="#ffffff" w={2} dash="5 4" />
+      <Label x={60} y={124} c="#ffffff" size={11}>
+        fast
+      </Label>
+      <Label x={182} y={124} c="#ffffff" size={11}>
+        moves again
+      </Label>
+    </Scene>
+  ),
+  'lowstar-2': () => (
+    <Scene bg={LS_SKY}>
+      <LsFoe x={120} y={44} s={50} />
+      <circle cx={120} cy={44} r={30} fill="none" stroke="#ffd166" strokeWidth="2.5" />
+      <Tap x={120} y={44} c="#ffd166" />
+      <rect x={30} y={96} width={84} height={34} rx={8} fill="#a3245f" />
+      <Label x={72} y={112} size={12}>
+        Strike
+      </Label>
+      <Label x={72} y={125} size={9}>
+        +1 point
+      </Label>
+      <rect x={126} y={96} width={84} height={34} rx={8} fill="#f4e3ea" />
+      <Label x={168} y={112} c="#3a2440" size={12}>
+        Skill
+      </Label>
+      <Label x={168} y={125} c="#3a2440" size={9}>
+        −1 point
+      </Label>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <rect key={`p${i}`} x={22 + i * 14} y={74} width={9} height={9} rx={2} transform={`rotate(45 ${26.5 + i * 14} 78.5)`} fill={i < 3 ? '#ffd166' : 'none'} stroke="#ffd166" strokeWidth="1.5" />
+      ))}
+    </Scene>
+  ),
+  'lowstar-3': () => (
+    <Scene bg={LS_SKY}>
+      <LsFoe x={80} y={54} s={60} color="#d65a6a" shape="mushroom" boss />
+      <LsBar x={50} y={98} w={60} fill={0.8} c="#ff5d6c" />
+      <LsBar x={50} y={108} w={60} fill={0.15} c="#ffffff" />
+      <svg x={64} y={118} width={14} height={14} viewBox="0 0 24 24">
+        <ElementMark element="ember" />
+      </svg>
+      <svg x={82} y={118} width={14} height={14} viewBox="0 0 24 24">
+        <ElementMark element="gale" />
+      </svg>
+      <LsHero id="pip" x={180} y={64} s={44} />
+      <Arrow x1={156} y1={68} x2={118} y2={62} c="#f2683c" w={3} />
+      <Label x={180} y={112} c="#ffd166" size={14}>
+        Break!
+      </Label>
+    </Scene>
+  ),
+  'lowstar-4': () => (
+    <Scene bg={LS_SKY}>
+      <LsHero id="nell" x={60} y={62} s={52} />
+      <Label x={60} y={112} c="#ffd166" size={13}>
+        ★
+      </Label>
+      <Arrow x1={96} y1={62} x2={144} y2={62} c="#ffffff" w={3} />
+      <circle cx={180} cy={62} r={32} fill="#ffd166" opacity="0.25" />
+      <LsHero id="nell" x={180} y={62} s={52} />
+      <Label x={180} y={112} c="#ffd166" size={13}>
+        ★★★★★
+      </Label>
+      <Label x={120} y={138} c="#ffffff" size={10}>
+        gold, shards and copies
+      </Label>
     </Scene>
   ),
   'gatecrash-1': () => (

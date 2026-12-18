@@ -66,6 +66,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   beacon: async () => fail('Not found', 404),
   // Gatecrash keeps its levels and upgrades on the phone: nothing on the server.
   gatecrash: async () => fail('Not found', 404),
+  // Lowstar keeps everything on the phone, so it has no API.
+  lowstar: async () => fail('Not found', 404),
 };
 
 /** A request for /api/…: to its game's API, or 404 if there's no such game. */
