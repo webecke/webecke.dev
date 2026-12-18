@@ -840,7 +840,7 @@ GitHub as a GitHub App and in the app through its MCP server.
 - **The bot's door** is `/mcp` (in `publicPaths`, so the gate lets it through without a
   sign-in). It answers only requests with the `BOT_TOKEN` secret (compared in constant
   time) and no `Origin` header, so a page in a browser can't use it. It never sees
-  builders' names or emails.
+  emails or builders' names; an admin's message comes with the admin's first name.
 - **Waking the bot.** When something needs it, the Worker POSTs
   `{ event, request_id, url }` to `BOT_WEBHOOK_URL` (https only, optional
   `BOT_WEBHOOK_TOKEN`), never what the builder wrote. Without it the bot polls.

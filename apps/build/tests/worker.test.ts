@@ -185,7 +185,11 @@ describe('builders', () => {
 
       const got = (await tool('get_request', { id })).structuredContent as { messages: { from: string; text: string }[] };
       expect(got.messages.map((m) => m.from)).toEqual(['builder', 'you', 'admin', 'builder']);
+      // The admin by first name (dev users are all "Sam Example"); the builder never.
+      expect(got.messages[2]).toMatchObject({ from: 'admin', name: 'Sam' });
+      expect(got.messages.filter((m) => 'name' in m)).toHaveLength(1);
       expect(JSON.stringify(got)).not.toContain('example.com');
+      expect(JSON.stringify(got)).not.toContain('Example');
     });
 
     it("an admin's own request is theirs: their messages are the builder's", async () => {
@@ -614,9 +618,9 @@ describe('migration 0004 (who wrote each message)', () => {
     raw.prepare("insert into requests (id, user_id, title, target, status, bot_turn, created_at, updated_at) values ('r1', 'u-sam', 'A timer', 'games', 'review', 0, ?, ?)").run(at, at);
     raw.prepare("insert into messages (id, request_id, author, body, created_at) values ('m1', 'r1', 'person', 'Add a timer.', ?), ('m2', 'r1', 'bot', 'Done.', ?)").run(at, at);
     applyMigration(raw, '0004_add_message_sender.sql');
-    expect(raw.prepare('select id, user_id from messages order by id').all()).toEqual([
-      { id: 'm1', user_id: 'u-sam' },
-      { id: 'm2', user_id: null },
+    expect(raw.prepare('select id, user_id, sender_name from messages order by id').all()).toEqual([
+      { id: 'm1', user_id: 'u-sam', sender_name: null },
+      { id: 'm2', user_id: null, sender_name: null },
     ]);
   });
 });

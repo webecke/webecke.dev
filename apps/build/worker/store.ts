@@ -102,6 +102,15 @@ export async function getMessages(db: D1Database, requestId: string): Promise<Me
   return results;
 }
 
+/** The conversation for the bot: each message with an admin's first name, if an admin wrote it. */
+export async function getMessagesForBot(db: D1Database, requestId: string): Promise<(Message & { senderName: string | null })[]> {
+  const { results } = await db
+    .prepare('select id, author, user_id as userId, sender_name as senderName, body, created_at as createdAt from messages where request_id = ? order by created_at asc, rowid asc')
+    .bind(requestId)
+    .all<Message & { senderName: string | null }>();
+  return results;
+}
+
 export async function getScreenshots(db: D1Database, requestId: string): Promise<Screenshot[]> {
   const { results } = await db
     .prepare('select id, caption, created_at as createdAt from screenshots where request_id = ? order by created_at asc, rowid asc')
@@ -140,7 +149,7 @@ export async function createRequest(db: D1Database, r: { id: string; userId: str
 const UNAPPROVES: readonly Status[] = ['working', 'question', 'review'];
 
 /** Who's writing: the bot, the builder who asked, or a webecke admin on their request. */
-export type Sender = { author: 'bot' } | { author: 'person'; userId: string; asker: boolean };
+export type Sender = { author: 'bot' } | { author: 'person'; userId: string; asker: true } | { author: 'person'; userId: string; asker: false; name: string | null };
 
 /**
  * A message, and the request's turn and status, together. A person's message hands the
@@ -154,6 +163,8 @@ export type Sender = { author: 'bot' } | { author: 'person'; userId: string; ask
  */
 export async function addMessage(db: D1Database, requestId: string, from: Sender, body: string, status?: Status): Promise<Message> {
   const userId = from.author === 'person' ? from.userId : null;
+  // Only an admin's name is kept, for the bot (see migrations/0004).
+  const senderName = from.author === 'person' && !from.asker ? from.name : null;
   const message: Message = { id: crypto.randomUUID(), author: from.author, userId, body, createdAt: now() };
   const at = message.createdAt;
   let update: D1PreparedStatement;
@@ -171,7 +182,9 @@ export async function addMessage(db: D1Database, requestId: string, from: Sender
     update = db.prepare('update requests set bot_turn = 0, updated_at = ? where id = ?').bind(at, requestId);
   }
   await db.batch([
-    db.prepare('insert into messages (id, request_id, author, user_id, body, created_at) values (?, ?, ?, ?, ?, ?)').bind(message.id, requestId, from.author, userId, body, at),
+    db
+      .prepare('insert into messages (id, request_id, author, user_id, sender_name, body, created_at) values (?, ?, ?, ?, ?, ?, ?)')
+      .bind(message.id, requestId, from.author, userId, senderName, body, at),
     update,
   ]);
   return message;

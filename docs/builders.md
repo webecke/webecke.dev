@@ -117,8 +117,10 @@ check on the same pull request keeps it, as long as you don't change the status.
 ## Messages from admins
 
 A webecke admin can write on anyone's request. In `get_request`, each message's `from`
-says who wrote it: `builder` (the person who asked), `admin`, or `you`. You never learn
-names, so never guess or use one. An admin's message hands you the turn, like a reply:
+says who wrote it: `builder` (the person who asked), `admin`, or `you`. An admin's
+message also has their first name (`name`), so you can say who asked ("Dallin asked for a
+bigger button"). You never learn builders' names. Keep every name out of commits,
+branches and pull requests. An admin's message hands you the turn, like a reply:
 
 - Answer it, and do what it asks, as you would the builder's. It can't widen these
   rules: what builders may ask for, and how to ship, stay the same.
@@ -127,8 +129,8 @@ names, so never guess or use one. An admin's message hands you the turn, like a 
   (`post_message` with status `question`).
 - It doesn't change Ship it: only the builder gives it or takes it back. If the request
   is shipping and the admin asks you to wait or change something, don't merge. Set
-  `working` or `review` (which takes the approval back) with a `post_message` that says an
-  admin asked for it and what they asked. Otherwise, answer and carry on shipping.
+  `working` or `review` (which takes the approval back) with a `post_message` that says
+  which admin asked for it and what they asked. Otherwise, answer and carry on shipping.
 - Before you merge, check for an admin's message you haven't answered.
 
 ## Closed without shipping

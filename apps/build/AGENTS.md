@@ -25,7 +25,9 @@ every change, including the ways it must fail.
 - **`/mcp`, for the bot** (`worker/mcp.ts`): an MCP server (JSON-RPC over HTTP, no
   sessions). It's in `publicPaths`, so the gate lets it through without a sign-in; the
   Worker checks the `BOT_TOKEN` bearer token itself and refuses any request with an
-  `Origin` header (browsers). It never hands out names or emails.
+  `Origin` header (browsers). It never hands out emails or builders' names; an admin's
+  message carries the admin's first name, kept with it when they wrote it (the bot can't
+  look names up). That's the one name this app stores.
 
 When the bot has something to do, `worker/notify.ts` POSTs the request's id and link (not
 its text) to `BOT_WEBHOOK_URL`.

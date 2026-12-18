@@ -34,6 +34,8 @@ async function readJson(request: Request): Promise<Record<string, unknown> | nul
   return body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
 }
 
+const firstName = (name: string | undefined) => name?.trim().split(/\s+/)[0]?.slice(0, 40) || null;
+
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
 export async function handleApi(request: Request, env: Env, user: WebeckeUser | null, ctx: ExecutionContext): Promise<Response> {
@@ -117,7 +119,9 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
     if (!body || body.length > MAX_MESSAGE) return json({ error: `Write something, up to ${MAX_MESSAGE} characters.` }, 400);
     if (isClosed(req.status)) return json({ error: 'This request is finished. Start a new one.' }, 409);
     if ((await store.countMessages(env.DB, req.id)) >= MAX_MESSAGES) return json({ error: 'This conversation is full. Start a new request.' }, 409);
-    const message = await store.addMessage(env.DB, req.id, { author: 'person', userId: user.id, asker: mine }, body);
+    // An admin's first name goes with their message so the bot can say who asked.
+    const from: store.Sender = mine ? { author: 'person', userId: user.id, asker: true } : { author: 'person', userId: user.id, asker: false, name: firstName(user.name) };
+    const message = await store.addMessage(env.DB, req.id, from, body);
     wake('message', req.id);
     return json({ message }, 201);
   }

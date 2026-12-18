@@ -50,7 +50,7 @@ const TOOLS = [
   {
     name: 'get_request',
     description:
-      'One request: what the builder asked for, the whole conversation, its status, branch and pull request, and whether the builder has said Ship it (approved). Each message says who it is from: builder (who asked), admin (a webecke admin writing on their request), or you. Merge only when approved is true and every check is green.',
+      'One request: what the builder asked for, the whole conversation, its status, branch and pull request, and whether the builder has said Ship it (approved). Each message says who it is from: builder (who asked), admin (a webecke admin writing on their request, with their first name), or you. Merge only when approved is true and every check is green.',
     inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false },
   },
   {
@@ -249,7 +249,7 @@ async function callTool(env: Env, name: string, args: Json): Promise<Json> {
     case 'get_request': {
       const req = await requestArg(env, args);
       const [messages, screenshots, progress] = await Promise.all([
-        store.getMessages(env.DB, req.id),
+        store.getMessagesForBot(env.DB, req.id),
         store.getScreenshots(env.DB, req.id),
         store.getProgress(env.DB, req.id),
       ]);
@@ -266,9 +266,12 @@ async function callTool(env: Env, name: string, args: Json): Promise<Json> {
         branch: req.branch,
         pr_number: req.prNumber,
         pr_url: req.prNumber ? prUrl(req.prNumber) : null,
-        // builder: the person who asked. admin: a webecke admin writing on their request
-        // (never named). you: your own.
-        messages: messages.map((m) => ({ from: m.author === 'bot' ? 'you' : m.userId === null || m.userId === req.userId ? 'builder' : 'admin', text: m.body, at: m.createdAt })),
+        // builder: the person who asked (never named). admin: a webecke admin writing on
+        // their request, with their first name when known. you: your own.
+        messages: messages.map((m) => {
+          const from = m.author === 'bot' ? 'you' : m.userId === null || m.userId === req.userId ? 'builder' : 'admin';
+          return { from, ...(from === 'admin' ? { name: m.senderName } : {}), text: m.body, at: m.createdAt };
+        }),
         screenshots: screenshots.map((s) => ({ caption: s.caption, at: s.createdAt })),
         // Your latest progress notes, so you know what you last told them.
         progress: progress.slice(-10).map((p) => ({ text: p.body, at: p.createdAt })),
