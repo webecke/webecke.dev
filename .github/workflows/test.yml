@@ -4,14 +4,14 @@
 #   (scripts/build-guard.ts), and the list of apps to build;
 # - app: builds and bundles one app per job, and uploads it as app-builds-<slug>. On
 #   main, the deploy uploads exactly these bundles, each as its own app;
-# - platform: builds the app template, and packages Account and the gate, without
-#   deploying;
+# - platform: builds the app template, and packages Account, the gate and the database
+#   reader, without deploying;
 # - build: the required check. Passes only if every app and the platform built.
 # Needs no secrets. Actions are pinned to exact commits (the comment says which tag).
 #
 # A pull request that only changes one app (scripts/ci-scope.ts) typechecks, tests and
 # builds just that app, and skips the platform's tests and the template. The app checks
-# still cover every app, and Account and the gate still package. Pushes to main, and so
+# still cover every app, and Account, the gate and the database reader still package. Pushes to main, and so
 # every deploy, check everything.
 #
 # App code (tests, builds, Vite configs) runs only inside .github/sandbox.sh, a
@@ -197,6 +197,8 @@ jobs:
         run: |
           npx tsx platform/gate/scripts/gen-config.ts
           npx wrangler deploy --dry-run --config platform/gate/wrangler.jsonc --outdir "$RUNNER_TEMP/gate"
+      - name: Package the database reader
+        run: npx wrangler deploy --dry-run --config platform/dbreader/wrangler.jsonc --outdir "$RUNNER_TEMP/dbreader"
 
   # The required check for pull requests: fails unless every app and the platform built.
   build:
@@ -213,6 +215,6 @@ jobs:
           PLATFORM: ${{ needs.platform.result }}
         run: |
           if [ "$PLAN" != success ]; then echo "::error::The app checks failed."; exit 1; fi
-          if [ "$PLATFORM" != success ]; then echo "::error::The template, Account or the gate didn't build (see the platform job)."; exit 1; fi
+          if [ "$PLATFORM" != success ]; then echo "::error::The template, Account, the gate or the database reader didn't build (see the platform job)."; exit 1; fi
           if [ "$APP" = success ] || { [ "$APP" = skipped ] && [ "$APPS" = '[]' ]; }; then exit 0; fi
           echo "::error::An app didn't build (see the Build jobs)."; exit 1

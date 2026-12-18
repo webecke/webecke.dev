@@ -1,6 +1,6 @@
 # webecke.dev app platform: spec
 
-_Status: Dec 2026. Built: SDK, shared look, Account, gate, admin page, deploy workflow, app template and `new-app`, profiles and people search. Next: a first real family-only app._
+_Status: Dec 2026. Built: SDK, shared look, Account, gate, admin page, deploy workflow, app template and `new-app`, profiles and people search, the database reader. Next: a first real family-only app._
 
 ## Goal
 
@@ -25,7 +25,7 @@ app directory, an SLA.
 | **Gate** | every app hostname | Login, access check, hands the app a signed user token | Carefully, with tests |
 | **SDK** | `packages/sdk` (`@webecke/sdk`) | `webeckeApp()`, `getUser()`, `useUser()`; checks tokens | Carefully, with tests |
 | **Apps** | `apps/<slug>/` → `<slug>.webecke.dev` | Whatever you want | Vibecoded from the template |
-| **Database reader** | `db.webecke.dev` (being built) | A Claude connector (MCP) that lets developers read the databases of the apps they can open | Carefully, with tests |
+| **Database reader** | `db.webecke.dev` | A Claude connector (MCP) that lets developers read the databases of the apps they can open | Carefully, with tests |
 
 ```
 browser ──► Gate Worker (a custom domain for each app hostname)
@@ -44,6 +44,7 @@ packages/sdk/            @webecke/sdk
 packages/ui/             @webecke/ui: the shared look (components, sizes, fonts, default colors)
 platform/account/        account.webecke.dev Worker + D1 migrations
 platform/gate/           gate Worker (its wrangler config is partly generated)
+platform/dbreader/       db.webecke.dev: the database reader, a Claude connector for developers
 apps/_template/          React + Vite + TS app, already wired to the SDK and the shared look (never deployed)
 apps/<slug>/             one folder per app, with its own migrations/
 scripts/new-app.ts       npm run new-app <slug>
@@ -399,11 +400,12 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
 
 ## Database reader (`db.webecke.dev`)
 
-_Status: Account's side is built (below). The reader Worker is next._
-
-A Claude connector (a remote MCP server) for debugging: developers add it in Claude
-(claude.ai, Desktop, mobile or Claude Code) and their Claude can read the databases of
-the apps they can open. Read only, and never Account's sign-in tables.
+A Claude connector (a remote MCP server, `platform/dbreader/`) for debugging: developers
+add `https://db.webecke.dev/mcp` in Claude (claude.ai, Desktop, mobile or Claude Code),
+and their Claude can read the databases of the apps they can open. Read only, and never
+Account's sign-in tables. It's the one piece of the platform that can read every app's
+data, which is why it reads only through a read-only token and checks who's asking on
+every call.
 
 - **Who:** admins, and people in the `dev` group (created by a migration; admins add
   people on the admin page). A grant can't make someone a developer.
@@ -411,20 +413,45 @@ the apps they can open. Read only, and never Account's sign-in tables.
   rule (their groups' apps, public apps, grants). Admins read every app's database and
   Account's own, except its sign-in tables (`session`, `account`, `verification`,
   `auth_tickets`).
-- **Names:** people's ids look up to names the same way an app's lookup by id does
-  (`findPeople` with `{ ids }`), never emails.
-- **Sign-in:** the reader is its own OAuth server for Claude (Cloudflare's
-  `workers-oauth-provider`). To find out who is connecting it sends them through
-  `account.webecke.dev/authorize?app=db`, like an app's gate: Account checks they may use
-  the reader (admin or `dev`; otherwise the no-access page) and redirects to
-  `https://db.webecke.dev/_webecke/callback` with a one-time code. The reader swaps it
-  over RPC with `exchangeDevCode(code)` for `{ userId, sessionId, name, isAdmin, apps,
-  accountDb }`. An app's code doesn't work there, and the reader's code doesn't work at
-  `exchangeCode`: there is never a user token for `db`.
-- **Re-checked:** the connection is tied to that Account sign-in. The reader asks
-  `devAccess(sessionId, userId)` before its calls (caching the answer for at most a
-  minute); null once the sign-in has ended or expired, or they're no longer an admin or
-  in `dev`, and the connection stops working. Group changes reach it the same way.
+- **Tools:** `list_databases`, `list_tables`, `describe_table`, `query` and
+  `lookup_people`, all marked read-only. `query` takes one statement (SELECT, WITH, VALUES
+  or EXPLAIN) with `?` params and returns at most 200 rows. People's ids look up to names
+  the way an app's lookup by id does (`findPeople` with `{ ids }`), never emails.
+- **Read only, twice over:**
+  - The reader has no D1 bindings. It reads through Cloudflare's D1 API with a token that
+    has only "D1 Read" (`D1_READ_TOKEN`, a secret), and Cloudflare refuses writes with it.
+  - It refuses SQL that isn't one read-only statement: it reads SQLite's tokens, so
+    comments, strings and quoted names can't hide a second statement or a write. On
+    Account's database, a query that names a sign-in table anywhere (even in a string)
+    is refused; SQLite can't build a table's name at run time.
+- **Connecting (OAuth):** the reader is Claude's OAuth server
+  (`@cloudflare/workers-oauth-provider`: client registration by CIMD or DCR, PKCE, tokens
+  stored only as hashes, in a KV namespace).
+  1. `GET /authorize`: the library checks the request; the reader also requires the
+     return address to be Claude's (`https://claude.ai/api/mcp/auth_callback`, or http on
+     localhost for Claude Code) and shows a consent page. Registration is refused to a
+     client with no such address.
+  2. `POST /authorize` (Allow): only then does it send the browser to
+     `account.webecke.dev/authorize?app=db`, like an app's gate. Account checks they may
+     use the reader (admin or `dev`; otherwise the no-access page) and redirects to
+     `https://db.webecke.dev/_webecke/callback` with a one-time code.
+  3. The reader swaps the code over RPC with `exchangeDevCode(code)` for
+     `{ userId, sessionId, name, isAdmin, apps, accountDb }` and finishes: Claude gets its
+     tokens. An app's code doesn't work there, and the reader's code doesn't work at
+     `exchangeCode`: there is never a user token for `db`.
+
+  The library binds the consent form and the callback to the browser that started them
+  (`__Host-` cookies), so neither can be forged from another site or replayed elsewhere.
+- **Re-checked:** each connection is tied to the Account sign-in it came from. The reader
+  asks `devAccess(sessionId, userId)` before its calls (caching the answer for at most a
+  minute) and at every token refresh: null once the sign-in has ended or expired, or
+  they're no longer an admin or in `dev`. Then calls get `401` and the refresh revokes
+  the grant, so Claude has to connect (and sign in) again. Group changes reach it the
+  same way. The connection lasts at most as long as the Account sign-in.
+- **Logged:** each call, with who ran which SQL on which database, in the Worker's logs;
+  never the rows. 60 calls a minute per person (`QUERY_LIMIT`).
+- **Deploy:** after Account. One-time setup (the KV namespace, the token): see
+  `platform/dbreader/README.md`; until then the deploy skips it.
 - `db` is a reserved slug, and Account never treats a registry entry with a reserved
   slug as an app.
 

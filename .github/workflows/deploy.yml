@@ -1,4 +1,4 @@
-# Deploys every app, Account and the gate on each push to main, after the tests pass.
+# Deploys every app, Account, the gate and the database reader on each push to main, after the tests pass.
 # "Run workflow" on the Actions tab redeploys everything by hand.
 # Setup and troubleshooting: docs/deploying.md. Design: "Deploy" in docs/platform-spec.md.
 name: Deploy
@@ -156,3 +156,15 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node "$WRANGLER" deploy --config platform/gate/wrangler.jsonc
+      # The database reader (db.webecke.dev) binds Account's RPC, so it goes after Account.
+      # Until its OAuth store exists (platform/dbreader/README.md, "Set up"), it's skipped.
+      - name: Deploy the database reader
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if grep -q 'SET-ME-kv-namespace-id' platform/dbreader/wrangler.jsonc; then
+            echo "::notice::The database reader isn't set up yet (platform/dbreader/README.md, \"Set up\"), so it wasn't deployed."
+          else
+            node "$WRANGLER" deploy --config platform/dbreader/wrangler.jsonc
+          fi
