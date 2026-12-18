@@ -1,95 +1,60 @@
 /**
- * Beacon's pages: /beacon (your best wave, your sparks, and the workshop where you spend
- * them) and /beacon/play (a run). The rules are in shared/beacon/rules.ts; this runs the
- * clock, draws, banks sparks as they come, and passes Flare taps in.
+ * Beacon's pages between runs:
  *
- * Sparks can only be spent between runs: the workshop is on /beacon, and a run's end
- * offers the way there.
+ * - /beacon            the hub: Campaign or Endless, your loadout, what's ready to buy
+ * - /beacon/campaign   20 levels in four chapters, with a briefing for each
+ * - /beacon/armory     gear (lenses, abilities, charms) to buy, level up and equip
+ * - /beacon/workshop   upgrades that make the beacon itself stronger
+ *
+ * A run is BeaconPlay.tsx. Sparks can only be spent here, between runs.
  */
 import { Button, cn } from '@webecke/ui';
-import { ArrowLeft, Flame, Gauge, Lock, Pause, Play, RotateCcw, Shield, Sparkles, Trophy, Volume2, VolumeX, Zap } from 'lucide-react';
+import { Backpack, ChevronRight, Flag, Flame, Gauge, Infinity as Endless, Lock, Map as MapIcon, Shield, Sparkles, Trophy, X, Zap } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import {
-  BRANCHES,
-  BRANCH_NAMES,
-  UPGRADES,
-  costOf,
-  flare,
-  flareCharge,
-  flareReady,
-  fmt,
-  isUnlocked,
-  newRun,
-  recordBonus,
-  sparksOf,
-  step,
-  upgradesIn,
-  type Branch,
-  type Run,
-  type UpgradeId,
-} from '../../../shared/beacon/rules';
-import { newSeed } from '../../../shared/arcade';
-import { FullScreenButton, Fit, PlayFrame, useFullScreenPlay } from '../../components/PlayFrame';
-import { Link, navigate } from '../../router';
+import { CHAPTERS, LEVELS, levelOpen, type Level } from '../../../shared/beacon/campaign';
+import { GEAR, SLOTS, SLOT_IDS, gearCost, gearOf, isEquipped, isOpen, slotCount, type GearId, type GearKind, type SlotId } from '../../../shared/beacon/gear';
+import { BRANCHES, BRANCH_NAMES, KIND_INFO, MIX_KINDS, UPGRADES, UPGRADE_IDS, costOf, fmt, isUnlocked, upgradesIn, type Branch, type Kind, type UpgradeId } from '../../../shared/beacon/rules';
+import { navigate } from '../../router';
 import { Panel, TablePage } from '../../table/parts';
-import { useKeys } from '../arcade/Arcade';
 import { haptic } from '../waddle/haptics';
 import { BeaconIcon } from './art';
-import { advance, draw, freshFx, react, type Fx } from './draw';
-import { beaconSounds } from './sound';
-import { SPEEDS, affordable, bank, buy, loadSave, writeSave, type Save } from './storage';
+import { GearIcon, KindChip, Spark, Stars, Stat, useSave } from './parts';
+import { buy, buyGear, buySlot, cleared, equipGear, gearOpen, progress, unequipGear, writeSave, type Save } from './storage';
 
 const NAME = 'Beacon';
 
-const BRANCH_ICONS: Record<Branch, ReactNode> = {
-  attack: <Zap className="size-5 text-[var(--brand-accent)]" />,
-  defense: <Shield className="size-5 text-sky-500" />,
-  fortune: <Sparkles className="size-5 text-amber-500" />,
-};
+const openText = (o: { level: number; wave: number }) => `Opens after campaign level ${o.level}, or wave ${o.wave} in Endless`;
 
-/** A spark: the little star the game counts in. */
-function Spark({ className }: { className?: string }) {
-  return (
-    <span className={cn('text-amber-500', className)} aria-hidden>
-      ✦
-    </span>
-  );
+/** How many workshop upgrades you could buy now. */
+const upgradesReady = (save: Save) =>
+  UPGRADE_IDS.filter((id) => {
+    const c = costOf(id, save.levels[id]);
+    return c !== null && c <= save.sparks && isUnlocked(id, progress(save));
+  }).length;
+
+/** How many pieces of gear (or slots) you could buy or level now. */
+function gearReady(save: Save): number {
+  const g = (Object.keys(GEAR) as GearId[]).filter((id) => {
+    const c = gearCost(id, save.gear[id]);
+    return c !== null && c <= save.sparks && gearOpen(save, id);
+  }).length;
+  const s = SLOT_IDS.filter((id) => !save.slots.includes(id) && SLOTS[id].price <= save.sparks && isOpen(SLOTS[id].opens, cleared(save), save.bestWave)).length;
+  return g + s;
 }
+
+/** Your next campaign level: the first without stars, or the last. */
+const nextLevel = (save: Save) => (save.stars.findIndex((s) => s === 0) + 1 || LEVELS.length) as number;
 
 /* ---------------------------------------------------------------------------------- */
 /* /beacon                                                                             */
 /* ---------------------------------------------------------------------------------- */
 
 export function BeaconHome() {
-  const [save, setSave] = useState(loadSave);
-  const [bought, setBought] = useState<UpgradeId | null>(null);
-
-  // Another tab (or a run that just ended) may have changed the save.
-  useEffect(() => {
-    const on = () => setSave(loadSave());
-    window.addEventListener('storage', on);
-    window.addEventListener('focus', on);
-    return () => {
-      window.removeEventListener('storage', on);
-      window.removeEventListener('focus', on);
-    };
-  }, []);
-
-  function purchase(id: UpgradeId) {
-    const next = buy(loadSave(), id);
-    if (!next) return;
-    writeSave(next);
-    setSave(next);
-    setBought(id);
-    haptic('tick');
-  }
-
-  const ready = affordable(save);
-  const start = (
-    <Button size="lg" className="h-14 w-full px-8 text-lg sm:w-auto" onClick={() => navigate('/beacon/play')}>
-      <Flame /> {save.runs ? 'Light it again' : 'Light the beacon'}
-    </Button>
-  );
+  const [save] = useSave();
+  const stars = save.stars.reduce((a, b) => a + b, 0);
+  const next = nextLevel(save);
+  const gReady = gearReady(save);
+  const uReady = upgradesReady(save);
 
   return (
     <TablePage title={NAME} back="/" backLabel="All games">
@@ -100,65 +65,56 @@ export function BeaconHome() {
             <p className="text-primary text-sm font-semibold tracking-[0.3em] uppercase">Keep the light burning</p>
             <h1 className="font-heading text-5xl leading-none font-bold">{NAME}</h1>
             <p className="text-muted-foreground max-w-lg sm:text-lg">
-              A lighthouse on a rock in a storm. Shades come out of the dark from every side, and the light shoots them down on its own. Each one drops sparks. When the light goes out, spend your sparks on upgrades that last, and light it again.
+              A lighthouse on a rock in a storm. Shades come out of the dark from every side, and the light shoots them down. Each one drops sparks. Spend them between runs on gear and upgrades, pick a loadout for what's coming, and light it again.
             </p>
           </div>
         </div>
-        <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-center">
-          {start}
-          <dl className="grid flex-1 grid-cols-3 gap-2 text-center sm:max-w-md">
-            <Stat label="Best wave" value={save.bestWave ? String(save.bestWave) : '–'} />
-            <Stat label="Sparks" value={fmt(save.sparks)} spark />
-            <Stat label="Runs" value={String(save.runs)} />
-          </dl>
+        <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
+          <Button size="lg" className="h-16 justify-start px-5 text-left text-lg" onClick={() => navigate('/beacon/campaign')}>
+            <MapIcon className="size-6" />
+            <span className="flex flex-col leading-tight">
+              <span>Campaign</span>
+              <span className="text-xs font-normal opacity-80">{save.stars[0] ? `Next: level ${next}, ${LEVELS[next - 1]!.name}` : '20 levels, four chapters'}</span>
+            </span>
+          </Button>
+          <Button size="lg" variant="secondary" className="h-16 justify-start px-5 text-left text-lg" onClick={() => navigate('/beacon/play')}>
+            <Endless className="size-6" />
+            <span className="flex flex-col leading-tight">
+              <span>Endless</span>
+              <span className="text-xs font-normal opacity-80">{save.bestWave ? `Best: wave ${save.bestWave}` : 'Waves until the light goes out'}</span>
+            </span>
+          </Button>
         </div>
+        <dl className="mt-4 grid grid-cols-3 gap-2 text-center lg:max-w-2xl">
+          <Stat label="Sparks" value={fmt(save.sparks)} spark />
+          <Stat label="Stars" value={`${stars}/${LEVELS.length * 3}`} />
+          <Stat label="Best wave" value={save.bestWave ? String(save.bestWave) : '–'} />
+        </dl>
       </section>
 
-      <Panel
-        title="Workshop"
-        icon={<Gauge className="text-primary size-5" />}
-        action={
-          <span className="font-heading text-xl font-bold tabular-nums" aria-label={`${save.sparks} sparks`}>
-            <Spark /> {fmt(save.sparks)}
-          </span>
-        }
-      >
-        <p className="text-muted-foreground text-sm">
-          {save.runs === 0
-            ? 'Play a run first: sparks come from the shades the light puts out.'
-            : ready
-              ? `You can buy ${ready === 1 ? 'one upgrade' : `${ready} upgrades`} now. They last for every run from here on.`
-              : 'Upgrades last for every run from here on. Some open once you reach a wave.'}
-        </p>
-        <div className="grid gap-4 lg:grid-cols-3">
-          {BRANCHES.map((b) => (
-            <div key={b} className="flex flex-col gap-2">
-              <h4 className="flex items-center gap-2 font-bold">
-                {BRANCH_ICONS[b]} {BRANCH_NAMES[b]}
-              </h4>
-              {upgradesIn(b).map((id) => (
-                <UpgradeRow key={id} id={id} save={save} onBuy={() => purchase(id)} pop={bought === id} onPopped={() => setBought(null)} />
-              ))}
-            </div>
-          ))}
+      <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
+        <Panel title="Your loadout" icon={<Backpack className="text-primary size-5" />} action={<HubLink href="/beacon/armory" label="Change" />}>
+          <LoadoutView save={save} compact />
+        </Panel>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <HubTile href="/beacon/armory" icon={<Backpack className="size-6 text-sky-500" />} title="Armory" text={gReady ? `${gReady} ready to buy` : 'Lenses, abilities and charms'} hot={gReady > 0} />
+          <HubTile href="/beacon/workshop" icon={<Gauge className="size-6 text-amber-500" />} title="Workshop" text={uReady ? `${uReady} upgrade${uReady === 1 ? '' : 's'} ready` : 'Make the beacon stronger'} hot={uReady > 0} />
         </div>
-      </Panel>
-
-      <div className="flex justify-center">{start}</div>
+      </div>
 
       <Panel title="How it works" icon={<Trophy className="text-primary size-5" />}>
         <div className="text-muted-foreground grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <p>
-            <b className="text-foreground">The light aims itself.</b> It shoots the nearest shades within the dashed circle. Shades from further out walk in until they reach it.
+            <b className="text-foreground">The light aims itself</b> at the nearest shades in the dashed circle. Your lens decides how: bolts, chain lightning, frost, embers or a lance.
           </p>
           <p>
-            <b className="text-foreground">Flare</b> is yours to set off: tap the sea or the Flare button (or press Space) when it's charged, to blast every shade near the rock.
+            <b className="text-foreground">Abilities are yours to press:</b> the buttons under the sea, or keys 1, 2 and 3. Tapping the sea (or Space) uses the first one.
           </p>
           <p>
-            <b className="text-foreground">Waves</b> get tougher. Darts are quick, Brutes are tough, Spitters stop out of reach and spit, and every tenth wave a Leviathan rises.
+            <b className="text-foreground">Shades differ.</b> Husks shrug off bolts, Wardens shield their friends, Splitters burst, Spitters stay out of reach. Each level's briefing says what's coming and what suits it.
           </p>
           <p>
-            <b className="text-foreground">Sparks</b> are kept as you earn them. Reaching a wave further than ever before adds a bonus. Spend them here, between runs.
+            <b className="text-foreground">Sparks are kept</b> as you earn them, win or lose. New stars and new Endless records pay extra. Spend them here, between runs.
           </p>
         </div>
       </Panel>
@@ -166,14 +122,303 @@ export function BeaconHome() {
   );
 }
 
-function Stat({ label, value, spark }: { label: string; value: string; spark?: boolean }) {
+function HubLink({ href, label }: { href: string; label: string }) {
   return (
-    <div className="bg-card/70 rounded-xl border px-2 py-2">
-      <dt className="text-muted-foreground text-xs">{label}</dt>
-      <dd className="font-heading text-2xl font-bold tabular-nums">
-        {spark && <Spark className="text-lg" />} {value}
-      </dd>
+    <Button variant="outline" size="sm" className="h-11" onClick={() => navigate(href)}>
+      {label} <ChevronRight />
+    </Button>
+  );
+}
+
+function HubTile({ href, icon, title, text, hot }: { href: string; icon: ReactNode; title: string; text: string; hot: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={() => navigate(href)}
+      className="bg-card shadow-card hover:bg-muted/60 focus-visible:ring-ring flex min-h-24 items-center gap-3 rounded-2xl border p-4 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none"
+    >
+      {icon}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-lg font-bold">{title}</span>
+        <span className={cn('text-sm', hot ? 'font-semibold text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}>{text}</span>
+      </span>
+      <ChevronRight className="text-muted-foreground size-5" />
+    </button>
+  );
+}
+
+/** Your lens, ability slots and charm slots. With `onRemove`, abilities and charms can be taken off. */
+function LoadoutView({ save, compact, onRemove, onBuySlot }: { save: Save; compact?: boolean; onRemove?: (id: GearId) => void; onBuySlot?: (id: SlotId) => void }) {
+  const n = slotCount(save.slots);
+  const row = (label: string, ids: GearId[], count: number, kind: 'ability' | 'charm' | 'lens') => {
+    const nextSlot = kind === 'lens' ? undefined : SLOT_IDS.find((id) => SLOTS[id].kind === kind && !save.slots.includes(id));
+    return (
+      <div className="flex flex-col gap-1.5">
+        <p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">{label}</p>
+        <div className="flex flex-wrap gap-2">
+          {Array.from({ length: count }, (_, i) => {
+            const id = ids[i];
+            return id ? (
+              <span key={id} className="bg-muted/60 inline-flex h-11 items-center gap-2 rounded-xl border pr-1 pl-3 text-sm font-semibold">
+                <GearIcon id={id} className="size-4" />
+                {GEAR[id].name}
+                <span className="text-muted-foreground text-xs tabular-nums">L{save.gear[id]}</span>
+                {onRemove && kind !== 'lens' ? (
+                  <button type="button" onClick={() => onRemove(id)} aria-label={`Take off ${GEAR[id].name}`} className="hover:bg-muted focus-visible:ring-ring flex size-9 items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:outline-none">
+                    <X className="size-4" />
+                  </button>
+                ) : (
+                  <span className="w-2" />
+                )}
+              </span>
+            ) : (
+              <span key={`empty-${i}`} className="text-muted-foreground inline-flex h-11 items-center rounded-xl border border-dashed px-3 text-sm">
+                Empty slot
+              </span>
+            );
+          })}
+          {!compact && nextSlot && onBuySlot && <SlotButton save={save} id={nextSlot} onBuy={() => onBuySlot(nextSlot)} />}
+        </div>
+      </div>
+    );
+  };
+  return (
+    <div className={cn('grid gap-3', !compact && 'md:grid-cols-3')}>
+      {row('Lens', [save.loadout.lens], 1, 'lens')}
+      {row('Abilities', save.loadout.abilities, n.ability, 'ability')}
+      {row('Charms', save.loadout.charms, n.charm, 'charm')}
     </div>
+  );
+}
+
+function SlotButton({ save, id, onBuy }: { save: Save; id: SlotId; onBuy: () => void }) {
+  const s = SLOTS[id];
+  const open = isOpen(s.opens, cleared(save), save.bestWave);
+  if (!open)
+    return (
+      <span className="text-muted-foreground inline-flex h-11 items-center gap-1 rounded-xl border border-dashed px-3 text-xs" title={openText(s.opens)}>
+        <Lock className="size-3.5" /> More slots open later
+      </span>
+    );
+  const can = s.price <= save.sparks;
+  return (
+    <Button variant={can ? 'default' : 'outline'} disabled={!can} onClick={onBuy} className="h-11 tabular-nums" aria-label={`Buy a ${s.name.toLowerCase()} for ${s.price} sparks`}>
+      + Slot <Spark className={can ? 'text-current' : undefined} /> {fmt(s.price)}
+    </Button>
+  );
+}
+
+/* ---------------------------------------------------------------------------------- */
+/* /beacon/armory                                                                      */
+/* ---------------------------------------------------------------------------------- */
+
+const TABS: { kind: GearKind; name: string; blurb: string }[] = [
+  { kind: 'lens', name: 'Lenses', blurb: 'How the light shoots. Take one.' },
+  { kind: 'ability', name: 'Abilities', blurb: 'Buttons you press in a run.' },
+  { kind: 'charm', name: 'Charms', blurb: 'Quiet changes to the whole run.' },
+];
+
+export function BeaconArmory() {
+  const [save, setSave] = useSave();
+  const [tab, setTab] = useState<GearKind>('lens');
+  const [note, setNote] = useState<string | null>(null);
+  const [popped, setPopped] = useState<GearId | null>(null);
+
+  function apply(next: Save | null, pop?: GearId, fail?: string) {
+    if (!next) {
+      if (fail) setNote(fail);
+      return;
+    }
+    writeSave(next);
+    setSave(next);
+    setNote(null);
+    if (pop) {
+      setPopped(pop);
+      haptic('tick');
+    }
+  }
+
+  const tabInfo = TABS.find((t) => t.kind === tab)!;
+  return (
+    <TablePage
+      title="Armory"
+      back="/beacon"
+      backLabel={NAME}
+      action={
+        <span className="font-heading text-xl font-bold tabular-nums" aria-label={`${save.sparks} sparks`}>
+          <Spark /> {fmt(save.sparks)}
+        </span>
+      }
+    >
+      <Panel title="Your loadout" icon={<Backpack className="text-primary size-5" />}>
+        <LoadoutView save={save} onRemove={(id) => apply(unequipGear(save, id))} onBuySlot={(id) => apply(buySlot(save, id), undefined, 'Not enough sparks for that slot yet.')} />
+        {note && (
+          <p className="text-sm font-semibold text-amber-700 dark:text-amber-400" role="status">
+            {note}
+          </p>
+        )}
+      </Panel>
+
+      <div className="bg-muted/60 grid grid-cols-3 gap-1 rounded-xl border p-1 sm:max-w-md" role="tablist" aria-label="Kind of gear">
+        {TABS.map((t) => (
+          <button
+            key={t.kind}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.kind}
+            onClick={() => setTab(t.kind)}
+            className={cn('focus-visible:ring-ring h-11 rounded-lg text-sm font-semibold focus-visible:ring-2 focus-visible:outline-none', tab === t.kind ? 'bg-card shadow-card' : 'text-muted-foreground hover:text-foreground')}
+          >
+            {t.name}
+          </button>
+        ))}
+      </div>
+      <p className="text-muted-foreground -mt-2 text-sm">{tabInfo.blurb}</p>
+
+      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3" role="tabpanel">
+        {gearOf(tab).map((id) => (
+          <GearCard
+            key={id}
+            id={id}
+            save={save}
+            pop={popped === id}
+            onPopped={() => setPopped(null)}
+            onBuy={() => apply(buyGear(save, id), id)}
+            onEquip={() => apply(equipGear(save, id), undefined, `Your ${GEAR[id].kind === 'ability' ? 'ability' : 'charm'} slots are full. Take one off first.`)}
+            onRemove={() => apply(unequipGear(save, id))}
+          />
+        ))}
+      </div>
+    </TablePage>
+  );
+}
+
+function GearCard({ id, save, pop, onPopped, onBuy, onEquip, onRemove }: { id: GearId; save: Save; pop: boolean; onPopped: () => void; onBuy: () => void; onEquip: () => void; onRemove: () => void }) {
+  const g = GEAR[id];
+  const level = save.gear[id];
+  const price = gearCost(id, level);
+  const open = gearOpen(save, id);
+  const can = open && price !== null && price <= save.sparks;
+  const on = isEquipped(save.loadout, id);
+
+  useEffect(() => {
+    if (!pop) return;
+    const t = setTimeout(onPopped, 400);
+    return () => clearTimeout(t);
+  }, [pop, onPopped]);
+
+  return (
+    <div className={cn('bg-card flex flex-col gap-2 rounded-2xl border p-4', !open && level === 0 && 'opacity-60', on && 'border-primary/60 ring-primary/30 ring-2', pop && 'beacon-pop')}>
+      <div className="flex items-start gap-3">
+        <span className="bg-muted flex size-11 shrink-0 items-center justify-center rounded-xl border">
+          <GearIcon id={id} className="size-6" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-baseline gap-x-2">
+            <span className="font-bold">{g.name}</span>
+            {level > 0 && (
+              <span className="text-muted-foreground text-xs tabular-nums">
+                level {level}/{g.max}
+              </span>
+            )}
+          </p>
+          <p className="text-muted-foreground text-sm">{g.blurb}</p>
+        </div>
+      </div>
+      <p className="text-xs">
+        <span className="text-muted-foreground">Good against: </span>
+        <span className="font-semibold">{g.good}</span>
+      </p>
+      {open || level > 0 ? (
+        <p className="text-muted-foreground text-sm">
+          {level > 0 ? g.effect(level) : g.effect(1)}
+          {level > 0 && price !== null && <span className="text-foreground"> → {g.effect(level + 1)}</span>}
+        </p>
+      ) : (
+        <p className="text-muted-foreground flex items-center gap-1 text-sm">
+          <Lock className="size-3.5 shrink-0" /> {openText(g.opens)}
+        </p>
+      )}
+      <div className="mt-auto flex flex-wrap gap-2 pt-1">
+        {level > 0 &&
+          (on ? (
+            g.kind === 'lens' ? (
+              <span className="text-primary inline-flex h-11 items-center px-1 text-sm font-semibold">In use</span>
+            ) : (
+              <Button variant="outline" className="h-11" onClick={onRemove}>
+                Take off
+              </Button>
+            )
+          ) : (
+            <Button variant="secondary" className="h-11" onClick={onEquip}>
+              {g.kind === 'lens' ? 'Use this lens' : 'Take it'}
+            </Button>
+          ))}
+        {(open || level > 0) &&
+          (price === null ? (
+            <span className="text-muted-foreground inline-flex h-11 items-center text-sm font-semibold">Top level</span>
+          ) : (
+            <Button variant={can ? 'default' : 'outline'} disabled={!can} onClick={onBuy} className="h-11 tabular-nums" aria-label={level ? `Level ${g.name} up to ${level + 1} for ${price} sparks` : `Buy ${g.name} for ${price} sparks`}>
+              {level ? 'Level up' : 'Buy'} <Spark className={can ? 'text-current' : undefined} /> {fmt(price)}
+            </Button>
+          ))}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------------------- */
+/* /beacon/workshop                                                                    */
+/* ---------------------------------------------------------------------------------- */
+
+const BRANCH_ICONS: Record<Branch, ReactNode> = {
+  attack: <Zap className="size-5 text-[var(--brand-accent)]" />,
+  defense: <Shield className="size-5 text-sky-500" />,
+  fortune: <Sparkles className="size-5 text-amber-500" />,
+};
+
+export function BeaconWorkshop() {
+  const [save, setSave] = useSave();
+  const [bought, setBought] = useState<UpgradeId | null>(null);
+
+  function purchase(id: UpgradeId) {
+    const next = buy(save, id);
+    if (!next) return;
+    writeSave(next);
+    setSave(next);
+    setBought(id);
+    haptic('tick');
+  }
+
+  const ready = upgradesReady(save);
+  return (
+    <TablePage
+      title="Workshop"
+      back="/beacon"
+      backLabel={NAME}
+      action={
+        <span className="font-heading text-xl font-bold tabular-nums" aria-label={`${save.sparks} sparks`}>
+          <Spark /> {fmt(save.sparks)}
+        </span>
+      }
+    >
+      <p className="text-muted-foreground text-sm">
+        {save.runs === 0
+          ? 'Play a run first: sparks come from the shades the light puts out.'
+          : ready
+            ? `You can buy ${ready === 1 ? 'one upgrade' : `${ready} upgrades`} now. They last for every run, whatever your loadout.`
+            : 'Upgrades last for every run, whatever your loadout. Some open once you reach a wave.'}
+      </p>
+      <div className="grid gap-4 lg:grid-cols-3">
+        {BRANCHES.map((b) => (
+          <Panel key={b} title={BRANCH_NAMES[b]} icon={BRANCH_ICONS[b]}>
+            {upgradesIn(b).map((id) => (
+              <UpgradeRow key={id} id={id} save={save} onBuy={() => purchase(id)} pop={bought === id} onPopped={() => setBought(null)} />
+            ))}
+          </Panel>
+        ))}
+      </div>
+    </TablePage>
   );
 }
 
@@ -181,7 +426,7 @@ function UpgradeRow({ id, save, onBuy, pop, onPopped }: { id: UpgradeId; save: S
   const u = UPGRADES[id];
   const level = save.levels[id];
   const price = costOf(id, level);
-  const open = isUnlocked(id, save.bestWave);
+  const open = isUnlocked(id, progress(save));
   const can = open && price !== null && price <= save.sparks;
 
   useEffect(() => {
@@ -206,7 +451,7 @@ function UpgradeRow({ id, save, onBuy, pop, onPopped }: { id: UpgradeId; save: S
           </p>
         ) : (
           <p className="text-muted-foreground flex items-center gap-1 text-sm">
-            <Lock className="size-3.5" /> Opens at wave {u.unlock}
+            <Lock className="size-3.5" /> Opens at wave {u.unlock}, or level {u.unlock} cleared
           </p>
         )}
         <p className="text-muted-foreground/80 text-xs">{u.blurb}</p>
@@ -224,333 +469,148 @@ function UpgradeRow({ id, save, onBuy, pop, onPopped }: { id: UpgradeId; save: S
 }
 
 /* ---------------------------------------------------------------------------------- */
-/* /beacon/play                                                                        */
+/* /beacon/campaign                                                                    */
 /* ---------------------------------------------------------------------------------- */
 
-type Phase = 'ready' | 'playing' | 'paused' | 'over';
-
-interface Ending {
-  wave: number;
-  earned: number;
-  bonus: number;
-  bestBefore: number;
+/** The kinds a level sends, most common first, with its boss last. */
+export function kindsIn(level: Level): Kind[] {
+  const ks = MIX_KINDS.filter((k) => (level.mix[k] ?? 0) > 0).sort((a, b) => (level.mix[b] ?? 0) - (level.mix[a] ?? 0));
+  if (ks.includes('splitter')) ks.push('shard');
+  if (level.boss) ks.push(level.boss);
+  return ks;
 }
 
-export function BeaconPlay() {
-  const play = useFullScreenPlay({ touchDefault: true });
-  const [save, setSave] = useState(loadSave);
-  const saveRef = useRef(save);
-  saveRef.current = save;
-  const run = useRef<Run>(newRun(save.levels, newSeed()));
-  const fx = useRef<Fx>(freshFx());
-  const carry = useRef({ left: 0 });
-  const banked = useRef(0);
-  const bestBefore = useRef(save.bestWave);
-  const done = useRef(false);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const sounds = useRef<ReturnType<typeof beaconSounds> | null>(null);
-  const [phase, setPhase] = useState<Phase>('ready');
-  const phaseRef = useRef(phase);
-  phaseRef.current = phase;
-  const [ending, setEnding] = useState<Ending | null>(null);
-  const [, setTick] = useState(0);
-  const r = run.current;
+export function BeaconCampaign() {
+  const [save] = useSave();
+  const [pick, setPick] = useState(() => nextLevel(save));
+  const brief = useRef<HTMLDivElement>(null);
+  const level = LEVELS[pick - 1]!;
 
-  const sfx = () => {
-    if (!saveRef.current.sound) return null;
-    sounds.current ??= beaconSounds();
-    return sounds.current;
-  };
-
-  /** Writes this run's sparks so far into the save. */
-  function bankNow(final: boolean) {
-    const cur = run.current;
-    let next = bank(loadSave(), cur.sparks, banked.current, cur.wave);
-    banked.current = Math.floor(cur.sparks);
-    if (final) {
-      const bonus = recordBonus(bestBefore.current, cur.wave);
-      next = { ...next, sparks: next.sparks + bonus, earned: next.earned + bonus, runs: next.runs + 1 };
-    }
-    writeSave(next);
-    setSave(next);
+  function choose(n: number) {
+    setPick(n);
+    // On a phone the briefing is above the map: bring it into view.
+    if (window.matchMedia('(max-width: 1023px)').matches) brief.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  /** The run's over: bank it all, once. */
-  function finish() {
-    if (done.current) return;
-    done.current = true;
-    const cur = run.current;
-    bankNow(true);
-    setEnding({ wave: cur.wave, earned: sparksOf(cur), bonus: recordBonus(bestBefore.current, cur.wave), bestBefore: bestBefore.current });
-    window.setTimeout(() => setPhase('over'), 1200);
-  }
-
-  // The clock: a frame at a time, at the speed you picked. It stops while paused or hidden.
-  useEffect(() => {
-    let raf = 0;
-    let prev: number | null = null;
-    let lastHud = 0;
-    let lastBank = 0;
-    const frame = (now: number) => {
-      const cur = run.current;
-      const ms = prev === null ? 0 : Math.min(60, now - prev);
-      prev = now;
-      if (phaseRef.current === 'playing' && !cur.over) {
-        cur.events.length = 0;
-        step(cur, (ms / 1000) * saveRef.current.speed, carry.current);
-        const ev = [...cur.events];
-        react(fx.current, ev);
-        const s = sfx();
-        for (const e of ev) {
-          if (e.type === 'kill') s?.pop();
-          else if (e.type === 'hurt') {
-            s?.thud();
-            if (e.dmg > cur.stats.maxHp * 0.08) haptic('buzz');
-          } else if (e.type === 'wave' && cur.wave > 1) s?.wave();
-          else if (e.type === 'over') {
-            s?.over();
-            haptic('buzz');
-            finish();
-          }
-        }
-        if (now - lastBank > 2000) {
-          lastBank = now;
-          if (!cur.over) bankNow(false);
-        }
-      }
-      advance(fx.current, ms / 1000, cur.stats.fireRate, cur.over);
-      draw(canvas.current, cur, fx.current);
-      if (now - lastHud > 90) {
-        lastHud = now;
-        setTick((n) => n + 1);
-      }
-      raf = requestAnimationFrame(frame);
-    };
-    raf = requestAnimationFrame(frame);
-    const vis = () => {
-      if (document.hidden && phaseRef.current === 'playing') {
-        setPhase('paused');
-        bankNow(false);
-      }
-    };
-    document.addEventListener('visibilitychange', vis);
-    return () => {
-      cancelAnimationFrame(raf);
-      document.removeEventListener('visibilitychange', vis);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Leaving the page mid-run keeps what it earned, and counts it as a run.
-  useEffect(() => {
-    const leave = () => {
-      if (!done.current && run.current.t > 3) {
-        done.current = true;
-        bankNow(true);
-      } else if (!done.current) bankNow(false);
-    };
-    window.addEventListener('pagehide', leave);
-    return () => {
-      window.removeEventListener('pagehide', leave);
-      leave();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  function begin() {
-    sfx()?.wake();
-    setPhase('playing');
-  }
-
-  function fire() {
-    const cur = run.current;
-    if (phaseRef.current !== 'playing') return;
-    cur.events.length = 0;
-    if (flare(cur)) {
-      react(fx.current, [...cur.events]);
-      sfx()?.flare();
-      haptic('tick');
-    }
-  }
-
-  function again() {
-    const s = loadSave();
-    setSave(s);
-    run.current = newRun(s.levels, newSeed());
-    fx.current = freshFx();
-    carry.current = { left: 0 };
-    banked.current = 0;
-    bestBefore.current = s.bestWave;
-    done.current = false;
-    setEnding(null);
-    sfx()?.wake();
-    setPhase('playing');
-  }
-
-  function giveUp() {
-    const cur = run.current;
-    if (cur.over) return;
-    cur.over = true;
-    cur.events.length = 0;
-    react(fx.current, [{ type: 'over' }]);
-    sfx()?.over();
-    finish();
-    setPhase('playing');
-  }
-
-  function setSetting(next: Partial<Pick<Save, 'speed' | 'sound'>>) {
-    const s = { ...loadSave(), ...next };
-    writeSave(s);
-    setSave(s);
-  }
-  const nextSpeed = () => setSetting({ speed: SPEEDS[(SPEEDS.indexOf(save.speed) + 1) % SPEEDS.length]! });
-  const togglePause = () => {
-    if (phase === 'playing' && !r.over) setPhase('paused');
-    else if (phase === 'paused') setPhase('playing');
-  };
-
-  useKeys((e) => {
-    const onButton = (e.target as HTMLElement | null)?.tagName === 'BUTTON';
-    if (e.key === ' ' || e.key === 'f' || e.key === 'F') {
-      if (onButton && e.key === ' ') return;
-      e.preventDefault();
-      if (e.repeat) return;
-      if (phase === 'ready') begin();
-      else if (phase === 'paused') setPhase('playing');
-      else fire();
-    } else if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
-      togglePause();
-    } else if (e.key === 'Enter' && phase === 'over' && !onButton) {
-      again();
-    }
-  });
-
-  const hp = r.hp / r.stats.maxHp;
-  const charge = flareCharge(r);
-  const ready = flareReady(r) && phase === 'playing';
-  const runSparks = sparksOf(r);
-  const back = (
-    <Link href="/beacon" aria-label="Workshop" className="hover:bg-muted focus-visible:ring-ring flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none">
-      <ArrowLeft className="size-5" />
-    </Link>
-  );
-
+  const stars = save.stars.reduce((a, b) => a + b, 0);
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-2 px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-      <PlayFrame
-        play={play}
-        bar={
-          <>
-            {back}
-            <span className="font-heading flex-1 truncate text-lg font-bold">{NAME}</span>
-          </>
-        }
-        className="flex-1"
-      >
-        <div className="mx-auto flex w-full max-w-xl items-center gap-3">
-          {!play.on && <span className="-ml-2">{back}</span>}
-          <span className="font-heading shrink-0 text-lg font-bold tabular-nums">Wave {r.wave}</span>
-          <div className="bg-muted relative h-3 flex-1 overflow-hidden rounded-full border" role="meter" aria-label="The beacon's health" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(hp * 100)}>
-            <div className={cn('h-full rounded-full transition-[width] duration-100', hp > 0.5 ? 'bg-emerald-500' : hp > 0.25 ? 'bg-amber-500' : 'bg-red-500')} style={{ width: `${hp * 100}%` }} />
-          </div>
-          <span className="font-heading shrink-0 text-lg font-bold tabular-nums" aria-label={`${runSparks} sparks this run`}>
-            <Spark /> {fmt(runSparks)}
-          </span>
+    <TablePage
+      title="Campaign"
+      back="/beacon"
+      backLabel={NAME}
+      action={
+        <span className="inline-flex items-center gap-1 text-sm font-semibold tabular-nums">
+          <Stars n={1} className="[&>svg:nth-child(n+2)]:hidden" /> {stars}/{LEVELS.length * 3}
+        </span>
+      }
+    >
+      <div className="grid items-start gap-4 lg:grid-cols-[1fr_22rem]">
+        <div ref={brief} className="scroll-mt-20 lg:sticky lg:top-20 lg:order-2">
+          <Briefing level={level} save={save} />
         </div>
-
-        <Fit ratio={1} reserve="13rem" minWidth="16rem">
-          <canvas
-            ref={canvas}
-            className="block size-full touch-none rounded-2xl shadow-[0_10px_30px_-12px_rgb(0_0_0/0.6)] select-none [-webkit-touch-callout:none]"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              if (phase === 'ready') begin();
-              else fire();
-            }}
-            onContextMenu={(e) => e.preventDefault()}
-            role="img"
-            aria-label="A lighthouse on a rock in a storm, shooting bolts of light at shades coming from every side. Tap to set off Flare when it's charged."
-          />
-          {phase === 'ready' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
-              <Button size="lg" className="h-14 px-8 text-lg" onClick={begin}>
-                <Flame /> Light it
-              </Button>
-              <p className="max-w-64 rounded-lg bg-black/60 px-3 py-2 text-sm text-white">The light shoots on its own. Tap the sea to set off Flare when it's charged.</p>
-            </div>
-          )}
-          {phase === 'paused' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/40">
-              <p className="font-heading text-3xl font-bold text-white">Paused</p>
-              <Button size="lg" className="h-14 px-8 text-lg" onClick={() => setPhase('playing')}>
-                <Play /> Carry on
-              </Button>
-              <Button variant="secondary" onClick={giveUp}>
-                Let the light go out
-              </Button>
-            </div>
-          )}
-          {phase === 'over' && ending && <RunOver ending={ending} save={save} onAgain={again} />}
-        </Fit>
-
-        <div className="mx-auto flex w-full max-w-xl items-center gap-2">
-          <Button variant="outline" size="icon" aria-label={phase === 'paused' ? 'Carry on' : 'Pause'} disabled={phase !== 'playing' && phase !== 'paused'} onClick={togglePause}>
-            {phase === 'paused' ? <Play /> : <Pause />}
-          </Button>
-          <Button variant="outline" className="w-14 tabular-nums" aria-label={`Game speed ${save.speed} times; change it`} onClick={nextSpeed}>
-            {save.speed}×
-          </Button>
-          <button
-            type="button"
-            onClick={fire}
-            disabled={!ready}
-            className={cn(
-              'focus-visible:ring-ring relative h-11 flex-1 overflow-hidden rounded-md border font-bold focus-visible:ring-2 focus-visible:outline-none',
-              ready ? 'beacon-ready border-amber-400 bg-amber-400 text-[#2a1a00]' : 'bg-muted text-muted-foreground',
-            )}
-            aria-label={ready ? 'Set off Flare' : `Flare charging, ${Math.round(charge * 100)} percent`}
-          >
-            {!ready && <span className="absolute inset-y-0 left-0 bg-amber-400/35" style={{ width: `${charge * 100}%` }} aria-hidden />}
-            <span className="relative flex items-center justify-center gap-2">
-              <Sparkles className="size-4" /> {ready ? 'Flare!' : 'Flare'}
-            </span>
-          </button>
-          <Button variant="outline" size="icon" aria-label={save.sound ? 'Turn sound off' : 'Turn sound on'} aria-pressed={save.sound} onClick={() => setSetting({ sound: !save.sound })}>
-            {save.sound ? <Volume2 /> : <VolumeX />}
-          </Button>
-          <FullScreenButton play={play} variant="outline" />
+        <div className="flex flex-col gap-4 lg:order-1">
+          {CHAPTERS.map((name, ci) => (
+            <section key={name} className="flex flex-col gap-2">
+              <h3 className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
+                Chapter {ci + 1}: {name}
+              </h3>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+                {LEVELS.filter((l) => l.chapter === ci + 1).map((l) => {
+                  const open = levelOpen(l.n, save.stars);
+                  const got = save.stars[l.n - 1] ?? 0;
+                  return (
+                    <button
+                      key={l.n}
+                      type="button"
+                      disabled={!open}
+                      onClick={() => choose(l.n)}
+                      aria-pressed={pick === l.n}
+                      className={cn(
+                        'bg-card focus-visible:ring-ring flex min-h-20 flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none',
+                        open ? 'hover:bg-muted/60' : 'opacity-50',
+                        pick === l.n && 'border-primary ring-primary/30 ring-2',
+                      )}
+                    >
+                      <span className="flex w-full items-center justify-between gap-1">
+                        <span className="font-heading text-lg leading-none font-bold tabular-nums">{l.n}</span>
+                        {open ? <Stars n={got} /> : <Lock className="text-muted-foreground size-4" aria-label="Locked" />}
+                      </span>
+                      <span className="text-sm leading-tight font-semibold">{l.name}</span>
+                      {l.boss && <span className="text-xs font-semibold text-violet-600 dark:text-violet-400">{l.boss === 'maw' ? 'The Maw' : 'Leviathan'}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
         </div>
-      </PlayFrame>
-    </div>
-  );
-}
-
-function RunOver({ ending, save, onAgain }: { ending: Ending; save: Save; onAgain: () => void }) {
-  const newBest = ending.wave > ending.bestBefore;
-  const ready = affordable(save);
-  return (
-    <div className="absolute inset-0 flex items-center justify-center bg-black/45 p-3">
-      <div className="bg-card/95 shadow-card pop flex w-full max-w-xs flex-col items-center gap-2 rounded-2xl border p-5 text-center backdrop-blur" role="dialog" aria-label="The light went out">
-        <p className="text-muted-foreground text-sm">The light went out at</p>
-        <p className="font-heading text-5xl leading-none font-bold">Wave {ending.wave}</p>
-        <p className={cn('text-sm font-semibold', newBest ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}>{newBest ? (ending.bestBefore ? `New best! (was wave ${ending.bestBefore})` : 'Your first run!') : `Best: wave ${save.bestWave}`}</p>
-        <div className="bg-muted/60 my-1 w-full rounded-xl p-3">
-          <p className="font-heading text-2xl font-bold tabular-nums">
-            +{fmt(ending.earned + ending.bonus)} <Spark />
-          </p>
-          {ending.bonus > 0 && <p className="text-muted-foreground text-xs">including {fmt(ending.bonus)} for new waves</p>}
-          <p className="text-muted-foreground mt-1 text-sm">
-            You have <Spark /> {fmt(save.sparks)}
-            {ready ? `: ${ready} upgrade${ready === 1 ? '' : 's'} ready` : ''}
-          </p>
-        </div>
-        <Button size="lg" className="w-full" variant={ready ? 'default' : 'outline'} onClick={() => navigate('/beacon')}>
-          <Gauge /> Spend sparks
-        </Button>
-        <Button size="lg" className="w-full" variant={ready ? 'outline' : 'default'} onClick={onAgain}>
-          <RotateCcw /> Light it again
-        </Button>
       </div>
-    </div>
+    </TablePage>
+  );
+}
+
+function Briefing({ level, save }: { level: Level; save: Save }) {
+  const got = save.stars[level.n - 1] ?? 0;
+  const open = levelOpen(level.n, save.stars);
+  const left = Math.round((level.reward * (3 - got)) / 3);
+  return (
+    <Panel title={`${level.n}. ${level.name}`} icon={<Flag className="text-primary size-5" />} action={<Stars n={got} />}>
+      <p className="text-muted-foreground -mt-2 text-xs font-semibold tracking-wide uppercase">
+        {CHAPTERS[level.chapter - 1]} · {level.waves} waves
+      </p>
+      <p className="text-sm">{level.brief}</p>
+      <div className="flex flex-col gap-1.5">
+        <p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Coming</p>
+        <ul className="flex flex-col gap-1.5">
+          {kindsIn(level).map((k) => (
+            <li key={k} className="flex items-start gap-2 text-sm">
+              <KindChip kind={k} className="shrink-0" />
+              <span className="text-muted-foreground">{KIND_INFO[k].blurb}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Suits it</p>
+        <div className="flex flex-wrap gap-1.5">
+          {level.tips.map((id) => {
+            const own = save.gear[id] > 0;
+            return (
+              <span key={id} className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-semibold', own ? 'bg-muted/70' : 'text-muted-foreground border-dashed')}>
+                <GearIcon id={id} className="size-3.5" /> {GEAR[id].name}
+                {!own && <Lock className="size-3" aria-label="not owned yet" />}
+              </span>
+            );
+          })}
+        </div>
+      </div>
+      <div className="bg-muted/50 flex flex-col gap-2 rounded-xl border p-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Your loadout</p>
+          <Button variant="ghost" size="sm" className="-my-1 h-9" onClick={() => navigate('/beacon/armory')}>
+            Change <ChevronRight />
+          </Button>
+        </div>
+        <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+          {[save.loadout.lens, ...save.loadout.abilities, ...save.loadout.charms].map((id) => (
+            <span key={id} className="inline-flex items-center gap-1 font-semibold">
+              <GearIcon id={id} className="size-4" /> {GEAR[id].name}
+            </span>
+          ))}
+        </p>
+      </div>
+      <p className="text-muted-foreground text-sm">
+        {got === 3 ? (
+          'All three stars. Play it again for sparks.'
+        ) : (
+          <>
+            Up to <Spark /> {fmt(left)} for new stars. One for a clear, two with half the light left, three with 85%.
+          </>
+        )}
+      </p>
+      <Button size="lg" className="h-14 text-lg" disabled={!open} onClick={() => navigate(`/beacon/level/${level.n}`)}>
+        <Flame /> {open ? `Play level ${level.n}` : 'Clear the level before it first'}
+      </Button>
+    </Panel>
   );
 }

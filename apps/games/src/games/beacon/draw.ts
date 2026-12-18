@@ -1,10 +1,21 @@
 /**
  * Beacon's pictures, drawn on a canvas every frame: the stormy sea, the rock and the
- * lighthouse with its turning beam, the shades coming out of the dark, bolts of light,
- * and the little effects (sparks, blasts, numbers). The sea is dark in light and dark
- * mode alike, like a night at sea.
+ * lighthouse with its turning beam, the shades coming out of the dark, shots of light
+ * (bolts, embers, frost, chain lightning, the lance), abilities (Flare, Storm, Tide, Ward,
+ * Surge, Kindle), and the little effects (sparks, blasts, numbers). The sea is dark in
+ * light and dark mode alike, like a night at sea.
+ *
+ * The view shows a little less than the whole world (`VIEW`), and shades are drawn a
+ * little bigger than they are (`SIZE`), so they read well on a laptop as well as a phone.
  */
-import { ARENA, KIND_INFO, SPIT_RANGE, TOWER_R, fmt, type BeaconEvent, type Kind, type Run, type Shade } from '../../../shared/beacon/rules';
+import { GEAR } from '../../../shared/beacon/gear';
+import { KIND_INFO, SPIT_RANGE, TOWER_R, WARD_REACH, abilityReady, fmt, slotOf, type BeaconEvent, type Kind, type Run, type Shade } from '../../../shared/beacon/rules';
+import { flareRadiusAt } from '../../../shared/beacon/gear';
+
+/** Half the width the board shows, in world units. */
+const VIEW = 430;
+/** Shades are drawn this much bigger than they are. */
+const SIZE = 1.25;
 
 export const SHADE_COLORS: Record<Kind, { body: string; glow: string }> = {
   wisp: { body: '#9b7bff', glow: '#6d4dff' },
@@ -12,8 +23,15 @@ export const SHADE_COLORS: Record<Kind, { body: string; glow: string }> = {
   brute: { body: '#e0533d', glow: '#a3261a' },
   spitter: { body: '#5fd38a', glow: '#22a35a' },
   swarm: { body: '#ffb0d8', glow: '#ff7ab8' },
+  husk: { body: '#a08a6a', glow: '#5c4a30' },
+  warden: { body: '#7fe3e0', glow: '#2bb5b0' },
+  splitter: { body: '#ffa34d', glow: '#e0651a' },
+  shard: { body: '#ffd0a0', glow: '#ff9a4d' },
   boss: { body: '#7a3cff', glow: '#3a0fa8' },
+  maw: { body: '#2a1450', glow: '#b03cff' },
 };
+
+const SHOT_COLORS = { bolt: '#ffd166', ember: '#ff7a2f', frost: '#9fe8ff' } as const;
 
 const GOLD = '#ffd166';
 
@@ -42,7 +60,13 @@ interface Float {
 export interface Fx {
   motes: Mote[];
   floats: Float[];
-  rings: { r: number; max: number; life: number; color: string }[];
+  rings: { x: number; y: number; r: number; max: number; life: number; span: number; color: string }[];
+  /** Chain lightning, a beam of the lance, and Storm's strikes, fading. */
+  arcs: { pts: number[]; life: number }[];
+  beams: { angle: number; len: number; life: number }[];
+  strikes: { x: number; y: number; life: number }[];
+  /** Tide's wash, 1 to 0. */
+  wash: number;
   /** The beam's angle, turning slowly. */
   beam: number;
   /** The lantern's flash after a shot, 1 to 0. */
@@ -61,7 +85,7 @@ export interface Fx {
 
 export function freshFx(): Fx {
   const rain = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random(), len: 0.01 + Math.random() * 0.02 }));
-  return { motes: [], floats: [], rings: [], beam: 0, flash: 0, aim: -Math.PI / 2, shake: 0, hurt: 0, banner: null, rain, t: 0 };
+  return { motes: [], floats: [], rings: [], arcs: [], beams: [], strikes: [], wash: 0, beam: 0, flash: 0, aim: -Math.PI / 2, shake: 0, hurt: 0, banner: null, rain, t: 0 };
 }
 
 function burst(fx: Fx, x: number, y: number, n: number, speed: number, color: string, size = 3) {
@@ -74,7 +98,7 @@ function burst(fx: Fx, x: number, y: number, n: number, speed: number, color: st
 }
 
 /** Turns what just happened into effects. */
-export function react(fx: Fx, events: BeaconEvent[]) {
+export function react(fx: Fx, events: BeaconEvent[], waves: number | null = null) {
   for (const e of events) {
     if (e.type === 'shot') {
       fx.flash = 1;
@@ -83,23 +107,49 @@ export function react(fx: Fx, events: BeaconEvent[]) {
       if (e.crit) fx.floats.push({ x: e.x, y: e.y - 14, text: fmt(e.dmg), color: '#ffffff', life: 0.8, size: 22 });
     } else if (e.type === 'kill') {
       const c = SHADE_COLORS[e.kind];
-      burst(fx, e.x, e.y, e.kind === 'boss' ? 40 : e.kind === 'brute' ? 16 : 9, e.kind === 'boss' ? 260 : 140, c.body, e.kind === 'boss' ? 6 : 3);
+      const big = e.kind === 'boss' || e.kind === 'maw';
+      burst(fx, e.x, e.y, big ? 40 : e.kind === 'brute' || e.kind === 'husk' ? 16 : 9, big ? 260 : 140, c.body, big ? 6 : 3);
       const n = Math.min(6, Math.max(1, Math.round(e.sparks / 2)));
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2;
         fx.motes.push({ x: e.x, y: e.y, vx: Math.cos(a) * 60, vy: Math.sin(a) * 60, life: 1.2, max: 1.2, size: 3.2, color: GOLD, home: true });
       }
       if (e.lucky) fx.floats.push({ x: e.x, y: e.y - 18, text: '×2', color: GOLD, life: 0.9, size: 20 });
-      if (e.kind === 'boss') fx.shake = Math.max(fx.shake, 1);
+      if (big) fx.shake = Math.max(fx.shake, 1);
     } else if (e.type === 'hurt') {
       fx.hurt = Math.min(1, fx.hurt + 0.35 + e.dmg / 60);
       fx.shake = Math.max(fx.shake, 0.35);
+    } else if (e.type === 'blocked') {
+      fx.flash = Math.max(fx.flash, 0.5);
     } else if (e.type === 'wave') {
-      fx.banner = { text: e.boss ? `Wave ${e.wave}` : `Wave ${e.wave}`, sub: e.boss ? 'A Leviathan rises' : '', life: 2.2 };
+      fx.banner = { text: waves ? `Wave ${e.stage} of ${waves}` : `Wave ${e.wave}`, sub: e.boss === 'maw' ? 'The Maw rises' : e.boss ? 'A Leviathan rises' : waves && e.stage === waves ? 'The last wave' : '', life: 2.2 };
     } else if (e.type === 'tribute') {
       fx.floats.push({ x: 0, y: -TOWER_R - 40, text: `+${fmt(e.sparks)} ✦`, color: GOLD, life: 1.4, size: 24 });
+    } else if (e.type === 'arc') {
+      fx.arcs.push({ pts: e.pts, life: 0.18 });
+    } else if (e.type === 'beam') {
+      fx.beams.push({ angle: e.angle, len: e.len, life: 0.22 });
+    } else if (e.type === 'storm') {
+      for (let i = 0; i < e.pts.length; i += 2) fx.strikes.push({ x: e.pts[i]!, y: e.pts[i + 1]!, life: 0.45 });
+      fx.shake = Math.max(fx.shake, 0.6);
+    } else if (e.type === 'ability') {
+      if (e.id === 'tide') fx.wash = 1;
+      if (e.id !== 'flare') fx.floats.push({ x: 0, y: -TOWER_R - 30, text: GEAR[e.id].name, color: '#fff4d6', life: 1, size: 20 });
+    } else if (e.type === 'heal') {
+      if (e.amount >= 1) fx.floats.push({ x: 0, y: TOWER_R + 34, text: `+${fmt(e.amount)}`, color: '#6ee7a0', life: 1.2, size: 22 });
+      fx.rings.push({ x: 0, y: 0, r: TOWER_R, max: TOWER_R + 60, life: 0.6, span: 0.6, color: '#6ee7a0' });
+    } else if (e.type === 'reflect') {
+      fx.arcs.push({ pts: [e.x, e.y, e.tx, e.ty], life: 0.15 });
+    } else if (e.type === 'burst') {
+      fx.rings.push({ x: e.x, y: e.y, r: 6, max: e.r, life: 0.35, span: 0.35, color: '#ff9a4d' });
+    } else if (e.type === 'relight') {
+      fx.banner = { text: 'Second Wind', sub: 'The light comes back', life: 2.2 };
+      fx.shake = 1;
+      burst(fx, 0, 0, 40, 260, '#fff4c2', 4);
+    } else if (e.type === 'won') {
+      burst(fx, 0, 0, 60, 300, GOLD, 4);
     } else if (e.type === 'flare') {
-      fx.rings.push({ r: TOWER_R, max: e.radius, life: 0.6, color: '#fff4c2' });
+      fx.rings.push({ x: 0, y: 0, r: TOWER_R, max: e.radius, life: 0.6, span: 0.6, color: '#fff4c2' });
       fx.shake = Math.max(fx.shake, 0.5);
       fx.flash = 1;
     } else if (e.type === 'over') {
@@ -140,6 +190,14 @@ export function advance(fx: Fx, sec: number, fireRate: number, dark: boolean) {
   fx.floats = fx.floats.filter((f) => f.life > 0);
   for (const r of fx.rings) r.life -= sec;
   fx.rings = fx.rings.filter((r) => r.life > 0);
+  for (const a of fx.arcs) a.life -= sec;
+  fx.arcs = fx.arcs.filter((a) => a.life > 0);
+  if (fx.arcs.length > 40) fx.arcs.splice(0, fx.arcs.length - 40);
+  for (const b of fx.beams) b.life -= sec;
+  fx.beams = fx.beams.filter((b) => b.life > 0);
+  for (const k of fx.strikes) k.life -= sec;
+  fx.strikes = fx.strikes.filter((k) => k.life > 0);
+  fx.wash = Math.max(0, fx.wash - sec * 1.2);
   if (fx.banner) {
     fx.banner.life -= sec;
     if (fx.banner.life <= 0) fx.banner = null;
@@ -190,8 +248,34 @@ function shadeShape(ctx: CanvasRenderingContext2D, s: Shade, t: number) {
       const aa = (i * Math.PI) / 2 + Math.PI / 4 + Math.atan2(-s.y, -s.x);
       ctx.lineTo(Math.cos(aa) * r * 1.2, Math.sin(aa) * r * 1.2);
     }
-  } else if (s.kind === 'boss') {
-    const n = 14;
+  } else if (s.kind === 'husk') {
+    // An armored shell: an octagon.
+    for (let i = 0; i < 8; i++) {
+      const aa = (i * Math.PI) / 4 + Math.PI / 8;
+      ctx.lineTo(Math.cos(aa) * r, Math.sin(aa) * r);
+    }
+  } else if (s.kind === 'warden') {
+    // A tall diamond, turning slowly.
+    for (let i = 0; i < 4; i++) {
+      const aa = (i * Math.PI) / 2 + t * 0.6;
+      const rr = i % 2 ? r * 0.75 : r * 1.25;
+      ctx.lineTo(Math.cos(aa) * rr, Math.sin(aa) * rr);
+    }
+  } else if (s.kind === 'splitter') {
+    // Four lobes, about to come apart.
+    for (let i = 0; i < 16; i++) {
+      const aa = (i * Math.PI) / 8 + t * 0.5;
+      const rr = r * (0.78 + 0.28 * Math.abs(Math.cos(aa * 2)));
+      ctx.lineTo(Math.cos(aa) * rr, Math.sin(aa) * rr);
+    }
+  } else if (s.kind === 'shard') {
+    const a = Math.atan2(-s.y, -s.x);
+    for (let i = 0; i < 3; i++) {
+      const aa = a + (i * Math.PI * 2) / 3;
+      ctx.lineTo(Math.cos(aa) * r * (i === 0 ? 1.4 : 0.9), Math.sin(aa) * r * (i === 0 ? 1.4 : 0.9));
+    }
+  } else if (s.kind === 'boss' || s.kind === 'maw') {
+    const n = s.kind === 'maw' ? 18 : 14;
     for (let i = 0; i < n * 2; i++) {
       const aa = (i * Math.PI) / n + t * 0.3;
       const rr = i % 2 ? r * 0.82 : r * (1.1 + 0.08 * Math.sin(t * 3 + i));
@@ -209,21 +293,39 @@ function shadeShape(ctx: CanvasRenderingContext2D, s: Shade, t: number) {
   ctx.closePath();
 }
 
-function drawShade(ctx: CanvasRenderingContext2D, s: Shade, t: number) {
+function drawShade(ctx: CanvasRenderingContext2D, s: Shade, t: number, frozen: boolean) {
   const c = SHADE_COLORS[s.kind];
+  const burning = (s.burn ?? 0) > 0;
+  const cold = frozen || (s.slow ?? 0) > 0;
   ctx.save();
   ctx.translate(s.x, s.y);
-  ctx.shadowColor = c.glow;
-  ctx.shadowBlur = s.kind === 'boss' ? 30 : 14;
+  ctx.scale(SIZE, SIZE);
+  ctx.shadowColor = burning ? '#ff7a2f' : cold ? '#9fe8ff' : c.glow;
+  ctx.shadowBlur = s.kind === 'boss' || s.kind === 'maw' ? 30 : burning ? 18 : 14;
   ctx.fillStyle = s.hitAgo < 0.08 ? '#ffffff' : c.body;
   shadeShape(ctx, s, t);
   ctx.fill();
+  if (cold) {
+    ctx.fillStyle = 'rgb(170 230 255 / 0.45)';
+    ctx.fill();
+  }
   ctx.shadowBlur = 0;
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = 'rgb(255 255 255 / 0.35)';
+  ctx.lineWidth = s.kind === 'husk' ? 3.5 : 2;
+  ctx.strokeStyle = burning ? 'rgb(255 140 60 / 0.9)' : cold ? 'rgb(200 245 255 / 0.9)' : s.kind === 'husk' ? 'rgb(255 255 255 / 0.55)' : 'rgb(255 255 255 / 0.35)';
   ctx.stroke();
+  if (s.kind === 'husk') {
+    // Plates.
+    ctx.beginPath();
+    ctx.moveTo(-s.r * 0.6, -s.r * 0.15);
+    ctx.lineTo(s.r * 0.6, -s.r * 0.15);
+    ctx.moveTo(-s.r * 0.6, s.r * 0.35);
+    ctx.lineTo(s.r * 0.6, s.r * 0.35);
+    ctx.strokeStyle = 'rgb(40 30 20 / 0.5)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
   // Eyes, looking at the beacon.
-  if (s.kind !== 'swarm') {
+  if (s.kind !== 'swarm' && s.kind !== 'shard') {
     const a = Math.atan2(-s.y, -s.x);
     const e = s.r * 0.32;
     const ex = Math.cos(a) * s.r * 0.25;
@@ -239,9 +341,9 @@ function drawShade(ctx: CanvasRenderingContext2D, s: Shade, t: number) {
   }
   ctx.restore();
   // Health, once it's hurt, on the bigger ones.
-  if (s.hp < s.maxHp && (s.kind === 'brute' || s.kind === 'boss' || s.kind === 'spitter')) {
-    const w = s.r * 2;
-    const y = s.y - s.r - 9;
+  if (s.hp < s.maxHp && s.kind !== 'wisp' && s.kind !== 'dart' && s.kind !== 'swarm' && s.kind !== 'shard') {
+    const w = s.r * 2 * SIZE;
+    const y = s.y - s.r * SIZE - 9;
     ctx.fillStyle = 'rgb(0 0 0 / 0.6)';
     ctx.fillRect(s.x - w / 2, y, w, 4);
     ctx.fillStyle = c.body;
@@ -250,7 +352,7 @@ function drawShade(ctx: CanvasRenderingContext2D, s: Shade, t: number) {
 }
 
 function drawBeacon(ctx: CanvasRenderingContext2D, run: Run, fx: Fx) {
-  const dark = run.over;
+  const dark = run.over && !run.won;
   // The beam: two soft cones turning, and a bright one toward the last shot.
   if (!dark) {
     ctx.save();
@@ -308,11 +410,29 @@ function drawBeacon(ctx: CanvasRenderingContext2D, run: Run, fx: Fx) {
   ctx.save();
   ctx.shadowColor = GOLD;
   ctx.shadowBlur = dark ? 0 : 24 + 20 * fx.flash;
-  ctx.fillStyle = dark ? '#4a4450' : `rgb(255 ${210 + 30 * fx.flash} ${110 + 80 * fx.flash} / ${glow})`;
+  const surge = run.surge > 0;
+  ctx.fillStyle = dark ? '#4a4450' : surge ? `rgb(255 255 ${200 + 55 * fx.flash} / ${glow})` : `rgb(255 ${210 + 30 * fx.flash} ${110 + 80 * fx.flash} / ${glow})`;
   ctx.beginPath();
-  ctx.arc(Math.cos(fx.aim) * 2, Math.sin(fx.aim) * 2, 9 + 2 * fx.flash, 0, Math.PI * 2);
+  ctx.arc(Math.cos(fx.aim) * 2, Math.sin(fx.aim) * 2, (surge ? 11 : 9) + 2 * fx.flash, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+  // Ward: a shield over the rock.
+  if (run.ward > 0 && !dark) {
+    const fade = Math.min(1, run.ward * 2);
+    ctx.save();
+    ctx.globalAlpha = fade;
+    const g = ctx.createRadialGradient(0, 0, TOWER_R, 0, 0, TOWER_R + 26);
+    g.addColorStop(0, 'rgb(150 210 255 / 0)');
+    g.addColorStop(1, 'rgb(150 210 255 / 0.35)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, TOWER_R + 26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = `rgb(200 235 255 / ${0.6 + 0.3 * Math.sin(fx.t * 8)})`;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 export function draw(canvas: HTMLCanvasElement | null, run: Run, fx: Fx) {
@@ -320,12 +440,13 @@ export function draw(canvas: HTMLCanvasElement | null, run: Run, fx: Fx) {
   const fit = fitCanvas(canvas);
   if (!fit) return;
   const { ctx, size } = fit;
-  const k = size / (ARENA * 2);
+  const k = size / (VIEW * 2);
+  const lit = !run.over || run.won;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 
   // The sea.
   const sea = ctx.createRadialGradient(size / 2, size / 2, size * 0.05, size / 2, size / 2, size * 0.75);
-  sea.addColorStop(0, run.over ? '#141a26' : '#163248');
+  sea.addColorStop(0, lit ? '#163248' : '#141a26');
   sea.addColorStop(0.55, '#0c1d2e');
   sea.addColorStop(1, '#05090f');
   ctx.fillStyle = sea;
@@ -361,11 +482,24 @@ export function draw(canvas: HTMLCanvasElement | null, run: Run, fx: Fx) {
   ctx.setLineDash([]);
 
   // Flare's reach, while it's charged.
-  if (!run.over && run.flareCool <= 0) {
+  const flareSlot = slotOf(run, 'flare');
+  if (flareSlot >= 0 && abilityReady(run, flareSlot)) {
     ctx.strokeStyle = `rgb(255 244 194 / ${0.15 + 0.1 * Math.sin(fx.t * 5)})`;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(0, 0, run.stats.flareRadius, 0, Math.PI * 2);
+    ctx.arc(0, 0, flareRadiusAt(run.abilities[flareSlot]!.level), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Wardens' shields.
+  for (const w of run.shades) {
+    if (w.kind !== 'warden') continue;
+    ctx.fillStyle = 'rgb(127 227 224 / 0.06)';
+    ctx.strokeStyle = `rgb(127 227 224 / ${0.22 + 0.08 * Math.sin(fx.t * 3 + w.id)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(w.x, w.y, WARD_REACH, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
   }
 
@@ -381,7 +515,7 @@ export function draw(canvas: HTMLCanvasElement | null, run: Run, fx: Fx) {
 
   // Shades, biggest underneath.
   const shades = [...run.shades].sort((a, b) => KIND_INFO[b.kind].r - KIND_INFO[a.kind].r);
-  for (const s of shades) drawShade(ctx, s, fx.t);
+  for (const s of shades) drawShade(ctx, s, fx.t, run.frozen > 0);
 
   // Bolts of light, with a short tail.
   ctx.save();
@@ -389,25 +523,85 @@ export function draw(canvas: HTMLCanvasElement | null, run: Run, fx: Fx) {
   ctx.lineCap = 'round';
   for (const b of run.bolts) {
     const len = 0.045;
-    ctx.strokeStyle = b.crit ? '#ffffff' : GOLD;
+    const color = SHOT_COLORS[b.kind];
+    ctx.strokeStyle = b.crit ? '#ffffff' : color;
     ctx.lineWidth = b.crit ? 7 : 4.5;
-    ctx.shadowColor = GOLD;
+    ctx.shadowColor = color;
     ctx.shadowBlur = 12;
     ctx.beginPath();
     ctx.moveTo(b.x - b.vx * len, b.y - b.vy * len);
     ctx.lineTo(b.x, b.y);
     ctx.stroke();
   }
+  // Chain lightning: a jagged line through each shade it hit.
+  ctx.shadowColor = '#bfe6ff';
+  ctx.shadowBlur = 14;
+  for (const a of fx.arcs) {
+    ctx.globalAlpha = Math.min(1, a.life * 8);
+    ctx.strokeStyle = '#e6f6ff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let i = 0; i + 3 < a.pts.length; i += 2) {
+      const [x1, y1, x2, y2] = [a.pts[i]!, a.pts[i + 1]!, a.pts[i + 2]!, a.pts[i + 3]!];
+      ctx.moveTo(x1, y1);
+      const n = 5;
+      const nx = -(y2 - y1);
+      const ny = x2 - x1;
+      const d = Math.hypot(nx, ny) || 1;
+      for (let j = 1; j < n; j++) {
+        const f = j / n;
+        const off = (Math.random() - 0.5) * 18;
+        ctx.lineTo(x1 + (x2 - x1) * f + (nx / d) * off, y1 + (y2 - y1) * f + (ny / d) * off);
+      }
+      ctx.lineTo(x2, y2);
+    }
+    ctx.stroke();
+  }
+  // The lance: a straight beam out to its reach.
+  for (const b of fx.beams) {
+    const p = b.life / 0.22;
+    ctx.globalAlpha = p;
+    ctx.strokeStyle = '#fff8dc';
+    ctx.shadowColor = GOLD;
+    ctx.lineWidth = 4 + 10 * p;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(b.angle) * 26, Math.sin(b.angle) * 26);
+    ctx.lineTo(Math.cos(b.angle) * b.len, Math.sin(b.angle) * b.len);
+    ctx.stroke();
+  }
+  // Storm: lightning from the top of the sky.
+  for (const k2 of fx.strikes) {
+    const p = k2.life / 0.45;
+    ctx.globalAlpha = Math.min(1, p * 2);
+    ctx.strokeStyle = '#f2f9ff';
+    ctx.shadowColor = '#a8d8ff';
+    ctx.lineWidth = 5 * p + 1.5;
+    ctx.beginPath();
+    let x = k2.x + (Math.random() - 0.5) * 40;
+    let y = -VIEW - 40;
+    ctx.moveTo(x, y);
+    while (y < k2.y) {
+      y = Math.min(k2.y, y + 40 + Math.random() * 30);
+      x = y >= k2.y ? k2.x : k2.x + (Math.random() - 0.5) * 50 * (1 - (y + VIEW) / (k2.y + VIEW + 1));
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.fillStyle = `rgb(230 245 255 / ${0.5 * p})`;
+    ctx.beginPath();
+    ctx.arc(k2.x, k2.y, 30 * (1.4 - p), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
   ctx.restore();
 
   // Blasts, bits and sparks.
   for (const r of fx.rings) {
-    const p = 1 - r.life / 0.6;
+    const p = 1 - r.life / r.span;
     ctx.strokeStyle = r.color;
     ctx.globalAlpha = 1 - p;
     ctx.lineWidth = 14 * (1 - p) + 2;
     ctx.beginPath();
-    ctx.arc(0, 0, r.r + (r.max - r.r) * Math.sqrt(p), 0, Math.PI * 2);
+    ctx.arc(r.x, r.y, r.r + (r.max - r.r) * Math.sqrt(p), 0, Math.PI * 2);
     ctx.stroke();
     ctx.globalAlpha = 1;
   }
@@ -449,6 +643,12 @@ export function draw(canvas: HTMLCanvasElement | null, run: Run, fx: Fx) {
   }
   ctx.stroke();
 
+  // Tide: the sea washes over, and stays cold while the shades are frozen.
+  if (fx.wash > 0 || run.frozen > 0) {
+    ctx.fillStyle = `rgb(120 200 255 / ${0.1 + 0.25 * fx.wash})`;
+    ctx.fillRect(0, 0, size, size);
+  }
+
   if (fx.hurt > 0) {
     const edge = ctx.createRadialGradient(size / 2, size / 2, size * 0.3, size / 2, size / 2, size * 0.75);
     edge.addColorStop(0, 'rgb(220 40 40 / 0)');
@@ -457,7 +657,7 @@ export function draw(canvas: HTMLCanvasElement | null, run: Run, fx: Fx) {
     ctx.fillRect(0, 0, size, size);
   }
 
-  if (fx.banner && !run.over) {
+  if (fx.banner && (!run.over || run.won)) {
     const a = Math.min(1, fx.banner.life * 1.5, (2.2 - fx.banner.life) * 4);
     ctx.globalAlpha = a;
     ctx.textAlign = 'center';
