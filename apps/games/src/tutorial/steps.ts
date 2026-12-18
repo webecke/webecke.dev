@@ -111,6 +111,9 @@ export const ART_NAMES = [
   'starslice-1',
   'starslice-2',
   'starslice-3',
+  'buzzybee-1',
+  'buzzybee-2',
+  'buzzybee-3',
 ] as const;
 export type ArtName = (typeof ART_NAMES)[number];
 
@@ -652,6 +655,23 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Leave the rocks',
       text: 'You have 3 hearts. Slicing a grumpy rock costs one, and so does a star that falls off the bottom.',
       art: 'starslice-3',
+    },
+  ],
+  buzzybee: [
+    {
+      title: 'Tap to flap',
+      text: 'Buzzy Bee bobs in the meadow until you start. Tap anywhere, or press Space, to flap. She floats down between flaps.',
+      art: 'buzzybee-1',
+    },
+    {
+      title: 'Fly through the gap',
+      text: 'Tree trunks covered in flowers come toward her. Steer her through the gap between the top and bottom trunks.',
+      art: 'buzzybee-2',
+    },
+    {
+      title: 'One point a trunk',
+      text: 'Every pair of trunks you fly through is one point. Bump a trunk or the grass and the flight is over. Beat your best!',
+      art: 'buzzybee-3',
     },
   ],
 };

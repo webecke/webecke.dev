@@ -30,6 +30,7 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   slinger: (request, env, user, now) => handleArcade('slinger', request, env, user, now),
   tiles: (request, env, user, now) => handleArcade('tiles', request, env, user, now),
   weave: (request, env, user, now) => handleArcade('weave', request, env, user, now),
+  buzzybee: (request, env, user, now) => handleArcade('buzzybee', request, env, user, now),
   // Chess is a table game; games from before it moved there still play out under /api/chess/games.
   chess: (request, env, user) =>
     /^\/api\/chess\/games(\/|$)/.test(new URL(request.url).pathname) ? handleChess(request, env, user) : handleTable('chess', request, env, user),

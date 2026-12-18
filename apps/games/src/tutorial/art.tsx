@@ -12,6 +12,74 @@ import { PieceShape } from '../games/chalice/art';
 import { AXES, GARNET, GOLD, type Kind, type Side } from '../../shared/chalice/rules';
 import type { ArtName } from './steps';
 
+const BEE_SKY = '#a9dcff';
+
+/** Buzzy Bee's meadow: sky, sun, a cloud and grass. */
+function BeeMeadow() {
+  return (
+    <g>
+      <circle cx="210" cy="22" r="11" fill="#ffe27a" />
+      <ellipse cx="36" cy="26" rx="18" ry="8" fill="#ffffff" opacity="0.9" />
+      <ellipse cx="46" cy="21" rx="11" ry="8" fill="#ffffff" opacity="0.9" />
+      <path d="M0 124q60-16 120 0t120 0v26H0z" fill="#9ad67f" />
+      <rect y="134" width={W} height="16" fill="#7cc95e" />
+      {[[24, 142], [110, 143], [200, 141]].map(([x, y], i) => (
+        <circle key={i} cx={x} cy={y} r="2.5" fill={['#ffffff', '#ff9ec0', '#ffd166'][i]} />
+      ))}
+    </g>
+  );
+}
+
+/** A chubby striped bee facing right, centered at (x, y). */
+function BeePic({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s}) rotate(-8)`}>
+      <ellipse cx="-4" cy="-17" rx="8" ry="12" fill="#ffffff" opacity="0.75" transform="rotate(-25 -4 -17)" />
+      <path d="M-20 -2l-6 2 6 2z" fill="#5a3a1e" />
+      <ellipse cx="0" cy="0" rx="21" ry="17" fill="#f9c32e" stroke="#c98a12" strokeWidth="1.5" />
+      <path d="M-12 -15q3 15 0 30h5q3-15 0-30z" fill="#5a3a1e" />
+      <path d="M-3 -17q3 17 0 34h5q3-17 0-34z" fill="#5a3a1e" />
+      <ellipse cx="-4" cy="-17" rx="8" ry="12" fill="#ffffff" opacity="0.85" transform="rotate(-25 -4 -17)" />
+      <path d="M10 -15q3 -9 8 -9" stroke="#5a3a1e" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+      <circle cx="18.5" cy="-24.5" r="2" fill="#5a3a1e" />
+      <ellipse cx="12" cy="-3" rx="3.2" ry="4.2" fill="#2b1a0e" />
+      <circle cx="13" cy="-4.5" r="1.3" fill="#ffffff" />
+      <ellipse cx="8" cy="5" rx="3.4" ry="2.3" fill="#ff7890" opacity="0.6" />
+      <path d="M11 6q3 3.5 6 0" stroke="#5a3a1e" strokeWidth="1.3" fill="none" strokeLinecap="round" />
+    </g>
+  );
+}
+
+/** A pair of flowery tree trunks with a gap between `top` and `bottom`. */
+function BeeTrunk({ x, top, bottom, look }: { x: number; top: number; bottom: number; look: number }) {
+  const w = 34;
+  const petals = look ? ['#ff9ec0', '#c9a7ff'] : ['#ffffff', '#ff9f7a'];
+  const bloom = (cx: number, cy: number, petal: string) => (
+    <g key={`${cx}-${cy}`}>
+      {[0, 72, 144, 216, 288].map((a) => (
+        <ellipse key={a} cx={cx} cy={cy - 3.4} rx="2.2" ry="3.2" fill={petal} transform={`rotate(${a} ${cx} ${cy})`} />
+      ))}
+      <circle cx={cx} cy={cy} r="2" fill="#ffc83d" />
+    </g>
+  );
+  return (
+    <g>
+      <rect x={x} y="0" width={w} height={top} fill="#b5794a" />
+      <rect x={x + 8} y="0" width="2" height={top} fill="#9a6239" opacity="0.6" />
+      <rect x={x + 22} y="0" width="2" height={top} fill="#9a6239" opacity="0.6" />
+      <rect x={x - 4} y={top - 9} width={w + 8} height="9" rx="4" fill="#62b64c" />
+      {bloom(x + 4, top - 5, petals[0]!)}
+      {bloom(x + w - 4, top - 5, petals[1]!)}
+      <rect x={x} y={bottom} width={w} height={134 - bottom} fill="#b5794a" />
+      <rect x={x + 8} y={bottom} width="2" height={134 - bottom} fill="#9a6239" opacity="0.6" />
+      <rect x={x + 22} y={bottom} width="2" height={134 - bottom} fill="#9a6239" opacity="0.6" />
+      <rect x={x - 4} y={bottom} width={w + 8} height="9" rx="4" fill="#62b64c" />
+      {bloom(x + 4, bottom + 5, petals[1]!)}
+      {bloom(x + w - 4, bottom + 5, petals[0]!)}
+    </g>
+  );
+}
+
 const W = 240;
 const H = 150;
 
@@ -2646,6 +2714,43 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <Heart x={140} y={26} c="#ef4444" />
       <Heart x={164} y={26} c="#ef4444" />
       <Heart x={188} y={26} c="#4b4b6b" />
+    </Scene>
+  ),
+  'buzzybee-1': () => (
+    <Scene bg={BEE_SKY}>
+      <BeeMeadow />
+      <g className="tut-float">
+        <BeePic x={80} y={72} />
+      </g>
+      <Arrow x1={80} y1={112} x2={80} y2={94} c="#7a4a12" w={2.5} />
+      <Tap x={160} y={104} c="#7a4a12" />
+      <Label x={160} y={44} c="#7a4a12" size={13}>
+        Tap to flap
+      </Label>
+    </Scene>
+  ),
+  'buzzybee-2': () => (
+    <Scene bg={BEE_SKY}>
+      <BeeMeadow />
+      <BeeTrunk x={150} top={44} bottom={104} look={0} />
+      <BeePic x={70} y={76} />
+      <Arrow x1={92} y1={78} x2={140} y2={74} c="#7a4a12" w={2.5} dash="4 4" />
+    </Scene>
+  ),
+  'buzzybee-3': () => (
+    <Scene bg={BEE_SKY}>
+      <BeeMeadow />
+      <BeeTrunk x={70} top={40} bottom={108} look={1} />
+      <BeePic x={150} y={70} />
+      <Label x={196} y={52} c="#7a4a12" size={22}>
+        +1
+      </Label>
+      <Label x={150} y={30} c="#ffffff" size={18}>
+        7
+      </Label>
+      {[[176, 84], [186, 96], [166, 98]].map(([x, y], i) => (
+        <ellipse key={i} cx={x} cy={y} rx="4" ry="2.2" fill={['#ff8fb1', '#c9a7ff', '#ffd166'][i]} transform={`rotate(${i * 50} ${x} ${y})`} />
+      ))}
     </Scene>
   ),
 };

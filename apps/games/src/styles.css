@@ -2597,3 +2597,24 @@ html.play-full body {
     animation: none;
   }
 }
+
+/* Buzzy Bee's honey: warm honey gold and blossom pink on pale cream; a twilight meadow by night. */
+:root[data-theme='honey'] {
+  --brand: #b8741a;
+  --brand-accent: #ffd166;
+  --background: #fff8e8;
+  --muted: #f8ecd0;
+  --muted-foreground: #6f5a3a;
+  --border: #ecdcb8;
+  --input: #dcc79a;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='honey'] {
+    --background: #1f1b33;
+    --card: #28233f;
+    --muted: #322c4d;
+    --muted-foreground: #c9bedd;
+    --border: #3d365c;
+    --input: #4c4470;
+  }
+}
