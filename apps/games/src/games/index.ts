@@ -33,6 +33,7 @@ import { ChaliceIcon } from './chalice/art';
 import { PulseIcon } from './pulse/art';
 import { StarsliceIcon } from './starslice/art';
 import { BuzzyBeeIcon } from './buzzybee/BuzzyBeeIcon';
+import { BeaconIcon } from './beacon/art';
 import type { Players } from './players';
 
 export interface Game {
@@ -292,6 +293,14 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: BuzzyBeeIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'honey', color: '#b8741a' },
+  },
+  beacon: {
+    slug: 'beacon',
+    name: 'Beacon',
+    tagline: 'A lighthouse in a storm shoots down the shades that come for it. When its light goes out, spend your sparks on upgrades and light it again.',
+    Icon: BeaconIcon,
+    players: { min: 1, max: 1 },
+    theme: { name: 'beacon', color: '#0c1d2e' },
   },
 };
 

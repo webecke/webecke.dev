@@ -114,6 +114,9 @@ export const ART_NAMES = [
   'buzzybee-1',
   'buzzybee-2',
   'buzzybee-3',
+  'beacon-1',
+  'beacon-2',
+  'beacon-3',
 ] as const;
 export type ArtName = (typeof ART_NAMES)[number];
 
@@ -672,6 +675,23 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'One point a trunk',
       text: 'Every pair of trunks you fly through is one point. Bump a trunk or the grass and the flight is over. Beat your best!',
       art: 'buzzybee-3',
+    },
+  ],
+  beacon: [
+    {
+      title: 'The light aims itself',
+      text: 'Shades come out of the storm from every side. The lighthouse shoots the nearest ones inside its dashed circle, all on its own.',
+      art: 'beacon-1',
+    },
+    {
+      title: 'Flare when it’s charged',
+      text: 'Once the Flare bar fills, tap the sea (or the Flare button, or press Space) to blast every shade close to the rock.',
+      art: 'beacon-2',
+    },
+    {
+      title: 'Spend sparks between runs',
+      text: 'Each shade drops sparks. When the light goes out, spend them in the workshop on upgrades that last, then light it again.',
+      art: 'beacon-3',
     },
   ],
 };

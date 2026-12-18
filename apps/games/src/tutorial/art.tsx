@@ -80,6 +80,31 @@ function BeeTrunk({ x, top, bottom, look }: { x: number; top: number; bottom: nu
   );
 }
 
+
+const BEACON_SEA = '#0e2234';
+
+function BeaconRock({ x, y, lit = true }: { x: number; y: number; lit?: boolean }) {
+  return (
+    <g>
+      {lit && <circle cx={x} cy={y} r="22" fill="#ffd166" opacity="0.25" />}
+      <circle cx={x} cy={y} r="15" fill="#3a3440" />
+      <circle cx={x} cy={y} r="10" fill="#f2ece2" />
+      <circle cx={x} cy={y} r="8" fill="none" stroke="#c4393a" strokeWidth="2.5" />
+      <circle cx={x} cy={y} r="4.5" fill={lit ? '#ffe3a0' : '#4a4450'} />
+    </g>
+  );
+}
+
+function BeaconShade({ x, y, c = '#9b7bff', r = 7 }: { x: number; y: number; c?: string; r?: number }) {
+  return (
+    <g>
+      <circle cx={x} cy={y} r={r} fill={c} />
+      <circle cx={x - r * 0.3} cy={y - r * 0.15} r={r * 0.2} fill="#fff8e6" />
+      <circle cx={x + r * 0.3} cy={y - r * 0.15} r={r * 0.2} fill="#fff8e6" />
+    </g>
+  );
+}
+
 const W = 240;
 const H = 150;
 
@@ -2751,6 +2776,53 @@ export const ART: Record<ArtName, () => ReactNode> = {
       {[[176, 84], [186, 96], [166, 98]].map(([x, y], i) => (
         <ellipse key={i} cx={x} cy={y} rx="4" ry="2.2" fill={['#ff8fb1', '#c9a7ff', '#ffd166'][i]} transform={`rotate(${i * 50} ${x} ${y})`} />
       ))}
+    </Scene>
+  ),
+  'beacon-1': () => (
+    <Scene bg={BEACON_SEA}>
+      <circle cx="120" cy="75" r="52" fill="none" stroke="#ffd166" strokeOpacity="0.45" strokeWidth="1.5" strokeDasharray="3 6" />
+      <BeaconRock x={120} y={75} />
+      <line x1="132" y1="68" x2="158" y2="52" stroke="#ffd166" strokeWidth="3" strokeLinecap="round" />
+      <BeaconShade x={166} y={47} />
+      <BeaconShade x={38} y={110} c="#ff6fb5" r={5} />
+      <BeaconShade x={210} y={120} c="#e0533d" r={9} />
+      <BeaconShade x={60} y={28} />
+    </Scene>
+  ),
+  'beacon-2': () => (
+    <Scene bg={BEACON_SEA}>
+      <circle cx="120" cy="75" r="46" fill="none" stroke="#fff4c2" strokeWidth="6" opacity="0.7" />
+      <circle cx="120" cy="75" r="34" fill="#fff4c2" opacity="0.12" />
+      <BeaconRock x={120} y={75} />
+      <BeaconShade x={160} y={92} />
+      <BeaconShade x={86} y={52} c="#ff6fb5" r={5} />
+      <BeaconShade x={92} y={104} />
+      <Tap x={200} y={40} />
+      <Label x={200} y={70} c="#ffd166" size={13}>
+        Flare!
+      </Label>
+    </Scene>
+  ),
+  'beacon-3': () => (
+    <Scene bg={BEACON_SEA}>
+      <BeaconRock x={46} y={75} lit={false} />
+      <rect x="92" y="34" width="128" height="26" rx="8" fill="#1f3a52" />
+      <Label x={104} y={52} anchor="start" size={11}>
+        Power 3 → 4
+      </Label>
+      <Label x={210} y={52} anchor="end" c="#ffd166" size={11}>
+        ✦ 12
+      </Label>
+      <rect x="92" y="68" width="128" height="26" rx="8" fill="#1f3a52" />
+      <Label x={104} y={86} anchor="start" size={11}>
+        Stone 2 → 3
+      </Label>
+      <Label x={210} y={86} anchor="end" c="#ffd166" size={11}>
+        ✦ 9
+      </Label>
+      <Label x={156} y={120} c="#ffd166" size={14}>
+        Light it again
+      </Label>
     </Scene>
   ),
 };
