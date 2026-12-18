@@ -7,14 +7,18 @@ import { usePeople } from '@webecke/sdk/react';
 import { Alert, Button, Dialog, Label, Textarea } from '@webecke/ui';
 import { ExternalLink, LoaderCircle, Rocket, X } from 'lucide-react';
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { isClosed, MAX_MESSAGE, prUrl, type Message, type RequestDetail, type Screenshot } from '../../shared/build';
+import { isClosed, MAX_MESSAGE, prUrl, type Message, type ProgressNote, type RequestDetail, type Screenshot } from '../../shared/build';
+import { StatusTrack } from '../components/StatusTrack';
 import { api } from '../api';
 import { threadKey } from '../keys';
 import { Link } from '../router';
-import { ago, STATUS_LABEL, statusClass, targetLabel, turnLine, turnOf } from '../status';
+import { ago, botActive, STATUS_LABEL, statusClass, targetLabel, turnLine, turnOf } from '../status';
 import { useNow, usePolling } from '../usePolling';
 
-type Entry = { kind: 'message'; at: string; message: Message } | { kind: 'shot'; at: string; shot: Screenshot };
+type Entry =
+  | { kind: 'message'; at: string; message: Message }
+  | { kind: 'shot'; at: string; shot: Screenshot }
+  | { kind: 'progress'; at: string; note: ProgressNote };
 
 export function Thread({ id }: { id: string }) {
   const { data, setData, error, refresh } = usePolling(() => api<RequestDetail>(`/api/requests/${id}`), 8_000, threadKey(id));
@@ -38,13 +42,20 @@ export function Thread({ id }: { id: string }) {
     );
   }
 
+  // Older pages of the API had no progress; treat a missing list as empty.
   const { request, messages, screenshots, mine } = data;
+  const progress = data.progress ?? [];
   const closed = isClosed(request.status);
   const asker = mine ? 'you' : (people[request.userId]?.name.split(' ')[0].toLowerCase() ?? 'builder');
   const entries: Entry[] = [
     ...messages.map((m): Entry => ({ kind: 'message', at: m.createdAt, message: m })),
     ...screenshots.map((s): Entry => ({ kind: 'shot', at: s.createdAt, shot: s })),
+    ...progress.map((p): Entry => ({ kind: 'progress', at: p.createdAt, note: p })),
   ].sort((a, b) => a.at.localeCompare(b.at));
+  const active = botActive(request.status, request.botTurn);
+  const lastNote = progress.at(-1);
+  // The newest note shows by the cursor while the bot is busy, so it isn't in the log twice.
+  const live = active && lastNote && entries.at(-1)?.kind === 'progress' ? lastNote : null;
 
   async function act(kind: 'send' | 'ship' | 'cancel', run: () => Promise<void>) {
     setActionError(null);
@@ -105,11 +116,11 @@ export function Thread({ id }: { id: string }) {
               {!mine && <> · {people[request.userId]?.name ?? 'Someone'}’s request</>}
             </p>
             <h2 className="text-2xl font-bold break-words">{request.title}</h2>
-            {/* On phones the status card is at the bottom, by the reply box; say it here too. */}
-            <p className="flex flex-col gap-0.5 lg:hidden">
-              <span className={statusClass(request.status)}>[{STATUS_LABEL[request.status]}]</span>
+            {/* On phones the status card is at the bottom, by the reply box; show where it is here too. */}
+            <div className="mt-1 flex flex-col gap-1 lg:hidden">
+              <StatusTrack status={request.status} compact />
               <span className={`text-sm ${turnOf(request) === 'you' ? 'amber' : 'text-muted-foreground'}`}>{turnLine(request, mine)}</span>
-            </p>
+            </div>
             {entries.length > 4 && (
               <button
                 type="button"
@@ -123,7 +134,16 @@ export function Thread({ id }: { id: string }) {
 
           <ol className="flex flex-col gap-4" aria-label="Conversation">
             {entries.map((e) =>
-              e.kind === 'message' ? (
+              e.kind === 'progress' ? (
+                e.note === live ? null : (
+                  <li key={e.note.id} className="text-muted-foreground flex gap-2 text-sm">
+                    <span aria-hidden="true">·</span>
+                    <span className="break-words">
+                      {e.note.body} <span className="opacity-60">{ago(e.note.createdAt, now)}</span>
+                    </span>
+                  </li>
+                )
+              ) : e.kind === 'message' ? (
                 <li key={e.message.id} className="flex flex-col gap-1">
                   <span className={`text-sm ${e.message.author === 'bot' ? 'amber' : 'text-muted-foreground'}`}>
                     {e.message.author === 'bot' ? 'bot' : asker}&gt; <span className="text-muted-foreground">{ago(e.message.createdAt, now)}</span>
@@ -155,9 +175,16 @@ export function Thread({ id }: { id: string }) {
                 </li>
               ),
             )}
-            {request.botTurn && !closed && (
-              <li className="amber text-sm">
-                bot&gt; <span className="cursor" aria-label="The bot is on it" />
+            {active && (
+              // Read out when the bot says what it's doing next.
+              <li className="amber text-sm" aria-live="polite">
+                bot&gt;{' '}
+                {live ? (
+                  <>
+                    <span className="text-foreground break-words">{live.body}</span> <span className="text-muted-foreground">{ago(live.createdAt, now)}</span>{' '}
+                  </>
+                ) : null}
+                <span className="cursor" aria-label={live ? undefined : 'The bot is on it'} aria-hidden={live ? true : undefined} />
               </li>
             )}
           </ol>
@@ -191,6 +218,7 @@ export function Thread({ id }: { id: string }) {
             <span className={`text-lg ${statusClass(request.status)}`}>[{STATUS_LABEL[request.status]}]</span>
             <p className={`text-sm ${turnOf(request) === 'you' ? 'amber' : 'text-muted-foreground'}`}>{turnLine(request, mine)}</p>
           </div>
+          <StatusTrack status={request.status} />
           {request.prNumber !== null && (
             <a
               href={prUrl(request.prNumber)}

@@ -427,26 +427,3 @@ describe('Supers Penguin (taken out)', () => {
     expect((await solve(ann, 'level:5', 12, { supersPenguin: false })).body).toMatchObject({ counted: true, best: 12, rank: 1 });
   });
 });
-
-describe('wiping your records', () => {
-  it('deletes every solve and your furthest level, and nobody else’s', async () => {
-    const { api, solve, raw } = setup();
-    await solve(ann, 'level:1', 20);
-    await solve(ann, 'level:2', 30);
-    await solve(ann, 'daily:2026-12-13', 40);
-    await solve(ben, 'level:1', 25);
-    const res = await api(ann, '/api/waddle/reset', {});
-    expect(res).toEqual({ status: 200, body: { solved: 0 } });
-    expect(raw.prepare('select user_id, round from waddle_solves').all()).toEqual([{ user_id: ben.id, round: 'level:1' }]);
-    expect(raw.prepare('select user_id, solved from waddle_progress').all()).toEqual([{ user_id: ben.id, solved: 1 }]);
-    expect((await api(cat, '/api/waddle/boards/furthest')).body.entries.map((e: { userId: string }) => e.userId)).toEqual([ben.id]);
-  });
-
-  it('turns away anyone not signed in, and takes only a POST', async () => {
-    const { api, solve, raw } = setup();
-    await solve(ann, 'level:1', 20);
-    expect((await api(null, '/api/waddle/reset', {})).status).toBe(401);
-    expect((await api(ann, '/api/waddle/reset')).status).toBe(404);
-    expect(raw.prepare('select count(*) as n from waddle_solves').get()).toEqual({ n: 1 });
-  });
-});

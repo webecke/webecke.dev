@@ -3,7 +3,7 @@
 Google sign-in, users, groups, and the user tokens every webecke.dev app trusts.
 The design is in [`docs/platform-spec.md`](../../docs/platform-spec.md) ("Login flow", "Account").
 
-- `src/index.ts`: the Worker (website + the gate-only `AccountRPC` entrypoint)
+- `src/index.ts`: the Worker (website + the `AccountRPC` entrypoint, for the gate and the database reader)
 - `src/app.ts`: `/authorize`, `/login`, `/logout`, `/`, `/picture`, `POST /profile`, JWKS, and the RPC methods
 - `src/auth.ts`: Better Auth config (Google, D1, sign-up hooks)
 - `src/data.ts`: users, groups, grants, and one-time tickets in D1
@@ -13,6 +13,9 @@ The design is in [`docs/platform-spec.md`](../../docs/platform-spec.md) ("Login 
 - `src/people.ts`: profiles (the name apps show, and who can find you: pop-ups on "your apps" that POST to `/profile`) and
   apps' people search, which the gate asks for over RPC (`findPeople`). Who you can find
   is decided here. Searches are rate limited per person (`PEOPLE_LIMIT` in `wrangler.jsonc`).
+- `src/dbreader.ts`: the database reader's side of Account (`db.webecke.dev`, a Claude
+  connector for developers): who may use it (admins and the `dev` group), which databases
+  they may read, and its RPC methods (`exchangeDevCode`, `devAccess`)
 - `src/admin.tsx`, `src/admin-data.ts`: the admin page (`/admin`, admins only)
 - `src/pages.tsx`, `src/ui/`: the pages. React with the shared `@webecke/ui` components
   (`packages/ui`, in its default colors), rendered to HTML on the server; no JavaScript

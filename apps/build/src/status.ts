@@ -15,10 +15,10 @@ export const STATUS_LABEL: Record<Status, string> = {
 /** What the status means, in a line. */
 export const STATUS_HINT: Record<Status, string> = {
   queued: 'Waiting for the bot to pick it up.',
-  working: 'The bot is working on it.',
+  working: 'The bot is working on it. Its notes in the log say what it’s doing.',
   question: 'The bot asked you something. Reply below.',
   review: 'Look at the screenshots. Ship it when it’s right, or say what to change.',
-  shipping: 'You said ship it. The bot merges once every check passes.',
+  shipping: 'You said ship it. The bot merges once every check passes, and posts each step until it’s live.',
   live: 'Merged and deployed.',
   declined: 'The bot can’t make this one. Its last message says why.',
   cancelled: 'You called this off.',
@@ -73,3 +73,22 @@ export function turnLine(r: { status: Status; botTurn: boolean }, mine = true): 
   if (r.status === 'shipping') return 'The bot’s turn: merging once every check passes.';
   return 'The bot’s turn: it’s reading your latest and working on it.';
 }
+
+/** The road a request takes, start to finish. Question is a stop along "working". */
+export const TRACK = [
+  { status: 'queued', label: 'sent to the bot' },
+  { status: 'working', label: 'bot is building' },
+  { status: 'review', label: 'you look it over' },
+  { status: 'shipping', label: 'shipping' },
+  { status: 'live', label: 'live' },
+] as const satisfies readonly { status: Status; label: string }[];
+
+/** Where a status sits on the track, or null for one that left it (declined, cancelled). */
+export function trackIndex(s: Status): number | null {
+  if (s === 'question') return 1;
+  const i = TRACK.findIndex((t) => t.status === s);
+  return i < 0 ? null : i;
+}
+
+/** Whether the bot is busy on it now, so the page shows it working. */
+export const botActive = (s: Status, botTurn: boolean) => !isClosed(s) && (botTurn || s === 'working' || s === 'shipping');
