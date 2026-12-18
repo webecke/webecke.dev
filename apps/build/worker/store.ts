@@ -96,9 +96,18 @@ export async function getProgress(db: D1Database, requestId: string): Promise<Pr
 
 export async function getMessages(db: D1Database, requestId: string): Promise<Message[]> {
   const { results } = await db
-    .prepare('select id, author, body, created_at as createdAt from messages where request_id = ? order by created_at asc, rowid asc')
+    .prepare('select id, author, user_id as userId, body, created_at as createdAt from messages where request_id = ? order by created_at asc, rowid asc')
     .bind(requestId)
     .all<Message>();
+  return results;
+}
+
+/** The conversation for the bot: each message with an admin's first name, if an admin wrote it. */
+export async function getMessagesForBot(db: D1Database, requestId: string): Promise<(Message & { senderName: string | null })[]> {
+  const { results } = await db
+    .prepare('select id, author, user_id as userId, sender_name as senderName, body, created_at as createdAt from messages where request_id = ? order by created_at asc, rowid asc')
+    .bind(requestId)
+    .all<Message & { senderName: string | null }>();
   return results;
 }
 
@@ -127,7 +136,9 @@ export async function createRequest(db: D1Database, r: { id: string; userId: str
     db
       .prepare('insert into requests (id, user_id, title, target, status, bot_turn, created_at, updated_at) values (?, ?, ?, ?, ?, 1, ?, ?)')
       .bind(r.id, r.userId, r.title, r.target, 'queued', at, at),
-    db.prepare('insert into messages (id, request_id, author, body, created_at) values (?, ?, ?, ?, ?)').bind(crypto.randomUUID(), r.id, 'person', r.body, at),
+    db
+      .prepare('insert into messages (id, request_id, author, user_id, body, created_at) values (?, ?, ?, ?, ?, ?)')
+      .bind(crypto.randomUUID(), r.id, 'person', r.userId, r.body, at),
   ]);
 }
 
@@ -137,21 +148,32 @@ export async function createRequest(db: D1Database, r: { id: string; userId: str
  */
 const UNAPPROVES: readonly Status[] = ['working', 'question', 'review'];
 
+/** Who's writing: the bot, the builder who asked, or a webecke admin on their request. */
+export type Sender = { author: 'bot' } | { author: 'person'; userId: string; asker: true } | { author: 'person'; userId: string; asker: false; name: string | null };
+
 /**
  * A message, and the request's turn and status, together. A person's message hands the
- * turn to the bot; the bot's hands it back. `status` changes it too, if given.
+ * turn to the bot; the bot's hands it back. `status` changes it too, if given (the bot's
+ * only).
  *
  * Ship it covers what the builder had seen: a message from them afterwards takes it back
- * (shipping goes back to review), and so does the bot setting a status in UNAPPROVES.
+ * (shipping goes back to review), and so does the bot setting a status in UNAPPROVES. An
+ * admin's message never does: Ship it isn't theirs to give or take. It wakes the bot and
+ * leaves the status and the approval as they were.
  */
-export async function addMessage(db: D1Database, requestId: string, author: 'person' | 'bot', body: string, status?: Status): Promise<Message> {
-  const message: Message = { id: crypto.randomUUID(), author, body, createdAt: now() };
+export async function addMessage(db: D1Database, requestId: string, from: Sender, body: string, status?: Status): Promise<Message> {
+  const userId = from.author === 'person' ? from.userId : null;
+  // Only an admin's name is kept, for the bot (see migrations/0004).
+  const senderName = from.author === 'person' && !from.asker ? from.name : null;
+  const message: Message = { id: crypto.randomUUID(), author: from.author, userId, body, createdAt: now() };
   const at = message.createdAt;
   let update: D1PreparedStatement;
-  if (author === 'person') {
+  if (from.author === 'person' && from.asker) {
     update = db
       .prepare("update requests set bot_turn = 1, approved_at = null, status = case when status = 'shipping' then 'review' else status end, updated_at = ? where id = ?")
       .bind(at, requestId);
+  } else if (from.author === 'person') {
+    update = db.prepare('update requests set bot_turn = 1, updated_at = ? where id = ?').bind(at, requestId);
   } else if (status) {
     update = db
       .prepare(`update requests set bot_turn = 0, status = ?, approved_at = ${UNAPPROVES.includes(status) ? 'null' : 'approved_at'}, updated_at = ? where id = ?`)
@@ -159,7 +181,12 @@ export async function addMessage(db: D1Database, requestId: string, author: 'per
   } else {
     update = db.prepare('update requests set bot_turn = 0, updated_at = ? where id = ?').bind(at, requestId);
   }
-  await db.batch([db.prepare('insert into messages (id, request_id, author, body, created_at) values (?, ?, ?, ?, ?)').bind(message.id, requestId, author, body, at), update]);
+  await db.batch([
+    db
+      .prepare('insert into messages (id, request_id, author, user_id, sender_name, body, created_at) values (?, ?, ?, ?, ?, ?, ?)')
+      .bind(message.id, requestId, from.author, userId, senderName, body, at),
+    update,
+  ]);
   return message;
 }
 

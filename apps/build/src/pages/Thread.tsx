@@ -1,7 +1,8 @@
 /**
  * One request: the conversation with the bot as a terminal log, its screenshots in
  * line, the pull request, and the builder's buttons (reply, Ship it, close). Admins can
- * close anyone's request too, but only the person who asked can reply or ship.
+ * write on anyone's request and close it too, but only the person who asked can ship.
+ * Each message shows who wrote it; an admin's is marked (admin).
  * Checks for news every 8 seconds while the page is on screen.
  */
 import { usePeople, useUser } from '@webecke/sdk/react';
@@ -32,7 +33,9 @@ export function Thread({ id }: { id: string }) {
   const { user } = useUser();
   const owner = data && !data.mine ? data.request.userId : null;
   const closer = data?.request.closedBy && data.request.closedBy !== user?.id ? data.request.closedBy : null;
-  const { people } = usePeople([owner, closer].filter((p): p is string => p !== null));
+  // Everyone named on the page: the asker, whoever closed it, and whoever wrote in it.
+  const writers = (data?.messages ?? []).map((m) => m.userId).filter((p) => p !== null && p !== user?.id);
+  const { people } = usePeople([...new Set([owner, closer, ...writers].filter((p): p is string => p !== null))]);
 
   if (!data) {
     return error ? (
@@ -50,13 +53,24 @@ export function Thread({ id }: { id: string }) {
   const progress = data.progress ?? [];
   const closed = isClosed(request.status);
   // The asker can close their own; an admin can close anyone's without shipping it.
-  const canClose = !closed && (mine || user?.role === 'admin');
+  const isAdmin = user?.role === 'admin';
+  const canClose = !closed && (mine || isAdmin);
+  // The asker can write; so can an admin, on anyone's. Their message doesn't change Ship it.
+  const canWrite = !closed && (mine || isAdmin);
   const ownerName = people[request.userId]?.name.split(' ')[0];
   const line =
     request.status === 'cancelled'
       ? closedLine(request, user?.id, request.closedBy ? people[request.closedBy]?.name.split(' ')[0] : undefined)
       : turnLine(request, mine);
-  const asker = mine ? 'you' : (people[request.userId]?.name.split(' ')[0].toLowerCase() ?? 'builder');
+  const firstName = (id: string) => people[id]?.name.split(' ')[0].toLowerCase();
+  const asker = mine ? 'you' : (firstName(request.userId) ?? 'builder');
+  /** Who wrote a message, as the log shows it: bot, you, the asker, or an admin (marked). */
+  const sender = (m: Message) => {
+    if (m.author === 'bot') return 'bot';
+    if (m.userId !== null && m.userId === user?.id) return 'you';
+    if (m.userId === null || m.userId === request.userId) return asker;
+    return `${firstName(m.userId) ?? 'someone'} (admin)`;
+  };
   const entries: Entry[] = [
     ...messages.map((m): Entry => ({ kind: 'message', at: m.createdAt, message: m })),
     ...screenshots.map((s): Entry => ({ kind: 'shot', at: s.createdAt, shot: s })),
@@ -86,11 +100,12 @@ export function Thread({ id }: { id: string }) {
     const body = draft.trim();
     if (!body || busy) return;
     const before = data;
-    const pending: Message = { id: `sending-${Date.now()}`, author: 'person', body, createdAt: new Date().toISOString() };
+    const pending: Message = { id: `sending-${Date.now()}`, author: 'person', userId: user?.id ?? null, body, createdAt: new Date().toISOString() };
     setDraft('');
+    // Only the asker's own message takes back Ship it; an admin's leaves it as it was.
     setData({
       ...data,
-      request: { ...data.request, botTurn: true, status: data.request.status === 'shipping' ? 'review' : data.request.status },
+      request: { ...data.request, botTurn: true, status: mine && data.request.status === 'shipping' ? 'review' : data.request.status },
       messages: [...data.messages, pending],
     });
     void act('send', async () => {
@@ -108,6 +123,12 @@ export function Thread({ id }: { id: string }) {
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send();
   };
+  // Said above the box before sending, since sending can't be taken back.
+  const replyNote = !mine
+    ? `${ownerName ?? 'The builder'} and the bot see this with your name. It doesn’t change their Ship it.`
+    : request.status === 'shipping'
+      ? 'It’s shipping. Sending a message takes back your Ship it, and the bot stops until you say it again.'
+      : null;
   const ship = () => act('ship', async () => setData(await api<RequestDetail>(`/api/requests/${id}/ship`, { method: 'POST' })));
   const close = () =>
     act('close', async () => {
@@ -159,7 +180,7 @@ export function Thread({ id }: { id: string }) {
               ) : e.kind === 'message' ? (
                 <li key={e.message.id} className="flex flex-col gap-1">
                   <span className={`text-sm ${e.message.author === 'bot' ? 'amber' : 'text-muted-foreground'}`}>
-                    {e.message.author === 'bot' ? 'bot' : asker}&gt; <span className="text-muted-foreground">{ago(e.message.createdAt, now)}</span>
+                    {sender(e.message)}&gt; <span className="text-muted-foreground">{ago(e.message.createdAt, now)}</span>
                   </span>
                   <p className="border-border border-l-2 pl-3 break-words whitespace-pre-wrap">{e.message.body}</p>
                 </li>
@@ -206,15 +227,27 @@ export function Thread({ id }: { id: string }) {
           {actionError && <Alert variant="destructive">ERROR: {actionError}</Alert>}
           {error && <Alert variant="destructive">Lost the connection: {error}. Trying again…</Alert>}
 
-          {mine && !closed && (
+          {canWrite && (
             <form onSubmit={send} className="flex flex-col gap-2">
-              <Label htmlFor="reply">reply</Label>
+              <Label htmlFor="reply">{mine ? 'reply' : 'reply as admin'}</Label>
+              {replyNote && (
+                <p id="reply-note" className={`text-sm ${mine ? 'amber' : 'text-muted-foreground'}`}>
+                  {replyNote}
+                </p>
+              )}
               <Textarea
                 id="reply"
                 rows={3}
                 value={draft}
                 maxLength={MAX_MESSAGE}
-                placeholder={request.status === 'review' ? 'What should change? Or Ship it if it’s right.' : 'Answer the bot, or add something.'}
+                aria-describedby={replyNote ? 'reply-note' : undefined}
+                placeholder={
+                  !mine
+                    ? `Tell the bot something, or say something to ${ownerName ?? 'the builder'}.`
+                    : request.status === 'review'
+                      ? 'What should change? Or Ship it if it’s right.'
+                      : 'Answer the bot, or add something.'
+                }
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={onKey}
               />

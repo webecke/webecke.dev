@@ -1,8 +1,8 @@
 /**
  * The builders' API under /api/*. Only people in the builders group (and webecke
  * admins) get past the gate (app.json). Everyone sees and acts on their own requests;
- * admins can also look at everyone's and close them without shipping, but only the
- * person who asked can reply or ship.
+ * admins can also look at everyone's, write on them and close them without shipping,
+ * but only the person who asked can ship. Each message records who wrote it.
  */
 import type { WebeckeUser } from '@webecke/sdk';
 import {
@@ -33,6 +33,8 @@ async function readJson(request: Request): Promise<Record<string, unknown> | nul
   const body = await request.json().catch(() => null);
   return body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
 }
+
+const firstName = (name: string | undefined) => name?.trim().split(/\s+/)[0]?.slice(0, 40) || null;
 
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
@@ -109,18 +111,23 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
     return json(await detailAfter(env, req.id, mine));
   }
 
-  // Replying and shipping are the asker's alone, even for admins.
-  if (!mine) return json({ error: 'Only the person who asked can do that.' }, 403);
-
+  // Writing: the asker, or an admin on someone else's request. Each message records who
+  // wrote it, and an admin's doesn't take back the asker's Ship it (store.addMessage).
   if (rest === '/messages') {
+    if (!mine && !isAdmin(user)) return json({ error: 'Only the person who asked can do that.' }, 403);
     const body = text((await readJson(request))?.body);
     if (!body || body.length > MAX_MESSAGE) return json({ error: `Write something, up to ${MAX_MESSAGE} characters.` }, 400);
     if (isClosed(req.status)) return json({ error: 'This request is finished. Start a new one.' }, 409);
     if ((await store.countMessages(env.DB, req.id)) >= MAX_MESSAGES) return json({ error: 'This conversation is full. Start a new request.' }, 409);
-    const message = await store.addMessage(env.DB, req.id, 'person', body);
+    // An admin's first name goes with their message so the bot can say who asked.
+    const from: store.Sender = mine ? { author: 'person', userId: user.id, asker: true } : { author: 'person', userId: user.id, asker: false, name: firstName(user.name) };
+    const message = await store.addMessage(env.DB, req.id, from, body);
     wake('message', req.id);
     return json({ message }, 201);
   }
+
+  // Shipping is the asker's alone, even for admins.
+  if (!mine) return json({ error: 'Only the person who asked can do that.' }, 403);
 
   if (rest === '/ship') {
     if (req.status !== 'review' || req.prNumber === null) return json({ error: 'There’s nothing ready to ship yet.' }, 409);
