@@ -34,6 +34,7 @@
  *                 /pulse/timing  tap along to set your timing
  *         /starslice  Star Slice's levels;  /starslice/<n>  level n;  /starslice/leaderboard  its leaderboard
  *         /beacon  Beacon: your sparks and the workshop;  /beacon/play  a run
+ *         /gatecrash  Gatecrash's levels and upgrades;  /gatecrash/<n>  level n
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
  * birds were leaderboards. Only the bird games (Waddles and Birdle) have leader birds;
@@ -117,6 +118,8 @@ const RoyaleTv = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ 
 const RoyalePad = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyalePad })));
 const BeaconHome = lazy(() => import('./games/beacon/BeaconPages').then((m) => ({ default: m.BeaconHome })));
 const BeaconPlay = lazy(() => import('./games/beacon/BeaconPages').then((m) => ({ default: m.BeaconPlay })));
+const GatecrashHome = lazy(() => import('./games/gatecrash/GatecrashPages').then((m) => ({ default: m.GatecrashHome })));
+const GatecrashPlay = lazy(() => import('./games/gatecrash/GatecrashPages').then((m) => ({ default: m.GatecrashPlay })));
 const BuzzyBeePlay = lazy(() => import('./games/buzzybee/BuzzyBeePlay').then((m) => ({ default: m.BuzzyBeePlay })));
 const DashPlay = lazy(() => import('./games/dash/DashPlay').then((m) => ({ default: m.DashPlay })));
 const ParryPlay = lazy(() => import('./games/parry/ParryPlay').then((m) => ({ default: m.ParryPlay })));
@@ -140,7 +143,7 @@ export function App() {
       {!tv && (
         <Header
           appName="Webecke Games"
-          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || path === '/beacon'}
+          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || path === '/beacon' || path === '/gatecrash'}
         />
       )}
       <Page path={path} />
@@ -462,6 +465,19 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <BeaconPlay />
+      </Loading>
+    );
+  if (path === '/gatecrash')
+    return (
+      <Loading>
+        <GatecrashHome />
+      </Loading>
+    );
+  const gatecrash = path.match(/^\/gatecrash\/(\d{1,3})$/);
+  if (gatecrash)
+    return (
+      <Loading>
+        <GatecrashPlay key={path} level={Number(gatecrash[1])} />
       </Loading>
     );
   if (path === '/royale')

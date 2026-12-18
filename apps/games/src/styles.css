@@ -2670,3 +2670,34 @@ html.play-full body {
 @media (prefers-reduced-motion: reduce) {
   .beacon-pop, .beacon-ready { animation: none; }
 }
+
+/* Gatecrash's banner: a bold sky blue and a flag gold on a pale morning page; a dusky
+   blue road by night. */
+:root[data-theme='banner'] {
+  --brand: #2563c9;
+  --brand-accent: #f5b912;
+  --background: #f3f7fd;
+  --muted: #e4ecf8;
+  --muted-foreground: #4a5a72;
+  --border: #d3dff0;
+  --input: #b9c9e2;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='banner'] {
+    --background: #111a2b;
+    --card: #182339;
+    --muted: #1f2c45;
+    --muted-foreground: #b5c3db;
+    --border: #2b3a58;
+    --input: #3a4c70;
+  }
+}
+/* The top of Gatecrash's page: a morning sky over green hills, in both modes. */
+.gatecrash-sky {
+  background-color: #bfe0ff;
+  background-image:
+    radial-gradient(60% 40% at 18% 112%, #7cc66a 60%, transparent 61%),
+    radial-gradient(70% 45% at 88% 118%, #5fb35a 60%, transparent 61%),
+    radial-gradient(14% 22% at 86% 22%, #fff3b0 40%, transparent 70%),
+    linear-gradient(180deg, #9fd0ff, #d9efff 70%, #eaf7ff);
+}
