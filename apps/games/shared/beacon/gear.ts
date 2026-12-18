@@ -3,10 +3,11 @@
  *
  * - A **lens** is how the light shoots: homing bolts, chain lightning, a piercing lance,
  *   burning embers or slowing frost. One at a time.
- * - An **ability** is a button you press in a run: Flare, Storm, Tide, Ward, Surge or
- *   Kindle. Two slots, and a third to buy.
- * - A **charm** changes the run quietly: more damage to big shades, slower shades near the
- *   light, a second life. One slot, and two more to buy.
+ * - An **ability** is a big move the light makes on its own when it would help: Flare,
+ *   Storm, Tide, Ward, Surge or Kindle. Two slots, and a third to buy.
+ * - An **augment** adds a defense that fights by itself: sentry towers, a ring of
+ *   thorns, orbs circling the rock, a kite that shoots far out, a seawall, sea mines, a
+ *   mortar, a lightning spire. One slot, and two more to buy.
  *
  * Each piece is bought once and then levelled up. Pieces open as you clear campaign
  * levels, or reach far enough in Endless. Shades differ (armored Husks, Wardens that
@@ -17,13 +18,13 @@
 
 export const LENS_IDS = ['bolt', 'chain', 'frost', 'ember', 'lance'] as const;
 export const ABILITY_IDS = ['flare', 'storm', 'tide', 'ward', 'surge', 'kindle'] as const;
-export const CHARM_IDS = ['net', 'eagle', 'lodestone', 'hunter', 'mirror', 'cinder', 'miser', 'secondwind'] as const;
+export const AUGMENT_IDS = ['sentry', 'thorns', 'halo', 'kite', 'seawall', 'mines', 'mortar', 'spire'] as const;
 export type LensId = (typeof LENS_IDS)[number];
 export type AbilityId = (typeof ABILITY_IDS)[number];
-export type CharmId = (typeof CHARM_IDS)[number];
-export type GearId = LensId | AbilityId | CharmId;
-export type GearKind = 'lens' | 'ability' | 'charm';
-export const GEAR_IDS: GearId[] = [...LENS_IDS, ...ABILITY_IDS, ...CHARM_IDS];
+export type AugmentId = (typeof AUGMENT_IDS)[number];
+export type GearId = LensId | AbilityId | AugmentId;
+export type GearKind = 'lens' | 'ability' | 'augment';
+export const GEAR_IDS: GearId[] = [...LENS_IDS, ...ABILITY_IDS, ...AUGMENT_IDS];
 
 /** Each piece's level: 0 until it's bought, then 1 up to its top level. */
 export type GearLevels = Record<GearId, number>;
@@ -109,24 +110,66 @@ export const wardSecsAt = (level: number) => 5 + 0.5 * (Math.max(1, level) - 1);
 export const surgeSecsAt = (level: number) => 5 + 0.5 * (Math.max(1, level) - 1);
 export const kindleHealAt = (level: number) => Math.min(1, 0.3 + 0.03 * (Math.max(1, level) - 1));
 
-/** Hunter's Mark: extra damage to big shades. */
-export const hunterAt = (level: number) => (level ? 0.25 + 0.1 * (level - 1) : 0);
-/** Fine Net: extra damage to small, quick shades. */
-export const netAt = (level: number) => (level ? 0.3 + 0.12 * (level - 1) : 0);
-/** Mirror Glass: spit does this much less, and bounces back. */
-export const mirrorAt = (level: number) => (level ? 0.3 + 0.08 * (level - 1) : 0);
-/** Lodestone: shades in reach move this much slower. */
-export const lodestoneAt = (level: number) => (level ? 0.15 + 0.05 * (level - 1) : 0);
-/** Cinder Heart: a shade put out bursts for this much of a bolt's damage. */
-export const cinderAt = (level: number) => (level ? 0.4 + 0.15 * (level - 1) : 0);
-export const CINDER_REACH = 70;
-/** Miser's Lamp: times the sparks; the beacon has 80% of its health. */
-export const miserAt = (level: number) => (level ? 1.35 + 0.1 * (level - 1) : 1);
-/** Second Wind: the light comes back once with this share of its health. */
-export const secondWindAt = (level: number) => (level ? 0.3 + 0.08 * (level - 1) : 0);
-/** Eagle Eye: extra reach and extra Glint chance. */
-export const eagleReachAt = (level: number) => (level ? 20 + 10 * (level - 1) : 0);
-export const eagleCritAt = (level: number) => (level ? 0.03 + 0.02 * (level - 1) : 0);
+/* Augments. Damage is as times a plain bolt's (the Power upgrade), and grows with level. */
+
+/** How much stronger an augment is at a level. */
+export const augmentPowerAt = (level: number) => 1 + 0.15 * Math.max(0, level - 1);
+
+/** Sentries: small towers on the rocks round the beacon, each shooting the nearest shade in its reach. */
+export const sentryCountAt = (level: number) => 2 + Math.floor((Math.max(1, level) - 1) / 3);
+export const SENTRY_R = 74;
+export const SENTRY_REACH = 190;
+export const SENTRY_RATE = 1.1;
+export const SENTRY_DMG = 0.45;
+
+/** Thorn Reef: shades this close to the beacon's middle are cut, every second. */
+export const THORN_R = 78;
+export const THORN_DPS = 1.6;
+
+/** Halo: orbs circling the rock, burning what they touch. */
+export const haloCountAt = (level: number) => 3 + Math.floor((Math.max(1, level) - 1) / 3);
+export const HALO_R = 82;
+export const HALO_SPIN = 1.4;
+export const HALO_ORB = 14;
+export const HALO_DPS = 4.5;
+
+/** Kite: a lantern kite (or more) circling far out, shooting shades near it. */
+export const kiteCountAt = (level: number) => 1 + Math.floor((Math.max(1, level) - 1) / 4);
+export const KITE_R = 285;
+export const KITE_SPIN = 0.45;
+export const KITE_REACH = 200;
+export const KITE_RATE = 1.4;
+export const KITE_DMG = 0.7;
+
+/** Seawall: a ring of stone that holds shades back until they break it; it builds itself again. */
+export const WALL_R = 150;
+/** Its health, as a share of the beacon's. */
+export const wallHpAt = (level: number) => 0.6 * augmentPowerAt(level);
+/** Shades held at the wall are cut by its spikes, every second. */
+export const WALL_DPS = 1.2;
+export const wallRebuildAt = (level: number) => Math.max(3, 8 - 0.5 * (Math.max(1, level) - 1));
+
+/** Sea Mines: a ring of mines that burst when a shade touches one, armor and all. */
+export const mineCountAt = (level: number) => 4 + Math.floor((Math.max(1, level) - 1) / 2);
+export const MINE_RING = 205;
+export const MINE_TOUCH = 26;
+export const MINE_BLAST = 65;
+export const MINE_DMG = 4.5;
+/** Seconds to lay a new mine where one went off. */
+export const MINE_EVERY = 1.6;
+
+/** Mortar: lobs a shell into the thickest crowd, armor and all. */
+export const mortarEveryAt = (level: number) => 3.2 * Math.pow(0.95, Math.max(0, level - 1));
+export const MORTAR_FLIGHT = 0.9;
+export const MORTAR_BLAST = 65;
+export const MORTAR_DMG = 3;
+export const MORTAR_REACH = 460;
+
+/** Storm Spire: lightning at the furthest shade it can see, leaping on to others. */
+export const spireEveryAt = (level: number) => 2.4 * Math.pow(0.95, Math.max(0, level - 1));
+export const spireJumpsAt = (level: number) => 3 + Math.floor((Math.max(1, level) - 1) / 3);
+export const SPIRE_REACH = 480;
+export const SPIRE_DMG = 2.4;
 
 /* ---------------------------------------------------------------------------------- */
 /* The Armory                                                                          */
@@ -158,19 +201,21 @@ const ability = (id: AbilityId, name: string, blurb: string, good: string, price
   opens,
   effect: (l) => `every ${one(ABILITY_EVERY[id] * abilityWaitAt(l, 0))}s, ${effect(l)}`,
 });
-const charm = (id: CharmId, name: string, blurb: string, good: string, price: number, opens: Opens, effect: (l: number) => string): GearInfo => ({
+const augment = (id: AugmentId, name: string, blurb: string, good: string, price: number, opens: Opens, effect: (l: number) => string): GearInfo => ({
   id,
-  kind: 'charm',
+  kind: 'augment',
   name,
   blurb,
   good,
   price,
-  cost: Math.round(price * 0.6),
-  growth: 1.6,
-  max: 5,
+  cost: Math.max(30, Math.round(price * 0.5)),
+  growth: 1.45,
+  max: 10,
   opens,
   effect,
 });
+
+const augDmg = (l: number, base: number) => pct(base * augmentPowerAt(l));
 
 const dmgUp = (l: number) => pct(lensAt('bolt', l).dmg);
 
@@ -188,24 +233,26 @@ export const GEAR: Record<GearId, GearInfo> = {
   tide: ability('tide', 'Tide', 'A cold wave that freezes every shade and washes the spit away.', 'Swarms closing in', 400, { level: 10, wave: 15 }, (l) => `${one(tideSecsAt(l))}s freeze`),
   surge: ability('surge', 'Surge', 'The light fires two and a half times as fast, with an extra shot.', 'Crowds in reach', 600, { level: 13, wave: 18 }, (l) => `${one(surgeSecsAt(l))}s`),
 
-  net: charm('net', 'Fine Net', 'More damage to small, quick shades.', 'Darts, swarms and shards', 40, { level: 1, wave: 4 }, (l) => `+${pct(netAt(l))} to darts, swarms, shards`),
-  eagle: charm('eagle', 'Eagle Eye', 'The light sees further and glints more.', 'Spitters and wardens out of reach', 70, { level: 3, wave: 6 }, (l) => `+${eagleReachAt(l)} reach, +${pct(eagleCritAt(l))} Glint`),
-  lodestone: charm('lodestone', 'Lodestone', 'Shades within the light move slower.', 'Brutes and rushes', 100, { level: 4, wave: 8 }, (l) => `${pct(lodestoneAt(l))} slower in reach`),
-  hunter: charm('hunter', "Hunter's Mark", 'More damage to big shades.', 'Brutes, husks, Leviathans', 160, { level: 6, wave: 11 }, (l) => `+${pct(hunterAt(l))} to big shades`),
-  mirror: charm('mirror', 'Mirror Glass', 'Spit does less, and bounces back at the spitter.', 'Spitters', 280, { level: 9, wave: 14 }, (l) => `${pct(mirrorAt(l))} less spit`),
-  cinder: charm('cinder', 'Cinder Heart', 'Every shade put out bursts and hurts the ones round it.', 'Crowds and splitters', 450, { level: 12, wave: 17 }, (l) => `bursts for ${pct(cinderAt(l))}`),
-  miser: charm('miser', "Miser's Lamp", 'Many more sparks, but the beacon is a little weaker.', 'Farming sparks', 700, { level: 14, wave: 19 }, (l) => `${pct(miserAt(l))} sparks, 80% health`),
-  secondwind: charm('secondwind', 'Second Wind', 'When the light goes out, it comes back once, with every ability charged.', 'Hard levels', 1000, { level: 16, wave: 22 }, (l) => `back at ${pct(secondWindAt(l))} health`),
+  sentry: augment('sentry', 'Sentries', 'Small towers on the rocks round the beacon, each shooting on its own.', 'Anything, from every side', 40, { level: 1, wave: 4 }, (l) => `${sentryCountAt(l)} sentries, ${augDmg(l, SENTRY_DMG)} damage`),
+  thorns: augment('thorns', 'Thorn Reef', 'A ring of thorns round the rock that cuts every shade at the door.', 'Brutes and swarms at the rock', 70, { level: 3, wave: 6 }, (l) => `cuts ${augDmg(l, THORN_DPS)} a second`),
+  halo: augment('halo', 'Halo', 'Orbs of light circle the rock and burn whatever they touch.', 'Darts and swarms closing in', 100, { level: 4, wave: 8 }, (l) => `${haloCountAt(l)} orbs, ${augDmg(l, HALO_DPS)} a second`),
+  kite: augment('kite', 'Kite', 'A lantern kite circles far out and shoots the shades out there.', 'Spitters and wardens out of reach', 160, { level: 6, wave: 11 }, (l) => `${kiteCountAt(l) > 1 ? `${kiteCountAt(l)} kites, ` : ''}${augDmg(l, KITE_DMG)} damage`),
+  seawall: augment('seawall', 'Seawall', 'A spiked ring of stone out in the water. Shades stop to break it, and the spikes cut them while everything else shoots.', 'Rushes and big biters', 280, { level: 9, wave: 14 }, (l) => `${pct(wallHpAt(l))} of the light's health, back in ${one(wallRebuildAt(l))}s`),
+  mines: augment('mines', 'Sea Mines', 'A ring of mines that burst when shades touch them, armor and all.', 'Husks and crowds', 450, { level: 12, wave: 17 }, (l) => `${mineCountAt(l)} mines, ${augDmg(l, MINE_DMG)} damage`),
+  mortar: augment('mortar', 'Mortar', 'Lobs shells into the thickest crowd, armor and all.', 'Crowds and splitters', 700, { level: 14, wave: 19 }, (l) => `every ${one(mortarEveryAt(l))}s, ${augDmg(l, MORTAR_DMG)} damage`),
+  spire: augment('spire', 'Storm Spire', 'A spire on the rock that throws lightning at the furthest shade, leaping on to others.', 'Everything, everywhere', 1000, { level: 16, wave: 22 }, (l) => `every ${one(spireEveryAt(l))}s, jumps ${spireJumpsAt(l)}`),
 };
 
 /** Extra slots, bought once each. */
-export const SLOT_IDS = ['ability3', 'charm2', 'charm3'] as const;
+export const SLOT_IDS = ['ability3', 'augment2', 'augment3'] as const;
 export type SlotId = (typeof SLOT_IDS)[number];
-export const SLOTS: Record<SlotId, { name: string; kind: 'ability' | 'charm'; price: number; opens: Opens }> = {
-  charm2: { name: 'Second charm slot', kind: 'charm', price: 200, opens: { level: 5, wave: 10 } },
+export const SLOTS: Record<SlotId, { name: string; kind: 'ability' | 'augment'; price: number; opens: Opens }> = {
+  augment2: { name: 'Second augment slot', kind: 'augment', price: 200, opens: { level: 5, wave: 10 } },
   ability3: { name: 'Third ability slot', kind: 'ability', price: 350, opens: { level: 6, wave: 12 } },
-  charm3: { name: 'Third charm slot', kind: 'charm', price: 1200, opens: { level: 15, wave: 20 } },
+  augment3: { name: 'Third augment slot', kind: 'augment', price: 1200, opens: { level: 15, wave: 20 } },
 };
+/** What the slots were called when augments were charms, so old saves keep them. */
+export const OLD_SLOT_IDS: Record<string, SlotId> = { charm2: 'augment2', charm3: 'augment3' };
 
 export const gearOf = (kind: GearKind) => GEAR_IDS.filter((id) => GEAR[id].kind === kind);
 
@@ -220,14 +267,14 @@ export function freshGear(): GearLevels {
 export interface Loadout {
   lens: LensId;
   abilities: AbilityId[];
-  charms: CharmId[];
+  augments: AugmentId[];
 }
 
-export const freshLoadout = (): Loadout => ({ lens: 'bolt', abilities: ['flare'], charms: [] });
+export const freshLoadout = (): Loadout => ({ lens: 'bolt', abilities: ['flare'], augments: [] });
 
-/** How many abilities and charms you can take, with the slots you've bought. */
-export function slotCount(slots: readonly SlotId[]): { ability: number; charm: number } {
-  return { ability: slots.includes('ability3') ? 3 : 2, charm: 1 + (slots.includes('charm2') ? 1 : 0) + (slots.includes('charm3') ? 1 : 0) };
+/** How many abilities and augments you can take, with the slots you've bought. */
+export function slotCount(slots: readonly SlotId[]): { ability: number; augment: number } {
+  return { ability: slots.includes('ability3') ? 3 : 2, augment: 1 + (slots.includes('augment2') ? 1 : 0) + (slots.includes('augment3') ? 1 : 0) };
 }
 
 /** Whether a piece (or slot) is open: by campaign levels cleared, or best Endless wave. */
@@ -253,12 +300,12 @@ export function cleanLoadout(raw: unknown, gear: GearLevels, slots: readonly Slo
     for (const x of Array.isArray(got) ? got : []) if (has(list, x) && gear[x] > 0 && !out.includes(x) && out.length < max) out.push(x);
     return out;
   };
-  return { lens: lensId, abilities: Array.isArray(v.abilities) ? pick(ABILITY_IDS, v.abilities, n.ability) : ['flare'], charms: pick(CHARM_IDS, v.charms, n.charm) };
+  return { lens: lensId, abilities: Array.isArray(v.abilities) ? pick(ABILITY_IDS, v.abilities, n.ability) : ['flare'], augments: pick(AUGMENT_IDS, v.augments, n.augment) };
 }
 
 export const isLens = (id: GearId): id is LensId => has(LENS_IDS, id);
 export const isAbility = (id: GearId): id is AbilityId => has(ABILITY_IDS, id);
-export const isCharm = (id: GearId): id is CharmId => has(CHARM_IDS, id);
+export const isAugment = (id: GearId): id is AugmentId => has(AUGMENT_IDS, id);
 
 /** Puts a piece in your loadout (a lens replaces the one you have); null if there's no room or you don't own it. */
 export function equip(loadout: Loadout, id: GearId, gear: GearLevels, slots: readonly SlotId[]): Loadout | null {
@@ -270,17 +317,37 @@ export function equip(loadout: Loadout, id: GearId, gear: GearLevels, slots: rea
     if (loadout.abilities.length >= n.ability) return null;
     return { ...loadout, abilities: [...loadout.abilities, id] };
   }
-  if (isCharm(id)) {
-    if (loadout.charms.includes(id)) return loadout;
-    if (loadout.charms.length >= n.charm) return null;
-    return { ...loadout, charms: [...loadout.charms, id] };
+  if (isAugment(id)) {
+    if (loadout.augments.includes(id)) return loadout;
+    if (loadout.augments.length >= n.augment) return null;
+    return { ...loadout, augments: [...loadout.augments, id] };
   }
   return null;
 }
 
-/** Takes an ability or charm out of your loadout (a lens can only be swapped). */
+/** Takes an ability or augment out of your loadout (a lens can only be swapped). */
 export function unequip(loadout: Loadout, id: GearId): Loadout {
-  return { ...loadout, abilities: loadout.abilities.filter((a) => a !== id), charms: loadout.charms.filter((c) => c !== id) };
+  return { ...loadout, abilities: loadout.abilities.filter((a) => a !== id), augments: loadout.augments.filter((c) => c !== id) };
 }
 
-export const isEquipped = (loadout: Loadout, id: GearId) => loadout.lens === id || (loadout.abilities as GearId[]).includes(id) || (loadout.charms as GearId[]).includes(id);
+export const isEquipped = (loadout: Loadout, id: GearId) => loadout.lens === id || (loadout.abilities as GearId[]).includes(id) || (loadout.augments as GearId[]).includes(id);
+
+/**
+ * Charms, which augments replaced: what each cost, so a save that bought them gets its
+ * sparks back: the price to buy, then each level after the first as the Armory priced it.
+ */
+const OLD_CHARM_PRICES: Record<string, number> = { net: 40, eagle: 70, lodestone: 100, hunter: 160, mirror: 280, cinder: 450, miser: 700, secondwind: 1000 };
+
+/** The sparks spent on an old save's charms, from its gear levels. */
+export function charmRefund(oldGear: Record<string, unknown>): number {
+  let total = 0;
+  for (const [id, price] of Object.entries(OLD_CHARM_PRICES)) {
+    const raw = oldGear[id];
+    const level = typeof raw === 'number' && Number.isFinite(raw) ? Math.max(0, Math.min(5, Math.floor(raw))) : 0;
+    if (level < 1) continue;
+    total += price;
+    const cost = Math.round(price * 0.6);
+    for (let l = 1; l < level; l++) total += Math.round(cost * Math.pow(1.6, l - 1));
+  }
+  return total;
+}

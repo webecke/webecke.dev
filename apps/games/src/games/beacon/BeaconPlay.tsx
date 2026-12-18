@@ -1,9 +1,9 @@
 /**
  * A Beacon run: /beacon/play (Endless) and /beacon/level/<n> (a campaign level).
  *
- * The rules are in shared/beacon/rules.ts; this runs the clock, draws, banks sparks as
- * they come, and passes ability presses in (the buttons, keys 1 to 3, or a tap on the sea
- * or Space for the first one). Sparks are kept as they're earned, win or lose.
+ * The rules are in shared/beacon/rules.ts; this runs the clock, draws and banks sparks as
+ * they come. Everything fights on its own: abilities go off when they'd help, and the
+ * strip under the sea only shows them charging. Sparks are kept as they're earned, win or lose.
  */
 import { Button, cn } from '@webecke/ui';
 import { ArrowLeft, Backpack, ChevronRight, Flame, Gauge, Map as MapIcon, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { newSeed } from '../../../shared/arcade';
 import { LEVELS, levelOpen } from '../../../shared/beacon/campaign';
 import { GEAR } from '../../../shared/beacon/gear';
-import { abilityCharge, abilityReady, fmt, newRun, recordBonus, sparksOf, step, useAbility as fireAbility, wavesOf, type Run } from '../../../shared/beacon/rules';
+import { abilityCharge, abilityReady, fmt, newRun, recordBonus, sparksOf, step, wavesOf, type Run } from '../../../shared/beacon/rules';
 import { FullScreenButton, Fit, PlayFrame, useFullScreenPlay } from '../../components/PlayFrame';
 import { Link, navigate } from '../../router';
 import { useKeys } from '../arcade/Arcade';
@@ -143,10 +143,8 @@ function Playing({ level }: { level?: number }) {
             s?.thud();
             if (e.dmg > cur.stats.maxHp * 0.08) haptic('buzz');
           } else if (e.type === 'wave' && e.stage > 1) s?.wave();
-          else if (e.type === 'relight') {
-            s?.flare();
-            haptic('buzz');
-          } else if (e.type === 'won') {
+          else if (e.type === 'ability') s?.flare();
+          else if (e.type === 'won') {
             s?.wave();
             haptic('tick');
             finish();
@@ -205,17 +203,6 @@ function Playing({ level }: { level?: number }) {
     setPhase('playing');
   }
 
-  function press(slot: number) {
-    const cur = run.current;
-    if (phaseRef.current !== 'playing') return;
-    cur.events.length = 0;
-    if (fireAbility(cur, slot)) {
-      react(fx.current, [...cur.events], wavesOf(cur));
-      sfx()?.flare();
-      haptic('tick');
-    }
-  }
-
   function again() {
     const s = loadSave();
     setSave(s);
@@ -260,10 +247,7 @@ function Playing({ level }: { level?: number }) {
       e.preventDefault();
       if (e.repeat) return;
       if (phase === 'ready') begin();
-      else if (phase === 'paused') setPhase('playing');
-      else press(0);
-    } else if (e.key === '1' || e.key === '2' || e.key === '3') {
-      if (!e.repeat) press(Number(e.key) - 1);
+      else togglePause();
     } else if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
       togglePause();
     } else if (e.key === 'Enter' && phase === 'over' && !onButton) {
@@ -282,35 +266,31 @@ function Playing({ level }: { level?: number }) {
     </Link>
   );
 
-  const abilityButtons = (className: string) => (
-    <div className={cn('gap-2', className)}>
-      {r.abilities.map((a, i) => {
-        const ready = abilityReady(r, i) && phase === 'playing';
-        const charge = abilityCharge(r, i);
-        const name = GEAR[a.id].name;
-        return (
-          <button
-            key={a.id}
-            type="button"
-            onClick={() => press(i)}
-            disabled={!ready}
-            className={cn(
-              'focus-visible:ring-ring relative h-11 min-w-0 flex-1 overflow-hidden rounded-md border px-2 font-bold focus-visible:ring-2 focus-visible:outline-none',
-              ready ? 'beacon-ready border-amber-400 bg-amber-400 text-[#2a1a00]' : 'bg-muted text-muted-foreground',
-            )}
-            aria-label={ready ? `Use ${name} (key ${i + 1})` : `${name} charging, ${Math.round(charge * 100)} percent`}
-          >
-            {!ready && <span className="absolute inset-y-0 left-0 bg-amber-400/35" style={{ width: `${charge * 100}%` }} aria-hidden />}
-            <span className="relative flex items-center justify-center gap-1.5">
-              <GearIcon id={a.id} className={cn('size-4', ready && 'text-current')} />
-              <span className="truncate">{name}</span>
-              <kbd className="hidden text-[10px] font-normal opacity-60 lg:inline">{i + 1}</kbd>
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
+  /** Shows each ability charging; they go off by themselves. */
+  const abilityStrip = (className: string) =>
+    r.abilities.length > 0 && (
+      <div className={cn('gap-2', className)} role="list" aria-label="Abilities, which go off on their own">
+        {r.abilities.map((a, i) => {
+          const ready = abilityReady(r, i);
+          const charge = abilityCharge(r, i);
+          const name = GEAR[a.id].name;
+          return (
+            <div
+              key={a.id}
+              role="listitem"
+              className={cn('relative h-11 min-w-0 flex-1 overflow-hidden rounded-md border px-2 font-bold', ready ? 'border-amber-400 bg-amber-400/20 text-foreground' : 'bg-muted text-muted-foreground')}
+              aria-label={ready ? `${name}, ready to go off` : `${name} charging, ${Math.round(charge * 100)} percent`}
+            >
+              {!ready && <span className="absolute inset-y-0 left-0 bg-amber-400/35" style={{ width: `${charge * 100}%` }} aria-hidden />}
+              <span className="relative flex h-full items-center justify-center gap-1.5">
+                <GearIcon id={a.id} className="size-4" />
+                <span className="truncate">{name}</span>
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    );
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-2 px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
@@ -342,11 +322,10 @@ function Playing({ level }: { level?: number }) {
             onPointerDown={(e) => {
               e.preventDefault();
               if (phase === 'ready') begin();
-              else press(0);
             }}
             onContextMenu={(e) => e.preventDefault()}
             role="img"
-            aria-label="A lighthouse on a rock in a storm, shooting at shades coming from every side. Tap to use your first ability when it's charged."
+            aria-label="A lighthouse on a rock in a storm, shooting at shades coming from every side. Everything fights on its own."
           />
           {phase === 'ready' && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
@@ -359,7 +338,7 @@ function Playing({ level }: { level?: number }) {
                 <Flame /> Light it
               </Button>
               <p className="max-w-72 rounded-lg bg-black/60 px-3 py-2 text-sm text-white">
-                The light shoots on its own. Use your abilities with the buttons below{r.abilities.length > 1 ? ', or keys 1 to ' + r.abilities.length : ''}. Tapping the sea uses the first one.
+                Everything fights on its own: the light, your augments, and your abilities when they'd help.
               </p>
             </div>
           )}
@@ -384,14 +363,14 @@ function Playing({ level }: { level?: number }) {
           <Button variant="outline" className="w-14 tabular-nums" aria-label={`Game speed ${save.speed} times; change it`} onClick={nextSpeed}>
             {save.speed}×
           </Button>
-          {abilityButtons('hidden flex-1 sm:flex')}
+          {abilityStrip('hidden flex-1 sm:flex')}
           <span className="flex-1 sm:hidden" />
           <Button variant="outline" size="icon" aria-label={save.sound ? 'Turn sound off' : 'Turn sound on'} aria-pressed={save.sound} onClick={() => setSetting({ sound: !save.sound })}>
             {save.sound ? <Volume2 /> : <VolumeX />}
           </Button>
           <FullScreenButton play={play} variant="outline" />
         </div>
-        {abilityButtons('mx-auto flex w-full max-w-xl sm:hidden')}
+        {abilityStrip('mx-auto flex w-full max-w-xl sm:hidden')}
       </PlayFrame>
     </div>
   );

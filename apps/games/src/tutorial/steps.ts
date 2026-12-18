@@ -688,13 +688,13 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       art: 'beacon-1',
     },
     {
-      title: 'Abilities when they’re charged',
-      text: 'When an ability’s button fills, press it (or keys 1 to 3) to use it. Tapping the sea, or Space, uses the first one, Flare to start with.',
+      title: 'Everything fights on its own',
+      text: 'Abilities go off by themselves once they’re charged and would help, like Flare when shades get close. Augments add more fighters: sentries, rings, mines and more.',
       art: 'beacon-2',
     },
     {
       title: 'Spend sparks between runs',
-      text: 'Each shade drops sparks. Between runs, buy lenses, abilities and charms in the Armory, pick a loadout for the level, and buy upgrades that last in the Workshop.',
+      text: 'Each shade drops sparks. Between runs, buy lenses, abilities and augments in the Armory, pick a loadout for the level, and buy upgrades that last in the Workshop.',
       art: 'beacon-3',
     },
   ],

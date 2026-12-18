@@ -3,7 +3,7 @@
  * star rows, and a hook that keeps the save fresh when another tab or a run changes it.
  */
 import { cn } from '@webecke/ui';
-import { Bolt, CloudLightning, Crosshair, Eye, Feather, Flame, HeartPulse, Magnet, Coins, ShieldCheck, Snowflake, Sparkles, Star, Waves, Zap, Hourglass, Shell, Gem } from 'lucide-react';
+import { Bolt, Bomb, BrickWall, CloudLightning, Crosshair, Flame, HeartPulse, Hourglass, Orbit, RadioTower, ShieldCheck, Shrub, Snowflake, Sparkles, Star, Target, TowerControl, Waves, Wind, Zap } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { GEAR, type GearId } from '../../../shared/beacon/gear';
 import { KIND_INFO, type Kind } from '../../../shared/beacon/rules';
@@ -42,17 +42,17 @@ const GEAR_ICONS: Record<GearId, (cls: string) => ReactNode> = {
   ward: (c) => <ShieldCheck className={c} />,
   surge: (c) => <Hourglass className={c} />,
   kindle: (c) => <HeartPulse className={c} />,
-  net: (c) => <Shell className={c} />,
-  eagle: (c) => <Eye className={c} />,
-  lodestone: (c) => <Magnet className={c} />,
-  hunter: (c) => <Crosshair className={c} />,
-  mirror: (c) => <Gem className={c} />,
-  cinder: (c) => <Flame className={c} />,
-  miser: (c) => <Coins className={c} />,
-  secondwind: (c) => <Feather className={c} />,
+  sentry: (c) => <TowerControl className={c} />,
+  thorns: (c) => <Shrub className={c} />,
+  halo: (c) => <Orbit className={c} />,
+  kite: (c) => <Wind className={c} />,
+  seawall: (c) => <BrickWall className={c} />,
+  mines: (c) => <Bomb className={c} />,
+  mortar: (c) => <Target className={c} />,
+  spire: (c) => <RadioTower className={c} />,
 };
 
-const KIND_TONE = { lens: 'text-amber-500', ability: 'text-sky-500', charm: 'text-violet-500' } as const;
+const KIND_TONE = { lens: 'text-amber-500', ability: 'text-sky-500', augment: 'text-violet-500' } as const;
 
 /** A piece of gear's icon, colored by its kind. */
 export function GearIcon({ id, className }: { id: GearId; className?: string }) {

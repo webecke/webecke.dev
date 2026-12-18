@@ -1,7 +1,7 @@
 // Beacon's rules, its gear and campaign, and what it keeps on the phone.
 import { describe, expect, it } from 'vitest';
 import { LEVELS, clearedCount, levelOpen, starReward, starsFor } from '../shared/beacon/campaign';
-import { GEAR, GEAR_IDS, SLOTS, cleanLoadout, equip, freshGear, freshLoadout, gearCost, isOpen, unequip, type GearLevels, type Loadout } from '../shared/beacon/gear';
+import { AUGMENT_IDS, GEAR, GEAR_IDS, MINE_RING, SLOTS, THORN_R, WALL_R, charmRefund, cleanLoadout, equip, freshGear, freshLoadout, gearCost, isOpen, unequip, type AugmentId, type GearLevels, type Loadout } from '../shared/beacon/gear';
 import {
   HUSK_ARMOR,
   KIND_INFO,
@@ -28,6 +28,11 @@ import {
   step,
   tick,
   useAbility as fireAbility,
+  wouldHelp,
+  sentrySpots,
+  kiteSpots,
+  haloSpots,
+  mineSpots,
   waveRoster,
   wavesOf,
   type Kind,
@@ -98,8 +103,8 @@ describe('Beacon: upgrades', () => {
     expect(up.abilities[0]!.every).toBeLessThan(base.abilities[0]!.every);
     expect(up.abilities[0]!.power).toBeGreaterThan(base.abilities[0]!.power);
     expect(up.bounty).toBeGreaterThan(base.bounty);
-    // Shades always start out of reach, even at the top level of Reach with an Eagle Eye.
-    const top = statsFor(levelsWith({ reach: UPGRADES.reach.max }), gearWith({ eagle: GEAR.eagle.max }), { ...freshLoadout(), charms: ['eagle'] });
+    // Shades always start out of reach, even at the top level of Reach.
+    const top = statsFor(levelsWith({ reach: UPGRADES.reach.max }));
     expect(top.range).toBeLessThan(SPAWN_R);
   });
 
@@ -136,19 +141,19 @@ describe('Beacon: gear and loadouts', () => {
   });
 
   it('fits a loadout to its slots', () => {
-    const gear = gearWith({ chain: 1, storm: 1, tide: 1, net: 1, eagle: 1 });
+    const gear = gearWith({ chain: 1, storm: 1, tide: 1, sentry: 1, halo: 1 });
     let l: Loadout = freshLoadout();
     // A lens takes the place of the one before.
     l = equip(l, 'chain', gear, [])!;
     expect(l.lens).toBe('chain');
-    // Two ability slots to start, one charm slot.
+    // Two ability slots to start, one augment slot.
     l = equip(l, 'storm', gear, [])!;
     expect(l.abilities).toEqual(['flare', 'storm']);
     expect(equip(l, 'tide', gear, [])).toBeNull();
     expect(equip(l, 'tide', gear, ['ability3'])!.abilities).toEqual(['flare', 'storm', 'tide']);
-    l = equip(l, 'net', gear, [])!;
-    expect(equip(l, 'eagle', gear, [])).toBeNull();
-    expect(equip(l, 'eagle', gear, ['charm2'])!.charms).toEqual(['net', 'eagle']);
+    l = equip(l, 'sentry', gear, [])!;
+    expect(equip(l, 'halo', gear, [])).toBeNull();
+    expect(equip(l, 'halo', gear, ['augment2'])!.augments).toEqual(['sentry', 'halo']);
     // Gear you don't own doesn't go on.
     expect(equip(l, 'lance', gear, [])).toBeNull();
     // Taking something off frees its slot; the lens stays.
@@ -158,34 +163,35 @@ describe('Beacon: gear and loadouts', () => {
 
   it('puts right a loadout with gear you don’t own or too much of it', () => {
     const gear = gearWith({ storm: 1 });
-    const l = cleanLoadout({ lens: 'lance', abilities: ['storm', 'storm', 'tide', 'flare', 'bogus'], charms: ['net'] }, gear, []);
+    const l = cleanLoadout({ lens: 'lance', abilities: ['storm', 'storm', 'tide', 'flare', 'bogus'], augments: ['sentry'] }, gear, []);
     expect(l.lens).toBe('bolt');
     expect(l.abilities).toEqual(['storm', 'flare']);
-    expect(l.charms).toEqual([]);
+    expect(l.augments).toEqual([]);
     expect(cleanLoadout(null, freshGear(), [])).toEqual(freshLoadout());
   });
 
-  it('gives the stats of the lens and charms you take', () => {
-    const gear = gearWith({ chain: 3, frost: 1, ember: 1, eagle: 2, miser: 1 });
-    const chain = statsFor(noLevels(), gear, { lens: 'chain', abilities: ['flare'], charms: [] });
+  it('gives the stats of the lens and augments you take', () => {
+    const gear = gearWith({ chain: 3, frost: 1, ember: 1, sentry: 2, mortar: 1 });
+    const chain = statsFor(noLevels(), gear, { lens: 'chain', abilities: ['flare'], augments: [] });
     expect(chain.lens).toBe('chain');
     expect(chain.chainJumps).toBeGreaterThanOrEqual(2);
-    expect(statsFor(noLevels(), gear, { lens: 'frost', abilities: [], charms: [] }).frostSlow).toBeGreaterThan(0);
-    expect(statsFor(noLevels(), gear, { lens: 'ember', abilities: [], charms: [] }).emberBurn).toBeGreaterThan(0);
+    expect(statsFor(noLevels(), gear, { lens: 'frost', abilities: [], augments: [] }).frostSlow).toBeGreaterThan(0);
+    expect(statsFor(noLevels(), gear, { lens: 'ember', abilities: [], augments: [] }).emberBurn).toBeGreaterThan(0);
     const base = statsFor(noLevels());
-    const eagle = statsFor(noLevels(), gear, { lens: 'bolt', abilities: [], charms: ['eagle'] });
-    expect(eagle.range).toBeGreaterThan(base.range);
-    expect(eagle.crit).toBeGreaterThan(base.crit);
-    // Miser's Purse: more sparks, less health.
-    const miser = statsFor(noLevels(), gear, { lens: 'bolt', abilities: [], charms: ['miser'] });
-    expect(miser.bounty).toBeGreaterThan(base.bounty);
-    expect(miser.maxHp).toBeLessThan(base.maxHp);
+    const both = statsFor(noLevels(), gear, { lens: 'bolt', abilities: [], augments: ['sentry', 'mortar'] });
+    expect(both.augments.sentry).toBe(2);
+    expect(both.augments.mortar).toBe(1);
+    expect(both.augments.halo).toBe(0);
+    // Augments fight; they don't change the light itself.
+    expect(both.range).toBe(base.range);
+    expect(both.damage).toBe(base.damage);
+    expect(both.maxHp).toBe(base.maxHp);
   });
 });
 
 describe('Beacon: lenses', () => {
   it('chains lightning from shade to shade', () => {
-    const run = emptyRun({ gear: gearWith({ chain: 1 }), loadout: { lens: 'chain', abilities: [], charms: [] } });
+    const run = emptyRun({ gear: gearWith({ chain: 1 }), loadout: { lens: 'chain', abilities: [], augments: [] } });
     const a = shade(run, 'brute', 100, 0);
     const b = shade(run, 'brute', 160, 0);
     const c = shade(run, 'brute', 160, 70);
@@ -198,7 +204,7 @@ describe('Beacon: lenses', () => {
   });
 
   it('runs the lance through every shade in its line', () => {
-    const run = emptyRun({ gear: gearWith({ lance: 1 }), loadout: { lens: 'lance', abilities: [], charms: [] } });
+    const run = emptyRun({ gear: gearWith({ lance: 1 }), loadout: { lens: 'lance', abilities: [], augments: [] } });
     const near = shade(run, 'brute', 90, 0);
     const far = shade(run, 'brute', 150, 4);
     const aside = shade(run, 'brute', 0, 160);
@@ -211,7 +217,7 @@ describe('Beacon: lenses', () => {
   });
 
   it('sets shades burning with embers', () => {
-    const run = emptyRun({ gear: gearWith({ ember: 1 }), loadout: { lens: 'ember', abilities: [], charms: [] } });
+    const run = emptyRun({ gear: gearWith({ ember: 1 }), loadout: { lens: 'ember', abilities: [], augments: [] } });
     const s = shade(run, 'brute', 80, 0);
     run.fireCool = 0;
     for (let i = 0; i < 60 && !s.burn; i++) tick(run);
@@ -224,7 +230,7 @@ describe('Beacon: lenses', () => {
   });
 
   it('slows shades with frost', () => {
-    const run = emptyRun({ gear: gearWith({ frost: 1 }), loadout: { lens: 'frost', abilities: [], charms: [] } });
+    const run = emptyRun({ gear: gearWith({ frost: 1 }), loadout: { lens: 'frost', abilities: [], augments: [] } });
     const s = shade(run, 'wisp', 150, 0, { speed: 40 });
     run.fireCool = 0;
     for (let i = 0; i < 120 && !s.slow; i++) tick(run);
@@ -234,9 +240,9 @@ describe('Beacon: lenses', () => {
 });
 
 describe('Beacon: abilities', () => {
-  const kit = (abilities: Loadout['abilities'], charms: Loadout['charms'] = []): RunOptions => ({
-    gear: gearWith(Object.fromEntries([...abilities, ...charms].map((id) => [id, 1]))),
-    loadout: { lens: 'bolt', abilities, charms },
+  const kit = (abilities: Loadout['abilities']): RunOptions => ({
+    gear: gearWith(Object.fromEntries(abilities.map((id) => [id, 1]))),
+    loadout: { lens: 'bolt', abilities, augments: [] },
   });
   const ready = (run: Run) => run.abilities.forEach((a) => (a.cool = 0));
 
@@ -311,17 +317,176 @@ describe('Beacon: abilities', () => {
     expect(shots(true)).toBeGreaterThan(shots(false));
   });
 
-  it('lights the beacon again once with Second Wind', () => {
-    const run = emptyRun(kit(['flare'], ['secondwind']));
-    expect(run.secondWind).toBe(true);
-    run.hp = 1;
+  it('goes off on its own when it would help, and not before', () => {
+    const run = emptyRun(kit(['flare', 'kindle']));
+    run.pause = 1e9;
+    ready(run);
     run.fireCool = 99;
-    shade(run, 'brute', TOWER_R + KIND_INFO.brute.r, 0, { cool: 0, dmg: 50 });
+    // Nothing close and the light whole: nothing goes off.
+    expect(wouldHelp(run, 'flare')).toBe(false);
+    expect(wouldHelp(run, 'kindle')).toBe(false);
     tick(run);
-    expect(run.over).toBe(false);
-    expect(run.events.some((e) => e.type === 'relight')).toBe(true);
-    expect(run.hp).toBeGreaterThan(0);
-    expect(run.secondWind).toBe(false);
+    expect(run.events.some((e) => e.type === 'ability')).toBe(false);
+    // Shades at the rock: Flare goes off by itself.
+    for (let i = 0; i < 4; i++) shade(run, 'wisp', Math.cos(i) * (TOWER_R + 30), Math.sin(i) * (TOWER_R + 30), { hp: 5, maxHp: 5 });
+    run.events.length = 0;
+    tick(run);
+    expect(run.events).toContainEqual({ type: 'ability', id: 'flare' });
+    expect(abilityReady(run, 0)).toBe(false);
+    // Hurt: Kindle heals by itself.
+    run.hp = run.stats.maxHp * 0.3;
+    run.events.length = 0;
+    tick(run);
+    expect(run.events).toContainEqual({ type: 'ability', id: 'kindle' });
+    expect(run.hp).toBeGreaterThan(run.stats.maxHp * 0.3);
+  });
+
+  it('needs no presses to play a run', () => {
+    // autoplay only buys upgrades; the run itself fires every ability on its own.
+    const run = newRun(noLevels(), 5, kit(['flare', 'storm']));
+    let fired = 0;
+    while (!run.over && run.t < 120) {
+      run.events.length = 0;
+      tick(run);
+      fired += run.events.filter((e) => e.type === 'ability').length;
+    }
+    expect(fired).toBeGreaterThan(0);
+  });
+});
+
+describe('Beacon: augments', () => {
+  const aug = (id: AugmentId, level = 1): RunOptions => ({ gear: gearWith({ [id]: level }), loadout: { lens: 'bolt', abilities: [], augments: [id] } });
+  /** A run with an augment and the light itself held, so only the augment can do damage. */
+  const quiet = (id: AugmentId, level = 1) => {
+    const run = emptyRun(aug(id, level));
+    run.pause = 1e9;
+    run.fireCool = 1e9;
+    return run;
+  };
+  const hold = (run: Run, secs: number) => {
+    for (let i = 0; i < secs * 60; i++) {
+      run.events.length = 0;
+      run.fireCool = 1e9;
+      tick(run);
+    }
+  };
+
+  it('has eight, all of them attacks or defenses, opening across the campaign', () => {
+    expect(AUGMENT_IDS).toHaveLength(8);
+    const opens = AUGMENT_IDS.map((id) => GEAR[id].opens.level);
+    expect([...opens].sort((a, b) => a - b)).toEqual(opens);
+    for (const id of AUGMENT_IDS) expect(GEAR[id].kind).toBe('augment');
+  });
+
+  it('has sentries round the rock that shoot what comes near', () => {
+    const run = quiet('sentry');
+    expect(sentrySpots(run)).toHaveLength(2);
+    const s = shade(run, 'brute', 200, 0);
+    hold(run, 3);
+    expect(s.hp).toBeLessThan(s.maxHp);
+    // More sentries with more levels.
+    expect(sentrySpots(quiet('sentry', 4))).toHaveLength(3);
+  });
+
+  it('hurts what crosses the thorn reef', () => {
+    const run = quiet('thorns');
+    const inside = shade(run, 'brute', THORN_R - 10, 0);
+    const outside = shade(run, 'brute', 0, THORN_R + 120);
+    hold(run, 1);
+    expect(inside.hp).toBeLessThan(inside.maxHp);
+    expect(outside.hp).toBe(outside.maxHp);
+  });
+
+  it('circles orbs of light that burn what they touch', () => {
+    const run = quiet('halo');
+    const orb = haloSpots(run)[0]!;
+    const s = shade(run, 'brute', orb.x, orb.y);
+    hold(run, 0.5);
+    expect(s.hp).toBeLessThan(s.maxHp);
+  });
+
+  it('flies kites on a wide circle that shoot', () => {
+    const run = quiet('kite');
+    const k = kiteSpots(run)[0]!;
+    const s = shade(run, 'brute', k.x * 1.3, k.y * 1.3);
+    hold(run, 3);
+    expect(s.hp).toBeLessThan(s.maxHp);
+  });
+
+  it('holds shades at the seawall until it breaks, then rebuilds it', () => {
+    const run = quiet('seawall');
+    expect(run.wall).toBeGreaterThan(0);
+    const b = shade(run, 'brute', WALL_R + 80, 0, { speed: 80, dmg: 1, cool: 0 });
+    hold(run, 3);
+    // It stopped at the wall and bit the wall, not the light.
+    expect(Math.hypot(b.x, b.y)).toBeGreaterThan(WALL_R);
+    expect(run.wall).toBeLessThan(run.wallMax);
+    expect(run.hp).toBe(run.stats.maxHp);
+    // A big enough bite breaks it, and then shades go through to the rock.
+    b.dmg = 1e4;
+    hold(run, 3);
+    expect(run.wall).toBe(0);
+    expect(Math.hypot(b.x, b.y)).toBeLessThan(WALL_R);
+    // It comes back after a while.
+    run.shades = [];
+    hold(run, 9);
+    expect(run.wall).toBe(run.wallMax);
+  });
+
+  it('lays sea mines that blow up under shades, and lays them again', () => {
+    const run = quiet('mines');
+    const spot = mineSpots(run)[0]!;
+    expect(run.mines.every(Boolean)).toBe(true);
+    const s = shade(run, 'brute', spot.x, spot.y);
+    hold(run, 0.2);
+    expect(s.hp).toBeLessThan(s.maxHp);
+    expect(run.mines[0]).toBe(false);
+    run.shades = [];
+    hold(run, 12);
+    expect(run.mines.every(Boolean)).toBe(true);
+    expect(Math.hypot(spot.x, spot.y)).toBeCloseTo(MINE_RING, 5);
+  });
+
+  it('lobs mortar shells at the thickest crowd, through armor', () => {
+    const run = quiet('mortar');
+    const crowd = [0, 1, 2].map((i) => shade(run, 'husk', 300 + i * 10, 0));
+    const lone = shade(run, 'brute', -300, 0);
+    hold(run, 4);
+    expect(crowd.every((c) => c.hp < c.maxHp)).toBe(true);
+    expect(lone.hp).toBe(lone.maxHp);
+  });
+
+  it('strikes the furthest shade from the storm spire, and chains on', () => {
+    const run = quiet('spire');
+    const far = shade(run, 'brute', 420, 0);
+    const near = shade(run, 'brute', 430, 40);
+    hold(run, 3);
+    expect(far.hp).toBeLessThan(far.maxHp);
+    expect(near.hp).toBeLessThan(near.maxHp);
+  });
+
+  it('makes a fresh beacon go further in Endless', () => {
+    const reach = (augments: Loadout['augments'], gear: Partial<GearLevels>) => {
+      const run = newRun(noLevels(), 3, { gear: gearWith(gear), loadout: { lens: 'bolt', abilities: ['flare'], augments } });
+      while (!run.over && run.t < 900) step(run, 1);
+      return run.wave;
+    };
+    expect(reach(['sentry'], { sentry: 3 })).toBeGreaterThan(reach([], {}));
+  });
+});
+
+describe('Beacon: old saves', () => {
+  it('gives back every spark spent on charms, and keeps their slots', () => {
+    // Net cost 40, then 24 to reach level 2; Eagle Eye cost 70.
+    expect(charmRefund({ net: 2, eagle: 1 })).toBe(40 + 24 + 70);
+    expect(charmRefund({ chain: 3 })).toBe(0);
+    const old = cleanSave({ sparks: 10, gear: { bolt: 1, flare: 1, net: 2, eagle: 1 }, slots: ['charm2', 'ability3'], loadout: { lens: 'bolt', abilities: ['flare'], charms: ['net'] } });
+    expect(old.sparks).toBe(10 + 134);
+    expect([...old.slots].sort()).toEqual(['ability3', 'augment2']);
+    expect(old.loadout.augments).toEqual([]);
+    expect(old).not.toHaveProperty('gear.net');
+    // A save written since has no charms, so nothing more comes back.
+    expect(cleanSave(old).sparks).toBe(old.sparks);
   });
 });
 
@@ -371,7 +536,7 @@ describe('Beacon: shades', () => {
 
 describe('Beacon: Endless', () => {
   it('plays the same from the same seed, upgrades and loadout', () => {
-    const opts: RunOptions = { gear: gearWith({ chain: 2 }), loadout: { lens: 'chain', abilities: ['flare'], charms: [] } };
+    const opts: RunOptions = { gear: gearWith({ chain: 2 }), loadout: { lens: 'chain', abilities: ['flare'], augments: [] } };
     const a = autoplay(levelsWith({ power: 3 }), 42, 3600, opts);
     const b = autoplay(levelsWith({ power: 3 }), 42, 3600, opts);
     expect(a.wave).toBe(b.wave);
@@ -445,6 +610,8 @@ describe('Beacon: the campaign', () => {
       expect(l.n).toBe(i + 1);
       if (i) expect(l.tier).toBeGreaterThan(LEVELS[i - 1]!.tier);
       expect(l.tips.length).toBeGreaterThan(0);
+      // Every tip is gear you could have by then.
+      for (const id of l.tips) expect(GEAR[id].price === 0 || isOpen(GEAR[id].opens, l.n - 1, 0)).toBe(true);
     });
     const leviathan = LEVELS.find((l) => l.boss === 'boss')!;
     expect(levelRoster(leviathan, leviathan.waves, makeRng(1))).toContain('boss');

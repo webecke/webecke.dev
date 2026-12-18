@@ -3,7 +3,7 @@
  *
  * - /beacon            the hub: Campaign or Endless, your loadout, what's ready to buy
  * - /beacon/campaign   20 levels in four chapters, with a briefing for each
- * - /beacon/armory     gear (lenses, abilities, charms) to buy, level up and equip
+ * - /beacon/armory     gear (lenses, abilities, augments) to buy, level up and equip
  * - /beacon/workshop   upgrades that make the beacon itself stronger
  *
  * A run is BeaconPlay.tsx. Sparks can only be spent here, between runs.
@@ -97,7 +97,7 @@ export function BeaconHome() {
           <LoadoutView save={save} compact />
         </Panel>
         <div className="grid gap-4 sm:grid-cols-2">
-          <HubTile href="/beacon/armory" icon={<Backpack className="size-6 text-sky-500" />} title="Armory" text={gReady ? `${gReady} ready to buy` : 'Lenses, abilities and charms'} hot={gReady > 0} />
+          <HubTile href="/beacon/armory" icon={<Backpack className="size-6 text-sky-500" />} title="Armory" text={gReady ? `${gReady} ready to buy` : 'Lenses, abilities and augments'} hot={gReady > 0} />
           <HubTile href="/beacon/workshop" icon={<Gauge className="size-6 text-amber-500" />} title="Workshop" text={uReady ? `${uReady} upgrade${uReady === 1 ? '' : 's'} ready` : 'Make the beacon stronger'} hot={uReady > 0} />
         </div>
       </div>
@@ -108,7 +108,7 @@ export function BeaconHome() {
             <b className="text-foreground">The light aims itself</b> at the nearest shades in the dashed circle. Your lens decides how: bolts, chain lightning, frost, embers or a lance.
           </p>
           <p>
-            <b className="text-foreground">Abilities are yours to press:</b> the buttons under the sea, or keys 1, 2 and 3. Tapping the sea (or Space) uses the first one.
+            <b className="text-foreground">Everything fights on its own.</b> Abilities go off when they'd help, and augments add sentries, rings, mines and more that shoot by themselves. You pick the loadout.
           </p>
           <p>
             <b className="text-foreground">Shades differ.</b> Husks shrug off bolts, Wardens shield their friends, Splitters burst, Spitters stay out of reach. Each level's briefing says what's coming and what suits it.
@@ -147,10 +147,10 @@ function HubTile({ href, icon, title, text, hot }: { href: string; icon: ReactNo
   );
 }
 
-/** Your lens, ability slots and charm slots. With `onRemove`, abilities and charms can be taken off. */
+/** Your lens, ability slots and augment slots. With `onRemove`, abilities and augments can be taken off. */
 function LoadoutView({ save, compact, onRemove, onBuySlot }: { save: Save; compact?: boolean; onRemove?: (id: GearId) => void; onBuySlot?: (id: SlotId) => void }) {
   const n = slotCount(save.slots);
-  const row = (label: string, ids: GearId[], count: number, kind: 'ability' | 'charm' | 'lens') => {
+  const row = (label: string, ids: GearId[], count: number, kind: 'ability' | 'augment' | 'lens') => {
     const nextSlot = kind === 'lens' ? undefined : SLOT_IDS.find((id) => SLOTS[id].kind === kind && !save.slots.includes(id));
     return (
       <div className="flex flex-col gap-1.5">
@@ -186,7 +186,7 @@ function LoadoutView({ save, compact, onRemove, onBuySlot }: { save: Save; compa
     <div className={cn('grid gap-3', !compact && 'md:grid-cols-3')}>
       {row('Lens', [save.loadout.lens], 1, 'lens')}
       {row('Abilities', save.loadout.abilities, n.ability, 'ability')}
-      {row('Charms', save.loadout.charms, n.charm, 'charm')}
+      {row('Augments', save.loadout.augments, n.augment, 'augment')}
     </div>
   );
 }
@@ -214,8 +214,8 @@ function SlotButton({ save, id, onBuy }: { save: Save; id: SlotId; onBuy: () => 
 
 const TABS: { kind: GearKind; name: string; blurb: string }[] = [
   { kind: 'lens', name: 'Lenses', blurb: 'How the light shoots. Take one.' },
-  { kind: 'ability', name: 'Abilities', blurb: 'Buttons you press in a run.' },
-  { kind: 'charm', name: 'Charms', blurb: 'Quiet changes to the whole run.' },
+  { kind: 'ability', name: 'Abilities', blurb: 'Big moves the light makes on its own, when they would help.' },
+  { kind: 'augment', name: 'Augments', blurb: 'Defenses that fight by themselves: towers, rings, mines and more.' },
 ];
 
 export function BeaconArmory() {
@@ -284,7 +284,7 @@ export function BeaconArmory() {
             pop={popped === id}
             onPopped={() => setPopped(null)}
             onBuy={() => apply(buyGear(save, id), id)}
-            onEquip={() => apply(equipGear(save, id), undefined, `Your ${GEAR[id].kind === 'ability' ? 'ability' : 'charm'} slots are full. Take one off first.`)}
+            onEquip={() => apply(equipGear(save, id), undefined, `Your ${GEAR[id].kind === 'ability' ? 'ability' : 'augment'} slots are full. Take one off first.`)}
             onRemove={() => apply(unequipGear(save, id))}
           />
         ))}
@@ -592,7 +592,7 @@ function Briefing({ level, save }: { level: Level; save: Save }) {
           </Button>
         </div>
         <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
-          {[save.loadout.lens, ...save.loadout.abilities, ...save.loadout.charms].map((id) => (
+          {[save.loadout.lens, ...save.loadout.abilities, ...save.loadout.augments].map((id) => (
             <span key={id} className="inline-flex items-center gap-1 font-semibold">
               <GearIcon id={id} className="size-4" /> {GEAR[id].name}
             </span>

@@ -560,14 +560,19 @@ aside), splitters (burst into four shards), a Leviathan every 10th Endless wave 
 set number of waves ending with its last wave cleared, with up to 3 stars for the light
 left (a star opens the next level; new stars pay sparks), and **Endless**
 (`/beacon/play`), waves until the light goes out, with a bonus for each new best wave. In a
-run you press abilities (buttons, keys 1 to 3; a tap on the sea or Space uses the first).
+run nothing is pressed: everything fights on its own, and abilities go off when they would
+help (`wouldHelp` in the rules); the strip under the sea only shows them charging.
 Between runs you spend sparks in the **Armory** (`/beacon/armory`) on gear
-(`shared/beacon/gear.ts`), levelled up to 10 (charms 5) and opened by campaign level or
+(`shared/beacon/gear.ts`), levelled up to 10 and opened by campaign level or
 Endless wave: 5 lenses (one at a time: Bolt, Chain lightning, Frost, Ember burning,
 Lance through a line), 6 abilities (2 slots, a 3rd to buy: Flare, Storm, Tide freezes all,
-Ward blocks hits, Surge fires faster, Kindle heals) and 8 charms (1 slot, 2 more to buy:
-Net vs small, Eagle Eye reach and crits, Lodestone slows, Hunter vs big, Mirror Glass vs
-spit, Cinder bursts, Miser's Purse more sparks for less health, Second Wind relights once),
+Ward blocks hits, Surge fires faster, Kindle heals) and 8 augments, defenses that fight by
+themselves (1 slot, 2 more to buy: Sentries, towers round the rock that shoot; Thorn Reef, a
+ring that hurts what crosses it; Halo, orbs circling close; Kite, fliers on a wide circle
+that shoot; Seawall, a ring that holds shades back until it breaks, then rebuilds; Sea
+Mines, a ring of mines that blow up and are laid again; Mortar, shells at the thickest
+crowd; Storm Spire, chain lightning at the furthest shade). Augments replaced charms
+(buffs); a save that bought charms gets every spark back once, and keeps its slots,
 and in the **Workshop** (`/beacon/workshop`) on 12 upgrades in three branches (Light:
 power, speed, reach, Glint, Prism; Rock: Stone, Mend, Shell, Focus (abilities; its id is
 still `flare`); Sparks: Bounty, Tribute, Luck), some opening at a wave or level reached.
@@ -576,7 +581,7 @@ Each level's briefing lists its shades and the gear that suits them
 pause (P or Escape, and leaving the page), 1×, 2× and 3× speed and sound on or off. The
 rules (`shared/beacon/rules.ts`) are plain TypeScript on a seeded generator, ticking 60
 times a second: stats from upgrades, gear and loadout, waves and rosters, targeting, the
-lenses, abilities and charms, and `autoplay()`, which the tests use to check that a fresh
+lenses, abilities and augments, and `autoplay()`, which the tests use to check that a fresh
 lighthouse clears level 1 but not level 20, falls in the first Endless waves, and gets
 further run after run with upgrades. Sparks are banked every 2 seconds, so closing the
 page keeps what was earned. Nothing is on the server.
@@ -679,7 +684,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/ember/` | Emberwild's pages (`EmberPages.tsx`; they load lazily): the front page, and the game (`PlayScreen.tsx`: the bars, cards, tech tree and turn playback). Also the map (`Board.tsx`), the art, all shapes (`art.tsx`), and what it keeps on the phone (`storage.ts`) |
 | `src/games/chalice/` | Chalice's pages (`ChalicePages.tsx`; they load lazily): the front page and the game. Also the board (`Board.tsx`), how it's laid out flat (`layout.ts`), the pieces and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/starslice/` | Star Slice's pages (`StarslicePages.tsx`; they load lazily): the front page with every level, a level (hearts, pause, the end card) and the leaderboard. Also the canvas (`PlayField.tsx`), the icon (`art.tsx`) and what it keeps on the phone and shares with the leaderboard (`storage.ts`) |
-| `src/games/beacon/` | Beacon's pages (they load lazily): `BeaconPages.tsx` has the hub, the campaign map with briefings, the Armory (gear and loadout) and the Workshop; `BeaconPlay.tsx` is a run, Endless or a level, with its ability buttons and end card. Also shared bits (`parts.tsx`), the canvas drawing and effects (`draw.ts`), the sounds (`sound.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
+| `src/games/beacon/` | Beacon's pages (they load lazily): `BeaconPages.tsx` has the hub, the campaign map with briefings, the Armory (gear and loadout) and the Workshop; `BeaconPlay.tsx` is a run, Endless or a level, with its ability charge strip and end card. Also shared bits (`parts.tsx`), the canvas drawing and effects (`draw.ts`), the sounds (`sound.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/gatecrash/` | Gatecrash's pages (`GatecrashPages.tsx`; they load lazily): the front page with the upgrades and every level, and a level (pause, the end card). Also the canvas (`PlayField.tsx`), the road drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/pulse/` | Pulse's pages (`PulsePages.tsx`; they load lazily): songs and settings, the ring, and the timing check. Also the canvas drawing (`draw.ts`), the music synth and audio clock (`audio.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/twenty/` | 20 Questions' pages (`TwentyPages.tsx`; they load lazily): the front page and the three ways to play. Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
@@ -734,7 +739,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/ember/` | Emberwild: the hex grid (`hex.ts`), the numbers (`data.ts`), the map maker (`map.ts`), the rules (`game.ts`) and the computer tribes (`ai.ts`). No React |
 | `shared/chalice/` | Chalice: the board in any of 3 to 5 dimensions, the pieces and the endings (`rules.ts`) and the computer player (`ai.ts`). No React |
 | `shared/starslice/` | Star Slice: the levels (`levels.ts`), the rules (`game.ts`: tossing, gravity, slicing, hearts, winning and losing, on a seed) and its leaderboard's shape (`board.ts`). No React |
-| `shared/beacon/` | Beacon: the gear, slots and loadouts (`gear.ts`), the 20 campaign levels and stars (`campaign.ts`), and the upgrades, shades, waves and the run itself (`rules.ts`: targeting, lenses, abilities, charms, sparks, `autoplay()`). No React |
+| `shared/beacon/` | Beacon: the gear, slots and loadouts (`gear.ts`), the 20 campaign levels and stars (`campaign.ts`), and the upgrades, shades, waves and the run itself (`rules.ts`: targeting, lenses, abilities, augments, sparks, `autoplay()`). No React |
 | `shared/gatecrash/` | Gatecrash: the rules (`game.ts`: gates, arrows, bandits, traps, the Gatekeeper, and a computer that plays it), the levels (`levels.ts`) and what a run keeps and upgrades cost (`progress.ts`). No React |
 | `shared/pulse/` | Pulse: the songs and `compose()` (`songs.ts`), making each level's chart from them (`chart.ts`), and judging, score and grade (`play.ts`). No React |
 | `shared/twenty/` | 20 Questions: the questions and things the phone knows (`things.ts`), with friends (`friends.ts`), the phone guessing (`solver.ts`) and the phone thinking (`solo.ts`). No React |
