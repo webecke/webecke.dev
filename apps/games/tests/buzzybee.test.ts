@@ -1,6 +1,7 @@
 // Buzzy Bee's rules.
 import { describe, expect, it } from 'vitest';
-import { plausible } from '../shared/arcade';
+import { defaultArcadeBoard, plausible } from '../shared/arcade';
+import { handleArcade } from '../worker/arcade';
 import { testDb } from './d1';
 import { BEE_X, GROUND_Y, HIT_RY, TRUNK_W, WORLD_H, flap, gapHalfFor, hitsTrunk, newRun, step, type BeeState } from '../shared/buzzybee';
 
@@ -119,6 +120,33 @@ async function call(env: Env, user: WebeckeUser | null, path: string, body?: unk
 }
 
 describe("Buzzy Bee's leaderboard", () => {
+  it('defaults to the all-time board, unlike the other arcade games', () => {
+    expect(defaultArcadeBoard('buzzybee')).toBe('best');
+    expect(defaultArcadeBoard('dash')).toBe('today');
+    expect(defaultArcadeBoard('parry')).toBe('today');
+    expect(defaultArcadeBoard('slinger')).toBe('today');
+    expect(defaultArcadeBoard('tiles')).toBe('today');
+  });
+
+  it('ranks each player’s best run across all days on the all-time board', async () => {
+    const { db } = testDb();
+    const env = { DB: db } as unknown as Env;
+    const ann = person('ann');
+    const bob = person('bob');
+    const day1 = new Date('2026-12-10T12:00:00Z');
+    const day2 = new Date('2026-12-17T12:00:00Z');
+    await handleArcade('buzzybee', new Request('https://games.webecke.dev/api/buzzybee/scores', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ day: '2026-12-10', score: 15, reached: 15, seconds: 30 }) }), env, ann, day1);
+    await handleArcade('buzzybee', new Request('https://games.webecke.dev/api/buzzybee/scores', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ day: '2026-12-17', score: 6, reached: 6, seconds: 15 }) }), env, ann, day2);
+    await handleArcade('buzzybee', new Request('https://games.webecke.dev/api/buzzybee/scores', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ day: '2026-12-17', score: 11, reached: 11, seconds: 25 }) }), env, bob, day2);
+    const best = await handleArcade('buzzybee', new Request('https://games.webecke.dev/api/buzzybee/boards/best'), env, bob, day2);
+    const body = (await best.json()) as { entries: Array<{ userId: string; score: number; rank: number }> };
+    expect(best.status).toBe(200);
+    expect(body.entries.map((e) => ({ userId: e.userId, score: e.score, rank: e.rank }))).toEqual([
+      { userId: ann.id, score: 15, rank: 1 },
+      { userId: bob.id, score: 11, rank: 2 },
+    ]);
+  });
+
   it('keeps her runs apart from the other arcade games', async () => {
     const { db, raw } = testDb();
     const env = { DB: db } as unknown as Env;

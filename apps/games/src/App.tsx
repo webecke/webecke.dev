@@ -50,7 +50,7 @@ import { LeaderboardPage } from './games/waddle/LeaderboardPage';
 import { today } from '../shared/boards';
 import { dailyRound, levelRound } from './games/waddle/levels';
 import { loadProgress } from './games/waddle/storage';
-import type { ArcadeGame } from '../shared/arcade';
+import { defaultArcadeBoard, type ArcadeGame } from '../shared/arcade';
 import { levelAt } from '../shared/weave-levels';
 import { ArcadeLeaderboardPage } from './games/arcade/Leaderboard';
 import { Hub } from './Hub';
@@ -482,10 +482,13 @@ function Page({ path: asked }: { path: string }) {
         <WeavePlay key={weaveLevel.n} n={weaveLevel.n} level={weaveLevel} />
       </Loading>
     );
-  const arcade = path.match(/^\/(dash|parry|slinger|tiles|buzzybee)(\/leaderboard(\/best)?)?$/);
+  const arcade = path.match(/^\/(dash|parry|slinger|tiles|buzzybee)(\/leaderboard(\/(best|today))?)?$/);
   if (arcade) {
     const game = arcade[1] as ArcadeGame;
-    if (arcade[2]) return <ArcadeLeaderboardPage key={game} game={game} board={arcade[3] ? 'best' : 'today'} />;
+    if (arcade[2]) {
+      const board = (arcade[4] as 'best' | 'today' | undefined) ?? defaultArcadeBoard(game);
+      return <ArcadeLeaderboardPage key={game} game={game} board={board} />;
+    }
     const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay, tiles: TilesPlay, buzzybee: BuzzyBeePlay }[game as Exclude<ArcadeGame, 'weave'>];
     return (
       <Loading>

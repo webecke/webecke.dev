@@ -18,6 +18,11 @@ export type ArcadeGame = (typeof ARCADE_GAMES)[number];
 
 export const ARCADE_NAMES: Record<ArcadeGame, string> = { dash: 'Dungeon Dash', parry: 'Parry', slinger: 'Spell Slinger', tiles: 'Tiles', weave: 'Spellweave', buzzybee: 'Buzzy Bee' };
 
+/** Which leaderboard a game shows first: today's for most arcade games, all time for Buzzy Bee. */
+export function defaultArcadeBoard(game: ArcadeGame): 'today' | 'best' {
+  return game === 'buzzybee' ? 'best' : 'today';
+}
+
 /** What `reached` counts in each game: the deepest floor, parries made, the wave reached, tiles tapped, the chapter reached. */
 export function reachedLabel(game: ArcadeGame, reached: number): string {
   if (game === 'dash') return `Floor ${reached}`;
