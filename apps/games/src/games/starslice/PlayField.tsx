@@ -11,6 +11,7 @@ import {
   createGame,
   cut,
   setPaused,
+  sliceHalf,
   step,
   type Body,
   type Game,
@@ -219,33 +220,36 @@ function drawBody(ctx: CanvasRenderingContext2D, body: Body, time: number) {
   if (body.slicedAt === null) {
     ctx.save();
     ctx.translate(body.x, body.y);
-    drawShape(ctx, body);
+    drawShape(ctx, body, true);
     ctx.restore();
     return;
   }
-  const gap = Math.min(9, (time - body.slicedAt) * 18);
-  for (const side of [-1, 1]) {
+  const age = Math.max(0, time - body.slicedAt);
+  for (const side of [-1, 1] as const) {
+    const half = sliceHalf(age, body.r, side);
     ctx.save();
+    ctx.globalAlpha = half.alpha;
     ctx.translate(body.x, body.y);
     ctx.rotate(body.cut);
+    ctx.translate(half.offsetX, half.offsetY);
+    ctx.rotate(half.tilt);
     ctx.beginPath();
-    ctx.rect(side < 0 ? -40 : 0, -40, 40, 80);
+    ctx.rect(half.clipRect.x, half.clipRect.y, half.clipRect.w, half.clipRect.h);
     ctx.clip();
-    ctx.translate(side * gap, side * gap * 0.12);
     ctx.rotate(-body.cut);
-    drawShape(ctx, body);
+    drawShape(ctx, body, false);
     ctx.restore();
   }
 }
 
-function drawShape(ctx: CanvasRenderingContext2D, body: Body) {
+function drawShape(ctx: CanvasRenderingContext2D, body: Body, glow: boolean) {
   if (body.kind === 'rock') {
     drawRock(ctx, body);
     return;
   }
   if (body.kind === 'comet') drawTail(ctx, body);
   const color = body.kind === 'moon' ? '#fff3c4' : STAR_COLORS[body.color] ?? STAR_COLORS[0]!;
-  softGlow(ctx, color, body.r);
+  if (glow) softGlow(ctx, color, body.r);
   if (body.kind === 'moon') drawMoon(ctx, body.r);
   else drawStar(ctx, body.r, color);
 }
@@ -294,9 +298,10 @@ function drawTail(ctx: CanvasRenderingContext2D, body: Body) {
   ctx.lineTo(-body.r * 3.1, -body.r * 0.55);
   ctx.closePath();
   ctx.fillStyle = '#b9f3ff';
-  ctx.globalAlpha = 0.85;
+  const prevAlpha = ctx.globalAlpha;
+  ctx.globalAlpha = prevAlpha * 0.85;
   ctx.fill();
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = prevAlpha;
   ctx.restore();
 }
 

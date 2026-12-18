@@ -15,7 +15,7 @@ export const FIELD_H = 160;
 
 /** How high a toss climbs, in field units, before gravity wins. */
 const RISE = 108;
-const SLICE_LIFE = 0.6;
+export const SLICE_LIFE = 0.6;
 const STAR_COLORS = 5;
 
 export type Kind = 'star' | 'comet' | 'moon' | 'rock';
@@ -359,4 +359,41 @@ function spawn(game: Game, cfg: LevelConfig): void {
     worth: toss.worth,
   });
   game.tossed += 1;
+}
+
+export interface SliceHalf {
+  /** Shift along the cut line, in field units. */
+  offsetX: number;
+  /** Shift perpendicular to the cut line, in field units. */
+  offsetY: number;
+  /** Outward tilt in radians as the piece falls away. */
+  tilt: number;
+  /** Opacity, fading out over SLICE_LIFE. */
+  alpha: number;
+  /** Clipping rectangle in the half's own frame, meeting the cut line at y = 0. */
+  clipRect: { x: number; y: number; w: number; h: number };
+}
+
+/**
+ * Placement, clip, and fade for one half of a sliced body in the cut's coordinate frame
+ * (x along the swipe, y perpendicular to it). Clipping in the half's own frame ensures
+ * each piece is a genuine half of the shape rather than a whole copy.
+ */
+export function sliceHalf(age: number, r: number, side: -1 | 1): SliceHalf {
+  const clampedAge = Math.max(0, age);
+  const progress = Math.min(1, clampedAge / SLICE_LIFE);
+  const gap = Math.min(Math.max(r * 1.05, 6), clampedAge * 18);
+  const clipExtent = Math.max(40, r * 5);
+  return {
+    offsetX: side * gap * 0.14,
+    offsetY: side * gap,
+    tilt: side * progress * 0.38,
+    alpha: Math.max(0, 1 - progress * 0.85),
+    clipRect: {
+      x: -clipExtent,
+      y: side < 0 ? -clipExtent : 0,
+      w: clipExtent * 2,
+      h: clipExtent,
+    },
+  };
 }

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { HEARTS, LEVEL_COUNT, LEVELS, levelConfig } from '../shared/starslice/levels';
 import {
   FIELD_H,
+  SLICE_LIFE,
   createGame,
   cut,
   nextToss,
@@ -10,6 +11,7 @@ import {
   pointHitsCircle,
   segmentHitsCircle,
   setPaused,
+  sliceHalf,
   step,
   type Kind,
 } from '../shared/starslice/game';
@@ -239,5 +241,32 @@ describe('spawning', () => {
   it('refuses a level that is not on the list', () => {
     expect(() => createGame(0, 1)).toThrow(/No level/);
     expect(() => createGame(13, 1)).toThrow(/No level/);
+  });
+});
+
+describe('sliced halves', () => {
+  it('clips each half to its own side of the cut line and moves them apart', () => {
+    const top = sliceHalf(0.2, 8, -1);
+    const bottom = sliceHalf(0.2, 8, 1);
+
+    // Clipping rects meet cleanly at y = 0 in each half's local frame and never overlap.
+    expect(top.clipRect.y + top.clipRect.h).toBe(0);
+    expect(bottom.clipRect.y).toBe(0);
+    expect(top.clipRect.h).toBeGreaterThan(8 * 2);
+    expect(bottom.clipRect.h).toBeGreaterThan(8 * 2);
+
+    // Halves separate and tilt in opposite directions.
+    expect(top.offsetY).toBeLessThan(0);
+    expect(bottom.offsetY).toBeGreaterThan(0);
+    expect(top.offsetY).toBe(-bottom.offsetY);
+    expect(top.tilt).toBeLessThan(0);
+    expect(bottom.tilt).toBeGreaterThan(0);
+
+    // Halves fade as they age toward SLICE_LIFE.
+    const start = sliceHalf(0, 8, 1);
+    const end = sliceHalf(SLICE_LIFE, 8, 1);
+    expect(start.alpha).toBe(1);
+    expect(end.alpha).toBeLessThan(start.alpha);
+    expect(end.alpha).toBeGreaterThanOrEqual(0);
   });
 });
