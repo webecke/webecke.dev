@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_MESSAGE, MAX_PROGRESS, MAX_PROGRESS_TEXT, MAX_SCREENSHOT_BYTES, WEEKLY_REQUESTS, type RequestDetail, type RequestSummary } from '../shared/build';
 import type { Env } from '../worker/env';
 import worker from '../worker/index';
-import { testDb } from './d1';
+import { applyMigration, testDb } from './d1';
 
 const BOT_TOKEN = 'test-bot-token-0123456789abcdef';
 const assets = { fetch: async () => new Response('<!doctype html><title>page</title>', { headers: { 'content-type': 'text/html' } }) } as unknown as Fetcher;
@@ -152,12 +152,81 @@ describe('builders', () => {
     expect(seen.mine).toBe(false);
   });
 
-  it('lets only the asker reply or ship, even an admin', async () => {
+  it('lets only the asker ship, even an admin', async () => {
     const id = await newRequest(SAM);
     for (const path of ['messages', 'ship']) {
-      expect((await send(local(`/api/requests/${id}/${path}`, post({ body: 'hi' })), ADMIN)).status, path).toBe(403);
       expect((await send(local(`/api/requests/${id}/${path}`, post({ body: 'hi' })), ALEX)).status, path).toBe(404);
     }
+    await tool('link_pr', { id, branch: 'build/mafia-timer', pr_number: 140 });
+    await tool('set_status', { id, status: 'review' });
+    expect((await send(local(`/api/requests/${id}/ship`, post({})), ADMIN)).status).toBe(403);
+    expect((await detail(id)).request).toMatchObject({ status: 'review', approvedAt: null });
+  });
+
+  describe('admins writing on someone else’s request', () => {
+    it('records who wrote each message, for the page and (without names) for the bot', async () => {
+      const id = await newRequest(SAM);
+      await tool('post_message', { id, text: 'How long should it be?', status: 'question' });
+      webhook.mockClear();
+      const res = await send(local(`/api/requests/${id}/messages`, post({ body: 'Make it 90 seconds, please.' })), ADMIN);
+      expect(res.status).toBe(201);
+      await send(local(`/api/requests/${id}/messages`, post({ body: 'Sounds good to me.' })), SAM);
+
+      const d = await detail(id);
+      expect(d.messages.map((m) => [m.author, m.userId])).toEqual([
+        ['person', `dev:${SAM.email}`],
+        ['bot', null],
+        ['person', `dev:${ADMIN.email}`],
+        ['person', `dev:${SAM.email}`],
+      ]);
+      // Hands the turn to the bot and wakes it, like a reply.
+      expect(d.request.botTurn).toBe(true);
+      expect(JSON.parse(webhook.mock.calls[0]![1].body as string)).toMatchObject({ event: 'message', request_id: id });
+
+      const got = (await tool('get_request', { id })).structuredContent as { messages: { from: string; text: string }[] };
+      expect(got.messages.map((m) => m.from)).toEqual(['builder', 'you', 'admin', 'builder']);
+      expect(JSON.stringify(got)).not.toContain('example.com');
+    });
+
+    it("an admin's own request is theirs: their messages are the builder's", async () => {
+      const id = await newRequest(ADMIN);
+      await send(local(`/api/requests/${id}/messages`, post({ body: 'One more thing.' })), ADMIN);
+      const got = (await tool('get_request', { id })).structuredContent as { messages: { from: string }[] };
+      expect(got.messages.map((m) => m.from)).toEqual(['builder', 'builder']);
+    });
+
+    it("never takes back the asker's Ship it", async () => {
+      const id = await newRequest(SAM);
+      await tool('link_pr', { id, branch: 'build/mafia-timer', pr_number: 140 });
+      await tool('set_status', { id, status: 'review' });
+      await send(local(`/api/requests/${id}/ship`, post({})), SAM);
+      const approvedAt = (await detail(id)).request.approvedAt;
+      expect(approvedAt).not.toBeNull();
+
+      expect((await send(local(`/api/requests/${id}/messages`, post({ body: 'Nice one.' })), ADMIN)).status).toBe(201);
+      expect((await detail(id)).request).toMatchObject({ status: 'shipping', approvedAt, botTurn: true });
+      expect((await tool('get_request', { id })).structuredContent).toMatchObject({ status: 'shipping', approved: true });
+
+      // The bot can still stop the ship because of it, and the approval goes with it.
+      await tool('post_message', { id, text: 'An admin asked me to change the color first.', status: 'review' });
+      expect((await detail(id)).request).toMatchObject({ status: 'review', approvedAt: null });
+    });
+
+    it('in review, leaves the status where it is', async () => {
+      const id = await newRequest(SAM);
+      await tool('link_pr', { id, branch: 'build/mafia-timer', pr_number: 140 });
+      await tool('post_message', { id, text: 'Have a look.', status: 'review' });
+      await send(local(`/api/requests/${id}/messages`, post({ body: 'Could the button be bigger?' })), ADMIN);
+      expect((await detail(id)).request).toMatchObject({ status: 'review', botTurn: true });
+    });
+
+    it('can’t write on a finished request, or past the cap, or an empty message', async () => {
+      const id = await newRequest(SAM);
+      expect((await send(local(`/api/requests/${id}/messages`, post({ body: '  ' })), ADMIN)).status).toBe(400);
+      expect((await send(local(`/api/requests/${id}/messages`, post({ body: 'x'.repeat(MAX_MESSAGE + 1) })), ADMIN)).status).toBe(400);
+      await send(local(`/api/requests/${id}/close`, post({})), SAM);
+      expect((await send(local(`/api/requests/${id}/messages`, post({ body: 'Hello?' })), ADMIN)).status).toBe(409);
+    });
   });
 
   it('a reply hands the turn to the bot and wakes it', async () => {
@@ -535,5 +604,19 @@ describe("the bot's door (/mcp)", () => {
     const body = await asJson<{ result?: { isError: boolean } }>(res);
     expect(res.status === 413 || body.result?.isError === true).toBe(true);
     expect((await detail(id)).screenshots).toEqual([]);
+  });
+});
+
+describe('migration 0004 (who wrote each message)', () => {
+  it("gives messages from before it the asker's id, and leaves the bot's empty", () => {
+    const { raw } = testDb('0004_add_message_sender.sql');
+    const at = '2026-12-01T00:00:00.000Z';
+    raw.prepare("insert into requests (id, user_id, title, target, status, bot_turn, created_at, updated_at) values ('r1', 'u-sam', 'A timer', 'games', 'review', 0, ?, ?)").run(at, at);
+    raw.prepare("insert into messages (id, request_id, author, body, created_at) values ('m1', 'r1', 'person', 'Add a timer.', ?), ('m2', 'r1', 'bot', 'Done.', ?)").run(at, at);
+    applyMigration(raw, '0004_add_message_sender.sql');
+    expect(raw.prepare('select id, user_id from messages order by id').all()).toEqual([
+      { id: 'm1', user_id: 'u-sam' },
+      { id: 'm2', user_id: null },
+    ]);
   });
 });

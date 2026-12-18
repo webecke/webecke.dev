@@ -89,7 +89,7 @@ export function turnLine(r: { status: Status; botTurn: boolean }, mine = true): 
   }
   if (r.status === 'queued') return 'The bot’s turn: it hasn’t picked this up yet.';
   if (r.status === 'shipping') return 'The bot’s turn: merging once every check passes.';
-  return 'The bot’s turn: it’s reading your latest and working on it.';
+  return 'The bot’s turn: it’s reading the latest message and working on it.';
 }
 
 /** The road a request takes, start to finish. Question is a stop along "working". */

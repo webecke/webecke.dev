@@ -825,7 +825,8 @@ GitHub as a GitHub App and in the app through its MCP server.
   shipping, live, declined, cancelled). While the bot works it posts short progress
   notes ("Running the tests"), which don't hand the turn back, and the request page shows
   a tracker of where the request is on its way to live. Builders see their own; webecke admins can see
-  everyone's but act only on their own, except that they can close anyone's. Five new
+  everyone's, and can write on anyone's (each message records who wrote it, and the page
+  marks an admin's) and close it, but not ship it. Five new
   requests a week each (admins: no cap).
 - **Closing without shipping.** The builder who asked, or an admin, can close a request
   that isn't finished (status `cancelled`, shown as CLOSED, with who closed it). The bot
@@ -834,7 +835,8 @@ GitHub as a GitHub App and in the app through its MCP server.
   already merged a shipping request before it was closed, it may still mark it live.
 - **Ship it.** Only the builder can approve, and only a request in review with a pull
   request. A later message from them, the bot going back to work, or a different pull
-  request takes the approval back. The bot can't mark a request live without one.
+  request takes the approval back; an admin's message doesn't. The bot can't mark a
+  request live without one.
 - **The bot's door** is `/mcp` (in `publicPaths`, so the gate lets it through without a
   sign-in). It answers only requests with the `BOT_TOKEN` secret (compared in constant
   time) and no `Origin` header, so a page in a browser can't use it. It never sees
