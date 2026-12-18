@@ -78,9 +78,7 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
   if (!req || (!mine && !isAdmin(user))) return json({ error: 'Not found' }, 404);
 
   if (rest === '' && request.method === 'GET') {
-    const [messages, screenshots] = await Promise.all([store.getMessages(env.DB, req.id), store.getScreenshots(env.DB, req.id)]);
-    const detail: RequestDetail = { request: req, messages, screenshots, mine };
-    return json(detail);
+    return json(await detailOf(env, req, mine));
   }
 
   const shot = rest.match(new RegExp(`^/screenshots/${ID}$`));
@@ -129,8 +127,15 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
   return json({ error: 'Not found' }, 404);
 }
 
+async function detailOf(env: Env, request: BuildRequest, mine: boolean): Promise<RequestDetail> {
+  const [messages, screenshots, progress] = await Promise.all([
+    store.getMessages(env.DB, request.id),
+    store.getScreenshots(env.DB, request.id),
+    store.getProgress(env.DB, request.id),
+  ]);
+  return { request, messages, screenshots, progress, mine };
+}
+
 async function detailAfter(env: Env, id: string, mine: boolean): Promise<RequestDetail> {
-  const request = (await store.getRequest(env.DB, id)) as BuildRequest;
-  const [messages, screenshots] = await Promise.all([store.getMessages(env.DB, id), store.getScreenshots(env.DB, id)]);
-  return { request, messages, screenshots, mine };
+  return detailOf(env, (await store.getRequest(env.DB, id)) as BuildRequest, mine);
 }

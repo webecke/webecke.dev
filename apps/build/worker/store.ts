@@ -3,7 +3,7 @@
  * gate) and the bot (worker/mcp.ts, with its token). Callers decide who may do what;
  * this file only reads and writes.
  */
-import type { BuildRequest, Message, RequestSummary, Screenshot, Status } from '../shared/build';
+import type { BuildRequest, Message, ProgressNote, RequestSummary, Screenshot, Status } from '../shared/build';
 
 interface RequestRow {
   id: string;
@@ -77,6 +77,19 @@ export async function countMessages(db: D1Database, requestId: string): Promise<
 export async function countScreenshots(db: D1Database, requestId: string): Promise<number> {
   const row = await db.prepare('select count(*) as n from screenshots where request_id = ?').bind(requestId).first<{ n: number }>();
   return row?.n ?? 0;
+}
+
+export async function countProgress(db: D1Database, requestId: string): Promise<number> {
+  const row = await db.prepare('select count(*) as n from progress where request_id = ?').bind(requestId).first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
+export async function getProgress(db: D1Database, requestId: string): Promise<ProgressNote[]> {
+  const { results } = await db
+    .prepare('select id, body, created_at as createdAt from progress where request_id = ? order by created_at asc, rowid asc')
+    .bind(requestId)
+    .all<ProgressNote>();
+  return results;
 }
 
 export async function getMessages(db: D1Database, requestId: string): Promise<Message[]> {
@@ -173,4 +186,19 @@ export async function addScreenshot(db: D1Database, requestId: string, s: { capt
     db.prepare('update requests set updated_at = ? where id = ?').bind(shot.createdAt, requestId),
   ]);
   return shot;
+}
+
+/**
+ * A progress note from the bot. It keeps the turn where it is and leaves Ship it alone;
+ * the first sign of life on a new request moves it from queued to working.
+ */
+export async function addProgress(db: D1Database, requestId: string, body: string): Promise<ProgressNote> {
+  const note: ProgressNote = { id: crypto.randomUUID(), body, createdAt: now() };
+  await db.batch([
+    db.prepare('insert into progress (id, request_id, body, created_at) values (?, ?, ?, ?)').bind(note.id, requestId, body, note.createdAt),
+    db
+      .prepare("update requests set status = case when status = 'queued' then 'working' else status end, updated_at = ? where id = ?")
+      .bind(note.createdAt, requestId),
+  ]);
+  return note;
 }

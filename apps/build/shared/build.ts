@@ -33,6 +33,12 @@ export const MAX_MESSAGES = 300;
 export const WEEKLY_REQUESTS = 5;
 export const MAX_SCREENSHOT_BYTES = 1_000_000;
 export const MAX_SCREENSHOTS = 40;
+/** One progress note from the bot: a short sentence about what it's doing now. */
+export const MAX_PROGRESS_TEXT = 200;
+/** Progress notes on one request. */
+export const MAX_PROGRESS = 300;
+/** When the bot may post progress: while it's the one working on the request. */
+export const PROGRESS_STATUSES: readonly Status[] = ['queued', 'working', 'shipping'];
 
 export interface RequestSummary {
   id: string;
@@ -65,10 +71,18 @@ export interface Screenshot {
   createdAt: string;
 }
 
+/** A short line from the bot about what it's doing; doesn't hand the turn back. */
+export interface ProgressNote {
+  id: string;
+  body: string;
+  createdAt: string;
+}
+
 export interface RequestDetail {
   request: BuildRequest;
   messages: Message[];
   screenshots: Screenshot[];
+  progress: ProgressNote[];
   /** The person looking is the one who asked (admins can look at everyone's). */
   mine: boolean;
 }
