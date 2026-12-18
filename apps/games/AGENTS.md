@@ -567,6 +567,23 @@ second: stats from the upgrade levels, waves and how they scale, targeting, the 
 waves and that buying upgrades run after run gets you further. Sparks are banked every
 2 seconds, so closing the page keeps what was earned. Nothing is on the server.
 
+**Gatecrash** (`/gatecrash`; its id is `gatecrash`) is a gate runner. A band of archers
+marches up a road on its own; drag left and right (or hold ← → or A D) to steer it through
+one gate in each row. Gates add, take away, multiply or divide the band, blue when they'd
+grow it now and red when they'd shrink it. The archers shoot ahead all the time: gates
+with a target grow by one for every 3 hits, crates break open for coins or archers, and
+bandit crowds charge and fight one for one unless shot down first. Spikes and a swinging
+blade cost the archers who stand in them. At the end the Gatekeeper takes as many archers
+as its number; more archers than that wins, and more left over means more stars. There
+are 40 levels (`shared/gatecrash/levels.ts`), made from a seed and tuned so the computer
+wins each one by picking well and loses it by picking badly, with the Gatekeeper set from
+how big a good run gets. Every run, won or lost, earns coins for three upgrades (a bigger
+band at the start, harder arrows, more coins; `progress.ts`) on the front page and on the
+end card of a lost run. The rules (`game.ts`) are plain TypeScript in road units on a
+fixed 60 a second step; `PlayField.tsx` runs them and `draw.ts` draws the road on a canvas
+from behind the band, inside a `Fit`, in full screen play like the arcade games. Escape or
+P pauses, and so does leaving the page.
+
 **Goat Royale** (`/royale`) is a live brawl for up to 4 goats on a floating island. A
 stick runs; holding the butt button winds up (the goat slows down; a full charge takes
 0.7 seconds) and letting go charges the way it faces. A goat rammed by a charge flies, the
@@ -649,6 +666,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/chalice/` | Chalice's pages (`ChalicePages.tsx`; they load lazily): the front page and the game. Also the board (`Board.tsx`), how it's laid out flat (`layout.ts`), the pieces and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/starslice/` | Star Slice's pages (`StarslicePages.tsx`; they load lazily): the front page with every level, a level (hearts, pause, the end card) and the leaderboard. Also the canvas (`PlayField.tsx`), the icon (`art.tsx`) and what it keeps on the phone and shares with the leaderboard (`storage.ts`) |
 | `src/games/beacon/` | Beacon's pages (`BeaconPages.tsx`; they load lazily): the workshop with your stats and upgrades, and the run (`/beacon/play`) with the end card. Also the canvas drawing and effects (`draw.ts`), the sounds (`sound.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
+| `src/games/gatecrash/` | Gatecrash's pages (`GatecrashPages.tsx`; they load lazily): the front page with the upgrades and every level, and a level (pause, the end card). Also the canvas (`PlayField.tsx`), the road drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/pulse/` | Pulse's pages (`PulsePages.tsx`; they load lazily): songs and settings, the ring, and the timing check. Also the canvas drawing (`draw.ts`), the music synth and audio clock (`audio.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/twenty/` | 20 Questions' pages (`TwentyPages.tsx`; they load lazily): the front page and the three ways to play. Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/orbit/` | Orbit Artillery's pages (`OrbitPages.tsx`; they load lazily), the field (`Field.tsx`) and icon |
@@ -703,6 +721,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/chalice/` | Chalice: the board in any of 3 to 5 dimensions, the pieces and the endings (`rules.ts`) and the computer player (`ai.ts`). No React |
 | `shared/starslice/` | Star Slice: the levels (`levels.ts`), the rules (`game.ts`: tossing, gravity, slicing, hearts, winning and losing, on a seed) and its leaderboard's shape (`board.ts`). No React |
 | `shared/beacon/` | Beacon: the upgrades and their costs, the shades and waves, and the run itself (`rules.ts`: targeting, bolts, the Flare, sparks, `autoplay()`). No React |
+| `shared/gatecrash/` | Gatecrash: the rules (`game.ts`: gates, arrows, bandits, traps, the Gatekeeper, and a computer that plays it), the levels (`levels.ts`) and what a run keeps and upgrades cost (`progress.ts`). No React |
 | `shared/pulse/` | Pulse: the songs and `compose()` (`songs.ts`), making each level's chart from them (`chart.ts`), and judging, score and grade (`play.ts`). No React |
 | `shared/twenty/` | 20 Questions: the questions and things the phone knows (`things.ts`), with friends (`friends.ts`), the phone guessing (`solver.ts`) and the phone thinking (`solo.ts`). No React |
 | `shared/orbit.ts` | Orbit Artillery's rules, shot flight and computer gunners (no React) |
@@ -931,6 +950,8 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 - Beacon keeps on the phone, under `games:beacon:v1:save`, your sparks, upgrade levels,
   best wave, runs, sparks earned, speed and sound (`src/games/beacon/storage.ts`), checked
   again when it's read.
+- Gatecrash keeps on the phone, under `games:gatecrash:v1`, the stars on each level won,
+  coins and upgrades, checked again when it's read. Nothing goes to the server.
 - Tack keeps on the phone, under `games:tack:v1:`, the board, level and side picked last
   (`prefs`), each game on this phone with its score (`local:<board>:<opponent>`; Continue
   lists the unfinished ones), and finished or forfeited games against the computer

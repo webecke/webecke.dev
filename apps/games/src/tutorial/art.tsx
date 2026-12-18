@@ -1281,6 +1281,64 @@ const EMBER_PATCH: [number, number, keyof typeof LAND][] = [
 ];
 const emberAt = (col: number, row: number, s = 26) => ({ x: 46 + s * Math.sqrt(3) * (col + 0.5 * (row & 1)), y: 32 + s * 1.5 * row });
 
+// ——— Gatecrash ———
+
+const GC_SKY = '#9fd0ff';
+
+/** A road running away to a high horizon, on green grass. */
+function GcRoad({ children }: { children?: ReactNode }) {
+  return (
+    <Scene bg={GC_SKY}>
+      <rect x="0" y="34" width={W} height={H - 34} fill="#7cc66a" />
+      <path d="M96 34h48l70 116H26Z" fill="#c9b48a" />
+      <path d="M120 40v10M120 62v14M120 92v20M120 128v20" stroke="#efe3c4" strokeWidth="3" strokeLinecap="round" />
+      {children}
+    </Scene>
+  );
+}
+
+/** A gate panel with its sum: blue grows the band, red shrinks it. */
+function GcGate({ x, y, w = 44, h = 26, good, text, target }: { x: number; y: number; w?: number; h?: number; good: boolean; text: string; target?: boolean }) {
+  return (
+    <g>
+      <rect x={x - w / 2} y={y - h / 2} width={w} height={h} rx="4" fill={good ? '#3b82f6' : '#ef4444'} opacity="0.85" stroke="#ffffff" strokeWidth="2" />
+      <Label x={x} y={y + 5} size={14}>
+        {text}
+      </Label>
+      {target && <circle cx={x + w / 2 - 6} cy={y - h / 2 + 6} r="4" fill="#ffffff" stroke="#ef4444" strokeWidth="2" />}
+    </g>
+  );
+}
+
+/** A little crowd of archers seen from behind, with their count. */
+function GcBand({ x, y, n }: { x: number; y: number; n: number }) {
+  const spots = [[0, 0], [-9, 3], [9, 3], [-4, 9], [5, 9], [-13, 10], [13, 10]].slice(0, Math.min(7, Math.max(1, n)));
+  return (
+    <g>
+      {spots.map(([dx, dy], i) => (
+        <g key={i}>
+          <circle cx={x + dx} cy={y + dy + 6} r="5" fill="#2563c9" />
+          <circle cx={x + dx} cy={y + dy - 1} r="3.5" fill="#f3d2a2" />
+        </g>
+      ))}
+      <rect x={x - 12} y={y + 20} width="24" height="15" rx="7" fill="#ffffff" />
+      <Label x={x} y={y + 31} c="#1d2a3a" size={11}>
+        {n}
+      </Label>
+    </g>
+  );
+}
+
+function GcBandit({ x, y }: { x: number; y: number }) {
+  return (
+    <g>
+      <circle cx={x} cy={y + 5} r="5.5" fill="#b91c1c" />
+      <circle cx={x} cy={y - 2} r="4" fill="#d6a070" />
+      <path d={`M${x - 4} ${y - 4}l-3-4M${x + 4} ${y - 4}l3-4`} stroke="#3f2a1a" strokeWidth="2" strokeLinecap="round" />
+    </g>
+  );
+}
+
 export const ART: Record<ArtName, () => ReactNode> = {
   'waddle-1': () => {
     const p = at(1, ANSWER[1]!);
@@ -2761,6 +2819,56 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <BeePic x={70} y={76} />
       <Arrow x1={92} y1={78} x2={140} y2={74} c="#7a4a12" w={2.5} dash="4 4" />
     </Scene>
+  ),
+  'gatecrash-1': () => (
+    <GcRoad>
+      <GcBand x={120} y={92} n={3} />
+      <Arrow x1={112} y1={138} x2={70} y2={138} c="#1d2a3a" w={2.5} />
+      <Arrow x1={128} y1={138} x2={170} y2={138} c="#1d2a3a" w={2.5} />
+      <Tap x={120} y={138} c="#1d2a3a" />
+    </GcRoad>
+  ),
+  'gatecrash-2': () => (
+    <GcRoad>
+      <GcGate x={92} y={54} good text="+9" />
+      <GcGate x={148} y={54} good text="×2" />
+      <GcBand x={92} y={96} n={14} />
+      <Arrow x1={98} y1={90} x2={94} y2={72} c="#1d2a3a" w={2.5} dash="4 3" />
+      <Label x={196} y={112} c="#1d2a3a" size={11}>
+        14 + 9 = 23
+      </Label>
+      <Label x={196} y={128} c="#1d2a3a" size={11}>
+        14 × 2 = 28
+      </Label>
+    </GcRoad>
+  ),
+  'gatecrash-3': () => (
+    <GcRoad>
+      <GcGate x={92} y={54} good={false} text="−4" target />
+      <GcGate x={148} y={54} good text="+3" />
+      {[[100, 82], [112, 70], [96, 98]].map(([x, y], i) => (
+        <path key={i} d={`M${x} ${y + 8}v-9`} stroke="#5b4636" strokeWidth="2" strokeLinecap="round" />
+      ))}
+      <GcBand x={104} y={104} n={6} />
+      <Label x={40} y={58} c="#1d2a3a" size={11}>
+        shoot it!
+      </Label>
+      <Arrow x1={62} y1={56} x2={68} y2={56} c="#1d2a3a" w={2} />
+    </GcRoad>
+  ),
+  'gatecrash-4': () => (
+    <GcRoad>
+      <rect x="88" y="14" width="64" height="40" rx="6" fill="#7b8794" />
+      <rect x="106" y="26" width="28" height="28" rx="12" fill="#3b4652" />
+      <circle cx="120" cy="36" r="8" fill="#9aa5b1" />
+      <rect x="104" y="4" width="32" height="16" rx="8" fill="#ffffff" />
+      <Label x={120} y={16} c="#1d2a3a" size={11}>
+        20
+      </Label>
+      <GcBandit x={86} y={76} />
+      <GcBandit x={98} y={80} />
+      <GcBand x={124} y={100} n={31} />
+    </GcRoad>
   ),
   'buzzybee-3': () => (
     <Scene bg={BEE_SKY}>

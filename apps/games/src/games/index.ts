@@ -34,6 +34,7 @@ import { PulseIcon } from './pulse/art';
 import { StarsliceIcon } from './starslice/art';
 import { BuzzyBeeIcon } from './buzzybee/BuzzyBeeIcon';
 import { BeaconIcon } from './beacon/art';
+import { GatecrashIcon } from './gatecrash/art';
 import type { Players } from './players';
 
 export interface Game {
@@ -301,6 +302,14 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: BeaconIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'beacon', color: '#0c1d2e' },
+  },
+  gatecrash: {
+    slug: 'gatecrash',
+    name: 'Gatecrash',
+    tagline: 'March a band of archers down the road, pick the gates that make it bigger, and crash through the Gatekeeper. Forty levels, with upgrades between runs.',
+    Icon: GatecrashIcon,
+    players: { min: 1, max: 1 },
+    theme: { name: 'banner', color: '#2563c9' },
   },
 };
 

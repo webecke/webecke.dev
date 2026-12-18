@@ -117,6 +117,10 @@ export const ART_NAMES = [
   'beacon-1',
   'beacon-2',
   'beacon-3',
+  'gatecrash-1',
+  'gatecrash-2',
+  'gatecrash-3',
+  'gatecrash-4',
 ] as const;
 export type ArtName = (typeof ART_NAMES)[number];
 
@@ -692,6 +696,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Spend sparks between runs',
       text: 'Each shade drops sparks. When the light goes out, spend them in the workshop on upgrades that last, then light it again.',
       art: 'beacon-3',
+    },
+  ],
+  gatecrash: [
+    {
+      title: 'Drag to steer',
+      text: 'Your band of archers marches up the road by itself. Drag left and right anywhere on the road, or hold the arrow keys, to steer.',
+      art: 'gatecrash-1',
+    },
+    {
+      title: 'Pick the best gate',
+      text: 'Each row of gates changes your band. Walk through one: blue ones grow it, red ones shrink it. Work out which sum gives you more archers.',
+      art: 'gatecrash-2',
+    },
+    {
+      title: 'Shoot as you go',
+      text: 'Your archers shoot ahead all the time. Gates with a target grow when you hit them, crates break open, and bandits fall before they reach you.',
+      art: 'gatecrash-3',
+    },
+    {
+      title: 'Crash the Gatekeeper',
+      text: 'Dodge spikes and blades. At the end, the Gatekeeper takes as many archers as its number. Have more and you win; coins from every run buy upgrades.',
+      art: 'gatecrash-4',
     },
   ],
 };

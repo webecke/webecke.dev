@@ -57,6 +57,7 @@ export const GAME_TYPE_OF = {
   starslice: 'arcade',
   buzzybee: 'arcade',
   beacon: 'arcade',
+  gatecrash: 'arcade',
   chess: 'turn-based',
   tack: 'turn-based',
   tidepool: 'turn-based',
