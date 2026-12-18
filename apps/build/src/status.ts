@@ -9,7 +9,7 @@ export const STATUS_LABEL: Record<Status, string> = {
   shipping: 'SHIPPING',
   live: 'LIVE',
   declined: 'DECLINED',
-  cancelled: 'CANCELLED',
+  cancelled: 'CLOSED',
 };
 
 /** What the status means, in a line. */
@@ -21,8 +21,26 @@ export const STATUS_HINT: Record<Status, string> = {
   shipping: 'You said ship it. The bot merges once every check passes, and posts each step until it’s live.',
   live: 'Merged and deployed.',
   declined: 'The bot can’t make this one. Its last message says why.',
-  cancelled: 'You called this off.',
+  cancelled: 'Closed without shipping.',
 };
+
+/**
+ * Who closed a request without shipping, and what came of it, for the request's page.
+ * `closer` is their first name, when known; requests closed before this was kept don't
+ * say who. A request closed while shipping may have been merged already: the bot then
+ * marks it live.
+ */
+export function closedLine(
+  r: { closedBy: string | null; userId: string; approvedAt: string | null },
+  viewerId: string | undefined,
+  closer: string | undefined,
+): string {
+  const who = r.closedBy === null ? null : r.closedBy === viewerId ? 'You' : (closer ?? (r.closedBy === r.userId ? 'The builder' : 'An admin'));
+  const what = who ? `${who} closed this without shipping.` : 'Closed without shipping.';
+  return r.approvedAt
+    ? `${what} If the bot had already merged it, this changes to live.`
+    : `${what} Nothing from it was merged.`;
+}
 
 /** Amber for the ones waiting on the builder; dim for finished. */
 export function statusClass(s: Status): string {

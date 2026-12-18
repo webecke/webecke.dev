@@ -9,14 +9,15 @@
  * - shipping: the builder said Ship it; the bot merges once every check is green
  * - live: merged and deployed
  * - declined: the bot said no (outside what builders may change, or not reasonable)
- * - cancelled: the builder called it off
+ * - cancelled: closed without shipping, by the builder who asked or a webecke admin.
+ *   Shown as CLOSED; the bot closes its pull request without merging it.
  */
 export const STATUSES = ['queued', 'working', 'question', 'review', 'shipping', 'live', 'declined', 'cancelled'] as const;
 export type Status = (typeof STATUSES)[number];
 
 /** Finished: no more messages, no Ship it. */
 export const CLOSED_STATUSES: readonly Status[] = ['live', 'declined', 'cancelled'];
-/** What the bot may set. Shipping and cancelled come only from the builder. */
+/** What the bot may set. Shipping and cancelled come only from people (worker/api.ts). */
 export const BOT_STATUSES: readonly Status[] = ['working', 'question', 'review', 'live', 'declined'];
 
 export const isClosed = (s: Status) => CLOSED_STATUSES.includes(s);
@@ -56,6 +57,8 @@ export interface RequestSummary {
 export interface BuildRequest extends RequestSummary {
   branch: string | null;
   approvedAt: string | null;
+  /** Who closed it without shipping (an account id): the asker or an admin. */
+  closedBy: string | null;
 }
 
 export interface Message {

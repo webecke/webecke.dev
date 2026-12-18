@@ -1,8 +1,8 @@
 /**
  * The builders' API under /api/*. Only people in the builders group (and webecke
  * admins) get past the gate (app.json). Everyone sees and acts on their own requests;
- * admins can also look at everyone's, but only the person who asked can reply, ship
- * or cancel.
+ * admins can also look at everyone's and close them without shipping, but only the
+ * person who asked can reply or ship.
  */
 import type { WebeckeUser } from '@webecke/sdk';
 import {
@@ -96,7 +96,20 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
   }
 
   if (request.method !== 'POST') return json({ error: 'Not found' }, 404);
-  // Replying, shipping and cancelling are the asker's alone, even for admins.
+
+  // Closing without shipping: the asker, or an admin tidying up someone else's request.
+  // `/cancel` is its old name; pages loaded before the rename still use it.
+  if (rest === '/close' || rest === '/cancel') {
+    if (isClosed(req.status)) return json({ error: 'This request is already finished.' }, 409);
+    // The bot gets the turn only when it may have something to clean up: a branch or pull
+    // request, or work under way that hasn't been linked yet. Otherwise it's done here.
+    const botHasWork = req.branch !== null || req.prNumber !== null || (req.botTurn && req.status !== 'queued');
+    if (!(await store.closeRequest(env.DB, req.id, user.id, botHasWork))) return json({ error: 'This request is already finished.' }, 409);
+    if (botHasWork) wake('cancel', req.id);
+    return json(await detailAfter(env, req.id, mine));
+  }
+
+  // Replying and shipping are the asker's alone, even for admins.
   if (!mine) return json({ error: 'Only the person who asked can do that.' }, 403);
 
   if (rest === '/messages') {
@@ -113,14 +126,6 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
     if (req.status !== 'review' || req.prNumber === null) return json({ error: 'There’s nothing ready to ship yet.' }, 409);
     await store.setStatus(env.DB, req.id, 'shipping', { botTurn: true, approved: true });
     wake('ship', req.id);
-    return json(await detailAfter(env, req.id, mine));
-  }
-
-  if (rest === '/cancel') {
-    if (isClosed(req.status)) return json({ error: 'This request is already finished.' }, 409);
-    // The bot's turn: it closes its pull request, if there is one.
-    await store.setStatus(env.DB, req.id, 'cancelled', { botTurn: true });
-    wake('cancel', req.id);
     return json(await detailAfter(env, req.id, mine));
   }
 

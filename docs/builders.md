@@ -26,7 +26,7 @@ The MCP server is `https://build.webecke.dev/mcp`, with a bearer token.
 | `post_screenshot` | A PNG, JPEG or WebP of your work (up to 1 MB), with a caption |
 
 You may also get a webhook when something happens (a new request, a reply, Ship it, a
-cancel). It carries only the request's id and link, never what the builder wrote: call
+close). It carries only the request's id and link, never what the builder wrote: call
 `get_request` for that. If no webhook comes, call `list_pending` now and then.
 
 ## What builders may ask for
@@ -113,7 +113,19 @@ you set `working`, `question` or `review`, and when you link a different pull re
 then they say Ship it again. Fixing a failing check on the same pull request keeps it,
 as long as you don't change the status. Check `approved` each time.
 
-## Cancelled
+## Closed without shipping
 
-The builder can cancel at any time. Close the pull request, delete the branch, and stop.
-You can't change a cancelled request.
+The builder who asked can close a request at any time, and so can a webecke admin; the
+page calls it closed, and its status is `cancelled`. `get_request` says who closed it
+(`closed_by`: `builder` or `admin`). When one comes to you:
+
+- Close the pull request **without merging**, delete the branch, and stop.
+- Then `post_message` once, without a status, to say so ("Closed the pull request
+  without merging it."). That hands the turn back; you can't change a closed request
+  otherwise.
+- If it was closed while it was shipping and you had **already merged**, the change is
+  going out anyway: finish watching the deploy, then `post_message` with status `live`.
+  That's the one change a closed request takes, and only if the builder had said Ship
+  it. Never merge after you've seen it closed.
+
+A request that never got a branch or pull request isn't handed to you when it's closed.

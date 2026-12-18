@@ -152,9 +152,9 @@ describe('builders', () => {
     expect(seen.mine).toBe(false);
   });
 
-  it('lets only the asker reply, ship or cancel, even an admin', async () => {
+  it('lets only the asker reply or ship, even an admin', async () => {
     const id = await newRequest(SAM);
-    for (const path of ['messages', 'ship', 'cancel']) {
+    for (const path of ['messages', 'ship']) {
       expect((await send(local(`/api/requests/${id}/${path}`, post({ body: 'hi' })), ADMIN)).status, path).toBe(403);
       expect((await send(local(`/api/requests/${id}/${path}`, post({ body: 'hi' })), ALEX)).status, path).toBe(404);
     }
@@ -184,12 +184,81 @@ describe('builders', () => {
     expect(after.request.botTurn).toBe(true);
   });
 
-  it('cancels, hands the bot the turn to close its pull request, and then takes no more replies', async () => {
-    const id = await newRequest();
-    const res = await send(local(`/api/requests/${id}/cancel`, post({})), SAM);
-    expect((await asJson<RequestDetail>(res)).request).toMatchObject({ status: 'cancelled', botTurn: true });
-    expect((await send(local(`/api/requests/${id}/messages`, post({ body: 'wait' })), SAM)).status).toBe(409);
-    expect((await send(local(`/api/requests/${id}/cancel`, post({})), SAM)).status).toBe(409);
+  describe('closing without shipping', () => {
+    async function inReview(person: Person = SAM) {
+      const id = await newRequest(person);
+      await tool('link_pr', { id, branch: 'build/mafia-timer', pr_number: 140 });
+      await tool('set_status', { id, status: 'review' });
+      webhook.mockClear();
+      return id;
+    }
+
+    it('hands the bot its pull request to close, records who closed it, and then takes no more', async () => {
+      const id = await inReview();
+      const res = await send(local(`/api/requests/${id}/close`, post({})), SAM);
+      expect(res.status).toBe(200);
+      expect((await asJson<RequestDetail>(res)).request).toMatchObject({ status: 'cancelled', botTurn: true, closedBy: `dev:${SAM.email}` });
+      expect(JSON.parse(webhook.mock.calls[0]![1].body as string)).toMatchObject({ event: 'cancel', request_id: id });
+      expect((await tool('get_request', { id })).structuredContent).toMatchObject({ status: 'cancelled', closed_by: 'builder', pr_number: 140 });
+      expect((await send(local(`/api/requests/${id}/messages`, post({ body: 'wait' })), SAM)).status).toBe(409);
+      expect((await send(local(`/api/requests/${id}/ship`, post({})), SAM)).status).toBe(409);
+      expect((await send(local(`/api/requests/${id}/close`, post({})), SAM)).status).toBe(409);
+    });
+
+    it('leaves the bot out when it has nothing to clean up', async () => {
+      const id = await newRequest();
+      webhook.mockClear();
+      const res = await send(local(`/api/requests/${id}/close`, post({})), SAM);
+      expect((await asJson<RequestDetail>(res)).request).toMatchObject({ status: 'cancelled', botTurn: false });
+      expect(webhook).not.toHaveBeenCalled();
+      const pending = (await tool('list_pending', {})).structuredContent as { requests: { id: string }[] };
+      expect(pending.requests.map((r) => r.id)).not.toContain(id);
+    });
+
+    it('still tells the bot when it was mid-work with nothing linked yet', async () => {
+      const id = await newRequest();
+      await tool('post_progress', { id, text: 'Reading the Games app' });
+      webhook.mockClear();
+      const res = await send(local(`/api/requests/${id}/close`, post({})), SAM);
+      expect((await asJson<RequestDetail>(res)).request).toMatchObject({ status: 'cancelled', botTurn: true });
+      expect(webhook).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets an admin close anyone’s, and says so to the bot, but nobody else', async () => {
+      const id = await inReview(SAM);
+      expect((await send(local(`/api/requests/${id}/close`, post({})), ALEX)).status).toBe(404);
+      const res = await send(local(`/api/requests/${id}/close`, post({})), ADMIN);
+      expect(res.status).toBe(200);
+      expect((await asJson<RequestDetail>(res)).mine).toBe(false);
+      expect((await detail(id)).request).toMatchObject({ status: 'cancelled', closedBy: `dev:${ADMIN.email}` });
+      expect((await tool('get_request', { id })).structuredContent).toMatchObject({ closed_by: 'admin' });
+    });
+
+    it('won’t close what is already finished', async () => {
+      const live = await inReview();
+      await send(local(`/api/requests/${live}/ship`, post({})), SAM);
+      await tool('set_status', { id: live, status: 'live' });
+      const declined = await newRequest();
+      await tool('post_message', { id: declined, text: 'That app isn’t open to builders.', status: 'declined' });
+      for (const id of [live, declined]) {
+        expect((await send(local(`/api/requests/${id}/close`, post({})), SAM)).status).toBe(409);
+        expect((await send(local(`/api/requests/${id}/close`, post({})), ADMIN)).status).toBe(409);
+      }
+      expect((await detail(live)).request).toMatchObject({ status: 'live', closedBy: null });
+    });
+
+    it('still answers to its old name, cancel', async () => {
+      const id = await inReview();
+      const res = await send(local(`/api/requests/${id}/cancel`, post({})), SAM);
+      expect((await asJson<RequestDetail>(res)).request).toMatchObject({ status: 'cancelled', closedBy: `dev:${SAM.email}` });
+    });
+
+    it('keeps names and emails out of the list', async () => {
+      const id = await inReview();
+      await send(local(`/api/requests/${id}/close`, post({})), SAM);
+      const { requests } = await asJson<{ requests: RequestSummary[] }>(await send(local('/api/requests'), SAM));
+      expect(requests[0]).not.toHaveProperty('closedBy');
+    });
   });
 
   it('still saves the request when the webhook is down or not set up', async () => {
@@ -397,13 +466,29 @@ describe("the bot's door (/mcp)", () => {
     });
   });
 
-  it('stops at a cancel, but may say a last word', async () => {
+  it('stops at a close, but may say a last word', async () => {
     const id = await newRequest();
-    await send(local(`/api/requests/${id}/cancel`, post({})), SAM);
-    expect((await tool('set_status', { id, status: 'working' })).isError).toBe(true);
+    await tool('link_pr', { id, branch: 'build/mafia-timer', pr_number: 140 });
+    await send(local(`/api/requests/${id}/close`, post({})), SAM);
+    expect((await detail(id)).request.botTurn).toBe(true);
+    for (const status of ['working', 'review', 'live']) expect((await tool('set_status', { id, status })).isError, status).toBe(true);
     expect((await tool('link_pr', { id, branch: 'b' })).isError).toBe(true);
-    expect((await tool('post_message', { id, text: 'Closed the pull request.' })).isError).toBeFalsy();
+    expect((await tool('post_progress', { id, text: 'Still going' })).isError).toBe(true);
+    expect((await tool('post_message', { id, text: 'Closed the pull request without merging it.' })).isError).toBeFalsy();
     expect((await detail(id)).request).toMatchObject({ status: 'cancelled', botTurn: false });
+  });
+
+  it('may mark a request closed while shipping as live, if it had already merged', async () => {
+    const id = await newRequest();
+    await tool('link_pr', { id, branch: 'build/mafia-timer', pr_number: 140 });
+    await tool('set_status', { id, status: 'review' });
+    await send(local(`/api/requests/${id}/ship`, post({})), SAM);
+    await send(local(`/api/requests/${id}/close`, post({})), SAM);
+    expect((await tool('get_request', { id })).structuredContent).toMatchObject({ status: 'cancelled', approved: true });
+    expect((await tool('set_status', { id, status: 'working' })).isError).toBe(true);
+    expect((await tool('post_message', { id, text: 'It had already merged, so it’s live.', status: 'live' })).isError).toBeFalsy();
+    expect((await detail(id)).request).toMatchObject({ status: 'live', botTurn: false });
+    expect((await tool('set_status', { id, status: 'working' })).isError).toBe(true);
   });
 
   it('checks branch names and pull request numbers', async () => {
