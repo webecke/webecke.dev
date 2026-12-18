@@ -12,7 +12,6 @@ import {
   MAX_TITLE,
   NEW_APP,
   SLUG_RE,
-  WEEKLY_REQUESTS,
   type BuildRequest,
   type RequestDetail,
 } from '../shared/build';
@@ -57,12 +56,6 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
     if (!title || title.length > MAX_TITLE) return json({ error: `Give it a name, up to ${MAX_TITLE} characters.` }, 400);
     if (target !== NEW_APP && !SLUG_RE.test(target)) return json({ error: 'Pick an app, or a new one.' }, 400);
     if (!first || first.length > MAX_MESSAGE) return json({ error: `Describe what you want, up to ${MAX_MESSAGE} characters.` }, 400);
-    if (!isAdmin(user)) {
-      const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-      if ((await store.countRecentRequests(env.DB, user.id, since)) >= WEEKLY_REQUESTS) {
-        return json({ error: `That’s ${WEEKLY_REQUESTS} requests this week, the most there can be. Try again in a few days.` }, 429);
-      }
-    }
     const id = crypto.randomUUID();
     await store.createRequest(env.DB, { id, userId: user.id, title, target, body: first });
     wake('created', id);

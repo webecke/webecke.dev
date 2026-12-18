@@ -825,7 +825,8 @@ GitHub as a GitHub App and in the app through its MCP server.
   shipping, live, declined, cancelled). While the bot works it posts short progress
   notes ("Running the tests"), which don't hand the turn back, and the request page shows
   a tracker of where the request is on its way to live. Builders see their own; webecke admins can see
-  everyone's but act only on their own. Five new requests a week each (admins: no cap).
+  everyone's but act only on their own. Builders can make as many requests as they
+  like; the only limit is the bot's own usage.
 - **Ship it.** Only the builder can approve, and only a request in review with a pull
   request. A later message from them, the bot going back to work, or a different pull
   request takes the approval back. The bot can't mark a request live without one.
