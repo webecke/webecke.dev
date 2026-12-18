@@ -688,13 +688,13 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       art: 'beacon-1',
     },
     {
-      title: 'Flare when it’s charged',
-      text: 'Once the Flare bar fills, tap the sea (or the Flare button, or press Space) to blast every shade close to the rock.',
+      title: 'Abilities when they’re charged',
+      text: 'When an ability’s button fills, press it (or keys 1 to 3) to use it. Tapping the sea, or Space, uses the first one, Flare to start with.',
       art: 'beacon-2',
     },
     {
       title: 'Spend sparks between runs',
-      text: 'Each shade drops sparks. When the light goes out, spend them in the workshop on upgrades that last, then light it again.',
+      text: 'Each shade drops sparks. Between runs, buy lenses, abilities and charms in the Armory, pick a loadout for the level, and buy upgrades that last in the Workshop.',
       art: 'beacon-3',
     },
   ],

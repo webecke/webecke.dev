@@ -33,7 +33,9 @@
  *         /pulse  Pulse: pick a song and a level;  /pulse/play/<song>/<level>  play it;
  *                 /pulse/timing  tap along to set your timing
  *         /starslice  Star Slice's levels;  /starslice/<n>  level n;  /starslice/leaderboard  its leaderboard
- *         /beacon  Beacon: your sparks and the workshop;  /beacon/play  a run
+ *         /beacon  Beacon: Campaign or Endless, your loadout;  /beacon/play  an Endless run;
+ *                  /beacon/campaign  its 20 levels;  /beacon/level/<n>  level n;
+ *                  /beacon/armory  gear and loadout;  /beacon/workshop  upgrades
  *         /gatecrash  Gatecrash's levels and upgrades;  /gatecrash/<n>  level n
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
@@ -117,7 +119,10 @@ const RoyaleLocal = lazy(() => import('./games/royale/RoyalePages').then((m) => 
 const RoyaleTv = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleTv })));
 const RoyalePad = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyalePad })));
 const BeaconHome = lazy(() => import('./games/beacon/BeaconPages').then((m) => ({ default: m.BeaconHome })));
-const BeaconPlay = lazy(() => import('./games/beacon/BeaconPages').then((m) => ({ default: m.BeaconPlay })));
+const BeaconArmory = lazy(() => import('./games/beacon/BeaconPages').then((m) => ({ default: m.BeaconArmory })));
+const BeaconWorkshop = lazy(() => import('./games/beacon/BeaconPages').then((m) => ({ default: m.BeaconWorkshop })));
+const BeaconCampaign = lazy(() => import('./games/beacon/BeaconPages').then((m) => ({ default: m.BeaconCampaign })));
+const BeaconPlay = lazy(() => import('./games/beacon/BeaconPlay').then((m) => ({ default: m.BeaconPlay })));
 const GatecrashHome = lazy(() => import('./games/gatecrash/GatecrashPages').then((m) => ({ default: m.GatecrashHome })));
 const GatecrashPlay = lazy(() => import('./games/gatecrash/GatecrashPages').then((m) => ({ default: m.GatecrashPlay })));
 const BuzzyBeePlay = lazy(() => import('./games/buzzybee/BuzzyBeePlay').then((m) => ({ default: m.BuzzyBeePlay })));
@@ -143,7 +148,7 @@ export function App() {
       {!tv && (
         <Header
           appName="Webecke Games"
-          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || path === '/beacon' || path === '/gatecrash'}
+          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || /^\/beacon(\/(armory|workshop|campaign))?$/.test(path) || path === '/gatecrash'}
         />
       )}
       <Page path={path} />
@@ -464,7 +469,32 @@ function Page({ path: asked }: { path: string }) {
   if (path === '/beacon/play')
     return (
       <Loading>
-        <BeaconPlay />
+        <BeaconPlay key={path} />
+      </Loading>
+    );
+  if (path === '/beacon/armory')
+    return (
+      <Loading>
+        <BeaconArmory />
+      </Loading>
+    );
+  if (path === '/beacon/workshop')
+    return (
+      <Loading>
+        <BeaconWorkshop />
+      </Loading>
+    );
+  if (path === '/beacon/campaign')
+    return (
+      <Loading>
+        <BeaconCampaign />
+      </Loading>
+    );
+  const beaconLevel = path.match(/^\/beacon\/level\/(\d{1,2})$/);
+  if (beaconLevel)
+    return (
+      <Loading>
+        <BeaconPlay key={path} level={Number(beaconLevel[1])} />
       </Loading>
     );
   if (path === '/gatecrash')

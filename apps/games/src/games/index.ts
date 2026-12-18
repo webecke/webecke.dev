@@ -298,7 +298,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   beacon: {
     slug: 'beacon',
     name: 'Beacon',
-    tagline: 'A lighthouse in a storm shoots down the shades that come for it. When its light goes out, spend your sparks on upgrades and light it again.',
+    tagline: 'A lighthouse in a storm shoots down the shades that come for it. Pick lenses, abilities and charms for each fight, play a 20-level campaign or go Endless, and spend your sparks between runs.',
     Icon: BeaconIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'beacon', color: '#0c1d2e' },
