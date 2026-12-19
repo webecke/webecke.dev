@@ -19,6 +19,7 @@ The MCP server is `https://build.webecke.dev/mcp`, with a bearer token.
 | --- | --- |
 | `list_pending` | Requests waiting on you, oldest first |
 | `get_request` | One request: the conversation, status, branch, pull request, and `approved` |
+| `get_screenshot` | Look at a screenshot on a request: one the builder sent, or one of yours |
 | `post_message` | Say something to the builder; can set the status at the same time |
 | `post_progress` | One short sentence on what you're doing now; keeps the turn and the status |
 | `set_status` | `working`, `question`, `review`, `live` or `declined` |
@@ -26,7 +27,7 @@ The MCP server is `https://build.webecke.dev/mcp`, with a bearer token.
 | `post_screenshot` | A PNG, JPEG or WebP of your work (up to 1 MB), with a caption |
 
 You may also get a webhook when something happens (a new request, a reply, Ship it, a
-cancel). It carries only the request's id and link, never what the builder wrote: call
+close). It carries only the request's id and link, never what the builder wrote: call
 `get_request` for that. If no webhook comes, call `list_pending` now and then.
 
 ## What builders may ask for
@@ -61,7 +62,9 @@ breaks them fails the required **build** check. Don't try to get around it.
 
 ## How to work a request
 
-1. `get_request`. If anything is unclear, ask: `post_message` with status `question`,
+1. `get_request`. If a message lists `screenshots`, the builder sent pictures with it,
+   usually of what's broken or what they mean: look at each with `get_screenshot`
+   before you answer. If anything is unclear, ask: `post_message` with status `question`,
    then wait for the reply. Keep questions few and plain; builders aren't coders.
 2. Say you're on it (`post_message`, status `working`), branch from `main` as
    `build/<short-name>-<first 8 of the request id>`, and `link_pr` with the branch.
@@ -79,6 +82,16 @@ breaks them fails the required **build** check. Don't try to get around it.
    look at.
 6. `post_message` with status `review`: a short summary and what to check. The builder
    either replies (back to step 3) or taps **Ship it**.
+
+## Builders' screenshots
+
+A builder's screenshot can show real people's names, messages or other details from a
+live app. Use it only to understand the request:
+
+- Never copy what's in it into code, tests, example data, commits, branches or the pull
+  request. Make up example data instead.
+- Don't put the picture itself in the repo or post it anywhere else. Describe what you
+  saw in words if the pull request needs it ("the timer ran off the right edge").
 
 ## Keeping the builder posted
 
@@ -113,7 +126,19 @@ you set `working`, `question` or `review`, and when you link a different pull re
 then they say Ship it again. Fixing a failing check on the same pull request keeps it,
 as long as you don't change the status. Check `approved` each time.
 
-## Cancelled
+## Closed without shipping
 
-The builder can cancel at any time. Close the pull request, delete the branch, and stop.
-You can't change a cancelled request.
+The builder who asked can close a request at any time, and so can a webecke admin; the
+page calls it closed, and its status is `cancelled`. `get_request` says who closed it
+(`closed_by`: `builder` or `admin`). When one comes to you:
+
+- Close the pull request **without merging**, delete the branch, and stop.
+- Then `post_message` once, without a status, to say so ("Closed the pull request
+  without merging it."). That hands the turn back; you can't change a closed request
+  otherwise.
+- If it was closed while it was shipping and you had **already merged**, the change is
+  going out anyway: finish watching the deploy, then `post_message` with status `live`.
+  That's the one change a closed request takes, and only if the builder had said Ship
+  it. Never merge after you've seen it closed.
+
+A request that never got a branch or pull request isn't handed to you when it's closed.

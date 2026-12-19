@@ -33,6 +33,9 @@ import { ChaliceIcon } from './chalice/art';
 import { PulseIcon } from './pulse/art';
 import { StarsliceIcon } from './starslice/art';
 import { BuzzyBeeIcon } from './buzzybee/BuzzyBeeIcon';
+import { BeaconIcon } from './beacon/art';
+import { GatecrashIcon } from './gatecrash/art';
+import { LowstarIcon } from './lowstar/art';
 import type { Players } from './players';
 
 export interface Game {
@@ -292,6 +295,30 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: BuzzyBeeIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'honey', color: '#b8741a' },
+  },
+  beacon: {
+    slug: 'beacon',
+    name: 'Beacon',
+    tagline: 'A lighthouse in a storm shoots down the shades that come for it. Pick lenses, abilities and augments that fight beside it, play a 20-level campaign or go Endless, and spend your sparks between runs.',
+    Icon: BeaconIcon,
+    players: { min: 1, max: 1 },
+    theme: { name: 'beacon', color: '#0c1d2e' },
+  },
+  gatecrash: {
+    slug: 'gatecrash',
+    name: 'Gatecrash',
+    tagline: 'March a band of archers down the road, pick the gates that make it bigger, and crash through the Gatekeeper. Forty levels, with upgrades between runs.',
+    Icon: GatecrashIcon,
+    players: { min: 1, max: 1 },
+    theme: { name: 'banner', color: '#2563c9' },
+  },
+  lowstar: {
+    slug: 'lowstar',
+    name: 'Lowstar',
+    tagline: 'Summon a squad of star-blessed heroes and climb a 100-floor tower in turn-based fights. Even the 1-star heroes nobody wants can become legends.',
+    Icon: LowstarIcon,
+    players: { min: 1, max: 1 },
+    theme: { name: 'starwell', color: '#a3245f' },
   },
 };
 

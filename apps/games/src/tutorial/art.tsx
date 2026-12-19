@@ -11,6 +11,8 @@ import { CORNERS } from '../../shared/ember/hex';
 import { PieceShape } from '../games/chalice/art';
 import { AXES, GARNET, GOLD, type Kind, type Side } from '../../shared/chalice/rules';
 import type { ArtName } from './steps';
+import { ElementMark, MonsterArt, Portrait } from '../games/lowstar/art';
+import { HERO_BY_ID } from '../../shared/lowstar/data';
 
 const BEE_SKY = '#a9dcff';
 
@@ -76,6 +78,31 @@ function BeeTrunk({ x, top, bottom, look }: { x: number; top: number; bottom: nu
       <rect x={x - 4} y={bottom} width={w + 8} height="9" rx="4" fill="#62b64c" />
       {bloom(x + 4, bottom + 5, petals[1]!)}
       {bloom(x + w - 4, bottom + 5, petals[0]!)}
+    </g>
+  );
+}
+
+
+const BEACON_SEA = '#0e2234';
+
+function BeaconRock({ x, y, lit = true }: { x: number; y: number; lit?: boolean }) {
+  return (
+    <g>
+      {lit && <circle cx={x} cy={y} r="22" fill="#ffd166" opacity="0.25" />}
+      <circle cx={x} cy={y} r="15" fill="#3a3440" />
+      <circle cx={x} cy={y} r="10" fill="#f2ece2" />
+      <circle cx={x} cy={y} r="8" fill="none" stroke="#c4393a" strokeWidth="2.5" />
+      <circle cx={x} cy={y} r="4.5" fill={lit ? '#ffe3a0' : '#4a4450'} />
+    </g>
+  );
+}
+
+function BeaconShade({ x, y, c = '#9b7bff', r = 7 }: { x: number; y: number; c?: string; r?: number }) {
+  return (
+    <g>
+      <circle cx={x} cy={y} r={r} fill={c} />
+      <circle cx={x - r * 0.3} cy={y - r * 0.15} r={r * 0.2} fill="#fff8e6" />
+      <circle cx={x + r * 0.3} cy={y - r * 0.15} r={r * 0.2} fill="#fff8e6" />
     </g>
   );
 }
@@ -1255,6 +1282,95 @@ const EMBER_PATCH: [number, number, keyof typeof LAND][] = [
   [3, 2, 'deep'],
 ];
 const emberAt = (col: number, row: number, s = 26) => ({ x: 46 + s * Math.sqrt(3) * (col + 0.5 * (row & 1)), y: 32 + s * 1.5 * row });
+
+// ——— Gatecrash ———
+
+const GC_SKY = '#9fd0ff';
+
+/** A road running away to a high horizon, on green grass. */
+function GcRoad({ children }: { children?: ReactNode }) {
+  return (
+    <Scene bg={GC_SKY}>
+      <rect x="0" y="34" width={W} height={H - 34} fill="#7cc66a" />
+      <path d="M96 34h48l70 116H26Z" fill="#c9b48a" />
+      <path d="M120 40v10M120 62v14M120 92v20M120 128v20" stroke="#efe3c4" strokeWidth="3" strokeLinecap="round" />
+      {children}
+    </Scene>
+  );
+}
+
+/** A gate panel with its sum: blue grows the band, red shrinks it. */
+function GcGate({ x, y, w = 44, h = 26, good, text, target }: { x: number; y: number; w?: number; h?: number; good: boolean; text: string; target?: boolean }) {
+  return (
+    <g>
+      <rect x={x - w / 2} y={y - h / 2} width={w} height={h} rx="4" fill={good ? '#3b82f6' : '#ef4444'} opacity="0.85" stroke="#ffffff" strokeWidth="2" />
+      <Label x={x} y={y + 5} size={14}>
+        {text}
+      </Label>
+      {target && <circle cx={x + w / 2 - 6} cy={y - h / 2 + 6} r="4" fill="#ffffff" stroke="#ef4444" strokeWidth="2" />}
+    </g>
+  );
+}
+
+/** A little crowd of archers seen from behind, with their count. */
+function GcBand({ x, y, n }: { x: number; y: number; n: number }) {
+  const spots = [[0, 0], [-9, 3], [9, 3], [-4, 9], [5, 9], [-13, 10], [13, 10]].slice(0, Math.min(7, Math.max(1, n)));
+  return (
+    <g>
+      {spots.map(([dx, dy], i) => (
+        <g key={i}>
+          <circle cx={x + dx} cy={y + dy + 6} r="5" fill="#2563c9" />
+          <circle cx={x + dx} cy={y + dy - 1} r="3.5" fill="#f3d2a2" />
+        </g>
+      ))}
+      <rect x={x - 12} y={y + 20} width="24" height="15" rx="7" fill="#ffffff" />
+      <Label x={x} y={y + 31} c="#1d2a3a" size={11}>
+        {n}
+      </Label>
+    </g>
+  );
+}
+
+function GcBandit({ x, y }: { x: number; y: number }) {
+  return (
+    <g>
+      <circle cx={x} cy={y + 5} r="5.5" fill="#b91c1c" />
+      <circle cx={x} cy={y - 2} r="4" fill="#d6a070" />
+      <path d={`M${x - 4} ${y - 4}l-3-4M${x + 4} ${y - 4}l3-4`} stroke="#3f2a1a" strokeWidth="2" strokeLinecap="round" />
+    </g>
+  );
+}
+
+
+/* ---------- Lowstar ---------- */
+
+const LS_SKY = '#2a1846';
+
+/** A Lowstar hero's face at (x, y), `s` wide. */
+function LsHero({ id, x, y, s = 36 }: { id: string; x: number; y: number; s?: number }) {
+  return (
+    <svg x={x - s / 2} y={y - s / 2} width={s} height={s} viewBox="0 0 100 100">
+      <Portrait hero={HERO_BY_ID[id]} />
+    </svg>
+  );
+}
+
+function LsFoe({ x, y, s = 44, color = '#7cc35a', shape = 'blob' as const, boss = false }: { x: number; y: number; s?: number; color?: string; shape?: 'blob' | 'imp' | 'mushroom'; boss?: boolean }) {
+  return (
+    <svg x={x - s / 2} y={y - s / 2} width={s} height={s} viewBox="0 0 100 100" overflow="visible">
+      <MonsterArt shape={shape} color={color} boss={boss} />
+    </svg>
+  );
+}
+
+function LsBar({ x, y, w, fill, of = 1, c }: { x: number; y: number; w: number; fill: number; of?: number; c: string }) {
+  return (
+    <g>
+      <rect x={x} y={y} width={w} height={6} rx={3} fill="#000000" opacity="0.4" />
+      <rect x={x} y={y} width={(w * fill) / of} height={6} rx={3} fill={c} />
+    </g>
+  );
+}
 
 export const ART: Record<ArtName, () => ReactNode> = {
   'waddle-1': () => {
@@ -2737,6 +2853,134 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <Arrow x1={92} y1={78} x2={140} y2={74} c="#7a4a12" w={2.5} dash="4 4" />
     </Scene>
   ),
+  'lowstar-1': () => (
+    <Scene bg={LS_SKY}>
+      <Label x={120} y={22} c="#ffd166" size={11}>
+        who moves next
+      </Label>
+      <circle cx={60} cy={50} r={20} fill="none" stroke="#ffd166" strokeWidth="3" />
+      <LsHero id="hettie" x={60} y={50} s={36} />
+      <LsFoe x={104} y={50} s={30} color="#f07a3c" shape="imp" />
+      <LsHero id="pip" x={144} y={50} s={28} />
+      <LsHero id="hettie" x={182} y={50} s={28} />
+      <Arrow x1={40} y1={96} x2={200} y2={96} c="#ffffff" w={2} dash="5 4" />
+      <Label x={60} y={124} c="#ffffff" size={11}>
+        fast
+      </Label>
+      <Label x={182} y={124} c="#ffffff" size={11}>
+        moves again
+      </Label>
+    </Scene>
+  ),
+  'lowstar-2': () => (
+    <Scene bg={LS_SKY}>
+      <LsFoe x={120} y={44} s={50} />
+      <circle cx={120} cy={44} r={30} fill="none" stroke="#ffd166" strokeWidth="2.5" />
+      <Tap x={120} y={44} c="#ffd166" />
+      <rect x={30} y={96} width={84} height={34} rx={8} fill="#a3245f" />
+      <Label x={72} y={112} size={12}>
+        Strike
+      </Label>
+      <Label x={72} y={125} size={9}>
+        +1 point
+      </Label>
+      <rect x={126} y={96} width={84} height={34} rx={8} fill="#f4e3ea" />
+      <Label x={168} y={112} c="#3a2440" size={12}>
+        Skill
+      </Label>
+      <Label x={168} y={125} c="#3a2440" size={9}>
+        −1 point
+      </Label>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <rect key={`p${i}`} x={22 + i * 14} y={74} width={9} height={9} rx={2} transform={`rotate(45 ${26.5 + i * 14} 78.5)`} fill={i < 3 ? '#ffd166' : 'none'} stroke="#ffd166" strokeWidth="1.5" />
+      ))}
+    </Scene>
+  ),
+  'lowstar-3': () => (
+    <Scene bg={LS_SKY}>
+      <LsFoe x={80} y={54} s={60} color="#d65a6a" shape="mushroom" boss />
+      <LsBar x={50} y={98} w={60} fill={0.8} c="#ff5d6c" />
+      <LsBar x={50} y={108} w={60} fill={0.15} c="#ffffff" />
+      <svg x={64} y={118} width={14} height={14} viewBox="0 0 24 24">
+        <ElementMark element="ember" />
+      </svg>
+      <svg x={82} y={118} width={14} height={14} viewBox="0 0 24 24">
+        <ElementMark element="gale" />
+      </svg>
+      <LsHero id="pip" x={180} y={64} s={44} />
+      <Arrow x1={156} y1={68} x2={118} y2={62} c="#f2683c" w={3} />
+      <Label x={180} y={112} c="#ffd166" size={14}>
+        Break!
+      </Label>
+    </Scene>
+  ),
+  'lowstar-4': () => (
+    <Scene bg={LS_SKY}>
+      <LsHero id="nell" x={60} y={62} s={52} />
+      <Label x={60} y={112} c="#ffd166" size={13}>
+        ★
+      </Label>
+      <Arrow x1={96} y1={62} x2={144} y2={62} c="#ffffff" w={3} />
+      <circle cx={180} cy={62} r={32} fill="#ffd166" opacity="0.25" />
+      <LsHero id="nell" x={180} y={62} s={52} />
+      <Label x={180} y={112} c="#ffd166" size={13}>
+        ★★★★★
+      </Label>
+      <Label x={120} y={138} c="#ffffff" size={10}>
+        gold, shards and copies
+      </Label>
+    </Scene>
+  ),
+  'gatecrash-1': () => (
+    <GcRoad>
+      <GcBand x={120} y={92} n={3} />
+      <Arrow x1={112} y1={138} x2={70} y2={138} c="#1d2a3a" w={2.5} />
+      <Arrow x1={128} y1={138} x2={170} y2={138} c="#1d2a3a" w={2.5} />
+      <Tap x={120} y={138} c="#1d2a3a" />
+    </GcRoad>
+  ),
+  'gatecrash-2': () => (
+    <GcRoad>
+      <GcGate x={92} y={54} good text="+9" />
+      <GcGate x={148} y={54} good text="×2" />
+      <GcBand x={92} y={96} n={14} />
+      <Arrow x1={98} y1={90} x2={94} y2={72} c="#1d2a3a" w={2.5} dash="4 3" />
+      <Label x={196} y={112} c="#1d2a3a" size={11}>
+        14 + 9 = 23
+      </Label>
+      <Label x={196} y={128} c="#1d2a3a" size={11}>
+        14 × 2 = 28
+      </Label>
+    </GcRoad>
+  ),
+  'gatecrash-3': () => (
+    <GcRoad>
+      <GcGate x={92} y={54} good={false} text="−4" target />
+      <GcGate x={148} y={54} good text="+3" />
+      {[[100, 82], [112, 70], [96, 98]].map(([x, y], i) => (
+        <path key={i} d={`M${x} ${y + 8}v-9`} stroke="#5b4636" strokeWidth="2" strokeLinecap="round" />
+      ))}
+      <GcBand x={104} y={104} n={6} />
+      <Label x={40} y={58} c="#1d2a3a" size={11}>
+        shoot it!
+      </Label>
+      <Arrow x1={62} y1={56} x2={68} y2={56} c="#1d2a3a" w={2} />
+    </GcRoad>
+  ),
+  'gatecrash-4': () => (
+    <GcRoad>
+      <rect x="88" y="14" width="64" height="40" rx="6" fill="#7b8794" />
+      <rect x="106" y="26" width="28" height="28" rx="12" fill="#3b4652" />
+      <circle cx="120" cy="36" r="8" fill="#9aa5b1" />
+      <rect x="104" y="4" width="32" height="16" rx="8" fill="#ffffff" />
+      <Label x={120} y={16} c="#1d2a3a" size={11}>
+        20
+      </Label>
+      <GcBandit x={86} y={76} />
+      <GcBandit x={98} y={80} />
+      <GcBand x={124} y={100} n={31} />
+    </GcRoad>
+  ),
   'buzzybee-3': () => (
     <Scene bg={BEE_SKY}>
       <BeeMeadow />
@@ -2751,6 +2995,53 @@ export const ART: Record<ArtName, () => ReactNode> = {
       {[[176, 84], [186, 96], [166, 98]].map(([x, y], i) => (
         <ellipse key={i} cx={x} cy={y} rx="4" ry="2.2" fill={['#ff8fb1', '#c9a7ff', '#ffd166'][i]} transform={`rotate(${i * 50} ${x} ${y})`} />
       ))}
+    </Scene>
+  ),
+  'beacon-1': () => (
+    <Scene bg={BEACON_SEA}>
+      <circle cx="120" cy="75" r="52" fill="none" stroke="#ffd166" strokeOpacity="0.45" strokeWidth="1.5" strokeDasharray="3 6" />
+      <BeaconRock x={120} y={75} />
+      <line x1="132" y1="68" x2="158" y2="52" stroke="#ffd166" strokeWidth="3" strokeLinecap="round" />
+      <BeaconShade x={166} y={47} />
+      <BeaconShade x={38} y={110} c="#ff6fb5" r={5} />
+      <BeaconShade x={210} y={120} c="#e0533d" r={9} />
+      <BeaconShade x={60} y={28} />
+    </Scene>
+  ),
+  'beacon-2': () => (
+    <Scene bg={BEACON_SEA}>
+      <circle cx="120" cy="75" r="46" fill="none" stroke="#fff4c2" strokeWidth="6" opacity="0.7" />
+      <circle cx="120" cy="75" r="34" fill="#fff4c2" opacity="0.12" />
+      <BeaconRock x={120} y={75} />
+      <BeaconShade x={160} y={92} />
+      <BeaconShade x={86} y={52} c="#ff6fb5" r={5} />
+      <BeaconShade x={92} y={104} />
+      <Tap x={200} y={40} />
+      <Label x={200} y={70} c="#ffd166" size={13}>
+        Flare!
+      </Label>
+    </Scene>
+  ),
+  'beacon-3': () => (
+    <Scene bg={BEACON_SEA}>
+      <BeaconRock x={46} y={75} lit={false} />
+      <rect x="92" y="34" width="128" height="26" rx="8" fill="#1f3a52" />
+      <Label x={104} y={52} anchor="start" size={11}>
+        Power 3 → 4
+      </Label>
+      <Label x={210} y={52} anchor="end" c="#ffd166" size={11}>
+        ✦ 12
+      </Label>
+      <rect x="92" y="68" width="128" height="26" rx="8" fill="#1f3a52" />
+      <Label x={104} y={86} anchor="start" size={11}>
+        Stone 2 → 3
+      </Label>
+      <Label x={210} y={86} anchor="end" c="#ffd166" size={11}>
+        ✦ 9
+      </Label>
+      <Label x={156} y={120} c="#ffd166" size={14}>
+        Light it again
+      </Label>
     </Scene>
   ),
 };

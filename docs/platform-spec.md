@@ -821,12 +821,21 @@ GitHub as a GitHub App and in the app through its MCP server.
 
 - **The app.** Each request is a conversation in the app's D1: the builder's messages,
   the bot's replies and screenshots (PNG, JPEG or WebP, ≤ 1 MB each, stored as blobs),
+  and screenshots the builder sends with a message to show what's wrong (up to 4 a
+  message and 20 a request; the page redraws each as a JPEG under 1 MB, dropping the
+  file's metadata, and the Worker checks the bytes; the bot looks at them with
+  `get_screenshot` and keeps what's in them out of the repo),
   the bot's branch and pull request, and a status (queued, working, question, review,
   shipping, live, declined, cancelled). While the bot works it posts short progress
   notes ("Running the tests"), which don't hand the turn back, and the request page shows
   a tracker of where the request is on its way to live. Builders see their own; webecke admins can see
-  everyone's but act only on their own. Builders can make as many requests as they
-  like; the only limit is the bot's own usage.
+  everyone's but act only on their own, except that they can close anyone's. Builders
+  can make as many requests as they like; the only limit is the bot's own usage.
+- **Closing without shipping.** The builder who asked, or an admin, can close a request
+  that isn't finished (status `cancelled`, shown as CLOSED, with who closed it). The bot
+  closes its pull request unmerged and deletes the branch; a request with no branch or
+  pull request isn't handed to it. A closed request can't be reopened. If the bot had
+  already merged a shipping request before it was closed, it may still mark it live.
 - **Ship it.** Only the builder can approve, and only a request in review with a pull
   request. A later message from them, the bot going back to work, or a different pull
   request takes the approval back. The bot can't mark a request live without one.

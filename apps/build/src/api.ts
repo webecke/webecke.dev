@@ -8,7 +8,8 @@ import { login } from '@webecke/sdk/react';
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(path, {
     ...init,
-    headers: { 'content-type': 'application/json', ...init.headers },
+    // A form (screenshots attached) gets its own content type, with the boundary.
+    headers: init.body instanceof FormData ? init.headers : { 'content-type': 'application/json', ...init.headers },
   });
   if (res.status === 401) {
     login();

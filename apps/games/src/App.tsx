@@ -33,6 +33,13 @@
  *         /pulse  Pulse: pick a song and a level;  /pulse/play/<song>/<level>  play it;
  *                 /pulse/timing  tap along to set your timing
  *         /starslice  Star Slice's levels;  /starslice/<n>  level n;  /starslice/leaderboard  its leaderboard
+ *         /beacon  Beacon: Campaign or Endless, your loadout;  /beacon/play  an Endless run;
+ *                  /beacon/campaign  its 20 levels;  /beacon/level/<n>  level n;
+ *                  /beacon/armory  gear and loadout;  /beacon/workshop  upgrades
+ *         /gatecrash  Gatecrash's levels and upgrades;  /gatecrash/<n>  level n
+ *         /lowstar  Lowstar's tower and squad;  /lowstar/summon  summoning;
+ *                  /lowstar/heroes  every hero you have;  /lowstar/heroes/<id>  one hero;
+ *                  /lowstar/floor/<n>  a fight on floor n
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
  * birds were leaderboards. Only the bird games (Waddles and Birdle) have leader birds;
@@ -114,6 +121,18 @@ const RoyaleHome = lazy(() => import('./games/royale/RoyalePages').then((m) => (
 const RoyaleLocal = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleLocal })));
 const RoyaleTv = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleTv })));
 const RoyalePad = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyalePad })));
+const BeaconHome = lazy(() => import('./games/beacon/BeaconPages').then((m) => ({ default: m.BeaconHome })));
+const BeaconArmory = lazy(() => import('./games/beacon/BeaconPages').then((m) => ({ default: m.BeaconArmory })));
+const BeaconWorkshop = lazy(() => import('./games/beacon/BeaconPages').then((m) => ({ default: m.BeaconWorkshop })));
+const BeaconCampaign = lazy(() => import('./games/beacon/BeaconPages').then((m) => ({ default: m.BeaconCampaign })));
+const BeaconPlay = lazy(() => import('./games/beacon/BeaconPlay').then((m) => ({ default: m.BeaconPlay })));
+const GatecrashHome = lazy(() => import('./games/gatecrash/GatecrashPages').then((m) => ({ default: m.GatecrashHome })));
+const GatecrashPlay = lazy(() => import('./games/gatecrash/GatecrashPages').then((m) => ({ default: m.GatecrashPlay })));
+const LowstarHome = lazy(() => import('./games/lowstar/LowstarPages').then((m) => ({ default: m.LowstarHome })));
+const LowstarSummon = lazy(() => import('./games/lowstar/LowstarPages').then((m) => ({ default: m.LowstarSummon })));
+const LowstarHeroes = lazy(() => import('./games/lowstar/LowstarPages').then((m) => ({ default: m.LowstarHeroes })));
+const LowstarHero = lazy(() => import('./games/lowstar/LowstarPages').then((m) => ({ default: m.LowstarHero })));
+const LowstarFight = lazy(() => import('./games/lowstar/LowstarFight').then((m) => ({ default: m.LowstarFight })));
 const BuzzyBeePlay = lazy(() => import('./games/buzzybee/BuzzyBeePlay').then((m) => ({ default: m.BuzzyBeePlay })));
 const DashPlay = lazy(() => import('./games/dash/DashPlay').then((m) => ({ default: m.DashPlay })));
 const ParryPlay = lazy(() => import('./games/parry/ParryPlay').then((m) => ({ default: m.ParryPlay })));
@@ -137,7 +156,7 @@ export function App() {
       {!tv && (
         <Header
           appName="Webecke Games"
-          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice'}
+          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || /^\/beacon(\/(armory|workshop|campaign))?$/.test(path) || path === '/gatecrash' || /^\/lowstar(\/(summon|heroes|floor\/\d+))?$/.test(path)}
         />
       )}
       <Page path={path} />
@@ -447,6 +466,88 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <StarslicePlay key={path} level={Number(starslice[1])} />
+      </Loading>
+    );
+  if (path === '/beacon')
+    return (
+      <Loading>
+        <BeaconHome />
+      </Loading>
+    );
+  if (path === '/beacon/play')
+    return (
+      <Loading>
+        <BeaconPlay key={path} />
+      </Loading>
+    );
+  if (path === '/beacon/armory')
+    return (
+      <Loading>
+        <BeaconArmory />
+      </Loading>
+    );
+  if (path === '/beacon/workshop')
+    return (
+      <Loading>
+        <BeaconWorkshop />
+      </Loading>
+    );
+  if (path === '/beacon/campaign')
+    return (
+      <Loading>
+        <BeaconCampaign />
+      </Loading>
+    );
+  const beaconLevel = path.match(/^\/beacon\/level\/(\d{1,2})$/);
+  if (beaconLevel)
+    return (
+      <Loading>
+        <BeaconPlay key={path} level={Number(beaconLevel[1])} />
+      </Loading>
+    );
+  if (path === '/gatecrash')
+    return (
+      <Loading>
+        <GatecrashHome />
+      </Loading>
+    );
+  const gatecrash = path.match(/^\/gatecrash\/(\d{1,3})$/);
+  if (gatecrash)
+    return (
+      <Loading>
+        <GatecrashPlay key={path} level={Number(gatecrash[1])} />
+      </Loading>
+    );
+  if (path === '/lowstar')
+    return (
+      <Loading>
+        <LowstarHome />
+      </Loading>
+    );
+  if (path === '/lowstar/summon')
+    return (
+      <Loading>
+        <LowstarSummon />
+      </Loading>
+    );
+  if (path === '/lowstar/heroes')
+    return (
+      <Loading>
+        <LowstarHeroes />
+      </Loading>
+    );
+  const lowstarHero = path.match(/^\/lowstar\/heroes\/([a-z]{1,20})$/);
+  if (lowstarHero)
+    return (
+      <Loading>
+        <LowstarHero key={path} id={lowstarHero[1]} />
+      </Loading>
+    );
+  const lowstarFloor = path.match(/^\/lowstar\/floor\/(\d{1,3})$/);
+  if (lowstarFloor)
+    return (
+      <Loading>
+        <LowstarFight key={path} floor={Number(lowstarFloor[1])} />
       </Loading>
     );
   if (path === '/royale')

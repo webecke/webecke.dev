@@ -1,18 +1,21 @@
 /**
- * One request: the conversation with the bot as a terminal log, its screenshots in
- * line, the pull request, and the builder's buttons (reply, Ship it, Cancel).
+ * One request: the conversation with the bot as a terminal log, screenshots in line
+ * (the bot's on their own, the builder's under the message they came with), the pull request, and the builder's buttons (reply, Ship it, close). Admins can
+ * close anyone's request too, but only the person who asked can reply or ship.
  * Checks for news every 8 seconds while the page is on screen.
  */
-import { usePeople } from '@webecke/sdk/react';
+import { usePeople, useUser } from '@webecke/sdk/react';
 import { Alert, Button, Dialog, Label, Textarea } from '@webecke/ui';
 import { ExternalLink, LoaderCircle, Rocket, X } from 'lucide-react';
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { isClosed, MAX_MESSAGE, prUrl, type Message, type ProgressNote, type RequestDetail, type Screenshot } from '../../shared/build';
+import { Attachments, useAttachments } from '../components/Attachments';
 import { StatusTrack } from '../components/StatusTrack';
 import { api } from '../api';
 import { threadKey } from '../keys';
 import { Link } from '../router';
-import { ago, botActive, STATUS_LABEL, statusClass, targetLabel, turnLine, turnOf } from '../status';
+import { withScreenshots } from '../screenshots';
+import { ago, botActive, closedLine, STATUS_LABEL, statusClass, targetLabel, turnLine, turnOf } from '../status';
 import { useNow, usePolling } from '../usePolling';
 
 type Entry =
@@ -25,11 +28,14 @@ export function Thread({ id }: { id: string }) {
   const now = useNow();
   const latest = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState('');
-  const [busy, setBusy] = useState<'send' | 'ship' | 'cancel' | null>(null);
+  const [busy, setBusy] = useState<'send' | 'ship' | 'close' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const shots = useAttachments();
+  const { user } = useUser();
   const owner = data && !data.mine ? data.request.userId : null;
-  const { people } = usePeople(owner ? [owner] : []);
+  const closer = data?.request.closedBy && data.request.closedBy !== user?.id ? data.request.closedBy : null;
+  const { people } = usePeople([owner, closer].filter((p): p is string => p !== null));
 
   if (!data) {
     return error ? (
@@ -46,10 +52,19 @@ export function Thread({ id }: { id: string }) {
   const { request, messages, screenshots, mine } = data;
   const progress = data.progress ?? [];
   const closed = isClosed(request.status);
+  // The asker can close their own; an admin can close anyone's without shipping it.
+  const canClose = !closed && (mine || user?.role === 'admin');
+  const ownerName = people[request.userId]?.name.split(' ')[0];
+  const line =
+    request.status === 'cancelled'
+      ? closedLine(request, user?.id, request.closedBy ? people[request.closedBy]?.name.split(' ')[0] : undefined)
+      : turnLine(request, mine);
   const asker = mine ? 'you' : (people[request.userId]?.name.split(' ')[0].toLowerCase() ?? 'builder');
+  // A builder's screenshots show under their message; the bot's stand on their own.
+  const shotsOf = (messageId: string) => screenshots.filter((s) => s.messageId === messageId);
   const entries: Entry[] = [
     ...messages.map((m): Entry => ({ kind: 'message', at: m.createdAt, message: m })),
-    ...screenshots.map((s): Entry => ({ kind: 'shot', at: s.createdAt, shot: s })),
+    ...screenshots.filter((s) => !s.messageId).map((s): Entry => ({ kind: 'shot', at: s.createdAt, shot: s })),
     ...progress.map((p): Entry => ({ kind: 'progress', at: p.createdAt, note: p })),
   ].sort((a, b) => a.at.localeCompare(b.at));
   const active = botActive(request.status, request.botTurn);
@@ -57,7 +72,7 @@ export function Thread({ id }: { id: string }) {
   // The newest note shows by the cursor while the bot is busy, so it isn't in the log twice.
   const live = active && lastNote && entries.at(-1)?.kind === 'progress' ? lastNote : null;
 
-  async function act(kind: 'send' | 'ship' | 'cancel', run: () => Promise<void>) {
+  async function act(kind: 'send' | 'ship' | 'close', run: () => Promise<void>) {
     setActionError(null);
     setBusy(kind);
     try {
@@ -70,11 +85,21 @@ export function Thread({ id }: { id: string }) {
   }
 
   // The reply shows in the log straight away, and the turn goes to the bot, as the server
-  // will have it; if sending fails, the text goes back in the box.
+  // will have it; if sending fails, the text goes back in the box. With screenshots, the
+  // reply stays in the box, spinner on, until they're uploaded, and clears once they are.
   const send = (e?: FormEvent) => {
     e?.preventDefault();
     const body = draft.trim();
-    if (!body || busy) return;
+    if ((!body && !shots.items.length) || busy || shots.preparing) return;
+    if (shots.items.length) {
+      void act('send', async () => {
+        await api(`/api/requests/${id}/messages`, { method: 'POST', body: withScreenshots({ body }, shots.blobs) });
+        setDraft('');
+        shots.clear();
+        await refresh();
+      });
+      return;
+    }
     const before = data;
     const pending: Message = { id: `sending-${Date.now()}`, author: 'person', body, createdAt: new Date().toISOString() };
     setDraft('');
@@ -99,10 +124,13 @@ export function Thread({ id }: { id: string }) {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send();
   };
   const ship = () => act('ship', async () => setData(await api<RequestDetail>(`/api/requests/${id}/ship`, { method: 'POST' })));
-  const cancel = () =>
-    act('cancel', async () => {
-      setData(await api<RequestDetail>(`/api/requests/${id}/cancel`, { method: 'POST' }));
-      setConfirmCancel(false);
+  const close = () =>
+    act('close', async () => {
+      try {
+        setData(await api<RequestDetail>(`/api/requests/${id}/close`, { method: 'POST' }));
+      } finally {
+        setConfirmClose(false);
+      }
     });
 
   return (
@@ -119,7 +147,7 @@ export function Thread({ id }: { id: string }) {
             {/* On phones the status card is at the bottom, by the reply box; show where it is here too. */}
             <div className="mt-1 flex flex-col gap-1 lg:hidden">
               <StatusTrack status={request.status} compact />
-              <span className={`text-sm ${turnOf(request) === 'you' ? 'amber' : 'text-muted-foreground'}`}>{turnLine(request, mine)}</span>
+              <span className={`text-sm ${turnOf(request) === 'you' ? 'amber' : 'text-muted-foreground'}`}>{line}</span>
             </div>
             {entries.length > 4 && (
               <button
@@ -148,7 +176,29 @@ export function Thread({ id }: { id: string }) {
                   <span className={`text-sm ${e.message.author === 'bot' ? 'amber' : 'text-muted-foreground'}`}>
                     {e.message.author === 'bot' ? 'bot' : asker}&gt; <span className="text-muted-foreground">{ago(e.message.createdAt, now)}</span>
                   </span>
-                  <p className="border-border border-l-2 pl-3 break-words whitespace-pre-wrap">{e.message.body}</p>
+                  {e.message.body && <p className="border-border border-l-2 pl-3 break-words whitespace-pre-wrap">{e.message.body}</p>}
+                  {shotsOf(e.message.id).length > 0 && (
+                    <ul className="border-border flex flex-wrap gap-2 border-l-2 pl-3" aria-label="Screenshots sent with this message">
+                      {shotsOf(e.message.id).map((s, i) => (
+                        <li key={s.id}>
+                          <a
+                            href={`/api/requests/${id}/screenshots/${s.id}`}
+                            target="_blank"
+                            rel="noopener"
+                            aria-label={`Open screenshot ${i + 1} full size`}
+                            className="focus-visible:ring-ring block rounded-sm focus-visible:ring-2 focus-visible:outline-none"
+                          >
+                            <img
+                              src={`/api/requests/${id}/screenshots/${s.id}`}
+                              alt={`Screenshot ${i + 1} from ${asker}`}
+                              loading="lazy"
+                              className="border-border max-h-72 w-auto max-w-full rounded-sm border sm:max-h-96"
+                            />
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               ) : (
                 <li key={e.shot.id} className="flex flex-col gap-2">
@@ -194,7 +244,7 @@ export function Thread({ id }: { id: string }) {
           {error && <Alert variant="destructive">Lost the connection: {error}. Trying again…</Alert>}
 
           {mine && !closed && (
-            <form onSubmit={send} className="flex flex-col gap-2">
+            <form onSubmit={send} className="flex flex-col gap-2" {...shots.dropProps}>
               <Label htmlFor="reply">reply</Label>
               <Textarea
                 id="reply"
@@ -204,11 +254,15 @@ export function Thread({ id }: { id: string }) {
                 placeholder={request.status === 'review' ? 'What should change? Or Ship it if it’s right.' : 'Answer the bot, or add something.'}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={onKey}
+                onPaste={shots.onPaste}
               />
-              <Button type="submit" className="self-end" disabled={!draft.trim() || busy !== null}>
-                {busy === 'send' && <LoaderCircle className="animate-spin" />}
-                send
-              </Button>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <Attachments state={shots} disabled={busy !== null} />
+                <Button type="submit" className="self-end sm:self-start" disabled={(!draft.trim() && !shots.items.length) || shots.preparing || busy !== null}>
+                  {busy === 'send' && <LoaderCircle className="animate-spin" />}
+                  send
+                </Button>
+              </div>
             </form>
           )}
         </div>
@@ -216,7 +270,7 @@ export function Thread({ id }: { id: string }) {
         <aside className="bg-card shadow-card flex flex-col gap-4 rounded-md border p-4 lg:sticky lg:top-20" aria-label="Status">
           <div className="flex flex-col gap-1">
             <span className={`text-lg ${statusClass(request.status)}`}>[{STATUS_LABEL[request.status]}]</span>
-            <p className={`text-sm ${turnOf(request) === 'you' ? 'amber' : 'text-muted-foreground'}`}>{turnLine(request, mine)}</p>
+            <p className={`text-sm ${turnOf(request) === 'you' ? 'amber' : 'text-muted-foreground'}`}>{line}</p>
           </div>
           <StatusTrack status={request.status} />
           {request.prNumber !== null && (
@@ -235,33 +289,49 @@ export function Thread({ id }: { id: string }) {
               ship it
             </Button>
           )}
-          {mine && !closed && (
-            <Button variant="outline" onClick={() => setConfirmCancel(true)} disabled={busy !== null}>
-              <X /> cancel request
+          {canClose && (
+            <Button variant="outline" onClick={() => setConfirmClose(true)} disabled={busy !== null}>
+              <X /> close without shipping
             </Button>
           )}
         </aside>
       </div>
 
       <Dialog
-        open={confirmCancel}
-        onClose={() => setConfirmCancel(false)}
-        title="Cancel this request?"
-        description="The bot stops and closes its pull request. You can’t undo this; start a new request instead."
+        open={confirmClose}
+        onClose={() => setConfirmClose(false)}
+        title="Close without shipping?"
+        description={closeWarning(request, mine ? null : (ownerName ?? 'the builder'))}
         footer={
           <>
-            <Button variant="outline" onClick={() => setConfirmCancel(false)}>
-              keep it
+            <Button variant="outline" onClick={() => setConfirmClose(false)}>
+              keep it open
             </Button>
-            <Button variant="destructive" onClick={() => void cancel()} disabled={busy !== null}>
-              {busy === 'cancel' && <LoaderCircle className="animate-spin" />}
-              cancel request
+            <Button variant="destructive" onClick={() => void close()} disabled={busy !== null}>
+              {busy === 'close' && <LoaderCircle className="animate-spin" />}
+              close request
             </Button>
           </>
         }
       />
     </>
   );
+}
+
+/** What closing does to this request, said before it happens. `forName`: an admin closing someone else's. */
+function closeWarning(r: RequestDetail['request'], forName: string | null): string {
+  const parts: string[] = [];
+  if (r.status === 'shipping') parts.push('It’s shipping, so the bot may already be merging it. If it already merged, the change still goes live.');
+  parts.push(
+    r.prNumber !== null
+      ? `The bot closes pull request #${r.prNumber} without merging it, and deletes its branch.`
+      : r.branch !== null || (r.botTurn && r.status !== 'queued')
+        ? 'The bot stops and deletes anything it started. Nothing gets merged.'
+        : 'Nothing gets merged.',
+  );
+  if (forName) parts.push(`This closes it for ${forName}, who sees who closed it.`);
+  parts.push('You can’t reopen it; start a new request instead.');
+  return parts.join(' ');
 }
 
 function BackLink() {

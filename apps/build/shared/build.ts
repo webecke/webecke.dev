@@ -9,14 +9,15 @@
  * - shipping: the builder said Ship it; the bot merges once every check is green
  * - live: merged and deployed
  * - declined: the bot said no (outside what builders may change, or not reasonable)
- * - cancelled: the builder called it off
+ * - cancelled: closed without shipping, by the builder who asked or a webecke admin.
+ *   Shown as CLOSED; the bot closes its pull request without merging it.
  */
 export const STATUSES = ['queued', 'working', 'question', 'review', 'shipping', 'live', 'declined', 'cancelled'] as const;
 export type Status = (typeof STATUSES)[number];
 
 /** Finished: no more messages, no Ship it. */
 export const CLOSED_STATUSES: readonly Status[] = ['live', 'declined', 'cancelled'];
-/** What the bot may set. Shipping and cancelled come only from the builder. */
+/** What the bot may set. Shipping and cancelled come only from people (worker/api.ts). */
 export const BOT_STATUSES: readonly Status[] = ['working', 'question', 'review', 'live', 'declined'];
 
 export const isClosed = (s: Status) => CLOSED_STATUSES.includes(s);
@@ -30,7 +31,12 @@ export const MAX_MESSAGE = 4000;
 /** Messages on one request, from both sides. */
 export const MAX_MESSAGES = 300;
 export const MAX_SCREENSHOT_BYTES = 1_000_000;
+/** The bot's screenshots on one request. */
 export const MAX_SCREENSHOTS = 40;
+/** Screenshots a builder can attach to one message. */
+export const MAX_ATTACHMENTS = 4;
+/** A builder's screenshots on one request. */
+export const MAX_PERSON_SCREENSHOTS = 20;
 /** One progress note from the bot: a short sentence about what it's doing now. */
 export const MAX_PROGRESS_TEXT = 200;
 /** Progress notes on one request. */
@@ -54,6 +60,8 @@ export interface RequestSummary {
 export interface BuildRequest extends RequestSummary {
   branch: string | null;
   approvedAt: string | null;
+  /** Who closed it without shipping (an account id): the asker or an admin. */
+  closedBy: string | null;
 }
 
 export interface Message {
@@ -65,6 +73,11 @@ export interface Message {
 
 export interface Screenshot {
   id: string;
+  /** 'bot' for its pictures of its work; 'person' for the builder's, sent with a message. */
+  author: 'person' | 'bot';
+  /** The builder's message this was sent with; null for the bot's. */
+  messageId: string | null;
+  /** Empty for a builder's screenshot: their message says what it shows. */
   caption: string;
   createdAt: string;
 }
