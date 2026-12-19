@@ -49,7 +49,7 @@ function RulesBody() {
       </ul>
       <p className="text-muted-foreground text-sm">
         Later bracket rounds count more: semifinals ×2, the championship and Super Bowl ×4, so each round is worth about the same. Picks close at kickoff, and
-        everyone’s picks show once a game starts. Ties go to whoever was closest on margins overall.
+        everyone can see everyone’s picks. Ties go to whoever was closest on margins overall.
       </p>
       <p className="text-muted-foreground text-sm">
         <span className="text-foreground font-semibold">All-Around:</span> each contest’s leader gets 100, and everyone else their share of the leader’s points

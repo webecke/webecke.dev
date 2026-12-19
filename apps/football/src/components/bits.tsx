@@ -1,6 +1,6 @@
 /** Small pieces used all over: team logos, game status, and what a pick earned. */
 import { cn } from '@webecke/ui';
-import { CircleHelp, Lock } from 'lucide-react';
+import { CircleHelp } from 'lucide-react';
 import { multOf } from '../../shared/contests';
 import { type PickScore } from '../../shared/scoring';
 import type { ContestId, Game, Team } from '../../shared/types';
@@ -82,14 +82,6 @@ export function PointsBadge({ score, className }: { score: PickScore; className?
       )}
     >
       {good ? `+${score.points}` : '0'}
-    </span>
-  );
-}
-
-export function HiddenPick({ className }: { className?: string }) {
-  return (
-    <span className={cn('text-muted-foreground inline-flex min-w-0 items-center gap-1 truncate', className)}>
-      <Lock className="size-3.5 shrink-0" aria-hidden /> Hidden until kickoff
     </span>
   );
 }

@@ -52,15 +52,6 @@ export interface Pick {
   swapAt: string | null;
 }
 
-/** Someone else's pick before it's shown: they picked, but not what. */
-export interface HiddenPick {
-  hidden: true;
-}
-
-export type PickView = Pick | HiddenPick;
-
-export const isHidden = (p: PickView | undefined): p is HiddenPick => !!p && 'hidden' in p;
-
 export interface Player {
   id: string; // a user id, or 'guest:<id>' for an imported entry nobody has claimed yet
   guestName: string | null;
@@ -73,5 +64,5 @@ export interface Board {
   teams: Team[];
   games: Game[];
   players: Player[];
-  picks: Record<string, Record<string, PickView>>; // player → game → pick
+  picks: Record<string, Record<string, Pick>>; // player → game → pick
 }
