@@ -749,7 +749,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/saves.ts` | `GET /api/saves` and `PUT /api/saves/<id>`: each person's saves, merged, never backwards |
 | `src/components/CodeJoin.tsx` | Joining by code, for every join box: four letter cells over one field (`CodeCells`, which joins by itself on the fourth letter), asks which game has the code, says where it's taking you and goes there (`CodeJoin`; `JoinTicket` on the front page; `useCodeJoin` for a box drawn its own way, like Goat Royale's) |
 | `src/components/Leaderboard.tsx` | What every game's leaderboards are made of: the page header and tabs, the sign-in prompt, the short board beside a game (`LeaderboardSection`) and the list (`BoardList`: the top, then you below a dashed line). Each game says what a row shows and how to load its board |
-| `src/games/arcade/` | What the arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee) share: the page frame, hearts, boon pick, end of a run and keys (`Arcade.tsx`), their leaderboards (`Leaderboard.tsx`: all time, shown beside the game and at `/<game>/leaderboard`, and today at `/<game>/leaderboard/today`), and what they keep on the phone |
+| `src/games/arcade/` | What the arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee) share: the page frame, hearts, boon pick, end of a run and keys (`Arcade.tsx`), their leaderboards (`Leaderboard.tsx`: all time, shown beside the game and at `/<game>/leaderboard`, and today at `/<game>/leaderboard/today`), and what they keep on the phone (`storage.ts`: each person's best, an account save, and which boons and enemies they've seen) |
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
 | `worker/index.ts` | The Worker: `/api/<game>/*` to that game's API (`worker/games.ts`), the page for the rest, with security headers. It also exports the two Durable Object classes: Tack's (`TackGame`) and `GameVenue` |
 | `worker/games.ts` | Every game's API by id (`GAME_APIS`; it has to have every game), and `routeApi`, which sends each request to its game (or `/api/codes/` to `worker/venue/codes.ts`) or answers 404 |
@@ -799,6 +799,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/games.ts` | The game types (`GAME_TYPES`, with the front page's name and line for each) and every game's id (its code and API name: `/api/<id>/`) and type (`GAME_TYPE_OF`). Adding a game starts here |
 | `shared/boards.ts` | What every game's leaderboards share, page and Worker: today, a real day, how long a day stays open, when a run was played, a board's shape, the rows a page shows, and `clock` |
 | `shared/waddle-board.ts` | Waddles' boards: what's a valid round and time, and what counts |
+| `shared/arcade-best.ts` | The arcade games' personal best as an account save: which games have one (`BEST_SAVES`; not Spellweave), and its rules (`ARCADE_BEST`: the higher score, then the further reached) |
 | `shared/birdle-board.ts` | Birdle's boards: what the page sends and gets back |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
 | `tests/` | Tests for the rules, the levels, the API (`d1.ts` is SQLite standing in for D1) and the Worker |
@@ -985,7 +986,8 @@ and refuses (409) a copy kept for someone else. Saves live in `game_saves`
 its id to `SAVE_IDS` and its phone key to `SAVE_KEYS` (`shared/saves.ts`), and its spec to
 `SAVE_SPECS`; `tests/saves.test.ts` checks every one has rules. The account saves:
 `gatecrash`, `chalice-record`, `ember-record`, `beacon`, `pulse-bests`, `weave`,
-`lowstar`, `rounds-progress`, `rounds-custom` and `maki`.
+`lowstar`, `rounds-progress`, `rounds-custom`, `maki`, and each arcade game's best
+(`dash-best`, `parry-best`, `slinger-best`, `tiles-best`, `buzzybee-best`).
 
 **What waits to go to a leaderboard** sits in the SDK's outbox (`@webecke/sdk/outbox`),
 stamped with whoever played it, and goes only to that person's account, the next time
@@ -1172,6 +1174,12 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   `migrations/0015` marks every game that was still open as cancelled.
 - Change the schema only with a new migration file; never edit one that has shipped.
   The deploy applies new ones before the new code goes live.
+- The arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee) keep each
+  person's best run (score and how far it reached) under `games:<game>:v1:best`. It's an
+  account save (`<game>-best`, `shared/arcade-best.ts`): kept for each person on the phone,
+  and in their account once they're signed in, so a best set on another phone shows here.
+  When the all-time leaderboard loads, your own row there raises it too, so a best sent
+  before bests were saved to the account isn't lost.
 - Birdle keeps each day's guesses, result and start time (`day:<date>`), the practice
   round (`practice`) and the daily stats (`stats`) under `games:birdle:v1:`. Finished days
   waiting for the leader birds are in the outbox (`birdle-results`; they were under

@@ -3,6 +3,7 @@
  * these, and the phone uses them to claim a guest's progress for whoever signs in. A
  * game's page imports only its own (from its folder), to keep its download small.
  */
+import { ARCADE_BEST } from './arcade-best';
 import { CHALICE_RECORD } from './chalice/save';
 import { EMBER_RECORD } from './ember/save';
 import { GATECRASH_SAVE } from './gatecrash/progress';
@@ -25,4 +26,9 @@ export const SAVE_SPECS: Record<SaveId, SaveSpec<unknown>> = {
   'rounds-progress': ROUNDS_PROGRESS as SaveSpec<unknown>,
   'rounds-custom': ROUNDS_CUSTOM as SaveSpec<unknown>,
   maki: MAKI_SAVE as SaveSpec<unknown>,
+  'dash-best': ARCADE_BEST as SaveSpec<unknown>,
+  'parry-best': ARCADE_BEST as SaveSpec<unknown>,
+  'slinger-best': ARCADE_BEST as SaveSpec<unknown>,
+  'tiles-best': ARCADE_BEST as SaveSpec<unknown>,
+  'buzzybee-best': ARCADE_BEST as SaveSpec<unknown>,
 };

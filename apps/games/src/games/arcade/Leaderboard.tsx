@@ -13,6 +13,7 @@ import { ARCADE_NAMES, reachedLabel, type ArcadeBoard, type ArcadeEntry, type Ar
 import { clock, today } from '../../../shared/boards';
 import { api } from '../../api';
 import { BoardList, BoardTabs, EmptyBoard, LeaderboardHeader, LeaderboardSection, SignInPrompt, SignedIn } from '../../components/Leaderboard';
+import { raiseBest } from './storage';
 import { sendRuns } from './sync';
 
 const SIGN_IN = 'Sign in to see the leaderboards, and to get on them yourself. Today’s runs still count if you sign in later today.';
@@ -49,7 +50,15 @@ function ArcadeBoardList({ game, board, refresh, limit }: { game: ArcadeGame; bo
   return (
     <BoardList<ArcadeEntry>
       board={`${game}:${board}`}
-      load={() => sendRuns(game).then(() => api<ArcadeBoard>(`/api/${game}/boards/${encodeURIComponent(board)}`))}
+      load={() =>
+        sendRuns(game)
+          .then(() => api<ArcadeBoard>(`/api/${game}/boards/${encodeURIComponent(board)}`))
+          .then((b) => {
+            // Your best on the board counts as your best here too.
+            if (board === 'best' && b.me) raiseBest(game, b.me);
+            return b;
+          })
+      }
       refresh={refresh}
       limit={limit}
       compact={limit !== undefined}

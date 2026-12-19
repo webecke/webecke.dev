@@ -1,31 +1,52 @@
 /**
  * What the arcade games keep on this phone (localStorage, keys start `games:<game>:v1:`):
- * your best run (`best`) and whether you've seen how to play (`seen`). Finished runs
+ * your best run (`best`, an account save: `<game>-best`, shared/arcade-best.ts) and
+ * whether you've seen how to play (`seen`). Finished runs
  * waiting to go to the leaderboards are in the outbox (`runs(game)`). The leaderboards
  * keep only your best run of each day, so only the best waiting run of each day is kept
  * there too.
  */
 import type { ArcadeGame, ArcadeReport } from '../../../shared/arcade';
+import { ARCADE_BEST, BEST_SAVES, hasBest, type Best } from '../../../shared/arcade-best';
+import { localSave, type LocalSave } from '../../saves';
 import { keysStartingWith, waiting, type Waiting } from '../../waiting';
 
-export interface Best {
-  score: number;
-  reached: number;
-}
+export type { Best } from '../../../shared/arcade-best';
 
 const prefix = (game: ArcadeGame) => `games:${game}:v1:`;
 
+const bests = new Map<ArcadeGame, LocalSave<Best | null>>();
+function bestSave(game: ArcadeGame): LocalSave<Best | null> | null {
+  if (!hasBest(game)) return null;
+  let save = bests.get(game);
+  if (!save) bests.set(game, (save = localSave(BEST_SAVES[game], ARCADE_BEST)));
+  return save;
+}
+
+/** Your best run of `game`: on this phone for whoever is signed in here, and in their account. */
 export function loadBest(game: ArcadeGame): Best | null {
-  const b = read<Partial<Best>>(game, 'best');
-  return b && typeof b.score === 'number' && typeof b.reached === 'number' ? { score: b.score, reached: b.reached } : null;
+  return bestSave(game)?.load() ?? null;
 }
 
 /** Saves the run if it's your best yet; true if it was. */
 export function saveIfBest(game: ArcadeGame, run: Best): boolean {
-  const best = loadBest(game);
-  if (best && best.score >= run.score) return false;
-  write(game, 'best', run);
+  const save = bestSave(game);
+  const best = save?.load();
+  if (!save || (best && best.score >= run.score)) return false;
+  save.store(run);
   return true;
+}
+
+/**
+ * The leaderboard's best run of yours (from any phone): kept as your best if it's better
+ * than this phone's, so one from before bests were kept in the account still counts.
+ */
+export function raiseBest(game: ArcadeGame, run: Best) {
+  const save = bestSave(game);
+  if (!save) return;
+  const best = save.load();
+  const next = ARCADE_BEST.merge(best, ARCADE_BEST.parse(run));
+  if (next !== best) save.store(next);
 }
 
 export function loadSeen(game: ArcadeGame): boolean {
