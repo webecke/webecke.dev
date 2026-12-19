@@ -2,7 +2,7 @@
 import { Alert, Button, Card, CardContent, Input, Label, NativeSelect, Textarea } from '@webecke/ui';
 import { LoaderCircle } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { MAX_MESSAGE, MAX_TITLE, NEW_APP, WEEKLY_REQUESTS } from '../../shared/build';
+import { MAX_MESSAGE, MAX_TITLE, NEW_APP } from '../../shared/build';
 import { api } from '../api';
 import { Attachments, useAttachments } from '../components/Attachments';
 import { Link, navigate } from '../router';
@@ -36,7 +36,7 @@ export function NewRequest() {
         <h2 className="text-2xl font-bold">&gt; new request</h2>
         <p className="text-muted-foreground">
           Say what you want like you’d tell a friend who codes. The bot reads it, asks if anything’s unclear, and says no to anything it isn’t allowed to
-          change. Up to {WEEKLY_REQUESTS} a week.
+          change.
         </p>
       </div>
 

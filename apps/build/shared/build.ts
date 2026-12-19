@@ -30,8 +30,6 @@ export const MAX_TITLE = 120;
 export const MAX_MESSAGE = 4000;
 /** Messages on one request, from both sides. */
 export const MAX_MESSAGES = 300;
-/** New requests per person in 7 days. Webecke admins have no cap. */
-export const WEEKLY_REQUESTS = 5;
 export const MAX_SCREENSHOT_BYTES = 1_000_000;
 /** The bot's screenshots on one request. */
 export const MAX_SCREENSHOTS = 40;

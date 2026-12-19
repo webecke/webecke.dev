@@ -67,11 +67,6 @@ export async function listPending(db: D1Database, limit = 50): Promise<BuildRequ
   return results.map(toRequest);
 }
 
-export async function countRecentRequests(db: D1Database, userId: string, since: string): Promise<number> {
-  const row = await db.prepare('select count(*) as n from requests where user_id = ? and created_at >= ?').bind(userId, since).first<{ n: number }>();
-  return row?.n ?? 0;
-}
-
 export async function countMessages(db: D1Database, requestId: string): Promise<number> {
   const row = await db.prepare('select count(*) as n from messages where request_id = ?').bind(requestId).first<{ n: number }>();
   return row?.n ?? 0;

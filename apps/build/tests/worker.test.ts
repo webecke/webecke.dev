@@ -1,7 +1,7 @@
 // The Worker through its real entry (webeckeApp), on a real SQLite database with the
 // migrations applied (tests/d1.ts), as the gate would reach it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAX_ATTACHMENTS, MAX_MESSAGE, MAX_PERSON_SCREENSHOTS, MAX_PROGRESS, MAX_PROGRESS_TEXT, MAX_SCREENSHOT_BYTES, WEEKLY_REQUESTS, type RequestDetail, type RequestSummary } from '../shared/build';
+import { MAX_ATTACHMENTS, MAX_MESSAGE, MAX_PERSON_SCREENSHOTS, MAX_PROGRESS, MAX_PROGRESS_TEXT, MAX_SCREENSHOT_BYTES, type RequestDetail, type RequestSummary } from '../shared/build';
 import type { Env } from '../worker/env';
 import worker from '../worker/index';
 import { applyMigration, testDb } from './d1';
@@ -120,13 +120,10 @@ describe('builders', () => {
     expect(webhook).not.toHaveBeenCalled();
   });
 
-  it(`allows ${WEEKLY_REQUESTS} new requests a week, except for admins`, async () => {
-    for (let i = 0; i < WEEKLY_REQUESTS; i++) await newRequest();
-    const res = await send(local('/api/requests', post({ title: 'One more', target: 'games', body: 'Please' })), SAM);
-    expect(res.status).toBe(429);
-    // Someone else has their own allowance, and admins have none.
-    await newRequest(ALEX);
-    for (let i = 0; i <= WEEKLY_REQUESTS; i++) await newRequest(ADMIN);
+  it('has no cap on how many requests a builder makes', async () => {
+    for (let i = 0; i < 10; i++) await newRequest();
+    const { requests } = await asJson<{ requests: RequestSummary[] }>(await send(local('/api/requests'), SAM));
+    expect(requests).toHaveLength(10);
   });
 
   it('lists only your own requests', async () => {

@@ -829,8 +829,8 @@ GitHub as a GitHub App and in the app through its MCP server.
   shipping, live, declined, cancelled). While the bot works it posts short progress
   notes ("Running the tests"), which don't hand the turn back, and the request page shows
   a tracker of where the request is on its way to live. Builders see their own; webecke admins can see
-  everyone's but act only on their own, except that they can close anyone's. Five new
-  requests a week each (admins: no cap).
+  everyone's but act only on their own, except that they can close anyone's. Builders
+  can make as many requests as they like; the only limit is the bot's own usage.
 - **Closing without shipping.** The builder who asked, or an admin, can close a request
   that isn't finished (status `cancelled`, shown as CLOSED, with who closed it). The bot
   closes its pull request unmerged and deletes the branch; a request with no branch or
