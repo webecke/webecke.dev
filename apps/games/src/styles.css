@@ -2239,6 +2239,12 @@ body {
   box-shadow: 0 22px 40px -20px rgb(4 20 28 / 0.55);
   -webkit-user-select: none;
 }
+/*
+ * A sideways drag on the card is a swipe, never a scroll: the phone may only scroll up and
+ * down there. touch-action stops at the card's own scrolling text, so that needs it too.
+ */
+.rounds-card,
+.rounds-card * { touch-action: pan-y; }
 .rounds-enter { animation: rounds-enter 0.28s ease-out; }
 @keyframes rounds-enter { from { opacity: 0; transform: scale(0.94) translateY(10px); } }
 .rounds-card-bad .rounds-end-title { color: #ffb3ba; }

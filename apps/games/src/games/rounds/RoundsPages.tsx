@@ -468,111 +468,114 @@ function PlayCase({ c, run, setRun, onDone, where }: { c: RoundsCase; run: CaseR
   const last = step ? cardById(c, run.history[step - 1]!.cardId)![run.history[step - 1]!.side] : null;
 
   return (
-    <div className="mx-auto flex w-full max-w-[32rem] flex-1 flex-col gap-3 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
-      <div className="flex items-center justify-between gap-3 text-sm">
-        <Link href="/rounds" className="hover:bg-muted focus-visible:ring-ring -ml-2 inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-2 font-semibold focus-visible:ring-2 focus-visible:outline-none">
-          <ArrowLeft className="size-4" /> Rounds
-        </Link>
-        <span className="text-muted-foreground truncate text-right">
-          {where} · {c.patient || c.title}
-        </span>
-      </div>
+    // Clipped sideways at full width: a card swiped off the edge never makes the page wider than the screen.
+    <div className="flex w-full flex-1 overflow-x-clip">
+      <div className="mx-auto flex w-full max-w-[32rem] flex-1 flex-col gap-3 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <Link href="/rounds" className="hover:bg-muted focus-visible:ring-ring -ml-2 inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-2 font-semibold focus-visible:ring-2 focus-visible:outline-none">
+            <ArrowLeft className="size-4" /> Rounds
+          </Link>
+          <span className="text-muted-foreground truncate text-right">
+            {where} · {c.patient || c.title}
+          </span>
+        </div>
 
-      <div className="grid grid-cols-4 gap-1.5 text-center" role="group" aria-label="Meters">
-        {METERS.map((m) => {
-          const v = run.meters[m];
-          const eff = dots?.[m];
-          return (
-            <div key={m} className={cn('rounds-meter', warn(v) && 'rounds-meter-warn')} title={`${METER_INFO[m].full}: ${v} of 100`}>
-              <span className="flex h-3.5 items-center justify-center" aria-hidden>
-                <i className={cn('rounds-dot', eff && 'rounds-dot-on', eff && Math.abs(eff) >= 10 && 'rounds-dot-big')} />
-              </span>
-              <span key={`${m}-${step}`} className={cn('relative mx-auto block size-9', moved[m] === 'up' && 'rounds-up', moved[m] === 'down' && 'rounds-down')}>
-                <MeterIcon meter={m} className="absolute inset-0 size-full opacity-20" />
-                <span className="rounds-fill absolute inset-0" style={{ clipPath: `inset(${100 - v}% 0 0 0)` }}>
-                  <MeterIcon meter={m} className="size-full" />
+        <div className="grid grid-cols-4 gap-1.5 text-center" role="group" aria-label="Meters">
+          {METERS.map((m) => {
+            const v = run.meters[m];
+            const eff = dots?.[m];
+            return (
+              <div key={m} className={cn('rounds-meter', warn(v) && 'rounds-meter-warn')} title={`${METER_INFO[m].full}: ${v} of 100`}>
+                <span className="flex h-3.5 items-center justify-center" aria-hidden>
+                  <i className={cn('rounds-dot', eff && 'rounds-dot-on', eff && Math.abs(eff) >= 10 && 'rounds-dot-big')} />
                 </span>
-              </span>
-              <small className="text-muted-foreground mt-0.5 block text-[13px]">
-                {METER_INFO[m].name}
-                <span className="sr-only">: {v} of 100</span>
-              </small>
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="flex flex-1 items-start justify-center pt-1">
-        <Deck>
-          {run.ended ? (
-            <article key={`end-${step}`} className={cn('rounds-card rounds-enter bg-primary text-primary-foreground', br && 'rounds-card-bad')} aria-live="polite">
-              <div className="flex flex-col gap-3 px-5 py-7">
-                <p className="text-sm font-semibold opacity-80">{br ? 'Case ended early' : 'Case closed'}</p>
-                <h2 className="font-heading rounds-end-title text-3xl leading-tight font-bold">
-                  {br ? `${METER_INFO[br.meter].full} ${br.side === 'low' ? 'hit 0' : 'hit 100'}` : 'Patient handed off'}
-                </h2>
-                {run.outcome && <p className="rounded-lg bg-white/10 px-3 py-2 text-[15px] italic">{run.outcome}</p>}
-                <p>{br ? endingText(c, br) : c.closing || 'You saw the case through to disposition. Time to see how your calls hold up.'}</p>
-              </div>
-            </article>
-          ) : (
-            <article
-              key={`${card.id}-${step}`}
-              ref={cardRef}
-              className="rounds-card rounds-enter bg-card text-card-foreground cursor-grab touch-pan-y select-none active:cursor-grabbing"
-              onPointerDown={down}
-              onPointerMove={move}
-              onPointerUp={up}
-              onPointerCancel={up}
-              aria-live="polite"
-              aria-label={card.prompt ? `${card.text} ${card.prompt}` : card.text}
-            >
-              <CardFace c={c} card={card} outcome={last?.outcome ?? null} label={leaning?.label} labelSide={preview?.side} />
-            </article>
-          )}
-        </Deck>
-      </div>
-
-      <div className="bg-background/90 sticky bottom-0 -mx-4 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur">
-        {run.ended ? (
-          <Button size="lg" className="w-full" onClick={onDone} autoFocus>
-            <ClipboardList /> Read the debrief
-          </Button>
-        ) : (
-          <div className="grid grid-cols-2 gap-2.5">
-            {(['L', 'R'] as const).map((s) => {
-              const ch = s === 'L' ? L : R;
-              return (
-                <button
-                  key={s}
-                  type="button"
-                  className={cn(
-                    'bg-card shadow-card hover:bg-muted focus-visible:ring-ring flex min-h-16 flex-col justify-center rounded-xl border px-3 py-2 text-[15px] leading-snug font-semibold focus-visible:ring-2 focus-visible:outline-none',
-                    s === 'R' ? 'items-end text-right' : 'items-start text-left',
-                  )}
-                  onClick={() => commit(s)}
-                  onMouseEnter={() => setPreview({ side: s, strength: 1 })}
-                  onMouseLeave={() => setPreview(null)}
-                  onFocus={() => setPreview({ side: s, strength: 1 })}
-                  onBlur={() => setPreview(null)}
-                >
-                  <span className="text-muted-foreground inline-flex items-center gap-1 text-xs font-medium">
-                    {s === 'L' ? (
-                      <>
-                        <ArrowLeft className="size-3.5" /> Swipe left
-                      </>
-                    ) : (
-                      <>
-                        Swipe right <ArrowRight className="size-3.5" />
-                      </>
-                    )}
+                <span key={`${m}-${step}`} className={cn('relative mx-auto block size-9', moved[m] === 'up' && 'rounds-up', moved[m] === 'down' && 'rounds-down')}>
+                  <MeterIcon meter={m} className="absolute inset-0 size-full opacity-20" />
+                  <span className="rounds-fill absolute inset-0" style={{ clipPath: `inset(${100 - v}% 0 0 0)` }}>
+                    <MeterIcon meter={m} className="size-full" />
                   </span>
-                  {ch.label}
-                </button>
-              );
-            })}
-          </div>
-        )}
+                </span>
+                <small className="text-muted-foreground mt-0.5 block text-[13px]">
+                  {METER_INFO[m].name}
+                  <span className="sr-only">: {v} of 100</span>
+                </small>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-1 items-start justify-center pt-1">
+          <Deck>
+            {run.ended ? (
+              <article key={`end-${step}`} className={cn('rounds-card rounds-enter bg-primary text-primary-foreground', br && 'rounds-card-bad')} aria-live="polite">
+                <div className="flex flex-col gap-3 px-5 py-7">
+                  <p className="text-sm font-semibold opacity-80">{br ? 'Case ended early' : 'Case closed'}</p>
+                  <h2 className="font-heading rounds-end-title text-3xl leading-tight font-bold">
+                    {br ? `${METER_INFO[br.meter].full} ${br.side === 'low' ? 'hit 0' : 'hit 100'}` : 'Patient handed off'}
+                  </h2>
+                  {run.outcome && <p className="rounded-lg bg-white/10 px-3 py-2 text-[15px] italic">{run.outcome}</p>}
+                  <p>{br ? endingText(c, br) : c.closing || 'You saw the case through to disposition. Time to see how your calls hold up.'}</p>
+                </div>
+              </article>
+            ) : (
+              <article
+                key={`${card.id}-${step}`}
+                ref={cardRef}
+                className="rounds-card rounds-enter bg-card text-card-foreground cursor-grab touch-pan-y select-none active:cursor-grabbing"
+                onPointerDown={down}
+                onPointerMove={move}
+                onPointerUp={up}
+                onPointerCancel={up}
+                aria-live="polite"
+                aria-label={card.prompt ? `${card.text} ${card.prompt}` : card.text}
+              >
+                <CardFace c={c} card={card} outcome={last?.outcome ?? null} label={leaning?.label} labelSide={preview?.side} />
+              </article>
+            )}
+          </Deck>
+        </div>
+
+        <div className="bg-background/90 sticky bottom-0 -mx-4 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur">
+          {run.ended ? (
+            <Button size="lg" className="w-full" onClick={onDone} autoFocus>
+              <ClipboardList /> Read the debrief
+            </Button>
+          ) : (
+            <div className="grid grid-cols-2 gap-2.5">
+              {(['L', 'R'] as const).map((s) => {
+                const ch = s === 'L' ? L : R;
+                return (
+                  <button
+                    key={s}
+                    type="button"
+                    className={cn(
+                      'bg-card shadow-card hover:bg-muted focus-visible:ring-ring flex min-h-16 flex-col justify-center rounded-xl border px-3 py-2 text-[15px] leading-snug font-semibold focus-visible:ring-2 focus-visible:outline-none',
+                      s === 'R' ? 'items-end text-right' : 'items-start text-left',
+                    )}
+                    onClick={() => commit(s)}
+                    onMouseEnter={() => setPreview({ side: s, strength: 1 })}
+                    onMouseLeave={() => setPreview(null)}
+                    onFocus={() => setPreview({ side: s, strength: 1 })}
+                    onBlur={() => setPreview(null)}
+                  >
+                    <span className="text-muted-foreground inline-flex items-center gap-1 text-xs font-medium">
+                      {s === 'L' ? (
+                        <>
+                          <ArrowLeft className="size-3.5" /> Swipe left
+                        </>
+                      ) : (
+                        <>
+                          Swipe right <ArrowRight className="size-3.5" />
+                        </>
+                      )}
+                    </span>
+                    {ch.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
