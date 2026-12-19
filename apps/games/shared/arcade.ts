@@ -6,7 +6,7 @@
  * leaderboards and gets back. No React.
  *
  * Leaderboards: "daily:<yyyy-mm-dd>" (each person's best run that day) and "best" (each
- * person's best run ever). The server keeps one row per person, game and day: their best
+ * person's best run ever). Each game shows one first (`mainArcadeBoard`). The server keeps one row per person, game and day: their best
  * that day. Scores come from the phone, so the server only turns away ones no real run
  * could reach (`plausible`); it can't prove a run happened.
  */
@@ -26,6 +26,14 @@ export function reachedLabel(game: ArcadeGame, reached: number): string {
   if (game === 'weave') return `Chapter ${reached}`;
   if (game === 'buzzybee') return `${reached} ${reached === 1 ? 'trunk' : 'trunks'}`;
   return `Wave ${reached}`;
+}
+
+/**
+ * Which leaderboard a game shows first, on its page and at /<game>/leaderboard: today's, or
+ * all time. The other is a tab away. Buzzy Bee's main one is all time.
+ */
+export function mainArcadeBoard(game: ArcadeGame): 'today' | 'best' {
+  return game === 'buzzybee' ? 'best' : 'today';
 }
 
 export function isArcadeGame(game: unknown): game is ArcadeGame {
