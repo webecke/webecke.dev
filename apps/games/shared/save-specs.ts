@@ -7,7 +7,7 @@ import { CHALICE_RECORD } from './chalice/save';
 import { EMBER_RECORD } from './ember/save';
 import { GATECRASH_SAVE } from './gatecrash/progress';
 import { BEACON_SAVE } from './beacon/save';
-import { LOWSTAR_SAVE } from './lowstar/save';
+import { LOWSTAR_SAVE } from './lowstar/account-save';
 import { MAKI_SAVE } from './maki-save';
 import { PULSE_BESTS } from './pulse/save';
 import { ROUNDS_CUSTOM, ROUNDS_PROGRESS } from './rounds/save';

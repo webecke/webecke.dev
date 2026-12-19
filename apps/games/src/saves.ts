@@ -16,7 +16,6 @@
  * does nothing; the copies wait.
  */
 import { browserStorage, claimGuestSlot, knownUser, slotKey, type KV } from '@webecke/sdk/offline';
-import { useEffect } from 'react';
 import { SAVE_IDS, SAVE_KEYS, type SaveId, type SavePut, type SaveRecord, type SavesAnswer, type SaveSpec } from '../shared/saves';
 
 interface Meta {
@@ -227,26 +226,7 @@ function adopt(kv: KV | null, id: SaveId, slot: string, before: string | null, r
   writeMeta(kv, slot, { rev: record.rev, dirty: false });
   if (next !== before) {
     generations.set(id, generation(id) + 1);
-    globalThis.dispatchEvent?.(new CustomEvent(SAVE_ADOPTED, { detail: id }));
+    // A page (App.tsx) listens; tests run with no window.
+    (globalThis as unknown as { dispatchEvent?: (e: Event) => boolean }).dispatchEvent?.(new CustomEvent(SAVE_ADOPTED, { detail: id }));
   }
-}
-
-/**
- * Keeps the saves in step while the app is open: now, when someone signs in (`owner`
- * changes), when the phone comes back online and when the app comes back to the front.
- */
-export function useSaveSync(owner: string | null) {
-  useEffect(() => {
-    if (!owner) return;
-    const run = () => {
-      if (document.visibilityState === 'visible') void syncSaves();
-    };
-    run();
-    window.addEventListener('online', run);
-    document.addEventListener('visibilitychange', run);
-    return () => {
-      window.removeEventListener('online', run);
-      document.removeEventListener('visibilitychange', run);
-    };
-  }, [owner]);
 }
