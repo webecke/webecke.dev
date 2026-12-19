@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allAround, applyPick, byId, checkPick, gameOptions, holderOf, lockAt, revealAt, scorePick, standings } from '../shared/scoring';
+import { allAround, applyPick, byId, checkPick, gameOptions, holderOf, lockAt, scorePick, standings } from '../shared/scoring';
 import type { Game, Pick } from '../shared/types';
 
 const T0 = Date.parse('2026-12-19T01:00:00Z');
@@ -100,7 +100,6 @@ describe('the bracket', () => {
     expect(lockAt(b.r1, map)).toBe(Infinity);
     expect(lockAt(b.qf, map)).toBe(Date.parse(b.r1.kickoff));
     expect(lockAt(b.sf, map)).toBe(Date.parse(b.r1.kickoff));
-    expect(revealAt(b.qf2, map)).toBe(Date.parse(b.r1b.kickoff));
   });
 
   it('lets only teams that can still get there be picked', () => {

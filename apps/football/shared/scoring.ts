@@ -15,8 +15,7 @@
  * Every point in a round is multiplied by that round's multiplier (contests.ts).
  */
 import { MAX_MARGIN, MIN_MARGIN, multOf } from './contests';
-import type { ContestId, Game, Pick, PickView, Side } from './types';
-import { isHidden } from './types';
+import type { ContestId, Game, Pick, Side } from './types';
 
 export const POINTS = { touchdown: 6, twoPoint: 2, extraPoint: 1, fieldGoal: 3, belt: 3, safety: 2 } as const;
 /** "Close" for the extra point and the field goal; "very close" for the two-point conversion. */
@@ -104,9 +103,6 @@ export function descendants(g: Game, all: Game[]): Game[] {
 export function lockAt(g: Game, games: GameMap): number {
   return Math.min(Infinity, ...ancestors(g, games).map((a) => ms(a.kickoff)));
 }
-
-/** When everyone can see everyone's picks for this game: once nobody can pick it for full points. */
-export const revealAt = (g: Game, games: GameMap): number => Math.min(ms(g.kickoff), lockAt(g, games));
 
 export const hasStarted = (g: Game, now: number) => now >= ms(g.kickoff) || g.status !== 'scheduled';
 
@@ -204,7 +200,7 @@ export interface StandingRow {
   scores: Record<string, PickScore>;
 }
 
-export function standings(contest: ContestId, games: Game[], picks: Record<string, Record<string, PickView>>): StandingRow[] {
+export function standings(contest: ContestId, games: Game[], picks: Record<string, Record<string, Pick>>): StandingRow[] {
   const map = byId(games);
   const mine = games.filter((g) => g.contest === contest);
   const rows: StandingRow[] = [];
@@ -213,7 +209,7 @@ export function standings(contest: ContestId, games: Game[], picks: Record<strin
     const row: StandingRow = { player, rank: 0, points: 0, off: 0, scored: 0, right: 0, scores: {} };
     for (const g of mine) {
       const p = theirs[g.id];
-      if (!p || isHidden(p)) continue;
+      if (!p) continue;
       const s = scorePick(g, p, map);
       row.scores[g.id] = s;
       if (!s.done) continue;

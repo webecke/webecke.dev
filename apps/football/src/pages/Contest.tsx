@@ -3,10 +3,10 @@ import { Avatar, Card, CardContent, CardHeader, CardTitle, cn, Container, Native
 import { ArrowLeft, ArrowRight, Pencil } from 'lucide-react';
 import { CONTESTS, roundName } from '../../shared/contests';
 import { hasStarted, sideSeed, sideTeam, type StandingRow } from '../../shared/scoring';
-import type { ContestId, Game, PickView } from '../../shared/types';
-import { isHidden } from '../../shared/types';
+import type { ContestId, Game, Pick } from '../../shared/types';
 import { CONTEST_EMOJI, StatusLine, BowlLogo, teamColors, TeamLogo } from '../components/bits';
 import { Bracket, bracketShape, PickLine } from '../components/Bracket';
+import { Rules } from '../components/Rules';
 import { ContestStandings } from '../components/Standings';
 import { dayText, kickoffText, useBoard, usePlayerNames } from '../data';
 import { Link, navigate } from '../router';
@@ -38,20 +38,26 @@ export function ContestPage({ contest, player: asked }: { contest: ContestId; pl
       <Banner contest={contest} />
       <Container wide className="flex flex-col gap-6 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         {!own.length ? (
-          <Card>
-            <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
-              <Sherryl pose="sleeping" />
-              <p className="font-semibold">{CONTESTS[contest].waiting ?? 'No games yet.'}</p>
-            </CardContent>
-          </Card>
+          <>
+            <Card>
+              <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
+                <Sherryl pose="sleeping" />
+                <p className="font-semibold">{CONTESTS[contest].waiting ?? 'No games yet.'}</p>
+              </CardContent>
+            </Card>
+            <Rules />
+          </>
         ) : pickem ? (
-          // Pick'em: the games, with the standings beside them on a wide screen.
+          // Pick'em: the games, with the standings and rules beside them on a wide screen.
           <div className="grid items-start gap-6 lg:grid-cols-[1fr_340px]">
             <div className="flex flex-col gap-6">
               <WhosePicks contest={contest} players={players} player={player} />
               <GameList games={shape.loose} player={player} />
             </div>
-            <div className="lg:sticky lg:top-20">{standings}</div>
+            <div className="flex flex-col gap-6">
+              {standings}
+              <Rules />
+            </div>
           </div>
         ) : (
           // Bracket: it needs the full width, so the standings go under it.
@@ -61,7 +67,10 @@ export function ContestPage({ contest, player: asked }: { contest: ContestId; pl
             {shape.loose.length > 0 && <GameList games={shape.loose} player={player} />}
             <div className="grid items-start gap-6 lg:grid-cols-2">
               {standings}
-              <Rounds contest={contest} />
+              <div className="flex flex-col gap-6">
+                <Rounds contest={contest} />
+                <Rules />
+              </div>
             </div>
           </>
         )}
@@ -207,10 +216,10 @@ function GameList({ games, player }: { games: Game[]; player: string | null }) {
 }
 
 /** One game in the list: its bowl, both teams with records and scores, and the pick shown. */
-function GameCard({ game, pick, showPick }: { game: Game; pick: PickView | undefined; showPick: boolean }) {
+function GameCard({ game, pick, showPick }: { game: Game; pick: Pick | undefined; showPick: boolean }) {
   const { teams, gameMap } = useBoard();
   const final = game.status === 'final';
-  const picked = pick && !isHidden(pick) ? (pick.swapTeam ?? pick.team) : null;
+  const picked = pick ? (pick.swapTeam ?? pick.team) : null;
   const title = game.name === roundName(game.contest, game.round) ? CONTESTS[game.contest].name : game.name;
   return (
     <article className="bg-card shadow-card flex flex-col gap-3 rounded-xl border p-4">
