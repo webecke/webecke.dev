@@ -13,7 +13,7 @@
  *
  * - puzzle: think, alone. A puzzle each day (Waddles and Maki Loop have levels too);
  *   Rounds is cases to solve, one decision at a time; Spellweave is a map of levels.
- * - arcade: react, alone. Endless runs for the best score of the day; one handler and
+ * - arcade: react, alone. Endless runs for the best score; one handler and
  *   table for all. Pulse, the rhythm game, keeps its best scores on the phone instead,
  *   and Star Slice is levels, with a leaderboard of how many each person has finished.
  *   Beacon keeps its runs on the phone too: sparks from each run buy upgrades for the next.
@@ -32,7 +32,7 @@ export type GameType = (typeof GAME_TYPES)[number];
 /** What the front page says about each game type. */
 export const GAME_TYPE_INFO: Record<GameType, { name: string; blurb: string }> = {
   puzzle: { name: 'Puzzle', blurb: 'Take your time: a puzzle a day, and more when you want them.' },
-  arcade: { name: 'Arcade', blurb: 'Quick hands: one run at a time, for the best score of the day.' },
+  arcade: { name: 'Arcade', blurb: 'Quick hands: one run at a time, for the best score ever.' },
   'turn-based': { name: 'Turn based', blurb: 'Outthink each other: online, against the computer, or passing one phone.' },
   brawl: { name: 'Brawl', blurb: 'Live goat fights: shove each other out, on one phone or a big screen.' },
   party: { name: 'Party', blurb: 'A whole room, everyone on their own phone.' },

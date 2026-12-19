@@ -23,8 +23,7 @@
  *                  /royale/play/<foes>/<level>  a brawl on this screen
  *         /weave  Spellweave's map of levels;  /weave/<n>  level n
  *         /dash, /parry, /slinger, /tiles  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles;
- *         /<game>/leaderboard(/best|/today)  their leaderboards, today and all time; the bare
- *         address shows the game's main one (mainArcadeBoard: all time for Buzzy Bee)
+ *         /<game>/leaderboard(/today)  their leaderboards, all time and today (/best is all time too)
  *         /questions  36 Questions: the packs and your game so far;  /questions/make  make your own deck;
  *                     /questions/play  the game on this phone
  *         /twenty  20 Questions;  /twenty/play  with friends on this phone;  /twenty/phone  the phone guesses;
@@ -58,7 +57,7 @@ import { LeaderboardPage } from './games/waddle/LeaderboardPage';
 import { today } from '../shared/boards';
 import { dailyRound, levelRound } from './games/waddle/levels';
 import { loadProgress } from './games/waddle/storage';
-import { mainArcadeBoard, type ArcadeGame } from '../shared/arcade';
+import type { ArcadeGame } from '../shared/arcade';
 import { levelAt } from '../shared/weave-levels';
 import { ArcadeLeaderboardPage } from './games/arcade/Leaderboard';
 import { Hub } from './Hub';
@@ -594,7 +593,7 @@ function Page({ path: asked }: { path: string }) {
   const arcade = path.match(/^\/(dash|parry|slinger|tiles|buzzybee)(\/leaderboard(?:\/(best|today))?)?$/);
   if (arcade) {
     const game = arcade[1] as ArcadeGame;
-    if (arcade[2]) return <ArcadeLeaderboardPage key={game} game={game} board={(arcade[3] as 'best' | 'today' | undefined) ?? mainArcadeBoard(game)} />;
+    if (arcade[2]) return <ArcadeLeaderboardPage key={game} game={game} board={arcade[3] === 'today' ? 'today' : 'best'} />;
     const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay, tiles: TilesPlay, buzzybee: BuzzyBeePlay }[game as Exclude<ArcadeGame, 'weave'>];
     return (
       <Loading>
