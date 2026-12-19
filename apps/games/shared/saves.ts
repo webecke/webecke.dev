@@ -18,7 +18,7 @@
  */
 
 /** Every save, by its id in the API (`/api/saves/<id>`) and the database. */
-export const SAVE_IDS = ['gatecrash', 'chalice-record', 'ember-record', 'beacon', 'pulse-bests', 'weave', 'lowstar', 'rounds-progress', 'rounds-custom', 'maki'] as const;
+export const SAVE_IDS = ['gatecrash', 'chalice-record', 'ember-record', 'beacon', 'pulse-bests', 'weave', 'lowstar', 'rounds-progress', 'rounds-custom', 'maki', 'dash-best', 'parry-best', 'slinger-best', 'tiles-best', 'buzzybee-best'] as const;
 export type SaveId = (typeof SAVE_IDS)[number];
 
 export const isSaveId = (v: unknown): v is SaveId => typeof v === 'string' && (SAVE_IDS as readonly string[]).includes(v);
@@ -39,6 +39,11 @@ export const SAVE_KEYS: Record<SaveId, string> = {
   'rounds-progress': 'games:rounds:v1:progress',
   'rounds-custom': 'games:rounds:v1:custom',
   maki: 'games:maki:v4:progress',
+  'dash-best': 'games:dash:v1:best',
+  'parry-best': 'games:parry:v1:best',
+  'slinger-best': 'games:slinger:v1:best',
+  'tiles-best': 'games:tiles:v1:best',
+  'buzzybee-best': 'games:buzzybee:v1:best',
 };
 
 export interface SaveSpec<T> {
