@@ -126,6 +126,13 @@ There are no lives. Close every box to clear it.
   can't be cleared, and with 5 seats even a random greedy player clears almost every one. `makeLevel` deals one and keeps it only if
   `botPlay`, a greedy computer player with some randomness, can clear it in one of 24 goes.
   **Today's rush** (`/maki/today`) is a level everyone gets for the day.
+- The belt runs at a **medium pace** on every level: one tick every 250 ms at the normal
+  1x (`NORMAL_TICK_MS` in `src/games/maki/speed.ts`; it used to be 150). The **speed
+  button** beside Pause switches to 2x (125 ms a tick) and back to 1x, and the choice is
+  kept on the phone (`games:maki:v4:speed`). Speed only changes how long a tick takes on
+  screen: the rules, the taps and a round's time stay in ticks of `TICK_MS`.
+- The levels list on `/maki` shows every level you've reached and the locked ones still
+  to come, at least 24 (`LEVELS_SHOWN`). Levels are made as you go, so they don't run out.
 - The eight sushi (`Sushi.tsx`) each have their own shape and their own plate color, so
   none depends on color alone.
 - Next: leaderboards (the Worker would replay a round's taps to check it), hidden pieces,

@@ -8,6 +8,9 @@ import type { Tap } from '../../../shared/maki';
 // v2 to v4: the levels changed while only the owner was playing, so progress started over.
 const PREFIX = 'games:maki:v4:';
 
+/** How many levels the list shows at least, locked ones included. Levels carry on past it. */
+export const LEVELS_SHOWN = 24;
+
 export interface Progress {
   /** The highest level you can play: one past the last one you cleared. */
   level: number;
@@ -83,6 +86,17 @@ export function clearRound(key: string) {
   } catch {
     // Nothing to clear.
   }
+}
+
+/** How fast the belt runs: 1 is the normal medium pace, 2 is twice as fast. */
+export type Speed = 1 | 2;
+
+export function loadSpeed(): Speed {
+  return read<unknown>('speed') === 2 ? 2 : 1;
+}
+
+export function saveSpeed(speed: Speed) {
+  write('speed', speed);
 }
 
 /** A time as m:ss.t */

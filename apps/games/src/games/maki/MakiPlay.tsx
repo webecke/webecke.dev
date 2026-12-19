@@ -1,20 +1,21 @@
 /**
  * Playing a Maki Loop round: the board, the clock, the belt's count, pause, and what
- * happens when it's cleared or jams. The belt runs one tick every TICK_MS once the first
+ * happens when it's cleared or jams. The belt runs one tick at a time (see speed.ts) once the first
  * box is tapped, counted off the board's frames (so it moves in step with what's drawn);
  * the round's time is its ticks, so pausing stops the clock and hides the board. The round is kept as its taps (sessionStorage) and rebuilt by replaying them.
  */
 import { Button, Dialog } from '@webecke/ui';
-import { ArrowLeft, Pause, Play, RotateCcw } from 'lucide-react';
+import { ArrowLeft, FastForward, Pause, Play, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { BOX_SIZE, TICK_MS, cantTap, levelTrack, replay, riding, roundMs, start, step, tap, type State, type Tap } from '../../../shared/maki';
+import { BOX_SIZE, cantTap, levelTrack, replay, riding, roundMs, start, step, tap, type State, type Tap } from '../../../shared/maki';
 import { navigate } from '../../router';
 import { haptic } from '../waddle/haptics';
 import { Board } from './Board';
 import { BIGGEST_BOARD, tableSize, type BoardSize } from './track';
 import { levelFor, levelRound, type Round } from './levels';
-import { clearRound, loadProgress, loadRound, recordClear, saveRound, stopwatch } from './storage';
+import { clearRound, loadProgress, loadRound, loadSpeed, recordClear, saveRound, saveSpeed, stopwatch, type Speed } from './storage';
+import { tickMs } from './speed';
 import { KaitenScene } from './Scene';
 
 /** Save the round in progress every this many ticks (and on every tap). */
@@ -40,6 +41,10 @@ export function MakiPlay({ round }: { round: Round }) {
   const [message, setMessage] = useState('');
   const [best, setBest] = useState<number | undefined>(() => loadProgress().best[round.key]);
   const [endOpen, setEndOpen] = useState(true);
+  // 1x is the normal medium pace; the speed button switches to 2x and back. Remembered on this phone.
+  const [speed, setSpeed] = useState<Speed>(loadSpeed);
+  const speedRef = useRef(speed);
+  speedRef.current = speed;
   const roomRef = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState<BoardSize | null>(null);
 
@@ -74,12 +79,12 @@ export function MakiPlay({ round }: { round: Round }) {
     saveRound(round.key, { taps: taps.current, tick: state.current.tick, at: Date.now() });
   }, [round.key]);
 
-  // The belt: a tick every TICK_MS of the board's frames while it runs, and how far into
+  // The belt: a tick every tickMs(speed) of the board's frames while it runs, and how far into
   // the next one it is, so the board can draw the seats in between.
   const elapsed = useRef(0);
   const live = useRef(running);
   live.current = running;
-  const progress = useCallback(() => elapsed.current / TICK_MS, []);
+  const progress = useCallback(() => elapsed.current / tickMs(speedRef.current), []);
   const advance = useCallback(() => {
     const st = state.current;
     const news = step(st, level);
@@ -101,10 +106,10 @@ export function MakiPlay({ round }: { round: Round }) {
       if (!live.current) return;
       // A long gap (a slow phone, a throttled tab) doesn't fast-forward the belt.
       elapsed.current += Math.min(ms, 100);
-      if (elapsed.current < TICK_MS) return;
+      if (elapsed.current < tickMs(speedRef.current)) return;
       flushSync(() => {
-        while (elapsed.current >= TICK_MS && state.current.status === 'playing') {
-          elapsed.current -= TICK_MS;
+        while (elapsed.current >= tickMs(speedRef.current) && state.current.status === 'playing') {
+          elapsed.current -= tickMs(speedRef.current);
           advance();
         }
         if (state.current.status !== 'playing') elapsed.current = 0;
@@ -171,6 +176,15 @@ export function MakiPlay({ round }: { round: Round }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onTap, started, over]);
 
+  function toggleSpeed() {
+    const next: Speed = speed === 1 ? 2 : 1;
+    // Keep how far into the next tick the belt is, so switching doesn't jump it.
+    elapsed.current = (elapsed.current / tickMs(speed)) * tickMs(next);
+    setSpeed(next);
+    saveSpeed(next);
+    haptic('tick');
+  }
+
   function playAgain() {
     clearRound(round.key);
     state.current = start(level);
@@ -221,9 +235,21 @@ export function MakiPlay({ round }: { round: Round }) {
 
       <div className="flex w-full max-w-xl shrink-0 items-center justify-between gap-2">
         <BeltCount riding={onBelt} waiting={queued} capacity={level.capacity} />
-        <Button variant="outline" size="sm" disabled={!started || over} onClick={() => setPaused((p) => !p)} aria-pressed={paused}>
-          {paused ? <Play /> : <Pause />} {paused ? 'Carry on' : 'Pause'}
-        </Button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Button
+            variant={speed === 2 ? 'default' : 'outline'}
+            className="h-11 min-w-16 px-3 text-base font-bold tabular-nums"
+            disabled={over}
+            onClick={toggleSpeed}
+            aria-pressed={speed === 2}
+            aria-label={speed === 2 ? 'Speed 2x. Tap to go back to normal speed.' : 'Speed 1x, normal. Tap to speed up to 2x.'}
+          >
+            <FastForward /> {speed}x
+          </Button>
+          <Button variant="outline" className="h-11 px-3" disabled={!started || over} onClick={() => setPaused((p) => !p)} aria-pressed={paused}>
+            {paused ? <Play /> : <Pause />} {paused ? 'Carry on' : 'Pause'}
+          </Button>
+        </div>
       </div>
 
       {/* The wooden table fills the room left, at the shared scale, and the belt spreads out across it. */}

@@ -1,13 +1,13 @@
 /** Maki Loop's front page: carry on, today's rush, how to play, settings, and every level you've reached. */
 import { Button, Card, CardContent, CardHeader, CardTitle, Container, cn } from '@webecke/ui';
-import { CalendarDays, Check, Play } from 'lucide-react';
+import { CalendarDays, Check, Lock, Play } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { BOX_SIZE } from '../../../shared/maki';
 import { Link, navigate } from '../../router';
 import { asSwitch, haptic, hapticsAvailable } from '../waddle/haptics';
 import { loadHaptics, saveHaptics } from '../waddle/storage';
 import { dailyRound, levelRound } from './levels';
-import { loadProgress, loadRound, stopwatch } from './storage';
+import { LEVELS_SHOWN, loadProgress, loadRound, stopwatch } from './storage';
 import { KaitenScene } from './Scene';
 import { Sushi } from './Sushi';
 
@@ -77,8 +77,22 @@ export function MakiHome() {
       <section className="flex flex-col gap-3">
         <h3 className="text-xl font-bold">Levels</h3>
         <ol className="grid grid-cols-5 gap-2 sm:grid-cols-8">
-          {Array.from({ length: progress.level }, (_, i) => i + 1).map((level) => {
+          {/* Every level up to the one you've reached, and the ones still to come, locked, so you can see what's ahead. */}
+          {Array.from({ length: Math.max(LEVELS_SHOWN, progress.level + 1) }, (_, i) => i + 1).map((level) => {
             const best = progress.best[`level:${level}`];
+            if (level > progress.level) {
+              return (
+                <li key={level}>
+                  <span
+                    aria-label={`Level ${level}, locked`}
+                    className="bg-muted text-muted-foreground relative flex h-16 flex-col items-center justify-center rounded-xl text-lg font-bold tabular-nums opacity-70"
+                  >
+                    <span>{level}</span>
+                    <Lock className="size-3.5" aria-hidden />
+                  </span>
+                </li>
+              );
+            }
             return (
               <li key={level}>
                 <Link
@@ -103,7 +117,7 @@ export function MakiHome() {
             );
           })}
         </ol>
-        <p className="text-muted-foreground text-sm">Levels grow as you go: more kinds of sushi, fewer spare boxes, a shorter belt.</p>
+        <p className="text-muted-foreground text-sm">Clear a level to open the next one. Levels grow as you go: more kinds of sushi, fewer spare boxes, a shorter belt.</p>
       </section>
     </Container>
   );
