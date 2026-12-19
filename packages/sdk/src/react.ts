@@ -103,7 +103,8 @@ export function createUserStore(fetchImpl: typeof fetch = (...a) => fetch(...a),
         }
         if (!res.ok) throw new Error(`/_webecke/me returned ${res.status}`);
         const body = (await res.json()) as { user?: WebeckeUser | null };
-        noteSignedIn(body.user ?? null, remember);
+        // Nobody signed in doesn't forget who uses this phone; only signing out does.
+        if (body.user) noteSignedIn(body.user, remember);
         set({ status: 'ready', user: body.user ?? null, error: null, offline: false });
       } catch (err) {
         set({ status: 'error', user: null, error: err instanceof Error ? err : new Error(String(err)), offline: false });
@@ -161,6 +162,8 @@ export function login(returnTo: string = currentPath()): void {
  * form: the gate only signs out on POST, so other sites can't do it with a link.
  */
 export function logout(returnTo: string = currentPath()): void {
+  // This phone is nobody's now: what's played next is the guest's.
+  noteSignedIn(null);
   const form = document.createElement('form');
   form.method = 'POST';
   form.action = `/_webecke/logout?return=${encodeURIComponent(returnTo)}`;

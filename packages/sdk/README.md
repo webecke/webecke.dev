@@ -230,7 +230,9 @@ never saved. A `public/sw.js` fails the build.
 
 **Who was signed in.** `useKnownUser()` (React) or `knownUser()` gives the last person
 the gate said was signed in on this phone (`{ id, name, picture, groups, role }`, no
-email), for keying what's saved; `useUser()` gives them as the user while offline. `useUser()` keeps it up to date; it's cleared when the gate says nobody is.
+email), for keying what's saved; `useUser()` gives them as the user while offline. `useUser()` keeps it up to date. Most phones have one person, so it's kept when the gate
+says nobody is signed in (a pass that ran out): only `logout()` clears it, and someone
+else signing in replaces it.
 
 **Each person's own copy.** `slotKey(base, userId)` is where to keep something of one
 person's on the phone (`base@<id>`, or `base` for the guest, so what was there before

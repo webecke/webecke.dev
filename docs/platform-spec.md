@@ -613,8 +613,9 @@ interface WebeckeUser {
   - The page remembers the last person signed in here (`knownUser()`, from the gate's
     `/_webecke/me`, in `localStorage`: id, name, picture, groups and role, no email) to
     stamp what it saves, and `useUser()` gives them as the user while offline.
-    It's cleared when the gate says nobody's signed in, and kept when the gate can't be
-    reached.
+    Most phones have one person, so it's kept when the gate says nobody's signed in (a
+    pass that ran out) or can't be reached: only signing out (`logout()`) clears it, and
+    someone else signing in replaces it.
   - **What waits to be sent** goes in the SDK's outbox (`@webecke/sdk/outbox`), each
     entry stamped with that person's id (or none: the guest's). It's sent only once the
     gate says that same person is signed in. The next person to sign in claims the

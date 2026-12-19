@@ -70,7 +70,7 @@ describe('useUser', () => {
 });
 
 describe('remembering who was signed in', () => {
-  it('useUser remembers the person, and forgets them when the gate says nobody', async () => {
+  it('useUser remembers the person, and keeps them when the gate says nobody (a pass that ran out)', async () => {
     localStorage.clear();
     let user: unknown = mom;
     const store = createUserStore((async () => Response.json({ user })) as unknown as typeof fetch);
@@ -79,7 +79,12 @@ describe('remembering who was signed in', () => {
     expect(knownUser()?.id).toBe(mom.id);
     user = null;
     await act(() => store.refresh());
-    expect(knownUser()).toBeNull();
+    expect(screen.getByText('signed out')).toBeTruthy();
+    expect(knownUser()?.id).toBe(mom.id);
+    // Someone else signing in replaces them.
+    user = { ...mom, id: 'usr_dad', name: 'Dad' };
+    await act(() => store.refresh());
+    expect(knownUser()?.id).toBe('usr_dad');
   });
 
   it('useUser keeps the person when there’s no signal', async () => {
@@ -156,7 +161,6 @@ describe('with no signal', () => {
     expect(await screen.findByText('Mom member family [] offline')).toBeTruthy();
     await act(async () => answer(Response.json({ user: null })));
     expect(await screen.findByText('signed out')).toBeTruthy();
-    expect(knownUser()).toBeNull();
   });
 
   it('asks the gate again when the signal comes back, and when the app comes back to the front', async () => {
@@ -196,6 +200,13 @@ describe('login / logout', () => {
     } as Location);
     login();
     expect(assign).toHaveBeenLastCalledWith('/_webecke/login?return=%2Flist%3Fq%3Dpie%23top');
+  });
+
+  it('logout forgets who uses this phone', () => {
+    noteSignedIn(mom);
+    vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
+    logout('/');
+    expect(knownUser()).toBeNull();
   });
 
   it('logout submits a POST form (no GET logout)', () => {

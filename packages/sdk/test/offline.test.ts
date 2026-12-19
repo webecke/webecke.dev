@@ -80,11 +80,11 @@ describe('whoAmI', () => {
     expect(knownUser(kv)?.id).toBe(mom.id);
   });
 
-  it('says nobody, and forgets who it was', async () => {
+  it('says nobody, and keeps who uses this phone (only signing out forgets them)', async () => {
     const kv = memory();
     noteSignedIn(mom, kv);
     expect(await whoAmI((async () => Response.json({ user: null })) as unknown as typeof fetch, kv)).toBeNull();
-    expect(knownUser(kv)).toBeNull();
+    expect(knownUser(kv)?.id).toBe(mom.id);
   });
 
   it('says offline with no signal or a broken answer, and keeps who it was', async () => {

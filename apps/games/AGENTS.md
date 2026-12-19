@@ -968,10 +968,13 @@ before. The service worker is the SDK's (`webeckeOffline()` in `vite.config.ts`,
   signal.
 
 **Each person on a shared phone has their own.** What a game keeps on the phone is kept
-per person: `<key>@<user id>` for whoever is signed in here (`knownUser()` from
-`@webecke/sdk/offline`), and `<key>` itself for whoever isn't (the guest; what was saved
-before people had their own is the guest's). The next person to sign in on the phone
-claims the guest's, merged so it never sets them back.
+per person: `<key>@<user id>` for whoever uses this phone (`knownUser()` from
+`@webecke/sdk/offline`: the last person signed in, kept while their pass runs out and
+with no signal, until they sign out), and `<key>` itself for nobody (the guest; what was
+saved before people had their own is the guest's). The next person to sign in on the
+phone claims the guest's, merged so it never sets them back. Most phones have one person,
+so this is mostly so progress made before signing in isn't lost; a shared phone works, but
+isn't what it's built around.
 
 **Account saves** (`src/saves.ts`, `shared/saves.ts`, `worker/saves.ts`) are a game's
 progress, kept in the person's account too, so it follows them to another phone:

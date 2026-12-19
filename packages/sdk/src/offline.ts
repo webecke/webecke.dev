@@ -67,9 +67,11 @@ export function knownUser(kv: KV | null = browserStorage()): KnownUser | null {
 }
 
 /**
- * Records what the gate said: a person (remembered) or nobody (forgotten). Only call it
- * with an answer from the gate; with no answer (no signal), call nothing.
- * `useUser()` and `whoAmI()` call it for you.
+ * Remembers who uses this phone: a person, or nobody (forgotten). `useUser()` and
+ * `whoAmI()` call it with the person the gate says is signed in, and `logout()` with
+ * nobody. When the gate says nobody (a pass that ran out, say), they don't forget: most
+ * phones have one person, whose things should stay theirs until they sign out, or
+ * someone else signs in.
  */
 export function noteSignedIn(user: (Pick<WebeckeUser, 'id' | 'name' | 'picture'> & Partial<Pick<WebeckeUser, 'groups' | 'role'>>) | null, kv: KV | null = browserStorage()): void {
   const before = knownUser(kv);
@@ -126,7 +128,7 @@ export async function whoAmI(fetchImpl: (url: string, init: { credentials: 'same
   } catch {
     return 'offline';
   }
-  noteSignedIn(user, kv);
+  if (user) noteSignedIn(user, kv);
   return user ? { id: user.id } : null;
 }
 
