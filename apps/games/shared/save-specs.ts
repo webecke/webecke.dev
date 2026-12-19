@@ -4,6 +4,7 @@
  * game's page imports only its own (from its folder), to keep its download small.
  */
 import { ARCADE_BEST } from './arcade-best';
+import { BIRDLE_SAVE } from './birdle-save';
 import { CHALICE_RECORD } from './chalice/save';
 import { EMBER_RECORD } from './ember/save';
 import { GATECRASH_SAVE } from './gatecrash/progress';
@@ -12,6 +13,7 @@ import { LOWSTAR_SAVE } from './lowstar/account-save';
 import { MAKI_SAVE } from './maki-save';
 import { PULSE_BESTS } from './pulse/save';
 import { ROUNDS_CUSTOM, ROUNDS_PROGRESS } from './rounds/save';
+import { WADDLE_SAVE } from './waddle-save';
 import { WEAVE_SAVE } from './weave-save';
 import type { SaveId, SaveSpec } from './saves';
 
@@ -31,4 +33,6 @@ export const SAVE_SPECS: Record<SaveId, SaveSpec<unknown>> = {
   'slinger-best': ARCADE_BEST as SaveSpec<unknown>,
   'tiles-best': ARCADE_BEST as SaveSpec<unknown>,
   'buzzybee-best': ARCADE_BEST as SaveSpec<unknown>,
+  'waddle-progress': WADDLE_SAVE as SaveSpec<unknown>,
+  'birdle-days': BIRDLE_SAVE as SaveSpec<unknown>,
 };

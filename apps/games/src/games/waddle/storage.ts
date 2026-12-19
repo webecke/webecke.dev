@@ -1,26 +1,24 @@
 /**
- * What Waddles keeps on this phone: how far you've got and best times (localStorage,
- * each person's own: `progress@<user id>`, the guest's `progress`), settings (the
+ * What Waddles keeps on this phone: how far you've got and best times (an account save,
+ * `waddle-progress`: each person's own, `progress@<user id>`, the guest's `progress`,
+ * and in their account once they're signed in), settings (the
  * phone's), solves waiting for the leaderboard (the outbox, `waddle-solves`, each
  * stamped with whoever played it), and the round you're partway through (sessionStorage,
  * so it's gone once the browser closes).
  */
-import { claimGuestSlot, knownUser, slotKey } from '@webecke/sdk/offline';
+import { knownUser } from '@webecke/sdk/offline';
 import { createOutbox } from '@webecke/sdk/outbox';
 import { EMPTY, LIVES, MARK, PENGUIN, QUESTION, type Square } from '../../../shared/waddle';
 import type { Attempts } from '../../../shared/waddle-board';
+import { WADDLE_SAVE, type WaddleSave } from '../../../shared/waddle-save';
+import { localSave } from '../../saves';
 import { isView, type View } from './view';
 
 const PREFIX = 'games:waddle:v1:';
 /** The game was called Floes, and kept its things under this. */
 const OLD_PREFIX = 'games:floes:v1:';
 
-export interface Progress {
-  /** The highest level you can play: one past the last one you solved. */
-  level: number;
-  /** Fastest solve in seconds, by round key. */
-  best: Record<string, number>;
-}
+export type Progress = WaddleSave;
 
 /** Lives: a wrong penguin costs one of three lives. Relaxed: no lives, rule breaks show in red. */
 export type Mode = 'lives' | 'relaxed';
@@ -111,38 +109,23 @@ function write(name: string, value: unknown) {
 }
 
 /**
- * Where progress is kept: the person signed in here (`knownUser()`), or the guest. A
+ * Where progress is kept: an account save, for the person signed in here or the guest. A
  * guest's progress is the next person's to sign in, merged with theirs (the further
  * level, the faster times), so it never sets them back.
  */
-function progressName(): string {
-  moveFromFloes();
-  const owner = knownUser()?.id ?? null;
-  if (owner) {
-    try {
-      claimGuestSlot(`${PREFIX}progress`, owner, (mine, guest) => mergedProgress(mine, guest), localStorage);
-    } catch {
-      // No storage: nothing to claim.
-    }
-  }
-  return slotKey('progress', owner);
-}
+const progress = localSave('waddle-progress', WADDLE_SAVE);
 
 export function loadProgress(): Progress {
-  const p = read<Partial<Progress>>(progressName());
-  return {
-    level: Number.isInteger(p?.level) && p!.level! >= 1 ? p!.level! : 1,
-    best: p?.best && typeof p.best === 'object' ? p.best : {},
-  };
+  moveFromFloes();
+  return progress.load();
 }
 
 /** Records a solve: unlocks the next level and keeps the best time. */
 export function recordSolve(key: string, seconds: number, level?: number): Progress {
   const p = loadProgress();
   if (level !== undefined && level >= p.level) p.level = level + 1;
-  if (!(p.best[key] <= seconds)) p.best[key] = seconds;
-  write(progressName(), p);
-  return p;
+  if (!(p.best[key]! <= seconds)) p.best[key] = seconds;
+  return progress.store(p);
 }
 
 /**
@@ -151,11 +134,8 @@ export function recordSolve(key: string, seconds: number, level?: number): Progr
  */
 export function mergeSolved(solved: number): Progress {
   const p = loadProgress();
-  if (solved + 1 > p.level) {
-    p.level = solved + 1;
-    write(progressName(), p);
-  }
-  return p;
+  if (solved + 1 <= p.level) return p;
+  return progress.store({ ...p, level: solved + 1 });
 }
 
 /**

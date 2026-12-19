@@ -71,8 +71,8 @@ tries. Each letter sits in an egg that shows a clue: **hatched** (sea blue, with
 for the right letter in the right spot, a **speckled egg** (orange) for a letter that's in
 the word somewhere else, and **pale** for one that isn't. Everyone gets the same word
 each day (`/birdle/today`, picked by the day's number from `ANSWERS`), and **Practice**
-(`/birdle/practice`) gives as many extra words as you like. Daily results go in stats on
-the phone (played, won, streaks, tries); Share copies the clues as emoji, no letters.
+(`/birdle/practice`) gives as many extra words as you like. Daily results go in stats (played, won, streaks, tries), counted from the days each
+person has finished, which are an account save; Share copies the clues as emoji, no letters.
 Birdle has **leader birds** too, for anyone signed in: today's word (fewest tries,
 then quickest, timed from the first letter typed to the last guess) and all time (most
 days won, then fewest tries on average). Only each person's first go at a day's word
@@ -800,6 +800,8 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/boards.ts` | What every game's leaderboards share, page and Worker: today, a real day, how long a day stays open, when a run was played, a board's shape, the rows a page shows, and `clock` |
 | `shared/waddle-board.ts` | Waddles' boards: what's a valid round and time, and what counts |
 | `shared/arcade-best.ts` | The arcade games' personal best as an account save: which games have one (`BEST_SAVES`; not Spellweave), and its rules (`ARCADE_BEST`: the higher score, then the further reached) |
+| `shared/birdle-save.ts` | Birdle's account save: each person's finished days, putting two copies together, and the stats counted from them (`statsOf`) |
+| `shared/waddle-save.ts` | Waddles' account save: the furthest level and best times |
 | `shared/birdle-board.ts` | Birdle's boards: what the page sends and gets back |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
 | `tests/` | Tests for the rules, the levels, the API (`d1.ts` is SQLite standing in for D1) and the Worker |
@@ -986,8 +988,12 @@ and refuses (409) a copy kept for someone else. Saves live in `game_saves`
 its id to `SAVE_IDS` and its phone key to `SAVE_KEYS` (`shared/saves.ts`), and its spec to
 `SAVE_SPECS`; `tests/saves.test.ts` checks every one has rules. The account saves:
 `gatecrash`, `chalice-record`, `ember-record`, `beacon`, `pulse-bests`, `weave`,
-`lowstar`, `rounds-progress`, `rounds-custom`, `maki`, and each arcade game's best
-(`dash-best`, `parry-best`, `slinger-best`, `tiles-best`, `buzzybee-best`).
+`lowstar`, `rounds-progress`, `rounds-custom`, `maki`, `waddle-progress`, `birdle-days`,
+and each arcade game's best (`dash-best`, `parry-best`, `slinger-best`, `tiles-best`,
+`buzzybee-best`). Every game's scores and progress are one of these or on the server
+already (Star Slice's levels, every leaderboard, Tack's records). A game against the
+computer that's still going (Tack, Emberwild, Chalice) stays on the phone, each
+person's own; games with friends on one phone, settings and party games are the phone's.
 
 **What waits to go to a leaderboard** sits in the SDK's outbox (`@webecke/sdk/outbox`),
 stamped with whoever played it, and goes only to that person's account, the next time
@@ -1012,7 +1018,9 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   offline" for each person's own copy and account saves. Waddles keeps the round in
   progress in `sessionStorage` instead, so it's gone when the browser closes, and its
   progress for each person (`progress@<user id>`). Solves waiting for the leader bird are
-  in the outbox (`waddle-solves`). Each round there keeps every solve, in the order they
+  in the outbox (`waddle-solves`). Progress (the furthest level and best times) is an
+  account save (`waddle-progress`, `shared/waddle-save.ts`), so it follows each person to
+  another phone. Each round there keeps every solve, in the order they
   were played (the first 20), as each is a try on the leader bird. A round's own page
   sends any earlier waiting solve of that round before its own (`sendRound`).
 - Waddles' leaderboards live in this app's database (`env.DB`, `webecke-app-games`):
@@ -1061,11 +1069,12 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 - Emberwild keeps on the phone, under `games:ember:v1:`, the game you're playing (`game`,
   checked again whenever it's read), the setup you picked last (`setup`) and your wins,
   losses and best score (`record`, with `record:last` so a game counts once). `record` is
-  an account save (`ember-record`); the game and setup stay on the phone.
+  an account save (`ember-record`); the game (each person's) and setup stay on the phone.
 - Chalice keeps on the phone, under `games:chalice:v1:`, the game you're playing (`game`,
   checked again whenever it's read), the setup you picked last (`setup`) and your wins,
   losses and draws against the computer (`record`, with `record:last` so a game counts once).
-  `record` is an account save (`chalice-record`); the game and setup stay on the phone.
+  `record` is an account save (`chalice-record`); the game (each person's) and setup stay
+  on the phone.
 - Pulse keeps on the phone, under `games:pulse:v1:`, your settings (`settings`: note
   speed, timing offset, hit clicks, volume), the song and level you picked last (`pick`)
   and your best play of each song and level (`bests`), each checked again when it's read.
@@ -1100,7 +1109,8 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   `games:lowstar:prefs`.
 - Tack keeps on the phone, under `games:tack:v1:`, the board, level and side picked last
   (`prefs`), each game on this phone with its score (`local:<board>:<opponent>`; Continue
-  lists the unfinished ones). Finished or forfeited games against the computer wait for
+  lists the unfinished ones; games against the computer are each person's on a shared
+  phone, a game against a friend the phone's). Finished or forfeited games against the computer wait for
   your records in the outbox (`tack-results`; they were under `unsent`). Those go up
   whenever a Tack page opens signed in, so games played signed out count once you sign
   in, unless they were lost (`kept: false`). The server replays each one's moves
@@ -1180,8 +1190,15 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   and in their account once they're signed in, so a best set on another phone shows here.
   When the all-time leaderboard loads, your own row there raises it too, so a best sent
   before bests were saved to the account isn't lost.
-- Birdle keeps each day's guesses, result and start time (`day:<date>`), the practice
-  round (`practice`) and the daily stats (`stats`) under `games:birdle:v1:`. Finished days
+- Birdle keeps under `games:birdle:v1:` every daily word each person has finished
+  (`days`, an account save: `birdle-days`, `shared/birdle-save.ts`: won or lost, tries,
+  the guesses for the newest 400 days, and when), today's word while it's being played
+  (`day:<date>`, each person's), and the practice round (`practice`, the phone's). The
+  stats are counted from `days` (`statsOf`), since two phones' counts can't be put
+  together but their days can; the first result of a day stays. What the phone kept
+  before (a `day:<date>` for every day and one `stats` for everyone) became the guest's
+  `days`, with what the old stats counted that the days can't in `before`, so nobody's
+  stats changed. Finished days
   waiting for the leader birds are in the outbox (`birdle-results`; they were under
   `unsent:<date>`). A waiting day goes up the next time a leader bird shows while you're
   signed in (`src/games/birdle/sync.ts`); the server only takes a day from the day before
