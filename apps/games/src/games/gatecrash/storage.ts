@@ -1,26 +1,13 @@
 /**
- * What Gatecrash keeps on this phone (localStorage, `games:gatecrash:v1`): stars on each
- * level won, coins, and upgrades (shared/gatecrash/progress.ts). Nothing goes to the
- * server.
+ * What Gatecrash keeps (`games:gatecrash:v1`): stars on each level won, coins, and
+ * upgrades (shared/gatecrash/progress.ts). It's an account save (src/saves.ts): on the
+ * phone for each person, and in their account once they're signed in.
  */
-import { emptyProgress, parseProgress, type Progress } from '../../../shared/gatecrash/progress';
+import { GATECRASH_SAVE, type Progress } from '../../../shared/gatecrash/progress';
+import { localSave } from '../../saves';
 
-const KEY = 'games:gatecrash:v1';
+const save = localSave('gatecrash', GATECRASH_SAVE);
 
-export function loadProgress(): Progress {
-  try {
-    const raw = globalThis.localStorage?.getItem(KEY);
-    return raw ? parseProgress(JSON.parse(raw)) : emptyProgress();
-  } catch {
-    return emptyProgress();
-  }
-}
+export const loadProgress = (): Progress => save.load();
 
-export function saveProgress(p: Progress): Progress {
-  try {
-    globalThis.localStorage?.setItem(KEY, JSON.stringify(p));
-  } catch {
-    // Private browsing or a full phone: it plays, it just isn't kept.
-  }
-  return p;
-}
+export const saveProgress = (p: Progress): Progress => save.store(p);

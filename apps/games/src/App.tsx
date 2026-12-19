@@ -47,7 +47,10 @@
  * the arcade games' and Star Slice's were /<game>/leaderbird at first, and are leaderboards.
  */
 import { ButtonLink, Container } from '@webecke/ui';
-import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
+import { useKnownUser } from '@webecke/sdk/react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { OfflineNote } from './components/OfflineNote';
+import { SAVE_ADOPTED, useSaveSync } from './saves';
 import { Header } from './components/Header';
 import { themeFor } from './games';
 import { BirdleHome } from './games/birdle/BirdleHome';
@@ -149,6 +152,7 @@ export function App() {
   const path = usePath().replace(/\/+$/, '') || '/';
   useFreshSignIn();
   useTheme(path);
+  const pageKey = useProgressKey(path);
   // Mafia's and Goat Royale's TV screens fill the screen, with no header (and nobody's
   // picture in it); so does a phone that's a Goat Royale controller.
   const tv = /^\/(mafia|royale)\/[a-zA-Z]{4}\/tv$/.test(path) || /^\/royale\/[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4}$/.test(path);
@@ -161,7 +165,8 @@ export function App() {
           wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || /^\/beacon(\/(armory|workshop|campaign))?$/.test(path) || path === '/gatecrash' || /^\/lowstar(\/(summon|heroes|floor\/\d+))?$/.test(path)}
         />
       )}
-      <Page path={path} />
+      {!tv && <OfflineNote />}
+      <Page key={pageKey} path={path} />
       {showsTutorial(path) && (
         <Suspense fallback={null}>
           <Tutorial path={path} />
@@ -169,6 +174,32 @@ export function App() {
       )}
     </div>
   );
+}
+
+/**
+ * Keeps progress saves in step with the account (src/saves.ts), and gives the page a key
+ * that changes when what it shows may have: someone signed in (their progress, not the
+ * guest's), or the account's copy of a save came in while a game's front page or the
+ * games list was open. A page where a game is being played is never started over: it
+ * picks the new copy up next time, and merges with it if it saves first.
+ */
+function useProgressKey(path: string): string {
+  const known = useKnownUser();
+  useSaveSync(known?.id ?? null);
+  const [owner, setOwner] = useState(known?.id ?? null);
+  // Only a sign-in (or someone else's) changes it: a pass running out mid-game doesn't.
+  useEffect(() => {
+    if (known?.id) setOwner(known.id);
+  }, [known?.id]);
+  const [adopted, setAdopted] = useState(0);
+  const front = /^\/[a-z]*$/.test(path);
+  useEffect(() => {
+    if (!front) return;
+    const bump = () => setAdopted((n) => n + 1);
+    window.addEventListener(SAVE_ADOPTED, bump);
+    return () => window.removeEventListener(SAVE_ADOPTED, bump);
+  }, [front]);
+  return `${owner ?? 'guest'}:${adopted}`;
 }
 
 /**
