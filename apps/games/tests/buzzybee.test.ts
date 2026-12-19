@@ -1,6 +1,6 @@
 // Buzzy Bee's rules.
 import { describe, expect, it } from 'vitest';
-import { plausible } from '../shared/arcade';
+import { mainArcadeBoard, plausible } from '../shared/arcade';
 import { testDb } from './d1';
 import { BEE_X, GROUND_Y, HIT_RY, TRUNK_W, WORLD_H, flap, gapHalfFor, hitsTrunk, newRun, step, type BeeState } from '../shared/buzzybee';
 
@@ -16,6 +16,11 @@ function autoplay(s: BeeState, ms: number) {
 }
 
 describe('Buzzy Bee', () => {
+  it('shows the all-time leaderboard first; the other arcade games show today’s', () => {
+    expect(mainArcadeBoard('buzzybee')).toBe('best');
+    for (const game of ['dash', 'parry', 'slinger', 'tiles'] as const) expect(mainArcadeBoard(game)).toBe('today');
+  });
+
   it('bobs gently in place until the first flap', () => {
     const s = newRun(1);
     const ys = new Set<number>();

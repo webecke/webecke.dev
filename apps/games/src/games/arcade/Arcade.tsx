@@ -1,5 +1,5 @@
 /**
- * What the arcade games' pages share: the page frame (title, best, how to play, today's
+ * What the arcade games' pages share: the page frame (title, best, how to play, the main
  * leaderboard), hearts, the 1-of-3 boon pick, the end of a run, and keyboard handling.
  */
 import { Button, Container, cn } from '@webecke/ui';
@@ -9,7 +9,7 @@ import { ARCADE_NAMES, reachedLabel, type ArcadeGame, type Boon } from '../../..
 import { Link } from '../../router';
 import { clock, today } from '../../../shared/boards';
 import { FullScreenButton, PlayFrame, useFullScreenPlay, useQuietFocus } from '../../components/PlayFrame';
-import { TodayLeaderboard } from './Leaderboard';
+import { MainLeaderboard } from './Leaderboard';
 import { loadBest, queueRun, saveIfBest, type Best } from './storage';
 
 /**
@@ -64,7 +64,7 @@ export function ArcadePage({ game, best, status, stage, howTo, refresh }: { game
             <h3 className="text-lg font-bold">How to play</h3>
             <div className="text-muted-foreground flex flex-col gap-2 text-sm [&_b]:text-foreground [&_kbd]:bg-muted [&_kbd]:text-foreground [&_kbd]:rounded [&_kbd]:px-1.5 [&_kbd]:py-0.5 [&_kbd]:font-mono [&_kbd]:text-xs">{howTo}</div>
           </section>
-          <TodayLeaderboard game={game} refresh={refresh} />
+          <MainLeaderboard game={game} refresh={refresh} />
         </div>
       </div>
     </Container>
