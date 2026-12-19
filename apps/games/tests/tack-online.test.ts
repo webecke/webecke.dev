@@ -438,6 +438,21 @@ describe('the Tack API', () => {
     expect(((await t.call('GET', '/api/tack/records', alex)).body as unknown as Records).computer.classic.hard).toEqual({ wins: 0, losses: 0, draws: 0 });
   });
 
+  it('keeps a claimed game (played signed out) only when it wasn’t lost', async () => {
+    const t = api();
+    const game = { id: '7f1c2a4e-1b2c-4d3e-8f9a-0b1c2d3e4f5a', variant: 'classic', level: 'hard', mark: 'O', moves: finishedClassic, claimed: true };
+    // X wins finishedClassic: playing O, it's a loss, so it isn't kept.
+    expect((await t.call('POST', '/api/tack/computer', sam, game)).body).toEqual({ outcome: 'loss', kept: false });
+    const gaveUp = { ...game, id: '7f1c2a4e-1b2c-4d3e-8f9a-0b1c2d3e4f5b', variant: 'ultimate', moves: [40, 36], forfeit: true };
+    expect((await t.call('POST', '/api/tack/computer', sam, gaveUp)).body).toEqual({ outcome: 'loss', kept: false });
+    expect(t.raw.prepare("select count(*) as n from tack_records where kind = 'computer'").get()).toEqual({ n: 0 });
+    // A win is kept.
+    expect((await t.call('POST', '/api/tack/computer', sam, { ...game, id: '7f1c2a4e-1b2c-4d3e-8f9a-0b1c2d3e4f5c', mark: 'X' })).body).toEqual({ outcome: 'win' });
+    expect(((await t.call('GET', '/api/tack/records', sam)).body as unknown as Records).computer.classic.hard).toEqual({ wins: 1, losses: 0, draws: 0 });
+    // Anything but `true` isn't a claim.
+    expect((await t.call('POST', '/api/tack/computer', sam, { ...game, claimed: 'yes' })).status).toBe(400);
+  });
+
   it('counts online records by board and by opponent', async () => {
     const t = api();
     const play = async (variant: 'classic' | 'ultimate', against: Seat, samWins: boolean) => {

@@ -741,7 +741,12 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/maki/` | Maki Loop's pages (`MakiPages.tsx`; they load lazily): the front page (`MakiHome.tsx`), a round (`MakiPlay.tsx`: fills the screen; the belt's clock, pause, clear and jam), the board (`Board.tsx`: the belt, boxes and lids, the frame loop that glides the seats and hops pieces between places, tap areas over the boxes), where every cell, box and compartment goes for each shape and the one scale they're drawn at (`track.ts`), the sushi and icon (`Sushi.tsx`), the bar picture on the front page and when a level is cleared (`Scene.tsx`: a noren over the counter, sushi riding the loop), each level's recipe (`levels.ts`) and what it keeps on the phone (`storage.ts`). It shares Waddles' haptics and its vibrate switch |
 | `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, `ranking.ts` (the words for where a solve landed) and `sync.ts`, which gets solves to the leader birds |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
-| `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect. `sendWaiting` sends what waits on the phone (Birdle's and the arcade games' results, Tack's games against the computer): a 400 drops one, anything else stops until next time |
+| `src/api.ts` | Calls to the API; a 401 means "not signed in", never a redirect |
+| `src/waiting.ts` | What waits on the phone for a leaderboard (Birdle's days, the arcade games' runs, Tack's games against the computer), in the SDK's outbox, stamped with who played it: `waiting(name, …)` gives `add`, `list` and `send` (see "Working offline") |
+| `src/saves.ts`, `src/useSaveSync.ts` | Account saves on the phone: `localSave(id, spec)` (each person's copy, claiming the guest's), `syncSaves()` with the account, and the hook `App.tsx` runs it from |
+| `src/components/OfflineNote.tsx` | The "no signal" line under the header, and `useOnline()` |
+| `shared/saves.ts`, `shared/save-specs.ts` | Account saves: every save's id and phone key, the shapes the page and Worker send, the merge helpers, and every save's rules (`SAVE_SPECS`) |
+| `worker/saves.ts` | `GET /api/saves` and `PUT /api/saves/<id>`: each person's saves, merged, never backwards |
 | `src/components/CodeJoin.tsx` | Joining by code, for every join box: four letter cells over one field (`CodeCells`, which joins by itself on the fourth letter), asks which game has the code, says where it's taking you and goes there (`CodeJoin`; `JoinTicket` on the front page; `useCodeJoin` for a box drawn its own way, like Goat Royale's) |
 | `src/components/Leaderboard.tsx` | What every game's leaderboards are made of: the page header and tabs, the sign-in prompt, the short board beside a game (`LeaderboardSection`) and the list (`BoardList`: the top, then you below a dashed line). Each game says what a row shows and how to load its board |
 | `src/games/arcade/` | What the arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee) share: the page frame, hearts, boon pick, end of a run and keys (`Arcade.tsx`), their leaderboards (`Leaderboard.tsx`: today and all time; each game's page and `/<game>/leaderboard` show its main one first, `mainArcadeBoard` in `shared/arcade.ts`, which is all time for Buzzy Bee and today for the rest), and what they keep on the phone |
@@ -938,8 +943,59 @@ sky. When changing it, follow these:
 `npm run build` makes the tab icon, the home-screen icons and the manifest from it, so
 people can add the app to their phone's home screen; a bad icon fails the build with
 what to fix. Keep `"/icons/"` in `publicPaths` in `app.json`: phones fetch these without
-signing in. Don't add a service worker; the app doesn't need one to go on the home
-screen, and one that caches pages could show someone else's on a shared phone.
+signing in.
+
+## Working offline
+
+Games works with no signal, from the home screen or a browser tab that has opened it
+before. The service worker is the SDK's (`webeckeOffline()` in `vite.config.ts`,
+`registerOffline()` in `src/main.tsx`); don't write one of your own or add a
+`public/sw.js` (CI refuses it).
+
+- Each build saves the app's files on the phone. A new build downloads only files whose
+  names changed (Vite puts a hash in every name under `assets/`), keeps the build before it
+  (a page still open may need its files) and deletes older ones.
+- Pages try the network first, for 5 seconds, then the saved page. `/api/` and
+  `/_webecke/` are never saved: on a shared phone, nobody sees someone else's answers.
+- `OfflineNote` (under the header) says when there's no signal. The header keeps showing
+  the last person signed in here (`useKnownUser()`) while the gate can't be reached.
+- Games against the computer, on one phone, and practice work offline. Live games
+  (online Tack, tables, Mafia, Undertow, Goat Royale's party mode) and leaderboards need a
+  signal.
+
+**Each person on a shared phone has their own.** What a game keeps on the phone is kept
+per person: `<key>@<user id>` for whoever is signed in here (`knownUser()` from
+`@webecke/sdk/offline`), and `<key>` itself for whoever isn't (the guest; what was saved
+before people had their own is the guest's). The next person to sign in on the phone
+claims the guest's, merged so it never sets them back.
+
+**Account saves** (`src/saves.ts`, `shared/saves.ts`, `worker/saves.ts`) are a game's
+progress, kept in the person's account too, so it follows them to another phone:
+`localSave(id, spec)` gives the page `load()` and `store()`. Each save has a spec
+(`SaveSpec` in `shared/save-specs.ts`): its phone key, `parse` (checks one read back, old
+shapes too) and `merge`, which never goes backwards (the most stars, the furthest level,
+the best time). The phone sends its copy with the account version it started from: the
+same version replaces the account's, anything else is merged. `useSaveSync` (in
+`App.tsx`) syncs when the app opens, on sign-in, when the signal comes back and when
+the app comes to the front; a store syncs 1.5 seconds later. When the account's copy
+comes in, front pages re-read it (`SAVE_ADOPTED`); a game being played isn't restarted.
+`GET /api/saves` gives every save; `PUT /api/saves/<id>` takes `{ owner, base, data }`
+and refuses (409) a copy kept for someone else. Saves live in `game_saves`
+(`migrations/0023`), keyed by `user.id`, 200 KB at most each. A new account save adds
+its id to `SAVE_IDS` and its phone key to `SAVE_KEYS` (`shared/saves.ts`), and its spec to
+`SAVE_SPECS`; `tests/saves.test.ts` checks every one has rules. The account saves:
+`gatecrash`, `chalice-record`, `ember-record`, `beacon`, `pulse-bests`, `weave`,
+`lowstar`, `rounds-progress`, `rounds-custom` and `maki`.
+
+**What waits to go to a leaderboard** sits in the SDK's outbox (`@webecke/sdk/outbox`),
+stamped with whoever played it, and goes only to that person's account, the next time
+they're signed in with a signal: Waddles' solves (`src/games/waddle/sync.ts`), and
+Birdle's days, the arcade games' runs and Tack's games against the computer
+(`src/waiting.ts`). One played with nobody signed in goes to the next person who signs
+in, marked `claimed: true`, and the server keeps it only if it can't set them back:
+Waddles skips a claimed solve played before a try they already have, Birdle a claimed
+loss, Tack a claimed loss or forfeit; an arcade day only keeps its best anyway. Each game
+moved what waited under its own `unsent…` keys into the outbox as the guest's.
 
 Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 `@webecke/ui` if the app wants something playful. People's profile pictures come as
@@ -950,12 +1006,13 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 - `useUser()` (page) and the `user` that `webeckeApp()` passes (Worker) say who's signed
   in. Never read cookies or the `x-webecke-user` header, and never build a login.
 - Each game runs in the browser and keeps its progress in the phone's `localStorage`
-  (keys start `games:<game>:v1:`), so anyone can play without signing in. Waddles keeps
-  the round in progress in `sessionStorage` instead, so it's gone when the browser
-  closes; solves waiting for the leader bird stay in `localStorage` (`unsent:<round>`).
-  Each round there keeps every solve, in the order they were played (the first 20), as
-  each is a try on the leader bird. A round's own page sends any earlier waiting solve of
-  that round before its own (`sendRound`).
+  (keys start `games:<game>:v1:`), so anyone can play without signing in; see "Working
+  offline" for each person's own copy and account saves. Waddles keeps the round in
+  progress in `sessionStorage` instead, so it's gone when the browser closes, and its
+  progress for each person (`progress@<user id>`). Solves waiting for the leader bird are
+  in the outbox (`waddle-solves`). Each round there keeps every solve, in the order they
+  were played (the first 20), as each is a try on the leader bird. A round's own page
+  sends any earlier waiting solve of that round before its own (`sendRound`).
 - Waddles' leaderboards live in this app's database (`env.DB`, `webecke-app-games`):
   `waddle_progress` (each person's highest level solved) and `waddle_solves` (every solve
   of each round: its time, mode, super penguin, lives left (`lives`, empty for Relaxed),
@@ -968,7 +1025,10 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   them. Signing in shares the phone's progress with the account (`/api/waddle/progress`).
   Every solve is queued on the phone and sent at once; one that couldn't go (signed out,
   no signal, or a pass that ran out while the phone sat idle) stays queued and goes up
-  the next time Waddles' page, a level or a leader bird opens signed in (`sync.ts`).
+  the next time Waddles' page, a level or a leader bird opens signed in (`sync.ts`). A
+  solve played signed out goes to the next person who signs in, marked `claimed`; the
+  server leaves it out (`reason: 'earlier'`) when it was played before a try they already
+  have of that round, so it can't become their first try. The level still counts.
 - **The old names.** Waddles was called Floes, then (for a day) Waddle:
   - The game's pages are at `/waddles…`. Its code, storage, API and tables say `waddle`
     (`src/games/waddle/`, `games:waddle:v1:`, `/api/waddle/`, `waddle_…`); people don't
@@ -998,10 +1058,12 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   against the phone (`phone` and `solo`), each checked again whenever it's read.
 - Emberwild keeps on the phone, under `games:ember:v1:`, the game you're playing (`game`,
   checked again whenever it's read), the setup you picked last (`setup`) and your wins,
-  losses and best score (`record`, with `record:last` so a game counts once).
+  losses and best score (`record`, with `record:last` so a game counts once). `record` is
+  an account save (`ember-record`); the game and setup stay on the phone.
 - Chalice keeps on the phone, under `games:chalice:v1:`, the game you're playing (`game`,
   checked again whenever it's read), the setup you picked last (`setup`) and your wins,
   losses and draws against the computer (`record`, with `record:last` so a game counts once).
+  `record` is an account save (`chalice-record`); the game and setup stay on the phone.
 - Pulse keeps on the phone, under `games:pulse:v1:`, your settings (`settings`: note
   speed, timing offset, hit clicks, volume), the song and level you picked last (`pick`)
   and your best play of each song and level (`bests`), each checked again when it's read.
@@ -1012,7 +1074,8 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   on each level, checked again when it's read. It's an account save (`weave`): kept for
   each person on the phone, and in their account once they're signed in.
 - Star Slice keeps on the phone, under `games:starslice:v1:`, how many levels you've
-  finished (`done`). Signed in, its page, the end of a won level and its leaderboard send
+  finished (`done`, for each person; the next to sign in takes the guest's if it's
+  further). Signed in, its page, the end of a won level and its leaderboard send
   that up (`POST /api/starslice/progress`) and take the account's back if it's further, so
   levels finished signed out count once you sign in. The board is `starslice_progress`
   (`migrations/0020`): each person's levels finished and when they first got there
@@ -1026,7 +1089,7 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   signed in. Two copies put together keep the most of everything, and this phone's
   speed, sound and loadout.
 - Gatecrash keeps on the phone, under `games:gatecrash:v1`, the stars on each level won,
-  coins and upgrades, checked again when it's read. Nothing goes to the server.
+  coins and upgrades, checked again when it's read. It's an account save (`gatecrash`).
 - Lowstar keeps, under `games:lowstar:v1`, its crystals, gold, shards, heroes (stars,
   level, echoes, trinket, floors left hurt), squad, trinkets, best floor and summon
   counts, checked again when it's read (`src/games/lowstar/storage.ts`). It's an account
@@ -1035,9 +1098,10 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   `games:lowstar:prefs`.
 - Tack keeps on the phone, under `games:tack:v1:`, the board, level and side picked last
   (`prefs`), each game on this phone with its score (`local:<board>:<opponent>`; Continue
-  lists the unfinished ones), and finished or forfeited games against the computer
-  waiting for your records (`unsent`). Those go up whenever a Tack page opens signed in,
-  so games played signed out count once you sign in. The server replays each one's moves
+  lists the unfinished ones). Finished or forfeited games against the computer wait for
+  your records in the outbox (`tack-results`; they were under `unsent`). Those go up
+  whenever a Tack page opens signed in, so games played signed out count once you sign
+  in, unless they were lost (`kept: false`). The server replays each one's moves
   and records it only if they're legal and the game is over, or, for a forfeit, not over
   yet (it can't check the computer's moves were really the computer's).
 - Tack's online games live in their Durable Objects (each object's own storage, key
@@ -1109,10 +1173,11 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 - Change the schema only with a new migration file; never edit one that has shipped.
   The deploy applies new ones before the new code goes live.
 - Birdle keeps each day's guesses, result and start time (`day:<date>`), the practice
-  round (`practice`), the daily stats (`stats`) and finished days waiting for the leader
-  birds (`unsent:<date>`) under `games:birdle:v1:`. A waiting day goes up the next time a
-  leader bird shows while you're signed in (`src/games/birdle/sync.ts`); the server only
-  takes a day from the day before to the day after.
+  round (`practice`) and the daily stats (`stats`) under `games:birdle:v1:`. Finished days
+  waiting for the leader birds are in the outbox (`birdle-results`; they were under
+  `unsent:<date>`). A waiting day goes up the next time a leader bird shows while you're
+  signed in (`src/games/birdle/sync.ts`); the server only takes a day from the day before
+  to the day after, and a day played signed out only if it was won.
 - Birdle's leader birds are in `birdle_results` (`migrations/0005`): each person's first
   finished result for each day, keyed by `user.id` (no names): won, tries, seconds
   (empty if untimed), when the phone says it was played, and when it arrived

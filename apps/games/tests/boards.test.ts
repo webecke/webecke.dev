@@ -1,7 +1,6 @@
-// What every game's leaderboards share (shared/boards.ts), and sending what waits on the phone (sendWaiting).
+// What every game's leaderboards share (shared/boards.ts). Sending what waits on the phone is tests/waiting.test.ts.
 import { describe, expect, it } from 'vitest';
 import { boardRows, clock, dailyBoardDay, dailyIsOpen, isDay, playedAtFrom, today, type Leaderboard, type RankedEntry } from '../shared/boards';
-import { ApiError, sendWaiting } from '../src/api';
 
 describe('days', () => {
   it('knows a real date', () => {
@@ -70,37 +69,5 @@ describe('the rows a board shows', () => {
 describe('clock', () => {
   it('shows minutes and seconds, and hours once there are some', () => {
     expect([5, 75, 600, 3599, 3600, 3723].map(clock)).toEqual(['0:05', '1:15', '10:00', '59:59', '1:00:00', '1:02:03']);
-  });
-});
-
-describe('sendWaiting', () => {
-  /** Sends in order; `answers` says what each send does: ok, or fails with that status. */
-  async function run(answers: (number | 'ok')[]) {
-    const tried: number[] = [];
-    const done: number[] = [];
-    const sent = await sendWaiting(
-      answers.map((_, i) => i),
-      async (i) => {
-        tried.push(i);
-        const answer = answers[i];
-        if (answer !== 'ok') throw new ApiError('no', answer!);
-      },
-      (i) => done.push(i),
-    );
-    return { sent, tried, done };
-  }
-
-  it('sends everything, in order', async () => {
-    expect(await run(['ok', 'ok', 'ok'])).toEqual({ sent: 3, tried: [0, 1, 2], done: [0, 1, 2] });
-  });
-
-  it('drops one the server turns down for good, and carries on', async () => {
-    expect(await run(['ok', 400, 'ok'])).toEqual({ sent: 2, tried: [0, 1, 2], done: [0, 1, 2] });
-  });
-
-  it('stops when signed out or offline, keeping that one and the rest for next time', async () => {
-    expect(await run(['ok', 401, 'ok'])).toEqual({ sent: 1, tried: [0, 1], done: [0] });
-    expect(await run([0, 'ok'])).toEqual({ sent: 0, tried: [0], done: [] });
-    expect(await run([500, 'ok'])).toEqual({ sent: 0, tried: [0], done: [] });
   });
 });
