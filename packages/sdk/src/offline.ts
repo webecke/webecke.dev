@@ -79,8 +79,9 @@ export function noteSignedIn(user: Pick<WebeckeUser, 'id' | 'name' | 'picture'> 
 export function onKnownUserChange(listener: (user: KnownUser | null) => void): () => void {
   listeners.add(listener);
   let last = knownUser()?.id ?? null;
-  const fromOtherTab = (e: StorageEvent) => {
-    if (e.key !== KNOWN_USER_KEY && e.key !== null) return;
+  const fromOtherTab = (e: Event) => {
+    const key = (e as Event & { key?: string | null }).key;
+    if (key !== KNOWN_USER_KEY && key !== null && key !== undefined) return;
     const now = knownUser();
     if ((now?.id ?? null) === last) return;
     last = now?.id ?? null;
@@ -90,11 +91,13 @@ export function onKnownUserChange(listener: (user: KnownUser | null) => void): (
     last = user?.id ?? null;
   };
   listeners.add(own);
-  globalThis.addEventListener?.('storage', fromOtherTab);
+  // Another tab's change to localStorage. Typed loosely: this also compiles for Workers.
+  const target = globalThis as unknown as { addEventListener?: (type: string, fn: (e: Event) => void) => void; removeEventListener?: (type: string, fn: (e: Event) => void) => void };
+  target.addEventListener?.('storage', fromOtherTab);
   return () => {
     listeners.delete(listener);
     listeners.delete(own);
-    globalThis.removeEventListener?.('storage', fromOtherTab);
+    target.removeEventListener?.('storage', fromOtherTab);
   };
 }
 
@@ -102,7 +105,7 @@ export function onKnownUserChange(listener: (user: KnownUser | null) => void): (
 export type WhoAmI = { id: string } | null | 'offline';
 
 /** Asks the gate who's signed in, and remembers the answer (see `knownUser()`). */
-export async function whoAmI(fetchImpl: typeof fetch = (...a) => fetch(...a), kv: KV | null = browserStorage()): Promise<WhoAmI> {
+export async function whoAmI(fetchImpl: (url: string, init: { credentials: 'same-origin'; cache: 'no-store' }) => Promise<Response> = (url, init) => fetch(url, init), kv: KV | null = browserStorage()): Promise<WhoAmI> {
   let user: WebeckeUser | null;
   try {
     const res = await fetchImpl('/_webecke/me', { credentials: 'same-origin', cache: 'no-store' });
@@ -162,13 +165,23 @@ export interface RegisterOptions {
  *   if (import.meta.env.PROD) registerOffline();
  */
 export function registerOffline(options: RegisterOptions = {}): void {
-  const sw = globalThis.navigator?.serviceWorker;
+  // Typed loosely so this file also compiles for Workers (whose tests use knownUser()).
+  interface Registration {
+    update(): Promise<unknown>;
+  }
+  interface Page {
+    navigator?: { serviceWorker?: { register(url: string, options: { scope: string; updateViaCache: 'none' }): Promise<Registration> } };
+    document: { readyState: string; visibilityState: string; addEventListener(type: string, fn: () => void): void };
+    addEventListener(type: string, fn: () => void, options?: { once: boolean }): void;
+  }
+  const page = globalThis as unknown as Page;
+  const sw = page.navigator?.serviceWorker;
   if (!sw) return;
   const register = () => {
     sw.register(options.url ?? '/sw.js', { scope: '/', updateViaCache: 'none' }).then(
       (registration) => {
-        document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'visible') registration.update().catch(() => {});
+        page.document.addEventListener('visibilitychange', () => {
+          if (page.document.visibilityState === 'visible') registration.update().catch(() => {});
         });
       },
       () => {
@@ -176,6 +189,6 @@ export function registerOffline(options: RegisterOptions = {}): void {
       },
     );
   };
-  if (document.readyState === 'complete') register();
-  else window.addEventListener('load', register, { once: true });
+  if (page.document.readyState === 'complete') register();
+  else page.addEventListener('load', register, { once: true });
 }
