@@ -6,6 +6,7 @@
  */
 import { CHALICE_RECORD, type DrawnRecord } from '../../../shared/chalice/save';
 import { localSave } from '../../saves';
+import { claimGuestSlot, knownUser, slotKey } from '@webecke/sdk/offline';
 import { DIMS, GARNET, GOLD, LEVELS, isGame, type Dims, type Game, type Opponent, type Side } from '../../../shared/chalice/rules';
 
 const GAME = 'games:chalice:v1:game';
@@ -31,11 +32,18 @@ function write(key: string, value: unknown) {
   }
 }
 
+/** The game being played is each person's on a shared phone: the guest's goes to the next to sign in, if they have none. */
+function gameKey(): string {
+  const owner = knownUser()?.id ?? null;
+  if (owner) claimGuestSlot(GAME, owner, (mine, guest) => mine ?? guest);
+  return slotKey(GAME, owner);
+}
+
 export function loadGame(): Game | null {
-  const g = read(GAME);
+  const g = read(gameKey());
   return isGame(g) ? g : null;
 }
-export const saveGame = (g: Game | null) => write(GAME, g);
+export const saveGame = (g: Game | null) => write(gameKey(), g);
 
 export interface Setup {
   dims: Dims;
