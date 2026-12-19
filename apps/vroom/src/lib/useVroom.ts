@@ -31,7 +31,7 @@ import {
   type OutboxItem,
   type WhoAmI,
 } from '../../shared/outbox';
-import type { VroomData, Car, FillUpInput, ImportInput, Member, ServiceInput } from '../../shared/types';
+import type { VroomData, Car, FillUpInput, ImportInput, LocationsInput, Member, ServiceInput } from '../../shared/types';
 import type { Reminders } from '../../shared/reminders';
 import { api } from '../api';
 
@@ -262,6 +262,16 @@ export function useVroom() {
     [load],
   );
 
+  /** Where stations are, from a spreadsheet: only ones with no location yet take one. */
+  const placeStations = useCallback(
+    async (input: LocationsInput) => {
+      const { placed } = await api<{ placed: number }>('/api/stations/locations', { method: 'POST', body: JSON.stringify(input) });
+      await load();
+      return placed;
+    },
+    [load],
+  );
+
   /** Sign out: forget this person's saved data here. Their waiting entries stay, for them. */
   const logout = useCallback(() => {
     forgetUser(kv);
@@ -292,6 +302,7 @@ export function useVroom() {
     removeMember,
     setReminders,
     importFillUps,
+    placeStations,
     logout,
   };
 }

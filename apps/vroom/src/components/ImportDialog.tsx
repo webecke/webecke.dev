@@ -155,7 +155,7 @@ export function ImportDialog({ vroom, car, stations, open, onClose, onDone }: { 
             <section className="flex flex-col gap-3">
               <div>
                 <h3 className="font-semibold">Gas stations</h3>
-                <p className="text-muted-foreground text-sm">Names that are the same place can share one station: pick “Same as” for those. New ones learn where they are the first time you pick them at the pump.</p>
+                <p className="text-muted-foreground text-sm">Names that are the same place can share one station: pick “Same as” for those. New ones learn where they are the first time you pick them at the pump, or from Import station locations after this.</p>
               </div>
               <ul className="flex flex-col gap-3">
                 {read.groups.map((g) => (

@@ -1,5 +1,5 @@
 /** Limits and checks used by both the page (to explain) and the Worker (to enforce). */
-import type { FillUpInput, ImportFillUp, ImportInput, ServiceInput, ServiceKind, Station } from './types';
+import type { FillUpInput, ImportFillUp, ImportInput, LocationsInput, ServiceInput, ServiceKind, Station } from './types';
 
 export const MAX_CAR_NAME = 40;
 export const MAX_STATION_NAME = 60;
@@ -94,10 +94,33 @@ export function checkStation(v: unknown): Checked<Station> {
   const name = checkStationName(v.name);
   if (!name.ok) return name;
   if ((v.lat === null || v.lat === undefined) && (v.lng === null || v.lng === undefined)) return { ok: true, value: { id: v.id, name: name.value, lat: null, lng: null } };
-  if (!isNum(v.lat) || !isNum(v.lng) || Math.abs(v.lat) > 90 || Math.abs(v.lng) > 180) return bad("The station's location doesn't look right.");
-  // About a meter: plenty to find the same pumps again, and no more precise than that.
+  const at = checkLatLng(v.lat, v.lng);
+  if (!at.ok) return at;
+  return { ok: true, value: { id: v.id, name: name.value, ...at.value } };
+}
+
+/** A place on the map, rounded to about a meter: plenty to find the same pumps again, and no more precise than that. */
+export function checkLatLng(lat: unknown, lng: unknown): Checked<{ lat: number; lng: number }> {
+  if (!isNum(lat) || !isNum(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return bad("The station's location doesn't look right.");
   const round = (n: number) => Math.round(n * 1e5) / 1e5;
-  return { ok: true, value: { id: v.id, name: name.value, lat: round(v.lat), lng: round(v.lng) } };
+  return { ok: true, value: { lat: round(lat), lng: round(lng) } };
+}
+
+/** Station locations from a spreadsheet: every one must be right, or none saves. */
+export function checkLocations(v: unknown): Checked<LocationsInput> {
+  if (!isObj(v) || !Array.isArray(v.locations)) return bad('Send the locations as JSON.');
+  if (!v.locations.length) return bad('There are no locations to save.');
+  if (v.locations.length > MAX_IMPORT_STATIONS) return bad(`Save up to ${MAX_IMPORT_STATIONS} locations at a time.`);
+  const locations: LocationsInput['locations'] = [];
+  const ids = new Set<string>();
+  for (const l of v.locations as unknown[]) {
+    if (!isObj(l) || !isId(l.stationId) || ids.has(l.stationId)) return bad('A location is missing its station.');
+    const at = checkLatLng(l.lat, l.lng);
+    if (!at.ok) return at;
+    ids.add(l.stationId);
+    locations.push({ stationId: l.stationId, ...at.value });
+  }
+  return { ok: true, value: { locations } };
 }
 
 /** The numbers every fill-up needs, logged or imported. */

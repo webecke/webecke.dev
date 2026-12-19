@@ -33,7 +33,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `worker/index.ts` | The Worker: `webeckeApp()` hands you `user`; sets security headers |
 | `worker/api.ts` | The API under `/api/*` |
-| `shared/` | Types, limits and checks (`validate.ts`), the outbox (`outbox.ts`), mileage and station matching (`stats.ts`), maintenance reminders (`reminders.ts`), reading a spreadsheet to import (`importCsv.ts`) |
+| `shared/` | Types, limits and checks (`validate.ts`), the outbox (`outbox.ts`), mileage and station matching (`stats.ts`), maintenance reminders (`reminders.ts`), reading a spreadsheet to import (`importCsv.ts`), and one of station locations (`importLocations.ts`) |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
 | `tests/` | Vitest: the API on real SQLite, each migration on rows from the ones before, the outbox, the numbers, reminders and importing (the service worker's tests are the SDK's) |
 | `app.json` | The app's name and who can open it |
@@ -156,7 +156,7 @@ rotation count over.
   Vroom. Only the station is shared: fill-ups, which say who went where, stay with the car.
 - **Location:** a station named at the pump gets the phone's location. One imported from a
   spreadsheet has none until someone picks it at the pump with "I'm at this station"
-  ticked. Once set, a location never moves.
+  ticked, or imports its location (below). Once set, a location never moves.
 - **MPG** is the miles since the last fill-up over the gallons added. A fill-up marked
   "I missed logging a fill-up before this one" (`missed_before`) has none, so a gap
   doesn't skew the average.
@@ -177,6 +177,20 @@ spreadsheet. The phone reads it (`shared/importCsv.ts`); nothing is sent until I
   last time. A row at an odometer the car already has (logged by hand) is left out.
 - `POST /api/cars/:id/import` saves it all in one batch, or none of it. Up to 2000 rows.
   It needs a connection.
+
+**Import station locations** sits next to it on the car page while any station the person
+can see has no location. It takes a CSV of where stations are (`shared/importLocations.ts`):
+
+- Columns: Station, and either Latitude and Longitude or Location (a full Google Maps
+  link, or "40.29, -111.69"). In a link, the place's pin (`!3d…!4d…`) wins over a
+  `q=`/`query=` search, which wins over the middle of the map (`@lat,lng`). Short share
+  links (`maps.app.goo.gl`) don't say where until opened, so those rows are left out with
+  how to fix them.
+- Names match the stations the person can see the same way the fill-up import does
+  (`stationKey`). Only stations with no location take one; ones that have one are listed
+  and left as they are.
+- `POST /api/stations/locations` checks every station is one the person can see, then
+  places them in one statement. Up to 300 at once. It needs a connection.
 
 ## Offline
 

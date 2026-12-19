@@ -1,7 +1,7 @@
 /** One car: its numbers, a big Fill up button, and its fill-up and maintenance history. */
 import { usePeople } from '@webecke/sdk/react';
 import { Badge, Button, Card } from '@webecke/ui';
-import { ArrowLeft, CloudUpload, Droplet, FileUp, Fuel, Pencil, Users, Wrench } from 'lucide-react';
+import { ArrowLeft, CloudUpload, Droplet, FileUp, Fuel, MapPin, Pencil, Users, Wrench } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { averageMpg, lastOdometer, mpgById, pricePerGallon, spentSince } from '../../shared/stats';
 import type { Car, FillUp, Service, ServiceKind, Station } from '../../shared/types';
@@ -12,11 +12,12 @@ import { CarBadge } from './CarIcon';
 import { CarDialog } from './CarDialog';
 import { FillUpDialog, type FillUpDraft } from './FillUpDialog';
 import { ImportDialog } from './ImportDialog';
+import { LocationsDialog } from './LocationsDialog';
 import { PeopleDialog } from './PeopleDialog';
 import { ReminderSchedule, ReminderWarnings, RemindersDialog } from './Reminders';
 import { ServiceDialog, type ServiceDraft } from './ServiceDialog';
 
-export type Open = { kind: 'fillup'; draft: FillUpDraft | null } | { kind: 'service'; draft: ServiceDraft | null; preset?: ServiceKind } | { kind: 'edit' } | { kind: 'people' } | { kind: 'reminders' } | { kind: 'import' } | null;
+export type Open = { kind: 'fillup'; draft: FillUpDraft | null } | { kind: 'service'; draft: ServiceDraft | null; preset?: ServiceKind } | { kind: 'edit' } | { kind: 'people' } | { kind: 'reminders' } | { kind: 'import' } | { kind: 'locations' } | null;
 
 export function CarPage({ vroom, car, stations, open, setOpen, onBack, toast }: { vroom: Vroom; car: Car; stations: Station[]; open: Open; setOpen: (o: Open) => void; onBack: () => void; toast: (m: string) => void }) {
   const [tab, setTab] = useState<'fillups' | 'services'>('fillups');
@@ -103,8 +104,9 @@ export function CarPage({ vroom, car, stations, open, setOpen, onBack, toast }: 
                 </Row>
               </li>
             ))}
-            <li className="flex justify-center">
+            <li className="flex flex-col items-center sm:flex-row sm:justify-center">
               <ImportButton onClick={() => setOpen({ kind: 'import' })} />
+              {stations.some((s) => s.lat === null) && <LocationsButton onClick={() => setOpen({ kind: 'locations' })} />}
             </li>
           </ul>
         ) : (
@@ -145,6 +147,7 @@ export function CarPage({ vroom, car, stations, open, setOpen, onBack, toast }: 
       <CarDialog vroom={vroom} car={car} open={open?.kind === 'edit'} onClose={close} onDeleted={onBack} />
       <PeopleDialog vroom={vroom} car={car} open={open?.kind === 'people'} onClose={close} onLeft={onBack} />
       <ImportDialog vroom={vroom} car={car} stations={stations} open={open?.kind === 'import'} onClose={close} onDone={toast} />
+      <LocationsDialog vroom={vroom} stations={stations} open={open?.kind === 'locations'} onClose={close} onDone={toast} />
     </div>
   );
 }
@@ -171,6 +174,14 @@ function ImportButton({ onClick }: { onClick: () => void }) {
   return (
     <Button variant="ghost" className="text-muted-foreground self-center" onClick={onClick}>
       <FileUp /> Import fill-ups from a spreadsheet
+    </Button>
+  );
+}
+
+function LocationsButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button variant="ghost" className="text-muted-foreground self-center" onClick={onClick}>
+      <MapPin /> Import station locations
     </Button>
   );
 }
