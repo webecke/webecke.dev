@@ -14,12 +14,20 @@ beforeEach(() => localStorage.clear());
 afterEach(() => vi.restoreAllMocks());
 
 describe('knownUser', () => {
-  it('remembers the person the gate said, and only what’s needed to show them', () => {
+  it('remembers the person the gate said, and only what’s needed to show them and act as them', () => {
     const kv = memory();
     expect(knownUser(kv)).toBeNull();
     noteSignedIn(mom, kv);
-    expect(knownUser(kv)).toEqual({ id: mom.id, name: mom.name, picture: mom.picture });
+    expect(knownUser(kv)).toEqual({ id: mom.id, name: mom.name, picture: mom.picture, groups: ['family'], role: 'member' });
     expect(kv.data.get(KNOWN_USER_KEY)).not.toContain(mom.email);
+  });
+
+  it('reads one kept before groups and roles were, as a member of nothing', () => {
+    const kv = memory();
+    kv.setItem(KNOWN_USER_KEY, JSON.stringify({ id: mom.id, name: mom.name, picture: null }));
+    expect(knownUser(kv)).toEqual({ id: mom.id, name: mom.name, picture: null, groups: [], role: 'member' });
+    kv.setItem(KNOWN_USER_KEY, JSON.stringify({ id: mom.id, name: 'x', picture: null, groups: ['family', 3], role: 'owner' }));
+    expect(knownUser(kv)).toMatchObject({ groups: ['family'], role: 'member' });
   });
 
   it('forgets them when the gate says nobody is signed in', () => {

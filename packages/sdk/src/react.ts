@@ -12,6 +12,9 @@
  *   const { people } = usePeople(ids);          // names and goats for stored ids
  *
  *   const known = useKnownUser();   // the last person signed in here, kept with no signal
+ *
+ * With no signal, `useUser()` gives the last person signed in here (`offline: true`), so
+ * an app works as theirs until the gate can answer again.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { browserStorage, knownUser, noteSignedIn, onKnownUserChange, type KV, type KnownUser } from './offline';
@@ -27,9 +30,9 @@ import {
 } from './types';
 
 export type UserState =
-  | { status: 'loading'; user: null; error: null }
-  | { status: 'ready'; user: WebeckeUser | null; error: null }
-  | { status: 'error'; user: null; error: Error };
+  | { status: 'loading'; user: null; error: null; offline: false }
+  | { status: 'ready'; user: WebeckeUser | null; error: null; offline: boolean }
+  | { status: 'error'; user: null; error: Error; offline: false };
 
 export interface UserStore {
   getState(): UserState;
@@ -38,13 +41,33 @@ export interface UserStore {
   refresh(): Promise<void>;
 }
 
-const LOADING: UserState = { status: 'loading', user: null, error: null };
+const LOADING: UserState = { status: 'loading', user: null, error: null, offline: false };
+
+export interface UserStoreOptions {
+  /** How long to wait for the gate before going on as the last person signed in here. Default 5 seconds. */
+  offlineAfterMs?: number;
+}
+
+/**
+ * The last person signed in here, as a user, for when the gate can't be reached. Their
+ * email isn't kept on the phone, so it's empty.
+ */
+function offlineUser(k: KnownUser): WebeckeUser {
+  return { id: k.id, email: '', name: k.name, picture: k.picture, groups: [...k.groups], role: k.role };
+}
 
 /**
  * `remember`: where the answer is kept for `knownUser()` (@webecke/sdk/offline), so an
  * app with no signal still knows whose things it's saving.
+ *
+ * With no signal (the request fails without an answer, or none comes in
+ * `offlineAfterMs`), the user is the last person the gate said was signed in here,
+ * marked `offline: true`; with nobody remembered, it's the error as before. The gate is
+ * asked again when the signal comes back, and when the app comes back to the front while
+ * offline. This is only what the page shows: the gate still checks every request.
  */
-export function createUserStore(fetchImpl: typeof fetch = (...a) => fetch(...a), remember: KV | null = browserStorage()): UserStore {
+export function createUserStore(fetchImpl: typeof fetch = (...a) => fetch(...a), remember: KV | null = browserStorage(), options: UserStoreOptions = {}): UserStore {
+  const offlineAfterMs = options.offlineAfterMs ?? 5000;
   let state: UserState = LOADING;
   let started = false;
   let inflight: Promise<void> | null = null;
@@ -54,29 +77,63 @@ export function createUserStore(fetchImpl: typeof fetch = (...a) => fetch(...a),
     listeners.forEach((l) => l());
   };
 
+  /** Goes on as the last person signed in here; false if there's nobody to go on as. */
+  const goOffline = (): boolean => {
+    const known = knownUser(remember);
+    if (!known) return false;
+    set({ status: 'ready', user: offlineUser(known), error: null, offline: true });
+    return true;
+  };
+
   const refresh = (): Promise<void> => {
     started = true;
     inflight ??= (async () => {
+      // Slow enough to be no signal: go on as the last person here while it keeps trying.
+      const slow = setTimeout(() => {
+        if (state.status === 'loading') goOffline();
+      }, offlineAfterMs);
       try {
-        const res = await fetchImpl('/_webecke/me', { credentials: 'same-origin', cache: 'no-store' });
+        let res: Response;
+        try {
+          res = await fetchImpl('/_webecke/me', { credentials: 'same-origin', cache: 'no-store' });
+        } catch (err) {
+          // No answer at all: no signal.
+          if (!goOffline()) set({ status: 'error', user: null, error: err instanceof Error ? err : new Error(String(err)), offline: false });
+          return;
+        }
         if (!res.ok) throw new Error(`/_webecke/me returned ${res.status}`);
         const body = (await res.json()) as { user?: WebeckeUser | null };
         noteSignedIn(body.user ?? null, remember);
-        set({ status: 'ready', user: body.user ?? null, error: null });
+        set({ status: 'ready', user: body.user ?? null, error: null, offline: false });
       } catch (err) {
-        set({ status: 'error', user: null, error: err instanceof Error ? err : new Error(String(err)) });
+        set({ status: 'error', user: null, error: err instanceof Error ? err : new Error(String(err)), offline: false });
       } finally {
+        clearTimeout(slow);
         inflight = null;
       }
     })();
     return inflight;
   };
 
+  let watching = false;
+  /** Asks the gate again when the signal comes back, or the app comes to the front while offline. */
+  const watch = () => {
+    if (watching || typeof window === 'undefined') return;
+    watching = true;
+    window.addEventListener('online', () => void refresh());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && state.offline) void refresh();
+    });
+  };
+
   return {
     getState: () => state,
     subscribe(listener) {
       listeners.add(listener);
-      if (!started) void refresh();
+      if (!started) {
+        watch();
+        void refresh();
+      }
       return () => listeners.delete(listener);
     },
     refresh,
@@ -113,9 +170,14 @@ export function logout(returnTo: string = currentPath()): void {
 }
 
 export interface UseUser {
-  /** The signed-in person, or null. Always null while loading. */
+  /**
+   * The signed-in person, or null. Always null while loading. With no signal, the last
+   * person signed in here (`offline` is true, and `email` is empty).
+   */
   user: WebeckeUser | null;
   loading: boolean;
+  /** No signal: `user` is who was signed in here last, not an answer from the gate. */
+  offline: boolean;
   error: Error | null;
   login: typeof login;
   logout: typeof logout;
@@ -128,6 +190,7 @@ export function useUser(userStore: UserStore = store()): UseUser {
   return {
     user: state.user,
     loading: state.status === 'loading',
+    offline: state.offline,
     error: state.error,
     login,
     logout,

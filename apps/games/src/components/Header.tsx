@@ -1,5 +1,5 @@
 /** The bar across the top: the app's name, How to play on a game's pages, who's signed in, and Sign out. */
-import { useKnownUser, useUser } from '@webecke/sdk/react';
+import { useUser } from '@webecke/sdk/react';
 import { Avatar, Button, cn } from '@webecke/ui';
 import { CircleHelp, LogOut } from 'lucide-react';
 import { Tent } from './Carnival';
@@ -15,10 +15,9 @@ import { OPEN_TUTORIAL, showsTutorial } from '../tutorial/steps';
  * game's page; only its colors follow the game's look.
  */
 export function Header({ appName, wide }: { appName: string; wide?: boolean }) {
-  const { user, error, logout } = useUser();
-  // With no signal the gate can't be asked: show who was signed in, whose progress this is.
-  const known = useKnownUser();
-  const shown = user ?? (error && known ? known : null);
+  // With no signal, `user` is whoever was signed in here last (`offline`): whose progress this is.
+  const { user, offline, logout } = useUser();
+  const shown = user;
   const help = showsTutorial(usePath());
   return (
     <header className="games-header bg-header text-header-foreground border-header-line sticky top-0 z-30 border-b-[3px] pt-[env(safe-area-inset-top)]">
@@ -44,7 +43,7 @@ export function Header({ appName, wide }: { appName: string; wide?: boolean }) {
             </a>
           )}
           {/* Signing out needs the gate, so only when it answered. */}
-          {user && (
+          {user && !offline && (
             <>
               {/* Icon only on phones; 44px either way, so it's easy to tap. */}
               <Button variant="ghost" className="px-3 text-current hover:bg-white/15 hover:text-current" onClick={() => logout('/')} aria-label="Sign out">

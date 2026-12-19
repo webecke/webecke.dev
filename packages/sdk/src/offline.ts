@@ -12,7 +12,7 @@
  * - `slotKey()`: a storage key for one person's copy of something, so people sharing a
  *   phone each keep their own. See README.md, "Working offline".
  */
-import type { WebeckeUser } from './types';
+import type { Role, WebeckeUser } from './types';
 
 /** A key-value store, such as localStorage. Tests pass their own. */
 export interface KV {
@@ -32,11 +32,17 @@ export function browserStorage(): KV | null {
 
 // ---------- who was signed in last ----------
 
-/** What's kept about the last person signed in: enough to show them, nothing private. */
+/**
+ * What's kept about the last person signed in: enough to show them and to act as them
+ * with no signal (`useUser()` gives them then), nothing private: no email.
+ */
 export interface KnownUser {
   id: string;
   name: string;
   picture: string | null;
+  /** Their groups and their role in this app, as the gate last said. */
+  groups: string[];
+  role: Role;
 }
 
 export const KNOWN_USER_KEY = 'webecke:known-user:v1';
@@ -48,7 +54,13 @@ export function knownUser(kv: KV | null = browserStorage()): KnownUser | null {
   try {
     const u = JSON.parse(kv?.getItem(KNOWN_USER_KEY) ?? 'null') as Partial<KnownUser> | null;
     if (!u || typeof u.id !== 'string' || !u.id) return null;
-    return { id: u.id, name: typeof u.name === 'string' ? u.name : '', picture: typeof u.picture === 'string' ? u.picture : null };
+    return {
+      id: u.id,
+      name: typeof u.name === 'string' ? u.name : '',
+      picture: typeof u.picture === 'string' ? u.picture : null,
+      groups: Array.isArray(u.groups) ? u.groups.filter((g): g is string => typeof g === 'string') : [],
+      role: u.role === 'admin' ? 'admin' : 'member',
+    };
   } catch {
     return null;
   }
@@ -59,9 +71,9 @@ export function knownUser(kv: KV | null = browserStorage()): KnownUser | null {
  * with an answer from the gate; with no answer (no signal), call nothing.
  * `useUser()` and `whoAmI()` call it for you.
  */
-export function noteSignedIn(user: Pick<WebeckeUser, 'id' | 'name' | 'picture'> | null, kv: KV | null = browserStorage()): void {
+export function noteSignedIn(user: (Pick<WebeckeUser, 'id' | 'name' | 'picture'> & Partial<Pick<WebeckeUser, 'groups' | 'role'>>) | null, kv: KV | null = browserStorage()): void {
   const before = knownUser(kv);
-  const next: KnownUser | null = user ? { id: user.id, name: user.name, picture: user.picture ?? null } : null;
+  const next: KnownUser | null = user ? { id: user.id, name: user.name, picture: user.picture ?? null, groups: [...(user.groups ?? [])], role: user.role === 'admin' ? 'admin' : 'member' } : null;
   if (JSON.stringify(before) === JSON.stringify(next)) return;
   try {
     if (next) kv?.setItem(KNOWN_USER_KEY, JSON.stringify(next));

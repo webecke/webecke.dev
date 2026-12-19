@@ -960,8 +960,9 @@ before. The service worker is the SDK's (`webeckeOffline()` in `vite.config.ts`,
   (a page still open may need its files) and deletes older ones.
 - Pages try the network first, for 5 seconds, then the saved page. `/api/` and
   `/_webecke/` are never saved: on a shared phone, nobody sees someone else's answers.
-- `OfflineNote` (under the header) says when there's no signal. The header keeps showing
-  the last person signed in here (`useKnownUser()`) while the gate can't be reached.
+- `OfflineNote` (under the header) says when there's no signal. With no signal,
+  `useUser()` gives the last person signed in here (`offline: true`), so every page acts
+  as if they're signed in; the header shows them without Sign out.
 - Games against the computer, on one phone, and practice work offline. Live games
   (online Tack, tables, Mafia, Undertow, Goat Royale's party mode) and leaderboards need a
   signal.
