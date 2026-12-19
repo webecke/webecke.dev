@@ -198,6 +198,61 @@ export default webeckeApp<Env>({
   declared in `main` or re-exported there with `export { Name } from './file'`, and
   `main` exports nothing else but its `webeckeApp()` default.
 
+## Working offline
+
+Only for an app the owner wants to open with no signal (Games and Vroom do). Two lines
+give it the platform's service worker; an app never writes its own (CI refuses it):
+
+```ts
+// vite.config.ts
+import { webeckeOffline } from '@webecke/sdk/vite';
+export default defineConfig({ plugins: [react(), tailwindcss(), webeckeIcons(), webeckeOffline()] });
+
+// src/main.tsx
+import { registerOffline } from '@webecke/sdk/offline';
+if (import.meta.env.PROD) registerOffline();
+```
+
+The build writes `dist/sw.js` with the build's own files in it. The phone saves those
+files, and a new build downloads only the ones that changed (Vite's hashed names under
+`assets/`). Pages still come from the network first, so the gate checks the sign-in; the
+saved copy answers only with no signal, or after 5 seconds. `/api/` and `/_webecke/` are
+never saved. A `public/sw.js` fails the build.
+
+**Who was signed in.** `useKnownUser()` (React) or `knownUser()` gives the last person
+the gate said was signed in on this phone (`{ id, name, picture }`), for showing while
+offline. `useUser()` keeps it up to date; it's cleared when the gate says nobody is.
+
+**Each person's own copy.** `slotKey(base, userId)` is where to keep something of one
+person's on the phone (`base@<id>`, or `base` for the guest, so what was there before
+is the guest's). `claimGuestSlot(base, userId, merge)` hands the guest's to whoever signs
+in next, through your `merge`, which shouldn't set them back.
+
+**Sending later: the outbox.** For things saved offline and sent when there's a signal,
+each kept for the person who made it:
+
+```ts
+import { createOutbox } from '@webecke/sdk/outbox';
+
+const runs = createOutbox<Run>('runs', { isBody: isRun });
+runs.add(run.id, run);   // stamped with knownUser(), or the guest's
+const result = await runs.send(async (run, { claimed }) => {
+  await post('/api/runs', { ...run, ...(claimed && { claimed: true }) });
+});
+```
+
+- `send` asks the gate who's signed in (`/_webecke/me`) and sends only their entries,
+  oldest first. Nobody signed in, or no signal: nothing goes, and nothing is lost.
+- The guest's entries are claimed by the next person to sign in, and `claimed` is true
+  for them: tell the server, so it keeps only what can't set that person back.
+- `deliver` throws to say it didn't go, with an error's `status`: 401 stops (signed
+  out), 408, 429 or 5xx stop to try later, any other 4xx drops that entry for good
+  (`onRefused` hears about it), and no status means no signal.
+- `add` with the same id replaces one waiting for the same person, or `combine`s them.
+  `waitingFor(userId)`, `entries()` and `remove()` read and tidy it. Tabs take turns
+  sending (Web Locks).
+- Your server saves under the person the gate signed in, never the stamp.
+
 ## Local development
 
 There's no gate locally. Put a fake user in `.dev.vars` (never in wrangler config):

@@ -153,7 +153,9 @@ breaks one:
   It becomes the browser-tab icon, the home-screen icon on phones, and the app's icon
   on Account's "Your apps". The template's `webeckeIcons()` in `vite.config.ts` does
   this, and `app.json` keeps `"/icons/"` in `publicPaths` so phones can fetch them.
-  Don't add a service worker unless the owner asks for offline use.
+  Don't add a service worker unless the owner asks for offline use, and then only the
+  SDK's (`webeckeOffline()` and `registerOffline()`; see the SDK README); CI refuses an
+  app's own.
 - **`package.json`.** It must be named `@webecke-app/<slug>`, with no `bin` and no
   `browser` field. A `build` script writes `dist/`.
 - **No `paths` or `baseUrl` in a tsconfig**, and `extends` only to tsconfig files inside

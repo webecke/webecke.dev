@@ -27,6 +27,8 @@ const NAVIGATION_TIMEOUT_MS = __TIMEOUT__;
 
 const PREFIX = 'webecke-offline-';
 const CACHE = PREFIX + VERSION;
+/** What apps' own service workers kept, before they all used this one: dropped once it's in. */
+const RETIRED = ['vroom-'];
 const SHELL = '/';
 const AT_ONCE = 6;
 /** The folders the reusable files are in, such as /assets/. */
@@ -93,6 +95,7 @@ self.addEventListener('activate', (event) => {
       // Keep this version and the one before it (a page may still be running it); drop the rest.
       const older = (await ourCaches()).filter((name) => name !== CACHE);
       for (const name of older.slice(0, -1)) await caches.delete(name);
+      for (const name of await caches.keys()) if (RETIRED.some((p) => name.startsWith(p))) await caches.delete(name);
       await self.clients.claim();
     })(),
   );

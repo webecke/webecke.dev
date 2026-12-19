@@ -185,6 +185,15 @@ describe('a new build', () => {
     expect([...stores.keys()]).toEqual(['someone-elses-cache', 'webecke-offline-v2', 'webecke-offline-v3']);
   });
 
+  it('drops what Vroom’s own service worker kept before this one', async () => {
+    const stores: Stores = new Map([
+      ['vroom-0123456789abcdef', new Map()],
+      ['vroomish', new Map()],
+    ]);
+    await installed(V1, fresh, stores);
+    expect([...stores.keys()]).toEqual(['vroomish', 'webecke-offline-v1']);
+  });
+
   it('installs again cleanly after a failed try', async () => {
     const stores: Stores = new Map();
     let calls = 0;

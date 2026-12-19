@@ -139,6 +139,30 @@ function appFiles(dir: string, rel = ''): string[] {
   return found;
 }
 
+const SOURCE = /\.(?:[cm]?[jt]sx?|html?)$/i;
+const TEST = /(?:^|\/)(?:tests?|__tests__)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/i;
+
+/**
+ * Apps don't write their own service worker: one could keep /api/ answers, or another
+ * person's pages, on a shared phone. The SDK's (`webeckeOffline()` and `registerOffline()`)
+ * never does, and it's the only one. So nothing in the app's code (tests aside) may touch
+ * `serviceWorker` or `importScripts`, and there's no `sw.js` or `service-worker.js` in
+ * `public/` (which the build would copy into dist/).
+ */
+function checkServiceWorkers(appDir: string, fail: (msg: string) => void): void {
+  for (const file of appFiles(appDir)) {
+    if (/^public\/(?:.*\/)?(?:sw|service-?worker)\.[cm]?[jt]s$/i.test(file)) {
+      fail(`${file}: apps don't have a service worker of their own; use webeckeOffline() and registerOffline() from @webecke/sdk`);
+      continue;
+    }
+    if (!SOURCE.test(file) || TEST.test(file)) continue;
+    const text = readFileSync(join(appDir, file), 'utf8');
+    if (/\bserviceWorker\b|\bimportScripts\b/.test(text)) {
+      fail(`${file} uses serviceWorker or importScripts: apps don't run a service worker of their own; use webeckeOffline() and registerOffline() from @webecke/sdk`);
+    }
+  }
+}
+
 /**
  * tsconfig/jsconfig files the bundler reads: no paths or baseUrl, which can point
  * "@webecke/sdk/…" at a file of the app's own, and nothing extended from outside the app.
@@ -247,6 +271,7 @@ export function checkApp(appDir: string, slug: string, access: string[] | 'publi
     if (!existsSync(entry)) fail(`wrangler.jsonc: "main" file ${config.main} doesn't exist`);
   }
   checkTsconfigs(appDir, fail);
+  checkServiceWorkers(appDir, fail);
 
   if ('compatibility_flags' in config && !(Array.isArray(config.compatibility_flags) && config.compatibility_flags.every((f) => typeof f === 'string'))) {
     fail('wrangler.jsonc: "compatibility_flags" must be a list of strings');
