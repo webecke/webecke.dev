@@ -1,18 +1,33 @@
 /**
  * What Star Slice keeps on this phone (localStorage, `games:starslice:v1:`): how many
- * levels you've finished (`done`). Signed in, that goes up to the leaderboard, and the
+ * levels you've finished (`done`), for each person who plays here (`done@<user id>`, or
+ * `done` for whoever isn't signed in). The next person to sign in takes the guest's, if
+ * it's further than their own. Signed in, it goes up to the leaderboard, and the
  * account's comes back, so a phone picks up where another left off.
  */
 import { isLevelsDone, type StarsliceProgress } from '../../../shared/starslice/board';
 import { LEVEL_COUNT } from '../../../shared/starslice/levels';
+import { claimGuestSlot, knownUser, slotKey } from '@webecke/sdk/offline';
 import { api } from '../../api';
 
 const DONE = 'games:starslice:v1:done';
 
-/** Levels finished on this phone, 0 to LEVEL_COUNT. */
+const count = (raw: string | null) => {
+  const v = Number(raw);
+  return isLevelsDone(v) ? v : 0;
+};
+
+/** Where the levels finished of whoever is signed in here are kept (the guest's handed to them first). */
+function doneKey(): string {
+  const owner = knownUser()?.id ?? null;
+  if (owner) claimGuestSlot(DONE, owner, (mine, guest) => String(Math.max(count(mine), count(guest))));
+  return slotKey(DONE, owner);
+}
+
+/** Levels finished on this phone by whoever is signed in here, 0 to LEVEL_COUNT. */
 export function loadDone(): number {
   try {
-    const v = Number(globalThis.localStorage?.getItem(DONE));
+    const v = Number(globalThis.localStorage?.getItem(doneKey()));
     return isLevelsDone(v) ? v : 0;
   } catch {
     return 0;
@@ -23,7 +38,7 @@ export function loadDone(): number {
 export function saveDone(done: number): number {
   const next = Math.max(loadDone(), Math.min(LEVEL_COUNT, Math.floor(done)));
   try {
-    globalThis.localStorage?.setItem(DONE, String(next));
+    globalThis.localStorage?.setItem(doneKey(), String(next));
   } catch {
     // Private browsing or a full phone: it plays, it just isn't kept.
   }

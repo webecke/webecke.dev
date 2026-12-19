@@ -1,14 +1,20 @@
 /**
  * What Pulse keeps on this phone (localStorage): your settings (note speed, timing
  * offset, hit sounds, volume), the song and level you picked last, and your best play of
- * each chart. Nothing goes to the server.
+ * each chart. The bests are an account save (src/saves.ts, shared/pulse/save.ts): on the
+ * phone for each person, and in their account once they're signed in. Settings and the
+ * pick are the phone's.
  */
 import { DIFFICULTIES, type Difficulty } from '../../../shared/pulse/chart';
-import { GRADES, type Grade, type Result } from '../../../shared/pulse/play';
+import type { Result } from '../../../shared/pulse/play';
+import { PULSE_BESTS, chartKey, type Best } from '../../../shared/pulse/save';
 import { SONGS } from '../../../shared/pulse/songs';
+import { localSave } from '../../saves';
+
+export type { Best } from '../../../shared/pulse/save';
 
 const SETTINGS = 'games:pulse:v1:settings';
-const BESTS = 'games:pulse:v1:bests';
+const bests = localSave('pulse-bests', PULSE_BESTS);
 const PICK = 'games:pulse:v1:pick';
 
 function read(key: string): unknown {
@@ -58,43 +64,20 @@ export const saveSettings = (s: Settings) => write(SETTINGS, s);
 /** Seconds a note takes from the middle to the ring at a speed. */
 export const approachFor = (speed: number) => 2 - speed * 0.15;
 
-export interface Best {
-  score: number;
-  accuracy: number;
-  grade: Grade;
-  fullCombo: boolean;
-  allPerfect: boolean;
-  /** When, as an ISO date. */
-  at: string;
-}
-
-type Bests = Record<string, Best>;
-const keyOf = (song: string, d: Difficulty) => `${song}:${d}`;
-
-function loadBests(): Bests {
-  const v = read(BESTS);
-  if (!v || typeof v !== 'object') return {};
-  const out: Bests = {};
-  for (const [k, b] of Object.entries(v as Record<string, Partial<Best>>)) {
-    if (typeof b?.score === 'number' && (GRADES as readonly string[]).includes(b.grade as string)) out[k] = b as Best;
-  }
-  return out;
-}
-
 export function bestOf(song: string, d: Difficulty): Best | null {
-  return loadBests()[keyOf(song, d)] ?? null;
+  return bests.load()[chartKey(song, d)] ?? null;
 }
 
 /** Keeps a play if it's the best yet; says whether it was. A full combo is kept once got, even on a lower score. */
 export function recordPlay(song: string, d: Difficulty, r: Result): boolean {
-  const all = loadBests();
-  const k = keyOf(song, d);
+  const all = bests.load();
+  const k = chartKey(song, d);
   const old = all[k];
   const better = !old || r.score > old.score;
   all[k] = better
     ? { score: r.score, accuracy: r.accuracy, grade: r.grade, fullCombo: r.fullCombo || !!old?.fullCombo, allPerfect: r.allPerfect || !!old?.allPerfect, at: new Date().toISOString() }
     : { ...old, fullCombo: old.fullCombo || r.fullCombo, allPerfect: old.allPerfect || r.allPerfect };
-  write(BESTS, all);
+  bests.store(all);
   return better;
 }
 

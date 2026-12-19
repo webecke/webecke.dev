@@ -10,8 +10,11 @@
  *
  *   const { people } = usePeopleSearch(text);   // find people, e.g. to share with
  *   const { people } = usePeople(ids);          // names and goats for stored ids
+ *
+ *   const known = useKnownUser();   // the last person signed in here, kept with no signal
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { browserStorage, knownUser, noteSignedIn, onKnownUserChange, type KV, type KnownUser } from './offline';
 import {
   HUMAN_CHECK_FAILED,
   HUMAN_HEADER,
@@ -37,7 +40,11 @@ export interface UserStore {
 
 const LOADING: UserState = { status: 'loading', user: null, error: null };
 
-export function createUserStore(fetchImpl: typeof fetch = (...a) => fetch(...a)): UserStore {
+/**
+ * `remember`: where the answer is kept for `knownUser()` (@webecke/sdk/offline), so an
+ * app with no signal still knows whose things it's saving.
+ */
+export function createUserStore(fetchImpl: typeof fetch = (...a) => fetch(...a), remember: KV | null = browserStorage()): UserStore {
   let state: UserState = LOADING;
   let started = false;
   let inflight: Promise<void> | null = null;
@@ -54,6 +61,7 @@ export function createUserStore(fetchImpl: typeof fetch = (...a) => fetch(...a))
         const res = await fetchImpl('/_webecke/me', { credentials: 'same-origin', cache: 'no-store' });
         if (!res.ok) throw new Error(`/_webecke/me returned ${res.status}`);
         const body = (await res.json()) as { user?: WebeckeUser | null };
+        noteSignedIn(body.user ?? null, remember);
         set({ status: 'ready', user: body.user ?? null, error: null });
       } catch (err) {
         set({ status: 'error', user: null, error: err instanceof Error ? err : new Error(String(err)) });
@@ -125,6 +133,21 @@ export function useUser(userStore: UserStore = store()): UseUser {
     logout,
     refresh: userStore.refresh,
   };
+}
+
+/**
+ * The last person the gate said was signed in on this browser (see `knownUser()` in
+ * @webecke/sdk/offline), or null. Unlike `useUser()`, it still has them with no signal,
+ * so use it to show whose progress is on screen, and to key it. It changes when someone
+ * signs in or out, in this tab or another.
+ */
+export function useKnownUser(): KnownUser | null {
+  const [known, setKnown] = useState<KnownUser | null>(() => knownUser());
+  useEffect(() => {
+    setKnown(knownUser());
+    return onKnownUserChange(setKnown);
+  }, []);
+  return known;
 }
 
 // ---------- the human check ----------

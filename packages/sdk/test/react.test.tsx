@@ -12,10 +12,12 @@ import {
   useHumanCheck,
   usePeople,
   usePeopleSearch,
+  useKnownUser,
   useUser,
   type HumanCheck,
   type UserStore,
 } from '../src/react';
+import { knownUser, noteSignedIn } from '../src/offline';
 import { mom } from './helpers';
 
 function Hello({ store }: { store: UserStore }) {
@@ -64,6 +66,45 @@ describe('useUser', () => {
     user = mom;
     await act(() => store.refresh());
     expect(screen.getByText('hi Mom')).toBeTruthy();
+  });
+});
+
+describe('remembering who was signed in', () => {
+  it('useUser remembers the person, and forgets them when the gate says nobody', async () => {
+    localStorage.clear();
+    let user: unknown = mom;
+    const store = createUserStore((async () => Response.json({ user })) as unknown as typeof fetch);
+    render(<Hello store={store} />);
+    await screen.findByText('hi Mom');
+    expect(knownUser()?.id).toBe(mom.id);
+    user = null;
+    await act(() => store.refresh());
+    expect(knownUser()).toBeNull();
+  });
+
+  it('useUser keeps the person when there’s no signal', async () => {
+    localStorage.clear();
+    noteSignedIn(mom);
+    const store = createUserStore((async () => {
+      throw new TypeError('Failed to fetch');
+    }) as unknown as typeof fetch);
+    render(<Hello store={store} />);
+    await screen.findByText(/error/);
+    expect(knownUser()?.id).toBe(mom.id);
+  });
+
+  it('useKnownUser follows sign-ins and sign-outs', async () => {
+    localStorage.clear();
+    function Who() {
+      const known = useKnownUser();
+      return <p>{known ? `known ${known.name}` : 'nobody'}</p>;
+    }
+    render(<Who />);
+    expect(screen.getByText('nobody')).toBeTruthy();
+    act(() => noteSignedIn(mom));
+    expect(screen.getByText('known Mom')).toBeTruthy();
+    act(() => noteSignedIn(null));
+    expect(screen.getByText('nobody')).toBeTruthy();
   });
 });
 

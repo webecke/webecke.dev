@@ -1,0 +1,28 @@
+/**
+ * Every save's rules (shared/saves.ts), by id: the Worker checks and merges saves with
+ * these, and the phone uses them to claim a guest's progress for whoever signs in. A
+ * game's page imports only its own (from its folder), to keep its download small.
+ */
+import { CHALICE_RECORD } from './chalice/save';
+import { EMBER_RECORD } from './ember/save';
+import { GATECRASH_SAVE } from './gatecrash/progress';
+import { BEACON_SAVE } from './beacon/save';
+import { LOWSTAR_SAVE } from './lowstar/account-save';
+import { MAKI_SAVE } from './maki-save';
+import { PULSE_BESTS } from './pulse/save';
+import { ROUNDS_CUSTOM, ROUNDS_PROGRESS } from './rounds/save';
+import { WEAVE_SAVE } from './weave-save';
+import type { SaveId, SaveSpec } from './saves';
+
+export const SAVE_SPECS: Record<SaveId, SaveSpec<unknown>> = {
+  gatecrash: GATECRASH_SAVE as SaveSpec<unknown>,
+  'chalice-record': CHALICE_RECORD as SaveSpec<unknown>,
+  'ember-record': EMBER_RECORD as SaveSpec<unknown>,
+  beacon: BEACON_SAVE as SaveSpec<unknown>,
+  'pulse-bests': PULSE_BESTS as SaveSpec<unknown>,
+  weave: WEAVE_SAVE as SaveSpec<unknown>,
+  lowstar: LOWSTAR_SAVE as SaveSpec<unknown>,
+  'rounds-progress': ROUNDS_PROGRESS as SaveSpec<unknown>,
+  'rounds-custom': ROUNDS_CUSTOM as SaveSpec<unknown>,
+  maki: MAKI_SAVE as SaveSpec<unknown>,
+};

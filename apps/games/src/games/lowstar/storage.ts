@@ -1,27 +1,16 @@
 /**
- * What Lowstar keeps on this phone (localStorage, `games:lowstar:v1`): crystals, gold,
- * star shards, every hero you have and how far you've raised them, your squad, trinkets,
- * the tower floors you've cleared and how close you are to a sure 5-star summon
- * (shared/lowstar/save.ts). Nothing goes to the server, and nothing costs real money.
+ * What Lowstar keeps (`games:lowstar:v1`): crystals, gold, star shards, every hero you
+ * have and how far you've raised them, your squad, trinkets, the tower floors you've
+ * cleared and how close you are to a sure 5-star summon (shared/lowstar/save.ts). It's an
+ * account save (src/saves.ts, shared/lowstar/account-save.ts): on the phone for each
+ * person, and in their account once they're signed in. Nothing costs real money.
  */
-import { emptySave, parseSave, type Save } from '../../../shared/lowstar/save';
+import { LOWSTAR_SAVE } from '../../../shared/lowstar/account-save';
+import type { Save } from '../../../shared/lowstar/save';
+import { localSave } from '../../saves';
 
-const KEY = 'games:lowstar:v1';
+const save = localSave('lowstar', LOWSTAR_SAVE);
 
-export function loadSave(): Save {
-  try {
-    const raw = globalThis.localStorage?.getItem(KEY);
-    return raw ? parseSave(JSON.parse(raw)) : emptySave();
-  } catch {
-    return emptySave();
-  }
-}
+export const loadSave = (): Save => save.load();
 
-export function storeSave(s: Save): Save {
-  try {
-    globalThis.localStorage?.setItem(KEY, JSON.stringify(s));
-  } catch {
-    // Private browsing or a full phone: it plays, it just isn't kept.
-  }
-  return s;
-}
+export const storeSave = (s: Save): Save => save.store(s);

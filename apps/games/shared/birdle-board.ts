@@ -19,13 +19,18 @@ export interface BirdleReport {
   seconds?: number;
   /** When it finished, by the phone's clock (ms since 1970). */
   playedAt?: number;
+  /** Played with nobody signed in, and claimed by the person who signed in next. */
+  claimed?: true;
 }
 
 export interface BirdleResult {
   /** Whether it went on the day's board. */
   counted: boolean;
-  /** Why not: the day isn't open any more, or you'd sent a result for it before. */
-  reason?: 'closed' | 'repeat';
+  /**
+   * Why not: the day isn't open any more, you'd sent a result for it before, or it was a
+   * loss played signed out and claimed when you signed in (it would only set you back).
+   */
+  reason?: 'closed' | 'repeat' | 'claimed-loss';
   /** Your place on the day's board. */
   rank?: number;
 }

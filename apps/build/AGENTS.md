@@ -144,7 +144,8 @@ the header's color. Use the color tokens (`bg-primary`, `text-muted-foreground`,
 people can add the app to their phone's home screen; a bad icon fails the build with
 what to fix. Keep `"/icons/"` in `publicPaths` in `app.json`: phones fetch these without
 signing in. Don't add a service worker; the app doesn't need one to go on the home
-screen, and one that caches pages could show someone else's on a shared phone.
+screen. If the owner asks for the app to work offline, use the SDK's (`webeckeOffline()`
+and `registerOffline()`, in `packages/sdk/README.md`); CI refuses one of the app's own.
 
 Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 `@webecke/ui` if the app wants something playful. People's profile pictures come as

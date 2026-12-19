@@ -1,59 +1,37 @@
 /**
- * What Rounds keeps on this phone (localStorage, keys start `games:rounds:v1:`): your
- * progress (`progress`: each case's attempts and best run, each diagnosis's mastery) and
- * the cases you've written (`custom`: an array of case JSON, checked again when read).
+ * What Rounds keeps (keys start `games:rounds:v1:`): your progress (`progress`: each
+ * case's attempts and best run, each diagnosis's mastery) and the cases you've written
+ * (`custom`: an array of case JSON, checked again when read). Both are account saves
+ * (src/saves.ts, shared/rounds/save.ts): on the phone for each person, and in their
+ * account once they're signed in.
  */
-import { CASES } from '../../../shared/rounds/cases';
-import { emptyProgress, validateCase, type Progress, type RoundsCase } from '../../../shared/rounds/rules';
+import { emptyProgress, type Progress, type RoundsCase } from '../../../shared/rounds/rules';
+import { ROUNDS_CUSTOM, ROUNDS_PROGRESS } from '../../../shared/rounds/save';
+import { localSave } from '../../saves';
 
-const PREFIX = 'games:rounds:v1:';
+const progress = localSave('rounds-progress', ROUNDS_PROGRESS);
+const custom = localSave('rounds-custom', ROUNDS_CUSTOM);
 
-function read(key: string): unknown {
-  try {
-    const v = localStorage.getItem(PREFIX + key);
-    return v ? JSON.parse(v) : null;
-  } catch {
-    return null;
-  }
-}
-
-function write(key: string, value: unknown) {
-  try {
-    localStorage.setItem(PREFIX + key, JSON.stringify(value));
-  } catch {
-    // Private mode or a full phone: progress just isn't kept.
-  }
-}
-
-export function loadProgress(): Progress {
-  const p = read('progress') as Partial<Progress> | null;
-  if (!p || typeof p !== 'object') return emptyProgress();
-  return {
-    cases: p.cases && typeof p.cases === 'object' ? p.cases : {},
-    diagnoses: p.diagnoses && typeof p.diagnoses === 'object' ? p.diagnoses : {},
-  };
-}
+export const loadProgress = (): Progress => progress.load();
 
 export function saveProgress(p: Progress) {
-  write('progress', p);
+  progress.store(p);
 }
 
+/**
+ * Starts progress over, in the account too once it goes up. Saves never go backwards
+ * when two copies meet, so progress another phone sent that this one hadn't seen yet
+ * comes back.
+ */
 export function clearProgress() {
-  try {
-    localStorage.removeItem(PREFIX + 'progress');
-  } catch {
-    // Nothing to clear.
-  }
+  // Read first, so the empty one replaces this phone's copy rather than merging into it.
+  progress.load();
+  progress.store(emptyProgress());
 }
 
 /** The cases you've written that still check out. */
-export function loadCustom(): RoundsCase[] {
-  const list = read('custom');
-  if (!Array.isArray(list)) return [];
-  const builtIn = new Set(CASES.map((c) => c.id));
-  return list.filter((c): c is RoundsCase => validateCase(c).length === 0 && !builtIn.has((c as RoundsCase).id));
-}
+export const loadCustom = (): RoundsCase[] => custom.load();
 
 export function saveCustom(list: RoundsCase[]) {
-  write('custom', list);
+  custom.store(list);
 }
