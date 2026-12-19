@@ -55,6 +55,27 @@ describe('who can use it', () => {
   });
 });
 
+describe('a day played signed out, claimed by whoever signed in next', () => {
+  it('counts a win', async () => {
+    const { send, raw } = setup();
+    expect((await send(ann, won(3), { claimed: true })).body).toEqual({ counted: true, rank: 1 });
+    expect(raw.prepare('select won, tries from birdle_results').all()).toEqual([{ won: 1, tries: 3 }]);
+  });
+
+  it('leaves out a loss, which would only set them back, and keeps their go at the day', async () => {
+    const { send, raw } = setup();
+    expect((await send(ann, WRONG, { claimed: true })).body).toEqual({ counted: false, reason: 'claimed-loss' });
+    expect(raw.prepare('select count(*) as n from birdle_results').get()).toEqual({ n: 0 });
+    // Their own go at the word still counts.
+    expect((await send(ann, won(2))).body).toEqual({ counted: true, rank: 1 });
+  });
+
+  it('refuses a claimed flag that isn’t true', async () => {
+    const { send } = setup();
+    expect((await send(ann, won(1), { claimed: 'yes' })).status).toBe(400);
+  });
+});
+
 describe('results', () => {
   it('works out the result from the guesses', async () => {
     const { send, raw } = setup();

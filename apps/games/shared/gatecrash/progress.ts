@@ -4,6 +4,7 @@
  * still leaves you a little stronger for the next go. No storage here: the page keeps it
  * (src/games/gatecrash/storage.ts).
  */
+import type { SaveSpec } from '../saves';
 import { LEVEL_COUNT, START_BAND } from './levels';
 
 export const UPGRADES = ['band', 'bows', 'loot'] as const;
@@ -91,3 +92,19 @@ export function parseProgress(raw: unknown): Progress {
   }
   return out;
 }
+
+/**
+ * Two copies put together (two phones, or a guest's progress claimed on signing in): the
+ * most stars on each level, the most coins and each upgrade at its highest. Never less
+ * than either.
+ */
+export function mergeProgress(a: Progress, b: Progress): Progress {
+  const stars = { ...a.stars };
+  for (const [k, v] of Object.entries(b.stars)) stars[Number(k)] = Math.max(stars[Number(k)] ?? 0, v) as 1 | 2 | 3;
+  const upgrades = { ...a.upgrades };
+  for (const which of UPGRADES) upgrades[which] = Math.max(a.upgrades[which], b.upgrades[which]);
+  return { stars, coins: Math.max(a.coins, b.coins), upgrades };
+}
+
+/** Gatecrash's account save (shared/saves.ts). */
+export const GATECRASH_SAVE: SaveSpec<Progress> = { parse: parseProgress, merge: mergeProgress };

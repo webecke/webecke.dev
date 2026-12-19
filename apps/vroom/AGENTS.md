@@ -34,9 +34,8 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/index.ts` | The Worker: `webeckeApp()` hands you `user`; sets security headers |
 | `worker/api.ts` | The API under `/api/*` |
 | `shared/` | Types, limits and checks (`validate.ts`), the outbox (`outbox.ts`), mileage and station matching (`stats.ts`), maintenance reminders (`reminders.ts`), reading a spreadsheet to import (`importCsv.ts`) |
-| `sw/sw.js` | The service worker; `vite.config.ts` fills in this build's files and writes `dist/sw.js` |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
-| `tests/` | Vitest: the API on real SQLite, each migration on rows from the ones before, the outbox, the numbers, reminders, importing, and the service worker |
+| `tests/` | Vitest: the API on real SQLite, each migration on rows from the ones before, the outbox, the numbers, reminders and importing (the service worker's tests are the SDK's) |
 | `app.json` | The app's name and who can open it |
 | `icon.svg` | The app's icon: browser tab, phone home screen, and "Your apps" |
 
@@ -184,12 +183,14 @@ spreadsheet. The phone reads it (`shared/importCsv.ts`); nothing is sent until I
 The owner asked for Vroom to work at the pump with no signal. How it does, and the rules
 that keep it safe on a shared phone:
 
-- **The service worker (`sw/sw.js`) keeps only this build's own files**: the page,
-  scripts, styles, fonts and icons. Pages come from the network first, so the gate still
+- **The service worker is the SDK's** (`webeckeOffline()` in `vite.config.ts`,
+  `registerOffline()` in `src/main.tsx`; see `packages/sdk/README.md`). It keeps only this
+  build's own files: the page, scripts, styles, fonts and icons, and a new build downloads
+  only the files that changed. Pages come from the network first, so the gate still
   checks the sign-in; the saved copy answers only when the network fails or takes over 5
   seconds. It never touches `/api/` or `/_webecke/`, never answers anything but GETs
-  for this site, and never keeps a redirect or an error. `tests/sw.test.ts` holds it to
-  that. It's only registered in a build, not in `npm run dev`.
+  for this site, and never keeps a redirect or an error; the SDK's tests hold it to that.
+  It's only registered in a build, not in `npm run dev`. Don't write one of Vroom's own.
 - **Fill-ups and maintenance always save to the outbox first** (`shared/outbox.ts`, in
   `localStorage`), then send. Each entry is **stamped with the user id** of whoever saved
   it, and is only sent while the gate says that same person is signed in. Someone else's

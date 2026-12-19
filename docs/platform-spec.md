@@ -587,10 +587,39 @@ interface WebeckeUser {
   the icons, without cookies, so a group-only app would turn them away. They're the
   same for everyone.
 - Adding the app to a phone's home screen needs only these: the manifest and the
-  apple-touch-icon. There is **no service worker**: Safari and Chrome don't need one to
-  add or install the app, and one that caches pages could show an earlier person's
-  private pages on a shared phone, or stale ones after a deploy. Add one only for an
-  app that must work offline, and never let it cache `/api/` or `/_webecke/`.
+  apple-touch-icon. Safari and Chrome don't need a service worker to add or install
+  the app, so most apps have none.
+- **Working offline.** An app the owner wants to open with no signal gets the SDK's
+  service worker, never one of its own (`scripts/check-apps.ts` refuses `serviceWorker`
+  and `importScripts` in an app's code and a `sw.js` in `public/`, since a hand-written
+  one could cache someone's private pages or answers on a shared phone):
+  - `webeckeOffline()` from `@webecke/sdk/vite` (a build-only Vite plugin) writes
+    `dist/sw.js` from `packages/sdk/src/offline/sw.js`, filled in with the build's file
+    list and a version hashed from their names and contents. `registerOffline()` from
+    `@webecke/sdk/offline` registers it in the page (builds only).
+  - It saves only the build's own files. Files under `assets/` whose names carry a hash
+    are copied from the version before when they're unchanged, so an update downloads
+    only what's new. The version before is kept (an open page may load its lazy files
+    from it); older ones are deleted. A failed install deletes its half-made copy.
+  - Pages come from the network first, so the gate checks the sign-in as always; the
+    saved `/` answers only when the network fails or takes over 5 seconds.
+  - It never answers for `/api/` or `/_webecke/`, anything but GET, or another origin,
+    and saves only a plain 200 from this origin, fetched with `redirect: 'manual'` (so a
+    sign-in redirect is never saved).
+  - The page remembers the last person signed in here (`knownUser()`, from the gate's
+    `/_webecke/me`, in `localStorage`) to show while offline and to stamp what it saves.
+    It's cleared when the gate says nobody's signed in, and kept when the gate can't be
+    reached.
+  - **What waits to be sent** goes in the SDK's outbox (`@webecke/sdk/outbox`), each
+    entry stamped with that person's id (or none: the guest's). It's sent only once the
+    gate says that same person is signed in. The next person to sign in claims the
+    guest's entries, and they go marked so the app's server can decide what to keep (it
+    should keep nothing that sets them back). The server always saves under the person
+    the gate signed in, never the stamp.
+  - What an app keeps on the phone for each person goes under `<key>@<user id>`
+    (`slotKey()`), the guest's under `<key>`; `claimGuestSlot()` hands the guest's to
+    the next person who signs in, merged.
+  - Games and Vroom work offline.
 - An iPhone home-screen app keeps its own cookies, apart from Safari's, so people sign
   in once more inside it (to account.webecke.dev and back).
 - On Account, "Your apps" shows each app's icon at 40px from `/app-icons/<slug>.png`

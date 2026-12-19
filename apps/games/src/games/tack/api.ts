@@ -6,8 +6,8 @@
 import { login } from '@webecke/sdk/react';
 import type { Lobby, Records } from '../../../shared/tack/online';
 import type { Variant } from '../../../shared/tack/rules';
-import { ApiError, api, sendWaiting } from '../../api';
-import { markResultSent, unsentResults } from './storage';
+import { ApiError, api } from '../../api';
+import { results } from './storage';
 
 export { ApiError };
 
@@ -28,7 +28,7 @@ export async function startGame(variant: Variant, side: 'X' | 'O' | 'random'): P
   }
 }
 
-/** Sends every game against the computer waiting on this phone (see sendWaiting). Returns how many went. */
+/** Sends every game against the computer waiting on this phone for whoever is signed in (src/waiting.ts). Returns how many went. */
 export function sendResults(): Promise<number> {
-  return sendWaiting(unsentResults(), (result) => api('/api/tack/computer', { method: 'POST', body: JSON.stringify(result) }), (result) => markResultSent(result.id));
+  return results.send((result) => api('/api/tack/computer', { method: 'POST', body: JSON.stringify(result) }));
 }

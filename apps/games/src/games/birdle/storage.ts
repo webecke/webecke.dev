@@ -1,10 +1,11 @@
 /**
  * What Birdle keeps on this phone (localStorage, keys start `games:birdle:v1:`): each
- * day's guesses, the practice round in progress, the daily stats, and finished days
- * waiting to go to the leaderboards (`unsent:<day>`).
+ * day's guesses, the practice round in progress and the daily stats. Finished days
+ * waiting to go to the leaderboards are in the outbox (`results`).
  */
 import { TRIES, outcome, type Outcome } from '../../../shared/birdle';
 import type { BirdleReport } from '../../../shared/birdle-board';
+import { keysStartingWith, waiting } from '../../waiting';
 
 const PREFIX = 'games:birdle:v1:';
 
@@ -107,33 +108,29 @@ export function savePractice(p: Practice) {
   write('practice', p);
 }
 
+/**
+ * Finished days waiting for the leader birds, each stamped with whoever was signed in
+ * when it was played (src/waiting.ts). They used to wait under `unsent:<day>`.
+ */
+export const results = waiting<BirdleReport>('birdle-results', {
+  isBody: (v): v is BirdleReport => !!v && typeof (v as BirdleReport).day === 'string' && Array.isArray((v as BirdleReport).guesses),
+  moveOld(add) {
+    for (const key of keysStartingWith(`${PREFIX}unsent:`)) {
+      const r = read<BirdleReport>(key.slice(PREFIX.length));
+      if (r && typeof r.day === 'string' && Array.isArray(r.guesses)) add(r.day, r, r.playedAt);
+      localStorage.removeItem(key);
+    }
+  },
+});
+
 /** Puts a finished day in the queue for the leaderboards; the first one for a day stays. */
 export function queueResult(report: BirdleReport) {
-  if (read(`unsent:${report.day}`) === null) write(`unsent:${report.day}`, report);
+  results.add(report.day, report, (first) => first);
 }
 
-/** Finished days still waiting to go to the leaderboards, oldest first. */
+/** Finished days still waiting to go to the leaderboards, for whoever is signed in here, oldest first. */
 export function unsentResults(): BirdleReport[] {
-  const out: BirdleReport[] = [];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (!key?.startsWith(`${PREFIX}unsent:`)) continue;
-      const r = read<BirdleReport>(key.slice(PREFIX.length));
-      if (r && typeof r.day === 'string' && Array.isArray(r.guesses)) out.push(r);
-    }
-  } catch {
-    // No storage: nothing waiting.
-  }
-  return out.sort((a, b) => a.day.localeCompare(b.day));
-}
-
-export function markResultSent(day: string) {
-  try {
-    localStorage.removeItem(`${PREFIX}unsent:${day}`);
-  } catch {
-    // Nothing to do.
-  }
+  return results.list().sort((a, b) => a.day.localeCompare(b.day));
 }
 
 function read<T>(key: string): T | null {
