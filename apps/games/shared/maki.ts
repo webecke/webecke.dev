@@ -26,7 +26,10 @@ import { seedFrom, seededRandom } from './waddle';
 export const BOX_SIZE = 4;
 /** Kinds of sushi there are (src/games/maki/Sushi.tsx draws each). */
 export const KINDS = 8;
-/** One tick of the belt: it moves one cell. */
+/**
+ * One tick of the belt: it moves one cell. A round's time is its ticks, so this is how
+ * long a tick counts for, whatever speed the belt is shown at (src/games/maki/speed.ts).
+ */
 export const TICK_MS = 150;
 
 export interface Piece {

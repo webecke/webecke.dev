@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BOX_SIZE,
   KINDS,
+  TICK_MS,
   SHAPES,
   trackFor,
   botPlay,
@@ -22,6 +23,8 @@ import {
 } from '../shared/maki';
 import { seededRandom, seedFrom } from '../shared/waddle';
 import { dailyRecipe, levelFor, levelRound, recipeFor } from '../src/games/maki/levels';
+import { NORMAL_TICK_MS, tickMs } from '../src/games/maki/speed';
+import { LEVELS_AHEAD, LEVELS_SHOWN, levelsListed, loadSpeed, saveSpeed } from '../src/games/maki/storage';
 import { BELT_W, BIGGEST_BOARD, MOST_BOXES, fitStyle, fittedWidthPx, geometry, spreadFor, tableSize, unitPx, type Rect } from '../src/games/maki/track';
 
 /** Run the belt `n` ticks. */
@@ -480,5 +483,40 @@ describe('replaying a round', () => {
     const a = replay(level, [[0, 0], [0, 1], [5, 2]], 30);
     const b = replay(level, [[0, 0], [5, 2]], 30);
     expect(a).toEqual(b);
+  });
+});
+
+describe('pace and speed', () => {
+  it('runs the normal pace slower than the old 150 ms tick, and 2x twice as fast as normal', () => {
+    expect(NORMAL_TICK_MS).toBeGreaterThan(TICK_MS);
+    expect(tickMs(1)).toBe(NORMAL_TICK_MS);
+    expect(tickMs(2)).toBe(NORMAL_TICK_MS / 2);
+  });
+
+  it('remembers the speed on the phone, and starts at normal', () => {
+    const store = new Map<string, string>();
+    const fake = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) } as unknown as Storage;
+    Object.defineProperty(globalThis, 'localStorage', { value: fake, configurable: true });
+    try {
+      expect(loadSpeed()).toBe(1);
+      saveSpeed(2);
+      expect(loadSpeed()).toBe(2);
+      saveSpeed(1);
+      expect(loadSpeed()).toBe(1);
+      store.set('games:maki:v4:speed', '"fast"');
+      expect(loadSpeed()).toBe(1);
+    } finally {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+  });
+
+  it('shows at least 24 levels in the list', () => {
+    expect(LEVELS_SHOWN).toBeGreaterThanOrEqual(24);
+  });
+
+  it('always lists locked levels ahead, past 24, however far you get', () => {
+    expect(LEVELS_AHEAD).toBeGreaterThan(1);
+    expect(levelsListed(1)).toBeGreaterThanOrEqual(24);
+    for (const level of [1, 12, 20, 24, 25, 60, 300]) expect(levelsListed(level), String(level)).toBeGreaterThanOrEqual(level + LEVELS_AHEAD);
   });
 });

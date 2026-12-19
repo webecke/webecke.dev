@@ -6,6 +6,7 @@ import { dailyRound, levelRound } from './levels';
 import { loadProgress } from './storage';
 
 export { MakiHome };
+export { MakiLeaderboardPage } from './MakiLeaderboard';
 
 /** `/maki/today` or `/maki/<n>`. */
 export function MakiRound({ level }: { level: number | 'today' }) {
