@@ -4,6 +4,7 @@
  * box is tapped, counted off the board's frames (so it moves in step with what's drawn);
  * the round's time is its ticks, so pausing stops the clock and hides the board. The round is kept as its taps (sessionStorage) and rebuilt by replaying them.
  */
+import { useUser } from '@webecke/sdk/react';
 import { Button, Dialog } from '@webecke/ui';
 import { ArrowLeft, FastForward, Pause, Play, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
@@ -14,7 +15,7 @@ import { haptic } from '../waddle/haptics';
 import { Board } from './Board';
 import { BIGGEST_BOARD, tableSize, type BoardSize } from './track';
 import { levelFor, levelRound, type Round } from './levels';
-import { clearRound, loadProgress, loadRound, loadSpeed, recordClear, saveRound, saveSpeed, stopwatch, type Speed } from './storage';
+import { clearRound, loadProgress, loadRound, loadSpeed, recordClear, saveRound, saveSpeed, shareLevel, stopwatch, type Speed } from './storage';
 import { tickMs } from './speed';
 import { KaitenScene } from './Scene';
 
@@ -43,6 +44,9 @@ export function MakiPlay({ round }: { round: Round }) {
   const [endOpen, setEndOpen] = useState(true);
   // 1x is the normal medium pace; the speed button switches to 2x and back. Remembered on this phone.
   const [speed, setSpeed] = useState<Speed>(loadSpeed);
+  const { user } = useUser();
+  const userRef = useRef(user);
+  userRef.current = user;
   const speedRef = useRef(speed);
   speedRef.current = speed;
   const roomRef = useRef<HTMLDivElement>(null);
@@ -94,6 +98,8 @@ export function MakiPlay({ round }: { round: Round }) {
       clearRound(round.key);
       const progress = recordClear(round.key, roundMs(st), round.level);
       setBest(progress.best[round.key]);
+      // Signed in, a cleared level moves you up the leaderboard. It waits on the phone if this fails.
+      if (userRef.current && round.level !== undefined) shareLevel().catch(() => {});
       setEndOpen(true);
     } else if (st.status === 'jammed') {
       haptic('buzz');

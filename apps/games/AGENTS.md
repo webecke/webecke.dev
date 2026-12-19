@@ -132,10 +132,18 @@ There are no lives. Close every box to clear it.
   kept on the phone (`games:maki:v4:speed`). Speed only changes how long a tick takes on
   screen: the rules, the taps and a round's time stay in ticks of `TICK_MS`.
 - The levels list on `/maki` shows every level you've reached and the locked ones still
-  to come, at least 24 (`LEVELS_SHOWN`). Levels are made as you go, so they don't run out.
+  to come, at least 24 (`LEVELS_SHOWN`) and always `LEVELS_AHEAD` past the level you're
+  on (`levelsListed`). It ends with a dashed "…" tile and an "Endless: there's no last
+  level" note. Levels are made as you go, so they don't run out.
+- Maki Loop has a **leaderboard** ranked by the farthest level reached (not time), for
+  signed-in people only, built like Star Slice's: levels stay on the phone, and signed
+  in, the farthest level reached is shared (`shareLevel` in `src/games/maki/storage.ts`)
+  when the front page or the board opens and after a level is cleared. The short board
+  is under the levels on `/maki`, and the full one is `/maki/leaderboard`. The API is
+  `worker/maki.ts`; rows are in `maki_progress` (migration 0022).
 - The eight sushi (`Sushi.tsx`) each have their own shape and their own plate color, so
   none depends on color alone.
-- Next: leaderboards (the Worker would replay a round's taps to check it), hidden pieces,
+- Next: hidden pieces,
   and boosters (more seats, flip a box's order).
 
 **Rounds** (`/rounds`) is a clinical decision game for studying medicine: each case is a

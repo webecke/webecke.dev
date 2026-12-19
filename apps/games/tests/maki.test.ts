@@ -24,7 +24,7 @@ import {
 import { seededRandom, seedFrom } from '../shared/waddle';
 import { dailyRecipe, levelFor, levelRound, recipeFor } from '../src/games/maki/levels';
 import { NORMAL_TICK_MS, tickMs } from '../src/games/maki/speed';
-import { LEVELS_SHOWN, loadSpeed, saveSpeed } from '../src/games/maki/storage';
+import { LEVELS_AHEAD, LEVELS_SHOWN, levelsListed, loadSpeed, saveSpeed } from '../src/games/maki/storage';
 import { BELT_W, BIGGEST_BOARD, MOST_BOXES, fitStyle, fittedWidthPx, geometry, spreadFor, tableSize, unitPx, type Rect } from '../src/games/maki/track';
 
 /** Run the belt `n` ticks. */
@@ -512,5 +512,11 @@ describe('pace and speed', () => {
 
   it('shows at least 24 levels in the list', () => {
     expect(LEVELS_SHOWN).toBeGreaterThanOrEqual(24);
+  });
+
+  it('always lists locked levels ahead, past 24, however far you get', () => {
+    expect(LEVELS_AHEAD).toBeGreaterThan(1);
+    expect(levelsListed(1)).toBeGreaterThanOrEqual(24);
+    for (const level of [1, 12, 20, 24, 25, 60, 300]) expect(levelsListed(level), String(level)).toBeGreaterThanOrEqual(level + LEVELS_AHEAD);
   });
 });

@@ -4,12 +4,24 @@
  * the browser closes). A round is kept as its taps: replaying them rebuilds it exactly.
  */
 import type { Tap } from '../../../shared/maki';
+import { MAX_LEVEL_REACHED, type MakiProgress } from '../../../shared/maki-board';
+import { api } from '../../api';
 
 // v2 to v4: the levels changed while only the owner was playing, so progress started over.
 const PREFIX = 'games:maki:v4:';
 
 /** How many levels the list shows at least, locked ones included. Levels carry on past it. */
 export const LEVELS_SHOWN = 24;
+/** How many locked levels ahead the list always shows, so there's always more to see coming. */
+export const LEVELS_AHEAD = 8;
+
+/**
+ * The last level number the list shows: at least LEVELS_SHOWN, and always some locked
+ * levels past the one you're on. The list ends with an "and more" tile, as levels never run out.
+ */
+export function levelsListed(level: number): number {
+  return Math.max(LEVELS_SHOWN, level + LEVELS_AHEAD);
+}
 
 export interface Progress {
   /** The highest level you can play: one past the last one you cleared. */
@@ -105,4 +117,23 @@ export function stopwatch(ms: number): string {
   const s = Math.floor(tenths / 10);
   const m = Math.floor(s / 60);
   return `${m}:${String(s % 60).padStart(2, '0')}.${tenths % 10}`;
+}
+
+/** Raises the farthest level reached on this phone (never lowers it); returns the new one. */
+export function raiseLevel(level: number): Progress {
+  const p = loadProgress();
+  if (Number.isInteger(level) && level > p.level) {
+    p.level = Math.min(level, MAX_LEVEL_REACHED);
+    write('progress', p);
+  }
+  return p;
+}
+
+/**
+ * Shares this phone's farthest level reached with the account, and takes the account's if
+ * it's further. Fails (signed out, offline) and the phone keeps its own until next time.
+ */
+export async function shareLevel(): Promise<number> {
+  const got = await api<MakiProgress>('/api/maki/progress', { method: 'POST', body: JSON.stringify({ reached: loadProgress().level }) });
+  return raiseLevel(got.reached).level;
 }

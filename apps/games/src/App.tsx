@@ -16,7 +16,7 @@
  *         /undertow/practice/<diver|mimic|any>  a game against the computer
  *         /chess, /runes, /orbit, /tidepool, /skyfleet, /heist, /crowns  the table games (Chess, Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns): /<game>/<CODE>  a table online;
  *         /<game>/play/computer/<foes>/<level>  against the computer;  /<game>/play/friends/<n>  friends passing one phone
- *         /maki  Maki Loop's levels;  /maki/<n>  level n;  /maki/today  today's rush
+ *         /maki  Maki Loop's levels;  /maki/<n>  level n;  /maki/today  today's rush;  /maki/leaderboard  its leaderboard
  *         /rounds  Rounds' cases;  /rounds/case/<id>  one case;  /rounds/shift  a shift of three;  /rounds/write  write a case
  *         /sumo  Goat Sumo;  /sumo/play/<friend|easy|medium|hard>  a match on this phone
  *         /royale  Goat Royale;  /royale/<CODE>/tv  party mode on a big screen;  /royale/<CODE>  a phone as a controller;
@@ -98,6 +98,7 @@ const RoundsShift = lazy(() => import('./games/rounds/RoundsPages').then((m) => 
 const RoundsWrite = lazy(() => import('./games/rounds/RoundsPages').then((m) => ({ default: m.RoundsWrite })));
 const MakiHome = lazy(() => import('./games/maki/MakiPages').then((m) => ({ default: m.MakiHome })));
 const MakiRound = lazy(() => import('./games/maki/MakiPages').then((m) => ({ default: m.MakiRound })));
+const MakiLeaderboard = lazy(() => import('./games/maki/MakiPages').then((m) => ({ default: m.MakiLeaderboardPage })));
 const SumoHome = lazy(() => import('./games/sumo/SumoPages').then((m) => ({ default: m.SumoHome })));
 const SumoPlay = lazy(() => import('./games/sumo/SumoPages').then((m) => ({ default: m.SumoPlay })));
 const QuestionsHome = lazy(() => import('./games/questions/QuestionsPages').then((m) => ({ default: m.QuestionsHome })));
@@ -342,6 +343,12 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <MakiHome />
+      </Loading>
+    );
+  if (path === '/maki/leaderboard')
+    return (
+      <Loading>
+        <MakiLeaderboard />
       </Loading>
     );
   const maki = path.match(/^\/maki\/(today|[1-9]\d{0,4})$/);
