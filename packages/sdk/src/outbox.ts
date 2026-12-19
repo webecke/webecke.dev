@@ -116,7 +116,9 @@ export function failureOf(error: unknown): Status {
 
 /** Runs `fn` with no other tab sending the same outbox at the same time, where browsers can say. */
 async function alone<R>(name: string, fn: () => Promise<R>): Promise<R> {
-  const locks = (globalThis.navigator as { locks?: { request(name: string, cb: () => Promise<R>): Promise<R> } } | undefined)?.locks;
+  // Typed loosely, so this compiles with Worker types too (no `navigator.locks` there).
+  const nav = (globalThis as { navigator?: { locks?: { request(name: string, cb: () => Promise<R>): Promise<R> } } }).navigator;
+  const locks = nav?.locks;
   return locks ? locks.request(`webecke-outbox:${name}`, fn) : fn();
 }
 

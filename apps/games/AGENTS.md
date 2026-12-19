@@ -136,8 +136,8 @@ There are no lives. Close every box to clear it.
   on (`levelsListed`). It ends with a dashed "…" tile and an "Endless: there's no last
   level" note. Levels are made as you go, so they don't run out.
 - Maki Loop has a **leaderboard** ranked by the farthest level reached (not time), for
-  signed-in people only, built like Star Slice's: levels stay on the phone, and signed
-  in, the farthest level reached is shared (`shareLevel` in `src/games/maki/storage.ts`)
+  signed-in people only, built like Star Slice's: levels are kept with your progress (an
+  account save), and signed in, the farthest level reached is shared (`shareLevel` in `src/games/maki/storage.ts`)
   when the front page or the board opens and after a level is cleared. The short board
   is under the levels on `/maki`, and the full one is `/maki/leaderboard`. The API is
   `worker/maki.ts`; rows are in `maki_progress` (migration 0022).
@@ -159,8 +159,9 @@ best calls **masters** its diagnosis, and harder tiers unlock as diagnoses are m
 **shift** (`/rounds/shift`) is up to three open cases, unmastered first, with the hospital's
 resources carried from one to the next (25–75). Cases are JSON (`shared/rounds/cases/`,
 listed in `cases.ts`; `validateCase` in `shared/rounds/rules.ts` says what a case needs),
-and anyone can paste or load their own at `/rounds/write`: it's checked and kept on the
-phone. Progress and written cases stay on the phone; nothing goes to the server. The cases
+and anyone can paste or load their own at `/rounds/write`: it's checked and kept. Progress
+and written cases are account saves: kept for each person on the phone, and in their
+account once they're signed in. The cases
 teach real medicine: keep them accurate, and a test plays every path through each one.
 
 **Tack** (`/tack`) is tic-tac-toe in two games: **classic** (3×3) and **ultimate** (nine
@@ -216,8 +217,9 @@ it), a 2×2 square **Wisp** (flies to a goal and clears it), and 5 in a line a *
 combines them. Moves left when the goals are met set off a **surge** of points. One star
 needs the goals; two and three need the level's scores in `stars`, which were set from many
 plays by a simple computer player (good enough to win most levels), so they may want
-adjusting after people play. Progress (stars and best score per level) stays on the phone,
-in local storage (`progress.ts`); a level opens when the one before is won. Spellweave no
+adjusting after people play. Progress (stars and best score per level) is an account save
+(`progress.ts`, `shared/weave-save.ts`): kept for each person on the phone, and in their
+account once they're signed in; a level opens when the one before is won. Spellweave no
 longer sends runs to the arcade leaderboard; its old rows, and `weave` in `ARCADE_GAMES`,
 stay so the API and old boards keep working. A move resolves at once in the rules, which
 keep each stage in `frames`; the page plays them back, so pieces slide, fall (further falls
@@ -546,7 +548,8 @@ score is out of 1,000,000 (90% accuracy, 10% best combo) with grades S+ to D. Ti
 on the AudioContext's clock: each tap's event time becomes the time being heard
 (`heardAt`, from getOutputTimestamp), less the player's offset, which `/pulse/timing`
 measures from taps to a click track. Pausing stops the song; carrying on goes back three
-seconds with a 3, 2, 1. Best scores stay on the phone. The tests check the songs, that
+seconds with a 3, 2, 1. Best scores are an account save (`shared/pulse/save.ts`): kept for
+each person on the phone, and in their account once they're signed in. The tests check the songs, that
 the charts get harder level by level, and the judging.
 
 **Star Slice** (`/starslice`; its id is `starslice`) is a slicing game in a night sky.
@@ -599,7 +602,8 @@ times a second: stats from upgrades, gear and loadout, waves and rosters, target
 lenses, abilities and augments, and `autoplay()`, which the tests use to check that a fresh
 lighthouse clears level 1 but not level 20, falls in the first Endless waves, and gets
 further run after run with upgrades. Sparks are banked every 2 seconds, so closing the
-page keeps what was earned. Nothing is on the server.
+page keeps what was earned. Progress is an account save (`shared/beacon/save.ts`): kept for
+each person on the phone, and in their account once they're signed in.
 
 **Gatecrash** (`/gatecrash`; its id is `gatecrash`) is a gate runner. A band of archers
 marches up a road on its own; drag left and right (or hold ← → or A D) to steer it through
@@ -633,7 +637,8 @@ and a sure 5-star by the 40th. Copies make a hero stronger (echoes) and give sta
 gold levels heroes up, and shards raise any hero to 5 stars. Floors also drop trinkets,
 one worn per hero. Everything is earned in the game; nothing costs real money. The
 heroes, monsters, bosses and regions are in `data.ts`, the floors in `tower.ts`, all
-drawn in code (`art.tsx`). Nothing is on the server.
+drawn in code (`art.tsx`). The save is an account save: kept for each person on the
+phone, and in their account once they're signed in.
 
 **Goat Royale** (`/royale`) is a live brawl for up to 4 goats on a floating island. A
 stick runs; holding the butt button winds up (the goat slows down; a full charge takes
@@ -772,10 +777,10 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/ember/` | Emberwild: the hex grid (`hex.ts`), the numbers (`data.ts`), the map maker (`map.ts`), the rules (`game.ts`) and the computer tribes (`ai.ts`). No React |
 | `shared/chalice/` | Chalice: the board in any of 3 to 5 dimensions, the pieces and the endings (`rules.ts`) and the computer player (`ai.ts`). No React |
 | `shared/starslice/` | Star Slice: the levels (`levels.ts`), the rules (`game.ts`: tossing, gravity, slicing, hearts, winning and losing, on a seed) and its leaderboard's shape (`board.ts`). No React |
-| `shared/beacon/` | Beacon: the gear, slots and loadouts (`gear.ts`), the 20 campaign levels and stars (`campaign.ts`), and the upgrades, shades, waves and the run itself (`rules.ts`: targeting, lenses, abilities, augments, sparks, `autoplay()`). No React |
+| `shared/beacon/` | Beacon: the gear, slots and loadouts (`gear.ts`), the 20 campaign levels and stars (`campaign.ts`), and the upgrades, shades, waves and the run itself (`rules.ts`: targeting, lenses, abilities, augments, sparks, `autoplay()`), and the save (`save.ts`). No React |
 | `shared/gatecrash/` | Gatecrash: the rules (`game.ts`: gates, arrows, bandits, traps, the Gatekeeper, and a computer that plays it), the levels (`levels.ts`) and what a run keeps and upgrades cost (`progress.ts`). No React |
 | `shared/lowstar/` | Lowstar: the heroes, monsters, bosses and regions (`data.ts`), the floors and what they pay (`tower.ts`), the save, summons, levels, stars, trinkets and hurt heroes (`save.ts`), and the fight (`battle.ts`: the speed track, skill points, breaks, ultimates, monsters' moves and Auto). No React |
-| `shared/pulse/` | Pulse: the songs and `compose()` (`songs.ts`), making each level's chart from them (`chart.ts`), and judging, score and grade (`play.ts`). No React |
+| `shared/pulse/` | Pulse: the songs and `compose()` (`songs.ts`), making each level's chart from them (`chart.ts`), judging, score and grade (`play.ts`), and the bests save (`save.ts`). No React |
 | `shared/twenty/` | 20 Questions: the questions and things the phone knows (`things.ts`), with friends (`friends.ts`), the phone guessing (`solver.ts`) and the phone thinking (`solo.ts`). No React |
 | `shared/orbit.ts` | Orbit Artillery's rules, shot flight and computer gunners (no React) |
 | `shared/tidepool.ts` | Tidepool's rules, the pool's cells and computer players (no React) |
@@ -978,9 +983,13 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   people who aren't signed in can watch. Writes are one conditional `UPDATE` each (a
   move lands only if the game is still at the move the player saw), as D1 has no
   transactions.
-- Rounds keeps on the phone, under `games:rounds:v1:`, its progress (`progress`: each
-  case's attempts and best, each diagnosis's mastery) and the cases written there
-  (`custom`, checked again whenever they're read).
+- Rounds keeps, under `games:rounds:v1:`, its progress (`progress`: each case's attempts
+  and best, each diagnosis's mastery) and the cases written there (`custom`, checked
+  again whenever they're read). Both are account saves (`rounds-progress` and
+  `rounds-custom`, `shared/rounds/save.ts`): kept for each person on the phone, and in
+  their account once they're signed in. Starting progress over can't undo what another
+  phone already sent: when two copies meet, the best of each is kept. A written case
+  deleted on one phone comes back from another the same way.
 - 36 Questions keeps on the phone, under `games:questions:v1:`, the game in progress
   (`game`: its deck, both names, the step, and Face each other; checked again whenever
   it's read), the last two names (`names`) and the deck maker's last choices (`setup`).
@@ -996,6 +1005,12 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 - Pulse keeps on the phone, under `games:pulse:v1:`, your settings (`settings`: note
   speed, timing offset, hit clicks, volume), the song and level you picked last (`pick`)
   and your best play of each song and level (`bests`), each checked again when it's read.
+  The bests are an account save (`pulse-bests`, `shared/pulse/save.ts`): kept for each
+  person on the phone, and in their account once they're signed in; settings and the pick
+  are the phone's.
+- Spellweave keeps on the phone, under `games:weave:levels:v1`, the stars and best score
+  on each level, checked again when it's read. It's an account save (`weave`): kept for
+  each person on the phone, and in their account once they're signed in.
 - Star Slice keeps on the phone, under `games:starslice:v1:`, how many levels you've
   finished (`done`). Signed in, its page, the end of a won level and its leaderboard send
   that up (`POST /api/starslice/progress`) and take the account's back if it's further, so
@@ -1005,14 +1020,19 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   goes up, in one statement.
 - Beacon keeps on the phone, under `games:beacon:v1:save`, your sparks, upgrade levels,
   gear levels, bought slots, loadout, stars on each campaign level, best Endless wave,
-  runs, sparks earned, speed and sound (`src/games/beacon/storage.ts`), checked again
-  when it's read; a save from before gear gets the starting kit.
+  runs, sparks earned, speed and sound (`shared/beacon/save.ts`), checked again when
+  it's read; a save from before gear gets the starting kit. It's an account save
+  (`beacon`): kept for each person on the phone, and in their account once they're
+  signed in. Two copies put together keep the most of everything, and this phone's
+  speed, sound and loadout.
 - Gatecrash keeps on the phone, under `games:gatecrash:v1`, the stars on each level won,
   coins and upgrades, checked again when it's read. Nothing goes to the server.
-- Lowstar keeps on the phone, under `games:lowstar:v1`, its crystals, gold, shards, heroes
-  (stars, level, echoes, trinket, floors left hurt), squad, trinkets, best floor and
-  summon counts, checked again when it's read (`src/games/lowstar/storage.ts`), and Auto
-  and fast play under `games:lowstar:prefs`. Nothing goes to the server.
+- Lowstar keeps, under `games:lowstar:v1`, its crystals, gold, shards, heroes (stars,
+  level, echoes, trinket, floors left hurt), squad, trinkets, best floor and summon
+  counts, checked again when it's read (`src/games/lowstar/storage.ts`). It's an account
+  save (`shared/lowstar/account-save.ts`): kept for each person on the phone, and in
+  their account once they're signed in. Auto and fast play stay on the phone, under
+  `games:lowstar:prefs`.
 - Tack keeps on the phone, under `games:tack:v1:`, the board, level and side picked last
   (`prefs`), each game on this phone with its score (`local:<board>:<opponent>`; Continue
   lists the unfinished ones), and finished or forfeited games against the computer
@@ -1102,8 +1122,9 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 - Maki Loop keeps on the phone, under `games:maki:v4:` (`v1` to `v3` were from before
   the levels changed, while only the owner played), how far you've got and your best
   times (`progress`, in milliseconds), and the round in progress as its taps
-  (`round:<key>` in sessionStorage, gone after an hour untouched). Nothing goes to the
-  server yet.
+  (`round:<key>` in sessionStorage, gone after an hour untouched). `progress` is an
+  account save (`maki`, `shared/maki-save.ts`): kept for each person on the phone, and in
+  their account once they're signed in. The speed stays on the phone.
 - Changing how Maki Loop deals or plays (`shared/maki.ts`: the belt and its shapes, `TICK_MS`,
   the computer player) or a level's recipe (`src/games/maki/levels.ts`) changes levels people
   have already played, and the times on them. Don't, unless the owner asks.

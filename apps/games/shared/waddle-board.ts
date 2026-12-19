@@ -44,13 +44,20 @@ export interface SolveReport {
   superPenguin?: boolean;
   /** When it was solved, by the phone's clock (ms since 1970). Pages from before it existed leave it out. */
   playedAt?: number;
+  /**
+   * Played with nobody signed in, and claimed by the person who signed in next. The
+   * server keeps it only if it can't set them back: never as an earlier try than ones
+   * they already have.
+   */
+  claimed?: true;
 }
 
 export interface SolveResult {
   /** Whether this solve got a time on the boards. */
   counted: boolean;
   /** Why not, when it didn't. */
-  reason?: 'relaxed' | 'hinted' | 'closed';
+  /** `earlier`: claimed from a guest's play, but played before a try you already had. */
+  reason?: 'relaxed' | 'hinted' | 'closed' | 'earlier';
   /** Which attempt at this round this was (1 for the first), unless the day was closed. */
   attempt?: number;
   /** Your best time on this round, which attempt set it, and your place on the best-attempt board (every run), if you're on it. */
