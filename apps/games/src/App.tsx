@@ -40,6 +40,7 @@
  *         /lowstar  Lowstar's tower and squad;  /lowstar/summon  summoning;
  *                  /lowstar/heroes  every hero you have;  /lowstar/heroes/<id>  one hero;
  *                  /lowstar/floor/<n>  a fight on floor n
+ *         /gemnook  Gem Nook's pictures;  /gemnook/<n>  picture n
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
  * birds were leaderboards. Only the bird games (Waddles and Birdle) have leader birds;
@@ -63,6 +64,7 @@ import { dailyRound, levelRound } from './games/waddle/levels';
 import { loadProgress } from './games/waddle/storage';
 import type { ArcadeGame } from '../shared/arcade';
 import { levelAt } from '../shared/weave-levels';
+import { LEVEL_COUNT as GEMNOOK_LEVELS } from '../shared/gemnook-levels';
 import { ArcadeLeaderboardPage } from './games/arcade/Leaderboard';
 import { Hub } from './Hub';
 import { Link, navigate, usePath } from './router';
@@ -147,6 +149,8 @@ const WeaveMap = lazy(() => import('./games/weave/WeaveMap').then((m) => ({ defa
 // The tutorial card's pictures load only on a game's pages.
 const Tutorial = lazy(() => import('./tutorial/Tutorial').then((m) => ({ default: m.Tutorial })));
 const WeavePlay = lazy(() => import('./games/weave/WeavePlay').then((m) => ({ default: m.WeavePlay })));
+const GemnookHome = lazy(() => import('./games/gemnook/GemPages').then((m) => ({ default: m.GemnookHome })));
+const GemnookPlay = lazy(() => import('./games/gemnook/GemPages').then((m) => ({ default: m.GemnookPlay })));
 
 export function App() {
   const path = usePath().replace(/\/+$/, '') || '/';
@@ -608,6 +612,22 @@ function Page({ path: asked }: { path: string }) {
         )}
       </Loading>
     );
+  if (path === '/gemnook')
+    return (
+      <Loading>
+        <GemnookHome />
+      </Loading>
+    );
+  const gemnook = path.match(/^\/gemnook\/([1-9][0-9]?)$/);
+  if (gemnook) {
+    const n = Number(gemnook[1]);
+    if (n > GEMNOOK_LEVELS) return <NotFound text="There’s no picture here." back="/gemnook" />;
+    return (
+      <Loading>
+        <GemnookPlay key={n} n={n} />
+      </Loading>
+    );
+  }
   if (path === '/weave')
     return (
       <Loading>

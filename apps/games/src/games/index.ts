@@ -36,6 +36,7 @@ import { BuzzyBeeIcon } from './buzzybee/BuzzyBeeIcon';
 import { BeaconIcon } from './beacon/art';
 import { GatecrashIcon } from './gatecrash/art';
 import { LowstarIcon } from './lowstar/art';
+import { GemnookIcon } from './gemnook/art';
 import type { Players } from './players';
 
 export interface Game {
@@ -319,6 +320,14 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: LowstarIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'starwell', color: '#a3245f' },
+  },
+  gemnook: {
+    slug: 'gemnook',
+    name: 'Gem Nook',
+    tagline: 'Sort the gems into the matching colors.',
+    Icon: GemnookIcon,
+    players: { min: 1, max: 1 },
+    theme: { name: 'gemnook', color: '#3b2458' },
   },
 };
 

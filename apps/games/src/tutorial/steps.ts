@@ -125,6 +125,10 @@ export const ART_NAMES = [
   'lowstar-2',
   'lowstar-3',
   'lowstar-4',
+  'gemnook-1',
+  'gemnook-2',
+  'gemnook-3',
+  'gemnook-4',
 ] as const;
 export type ArtName = (typeof ART_NAMES)[number];
 
@@ -744,6 +748,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Raise any hero to 5 stars',
       text: 'A full charge lets a hero cut in with an ultimate. Clear floors to earn crystals for summons, gold for levels, and star shards to promote even a 1-star hero to 5.',
       art: 'lowstar-4',
+    },
+  ],
+  gemnook: [
+    {
+      title: 'Wrong gems can move',
+      text: 'Tap a gem on the wrong color. It and the touching wrong gems of that color go into the tray.',
+      art: 'gemnook-1',
+    },
+    {
+      title: 'The tray has room',
+      text: 'The tray holds only so many gems. If a group is bigger than the free slots, as many as fit go in.',
+      art: 'gemnook-2',
+    },
+    {
+      title: 'Tap an empty socket',
+      text: 'Tap an empty socket to pull a matching gem from the tray. Gems already on the right color stay put.',
+      art: 'gemnook-3',
+    },
+    {
+      title: 'Fill the picture',
+      text: 'Finish when every socket holds its color. Undo the last move, or restart if the tray is full and stuck.',
+      art: 'gemnook-4',
     },
   ],
 };

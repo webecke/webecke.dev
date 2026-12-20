@@ -49,6 +49,7 @@ export const GAME_TYPE_OF = {
   maki: 'puzzle',
   rounds: 'puzzle',
   weave: 'puzzle',
+  gemnook: 'puzzle',
   dash: 'arcade',
   parry: 'arcade',
   slinger: 'arcade',

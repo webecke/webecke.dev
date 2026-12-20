@@ -15,6 +15,7 @@ import { PULSE_BESTS } from './pulse/save';
 import { ROUNDS_CUSTOM, ROUNDS_PROGRESS } from './rounds/save';
 import { WADDLE_SAVE } from './waddle-save';
 import { WEAVE_SAVE } from './weave-save';
+import { GEMNOOK_SAVE } from './gemnook-save';
 import type { SaveId, SaveSpec } from './saves';
 
 export const SAVE_SPECS: Record<SaveId, SaveSpec<unknown>> = {
@@ -35,4 +36,5 @@ export const SAVE_SPECS: Record<SaveId, SaveSpec<unknown>> = {
   'buzzybee-best': ARCADE_BEST as SaveSpec<unknown>,
   'waddle-progress': WADDLE_SAVE as SaveSpec<unknown>,
   'birdle-days': BIRDLE_SAVE as SaveSpec<unknown>,
+  gemnook: GEMNOOK_SAVE as SaveSpec<unknown>,
 };

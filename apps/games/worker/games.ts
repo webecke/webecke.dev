@@ -70,6 +70,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   gatecrash: async () => fail('Not found', 404),
   // Lowstar keeps everything on the phone, so it has no API.
   lowstar: async () => fail('Not found', 404),
+  // Gem Nook keeps its pictures on the phone, and in the account save when signed in.
+  gemnook: async () => fail('Not found', 404),
 };
 
 /** A request for /api/…: to its game's API, or 404 if there's no such game. */
