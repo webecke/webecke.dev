@@ -18,7 +18,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { clock, today } from '../../../shared/boards';
 import type { Attempts, Board, BoardEntry } from '../../../shared/waddle-board';
 import { api } from '../../api';
-import { BoardList, BoardTabs, EmptyBoard, LeaderboardHeader, LeaderboardSection, SignInPrompt, SignedIn } from '../../components/Leaderboard';
+import { BoardList, BoardTabs, DRAWER_TOP, DrawerLeaderboard, EmptyBoard, LeaderboardHeader, LeaderboardSection, SignInPrompt, SignedIn } from '../../components/Leaderboard';
 import { navigate } from '../../router';
 import { Lives } from './Lives';
 import { Penguin } from './Penguin';
@@ -193,6 +193,21 @@ export function RoundLeaderboard({ board }: { board: string }) {
   );
 }
 
+/**
+ * In the drawer when a round is solved: the top 3 on its leader bird and you, on the tries
+ * and runs picked on the leader bird page, and a button to all of it.
+ */
+export function DrawerLeaderBird({ board }: { board: string }) {
+  const [choice] = useChoice();
+  const which = [choice.attempts === 'best' ? 'Best tries' : 'First tries', choice.runs === 'without-super' ? 'organic runs' : 'all runs'].join(', ');
+  const title = board.startsWith('level:') ? `Level ${board.slice(6)} leader bird` : board === `daily:${today()}` ? 'Today’s leader bird' : `${board.slice(6)} leader bird`;
+  return (
+    <DrawerLeaderboard title={title} note={which} href={boardPath(board)} buttonFor="the full leader bird" signIn="Sign in to put your time on the leader bird.">
+      <WaddleBoardList board={board} choice={choice} limit={DRAWER_TOP} dense />
+    </DrawerLeaderboard>
+  );
+}
+
 /** On Waddles' page: who's beaten the highest level. */
 export function FurthestLeaderboard() {
   return (
@@ -215,7 +230,7 @@ function rowNote(row: BoardEntry, best: boolean): string | false {
   return notes.length > 0 && notes.join(' · ');
 }
 
-function WaddleBoardList({ board, choice, refresh }: { board: string; choice: Choice; refresh?: number }) {
+function WaddleBoardList({ board, choice, refresh, limit, dense }: { board: string; choice: Choice; refresh?: number; limit?: number; dense?: boolean }) {
   const furthest = board === 'furthest';
   const withoutSuper = !furthest && choice.runs === 'without-super';
   const best = !furthest && choice.attempts === 'best';
@@ -226,6 +241,8 @@ function WaddleBoardList({ board, choice, refresh }: { board: string; choice: Ch
       board={board + query}
       load={() => api<Board>(`/api/waddle/boards/${encodeURIComponent(board)}${query}`)}
       refresh={refresh}
+      limit={limit}
+      dense={dense}
       empty={
         <EmptyBoard art={<Penguin className="size-16" />}>
           {furthest

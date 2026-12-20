@@ -1,7 +1,10 @@
 // Maki Loop's leaderboard API, against a real SQLite database with migrations/ applied.
 import type { WebeckeUser } from '@webecke/sdk';
 import { describe, expect, it } from 'vitest';
-import { MAX_LEVEL_REACHED } from '../shared/maki-board';
+import { TICK_MS, botPlay, replay, type Tap } from '../shared/maki';
+import { MAX_LEVEL_REACHED, MAX_TAPS, MAX_TICKS } from '../shared/maki-board';
+import { makiLevel } from '../shared/maki-levels';
+import { seededRandom } from '../shared/waddle';
 import type { Env } from '../worker/env';
 import worker from '../worker/index';
 import { handleMaki } from '../worker/maki';
@@ -23,7 +26,9 @@ function setup() {
   };
   const share = (user: WebeckeUser, reached: unknown) => api(user, '/api/maki/progress', { reached });
   const rows = () => raw.prepare('select user_id, level_reached, reached_at from maki_progress order by user_id').all();
-  return { api, share, rows };
+  const clear = (user: WebeckeUser, round: unknown, taps: unknown) => api(user, '/api/maki/clears', { round, taps });
+  const times = () => raw.prepare('select user_id, round, ticks, cleared_at from maki_times order by round, user_id').all();
+  return { api, share, rows, clear, times };
 }
 
 describe('Maki Loop leaderboard: who can use it', () => {
@@ -82,6 +87,11 @@ describe('Maki Loop leaderboard: progress', () => {
   it('has nothing else', async () => {
     const { api } = setup();
     expect((await api(ann, '/api/maki/boards/best')).status).toBe(404);
+    expect((await api(ann, '/api/maki/boards/level:0')).status).toBe(404);
+    expect((await api(ann, '/api/maki/boards/daily:2026-02-30')).status).toBe(404);
+    expect((await api(ann, '/api/maki/boards/level:1/x')).status).toBe(404);
+    expect((await api(ann, '/api/maki/boards/%E0%A4%A')).status).toBe(404);
+    expect((await api(ann, '/api/maki/clears')).status).toBe(404);
     expect((await api(ann, '/api/maki/progress')).status).toBe(404);
     expect((await api(ann, '/api/maki/nope')).status).toBe(404);
   });
@@ -117,5 +127,130 @@ describe('Maki Loop leaderboard: ranking', () => {
     const board = await api(ann, '/api/maki/boards/levels');
     expect(board.body.entries).toHaveLength(10);
     expect(board.body.me).toEqual({ userId: ann.id, reached: 2, rank: 12 });
+  });
+});
+
+/** Clears of a round the computer player found, slowest first: each with its taps and how many ticks it took. */
+function clears(round: string, count = 3): { taps: Tap[]; ticks: number }[] {
+  const level = makiLevel(round);
+  const found = new Map<number, Tap[]>();
+  for (let seed = 1; found.size < count && seed < 400; seed++) {
+    const { state, taps } = botPlay(level, seededRandom(seed));
+    if (state.status === 'won' && !found.has(state.tick)) found.set(state.tick, taps);
+  }
+  expect(found.size).toBe(count);
+  return [...found].map(([ticks, taps]) => ({ ticks, taps })).sort((a, b) => b.ticks - a.ticks);
+}
+
+describe('Maki Loop times: a clear', () => {
+  it('turns away anyone not signed in', async () => {
+    const { api, times } = setup();
+    const [c] = clears('level:1', 1);
+    expect((await api(null, '/api/maki/clears', { round: 'level:1', taps: c!.taps })).status).toBe(401);
+    expect((await api(null, '/api/maki/boards/level:1')).status).toBe(401);
+    expect(times()).toEqual([]);
+  });
+
+  it('is timed by replaying its taps, whatever else the body says, for the signed-in person', async () => {
+    const { api, times } = setup();
+    const [c] = clears('level:3', 1);
+    const res = await api(ann, '/api/maki/clears', { round: 'level:3', taps: c!.taps, ms: 1, ticks: 1, userId: ben.id });
+    expect(res).toEqual({ status: 200, body: { ms: c!.ticks * TICK_MS, best: c!.ticks * TICK_MS } });
+    expect(times()).toEqual([{ user_id: ann.id, round: 'level:3', ticks: c!.ticks, cleared_at: '2026-12-18T18:00:00.000Z' }]);
+  });
+
+  it('keeps only your fastest, and when you first set it', async () => {
+    const { clear, times } = setup();
+    const [slow, mid, fast] = clears('level:2');
+    expect((await clear(ann, 'level:2', mid!.taps)).body).toEqual({ ms: mid!.ticks * TICK_MS, best: mid!.ticks * TICK_MS });
+    // Slower: kept out, and the best comes back.
+    expect((await clear(ann, 'level:2', slow!.taps)).body).toEqual({ ms: slow!.ticks * TICK_MS, best: mid!.ticks * TICK_MS });
+    // The same time again doesn't move when it was set.
+    await clear(ann, 'level:2', mid!.taps);
+    expect(times()).toEqual([{ user_id: ann.id, round: 'level:2', ticks: mid!.ticks, cleared_at: '2026-12-18T18:00:00.000Z' }]);
+    expect((await clear(ann, 'level:2', fast!.taps)).body).toEqual({ ms: fast!.ticks * TICK_MS, best: fast!.ticks * TICK_MS });
+    expect(times()).toEqual([{ user_id: ann.id, round: 'level:2', ticks: fast!.ticks, cleared_at: '2026-12-18T18:00:03.000Z' }]);
+  });
+
+  it('turns down taps that don’t clear the round, and taps from another round', async () => {
+    const { clear, times } = setup();
+    const [c] = clears('level:4', 1);
+    // All but the last tap: the round isn't done.
+    expect(replay(makiLevel('level:4'), c!.taps.slice(0, -1)).status).not.toBe('won');
+    expect((await clear(ann, 'level:4', c!.taps.slice(0, -1))).status).toBe(400);
+    expect((await clear(ann, 'level:5', c!.taps)).status).toBe(400);
+    expect(times()).toEqual([]);
+  });
+
+  it('turns down a round or taps that aren’t real', async () => {
+    const { api, clear, times } = setup();
+    const [c] = clears('level:1', 1);
+    for (const round of ['level:0', 'level:100000', 'level:01', 'daily:2026-02-30', 'daily:today', 'levels', '', null, 3]) {
+      expect((await clear(ann, round, c!.taps)).status, String(round)).toBe(400);
+    }
+    const backwards: Tap[] = [...c!.taps].reverse();
+    const late: Tap[] = [[MAX_TICKS + 1, 0]];
+    const tooMany: Tap[] = Array.from({ length: MAX_TAPS + 1 }, () => [0, 0]);
+    for (const taps of [[], backwards, late, tooMany, [[1.5, 0]], [[0, -1]], [[0, 32]], [[0]], [['0', 0]], 'taps', null]) {
+      expect((await clear(ann, 'level:1', taps)).status, JSON.stringify(taps).slice(0, 40)).toBe(400);
+    }
+    expect((await api(ann, '/api/maki/clears', 'not json')).status).toBe(400);
+    expect(times()).toEqual([]);
+  });
+
+  it('takes a day’s rush only while that day is open', async () => {
+    const { clear, times } = setup();
+    // NOW is 2026-12-18 in UTC; phones a day either side still count.
+    for (const day of ['2026-12-17', '2026-12-18', '2026-12-19']) {
+      const [c] = clears(`daily:${day}`, 1);
+      expect((await clear(ann, `daily:${day}`, c!.taps)).status, day).toBe(200);
+    }
+    const [old] = clears('daily:2026-12-10', 1);
+    expect((await clear(ann, 'daily:2026-12-10', old!.taps)).status).toBe(400);
+    expect(times()).toHaveLength(3);
+  });
+});
+
+describe('Maki Loop times: a round’s board', () => {
+  it('is empty until someone clears it', async () => {
+    const { api } = setup();
+    expect((await api(ann, '/api/maki/boards/level:7')).body).toEqual({ board: 'level:7', entries: [], me: null });
+  });
+
+  it('ranks the fastest first, a tie to whoever set it first, each round on its own, and says where you are', async () => {
+    const { api, clear } = setup();
+    const [slow, , fast] = clears('level:2');
+    await clear(cat, 'level:2', slow!.taps);
+    await clear(ann, 'level:2', fast!.taps);
+    await clear(ben, 'level:2', fast!.taps);
+    await clear(ben, 'level:1', clears('level:1', 1)[0]!.taps);
+    const ms = (c: { ticks: number }) => c.ticks * TICK_MS;
+    // The address may come encoded, as the page sends it.
+    const board = await api(cat, '/api/maki/boards/level%3A2');
+    expect(board.body).toEqual({
+      board: 'level:2',
+      entries: [
+        { userId: ann.id, ms: ms(fast!), rank: 1 },
+        { userId: ben.id, ms: ms(fast!), rank: 2 },
+        { userId: cat.id, ms: ms(slow!), rank: 3 },
+      ],
+      me: { userId: cat.id, ms: ms(slow!), rank: 3 },
+    });
+    expect((await api(ann, '/api/maki/boards/level:1')).body.entries).toEqual([{ userId: ben.id, ms: expect.any(Number), rank: 1 }]);
+  });
+
+  it('shows the top 10, and you below them', async () => {
+    const { api, clear } = setup();
+    const found = clears('level:1', 2);
+    for (let i = 0; i < 11; i++) await clear(person('p' + i), 'level:1', found[1]!.taps);
+    await clear(ann, 'level:1', found[0]!.taps);
+    const board = await api(ann, '/api/maki/boards/level:1');
+    expect(board.body.entries).toHaveLength(10);
+    expect(board.body.me).toEqual({ userId: ann.id, ms: found[0]!.ticks * TICK_MS, rank: 12 });
+  });
+
+  it('shows a day’s rush after the day has closed', async () => {
+    const { api } = setup();
+    expect((await api(ann, '/api/maki/boards/daily:2026-11-01')).status).toBe(200);
   });
 });

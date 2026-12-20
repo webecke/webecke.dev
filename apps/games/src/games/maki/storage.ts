@@ -3,13 +3,15 @@
  * an account save (src/saves.ts, shared/maki-save.ts): on the phone for each person, and
  * in their account once they're signed in. The speed stays on this phone, and the round
  * you're partway through in sessionStorage, so it's gone once the browser closes. A round
- * is kept as its taps: replaying them rebuilds it exactly.
+ * is kept as its taps: replaying them rebuilds it exactly. A cleared round's taps wait in
+ * the outbox (src/waiting.ts) until they go to the time leaderboards.
  */
 import type { Tap } from '../../../shared/maki';
-import { MAX_LEVEL_REACHED, type MakiProgress } from '../../../shared/maki-board';
+import { MAX_LEVEL_REACHED, isTaps as isClearTaps, type MakiClear, type MakiClearResult, type MakiProgress } from '../../../shared/maki-board';
 import { MAKI_SAVE, type MakiSave } from '../../../shared/maki-save';
 import { api } from '../../api';
 import { localSave } from '../../saves';
+import { waiting } from '../../waiting';
 
 // v2 to v4: the levels changed while only the owner was playing, so progress started over.
 const PREFIX = 'games:maki:v4:';
@@ -125,4 +127,29 @@ export function raiseLevel(level: number): Progress {
 export async function shareLevel(): Promise<number> {
   const got = await api<MakiProgress>('/api/maki/progress', { method: 'POST', body: JSON.stringify({ reached: loadProgress().level }) });
   return raiseLevel(got.reached).level;
+}
+
+/** A clear waiting to go: what's sent, and its time (`ms`, which the server works out for itself), to keep the fastest. */
+type WaitingClear = MakiClear & { ms: number };
+
+const clears = waiting<WaitingClear>('maki-clears', {
+  isBody: (v): v is WaitingClear => {
+    const c = v as Partial<WaitingClear> | null;
+    return !!c && typeof c.round === 'string' && typeof c.ms === 'number' && isClearTaps(c.taps);
+  },
+  max: 200,
+});
+
+/**
+ * A round cleared: its taps wait on the phone for the time leaderboards, stamped with
+ * whoever is signed in (a guest's go to whoever signs in next: a time only ever helps).
+ * One per round, the fastest.
+ */
+export function queueClear(round: string, taps: Tap[], ms: number) {
+  clears.add(round, { round, taps: [...taps], ms }, (waiting, next) => (next.ms < waiting.ms ? next : waiting));
+}
+
+/** Sends every clear waiting for whoever is signed in. Returns how many went. */
+export function sendClears(): Promise<number> {
+  return clears.send(({ round, taps }) => api<MakiClearResult>('/api/maki/clears', { method: 'POST', body: JSON.stringify({ round, taps }) }));
 }

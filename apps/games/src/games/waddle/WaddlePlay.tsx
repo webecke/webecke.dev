@@ -20,13 +20,13 @@
  * shows under the board.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Button, Container, Dialog } from '@webecke/ui';
+import { Button, Container, Dialog, cn } from '@webecke/ui';
 import { ArrowLeft, Eraser, Lightbulb, RotateCcw, Trophy, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { EMPTY, LIVES, MARK, PENGUIN, QUESTION, turnPuzzle, checkPlacement, clashes as findClashes, emptyBoard, feelFor, hint as findHint, isSolved, superMarks, type Square } from '../../../shared/waddle';
 import type { SolveResult } from '../../../shared/waddle-board';
 import type { ApiError } from '../../api';
-import { Link, navigate } from '../../router';
+import { navigate } from '../../router';
 import { Board } from './Board';
 import { haptic } from './haptics';
 import { Lives } from './Lives';
@@ -34,7 +34,7 @@ import { levelRound, puzzleFor, type Round } from './levels';
 import { Penguin } from './Penguin';
 import { Scene } from './Scene';
 import { Snow } from './Snow';
-import { RoundLeaderboard, boardPath } from './LeaderboardPage';
+import { DrawerLeaderBird, RoundLeaderboard } from './LeaderboardPage';
 import { rankingText } from './ranking';
 import { clock } from '../../../shared/boards';
 import { loadGame, loadMode, loadProgress, loadSuperPenguin, queueSolve, recordSolve, saveGame, type Mode } from './storage';
@@ -383,10 +383,11 @@ export function WaddlePlay({ round }: { round: Round }) {
           </>
         }
       >
-        <Scene className="h-44">
+        <Scene className="h-36 sm:h-44">
           <Snow count={30} />
         </Scene>
-        <Ranking result={ranking?.result} error={ranking?.error} signedIn={!!user} posting={!!user && !posted && !ranking} onSignIn={() => login()} board={round.key} />
+        {/* The dialog's contents are there while it's shut too: only a solved round loads its board. */}
+        {done && <Ranking result={ranking?.result} error={ranking?.error} signedIn={!!user} posting={!!user && !posted && !ranking} onSignIn={() => login()} board={round.key} />}
       </Dialog>
 
       <Dialog
@@ -413,7 +414,7 @@ export function WaddlePlay({ round }: { round: Round }) {
   );
 }
 
-/** Under the win scene: where this solve landed on the leaderboard. */
+/** Under the win scene: where this solve landed on the leader bird, then its top 3 and you (once it's there). */
 function Ranking({ result, error, signedIn, posting, onSignIn, board }: { result?: SolveResult; error?: string; signedIn: boolean; posting: boolean; onSignIn: () => void; board: string }) {
   if (!signedIn) {
     return (
@@ -425,21 +426,18 @@ function Ranking({ result, error, signedIn, posting, onSignIn, board }: { result
       </div>
     );
   }
-  let text: string;
+  let text: string | null = null;
   if (posting) text = 'Saving to the leader bird…';
   else if (error) text = error;
-  else if (!result) return null;
-  else text = rankingText(result);
+  else if (result) text = rankingText(result);
   return (
-    <div className="mt-3 flex flex-col items-center gap-1 text-center">
-      <p className={result?.rank === 1 && result.counted ? 'font-semibold' : 'text-muted-foreground text-sm'} aria-live="polite">
-        {text}
-      </p>
-      {!posting && (
-        <Link href={boardPath(board)} className="text-primary text-sm font-semibold underline-offset-4 hover:underline">
-          See the leader bird
-        </Link>
+    <div className="mt-3 flex flex-col gap-4">
+      {text && (
+        <p className={cn('text-center', result?.rank === 1 && result.counted ? 'font-semibold' : 'text-muted-foreground text-sm')} aria-live="polite">
+          {text}
+        </p>
       )}
+      {!posting && <DrawerLeaderBird board={board} />}
     </div>
   );
 }

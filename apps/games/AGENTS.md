@@ -119,7 +119,7 @@ There are no lives. Close every box to clear it.
   rebuilds it, and its time is its ticks (the clock starts at the first tap; Pause stops
   it and hides the board, and so does leaving the page).
 - Levels come from a seed like Waddles' (`level:12`, `daily:2026-12-15`) and a **recipe**
-  (`src/games/maki/levels.ts`: kinds of sushi, one spare box, seats on the belt (4 for
+  (`shared/maki-levels.ts`: kinds of sushi, one spare box, seats on the belt (4 for
   the first levels, then 3, from level 20 sometimes 2, and one more round the island's
   long loop), and whether the boxes start full, partly full or mixed; level 1's all start
   partly full, none empty). Seats are the room to work with: a level with no spare box
@@ -135,12 +135,24 @@ There are no lives. Close every box to clear it.
   to come, at least 24 (`LEVELS_SHOWN`) and always `LEVELS_AHEAD` past the level you're
   on (`levelsListed`). It ends with a dashed "…" tile and an "Endless: there's no last
   level" note. Levels are made as you go, so they don't run out.
-- Maki Loop has a **leaderboard** ranked by the farthest level reached (not time), for
-  signed-in people only, built like Star Slice's: levels are kept with your progress (an
-  account save), and signed in, the farthest level reached is shared (`shareLevel` in `src/games/maki/storage.ts`)
-  when the front page or the board opens and after a level is cleared. The short board
-  is under the levels on `/maki`, and the full one is `/maki/leaderboard`. The API is
-  `worker/maki.ts`; rows are in `maki_progress` (migration 0022).
+- Maki Loop has **leaderboards** for signed-in people (`/maki/leaderboard`, with tabs).
+  **Farthest** ranks the farthest level reached, built like Star Slice's: levels are kept
+  with your progress (an account save), and signed in, the farthest level reached is shared
+  (`shareLevel` in `src/games/maki/storage.ts`) when the front page or the board opens and
+  after a level is cleared; its short board is under the levels on `/maki`. **Levels**
+  (`/maki/leaderboard/level/<n>`) and **Today** (`/maki/leaderboard/today`) rank each
+  person's fastest clear of a round, a tie to whoever set it first. A cleared round's taps
+  wait in the outbox (`queueClear`, src/waiting.ts) and go to `POST /api/maki/clears`; the
+  Worker rebuilds the level (`shared/maki-levels.ts`, the same recipes the page uses) and
+  replays the taps, so it checks the round was cleared and times it itself (its ticks,
+  whatever speed it was played at). A day's rush takes clears while the day is open. The
+  API is `worker/maki.ts`; rows are in `maki_progress` (migration 0022) and `maki_times`
+  (0024, each person's best per round).
+- **The drawer at the end of a level** shows that round's board: its top 3, then you if
+  you're further down, and **See all** for the whole board (`DrawerLeaderboard` in
+  `src/components/Leaderboard.tsx`, with the game's list `dense`). Maki Loop's shows the
+  round's times; Waddles' "You did it!" shows the level's or day's leader bird, on the tries
+  and runs picked on the leader bird page. A new game with a board per level does the same.
 - The eight sushi (`Sushi.tsx`) each have their own shape and their own plate color, so
   none depends on color alone.
 - Next: hidden pieces,
@@ -1230,7 +1242,7 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   account save (`maki`, `shared/maki-save.ts`): kept for each person on the phone, and in
   their account once they're signed in. The speed stays on the phone.
 - Changing how Maki Loop deals or plays (`shared/maki.ts`: the belt and its shapes, `TICK_MS`,
-  the computer player) or a level's recipe (`src/games/maki/levels.ts`) changes levels people
+  the computer player) or a level's recipe (`shared/maki-levels.ts`) changes levels people
   have already played, and the times on them. Don't, unless the owner asks.
 - Changing how Waddles makes puzzles (`shared/waddle.ts`) or which size a level gets
   (`src/games/waddle/levels.ts`) changes every board people have already played. Don't,

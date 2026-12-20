@@ -3,6 +3,8 @@
  * happens when it's cleared or jams. The belt runs one tick at a time (see speed.ts) once the first
  * box is tapped, counted off the board's frames (so it moves in step with what's drawn);
  * the round's time is its ticks, so pausing stops the clock and hides the board. The round is kept as its taps (sessionStorage) and rebuilt by replaying them.
+ * A cleared round's taps go to the server, which replays them for the round's leaderboard;
+ * the drawer that opens shows its top 3 and you.
  */
 import { useUser } from '@webecke/sdk/react';
 import { Button, Dialog } from '@webecke/ui';
@@ -10,12 +12,14 @@ import { ArrowLeft, FastForward, Pause, Play, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { BOX_SIZE, cantTap, levelTrack, replay, riding, roundMs, start, step, tap, type State, type Tap } from '../../../shared/maki';
+import { DRAWER_TOP, DrawerLeaderboard } from '../../components/Leaderboard';
 import { navigate } from '../../router';
 import { haptic } from '../waddle/haptics';
 import { Board } from './Board';
 import { BIGGEST_BOARD, tableSize, type BoardSize } from './track';
 import { levelFor, levelRound, type Round } from './levels';
-import { clearRound, loadProgress, loadRound, loadSpeed, recordClear, saveRound, saveSpeed, shareLevel, stopwatch, type Speed } from './storage';
+import { MakiTimeBoardList, makiBoardPath } from './MakiLeaderboard';
+import { clearRound, loadProgress, loadRound, loadSpeed, queueClear, recordClear, saveRound, saveSpeed, shareLevel, stopwatch, type Speed } from './storage';
 import { tickMs } from './speed';
 import { KaitenScene } from './Scene';
 
@@ -42,6 +46,8 @@ export function MakiPlay({ round }: { round: Round }) {
   const [message, setMessage] = useState('');
   const [best, setBest] = useState<number | undefined>(() => loadProgress().best[round.key]);
   const [endOpen, setEndOpen] = useState(true);
+  // Goes up with each clear, so the drawer's leaderboard loads again after another one.
+  const [clears, setClears] = useState(0);
   // 1x is the normal medium pace; the speed button switches to 2x and back. Remembered on this phone.
   const [speed, setSpeed] = useState<Speed>(loadSpeed);
   const { user } = useUser();
@@ -98,6 +104,9 @@ export function MakiPlay({ round }: { round: Round }) {
       clearRound(round.key);
       const progress = recordClear(round.key, roundMs(st), round.level);
       setBest(progress.best[round.key]);
+      // Its taps wait on the phone for the round's leaderboard; the drawer's board sends them.
+      queueClear(round.key, taps.current, roundMs(st));
+      setClears((n) => n + 1);
       // Signed in, a cleared level moves you up the leaderboard. It waits on the phone if this fails.
       if (userRef.current && round.level !== undefined) shareLevel().catch(() => {});
       setEndOpen(true);
@@ -318,6 +327,18 @@ export function MakiPlay({ round }: { round: Round }) {
       >
         {/* This level's sushi, round and round the loop: eight plates, its kinds in turn. */}
         <KaitenScene kinds={Array.from({ length: 8 }, (_, i) => [...new Set(level.boxes.flat())][i % kinds]!)} />
+        {/* The dialog's contents are there while it's shut too: load the board only once the round is cleared. */}
+        {s.status === 'won' && (
+          <div className="mt-4">
+            <DrawerLeaderboard
+              title={round.level !== undefined ? `Level ${round.level} leaderboard` : 'Today’s rush leaderboard'}
+              href={makiBoardPath(round.key)}
+              signIn="Sign in to put your time on the leaderboard. This clear counts once you do."
+            >
+              <MakiTimeBoardList key={clears} round={round.key} limit={DRAWER_TOP} dense />
+            </DrawerLeaderboard>
+          </div>
+        )}
       </Dialog>
 
       <Dialog
