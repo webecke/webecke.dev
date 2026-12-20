@@ -2783,3 +2783,60 @@ html.play-full body {
 @media (prefers-reduced-motion: reduce) {
   .lowstar-float, .lowstar-hit, .lowstar-ready, .lowstar-reveal { animation: none; }
 }
+
+/* Gem Nook: plum and gold on pale lilac; gold on a deep jewel box by night. */
+:root[data-theme='gemnook'] {
+  --brand: #3b2458;
+  --brand-accent: #f2c14e;
+  --background: #f6f1fb;
+  --muted: #ece4f5;
+  --muted-foreground: #5a4a6e;
+  --border: #e0d4ee;
+  --input: #cbb8de;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='gemnook'] {
+    --background: #161022;
+    --card: #211833;
+    --muted: #2a1e40;
+    --muted-foreground: #c4b4d8;
+    --border: #3a2a54;
+    --input: #4a3868;
+  }
+}
+.gemnook-hero {
+  background:
+    radial-gradient(70% 80% at 90% 0%, rgb(242 193 78 / 0.28), transparent 60%),
+    linear-gradient(160deg, #3b2458, #5b2bb0);
+}
+.gemnook-board,
+.gemnook-tray {
+  background: color-mix(in srgb, var(--card) 88%, #3b2458);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.gemnook-socket {
+  background: color-mix(in srgb, var(--socket) 38%, transparent);
+  box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--socket) 85%, transparent);
+}
+.gemnook-wrong {
+  background: color-mix(in srgb, var(--socket) 55%, transparent);
+  box-shadow: inset 0 0 0 3px var(--socket);
+}
+.gemnook-gem-wrong {
+  transform: scale(0.78);
+}
+.gemnook-hole {
+  display: block;
+  width: 42%;
+  height: 42%;
+  margin: 29% auto;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--socket) 55%, transparent);
+}
+.gemnook-home {
+  box-shadow: inset 0 0 0 2px #f2c14e;
+}
+.gemnook-slot {
+  background: color-mix(in srgb, var(--muted) 80%, transparent);
+  box-shadow: inset 0 0 0 1px var(--border);
+}

@@ -10,7 +10,7 @@ play without signing in. People who are signed in see their picture and Sign out
 header; the app never builds a login.
 
 The games come in six **game types** (`shared/games.ts`), by whether you think or react,
-alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave), **arcade** (Dungeon Dash, Parry,
+alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook), **arcade** (Dungeon Dash, Parry,
 Spell Slinger, Tiles, Pulse, Star Slice, Beacon), **turn based** (Tack, and the table games below: Chess,
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, Emberwild and Chalice), **brawl**
 (Goat Sumo, Goat Royale), **party** (Mafia, Undertow) and **talk** (36 Questions, 20 Questions). The front page has a section for
@@ -225,6 +225,15 @@ stay so the API and old boards keep working. A move resolves at once in the rule
 keep each stage in `frames`; the page plays them back, so pieces slide, fall (further falls
 take longer), pop and cast (CSS on `.weave-*` in `src/styles.css`, quieter for people who
 reduce motion).
+
+**Gem Nook** (`/gemnook`) is a sorting puzzle: a picture made of round gems, each socket
+tinted the color that belongs there. Tap a gem on the wrong color and its touching
+misplaced neighbors of that color go into a holding tray at the bottom, as many as fit.
+Tap an empty socket to pull a matching gem from the tray. Gems already on their color
+stay put. A picture is done when every socket holds its color. Undo and Restart are on
+the level page. Progress (levels finished) is an account save (`gemnook`): kept for each
+person on the phone, and in their account once they're signed in. There is no
+leaderboard.
 
 **Chess** (`/chess`) is a table game (see "Table games" below): against the computer, with
 a friend passing one phone, or online by a join code (`/chess/<CODE>`). The host picks
@@ -925,6 +934,7 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
   - Lowstar: `starwell`, deep rose and star gold on pale blush; rose on a violet night by
     night. The sky over the tower (`.lowstar-sky`) and the fight (`.lowstar-arena`) are
     night in both modes.
+  - Gem Nook: `gemnook`, plum and gold on pale lilac; gold on a deep jewel box by night.
 
   The arcade boards are dark in both modes, so a theme's dark page stays a step lighter
   than its board.
@@ -993,7 +1003,7 @@ its id to `SAVE_IDS` and its phone key to `SAVE_KEYS` (`shared/saves.ts`), and i
 `SAVE_SPECS`; `tests/saves.test.ts` checks every one has rules. The account saves:
 `gatecrash`, `chalice-record`, `ember-record`, `beacon`, `pulse-bests`, `weave`,
 `lowstar`, `rounds-progress`, `rounds-custom`, `maki`, `waddle-progress`, `birdle-days`,
-and each arcade game's best (`dash-best`, `parry-best`, `slinger-best`, `tiles-best`,
+`gemnook`, and each arcade game's best (`dash-best`, `parry-best`, `slinger-best`, `tiles-best`,
 `buzzybee-best`). Every game's scores and progress are one of these or on the server
 already (Star Slice's levels, every leaderboard, Tack's records). A game against the
 computer that's still going (Tack, Emberwild, Chalice) stays on the phone, each

@@ -13,6 +13,7 @@ import { AXES, GARNET, GOLD, type Kind, type Side } from '../../shared/chalice/r
 import type { ArtName } from './steps';
 import { ElementMark, MonsterArt, Portrait } from '../games/lowstar/art';
 import { HERO_BY_ID } from '../../shared/lowstar/data';
+import { GEM_LOOK } from '../games/gemnook/art';
 
 const BEE_SKY = '#a9dcff';
 
@@ -3044,4 +3045,73 @@ export const ART: Record<ArtName, () => ReactNode> = {
       </Label>
     </Scene>
   ),
+  'gemnook-1': () => (
+    <Scene bg="#3b2458">
+      <NookGem x={70} y={48} c={2} />
+      <NookGem x={108} y={48} c={2} />
+      <NookGem x={146} y={48} c={1} />
+      <NookGem x={70} y={88} c={1} />
+      <NookGem x={108} y={88} c={2} />
+      <Tap x={108} y={48} c="#f2c14e" />
+      <NookTray gems={[2, 2]} />
+    </Scene>
+  ),
+  'gemnook-2': () => (
+    <Scene bg="#3b2458">
+      <NookGem x={56} y={50} c={4} />
+      <NookGem x={94} y={50} c={4} />
+      <NookGem x={132} y={50} c={4} />
+      <NookGem x={170} y={50} c={4} />
+      <NookTray gems={[4, 4, 4]} />
+      <Label x={120} y={28} c="#f2c14e" size={12}>
+        tray holds 3
+      </Label>
+    </Scene>
+  ),
+  'gemnook-3': () => (
+    <Scene bg="#3b2458">
+      <NookSocket x={80} y={52} c={1} />
+      <NookGem x={128} y={52} c={1} home />
+      <Tap x={80} y={52} c="#f2c14e" />
+      <NookTray gems={[1, 3]} />
+    </Scene>
+  ),
+  'gemnook-4': () => (
+    <Scene bg="#3b2458">
+      <NookGem x={78} y={42} c={1} home />
+      <NookGem x={116} y={42} c={1} home />
+      <NookGem x={78} y={80} c={3} home />
+      <NookGem x={116} y={80} c={3} home />
+      <NookTray gems={[]} />
+      <Label x={176} y={70} c="#f2c14e" size={13}>
+        Done!
+      </Label>
+    </Scene>
+  ),
 };
+
+function NookGem({ x, y, c, home }: { x: number; y: number; c: number; home?: boolean }) {
+  const look = GEM_LOOK[c - 1]!;
+  return (
+    <g>
+      <circle cx={x} cy={y} r="16" fill={look.fill} stroke={home ? '#f2c14e' : look.dark} strokeWidth={home ? 3 : 2} />
+      <circle cx={x - 4} cy={y - 4} r="3" fill="#fff" opacity="0.45" />
+    </g>
+  );
+}
+
+function NookSocket({ x, y, c }: { x: number; y: number; c: number }) {
+  const look = GEM_LOOK[c - 1]!;
+  return <circle cx={x} cy={y} r="16" fill={look.fill} opacity="0.28" stroke={look.fill} strokeWidth="2" strokeDasharray="4 3" />;
+}
+
+function NookTray({ gems }: { gems: number[] }) {
+  return (
+    <g>
+      <rect x="28" y="112" width="184" height="28" rx="10" fill="#2a1840" stroke="#f2c14e" strokeWidth="2" />
+      {gems.map((c, i) => (
+        <circle key={i} cx={48 + i * 28} cy={126} r="9" fill={GEM_LOOK[c - 1]!.fill} />
+      ))}
+    </g>
+  );
+}

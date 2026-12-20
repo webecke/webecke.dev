@@ -11,7 +11,7 @@ const ann = { id: 'dev:ann@example.com', name: 'ann', email: 'ann@example.com', 
 
 describe('the games', () => {
   it('gives every game a type', () => {
-    expect(gamesOfType('puzzle')).toEqual(['waddle', 'birdle', 'maki', 'rounds', 'weave']);
+    expect(gamesOfType('puzzle')).toEqual(['waddle', 'birdle', 'maki', 'rounds', 'weave', 'gemnook']);
     expect(gamesOfType('arcade')).toEqual(['dash', 'parry', 'slinger', 'tiles', 'pulse', 'starslice', 'buzzybee', 'beacon', 'gatecrash']);
     expect(gamesOfType('turn-based')).toEqual(['chess', 'tack', 'tidepool', 'skyfleet', 'runes', 'orbit', 'heist', 'crowns', 'ember', 'chalice', 'lowstar']);
     expect(gamesOfType('brawl')).toEqual(['sumo', 'royale']);
@@ -58,6 +58,7 @@ describe('addresses', () => {
     // So does Gatecrash.
     expect((await call('/api/gatecrash/boards/best')).status).toBe(404);
     expect((await call('/api/lowstar/boards/best')).status).toBe(404);
+    expect((await call('/api/gemnook/boards/best')).status).toBe(404);
     expect(await call('/api/starslice/boards/levels')).toMatchObject({ status: 200, body: { board: 'levels' } });
   });
 
