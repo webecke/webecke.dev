@@ -132,22 +132,39 @@ function sides(size: number, cell: number): number[] {
   return out;
 }
 
-/** Grows one floe from each penguin of the answer until every square belongs to one. */
-function growFloes(size: number, answer: number[], rand: () => number): number[] {
+/**
+ * Grows one floe from each penguin of the answer until every square belongs to one.
+ * With `minFloe` above 1, floes still smaller than that grow first, whenever they can.
+ */
+function growFloes(size: number, answer: number[], rand: () => number, minFloe = 1): number[] {
   const regions = new Array<number>(size * size).fill(-1);
   answer.forEach((col, row) => (regions[row * size + col] = row));
+  const sizes = new Array<number>(size).fill(1);
+  const small = (cell: number) => regions[cell]! >= 0 && sizes[regions[cell]!]! < minFloe;
   let left = size * size - size;
   while (left > 0) {
     const edge: number[] = [];
     regions.forEach((reg, cell) => {
       if (reg === -1 && sides(size, cell).some((n) => regions[n]! >= 0)) edge.push(cell);
     });
-    const cell = edge[Math.floor(rand() * edge.length)]!;
-    const options = sides(size, cell).filter((n) => regions[n]! >= 0);
+    // Ordinary boards never take this step, so they come out as they always have.
+    const smallEdge = minFloe > 1 ? edge.filter((cell) => sides(size, cell).some(small)) : [];
+    const growSmall = smallEdge.length > 0;
+    const from = growSmall ? smallEdge : edge;
+    const cell = from[Math.floor(rand() * from.length)]!;
+    const options = sides(size, cell).filter((n) => (growSmall ? small(n) : regions[n]! >= 0));
     regions[cell] = regions[options[Math.floor(rand() * options.length)]!]!;
+    sizes[regions[cell]!]!++;
     left--;
   }
   return regions;
+}
+
+/** How many squares the smallest floe has. */
+export function smallestFloe(puzzle: Puzzle): number {
+  const counts = new Array<number>(puzzle.size).fill(0);
+  for (const r of puzzle.regions) counts[r]!++;
+  return Math.min(...counts);
 }
 
 /** Whether `region` stays in one piece without `cell`, starting from `from`. */
@@ -167,12 +184,38 @@ function staysWhole(size: number, regions: number[], region: number, cell: numbe
 }
 
 /**
+ * For hard boards: gives the floe holding `cell` one more square, taken from a neighboring
+ * floe that has more than `minFloe`, so the floe can then give `cell` away and still be
+ * big enough and in one piece. The square taken is never one of either answer's penguins,
+ * and the floe it comes from stays in one piece. False if no square will do.
+ */
+function refill(size: number, regions: number[], answer: number[], other: number[], cell: number, minFloe: number, rand: () => number): boolean {
+  const from = regions[cell]!;
+  const anchor = from * size + answer[from]!;
+  const penguins = new Set([...answer.map((col, row) => row * size + col), ...other.map((col, row) => row * size + col)]);
+  const count = (floe: number) => regions.filter((r) => r === floe).length;
+  const options = shuffle(
+    regions.flatMap((floe, c) => (floe !== from && !penguins.has(c) && sides(size, c).some((n) => regions[n] === from) ? [c] : [])),
+    rand,
+  );
+  for (const c of options) {
+    const donor = regions[c]!;
+    if (count(donor) <= minFloe) continue;
+    if (!staysWhole(size, regions, donor, c, donor * size + answer[donor]!)) continue;
+    regions[c] = from;
+    if (staysWhole(size, regions, from, cell, anchor)) return true;
+    regions[c] = donor;
+  }
+  return false;
+}
+
+/**
  * Reshapes the floes until the answer is the only one. Each time the solver finds
  * another answer, a square holding one of its penguins (never one of ours) moves to a
  * neighboring floe. That floe then holds two of the other answer's penguins, so it no
  * longer fits, while ours still does. Gives up (false) if it gets stuck.
  */
-function makeUnique(size: number, regions: number[], answer: number[], rand: () => number): boolean {
+function makeUnique(size: number, regions: number[], answer: number[], rand: () => number, minFloe = 1): boolean {
   for (let step = 0; step < size * size * 2; step++) {
     const other = solve(size, regions, 2).find((s) => s.some((col, row) => col !== answer[row]));
     if (!other) return true;
@@ -187,6 +230,9 @@ function makeUnique(size: number, regions: number[], answer: number[], rand: () 
       // While growing and reshaping, a floe's id is the row of its penguin in our answer,
       // and that square never moves, so it's where the floe must stay joined to.
       const anchor = from * size + answer[from]!;
+      // A hard board's floes never shrink below minFloe squares: a floe that small takes
+      // a square from a bigger neighbor first, so it can give this one up.
+      if (minFloe > 1 && regions.filter((r) => r === from).length <= minFloe && !refill(size, regions, answer, other, cell, minFloe, rand)) continue;
       if (!staysWhole(size, regions, from, cell, anchor)) continue;
       const to = shuffle(sides(size, cell).map((n) => regions[n]!).filter((r) => r !== from), rand)[0];
       if (to === undefined) continue;
@@ -199,14 +245,29 @@ function makeUnique(size: number, regions: number[], answer: number[], rand: () 
   return false;
 }
 
-/** Makes the puzzle for a seed: always the same one for the same size and seed. */
-export function makePuzzle(size: number, seed: number): Puzzle {
+/** How hard levels are made: no floe smaller than this many squares. */
+export const HARD_MIN_FLOE = 3;
+
+export interface MakeOptions {
+  /** A hard board: no floe smaller than HARD_MIN_FLOE squares. Ordinary boards often have floes of one or two, which give penguins away. */
+  hard?: boolean;
+}
+
+/**
+ * Makes the puzzle for a seed: always the same one for the same size, seed and options.
+ * An ordinary board never depends on the hard-board code, so boards already played stay
+ * exactly as they were.
+ */
+export function makePuzzle(size: number, seed: number, { hard = false }: MakeOptions = {}): Puzzle {
   if (!Number.isInteger(size) || size < MIN_SIZE || size > MAX_SIZE) throw new Error(`Boards are ${MIN_SIZE}×${MIN_SIZE} to ${MAX_SIZE}×${MAX_SIZE}`);
+  const minFloe = hard ? HARD_MIN_FLOE : 1;
   const rand = seededRandom(seed);
   for (;;) {
     const answer = randomAnswer(size, rand);
-    const regions = growFloes(size, answer, rand);
-    if (!makeUnique(size, regions, answer, rand)) continue;
+    const regions = growFloes(size, answer, rand, minFloe);
+    if (!makeUnique(size, regions, answer, rand, minFloe)) continue;
+    // A floe that got boxed in before it could reach minFloe: start again.
+    if (hard && smallestFloe({ size, regions, solution: answer }) < minFloe) continue;
     // Give the floes a random order, so the colors don't follow the rows.
     const order = shuffle([...Array(size).keys()], rand);
     return { size, regions: regions.map((r) => order[r]!), solution: answer };
