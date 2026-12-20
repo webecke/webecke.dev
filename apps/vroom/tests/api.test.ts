@@ -2,7 +2,7 @@
 // with the migrations applied. Locally, WEBECKE_DEV_USER stands in for whoever the gate
 // would have signed in.
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { VroomData, Car, FillUpInput, ImportFillUp, ServiceInput } from '../shared/types';
+import type { VroomData, Car, FillUpInput, ImportFillUp, LocationsInput, ServiceInput } from '../shared/types';
 import type { Env } from '../worker/env';
 import worker from '../worker/index';
 import { testDb } from './d1';
@@ -541,5 +541,64 @@ describe('importing fill-ups', () => {
     expect((await importInto(SAM, car.id, { stations: [], fillups: many })).status).toBe(200);
     expect(count('select count(*) as n from fillups')).toBe(2000);
     expect((await importInto(SAM, car.id, { stations: [], fillups: [...many, row()] })).status).toBe(400);
+  });
+});
+
+describe('importing station locations', () => {
+  const ALPINE = { id: uuid(), name: 'Alpine Junction', lat: null, lng: null };
+  const HERE = { lat: 40.453_219, lng: -111.778_31 };
+  const place = (as: Person, locations: LocationsInput['locations'] | unknown) => call(as, 'POST', '/api/stations/locations', { locations });
+  const stationOf = async (as: Person, id: string) => (await data(as)).stations.find((s) => s.id === id);
+
+  it('places a station that doesn’t know where it is, for everyone who sees it', async () => {
+    const car = await newCar();
+    await call(SAM, 'PUT', `/api/fillups/${uuid()}`, fill(car.id, { station: ALPINE }));
+    const r = await place(SAM, [{ stationId: ALPINE.id, ...HERE }]);
+    expect(r.status).toBe(200);
+    expect(r.body.placed).toBe(1);
+    expect(await stationOf(SAM, ALPINE.id)).toEqual({ ...ALPINE, lat: 40.45322, lng: -111.77831 });
+    // Alex sees it through the family, now with its place.
+    expect(await stationOf(ALEX, ALPINE.id)).toEqual({ ...ALPINE, lat: 40.45322, lng: -111.77831 });
+  });
+
+  it('lets someone in the namer’s group place it too', async () => {
+    const car = await newCar();
+    await call(SAM, 'PUT', `/api/fillups/${uuid()}`, fill(car.id, { station: ALPINE }));
+    expect((await place(ALEX, [{ stationId: ALPINE.id, ...HERE }])).body.placed).toBe(1);
+  });
+
+  it('never moves a station that already has a location', async () => {
+    const car = await newCar();
+    await call(SAM, 'PUT', `/api/fillups/${uuid()}`, fill(car.id, { station: COSTCO }));
+    const r = await place(SAM, [{ stationId: COSTCO.id, lat: 41, lng: -112 }]);
+    expect(r.status).toBe(200);
+    expect(r.body.placed).toBe(0);
+    expect(await stationOf(SAM, COSTCO.id)).toMatchObject({ lat: 40.29671, lng: -111.69411 });
+  });
+
+  it('refuses a station the person can’t see, or one that doesn’t exist, and places none of the list', async () => {
+    const car = await newCar();
+    await call(SAM, 'PUT', `/api/fillups/${uuid()}`, fill(car.id, { station: ALPINE }));
+    const robinCar = await newCar(ROBIN, 'Robin’s');
+    const robins = { id: uuid(), name: 'Robin’s spot', lat: null, lng: null };
+    await call(ROBIN, 'PUT', `/api/fillups/${uuid()}`, fill(robinCar.id, { station: robins }));
+    expect((await place(SAM, [{ stationId: ALPINE.id, ...HERE }, { stationId: robins.id, ...HERE }])).status).toBe(400);
+    expect((await place(SAM, [{ stationId: ALPINE.id, ...HERE }, { stationId: uuid(), ...HERE }])).status).toBe(400);
+    expect((await place(ROBIN, [{ stationId: ALPINE.id, ...HERE }])).status).toBe(400);
+    expect(await stationOf(SAM, ALPINE.id)).toEqual(ALPINE);
+    expect(await stationOf(ROBIN, robins.id)).toEqual(robins);
+  });
+
+  it('refuses places off the map, half a place, the same station twice, or nothing', async () => {
+    const car = await newCar();
+    await call(SAM, 'PUT', `/api/fillups/${uuid()}`, fill(car.id, { station: ALPINE }));
+    for (const bad of [[{ stationId: ALPINE.id, lat: 91, lng: 0 }], [{ stationId: ALPINE.id, lat: 40 }], [{ stationId: ALPINE.id, ...HERE }, { stationId: ALPINE.id, ...HERE }], [], 'nope']) {
+      expect((await place(SAM, bad)).status).toBe(400);
+    }
+    expect(await stationOf(SAM, ALPINE.id)).toEqual(ALPINE);
+  });
+
+  it('needs a sign-in', async () => {
+    expect((await place('anonymous', [])).status).toBe(401);
   });
 });
