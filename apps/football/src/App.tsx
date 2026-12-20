@@ -6,7 +6,7 @@
  * - /play/<id>    making picks, one game at a time
  * - /admin        scores and games, for admins
  */
-import { Alert, Container } from '@webecke/ui';
+import { Alert, AlertDescription, Container } from '@webecke/ui';
 import { LoaderCircle } from 'lucide-react';
 import appJson from '../app.json';
 import { isContestId } from '../shared/contests';
@@ -38,7 +38,9 @@ function Page() {
   if (error && !board) {
     return (
       <Container className="py-10">
-        <Alert variant="destructive">{error}</Alert>
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       </Container>
     );
   }

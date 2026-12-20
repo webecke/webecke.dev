@@ -5,6 +5,7 @@
 import { usePeopleSearch, useUser } from '@webecke/sdk/react';
 import {
   Alert,
+  AlertDescription,
   Avatar,
   Button,
   Card,
@@ -50,7 +51,11 @@ function useAction() {
       setBusy(false);
     }
   };
-  const note = message && <Alert variant={message.ok ? 'default' : 'destructive'}>{message.text}</Alert>;
+  const note = message && (
+    <Alert variant={message.ok ? 'default' : 'destructive'}>
+      <AlertDescription>{message.text}</AlertDescription>
+    </Alert>
+  );
   return { busy, run, note };
 }
 
@@ -60,7 +65,9 @@ export function Admin() {
   if (!board.me?.admin) {
     return (
       <Container className="py-10">
-        <Alert>Only admins can open this page.</Alert>
+        <Alert>
+          <AlertDescription>Only admins can open this page.</AlertDescription>
+        </Alert>
       </Container>
     );
   }
