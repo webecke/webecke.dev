@@ -4,7 +4,7 @@ import { Avatar, Button } from '@webecke/ui';
 import { LogOut } from 'lucide-react';
 
 export function Header({ appName }: { appName: string }) {
-  const { user, logout } = useUser();
+  const { user, offline, logout } = useUser();
   return (
     // Sticky, full width and opaque: on an iPhone home-screen app, iOS paints the status
     // bar in the header's color only when the bar at the top is fixed or sticky, and blurs
@@ -17,11 +17,13 @@ export function Header({ appName }: { appName: string }) {
             <a href="https://account.webecke.dev" aria-label="Your account and apps" className="rounded-full p-1.5 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none">
               <Avatar name={user.name} src={user.picture} className="size-8" />
             </a>
-            {/* Icon only on phones; 44px either way, so it's easy to tap. */}
-            <Button variant="ghost" className="px-3 text-current hover:bg-white/15 hover:text-current" onClick={() => logout('/')} aria-label="Sign out">
-              <LogOut />
-              <span className="hidden sm:inline">Sign out</span>
-            </Button>
+            {/* Icon only on phones; 44px either way, so it's easy to tap. Signing out needs the gate, so not with no signal. */}
+            {!offline && (
+              <Button variant="ghost" className="px-3 text-current hover:bg-white/15 hover:text-current" onClick={() => logout('/')} aria-label="Sign out">
+                <LogOut />
+                <span className="hidden sm:inline">Sign out</span>
+              </Button>
+            )}
           </div>
         )}
       </div>

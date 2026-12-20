@@ -43,6 +43,15 @@ return user
 All components share one request to `/_webecke/me`. `login()` / `logout()` go through the
 gate and come back to the current page. `logout()` submits a POST form; there's no GET logout.
 
+**With no signal**, `useUser()` gives the last person signed in on this phone, with
+`offline: true`: when `/_webecke/me` fails without an answer, or none comes within 5
+seconds. Their `email` is empty (it isn't kept on the phone); id, name, picture, groups
+and role are as the gate last said. It asks the gate again when the signal comes back,
+and when the app comes back to the front while offline. With nobody remembered, it's an
+`error` as before, and so is an answer from the gate that isn't OK. Hide Sign out while
+`offline` (it needs the gate). This only changes what the page shows: the gate still
+checks every request, so nothing reaches the server as them without a valid sign-in.
+
 ## Finding people
 
 For "share with" pickers and showing who did what. Each person is an id, a name and a
@@ -220,8 +229,10 @@ saved copy answers only with no signal, or after 5 seconds. `/api/` and `/_webec
 never saved. A `public/sw.js` fails the build.
 
 **Who was signed in.** `useKnownUser()` (React) or `knownUser()` gives the last person
-the gate said was signed in on this phone (`{ id, name, picture }`), for showing while
-offline. `useUser()` keeps it up to date; it's cleared when the gate says nobody is.
+the gate said was signed in on this phone (`{ id, name, picture, groups, role }`, no
+email), for keying what's saved; `useUser()` gives them as the user while offline. `useUser()` keeps it up to date. Most phones have one person, so it's kept when the gate
+says nobody is signed in (a pass that ran out): only `logout()` clears it, and someone
+else signing in replaces it.
 
 **Each person's own copy.** `slotKey(base, userId)` is where to keep something of one
 person's on the phone (`base@<id>`, or `base` for the guest, so what was there before

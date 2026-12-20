@@ -279,9 +279,9 @@ describe('sending solves', () => {
     queueSolve('level:2', facts());
     server([], false);
     expect(await sendUnsent()).toEqual({ sent: 0, signedOut: true });
-    // Still Pat's, for when they sign in again; nobody else's to send.
+    // Still Pat's, for when they sign in again: the phone is still theirs until they sign out.
     expect(solves.entries().map((e) => e.owner)).toEqual([ME.id, ME.id]);
-    expect(unsentSolves()).toEqual([]);
+    expect(unsentSolves()).toHaveLength(2);
   });
 
   it('stops when the pass ran out on the way, and keeps the rest for later', async () => {

@@ -501,7 +501,11 @@ interface WebeckeUser {
   which keeps the object running (and billed) for the whole connection.
 
 **Browser: `@webecke/sdk/react`**
-- `useUser()` → `{ user, loading, login(), logout() }`, backed by `/_webecke/me`.
+- `useUser()` → `{ user, loading, offline, login(), logout() }`, backed by `/_webecke/me`.
+  With no signal (the request fails without an answer, or none comes in 5 seconds), `user`
+  is the last person signed in here (`knownUser()`, without their email) and `offline` is
+  true; it asks again when the signal comes back. Only the page sees this: the gate still
+  checks every request.
 - `usePeopleSearch(text)` → `{ people, loading, error }`: searches as you type (waits
   250 ms for a pause; skips text too short to search). `usePeople(ids)` →
   `{ people: { [id]: person }, loading, error }`. `findPeople(query)` and
@@ -607,9 +611,11 @@ interface WebeckeUser {
     and saves only a plain 200 from this origin, fetched with `redirect: 'manual'` (so a
     sign-in redirect is never saved).
   - The page remembers the last person signed in here (`knownUser()`, from the gate's
-    `/_webecke/me`, in `localStorage`) to show while offline and to stamp what it saves.
-    It's cleared when the gate says nobody's signed in, and kept when the gate can't be
-    reached.
+    `/_webecke/me`, in `localStorage`: id, name, picture, groups and role, no email) to
+    stamp what it saves, and `useUser()` gives them as the user while offline.
+    Most phones have one person, so it's kept when the gate says nobody's signed in (a
+    pass that ran out) or can't be reached: only signing out (`logout()`) clears it, and
+    someone else signing in replaces it.
   - **What waits to be sent** goes in the SDK's outbox (`@webecke/sdk/outbox`), each
     entry stamped with that person's id (or none: the guest's). It's sent only once the
     gate says that same person is signed in. The next person to sign in claims the
