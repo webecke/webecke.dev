@@ -3,7 +3,7 @@
  * then the two teams, then how much they win by.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Alert, Button, Card, CardContent, cn, Container, Sherryl } from '@webecke/ui';
+import { Alert, AlertDescription, Button, Card, CardContent, cn, Container, Sherryl } from '@webecke/ui';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, LoaderCircle, LogIn, Minus, Plus, Trophy, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { CHAMPIONS, CONTESTS, MAX_MARGIN, MIN_MARGIN, multOf, roundName } from '../../shared/contests';
@@ -205,18 +205,20 @@ function PickCard({ game, className, onSaved }: { game: Game; className?: string
 
         {late && (
           <Alert>
-            {beltTeam ? (
-              <>
-                <strong>{teams[existing!.team]?.name} is out.</strong> {beltTeam.name} carries your belt: {POINTS.belt * mult} points if they win. Or swap to
-                the other team for a safety ({POINTS.safety * mult}).
-              </>
-            ) : existing && originalOnTime && !existing.swapTeam ? (
-              <>Games above this one have kicked off. Your pick stands; changing it now makes it a safety ({POINTS.safety * mult} points).</>
-            ) : existing?.swapTeam ? (
-              <>You swapped, so this pick is a safety ({POINTS.safety * mult} points if it wins).</>
-            ) : (
-              <>Games above this one have kicked off, so a pick here is a safety: {POINTS.safety * mult} points if it wins.</>
-            )}
+            <AlertDescription>
+              {beltTeam ? (
+                <>
+                  <strong>{teams[existing!.team]?.name} is out.</strong> {beltTeam.name} carries your belt: {POINTS.belt * mult} points if they win. Or swap to
+                  the other team for a safety ({POINTS.safety * mult}).
+                </>
+              ) : existing && originalOnTime && !existing.swapTeam ? (
+                <>Games above this one have kicked off. Your pick stands; changing it now makes it a safety ({POINTS.safety * mult} points).</>
+              ) : existing?.swapTeam ? (
+                <>You swapped, so this pick is a safety ({POINTS.safety * mult} points if it wins).</>
+              ) : (
+                <>Games above this one have kicked off, so a pick here is a safety: {POINTS.safety * mult} points if it wins.</>
+              )}
+            </AlertDescription>
           </Alert>
         )}
 
@@ -271,7 +273,11 @@ function PickCard({ game, className, onSaved }: { game: Game; className?: string
           </div>
         )}
 
-        {error && <Alert variant="destructive">{error}</Alert>}
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
 
         <div className="flex flex-col gap-2">
           <Button size="lg" className="h-12 w-full text-base" disabled={!team || saving} onClick={unchanged ? onSaved : save}>
