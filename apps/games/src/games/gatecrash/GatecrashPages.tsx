@@ -1,8 +1,8 @@
 /**
  * Gatecrash's pages (they load lazily):
  *
- * - /gatecrash: play the next level, spend coins on upgrades, every level with its stars,
- *   and how to play.
+ * - /gatecrash: play the next level, spend coins on upgrades, the levels so far with
+ *   their stars, and how to play. Levels keep coming; there is no last one.
  * - /gatecrash/<n>: level n. The band marches on its own; drag (or hold ← →) to pick
  *   gates, dodge spikes and blades, and line up shots. Escape or P pauses. A run ends at
  *   the Gatekeeper, won or lost, and its coins go toward upgrades either way.
@@ -11,9 +11,9 @@
  * on the phone (storage.ts).
  */
 import { Button, ButtonLink, Container, cn } from '@webecke/ui';
-import { ArrowLeft, Coins, Lock, Pause, Play, RotateCcw, Star, Users } from 'lucide-react';
+import { ArrowLeft, Coins, Infinity as InfinityIcon, Lock, Pause, Play, RotateCcw, Star, Users } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { levelPlan, LEVEL_COUNT, starsFor } from '../../../shared/gatecrash/levels';
+import { isLevelNumber, levelPlan, starsFor } from '../../../shared/gatecrash/levels';
 import {
   UPGRADES,
   UPGRADE_INFO,
@@ -23,6 +23,8 @@ import {
   finishRun,
   isOpen,
   levelsDone,
+  levelsListed,
+  nextLevel,
   startBand,
   upgradeCost,
   type Progress,
@@ -43,12 +45,11 @@ function useProgress(): [Progress, (p: Progress) => void] {
   return [p, (next: Progress) => set(saveProgress(next))];
 }
 
-const nextLevel = (p: Progress) => Math.min(levelsDone(p) + 1, LEVEL_COUNT);
-
 export function GatecrashHome() {
   const [progress, setProgress] = useProgress();
   const done = levelsDone(progress);
   const next = nextLevel(progress);
+  const last = levelsListed(next);
   const stars = Object.values(progress.stars).reduce<number>((s, n) => s + n, 0);
   return (
     <Container wide className="flex flex-1 flex-col gap-5 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-8">
@@ -67,18 +68,21 @@ export function GatecrashHome() {
       <div className="flex flex-col gap-6 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] md:items-start">
         <div className="flex flex-col gap-5">
           <Button size="lg" className="w-full sm:w-auto sm:self-start" onClick={() => navigate(`/gatecrash/${next}`)}>
-            <Play /> {done === LEVEL_COUNT ? `Play level ${next} again` : `Play level ${next}`}
+            <Play /> {done === 0 ? 'Play level 1' : `Play level ${next}`}
           </Button>
 
           <section className="flex flex-col gap-3" aria-label="Levels">
-            <div className="flex items-baseline gap-3">
+            <div className="flex flex-wrap items-baseline gap-3">
               <h3 className="text-lg font-bold">Levels</h3>
+              <span className="bg-primary/10 text-primary inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-semibold">
+                <InfinityIcon className="size-4" aria-hidden /> Endless
+              </span>
               <span className="text-muted-foreground flex items-center gap-1 text-sm">
-                <Star className="size-4 fill-[#f2c14e] text-[#b07800]" aria-hidden /> {stars} of {LEVEL_COUNT * 3}
+                <Star className="size-4 fill-[#f2c14e] text-[#b07800]" aria-hidden /> {stars} {stars === 1 ? 'star' : 'stars'}
               </span>
             </div>
             <ol className="grid grid-cols-5 gap-2 sm:grid-cols-8">
-              {Array.from({ length: LEVEL_COUNT }, (_, i) => i + 1).map((level) => {
+              {Array.from({ length: last }, (_, i) => i + 1).map((level) => {
                 const won = progress.stars[level];
                 const open = isOpen(progress, level);
                 return (
@@ -104,8 +108,19 @@ export function GatecrashHome() {
                   </li>
                 );
               })}
+              <li aria-label={`More levels after level ${last}, and on without end`}>
+                <span
+                  aria-hidden
+                  className="border-muted-foreground/40 text-muted-foreground flex h-14 flex-col items-center justify-center rounded-xl border-2 border-dashed text-lg font-bold"
+                >
+                  <span>…</span>
+                  <InfinityIcon className="size-3.5" />
+                </span>
+              </li>
             </ol>
-            <p className="text-muted-foreground text-sm">Beat the Gatekeeper to open the next level. More archers left over means more stars.</p>
+            <p className="text-muted-foreground text-sm">
+              Beat the Gatekeeper to open the next level. More archers left over means more stars. There’s no last level: {last + 1}, {last + 2}, {last + 3} and more keep coming.
+            </p>
           </section>
 
           <section className="flex flex-col gap-2" aria-label="How to play">
@@ -204,8 +219,10 @@ function UpgradeList({ progress, onBuy, compact }: { progress: Progress; onBuy: 
 type End = RunEnd & { stars: 0 | 1 | 2 | 3; coins: number; best: number };
 
 export function GatecrashPlay({ level }: { level: number }) {
-  const plan = levelPlan(level);
   const [progress, setProgress] = useProgress();
+  const open = isOpen(progress, level);
+  // Don't build a road for a locked or nonsense level: a huge number must not hang the page.
+  const plan = open ? levelPlan(level) : undefined;
   const [runId, setRunId] = useState(0);
   const [paused, setPaused] = useState(false);
   const [hud, setHud] = useState({ band: startBand(progress), coins: 0, started: false });
@@ -250,8 +267,9 @@ export function GatecrashPlay({ level }: { level: number }) {
     };
   }, []);
 
-  if (!plan) return <Missing text={`There’s no level ${level}. There are ${LEVEL_COUNT}.`} />;
-  if (!isOpen(progress, level)) return <Missing text={`Level ${level} opens once you beat level ${level - 1}.`} level={nextLevel(progress)} />;
+  if (!isLevelNumber(level)) return <Missing text={`There’s no level ${level}.`} />;
+  if (!open) return <Missing text={`Level ${level} opens once you beat level ${level - 1}.`} level={nextLevel(progress)} />;
+  if (!plan) return <Missing text={`There’s no level ${level}.`} />;
 
   const status = (
     <div className="flex items-center gap-3">
@@ -319,10 +337,9 @@ export function GatecrashPlay({ level }: { level: number }) {
 }
 
 function EndCard({ level, end, progress, onBuy, onAgain }: { level: number; end: End; progress: Progress; onBuy: (which: Upgrade) => void; onAgain: () => void }) {
-  const last = level === LEVEL_COUNT;
   return (
     <Over>
-      <p className="text-2xl font-bold">{end.won ? (last ? 'The last gate falls!' : `Level ${level} cleared!`) : 'The Gatekeeper holds'}</p>
+      <p className="text-2xl font-bold">{end.won ? `Level ${level} cleared!` : 'The Gatekeeper holds'}</p>
       {end.won ? (
         <>
           <StarRow stars={end.stars} />
@@ -345,16 +362,16 @@ function EndCard({ level, end, progress, onBuy, onAgain }: { level: number; end:
         </div>
       )}
       <OverButtons>
-        {end.won && !last ? (
+        {end.won ? (
           <FocusedButton onClick={() => navigate(`/gatecrash/${level + 1}`)}>
             <Play /> Level {level + 1}
           </FocusedButton>
         ) : (
           <FocusedButton onClick={onAgain}>
-            <RotateCcw /> {end.won ? 'Play again' : 'Try again'}
+            <RotateCcw /> Try again
           </FocusedButton>
         )}
-        {end.won && !last && (
+        {end.won && (
           <Button variant="outline" className="text-foreground" onClick={onAgain}>
             <RotateCcw /> Play again
           </Button>

@@ -308,7 +308,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   gatecrash: {
     slug: 'gatecrash',
     name: 'Gatecrash',
-    tagline: 'March a band of archers down the road, pick the gates that make it bigger, and crash through the Gatekeeper. Forty levels, with upgrades between runs.',
+    tagline: 'March a band of archers down the road, pick the gates that make it bigger, and crash through the Gatekeeper. Levels keep coming, with upgrades between runs.',
     Icon: GatecrashIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'banner', color: '#2563c9' },

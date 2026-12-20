@@ -5,7 +5,12 @@
  * (src/games/gatecrash/storage.ts).
  */
 import type { SaveSpec } from '../saves';
-import { LEVEL_COUNT, START_BAND } from './levels';
+import { START_BAND, isLevelNumber } from './levels';
+
+/** How many levels the home list shows at least, locked ones included. Levels carry on past it. */
+export const LEVELS_SHOWN = 24;
+/** How many locked levels ahead the list always shows, so there's always more to see coming. */
+export const LEVELS_AHEAD = 8;
 
 export const UPGRADES = ['band', 'bows', 'loot'] as const;
 export type Upgrade = (typeof UPGRADES)[number];
@@ -56,12 +61,24 @@ export function runCoins(p: Progress, run: { level: number; won: boolean; picked
 /** Levels won in a row from level 1: the next one is open. */
 export function levelsDone(p: Progress): number {
   let n = 0;
-  while (n < LEVEL_COUNT && p.stars[n + 1]) n++;
+  while (p.stars[n + 1]) n++;
   return n;
 }
 
+/** The next level to play: one past the furthest won in a row. There is no last level. */
+export const nextLevel = (p: Progress) => levelsDone(p) + 1;
+
+/**
+ * The last level number the home list shows: every level up through the next one you
+ * can play, then locked ones ahead, and at least LEVELS_SHOWN. The list grows as you win.
+ */
+export function levelsListed(next: number): number {
+  const n = isLevelNumber(next) ? next : 1;
+  return Math.max(LEVELS_SHOWN, n + LEVELS_AHEAD);
+}
+
 /** Whether a level can be played: the first, or one after a level won. */
-export const isOpen = (p: Progress, level: number) => level >= 1 && level <= LEVEL_COUNT && (level === 1 || !!p.stars[level - 1]);
+export const isOpen = (p: Progress, level: number) => isLevelNumber(level) && (level === 1 || !!p.stars[level - 1]);
 
 /** Adds a finished run to the progress: its coins, and its stars if it was won (keeping the best). */
 export function finishRun(p: Progress, run: { level: number; won: boolean; picked: number; leftover: number; stars: 1 | 2 | 3 | 0 }): { progress: Progress; coins: number } {
@@ -80,7 +97,7 @@ export function parseProgress(raw: unknown): Progress {
   if (r.stars && typeof r.stars === 'object') {
     for (const [k, v] of Object.entries(r.stars as Record<string, unknown>)) {
       const level = Number(k);
-      if (Number.isInteger(level) && level >= 1 && level <= LEVEL_COUNT && (v === 1 || v === 2 || v === 3)) out.stars[level] = v;
+      if (isLevelNumber(level) && String(level) === k && (v === 1 || v === 2 || v === 3)) out.stars[level] = v;
     }
   }
   if (r.upgrades && typeof r.upgrades === 'object') {

@@ -621,12 +621,14 @@ grow it now and red when they'd shrink it. The archers shoot ahead all the time:
 with a target grow by one for every 3 hits, crates break open for coins or archers, and
 bandit crowds charge and fight one for one unless shot down first. Spikes and a swinging
 blade cost the archers who stand in them. At the end the Gatekeeper takes as many archers
-as its number; more archers than that wins, and more left over means more stars. There
-are 40 levels (`shared/gatecrash/levels.ts`), made from a seed and tuned so the computer
-wins each one by picking well and loses it by picking badly, with the Gatekeeper set from
-how big a good run gets. Every run, won or lost, earns coins for three upgrades (a bigger
-band at the start, harder arrows, more coins; `progress.ts`) on the front page and on the
-end card of a lost run. The rules (`game.ts`) are plain TypeScript in road units on a
+as its number; more archers than that wins, and more left over means more stars. Levels
+keep coming (`shared/gatecrash/levels.ts`), made from the level number so every phone
+gets the same road; the first 40 stay as they shipped, and there is no last level. Each
+is tuned so the computer wins it by picking well and loses it by picking badly, with the
+Gatekeeper set from how big a good run gets. The home list shows every level up through
+the next one you can play, plus some locked ones ahead, and grows as you win. Every run,
+won or lost, earns coins for three upgrades (a bigger band at the start, harder arrows,
+more coins; `progress.ts`) on the front page and on the end card of a lost run. The rules (`game.ts`) are plain TypeScript in road units on a
 fixed 60 a second step; `PlayField.tsx` runs them and `draw.ts` draws the road on a canvas
 from behind the band, inside a `Fit`, in full screen play like the arcade games. Escape or
 P pauses, and so does leaving the page.
@@ -731,7 +733,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/chalice/` | Chalice's pages (`ChalicePages.tsx`; they load lazily): the front page and the game. Also the board (`Board.tsx`), how it's laid out flat (`layout.ts`), the pieces and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/starslice/` | Star Slice's pages (`StarslicePages.tsx`; they load lazily): the front page with every level, a level (hearts, pause, the end card) and the leaderboard. Also the canvas (`PlayField.tsx`), the icon (`art.tsx`) and what it keeps on the phone and shares with the leaderboard (`storage.ts`) |
 | `src/games/beacon/` | Beacon's pages (they load lazily): `BeaconPages.tsx` has the hub, the campaign map with briefings, the Armory (gear and loadout) and the Workshop; `BeaconPlay.tsx` is a run, Endless or a level, with its ability charge strip and end card. Also shared bits (`parts.tsx`), the canvas drawing and effects (`draw.ts`), the sounds (`sound.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
-| `src/games/gatecrash/` | Gatecrash's pages (`GatecrashPages.tsx`; they load lazily): the front page with the upgrades and every level, and a level (pause, the end card). Also the canvas (`PlayField.tsx`), the road drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
+| `src/games/gatecrash/` | Gatecrash's pages (`GatecrashPages.tsx`; they load lazily): the front page with the upgrades and the levels so far, and a level (pause, the end card). Also the canvas (`PlayField.tsx`), the road drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/lowstar/` | Lowstar's pages (they load lazily): the tower, summons, heroes and a hero (`LowstarPages.tsx`), and a fight (`LowstarFight.tsx`). Also the heroes, monsters and icon drawn in code (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/pulse/` | Pulse's pages (`PulsePages.tsx`; they load lazily): songs and settings, the ring, and the timing check. Also the canvas drawing (`draw.ts`), the music synth and audio clock (`audio.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/twenty/` | 20 Questions' pages (`TwentyPages.tsx`; they load lazily): the front page and the three ways to play. Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |

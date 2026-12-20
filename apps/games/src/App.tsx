@@ -554,7 +554,7 @@ function Page({ path: asked }: { path: string }) {
         <GatecrashHome />
       </Loading>
     );
-  const gatecrash = path.match(/^\/gatecrash\/(\d{1,3})$/);
+  const gatecrash = path.match(/^\/gatecrash\/([1-9]\d{0,5})$/);
   if (gatecrash)
     return (
       <Loading>

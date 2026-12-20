@@ -2,7 +2,9 @@
  * Gatecrash's levels: each one is made from its number, so every phone gets the same
  * road. Later levels are longer and quicker, bring in new things one at a time (spikes
  * from level 2, crates from 3, gates that grow when you shoot them from 4, three gates in
- * a row from 5, swinging blades from 6), and make the Gatekeeper a closer match.
+ * a row from 5, swinging blades from 6), and make the Gatekeeper a closer match. Speed,
+ * length and the Gatekeeper's share stop climbing after the early levels; more levels
+ * keep coming after that, with no last one. Levels 1 to 40 stay as they first shipped.
  *
  * Each level is checked before anyone plays it: the computer player (`autoplay`, which
  * always takes the gate that leaves the biggest band) has to reach the Gatekeeper, and
@@ -10,11 +12,15 @@
  * time always wins, with room to spare on early levels and less later on; picking badly
  * loses. Upgrades make up for a few wrong picks.
  */
-import { ROAD, applyGate, autoplay, makeRng, type GateOp, type LevelPlan, type ThingSpec } from './game';
+import { MAX_BAND, ROAD, applyGate, autoplay, makeRng, type GateOp, type LevelPlan, type ThingSpec } from './game';
 
-export const LEVEL_COUNT = 40;
+/** The first stretch of levels, kept exactly as they shipped. Later levels use the same generator. */
+export const FIRST_LEVELS = 40;
 /** Archers at the start, before upgrades. */
 export const START_BAND = 3;
+
+/** A level number the generator and the pages will accept. */
+export const isLevelNumber = (n: number) => Number.isSafeInteger(n) && n >= 1;
 
 /** How much of the best band the Gatekeeper needs, by level: a gentle start, a closer fight later. */
 export function bossShare(level: number): number {
@@ -26,15 +32,16 @@ export const levelLength = (level: number) => Math.min(430, 230 + (level - 1) * 
 
 const cache = new Map<number, LevelPlan>();
 
-/** Level n's plan (n from 1 to LEVEL_COUNT), or undefined. */
+/** Level n's plan (n from 1 up, with no last level), or undefined. */
 export function levelPlan(n: number): LevelPlan | undefined {
-  if (!Number.isInteger(n) || n < 1 || n > LEVEL_COUNT) return undefined;
+  if (!isLevelNumber(n)) return undefined;
   const hit = cache.get(n);
   if (hit) return hit;
   let plan: LevelPlan | null = null;
   for (let attempt = 0; attempt < 40 && !plan; attempt++) plan = tryLevel(n, attempt);
   // Every level finds one well before this; a plain road is the last resort.
-  plan ??= tryLevel(n, 0, true)!;
+  plan ??= tryLevel(n, 0, true);
+  if (!plan) return undefined;
   cache.set(n, plan);
   return plan;
 }
@@ -126,7 +133,9 @@ function tryLevel(level: number, attempt: number, plain = false): LevelPlan | nu
   if (run.phase !== 'boss') return null;
   const dealt = BIG - run.boss.hp;
   const reach = run.band + dealt;
-  if (run.band < Math.max(6, curve(level, 1) * 0.3)) return null;
+  // The curve keeps rising with the level number, but a band never grows past MAX_BAND.
+  // Levels 1 to 40 never ask for more than that, so their roads stay the same.
+  if (run.band < Math.min(MAX_BAND, Math.max(6, curve(level, 1) * 0.3))) return null;
   const bossHp = Math.max(5, Math.floor(reach * bossShare(level)));
   const plan: LevelPlan = { ...draft, bossHp };
   const check = autoplay(plan, { band: START_BAND, power: 1 });
