@@ -70,12 +70,35 @@ function shuffle<T>(list: T[], rand: () => number): T[] {
  * Finds up to `limit` answers for these floes, each as the penguin's column per row.
  * One penguin per row and column means the only touching to rule out is between
  * neighboring rows, so each row's column must be at least 2 away from the last.
+ *
+ * Answers come in order (row by row, columns left to right). After each penguin it
+ * checks that every floe still without one has an open square in a row below, and backs
+ * out early if not. That only skips dead ends, so the answers and their order are the
+ * same as without it, just found much faster.
  */
 export function solve(size: number, regions: number[], limit = 2): number[][] {
   const found: number[][] = [];
   const cols: number[] = [];
+  const all = (1 << size) - 1;
+  // inRow[region * size + row]: the columns of that floe's squares in that row, as bits.
+  const inRow = new Array<number>(size * size).fill(0);
+  regions.forEach((region, cell) => (inRow[region * size + Math.floor(cell / size)]! |= 1 << cell % size));
   let usedCols = 0;
   let usedRegions = 0;
+
+  /** Whether every floe without a penguin can still get one, below `row`. */
+  const open = (row: number): boolean => {
+    const free = all & ~usedCols;
+    // The row just below can't use the squares touching this row's penguin.
+    const next = free & ~((7 << cols[row]!) >> 1);
+    for (let region = 0; region < size; region++) {
+      if (usedRegions & (1 << region)) continue;
+      let room = row + 1 < size && (inRow[region * size + row + 1]! & next) !== 0;
+      for (let r = row + 2; !room && r < size; r++) room = (inRow[region * size + r]! & free) !== 0;
+      if (!room) return false;
+    }
+    return true;
+  };
 
   const place = (row: number): void => {
     if (row === size) {
@@ -90,7 +113,7 @@ export function solve(size: number, regions: number[], limit = 2): number[][] {
       cols[row] = col;
       usedCols |= 1 << col;
       usedRegions |= 1 << region;
-      place(row + 1);
+      if (open(row)) place(row + 1);
       usedCols &= ~(1 << col);
       usedRegions &= ~(1 << region);
     }
