@@ -15,8 +15,15 @@
       "scene": "ED · Triage desk",
       "speaker": "nurse",
       "name": "Ray, triage nurse",
-      "text": "Rob, 47, walked in holding his chest. It feels tight, like pressure. It started 40 minutes ago while he was carrying boxes upstairs and hasn't fully eased. He's sweaty. He smokes a pack a day, and his father had a heart attack at 52. BP 152/94, HR 92. The waiting room is packed.",
+      "text": "Rob, 47, has had pressure-like chest tightness for 40 minutes, since carrying boxes upstairs, and it hasn't eased. He's sweaty. He smokes a pack a day; his father had a heart attack at 52. BP 152/94, HR 92. The waiting room is packed.",
       "prompt": "Where does he go first?",
+      "info": [
+        { "term": "Pressure-like tightness", "text": "Pain from a starved heart (angina) often feels like pressure, squeezing or heaviness, comes on with exertion, and can spread to the arm, jaw or back." },
+        { "term": "Sweaty", "text": "Sweating (diaphoresis) is part of the body's stress response. With chest pain, it makes a heart attack more likely." },
+        { "term": "BP 152/94", "text": "Blood pressure, in mmHg: the top number (systolic) is the pressure while the heart squeezes, the bottom (diastolic) while it relaxes between beats. Normal is under 120/80, so 152/94 is high, from pain, stress or untreated high blood pressure." },
+        { "term": "HR 92", "text": "Heart rate, in beats a minute. Normal at rest is 60–100." },
+        { "term": "Risk factors", "text": "Smoking, and a father with a heart attack before 55, both raise his risk of coronary artery disease: fatty plaques narrowing the heart's arteries." }
+      ],
       "left": {
         "label": "Waiting room: he's talking and his vitals are fine",
         "verdict": "dangerous",
@@ -41,6 +48,11 @@
       "name": "Ray, triage nurse",
       "text": "Thirty-five minutes later, Ray finds Rob gray and clammy, gripping the armrest. His pain is now 9/10. BP 104/68.",
       "prompt": "Now what?",
+      "info": [
+        { "term": "Gray and clammy", "text": "Pale, sweaty skin: the body is pulling blood away from the skin because the heart is struggling." },
+        { "term": "BP 104/68", "text": "Down from 152/94. A falling pressure with worse pain can mean a large area of heart muscle is dying and the pump is failing." },
+        { "term": "9/10", "text": "Pain is rated from 0 (none) to 10 (the worst imaginable)." }
+      ],
       "left": {
         "label": "12-lead now and move him to a monitored bed",
         "verdict": "okay",
@@ -61,8 +73,16 @@
       "scene": "ED · Bed 7",
       "speaker": "resident",
       "name": "Dr. Sato, ED resident",
-      "text": "ECG: sinus rhythm at 92. There's 1.5 mm of horizontal ST depression in V4–V6, no ST elevation in any lead, and the posterior leads V7–V9 are normal. SpO2 98% on room air. The resident asks: \"Should I call the cath lab?\"",
+      "text": "ECG: sinus rhythm at 92, 1.5 mm of ST depression in V4–V6, no ST elevation in any lead, and normal back leads V7–V9. SpO2 98%. The resident asks whether to call the cath lab.",
       "prompt": "Activate the cath lab for a STEMI?",
+      "info": [
+        { "term": "ECG", "text": "An electrocardiogram records the heart's electrical activity from 12 angles (leads). Each beat draws a P wave (the upper chambers), a QRS (the lower chambers squeezing) and a T wave (recovery)." },
+        { "term": "Sinus rhythm", "text": "A normal rhythm, set by the heart's own pacemaker, the sinus node." },
+        { "term": "ST segment", "text": "The flat stretch between the QRS and the T wave. Raised (ST elevation) suggests an artery completely blocked, a STEMI. Lowered (ST depression) suggests the inner layer of muscle is short of blood." },
+        { "term": "V4–V6", "text": "Chest leads looking at the front and side of the left ventricle, the main pumping chamber." },
+        { "term": "V7–V9", "text": "Extra leads on the back. A blockage behind the heart can show only as ST depression in front, so these check for a hidden STEMI there." },
+        { "term": "Cath lab", "text": "Where cardiologists thread a catheter to the heart's arteries to find a blockage and open it with a balloon and stent." }
+      ],
       "left": {
         "label": "No: treat as NSTE-ACS, with repeat ECGs and hs-troponin now and at 1–2 h",
         "verdict": "best",
@@ -83,8 +103,13 @@
       "scene": "ED · Bed 7",
       "speaker": "nurse",
       "name": "Ray, ED nurse",
-      "text": "Rob's pressure is 6/10 and he's still sweaty. He has no aspirin allergy, no history of GI bleeding, and takes no blood thinners.",
+      "text": "Rob's pain is 6/10 and he's still sweaty. No aspirin allergy, no history of bleeding in the gut, and no blood thinners.",
       "prompt": "Aspirin now, or wait for the troponin?",
+      "info": [
+        { "term": "Aspirin", "text": "Stops platelets from clumping, so the clot in a coronary artery is less likely to grow. One of the cheapest life-saving drugs in a heart attack." },
+        { "term": "Chewed", "text": "Chewing a plain (not coated) tablet gets it absorbed within minutes." },
+        { "term": "Troponin", "text": "A heart-muscle protein that leaks into the blood when the muscle is damaged. It takes hours to rise, so an early test can be normal." }
+      ],
       "left": {
         "label": "Aspirin 162–325 mg, chewed, not enteric-coated, now",
         "verdict": "best",
@@ -107,6 +132,11 @@
       "name": "Dr. Hale, ED attending",
       "text": "\"Before we anticoagulate him: is there anything here that mimics ACS and that heparin would make worse?\"",
       "prompt": "Take two minutes for a can't-miss screen?",
+      "info": [
+        { "term": "Can't-miss diagnoses", "text": "Conditions that look like a heart attack but can kill if treated as one: aortic dissection, a clot in the lung, a collapsed lung under pressure, and fluid squeezing the heart." },
+        { "term": "Aortic dissection", "text": "A tear in the aorta's inner wall lets blood split its layers. Blood thinners can make it bleed catastrophically. Clues: sudden tearing pain into the back, a big blood pressure difference between the arms, a missing pulse." },
+        { "term": "Heparin", "text": "An injected anticoagulant that stops clots from growing: standard for this kind of heart attack, dangerous with a dissection." }
+      ],
       "left": {
         "label": "Skip it: the ECG already says cardiac",
         "verdict": "wrong",
@@ -127,8 +157,13 @@
       "scene": "ED · Bed 7",
       "speaker": "rob",
       "name": "Rob",
-      "text": "\"My buddy had a clot in his lung last year. Shouldn't I get that scan?\" Rob is 47, HR 92, SpO2 98%. No coughing up blood, no leg swelling, no surgery or trauma in the past month, no prior clots, no hormone use.",
+      "text": "\"My buddy had a clot in his lung last year. Shouldn't I get that scan?\" No coughing up blood, no leg swelling, no surgery or injury this month, no past clots, no hormones. HR 92, SpO2 98%.",
       "prompt": "Order a CT pulmonary angiogram?",
+      "info": [
+        { "term": "Pulmonary embolism (PE)", "text": "A clot, usually from a leg vein, lodged in the lungs' arteries." },
+        { "term": "PERC rule", "text": "When a clinician already thinks a PE is unlikely, a patient who passes all 8 checks needs no test: under 50, heart rate under 100, SpO2 at least 95%, no coughing up blood, no estrogen, no past clot, no one-sided leg swelling, no surgery or injury in the last 4 weeks." },
+        { "term": "CT pulmonary angiogram", "text": "A CT scan with dye that shows clots in the lung arteries. It means radiation and dye, and in low-risk patients it finds more false alarms than real clots." }
+      ],
       "left": {
         "label": "Yes: CT angiogram to be safe",
         "verdict": "wrong",
@@ -151,6 +186,11 @@
       "name": "Ray, ED nurse",
       "text": "His pain is still 5/10. You're holding 0.4 mg of sublingual nitroglycerin. BP 150/92, HR 90.",
       "prompt": "Give it?",
+      "info": [
+        { "term": "Nitroglycerin", "text": "A tablet or spray under the tongue. It widens veins, so less blood returns to the heart and it works less hard, and widens the coronary arteries. It eases pain from a starved heart." },
+        { "term": "Before you give it", "text": "Ask about erectile-dysfunction drugs (sildenafil, tadalafil): together with nitroglycerin they can crash the blood pressure. Also hold it if the top number is under 90." },
+        { "term": "BP 150/92", "text": "High enough for nitroglycerin, which lowers blood pressure." }
+      ],
       "left": {
         "label": "Ask first: any erectile-dysfunction medicine lately?",
         "verdict": "best",
@@ -171,8 +211,14 @@
       "scene": "ED · Bed 7",
       "speaker": "resident",
       "name": "Dr. Sato, ED resident",
-      "text": "hs-troponin I was 38 ng/L at arrival and 214 ng/L at 2 hours (this lab's 99th percentile is 26 ng/L). His left chest wall is tender where he carried the boxes. The resident wonders: \"Tender chest wall. Could this just be a muscle strain?\"",
+      "text": "Troponin: 38 ng/L on arrival, 214 ng/L two hours later (anything over 26 is high at this lab). His left chest wall is tender where he carried the boxes. The resident wonders if it's just a strained muscle.",
       "prompt": "What's the diagnosis?",
+      "info": [
+        { "term": "High-sensitivity troponin I", "text": "A heart-muscle protein. A level above the 99th percentile of healthy people (26 ng/L here) means heart muscle is injured." },
+        { "term": "38, then 214", "text": "A big rise between two tests means injury happening right now, not a steady leak from something chronic like kidney disease." },
+        { "term": "NSTEMI", "text": "Non-ST-elevation myocardial infarction: a heart attack with rising troponin but no ST elevation, usually from a partly blocked artery." },
+        { "term": "Tender chest wall", "text": "Pain you can press on makes the heart a less likely cause, but doesn't rule it out." }
+      ],
       "left": {
         "label": "NSTEMI: anticoagulate, statin, cardiology admission, angiography within 24 h",
         "verdict": "best",
@@ -195,6 +241,11 @@
       "name": "Rob",
       "text": "The day after his stent: \"So it was a heart attack. I'll quit smoking... once work calms down.\"",
       "prompt": "Address the smoking now?",
+      "info": [
+        { "term": "Why now", "text": "Right after a heart attack, people are most ready to change. Quitting cuts the risk of dying in the years after a heart attack by about a third." },
+        { "term": "Varenicline", "text": "A pill that partly stimulates nicotine receptors, easing cravings and blunting the reward from a cigarette. With counseling, it's among the most effective ways to quit." },
+        { "term": "Nicotine replacement", "text": "Patches, gum or lozenges. Safe with heart disease, and far less harmful than smoking." }
+      ],
       "left": {
         "label": "Yes: brief counseling now, and start varenicline or combination nicotine replacement",
         "verdict": "best",

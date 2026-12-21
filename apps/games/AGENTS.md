@@ -205,7 +205,8 @@ two buttons under it, or the arrow keys); which choice sits on which side is shu
 time. Four meters (patient stability, time, patient trust, hospital resources, 0–100) move
 with each choice, and one reaching 0 or 100 ends the case. Dots over the meters show which
 ones a choice will move as you lean the card. A choice can jump to a **branch** card (what
-happens after a mistake). After each case a **debrief** goes through every decision (each
+happens after a mistake). Cards stay short: the ⓘ button in a card's corner (or the i key)
+opens what its vitals, labs and terms mean (`info` on each card). After each case a **debrief** goes through every decision (each
 choice is best, acceptable, not indicated or dangerous, with why), the cards not reached,
 teaching points, a table and links to the MCAT and EMT training. Finishing a case with 80%
 best calls **masters** its diagnosis, and harder tiers unlock as diagnoses are mastered. A
