@@ -2733,6 +2733,35 @@ html.play-full body {
     linear-gradient(180deg, #9fd0ff, #d9efff 70%, #eaf7ff);
 }
 
+/* Bannerfall's field: banner blue and gold on pale meadow pages; a night camp in the dark. */
+:root[data-theme='bannerfall'] {
+  --brand: #2f4f8f;
+  --brand-accent: #f2b134;
+  --brand-accent-foreground: #2a1a00;
+  --background: #f3f6ee;
+  --muted: #e3ead9;
+  --muted-foreground: #4f5a48;
+  --border: #d3dcc6;
+  --input: #b9c5aa;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='bannerfall'] {
+    --background: #10150f;
+    --card: #182016;
+    --muted: #222c1f;
+    --muted-foreground: #b4c0aa;
+    --border: #2f3b2a;
+    --input: #44543d;
+  }
+}
+/* The top of Bannerfall's pages: two banners' colors over a green field, in both modes. */
+.bannerfall-sky {
+  background-color: #2f4f8f;
+  background-image:
+    radial-gradient(60% 90% at 0% 100%, rgba(214, 69, 58, 0.55), transparent 70%),
+    linear-gradient(160deg, #1d3f8a, #2f6f4f 75%, #3f7f3a);
+}
+
 /* Night Shift's night tower: night blue and fox orange on cool grey pages; deeper at night. */
 :root[data-theme='nightshift'] {
   --brand: #23306b;
