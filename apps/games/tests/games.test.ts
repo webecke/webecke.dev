@@ -14,7 +14,7 @@ describe('the games', () => {
     expect(gamesOfType('puzzle')).toEqual(['waddle', 'birdle', 'maki', 'rounds', 'weave', 'gemnook']);
     expect(gamesOfType('arcade')).toEqual(['dash', 'parry', 'slinger', 'tiles', 'pulse', 'starslice', 'buzzybee', 'beacon', 'gatecrash', 'nightshift']);
     expect(gamesOfType('turn-based')).toEqual(['chess', 'tack', 'tidepool', 'skyfleet', 'runes', 'orbit', 'heist', 'crowns', 'ember', 'chalice', 'lowstar']);
-    expect(gamesOfType('brawl')).toEqual(['sumo', 'royale']);
+    expect(gamesOfType('brawl')).toEqual(['sumo', 'royale', 'bannerfall']);
     expect(gamesOfType('party')).toEqual(['mafia', 'undertow']);
     expect(gamesOfType('talk')).toEqual(['questions', 'twenty']);
     expect(GAME_TYPES.flatMap(gamesOfType).sort()).toEqual([...GAME_IDS].sort());
@@ -58,6 +58,7 @@ describe('addresses', () => {
     // So does Gatecrash.
     expect((await call('/api/gatecrash/boards/best')).status).toBe(404);
     expect((await call('/api/nightshift/boards/best')).status).toBe(404);
+    expect((await call('/api/bannerfall/games/BBBB')).status).toBe(404);
     expect((await call('/api/lowstar/boards/best')).status).toBe(404);
     expect((await call('/api/gemnook/boards/best')).status).toBe(404);
     expect(await call('/api/starslice/boards/levels')).toMatchObject({ status: 200, body: { board: 'levels' } });

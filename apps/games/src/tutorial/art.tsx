@@ -3136,7 +3136,118 @@ export const ART: Record<ArtName, () => ReactNode> = {
       </Label>
     </DsRoom>
   ),
+  'bannerfall-1': () => (
+    <Scene bg="#86c25f">
+      <path d="M60 150V20M180 150V20" stroke="#dcc48e" strokeWidth="14" />
+      <BfCard x={22} y={104} c="#2f6fdc" on />
+      <BfGate x={60} y={110} c="#2f6fdc" glow />
+      <BfGate x={180} y={110} c="#2f6fdc" glow />
+      <Tap x={60} y={110} />
+      <BfMan x={60} y={78} c="#2f6fdc" />
+      <BfMan x={60} y={52} c="#2f6fdc" />
+      <Arrow x1={60} y1={44} x2={60} y2={16} c="#ffffff" w={2.5} />
+    </Scene>
+  ),
+  'bannerfall-2': () => (
+    <Scene bg="#86c25f">
+      <rect x="20" y="96" width="56" height="34" fill="#e8c35a" />
+      <path d="M24 104H72M24 113H72M24 122H72" stroke="#c99a32" strokeWidth="2" />
+      <BfKeep x={170} y={112} c="#2f6fdc" />
+      <BfMan x={110} y={110} c="#c9a46a" hat />
+      <Arrow x1={86} y1={112} x2={140} y2={112} c="#ffffff" w={2.5} />
+      <Label x={120} y={44} c="#ffd34d" size={20}>
+        +16
+      </Label>
+    </Scene>
+  ),
+  'bannerfall-3': () => (
+    <Scene bg="#86c25f">
+      <BfMan x={50} y={110} c="#2f6fdc" pike />
+      <BfHorse x={86} y={110} c="#d6453a" />
+      <Label x={68} y={40} size={11}>
+        pikes beat riders
+      </Label>
+      <BfHorse x={156} y={110} c="#2f6fdc" />
+      <BfMan x={196} y={110} c="#d6453a" bow />
+      <Label x={176} y={56} size={11}>
+        riders beat archers
+      </Label>
+    </Scene>
+  ),
+  'bannerfall-4': () => (
+    <Scene bg="#86c25f">
+      <BfKeep x={120} y={96} c="#d6453a" hurt />
+      <path d="M30 140Q70 20 112 74" fill="none" stroke="#ffffff" strokeWidth="2" strokeDasharray="4 4" />
+      <circle cx="112" cy="74" r="7" fill="#6b6560" />
+      <circle cx="120" cy="86" r="22" fill="#ff8a3c" opacity="0.45" />
+      <BfMan x={86} y={130} c="#2f6fdc" />
+      <BfMan x={156} y={130} c="#2f6fdc" />
+    </Scene>
+  ),
 };
+
+// ——— Bannerfall ———
+
+function BfGate({ x, y, c, glow }: { x: number; y: number; c: string; glow?: boolean }) {
+  return (
+    <g>
+      {glow && <circle cx={x} cy={y} r="22" fill="#9cc0ff" opacity="0.45" stroke="#9cc0ff" strokeWidth="2" />}
+      <rect x={x - 14} y={y - 10} width="28" height="20" fill="#b1ab9f" />
+      <rect x={x - 14} y={y - 14} width="5" height="5" fill="#b1ab9f" />
+      <rect x={x - 2.5} y={y - 14} width="5" height="5" fill="#b1ab9f" />
+      <rect x={x + 9} y={y - 14} width="5" height="5" fill="#b1ab9f" />
+      <path d={`M${x - 6} ${y + 10}V${y + 2}a6 6 0 0 1 12 0V${y + 10}Z`} fill="#5a4428" />
+      <rect x={x - 14} y={y - 10} width="4" height="12" fill={c} />
+      <rect x={x + 10} y={y - 10} width="4" height="12" fill={c} />
+    </g>
+  );
+}
+
+function BfKeep({ x, y, c, hurt }: { x: number; y: number; c: string; hurt?: boolean }) {
+  return (
+    <g>
+      <rect x={x - 34} y={y - 16} width="68" height="34" fill="#a7a39b" />
+      <rect x={x - 18} y={y - 34} width="36" height="34" fill="#bdb8ae" />
+      <path d={`M${x - 21} ${y - 34}L${x} ${y - 52}L${x + 21} ${y - 34}Z`} fill={c} />
+      <rect x={x - 6} y={y + 4} width="12" height="14" fill="#4a3a2a" />
+      <rect x={x - 1} y={y - 70} width="2" height="20" fill="#5b4630" />
+      <rect x={x + 1} y={y - 70} width="14" height="9" fill={c} />
+      {hurt && <circle cx={x - 20} cy={y - 26} r="8" fill="#5a504a" opacity="0.6" />}
+    </g>
+  );
+}
+
+function BfCard({ x, y, c, on }: { x: number; y: number; c: string; on?: boolean }) {
+  return (
+    <g>
+      <rect x={x - 15} y={y - 18} width="30" height="36" rx="5" fill={on ? '#9cc0ff' : '#ffffff'} stroke={on ? c : '#c9c9c9'} strokeWidth="2.5" />
+      <BfMan x={x} y={y + 8} c={c} />
+    </g>
+  );
+}
+
+/** A little fighter; (x, y) is where its feet are. */
+function BfMan({ x, y, c, hat, pike, bow }: { x: number; y: number; c: string; hat?: boolean; pike?: boolean; bow?: boolean }) {
+  return (
+    <g>
+      <path d={`M${x - 6} ${y}L${x - 5} ${y - 14}H${x + 5}L${x + 6} ${y}Z`} fill={c} />
+      <circle cx={x} cy={y - 19} r="5" fill="#f1c9a0" />
+      {hat ? <rect x={x - 8} y={y - 24} width="16" height="3" fill="#e8c35a" /> : <path d={`M${x - 5.5} ${y - 19}a5.5 5.5 0 0 1 11 0Z`} fill="#b9bfc8" />}
+      {pike && <line x1={x - 4} y1={y - 2} x2={x + 22} y2={y - 26} stroke="#8a6a44" strokeWidth="2" />}
+      {bow && <path d={`M${x - 5} ${y - 18}a8 8 0 0 0 0 14`} fill="none" stroke="#7a4f28" strokeWidth="2" />}
+    </g>
+  );
+}
+
+function BfHorse({ x, y, c }: { x: number; y: number; c: string }) {
+  return (
+    <g>
+      <ellipse cx={x} cy={y - 8} rx="14" ry="7" fill="#7a5434" />
+      <ellipse cx={x + 14} cy={y - 14} rx="4" ry="7" fill="#7a5434" />
+      <BfMan x={x - 1} y={y - 10} c={c} />
+    </g>
+  );
+}
 
 // ——— Night Shift ———
 

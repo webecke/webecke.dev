@@ -133,6 +133,10 @@ export const ART_NAMES = [
   'nightshift-2',
   'nightshift-3',
   'nightshift-4',
+  'bannerfall-1',
+  'bannerfall-2',
+  'bannerfall-3',
+  'bannerfall-4',
 ] as const;
 export type ArtName = (typeof ART_NAMES)[number];
 
@@ -796,6 +800,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Lights out',
       text: 'Jump and shoot a lamp: it falls on any bot below, and the dark slows the rest down for a while.',
       art: 'nightshift-4',
+    },
+  ],
+  bannerfall: [
+    {
+      title: 'Pick a troop, tap a gate',
+      text: 'Tap a troop card, then one of your glowing gates. The troop marches that gate’s road to the enemy keep by itself, fighting whatever it meets.',
+      art: 'bannerfall-1',
+    },
+    {
+      title: 'Gold and farmhands',
+      text: 'Gold comes in by itself. Farmhands bring in more, carrying grain from the fields behind your keep.',
+      art: 'bannerfall-2',
+    },
+    {
+      title: 'Each troop beats another',
+      text: 'Pikemen beat knights, knights beat archers, and archers thin out crowds. Friars heal; sappers blow up gates.',
+      art: 'bannerfall-3',
+    },
+    {
+      title: 'Bring down their keep',
+      text: 'Throw a boulder with the catapult, sound the rally horn, and knock down the enemy keep to win.',
+      art: 'bannerfall-4',
     },
   ],
 };
