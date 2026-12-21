@@ -12,7 +12,7 @@ import { Container } from '@webecke/ui';
 import { ARCADE_NAMES, reachedLabel, type ArcadeBoard, type ArcadeEntry, type ArcadeGame } from '../../../shared/arcade';
 import { clock, today } from '../../../shared/boards';
 import { api } from '../../api';
-import { BoardList, BoardTabs, EmptyBoard, LeaderboardHeader, LeaderboardSection, SignInPrompt, SignedIn } from '../../components/Leaderboard';
+import { BoardList, BoardTabs, DRAWER_TOP, DrawerLeaderboard, EmptyBoard, LeaderboardHeader, LeaderboardSection, SignInPrompt, SignedIn } from '../../components/Leaderboard';
 import { raiseBest } from './storage';
 import { sendRuns } from './sync';
 
@@ -46,7 +46,16 @@ export function AllTimeLeaderboard({ game, refresh }: { game: ArcadeGame; refres
   );
 }
 
-function ArcadeBoardList({ game, board, refresh, limit }: { game: ArcadeGame; board: string; refresh?: number; limit?: number }) {
+/** In the drawer when a run ends: the all-time board's top 3 and you, and See all. */
+export function RunLeaderboard({ game }: { game: ArcadeGame }) {
+  return (
+    <DrawerLeaderboard title="All-time leaderboard" href={`/${game}/leaderboard`} signIn={SIGN_IN}>
+      <ArcadeBoardList game={game} board="best" limit={DRAWER_TOP} dense />
+    </DrawerLeaderboard>
+  );
+}
+
+function ArcadeBoardList({ game, board, refresh, limit, dense }: { game: ArcadeGame; board: string; refresh?: number; limit?: number; dense?: boolean }) {
   return (
     <BoardList<ArcadeEntry>
       board={`${game}:${board}`}
@@ -61,7 +70,8 @@ function ArcadeBoardList({ game, board, refresh, limit }: { game: ArcadeGame; bo
       }
       refresh={refresh}
       limit={limit}
-      compact={limit !== undefined}
+      compact={limit !== undefined && !dense}
+      dense={dense}
       empty={<EmptyBoard>{board === 'best' ? 'Nobody’s played yet.' : 'Nobody’s played today yet. Be the first!'}</EmptyBoard>}
       show={(row) => ({ value: row.score.toLocaleString(), detail: `${reachedLabel(game, row.reached)} · ${clock(row.seconds)}` })}
     />

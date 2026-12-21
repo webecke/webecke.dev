@@ -470,6 +470,28 @@ describe('replaying a round', () => {
     }
   });
 
+  it('picks up where a saved round left off, even saved straight after a tap, and ends as the whole round does', () => {
+    // The page saves a round right after each tap, at that tap's tick: resuming there must
+    // still count the tap, or the round played on the phone isn't the one its taps say
+    // (and the leaderboard, which replays them, would time a different round).
+    for (const n of [1, 6, 12]) {
+      const level = levelFor(levelRound(n));
+      const { state: whole, taps } = botPlay(level, seededRandom(n));
+      expect(whole.status).toBe('won');
+      for (const [at] of taps) {
+        const resumed = replay(level, taps, at);
+        // Carry on as the page does: taps at a tick, then the belt moves.
+        const rest = taps.filter(([t]) => t > at);
+        let i = 0;
+        while (resumed.status === 'playing' && resumed.tick <= whole.tick) {
+          while (i < rest.length && rest[i]![0] === resumed.tick) tap(resumed, level, rest[i++]![1]);
+          step(resumed, level);
+        }
+        expect({ status: resumed.status, tick: resumed.tick }, `level ${n}, saved at ${at}`).toEqual({ status: whole.status, tick: whole.tick });
+      }
+    }
+  });
+
   it('stops at a tick for a round still going', () => {
     const level = levelFor(levelRound(10));
     const { taps } = botPlay(level, seededRandom(3));

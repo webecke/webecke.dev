@@ -17,6 +17,7 @@ import { WADDLE_SAVE } from './waddle-save';
 import { WEAVE_SAVE } from './weave-save';
 import { GEMNOOK_SAVE } from './gemnook-save';
 import { NIGHTSHIFT_SAVE } from './nightshift/save';
+import { FAVORITES_SAVE } from './favorites';
 import type { SaveId, SaveSpec } from './saves';
 
 export const SAVE_SPECS: Record<SaveId, SaveSpec<unknown>> = {
@@ -39,4 +40,5 @@ export const SAVE_SPECS: Record<SaveId, SaveSpec<unknown>> = {
   'birdle-days': BIRDLE_SAVE as SaveSpec<unknown>,
   gemnook: GEMNOOK_SAVE as SaveSpec<unknown>,
   nightshift: NIGHTSHIFT_SAVE as SaveSpec<unknown>,
+  favorites: FAVORITES_SAVE as SaveSpec<unknown>,
 };

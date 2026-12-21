@@ -3,13 +3,14 @@
  * rows in the database. The venue saves the table, sends everyone connected the table as
  * they may see it, runs the game's clock and retries failed writes.
  *
- * After every change it writes the table's rows (table_games, table_seats) and any
+ * After every change it writes the table's rows (table_games, and seats for every player) and any
  * finished game's records (table_records).
  */
 import { parseClientMessage, type ClientMessage } from '../../shared/table/online';
 import { applyMessage, createTable, seatOf, timeout, view, type Person, type TableData } from '../../shared/table/table';
 import { rulesFor, type TableGameId } from '../../shared/table/games';
 import type { Ctx } from '../../shared/table/rules';
+import { seatStatements } from '../seats';
 import { VenueHost, type HostDeps, type VenueRules } from '../venue/host';
 
 export { RETRY_MS, type Socket } from '../venue/host';
@@ -47,25 +48,17 @@ export const TABLE_VENUE: VenueRules<TableData, ClientMessage, Ctx, OpenTable> =
            ${newer('table_games')}`,
         )
         .bind(d.code, d.game, d.host.id, d.phase, d.seats.length, d.version, d.createdAt, d.updatedAt),
-      // Who sits at the table, for each person's "Continue" list: rewritten whole, only if this is newer.
-      db
-        .prepare(`delete from table_seats where code = ? and (created_at < ? or (created_at = ? and version < ?))`)
-        .bind(d.code, d.createdAt, d.createdAt, d.version),
-      ...d.seats.flatMap((s, i) =>
-        s.kind === 'person'
-          ? [
-              db
-                .prepare(
-                  `insert into table_seats (code, user_id, game, phase, your_move, version, created_at, updated_at)
-                   values (?, ?, ?, ?, ?, ?, ?, ?)
-                   on conflict (code, user_id) do update set game = excluded.game, phase = excluded.phase, your_move = excluded.your_move,
-                     version = excluded.version, created_at = excluded.created_at, updated_at = excluded.updated_at
-                   ${newer('table_seats')}`,
-                )
-                .bind(d.code, s.person.id, d.game, d.phase, toAct.has(i) ? 1 : 0, d.version, d.createdAt, d.updatedAt),
-            ]
-          : [],
-      ),
+      // Who sits at the table and whose move it is, for "Your games" (worker/seats.ts).
+      ...seatStatements(db, {
+        game: d.game,
+        ref: d.code,
+        phase: d.phase === 'lobby' ? 'waiting' : d.phase,
+        version: d.version,
+        createdAt: d.createdAt,
+        updatedAt: d.updatedAt,
+        players: d.seats.length,
+        seats: d.seats.flatMap((s, i) => (s.kind === 'person' ? [{ userId: s.person.id, yourMove: toAct.has(i) }] : [])),
+      }),
       ...d.unreported.map((r) =>
         db
           .prepare(`insert or ignore into table_records (game_key, user_id, game, place, seats, bots, finished_at) values (?, ?, ?, ?, ?, ?, ?)`)

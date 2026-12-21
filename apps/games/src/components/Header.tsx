@@ -1,10 +1,11 @@
-/** The bar across the top: the app's name, How to play on a game's pages, who's signed in, and Sign out. */
+/** The bar across the top: the app's name, the favorite star and How to play on a game's pages, who's signed in, and Sign out. */
 import { useUser } from '@webecke/sdk/react';
 import { Avatar, Button, cn } from '@webecke/ui';
 import { CircleHelp, LogOut } from 'lucide-react';
 import { Tent } from './Carnival';
 import { Link, usePath } from '../router';
-import { OPEN_TUTORIAL, showsTutorial } from '../tutorial/steps';
+import { OPEN_TUTORIAL, gameAt, showsTutorial } from '../tutorial/steps';
+import { HeaderStar } from './FavoriteStar';
 
 /**
  * `wide`: as wide as a page in a wide Container (the games list).
@@ -18,7 +19,10 @@ export function Header({ appName, wide }: { appName: string; wide?: boolean }) {
   // With no signal, `user` is whoever was signed in here last (`offline`): whose progress this is.
   const { user, offline, logout } = useUser();
   const shown = user;
-  const help = showsTutorial(usePath());
+  const path = usePath();
+  // A game's own pages, not the TV screens the room watches.
+  const help = showsTutorial(path);
+  const game = help ? gameAt(path) : null;
   return (
     <header className="games-header bg-header text-header-foreground border-header-line sticky top-0 z-30 border-b-[3px] pt-[env(safe-area-inset-top)]">
       <div className={cn('mx-auto flex h-14 items-center gap-3 px-4 sm:px-6', wide ? 'max-w-5xl' : 'max-w-2xl')}>
@@ -31,6 +35,7 @@ export function Header({ appName, wide }: { appName: string; wide?: boolean }) {
           </Link>
         </h1>
         <div className="ml-auto flex shrink-0 items-center gap-1">
+          {game && <HeaderStar game={game} />}
           {help && (
             <Button variant="ghost" className="px-3 text-current hover:bg-white/15 hover:text-current" onClick={() => window.dispatchEvent(new Event(OPEN_TUTORIAL))} aria-label="How to play">
               <CircleHelp />
@@ -45,8 +50,14 @@ export function Header({ appName, wide }: { appName: string; wide?: boolean }) {
           {/* Signing out needs the gate, so only when it answered. */}
           {user && !offline && (
             <>
-              {/* Icon only on phones; 44px either way, so it's easy to tap. */}
-              <Button variant="ghost" className="px-3 text-current hover:bg-white/15 hover:text-current" onClick={() => logout('/')} aria-label="Sign out">
+              {/* Icon only on phones; 44px either way, so it's easy to tap. On a game's page a
+                  phone has no room for it beside the star and How to play: it's on the front page. */}
+              <Button
+                variant="ghost"
+                className={cn('px-3 text-current hover:bg-white/15 hover:text-current', game && 'hidden sm:inline-flex')}
+                onClick={() => logout('/')}
+                aria-label="Sign out"
+              >
                 <LogOut />
                 <span className="hidden sm:inline">Sign out</span>
               </Button>

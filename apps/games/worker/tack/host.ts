@@ -4,13 +4,18 @@
  * Object (object.ts) plugs Cloudflare's versions in.
  *
  * After every change it saves the game, sends everyone connected the new state, and
- * writes the lobby's copy and any finished rounds' records to the database. If that
+ * writes the lobby's copy, everyone's seats and any finished rounds' records to the database. If that
  * write fails, the game keeps the records and tries again a minute later.
  */
-import type { ServerMessage } from '../../shared/tack/online';
+import type { SeatPhase } from '../../shared/seats';
+import type { ServerMessage, Status } from '../../shared/tack/online';
 import { parseClientMessage } from '../../shared/tack/online';
+import { seatStatements } from '../seats';
 import { cancel, createGame, join, move, rematch, resign, turnOf, view, type Change, type GameData, type Seat } from './game';
 import type { Variant } from '../../shared/tack/rules';
+
+/** A game's status as a seat's phase (shared/seats.ts). A finished round waits for a rematch, but isn't anyone's move. */
+const SEAT_PHASE: Record<Status, SeatPhase> = { waiting: 'waiting', active: 'playing', finished: 'over', cancelled: 'cancelled' };
 
 /** A connected page: who it is (null for someone not signed in) and how to reach it. */
 export interface Socket {
@@ -113,6 +118,17 @@ export class TackHost {
         )
         .bind(d.id, d.variant, d.status, d.seats[0].id, x?.id ?? null, x?.name ?? null, x?.picture ?? null, o?.id ?? null, o?.name ?? null, o?.picture ?? null,
           turnOf(d), d.moves.length, d.round, d.version, d.createdAt, d.updatedAt),
+      // Who's in it and whose move it is, for "Your games" (worker/seats.ts).
+      ...seatStatements(db, {
+        game: 'tack',
+        ref: d.id,
+        phase: SEAT_PHASE[d.status],
+        version: d.version,
+        createdAt: d.createdAt,
+        updatedAt: d.updatedAt,
+        players: d.seats.length,
+        seats: d.seats.map((s, i) => ({ userId: s.id, yourMove: d.status === 'active' && turnOf(d) === (i === d.xSeat ? 'X' : 'O') })),
+      }),
       ...d.unreported.map((r) =>
         db
           .prepare(

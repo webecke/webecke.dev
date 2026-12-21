@@ -16,7 +16,8 @@
  *         /undertow/practice/<diver|mimic|any>  a game against the computer
  *         /chess, /runes, /orbit, /tidepool, /skyfleet, /heist, /crowns  the table games (Chess, Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns): /<game>/<CODE>  a table online;
  *         /<game>/play/computer/<foes>/<level>  against the computer;  /<game>/play/friends/<n>  friends passing one phone
- *         /maki  Maki Loop's levels;  /maki/<n>  level n;  /maki/today  today's rush;  /maki/leaderboard  its leaderboard
+ *         /maki  Maki Loop's levels;  /maki/<n>  level n;  /maki/today  today's rush;
+ *               /maki/leaderboard  farthest level;  /maki/leaderboard/level/<n>, /maki/leaderboard/today  fastest clears
  *         /rounds  Rounds' cases;  /rounds/case/<id>  one case;  /rounds/shift  a shift of three;  /rounds/write  write a case
  *         /sumo  Goat Sumo;  /sumo/play/<friend|easy|medium|hard>  a match on this phone
  *         /royale  Goat Royale;  /royale/<CODE>/tv  party mode on a big screen;  /royale/<CODE>  a phone as a controller;
@@ -394,10 +395,11 @@ function Page({ path: asked }: { path: string }) {
         <MakiHome />
       </Loading>
     );
-  if (path === '/maki/leaderboard')
+  const makiBoard = path.match(/^\/maki\/leaderboard(?:\/level\/([1-9]\d{0,4})|\/(today))?$/);
+  if (makiBoard)
     return (
       <Loading>
-        <MakiLeaderboard />
+        <MakiLeaderboard key={path} board={makiBoard[1] ? `level:${makiBoard[1]}` : makiBoard[2] ? `daily:${today()}` : 'levels'} />
       </Loading>
     );
   const maki = path.match(/^\/maki\/(today|[1-9]\d{0,4})$/);
