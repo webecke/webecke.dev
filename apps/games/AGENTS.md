@@ -13,8 +13,33 @@ The games come in six **game types** (`shared/games.ts`), by whether you think o
 alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook), **arcade** (Dungeon Dash, Parry,
 Spell Slinger, Tiles, Pulse, Star Slice, Beacon), **turn based** (Tack, and the table games below: Chess,
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, Emberwild and Chalice), **brawl**
-(Goat Sumo, Goat Royale), **party** (Mafia, Undertow) and **talk** (36 Questions, 20 Questions). The front page has a section for
-each type, and every game's card says how many can play (from 1 when one person can
+(Goat Sumo, Goat Royale), **party** (Mafia, Undertow) and **talk** (36 Questions, 20 Questions).
+
+**The front page** (`src/Hub.tsx`) is, from the top: the join box, **Your games** (your
+online games with other people, your move first), **Favorites** (just the icons, scrolling
+sideways), **Today** (the daily puzzles), **Popular games** (the 5 most played this week,
+the first one twice as wide) and **All games** (a search box, the Who's playing? filter, then
+a section for each type, each with its Lucide icon in `TYPE_ICONS`). Nothing on it names a
+game: it all comes from the games' own lists. A new game shows up by itself, with its
+`hook` (a few words for its tile) and, for a daily puzzle, `daily` in `src/games/index.ts`.
+Every game has a **favorite star**: on its tiles, and in the header on its own pages
+(`src/components/FavoriteStar.tsx`; gold with a white outline when starred). On a phone,
+Sign out leaves the header on a game's pages to make room for it (it's on the front page).
+Favorites are an account save (`favorites`, `shared/favorites.ts`): each game keeps whether
+it's starred and when that changed, and when two phones disagree, the newer change wins
+for that game.
+
+**Your games** comes from **seats** (`shared/seats.ts`, `worker/seats.ts`): every online
+game where people take turns writes, each time it saves, who's in it and whose move it is
+(`seatStatements`, in the same batch as its own rows; a write lands only if it's newer).
+The shared table does it for every table game, and Tack for its own. A new game that does
+the same adds its link to `SEAT_PATHS` and calls `seatStatements`; `tests/seats.test.ts`
+checks every game listed there writes them. `GET /api/seats` gives your open games from
+the last 30 days, ids only; the page looks names up with `usePeople()`. **Popular games**
+is `GET /api/plays/popular` (`worker/plays.ts`): from the play counts, the games the most
+people played in the last 7 days, as ids only, filled up to 5 in the app's order.
+
+Every game's card says how many can play (from 1 when one person can
 play the computer) and, with a robot, whether computer players can join a real game, not just
 practice (`players` in `src/games/index.ts`). Each game has its own API at `/api/<id>/`, and what games have in
 common is shared: the arcade games (all but Pulse, Star Slice and Beacon) share one handler and table, the real-time games
@@ -716,9 +741,12 @@ on first run). Set it to `anonymous` to see the app signed out.
 | --- | --- |
 | `src/App.tsx` | The pages: which path shows what |
 | `src/router.tsx` | A tiny router: `usePath()`, `navigate()`, `Link` |
-| `src/Hub.tsx` | The front page: a gold ticket to join any game by its code (`JoinTicket`), then a section for each game type (Puzzle, Arcade, Turn based, Brawl, Party), with a jump link to each; every card says how many play |
-| `src/games/players.ts` | How many play (`playersLabel`), and the front page's sections (`byType`): each type's games by the most people who can play at once (`players.max`), ties in `shared/games.ts`' order |
-| `src/games/index.ts` | Every game as the page shows it (name, tagline, icon, how many play, theme), keyed by its id, so TypeScript checks none is missing; `GAMES` is them in `shared/games.ts`' order |
+| `src/Hub.tsx` | The front page: the gold ticket to join any game by its code (`JoinTicket`), Your games, Favorites, Today, Popular games, then All games: search, Who's playing? and a section for each game type; every tile has a star and says how many play |
+| `src/favorites.ts`, `shared/favorites.ts` | Favorites: the account save's rules (`shared/`), and `useFavorites()`, which every star and the front page share |
+| `src/components/FavoriteStar.tsx` | The favorite star: `HeaderStar` (in the header on every game's page, with a short note after each tap) and `TileStar` (on the front page's tiles) |
+| `shared/seats.ts`, `worker/seats.ts` | Seats in every online game where people take turns: which games keep them and where each is (`SEAT_PATHS`), the rows a game writes as it saves (`seatStatements`), and `GET /api/seats` for Your games |
+| `src/games/players.ts` | How many play (`playersLabel`), the front page's sections (`byType`): each type's games by the most people who can play at once (`players.max`), ties in `shared/games.ts`' order, and the Who's playing? filter (`suits`) |
+| `src/games/index.ts` | Every game as the page shows it (name, tagline, a few words for its tile (`hook`), icon, how many play, theme, and a daily puzzle (`daily`)), keyed by its id, and each game type's icon (`TYPE_ICONS`), so TypeScript checks none is missing; `GAMES` is them in `shared/games.ts`' order |
 | `src/games/birdle/` | Birdle's pages, the egg board and keyboard (`Nest.tsx`), the bird art and icon, stats, and what it saves on the phone. Its play page loads lazily, so the word lists only download when someone plays |
 | `src/games/tack/` | Tack's pages (`TackPages.tsx` lists them; they load lazily): the front page (`Home.tsx`), the new-game steps (`NewGame.tsx`), a game on this phone (`LocalPlay.tsx`), an online game (`OnlinePlay.tsx`) and records. Also the board (`Board.tsx`, with the phone zoom), the chalk drawing kit (`chalk.tsx`), the computers' names and faces (`computers.tsx`), the computer's Web Worker and hook, its live connection to an online game (`useGameSocket.ts`), and what it keeps on the phone |
 | `src/games/mafia/` | Mafia's pages (`MafiaPages.tsx`; they load lazily): the front page, the game (`MafiaGame.tsx`: the stage, the town, the host's tools), TV mode (`TvGame.tsx`), the lobby and setup (`Lobby.tsx`), each phase (`Play.tsx`), practice against the computer (`Practice.tsx`), the art and skyline (`art.tsx`), its words (`words.ts`: death lines, night questions, the narration), sound and voice (`sound.ts`) |
@@ -756,7 +784,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/components/OfflineNote.tsx` | The "no signal" line under the header, and `useOnline()` |
 | `shared/saves.ts`, `shared/save-specs.ts` | Account saves: every save's id and phone key, the shapes the page and Worker send, the merge helpers, and every save's rules (`SAVE_SPECS`) |
 | `worker/saves.ts` | `GET /api/saves` and `PUT /api/saves/<id>`: each person's saves, merged, never backwards |
-| `worker/plays.ts` | `POST /api/plays` (one play, anyone) and `GET /api/plays/stats` (admins only); `readStats` counts any range of days, for a "popular games" list too |
+| `worker/plays.ts` | `POST /api/plays` (one play, anyone), `GET /api/plays/stats` (admins only) and `GET /api/plays/popular` (the front page's Popular games, anyone, ids only); `readStats` counts any range of days |
 | `shared/plays.ts` | The counts' shape, the daily cap, and days, weeks (Sunday to Saturday) and months in Utah time |
 | `src/components/CodeJoin.tsx` | Joining by code, for every join box: four letter cells over one field (`CodeCells`, which joins by itself on the fourth letter), asks which game has the code, says where it's taking you and goes there (`CodeJoin`; `JoinTicket` on the front page; `useCodeJoin` for a box drawn its own way, like Goat Royale's) |
 | `src/components/Leaderboard.tsx` | What every game's leaderboards are made of: the page header and tabs, the sign-in prompt, the short board beside a game (`LeaderboardSection`) and the list (`BoardList`: the top, then you below a dashed line). Each game says what a row shows and how to load its board |
@@ -769,7 +797,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, forfeits included, and records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `game.ts` (one game's rules: join, move, resign, rematch, cancel) |
 | `worker/venue/` | The **venue**: one Durable Object per join code (`GameVenue`), holding one game of any kind: a table, Mafia, Undertow or Goat Royale's party mode. `object.ts` (`GameVenue`: storage, sockets and alarm, handed to whichever kind holds the code), `core.ts` (`VenueCore`: which kind holds the code, and opening a new kind there only once the old game has let the code go), `wire.ts` (what a kind plugs in: `Kind`, the tools it gets, the headers the Worker sets), `host.ts` (`VenueHost`: saving, sending each person their own view, the alarm, writing the game's rows and records with retries; tables and Mafia bring their `VenueRules`), `api.ts` (first names, new codes, `openVenue` with the host limit, `venueFor`, `connect` for a WebSocket, which names the kind it expects), `codes.ts` (one set of codes for every game: whether any game is using a code, which game has it, and `GET /api/codes/<code>`) |
 | `worker/mafia/` | Mafia online, in a venue: `api.ts` (start a game, check a code, a game's WebSocket (`?tv=1` connects as a watcher), your record), `venue.ts` (how it plugs into the venue), `host.ts` (Mafia's `VenueRules`: its rules and its rows, `mafia_games` and `mafia_records`) |
-| `worker/table/` | Every table game online, in a venue: `api.ts` (open a table, look up a code, its WebSocket, your tables, your record), `venue.ts` (how it plugs into the venue), `host.ts` (the table's `VenueRules`: its rules and its rows, `table_games`, `table_seats` and `table_records`) |
+| `worker/table/` | Every table game online, in a venue: `api.ts` (open a table, look up a code, its WebSocket, your tables, your record), `venue.ts` (how it plugs into the venue), `host.ts` (the table's `VenueRules`: its rules and its rows, `table_games`, `seats` and `table_records`) |
 | `worker/royale/` | Goat Royale's party mode: `api.ts` (start a game, check a code, a game's WebSocket as the TV or a phone), `venue.ts` (how it plugs into the venue), `host.ts` (slots, passing controls to the TV and what it shows to the phones) |
 | `worker/boards.ts` | Reading any game's leaderboard: each game ranks with its own query (`Ranking`), and `readBoard` and `rankOf` run it for the top and for one person |
 | `worker/http.ts` | The JSON answers every API sends (`json`, `fail`, `bad`) |
@@ -1007,7 +1035,7 @@ its id to `SAVE_IDS` and its phone key to `SAVE_KEYS` (`shared/saves.ts`), and i
 `SAVE_SPECS`; `tests/saves.test.ts` checks every one has rules. The account saves:
 `gatecrash`, `chalice-record`, `ember-record`, `beacon`, `pulse-bests`, `weave`,
 `lowstar`, `rounds-progress`, `rounds-custom`, `maki`, `waddle-progress`, `birdle-days`,
-`gemnook`, and each arcade game's best (`dash-best`, `parry-best`, `slinger-best`, `tiles-best`,
+`gemnook`, `favorites` (the starred games), and each arcade game's best (`dash-best`, `parry-best`, `slinger-best`, `tiles-best`,
 `buzzybee-best`). Every game's scores and progress are one of these or on the server
 already (Star Slice's levels, every leaderboard, Tack's records). A game against the
 computer that's still going (Tack, Emberwild, Chalice) stays on the phone, each
@@ -1137,7 +1165,8 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 - Tack's online games live in their Durable Objects (each object's own storage, key
   `room`). After every change the object writes the lobby's copy (`tack_games`, with a
   `version` so an older write never overwrites a newer one) and each finished round's
-  records (`tack_records`, a row per player), from `migrations/0006`. If the database
+  records (`tack_records`, a row per player), from `migrations/0006`, and each player's
+  seat (`seats`, `migrations/0025`: whose move it is, for the front page's Your games). If the database
   write fails, the object keeps the records and tries again a minute later (its alarm).
   Like Chess, `tack_games` keeps each player's first name and goat for watchers;
   `tack_records` is keyed by `user.id` with no names (the page looks them up). An object
@@ -1186,7 +1215,9 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   storage key `game`), from `migrations/0011`. After every change the object writes the
   table's row (`table_games`: game, host, phase, seats, with a `version` and
   `created_at` so an older write never wins), who sits there and whether it's their move
-  (`table_seats`, for "Your tables"), and each finished game's results (`table_records`:
+  (`seats`, shared with Tack, for "Your tables" and the front page's Your games; `table_seats`
+  had them until `migrations/0025`, which copied them over and stopped writing it; a later
+  migration can drop it), and each finished game's results (`table_records`:
   place, seats, how many were computer players), all keyed by `user.id` with no names.
   Only codes in `table_games` get a WebSocket, and only under their own game's address.
   A code nobody has touched for a month can open a new table; a person may host 8
@@ -1276,7 +1307,8 @@ session. Every game reports its own, the same way, from `src/plays.ts`:
    its type; within it, games with the same most players go in this list's order.
 2. Make `src/games/<slug>/` with its pages, and its rules in `shared/<slug>.ts` with
    tests in `tests/`.
-3. Add it to `PAGES` in `src/games/index.ts` (name, one-line tagline, a small icon, how
+3. Add it to `PAGES` in `src/games/index.ts` (name, one-line tagline, a few words for its
+   front-page tile (`hook`), its `daily` if it has a puzzle a day, a small icon, how
    many people play and whether computer players can (`players`: shown on its card, and
    its place in its section), and
    its own `theme` when it gets one; until then it wears the carnival. See "Look and feel").
@@ -1285,6 +1317,9 @@ session. Every game reports its own, the same way, from `src/plays.ts`:
 5. Add its paths in `Page` in `src/App.tsx`, under `/<slug>`.
 6. Give it a tutorial card: 3 or 4 steps in `TUTORIALS` (`src/tutorial/steps.ts`), each with a picture in `art.tsx` drawn in the game's own look.
 7. Count its plays: call `trackPlay('<id>')` where each go starts (see "Counting plays").
+   An online game where people take turns also writes its seats (`seatStatements`, and its
+   link in `SEAT_PATHS` in `shared/seats.ts`), so it shows in Your games; a table game
+   does both already.
 8. Check it at 375px and at about 1280px wide, light and dark, before calling it done.
 
 ## Don't

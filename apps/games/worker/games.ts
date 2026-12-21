@@ -19,6 +19,7 @@ import { handleTack } from './tack/api';
 import { handleUndertow } from './undertow/api';
 import { handlePlays } from './plays';
 import { handleSaves } from './saves';
+import { handleSeats } from './seats';
 import { handleCodes } from './venue/codes';
 import { handleWaddle } from './waddle';
 
@@ -84,5 +85,7 @@ export function routeApi(request: Request, env: Env, user: WebeckeUser | null, n
   if (id === 'saves') return handleSaves(request, env, user, now);
   // Play counts belong to every game too: /api/plays (worker/plays.ts).
   if (id === 'plays') return handlePlays(request, env, user, now);
+  // Every online game's seats: /api/seats, your open games across all of them (worker/seats.ts).
+  if (id === 'seats') return handleSeats(request, env, user, now);
   return isGameId(id) ? GAME_APIS[id](request, env, user, now) : Promise.resolve(fail('Not found', 404));
 }
