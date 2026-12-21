@@ -15,6 +15,7 @@ import { ArcadePage, BoonPick, RunOver, RunStatus, finishRun, keyDirection, useK
 import { loadBest } from '../arcade/storage';
 import { haptic } from '../waddle/haptics';
 import { Gold, Hero, Monster, Potion, Stairs } from './Sprites';
+import { trackPlay } from '../../plays';
 
 const CELL = 100;
 
@@ -28,7 +29,11 @@ export function DashPlay() {
 
   function move(action: Dir | 'wait') {
     if (state.phase !== 'play') return;
-    started.current ??= Date.now();
+    // The first move starts the run (and the go); again() sets it back.
+    if (started.current === null) {
+      started.current = Date.now();
+      trackPlay('dash');
+    }
     if (action === 1) setFacing(1);
     if (action === 3) setFacing(-1);
     const next = act(state, action);

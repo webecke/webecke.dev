@@ -2,10 +2,10 @@
  * Joining by code: one code means one game, whatever kind, so every join box asks
  * /api/codes/<code> which game has it and goes there (`/<game>/<CODE>`). A Mafia code
  * typed into Chess's box still takes you to the Mafia game, and the box says so on the
- * way. The front page's ticket (`JoinTicket`) and each game's box use this.
+ * way. The front page's bar (`JoinBar`) and each game's box use this.
  */
 import { Alert, AlertDescription, Button, cn } from '@webecke/ui';
-import { ArrowRight, LoaderCircle, Ticket } from 'lucide-react';
+import { ArrowRight, LoaderCircle } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { CODE_LENGTH, isCode, normalizeCode, type CodeLookup } from '../../shared/venue';
 import { ApiError, api } from '../api';
@@ -69,8 +69,22 @@ type Box = ReturnType<typeof useCodeJoin>;
  * The code as four letter cells, like the number on a ticket. One real field sits over
  * them (see-through), so typing, pasting, the phone's keyboard and screen readers all
  * work as usual; the cells only show what's in it. The fourth letter joins by itself.
+ * `onTicket`: on the gold bar (pale paper, dark ink, in light and dark). `compact`:
+ * small cells, for a one-line bar.
  */
-export function CodeCells({ box, label, className, onTicket = false }: { box: Box; label: string; className?: string; onTicket?: boolean }) {
+export function CodeCells({
+  box,
+  label,
+  className,
+  onTicket = false,
+  compact = false,
+}: {
+  box: Box;
+  label: string;
+  className?: string;
+  onTicket?: boolean;
+  compact?: boolean;
+}) {
   const [focused, setFocused] = useState(false);
   const typed = useRef(box.code);
   useEffect(() => {
@@ -82,7 +96,7 @@ export function CodeCells({ box, label, className, onTicket = false }: { box: Bo
   return (
     <div className={cn('relative rounded-xl', focused && 'ring-ring ring-offset-background ring-2 ring-offset-2', className)}>
       {/* Keyed by misses, so the shake plays again on each miss without touching the field. */}
-      <div key={box.misses} aria-hidden className={cn('grid grid-cols-4 gap-2', box.misses > 0 && 'code-miss')}>
+      <div key={box.misses} aria-hidden className={cn('grid grid-cols-4', compact ? 'gap-1' : 'gap-2', box.misses > 0 && 'code-miss')}>
         {Array.from({ length: CODE_LENGTH }, (_, i) => {
           const letter = box.code[i];
           const here = focused && i === at && !box.found;
@@ -90,7 +104,8 @@ export function CodeCells({ box, label, className, onTicket = false }: { box: Bo
             <span
               key={i}
               className={cn(
-                'font-heading relative flex h-14 items-center justify-center rounded-lg border-2 text-3xl font-bold shadow-xs transition-colors',
+                'font-heading relative flex items-center justify-center rounded-lg border-2 font-bold shadow-xs transition-colors',
+                compact ? 'h-11 w-9 text-xl' : 'h-14 text-3xl',
                 // On the gold ticket the cells are the same in light and dark: pale paper, dark ink.
                 onTicket ? 'text-brand-accent-foreground bg-white/80' : 'bg-card',
                 box.error
@@ -107,7 +122,7 @@ export function CodeCells({ box, label, className, onTicket = false }: { box: Bo
                 box.found && 'border-primary bg-primary text-primary-foreground',
               )}
             >
-              {letter ?? (here && <span className="bg-primary h-7 w-0.5 animate-pulse rounded-full" />)}
+              {letter ?? (here && <span className={cn('bg-primary w-0.5 animate-pulse rounded-full', compact ? 'h-5' : 'h-7')} />)}
             </span>
           );
         })}
@@ -168,37 +183,35 @@ export function CodeJoin({ label = 'Game code', notFound = 'There’s no game wi
 }
 
 /**
- * The front page's join box, drawn as a carnival ticket in the carnival's gold, the same
- * in light and dark: notches bitten out of its edges and a torn line by the stub (across
- * the top on a phone, down the side from `sm`), and the code as the ticket's number.
- * Any code, any game.
+ * The front page's join box: one slim gold bar, the same in light and dark, with the code
+ * cells and an arrow on the same line. Any code, any game. Where it's going, or what went
+ * wrong, shows under it.
  */
-export function JoinTicket() {
+export function JoinBar() {
   const box = useCodeJoin('No game has that code right now. Check it with whoever has the game open.');
   return (
-    <form onSubmit={box.join} className="ticket bg-brand-accent text-brand-accent-foreground relative flex flex-col rounded-2xl shadow-md sm:flex-row">
-      <div
-        aria-hidden
-        className="flex items-center gap-1.5 border-b-2 border-dashed border-current/25 px-4 py-2 text-xs font-bold tracking-[0.25em] uppercase sm:w-14 sm:shrink-0 sm:justify-center sm:border-r-2 sm:border-b-0 sm:px-0 sm:py-0"
-      >
-        <span className="flex items-center gap-1.5 opacity-75 sm:-rotate-90 sm:whitespace-nowrap">
-          <Ticket className="size-4 sm:rotate-90" /> Admit all
-        </span>
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-3 p-4 sm:pl-5">
-        <div className="flex flex-col">
-          <h2 className="text-lg leading-tight font-bold">Got a code?</h2>
-          <p className="text-sm opacity-80">Type it in to join any game: Mafia, Chess, Goat Royale…</p>
+    <form onSubmit={box.join} className="flex flex-col gap-2">
+      {/* One line; on the narrowest phones the cells and arrow drop below the words. */}
+      <div className="bg-brand-accent text-brand-accent-foreground flex flex-wrap items-center gap-2 rounded-2xl py-2.5 pr-2.5 pl-3.5 shadow-md">
+        <div className="flex min-w-24 flex-1 flex-col">
+          <h2 className="leading-tight font-bold whitespace-nowrap">Got a code?</h2>
+          <p className="text-xs whitespace-nowrap opacity-80">Join any game</p>
         </div>
-        <div className="flex items-center gap-2">
-          <CodeCells box={box} label="Join code" onTicket className="min-w-0 flex-1" />
-          <Button type="submit" size="icon" aria-label="Join" className="size-14 shrink-0 rounded-lg bg-brand text-brand-foreground hover:bg-brand/90" disabled={box.busy || !box.ready || !!box.found}>
-            {box.busy || box.found ? <LoaderCircle className="size-6 animate-spin" /> : <ArrowRight className="size-6" />}
+        <div className="ml-auto flex items-center gap-2">
+          <CodeCells box={box} label="Join code" onTicket compact />
+          <Button
+            type="submit"
+            size="icon"
+            aria-label="Join"
+            className="bg-brand text-brand-foreground hover:bg-brand/90 size-11 shrink-0 rounded-xl"
+            disabled={box.busy || !box.ready || !!box.found}
+          >
+            {box.busy || box.found ? <LoaderCircle className="size-5 animate-spin" /> : <ArrowRight className="size-5" />}
           </Button>
         </div>
-        <div className="empty:hidden">
-          <CodeStatus box={box} />
-        </div>
+      </div>
+      <div className="empty:hidden">
+        <CodeStatus box={box} />
       </div>
     </form>
   );

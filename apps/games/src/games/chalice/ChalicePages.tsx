@@ -47,6 +47,7 @@ import { ChaliceIcon, PieceIcon } from './art';
 import { Board, type Mark } from './Board';
 import { LEVEL_WORDS, bestLayout, layout as layoutFor, placeOf, stepAlong, type Layout } from './layout';
 import { loadGame, loadRecord, loadSetup, newId, recordGame, saveGame, saveSetup, type Setup } from './storage';
+import { trackPlay } from '../../plays';
 
 const NAME = 'Chalice';
 
@@ -64,6 +65,7 @@ export function ChaliceHome() {
   const start = () => {
     saveSetup(setup);
     saveGame(newGame({ ...setup, id: newId() }));
+    trackPlay('chalice');
     navigate('/chalice/play');
   };
 
@@ -393,6 +395,7 @@ function PlayGame({ initial }: { initial: Game }) {
     saveSetup({ dims: g.dims, opponent: g.opponent, you: g.you } satisfies Setup);
     setSel(null);
     setG(next);
+    trackPlay('chalice');
   };
 
   const status = (() => {

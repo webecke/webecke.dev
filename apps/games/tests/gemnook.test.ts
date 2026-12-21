@@ -11,7 +11,8 @@ import {
   tapBoard,
   type Level,
 } from '../shared/gemnook';
-import { LEVELS, LEVEL_COUNT, solutionAt } from '../shared/gemnook-levels';
+import { LEVELS, LEVEL_COUNT, levelAt, levelsListed, solutionAt } from '../shared/gemnook-levels';
+import { nextLevel } from '../src/games/gemnook/storage';
 import { GEMNOOK_SAVE, emptyProgress } from '../shared/gemnook-save';
 
 /** A tiny board for the rules: two colors on a 2×3 grid, tray of 3. */
@@ -144,6 +145,26 @@ describe('levels', () => {
       expect(end).not.toBeNull();
       expect(isWon(level, end!)).toBe(true);
     }
+  });
+
+  it('keeps the first 10 pictures, then makes more from the number, with no last level', () => {
+    for (let n = 1; n <= LEVEL_COUNT; n++) expect(levelAt(n)).toEqual(LEVELS[n - 1]);
+    for (const n of [11, 150, 300, 1000]) {
+      const level = levelAt(n)!;
+      expect(level.n).toBe(n);
+      expect(level.target.some((c) => c > 0)).toBe(true);
+      expect(countsMatch(level)).toBe(true);
+      expect(isWon(level, startPlay(level))).toBe(false);
+      const end = replay(level, solutionAt(n));
+      expect(end).not.toBeNull();
+      expect(isWon(level, end!)).toBe(true);
+    }
+    expect(levelAt(1_000_000)).toBeNull();
+    expect(nextLevel({ done: 10 })).toBe(11);
+    expect(nextLevel({ done: 150 })).toBe(151);
+    expect(levelsListed(11)).toBeGreaterThan(10);
+    expect(GEMNOOK_SAVE.parse({ done: 15 })).toEqual({ done: 15 });
+    expect(GEMNOOK_SAVE.parse({ done: 1.5 })).toEqual({ done: 1 });
   });
 });
 

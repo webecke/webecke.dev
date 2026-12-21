@@ -3,7 +3,7 @@ import type { TackGame } from './tack/object';
 import type { GameVenue } from './venue/object';
 
 export interface Env extends WebeckeEnv {
-  /** This app's own database, webecke-app-games: Waddles', Birdle's and the arcade games' leaderboards, Chess's games, Tack's lobby and records, Mafia's and Undertow's codes and records. */
+  /** This app's own database, webecke-app-games: Waddles', Birdle's and the arcade games' leaderboards, Chess's games, Tack's lobby and records, Mafia's and Undertow's codes and records, and play counts (`plays`). */
   DB: D1Database;
   /** Tack's online games: one Durable Object per game (worker/tack/object.ts). */
   TACK_GAMES: DurableObjectNamespace<TackGame>;

@@ -17,7 +17,9 @@ import { handleStarslice } from './starslice';
 import { handleTable } from './table/api';
 import { handleTack } from './tack/api';
 import { handleUndertow } from './undertow/api';
+import { handlePlays } from './plays';
 import { handleSaves } from './saves';
+import { handleSeats } from './seats';
 import { handleCodes } from './venue/codes';
 import { handleWaddle } from './waddle';
 
@@ -68,6 +70,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   beacon: async () => fail('Not found', 404),
   // Gatecrash keeps its levels and upgrades on the phone: nothing on the server.
   gatecrash: async () => fail('Not found', 404),
+  // Night Shift keeps your best score on the phone, and in the account save when signed in.
+  nightshift: async () => fail('Not found', 404),
   // Lowstar keeps everything on the phone, so it has no API.
   lowstar: async () => fail('Not found', 404),
   // Gem Nook keeps its pictures on the phone, and in the account save when signed in.
@@ -81,5 +85,9 @@ export function routeApi(request: Request, env: Env, user: WebeckeUser | null, n
   if (id === 'codes') return handleCodes(request, env, now);
   // Account saves belong to every game: /api/saves (worker/saves.ts).
   if (id === 'saves') return handleSaves(request, env, user, now);
+  // Play counts belong to every game too: /api/plays (worker/plays.ts).
+  if (id === 'plays') return handlePlays(request, env, user, now);
+  // Every online game's seats: /api/seats, your open games across all of them (worker/seats.ts).
+  if (id === 'seats') return handleSeats(request, env, user, now);
   return isGameId(id) ? GAME_APIS[id](request, env, user, now) : Promise.resolve(fail('Not found', 404));
 }

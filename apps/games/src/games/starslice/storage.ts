@@ -6,7 +6,7 @@
  * account's comes back, so a phone picks up where another left off.
  */
 import { isLevelsDone, type StarsliceProgress } from '../../../shared/starslice/board';
-import { LEVEL_COUNT } from '../../../shared/starslice/levels';
+import { MAX_LEVEL } from '../../../shared/starslice/levels';
 import { claimGuestSlot, knownUser, slotKey } from '@webecke/sdk/offline';
 import { api } from '../../api';
 
@@ -24,7 +24,7 @@ function doneKey(): string {
   return slotKey(DONE, owner);
 }
 
-/** Levels finished on this phone by whoever is signed in here, 0 to LEVEL_COUNT. */
+/** Levels finished on this phone by whoever is signed in here. */
 export function loadDone(): number {
   try {
     const v = Number(globalThis.localStorage?.getItem(doneKey()));
@@ -36,7 +36,7 @@ export function loadDone(): number {
 
 /** Raises the levels finished on this phone (never lowers it); returns the new count. */
 export function saveDone(done: number): number {
-  const next = Math.max(loadDone(), Math.min(LEVEL_COUNT, Math.floor(done)));
+  const next = Math.max(loadDone(), Math.min(MAX_LEVEL, Math.floor(done)));
   try {
     globalThis.localStorage?.setItem(doneKey(), String(next));
   } catch {
@@ -45,8 +45,8 @@ export function saveDone(done: number): number {
   return next;
 }
 
-/** The next level to play: the one after the last finished, or the last level once they all are. */
-export const nextLevel = (done: number) => Math.min(done + 1, LEVEL_COUNT);
+/** The next level to play: the one after the last finished. There is no last level. */
+export const nextLevel = (done: number) => Math.min(MAX_LEVEL, Math.max(0, Math.floor(done)) + 1);
 
 /**
  * Shares this phone's progress with the account, and takes the account's if it's further.

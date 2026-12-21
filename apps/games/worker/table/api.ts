@@ -62,14 +62,13 @@ export async function handleTable(game: TableGameId, request: Request, env: Env,
     if (!user) return fail('Sign in to see your tables.', 401);
     const since = new Date(Date.now() - CODE_REUSE_MS).toISOString();
     const rows = await env.DB.prepare(
-      `select s.code, s.phase, s.your_move, s.updated_at, g.players
-       from table_seats s join table_games g on g.code = s.code and g.created_at = s.created_at
-       where s.user_id = ? and s.game = ? and s.phase in ('lobby', 'playing') and s.updated_at > ?
-       order by s.your_move desc, s.updated_at desc limit 20`,
+      `select ref as code, phase, your_move, players, updated_at from seats
+       where user_id = ? and game = ? and phase in ('waiting', 'playing') and updated_at > ?
+       order by your_move desc, updated_at desc limit 20`,
     )
       .bind(user.id, game, since)
-      .all<{ code: string; phase: Phase; your_move: number; updated_at: string; players: number }>();
-    return json(rows.results.map((r): YourTable => ({ code: r.code, phase: r.phase, players: r.players, yourMove: r.your_move === 1, updatedAt: r.updated_at })));
+      .all<{ code: string; phase: 'waiting' | 'playing'; your_move: number; updated_at: string; players: number }>();
+    return json(rows.results.map((r): YourTable => ({ code: r.code, phase: r.phase === 'waiting' ? 'lobby' : r.phase, players: r.players, yourMove: r.your_move === 1, updatedAt: r.updated_at })));
   }
 
   if (path === '/records' && method === 'GET') {

@@ -1,6 +1,6 @@
 // Beacon's rules, its gear and campaign, and what it keeps on the phone.
 import { describe, expect, it } from 'vitest';
-import { LEVELS, clearedCount, levelOpen, starReward, starsFor } from '../shared/beacon/campaign';
+import { LEVELS, clearedCount, levelAt, levelOpen, levelsListed, starReward, starsFor } from '../shared/beacon/campaign';
 import { AUGMENT_IDS, GEAR, GEAR_IDS, MINE_RING, SLOTS, THORN_R, WALL_R, charmRefund, cleanLoadout, equip, freshGear, freshLoadout, gearCost, isOpen, unequip, type AugmentId, type GearLevels, type Loadout } from '../shared/beacon/gear';
 import {
   HUSK_ARMOR,
@@ -619,6 +619,24 @@ describe('Beacon: the campaign', () => {
     expect(LEVELS.at(-1)!.boss).toBe('maw');
   });
 
+  it('keeps the first 20 campaign levels, then makes more, with no last level', () => {
+    for (let n = 1; n <= 20; n++) expect(levelAt(n)).toBe(LEVELS[n - 1]);
+    for (const n of [21, 150, 300, 1000]) {
+      const level = levelAt(n)!;
+      expect(level.n).toBe(n);
+      expect(level.waves).toBeGreaterThanOrEqual(3);
+      expect(level.waves).toBeLessThanOrEqual(10);
+      expect(level.tier).toBeGreaterThanOrEqual(36);
+      expect(level.tier).toBeLessThanOrEqual(48);
+      expect(Object.keys(level.mix).length).toBeGreaterThan(0);
+    }
+    expect(levelAt(1_000_000)).toBeNull();
+    const stars = Array.from({ length: 20 }, () => 1);
+    expect(levelOpen(21, stars)).toBe(true);
+    expect(clearedCount(stars)).toBe(20);
+    expect(levelsListed(21)).toBeGreaterThan(20);
+  });
+
   it('can be cleared with a fresh beacon at level 1, for stars', () => {
     for (const seed of [1, 2, 3]) {
       const run = autoplay(noLevels(), seed, 900, { level: 1 });
@@ -705,7 +723,8 @@ describe('Beacon: on the phone', () => {
     const again = recordLevel(first.save, 1, 1);
     expect(again.save.stars[0]).toBe(2);
     expect(again.reward).toBe(0);
-    expect(recordLevel(first.save, 99, 3).reward).toBe(0);
+    expect(recordLevel(first.save, 1_000_000, 3).reward).toBe(0);
+    expect(recordLevel({ ...first.save, stars: Array.from({ length: 20 }, () => 1) }, 21, 2).save.stars[20]).toBe(2);
   });
 
   it('banks sparks as a run goes, without counting any twice', () => {

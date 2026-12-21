@@ -4,7 +4,11 @@
  * routes in src/App.tsx.
  */
 import type { ComponentType } from 'react';
-import { GAME_IDS, type GameId } from '../../shared/games';
+import { Dices, Gamepad2, MessagesSquare, PartyPopper, Puzzle, Swords, type LucideIcon } from 'lucide-react';
+import { GAME_IDS, type GameId, type GameType } from '../../shared/games';
+import { today } from '../../shared/boards';
+import { loadProgress as waddleProgress } from './waddle/storage';
+import { loadDay as birdleDay } from './birdle/storage';
 import { BirdleIcon } from './birdle/Bird';
 import { ChessIcon } from './chess/ChessIcon';
 import { DashIcon } from './dash/Sprites';
@@ -35,6 +39,7 @@ import { StarsliceIcon } from './starslice/art';
 import { BuzzyBeeIcon } from './buzzybee/BuzzyBeeIcon';
 import { BeaconIcon } from './beacon/art';
 import { GatecrashIcon } from './gatecrash/art';
+import { NightShiftIcon } from './nightshift/art';
 import { LowstarIcon } from './lowstar/art';
 import { GemnookIcon } from './gemnook/art';
 import type { Players } from './players';
@@ -46,6 +51,8 @@ export interface Game {
   slug: string;
   name: string;
   tagline: string;
+  /** A few words for its tile on the front page, under the name. */
+  hook: string;
   Icon: ComponentType<{ className?: string }>;
   /**
    * How many can play at once, and whether computer players can join a real game (as
@@ -60,7 +67,29 @@ export interface Game {
    * theme's --brand). Leave it out and the game wears the app's carnival look.
    */
   theme?: { name: string; color: string };
+  /**
+   * A puzzle everyone gets each day, for the front page's "Today": where it is, what to
+   * call it, and whether this person has finished today's (read from the game's own
+   * storage; a game whose storage isn't already in the main bundle loads it here lazily).
+   */
+  daily?: Daily;
 }
+
+export interface Daily {
+  label: string;
+  href: string;
+  done: () => Promise<boolean>;
+}
+
+/** Each game type's icon on the front page (lucide.dev). */
+export const TYPE_ICONS: Record<GameType, LucideIcon> = {
+  puzzle: Puzzle,
+  arcade: Gamepad2,
+  'turn-based': Dices,
+  brawl: Swords,
+  party: PartyPopper,
+  talk: MessagesSquare,
+};
 
 /** The app's own look, for the games list and any game without a theme of its own. */
 export const CARNIVAL = { name: 'carnival', color: '#b3122e' };
@@ -75,7 +104,13 @@ export function themeFor(path: string): { name: string; color: string } {
 const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   waddle: {
     slug: 'waddles',
+    daily: {
+      label: 'Today’s puzzle',
+      href: '/waddles/today',
+      done: async () => waddleProgress().best[`daily:${today()}`] !== undefined,
+    },
     name: 'Waddles',
+    hook: 'Penguin logic puzzle',
     tagline: 'A logic puzzle: one penguin per row, column and color of ice.',
     Icon: WaddleIcon,
     players: { min: 1, max: 1 },
@@ -83,7 +118,13 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   },
   birdle: {
     slug: 'birdle',
+    daily: {
+      label: 'Today’s word',
+      href: '/birdle/today',
+      done: async () => birdleDay(today()).result !== 'playing',
+    },
     name: 'Birdle',
+    hook: 'Daily five-letter word',
     tagline: 'A word game: hatch the hidden five-letter word in six tries.',
     Icon: BirdleIcon,
     players: { min: 1, max: 1 },
@@ -91,7 +132,13 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   },
   maki: {
     slug: 'maki',
+    daily: {
+      label: 'Today’s rush',
+      href: '/maki/today',
+      done: () => import('./maki/storage').then((m) => m.loadProgress().best[`daily:${today()}`] !== undefined),
+    },
     name: 'Maki Loop',
+    hook: 'Sushi sorting puzzle',
     tagline: 'A sorting puzzle: send sushi round the belt until every bento box holds one kind.',
     Icon: MakiIcon,
     players: { min: 1, max: 1 },
@@ -100,6 +147,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   rounds: {
     slug: 'rounds',
     name: 'Rounds',
+    hook: 'ER calls, case by case',
     tagline: 'Swipe through medical emergencies one call at a time, then learn why each call was right or wrong.',
     Icon: RoundsIcon,
     players: { min: 1, max: 1 },
@@ -108,6 +156,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   dash: {
     slug: 'dash',
     name: 'Dungeon Dash',
+    hook: 'How deep can you go?',
     tagline: 'A quick dungeon crawl: fight your way down, floor after floor. How deep can you go?',
     Icon: DashIcon,
     players: { min: 1, max: 1 },
@@ -116,6 +165,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   parry: {
     slug: 'parry',
     name: 'Parry',
+    hook: 'Block every hit in time',
     tagline: 'Block every attack right on time. It only gets faster.',
     Icon: ParryIcon,
     players: { min: 1, max: 1 },
@@ -124,6 +174,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   slinger: {
     slug: 'slinger',
     name: 'Spell Slinger',
+    hook: 'Draw runes, blast waves',
     tagline: 'Draw runes to blast the creatures marching at you, wave after wave.',
     Icon: SlingerIcon,
     players: { min: 1, max: 1 },
@@ -132,6 +183,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   tiles: {
     slug: 'tiles',
     name: 'Tiles',
+    hook: 'Tap the dark keys',
     tagline: 'Tap the dark piano keys as they scroll down. They keep getting faster.',
     Icon: TilesIcon,
     players: { min: 1, max: 1 },
@@ -140,6 +192,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   weave: {
     slug: 'weave',
     name: 'Spellweave',
+    hook: 'Match gems, cast spells',
     tagline: 'Match gems to cast spells, level by level along a map. Bigger matches make charged gems.',
     Icon: WeaveIcon,
     players: { min: 1, max: 1 },
@@ -148,6 +201,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   chess: {
     slug: 'chess',
     name: 'Chess',
+    hook: 'Computer, friend or online',
     tagline: 'Play the computer, a friend on this phone, or anyone online, with a clock or without.',
     Icon: ChessIcon,
     players: { min: 1, max: 2, computer: true },
@@ -156,6 +210,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   mafia: {
     slug: 'mafia',
     name: 'Mafia',
+    hook: 'Find the killers first',
     tagline: 'The party game of lies: find the killers before they find you. 4 to 20 players, each on their phone.',
     Icon: MafiaIcon,
     players: { min: 4, max: 20 },
@@ -164,6 +219,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   undertow: {
     slug: 'undertow',
     name: 'Undertow',
+    hook: 'Find the fake divers',
     tagline: 'Divers fix a deep-sea station. Some of them aren’t divers. 4 to 12 players, each on their phone.',
     Icon: UndertowIcon,
     players: { min: 4, max: 12 },
@@ -172,6 +228,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   tack: {
     slug: 'tack',
     name: 'Tack',
+    hook: 'Tic-tac-toe, and ultimate',
     tagline: 'Tic-tac-toe and ultimate tic-tac-toe: play the computer, a friend, or anyone online.',
     Icon: TackIcon,
     players: { min: 1, max: 2, computer: true },
@@ -180,6 +237,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   runes: {
     slug: 'runes',
     name: 'Rune Duel',
+    hook: 'Bluff, block and blast',
     tagline: 'Wizards cast at once: bluff, block and blast. Duel one rival or brawl with four, online or on one phone.',
     Icon: RunesIcon,
     players: { min: 1, max: 4, computer: true },
@@ -188,6 +246,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   sumo: {
     slug: 'sumo',
     name: 'Goat Sumo',
+    hook: 'Shove them out the ring',
     tagline: 'Two goats, one ring, one phone between you. Wind up, charge, shove them out.',
     Icon: SumoIcon,
     players: { min: 1, max: 2, computer: true },
@@ -196,6 +255,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   orbit: {
     slug: 'orbit',
     name: 'Orbit Artillery',
+    hook: 'Bend shots round planets',
     tagline: 'Aim in secret, fire together, and bend your shots round the planets. 2 to 4 gunners.',
     Icon: OrbitIcon,
     players: { min: 1, max: 4, computer: true },
@@ -204,6 +264,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   tidepool: {
     slug: 'tidepool',
     name: 'Tidepool',
+    hook: 'Shove shells into the sea',
     tagline: 'Line up your shells and shove the other side’s into the sea. 2 players.',
     Icon: TidepoolIcon,
     players: { min: 1, max: 2, computer: true },
@@ -212,6 +273,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   skyfleet: {
     slug: 'skyfleet',
     name: 'Skyfleet',
+    hook: 'Airships in the fog',
     tagline: 'Airships hunting each other through fog and cloud. 2 captains, a turn whenever you like.',
     Icon: SkyfleetIcon,
     players: { min: 1, max: 2, computer: true },
@@ -220,6 +282,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   heist: {
     slug: 'heist',
     name: 'Heist Night',
+    hook: 'Crack the vault together',
     tagline: 'A crew of thieves, each seeing a different part of the plan. Crack the vault together.',
     Icon: HeistIcon,
     players: { min: 1, max: 4, computer: true },
@@ -228,6 +291,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   crowns: {
     slug: 'crowns',
     name: 'Four Crowns',
+    hook: 'Secret orders, all at once',
     tagline: 'Kingdoms write their orders in secret, then march all at once. Hold the most crowns.',
     Icon: CrownsIcon,
     players: { min: 1, max: 4, computer: true },
@@ -236,6 +300,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   royale: {
     slug: 'royale',
     name: 'Goat Royale',
+    hook: 'TV brawl, phones as pads',
     tagline: 'A live brawl on a floating island: the TV shows it, your phones are the controllers.',
     Icon: RoyaleIcon,
     players: { min: 1, max: 4, computer: true },
@@ -244,6 +309,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   questions: {
     slug: 'questions',
     name: '36 Questions',
+    hook: 'Questions that go deeper',
     tagline: 'Take turns asking questions that go a little deeper each round. Pick a pack, or make your own deck.',
     Icon: QuestionsIcon,
     players: { min: 2, max: 2 },
@@ -252,6 +318,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   twenty: {
     slug: 'twenty',
     name: '20 Questions',
+    hook: 'Guess what I’m thinking',
     tagline: 'Think of something; everyone else has twenty yes-or-no questions to guess it. Or try to stump the phone.',
     Icon: TwentyIcon,
     players: { min: 1, max: 8 },
@@ -260,6 +327,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   ember: {
     slug: 'ember',
     name: 'Emberwild',
+    hook: 'Grow a tribe into cities',
     tagline: 'Explore a wild map, grow villages into cities, learn new skills and beat the rival tribes.',
     Icon: EmberIcon,
     players: { min: 1, max: 1, computer: true },
@@ -268,6 +336,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   chalice: {
     slug: 'chalice',
     name: 'Chalice',
+    hook: 'Chess in more dimensions',
     tagline: 'Chess in 3, 4 or 5 dimensions: one set of rules, with boards inside boards.',
     Icon: ChaliceIcon,
     players: { min: 1, max: 2, computer: true },
@@ -276,6 +345,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   pulse: {
     slug: 'pulse',
     name: 'Pulse',
+    hook: 'Tap to the beat',
     tagline: 'A rhythm game: tap the ring of pads as the notes fly out to the beat. Three songs, four levels each.',
     Icon: PulseIcon,
     players: { min: 1, max: 1 },
@@ -284,7 +354,8 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   starslice: {
     slug: 'starslice',
     name: 'Star Slice',
-    tagline: 'Slice the stars as they fly up into the night sky, and leave the grumpy rocks alone. Twelve levels.',
+    hook: 'Slice stars, skip rocks',
+    tagline: 'Slice the stars as they fly up into the night sky, and leave the grumpy rocks alone. Levels keep coming.',
     Icon: StarsliceIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'nightsky', color: '#1a1458' },
@@ -292,6 +363,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   buzzybee: {
     slug: 'buzzybee',
     name: 'Buzzy Bee',
+    hook: 'Flap between the trees',
     tagline: 'Tap to flap a chubby little bee between flowery tree trunks. How far can she buzz?',
     Icon: BuzzyBeeIcon,
     players: { min: 1, max: 1 },
@@ -300,7 +372,8 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   beacon: {
     slug: 'beacon',
     name: 'Beacon',
-    tagline: 'A lighthouse in a storm shoots down the shades that come for it. Pick lenses, abilities and augments that fight beside it, play a 20-level campaign or go Endless, and spend your sparks between runs.',
+    hook: 'Lighthouse vs the storm',
+    tagline: 'A lighthouse in a storm shoots down the shades that come for it. Pick lenses, abilities and augments that fight beside it, play a campaign whose levels keep coming or go Endless, and spend your sparks between runs.',
     Icon: BeaconIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'beacon', color: '#0c1d2e' },
@@ -308,15 +381,26 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   gatecrash: {
     slug: 'gatecrash',
     name: 'Gatecrash',
+    hook: 'Grow an army, crash gates',
     tagline: 'March a band of archers down the road, pick the gates that make it bigger, and crash through the Gatekeeper. Levels keep coming, with upgrades between runs.',
     Icon: GatecrashIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'banner', color: '#2563c9' },
   },
+  nightshift: {
+    slug: 'nightshift',
+    name: 'Night Shift',
+    hook: 'Elevator heist, tower by tower',
+    tagline: 'A fox burglar works down a tower by elevator, grabbing blueprints and dodging watchbots. Every tower is new, and taller than the last.',
+    Icon: NightShiftIcon,
+    players: { min: 1, max: 1 },
+    theme: { name: 'nightshift', color: '#23306b' },
+  },
   lowstar: {
     slug: 'lowstar',
     name: 'Lowstar',
-    tagline: 'Summon a squad of star-blessed heroes and climb a 100-floor tower in turn-based fights. Even the 1-star heroes nobody wants can become legends.',
+    hook: 'Climb a tower of floors',
+    tagline: 'Summon a squad of star-blessed heroes and climb a tower whose floors keep coming, in turn-based fights. Even the 1-star heroes nobody wants can become legends.',
     Icon: LowstarIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'starwell', color: '#a3245f' },
@@ -324,6 +408,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   gemnook: {
     slug: 'gemnook',
     name: 'Gem Nook',
+    hook: 'Sort gems by color',
     tagline: 'Sort the gems into the matching colors.',
     Icon: GemnookIcon,
     players: { min: 1, max: 1 },
@@ -333,3 +418,6 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
 
 /** Every game, in the order shared/games.ts lists them. */
 export const GAMES: Game[] = GAME_IDS.map((id) => ({ id, ...PAGES[id] }));
+
+/** One game, by its id. */
+export const gameOf = (id: GameId): Game => ({ id, ...PAGES[id] });

@@ -12,10 +12,10 @@
  * phone (storage.ts). Crystals are only earned in the tower: there's nothing to buy.
  */
 import { Button, ButtonLink, Container, Dialog, cn } from '@webecke/ui';
-import { ArrowLeft, ChevronUp, Coins, Crown, Gem, HeartPulse, Lock, Moon, Plus, Sparkles, Swords, Users, X } from 'lucide-react';
+import { ArrowLeft, ChevronUp, Coins, Crown, Gem, HeartPulse, Moon, Plus, Sparkles, Swords, Users, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { ELEMENT_INFO, HEROES, HERO_BY_ID, REGIONS, ROLE_INFO, TRAIT_INFO, TRAIT_STARS, type HeroDef } from '../../../shared/lowstar/data';
-import { FLOOR_COUNT, bossOf, isBossFloor, makeRng } from '../../../shared/lowstar/tower';
+import { ELEMENT_INFO, HEROES, HERO_BY_ID, ROLE_INFO, TRAIT_INFO, TRAIT_STARS, type HeroDef } from '../../../shared/lowstar/data';
+import { bossOf, floorsListed, isBossFloor, makeRng, regionOf } from '../../../shared/lowstar/tower';
 import {
   PITY4,
   PITY5,
@@ -59,7 +59,7 @@ export function useSave(): [Save, (s: Save) => void] {
   return [save, (next: Save) => set(storeSave(next))];
 }
 
-export const nextFloor = (s: Save) => Math.min(FLOOR_COUNT, s.best + 1);
+export const nextFloor = (s: Save) => s.best + 1;
 
 /* ---------- Bits every page shares ---------- */
 
@@ -157,7 +157,8 @@ export function LowstarHome() {
   const ready = fighters(save);
   const next = nextFloor(save);
   const boss = bossOf(next);
-  const lastRegion = Math.min(REGIONS.length - 1, Math.floor((next - 1) / 10));
+  const listed = floorsListed(next);
+  const lastRegion = Math.floor((listed - 1) / 10);
 
   return (
     <Page>
@@ -167,7 +168,7 @@ export function LowstarHome() {
           <div className="flex flex-col gap-2">
             <h2 className="text-4xl leading-none font-bold sm:text-5xl">{NAME}</h2>
             <p className="max-w-xl opacity-90 sm:text-lg">
-              A tower of a hundred floors, and a star at the top. Summon heroes, raise even the humblest 1-star into a legend, and lead a squad of four up through turn-based fights.
+              A tower whose floors keep coming. Summon heroes, raise even the humblest 1-star into a legend, and lead a squad of four up through turn-based fights.
             </p>
           </div>
         </div>
@@ -180,7 +181,7 @@ export function LowstarHome() {
           <div className="bg-card shadow-card flex flex-col gap-3 rounded-2xl border p-4">
             <div className="flex items-baseline gap-2">
               <h3 className="text-lg font-bold">Floor {next}</h3>
-              <span className="text-muted-foreground text-sm">{REGIONS[Math.floor((next - 1) / 10)]}</span>
+              <span className="text-muted-foreground text-sm">{regionOf(next)}</span>
             </div>
             {boss && (
               <p className="flex items-center gap-1.5 text-sm font-semibold">
@@ -189,7 +190,7 @@ export function LowstarHome() {
             )}
             {ready.length ? (
               <Button size="lg" className="w-full sm:w-auto sm:self-start" onClick={() => navigate(`/lowstar/floor/${next}`)}>
-                <Swords /> {save.best >= FLOOR_COUNT ? `Fight floor ${next} again` : `Climb to floor ${next}`}
+                <Swords /> Climb to floor {next}
               </Button>
             ) : mustRest(save) ? (
               <div className="flex flex-col gap-2">
@@ -205,25 +206,27 @@ export function LowstarHome() {
 
           <section className="flex flex-col gap-4" aria-label="Floors">
             <h3 className="text-lg font-bold">The tower</h3>
-            {REGIONS.slice(0, lastRegion + 1).map((region, r) => (
-              <div key={region} className="flex flex-col gap-2">
+            {Array.from({ length: lastRegion + 1 }, (_, r) => {
+              const from = r * 10 + 1;
+              const to = Math.min(listed, from + 9);
+              return (
+              <div key={r} className="flex flex-col gap-2">
                 <h4 className="text-muted-foreground text-sm font-semibold">
-                  Floors {r * 10 + 1}–{r * 10 + 10} · {region}
+                  Floors {from}–{to} · {regionOf(from)}
                 </h4>
                 <ol className="grid grid-cols-5 gap-2 sm:grid-cols-10">
-                  {Array.from({ length: 10 }, (_, i) => r * 10 + i + 1).map((floor) => (
+                  {Array.from({ length: to - from + 1 }, (_, i) => from + i).map((floor) => (
                     <li key={floor}>
                       <FloorTile floor={floor} save={save} />
                     </li>
                   ))}
                 </ol>
               </div>
-            ))}
-            {lastRegion < REGIONS.length - 1 && (
-              <p className="text-muted-foreground flex items-center gap-1.5 text-sm">
-                <Lock className="size-4" aria-hidden /> {REGIONS.length - 1 - lastRegion} more {lastRegion === REGIONS.length - 2 ? 'part' : 'parts'} of the tower above.
-              </p>
-            )}
+              );
+            })}
+            <p className="text-muted-foreground text-sm">
+              Clear a floor to open the next. There’s no last floor: {listed + 1}, {listed + 2}, {listed + 3} and more keep coming.
+            </p>
           </section>
         </div>
 

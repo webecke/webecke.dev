@@ -16,7 +16,8 @@
  *         /undertow/practice/<diver|mimic|any>  a game against the computer
  *         /chess, /runes, /orbit, /tidepool, /skyfleet, /heist, /crowns  the table games (Chess, Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns): /<game>/<CODE>  a table online;
  *         /<game>/play/computer/<foes>/<level>  against the computer;  /<game>/play/friends/<n>  friends passing one phone
- *         /maki  Maki Loop's levels;  /maki/<n>  level n;  /maki/today  today's rush;  /maki/leaderboard  its leaderboard
+ *         /maki  Maki Loop's levels;  /maki/<n>  level n;  /maki/today  today's rush;
+ *               /maki/leaderboard  farthest level;  /maki/leaderboard/level/<n>, /maki/leaderboard/today  fastest clears
  *         /rounds  Rounds' cases;  /rounds/case/<id>  one case;  /rounds/shift  a shift of three;  /rounds/write  write a case
  *         /sumo  Goat Sumo;  /sumo/play/<friend|easy|medium|hard>  a match on this phone
  *         /royale  Goat Royale;  /royale/<CODE>/tv  party mode on a big screen;  /royale/<CODE>  a phone as a controller;
@@ -34,9 +35,10 @@
  *                 /pulse/timing  tap along to set your timing
  *         /starslice  Star Slice's levels;  /starslice/<n>  level n;  /starslice/leaderboard  its leaderboard
  *         /beacon  Beacon: Campaign or Endless, your loadout;  /beacon/play  an Endless run;
- *                  /beacon/campaign  its 20 levels;  /beacon/level/<n>  level n;
+ *                  /beacon/campaign  its campaign levels;  /beacon/level/<n>  level n;
  *                  /beacon/armory  gear and loadout;  /beacon/workshop  upgrades
  *         /gatecrash  Gatecrash's levels and upgrades;  /gatecrash/<n>  level n
+ *         /nightshift  Night Shift: your record and how to play;  /nightshift/play  a run, tower after tower
  *         /lowstar  Lowstar's tower and squad;  /lowstar/summon  summoning;
  *                  /lowstar/heroes  every hero you have;  /lowstar/heroes/<id>  one hero;
  *                  /lowstar/floor/<n>  a fight on floor n
@@ -59,17 +61,18 @@ import { BirdleLeaderboardPage } from './games/birdle/Leaderboard';
 import { WaddleHome } from './games/waddle/WaddleHome';
 import { WaddlePlay } from './games/waddle/WaddlePlay';
 import { LeaderboardPage } from './games/waddle/LeaderboardPage';
-import { today } from '../shared/boards';
+import { isDay, today } from '../shared/boards';
 import { dailyRound, levelRound } from './games/waddle/levels';
 import { loadProgress } from './games/waddle/storage';
 import type { ArcadeGame } from '../shared/arcade';
 import { levelAt } from '../shared/weave-levels';
-import { LEVEL_COUNT as GEMNOOK_LEVELS } from '../shared/gemnook-levels';
+import { isLevelNumber as gemnookLevel } from '../shared/gemnook-levels';
 import { ArcadeLeaderboardPage } from './games/arcade/Leaderboard';
 import { Hub } from './Hub';
 import { Link, navigate, usePath } from './router';
 import { showsTutorial } from './tutorial/steps';
 import { useFreshSignIn } from './session';
+import type { Period } from '../shared/plays';
 
 // Birdle's word lists and Chess's rules (chess.js) are big, so they load only when
 // someone opens them.
@@ -135,6 +138,8 @@ const BeaconCampaign = lazy(() => import('./games/beacon/BeaconPages').then((m) 
 const BeaconPlay = lazy(() => import('./games/beacon/BeaconPlay').then((m) => ({ default: m.BeaconPlay })));
 const GatecrashHome = lazy(() => import('./games/gatecrash/GatecrashPages').then((m) => ({ default: m.GatecrashHome })));
 const GatecrashPlay = lazy(() => import('./games/gatecrash/GatecrashPages').then((m) => ({ default: m.GatecrashPlay })));
+const NightShiftHome = lazy(() => import('./games/nightshift/NightShiftPages').then((m) => ({ default: m.NightShiftHome })));
+const NightShiftPlay = lazy(() => import('./games/nightshift/NightShiftPages').then((m) => ({ default: m.NightShiftPlay })));
 const LowstarHome = lazy(() => import('./games/lowstar/LowstarPages').then((m) => ({ default: m.LowstarHome })));
 const LowstarSummon = lazy(() => import('./games/lowstar/LowstarPages').then((m) => ({ default: m.LowstarSummon })));
 const LowstarHeroes = lazy(() => import('./games/lowstar/LowstarPages').then((m) => ({ default: m.LowstarHeroes })));
@@ -150,6 +155,7 @@ const WeaveMap = lazy(() => import('./games/weave/WeaveMap').then((m) => ({ defa
 const Tutorial = lazy(() => import('./tutorial/Tutorial').then((m) => ({ default: m.Tutorial })));
 const WeavePlay = lazy(() => import('./games/weave/WeavePlay').then((m) => ({ default: m.WeavePlay })));
 const GemnookHome = lazy(() => import('./games/gemnook/GemPages').then((m) => ({ default: m.GemnookHome })));
+const StatsPage = lazy(() => import('./StatsPage').then((m) => ({ default: m.StatsPage })));
 const GemnookPlay = lazy(() => import('./games/gemnook/GemPages').then((m) => ({ default: m.GemnookPlay })));
 
 export function App() {
@@ -166,7 +172,7 @@ export function App() {
       {!tv && (
         <Header
           appName="Webecke Games"
-          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || /^\/beacon(\/(armory|workshop|campaign))?$/.test(path) || path === '/gatecrash' || /^\/lowstar(\/(summon|heroes|floor\/\d+))?$/.test(path)}
+          wide={path === '/' || /^\/stats(\/|$)/.test(path) || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || /^\/beacon(\/(armory|workshop|campaign))?$/.test(path) || path === '/gatecrash' || path === '/nightshift' || /^\/lowstar(\/(summon|heroes|floor\/[1-9]\d*))?$/.test(path)}
         />
       )}
       {!tv && <OfflineNote />}
@@ -235,6 +241,14 @@ function Page({ path: asked }: { path: string }) {
     if (path !== asked) navigate(path, true);
   }, [path, asked]);
   if (path === '/') return <Hub />;
+  // Play stats, for admins (src/StatsPage.tsx).
+  const stats = path.match(/^\/stats(?:\/(day|week|month)(?:\/(\d{4}-\d{2}-\d{2}))?)?$/);
+  if (stats && (!stats[2] || isDay(stats[2])))
+    return (
+      <Loading>
+        <StatsPage period={(stats[1] as Period | undefined) ?? 'week'} day={stats[2] ?? null} />
+      </Loading>
+    );
   if (path === '/waddles') return <WaddleHome />;
   if (path === '/birdle') return <BirdleHome />;
   if (path === '/birdle/leaderbird') return <BirdleLeaderboardPage board="today" />;
@@ -381,10 +395,11 @@ function Page({ path: asked }: { path: string }) {
         <MakiHome />
       </Loading>
     );
-  if (path === '/maki/leaderboard')
+  const makiBoard = path.match(/^\/maki\/leaderboard(?:\/level\/([1-9]\d{0,4})|\/(today))?$/);
+  if (makiBoard)
     return (
       <Loading>
-        <MakiLeaderboard />
+        <MakiLeaderboard key={path} board={makiBoard[1] ? `level:${makiBoard[1]}` : makiBoard[2] ? `daily:${today()}` : 'levels'} />
       </Loading>
     );
   const maki = path.match(/^\/maki\/(today|[1-9]\d{0,4})$/);
@@ -504,7 +519,7 @@ function Page({ path: asked }: { path: string }) {
         <StarsliceLeaderboard />
       </Loading>
     );
-  const starslice = path.match(/^\/starslice\/(\d{1,3})$/);
+  const starslice = path.match(/^\/starslice\/([1-9]\d{0,5})$/);
   if (starslice)
     return (
       <Loading>
@@ -541,7 +556,7 @@ function Page({ path: asked }: { path: string }) {
         <BeaconCampaign />
       </Loading>
     );
-  const beaconLevel = path.match(/^\/beacon\/level\/(\d{1,2})$/);
+  const beaconLevel = path.match(/^\/beacon\/level\/([1-9]\d{0,5})$/);
   if (beaconLevel)
     return (
       <Loading>
@@ -559,6 +574,18 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <GatecrashPlay key={path} level={Number(gatecrash[1])} />
+      </Loading>
+    );
+  if (path === '/nightshift')
+    return (
+      <Loading>
+        <NightShiftHome />
+      </Loading>
+    );
+  if (path === '/nightshift/play')
+    return (
+      <Loading>
+        <NightShiftPlay />
       </Loading>
     );
   if (path === '/lowstar')
@@ -586,7 +613,7 @@ function Page({ path: asked }: { path: string }) {
         <LowstarHero key={path} id={lowstarHero[1]} />
       </Loading>
     );
-  const lowstarFloor = path.match(/^\/lowstar\/floor\/(\d{1,3})$/);
+  const lowstarFloor = path.match(/^\/lowstar\/floor\/([1-9]\d{0,5})$/);
   if (lowstarFloor)
     return (
       <Loading>
@@ -618,10 +645,10 @@ function Page({ path: asked }: { path: string }) {
         <GemnookHome />
       </Loading>
     );
-  const gemnook = path.match(/^\/gemnook\/([1-9][0-9]?)$/);
+  const gemnook = path.match(/^\/gemnook\/([1-9]\d{0,5})$/);
   if (gemnook) {
     const n = Number(gemnook[1]);
-    if (n > GEMNOOK_LEVELS) return <NotFound text="There’s no picture here." back="/gemnook" />;
+    if (!gemnookLevel(n)) return <NotFound text="There’s no picture here." back="/gemnook" />;
     return (
       <Loading>
         <GemnookPlay key={n} n={n} />
@@ -634,7 +661,7 @@ function Page({ path: asked }: { path: string }) {
         <WeaveMap />
       </Loading>
     );
-  const weave = path.match(/^\/weave\/([1-9][0-9]?)$/);
+  const weave = path.match(/^\/weave\/([1-9]\d{0,5})$/);
   const weaveLevel = weave ? levelAt(Number(weave[1])) : null;
   if (weaveLevel)
     return (

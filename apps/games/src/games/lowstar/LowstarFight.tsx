@@ -29,13 +29,14 @@ import {
   type Fighter,
   type Move,
 } from '../../../shared/lowstar/battle';
-import { FLOOR_COUNT, makeRng, regionOf } from '../../../shared/lowstar/tower';
+import { isFloorNumber, makeRng, regionOf } from '../../../shared/lowstar/tower';
 import { HERO_BY_ID } from '../../../shared/lowstar/data';
 import { fighters, finishFloor, isOpen, statsOf, traitAwake, trinketText, TRINKET_INFO, type FloorResult, type Save } from '../../../shared/lowstar/save';
 import { Link, navigate } from '../../router';
 import { ElementMark, MonsterArt, Portrait } from './art';
 import { NAME, nextFloor, useSave } from './LowstarPages';
 import { loadSave } from './storage';
+import { usePlayStart } from '../../plays';
 
 const PREFS = 'games:lowstar:prefs';
 interface Prefs {
@@ -80,6 +81,9 @@ interface Float {
 export function LowstarFight({ floor }: { floor: number }) {
   const [save, setSave] = useSave();
   const [battle, setBattle] = useState<Battle | null>(() => (isOpen(save, floor) ? newBattle(save, floor) : null));
+  // A go is one fight: this floor opening, and each Try again. No fight, no count.
+  const [fight, setFight] = useState(0);
+  usePlayStart('lowstar', battle ? fight : null);
   const [prefs, setPrefsState] = useState(loadPrefs);
   const [target, setTarget] = useState(0);
   const [floats, setFloats] = useState<Float[]>([]);
@@ -205,9 +209,10 @@ export function LowstarFight({ floor }: { floor: number }) {
     setEnd(null);
     setFloats([]);
     setBattle(newBattle(s, floor));
+    setFight((n) => n + 1);
   };
 
-  if (floor < 1 || floor > FLOOR_COUNT) return <Missing text={`There’s no floor ${floor}. The tower has ${FLOOR_COUNT}.`} />;
+  if (!isFloorNumber(floor)) return <Missing text={`There’s no floor ${floor}.`} />;
   if (!isOpen(save, floor) && !end) return <Missing text={`Floor ${floor} opens once you clear floor ${floor - 1}.`} floor={nextFloor(save)} />;
   if (!battle) return <Missing text="Nobody in your squad is ready to fight. Pick heroes who aren’t hurt, or mend one." />;
 
@@ -433,12 +438,12 @@ function HeroCard({ h, current, canUlt, hit, floats, onUlt }: { h: Fighter; curr
 function EndCard({ floor, end, save, onAgain }: { floor: number; end: End; save: Save; onAgain: () => void }) {
   const won = end.won;
   const next = floor + 1;
-  const canNext = won && floor < FLOOR_COUNT && fighters(save).length > 0;
+  const canNext = won && isFloorNumber(floor + 1) && fighters(save).length > 0;
   return (
     <div className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-[#140d1a]/85 p-4 text-center" role="dialog" aria-modal="false" aria-label={won ? 'Floor cleared' : 'Defeated'}>
       <div className="flex w-full max-w-xs flex-col items-center gap-2">
         {won && floor % 10 === 0 && <Crown className="size-8 text-[#ffd166]" aria-hidden />}
-        <p className="text-2xl font-bold">{won ? (floor === FLOOR_COUNT ? 'You reached the star!' : end.first ? `Floor ${floor} cleared!` : `Floor ${floor} cleared again`) : 'Your squad falls back'}</p>
+        <p className="text-2xl font-bold">{won ? (end.first ? `Floor ${floor} cleared!` : `Floor ${floor} cleared again`) : 'Your squad falls back'}</p>
         <p className="flex flex-wrap items-center justify-center gap-3 font-semibold">
           <span className="flex items-center gap-1">
             <Coins className="size-4 text-[#ffd166]" aria-hidden /> +{end.reward.gold}

@@ -20,8 +20,10 @@ export async function handleStarslice(request: Request, env: Env, user: WebeckeU
   if (pathname === '/api/starslice/progress' && request.method === 'POST') {
     const body = (await request.json().catch(() => null)) as { done?: unknown } | null;
     if (!body || !isLevelsDone(body.done)) return bad('How many levels have you finished?');
-    // One statement: only ever goes up, and a tie keeps when they first got there.
-    if (body.done > 0) {
+    // Only ever goes up, and a tie keeps when they first got there.
+    // Counts up to 100 stay in the old table. Counts past 100 go in the new table,
+    // so the old table and its rows are left as they are.
+    if (body.done > 0 && body.done <= 100) {
       await env.DB.prepare(
         `insert into starslice_progress (user_id, levels_done, reached_at) values (?, ?, ?)
          on conflict (user_id) do update set levels_done = excluded.levels_done, reached_at = excluded.reached_at
@@ -29,8 +31,24 @@ export async function handleStarslice(request: Request, env: Env, user: WebeckeU
       )
         .bind(user.id, body.done, now.toISOString())
         .run();
+    } else if (body.done > 100) {
+      await env.DB.prepare(
+        `insert into starslice_progress_far (user_id, levels_done, reached_at) values (?, ?, ?)
+         on conflict (user_id) do update set levels_done = excluded.levels_done, reached_at = excluded.reached_at
+         where excluded.levels_done > starslice_progress_far.levels_done`,
+      )
+        .bind(user.id, body.done, now.toISOString())
+        .run();
     }
-    const row = await env.DB.prepare('select levels_done as done from starslice_progress where user_id = ?').bind(user.id).first<{ done: number }>();
+    const row = await env.DB.prepare(
+      `select max(done) as done from (
+         select levels_done as done from starslice_progress where user_id = ?
+         union all
+         select levels_done as done from starslice_progress_far where user_id = ?
+       )`,
+    )
+      .bind(user.id, user.id)
+      .first<{ done: number | null }>();
     return json({ done: row?.done ?? 0 } satisfies StarsliceProgress);
   }
 
@@ -43,10 +61,16 @@ export async function handleStarslice(request: Request, env: Env, user: WebeckeU
 
 /** Most levels finished first, a tie to whoever got there first. */
 const LEVELS: Ranking = {
-  sql: `with ranked as (
+  sql: `with combined as (
+    select user_id, levels_done, reached_at from starslice_progress
+    where user_id not in (select user_id from starslice_progress_far)
+    union all
+    select user_id, levels_done, reached_at from starslice_progress_far
+  ),
+  ranked as (
     select user_id as userId, levels_done as done,
            row_number() over (order by levels_done desc, reached_at, user_id) as rank
-    from starslice_progress
+    from combined
   )`,
   args: [],
 };
