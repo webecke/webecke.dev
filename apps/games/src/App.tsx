@@ -60,7 +60,7 @@ import { BirdleLeaderboardPage } from './games/birdle/Leaderboard';
 import { WaddleHome } from './games/waddle/WaddleHome';
 import { WaddlePlay } from './games/waddle/WaddlePlay';
 import { LeaderboardPage } from './games/waddle/LeaderboardPage';
-import { today } from '../shared/boards';
+import { isDay, today } from '../shared/boards';
 import { dailyRound, levelRound } from './games/waddle/levels';
 import { loadProgress } from './games/waddle/storage';
 import type { ArcadeGame } from '../shared/arcade';
@@ -71,6 +71,7 @@ import { Hub } from './Hub';
 import { Link, navigate, usePath } from './router';
 import { showsTutorial } from './tutorial/steps';
 import { useFreshSignIn } from './session';
+import type { Period } from '../shared/plays';
 
 // Birdle's word lists and Chess's rules (chess.js) are big, so they load only when
 // someone opens them.
@@ -151,6 +152,7 @@ const WeaveMap = lazy(() => import('./games/weave/WeaveMap').then((m) => ({ defa
 const Tutorial = lazy(() => import('./tutorial/Tutorial').then((m) => ({ default: m.Tutorial })));
 const WeavePlay = lazy(() => import('./games/weave/WeavePlay').then((m) => ({ default: m.WeavePlay })));
 const GemnookHome = lazy(() => import('./games/gemnook/GemPages').then((m) => ({ default: m.GemnookHome })));
+const StatsPage = lazy(() => import('./StatsPage').then((m) => ({ default: m.StatsPage })));
 const GemnookPlay = lazy(() => import('./games/gemnook/GemPages').then((m) => ({ default: m.GemnookPlay })));
 
 export function App() {
@@ -167,7 +169,7 @@ export function App() {
       {!tv && (
         <Header
           appName="Webecke Games"
-          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || /^\/beacon(\/(armory|workshop|campaign))?$/.test(path) || path === '/gatecrash' || /^\/lowstar(\/(summon|heroes|floor\/\d+))?$/.test(path)}
+          wide={path === '/' || /^\/stats(\/|$)/.test(path) || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || /^\/beacon(\/(armory|workshop|campaign))?$/.test(path) || path === '/gatecrash' || /^\/lowstar(\/(summon|heroes|floor\/\d+))?$/.test(path)}
         />
       )}
       {!tv && <OfflineNote />}
@@ -236,6 +238,14 @@ function Page({ path: asked }: { path: string }) {
     if (path !== asked) navigate(path, true);
   }, [path, asked]);
   if (path === '/') return <Hub />;
+  // Play stats, for admins (src/StatsPage.tsx).
+  const stats = path.match(/^\/stats(?:\/(day|week|month)(?:\/(\d{4}-\d{2}-\d{2}))?)?$/);
+  if (stats && (!stats[2] || isDay(stats[2])))
+    return (
+      <Loading>
+        <StatsPage period={(stats[1] as Period | undefined) ?? 'week'} day={stats[2] ?? null} />
+      </Loading>
+    );
   if (path === '/waddles') return <WaddleHome />;
   if (path === '/birdle') return <BirdleHome />;
   if (path === '/birdle/leaderbird') return <BirdleLeaderboardPage board="today" />;

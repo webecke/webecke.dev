@@ -20,6 +20,7 @@ import { advance, draw, freshFx, react, type Fx } from './draw';
 import { GearIcon, Spark, Stars } from './parts';
 import { beaconSounds } from './sound';
 import { SPEEDS, affordable, bank, loadSave, recordLevel, writeSave, type Save } from './storage';
+import { trackPlay } from '../../plays';
 
 const NAME = 'Beacon';
 
@@ -201,6 +202,7 @@ function Playing({ level }: { level?: number }) {
   function begin() {
     sfx()?.wake();
     setPhase('playing');
+    trackPlay('beacon');
   }
 
   function again() {
@@ -216,6 +218,7 @@ function Playing({ level }: { level?: number }) {
     setEnding(null);
     sfx()?.wake();
     setPhase('playing');
+    trackPlay('beacon');
   }
 
   function giveUp() {

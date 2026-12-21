@@ -27,6 +27,7 @@ import { Hearts } from '../arcade/Arcade';
 import { StarsliceIcon } from './art';
 import { PlayField } from './PlayField';
 import { loadDone, nextLevel, saveDone, shareDone } from './storage';
+import { usePlayStart } from '../../plays';
 
 const NAME = 'Star Slice';
 const SIGN_IN = 'Sign in to see the leaderboard, and to get on it yourself. Levels you finish signed out count once you sign in.';
@@ -144,6 +145,8 @@ export function StarslicePlay({ level }: { level: number }) {
   const { user } = useUser();
   const [done, setDone] = useState(loadDone);
   const [seed, setSeed] = useState(rollSeed);
+  // A go starts when an open level opens, and with each Play again or Try again (a new sky).
+  usePlayStart('starslice', cfg && level <= done + 1 ? seed : null);
   const [paused, setPaused] = useState(false);
   const [hud, setHud] = useState({ hearts: HEARTS, sliced: 0 });
   const [end, setEnd] = useState<End | null>(null);

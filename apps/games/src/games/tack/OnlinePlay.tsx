@@ -18,6 +18,7 @@ import { BOARD_NAMES, TackBoard } from './Board';
 import { ChalkMark } from './chalk';
 import { ChalkHeading, GameLayout, HowToPlay, PlayersBar, ResultPanel, Status, TackPage, VARIANT_NAMES, type Side } from './parts';
 import { useGameSocket } from './useGameSocket';
+import { trackPlay } from '../../plays';
 
 export function OnlinePlay({ id }: { id: string }) {
   const { user, loading, login } = useUser();
@@ -32,6 +33,13 @@ export function OnlinePlay({ id }: { id: string }) {
     return replay(view.variant, moves) ?? replay(view.variant, view.moves);
   }, [view, pending]);
   const [forfeiting, setForfeiting] = useState(false);
+  // A go for each player when the second one sits down, and for each rematch (the round
+  // goes up). Watchers don't count; the key skips reconnects and reloads.
+  const counts = !!view && view.you !== null && (view.status === 'active' || view.status === 'finished');
+  const round = view?.round;
+  useEffect(() => {
+    if (counts) trackPlay('tack', `online:${id}:${round}`);
+  }, [counts, id, round]);
 
   if (sock.gone)
     return (

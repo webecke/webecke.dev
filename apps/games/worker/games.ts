@@ -17,6 +17,7 @@ import { handleStarslice } from './starslice';
 import { handleTable } from './table/api';
 import { handleTack } from './tack/api';
 import { handleUndertow } from './undertow/api';
+import { handlePlays } from './plays';
 import { handleSaves } from './saves';
 import { handleCodes } from './venue/codes';
 import { handleWaddle } from './waddle';
@@ -81,5 +82,7 @@ export function routeApi(request: Request, env: Env, user: WebeckeUser | null, n
   if (id === 'codes') return handleCodes(request, env, now);
   // Account saves belong to every game: /api/saves (worker/saves.ts).
   if (id === 'saves') return handleSaves(request, env, user, now);
+  // Play counts belong to every game too: /api/plays (worker/plays.ts).
+  if (id === 'plays') return handlePlays(request, env, user, now);
   return isGameId(id) ? GAME_APIS[id](request, env, user, now) : Promise.resolve(fail('Not found', 404));
 }

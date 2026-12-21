@@ -14,6 +14,7 @@ import { UndertowPage } from './parts';
 import { Screen } from './Screen';
 import type { Snap } from './Stage';
 import { forgetLastGame, saveLastGame } from './storage';
+import { trackPlay } from '../../plays';
 
 export function UndertowGame({ code }: { code: string }) {
   const { user, loading } = useUser();
@@ -31,6 +32,13 @@ export function UndertowGame({ code }: { code: string }) {
     if (playing && game?.phase !== 'cancelled') saveLastGame(code);
     if (game?.phase === 'cancelled') forgetLastGame(code);
   }, [playing, game?.phase, code]);
+  // A go for each player once the game starts; the round goes up with each start at the
+  // same code. Watchers don't count; the key skips reconnects and reloads.
+  const counts = playing && (game?.phase === 'reveal' || game?.phase === 'play' || game?.phase === 'meeting');
+  const round = game?.round;
+  useEffect(() => {
+    if (counts) trackPlay('undertow', `${code}:${round}`);
+  }, [counts, code, round]);
   // A meeting moves everyone: forget where they were.
   useEffect(() => {
     snaps.current = [];

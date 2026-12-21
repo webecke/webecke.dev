@@ -167,7 +167,7 @@ There are no lives. Close every box to clear it.
   replays the taps, so it checks the round was cleared and times it itself (its ticks,
   whatever speed it was played at). A day's rush takes clears while the day is open. The
   API is `worker/maki.ts`; rows are in `maki_progress` (migration 0022) and `maki_times`
-  (0024, each person's best per round).
+  (0025, each person's best per round).
 - A cleared round's drawer shows its time board (see "A round ends the same way" above).
 - The eight sushi (`Sushi.tsx`) each have their own shape and their own plate color, so
   none depends on color alone.
@@ -785,10 +785,14 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/components/OfflineNote.tsx` | The "no signal" line under the header, and `useOnline()` |
 | `shared/saves.ts`, `shared/save-specs.ts` | Account saves: every save's id and phone key, the shapes the page and Worker send, the merge helpers, and every save's rules (`SAVE_SPECS`) |
 | `worker/saves.ts` | `GET /api/saves` and `PUT /api/saves/<id>`: each person's saves, merged, never backwards |
+| `worker/plays.ts` | `POST /api/plays` (one play, anyone) and `GET /api/plays/stats` (admins only); `readStats` counts any range of days, for a "popular games" list too |
+| `shared/plays.ts` | The counts' shape, the daily cap, and days, weeks (Sunday to Saturday) and months in Utah time |
 | `src/components/CodeJoin.tsx` | Joining by code, for every join box: four letter cells over one field (`CodeCells`, which joins by itself on the fourth letter), asks which game has the code, says where it's taking you and goes there (`CodeJoin`; `JoinTicket` on the front page; `useCodeJoin` for a box drawn its own way, like Goat Royale's) |
 | `src/components/Leaderboard.tsx` | What every game's leaderboards are made of: the page header and tabs, the sign-in prompt, the short board beside a game (`LeaderboardSection`), the board in the drawer when a round ends (`DrawerLeaderboard`) and the list (`BoardList`: the top, then you below a dashed line; `dense` for the drawer). Each game says what a row shows and how to load its board |
 | `src/games/arcade/` | What the arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee) share: the page frame, hearts, boon pick, end of a run (the drawer, then the card over the game) and keys (`Arcade.tsx`), their leaderboards (`Leaderboard.tsx`: all time, shown beside the game and at `/<game>/leaderboard`, and today at `/<game>/leaderboard/today`), and what they keep on the phone (`storage.ts`: each person's best, an account save, and which boons and enemies they've seen) |
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
+| `src/plays.ts` | Counts plays: `trackPlay(game, once?)`, which every game calls when a go starts, and `usePlayStart(game, go)` for a go that starts when a screen opens (see "Counting plays") |
+| `src/StatsPage.tsx` | Play stats (`/stats`, `/stats/<day\|week\|month>/<day>`), for admins only: users, registered users, plays and registered plays for each game and all together, by day, week or month |
 | `worker/index.ts` | The Worker: `/api/<game>/*` to that game's API (`worker/games.ts`), the page for the rest, with security headers. It also exports the two Durable Object classes: Tack's (`TackGame`) and `GameVenue` |
 | `worker/games.ts` | Every game's API by id (`GAME_APIS`; it has to have every game), and `routeApi`, which sends each request to its game (or `/api/codes/` to `worker/venue/codes.ts`) or answers 404 |
 | `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, forfeits included, and records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `game.ts` (one game's rules: join, move, resign, rematch, cancel) |
@@ -1264,9 +1268,36 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 - Changing how Waddles makes puzzles (`shared/waddle.ts`) or which size a level gets
   (`src/games/waddle/levels.ts`) changes every board people have already played. Don't,
   unless the owner asks.
+- **Play counts** are in `plays` (`migrations/0024`): a row for each go at a game (see
+  "Counting plays"). `player` is `u:<user id>` signed in, or `d:<id>` signed out, where
+  the id is a random one the phone made (`games:plays:v1:device`), so the stats can count
+  different people without names. One person adds at most 300 plays of a game a day.
+  The stats page (`/stats`) and `GET /api/plays/stats` are for admins only and give
+  counts, never ids. Rows older than 400 days are deleted when the stats load.
 - A public form that takes writes from people who aren't signed in needs the spam
   check: list its paths in `humanCheck` in `app.json` and use `useHumanCheck()`
   (see `packages/sdk/README.md`).
+
+## Counting plays
+
+The stats page (`/stats`, admins only) counts each game's plays and players. **A play is
+one go**: a level or a day's puzzle, an arcade run, a match, a party game, a talk
+session. Every game reports its own, the same way, from `src/plays.ts`:
+
+- `trackPlay('<id>')` where a go starts: a Start or Play again button, the first move or
+  tap of a run, the first guess. Starting a new saved game counts; opening a saved game
+  again (Continue, a reload) doesn't, so count where a game is made, not where it's
+  loaded.
+- `usePlayStart('<id>', go)` when the go starts as a screen opens (a fight, a match, a
+  practice game nobody saves): it counts once, and again each time `go` changes, so pass
+  a number that goes up with each Play again. `null` counts nothing.
+- An online game counts on each seated player's phone (never a watcher's or a TV's) when
+  it starts, with a key naming that go: `trackPlay('<id>', `${code}:${round}`)`. The phone
+  remembers keys it has counted, so a reconnect or reload doesn't count again.
+- The table games count in the shared table code (`src/table/`), so a new table game is
+  counted with no extra work.
+
+`tests/plays.test.ts` fails if a game in `shared/games.ts` has no call with its id.
 
 ## Adding a game
 
@@ -1284,7 +1315,8 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 6. With a leaderboard, end a round with the drawer and its board (see "A round ends the
    same way" at the top).
 7. Give it a tutorial card: 3 or 4 steps in `TUTORIALS` (`src/tutorial/steps.ts`), each with a picture in `art.tsx` drawn in the game's own look.
-8. Check it at 375px and at about 1280px wide, light and dark, before calling it done.
+8. Count its plays: call `trackPlay('<id>')` where each go starts (see "Counting plays").
+9. Check it at 375px and at about 1280px wide, light and dark, before calling it done.
 
 ## Don't
 

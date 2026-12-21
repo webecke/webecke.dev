@@ -27,6 +27,7 @@ import { Panel, TablePage } from '../../table/parts';
 import { useWakeLock } from '../../tv';
 import { QuestionsIcon } from './art';
 import { loadGame, loadNames, loadSetup, newSeed, saveGame, saveNames, saveSetup } from './storage';
+import { trackPlay } from '../../plays';
 
 const NAME = '36 Questions';
 
@@ -34,6 +35,7 @@ const NAME = '36 Questions';
 function start(deck: Deck, names: [string, string], facing = false) {
   saveNames(names);
   saveGame(newGame(deck, names, facing));
+  trackPlay('questions');
   navigate('/questions/play');
 }
 

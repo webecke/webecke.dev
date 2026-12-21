@@ -211,10 +211,10 @@ describe('0019: Supers Penguin is taken out', () => {
   });
 });
 
-describe('0024: Maki Loop times', () => {
+describe('0025: Maki Loop times', () => {
   it('keeps one time per person and round, in ticks from 1 to an hour', () => {
     const db = new DatabaseSync(':memory:');
-    db.exec(sql('0024_maki_times.sql'));
+    db.exec(sql('0025_maki_times.sql'));
     const add = (user: string, round: string, ticks: number) => db.prepare('insert into maki_times (user_id, round, ticks, cleared_at) values (?, ?, ?, ?)').run(user, round, ticks, '2026-12-20T10:00:00Z');
     add('dev:ann@example.com', 'level:1', 300);
     add('dev:ann@example.com', 'daily:2026-12-20', 24_000);

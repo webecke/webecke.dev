@@ -25,6 +25,7 @@ import { COMPUTERS, ComputerFace } from './computers';
 import { GameList, OnlineRow } from './lists';
 import { ChalkHeading, ChoiceTile, Steps, TackPage, TallyLine, VARIANT_BLURBS, VARIANT_NAMES, VariantPicture } from './parts';
 import { forfeitLocal, freshLocal, loadLocal, loadPrefs, saveLocal, savePrefs, youHaveMoved } from './storage';
+import { trackPlay } from '../../plays';
 
 /** A started game on this phone that isn't over. */
 function unfinished(variant: Variant, opponent: Level | 'friend') {
@@ -72,7 +73,10 @@ function PickOpponent({ variant }: { variant: Variant }) {
 
   function friend() {
     // Carry on a game that isn't over; otherwise a fresh one, keeping the score.
-    if (!unfinished(variant, 'friend')) saveLocal(variant, 'friend', { ...freshLocal(null, loadLocal(variant, 'friend')?.score), playedAt: Date.now() });
+    if (!unfinished(variant, 'friend')) {
+      saveLocal(variant, 'friend', { ...freshLocal(null, loadLocal(variant, 'friend')?.score), playedAt: Date.now() });
+      trackPlay('tack');
+    }
     navigate(`/tack/play/${variant}/friend`);
   }
 
@@ -169,6 +173,7 @@ function PickComputer({ variant }: { variant: Variant }) {
     if (going) score = forfeitLocal(variant, level, going).score;
     const computer: Mark = first === 'you' ? 'O' : 'X';
     saveLocal(variant, level, { ...freshLocal(computer, score), playedAt: Date.now() });
+    trackPlay('tack');
     void sendResults().catch(() => {});
     navigate(`/tack/play/${variant}/${level}`);
   }
