@@ -221,8 +221,21 @@ describe('the levels', () => {
     expect(chapterOf(10)).toBe(0);
     expect(chapterOf(11)).toBe(1);
     expect(levelAt(0)).toBeNull();
-    expect(levelAt(51)).toBeNull();
+    expect(levelAt(51)).not.toBeNull();
     expect(levelAt(2.5)).toBeNull();
+  });
+
+  it('keeps the first 50, then makes more from the number, with no last level', () => {
+    for (let n = 1; n <= 50; n++) expect(levelAt(n)).toBe(LEVELS[n - 1]);
+    for (const n of [51, 150, 300, 1000]) {
+      const level = levelAt(n)!;
+      expect(level.n).toBe(n);
+      expect(() => checkLayout(level)).not.toThrow();
+      expect(level.moves).toBeGreaterThanOrEqual(10);
+      expect(level.goals.length).toBeGreaterThan(0);
+      expect(startLevel(level, 1).grid.length).toBeGreaterThan(0);
+    }
+    expect(levelAt(1_000_000)).toBeNull();
   });
 
   it('gives every level a sound layout, goals, rising stars and enough moves', () => {
@@ -281,6 +294,10 @@ describe('progress', () => {
     expect(isOpen(p, 2)).toBe(true);
     expect(isOpen(p, 3)).toBe(false);
     expect(nextLevel(p)).toBe(2);
+    const past = { stars: Array.from({ length: 50 }, () => 1), best: [] };
+    expect(nextLevel(past)).toBe(51);
+    expect(isOpen(past, 51)).toBe(true);
+    expect(isOpen(past, 52)).toBe(false);
   });
 
   it('keeps the most stars and the best score', () => {

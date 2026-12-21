@@ -1,7 +1,8 @@
 /**
- * Spellweave's map (/weave): a winding path up through five chapters, one stop a level,
+ * Spellweave's map (/weave): a winding path up through chapters, one stop a level,
  * from the bottom. Won levels show their stars; the next one waits with a candle over it;
  * the rest are locked until you get there. Tap a level to see its goals, and Play.
+ * The map shows the levels so far, plus locked ones ahead; more keep coming.
  *
  * On a phone the chosen level's card sits at the bottom of the screen; on a wider screen
  * it sits beside the map, with how to play.
@@ -9,7 +10,7 @@
 import { Button, Container, cn } from '@webecke/ui';
 import { ArrowLeft, Lock, Play, Star } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { CHAPTERS, LEVELS, LEVEL_COUNT, PER_CHAPTER, chapterOf, levelAt } from '../../../shared/weave-levels';
+import { PER_CHAPTER, chapterAt, chapterOf, levelAt, levelsListed } from '../../../shared/weave-levels';
 import { levelGoals } from '../../../shared/weave';
 import { Link, navigate } from '../../router';
 import { GoalChip, Stars, WeaveHowTo, levelSentence } from './parts';
@@ -22,13 +23,17 @@ const STEP = 78;
 const HEAD = 100;
 const FIRST = 70;
 const BAND = PER_CHAPTER * STEP + HEAD;
-const H = CHAPTERS.length * BAND + 30;
+
+/** How tall the map is for `listed` levels. */
+function mapHeight(listed: number): number {
+  return Math.ceil(listed / PER_CHAPTER) * BAND + 30;
+}
 
 /** Where level n sits, from the top left. */
-function spot(n: number): { x: number; y: number } {
+function spot(n: number, h: number): { x: number; y: number } {
   const k = n - 1;
   const fromBottom = FIRST + k * STEP + chapterOf(n) * HEAD;
-  return { x: W / 2 + 108 * Math.sin(k * 0.82), y: H - fromBottom };
+  return { x: W / 2 + 108 * Math.sin(k * 0.82), y: h - fromBottom };
 }
 
 /** A smooth path through the points (Catmull-Rom, as cubic Béziers). */
@@ -50,11 +55,15 @@ function smooth(points: { x: number; y: number }[]): string {
 export function WeaveMap() {
   const [progress] = useState<Progress>(loadProgress);
   const current = nextLevel(progress);
+  const listed = levelsListed(current);
+  const chapters = Math.ceil(listed / PER_CHAPTER);
+  const H = mapHeight(listed);
   const [just] = useState(takeJustOpened);
   const [picked, setPicked] = useState(current);
   const nodes = useRef(new Map<number, HTMLButtonElement>());
-  const spots = useMemo(() => LEVELS.map((l) => spot(l.n)), []);
-  const reached = Math.max(1, ...LEVELS.filter((l) => isOpen(progress, l.n)).map((l) => l.n));
+  const shown = useMemo(() => Array.from({ length: listed }, (_, i) => levelAt(i + 1)!), [listed]);
+  const spots = useMemo(() => shown.map((l) => spot(l.n, H)), [shown, H]);
+  const reached = Math.max(1, ...shown.filter((l) => isOpen(progress, l.n)).map((l) => l.n));
 
   // Open with the level to play in the middle of the screen.
   useLayoutEffect(() => {
@@ -72,31 +81,34 @@ export function WeaveMap() {
           <ArrowLeft className="size-5" />
         </Link>
         <h2 className="min-w-0 flex-1 truncate text-xl font-bold">Spellweave</h2>
-        <span className="flex shrink-0 items-center gap-1 text-sm font-semibold" aria-label={`${stars} of ${LEVEL_COUNT * 3} stars`}>
+        <span className="flex shrink-0 items-center gap-1 text-sm font-semibold" aria-label={`${stars} stars`}>
           <Star className="size-4 fill-[#f2c14e] text-[#b07800]" aria-hidden />
-          <span className="tabular-nums">
-            {stars} <span className="text-muted-foreground font-normal">/ {LEVEL_COUNT * 3}</span>
-          </span>
+          <span className="tabular-nums">{stars}</span>
         </span>
       </div>
       <div className="flex flex-col gap-6 md:grid md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] md:items-start">
         <nav aria-label="Levels" className="relative w-full overflow-hidden rounded-3xl shadow-[0_14px_40px_-18px_rgb(0_0_0/0.7)]" style={{ aspectRatio: `${W} / ${H}` }}>
-          {CHAPTERS.map((ch, c) => (
+          {Array.from({ length: chapters }, (_, c) => {
+            const ch = chapterAt(c * PER_CHAPTER + 1);
+            return (
             <div
-              key={ch.name}
+              key={c}
               className="absolute inset-x-0"
-              style={{ top: `${((H - (c + 1) * BAND - (c === CHAPTERS.length - 1 ? 30 : 0)) / H) * 100}%`, height: `${((BAND + (c === CHAPTERS.length - 1 ? 30 : 0)) / H) * 100}%`, background: `radial-gradient(80% 30% at 30% 60%, ${ch.glow}22, transparent 70%), linear-gradient(${ch.ground}, color-mix(in oklab, ${ch.ground} 70%, black))` }}
+              style={{ top: `${((H - (c + 1) * BAND - (c === chapters - 1 ? 30 : 0)) / H) * 100}%`, height: `${((BAND + (c === chapters - 1 ? 30 : 0)) / H) * 100}%`, background: `radial-gradient(80% 30% at 30% 60%, ${ch.glow}22, transparent 70%), linear-gradient(${ch.ground}, color-mix(in oklab, ${ch.ground} 70%, black))` }}
               aria-hidden
             />
-          ))}
+            );
+          })}
           <svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 size-full" aria-hidden>
             <path d={smooth(spots)} fill="none" stroke="rgb(0 0 0 / 0.35)" strokeWidth="22" strokeLinecap="round" />
             <path d={smooth(spots)} fill="none" stroke="rgb(255 255 255 / 0.14)" strokeWidth="12" strokeLinecap="round" strokeDasharray="2 14" />
             <path d={smooth(spots.slice(0, reached))} fill="none" stroke="#f2c14e" strokeWidth="6" strokeLinecap="round" strokeDasharray="3 11" opacity="0.9" />
           </svg>
-          {CHAPTERS.map((ch, c) => (
+          {Array.from({ length: chapters }, (_, c) => {
+            const ch = chapterAt(c * PER_CHAPTER + 1);
+            return (
             <div
-              key={ch.name}
+              key={c}
               className="absolute inset-x-0 flex -translate-y-1/2 justify-center"
               style={{ top: `${((H - (c * BAND + FIRST + (PER_CHAPTER - 1) * STEP + HEAD / 2 + 4)) / H) * 100}%` }}
             >
@@ -104,12 +116,13 @@ export function WeaveMap() {
                 {c + 1}. {ch.name}
               </span>
             </div>
-          ))}
-          {LEVELS.map((level) => {
+            );
+          })}
+          {shown.map((level) => {
             const n = level.n;
             const open = isOpen(progress, n);
             const won = starsOn(progress, n);
-            const glow = CHAPTERS[chapterOf(n)]!.glow;
+            const glow = chapterAt(n).glow;
             const { x, y } = spots[n - 1]!;
             return (
               <div key={n} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${(x / W) * 100}%`, top: `${(y / H) * 100}%` }}>
@@ -149,6 +162,7 @@ export function WeaveMap() {
             );
           })}
         </nav>
+        <p className="text-muted-foreground text-sm">Win a level to open the next. There’s no last level: {listed + 1}, {listed + 2}, {listed + 3} and more keep coming.</p>
         <div className="hidden flex-col gap-6 md:sticky md:top-6 md:flex">
           <LevelCard n={picked} progress={progress} />
           <section className="flex flex-col gap-2" aria-label="How to play">
@@ -176,7 +190,7 @@ function LevelCard({ n, progress, compact }: { n: number; progress: Progress; co
     <section className={cn('flex flex-col', compact ? 'gap-2' : 'bg-card gap-3 rounded-2xl border p-4 shadow-sm')} aria-label={`Level ${n}`}>
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
-          <p className="text-muted-foreground truncate text-xs font-semibold tracking-wide uppercase">{CHAPTERS[chapterOf(n)]!.name}</p>
+          <p className="text-muted-foreground truncate text-xs font-semibold tracking-wide uppercase">{chapterAt(n).name}</p>
           <h3 className="flex items-center gap-2 text-lg leading-tight font-bold">
             Level {n}
             {won > 0 && <Stars earned={won} />}

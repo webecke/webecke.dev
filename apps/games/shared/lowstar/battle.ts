@@ -196,7 +196,7 @@ function foeFighter(b: Battle, spec: FoeSpec): Fighter {
   const s = foeScale(b.floor);
   const def = spec.kind === 'boss' ? BOSSES.find((x) => x.id === spec.id)! : MONSTER_BY_ID[spec.id];
   const boss = spec.kind === 'boss';
-  const guardUp = boss ? 0 : Math.floor(b.floor / 25) * 10;
+  const guardUp = boss ? 0 : Math.floor(Math.min(b.floor, 100) / 25) * 10;
   const hp = Math.round(PLAIN.hp * s * def.hp);
   return {
     side: 'foe',
@@ -212,7 +212,7 @@ function foeFighter(b: Battle, spec: FoeSpec): Fighter {
     hp,
     atk: Math.round(PLAIN.atk * s * def.atk),
     def: Math.round(PLAIN.def * s * def.def),
-    spd: Math.round((PLAIN.spd + b.floor * 0.25) * def.spd),
+    spd: Math.round((PLAIN.spd + Math.min(b.floor, 100) * 0.25 + Math.max(0, b.floor - 100) * 0.04) * def.spd),
     crit: 0.05,
     energy: 0,
     ultCost: 0,

@@ -256,8 +256,9 @@ the whole board beside it; from `sm` up the whole board is big enough to play on
 (`Board.tsx`). From `lg` up a game puts the board on the left and the rest beside it.
 
 **Spellweave** (`/weave`; its id is `weave`) is a match-3 game played level by level along
-a map. Its rules are in `shared/weave.ts`, its 50 levels in `shared/weave-levels.ts` (five
-chapters of ten), and its pages in `src/games/weave/`: the map at `/weave` (`WeaveMap.tsx`)
+a map. Its rules are in `shared/weave.ts`, its levels in `shared/weave-levels.ts` (the
+first 50 in five chapters of ten, then more made from the level number, with no last
+level), and its pages in `src/games/weave/`: the map at `/weave` (`WeaveMap.tsx`)
 and a level at `/weave/<n>` (`WeavePlay.tsx`). Swap two gems side by side (swipe, tap one
 then the other, or arrows and Enter) to line up three or more of a kind. Each level has a
 number of moves and goals: a score, gems of a kind, every **hex stone** broken (a stone
@@ -284,7 +285,10 @@ tinted the color that belongs there. Tap a gem on the wrong color and its touchi
 misplaced neighbors of that color go into a holding tray at the bottom, as many as fit.
 Tap an empty socket to pull a matching gem from the tray. Gems already on their color
 stay put. A picture is done when every socket holds its color. Undo and Restart are on
-the level page. Progress (levels finished) is an account save (`gemnook`): kept for each
+the level page. The first 10 pictures stay as they shipped; later ones are made from
+the level number, and there is no last level. The home list shows pictures up through
+the next one you can play, plus locked ones ahead. Progress (levels finished) is an
+account save (`gemnook`): kept for each
 person on the phone, and in their account once they're signed in. There is no
 leaderboard.
 
@@ -617,10 +621,13 @@ the charts get harder level by level, and the judging.
 **Star Slice** (`/starslice`; its id is `starslice`) is a slicing game in a night sky.
 Stars are tossed up from the bottom; drag across them (or tap one) to slice them, with a
 finger or a mouse. A comet counts 2 and a smiling moon 3. You get 3 hearts: slicing a
-grumpy rock costs one, and so does a star that falls off the bottom. There are 12 levels
-(`shared/starslice/levels.ts`), each needing more stars, with more in the air at once,
-thrown faster, and more rocks; finishing one opens the next (`/starslice/<n>`; a level
-not open yet says so). Escape or P pauses, and so does leaving the page. The rules
+grumpy rock costs one, and so does a star that falls off the bottom. Levels keep coming
+(`shared/starslice/levels.ts`): the first 12 stay as they shipped, then later ones are
+made from the level number, each needing more stars, with more in the air at once,
+thrown faster, and more rocks, with those numbers capped so a high level stays playable.
+There is no last level. Finishing one opens the next (`/starslice/<n>`; a level
+not open yet says so). The home list shows levels up through the next one you can play,
+plus locked ones ahead. Escape or P pauses, and so does leaving the page. The rules
 (`shared/starslice/game.ts`) are plain TypeScript in field units (100 × 160) run on a
 seeded generator, so the same seed always tosses the same sky; each go rolls a new one.
 `PlayField.tsx` runs their clock and draws them on a canvas inside a `Fit` the field's
@@ -628,7 +635,7 @@ shape, in full screen play like the arcade games. The sky is night in both modes
 It came from a builder's request as its own app and moved here before it shipped. Its
 **leaderboard** (`/starslice/leaderboard`, and the short one on its page) is how many levels
 each signed-in person has finished, a tie to whoever got there first. A level done opens
-the drawer with its top 3 and you.
+the drawer with its top 3 and you. The board keeps a count past the old 12.
 
 **Beacon** (`/beacon`) is a tower game with gear, loadouts and upgrades between runs. A
 lighthouse stands on a rock in the middle of a dark sea and shoots by itself at the nearest
@@ -637,9 +644,12 @@ that stop and shoot, swarms, husks (armored: bolts do 35%, the lance, burning an
 full damage), wardens (stop at a distance and halve damage to shades near them, Storm
 aside), splitters (burst into four shards), a Leviathan every 10th Endless wave and the Maw
 (spills swarms) every 30th. Each one sunk drops sparks. Two ways to play: the
-**campaign** (`/beacon/campaign`, `/beacon/level/<n>`), 20 levels in four chapters, each a
+**campaign** (`/beacon/campaign`, `/beacon/level/<n>`), whose levels keep coming: the
+first 20 in four chapters stay as they shipped, then later ones are made from the level
+number, each a
 set number of waves ending with its last wave cleared, with up to 3 stars for the light
-left (a star opens the next level; new stars pay sparks), and **Endless**
+left (a star opens the next level; new stars pay sparks). There is no last campaign
+level. **Endless**
 (`/beacon/play`), waves until the light goes out, with a bonus for each new best wave. In a
 run nothing is pressed: everything fights on its own, and abilities go off when they would
 help (`wouldHelp` in the rules); the strip under the sea only shows them charging.
@@ -675,12 +685,14 @@ grow it now and red when they'd shrink it. The archers shoot ahead all the time:
 with a target grow by one for every 3 hits, crates break open for coins or archers, and
 bandit crowds charge and fight one for one unless shot down first. Spikes and a swinging
 blade cost the archers who stand in them. At the end the Gatekeeper takes as many archers
-as its number; more archers than that wins, and more left over means more stars. There
-are 40 levels (`shared/gatecrash/levels.ts`), made from a seed and tuned so the computer
-wins each one by picking well and loses it by picking badly, with the Gatekeeper set from
-how big a good run gets. Every run, won or lost, earns coins for three upgrades (a bigger
-band at the start, harder arrows, more coins; `progress.ts`) on the front page and on the
-end card of a lost run. The rules (`game.ts`) are plain TypeScript in road units on a
+as its number; more archers than that wins, and more left over means more stars. Levels
+keep coming (`shared/gatecrash/levels.ts`), made from the level number so every phone
+gets the same road; the first 40 stay as they shipped, and there is no last level. Each
+is tuned so the computer wins it by picking well and loses it by picking badly, with the
+Gatekeeper set from how big a good run gets. The home list shows every level up through
+the next one you can play, plus some locked ones ahead, and grows as you win. Every run,
+won or lost, earns coins for three upgrades (a bigger band at the start, harder arrows,
+more coins; `progress.ts`) on the front page and on the end card of a lost run. The rules (`game.ts`) are plain TypeScript in road units on a
 fixed 60 a second step; `PlayField.tsx` runs them and `draw.ts` draws the road on a canvas
 from behind the band, inside a `Fit`, in full screen play like the arcade games. Escape or
 P pauses, and so does leaving the page.
@@ -705,7 +717,7 @@ pauses, and so does leaving the page. The best score and furthest tower are an a
 (`nightshift`); a run left part way counts toward them too. It has no leaderboard yet.
 
 **Lowstar** (`/lowstar`; its id is `lowstar`) is a squad battler with summons, played
-alone. A squad of four heroes climbs a 100-floor tower, a boss every tenth floor. Fights
+alone. A squad of four heroes climbs a tower whose floors keep coming, a boss every tenth floor. The first 100 floors stay as they shipped. Fights
 take turns by speed (`shared/lowstar/battle.ts`: whoever's gauge runs out first moves; the
 line along the top shows who's next). The squad shares skill points: a basic hit earns
 one, a skill spends one. Hits and turns charge each hero's ultimate, which can cut in
@@ -805,10 +817,10 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/questions/` | 36 Questions' pages (`QuestionsPages.tsx`; they load lazily): the front page, the deck maker and the game. Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/ember/` | Emberwild's pages (`EmberPages.tsx`; they load lazily): the front page, and the game (`PlayScreen.tsx`: the bars, cards, tech tree and turn playback). Also the map (`Board.tsx`), the art, all shapes (`art.tsx`), and what it keeps on the phone (`storage.ts`) |
 | `src/games/chalice/` | Chalice's pages (`ChalicePages.tsx`; they load lazily): the front page and the game. Also the board (`Board.tsx`), how it's laid out flat (`layout.ts`), the pieces and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
-| `src/games/starslice/` | Star Slice's pages (`StarslicePages.tsx`; they load lazily): the front page with every level, a level (hearts, pause, the end card) and the leaderboard. Also the canvas (`PlayField.tsx`), the icon (`art.tsx`) and what it keeps on the phone and shares with the leaderboard (`storage.ts`) |
+| `src/games/starslice/` | Star Slice's pages (`StarslicePages.tsx`; they load lazily): the front page with the levels so far, a level (hearts, pause, the end card) and the leaderboard. Also the canvas (`PlayField.tsx`), the icon (`art.tsx`) and what it keeps on the phone and shares with the leaderboard (`storage.ts`) |
 | `src/games/beacon/` | Beacon's pages (they load lazily): `BeaconPages.tsx` has the hub, the campaign map with briefings, the Armory (gear and loadout) and the Workshop; `BeaconPlay.tsx` is a run, Endless or a level, with its ability charge strip and end card. Also shared bits (`parts.tsx`), the canvas drawing and effects (`draw.ts`), the sounds (`sound.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/nightshift/` | Night Shift's pages (`NightShiftPages.tsx`; they load lazily): the front page with your record, and a run (pause, the cleared and caught cards). Also the canvas and the phone's pad (`PlayField.tsx`), the tower drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps (`storage.ts`) |
-| `src/games/gatecrash/` | Gatecrash's pages (`GatecrashPages.tsx`; they load lazily): the front page with the upgrades and every level, and a level (pause, the end card). Also the canvas (`PlayField.tsx`), the road drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
+| `src/games/gatecrash/` | Gatecrash's pages (`GatecrashPages.tsx`; they load lazily): the front page with the upgrades and the levels so far, and a level (pause, the end card). Also the canvas (`PlayField.tsx`), the road drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/lowstar/` | Lowstar's pages (they load lazily): the tower, summons, heroes and a hero (`LowstarPages.tsx`), and a fight (`LowstarFight.tsx`). Also the heroes, monsters and icon drawn in code (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/pulse/` | Pulse's pages (`PulsePages.tsx`; they load lazily): songs and settings, the ring, and the timing check. Also the canvas drawing (`draw.ts`), the music synth and audio clock (`audio.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/twenty/` | 20 Questions' pages (`TwentyPages.tsx`; they load lazily): the front page and the three ways to play. Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
@@ -871,11 +883,11 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/questions/` | 36 Questions: the packs (`packs.ts`), the deck maker (`generate.ts`) and a game (`deck.ts`: steps, whose turn, swapping, reading a saved game back). No React |
 | `shared/ember/` | Emberwild: the hex grid (`hex.ts`), the numbers (`data.ts`), the map maker (`map.ts`), the rules (`game.ts`) and the computer tribes (`ai.ts`). No React |
 | `shared/chalice/` | Chalice: the board in any of 3 to 5 dimensions, the pieces and the endings (`rules.ts`) and the computer player (`ai.ts`). No React |
-| `shared/starslice/` | Star Slice: the levels (`levels.ts`), the rules (`game.ts`: tossing, gravity, slicing, hearts, winning and losing, on a seed) and its leaderboard's shape (`board.ts`). No React |
-| `shared/beacon/` | Beacon: the gear, slots and loadouts (`gear.ts`), the 20 campaign levels and stars (`campaign.ts`), and the upgrades, shades, waves and the run itself (`rules.ts`: targeting, lenses, abilities, augments, sparks, `autoplay()`), and the save (`save.ts`). No React |
+| `shared/starslice/` | Star Slice: the levels (`levels.ts`: the first 12, then more from the level number), the rules (`game.ts`: tossing, gravity, slicing, hearts, winning and losing, on a seed) and its leaderboard's shape (`board.ts`). No React |
+| `shared/beacon/` | Beacon: the gear, slots and loadouts (`gear.ts`), the campaign levels and stars (`campaign.ts`: the first 20, then more from the level number), and the upgrades, shades, waves and the run itself (`rules.ts`: targeting, lenses, abilities, augments, sparks, `autoplay()`), and the save (`save.ts`). No React |
 | `shared/nightshift/` | Night Shift: the towers from a seed (`tower.ts`), the rules (`game.ts`: walking, elevators, doors, watchbots, shots, lamps, the street door) and what it keeps (`save.ts`). No React |
 | `shared/gatecrash/` | Gatecrash: the rules (`game.ts`: gates, arrows, bandits, traps, the Gatekeeper, and a computer that plays it), the levels (`levels.ts`) and what a run keeps and upgrades cost (`progress.ts`). No React |
-| `shared/lowstar/` | Lowstar: the heroes, monsters, bosses and regions (`data.ts`), the floors and what they pay (`tower.ts`), the save, summons, levels, stars, trinkets and hurt heroes (`save.ts`), and the fight (`battle.ts`: the speed track, skill points, breaks, ultimates, monsters' moves and Auto). No React |
+| `shared/lowstar/` | Lowstar: the heroes, monsters, bosses and regions (`data.ts`), the floors and what they pay (`tower.ts`: the first 100, then more from the floor number), the save, summons, levels, stars, trinkets and hurt heroes (`save.ts`), and the fight (`battle.ts`: the speed track, skill points, breaks, ultimates, monsters' moves and Auto). No React |
 | `shared/pulse/` | Pulse: the songs and `compose()` (`songs.ts`), making each level's chart from them (`chart.ts`), judging, score and grade (`play.ts`), and the bests save (`save.ts`). No React |
 | `shared/twenty/` | 20 Questions: the questions and things the phone knows (`things.ts`), with friends (`friends.ts`), the phone guessing (`solver.ts`) and the phone thinking (`solo.ts`). No React |
 | `shared/orbit.ts` | Orbit Artillery's rules, shot flight and computer gunners (no React) |

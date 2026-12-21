@@ -5,7 +5,7 @@
  * (src/games/lowstar/storage.ts). No React.
  */
 import { HEROES, HERO_BY_ID, ROLE_STATS, STARTERS, TRAIT_STARS, type HeroDef, type Stars } from './data';
-import { FLOOR_COUNT, floorReward, isBossFloor, lossReward, type Reward } from './tower';
+import { MAX_FLOOR, floorReward, isBossFloor, isFloorNumber, lossReward, type Reward } from './tower';
 
 /* ---------- Heroes you own ---------- */
 
@@ -136,7 +136,7 @@ export function parseSave(raw: unknown): Save {
     squad,
     trinkets,
     nextTrinket: Math.max(int(r.nextTrinket, 1, 1e9, 1), ...trinkets.map((t) => t.id + 1)),
-    best: int(r.best, 0, FLOOR_COUNT, 0),
+    best: int(r.best, 0, MAX_FLOOR, 0),
     pity5: int(r.pity5, 0, 39, 0),
     pity4: int(r.pity4, 0, 9, 0),
     pulls: int(r.pulls, 0, 1e9, 0),
@@ -366,7 +366,7 @@ export interface FloorResult {
 }
 
 /** Can this floor be played: cleared already, or the next one up. */
-export const isOpen = (save: Save, floor: number) => floor >= 1 && floor <= Math.min(FLOOR_COUNT, save.best + 1);
+export const isOpen = (save: Save, floor: number) => isFloorNumber(floor) && floor <= save.best + 1;
 
 /**
  * Settle a fight: every hero hurt before it gets one floor closer to fighting again, the
