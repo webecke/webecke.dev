@@ -631,7 +631,7 @@ function Sized({ bars, compact, status, overlay, children }: { bars: number; com
   const full = useInFullScreen();
   // What the bars, the status line and (outside full screen) the page's header take.
   const barRem = (compact ? 8.6 : 5.4) * bars;
-  const reserve = `${barRem + (full ? 6 : 11)}rem`;
+  const reserve = `${barRem + (full ? 6 : 13.5)}rem`;
   return (
     <div className={cn('relative mx-auto w-full', full ? 'max-w-xl' : 'max-w-lg')}>
       {status}

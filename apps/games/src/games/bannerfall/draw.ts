@@ -387,7 +387,7 @@ function drawGate(ctx: CanvasRenderingContext2D, x: number, y: number, side: Sid
 /** A troop, small: (x, y) is where its feet are. */
 function drawUnit(ctx: CanvasRenderingContext2D, u: Scene['units'][number], x: number, y: number, face: number, s: number, now: number, rally: boolean) {
   const c = SIDE_COLORS[u.side];
-  const big = u.troop === 'champion' ? 1.35 : u.troop === 'mangonel' ? 1.2 : 1;
+  const big = (u.troop === 'champion' ? 1.35 : u.troop === 'mangonel' ? 1.2 : 1) * 1.25;
   const bob = u.busy ? Math.sin(now / 70 + u.id) * 0.25 * s : Math.sin(now / 120 + u.id) * 0.15 * s;
   ctx.save();
   ctx.translate(x, y);

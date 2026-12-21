@@ -97,6 +97,18 @@ describe('sending troops', () => {
     expect(cantSend(g, 0, 'archer', 7)).toBe('gate');
   });
 
+  it('takes only the troops chosen into battle, even fewer than five (the first campaign battles)', () => {
+    const g = duel('greenford', [
+      { side: 0, troops: ['squire', 'archer'] },
+      { side: 1, troops: BATTLES[0]!.enemy },
+    ]);
+    expect(g.players.map((p) => p.troops)).toEqual([
+      ['farmhand', 'squire', 'archer'],
+      ['farmhand', 'squire', 'archer'],
+    ]);
+    expect(cantSend(g, 1, 'knight', 0)).toBe('not yours');
+  });
+
   it('splits the gates and powers between two players on a side, each with their own gold', () => {
     const g = createGame({
       map: 'crossroads',
