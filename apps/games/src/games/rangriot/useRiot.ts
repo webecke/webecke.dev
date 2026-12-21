@@ -52,10 +52,11 @@ export function boardOf(s: RiotState, picked: Board['picked']): Board {
 
 const same = (a: Board, b: Board) => JSON.stringify(a) === JSON.stringify(b);
 
-export function useRiot(canvas: RefObject<HTMLCanvasElement | null>, match: Match | null, input: (critter: number) => Input | null, names: string[], onEvents?: (events: RiotEvent[], s: RiotState) => void) {
+/** `focus`: the critters played on this screen, kept in view when the camera can't show everyone. */
+export function useRiot(canvas: RefObject<HTMLCanvasElement | null>, match: Match | null, input: (critter: number) => Input | null, names: string[], onEvents?: (events: RiotEvent[], s: RiotState) => void, focus: number[] | null = null) {
   const [board, setBoard] = useState<Board | null>(null);
-  const live = useRef({ input, names, onEvents });
-  live.current = { input, names, onEvents };
+  const live = useRef({ input, names, onEvents, focus });
+  live.current = { input, names, onEvents, focus };
 
   useEffect(() => {
     if (!match) {
@@ -95,7 +96,7 @@ export function useRiot(canvas: RefObject<HTMLCanvasElement | null>, match: Matc
         for (const e of events) if (e.k === 'power') (picked = { who: e.who, name: POWER_NAMES[e.kind] }), (pickedAt = now);
       }
       if (picked && now - pickedAt > 1800) picked = null;
-      draw(canvas.current, s, sparks, cam, dt, live.current.names, now / 1000);
+      draw(canvas.current, s, sparks, cam, dt, live.current.names, now / 1000, live.current.focus);
       const big = events.some((e) => e.k === 'ko' || e.k === 'round' || e.k === 'over' || e.k === 'go' || e.k === 'power' || e.k === 'fire');
       if (big || now - shownAt > 200) {
         const b = boardOf(s, picked);
