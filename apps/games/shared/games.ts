@@ -24,7 +24,8 @@
  * - brawl: react, together. Live fights on one screen (goats shoving, critters throwing
  *   boomerangs): one phone or laptop, or a TV with phones as controllers. Bannerfall is a
  *   live battle of knights: against the computer, on one phone or tablet, or online by a
- *   join code.
+ *   join code. Sol & Nox is a co-op platformer: pairs race the same level online, or two
+ *   share one keyboard.
  * - party: a room of people, each on their own phone, by a join code, with a host.
  * - talk: games you play by talking, on one phone: questions that go a little deeper as
  *   you take turns, or twenty yes-or-no questions to guess what someone's thinking of.
@@ -37,7 +38,7 @@ export const GAME_TYPE_INFO: Record<GameType, { name: string; blurb: string }> =
   puzzle: { name: 'Puzzle', blurb: 'Take your time: a puzzle a day, and more when you want them.' },
   arcade: { name: 'Arcade', blurb: 'Quick hands: one run at a time, for the best score ever.' },
   'turn-based': { name: 'Turn based', blurb: 'Outthink each other: online, against the computer, or passing one phone.' },
-  brawl: { name: 'Brawl', blurb: 'Live fights: shove goats, throw boomerangs or storm a keep, on one screen or online.' },
+  brawl: { name: 'Brawl', blurb: 'Live and together: shove goats, throw boomerangs, storm a keep or race a level in pairs, on one screen or online.' },
   party: { name: 'Party', blurb: 'A whole room, everyone on their own phone.' },
   talk: { name: 'Talk', blurb: 'Games you play out loud, passing one phone: questions to get closer, or to guess.' },
 };
@@ -78,6 +79,7 @@ export const GAME_TYPE_OF = {
   royale: 'brawl',
   rangriot: 'brawl',
   bannerfall: 'brawl',
+  solnox: 'brawl',
   mafia: 'party',
   undertow: 'party',
   questions: 'talk',

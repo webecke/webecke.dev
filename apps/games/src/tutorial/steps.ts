@@ -141,6 +141,10 @@ export const ART_NAMES = [
   'bannerfall-2',
   'bannerfall-3',
   'bannerfall-4',
+  'solnox-1',
+  'solnox-2',
+  'solnox-3',
+  'solnox-4',
 ] as const;
 export type ArtName = (typeof ART_NAMES)[number];
 
@@ -848,6 +852,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Bring down their keep',
       text: 'Throw a boulder with the catapult, sound the rally horn, and knock down the enemy keep to win.',
       art: 'bannerfall-4',
+    },
+  ],
+  solnox: [
+    {
+      title: 'A Sol and a Nox',
+      text: 'Each team is two: Sol, who is day, and Nox, who is night. On one keyboard Sol moves with W A S D and Nox with the arrows. Up jumps.',
+      art: 'solnox-1',
+    },
+    {
+      title: 'Your own light',
+      text: 'Sol wades through sun pools and Nox through shadow pools. The other one’s pool is deadly, and so are brambles and thorn beetles.',
+      art: 'solnox-2',
+    },
+    {
+      title: 'Help each other through',
+      text: 'Stand on a plate to hold a gate open for your partner, or press down at a lever. Touch a flag to come back there after a fall.',
+      art: 'solnox-3',
+    },
+    {
+      title: 'Both to your doors',
+      text: 'The level is done when Sol stands in the sun door and Nox in the moon door. Online, every team plays the same map at once.',
+      art: 'solnox-4',
     },
   ],
 };

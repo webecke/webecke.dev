@@ -14,6 +14,7 @@ import type { ArtName } from './steps';
 import { ElementMark, MonsterArt, Portrait } from '../games/lowstar/art';
 import { HERO_BY_ID } from '../../shared/lowstar/data';
 import { GEM_LOOK } from '../games/gemnook/art';
+import { Character } from '../games/solnox/art';
 
 const BEE_SKY = '#a9dcff';
 
@@ -3289,7 +3290,97 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <BfMan x={156} y={130} c="#2f6fdc" />
     </Scene>
   ),
+  'solnox-1': () => (
+    <Scene bg={DUSK}>
+      <SnGround />
+      <SnChar role={0} x={62} feet={122} />
+      <SnChar role={1} x={150} feet={122} />
+      <SnKeys x={40} y={20} keys={['W', 'A', 'S', 'D']} />
+      <SnKeys x={128} y={20} keys={['↑', '←', '↓', '→']} />
+    </Scene>
+  ),
+  'solnox-2': () => (
+    <Scene bg={DUSK}>
+      <SnGround />
+      <rect x="22" y="122" width="80" height="18" fill="#ffb347" />
+      <rect x="138" y="122" width="80" height="18" fill="#3a2b8c" />
+      <SnChar role={0} x={62} feet={136} />
+      <SnChar role={1} x={178} feet={136} />
+      <Label x={62} y={30} c="#ffd34d" size={11}>
+        Sol wades in sun
+      </Label>
+      <Label x={178} y={30} c="#b9c3ff" size={11}>
+        Nox in shadow
+      </Label>
+    </Scene>
+  ),
+  'solnox-3': () => (
+    <Scene bg={DUSK}>
+      <SnGround />
+      <rect x="34" y="116" width="34" height="6" fill="#7ee081" />
+      <SnChar role={0} x={51} feet={116} />
+      <rect x="140" y="30" width="14" height="38" fill="#7d8499" />
+      <rect x="140" y="64" width="14" height="4" fill="#7ee081" />
+      <SnChar role={1} x={186} feet={122} />
+      <Arrow x1={78} y1={100} x2={130} y2={60} c="#ffffff" w={2.5} dash="4 4" />
+    </Scene>
+  ),
+  'solnox-4': () => (
+    <Scene bg={DUSK}>
+      <SnGround />
+      <path d="M70 122V64a22 22 0 0 1 44 0V122Z" fill="#ffcf5a" />
+      <circle cx="92" cy="70" r="7" fill="#b5650d" />
+      <path d="M130 122V64a22 22 0 0 1 44 0V122Z" fill="#9aa9ff" />
+      <circle cx="152" cy="70" r="8" fill="#2a2f78" />
+      <circle cx="156" cy="67" r="7" fill="#9aa9ff" />
+      <SnChar role={0} x={92} feet={122} />
+      <SnChar role={1} x={152} feet={122} />
+    </Scene>
+  ),
 };
+
+// ——— Sol & Nox ———
+
+const DUSK = '#1b2050';
+
+function SnGround() {
+  return (
+    <g>
+      <rect x="0" y="122" width={W} height={H - 122} fill="#3b3154" />
+      <rect x="0" y="122" width={W} height="4" fill="#7d69a6" />
+    </g>
+  );
+}
+
+/** Sol or Nox, about 24 wide and 34 tall, centered on x with its feet at `feet`. */
+function SnChar({ role, x, feet }: { role: 0 | 1; x: number; feet: number }) {
+  return (
+    <g transform={`translate(${x - 12} ${feet - 34}) scale(0.18)`}>
+      <Character role={role} x={0} y={0} color={role === 0 ? '#ffc93c' : '#4656c8'} />
+    </g>
+  );
+}
+
+function SnKeys({ x, y, keys }: { x: number; y: number; keys: string[] }) {
+  const at = [
+    [22, 0],
+    [0, 22],
+    [22, 22],
+    [44, 22],
+  ];
+  return (
+    <g>
+      {keys.map((k, i) => (
+        <g key={k} transform={`translate(${x + at[i]![0]!} ${y + at[i]![1]!})`}>
+          <rect width="20" height="20" rx="4" fill="#ffffff" opacity="0.9" />
+          <text x="10" y="14.5" textAnchor="middle" fontSize="11" fontWeight="700" fill="#1b2050">
+            {k}
+          </text>
+        </g>
+      ))}
+    </g>
+  );
+}
 
 // ——— Bannerfall ———
 
