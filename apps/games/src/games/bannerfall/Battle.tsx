@@ -159,7 +159,8 @@ export function Battle({
       if (now - lastHud > 100) {
         lastHud = now;
         setHuds(st.humans.map((h) => hudFor(scene, h.player)));
-        cb.current.onScene?.(scene);
+        // A new object each time, so the page sees the clock and keeps change.
+        cb.current.onScene?.({ ...scene, buildings: scene.buildings.map((b) => ({ ...b })) });
       }
       if (scene.winner !== null && !ended) {
         ended = true;

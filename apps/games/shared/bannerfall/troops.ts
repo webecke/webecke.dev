@@ -80,6 +80,12 @@ export function cleanLoadout(raw: unknown, allowed: readonly Fighter[] = FIGHTER
   return out.sort((a, b) => FIGHTERS.indexOf(a) - FIGHTERS.indexOf(b));
 }
 
+/** The fighters a player takes into a battle: the ones given, real and different, five at most, never filled up (a campaign battle may have only two). None at all gets the default. */
+export function battleTroops(raw: readonly unknown[]): Fighter[] {
+  const out = [...new Set(raw.filter((t): t is Fighter => typeof t === 'string' && (FIGHTERS as readonly string[]).includes(t)))].slice(0, LOADOUT_SIZE);
+  return out.length ? out.sort((a, b) => FIGHTERS.indexOf(a) - FIGHTERS.indexOf(b)) : [...DEFAULT_LOADOUT];
+}
+
 /** Each forge level adds this much health and damage. */
 export const FORGE_STEP = 0.12;
 export const MAX_FORGE = 3;

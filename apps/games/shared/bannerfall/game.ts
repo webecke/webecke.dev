@@ -14,7 +14,7 @@
  */
 import { botThink, BOT_LEVELS, type BotLevel } from './ai';
 import { H, SLOW, SPIKE_DPS, W, inZone, mapById, type BattleMap, type MapId, type Pt } from './maps';
-import { FORGE_STEP, TROOPS, cleanLoadout, type Fighter, type TroopId } from './troops';
+import { FORGE_STEP, TROOPS, battleTroops, type Fighter, type TroopId } from './troops';
 
 export { W, H };
 export type { Pt };
@@ -225,7 +225,7 @@ export function createGame(setup: Setup): Game {
         name: seat.name ?? '',
         gold: START_GOLD + (edge?.gold ?? 0),
         income: income * (1 + (edge?.income ?? 0)) * (seat.bot ? BOT_LEVELS[seat.bot].income : 1),
-        troops: ['farmhand', ...cleanLoadout(seat.troops)],
+        troops: ['farmhand', ...battleTroops(seat.troops)],
         forge: { ...(seat.forge ?? {}) },
         ready: {},
         gates: team ? (slot === 0 ? [0, 1] : [2, 3]) : [0, 1, 2, 3],
