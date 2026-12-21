@@ -38,6 +38,8 @@ describe('tutorials', () => {
   it('stays off TV screens', () => {
     expect(showsTutorial('/mafia/BRWX/tv')).toBe(false);
     expect(showsTutorial('/royale/BRWX/tv')).toBe(false);
+    expect(showsTutorial('/undertow/BRWX/tv')).toBe(false);
+    expect(showsTutorial('/undertow/BRWX')).toBe(true);
     expect(showsTutorial('/royale/BRWX')).toBe(true);
     expect(showsTutorial('/mafia')).toBe(true);
     expect(showsTutorial('/')).toBe(false);

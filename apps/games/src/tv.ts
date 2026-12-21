@@ -1,6 +1,6 @@
 /**
- * What a page shown on a TV needs (Mafia's TV mode, Goat Royale's TV): growing with the
- * screen, keeping it awake, and going full screen.
+ * What a page shown on a TV needs (Mafia's and Undertow's TV mode, Goat Royale's TV):
+ * growing with the screen, keeping it awake, and going full screen.
  */
 import { useEffect, useLayoutEffect, useState } from 'react';
 

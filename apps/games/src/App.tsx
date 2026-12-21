@@ -12,7 +12,7 @@
  *         /chess/g/<id>  a chess game from before Chess moved to the table
  *         /mafia  Mafia: host or join a game;  /mafia/<CODE>  a game;  /mafia/<CODE>/tv  it on a TV, nobody's secrets
  *         /mafia/practice(/<role>)  practise a role against the computer
- *         /undertow  Undertow: host, join or practise;  /undertow/<CODE>  a game;
+ *         /undertow  Undertow: host, join or practise;  /undertow/<CODE>  a game;  /undertow/<CODE>/tv  it on a TV, no one's whereabouts
  *         /undertow/practice/<diver|mimic|any>  a game against the computer
  *         /chess, /runes, /orbit, /tidepool, /skyfleet, /heist, /crowns  the table games (Chess, Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns): /<game>/<CODE>  a table online;
  *         /<game>/play/computer/<foes>/<level>  against the computer;  /<game>/play/friends/<n>  friends passing one phone
@@ -91,6 +91,7 @@ const MafiaTv = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ def
 const UndertowHome = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowHome })));
 const UndertowGame = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowGame })));
 const UndertowPractice = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowPractice })));
+const UndertowTv = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.TvGame })));
 // Table games (shared/table/): each game's pages load with it.
 const TABLE_GAME_PAGES = {
   chess: lazy(() => import('./games/chess/ChessPages').then((m) => ({ default: m.ChessPages }))),
@@ -163,9 +164,9 @@ export function App() {
   useFreshSignIn();
   useTheme(path);
   const pageKey = useProgressKey(path);
-  // Mafia's and Goat Royale's TV screens fill the screen, with no header (and nobody's
-  // picture in it); so does a phone that's a Goat Royale controller.
-  const tv = /^\/(mafia|royale)\/[a-zA-Z]{4}\/tv$/.test(path) || /^\/royale\/[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4}$/.test(path);
+  // Mafia's, Undertow's and Goat Royale's TV screens fill the screen, with no header (and
+  // nobody's picture in it); so does a phone that's a Goat Royale controller.
+  const tv = /^\/(mafia|undertow|royale)\/[a-zA-Z]{4}\/tv$/.test(path) || /^\/royale\/[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4}$/.test(path);
   return (
     <div className="flex min-h-svh flex-col">
       {/* The games list, Tack's and Mafia's pages use a desktop's room, so the header lines up with them. */}
@@ -233,8 +234,7 @@ function Page({ path: asked }: { path: string }) {
     // Only bird games have leader birds: the others' were /<game>/leaderbird at first.
     .replace(/^\/(dash|parry|slinger|tiles|starslice)\/leaderbird(?=\/|$)/, '/$1/leaderboard')
     // Mafia's, Goat Royale's and Undertow's codes are capitals; one typed in lowercase still finds its game.
-    .replace(/^\/undertow\/([a-zA-Z]{4})$/, (_, code: string) => `/undertow/${code.toUpperCase()}`)
-    .replace(/^\/(mafia|royale)\/([a-zA-Z]{4})(\/tv)?$/, (_, game: string, code: string, tv?: string) => `/${game}/${code.toUpperCase()}${tv ?? ''}`)
+    .replace(/^\/(mafia|undertow|royale)\/([a-zA-Z]{4})(\/tv)?$/, (_, game: string, code: string, tv?: string) => `/${game}/${code.toUpperCase()}${tv ?? ''}`)
     // So are table games' codes.
     .replace(/^\/(chess|runes|orbit|tidepool|skyfleet|heist|crowns)\/([b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4})$/, (_, game: string, code: string) => `/${game}/${code.toUpperCase()}`);
   useEffect(() => {
@@ -345,6 +345,13 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <UndertowGame key={undertow[1]} code={undertow[1]!} />
+      </Loading>
+    );
+  const undertowTv = path.match(/^\/undertow\/([A-Z]{4})\/tv$/);
+  if (undertowTv)
+    return (
+      <Loading>
+        <UndertowTv key={undertowTv[1]} code={undertowTv[1]!} />
       </Loading>
     );
   // Chess games from before it moved to the table.

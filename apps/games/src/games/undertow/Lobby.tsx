@@ -3,8 +3,8 @@
  * Anyone signed in can join until the host starts.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Alert, AlertDescription, Button, cn } from '@webecke/ui';
-import { Check, Copy, Crown, LogIn, Play, Share2, UserMinus, Users, XCircle } from 'lucide-react';
+import { Alert, AlertDescription, Button, ButtonLink, cn } from '@webecke/ui';
+import { Check, Copy, Crown, LogIn, Play, Share2, Tv, UserMinus, Users, XCircle } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { MAX_PLAYERS, MIN_PLAYERS, SETTING_CHOICES, SUITS, maxMimics, type ClientMessage, type GameView, type Settings } from '../../../shared/undertow/online';
 import { DiverBadge } from './art';
@@ -30,7 +30,15 @@ export function Lobby({ game, send, error }: { game: GameView; send: (m: ClientM
     n < MIN_PLAYERS ? `You need at least ${MIN_PLAYERS} players (${n} so far).` : game.settings.mimics > maxMimics(n) ? `${game.settings.mimics} Mimics need at least ${game.settings.mimics * 3 + 1} players.` : null;
 
   return (
-    <UndertowPage title={`Game ${game.code}`}>
+    <UndertowPage
+      title={`Game ${game.code}`}
+      action={
+        // TV mode (TvGame.tsx): the game on a big screen for the room, never anyone's secrets.
+        <ButtonLink href={`/undertow/${game.code}/tv`} variant="ghost" size="icon" aria-label="TV mode: show the game on a TV" title="TV mode">
+          <Tv />
+        </ButtonLink>
+      }
+    >
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       <div className="grid gap-4 lg:grid-cols-[1fr_1.1fr]">
         <div className="flex flex-col gap-4">

@@ -7,8 +7,8 @@
  * - Top: how far the divers have got with their jobs, your own jobs, the map (M), and
  *   any alarm.
  */
-import { Button, cn } from '@webecke/ui';
-import { Bell, Footprints, LogOut, Map as MapIcon, Skull, Wrench, Zap, X } from 'lucide-react';
+import { Button, ButtonLink, cn } from '@webecke/ui';
+import { Bell, Footprints, LogOut, Map as MapIcon, Skull, Tv, Wrench, Zap, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { BELL, FIXES, H, HALLS, PIPES, ROOMS, ROOM_NAMES, W, pipeById, spotById, type Minigame } from '../../../shared/undertow/map';
 import type { ClientMessage, GameView } from '../../../shared/undertow/online';
@@ -303,14 +303,16 @@ function WhoYouAre({ room, you, todo }: { room: string | null; you: NonNullable<
   );
 }
 
-/** Someone watching: they see everyone, and nothing secret. */
+/** Someone watching: the meetings and the ending, and nothing secret. */
 function Watching({ game }: { game: GameView }) {
-  void game;
   return (
     <div className="absolute inset-0 flex items-center justify-center p-6 text-center">
       <div className="flex max-w-sm flex-col gap-2">
         <h2 className="font-heading text-2xl font-bold">A dive is under way</h2>
         <p className="text-white/70">You’re watching. You’ll see the meetings and the ending here; join the next game from the lobby.</p>
+        <ButtonLink href={`/undertow/${game.code}/tv`} variant="outline" className="self-center">
+          <Tv /> Show it on a TV
+        </ButtonLink>
       </div>
     </div>
   );
