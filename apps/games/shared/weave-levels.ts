@@ -3,7 +3,9 @@
  * `Level` in weave.ts), its goals, its moves and the scores for its stars. The moves and
  * stars were tuned by playing every level many times with a simple computer player
  * (tests/weave.test.ts plays a few of them): early levels are easy to finish, and later
- * ones take a few tries.
+ * ones take a few tries. The first 50 stay as they shipped. Later levels reuse those
+ * layouts, picked from the level number so every phone gets the same board, with the
+ * same goals so they stay playable. There is no last level.
  */
 import type { Goal, Level } from './weave';
 
@@ -108,12 +110,62 @@ const SPECS: Spec[] = [
 ];
 
 export const LEVELS: Level[] = SPECS.map((spec, i) => ({ ...spec, n: i + 1 }));
+/** The first stretch of levels, kept exactly as they shipped. */
 export const LEVEL_COUNT = LEVELS.length;
+export const FIRST_LEVELS = LEVEL_COUNT;
+/** The highest level a link or a save will accept. */
+export const MAX_LEVEL = 100_000;
+/** How many levels the map shows at least, locked ones included. */
+export const LEVELS_SHOWN = 24;
+/** How many locked levels ahead the map always shows. */
+export const LEVELS_AHEAD = 8;
+
+/** A level number the generator and the pages will accept. */
+export const isLevelNumber = (n: number) => Number.isSafeInteger(n) && n >= 1 && n <= MAX_LEVEL;
+
+const later = new Map<number, Level>();
+
+/** A later level: a shipped layout and its goals, numbered from n. */
+function laterLevel(n: number): Level {
+  const hit = later.get(n);
+  if (hit) return hit;
+  const src = LEVELS[20 + ((n * 13 + 7) % 30)]!;
+  const level: Level = {
+    n,
+    moves: src.moves,
+    colors: src.colors,
+    layout: [...src.layout],
+    goals: src.goals.map((g) => ({ ...g })),
+    stars: [...src.stars] as [number, number, number],
+    ...(src.relics !== undefined ? { relics: src.relics } : {}),
+    ...(src.rise ? { rise: { ...src.rise } } : {}),
+  };
+  later.set(n, level);
+  return level;
+}
 
 /** A level by its number, from 1. */
 export function levelAt(n: number): Level | null {
-  return Number.isInteger(n) && n >= 1 && n <= LEVEL_COUNT ? LEVELS[n - 1]! : null;
+  if (!isLevelNumber(n)) return null;
+  return LEVELS[n - 1] ?? laterLevel(n);
 }
 
 /** The chapter a level is in, from 0. */
 export const chapterOf = (n: number) => Math.floor((n - 1) / PER_CHAPTER);
+
+/** The chapter a level sits in, cycling the five shipped chapters after them. */
+export function chapterAt(n: number): Chapter {
+  const c = chapterOf(n);
+  const base = CHAPTERS[c % CHAPTERS.length]!;
+  if (c < CHAPTERS.length) return base;
+  return { ...base, name: `${base.name} ${Math.floor(c / CHAPTERS.length) + 1}` };
+}
+
+/**
+ * The last level number the map shows: every level up through the next one you can
+ * play, then locked ones ahead, and at least LEVELS_SHOWN.
+ */
+export function levelsListed(next: number): number {
+  const n = isLevelNumber(next) ? next : 1;
+  return Math.min(MAX_LEVEL, Math.max(LEVELS_SHOWN, n + LEVELS_AHEAD));
+}

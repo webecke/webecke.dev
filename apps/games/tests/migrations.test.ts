@@ -211,6 +211,22 @@ describe('0019: Supers Penguin is taken out', () => {
   });
 });
 
+describe('0027: Star Slice levels past 100', () => {
+  it('keeps every row already there, and lets a count past 100 in', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(sql('0020_starslice_progress.sql'));
+    db.prepare('insert into starslice_progress (user_id, levels_done, reached_at) values (?, ?, ?)').run('dev:ann@example.com', 12, '2026-12-17T18:00:00Z');
+    db.exec(sql('0027_starslice_levels.sql'));
+    expect(db.prepare('select user_id, levels_done, reached_at from starslice_progress').all()).toEqual([
+      { user_id: 'dev:ann@example.com', levels_done: 12, reached_at: '2026-12-17T18:00:00Z' },
+    ]);
+    db.prepare('insert into starslice_progress_far (user_id, levels_done, reached_at) values (?, ?, ?)').run('dev:ben@example.com', 150, '2026-12-21T04:00:00Z');
+    expect(db.prepare('select levels_done from starslice_progress_far where user_id = ?').get('dev:ben@example.com')).toEqual({ levels_done: 150 });
+    expect(() => db.prepare('insert into starslice_progress_far (user_id, levels_done, reached_at) values (?, ?, ?)').run('dev:cat@example.com', 100, 'x')).toThrow();
+    expect(() => db.prepare('insert into starslice_progress (user_id, levels_done, reached_at) values (?, ?, ?)').run('dev:cat@example.com', 0, 'x')).toThrow();
+  });
+});
+
 describe('0025: Maki Loop times', () => {
   it('keeps one time per person and round, in ticks from 1 to an hour', () => {
     const db = new DatabaseSync(':memory:');

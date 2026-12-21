@@ -5,7 +5,7 @@
  *   tray; tap an empty socket to pull a matching gem from the tray.
  */
 import { Button, ButtonLink, Container, cn } from '@webecke/ui';
-import { ArrowLeft, Check, Lock, Play as PlayIcon, RotateCcw, Undo2 } from 'lucide-react';
+import { ArrowLeft, Check, Infinity as InfinityIcon, Lock, Play as PlayIcon, RotateCcw, Undo2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { GEM_LOOK, GemArt, GemnookIcon } from './art';
 import {
@@ -20,7 +20,7 @@ import {
   trayFree,
   type Play,
 } from '../../../shared/gemnook';
-import { LEVELS, LEVEL_COUNT, levelAt } from '../../../shared/gemnook-levels';
+import { levelAt, levelsListed } from '../../../shared/gemnook-levels';
 import { Link, navigate } from '../../router';
 import { isOpen, loadProgress, nextLevel, recordWin } from './storage';
 import { trackPlay } from '../../plays';
@@ -30,6 +30,7 @@ const NAME = 'Gem Nook';
 export function GemnookHome() {
   const progress = loadProgress();
   const next = nextLevel(progress);
+  const last = levelsListed(next);
   return (
     <Container wide className="flex flex-1 flex-col gap-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-10">
       <section className="gemnook-hero relative overflow-hidden rounded-3xl p-5 text-white sm:p-8">
@@ -37,19 +38,24 @@ export function GemnookHome() {
           <GemnookIcon className="size-20 shrink-0 sm:size-28" />
           <div className="flex flex-col gap-2">
             <h2 className="text-4xl leading-none font-bold sm:text-5xl">{NAME}</h2>
-            <p className="max-w-lg text-violet-100 sm:text-lg">Sort the gems into the matching colors. {LEVEL_COUNT} pictures, each a little bigger.</p>
+            <p className="max-w-lg text-violet-100 sm:text-lg">Sort the gems into the matching colors. Pictures keep coming, each a little bigger.</p>
           </div>
         </div>
       </section>
 
       <Button size="lg" className="w-full sm:w-auto sm:self-start" onClick={() => navigate(`/gemnook/${next}`)}>
-        <PlayIcon /> {progress.done === LEVEL_COUNT ? `Play level ${next} again` : progress.done === 0 ? 'Play level 1' : `Play level ${next}`}
+        <PlayIcon /> {progress.done === 0 ? 'Play level 1' : `Play level ${next}`}
       </Button>
 
       <section className="flex flex-col gap-3" aria-label="Levels">
-        <h3 className="text-lg font-bold">Pictures</h3>
+        <div className="flex flex-wrap items-baseline gap-3">
+          <h3 className="text-lg font-bold">Pictures</h3>
+          <span className="bg-primary/10 text-primary inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-semibold">
+            <InfinityIcon className="size-4" aria-hidden /> Endless
+          </span>
+        </div>
         <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
-          {LEVELS.map((level) => {
+          {Array.from({ length: last }, (_, i) => levelAt(i + 1)!).map((level) => {
             const cleared = level.n <= progress.done;
             const open = isOpen(progress, level.n);
             return (
@@ -79,7 +85,8 @@ export function GemnookHome() {
           })}
         </ol>
         <p className="text-muted-foreground text-sm">
-          Finish a picture to open the next. {progress.done === LEVEL_COUNT ? 'You’ve finished them all!' : `${progress.done} of ${LEVEL_COUNT} finished.`}
+          Finish a picture to open the next. There’s no last level: {last + 1}, {last + 2}, {last + 3} and more keep coming.
+          {progress.done > 0 ? ` ${progress.done} finished.` : ''}
         </p>
       </section>
 
@@ -255,11 +262,9 @@ function PlayLevel({ n }: { n: number }) {
           <p className="text-xl font-bold">Picture finished!</p>
           <p className="text-muted-foreground text-sm">Every gem is on its matching color.</p>
           <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-            {n < LEVEL_COUNT && (
-              <Button onClick={() => navigate(`/gemnook/${n + 1}`)}>
-                <PlayIcon /> Next picture
-              </Button>
-            )}
+            <Button onClick={() => navigate(`/gemnook/${n + 1}`)}>
+              <PlayIcon /> Next picture
+            </Button>
             <Button variant="outline" onClick={() => navigate('/gemnook')}>
               All pictures
             </Button>

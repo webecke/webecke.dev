@@ -1,7 +1,7 @@
 // Star Slice's leaderboard API, against a real SQLite database with migrations/ applied.
 import type { WebeckeUser } from '@webecke/sdk';
 import { describe, expect, it } from 'vitest';
-import { LEVEL_COUNT } from '../shared/starslice/levels';
+import { LEVEL_COUNT, MAX_LEVEL } from '../shared/starslice/levels';
 import type { Env } from '../worker/env';
 import worker from '../worker/index';
 import { handleStarslice } from '../worker/starslice';
@@ -70,9 +70,11 @@ describe('progress', () => {
 
   it('turns down a count that isn’t a whole number of levels', async () => {
     const { api, share, rows } = setup();
-    for (const done of [-1, 1.5, LEVEL_COUNT + 1, '3', null, undefined]) expect((await share(ann, done)).status, String(done)).toBe(400);
+    for (const done of [-1, 1.5, MAX_LEVEL + 1, '3', null, undefined]) expect((await share(ann, done)).status, String(done)).toBe(400);
     expect((await api(ann, '/api/starslice/progress', 'not json')).status).toBe(400);
     expect((await share(ann, LEVEL_COUNT)).body).toEqual({ done: LEVEL_COUNT });
+    expect((await share(ann, 13)).body).toEqual({ done: 13 });
+    expect((await share(ann, 150)).body).toEqual({ done: 150 });
     expect(rows()).toHaveLength(1);
   });
 

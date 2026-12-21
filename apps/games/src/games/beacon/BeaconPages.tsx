@@ -2,7 +2,7 @@
  * Beacon's pages between runs:
  *
  * - /beacon            the hub: Campaign or Endless, your loadout, what's ready to buy
- * - /beacon/campaign   20 levels in four chapters, with a briefing for each
+ * - /beacon/campaign   campaign levels in chapters, with a briefing for each; levels keep coming
  * - /beacon/armory     gear (lenses, abilities, augments) to buy, level up and equip
  * - /beacon/workshop   upgrades that make the beacon itself stronger
  *
@@ -11,7 +11,7 @@
 import { Button, cn } from '@webecke/ui';
 import { Backpack, ChevronRight, Flag, Flame, Gauge, Infinity as Endless, Lock, Map as MapIcon, Shield, Sparkles, Trophy, X, Zap } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { CHAPTERS, LEVELS, levelOpen, type Level } from '../../../shared/beacon/campaign';
+import { chapterName, levelAt, levelOpen, levelsListed, type Level } from '../../../shared/beacon/campaign';
 import { GEAR, SLOTS, SLOT_IDS, gearCost, gearOf, isEquipped, isOpen, slotCount, type GearId, type GearKind, type SlotId } from '../../../shared/beacon/gear';
 import { BRANCHES, BRANCH_NAMES, KIND_INFO, MIX_KINDS, UPGRADES, UPGRADE_IDS, costOf, fmt, isUnlocked, upgradesIn, type Branch, type Kind, type UpgradeId } from '../../../shared/beacon/rules';
 import { navigate } from '../../router';
@@ -42,8 +42,11 @@ function gearReady(save: Save): number {
   return g + s;
 }
 
-/** Your next campaign level: the first without stars, or the last. */
-const nextLevel = (save: Save) => (save.stars.findIndex((s) => s === 0) + 1 || LEVELS.length) as number;
+/** Your next campaign level: the first without stars. There is no last level. */
+const nextLevel = (save: Save) => {
+  const i = save.stars.findIndex((s) => s === 0);
+  return (i >= 0 ? i + 1 : save.stars.length + 1) as number;
+};
 
 /* ---------------------------------------------------------------------------------- */
 /* /beacon                                                                             */
@@ -74,7 +77,7 @@ export function BeaconHome() {
             <MapIcon className="size-6" />
             <span className="flex flex-col leading-tight">
               <span>Campaign</span>
-              <span className="text-xs font-normal opacity-80">{save.stars[0] ? `Next: level ${next}, ${LEVELS[next - 1]!.name}` : '20 levels, four chapters'}</span>
+              <span className="text-xs font-normal opacity-80">{save.stars[0] ? `Next: level ${next}, ${levelAt(next)?.name ?? ''}` : 'Levels keep coming, in chapters'}</span>
             </span>
           </Button>
           <Button size="lg" variant="secondary" className="h-16 justify-start px-5 text-left text-lg" onClick={() => navigate('/beacon/play')}>
@@ -87,7 +90,7 @@ export function BeaconHome() {
         </div>
         <dl className="mt-4 grid grid-cols-3 gap-2 text-center lg:max-w-2xl">
           <Stat label="Sparks" value={fmt(save.sparks)} spark />
-          <Stat label="Stars" value={`${stars}/${LEVELS.length * 3}`} />
+          <Stat label="Stars" value={String(stars)} />
           <Stat label="Best wave" value={save.bestWave ? String(save.bestWave) : '–'} />
         </dl>
       </section>
@@ -484,7 +487,9 @@ export function BeaconCampaign() {
   const [save] = useSave();
   const [pick, setPick] = useState(() => nextLevel(save));
   const brief = useRef<HTMLDivElement>(null);
-  const level = LEVELS[pick - 1]!;
+  const level = levelAt(pick) ?? levelAt(1)!;
+  const listed = levelsListed(nextLevel(save));
+  const chapters = Math.ceil(listed / 5);
 
   function choose(n: number) {
     setPick(n);
@@ -500,7 +505,7 @@ export function BeaconCampaign() {
       backLabel={NAME}
       action={
         <span className="inline-flex items-center gap-1 text-sm font-semibold tabular-nums">
-          <Stars n={1} className="[&>svg:nth-child(n+2)]:hidden" /> {stars}/{LEVELS.length * 3}
+          <Stars n={1} className="[&>svg:nth-child(n+2)]:hidden" /> {stars}
         </span>
       }
     >
@@ -509,40 +514,45 @@ export function BeaconCampaign() {
           <Briefing level={level} save={save} />
         </div>
         <div className="flex flex-col gap-4 lg:order-1">
-          {CHAPTERS.map((name, ci) => (
-            <section key={name} className="flex flex-col gap-2">
-              <h3 className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
-                Chapter {ci + 1}: {name}
-              </h3>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
-                {LEVELS.filter((l) => l.chapter === ci + 1).map((l) => {
-                  const open = levelOpen(l.n, save.stars);
-                  const got = save.stars[l.n - 1] ?? 0;
-                  return (
-                    <button
-                      key={l.n}
-                      type="button"
-                      disabled={!open}
-                      onClick={() => choose(l.n)}
-                      aria-pressed={pick === l.n}
-                      className={cn(
-                        'bg-card focus-visible:ring-ring flex min-h-20 flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none',
-                        open ? 'hover:bg-muted/60' : 'opacity-50',
-                        pick === l.n && 'border-primary ring-primary/30 ring-2',
-                      )}
-                    >
-                      <span className="flex w-full items-center justify-between gap-1">
-                        <span className="font-heading text-lg leading-none font-bold tabular-nums">{l.n}</span>
-                        {open ? <Stars n={got} /> : <Lock className="text-muted-foreground size-4" aria-label="Locked" />}
-                      </span>
-                      <span className="text-sm leading-tight font-semibold">{l.name}</span>
-                      {l.boss && <span className="text-xs font-semibold text-violet-600 dark:text-violet-400">{l.boss === 'maw' ? 'The Maw' : 'Leviathan'}</span>}
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          ))}
+          {Array.from({ length: chapters }, (_, ci) => {
+            const from = ci * 5 + 1;
+            const to = Math.min(listed, from + 4);
+            return (
+              <section key={ci} className="flex flex-col gap-2">
+                <h3 className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
+                  Chapter {ci + 1}: {chapterName(ci + 1)}
+                </h3>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+                  {Array.from({ length: to - from + 1 }, (_, i) => levelAt(from + i)!).map((l) => {
+                    const open = levelOpen(l.n, save.stars);
+                    const got = save.stars[l.n - 1] ?? 0;
+                    return (
+                      <button
+                        key={l.n}
+                        type="button"
+                        disabled={!open}
+                        onClick={() => choose(l.n)}
+                        aria-pressed={pick === l.n}
+                        className={cn(
+                          'bg-card focus-visible:ring-ring flex min-h-20 flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none',
+                          open ? 'hover:bg-muted/60' : 'opacity-50',
+                          pick === l.n && 'border-primary ring-primary/30 ring-2',
+                        )}
+                      >
+                        <span className="flex w-full items-center justify-between gap-1">
+                          <span className="font-heading text-lg leading-none font-bold tabular-nums">{l.n}</span>
+                          {open ? <Stars n={got} /> : <Lock className="text-muted-foreground size-4" aria-label="Locked" />}
+                        </span>
+                        <span className="text-sm leading-tight font-semibold">{l.name}</span>
+                        {l.boss && <span className="text-xs font-semibold text-violet-600 dark:text-violet-400">{l.boss === 'maw' ? 'The Maw' : 'Leviathan'}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
+          <p className="text-muted-foreground text-sm">Clear a level to open the next. There’s no last level: {listed + 1}, {listed + 2}, {listed + 3} and more keep coming.</p>
         </div>
       </div>
     </TablePage>
@@ -556,7 +566,7 @@ function Briefing({ level, save }: { level: Level; save: Save }) {
   return (
     <Panel title={`${level.n}. ${level.name}`} icon={<Flag className="text-primary size-5" />} action={<Stars n={got} />}>
       <p className="text-muted-foreground -mt-2 text-xs font-semibold tracking-wide uppercase">
-        {CHAPTERS[level.chapter - 1]} · {level.waves} waves
+        {chapterName(level.chapter)} · {level.waves} waves
       </p>
       <p className="text-sm">{level.brief}</p>
       <div className="flex flex-col gap-1.5">

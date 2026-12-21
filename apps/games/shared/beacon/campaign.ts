@@ -1,7 +1,9 @@
 /**
- * Beacon's campaign: 20 levels in four chapters, each a set number of waves with its own
- * mix of shades. Clear the last wave to win; stars for how much light is left. Levels
- * open one after another, and clearing them opens new gear in the Armory.
+ * Beacon's campaign: the first 20 levels in four chapters, each a set number of waves
+ * with its own mix of shades. Later levels are made from the level number so every
+ * phone gets the same fight, and there is no last level. Endless is a separate mode
+ * and stays as it is. Clear the last wave to win; stars for how much light is left.
+ * Levels open one after another, and clearing them opens new gear in the Armory.
  *
  * The rules play a level through `newRun(…, { level })`; this file is only the data and
  * the small sums for stars and rewards.
@@ -33,6 +35,61 @@ export interface Level {
 
 export const CHAPTERS = ['The Shoals', 'The Reef', 'The Fog Banks', 'The Deep'] as const;
 
+/** The first stretch of campaign levels, kept exactly as they shipped. */
+export const FIRST_LEVELS = 20;
+/** The highest campaign level a link or a save will accept. */
+export const MAX_LEVEL = 100_000;
+/** How many levels the campaign list shows at least, locked ones included. */
+export const LEVELS_SHOWN = 24;
+/** How many locked levels ahead the list always shows. */
+export const LEVELS_AHEAD = 8;
+
+/** A campaign level number the generator and the pages will accept. */
+export const isLevelNumber = (n: number) => Number.isSafeInteger(n) && n >= 1 && n <= MAX_LEVEL;
+
+const LATER_NAMES = ['Night Water', 'Cold Current', 'Far Beacon', 'Black Swell', 'Last Lantern', 'Open Sea', 'Salt Wind', 'Deep Watch'] as const;
+const later = new Map<number, Level>();
+
+/** Chapter name for a campaign level, cycling the four shipped chapters after them. */
+export function chapterName(chapter: number): string {
+  if (chapter >= 1 && chapter <= CHAPTERS.length) return CHAPTERS[chapter - 1]!;
+  const i = Math.max(0, chapter - 1);
+  return `${CHAPTERS[i % CHAPTERS.length]} ${Math.floor(i / CHAPTERS.length) + 1}`;
+}
+
+/**
+ * The last level number the campaign list shows: every level up through the next one
+ * you can play, then locked ones ahead, and at least LEVELS_SHOWN.
+ */
+export function levelsListed(next: number): number {
+  const n = isLevelNumber(next) ? next : 1;
+  return Math.min(MAX_LEVEL, Math.max(LEVELS_SHOWN, n + LEVELS_AHEAD));
+}
+
+/** A later campaign level, from its number. Difficulty rises slowly and then holds. */
+function laterLevel(n: number): Level {
+  const hit = later.get(n);
+  if (hit) return hit;
+  const extra = n - FIRST_LEVELS;
+  const chapter = Math.floor((n - 1) / 5) + 1;
+  const boss: Level['boss'] = n % 10 === 0 ? 'maw' : n % 5 === 0 ? 'boss' : undefined;
+  const level: Level = {
+    n,
+    name: LATER_NAMES[(n - 1) % LATER_NAMES.length]!,
+    chapter,
+    tier: Math.min(48, 36 + Math.floor(extra * 0.25)),
+    waves: Math.min(10, 8 + (n % 3)),
+    count: 1,
+    mix: { wisp: 3, dart: 3, brute: 2, spitter: 2, swarm: 2, husk: 2, warden: 1, splitter: 2 },
+    ...(boss ? { boss } : {}),
+    reward: Math.min(4000, 1800 + extra * 20),
+    brief: boss === 'maw' ? 'The Maw rises again, spilling swarms as it comes.' : boss === 'boss' ? 'A Leviathan rises on the last wave.' : 'The sea keeps sending shades. Hold the light.',
+    tips: ['storm', 'spire', 'seawall'],
+  };
+  later.set(n, level);
+  return level;
+}
+
 const all = { wisp: 3, dart: 3, brute: 2, spitter: 2, swarm: 2, husk: 2, warden: 1, splitter: 2 };
 
 export const LEVELS: Level[] = [
@@ -61,7 +118,10 @@ export const LEVELS: Level[] = [
   { n: 20, name: 'The Maw', chapter: 4, tier: 36, waves: 10, count: 1, mix: all, boss: 'maw', reward: 1800, brief: 'The Maw rises from the deep, spilling swarms as it comes.', tips: ['storm', 'spire', 'seawall'] },
 ];
 
-export const levelAt = (n: number): Level | null => LEVELS[n - 1] ?? null;
+export function levelAt(n: number): Level | null {
+  if (!isLevelNumber(n)) return null;
+  return LEVELS[n - 1] ?? laterLevel(n);
+}
 
 /** Stars for a cleared level, by the share of health left: one for a clear, two at half, three at 85%. */
 export const starsFor = (hpShare: number) => (hpShare >= 0.85 ? 3 : hpShare >= 0.5 ? 2 : 1);
@@ -72,9 +132,9 @@ export const starReward = (level: Level, before: number, after: number) => Math.
 /** How many levels are cleared (they open in order, so that's the furthest one). */
 export const clearedCount = (stars: readonly number[]) => {
   let n = 0;
-  while (n < LEVELS.length && (stars[n] ?? 0) > 0) n++;
+  while (n < MAX_LEVEL && (stars[n] ?? 0) > 0) n++;
   return n;
 };
 
 /** Whether a level can be played: the first, or the one after a cleared one. */
-export const levelOpen = (n: number, stars: readonly number[]) => n >= 1 && n <= LEVELS.length && (n === 1 || (stars[n - 2] ?? 0) > 0);
+export const levelOpen = (n: number, stars: readonly number[]) => isLevelNumber(n) && (n === 1 || (stars[n - 2] ?? 0) > 0);

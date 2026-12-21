@@ -43,7 +43,7 @@ import {
   traitAwake,
   type Save,
 } from '../shared/lowstar/save';
-import { FLOOR_COUNT, floorPlan, floorReward, isBossFloor, makeRng } from '../shared/lowstar/tower';
+import { FLOOR_COUNT, floorPlan, floorReward, foeScale, isBossFloor, makeRng } from '../shared/lowstar/tower';
 
 const squadOf = (save: Save) => fighters(save).map((id) => loadout(id, statsOf(save, id), traitAwake(save.heroes[id])));
 const fresh = (floor = 1, seed = 7) => startBattle(floor, squadOf(emptySave()), seed);
@@ -75,7 +75,15 @@ describe('lowstar tower', () => {
       expect(last.some((s) => s.kind === 'boss')).toBe(isBossFloor(f));
     }
     expect(floorPlan(0).floor).toBe(1);
-    expect(floorPlan(500).floor).toBe(FLOOR_COUNT);
+    expect(floorPlan(500).floor).toBe(500);
+    for (const f of [101, 150, 300, 1000]) {
+      const plan = floorPlan(f);
+      expect(plan.floor).toBe(f);
+      expect(plan.waves.length).toBeGreaterThanOrEqual(1);
+      expect(plan.waves.flat().length).toBeGreaterThan(0);
+      expect(foeScale(f)).toBeGreaterThan(foeScale(100));
+      expect(foeScale(f)).toBeLessThan(foeScale(100) + 40);
+    }
   });
 
   it('pays more for the first clear and most for a boss', () => {
@@ -345,7 +353,7 @@ describe('lowstar save', () => {
     });
     expect(odd.crystals).toBe(0);
     expect(odd.gold).toBe(300);
-    expect(odd.best).toBe(FLOOR_COUNT);
+    expect(odd.best).toBe(9999);
     expect(odd.pity5).toBe(PITY5 - 1);
     expect(odd.heroes.ghost).toBeUndefined();
     const h = odd.heroes[STARTERS[0]];

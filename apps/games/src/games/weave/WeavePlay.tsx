@@ -16,7 +16,7 @@ import { ArrowLeft, Map as MapIcon, Play, RotateCcw, Star } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { newSeed } from '../../../shared/arcade';
 import { COLS, KIND_NAMES, ROWS, adjacent, at, canSwap, colOf, findMove, rowOf, startLevel, swap, type Blast, type Frame, type Grid, type Level, type Piece, type WeaveState } from '../../../shared/weave';
-import { CHAPTERS, LEVEL_COUNT, chapterOf } from '../../../shared/weave-levels';
+import { chapterAt } from '../../../shared/weave-levels';
 import { FullScreenButton, Fit, PlayFrame, useFullScreenPlay, useQuietFocus } from '../../components/PlayFrame';
 import { Link, navigate } from '../../router';
 import { keyDirection } from '../arcade/Arcade';
@@ -124,7 +124,7 @@ const color = (p: Piece | null | undefined) => (p?.kind === 'gem' ? GEM_COLORS[p
 export function WeavePlay({ n, level }: { n: number; level: Level }) {
   const play = useFullScreenPlay();
   const [round, setRound] = useState(0);
-  const chapter = CHAPTERS[chapterOf(n)]!;
+  const chapter = chapterAt(n);
   return (
     <Container wide className="flex flex-1 flex-col gap-4 py-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-6">
       <div className="flex items-center gap-2">
@@ -312,7 +312,7 @@ function Game({ n, level, onAgain }: { n: number; level: Level; onAgain: () => v
     if (st.phase === 'won') {
       const best = bestOn(loadProgress(), n);
       const result = recordWin(n, st.earned, st.score);
-      if (result.first && n < LEVEL_COUNT) markJustOpened(n + 1);
+      if (result.first) markJustOpened(n + 1);
       setOver({ won: true, stars: st.earned, score: st.score, newBest: result.newBest && best > 0, best: Math.max(best, st.score) });
     } else if (st.phase === 'lost') {
       setOver({ won: false, lostTo: st.lostTo ?? 'moves', goals: st.goals.map((g) => g.left) });
@@ -646,7 +646,6 @@ function Hud({ level, view, goals, rising }: { level: Level; view: View; goals: 
 /** Over the board when a level's won: its stars, one at a time, the score, and what next. */
 function Won({ n, over, onAgain }: { n: number; over: Extract<Over, { won: true }>; onAgain: () => void }) {
   const next = useQuietFocus<HTMLButtonElement>(500);
-  const last = n >= LEVEL_COUNT;
   return (
     <div className="weave-sheet absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-2xl bg-[#05101a]/80 p-4 text-center backdrop-blur-[2px]" role="dialog" aria-modal="false" aria-label={`Level ${n} won, ${over.stars} of 3 stars`}>
       <p className="text-sm font-semibold tracking-widest text-white/70 uppercase">Level {n} woven</p>
@@ -661,18 +660,16 @@ function Won({ n, over, onAgain }: { n: number; over: Extract<Over, { won: true 
       </div>
       <p className="text-4xl font-bold text-white tabular-nums">{over.score.toLocaleString()}</p>
       {over.newBest ? <p className="bg-highlight text-highlight-foreground rounded-full px-3 py-1 text-sm font-bold">New best!</p> : over.best > over.score && <p className="text-sm text-white/80">Your best: {over.best.toLocaleString()}</p>}
-      <Button ref={next} size="lg" className="mt-1" onClick={() => navigate(last ? '/weave' : `/weave/${n + 1}`)}>
-        {last ? <MapIcon /> : <Play className="fill-current" />} {last ? 'Back to the map' : 'Next level'}
+      <Button ref={next} size="lg" className="mt-1" onClick={() => navigate(`/weave/${n + 1}`)}>
+        <Play className="fill-current" /> Next level
       </Button>
       <div className="flex gap-2">
         <Button variant="secondary" onClick={onAgain}>
           <RotateCcw /> Replay
         </Button>
-        {!last && (
-          <Button variant="secondary" onClick={() => navigate('/weave')}>
-            <MapIcon /> Map
-          </Button>
-        )}
+        <Button variant="secondary" onClick={() => navigate('/weave')}>
+          <MapIcon /> Map
+        </Button>
       </div>
     </div>
   );
