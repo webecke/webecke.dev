@@ -43,6 +43,8 @@ export type NewsItem =
   | { k: 'died'; who: string; how: DeathCause; role: RoleId | null; team: Team | null }
   /** Nobody died in the night. */
   | { k: 'quiet' }
+  /** The Bartender poured `n` drinks last night (whoever drank them slept through their move). */
+  | { k: 'drink'; n: number }
   /** Someone was attacked in the night but the Doctor saved them (`who`: their keys; older games have none). */
   | { k: 'survived'; who?: string[] }
   /** Nobody was voted out: a tie, not enough votes, or the town chose to skip. */

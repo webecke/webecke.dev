@@ -4,7 +4,7 @@
  * end, with every role turned over and the whole story of what really happened.
  */
 import { Avatar, Button, ButtonLink, Dialog, Input, cn } from '@webecke/ui';
-import { Check, Eye, EyeOff, Ghost, Landmark, LoaderCircle, Lock, MessagesSquare, Moon, RotateCcw, Send, ShieldCheck, Skull, Sun, Trophy } from 'lucide-react';
+import { Check, Eye, EyeOff, Ghost, Landmark, LoaderCircle, Lock, MessagesSquare, Moon, RotateCcw, Send, ShieldCheck, Skull, Sun, Trophy, Wine } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CHAT_MAX, type ClientMessage, type GameView, type NewsItem, type PlayerView, type StoryLine } from '../../../shared/mafia/online';
 import { ROLES } from '../../../shared/mafia/roles';
@@ -140,7 +140,7 @@ function NewsCard({ item, g, name, who, delay }: { item: NewsItem; g: GameView; 
       </li>
     );
   }
-  const Icon = item.k === 'dawn' ? Sun : item.k === 'dusk' ? Moon : item.k === 'mayor' ? Landmark : null;
+  const Icon = item.k === 'dawn' ? Sun : item.k === 'dusk' ? Moon : item.k === 'mayor' ? Landmark : item.k === 'drink' ? Wine : null;
   return (
     <li className="reveal font-heading flex items-center gap-2 text-lg" style={{ animationDelay: `${delay}s` }}>
       {Icon && <Icon className="size-5 shrink-0 text-(--gold)" aria-hidden />}
