@@ -17,8 +17,7 @@ import { GAMES, TYPE_ICONS, gameOf, type Game } from './games';
 import { GAME_TYPE_INFO, GAME_TYPE_OF, isGameId, type GameId } from '../shared/games';
 import { seatPath, type YourSeat } from '../shared/seats';
 import { WHO, WHO_LABEL, byType, playersLabel, suits, type Who } from './games/players';
-import { Bunting } from './components/Carnival';
-import { JoinTicket } from './components/CodeJoin';
+import { JoinBar } from './components/CodeJoin';
 import { TileStar } from './components/FavoriteStar';
 import { useFavorites } from './favorites';
 import { api } from './api';
@@ -32,11 +31,8 @@ export function Hub() {
           <YourGames />
           <Today />
         </div>
-        <div className="bg-card shadow-card order-first overflow-hidden rounded-2xl border lg:order-2">
-          <Bunting className="h-6" />
-          <div className="px-3 pt-1 pb-3">
-            <JoinTicket />
-          </div>
+        <div className="order-first lg:order-2">
+          <JoinBar />
         </div>
       </div>
       <Favorites />
