@@ -35,6 +35,7 @@ import { StarsliceIcon } from './starslice/art';
 import { BuzzyBeeIcon } from './buzzybee/BuzzyBeeIcon';
 import { BeaconIcon } from './beacon/art';
 import { GatecrashIcon } from './gatecrash/art';
+import { DownshaftIcon } from './downshaft/art';
 import { LowstarIcon } from './lowstar/art';
 import { GemnookIcon } from './gemnook/art';
 import type { Players } from './players';
@@ -312,6 +313,14 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: GatecrashIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'banner', color: '#2563c9' },
+  },
+  downshaft: {
+    slug: 'downshaft',
+    name: 'Downshaft',
+    tagline: 'A fox burglar works down a tower by elevator, grabbing blueprints and dodging watchbots. Every tower is new, and taller than the last.',
+    Icon: DownshaftIcon,
+    players: { min: 1, max: 1 },
+    theme: { name: 'downshaft', color: '#23306b' },
   },
   lowstar: {
     slug: 'lowstar',

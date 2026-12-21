@@ -129,6 +129,10 @@ export const ART_NAMES = [
   'gemnook-2',
   'gemnook-3',
   'gemnook-4',
+  'downshaft-1',
+  'downshaft-2',
+  'downshaft-3',
+  'downshaft-4',
 ] as const;
 export type ArtName = (typeof ART_NAMES)[number];
 
@@ -770,6 +774,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Fill the picture',
       text: 'Finish when every socket holds its color. Undo the last move, or restart if the tray is full and stuck.',
       art: 'gemnook-4',
+    },
+  ],
+  downshaft: [
+    {
+      title: 'Ride the elevators down',
+      text: 'Stand by an elevator and it comes to your floor. Walk in, then hold ↑ or ↓ to ride. Walk out at any floor.',
+      art: 'downshaft-1',
+    },
+    {
+      title: 'Grab every blueprint',
+      text: 'Doors that glow teal hide a blueprint. Stand at one and press ↑ to slip in. The street door opens once you have them all.',
+      art: 'downshaft-2',
+    },
+    {
+      title: 'Duck high, jump low',
+      text: 'Watchbots step out of the other doors and shoot. Duck under high shots and jump over low ones, and shoot back.',
+      art: 'downshaft-3',
+    },
+    {
+      title: 'Lights out',
+      text: 'Jump and shoot a lamp: it falls on any bot below, and the dark slows the rest down for a while.',
+      art: 'downshaft-4',
     },
   ],
 };

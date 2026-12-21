@@ -3088,7 +3088,111 @@ export const ART: Record<ArtName, () => ReactNode> = {
       </Label>
     </Scene>
   ),
+  'downshaft-1': () => (
+    <DsRoom>
+      <rect x="104" y="6" width="32" height="144" fill="#0b0e22" />
+      <rect x="104" y="70" width="32" height="52" fill="#b8bfd6" stroke="#7c849c" strokeWidth="3" />
+      <line x1="120" y1="6" x2="120" y2="70" stroke="#4b5068" strokeWidth="2" />
+      <DsFox x={120} y={122} />
+      <Arrow x1={150} y1={92} x2={150} y2={130} c="#ffd166" w={2.5} />
+      <Arrow x1={150} y1={84} x2={150} y2={46} c="#ffd166" w={2.5} />
+    </DsRoom>
+  ),
+  'downshaft-2': () => (
+    <DsRoom>
+      <DsDoor x={120} lit />
+      <DsFox x={120} y={122} />
+      <Arrow x1={150} y1={110} x2={150} y2={78} c="#36e2c7" w={2.5} />
+      <Label x={196} y={70} c="#36e2c7" size={12}>
+        +500
+      </Label>
+      <DsDoor x={44} />
+    </DsRoom>
+  ),
+  'downshaft-3': () => (
+    <DsRoom>
+      <DsDoor x={196} />
+      <DsBot x={176} y={122} />
+      <DsFox x={66} y={122} duck />
+      <line x1="100" y1="92" x2="130" y2="92" stroke="#ffb14a" strokeWidth="3.5" strokeLinecap="round" />
+      <Label x={64} y={40} c="#ffffff" size={11}>
+        high? duck
+      </Label>
+      <Label x={64} y={56} c="#ffffff" size={11}>
+        low? jump
+      </Label>
+    </DsRoom>
+  ),
+  'downshaft-4': () => (
+    <DsRoom dark>
+      <line x1="150" y1="20" x2="150" y2="62" stroke="#11131f" strokeWidth="2" />
+      <path d="M144 62h12l7 10h-26Z" fill="#c9cfe0" />
+      <Arrow x1={150} y1={78} x2={150} y2={98} c="#ffd166" w={2} dash="3 3" />
+      <DsBot x={150} y={122} />
+      <DsFox x={70} y={104} />
+      <line x1="94" y1="66" x2="120" y2="66" stroke="#8ff7ff" strokeWidth="3.5" strokeLinecap="round" />
+      <Label x={200} y={40} c="#ffd166" size={12}>
+        +300
+      </Label>
+    </DsRoom>
+  ),
 };
+
+// ——— Downshaft ———
+
+/** One floor of the tower, seen from the side. */
+function DsRoom({ children, dark }: { children: ReactNode; dark?: boolean }) {
+  return (
+    <Scene bg="#1b2150">
+      <rect x="0" y="6" width={W} height="116" fill="#2c3150" />
+      <rect x="0" y="108" width={W} height="4" fill="#3d4470" />
+      <rect x="0" y="122" width={W} height="28" fill="#141729" />
+      {children}
+      {dark && <rect x="0" y="0" width={W} height={H} rx="14" fill="#04050e" opacity="0.45" />}
+    </Scene>
+  );
+}
+
+function DsDoor({ x, lit }: { x: number; lit?: boolean }) {
+  return (
+    <g>
+      <rect x={x - 15} y={58} width="30" height="64" fill={lit ? '#36e2c7' : '#1a1d2e'} />
+      <rect x={x - 12} y={61} width="24" height="61" fill={lit ? '#17685f' : '#4a5072'} />
+      {lit && <rect x={x - 7} y={72} width="14" height="10" fill="#7fb8ff" />}
+    </g>
+  );
+}
+
+/** The fox burglar: orange, masked, in a navy coat. (x, y) is where its feet are. */
+function DsFox({ x, y, duck }: { x: number; y: number; duck?: boolean }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(1 ${duck ? 0.65 : 1})`}>
+      <ellipse cx="-13" cy="-18" rx="10" ry="5" fill="#f07a2b" transform="rotate(-30 -13 -18)" />
+      <rect x="-5" y="-12" width="4" height="12" fill="#1a1a24" />
+      <rect x="1" y="-12" width="4" height="12" fill="#1a1a24" />
+      <rect x="-9" y="-33" width="18" height="23" rx="4" fill="#2d3a5a" />
+      <rect x="2" y="-28" width="12" height="4" fill="#9aa3b5" />
+      <circle cx="1" cy="-39" r="8" fill="#f07a2b" />
+      <path d="M-6 -43l2-9 4 6M2 -46l4-6 2 9" fill="#f07a2b" />
+      <path d="M2 -39l11 2-11 3Z" fill="#fff3e4" />
+      <rect x="-3" y="-43" width="12" height="3.5" fill="#1a1a24" />
+    </g>
+  );
+}
+
+/** A watchbot: round steel, one red visor. */
+function DsBot({ x, y }: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <rect x="-10" y="-8" width="20" height="8" rx="3" fill="#2b2f3d" />
+      <rect x="-10" y="-35" width="20" height="28" rx="5" fill="#a4adbf" />
+      <path d="M-9 -35a9 9 0 0 1 18 0Z" fill="#a4adbf" />
+      <rect x="-11" y="-42" width="11" height="5" rx="2" fill="#41101a" />
+      <rect x="-9" y="-41" width="4" height="3" fill="#ff3b4e" />
+      <rect x="-16" y="-24" width="12" height="3" fill="#5f6779" />
+    </g>
+  );
+}
 
 function NookGem({ x, y, c, home }: { x: number; y: number; c: number; home?: boolean }) {
   const look = GEM_LOOK[c - 1]!;
