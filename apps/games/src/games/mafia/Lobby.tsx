@@ -253,27 +253,30 @@ function Field({ label, htmlFor, children }: { label: string; htmlFor?: string; 
 const Hint = ({ children }: { children: React.ReactNode }) => <p className="text-muted-foreground text-sm">{children}</p>;
 
 /** What everyone but the host sees: the roles in play and the rules. */
-export function SetupSummary({ g }: { g: GameView }) {
+/** The game's setup: the roles in play (unless `roles` is false: TV mode shows them in its top bar) and the rules. */
+export function SetupSummary({ g, roles = true }: { g: GameView; roles?: boolean }) {
   const s = g.settings;
   const villagers = Math.max(0, g.players.length - specialCount(s.roles));
   const inPlay = SPECIAL_ROLES.filter((r) => s.roles[r] > 0);
   return (
-    <Panel title="In this game">
-      <ul className="flex flex-wrap gap-2">
-        {inPlay.map((r) => (
-          <li key={r} className={`team-${ROLES[r].team} flex items-center gap-1.5 rounded-full border border-(--team)/40 bg-(--team)/10 px-3 py-1`}>
-            <RoleIcon role={r} className="size-4" />
-            {s.roles[r] > 1 && <span className="font-bold tabular-nums">{s.roles[r]}×</span>}
-            {ROLES[r].name}
-          </li>
-        ))}
-        {villagers > 0 && (
-          <li className="team-town flex items-center gap-1.5 rounded-full border border-(--team)/40 bg-(--team)/10 px-3 py-1">
-            <RoleIcon role="villager" className="size-4" />
-            <span className="font-bold tabular-nums">{villagers}×</span> Villager
-          </li>
-        )}
-      </ul>
+    <Panel title={roles ? 'In this game' : 'The rules'}>
+      {roles && (
+        <ul className="flex flex-wrap gap-2">
+          {inPlay.map((r) => (
+            <li key={r} className={`team-${ROLES[r].team} flex items-center gap-1.5 rounded-full border border-(--team)/40 bg-(--team)/10 px-3 py-1`}>
+              <RoleIcon role={r} className="size-4" />
+              {s.roles[r] > 1 && <span className="font-bold tabular-nums">{s.roles[r]}×</span>}
+              {ROLES[r].name}
+            </li>
+          ))}
+          {villagers > 0 && (
+            <li className="team-town flex items-center gap-1.5 rounded-full border border-(--team)/40 bg-(--team)/10 px-3 py-1">
+              <RoleIcon role="villager" className="size-4" />
+              <span className="font-bold tabular-nums">{villagers}×</span> Villager
+            </li>
+          )}
+        </ul>
+      )}
       <ul className="text-muted-foreground grid gap-1 text-sm sm:grid-cols-2">
         <li>{s.hostPlays ? `${g.hostName} plays too.` : `${g.hostName} narrates.`}</li>
         <li>{{ role: 'The dead’s roles are revealed.', team: 'Only the dead’s side is revealed.', none: 'The dead take their secrets with them.' }[s.reveal]}</li>
