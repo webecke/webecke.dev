@@ -75,10 +75,18 @@ export interface CaseCard {
   name?: string;
   text: string;
   prompt?: string;
+  /** What the card's numbers and terms mean, behind its info button. */
+  info?: InfoNote[];
   /** Skipped in the list's order; reached only through a choice's `next`. */
   branch?: boolean;
   left: Choice;
   right: Choice;
+}
+
+/** One term on a card (a vital sign, a test, a word) and what it means. */
+export interface InfoNote {
+  term: string;
+  text: string;
 }
 
 /** How a portrait looks: a preset's name plus any of its parts (see src/games/rounds/art.tsx). */
@@ -142,6 +150,14 @@ export function validateCase(c: unknown): string[] {
     else if (ids.has(k.id)) e.push(`${at}: the id is used twice.`);
     else ids.add(k.id);
     if (typeof k.text !== 'string' || !k.text) e.push(`${at} needs "text".`);
+    if (k.info !== undefined) {
+      if (!Array.isArray(k.info)) e.push(`${at}: "info" must be a list of {"term", "text"}.`);
+      else
+        k.info.forEach((n: unknown, j) => {
+          if (!isObject(n) || typeof n.term !== 'string' || !n.term.trim() || typeof n.text !== 'string' || !n.text.trim())
+            e.push(`${at}, info ${j + 1}: needs a "term" and its "text".`);
+        });
+    }
     for (const s of ['left', 'right'] as const) {
       const ch = k[s];
       if (!isObject(ch)) {

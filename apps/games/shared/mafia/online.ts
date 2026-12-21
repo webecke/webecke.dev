@@ -43,8 +43,10 @@ export type NewsItem =
   | { k: 'died'; who: string; how: DeathCause; role: RoleId | null; team: Team | null }
   /** Nobody died in the night. */
   | { k: 'quiet' }
-  /** Someone was attacked in the night but lived. */
-  | { k: 'survived' }
+  /** The Bartender poured `n` drinks last night (whoever drank them slept through their move). */
+  | { k: 'drink'; n: number }
+  /** Someone was attacked in the night but the Doctor saved them (`who`: their keys; older games have none). */
+  | { k: 'survived'; who?: string[] }
   /** Nobody was voted out: a tie, not enough votes, or the town chose to skip. */
   | { k: 'spared'; why: 'tie' | 'short' | 'skip' | 'nobody' }
   | { k: 'mayor'; who: string }
@@ -140,7 +142,7 @@ export interface GameView {
   timeLeft: number | null;
   /** The Mayor who has revealed themself (their vote counts twice), by key. */
   mayor: string | null;
-  /** Everyone has voted: the vote closes when the clock runs out. */
+  /** Everyone has voted, or the host closed the vote: it closes when the clock runs out. */
   closing: boolean;
   /** How many still have to move (night), vote (day), or say they're ready (roles). */
   waiting: number;

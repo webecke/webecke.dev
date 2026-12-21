@@ -13,7 +13,7 @@ The games come in six **game types** (`shared/games.ts`), by whether you think o
 alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook), **arcade** (Dungeon Dash, Parry,
 Spell Slinger, Tiles, Pulse, Star Slice, Beacon, Gatecrash, Night Shift), **turn based** (Tack, and the table games below: Chess,
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, Emberwild and Chalice), **brawl**
-(Goat Sumo, Goat Royale), **party** (Mafia, Undertow) and **talk** (36 Questions, 20 Questions).
+(Goat Sumo, Goat Royale, Rang Riot, Bannerfall), **party** (Mafia, Undertow) and **talk** (36 Questions, 20 Questions).
 
 **The front page** (`src/Hub.tsx`) is, from the top: the join box, **Your games** (your
 online games with other people, your move first), **Favorites** (just the icons, scrolling
@@ -43,7 +43,7 @@ Every game's card says how many can play (from 1 when one person can
 play the computer) and, with a robot, whether computer players can join a real game, not just
 practice (`players` in `src/games/index.ts`). Each game has its own API at `/api/<id>/`, and what games have in
 common is shared: the arcade games (all but Pulse, Star Slice and Beacon) share one handler and table, the real-time games
-(the arcade games, Spellweave, Goat Sumo and a Goat Royale brawl here) share full screen play
+(the arcade games, Spellweave, Goat Sumo, and a Goat Royale brawl or Rang Riot match here) share full screen play
 (`src/components/PlayFrame.tsx`), and every game with
 leaderboards uses the same board code (`shared/boards.ts`, `worker/boards.ts`,
 `src/components/Leaderboard.tsx`).
@@ -75,8 +75,8 @@ passes its own words. The arcade games' and Star Slice's were `/<game>/leaderbir
 and those links forward (`src/App.tsx`). A new game's is a leaderboard unless it's about
 birds.
 
-**One join code means one game, across the whole site.** Tables, Mafia, Undertow and Goat
-Royale's party mode all draw from the same 4-letter codes, and a new one is never a code any of
+**One join code means one game, across the whole site.** Tables, Mafia, Undertow, Goat
+Royale's and Rang Riot's party modes all draw from the same 4-letter codes, and a new one is never a code any of
 them is using (`worker/venue/codes.ts` looks in all their lists). So any join box takes
 any code: the front page's (the slim gold "Got a code?" bar) and each game's ask
 `/api/codes/<CODE>` which game has it, say "Mafia. Taking you there…", and go to
@@ -205,7 +205,8 @@ two buttons under it, or the arrow keys); which choice sits on which side is shu
 time. Four meters (patient stability, time, patient trust, hospital resources, 0–100) move
 with each choice, and one reaching 0 or 100 ends the case. Dots over the meters show which
 ones a choice will move as you lean the card. A choice can jump to a **branch** card (what
-happens after a mistake). After each case a **debrief** goes through every decision (each
+happens after a mistake). Cards stay short: the ⓘ button in a card's corner (or the i key)
+opens what its vitals, labs and terms mean (`info` on each card). After each case a **debrief** goes through every decision (each
 choice is best, acceptable, not indicated or dangerous, with why), the cards not reached,
 teaching points, a table and links to the MCAT and EMT training. Finishing a case with 80%
 best calls **masters** its diagnosis, and harder tiers unlock as diagnoses are mastered. A
@@ -322,11 +323,19 @@ chat.
   the Worker then connects it as a watcher whoever is signed in, so a player can put
   their own laptop on the TV and nothing of theirs (role, night move, notes, the Mafia's
   chat, a narrator's secrets) ever reaches that screen. It fills the screen without
-  scrolling: the skyline with the phase and its clock (the join code in the lobby),
-  everyone as a card in their seat (the dead stay put; votes fill the accused red), and a
-  column with what's happening now, the news, the graveyard and the roles in play (the
-  winner and the whole story at the end). The page grows with the screen (`data-tv` on
-  `<html>` sets the root font size), keeps the screen awake and can go full screen.
+  scrolling: the roles in play across the top bar (a dot for each copy, filled while it's
+  alive, when roles are revealed or the game is over; each side's alive/all when only
+  sides are; just the roles when nothing is), the skyline with the phase and its clock
+  (the join code in the lobby), everyone as a card in their seat (the dead stay put; votes
+  fill the accused red), and a column with what's happening now, the news, the graveyard
+  and the rules (the winner and the whole story at the end). The page grows with the screen (`data-tv` on
+  `<html>` sets the root font size), keeps the screen awake and can go full screen. Each
+  time the game moves on (roles dealt, night falls, dawn, the vote, the Hunter, the Mayor,
+  the end), a full-screen card (`Curtain.tsx`) shows for 5 to 10 seconds what just happened:
+  who died and how, who the Doctor saved, a small line if the Bartender poured a drink,
+  then everyone dead so far. It's green for good
+  news for the town, red for bad, gold for neither. Tap or Escape closes it; moments that
+  come close together wait their turn.
 
 - The roles (`shared/mafia/roles.ts`): town (Villager, Doctor, Detective, Vigilante,
   Bartender, Hunter, Mayor), Mafia (Mafioso, Godfather) and neutral (Jester, Serial
@@ -335,9 +344,10 @@ chat.
 - A night resolves in order: the Bartender's drink (that player's move doesn't happen),
   the Doctor's protection, the Detective's finding (the Godfather reads innocent), then
   the killings (the Mafia's pick is the Godfather's, or the most-picked, a tie at random).
-  It ends when everyone alive has moved, at the timer, or when the host ends it.
-- A day ends when the timer runs out or the host closes the vote; once everyone has voted
-  it closes 10 seconds later (`CLOSING_MS`), so people can still change their minds. A
+  The town hears who the Doctor saved, by name, and that the Bartender poured a drink
+  (not who drank it). It ends when everyone alive has moved, at the timer, or when the host ends it.
+- A day ends when the timer runs out, or 10 seconds (`CLOSING_MS`) after everyone has voted
+  or the host closes the vote, so people can still vote or change their minds. A
   revealed Mayor's vote counts twice. A Hunter who dies gets 90 seconds for a last shot.
 - The town wins when no Mafia and no Serial Killer are left; the Mafia when it's at least
   half of those left (and the killer is gone); the killer when one other is left; the
@@ -383,9 +393,12 @@ talking and voting time, bells each, and whether the one voted up is said to be 
   open for `MIN_TASK_MS`, standing next to it. When every diver's job is done, the divers
   win. Mimics get pretend jobs that count for nothing. Ghosts keep doing theirs.
 - **Mimics** ambush a diver in reach (a wait between ambushes), leaving an empty
-  helmet; slip through linked pipes unseen; and sabotage: cut the lights (fixed at the
-  fuse box in the Pumps) or crack the hull (shut both valves in 45 seconds or the Mimics
-  win).
+  helmet. The diver in reach gets a pink ring; the game also counts where that diver
+  stood in the last `AMBUSH_LAG_MS`, since the Mimic's phone shows everyone a moment
+  late, and the Mimic stays where they are. The diver sees a full-screen "You have
+  died!" and carries on as a ghost. Mimics also slip through linked pipes unseen, and
+  sabotage: cut the lights (fixed at the fuse box in the Pumps) or crack the hull (shut
+  both valves in 45 seconds or the Mimics win).
 - **A sabotage looks like an emergency** (`Emergency.tsx`, the `.siren` styles in
   `src/styles.css`), on phones and the TV alike. A cracked hull is a red alarm: the
   screen's edges pulse, a beacon sweeps round, hazard tape runs along the top and bottom,
@@ -775,6 +788,85 @@ the venue, the TV and phones send each other is `shared/royale-online.ts`. The p
 and draws it), `draw.ts` (the canvas) and `controls.tsx` (the touch pad, keyboard and
 controllers). Nothing is recorded.
 
+**Rang Riot** (`/rangriot`) is a boomerang brawl for up to 6 critters (Fox, Frog, Owl, Seal,
+Bunny and Bee) in big top-down arenas, an original game in the spirit of couch party
+brawlers. The stick runs and aims; **RANG** tapped swipes up close (it hits, and knocks
+throws and shots away), held winds up and let go throws the way you face, further the
+longer it's held. The boomerang flies out, comes back, and is caught to throw again; tap
+RANG while it's out to call it back. One stuck on a wall drops (walk over it, or it comes
+back to your hand after 6 seconds). **DASH** is a burst that hops over pits and traps;
+**FIRE** shoots a ranged power-up. One hit and you're out of the round; the last critter
+standing scores, and the first to 3, 5 or 7 points wins. Six arenas (`shared/rangriot/maps.ts`:
+Sun Court, Twin Isles, Hedge Maze, Lantern Market, Frostbite Bowl, Portal Works), each
+written as its left half and mirrored so both sides are fair, with walls, pits, ice,
+crates (they break and can drop power-ups) and portals that take critters, boomerangs and
+shots across, keeping their way; a returning boomerang takes a portal when that's quicker.
+Power-ups: triple, giant and seeker boomerangs (for the round), a pebble sling, spark
+bolts (they bounce, and can hit you) and bramble traps for FIRE, a bubble shield (one hit)
+and quick feet. From 45 seconds in, the floor falls away from the edges inward. The camera
+zooms to fit the critters still in. Two ways to play:
+
+- **Here** (`/rangriot/play`): a setup screen (who's playing, computer critters and their
+  level, the arena or a mix, points to win, kept on the phone as `games:rangriot:v1:setup`),
+  then the match. Two people can share a keyboard (WASD side and IJKL or arrows side; U
+  joins the second), each game controller joins with any button, and a phone gets touch
+  controls. Sound can be turned off (`games:rangriot:v1:sound`).
+- **Party mode**, like Goat Royale's: someone signed in starts it on a TV
+  (`/rangriot/<CODE>/tv`, no header), up to 6 phones join (`/rangriot/<CODE>`, no sign-in;
+  the phone is a stick with RANG, DASH and FIRE) and computer critters fill empty spots.
+  The TV runs the match; the venue (`worker/rangriot/`) only passes controls and what the TV
+  shows. Phones keep their slot by `games:rangriot:v1:pad`.
+
+The rules are `shared/rangriot/rules.ts`, the computer critters `bots.ts` (they dodge, fetch,
+walk the shortest way, portals included, and lead their throws; harder ones look more often
+and aim better), what the TV, phones and venue send each other `online.ts`. The pages are
+`src/games/rangriot/`. Nothing is recorded.
+
+**Bannerfall** (`/bannerfall`; its id is `bannerfall`) is a live lane battle of knights for
+1 to 4 people, an original game in the style of two-castle tug-of-war games. Blue's keep is
+at the bottom of a tall field, Red's at the top, each with four gates in front of it and a
+road from each gate to the enemy keep. A player picks a troop card and taps one of their
+gates (they glow) to send it; it walks that road by itself, fighting what it meets, knocks
+down the gates in its way (a fallen gate can't send for 35 seconds, then stands again) and
+then the keep. Knock down the enemy keep to win. Gold comes in steadily (more after 4 and
+6 minutes) and from **farmhands**, who carry grain home from the wheat fields behind the
+keep. Each player takes the farmhand and five of eight fighters (`shared/bannerfall/troops.ts`:
+squire, archer, pikeman, knight, friar, sapper, mangonel, champion), each card with its own
+recharge. Pikes hurt riders far more, knights' first strike charges, friars heal, sappers
+run past fights to blow up a gate, mangonels and champions hit an area. Each side has two
+powers on a timer: a catapult (aim it anywhere) and a rally horn (the whole side faster and
+stronger for a while). A side may have two players: each holds the two gates on their half,
+their own gold, and one power (left: catapult, right: rally).
+
+- **Maps** (`shared/bannerfall/maps.ts`): six, each written for Blue's left half and
+  mirrored, so both sides and both halves are the same: rivers with bridges, a muddy
+  crossroads, a ridge, a frozen lake (ice slows), cliffs with spiked gaps, a chasm. The tests
+  check every road crosses water and rock only by a bridge or gap.
+- **The rules** (`shared/bannerfall/game.ts`) run at 20 steps a second, the same on every
+  page from a seed (each other step goes through troops the other way round, so neither
+  side always strikes first). **Computer players** (`ai.ts`: Easy, Normal, Hard, Warlord)
+  think inside `step`, keep farmhands, save up for the troop that beats what's coming,
+  defend a gate under attack, and use their powers.
+- **Campaign** (`campaign.ts`): twelve battles against the Ashen Banner (Red), each unlocking
+  a troop, with up to 3 stars (win, half the keep left, within the time). Stars earn honor
+  for the **forge** (`/bannerfall/troops`), which adds 12% health and strength a level (up to
+  3) in the campaign and for one person against the computer.
+- **Here** (`/bannerfall/battle`, `/bannerfall/together`): any map, one on one or two on
+  two, each seat a person or a computer player. Blue's people play from the bottom of the
+  screen, Red's from bars turned round at the top (a tablet lying flat works best).
+  Keyboard for one person: 1–5 pick, Q W E R send from a gate, F farmhand, C catapult, V
+  horn, Esc pauses.
+- **Online** (`/bannerfall/<CODE>`): someone signed in opens a battle; anyone joins with the
+  code, picks a seat and their troops; empty seats get computer players. The host's page
+  runs the battle (`src/games/bannerfall/engine.ts`) and sends a snap ten times a second
+  (`shared/bannerfall/online.ts`); the venue (`worker/bannerfall/`) passes players' asks to
+  the host's page and the snaps to everyone else, and saves only the seats and the lobby.
+  A Red player sees the field turned round, their keep at the bottom. A battle lasts a day.
+
+The battle screen is `src/games/bannerfall/Battle.tsx` (the canvas and each player's bar of
+cards) and `draw.ts` (the field). Campaign stars, forge levels, the loadout and wins are an
+account save (`bannerfall`). There's no leaderboard and no sound yet.
+
 Waddles has **leaderboards**, called **leader birds** on the page (the code, file names
 and comments say leaderboard; only what people see, and the `/leaderbird` addresses,
 say leader bird), for anyone signed in:
@@ -817,7 +909,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/index.ts` | Every game as the page shows it (name, tagline, a few words for its tile (`hook`), icon, how many play, theme, and a daily puzzle (`daily`)), keyed by its id, and each game type's icon (`TYPE_ICONS`), so TypeScript checks none is missing; `GAMES` is them in `shared/games.ts`' order |
 | `src/games/birdle/` | Birdle's pages, the egg board and keyboard (`Nest.tsx`), the bird art and icon, stats, and what it saves on the phone. Its play page loads lazily, so the word lists only download when someone plays |
 | `src/games/tack/` | Tack's pages (`TackPages.tsx` lists them; they load lazily): the front page (`Home.tsx`), the new-game steps (`NewGame.tsx`), a game on this phone (`LocalPlay.tsx`), an online game (`OnlinePlay.tsx`) and records. Also the board (`Board.tsx`, with the phone zoom), the chalk drawing kit (`chalk.tsx`), the computers' names and faces (`computers.tsx`), the computer's Web Worker and hook, its live connection to an online game (`useGameSocket.ts`), and what it keeps on the phone |
-| `src/games/mafia/` | Mafia's pages (`MafiaPages.tsx`; they load lazily): the front page, the game (`MafiaGame.tsx`: the stage, the town, the host's tools), TV mode (`TvGame.tsx`), the lobby and setup (`Lobby.tsx`), each phase (`Play.tsx`), practice against the computer (`Practice.tsx`), the art and skyline (`art.tsx`), its words (`words.ts`: death lines, night questions, the narration), sound and voice (`sound.ts`) |
+| `src/games/mafia/` | Mafia's pages (`MafiaPages.tsx`; they load lazily): the front page, the game (`MafiaGame.tsx`: the stage, the town, the host's tools), TV mode (`TvGame.tsx`, with its full-screen moments in `Curtain.tsx`), the lobby and setup (`Lobby.tsx`), each phase (`Play.tsx`), practice against the computer (`Practice.tsx`), the art and skyline (`art.tsx`), its words (`words.ts`: death lines, night questions, the narration), sound and voice (`sound.ts`) |
 | `src/table/` | What every table game's pages share: `useTable.ts` (a table online, or run on this phone) and `parts.tsx` (the page frame, lobby, seats, invite, game over, the pass-the-phone curtain, and on a game's front page: open a table, join by code, your tables, your record), `pages.tsx` (a table game's pages, built from its `TableGameUi`) and `routes.tsx` (its paths) |
 | `src/games/runes/` | Rune Duel's pages (`RunesPages.tsx`; they load lazily), the arena (`Arena.tsx`) and the art (`art.tsx`: rune glyphs, icon, sigil) |
 | `src/games/rounds/` | Rounds' pages (`RoundsPages.tsx`; they load lazily): the front page, playing a case or a shift (the swipe deck and meters), the debrief, the shift summary and writing a case. Also the portraits, meter icons and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
@@ -827,6 +919,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/chalice/` | Chalice's pages (`ChalicePages.tsx`; they load lazily): the front page and the game. Also the board (`Board.tsx`), how it's laid out flat (`layout.ts`), the pieces and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/starslice/` | Star Slice's pages (`StarslicePages.tsx`; they load lazily): the front page with every level, a level (hearts, pause, the end card) and the leaderboard. Also the canvas (`PlayField.tsx`), the icon (`art.tsx`) and what it keeps on the phone and shares with the leaderboard (`storage.ts`) |
 | `src/games/beacon/` | Beacon's pages (they load lazily): `BeaconPages.tsx` has the hub, the campaign map with briefings, the Armory (gear and loadout) and the Workshop; `BeaconPlay.tsx` is a run, Endless or a level, with its ability charge strip and end card. Also shared bits (`parts.tsx`), the canvas drawing and effects (`draw.ts`), the sounds (`sound.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
+| `src/games/bannerfall/` | Bannerfall's pages (`BannerfallPages.tsx`; they load lazily): the front page, the campaign and a battle's briefing, a battle here (seats, map, loadouts), troops and the forge, and online (the lobby and the battle). Also the battle screen (`Battle.tsx`: the canvas, each player's bar of troop cards, taps and keys), the field (`draw.ts`), where a battle runs (`engine.ts`: here, or from the host's snaps), the icon and troop pictures (`art.tsx`) and what it keeps (`storage.ts`) |
 | `src/games/nightshift/` | Night Shift's pages (`NightShiftPages.tsx`; they load lazily): the front page with your record, and a run (pause, the cleared and caught cards). Also the canvas and the phone's pad (`PlayField.tsx`), the tower drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps (`storage.ts`) |
 | `src/games/gatecrash/` | Gatecrash's pages (`GatecrashPages.tsx`; they load lazily): the front page with the upgrades and every level, and a level (pause, the end card). Also the canvas (`PlayField.tsx`), the road drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/lowstar/` | Lowstar's pages (they load lazily): the tower, summons, heroes and a hero (`LowstarPages.tsx`), and a fight (`LowstarFight.tsx`). Also the heroes, monsters and icon drawn in code (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
@@ -836,6 +929,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/tidepool/` | Tidepool's pages (`TidepoolPages.tsx`; they load lazily), the pool (`Pool.tsx`) and icon |
 | `src/games/skyfleet/` | Skyfleet's pages (`SkyfleetPages.tsx`; they load lazily), the sky map (`SkyMap.tsx`) and icon |
 | `src/games/heist/` | Heist Night's pages (`HeistPages.tsx`; they load lazily), the museum map (`Museum.tsx`), and the icon and role pictures (`art.tsx`) |
+| `src/games/rangriot/` | Rang Riot's pages (`RiotPages.tsx`; they load lazily: the front page, the setup and a match here, the TV, a phone as a controller), the match loop (`useRiot.ts`), the canvas and camera (`draw.ts`), the controls (`controls.tsx`: touch, two keyboard players, controllers), sounds (`sound.ts`) and icon and critter faces (`art.tsx`) |
 | `src/games/royale/` | Goat Royale's pages (`RoyalePages.tsx`; they load lazily: the front page, the TV, a phone as a controller, a brawl here), the brawl loop (`useBrawl.ts`), the canvas (`draw.ts`), the controls (`controls.tsx`) and icon (`art.tsx`) |
 | `src/tutorial/` | The tutorial card every game shows the first time it's opened on a phone (not on TV screens): a few steps, each with a picture. `steps.ts` has each game's steps and which games this phone has seen (`games:tutorials-seen:v1`), `art.tsx` draws the pictures, `Tutorial.tsx` is the card. **How to play** in the header opens it again. A new game needs its steps and pictures, or typecheck and `tests/tutorial.test.ts` fail |
 | `src/tv.ts` | What a page on a TV needs (Mafia's, Undertow's and Goat Royale's): growing with the screen, keeping it awake, full screen |
@@ -864,9 +958,11 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/index.ts` | The Worker: `/api/<game>/*` to that game's API (`worker/games.ts`), the page for the rest, with security headers. It also exports the two Durable Object classes: Tack's (`TackGame`) and `GameVenue` |
 | `worker/games.ts` | Every game's API by id (`GAME_APIS`; it has to have every game), and `routeApi`, which sends each request to its game (or `/api/codes/` to `worker/venue/codes.ts`) or answers 404 |
 | `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, forfeits included, and records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `game.ts` (one game's rules: join, move, resign, rematch, cancel) |
-| `worker/venue/` | The **venue**: one Durable Object per join code (`GameVenue`), holding one game of any kind: a table, Mafia, Undertow or Goat Royale's party mode. `object.ts` (`GameVenue`: storage, sockets and alarm, handed to whichever kind holds the code), `core.ts` (`VenueCore`: which kind holds the code, and opening a new kind there only once the old game has let the code go), `wire.ts` (what a kind plugs in: `Kind`, the tools it gets, the headers the Worker sets), `host.ts` (`VenueHost`: saving, sending each person their own view, the alarm, writing the game's rows and records with retries; tables and Mafia bring their `VenueRules`), `api.ts` (first names, new codes, `openVenue` with the host limit, `venueFor`, `connect` for a WebSocket, which names the kind it expects), `codes.ts` (one set of codes for every game: whether any game is using a code, which game has it, and `GET /api/codes/<code>`) |
+| `worker/venue/` | The **venue**: one Durable Object per join code (`GameVenue`), holding one game of any kind: a table, Mafia, Undertow, Goat Royale's or Rang Riot's party mode, or a Bannerfall battle. `object.ts` (`GameVenue`: storage, sockets and alarm, handed to whichever kind holds the code), `core.ts` (`VenueCore`: which kind holds the code, and opening a new kind there only once the old game has let the code go), `wire.ts` (what a kind plugs in: `Kind`, the tools it gets, the headers the Worker sets), `host.ts` (`VenueHost`: saving, sending each person their own view, the alarm, writing the game's rows and records with retries; tables and Mafia bring their `VenueRules`), `api.ts` (first names, new codes, `openVenue` with the host limit, `venueFor`, `connect` for a WebSocket, which names the kind it expects), `codes.ts` (one set of codes for every game: whether any game is using a code, which game has it, and `GET /api/codes/<code>`) |
 | `worker/mafia/` | Mafia online, in a venue: `api.ts` (start a game, check a code, a game's WebSocket (`?tv=1` connects as a watcher), your record), `venue.ts` (how it plugs into the venue), `host.ts` (Mafia's `VenueRules`: its rules and its rows, `mafia_games` and `mafia_records`) |
 | `worker/table/` | Every table game online, in a venue: `api.ts` (open a table, look up a code, its WebSocket, your tables, your record), `venue.ts` (how it plugs into the venue), `host.ts` (the table's `VenueRules`: its rules and its rows, `table_games`, `seats` and `table_records`) |
+| `worker/bannerfall/` | Bannerfall online: `api.ts` (open a battle, check a code, a page's WebSocket with its own id), `venue.ts` (how it plugs into the venue), `host.ts` (seats, the lobby, passing asks to the host's page and snaps to everyone else) |
+| `worker/rangriot/` | Rang Riot's party mode, built like Goat Royale's with six slots and three buttons: `api.ts`, `venue.ts`, `host.ts` |
 | `worker/royale/` | Goat Royale's party mode: `api.ts` (start a game, check a code, a game's WebSocket as the TV or a phone), `venue.ts` (how it plugs into the venue), `host.ts` (slots, passing controls to the TV and what it shows to the phones) |
 | `worker/boards.ts` | Reading any game's leaderboard: each game ranks with its own query (`Ranking`), and `readBoard` and `rankOf` run it for the top and for one person |
 | `worker/http.ts` | The JSON answers every API sends (`json`, `fail`, `bad`) |
@@ -893,6 +989,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/chalice/` | Chalice: the board in any of 3 to 5 dimensions, the pieces and the endings (`rules.ts`) and the computer player (`ai.ts`). No React |
 | `shared/starslice/` | Star Slice: the levels (`levels.ts`), the rules (`game.ts`: tossing, gravity, slicing, hearts, winning and losing, on a seed) and its leaderboard's shape (`board.ts`). No React |
 | `shared/beacon/` | Beacon: the gear, slots and loadouts (`gear.ts`), the 20 campaign levels and stars (`campaign.ts`), and the upgrades, shades, waves and the run itself (`rules.ts`: targeting, lenses, abilities, augments, sparks, `autoplay()`), and the save (`save.ts`). No React |
+| `shared/bannerfall/` | Bannerfall: the troops (`troops.ts`), maps (`maps.ts`), rules (`game.ts`), computer players (`ai.ts`), campaign (`campaign.ts`), what it keeps (`save.ts`) and what an online battle's pages and venue send each other (`online.ts`). No React |
 | `shared/nightshift/` | Night Shift: the towers from a seed (`tower.ts`), the rules (`game.ts`: walking, elevators, doors, watchbots, shots, lamps, the street door) and what it keeps (`save.ts`). No React |
 | `shared/gatecrash/` | Gatecrash: the rules (`game.ts`: gates, arrows, bandits, traps, the Gatekeeper, and a computer that plays it), the levels (`levels.ts`) and what a run keeps and upgrades cost (`progress.ts`). No React |
 | `shared/lowstar/` | Lowstar: the heroes, monsters, bosses and regions (`data.ts`), the floors and what they pay (`tower.ts`), the save, summons, levels, stars, trinkets and hurt heroes (`save.ts`), and the fight (`battle.ts`: the speed track, skill points, breaks, ultimates, monsters' moves and Auto). No React |
@@ -903,6 +1000,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/skyfleet.ts` | Skyfleet's rules, what each side sees, and computer captains (no React) |
 | `shared/heist.ts` | Heist Night's museum, roles, rounds, what each role sees, and computer crewmates (no React) |
 | `shared/crowns.ts` | Four Crowns' realm, orders and battles, harvests, and computer kingdoms (no React) |
+| `shared/rangriot/` | Rang Riot's arenas (`maps.ts`), rules and physics (`rules.ts`), computer critters (`bots.ts`) and party mode messages and critters' colors (`online.ts`) (no React) |
 | `shared/royale.ts` | Goat Royale's rules, physics and computer goats (no React) |
 | `shared/royale-online.ts` | What Goat Royale's venue, TV and phones send each other, and the goats' colors (no React) |
 | `shared/chess-table.ts` | Chess as a table game: moves, the end of a game, the clock and the computer players (no React) |
@@ -1014,9 +1112,14 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
     The museum map itself is night in both modes.
   - Four Crowns: `heraldry`, wine red and crown gold on vellum, serif headings; a
     candlelit great hall by night. The realm itself is the same in both modes.
+  - Bannerfall: `bannerfall`, banner blue and gold on pale meadow; a dark camp by night.
+    The field and its troops are the same in both modes.
   - Goat Royale: `skyland`, sky blue and sunset orange on a pale sky; a deep evening sky
     by night. The island, the TV and the phone controller (in its goat's color) are the
     same in both modes.
+  - Rang Riot: `riot`, deep teal and boomerang orange on pale sea glass; orange on a deep
+    teal night by night. The arenas, the TV and the phone controller (in its critter's
+    color) are the same in both modes.
   - 36 Questions: `fireside`, deep wine and candle amber on warm cream; dark ember and
     wine by night. Each card eases in (still for people who reduce motion).
   - 20 Questions: `mystery`, midnight navy and brass on pale paper; brass on deep night
@@ -1076,7 +1179,7 @@ before. The service worker is the SDK's (`webeckeOffline()` in `vite.config.ts`,
   `useUser()` gives the last person signed in here (`offline: true`), so every page acts
   as if they're signed in; the header shows them without Sign out.
 - Games against the computer, on one phone, and practice work offline. Live games
-  (online Tack, tables, Mafia, Undertow, Goat Royale's party mode) and leaderboards need a
+  (online Tack, tables, Mafia, Undertow, Goat Royale's and Rang Riot's party modes, Bannerfall online) and leaderboards need a
   signal.
 
 **Each person on a shared phone has their own.** What a game keeps on the phone is kept
@@ -1105,7 +1208,7 @@ its id to `SAVE_IDS` and its phone key to `SAVE_KEYS` (`shared/saves.ts`), and i
 `SAVE_SPECS`; `tests/saves.test.ts` checks every one has rules. The account saves:
 `gatecrash`, `chalice-record`, `ember-record`, `beacon`, `pulse-bests`, `weave`,
 `lowstar`, `rounds-progress`, `rounds-custom`, `maki`, `waddle-progress`, `birdle-days`,
-`gemnook`, `favorites` (the starred games), `nightshift`, and each arcade game's best (`dash-best`, `parry-best`, `slinger-best`, `tiles-best`,
+`gemnook`, `favorites` (the starred games), `nightshift`, `bannerfall`, and each arcade game's best (`dash-best`, `parry-best`, `slinger-best`, `tiles-best`,
 `buzzybee-best`). Every game's scores and progress are one of these or on the server
 already (Star Slice's levels, every leaderboard, Tack's records). A game against the
 computer that's still going (Tack, Emberwild, Chalice) stays on the phone, each
@@ -1219,6 +1322,11 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   coins and upgrades, checked again when it's read. It's an account save (`gatecrash`).
 - Night Shift keeps on the phone, under `games:nightshift:v1`, the best score, the furthest
   tower and how many runs, checked again when it's read. It's an account save (`nightshift`).
+- Bannerfall keeps on the phone, under `games:bannerfall:v1`, each campaign battle's best
+  stars, forge levels, the loadout, and battles won and fought, checked again when it's
+  read (a forge worth more honor than the stars give is dropped). It's an account save
+  (`bannerfall`); two copies keep the most stars and forge levels. For online battles it
+  also keeps a made-up id for this page (`games:bannerfall:page:v1`), to get its seat back.
 - Lowstar keeps, under `games:lowstar:v1`, its crystals, gold, shards, heroes (stars,
   level, echoes, trinket, floors left hurt), squad, trinkets, best floor and summon
   counts, checked again when it's read (`src/games/lowstar/storage.ts`). It's an account
@@ -1280,8 +1388,9 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   code unused for 2 days can start a new game; a host may run 5 at once. Each page gets
   the game as its player may see it (`view` in `shared/undertow/game.ts`): a diver sees
   no one's role but their own, and doesn't learn someone was ambushed until the helmet
-  is found; a Mimic sees the other Mimics; ghosts and the end see everything. A TV gets
-  `tvView`: what someone watching sees, but no helmets and no positions. Roles are
+  is found; a Mimic sees the other Mimics; ghosts know who's gone but not who the Mimics
+  are; the end shows everything. A TV
+  gets `tvView`: what someone watching sees, but no helmets and no positions. Roles are
   dealt with `crypto.getRandomValues`. The phone keeps the last game you were in under
   `games:undertow:v1:last`.
 - Table games' tables live in their venues (`GameVenue`, named by the code;
@@ -1300,6 +1409,14 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   the TV last showed. `royale_games` (`migrations/0013`, renamed from `royale_rooms` in `0016`) has each code, who opened it and
   when, so only real codes from the last day get a WebSocket; no names. A person may start
   12 a day. Nothing about a brawl is saved or recorded.
+- Rang Riot's party mode is the same: the slots and what the TV last showed live in the
+  venue, and `rangriot_games` (`migrations/0028`) has each code, who opened it and when.
+  A person may start 12 a day. Nothing about a match is saved or recorded.
+- Bannerfall's online battles live in their venues too: the seats (a page's made-up id, a
+  first name and picture if signed in, their five troops) and the lobby (map, one or two a
+  side, computer players' level, the last winner). `bannerfall_games` (`migrations/0029`) has
+  each code, who opened it and when, so only real codes from the last day get a WebSocket; no
+  names. A person may open 12 a day. The battle itself is never saved.
 - Each venue also keeps which kind of game holds it (storage key `kind`). Until
   `wrangler.jsonc`'s migration `v6`, each kind had its own class (`MafiaGame`,
   `TableGame`, `UndertowGame`, `RoyaleRoom`); `v6` deleted them and their games, and
