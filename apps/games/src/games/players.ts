@@ -32,3 +32,17 @@ export function byType<T extends { id: GameId; players: Players }>(games: readon
       .map(({ g }) => g),
   })).filter((s) => s.games.length > 0);
 }
+
+/** The front page's "Who's playing?" filter. */
+export const WHO = ['any', 'solo', 'two', 'group'] as const;
+export type Who = (typeof WHO)[number];
+
+export const WHO_LABEL: Record<Who, string> = { any: 'Any', solo: 'Just me', two: 'Two of us', group: '3 or more' };
+
+/** Whether a game suits who's playing: one person, two, or three and more. */
+export function suits({ min, max }: Players, who: Who): boolean {
+  if (who === 'solo') return min === 1;
+  if (who === 'two') return min <= 2 && max >= 2;
+  if (who === 'group') return max >= 3;
+  return true;
+}

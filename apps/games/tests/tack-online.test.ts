@@ -227,6 +227,30 @@ describe('the game’s Durable Object', () => {
     expect(t.raw.prepare('select status, turn, moves, version from tack_games').get()).toEqual({ status: 'active', turn: 'O', moves: 1, version: 3 });
   });
 
+  it('writes each player’s seat, and whose move it is, for the front page', async () => {
+    const t = setup();
+    await t.host.create({ id: 'abcdefghjk', variant: 'classic', host: sam, hostPlaysX: true });
+    const seats = () => t.raw.prepare("select user_id, phase, your_move, players from seats where game = 'tack' order by user_id").all();
+    expect(seats()).toEqual([{ user_id: 'u-sam', phase: 'waiting', your_move: 0, players: 1 }]);
+    const a = t.connect(sam);
+    const b = t.connect(alex);
+    await t.say(b, { t: 'join' });
+    expect(seats()).toEqual([
+      { user_id: 'u-alex', phase: 'playing', your_move: 0, players: 2 },
+      { user_id: 'u-sam', phase: 'playing', your_move: 1, players: 2 },
+    ]);
+    await t.say(a, { t: 'move', cell: 4, ply: 0 });
+    expect(seats()).toEqual([
+      { user_id: 'u-alex', phase: 'playing', your_move: 1, players: 2 },
+      { user_id: 'u-sam', phase: 'playing', your_move: 0, players: 2 },
+    ]);
+    await t.say(a, { t: 'resign' });
+    expect(seats()).toEqual([
+      { user_id: 'u-alex', phase: 'over', your_move: 0, players: 2 },
+      { user_id: 'u-sam', phase: 'over', your_move: 0, players: 2 },
+    ]);
+  });
+
   it('tells only the sender what was wrong, with the latest board', async () => {
     const t = setup();
     await t.host.create({ id: 'abcdefghjk', variant: 'classic', host: sam, hostPlaysX: true });

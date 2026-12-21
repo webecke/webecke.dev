@@ -164,6 +164,32 @@ describe('the stats', () => {
   });
 });
 
+describe('popular games', () => {
+  it('are the games most people played this past week, for anyone, as ids only', async () => {
+    const { call, play } = setup();
+    const lastWeek = new Date('2026-12-13T18:00:00Z'); // 8 days ago: left out
+    for (const p of [PHONE_1, PHONE_2]) await play(null, 'tack', p, lastWeek);
+    await play(ann, 'birdle');
+    await play(ann, 'birdle');
+    await play(ann, 'birdle');
+    await play(ann, 'maki', undefined, new Date('2026-12-14T18:00:00Z')); // 6 days ago: counts
+    await play(ben, 'maki');
+    await play(null, 'chess', PHONE_1);
+    await play(null, 'chess', PHONE_2);
+    const res = await call(null, '/api/plays/popular');
+    expect(res.status).toBe(200);
+    // Maki and Chess: two people and two plays each, so the app's order; then Birdle (one
+    // person, three plays); the rest filled in the app's order.
+    expect(res.body).toEqual(['maki', 'chess', 'birdle', 'waddle', 'rounds']);
+    expect(JSON.stringify(res.body)).not.toMatch(/example\.com|1111/);
+  });
+
+  it('are the first five games when nobody has played', async () => {
+    const { call } = setup();
+    expect((await call(null, '/api/plays/popular')).body).toEqual(GAME_IDS.slice(0, 5));
+  });
+});
+
 describe('every game', () => {
   it('counts its plays: each calls trackPlay or usePlayStart with its own id', () => {
     const src = join(import.meta.dirname, '..', 'src');

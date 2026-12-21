@@ -6,9 +6,13 @@
  *   GET  /api/plays/stats  ?period=day|week|month&day=2026-12-20: the counts for the
  *                          period that day is in, for each game and for all of them.
  *                          Admins only. It never gives anyone's id.
+ *   GET  /api/plays/popular  the front page's "Popular games": the 5 games most people
+ *                          played in the last 7 days, most first, as ids only (no
+ *                          counts). Anyone can ask. Fewer than 5 played: the rest are
+ *                          filled in the app's own order.
  */
 import type { WebeckeUser } from '@webecke/sdk';
-import { isGameId } from '../shared/games';
+import { GAME_IDS, isGameId, type GameId } from '../shared/games';
 import { isDay } from '../shared/boards';
 import { KEEP_DAYS, MAX_PLAYS_A_DAY, NO_PLAYS, addDays, isDevice, isPeriod, periodRange, playDay, type PlayCounts, type PlayStats } from '../shared/plays';
 import type { Env } from './env';
@@ -47,7 +51,24 @@ export async function handlePlays(request: Request, env: Env, user: WebeckeUser 
     return json({ period, ...(await readStats(env.DB, from, to)) } satisfies PlayStats);
   }
 
+  if (url.pathname === '/api/plays/popular' && request.method === 'GET') {
+    const to = playDay(now);
+    const { games } = await readStats(env.DB, addDays(to, -(POPULAR_DAYS - 1)), to);
+    return json(popular(games));
+  }
+
   return fail('Not found', 404);
+}
+
+/** How many games "Popular games" shows, and over how many days. */
+export const POPULAR_COUNT = 5;
+export const POPULAR_DAYS = 7;
+
+/** The most played games: most people first, then most plays, then the app's order; filled up to 5 in the app's order. */
+export function popular(games: ({ game: GameId } & PlayCounts)[]): GameId[] {
+  const order = (id: GameId) => GAME_IDS.indexOf(id);
+  const ranked = [...games].sort((a, b) => b.users - a.users || b.plays - a.plays || order(a.game) - order(b.game)).map((g) => g.game);
+  return [...new Set([...ranked, ...GAME_IDS])].slice(0, POPULAR_COUNT);
 }
 
 const COUNTS = `count(*) as plays,
