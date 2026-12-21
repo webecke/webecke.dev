@@ -2851,6 +2851,35 @@ html.play-full body {
     linear-gradient(160deg, #1d3f8a, #2f6f4f 75%, #3f7f3a);
 }
 
+/* Sol & Nox's dusk: night navy and sun gold on pale dawn; gold on a deep night by night. */
+:root[data-theme='solnox'] {
+  --brand: #2b3480;
+  --brand-accent: #ffc93c;
+  --brand-accent-foreground: #2a1a00;
+  --background: #f5f3fb;
+  --muted: #e7e4f4;
+  --muted-foreground: #514b6e;
+  --border: #d6d1ea;
+  --input: #bdb6da;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='solnox'] {
+    --background: #0f1129;
+    --card: #171a3a;
+    --muted: #22264d;
+    --muted-foreground: #b5b3d6;
+    --border: #2e3260;
+    --input: #444a80;
+  }
+}
+/* The top of Sol & Nox's pages: the sun going down on one side, night on the other, in both modes. */
+.solnox-sky {
+  background-color: #1b2050;
+  background-image:
+    radial-gradient(55% 120% at 0% 100%, rgba(255, 179, 71, 0.85), transparent 70%),
+    linear-gradient(110deg, #e8866a 0%, #3b2f6e 45%, #141a46 100%);
+}
+
 /* Night Shift's night tower: night blue and fox orange on cool grey pages; deeper at night. */
 :root[data-theme='nightshift'] {
   --brand: #23306b;

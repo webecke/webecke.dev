@@ -42,6 +42,7 @@ import { BeaconIcon } from './beacon/art';
 import { GatecrashIcon } from './gatecrash/art';
 import { NightShiftIcon } from './nightshift/art';
 import { BannerfallIcon } from './bannerfall/art';
+import { SolnoxIcon } from './solnox/art';
 import { LowstarIcon } from './lowstar/art';
 import { GemnookIcon } from './gemnook/art';
 import type { Players } from './players';
@@ -415,6 +416,15 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: BannerfallIcon,
     players: { min: 1, max: 4, computer: true },
     theme: { name: 'bannerfall', color: '#2f4f8f' },
+  },
+  solnox: {
+    slug: 'solnox',
+    name: 'Sol & Nox',
+    hook: 'Day and night, side by side',
+    tagline: 'A platformer for pairs: Sol walks through sunlight, Nox through shadow. Get both to their doors, two on one keyboard or teams online on the same map.',
+    Icon: SolnoxIcon,
+    players: { min: 2, max: 8 },
+    theme: { name: 'solnox', color: '#1b2050' },
   },
   lowstar: {
     slug: 'lowstar',

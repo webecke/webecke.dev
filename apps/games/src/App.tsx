@@ -44,6 +44,7 @@
  *         /bannerfall  Bannerfall;  /bannerfall/campaign  its 12 battles;  /bannerfall/campaign/<n>  battle n;
  *                  /bannerfall/battle  against the computer;  /bannerfall/together  people on one device;
  *                  /bannerfall/troops  loadout and forge;  /bannerfall/<CODE>  an online battle
+ *         /solnox  Sol & Nox;  /solnox/play/<n>  level n on one keyboard;  /solnox/<CODE>  a room online
  *         /lowstar  Lowstar's tower and squad;  /lowstar/summon  summoning;
  *                  /lowstar/heroes  every hero you have;  /lowstar/heroes/<id>  one hero;
  *                  /lowstar/floor/<n>  a fight on floor n
@@ -157,6 +158,9 @@ const BannerfallCampaignBattle = lazy(() => import('./games/bannerfall/Bannerfal
 const BannerfallSetup = lazy(() => import('./games/bannerfall/BannerfallPages').then((m) => ({ default: m.BannerfallSetup })));
 const BannerfallTroops = lazy(() => import('./games/bannerfall/BannerfallPages').then((m) => ({ default: m.BannerfallTroops })));
 const BannerfallOnline = lazy(() => import('./games/bannerfall/BannerfallPages').then((m) => ({ default: m.BannerfallOnline })));
+const SolnoxHome = lazy(() => import('./games/solnox/SolnoxPages').then((m) => ({ default: m.SolnoxHome })));
+const SolnoxLocal = lazy(() => import('./games/solnox/SolnoxPages').then((m) => ({ default: m.SolnoxLocal })));
+const SolnoxRoom = lazy(() => import('./games/solnox/SolnoxPages').then((m) => ({ default: m.SolnoxRoom })));
 const LowstarHome = lazy(() => import('./games/lowstar/LowstarPages').then((m) => ({ default: m.LowstarHome })));
 const LowstarSummon = lazy(() => import('./games/lowstar/LowstarPages').then((m) => ({ default: m.LowstarSummon })));
 const LowstarHeroes = lazy(() => import('./games/lowstar/LowstarPages').then((m) => ({ default: m.LowstarHeroes })));
@@ -189,7 +193,7 @@ export function App() {
       {!tv && (
         <Header
           appName="Webecke Games"
-          wide={path === '/' || /^\/stats(\/|$)/.test(path) || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || path.startsWith('/rangriot') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || /^\/beacon(\/(armory|workshop|campaign))?$/.test(path) || path === '/gatecrash' || path === '/nightshift' || /^\/bannerfall(\/(campaign|battle|together|troops|[A-Z]{4}))?$/.test(path) || /^\/lowstar(\/(summon|heroes|floor\/[1-9]\d*))?$/.test(path)}
+          wide={path === '/' || /^\/stats(\/|$)/.test(path) || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || path.startsWith('/rangriot') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || /^\/beacon(\/(armory|workshop|campaign))?$/.test(path) || path === '/gatecrash' || path === '/nightshift' || /^\/bannerfall(\/(campaign|battle|together|troops|[A-Z]{4}))?$/.test(path) || /^\/solnox(\/|$)/.test(path) || /^\/lowstar(\/(summon|heroes|floor\/[1-9]\d*))?$/.test(path)}
         />
       )}
       {!tv && <OfflineNote />}
@@ -249,8 +253,8 @@ function Page({ path: asked }: { path: string }) {
   const path = asked.replace(/^\/(floes|waddle)(?=\/|$)/, '/waddles').replace(/^\/waddles\/leaderboard(?=\/|$)/, '/waddles/leaderbird')
     // Only bird games have leader birds: the others' were /<game>/leaderbird at first.
     .replace(/^\/(dash|parry|slinger|tiles|starslice)\/leaderbird(?=\/|$)/, '/$1/leaderboard')
-    // Mafia's, Goat Royale's, Bannerfall's and Undertow's codes are capitals; one typed in lowercase still finds its game.
-    .replace(/^\/(mafia|undertow|royale|bannerfall)\/([a-zA-Z]{4})(\/tv)?$/, (_, game: string, code: string, tv?: string) => `/${game}/${code.toUpperCase()}${tv ?? ''}`)
+    // Mafia's, Goat Royale's, Bannerfall's, Sol & Nox's and Undertow's codes are capitals; one typed in lowercase still finds its game.
+    .replace(/^\/(mafia|undertow|royale|bannerfall|solnox)\/([a-zA-Z]{4})(\/tv)?$/, (_, game: string, code: string, tv?: string) => `/${game}/${code.toUpperCase()}${tv ?? ''}`)
     .replace(/^\/rangriot\/([b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4})(\/tv)?$/, (_, code: string, tv?: string) => `/rangriot/${code.toUpperCase()}${tv ?? ''}`)
     // So are table games' codes.
     .replace(/^\/(chess|runes|orbit|tidepool|skyfleet|heist|crowns)\/([b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4})$/, (_, game: string, code: string) => `/${game}/${code.toUpperCase()}`);
@@ -636,6 +640,26 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <BannerfallOnline key={path} code={bannerCode[1]!} />
+      </Loading>
+    );
+  if (path === '/solnox')
+    return (
+      <Loading>
+        <SolnoxHome />
+      </Loading>
+    );
+  const solnoxLevel = path.match(/^\/solnox\/play\/([1-9]\d{0,2})$/);
+  if (solnoxLevel)
+    return (
+      <Loading>
+        <SolnoxLocal key={path} n={Number(solnoxLevel[1])} />
+      </Loading>
+    );
+  const solnoxCode = path.match(/^\/solnox\/([A-Z]{4})$/);
+  if (solnoxCode && isCode(solnoxCode[1]!))
+    return (
+      <Loading>
+        <SolnoxRoom key={path} code={solnoxCode[1]!} />
       </Loading>
     );
   if (path === '/nightshift')
