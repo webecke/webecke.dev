@@ -14,6 +14,7 @@
  *         /mafia/practice(/<role>)  practise a role against the computer
  *         /undertow  Undertow: host, join or practise;  /undertow/<CODE>  a game;
  *         /undertow/practice/<diver|mimic|any>  a game against the computer
+ *         /court  Kangaroo Court: host or join;  /court/<CODE>  a game on your phone;  /court/<CODE>/tv  the courtroom on a TV
  *         /chess, /runes, /orbit, /tidepool, /skyfleet, /heist, /crowns  the table games (Chess, Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns): /<game>/<CODE>  a table online;
  *         /<game>/play/computer/<foes>/<level>  against the computer;  /<game>/play/friends/<n>  friends passing one phone
  *         /maki  Maki Loop's levels;  /maki/<n>  level n;  /maki/today  today's rush;  /maki/leaderboard  its leaderboard
@@ -85,6 +86,9 @@ const MafiaGame = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ d
 const MafiaPractice = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.MafiaPractice })));
 const PracticePicker = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.PracticePicker })));
 const MafiaTv = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.TvGame })));
+const CourtHome = lazy(() => import('./games/court/CourtPages').then((m) => ({ default: m.CourtHome })));
+const CourtGame = lazy(() => import('./games/court/CourtPages').then((m) => ({ default: m.CourtGame })));
+const CourtTv = lazy(() => import('./games/court/CourtPages').then((m) => ({ default: m.CourtTv })));
 const UndertowHome = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowHome })));
 const UndertowGame = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowGame })));
 const UndertowPractice = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowPractice })));
@@ -157,16 +161,16 @@ export function App() {
   useFreshSignIn();
   useTheme(path);
   const pageKey = useProgressKey(path);
-  // Mafia's and Goat Royale's TV screens fill the screen, with no header (and nobody's
-  // picture in it); so does a phone that's a Goat Royale controller.
-  const tv = /^\/(mafia|royale)\/[a-zA-Z]{4}\/tv$/.test(path) || /^\/royale\/[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4}$/.test(path);
+  // Mafia's, Goat Royale's and Kangaroo Court's TV screens fill the screen, with no header
+  // (and nobody's picture in it); so does a phone that's a Goat Royale controller.
+  const tv = /^\/(mafia|royale|court)\/[a-zA-Z]{4}\/tv$/.test(path) || /^\/royale\/[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4}$/.test(path);
   return (
     <div className="flex min-h-svh flex-col">
       {/* The games list, Tack's and Mafia's pages use a desktop's room, so the header lines up with them. */}
       {!tv && (
         <Header
           appName="Webecke Games"
-          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || /^\/beacon(\/(armory|workshop|campaign))?$/.test(path) || path === '/gatecrash' || /^\/lowstar(\/(summon|heroes|floor\/\d+))?$/.test(path)}
+          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || path.startsWith('/court') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || /^\/beacon(\/(armory|workshop|campaign))?$/.test(path) || path === '/gatecrash' || /^\/lowstar(\/(summon|heroes|floor\/\d+))?$/.test(path)}
         />
       )}
       {!tv && <OfflineNote />}
@@ -228,7 +232,7 @@ function Page({ path: asked }: { path: string }) {
     .replace(/^\/(dash|parry|slinger|tiles|starslice)\/leaderbird(?=\/|$)/, '/$1/leaderboard')
     // Mafia's, Goat Royale's and Undertow's codes are capitals; one typed in lowercase still finds its game.
     .replace(/^\/undertow\/([a-zA-Z]{4})$/, (_, code: string) => `/undertow/${code.toUpperCase()}`)
-    .replace(/^\/(mafia|royale)\/([a-zA-Z]{4})(\/tv)?$/, (_, game: string, code: string, tv?: string) => `/${game}/${code.toUpperCase()}${tv ?? ''}`)
+    .replace(/^\/(mafia|royale|court)\/([a-zA-Z]{4})(\/tv)?$/, (_, game: string, code: string, tv?: string) => `/${game}/${code.toUpperCase()}${tv ?? ''}`)
     // So are table games' codes.
     .replace(/^\/(chess|runes|orbit|tidepool|skyfleet|heist|crowns)\/([b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4})$/, (_, game: string, code: string) => `/${game}/${code.toUpperCase()}`);
   useEffect(() => {
@@ -332,6 +336,17 @@ function Page({ path: asked }: { path: string }) {
       <Loading>
         <UndertowGame key={undertow[1]} code={undertow[1]!} />
       </Loading>
+    );
+  if (path === '/court')
+    return (
+      <Loading>
+        <CourtHome />
+      </Loading>
+    );
+  const court = path.match(/^\/court\/([A-Z]{4})(\/tv)?$/);
+  if (court)
+    return (
+      <Loading>{court[2] ? <CourtTv key={court[1]} code={court[1]!} /> : <CourtGame key={court[1]} code={court[1]!} />}</Loading>
     );
   // Chess games from before it moved to the table.
   const oldChess = path.match(/^\/chess\/g\/([0-9a-f-]{36})$/);

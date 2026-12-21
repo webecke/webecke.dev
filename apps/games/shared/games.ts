@@ -22,7 +22,8 @@
  *   online by a join code, against computer players, or passing one phone.
  * - brawl: react, together. Live goat fights on one screen: one phone, or a TV with
  *   phones as controllers.
- * - party: a room of people, each on their own phone, by a join code, with a host.
+ * - party: a room of people, each on their own phone, by a join code, with a host (and,
+ *   for Kangaroo Court, a TV if there is one).
  * - talk: games you play by talking, on one phone: questions that go a little deeper as
  *   you take turns, or twenty yes-or-no questions to guess what someone's thinking of.
  */
@@ -74,6 +75,7 @@ export const GAME_TYPE_OF = {
   royale: 'brawl',
   mafia: 'party',
   undertow: 'party',
+  court: 'party',
   questions: 'talk',
   twenty: 'talk',
 } as const satisfies Record<string, GameType>;

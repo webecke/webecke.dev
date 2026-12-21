@@ -84,6 +84,10 @@ export const ART_NAMES = [
   'mafia-2',
   'mafia-3',
   'mafia-4',
+  'court-1',
+  'court-2',
+  'court-3',
+  'court-4',
   'undertow-1',
   'undertow-2',
   'undertow-3',
@@ -523,6 +527,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       art: 'mafia-4',
     },
   ],
+  court: [
+    {
+      title: 'Take the stand',
+      text: 'The host gets a code and shows the courtroom on a TV. Everyone joins on their own phone; no sign-in needed.',
+      art: 'court-1',
+    },
+    {
+      title: 'Write your answers',
+      text: 'You get two prompts, and someone else answers each one too. Stuck? Plead the Fifth: Judge Roo answers, for half points.',
+      art: 'court-2',
+    },
+    {
+      title: 'The jury decides',
+      text: 'Everyone else votes for the funnier answer, not knowing who wrote it. Every vote for you? Case Closed: bonus points.',
+      art: 'court-3',
+    },
+    {
+      title: 'Closing arguments',
+      text: 'Round 2 pays double. Then everyone answers one last prompt and hands out three votes. Most points wins.',
+      art: 'court-4',
+    },
+  ],
   undertow: [
     {
       title: 'Divers and Mimics',
@@ -786,7 +812,7 @@ export function gameAt(path: string): GameId | null {
  * reads up close.
  */
 export function showsTutorial(path: string): boolean {
-  return gameAt(path) !== null && !/^\/(mafia|royale)\/[A-Za-z]{4}\/tv$/.test(path);
+  return gameAt(path) !== null && !/^\/(mafia|royale|court)\/[A-Za-z]{4}\/tv$/.test(path);
 }
 
 /** The window event that opens the card again (the header's "How to play"). */

@@ -2840,3 +2840,71 @@ html.play-full body {
   background: color-mix(in srgb, var(--muted) 80%, transparent);
   box-shadow: inset 0 0 0 1px var(--border);
 }
+
+/*
+ * Kangaroo Court's courtroom: walnut paneling and brass. A warm parchment hall by day,
+ * with faint wood panels; a dark walnut chamber by night. `--brass` is for headings and
+ * highlights on the page, `--stamp` for Case Closed and Mistrial, and each exhibit has its
+ * own color (`side-a`, `side-b` set `--side`).
+ */
+:root[data-theme='courtroom'] {
+  --brand: #5b3219;
+  --brand-accent: #e2b04a;
+  --brand-accent-foreground: #2a1806;
+  --background: #f6efe2;
+  --card: #fffaf2;
+  --muted: #efe4d0;
+  --muted-foreground: #6b5741;
+  --border: #e2d3b8;
+  --input: #c9b08a;
+  --highlight: #f9e7b8;
+  --highlight-foreground: #4a3008;
+  --header: #5b3219;
+  --brass: #94650f;
+  --stamp: #c0392b;
+  --side-a: #2f6db5;
+  --side-b: #b3352b;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='courtroom'] {
+    --background: #150e09;
+    --card: #20160f;
+    --muted: #2b1e15;
+    --muted-foreground: #c8b49c;
+    --border: #3b2a1d;
+    --input: #5a4330;
+    --primary: var(--brand-accent);
+    --primary-foreground: #2a1806;
+    --ring: var(--brand-accent);
+    --highlight: #3e2c12;
+    --highlight-foreground: #f9e7b8;
+    --brass: #e2b04a;
+    --stamp: #ff6b5e;
+    --side-a: #6aa5ec;
+    --side-b: #ec6e63;
+  }
+}
+:root[data-theme='courtroom'] body {
+  /* Faint wood panels: a thin seam every few inches. */
+  background-image: repeating-linear-gradient(90deg, transparent 0 119px, rgb(91 50 25 / 0.07) 119px 121px);
+}
+.side-a { --side: var(--side-a); }
+.side-b { --side: var(--side-b); }
+/* Judge Roo's bench: a warm wooden band with a brass edge. */
+.court-bench {
+  background-color: var(--card);
+  background-image: linear-gradient(180deg, rgb(226 176 74 / 0.16), rgb(91 50 25 / 0.06));
+  border-color: color-mix(in oklab, var(--brass) 35%, var(--border));
+}
+/* The courtroom on a TV: a spotlight over the bench. */
+.court-room {
+  background-image: radial-gradient(60% 40% at 50% 0%, rgb(226 176 74 / 0.16), transparent 70%);
+}
+/* Case Closed and Mistrial land like a rubber stamp. */
+.court-stamp { animation: court-stamp 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+@keyframes court-stamp {
+  from { opacity: 0; scale: 2.2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .court-stamp { animation: none; }
+}

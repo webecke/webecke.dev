@@ -8,6 +8,7 @@ import { isGameId, type GameId } from '../shared/games';
 import { handleArcade } from './arcade';
 import { handleBirdle } from './birdle';
 import { handleChess } from './chess';
+import { handleCourt } from './court/api';
 import type { Env } from './env';
 import { fail } from './http';
 import { handleMafia } from './mafia/api';
@@ -52,6 +53,7 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   crowns: (request, env, user) => handleTable('crowns', request, env, user),
   royale: (request, env, user) => handleRoyale(request, env, user),
   undertow: (request, env, user) => handleUndertow(request, env, user),
+  court: (request, env, user) => handleCourt(request, env, user),
   // 36 Questions is played on one phone: it keeps nothing on the server.
   questions: async () => fail('Not found', 404),
   // So is 20 Questions, and the phone's own guessing runs on the phone too.

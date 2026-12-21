@@ -25,6 +25,7 @@ import { TackIcon } from './tack/TackIcon';
 import { TilesIcon } from './tiles/TilesIcon';
 import { WeaveIcon } from './weave/Art';
 import { UndertowIcon } from './undertow/art';
+import { CourtIcon } from './court/art';
 import { WaddleIcon } from './waddle/WaddleIcon';
 import { QuestionsIcon } from './questions/art';
 import { TwentyIcon } from './twenty/art';
@@ -168,6 +169,14 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: UndertowIcon,
     players: { min: 4, max: 12 },
     theme: { name: 'abyss', color: '#06263d' },
+  },
+  court: {
+    slug: 'court',
+    name: 'Kangaroo Court',
+    tagline: 'Two answers, one prompt, and the jury picks the funnier. 3 to 10 players on their phones, and a TV if you have one.',
+    Icon: CourtIcon,
+    players: { min: 3, max: 10 },
+    theme: { name: 'courtroom', color: '#5b3219' },
   },
   tack: {
     slug: 'tack',

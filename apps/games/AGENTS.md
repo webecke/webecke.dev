@@ -13,7 +13,7 @@ The games come in six **game types** (`shared/games.ts`), by whether you think o
 alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook), **arcade** (Dungeon Dash, Parry,
 Spell Slinger, Tiles, Pulse, Star Slice, Beacon), **turn based** (Tack, and the table games below: Chess,
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, Emberwild and Chalice), **brawl**
-(Goat Sumo, Goat Royale), **party** (Mafia, Undertow) and **talk** (36 Questions, 20 Questions). The front page has a section for
+(Goat Sumo, Goat Royale), **party** (Mafia, Undertow, Kangaroo Court) and **talk** (36 Questions, 20 Questions). The front page has a section for
 each type, and every game's card says how many can play (from 1 when one person can
 play the computer) and, with a robot, whether computer players can join a real game, not just
 practice (`players` in `src/games/index.ts`). Each game has its own API at `/api/<id>/`, and what games have in
@@ -30,8 +30,8 @@ passes its own words. The arcade games' and Star Slice's were `/<game>/leaderbir
 and those links forward (`src/App.tsx`). A new game's is a leaderboard unless it's about
 birds.
 
-**One join code means one game, across the whole site.** Tables, Mafia, Undertow and Goat
-Royale's party mode all draw from the same 4-letter codes, and a new one is never a code any of
+**One join code means one game, across the whole site.** Tables, Mafia, Undertow, Kangaroo
+Court and Goat Royale's party mode all draw from the same 4-letter codes, and a new one is never a code any of
 them is using (`worker/venue/codes.ts` looks in all their lists). So any join box takes
 any code: the front page's (the gold "Got a code?" ticket) and each game's ask
 `/api/codes/<CODE>` which game has it, say "Mafia. Taking you there…", and go to
@@ -343,6 +343,34 @@ talking and voting time, bells each, and whether the one voted up is said to be 
   this phone against seven computer divers (`shared/undertow/practice.ts`): they walk to
   their jobs, ambush when nobody's looking, report helmets they see, say a few lines and
   vote for whoever they saw. Nothing is saved or recorded.
+
+**Kangaroo Court** (`/court`; its id is `court`) is a party game of funny answers for 3 to
+10 people, played on a TV (or laptop) the room can see and everyone's own phone. Someone
+signed in hosts and gets a code (`/court/<CODE>`); anyone can join with it while the court
+is in its lobby, signed in or not (a guest gives a name, and the phone keeps a made-up id,
+`games:court:v1:guest`, so a reload keeps their seat). The TV page (`/court/<CODE>/tv`)
+connects with `?tv=1` and shows the code, the prompts, both answers, the votes and the
+standings, with no header, growing with the screen (`src/tv.ts`). Judge Roo, a kangaroo in a
+wig, presides.
+
+- **Rounds 1 and 2 (cases).** Players sit in a ring and each prompt goes to two neighbours,
+  so everyone answers two prompts (`ANSWER_MAX` letters). Stuck? **Plead the Fifth**: Judge
+  Roo writes the answer, for half points (`FIFTH_LINES`). Then each case goes to the jury:
+  everyone else (players not in that case, and anyone signed in or a guest watching, from
+  the gallery) votes for the funnier answer. Points are split by share of the votes: 1000 a
+  case in round 1, 2000 in round 2, and **Case Closed** (every vote, at least 2, one way)
+  adds 250 or 500. The same answer twice is a **Mistrial** (nobody scores); an answer
+  nobody wrote gives the other all the points. Standings show between rounds.
+- **Round 3 (Closing Arguments).** One prompt for everyone. Each juror hands out 3 votes
+  among the others' answers (more than one to the same one is fine), 500 points a vote.
+- The host picks a pace (relaxed, normal, quick: the writing and voting clocks, `TIMES`)
+  and may add up to 40 prompts of their own, and play only those. The host can skip ahead,
+  end the game, or start another with the same court. A code never repeats a prompt.
+- Who wrote which answer stays hidden until the reveal, and nobody sees another player's
+  answers while writing (`view` in `shared/court/game.ts`; the tests check it). Account ids
+  never reach the page.
+- The prompts are our own (`shared/court/prompts.ts`), family friendly. The game is in the
+  spirit of answer-and-vote party games, nothing copied.
 
 **Table games** (most of the turn-based type) are games for 2 to 4 seats played at a shared
 **table** (`shared/table/`): online by a 4-letter join code (`/<game>/<CODE>`, the same
@@ -740,8 +768,9 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/skyfleet/` | Skyfleet's pages (`SkyfleetPages.tsx`; they load lazily), the sky map (`SkyMap.tsx`) and icon |
 | `src/games/heist/` | Heist Night's pages (`HeistPages.tsx`; they load lazily), the museum map (`Museum.tsx`), and the icon and role pictures (`art.tsx`) |
 | `src/games/royale/` | Goat Royale's pages (`RoyalePages.tsx`; they load lazily: the front page, the TV, a phone as a controller, a brawl here), the brawl loop (`useBrawl.ts`), the canvas (`draw.ts`), the controls (`controls.tsx`) and icon (`art.tsx`) |
+| `src/games/court/` | Kangaroo Court's pages (`CourtPages.tsx`; they load lazily): the front page (`Home.tsx`), a phone in the game (`Game.tsx`: the lobby and host setup, writing, voting, the people and host tools), the TV (`Tv.tsx`), the cases, closing votes and standings both use (`Bench.tsx`, with a `big` size for the TV), shared bits (`parts.tsx`), Judge Roo and the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/tutorial/` | The tutorial card every game shows the first time it's opened on a phone (not on TV screens): a few steps, each with a picture. `steps.ts` has each game's steps and which games this phone has seen (`games:tutorials-seen:v1`), `art.tsx` draws the pictures, `Tutorial.tsx` is the card. **How to play** in the header opens it again. A new game needs its steps and pictures, or typecheck and `tests/tutorial.test.ts` fail |
-| `src/tv.ts` | What a page on a TV needs (Mafia's and Goat Royale's): growing with the screen, keeping it awake, full screen |
+| `src/tv.ts` | What a page on a TV needs (Mafia's, Kangaroo Court's and Goat Royale's): growing with the screen, keeping it awake, full screen |
 | `src/components/PlayFrame.tsx` | Full screen play for the real-time games (the arcade games, Spellweave, Goat Sumo and a Goat Royale brawl here): a button that pins the game over the whole page (and asks the browser for full screen where it can, not on iPhone), locks scrolling and keeps the screen awake; `Fit` sizes a board to the room it has; `useQuietFocus` focuses a button without scrolling the page |
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`), the lobby, the game screens (`Screen.tsx`: the reveal, play, meetings and the end), the station on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons, stick and map over it (`PlayField.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), an online game (`Game.tsx`), practice (`Practice.tsx`) and the art (`art.tsx`) |
@@ -763,9 +792,10 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/index.ts` | The Worker: `/api/<game>/*` to that game's API (`worker/games.ts`), the page for the rest, with security headers. It also exports the two Durable Object classes: Tack's (`TackGame`) and `GameVenue` |
 | `worker/games.ts` | Every game's API by id (`GAME_APIS`; it has to have every game), and `routeApi`, which sends each request to its game (or `/api/codes/` to `worker/venue/codes.ts`) or answers 404 |
 | `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, forfeits included, and records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `game.ts` (one game's rules: join, move, resign, rematch, cancel) |
-| `worker/venue/` | The **venue**: one Durable Object per join code (`GameVenue`), holding one game of any kind: a table, Mafia, Undertow or Goat Royale's party mode. `object.ts` (`GameVenue`: storage, sockets and alarm, handed to whichever kind holds the code), `core.ts` (`VenueCore`: which kind holds the code, and opening a new kind there only once the old game has let the code go), `wire.ts` (what a kind plugs in: `Kind`, the tools it gets, the headers the Worker sets), `host.ts` (`VenueHost`: saving, sending each person their own view, the alarm, writing the game's rows and records with retries; tables and Mafia bring their `VenueRules`), `api.ts` (first names, new codes, `openVenue` with the host limit, `venueFor`, `connect` for a WebSocket, which names the kind it expects), `codes.ts` (one set of codes for every game: whether any game is using a code, which game has it, and `GET /api/codes/<code>`) |
+| `worker/venue/` | The **venue**: one Durable Object per join code (`GameVenue`), holding one game of any kind: a table, Mafia, Undertow, Kangaroo Court or Goat Royale's party mode. `object.ts` (`GameVenue`: storage, sockets and alarm, handed to whichever kind holds the code), `core.ts` (`VenueCore`: which kind holds the code, and opening a new kind there only once the old game has let the code go), `wire.ts` (what a kind plugs in: `Kind`, the tools it gets, the headers the Worker sets), `host.ts` (`VenueHost`: saving, sending each person their own view, the alarm, writing the game's rows and records with retries; tables and Mafia bring their `VenueRules`), `api.ts` (first names, new codes, `openVenue` with the host limit, `venueFor`, `connect` for a WebSocket, which names the kind it expects), `codes.ts` (one set of codes for every game: whether any game is using a code, which game has it, and `GET /api/codes/<code>`) |
 | `worker/mafia/` | Mafia online, in a venue: `api.ts` (start a game, check a code, a game's WebSocket (`?tv=1` connects as a watcher), your record), `venue.ts` (how it plugs into the venue), `host.ts` (Mafia's `VenueRules`: its rules and its rows, `mafia_games` and `mafia_records`) |
 | `worker/table/` | Every table game online, in a venue: `api.ts` (open a table, look up a code, its WebSocket, your tables, your record), `venue.ts` (how it plugs into the venue), `host.ts` (the table's `VenueRules`: its rules and its rows, `table_games`, `table_seats` and `table_records`) |
+| `worker/court/` | Kangaroo Court online, in a venue: `api.ts` (start a game, check a code, a game's WebSocket as a player, a guest (`?guest=`) or the TV (`?tv=1`)), `venue.ts` (how it plugs into the venue), `host.ts` (its `VenueRules`: its rules and its row, `court_games`) |
 | `worker/royale/` | Goat Royale's party mode: `api.ts` (start a game, check a code, a game's WebSocket as the TV or a phone), `venue.ts` (how it plugs into the venue), `host.ts` (slots, passing controls to the TV and what it shows to the phones) |
 | `worker/boards.ts` | Reading any game's leaderboard: each game ranks with its own query (`Ranking`), and `readBoard` and `rankOf` run it for the top and for one person |
 | `worker/http.ts` | The JSON answers every API sends (`json`, `fail`, `bad`) |
@@ -782,6 +812,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/undertow/` | Undertow online: `api.ts` (start a game, check a code, a game's WebSocket, your record), `venue.ts` (how it plugs into the venue), `host.ts` (sockets, the game's clock while it's on, saving, writing the code's row and records) |
 | `shared/undertow/` | Undertow's station (`map.ts`: rooms, walls, stations, pipes, paths, lamps), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`game.ts`, run by the Durable Object and by practice) and the computer divers (`practice.ts`). No React |
 | `shared/mafia/` | Mafia's roles, setups and settings (`roles.ts`), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`game.ts`, run by the Durable Object and by practice games), and the computer players (`practice.ts`). No React |
+| `shared/court/` | Kangaroo Court: what the page and the Worker send each other, the rounds, paces and points (`online.ts`), the rules and what each person may see (`game.ts`), and the prompts (`prompts.ts`). No React |
 | `shared/venue.ts` | What venues share with pages: a `Person`, the join codes (also Undertow's and Goat Royale's) and `CodeLookup` (which game has a code) |
 | `shared/table/` | The shared table for table games: what a game's rules provide (`rules.ts`), every table game (`games.ts`), one table's lobby, seats, play and records (`table.ts`), and what the page and the Worker send each other (`online.ts`). No React |
 | `shared/runes.ts` | Rune Duel's rules and computer wizards (no React) |
@@ -935,6 +966,10 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
     night. The sky over the tower (`.lowstar-sky`) and the fight (`.lowstar-arena`) are
     night in both modes.
   - Gem Nook: `gemnook`, plum and gold on pale lilac; gold on a deep jewel box by night.
+  - Kangaroo Court: `courtroom`, walnut brown and brass on parchment with faint wood-panel
+    seams; gold on dark walnut by night. Exhibit A is blue and B red (`side-a`, `side-b`
+    set `--side`), and the Case Closed stamp thumps down (still for people who reduce
+    motion).
 
   The arcade boards are dark in both modes, so a theme's dark page stays a step lighter
   than its board.
@@ -974,7 +1009,7 @@ before. The service worker is the SDK's (`webeckeOffline()` in `vite.config.ts`,
   `useUser()` gives the last person signed in here (`offline: true`), so every page acts
   as if they're signed in; the header shows them without Sign out.
 - Games against the computer, on one phone, and practice work offline. Live games
-  (online Tack, tables, Mafia, Undertow, Goat Royale's party mode) and leaderboards need a
+  (online Tack, tables, Mafia, Undertow, Kangaroo Court, Goat Royale's party mode) and leaderboards need a
   signal.
 
 **Each person on a shared phone has their own.** What a game keeps on the phone is kept
@@ -1192,6 +1227,14 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   the TV last showed. `royale_games` (`migrations/0013`, renamed from `royale_rooms` in `0016`) has each code, who opened it and
   when, so only real codes from the last day get a WebSocket; no names. A person may start
   12 a day. Nothing about a brawl is saved or recorded.
+- Kangaroo Court's games live in their venues (`GameVenue`; storage key `game`). After
+  every change the object writes the code's row (`court_games`, `migrations/0024`: host,
+  phase, player count, with a `version` and `created_at` so an older write never wins); no
+  names, and nothing is recorded. Only codes in `court_games` get a WebSocket. A code
+  unused for 2 days can start a new game; a host may run 5 at once. Guests are known by
+  the made-up id their phone sends, and a guest's name is the one they gave. The phone
+  keeps that id, the name, and the last game you were in (`last`, for a day) under
+  `games:court:v1:`.
 - Each venue also keeps which kind of game holds it (storage key `kind`). Until
   `wrangler.jsonc`'s migration `v6`, each kind had its own class (`MafiaGame`,
   `TableGame`, `UndertowGame`, `RoyaleRoom`); `v6` deleted them and their games, and

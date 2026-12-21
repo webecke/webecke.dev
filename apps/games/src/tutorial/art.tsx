@@ -14,6 +14,7 @@ import type { ArtName } from './steps';
 import { ElementMark, MonsterArt, Portrait } from '../games/lowstar/art';
 import { HERO_BY_ID } from '../../shared/lowstar/data';
 import { GEM_LOOK } from '../games/gemnook/art';
+import { RooFigure } from '../games/court/art';
 
 const BEE_SKY = '#a9dcff';
 
@@ -2456,6 +2457,91 @@ export const ART: Record<ArtName, () => ReactNode> = {
           Mafia
         </Label>
       </g>
+    </Scene>
+  ),
+  'court-1': () => (
+    <Scene bg="#5b3219">
+      <rect x="20" y="22" width="120" height="78" rx="6" fill="#17141c" stroke="#e2b04a" strokeWidth="2" />
+      <rect x="62" y="100" width="36" height="8" fill="#17141c" />
+      <g transform="translate(26 30) scale(0.42)">
+        <RooFigure mood="gavel" />
+      </g>
+      <Label x={110} y={58} c="#e2b04a" size={10}>
+        Code
+      </Label>
+      <Label x={110} y={76} c="#fbf8f1" size={14}>
+        BRWX
+      </Label>
+      {[176, 212].map((x, i) => (
+        <g key={x} transform={`translate(${x} ${82 - i * 8})`}>
+          <rect x="-15" y="-28" width="30" height="56" rx="6" fill="#111111" stroke="#e2b04a" strokeWidth="1.2" />
+          <Person x={0} y={-2} c="#fbf8f1" />
+          <rect x="-9" y="12" width="18" height="6" rx="2" fill="#e2b04a" />
+        </g>
+      ))}
+    </Scene>
+  ),
+  'court-2': () => (
+    <Scene bg="#f4ead7">
+      <rect x="40" y="18" width="160" height="114" rx="10" fill="#ffffff" stroke="#c9b48a" strokeWidth="1.5" />
+      <rect x="54" y="32" width="120" height="8" rx="4" fill="#5b3219" />
+      <rect x="54" y="46" width="84" height="8" rx="4" fill="#5b3219" />
+      <rect x="54" y="66" width="132" height="22" rx="5" fill="#fbf8f1" stroke="#8a6a3a" strokeWidth="1.5" />
+      <rect x="60" y="74" width="60" height="6" rx="3" fill="#b5733d" />
+      <rect x="121" y="71" width="2" height="12" fill="#5b3219" className="tut-pulse" />
+      <rect x="54" y="98" width="52" height="20" rx="5" fill="#e2b04a" />
+      <rect x="114" y="98" width="72" height="20" rx="5" fill="none" stroke="#8a6a3a" strokeWidth="1.5" />
+      <Label x={150} y={112} c="#5b3219" size={9}>
+        Plead the 5th
+      </Label>
+      <Tap x={80} y={108} c="#5b3219" />
+    </Scene>
+  ),
+  'court-3': () => (
+    <Scene bg="#2a1a10">
+      {[0, 1].map((i) => (
+        <g key={i} transform={`translate(${30 + i * 96} 26)`}>
+          <rect width="84" height="56" rx="8" fill="#fbf8f1" stroke={i === 1 ? '#e2b04a' : '#8a6a3a'} strokeWidth={i === 1 ? 3 : 1.5} />
+          <rect x="8" y="8" width="26" height="11" rx="5.5" fill={i === 0 ? '#2f6db5' : '#b3352b'} />
+          <Label x={21} y={17} c="#ffffff" size={8}>
+            {i === 0 ? 'A' : 'B'}
+          </Label>
+          <rect x="8" y="27" width="64" height="6" rx="3" fill="#8a6a3a" />
+          <rect x="8" y="39" width="44" height="6" rx="3" fill="#8a6a3a" />
+        </g>
+      ))}
+      {[0, 1, 2, 3].map((i) => (
+        <g key={i}>
+          <Person x={70 + i * 34} y={122} c="#f4ead7" />
+          <Arrow x1={70 + i * 34} y1={108} x2={168} y2={88} c="#e2b04a" w={1.5} />
+        </g>
+      ))}
+      <g transform="rotate(-8 168 54)">
+        <rect x="128" y="44" width="80" height="20" rx="3" fill="none" stroke="#e0443a" strokeWidth="2.5" />
+        <Label x={168} y={58} c="#e0443a" size={10}>
+          CASE CLOSED
+        </Label>
+      </g>
+    </Scene>
+  ),
+  'court-4': () => (
+    <Scene bg="#5b3219">
+      <rect x="40" y="96" width="50" height="34" fill="#c9a227" />
+      <rect x="95" y="76" width="50" height="54" fill="#e2b04a" />
+      <rect x="150" y="106" width="50" height="24" fill="#b08a2e" />
+      <Person x={65} y={84} c="#fbf8f1" s={1.2} />
+      <Person x={120} y={64} c="#fbf8f1" s={1.4} />
+      <Person x={175} y={94} c="#fbf8f1" s={1.1} />
+      <path d="M108 34l6 8 6-10 6 10 6-8-2 14h-20z" fill="#e2b04a" />
+      <Label x={120} y={118} c="#5b3219" size={16}>
+        1
+      </Label>
+      <Label x={206} y={40} c="#fbf8f1" size={16}>
+        ×2
+      </Label>
+      {[0, 1, 2].map((i) => (
+        <circle key={i} cx={24 + i * 14} cy={36} r="5" fill="#e2b04a" />
+      ))}
     </Scene>
   ),
   'undertow-1': () => (
