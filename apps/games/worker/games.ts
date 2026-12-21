@@ -69,8 +69,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   beacon: async () => fail('Not found', 404),
   // Gatecrash keeps its levels and upgrades on the phone: nothing on the server.
   gatecrash: async () => fail('Not found', 404),
-  // Downshaft keeps your best score on the phone, and in the account save when signed in.
-  downshaft: async () => fail('Not found', 404),
+  // Night Shift keeps your best score on the phone, and in the account save when signed in.
+  nightshift: async () => fail('Not found', 404),
   // Lowstar keeps everything on the phone, so it has no API.
   lowstar: async () => fail('Not found', 404),
   // Gem Nook keeps its pictures on the phone, and in the account save when signed in.

@@ -1,5 +1,5 @@
 /**
- * Downshaft's tower, on a canvas. The rules (shared/downshaft/game.ts) run on a fixed
+ * Night Shift's tower, on a canvas. The rules (shared/nightshift/game.ts) run on a fixed
  * clock here; draw.ts paints them each frame. Keys: ← → (A D) walk, ↑ (W) jumps, goes
  * into a lit door or rides up, ↓ (S) ducks or rides down, Space (J, F) shoots. On a phone,
  * the pad under the tower (`Pad`) does the same. The first key or tap starts the tower.
@@ -7,8 +7,8 @@
 import { cn } from '@webecke/ui';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Zap } from 'lucide-react';
 import { useEffect, useRef, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { IDLE, TICK, createGame, filesLeft, step, type Game, type Input } from '../../../shared/downshaft/game';
-import type { TowerPlan } from '../../../shared/downshaft/tower';
+import { IDLE, TICK, createGame, filesLeft, step, type Game, type Input } from '../../../shared/nightshift/game';
+import type { TowerPlan } from '../../../shared/nightshift/tower';
 import { trackPlay } from '../../plays';
 import { COLORS, POP_MS, cameraTarget, drawGame, viewHeight, type Camera, type Pop } from './draw';
 
@@ -68,7 +68,7 @@ export function PlayField({
     const start = () => {
       if (started || pausedRef.current) return;
       started = true;
-      if (first) trackPlay('downshaft');
+      if (first) trackPlay('nightshift');
     };
 
     const map: Record<string, keyof Input> = {

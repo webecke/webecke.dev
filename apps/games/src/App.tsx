@@ -37,7 +37,7 @@
  *                  /beacon/campaign  its 20 levels;  /beacon/level/<n>  level n;
  *                  /beacon/armory  gear and loadout;  /beacon/workshop  upgrades
  *         /gatecrash  Gatecrash's levels and upgrades;  /gatecrash/<n>  level n
- *         /downshaft  Downshaft: your record and how to play;  /downshaft/play  a run, tower after tower
+ *         /nightshift  Night Shift: your record and how to play;  /nightshift/play  a run, tower after tower
  *         /lowstar  Lowstar's tower and squad;  /lowstar/summon  summoning;
  *                  /lowstar/heroes  every hero you have;  /lowstar/heroes/<id>  one hero;
  *                  /lowstar/floor/<n>  a fight on floor n
@@ -137,8 +137,8 @@ const BeaconCampaign = lazy(() => import('./games/beacon/BeaconPages').then((m) 
 const BeaconPlay = lazy(() => import('./games/beacon/BeaconPlay').then((m) => ({ default: m.BeaconPlay })));
 const GatecrashHome = lazy(() => import('./games/gatecrash/GatecrashPages').then((m) => ({ default: m.GatecrashHome })));
 const GatecrashPlay = lazy(() => import('./games/gatecrash/GatecrashPages').then((m) => ({ default: m.GatecrashPlay })));
-const DownshaftHome = lazy(() => import('./games/downshaft/DownshaftPages').then((m) => ({ default: m.DownshaftHome })));
-const DownshaftPlay = lazy(() => import('./games/downshaft/DownshaftPages').then((m) => ({ default: m.DownshaftPlay })));
+const NightShiftHome = lazy(() => import('./games/nightshift/NightShiftPages').then((m) => ({ default: m.NightShiftHome })));
+const NightShiftPlay = lazy(() => import('./games/nightshift/NightShiftPages').then((m) => ({ default: m.NightShiftPlay })));
 const LowstarHome = lazy(() => import('./games/lowstar/LowstarPages').then((m) => ({ default: m.LowstarHome })));
 const LowstarSummon = lazy(() => import('./games/lowstar/LowstarPages').then((m) => ({ default: m.LowstarSummon })));
 const LowstarHeroes = lazy(() => import('./games/lowstar/LowstarPages').then((m) => ({ default: m.LowstarHeroes })));
@@ -171,7 +171,7 @@ export function App() {
       {!tv && (
         <Header
           appName="Webecke Games"
-          wide={path === '/' || /^\/stats(\/|$)/.test(path) || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || /^\/beacon(\/(armory|workshop|campaign))?$/.test(path) || path === '/gatecrash' || path === '/downshaft' || /^\/lowstar(\/(summon|heroes|floor\/\d+))?$/.test(path)}
+          wide={path === '/' || /^\/stats(\/|$)/.test(path) || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || /^\/beacon(\/(armory|workshop|campaign))?$/.test(path) || path === '/gatecrash' || path === '/nightshift' || /^\/lowstar(\/(summon|heroes|floor\/\d+))?$/.test(path)}
         />
       )}
       {!tv && <OfflineNote />}
@@ -574,16 +574,16 @@ function Page({ path: asked }: { path: string }) {
         <GatecrashPlay key={path} level={Number(gatecrash[1])} />
       </Loading>
     );
-  if (path === '/downshaft')
+  if (path === '/nightshift')
     return (
       <Loading>
-        <DownshaftHome />
+        <NightShiftHome />
       </Loading>
     );
-  if (path === '/downshaft/play')
+  if (path === '/nightshift/play')
     return (
       <Loading>
-        <DownshaftPlay />
+        <NightShiftPlay />
       </Loading>
     );
   if (path === '/lowstar')

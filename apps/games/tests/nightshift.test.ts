@@ -1,8 +1,8 @@
-// Downshaft: the towers made from seeds, and the rules (shared/downshaft/).
+// Night Shift: the towers made from seeds, and the rules (shared/nightshift/).
 import { describe, expect, it } from 'vitest';
-import { CAR_SPEED, DOOR_TIME, IDLE, LAMP_FALL, REACH, TICK, carLevel, createGame, filesLeft, hits, step, type Game, type Input } from '../shared/downshaft/game';
-import { DOWNSHAFT_SAVE, emptyRecord, finishRun, mergeRecord, parseRecord } from '../shared/downshaft/save';
-import { SHAFT_HALF, WIDTH, filesFor, floorsFor, makeTower, streetReachable, type TowerPlan } from '../shared/downshaft/tower';
+import { CAR_SPEED, DOOR_TIME, IDLE, LAMP_FALL, REACH, TICK, carLevel, createGame, filesLeft, hits, step, type Game, type Input } from '../shared/nightshift/game';
+import { NIGHTSHIFT_SAVE, emptyRecord, finishRun, mergeRecord, parseRecord } from '../shared/nightshift/save';
+import { SHAFT_HALF, WIDTH, filesFor, floorsFor, makeTower, streetReachable, type TowerPlan } from '../shared/nightshift/tower';
 
 /** Runs the game for some seconds with the same buttons held. */
 function run(g: Game, seconds: number, input: Partial<Input> = {}) {
@@ -329,13 +329,13 @@ describe('watchbots', () => {
   });
 });
 
-describe('Downshaft’s save', () => {
+describe('Night Shift’s save', () => {
   it('keeps the best score and the furthest tower, never going backwards', () => {
     const a = finishRun(emptyRecord(), { score: 4200, tower: 2 });
     const b = finishRun(a, { score: 900, tower: 1 });
     expect(b).toEqual({ best: 4200, tower: 2, runs: 2 });
     expect(mergeRecord({ best: 10, tower: 5, runs: 1 }, { best: 20, tower: 2, runs: 4 })).toEqual({ best: 20, tower: 5, runs: 4 });
-    expect(DOWNSHAFT_SAVE.merge).toBe(mergeRecord);
+    expect(NIGHTSHIFT_SAVE.merge).toBe(mergeRecord);
   });
 
   it('reads back only what makes sense', () => {

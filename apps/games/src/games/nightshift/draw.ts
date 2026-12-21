@@ -1,11 +1,11 @@
 /**
- * Downshaft on a canvas: the tower seen from the side, cut open, the fox and the watchbots
+ * Night Shift on a canvas: the tower seen from the side, cut open, the fox and the watchbots
  * walking its floors. Everything is drawn from shapes, in world units (the tower is WIDTH
  * across; each floor is FLOOR_H tall) scaled to the canvas. The rules are
- * shared/downshaft/; this only paints what they leave.
+ * shared/nightshift/; this only paints what they leave.
  */
-import { JUMP_TIME, carLevel, fileFloors, filesLeft, street, type Bot, type Game, type Height } from '../../../shared/downshaft/game';
-import { SHAFT_HALF, WIDTH } from '../../../shared/downshaft/tower';
+import { JUMP_TIME, carLevel, fileFloors, filesLeft, street, type Bot, type Game, type Height } from '../../../shared/nightshift/game';
+import { SHAFT_HALF, WIDTH } from '../../../shared/nightshift/tower';
 
 /** A floor's height, in units. */
 export const FLOOR_H = 3;

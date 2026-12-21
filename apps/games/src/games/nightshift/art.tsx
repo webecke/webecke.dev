@@ -1,7 +1,7 @@
-/** Downshaft's icon: a fox burglar's masked face over an elevator shaft at night. Shapes only. */
+/** Night Shift's icon: a fox burglar's masked face over an elevator shaft at night. Shapes only. */
 import { cn } from '@webecke/ui';
 
-export function DownshaftIcon({ className }: { className?: string }) {
+export function NightShiftIcon({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 512 512" className={cn('rounded-2xl', className)} aria-hidden>
       <rect width="512" height="512" fill="#1b2150" />

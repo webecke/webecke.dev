@@ -16,7 +16,7 @@ import { ROUNDS_CUSTOM, ROUNDS_PROGRESS } from './rounds/save';
 import { WADDLE_SAVE } from './waddle-save';
 import { WEAVE_SAVE } from './weave-save';
 import { GEMNOOK_SAVE } from './gemnook-save';
-import { DOWNSHAFT_SAVE } from './downshaft/save';
+import { NIGHTSHIFT_SAVE } from './nightshift/save';
 import type { SaveId, SaveSpec } from './saves';
 
 export const SAVE_SPECS: Record<SaveId, SaveSpec<unknown>> = {
@@ -38,5 +38,5 @@ export const SAVE_SPECS: Record<SaveId, SaveSpec<unknown>> = {
   'waddle-progress': WADDLE_SAVE as SaveSpec<unknown>,
   'birdle-days': BIRDLE_SAVE as SaveSpec<unknown>,
   gemnook: GEMNOOK_SAVE as SaveSpec<unknown>,
-  downshaft: DOWNSHAFT_SAVE as SaveSpec<unknown>,
+  nightshift: NIGHTSHIFT_SAVE as SaveSpec<unknown>,
 };

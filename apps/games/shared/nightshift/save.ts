@@ -1,8 +1,8 @@
 /**
- * What Downshaft keeps between runs (`games:downshaft:v1`): the best score and the
+ * What Night Shift keeps between runs (`games:nightshift:v1`): the best score and the
  * furthest tower reached. An account save (shared/saves.ts): on the phone for each
  * person, and in their account once they're signed in. No storage here: the page keeps
- * it (src/games/downshaft/storage.ts).
+ * it (src/games/nightshift/storage.ts).
  */
 import type { SaveSpec } from '../saves';
 
@@ -36,5 +36,5 @@ export function finishRun(r: Record, run: { score: number; tower: number }): Rec
   return { best: Math.max(r.best, Math.min(MAX_SCORE, run.score)), tower: Math.max(r.tower, run.tower), runs: Math.min(999_999, r.runs + 1) };
 }
 
-/** Downshaft's account save (shared/saves.ts). */
-export const DOWNSHAFT_SAVE: SaveSpec<Record> = { parse: parseRecord, merge: mergeRecord };
+/** Night Shift's account save (shared/saves.ts). */
+export const NIGHTSHIFT_SAVE: SaveSpec<Record> = { parse: parseRecord, merge: mergeRecord };

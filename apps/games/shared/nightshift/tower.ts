@@ -1,5 +1,5 @@
 /**
- * Downshaft's towers, made from a seed: how many floors, where the elevator shafts run,
+ * Night Shift's towers, made from a seed: how many floors, where the elevator shafts run,
  * the doors (plain ones, where watchbots come out, and the lit ones with blueprints),
  * the lamps, and the street door you leave by. No React, no DOM.
  *

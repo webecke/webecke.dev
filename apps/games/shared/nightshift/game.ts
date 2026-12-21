@@ -1,9 +1,9 @@
 /**
- * Downshaft's rules: a fox burglar drops onto a tower's roof and works down to the street,
+ * Night Shift's rules: a fox burglar drops onto a tower's roof and works down to the street,
  * riding the elevators, slipping into the lit doors for the blueprints behind them, and
  * dodging the watchbots that step out of the others. With every blueprint, the street
  * door opens and the next, taller tower waits. No React, no DOM: the page
- * (src/games/downshaft/) runs `step` on a fixed clock and draws what it leaves.
+ * (src/games/nightshift/) runs `step` on a fixed clock and draws what it leaves.
  *
  * Shots fly at one of three heights. Standing shoots and is hit "high"; ducking shoots
  * "low" and only low shots hit it; jumping shoots "top" (up at the lamps, and a standing

@@ -2708,8 +2708,8 @@ html.play-full body {
     linear-gradient(180deg, #9fd0ff, #d9efff 70%, #eaf7ff);
 }
 
-/* Downshaft's night tower: night blue and fox orange on cool grey pages; deeper at night. */
-:root[data-theme='downshaft'] {
+/* Night Shift's night tower: night blue and fox orange on cool grey pages; deeper at night. */
+:root[data-theme='nightshift'] {
   --brand: #23306b;
   --brand-accent: #f07a2b;
   --brand-accent-foreground: #2a1400;
@@ -2720,7 +2720,7 @@ html.play-full body {
   --input: #b8c1da;
 }
 @media (prefers-color-scheme: dark) {
-  :root[data-theme='downshaft'] {
+  :root[data-theme='nightshift'] {
     --background: #0d1024;
     --card: #151a36;
     --muted: #1c2244;
@@ -2729,8 +2729,8 @@ html.play-full body {
     --input: #38427a;
   }
 }
-/* The top of Downshaft's page: a night sky over a row of lit towers, in both modes. */
-.downshaft-night {
+/* The top of Night Shift's page: a night sky over a row of lit towers, in both modes. */
+.nightshift-sky {
   background-color: #141a40;
   background-image:
     radial-gradient(12% 18% at 84% 24%, #fff3c4 30%, transparent 60%),

@@ -1,36 +1,36 @@
 /**
- * Downshaft's pages (they load lazily):
+ * Night Shift's pages (they load lazily):
  *
- * - /downshaft: play, your best score and furthest tower, and how to play.
- * - /downshaft/play: a run. A new tower each time, made from a seed: taller, with more
+ * - /nightshift: play, your best score and furthest tower, and how to play.
+ * - /nightshift/play: a run. A new tower each time, made from a seed: taller, with more
  *   blueprints and quicker watchbots, until the last life goes. Escape or P pauses.
  *
- * The rules are shared/downshaft/; the canvas is PlayField.tsx and draw.ts. The best score
+ * The rules are shared/nightshift/; the canvas is PlayField.tsx and draw.ts. The best score
  * and furthest tower are an account save (storage.ts).
  */
 import { Button, ButtonLink, Container, cn } from '@webecke/ui';
 import { ArrowLeft, Building2, FileText, Heart, Pause, Play, RotateCcw, Trophy } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { IDLE, START_LIVES, type Input } from '../../../shared/downshaft/game';
-import { finishRun, type Record } from '../../../shared/downshaft/save';
-import { filesFor, floorsFor, makeTower } from '../../../shared/downshaft/tower';
+import { IDLE, START_LIVES, type Input } from '../../../shared/nightshift/game';
+import { finishRun, type Record } from '../../../shared/nightshift/save';
+import { filesFor, floorsFor, makeTower } from '../../../shared/nightshift/tower';
 import { Fit, FullScreenButton, PlayFrame, useFullScreenPlay, useQuietFocus } from '../../components/PlayFrame';
 import { Link } from '../../router';
-import { DownshaftIcon } from './art';
+import { NightShiftIcon } from './art';
 import { Pad, PlayField, type Hud } from './PlayField';
 import { loadRecord, saveRecord } from './storage';
 
-const NAME = 'Downshaft';
+const NAME = 'Night Shift';
 /** The tower's window on screen: a little taller than wide. */
 const RATIO = 3 / 4;
 
-export function DownshaftHome() {
+export function NightShiftHome() {
   const [record] = useState(loadRecord);
   return (
     <Container wide className="flex flex-1 flex-col gap-5 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-8">
-      <section className="downshaft-night relative overflow-hidden rounded-3xl p-5 text-white sm:p-8">
+      <section className="nightshift-sky relative overflow-hidden rounded-3xl p-5 text-white sm:p-8">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-8">
-          <DownshaftIcon className="size-20 shrink-0 shadow-md sm:size-32" />
+          <NightShiftIcon className="size-20 shrink-0 shadow-md sm:size-32" />
           <div className="flex flex-col gap-2">
             <h2 className="text-4xl leading-none font-bold sm:text-5xl">{NAME}</h2>
             <p className="max-w-lg opacity-90 sm:text-lg">
@@ -42,7 +42,7 @@ export function DownshaftHome() {
 
       <div className="flex flex-col gap-6 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] md:items-start">
         <div className="flex flex-col gap-5">
-          <ButtonLink href="/downshaft/play" size="lg" className="w-full sm:w-auto sm:self-start">
+          <ButtonLink href="/nightshift/play" size="lg" className="w-full sm:w-auto sm:self-start">
             <Play /> {record.runs ? 'Play again' : 'Play'}
           </ButtonLink>
           <section className="flex flex-col gap-2" aria-label="How to play">
@@ -100,7 +100,7 @@ function HowTo() {
 
 type Over = { kind: 'cleared'; bonus: number } | { kind: 'over'; best: boolean; record: Record };
 
-export function DownshaftPlay() {
+export function NightShiftPlay() {
   const [runSeed, setRunSeed] = useState(() => Math.floor(Math.random() * 2 ** 31));
   const [tower, setTower] = useState(1);
   const [carry, setCarry] = useState({ score: 0, lives: START_LIVES });
@@ -192,7 +192,7 @@ export function DownshaftPlay() {
   return (
     <Container className="flex flex-1 flex-col gap-3 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:py-6">
       <div className="flex items-center gap-2">
-        <Link href="/downshaft" aria-label={`Back to ${NAME}`} className="hover:bg-muted focus-visible:ring-ring -ml-2 flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none">
+        <Link href="/nightshift" aria-label={`Back to ${NAME}`} className="hover:bg-muted focus-visible:ring-ring -ml-2 flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none">
           <ArrowLeft className="size-5" />
         </Link>
         <h2 className="min-w-0 flex-1 truncate text-xl font-bold">
@@ -234,7 +234,7 @@ export function DownshaftPlay() {
                 <FocusedButton onClick={() => setPaused(false)}>
                   <Play /> Carry on
                 </FocusedButton>
-                <ButtonLink href="/downshaft" variant="outline" className="text-foreground">
+                <ButtonLink href="/nightshift" variant="outline" className="text-foreground">
                   Leave the run
                 </ButtonLink>
               </CardButtons>
@@ -265,7 +265,7 @@ export function DownshaftPlay() {
                 <FocusedButton onClick={again}>
                   <RotateCcw /> Play again
                 </FocusedButton>
-                <ButtonLink href="/downshaft" variant="outline" className="text-foreground">
+                <ButtonLink href="/nightshift" variant="outline" className="text-foreground">
                   {NAME}
                 </ButtonLink>
               </CardButtons>

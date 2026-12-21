@@ -3088,7 +3088,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
       </Label>
     </Scene>
   ),
-  'downshaft-1': () => (
+  'nightshift-1': () => (
     <DsRoom>
       <rect x="104" y="6" width="32" height="144" fill="#0b0e22" />
       <rect x="104" y="70" width="32" height="52" fill="#b8bfd6" stroke="#7c849c" strokeWidth="3" />
@@ -3098,7 +3098,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <Arrow x1={150} y1={84} x2={150} y2={46} c="#ffd166" w={2.5} />
     </DsRoom>
   ),
-  'downshaft-2': () => (
+  'nightshift-2': () => (
     <DsRoom>
       <DsDoor x={120} lit />
       <DsFox x={120} y={122} />
@@ -3109,7 +3109,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <DsDoor x={44} />
     </DsRoom>
   ),
-  'downshaft-3': () => (
+  'nightshift-3': () => (
     <DsRoom>
       <DsDoor x={196} />
       <DsBot x={176} y={122} />
@@ -3123,7 +3123,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
       </Label>
     </DsRoom>
   ),
-  'downshaft-4': () => (
+  'nightshift-4': () => (
     <DsRoom dark>
       <line x1="150" y1="20" x2="150" y2="62" stroke="#11131f" strokeWidth="2" />
       <path d="M144 62h12l7 10h-26Z" fill="#c9cfe0" />
@@ -3138,7 +3138,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
   ),
 };
 
-// ——— Downshaft ———
+// ——— Night Shift ———
 
 /** One floor of the tower, seen from the side. */
 function DsRoom({ children, dark }: { children: ReactNode; dark?: boolean }) {
