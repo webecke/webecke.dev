@@ -16,8 +16,15 @@
       "scene": "Restaurant · EMS call",
       "speaker": "priya",
       "name": "Priya, Maya's coworker",
-      "text": "Maya, 24, has a peanut allergy and bit into a satay skewer 10 minutes ago. Hives are spreading across her chest, her lips are swelling, her voice is hoarse and she's wheezing. BP 84/50, HR 128, SpO2 92%. Priya holds up Maya's epinephrine auto-injector: \"She has Benadryl in her bag too. Should we start with that?\"",
+      "text": "Maya, 24, has a peanut allergy and bit into a satay skewer 10 minutes ago. Hives, swelling lips, a hoarse voice and a wheeze. BP 84/50, HR 128, SpO2 92%. Priya holds up Maya's epinephrine auto-injector: \"She has Benadryl too. Should we start with that?\"",
       "prompt": "What goes in first?",
+      "info": [
+        { "term": "Anaphylaxis", "text": "A severe allergic reaction through the whole body. Mast cells release histamine and other chemicals: blood vessels widen and leak, and the airways swell and tighten." },
+        { "term": "Hoarse voice, wheeze", "text": "Hoarseness means swelling at the voice box; a wheeze means narrowed airways in the lungs. Both threaten her breathing." },
+        { "term": "BP 84/50, HR 128", "text": "Blood pressure, in mmHg: the top number (systolic) is the pressure while the heart squeezes, the bottom (diastolic) while it relaxes between beats. Normal is about 120/80. Hers is low and her heart is racing: widened, leaky vessels have dropped her pressure. This is anaphylactic shock." },
+        { "term": "SpO2 92%", "text": "The share of hemoglobin carrying oxygen. Normal is 95–100%; 92% means too little air is getting in." },
+        { "term": "Epinephrine or Benadryl", "text": "Epinephrine (adrenaline) tightens blood vessels, opens the airways and stops more chemicals being released. Diphenhydramine (Benadryl) only eases itching and hives, and too slowly to save a life." }
+      ],
       "left": {
         "label": "Diphenhydramine first; save the epinephrine in case she gets worse",
         "verdict": "dangerous",
@@ -42,6 +49,10 @@
       "name": "Jess, your EMT partner",
       "text": "Eight minutes later Maya's voice is a whisper, she has stridor (a high-pitched noise as she breathes in), and her BP is 70/40.",
       "prompt": "Now what?",
+      "info": [
+        { "term": "Stridor", "text": "A high-pitched sound as air squeezes past a swollen upper airway. The airway is closing." },
+        { "term": "BP 70/40", "text": "Severe shock: too little blood is reaching the brain and organs." }
+      ],
       "left": {
         "label": "Epinephrine IM now, and call for paramedic backup",
         "verdict": "okay",
@@ -64,6 +75,10 @@
       "name": "Maya",
       "text": "Maya says she feels lightheaded but insists she can walk to the ambulance, which is parked 30 meters away. BP 90/56.",
       "prompt": "Let her walk?",
+      "info": [
+        { "term": "Why lying down matters", "text": "Standing up in anaphylaxis can drain blood away from the heart so fast that it stops. Keep her lying flat with legs raised; on her side if she's vomiting, or sitting up only if she can't breathe lying down." },
+        { "term": "BP 90/56", "text": "Still low, even after the first dose." }
+      ],
       "left": {
         "label": "No: lay her flat with legs raised, and bring the stretcher to her",
         "verdict": "best",
@@ -86,6 +101,10 @@
       "name": "Jess, your EMT partner",
       "text": "Five minutes after the first dose, Maya is still wheezing. BP 88/54 and her hives haven't faded. You carry a second auto-injector.",
       "prompt": "Another dose of epinephrine?",
+      "info": [
+        { "term": "How long a dose lasts", "text": "Epinephrine into the thigh muscle peaks within about 10 minutes and wears off within 10–20. If symptoms continue, give another dose 5–15 minutes after the first." },
+        { "term": "Auto-injector", "text": "A spring-loaded pen pushed into the outer thigh, through clothing if needed. Adults usually get 0.3 mg." }
+      ],
       "left": {
         "label": "No: one dose is the limit before hospital",
         "verdict": "dangerous",
@@ -108,6 +127,12 @@
       "name": "Dr. Hale, ED attending",
       "text": "In the ED after two IM doses: BP 78/44, HR 136, still wheezing. A large-bore IV is in.",
       "prompt": "What's next?",
+      "info": [
+        { "term": "Refractory", "text": "Anaphylaxis still going after two doses of epinephrine into the muscle." },
+        { "term": "Large-bore IV", "text": "A wide needle in a vein (16 or 18 gauge) that lets fluid run in fast." },
+        { "term": "Why fluids", "text": "Leaky blood vessels let a large share of the blood's fluid escape into the tissues. Fluids refill the circulation." },
+        { "term": "Epinephrine infusion", "text": "A slow, steady drip into a vein, adjusted minute by minute with heart monitoring. A fast 1 mg push into a vein in someone with a pulse can cause heart attacks and deadly rhythms." }
+      ],
       "left": {
         "label": "Rapid IV fluids (1–2 L) and a titrated epinephrine infusion on a monitor",
         "verdict": "best",
@@ -130,6 +155,10 @@
       "name": "Lena, ED pharmacist",
       "text": "\"Her medication list shows propranolol for migraine prevention.\" Despite fluids and the epinephrine infusion, Maya is still hypotensive at 84/50 with a heart rate that won't rise.",
       "prompt": "What drug do you add?",
+      "info": [
+        { "term": "Propranolol", "text": "A beta-blocker. It blocks the receptors epinephrine works through, so epinephrine works poorly and her heart rate can't rise." },
+        { "term": "Glucagon", "text": "A hormone that speeds the heart and strengthens its squeeze through a receptor of its own, going around the blocked ones." }
+      ],
       "left": {
         "label": "Higher-dose antihistamines and IV steroids",
         "verdict": "wrong",
@@ -152,6 +181,10 @@
       "name": "Dr. Sato, ED resident",
       "text": "Two hours later Maya feels fine. The hives have faded, her BP is 118/72, and she's off the infusion. \"I feel totally normal. Can I go home?\"",
       "prompt": "Discharge her now?",
+      "info": [
+        { "term": "Second wave", "text": "Symptoms can come back hours later with no new exposure (a biphasic reaction). It's more likely after a severe reaction, or one that needed more than one dose of epinephrine." },
+        { "term": "BP 118/72", "text": "Normal now. She looks recovered, but she needed two doses and a drip." }
+      ],
       "left": {
         "label": "Yes: she's back to normal",
         "verdict": "dangerous",
@@ -174,6 +207,10 @@
       "name": "Maya",
       "text": "\"I used both auto-injectors. Do I really need to carry those things everywhere? They're expensive, and I'll just be more careful about peanuts.\"",
       "prompt": "What do you send her home with?",
+      "info": [
+        { "term": "Two auto-injectors", "text": "Reactions sometimes need a second dose, and help can be far away." },
+        { "term": "Action plan", "text": "Written steps: spot the signs, inject, call emergency services, lie down. Plus a referral to an allergist." }
+      ],
       "left": {
         "label": "Two auto-injectors at all times, training, a written action plan and an allergist referral",
         "verdict": "best",

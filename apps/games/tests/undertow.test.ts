@@ -21,7 +21,7 @@ import {
   type Settings,
   type UndertowRecord,
 } from '../shared/undertow/online';
-import { BREACH_MS, MIN_TASK_MS, REVEAL_MS, RESULT_MS, apply, createGame, positions, tick, view, type Ctx, type Player, type GameData, type Seat } from '../shared/undertow/game';
+import { AMBUSH_LAG_MS, BREACH_MS, MIN_TASK_MS, REVEAL_MS, RESULT_MS, apply, createGame, positions, tick, view, type Ctx, type Player, type GameData, type Seat } from '../shared/undertow/game';
 import { PRACTICE_YOU, PracticeBots, newPractice } from '../shared/undertow/practice';
 import { testDb } from './d1';
 
@@ -223,7 +223,13 @@ describe('who sees what', () => {
     // A diver doesn't know b is gone until the helmet is found.
     expect(view(d, a!.id, PLAY).players.find((p) => p.key === b!.key)!.alive).toBe(true);
     expect(view(d, m.id, PLAY).players.find((p) => p.key === b!.key)!.alive).toBe(false);
-    // A ghost knows everything.
+    // A ghost knows who's gone, but not who the Mimics are, until the end.
+    const ghostView = view(d, b!.id, PLAY);
+    expect(ghostView.players.find((p) => p.key === b!.key)!.alive).toBe(false);
+    expect(ghostView.players.filter((p) => p.role !== null).map((p) => p.key)).toEqual([b!.key]);
+    expect(ghostView.players.find((p) => p.key === m.key)!.role).toBeNull();
+    expect(ghostView.you!.mates).toEqual([]);
+    d.phase = 'over';
     expect(view(d, b!.id, PLAY).players.every((p) => p.role !== null)).toBe(true);
   });
 });
@@ -262,6 +268,32 @@ describe('ambushes, helmets and meetings', () => {
     expect(a!.alive).toBe(false);
     expect(d.bodies.map((x) => x.key)).toEqual([a!.key]);
     expect(err(send(d, seatOf(m), { t: 'kill', key: b!.key }, later + 1000))).toMatch(/wait/);
+    // The Mimic stays put: no jump onto the helmet.
+    expect([m.x, m.y]).toEqual([spotById('scope')!.x, spotById('scope')!.y]);
+  });
+
+  it('counts an ambush on a diver who stepped out of reach a moment ago, but not later', () => {
+    // A spot with open floor to its right, so the diver can walk away.
+    const from = [...STATIONS, ...spawnPoints(12)].find((s) => [0.3, 1, 2, 2.6].every((dx) => !hits(s.x + dx, s.y)) && reaches(s, { x: s.x + 2.6, y: s.y }, 3))!;
+    const tryAt = (wait: number) => {
+      const d = playing(5);
+      const m = mimics(d)[0]!;
+      const a = divers(d)[0]!;
+      put(m, from);
+      put(a, { x: from.x + 0.3, y: from.y });
+      m.killAt = 0;
+      const t1 = PLAY + 2000;
+      // The diver steps away, out of reach.
+      send(d, seatOf(a), { t: 'm', x: from.x + 2.6, y: from.y }, t1);
+      expect(a.x).toBeCloseTo(from.x + 2.6);
+      return { d, out: send(d, seatOf(m), { t: 'kill', key: a.key }, t1 + wait), a };
+    };
+    const soon = tryAt(AMBUSH_LAG_MS - 100);
+    expect(err(soon.out)).toBeNull();
+    expect(soon.a.alive).toBe(false);
+    // The helmet is left where the diver really is.
+    expect(soon.d.bodies[0]).toMatchObject({ x: soon.a.x, y: soon.a.y });
+    expect(err(tryAt(AMBUSH_LAG_MS + 200).out)).toMatch(/closer/);
   });
 
   it('calls a meeting when a helmet is reported, and votes someone up', () => {

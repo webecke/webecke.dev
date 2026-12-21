@@ -18,6 +18,7 @@ import { OrbitIcon } from './orbit/OrbitIcon';
 import { HeistIcon } from './heist/art';
 import { CrownsIcon } from './crowns/art';
 import { RoyaleIcon } from './royale/art';
+import { RangRiotIcon } from './rangriot/art';
 import { SkyfleetIcon } from './skyfleet/SkyfleetIcon';
 import { TidepoolIcon } from './tidepool/TidepoolIcon';
 import { ParryIcon } from './parry/ParryIcon';
@@ -40,6 +41,7 @@ import { BuzzyBeeIcon } from './buzzybee/BuzzyBeeIcon';
 import { BeaconIcon } from './beacon/art';
 import { GatecrashIcon } from './gatecrash/art';
 import { NightShiftIcon } from './nightshift/art';
+import { BannerfallIcon } from './bannerfall/art';
 import { LowstarIcon } from './lowstar/art';
 import { GemnookIcon } from './gemnook/art';
 import type { Players } from './players';
@@ -306,6 +308,15 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     players: { min: 1, max: 4, computer: true },
     theme: { name: 'skyland', color: '#2f80c9' },
   },
+  rangriot: {
+    slug: 'rangriot',
+    name: 'Rang Riot',
+    hook: 'Boomerangs, portals, chaos',
+    tagline: 'A boomerang brawl for up to six in big arenas with portals: on one screen, or a TV with phones as controllers.',
+    Icon: RangRiotIcon,
+    players: { min: 1, max: 6, computer: true },
+    theme: { name: 'riot', color: '#0f4c5c' },
+  },
   questions: {
     slug: 'questions',
     name: '36 Questions',
@@ -395,6 +406,15 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: NightShiftIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'nightshift', color: '#23306b' },
+  },
+  bannerfall: {
+    slug: 'bannerfall',
+    name: 'Bannerfall',
+    hook: 'Knights storm the enemy keep',
+    tagline: 'Two keeps, four gates each. Send squires, archers and knights down the roads to bring down the other banner: a campaign, the computer, friends on one device, or online.',
+    Icon: BannerfallIcon,
+    players: { min: 1, max: 4, computer: true },
+    theme: { name: 'bannerfall', color: '#2f4f8f' },
   },
   lowstar: {
     slug: 'lowstar',

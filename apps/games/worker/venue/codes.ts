@@ -8,11 +8,13 @@
  * `codeTaken` looks in all of them before a code is handed out (`openVenue`), and
  * `whereIs` says which game has one (GET /api/codes/<code>, for the front page's join
  * box). A code is in use as long as its own game says: a month for a table, two days for
- * Mafia and Undertow, a day for Goat Royale.
+ * Mafia and Undertow, a day for Goat Royale, Rang Riot and Bannerfall.
  */
 import type { GameId } from '../../shared/games';
 import { CODE_REUSE_MS as MAFIA_KEEP_MS } from '../../shared/mafia/online';
+import { GAME_FOR_MS as RANGRIOT_KEEP_MS } from '../../shared/rangriot/online';
 import { GAME_FOR_MS } from '../../shared/royale-online';
+import { GAME_FOR_MS as BANNERFALL_KEEP_MS } from '../../shared/bannerfall/online';
 import { CODE_REUSE_MS as TABLE_KEEP_MS } from '../../shared/table/online';
 import { CODE_REUSE_MS as UNDERTOW_KEEP_MS } from '../../shared/undertow/online';
 import { isCode, type CodeLookup } from '../../shared/venue';
@@ -25,6 +27,8 @@ const LISTS: { sql: string; keepMs: number }[] = [
   { sql: `select 'mafia' as game, updated_at as at from mafia_games where code = ? and updated_at > ?`, keepMs: MAFIA_KEEP_MS },
   { sql: `select 'undertow' as game, updated_at as at from undertow_games where code = ? and updated_at > ?`, keepMs: UNDERTOW_KEEP_MS },
   { sql: `select 'royale' as game, created_at as at from royale_games where code = ? and created_at > ?`, keepMs: GAME_FOR_MS },
+  { sql: `select 'rangriot' as game, created_at as at from rangriot_games where code = ? and created_at > ?`, keepMs: RANGRIOT_KEEP_MS },
+  { sql: `select 'bannerfall' as game, created_at as at from bannerfall_games where code = ? and created_at > ?`, keepMs: BANNERFALL_KEEP_MS },
 ];
 
 /** The games using this code, the latest first (more than one only for codes handed out before codes were shared). */

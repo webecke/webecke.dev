@@ -19,6 +19,12 @@
       "name": "Sam, Jordan's roommate",
       "text": "Jordan, 20, has type 1 diabetes and two days of vomiting. He's drowsy, breathing fast and deep, and his breath smells fruity, like nail-polish remover. Sam is unscrewing a tube of glucose gel: \"He's diabetic. He needs sugar, right?\"",
       "prompt": "Give the glucose gel?",
+      "info": [
+        { "term": "Type 1 diabetes", "text": "The pancreas makes no insulin, so the person needs insulin every day, even when not eating." },
+        { "term": "Fast, deep breathing", "text": "Kussmaul breathing: the body breathes off carbon dioxide to make up for acid building in the blood." },
+        { "term": "Fruity breath", "text": "Acetone on the breath. Without insulin the body burns fat for fuel and makes ketones, which are acids; acetone is one of them." },
+        { "term": "Check before you treat", "text": "A drowsy person with diabetes can be very low or very high. A glucose meter settles it in seconds, and someone drowsy can choke on gel." }
+      ],
       "left": {
         "label": "Check a fingerstick glucose first",
         "verdict": "best",
@@ -39,8 +45,17 @@
       "scene": "ED · Bed 4",
       "speaker": "resident",
       "name": "Dr. Sato, ED resident",
-      "text": "HR 122, BP 102/64, dry mouth. Labs: glucose 486 mg/dL, venous pH 7.12, PCO2 22, bicarbonate 9, Na 131, Cl 94, β-hydroxybutyrate 6.8 mmol/L. Potassium is still running. The resident says: \"Let's push an insulin bolus now and get that sugar down.\"",
+      "text": "HR 122, BP 102/64, dry mouth. Glucose 486 mg/dL, pH 7.12, bicarbonate 9, β-hydroxybutyrate 6.8 mmol/L. The potassium result isn't back. The resident wants to push an insulin bolus now.",
       "prompt": "What comes first?",
+      "info": [
+        { "term": "Glucose 486 mg/dL", "text": "Normal fasting is about 70–100. Without insulin, sugar can't get into cells, so it piles up in the blood." },
+        { "term": "pH 7.12", "text": "Blood is normally 7.35–7.45. Lower is more acidic; 7.12 is a serious acidosis." },
+        { "term": "Bicarbonate 9", "text": "The blood's main buffer against acid (normal 22–28 mmol/L), used up neutralizing ketones." },
+        { "term": "β-hydroxybutyrate 6.8", "text": "The main ketone in the blood. Over 3 mmol/L fits DKA." },
+        { "term": "Anion gap", "text": "Sodium minus chloride and bicarbonate. Jordan's sodium is 131 and chloride 94, so 131 − 94 − 9 = 28 (normal about 8–12). A high gap means an extra acid in the blood: here, ketones." },
+        { "term": "Why potassium comes first", "text": "Insulin drives potassium into cells. If his is already low, insulin can drop it far enough to stop the heart. Start fluids, and start insulin once potassium is at least 3.3 mmol/L." },
+        { "term": "Dry mouth, HR 122", "text": "High sugar pulls water out through the urine, so he's lost several liters." }
+      ],
       "left": {
         "label": "IV fluids now, and confirm the potassium before any insulin",
         "verdict": "best",
@@ -63,6 +78,10 @@
       "name": "Dr. Sato, ED resident",
       "text": "\"His pH is 7.12 and his bicarbonate is 9. Shouldn't we give bicarbonate to fix the acidosis?\"",
       "prompt": "Give sodium bicarbonate?",
+      "info": [
+        { "term": "Why not bicarbonate", "text": "Insulin stops the ketones being made, and the body rebuilds its own bicarbonate. Given above pH 7.0, bicarbonate hasn't been shown to help, and it can drop potassium." },
+        { "term": "His PCO2 is 22", "text": "Carbon dioxide in the blood (normal 35–45 mmHg). His deep breathing has blown it off to offset the acid." }
+      ],
       "left": {
         "label": "Yes: push an amp of sodium bicarbonate",
         "verdict": "wrong",
@@ -85,6 +104,11 @@
       "name": "Tasha, ED nurse",
       "text": "Three hours in: glucose 310, pH 7.21, and potassium down to 3.9 mmol/L.",
       "prompt": "Add potassium to his fluids?",
+      "info": [
+        { "term": "Potassium 3.9", "text": "Normal is about 3.5–5.0. Insulin and fluids push potassium into cells and out in urine, so it keeps falling." },
+        { "term": "Why it matters", "text": "Low potassium causes weakness and dangerous heart rhythms." },
+        { "term": "The rule", "text": "Add potassium to the fluids when it's under 5.3, and keep it between 4 and 5." }
+      ],
       "left": {
         "label": "Yes: add potassium to each liter of fluid and recheck every 2 hours",
         "verdict": "best",
@@ -107,6 +131,11 @@
       "name": "Dr. Sato, ED resident",
       "text": "Glucose is down to 228 mg/dL, but the anion gap is still 18 and bicarbonate is 14. \"His sugar's almost normal. Can we stop the insulin?\"",
       "prompt": "Stop the insulin infusion?",
+      "info": [
+        { "term": "What insulin is fixing", "text": "The goal is clearing the ketones, not just the sugar, and sugar falls much faster than ketones clear." },
+        { "term": "Anion gap 18", "text": "Still high (normal about 8–12): the ketones are still there." },
+        { "term": "Adding dextrose", "text": "Once glucose falls to about 250, add sugar to the fluids so the insulin can keep running without dropping him too low." }
+      ],
       "left": {
         "label": "Yes: stop the infusion",
         "verdict": "dangerous",
@@ -131,6 +160,9 @@
       "name": "Tasha, ED nurse",
       "text": "Four hours off insulin, Jordan is vomiting again and breathing deep and fast. pH 7.08, anion gap 26.",
       "prompt": "Now what?",
+      "info": [
+        { "term": "pH 7.08, gap 26", "text": "Worse than when he arrived: with no insulin, his body went back to making ketones." }
+      ],
       "left": {
         "label": "Restart the insulin infusion, with dextrose in the fluids",
         "verdict": "okay",
@@ -153,6 +185,10 @@
       "name": "Tasha, ward nurse",
       "text": "Anion gap 10, bicarbonate 20, pH 7.34. Jordan is hungry and eating breakfast. The insulin infusion is still running.",
       "prompt": "Switch off the infusion?",
+      "info": [
+        { "term": "DKA is over", "text": "The acid has cleared: a normal anion gap, bicarbonate back toward normal and pH over 7.3." },
+        { "term": "The overlap", "text": "IV insulin wears off within minutes of stopping. Long-acting insulin under the skin goes in 1–2 hours before the drip is turned off, or the ketones come back." }
+      ],
       "left": {
         "label": "Give his long-acting insulin under the skin, then stop the infusion 1–2 hours later",
         "verdict": "best",
@@ -175,6 +211,10 @@
       "name": "Jordan",
       "text": "\"I stopped my long-acting insulin when I got the stomach bug. I wasn't eating, so I figured no food meant no insulin.\"",
       "prompt": "What do you teach him?",
+      "info": [
+        { "term": "Long-acting (basal) insulin", "text": "Covers the body's needs between meals and overnight. Without it, ketones build even when you don't eat, and illness raises how much insulin you need." },
+        { "term": "Sick-day rules", "text": "Keep taking basal insulin, check sugar and ketones every few hours, keep drinking, take extra rapid-acting insulin as your team advises, and get help if vomiting won't stop or ketones stay high." }
+      ],
       "left": {
         "label": "Sick-day rules: never stop basal insulin, check glucose and ketones often, keep drinking, get help early",
         "verdict": "best",
