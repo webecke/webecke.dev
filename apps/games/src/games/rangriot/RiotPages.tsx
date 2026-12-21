@@ -18,7 +18,7 @@ import { Gamepad2, Keyboard, LoaderCircle, LogIn, LogOut, Maximize, Minimize, Pl
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ARENAS, ARENA_IDS, type ArenaId } from '../../../shared/rangriot/maps';
 import { newBrain } from '../../../shared/rangriot/bots';
-import { CHARGE_TIME, MAX_CRITTERS, POWER_NAMES, SUDDEN_AFTER, TARGETS, newRiot, type BotLevel, type Input, type PowerKind, type RiotEvent } from '../../../shared/rangriot/rules';
+import { CHARGE_TIME, MAX_CRITTERS, TAP, POWER_NAMES, SUDDEN_AFTER, TARGETS, newRiot, type BotLevel, type Input, type PowerKind, type RiotEvent } from '../../../shared/rangriot/rules';
 import { CRITTERS, NO_SHOW, type RiotView, type ServerMessage, type Show } from '../../../shared/rangriot/online';
 import { ApiError, api } from '../../api';
 import { CodeCells, CodeStatus, useCodeJoin } from '../../components/CodeJoin';
@@ -108,7 +108,7 @@ export function RiotHome() {
 function HowToPlay() {
   const items = [
     ['Run and aim', 'Drag the stick (or the keys, or a controller’s stick). You throw the way you face.'],
-    ['Throw and catch', `Hold RANG to wind up (a full throw takes ${CHARGE_TIME + 0.16}s) and let go to throw. It comes back to you: catch it to throw again. Tap RANG while it’s out to call it back.`],
+    ['Throw and catch', `Hold RANG to wind up (a full throw takes ${(CHARGE_TIME + TAP).toFixed(1)} seconds) and let go to throw. It comes back to you: catch it to throw again. Tap RANG while it’s out to call it back.`],
     ['Swipe and dash', 'Tap RANG to swipe up close: it hits, and knocks throws and shots away. DASH is a quick burst that hops over pits and traps.'],
     ['Last one standing', `One hit and you’re out of the round. Portals take you, throws and shots across. After ${SUDDEN_AFTER} seconds the floor falls in from the edges.`],
   ];
@@ -415,7 +415,8 @@ export function RiotLocal() {
     },
     [sounds, players.length, touchy],
   );
-  const board = useRiot(canvas, match, input, names, onEvents);
+  const focus = useMemo(() => players.map((_, i) => i), [players]);
+  const board = useRiot(canvas, match, input, names, onEvents, focus);
 
   // In the setup: controllers join by pressing a button, the right-hand keys by pressing U.
   useEffect(() => {
@@ -469,9 +470,7 @@ export function RiotLocal() {
                   <li key={i} className="flex items-center gap-3 rounded-2xl border p-2" style={{ borderColor: CRITTERS[i]!.color }}>
                     <CritterFace slot={i} className="size-10" />
                     <span className="min-w-0 flex-1">
-                      <span className="block font-semibold">
-                        {names[i]} · {critterName(i)}
-                      </span>
+                      <span className="block font-semibold">{p ? `${names[i]} · ${critterName(i)}` : critterName(i)}</span>
                       <span className="text-muted-foreground block truncate text-sm">{p ? playerLabel(p, solo, touchy) : `Computer, ${LEVEL_NAMES[setup.level].toLowerCase()}`}</span>
                     </span>
                     {p && p.kind !== 'main' && (

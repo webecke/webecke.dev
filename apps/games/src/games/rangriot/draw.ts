@@ -117,23 +117,72 @@ export function effects(events: RiotEvent[], s: RiotState, sparks: Spark[], cam:
   }
 }
 
-/** Where the camera wants to be: around everyone still in, or the whole arena. */
-function camTarget(s: RiotState, w: number, h: number) {
+/** The smallest a tile gets on screen, in CSS pixels: smaller and the critters are too small to play. */
+const MIN_TILE = 22;
+
+/**
+ * Where the camera wants to be: around everyone still in, or the whole arena. Where that
+ * would make the critters too small (a phone held upright, a big arena), it stays close
+ * enough to play and keeps the `focus` critters (the people playing on this screen) in
+ * view instead, the rest shown by pointers at the edge.
+ */
+function camTarget(s: RiotState, w: number, h: number, focus: number[] | null) {
   const mapW = s.grid.w * TILE;
   const mapH = s.grid.h * TILE;
   const whole = Math.min(w / mapW, h / mapH);
+  const least = Math.max(whole, MIN_TILE / TILE);
+  const fit = (pts: { x: number; y: number }[]) => {
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const c of pts) (x0 = Math.min(x0, c.x)), (y0 = Math.min(y0, c.y)), (x1 = Math.max(x1, c.x)), (y1 = Math.max(y1, c.y));
+    const pad = TILE * 4.5;
+    const vw = Math.max(x1 - x0 + pad * 2, TILE * 15);
+    const vh = Math.max(y1 - y0 + pad * 2, TILE * 10);
+    return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, k: Math.max(whole, Math.min(w / vw, h / vh)) };
+  };
   const pts = s.critters.filter((c) => c.alive);
-  if (s.phase === 'countdown' || pts.length === 0) return { x: mapW / 2, y: mapH / 2, k: whole };
-  let x0 = Infinity;
-  let y0 = Infinity;
-  let x1 = -Infinity;
-  let y1 = -Infinity;
-  for (const c of pts) (x0 = Math.min(x0, c.x)), (y0 = Math.min(y0, c.y)), (x1 = Math.max(x1, c.x)), (y1 = Math.max(y1, c.y));
-  const pad = TILE * 4.5;
-  const vw = Math.max(x1 - x0 + pad * 2, TILE * 15);
-  const vh = Math.max(y1 - y0 + pad * 2, TILE * 10);
-  const k = Math.max(whole, Math.min(w / vw, h / vh));
-  return clampCam({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, k }, mapW, mapH, w, h);
+  if (pts.length === 0) return { x: mapW / 2, y: mapH / 2, k: whole };
+  if (s.phase === 'countdown') {
+    // The whole arena, unless that's too small: then around this screen's own critters.
+    if (whole * TILE >= MIN_TILE || !focus?.length) return clampCam({ x: mapW / 2, y: mapH / 2, k: least }, mapW, mapH, w, h);
+  }
+  let want = fit(pts);
+  if (want.k < least) {
+    const mine = (focus ?? []).map((i) => s.critters[i]!).filter((c) => c?.alive);
+    want = mine.length ? fit(mine) : want;
+    want.k = Math.max(want.k, least);
+  }
+  return clampCam(want, mapW, mapH, w, h);
+}
+
+/** A small arrow at the edge of the screen for each critter off it, in its color. */
+function drawPointers(ctx: CanvasRenderingContext2D, s: RiotState, cam: Cam, w: number, h: number) {
+  const m = 14;
+  s.critters.forEach((c, i) => {
+    if (!c.alive) return;
+    const sx = (c.x - cam.x) * cam.k + w / 2;
+    const sy = (c.y - cam.y) * cam.k + h / 2;
+    if (sx >= 0 && sx <= w && sy >= 0 && sy <= h) return;
+    const px = Math.max(m, Math.min(w - m, sx));
+    const py = Math.max(m, Math.min(h - m, sy));
+    const a = Math.atan2(sy - h / 2, sx - w / 2);
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(a);
+    ctx.fillStyle = CRITTERS[i]!.color;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(9, 0);
+    ctx.lineTo(-7, -7);
+    ctx.lineTo(-7, 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  });
 }
 
 function clampCam(c: { x: number; y: number; k: number }, mapW: number, mapH: number, w: number, h: number) {
@@ -157,7 +206,7 @@ function size(c: HTMLCanvasElement) {
   return { ctx: c.getContext('2d')!, w, h, dpr };
 }
 
-export function draw(canvas: HTMLCanvasElement | null, s: RiotState, sparks: Spark[], cam: Cam, dt: number, names: string[], now: number) {
+export function draw(canvas: HTMLCanvasElement | null, s: RiotState, sparks: Spark[], cam: Cam, dt: number, names: string[], now: number, focus: number[] | null = null) {
   if (!canvas) return;
   const got = size(canvas);
   if (!got) return;
@@ -166,7 +215,7 @@ export function draw(canvas: HTMLCanvasElement | null, s: RiotState, sparks: Spa
   const g = s.grid;
 
   // The camera eases toward where it wants to be.
-  const want = camTarget(s, w, h);
+  const want = camTarget(s, w, h, focus);
   if (!cam.ready || s.phase === 'countdown') {
     if (!cam.ready || s.t < 0.05) Object.assign(cam, want, { ready: true });
   }
@@ -320,6 +369,8 @@ export function draw(canvas: HTMLCanvasElement | null, s: RiotState, sparks: Spa
     ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
   }
   ctx.globalAlpha = 1;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawPointers(ctx, s, cam, w, h);
 }
 
 function drawPortal(ctx: CanvasRenderingContext2D, x: number, y: number, color: string, now: number, big: boolean) {
