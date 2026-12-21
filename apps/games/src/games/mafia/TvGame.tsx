@@ -11,7 +11,8 @@
  * their own seat (the dead stay where they fell, votes pile up on the accused), and a
  * side column with what's happening now, the news, the graveyard and the roles in play.
  * Everything grows with the screen (`data-tv` on <html>, styles.css), the screen stays
- * awake, and it can go full screen. Sound and the narrator voice work here too.
+ * awake, and it can go full screen. Sound and the narrator voice work here too. Each time
+ * the game moves on, a full-screen card shows what just happened (`Curtain.tsx`).
  */
 import { Avatar, Button, ButtonLink, cn } from '@webecke/ui';
 import { Check, Crosshair, Crown, DoorOpen, Eye, Gavel, Ghost, Landmark, LoaderCircle, Maximize, Minimize, Moon, Skull, Trophy, Vote, WifiOff, X } from 'lucide-react';
@@ -21,6 +22,7 @@ import { setupProblem } from '../../../shared/mafia/roles';
 import { useFullscreen, useTvScreen } from '../../tv';
 import { useLiveSocket } from '../../useLiveSocket';
 import { RoleBadge, Scene, TeamBadge, type SceneTime } from './art';
+import { Curtain, useMoments } from './Curtain';
 import { SetupSummary } from './Lobby';
 import { useAnnouncer, useAtmosphere } from './MafiaGame';
 import { Countdown, Face, Panel, SoundSwitches } from './parts';
@@ -40,32 +42,36 @@ export function TvGame({ code }: { code: string }) {
   useTvScreen();
   useAtmosphere(g?.phase);
   useAnnouncer(g, who);
+  const moments = useMoments(g);
 
   return (
-    <main className="flex flex-1 flex-col gap-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 lg:h-svh lg:flex-none lg:gap-5 lg:overflow-hidden">
-      <TopBar code={code} g={g} connected={sock.connected} />
-      {sock.gone ? (
-        <p className="py-10 text-center text-2xl">There’s no game with the code {code}.</p>
-      ) : !g ? (
-        <p className="text-muted-foreground flex items-center justify-center gap-2 py-10 text-xl">
-          <LoaderCircle className="size-6 animate-spin" /> Finding the town…
-        </p>
-      ) : (
-        <>
-          <Hero g={g} stamp={stamp} />
-          <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,28%)] lg:grid-rows-[minmax(0,1fr)] lg:gap-5">
-            <TownBoard g={g} />
-            <aside className="flex flex-col gap-4 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
-              <NowCard g={g} who={who} stamp={stamp} />
-              {g.phase !== 'lobby' && g.news.length > 0 && <NewsReel g={g} who={who} />}
-              {g.phase === 'over' && g.story && <Story story={g.story} who={who} />}
-              {g.phase !== 'over' && <Graveyard g={g} />}
-              {g.phase !== 'over' && <SetupSummary g={g} />}
-            </aside>
-          </div>
-        </>
-      )}
-    </main>
+    <>
+      <Curtain moment={moments.moment} next={moments.next} />
+      <main className="flex flex-1 flex-col gap-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 lg:h-svh lg:flex-none lg:gap-5 lg:overflow-hidden">
+        <TopBar code={code} g={g} connected={sock.connected} />
+        {sock.gone ? (
+          <p className="py-10 text-center text-2xl">There’s no game with the code {code}.</p>
+        ) : !g ? (
+          <p className="text-muted-foreground flex items-center justify-center gap-2 py-10 text-xl">
+            <LoaderCircle className="size-6 animate-spin" /> Finding the town…
+          </p>
+        ) : (
+          <>
+            <Hero g={g} stamp={stamp} />
+            <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,28%)] lg:grid-rows-[minmax(0,1fr)] lg:gap-5">
+              <TownBoard g={g} />
+              <aside className="flex flex-col gap-4 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
+                <NowCard g={g} who={who} stamp={stamp} />
+                {g.phase !== 'lobby' && g.news.length > 0 && <NewsReel g={g} who={who} />}
+                {g.phase === 'over' && g.story && <Story story={g.story} who={who} />}
+                {g.phase !== 'over' && <Graveyard g={g} />}
+                {g.phase !== 'over' && <SetupSummary g={g} />}
+              </aside>
+            </div>
+          </>
+        )}
+      </main>
+    </>
   );
 }
 
@@ -407,7 +413,7 @@ function VoteTally({ g, stamp }: { g: GameView; stamp: number }) {
     >
       {g.closing && (
         <div className="bg-highlight text-highlight-foreground flex items-center justify-between gap-3 rounded-xl p-3" role="status">
-          <span className="font-semibold">All votes are in. Last chance to switch…</span>
+          <span className="font-semibold">{g.waiting === 0 ? 'All votes are in. Last chance to switch…' : 'The vote is closing. Last chance to vote…'}</span>
           <Countdown timeLeft={g.timeLeft} stamp={stamp} urgentAt={10} />
         </div>
       )}
