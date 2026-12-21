@@ -16,6 +16,7 @@ import { DayLeaderboard } from './Leaderboard';
 import { Keys, Nest } from './Nest';
 import { StatsCard } from './StatsCard';
 import { finishDay, loadDay, loadPractice, loadStats, queueResult, saveDay, savePractice } from './storage';
+import { trackPlay } from '../../plays';
 
 
 const CHEERS = ['Hatched on the first try!', 'Brilliant!', 'Lovely!', 'Nicely done!', 'Got it!', 'Phew, just made it!'];
@@ -76,6 +77,8 @@ export function BirdlePlay({ kind }: { kind: 'daily' | 'practice' }) {
       } else if (key === 'enter') {
         const problem = problemWith(typing, GUESSES);
         if (problem) return say(problem, true);
+        // The first guess starts the go (today's word or a practice one); a word you come back to was counted then.
+        if (guesses.length === 0) trackPlay('birdle');
         const next = [...guesses, typing];
         setGuesses(next);
         setTyping('');

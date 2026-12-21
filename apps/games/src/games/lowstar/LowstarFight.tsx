@@ -36,6 +36,7 @@ import { Link, navigate } from '../../router';
 import { ElementMark, MonsterArt, Portrait } from './art';
 import { NAME, nextFloor, useSave } from './LowstarPages';
 import { loadSave } from './storage';
+import { usePlayStart } from '../../plays';
 
 const PREFS = 'games:lowstar:prefs';
 interface Prefs {
@@ -80,6 +81,9 @@ interface Float {
 export function LowstarFight({ floor }: { floor: number }) {
   const [save, setSave] = useSave();
   const [battle, setBattle] = useState<Battle | null>(() => (isOpen(save, floor) ? newBattle(save, floor) : null));
+  // A go is one fight: this floor opening, and each Try again. No fight, no count.
+  const [fight, setFight] = useState(0);
+  usePlayStart('lowstar', battle ? fight : null);
   const [prefs, setPrefsState] = useState(loadPrefs);
   const [target, setTarget] = useState(0);
   const [floats, setFloats] = useState<Float[]>([]);
@@ -205,6 +209,7 @@ export function LowstarFight({ floor }: { floor: number }) {
     setEnd(null);
     setFloats([]);
     setBattle(newBattle(s, floor));
+    setFight((n) => n + 1);
   };
 
   if (floor < 1 || floor > FLOOR_COUNT) return <Missing text={`There’s no floor ${floor}. The tower has ${FLOOR_COUNT}.`} />;

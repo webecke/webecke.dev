@@ -6,7 +6,7 @@
  */
 import { Button, ButtonLink, Container, cn } from '@webecke/ui';
 import { ArrowLeft, Check, Lock, Play as PlayIcon, RotateCcw, Undo2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { GEM_LOOK, GemArt, GemnookIcon } from './art';
 import {
   clonePlay,
@@ -23,6 +23,7 @@ import {
 import { LEVELS, LEVEL_COUNT, levelAt } from '../../../shared/gemnook-levels';
 import { Link, navigate } from '../../router';
 import { isOpen, loadProgress, nextLevel, recordWin } from './storage';
+import { trackPlay } from '../../plays';
 
 const NAME = 'Gem Nook';
 
@@ -113,6 +114,8 @@ function PlayLevel({ n }: { n: number }) {
   const [play, setPlay] = useState<Play>(() => startPlay(level));
   const [past, setPast] = useState<Play[]>([]);
   const [won, setWon] = useState(false);
+  // The first move starts the go; Restart starts another once you move again.
+  const counted = useRef(false);
   const stuck = isStuck(level, play);
   const free = trayFree(level, play);
 
@@ -130,7 +133,12 @@ function PlayLevel({ n }: { n: number }) {
   function onCell(i: number) {
     if (won) return;
     const next = tapBoard(level, play, i);
-    if (next) commit(next);
+    if (!next) return;
+    if (!counted.current) {
+      counted.current = true;
+      trackPlay('gemnook');
+    }
+    commit(next);
   }
 
   function undo() {
@@ -142,6 +150,7 @@ function PlayLevel({ n }: { n: number }) {
   }
 
   function restart() {
+    counted.current = false;
     setPlay(startPlay(level));
     setPast([]);
     setWon(false);

@@ -24,6 +24,7 @@ import { haptic } from '../waddle/haptics';
 import { GEM_COLORS, GemArt, GlyphArt, PieceArt, RelicArt } from './Art';
 import { GoalChip, WeaveHowTo, goalText, levelSentence } from './parts';
 import { bestOn, loadProgress, markJustOpened, recordWin } from './progress';
+import { trackPlay } from '../../plays';
 
 /** Quiet this long and a hint glows. */
 const HINT_MS = 6000;
@@ -334,6 +335,8 @@ function Game({ n, level, onAgain }: { n: number; level: Level; onAgain: () => v
       }
       return;
     }
+    // The first real swap starts the go; Try again and the next level start a new one.
+    if (s.moves === 0) trackPlay('weave');
     swap(s, a, b);
     playFrames(s.frames);
   }

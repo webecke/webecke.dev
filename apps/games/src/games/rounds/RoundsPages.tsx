@@ -46,6 +46,7 @@ import { Link } from '../../router';
 import { Panel, TablePage } from '../../table/parts';
 import { MeterIcon, Portrait, RoundsIcon, lookOf } from './art';
 import { clearProgress, loadCustom, loadProgress, saveCustom, saveProgress } from './storage';
+import { usePlayStart } from '../../plays';
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const warn = (v: number) => v <= 20 || v >= 85;
@@ -340,6 +341,8 @@ function Round({ ids, shift }: { ids: string[]; shift: boolean }) {
   const byId = useCallback((id: string) => lib.cases.find((c) => c.id === id)!, [lib.cases]);
   const [qi, setQi] = useState(0);
   const [run, setRun] = useState(() => startRun(byId(ids[0]!)));
+  // A go is a case or a shift, from when it opens (replaying one opens it again).
+  usePlayStart('rounds');
   const [results, setResults] = useState<Result[]>([]);
   const [view, setView] = useState<'play' | 'debrief' | 'summary'>('play');
   const c = byId(run.caseId);

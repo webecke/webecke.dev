@@ -57,6 +57,7 @@ import { Panel, TablePage } from '../../table/parts';
 import { useWakeLock } from '../../tv';
 import { TwentyIcon } from './art';
 import { loadFriends, loadNames, loadPhone, loadSolo, newSeed, saveFriends, saveNames, savePhone, saveSolo } from './storage';
+import { trackPlay } from '../../plays';
 
 const NAME = '20 Questions';
 
@@ -455,7 +456,11 @@ function Thinking({ game, onChange }: { game: FriendsGame; onChange: (g: Friends
           )}
         </div>
       </Stage>
-      <Button size="lg" className="h-14 text-lg" onClick={() => onChange(startAsking(game, category, secret))}>
+      <Button size="lg" className="h-14 text-lg" onClick={() => {
+          // A go is one thing to guess: each round starts here.
+          trackPlay('twenty');
+          onChange(startAsking(game, category, secret));
+        }}>
         <Play /> Got it: start asking
       </Button>
     </>
@@ -679,7 +684,10 @@ export function TwentyPhone() {
             <p className="text-muted-foreground max-w-md text-lg">An animal, a person, a place, a food or a thing. Keep it to yourself. I’ll ask, you answer, and I’ll try to get it in twenty.</p>
             <p className="text-muted-foreground max-w-md text-sm">Stick to everyday things, like a penguin, a firefighter or pancakes: I know a couple of hundred.</p>
           </Stage>
-          <Button size="lg" className="h-14 text-lg" onClick={() => setReady(true)}>
+          <Button size="lg" className="h-14 text-lg" onClick={() => {
+            trackPlay('twenty');
+            setReady(true);
+          }}>
             <Check /> I’ve got one
           </Button>
         </>
@@ -812,6 +820,8 @@ export function TwentySolo() {
   const [picking, setPicking] = useState(false);
   const [text, setText] = useState('');
   const change = (next: SoloGame) => {
+    // The first question or guess starts the go (a game opened and left isn't one).
+    if (game.turns.length === 0 && next.turns.length > 0) trackPlay('twenty');
     saveSolo(next);
     setGame(next);
   };

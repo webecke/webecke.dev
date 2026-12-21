@@ -147,8 +147,11 @@ describe('messages', () => {
   });
 
   it('reads what the TV shows, and keeps it to four goats', () => {
-    const show = { phase: 'fight', goats: [{ lives: 2, kos: 1, daze: 40.4, bot: false }, null, { lives: 3, kos: 0, daze: 0, bot: true }, null], places: null, bots: 'hard' };
+    const show = { phase: 'fight', goats: [{ lives: 2, kos: 1, daze: 40.4, bot: false }, null, { lives: 3, kos: 0, daze: 0, bot: true }, null], places: null, bots: 'hard', brawl: 1766000000000 };
     expect(parseTvMessage(JSON.stringify({ t: 'show', show }))).toEqual({ t: 'show', show: { ...show, goats: [{ lives: 2, kos: 1, daze: 40, bot: false }, null, { lives: 3, kos: 0, daze: 0, bot: true }, null] } });
+    // A brawl number that isn't one reads as none yet.
+    expect(parseTvMessage(JSON.stringify({ t: 'show', show: { ...show, brawl: 'x' } }))?.show.brawl).toBe(0);
+    expect(parseTvMessage(JSON.stringify({ t: 'show', show: { ...show, brawl: -3 } }))?.show.brawl).toBe(0);
     expect(parseTvMessage(JSON.stringify({ t: 'show', show: { ...show, goats: [null] } }))).toBeNull();
     expect(parseTvMessage(JSON.stringify({ t: 'show', show: { ...show, phase: 'party' } }))).toBeNull();
   });

@@ -40,6 +40,7 @@ import { clock } from '../../../shared/boards';
 import { loadGame, loadMode, loadProgress, loadSuperPenguin, queueSolve, recordSolve, saveGame, type Mode } from './storage';
 import { randomView, type View } from './view';
 import { sendRound, sendUnsent } from './sync';
+import { trackPlay, usePlayStart } from '../../plays';
 
 const HINT_TEXT = {
   'wrong-penguin': 'That penguin is in the wrong spot.',
@@ -49,6 +50,9 @@ const HINT_TEXT = {
 
 export function WaddlePlay({ round }: { round: Round }) {
   const saved = useMemo(() => loadGame(round.key, round.size), [round]);
+  // A go starts when a fresh round opens, and on Play again or Try again; a round you
+  // come back to (or one already solved) was counted when it started.
+  usePlayStart('waddle', saved ? null : round.key);
   // A fresh round gets a new look (turned, recolored); a round you come back to keeps its own.
   const [view, setView] = useState<View>(() => saved?.view ?? randomView(round.size));
   const puzzle = useMemo(() => turnPuzzle(puzzleFor(round), view.turn), [round, view.turn]);
@@ -231,6 +235,7 @@ export function WaddlePlay({ round }: { round: Round }) {
   }
 
   function playAgain() {
+    trackPlay('waddle');
     // A new look, never the same as this one: the same puzzle shouldn't look the same twice running.
     setView(randomView(round.size, Math.random, view));
     setMode(loadMode());

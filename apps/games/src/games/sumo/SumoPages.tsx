@@ -17,6 +17,7 @@ import { ARENA, CLOVER_R, COUNTDOWN, RING_START, TO_WIN, botHolds, newMatch, rad
 import { FullScreenButton, useFullScreenPlay } from '../../components/PlayFrame';
 import { Panel, TablePage } from '../../table/parts';
 import { SumoIcon } from './SumoIcon';
+import { usePlayStart } from '../../plays';
 
 const NAME = 'Goat Sumo';
 const LEVELS: Record<SumoLevel, string> = { easy: 'Clover', medium: 'Bramble', hard: 'Big Horn' };
@@ -91,6 +92,9 @@ export function SumoPlay({ opponent }: { opponent: 'friend' | SumoLevel }) {
   const area = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);
   const [, setTick] = useState(0);
+  // A go is a match: opening it, and each Again.
+  const [match, setMatch] = useState(0);
+  usePlayStart('sumo', match);
   const vsBot = opponent !== 'friend';
   // On a phone it fills the screen from the start (the header just takes room); the button by Pause switches.
   const play = useFullScreenPlay({ touchDefault: true });
@@ -101,6 +105,7 @@ export function SumoPlay({ opponent }: { opponent: 'friend' | SumoLevel }) {
     sparks.current = [];
     setPaused(false);
     setTick((t) => t + 1);
+    setMatch((m) => m + 1);
   }, []);
 
   // The clock: step the rules, then draw.
