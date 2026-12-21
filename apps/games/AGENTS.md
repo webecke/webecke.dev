@@ -388,9 +388,12 @@ talking and voting time, bells each, and whether the one voted up is said to be 
   open for `MIN_TASK_MS`, standing next to it. When every diver's job is done, the divers
   win. Mimics get pretend jobs that count for nothing. Ghosts keep doing theirs.
 - **Mimics** ambush a diver in reach (a wait between ambushes), leaving an empty
-  helmet; slip through linked pipes unseen; and sabotage: cut the lights (fixed at the
-  fuse box in the Pumps) or crack the hull (shut both valves in 45 seconds or the Mimics
-  win).
+  helmet. The diver in reach gets a pink ring; the game also counts where that diver
+  stood in the last `AMBUSH_LAG_MS`, since the Mimic's phone shows everyone a moment
+  late, and the Mimic stays where they are. The diver sees a full-screen "You have
+  died!" and carries on as a ghost. Mimics also slip through linked pipes unseen, and
+  sabotage: cut the lights (fixed at the fuse box in the Pumps) or crack the hull (shut
+  both valves in 45 seconds or the Mimics win).
 - **Meetings.** Reporting a helmet in reach, or ringing the bell in the moon pool (a few
   times each), calls everyone back: talk (chat), then vote; the most votes sends someone
   up to the surface, unless skipping got as many or there's a tie at the top. Ghosts
@@ -1265,7 +1268,8 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   code unused for 2 days can start a new game; a host may run 5 at once. Each page gets
   the game as its player may see it (`view` in `shared/undertow/game.ts`): a diver sees
   no one's role but their own, and doesn't learn someone was ambushed until the helmet
-  is found; a Mimic sees the other Mimics; ghosts and the end see everything. Roles are
+  is found; a Mimic sees the other Mimics; ghosts know who's gone but not who the Mimics
+  are; the end shows everything. Roles are
   dealt with `crypto.getRandomValues`. The phone keeps the last game you were in under
   `games:undertow:v1:last`.
 - Table games' tables live in their venues (`GameVenue`, named by the code;
