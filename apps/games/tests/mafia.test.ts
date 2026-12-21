@@ -38,6 +38,7 @@ import type { Env } from '../worker/env';
 import { isCode, normalizeCode, parseClientMessage, type GameView, type MafiaRecord, type ServerMessage } from '../shared/mafia/online';
 import { DEFAULT_SETTINGS, MAX_PLAYERS, ROLES, ROLE_IDS, SPECIAL_ROLES, noRoles, parseSettings, setupProblem, suggestRoles, type RoleId, type Settings } from '../shared/mafia/roles';
 import { testDb } from './d1';
+import { deathLine, newsLine } from '../src/games/mafia/words';
 
 const T = new Date('2026-12-14T20:00:00Z');
 const ctx = (now = T, seed = 1): Ctx => {
@@ -102,7 +103,9 @@ function dayVote(d: GameData, votes: Record<string, string>): GameData {
     const v = votes[p.name];
     if (v) d = ok(vote(d, who(p.name), v === 'skip' ? 'skip' : key(d, v), C));
   }
-  return ok(advance(d, ann, C));
+  // The host closes the vote; it closes CLOSING_MS later.
+  d = ok(advance(d, ann, C));
+  return d.phase === 'day' ? ok(timeout(d, later(CLOSING_MS))!) : d;
 }
 
 describe('roles and setups', () => {
@@ -266,7 +269,7 @@ describe('the night', () => {
     let d = game(['mafioso', 'doctor', 'villager', 'villager', 'villager']);
     d = night(d, { Ann: 'Cat', Ben: 'Cat' });
     expect(player(d, 'Cat').alive).toBe(true);
-    expect(d.news).toEqual([{ k: 'dawn', day: 1 }, { k: 'survived' }]);
+    expect(d.news).toEqual([{ k: 'dawn', day: 1 }, { k: 'survived', who: [key(d, 'Cat')] }]);
     expect(d.notes[key(d, 'Ben')]).toEqual([{ day: 1, k: 'saved', target: key(d, 'Cat') }]);
     expect(d.notes[key(d, 'Cat')]).toEqual([{ day: 1, k: 'attacked' }]);
     // Not the same one two nights running, and not themself unless the settings say.
@@ -276,6 +279,31 @@ describe('the night', () => {
     expect(targets).not.toContain(key(d, 'Cat'));
     expect(targets).not.toContain(key(d, 'Ben'));
     expect(err(act(d, who('Ben'), key(d, 'Cat'), C))).toMatch(/can’t pick/);
+  });
+
+  it('names who the Doctor saved, even on a night someone else died', () => {
+    const d = night(game(['mafioso', 'doctor', 'vigilante', 'villager', 'villager', 'villager']), { Ann: 'Dan', Ben: 'Dan', Cat: 'Eve' });
+    expect(player(d, 'Dan').alive).toBe(true);
+    expect(player(d, 'Eve').alive).toBe(false);
+    expect(d.news).toEqual([
+      { k: 'dawn', day: 1 },
+      { k: 'died', who: key(d, 'Eve'), how: 'night', role: 'villager', team: 'town' },
+      { k: 'survived', who: [key(d, 'Dan')] },
+    ]);
+    const name = (k: string) => d.players.find((p) => p.key === k)!.name;
+    expect(newsLine(d.news[2]!, d, name)).toBe('Someone came for Dan in the night… but the Doctor saved them.');
+    // A game saved before saves named anyone still reads.
+    expect(newsLine({ k: 'survived' }, d, name)).toMatch(/somebody saved them/);
+  });
+
+  it('puts the name in every place a death line has one', () => {
+    for (let i = 0; i < 200; i++) {
+      for (const how of ['night', 'vote', 'hunter', 'left'] as const) {
+        const line = deathLine({ code: 'BCDF', round: 1, day: i }, 'Dallin', how);
+        expect(line).not.toContain('{n}');
+        expect(line).toContain('Dallin');
+      }
+    }
   });
 
   it('says quiet when nobody was touched', () => {
@@ -385,6 +413,21 @@ describe('the day', () => {
     expect(err(vote(d, who('Ben'), key(d, 'Ben'), C))).toMatch(/yourself/);
   });
 
+  it('closes the vote 10 seconds after the host says to, not at once', () => {
+    let d = town();
+    d = ok(vote(d, who('Ben'), key(d, 'Ann'), C));
+    expect(err(advance(d, who('Ben'), C))).toMatch(/Only the host/);
+    d = ok(advance(d, ann, C));
+    expect(d.phase).toBe('day');
+    expect(d.closing).toBe(true);
+    expect(d.deadline).toBe(T.getTime() + CLOSING_MS);
+    // Pressing again doesn't hurry it, and votes still count till it closes.
+    expect(ok(advance(d, ann, later(1000))).deadline).toBe(T.getTime() + CLOSING_MS);
+    for (const n of ['Cat', 'Dan', 'Eve']) d = ok(vote(d, who(n), key(d, 'Ann'), later(2000)));
+    expect(timeout(d, later(CLOSING_MS - 1))).toBeNull();
+    expect(player(ok(timeout(d, later(CLOSING_MS))!), 'Ann').alive).toBe(false);
+  });
+
   it('lets the Mayor reveal themself to double their vote', () => {
     let d = night(game(['mafioso', 'mayor', 'villager', 'villager', 'villager', 'villager', 'villager']), {});
     expect(err(reveal(d, who('Cat'), C))).toMatch(/Only the Mayor/);
@@ -422,7 +465,8 @@ describe('the Hunter, and the end', () => {
     let d = night(game(['mafioso', 'hunter', 'villager', 'villager', 'villager', 'villager', 'villager']), {});
     d = dayVote(d, { Ann: 'Ben', Cat: 'Ben', Dan: 'Ben', Eve: 'Ben' });
     expect(d.phase).toBe('hunter');
-    const held = ok(timeout(d, later(HUNTER_MS))!);
+    // The vote closed CLOSING_MS after the host closed it; the Hunter's clock started then.
+    const held = ok(timeout(d, later(CLOSING_MS + HUNTER_MS))!);
     expect(held.phase).toBe('night');
     expect(held.news.map((n) => n.k)).toEqual(['died', 'held', 'dusk']);
     const shot = ok(shoot(d, who('Ben'), key(d, 'Cat'), C));

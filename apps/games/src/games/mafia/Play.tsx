@@ -4,7 +4,7 @@
  * end, with every role turned over and the whole story of what really happened.
  */
 import { Avatar, Button, ButtonLink, Dialog, Input, cn } from '@webecke/ui';
-import { Check, Eye, EyeOff, Ghost, Landmark, LoaderCircle, Lock, MessagesSquare, Moon, RotateCcw, Send, Skull, Sun, Trophy } from 'lucide-react';
+import { Check, Eye, EyeOff, Ghost, Landmark, LoaderCircle, Lock, MessagesSquare, Moon, RotateCcw, Send, ShieldCheck, Skull, Sun, Trophy } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CHAT_MAX, type ClientMessage, type GameView, type NewsItem, type PlayerView, type StoryLine } from '../../../shared/mafia/online';
 import { ROLES } from '../../../shared/mafia/roles';
@@ -121,6 +121,22 @@ function NewsCard({ item, g, name, who, delay }: { item: NewsItem; g: GameView; 
           <span className="text-muted-foreground text-sm">{whoTheyWere(item, name(item.who))}</span>
         </span>
         <Skull className="size-6 shrink-0 text-(--mafia)" aria-hidden />
+      </li>
+    );
+  }
+  if (item.k === 'survived' && item.who?.length) {
+    const saved = item.who.map(who).filter((p) => !!p);
+    return (
+      <li className="team-town reveal bg-card flex items-center gap-3 rounded-2xl border border-(--town)/50 p-3 shadow-lg" style={{ animationDelay: `${delay}s` }}>
+        {saved.length > 0 && (
+          <span className="flex shrink-0 -space-x-3">
+            {saved.map((p) => (
+              <Face key={p.key} p={p} className="ring-card size-12 rounded-full ring-2" />
+            ))}
+          </span>
+        )}
+        <span className="font-heading min-w-0 flex-1 text-lg leading-snug font-bold">{line}</span>
+        <ShieldCheck className="size-6 shrink-0 text-(--town)" aria-hidden />
       </li>
     );
   }
@@ -341,7 +357,9 @@ export function DayPanel(props: PlayProps) {
       <Notes g={g} who={who} />
       {g.closing && (
         <div className="bg-highlight text-highlight-foreground flex items-center justify-between gap-3 rounded-2xl p-3" role="status">
-          <span className="font-semibold">All the votes are in. Last chance to change yours…</span>
+          <span className="font-semibold">
+            {g.waiting === 0 ? 'All the votes are in. Last chance to change yours…' : `${g.hostName} is closing the vote. Last chance to vote or switch…`}
+          </span>
           <Countdown timeLeft={g.timeLeft} stamp={stamp} urgentAt={10} />
         </div>
       )}

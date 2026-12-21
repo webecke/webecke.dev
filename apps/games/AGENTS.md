@@ -326,7 +326,12 @@ chat.
   everyone as a card in their seat (the dead stay put; votes fill the accused red), and a
   column with what's happening now, the news, the graveyard and the roles in play (the
   winner and the whole story at the end). The page grows with the screen (`data-tv` on
-  `<html>` sets the root font size), keeps the screen awake and can go full screen.
+  `<html>` sets the root font size), keeps the screen awake and can go full screen. Each
+  time the game moves on (roles dealt, night falls, dawn, the vote, the Hunter, the Mayor,
+  the end), a full-screen card (`Curtain.tsx`) shows for 3 to 7 seconds what just happened:
+  who died and how, who the Doctor saved, then everyone dead so far. It's green for good
+  news for the town, red for bad, gold for neither. Tap or Escape closes it; moments that
+  come close together wait their turn.
 
 - The roles (`shared/mafia/roles.ts`): town (Villager, Doctor, Detective, Vigilante,
   Bartender, Hunter, Mayor), Mafia (Mafioso, Godfather) and neutral (Jester, Serial
@@ -335,9 +340,9 @@ chat.
 - A night resolves in order: the Bartender's drink (that player's move doesn't happen),
   the Doctor's protection, the Detective's finding (the Godfather reads innocent), then
   the killings (the Mafia's pick is the Godfather's, or the most-picked, a tie at random).
-  It ends when everyone alive has moved, at the timer, or when the host ends it.
-- A day ends when the timer runs out or the host closes the vote; once everyone has voted
-  it closes 10 seconds later (`CLOSING_MS`), so people can still change their minds. A
+  The town hears who the Doctor saved, by name. It ends when everyone alive has moved, at the timer, or when the host ends it.
+- A day ends when the timer runs out, or 10 seconds (`CLOSING_MS`) after everyone has voted
+  or the host closes the vote, so people can still vote or change their minds. A
   revealed Mayor's vote counts twice. A Hunter who dies gets 90 seconds for a last shot.
 - The town wins when no Mafia and no Serial Killer are left; the Mafia when it's at least
   half of those left (and the killer is gone); the killer when one other is left; the
@@ -797,7 +802,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/index.ts` | Every game as the page shows it (name, tagline, a few words for its tile (`hook`), icon, how many play, theme, and a daily puzzle (`daily`)), keyed by its id, and each game type's icon (`TYPE_ICONS`), so TypeScript checks none is missing; `GAMES` is them in `shared/games.ts`' order |
 | `src/games/birdle/` | Birdle's pages, the egg board and keyboard (`Nest.tsx`), the bird art and icon, stats, and what it saves on the phone. Its play page loads lazily, so the word lists only download when someone plays |
 | `src/games/tack/` | Tack's pages (`TackPages.tsx` lists them; they load lazily): the front page (`Home.tsx`), the new-game steps (`NewGame.tsx`), a game on this phone (`LocalPlay.tsx`), an online game (`OnlinePlay.tsx`) and records. Also the board (`Board.tsx`, with the phone zoom), the chalk drawing kit (`chalk.tsx`), the computers' names and faces (`computers.tsx`), the computer's Web Worker and hook, its live connection to an online game (`useGameSocket.ts`), and what it keeps on the phone |
-| `src/games/mafia/` | Mafia's pages (`MafiaPages.tsx`; they load lazily): the front page, the game (`MafiaGame.tsx`: the stage, the town, the host's tools), TV mode (`TvGame.tsx`), the lobby and setup (`Lobby.tsx`), each phase (`Play.tsx`), practice against the computer (`Practice.tsx`), the art and skyline (`art.tsx`), its words (`words.ts`: death lines, night questions, the narration), sound and voice (`sound.ts`) |
+| `src/games/mafia/` | Mafia's pages (`MafiaPages.tsx`; they load lazily): the front page, the game (`MafiaGame.tsx`: the stage, the town, the host's tools), TV mode (`TvGame.tsx`, with its full-screen moments in `Curtain.tsx`), the lobby and setup (`Lobby.tsx`), each phase (`Play.tsx`), practice against the computer (`Practice.tsx`), the art and skyline (`art.tsx`), its words (`words.ts`: death lines, night questions, the narration), sound and voice (`sound.ts`) |
 | `src/table/` | What every table game's pages share: `useTable.ts` (a table online, or run on this phone) and `parts.tsx` (the page frame, lobby, seats, invite, game over, the pass-the-phone curtain, and on a game's front page: open a table, join by code, your tables, your record), `pages.tsx` (a table game's pages, built from its `TableGameUi`) and `routes.tsx` (its paths) |
 | `src/games/runes/` | Rune Duel's pages (`RunesPages.tsx`; they load lazily), the arena (`Arena.tsx`) and the art (`art.tsx`: rune glyphs, icon, sigil) |
 | `src/games/rounds/` | Rounds' pages (`RoundsPages.tsx`; they load lazily): the front page, playing a case or a shift (the swipe deck and meters), the debrief, the shift summary and writing a case. Also the portraits, meter icons and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |

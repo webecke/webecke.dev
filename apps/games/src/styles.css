@@ -929,8 +929,21 @@ body {
   0%, 100% { box-shadow: 0 0 24px -6px var(--team, var(--gold)); }
   50% { box-shadow: 0 0 48px 0 var(--team, var(--gold)); }
 }
+/* TV mode's full-screen moment: fades in, holds, fades out (the page sets how long), while
+   a bar along the bottom runs down. */
+.curtain { animation: curtain-life 4s ease-in-out both; }
+@keyframes curtain-life {
+  0% { opacity: 0; transform: scale(1.03); }
+  10%, 88% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+.curtain-drain { transform-origin: left; animation: curtain-drain linear both; }
+@keyframes curtain-drain {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
 @media (prefers-reduced-motion: reduce) {
-  .twinkle, .drift, .rise, .reveal, .jolt, .urgent, .glow { animation: none; }
+  .twinkle, .drift, .rise, .reveal, .jolt, .urgent, .glow, .curtain { animation: none; }
   .flip-inner { transition: none; }
 }
 
