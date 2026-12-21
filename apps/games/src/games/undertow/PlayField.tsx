@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import { BELL, FIXES, H, HALLS, PIPES, ROOMS, ROOM_NAMES, W, pipeById, spotById, type Minigame } from '../../../shared/undertow/map';
 import type { ClientMessage, GameView } from '../../../shared/undertow/online';
 import { MIN_TASK_MS } from '../../../shared/undertow/game';
+import { DiverBadge } from './art';
 import { HelmetMark, useLeft } from './parts';
 import { JobDialog } from './Minigames';
 import { NOBODY_NEAR, Stage, type Me, type Near, type Snap } from './Stage';
@@ -42,7 +43,19 @@ export function PlayField({
   const [map, setMap] = useState(false);
   const [sabotageMenu, setSabotageMenu] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
-  frozen.current = !!job || map || sabotageMenu || confirmLeave;
+  const [died, setDied] = useState(false);
+  frozen.current = !!job || map || sabotageMenu || confirmLeave || died;
+
+  // Ambushed while playing: say so, full screen, before you carry on as a ghost.
+  const wasAlive = useRef(you?.alive ?? true);
+  useEffect(() => {
+    const alive = you?.alive ?? true;
+    if (wasAlive.current && !alive && game.phase === 'play') setDied(true);
+    wasAlive.current = alive;
+  }, [you?.alive, game.phase]);
+  useEffect(() => {
+    if (game.phase !== 'play') setDied(false);
+  }, [game.phase]);
 
   // The game moved you (the start, a meeting, a pipe, an ambush): go there.
   useEffect(() => {
@@ -72,7 +85,11 @@ export function PlayField({
         setJob({ id: near.use.id, at: Date.now() });
       }
       if (what === 'report' && near.report) send({ t: 'report', key: near.report });
-      if (what === 'kill' && near.kill) send({ t: 'kill', key: near.kill });
+      if (what === 'kill' && near.kill) {
+        // Where you are right now first, so the game judges the ambush from here.
+        send({ t: 'm', x: Math.round(me.current.x * 100) / 100, y: Math.round(me.current.y * 100) / 100 });
+        send({ t: 'kill', key: near.kill });
+      }
       if (what === 'pipe' && near.pipe && !gm.you?.pipe) send({ t: 'pipe', to: near.pipe });
       if (what === 'sabotage' && gm.you?.role === 'mimic') setSabotageMenu((s) => !s);
     },
@@ -286,6 +303,44 @@ export function PlayField({
       )}
 
       {job && jobSpot && <JobDialog title={jobSpot.name} game={jobSpot.game as Minigame} onDone={finishJob} onClose={() => setJob(null)} />}
+
+      {died && <YouDied suit={game.players.find((p) => p.key === you.key)?.suit ?? 0} onClose={() => setDied(false)} />}
+    </div>
+  );
+}
+
+/** The moment you're ambushed: full screen until you tap on, or a few seconds pass. */
+function YouDied({ suit, onClose }: { suit: number; onClose: () => void }) {
+  useEffect(() => {
+    const done = setTimeout(onClose, 8000);
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === 'Enter') onClose();
+    };
+    window.addEventListener('keydown', key);
+    return () => {
+      clearTimeout(done);
+      window.removeEventListener('keydown', key);
+    };
+  }, [onClose]);
+  return (
+    <div
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="you-died"
+      className="reveal-in absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-[radial-gradient(circle_at_50%_40%,#5a0a1e,#0a0208_75%)] p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center"
+    >
+      <DiverBadge suit={suit} ghost className="size-24 opacity-80" />
+      <h2 id="you-died" className="font-heading text-4xl font-bold text-red-100 sm:text-5xl">
+        You have died!
+      </h2>
+      <p className="max-w-sm text-lg text-white/80">A Mimic got you. You’re a ghost now.</p>
+      <p className="max-w-sm text-sm text-white/65">
+        Drift through walls and keep doing your jobs: they still help the divers win. The living can’t see or hear you, and you won’t learn who the
+        Mimics are until the end.
+      </p>
+      <Button size="lg" onClick={onClose} autoFocus>
+        Keep playing
+      </Button>
     </div>
   );
 }
