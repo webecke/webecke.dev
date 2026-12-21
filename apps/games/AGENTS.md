@@ -386,6 +386,15 @@ talking and voting time, bells each, and whether the one voted up is said to be 
   helmet; slip through linked pipes unseen; and sabotage: cut the lights (fixed at the
   fuse box in the Pumps) or crack the hull (shut both valves in 45 seconds or the Mimics
   win).
+- **A sabotage looks like an emergency** (`Emergency.tsx`, the `.siren` styles in
+  `src/styles.css`), on phones and the TV alike. A cracked hull is a red alarm: the
+  screen's edges pulse, a beacon sweeps round, hazard tape runs along the top and bottom,
+  and "Hull breach" slams across the middle for a moment when it starts; the last 10
+  seconds pulse faster and the clock shakes. Cut lights are the same in amber ("Power
+  failure", flickering). Fixing it flashes "Hull sealed" or "Power restored" in green.
+  The alarm at the top lists what to fix and where, each with a blinking light until
+  it's done (full width on a phone). Nothing flashes more than twice a second, and
+  people who reduce motion get the colors and tape without the movement.
 - **Meetings.** Reporting a helmet in reach, or ringing the bell in the moon pool (a few
   times each), calls everyone back: talk (chat), then vote; the most votes sends someone
   up to the surface, unless skipping got as many or there's a tie at the top. Ghosts
@@ -832,7 +841,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/tv.ts` | What a page on a TV needs (Mafia's, Undertow's and Goat Royale's): growing with the screen, keeping it awake, full screen |
 | `src/components/PlayFrame.tsx` | Full screen play for the real-time games (the arcade games, Spellweave, Goat Sumo and a Goat Royale brawl here): a button that pins the game over the whole page (and asks the browser for full screen where it can, not on iPhone), locks scrolling and keeps the screen awake; `Fit` sizes a board to the room it has; `useQuietFocus` focuses a button without scrolling the page |
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
-| `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`), the lobby, the game screens (`Screen.tsx`: the reveal, play, meetings and the end), the station on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons, stick and map over it (`PlayField.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), an online game (`Game.tsx`), TV mode (`TvGame.tsx`), practice (`Practice.tsx`) and the art (`art.tsx`) |
+| `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`), the lobby, the game screens (`Screen.tsx`: the reveal, play, meetings and the end), the station on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons, stick and map over it (`PlayField.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), an online game (`Game.tsx`), TV mode (`TvGame.tsx`), how a sabotage looks on both (`Emergency.tsx`: the alarm frame, the splash when one starts or is fixed, what to fix), practice (`Practice.tsx`) and the art (`art.tsx`) |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack, Mafia and Undertow: reconnects by itself, pings to stay open. Messages other than `state`, `error` and `gone` (Undertow's `pos`) go to its third argument |
 | `src/games/chess/` | Chess's pages (`ChessPages.tsx`: the table game's board, settings and how-to, and your games from before) and the board (`Board.tsx`). The old online games' page (`GamePage.tsx`), its API calls (`api.ts`: a 401 sends you to sign in) and hooks (polling, the clock) stay until those games are done |
 | `src/games/maki/` | Maki Loop's pages (`MakiPages.tsx`; they load lazily): the front page (`MakiHome.tsx`), a round (`MakiPlay.tsx`: fills the screen; the belt's clock, pause, clear and jam), the board (`Board.tsx`: the belt, boxes and lids, the frame loop that glides the seats and hops pieces between places, tap areas over the boxes), where every cell, box and compartment goes for each shape and the one scale they're drawn at (`track.ts`), the sushi and icon (`Sushi.tsx`), the bar picture on the front page and when a level is cleared (`Scene.tsx`: a noren over the counter, sushi riding the loop), each level's recipe (`levels.ts`) and what it keeps on the phone (`storage.ts`). It shares Waddles' haptics and its vibrate switch |

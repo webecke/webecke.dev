@@ -12,17 +12,18 @@
  * station with its alarms, the vote's result) and a side column with what's happening now
  * (the jobs, the meeting and its chat, the story at the end). Everything grows with the
  * screen (`data-tv` on <html>, styles.css), the screen stays awake, and it can go full
- * screen.
+ * screen. A sabotage takes over the whole screen as an emergency (Emergency.tsx).
  */
 import { Button, ButtonLink, cn } from '@webecke/ui';
-import { Bell, Check, Crown, Eye, LoaderCircle, Maximize, MessageCircle, Minimize, ScrollText, Trophy, WifiOff, Wrench, X, Zap } from 'lucide-react';
+import { Bell, Check, Crown, Eye, LoaderCircle, Maximize, MessageCircle, Minimize, ScrollText, Trophy, WifiOff, Wrench, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { BELL, FIXES, H, HALLS, ROOMS, W } from '../../../shared/undertow/map';
 import { MIN_PLAYERS, maxMimics, type ClientMessage, type GameView, type PlayerView } from '../../../shared/undertow/online';
 import { useFullscreen, useTvScreen } from '../../tv';
 import { useLiveSocket } from '../../useLiveSocket';
 import { DiverBadge, drawStation } from './art';
-import { Clock, HelmetMark } from './parts';
+import { EmergencyFrame, EmergencySplash, FixList, SABOTAGE_WORDS, SabotageIcon, URGENT_SECS, useSabotageEvent } from './Emergency';
+import { Clock, HelmetMark, useLeft } from './parts';
 import { WHY, storyText } from './Screen';
 
 export function TvGame({ code }: { code: string }) {
@@ -43,6 +44,7 @@ export function TvGame({ code }: { code: string }) {
         </p>
       ) : (
         <>
+          <Siren g={g} stamp={stamp} />
           <Hero g={g} stamp={stamp} />
           <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,28%)] lg:grid-rows-[minmax(0,1fr)] lg:gap-5">
             <Middle g={g} />
@@ -112,9 +114,8 @@ function Hero({ g, stamp }: { g: GameView; stamp: number }) {
       clock = g.revealLeft;
       break;
     case 'play':
-      title = g.sabotage?.kind === 'breach' ? 'The hull is cracking!' : g.sabotage?.kind === 'lights' ? 'The lights are out' : 'Down in the deep';
-      mimicSide = !!g.sabotage;
-      sub = `${on} aboard · ${mimics} at the start`;
+      title = g.sabotage ? SABOTAGE_WORDS[g.sabotage.kind].title : 'Down in the deep';
+      sub = g.sabotage ? SABOTAGE_WORDS[g.sabotage.kind].line : `${on} aboard · ${mimics} at the start`;
       clock = g.sabotage?.kind === 'breach' ? g.sabotage.timeLeft : null;
       break;
     case 'meeting':
@@ -132,17 +133,35 @@ function Hero({ g, stamp }: { g: GameView; stamp: number }) {
       sub = `${g.hostName} ended it`;
       break;
   }
+  const sab = g.phase === 'play' ? g.sabotage : null;
   return (
     <section
       className={cn(
         'deep relative min-h-40 shrink-0 overflow-hidden rounded-2xl border border-white/10 lg:h-[24%] lg:min-h-40',
         mimicSide && 'bg-[radial-gradient(60%_80%_at_30%_-10%,rgb(255_79_139/0.35),transparent_60%),linear-gradient(180deg,#4a0b26_0%,#1a0614_50%,#020a14_100%)]',
+        sab && cn(SABOTAGE_WORDS[sab.kind].tone, 'border-2 border-(--siren) bg-[#0d0004]'),
       )}
     >
-      <div className="bubbles pointer-events-none absolute inset-0" aria-hidden />
+      {sab ? (
+        <>
+          {/* The emergency: the deep turns to warning light, with tape along the bottom. */}
+          <div className="siren-wash pointer-events-none absolute inset-0 bg-[radial-gradient(70%_140%_at_15%_0%,var(--siren),transparent_70%)] opacity-60" aria-hidden />
+          <div className="hazard-tape pointer-events-none absolute inset-x-0 bottom-0 z-10 h-3" aria-hidden />
+        </>
+      ) : (
+        <div className="bubbles pointer-events-none absolute inset-0" aria-hidden />
+      )}
       <div className="relative flex size-full min-h-40 flex-col items-start justify-end gap-4 bg-linear-to-t sm:flex-row sm:items-end sm:justify-between from-black/70 via-black/20 to-transparent p-5 lg:px-8 lg:py-6">
         <div className="min-w-0">
-          <h2 key={title} className={cn('reveal-in font-heading text-4xl font-bold drop-shadow-lg sm:text-6xl xl:text-7xl', g.phase === 'over' && (mimicSide ? 'text-(--mimic)' : 'text-(--glow)'))}>
+          <h2
+            key={title}
+            className={cn(
+              'reveal-in font-heading flex items-center gap-4 text-4xl font-bold drop-shadow-lg sm:text-6xl xl:text-7xl',
+              g.phase === 'over' && (mimicSide ? 'text-(--mimic)' : 'text-(--glow)'),
+              sab && 'siren-glow tracking-[0.08em] text-white uppercase',
+            )}
+          >
+            {sab && <SabotageIcon kind={sab.kind} className="siren-blink size-10 shrink-0 text-(--siren) sm:size-14 xl:size-16" />}
             {title}
           </h2>
           <p className="mt-1 text-lg text-white/85 lg:text-2xl">{sub}</p>
@@ -150,10 +169,55 @@ function Hero({ g, stamp }: { g: GameView; stamp: number }) {
         {g.phase === 'lobby' ? (
           <JoinCode code={g.code} />
         ) : (
-          clock !== null && <Clock timeLeft={clock} stamp={stamp} className="shrink-0 rounded-2xl bg-black/55 px-4 py-2 text-4xl text-white lg:text-6xl [&>svg]:size-8 lg:[&>svg]:size-12" />
+          clock !== null &&
+          (sab?.kind === 'breach' ? (
+            <BreachClock timeLeft={clock} stamp={stamp} />
+          ) : (
+            <Clock timeLeft={clock} stamp={stamp} className="shrink-0 rounded-2xl bg-black/55 px-4 py-2 text-4xl text-white lg:text-6xl [&>svg]:size-8 lg:[&>svg]:size-12" />
+          ))
         )}
       </div>
     </section>
+  );
+}
+
+/** A cracked hull's seconds, huge and red, shaking at the end. */
+function BreachClock({ timeLeft, stamp }: { timeLeft: number; stamp: number }) {
+  const left = useLeft(timeLeft, stamp);
+  const secs = Math.ceil((left ?? 0) / 1000);
+  return (
+    <span
+      className={cn(
+        'font-heading siren-glow shrink-0 rounded-2xl border-2 border-(--siren) bg-black/70 px-5 py-1 text-6xl font-bold text-(--siren) tabular-nums lg:text-8xl',
+        secs <= URGENT_SECS && 'siren-shake',
+      )}
+      role="timer"
+      aria-label={`${secs} seconds until the hull gives way`}
+    >
+      {secs}
+    </span>
+  );
+}
+
+/** The emergency over the whole screen while a sabotage lasts, and its banner as it starts and ends. */
+function Siren({ g, stamp }: { g: GameView; stamp: number }) {
+  const event = useSabotageEvent(g);
+  const sab = g.phase === 'play' ? g.sabotage : null;
+  const left = useLeft(sab?.timeLeft ?? null, stamp);
+  const urgent = left !== null && Math.ceil(left / 1000) <= URGENT_SECS;
+  return (
+    <>
+      {sab && (
+        <div className="pointer-events-none fixed inset-0 z-20">
+          <EmergencyFrame kind={sab.kind} urgent={urgent} tv />
+        </div>
+      )}
+      {event && (
+        <div className="pointer-events-none fixed inset-0 z-30">
+          <EmergencySplash key={event.n} event={event} tv />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -296,11 +360,13 @@ function Station({ g }: { g: GameView }) {
           )}
           {/* The deep at night; darker with the lights cut. */}
           <rect x={0} y={0} width={W} height={H} fill="#020a14" opacity={sab?.kind === 'lights' ? 0.7 : 0.3} className="transition-opacity duration-700" />
+          {sab && <rect x={0} y={0} width={W} height={H} className={cn(SABOTAGE_WORDS[sab.kind].tone, 'siren-wash fill-(--siren)')} fillOpacity={0.22} />}
           <circle cx={BELL.x} cy={BELL.y} r={0.6} fill="#ff9a2e" opacity={0.9} />
           {fixes.map((f) => (
-            <g key={f.id}>
-              <circle cx={f.x} cy={f.y} r={1.6} fill="none" stroke="#ff5050" strokeWidth={0.25} className="alarm" />
-              <circle cx={f.x} cy={f.y} r={0.7} fill="#ff5050" className="alarm" />
+            <g key={f.id} className={SABOTAGE_WORDS[sab!.kind].tone}>
+              <circle cx={f.x} cy={f.y} r={2.2} fill="none" strokeWidth={0.3} className="siren-blink stroke-(--siren)" />
+              <circle cx={f.x} cy={f.y} r={0.9} className="fill-(--siren)" />
+              <path d={`M${f.x} ${f.y - 0.45} v0.5 M${f.x} ${f.y + 0.3} v0.05`} stroke="#000" strokeWidth={0.22} strokeLinecap="round" />
             </g>
           ))}
         </svg>
@@ -477,25 +543,22 @@ function Jobs({ g }: { g: GameView }) {
   );
 }
 
-/** A sabotage: what's wrong and where to fix it (a cracked hull's clock is in the deep above). */
+/** A sabotage: what's wrong, and each thing to fix with where it is (a cracked hull's clock is in the deep above). */
 function Alarm({ g }: { g: GameView }) {
   const sab = g.sabotage!;
-  if (sab.kind === 'lights')
-    return (
-      <Card className="border-(--mimic)/60 bg-(--mimic)/10" title="The lights are out" icon={<Zap className="alarm size-6 text-(--mimic)" />}>
-        <p className="text-lg">The divers can hardly see. Reset the fuse box in the Pumps.</p>
-      </Card>
-    );
-  const shut = sab.fixed.length;
+  const words = SABOTAGE_WORDS[sab.kind];
   return (
-    <Card
-      className="border-(--mimic)/60 bg-(--mimic)/10"
-      title="The hull is cracking!"
-      icon={<Zap className="alarm size-6 text-(--mimic)" />}
-    >
-      <p className="text-lg">Shut both valves, in the Observation dome and the Kelp farm, or the Mimics win.</p>
-      <p className="text-lg font-semibold">Valves shut: {shut} / 2</p>
-    </Card>
+    <section role="alert" className={cn(words.tone, 'overflow-hidden rounded-2xl border-2 border-(--siren) bg-black/80 shadow-[0_0_40px_-8px_var(--siren)]')}>
+      <div className="hazard-tape h-3" aria-hidden />
+      <div className="flex flex-col gap-3 p-4">
+        <h3 className="font-heading siren-glow flex items-center gap-2 text-2xl font-bold tracking-[0.1em] text-(--siren) uppercase">
+          <SabotageIcon kind={sab.kind} className="siren-blink size-7" />
+          {words.title}
+        </h3>
+        <p className="text-lg">{sab.kind === 'breach' ? 'The sea is coming in. Close both valves, or the Mimics win.' : 'The divers can hardly see. Get the power back on.'}</p>
+        <FixList kind={sab.kind} fixed={sab.fixed} className="text-xl" />
+      </div>
+    </section>
   );
 }
 
