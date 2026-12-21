@@ -1,6 +1,6 @@
 /// <reference types="node" />
 // Seats for every online game (shared/seats.ts, worker/seats.ts): the rows each game
-// writes, `GET /api/seats`, and migration 0025, which moved the table games' and Tack's
+// writes, `GET /api/seats`, and migration 0026, which moved the table games' and Tack's
 // open games over.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -113,12 +113,12 @@ describe('every game that keeps seats writes them', () => {
   });
 });
 
-describe('0025: seats', () => {
+describe('0026: seats', () => {
   it('moves the table games’ and Tack’s open games over', () => {
     const dir = join(import.meta.dirname, '..', 'migrations');
     const db = new DatabaseSync(':memory:');
     const files = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
-    for (const f of files.filter((f) => f < '0025')) db.exec(readFileSync(join(dir, f), 'utf8'));
+    for (const f of files.filter((f) => f < '0026')) db.exec(readFileSync(join(dir, f), 'utf8'));
     const t = '2026-12-20T10:00:00Z';
     db.exec(`
       insert into table_games (code, game, host_id, phase, players, version, created_at, updated_at) values ('BCDF', 'runes', 'u-ann', 'lobby', 3, 4, '${t}', '${t}');
@@ -128,7 +128,7 @@ describe('0025: seats', () => {
         ('waiting001', 'classic', 'waiting', 'u-cat', 'u-cat', null, null, 1, '${t}', '${t}'),
         ('finished01', 'classic', 'finished', 'u-dan', 'u-dan', 'u-eve', null, 9, '${t}', '${t}');
     `);
-    db.exec(readFileSync(join(dir, files.find((f) => f.startsWith('0025'))!), 'utf8'));
+    db.exec(readFileSync(join(dir, files.find((f) => f.startsWith('0026'))!), 'utf8'));
     expect(db.prepare('select game, ref, user_id, phase, your_move, players, version from seats order by game, ref, user_id').all()).toEqual([
       { game: 'runes', ref: 'BCDF', user_id: 'u-ann', phase: 'waiting', your_move: 0, players: 3, version: 4 },
       { game: 'tack', ref: 'active0001', user_id: 'u-ann', phase: 'playing', your_move: 0, players: 2, version: 5 },

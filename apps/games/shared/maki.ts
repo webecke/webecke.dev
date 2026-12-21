@@ -349,6 +349,9 @@ export function replay(level: Level, taps: readonly Tap[], until = Infinity): St
     }
     step(state, level);
   }
+  // Stopped at `until`: taps made at that tick, before the belt moved on, count too (the
+  // page saves a round straight after a tap, at the tap's tick).
+  while (state.status === 'playing' && next < taps.length && taps[next]![0] === state.tick) tap(state, level, taps[next++]![1]);
   return state;
 }
 
