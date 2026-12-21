@@ -2156,6 +2156,43 @@ body {
 }
 
 /*
+ * Rang Riot's riot: a dusk arena. Deep teal and boomerang orange on a pale sea-glass page;
+ * orange on a deep teal night by night. The arena itself is the same in both.
+ */
+:root[data-theme='riot'] {
+  --brand: #0f4c5c;
+  --brand-accent: #f76707;
+  --brand-accent-foreground: #3a1600;
+  --background: #eef7f6;
+  --card: #ffffff;
+  --muted: #dcefec;
+  --muted-foreground: #4a6260;
+  --border: #c7e1dd;
+  --input: #9cc7c0;
+  --highlight: #ffe8cc;
+  --highlight-foreground: #7a3100;
+  --header: #0f4c5c;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='riot'] {
+    --background: #0b1c22;
+    --card: #11272f;
+    --muted: #17343e;
+    --muted-foreground: #a3c2c4;
+    --border: #21454f;
+    --input: #346470;
+    --primary: var(--brand-accent);
+    --primary-foreground: #3a1600;
+    --ring: var(--brand-accent);
+    --highlight: #3d2410;
+    --highlight-foreground: #ffd8a8;
+  }
+}
+:root[data-theme='riot'] body {
+  background-image: radial-gradient(50% 30% at 85% 0%, rgb(34 211 238 / 0.14), transparent 70%);
+}
+
+/*
  * Rounds' ward: clinical teal and monitor blue on pale scrubs, a faint ECG-paper grid; a
  * dark night shift by night. The verdicts have colors of their own (`.rounds-pill-*`).
  */

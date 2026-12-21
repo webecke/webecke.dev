@@ -14,7 +14,7 @@ describe('the games', () => {
     expect(gamesOfType('puzzle')).toEqual(['waddle', 'birdle', 'maki', 'rounds', 'weave', 'gemnook']);
     expect(gamesOfType('arcade')).toEqual(['dash', 'parry', 'slinger', 'tiles', 'pulse', 'starslice', 'buzzybee', 'beacon', 'gatecrash', 'nightshift']);
     expect(gamesOfType('turn-based')).toEqual(['chess', 'tack', 'tidepool', 'skyfleet', 'runes', 'orbit', 'heist', 'crowns', 'ember', 'chalice', 'lowstar']);
-    expect(gamesOfType('brawl')).toEqual(['sumo', 'royale']);
+    expect(gamesOfType('brawl')).toEqual(['sumo', 'royale', 'rangriot']);
     expect(gamesOfType('party')).toEqual(['mafia', 'undertow']);
     expect(gamesOfType('talk')).toEqual(['questions', 'twenty']);
     expect(GAME_TYPES.flatMap(gamesOfType).sort()).toEqual([...GAME_IDS].sort());
@@ -51,6 +51,7 @@ describe('addresses', () => {
     expect((await call('/api/heist/records')).status).toBe(200);
     expect((await call('/api/crowns/records')).status).toBe(200);
     expect((await call('/api/royale/games/BCDF')).status).toBe(404);
+    expect((await call('/api/rangriot/games/BCDF')).status).toBe(404);
     expect((await call('/api/undertow/records')).status).toBe(200);
     // Pulse keeps everything on the phone.
     expect((await call('/api/pulse/boards/best')).status).toBe(404);

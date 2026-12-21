@@ -18,6 +18,7 @@ import { OrbitIcon } from './orbit/OrbitIcon';
 import { HeistIcon } from './heist/art';
 import { CrownsIcon } from './crowns/art';
 import { RoyaleIcon } from './royale/art';
+import { RangRiotIcon } from './rangriot/art';
 import { SkyfleetIcon } from './skyfleet/SkyfleetIcon';
 import { TidepoolIcon } from './tidepool/TidepoolIcon';
 import { ParryIcon } from './parry/ParryIcon';
@@ -305,6 +306,15 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: RoyaleIcon,
     players: { min: 1, max: 4, computer: true },
     theme: { name: 'skyland', color: '#2f80c9' },
+  },
+  rangriot: {
+    slug: 'rangriot',
+    name: 'Rang Riot',
+    hook: 'Boomerangs, portals, chaos',
+    tagline: 'A boomerang brawl for up to six in big arenas with portals: on one screen, or a TV with phones as controllers.',
+    Icon: RangRiotIcon,
+    players: { min: 1, max: 6, computer: true },
+    theme: { name: 'riot', color: '#0f4c5c' },
   },
   questions: {
     slug: 'questions',
