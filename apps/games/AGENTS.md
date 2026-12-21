@@ -13,7 +13,7 @@ The games come in six **game types** (`shared/games.ts`), by whether you think o
 alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook), **arcade** (Dungeon Dash, Parry,
 Spell Slinger, Tiles, Pulse, Star Slice, Beacon, Gatecrash, Night Shift), **turn based** (Tack, and the table games below: Chess,
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, Emberwild and Chalice), **brawl**
-(Goat Sumo, Goat Royale), **party** (Mafia, Undertow) and **talk** (36 Questions, 20 Questions).
+(Goat Sumo, Goat Royale, Rang Riot), **party** (Mafia, Undertow) and **talk** (36 Questions, 20 Questions).
 
 **The front page** (`src/Hub.tsx`) is, from the top: the join box, **Your games** (your
 online games with other people, your move first), **Favorites** (just the icons, scrolling
@@ -43,7 +43,7 @@ Every game's card says how many can play (from 1 when one person can
 play the computer) and, with a robot, whether computer players can join a real game, not just
 practice (`players` in `src/games/index.ts`). Each game has its own API at `/api/<id>/`, and what games have in
 common is shared: the arcade games (all but Pulse, Star Slice and Beacon) share one handler and table, the real-time games
-(the arcade games, Spellweave, Goat Sumo and a Goat Royale brawl here) share full screen play
+(the arcade games, Spellweave, Goat Sumo, and a Goat Royale brawl or Rang Riot match here) share full screen play
 (`src/components/PlayFrame.tsx`), and every game with
 leaderboards uses the same board code (`shared/boards.ts`, `worker/boards.ts`,
 `src/components/Leaderboard.tsx`).
@@ -75,8 +75,8 @@ passes its own words. The arcade games' and Star Slice's were `/<game>/leaderbir
 and those links forward (`src/App.tsx`). A new game's is a leaderboard unless it's about
 birds.
 
-**One join code means one game, across the whole site.** Tables, Mafia, Undertow and Goat
-Royale's party mode all draw from the same 4-letter codes, and a new one is never a code any of
+**One join code means one game, across the whole site.** Tables, Mafia, Undertow, Goat
+Royale's and Rang Riot's party modes all draw from the same 4-letter codes, and a new one is never a code any of
 them is using (`worker/venue/codes.ts` looks in all their lists). So any join box takes
 any code: the front page's (the slim gold "Got a code?" bar) and each game's ask
 `/api/codes/<CODE>` which game has it, say "Mafia. Taking you there…", and go to
@@ -755,6 +755,40 @@ the venue, the TV and phones send each other is `shared/royale-online.ts`. The p
 and draws it), `draw.ts` (the canvas) and `controls.tsx` (the touch pad, keyboard and
 controllers). Nothing is recorded.
 
+**Rang Riot** (`/rangriot`) is a boomerang brawl for up to 6 critters (Fox, Frog, Owl, Seal,
+Bunny and Bee) in big top-down arenas, an original game in the spirit of couch party
+brawlers. The stick runs and aims; **RANG** tapped swipes up close (it hits, and knocks
+throws and shots away), held winds up and let go throws the way you face, further the
+longer it's held. The boomerang flies out, comes back, and is caught to throw again; tap
+RANG while it's out to call it back. One stuck on a wall drops (walk over it, or it comes
+back to your hand after 6 seconds). **DASH** is a burst that hops over pits and traps;
+**FIRE** shoots a ranged power-up. One hit and you're out of the round; the last critter
+standing scores, and the first to 3, 5 or 7 points wins. Six arenas (`shared/rangriot/maps.ts`:
+Sun Court, Twin Isles, Hedge Maze, Lantern Market, Frostbite Bowl, Portal Works), each
+written as its left half and mirrored so both sides are fair, with walls, pits, ice,
+crates (they break and can drop power-ups) and portals that take critters, boomerangs and
+shots across, keeping their way; a returning boomerang takes a portal when that's quicker.
+Power-ups: triple, giant and seeker boomerangs (for the round), a pebble sling, spark
+bolts (they bounce, and can hit you) and bramble traps for FIRE, a bubble shield (one hit)
+and quick feet. From 45 seconds in, the floor falls away from the edges inward. The camera
+zooms to fit the critters still in. Two ways to play:
+
+- **Here** (`/rangriot/play`): a setup screen (who's playing, computer critters and their
+  level, the arena or a mix, points to win, kept on the phone as `games:rangriot:v1:setup`),
+  then the match. Two people can share a keyboard (WASD side and IJKL or arrows side; U
+  joins the second), each game controller joins with any button, and a phone gets touch
+  controls. Sound can be turned off (`games:rangriot:v1:sound`).
+- **Party mode**, like Goat Royale's: someone signed in starts it on a TV
+  (`/rangriot/<CODE>/tv`, no header), up to 6 phones join (`/rangriot/<CODE>`, no sign-in;
+  the phone is a stick with RANG, DASH and FIRE) and computer critters fill empty spots.
+  The TV runs the match; the venue (`worker/rangriot/`) only passes controls and what the TV
+  shows. Phones keep their slot by `games:rangriot:v1:pad`.
+
+The rules are `shared/rangriot/rules.ts`, the computer critters `bots.ts` (they dodge, fetch,
+walk the shortest way, portals included, and lead their throws; harder ones look more often
+and aim better), what the TV, phones and venue send each other `online.ts`. The pages are
+`src/games/rangriot/`. Nothing is recorded.
+
 Waddles has **leaderboards**, called **leader birds** on the page (the code, file names
 and comments say leaderboard; only what people see, and the `/leaderbird` addresses,
 say leader bird), for anyone signed in:
@@ -816,6 +850,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/tidepool/` | Tidepool's pages (`TidepoolPages.tsx`; they load lazily), the pool (`Pool.tsx`) and icon |
 | `src/games/skyfleet/` | Skyfleet's pages (`SkyfleetPages.tsx`; they load lazily), the sky map (`SkyMap.tsx`) and icon |
 | `src/games/heist/` | Heist Night's pages (`HeistPages.tsx`; they load lazily), the museum map (`Museum.tsx`), and the icon and role pictures (`art.tsx`) |
+| `src/games/rangriot/` | Rang Riot's pages (`RiotPages.tsx`; they load lazily: the front page, the setup and a match here, the TV, a phone as a controller), the match loop (`useRiot.ts`), the canvas and camera (`draw.ts`), the controls (`controls.tsx`: touch, two keyboard players, controllers), sounds (`sound.ts`) and icon and critter faces (`art.tsx`) |
 | `src/games/royale/` | Goat Royale's pages (`RoyalePages.tsx`; they load lazily: the front page, the TV, a phone as a controller, a brawl here), the brawl loop (`useBrawl.ts`), the canvas (`draw.ts`), the controls (`controls.tsx`) and icon (`art.tsx`) |
 | `src/tutorial/` | The tutorial card every game shows the first time it's opened on a phone (not on TV screens): a few steps, each with a picture. `steps.ts` has each game's steps and which games this phone has seen (`games:tutorials-seen:v1`), `art.tsx` draws the pictures, `Tutorial.tsx` is the card. **How to play** in the header opens it again. A new game needs its steps and pictures, or typecheck and `tests/tutorial.test.ts` fail |
 | `src/tv.ts` | What a page on a TV needs (Mafia's and Goat Royale's): growing with the screen, keeping it awake, full screen |
@@ -844,9 +879,10 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/index.ts` | The Worker: `/api/<game>/*` to that game's API (`worker/games.ts`), the page for the rest, with security headers. It also exports the two Durable Object classes: Tack's (`TackGame`) and `GameVenue` |
 | `worker/games.ts` | Every game's API by id (`GAME_APIS`; it has to have every game), and `routeApi`, which sends each request to its game (or `/api/codes/` to `worker/venue/codes.ts`) or answers 404 |
 | `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, forfeits included, and records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `game.ts` (one game's rules: join, move, resign, rematch, cancel) |
-| `worker/venue/` | The **venue**: one Durable Object per join code (`GameVenue`), holding one game of any kind: a table, Mafia, Undertow or Goat Royale's party mode. `object.ts` (`GameVenue`: storage, sockets and alarm, handed to whichever kind holds the code), `core.ts` (`VenueCore`: which kind holds the code, and opening a new kind there only once the old game has let the code go), `wire.ts` (what a kind plugs in: `Kind`, the tools it gets, the headers the Worker sets), `host.ts` (`VenueHost`: saving, sending each person their own view, the alarm, writing the game's rows and records with retries; tables and Mafia bring their `VenueRules`), `api.ts` (first names, new codes, `openVenue` with the host limit, `venueFor`, `connect` for a WebSocket, which names the kind it expects), `codes.ts` (one set of codes for every game: whether any game is using a code, which game has it, and `GET /api/codes/<code>`) |
+| `worker/venue/` | The **venue**: one Durable Object per join code (`GameVenue`), holding one game of any kind: a table, Mafia, Undertow, or Goat Royale's or Rang Riot's party mode. `object.ts` (`GameVenue`: storage, sockets and alarm, handed to whichever kind holds the code), `core.ts` (`VenueCore`: which kind holds the code, and opening a new kind there only once the old game has let the code go), `wire.ts` (what a kind plugs in: `Kind`, the tools it gets, the headers the Worker sets), `host.ts` (`VenueHost`: saving, sending each person their own view, the alarm, writing the game's rows and records with retries; tables and Mafia bring their `VenueRules`), `api.ts` (first names, new codes, `openVenue` with the host limit, `venueFor`, `connect` for a WebSocket, which names the kind it expects), `codes.ts` (one set of codes for every game: whether any game is using a code, which game has it, and `GET /api/codes/<code>`) |
 | `worker/mafia/` | Mafia online, in a venue: `api.ts` (start a game, check a code, a game's WebSocket (`?tv=1` connects as a watcher), your record), `venue.ts` (how it plugs into the venue), `host.ts` (Mafia's `VenueRules`: its rules and its rows, `mafia_games` and `mafia_records`) |
 | `worker/table/` | Every table game online, in a venue: `api.ts` (open a table, look up a code, its WebSocket, your tables, your record), `venue.ts` (how it plugs into the venue), `host.ts` (the table's `VenueRules`: its rules and its rows, `table_games`, `seats` and `table_records`) |
+| `worker/rangriot/` | Rang Riot's party mode, built like Goat Royale's with six slots and three buttons: `api.ts`, `venue.ts`, `host.ts` |
 | `worker/royale/` | Goat Royale's party mode: `api.ts` (start a game, check a code, a game's WebSocket as the TV or a phone), `venue.ts` (how it plugs into the venue), `host.ts` (slots, passing controls to the TV and what it shows to the phones) |
 | `worker/boards.ts` | Reading any game's leaderboard: each game ranks with its own query (`Ranking`), and `readBoard` and `rankOf` run it for the top and for one person |
 | `worker/http.ts` | The JSON answers every API sends (`json`, `fail`, `bad`) |
@@ -883,6 +919,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/skyfleet.ts` | Skyfleet's rules, what each side sees, and computer captains (no React) |
 | `shared/heist.ts` | Heist Night's museum, roles, rounds, what each role sees, and computer crewmates (no React) |
 | `shared/crowns.ts` | Four Crowns' realm, orders and battles, harvests, and computer kingdoms (no React) |
+| `shared/rangriot/` | Rang Riot's arenas (`maps.ts`), rules and physics (`rules.ts`), computer critters (`bots.ts`) and party mode messages and critters' colors (`online.ts`) (no React) |
 | `shared/royale.ts` | Goat Royale's rules, physics and computer goats (no React) |
 | `shared/royale-online.ts` | What Goat Royale's venue, TV and phones send each other, and the goats' colors (no React) |
 | `shared/chess-table.ts` | Chess as a table game: moves, the end of a game, the clock and the computer players (no React) |
@@ -997,6 +1034,9 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
   - Goat Royale: `skyland`, sky blue and sunset orange on a pale sky; a deep evening sky
     by night. The island, the TV and the phone controller (in its goat's color) are the
     same in both modes.
+  - Rang Riot: `riot`, deep teal and boomerang orange on pale sea glass; orange on a deep
+    teal night by night. The arenas, the TV and the phone controller (in its critter's
+    color) are the same in both modes.
   - 36 Questions: `fireside`, deep wine and candle amber on warm cream; dark ember and
     wine by night. Each card eases in (still for people who reduce motion).
   - 20 Questions: `mystery`, midnight navy and brass on pale paper; brass on deep night
@@ -1056,7 +1096,7 @@ before. The service worker is the SDK's (`webeckeOffline()` in `vite.config.ts`,
   `useUser()` gives the last person signed in here (`offline: true`), so every page acts
   as if they're signed in; the header shows them without Sign out.
 - Games against the computer, on one phone, and practice work offline. Live games
-  (online Tack, tables, Mafia, Undertow, Goat Royale's party mode) and leaderboards need a
+  (online Tack, tables, Mafia, Undertow, Goat Royale's and Rang Riot's party modes) and leaderboards need a
   signal.
 
 **Each person on a shared phone has their own.** What a game keeps on the phone is kept
@@ -1279,6 +1319,9 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   the TV last showed. `royale_games` (`migrations/0013`, renamed from `royale_rooms` in `0016`) has each code, who opened it and
   when, so only real codes from the last day get a WebSocket; no names. A person may start
   12 a day. Nothing about a brawl is saved or recorded.
+- Rang Riot's party mode is the same: the slots and what the TV last showed live in the
+  venue, and `rangriot_games` (`migrations/0028`) has each code, who opened it and when.
+  A person may start 12 a day. Nothing about a match is saved or recorded.
 - Each venue also keeps which kind of game holds it (storage key `kind`). Until
   `wrangler.jsonc`'s migration `v6`, each kind had its own class (`MafiaGame`,
   `TableGame`, `UndertowGame`, `RoyaleRoom`); `v6` deleted them and their games, and
