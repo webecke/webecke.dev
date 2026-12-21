@@ -39,6 +39,7 @@ import { StarsliceIcon } from './starslice/art';
 import { BuzzyBeeIcon } from './buzzybee/BuzzyBeeIcon';
 import { BeaconIcon } from './beacon/art';
 import { GatecrashIcon } from './gatecrash/art';
+import { NightShiftIcon } from './nightshift/art';
 import { LowstarIcon } from './lowstar/art';
 import { GemnookIcon } from './gemnook/art';
 import type { Players } from './players';
@@ -385,6 +386,15 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: GatecrashIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'banner', color: '#2563c9' },
+  },
+  nightshift: {
+    slug: 'nightshift',
+    name: 'Night Shift',
+    hook: 'Elevator heist, tower by tower',
+    tagline: 'A fox burglar works down a tower by elevator, grabbing blueprints and dodging watchbots. Every tower is new, and taller than the last.',
+    Icon: NightShiftIcon,
+    players: { min: 1, max: 1 },
+    theme: { name: 'nightshift', color: '#23306b' },
   },
   lowstar: {
     slug: 'lowstar',

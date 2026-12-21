@@ -11,7 +11,7 @@ header; the app never builds a login.
 
 The games come in six **game types** (`shared/games.ts`), by whether you think or react,
 alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook), **arcade** (Dungeon Dash, Parry,
-Spell Slinger, Tiles, Pulse, Star Slice, Beacon), **turn based** (Tack, and the table games below: Chess,
+Spell Slinger, Tiles, Pulse, Star Slice, Beacon, Gatecrash, Night Shift), **turn based** (Tack, and the table games below: Chess,
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, Emberwild and Chalice), **brawl**
 (Goat Sumo, Goat Royale), **party** (Mafia, Undertow) and **talk** (36 Questions, 20 Questions).
 
@@ -685,6 +685,25 @@ fixed 60 a second step; `PlayField.tsx` runs them and `draw.ts` draws the road o
 from behind the band, inside a `Fit`, in full screen play like the arcade games. Escape or
 P pauses, and so does leaving the page.
 
+**Night Shift** (`/nightshift`; its id is `nightshift`) is a side-on tower heist, played alone.
+A fox burglar lands on a tower's roof and works down to the street: elevators (stand by a
+shaft and its car comes to your floor; walk in and hold up or down to ride, walk out at any
+floor), lit doors with a blueprint behind each (up at one goes in), and watchbots that step
+out of the plain doors on the fox's floor, never on the roof, and shoot high or low. Duck
+under high shots, jump over low ones; standing shoots high, ducking shoots low (under a
+ducking bot), and a jump shot can drop a lamp on a bot and put the lights out, when bots
+slow down and miss more. With every blueprint the street door opens, for a bonus that's
+bigger the quicker it was. A run is tower after tower until the last life goes: each one is
+made from the run's seed (`shared/nightshift/tower.ts`), taller (10 floors, then 2 more each
+time, to 26) with more blueprints and quicker bots. Its shafts form a chain from the roof
+to the street, each overlapping the next, so every tower can be finished; the tests check
+that on hundreds of seeds. The rules (`shared/nightshift/game.ts`) are plain TypeScript on a
+fixed 60 a second step; `PlayField.tsx` runs them and `draw.ts` draws the tower on a
+canvas, with a map of the floors still holding blueprints at its right edge, inside a `Fit`,
+in full screen play. A pad under the tower does what the keys do on a phone. Escape or P
+pauses, and so does leaving the page. The best score and furthest tower are an account save
+(`nightshift`); a run left part way counts toward them too. It has no leaderboard yet.
+
 **Lowstar** (`/lowstar`; its id is `lowstar`) is a squad battler with summons, played
 alone. A squad of four heroes climbs a 100-floor tower, a boss every tenth floor. Fights
 take turns by speed (`shared/lowstar/battle.ts`: whoever's gauge runs out first moves; the
@@ -788,6 +807,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/chalice/` | Chalice's pages (`ChalicePages.tsx`; they load lazily): the front page and the game. Also the board (`Board.tsx`), how it's laid out flat (`layout.ts`), the pieces and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/starslice/` | Star Slice's pages (`StarslicePages.tsx`; they load lazily): the front page with every level, a level (hearts, pause, the end card) and the leaderboard. Also the canvas (`PlayField.tsx`), the icon (`art.tsx`) and what it keeps on the phone and shares with the leaderboard (`storage.ts`) |
 | `src/games/beacon/` | Beacon's pages (they load lazily): `BeaconPages.tsx` has the hub, the campaign map with briefings, the Armory (gear and loadout) and the Workshop; `BeaconPlay.tsx` is a run, Endless or a level, with its ability charge strip and end card. Also shared bits (`parts.tsx`), the canvas drawing and effects (`draw.ts`), the sounds (`sound.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
+| `src/games/nightshift/` | Night Shift's pages (`NightShiftPages.tsx`; they load lazily): the front page with your record, and a run (pause, the cleared and caught cards). Also the canvas and the phone's pad (`PlayField.tsx`), the tower drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps (`storage.ts`) |
 | `src/games/gatecrash/` | Gatecrash's pages (`GatecrashPages.tsx`; they load lazily): the front page with the upgrades and every level, and a level (pause, the end card). Also the canvas (`PlayField.tsx`), the road drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/lowstar/` | Lowstar's pages (they load lazily): the tower, summons, heroes and a hero (`LowstarPages.tsx`), and a fight (`LowstarFight.tsx`). Also the heroes, monsters and icon drawn in code (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/pulse/` | Pulse's pages (`PulsePages.tsx`; they load lazily): songs and settings, the ring, and the timing check. Also the canvas drawing (`draw.ts`), the music synth and audio clock (`audio.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
@@ -853,6 +873,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/chalice/` | Chalice: the board in any of 3 to 5 dimensions, the pieces and the endings (`rules.ts`) and the computer player (`ai.ts`). No React |
 | `shared/starslice/` | Star Slice: the levels (`levels.ts`), the rules (`game.ts`: tossing, gravity, slicing, hearts, winning and losing, on a seed) and its leaderboard's shape (`board.ts`). No React |
 | `shared/beacon/` | Beacon: the gear, slots and loadouts (`gear.ts`), the 20 campaign levels and stars (`campaign.ts`), and the upgrades, shades, waves and the run itself (`rules.ts`: targeting, lenses, abilities, augments, sparks, `autoplay()`), and the save (`save.ts`). No React |
+| `shared/nightshift/` | Night Shift: the towers from a seed (`tower.ts`), the rules (`game.ts`: walking, elevators, doors, watchbots, shots, lamps, the street door) and what it keeps (`save.ts`). No React |
 | `shared/gatecrash/` | Gatecrash: the rules (`game.ts`: gates, arrows, bandits, traps, the Gatekeeper, and a computer that plays it), the levels (`levels.ts`) and what a run keeps and upgrades cost (`progress.ts`). No React |
 | `shared/lowstar/` | Lowstar: the heroes, monsters, bosses and regions (`data.ts`), the floors and what they pay (`tower.ts`), the save, summons, levels, stars, trinkets and hurt heroes (`save.ts`), and the fight (`battle.ts`: the speed track, skill points, breaks, ultimates, monsters' moves and Auto). No React |
 | `shared/pulse/` | Pulse: the songs and `compose()` (`songs.ts`), making each level's chart from them (`chart.ts`), judging, score and grade (`play.ts`), and the bests save (`save.ts`). No React |
@@ -1064,7 +1085,7 @@ its id to `SAVE_IDS` and its phone key to `SAVE_KEYS` (`shared/saves.ts`), and i
 `SAVE_SPECS`; `tests/saves.test.ts` checks every one has rules. The account saves:
 `gatecrash`, `chalice-record`, `ember-record`, `beacon`, `pulse-bests`, `weave`,
 `lowstar`, `rounds-progress`, `rounds-custom`, `maki`, `waddle-progress`, `birdle-days`,
-`gemnook`, `favorites` (the starred games), and each arcade game's best (`dash-best`, `parry-best`, `slinger-best`, `tiles-best`,
+`gemnook`, `favorites` (the starred games), `nightshift`, and each arcade game's best (`dash-best`, `parry-best`, `slinger-best`, `tiles-best`,
 `buzzybee-best`). Every game's scores and progress are one of these or on the server
 already (Star Slice's levels, every leaderboard, Tack's records). A game against the
 computer that's still going (Tack, Emberwild, Chalice) stays on the phone, each
@@ -1176,6 +1197,8 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   speed, sound and loadout.
 - Gatecrash keeps on the phone, under `games:gatecrash:v1`, the stars on each level won,
   coins and upgrades, checked again when it's read. It's an account save (`gatecrash`).
+- Night Shift keeps on the phone, under `games:nightshift:v1`, the best score, the furthest
+  tower and how many runs, checked again when it's read. It's an account save (`nightshift`).
 - Lowstar keeps, under `games:lowstar:v1`, its crystals, gold, shards, heroes (stars,
   level, echoes, trinket, floors left hurt), squad, trinkets, best floor and summon
   counts, checked again when it's read (`src/games/lowstar/storage.ts`). It's an account

@@ -2683,6 +2683,35 @@ html.play-full body {
     linear-gradient(180deg, #9fd0ff, #d9efff 70%, #eaf7ff);
 }
 
+/* Night Shift's night tower: night blue and fox orange on cool grey pages; deeper at night. */
+:root[data-theme='nightshift'] {
+  --brand: #23306b;
+  --brand-accent: #f07a2b;
+  --brand-accent-foreground: #2a1400;
+  --background: #f2f4fa;
+  --muted: #e3e7f3;
+  --muted-foreground: #4b5570;
+  --border: #d2d8ea;
+  --input: #b8c1da;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='nightshift'] {
+    --background: #0d1024;
+    --card: #151a36;
+    --muted: #1c2244;
+    --muted-foreground: #b3bcd8;
+    --border: #283058;
+    --input: #38427a;
+  }
+}
+/* The top of Night Shift's page: a night sky over a row of lit towers, in both modes. */
+.nightshift-sky {
+  background-color: #141a40;
+  background-image:
+    radial-gradient(12% 18% at 84% 24%, #fff3c4 30%, transparent 60%),
+    linear-gradient(180deg, #0a0e2a, #23306b);
+}
+
 /*
  * Lowstar's starwell: deep rose and star gold over pale blush pages, a night tower in the
  * dark. Elements keep their own colors (shared/lowstar/data.ts).
