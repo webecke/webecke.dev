@@ -25,6 +25,7 @@ import { useFullscreen, useTvScreen } from '../../tv';
 import { RoyaleIcon } from './art';
 import { TouchPad, buzz, either, gamepadInputs, keyboardInput, useKeys } from './controls';
 import { useBrawl, type Board, type Brawl } from './useBrawl';
+import { trackPlay, usePlayStart } from '../../plays';
 
 const NAME = 'Goat Royale';
 const LEVELS: BotLevel[] = ['easy', 'medium', 'hard'];
@@ -229,6 +230,8 @@ export function RoyaleLocal({ foes, level }: { foes: number; level: BotLevel }) 
   const keys = useKeys();
   const touch = useRef<Input | null>(null);
   const [round, setRound] = useState(0);
+  // A go for each brawl here: the first, and each Again. Extra controllers share the screen: one go.
+  usePlayStart('royale', round);
   // Extra game controllers that pressed a button take over a computer goat (slots 1 up).
   const [players, setPlayers] = useState<number[]>([]);
   const goats = 1 + foes;
@@ -424,6 +427,8 @@ interface TvGame {
   brawl: Brawl;
   /** Each goat's slot. */
   slots: number[];
+  /** Which brawl: a new number each start (`Show.brawl`). */
+  id: number;
 }
 
 export function RoyaleTv({ code }: { code: string }) {
@@ -452,7 +457,7 @@ export function RoyaleTv({ code }: { code: string }) {
     if (!canStart) return;
     const s: RoyaleState = newRoyale(lineup.length, Math.floor(Math.random() * 2 ** 31));
     const brains = lineup.map((slot) => (slots[slot] ? null : newBrain(bots ?? 'medium', Math.floor(Math.random() * 2 ** 31))));
-    setGame({ brawl: { s, brains }, slots: lineup });
+    setGame({ brawl: { s, brains }, slots: lineup, id: Date.now() });
   }, [canStart, lineup, slots, bots]);
   const board = useBrawl(canvas, game?.brawl ?? null, (i) => (game ? pads.current[game.slots[i]!]! : null), names);
   startRef.current = () => {
@@ -474,7 +479,7 @@ export function RoyaleTv({ code }: { code: string }) {
     const goats: Show['goats'] = [null, null, null, null];
     if (game && board) game.slots.forEach((slot, i) => (goats[slot] = { ...board.goats[i]!, bot: !slots[slot] }));
     const places = game && board?.places ? Array.from({ length: MAX_GOATS }, (_, slot) => (game.slots.includes(slot) ? board.places![game.slots.indexOf(slot)]! : 0)) : null;
-    return { phase: game && board ? board.phase : 'lobby', goats, places, bots };
+    return { phase: game && board ? board.phase : 'lobby', goats, places, bots, brawl: game?.id ?? 0 };
   }, [game, board, slots, bots]);
   const showText = JSON.stringify(show);
   useEffect(() => {
@@ -630,6 +635,13 @@ export function RoyalePad({ code }: { code: string }) {
     },
     [send],
   );
+  // A go for this phone's person in each brawl their goat is in, the TV's number for it as
+  // the key: Again is a new brawl; a reconnect or reload isn't. Joining mid-brawl (taking
+  // over a computer goat) counts too. The TV itself never counts.
+  const inBrawl = !!mine && !mine.bot && (show.phase === 'countdown' || show.phase === 'fight') && show.brawl > 0;
+  useEffect(() => {
+    if (inBrawl) trackPlay('royale', `${code}:${show.brawl}`);
+  }, [inBrawl, code, show.brawl]);
   // Buzz when your goat gets hit or falls.
   const prev = useRef<{ lives: number; daze: number } | null>(null);
   useEffect(() => {

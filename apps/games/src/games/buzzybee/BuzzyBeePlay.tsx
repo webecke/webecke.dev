@@ -16,6 +16,7 @@ import { loadBest } from '../arcade/storage';
 import { haptic } from '../waddle/haptics';
 import { DAY, NIGHT, advanceFx, draw, freshFx, puff, type Fx } from './draw';
 import { beeSounds } from './sound';
+import { trackPlay } from '../../plays';
 
 const SOUND_KEY = 'games:buzzybee:v1:sound';
 function loadSound(): boolean {
@@ -82,6 +83,8 @@ export function BuzzyBeePlay() {
     const cur = sim.current;
     if (cur.phase === 'over') return;
     cur.events.length = 0;
+    // The first flap starts the run, and the go.
+    if (cur.phase === 'ready') trackPlay('buzzybee');
     flap(cur);
     show([...cur.events]);
   }

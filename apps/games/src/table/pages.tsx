@@ -13,10 +13,11 @@
 import { useUser } from '@webecke/sdk/react';
 import { Alert, AlertDescription, Button, ButtonLink, Input, Label } from '@webecke/ui';
 import { Bot, Play, Users } from 'lucide-react';
-import { useCallback, useMemo, useState, type ComponentType, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import type { ClientMessage, TableView } from '../../shared/table/online';
 import type { TableGameId } from '../../shared/table/games';
 import type { BotLevel } from '../../shared/table/rules';
+import { trackPlay } from '../plays';
 import { navigate } from '../router';
 import { Curtain, GameOver, LEVEL_NAMES, Lobby, OnlinePanel, Panel, RecordCard, Segmented, TableBar, TableMissing, TablePage, YourTables } from './parts';
 import { startLocal, useLocalTable, useOnlineTable, type LocalSeat } from './useTable';
@@ -90,6 +91,13 @@ export function OnlineTable<V, O>({ ui, code }: { ui: TableGameUi<V, O>; code: s
   const h = useOnlineTable<V, O>(ui.game, code, loading ? undefined : (user?.id ?? ''));
   const t = h.table;
   const stamp = useMemo(() => (t ? Date.now() : 0), [t]);
+  // A go for each person seated, when the host starts it or everyone asks for another
+  // (the round goes up); watchers don't count. The key skips reconnects and reloads.
+  const counts = !!t && t.you !== null && t.round > 0 && (t.phase === 'playing' || t.phase === 'over');
+  const round = t?.round;
+  useEffect(() => {
+    if (counts) trackPlay(ui.game, `${code}:${round}`);
+  }, [counts, ui.game, code, round]);
   const home = `/${ui.game}`;
   if (!t) return <TableMissing gone={h.gone} code={code} home={home} name={ui.name} />;
   const { Board, Settings, HowTo } = ui;

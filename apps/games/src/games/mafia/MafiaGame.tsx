@@ -18,6 +18,7 @@ import { DayPanel, HunterPanel, NightPanel, OverPanel, RolesPanel, type PlayProp
 import { buzz, cue, speak } from './sound';
 import { forgetLastGame, saveLastGame } from './storage';
 import { WINNER_WORDS, narration } from './words';
+import { trackPlay } from '../../plays';
 
 export function MafiaGame({ code }: { code: string }) {
   const { user, loading } = useUser();
@@ -32,6 +33,13 @@ export function MafiaGame({ code }: { code: string }) {
     if (g?.you && g.phase !== 'over' && g.phase !== 'cancelled') saveLastGame(code);
     if (g?.phase === 'cancelled') forgetLastGame(code);
   }, [g?.you, g?.phase, code]);
+  // A go for each player, and a narrating host, once the game starts; the round goes up
+  // with each new game at the same code. Watchers and the TV don't count.
+  const counts = !!g && (!!g.you || g.narrator) && (g.phase === 'roles' || g.phase === 'night' || g.phase === 'day' || g.phase === 'hunter');
+  const round = g?.round;
+  useEffect(() => {
+    if (counts) trackPlay('mafia', `${code}:${round}`);
+  }, [counts, code, round]);
 
   if (sock.gone)
     return (

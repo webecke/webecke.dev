@@ -17,6 +17,7 @@ import { ArcadePage, Overlay, OverlayButton, RunOver, RunStatus, finishRun, useK
 import { loadBest } from '../arcade/storage';
 import { haptic } from '../waddle/haptics';
 import { notes } from './notes';
+import { trackPlay } from '../../plays';
 
 const KEYS: Record<string, number> = { d: 0, f: 1, j: 2, k: 3, D: 0, F: 1, J: 2, K: 3, '1': 0, '2': 1, '3': 2, '4': 3, ArrowLeft: 0, ArrowDown: 1, ArrowUp: 2, ArrowRight: 3 };
 
@@ -95,7 +96,10 @@ export function TilesPlay() {
     if (s.phase === 'play' && last.current !== null) step(s, Math.min(50, now - last.current));
     last.current = now;
     const before = s.events;
+    const wasReady = s.phase === 'ready';
     tap(s, lane);
+    // The first right tap starts the run, and the go.
+    if (wasReady && s.phase === 'play') trackPlay('tiles');
     if (x !== undefined && y !== undefined) fx.current.ripples.push({ x, y, life: 1 });
     show([...before, ...s.events]);
   }

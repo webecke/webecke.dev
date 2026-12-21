@@ -9,6 +9,7 @@ import { useEffect, useRef } from 'react';
 import { TICK, begin, createGame, steerTo, step, type Game } from '../../../shared/gatecrash/game';
 import type { LevelPlan } from '../../../shared/gatecrash/game';
 import { COLORS, POP_MS, drawGame, roadPixels, type Pop } from './draw';
+import { trackPlay } from '../../plays';
 
 export interface RunEnd {
   won: boolean;
@@ -60,6 +61,8 @@ export function PlayField({
 
     const start = () => {
       if (pausedRef.current) return;
+      // The first drag, tap or key starts the march, and the go.
+      if (game.phase === 'ready') trackPlay('gatecrash');
       begin(game);
     };
 

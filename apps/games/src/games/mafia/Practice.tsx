@@ -15,6 +15,7 @@ import { Link, navigate } from '../../router';
 import { RoleIcon, Scene, TEAM_NAMES } from './art';
 import { GameScreen } from './MafiaGame';
 import { MafiaPage, Panel } from './parts';
+import { usePlayStart } from '../../plays';
 
 const ctxNow = (): Ctx => ({ now: new Date(), rand: Math.random });
 const TEAMS: Team[] = ['town', 'mafia', 'neutral'];
@@ -96,6 +97,9 @@ export function MafiaPractice({ role }: { role: string }) {
 function PracticeGame({ role }: { role: RoleId }) {
   const [d, setD] = useState(() => startPractice(role, ctxNow()));
   const [error, setError] = useState<string | null>(null);
+  // A go each time a practice game starts: opening it, and Play again or Start over.
+  const [go, setGo] = useState(0);
+  usePlayStart('mafia', `${role}:${go}`);
   const current = useRef(d);
   current.current = d;
   const step = useCallback((next: (cur: GameData) => ReturnType<typeof timeout>) => {
@@ -119,6 +123,7 @@ function PracticeGame({ role }: { role: RoleId }) {
   const restart = useCallback(() => {
     setError(null);
     setD(startPractice(role, ctxNow()));
+    setGo((n) => n + 1);
   }, [role]);
   const send = useCallback(
     (m: ClientMessage) => {

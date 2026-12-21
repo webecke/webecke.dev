@@ -18,6 +18,7 @@ import { levelFor, levelRound, type Round } from './levels';
 import { clearRound, loadProgress, loadRound, loadSpeed, recordClear, saveRound, saveSpeed, shareLevel, stopwatch, type Speed } from './storage';
 import { tickMs } from './speed';
 import { KaitenScene } from './Scene';
+import { trackPlay } from '../../plays';
 
 /** Save the round in progress every this many ticks (and on every tap). */
 const SAVE_EVERY = 20;
@@ -151,6 +152,8 @@ export function MakiPlay({ round }: { round: Round }) {
         return false;
       }
       tap(st, level, box);
+      // The first tap starts the belt and the go; a round you come back to already has taps.
+      if (taps.current.length === 0) trackPlay('maki');
       taps.current.push([st.tick, box]);
       haptic('tick');
       setStarted(true);
