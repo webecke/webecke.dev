@@ -322,14 +322,17 @@ chat.
   the Worker then connects it as a watcher whoever is signed in, so a player can put
   their own laptop on the TV and nothing of theirs (role, night move, notes, the Mafia's
   chat, a narrator's secrets) ever reaches that screen. It fills the screen without
-  scrolling: the skyline with the phase and its clock (the join code in the lobby),
-  everyone as a card in their seat (the dead stay put; votes fill the accused red), and a
-  column with what's happening now, the news, the graveyard and the roles in play (the
-  winner and the whole story at the end). The page grows with the screen (`data-tv` on
+  scrolling: the roles in play across the top bar (a dot for each copy, filled while it's
+  alive, when roles are revealed or the game is over; each side's alive/all when only
+  sides are; just the roles when nothing is), the skyline with the phase and its clock
+  (the join code in the lobby), everyone as a card in their seat (the dead stay put; votes
+  fill the accused red), and a column with what's happening now, the news, the graveyard
+  and the rules (the winner and the whole story at the end). The page grows with the screen (`data-tv` on
   `<html>` sets the root font size), keeps the screen awake and can go full screen. Each
   time the game moves on (roles dealt, night falls, dawn, the vote, the Hunter, the Mayor,
-  the end), a full-screen card (`Curtain.tsx`) shows for 3 to 7 seconds what just happened:
-  who died and how, who the Doctor saved, then everyone dead so far. It's green for good
+  the end), a full-screen card (`Curtain.tsx`) shows for 5 to 10 seconds what just happened:
+  who died and how, who the Doctor saved, a small line if the Bartender poured a drink,
+  then everyone dead so far. It's green for good
   news for the town, red for bad, gold for neither. Tap or Escape closes it; moments that
   come close together wait their turn.
 
@@ -340,7 +343,8 @@ chat.
 - A night resolves in order: the Bartender's drink (that player's move doesn't happen),
   the Doctor's protection, the Detective's finding (the Godfather reads innocent), then
   the killings (the Mafia's pick is the Godfather's, or the most-picked, a tie at random).
-  The town hears who the Doctor saved, by name. It ends when everyone alive has moved, at the timer, or when the host ends it.
+  The town hears who the Doctor saved, by name, and that the Bartender poured a drink
+  (not who drank it). It ends when everyone alive has moved, at the timer, or when the host ends it.
 - A day ends when the timer runs out, or 10 seconds (`CLOSING_MS`) after everyone has voted
   or the host closes the vote, so people can still vote or change their minds. A
   revealed Mayor's vote counts twice. A Hunter who dies gets 90 seconds for a last shot.

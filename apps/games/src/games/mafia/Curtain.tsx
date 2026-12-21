@@ -1,7 +1,7 @@
 /**
  * TV mode's big moments: each time the game moves on (roles dealt, night falls, dawn, the
  * vote, the Hunter's shot, the Mayor standing up, the end), the whole screen shows what
- * just happened for 3 to 7 seconds, as a transition: who died and how, who the Doctor
+ * just happened for 5 to 10 seconds, as a transition: who died and how, who the Doctor
  * saved, then everyone who's dead so far. It's green when it's good news for the town (a
  * save, a quiet night, a killer gone, the town wins), red when it's bad (anyone else dies,
  * the town loses), and gold when it's neither (night falls, nobody voted out). A tap, a
@@ -13,7 +13,7 @@
  * together wait their turn, so a death before the Hunter's shot isn't cut short.
  */
 import { Button, cn } from '@webecke/ui';
-import { Crosshair, DoorOpen, Gavel, Landmark, Moon, ShieldCheck, Skull, Sun, Trophy, X } from 'lucide-react';
+import { Crosshair, DoorOpen, Gavel, Landmark, Moon, ShieldCheck, Skull, Sun, Trophy, Wine, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { DeathCause, GameView, NewsItem, PlayerView } from '../../../shared/mafia/online';
 import { RoleBadge, TeamBadge } from './art';
@@ -60,10 +60,10 @@ export function useMoments(g: GameView | null): {
 
 /** How long a moment stays up: a few seconds, a little longer when more happened. */
 function durationOf({ g, fresh }: Moment): number {
-  if (g.phase === 'roles') return 3500;
+  if (g.phase === 'roles') return 5000;
   const people = fresh.filter((n) => n.k === 'died' || n.k === 'survived').length;
-  const ms = 4000 + Math.max(0, people - 1) * 1500 + (g.phase === 'over' ? 2000 : 0);
-  return Math.min(ms, 7000);
+  const ms = 6000 + Math.max(0, people - 1) * 2000 + (fresh.some((n) => n.k === 'drink') ? 1000 : 0) + (g.phase === 'over' ? 3000 : 0);
+  return Math.min(ms, 10000);
 }
 
 /** Good news for the town is green, bad news red; gold only for what's neither (night falls). */
@@ -201,6 +201,7 @@ export function Curtain({ moment, next }: { moment: Moment | null; next: () => v
   const head = headline(moment, name);
   const deaths = fresh.filter(isDied);
   const saved = fresh.flatMap((n) => (n.k === 'survived' ? (n.who ?? []) : []));
+  const drink = fresh.find((n) => n.k === 'drink');
   const lines = fresh.filter((n) => n.k === 'spared' || n.k === 'mayor' || n.k === 'held' || (n.k === 'survived' && !n.who?.length));
   const dead = g.players.filter((p) => !p.alive && p.died).sort((a, b) => a.died!.day - b.died!.day);
   const alive = g.players.length - dead.length;
@@ -280,6 +281,13 @@ export function Curtain({ moment, next }: { moment: Moment | null; next: () => v
           {newsLine(n, g, name)}
         </p>
       ))}
+
+      {drink && (
+        <p className="reveal flex items-center gap-2 rounded-full bg-white/10 px-4 py-1.5 text-lg text-white/85 lg:text-xl" style={{ animationDelay: '0.35s' }}>
+          <Wine className="size-5 shrink-0 text-(--gold)" aria-hidden />
+          {newsLine(drink, g, name)}
+        </p>
+      )}
 
       {winners.length > 0 && (
         <ul className="reveal flex max-w-5xl flex-wrap justify-center gap-4" style={{ animationDelay: '0.3s' }} aria-label="The winners">

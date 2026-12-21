@@ -404,6 +404,8 @@ function resolveNight(d: GameData, ctx: Ctx): Change {
   // The town hears who was saved, even on a night someone else died.
   if (saved.length) news.push({ k: 'survived', who: saved });
   else if (dead.length === 0) news.push({ k: 'quiet' });
+  // The town hears that drinks were poured, not who drank them.
+  if (blocked.size) news.push({ k: 'drink', n: blocked.size });
   n = { ...n, acts: {} };
   return afterDeaths(n, ctx, dead, news, 'day');
 }

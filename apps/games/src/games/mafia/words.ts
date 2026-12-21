@@ -62,6 +62,8 @@ export function newsLine(item: NewsItem, game: Pick<GameView, 'code' | 'round' |
       return deathLine(game, name(item.who), item.how);
     case 'quiet':
       return 'A quiet night. Everyone woke up.';
+    case 'drink':
+      return item.n === 1 ? 'The Bartender poured someone a drink last night.' : `The Bartender poured ${item.n} drinks last night.`;
     case 'survived':
       return item.who?.length
         ? `Someone came for ${listNames(item.who.map(name))} in the night… but the Doctor saved ${item.who.length === 1 ? 'them' : 'them all'}.`

@@ -332,7 +332,9 @@ describe('the night', () => {
   it('lets the Bartender stop a move, Mafia votes included', () => {
     const d = night(game(['mafioso', 'bartender', 'villager', 'villager', 'villager']), { Ann: 'Cat', Ben: 'Ann' });
     expect(player(d, 'Cat').alive).toBe(true);
-    expect(d.news).toEqual([{ k: 'dawn', day: 1 }, { k: 'quiet' }]);
+    // The town hears a drink was poured, not who drank it.
+    expect(d.news).toEqual([{ k: 'dawn', day: 1 }, { k: 'quiet' }, { k: 'drink', n: 1 }]);
+    expect(newsLine(d.news[2]!, d, () => 'Someone')).toBe('The Bartender poured someone a drink last night.');
     expect(d.notes[key(d, 'Ann')]).toEqual([{ day: 1, k: 'blocked' }]);
     const doc = night(game(['mafioso', 'bartender', 'doctor', 'villager', 'villager', 'villager']), { Ann: 'Dan', Cat: 'Dan', Ben: 'Cat' });
     expect(player(doc, 'Dan').alive).toBe(false);
