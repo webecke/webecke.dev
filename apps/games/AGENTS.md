@@ -23,6 +23,26 @@ common is shared: the arcade games (all but Pulse, Star Slice and Beacon) share 
 leaderboards uses the same board code (`shared/boards.ts`, `worker/boards.ts`,
 `src/components/Leaderboard.tsx`).
 
+**A round ends the same way in every game with a leaderboard.** A drawer opens (the
+shared `Dialog`: a sheet from the bottom on a phone, a card on a laptop) with how the
+round went, then the board it counts on: its top 3, you below a dashed line if you're
+further down, and **See all** beside the board's title for the whole board
+(`DrawerLeaderboard` in `src/components/Leaderboard.tsx`, with the game's list `dense`
+and `limit={DRAWER_TOP}`), then the game's buttons, the main one focused for Enter. **Look
+at it** closes it and leaves the round on screen. Signed out, it asks to sign in instead.
+Where it is now:
+
+- Maki Loop, a level or the rush cleared: that round's times.
+- Waddles, "You did it!": that level's or day's leader bird, on the tries and runs picked
+  on the leader bird page, under where this solve landed.
+- The arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee), "Run over"
+  (`RunOver` in `src/games/arcade/Arcade.tsx`): the score and the all-time board.
+- Star Slice, a level done: levels finished.
+
+A round that's lost (a Maki jam, Waddles out of lives, Star Slice out of hearts) doesn't
+move you on a board, so it doesn't show one. Birdle has no drawer: a finished daily word
+already shows the day's leader bird on its page. A new game with a leaderboard does the same.
+
 **Leaderboard or leader bird.** Only bird games call theirs **leader birds** (on the page
 and in their `/leaderbird` addresses): Waddles (penguins) and Birdle. Every other game says
 **leaderboard**, at `/<game>/leaderboard`; the shared parts say leaderboard unless a game
@@ -119,7 +139,7 @@ There are no lives. Close every box to clear it.
   rebuilds it, and its time is its ticks (the clock starts at the first tap; Pause stops
   it and hides the board, and so does leaving the page).
 - Levels come from a seed like Waddles' (`level:12`, `daily:2026-12-15`) and a **recipe**
-  (`src/games/maki/levels.ts`: kinds of sushi, one spare box, seats on the belt (4 for
+  (`shared/maki-levels.ts`: kinds of sushi, one spare box, seats on the belt (4 for
   the first levels, then 3, from level 20 sometimes 2, and one more round the island's
   long loop), and whether the boxes start full, partly full or mixed; level 1's all start
   partly full, none empty). Seats are the room to work with: a level with no spare box
@@ -135,12 +155,20 @@ There are no lives. Close every box to clear it.
   to come, at least 24 (`LEVELS_SHOWN`) and always `LEVELS_AHEAD` past the level you're
   on (`levelsListed`). It ends with a dashed "…" tile and an "Endless: there's no last
   level" note. Levels are made as you go, so they don't run out.
-- Maki Loop has a **leaderboard** ranked by the farthest level reached (not time), for
-  signed-in people only, built like Star Slice's: levels are kept with your progress (an
-  account save), and signed in, the farthest level reached is shared (`shareLevel` in `src/games/maki/storage.ts`)
-  when the front page or the board opens and after a level is cleared. The short board
-  is under the levels on `/maki`, and the full one is `/maki/leaderboard`. The API is
-  `worker/maki.ts`; rows are in `maki_progress` (migration 0022).
+- Maki Loop has **leaderboards** for signed-in people (`/maki/leaderboard`, with tabs).
+  **Farthest** ranks the farthest level reached, built like Star Slice's: levels are kept
+  with your progress (an account save), and signed in, the farthest level reached is shared
+  (`shareLevel` in `src/games/maki/storage.ts`) when the front page or the board opens and
+  after a level is cleared; its short board is under the levels on `/maki`. **Levels**
+  (`/maki/leaderboard/level/<n>`) and **Today** (`/maki/leaderboard/today`) rank each
+  person's fastest clear of a round, a tie to whoever set it first. A cleared round's taps
+  wait in the outbox (`queueClear`, src/waiting.ts) and go to `POST /api/maki/clears`; the
+  Worker rebuilds the level (`shared/maki-levels.ts`, the same recipes the page uses) and
+  replays the taps, so it checks the round was cleared and times it itself (its ticks,
+  whatever speed it was played at). A day's rush takes clears while the day is open. The
+  API is `worker/maki.ts`; rows are in `maki_progress` (migration 0022) and `maki_times`
+  (0025, each person's best per round).
+- A cleared round's drawer shows its time board (see "A round ends the same way" above).
 - The eight sushi (`Sushi.tsx`) each have their own shape and their own plate color, so
   none depends on color alone.
 - Next: hidden pieces,
@@ -574,7 +602,8 @@ seeded generator, so the same seed always tosses the same sky; each go rolls a n
 shape, in full screen play like the arcade games. The sky is night in both modes.
 It came from a builder's request as its own app and moved here before it shipped. Its
 **leaderboard** (`/starslice/leaderboard`, and the short one on its page) is how many levels
-each signed-in person has finished, a tie to whoever got there first.
+each signed-in person has finished, a tie to whoever got there first. A level done opens
+the drawer with its top 3 and you.
 
 **Beacon** (`/beacon`) is a tower game with gear, loadouts and upgrades between runs. A
 lighthouse stands on a rock in the middle of a dark sea and shoots by itself at the nearest
@@ -759,8 +788,8 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/plays.ts` | `POST /api/plays` (one play, anyone) and `GET /api/plays/stats` (admins only); `readStats` counts any range of days, for a "popular games" list too |
 | `shared/plays.ts` | The counts' shape, the daily cap, and days, weeks (Sunday to Saturday) and months in Utah time |
 | `src/components/CodeJoin.tsx` | Joining by code, for every join box: four letter cells over one field (`CodeCells`, which joins by itself on the fourth letter), asks which game has the code, says where it's taking you and goes there (`CodeJoin`; `JoinTicket` on the front page; `useCodeJoin` for a box drawn its own way, like Goat Royale's) |
-| `src/components/Leaderboard.tsx` | What every game's leaderboards are made of: the page header and tabs, the sign-in prompt, the short board beside a game (`LeaderboardSection`) and the list (`BoardList`: the top, then you below a dashed line). Each game says what a row shows and how to load its board |
-| `src/games/arcade/` | What the arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee) share: the page frame, hearts, boon pick, end of a run and keys (`Arcade.tsx`), their leaderboards (`Leaderboard.tsx`: all time, shown beside the game and at `/<game>/leaderboard`, and today at `/<game>/leaderboard/today`), and what they keep on the phone (`storage.ts`: each person's best, an account save, and which boons and enemies they've seen) |
+| `src/components/Leaderboard.tsx` | What every game's leaderboards are made of: the page header and tabs, the sign-in prompt, the short board beside a game (`LeaderboardSection`), the board in the drawer when a round ends (`DrawerLeaderboard`) and the list (`BoardList`: the top, then you below a dashed line; `dense` for the drawer). Each game says what a row shows and how to load its board |
+| `src/games/arcade/` | What the arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee) share: the page frame, hearts, boon pick, end of a run (the drawer, then the card over the game) and keys (`Arcade.tsx`), their leaderboards (`Leaderboard.tsx`: all time, shown beside the game and at `/<game>/leaderboard`, and today at `/<game>/leaderboard/today`), and what they keep on the phone (`storage.ts`: each person's best, an account save, and which boons and enemies they've seen) |
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
 | `src/plays.ts` | Counts plays: `trackPlay(game, once?)`, which every game calls when a go starts, and `usePlayStart(game, go)` for a go that starts when a screen opens (see "Counting plays") |
 | `src/StatsPage.tsx` | Play stats (`/stats`, `/stats/<day\|week\|month>/<day>`), for admins only: users, registered users, plays and registered plays for each game and all together, by day, week or month |
@@ -1234,7 +1263,7 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   account save (`maki`, `shared/maki-save.ts`): kept for each person on the phone, and in
   their account once they're signed in. The speed stays on the phone.
 - Changing how Maki Loop deals or plays (`shared/maki.ts`: the belt and its shapes, `TICK_MS`,
-  the computer player) or a level's recipe (`src/games/maki/levels.ts`) changes levels people
+  the computer player) or a level's recipe (`shared/maki-levels.ts`) changes levels people
   have already played, and the times on them. Don't, unless the owner asks.
 - Changing how Waddles makes puzzles (`shared/waddle.ts`) or which size a level gets
   (`src/games/waddle/levels.ts`) changes every board people have already played. Don't,
@@ -1283,9 +1312,11 @@ session. Every game reports its own, the same way, from `src/plays.ts`:
 4. Give it an API in `worker/games.ts`, answering under `/api/<id>/`. An arcade game uses
    the shared one (and needs a migration: `arcade_scores` only takes the games it names).
 5. Add its paths in `Page` in `src/App.tsx`, under `/<slug>`.
-6. Give it a tutorial card: 3 or 4 steps in `TUTORIALS` (`src/tutorial/steps.ts`), each with a picture in `art.tsx` drawn in the game's own look.
-7. Count its plays: call `trackPlay('<id>')` where each go starts (see "Counting plays").
-8. Check it at 375px and at about 1280px wide, light and dark, before calling it done.
+6. With a leaderboard, end a round with the drawer and its board (see "A round ends the
+   same way" at the top).
+7. Give it a tutorial card: 3 or 4 steps in `TUTORIALS` (`src/tutorial/steps.ts`), each with a picture in `art.tsx` drawn in the game's own look.
+8. Count its plays: call `trackPlay('<id>')` where each go starts (see "Counting plays").
+9. Check it at 375px and at about 1280px wide, light and dark, before calling it done.
 
 ## Don't
 
