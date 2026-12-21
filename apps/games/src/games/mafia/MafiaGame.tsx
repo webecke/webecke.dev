@@ -202,7 +202,7 @@ function Stage({ g, stamp }: { g: GameView; stamp: number }) {
         : g.phase === 'night'
           ? `${alive} alive · ${g.waiting === 0 ? 'everyone has moved' : `${g.waiting} still deciding`}`
           : g.phase === 'day'
-            ? `${alive} alive · ${g.closing ? 'all votes in' : `${g.waiting} still to vote`}`
+            ? `${alive} alive · ${g.closing ? (g.waiting === 0 ? 'all votes in' : 'the vote is closing') : `${g.waiting} still to vote`}`
             : g.phase === 'over'
               ? `${g.day > 0 ? `After ${g.day} ${g.day === 1 ? 'night' : 'nights'}` : ''}`
               : '';
@@ -266,15 +266,17 @@ function HostTools({ g, send, connected }: { g: GameView; send: (m: ClientMessag
   const [removing, setRemoving] = useState('');
   const [confirmRemove, setConfirmRemove] = useState(false);
   if (g.phase === 'lobby' || g.phase === 'over' || g.phase === 'cancelled') return null;
-  const hurry = { roles: 'Start the night now', night: 'End the night now', day: 'Close the vote now', hunter: 'Skip the Hunter’s shot' }[g.phase];
+  const hurry = { roles: 'Start the night now', night: 'End the night now', day: g.closing ? 'The vote is closing…' : 'Close the vote', hunter: 'Skip the Hunter’s shot' }[g.phase];
   const living = g.players.filter((p) => p.alive);
   const target = g.players.find((p) => p.key === removing);
   return (
     <Panel title="Host">
-      <Button variant="secondary" onClick={() => send({ t: 'advance' })} disabled={!connected}>
+      <Button variant="secondary" onClick={() => send({ t: 'advance' })} disabled={!connected || (g.phase === 'day' && g.closing)}>
         <FastForward /> {hurry}
       </Button>
-      <p className="text-muted-foreground -mt-1 text-sm">Anyone who hasn’t moved or voted yet passes.</p>
+      <p className="text-muted-foreground -mt-1 text-sm">
+        {g.phase === 'day' ? 'Everyone gets 10 more seconds to vote or switch. Anyone who hasn’t voted then passes.' : 'Anyone who hasn’t moved yet passes.'}
+      </p>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="remove-player">Someone had to go?</Label>
         <div className="flex gap-2">

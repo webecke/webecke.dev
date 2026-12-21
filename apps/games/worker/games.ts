@@ -11,6 +11,7 @@ import { handleChess } from './chess';
 import type { Env } from './env';
 import { fail } from './http';
 import { handleMafia } from './mafia/api';
+import { handleRangRiot } from './rangriot/api';
 import { handleRoyale } from './royale/api';
 import { handleBannerfall } from './bannerfall/api';
 import { handleMaki } from './maki';
@@ -54,6 +55,7 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   heist: (request, env, user) => handleTable('heist', request, env, user),
   crowns: (request, env, user) => handleTable('crowns', request, env, user),
   royale: (request, env, user) => handleRoyale(request, env, user),
+  rangriot: (request, env, user) => handleRangRiot(request, env, user),
   bannerfall: (request, env, user) => handleBannerfall(request, env, user),
   undertow: (request, env, user) => handleUndertow(request, env, user),
   // 36 Questions is played on one phone: it keeps nothing on the server.

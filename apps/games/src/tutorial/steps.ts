@@ -80,6 +80,10 @@ export const ART_NAMES = [
   'royale-2',
   'royale-3',
   'royale-4',
+  'rangriot-1',
+  'rangriot-2',
+  'rangriot-3',
+  'rangriot-4',
   'mafia-1',
   'mafia-2',
   'mafia-3',
@@ -509,6 +513,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       art: 'royale-4',
     },
   ],
+  rangriot: [
+    {
+      title: 'Throw and catch',
+      text: 'Hold RANG to wind up, let go to throw the way you face. It flies back to you: catch it to throw again.',
+      art: 'rangriot-1',
+    },
+    {
+      title: 'Swipe and dash',
+      text: 'Tap RANG to swipe up close and knock throws away. DASH hops over pits and out of the way.',
+      art: 'rangriot-2',
+    },
+    {
+      title: 'Portals and power-ups',
+      text: 'Portals take you, throws and shots across the arena. Grab power-ups for triple throws, spark bolts, traps and more.',
+      art: 'rangriot-3',
+    },
+    {
+      title: 'Last one standing',
+      text: 'One hit and you’re out of the round. The last critter standing scores a point; first to the target wins.',
+      art: 'rangriot-4',
+    },
+  ],
   mafia: [
     {
       title: 'Get your role',
@@ -838,7 +864,7 @@ export function gameAt(path: string): GameId | null {
  * reads up close.
  */
 export function showsTutorial(path: string): boolean {
-  return gameAt(path) !== null && !/^\/(mafia|royale)\/[A-Za-z]{4}\/tv$/.test(path);
+  return gameAt(path) !== null && !/^\/(mafia|royale|rangriot)\/[A-Za-z]{4}\/tv$/.test(path);
 }
 
 /** The window event that opens the card again (the header's "How to play"). */

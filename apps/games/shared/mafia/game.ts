@@ -103,7 +103,7 @@ export interface Ctx {
 
 export type Change = { data: GameData } | { error: string };
 
-/** How long everyone gets to change their mind once all the votes are in. */
+/** How long everyone gets to change their mind once all the votes are in, or the host closes the vote. */
 export const CLOSING_MS = 10_000;
 /** How long a dead Hunter has to take their shot. */
 export const HUNTER_MS = 90_000;
@@ -383,13 +383,13 @@ function resolveNight(d: GameData, ctx: Ctx): Change {
   let n: GameData = { ...d, notes, lastProtected, fired, story };
   const news: NewsItem[] = [{ k: 'dawn', day: night }];
   const dead: Player[] = [];
-  let saved = false;
+  const saved: string[] = [];
   for (const target of new Set(attacks.map((a) => a.target))) {
     // Someone who left the game tonight is already gone.
     if (!byKey(n, target)?.alive) continue;
     const doctors = protectedBy.get(target);
     if (doctors) {
-      saved = true;
+      saved.push(target);
       for (const doc of doctors) note(doc, { day: night, k: 'saved', target });
       note(target, { day: night, k: 'attacked' });
       line({ k: 'saved', target });
@@ -401,7 +401,11 @@ function resolveNight(d: GameData, ctx: Ctx): Change {
     n = kill(n, p, 'night', 'night');
     news.push(deathNews(n, p.key, 'night'));
   }
-  if (dead.length === 0) news.push(saved ? { k: 'survived' } : { k: 'quiet' });
+  // The town hears who was saved, even on a night someone else died.
+  if (saved.length) news.push({ k: 'survived', who: saved });
+  else if (dead.length === 0) news.push({ k: 'quiet' });
+  // The town hears that drinks were poured, not who drank them.
+  if (blocked.size) news.push({ k: 'drink', n: blocked.size });
   n = { ...n, acts: {} };
   return afterDeaths(n, ctx, dead, news, 'day');
 }
@@ -460,8 +464,13 @@ export function vote(d: GameData, who: Seat | null, target: string, ctx: Ctx): C
 /** Once every living player has voted, the vote closes in a few seconds (it can still change till then). */
 function votesIn(d: GameData, ctx: Ctx): GameData {
   if (d.closing || !alive(d).every((p) => p.key in d.votes)) return d;
+  return { ...d, closing: true, deadline: closeBy(d, ctx) };
+}
+
+/** When a closing vote closes: `CLOSING_MS` from now, or sooner if the day's clock runs out first. */
+function closeBy(d: GameData, ctx: Ctx): number {
   const close = ctx.now.getTime() + CLOSING_MS;
-  return { ...d, closing: true, deadline: d.deadline === null ? close : Math.min(d.deadline, close) };
+  return d.deadline === null ? close : Math.min(d.deadline, close);
 }
 
 /** The Mayor shows themself: from now on their vote counts twice. */
@@ -627,9 +636,17 @@ function finish(d: GameData, winner: { side: Winner; keys: string[] }, ctx: Ctx)
 
 // ---------- The host's buttons, and the clock ----------
 
-/** The host hurries the game on: night falls, the night ends, the vote closes, or the Hunter's time is up. */
+/**
+ * The host hurries the game on: night falls, the night ends, or the Hunter's time is up.
+ * The vote doesn't close at once: it closes `CLOSING_MS` later, as when everyone has voted,
+ * so people can still vote or change their minds.
+ */
 export function advance(d: GameData, who: Seat | null, ctx: Ctx): Change {
   if (!isHost(d, who)) return { error: 'Only the host can do that.' };
+  if (d.phase === 'day') {
+    if (d.closing) return { data: d };
+    return changed(d, ctx, { closing: true, deadline: closeBy(d, ctx) });
+  }
   return step(d, ctx) ?? { error: 'There’s nothing to hurry.' };
 }
 

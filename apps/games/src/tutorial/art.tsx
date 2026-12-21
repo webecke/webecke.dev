@@ -941,6 +941,57 @@ function Clover({ x, y }: { x: number; y: number }) {
   );
 }
 
+// ——— Rang Riot ———
+
+/** A checkered arena floor with a wall along the top. */
+function RiotFloor() {
+  return (
+    <g>
+      {Array.from({ length: 6 }, (_, c) =>
+        Array.from({ length: 4 }, (_, r) => <rect key={`${r}-${c}`} x={c * 40} y={14 + r * 34} width="40" height="34" fill={(r + c) % 2 ? '#e3d6b4' : '#ead2a0'} opacity="0.2" />),
+      )}
+      <rect x="0" y="0" width="240" height="14" rx="6" fill="#b0794a" opacity="0.7" />
+    </g>
+  );
+}
+
+/** A critter from above: a round body with ears and eyes. */
+function Critter({ x, y, c, s = 1 }: { x: number; y: number; c: string; s?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`}>
+      <path d="M-12 -6l-6 -10 10 3zM12 -6l6 -10 -10 3z" fill={c} />
+      <circle r="13" fill={c} stroke="#13293d" strokeWidth="2" />
+      <ellipse cx="0" cy="5" rx="7" ry="5" fill="#ffffff" opacity="0.6" />
+      <circle cx="-4.5" cy="-2" r="2" fill="#1a1a1a" />
+      <circle cx="4.5" cy="-2" r="2" fill="#1a1a1a" />
+    </g>
+  );
+}
+
+/** A boomerang, turned by `spin` degrees. */
+function Rang({ x, y, c, spin = 0 }: { x: number; y: number; c: string; spin?: number }) {
+  const d = 'M-11 -5Q-1 6 0 4Q1 6 11 -5';
+  return (
+    <g transform={`translate(${x} ${y}) rotate(${spin})`}>
+      <path d={d} fill="none" stroke="#3b2412" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d={d} fill="none" stroke={c} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+    </g>
+  );
+}
+
+function Portal({ x, y, c }: { x: number; y: number; c: string }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <circle r="20" fill="#0b1020" />
+      <g className="tut-float" fill="none" stroke={c} strokeWidth="3.5" strokeLinecap="round">
+        <path d="M-16 0a16 16 0 0 1 27 -11" />
+        <path d="M-9 6a10 10 0 0 1 16 -12" />
+        <path d="M16 4a16 16 0 0 1 -26 8" />
+      </g>
+    </g>
+  );
+}
+
 function Island({ crumble }: { crumble?: boolean }) {
   return (
     <g>
@@ -2387,6 +2438,60 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <Goat x={120} y={78} band="#f97316" s={1.4} />
       <Clover x={70} y={70} />
       <Crown x={120} y={36} s={1.4} />
+    </Scene>
+  ),
+  'rangriot-1': () => (
+    <Scene bg="#0f4c5c">
+      <RiotFloor />
+      <Critter x={60} y={80} c="#f76707" />
+      <path d="M78 74Q130 20 190 60Q150 110 82 88" fill="none" stroke="#ffe8cc" strokeWidth="2.5" strokeDasharray="3 5" />
+      <Rang x={190} y={60} c="#f76707" spin={30} />
+      <Arrow x1={150} y1={96} x2={100} y2={92} c="#ffe8cc" w={2} />
+    </Scene>
+  ),
+  'rangriot-2': () => (
+    <Scene bg="#0f4c5c">
+      <RiotFloor />
+      <Critter x={90} y={80} c="#2f9e44" />
+      <path d="M108 56A30 30 0 0 1 108 104" fill="none" stroke="#ffffff" strokeWidth="5" strokeLinecap="round" />
+      <Rang x={150} y={64} c="#7048e8" spin={-20} />
+      <Arrow x1={150} y1={64} x2={196} y2={36} c="#ffffff" w={2.5} />
+      <g opacity="0.5">
+        <Critter x={40} y={112} c="#2f9e44" />
+      </g>
+      <Arrow x1={52} y1={106} x2={74} y2={92} c="#ffffff" w={2} dash="3 3" />
+    </Scene>
+  ),
+  'rangriot-3': () => (
+    <Scene bg="#0f4c5c">
+      <RiotFloor />
+      <Portal x={56} y={75} c="#22d3ee" />
+      <Portal x={184} y={75} c="#22d3ee" />
+      <Arrow x1={20} y1={75} x2={44} y2={75} c="#ffffff" w={2.5} />
+      <Arrow x1={198} y1={75} x2={226} y2={75} c="#ffffff" w={2.5} />
+      <g transform="translate(120 40)">
+        <circle r="13" fill="#ffffff" />
+        <circle r="11" fill="#f59f00" />
+        <path d="M-7 -2l2.5 5 2.5 -5M-2.5 -2l2.5 5 2.5 -5M2 -2l2.5 5 2.5 -5" stroke="#ffffff" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+      </g>
+      <g transform="translate(120 112)">
+        <circle r="13" fill="#ffffff" />
+        <circle r="11" fill="#15aabf" />
+        <path d="M2 -7l-5 8h4.5l-3.5 6" stroke="#ffffff" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
+    </Scene>
+  ),
+  'rangriot-4': () => (
+    <Scene bg="#0f4c5c">
+      <RiotFloor />
+      <Critter x={120} y={86} c="#e64980" s={1.3} />
+      <Crown x={120} y={52} s={1.3} />
+      <g opacity="0.45">
+        <Critter x={50} y={110} c="#1c7ed6" />
+        <Critter x={190} y={108} c="#f2b705" />
+      </g>
+      <Cross x={50} y={110} s={7} />
+      <Cross x={190} y={108} s={7} />
     </Scene>
   ),
   'mafia-1': () => (
