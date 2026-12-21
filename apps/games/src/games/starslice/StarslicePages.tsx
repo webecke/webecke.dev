@@ -9,17 +9,18 @@
  * - /starslice/leaderboard: how many levels each person has finished.
  *
  * The rules are shared/starslice/; the canvas is PlayField.tsx. Levels finished stay on
- * the phone (storage.ts) and, signed in, go up to the leaderboard.
+ * the phone (storage.ts) and, signed in, go up to the leaderboard. A level done opens a
+ * drawer with the leaderboard's top 3 and you, as every game with a leaderboard ends a round.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Button, ButtonLink, Container, cn } from '@webecke/ui';
+import { Button, ButtonLink, Container, Dialog, cn } from '@webecke/ui';
 import { ArrowLeft, Check, Lock, Pause, Play, RotateCcw, Trophy } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { STARSLICE_BOARD, type StarsliceBoard, type StarsliceEntry } from '../../../shared/starslice/board';
 import { FIELD_H, FIELD_W } from '../../../shared/starslice/game';
 import { HEARTS, LEVEL_COUNT, LEVELS, levelConfig } from '../../../shared/starslice/levels';
 import { api } from '../../api';
-import { BoardList, EmptyBoard, LeaderboardHeader, LeaderboardSection, SignInPrompt, SignedIn } from '../../components/Leaderboard';
+import { BoardList, DRAWER_TOP, DrawerLeaderboard, EmptyBoard, LeaderboardHeader, LeaderboardSection, SignInPrompt, SignedIn } from '../../components/Leaderboard';
 import { Fit, FullScreenButton, PlayFrame, useFullScreenPlay, useQuietFocus } from '../../components/PlayFrame';
 import { Link, navigate } from '../../router';
 import { Hearts } from '../arcade/Arcade';
@@ -146,9 +147,12 @@ export function StarslicePlay({ level }: { level: number }) {
   const [paused, setPaused] = useState(false);
   const [hud, setHud] = useState({ hearts: HEARTS, sliced: 0 });
   const [end, setEnd] = useState<End | null>(null);
+  // The drawer when a level is done; closing it leaves the end card over the sky.
+  const [drawer, setDrawer] = useState(false);
   const play = useFullScreenPlay({ touchDefault: true });
 
   const again = useCallback(() => {
+    setDrawer(false);
     setSeed(rollSeed());
     setHud({ hearts: HEARTS, sliced: 0 });
     setEnd(null);
@@ -159,6 +163,7 @@ export function StarslicePlay({ level }: { level: number }) {
     (outcome: 'won' | 'lost', sliced: number) => {
       setEnd({ outcome, sliced });
       if (outcome !== 'won') return;
+      setDrawer(true);
       setDone(saveDone(level));
       if (user) shareDone().then(setDone, () => {});
     },
@@ -253,6 +258,42 @@ export function StarslicePlay({ level }: { level: number }) {
         </Fit>
       </PlayFrame>
       {!play.on && <p className="text-muted-foreground text-center text-sm">Drag across the stars, or tap them. Leave the rocks alone.</p>}
+      <Dialog
+        open={drawer && end?.outcome === 'won'}
+        onClose={() => setDrawer(false)}
+        title={level === LEVEL_COUNT ? 'Every level done!' : `Level ${level} done!`}
+        description={end ? `You sliced ${end.sliced} of ${cfg.target}.` : undefined}
+        footer={
+          // Only once a level's done, so the main button takes focus (Enter) then.
+          end?.outcome === 'won' && (
+            <>
+              <Button variant="outline" onClick={() => setDrawer(false)}>
+                Look at it
+              </Button>
+              {level < LEVEL_COUNT ? (
+                <FocusedButton onClick={() => navigate(`/starslice/${level + 1}`)}>
+                  <Play /> Level {level + 1}
+                </FocusedButton>
+              ) : (
+                <FocusedButton onClick={again}>
+                  <RotateCcw /> Play again
+                </FocusedButton>
+              )}
+            </>
+          )
+        }
+      >
+        {end?.outcome === 'won' && (
+          <>
+            <div className="starslice-sky mb-4 flex h-28 items-center justify-center rounded-2xl" aria-hidden>
+              <StarsliceIcon className="size-20" />
+            </div>
+            <DrawerLeaderboard title={`${NAME} leaderboard`} note="Levels finished" href="/starslice/leaderboard" signIn={SIGN_IN}>
+              <StarsliceBoardList limit={DRAWER_TOP} dense />
+            </DrawerLeaderboard>
+          </>
+        )}
+      </Dialog>
     </Container>
   );
 }
@@ -344,7 +385,7 @@ export function StarsliceLeaderboardPage() {
   );
 }
 
-function StarsliceBoardList({ limit }: { limit?: number }) {
+function StarsliceBoardList({ limit, dense }: { limit?: number; dense?: boolean }) {
   return (
     <BoardList<StarsliceEntry>
       board={`starslice:${STARSLICE_BOARD}`}
@@ -355,7 +396,8 @@ function StarsliceBoardList({ limit }: { limit?: number }) {
           .then(() => api<StarsliceBoard>(`/api/starslice/boards/${STARSLICE_BOARD}`))
       }
       limit={limit}
-      compact={limit !== undefined}
+      compact={limit !== undefined && !dense}
+      dense={dense}
       empty={<EmptyBoard>Nobody’s finished a level yet. Be the first!</EmptyBoard>}
       show={(row) => ({ value: row.done === LEVEL_COUNT ? `All ${LEVEL_COUNT}` : `${row.done} of ${LEVEL_COUNT}`, detail: 'levels' })}
     />

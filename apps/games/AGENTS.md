@@ -23,6 +23,26 @@ common is shared: the arcade games (all but Pulse, Star Slice and Beacon) share 
 leaderboards uses the same board code (`shared/boards.ts`, `worker/boards.ts`,
 `src/components/Leaderboard.tsx`).
 
+**A round ends the same way in every game with a leaderboard.** A drawer opens (the
+shared `Dialog`: a sheet from the bottom on a phone, a card on a laptop) with how the
+round went, then the board it counts on: its top 3, you below a dashed line if you're
+further down, and **See all** beside the board's title for the whole board
+(`DrawerLeaderboard` in `src/components/Leaderboard.tsx`, with the game's list `dense`
+and `limit={DRAWER_TOP}`), then the game's buttons, the main one focused for Enter. **Look
+at it** closes it and leaves the round on screen. Signed out, it asks to sign in instead.
+Where it is now:
+
+- Maki Loop, a level or the rush cleared: that round's times.
+- Waddles, "You did it!": that level's or day's leader bird, on the tries and runs picked
+  on the leader bird page, under where this solve landed.
+- The arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee), "Run over"
+  (`RunOver` in `src/games/arcade/Arcade.tsx`): the score and the all-time board.
+- Star Slice, a level done: levels finished.
+
+A round that's lost (a Maki jam, Waddles out of lives, Star Slice out of hearts) doesn't
+move you on a board, so it doesn't show one. Birdle has no drawer: a finished daily word
+already shows the day's leader bird on its page. A new game with a leaderboard does the same.
+
 **Leaderboard or leader bird.** Only bird games call theirs **leader birds** (on the page
 and in their `/leaderbird` addresses): Waddles (penguins) and Birdle. Every other game says
 **leaderboard**, at `/<game>/leaderboard`; the shared parts say leaderboard unless a game
@@ -148,11 +168,7 @@ There are no lives. Close every box to clear it.
   whatever speed it was played at). A day's rush takes clears while the day is open. The
   API is `worker/maki.ts`; rows are in `maki_progress` (migration 0022) and `maki_times`
   (0024, each person's best per round).
-- **The drawer at the end of a level** shows that round's board: its top 3, then you if
-  you're further down, and **See all** for the whole board (`DrawerLeaderboard` in
-  `src/components/Leaderboard.tsx`, with the game's list `dense`). Maki Loop's shows the
-  round's times; Waddles' "You did it!" shows the level's or day's leader bird, on the tries
-  and runs picked on the leader bird page. A new game with a board per level does the same.
+- A cleared round's drawer shows its time board (see "A round ends the same way" above).
 - The eight sushi (`Sushi.tsx`) each have their own shape and their own plate color, so
   none depends on color alone.
 - Next: hidden pieces,
@@ -586,7 +602,8 @@ seeded generator, so the same seed always tosses the same sky; each go rolls a n
 shape, in full screen play like the arcade games. The sky is night in both modes.
 It came from a builder's request as its own app and moved here before it shipped. Its
 **leaderboard** (`/starslice/leaderboard`, and the short one on its page) is how many levels
-each signed-in person has finished, a tie to whoever got there first.
+each signed-in person has finished, a tie to whoever got there first. A level done opens
+the drawer with its top 3 and you.
 
 **Beacon** (`/beacon`) is a tower game with gear, loadouts and upgrades between runs. A
 lighthouse stands on a rock in the middle of a dark sea and shoots by itself at the nearest
@@ -769,8 +786,8 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/saves.ts`, `shared/save-specs.ts` | Account saves: every save's id and phone key, the shapes the page and Worker send, the merge helpers, and every save's rules (`SAVE_SPECS`) |
 | `worker/saves.ts` | `GET /api/saves` and `PUT /api/saves/<id>`: each person's saves, merged, never backwards |
 | `src/components/CodeJoin.tsx` | Joining by code, for every join box: four letter cells over one field (`CodeCells`, which joins by itself on the fourth letter), asks which game has the code, says where it's taking you and goes there (`CodeJoin`; `JoinTicket` on the front page; `useCodeJoin` for a box drawn its own way, like Goat Royale's) |
-| `src/components/Leaderboard.tsx` | What every game's leaderboards are made of: the page header and tabs, the sign-in prompt, the short board beside a game (`LeaderboardSection`) and the list (`BoardList`: the top, then you below a dashed line). Each game says what a row shows and how to load its board |
-| `src/games/arcade/` | What the arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee) share: the page frame, hearts, boon pick, end of a run and keys (`Arcade.tsx`), their leaderboards (`Leaderboard.tsx`: all time, shown beside the game and at `/<game>/leaderboard`, and today at `/<game>/leaderboard/today`), and what they keep on the phone (`storage.ts`: each person's best, an account save, and which boons and enemies they've seen) |
+| `src/components/Leaderboard.tsx` | What every game's leaderboards are made of: the page header and tabs, the sign-in prompt, the short board beside a game (`LeaderboardSection`), the board in the drawer when a round ends (`DrawerLeaderboard`) and the list (`BoardList`: the top, then you below a dashed line; `dense` for the drawer). Each game says what a row shows and how to load its board |
+| `src/games/arcade/` | What the arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee) share: the page frame, hearts, boon pick, end of a run (the drawer, then the card over the game) and keys (`Arcade.tsx`), their leaderboards (`Leaderboard.tsx`: all time, shown beside the game and at `/<game>/leaderboard`, and today at `/<game>/leaderboard/today`), and what they keep on the phone (`storage.ts`: each person's best, an account save, and which boons and enemies they've seen) |
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
 | `worker/index.ts` | The Worker: `/api/<game>/*` to that game's API (`worker/games.ts`), the page for the rest, with security headers. It also exports the two Durable Object classes: Tack's (`TackGame`) and `GameVenue` |
 | `worker/games.ts` | Every game's API by id (`GAME_APIS`; it has to have every game), and `routeApi`, which sends each request to its game (or `/api/codes/` to `worker/venue/codes.ts`) or answers 404 |
@@ -1264,8 +1281,10 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 4. Give it an API in `worker/games.ts`, answering under `/api/<id>/`. An arcade game uses
    the shared one (and needs a migration: `arcade_scores` only takes the games it names).
 5. Add its paths in `Page` in `src/App.tsx`, under `/<slug>`.
-6. Give it a tutorial card: 3 or 4 steps in `TUTORIALS` (`src/tutorial/steps.ts`), each with a picture in `art.tsx` drawn in the game's own look.
-7. Check it at 375px and at about 1280px wide, light and dark, before calling it done.
+6. With a leaderboard, end a round with the drawer and its board (see "A round ends the
+   same way" at the top).
+7. Give it a tutorial card: 3 or 4 steps in `TUTORIALS` (`src/tutorial/steps.ts`), each with a picture in `art.tsx` drawn in the game's own look.
+8. Check it at 375px and at about 1280px wide, light and dark, before calling it done.
 
 ## Don't
 
