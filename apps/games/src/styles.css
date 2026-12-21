@@ -2432,6 +2432,95 @@ body {
   .bubbles, .drift-0, .drift-1, .eyes, .abyss-float, .reveal-in, .alarm, .abyss-shake { animation: none; }
 }
 
+/*
+ * Undertow's sabotage alarms (src/games/undertow/Emergency.tsx), on phones and the TV: a
+ * cracked hull is red (`siren`), cut lights amber (`siren-lights`), a fix green
+ * (`siren-fixed`). Nothing flashes more than twice a second (well under the three a
+ * second that can set off seizures), and people who reduce motion get the colors still.
+ */
+.siren { --siren: #ff2d3d; --siren-ink: #1a0004; }
+.siren-lights { --siren: #ffb020; --siren-ink: #1a1000; }
+.siren-fixed { --siren: var(--glow); --siren-ink: #02201b; }
+/* Red light pulsing in from the edges of the screen. */
+.siren-vignette {
+  box-shadow: inset 0 0 16vmin 3vmin color-mix(in oklab, var(--siren) 75%, transparent);
+  opacity: 0.7;
+  animation: siren-pulse 1s ease-in-out infinite;
+}
+.siren-urgent .siren-vignette { animation-duration: 0.5s; }
+@keyframes siren-pulse {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+/* Cut lights flicker, a few dips every few seconds. */
+.siren-lights .siren-vignette { animation: siren-flicker 3s steps(1) infinite; }
+@keyframes siren-flicker {
+  0%, 100% { opacity: 0.85; }
+  12% { opacity: 0.25; }
+  15% { opacity: 0.85; }
+  52% { opacity: 0.35; }
+  56% { opacity: 0.85; }
+  60% { opacity: 0.2; }
+  64% { opacity: 0.85; }
+}
+/* A rotating beacon sweeping the room. */
+.siren-sweep {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    color-mix(in oklab, var(--siren) 30%, transparent) 18deg,
+    transparent 48deg,
+    transparent 180deg,
+    color-mix(in oklab, var(--siren) 30%, transparent) 198deg,
+    transparent 228deg
+  );
+  mix-blend-mode: screen;
+  animation: siren-spin 2.4s linear infinite;
+}
+@keyframes siren-spin {
+  to { transform: rotate(1turn); }
+}
+/* Hazard tape that marches along. The tile is one stripe pair wide on the diagonal. */
+.hazard-tape {
+  --stripe: 0.9rem;
+  background: repeating-linear-gradient(-45deg, var(--siren) 0 var(--stripe), var(--siren-ink) var(--stripe) calc(var(--stripe) * 2));
+  background-size: calc(var(--stripe) * 2.8284) calc(var(--stripe) * 2.8284);
+  animation: hazard-march 1.2s linear infinite;
+}
+@keyframes hazard-march {
+  to { background-position: calc(var(--stripe) * 2.8284) 0; }
+}
+/* The banner slams in, shudders, holds, and goes. */
+.siren-splash { animation: siren-splash 2.8s ease-out both; }
+@keyframes siren-splash {
+  0% { opacity: 0; transform: scale(1.4); }
+  8% { opacity: 1; transform: scale(0.96); }
+  12% { transform: scale(1.02) translateX(-8px); }
+  16% { transform: scale(1) translateX(8px); }
+  20% { transform: translateX(-4px); }
+  24% { transform: none; }
+  82% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: scale(1.03); }
+}
+/* One wash of color as it starts. */
+.siren-flash { opacity: 0; animation: siren-flash 0.9s ease-out both; }
+@keyframes siren-flash {
+  15% { opacity: 0.5; }
+  100% { opacity: 0; }
+}
+.siren-blink { animation: siren-blink 1s steps(1) infinite; }
+@keyframes siren-blink {
+  50% { opacity: 0.2; }
+}
+.siren-shake { animation: abyss-shake 0.5s ease-in-out infinite; }
+/* Red washing over the station's map with each pulse. */
+.siren-wash { animation: siren-pulse 1s ease-in-out infinite; }
+.siren-glow { text-shadow: 0 0 0.35em color-mix(in oklab, var(--siren) 80%, transparent); }
+@media (prefers-reduced-motion: reduce) {
+  .siren-vignette, .siren-lights .siren-vignette, .hazard-tape, .siren-splash, .siren-blink, .siren-shake, .siren-wash { animation: none; }
+  .siren-sweep, .siren-flash { display: none; }
+}
+
 /* Full screen play (src/components/PlayFrame.tsx): the page under the game can't scroll,
    bounce or zoom while it fills the screen. */
 html.play-full,

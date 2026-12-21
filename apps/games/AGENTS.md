@@ -399,12 +399,32 @@ talking and voting time, bells each, and whether the one voted up is said to be 
   died!" and carries on as a ghost. Mimics also slip through linked pipes unseen, and
   sabotage: cut the lights (fixed at the fuse box in the Pumps) or crack the hull (shut
   both valves in 45 seconds or the Mimics win).
+- **A sabotage looks like an emergency** (`Emergency.tsx`, the `.siren` styles in
+  `src/styles.css`), on phones and the TV alike. A cracked hull is a red alarm: the
+  screen's edges pulse, a beacon sweeps round, hazard tape runs along the top and bottom,
+  and "Hull breach" slams across the middle for a moment when it starts; the last 10
+  seconds pulse faster and the clock shakes. Cut lights are the same in amber ("Power
+  failure", flickering). Fixing it flashes "Hull sealed" or "Power restored" in green.
+  The alarm at the top lists what to fix and where, each with a blinking light until
+  it's done (full width on a phone). Nothing flashes more than twice a second, and
+  people who reduce motion get the colors and tape without the movement.
 - **Meetings.** Reporting a helmet in reach, or ringing the bell in the moon pool (a few
   times each), calls everyone back: talk (chat), then vote; the most votes sends someone
   up to the surface, unless skipping got as many or there's a tie at the top. Ghosts
   chat only with ghosts and don't vote.
 - The divers win when every Mimic is gone or every job is done; the Mimics when they're
   as many as the divers, or the hull gives way. The end tells the whole story.
+- **TV mode** (`/undertow/<CODE>/tv`, the TV button in the lobby, or on a watcher's
+  screen; `TvGame.tsx`) is the game for a big landscape screen the room can see. Its
+  WebSocket asks with `?tv=1`, and the Worker then connects it as nobody whoever is signed
+  in, marked as a TV (`TV_HEADER` in `worker/undertow/venue.ts`). A TV gets `tvView`
+  (`shared/undertow/game.ts`): a watcher's view with no helmets, and never anyone's
+  position, since on a screen everyone sees that would give the Mimics away. So it
+  shows the station with nobody on it, only its alarms (where a sabotage is fixed), the
+  crew as far as anyone knows (an ambushed diver looks aboard until found), the jobs bar,
+  the meetings (who has voted, the living's chat, the result and the votes) and, at the
+  end, who was who and the whole story. It fills the screen without scrolling, grows with
+  it (`data-tv`), keeps it awake and can go full screen, like Mafia's.
 - **Practice** (`/undertow/practice/diver`, `/mimic` or `/any`) is the real rules on
   this phone against seven computer divers (`shared/undertow/practice.ts`): they walk to
   their jobs, ambush when nobody's looking, report helmets they see, say a few lines and
@@ -912,10 +932,10 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/rangriot/` | Rang Riot's pages (`RiotPages.tsx`; they load lazily: the front page, the setup and a match here, the TV, a phone as a controller), the match loop (`useRiot.ts`), the canvas and camera (`draw.ts`), the controls (`controls.tsx`: touch, two keyboard players, controllers), sounds (`sound.ts`) and icon and critter faces (`art.tsx`) |
 | `src/games/royale/` | Goat Royale's pages (`RoyalePages.tsx`; they load lazily: the front page, the TV, a phone as a controller, a brawl here), the brawl loop (`useBrawl.ts`), the canvas (`draw.ts`), the controls (`controls.tsx`) and icon (`art.tsx`) |
 | `src/tutorial/` | The tutorial card every game shows the first time it's opened on a phone (not on TV screens): a few steps, each with a picture. `steps.ts` has each game's steps and which games this phone has seen (`games:tutorials-seen:v1`), `art.tsx` draws the pictures, `Tutorial.tsx` is the card. **How to play** in the header opens it again. A new game needs its steps and pictures, or typecheck and `tests/tutorial.test.ts` fail |
-| `src/tv.ts` | What a page on a TV needs (Mafia's and Goat Royale's): growing with the screen, keeping it awake, full screen |
+| `src/tv.ts` | What a page on a TV needs (Mafia's, Undertow's and Goat Royale's): growing with the screen, keeping it awake, full screen |
 | `src/components/PlayFrame.tsx` | Full screen play for the real-time games (the arcade games, Spellweave, Goat Sumo and a Goat Royale brawl here): a button that pins the game over the whole page (and asks the browser for full screen where it can, not on iPhone), locks scrolling and keeps the screen awake; `Fit` sizes a board to the room it has; `useQuietFocus` focuses a button without scrolling the page |
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
-| `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`), the lobby, the game screens (`Screen.tsx`: the reveal, play, meetings and the end), the station on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons, stick and map over it (`PlayField.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), an online game (`Game.tsx`), practice (`Practice.tsx`) and the art (`art.tsx`) |
+| `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`), the lobby, the game screens (`Screen.tsx`: the reveal, play, meetings and the end), the station on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons, stick and map over it (`PlayField.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), an online game (`Game.tsx`), TV mode (`TvGame.tsx`), how a sabotage looks on both (`Emergency.tsx`: the alarm frame, the splash when one starts or is fixed, what to fix), practice (`Practice.tsx`) and the art (`art.tsx`) |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack, Mafia and Undertow: reconnects by itself, pings to stay open. Messages other than `state`, `error` and `gone` (Undertow's `pos`) go to its third argument |
 | `src/games/chess/` | Chess's pages (`ChessPages.tsx`: the table game's board, settings and how-to, and your games from before) and the board (`Board.tsx`). The old online games' page (`GamePage.tsx`), its API calls (`api.ts`: a 401 sends you to sign in) and hooks (polling, the clock) stay until those games are done |
 | `src/games/maki/` | Maki Loop's pages (`MakiPages.tsx`; they load lazily): the front page (`MakiHome.tsx`), a round (`MakiPlay.tsx`: fills the screen; the belt's clock, pause, clear and jam), the board (`Board.tsx`: the belt, boxes and lids, the frame loop that glides the seats and hops pieces between places, tap areas over the boxes), where every cell, box and compartment goes for each shape and the one scale they're drawn at (`track.ts`), the sushi and icon (`Sushi.tsx`), the bar picture on the front page and when a level is cleared (`Scene.tsx`: a noren over the counter, sushi riding the loop), each level's recipe (`levels.ts`) and what it keeps on the phone (`storage.ts`). It shares Waddles' haptics and its vibrate switch |
@@ -956,7 +976,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/birdle.ts` | Birdle's rules: clues for a guess (doubled letters included), the day's word, sharing (no React, no word lists) |
 | `shared/birdle-words.ts` | Birdle's words: `ANSWERS` in daily order, and every word it accepts as a guess |
 | `shared/tack/` | Tack's rules for both games (`rules.ts`), the computer player (`ai.ts`), and what the page and the Worker send each other online (`online.ts`). No React |
-| `worker/undertow/` | Undertow online: `api.ts` (start a game, check a code, a game's WebSocket, your record), `venue.ts` (how it plugs into the venue), `host.ts` (sockets, the game's clock while it's on, saving, writing the code's row and records) |
+| `worker/undertow/` | Undertow online: `api.ts` (start a game, check a code, a game's WebSocket (`?tv=1` connects as a TV), your record), `venue.ts` (how it plugs into the venue, and which sockets are TVs), `host.ts` (sockets, the game's clock while it's on, saving, writing the code's row and records) |
 | `shared/undertow/` | Undertow's station (`map.ts`: rooms, walls, stations, pipes, paths, lamps), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`game.ts`, run by the Durable Object and by practice) and the computer divers (`practice.ts`). No React |
 | `shared/mafia/` | Mafia's roles, setups and settings (`roles.ts`), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`game.ts`, run by the Durable Object and by practice games), and the computer players (`practice.ts`). No React |
 | `shared/venue.ts` | What venues share with pages: a `Person`, the join codes (also Undertow's and Goat Royale's) and `CodeLookup` (which game has a code) |
@@ -1369,7 +1389,8 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   the game as its player may see it (`view` in `shared/undertow/game.ts`): a diver sees
   no one's role but their own, and doesn't learn someone was ambushed until the helmet
   is found; a Mimic sees the other Mimics; ghosts know who's gone but not who the Mimics
-  are; the end shows everything. Roles are
+  are; the end shows everything. A TV
+  gets `tvView`: what someone watching sees, but no helmets and no positions. Roles are
   dealt with `crypto.getRandomValues`. The phone keeps the last game you were in under
   `games:undertow:v1:last`.
 - Table games' tables live in their venues (`GameVenue`, named by the code;

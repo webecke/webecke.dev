@@ -755,6 +755,16 @@ export function positions(d: GameData, viewerId: string | null, now: number): Po
   return out;
 }
 
+/**
+ * The game for a TV the whole room can see (/undertow/<CODE>/tv): what someone watching
+ * gets, less what only the dark hides. A watcher's page could show helmets nobody has
+ * found yet, and (from `positions`) where everyone is; the room mustn't learn either, so
+ * a TV gets no helmets here and no positions at all (worker/undertow/host.ts).
+ */
+export function tvView(d: GameData, now: number, online: Set<string> = new Set(), watching = 0): GameView {
+  return { ...view(d, null, now, online, watching), bodies: [] };
+}
+
 /** The game as `viewerId` may see it. */
 export function view(d: GameData, viewerId: string | null, now: number, online: Set<string> = new Set(), watching = 0): GameView {
   const viewer = find(d, viewerId);

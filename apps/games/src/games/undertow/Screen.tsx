@@ -109,7 +109,8 @@ function Reveal({ game }: { game: GameView }) {
   );
 }
 
-const WHY = {
+/** Why a game was won, for the ending here and on a TV (TvGame.tsx). */
+export const WHY = {
   caught: 'Every Mimic was found.',
   tasks: 'The divers finished every job.',
   outnumber: 'The Mimics outnumbered the divers.',
@@ -184,7 +185,7 @@ function Ending({ game, send, onAgain, onLeave }: { game: GameView; send: (m: Cl
   );
 }
 
-function storyText(s: StoryLine, name: (k?: string) => string): ReactNode {
+export function storyText(s: StoryLine, name: (k?: string) => string): ReactNode {
   switch (s.k) {
     case 'taken':
       return (

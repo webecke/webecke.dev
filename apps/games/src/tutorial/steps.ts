@@ -864,7 +864,7 @@ export function gameAt(path: string): GameId | null {
  * reads up close.
  */
 export function showsTutorial(path: string): boolean {
-  return gameAt(path) !== null && !/^\/(mafia|royale|rangriot)\/[A-Za-z]{4}\/tv$/.test(path);
+  return gameAt(path) !== null && !/^\/(mafia|undertow|royale|rangriot)\/[A-Za-z]{4}\/tv$/.test(path);
 }
 
 /** The window event that opens the card again (the header's "How to play"). */

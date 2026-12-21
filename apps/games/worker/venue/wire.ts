@@ -60,7 +60,7 @@ export interface Kind<S = unknown> {
   alarm(): Promise<void> | void;
 }
 
-/** A page known by who's signed in (null for someone who isn't): tables, Mafia and Undertow. */
+/** A page known by who's signed in (null for someone who isn't): tables and Mafia (Undertow's also knows whether it's a TV). */
 export interface PersonSocket {
   user: Person | null;
   send(message: string): void;
