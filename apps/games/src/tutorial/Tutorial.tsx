@@ -1,9 +1,9 @@
 /**
  * The tutorial card: the first time someone opens a game (any of its pages, except a TV
- * screen), a card shows how to play it in a few steps, each with a picture. Closing it
- * (Escape, a tap outside, the close button or "Let's play") remembers that this phone has
- * seen it. "How to play" in the header opens it again (the `OPEN_TUTORIAL` event). It loads
- * apart from the rest of the page, pictures and all.
+ * screen), a card shows how to play it in a few steps, each with a picture. It counts as
+ * seen as soon as it shows, however they leave it, and that follows their account
+ * (seen.ts). "How to play" in the header opens it again (the `OPEN_TUTORIAL` event). It
+ * loads apart from the rest of the page, pictures and all.
  */
 import { Button, Dialog } from '@webecke/ui';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -11,25 +11,35 @@ import { useEffect, useState } from 'react';
 import { GAMES } from '../games';
 import type { GameId } from '../../shared/games';
 import { ART } from './art';
-import { OPEN_TUTORIAL, TUTORIALS, gameAt, loadSeen, markSeen, showsTutorial } from './steps';
+import { OPEN_TUTORIAL, TUTORIALS, gameAt, showsTutorial } from './steps';
+import { markSeen, shouldShow } from './seen';
 
 export function Tutorial({ path }: { path: string }) {
   const id = showsTutorial(path) ? gameAt(path) : null;
   const [open, setOpen] = useState<GameId | null>(null);
   const [step, setStep] = useState(0);
 
-  // The first time this phone opens the game.
+  // The first time this person opens the game.
   useEffect(() => {
-    if (id && !loadSeen().has(id)) {
+    setOpen((shown) => (shown && shown !== id ? null : shown));
+    if (!id) return;
+    let live = true;
+    void shouldShow(id).then((show) => {
+      if (!live || !show) return;
+      markSeen(id);
       setStep(0);
       setOpen(id);
-    } else setOpen((shown) => (shown && shown !== id ? null : shown));
+    });
+    return () => {
+      live = false;
+    };
   }, [id]);
 
   // Asked for again (the header's "How to play").
   useEffect(() => {
     const show = () => {
       if (!id) return;
+      markSeen(id);
       setStep(0);
       setOpen(id);
     };
@@ -41,10 +51,7 @@ export function Tutorial({ path }: { path: string }) {
   const steps = open ? TUTORIALS[open] : [];
   const last = step >= steps.length - 1;
 
-  function close() {
-    if (open) markSeen(open);
-    setOpen(null);
-  }
+  const close = () => setOpen(null);
 
   const back = () => setStep((s) => Math.max(0, s - 1));
   const next = () => (last ? close() : setStep((s) => Math.min(steps.length - 1, s + 1)));
