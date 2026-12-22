@@ -30,6 +30,7 @@ import { TackIcon } from './tack/TackIcon';
 import { TilesIcon } from './tiles/TilesIcon';
 import { WeaveIcon } from './weave/Art';
 import { UndertowIcon } from './undertow/art';
+import { TunedIcon } from './tuned/art';
 import { WaddleIcon } from './waddle/WaddleIcon';
 import { QuestionsIcon } from './questions/art';
 import { TwentyIcon } from './twenty/art';
@@ -227,6 +228,15 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: UndertowIcon,
     players: { min: 4, max: 12 },
     theme: { name: 'abyss', color: '#06263d' },
+  },
+  tuned: {
+    slug: 'tuned',
+    name: 'Tuned In',
+    hook: 'Tune in to each other',
+    tagline: 'A space radio party game: one clue, a hidden signal, and everyone tunes their own dial. 2 to 16 players, each on their phone.',
+    Icon: TunedIcon,
+    players: { min: 2, max: 16 },
+    theme: { name: 'tuned', color: '#16123f' },
   },
   tack: {
     slug: 'tack',

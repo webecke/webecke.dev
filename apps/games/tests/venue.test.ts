@@ -111,6 +111,8 @@ function usedCodes() {
   game('mafia_games', 'MFPZ', ago(DAY));
   game('mafia_games', 'MDLD', ago(3 * DAY)); // Mafia and Undertow keep theirs for 2 days
   game('undertow_games', 'NDRT', ago(DAY));
+  game('tuned_games', 'TNDN', ago(DAY)); // so does Tuned In
+  game('tuned_games', 'TDDL', ago(3 * DAY));
   raw.exec(`insert into royale_games (code, host_id, created_at) values ('RXLS', 'u-host', '${ago(DAY / 2)}'), ('RLDD', 'u-host', '${ago(2 * DAY)}')`);
   raw.exec(`insert into rangriot_games (code, host_id, created_at) values ('GRTZ', 'u-host', '${ago(DAY / 2)}'), ('GDLD', 'u-host', '${ago(2 * DAY)}')`);
   raw.exec(`insert into bannerfall_games (code, host_id, created_at) values ('BXNF', 'u-host', '${ago(DAY / 2)}'), ('BLDD', 'u-host', '${ago(2 * DAY)}')`);
@@ -133,12 +135,13 @@ describe('one set of codes for every game', () => {
     expect(await whereIs(db, 'GRTZ', NOW)).toBe('rangriot');
     expect(await whereIs(db, 'BXNF', NOW)).toBe('bannerfall');
     expect(await whereIs(db, 'SLNX', NOW)).toBe('solnox');
+    expect(await whereIs(db, 'TNDN', NOW)).toBe('tuned');
     expect(await codeTaken(db, 'BBBB', NOW)).toBe(false);
   });
 
   it('frees a code once its own game lets it go', async () => {
     const { db } = usedCodes();
-    for (const code of ['TDLD', 'MDLD', 'RLDD', 'GDLD', 'BLDD', 'SDLD']) expect(await codeTaken(db, code, NOW)).toBe(false);
+    for (const code of ['TDLD', 'MDLD', 'RLDD', 'GDLD', 'BLDD', 'SDLD', 'TDDL']) expect(await codeTaken(db, code, NOW)).toBe(false);
     for (const code of ['TBLS', 'MFPZ', 'NDRT', 'RXLS']) expect(isCode(code)).toBe(true);
   });
 
@@ -224,7 +227,7 @@ describe('one venue per code, any kind of game', () => {
         clearAlarm: () => void log.push('alarm cleared'),
         closeAll: () => void log.push('pages told it’s gone'),
       },
-      { table: fake('table', 30), mafia: fake('mafia', 2), undertow: fake('undertow', 2), royale: fake('royale', 1), rangriot: fake('rangriot', 1), bannerfall: fake('bannerfall', 1), solnox: fake('solnox', 1) },
+      { table: fake('table', 30), mafia: fake('mafia', 2), undertow: fake('undertow', 2), royale: fake('royale', 1), rangriot: fake('rangriot', 1), bannerfall: fake('bannerfall', 1), solnox: fake('solnox', 1), tuned: fake('tuned', 2) },
     );
     return { core, store, log, at: (t: number) => void (now = t) };
   }
@@ -273,7 +276,7 @@ describe('one venue per code, any kind of game', () => {
     await v.core.create('undertow', 1);
     const again = new VenueCore(
       { get: (k) => v.store.get(k) as never, put: () => {}, delete: () => {}, tools: {} as VenueTools, now: () => 0, clearAlarm: () => {}, closeAll: () => {} },
-      { table: () => ({}) as Kind, mafia: () => ({}) as Kind, undertow: () => ({ tag: 'undertow' }) as unknown as Kind, royale: () => ({}) as Kind, rangriot: () => ({}) as Kind, bannerfall: () => ({}) as Kind, solnox: () => ({}) as Kind },
+      { table: () => ({}) as Kind, mafia: () => ({}) as Kind, undertow: () => ({ tag: 'undertow' }) as unknown as Kind, royale: () => ({}) as Kind, rangriot: () => ({}) as Kind, bannerfall: () => ({}) as Kind, solnox: () => ({}) as Kind, tuned: () => ({}) as Kind },
     );
     expect(again.kind()).toBe('undertow');
     expect(again.plug()).toEqual({ tag: 'undertow' });

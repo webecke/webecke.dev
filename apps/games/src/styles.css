@@ -3041,3 +3041,96 @@ html.play-full body {
   background: color-mix(in srgb, var(--muted) 80%, transparent);
   box-shadow: inset 0 0 0 1px var(--border);
 }
+
+/*
+ * Tuned In's broadcast: a radio station out in deep space. Deep violet night with the warm
+ * amber glow of an old tuning dial, and stars. Dark in both modes (the game is its own
+ * world, like Undertow's abyss). The dial's band colors live in Dial.tsx.
+ */
+:root[data-theme='tuned'] {
+  color-scheme: dark;
+  --brand: #2a2270;
+  --brand-accent: #ffbf47;
+  --brand-accent-foreground: #231503;
+  --background: #08071c;
+  --foreground: #ece9ff;
+  --card: #13113a;
+  --card-foreground: #ece9ff;
+  --primary: var(--brand-accent);
+  --primary-foreground: #231503;
+  --secondary: #1e1b4f;
+  --secondary-foreground: #ece9ff;
+  --muted: #1b1846;
+  --muted-foreground: #aaa5d6;
+  --accent: #241f5c;
+  --accent-foreground: #ece9ff;
+  --highlight: #3a2a12;
+  --highlight-foreground: #ffe3a3;
+  --destructive: #ff6b81;
+  --border: #2a2663;
+  --input: #3a3480;
+  --ring: var(--brand-accent);
+  --header: #16123f;
+  --header-foreground: #ffffff;
+}
+:root[data-theme='tuned'] body {
+  background-image:
+    radial-gradient(1.5px 1.5px at 8% 14%, #fff, transparent),
+    radial-gradient(1px 1px at 26% 34%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 48% 9%, #d9d2ff, transparent),
+    radial-gradient(1px 1px at 68% 24%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 88% 12%, #ffe3a3, transparent),
+    radial-gradient(1px 1px at 94% 40%, #fff, transparent),
+    radial-gradient(55% 35% at 85% 0%, rgb(109 74 216 / 0.35), transparent 70%),
+    radial-gradient(45% 30% at 5% 10%, rgb(255 191 71 / 0.08), transparent 70%);
+  background-size: 100% 560px, 100% 560px, 100% 560px, 100% 560px, 100% 560px, 100% 560px, 100% 100%, 100% 100%;
+}
+
+/* The banner, the code card and the TV: a nebula behind a ringed planet's glow. */
+.tuned-sky {
+  background:
+    radial-gradient(1.5px 1.5px at 12% 20%, #fff, transparent),
+    radial-gradient(1px 1px at 30% 70%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 62% 18%, #ffe3a3, transparent),
+    radial-gradient(1px 1px at 80% 64%, #fff, transparent),
+    radial-gradient(60% 70% at 90% 0%, rgb(109 74 216 / 0.55), transparent 65%),
+    radial-gradient(50% 60% at 0% 100%, rgb(53 205 185 / 0.18), transparent 70%),
+    linear-gradient(160deg, #1c1652 0%, #0b0a24 70%);
+}
+
+/* The panel the dial sits in glows faintly, like a lit radio. */
+.tuned-panel {
+  background: radial-gradient(80% 60% at 50% 100%, rgb(255 191 71 / 0.08), transparent 70%), var(--card);
+}
+.tuned-dial:focus-visible {
+  border-radius: 1rem;
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+/* While someone's on the mic, the dots pulse like a signal. */
+.tuned-dots {
+  animation: tuned-dots 1.4s ease-in-out infinite;
+}
+@keyframes tuned-dots {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* At the reveal, the bands open out from the signal. */
+.tuned-reveal .tuned-bands {
+  transform-origin: 50% 91%;
+  animation: tuned-open 0.7s ease-out both;
+}
+@keyframes tuned-open {
+  from {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tuned-dots,
+  .tuned-reveal .tuned-bands {
+    animation: none;
+  }
+}

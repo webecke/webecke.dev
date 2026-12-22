@@ -20,6 +20,7 @@ import { handleStarslice } from './starslice';
 import { handleTable } from './table/api';
 import { handleTack } from './tack/api';
 import { handleUndertow } from './undertow/api';
+import { handleTuned } from './tuned/api';
 import { handlePlays } from './plays';
 import { handleSaves } from './saves';
 import { handleSeats } from './seats';
@@ -60,6 +61,7 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   bannerfall: (request, env, user) => handleBannerfall(request, env, user),
   solnox: (request, env, user) => handleSolnox(request, env, user),
   undertow: (request, env, user) => handleUndertow(request, env, user),
+  tuned: (request, env, user) => handleTuned(request, env, user),
   // 36 Questions is played on one phone: it keeps nothing on the server.
   questions: async () => fail('Not found', 404),
   // So is 20 Questions, and the phone's own guessing runs on the phone too.

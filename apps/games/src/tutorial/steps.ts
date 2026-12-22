@@ -92,6 +92,10 @@ export const ART_NAMES = [
   'undertow-2',
   'undertow-3',
   'undertow-4',
+  'tuned-1',
+  'tuned-2',
+  'tuned-3',
+  'tuned-4',
   'questions-1',
   'questions-2',
   'questions-3',
@@ -583,6 +587,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       art: 'undertow-4',
     },
   ],
+  tuned: [
+    {
+      title: 'On the mic',
+      text: 'Each round, one of you sees a channel between two ends, and where the hidden signal is on it.',
+      art: 'tuned-1',
+    },
+    {
+      title: 'Give a clue',
+      text: 'They give a word or a short phrase that sits right at the signal. No numbers.',
+      art: 'tuned-2',
+    },
+    {
+      title: 'Tune your needle',
+      text: 'Everyone else drags their own needle to where they think the signal is, and locks it in.',
+      art: 'tuned-3',
+    },
+    {
+      title: 'Score by the bands',
+      text: 'Right on it scores 5, then 3, 2 and 1 further out. The one on the mic gets the middle score.',
+      art: 'tuned-4',
+    },
+  ],
   questions: [
     {
       title: 'Two of you, one phone',
@@ -890,7 +916,7 @@ export function gameAt(path: string): GameId | null {
  * reads up close.
  */
 export function showsTutorial(path: string): boolean {
-  return gameAt(path) !== null && !/^\/(mafia|undertow|royale|rangriot)\/[A-Za-z]{4}\/tv$/.test(path);
+  return gameAt(path) !== null && !/^\/(mafia|undertow|royale|rangriot|tuned)\/[A-Za-z]{4}\/tv$/.test(path);
 }
 
 /** The window event that opens the card again (the header's "How to play"). */

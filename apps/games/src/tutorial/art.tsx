@@ -1425,6 +1425,47 @@ function LsBar({ x, y, w, fill, of = 1, c }: { x: number; y: number; w: number; 
   );
 }
 
+/** A little Tuned In dial at (cx, cy): its bands round `signal`, and needles as [notch, color]. */
+function TnDial({ cx, cy, r, signal, needles = [], bands = false, points = false }: { cx: number; cy: number; r: number; signal?: number; needles?: [number, string][]; bands?: boolean; points?: boolean }) {
+  const pt = (v: number, rr: number) => [cx + rr * Math.cos(Math.PI - (v / 100) * Math.PI), cy - rr * Math.sin(Math.PI - (v / 100) * Math.PI)] as const;
+  const wedge = (a: number, b: number, rr: number) => {
+    const p = pt(a, rr);
+    const q = pt(b, rr);
+    return `M${cx} ${cy}L${p[0]} ${p[1]}A${rr} ${rr} 0 0 1 ${q[0]} ${q[1]}Z`;
+  };
+  const BANDS: [number, string, number][] = [
+    [16, '#5b7fe0', 1],
+    [11, '#35cdb9', 2],
+    [6, '#ff9f43', 3],
+    [1, '#ffd166', 5],
+  ];
+  return (
+    <g>
+      <path d={wedge(0, 100, r + 4)} fill="#2d2a6b" />
+      <path d={wedge(0, 100, r)} fill="#141236" />
+      {bands && signal !== undefined && BANDS.map(([w, c]) => <path key={w} d={wedge(Math.max(0, signal - w - 0.5), Math.min(100, signal + w + 0.5), r)} fill={c} />)}
+      {points &&
+        signal !== undefined &&
+        BANDS.map(([w, , p]) => {
+          const at = p === 5 ? signal : signal + w - 2.5;
+          const [x, y] = pt(at, r - 10);
+          return (
+            <Label key={p} x={x} y={y + 3} c="#0b0a22" size={8}>
+              {p}
+            </Label>
+          );
+        })}
+      {needles.map(([v, c], i) => {
+        const [x, y] = pt(v, r - 3);
+        return <line key={i} x1={cx} y1={cy} x2={x} y2={y} stroke={c} strokeWidth="3" strokeLinecap="round" />;
+      })}
+      <circle cx={cx} cy={cy} r="5" fill="#ffbf47" />
+    </g>
+  );
+}
+
+const TN_SKY = '#16123f';
+
 export const ART: Record<ArtName, () => ReactNode> = {
   'waddle-1': () => {
     const p = at(1, ANSWER[1]!);
@@ -2610,6 +2651,51 @@ export const ART: Record<ArtName, () => ReactNode> = {
         </g>
       ))}
       <circle cx="160" cy="104" r="16" fill="none" stroke="#f472b6" strokeWidth="2.5" />
+    </Scene>
+  ),
+  'tuned-1': () => (
+    <Scene bg={TN_SKY}>
+      <circle cx="30" cy="22" r="1.5" fill="#ffffff" />
+      <circle cx="210" cy="30" r="1.5" fill="#ffffff" />
+      <circle cx="196" cy="18" r="9" fill="#6d4ad8" />
+      <TnDial cx={120} cy={120} r={74} signal={70} bands />
+      <Label x={46} y={140} c="#c7c3ff" size={11}>
+        Cozy
+      </Label>
+      <Label x={194} y={140} c="#c7c3ff" size={11}>
+        Fancy
+      </Label>
+    </Scene>
+  ),
+  'tuned-2': () => (
+    <Scene bg={TN_SKY}>
+      <Person x={60} y={96} c="#ffbf47" s={1.8} />
+      <rect x="90" y="36" width="126" height="44" rx="14" fill="#ffffff" />
+      <path d="M100 76l-14 16 26-12z" fill="#ffffff" />
+      <Label x={153} y={63} c="#16123f" size={14}>
+        “velvet slippers”
+      </Label>
+    </Scene>
+  ),
+  'tuned-3': () => (
+    <Scene bg={TN_SKY}>
+      {(
+        [
+          [48, 30, '#7dd3fc'],
+          [120, 62, '#f0abfc'],
+          [192, 78, '#86efac'],
+        ] as const
+      ).map(([x, v, c]) => (
+        <g key={x}>
+          <Person x={x} y={44} c={c} s={1.3} />
+          <TnDial cx={x} cy={124} r={30} needles={[[v, c]]} />
+        </g>
+      ))}
+    </Scene>
+  ),
+  'tuned-4': () => (
+    <Scene bg={TN_SKY}>
+      <TnDial cx={120} cy={128} r={96} signal={55} bands points needles={[[57, '#ffe3a3']]} />
     </Scene>
   ),
   'questions-1': () => (

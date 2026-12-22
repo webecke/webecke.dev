@@ -13,7 +13,7 @@ The games come in six **game types** (`shared/games.ts`), by whether you think o
 alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook), **arcade** (Dungeon Dash, Parry,
 Spell Slinger, Tiles, Pulse, Star Slice, Beacon, Gatecrash, Night Shift), **turn based** (Tack, and the table games below: Chess,
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, Emberwild and Chalice), **brawl**
-(Goat Sumo, Goat Royale, Rang Riot, Bannerfall, Sol & Nox), **party** (Mafia, Undertow) and **talk** (36 Questions, 20 Questions).
+(Goat Sumo, Goat Royale, Rang Riot, Bannerfall, Sol & Nox), **party** (Mafia, Undertow, Tuned In) and **talk** (36 Questions, 20 Questions).
 
 **The front page** (`src/Hub.tsx`) is, from the top: the join box, **Your games** (your
 online games with other people, your move first), **Favorites** (just the icons, scrolling
@@ -75,7 +75,7 @@ passes its own words. The arcade games' and Star Slice's were `/<game>/leaderbir
 and those links forward (`src/App.tsx`). A new game's is a leaderboard unless it's about
 birds.
 
-**One join code means one game, across the whole site.** Tables, Mafia, Undertow, Goat
+**One join code means one game, across the whole site.** Tables, Mafia, Undertow, Tuned In, Goat
 Royale's and Rang Riot's party modes, Bannerfall's battles and Sol & Nox's rooms all draw from the same 4-letter codes, and a new one is never a code any of
 them is using (`worker/venue/codes.ts` looks in all their lists). So any join box takes
 any code: the front page's (the slim gold "Got a code?" bar) and each game's ask
@@ -433,6 +433,35 @@ talking and voting time, bells each, and whether the one voted up is said to be 
   this phone against seven computer divers (`shared/undertow/practice.ts`): they walk to
   their jobs, ambush when nobody's looking, report helmets they see, say a few lines and
   vote for whoever they saw. Nothing is saved or recorded.
+
+**Tuned In** (`/tuned`; its id is `tuned`) is a space radio party game for 2 to 16
+people in one room or on a call, each on their own phone, in the spirit of dial-guessing
+party games. Hosting, codes (`/tuned/<CODE>`), joining and watching work as in Mafia;
+people can also join after the game starts and get their turns on the mic too.
+
+- **A round.** One player is **on the mic**: they see a channel (a card with two ends,
+  like Cozy and Fancy; `shared/tuned/cards.ts`) and where the hidden **signal** is on its
+  dial (notch 0 to 100). They give a clue of up to 40 characters, no digits, and may
+  **switch channel** twice (a new card, the same signal) or pass. Everyone else drags
+  their own needle and locks it in (and may unlock it until the last one locks). The
+  round reveals when every needle is in, or when the host or the one on the mic says so.
+- **Scoring** (`BANDS` in `shared/tuned/online.ts`): right on the signal or one notch off
+  scores 5 ("Locked on"), 2 to 6 off 3, 7 to 11 off 2, 12 to 16 off 1, further 0. The one
+  on the mic scores the **median** of the locked needles' points, rounded up, so one
+  needle way off can't sink a good clue (0 if nobody locked in). With two players that's
+  just the other's points, and the end shows their total together out of 5 a round,
+  with a rating (`rating`).
+- **Turns.** The host picks 1, 2 or 3 clues each and a timer (none, relaxed or quick).
+  The mic goes round the table to whoever has given fewest (`nextGiver`), so everyone
+  gets their clues, and stops after 60 rounds. After a reveal, the host or the next one
+  on the mic starts the next round.
+- **Secrets.** Only the one on the mic sees the signal until the reveal, and nobody sees
+  anyone else's needle until then (`view` in `shared/tuned/game.ts`; the tests check it).
+  Needles move only on each phone; a needle reaches the game when it's locked.
+- **TV mode** (`/tuned/<CODE>/tv`) connects as a watcher, like Mafia's: the clue, the
+  dial, who's locked in, then the reveal with every needle, and the scores.
+- The dial (`src/games/tuned/Dial.tsx`) is an SVG half circle: drag it, nudge it a notch
+  with ‹ ›, or use the arrow keys (it's a `role="slider"`). It shows no numbers.
 
 **Table games** (most of the turn-based type) are games for 2 to 4 seats played at a shared
 **table** (`shared/table/`): online by a 4-letter join code (`/<game>/<CODE>`, the same
@@ -984,11 +1013,12 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/rangriot/` | Rang Riot's pages (`RiotPages.tsx`; they load lazily: the front page, the setup and a match here, the TV, a phone as a controller), the match loop (`useRiot.ts`), the canvas and camera (`draw.ts`), the controls (`controls.tsx`: touch, two keyboard players, controllers), sounds (`sound.ts`) and icon and critter faces (`art.tsx`) |
 | `src/games/royale/` | Goat Royale's pages (`RoyalePages.tsx`; they load lazily: the front page, the TV, a phone as a controller, a brawl here), the brawl loop (`useBrawl.ts`), the canvas (`draw.ts`), the controls (`controls.tsx`) and icon (`art.tsx`) |
 | `src/tutorial/` | The tutorial card every game shows the first time each person opens it (not on TV screens): a few steps, each with a picture. `steps.ts` has each game's steps, `seen.ts` who has seen which (an account save; a game they have progress in counts as seen, so add a new game's save to `PROGRESS` there), `art.tsx` draws the pictures, `Tutorial.tsx` is the card. **How to play** in the header opens it again. A new game needs its steps and pictures, or typecheck and `tests/tutorial.test.ts` fail |
-| `src/tv.ts` | What a page on a TV needs (Mafia's, Undertow's and Goat Royale's): growing with the screen, keeping it awake, full screen |
+| `src/tv.ts` | What a page on a TV needs (Mafia's, Undertow's, Tuned In's and Goat Royale's): growing with the screen, keeping it awake, full screen |
 | `src/components/PlayFrame.tsx` | Full screen play for the real-time games (the arcade games, Spellweave, Goat Sumo and a Goat Royale brawl here): a button that pins the game over the whole page (and asks the browser for full screen where it can, not on iPhone), locks scrolling and keeps the screen awake; `Fit` sizes a board to the room it has; `useQuietFocus` focuses a button without scrolling the page |
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`), the lobby, the game screens (`Screen.tsx`: the reveal, play, meetings and the end), the station on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons, stick and map over it (`PlayField.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), an online game (`Game.tsx`), TV mode (`TvGame.tsx`), how a sabotage looks on both (`Emergency.tsx`: the alarm frame, the splash when one starts or is fixed, what to fix), practice (`Practice.tsx`) and the art (`art.tsx`) |
-| `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack, Mafia and Undertow: reconnects by itself, pings to stay open. Messages other than `state`, `error` and `gone` (Undertow's `pos`) go to its third argument |
+| `src/games/tuned/` | Tuned In's pages (`TunedPages.tsx`; they load lazily): the front page, a game (the lobby and setup, the clue, tuning, the reveal, the end, the room and the host's tools) and TV mode. Also the dial (`Dial.tsx`: the bands, your needle, everyone's at the reveal), the icon (`art.tsx`) and the last game you were in (`storage.ts`) |
+| `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack, Mafia, Undertow and Tuned In: reconnects by itself, pings to stay open. Messages other than `state`, `error` and `gone` (Undertow's `pos`) go to its third argument |
 | `src/games/chess/` | Chess's pages (`ChessPages.tsx`: the table game's board, settings and how-to, and your games from before) and the board (`Board.tsx`). The old online games' page (`GamePage.tsx`), its API calls (`api.ts`: a 401 sends you to sign in) and hooks (polling, the clock) stay until those games are done |
 | `src/games/maki/` | Maki Loop's pages (`MakiPages.tsx`; they load lazily): the front page (`MakiHome.tsx`), a round (`MakiPlay.tsx`: fills the screen; the belt's clock, pause, clear and jam), the board (`Board.tsx`: the belt, boxes and lids, the frame loop that glides the seats and hops pieces between places, tap areas over the boxes), where every cell, box and compartment goes for each shape and the one scale they're drawn at (`track.ts`), the sushi and icon (`Sushi.tsx`), the bar picture on the front page and when a level is cleared (`Scene.tsx`: a noren over the counter, sushi riding the loop), each level's recipe (`levels.ts`) and what it keeps on the phone (`storage.ts`). It shares Waddles' haptics and its vibrate switch |
 | `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, `ranking.ts` (the words for where a solve landed) and `sync.ts`, which gets solves to the leader birds |
@@ -1031,6 +1061,8 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/tack/` | Tack's rules for both games (`rules.ts`), the computer player (`ai.ts`), and what the page and the Worker send each other online (`online.ts`). No React |
 | `worker/undertow/` | Undertow online: `api.ts` (start a game, check a code, a game's WebSocket (`?tv=1` connects as a TV), your record), `venue.ts` (how it plugs into the venue, and which sockets are TVs), `host.ts` (sockets, the game's clock while it's on, saving, writing the code's row and records) |
 | `shared/undertow/` | Undertow's station (`map.ts`: rooms, walls, stations, pipes, paths, lamps), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`game.ts`, run by the Durable Object and by practice) and the computer divers (`practice.ts`). No React |
+| `worker/tuned/` | Tuned In online, in a venue: `api.ts` (start a game, check a code, a game's WebSocket (`?tv=1` connects as a watcher)), `venue.ts` (how it plugs into the venue), `host.ts` (Tuned In's `VenueRules`: its rules and its row, `tuned_games`) |
+| `shared/tuned/` | Tuned In: the channels (`cards.ts`), scoring, settings and what the page and the Worker send each other (`online.ts`), and the rules and what each person may see (`game.ts`). No React |
 | `shared/mafia/` | Mafia's roles, setups and settings (`roles.ts`), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`game.ts`, run by the Durable Object and by practice games), and the computer players (`practice.ts`). No React |
 | `shared/venue.ts` | What venues share with pages: a `Person`, the join codes (also Undertow's and Goat Royale's) and `CodeLookup` (which game has a code) |
 | `shared/table/` | The shared table for table games: what a game's rules provide (`rules.ts`), every table game (`games.ts`), one table's lobby, seats, play and records (`table.ts`), and what the page and the Worker send each other (`online.ts`). No React |
@@ -1144,6 +1176,9 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
     the page during the day (`data-phase="day"` on `<html>`, set by the game page).
   - Undertow: `abyss`, deep-sea blue and glowing teal, with pink for the Mimics
     (`--glow`, `--mimic`). Dark in both modes. A game in progress fills the screen.
+  - Tuned In: `tuned`, deep violet space and radio-dial amber, with stars. Dark in both
+    modes; the dial's bands have their own colors (`Dial.tsx`), and `.tuned-sky` is the
+    nebula behind the banner, the code and the TV.
   - Dungeon Dash: `dungeon`, slate and torch amber on a faint stone-brick wall.
   - Parry: `arena`, steel navy and gold, crossed with faint blade strokes.
   - Spell Slinger: `arcane`, violet and frost cyan, with stars in dark mode.
@@ -1236,7 +1271,7 @@ before. The service worker is the SDK's (`webeckeOffline()` in `vite.config.ts`,
   `useUser()` gives the last person signed in here (`offline: true`), so every page acts
   as if they're signed in; the header shows them without Sign out.
 - Games against the computer, on one phone, and practice work offline. Live games
-  (online Tack, tables, Mafia, Undertow, Goat Royale's and Rang Riot's party modes, Bannerfall and Sol & Nox online) and leaderboards need a
+  (online Tack, tables, Mafia, Undertow, Tuned In, Goat Royale's and Rang Riot's party modes, Bannerfall and Sol & Nox online) and leaderboards need a
   signal.
 
 **Each person on a shared phone has their own.** What a game keeps on the phone is kept
@@ -1461,6 +1496,15 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   Only codes in `table_games` get a WebSocket, and only under their own game's address.
   A code nobody has touched for a month can open a new table; a person may host 8
   unfinished tables of a game at once. Games on this phone aren't saved or recorded.
+- Tuned In's games live in their venues like Mafia's (`GameVenue`, named by the code;
+  storage key `game`), on the shared `VenueHost`. After every change the object writes
+  the code's row (`tuned_games`, `migrations/0031`: host, phase, player count, with a
+  `version` and `created_at` so an older write never wins); no names, and no records.
+  Only codes in `tuned_games` get a WebSocket. A code nobody has touched for 2 days can
+  start a new game; a host may run 5 unfinished games at once. Players are known by a
+  made-up `key`; account ids never reach the page. Signals and cards are drawn with
+  `crypto.getRandomValues` in the Durable Object. The phone keeps the last game you were in under
+  `games:tuned:v1:last`, for a day.
 - Goat Royale's party mode games live in their venues (`GameVenue`; storage key `game`):
   the slots (a phone's made-up id, and a first name and picture if signed in) and what
   the TV last showed. `royale_games` (`migrations/0013`, renamed from `royale_rooms` in `0016`) has each code, who opened it and
