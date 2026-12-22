@@ -14,6 +14,7 @@
  *         /mafia/practice(/<role>)  practise a role against the computer
  *         /undertow  Undertow: host, join or practise;  /undertow/<CODE>  a game;  /undertow/<CODE>/tv  it on a TV, no one's whereabouts
  *         /undertow/practice/<diver|mimic|any>  a game against the computer
+ *         /tuned  Tuned In: host or join a game;  /tuned/<CODE>  a game;  /tuned/<CODE>/tv  it on a TV, no signal shown early
  *         /chess, /runes, /orbit, /tidepool, /skyfleet, /heist, /crowns  the table games (Chess, Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns): /<game>/<CODE>  a table online;
  *         /<game>/play/computer/<foes>/<level>  against the computer;  /<game>/play/friends/<n>  friends passing one phone
  *         /maki  Maki Loop's levels;  /maki/<n>  level n;  /maki/today  today's rush;
@@ -99,6 +100,9 @@ const UndertowHome = lazy(() => import('./games/undertow/UndertowPages').then((m
 const UndertowGame = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowGame })));
 const UndertowPractice = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowPractice })));
 const UndertowTv = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.TvGame })));
+const TunedHome = lazy(() => import('./games/tuned/TunedPages').then((m) => ({ default: m.TunedHome })));
+const TunedGame = lazy(() => import('./games/tuned/TunedPages').then((m) => ({ default: m.TunedGame })));
+const TunedTv = lazy(() => import('./games/tuned/TunedPages').then((m) => ({ default: m.TunedTv })));
 // Table games (shared/table/): each game's pages load with it.
 const TABLE_GAME_PAGES = {
   chess: lazy(() => import('./games/chess/ChessPages').then((m) => ({ default: m.ChessPages }))),
@@ -184,16 +188,16 @@ export function App() {
   useFreshSignIn();
   useTheme(path);
   const pageKey = useProgressKey(path);
-  // Mafia's, Undertow's and Goat Royale's TV screens fill the screen, with no header (and
+  // Mafia's, Undertow's, Tuned In's and Goat Royale's TV screens fill the screen, with no header (and
   // nobody's picture in it); so does a phone that's a Goat Royale controller. Rang Riot's are the same.
-  const tv = /^\/(mafia|undertow|royale)\/[a-zA-Z]{4}\/tv$/.test(path) || /^\/(royale|rangriot)\/[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4}(\/tv)?$/.test(path);
+  const tv = /^\/(mafia|undertow|royale|tuned)\/[a-zA-Z]{4}\/tv$/.test(path) || /^\/(royale|rangriot)\/[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4}(\/tv)?$/.test(path);
   return (
     <div className="flex min-h-svh flex-col">
       {/* The games list, Tack's and Mafia's pages use a desktop's room, so the header lines up with them. */}
       {!tv && (
         <Header
           appName="Webecke Games"
-          wide={path === '/' || /^\/stats(\/|$)/.test(path) || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || path.startsWith('/rangriot') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || /^\/beacon(\/(armory|workshop|campaign))?$/.test(path) || path === '/gatecrash' || path === '/nightshift' || /^\/bannerfall(\/(campaign|battle|together|troops|[A-Z]{4}))?$/.test(path) || /^\/solnox(\/|$)/.test(path) || /^\/lowstar(\/(summon|heroes|floor\/[1-9]\d*))?$/.test(path)}
+          wide={path === '/' || /^\/stats(\/|$)/.test(path) || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || path.startsWith('/tuned') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || path.startsWith('/rangriot') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || /^\/beacon(\/(armory|workshop|campaign))?$/.test(path) || path === '/gatecrash' || path === '/nightshift' || /^\/bannerfall(\/(campaign|battle|together|troops|[A-Z]{4}))?$/.test(path) || /^\/solnox(\/|$)/.test(path) || /^\/lowstar(\/(summon|heroes|floor\/[1-9]\d*))?$/.test(path)}
         />
       )}
       {!tv && <OfflineNote />}
@@ -254,7 +258,7 @@ function Page({ path: asked }: { path: string }) {
     // Only bird games have leader birds: the others' were /<game>/leaderbird at first.
     .replace(/^\/(dash|parry|slinger|tiles|starslice)\/leaderbird(?=\/|$)/, '/$1/leaderboard')
     // Mafia's, Goat Royale's, Bannerfall's, Sol & Nox's and Undertow's codes are capitals; one typed in lowercase still finds its game.
-    .replace(/^\/(mafia|undertow|royale|bannerfall|solnox)\/([a-zA-Z]{4})(\/tv)?$/, (_, game: string, code: string, tv?: string) => `/${game}/${code.toUpperCase()}${tv ?? ''}`)
+    .replace(/^\/(mafia|undertow|royale|bannerfall|solnox|tuned)\/([a-zA-Z]{4})(\/tv)?$/, (_, game: string, code: string, tv?: string) => `/${game}/${code.toUpperCase()}${tv ?? ''}`)
     .replace(/^\/rangriot\/([b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4})(\/tv)?$/, (_, code: string, tv?: string) => `/rangriot/${code.toUpperCase()}${tv ?? ''}`)
     // So are table games' codes.
     .replace(/^\/(chess|runes|orbit|tidepool|skyfleet|heist|crowns)\/([b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4})$/, (_, game: string, code: string) => `/${game}/${code.toUpperCase()}`);
@@ -346,6 +350,26 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <MafiaTv key={mafiaTv[1]} code={mafiaTv[1]!} />
+      </Loading>
+    );
+  if (path === '/tuned')
+    return (
+      <Loading>
+        <TunedHome />
+      </Loading>
+    );
+  const tuned = path.match(/^\/tuned\/([A-Z]{4})$/);
+  if (tuned)
+    return (
+      <Loading>
+        <TunedGame key={tuned[1]} code={tuned[1]!} />
+      </Loading>
+    );
+  const tunedTv = path.match(/^\/tuned\/([A-Z]{4})\/tv$/);
+  if (tunedTv)
+    return (
+      <Loading>
+        <TunedTv key={tunedTv[1]} code={tunedTv[1]!} />
       </Loading>
     );
   if (path === '/undertow')

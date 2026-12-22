@@ -1,0 +1,286 @@
+/**
+ * Tuned In's dial: a half-circle radio tuner from the channel's left end (notch 0) to its
+ * right end (notch 100). It shows, as the game allows, the signal's bands, the person's
+ * own needle (dragged, nudged with ‹ ›, or moved with the arrow keys), and everyone's
+ * needles at the reveal. No numbers anywhere: a needle just points.
+ */
+import { Avatar, Button, cn } from '@webecke/ui';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useId, useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import { BANDS, DIAL_MAX, type NeedleResult } from '../../../shared/tuned/online';
+
+const W = 320;
+const CX = 160;
+const CY = 172;
+const R = 148;
+
+/** A notch's angle: π at the left end, 0 at the right. */
+const angle = (v: number) => Math.PI - (v / DIAL_MAX) * Math.PI;
+const point = (v: number, r: number) => ({
+  x: CX + r * Math.cos(angle(v)),
+  y: CY - r * Math.sin(angle(v)),
+});
+
+/** A wedge of the dial from notch `a` to notch `b` (fractions allowed), out to radius `r`. */
+function wedge(a: number, b: number, r: number): string {
+  const p = point(a, r);
+  const q = point(b, r);
+  return `M${CX} ${CY}L${p.x} ${p.y}A${r} ${r} 0 0 1 ${q.x} ${q.y}Z`;
+}
+
+/** Each band's color, closest first: bright amber at the bullseye, out to cool blue static. */
+export const BAND_COLORS: Record<number, string> = {
+  5: '#ffd166',
+  3: '#ff9f43',
+  2: '#35cdb9',
+  1: '#5b7fe0',
+  0: '#64748b',
+};
+
+/** Colors for everyone's needles at the reveal, in turn. */
+export const NEEDLE_COLORS = ['#7dd3fc', '#f0abfc', '#86efac', '#fda4af', '#c4b5fd', '#fcd34d', '#5eead4', '#fdba74'];
+
+export interface DialProps {
+  /** Where the signal is, to draw its bands, or null when it's hidden. */
+  signal: number | null;
+  /** The person's own needle, or null for none. */
+  needle: number | null;
+  /** Called with a new notch as the person tunes; leave out for a dial that only shows. */
+  onTune?: (v: number) => void;
+  /** Everyone's needles, at the reveal. */
+  needles?: (NeedleResult & { color: string; picture?: string | null })[];
+  left: string;
+  right: string;
+  className?: string;
+  /** Bigger end labels, for a TV. */
+  big?: boolean;
+  /** Show the two ends' names under the dial (the default). */
+  ends?: boolean;
+}
+
+export function Dial({ signal, needle, onTune, needles, left, right, className, big, ends = true }: DialProps) {
+  const id = useId();
+  const svg = useRef<SVGSVGElement>(null);
+  const dragging = useRef(false);
+  const live = !!onTune;
+
+  const tuneTo = (v: number) => {
+    if (!onTune) return;
+    const n = Math.max(0, Math.min(DIAL_MAX, Math.round(v)));
+    if (n !== needle) {
+      onTune(n);
+      if (n % 5 === 0) navigator.vibrate?.(3);
+    }
+  };
+
+  /** The notch under the pointer. */
+  const fromPointer = (e: PointerEvent<SVGSVGElement>) => {
+    const box = svg.current!.getBoundingClientRect();
+    const x = ((e.clientX - box.left) / box.width) * W - CX;
+    const y = CY - ((e.clientY - box.top) / box.height) * (CY + 18);
+    // Below the dial's middle, the nearer end.
+    const a = y < 0 ? (x < 0 ? Math.PI : 0) : Math.atan2(y, x);
+    return ((Math.PI - a) / Math.PI) * DIAL_MAX;
+  };
+
+  const onKey = (e: KeyboardEvent) => {
+    if (!onTune) return;
+    const at = needle ?? DIAL_MAX / 2;
+    const step: Record<string, number> = {
+      ArrowLeft: -1,
+      ArrowDown: -1,
+      ArrowRight: 1,
+      ArrowUp: 1,
+      PageDown: -10,
+      PageUp: 10,
+    };
+    if (e.key in step) tuneTo(at + step[e.key]!);
+    else if (e.key === 'Home') tuneTo(0);
+    else if (e.key === 'End') tuneTo(DIAL_MAX);
+    else return;
+    e.preventDefault();
+  };
+
+  const toward = (v: number) => (v < 45 ? `toward ${left}` : v > 55 ? `toward ${right}` : 'in the middle');
+
+  return (
+    <div className={cn('flex flex-col gap-2', className)}>
+      <svg
+        ref={svg}
+        viewBox={`0 0 ${W} ${CY + 18}`}
+        className={cn('tuned-dial block w-full touch-none select-none', live && 'cursor-grab active:cursor-grabbing focus-visible:outline-none')}
+        role={live ? 'slider' : 'img'}
+        tabIndex={live ? 0 : undefined}
+        aria-label={live ? `Your needle, between ${left} and ${right}` : `A dial from ${left} to ${right}`}
+        aria-valuemin={live ? 0 : undefined}
+        aria-valuemax={live ? DIAL_MAX : undefined}
+        aria-valuenow={live ? (needle ?? DIAL_MAX / 2) : undefined}
+        aria-valuetext={live ? toward(needle ?? DIAL_MAX / 2) : undefined}
+        onKeyDown={onKey}
+        onPointerDown={(e) => {
+          if (!live) return;
+          dragging.current = true;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          tuneTo(fromPointer(e));
+        }}
+        onPointerMove={(e) => dragging.current && tuneTo(fromPointer(e))}
+        onPointerUp={() => (dragging.current = false)}
+        onPointerCancel={() => (dragging.current = false)}
+      >
+        <defs>
+          <radialGradient id={`${id}-face`} cx="50%" cy="100%" r="100%">
+            <stop offset="0" stopColor="#24215a" />
+            <stop offset="0.7" stopColor="#141236" />
+            <stop offset="1" stopColor="#0b0a22" />
+          </radialGradient>
+          <filter id={`${id}-glow`} x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="2.5" />
+          </filter>
+        </defs>
+        {/* The face, its rim and the stars on it. */}
+        <path d={wedge(0, DIAL_MAX, R + 8)} fill="#2d2a6b" />
+        <path d={wedge(0, DIAL_MAX, R + 4)} fill={`url(#${id}-face)`} />
+        {[
+          [62, 120, 1.2],
+          [102, 70, 0.9],
+          [148, 52, 1.4],
+          [210, 64, 1],
+          [250, 112, 1.2],
+          [190, 110, 0.8],
+          [122, 128, 0.8],
+        ].map(([x, y, r], i) => (
+          <circle key={i} cx={x} cy={y} r={r} fill="#ffffff" opacity="0.55" />
+        ))}
+
+        {/* The signal's bands, widest first, and their points. */}
+        {signal !== null && (
+          <g className="tuned-bands">
+            {[...BANDS].reverse().map((b) => (
+              <path
+                key={b.points}
+                d={wedge(Math.max(0, signal - b.within - 0.5), Math.min(DIAL_MAX, signal + b.within + 0.5), R)}
+                fill={BAND_COLORS[b.points]}
+                opacity={b.points === 5 ? 1 : 0.85}
+              />
+            ))}
+            {BANDS.map((b) => {
+              const at = [signal - (b.within - 2), signal + (b.within - 2)];
+              return (b.points === 5 ? [signal] : at)
+                .filter((v) => v >= 1 && v <= DIAL_MAX - 1)
+                .map((v, i) => {
+                  const p = point(v, R - 16);
+                  return (
+                    <text key={`${b.points}-${i}`} x={p.x} y={p.y + 4} textAnchor="middle" fontSize="12" fontWeight="700" fill="#0b0a22">
+                      {b.points}
+                    </text>
+                  );
+                });
+            })}
+          </g>
+        )}
+
+        {/* Ticks round the rim: every 5 notches, longer every 25. */}
+        {Array.from({ length: DIAL_MAX / 5 + 1 }, (_, i) => i * 5).map((v) => {
+          const long = v % 25 === 0;
+          const a = point(v, R + 4);
+          const b = point(v, long ? R - 10 : R - 5);
+          return <line key={v} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#c7c3ff" strokeOpacity={long ? 0.7 : 0.35} strokeWidth={long ? 2 : 1.2} />;
+        })}
+
+        {/* Everyone's needles at the reveal. */}
+        {needles?.map((n) => {
+          const tip = point(n.at, R - 34);
+          return (
+            <g key={n.key}>
+              <line x1={CX} y1={CY} x2={tip.x} y2={tip.y} stroke={n.color} strokeWidth="2.5" strokeLinecap="round" />
+              <circle cx={tip.x} cy={tip.y} r="6" fill={n.color} stroke="#0b0a22" strokeWidth="1.5" />
+            </g>
+          );
+        })}
+
+        {/* The signal itself, once it shows: a spark on the rim. */}
+        {signal !== null && (
+          <g>
+            {(() => {
+              const p = point(signal, R + 10);
+              const q = point(signal, R - 2);
+              return (
+                <>
+                  <line x1={p.x} y1={p.y} x2={q.x} y2={q.y} stroke="#ffffff" strokeWidth="3" strokeLinecap="round" />
+                  <circle cx={p.x} cy={p.y} r="4.5" fill="#ffffff" />
+                </>
+              );
+            })()}
+          </g>
+        )}
+
+        {/* Your needle. */}
+        {needle !== null && (
+          <g>
+            {(() => {
+              const tip = point(needle, R - 4);
+              return (
+                <>
+                  <line x1={CX} y1={CY} x2={tip.x} y2={tip.y} stroke="#ffbf47" strokeWidth="7" strokeLinecap="round" opacity="0.5" filter={`url(#${id}-glow)`} />
+                  <line x1={CX} y1={CY} x2={tip.x} y2={tip.y} stroke="#0b0a22" strokeWidth="6.5" strokeLinecap="round" />
+                  <line x1={CX} y1={CY} x2={tip.x} y2={tip.y} stroke="#ffe3a3" strokeWidth="3.5" strokeLinecap="round" />
+                </>
+              );
+            })()}
+          </g>
+        )}
+        <circle cx={CX} cy={CY} r="13" fill="#2d2a6b" stroke="#c7c3ff" strokeOpacity="0.5" strokeWidth="2" />
+        <circle cx={CX} cy={CY} r="5" fill="#ffbf47" />
+      </svg>
+
+      {ends && (
+        <div className={cn('grid grid-cols-[1fr_auto_1fr] items-start gap-2', big && 'text-2xl')}>
+          <span className="text-left font-semibold">
+            <span aria-hidden>← </span>
+            {left}
+          </span>
+          {live ? (
+            <span className="flex gap-1">
+              <Button variant="outline" size="icon" aria-label={`Tune toward ${left}`} onClick={() => tuneTo((needle ?? DIAL_MAX / 2) - 1)}>
+                <ChevronLeft />
+              </Button>
+              <Button variant="outline" size="icon" aria-label={`Tune toward ${right}`} onClick={() => tuneTo((needle ?? DIAL_MAX / 2) + 1)}>
+                <ChevronRight />
+              </Button>
+            </span>
+          ) : (
+            <span />
+          )}
+          <span className="text-right font-semibold">
+            {right}
+            <span aria-hidden> →</span>
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Who's who at the reveal: each needle's color, name, band and points. */
+export function NeedleKey({ needles, big }: { needles: (NeedleResult & { color: string; picture?: string | null })[]; big?: boolean }) {
+  if (!needles.length) return <p className="text-muted-foreground text-sm">Nobody locked in a needle.</p>;
+  return (
+    <ul className={cn('grid gap-2 text-left sm:grid-cols-2', big && 'text-xl')}>
+      {[...needles]
+        .sort((a, b) => b.points - a.points)
+        .map((n) => (
+          <li key={n.key} className="bg-muted/60 flex min-h-11 items-center gap-2 rounded-xl px-3 py-1.5">
+            <span className="size-3 shrink-0 rounded-full" style={{ background: n.color }} aria-hidden />
+            <Avatar name={n.name} src={n.picture ?? null} className="size-7" />
+            <span className="min-w-0 flex-1 truncate font-semibold">{n.name}</span>
+            <span className="text-muted-foreground text-sm">{bandLabel(n.points)}</span>
+            <span className="font-heading min-w-8 text-right text-lg font-bold tabular-nums" style={{ color: BAND_COLORS[n.points] }}>
+              +{n.points}
+            </span>
+          </li>
+        ))}
+    </ul>
+  );
+}
+
+const bandLabel = (points: number) => BANDS.find((b) => b.points === points)?.name ?? 'No signal';

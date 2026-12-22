@@ -82,6 +82,7 @@ export const GAME_TYPE_OF = {
   solnox: 'brawl',
   mafia: 'party',
   undertow: 'party',
+  tuned: 'party',
   questions: 'talk',
   twenty: 'talk',
 } as const satisfies Record<string, GameType>;
