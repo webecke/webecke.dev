@@ -1,22 +1,18 @@
 /**
  * Tiles' piano: each tile tapped plays the next note of a tune, so a good run plays it
- * through. The tune is the theme from Beethoven's Ninth Symphony ("Ode to Joy", 1824,
- * long out of copyright), round and round. Notes are made on the fly with Web Audio: no
- * sound files. The audio starts on the first tap, as browsers ask.
+ * through. The tunes are the public-domain songs in songs.ts, round and round. Notes are
+ * made on the fly with Web Audio: no sound files. The audio starts on the first tap, as
+ * browsers ask.
  */
+import { createMelody, DEFAULT_SONG } from './songs';
 
-/** Semitones from middle C. */
-const TUNE = [
-  4, 4, 5, 7, 7, 5, 4, 2, 0, 0, 2, 4, 4, 2, 2,
-  4, 4, 5, 7, 7, 5, 4, 2, 0, 0, 2, 4, 2, 0, 0,
-  2, 2, 4, 0, 2, 4, 5, 4, 0, 2, 4, 5, 4, 2, 0, 2, -5,
-  4, 4, 5, 7, 7, 5, 4, 2, 0, 0, 2, 4, 2, 0, 0,
-];
+export { DEFAULT_SONG, SONG_KEY, SONGS, createMelody, loadSongId, saveSongId, songById, type Song } from './songs';
+
 const MIDDLE_C = 261.63;
 
-export function notes() {
+export function notes(songId: string = DEFAULT_SONG.id) {
   let ctx: AudioContext | null = null;
-  let at = 0;
+  const melody = createMelody(songId);
 
   function audio(): AudioContext | null {
     if (!ctx) {
@@ -58,8 +54,7 @@ export function notes() {
   return {
     /** The next note of the tune. */
     play() {
-      tone(MIDDLE_C * 2 ** (TUNE[at % TUNE.length]! / 12));
-      at += 1;
+      tone(MIDDLE_C * 2 ** (melody.next() / 12));
     },
     /** A wrong key: a low, sour pair. */
     clunk() {
@@ -68,7 +63,14 @@ export function notes() {
     },
     /** Back to the start of the tune, for a new run. */
     reset() {
-      at = 0;
+      melody.reset();
+    },
+    /** Switch tunes and start the new one from its first note. */
+    setSong(id: string) {
+      melody.setSong(id);
+    },
+    song() {
+      return melody.song();
     },
   };
 }
