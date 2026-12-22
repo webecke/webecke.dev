@@ -3,7 +3,7 @@
  * each with a picture (src/tutorial/art.tsx draws them, by `art`). No React, so the tests
  * can check every game has one.
  */
-import { GAME_IDS, isGameId, type GameId } from '../../shared/games';
+import { isGameId, type GameId } from '../../shared/games';
 
 export interface TutorialStep {
   title: string;
@@ -895,25 +895,3 @@ export function showsTutorial(path: string): boolean {
 
 /** The window event that opens the card again (the header's "How to play"). */
 export const OPEN_TUTORIAL = 'games:tutorial';
-
-const KEY = 'games:tutorials-seen:v1';
-
-/** The games whose tutorial this phone has already seen. */
-export function loadSeen(storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): Set<GameId> {
-  try {
-    const v = JSON.parse(storage?.getItem(KEY) ?? '[]') as unknown;
-    return new Set(Array.isArray(v) ? v.filter((id): id is GameId => (GAME_IDS as unknown[]).includes(id)) : []);
-  } catch {
-    return new Set();
-  }
-}
-
-export function markSeen(id: GameId, storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = globalThis.localStorage) {
-  try {
-    const seen = loadSeen(storage);
-    seen.add(id);
-    storage?.setItem(KEY, JSON.stringify([...seen]));
-  } catch {
-    // It'll just show again next time.
-  }
-}
