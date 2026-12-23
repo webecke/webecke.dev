@@ -445,27 +445,46 @@ people in one room or on a call, each on their own phone, in the spirit of dial-
 party games. Hosting, codes (`/tuned/<CODE>`), joining and watching work as in Mafia;
 people can also join after the game starts and get their turns on the mic too.
 
-- **A round.** One player is **on the mic**: they see a channel (a card with two ends,
-  like Cozy and Fancy; `shared/tuned/cards.ts`) and where the hidden **signal** is on its
-  dial (notch 0 to 100). They give a clue of up to 40 characters, no digits, and may
-  **switch channel** twice (a new card, the same signal) or pass. Everyone else drags
-  their own needle and locks it in (and may unlock it until the last one locks). The
-  round reveals when every needle is in, or when the host or the one on the mic says so.
+- **A prompt** is a channel (a card with two ends, like Cozy and Fancy;
+  `shared/tuned/cards.ts`) and where the hidden **signal** is on its dial (notch 0 to
+  100). Its clue is up to 40 characters, no digits. A prompt can be swapped twice: a new
+  card, and the signal moves too (on the phone it sweeps back and forth and settles,
+  `useTuningIn` in `Dial.tsx`).
+- **Three or more write together** (`WRITE_TOGETHER`, counted at the start). In the
+  `write` phase everyone gets all their prompts at once and locks in a clue for each; they
+  can change one until the last is in. The TV shows each person's picture climbing a step
+  a clue. Then the clues play one by one (`clueOrder`): a random order, everyone's first
+  before anyone's second, and nobody twice running unless only theirs are left. Nobody is
+  told whose is next. The host can start with what's in; clues never locked in are left
+  out, as are those of someone who leaves. Someone who joins during the writing gets
+  prompts; after it, they only tune.
+- **Two take turns on the mic**: one gives a clue (or passes), the other tunes, and back.
+  Someone who joins gets their turns on the mic too (`nextGiver`).
+- **A round.** Everyone but the clue's giver drags their own needle and locks it in (and
+  may unlock it until the last one locks). It reveals when every needle is in, or when the
+  host or the giver says so. The next one is started by the host, or whoever gave this
+  clue (writing together) or is next on the mic (two).
 - **Scoring** (`BANDS` in `shared/tuned/online.ts`): right on the signal or one notch off
   scores 5 ("Locked on"), 2 to 6 off 3, 7 to 11 off 2, 12 to 16 off 1, further 0. The one
   on the mic scores the **median** of the locked needles' points, rounded up, so one
   needle way off can't sink a good clue (0 if nobody locked in). With two players that's
   just the other's points, and the end shows their total together out of 5 a round,
   with a rating (`rating`).
-- **Turns.** The host picks 1, 2 or 3 clues each and a timer (none, relaxed or quick).
-  The mic goes round the table to whoever has given fewest (`nextGiver`), so everyone
-  gets their clues, and stops after 60 rounds. After a reveal, the host or the next one
-  on the mic starts the next round.
-- **Secrets.** Only the one on the mic sees the signal until the reveal, and nobody sees
-  anyone else's needle until then (`view` in `shared/tuned/game.ts`; the tests check it).
+- **Setup.** The host picks 1, 2 or 3 clues each and a timer (none, relaxed or quick;
+  relaxed to start with). Writing together has one clock: the time for a clue, times the
+  clues each.
+- **Secrets.** Only a clue's giver sees its signal until the reveal, and nobody sees
+  anyone else's needle until then, or anyone else's prompts and clues before they play (`view` in `shared/tuned/game.ts`; the tests check it).
   Needles move only on each phone; a needle reaches the game when it's locked.
 - **TV mode** (`/tuned/<CODE>/tv`) connects as a watcher, like Mafia's: the clue, the
-  dial, who's locked in, then the reveal with every needle, and the scores.
+  dial, who's locked in, then the reveal with every needle, and the scores. A big clock
+  counts down whenever there's a timer. It has **sounds** (`sound.ts`, made on the page;
+  `cues.ts` works out which from the game before and after), on until someone turns them
+  off; browsers hold them back until someone clicks or presses a key on the page, and it
+  shows **Turn on sound** until then. Phones make none.
+- **The bands that score show only at the reveal**, on phones and the TV. Before it, a
+  clue's giver sees the signal as a single beam. At the reveal everyone's needles and
+  faces show first, then the bands open and the points show.
 - The dial (`src/games/tuned/Dial.tsx`) is an SVG half circle: drag it, nudge it a notch
   with ‹ ›, or use the arrow keys (it's a `role="slider"`). It shows no numbers.
 
@@ -1087,7 +1106,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/components/PlayFrame.tsx` | Full screen play for the real-time games (the arcade games, Spellweave, Goat Sumo and a Goat Royale brawl here): a button that pins the game over the whole page (and asks the browser for full screen where it can, not on iPhone), locks scrolling and keeps the screen awake; `Fit` sizes a board to the room it has; `useQuietFocus` focuses a button without scrolling the page |
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`), the lobby, the game screens (`Screen.tsx`: the reveal, play, meetings and the end), the station on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons, stick and map over it (`PlayField.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), an online game (`Game.tsx`), TV mode (`TvGame.tsx`), how a sabotage looks on both (`Emergency.tsx`: the alarm frame, the splash when one starts or is fixed, what to fix), practice (`Practice.tsx`) and the art (`art.tsx`) |
-| `src/games/tuned/` | Tuned In's pages (`TunedPages.tsx`; they load lazily): the front page, a game (the lobby and setup, the clue, tuning, the reveal, the end, the room and the host's tools) and TV mode. Also the dial (`Dial.tsx`: the bands, your needle, everyone's at the reveal), the icon (`art.tsx`) and the last game you were in (`storage.ts`) |
+| `src/games/tuned/` | Tuned In's pages (`TunedPages.tsx`; they load lazily): the front page, a game (the lobby and setup, the clue, tuning, the reveal, the end, the room and the host's tools) and TV mode. Also the dial (`Dial.tsx`: the signal, the bands, your needle, everyone's at the reveal; `geometry.ts` places them), the TV's sounds (`sound.ts`, `cues.ts`), the icon (`art.tsx`) and the last game you were in (`storage.ts`) |
 | `src/party/` | Webecke Party's pages (`PartyPages.tsx`; they load lazily): `/party` (start one, join one, the shelf), a room on a phone (taking a seat, the lobby with Pick a game and the game picked, who's in, What next?, people and wins, tonight's games, and each game), and the room on a TV. Each game's card (`shelf.ts`), its screens (`screens/<id>.tsx`, each its own download; `activities.tsx` loads them) and the phone's own seat id and last room (`storage.ts`) |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack, Mafia, Undertow, Tuned In and Webecke Party: reconnects by itself, pings to stay open. Messages other than `state`, `error` and `gone` (Undertow's `pos`) go to its third argument |
 | `src/games/chess/` | Chess's pages (`ChessPages.tsx`: the table game's board, settings and how-to, and your games from before) and the board (`Board.tsx`). The old online games' page (`GamePage.tsx`), its API calls (`api.ts`: a 401 sends you to sign in) and hooks (polling, the clock) stay until those games are done |

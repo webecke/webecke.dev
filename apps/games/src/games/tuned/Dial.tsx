@@ -1,25 +1,14 @@
 /**
  * Tuned In's dial: a half-circle radio tuner from the channel's left end (notch 0) to its
- * right end (notch 100). It shows, as the game allows, the signal's bands, the person's
- * own needle (dragged, nudged with ‹ ›, or moved with the arrow keys), and everyone's
- * needles at the reveal. No numbers anywhere: a needle just points.
+ * right end (notch 100). It shows, as the game allows, the signal (as a beam, and at the
+ * reveal the bands that score around it), the person's own needle (dragged, nudged with ‹ ›, or moved with the arrow keys), and everyone's
+ * needles at the reveal, with their faces. No numbers anywhere: a needle just points.
  */
 import { Avatar, Button, cn } from '@webecke/ui';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useId, useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { BANDS, DIAL_MAX, type NeedleResult } from '../../../shared/tuned/online';
-
-const W = 320;
-const CX = 160;
-const CY = 172;
-const R = 148;
-
-/** A notch's angle: π at the left end, 0 at the right. */
-const angle = (v: number) => Math.PI - (v / DIAL_MAX) * Math.PI;
-const point = (v: number, r: number) => ({
-  x: CX + r * Math.cos(angle(v)),
-  y: CY - r * Math.sin(angle(v)),
-});
+import { CX, CY, FACE, H, R, W, facePlaces, point } from './geometry';
 
 /** A wedge of the dial from notch `a` to notch `b` (fractions allowed), out to radius `r`. */
 function wedge(a: number, b: number, r: number): string {
@@ -40,15 +29,60 @@ export const BAND_COLORS: Record<number, string> = {
 /** Colors for everyone's needles at the reveal, in turn. */
 export const NEEDLE_COLORS = ['#7dd3fc', '#f0abfc', '#86efac', '#fda4af', '#c4b5fd', '#fcd34d', '#5eead4', '#fdba74'];
 
+type Needle = NeedleResult & { color: string; picture?: string | null };
+
+const SWEEP_STOPS = 6;
+const SWEEP_STOP_MS = 260;
+
+/**
+ * Where to draw the signal while a swapped prompt tunes in: when `swaps` changes, it jumps
+ * back and forth across the dial at random and settles on the new spot. It goes straight
+ * there for people who reduce motion.
+ */
+export function useTuningIn(signal: number, swaps: number): number {
+  const [at, setAt] = useState(signal);
+  const shown = useRef(signal);
+  const last = useRef(swaps);
+  useEffect(() => {
+    const swapped = last.current !== swaps;
+    last.current = swaps;
+    const show = (v: number) => {
+      shown.current = v;
+      setAt(v);
+    };
+    if (!swapped || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return show(signal);
+    // One side, then the other, and at the end the signal.
+    const start = shown.current;
+    const stops = Array.from({ length: SWEEP_STOPS }, (_, i) => {
+      const left = start > DIAL_MAX / 2 === (i % 2 === 0);
+      return (left ? 0 : DIAL_MAX * 0.55) + Math.random() * DIAL_MAX * 0.45;
+    });
+    const path = [start, ...stops, signal];
+    const began = performance.now();
+    let frame = requestAnimationFrame(function step(now) {
+      const t = Math.max(0, now - began) / SWEEP_STOP_MS;
+      const i = Math.floor(t);
+      if (i >= path.length - 1) return show(signal);
+      const ease = (1 - Math.cos((t - i) * Math.PI)) / 2;
+      show(path[i]! + (path[i + 1]! - path[i]!) * ease);
+      frame = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [signal, swaps]);
+  return at;
+}
+
 export interface DialProps {
-  /** Where the signal is, to draw its bands, or null when it's hidden. */
+  /** Where the signal is, or null when it's hidden. */
   signal: number | null;
+  /** Show the bands that score around the signal (the default). Off until it's time to score. */
+  bands?: boolean;
   /** The person's own needle, or null for none. */
   needle: number | null;
   /** Called with a new notch as the person tunes; leave out for a dial that only shows. */
   onTune?: (v: number) => void;
   /** Everyone's needles, at the reveal. */
-  needles?: (NeedleResult & { color: string; picture?: string | null })[];
+  needles?: Needle[];
   left: string;
   right: string;
   className?: string;
@@ -58,11 +92,12 @@ export interface DialProps {
   ends?: boolean;
 }
 
-export function Dial({ signal, needle, onTune, needles, left, right, className, big, ends = true }: DialProps) {
+export function Dial({ signal, bands = true, needle, onTune, needles, left, right, className, big, ends = true }: DialProps) {
   const id = useId();
   const svg = useRef<SVGSVGElement>(null);
   const dragging = useRef(false);
   const live = !!onTune;
+  const faces = facePlaces(needles ?? []);
 
   const tuneTo = (v: number) => {
     if (!onTune) return;
@@ -77,7 +112,7 @@ export function Dial({ signal, needle, onTune, needles, left, right, className, 
   const fromPointer = (e: PointerEvent<SVGSVGElement>) => {
     const box = svg.current!.getBoundingClientRect();
     const x = ((e.clientX - box.left) / box.width) * W - CX;
-    const y = CY - ((e.clientY - box.top) / box.height) * (CY + 18);
+    const y = CY - ((e.clientY - box.top) / box.height) * H;
     // Below the dial's middle, the nearer end.
     const a = y < 0 ? (x < 0 ? Math.PI : 0) : Math.atan2(y, x);
     return ((Math.PI - a) / Math.PI) * DIAL_MAX;
@@ -105,9 +140,10 @@ export function Dial({ signal, needle, onTune, needles, left, right, className, 
 
   return (
     <div className={cn('flex flex-col gap-2', className)}>
+      <div className="relative">
       <svg
         ref={svg}
-        viewBox={`0 0 ${W} ${CY + 18}`}
+        viewBox={`0 0 ${W} ${H}`}
         className={cn('tuned-dial block w-full touch-none select-none', live && 'cursor-grab active:cursor-grabbing focus-visible:outline-none')}
         role={live ? 'slider' : 'img'}
         tabIndex={live ? 0 : undefined}
@@ -153,7 +189,7 @@ export function Dial({ signal, needle, onTune, needles, left, right, className, 
         ))}
 
         {/* The signal's bands, widest first, and their points. */}
-        {signal !== null && (
+        {signal !== null && bands && (
           <g className="tuned-bands">
             {[...BANDS].reverse().map((b) => (
               <path
@@ -189,23 +225,29 @@ export function Dial({ signal, needle, onTune, needles, left, right, className, 
 
         {/* Everyone's needles at the reveal. */}
         {needles?.map((n) => {
-          const tip = point(n.at, R - 34);
+          const tip = point(n.at, R - 3);
           return (
-            <g key={n.key}>
+            <g key={n.key} className="tuned-needle">
+              <line x1={CX} y1={CY} x2={tip.x} y2={tip.y} stroke="#0b0a22" strokeWidth="4.5" strokeLinecap="round" />
               <line x1={CX} y1={CY} x2={tip.x} y2={tip.y} stroke={n.color} strokeWidth="2.5" strokeLinecap="round" />
-              <circle cx={tip.x} cy={tip.y} r="6" fill={n.color} stroke="#0b0a22" strokeWidth="1.5" />
             </g>
           );
         })}
 
-        {/* The signal itself, once it shows: a spark on the rim. */}
+        {/* The signal itself, once it shows: a spark on the rim, and a beam from the middle while there are no bands. */}
         {signal !== null && (
-          <g>
+          <g className="tuned-signal">
             {(() => {
               const p = point(signal, R + 10);
               const q = point(signal, R - 2);
               return (
                 <>
+                  {!bands && (
+                    <>
+                      <line x1={CX} y1={CY} x2={q.x} y2={q.y} stroke="#ffbf47" strokeWidth="9" strokeLinecap="round" opacity="0.5" filter={`url(#${id}-glow)`} />
+                      <line x1={CX} y1={CY} x2={q.x} y2={q.y} stroke="#ffe3a3" strokeWidth="3" strokeLinecap="round" />
+                    </>
+                  )}
                   <line x1={p.x} y1={p.y} x2={q.x} y2={q.y} stroke="#ffffff" strokeWidth="3" strokeLinecap="round" />
                   <circle cx={p.x} cy={p.y} r="4.5" fill="#ffffff" />
                 </>
@@ -232,6 +274,20 @@ export function Dial({ signal, needle, onTune, needles, left, right, className, 
         <circle cx={CX} cy={CY} r="13" fill="#2d2a6b" stroke="#c7c3ff" strokeOpacity="0.5" strokeWidth="2" />
         <circle cx={CX} cy={CY} r="5" fill="#ffbf47" />
       </svg>
+        {needles?.map((n) => {
+          const p = faces.get(n.key)!;
+          return (
+            <span
+              key={n.key}
+              title={n.name}
+              className="tuned-face absolute aspect-square -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full"
+              style={{ left: `${(p.x / W) * 100}%`, top: `${(p.y / H) * 100}%`, width: `${(FACE / W) * 100}%`, border: `max(2px, 0.18em) solid ${n.color}` }}
+            >
+              <Avatar name={n.name} src={n.picture ?? null} className="size-full" />
+            </span>
+          );
+        })}
+      </div>
 
       {ends && (
         <div className={cn('grid grid-cols-[1fr_auto_1fr] items-start gap-2', big && 'text-2xl')}>
@@ -262,10 +318,10 @@ export function Dial({ signal, needle, onTune, needles, left, right, className, 
 }
 
 /** Who's who at the reveal: each needle's color, name, band and points. */
-export function NeedleKey({ needles, big }: { needles: (NeedleResult & { color: string; picture?: string | null })[]; big?: boolean }) {
+export function NeedleKey({ needles }: { needles: Needle[] }) {
   if (!needles.length) return <p className="text-muted-foreground text-sm">Nobody locked in a needle.</p>;
   return (
-    <ul className={cn('grid gap-2 text-left sm:grid-cols-2', big && 'text-xl')}>
+    <ul className="grid gap-2 text-left sm:grid-cols-2">
       {[...needles]
         .sort((a, b) => b.points - a.points)
         .map((n) => (

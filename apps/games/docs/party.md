@@ -155,8 +155,8 @@ phone asks **What next?**: **Play again** (the same activity, settings and playe
 - **Joining:** each activity says whether people can join mid-game (`joinMidway`). If
   they can (Tuned In), the new seat goes into the game. If not (Mafia), they watch until
   the next one.
-- **Leaving:** the room tells the activity, which decides what happens (Tuned In skips
-  their turn on the mic). A seat that only goes offline hasn't left: it's still in the
+- **Leaving:** the room tells the activity, which decides what happens (Tuned In drops
+  their clues, or skips their turn on the mic). A seat that only goes offline hasn't left: it's still in the
   game, and comes back when the phone reconnects.
 
 ## The activity format
@@ -362,7 +362,7 @@ which covers the room's, keeps its own.
 - `players` 2 to 16, `needsTv` false, `joinMidway` true, `runsOn` server.
 - **Rules:** `shared/tuned/game.ts`, keyed by seat instead of account. The room takes
   over joining, leaving, kicking, starting, Play again and ending, so those go from
-  Tuned In's messages. Its own are clue, switch channel, tune, unlock, reveal, pass and
+  Tuned In's messages. Its own are clue, switch channel, play (start with the clues that are in), tune, unlock, reveal, pass and
   next.
 - **Result:** with 3 or more players, whoever scored most (ties share it). With 2, it's
   co-op: both win if they finish "Crystal clear", neither otherwise.

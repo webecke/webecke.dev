@@ -3,12 +3,17 @@
  * (worker/tuned/) keeps the data and the WebSockets and runs these through the shared
  * venue host. Tests drive whole games without Cloudflare.
  *
- * The game goes: lobby (people join, the host picks how many clues each and the timer) →
- * then round after round: clue (one person is on the mic: they see a channel, two ends of
- * a scale, and where the signal is on it, and give a clue) → guess (everyone else tunes
- * their own needle and locks it in) → reveal (the signal and every needle, and the points)
- * → … → over, once everyone has given their clues. People can join any time and are on
- * the mic later in the same game.
+ * The game goes: lobby (people join, the host picks how many clues each and the timer),
+ * then the rounds, then over. A prompt is a channel (two ends of a scale) and where the
+ * signal is on it. A round's guess is everyone but the clue's giver tuning their own
+ * needle and locking it in; its reveal is the signal, every needle and the points.
+ *
+ * - **Three or more** (`WRITE_TOGETHER`, counted at the start): write (everyone writes a
+ *   clue for each of their prompts at once) → guess → reveal → guess → … Clues play in a
+ *   random order, everyone's first before anyone's second. Whoever joins while they're
+ *   writing gets prompts too; after that, they only tune.
+ * - **Two**: clue (one is on the mic and gives a clue) → guess → reveal → clue → … Whoever
+ *   joins gets their turns on the mic later in the same game.
  *
  * Every function takes `ctx` (the time, and a source of randomness, so tests can fix it)
  * and returns the changed game or why the change isn't allowed. Nothing here sends: the
@@ -22,6 +27,7 @@ import {
   MIN_PLAYERS,
   SWITCHES,
   TIMER_MS,
+  WRITE_TOGETHER,
   medianUp,
   pointsFor,
   type ClientMessage,
@@ -52,6 +58,16 @@ export interface Player extends Seat {
   given: number;
 }
 
+/** A prompt someone writes a clue for, when everyone writes at once. */
+export interface Prompt {
+  giver: string;
+  card: number;
+  signal: number;
+  /** Their clue, once locked in. They may change it until the writing ends. */
+  text: string | null;
+  switches: number;
+}
+
 /** The round being played. */
 export interface Round {
   n: number;
@@ -78,6 +94,12 @@ export interface GameData {
   /** In the order they joined: the order the mic goes round. */
   players: Player[];
   round: Round | null;
+  /**
+   * When everyone writes at once: during `write`, everyone's prompts (each person's in
+   * order); after it, the clues still to play, next first. Null (or missing, in a game
+   * saved before this) when the mic goes round instead.
+   */
+  prompts?: Prompt[] | null;
   /** Where in `players` the last person on the mic sat, to go on round from there. */
   lastSeat: number;
   history: RoundResult[];
@@ -110,7 +132,7 @@ const KEY_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 const byId = (d: GameData, id: string | undefined) => (id ? d.players.find((p) => p.id === id) : undefined);
 const byKey = (d: GameData, key: string) => d.players.find((p) => p.key === key);
 const isHost = (d: GameData, who: Seat | null) => !!who && who.id === d.host.id;
-const playing = (d: GameData) => d.phase === 'clue' || d.phase === 'guess' || d.phase === 'reveal';
+const playing = (d: GameData) => d.phase === 'write' || d.phase === 'clue' || d.phase === 'guess' || d.phase === 'reveal';
 
 function newKey(d: GameData, rand: () => number): string {
   for (;;) {
@@ -152,6 +174,7 @@ export function createGame(input: { code: string; host: Seat; ctx: Ctx }): GameD
     game: 1,
     players: [],
     round: null,
+    prompts: null,
     lastSeat: -1,
     history: [],
     deck: shuffled(CARDS.length, input.ctx.rand),
@@ -168,13 +191,17 @@ export function createGame(input: { code: string; host: Seat; ctx: Ctx }): GameD
 
 // ---------- Coming and going ----------
 
-/** Anyone signed in may join, at any time but once it's over: mid-game, they tune from the next round. */
+/** Anyone signed in may join, at any time but once it's over: mid-game, they tune from the next round (and write clues too, if everyone still is). */
 export function join(d: GameData, who: Seat | null, ctx: Ctx): Change {
   if (!who) return { error: 'Sign in to play.' };
   if (byId(d, who.id)) return { data: d };
   if (d.phase === 'cancelled') return { error: 'This game has ended.' };
   if (d.players.length >= MAX_PLAYERS) return { error: `This game is full (${MAX_PLAYERS} players).` };
-  return changed(d, ctx, { players: [...d.players, seated(who, who.key ?? newKey(d, ctx.rand))] });
+  const p = seated(who, who.key ?? newKey(d, ctx.rand));
+  const players = [...d.players, p];
+  if (d.phase !== 'write') return changed(d, ctx, { players });
+  const { prompts, deck } = promptsFor(d, [p], ctx);
+  return changed(d, ctx, { players, prompts: [...d.prompts!, ...prompts], deck });
 }
 
 export function leave(d: GameData, who: Seat | null, ctx: Ctx): Change {
@@ -202,6 +229,9 @@ function without(d: GameData, p: Player, ctx: Ctx): Change {
   let n: GameData = { ...d, players, lastSeat };
   if (!playing(n)) return changed(n, ctx, {});
   if (players.length < MIN_PLAYERS) return finish(n, ctx);
+  // Their clues go with them, played or not.
+  if (n.prompts) n = { ...n, prompts: n.prompts.filter((x) => x.giver !== p.key) };
+  if (n.phase === 'write') return allWritten(n) ? playClues(n, ctx) : changed(n, ctx, {});
   const r = n.round!;
   if (n.phase === 'clue' && r.giver === p.key) return nextRound(n, ctx);
   if (n.phase === 'guess') {
@@ -226,8 +256,121 @@ export function start(d: GameData, who: Seat | null, ctx: Ctx): Change {
   if (d.phase !== 'lobby') return { error: 'The game has already started.' };
   if (d.players.length < MIN_PLAYERS) return { error: `Tuned In needs at least ${MIN_PLAYERS} players.` };
   const players = d.players.map((p) => ({ ...p, score: 0, given: 0 }));
-  return nextRound({ ...d, players, history: [], round: null, lastSeat: -1 }, ctx);
+  const fresh: GameData = { ...d, players, history: [], round: null, prompts: null, lastSeat: -1 };
+  if (players.length < WRITE_TOGETHER) return nextRound(fresh, ctx);
+  const { prompts, deck } = promptsFor(fresh, players, ctx);
+  const timer = d.settings.timer;
+  return changed(fresh, ctx, {
+    phase: 'write',
+    prompts,
+    deck,
+    deadline: timer === 'off' ? null : ctx.now.getTime() + TIMER_MS[timer].clue * d.settings.cluesEach,
+  });
 }
+
+// ---------- Everyone writing at once ----------
+
+const newSignal = (ctx: Ctx) => Math.floor(ctx.rand() * (DIAL_MAX + 1));
+/** Anywhere but where it was, so a swapped prompt always moves. */
+const movedSignal = (was: number, ctx: Ctx) => (was + 1 + Math.floor(ctx.rand() * DIAL_MAX)) % (DIAL_MAX + 1);
+
+/** Deals these people their prompts, no card twice while there are enough. */
+function promptsFor(d: GameData, people: Player[], ctx: Ctx): { prompts: Prompt[]; deck: number[] } {
+  const need = people.length * d.settings.cluesEach;
+  const out = new Set((d.prompts ?? []).map((x) => x.card));
+  let deck = d.deck.length >= need ? d.deck : shuffled(CARDS.length, ctx.rand).filter((c) => !out.has(c));
+  const prompts = people.flatMap((p) =>
+    Array.from({ length: d.settings.cluesEach }, (): Prompt => {
+      const next = deal(deck, ctx.rand);
+      deck = next.deck;
+      return { giver: p.key, card: next.card, signal: newSignal(ctx), text: null, switches: 0 };
+    }),
+  );
+  return { prompts, deck };
+}
+
+const allWritten = (d: GameData) => d.prompts!.length > 0 && d.prompts!.every((x) => x.text !== null);
+
+/** Where in `prompts` this person's `i`th one is, or -1. */
+function promptAt(d: GameData, who: Seat | null, i: number | undefined): number {
+  const p = byId(d, who?.id);
+  if (!p || i === undefined) return -1;
+  let n = 0;
+  return d.prompts!.findIndex((x) => x.giver === p.key && n++ === i);
+}
+
+/** A clue locked in for one of your prompts (or changed). Once everyone's are in, they play. */
+function writeClue(d: GameData, who: Seat | null, i: number | undefined, text: string, ctx: Ctx): Change {
+  const at = promptAt(d, who, i);
+  if (at < 0) return { error: 'That’s not one of your prompts.' };
+  const n = { ...d, prompts: d.prompts!.map((x, j) => (j === at ? { ...x, text } : x)) };
+  return allWritten(n) ? playClues(n, ctx) : changed(n, ctx, {});
+}
+
+/**
+ * The order the written clues play in: everyone's first in a random order, then
+ * everyone's second, and so on. Nobody's come up twice running, unless only theirs are left.
+ */
+export function clueOrder(prompts: Prompt[], rand: () => number): Prompt[] {
+  const laps: Prompt[][] = [];
+  const given = new Map<string, number>();
+  for (const x of prompts) {
+    if (x.text === null) continue;
+    const lap = given.get(x.giver) ?? 0;
+    given.set(x.giver, lap + 1);
+    (laps[lap] ??= []).push(x);
+  }
+  const order: Prompt[] = [];
+  for (const lap of laps) {
+    const mixed = shuffled(lap.length, rand).map((i) => lap[i]!);
+    if (mixed.length > 1 && mixed[0]!.giver === order.at(-1)?.giver) {
+      const swap = 1 + Math.floor(rand() * (mixed.length - 1));
+      [mixed[0], mixed[swap]] = [mixed[swap]!, mixed[0]!];
+    }
+    order.push(...mixed);
+  }
+  return order;
+}
+
+/** The writing is over: the clues that are in start playing. */
+function playClues(d: GameData, ctx: Ctx): Change {
+  return nextClue({ ...d, prompts: clueOrder(d.prompts!, ctx.rand) }, ctx);
+}
+
+/** The next written clue goes out and everyone else tunes, or the game ends. */
+function nextClue(d: GameData, ctx: Ctx): Change {
+  const [x, ...rest] = d.prompts!;
+  const giver = x && byKey(d, x.giver);
+  if (!giver) return finish(d, ctx);
+  const timer = d.settings.timer;
+  return changed(d, ctx, {
+    phase: 'guess',
+    players: d.players.map((p) => (p === giver ? { ...p, given: p.given + 1 } : p)),
+    prompts: rest,
+    round: {
+      n: d.history.length + 1,
+      giver: giver.key,
+      giverName: giver.name,
+      card: x.card,
+      signal: x.signal,
+      clue: x.text,
+      tuners: d.players.filter((p) => p !== giver).map((p) => p.key),
+      needles: {},
+      switches: x.switches,
+    },
+    deadline: timer === 'off' ? null : ctx.now.getTime() + TIMER_MS[timer].guess,
+  });
+}
+
+/** The host stops waiting and plays the clues that are in. */
+export function playNow(d: GameData, who: Seat | null, ctx: Ctx): Change {
+  if (d.phase !== 'write') return { error: 'Nobody’s writing clues now.' };
+  if (!isHost(d, who)) return { error: 'Only the host can do that.' };
+  if (!d.prompts!.some((x) => x.text !== null)) return { error: 'No clues are in yet.' };
+  return playClues(d, ctx);
+}
+
+// ---------- One on the mic at a time ----------
 
 /**
  * Who goes on the mic next: going round from the last person, the next one who has given
@@ -248,8 +391,9 @@ export function nextGiver(d: GameData): Player | null {
   return null;
 }
 
-/** The next person goes on the mic with a fresh channel, or the game ends. */
+/** The next written clue plays, or the next person goes on the mic with a fresh channel, or the game ends. */
 function nextRound(d: GameData, ctx: Ctx): Change {
+  if (d.prompts) return nextClue(d, ctx);
   const giver = nextGiver(d);
   if (!giver) return finish(d, ctx);
   const { card, deck } = deal(d.deck, ctx.rand);
@@ -264,7 +408,7 @@ function nextRound(d: GameData, ctx: Ctx): Change {
       giver: giver.key,
       giverName: giver.name,
       card,
-      signal: Math.floor(ctx.rand() * (DIAL_MAX + 1)),
+      signal: newSignal(ctx),
       clue: null,
       tuners: [],
       needles: {},
@@ -279,19 +423,29 @@ const onMic = (d: GameData, who: Seat | null) => {
   return !!p && !!d.round && d.round.giver === p.key;
 };
 
-/** The one on the mic switches to another channel (the signal stays where it is). */
-export function switchChannel(d: GameData, who: Seat | null, ctx: Ctx): Change {
+/** Swaps a prompt for another: a new channel, and the signal moves somewhere new. */
+export function switchChannel(d: GameData, who: Seat | null, i: number | undefined, ctx: Ctx): Change {
+  if (d.phase === 'write') {
+    const at = promptAt(d, who, i);
+    const x = d.prompts![at];
+    if (!x) return { error: 'That’s not one of your prompts.' };
+    if (x.text !== null) return { error: 'You’ve already locked in a clue for that one.' };
+    if (x.switches >= SWITCHES) return { error: 'No more switches for that one.' };
+    const { card, deck } = deal(d.deck, ctx.rand);
+    return changed(d, ctx, { deck, prompts: d.prompts!.map((y) => (y === x ? { ...x, card, signal: movedSignal(x.signal, ctx), switches: x.switches + 1 } : y)) });
+  }
   if (d.phase !== 'clue' || !onMic(d, who)) return { error: 'Only the one on the mic can switch channels.' };
   const r = d.round!;
   if (r.switches >= SWITCHES) return { error: 'No more switches this round.' };
   const { card, deck } = deal(d.deck, ctx.rand);
-  return changed(d, ctx, { deck, round: { ...r, card, switches: r.switches + 1 } });
+  return changed(d, ctx, { deck, round: { ...r, card, signal: movedSignal(r.signal, ctx), switches: r.switches + 1 } });
 }
 
-/** The clue goes out, and everyone else here starts tuning. */
-export function giveClue(d: GameData, who: Seat | null, text: string, ctx: Ctx): Change {
-  if (d.phase !== 'clue' || !onMic(d, who)) return { error: 'It’s not your turn on the mic.' };
+/** The clue goes out, and everyone else here starts tuning (or, while everyone writes, it's locked in for its prompt `i`). */
+export function giveClue(d: GameData, who: Seat | null, text: string, i: number | undefined, ctx: Ctx): Change {
+  if (d.phase !== 'write' && (d.phase !== 'clue' || !onMic(d, who))) return { error: 'It’s not your turn on the mic.' };
   if (/\d/.test(text)) return { error: 'No numbers in a clue: that’s too easy.' };
+  if (d.phase === 'write') return writeClue(d, who, i, text, ctx);
   const r = d.round!;
   const timer = d.settings.timer;
   return changed(d, ctx, {
@@ -357,24 +511,32 @@ export function pass(d: GameData, who: Seat | null, ctx: Ctx): Change {
   return nextRound(d, ctx);
 }
 
-/** After a reveal, the host or whoever's next on the mic starts the next round. */
+/**
+ * Who, besides the host, may start the next round after a reveal: whoever's next on the
+ * mic, or, when the clues were written together, whoever wrote this one (saying who's next
+ * would spoil it).
+ */
+const starterOf = (d: GameData) => (d.prompts ? byKey(d, d.round!.giver) : nextGiver(d)) ?? null;
+
+/** After a reveal, the host (or `starterOf`) starts the next round. */
 export function next(d: GameData, who: Seat | null, ctx: Ctx): Change {
   if (d.phase !== 'reveal') return { error: 'The round isn’t over.' };
-  const up = nextGiver(d);
-  if (!isHost(d, who) && !(up && who && up.id === who.id)) return { error: 'The host or whoever’s next on the mic starts the next round.' };
+  if (!isHost(d, who) && !(who && starterOf(d)?.id === who.id))
+    return { error: d.prompts ? 'The host or whoever’s clue it was starts the next round.' : 'The host or whoever’s next on the mic starts the next round.' };
   return nextRound(d, ctx);
 }
 
-/** This phase's clock ran out: a silent mic passes, and tuning ends with the needles that are in. */
+/** This phase's clock ran out: writing ends with the clues that are in (none ends the game), a silent mic passes, and tuning ends with the needles that are in. */
 export function timeout(d: GameData, ctx: Ctx): Change | null {
   if (d.deadline === null || ctx.now.getTime() < d.deadline) return null;
+  if (d.phase === 'write') return playClues(d, ctx);
   if (d.phase === 'clue') return nextRound(d, ctx);
   if (d.phase === 'guess') return reveal(d, ctx);
   return null;
 }
 
 function finish(d: GameData, ctx: Ctx): Change {
-  return changed(d, ctx, { phase: 'over', round: null, deadline: null });
+  return changed(d, ctx, { phase: 'over', round: null, prompts: null, deadline: null });
 }
 
 /** After a game: everyone back to the lobby for another, with the same setup. */
@@ -386,6 +548,7 @@ export function again(d: GameData, who: Seat | null, ctx: Ctx): Change {
     game: d.game + 1,
     players: d.players.map((p) => ({ ...p, score: 0, given: 0 })),
     round: null,
+    prompts: null,
     lastSeat: -1,
     history: [],
     deadline: null,
@@ -413,9 +576,11 @@ export function applyMessage(d: GameData, who: Seat | null, msg: ClientMessage, 
     case 'start':
       return start(d, who, ctx);
     case 'clue':
-      return giveClue(d, who, msg.text, ctx);
+      return giveClue(d, who, msg.text, msg.i, ctx);
     case 'switch':
-      return switchChannel(d, who, ctx);
+      return switchChannel(d, who, msg.i, ctx);
+    case 'play':
+      return playNow(d, who, ctx);
     case 'tune':
       return tune(d, who, msg.at, ctx);
     case 'unlock':
@@ -438,8 +603,9 @@ export function applyMessage(d: GameData, who: Seat | null, msg: ClientMessage, 
 /**
  * The game as one person sees it: `userId` is who's looking (null when not signed in, or a
  * TV), `online` the account ids with the game open, `watching` how many connected aren't
- * playing. Before the reveal, only the one on the mic sees the signal, and nobody sees
- * anyone's needle but their own.
+ * playing. Before the reveal, only the clue's giver sees the signal, and nobody sees anyone's
+ * needle but their own. While everyone writes, nobody sees anyone else's prompts or clues,
+ * only how many are in.
  */
 export function view(d: GameData, userId: string | null, online: Set<string>, watching: number, nowMs: number): GameView {
   const me = userId ? byId(d, userId) : undefined;
@@ -447,6 +613,7 @@ export function view(d: GameData, userId: string | null, online: Set<string>, wa
   const last = d.history.at(-1);
   const revealed = d.phase === 'reveal' && !!last && !!r && last.n === r.n;
   const tuning = d.phase === 'guess' && !!r;
+  const writing = d.phase === 'write' ? d.prompts! : [];
 
   const players: PlayerView[] = d.players.map((p) => ({
     key: p.key,
@@ -456,6 +623,8 @@ export function view(d: GameData, userId: string | null, online: Set<string>, wa
     host: p.id === d.host.id,
     score: p.score,
     given: p.given,
+    written: writing.filter((x) => x.giver === p.key && x.text !== null).length,
+    toWrite: writing.filter((x) => x.giver === p.key).length,
     tuning: tuning && r!.tuners.includes(p.key),
     locked: tuning && p.key in r!.needles,
   }));
@@ -476,9 +645,9 @@ export function view(d: GameData, userId: string | null, online: Set<string>, wa
     };
   }
 
-  const up = d.phase === 'reveal' ? nextGiver(d) : null;
+  const up = d.phase === 'reveal' && !d.prompts ? nextGiver(d) : null;
   const inProgress = d.phase === 'clue' || d.phase === 'guess' ? 1 : 0;
-  const toCome = d.players.reduce((n, p) => n + Math.max(0, d.settings.cluesEach - p.given), 0);
+  const toCome = d.prompts ? d.prompts.length : d.players.reduce((n, p) => n + Math.max(0, d.settings.cluesEach - p.given), 0);
 
   return {
     code: d.code,
@@ -494,14 +663,19 @@ export function view(d: GameData, userId: string | null, online: Set<string>, wa
           onMic: !!r && r.giver === me.key && (d.phase === 'clue' || d.phase === 'guess'),
           tuning: tuning && r!.tuners.includes(me.key),
           needle: tuning ? (r!.needles[me.key] ?? null) : null,
+          prompts:
+            d.phase === 'write'
+              ? writing.filter((x) => x.giver === me.key).map((x) => ({ ...CARDS[x.card]!, signal: x.signal, text: x.text, switchesLeft: SWITCHES - x.switches }))
+              : null,
         }
       : null,
     round,
     rounds: d.phase === 'lobby' ? d.players.length * d.settings.cluesEach : Math.min(MAX_ROUNDS, d.history.length + inProgress + toCome),
+    more: d.phase === 'reveal' && (d.prompts ? d.prompts.length > 0 : !!up),
     next: up?.key ?? null,
-    canNext: d.phase === 'reveal' && !!userId && (userId === d.host.id || up?.id === userId),
+    canNext: d.phase === 'reveal' && !!userId && (userId === d.host.id || starterOf(d)?.id === userId),
     timeLeft: d.deadline === null ? null : Math.max(0, d.deadline - nowMs),
-    waiting: tuning ? r!.tuners.filter((k) => !(k in r!.needles)).length : 0,
+    waiting: tuning ? r!.tuners.filter((k) => !(k in r!.needles)).length : players.filter((p) => p.written < p.toWrite).length,
     history: d.phase === 'over' ? d.history : null,
     watching,
   };
