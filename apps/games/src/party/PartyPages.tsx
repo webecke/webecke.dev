@@ -886,15 +886,13 @@ function TvSignup({ room }: { room: RoomView }) {
   );
 }
 
-/** The TV once the host has picked a game: its banner, in its own look, and the code to join. */
+/** The TV once the host has picked a game: its banner, in its own look. The TV names the host only with the crown in the wins list. */
 function TvUpNext({ room }: { room: RoomView }) {
   const ui = SHELF[room.choice!];
   return (
     <div className="flex w-full max-w-5xl flex-col gap-5 text-left">
       <GameBanner id={room.choice!} tv />
-      <p className="font-heading text-center text-4xl font-bold">
-        Up next: {ui.name}. <span className="text-muted-foreground font-normal">{room.hostName || 'The host'} is getting it ready.</span>
-      </p>
+      <p className="font-heading text-center text-4xl font-bold">Up next: {ui.name}</p>
     </div>
   );
 }
@@ -940,7 +938,7 @@ function TvLobby({ room, connected }: { room: RoomView; connected: boolean }) {
           <p className={cn('font-heading text-primary leading-none font-bold tracking-[0.2em]', busy ? 'text-6xl' : 'text-[min(10rem,10vw)]')}>{room.code}</p>
           {!busy && (
             <p className="text-2xl">
-              {room.seats.length} {room.seats.length === 1 ? 'person' : 'people'} here. {room.hostName ? `${room.hostName} is picking a game.` : ''}
+              {room.seats.length} {room.seats.length === 1 ? 'person' : 'people'} here.
             </p>
           )}
           {room.signup ? <TvSignup room={room} /> : room.choice && <TvUpNext room={room} />}
