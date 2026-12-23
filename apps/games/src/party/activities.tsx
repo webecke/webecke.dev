@@ -6,10 +6,12 @@
 import { useMemo, type ReactNode } from 'react';
 import type { ActivityId } from '../../shared/party/activities';
 import type { ClientMessage as RoomMessage, RoomView } from '../../shared/party/online';
+import type { RiotSettings } from '../../shared/rangriot/activity';
 import type { RoyaleSettings } from '../../shared/royale-activity';
 import type { ClientMessage as TunedMessage, GameView, Settings as TunedSettingsValue } from '../../shared/tuned/online';
 import type { PartySettings as MafiaSettings } from '../../shared/mafia/activity';
 import { MafiaBanner, MafiaPhone, MafiaTv, PartyMafiaSettings } from '../games/mafia/PartyMafia';
+import { RiotBanner, RiotPhone, RiotSettingsForm, RiotTv } from '../games/rangriot/RiotParty';
 import { RoyaleBanner, RoyalePhone, RoyaleSettingsForm, RoyaleTv } from '../games/royale/RoyaleParty';
 import { Countdown, TunedBanner, TunedPlay, TunedSettings, TunedTvScreen } from '../games/tuned/TunedPages';
 import { UndertowBanner, UndertowPhone, UndertowSettings, UndertowTv } from '../games/undertow/Party';
@@ -106,5 +108,14 @@ export const ACTIVITY_UI: Record<ActivityId, ActivityUi> = {
     Settings: ({ settings, players, onChange, disabled }) => <QuipsSettings settings={settings as QuipsSettingsValue} players={players} onChange={onChange} disabled={disabled} />,
     Phone: ({ view, room, send, disabled }) => <QuipsPhone view={view} room={room} send={send} disabled={disabled} />,
     Tv: ({ view, room, connected, corner }) => <QuipsTv view={view} room={room} connected={connected} corner={corner} />,
+  },
+  rangriot: {
+    name: 'Rang Riot',
+    blurb: 'Throw your boomerang, catch it, and dodge everyone else’s. Needs a TV.',
+    theme: 'riot',
+    Banner: ({ tv }) => <RiotBanner tv={tv} />,
+    Settings: ({ settings, players, onChange, disabled }) => <RiotSettingsForm settings={settings as RiotSettings} players={players} onChange={onChange} disabled={disabled} />,
+    Phone: RiotPhone,
+    Tv: RiotTv,
   },
 };
