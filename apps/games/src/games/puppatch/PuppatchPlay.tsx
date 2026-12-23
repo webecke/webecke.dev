@@ -349,7 +349,7 @@ export function PuppatchPlay({ level }: { level: number }) {
 
   return (
     <div className="bg-background fixed inset-0 z-40 flex h-dvh flex-col overflow-hidden overscroll-none touch-none select-none [-webkit-touch-callout:none]">
-      <div className="flex shrink-0 items-center gap-1 px-[max(0.4rem,env(safe-area-inset-left))] pt-[max(0.35rem,env(safe-area-inset-top))] pr-[max(0.4rem,env(safe-area-inset-right))]">
+      <div className="flex shrink-0 items-center gap-0.5 px-[max(0.25rem,env(safe-area-inset-left))] pt-[max(0.35rem,env(safe-area-inset-top))] pr-[max(0.25rem,env(safe-area-inset-right))]">
         <Link
           href="/puppatch"
           aria-label="Back to Levels"
@@ -366,7 +366,7 @@ export function PuppatchPlay({ level }: { level: number }) {
             Treats <span className="text-foreground font-bold">{g.treats}</span>
           </span>
           <span className="text-muted-foreground tabular-nums">
-            House <span className="text-foreground font-bold">{g.baseHp}</span>
+            HP <span className="text-foreground font-bold">{g.baseHp}</span>
           </span>
         </div>
         <Button variant="ghost" size="icon" aria-label={paused ? 'Resume' : 'Pause'} disabled={g.phase !== 'play'} onClick={() => setPaused((v) => !v)}>
