@@ -46,10 +46,11 @@ export interface BrawlRules<S, H> {
   /** A phone's controls, or null to drop them. */
   input(raw: unknown): unknown | null;
   /**
-   * The runner's word (already JSON), checked against how many slots the match has: what
-   * the phones show, and once it's over, the slots that won ([] for nobody). Null to refuse it.
+   * The runner's word (already JSON), checked against how many slots the match has and its
+   * settings: what the phones show, and once it's over, the slots that won ([] for nobody).
+   * Null to refuse it.
    */
-  hud(raw: unknown, slots: number): { hud: H; won: number[] | null } | null;
+  hud(raw: unknown, slots: number, settings: S): { hud: H; won: number[] | null } | null;
   /** A snapshot of the match from the runner, for the other TVs to draw, or null to drop it. */
   snapshot?(raw: unknown): unknown | null;
 }
@@ -101,7 +102,7 @@ export function brawlActivity<S, H>(rules: BrawlRules<S, H>): Activity<BrawlData
 
     runner(d, raw) {
       if (d.won) return { data: d };
-      const got = rules.hud(raw, d.slots.length);
+      const got = rules.hud(raw, d.slots.length, d.settings);
       if (!got) return { error: 'That message didn’t make sense.' };
       if (got.won === null && same(got.hud, d.hud)) return { data: d };
       return { data: { ...d, hud: got.hud, won: got.won } };

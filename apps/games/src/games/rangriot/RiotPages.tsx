@@ -38,8 +38,8 @@ const LEVELS: BotLevel[] = ['easy', 'medium', 'hard'];
 const critterName = (slot: number) => CRITTERS[slot]!.name;
 const seed = () => Math.floor(Math.random() * 2 ** 31);
 
-type ArenaPick = ArenaId | 'all';
-const ARENA_OPTIONS: { value: ArenaPick; label: string }[] = [{ value: 'all', label: 'Mix' }, ...ARENA_IDS.map((id) => ({ value: id, label: ARENAS[id].name }))];
+export type ArenaPick = ArenaId | 'all';
+export const ARENA_OPTIONS: { value: ArenaPick; label: string }[] = [{ value: 'all', label: 'Mix' }, ...ARENA_IDS.map((id) => ({ value: id, label: ARENAS[id].name }))];
 
 const POWER_HELP: [PowerKind, string][] = [
   ['triple', 'three boomerangs at once'],
@@ -191,7 +191,7 @@ function JoinGame() {
 
 // ---------- What every match screen shows ----------
 
-function Pips({ points, target, color }: { points: number; target: number; color: string }) {
+export function Pips({ points, target, color }: { points: number; target: number; color: string }) {
   return (
     <span className="flex gap-0.5" aria-label={`${points} of ${target} points`}>
       {Array.from({ length: target }, (_, i) => (
@@ -202,7 +202,7 @@ function Pips({ points, target, color }: { points: number; target: number; color
 }
 
 /** The critters along the top of the arena: who, their points, and whether they're still in. */
-function ScoreStrip({ board, names, slots, className }: { board: Board; names: string[]; slots: number[]; className?: string }) {
+export function ScoreStrip({ board, names, slots, className }: { board: Board; names: string[]; slots: number[]; className?: string }) {
   return (
     <div className={cn('pointer-events-none flex flex-wrap justify-center gap-1', className)}>
       {board.critters.map((c, i) => {
@@ -220,7 +220,7 @@ function ScoreStrip({ board, names, slots, className }: { board: Board; names: s
 }
 
 /** Round N and the countdown, who took the round, sudden death and power-ups picked up. */
-function Banners({ board, names }: { board: Board; names: string[] }) {
+export function Banners({ board, names }: { board: Board; names: string[] }) {
   return (
     <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 text-white [text-shadow:0_2px_8px_rgb(0_0_0/0.6)]">
       {board.count !== null && (
@@ -258,7 +258,7 @@ function AgainButton({ onClick, label }: { onClick: () => void; label: string })
   );
 }
 
-function Results({ board, names, slots, onAgain, again, extra }: { board: Board; names: string[]; slots: number[]; onAgain?: () => void; again?: string; extra?: ReactNode }) {
+export function Results({ board, names, slots, onAgain, again, extra }: { board: Board; names: string[]; slots: number[]; onAgain?: () => void; again?: string; extra?: ReactNode }) {
   const order = board.critters.map((_, i) => i).sort((a, b) => board.scores[b]! - board.scores[a]! || board.critters[b]!.kos - board.critters[a]!.kos);
   const champ = board.champ ?? order[0]!;
   return (
@@ -289,7 +289,7 @@ function Results({ board, names, slots, onAgain, again, extra }: { board: Board;
   );
 }
 
-function SoundButton({ className }: { className?: string }) {
+export function SoundButton({ className }: { className?: string }) {
   const [on, setOn] = useState(soundOn);
   return (
     <Button
@@ -308,7 +308,7 @@ function SoundButton({ className }: { className?: string }) {
 }
 
 /** Sounds for a match on this screen (woken by the first tap or key). */
-function useMatchSounds() {
+export function useMatchSounds() {
   const sounds = useMemo(() => riotSounds(), []);
   useEffect(() => {
     const wake = () => sounds.wake();
