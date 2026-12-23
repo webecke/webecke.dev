@@ -50,15 +50,12 @@ function StartParty() {
   return (
     <Link
       href="/party"
-      className="group bg-card hover:border-primary/40 hover:bg-primary/5 focus-visible:ring-ring flex min-h-14 items-center gap-3 rounded-2xl border py-2 pr-3 pl-2 shadow-sm transition-colors focus-visible:ring-2 focus-visible:outline-none"
+      className="group bg-card hover:border-primary/40 hover:bg-primary/5 focus-visible:ring-ring flex min-h-12 items-center gap-3 rounded-2xl border py-1.5 pr-3 pl-1.5 shadow-sm transition-colors focus-visible:ring-2 focus-visible:outline-none"
     >
-      <span className="bg-primary text-primary-foreground grid size-10 shrink-0 place-items-center rounded-xl shadow-xs">
+      <span className="bg-primary text-primary-foreground grid size-9 shrink-0 place-items-center rounded-xl shadow-xs">
         <PartyPopper aria-hidden className="size-5" />
       </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="leading-tight font-bold">Start a party</span>
-        <span className="text-muted-foreground truncate text-sm">One room, game after game</span>
-      </span>
+      <span className="min-w-0 flex-1 truncate font-bold">Start a party</span>
       <ChevronRight aria-hidden className="text-muted-foreground group-hover:text-primary size-5 shrink-0 transition-transform group-hover:translate-x-0.5" />
     </Link>
   );
