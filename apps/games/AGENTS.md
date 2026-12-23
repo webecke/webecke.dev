@@ -477,22 +477,32 @@ code card, small at the bottom for everyone else).
 Everyone joins on their own phone at `/party/<CODE>`: guests type a name (made unique in
 the room), people signed in join as themselves with their goat. A phone keeps its seat by
 its own made-up id (`games:party:v1:seat`), and an account finds its seat from another
-phone. The host picks a game from the **shelf** with its settings (the room remembers
-each game's last ones). Everyone here plays if they fit; with more here than it takes,
-the host taps **Ask who's in**, every phone gets **I'm in** (first come, up to its
-spots; the TV shows who's in), and the host starts it with whoever's in. Then Play again
-(the same players) or Back to the lobby; the host can end
+phone. A new room has no game picked. The host's **Pick a game** opens the list of the
+games on the **shelf**; the one they pick (`choice` in the room) shows on every phone and
+TV in its own look, "Up next", and the host sets it up (**Settings**, in a dialog; the
+room remembers each game's last ones) and starts it. Everyone here plays if they fit;
+with more here than it takes, the host taps **Ask who's in**, every phone gets **I'm in**
+(first come, up to its spots; the TV shows who's in), and the host starts it with
+whoever's in. After a game the host's phone asks **What next?**: Play again (the same
+players) or Pick a different game (back to none picked). The host can end
 a game, remove someone (mid-game they can't rejoin until it's over), or hand host to
 anyone, and anyone can take host once the host's phone has been away 2 minutes. A game
 that takes newcomers seats people who join mid-game. Each game's winners get a **win**;
 the room shows everyone's wins and the last 20 games. **TV mode** (`/party/<CODE>/tv`)
 must be signed in and connects as nobody, like Mafia's: the code and wins in the lobby,
-each game's own TV screen during it.
+with the shelf's games going by while none is picked (`.party-marquee` in
+`src/styles.css`), the game picked, and each game's own TV screen during it.
 
 - A game on the shelf is an **activity** (`shared/party/activity.ts`): its rules as plain
   functions (start, parse, apply, join, leave, the clock, what each page sees, and its
-  result), known by seat key, never account id. `shared/party/activities.ts` lists them;
-  `src/party/activities.tsx` has each one's phone, TV and settings screens.
+  result), known by seat key, never account id. `shared/party/activities.ts` lists them.
+  On the page each has a **card** (`src/party/shelf.ts`: name, blurb, look, how many play,
+  where it runs; `tests/party-shelf.test.ts` checks it matches the rules) and its
+  **screens** (`src/party/screens/<id>.tsx`: banner, settings, phone and TV), its own
+  download, fetched when the host picks it (`useScreens` in `src/party/activities.tsx`).
+  The lobby needs only the cards, so a phone downloads only the games it plays. Inside a
+  party a game's own end screen has no Play again (the room's What next? does that),
+  except over a full-screen game (Sol & Nox's level card, Bannerfall's battle).
 - **Tuned In** is the first (`shared/tuned/activity.ts`): its own rules, with the room
   doing the lobby, joining, Play again and ending (the room's host counts as its host).
   Three or more: the top score wins (ties share). Two play together, so both win at
@@ -513,8 +523,13 @@ each game's own TV screen during it.
   game's phone and TV screens get a `stream` port (`src/party/stream.ts`: `send`, and
   `listen` outside React). The tests for these play a made-up game
   (`tests/party-runner.test.ts`).
-- Still to come (`docs/plan.md`): the other live games as activities (Mafia, Goat
-  Royale, Rang Riot, Bannerfall, Sol & Nox, Undertow), then Clash of Quips.
+- **The rest of the shelf** (`shared/<game>/activity.ts`, screens in each game's folder):
+  **Mafia** and **Undertow** run on the server (Mafia keeps its records; Undertow's clock
+  is the room's), as does **Clash of Quips** (`shared/quips/`: prompts in `prompts.ts`).
+  **Goat Royale** and **Rang Riot** run on the lead TV, the phones' controls streaming to
+  it (`shared/tv-brawl.ts`). **Sol & Nox**'s world is the server's, and positions stream
+  to everyone. **Bannerfall** runs on a player's page; if that page goes, the next one
+  starts the battle over. Next (`docs/plan.md`): each game's own pages onto rooms.
 
 **Table games** (most of the turn-based type) are games for 2 to 4 seats played at a shared
 **table** (`shared/table/`): online by a join code (`/<game>/<CODE>`, the same
@@ -1073,7 +1088,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`), the lobby, the game screens (`Screen.tsx`: the reveal, play, meetings and the end), the station on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons, stick and map over it (`PlayField.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), an online game (`Game.tsx`), TV mode (`TvGame.tsx`), how a sabotage looks on both (`Emergency.tsx`: the alarm frame, the splash when one starts or is fixed, what to fix), practice (`Practice.tsx`) and the art (`art.tsx`) |
 | `src/games/tuned/` | Tuned In's pages (`TunedPages.tsx`; they load lazily): the front page, a game (the lobby and setup, the clue, tuning, the reveal, the end, the room and the host's tools) and TV mode. Also the dial (`Dial.tsx`: the bands, your needle, everyone's at the reveal), the icon (`art.tsx`) and the last game you were in (`storage.ts`) |
-| `src/party/` | Webecke Party's pages (`PartyPages.tsx`; they load lazily): `/party` (start one, join one, the shelf), a room on a phone (taking a seat, the lobby with the shelf, who's in, people and wins, tonight's games, and each game), and the room on a TV. Each game's screens (`activities.tsx`) and the phone's own seat id and last room (`storage.ts`) |
+| `src/party/` | Webecke Party's pages (`PartyPages.tsx`; they load lazily): `/party` (start one, join one, the shelf), a room on a phone (taking a seat, the lobby with Pick a game and the game picked, who's in, What next?, people and wins, tonight's games, and each game), and the room on a TV. Each game's card (`shelf.ts`), its screens (`screens/<id>.tsx`, each its own download; `activities.tsx` loads them) and the phone's own seat id and last room (`storage.ts`) |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack, Mafia, Undertow, Tuned In and Webecke Party: reconnects by itself, pings to stay open. Messages other than `state`, `error` and `gone` (Undertow's `pos`) go to its third argument |
 | `src/games/chess/` | Chess's pages (`ChessPages.tsx`: the table game's board, settings and how-to, and your games from before) and the board (`Board.tsx`). The old online games' page (`GamePage.tsx`), its API calls (`api.ts`: a 401 sends you to sign in) and hooks (polling, the clock) stay until those games are done |
 | `src/games/maki/` | Maki Loop's pages (`MakiPages.tsx`; they load lazily): the front page (`MakiHome.tsx`), a round (`MakiPlay.tsx`: fills the screen; the belt's clock, pause, clear and jam), the board (`Board.tsx`: the belt, boxes and lids, the frame loop that glides the seats and hops pieces between places, tap areas over the boxes), where every cell, box and compartment goes for each shape and the one scale they're drawn at (`track.ts`), the sushi and icon (`Sushi.tsx`), the bar picture on the front page and when a level is cleared (`Scene.tsx`: a noren over the counter, sushi riding the loop), each level's recipe (`levels.ts`) and what it keeps on the phone (`storage.ts`). It shares Waddles' haptics and its vibrate switch |

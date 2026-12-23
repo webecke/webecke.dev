@@ -5,8 +5,10 @@
  *
  * A room has seats (guests with a typed name, or people signed in with their own name and
  * goat), a host, and at most one game at a time: an activity (activity.ts) started from
- * the room's lobby. When a game ends by its own rules, its winners each get a win, and it
- * stays on screen until the host plays it again or goes back to the lobby.
+ * the room's lobby. The host first chooses a game (`choice`; a new room has none), so every
+ * page and TV shows what's next, then starts it. When a game ends by its own rules, its
+ * winners each get a win, and it stays on screen until the host plays it again or picks a
+ * different one, which takes the room back to no game chosen.
  *
  * Every function takes `ctx` (the time, randomness, who's online and how many TVs are
  * here) and returns the changed room or why not. Nothing here sends.
@@ -75,6 +77,8 @@ export interface RoomData {
   now: NowPlaying | null;
   /** A game the host picked with fewer spots than people here, while people opt in. Missing in rooms from before it. */
   signup?: Signup | null;
+  /** The game the host has chosen to play next, or null for none yet. Missing in rooms from before it. */
+  choice?: ActivityId | null;
   /** Games started in this room. */
   game: number;
   shelf: Partial<Record<ActivityId, unknown>>;
@@ -160,6 +164,7 @@ export function createRoom(input: { code: string; opener: Person; secret: string
     kicked: [],
     now: null,
     signup: null,
+    choice: null,
     game: 0,
     shelf: {},
     history: [],
@@ -297,6 +302,24 @@ export function presence(d: RoomData, ctx: Pick<RoomCtx, 'now' | 'online'>): Roo
 // ---------- Games ----------
 
 /**
+ * The host chooses the next game, or none (`id` null), so everyone sees what's coming. Its
+ * settings, when given, are kept for it, as Play again and the shelf keep them. Not while a
+ * game is on or people are opting in; after a game, choosing one leaves that game.
+ */
+export function choose(d: RoomData, who: Who, id: ActivityId | null, rawSettings: unknown, ctx: RoomCtx): RoomChange {
+  if (!isHost(d, who)) return { error: 'Only the host picks the game.' };
+  if (playing(d)) return { error: 'A game is on. End it first.' };
+  if (d.signup) return { error: 'People are saying if they’re in. Pick another game first.' };
+  if (id === null) return d.choice || d.now ? changed(d, ctx, { choice: null, now: null, kicked: [] }) : { data: d };
+  const activity = ACTIVITIES[id];
+  if (!activity) return { error: 'There’s no such game.' };
+  const settings = rawSettings === undefined ? undefined : activity.settings.parse(rawSettings);
+  if (rawSettings !== undefined && settings === null) return { error: 'Those settings didn’t make sense.' };
+  if (d.choice === id && !d.now && settings === undefined) return { data: d };
+  return changed(d, ctx, { choice: id, now: null, kicked: [], ...(settings !== undefined ? { shelf: { ...d.shelf, [id]: settings } } : {}) });
+}
+
+/**
  * The host picks a game. When everyone here fits, everyone here plays and it starts. With
  * more here than it takes, people opt in instead (`signup`), and the host starts it.
  */
@@ -308,7 +331,7 @@ export function pick(d: RoomData, who: Who, id: ActivityId, rawSettings: unknown
   if (activity.needsTv && ctx.tvs === 0) return { error: `${activity.name} needs a TV. Open this room on one first.` };
   const settings = activity.settings.parse(rawSettings) ?? activity.settings.parse(d.shelf[id]) ?? activity.settings.initial;
   const here = d.seats.filter((s) => ctx.online.has(s.key)).map((s) => s.key);
-  if (here.length > activity.players.max) return changed(d, ctx, { signup: { id, settings, in: [] }, shelf: { ...d.shelf, [id]: settings } });
+  if (here.length > activity.players.max) return changed(d, ctx, { signup: { id, settings, in: [] }, choice: id, shelf: { ...d.shelf, [id]: settings } });
   return startGame({ ...d, now: null }, id, settings, here, ctx);
 }
 
@@ -344,6 +367,7 @@ function startGame(d: RoomData, id: ActivityId, settings: unknown, players: stri
   return changed(d, ctx, {
     now: { id, game, players, settings, data: started.data, winners: null },
     signup: null,
+    choice: id,
     game,
     seats: d.seats.map((s) => (players.includes(s.key) ? { ...s, played: s.played + 1 } : s)),
     shelf: { ...d.shelf, [id]: settings },
@@ -366,13 +390,16 @@ export function end(d: RoomData, who: Who, ctx: RoomCtx): RoomChange {
   return changed(d, ctx, { now: null, kicked: [] });
 }
 
-/** After a game (or while people opt in): back to the lobby to pick the next. */
+/**
+ * While people opt in: back to the lobby with the same game chosen. After a game: a
+ * different game, so back to the lobby with none chosen.
+ */
 export function lobby(d: RoomData, who: Who, ctx: RoomCtx): RoomChange {
   if (!isHost(d, who)) return { error: 'Only the host can do that.' };
   if (d.signup) return changed(d, ctx, { signup: null });
   if (!d.now) return { data: d };
   if (d.now.winners === null) return { error: 'A game is on. End it first.' };
-  return changed(d, ctx, { now: null, kicked: [] });
+  return changed(d, ctx, { now: null, choice: null, kicked: [] });
 }
 
 /** A message for the game being played, from someone seated. */
@@ -471,6 +498,8 @@ export function applyMessage(d: RoomData, who: Who, msg: ClientMessage, ctx: Roo
       return handHost(d, who, msg.seat, ctx);
     case 'take-host':
       return takeHost(d, who, ctx);
+    case 'choose':
+      return choose(d, who, msg.activity, msg.settings, ctx);
     case 'pick':
       return pick(d, who, msg.activity, msg.settings, ctx);
     case 'in':
@@ -547,6 +576,7 @@ export function view(
         }
       : null,
     signup: d.signup ? { id: d.signup.id, in: d.signup.in, ...ACTIVITIES[d.signup.id].players } : null,
+    choice: d.choice ?? null,
     shelf: d.shelf,
     history: d.history,
     canTakeHost: canTakeHost(d, me?.key, ctx),

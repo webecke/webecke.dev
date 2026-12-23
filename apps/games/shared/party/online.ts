@@ -83,6 +83,8 @@ export interface RoomView {
   activity: ActivityView | null;
   /** The host picked a game with fewer spots than people here: who's in so far (seat keys, first come). */
   signup: SignupView | null;
+  /** The game the host has chosen to play next (and the one on, or just played), or null for none yet. */
+  choice: ActivityId | null;
   /** The settings each game was last played with, so Play again and the shelf keep them. */
   shelf: Partial<Record<ActivityId, unknown>>;
   history: PastGame[];
@@ -106,6 +108,8 @@ export type ClientMessage =
   | { t: 'kick'; seat: string }
   | { t: 'host'; seat: string }
   | { t: 'take-host' }
+  /** The host chooses the next game (null for none), with its settings to keep, if given. */
+  | { t: 'choose'; activity: ActivityId | null; settings?: unknown }
   | { t: 'pick'; activity: ActivityId; settings: unknown }
   | { t: 'in' }
   | { t: 'out' }
@@ -153,6 +157,11 @@ export function parseClientMessage(raw: unknown, activities: readonly string[]):
     case 'kick':
     case 'host':
       return isKey(o.seat) ? { t: o.t, seat: o.seat } : null;
+    case 'choose': {
+      if (o.activity === null) return { t: 'choose', activity: null };
+      if (typeof o.activity !== 'string' || !activities.includes(o.activity)) return null;
+      return 'settings' in o ? { t: 'choose', activity: o.activity as ActivityId, settings: o.settings } : { t: 'choose', activity: o.activity as ActivityId };
+    }
     case 'pick': {
       if (typeof o.activity !== 'string' || !activities.includes(o.activity)) return null;
       return { t: 'pick', activity: o.activity as ActivityId, settings: o.settings ?? null };

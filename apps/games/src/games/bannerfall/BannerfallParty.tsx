@@ -1,6 +1,6 @@
 /**
  * Bannerfall in a Webecke Party room (shared/bannerfall/activity.ts): the troops step, then
- * the battle on each phone and on the TV. These load lazily (src/games/bannerfall/party.tsx).
+ * the battle on each phone and on the TV. These load lazily (src/party/screens/bannerfall.tsx).
  *
  * One player's page is the room's runner (`room.runner`): it runs the battle with the
  * game's own engine (engine.ts), plays its own seat on it, hears the others' asks from the
