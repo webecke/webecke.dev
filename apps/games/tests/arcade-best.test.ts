@@ -72,7 +72,7 @@ describe('two bests put together', () => {
 
 describe('which games have one', () => {
   it('is every arcade game but Spellweave, kept where it always was', () => {
-    expect(ARCADE_GAMES.filter(hasBest)).toEqual(['dash', 'parry', 'slinger', 'tiles', 'buzzybee']);
+    expect(ARCADE_GAMES.filter(hasBest)).toEqual(['dash', 'parry', 'slinger', 'tiles', 'buzzybee', 'puppatch']);
     for (const [game, id] of Object.entries(BEST_SAVES)) expect(SAVE_KEYS[id]).toBe(`games:${game}:v1:best`);
   });
 });

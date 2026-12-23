@@ -20,6 +20,7 @@ export const BEST_SAVES = {
   slinger: 'slinger-best',
   tiles: 'tiles-best',
   buzzybee: 'buzzybee-best',
+  puppatch: 'puppatch-best',
 } as const satisfies Partial<Record<ArcadeGame, SaveId>>;
 
 export type BestGame = keyof typeof BEST_SAVES;

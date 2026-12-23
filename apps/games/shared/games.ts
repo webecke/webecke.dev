@@ -65,6 +65,7 @@ export const GAME_TYPE_OF = {
   beacon: 'arcade',
   gatecrash: 'arcade',
   nightshift: 'arcade',
+  puppatch: 'arcade',
   chess: 'turn-based',
   tack: 'turn-based',
   tidepool: 'turn-based',

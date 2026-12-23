@@ -28,6 +28,7 @@ const PROGRESS: Partial<Record<GameId, SaveId[]>> = {
   slinger: ['slinger-best'],
   tiles: ['tiles-best'],
   buzzybee: ['buzzybee-best'],
+  puppatch: ['puppatch-best'],
   waddle: ['waddle-progress'],
   birdle: ['birdle-days'],
   gemnook: ['gemnook'],

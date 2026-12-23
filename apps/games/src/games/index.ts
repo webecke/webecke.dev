@@ -43,6 +43,7 @@ import { BuzzyBeeIcon } from './buzzybee/BuzzyBeeIcon';
 import { BeaconIcon } from './beacon/art';
 import { GatecrashIcon } from './gatecrash/art';
 import { NightShiftIcon } from './nightshift/art';
+import { PuppatchIcon } from './puppatch/art';
 import { BannerfallIcon } from './bannerfall/art';
 import { SolnoxIcon } from './solnox/art';
 import { LowstarIcon } from './lowstar/art';
@@ -427,6 +428,15 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: NightShiftIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'nightshift', color: '#23306b' },
+  },
+  puppatch: {
+    slug: 'puppatch',
+    name: 'Puppy Patch',
+    hook: 'Merge pups, guard the doghouse',
+    tagline: 'Baby puppies guard a backyard meadow. Merge matching pups, rescue friends from locked baskets, and keep the pests off the Cozy Doghouse.',
+    Icon: PuppatchIcon,
+    players: { min: 1, max: 1 },
+    theme: { name: 'puppatch', color: '#c4843a' },
   },
   bannerfall: {
     slug: 'bannerfall',

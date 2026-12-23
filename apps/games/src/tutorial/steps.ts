@@ -145,6 +145,10 @@ export const ART_NAMES = [
   'nightshift-2',
   'nightshift-3',
   'nightshift-4',
+  'puppatch-1',
+  'puppatch-2',
+  'puppatch-3',
+  'puppatch-4',
   'bannerfall-1',
   'bannerfall-2',
   'bannerfall-3',
@@ -860,6 +864,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Fill the picture',
       text: 'Finish when every socket holds its color. Undo the last move, or restart if the tray is full and stuck.',
       art: 'gemnook-4',
+    },
+  ],
+  puppatch: [
+    {
+      title: 'Puppies guard the path',
+      text: 'Baby pups sit on garden spots and bark at pests walking the dirt path to the Cozy Doghouse. Keep the doghouse above 0 HP.',
+      art: 'puppatch-1',
+    },
+    {
+      title: 'Merge matching pups',
+      text: 'Drag a puppy, or tap one then tap a spot. Two of the same breed and level merge into a bigger, stronger pup.',
+      art: 'puppatch-2',
+    },
+    {
+      title: 'Rescue locked friends',
+      text: 'Tap a basket, or wait until no pest is in range, and nearby pups chip it open. The rescued puppy joins you and unlocks that breed.',
+      art: 'puppatch-3',
+    },
+    {
+      title: 'Call more puppies',
+      text: 'Pests drop Treats. Spend them to Call a Puppy onto an open spot. Waves keep coming: merge, rescue, and beat your best.',
+      art: 'puppatch-4',
     },
   ],
   nightshift: [

@@ -3517,6 +3517,58 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <SnChar role={1} x={152} feet={122} />
     </Scene>
   ),
+  'puppatch-1': () => (
+    <Scene bg="#9fd4ff">
+      <PupMeadow />
+      <path d="M200 28v28H48v52h150" fill="none" stroke="#d2a36a" strokeWidth="14" strokeLinecap="round" />
+      <PupPic x={78} y={48} />
+      <PupPic x={118} y={48} />
+      <PupPest x={188} y={40} />
+      <PupHouse x={206} y={118} />
+    </Scene>
+  ),
+  'puppatch-2': () => (
+    <Scene bg="#9fd4ff">
+      <PupMeadow />
+      <PupPic x={70} y={78} />
+      <PupPic x={118} y={78} />
+      <Arrow x1={88} y1={78} x2={104} y2={78} c="#7a4a12" w={2.5} />
+      <g className="tut-pulse">
+        <circle cx={168} cy={78} r="18" fill="none" stroke="#ffd24a" strokeWidth="3" />
+      </g>
+      <PupPic x={168} y={78} big />
+      <Label x={168} y={112} c="#7a4a12" size={12}>
+        Lv 2
+      </Label>
+    </Scene>
+  ),
+  'puppatch-3': () => (
+    <Scene bg="#9fd4ff">
+      <PupMeadow />
+      <PupPic x={64} y={80} />
+      <rect x="118" y="62" width="36" height="28" rx="6" fill="#e8c98a" stroke="#b8894a" strokeWidth="2" />
+      <circle cx="136" cy="74" r="8" fill="#f4f7ff" />
+      <Label x={136} y={52} c="#7a4a12" size={12}>
+        30
+      </Label>
+      <Tap x={136} y={78} c="#7a4a12" />
+      <Arrow x1={84} y1={80} x2={114} y2={78} c="#7a4a12" w={2.5} dash="4 4" />
+    </Scene>
+  ),
+  'puppatch-4': () => (
+    <Scene bg="#9fd4ff">
+      <PupMeadow />
+      <PupPic x={70} y={70} />
+      <PupPic x={112} y={70} />
+      <rect x="148" y="96" width="72" height="28" rx="10" fill="#c4843a" />
+      <Label x={184} y={114} c="#fff8e0" size={11}>
+        Call a Puppy
+      </Label>
+      <Label x={184} y={48} c="#7a4a12" size={12}>
+        Treats
+      </Label>
+    </Scene>
+  ),
 };
 
 // ——— Sol & Nox ———
@@ -3703,6 +3755,48 @@ function NookTray({ gems }: { gems: number[] }) {
       {gems.map((c, i) => (
         <circle key={i} cx={48 + i * 28} cy={126} r="9" fill={GEM_LOOK[c - 1]!.fill} />
       ))}
+    </g>
+  );
+}
+
+function PupMeadow() {
+  return (
+    <g>
+      <rect y="28" width={W} height="122" fill="#8ed06a" />
+      <circle cx="210" cy="18" r="10" fill="#ffe27a" />
+    </g>
+  );
+}
+
+function PupPic({ x, y, big }: { x: number; y: number; big?: boolean }) {
+  const s = big ? 1.2 : 1;
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`}>
+      <ellipse cx="-7" cy="-8" rx="4" ry="6" fill="#c48a32" />
+      <ellipse cx="7" cy="-8" rx="4" ry="6" fill="#c48a32" />
+      <circle cx="0" cy="-2" r="10" fill="#e0b15a" />
+      <ellipse cx="0" cy="6" rx="11" ry="8" fill="#e0b15a" />
+      <circle cx="-3" cy="-3" r="1.4" fill="#2b1a0e" />
+      <circle cx="3" cy="-3" r="1.4" fill="#2b1a0e" />
+      <path d="M-6 4h12l-6 5z" fill="#e85d4c" />
+    </g>
+  );
+}
+
+function PupPest({ x, y }: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <ellipse cx="0" cy="2" rx="8" ry="6" fill="#a86b3c" />
+      <ellipse cx="8" cy="-3" rx="3.5" ry="6" fill="#a86b3c" transform="rotate(30 8 -3)" />
+    </g>
+  );
+}
+
+function PupHouse({ x, y }: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <rect x="-12" y="-6" width="24" height="16" fill="#c4844a" />
+      <path d="M-15 -6L0 -18 15 -6Z" fill="#d4543c" />
     </g>
   );
 }

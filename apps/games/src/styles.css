@@ -2901,6 +2901,28 @@ html.play-full body {
     --input: #38427a;
   }
 }
+/* Puppy Patch: biscuit gold and meadow green on pale cream; a twilight meadow by night. */
+:root[data-theme='puppatch'] {
+  --brand: #c4843a;
+  --brand-accent: #8ed06a;
+  --brand-accent-foreground: #1a2a10;
+  --background: #fff8ea;
+  --muted: #f3ead4;
+  --muted-foreground: #6a5434;
+  --border: #e6d4b0;
+  --input: #d4be90;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='puppatch'] {
+    --background: #1c2438;
+    --card: #243044;
+    --muted: #2c3a50;
+    --muted-foreground: #d0c6b0;
+    --border: #3a4a62;
+    --input: #4a5c78;
+  }
+}
+
 /* The top of Night Shift's page: a night sky over a row of lit towers, in both modes. */
 .nightshift-sky {
   background-color: #141a40;
