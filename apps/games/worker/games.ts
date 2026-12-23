@@ -62,6 +62,7 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   rangriot: (request, env, user) => handleRangRiot(request, env, user),
   bannerfall: (request, env, user) => handleBannerfall(request, env, user),
   solnox: (request, env, user) => handleSolnox(request, env, user),
+  // Undertow plays in Webecke Party rooms: its API keeps only your record.
   undertow: (request, env, user) => handleUndertow(request, env, user),
   tuned: (request, env, user) => handleTuned(request, env, user),
   // Clash of Quips is played only in a Webecke Party room (/api/party/): it has no API of its own.

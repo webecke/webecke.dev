@@ -1,17 +1,15 @@
 /**
- * A game, whatever phase it's in, for online and practice games alike: the lobby as a
- * page, then the dive full screen (the reveal, playing, meetings, the ending). A Webecke
- * Party room shows it too (src/games/undertow/Party.tsx): `inline` draws it in the room's
- * page instead, for someone watching and for the end.
+ * A dive, whatever phase it's in, for party rooms (Party.tsx) and practice alike: full
+ * screen (the reveal, playing, meetings, the ending), or with `inline` in the room's page
+ * instead, for someone watching and for the end. Both start the dive at once, so neither
+ * has a lobby, and neither is ended by Undertow's own host.
  */
-import { Alert, AlertDescription, Button, ButtonLink, cn } from '@webecke/ui';
+import { Alert, AlertDescription, Button, cn } from '@webecke/ui';
 import { RotateCcw } from 'lucide-react';
 import { useEffect, useRef, type MutableRefObject, type ReactNode } from 'react';
 import type { ClientMessage, GameView, StoryLine } from '../../../shared/undertow/online';
 import { DiverBadge } from './art';
-import { Lobby } from './Lobby';
 import { Meeting } from './Meeting';
-import { UndertowPage } from './parts';
 import { PlayField, type Moved } from './PlayField';
 import type { Snap } from './Stage';
 
@@ -24,21 +22,18 @@ export function Screen({
   onAgain,
   moved,
   inline = false,
-  tvHref,
 }: {
   game: GameView;
   send: (m: ClientMessage) => void;
   snaps: MutableRefObject<Snap[]>;
   error: string | null;
   onLeave: () => void;
-  /** Practice: start a new game. Online games ask the host instead. */
+  /** Start a new game: practice, and a party room's host. */
   onAgain?: () => void;
   /** Where the game moved you since `game` came (a party room says so on its stream). */
   moved?: Moved | null;
   /** In the page, in a box, rather than over the whole screen. The end then has no Done: the page around it has its own way on. */
   inline?: boolean;
-  /** Where someone watching can show it on a TV; null for nowhere. */
-  tvHref?: string | null;
 }) {
   // Each new state from the game: the countdowns count from here.
   const stamp = useStamp(game);
@@ -49,14 +44,7 @@ export function Screen({
     return () => document.documentElement.classList.remove('overflow-hidden');
   }, [full]);
 
-  if (game.phase === 'lobby') return <Lobby game={game} send={send} error={error} />;
-  if (game.phase === 'cancelled')
-    return (
-      <UndertowPage title={`Game ${game.code}`}>
-        <p className="text-lg">The host ended this game.</p>
-        <ButtonLink href="/undertow">Back to Undertow</ButtonLink>
-      </UndertowPage>
-    );
+  if (game.phase === 'lobby' || game.phase === 'cancelled') return null;
   return (
     <div
       className={cn(
@@ -64,10 +52,10 @@ export function Screen({
         !inline ? 'fixed inset-0 z-40' : cn('relative overflow-hidden rounded-2xl', game.phase === 'meeting' ? 'h-[75svh] min-h-96' : game.phase !== 'over' && 'h-72'),
       )}
     >
-      {(game.phase === 'play' || game.phase === 'reveal') && <PlayField game={game} stamp={stamp} snaps={snaps} send={send} onLeave={onLeave} moved={moved} tvHref={tvHref} />}
+      {(game.phase === 'play' || game.phase === 'reveal') && <PlayField game={game} stamp={stamp} snaps={snaps} send={send} onLeave={onLeave} moved={moved} />}
       {game.phase === 'reveal' && <Reveal game={game} />}
       {game.phase === 'meeting' && <Meeting game={game} send={send} stamp={stamp} />}
-      {game.phase === 'over' && <Ending game={game} send={send} onAgain={onAgain} onLeave={inline ? undefined : onLeave} />}
+      {game.phase === 'over' && <Ending game={game} onAgain={onAgain} onLeave={inline ? undefined : onLeave} />}
       {error && (
         <div className="pointer-events-none absolute inset-x-0 top-16 z-50 flex justify-center px-3">
           <Alert variant="destructive" className="max-w-sm shadow-lg">
@@ -133,7 +121,7 @@ export const WHY = {
   breach: 'The hull gave way.',
 } as const;
 
-function Ending({ game, send, onAgain, onLeave }: { game: GameView; send: (m: ClientMessage) => void; onAgain?: () => void; onLeave?: () => void }) {
+function Ending({ game, onAgain, onLeave }: { game: GameView; onAgain?: () => void; onLeave?: () => void }) {
   const w = game.winner!;
   const divers = w.side === 'diver';
   const youWon = game.you?.role === w.side;
@@ -184,10 +172,6 @@ function Ending({ game, send, onAgain, onLeave }: { game: GameView; send: (m: Cl
           {onAgain ? (
             <Button size="lg" onClick={onAgain}>
               <RotateCcw /> Play again
-            </Button>
-          ) : game.host ? (
-            <Button size="lg" onClick={() => send({ t: 'again' })}>
-              <RotateCcw /> Back to the lobby
             </Button>
           ) : (
             <p className="text-white/70">Waiting for {game.hostName} to start another.</p>

@@ -9,7 +9,7 @@ import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/par
 import type { UndertowStreamOut } from '../../../shared/undertow/activity';
 import { maxMimics, type ClientMessage, type GameView, type Settings } from '../../../shared/undertow/online';
 import type { StreamPort } from '../../party/stream';
-import { Rules } from './Lobby';
+import { Rules } from './Rules';
 import type { Moved } from './PlayField';
 import { Screen } from './Screen';
 import type { Snap } from './Stage';
@@ -80,7 +80,6 @@ export function UndertowPhone({
       moved={moved?.game === game ? moved : null}
       // Watching, and the end, sit in the room's page, under its own buttons and the winners.
       inline={!g.you || g.phase === 'over' || g.phase === 'cancelled'}
-      tvHref={null}
     />
   );
 }
@@ -97,5 +96,5 @@ export function UndertowSettings({ settings, players, onChange, disabled }: { se
 
 export function UndertowTv({ view, room, connected, corner }: { view: unknown; room: RoomView; connected: boolean; corner: ReactNode }) {
   const g = useMemo(() => ({ ...(view as GameView), watching: room.watching }), [view, room.watching]);
-  return <UndertowTvScreen code={room.code} g={g} connected={connected} corner={corner} />;
+  return <UndertowTvScreen g={g} connected={connected} corner={corner} />;
 }
