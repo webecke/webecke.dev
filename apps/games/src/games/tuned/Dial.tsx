@@ -8,7 +8,7 @@ import { Avatar, Button, cn } from '@webecke/ui';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { BANDS, DIAL_MAX, type NeedleResult } from '../../../shared/tuned/online';
-import { CX, CY, FACE, H, PAD, R, W, facePlaces, point } from './geometry';
+import { CX, CY, H, R, W, facePlaces, point, roomFor } from './geometry';
 
 /** A wedge of the dial from notch `a` to notch `b` (fractions allowed), out to radius `r`. */
 function wedge(a: number, b: number, r: number): string {
@@ -86,7 +86,7 @@ export interface DialProps {
   left: string;
   right: string;
   className?: string;
-  /** For a TV: bigger end labels, and always room for faces round it, so it stays the same size at the reveal. */
+  /** For a TV: bigger end labels, as big as fits the screen's height, and always room for a layer of faces, so it only shrinks at the reveal for a tall stack. */
   big?: boolean;
   /** Show the two ends' names under the dial (the default). */
   ends?: boolean;
@@ -98,8 +98,10 @@ export function Dial({ signal, bands = true, needle, onTune, needles, left, righ
   const dragging = useRef(false);
   const live = !!onTune;
   const faces = facePlaces(needles ?? []);
-  const pad = big || needles ? PAD : { x: 0, top: 0 };
-  const box = { w: W + 2 * pad.x, h: H + pad.top };
+  const pad = big || needles ? roomFor(faces) : { left: 0, right: 0, top: 0 };
+  // A TV has width to spare: keep the dial in the middle.
+  if (big) pad.left = pad.right = Math.max(pad.left, pad.right);
+  const box = { w: W + pad.left + pad.right, h: H + pad.top };
 
   const tuneTo = (v: number) => {
     if (!onTune) return;
@@ -141,11 +143,11 @@ export function Dial({ signal, bands = true, needle, onTune, needles, left, righ
   const toward = (v: number) => (v < 45 ? `toward ${left}` : v > 55 ? `toward ${right}` : 'in the middle');
 
   return (
-    <div className={cn('flex flex-col gap-2', className)}>
+    <div className={cn('flex flex-col gap-2', className)} style={big ? { maxWidth: `calc((100svh - 24rem) * ${((box.w / box.h) * 0.96).toFixed(3)})` } : undefined}>
       <div className="relative">
       <svg
         ref={svg}
-        viewBox={`${-pad.x} ${-pad.top} ${box.w} ${box.h}`}
+        viewBox={`${-pad.left} ${-pad.top} ${box.w} ${box.h}`}
         className={cn('tuned-dial block w-full touch-none select-none', live && 'cursor-grab active:cursor-grabbing focus-visible:outline-none')}
         role={live ? 'slider' : 'img'}
         tabIndex={live ? 0 : undefined}
@@ -227,12 +229,11 @@ export function Dial({ signal, bands = true, needle, onTune, needles, left, righ
 
         {/* Everyone's needles at the reveal. */}
         {needles?.map((n) => {
-          const tip = point(n.at, R + 8);
-          const face = faces.get(n.key)!;
+          const face = faces.places.get(n.key)!;
           return (
             <g key={n.key} className="tuned-needle">
-              <line x1={CX} y1={CY} x2={tip.x} y2={tip.y} stroke="#0b0a22" strokeWidth="4.5" strokeLinecap="round" />
-              <path d={`M${CX} ${CY}L${tip.x} ${tip.y}L${face.x} ${face.y}`} fill="none" stroke={n.color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+              <line x1={CX} y1={CY} x2={face.x} y2={face.y} stroke="#0b0a22" strokeWidth="4.5" strokeLinecap="round" />
+              <path d={`M${CX} ${CY}L${face.x} ${face.y}`} stroke={n.color} strokeWidth="2.5" strokeLinecap="round" />
             </g>
           );
         })}
@@ -278,13 +279,13 @@ export function Dial({ signal, bands = true, needle, onTune, needles, left, righ
         <circle cx={CX} cy={CY} r="5" fill="#ffbf47" />
       </svg>
         {needles?.map((n) => {
-          const p = faces.get(n.key)!;
+          const p = faces.places.get(n.key)!;
           return (
             <span
               key={n.key}
               title={n.name}
               className="tuned-face absolute aspect-square -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full"
-              style={{ left: `${((p.x + pad.x) / box.w) * 100}%`, top: `${((p.y + pad.top) / box.h) * 100}%`, width: `${(FACE / box.w) * 100}%`, border: `max(2px, 0.18em) solid ${n.color}` }}
+              style={{ left: `${((p.x + pad.left) / box.w) * 100}%`, top: `${((p.y + pad.top) / box.h) * 100}%`, width: `${(faces.size / box.w) * 100}%`, border: `max(2px, 0.18em) solid ${n.color}` }}
             >
               <Avatar name={n.name} src={n.picture ?? null} className="size-full" />
             </span>

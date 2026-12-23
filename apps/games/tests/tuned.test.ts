@@ -21,7 +21,7 @@ import {
 import { applyMessage, clueOrder, createGame, timeout, view, type Change, type Ctx, type GameData, type Seat } from '../shared/tuned/game';
 import { handleTuned } from '../worker/tuned/api';
 import { cuesBetween } from '../src/games/tuned/cues';
-import { CX, CY, FACE, R, facePlaces } from '../src/games/tuned/geometry';
+import { CX, CY, FACE_SIZES, R, W, facePlaces, point, roomFor } from '../src/games/tuned/geometry';
 import { TunedHost, type Socket } from '../worker/tuned/host';
 import type { Env } from '../worker/env';
 import { KIND_HEADER, PLAYER_HEADER } from '../worker/venue/wire';
@@ -518,30 +518,40 @@ describe('on the TV', () => {
     expect(cuesBetween(look(lobby), look(play(lobby, [ben, { t: 'join' }])))).toEqual([{ name: 'join' }]);
   });
 
-  it('puts faces round the outside of the dial, never covering each other, in the order people tuned', () => {
+  it('puts faces outside the dial in line with their needles, stacked outward and never covering each other', () => {
     const rand = rng(11);
+    const many = (at: () => number) => Array.from({ length: 15 }, (_, i) => ({ key: `k${i}`, at: at() }));
     const crowds = [
-      [50],
-      [40, 40, 40],
-      Array.from({ length: 15 }, () => 0),
-      Array.from({ length: 15 }, () => 50),
-      Array.from({ length: 15 }, () => DIAL_MAX),
-      ...Array.from({ length: 200 }, () => Array.from({ length: 15 }, () => Math.floor(rand() * (DIAL_MAX + 1)))),
+      ...[0, 50, DIAL_MAX].map((at) => many(() => at)),
+      ...Array.from({ length: 200 }, () => many(() => Math.floor(rand() * (DIAL_MAX + 1)))),
+      ...Array.from({ length: 100 }, () => many(() => 40 + Math.floor(rand() * 20))),
     ];
     for (const crowd of crowds) {
-      const needles = crowd.map((at, i) => ({ key: `k${i}`, at }));
-      const places = facePlaces(needles);
-      const spots = [...needles].sort((x, y) => x.at - y.at).map((n) => places.get(n.key)!);
-      for (const [i, p] of spots.entries()) {
-        expect(Math.hypot(p.x - CX, p.y - CY) - FACE / 2).toBeGreaterThan(R + 8);
-        expect(p.y).toBeLessThanOrEqual(CY + 0.001);
-        if (i) expect(p.x).toBeGreaterThan(spots[i - 1]!.x);
-        for (const q of spots.slice(i + 1)) expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(FACE);
+      const faces = facePlaces(crowd);
+      const room = roomFor(faces);
+      for (const n of crowd) {
+        const p = faces.places.get(n.key)!;
+        const out = Math.hypot(p.x - CX, p.y - CY);
+        const needle = point(n.at, out);
+        expect(Math.hypot(p.x - needle.x, p.y - needle.y)).toBeLessThan(0.001);
+        expect(out - faces.size / 2).toBeGreaterThan(R + 8);
+        // All of it is in the drawing.
+        expect(p.x - faces.size / 2).toBeGreaterThan(-room.left);
+        expect(p.x + faces.size / 2).toBeLessThan(W + room.right);
+        expect(p.y - faces.size / 2).toBeGreaterThan(-room.top);
       }
+      const spots = [...faces.places.values()];
+      for (const [i, p] of spots.entries()) for (const q of spots.slice(i + 1)) expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(faces.size);
     }
-    // With room to spare, a face sits right at its needle's end.
-    const [far] = [...facePlaces([{ key: 'a', at: 50 }, { key: 'b', at: 90 }]).values()];
-    expect(far!.x).toBeCloseTo(CX);
+  });
+
+  it('stacks only the faces that need it, at full size for a small room', () => {
+    const { size, places } = facePlaces([{ key: 'a', at: 50 }, { key: 'b', at: 50 }, { key: 'c', at: 51 }, { key: 'd', at: 90 }]);
+    const out = ['a', 'b', 'c', 'd'].map((k) => Math.hypot(places.get(k)!.x - CX, places.get(k)!.y - CY));
+    expect(size).toBe(FACE_SIZES[0]);
+    expect(out[3]).toBeCloseTo(out[0]!);
+    expect(out[1]! - out[0]!).toBeCloseTo(size + 1);
+    expect(out[2]! - out[1]!).toBeCloseTo(size + 1);
   });
 });
 

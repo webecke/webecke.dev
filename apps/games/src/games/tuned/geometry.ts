@@ -14,32 +14,50 @@ export const point = (v: number, r: number) => ({
   y: CY - r * Math.sin(angle(v)),
 });
 
-/** How wide a face is, and how far out their middles sit: just outside the rim and the signal's spark. */
-export const FACE = 27;
-const FACE_R = R + 30;
-/** The room a dial with faces round it needs, past the sides and the top. */
-export const PAD = { x: 34, top: 24 };
-/** The least notches between two faces for them not to touch. */
-const FACE_GAP = ((2 * Math.asin((FACE + 1) / 2 / FACE_R)) / Math.PI) * DIAL_MAX;
+/** How wide faces may be, biggest first: a crowd at one spot gets smaller ones, so its stack isn't so tall. */
+export const FACE_SIZES = [27, 23, 19, 16] as const;
+/** Faces start past the rim and the signal's spark. */
+const FACES_FROM = R + 16;
+/** How deep the layers may get before the next size down is tried: four of the biggest. */
+const FACES_DEEP = 4 * (FACE_SIZES[0] + 1);
+/** The room a dial with one layer of faces needs, past the sides and the top. */
+const PAD = { side: 34, top: 24 };
+
+export interface Faces {
+  size: number;
+  places: Map<string, { x: number; y: number }>;
+}
 
 /**
- * Where each needle's face sits, round the outside of the dial: at the needle's end, or
- * where people tuned close together, moved along the edge as little as it takes for them
- * not to cover each other, still in order. A full room (15 needles) always fits.
+ * Where each needle's face sits: outside the dial, right in line with its needle. One that
+ * would cover another moves further out, a layer at a time, until it doesn't.
  */
-export function facePlaces(needles: readonly { key: string; at: number }[]): Map<string, { x: number; y: number }> {
+export function facePlaces(needles: readonly { key: string; at: number }[]): Faces {
   const sorted = [...needles].sort((a, b) => a.at - b.at);
-  // Groups pushed together, each centered on where its people pointed.
-  const groups: { sum: number; n: number }[] = [];
-  sorted.forEach((needle, i) => {
-    let g = { sum: needle.at - i * FACE_GAP, n: 1 };
-    for (let last = groups.at(-1); last && last.sum / last.n > g.sum / g.n; last = groups.at(-1)) {
-      groups.pop();
-      g = { sum: g.sum + last.sum, n: g.n + last.n };
+  let faces: Faces = { size: FACE_SIZES[0], places: new Map() };
+  for (const size of FACE_SIZES) {
+    const places: Faces['places'] = new Map();
+    let layers = 0;
+    for (const n of sorted) {
+      let layer = 0;
+      const spot = () => point(n.at, FACES_FROM + size / 2 + layer * (size + 1));
+      while ([...places.values()].some((q) => Math.hypot(q.x - spot().x, q.y - spot().y) < size + 0.5)) layer++;
+      places.set(n.key, spot());
+      layers = Math.max(layers, layer + 1);
     }
-    groups.push(g);
-  });
-  const most = DIAL_MAX - (sorted.length - 1) * FACE_GAP;
-  const starts = groups.flatMap((g) => Array.from({ length: g.n }, () => Math.max(0, Math.min(most, g.sum / g.n))));
-  return new Map(sorted.map((needle, i) => [needle.key, point(starts[i]! + i * FACE_GAP, FACE_R)]));
+    faces = { size, places };
+    if (layers * (size + 1) <= FACES_DEEP) break;
+  }
+  return faces;
+}
+
+/** The room these faces need past the dial's drawing, and never less than one layer's. */
+export function roomFor({ size, places }: Faces): { left: number; right: number; top: number } {
+  const spots = [...places.values()];
+  const reach = size / 2 + 2;
+  return {
+    left: Math.max(PAD.side, ...spots.map((p) => reach - p.x)),
+    right: Math.max(PAD.side, ...spots.map((p) => p.x + reach - W)),
+    top: Math.max(PAD.top, ...spots.map((p) => reach - p.y)),
+  };
 }
