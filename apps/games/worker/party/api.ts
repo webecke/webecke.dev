@@ -3,7 +3,8 @@
  *
  * - POST rooms                open a room; answers its join code (signed in). The body
  *                             names the page's own id ({ seat }), which seats the
- *                             opener as the host.
+ *                             opener as the host, and may name a game to have picked
+ *                             already ({ game }: a game's own Host button).
  * - GET  rooms/<code>         is there a room with this code? (anyone; the join box asks)
  * - GET  rooms/<code>/socket  a WebSocket to the room. ?seat=<the page's own id> for a
  *                             phone (anyone, guests too); ?tv=1 for a TV, which needs
@@ -13,6 +14,7 @@
  * (party_rooms) after every change, so only real codes get a WebSocket.
  */
 import type { WebeckeUser } from '@webecke/sdk';
+import { ACTIVITY_IDS, type ActivityId } from '../../shared/party/activities';
 import { MAX_ROOMS, ROOM_FOR_MS, isSeatSecret, type RoomSummary } from '../../shared/party/online';
 import { isCode } from '../../shared/venue';
 import type { Env } from '../env';
@@ -46,9 +48,11 @@ export async function handleParty(request: Request, env: Env, user: WebeckeUser 
 
   if (pathname === '/api/party/rooms' && method === 'POST') {
     if (!user) return fail('Sign in to start a party.', 401);
-    const body = (await request.json().catch(() => null)) as { seat?: unknown } | null;
+    const body = (await request.json().catch(() => null)) as { seat?: unknown; game?: unknown } | null;
     const seat = typeof body?.seat === 'string' && isSeatSecret(body.seat) ? body.seat : null;
     if (!seat) return fail('That didn’t make sense. Reload the page and try again.', 400);
+    const game = body?.game ?? null;
+    if (game !== null && !(ACTIVITY_IDS as readonly unknown[]).includes(game)) return fail('There’s no game like that.', 400);
     const open = await env.DB.prepare('select count(*) as n from party_rooms where opener_id = ? and updated_at > ?').bind(user.id, since).first<{ n: number }>();
     return openVenue({
       db: env.DB,
@@ -56,7 +60,7 @@ export async function handleParty(request: Request, env: Env, user: WebeckeUser 
       max: MAX_ROOMS,
       tooMany: `You have ${MAX_ROOMS} parties open already. Use one of those, or wait a day.`,
       failed: 'Couldn’t start a party. Try again.',
-      create: (code) => venueFor(env, code).create('party', { code, opener: personFor(user), secret: seat }),
+      create: (code) => venueFor(env, code).create('party', { code, opener: personFor(user), secret: seat, game: game as ActivityId | null }),
     });
   }
 

@@ -102,7 +102,9 @@ people can rejoin from the lobby, as a new seat.
 
 - **Opening a room needs sign-in,** like hosting any game today. This keeps the limit
   on how many rooms one person opens at once (5).
-- **The host always picks the game.** Opening a room asks nothing else.
+- **The host always picks the game.** Opening a room asks nothing else. A game's own
+  Host button opens a room with that game already picked (`{ game }` in the request), so
+  a Mafia night is a party whose first game is Mafia.
 - The host can **hand host** to any seat, a guest included.
 - If the host's seat has been offline for 2 minutes, any seat can **take host**, so a
   dead phone doesn't stall the room.
@@ -317,7 +319,8 @@ the hidden signal today.
 - **A row per room** in a new table, `party_rooms` (`code`, `host_id`, `players`,
   `activity`, `version`, `created_at`, `updated_at`; no names), so `codes.ts` knows the
   code and any join box takes it.
-- **The API** at `/api/party/`: open a room (signed in, 5 at once), check a code, and
+- **The API** at `/api/party/`: open a room (signed in, 5 at once; with a game picked
+  if the request names one on the shelf), check a code, and
   the WebSocket (`?seat=<secret>` for a phone, `?tv=1` for a TV, which is refused
   signed out).
 - **Records:** an activity that keeps records (Mafia does) writes them only for seats

@@ -20,7 +20,7 @@
  * game quietly, in memory only: the room is kept in memory while the venue is awake, and
  * saved with the next change that isn't quiet.
  */
-import { ACTIVITIES } from '../../shared/party/activities';
+import { ACTIVITIES, type ActivityId } from '../../shared/party/activities';
 import type { Heard, Outgoing, StreamTo } from '../../shared/party/activity';
 import { HOST_AWAY_MS, ROOM_FOR_MS, type ServerMessage } from '../../shared/party/online';
 import {
@@ -51,6 +51,8 @@ export interface OpenRoom {
   code: string;
   opener: Person;
   secret: string;
+  /** A game to have picked already: opened from that game's own page. */
+  game?: ActivityId | null;
 }
 
 export type PartyDeps = Omit<HostDeps<RoomData>, 'sockets'> & {

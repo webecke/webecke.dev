@@ -16,16 +16,7 @@
 import type { Person } from '../venue';
 import { ACTIVITIES, ACTIVITY_IDS, type ActivityId } from './activities';
 import type { ActivityChange, ActivitySeat } from './activity';
-import {
-  HISTORY_MAX,
-  HOST_AWAY_MS,
-  MAX_SEATS,
-  parseClientMessage,
-  tidyName,
-  type ClientMessage,
-  type PastGame,
-  type RoomView,
-} from './online';
+import { HISTORY_MAX, HOST_AWAY_MS, MAX_SEATS, parseClientMessage, tidyName, type ClientMessage, type PastGame, type RoomView } from './online';
 
 export interface PartySeat {
   key: string;
@@ -134,8 +125,7 @@ export function seatOf(d: RoomData, who: Who): PartySeat | undefined {
   return d.seats.find((s) => (who.secret && s.secrets.includes(who.secret)) || (who.user && s.userId === who.user.id));
 }
 
-const isKicked = (d: RoomData, who: Who) =>
-  (!!who.secret && d.kicked.includes(who.secret)) || (!!who.user && d.kicked.includes(userMark(who.user.id)));
+const isKicked = (d: RoomData, who: Who) => (!!who.secret && d.kicked.includes(who.secret)) || (!!who.user && d.kicked.includes(userMark(who.user.id)));
 
 const byKey = (d: RoomData, key: string) => d.seats.find((s) => s.key === key);
 const isHost = (d: RoomData, who: Who) => seatOf(d, who)?.key === d.host;
@@ -153,8 +143,8 @@ function uniqueName(d: RoomData, name: string, except?: string): string {
   }
 }
 
-/** A new room, its opener seated as the host. */
-export function createRoom(input: { code: string; opener: Person; secret: string }, ctx: Pick<RoomCtx, 'now' | 'rand'>): RoomData {
+/** A new room, its opener seated as the host, with a game picked if it was opened from that game's page. */
+export function createRoom(input: { code: string; opener: Person; secret: string; game?: ActivityId | null }, ctx: Pick<RoomCtx, 'now' | 'rand'>): RoomData {
   const stamp = ctx.now.toISOString();
   const d: RoomData = {
     code: input.code,
@@ -164,7 +154,7 @@ export function createRoom(input: { code: string; opener: Person; secret: string
     kicked: [],
     now: null,
     signup: null,
-    choice: null,
+    choice: input.game ?? null,
     game: 0,
     shelf: {},
     history: [],
@@ -352,7 +342,13 @@ export function go(d: RoomData, who: Who, ctx: RoomCtx): RoomChange {
   if (!isHost(d, who)) return { error: 'Only the host can start it.' };
   const signup = d.signup;
   if (!signup) return { error: 'No game is waiting for players.' };
-  return startGame(d, signup.id, signup.settings, signup.in.filter((k) => byKey(d, k)), ctx);
+  return startGame(
+    d,
+    signup.id,
+    signup.settings,
+    signup.in.filter((k) => byKey(d, k)),
+    ctx,
+  );
 }
 
 function startGame(d: RoomData, id: ActivityId, settings: unknown, players: string[], ctx: RoomCtx): RoomChange {
@@ -380,7 +376,13 @@ export function again(d: RoomData, who: Who, ctx: RoomCtx): RoomChange {
   if (!isHost(d, who)) return { error: 'Only the host can do that.' };
   const now = d.now;
   if (!now || now.winners === null) return { error: 'The game isn’t over.' };
-  return startGame({ ...d, now: null }, now.id, now.settings, now.players.filter((k) => byKey(d, k)), ctx);
+  return startGame(
+    { ...d, now: null },
+    now.id,
+    now.settings,
+    now.players.filter((k) => byKey(d, k)),
+    ctx,
+  );
 }
 
 /** The host ends the game being played: back to the lobby, and nobody wins it. */

@@ -177,7 +177,9 @@ describe('one set of codes for every game', () => {
 
   it('points to the latest game when a code was handed out twice before codes were shared', async () => {
     const { db, raw } = usedCodes();
-    raw.exec(`insert into undertow_games (code, host_id, phase, players, version, created_at, updated_at) values ('TBLS', 'u-host', 'lobby', 1, 1, '${ago(1000)}', '${ago(1000)}')`);
+    raw.exec(
+      `insert into undertow_games (code, host_id, phase, players, version, created_at, updated_at) values ('TBLS', 'u-host', 'lobby', 1, 1, '${ago(1000)}', '${ago(1000)}')`,
+    );
     expect(await whereIs(db, 'TBLS', NOW)).toBe('undertow');
   });
 
@@ -257,7 +259,17 @@ describe('one venue per code, any kind of game', () => {
         clearAlarm: () => void log.push('alarm cleared'),
         closeAll: () => void log.push('pages told it’s gone'),
       },
-      { table: fake('table', 30), mafia: fake('mafia', 2), undertow: fake('undertow', 2), royale: fake('royale', 1), rangriot: fake('rangriot', 1), bannerfall: fake('bannerfall', 1), solnox: fake('solnox', 1), tuned: fake('tuned', 2), party: fake('party', 1) },
+      {
+        table: fake('table', 30),
+        mafia: fake('mafia', 2),
+        undertow: fake('undertow', 2),
+        royale: fake('royale', 1),
+        rangriot: fake('rangriot', 1),
+        bannerfall: fake('bannerfall', 1),
+        solnox: fake('solnox', 1),
+        tuned: fake('tuned', 2),
+        party: fake('party', 1),
+      },
     );
     return { core, store, log, at: (t: number) => void (now = t) };
   }
@@ -301,12 +313,35 @@ describe('one venue per code, any kind of game', () => {
     expect(v.log).toEqual([]);
   });
 
+  it('frees a code whose game is of a kind that’s been taken out, clearing it out', async () => {
+    const v = venue();
+    // A Mafia game from before Mafia moved onto party rooms, still holding the code.
+    v.store.set('kind', 'oldgame');
+    v.store.set(GAME_KEY, { kind: 'oldgame', at: 0 });
+    expect(v.core.kind()).toBeNull();
+    expect(v.core.plug()).toBeNull();
+    expect(await v.core.create('party', 1)).toBe(true);
+    expect(v.core.kind()).toBe('party');
+    expect(v.store.get(GAME_KEY)).toMatchObject({ kind: 'party', input: 1 });
+    expect(v.log).toEqual(['pages told it’s gone', 'alarm cleared']);
+  });
+
   it('reads its kind back after waking up', async () => {
     const v = venue();
     await v.core.create('undertow', 1);
     const again = new VenueCore(
       { get: (k) => v.store.get(k) as never, put: () => {}, delete: () => {}, tools: {} as VenueTools, now: () => 0, clearAlarm: () => {}, closeAll: () => {} },
-      { table: () => ({}) as Kind, mafia: () => ({}) as Kind, undertow: () => ({ tag: 'undertow' }) as unknown as Kind, royale: () => ({}) as Kind, rangriot: () => ({}) as Kind, bannerfall: () => ({}) as Kind, solnox: () => ({}) as Kind, tuned: () => ({}) as Kind, party: () => ({}) as Kind },
+      {
+        table: () => ({}) as Kind,
+        mafia: () => ({}) as Kind,
+        undertow: () => ({ tag: 'undertow' }) as unknown as Kind,
+        royale: () => ({}) as Kind,
+        rangriot: () => ({}) as Kind,
+        bannerfall: () => ({}) as Kind,
+        solnox: () => ({}) as Kind,
+        tuned: () => ({}) as Kind,
+        party: () => ({}) as Kind,
+      },
     );
     expect(again.kind()).toBe('undertow');
     expect(again.plug()).toEqual({ tag: 'undertow' });
@@ -317,14 +352,18 @@ describe('moving to one venue class (migration 0015)', () => {
   it('cancels unfinished games whose objects went with the old classes, and keeps records', () => {
     const raw = new DatabaseSync(':memory:');
     const dir = `${import.meta.dirname}/../migrations`;
-    const files = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
+    const files = readdirSync(dir)
+      .filter((f) => f.endsWith('.sql'))
+      .sort();
     for (const f of files.filter((f) => f < '0015')) raw.exec(readFileSync(`${dir}/${f}`, 'utf8'));
     const at = '2026-12-14T00:00:00Z';
     raw.exec(`insert into table_games (code, game, host_id, phase, players, version, created_at, updated_at) values
       ('BCDF', 'chess', 'u-a', 'playing', 2, 3, '${at}', '${at}'), ('BCDG', 'runes', 'u-a', 'over', 2, 9, '${at}', '${at}')`);
     raw.exec(`insert into table_seats (code, user_id, game, phase, your_move, version, created_at, updated_at) values ('BCDF', 'u-a', 'chess', 'playing', 1, 3, '${at}', '${at}')`);
     raw.exec(`insert into table_records (game_key, user_id, game, place, seats, bots, finished_at) values ('BCDG:1', 'u-a', 'runes', 1, 2, 0, '${at}')`);
-    raw.exec(`insert into mafia_games (code, host_id, phase, players, version, created_at, updated_at) values ('BCDH', 'u-a', 'night', 5, 4, '${at}', '${at}'), ('BCDJ', 'u-a', 'over', 5, 9, '${at}', '${at}')`);
+    raw.exec(
+      `insert into mafia_games (code, host_id, phase, players, version, created_at, updated_at) values ('BCDH', 'u-a', 'night', 5, 4, '${at}', '${at}'), ('BCDJ', 'u-a', 'over', 5, 9, '${at}', '${at}')`,
+    );
     raw.exec(`insert into undertow_games (code, host_id, phase, players, version, created_at, updated_at) values ('BCDK', 'u-a', 'lobby', 1, 1, '${at}', '${at}')`);
     raw.exec(readFileSync(`${dir}/0015_venues.sql`, 'utf8'));
     const phases = (sql: string) => (raw.prepare(sql).all() as { phase: string }[]).map((r) => r.phase);

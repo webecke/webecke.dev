@@ -349,7 +349,10 @@ describe('playing Tuned In', () => {
 
   it('gives the top scorer a win, once, and keeps it in the history', () => {
     const e = evening();
-    for (const [w, n] of [[ben, 'Ben'], [cat, 'Cat']] as const) {
+    for (const [w, n] of [
+      [ben, 'Ben'],
+      [cat, 'Cat'],
+    ] as const) {
       e.arrive(w);
       e.ok(w, { t: 'join', name: n });
     }
@@ -359,7 +362,10 @@ describe('playing Tuned In', () => {
     playOut(e, [annPhone, ben, cat], (s, i) => (e.game().round!.tuners[i] === benKey ? s : (s + 50) % 101));
     const scores = e.game().players.map((p) => [p.name, p.score]);
     const top = Math.max(...e.game().players.map((p) => p.score));
-    const winners = e.game().players.filter((p) => p.score === top).map((p) => p.key);
+    const winners = e
+      .game()
+      .players.filter((p) => p.score === top)
+      .map((p) => p.key);
     expect(e.d.now!.winners).toEqual(winners);
     expect(e.d.seats.filter((s) => s.wins === 1).map((s) => s.key)).toEqual(winners);
     expect(e.d.history).toHaveLength(1);
@@ -416,7 +422,10 @@ describe('playing Tuned In', () => {
 
   it('keeps someone the host removed out until the game is over', () => {
     const e = evening();
-    for (const [w, n] of [[ben, 'Ben'], [cat, 'Cat']] as const) {
+    for (const [w, n] of [
+      [ben, 'Ben'],
+      [cat, 'Cat'],
+    ] as const) {
       e.arrive(w);
       e.ok(w, { t: 'join', name: n });
     }
@@ -580,6 +589,21 @@ describe('Webecke Party’s API', () => {
     expect(hosts.get(code)!.data()!.seats[0]).toMatchObject({ name: 'Ann', userId: 'u-ann', secrets: ['annPhoneSecret000000'] });
     expect(await (await call(env, `/api/party/rooms/${code}`, null)).json()).toEqual({ code, seats: 1 });
     expect((await call(env, '/api/party/rooms/ZZZZZZ', null)).status).toBe(404);
+  });
+
+  it('opens a room with a game picked, from that game’s own page, and refuses one that isn’t on the shelf', async () => {
+    const { env, hosts } = apiEnv();
+    const post = (game: unknown) => call(env, '/api/party/rooms', user('Ann'), { method: 'POST', body: JSON.stringify({ seat: 'annPhoneSecret000000', game }) });
+    expect((await post('chess')).status).toBe(400);
+    expect((await post(7)).status).toBe(400);
+    const res = await post('mafia');
+    expect(res.status).toBe(201);
+    const { code } = (await res.json()) as { code: string };
+    expect(hosts.get(code)!.data()!.choice).toBe('mafia');
+    expect(hosts.get(code)!.data()!.now).toBeNull();
+    // Without one, nothing is picked.
+    const plain = (await (await call(env, '/api/party/rooms', user('Ann'), openBody())).json()) as { code: string };
+    expect(hosts.get(plain.code)!.data()!.choice).toBeNull();
   });
 
   it('keeps one person to a few open rooms', async () => {

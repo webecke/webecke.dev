@@ -30,15 +30,24 @@ export type MakeKind = (tools: VenueTools) => Kind;
 export class VenueCore {
   #kind: VenueKind | null | undefined;
   #plug: Kind | null = null;
+  #stale = false;
 
   constructor(
     private readonly deps: CoreDeps,
     private readonly kinds: Record<VenueKind, MakeKind>,
   ) {}
 
-  /** The kind of game here, or null for a venue that never held one. */
+  /**
+   * The kind of game here, or null for a venue that never held one, or held a kind that's
+   * since been taken out (a game moved onto party rooms): its game is left over (`#stale`),
+   * and the next game to open here clears it out.
+   */
   kind(): VenueKind | null {
-    if (this.#kind === undefined) this.#kind = this.deps.get<VenueKind>(KIND_KEY) ?? null;
+    if (this.#kind === undefined) {
+      const stored = this.deps.get<string>(KIND_KEY) ?? null;
+      this.#kind = stored !== null && Object.hasOwn(this.kinds, stored) ? (stored as VenueKind) : null;
+      this.#stale = stored !== null && this.#kind === null;
+    }
     return this.#kind;
   }
 
@@ -53,6 +62,13 @@ export class VenueCore {
   /** Opens a game of this kind under the venue's code. False while another game holds it. */
   async create(kind: VenueKind, input: unknown): Promise<boolean> {
     const now = this.kind();
+    if (this.#stale) {
+      // A game of a kind that's gone: nobody can play it, so it holds nothing.
+      this.deps.closeAll();
+      this.deps.delete(GAME_KEY);
+      this.deps.clearAlarm();
+      this.#stale = false;
+    }
     if (now !== null && now !== kind) {
       const until = this.plug()!.holdsUntil();
       if (until !== null && this.deps.now() < until) return false;

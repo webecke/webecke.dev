@@ -44,7 +44,6 @@ import {
 import { useEffect, useLayoutEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { ActivityId } from '../../shared/party/activities';
 import { NAME_MAX, type ClientMessage, type RoomView, type SeatView } from '../../shared/party/online';
-import { ApiError, api } from '../api';
 import { CodeJoin } from '../components/CodeJoin';
 import { CopyCode } from '../components/CopyCode';
 import { trackPlay } from '../plays';
@@ -56,6 +55,7 @@ import { useScreens } from './activities';
 import { SHELF, SHELF_IDS } from './shelf';
 import { listNames } from './words';
 import { useStreamPort, type StreamPort } from './stream';
+import { useOpenParty } from './open';
 import { forgetLastRoom, lastRoom, saveLastRoom, seatId } from './storage';
 
 type Send = (m: ClientMessage) => void;
@@ -120,27 +120,8 @@ function useActivityTheme(theme: string | null) {
 // ---------- /party ----------
 
 export function PartyHome() {
-  const { user, loading, login } = useUser();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { open: start, busy, error, signedIn: user, loading } = useOpenParty();
   const recent = lastRoom();
-
-  async function start() {
-    if (!user) return login();
-    setBusy(true);
-    setError(null);
-    try {
-      const { code } = await api<{ code: string }>('/api/party/rooms', {
-        method: 'POST',
-        body: JSON.stringify({ seat: seatId() }),
-      });
-      navigate(`/party/${code}`);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) return login();
-      setError(e instanceof ApiError && e.status !== 0 ? e.message : 'Couldn’t start a party. Check your connection and try again.');
-      setBusy(false);
-    }
-  }
 
   return (
     <Frame title="Webecke Party">
