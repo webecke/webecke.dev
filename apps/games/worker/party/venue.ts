@@ -28,6 +28,7 @@ export function partyKind(tools: VenueTools): Kind<PartySocket> {
     alarmAt: (when) => tools.alarmAt(when),
     now: () => new Date(),
     rand: () => tools.rand(),
+    every: (ms, fn) => tools.every(ms, fn),
   });
   return {
     create: (input) => host.create(input as OpenRoom),

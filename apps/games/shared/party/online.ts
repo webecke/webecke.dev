@@ -17,6 +17,8 @@ export const MAX_SEATS = 24;
 export const NAME_MAX = 20;
 /** How long the host's phone must be away before someone else may take host. */
 export const HOST_AWAY_MS = 2 * 60 * 1000;
+/** The longest stream or runner message, in characters. */
+export const STREAM_MAX = 64_000;
 /** How many finished games the room remembers. */
 export const HISTORY_MAX = 20;
 
@@ -52,6 +54,8 @@ export interface ActivityView {
   view: unknown;
   /** Its winners (seat keys) once it's over, or null while it's going. */
   winners: string[] | null;
+  /** A page is running it (always, for a game the server runs). False: waiting for a TV, or a player's page. */
+  runnerHere: boolean;
 }
 
 export interface PastGame {
@@ -70,6 +74,8 @@ export interface RoomView {
   you: string | null;
   /** This page is a TV. */
   tv: boolean;
+  /** This page runs the game being played (a game that runs on the TV or a page). */
+  runner: boolean;
   /** TVs showing the room now. */
   tvs: number;
   /** Pages open without a seat (TVs aside). */
@@ -107,15 +113,21 @@ export type ClientMessage =
   | { t: 'again' }
   | { t: 'end' }
   | { t: 'lobby' }
-  | { t: 'act'; m: unknown };
+  | { t: 'act'; m: unknown }
+  /** From the page running the game: for its rules (`runner` in activity.ts). */
+  | { t: 'run'; m: unknown }
+  /** A stream message (`stream` in activity.ts): passed on, never saved. */
+  | { t: 's'; m: unknown };
 
-export type ServerMessage = { t: 'state'; game: RoomView } | { t: 'error'; message: string } | { t: 'gone' };
+/** `s`: a stream message, from a seat, or null from the runner or the rules. */
+export type ServerMessage = { t: 'state'; game: RoomView } | { t: 'error'; message: string } | { t: 'gone' } | { t: 's'; from: string | null; m: unknown };
 
 const isKey = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{1,12}$/.test(v);
 
 /** The page's message, or null if it isn't one. `activities` says which games there are. */
 export function parseClientMessage(raw: unknown, activities: readonly string[]): ClientMessage | null {
-  if (typeof raw !== 'string' || raw.length > 4000) return null;
+  // A runner's snapshots can be big (a whole battle); anything else is small.
+  if (typeof raw !== 'string' || raw.length > STREAM_MAX) return null;
   let m: unknown;
   try {
     m = JSON.parse(raw);
@@ -124,6 +136,7 @@ export function parseClientMessage(raw: unknown, activities: readonly string[]):
   }
   if (!m || typeof m !== 'object') return null;
   const o = m as Record<string, unknown>;
+  if (o.t !== 's' && o.t !== 'run' && raw.length > 4000) return null;
   switch (o.t) {
     case 'join':
     case 'rename':
@@ -145,7 +158,9 @@ export function parseClientMessage(raw: unknown, activities: readonly string[]):
       return { t: 'pick', activity: o.activity as ActivityId, settings: o.settings ?? null };
     }
     case 'act':
-      return 'm' in o ? { t: 'act', m: o.m } : null;
+    case 'run':
+    case 's':
+      return 'm' in o ? { t: o.t, m: o.m } : null;
   }
   return null;
 }

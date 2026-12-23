@@ -15,52 +15,36 @@ The design behind the Party items is [party.md](party.md).
 
 Each step is one pull request, in this order.
 
-- [ ] **1. The room, with Tuned In as its first game.** Built on `claude/hopeful-cray-fh4rww`.
-  - [x] The front page's bar: bigger, with Sherryl celebrating, and the code dialog drops
-    from the top on a phone so the keyboard doesn't cover it.
-  - [x] The `party` venue kind, the `party_rooms` table and `/api/party/`.
-  - [x] Seats:
-    - Guests type a name.
-    - People who are signed in get their name and goat.
-    - A secret on the phone gets the seat back after a reconnect.
-  - [x] The host:
-    - Opening a room needs sign-in, with at most 5 open at once.
-    - The host can hand host to anyone.
-    - Anyone can take host after the host has been offline 2 minutes.
-  - [x] **Who plays**: everyone here when they fit; otherwise people opt in, first
-    come, and the host starts it. No setting.
-  - [x] TVs: a TV needs someone signed in on it, and there can be several.
-  - [ ] The lead TV, which runs TV games: comes with step 3, the first TV-run games.
-  - [x] The lobby: the shelf of games, the settings each game last used, Play again,
-    and the host ending a game.
-  - [x] Wins per player, and the last 20 games.
-  - [x] Co-op games: everyone wins when they do well. For two-player Tuned In, that
-    means finishing "Crystal clear".
-  - [x] Shared pages:
-    - The phone frame, the TV frame and `/party`.
-    - A small **Start a party** button at the top of the front page, beside the join bar.
-  - [ ] Shared parts, for when there's a second game: one people list, one countdown,
-    the code card and the results card. For now the room has its own and Tuned In keeps
-    its own.
-  - [x] Tuned In as an activity, with its own lobby and room taken out of it.
-  - [ ] The stream (to the lead TV, every TV or everyone): comes with step 3.
-  - [x] Tests: everything in party.md's Tests section.
-  - [x] AGENTS.md updated.
-- [ ] **2. Clash of Quips.**
+- [x] **1. The room, with Tuned In as its first game** (#211 and #212, deployed): seats
+  and guests, the host, opting in, TVs and This screen is the TV, the lobby and shelf,
+  wins and the last 20 games, and Tuned In as the first activity.
+- [ ] **2. The shared parts for the other live games** (this pull request).
+  - [x] Games run by the **lead TV** or **a player's page** (`runsOn: 'tv' | 'page'`): the
+    room picks the page that runs it (its runner), takes only its word, and moves to
+    another TV or player's page when it goes. The room keeps whose accounts ran it.
+  - [x] The **stream**: players to the runner, the runner to players, to every TV or to
+    everyone, passed on and never saved; the rules may hear it and change the game
+    quietly (in memory) or answer one page.
+  - [x] The **server clock**, while a game is on and anyone is here.
+  - [x] **Records** when a game ends, for signed-in seats only, retried when the
+    database fails.
+- [ ] **3. The live games as activities, one pull request each, in parallel.** Each
+  game's own pages and codes keep working; moving them onto rooms is step 5.
+  - [ ] **Mafia** (runs on the server), with its records.
+  - [ ] **Goat Royale, then Rang Riot** (run on the lead TV): the phones' controls stream
+    to it.
+  - [ ] **Bannerfall** (runs on a player's page) and **Sol & Nox** (the server keeps the
+    world; positions stream to everyone).
+  - [ ] **Undertow** (the server clock).
+- [ ] **4. Clash of Quips.**
   - A medieval quip duel: two players answer the same prompt, and everyone else votes.
   - Our own prompts, family friendly. The host can skip an answer on screen.
   - It needs its own short design first: rounds, scoring and the look.
-- [ ] **3. Goat Royale, then Rang Riot, as TV-run activities.**
-  - The phones' controls stream to the lead TV.
-  - A result from a TV-run game is taken on the TV's word, and the room keeps whose TV
-    sent it.
-  - Their two near-identical hosts go away.
-- [ ] **4. Mafia as an activity.** Records are kept for signed-in seats only.
 - [ ] **5. One-game rooms.**
-  - Tuned In's and Mafia's own pages move onto rooms.
-  - Their old venue kinds go.
-- [ ] **6. Bannerfall and Sol & Nox**, which run on a player's page, **then Undertow**,
-  which needs a server clock.
+  - Each live game's own pages move onto rooms.
+  - Their old venue kinds and near-identical hosts go.
+- [ ] Shared parts, once several games are in: one people list, one countdown, the code
+  card and the results card. For now the room has its own and each game keeps its own.
 
 ## Webecke Quest (after Party)
 

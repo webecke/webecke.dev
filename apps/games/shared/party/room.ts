@@ -46,6 +46,14 @@ export interface NowPlaying {
   data: unknown;
   /** Set once it's over: its winners, whose wins are already counted. */
   winners: string[] | null;
+  /** A game that runs on the TV or a page: the accounts whose pages ran it, as its results are taken on their word. Never sent to pages. */
+  ranBy?: string[];
+}
+
+/** A row waiting to be written (an activity's `records`, the account id bound first). */
+export interface PendingRecord {
+  sql: string;
+  values: (string | number | null)[];
 }
 
 /** Opting in to a game with fewer spots than people here: who's in, first come. */
@@ -76,8 +84,8 @@ export interface RoomData {
   version: number;
   createdAt: string;
   updatedAt: string;
-  /** A room keeps no records, so nothing ever waits to be written. */
-  unreported: never[];
+  /** Records from games that ended (an activity's `records`), waiting to be written. */
+  unreported: PendingRecord[];
   retryAt: number | null;
 }
 
@@ -330,9 +338,9 @@ function startGame(d: RoomData, id: ActivityId, settings: unknown, players: stri
   if (players.length < min) return { error: `${activity.name} needs at least ${min} players.` };
   if (players.length > max) return { error: `${activity.name} takes at most ${max} players.` };
   const seats = players.map((k) => asActivitySeat(byKey(d, k)!));
-  const started = activity.start({ code: d.code, players: seats, host: d.host, settings }, ctx);
-  if ('error' in started) return started;
   const game = d.game + 1;
+  const started = activity.start({ code: d.code, game, players: seats, host: d.host, settings }, ctx);
+  if ('error' in started) return started;
   return changed(d, ctx, {
     now: { id, game, players, settings, data: started.data, winners: null },
     signup: null,
@@ -380,6 +388,29 @@ export function act(d: RoomData, who: Who, raw: unknown, ctx: RoomCtx): RoomChan
   return activityChanged(d, activity.apply(now.data, { seat: me.key, host: me.key === d.host }, msg, ctx), ctx);
 }
 
+/**
+ * A message from the page running the game (a game that runs on the TV or a page). The
+ * venue says which page that is; its account is kept with the game, since the result is
+ * taken on its word.
+ */
+export function fromRunner(d: RoomData, who: Who, raw: unknown, ctx: RoomCtx): RoomChange {
+  const now = d.now;
+  if (!now || now.winners !== null) return { error: 'No game is on.' };
+  const activity = ACTIVITIES[now.id];
+  if (activity.runsOn === 'server' || !activity.runner) return { error: 'This game runs itself.' };
+  const c = activity.runner(now.data, raw, ctx);
+  if ('error' in c || c.data === now.data) return activityChanged(d, c, ctx);
+  const id = who.user?.id;
+  const ranBy = id && !now.ranBy?.includes(id) ? [...(now.ranBy ?? []), id] : now.ranBy;
+  return activityChanged({ ...d, now: { ...now, ranBy } }, c, ctx);
+}
+
+/** The game's own data changed (from a stream message or its clock): saved, and its end settled. */
+export function activityData(d: RoomData, data: unknown, ctx: RoomCtx): RoomChange {
+  if (!d.now || d.now.winners !== null) return { data: d };
+  return activityChanged(d, { data }, ctx);
+}
+
 function activityChanged(d: RoomData, c: ActivityChange<unknown>, ctx: RoomCtx): RoomChange {
   if ('error' in c) return c;
   if (c.data === d.now!.data) return { data: d };
@@ -390,15 +421,23 @@ function activityChanged(d: RoomData, c: ActivityChange<unknown>, ctx: RoomCtx):
 function settle(d: RoomData, ctx: Pick<RoomCtx, 'now'>): RoomData {
   const now = d.now;
   if (!now || now.winners !== null) return d;
-  const result = ACTIVITIES[now.id].result(now.data);
+  const activity = ACTIVITIES[now.id];
+  const result = activity.result(now.data);
   if (!result) return d;
   const winners = result.winners.filter((k) => now.players.includes(k) && byKey(d, k));
-  const past: PastGame = { id: now.id, winners: winners.map((k) => byKey(d, k)!.name), at: ctx.now.toISOString() };
+  const at = ctx.now.toISOString();
+  const past: PastGame = { id: now.id, winners: winners.map((k) => byKey(d, k)!.name), at };
+  // Records only for people signed in: a guest has no account to keep them in.
+  const records = (activity.records?.(now.data, { code: d.code, game: now.game, at }) ?? []).flatMap((r) => {
+    const userId = byKey(d, r.seat)?.userId;
+    return userId ? [{ sql: r.sql, values: [userId, ...r.values] }] : [];
+  });
   return {
     ...d,
     now: { ...now, winners },
     seats: d.seats.map((s) => (winners.includes(s.key) ? { ...s, wins: s.wins + 1 } : s)),
     history: [...d.history, past].slice(-HISTORY_MAX),
+    unreported: [...d.unreported, ...records],
   };
 }
 
@@ -447,13 +486,27 @@ export function applyMessage(d: RoomData, who: Who, msg: ClientMessage, ctx: Roo
       return lobby(d, who, ctx);
     case 'act':
       return act(d, who, msg.m, ctx);
+    case 'run':
+    case 's':
+      // The venue knows which page runs the game, and passes stream messages on itself.
+      return { error: 'That message is for the venue.' };
   }
 }
 
 // ---------- What each page sees ----------
 
 /** The room as this page may see it: no phone ids or account ids, and the game as its rules show it to them. */
-export function view(d: RoomData, who: Who, ctx: Pick<RoomCtx, 'now' | 'online' | 'tvs'> & { watching: number }): RoomView {
+export function view(
+  d: RoomData,
+  who: Who,
+  ctx: Pick<RoomCtx, 'now' | 'online' | 'tvs'> & {
+    watching: number;
+    /** This page runs the game being played. */
+    runner?: boolean;
+    /** Some page runs it (true for a game the server runs). */
+    runnerHere?: boolean;
+  },
+): RoomView {
   const me = seatOf(d, who);
   const host = byKey(d, d.host);
   const now = d.now;
@@ -473,6 +526,7 @@ export function view(d: RoomData, who: Who, ctx: Pick<RoomCtx, 'now' | 'online' 
     })),
     you: me?.key ?? null,
     tv: who.tv,
+    runner: !!ctx.runner,
     tvs: ctx.tvs,
     watching: ctx.watching,
     activity: now
@@ -481,11 +535,13 @@ export function view(d: RoomData, who: Who, ctx: Pick<RoomCtx, 'now' | 'online' 
           game: now.game,
           players: now.players,
           winners: now.winners,
+          runnerHere: ctx.runnerHere ?? true,
           view: ACTIVITIES[now.id].view(now.data, {
             seat: me?.key ?? null,
             host: { key: d.host, name: host?.name ?? '' },
             online: ctx.online,
             tv: who.tv,
+            runner: !!ctx.runner,
             now: ctx.now.getTime(),
           }),
         }

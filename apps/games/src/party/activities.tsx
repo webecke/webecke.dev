@@ -9,6 +9,7 @@ import type { ActivityId } from '../../shared/party/activities';
 import type { ClientMessage as RoomMessage, RoomView } from '../../shared/party/online';
 import type { ClientMessage as TunedMessage, GameView, Settings as TunedSettingsValue } from '../../shared/tuned/online';
 import { Countdown, TunedBanner, TunedPlay, TunedSettings, TunedTvScreen } from '../games/tuned/TunedPages';
+import type { StreamPort } from './stream';
 
 export interface ActivityUi {
   name: string;
@@ -20,8 +21,13 @@ export interface ActivityUi {
   /** Its banner, as on its own front page: shown while people opt in. `tv` is the big-screen size. */
   Banner(props: { tv?: boolean }): ReactNode;
   Settings(props: { settings: unknown; players: number; onChange: (s: unknown) => void; disabled?: boolean }): ReactNode;
-  Phone(props: { view: unknown; room: RoomView; send: (m: RoomMessage) => void; disabled: boolean }): ReactNode;
-  Tv(props: { view: unknown; room: RoomView; connected: boolean; corner: ReactNode }): ReactNode;
+  /**
+   * The game on a phone. `room.runner` says this page runs it (a game on a page): its
+   * messages go as `{ t: 'run', m }`. `stream` sends and hears stream messages.
+   */
+  Phone(props: { view: unknown; room: RoomView; send: (m: RoomMessage) => void; stream: StreamPort; disabled: boolean }): ReactNode;
+  /** The game on the TV. The lead TV (`room.runner`) runs a game on the TV, sending `{ t: 'run', m }` and stream messages. */
+  Tv(props: { view: unknown; room: RoomView; connected: boolean; corner: ReactNode; send: (m: RoomMessage) => void; stream: StreamPort }): ReactNode;
 }
 
 /** Tuned In's own messages, to the room: its round's go through, and the room does Play again, ending and removing people. */
