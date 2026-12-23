@@ -78,7 +78,7 @@ and those links forward (`src/App.tsx`). A new game's is a leaderboard unless it
 birds.
 
 **One join code means one game, across the whole site.** Tables, Mafia, Undertow, Tuned In, Goat
-Royale's and Rang Riot's party modes, Bannerfall's battles and Sol & Nox's rooms all draw from the same codes, and a new one is never a code any of
+Royale's and Rang Riot's party modes, Bannerfall's battles and party rooms all draw from the same codes, and a new one is never a code any of
 them is using (`worker/venue/codes.ts` looks in all their lists). A code is **6 letters**
 with no vowels (`shared/venue.ts`); games opened before codes grew keep their 4-letter
 codes, and those still work everywhere (`isCode` takes both). Every game tells people to
@@ -559,7 +559,9 @@ with the shelf's games going by while none is picked (`.party-marquee` in
   rest and get no win; the room's errors show over the dive), as does **Clash of Quips** (`shared/quips/`: prompts in `prompts.ts`).
   **Goat Royale** and **Rang Riot** run on the lead TV, the phones' controls streaming to
   it (`shared/tv-brawl.ts`). **Sol & Nox**'s world is the server's, and positions stream
-  to everyone. **Bannerfall** runs on a player's page; if that page goes, the next one
+  to everyone; it starts with a step to pick your seat (and partner), and the host's level
+  card has Next level, with the same teams. Its front page's online card opens a room with
+  it picked. **Bannerfall** runs on a player's page; if that page goes, the next one
   starts the battle over. Next (`docs/plan.md`): each game's own pages onto rooms.
 
 **Table games** (most of the turn-based type) are games for 2 to 4 seats played at a shared
@@ -1038,20 +1040,32 @@ any of their gems, or if a flag, plate or lever is out of everyone's reach.
 It needs a keyboard for now (a computer), two ways:
 
 - **Two on one keyboard** (`/solnox/play/<n>`): Sol on W A S D, Nox on the arrows.
-- **Online, each on your own computer** (`/solnox/<CODE>`): someone signed in opens a
-  room; anyone joins with the code. Up to **four teams**, each a Sol and a Nox: you pick
-  your partner by sitting in the seat beside them. Every team plays the same level at
-  once, so they can race or help each other (anyone stands on anyone's plate). Each team
-  is day and night in its own shades: Sunflower & Midnight, Bumblebee & Indigo, Marigold
-  & Twilight, Lemon & Lavender (`TEAM_COLORS` in `shared/solnox/online.ts`). The host
-  picks the level and starts it once every team with anyone in it is whole. The level
-  ends when every team is through its doors; teams are ranked by time.
+- **Online, each on your own computer**, in a Webecke Party room: the front page's
+  online card opens one with Sol & Nox picked (`useOpenParty('solnox')`; signed out, it
+  asks you to sign in), and everyone joins at the front page with its code. The host picks
+  the level in its settings. Up to **four teams**, each a Sol and a Nox: first everyone
+  **picks a seat** in the room, and you pick your partner by sitting beside them (a seat
+  holds one person; anyone may move to an empty one or stand up; someone who leaves frees
+  theirs; someone alone on a team may take both seats and play both on one keyboard). The
+  host starts the level once every team with anyone in it is whole; anyone not sitting
+  watches it. Every team plays the same level at once, so they can race or help each
+  other (anyone stands on anyone's plate). Each team is day and night in its own shades:
+  Sunflower & Midnight, Bumblebee & Indigo, Marigold & Twilight, Lemon & Lavender
+  (`TEAM_COLORS` in `shared/solnox/online.ts`). The level ends when every team is through
+  its doors; the fastest team wins. The host's level card then has **Next level** (none
+  after the last) and **Play it again**, both with the same teams: they send `pick` with
+  the seats in the settings, and the level starts at once if everyone playing still has
+  their seat and every team is whole; otherwise (someone new, or a partner gone) the seat
+  step comes first with those seats kept. Everyone else's card says the host can go on.
+  The room's own Play again, and a start from the lobby, pick seats again.
+- Sol & Nox's own online rooms (its venue kind, `/api/solnox/`, its lobby) are gone. Old
+  links to `/solnox/<CODE>` forward to wherever the code is now (`CodeForward`).
 
 **How it plays online** (like moving your own body while the building manager owns the
 switches): each page runs its own character's physics at 120 steps a second
-(`shared/solnox/physics.ts`) and sends where it is 15 times a second; the venue
-(`worker/solnox/host.ts`) passes that to everyone else, presses plates from it, and is the
-only one that flips levers, gives gems, moves checkpoints, counts falls and finishes teams,
+(`shared/solnox/physics.ts`) and streams where it is 15 times a second; the room's rules
+(`shared/solnox/activity.ts`) pass that to everyone else, press plates from it, and are
+the only ones that flip levers, give gems, move checkpoints, count falls and finish teams,
 each checked against where that player last said they were. It sends the world whenever it
 changes (`shared/solnox/world.ts`). Gates, lifts, drifting platforms and beetles are worked
 out from the time since the level started, so every page draws them in the same place
@@ -1111,7 +1125,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/starslice/` | Star Slice's pages (`StarslicePages.tsx`; they load lazily): the front page with the levels so far, a level (hearts, pause, the end card) and the leaderboard. Also the canvas (`PlayField.tsx`), the icon (`art.tsx`) and what it keeps on the phone and shares with the leaderboard (`storage.ts`) |
 | `src/games/beacon/` | Beacon's pages (they load lazily): `BeaconPages.tsx` has the hub, the campaign map with briefings, the Armory (gear and loadout) and the Workshop; `BeaconPlay.tsx` is a run, Endless or a level, with its ability charge strip and end card. Also shared bits (`parts.tsx`), the canvas drawing and effects (`draw.ts`), the sounds (`sound.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/bannerfall/` | Bannerfall's pages (`BannerfallPages.tsx`; they load lazily): the front page, the campaign and a battle's briefing, a battle here (seats, map, loadouts), troops and the forge, and online (the lobby and the battle). Also the battle screen (`Battle.tsx`: the canvas, each player's bar of troop cards, taps and keys), the field (`draw.ts`), where a battle runs (`engine.ts`: here, or from the host's snaps), the icon and troop pictures (`art.tsx`) and what it keeps (`storage.ts`) |
-| `src/games/solnox/` | Sol & Nox's pages (`SolnoxPages.tsx`; they load lazily): the front page, a level on one keyboard, and online (the lobby with the teams' seats, the level, the results). Also the canvas and its loop (`Stage.tsx`: keys, 120 steps a second), where each character is (`engine.ts`: on one keyboard, or online with the venue's world and the others drawn a moment behind), the drawing (`draw.ts`: the camera, tiles, gates, lifts, beetles, the characters in their team's shades), the icon and characters (`art.tsx`) and the page's own id (`storage.ts`) |
+| `src/games/solnox/` | Sol & Nox's pages (`SolnoxPages.tsx`; they load lazily): the front page (its online card opens a party room with Sol & Nox picked) and a level on one keyboard. In a party room (`SolnoxParty.tsx`): the banner, the settings, picking seats and the level on a player's page and the TV, and the level card with Next level. Also the canvas and its loop (`Stage.tsx`: keys, 120 steps a second), where each character is (`engine.ts`: on one keyboard, and the room's clock and the others drawn a moment behind; `party.ts`: in a party room), the drawing (`draw.ts`: the camera, tiles, gates, lifts, beetles, the characters in their team's shades) and the icon and characters (`art.tsx`) |
 | `src/games/nightshift/` | Night Shift's pages (`NightShiftPages.tsx`; they load lazily): the front page with your record, and a run (pause, the cleared and caught cards). Also the canvas and the phone's pad (`PlayField.tsx`), the tower drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps (`storage.ts`) |
 | `src/games/puppatch/` | Puppy Patch's pages (`PuppatchPages.tsx`; they load lazily): the levels list and a full-screen level (pause, the complete and run-over cards). Also the canvas drawing (`draw.ts`), the icon (`art.tsx`), sounds (`sound.ts`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/gatecrash/` | Gatecrash's pages (`GatecrashPages.tsx`; they load lazily): the front page with the upgrades and the levels so far, and a level (pause, the end card). Also the canvas (`PlayField.tsx`), the road drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
@@ -1155,11 +1169,10 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/index.ts` | The Worker: `/api/<game>/*` to that game's API (`worker/games.ts`), the page for the rest, with security headers. It also exports the two Durable Object classes: Tack's (`TackGame`) and `GameVenue` |
 | `worker/games.ts` | Every game's API by id (`GAME_APIS`; it has to have every game), and `routeApi`, which sends each request to its game (or `/api/codes/` to `worker/venue/codes.ts`) or answers 404 |
 | `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, forfeits included, and records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `game.ts` (one game's rules: join, move, resign, rematch, cancel) |
-| `worker/venue/` | The **venue**: one Durable Object per join code (`GameVenue`), holding one game of any kind: a table, Mafia, Undertow, Goat Royale's or Rang Riot's party mode, a Bannerfall battle, or a Sol & Nox room. `object.ts` (`GameVenue`: storage, sockets and alarm, handed to whichever kind holds the code), `core.ts` (`VenueCore`: which kind holds the code, and opening a new kind there only once the old game has let the code go; a code holding a kind that's since been taken out counts as free), `wire.ts` (what a kind plugs in: `Kind`, the tools it gets, the headers the Worker sets), `host.ts` (`VenueHost`: saving, sending each person their own view, the alarm, writing the game's rows and records with retries; tables and Mafia bring their `VenueRules`), `api.ts` (first names, new codes, `openVenue` with the host limit, `venueFor`, `connect` for a WebSocket, which names the kind it expects), `codes.ts` (one set of codes for every game: whether any game is using a code, which game has it, and `GET /api/codes/<code>`) |
+| `worker/venue/` | The **venue**: one Durable Object per join code (`GameVenue`), holding one game of any kind: a table, Mafia, Undertow, Goat Royale's or Rang Riot's party mode, a Bannerfall battle, or a Webecke Party room. `object.ts` (`GameVenue`: storage, sockets and alarm, handed to whichever kind holds the code), `core.ts` (`VenueCore`: which kind holds the code, and opening a new kind there only once the old game has let the code go; a code holding a kind that's since been taken out counts as free), `wire.ts` (what a kind plugs in: `Kind`, the tools it gets, the headers the Worker sets), `host.ts` (`VenueHost`: saving, sending each person their own view, the alarm, writing the game's rows and records with retries; tables and Mafia bring their `VenueRules`), `api.ts` (first names, new codes, `openVenue` with the host limit, `venueFor`, `connect` for a WebSocket, which names the kind it expects), `codes.ts` (one set of codes for every game: whether any game is using a code, which game has it, and `GET /api/codes/<code>`) |
 | `worker/mafia/` | Mafia online, in a venue: `api.ts` (start a game, check a code, a game's WebSocket (`?tv=1` connects as a watcher), your record), `venue.ts` (how it plugs into the venue), `host.ts` (Mafia's `VenueRules`: its rules and its rows, `mafia_games` and `mafia_records`) |
 | `worker/table/` | Every table game online, in a venue: `api.ts` (open a table, look up a code, its WebSocket, your tables, your record), `venue.ts` (how it plugs into the venue), `host.ts` (the table's `VenueRules`: its rules and its rows, `table_games`, `seats` and `table_records`) |
 | `worker/bannerfall/` | Bannerfall online: `api.ts` (open a battle, check a code, a page's WebSocket with its own id), `venue.ts` (how it plugs into the venue), `host.ts` (seats, the lobby, passing asks to the host's page and snaps to everyone else) |
-| `worker/solnox/` | Sol & Nox online: `api.ts` (open a room, check a code, a page's WebSocket with its own id), `venue.ts` (how it plugs into the venue), `host.ts` (seats and teams, the lobby, passing positions on, and the world: plates, levers, gems, flags, falls and doors) |
 | `worker/rangriot/` | Rang Riot's party mode, built like Goat Royale's with six slots and three buttons: `api.ts`, `venue.ts`, `host.ts` |
 | `worker/royale/` | Goat Royale's party mode: `api.ts` (start a game, check a code, a game's WebSocket as the TV or a phone), `venue.ts` (how it plugs into the venue), `host.ts` (slots, passing controls to the TV and what it shows to the phones) |
 | `worker/boards.ts` | Reading any game's leaderboard: each game ranks with its own query (`Ranking`), and `readBoard` and `rankOf` run it for the top and for one person |
@@ -1192,7 +1205,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/starslice/` | Star Slice: the levels (`levels.ts`: the first 12, then more from the level number), the rules (`game.ts`: tossing, gravity, slicing, hearts, winning and losing, on a seed) and its leaderboard's shape (`board.ts`). No React |
 | `shared/beacon/` | Beacon: the gear, slots and loadouts (`gear.ts`), the campaign levels and stars (`campaign.ts`: the first 20, then more from the level number), and the upgrades, shades, waves and the run itself (`rules.ts`: targeting, lenses, abilities, augments, sparks, `autoplay()`), and the save (`save.ts`). No React |
 | `shared/bannerfall/` | Bannerfall: the troops (`troops.ts`), maps (`maps.ts`), rules (`game.ts`), computer players (`ai.ts`), campaign (`campaign.ts`), what it keeps (`save.ts`) and what an online battle's pages and venue send each other (`online.ts`). No React |
-| `shared/solnox/` | Sol & Nox: the level format (`level.ts`), the levels (`levels.ts`), physics (`physics.ts`: running, jumping, bridges, ledges, springs, riding lifts, what kills), the world's rules (`world.ts`: levers, plates, gates, lifts, gems, flags, doors, where you come back) and what a room's pages and venue send each other, and the teams' colors (`online.ts`). No React |
+| `shared/solnox/` | Sol & Nox: the level format (`level.ts`), the levels (`levels.ts`), physics (`physics.ts`: running, jumping, bridges, ledges, springs, riding lifts, what kills), the world's rules (`world.ts`: levers, plates, gates, lifts, gems, flags, doors, where you come back), the slots, the teams' colors and where a character is as pages stream it (`online.ts`), and Sol & Nox as a Webecke Party activity (`activity.ts`: picking seats, Next level's same teams, the world on the server, the fastest team's win). No React |
 | `shared/nightshift/` | Night Shift: the towers from a seed (`tower.ts`), the rules (`game.ts`: walking, elevators, doors, watchbots, shots, lamps, the street door) and what it keeps (`save.ts`). No React |
 | `shared/puppatch.ts`, `shared/puppatch-levels.ts` | Puppy Patch: the meadow rules (puppies, baskets, waves, merging) and each level's path, spots, waves and name. No React |
 | `shared/gatecrash/` | Gatecrash: the rules (`game.ts`: gates, arrows, bandits, traps, the Gatekeeper, and a computer that plays it), the levels (`levels.ts`) and what a run keeps and upgrades cost (`progress.ts`). No React |
@@ -1348,7 +1361,7 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
     night in both modes.
   - Gem Nook: `gemnook`, plum and gold on pale lilac; gold on a deep jewel box by night.
   - Sol & Nox: `solnox`, twilight indigo and sunflower gold; gold on a deep night by
-    night. The levels, and the room code's banner (`.solnox-sky`, sunset into night),
+    night. The levels, and its banner (`.solnox-sky`, sunset into night),
     are the same in both modes.
 
   The arcade boards are dark in both modes, so a theme's dark page stays a step lighter
@@ -1389,7 +1402,7 @@ before. The service worker is the SDK's (`webeckeOffline()` in `vite.config.ts`,
   `useUser()` gives the last person signed in here (`offline: true`), so every page acts
   as if they're signed in; the header shows them without Sign out.
 - Games against the computer, on one phone, and practice work offline. Live games
-  (online Tack, tables, Mafia, Undertow, Tuned In, Webecke Party, Goat Royale's and Rang Riot's party modes, Bannerfall and Sol & Nox online) and leaderboards need a
+  (online Tack, tables, Mafia, Undertow, Tuned In, Webecke Party, Goat Royale's and Rang Riot's party modes, Bannerfall online) and leaderboards need a
   signal.
 
 **Each person on a shared phone has their own.** What a game keeps on the phone is kept
@@ -1639,12 +1652,12 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   side, computer players' level, the last winner). `bannerfall_games` (`migrations/0029`) has
   each code, who opened it and when, so only real codes from the last day get a WebSocket; no
   names. A person may open 12 a day. The battle itself is never saved.
-- Sol & Nox's rooms live in their venues the same way: the seats (a page's made-up id,
-  `games:solnox:page:v1`, and a first name and picture if signed in), the lobby, and the
-  world of the level being played (levers, plates, gates and lifts, gems, flags, falls,
-  finish times). Where people are is kept only in memory. `solnox_games`
-  (`migrations/0030`) has each code, who opened it and when; no names. A person may open
-  12 a day. Nothing is recorded.
+- Sol & Nox plays online only in party rooms now (below): the seats, and the world of the
+  level being played (levers, plates, gates and lifts, gems, flags, falls, finish times),
+  are the room's game data; where people are is kept only in memory. Its own rooms are
+  gone. `solnox_games` (`migrations/0030`, each old room's code, who opened it and when; no
+  names) stays but is no longer written; `worker/venue/codes.ts` still reads it until the
+  cleanup drops it. Nothing is recorded.
 - Webecke Party rooms live in their venues too (storage key `game`): the seats (each
   with its phones' made-up ids and, signed in, the account id; neither ever reaches a
   page), the host, who's opted in, the game being played (its activity's own data), each

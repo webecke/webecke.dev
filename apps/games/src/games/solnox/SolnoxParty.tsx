@@ -1,20 +1,23 @@
 /**
  * Sol & Nox in a Webecke Party room (shared/solnox/activity.ts): its banner, the host's
- * settings (the level), a player's page and the TV. The level is the game's own canvas
+ * settings (the level), a player's page and the TV, first for picking seats (the four
+ * teams; sit beside your partner), then for the level. The level is the game's own canvas
  * (Stage.tsx), run by a `PartySession` (party.ts): this page's characters move here and
- * stream where they are; everyone else's arrive through the room's stream.
+ * stream where they are; everyone else's arrive through the room's stream. Once it's done,
+ * the host's level card has Next level and Play again, with the same teams.
  */
 import { Alert, AlertDescription, Avatar, Button, cn } from '@webecke/ui';
-import { Gem, Keyboard, Play, RotateCcw, Skull, Timer, WifiOff } from 'lucide-react';
+import { Crown, Gem, Keyboard, Play, RotateCcw, Skull, Timer, Users, WifiOff } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
-import { parseStreamPos, teamsLine, type SolnoxPartyView, type StreamNow } from '../../../shared/solnox/activity';
+import { parseStreamPos, sameTeams, type SolnoxAct, type SolnoxPartyView, type StreamNow } from '../../../shared/solnox/activity';
+import type { Role } from '../../../shared/solnox/level';
 import { LEVELS, levelAt } from '../../../shared/solnox/levels';
-import { colorOf, slotOf, teamName } from '../../../shared/solnox/online';
-import { gemsOf } from '../../../shared/solnox/world';
+import { colorOf, slotOf, teamName, teamOf } from '../../../shared/solnox/online';
+import { TEAMS, gemsOf } from '../../../shared/solnox/world';
 import { FullScreenButton, PlayFrame, useFullScreenPlay } from '../../components/PlayFrame';
 import type { StreamPort } from '../../party/stream';
-import { SolnoxIcon } from './art';
+import { Character, SolnoxIcon } from './art';
 import { PartySession } from './party';
 import { BarTitle, Buttons, FocusedButton, HudRow, Kbd, Overlay, StageBox, clock } from './SolnoxPages';
 import { Stage, type Hud } from './Stage';
@@ -37,7 +40,7 @@ export function SolnoxBanner({ tv = false }: { tv?: boolean }) {
   );
 }
 
-export function SolnoxPartySettings({ settings, players, onChange, disabled }: { settings: unknown; players: number; onChange: (s: unknown) => void; disabled?: boolean }) {
+export function SolnoxPartySettings({ settings, onChange, disabled }: { settings: unknown; players: number; onChange: (s: unknown) => void; disabled?: boolean }) {
   const level = (settings as { level: number }).level;
   return (
     <>
@@ -71,8 +74,216 @@ export function SolnoxPartySettings({ settings, players, onChange, disabled }: {
           })}
         </div>
       </div>
-      <p className="text-muted-foreground text-sm">{teamsLine(players)} Everyone needs a keyboard: play on a computer. The fastest team through its doors wins.</p>
+      <p className="text-muted-foreground text-sm">
+        First everyone picks a seat: up to four teams, each a Sol and a Nox, so sit beside the person you want as your partner. Everyone needs a keyboard: play on a computer. The
+        fastest team through its doors wins.
+      </p>
     </>
+  );
+}
+
+// ---------- picking seats, on a page or the TV ----------
+
+const otherRole = (slot: number) => slotOf(teamOf(slot), slot % 2 ? 0 : 1);
+
+/** A team's two seats, with who's in each, and on a player's page what they can do there. */
+function SeatCard({
+  team,
+  v,
+  room,
+  act,
+  disabled,
+  tv = false,
+}: {
+  team: number;
+  v: SolnoxPartyView;
+  room: RoomView;
+  act?: (m: SolnoxAct) => void;
+  disabled?: boolean;
+  tv?: boolean;
+}) {
+  const me = room.you;
+  const playing = !!me && v.players.includes(me);
+  const mine = v.slots.flatMap((k, i) => (k === me ? [i] : []));
+  // Alone on this team, with the other seat empty: you can play both.
+  const alone = mine.length === 1 && teamOf(mine[0]!) === team && !v.slots[otherRole(mine[0]!)];
+  return (
+    <div
+      className={cn(
+        'flex flex-col gap-2 rounded-2xl border',
+        tv ? 'border-white/15 bg-white/10 p-4' : 'bg-card shadow-card p-3',
+        mine.some((i) => teamOf(i) === team) && 'border-primary',
+      )}
+    >
+      <p className={cn('flex items-center gap-2 font-bold', tv && 'text-2xl')}>
+        <TeamDots team={team} tv={tv} />
+        <span className="min-w-0 flex-1 truncate">{teamName(team)}</span>
+      </p>
+      {([0, 1] as Role[]).map((role) => {
+        const slot = slotOf(team, role);
+        const key = v.slots[slot];
+        const s = seatName(room, key);
+        const you = !!me && key === me;
+        return (
+          <div
+            key={role}
+            className={cn('flex items-center gap-3 rounded-xl border px-2 py-1.5', tv ? 'min-h-20 border-white/15' : 'min-h-14', you && !tv && 'border-primary bg-primary/5')}
+          >
+            <svg viewBox="0 0 132 210" className={cn('shrink-0', tv ? 'h-16 w-10' : 'h-10 w-7')} aria-hidden>
+              <Character role={role} x={0} y={14} color={colorOf(team, role)} />
+            </svg>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className={cn('font-semibold tracking-wide uppercase', tv ? 'text-base text-white/70' : 'text-muted-foreground text-xs')}>
+                {role === 0 ? 'Sol · day' : 'Nox · night'}
+              </span>
+              {s ? (
+                <span className={cn('flex min-w-0 items-center gap-2', tv && 'text-2xl')}>
+                  <Avatar name={s.name} src={s.picture} className={tv ? 'size-9 shrink-0' : 'size-6 shrink-0'} />
+                  <span className="truncate font-medium">
+                    {s.name}
+                    {you && ' (you)'}
+                  </span>
+                  {s.host && <Crown className="size-4 shrink-0 text-[#d4a017]" aria-label="Host" />}
+                  {!s.online && <WifiOff className={cn('size-4 shrink-0', tv ? 'text-white/70' : 'text-muted-foreground')} aria-label="Not connected" />}
+                </span>
+              ) : (
+                <span className={tv ? 'text-xl text-white/60' : 'text-muted-foreground text-sm'}>Empty</span>
+              )}
+            </div>
+            {act &&
+              (you ? (
+                mine.length > 1 ? (
+                  <Button variant="outline" size="sm" disabled={disabled} onClick={() => act({ t: 'sit', slot })}>
+                    Just {role === 0 ? 'Sol' : 'Nox'}
+                  </Button>
+                ) : (
+                  <Button variant="outline" size="sm" disabled={disabled} onClick={() => act({ t: 'stand' })}>
+                    Stand up
+                  </Button>
+                )
+              ) : !key && playing ? (
+                <Button variant={mine.length ? 'outline' : 'default'} size="sm" disabled={disabled} onClick={() => act({ t: 'sit', slot })}>
+                  Sit here
+                </Button>
+              ) : null)}
+          </div>
+        );
+      })}
+      {act && alone && (
+        <Button variant="ghost" size="sm" className="self-start" disabled={disabled} onClick={() => act({ t: 'both' })}>
+          <Users /> Play both on one keyboard
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function TeamDots({ team, tv = false }: { team: number; tv?: boolean }) {
+  return (
+    <span className="flex" aria-hidden>
+      <span className={cn('rounded-full border border-black/20', tv ? 'size-6' : 'size-4')} style={{ backgroundColor: colorOf(team, 0) }} />
+      <span className={cn('-ml-1 rounded-full border border-black/20', tv ? 'size-6' : 'size-4')} style={{ backgroundColor: colorOf(team, 1) }} />
+    </span>
+  );
+}
+
+/** The names of everyone playing who isn't sitting (they'll watch). */
+const standing = (v: SolnoxPartyView, room: RoomView) => v.players.filter((k) => !v.slots.includes(k)).flatMap((k) => seatName(room, k)?.name ?? []);
+
+const listNames = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+
+/** Picking seats on a player's page: the four teams, and the host's Start. */
+function SeatsPhone({ v, room, send, disabled }: { v: SolnoxPartyView; room: RoomView; send: Send; disabled: boolean }) {
+  const touchOnly = useTouchOnly();
+  const level = levelAt(v.level)!;
+  const host = room.you === room.host;
+  const playing = !!room.you && v.players.includes(room.you);
+  const act = (m: SolnoxAct) => send({ t: 'act', m });
+  const watching = standing(v, room);
+  return (
+    <div className="flex flex-col gap-4">
+      {playing && touchOnly && (
+        <Alert>
+          <Keyboard className="size-4" />
+          <AlertDescription>
+            Sol &amp; Nox needs a keyboard, and this screen has none. Open this party on a computer with the code {room.code}, and sit down there.
+          </AlertDescription>
+        </Alert>
+      )}
+      <section aria-label="Seats" className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1">
+          <h3 className="text-lg font-bold">Pick your seat</h3>
+          <p className="text-muted-foreground text-sm">
+            {playing ? 'Sit beside the person you want as your partner. Each team needs a Sol and a Nox. On your own? Play both on one keyboard.' : 'You’re watching this one.'}
+          </p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {Array.from({ length: TEAMS }, (_, team) => (
+            <SeatCard key={team} team={team} v={v} room={room} act={playing ? act : undefined} disabled={disabled} />
+          ))}
+        </div>
+      </section>
+      <section aria-label="Level" className="bg-card shadow-card flex flex-col gap-3 rounded-2xl border p-4">
+        <div className="flex flex-col gap-1">
+          <h3 className="text-lg font-bold">
+            Level {v.level}: {level.name}
+          </h3>
+          <p className="text-muted-foreground text-sm">{level.blurb}</p>
+        </div>
+        {watching.length > 0 && <p className="text-sm">Not sitting yet: {listNames(watching)}. Anyone not sitting watches the level.</p>}
+        {host ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <Button onClick={() => act({ t: 'go' })} disabled={disabled || !!v.why}>
+              <Play /> Start level {v.level}
+            </Button>
+            {v.why && <p className="text-muted-foreground text-sm">{v.why}</p>}
+          </div>
+        ) : (
+          <p className="text-sm font-medium">{v.why ?? 'Every team is ready.'} The host starts the level.</p>
+        )}
+      </section>
+      {!touchOnly && (
+        <p className="text-muted-foreground text-sm">
+          <Kbd>←</Kbd> <Kbd>→</Kbd> or <Kbd>A</Kbd> <Kbd>D</Kbd> walk · <Kbd>↑</Kbd> <Kbd>W</Kbd> or <Kbd>Space</Kbd> jump · <Kbd>↓</Kbd> or <Kbd>S</Kbd> pulls a lever
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Picking seats on the TV: the four teams, big. */
+function SeatsTv({ v, room, connected, corner }: { v: SolnoxPartyView; room: RoomView; connected: boolean; corner: ReactNode }) {
+  const level = levelAt(v.level)!;
+  const watching = standing(v, room);
+  return (
+    <main className="flex h-svh flex-col gap-6 overflow-hidden bg-[#0d0f2c] p-8 text-white">
+      <header className="flex items-center gap-8">
+        {corner}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <p className="font-heading truncate text-4xl font-bold">Pick your seat</p>
+          <p className="truncate text-2xl text-white/75">
+            Level {v.level}: {level.name}
+          </p>
+        </div>
+        {!connected && (
+          <span className="flex items-center gap-2 text-xl text-white/75">
+            <WifiOff className="size-6" /> Reconnecting…
+          </span>
+        )}
+      </header>
+      <p className="flex items-center gap-3 text-2xl text-white/85">
+        <Keyboard className="size-8 shrink-0" aria-hidden /> On your computer, sit beside the person you want as your partner. Each team needs a Sol and a Nox.
+      </p>
+      <div className="grid min-h-0 flex-1 grid-cols-2 content-start gap-5">
+        {Array.from({ length: TEAMS }, (_, team) => (
+          <SeatCard key={team} team={team} v={v} room={room} tv />
+        ))}
+      </div>
+      <p className="text-2xl text-white/75">
+        {v.why ?? 'Every team is ready: the host starts the level.'}
+        {watching.length > 0 && ` Not sitting yet: ${listNames(watching)}.`}
+      </p>
+    </main>
   );
 }
 
@@ -160,10 +371,7 @@ function Teams({ v, room, tv = false }: { v: SolnoxPartyView; room: RoomView; tv
             )}
           >
             <p className={cn('flex items-center gap-2 font-bold', tv ? 'text-2xl' : '')}>
-              <span className="flex" aria-hidden>
-                <span className={cn('rounded-full border border-black/20', tv ? 'size-6' : 'size-4')} style={{ backgroundColor: colorOf(team, 0) }} />
-                <span className={cn('-ml-1 rounded-full border border-black/20', tv ? 'size-6' : 'size-4')} style={{ backgroundColor: colorOf(team, 1) }} />
-              </span>
+              <TeamDots team={team} tv={tv} />
               <span className="min-w-0 flex-1 truncate">{teamName(team)}</span>
               <span className="font-heading tabular-nums">{done !== null ? clock(Math.floor(done / 1000)) : v.over ? '—' : ''}</span>
             </p>
@@ -212,9 +420,14 @@ function Person({ room, seat, role, you, tv }: { room: RoomView; seat: string | 
   );
 }
 
-/** A player's page: the level, their team's gems, falls and time, and everyone's teams. */
+/** A player's page: picking seats, then the level. */
 export function SolnoxPartyPhone({ view, room, send, stream, disabled }: { view: unknown; room: RoomView; send: Send; stream: StreamPort; disabled: boolean }) {
   const v = view as SolnoxPartyView;
+  return v.phase === 'seats' ? <SeatsPhone v={v} room={room} send={send} disabled={disabled} /> : <LevelPhone v={v} room={room} send={send} stream={stream} disabled={disabled} />;
+}
+
+/** The level on a player's page: their team's gems, falls and time, and everyone's teams. */
+function LevelPhone({ v, room, send, stream, disabled }: { v: SolnoxPartyView; room: RoomView; send: Send; stream: StreamPort; disabled: boolean }) {
   const session = useSession(v, room, send, stream);
   const play = useFullScreenPlay();
   const touchOnly = useTouchOnly();
@@ -259,26 +472,29 @@ export function SolnoxPartyPhone({ view, room, send, stream, disabled }: { view:
             <Overlay>
               <p className="text-2xl font-bold">Level done</p>
               {host ? (
-                <Buttons>
-                  <FocusedButton onClick={() => send({ t: 'again' })}>
-                    <RotateCcw /> Play again
-                  </FocusedButton>
-                  {next && (
+                <>
+                  <Buttons>
+                    {next && (
+                      // The next level, with the same teams (the room starts it straight away).
+                      <FocusedButton disabled={disabled} onClick={() => send({ t: 'pick', activity: 'solnox', settings: sameTeams(next, v) })}>
+                        <Play /> Next level: {levelAt(next)!.name}
+                      </FocusedButton>
+                    )}
                     <Button
-                      variant="outline"
-                      className="text-foreground"
+                      variant={next ? 'outline' : 'default'}
+                      className={cn(next && 'text-foreground')}
                       disabled={disabled}
-                      onClick={() => {
-                        send({ t: 'lobby' });
-                        send({ t: 'pick', activity: 'solnox', settings: { level: next } });
-                      }}
+                      onClick={() => send({ t: 'pick', activity: 'solnox', settings: sameTeams(v.level, v) })}
                     >
-                      <Play /> Level {next}
+                      <RotateCcw /> Play it again
                     </Button>
-                  )}
-                </Buttons>
+                  </Buttons>
+                  {!next && <p className="text-sm opacity-80">That was the last level.</p>}
+                </>
               ) : (
-                <p className="text-sm opacity-80">The host picks what’s next.</p>
+                <p className="text-sm opacity-80">
+                  {next ? `The host can go on to level ${next} with the same teams, or pick what’s next.` : 'That was the last level. The host picks what’s next.'}
+                </p>
               )}
             </Overlay>
           )}
@@ -302,22 +518,14 @@ export function SolnoxPartyPhone({ view, room, send, stream, disabled }: { view:
   );
 }
 
-/** The TV: the level with everyone on it, and the teams beside it. */
-export function SolnoxPartyTv({
-  view,
-  room,
-  connected,
-  corner,
-  send,
-  stream,
-}: {
-  view: unknown;
-  room: RoomView;
-  connected: boolean;
-  corner: ReactNode;
-  send: Send;
-  stream: StreamPort;
-}) {
+/** The TV: picking seats, then the level. */
+export function SolnoxPartyTv(props: { view: unknown; room: RoomView; connected: boolean; corner: ReactNode; send: Send; stream: StreamPort }) {
+  const v = props.view as SolnoxPartyView;
+  return v.phase === 'seats' ? <SeatsTv v={v} room={props.room} connected={props.connected} corner={props.corner} /> : <LevelTv {...props} />;
+}
+
+/** The level on the TV, with everyone on it, and the teams beside it. */
+function LevelTv({ view, room, connected, corner, send, stream }: { view: unknown; room: RoomView; connected: boolean; corner: ReactNode; send: Send; stream: StreamPort }) {
   const v = view as SolnoxPartyView;
   const session = useSession(v, room, send, stream);
   const level = session.level;
@@ -344,6 +552,7 @@ export function SolnoxPartyTv({
         {v.over && (
           <Overlay>
             <p className="font-heading text-5xl font-bold">{Number.isFinite(best) ? 'Level done' : 'Nobody made it through'}</p>
+            <p className="text-2xl opacity-80">{levelAt(v.level + 1) ? `The host can go on to level ${v.level + 1}.` : 'That was the last level.'}</p>
           </Overlay>
         )}
       </div>

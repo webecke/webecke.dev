@@ -1,6 +1,6 @@
 /**
- * A Sol & Nox level in a Webecke Party room, on the page (no React): like `OnlineSession`,
- * but the room's rules own the world (shared/solnox/activity.ts), and it moves every
+ * A Sol & Nox level in a Webecke Party room, on the page (no React): the room's rules own
+ * the world (shared/solnox/activity.ts), and it moves every
  * character this page has: one, or both of a team for someone playing alone (W A S D for
  * Sol, the arrows for Nox). None on a TV or for someone watching.
  *

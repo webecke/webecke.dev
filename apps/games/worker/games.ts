@@ -14,7 +14,6 @@ import { handleMafia } from './mafia/api';
 import { handleRangRiot } from './rangriot/api';
 import { handleRoyale } from './royale/api';
 import { handleBannerfall } from './bannerfall/api';
-import { handleSolnox } from './solnox/api';
 import { handleMaki } from './maki';
 import { handleStarslice } from './starslice';
 import { handleTable } from './table/api';
@@ -61,7 +60,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   royale: (request, env, user) => handleRoyale(request, env, user),
   rangriot: (request, env, user) => handleRangRiot(request, env, user),
   bannerfall: (request, env, user) => handleBannerfall(request, env, user),
-  solnox: (request, env, user) => handleSolnox(request, env, user),
+  // Sol & Nox plays online only in a Webecke Party room (/api/party/): it has no API of its own now.
+  solnox: async () => fail('Not found', 404),
   undertow: (request, env, user) => handleUndertow(request, env, user),
   tuned: (request, env, user) => handleTuned(request, env, user),
   // Clash of Quips is played only in a Webecke Party room (/api/party/): it has no API of its own.
