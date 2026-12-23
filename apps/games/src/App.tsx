@@ -25,8 +25,7 @@
  *         /sumo  Goat Sumo;  /sumo/play/<friend|easy|medium|hard>  a match on this phone
  *         /royale  Goat Royale;  /royale/play/<foes>/<level>  a brawl on this screen;
  *                  /royale/<CODE>(/tv)  an old party mode link: goes to wherever the code is now
- *         /rangriot  Rang Riot;  /rangriot/play  a match on this screen;  /rangriot/<CODE>/tv  party mode on a big screen;
- *                  /rangriot/<CODE>  a phone as a controller
+ *         /rangriot  Rang Riot;  /rangriot/play  a match on this screen;  /rangriot/<CODE>(/tv)  old party mode links, forwarded
  *         /weave  Spellweave's map of levels;  /weave/<n>  level n
  *         /dash, /parry, /slinger, /tiles  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles;
  *         /<game>/leaderboard(/today)  their leaderboards, all time and today (/best is all time too)
@@ -151,8 +150,6 @@ const RoyaleHome = lazy(() => import('./games/royale/RoyalePages').then((m) => (
 const RoyaleLocal = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleLocal })));
 const RiotHome = lazy(() => import('./games/rangriot/RiotPages').then((m) => ({ default: m.RiotHome })));
 const RiotLocal = lazy(() => import('./games/rangriot/RiotPages').then((m) => ({ default: m.RiotLocal })));
-const RiotTv = lazy(() => import('./games/rangriot/RiotPages').then((m) => ({ default: m.RiotTv })));
-const RiotPad = lazy(() => import('./games/rangriot/RiotPages').then((m) => ({ default: m.RiotPad })));
 const BeaconHome = lazy(() => import('./games/beacon/BeaconPages').then((m) => ({ default: m.BeaconHome })));
 const BeaconArmory = lazy(() => import('./games/beacon/BeaconPages').then((m) => ({ default: m.BeaconArmory })));
 const BeaconWorkshop = lazy(() => import('./games/beacon/BeaconPages').then((m) => ({ default: m.BeaconWorkshop })));
@@ -197,8 +194,8 @@ export function App() {
   useTheme(path);
   const pageKey = useProgressKey(path);
   // Mafia's, Undertow's and Tuned In's TV screens fill the screen, with no header (and
-  // nobody's picture in it); so do Rang Riot's TV and a phone that's a Rang Riot controller.
-  const tv = /^\/(mafia|undertow|tuned|party)\/(?:[a-zA-Z]{2}){2,3}\/tv$/.test(path) || /^\/rangriot\/(?:[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{2}){2,3}(\/tv)?$/.test(path);
+  // nobody's picture in it).
+  const tv = /^\/(mafia|undertow|tuned|party)\/(?:[a-zA-Z]{2}){2,3}\/tv$/.test(path);
   return (
     <div className="flex min-h-svh flex-col">
       {/* The games list, Tack's and Mafia's pages use a desktop's room, so the header lines up with them. */}
@@ -793,12 +790,8 @@ function Page({ path: asked }: { path: string }) {
       </Loading>
     );
   const riot = path.match(/^\/rangriot\/((?:[B-DF-HJ-NP-TV-XZ]{2}){2,3})(\/tv)?$/);
-  if (riot)
-    return (
-      <Loading>
-        {riot[2] ? <RiotTv key={path} code={riot[1]!} /> : <RiotPad key={path} code={riot[1]!} />}
-      </Loading>
-    );
+  // Party mode is a party room now: old links go to wherever their code is.
+  if (riot) return <CodeForward key={path} code={riot[1]!} back="/rangriot" />;
   if (path === '/gemnook')
     return (
       <Loading>
