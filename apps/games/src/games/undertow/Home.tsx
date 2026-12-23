@@ -3,7 +3,7 @@
  * against the computer, your record, and how it's played.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Alert, AlertDescription, Button, ButtonLink } from '@webecke/ui';
+import { Alert, AlertDescription, Button, ButtonLink, cn } from '@webecke/ui';
 import { ArrowRight, BookOpen, Dices, Gamepad2, GraduationCap, Keyboard, LoaderCircle, LogIn, Trophy, Users, Vote, Waves, Wrench } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { MAX_PLAYERS, MIN_PLAYERS, SUITS, type UndertowRecord } from '../../../shared/undertow/online';
@@ -36,25 +36,9 @@ export function UndertowHome() {
 
   return (
     <UndertowPage title="Undertow" back="/" backLabel="All games">
-      <div className="deep relative overflow-hidden rounded-3xl border border-white/10">
-        <div className="bubbles pointer-events-none absolute inset-0" aria-hidden />
-        <div className="relative flex min-h-64 flex-col justify-end gap-2 p-5 sm:min-h-80 sm:p-8">
-          <div className="mb-auto flex gap-1 self-end sm:absolute sm:top-8 sm:right-10 sm:mb-0" aria-hidden>
-            {[0, 1, 2, 3].map((i) => (
-              <DiverBadge key={i} suit={[1, 0, 8, 5][i]!} facing={i % 2 ? -1 : 1} className={`drift-${i % 2} size-12 sm:size-20`} />
-            ))}
-          </div>
-          <span className="eyes pointer-events-none absolute top-1/2 left-[62%] flex gap-3" aria-hidden>
-            <span className="h-2 w-4 rounded-full bg-(--mimic)" />
-            <span className="h-2 w-4 rounded-full bg-(--mimic)" />
-          </span>
-          <p className="text-(--glow) text-sm font-semibold tracking-[0.3em] uppercase">A party game in the deep</p>
-          <h1 className="font-heading text-5xl leading-none font-bold text-white sm:text-7xl">Undertow</h1>
-          <p className="max-w-lg text-white/85 sm:text-lg">
-            Divers fixing a station on the sea floor. Something down there is wearing a diving suit. {MIN_PLAYERS} to {MAX_PLAYERS} players, each on their own phone.
-          </p>
-        </div>
-      </div>
+      <UndertowBanner>
+        Divers fixing a station on the sea floor. Something down there is wearing a diving suit. {MIN_PLAYERS} to {MAX_PLAYERS} players, each on their own phone.
+      </UndertowBanner>
 
       <div className="grid gap-4 md:grid-cols-2">
         <Panel title="Host a game" icon={<Users className="text-(--glow) size-5" />}>
@@ -171,6 +155,29 @@ function Stat({ label, value }: { label: string; value: string | number }) {
     <div className="bg-muted rounded-lg p-2">
       <div className="font-heading text-2xl font-bold tabular-nums">{value}</div>
       <div className="text-muted-foreground text-sm">{label}</div>
+    </div>
+  );
+}
+
+/** The deep with its divers and a Mimic's eyes, on Undertow's page and in a Webecke Party room (`tv`: the big-screen size). */
+export function UndertowBanner({ tv = false, children }: { tv?: boolean; children?: ReactNode }) {
+  return (
+    <div className={cn('deep relative overflow-hidden border border-white/10', tv ? 'rounded-[2rem]' : 'rounded-3xl')}>
+      <div className="bubbles pointer-events-none absolute inset-0" aria-hidden />
+      <div className={cn('relative flex flex-col justify-end gap-2', tv ? 'min-h-96 p-10' : 'min-h-64 p-5 sm:min-h-80 sm:p-8')}>
+        <div className={cn('flex gap-1 self-end', tv ? 'absolute top-10 right-12' : 'mb-auto sm:absolute sm:top-8 sm:right-10 sm:mb-0')} aria-hidden>
+          {[0, 1, 2, 3].map((i) => (
+            <DiverBadge key={i} suit={[1, 0, 8, 5][i]!} facing={i % 2 ? -1 : 1} className={cn(`drift-${i % 2}`, tv ? 'size-28' : 'size-12 sm:size-20')} />
+          ))}
+        </div>
+        <span className="eyes pointer-events-none absolute top-1/2 left-[62%] flex gap-3" aria-hidden>
+          <span className="h-2 w-4 rounded-full bg-(--mimic)" />
+          <span className="h-2 w-4 rounded-full bg-(--mimic)" />
+        </span>
+        <p className={cn('text-(--glow) font-semibold tracking-[0.3em] uppercase', tv ? 'text-xl' : 'text-sm')}>A party game in the deep</p>
+        <h1 className={cn('font-heading leading-none font-bold text-white', tv ? 'text-8xl' : 'text-5xl sm:text-7xl')}>Undertow</h1>
+        {children && <p className={cn('text-white/85', tv ? 'max-w-3xl text-3xl' : 'max-w-lg sm:text-lg')}>{children}</p>}
+      </div>
     </div>
   );
 }
