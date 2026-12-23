@@ -22,6 +22,8 @@ export interface PlayProps {
   who: (key: string) => PlayerView | undefined;
   /** When the latest state arrived, for the clock. */
   stamp: number;
+  /** In a Webecke Party room, which has its own way back to the lobby. */
+  inRoom?: boolean;
 }
 const nameOf = (who: PlayProps['who']) => (key: string) => who(key)?.name ?? 'Someone';
 
@@ -497,7 +499,7 @@ export function HunterPanel({ g, send, connected, who, stamp }: PlayProps) {
 
 // ---------- The end ----------
 
-export function OverPanel({ g, send, connected, who }: PlayProps) {
+export function OverPanel({ g, send, connected, who, inRoom }: PlayProps) {
   const w = g.winner!;
   const words = WINNER_WORDS[w.side];
   const won = new Set(w.keys);
@@ -538,15 +540,17 @@ export function OverPanel({ g, send, connected, who }: PlayProps) {
 
       <div className="flex flex-col gap-2 sm:flex-row">
         {g.host && (
-          <Button size="lg" className="sm:flex-1" onClick={() => send({ t: 'again' })} disabled={!connected}>
+          <Button size="lg" className={inRoom ? undefined : 'sm:flex-1'} onClick={() => send({ t: 'again' })} disabled={!connected}>
             <RotateCcw /> Play again with this crew
           </Button>
         )}
-        <ButtonLink href="/mafia" variant="outline" size="lg" className="sm:flex-1">
-          Back to Mafia
-        </ButtonLink>
+        {!inRoom && (
+          <ButtonLink href="/mafia" variant="outline" size="lg" className="sm:flex-1">
+            Back to Mafia
+          </ButtonLink>
+        )}
       </div>
-      {!g.host && <p className="text-muted-foreground text-center text-sm">Stay on this page: if {g.hostName} starts another game, you’ll be back in the lobby.</p>}
+      {!g.host && !inRoom && <p className="text-muted-foreground text-center text-sm">Stay on this page: if {g.hostName} starts another game, you’ll be back in the lobby.</p>}
     </div>
   );
 }
