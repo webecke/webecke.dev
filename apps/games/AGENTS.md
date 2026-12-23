@@ -733,6 +733,8 @@ seconds with a 3, 2, 1. Best scores are an account save (`shared/pulse/save.ts`)
 each person on the phone, and in their account once they're signed in. The tests check the songs, that
 the charts get harder level by level, and the judging.
 
+**Tiles** (`/tiles`) is a piano-keys arcade game: four lanes of keys scroll down, and you tap the lane of each dark tile, lowest first (or use D F J K). Each tile you tap plays the next note of the chosen song, made with Web Audio: no sound files. The songs are public-domain tunes in `src/games/tiles/songs.ts`: Ode to Joy first (the default), then Twinkle Twinkle Little Star, Für Elise, Canon in D, Minuet in G, In the Hall of the Mountain King, The Entertainer and Greensleeves. Notes are synthesized in `src/games/tiles/notes.ts`. Pick a song above the keys; the choice is kept on the phone (`games:tiles:song`), and an unknown or missing value falls back to Ode to Joy. Switching songs starts the new tune from its first note. The rules are `shared/tiles.ts`; the page is `src/games/tiles/TilesPlay.tsx`.
+
 **Star Slice** (`/starslice`; its id is `starslice`) is a slicing game in a night sky.
 Stars are tossed up from the bottom; drag across them (or tap one) to slice them, with a
 finger or a mouse. A comet counts 2 and a smiling moon 3. You get 3 hearts: slicing a

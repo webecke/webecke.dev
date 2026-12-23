@@ -5,9 +5,9 @@
  *
  * Tap a lane anywhere on the board, or use D F J K (or the arrow keys, ← ↓ ↑ →, or 1–4).
  * The run starts when you tap the first tile. The clock stops while the page is hidden
- * and on Pause (Escape or P).
+ * and on Pause (Escape or P). Pick a song above the keys; each tile plays the next note.
  */
-import { Button } from '@webecke/ui';
+import { Button, NativeSelect } from '@webecke/ui';
 import { Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { newSeed } from '../../../shared/arcade';
@@ -17,6 +17,7 @@ import { ArcadePage, Overlay, OverlayButton, RunOver, RunStatus, finishRun, useK
 import { loadBest } from '../arcade/storage';
 import { haptic } from '../waddle/haptics';
 import { notes } from './notes';
+import { SONGS, loadSongId, saveSongId, songById } from './songs';
 import { trackPlay } from '../../plays';
 
 const KEYS: Record<string, number> = { d: 0, f: 1, j: 2, k: 3, D: 0, F: 1, J: 2, K: 3, '1': 0, '2': 1, '3': 2, '4': 3, ArrowLeft: 0, ArrowDown: 1, ArrowUp: 2, ArrowRight: 3 };
@@ -58,11 +59,13 @@ export function TilesPlay() {
   const last = useRef<number | null>(null);
   const [paused, setPaused] = useState(false);
   const [sound, setSound] = useState(loadSound);
+  const [songId, setSongId] = useState(loadSongId);
   const [, setTick] = useState(0);
   const [over, setOver] = useState<{ run: FinishedRun; newBest: boolean } | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [best, setBest] = useState(() => loadBest('tiles'));
-  const piano = useRef(notes());
+  const piano = useRef(notes(loadSongId()));
+  const song = songById(songId);
   const rerender = () => setTick((n) => n + 1);
   const s = sim.current;
   const running = !paused && s.phase === 'play';
@@ -160,6 +163,13 @@ export function TilesPlay() {
     }
   }
 
+  function chooseSong(id: string) {
+    const next = songById(id);
+    setSongId(next.id);
+    piano.current.setSong(next.id);
+    saveSongId(next.id);
+  }
+
   useKeys((e) => {
     if (over) return;
     if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
@@ -207,24 +217,47 @@ export function TilesPlay() {
         />
       }
       stage={
-        <Fit ratio={2 / 3} reserve="13rem" minWidth="15rem">
-          <canvas
-            ref={canvas}
-            className="block size-full touch-none rounded-2xl shadow-[0_10px_30px_-12px_rgb(0_0_0/0.6)] select-none"
-            onPointerDown={down}
-            role="img"
-            aria-label="Four lanes of piano keys. Tap the lane of each dark tile, lowest first, or use D, F, J and K."
-          />
-          {paused && s.phase === 'play' && !over && (
-            <Overlay>
-              <p className="text-lg font-bold text-white">Paused</p>
-              <OverlayButton onClick={() => setPaused(false)}>
-                <Play /> Carry on
-              </OverlayButton>
-            </Overlay>
-          )}
-          {over && <RunOver game="tiles" run={over.run} newBest={over.newBest} onAgain={again} />}
-        </Fit>
+        <>
+          <div className="flex min-w-0 items-center gap-2">
+            <label htmlFor="tiles-song" className="text-muted-foreground shrink-0 text-sm font-medium">
+              Song
+            </label>
+            <NativeSelect
+              id="tiles-song"
+              className="min-w-0 w-full flex-1"
+              value={song.id}
+              onChange={(e) => {
+                chooseSong(e.target.value);
+                e.currentTarget.blur();
+              }}
+              aria-label={`Song: ${song.title}`}
+            >
+              {SONGS.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+          <Fit ratio={2 / 3} reserve="16.5rem" minWidth="15rem">
+            <canvas
+              ref={canvas}
+              className="block size-full touch-none rounded-2xl shadow-[0_10px_30px_-12px_rgb(0_0_0/0.6)] select-none"
+              onPointerDown={down}
+              role="img"
+              aria-label="Four lanes of piano keys. Tap the lane of each dark tile, lowest first, or use D, F, J and K."
+            />
+            {paused && s.phase === 'play' && !over && (
+              <Overlay>
+                <p className="text-lg font-bold text-white">Paused</p>
+                <OverlayButton onClick={() => setPaused(false)}>
+                  <Play /> Carry on
+                </OverlayButton>
+              </Overlay>
+            )}
+            {over && <RunOver game="tiles" run={over.run} newBest={over.newBest} onAgain={again} />}
+          </Fit>
+        </>
       }
       howTo={
         <>
@@ -235,6 +268,9 @@ export function TilesPlay() {
             Tap the first tile to start. Every tile makes the keys a little <b>faster</b>. A tap in the wrong lane, or a tile that gets away, costs a heart.
           </p>
           <p>Every tile is worth your level, which goes up every 25 tiles. Every 50 tiles gives a heart back.</p>
+          <p>
+            Pick a <b>song</b> above the keys. Every dark tile you tap plays the next note of that song, and the tune starts again when it ends. You can change songs before a run, during a run, or between runs; the new song starts from its first note.
+          </p>
         </>
       }
     />
