@@ -291,8 +291,8 @@ function NowPlaying({ room, send, disabled }: { room: RoomView; send: Send; disa
     <>
       <div className="bg-muted/60 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl px-4 py-2">
         <ui.icon className="text-(--brand-accent) size-5 shrink-0" aria-hidden />
-        <span className="flex-1 font-semibold">
-          {ui.name} <span className="text-muted-foreground font-normal">· game {act.game} tonight</span>
+        <span className="flex-1 font-semibold whitespace-nowrap">
+          {ui.name} <span className="text-muted-foreground font-normal">· game {act.game}</span>
         </span>
         {host && over && (
           <Button variant="outline" onClick={() => send({ t: 'lobby' })} disabled={disabled}>
@@ -541,9 +541,6 @@ function People({ room, send, disabled }: { room: RoomView; send: Send; disabled
               </span>
               {s.guest && <span className="text-muted-foreground text-xs">Guest</span>}
             </span>
-            <span className="flex items-center gap-1 font-bold tabular-nums" aria-label={`${s.wins} ${s.wins === 1 ? 'win' : 'wins'}`}>
-              <Trophy className="text-primary size-4" aria-hidden /> {s.wins}
-            </span>
             {host && !s.host && (
               <>
                 <Button variant="ghost" size="icon" aria-label={`Make ${s.name} the host`} title="Make host" disabled={disabled} onClick={() => confirm(`Make ${s.name} the host?`) && send({ t: 'host', seat: s.key })}>
@@ -554,6 +551,9 @@ function People({ room, send, disabled }: { room: RoomView; send: Send; disabled
                 </Button>
               </>
             )}
+            <span className="flex w-10 items-center justify-end gap-1 font-bold tabular-nums" aria-label={`${s.wins} ${s.wins === 1 ? 'win' : 'wins'}`}>
+              <Trophy className="text-primary size-4" aria-hidden /> {s.wins}
+            </span>
           </li>
         ))}
       </ul>

@@ -8,7 +8,7 @@
  * Codes are six letters. Games opened before that keep four-letter codes: those join
  * with Enter or the Join button, since four letters could be the start of a six.
  */
-import { Alert, AlertDescription, Button, Dialog, cn } from '@webecke/ui';
+import { Alert, AlertDescription, Button, Dialog, Sherryl, cn } from '@webecke/ui';
 import { LoaderCircle, Ticket } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
@@ -207,12 +207,10 @@ export function JoinBar() {
   }
   return (
     <>
-      <div className="bg-brand-accent text-brand-accent-foreground flex items-center gap-3 rounded-2xl py-2.5 pr-2.5 pl-3.5 shadow-md">
-        <div className="flex min-w-0 flex-1 flex-col">
-          <h2 className="leading-tight font-bold">Join the party</h2>
-          <p className="text-xs opacity-80">Any game, with its code</p>
-        </div>
-        <Button onClick={enter} className="bg-brand text-brand-foreground hover:bg-brand/90 h-11 shrink-0 rounded-xl px-4">
+      <div className="bg-brand-accent text-brand-accent-foreground flex items-center gap-3 rounded-2xl py-2.5 pr-2.5 pl-2.5 shadow-md">
+        <Sherryl pose="celebrating" size="sm" className="size-14 bg-white/60 sm:size-16" />
+        <h2 className="font-heading min-w-0 flex-1 text-2xl leading-tight font-bold sm:text-3xl">Join the party</h2>
+        <Button onClick={enter} className="bg-brand text-brand-foreground hover:bg-brand/90 h-12 shrink-0 rounded-xl px-4">
           <Ticket /> Enter code
         </Button>
       </div>
@@ -238,8 +236,15 @@ export function CodeDialog({ open, onClose, inputRef }: { open: boolean; onClose
     // code, so a phone's keyboard comes up with it.
     input.current?.focus();
   }, [open]);
+  // On a phone it drops from the top, not the shared sheet from the bottom: the keyboard would cover that.
   return (
-    <Dialog open={open} onClose={onClose} title="Enter a code" description="The code from whoever’s hosting, or on the big screen. It works for any game.">
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Enter a code"
+      description="The code from whoever’s hosting, or on the big screen. It works for any game."
+      className="top-0 bottom-auto max-h-[60svh] rounded-t-none rounded-b-xl pt-[env(safe-area-inset-top)] sm:max-h-[85svh] sm:rounded-xl sm:pt-0"
+    >
       <CodeForm key={closed} inputRef={input} />
     </Dialog>
   );

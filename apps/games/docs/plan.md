@@ -7,52 +7,45 @@ The design behind the Party items is [party.md](party.md).
 
 - [x] **Tuned In**, the space radio party game (#207, deployed).
 - [x] **Party design doc** (`docs/party.md`), with your decisions.
+- [x] **0. 6-letter codes** (#210, deployed): 6-letter codes (old 4-letter ones still
+  work), join at games.webecke.dev in every game, the **Join the party** bar with an
+  **Enter code** dialog, and tap a code to copy it.
 
 ## Webecke Party
 
 Each step is one pull request, in this order.
 
-- [ ] **0. 6-letter codes.** Built on `claude/hopeful-cray-fh4rww`; waiting to merge.
-  - New codes are 6 letters from the same 20 consonants, for every game, not only Party.
-  - Old 4-letter codes keep working for games already open.
-  - The join box shows 6 cells and joins on the sixth letter. A 4-letter code joins with
-    Enter.
-  - Every game says to join at games.webecke.dev, not at its own address.
-  - The front page's bar says **Join the party**, and its code box became an **Enter code**
-    button that opens it in a dialog, with the keyboard up.
-  - Tapping a code on a phone copies it.
-  - Touches `shared/venue.ts`, `worker/venue/api.ts`, `src/components/CodeJoin.tsx` and
-    the code paths in `src/App.tsx`.
-- [ ] **1. The room, with Tuned In as its first game.**
-  - [ ] The `party` venue kind, the `party_rooms` table and `/api/party/`.
-  - [ ] Seats:
+- [ ] **1. The room, with Tuned In as its first game.** Built on `claude/hopeful-cray-fh4rww`.
+  - [x] The front page's bar: bigger, with Sherryl celebrating, and the code dialog drops
+    from the top on a phone so the keyboard doesn't cover it.
+  - [x] The `party` venue kind, the `party_rooms` table and `/api/party/`.
+  - [x] Seats:
     - Guests type a name.
     - People who are signed in get their name and goat.
     - A secret on the phone gets the seat back after a reconnect.
-  - [ ] The host:
+  - [x] The host:
     - Opening a room needs sign-in, with at most 5 open at once.
     - The host can hand host to anyone.
     - Anyone can take host after the host has been offline 2 minutes.
-  - [ ] **Who plays**, picked when the room is opened and changeable later: the host
+  - [x] **Who plays**, picked when the room is opened and changeable later: the host
     picks, or take turns.
-  - [ ] TVs:
-    - A TV needs someone signed in on it, and there can be several.
-    - The lead TV is the one that runs TV games.
-  - [ ] The lobby: the shelf of games, the settings each game last used, Play again,
+  - [x] TVs: a TV needs someone signed in on it, and there can be several.
+  - [ ] The lead TV, which runs TV games: comes with step 3, the first TV-run games.
+  - [x] The lobby: the shelf of games, the settings each game last used, Play again,
     and the host ending a game.
-  - [ ] Wins per player, and the last 20 games.
-  - [ ] Co-op games: everyone wins when they do well. For two-player Tuned In, that
+  - [x] Wins per player, and the last 20 games.
+  - [x] Co-op games: everyone wins when they do well. For two-player Tuned In, that
     means finishing "Crystal clear".
-  - [ ] Shared pages:
+  - [x] Shared pages:
     - The phone frame, the TV frame and `/party`.
     - A small **Start a party** button at the top of the front page, beside the join bar.
-  - [ ] Shared parts:
-    - One socket hook, the people list, one countdown, the code card and the results
-      card.
-  - [ ] Tuned In as an activity, with its own lobby and room taken out of it.
-  - [ ] The stream: sent to the lead TV, to every TV or to everyone.
-  - [ ] Tests: everything in party.md's Tests section.
-  - [ ] AGENTS.md updated.
+  - [ ] Shared parts, for when there's a second game: one people list, one countdown,
+    the code card and the results card. For now the room has its own and Tuned In keeps
+    its own.
+  - [x] Tuned In as an activity, with its own lobby and room taken out of it.
+  - [ ] The stream (to the lead TV, every TV or everyone): comes with step 3.
+  - [x] Tests: everything in party.md's Tests section.
+  - [x] AGENTS.md updated.
 - [ ] **2. Clash of Quips.**
   - A medieval quip duel: two players answer the same prompt, and everyone else votes.
   - Our own prompts, family friendly. The host can skip an answer on screen.
