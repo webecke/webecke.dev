@@ -10,6 +10,7 @@ import type { ClientMessage as TunedMessage, GameView, Settings as TunedSettings
 import type { PartySettings as MafiaSettings } from '../../shared/mafia/activity';
 import { MafiaBanner, MafiaPhone, MafiaTv, PartyMafiaSettings } from '../games/mafia/PartyMafia';
 import { Countdown, TunedBanner, TunedPlay, TunedSettings, TunedTvScreen } from '../games/tuned/TunedPages';
+import { UndertowBanner, UndertowPhone, UndertowSettings, UndertowTv } from '../games/undertow/Party';
 import type { StreamPort } from './stream';
 
 export interface ActivityUi {
@@ -74,5 +75,14 @@ export const ACTIVITY_UI: Record<ActivityId, ActivityUi> = {
     Settings: ({ settings, players, onChange, disabled }) => <PartyMafiaSettings settings={settings as MafiaSettings} players={players} onChange={onChange} disabled={disabled} />,
     Phone: MafiaPhone,
     Tv: MafiaTv,
+  },
+  undertow: {
+    name: 'Undertow',
+    blurb: 'Fix the deep-sea station. Some divers aren’t divers.',
+    theme: 'abyss',
+    Banner: ({ tv }) => <UndertowBanner tv={tv} />,
+    Settings: UndertowSettings,
+    Phone: UndertowPhone,
+    Tv: UndertowTv,
   },
 };

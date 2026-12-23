@@ -20,12 +20,21 @@ import { HelmetMark, useLeft } from './parts';
 import { JobDialog } from './Minigames';
 import { NOBODY_NEAR, Stage, type Me, type Near, type Snap } from './Stage';
 
+/** Where the game moved you, said apart from the game's state (a party room's stream: a refused step). */
+export interface Moved {
+  x: number;
+  y: number;
+  warp: number;
+}
+
 export function PlayField({
   game,
   stamp,
   snaps,
   send,
   onLeave,
+  moved,
+  tvHref,
 }: {
   game: GameView;
   /** Changes with each new game state, for the countdowns. */
@@ -33,6 +42,9 @@ export function PlayField({
   snaps: MutableRefObject<Snap[]>;
   send: (m: ClientMessage) => void;
   onLeave: () => void;
+  moved?: Moved | null;
+  /** Show it on a TV, for someone watching: undefined for this game's own TV mode, null for no button. */
+  tvHref?: string | null;
 }) {
   const you = game.you;
   const gameRef = useRef(game);
@@ -59,12 +71,17 @@ export function PlayField({
     if (game.phase !== 'play') setDied(false);
   }, [game.phase]);
 
-  // The game moved you (the start, a meeting, a pipe, an ambush): go there.
+  // The game moved you (the start, a meeting, a pipe, an ambush, a refused step): go there,
+  // once for each move, whether it came in the game or by itself (`moved`).
+  const warped = useRef(-1);
   useEffect(() => {
     if (!you) return;
-    me.current.x = you.x;
-    me.current.y = you.y;
-  }, [you?.warp]); // eslint-disable-line react-hooks/exhaustive-deps
+    const to = moved && moved.warp > you.warp ? moved : you;
+    if (to.warp === warped.current) return;
+    warped.current = to.warp;
+    me.current.x = to.x;
+    me.current.y = to.y;
+  }, [you?.warp, moved?.warp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A job that can't be done any more closes.
   useEffect(() => {
@@ -185,7 +202,7 @@ export function PlayField({
     }, Math.max(wait, 500));
   };
 
-  if (!you) return <Watching game={game} />;
+  if (!you) return <Watching tvHref={tvHref === undefined ? `/undertow/${game.code}/tv` : tvHref} />;
   const mimic = you.role === 'mimic';
   const jobSpot = job ? spotById(job.id) : undefined;
   const todo = you.tasks.filter((t) => !t.done).length;
@@ -383,15 +400,17 @@ function Alarm({ kind, fixed, secs, className }: { kind: 'lights' | 'breach'; fi
 }
 
 /** Someone watching: the meetings and the ending, and nothing secret. */
-function Watching({ game }: { game: GameView }) {
+function Watching({ tvHref }: { tvHref: string | null }) {
   return (
     <div className="absolute inset-0 flex items-center justify-center p-6 text-center">
       <div className="flex max-w-sm flex-col gap-2">
         <h2 className="font-heading text-2xl font-bold">A dive is under way</h2>
         <p className="text-white/70">You’re watching. You’ll see the meetings and the ending here; join the next game from the lobby.</p>
-        <ButtonLink href={`/undertow/${game.code}/tv`} variant="outline" className="self-center">
-          <Tv /> Show it on a TV
-        </ButtonLink>
+        {tvHref && (
+          <ButtonLink href={tvHref} variant="outline" className="self-center">
+            <Tv /> Show it on a TV
+          </ButtonLink>
+        )}
       </div>
     </div>
   );

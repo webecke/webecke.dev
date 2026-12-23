@@ -155,7 +155,8 @@ export function Lobby({ game, send, error }: { game: GameView; send: (m: ClientM
   );
 }
 
-function Rules({ settings, players, disabled, onChange }: { settings: Settings; players: number; disabled: boolean; onChange: (s: Settings) => void }) {
+/** The host's rules, in the lobby here and in a Webecke Party room's settings (src/party/activities.tsx). */
+export function Rules({ settings, players, disabled, onChange }: { settings: Settings; players: number; disabled: boolean; onChange: (s: Settings) => void }) {
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => onChange({ ...settings, [k]: v });
   const seg = <K extends 'mimics' | 'cooldown' | 'talk' | 'vote' | 'tasks' | 'bells'>(k: K, label: string, fmt: (v: number) => string) => (
     <Row label={label}>
