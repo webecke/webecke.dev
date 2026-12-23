@@ -23,6 +23,7 @@ import {
   pathPoint,
   puppyAt,
   puppyDamage,
+  puppyRange,
   spotPathGap,
   starsFor,
   startRun,
@@ -44,6 +45,99 @@ function play(seed = 7, level = 1): Game {
 function run(g: Game, seconds: number) {
   const steps = Math.ceil(seconds / 0.05);
   for (let i = 0; i < steps; i++) step(g, 0.05);
+}
+
+function mergeAll(g: Game) {
+  let merged = true;
+  while (merged) {
+    merged = false;
+    const pups = g.puppies.slice();
+    outer: for (let i = 0; i < pups.length; i++) {
+      for (let j = i + 1; j < pups.length; j++) {
+        const a = pups[i]!;
+        const b = pups[j]!;
+        if (a.breed === b.breed && a.level === b.level && a.level < 6) {
+          if (movePuppy(g, a.spot, b.spot) || movePuppy(g, b.spot, a.spot)) {
+            merged = true;
+            break outer;
+          }
+        }
+      }
+    }
+  }
+}
+
+function summonAll(g: Game) {
+  while (g.treats >= summonCost(g.summons) && emptySpots(g).length) {
+    if (!callPuppy(g)) break;
+  }
+}
+
+function uncoveredGain(g: Game, spotId: number, ignoreSpot?: number): number {
+  const spots = gameSpots(g);
+  const s = spots[spotId]!;
+  const layout = gameLayout(g);
+  let gain = 0;
+  for (let d = 30; d < layout.pathLen - 20; d += 40) {
+    const p = pathPoint(g, d);
+    if (Math.hypot(s.x - p.x, s.y - p.y) > 88) continue;
+    const covered = g.puppies.some((pup) => {
+      if (ignoreSpot != null && pup.spot === ignoreSpot) return false;
+      const q = spots[pup.spot]!;
+      return Math.hypot(q.x - p.x, q.y - p.y) <= puppyRange(pup.breed, pup.level);
+    });
+    if (!covered) gain += 1 + d / layout.pathLen;
+  }
+  return gain;
+}
+
+function reposition(g: Game) {
+  const pups = g.puppies.slice().sort((a, b) => a.level - b.level);
+  for (const pup of pups) {
+    const open = emptySpots(g);
+    if (!open.length) break;
+    let best = open[0]!;
+    let bestGain = uncoveredGain(g, best.id, pup.spot);
+    for (const s of open) {
+      const gain = uncoveredGain(g, s.id, pup.spot);
+      if (gain > bestGain) {
+        bestGain = gain;
+        best = s;
+      }
+    }
+    const current = uncoveredGain(g, pup.spot, pup.spot);
+    if (bestGain > current + (pup.level >= 4 ? 2.4 : 1)) movePuppy(g, pup.spot, best.id);
+  }
+}
+
+function rescue(g: Game) {
+  if (!g.baskets.length) {
+    g.focusBasket = null;
+    return;
+  }
+  const target = g.baskets.slice().sort((a, b) => a.hp - b.hp)[0]!;
+  focusBasket(g, target.spot);
+}
+
+function act(g: Game) {
+  summonAll(g);
+  mergeAll(g);
+  if (g.spawnLeft <= 0 && g.enemies.length === 0) {
+    rescue(g);
+    reposition(g);
+    mergeAll(g);
+  } else if (g.baskets.some((b) => b.hp <= 10)) {
+    rescue(g);
+  }
+}
+
+function playUntilDone(g: Game, active: boolean, maxSeconds = 720) {
+  const steps = Math.ceil(maxSeconds / 0.05);
+  for (let i = 0; i < steps && g.phase === 'play'; i++) {
+    if (active && i % 4 === 0) act(g);
+    step(g, 0.05);
+  }
+  return g;
 }
 
 describe('Puppy Patch', () => {
@@ -260,6 +354,24 @@ describe('Puppy Patch', () => {
     expect(g.unlocked).toContain(g.puppies.at(-1)!.breed);
     expect(g.treats).toBe(10 - cost);
   });
+
+  it('does not let an AFK run clear level 1', () => {
+    for (const seed of [1, 7, 21]) {
+      const g = playUntilDone(play(seed, 1), false, 180);
+      expect(g.phase, `seed ${seed}`).toBe('over');
+      expect(g.baseHp, `seed ${seed}`).toBe(0);
+    }
+  });
+
+  it('lets an active player clear early and boss levels', () => {
+    for (const level of [1, 3, 6, 9]) {
+      for (const seed of [7, 11]) {
+        const g = playUntilDone(play(seed, level), true);
+        expect(g.phase, `level ${level} seed ${seed}`).toBe('won');
+        expect(g.baseHp, `level ${level} seed ${seed}`).toBeGreaterThan(0);
+      }
+    }
+  }, 30_000);
 
   it('only takes believable scores on the leaderboard', () => {
     expect(plausible('puppatch', 0, 1, 8)).toBe(true);

@@ -166,11 +166,11 @@ export function summonCost(summons: number): number {
 }
 
 const ENEMY: Record<EnemyKind, { hp: number; speed: number; leak: number; treats: number; score: number }> = {
-  squirrel: { hp: 16, speed: 42, leak: 6, treats: 2, score: 12 },
-  chipmunk: { hp: 10, speed: 68, leak: 4, treats: 2, score: 10 },
-  raccoon: { hp: 28, speed: 36, leak: 8, treats: 3, score: 18 },
-  hedgehog: { hp: 40, speed: 28, leak: 10, treats: 4, score: 24 },
-  king: { hp: 160, speed: 24, leak: 22, treats: 12, score: 80 },
+  squirrel: { hp: 36, speed: 46, leak: 8, treats: 2, score: 12 },
+  chipmunk: { hp: 22, speed: 70, leak: 6, treats: 2, score: 10 },
+  raccoon: { hp: 58, speed: 38, leak: 11, treats: 3, score: 18 },
+  hedgehog: { hp: 84, speed: 29, leak: 14, treats: 4, score: 24 },
+  king: { hp: 560, speed: 25, leak: 34, treats: 12, score: 80 },
 };
 
 function nid(g: Game): number {
@@ -254,7 +254,7 @@ export function createGame(seed: number, level = 1): Game {
     queue: [],
     events: [],
   };
-  const extra = Math.max(0, info.level - 1);
+  const extra = Math.min(12, Math.max(0, info.level - 1));
   placePuppy(g, 'pip', 1, pickSpot(spots, used, 0));
   placePuppy(g, 'pip', 1, pickSpot(spots, used, 1));
   placeBasket(g, pickSpot(spots, used, 2), 'pip', 1, 6, false, false);
@@ -272,14 +272,20 @@ export function startRun(g: Game) {
 
 function wavePlan(g: Game, wave: number): { kind: EnemyKind; n: number }[] {
   const plan: { kind: EnemyKind; n: number }[] = [];
-  const bump = Math.floor((g.level - 1) / 3);
-  plan.push({ kind: 'squirrel', n: 3 + Math.min(8, wave) + bump });
+  const bump = Math.floor((Math.min(g.level, 12) - 1) / 4) + Math.floor(Math.max(0, g.level - 12) / 12);
+  plan.push({ kind: 'squirrel', n: 4 + Math.min(8, wave) + bump });
   if (wave >= 2) plan.push({ kind: 'chipmunk', n: 2 + Math.floor(wave / 2) + Math.floor(bump / 2) });
   if (wave >= 3 || g.level >= 3) plan.push({ kind: 'raccoon', n: 1 + Math.floor(wave / 3) });
   if (wave >= 4 || g.level >= 5) plan.push({ kind: 'hedgehog', n: Math.floor(wave / 4) + 1 });
+  if (wave === g.waves) {
+    plan.push({ kind: 'squirrel', n: 2 + Math.floor(Math.min(g.level, 16) / 4) });
+    if (g.level >= 3) plan.push({ kind: 'raccoon', n: 1 });
+  }
   const info = levelInfo(g.level);
-  if (info?.boss && wave === g.waves) plan.push({ kind: 'king', n: 1 });
-  else if (wave === g.waves && g.level >= 8) plan.push({ kind: 'king', n: 1 });
+  if (info?.boss && wave === g.waves) {
+    if (g.level <= 12) plan.push({ kind: 'hedgehog', n: 1 });
+    plan.push({ kind: 'king', n: 1 });
+  } else if (wave === g.waves && g.level >= 8) plan.push({ kind: 'king', n: 1 });
   return plan;
 }
 
@@ -295,7 +301,8 @@ function beginWave(g: Game, wave: number) {
 function spawnOne(g: Game) {
   const kind = g.queue.shift() ?? 'squirrel';
   const spec = ENEMY[kind];
-  const scale = 1 + (g.wave - 1) * 0.16 + (g.level - 1) * 0.08;
+  const over = Math.max(0, g.level - 12);
+  const scale = 1 + (g.wave - 1) * 0.22 + (Math.min(g.level, 12) - 1) * 0.055 + over * 0.005;
   const hp = Math.round(spec.hp * scale);
   g.enemies.push({
     id: nid(g),
@@ -303,7 +310,7 @@ function spawnOne(g: Game) {
     hp,
     maxHp: hp,
     dist: 0,
-    speed: spec.speed * (1 + (g.wave - 1) * 0.03 + (g.level - 1) * 0.012),
+    speed: spec.speed * (1 + (g.wave - 1) * 0.04 + (Math.min(g.level, 12) - 1) * 0.01 + over * 0.0015),
     slow: 0,
     leak: spec.leak,
   });
@@ -486,7 +493,7 @@ function tick(g: Game, dt: number) {
     g.spawnWait -= dt;
     while (g.spawnLeft > 0 && g.spawnWait <= 0) {
       spawnOne(g);
-      g.spawnWait += Math.max(0.28, 0.7 - g.wave * 0.02);
+      g.spawnWait += Math.max(0.24, 0.6 - g.wave * 0.024);
     }
   }
 
