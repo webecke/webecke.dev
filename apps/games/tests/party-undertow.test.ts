@@ -127,6 +127,7 @@ describe('Undertow on the shelf', () => {
     const p = undertowActivity.parse;
     expect(p({ t: 'kill', key: 'abc123' })).toEqual({ t: 'kill', key: 'abc123' });
     expect(p({ t: 'chat', text: '  it was   pink ' })).toEqual({ t: 'chat', text: 'it was pink' });
+    expect(p({ t: 'leave' })).toEqual({ t: 'leave' });
     for (const m of [
       { t: 'start' },
       { t: 'settings', settings: DEFAULT_SETTINGS },
@@ -277,6 +278,24 @@ describe('joining and leaving mid-dive', () => {
     expect(p).toMatchObject({ left: true, alive: false });
     expect(e.g().story.at(-1)).toMatchObject({ k: 'left', who: leaver.key });
     expect(e.g().phase).toBe('play');
+  });
+
+  it('lets someone leave the dive and stay in the room, watching, with no win', () => {
+    const e = diving(5);
+    const m = mimicsOf(e.g())[0]!;
+    const leaver = diversOf(e.g())[0]!;
+    const who = e.whoIs(leaver.key);
+    e.ok(who, { t: 'act', m: { t: 'leave' } });
+    expect(e.g().players.find((x) => x.key === leaver.key)).toMatchObject({ left: true, alive: false });
+    expect(e.d.seats.some((s) => s.key === leaver.key)).toBe(true);
+    expect(gv(e.look(who)).you).toBeNull();
+    expect(e.send(who, { t: 'act', m: { t: 'bell' } })).toEqual({ error: 'You’re not in this game.' });
+    // The divers win when the Mimic goes; the one who left the dive doesn't.
+    e.ok(e.whoIs(m.key), { t: 'leave' });
+    expect(e.g().winner).toEqual({ side: 'diver', why: 'caught' });
+    expect(e.d.now!.winners).not.toContain(leaver.key);
+    expect(e.d.now!.winners).toHaveLength(diversOf(e.g()).length - 1);
+    expect(e.d.seats.find((s) => s.key === leaver.key)!.wins).toBe(0);
   });
 
   it('ends the dive when the Mimic leaves', () => {

@@ -37,8 +37,11 @@ export type UndertowStream = { t: 'm'; x: number; y: number } | { t: 'where' };
 /** What the rules send a page on the stream. */
 export type UndertowStreamOut = { t: 'pos'; p: Pos[] } | { t: 'warp'; x: number; y: number; warp: number };
 
-/** The messages a room passes on as `act`: the dive's own. Joining, the setup, walking and ending are the room's. */
-const DIVE_MESSAGES = new Set<ClientMessage['t']>(['kill', 'report', 'bell', 'open', 'done', 'sabotage', 'pipe', 'vote', 'chat']);
+/**
+ * The messages a room passes on as `act`: the dive's own. Joining, the setup, walking and ending are the room's.
+ * `leave` is leaving the dive (you count as gone and watch the rest); leaving the room is the room's.
+ */
+const DIVE_MESSAGES = new Set<ClientMessage['t']>(['kill', 'report', 'bell', 'open', 'done', 'sabotage', 'pipe', 'vote', 'chat', 'leave']);
 
 /** Nobody: the rules' own host checks are for messages the room answers itself. */
 const NOBODY: Seat = { id: '', name: '', picture: null };
@@ -129,7 +132,8 @@ export const undertowActivity: Activity<PartyUndertow, Settings, ClientMessage> 
     if (d.phase === 'cancelled') return { winners: [] };
     if (d.phase !== 'over' || !d.winner) return null;
     const side = d.winner.side;
-    return { winners: d.players.filter((p) => p.role === side).map((p) => p.id) };
+    // Someone who left the dive is still the room's player, but didn't see it through.
+    return { winners: d.players.filter((p) => p.role === side && !p.left).map((p) => p.id) };
   },
 
   stream: {

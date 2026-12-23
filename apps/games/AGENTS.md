@@ -546,7 +546,8 @@ with the shelf's games going by while none is picked (`.party-marquee` in
   (`tests/party-runner.test.ts`).
 - **The rest of the shelf** (`shared/<game>/activity.ts`, screens in each game's folder):
   **Mafia** and **Undertow** run on the server (Mafia keeps its records; Undertow's clock
-  is the room's), as does **Clash of Quips** (`shared/quips/`: prompts in `prompts.ts`).
+  is the room's, and its Leave leaves the dive, not the room: you count as gone, watch the
+  rest and get no win; the room's errors show over the dive), as does **Clash of Quips** (`shared/quips/`: prompts in `prompts.ts`).
   **Goat Royale** and **Rang Riot** run on the lead TV, the phones' controls streaming to
   it (`shared/tv-brawl.ts`). **Sol & Nox**'s world is the server's, and positions stream
   to everyone. **Bannerfall** runs on a player's page; if that page goes, the next one

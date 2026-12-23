@@ -301,13 +301,17 @@ export function PartyRoom({ code }: { code: string }) {
           <AlertDescription>{sock.error}</AlertDescription>
         </Alert>
       )}
-      {act ? <NowPlaying room={room} send={sock.send} stream={stream.port} disabled={disabled} /> : <Lobby room={room} you={you} send={sock.send} disabled={disabled} />}
+      {act ? (
+        <NowPlaying room={room} send={sock.send} stream={stream.port} disabled={disabled} error={sock.error} />
+      ) : (
+        <Lobby room={room} you={you} send={sock.send} disabled={disabled} />
+      )}
     </Frame>
   );
 }
 
 /** A game in the room: its own screens, under a line saying which game it is. */
-function NowPlaying({ room, send, stream, disabled }: { room: RoomView; send: Send; stream: StreamPort; disabled: boolean }) {
+function NowPlaying({ room, send, stream, disabled, error }: { room: RoomView; send: Send; stream: StreamPort; disabled: boolean; error: string | null }) {
   const act = room.activity!;
   const ui = SHELF[act.id];
   const screens = useScreens(act.id);
@@ -334,7 +338,7 @@ function NowPlaying({ room, send, stream, disabled }: { room: RoomView; send: Se
       )}
       {!room.you && !room.kicked && <JoinPanel room={room} send={send} disabled={disabled} />}
       {act.runnerHere === false && ui.runsOn !== 'server' && !over && <RunnerAway room={room} />}
-      {screens ? <screens.Phone view={act.view} room={room} send={send} stream={stream} disabled={disabled} /> : <GettingReady id={act.id} className="py-6" />}
+      {screens ? <screens.Phone view={act.view} room={room} send={send} stream={stream} disabled={disabled} error={error} /> : <GettingReady id={act.id} className="py-6" />}
     </>
   );
 }

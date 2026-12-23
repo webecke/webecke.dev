@@ -8,9 +8,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import type { UndertowStreamOut } from '../../../shared/undertow/activity';
 import { maxMimics, type ClientMessage, type GameView, type Settings } from '../../../shared/undertow/online';
-import { forgetLastRoom } from '../../party/storage';
 import type { StreamPort } from '../../party/stream';
-import { navigate } from '../../router';
 import { Rules } from './Lobby';
 import type { Moved } from './PlayField';
 import { Screen } from './Screen';
@@ -19,7 +17,21 @@ import { UndertowTvScreen } from './TvGame';
 
 export { UndertowBanner } from './Home';
 
-export function UndertowPhone({ view, room, send, stream, disabled }: { view: unknown; room: RoomView; send: (m: RoomMessage) => void; stream: StreamPort; disabled: boolean }) {
+export function UndertowPhone({
+  view,
+  room,
+  send,
+  stream,
+  disabled,
+  error,
+}: {
+  view: unknown;
+  room: RoomView;
+  send: (m: RoomMessage) => void;
+  stream: StreamPort;
+  disabled: boolean;
+  error?: string | null;
+}) {
   const g = useMemo(() => ({ ...(view as GameView), watching: room.watching }), [view, room.watching]);
   const game = room.activity?.game ?? 0;
   const snaps = useRef<Snap[]>([]);
@@ -49,14 +61,10 @@ export function UndertowPhone({ view, room, send, stream, disabled }: { view: un
     snaps.current = [];
   }, [g.phase, game]);
 
-  const leave = () => {
-    send({ t: 'leave' });
-    forgetLastRoom();
-    navigate('/');
-  };
+  // Leaving the dive keeps you in the room: you count as gone, and watch the rest from the room's page.
+  const leave = () => send({ t: 'act', m: { t: 'leave' } });
   const toRoom = (m: ClientMessage) => {
     if (m.t === 'm') stream.send(m);
-    else if (m.t === 'leave') leave();
     else send({ t: 'act', m });
   };
   const host = room.you !== null && room.you === room.host;
@@ -65,7 +73,8 @@ export function UndertowPhone({ view, room, send, stream, disabled }: { view: un
       game={g}
       send={toRoom}
       snaps={snaps}
-      error={null}
+      // The dive covers the room's page, so the room's errors show over it.
+      error={error ?? null}
       onLeave={leave}
       onAgain={host ? () => send({ t: 'again' }) : undefined}
       moved={moved?.game === game ? moved : null}
