@@ -66,7 +66,7 @@ export function MafiaGame({ code }: { code: string }) {
       stamp={stamp}
       title={
         <span className="flex items-baseline gap-2">
-          Mafia <span className="font-heading text-(--gold) tracking-[0.2em]">{g.code}</span>
+          <span className="hidden sm:inline">Mafia</span> <span className="font-heading text-(--gold) tracking-[0.12em] sm:tracking-[0.2em]">{g.code}</span>
         </span>
       }
       action={

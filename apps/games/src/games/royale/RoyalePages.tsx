@@ -499,7 +499,7 @@ export function RoyaleTv({ code }: { code: string }) {
     );
   if (gone) return <Missing code={code} />;
 
-  const joinUrl = `${location.host}/royale`;
+  const joinUrl = location.host;
   return (
     <div className="royale-tv relative flex h-svh flex-col overflow-hidden bg-[linear-gradient(180deg,#5aa9e6,#bfe3ff)] text-slate-900">
       <div className="flex items-center gap-3 px-[2vw] py-[1.2vh]">

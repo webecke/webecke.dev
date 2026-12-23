@@ -494,8 +494,8 @@ function CodeCard({ code }: { code: string }) {
   return (
     <div className="tuned-sky flex flex-col items-center gap-2 rounded-2xl border p-5 text-center text-white">
       <span className="text-sm tracking-[0.25em] text-white/75 uppercase">Station code</span>
-      <span className="font-heading text-(--brand-accent) text-6xl font-bold tracking-[0.3em] sm:text-7xl">{code}</span>
-      <span className="text-white/75">Join at games.webecke.dev with this code.</span>
+      <span className="font-heading text-(--brand-accent) text-5xl font-bold tracking-[0.2em] sm:text-7xl">{code}</span>
+      <span className="text-white/75">Join at {location.host} with this code.</span>
       <Button variant="outline" onClick={share} className="border-white/30 bg-white/10 text-white hover:bg-white/20">
         <Share2 /> {copied ? 'Link copied' : 'Send the link'}
       </Button>
@@ -904,8 +904,8 @@ export function TunedTv({ code }: { code: string }) {
       <section className="flex min-w-0 flex-col items-center justify-center gap-4 text-center">
         {g.phase === 'lobby' && (
           <>
-            <p className="text-2xl tracking-[0.3em] text-white/70 uppercase">Tuned In · join at games.webecke.dev</p>
-            <p className="font-heading text-(--brand-accent) text-[10rem] leading-none font-bold tracking-[0.25em]">{g.code}</p>
+            <p className="text-2xl tracking-[0.3em] text-white/70 uppercase">Tuned In · join at {location.host}</p>
+            <p className="font-heading text-(--brand-accent) text-[min(10rem,10vw)] leading-none font-bold tracking-[0.2em]">{g.code}</p>
             <p className="text-2xl text-white/80">
               {g.players.length} in the room. {g.hostName} starts when everyone’s here.
             </p>

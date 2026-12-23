@@ -250,7 +250,7 @@ export function tableRoute(path: string, game: string): { kind: 'home' } | { kin
   if (path === `/${game}`) return { kind: 'home' };
   const rest = path.startsWith(`/${game}/`) ? path.slice(game.length + 2) : null;
   if (rest === null) return null;
-  const code = rest.match(/^([B-DF-HJ-NP-TV-XZ]{4})$/);
+  const code = rest.match(/^((?:[B-DF-HJ-NP-TV-XZ]{2}){2,3})$/);
   if (code) return { kind: 'table', code: code[1]! };
   const computer = rest.match(/^play\/computer\/([1-3])\/(easy|medium|hard)$/);
   if (computer) return { kind: 'computer', foes: Number(computer[1]), level: computer[2] as BotLevel };

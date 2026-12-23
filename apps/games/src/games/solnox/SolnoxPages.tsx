@@ -502,7 +502,7 @@ function ShareCode({ code }: { code: string }) {
         <span className="text-sm opacity-80">Room code</span>
         <span className="font-mono text-4xl font-bold tracking-[0.3em]">{code}</span>
       </div>
-      <p className="flex-1 text-sm opacity-90">Friends join from the Games front page with this code, or with the link.</p>
+      <p className="flex-1 text-sm opacity-90">Friends join at {location.host} with this code, or with the link.</p>
       <Button variant="outline" className="self-start border-white/40 bg-white/10 text-white hover:bg-white/20 sm:self-center" onClick={copy}>
         {copied ? <Check /> : <Copy />} {copied ? 'Copied' : 'Copy link'}
       </Button>

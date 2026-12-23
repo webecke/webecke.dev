@@ -92,9 +92,9 @@ function Invite({ game, code }: { game: string; code: string }) {
   }
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-muted-foreground text-sm">Send the link, or have people type the code on the game’s page.</p>
-      <div className="flex items-center gap-3">
-        <span className="font-heading text-primary text-4xl font-bold tracking-[0.3em]" aria-label={`Code ${code.split('').join(' ')}`}>
+      <p className="text-muted-foreground text-sm">Send the link, or have people type the code at {location.host}.</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="font-heading text-primary text-4xl font-bold tracking-[0.2em]" aria-label={`Code ${code.split('').join(' ')}`}>
           {code}
         </span>
         <Button variant="outline" onClick={share} className="ml-auto">

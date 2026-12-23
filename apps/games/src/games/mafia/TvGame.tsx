@@ -237,7 +237,7 @@ function JoinCode({ code }: { code: string }) {
   return (
     <div className="flex shrink-0 flex-col items-end gap-2 rounded-2xl bg-black/55 p-3 lg:p-4">
       <p className="text-white/80 lg:text-lg">
-        Join at <span className="font-semibold text-white">{location.host}/mafia</span>
+        Join at <span className="font-semibold text-white">{location.host}</span>
       </p>
       <p className="flex gap-2" aria-label={`Code ${code.split('').join(' ')}`}>
         {code.split('').map((c, i) => (

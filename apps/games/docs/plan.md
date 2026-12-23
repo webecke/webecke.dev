@@ -12,11 +12,13 @@ The design behind the Party items is [party.md](party.md).
 
 Each step is one pull request, in this order.
 
-- [ ] **0. 6-letter codes.**
+- [ ] **0. 6-letter codes.** Built on `claude/hopeful-cray-fh4rww`; waiting to merge.
   - New codes are 6 letters from the same 20 consonants, for every game, not only Party.
   - Old 4-letter codes keep working for games already open.
   - The join box shows 6 cells and joins on the sixth letter. A 4-letter code joins with
     Enter.
+  - Every game says to join at games.webecke.dev, not at its own address.
+  - The front page's code box became an **Enter code** button that opens it in a dialog.
   - Touches `shared/venue.ts`, `worker/venue/api.ts`, `src/components/CodeJoin.tsx` and
     the code paths in `src/App.tsx`.
 - [ ] **1. The room, with Tuned In as its first game.**
