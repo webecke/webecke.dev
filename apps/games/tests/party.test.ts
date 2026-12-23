@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WebeckeUser } from '@webecke/sdk';
 import { HOST_AWAY_MS, MAX_ROOMS, parseClientMessage, tidyName, type ClientMessage, type RoomView, type ServerMessage } from '../shared/party/online';
-import { applyMessage, createRoom, nextPlayers, view, type RoomChange, type RoomCtx, type RoomData, type Who } from '../shared/party/room';
+import { applyMessage, createRoom, view, type RoomChange, type RoomCtx, type RoomData, type Who } from '../shared/party/room';
 import { ACTIVITY_IDS } from '../shared/party/activities';
 import type { GameData } from '../shared/tuned/game';
 import type { GameView } from '../shared/tuned/online';
@@ -34,9 +34,9 @@ const annPhone = phone('Ann', ann);
 const [ben, cat, dan] = ['Ben', 'Cat', 'Dan'].map((n) => phone(n)) as [Who, Who, Who];
 
 /** A room's evening: who's online and how many TVs, the clock, and every change in order. */
-function evening(whoPlays: 'host' | 'turns' = 'turns') {
+function evening() {
   const rand = rng();
-  let d = createRoom({ code: 'BRKTMP', opener: ann, secret: annPhone.secret!, whoPlays }, { now: T, rand });
+  let d = createRoom({ code: 'BRKTMP', opener: ann, secret: annPhone.secret! }, { now: T, rand });
   const here = new Set<Who>([annPhone]);
   let tvs = 0;
   let t = T.getTime();
@@ -90,11 +90,12 @@ describe('a room’s messages', () => {
   it('takes only messages it knows, and games on its shelf', () => {
     const p = (m: unknown) => parseClientMessage(JSON.stringify(m), ACTIVITY_IDS);
     expect(p({ t: 'join', name: 'Sam' })).toEqual({ t: 'join', name: 'Sam' });
-    expect(p({ t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'off' }, players: null })).toMatchObject({ t: 'pick', activity: 'tuned' });
-    expect(p({ t: 'pick', activity: 'chess', settings: null, players: null })).toBeNull();
-    expect(p({ t: 'pick', activity: 'tuned', settings: null, players: ['NOT A KEY'] })).toBeNull();
+    expect(p({ t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'off' } })).toMatchObject({ t: 'pick', activity: 'tuned' });
+    expect(p({ t: 'pick', activity: 'chess', settings: null })).toBeNull();
+    expect(p({ t: 'in' })).toEqual({ t: 'in' });
+    expect(p({ t: 'go', extra: 1 })).toEqual({ t: 'go' });
     expect(p({ t: 'kick', seat: 'abc' })).toEqual({ t: 'kick', seat: 'abc' });
-    expect(p({ t: 'who-plays', whoPlays: 'everyone' })).toBeNull();
+    expect(p({ t: 'who-plays', whoPlays: 'host' })).toBeNull();
     expect(p({ t: 'act' })).toBeNull();
     expect(parseClientMessage('not json', ACTIVITY_IDS)).toBeNull();
     expect(parseClientMessage('x'.repeat(5000), ACTIVITY_IDS)).toBeNull();
@@ -167,7 +168,7 @@ describe('the host', () => {
     e.ok(ben, { t: 'join', name: 'Ben' });
     const benKey = e.keyOf(ben);
     expect(e.send(ben, { t: 'kick', seat: e.d.host })).toEqual({ error: 'Only the host can do that.' });
-    expect(e.send(ben, { t: 'pick', activity: 'tuned', settings: null, players: null })).toHaveProperty('error');
+    expect(e.send(ben, { t: 'pick', activity: 'tuned', settings: null })).toHaveProperty('error');
     e.ok(annPhone, { t: 'host', seat: benKey });
     expect(e.d.host).toBe(benKey);
     expect(e.look(ben).hostName).toBe('Ben');
@@ -206,33 +207,63 @@ describe('playing Tuned In', () => {
       e.ok(w, { t: 'join', name: w === ben ? 'Ben' : 'Cat' });
     }
     e.ok(dan, { t: 'join', name: 'Dan' }); // seated, but no page open
-    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'quick' }, players: null });
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'quick' } });
     expect(e.d.now!.players).toEqual([e.keyOf(annPhone), e.keyOf(ben), e.keyOf(cat)]);
     expect(e.d.shelf.tuned).toEqual({ cluesEach: 1, timer: 'quick' });
     expect(e.game().players.map((p) => p.key)).toEqual(e.d.now!.players);
-    expect(e.send(annPhone, { t: 'pick', activity: 'tuned', settings: null, players: null })).toEqual({ error: 'A game is on. End it first.' });
+    expect(e.send(annPhone, { t: 'pick', activity: 'tuned', settings: null })).toEqual({ error: 'A game is on. End it first.' });
   });
 
-  it('picks the next players by fewest played, for taking turns', () => {
+  it('lets people opt in when more are here than the game takes, first come', () => {
     const e = evening();
-    e.ok(ben, { t: 'join', name: 'Ben' });
-    e.ok(cat, { t: 'join', name: 'Cat' });
-    const keys = e.d.seats.map((s) => s.key);
-    e.d = { ...e.d, seats: e.d.seats.map((s, i) => ({ ...s, played: [2, 0, 1][i]! })) };
-    expect(nextPlayers(e.d, 2, new Set(keys))).toEqual([keys[1], keys[2]]);
-  });
-
-  it('plays who the host picks, when the host picks', () => {
-    const e = evening('host');
-    e.ok(ben, { t: 'join', name: 'Ben' });
-    e.ok(cat, { t: 'join', name: 'Cat' });
-    expect(e.send(annPhone, { t: 'pick', activity: 'tuned', settings: null, players: [e.keyOf(annPhone)] })).toEqual({ error: 'Tuned In needs at least 2 players.' });
-    expect(e.send(annPhone, { t: 'pick', activity: 'tuned', settings: null, players: ['nobody'] })).toHaveProperty('error');
-    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: null, players: [e.keyOf(ben), e.keyOf(cat)] });
-    expect(e.d.now!.players).toEqual([e.keyOf(ben), e.keyOf(cat)]);
+    e.arrive(annPhone);
+    const crowd = Array.from({ length: 17 }, (_, i) => phone(`P${i}`));
+    for (const [i, w] of crowd.entries()) {
+      e.arrive(w);
+      e.ok(w, { t: 'join', name: `P${i}` });
+    }
+    // 18 here and Tuned In takes 16: nobody plays yet; it waits for people to opt in.
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'off' } });
+    expect(e.d.now).toBeNull();
+    expect(e.look(crowd[0]!).signup).toEqual({ id: 'tuned', in: [], min: 2, max: 16 });
+    expect(e.send(annPhone, { t: 'go' })).toEqual({ error: 'Tuned In needs at least 2 players.' });
+    expect(e.send(crowd[0]!, { t: 'go' })).toEqual({ error: 'Only the host can start it.' });
+    for (const w of crowd.slice(0, 16)) e.ok(w, { t: 'in' });
+    expect(e.send(crowd[16]!, { t: 'in' })).toEqual({ error: 'It’s full. Maybe next game.' });
+    // Dropping out frees a spot for someone else; leaving the room does too.
+    e.ok(crowd[3]!, { t: 'out' });
+    e.ok(crowd[16]!, { t: 'in' });
+    e.ok(crowd[5]!, { t: 'leave' });
+    expect(e.d.signup!.in).toHaveLength(15);
+    expect(e.send(TV, { t: 'in' })).toEqual({ error: 'Take a seat first.' });
+    e.ok(annPhone, { t: 'go' });
+    expect(e.d.signup).toBeNull();
+    expect(e.d.now!.players).toHaveLength(15);
+    expect(e.d.now!.players).not.toContain(e.keyOf(annPhone));
+    expect(e.d.now!.players).toContain(e.keyOf(crowd[16]!));
     // The host isn't playing, but still runs the room: the round's host tools are theirs.
     expect((e.look(annPhone).activity!.view as GameView).host).toBe(true);
-    expect((e.look(ben).activity!.view as GameView).host).toBe(false);
+    expect((e.look(crowd[0]!).activity!.view as GameView).host).toBe(false);
+  });
+
+  it('lets the host call off a sign-up', () => {
+    const e = evening();
+    e.arrive(annPhone);
+    for (const [i, w] of Array.from({ length: 16 }, (_, i) => phone(`Q${i}`)).entries()) {
+      e.arrive(w);
+      e.ok(w, { t: 'join', name: `Q${i}` });
+    }
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: null });
+    expect(e.send(annPhone, { t: 'pick', activity: 'tuned', settings: null })).toEqual({ data: e.d } as never);
+    e.ok(annPhone, { t: 'lobby' });
+    expect(e.d.signup).toBeNull();
+    expect(e.send(annPhone, { t: 'in' })).toEqual({ error: 'No game is waiting for players.' });
+  });
+
+  it('needs enough people here to start', () => {
+    const e = evening();
+    e.arrive(annPhone);
+    expect(e.send(annPhone, { t: 'pick', activity: 'tuned', settings: null })).toEqual({ error: 'Tuned In needs at least 2 players.' });
   });
 
   it('gives the top scorer a win, once, and keeps it in the history', () => {
@@ -241,7 +272,7 @@ describe('playing Tuned In', () => {
       e.arrive(w);
       e.ok(w, { t: 'join', name: n });
     }
-    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'off' }, players: null });
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'off' } });
     // Ben tunes right on; Cat and Ann tune far off.
     const benKey = e.keyOf(ben);
     playOut(e, [annPhone, ben, cat], (s, i) => (e.game().round!.tuners[i] === benKey ? s : (s + 50) % 101));
@@ -262,7 +293,7 @@ describe('playing Tuned In', () => {
       const e = evening();
       e.arrive(ben);
       e.ok(ben, { t: 'join', name: 'Ben' });
-      e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'off' }, players: null });
+      e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'off' } });
       playOut(e, [annPhone, ben], aim);
       return e.d;
     };
@@ -278,7 +309,7 @@ describe('playing Tuned In', () => {
     const e = evening();
     e.arrive(ben);
     e.ok(ben, { t: 'join', name: 'Ben' });
-    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'relaxed' }, players: null });
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'relaxed' } });
     expect(e.send(annPhone, { t: 'again' })).toEqual({ error: 'The game isn’t over.' });
     playOut(e, [annPhone, ben]);
     e.ok(annPhone, { t: 'again' });
@@ -293,7 +324,7 @@ describe('playing Tuned In', () => {
     const e = evening();
     e.arrive(ben);
     e.ok(ben, { t: 'join', name: 'Ben' });
-    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: null, players: null });
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: null });
     e.arrive(cat);
     e.ok(cat, { t: 'join', name: 'Cat' });
     expect(e.d.now!.players).toContain(e.keyOf(cat));
@@ -308,7 +339,7 @@ describe('playing Tuned In', () => {
       e.arrive(w);
       e.ok(w, { t: 'join', name: n });
     }
-    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: null, players: null });
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: null });
     e.ok(annPhone, { t: 'kick', seat: e.keyOf(cat) });
     expect(e.game().players).toHaveLength(2);
     expect(e.look(cat)).toMatchObject({ you: null, kicked: true });
@@ -322,7 +353,7 @@ describe('playing Tuned In', () => {
     const e = evening();
     e.arrive(ben);
     e.ok(ben, { t: 'join', name: 'Ben' });
-    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: null, players: null });
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: null });
     const signals = [annPhone, ben, TV].map((w) => (e.look(w).activity!.view as GameView).round!.signal);
     expect(signals.filter((s) => s !== null)).toHaveLength(1);
     expect(signals[2]).toBeNull();
@@ -332,7 +363,7 @@ describe('playing Tuned In', () => {
     const e = evening();
     e.arrive(ben);
     e.ok(ben, { t: 'join', name: 'Ben' });
-    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: null, players: null });
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: null });
     expect(e.send(dan, { t: 'act', m: { t: 'next' } })).toEqual({ error: 'Take a seat first.' });
     expect(e.send(annPhone, { t: 'act', m: { t: 'cancel' } })).toEqual({ error: 'That message didn’t make sense.' });
     expect(e.send(annPhone, { t: 'act', m: { t: 'kick', key: e.keyOf(ben) } })).toEqual({ error: 'That message didn’t make sense.' });
@@ -368,7 +399,7 @@ describe('a room in its venue', () => {
   it('runs an evening over sockets, writing the code’s row', async () => {
     const { db, raw } = testDb();
     const h = hostWith(db);
-    const open = { code: 'BRKTMP', opener: ann, secret: annPhone.secret!, whoPlays: 'turns' as const };
+    const open = { code: 'BRKTMP', opener: ann, secret: annPhone.secret! };
     expect(await h.host.create(open)).toBe(true);
     expect(await h.host.create(open)).toBe(false);
     expect(raw.prepare('select code, opener_id, seats, activity from party_rooms').all()).toEqual([{ code: 'BRKTMP', opener_id: 'u-ann', seats: 1, activity: null }]);
@@ -386,11 +417,11 @@ describe('a room in its venue', () => {
       ['Ann', true],
       ['Ben', true],
     ]);
-    await h.host.message(a.s, JSON.stringify({ t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'quick' }, players: null }));
+    await h.host.message(a.s, JSON.stringify({ t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'quick' } }));
     expect(raw.prepare('select seats, activity from party_rooms').get()).toEqual({ seats: 2, activity: 'tuned' });
     expect(h.alarm.at).not.toBeNull();
 
-    await h.host.message(b.s, JSON.stringify({ t: 'pick', activity: 'tuned', settings: null, players: null }));
+    await h.host.message(b.s, JSON.stringify({ t: 'pick', activity: 'tuned', settings: null }));
     expect(b.got.at(-2)).toEqual({ t: 'error', message: 'Only the host picks the game.' });
     await h.host.message(b.s, 'nonsense');
     expect(b.got.at(-1)).toEqual({ t: 'error', message: 'That message didn’t make sense.' });
@@ -399,7 +430,7 @@ describe('a room in its venue', () => {
   it('notes when the host’s phone goes away, and wakes when someone may take over', async () => {
     const { db } = testDb();
     const h = hostWith(db);
-    await h.host.create({ code: 'BRKTMP', opener: ann, secret: annPhone.secret!, whoPlays: 'turns' });
+    await h.host.create({ code: 'BRKTMP', opener: ann, secret: annPhone.secret! });
     const b = fakeSocket(ben);
     h.sockets.push(b.s);
     h.host.welcome(b.s);
@@ -452,7 +483,7 @@ function apiEnv() {
 const user = (name: string) =>
   ({ id: `u-${name.toLowerCase()}`, name, email: `${name.toLowerCase()}@example.com`, picture: null, groups: [], role: 'member' }) as unknown as WebeckeUser;
 const call = (env: Env, path: string, u: WebeckeUser | null, init: RequestInit = {}) => handleParty(new Request(`https://games.example.com${path}`, init), env, u, T);
-const openBody = (seat = 'annPhoneSecret000000') => ({ method: 'POST', body: JSON.stringify({ whoPlays: 'turns', seat }) });
+const openBody = (seat = 'annPhoneSecret000000') => ({ method: 'POST', body: JSON.stringify({ seat }) });
 
 describe('Webecke Party’s API', () => {
   it('opens a room for someone signed in, seated as host, and finds it by code', async () => {

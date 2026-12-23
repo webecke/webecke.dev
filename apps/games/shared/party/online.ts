@@ -20,10 +20,6 @@ export const HOST_AWAY_MS = 2 * 60 * 1000;
 /** How many finished games the room remembers. */
 export const HISTORY_MAX = 20;
 
-/** When more people are here than a game takes: the host picks who plays, or the room takes turns. */
-export type WhoPlays = 'host' | 'turns';
-export const WHO_PLAYS: readonly WhoPlays[] = ['host', 'turns'];
-
 /** A phone's own id for its seat, made on the phone: like Goat Royale's. */
 export const isSeatSecret = (v: string | null | undefined): v is string => !!v && /^[a-zA-Z0-9]{16,40}$/.test(v);
 
@@ -41,7 +37,7 @@ export interface SeatView {
   /** Signed in (their goat and name come from their account) or a guest. */
   guest: boolean;
   wins: number;
-  /** Games played tonight: who plays next, with take turns. */
+  /** Games played tonight. */
   played: number;
 }
 
@@ -69,7 +65,6 @@ export interface RoomView {
   code: string;
   host: string;
   hostName: string;
-  whoPlays: WhoPlays;
   seats: SeatView[];
   /** This page's seat, or null (a TV, or someone not seated). */
   you: string | null;
@@ -80,6 +75,8 @@ export interface RoomView {
   /** Pages open without a seat (TVs aside). */
   watching: number;
   activity: ActivityView | null;
+  /** The host picked a game with fewer spots than people here: who's in so far (seat keys, first come). */
+  signup: SignupView | null;
   /** The settings each game was last played with, so Play again and the shelf keep them. */
   shelf: Partial<Record<ActivityId, unknown>>;
   history: PastGame[];
@@ -89,6 +86,13 @@ export interface RoomView {
   kicked: boolean;
 }
 
+export interface SignupView {
+  id: ActivityId;
+  in: string[];
+  min: number;
+  max: number;
+}
+
 export type ClientMessage =
   | { t: 'join'; name: string }
   | { t: 'rename'; name: string }
@@ -96,8 +100,10 @@ export type ClientMessage =
   | { t: 'kick'; seat: string }
   | { t: 'host'; seat: string }
   | { t: 'take-host' }
-  | { t: 'who-plays'; whoPlays: WhoPlays }
-  | { t: 'pick'; activity: ActivityId; settings: unknown; players: string[] | null }
+  | { t: 'pick'; activity: ActivityId; settings: unknown }
+  | { t: 'in' }
+  | { t: 'out' }
+  | { t: 'go' }
   | { t: 'again' }
   | { t: 'end' }
   | { t: 'lobby' }
@@ -127,17 +133,16 @@ export function parseClientMessage(raw: unknown, activities: readonly string[]):
     case 'again':
     case 'end':
     case 'lobby':
+    case 'in':
+    case 'out':
+    case 'go':
       return { t: o.t };
     case 'kick':
     case 'host':
       return isKey(o.seat) ? { t: o.t, seat: o.seat } : null;
-    case 'who-plays':
-      return WHO_PLAYS.includes(o.whoPlays as WhoPlays) ? { t: 'who-plays', whoPlays: o.whoPlays as WhoPlays } : null;
     case 'pick': {
       if (typeof o.activity !== 'string' || !activities.includes(o.activity)) return null;
-      const players = o.players === null || o.players === undefined ? null : o.players;
-      if (players !== null && !(Array.isArray(players) && players.length <= MAX_SEATS && players.every(isKey))) return null;
-      return { t: 'pick', activity: o.activity as ActivityId, settings: o.settings ?? null, players: players as string[] | null };
+      return { t: 'pick', activity: o.activity as ActivityId, settings: o.settings ?? null };
     }
     case 'act':
       return 'm' in o ? { t: 'act', m: o.m } : null;
