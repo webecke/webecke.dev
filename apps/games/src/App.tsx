@@ -23,8 +23,8 @@
  *               /maki/leaderboard  farthest level;  /maki/leaderboard/level/<n>, /maki/leaderboard/today  fastest clears
  *         /rounds  Rounds' cases;  /rounds/case/<id>  one case;  /rounds/shift  a shift of three;  /rounds/write  write a case
  *         /sumo  Goat Sumo;  /sumo/play/<friend|easy|medium|hard>  a match on this phone
- *         /royale  Goat Royale;  /royale/<CODE>/tv  party mode on a big screen;  /royale/<CODE>  a phone as a controller;
- *                  /royale/play/<foes>/<level>  a brawl on this screen
+ *         /royale  Goat Royale;  /royale/play/<foes>/<level>  a brawl on this screen;
+ *                  /royale/<CODE>(/tv)  an old party mode link: goes to wherever the code is now
  *         /rangriot  Rang Riot;  /rangriot/play  a match on this screen;  /rangriot/<CODE>/tv  party mode on a big screen;
  *                  /rangriot/<CODE>  a phone as a controller
  *         /weave  Spellweave's map of levels;  /weave/<n>  level n
@@ -62,6 +62,7 @@ import { ButtonLink, Container } from '@webecke/ui';
 import { useKnownUser } from '@webecke/sdk/react';
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { OfflineNote } from './components/OfflineNote';
+import { CodeForward } from './components/CodeForward';
 import { SAVE_ADOPTED } from './saves';
 import { useSaveSync } from './useSaveSync';
 import { Header } from './components/Header';
@@ -148,8 +149,6 @@ const StarsliceLeaderboard = lazy(() => import('./games/starslice/StarslicePages
 const PulseTiming = lazy(() => import('./games/pulse/PulsePages').then((m) => ({ default: m.PulseTiming })));
 const RoyaleHome = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleHome })));
 const RoyaleLocal = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleLocal })));
-const RoyaleTv = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleTv })));
-const RoyalePad = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyalePad })));
 const RiotHome = lazy(() => import('./games/rangriot/RiotPages').then((m) => ({ default: m.RiotHome })));
 const RiotLocal = lazy(() => import('./games/rangriot/RiotPages').then((m) => ({ default: m.RiotLocal })));
 const RiotTv = lazy(() => import('./games/rangriot/RiotPages').then((m) => ({ default: m.RiotTv })));
@@ -197,9 +196,9 @@ export function App() {
   useFreshSignIn();
   useTheme(path);
   const pageKey = useProgressKey(path);
-  // Mafia's, Undertow's, Tuned In's and Goat Royale's TV screens fill the screen, with no header (and
-  // nobody's picture in it); so does a phone that's a Goat Royale controller. Rang Riot's are the same.
-  const tv = /^\/(mafia|undertow|royale|tuned|party)\/(?:[a-zA-Z]{2}){2,3}\/tv$/.test(path) || /^\/(royale|rangriot)\/(?:[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{2}){2,3}(\/tv)?$/.test(path);
+  // Mafia's, Undertow's and Tuned In's TV screens fill the screen, with no header (and
+  // nobody's picture in it); so do Rang Riot's TV and a phone that's a Rang Riot controller.
+  const tv = /^\/(mafia|undertow|tuned|party)\/(?:[a-zA-Z]{2}){2,3}\/tv$/.test(path) || /^\/rangriot\/(?:[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{2}){2,3}(\/tv)?$/.test(path);
   return (
     <div className="flex min-h-svh flex-col">
       {/* The games list, Tack's and Mafia's pages use a desktop's room, so the header lines up with them. */}
@@ -771,19 +770,16 @@ function Page({ path: asked }: { path: string }) {
         <RoyaleHome />
       </Loading>
     );
-  const royale = path.match(/^\/royale\/(?:play\/([1-3])\/(easy|medium|hard)|((?:[A-Z]{2}){2,3})(\/tv)?)$/);
+  const royale = path.match(/^\/royale\/play\/([1-3])\/(easy|medium|hard)$/);
   if (royale)
     return (
       <Loading>
-        {royale[1] ? (
-          <RoyaleLocal key={path} foes={Number(royale[1])} level={royale[2] as 'easy' | 'medium' | 'hard'} />
-        ) : royale[4] ? (
-          <RoyaleTv key={path} code={royale[3]!} />
-        ) : (
-          <RoyalePad key={path} code={royale[3]!} />
-        )}
+        <RoyaleLocal key={path} foes={Number(royale[1])} level={royale[2] as 'easy' | 'medium' | 'hard'} />
       </Loading>
     );
+  // Goat Royale's party mode is a party room now: an old link goes to wherever its code is.
+  const royaleCode = path.match(/^\/royale\/((?:[A-Z]{2}){2,3})(?:\/tv)?$/);
+  if (royaleCode) return <CodeForward key={path} code={royaleCode[1]!} back="/royale" />;
   if (path === '/rangriot')
     return (
       <Loading>
