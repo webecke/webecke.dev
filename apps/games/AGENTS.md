@@ -76,9 +76,13 @@ and those links forward (`src/App.tsx`). A new game's is a leaderboard unless it
 birds.
 
 **One join code means one game, across the whole site.** Tables, Mafia, Undertow, Tuned In, Goat
-Royale's and Rang Riot's party modes, Bannerfall's battles and Sol & Nox's rooms all draw from the same 4-letter codes, and a new one is never a code any of
-them is using (`worker/venue/codes.ts` looks in all their lists). So any join box takes
-any code: the front page's (the slim gold "Got a code?" bar) and each game's ask
+Royale's and Rang Riot's party modes, Bannerfall's battles and Sol & Nox's rooms all draw from the same codes, and a new one is never a code any of
+them is using (`worker/venue/codes.ts` looks in all their lists). A code is **6 letters**
+with no vowels (`shared/venue.ts`); games opened before codes grew keep their 4-letter
+codes, and those still work everywhere (`isCode` takes both). Every game tells people to
+join at the front page (`location.host`, games.webecke.dev), not its own address. So any
+join box takes any code: the front page's (the slim gold "Join the party" bar, whose **Enter
+code** button opens the code box in a dialog) and each game's ask
 `/api/codes/<CODE>` which game has it, say "Mafia. Taking you there…", and go to
 `/<game>/<CODE>` (`src/components/CodeJoin.tsx`). A code for one game typed into another
 game's box lands in the right game. On the server it's the same: one Durable Object class,
@@ -312,7 +316,7 @@ started that way still play out there: `GamePage.tsx` polls `worker/chess.ts` (u
 Once none are left, that code and `chess_games` can go.
 
 **Mafia** (`/mafia`) is the party game (also called Werewolf) for 4 to 20 people in one
-room or on a call, each on their own phone. Someone signed in hosts and gets a 4-letter
+room or on a call, each on their own phone. Someone signed in hosts and gets a 6-letter
 **code** (`/mafia/<CODE>`; letters with no vowels, so no words); anyone signed in joins
 with it while the game is in its lobby, and anyone can watch. The host picks how many of
 each role (Villagers fill the rest), or the suggested setup for the players there
@@ -464,7 +468,7 @@ people can also join after the game starts and get their turns on the mic too.
   with ‹ ›, or use the arrow keys (it's a `role="slider"`). It shows no numbers.
 
 **Table games** (most of the turn-based type) are games for 2 to 4 seats played at a shared
-**table** (`shared/table/`): online by a 4-letter join code (`/<game>/<CODE>`, the same
+**table** (`shared/table/`): online by a join code (`/<game>/<CODE>`, the same
 kind of code as Mafia's), against computer players, or with friends passing one phone.
 A game brings only its rules (`TableRules` in `shared/table/rules.ts`: deal, move, what
 each seat may see, who moves now, how it ended, a clock, a computer player) and lists
@@ -981,7 +985,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | --- | --- |
 | `src/App.tsx` | The pages: which path shows what |
 | `src/router.tsx` | A tiny router: `usePath()`, `navigate()`, `Link` |
-| `src/Hub.tsx` | The front page: the gold bar to join any game by its code (`JoinBar`), Your games, Favorites, Today, Popular games, then All games: search, Who's playing? and a section for each game type; every tile has a star and says how many play |
+| `src/Hub.tsx` | The front page: the gold bar to join any game by its code (`JoinBar`, an Enter code button that opens `CodeDialog`), Your games, Favorites, Today, Popular games, then All games: search, Who's playing? and a section for each game type; every tile has a star and says how many play |
 | `src/favorites.ts`, `shared/favorites.ts` | Favorites: the account save's rules (`shared/`), and `useFavorites()`, which every star and the front page share |
 | `src/components/FavoriteStar.tsx` | The favorite star: `HeaderStar` (in the header on every game's page, with a short note after each tap) and `TileStar` (on the front page's tiles) |
 | `shared/seats.ts`, `worker/seats.ts` | Seats in every online game where people take turns: which games keep them and where each is (`SEAT_PATHS`), the rows a game writes as it saves (`seatStatements`), and `GET /api/seats` for Your games |
@@ -1031,7 +1035,8 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/saves.ts` | `GET /api/saves` and `PUT /api/saves/<id>`: each person's saves, merged, never backwards |
 | `worker/plays.ts` | `POST /api/plays` (one play, anyone), `GET /api/plays/stats` (admins only) and `GET /api/plays/popular` (the front page's Popular games, anyone, ids only); `readStats` counts any range of days |
 | `shared/plays.ts` | The counts' shape, the daily cap, and days, weeks (Sunday to Saturday) and months in Utah time |
-| `src/components/CodeJoin.tsx` | Joining by code, for every join box: four letter cells over one field (`CodeCells`, which joins by itself on the fourth letter), asks which game has the code, says where it's taking you and goes there (`CodeJoin`; `JoinBar` on the front page; `useCodeJoin` for a box drawn its own way, like Goat Royale's) |
+| `src/components/CodeJoin.tsx` | Joining by code, for every join box: six letter cells over one field (`CodeCells`, which joins by itself on the sixth letter; an old 4-letter code joins with Enter), asks which game has the code, says where it's taking you and goes there (`CodeJoin`; `JoinBar` and its `CodeDialog` on the front page; `useCodeJoin` for a box drawn its own way, like Goat Royale's) |
+| `src/components/CopyCode.tsx` | A join code you can tap to copy (`CopyCode`, just the code, with "Copied" over it for a moment), wherever a game shows its code on a phone, and `copyText` (the clipboard, with a fallback for older phones) |
 | `src/components/Leaderboard.tsx` | What every game's leaderboards are made of: the page header and tabs, the sign-in prompt, the short board beside a game (`LeaderboardSection`), the board in the drawer when a round ends (`DrawerLeaderboard`) and the list (`BoardList`: the top, then you below a dashed line; `dense` for the drawer). Each game says what a row shows and how to load its board |
 | `src/games/arcade/` | What the arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee) share: the page frame, hearts, boon pick, end of a run (the drawer, then the card over the game) and keys (`Arcade.tsx`), their leaderboards (`Leaderboard.tsx`: all time, shown beside the game and at `/<game>/leaderboard`, and today at `/<game>/leaderboard/today`), and what they keep on the phone (`storage.ts`: each person's best, an account save, and which boons and enemies they've seen) |
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |

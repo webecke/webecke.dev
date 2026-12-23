@@ -19,6 +19,7 @@ import { buzz, cue, speak } from './sound';
 import { forgetLastGame, saveLastGame } from './storage';
 import { WINNER_WORDS, narration } from './words';
 import { trackPlay } from '../../plays';
+import { CopyCode } from '../../components/CopyCode';
 
 export function MafiaGame({ code }: { code: string }) {
   const { user, loading } = useUser();
@@ -66,7 +67,7 @@ export function MafiaGame({ code }: { code: string }) {
       stamp={stamp}
       title={
         <span className="flex items-baseline gap-2">
-          Mafia <span className="font-heading text-(--gold) tracking-[0.2em]">{g.code}</span>
+          <span className="hidden sm:inline">Mafia</span> <CopyCode code={g.code} className="font-heading text-(--gold) -mx-1 px-1 tracking-[0.12em] sm:tracking-[0.2em]" />
         </span>
       }
       action={

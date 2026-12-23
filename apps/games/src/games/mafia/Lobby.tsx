@@ -24,6 +24,7 @@ import {
 } from '../../../shared/mafia/roles';
 import { RoleIcon, TEAM_NAMES } from './art';
 import { Panel, Segmented } from './parts';
+import { CopyCode } from '../../components/CopyCode';
 
 type Send = (m: ClientMessage) => void;
 
@@ -86,15 +87,15 @@ function CodeCard({ code }: { code: string }) {
   return (
     <section className="bg-card shadow-card glow flex flex-col items-center gap-3 rounded-2xl border border-(--gold)/40 p-5 text-center">
       <p className="text-muted-foreground">
-        Join at <span className="text-foreground font-semibold">{location.host}/mafia</span> with the code
+        Join at <span className="text-foreground font-semibold">{location.host}</span> with the code
       </p>
-      <p className="flex gap-2" aria-label={`Code ${code.split('').join(' ')}`}>
+      <CopyCode code={code} className="flex gap-2 rounded-xl">
         {code.split('').map((c, i) => (
-          <span key={i} className="font-heading flex size-16 items-center justify-center rounded-xl border-2 border-(--gold)/60 bg-(--gold)/10 text-4xl font-bold text-(--gold) sm:size-20 sm:text-5xl">
+          <span key={i} className="font-heading flex size-11 items-center justify-center rounded-lg border-2 border-(--gold)/60 bg-(--gold)/10 text-3xl font-bold text-(--gold) sm:size-16 sm:rounded-xl sm:text-5xl">
             {c}
           </span>
         ))}
-      </p>
+      </CopyCode>
       <Button variant="outline" onClick={share}>
         {copied ? <Check /> : <Share2 />} {copied ? 'Link copied' : 'Share the link'}
       </Button>

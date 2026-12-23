@@ -783,7 +783,7 @@ export function RiotTv({ code }: { code: string }) {
     );
   if (gone) return <Missing code={code} />;
 
-  const joinUrl = `${location.host}/rangriot`;
+  const joinUrl = location.host;
   return (
     <div className="relative flex h-svh flex-col overflow-hidden bg-[linear-gradient(160deg,#0f4c5c,#13293d)] text-white">
       <div className="flex items-center gap-3 px-[2vw] py-[1.2vh]">

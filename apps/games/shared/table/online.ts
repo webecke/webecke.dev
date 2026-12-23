@@ -1,6 +1,6 @@
 /**
  * Table games online: what the page and the table's Durable Object (worker/table/) send
- * each other. A table is joined by a 4-letter code, the same kind as Mafia's. The table
+ * each other. A table is joined by a code, the same kind as Mafia's. The table
  * sends everyone the table as *they* may see it after every change; the page sends one
  * of these messages. Seats are known by number; account ids never reach the page.
  */

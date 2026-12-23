@@ -26,6 +26,7 @@ import { Character, SolnoxIcon } from './art';
 import { LocalSession, OnlineSession } from './engine';
 import { Stage, type Hud } from './Stage';
 import { pageId } from './storage';
+import { CopyCode } from '../../components/CopyCode';
 
 const NAME = 'Sol & Nox';
 
@@ -500,9 +501,9 @@ function ShareCode({ code }: { code: string }) {
     <section aria-label="Room code" className="solnox-sky flex flex-col gap-2 rounded-2xl p-4 text-white sm:flex-row sm:items-center sm:gap-4">
       <div className="flex flex-col">
         <span className="text-sm opacity-80">Room code</span>
-        <span className="font-mono text-4xl font-bold tracking-[0.3em]">{code}</span>
+        <CopyCode code={code} className="self-start font-mono text-4xl font-bold tracking-[0.3em]" />
       </div>
-      <p className="flex-1 text-sm opacity-90">Friends join from the Games front page with this code, or with the link.</p>
+      <p className="flex-1 text-sm opacity-90">Friends join at {location.host} with this code, or with the link.</p>
       <Button variant="outline" className="self-start border-white/40 bg-white/10 text-white hover:bg-white/20 sm:self-center" onClick={copy}>
         {copied ? <Check /> : <Copy />} {copied ? 'Copied' : 'Copy link'}
       </Button>

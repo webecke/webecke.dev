@@ -19,9 +19,32 @@ const ada: WebeckeUser = { id: 'u-ada', email: 'ada@example.com', name: '  Ada  
 
 describe('venue codes and people', () => {
   it('makes codes from the code alphabet', () => {
-    for (let i = 0; i < 200; i++) expect(isCode(newCode())).toBe(true);
+    for (let i = 0; i < 200; i++) {
+      const code = newCode();
+      expect(code).toHaveLength(6);
+      expect(isCode(code)).toBe(true);
+    }
     expect(normalizeCode(' bc-df ')).toBe('BCDF');
     expect(isCode('BCDA')).toBe(false);
+  });
+
+  it('takes six-letter codes and the old four-letter ones, nothing else', () => {
+    expect(isCode('BCDFGH')).toBe(true);
+    expect(isCode('BCDF')).toBe(true);
+    for (const code of ['BCD', 'BCDFG', 'BCDFGHJ', 'BCDFGA', 'bcdfgh', '']) expect(isCode(code)).toBe(false);
+  });
+
+  it('draws every letter as often as the others', () => {
+    // Bytes 240 and up would favor the first 16 letters: they're skipped.
+    let call = 0;
+    vi.spyOn(crypto, 'getRandomValues').mockImplementation(<T extends ArrayBufferView | null>(array: T): T => {
+      const bytes = array as unknown as Uint8Array;
+      bytes.fill(call++ === 0 ? 250 : 21);
+      return array;
+    });
+    onTestFinished(() => void vi.restoreAllMocks());
+    expect(newCode()).toBe('CCCCCC');
+    expect(call).toBe(2);
   });
 
   it('keeps only a first name', () => {
@@ -109,6 +132,7 @@ function usedCodes() {
   game('table_games', 'TBLS', ago(20 * DAY), 'chess'); // a table keeps its code for a month
   game('table_games', 'TDLD', ago(31 * DAY), 'runes');
   game('mafia_games', 'MFPZ', ago(DAY));
+  game('mafia_games', 'MFPZKT', ago(DAY)); // a new six-letter code
   game('mafia_games', 'MDLD', ago(3 * DAY)); // Mafia and Undertow keep theirs for 2 days
   game('undertow_games', 'NDRT', ago(DAY));
   game('tuned_games', 'TNDN', ago(DAY)); // so does Tuned In
@@ -136,7 +160,9 @@ describe('one set of codes for every game', () => {
     expect(await whereIs(db, 'BXNF', NOW)).toBe('bannerfall');
     expect(await whereIs(db, 'SLNX', NOW)).toBe('solnox');
     expect(await whereIs(db, 'TNDN', NOW)).toBe('tuned');
+    expect(await whereIs(db, 'MFPZKT', NOW)).toBe('mafia');
     expect(await codeTaken(db, 'BBBB', NOW)).toBe(false);
+    expect(await codeTaken(db, 'MFPZKB', NOW)).toBe(false);
   });
 
   it('frees a code once its own game lets it go', async () => {
@@ -159,17 +185,17 @@ describe('one set of codes for every game', () => {
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
     onTestFinished(() => void vi.useRealTimers());
     let call = 0;
-    // The first code drawn is MFPZ's letters, the next BBBB.
+    // The first code drawn is MFPZKT, which Mafia has, the next BBBBBB.
     vi.spyOn(crypto, 'getRandomValues').mockImplementation(<T extends ArrayBufferView | null>(array: T): T => {
       const bytes = array as unknown as Uint8Array;
-      const word = call++ === 0 ? 'MFPZ' : 'BBBB';
+      const word = call++ === 0 ? 'MFPZKT' : 'BBBBBB';
       for (let i = 0; i < bytes.length; i++) bytes[i] = CODE_ALPHABET.indexOf(word[i]!);
       return array;
     });
     const asked: string[] = [];
     const res = await openVenue({ db, hosting: 0, max: 3, tooMany: 'x', failed: 'y', create: async (code) => (asked.push(code), true) });
-    expect(await res.json()).toEqual({ code: 'BBBB' });
-    expect(asked).toEqual(['BBBB']);
+    expect(await res.json()).toEqual({ code: 'BBBBBB' });
+    expect(asked).toEqual(['BBBBBB']);
   });
 
   it('answers GET /api/codes/<code> for anyone', async () => {
