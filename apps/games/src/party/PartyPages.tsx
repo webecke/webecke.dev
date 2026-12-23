@@ -54,6 +54,7 @@ import { useLiveSocket } from '../useLiveSocket';
 import { gameOf } from '../games';
 import { useScreens } from './activities';
 import { SHELF, SHELF_IDS } from './shelf';
+import { listNames } from './words';
 import { useStreamPort, type StreamPort } from './stream';
 import { forgetLastRoom, lastRoom, saveLastRoom, seatId } from './storage';
 
@@ -369,11 +370,13 @@ function RunnerAway({ room }: { room: RoomView }) {
 
 function Winners({ room }: { room: RoomView }) {
   const winners = room.activity!.winners!;
-  const names = room.seats.filter((s) => winners.includes(s.key)).map((s) => (s.key === room.you ? 'You' : s.name));
+  // Every winner, you first ("you"), then the rest in seat order.
+  const won = room.seats.filter((s) => winners.includes(s.key));
+  const names = [...won.filter((s) => s.key === room.you).map(() => 'you'), ...won.filter((s) => s.key !== room.you).map((s) => s.name)];
   return (
     <p className="bg-(--brand-accent)/15 flex items-center gap-2 rounded-2xl px-4 py-3 text-lg font-semibold">
       <Trophy className="text-(--brand-accent) size-5 shrink-0" />
-      {names.length ? `A win for ${names.join(' & ')}.` : 'Nobody won that one.'}
+      {names.length ? `A win for ${listNames(names)}.` : 'Nobody won that one.'}
     </p>
   );
 }
@@ -796,7 +799,7 @@ function Tonight({ room }: { room: RoomView }) {
         {[...room.history].reverse().map((h, i) => (
           <li key={`${h.at}-${i}`} className="bg-muted/50 flex items-center gap-3 rounded-xl px-3 py-2">
             <span className="font-semibold">{SHELF[h.id].name}</span>
-            <span className="text-muted-foreground flex-1 text-right text-sm">{h.winners.length ? h.winners.join(' & ') : 'Nobody won'}</span>
+            <span className="text-muted-foreground flex-1 text-right text-sm">{h.winners.length ? listNames(h.winners) : 'Nobody won'}</span>
           </li>
         ))}
       </ol>
@@ -944,7 +947,7 @@ function TvLobby({ room, connected }: { room: RoomView; connected: boolean }) {
           {room.signup ? <TvSignup room={room} /> : room.choice && <TvUpNext room={room} />}
           {last && !busy && (
             <p className="text-muted-foreground text-xl">
-              Last game: {SHELF[last.id].name}, {last.winners.length ? `a win for ${last.winners.join(' & ')}` : 'nobody won'}.
+              Last game: {SHELF[last.id].name}, {last.winners.length ? `a win for ${listNames(last.winners)}` : 'nobody won'}.
             </p>
           )}
         </div>
