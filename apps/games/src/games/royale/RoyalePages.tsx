@@ -148,7 +148,7 @@ function JoinGame() {
 
 // ---------- Scoreboard ----------
 
-function Hearts({ lives, className }: { lives: number; className?: string }) {
+export function Hearts({ lives, className }: { lives: number; className?: string }) {
   return (
     <span className={cn('flex gap-0.5', className)} aria-label={`${lives} ${lives === 1 ? 'life' : 'lives'} left`}>
       {Array.from({ length: LIVES }, (_, i) => (
@@ -158,7 +158,7 @@ function Hearts({ lives, className }: { lives: number; className?: string }) {
   );
 }
 
-function GoatChip({ slot, name, lives, daze, out, sub }: { slot: number; name: string; lives: number; daze: number; out: boolean; sub?: ReactNode }) {
+export function GoatChip({ slot, name, lives, daze, out, sub }: { slot: number; name: string; lives: number; daze: number; out: boolean; sub?: ReactNode }) {
   const look = GOAT_LOOKS[slot]!;
   return (
     <div className={cn('flex min-w-0 items-center gap-2 rounded-2xl border-2 bg-white/85 px-3 py-1.5 text-slate-900 shadow-sm', out && 'opacity-50 grayscale')} style={{ borderColor: look.color }}>
@@ -183,7 +183,7 @@ function AgainButton({ onClick, label }: { onClick: () => void; label: string })
   );
 }
 
-function Clock({ secs }: { secs: number }) {
+export function Clock({ secs }: { secs: number }) {
   return (
     <span className="font-heading rounded-full bg-white/85 px-3 py-1 text-[1.1em] font-bold text-slate-900 tabular-nums shadow-sm">
       {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}
@@ -191,7 +191,7 @@ function Clock({ secs }: { secs: number }) {
   );
 }
 
-function Results({ board, names, slots, onAgain, again, extra }: { board: Board; names: string[]; slots: number[]; onAgain?: () => void; again?: string; extra?: ReactNode }) {
+export function Results({ board, names, slots, onAgain, again, extra }: { board: Board; names: string[]; slots: number[]; onAgain?: () => void; again?: string; extra?: ReactNode }) {
   const order = board.goats.map((_, i) => i).sort((a, b) => board.places![a]! - board.places![b]!);
   const winner = order[0]!;
   return (
