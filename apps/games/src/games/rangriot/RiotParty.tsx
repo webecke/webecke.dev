@@ -10,7 +10,7 @@
  * - **Someone watching** sees who's playing and the score.
  */
 import { Button, Label, cn } from '@webecke/ui';
-import { LoaderCircle, Maximize, Minimize, RotateCcw, Tv, WifiOff } from 'lucide-react';
+import { LoaderCircle, Maximize, Minimize, Tv, WifiOff } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { newBrain } from '../../../shared/rangriot/bots';
 import type { Hud, PadInput, RiotActivityView, RiotSettings } from '../../../shared/rangriot/activity';
@@ -197,15 +197,9 @@ export function RiotPhone({ view, room, send, stream, disabled }: { view: unknow
         </div>
       )}
       <Scoreboard v={v} names={names} className="sm:grid-cols-2" />
-      {host && (
+      {host && !over && (
         <div className="flex flex-wrap gap-2">
-          {over ? (
-            <Button size="lg" onClick={() => send({ t: 'again' })} disabled={disabled}>
-              <RotateCcw /> Play again
-            </Button>
-          ) : (
-            <EndGameButton send={send} disabled={disabled} />
-          )}
+          <EndGameButton send={send} disabled={disabled} />
         </div>
       )}
     </div>

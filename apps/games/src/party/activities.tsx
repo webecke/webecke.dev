@@ -1,33 +1,21 @@
 /**
- * Each game on a Webecke Party room's shelf, as its pages show it: its screens on a phone
- * and on the TV, and its settings. The rules are shared/party/activities.ts; a new game
- * there adds its screens here, or typecheck fails.
+ * Each game's screens in a Webecke Party room (`ActivityScreens`, in `screens/<id>.tsx`):
+ * its banner, settings, phone and TV screens, and its settings' rules. Each game's are
+ * their own download, fetched when the host picks it (`useScreens`), so they're usually
+ * here before it starts; until then the pages show its card (shelf.ts). A phone downloads
+ * only the games it plays. A new game adds its card there and its screens here, or
+ * typecheck fails.
  */
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { Activity } from '../../shared/party/activity';
 import type { ActivityId } from '../../shared/party/activities';
 import type { ClientMessage as RoomMessage, RoomView } from '../../shared/party/online';
-import type { RiotSettings } from '../../shared/rangriot/activity';
-import type { RoyaleSettings } from '../../shared/royale-activity';
-import type { ClientMessage as TunedMessage, GameView, Settings as TunedSettingsValue } from '../../shared/tuned/online';
-import type { PartySettings as MafiaSettings } from '../../shared/mafia/activity';
-import { bannerfallUi } from '../games/bannerfall/party';
-import { MafiaBanner, MafiaPhone, MafiaTv, PartyMafiaSettings } from '../games/mafia/PartyMafia';
-import { RiotBanner, RiotPhone, RiotSettingsForm, RiotTv } from '../games/rangriot/RiotParty';
-import { RoyaleBanner, RoyalePhone, RoyaleSettingsForm, RoyaleTv } from '../games/royale/RoyaleParty';
-import { SolnoxBanner, SolnoxPartyPhone, SolnoxPartySettings, SolnoxPartyTv } from '../games/solnox/SolnoxParty';
-import { Countdown, TunedBanner, TunedPlay, TunedSettings, TunedTvScreen } from '../games/tuned/TunedPages';
-import { UndertowBanner, UndertowPhone, UndertowSettings, UndertowTv } from '../games/undertow/Party';
-import type { Settings as QuipsSettingsValue } from '../../shared/quips/online';
-import { QuipsBanner, QuipsPhone, QuipsSettings, QuipsTv } from '../games/quips/QuipsPages';
 import type { StreamPort } from './stream';
 
-export interface ActivityUi {
-  name: string;
-  /** A few words for the shelf. Its icon is the game's own (`Icon` in src/games/index.ts). */
-  blurb: string;
-  /** The look its screens wear (`data-theme`), like its own pages. */
-  theme: string;
-  /** Its banner, as on its own front page: shown while people opt in. `tv` is the big-screen size. */
+export interface ActivityScreens {
+  /** Its settings' rules, as the game's activity has them. */
+  settings: Activity<unknown, unknown, unknown>['settings'];
+  /** Its banner, as on its own front page: shown once it's picked. `tv` is the big-screen size. */
   Banner(props: { tv?: boolean }): ReactNode;
   Settings(props: { settings: unknown; players: number; onChange: (s: unknown) => void; disabled?: boolean }): ReactNode;
   /**
@@ -39,95 +27,61 @@ export interface ActivityUi {
   Tv(props: { view: unknown; room: RoomView; connected: boolean; corner: ReactNode; send: (m: RoomMessage) => void; stream: StreamPort }): ReactNode;
 }
 
-/** Tuned In's own messages, to the room: its round's go through, and the room does Play again, ending and removing people. */
-const tunedToRoom =
-  (send: (m: RoomMessage) => void) =>
-  (m: TunedMessage): void => {
-    if (m.t === 'again') send({ t: 'again' });
-    else if (m.t === 'cancel') send({ t: 'end' });
-    else if (m.t === 'kick') send({ t: 'kick', seat: m.key });
-    else if (m.t === 'leave') send({ t: 'leave' });
-    else send({ t: 'act', m });
-  };
+/** Each game's screens, as their own download. */
+export const SCREENS: Record<ActivityId, () => Promise<{ default: ActivityScreens }>> = {
+  tuned: () => import('./screens/tuned'),
+  mafia: () => import('./screens/mafia'),
+  undertow: () => import('./screens/undertow'),
+  royale: () => import('./screens/royale'),
+  quips: () => import('./screens/quips'),
+  rangriot: () => import('./screens/rangriot'),
+  solnox: () => import('./screens/solnox'),
+  bannerfall: () => import('./screens/bannerfall'),
+};
 
-function TunedPhone({ view, send, disabled }: { view: unknown; send: (m: RoomMessage) => void; disabled: boolean }) {
-  const g = view as GameView;
-  const stamp = useMemo(() => Date.now(), [g]);
-  return (
-    <>
-      {g.timeLeft !== null && (
-        <p className="flex justify-end">
-          <Countdown timeLeft={g.timeLeft} stamp={stamp} />
-        </p>
-      )}
-      <TunedPlay g={g} send={tunedToRoom(send)} disabled={disabled} />
-    </>
-  );
+const loaded = new Map<ActivityId, ActivityScreens>();
+const loading = new Map<ActivityId, Promise<ActivityScreens>>();
+
+/** Fetches a game's screens (once), and keeps them. */
+export function loadScreens(id: ActivityId): Promise<ActivityScreens> {
+  let p = loading.get(id);
+  if (!p) {
+    p = SCREENS[id]().then(
+      (m) => (loaded.set(id, m.default), m.default),
+      (e: unknown) => {
+        // A failed download (no signal) can be tried again.
+        loading.delete(id);
+        throw e;
+      },
+    );
+    loading.set(id, p);
+  }
+  return p;
 }
 
-export const ACTIVITY_UI: Record<ActivityId, ActivityUi> = {
-  tuned: {
-    name: 'Tuned In',
-    blurb: 'Give a clue, everyone tunes their dial to it.',
-    theme: 'tuned',
-    Banner: ({ tv }) => <TunedBanner tv={tv} />,
-    Settings: ({ settings, players, onChange, disabled }) => <TunedSettings settings={settings as TunedSettingsValue} players={players} onChange={onChange} disabled={disabled} />,
-    Phone: TunedPhone,
-    Tv: ({ view, connected, corner }) => <TunedTvScreen g={view as GameView} connected={connected} corner={corner} />,
-  },
-  mafia: {
-    name: 'Mafia',
-    blurb: 'The town sleeps. Find the killers among you.',
-    theme: 'noir',
-    Banner: ({ tv }) => <MafiaBanner tv={tv} />,
-    Settings: ({ settings, players, onChange, disabled }) => <PartyMafiaSettings settings={settings as MafiaSettings} players={players} onChange={onChange} disabled={disabled} />,
-    Phone: MafiaPhone,
-    Tv: MafiaTv,
-  },
-  undertow: {
-    name: 'Undertow',
-    blurb: 'Fix the deep-sea station. Some divers aren’t divers.',
-    theme: 'abyss',
-    Banner: ({ tv }) => <UndertowBanner tv={tv} />,
-    Settings: UndertowSettings,
-    Phone: UndertowPhone,
-    Tv: UndertowTv,
-  },
-  royale: {
-    name: 'Goat Royale',
-    blurb: 'Ram the other goats off a floating island. Needs a TV.',
-    theme: 'skyland',
-    Banner: ({ tv }) => <RoyaleBanner tv={tv} />,
-    Settings: ({ settings, players, onChange, disabled }) => <RoyaleSettingsForm settings={settings as RoyaleSettings} players={players} onChange={onChange} disabled={disabled} />,
-    Phone: RoyalePhone,
-    Tv: RoyaleTv,
-  },
-  quips: {
-    name: 'Clash of Quips',
-    blurb: 'Two answers duel, everyone votes for the better one.',
-    theme: 'quips',
-    Banner: ({ tv }) => <QuipsBanner tv={tv} />,
-    Settings: ({ settings, players, onChange, disabled }) => <QuipsSettings settings={settings as QuipsSettingsValue} players={players} onChange={onChange} disabled={disabled} />,
-    Phone: ({ view, room, send, disabled }) => <QuipsPhone view={view} room={room} send={send} disabled={disabled} />,
-    Tv: ({ view, room, connected, corner }) => <QuipsTv view={view} room={room} connected={connected} corner={corner} />,
-  },
-  rangriot: {
-    name: 'Rang Riot',
-    blurb: 'Throw your boomerang, catch it, and dodge everyone else’s. Needs a TV.',
-    theme: 'riot',
-    Banner: ({ tv }) => <RiotBanner tv={tv} />,
-    Settings: ({ settings, players, onChange, disabled }) => <RiotSettingsForm settings={settings as RiotSettings} players={players} onChange={onChange} disabled={disabled} />,
-    Phone: RiotPhone,
-    Tv: RiotTv,
-  },
-  solnox: {
-    name: 'Sol & Nox',
-    blurb: 'Teams of two race through a level: Sol by day, Nox by night.',
-    theme: 'solnox',
-    Banner: SolnoxBanner,
-    Settings: SolnoxPartySettings,
-    Phone: SolnoxPartyPhone,
-    Tv: SolnoxPartyTv,
-  },
-  bannerfall: bannerfallUi,
-};
+/**
+ * A game's screens, or null while they download (fetching them if they aren't here yet).
+ * Null for no game. A download that fails is tried again every few seconds.
+ */
+export function useScreens(id: ActivityId | null): ActivityScreens | null {
+  const [, bump] = useState(0);
+  const here = id ? (loaded.get(id) ?? null) : null;
+  useEffect(() => {
+    if (!id || loaded.has(id)) return;
+    let live = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const fetch = () =>
+      loadScreens(id).then(
+        () => live && bump((n) => n + 1),
+        () => {
+          if (live) retry = setTimeout(fetch, 3000);
+        },
+      );
+    void fetch();
+    return () => {
+      live = false;
+      clearTimeout(retry);
+    };
+  }, [id]);
+  return here;
+}

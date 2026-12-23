@@ -18,7 +18,7 @@ Each step is one pull request, in this order.
 - [x] **1. The room, with Tuned In as its first game** (#211 and #212, deployed): seats
   and guests, the host, opting in, TVs and This screen is the TV, the lobby and shelf,
   wins and the last 20 games, and Tuned In as the first activity.
-- [ ] **2. The shared parts for the other live games** (this pull request).
+- [x] **2. The shared parts for the other live games** (#213, deployed).
   - [x] Games run by the **lead TV** or **a player's page** (`runsOn: 'tv' | 'page'`): the
     room picks the page that runs it (its runner), takes only its word, and moves to
     another TV or player's page when it goes. The room keeps whose accounts ran it.
@@ -28,15 +28,21 @@ Each step is one pull request, in this order.
   - [x] The **server clock**, while a game is on and anyone is here.
   - [x] **Records** when a game ends, for signed-in seats only, retried when the
     database fails.
-- [ ] **3. The live games as activities, one pull request each, in parallel.** Each
+- [x] **3. The live games as activities, one pull request each, in parallel.** Each
   game's own pages and codes keep working; moving them onto rooms is step 5.
-  - [ ] **Mafia** (runs on the server), with its records.
-  - [ ] **Goat Royale, then Rang Riot** (run on the lead TV): the phones' controls stream
-    to it.
-  - [ ] **Bannerfall** (runs on a player's page) and **Sol & Nox** (the server keeps the
-    world; positions stream to everyone).
-  - [ ] **Undertow** (the server clock).
-- [ ] **4. Clash of Quips.**
+  - [x] **Mafia** (runs on the server), with its records (#215, deployed).
+  - [x] **Goat Royale, then Rang Riot** (run on the lead TV): the phones' controls stream
+    to it (#217 and #218, deployed).
+  - [x] **Bannerfall** (runs on a player's page) and **Sol & Nox** (the server keeps the
+    world; positions stream to everyone) (#221 and #220, deployed).
+  - [x] **Undertow** (the server clock) (#216, deployed).
+- [x] **4. Clash of Quips** (#219, deployed): 150 prompts of our own, in four groups.
+- [ ] **4½. Picking a game, and loading only what's played** (this pull request).
+  - A new room has no game picked; the host's Pick a game opens the list, and every phone
+    and TV shows the one picked in its own look.
+  - After a game the host gets What next?: Play again, or Pick a different game.
+  - The TV shows the shelf's games going by while none is picked.
+  - Each game's screens download when it's picked, not with the room.
   - A medieval quip duel: two players answer the same prompt, and everyone else votes.
   - Our own prompts, family friendly. The host can skip an answer on screen.
   - It needs its own short design first: rounds, scoring and the look.

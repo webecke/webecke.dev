@@ -410,14 +410,15 @@ export function TunedGame({ code }: { code: string }) {
  * tools beside it on a desktop (`children` go under them). A Webecke Party room shows its
  * games of Tuned In with this too (src/party/), passing its own `send`.
  */
-export function TunedPlay({ g, send, disabled, children }: StageProps & { children?: ReactNode }) {
+/** `again: false` leaves out the host's Play again at the end, for a party room, which asks What next? itself. */
+export function TunedPlay({ g, send, disabled, children, again = true }: StageProps & { children?: ReactNode; again?: boolean }) {
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="flex min-w-0 flex-col gap-4">
         {g.phase === 'lobby' && <Lobby g={g} send={send} disabled={disabled} />}
         {(g.phase === 'clue' || g.phase === 'guess') && <Round key={g.round?.n} g={g} send={send} disabled={disabled} />}
         {g.phase === 'reveal' && <Reveal g={g} send={send} disabled={disabled} />}
-        {g.phase === 'over' && <Over g={g} send={send} disabled={disabled} />}
+        {g.phase === 'over' && <Over g={g} send={send} disabled={disabled} again={again} />}
         {g.phase === 'cancelled' && <Cancelled g={g} send={send} disabled={disabled} />}
       </div>
       <aside className="flex flex-col gap-4">
@@ -743,7 +744,7 @@ function Reveal({ g, send, disabled }: StageProps) {
 }
 
 /** The end: how the two of you did together, or the scoreboard, and every round. */
-function Over({ g, send, disabled }: StageProps) {
+function Over({ g, send, disabled, again }: StageProps & { again: boolean }) {
   const history = g.history ?? [];
   const two = g.players.length === 2;
   const together = history.reduce((n, r) => n + r.giverPoints, 0);
@@ -792,7 +793,7 @@ function Over({ g, send, disabled }: StageProps) {
           </ol>
         </Panel>
       )}
-      {g.host && (
+      {g.host && again && (
         <Button size="lg" onClick={() => send({ t: 'again' })} disabled={disabled}>
           <RefreshCw /> Play again
         </Button>

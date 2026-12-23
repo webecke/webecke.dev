@@ -9,25 +9,7 @@
  * never anyone's prompts or answers before they're shown.
  */
 import { Avatar, Button, ButtonLink, Container, Input, cn } from '@webecke/ui';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Ban,
-  Check,
-  Crown,
-  Feather,
-  Maximize,
-  PartyPopper,
-  RefreshCw,
-  ScrollText,
-  Square,
-  Swords,
-  Timer,
-  Trophy,
-  Undo2,
-  Users,
-  WifiOff,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, Ban, Check, Crown, Feather, Maximize, PartyPopper, ScrollText, Square, Swords, Timer, Trophy, Undo2, Users, WifiOff } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   ANSWER_MAX,
@@ -303,7 +285,7 @@ export function QuipsPhone({ view, room, send, disabled }: { view: unknown; room
         {g.phase === 'write' && <Write g={g} send={send} disabled={disabled} />}
         {(g.phase === 'vote' || g.phase === 'tally') && g.bout && <Duel g={g} b={g.bout} room={room} send={send} disabled={disabled} />}
         {g.phase === 'scores' && <Scores g={g} room={room} send={send} disabled={disabled} />}
-        {g.phase === 'over' && <Over g={g} room={room} send={send} disabled={disabled} />}
+        {g.phase === 'over' && <Over g={g} room={room} />}
       </div>
       <aside className="flex flex-col gap-4">
         <Standings g={g} room={room} />
@@ -603,18 +585,13 @@ const championLine = (g: GameView, you: string | null) => {
   return champs.length > 1 ? `${champs.join(' & ')} share the crown` : `${champs[0]} ${champs[0] === 'You' ? 'take' : 'takes'} the crown`;
 };
 
-function Over({ g, room, send, disabled }: { g: GameView; room: RoomView; send: Send; disabled: boolean }) {
+function Over({ g, room }: { g: GameView; room: RoomView }) {
   return (
     <>
       <div className="quips-crest-bg flex flex-col items-center gap-2 rounded-2xl border p-6 text-center">
         <Crown className="text-(--brand-accent) size-10" />
         <p className="font-heading text-3xl font-bold text-balance">{championLine(g, room.you)}</p>
       </div>
-      {room.you === room.host && (
-        <Button size="lg" className="self-start" onClick={() => send({ t: 'again' })} disabled={disabled}>
-          <RefreshCw /> Play again
-        </Button>
-      )}
       {g.bout && (
         <Panel title="The Grand Melee" icon={<Swords className="text-primary size-5" />}>
           <Scroll>{g.bout.prompt}</Scroll>

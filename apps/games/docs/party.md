@@ -347,7 +347,13 @@ the hidden signal today.
   its messages and its stream, and the room (seats, host, who you are).
 - **A settings screen** for the host.
 
-These load lazily, so a room only downloads the games it plays.
+These, with its banner, are its **screens** (`src/party/screens/<id>.tsx`), each game's
+its own download, fetched as soon as the host picks it, so they're usually there before
+it starts. The lobby and the list of games need only each game's **card**
+(`src/party/shelf.ts`: name, a few words, its look, how many play, where it runs), so a
+room downloads only the games it plays. A game's own end screen in a room has no Play
+again, since the room asks the host What next?; only one drawn over a full-screen game,
+which covers the room's, keeps its own.
 
 ## Two examples
 

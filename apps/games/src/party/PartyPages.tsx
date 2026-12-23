@@ -12,7 +12,8 @@
  *                       games going by while none is picked, the game picked (in its own
  *                       look), and each game's TV screen.
  *
- * The room's rules are shared/party/room.ts; each game's screens are activities.tsx.
+ * The room's rules are shared/party/room.ts. Each game's card (name, look, how many play)
+ * is in activities.tsx; its screens download when the host picks it (`useScreens`).
  */
 import { useUser } from '@webecke/sdk/react';
 import { Alert, AlertDescription, Avatar, Button, ButtonLink, Container, Dialog, Input, cn } from '@webecke/ui';
@@ -41,7 +42,7 @@ import {
   Hand,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { ACTIVITIES, ACTIVITY_IDS, type ActivityId } from '../../shared/party/activities';
+import type { ActivityId } from '../../shared/party/activities';
 import { NAME_MAX, type ClientMessage, type RoomView, type SeatView } from '../../shared/party/online';
 import { ApiError, api } from '../api';
 import { CodeJoin } from '../components/CodeJoin';
@@ -51,7 +52,8 @@ import { Link, navigate } from '../router';
 import { useFullscreen, useTvScreen } from '../tv';
 import { useLiveSocket } from '../useLiveSocket';
 import { gameOf } from '../games';
-import { ACTIVITY_UI } from './activities';
+import { useScreens } from './activities';
+import { SHELF, SHELF_IDS } from './shelf';
 import { useStreamPort, type StreamPort } from './stream';
 import { forgetLastRoom, lastRoom, saveLastRoom, seatId } from './storage';
 
@@ -177,9 +179,9 @@ export function PartyHome() {
       </div>
       <Panel title="On the shelf" icon={<Play className="text-primary size-5" />}>
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {ACTIVITY_IDS.map((id) => {
-            const ui = ACTIVITY_UI[id];
-            const { min, max } = ACTIVITIES[id].players;
+          {SHELF_IDS.map((id) => {
+            const ui = SHELF[id];
+            const { min, max } = ui.players;
             return (
               <li key={id} className="bg-muted/50 flex items-center gap-3 rounded-xl p-3">
                 <GameIcon id={id} className="size-11 shrink-0" />
@@ -204,6 +206,27 @@ function GameIcon({ id, className }: { id: ActivityId; className?: string }) {
   return <Icon className={className} />;
 }
 
+/** A game's banner, once its screens are here; its icon and name until then. */
+function GameBanner({ id, tv = false }: { id: ActivityId; tv?: boolean }) {
+  const screens = useScreens(id);
+  if (screens) return <screens.Banner tv={tv} />;
+  return (
+    <div className={cn('bg-card flex items-center gap-4 rounded-3xl border', tv ? 'gap-8 rounded-[2rem] p-10' : 'p-5 sm:p-8')} aria-busy>
+      <GameIcon id={id} className={tv ? 'size-32 shrink-0 rounded-3xl' : 'size-16 shrink-0 rounded-2xl'} />
+      <span className={cn('font-heading leading-none font-bold', tv ? 'text-8xl' : 'text-4xl sm:text-5xl')}>{SHELF[id].name}</span>
+    </div>
+  );
+}
+
+/** While a game's screens download. */
+function GettingReady({ id, className }: { id: ActivityId; className?: string }) {
+  return (
+    <p className={cn('text-muted-foreground flex items-center gap-2', className)} role="status">
+      <LoaderCircle className="size-5 shrink-0 animate-spin" aria-hidden /> Getting {SHELF[id].name} ready…
+    </p>
+  );
+}
+
 // ---------- /party/<CODE> ----------
 
 export function PartyRoom({ code }: { code: string }) {
@@ -214,7 +237,9 @@ export function PartyRoom({ code }: { code: string }) {
   const room = sock.game;
   const act = room?.activity ?? null;
   const upNext = act?.id ?? room?.signup?.id ?? room?.choice ?? null;
-  useActivityTheme(upNext ? ACTIVITY_UI[upNext].theme : null);
+  useActivityTheme(upNext ? SHELF[upNext].theme : null);
+  // The game picked downloads as soon as it's picked, so it's ready when it starts.
+  useScreens(upNext);
 
   const seated = !!room?.you;
   useEffect(() => {
@@ -283,7 +308,8 @@ export function PartyRoom({ code }: { code: string }) {
 /** A game in the room: its own screens, under a line saying which game it is. */
 function NowPlaying({ room, send, stream, disabled }: { room: RoomView; send: Send; stream: StreamPort; disabled: boolean }) {
   const act = room.activity!;
-  const ui = ACTIVITY_UI[act.id];
+  const ui = SHELF[act.id];
+  const screens = useScreens(act.id);
   const inIt = !!room.you && act.players.includes(room.you);
   const over = act.winners !== null;
   return (
@@ -306,15 +332,15 @@ function NowPlaying({ room, send, stream, disabled }: { room: RoomView; send: Se
         </p>
       )}
       {!room.you && !room.kicked && <JoinPanel room={room} send={send} disabled={disabled} />}
-      {act.runnerHere === false && ACTIVITIES[act.id].runsOn !== 'server' && !over && <RunnerAway room={room} />}
-      <ui.Phone view={act.view} room={room} send={send} stream={stream} disabled={disabled} />
+      {act.runnerHere === false && ui.runsOn !== 'server' && !over && <RunnerAway room={room} />}
+      {screens ? <screens.Phone view={act.view} room={room} send={send} stream={stream} disabled={disabled} /> : <GettingReady id={act.id} className="py-6" />}
     </>
   );
 }
 
 /** After a game: the host plays it again or picks a different one; everyone else hears which. */
 function WhatNext({ room, send, disabled }: { room: RoomView; send: Send; disabled: boolean }) {
-  const ui = ACTIVITY_UI[room.activity!.id];
+  const ui = SHELF[room.activity!.id];
   if (room.you !== room.host) return <p className="text-muted-foreground">{room.hostName ? `${room.hostName} is picking what’s next.` : 'The host is picking what’s next.'}</p>;
   return (
     <Panel title="What next?" icon={<Play className="text-primary size-5" />}>
@@ -332,7 +358,7 @@ function WhatNext({ room, send, disabled }: { room: RoomView; send: Send; disabl
 
 /** A game that runs on the TV or a page, with nobody's page running it right now. */
 function RunnerAway({ room }: { room: RoomView }) {
-  const onTv = ACTIVITIES[room.activity!.id].runsOn === 'tv';
+  const onTv = SHELF[room.activity!.id].runsOn === 'tv';
   return (
     <p className="text-muted-foreground flex items-center gap-2" role="status">
       <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden />
@@ -381,7 +407,10 @@ function Lobby({ room, you, send, disabled }: { room: RoomView; you: SeatView | 
           </Button>
         )}
         {!host && (
-          <Link href={`/party/${room.code}/tv`} className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex min-h-11 items-center justify-center gap-2 rounded-md text-sm focus-visible:ring-2 focus-visible:outline-none">
+          <Link
+            href={`/party/${room.code}/tv`}
+            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex min-h-11 items-center justify-center gap-2 rounded-md text-sm focus-visible:ring-2 focus-visible:outline-none"
+          >
             <Tv className="size-4" aria-hidden /> This screen is the TV
           </Link>
         )}
@@ -393,7 +422,6 @@ function Lobby({ room, you, send, disabled }: { room: RoomView; you: SeatView | 
 /** The host picked a game with fewer spots than people here: everyone says if they're in, first come. */
 function Signup({ room, send, disabled }: { room: RoomView; send: Send; disabled: boolean }) {
   const signup = room.signup!;
-  const ui = ACTIVITY_UI[signup.id];
   const host = room.you === room.host;
   const isIn = !!room.you && signup.in.includes(room.you);
   const full = signup.in.length >= signup.max;
@@ -401,7 +429,7 @@ function Signup({ room, send, disabled }: { room: RoomView; send: Send; disabled
   const ins = signup.in.flatMap((k) => room.seats.find((s) => s.key === k) ?? []);
   return (
     <div className="flex flex-col gap-3">
-      <ui.Banner />
+      <GameBanner id={signup.id} />
       <Panel title="Who’s in?" icon={<Hand className="text-primary size-5" />}>
         <p className="text-lg">
           <span className="font-heading font-bold tabular-nums">
@@ -523,10 +551,10 @@ function UpNext({ room, seated }: { room: RoomView; seated: boolean }) {
         <p className="text-muted-foreground">{host} is picking a game.</p>
       </Panel>
     );
-  const ui = ACTIVITY_UI[room.choice];
+  const ui = SHELF[room.choice];
   return (
     <div className="flex flex-col gap-3">
-      <ui.Banner />
+      <GameBanner id={room.choice} />
       <p className="text-muted-foreground">
         Up next: <span className="text-foreground font-semibold">{ui.name}</span>. {host} is getting it ready.
       </p>
@@ -551,10 +579,10 @@ function Shelf({ room, send, disabled }: { room: RoomView; send: Send; disabled:
           <Button size="lg" onClick={() => setPicking(true)} disabled={disabled} className="h-14 text-lg sm:self-start">
             <Play /> Pick a game
           </Button>
-          <ul className="flex flex-wrap gap-2" aria-hidden>
-            {ACTIVITY_IDS.map((id) => (
+          <ul className="flex flex-wrap gap-1.5" aria-hidden>
+            {SHELF_IDS.map((id) => (
               <li key={id}>
-                <GameIcon id={id} className="size-9 rounded-lg" />
+                <GameIcon id={id} className="size-8 rounded-lg sm:size-9" />
               </li>
             ))}
           </ul>
@@ -571,12 +599,11 @@ function GamePicker({ open, onClose, room, onPick }: { open: boolean; onClose: (
   return (
     <Dialog open={open} onClose={onClose} title="Pick a game" description={`${here} ${here === 1 ? 'person is' : 'people are'} here.`}>
       <ul className="-mx-1 flex flex-col gap-1 pt-1">
-        {ACTIVITY_IDS.map((id) => {
-          const ui = ACTIVITY_UI[id];
-          const activity = ACTIVITIES[id];
-          const { min, max } = activity.players;
+        {SHELF_IDS.map((id) => {
+          const ui = SHELF[id];
+          const { min, max } = ui.players;
           const chosen = room.choice === id;
-          const note = activity.needsTv && room.tvs === 0 ? 'Needs a TV' : here > max ? 'People opt in' : here < min ? `Needs ${min - here} more` : null;
+          const note = ui.needsTv && room.tvs === 0 ? 'Needs a TV' : here > max ? 'People opt in' : here < min ? `Needs ${min - here} more` : null;
           return (
             <li key={id}>
               <button
@@ -610,24 +637,27 @@ function GamePicker({ open, onClose, room, onPick }: { open: boolean; onClose: (
 
 /** The game the host picked: its banner, who'll play, its settings (in their own dialog) and Start. */
 function ChosenGame({ id, room, send, disabled, onChange }: { id: ActivityId; room: RoomView; send: Send; disabled: boolean; onChange: () => void }) {
-  const ui = ACTIVITY_UI[id];
-  const activity = ACTIVITIES[id];
-  const { min, max } = activity.players;
-  const [settings, setSettings] = useState<unknown>(() => activity.settings.parse(room.shelf[id]) ?? activity.settings.initial);
+  const ui = SHELF[id];
+  const screens = useScreens(id);
+  const { min, max } = ui.players;
+  // The ones it used last, once its screens (with its settings' rules) are here. Until then
+  // Start sends none, and the room uses the ones it used last.
+  const [edited, setSettings] = useState<unknown>(undefined);
+  const settings = edited !== undefined ? edited : screens ? (screens.settings.parse(room.shelf[id]) ?? screens.settings.initial) : null;
   const [setting, setSetting] = useState(false);
   const here = room.seats.filter((s) => s.online).length;
   const optIn = here > max;
   const count = Math.min(here, max);
   const tooFew = !optIn && here < min;
-  const noTv = activity.needsTv && room.tvs === 0;
+  const noTv = ui.needsTv && room.tvs === 0;
   // The settings are kept with the room when the dialog closes, so Play again and the next host have them.
   const doneSetting = () => {
     setSetting(false);
-    send({ t: 'choose', activity: id, settings });
+    if (edited !== undefined) send({ t: 'choose', activity: id, settings: edited });
   };
   return (
     <div className="flex flex-col gap-3">
-      <ui.Banner />
+      <GameBanner id={id} />
       <Panel>
         <p className="text-muted-foreground">
           {ui.name}: {min === max ? min : `${min} to ${max}`} players.
@@ -645,7 +675,7 @@ function ChosenGame({ id, room, send, disabled, onChange }: { id: ActivityId; ro
           <Button size="lg" onClick={() => send({ t: 'pick', activity: id, settings })} disabled={disabled || tooFew || noTv}>
             {optIn ? <Hand /> : <Play />} {optIn ? 'Ask who’s in' : `Start ${ui.name}`}
           </Button>
-          <Button size="lg" variant="outline" onClick={() => setSetting(true)} disabled={disabled}>
+          <Button size="lg" variant="outline" onClick={() => setSetting(true)} disabled={disabled || !screens}>
             <SlidersHorizontal /> Settings
           </Button>
           <Button size="lg" variant="ghost" onClick={onChange} disabled={disabled}>
@@ -663,7 +693,7 @@ function ChosenGame({ id, room, send, disabled, onChange }: { id: ActivityId; ro
           </Button>
         }
       >
-        <ui.Settings settings={settings} players={Math.max(count, 1)} onChange={setSettings} disabled={disabled} />
+        {screens && <screens.Settings settings={settings} players={Math.max(count, 1)} onChange={setSettings} disabled={disabled} />}
       </Dialog>
     </div>
   );
@@ -765,7 +795,7 @@ function Tonight({ room }: { room: RoomView }) {
       <ol className="flex flex-col gap-2">
         {[...room.history].reverse().map((h, i) => (
           <li key={`${h.at}-${i}`} className="bg-muted/50 flex items-center gap-3 rounded-xl px-3 py-2">
-            <span className="font-semibold">{ACTIVITY_UI[h.id].name}</span>
+            <span className="font-semibold">{SHELF[h.id].name}</span>
             <span className="text-muted-foreground flex-1 text-right text-sm">{h.winners.length ? h.winners.join(' & ') : 'Nobody won'}</span>
           </li>
         ))}
@@ -785,7 +815,8 @@ export function PartyTv({ code }: { code: string }) {
   const room = sock.game;
   const act = room?.activity ?? null;
   const upNext = act?.id ?? room?.signup?.id ?? room?.choice ?? null;
-  useActivityTheme(upNext ? ACTIVITY_UI[upNext].theme : null);
+  useActivityTheme(upNext ? SHELF[upNext].theme : null);
+  const screens = useScreens(upNext);
 
   if (!loading && !user)
     return (
@@ -811,14 +842,19 @@ export function PartyTv({ code }: { code: string }) {
       </main>
     );
   if (act) {
-    const ui = ACTIVITY_UI[act.id];
     const corner = (
       <span className="flex flex-col">
         <span className="font-heading text-(--brand-accent) text-3xl font-bold tracking-[0.2em]">{room.code}</span>
         <span className="text-sm opacity-75">Party · join at {location.host}</span>
       </span>
     );
-    return <ui.Tv view={act.view} room={room} connected={sock.connected} corner={corner} send={sock.send} stream={stream.port} />;
+    if (!screens || upNext !== act.id)
+      return (
+        <main className="flex min-h-svh items-center justify-center">
+          <GettingReady id={act.id} className="text-3xl" />
+        </main>
+      );
+    return <screens.Tv view={act.view} room={room} connected={sock.connected} corner={corner} send={sock.send} stream={stream.port} />;
   }
   return <TvLobby room={room} connected={sock.connected} />;
 }
@@ -826,11 +862,10 @@ export function PartyTv({ code }: { code: string }) {
 /** The TV while people opt in: the game's banner, and who's in so far. */
 function TvSignup({ room }: { room: RoomView }) {
   const signup = room.signup!;
-  const ui = ACTIVITY_UI[signup.id];
   const ins = signup.in.flatMap((k) => room.seats.find((s) => s.key === k) ?? []);
   return (
     <div className="flex w-full max-w-5xl flex-col gap-5 text-left">
-      <ui.Banner tv />
+      <GameBanner id={signup.id} tv />
       <p className="font-heading text-center text-4xl font-bold">
         Who’s in? Tap I’m in on your phone.{' '}
         <span className="text-primary tabular-nums">
@@ -853,10 +888,10 @@ function TvSignup({ room }: { room: RoomView }) {
 
 /** The TV once the host has picked a game: its banner, in its own look, and the code to join. */
 function TvUpNext({ room }: { room: RoomView }) {
-  const ui = ACTIVITY_UI[room.choice!];
+  const ui = SHELF[room.choice!];
   return (
     <div className="flex w-full max-w-5xl flex-col gap-5 text-left">
-      <ui.Banner tv />
+      <GameBanner id={room.choice!} tv />
       <p className="font-heading text-center text-4xl font-bold">
         Up next: {ui.name}. <span className="text-muted-foreground font-normal">{room.hostName || 'The host'} is getting it ready.</span>
       </p>
@@ -868,13 +903,13 @@ function TvUpNext({ room }: { room: RoomView }) {
 function TvShelf() {
   // Two copies side by side, so the line goes round without a gap (`.party-marquee` in styles.css).
   const games = (copy: number) =>
-    ACTIVITY_IDS.map((id) => (
+    SHELF_IDS.map((id) => (
       <li key={`${copy}-${id}`} aria-hidden={copy > 0 || undefined} className="bg-card flex shrink-0 items-center gap-4 rounded-3xl border py-3 pr-8 pl-3 text-left">
         <GameIcon id={id} className="size-16 shrink-0 rounded-2xl" />
         <span className="flex flex-col">
-          <span className="font-heading text-3xl font-bold whitespace-nowrap">{ACTIVITY_UI[id].name}</span>
+          <span className="font-heading text-3xl font-bold whitespace-nowrap">{SHELF[id].name}</span>
           <span className="text-muted-foreground text-lg whitespace-nowrap">
-            {ACTIVITIES[id].players.min} to {ACTIVITIES[id].players.max} players
+            {SHELF[id].players.min} to {SHELF[id].players.max} players
           </span>
         </span>
       </li>
@@ -911,7 +946,7 @@ function TvLobby({ room, connected }: { room: RoomView; connected: boolean }) {
           {room.signup ? <TvSignup room={room} /> : room.choice && <TvUpNext room={room} />}
           {last && !busy && (
             <p className="text-muted-foreground text-xl">
-              Last game: {ACTIVITY_UI[last.id].name}, {last.winners.length ? `a win for ${last.winners.join(' & ')}` : 'nobody won'}.
+              Last game: {SHELF[last.id].name}, {last.winners.length ? `a win for ${last.winners.join(' & ')}` : 'nobody won'}.
             </p>
           )}
         </div>
@@ -932,7 +967,10 @@ function TvLobby({ room, connected }: { room: RoomView; connected: boolean }) {
           {ranked.map((s) => (
             <li
               key={s.key}
-              className={cn('bg-card flex min-w-0 shrink-0 items-center gap-3 rounded-2xl border px-4', packed ? 'gap-2 px-2.5 py-1 text-base' : crowded ? 'py-1 text-lg' : 'py-2 text-xl')}
+              className={cn(
+                'bg-card flex min-w-0 shrink-0 items-center gap-3 rounded-2xl border px-4',
+                packed ? 'gap-2 px-2.5 py-1 text-base' : crowded ? 'py-1 text-lg' : 'py-2 text-xl',
+              )}
             >
               <span className="relative shrink-0">
                 <Avatar name={s.name} src={s.picture} className={packed ? 'size-7' : crowded ? 'size-8' : 'size-10'} />
