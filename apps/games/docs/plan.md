@@ -45,10 +45,10 @@ Each step is one pull request, in this order.
   - Each game's screens download when it's picked, not with the room.
 - [ ] **5. One-game rooms.** A game's Host button opens a party room with that game
   picked; its own online lobby, venue kind and host go.
-  - [x] **Shared** (#228): a room can open with a game picked
+  - [ ] **Shared** (#228): a room can open with a game picked
     (`{ game }` when opening), old game links forward to wherever their code is now
     (`CodeForward`), and a code still holding a game of a kind that's gone counts as free.
-  - [ ] **Pause** (this pull request): the host pauses any game for a moment. Games see
+  - [ ] **Pause** (#228): the host pauses any game for a moment. Games see
     the room's game clock, which stands still while paused, so timers stop and pick up
     where they were; the games running on a page or TV stand still there. Resume counts
     down 3, 2, 1.
