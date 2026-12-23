@@ -108,6 +108,20 @@ people can rejoin from the lobby, as a new seat.
 - The host can **hand host** to any seat, a guest included.
 - If the host's seat has been offline for 2 minutes, any seat can **take host**, so a
   dead phone doesn't stall the room.
+- The host can **pause** a game for a moment (the button at the top of their phone).
+  Every phone and TV shows Paused over the game; nothing anyone sends changes the game
+  (the runner's page may still stream what's on its screen), and the room's clock and
+  deadlines stop. Resume counts everyone down, 3, 2, 1, and the game carries on with the
+  time it had. Pausing again during the count stops it.
+  - **How the time stops.** A game only ever sees the room's **game clock**: real time
+    less the time it has stood paused (`gameNow` and `gameCtx` in `room.ts`; the room
+    keeps `pausedAt`, `resumeAt` and `pausedMs` with the game). Every deadline and time
+    a game keeps is on that clock, so a pause changes nothing in the game's own data, and
+    a game needs no code for it. The room turns a game's deadline back to real time for
+    the alarm, and the alarm also ends the 3, 2, 1.
+  - **A game on a page** (`runsOn` `'tv'` or `'page'`) stands still on its own: its
+    screens get `paused` in the room's view and stop their loop. Sol & Nox's page counts
+    the room's clock again after a pause, since it stood still.
 
 ### TVs
 
@@ -284,6 +298,8 @@ fails, so each is written with `insert or ignore`.
 | `end` | The host | End the game, back to the lobby |
 | `lobby` | The host | After a game: a different game (none picked). While people opt in: back to the game picked |
 | `again` | The host | Play again |
+| `pause` | The host | Pause the game; during a Resume's 3, 2, 1, stop the count |
+| `resume` | The host | Carry on, after a 3, 2, 1 (`RESUME_MS`) |
 | `act {…}` | Anyone the activity allows | A message for the activity |
 | `run {…}` | The runner | A message for the activity from the page running it |
 | `s {…}` | As the activity's stream says | A stream message; passed on, never saved |

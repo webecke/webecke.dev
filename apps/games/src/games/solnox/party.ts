@@ -73,6 +73,11 @@ export class PartySession implements Session {
     this.#clock.sample(now);
   }
 
+  /** The room's clock after a pause: it stood still, so it's behind where it was. */
+  restartClock(now: number) {
+    this.#clock.restart(now);
+  }
+
   /** Where someone else is, as it arrives. */
   takePos(slot: number, s: Pos) {
     if (this.players.some((p) => p.slot === slot)) return;

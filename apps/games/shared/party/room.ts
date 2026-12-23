@@ -16,7 +16,7 @@
 import type { Person } from '../venue';
 import { ACTIVITIES, ACTIVITY_IDS, type ActivityId } from './activities';
 import type { ActivityChange, ActivitySeat } from './activity';
-import { HISTORY_MAX, HOST_AWAY_MS, MAX_SEATS, parseClientMessage, tidyName, type ClientMessage, type PastGame, type RoomView } from './online';
+import { HISTORY_MAX, HOST_AWAY_MS, MAX_SEATS, RESUME_MS, parseClientMessage, tidyName, type ClientMessage, type PastGame, type RoomView } from './online';
 
 export interface PartySeat {
   key: string;
@@ -41,6 +41,12 @@ export interface NowPlaying {
   winners: string[] | null;
   /** A game that runs on the TV or a page: the accounts whose pages ran it, as its results are taken on their word. Never sent to pages. */
   ranBy?: string[];
+  /** When the host paused it (ms since 1970), or null. Missing in games from before pausing. */
+  pausedAt?: number | null;
+  /** After a Resume, when it carries on (the 3, 2, 1), or null. */
+  resumeAt?: number | null;
+  /** How long it has stood paused in all, before this pause. Its clock is real time less this (`gameNow`). */
+  pausedMs?: number;
 }
 
 /** A row waiting to be written (an activity's `records`, the account id bound first). */
@@ -207,7 +213,7 @@ export function join(d: RoomData, who: Who, typed: string, ctx: RoomCtx): RoomCh
   if (now && now.winners === null) {
     const activity = ACTIVITIES[now.id];
     if (activity.joinMidway && now.players.length < activity.players.max) {
-      const c = activity.join(now.data, asActivitySeat(seat), ctx);
+      const c = activity.join(now.data, asActivitySeat(seat), gameCtx(now, ctx));
       if ('data' in c) n = { ...n, now: { ...now, data: c.data, players: [...now.players, seat.key] } };
     }
   }
@@ -252,7 +258,7 @@ function without(d: RoomData, seat: PartySeat, ctx: RoomCtx): RoomChange {
   if (now?.players.includes(seat.key)) {
     const players = now.players.filter((k) => k !== seat.key);
     if (now.winners === null) {
-      const c = ACTIVITIES[now.id].leave(now.data, seat.key, ctx);
+      const c = ACTIVITIES[now.id].leave(now.data, seat.key, gameCtx(now, ctx));
       n = { ...n, now: { ...now, players, data: 'data' in c ? c.data : now.data } };
       n = settle(n, ctx);
     } else n = { ...n, now: { ...now, players } };
@@ -414,7 +420,8 @@ export function act(d: RoomData, who: Who, raw: unknown, ctx: RoomCtx): RoomChan
   const activity = ACTIVITIES[now.id];
   const msg = activity.parse(raw);
   if (msg === null) return { error: 'That message didn’t make sense.' };
-  return activityChanged(d, activity.apply(now.data, { seat: me.key, host: me.key === d.host }, msg, ctx), ctx);
+  if (isPaused(now)) return { error: PAUSED };
+  return activityChanged(d, activity.apply(now.data, { seat: me.key, host: me.key === d.host }, msg, gameCtx(now, ctx)), ctx);
 }
 
 /**
@@ -427,7 +434,8 @@ export function fromRunner(d: RoomData, who: Who, raw: unknown, ctx: RoomCtx): R
   if (!now || now.winners !== null) return { error: 'No game is on.' };
   const activity = ACTIVITIES[now.id];
   if (activity.runsOn === 'server' || !activity.runner) return { error: 'This game runs itself.' };
-  const c = activity.runner(now.data, raw, ctx);
+  if (isPaused(now)) return { error: PAUSED };
+  const c = activity.runner(now.data, raw, gameCtx(now, ctx));
   if ('error' in c || c.data === now.data) return activityChanged(d, c, ctx);
   const id = who.user?.id;
   const ranBy = id && !now.ranBy?.includes(id) ? [...(now.ranBy ?? []), id] : now.ranBy;
@@ -470,18 +478,64 @@ function settle(d: RoomData, ctx: Pick<RoomCtx, 'now'>): RoomData {
   };
 }
 
-/** The game's clock ran out: what changes, if anything. */
+/** The game's clock ran out, or a Resume's 3, 2, 1 did: what changes, if anything. */
 export function timeout(d: RoomData, ctx: RoomCtx): RoomChange | null {
   const now = d.now;
   if (!now || now.winners !== null) return null;
-  const c = ACTIVITIES[now.id].timeout(now.data, ctx);
+  if (isPaused(now)) {
+    const at = now.resumeAt ?? null;
+    if (at === null || ctx.now.getTime() < at) return null;
+    // It carries on: its clock skips the time it stood still.
+    return changed(d, ctx, { now: { ...now, pausedAt: null, resumeAt: null, pausedMs: (now.pausedMs ?? 0) + (at - now.pausedAt!) } });
+  }
+  const c = ACTIVITIES[now.id].timeout(now.data, gameCtx(now, ctx));
   return c ? activityChanged(d, c, ctx) : null;
 }
 
-/** When the game's clock runs out, or null. */
+/** When the game's clock runs out (or a paused game carries on), in real time, or null. */
 export function deadline(d: RoomData): number | null {
   const now = d.now;
-  return now && now.winners === null ? ACTIVITIES[now.id].deadline(now.data) : null;
+  if (!now || now.winners !== null) return null;
+  if (isPaused(now)) return now.resumeAt ?? null;
+  const t = ACTIVITIES[now.id].deadline(now.data);
+  return t === null ? null : t + (now.pausedMs ?? 0);
+}
+
+// ---------- Pausing ----------
+
+const PAUSED = 'The host paused the game.';
+
+export const isPaused = (now: NowPlaying): boolean => (now.pausedAt ?? null) !== null;
+
+/**
+ * The game's own clock: real time less the time it has stood paused, and standing still
+ * while it's paused. A game only ever sees this time (`gameCtx`), so every deadline and
+ * timestamp it keeps is on it, and a pause moves nothing in its data.
+ */
+export function gameNow(now: NowPlaying, real: number): number {
+  return (now.pausedAt ?? real) - (now.pausedMs ?? 0);
+}
+
+/** The room's context with the game's own clock, for anything the game's rules run. */
+export function gameCtx<C extends { now: Date }>(now: NowPlaying, ctx: C): C {
+  return now.pausedMs || isPaused(now) ? { ...ctx, now: new Date(gameNow(now, ctx.now.getTime())) } : ctx;
+}
+
+/** The host stops the game for a moment. Pausing during a Resume's 3, 2, 1 stops that too. */
+export function pause(d: RoomData, who: Who, ctx: RoomCtx): RoomChange {
+  if (!isHost(d, who)) return { error: 'Only the host can do that.' };
+  const now = d.now;
+  if (!now || now.winners !== null) return { error: 'No game is on.' };
+  if (isPaused(now)) return now.resumeAt ? changed(d, ctx, { now: { ...now, resumeAt: null } }) : { data: d };
+  return changed(d, ctx, { now: { ...now, pausedAt: ctx.now.getTime(), resumeAt: null } });
+}
+
+/** The host starts it again: it carries on after a 3, 2, 1 (the alarm's `timeout`). */
+export function resume(d: RoomData, who: Who, ctx: RoomCtx): RoomChange {
+  if (!isHost(d, who)) return { error: 'Only the host can do that.' };
+  const now = d.now;
+  if (!now || now.winners !== null || !isPaused(now) || now.resumeAt) return { data: d };
+  return changed(d, ctx, { now: { ...now, resumeAt: ctx.now.getTime() + RESUME_MS } });
 }
 
 export const parseMessage = (raw: string | null) => parseClientMessage(raw, ACTIVITY_IDS);
@@ -515,6 +569,10 @@ export function applyMessage(d: RoomData, who: Who, msg: ClientMessage, ctx: Roo
       return end(d, who, ctx);
     case 'lobby':
       return lobby(d, who, ctx);
+    case 'pause':
+      return pause(d, who, ctx);
+    case 'resume':
+      return resume(d, who, ctx);
     case 'act':
       return act(d, who, msg.m, ctx);
     case 'run':
@@ -567,13 +625,14 @@ export function view(
           players: now.players,
           winners: now.winners,
           runnerHere: ctx.runnerHere ?? true,
+          paused: isPaused(now) ? { resumesIn: now.resumeAt ? Math.max(0, now.resumeAt - ctx.now.getTime()) : null } : null,
           view: ACTIVITIES[now.id].view(now.data, {
             seat: me?.key ?? null,
             host: { key: d.host, name: host?.name ?? '' },
             online: ctx.online,
             tv: who.tv,
             runner: !!ctx.runner,
-            now: ctx.now.getTime(),
+            now: gameNow(now, ctx.now.getTime()),
           }),
         }
       : null,

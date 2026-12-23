@@ -507,7 +507,9 @@ with more here than it takes, the host taps **Ask who's in**, every phone gets *
 (first come, up to its spots; the TV shows who's in), and the host starts it with
 whoever's in. After a game the host's phone asks **What next?**: Play again (the same
 players) or Pick a different game (back to none picked). The host can end
-a game, remove someone (mid-game they can't rejoin until it's over), or hand host to
+a game, **pause** it (the button at the top of their phone: Paused over every screen, the
+game's clock stopped, then Resume and a 3, 2, 1; `src/party/Pause.tsx`, and in
+`docs/party.md`), remove someone (mid-game they can't rejoin until it's over), or hand host to
 anyone, and anyone can take host once the host's phone has been away 2 minutes. A game
 that takes newcomers seats people who join mid-game. Each game's winners get a **win**;
 the room shows everyone's wins and the last 20 games. **TV mode** (`/party/<CODE>/tv`)
@@ -518,6 +520,9 @@ with the shelf's games going by while none is picked (`.party-marquee` in
 - A game on the shelf is an **activity** (`shared/party/activity.ts`): its rules as plain
   functions (start, parse, apply, join, leave, the clock, what each page sees, and its
   result), known by seat key, never account id. `shared/party/activities.ts` lists them.
+  A game sees only the room's game clock (`gameCtx` in `room.ts`), which stands still
+  while the host has it paused, so a game needs nothing of its own for pausing, unless it
+  runs on a page: its screens then stop their loop while `paused` is in the room's view.
   On the page each has a **card** (`src/party/shelf.ts`: name, blurb, look, how many play,
   where it runs; `tests/party-shelf.test.ts` checks it matches the rules) and its
   **screens** (`src/party/screens/<id>.tsx`: banner, settings, phone and TV), its own

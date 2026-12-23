@@ -17,7 +17,7 @@ import type { Hud, PadInput, RiotActivityView, RiotSettings } from '../../../sha
 import { CRITTERS } from '../../../shared/rangriot/online';
 import { IDLE, MAX_CRITTERS, POWER_NAMES, TARGETS, newRiot, type BotLevel, type Input } from '../../../shared/rangriot/rules';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
-import { EndGameButton, EndGameIcon } from '../../components/EndGame';
+import { EndGameButton, EndGameIcon, PauseGameIcon } from '../../components/EndGame';
 import type { StreamPort } from '../../party/stream';
 import { LEVEL_NAMES, Segmented } from '../../table/parts';
 import { useFullscreen } from '../../tv';
@@ -296,6 +296,7 @@ function Controller({
           </span>
         )}
         {disabled && <WifiOff className="size-5" aria-label="Reconnecting" />}
+        {host && <PauseGameIcon send={send} disabled={disabled} />}
         {host && <EndGameIcon send={send} disabled={disabled} />}
       </div>
       <TouchPad className="min-h-0 flex-1" color={look.color} ammo={!!mine?.ammo} onChange={onInput} />
@@ -380,7 +381,7 @@ export function RiotTv({ view, room, connected, corner, send, stream }: { view: 
     });
   }, [run, v.slots, v.settings.level]);
 
-  const board = useRiot(canvas, run?.match ?? null, (i) => pads.current[i] ?? IDLE, names, sounds.play);
+  const board = useRiot(canvas, run?.match ?? null, (i) => pads.current[i] ?? IDLE, names, sounds.play, null, !!room.activity?.paused);
 
   // Tell the room what the phones show. A board left from the last match never counts as this one's end.
   const hudText = useMemo(() => {

@@ -16,7 +16,7 @@ import { IDLE, LIVES, newBrain, newRoyale, type BotLevel, type Input, type Royal
 import type { Hud, RoyaleActivityView, RoyaleSettings, Snapshot } from '../../../shared/royale-activity';
 import { GOAT_LOOKS } from '../../../shared/royale-online';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
-import { EndGameButton, EndGameIcon } from '../../components/EndGame';
+import { EndGameButton, EndGameIcon, PauseGameIcon } from '../../components/EndGame';
 import type { StreamPort } from '../../party/stream';
 import { LEVEL_NAMES, Segmented, placeName } from '../../table/parts';
 import { useFullscreen } from '../../tv';
@@ -245,6 +245,7 @@ function Controller({
           </span>
         )}
         {disabled && <WifiOff className="size-5" aria-label="Reconnecting" />}
+        {host && <PauseGameIcon send={send} disabled={disabled} />}
         {host && <EndGameIcon send={send} disabled={disabled} />}
       </div>
       <TouchPad className="min-h-0 flex-1" color={look.color} onChange={onInput} />
@@ -329,7 +330,7 @@ export function RoyaleTv({
     });
   }, [run, v.slots, v.settings.bots]);
 
-  const board = useBrawl(canvas, run?.brawl ?? null, (i) => pads.current[i] ?? IDLE, names);
+  const board = useBrawl(canvas, run?.brawl ?? null, (i) => pads.current[i] ?? IDLE, names, undefined, !!room.activity?.paused);
 
   // Tell the room what the phones show. A board left from the last brawl never counts as this one's end.
   const hudText = useMemo(() => {

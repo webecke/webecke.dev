@@ -211,6 +211,12 @@ export class ServerClock {
     if (this.#samples.length > 40) this.#samples.shift();
     this.#offset = Math.max(...this.#samples);
   }
+
+  /** Forget what came before: the clock was moved (a party's pause), and now is `now`. */
+  restart(now: number) {
+    this.#samples = [];
+    this.sample(now);
+  }
 }
 
 /** Everyone else's characters, from where their pages said they were, drawn `SHOW_BEHIND_MS` in the past. */

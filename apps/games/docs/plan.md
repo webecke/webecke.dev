@@ -45,11 +45,13 @@ Each step is one pull request, in this order.
   - Each game's screens download when it's picked, not with the room.
 - [ ] **5. One-game rooms.** A game's Host button opens a party room with that game
   picked; its own online lobby, venue kind and host go.
-  - [ ] **Shared** (this pull request): a room can open with a game picked
+  - [x] **Shared** (#228): a room can open with a game picked
     (`{ game }` when opening), old game links forward to wherever their code is now
     (`CodeForward`), and a code still holding a game of a kind that's gone counts as free.
-  - [ ] **Pause**: the host pauses any game for a moment. Timers stop, and every deadline
-    moves on by the pause when it's over; live games stand still on the page running them.
+  - [ ] **Pause** (this pull request): the host pauses any game for a moment. Games see
+    the room's game clock, which stands still while paused, so timers stop and pick up
+    where they were; the games running on a page or TV stand still there. Resume counts
+    down 3, 2, 1.
   - [ ] **Each game**, one pull request each: Mafia, Undertow, Tuned In, Goat Royale, Rang
     Riot, Bannerfall, Sol & Nox. Bannerfall and Sol & Nox get a step to pick your seat (and
     partner), and Sol & Nox a Next level button after a cleared level.

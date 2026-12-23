@@ -28,6 +28,8 @@ import {
   applyMessage,
   createRoom,
   deadline,
+  gameCtx,
+  isPaused,
   fromRunner,
   parseMessage,
   presence,
@@ -190,12 +192,13 @@ export class PartyHost {
     const seat = seatOf(d, socket.who)?.key;
     // A runner's page may be a player's too: the runner's stream wins.
     const side = fromRunner && stream.runner ? stream.runner : seat && now.players.includes(seat) ? stream.player : undefined;
-    if (!side) return;
+    // Paused, players' controls and moves go nowhere; the runner's page may still show what it has.
+    if (!side || (side === stream.player && isPaused(now))) return;
     const m = side.parse(input);
     if (m === null) return;
     const from = side === stream.runner ? null : seat!;
     if (side.to) this.out(d, { to: side.to, m }, from, socket);
-    if (side === stream.player && stream.hear) await this.heard(stream.hear(now.data, seat!, m, this.ctx(d)));
+    if (side === stream.player && stream.hear) await this.heard(stream.hear(now.data, seat!, m, gameCtx(now, this.ctx(d))));
   }
 
   /** What the rules made of a stream message or a tick: quiet changes stay in memory, others are saved and sent. */
@@ -248,7 +251,7 @@ export class PartyHost {
   private clock(d: RoomData): void {
     const now = d.now;
     const clock = now && now.winners === null ? ACTIVITIES[now.id].clock : undefined;
-    const on = !!clock && this.deps.sockets().length > 0 && (clock.running?.(now!.data) ?? true);
+    const on = !!clock && this.deps.sockets().length > 0 && !isPaused(now!) && (clock.running?.(now!.data) ?? true);
     if (!on) {
       this.stopClock?.();
       this.stopClock = null;
@@ -264,7 +267,8 @@ export class PartyHost {
       this.stopClock = null;
       return;
     }
-    await this.heard(clock.tick(d.now!.data, this.ctx(d)));
+    if (isPaused(d.now!)) return this.clock(d);
+    await this.heard(clock.tick(d.now!.data, gameCtx(d.now!, this.ctx(d))));
     const after = this.load();
     if (after) this.clock(after);
   }
