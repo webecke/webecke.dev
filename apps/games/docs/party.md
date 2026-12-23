@@ -1,0 +1,368 @@
+# Webecke Party: design
+
+**Status:** a proposal for review. Nothing here is built yet.
+
+Webecke Party is one room for a group's whole evening: one code, one TV, everyone on
+their own phone. The host moves everyone from game to game, and the room counts each
+person's wins.
+
+It is also the one way to build every live game from now on. Today each live game
+(Mafia, Undertow, Tuned In, Goat Royale, Rang Riot, Bannerfall, Sol & Nox) has its own
+copy of the same things: people joining by code, the host, reconnecting, the TV, the
+lobby. This design writes those once, in the room, and each game brings only its rules
+and its screens.
+
+Webecke Quest (a board game with minigames between turns) comes later. This design
+doesn't build it, but it leaves room for it: see "Ready for Quest".
+
+## Goals
+
+- **One room for the evening.** One code, one or more TVs, and the host picks the next
+  game. Every phone and TV switches to it at once.
+- **Anyone can join any game.** A guest types a name; someone signed in gets their name
+  and goat.
+- **Wins per player** for the room, counted from each game's result.
+- **Any device can be the TV.**
+- **A TV is optional.** Games that need one say so; the rest work on phones alone.
+- **One way to build a live game,** so a new party game is its rules plus its screens.
+
+**Not in this design:**
+- Quest itself.
+- Table games and Tack. They stay as they are: turn-based board games are a different
+  thing.
+- Leaderboards across rooms.
+- Any change outside `apps/games/`.
+
+## Words
+
+| Word | Meaning |
+| --- | --- |
+| **Room** | One Webecke Party, under one 4-letter code, for one evening |
+| **Seat** | One person in the room, on one phone. A guest or someone signed in |
+| **Host** | The seat that runs the room: picks games, starts them, kicks |
+| **TV** | A screen everyone can see. Not a seat; it never sees anyone's secrets |
+| **Activity** | A game as it runs inside a room: its rules, plus what its phones and TV show |
+| **Result** | How an activity ended: who won |
+| **Stream** | Fast messages an activity sends between pages that are never saved (controls, positions) |
+
+## The picture
+
+```
+Room  (code FQRT, one evening)
+├── Seats: Ann (host), Ben, Cat (guest), Dan (guest)
+├── TVs:   the living-room TV
+├── Wins:  Ann 2, Ben 1, Cat 0, Dan 1
+├── Shelf: the games the host can pick, with the settings last used for each
+└── Now:   Tuned In, round 3 of 8   (or nothing: the room's lobby)
+```
+
+Like a games console: the room is the couch, the TV and the controllers, and stays all
+evening. The activity is the cartridge, swapped between games.
+
+## The room
+
+### What it saves
+
+| Field | What |
+| --- | --- |
+| `code` | The join code |
+| `host` | The host's seat |
+| `seats` | Everyone who has joined (below) |
+| `wins` | Wins per seat |
+| `now` | The activity playing (its id, settings, players and saved data), or none |
+| `game` | How many games have started in this room, for play counts |
+| `shelf` | The settings last used for each activity, so Play again keeps them |
+| `history` | The last 20 games: which activity, who won, when |
+| `version`, `createdAt`, `updatedAt` | As every venue keeps them |
+
+### Seats
+
+Each seat has:
+
+- **A public key** (a short random id): how pages and activities name the seat.
+- **A secret** (16 to 40 random characters, made by the phone and kept in
+  `localStorage`, like Goat Royale's phone ids). The phone sends it when it connects,
+  and the room gives back the same seat. The secret is never sent to any page; only the
+  public key is.
+- **A name and picture.** A guest types a name (1 to 20 characters, tidied, made
+  unique in the room by adding a number). Someone signed in gets their first name and
+  goat, as the existing games do.
+- **An account id,** kept only on the server, for someone signed in. It lets them get
+  their seat back on another device, and lets an activity write records for them. It
+  never reaches a page.
+- **Online:** whether one of its pages is connected now.
+
+A kicked seat is removed, and its secret can't join again during that game. Kicked
+people can rejoin from the lobby, as a new seat.
+
+### The host
+
+- **Opening a room needs sign-in,** like hosting any game today. This keeps the limit
+  on how many rooms one person opens at once (5).
+- The host can **hand host** to any seat, a guest included.
+- If the host's seat has been offline for 2 minutes, any seat can **take host**, so a
+  dead phone doesn't stall the room.
+
+### TVs
+
+- Any device opens `/party/<CODE>/tv`. It connects as a TV, with no seat, whoever is
+  signed in on it, as Mafia's and Tuned In's TVs do today.
+- A room can have several TVs, and they all show the same thing.
+- **The lead TV.** For an activity that runs on a TV (Goat Royale, Rang Riot), the
+  first TV connected when it starts runs the game. If it drops, the activity pauses
+  until a TV is back, and that one becomes the lead.
+
+### The lobby and switching games
+
+Between games, the room is in its **lobby**:
+
+- **Phones** show who's here, the wins, and a Join box for anyone not seated.
+- **The host's phone** also shows the **shelf**: every activity, greyed out with the
+  reason when it can't start now ("needs a TV", "needs 4 players").
+- **The TV** shows the code to join, who's here and the wins. After a game, it shows
+  that game's result for a few seconds.
+
+To start a game:
+
+1. The host picks an activity, then sees its settings (the ones it used last).
+2. If more people are in the room than the activity takes, the host picks who plays.
+   It starts with the people who have played least tonight; the rest watch.
+3. The host taps Start. Every phone and TV opens that activity.
+
+While a game is on, the host can **end it** (back to the lobby, with no winner). When it
+ends by its own rules, the room adds the wins, goes back to the lobby, and offers **Play
+again** (the same activity, settings and players).
+
+### Joining and leaving during a game
+
+- **Joining:** each activity says whether people can join mid-game (`joinMidway`). If
+  they can (Tuned In), the new seat goes into the game. If not (Mafia), they watch until
+  the next one.
+- **Leaving:** the room tells the activity, which decides what happens (Tuned In skips
+  their turn on the mic). A seat that only goes offline hasn't left: it's still in the
+  game, and comes back when the phone reconnects.
+
+## The activity format
+
+An activity is plain TypeScript with no React, in `shared/`, so it runs in the Durable
+Object and in tests. Its pages are separate (see "The pages").
+
+### What every activity has
+
+| Part | What |
+| --- | --- |
+| `id`, `name` | Which game it is. The id is the game's id in `shared/games.ts`, so plays count for that game |
+| `players` | The fewest and most players it takes |
+| `needsTv` | Whether it can only start with a TV in the room |
+| `joinMidway` | Whether a new seat joins a game in progress |
+| `runsOn` | Where the game runs: `'server'` (its rules decide everything) or `'tv'` (the lead TV runs it) |
+| `settings` | Its defaults, and checking what the host sent |
+| `start` | The game's first data, from its players, settings and the room's dice |
+| `parse` | A message from a page, or null when it makes no sense |
+| `apply` | What a message does. It knows who sent it: a seat (and whether it's the host), or the lead TV |
+| `join`, `leave` | A seat joining mid-game, or leaving |
+| `deadline`, `timeout` | Its clock: when it next runs out, and what happens then |
+| `view` | What a seat sees, what a TV sees, and what someone watching sees |
+| `result` | How it ended, or null while it's going |
+
+`apply`, `timeout`, `join` and `leave` return the new data or an error, as
+`VenueRules.apply` does today. The dice are the venue's secure randomness.
+
+### The result
+
+```ts
+type Result = { winners: string[] };   // seats' public keys; empty for no winner
+```
+
+- A game with one winner names them; a tie names everyone tied.
+- A team game names everyone on the winning team.
+- A game nobody won, or one the host ended, names nobody.
+
+Wins only need winners, so that's all a result has for now. Quest will need places
+(first, second…), so `places` can be added then without changing any game that only
+names winners.
+
+### Optional: a stream
+
+Some games send many small messages a second (a stick's position, where a character
+is). Those don't go through `apply` and are never saved. An activity that needs them
+says:
+
+- **Who sends:** players, or the lead TV.
+- **Who gets them:** the lead TV, or everyone.
+- **How to check one:** a `parse` that drops anything malformed.
+
+The room passes each one on, with the sending seat's public key added. Goat Royale's
+controls are a stream from players to the lead TV.
+
+### Optional: a server clock
+
+For Undertow, whose server moves the game ten times a second. This isn't needed until
+Undertow moves into a room, which is last, so this design doesn't settle it.
+
+### Where the game runs, and trust
+
+- **`runsOn: 'server'`:** the rules decide everything. A page can only ask; the server
+  checks. Nobody can fake a win.
+- **`runsOn: 'tv'`:** the lead TV runs the game and tells the room what happened,
+  including the result. The server can't check that. Since anyone can be the TV, wins
+  from these games are taken on the TV's word. For a family app that's fine; it just
+  needs saying.
+
+## Messages
+
+**From a page:**
+
+| Message | Who | What |
+| --- | --- | --- |
+| `join {name}` | Someone without a seat | Take a seat (a signed-in person's name comes from their account) |
+| `rename {name}` | A seat | Change their name |
+| `leave` | A seat | Leave the room |
+| `kick {seat}` | The host | Remove a seat |
+| `host {seat}` | The host | Hand host to another seat |
+| `take-host` | A seat | Take host, if the host has been offline 2 minutes |
+| `pick {activity, settings, players}` | The host | Start a game |
+| `end` | The host | End the game, back to the lobby |
+| `again` | The host | Play again |
+| `act {…}` | Anyone the activity allows | A message for the activity |
+| `s {…}` | As the activity's stream says | A stream message; passed on, never saved |
+
+**From the room:**
+
+| Message | What |
+| --- | --- |
+| `state {room, you, activity}` | The room as this page may see it, this page's own seat (none for a TV or a watcher), and the activity's view for it |
+| `s {from, …}` | A stream message, with who sent it |
+| `error {message}` | Why a message was refused |
+| `gone` | There's no room under this code |
+
+## What each screen sees
+
+| | Room | Activity |
+| --- | --- | --- |
+| **A seat's phone** | Every seat's public key, name, picture, online and wins, who the host is, the lobby or the game, and its own seat | `view` for that seat |
+| **A TV** | The same, with no "you" | `view` for a TV |
+| **Someone watching** (on a phone, without a seat) | The same, with no "you" | `view` for a watcher |
+
+**Never sent to any page:** seats' secrets, account ids, and anything an activity's
+`view` leaves out. The tests check this for every activity, as Tuned In's tests check
+the hidden signal today.
+
+## On the server
+
+- **A new venue kind, `party`,** in `worker/venue/`. Like every kind, it holds its code
+  until the room lets it go: a day after the room was last used.
+- **The room's host** builds on `VenueHost`: after every change it saves, sends each
+  page its own state, writes the room's row, and sets the alarm for the activity's
+  clock and database retries. It adds seats, TVs and the stream.
+- **A row per room** in a new table, `party_rooms` (`code`, `host_id`, `players`,
+  `activity`, `version`, `created_at`, `updated_at`; no names), so `codes.ts` knows the
+  code and any join box takes it.
+- **The API** at `/api/party/`: open a room (signed in, 5 at once), check a code, and
+  the WebSocket (`?seat=<secret>` for a phone, `?tv=1` for a TV).
+- **Records:** an activity that keeps records (Mafia does) writes them only for seats
+  with an account.
+- **Play counts:** each seated phone counts a play of the activity's game when a game
+  starts, keyed `${code}:${game}`, so a reconnect doesn't count it twice. A TV or someone
+  watching never counts.
+
+## The pages
+
+**Shared, written once** (in `src/party/`):
+
+- **The room's phone page** (`/party/<CODE>`): the frame (code, people, wins, host
+  menu), and inside it the lobby or the activity's phone screen.
+- **The room's TV page** (`/party/<CODE>/tv`): the frame, and inside it the lobby or
+  the activity's TV screen. It uses `src/tv.ts` (sizing, keeping awake, full screen).
+- **The front page** (`/party`): open a room, join by code.
+- **The parts every activity needs:** the room's socket hook, the people list, the
+  countdown, the code card with Share, the results card.
+
+**Each activity brings** (in `src/games/<slug>/`):
+
+- **A phone screen and a TV screen.** Each is given the activity's view, `send` for
+  its messages and its stream, and the room (seats, host, who you are).
+- **A settings screen** for the host.
+
+These load lazily, so a room only downloads the games it plays.
+
+## Two examples
+
+### Tuned In (runs on the server)
+
+- `players` 2 to 16, `needsTv` false, `joinMidway` true, `runsOn` server.
+- **Rules:** `shared/tuned/game.ts`, keyed by seat instead of account. The room takes
+  over joining, leaving, kicking, starting, Play again and ending, so those go from
+  Tuned In's messages. Its own are clue, switch channel, tune, unlock, reveal, pass and
+  next.
+- **Result:** with 3 or more players, whoever scored most (ties share it). With 2, it's
+  a co-op game: see "Open questions".
+- **Screens:** today's tuning, reveal and end screens, and today's TV page, without
+  their own lobby and room list.
+
+### Goat Royale (runs on the TV)
+
+- `players` 2 to 4 (computer goats fill the rest), `needsTv` true, `joinMidway` true
+  (a new player takes over a computer goat), `runsOn` TV.
+- **Stream:** a phone's stick and button (`{x, y, b}`), from players to the lead TV.
+- **Messages from the lead TV:** what phones should show (their goat's lives and %),
+  and the end, with the result.
+- **Screens:** the TV runs `useBrawl` as today, and the phone is today's controller.
+- **Rang Riot** is the same with 6 players and three buttons. Moving both into rooms
+  replaces their two near-identical hosts.
+
+## Ready for Quest
+
+Quest will be an activity whose data holds a minigame, another activity, running
+inside it: it passes on that minigame's messages and stream, and reads its result to pay
+coins. For that to work later, every activity:
+
+- keeps its data as plain JSON with no functions or classes,
+- names its players by seat key, never by account,
+- ends with a result.
+
+Nothing else is needed now.
+
+## What happens to today's games
+
+Every existing game keeps working on its own pages while this is built. Once rooms
+work, each live game's own page can become a one-game room (a room that starts with
+that game and has no shelf), and its own venue kind can go. That's a series of later
+pull requests, one game at a time.
+
+## Build order
+
+Each step is one pull request:
+
+1. **The room** (`party` venue kind, seats and guests, TVs, the lobby, wins, the shelf,
+   the pages), with **Tuned In** as the first activity.
+2. **Quip duel,** written as an activity from the start.
+3. **Activities that run on the TV:** Goat Royale, then Rang Riot.
+4. **Mafia** as an activity, with records for signed-in seats.
+5. **One-game rooms:** Tuned In's and Mafia's own pages move onto rooms, and their own
+   venue kinds go.
+6. **Bannerfall and Sol & Nox** (they run on a player's page: a third `runsOn`), then
+   **Undertow** (the server clock).
+
+## Tests
+
+- A guest can join, and reconnecting with the same secret gives the same seat.
+- No page ever gets a seat's secret or an account id: checked against every view of
+  every activity.
+- Only the host can pick, start, end, kick and hand host; take-host works only after 2
+  minutes offline.
+- Only the lead TV can send a TV-run activity's TV messages.
+- Stream messages are passed on and never saved.
+- Each game's wins are counted once, even if its result arrives twice.
+- Each activity's own tests, as today (Tuned In's hidden signal, Mafia's roles).
+
+## Open questions
+
+1. **Co-op games and wins.** Two-player Tuned In is played together. Should a co-op
+   game give everyone a win when they do well (say, Tuned In's "Crystal clear" or
+   better), or count no wins at all?
+2. **More people than a game takes.** The proposal is that the host picks, starting
+   with those who've played least tonight. Or should it rotate by itself?
+3. **Where Party lives.** A tile in the party section of the front page, at `/party`?
+4. **The name in the code.** `party` for the venue kind and paths, matching "Webecke
+   Party"?
