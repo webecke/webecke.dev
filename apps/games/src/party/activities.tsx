@@ -3,7 +3,6 @@
  * and on the TV, and its settings. The rules are shared/party/activities.ts; a new game
  * there adds its screens here, or typecheck fails.
  */
-import { Radio, type LucideIcon } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import type { ActivityId } from '../../shared/party/activities';
 import type { ClientMessage as RoomMessage, RoomView } from '../../shared/party/online';
@@ -13,9 +12,8 @@ import type { StreamPort } from './stream';
 
 export interface ActivityUi {
   name: string;
-  /** A few words for the shelf. */
+  /** A few words for the shelf. Its icon is the game's own (`Icon` in src/games/index.ts). */
   blurb: string;
-  icon: LucideIcon;
   /** The look its screens wear (`data-theme`), like its own pages. */
   theme: string;
   /** Its banner, as on its own front page: shown while people opt in. `tv` is the big-screen size. */
@@ -60,7 +58,6 @@ export const ACTIVITY_UI: Record<ActivityId, ActivityUi> = {
   tuned: {
     name: 'Tuned In',
     blurb: 'Give a clue, everyone tunes their dial to it.',
-    icon: Radio,
     theme: 'tuned',
     Banner: ({ tv }) => <TunedBanner tv={tv} />,
     Settings: ({ settings, players, onChange, disabled }) => <TunedSettings settings={settings as TunedSettingsValue} players={players} onChange={onChange} disabled={disabled} />,
