@@ -15,8 +15,9 @@ Spell Slinger, Tiles, Pulse, Star Slice, Beacon, Gatecrash, Night Shift, Puppy P
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, Emberwild and Chalice), **brawl**
 (Goat Sumo, Goat Royale, Rang Riot, Bannerfall, Sol & Nox), **party** (Mafia, Undertow, Tuned In) and **talk** (36 Questions, 20 Questions).
 
-**The front page** (`src/Hub.tsx`) is, from the top: the join box and a small **Start a
-party** link under it (Webecke Party, below), **Your games** (your
+**The front page** (`src/Hub.tsx`) is, from the top: the join box, **Back to your party** under it
+(only if this phone sat in a party room in the last hour and the room is still going:
+`src/party/back.ts`), and a small **Start a party** link (Webecke Party, below), **Your games** (your
 online games with other people, your move first), **Favorites** (just the icons, scrolling
 sideways), **Today** (the daily puzzles), **Popular games** (the 5 most played this week,
 the first one twice as wide) and **All games** (a search box, the Who's playing? filter, then
@@ -509,8 +510,10 @@ whoever's in. After a game the host's phone asks **What next?**: Play again (the
 players) or Pick a different game (back to none picked). The host can end
 a game, **pause** it (the button at the top of their phone: Paused over every screen, the
 game's clock stopped, then Resume and a 3, 2, 1; `src/party/Pause.tsx`, and in
-`docs/party.md`), remove someone (mid-game they can't rejoin until it's over), or hand host to
-anyone, and anyone can take host once the host's phone has been away 2 minutes. A game
+`docs/party.md`), remove someone (mid-game they can't rejoin until it's over), hand host to
+anyone, or **end the party** (in the lobby, under Leave: every phone and TV is told it's
+over, a game still going ends with no winner, and its code and the host's room count
+are free at once), and anyone can take host once the host's phone has been away 2 minutes. A game
 that takes newcomers seats people who join mid-game. Each game's winners get a **win**;
 the room shows everyone's wins and the last 20 games. **TV mode** (`/party/<CODE>/tv`)
 must be signed in and connects as nobody, like Mafia's: the code and wins in the lobby,
@@ -1127,7 +1130,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`), the lobby, the game screens (`Screen.tsx`: the reveal, play, meetings and the end), the station on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons, stick and map over it (`PlayField.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), an online game (`Game.tsx`), TV mode (`TvGame.tsx`), how a sabotage looks on both (`Emergency.tsx`: the alarm frame, the splash when one starts or is fixed, what to fix), practice (`Practice.tsx`) and the art (`art.tsx`) |
 | `src/games/tuned/` | Tuned In's pages (`TunedPages.tsx`; they load lazily): the front page, a game (the lobby and setup, the clue, tuning, the reveal, the end, the room and the host's tools) and TV mode. Also the dial (`Dial.tsx`: the signal, the bands, your needle, everyone's at the reveal; `geometry.ts` places them), the TV's sounds (`sound.ts`, `cues.ts`), the icon (`art.tsx`) and the last game you were in (`storage.ts`) |
-| `src/party/` | Webecke Party's pages (`PartyPages.tsx`; they load lazily): `/party` (start one, join one, the shelf), a room on a phone (taking a seat, the lobby with Pick a game and the game picked, who's in, What next?, people and wins, tonight's games, and each game), and the room on a TV. Opening a room (`open.ts`: `useOpenParty(game?)`, for the party's page and a game's Host button, which opens it with that game picked). Each game's card (`shelf.ts`), its screens (`screens/<id>.tsx`, each its own download; `activities.tsx` loads them) and the phone's own seat id and last room (`storage.ts`) |
+| `src/party/` | Webecke Party's pages (`PartyPages.tsx`; they load lazily): `/party` (start one, join one, the shelf), a room on a phone (taking a seat, the lobby with Pick a game and the game picked, who's in, What next?, people and wins, tonight's games, and each game), and the room on a TV. Opening a room (`open.ts`: `useOpenParty(game?)`, for the party's page and a game's Host button, which opens it with that game picked). Each game's card (`shelf.ts`), its screens (`screens/<id>.tsx`, each its own download; `activities.tsx` loads them) the phone's own seat id and last room (`storage.ts`: when it was last there, kept fresh while seated) and Back to your party (`back.ts`: that room, if it was there in the last hour and the room is still going) |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack, Mafia, Undertow, Tuned In and Webecke Party: reconnects by itself, pings to stay open. Messages other than `state`, `error` and `gone` (Undertow's `pos`) go to its third argument |
 | `src/games/chess/` | Chess's pages (`ChessPages.tsx`: the table game's board, settings and how-to, and your games from before) and the board (`Board.tsx`). The old online games' page (`GamePage.tsx`), its API calls (`api.ts`: a 401 sends you to sign in) and hooks (polling, the clock) stay until those games are done |
 | `src/games/maki/` | Maki Loop's pages (`MakiPages.tsx`; they load lazily): the front page (`MakiHome.tsx`), a round (`MakiPlay.tsx`: fills the screen; the belt's clock, pause, clear and jam), the board (`Board.tsx`: the belt, boxes and lids, the frame loop that glides the seats and hops pieces between places, tap areas over the boxes), where every cell, box and compartment goes for each shape and the one scale they're drawn at (`track.ts`), the sushi and icon (`Sushi.tsx`), the bar picture on the front page and when a level is cleared (`Scene.tsx`: a noren over the counter, sushi riding the loop), each level's recipe (`levels.ts`) and what it keeps on the phone (`storage.ts`). It shares Waddles' haptics and its vibrate switch |
@@ -1647,9 +1650,10 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   page), the host, who's opted in, the game being played (its activity's own data), each
   game's last settings, wins and the last 20 games. After every change the room writes
   its row (`party_rooms`, `migrations/0032`: who opened it, how many seats, the game on,
-  with a `version` and `created_at` so an older write never wins); no names, and no
-  records. Only codes in `party_rooms` get a WebSocket. A code nobody has used for a day
-  can open a new room; a person may have 5 open. The alarm runs the game's clock, wakes
+  with a `version` and `created_at` so an older write never wins, and `ended_at` once the
+  host ends it, from `0034`); no names, and no records. Only codes in `party_rooms` of a
+  party still going get a WebSocket. A code nobody has used for a day, or whose party
+  ended, can open a new room; a person may have 5 going. The alarm runs the game's clock, wakes
   when someone may take host, and retries a failed write a minute later.
 - Each venue also keeps which kind of game holds it (storage key `kind`). Until
   `wrangler.jsonc`'s migration `v6`, each kind had its own class (`MafiaGame`,

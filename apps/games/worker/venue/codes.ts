@@ -33,14 +33,12 @@ const LISTS: { sql: string; keepMs: number }[] = [
   { sql: `select 'rangriot' as game, created_at as at from rangriot_games where code = ? and created_at > ?`, keepMs: RANGRIOT_KEEP_MS },
   { sql: `select 'bannerfall' as game, created_at as at from bannerfall_games where code = ? and created_at > ?`, keepMs: BANNERFALL_KEEP_MS },
   { sql: `select 'solnox' as game, created_at as at from solnox_games where code = ? and created_at > ?`, keepMs: SOLNOX_KEEP_MS },
-  { sql: `select 'party' as game, updated_at as at from party_rooms where code = ? and updated_at > ?`, keepMs: PARTY_KEEP_MS },
+  { sql: `select 'party' as game, updated_at as at from party_rooms where code = ? and updated_at > ? and ended_at is null`, keepMs: PARTY_KEEP_MS },
 ];
 
 /** The games using this code, the latest first (more than one only for codes handed out before codes were shared). */
 async function holders(db: D1Database, code: string, now: Date): Promise<{ game: CodeLookup['game']; at: string }[]> {
-  const results = await db.batch<{ game: CodeLookup['game']; at: string }>(
-    LISTS.map((l) => db.prepare(l.sql).bind(code, new Date(now.getTime() - l.keepMs).toISOString())),
-  );
+  const results = await db.batch<{ game: CodeLookup['game']; at: string }>(LISTS.map((l) => db.prepare(l.sql).bind(code, new Date(now.getTime() - l.keepMs).toISOString())));
   return results.flatMap((r) => r.results).sort((a, b) => b.at.localeCompare(a.at));
 }
 

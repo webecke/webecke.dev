@@ -108,6 +108,11 @@ people can rejoin from the lobby, as a new seat.
 - The host can **hand host** to any seat, a guest included.
 - If the host's seat has been offline for 2 minutes, any seat can **take host**, so a
   dead phone doesn't stall the room.
+- The host can **end the party** (in the lobby, under Leave the party, after a confirm).
+  A game still going ends with nobody winning; wins already counted stay. Every phone and
+  TV is told it's over (`gone`, and their pages say the host ended it), and the room keeps
+  nothing open. Its row gets `ended_at`, so its code is free again at once and it stops
+  counting toward the opener's 5 rooms.
 - The host can **pause** a game for a moment (the button at the top of their phone).
   Every phone and TV shows Paused over the game; nothing anyone sends changes the game
   (the runner's page may still stream what's on its screen), and the room's clock and
@@ -298,6 +303,7 @@ fails, so each is written with `insert or ignore`.
 | `end` | The host | End the game, back to the lobby |
 | `lobby` | The host | After a game: a different game (none picked). While people opt in: back to the game picked |
 | `again` | The host | Play again |
+| `end-party` | The host | End the whole party: every page is told it's gone |
 | `pause` | The host | Pause the game; during a Resume's 3, 2, 1, stop the count |
 | `resume` | The host | Carry on, after a 3, 2, 1 (`RESUME_MS`) |
 | `act {…}` | Anyone the activity allows | A message for the activity |

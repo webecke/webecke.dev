@@ -10,6 +10,7 @@ import { ACTIVITY_IDS } from '../shared/party/activities';
 import type { GameData } from '../shared/tuned/game';
 import type { GameView } from '../shared/tuned/online';
 import { isCode } from '../shared/venue';
+import { whereIs } from '../worker/venue/codes';
 import type { Person } from '../shared/venue';
 import { handleParty } from '../worker/party/api';
 import { PartyHost, type PartySocket } from '../worker/party/host';
@@ -628,6 +629,47 @@ describe('a room in its venue', () => {
     expect(b.last()!.host).toBe(b.last()!.you);
   });
 
+  it('ends the party when the host says: every page is told, the code’s row says so, and the code opens again', async () => {
+    const { db, raw } = testDb();
+    const h = hostWith(db);
+    await h.host.create({ code: 'BRKTMP', opener: ann, secret: annPhone.secret! });
+    const a = fakeSocket(annPhone);
+    const b = fakeSocket(ben);
+    const tv = fakeSocket(TV);
+    for (const x of [a, b, tv]) {
+      h.sockets.push(x.s);
+      h.host.welcome(x.s);
+    }
+    await h.host.message(b.s, JSON.stringify({ t: 'join', name: 'Ben' }));
+    await h.host.message(a.s, JSON.stringify({ t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'quick' } }));
+    const wins = h.data()!.seats.map((s) => s.wins);
+
+    await h.host.message(b.s, JSON.stringify({ t: 'end-party' }));
+    expect(b.got.at(-2)).toEqual({ t: 'error', message: 'Only the host can end the party.' });
+    expect(h.data()!.endedAt ?? null).toBeNull();
+
+    h.now.t += 60_000;
+    await h.host.message(a.s, JSON.stringify({ t: 'end-party' }));
+    for (const x of [a, b, tv]) expect(x.got.at(-1)).toEqual({ t: 'gone' });
+    // The game on ends with nobody winning, and nothing is left to run.
+    expect(h.data()!.now).toBeNull();
+    expect(h.data()!.seats.map((s) => s.wins)).toEqual(wins);
+    expect(h.alarm.at).toBeNull();
+    expect(raw.prepare('select activity, ended_at from party_rooms').get()).toEqual({ activity: null, ended_at: new Date(T.getTime() + 60_000).toISOString() });
+
+    // Any page still open, or opened later, hears it's gone.
+    const late = fakeSocket(cat);
+    h.host.welcome(late.s);
+    expect(late.got).toEqual([{ t: 'gone' }]);
+    await h.host.message(a.s, JSON.stringify({ t: 'join', name: 'Ann' }));
+    expect(a.got.at(-1)).toEqual({ t: 'gone' });
+
+    // A new party may open under the code at once.
+    expect(await h.host.create({ code: 'BRKTMP', opener: ann, secret: annPhone.secret! })).toBe(true);
+    expect(h.data()!.endedAt ?? null).toBeNull();
+    expect(raw.prepare('select ended_at from party_rooms').get()).toEqual({ ended_at: null });
+  });
+
   it('tells a page there’s no room', () => {
     const { db } = testDb();
     const h = hostWith(db);
@@ -704,6 +746,29 @@ describe('Webecke Party’s API', () => {
     for (let i = 0; i < MAX_ROOMS; i++) expect((await call(env, '/api/party/rooms', user('Ann'), openBody())).status).toBe(201);
     expect((await call(env, '/api/party/rooms', user('Ann'), openBody())).status).toBe(429);
     expect((await call(env, '/api/party/rooms', user('Ben'), openBody())).status).toBe(201);
+  });
+
+  it('forgets an ended party: no code to find, no socket, and it no longer counts toward the opener’s rooms', async () => {
+    const { env, hosts, raw } = apiEnv();
+    const codes: string[] = [];
+    for (let i = 0; i < MAX_ROOMS; i++) codes.push(((await (await call(env, '/api/party/rooms', user('Ann'), openBody())).json()) as { code: string }).code);
+    expect((await call(env, '/api/party/rooms', user('Ann'), openBody())).status).toBe(429);
+    const code = codes[0]!;
+    expect(await whereIs(env.DB, code, T)).toBe('party');
+
+    const h = hosts.get(code)!;
+    const a = fakeSocket({ secret: 'annPhoneSecret000000', user: ann, tv: false });
+    h.sockets.push(a.s);
+    h.host.welcome(a.s);
+    await h.host.message(a.s, JSON.stringify({ t: 'end-party' }));
+    expect(a.got.at(-1)).toEqual({ t: 'gone' });
+    expect(raw.prepare('select ended_at from party_rooms where code = ?').get(code)).toEqual({ ended_at: T.toISOString() });
+
+    expect(await whereIs(env.DB, code, T)).toBeNull();
+    expect((await call(env, `/api/party/rooms/${code}`, null)).status).toBe(404);
+    const upgrade = { headers: { upgrade: 'websocket' } };
+    expect((await call(env, `/api/party/rooms/${code}/socket?seat=benPhoneSecret000000`, null, upgrade)).status).toBe(404);
+    expect((await call(env, '/api/party/rooms', user('Ann'), openBody())).status).toBe(201);
   });
 
   it('opens sockets only to real rooms: phones with their own id, TVs only signed in and as nobody', async () => {

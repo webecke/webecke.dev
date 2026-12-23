@@ -40,6 +40,7 @@ import {
   Users,
   WifiOff,
   Hand,
+  OctagonX,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { ActivityId } from '../../shared/party/activities';
@@ -57,7 +58,8 @@ import { listNames } from './words';
 import { useStreamPort, type StreamPort } from './stream';
 import { useOpenParty } from './open';
 import { PauseButton, PausedCover } from './Pause';
-import { forgetLastRoom, lastRoom, saveLastRoom, seatId } from './storage';
+import { forgetLastRoom, saveLastRoom, seatId } from './storage';
+import { useBackToParty } from './back';
 
 type Send = (m: ClientMessage) => void;
 
@@ -122,7 +124,7 @@ function useActivityTheme(theme: string | null) {
 
 export function PartyHome() {
   const { open: start, busy, error, signedIn: user, loading } = useOpenParty();
-  const recent = lastRoom();
+  const recent = useBackToParty();
 
   return (
     <Frame title="Webecke Party">
@@ -225,9 +227,19 @@ export function PartyRoom({ code }: { code: string }) {
   useScreens(upNext);
 
   const seated = !!room?.you;
+  // While seated here, the front page offers to bring this phone back (for an hour after).
   useEffect(() => {
-    if (seated) saveLastRoom(code);
+    if (!seated) return;
+    saveLastRoom(code);
+    const t = setInterval(() => saveLastRoom(code), 60_000);
+    return () => {
+      clearInterval(t);
+      saveLastRoom(code);
+    };
   }, [seated, code]);
+  useEffect(() => {
+    if (sock.gone) forgetLastRoom(code);
+  }, [sock.gone, code]);
   // A go for each player when a game starts; the room counts its games, so each is counted once.
   const playing = !!act && !!room?.you && act.players.includes(room.you) && act.winners === null;
   const game = act?.game;
@@ -239,10 +251,18 @@ export function PartyRoom({ code }: { code: string }) {
   if (sock.gone)
     return (
       <Frame title="Webecke Party">
-        <p className="py-8 text-center text-lg">There’s no party with the code {code}. Parties nobody uses for a day are cleared away.</p>
-        <ButtonLink href="/party" className="self-center">
-          Start a party
-        </ButtonLink>
+        {/* Gone after being here: the host ended it. */}
+        <p className="py-8 text-center text-lg">
+          {room ? 'The host ended the party. Thanks for playing!' : `There’s no party with the code ${code}. Parties nobody uses for a day are cleared away.`}
+        </p>
+        <div className="flex flex-wrap justify-center gap-2">
+          {room && (
+            <ButtonLink href="/" variant="outline">
+              All games
+            </ButtonLink>
+          )}
+          <ButtonLink href="/party">Start a party</ButtonLink>
+        </div>
       </Frame>
     );
   if (!room)
@@ -395,6 +415,18 @@ function Lobby({ room, you, send, disabled }: { room: RoomView; you: SeatView | 
             disabled={disabled}
           >
             <LogOut /> Leave the party
+          </Button>
+        )}
+        {host && (
+          <Button
+            variant="ghost"
+            className="text-destructive hover:text-destructive"
+            onClick={() => {
+              if (confirm('End the party for everyone? Every phone and TV leaves the room, and the code stops working.')) send({ t: 'end-party' });
+            }}
+            disabled={disabled}
+          >
+            <OctagonX /> End the party
           </Button>
         )}
         {!host && (
@@ -822,7 +854,7 @@ export function PartyTv({ code }: { code: string }) {
   if (sock.gone)
     return (
       <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-8 text-center">
-        <p className="text-2xl">There’s no party with the code {code}.</p>
+        <p className="text-2xl">{room ? 'The host ended the party. Thanks for playing!' : `There’s no party with the code ${code}.`}</p>
         <ButtonLink href="/party">Start a party</ButtonLink>
       </main>
     );

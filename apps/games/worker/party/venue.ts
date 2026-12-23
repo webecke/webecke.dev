@@ -34,7 +34,8 @@ export function partyKind(tools: VenueTools): Kind<PartySocket> {
     create: (input) => host.create(input as OpenRoom),
     holdsUntil: () => {
       const d = tools.load<RoomData>();
-      return d ? Date.parse(d.updatedAt) + ROOM_FOR_MS : null;
+      // An ended party lets its code go at once.
+      return d ? (d.endedAt ? Date.parse(d.endedAt) : Date.parse(d.updatedAt) + ROOM_FOR_MS) : null;
     },
     accept: (request) => {
       const secret = request.headers.get(SEAT_HEADER);

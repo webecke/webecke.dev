@@ -1,6 +1,6 @@
 /**
  * games.webecke.dev's front page. From the top: the box to join any game by its code
- * (and, under it, Start a party),
+ * (and, under it, Back to your party while you were in one this last hour, and Start a party),
  * Your games (your online games with other people, your move first), Favorites, Today
  * (the daily puzzles), Popular games (this week's most played) and All games (search,
  * who's playing, and a section for each game type).
@@ -13,12 +13,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useUser, usePeople } from '@webecke/sdk/react';
 import { Avatar, Container, cn } from '@webecke/ui';
-import { CalendarCheck, Check, ChevronRight, Flame, LayoutGrid, PartyPopper, Search, Star, Users, X, type LucideIcon } from 'lucide-react';
+import { CalendarCheck, Check, ChevronRight, Flame, LayoutGrid, PartyPopper, Search, Star, Undo2, Users, X, type LucideIcon } from 'lucide-react';
 import { GAMES, TYPE_ICONS, gameOf, type Game } from './games';
 import { GAME_TYPE_INFO, GAME_TYPE_OF, isGameId, type GameId } from '../shared/games';
 import { seatPath, type YourSeat } from '../shared/seats';
 import { WHO, WHO_LABEL, byType, playersLabel, suits, type Who } from './games/players';
 import { JoinBar } from './components/CodeJoin';
+import { useBackToParty } from './party/back';
 import { TileStar } from './components/FavoriteStar';
 import { useFavorites } from './favorites';
 import { api } from './api';
@@ -34,6 +35,7 @@ export function Hub() {
         </div>
         <div className="order-first flex flex-col gap-2 lg:order-2">
           <JoinBar />
+          <BackToParty />
           <StartParty />
         </div>
       </div>
@@ -42,6 +44,26 @@ export function Hub() {
       <AllGames />
       <p className="text-muted-foreground text-center text-sm">More games on the way. No ads, ever.</p>
     </Container>
+  );
+}
+
+/** The party room you were in this last hour, while it's still going (src/party/back.ts). */
+function BackToParty() {
+  const code = useBackToParty();
+  if (!code) return null;
+  return (
+    <Link
+      href={`/party/${code}`}
+      className="group bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:ring-ring flex min-h-12 items-center gap-3 rounded-2xl py-1.5 pr-3 pl-1.5 shadow-sm transition-colors focus-visible:ring-2 focus-visible:outline-none"
+    >
+      <span className="bg-primary-foreground/15 grid size-9 shrink-0 place-items-center rounded-xl">
+        <Undo2 aria-hidden className="size-5" />
+      </span>
+      <span className="min-w-0 flex-1 truncate font-bold">
+        Back to your party <span className="font-mono tracking-[0.15em]">{code}</span>
+      </span>
+      <ChevronRight aria-hidden className="size-5 shrink-0 transition-transform group-hover:translate-x-0.5" />
+    </Link>
   );
 }
 
@@ -215,7 +237,14 @@ function Today() {
   const [done, setDone] = useState<Partial<Record<GameId, boolean>>>({});
   useEffect(() => {
     let live = true;
-    void Promise.all(dailies.map((g) => g.daily.done().then((d) => [g.id, d] as const, () => [g.id, false] as const))).then((r) => live && setDone(Object.fromEntries(r)));
+    void Promise.all(
+      dailies.map((g) =>
+        g.daily.done().then(
+          (d) => [g.id, d] as const,
+          () => [g.id, false] as const,
+        ),
+      ),
+    ).then((r) => live && setDone(Object.fromEntries(r)));
     return () => {
       live = false;
     };
@@ -289,7 +318,9 @@ function Popular() {
               >
                 <top.Icon className="size-[4.5rem] shrink-0 sm:size-24" />
                 <span className="flex min-w-0 flex-col gap-1 pr-6">
-                  <span className="bg-brand-accent text-brand-accent-foreground self-start rounded-full px-2 py-0.5 text-xs font-extrabold tracking-wider whitespace-nowrap">#1</span>
+                  <span className="bg-brand-accent text-brand-accent-foreground self-start rounded-full px-2 py-0.5 text-xs font-extrabold tracking-wider whitespace-nowrap">
+                    #1
+                  </span>
                   <span className="font-heading text-lg leading-tight font-bold sm:text-xl">{top.name}</span>
                   <span className="text-sm leading-snug opacity-90">{top.hook}</span>
                 </span>
@@ -384,7 +415,9 @@ function AllGames() {
         </div>
       </div>
       {sections.length === 0 && (
-        <p className="text-muted-foreground rounded-2xl border-2 border-dashed px-4 py-6 text-center text-sm">No games match. Try another word, or set Who’s playing back to Any.</p>
+        <p className="text-muted-foreground rounded-2xl border-2 border-dashed px-4 py-6 text-center text-sm">
+          No games match. Try another word, or set Who’s playing back to Any.
+        </p>
       )}
       {sections.map(({ type, games }) => {
         const Icon = TYPE_ICONS[type];
@@ -426,7 +459,10 @@ function GameTile({ game: { id, slug, name, hook, Icon, players }, rank }: { gam
         </span>
       </Link>
       {rank && (
-        <span aria-label={`Number ${rank}`} className="bg-brand-accent text-brand-accent-foreground absolute top-2 left-2 flex size-6 items-center justify-center rounded-full text-xs font-extrabold">
+        <span
+          aria-label={`Number ${rank}`}
+          className="bg-brand-accent text-brand-accent-foreground absolute top-2 left-2 flex size-6 items-center justify-center rounded-full text-xs font-extrabold"
+        >
           {rank}
         </span>
       )}

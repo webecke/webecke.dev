@@ -31,7 +31,9 @@ export async function handleParty(request: Request, env: Env, user: WebeckeUser 
   if (room && method === 'GET') {
     const code = room[1]!;
     const row = isCode(code)
-      ? await env.DB.prepare('select code, seats from party_rooms where code = ? and updated_at > ?').bind(code, since).first<{ code: string; seats: number }>()
+      ? await env.DB.prepare('select code, seats from party_rooms where code = ? and updated_at > ? and ended_at is null')
+          .bind(code, since)
+          .first<{ code: string; seats: number }>()
       : null;
     // Only rooms that exist: a made-up code shouldn't wake (and so create) an object.
     if (!row) return fail('There’s no room with that code.', 404);
@@ -53,7 +55,9 @@ export async function handleParty(request: Request, env: Env, user: WebeckeUser 
     if (!seat) return fail('That didn’t make sense. Reload the page and try again.', 400);
     const game = body?.game ?? null;
     if (game !== null && !(ACTIVITY_IDS as readonly unknown[]).includes(game)) return fail('There’s no game like that.', 400);
-    const open = await env.DB.prepare('select count(*) as n from party_rooms where opener_id = ? and updated_at > ?').bind(user.id, since).first<{ n: number }>();
+    const open = await env.DB.prepare('select count(*) as n from party_rooms where opener_id = ? and updated_at > ? and ended_at is null')
+      .bind(user.id, since)
+      .first<{ n: number }>();
     return openVenue({
       db: env.DB,
       hosting: open?.n ?? 0,

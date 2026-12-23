@@ -29,6 +29,7 @@ import {
   createRoom,
   deadline,
   gameCtx,
+  isEnded,
   isPaused,
   fromRunner,
   parseMessage,
@@ -92,7 +93,7 @@ export class PartyHost {
   /** Opens a room under this code. False if the code's last room was used too recently. */
   async create(input: OpenRoom): Promise<boolean> {
     const old = this.load();
-    if (old && this.deps.now().getTime() - Date.parse(old.updatedAt) < ROOM_FOR_MS) return false;
+    if (old && !isEnded(old) && this.deps.now().getTime() - Date.parse(old.updatedAt) < ROOM_FOR_MS) return false;
     const d = createRoom(input, { now: this.deps.now(), rand: () => this.deps.rand() });
     this.runner = null;
     this.save(d);
@@ -103,13 +104,13 @@ export class PartyHost {
 
   welcome(socket: PartySocket): void {
     const d = this.load();
-    if (!d) return send(socket, { t: 'gone' });
+    if (!d || isEnded(d)) return send(socket, { t: 'gone' });
     this.settlePresence(d);
   }
 
   left(): void {
     const d = this.load();
-    if (d) this.settlePresence(d);
+    if (d && !isEnded(d)) this.settlePresence(d);
   }
 
   /** Pages came or went: note whether the host is here, and tell everyone who's online. */
@@ -124,7 +125,7 @@ export class PartyHost {
 
   async message(socket: PartySocket, raw: string | ArrayBuffer): Promise<void> {
     const d = this.load();
-    if (!d) return send(socket, { t: 'gone' });
+    if (!d || isEnded(d)) return send(socket, { t: 'gone' });
     const msg = parseMessage(typeof raw === 'string' ? raw : null);
     if (msg === null) return send(socket, { t: 'error', message: 'That message didn’t make sense.' });
     if (msg.t === 's') return this.stream(d, socket, msg.m);
@@ -292,14 +293,14 @@ export class PartyHost {
         ...rows.map((r) => db.prepare(r.sql).bind(...r.values)),
         db
           .prepare(
-            `insert into party_rooms (code, opener_id, seats, activity, version, created_at, updated_at)
-             values (?, ?, ?, ?, ?, ?, ?)
+            `insert into party_rooms (code, opener_id, seats, activity, version, created_at, updated_at, ended_at)
+             values (?, ?, ?, ?, ?, ?, ?, ?)
              on conflict (code) do update set opener_id = excluded.opener_id, seats = excluded.seats, activity = excluded.activity,
-               version = excluded.version, created_at = excluded.created_at, updated_at = excluded.updated_at
+               version = excluded.version, created_at = excluded.created_at, updated_at = excluded.updated_at, ended_at = excluded.ended_at
              where excluded.created_at > party_rooms.created_at
                 or (excluded.created_at = party_rooms.created_at and excluded.version > party_rooms.version)`,
           )
-          .bind(d.code, d.opener, d.seats.length, d.now && d.now.winners === null ? d.now.id : null, d.version, d.createdAt, d.updatedAt),
+          .bind(d.code, d.opener, d.seats.length, d.now && d.now.winners === null ? d.now.id : null, d.version, d.createdAt, d.updatedAt, d.endedAt ?? null),
       ]);
     } catch (error) {
       console.error('Party: saving to the database failed; trying again soon', error);
@@ -331,6 +332,12 @@ export class PartyHost {
 
   /** Sends every page the room as it may see it, and keeps the game's runner and clock in step. */
   private broadcast(d: RoomData): void {
+    // The host ended the party: every page is told it's over, and closes.
+    if (isEnded(d)) {
+      for (const s of this.deps.sockets()) send(s, { t: 'gone' });
+      this.runner = null;
+      return this.clock(d);
+    }
     const runner = this.pickRunner(d);
     const ctx = { ...this.ctx(d), watching: this.watching(d), runnerHere: runnerHere(d, runner) };
     for (const s of this.deps.sockets()) send(s, { t: 'state', game: view(d, s.who, { ...ctx, runner: s === runner }) });

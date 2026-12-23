@@ -88,6 +88,8 @@ export interface RoomData {
   /** Records from games that ended (an activity's `records`), waiting to be written. */
   unreported: PendingRecord[];
   retryAt: number | null;
+  /** When the host ended the party, or null while it's going. Missing in rooms from before it. */
+  endedAt?: string | null;
 }
 
 /** Who a page is: its phone's id, who's signed in on it, and whether it's a TV. */
@@ -399,6 +401,18 @@ export function end(d: RoomData, who: Who, ctx: RoomCtx): RoomChange {
 }
 
 /**
+ * The host ends the whole party. A game still going ends with nobody winning; wins and
+ * records already counted stay. Every page is then told it's gone (worker/party/host.ts),
+ * and the code and the opener's room count are free at once.
+ */
+export function endParty(d: RoomData, who: Who, ctx: RoomCtx): RoomChange {
+  if (!isHost(d, who)) return { error: 'Only the host can end the party.' };
+  return changed(d, ctx, { endedAt: ctx.now.toISOString(), now: null, signup: null, kicked: [], hostAwaySince: null });
+}
+
+export const isEnded = (d: RoomData): boolean => !!d.endedAt;
+
+/**
  * While people opt in: back to the lobby with the same game chosen. After a game: a
  * different game, so back to the lobby with none chosen.
  */
@@ -567,6 +581,8 @@ export function applyMessage(d: RoomData, who: Who, msg: ClientMessage, ctx: Roo
       return again(d, who, ctx);
     case 'end':
       return end(d, who, ctx);
+    case 'end-party':
+      return endParty(d, who, ctx);
     case 'lobby':
       return lobby(d, who, ctx);
     case 'pause':

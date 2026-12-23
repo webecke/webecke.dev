@@ -131,6 +131,8 @@ export type ClientMessage =
   | { t: 'go' }
   | { t: 'again' }
   | { t: 'end' }
+  /** The host ends the whole party: every page is told it's over, and the code is free again. */
+  | { t: 'end-party' }
   | { t: 'lobby' }
   /** The host stops the game for a moment, and starts it again (after a 3, 2, 1). */
   | { t: 'pause' }
@@ -167,6 +169,7 @@ export function parseClientMessage(raw: unknown, activities: readonly string[]):
     case 'take-host':
     case 'again':
     case 'end':
+    case 'end-party':
     case 'lobby':
     case 'in':
     case 'out':
