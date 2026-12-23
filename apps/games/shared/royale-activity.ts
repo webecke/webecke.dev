@@ -1,6 +1,6 @@
 /**
- * Goat Royale as a Webecke Party activity (shared/party/activity.ts), on the lead TV like
- * its party mode (worker/royale/): the TV runs the brawl (shared/royale.ts) and draws it,
+ * Goat Royale as a Webecke Party activity (shared/party/activity.ts), its party mode, on the
+ * lead TV: the TV runs the brawl (shared/royale.ts) and draws it,
  * and each phone is a stick and a BUTT button. The room's part is shared/tv-brawl.ts:
  * slots, a newcomer taking over a computer goat, the stream and the result.
  *

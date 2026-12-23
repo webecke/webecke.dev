@@ -7,7 +7,7 @@ export interface Env extends WebeckeEnv {
   DB: D1Database;
   /** Tack's online games: one Durable Object per game (worker/tack/object.ts). */
   TACK_GAMES: DurableObjectNamespace<TackGame>;
-  /** Every game joined by a code (tables, Mafia, Undertow, Goat Royale on a TV): one Durable Object per code (worker/venue/object.ts). */
+  /** Every game joined by a code (tables, Mafia, Undertow, Webecke Party rooms): one Durable Object per code (worker/venue/object.ts). */
   VENUES: DurableObjectNamespace<GameVenue>;
   /** The built page (dist/). */
   ASSETS: Fetcher;
