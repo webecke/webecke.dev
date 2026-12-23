@@ -1,6 +1,6 @@
 # Webecke Party: design
 
-**Status:** a proposal for review. Nothing here is built yet.
+**Status:** agreed; nothing built yet. What's done and what's next is [plan.md](plan.md).
 
 Webecke Party is one room for a group's whole evening: one 6-letter code, one TV,
 everyone on their own phone. The host moves everyone from game to game, and the room counts each
