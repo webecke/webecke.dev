@@ -1,0 +1,206 @@
+/*
+ * The shared webecke.dev look (packages/ui): shapes, sizes, type and fonts. Change
+ * them there and every app follows. This app's own colors and styles go below.
+ */
+@import "tailwindcss";
+@import "@webecke/ui/styles.css";
+@import "@webecke/ui/fonts.css";
+/* Let Tailwind see the classes used in this app. */
+@source "../src";
+
+/*
+ * Warm wood/cork for the header and buttons (white text reads on it) and
+ * sticky-note yellow as the highlight (dark text reads on it). Also change
+ * theme-color in index.html to the brand color.
+ */
+:root {
+  --brand: #5c3b24;
+  --brand-accent: #f6e27a;
+}
+
+/* ---------- Cork board: warm speckled grain, framed so notes pop ---------- */
+.quote-page {
+  background-color: #c4a06a;
+  background-image:
+    radial-gradient(circle at 12% 18%, rgb(90 55 28 / 0.18) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 72% 42%, rgb(255 236 196 / 0.22) 0 1.2px, transparent 1.8px),
+    radial-gradient(circle at 38% 78%, rgb(70 40 18 / 0.16) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 88% 12%, rgb(120 78 40 / 0.2) 0 1.4px, transparent 2px),
+    repeating-linear-gradient(28deg, rgb(255 230 190 / 0.07) 0 2px, transparent 2px 7px),
+    repeating-linear-gradient(-18deg, rgb(80 48 22 / 0.06) 0 1px, transparent 1px 6px);
+  background-size: 18px 18px, 22px 22px, 16px 16px, 26px 26px, auto, auto;
+}
+
+.cork-frame {
+  background:
+    linear-gradient(180deg, #8a5a32 0%, #6b4224 45%, #5a351c 100%);
+  border-radius: 1.1rem;
+  padding: 0.7rem;
+  box-shadow:
+    0 10px 28px rgb(50 28 12 / 0.28),
+    inset 0 1px 0 rgb(255 220 170 / 0.28);
+}
+
+.cork-board {
+  position: relative;
+  overflow-x: clip;
+  border-radius: 0.7rem;
+  padding: 1rem 0.85rem 1.35rem;
+  background-color: #c9a36a;
+  background-image:
+    radial-gradient(circle at 8% 14%, rgb(92 54 26 / 0.22) 0 1.1px, transparent 1.7px),
+    radial-gradient(circle at 64% 28%, rgb(255 240 210 / 0.28) 0 1.3px, transparent 2px),
+    radial-gradient(circle at 42% 72%, rgb(78 44 20 / 0.2) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 90% 60%, rgb(130 84 42 / 0.22) 0 1.5px, transparent 2.1px),
+    radial-gradient(circle at 22% 88%, rgb(255 228 180 / 0.18) 0 1px, transparent 1.6px),
+    repeating-linear-gradient(32deg, rgb(255 232 196 / 0.08) 0 2px, transparent 2px 8px),
+    repeating-linear-gradient(-22deg, rgb(86 50 24 / 0.07) 0 1px, transparent 1px 7px);
+  background-size: 14px 14px, 19px 19px, 12px 12px, 21px 21px, 17px 17px, auto, auto;
+  box-shadow: inset 0 0 0 1px rgb(90 52 24 / 0.18), inset 0 8px 18px rgb(70 40 16 / 0.12);
+}
+
+@media (prefers-color-scheme: dark) {
+  .quote-page {
+    background-color: #3a2718;
+    background-image:
+      radial-gradient(circle at 12% 18%, rgb(20 10 4 / 0.45) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 72% 42%, rgb(180 130 70 / 0.12) 0 1.2px, transparent 1.8px),
+      radial-gradient(circle at 38% 78%, rgb(12 6 2 / 0.4) 0 1px, transparent 1.5px),
+      radial-gradient(circle at 88% 12%, rgb(90 55 28 / 0.28) 0 1.4px, transparent 2px),
+      repeating-linear-gradient(28deg, rgb(210 160 100 / 0.05) 0 2px, transparent 2px 7px),
+      repeating-linear-gradient(-18deg, rgb(10 6 2 / 0.18) 0 1px, transparent 1px 6px);
+  }
+
+  .cork-frame {
+    background: linear-gradient(180deg, #7a5230 0%, #5a3a22 48%, #3d2718 100%);
+    box-shadow:
+      0 12px 30px rgb(0 0 0 / 0.45),
+      inset 0 1px 0 rgb(230 180 120 / 0.28);
+  }
+
+  .cork-board {
+    background-color: #4a3220;
+    background-image:
+      radial-gradient(circle at 8% 14%, rgb(16 8 4 / 0.5) 0 1.1px, transparent 1.7px),
+      radial-gradient(circle at 64% 28%, rgb(190 140 80 / 0.14) 0 1.3px, transparent 2px),
+      radial-gradient(circle at 42% 72%, rgb(10 5 2 / 0.42) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 90% 60%, rgb(110 70 36 / 0.28) 0 1.5px, transparent 2.1px),
+      radial-gradient(circle at 22% 88%, rgb(180 130 70 / 0.1) 0 1px, transparent 1.6px),
+      repeating-linear-gradient(32deg, rgb(200 150 90 / 0.06) 0 2px, transparent 2px 8px),
+      repeating-linear-gradient(-22deg, rgb(8 4 2 / 0.2) 0 1px, transparent 1px 7px);
+    box-shadow: inset 0 0 0 1px rgb(20 10 4 / 0.45), inset 0 10px 22px rgb(0 0 0 / 0.28);
+  }
+}
+
+/* ---------- Sticky notes: pastel paper, dark ink, readable in both modes ---------- */
+.sticky-note {
+  --note-ink: #2a2118;
+  --note-muted: #5c5146;
+  position: relative;
+  display: flex;
+  min-height: 11.5rem;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 1.55rem 1rem 0.95rem;
+  color: var(--note-ink);
+  border-radius: 2px 2px 3px 2px;
+  box-shadow:
+    1px 2px 0 rgb(255 255 255 / 0.35) inset,
+    2px 8px 16px rgb(40 22 8 / 0.28);
+}
+
+.tilt-n2 { transform: rotate(-2deg); }
+.tilt-n1 { transform: rotate(-1deg); }
+.tilt-0 { transform: rotate(0deg); }
+.tilt-p1 { transform: rotate(1deg); }
+.tilt-p2 { transform: rotate(2deg); }
+
+.sticky-note[data-color='yellow'] { background: #fff59a; }
+.sticky-note[data-color='pink'] { background: #ffc9de; }
+.sticky-note[data-color='mint'] { background: #c8f5d4; }
+.sticky-note[data-color='blue'] { background: #c5e4ff; }
+.sticky-note[data-color='peach'] { background: #ffd7b0; }
+
+.sticky-note::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  border-style: solid;
+  border-width: 0 0 16px 16px;
+  border-color: transparent transparent rgb(40 22 8 / 0.12) transparent;
+}
+
+.sticky-pin {
+  position: absolute;
+  top: -0.45rem;
+  left: 50%;
+  width: 0.95rem;
+  height: 0.95rem;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: radial-gradient(circle at 32% 30%, #ffb4a8 0 18%, #e53935 42%, #9b1c1c 100%);
+  box-shadow: 0 2px 3px rgb(40 10 8 / 0.45);
+}
+
+.sticky-pin::after {
+  content: "";
+  position: absolute;
+  top: 0.78rem;
+  left: 50%;
+  width: 2px;
+  height: 0.45rem;
+  transform: translateX(-50%);
+  background: #8d6e63;
+}
+
+.sticky-quote {
+  margin: 0;
+  flex: 1;
+  font-size: 1.05rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Keep the first lines clear of the 44px remove button. */
+.sticky-quote-owned {
+  padding-right: 3rem;
+}
+
+.sticky-who {
+  margin: 0;
+  font-weight: 650;
+  color: var(--note-ink);
+}
+
+.sticky-date {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--note-muted);
+}
+
+.color-swatch {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.55rem;
+  border: 2px solid rgb(42 33 24 / 0.18);
+  box-shadow: 1px 2px 4px rgb(40 22 8 / 0.16);
+}
+
+.color-swatch[aria-pressed='true'] {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.color-swatch[data-color='yellow'] { background: #fff59a; }
+.color-swatch[data-color='pink'] { background: #ffc9de; }
+.color-swatch[data-color='mint'] { background: #c8f5d4; }
+.color-swatch[data-color='blue'] { background: #c5e4ff; }
+.color-swatch[data-color='peach'] { background: #ffd7b0; }
+
+@media (prefers-color-scheme: dark) {
+  .color-swatch[aria-pressed='true'] {
+    outline-color: var(--brand-accent);
+  }
+}
