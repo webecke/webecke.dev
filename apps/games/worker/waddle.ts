@@ -38,6 +38,7 @@ export async function handleWaddle(request: Request, env: Env, user: WebeckeUser
     if (body.supersPenguin !== undefined && body.supersPenguin !== false) return bad('Supers Penguin solves don’t go on the leader bird.');
     if (body.mode === 'lives' && !isInt(body.lives, 1, LIVES)) return bad('That needs at least one life left.');
     if (body.playedAt !== undefined && !isInt(body.playedAt, 1, Number.MAX_SAFE_INTEGER)) return bad('When was it played?');
+    if (body.claimed !== undefined && body.claimed !== true) return bad('Was it claimed?');
 
     const at = now.toISOString();
     const superPenguin = body.superPenguin === true;
@@ -47,13 +48,24 @@ export async function handleWaddle(request: Request, env: Env, user: WebeckeUser
     const playedAt = playedAtFrom(body.playedAt as number | undefined, now);
     const closed = round.kind === 'daily' && !dailyIsOpen(round.day, now);
 
+    // Played with nobody signed in, and claimed by whoever signed in next: kept only if
+    // it can't set them back, so never as a try before one they already have here (it
+    // would become their first try, or move the rest along). The level still counts.
+    const earlier =
+      body.claimed === true &&
+      !closed &&
+      (await env.DB.prepare('select 1 from waddle_solves where user_id = ? and round = ? and coalesce(played_at, solved_at) >= ? limit 1')
+        .bind(user.id, key, playedAt)
+        .first()) !== null;
+    const skip = closed || earlier;
+
     const writes: D1PreparedStatement[] = [];
     if (round.kind === 'level') writes.push(progressUpsert(env, user.id, round.level, at));
     // Every solve is an attempt, whatever its mode. The same solve sent again (its answer
     // lost on the way back) has the same id and changes nothing. A closed day's puzzle
     // takes none.
     const solveId = solveIdFor(body, superPenguin);
-    if (!closed) {
+    if (!skip) {
       writes.push(
         env.DB.prepare(
           `insert into waddle_solves (user_id, round, solve_id, super, seconds, mode, hinted, lives, played_at, solved_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -63,9 +75,13 @@ export async function handleWaddle(request: Request, env: Env, user: WebeckeUser
     }
     if (writes.length) await env.DB.batch(writes);
 
-    const { counted, reason } = closed ? { counted: false, reason: 'closed' as const } : countsForTime({ mode: body.mode, hinted: body.hinted });
+    const { counted, reason } = closed
+      ? { counted: false, reason: 'closed' as const }
+      : earlier
+        ? { counted: false, reason: 'earlier' as const }
+        : countsForTime({ mode: body.mode, hinted: body.hinted });
     const result: SolveResult = { counted, ...(reason && { reason }), solved: await solvedBy(env, user.id) };
-    if (!closed) {
+    if (!skip) {
       const mine = await env.DB.prepare(`with ${ATTEMPTS} select attempt from attempts where user_id = ?2 and solve_id = ?3`)
         .bind(key, user.id, solveId)
         .first<{ attempt: number }>();

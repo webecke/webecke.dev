@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BOX_SIZE,
   KINDS,
+  TICK_MS,
   SHAPES,
   trackFor,
   botPlay,
@@ -22,6 +23,8 @@ import {
 } from '../shared/maki';
 import { seededRandom, seedFrom } from '../shared/waddle';
 import { dailyRecipe, levelFor, levelRound, recipeFor } from '../src/games/maki/levels';
+import { NORMAL_TICK_MS, tickMs } from '../src/games/maki/speed';
+import { LEVELS_AHEAD, LEVELS_SHOWN, levelsListed, loadSpeed, saveSpeed } from '../src/games/maki/storage';
 import { BELT_W, BIGGEST_BOARD, MOST_BOXES, fitStyle, fittedWidthPx, geometry, spreadFor, tableSize, unitPx, type Rect } from '../src/games/maki/track';
 
 /** Run the belt `n` ticks. */
@@ -467,6 +470,28 @@ describe('replaying a round', () => {
     }
   });
 
+  it('picks up where a saved round left off, even saved straight after a tap, and ends as the whole round does', () => {
+    // The page saves a round right after each tap, at that tap's tick: resuming there must
+    // still count the tap, or the round played on the phone isn't the one its taps say
+    // (and the leaderboard, which replays them, would time a different round).
+    for (const n of [1, 6, 12]) {
+      const level = levelFor(levelRound(n));
+      const { state: whole, taps } = botPlay(level, seededRandom(n));
+      expect(whole.status).toBe('won');
+      for (const [at] of taps) {
+        const resumed = replay(level, taps, at);
+        // Carry on as the page does: taps at a tick, then the belt moves.
+        const rest = taps.filter(([t]) => t > at);
+        let i = 0;
+        while (resumed.status === 'playing' && resumed.tick <= whole.tick) {
+          while (i < rest.length && rest[i]![0] === resumed.tick) tap(resumed, level, rest[i++]![1]);
+          step(resumed, level);
+        }
+        expect({ status: resumed.status, tick: resumed.tick }, `level ${n}, saved at ${at}`).toEqual({ status: whole.status, tick: whole.tick });
+      }
+    }
+  });
+
   it('stops at a tick for a round still going', () => {
     const level = levelFor(levelRound(10));
     const { taps } = botPlay(level, seededRandom(3));
@@ -480,5 +505,40 @@ describe('replaying a round', () => {
     const a = replay(level, [[0, 0], [0, 1], [5, 2]], 30);
     const b = replay(level, [[0, 0], [5, 2]], 30);
     expect(a).toEqual(b);
+  });
+});
+
+describe('pace and speed', () => {
+  it('runs the normal pace slower than the old 150 ms tick, and 2x twice as fast as normal', () => {
+    expect(NORMAL_TICK_MS).toBeGreaterThan(TICK_MS);
+    expect(tickMs(1)).toBe(NORMAL_TICK_MS);
+    expect(tickMs(2)).toBe(NORMAL_TICK_MS / 2);
+  });
+
+  it('remembers the speed on the phone, and starts at normal', () => {
+    const store = new Map<string, string>();
+    const fake = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) } as unknown as Storage;
+    Object.defineProperty(globalThis, 'localStorage', { value: fake, configurable: true });
+    try {
+      expect(loadSpeed()).toBe(1);
+      saveSpeed(2);
+      expect(loadSpeed()).toBe(2);
+      saveSpeed(1);
+      expect(loadSpeed()).toBe(1);
+      store.set('games:maki:v4:speed', '"fast"');
+      expect(loadSpeed()).toBe(1);
+    } finally {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+  });
+
+  it('shows at least 24 levels in the list', () => {
+    expect(LEVELS_SHOWN).toBeGreaterThanOrEqual(24);
+  });
+
+  it('always lists locked levels ahead, past 24, however far you get', () => {
+    expect(LEVELS_AHEAD).toBeGreaterThan(1);
+    expect(levelsListed(1)).toBeGreaterThanOrEqual(24);
+    for (const level of [1, 12, 20, 24, 25, 60, 300]) expect(levelsListed(level), String(level)).toBeGreaterThanOrEqual(level + LEVELS_AHEAD);
   });
 });

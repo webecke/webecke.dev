@@ -1,8 +1,9 @@
 // What Waddles keeps on the phone (storage.ts), and sending solves to the leaderboard (sync.ts).
+import { noteSignedIn } from '@webecke/sdk/offline';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMPTY, MARK, PENGUIN, QUESTION } from '../shared/waddle';
-import { AWAY_MS, MAX_WAITING, loadAttempts, loadGame, loadMode, loadProgress, loadSuperPenguin, queueSolve, resetStorageForTests, saveAttempts, saveGame, unsentSolves, type SavedGame, type SolveFacts } from '../src/games/waddle/storage';
-import { reportFor, sendRound, sendSolve, sendUnsent } from '../src/games/waddle/sync';
+import { AWAY_MS, MAX_WAITING, loadAttempts, loadGame, loadMode, loadProgress, loadSuperPenguin, queueSolve, resetStorageForTests, saveAttempts, saveGame, solves, unsentSolves, type SavedGame, type SolveFacts } from '../src/games/waddle/storage';
+import { reportFor, sendRound, sendUnsent } from '../src/games/waddle/sync';
 
 /** The browser's localStorage or sessionStorage, in memory. */
 class MemoryStorage {
@@ -25,6 +26,9 @@ class MemoryStorage {
 }
 
 const PREFIX = 'games:waddle:v1:';
+/** Where solves wait to be sent: the SDK's outbox. */
+const OUTBOX = 'webecke:outbox:v1:waddle-solves';
+const ME = { id: 'u-1', name: 'Pat', email: 'pat@example.com', picture: null };
 /** Where it all was when the game was called Floes. */
 const OLD = 'games:floes:v1:';
 const names = (store: Storage) => [...Array(store.length).keys()].map((i) => store.key(i)).sort();
@@ -43,12 +47,16 @@ const round = (extra: Partial<SavedGame> = {}): SavedGame => ({
   ...extra,
 });
 
-/** fetch() answering each POST with the next status in `statuses` (0: no signal). */
-function server(statuses: number[]) {
+/**
+ * fetch() answering each POST with the next status in `statuses` (0: no signal). The gate
+ * says `ME` is signed in, unless `signedIn` is false.
+ */
+function server(statuses: number[], signedIn = true) {
   const sent: unknown[] = [];
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (_path: string, init: RequestInit) => {
+    vi.fn(async (path: string, init: RequestInit) => {
+      if (path === '/_webecke/me') return new Response(JSON.stringify({ user: signedIn ? ME : null }));
       const status = statuses.shift() ?? 200;
       if (status === 0) throw new TypeError('Failed to fetch');
       sent.push(JSON.parse(init.body as string));
@@ -119,7 +127,7 @@ describe('rounds saved before this', () => {
     localStorage.setItem(`${OLD}game:level:3`, old({ done: false }));
     localStorage.setItem(`${OLD}progress`, JSON.stringify({ level: 4, best: {} }));
     expect(unsentSolves()).toEqual([{ key: 'level:1', facts: facts({ seconds: 30, lives: 2 }) }]);
-    expect(names(localStorage)).toEqual([`${PREFIX}progress`, `${PREFIX}unsent:level:1`]);
+    expect(names(localStorage)).toEqual([`${PREFIX}progress`, OUTBOX]);
   });
 });
 
@@ -140,7 +148,7 @@ describe('moving over from Floes, the game’s old name', () => {
     expect(loadGame('level:12', 5, NOW)).toEqual(round());
 
     // And nothing is left under the old one; other apps' things are left alone.
-    expect(names(localStorage)).toEqual([`${PREFIX}mode`, `${PREFIX}progress`, `${PREFIX}super`, `${PREFIX}unsent:level:11`, 'someone-else']);
+    expect(names(localStorage)).toEqual([`${PREFIX}mode`, `${PREFIX}progress`, `${PREFIX}super`, 'someone-else', OUTBOX]);
     expect(names(sessionStorage)).toEqual([`${PREFIX}round:level:12`]);
   });
 
@@ -182,6 +190,7 @@ describe('moving over from Floes, the game’s old name', () => {
 
 describe('playing a level again before its solve has gone', () => {
   const waiting = () => unsentSolves().map((u) => u.facts);
+  beforeEach(() => noteSignedIn(ME));
 
   it('keeps every solve, in the order they were played: each is an attempt', () => {
     queueSolve('level:1', facts({ seconds: 40, mode: 'relaxed', playedAt: NOW }));
@@ -240,35 +249,42 @@ describe('playing a level again before its solve has gone', () => {
     expect(waiting()).toEqual([facts({ seconds: 40 }), facts({ seconds: 20, superPenguin: true })]);
   });
 
-  it('sends both, and sending the latest one doesn’t take the other off the queue', async () => {
+  it('sends both, the earlier first', async () => {
     queueSolve('level:1', facts({ seconds: 40 }));
     queueSolve('level:1', facts({ seconds: 20, superPenguin: true }));
-    // The round's own page sends its solve first...
-    server([200]);
-    await sendSolve(reportFor('level:1', facts({ seconds: 20, superPenguin: true })));
-    expect(waiting()).toEqual([facts({ seconds: 40 })]);
-    // ...and the other goes with the rest.
-    const sent = server([200]);
-    expect(await sendUnsent()).toEqual({ sent: 1, signedOut: false });
-    expect(sent).toEqual([reportFor('level:1', facts({ seconds: 40 }))]);
+    // The round's own page sends its solve, the earlier one going first...
+    const sent = server([200, 200]);
+    await sendRound('level:1', facts({ seconds: 20, superPenguin: true }));
+    expect(sent).toEqual([reportFor('level:1', facts({ seconds: 40 })), reportFor('level:1', facts({ seconds: 20, superPenguin: true }))]);
     expect(waiting()).toEqual([]);
   });
 });
 
 describe('sending solves', () => {
+  beforeEach(() => noteSignedIn(ME));
   it('sends each one as it was played, and takes it off the queue', async () => {
     queueSolve('level:1', facts({ seconds: 30, superPenguin: true }));
     queueSolve('daily:2026-12-13', facts({ seconds: 50, lives: 1 }));
     const sent = server([200, 200]);
     expect(await sendUnsent()).toEqual({ sent: 2, signedOut: false });
     expect(sent).toEqual([
-      { round: 'daily:2026-12-13', seconds: 50, mode: 'lives', lives: 1, hinted: false, superPenguin: false },
       { round: 'level:1', seconds: 30, mode: 'lives', lives: 3, hinted: false, superPenguin: true },
+      { round: 'daily:2026-12-13', seconds: 50, mode: 'lives', lives: 1, hinted: false, superPenguin: false },
     ]);
     expect(unsentSolves()).toEqual([]);
   });
 
   it('stops when not signed in, and keeps the rest for later', async () => {
+    queueSolve('level:1', facts());
+    queueSolve('level:2', facts());
+    server([], false);
+    expect(await sendUnsent()).toEqual({ sent: 0, signedOut: true });
+    // Still Pat's, for when they sign in again: the phone is still theirs until they sign out.
+    expect(solves.entries().map((e) => e.owner)).toEqual([ME.id, ME.id]);
+    expect(unsentSolves()).toHaveLength(2);
+  });
+
+  it('stops when the pass ran out on the way, and keeps the rest for later', async () => {
     queueSolve('level:1', facts());
     queueSolve('level:2', facts());
     server([401]);
@@ -290,6 +306,43 @@ describe('sending solves', () => {
     server([400, 200]);
     expect(await sendUnsent()).toEqual({ sent: 1, signedOut: false });
     expect(unsentSolves()).toEqual([]);
+  });
+});
+
+describe('solves played with nobody signed in', () => {
+  it('go to whoever signs in next, marked claimed, so the leader bird keeps only those that can’t set them back', async () => {
+    queueSolve('level:1', facts({ seconds: 30, playedAt: NOW }));
+    const sent = server([200]);
+    expect(await sendUnsent()).toEqual({ sent: 1, signedOut: false });
+    expect(sent).toEqual([{ ...reportFor('level:1', facts({ seconds: 30, playedAt: NOW })), claimed: true }]);
+    expect(unsentSolves()).toEqual([]);
+  });
+
+  it('stay the guest’s while nobody signs in', async () => {
+    queueSolve('level:1', facts());
+    server([], false);
+    expect(await sendUnsent()).toEqual({ sent: 0, signedOut: true });
+    expect(unsentSolves()).toHaveLength(1);
+  });
+
+  it('aren’t sent for someone else once a person is signed in, and theirs aren’t the next one’s', async () => {
+    noteSignedIn(ME);
+    queueSolve('level:1', facts({ seconds: 30 }));
+    noteSignedIn({ ...ME, id: 'u-2' });
+    const sent: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string, init: RequestInit) => {
+        if (path === '/_webecke/me') return new Response(JSON.stringify({ user: { ...ME, id: 'u-2' } }));
+        sent.push(JSON.parse(init.body as string));
+        return new Response(JSON.stringify({ counted: true, solved: 1 }));
+      }),
+    );
+    expect(await sendUnsent()).toEqual({ sent: 0, signedOut: false });
+    expect(sent).toEqual([]);
+    // Still waiting for its own player.
+    noteSignedIn(ME);
+    expect(unsentSolves()).toHaveLength(1);
   });
 });
 

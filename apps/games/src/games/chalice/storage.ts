@@ -1,12 +1,18 @@
 /**
  * What Chalice keeps on this phone (localStorage): the game you're playing, the setup you
- * picked last, and your record against the computer. Nothing goes to the server.
+ * picked last, and your record against the computer.
+ * The record is an account save (src/saves.ts): kept for each person, and in their
+ * account once they're signed in.
  */
+import { CHALICE_RECORD, type DrawnRecord } from '../../../shared/chalice/save';
+import { localSave } from '../../saves';
+import { claimGuestSlot, knownUser, slotKey } from '@webecke/sdk/offline';
 import { DIMS, GARNET, GOLD, LEVELS, isGame, type Dims, type Game, type Opponent, type Side } from '../../../shared/chalice/rules';
 
 const GAME = 'games:chalice:v1:game';
 const SETUP = 'games:chalice:v1:setup';
 const RECORD = 'games:chalice:v1:record';
+const record = localSave('chalice-record', CHALICE_RECORD);
 
 function read(key: string): unknown {
   try {
@@ -26,11 +32,18 @@ function write(key: string, value: unknown) {
   }
 }
 
+/** The game being played is each person's on a shared phone: the guest's goes to the next to sign in, if they have none. */
+function gameKey(): string {
+  const owner = knownUser()?.id ?? null;
+  if (owner) claimGuestSlot(GAME, owner, (mine, guest) => mine ?? guest);
+  return slotKey(GAME, owner);
+}
+
 export function loadGame(): Game | null {
-  const g = read(GAME);
+  const g = read(gameKey());
   return isGame(g) ? g : null;
 }
-export const saveGame = (g: Game | null) => write(GAME, g);
+export const saveGame = (g: Game | null) => write(gameKey(), g);
 
 export interface Setup {
   dims: Dims;
@@ -47,17 +60,10 @@ export function loadSetup(): Setup {
 }
 export const saveSetup = (s: Setup) => write(SETUP, s);
 
-export interface Record {
-  won: number;
-  lost: number;
-  drawn: number;
-}
+export type Record = DrawnRecord;
 
-export function loadRecord(): Record {
-  const r = read(RECORD) as Partial<Record> | null;
-  const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.floor(x) : 0);
-  return { won: n(r?.won), lost: n(r?.lost), drawn: n(r?.drawn) };
-}
+/** Your record: an account save (src/saves.ts), on the phone for each person and in their account once signed in. */
+export const loadRecord = (): Record => record.load();
 
 /** Adds a finished game against the computer to the record, once. */
 export function recordGame(g: Game) {
@@ -67,7 +73,7 @@ export function recordGame(g: Game) {
   if (g.over.winner === 0) r.drawn++;
   else if (g.over.winner === g.you) r.won++;
   else r.lost++;
-  write(RECORD, r);
+  record.store(r);
   write(`${RECORD}:last`, g.id);
 }
 

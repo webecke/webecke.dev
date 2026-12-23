@@ -12,10 +12,12 @@ import {
   useHumanCheck,
   usePeople,
   usePeopleSearch,
+  useKnownUser,
   useUser,
   type HumanCheck,
   type UserStore,
 } from '../src/react';
+import { KNOWN_USER_KEY, knownUser, noteSignedIn } from '../src/offline';
 import { mom } from './helpers';
 
 function Hello({ store }: { store: UserStore }) {
@@ -67,6 +69,129 @@ describe('useUser', () => {
   });
 });
 
+describe('remembering who was signed in', () => {
+  it('useUser remembers the person, and keeps them when the gate says nobody (a pass that ran out)', async () => {
+    localStorage.clear();
+    let user: unknown = mom;
+    const store = createUserStore((async () => Response.json({ user })) as unknown as typeof fetch);
+    render(<Hello store={store} />);
+    await screen.findByText('hi Mom');
+    expect(knownUser()?.id).toBe(mom.id);
+    user = null;
+    await act(() => store.refresh());
+    expect(screen.getByText('signed out')).toBeTruthy();
+    expect(knownUser()?.id).toBe(mom.id);
+    // Someone else signing in replaces them.
+    user = { ...mom, id: 'usr_dad', name: 'Dad' };
+    await act(() => store.refresh());
+    expect(knownUser()?.id).toBe('usr_dad');
+  });
+
+  it('useUser keeps the person when there’s no signal', async () => {
+    localStorage.clear();
+    noteSignedIn(mom);
+    const store = createUserStore((async () => {
+      throw new TypeError('Failed to fetch');
+    }) as unknown as typeof fetch);
+    render(<Hello store={store} />);
+    await screen.findByText('hi Mom');
+    expect(knownUser()?.id).toBe(mom.id);
+  });
+
+  it('useKnownUser follows sign-ins and sign-outs', async () => {
+    localStorage.clear();
+    function Who() {
+      const known = useKnownUser();
+      return <p>{known ? `known ${known.name}` : 'nobody'}</p>;
+    }
+    render(<Who />);
+    expect(screen.getByText('nobody')).toBeTruthy();
+    act(() => noteSignedIn(mom));
+    expect(screen.getByText('known Mom')).toBeTruthy();
+    act(() => noteSignedIn(null));
+    expect(screen.getByText('nobody')).toBeTruthy();
+  });
+});
+
+describe('with no signal', () => {
+  const noSignal = (async () => {
+    throw new TypeError('Failed to fetch');
+  }) as unknown as typeof fetch;
+
+  function Who({ store }: { store: UserStore }) {
+    const { user, loading, error, offline } = useUser(store);
+    if (loading) return <p>loading</p>;
+    if (error) return <p>error</p>;
+    return <p>{user ? `${user.name} ${user.role} ${user.groups.join(',')} [${user.email}]${offline ? ' offline' : ''}` : 'signed out'}</p>;
+  }
+
+  it('useUser goes on as the last person signed in here, without their email', async () => {
+    localStorage.clear();
+    noteSignedIn({ ...mom, role: 'admin' });
+    const store = createUserStore(noSignal);
+    render(<Who store={store} />);
+    expect(await screen.findByText('Mom admin family [] offline')).toBeTruthy();
+    expect(store.getState()).toMatchObject({ status: 'ready', offline: true, user: { id: mom.id, email: '' } });
+    // The email was never kept on the phone.
+    expect(localStorage.getItem(KNOWN_USER_KEY)).not.toContain('mom@example.com');
+  });
+
+  it('is still an error when nobody was signed in here', async () => {
+    localStorage.clear();
+    const store = createUserStore(noSignal);
+    render(<Who store={store} />);
+    expect(await screen.findByText('error')).toBeTruthy();
+  });
+
+  it('is still an error when the gate answers with one, even with someone remembered', async () => {
+    localStorage.clear();
+    noteSignedIn(mom);
+    const store = createUserStore((async () => new Response('', { status: 502 })) as unknown as typeof fetch);
+    render(<Who store={store} />);
+    expect(await screen.findByText('error')).toBeTruthy();
+  });
+
+  it('goes on as them while a slow gate keeps everyone waiting, then takes the gate’s answer', async () => {
+    localStorage.clear();
+    noteSignedIn(mom);
+    let answer: (r: Response) => void = () => {};
+    const store = createUserStore((() => new Promise<Response>((r) => (answer = r))) as unknown as typeof fetch, undefined, { offlineAfterMs: 20 });
+    render(<Who store={store} />);
+    expect(screen.getByText('loading')).toBeTruthy();
+    expect(await screen.findByText('Mom member family [] offline')).toBeTruthy();
+    await act(async () => answer(Response.json({ user: null })));
+    expect(await screen.findByText('signed out')).toBeTruthy();
+  });
+
+  it('asks the gate again when the signal comes back, and when the app comes back to the front', async () => {
+    localStorage.clear();
+    noteSignedIn(mom);
+    let online = false;
+    const fetchMock = vi.fn(async () => {
+      if (!online) throw new TypeError('Failed to fetch');
+      return Response.json({ user: mom });
+    });
+    const store = createUserStore(fetchMock as unknown as typeof fetch);
+    render(<Who store={store} />);
+    await screen.findByText('Mom member family [] offline');
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    online = true;
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(await screen.findByText('Mom member family [mom@example.com]')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    // Back to the front while online: nothing to ask.
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe('login / logout', () => {
   it('go through the gate with the current page as the return path', () => {
     const assign = vi.fn();
@@ -75,6 +200,13 @@ describe('login / logout', () => {
     } as Location);
     login();
     expect(assign).toHaveBeenLastCalledWith('/_webecke/login?return=%2Flist%3Fq%3Dpie%23top');
+  });
+
+  it('logout forgets who uses this phone', () => {
+    noteSignedIn(mom);
+    vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
+    logout('/');
+    expect(knownUser()).toBeNull();
   });
 
   it('logout submits a POST form (no GET logout)', () => {

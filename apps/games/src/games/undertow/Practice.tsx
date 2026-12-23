@@ -11,11 +11,14 @@ import { apply, positions, tick, view, type Ctx } from '../../../shared/undertow
 import { navigate } from '../../router';
 import { Screen } from './Screen';
 import type { Snap } from './Stage';
+import { usePlayStart } from '../../plays';
 
 const ctxNow = (): Ctx => ({ now: Date.now(), rand: Math.random });
 
 export function UndertowPractice({ role }: { role: Role | 'any' }) {
   const [round, setRound] = useState(0);
+  // A go each time a practice game starts: opening it, and each Play again.
+  usePlayStart('undertow', `${role}:${round}`);
   return <Run key={round} role={role} onAgain={() => setRound((r) => r + 1)} />;
 }
 

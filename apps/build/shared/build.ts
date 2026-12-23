@@ -30,10 +30,13 @@ export const MAX_TITLE = 120;
 export const MAX_MESSAGE = 4000;
 /** Messages on one request, from both sides. */
 export const MAX_MESSAGES = 300;
-/** New requests per person in 7 days. Webecke admins have no cap. */
-export const WEEKLY_REQUESTS = 5;
 export const MAX_SCREENSHOT_BYTES = 1_000_000;
+/** The bot's screenshots on one request. */
 export const MAX_SCREENSHOTS = 40;
+/** Screenshots a builder can attach to one message. */
+export const MAX_ATTACHMENTS = 4;
+/** A builder's screenshots on one request. */
+export const MAX_PERSON_SCREENSHOTS = 20;
 /** One progress note from the bot: a short sentence about what it's doing now. */
 export const MAX_PROGRESS_TEXT = 200;
 /** Progress notes on one request. */
@@ -75,6 +78,11 @@ export interface Message {
 
 export interface Screenshot {
   id: string;
+  /** 'bot' for its pictures of its work; 'person' for the builder's, sent with a message. */
+  author: 'person' | 'bot';
+  /** The builder's message this was sent with; null for the bot's. */
+  messageId: string | null;
+  /** Empty for a builder's screenshot: their message says what it shows. */
   caption: string;
   createdAt: string;
 }

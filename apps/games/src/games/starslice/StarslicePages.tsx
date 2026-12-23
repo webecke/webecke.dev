@@ -1,31 +1,33 @@
 /**
  * Star Slice's pages (they load lazily):
  *
- * - /starslice: the front page: play the next level, every level, how to play, and the
- *   leaderboard.
+ * - /starslice: the front page: play the next level, the levels so far, how to play, and the
+ *   leaderboard. Levels keep coming; there is no last one.
  * - /starslice/<n>: level n. Stars are tossed up into the night sky; drag across them (or
  *   tap them) to slice them. Slicing a grumpy rock, or letting a star fall, costs a heart.
  *   Escape or P pauses.
  * - /starslice/leaderboard: how many levels each person has finished.
  *
  * The rules are shared/starslice/; the canvas is PlayField.tsx. Levels finished stay on
- * the phone (storage.ts) and, signed in, go up to the leaderboard.
+ * the phone (storage.ts) and, signed in, go up to the leaderboard. A level done opens a
+ * drawer with the leaderboard's top 3 and you, as every game with a leaderboard ends a round.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Button, ButtonLink, Container, cn } from '@webecke/ui';
-import { ArrowLeft, Check, Lock, Pause, Play, RotateCcw, Trophy } from 'lucide-react';
+import { Button, ButtonLink, Container, Dialog, cn } from '@webecke/ui';
+import { ArrowLeft, Check, Infinity as InfinityIcon, Lock, Pause, Play, RotateCcw, Trophy } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { STARSLICE_BOARD, type StarsliceBoard, type StarsliceEntry } from '../../../shared/starslice/board';
 import { FIELD_H, FIELD_W } from '../../../shared/starslice/game';
-import { HEARTS, LEVEL_COUNT, LEVELS, levelConfig } from '../../../shared/starslice/levels';
+import { HEARTS, levelConfig, levelsListed } from '../../../shared/starslice/levels';
 import { api } from '../../api';
-import { BoardList, EmptyBoard, LeaderboardHeader, LeaderboardSection, SignInPrompt, SignedIn } from '../../components/Leaderboard';
+import { BoardList, DRAWER_TOP, DrawerLeaderboard, EmptyBoard, LeaderboardHeader, LeaderboardSection, SignInPrompt, SignedIn } from '../../components/Leaderboard';
 import { Fit, FullScreenButton, PlayFrame, useFullScreenPlay, useQuietFocus } from '../../components/PlayFrame';
 import { Link, navigate } from '../../router';
 import { Hearts } from '../arcade/Arcade';
 import { StarsliceIcon } from './art';
 import { PlayField } from './PlayField';
 import { loadDone, nextLevel, saveDone, shareDone } from './storage';
+import { usePlayStart } from '../../plays';
 
 const NAME = 'Star Slice';
 const SIGN_IN = 'Sign in to see the leaderboard, and to get on it yourself. Levels you finish signed out count once you sign in.';
@@ -51,6 +53,7 @@ function useDone(): number {
 export function StarsliceHome() {
   const done = useDone();
   const next = nextLevel(done);
+  const last = levelsListed(next);
   return (
     <Container wide className="flex flex-1 flex-col gap-5 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-8">
       <section className="starslice-sky relative overflow-hidden rounded-3xl p-5 text-white sm:p-8">
@@ -59,7 +62,7 @@ export function StarsliceHome() {
           <div className="flex flex-col gap-2">
             <h2 className="text-4xl leading-none font-bold sm:text-5xl">{NAME}</h2>
             <p className="max-w-lg text-indigo-100 sm:text-lg">
-              Stars fly up into the night sky. Slice them before they fall, and leave the grumpy rocks alone. {LEVEL_COUNT} levels, each a little faster.
+              Stars fly up into the night sky. Slice them before they fall, and leave the grumpy rocks alone. Levels keep coming, each a little faster.
             </p>
           </div>
         </div>
@@ -68,13 +71,18 @@ export function StarsliceHome() {
       <div className="flex flex-col gap-6 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] md:items-start">
         <div className="flex flex-col gap-5">
           <Button size="lg" className="w-full sm:w-auto sm:self-start" onClick={() => navigate(`/starslice/${next}`)}>
-            <Play /> {done === LEVEL_COUNT ? `Play level ${next} again` : done === 0 ? 'Play level 1' : `Play level ${next}`}
+            <Play /> {done === 0 ? 'Play level 1' : `Play level ${next}`}
           </Button>
 
           <section className="flex flex-col gap-3" aria-label="Levels">
-            <h3 className="text-lg font-bold">Levels</h3>
+            <div className="flex flex-wrap items-baseline gap-3">
+              <h3 className="text-lg font-bold">Levels</h3>
+              <span className="bg-primary/10 text-primary inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-semibold">
+                <InfinityIcon className="size-4" aria-hidden /> Endless
+              </span>
+            </div>
             <ol className="grid grid-cols-4 gap-2 sm:grid-cols-6">
-              {LEVELS.map(({ level }) => {
+              {Array.from({ length: last }, (_, i) => i + 1).map((level) => {
                 const cleared = level <= done;
                 const open = level <= done + 1;
                 return (
@@ -100,8 +108,20 @@ export function StarsliceHome() {
                   </li>
                 );
               })}
+              <li aria-label={`More levels after level ${last}, and on without end`}>
+                <span
+                  aria-hidden
+                  className="border-muted-foreground/40 text-muted-foreground flex h-16 flex-col items-center justify-center rounded-xl border-2 border-dashed text-lg font-bold"
+                >
+                  <span>…</span>
+                  <InfinityIcon className="size-3.5" />
+                </span>
+              </li>
             </ol>
-            <p className="text-muted-foreground text-sm">Finish a level to open the next. {done === LEVEL_COUNT ? 'You’ve finished them all!' : `${done} of ${LEVEL_COUNT} finished.`}</p>
+            <p className="text-muted-foreground text-sm">
+              Finish a level to open the next. There’s no last level: {last + 1}, {last + 2}, {last + 3} and more keep coming.
+              {done > 0 ? ` ${done} finished.` : ''}
+            </p>
           </section>
 
           <section className="flex flex-col gap-2" aria-label="How to play">
@@ -143,12 +163,17 @@ export function StarslicePlay({ level }: { level: number }) {
   const { user } = useUser();
   const [done, setDone] = useState(loadDone);
   const [seed, setSeed] = useState(rollSeed);
+  // A go starts when an open level opens, and with each Play again or Try again (a new sky).
+  usePlayStart('starslice', cfg && level <= done + 1 ? seed : null);
   const [paused, setPaused] = useState(false);
   const [hud, setHud] = useState({ hearts: HEARTS, sliced: 0 });
   const [end, setEnd] = useState<End | null>(null);
+  // The drawer when a level is done; closing it leaves the end card over the sky.
+  const [drawer, setDrawer] = useState(false);
   const play = useFullScreenPlay({ touchDefault: true });
 
   const again = useCallback(() => {
+    setDrawer(false);
     setSeed(rollSeed());
     setHud({ hearts: HEARTS, sliced: 0 });
     setEnd(null);
@@ -159,6 +184,7 @@ export function StarslicePlay({ level }: { level: number }) {
     (outcome: 'won' | 'lost', sliced: number) => {
       setEnd({ outcome, sliced });
       if (outcome !== 'won') return;
+      setDrawer(true);
       setDone(saveDone(level));
       if (user) shareDone().then(setDone, () => {});
     },
@@ -184,7 +210,7 @@ export function StarslicePlay({ level }: { level: number }) {
     };
   }, []);
 
-  if (!cfg) return <Missing text={`There’s no level ${level}. There are ${LEVEL_COUNT}.`} />;
+  if (!cfg) return <Missing text={`There’s no level ${level}.`} />;
   if (level > done + 1) return <Missing text={`Level ${level} opens once you finish level ${level - 1}.`} level={nextLevel(done)} />;
 
   const status = (
@@ -253,32 +279,61 @@ export function StarslicePlay({ level }: { level: number }) {
         </Fit>
       </PlayFrame>
       {!play.on && <p className="text-muted-foreground text-center text-sm">Drag across the stars, or tap them. Leave the rocks alone.</p>}
+      <Dialog
+        open={drawer && end?.outcome === 'won'}
+        onClose={() => setDrawer(false)}
+        title={`Level ${level} done!`}
+        description={end ? `You sliced ${end.sliced} of ${cfg.target}.` : undefined}
+        footer={
+          // Only once a level's done, so the main button takes focus (Enter) then.
+          end?.outcome === 'won' && (
+            <>
+              <Button variant="outline" onClick={() => setDrawer(false)}>
+                Look at it
+              </Button>
+              <FocusedButton onClick={() => navigate(`/starslice/${level + 1}`)}>
+                <Play /> Level {level + 1}
+              </FocusedButton>
+            </>
+          )
+        }
+      >
+        {end?.outcome === 'won' && (
+          <>
+            <div className="starslice-sky mb-4 flex h-28 items-center justify-center rounded-2xl" aria-hidden>
+              <StarsliceIcon className="size-20" />
+            </div>
+            <DrawerLeaderboard title={`${NAME} leaderboard`} note="Levels finished" href="/starslice/leaderboard" signIn={SIGN_IN}>
+              <StarsliceBoardList limit={DRAWER_TOP} dense />
+            </DrawerLeaderboard>
+          </>
+        )}
+      </Dialog>
     </Container>
   );
 }
 
 function EndCard({ level, end, target, signedIn, onAgain }: { level: number; end: End; target: number; signedIn: boolean; onAgain: () => void }) {
   const won = end.outcome === 'won';
-  const last = level === LEVEL_COUNT;
   return (
     <Over>
-      <p className="text-2xl font-bold">{won ? (last ? 'Every level done!' : `Level ${level} done!`) : 'Out of hearts'}</p>
+      <p className="text-2xl font-bold">{won ? `Level ${level} done!` : 'Out of hearts'}</p>
       <p className="text-indigo-100">
         {won
           ? `You sliced ${end.sliced} of ${target}.${signedIn ? ' It’s on the leaderboard.' : ''}`
           : `You sliced ${end.sliced} of ${target}. A star fell, or a rock got sliced.`}
       </p>
       <OverButtons>
-        {won && !last ? (
+        {won ? (
           <FocusedButton onClick={() => navigate(`/starslice/${level + 1}`)}>
             <Play /> Level {level + 1}
           </FocusedButton>
         ) : (
           <FocusedButton onClick={onAgain}>
-            <RotateCcw /> {won ? 'Play again' : 'Try again'}
+            <RotateCcw /> Try again
           </FocusedButton>
         )}
-        {won && !last && (
+        {won && (
           <Button variant="outline" onClick={onAgain}>
             <RotateCcw /> Play again
           </Button>
@@ -344,7 +399,7 @@ export function StarsliceLeaderboardPage() {
   );
 }
 
-function StarsliceBoardList({ limit }: { limit?: number }) {
+function StarsliceBoardList({ limit, dense }: { limit?: number; dense?: boolean }) {
   return (
     <BoardList<StarsliceEntry>
       board={`starslice:${STARSLICE_BOARD}`}
@@ -355,9 +410,10 @@ function StarsliceBoardList({ limit }: { limit?: number }) {
           .then(() => api<StarsliceBoard>(`/api/starslice/boards/${STARSLICE_BOARD}`))
       }
       limit={limit}
-      compact={limit !== undefined}
+      compact={limit !== undefined && !dense}
+      dense={dense}
       empty={<EmptyBoard>Nobody’s finished a level yet. Be the first!</EmptyBoard>}
-      show={(row) => ({ value: row.done === LEVEL_COUNT ? `All ${LEVEL_COUNT}` : `${row.done} of ${LEVEL_COUNT}`, detail: 'levels' })}
+      show={(row) => ({ value: String(row.done), detail: row.done === 1 ? 'level' : 'levels' })}
     />
   );
 }

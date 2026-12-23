@@ -6,8 +6,7 @@ import { usePeople, useUser } from '@webecke/sdk/react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { allAround, byId, standings, type AllAroundRow, type GameMap, type StandingRow } from '../shared/scoring';
 import { CONTEST_IDS } from '../shared/contests';
-import type { Board, ContestId, Game, Pick, PickView, Team } from '../shared/types';
-import { isHidden } from '../shared/types';
+import type { Board, ContestId, Game, Pick, Team } from '../shared/types';
 import { api } from './api';
 
 export interface BoardState {
@@ -73,11 +72,10 @@ export function BoardProvider({ children }: { children: ReactNode }) {
   const value = useMemo<BoardState>(() => {
     const games = board?.games ?? [];
     const meId = board?.me?.id ?? null;
-    const rawMine = (meId && board?.picks[meId]) || {};
-    const mine = Object.fromEntries(Object.entries(rawMine).filter((e): e is [string, Pick] => !isHidden(e[1])));
+    const mine = (meId && board?.picks[meId]) || {};
     const tables = Object.fromEntries(CONTEST_IDS.map((c) => [c, standings(c, games, board?.picks ?? {})])) as Record<ContestId, StandingRow[]>;
     const setMine = (picks: Record<string, Pick>) =>
-      setBoard((b) => (b && meId ? { ...b, picks: { ...b.picks, [meId]: picks as Record<string, PickView> } } : b));
+      setBoard((b) => (b && meId ? { ...b, picks: { ...b.picks, [meId]: picks } } : b));
     return {
       board,
       error,

@@ -17,8 +17,9 @@ every change, including the ways it must fail.
 
 ## The two doors
 
-- **`/api/*`, for builders** (`worker/api.ts`): their requests, messages, screenshots,
-  the bot's progress notes, Ship it and closing without shipping. A request is visible to the person who asked and to admins (404 to
+- **`/api/*`, for builders** (`worker/api.ts`): their requests, messages, screenshots
+  (the bot's, and the ones people send with a message to show what's wrong), the bot's
+  progress notes, Ship it and closing without shipping. A request is visible to the person who asked and to admins (404 to
   anyone else). The person who asked and admins can write in it, and each message records
   who wrote it; only the person who asked can ship, and they or an admin can close it. An
   admin's message wakes the bot but never takes back the asker's Ship it.
@@ -69,11 +70,14 @@ on first run). Set it to `anonymous` to see the app signed out.
 | --- | --- |
 | `src/` | The page: React + Vite. `App.tsx` routes to `pages/`: the list, a new request, one request (`/r/<id>`) |
 | `src/components/StatusTrack.tsx` | The tracker on a request: sent, building, review, shipping, live |
+| `src/components/Attachments.tsx` | Screenshots a builder is about to send: attach button, paste, drop, previews |
+| `src/screenshots.ts` | Shrinks each screenshot to a JPEG under 1 MB in the browser before it's sent |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `worker/index.ts` | The Worker: `webeckeApp()` hands you `user`; sets security headers |
 | `worker/api.ts` | The builders' API under `/api/*` |
 | `worker/mcp.ts` | The bot's MCP server at `/mcp` |
 | `worker/store.ts` | The database queries |
+| `worker/images.ts` | Checks a screenshot is a real PNG, JPEG or WebP, from either door |
 | `worker/notify.ts` | Wakes the bot |
 | `shared/build.ts` | Statuses, types and limits used by both the page and the Worker |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
@@ -145,7 +149,8 @@ the header's color. Use the color tokens (`bg-primary`, `text-muted-foreground`,
 people can add the app to their phone's home screen; a bad icon fails the build with
 what to fix. Keep `"/icons/"` in `publicPaths` in `app.json`: phones fetch these without
 signing in. Don't add a service worker; the app doesn't need one to go on the home
-screen, and one that caches pages could show someone else's on a shared phone.
+screen. If the owner asks for the app to work offline, use the SDK's (`webeckeOffline()`
+and `registerOffline()`, in `packages/sdk/README.md`); CI refuses one of the app's own.
 
 Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 `@webecke/ui` if the app wants something playful. People's profile pictures come as

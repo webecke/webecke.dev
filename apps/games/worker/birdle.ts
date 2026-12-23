@@ -32,6 +32,7 @@ export async function handleBirdle(request: Request, env: Env, user: WebeckeUser
     }
     if (body.seconds !== undefined && !isInt(body.seconds, 1, MAX_SECONDS)) return bad('That time doesn’t look right.');
     if (body.playedAt !== undefined && !isInt(body.playedAt, 1, Number.MAX_SAFE_INTEGER)) return bad('When was it played?');
+    if (body.claimed !== undefined && body.claimed !== true) return bad('Was it claimed?');
     const answer = answerFor(body.day, ANSWERS);
     const words = guesses as string[];
     const result = outcome(words, answer);
@@ -39,6 +40,9 @@ export async function handleBirdle(request: Request, env: Env, user: WebeckeUser
     if (result === 'playing' || (result === 'won' && words.indexOf(answer) !== words.length - 1)) return bad('That game isn’t finished.');
 
     if (!dailyIsOpen(body.day, now)) return json({ counted: false, reason: 'closed' } satisfies BirdleResult);
+    // Played signed out and claimed by whoever signed in next: a loss would only set them
+    // back (and use up their go at the day's word), so only a win is kept.
+    if (body.claimed === true && result !== 'won') return json({ counted: false, reason: 'claimed-loss' } satisfies BirdleResult);
     const at = now.toISOString();
     const playedAt = playedAtFrom(body.playedAt as number | undefined, now);
     const { meta } = await env.DB.prepare(

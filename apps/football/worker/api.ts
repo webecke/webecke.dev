@@ -1,13 +1,12 @@
 /**
  * The API under /api/*.
  *
- * Anyone can read the board (games, scores, and everyone's picks once they're locked
- * in). Making picks needs a sign-in; admins (user.role) also manage games and scores.
+ * Anyone can read the board (games, scores, and everyone's picks, at any time). Making picks needs a sign-in; admins (user.role) also manage games and scores.
  */
 import type { WebeckeUser } from '@webecke/sdk';
 import { isContestId } from '../shared/contests';
-import { applyPick, byId, checkPick, descendants, hasStarted, lockAt, revealAt, type GameMap } from '../shared/scoring';
-import type { Board, Game, Pick, PickView } from '../shared/types';
+import { applyPick, byId, checkPick, descendants, hasStarted, lockAt } from '../shared/scoring';
+import type { Board, Game } from '../shared/types';
 import { loadGames, loadPicks, loadPlayerPicks, loadPlayers, loadTeams, savePickStatement, upsertTeamStatement } from './db';
 import type { Env } from './env';
 import { espnDay, fetchGame, fetchScoreboard, type Fetch } from './espn';
@@ -56,20 +55,6 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
 
 // ---------- the board ----------
 
-/** Everyone's picks, with picks that could still be copied hidden from everyone but their owner. */
-export function maskPicks(all: Record<string, Record<string, Pick>>, games: GameMap, viewer: string | null, now: number) {
-  const out: Record<string, Record<string, PickView>> = {};
-  for (const [player, picks] of Object.entries(all)) {
-    out[player] = {};
-    for (const [gameId, p] of Object.entries(picks)) {
-      const g = games[gameId];
-      if (!g) continue;
-      out[player][gameId] = player === viewer || now >= revealAt(g, games) ? p : { hidden: true };
-    }
-  }
-  return out;
-}
-
 async function board(db: D1Database, user: WebeckeUser | null, now: number): Promise<Board> {
   const [teams, games, picks] = await Promise.all([loadTeams(db), loadGames(db), loadPicks(db)]);
   const players = await loadPlayers(db, Object.keys(picks));
@@ -79,7 +64,7 @@ async function board(db: D1Database, user: WebeckeUser | null, now: number): Pro
     teams,
     games,
     players,
-    picks: maskPicks(picks, byId(games), user?.id ?? null, now),
+    picks,
   };
 }
 

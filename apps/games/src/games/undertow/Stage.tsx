@@ -189,6 +189,9 @@ export function Stage({
       const others = interpolate(snaps.current, performance.now() - 100);
       const people: { key: string; x: number; y: number; flags: number; me?: boolean }[] = [];
       for (const [key, x, y, flags] of others) if (key !== you?.key) people.push({ key, x, y, flags });
+      // A Mimic sees who they can ambush: a pink ring at the diver's feet.
+      const prey = lastNear.kill && you?.alive && gm.phase === 'play' ? people.find((p) => p.key === lastNear.kill) : undefined;
+      if (prey) ring(g, prey.x, prey.y + 0.25, 0.5 + pulse * 0.08, '255, 107, 143');
       const hidden = !!you?.pipe;
       if (you && !hidden && (gm.phase === 'play' || gm.phase === 'reveal'))
         people.push({ key: you.key, x: m.x, y: m.y, flags: (ghost ? GHOST : 0) | (m.facing < 0 ? FACING_LEFT : 0) | (m.walking ? WALKING : 0), me: true });
@@ -244,9 +247,9 @@ export function Stage({
       }
 
       // What's in reach, a few times a second.
-      if (t - nearAt > 150) {
+      if (t - nearAt > 100) {
         nearAt = t;
-        const n = findNear(gm, m, others);
+        const n = findNear(gm, m, others, lastNear.kill);
         if (!sameNear(n, lastNear)) {
           lastNear = n;
           nearRef.current(n);
@@ -289,7 +292,10 @@ function interpolate(snaps: Snap[], t: number): Pos[] {
   });
 }
 
-function findNear(gm: GameView, m: Me, others: Pos[]): Near {
+/** Once a diver is in reach, they stay picked a little further out, so the button doesn't flicker. */
+const KILL_HOLD = 0.35;
+
+function findNear(gm: GameView, m: Me, others: Pos[], picked: string | null): Near {
   const you = gm.you;
   const room = roomAt(m.x, m.y)?.name ?? null;
   if (!you || gm.phase !== 'play' || you.pipe) return { ...NOBODY_NEAR, room, pipe: you?.pipe ?? null };
@@ -311,11 +317,13 @@ function findNear(gm: GameView, m: Me, others: Pos[]): Near {
     near.pipe = PIPES.find((p) => d(p) <= PIPE_RANGE)?.id ?? null;
     const mates = new Set(you.mates);
     let best: string | null = null;
-    let bestD = KILL_RANGE;
+    let bestD = Infinity;
     for (const [key, x, y, flags] of others) {
       if (key === you.key || mates.has(key) || flags & GHOST) continue;
-      const dd = Math.hypot(x - m.x, y - m.y);
-      if (dd <= bestD && reaches(m, { x, y }, KILL_RANGE)) [best, bestD] = [key, dd];
+      const range = KILL_RANGE + (key === picked ? KILL_HOLD : 0);
+      // The one already picked wins ties, so the target doesn't hop between two divers.
+      const dd = Math.hypot(x - m.x, y - m.y) - (key === picked ? KILL_HOLD : 0);
+      if (dd < bestD && reaches(m, { x, y }, range)) [best, bestD] = [key, dd];
     }
     near.kill = best;
   }

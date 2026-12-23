@@ -3,12 +3,13 @@
  * Anyone signed in can join until the host starts.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Alert, AlertDescription, Button, cn } from '@webecke/ui';
-import { Check, Copy, Crown, LogIn, Play, Share2, UserMinus, Users, XCircle } from 'lucide-react';
+import { Alert, AlertDescription, Button, ButtonLink, cn } from '@webecke/ui';
+import { Check, Copy, Crown, LogIn, OctagonX, Play, Share2, Tv, UserMinus, Users } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { MAX_PLAYERS, MIN_PLAYERS, SETTING_CHOICES, SUITS, maxMimics, type ClientMessage, type GameView, type Settings } from '../../../shared/undertow/online';
 import { DiverBadge } from './art';
 import { Panel, UndertowPage } from './parts';
+import { CopyCode } from '../../components/CopyCode';
 
 export function Lobby({ game, send, error }: { game: GameView; send: (m: ClientMessage) => void; error: string | null }) {
   const { user, login } = useUser();
@@ -30,14 +31,22 @@ export function Lobby({ game, send, error }: { game: GameView; send: (m: ClientM
     n < MIN_PLAYERS ? `You need at least ${MIN_PLAYERS} players (${n} so far).` : game.settings.mimics > maxMimics(n) ? `${game.settings.mimics} Mimics need at least ${game.settings.mimics * 3 + 1} players.` : null;
 
   return (
-    <UndertowPage title={`Game ${game.code}`}>
+    <UndertowPage
+      title={`Game ${game.code}`}
+      action={
+        // TV mode (TvGame.tsx): the game on a big screen for the room, never anyone's secrets.
+        <ButtonLink href={`/undertow/${game.code}/tv`} variant="ghost" size="icon" aria-label="TV mode: show the game on a TV" title="TV mode">
+          <Tv />
+        </ButtonLink>
+      }
+    >
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       <div className="grid gap-4 lg:grid-cols-[1fr_1.1fr]">
         <div className="flex flex-col gap-4">
           <Panel>
             <p className="text-muted-foreground text-sm font-semibold tracking-[0.2em] uppercase">Join code</p>
-            <p className="font-heading text-(--glow) text-6xl font-bold tracking-[0.25em]">{game.code}</p>
-            <p className="text-muted-foreground text-sm">Everyone opens games.webecke.dev/undertow on their own phone and types it in.</p>
+            <CopyCode code={game.code} className="font-heading text-(--glow) self-start text-5xl font-bold tracking-[0.2em] sm:text-6xl" />
+            <p className="text-muted-foreground text-sm">Everyone opens {location.host} on their own phone and types it in.</p>
             <div className="flex flex-wrap gap-2">
               {'share' in navigator && (
                 <Button variant="outline" onClick={share}>
@@ -126,7 +135,7 @@ export function Lobby({ game, send, error }: { game: GameView; send: (m: ClientM
                   <Play /> Start the dive
                 </Button>
                 <Button size="lg" variant="outline" onClick={() => send({ t: 'cancel' })}>
-                  <XCircle /> End game
+                  <OctagonX /> End game
                 </Button>
               </div>
             </div>
@@ -146,7 +155,8 @@ export function Lobby({ game, send, error }: { game: GameView; send: (m: ClientM
   );
 }
 
-function Rules({ settings, players, disabled, onChange }: { settings: Settings; players: number; disabled: boolean; onChange: (s: Settings) => void }) {
+/** The host's rules, in the lobby here and in a Webecke Party room's settings (src/party/activities.tsx). */
+export function Rules({ settings, players, disabled, onChange }: { settings: Settings; players: number; disabled: boolean; onChange: (s: Settings) => void }) {
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => onChange({ ...settings, [k]: v });
   const seg = <K extends 'mimics' | 'cooldown' | 'talk' | 'vote' | 'tasks' | 'bells'>(k: K, label: string, fmt: (v: number) => string) => (
     <Row label={label}>

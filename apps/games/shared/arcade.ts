@@ -6,17 +6,17 @@
  * leaderboards and gets back. No React.
  *
  * Leaderboards: "daily:<yyyy-mm-dd>" (each person's best run that day) and "best" (each
- * person's best run ever). The server keeps one row per person, game and day: their best
+ * person's best run ever). Their pages show all time first. The server keeps one row per person, game and day: their best
  * that day. Scores come from the phone, so the server only turns away ones no real run
  * could reach (`plausible`); it can't prove a run happened.
  */
 
 import { MAX_SECONDS, dailyBoardDay, type Leaderboard, type RankedEntry } from './boards';
 
-export const ARCADE_GAMES = ['dash', 'parry', 'slinger', 'tiles', 'weave', 'buzzybee'] as const;
+export const ARCADE_GAMES = ['dash', 'parry', 'slinger', 'tiles', 'weave', 'buzzybee', 'puppatch'] as const;
 export type ArcadeGame = (typeof ARCADE_GAMES)[number];
 
-export const ARCADE_NAMES: Record<ArcadeGame, string> = { dash: 'Dungeon Dash', parry: 'Parry', slinger: 'Spell Slinger', tiles: 'Tiles', weave: 'Spellweave', buzzybee: 'Buzzy Bee' };
+export const ARCADE_NAMES: Record<ArcadeGame, string> = { dash: 'Dungeon Dash', parry: 'Parry', slinger: 'Spell Slinger', tiles: 'Tiles', weave: 'Spellweave', buzzybee: 'Buzzy Bee', puppatch: 'Puppy Patch' };
 
 /** What `reached` counts in each game: the deepest floor, parries made, the wave reached, tiles tapped, the chapter reached. */
 export function reachedLabel(game: ArcadeGame, reached: number): string {
@@ -25,6 +25,7 @@ export function reachedLabel(game: ArcadeGame, reached: number): string {
   if (game === 'tiles') return `${reached} ${reached === 1 ? 'tile' : 'tiles'}`;
   if (game === 'weave') return `Chapter ${reached}`;
   if (game === 'buzzybee') return `${reached} ${reached === 1 ? 'trunk' : 'trunks'}`;
+  if (game === 'puppatch') return `Wave ${reached}`;
   return `Wave ${reached}`;
 }
 
@@ -95,6 +96,10 @@ export function plausible(game: ArcadeGame, score: number, reached: number, seco
   if (game === 'buzzybee') {
     // The trunks come one every second and a half or so, and each is worth one point.
     return score === reached && reached <= seconds * 1.2 + 2;
+  }
+  if (game === 'puppatch') {
+    // A wave takes a few seconds, and even a packed meadow scores well under this.
+    return reached <= Math.ceil(seconds / 2) + 1 && score <= seconds * 4000 + 2000;
   }
   if (game === 'weave') {
     // Turn-based, but a chapter takes several moves and a move's cascades take a moment to

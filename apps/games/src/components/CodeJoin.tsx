@@ -2,12 +2,17 @@
  * Joining by code: one code means one game, whatever kind, so every join box asks
  * /api/codes/<code> which game has it and goes there (`/<game>/<CODE>`). A Mafia code
  * typed into Chess's box still takes you to the Mafia game, and the box says so on the
- * way. The front page's ticket (`JoinTicket`) and each game's box use this.
+ * way. The front page's bar (`JoinBar`, whose Enter code button opens `CodeDialog`) and
+ * each game's box use this.
+ *
+ * Codes are six letters. Games opened before that keep four-letter codes: those join
+ * with Enter or the Join button, since four letters could be the start of a six.
  */
-import { Alert, AlertDescription, Button, cn } from '@webecke/ui';
-import { ArrowRight, LoaderCircle, Ticket } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { CODE_LENGTH, isCode, normalizeCode, type CodeLookup } from '../../shared/venue';
+import { Alert, AlertDescription, Button, Dialog, Sherryl, cn } from '@webecke/ui';
+import { LoaderCircle, Ticket } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
+import { CODE_LENGTH, OLD_CODE_LENGTH, isCode, normalizeCode, type CodeLookup } from '../../shared/venue';
 import { ApiError, api } from '../api';
 import { GAMES, type Game } from '../games';
 import { navigate } from '../router';
@@ -30,7 +35,7 @@ export function useCodeJoin(notFound: string) {
     const c = normalizeCode(code);
     if (!isCode(c)) {
       setMisses((n) => n + 1);
-      return setError(`A code is ${CODE_LENGTH} letters with no vowels, like BRKT.`);
+      return setError(`A code is ${CODE_LENGTH} letters with no vowels, like BRKTMP.`);
     }
     setBusy(true);
     setError(null);
@@ -59,18 +64,34 @@ export function useCodeJoin(notFound: string) {
     found,
     misses,
     join,
-    ready: code.length === CODE_LENGTH,
+    ready: code.length === CODE_LENGTH || code.length === OLD_CODE_LENGTH,
   };
 }
 
 type Box = ReturnType<typeof useCodeJoin>;
 
 /**
- * The code as four letter cells, like the number on a ticket. One real field sits over
- * them (see-through), so typing, pasting, the phone's keyboard and screen readers all
- * work as usual; the cells only show what's in it. The fourth letter joins by itself.
+ * The code as six letter cells, like the number on a ticket, in two threes. One real
+ * field sits over them (see-through), so typing, pasting, the phone's keyboard and
+ * screen readers all work as usual; the cells only show what's in it. The sixth letter
+ * joins by itself. `onTicket`: on gold (pale paper, dark ink, in light and dark).
+ * `compact`: small cells, for a one-line bar.
  */
-export function CodeCells({ box, label, className, onTicket = false }: { box: Box; label: string; className?: string; onTicket?: boolean }) {
+export function CodeCells({
+  box,
+  label,
+  className,
+  onTicket = false,
+  compact = false,
+  inputRef,
+}: {
+  box: Box;
+  label: string;
+  className?: string;
+  onTicket?: boolean;
+  compact?: boolean;
+  inputRef?: RefObject<HTMLInputElement | null>;
+}) {
   const [focused, setFocused] = useState(false);
   const typed = useRef(box.code);
   useEffect(() => {
@@ -82,7 +103,7 @@ export function CodeCells({ box, label, className, onTicket = false }: { box: Bo
   return (
     <div className={cn('relative rounded-xl', focused && 'ring-ring ring-offset-background ring-2 ring-offset-2', className)}>
       {/* Keyed by misses, so the shake plays again on each miss without touching the field. */}
-      <div key={box.misses} aria-hidden className={cn('grid grid-cols-4 gap-2', box.misses > 0 && 'code-miss')}>
+      <div key={box.misses} aria-hidden className={cn('grid grid-cols-6', compact ? 'gap-1' : 'gap-1.5', box.misses > 0 && 'code-miss')}>
         {Array.from({ length: CODE_LENGTH }, (_, i) => {
           const letter = box.code[i];
           const here = focused && i === at && !box.found;
@@ -90,7 +111,10 @@ export function CodeCells({ box, label, className, onTicket = false }: { box: Bo
             <span
               key={i}
               className={cn(
-                'font-heading relative flex h-14 items-center justify-center rounded-lg border-2 text-3xl font-bold shadow-xs transition-colors',
+                'font-heading relative flex items-center justify-center rounded-lg border-2 font-bold shadow-xs transition-colors',
+                compact ? 'h-11 w-8 text-xl' : 'h-14 text-3xl',
+                // A little more room between the threes, so the code reads as two halves.
+                i === CODE_LENGTH / 2 && (compact ? 'ml-1' : 'ml-1.5'),
                 // On the gold ticket the cells are the same in light and dark: pale paper, dark ink.
                 onTicket ? 'text-brand-accent-foreground bg-white/80' : 'bg-card',
                 box.error
@@ -107,12 +131,13 @@ export function CodeCells({ box, label, className, onTicket = false }: { box: Bo
                 box.found && 'border-primary bg-primary text-primary-foreground',
               )}
             >
-              {letter ?? (here && <span className="bg-primary h-7 w-0.5 animate-pulse rounded-full" />)}
+              {letter ?? (here && <span className={cn('bg-primary w-0.5 animate-pulse rounded-full', compact ? 'h-5' : 'h-7')} />)}
             </span>
           );
         })}
       </div>
       <input
+        ref={inputRef}
         value={box.code}
         onChange={(e) => box.setCode(e.target.value)}
         onFocus={() => setFocused(true)}
@@ -157,7 +182,7 @@ export function CodeJoin({ label = 'Game code', notFound = 'There’s no game wi
   return (
     <form onSubmit={box.join} className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
-        <CodeCells box={box} label={label} className="min-w-0 flex-1 sm:max-w-72" />
+        <CodeCells box={box} label={label} className="min-w-0 flex-1 sm:max-w-80" />
         <Button type="submit" size="lg" className="h-14" disabled={box.busy || !box.ready || !!box.found}>
           {box.busy || box.found ? <LoaderCircle className="animate-spin" /> : 'Join'}
         </Button>
@@ -168,38 +193,74 @@ export function CodeJoin({ label = 'Game code', notFound = 'There’s no game wi
 }
 
 /**
- * The front page's join box, drawn as a carnival ticket in the carnival's gold, the same
- * in light and dark: notches bitten out of its edges and a torn line by the stub (across
- * the top on a phone, down the side from `sm`), and the code as the ticket's number.
- * Any code, any game.
+ * The front page's join bar: one slim gold bar, the same in light and dark, with an Enter
+ * code button that opens the code box (`CodeDialog`). Any code, any game.
  */
-export function JoinTicket() {
+export function JoinBar() {
+  const [open, setOpen] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  function enter() {
+    // A phone only brings its keyboard up for a field focused during the tap itself, so
+    // open the dialog now (not on the next render) and put the cursor in the code here.
+    flushSync(() => setOpen(true));
+    input.current?.focus();
+  }
+  return (
+    <>
+      <div className="bg-brand-accent text-brand-accent-foreground flex items-center gap-2 rounded-2xl py-2 pr-2 pl-1.5 shadow-md min-[400px]:gap-2.5">
+        <Sherryl pose="celebrating" size="sm" className="size-10 rounded-none bg-transparent max-[359px]:hidden min-[400px]:size-13" />
+        <h2 className="font-heading min-w-0 flex-1 truncate text-lg leading-tight font-bold min-[360px]:text-xl">Join the party</h2>
+        <Button onClick={enter} className="bg-brand text-brand-foreground hover:bg-brand/90 h-12 shrink-0 rounded-xl px-3">
+          <Ticket className="max-[399px]:hidden" /> Enter code
+        </Button>
+      </div>
+      <CodeDialog open={open} onClose={() => setOpen(false)} inputRef={input} />
+    </>
+  );
+}
+
+/**
+ * The code box in a dialog: a sheet from the bottom on a phone, a card on a laptop. It
+ * starts empty each time it opens. To bring a phone's keyboard up with it, open it with
+ * `flushSync` and focus `inputRef` in the tap's own handler, as `JoinBar` does.
+ */
+export function CodeDialog({ open, onClose, inputRef }: { open: boolean; onClose: () => void; inputRef?: RefObject<HTMLInputElement | null> }) {
+  const own = useRef<HTMLInputElement>(null);
+  const input = inputRef ?? own;
+  // Each closing clears the box, so it opens empty (not on opening: that would swap the
+  // field out from under the cursor).
+  const [closed, setClosed] = useState(0);
+  useEffect(() => {
+    if (!open) return setClosed((n) => n + 1);
+    // After the dialog has focused itself (its effect runs first), put the cursor in the
+    // code, so a phone's keyboard comes up with it.
+    input.current?.focus();
+  }, [open]);
+  // On a phone it drops from the top, not the shared sheet from the bottom: the keyboard would cover that.
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Enter a code"
+      description="The code from whoever’s hosting, or on the big screen. It works for any game."
+      className="top-0 bottom-auto max-h-[60svh] rounded-t-none rounded-b-xl pt-[env(safe-area-inset-top)] sm:max-h-[85svh] sm:rounded-xl sm:pt-0"
+    >
+      <CodeForm key={closed} inputRef={input} />
+    </Dialog>
+  );
+}
+
+function CodeForm({ inputRef }: { inputRef: RefObject<HTMLInputElement | null> }) {
   const box = useCodeJoin('No game has that code right now. Check it with whoever has the game open.');
   return (
-    <form onSubmit={box.join} className="ticket bg-brand-accent text-brand-accent-foreground relative flex flex-col rounded-2xl shadow-md sm:flex-row">
-      <div
-        aria-hidden
-        className="flex items-center gap-1.5 border-b-2 border-dashed border-current/25 px-4 py-2 text-xs font-bold tracking-[0.25em] uppercase sm:w-14 sm:shrink-0 sm:justify-center sm:border-r-2 sm:border-b-0 sm:px-0 sm:py-0"
-      >
-        <span className="flex items-center gap-1.5 opacity-75 sm:-rotate-90 sm:whitespace-nowrap">
-          <Ticket className="size-4 sm:rotate-90" /> Admit all
-        </span>
+    <form onSubmit={box.join} className="flex flex-col gap-3 pt-1">
+      <div className="flex items-center gap-2">
+        <CodeCells box={box} label="Join code" inputRef={inputRef} className="min-w-0 flex-1" />
+        <Button type="submit" size="lg" className="h-14" disabled={box.busy || !box.ready || !!box.found}>
+          {box.busy || box.found ? <LoaderCircle className="animate-spin" /> : 'Join'}
+        </Button>
       </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-3 p-4 sm:pl-5">
-        <div className="flex flex-col">
-          <h2 className="text-lg leading-tight font-bold">Got a code?</h2>
-          <p className="text-sm opacity-80">Type it in to join any game: Mafia, Chess, Goat Royale…</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <CodeCells box={box} label="Join code" onTicket className="min-w-0 flex-1" />
-          <Button type="submit" size="icon" aria-label="Join" className="size-14 shrink-0 rounded-lg bg-brand text-brand-foreground hover:bg-brand/90" disabled={box.busy || !box.ready || !!box.found}>
-            {box.busy || box.found ? <LoaderCircle className="size-6 animate-spin" /> : <ArrowRight className="size-6" />}
-          </Button>
-        </div>
-        <div className="empty:hidden">
-          <CodeStatus box={box} />
-        </div>
-      </div>
+      <CodeStatus box={box} />
     </form>
   );
 }

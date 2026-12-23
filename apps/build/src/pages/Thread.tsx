@@ -1,8 +1,9 @@
 /**
- * One request: the conversation with the bot as a terminal log, its screenshots in
- * line, the pull request, and the builder's buttons (reply, Ship it, close). Admins can
- * write on anyone's request and close it too, but only the person who asked can ship.
- * Each message shows who wrote it; an admin's is marked (admin).
+ * One request: the conversation with the bot as a terminal log, screenshots in line
+ * (the bot's on their own, a person's under the message they came with), the pull
+ * request, and the builder's buttons (reply, Ship it, close). Admins can write on
+ * anyone's request and close it too, but only the person who asked can ship. Each
+ * message shows who wrote it; an admin's is marked (admin).
  * Checks for news every 8 seconds while the page is on screen.
  */
 import { usePeople, useUser } from '@webecke/sdk/react';
@@ -10,10 +11,12 @@ import { Alert, Button, Dialog, Label, Textarea } from '@webecke/ui';
 import { ExternalLink, LoaderCircle, Rocket, X } from 'lucide-react';
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { isClosed, MAX_MESSAGE, prUrl, type Message, type ProgressNote, type RequestDetail, type Screenshot } from '../../shared/build';
+import { Attachments, useAttachments } from '../components/Attachments';
 import { StatusTrack } from '../components/StatusTrack';
 import { api } from '../api';
 import { threadKey } from '../keys';
 import { Link } from '../router';
+import { withScreenshots } from '../screenshots';
 import { ago, botActive, closedLine, STATUS_LABEL, statusClass, targetLabel, turnLine, turnOf } from '../status';
 import { useNow, usePolling } from '../usePolling';
 
@@ -30,6 +33,7 @@ export function Thread({ id }: { id: string }) {
   const [busy, setBusy] = useState<'send' | 'ship' | 'close' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
+  const shots = useAttachments();
   const { user } = useUser();
   const owner = data && !data.mine ? data.request.userId : null;
   const closer = data?.request.closedBy && data.request.closedBy !== user?.id ? data.request.closedBy : null;
@@ -71,9 +75,11 @@ export function Thread({ id }: { id: string }) {
     if (m.userId === null || m.userId === request.userId) return asker;
     return `${firstName(m.userId) ?? 'someone'} (admin)`;
   };
+  // A person's screenshots show under their message; the bot's stand on their own.
+  const shotsOf = (messageId: string) => screenshots.filter((s) => s.messageId === messageId);
   const entries: Entry[] = [
     ...messages.map((m): Entry => ({ kind: 'message', at: m.createdAt, message: m })),
-    ...screenshots.map((s): Entry => ({ kind: 'shot', at: s.createdAt, shot: s })),
+    ...screenshots.filter((s) => !s.messageId).map((s): Entry => ({ kind: 'shot', at: s.createdAt, shot: s })),
     ...progress.map((p): Entry => ({ kind: 'progress', at: p.createdAt, note: p })),
   ].sort((a, b) => a.at.localeCompare(b.at));
   const active = botActive(request.status, request.botTurn);
@@ -94,11 +100,21 @@ export function Thread({ id }: { id: string }) {
   }
 
   // The reply shows in the log straight away, and the turn goes to the bot, as the server
-  // will have it; if sending fails, the text goes back in the box.
+  // will have it; if sending fails, the text goes back in the box. With screenshots, the
+  // reply stays in the box, spinner on, until they're uploaded, and clears once they are.
   const send = (e?: FormEvent) => {
     e?.preventDefault();
     const body = draft.trim();
-    if (!body || busy) return;
+    if ((!body && !shots.items.length) || busy || shots.preparing) return;
+    if (shots.items.length) {
+      void act('send', async () => {
+        await api(`/api/requests/${id}/messages`, { method: 'POST', body: withScreenshots({ body }, shots.blobs) });
+        setDraft('');
+        shots.clear();
+        await refresh();
+      });
+      return;
+    }
     const before = data;
     const pending: Message = { id: `sending-${Date.now()}`, author: 'person', userId: user?.id ?? null, body, createdAt: new Date().toISOString() };
     setDraft('');
@@ -182,7 +198,29 @@ export function Thread({ id }: { id: string }) {
                   <span className={`text-sm ${e.message.author === 'bot' ? 'amber' : 'text-muted-foreground'}`}>
                     {sender(e.message)}&gt; <span className="text-muted-foreground">{ago(e.message.createdAt, now)}</span>
                   </span>
-                  <p className="border-border border-l-2 pl-3 break-words whitespace-pre-wrap">{e.message.body}</p>
+                  {e.message.body && <p className="border-border border-l-2 pl-3 break-words whitespace-pre-wrap">{e.message.body}</p>}
+                  {shotsOf(e.message.id).length > 0 && (
+                    <ul className="border-border flex flex-wrap gap-2 border-l-2 pl-3" aria-label="Screenshots sent with this message">
+                      {shotsOf(e.message.id).map((s, i) => (
+                        <li key={s.id}>
+                          <a
+                            href={`/api/requests/${id}/screenshots/${s.id}`}
+                            target="_blank"
+                            rel="noopener"
+                            aria-label={`Open screenshot ${i + 1} full size`}
+                            className="focus-visible:ring-ring block rounded-sm focus-visible:ring-2 focus-visible:outline-none"
+                          >
+                            <img
+                              src={`/api/requests/${id}/screenshots/${s.id}`}
+                              alt={`Screenshot ${i + 1} from ${asker}`}
+                              loading="lazy"
+                              className="border-border max-h-72 w-auto max-w-full rounded-sm border sm:max-h-96"
+                            />
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               ) : (
                 <li key={e.shot.id} className="flex flex-col gap-2">
@@ -228,7 +266,7 @@ export function Thread({ id }: { id: string }) {
           {error && <Alert variant="destructive">Lost the connection: {error}. Trying again…</Alert>}
 
           {canWrite && (
-            <form onSubmit={send} className="flex flex-col gap-2">
+            <form onSubmit={send} className="flex flex-col gap-2" {...shots.dropProps}>
               <Label htmlFor="reply">{mine ? 'reply' : 'reply as admin'}</Label>
               {replyNote && (
                 <p id="reply-note" className={`text-sm ${mine ? 'amber' : 'text-muted-foreground'}`}>
@@ -250,11 +288,15 @@ export function Thread({ id }: { id: string }) {
                 }
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={onKey}
+                onPaste={shots.onPaste}
               />
-              <Button type="submit" className="self-end" disabled={!draft.trim() || busy !== null}>
-                {busy === 'send' && <LoaderCircle className="animate-spin" />}
-                send
-              </Button>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <Attachments state={shots} disabled={busy !== null} />
+                <Button type="submit" className="self-end sm:self-start" disabled={(!draft.trim() && !shots.items.length) || shots.preparing || busy !== null}>
+                  {busy === 'send' && <LoaderCircle className="animate-spin" />}
+                  send
+                </Button>
+              </div>
             </form>
           )}
         </div>

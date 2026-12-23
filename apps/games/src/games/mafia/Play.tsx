@@ -4,7 +4,7 @@
  * end, with every role turned over and the whole story of what really happened.
  */
 import { Avatar, Button, ButtonLink, Dialog, Input, cn } from '@webecke/ui';
-import { Check, Eye, EyeOff, Ghost, Landmark, LoaderCircle, Lock, MessagesSquare, Moon, RotateCcw, Send, Skull, Sun, Trophy } from 'lucide-react';
+import { Check, Eye, EyeOff, Ghost, Landmark, LoaderCircle, Lock, MessagesSquare, Moon, RotateCcw, Send, ShieldCheck, Skull, Sun, Trophy, Wine } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CHAT_MAX, type ClientMessage, type GameView, type NewsItem, type PlayerView, type StoryLine } from '../../../shared/mafia/online';
 import { ROLES } from '../../../shared/mafia/roles';
@@ -22,6 +22,8 @@ export interface PlayProps {
   who: (key: string) => PlayerView | undefined;
   /** When the latest state arrived, for the clock. */
   stamp: number;
+  /** In a Webecke Party room, which has its own way back to the lobby. */
+  inRoom?: boolean;
 }
 const nameOf = (who: PlayProps['who']) => (key: string) => who(key)?.name ?? 'Someone';
 
@@ -124,7 +126,23 @@ function NewsCard({ item, g, name, who, delay }: { item: NewsItem; g: GameView; 
       </li>
     );
   }
-  const Icon = item.k === 'dawn' ? Sun : item.k === 'dusk' ? Moon : item.k === 'mayor' ? Landmark : null;
+  if (item.k === 'survived' && item.who?.length) {
+    const saved = item.who.map(who).filter((p) => !!p);
+    return (
+      <li className="team-town reveal bg-card flex items-center gap-3 rounded-2xl border border-(--town)/50 p-3 shadow-lg" style={{ animationDelay: `${delay}s` }}>
+        {saved.length > 0 && (
+          <span className="flex shrink-0 -space-x-3">
+            {saved.map((p) => (
+              <Face key={p.key} p={p} className="ring-card size-12 rounded-full ring-2" />
+            ))}
+          </span>
+        )}
+        <span className="font-heading min-w-0 flex-1 text-lg leading-snug font-bold">{line}</span>
+        <ShieldCheck className="size-6 shrink-0 text-(--town)" aria-hidden />
+      </li>
+    );
+  }
+  const Icon = item.k === 'dawn' ? Sun : item.k === 'dusk' ? Moon : item.k === 'mayor' ? Landmark : item.k === 'drink' ? Wine : null;
   return (
     <li className="reveal font-heading flex items-center gap-2 text-lg" style={{ animationDelay: `${delay}s` }}>
       {Icon && <Icon className="size-5 shrink-0 text-(--gold)" aria-hidden />}
@@ -341,7 +359,9 @@ export function DayPanel(props: PlayProps) {
       <Notes g={g} who={who} />
       {g.closing && (
         <div className="bg-highlight text-highlight-foreground flex items-center justify-between gap-3 rounded-2xl p-3" role="status">
-          <span className="font-semibold">All the votes are in. Last chance to change yours…</span>
+          <span className="font-semibold">
+            {g.waiting === 0 ? 'All the votes are in. Last chance to change yours…' : `${g.hostName} is closing the vote. Last chance to vote or switch…`}
+          </span>
           <Countdown timeLeft={g.timeLeft} stamp={stamp} urgentAt={10} />
         </div>
       )}
@@ -479,7 +499,7 @@ export function HunterPanel({ g, send, connected, who, stamp }: PlayProps) {
 
 // ---------- The end ----------
 
-export function OverPanel({ g, send, connected, who }: PlayProps) {
+export function OverPanel({ g, send, connected, who, inRoom }: PlayProps) {
   const w = g.winner!;
   const words = WINNER_WORDS[w.side];
   const won = new Set(w.keys);
@@ -520,15 +540,17 @@ export function OverPanel({ g, send, connected, who }: PlayProps) {
 
       <div className="flex flex-col gap-2 sm:flex-row">
         {g.host && (
-          <Button size="lg" className="sm:flex-1" onClick={() => send({ t: 'again' })} disabled={!connected}>
+          <Button size="lg" className={inRoom ? undefined : 'sm:flex-1'} onClick={() => send({ t: 'again' })} disabled={!connected}>
             <RotateCcw /> Play again with this crew
           </Button>
         )}
-        <ButtonLink href="/mafia" variant="outline" size="lg" className="sm:flex-1">
-          Back to Mafia
-        </ButtonLink>
+        {!inRoom && (
+          <ButtonLink href="/mafia" variant="outline" size="lg" className="sm:flex-1">
+            Back to Mafia
+          </ButtonLink>
+        )}
       </div>
-      {!g.host && <p className="text-muted-foreground text-center text-sm">Stay on this page: if {g.hostName} starts another game, you’ll be back in the lobby.</p>}
+      {!g.host && !inRoom && <p className="text-muted-foreground text-center text-sm">Stay on this page: if {g.hostName} starts another game, you’ll be back in the lobby.</p>}
     </div>
   );
 }

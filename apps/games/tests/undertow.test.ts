@@ -4,6 +4,7 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { WebeckeUser } from '@webecke/sdk';
 import { handleUndertow } from '../worker/undertow/api';
+import { TV_HEADER, acceptUndertow, undertowSocket } from '../worker/undertow/venue';
 import { RETRY_MS, UndertowHost, type Socket } from '../worker/undertow/host';
 import { KIND_HEADER, PLAYER_HEADER, readPerson as readSeat } from '../worker/venue/wire';
 import type { Env } from '../worker/env';
@@ -21,7 +22,7 @@ import {
   type Settings,
   type UndertowRecord,
 } from '../shared/undertow/online';
-import { BREACH_MS, MIN_TASK_MS, REVEAL_MS, RESULT_MS, apply, createGame, positions, tick, view, type Ctx, type Player, type GameData, type Seat } from '../shared/undertow/game';
+import { AMBUSH_LAG_MS, BREACH_MS, MIN_TASK_MS, REVEAL_MS, RESULT_MS, apply, createGame, positions, tick, tvView, view, type Ctx, type Player, type GameData, type Seat } from '../shared/undertow/game';
 import { PRACTICE_YOU, PracticeBots, newPractice } from '../shared/undertow/practice';
 import { testDb } from './d1';
 
@@ -223,8 +224,38 @@ describe('who sees what', () => {
     // A diver doesn't know b is gone until the helmet is found.
     expect(view(d, a!.id, PLAY).players.find((p) => p.key === b!.key)!.alive).toBe(true);
     expect(view(d, m.id, PLAY).players.find((p) => p.key === b!.key)!.alive).toBe(false);
-    // A ghost knows everything.
+    // A ghost knows who's gone, but not who the Mimics are, until the end.
+    const ghostView = view(d, b!.id, PLAY);
+    expect(ghostView.players.find((p) => p.key === b!.key)!.alive).toBe(false);
+    expect(ghostView.players.filter((p) => p.role !== null).map((p) => p.key)).toEqual([b!.key]);
+    expect(ghostView.players.find((p) => p.key === m.key)!.role).toBeNull();
+    expect(ghostView.you!.mates).toEqual([]);
+    d.phase = 'over';
     expect(view(d, b!.id, PLAY).players.every((p) => p.role !== null)).toBe(true);
+  });
+
+  it('shows a TV only what the whole room may know', () => {
+    const d = playing(5);
+    const [a, b] = divers(d);
+    const m = mimics(d)[0]!;
+    put(m, b!);
+    m.killAt = 0;
+    ok(d, seatOf(m), { t: 'kill', key: b!.key }, PLAY);
+    // Someone watching on a phone gets the helmet (their page doesn't show it); a TV doesn't.
+    expect(view(d, null, PLAY).bodies).toHaveLength(1);
+    const tv = tvView(d, PLAY);
+    expect(tv.bodies).toEqual([]);
+    expect(tv.you).toBeNull();
+    expect(tv.host).toBe(false);
+    expect(tv.players.every((p) => p.role === null)).toBe(true);
+    // Nobody knows b is gone until the helmet is found.
+    expect(tv.players.find((p) => p.key === b!.key)!.alive).toBe(true);
+    expect(JSON.stringify(tv)).not.toContain('u-');
+    // Once found, the room knows; at the end, it knows everything.
+    put(a!, b!);
+    ok(d, seatOf(a!), { t: 'report', key: b!.key }, PLAY);
+    expect(tvView(d, PLAY).players.find((p) => p.key === b!.key)!.alive).toBe(false);
+    expect(tvView(d, PLAY).players.every((p) => p.role === null)).toBe(true);
   });
 });
 
@@ -262,6 +293,32 @@ describe('ambushes, helmets and meetings', () => {
     expect(a!.alive).toBe(false);
     expect(d.bodies.map((x) => x.key)).toEqual([a!.key]);
     expect(err(send(d, seatOf(m), { t: 'kill', key: b!.key }, later + 1000))).toMatch(/wait/);
+    // The Mimic stays put: no jump onto the helmet.
+    expect([m.x, m.y]).toEqual([spotById('scope')!.x, spotById('scope')!.y]);
+  });
+
+  it('counts an ambush on a diver who stepped out of reach a moment ago, but not later', () => {
+    // A spot with open floor to its right, so the diver can walk away.
+    const from = [...STATIONS, ...spawnPoints(12)].find((s) => [0.3, 1, 2, 2.6].every((dx) => !hits(s.x + dx, s.y)) && reaches(s, { x: s.x + 2.6, y: s.y }, 3))!;
+    const tryAt = (wait: number) => {
+      const d = playing(5);
+      const m = mimics(d)[0]!;
+      const a = divers(d)[0]!;
+      put(m, from);
+      put(a, { x: from.x + 0.3, y: from.y });
+      m.killAt = 0;
+      const t1 = PLAY + 2000;
+      // The diver steps away, out of reach.
+      send(d, seatOf(a), { t: 'm', x: from.x + 2.6, y: from.y }, t1);
+      expect(a.x).toBeCloseTo(from.x + 2.6);
+      return { d, out: send(d, seatOf(m), { t: 'kill', key: a.key }, t1 + wait), a };
+    };
+    const soon = tryAt(AMBUSH_LAG_MS - 100);
+    expect(err(soon.out)).toBeNull();
+    expect(soon.a.alive).toBe(false);
+    // The helmet is left where the diver really is.
+    expect(soon.d.bodies[0]).toMatchObject({ x: soon.a.x, y: soon.a.y });
+    expect(err(tryAt(AMBUSH_LAG_MS + 200).out)).toMatch(/closer/);
   });
 
   it('calls a meeting when a helmet is reported, and votes someone up', () => {
@@ -569,6 +626,60 @@ describe('the game’s Durable Object', () => {
     expect(h.clock.fn).toBeNull();
   });
 
+  it('never sends a TV where anyone is, or a helmet nobody has found', async () => {
+    const { db } = testDb();
+    const h = hostWith(db);
+    await h.host.create({ code: 'BCDF', host: ann });
+    const socks = SEATS.slice(0, 5).map((p) => fakeSocket(p));
+    const watcher = fakeSocket(null);
+    const tv = fakeSocket(null);
+    tv.s.tv = true;
+    for (const x of [...socks, watcher, tv]) {
+      h.sockets.push(x.s);
+      h.host.welcome(x.s);
+    }
+    for (const x of socks.slice(1)) await h.host.message(x.s, JSON.stringify({ t: 'join' }));
+    expect(tv.last()?.watching).toBe(2);
+    await h.host.message(socks[0]!.s, JSON.stringify({ t: 'start' }));
+    h.now.t += REVEAL_MS;
+    await h.host.tick();
+    expect(tv.last()?.phase).toBe('play');
+
+    // The Mimic ambushes someone standing beside them. The host keeps the game in memory,
+    // so the test moves them there and readies the Mimic in the host's own copy.
+    const live = (h.host as unknown as { d: GameData }).d;
+    const mimic = live.players.find((p) => p.role === 'mimic')!;
+    const prey = live.players.find((p) => p.role === 'diver')!;
+    put(prey, mimic);
+    mimic.killAt = 0;
+    const mimicSock = socks.find((x) => x.s.user!.id === mimic.id)!;
+    await h.host.message(mimicSock.s, JSON.stringify({ t: 'kill', key: prey.key }));
+    expect(mimicSock.got.at(-1)).toMatchObject({ t: 'state' });
+    h.now.t += 100;
+    await h.host.tick();
+
+    expect(watcher.got.some((m) => m.t === 'pos')).toBe(true);
+    expect(watcher.last()?.bodies).toHaveLength(1);
+    expect(tv.got.some((m) => m.t === 'pos')).toBe(false);
+    expect(tv.got.filter((m) => m.t === 'state').every((m) => (m as { game: GameView }).game.bodies.length === 0)).toBe(true);
+    expect(tv.last()?.players.find((p) => p.key === prey.key)?.alive).toBe(true);
+    // A TV can't do anything.
+    await h.host.message(tv.s, JSON.stringify({ t: 'join' }));
+    expect(tv.got.at(-2)).toMatchObject({ t: 'error' });
+  });
+
+  it('connects a TV as nobody, whatever else the request says', () => {
+    const headers = (h: Record<string, string>) => new Request('https://venue/socket', { headers: h });
+    const person = JSON.stringify(ann);
+    const tv = acceptUndertow(headers({ [TV_HEADER]: '1', [PLAYER_HEADER]: person })).attachment;
+    expect(tv).toEqual({ user: null, tv: true });
+    expect(undertowSocket(tv, () => {})).toMatchObject({ user: null, tv: true });
+    const player = acceptUndertow(headers({ [PLAYER_HEADER]: person })).attachment;
+    expect(player).toEqual({ user: ann, tv: false });
+    expect(undertowSocket(player, () => {})).toMatchObject({ user: ann });
+    expect(undertowSocket(player, () => {}).tv).toBeUndefined();
+  });
+
   it('keeps the records and tries again when the database fails', async () => {
     const { db } = testDb();
     const h = hostWith(db);
@@ -611,7 +722,7 @@ const user = (name: string): WebeckeUser => ({ id: `u-${name.toLowerCase()}`, em
 function apiEnv() {
   const { db, raw } = testDb();
   const hosts = new Map<string, ReturnType<typeof hostWith>>();
-  const sockets: { code: string; header: string | null }[] = [];
+  const sockets: { code: string; header: string | null; tv?: string }[] = [];
   const env = {
     DB: db,
     VENUES: {
@@ -623,7 +734,8 @@ function apiEnv() {
           create: (kind: string, input: { code: string; host: Seat }) => (expect(kind).toBe('undertow'), h.host.create(input)),
           fetch: async (_url: string, init: { headers: Headers }) => {
             expect(init.headers.get(KIND_HEADER)).toBe('undertow');
-            sockets.push({ code, header: init.headers.get(PLAYER_HEADER) });
+            const tv = init.headers.get(TV_HEADER);
+            sockets.push({ code, header: init.headers.get(PLAYER_HEADER), ...(tv ? { tv } : {}) });
             return new Response('socket');
           },
         };
@@ -658,6 +770,19 @@ describe('Undertow’s API', () => {
     expect(sockets).toEqual([
       { code, header: null },
       { code, header: JSON.stringify({ id: 'u-ben', name: 'Ben', picture: null }) },
+    ]);
+  });
+
+  it('connects TV mode as nobody, even for someone signed in', async () => {
+    const { env, sockets } = apiEnv();
+    const { code } = (await (await call(env, '/api/undertow/games', user('Ann'), { method: 'POST' })).json()) as { code: string };
+    // The page can't name itself a TV: only ?tv=1 does, and the Worker sets the header.
+    const upgrade = { headers: { upgrade: 'websocket', [TV_HEADER]: '1' } };
+    await call(env, `/api/undertow/games/${code}/socket`, user('Ben'), upgrade);
+    await call(env, `/api/undertow/games/${code}/socket?tv=1`, user('Ben'), upgrade);
+    expect(sockets).toEqual([
+      { code, header: JSON.stringify({ id: 'u-ben', name: 'Ben', picture: null }) },
+      { code, header: null, tv: '1' },
     ]);
   });
 

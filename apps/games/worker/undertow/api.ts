@@ -4,6 +4,9 @@
  * - POST games                start a game; answers its join code (signed in)
  * - GET  games/<code>         is there a game with this code? (anyone; the join box asks)
  * - GET  games/<code>/socket  a WebSocket to the game: to play, or to watch (anyone).
+ *                             With ?tv=1 it's a TV: it watches even when someone is signed
+ *                             in, and gets only what the whole room may see (no positions,
+ *                             no helmets nobody has found).
  * - GET  records              your record (signed in)
  *
  * Each game is a Durable Object (object.ts) named by its code. It writes the code's row
@@ -16,13 +19,14 @@ import type { Env } from '../env';
 import type { Seat } from '../../shared/undertow/game';
 import { fail, json } from '../http';
 import { connect, openVenue, venueFor } from '../venue/api';
+import { TV_HEADER } from './venue';
 
 /** Only a first name goes in the game; the app is public. */
 const firstName = (user: WebeckeUser) => user.name.trim().split(/\s+/)[0]?.slice(0, 40) || 'Player';
 const seatFor = (user: WebeckeUser): Seat => ({ id: user.id, name: firstName(user), picture: user.picture });
 
 export async function handleUndertow(request: Request, env: Env, user: WebeckeUser | null): Promise<Response> {
-  const { pathname } = new URL(request.url);
+  const { pathname, searchParams } = new URL(request.url);
   const method = request.method;
 
   const game = pathname.match(/^\/api\/undertow\/games\/([A-Z]+)(\/socket)?$/);
@@ -34,6 +38,8 @@ export async function handleUndertow(request: Request, env: Env, user: WebeckeUs
     // Only games that exist: a made-up code shouldn't wake (and so create) an object.
     if (!row) return fail('There’s no game with that code.', 404);
     if (!game[2]) return json({ code: row.code, phase: row.phase, players: row.players } satisfies GameSummary);
+    // TV mode is nobody, whoever is signed in: the game never learns it's them.
+    if (searchParams.has('tv')) return connect(request, venueFor(env, code), { kind: 'undertow', person: null, headers: { [TV_HEADER]: '1' } });
     return connect(request, venueFor(env, code), { kind: 'undertow', person: user && seatFor(user) });
   }
 

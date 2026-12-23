@@ -36,6 +36,7 @@ import { Fit } from '../../components/PlayFrame';
 import { ArcadePage, BoonPick, Overlay, OverlayButton, RunOver, RunStatus, finishRun, useKeys, type FinishedRun } from '../arcade/Arcade';
 import { loadBest } from '../arcade/storage';
 import { haptic } from '../waddle/haptics';
+import { trackPlay } from '../../plays';
 
 export const RUNE_COLORS: Record<Rune, string> = { line: '#ff7a45', circle: '#4cc9f0', vee: '#ffd166' };
 
@@ -90,6 +91,13 @@ export function SlingerPlay() {
   const last = useRef<number | null>(null);
   const drawing = useRef<number | null>(null);
   const [mode, setMode] = useState<'ready' | 'play' | 'paused'>('ready');
+  // A run starts when the page leaves 'ready' (Start, tap, Enter), and with each Play
+  // again; carrying on after a pause isn't a new one.
+  const wasMode = useRef(mode);
+  useEffect(() => {
+    if (mode === 'play' && wasMode.current === 'ready') trackPlay('slinger');
+    wasMode.current = mode;
+  }, [mode]);
   const [, setTick] = useState(0);
   const [over, setOver] = useState<{ run: FinishedRun; newBest: boolean } | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -183,6 +191,7 @@ export function SlingerPlay() {
     fx.current = freshFx();
     setOver(null);
     setMode('play');
+    trackPlay('slinger');
   }
 
   useKeys((e) => {

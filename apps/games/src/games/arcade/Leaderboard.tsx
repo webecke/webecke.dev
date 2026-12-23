@@ -1,9 +1,10 @@
 /**
- * The arcade games' leaderboards: each person's best run today, and their best ever.
+ * The arcade games' leaderboards: each person's best run ever, and their best today.
  * Signed-in people only. The parts are the shared ones in components/Leaderboard.tsx.
  *
- *   /<game>/leaderboard        today
- *   /<game>/leaderboard/best   all time
+ *   /<game>/leaderboard         all time
+ *   /<game>/leaderboard/today   today
+ *   /<game>/leaderboard/best    all time too (all time was here once, when today came first)
  *
  * (They were /<game>/leaderbird at first; those links still work: src/App.tsx.)
  */
@@ -11,15 +12,16 @@ import { Container } from '@webecke/ui';
 import { ARCADE_NAMES, reachedLabel, type ArcadeBoard, type ArcadeEntry, type ArcadeGame } from '../../../shared/arcade';
 import { clock, today } from '../../../shared/boards';
 import { api } from '../../api';
-import { BoardList, BoardTabs, EmptyBoard, LeaderboardHeader, LeaderboardSection, SignInPrompt, SignedIn } from '../../components/Leaderboard';
+import { BoardList, BoardTabs, DRAWER_TOP, DrawerLeaderboard, EmptyBoard, LeaderboardHeader, LeaderboardSection, SignInPrompt, SignedIn } from '../../components/Leaderboard';
+import { raiseBest } from './storage';
 import { sendRuns } from './sync';
 
 const SIGN_IN = 'Sign in to see the leaderboards, and to get on them yourself. Today’s runs still count if you sign in later today.';
 
 export function ArcadeLeaderboardPage({ game, board }: { game: ArcadeGame; board: 'today' | 'best' }) {
   const tabs = [
-    { id: 'today', label: 'Today', href: `/${game}/leaderboard` },
-    { id: 'best', label: 'All time', href: `/${game}/leaderboard/best` },
+    { id: 'best', label: 'All time', href: `/${game}/leaderboard` },
+    { id: 'today', label: 'Today', href: `/${game}/leaderboard/today` },
   ];
   return (
     <Container className="flex flex-1 flex-col gap-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-8">
@@ -35,23 +37,41 @@ export function ArcadeLeaderboardPage({ game, board }: { game: ArcadeGame; board
   );
 }
 
-/** Beside or under a game: today's leaderboard, after sending anything waiting. */
-export function TodayLeaderboard({ game, refresh }: { game: ArcadeGame; refresh?: number }) {
+/** Beside or under a game: the all-time leaderboard, after sending anything waiting. */
+export function AllTimeLeaderboard({ game, refresh }: { game: ArcadeGame; refresh?: number }) {
   return (
-    <LeaderboardSection title="Today’s leaderboard" href={`/${game}/leaderboard`} linkLabel="See all" signIn={SIGN_IN}>
-      <ArcadeBoardList game={game} board={`daily:${today()}`} refresh={refresh} limit={5} />
+    <LeaderboardSection title="All-time best" href={`/${game}/leaderboard`} linkLabel="See all" signIn={SIGN_IN}>
+      <ArcadeBoardList game={game} board="best" refresh={refresh} limit={5} />
     </LeaderboardSection>
   );
 }
 
-function ArcadeBoardList({ game, board, refresh, limit }: { game: ArcadeGame; board: string; refresh?: number; limit?: number }) {
+/** In the drawer when a run ends: the all-time board's top 3 and you, and See all. */
+export function RunLeaderboard({ game }: { game: ArcadeGame }) {
+  return (
+    <DrawerLeaderboard title="All-time leaderboard" href={`/${game}/leaderboard`} signIn={SIGN_IN}>
+      <ArcadeBoardList game={game} board="best" limit={DRAWER_TOP} dense />
+    </DrawerLeaderboard>
+  );
+}
+
+function ArcadeBoardList({ game, board, refresh, limit, dense }: { game: ArcadeGame; board: string; refresh?: number; limit?: number; dense?: boolean }) {
   return (
     <BoardList<ArcadeEntry>
       board={`${game}:${board}`}
-      load={() => sendRuns(game).then(() => api<ArcadeBoard>(`/api/${game}/boards/${encodeURIComponent(board)}`))}
+      load={() =>
+        sendRuns(game)
+          .then(() => api<ArcadeBoard>(`/api/${game}/boards/${encodeURIComponent(board)}`))
+          .then((b) => {
+            // Your best on the board counts as your best here too.
+            if (board === 'best' && b.me) raiseBest(game, b.me);
+            return b;
+          })
+      }
       refresh={refresh}
       limit={limit}
-      compact={limit !== undefined}
+      compact={limit !== undefined && !dense}
+      dense={dense}
       empty={<EmptyBoard>{board === 'best' ? 'Nobody’s played yet.' : 'Nobody’s played today yet. Be the first!'}</EmptyBoard>}
       show={(row) => ({ value: row.score.toLocaleString(), detail: `${reachedLabel(game, row.reached)} · ${clock(row.seconds)}` })}
     />

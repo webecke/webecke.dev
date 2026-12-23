@@ -34,7 +34,12 @@ const DEATHS: Record<DeathCause, readonly string[]> = {
 };
 
 export function deathLine(game: Pick<GameView, 'code' | 'round' | 'day'>, name: string, how: DeathCause): string {
-  return pick(DEATHS[how], `${game.code}:${game.round}:${game.day}:${name}:${how}`).replace('{n}', name);
+  return pick(DEATHS[how], `${game.code}:${game.round}:${game.day}:${name}:${how}`).replaceAll('{n}', name);
+}
+
+/** "Ann", "Ann and Ben", "Ann, Ben and Cat". */
+export function listNames(names: string[]): string {
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
 export const TEAM_WORDS: Record<Team, string> = { town: 'on the town’s side', mafia: 'in the Mafia', neutral: 'on nobody’s side' };
@@ -57,8 +62,12 @@ export function newsLine(item: NewsItem, game: Pick<GameView, 'code' | 'round' |
       return deathLine(game, name(item.who), item.how);
     case 'quiet':
       return 'A quiet night. Everyone woke up.';
+    case 'drink':
+      return item.n === 1 ? 'The Bartender poured someone a drink last night.' : `The Bartender poured ${item.n} drinks last night.`;
     case 'survived':
-      return 'Someone was attacked in the night… but somebody saved them.';
+      return item.who?.length
+        ? `Someone came for ${listNames(item.who.map(name))} in the night… but the Doctor saved ${item.who.length === 1 ? 'them' : 'them all'}.`
+        : 'Someone was attacked in the night… but somebody saved them.';
     case 'spared':
       return {
         tie: 'The vote is tied. Nobody leaves town today.',

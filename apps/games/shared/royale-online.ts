@@ -31,9 +31,11 @@ export interface Show {
   places: number[] | null;
   /** Fill empty slots with computer goats, and how hard. */
   bots: BotLevel | null;
+  /** Which brawl this is: a new number for each one the TV starts, so a phone counts each brawl it plays once. 0 before the first. */
+  brawl: number;
 }
 
-export const NO_SHOW: Show = { phase: 'lobby', goats: [null, null, null, null], places: null, bots: 'medium' };
+export const NO_SHOW: Show = { phase: 'lobby', goats: [null, null, null, null], places: null, bots: 'medium', brawl: 0 };
 
 export interface SlotView {
   name: string;
@@ -101,7 +103,8 @@ export function parseTvMessage(raw: string | null): TvMessage | null {
   const goats = s.goats.map((g) => (g && typeof g === 'object' ? { lives: num(g.lives, 9), kos: num(g.kos, 99), daze: num(g.daze, 999), bot: g.bot === true } : null));
   const places = Array.isArray(s.places) && s.places.length === MAX_GOATS ? s.places.map((p) => num(p, MAX_GOATS)) : null;
   const bots = s.bots === null || s.bots === 'easy' || s.bots === 'medium' || s.bots === 'hard' ? s.bots : 'medium';
-  return { t: 'show', show: { phase: s.phase as Show['phase'], goats, places, bots } };
+  const brawl = typeof s.brawl === 'number' && Number.isSafeInteger(s.brawl) && s.brawl > 0 ? s.brawl : 0;
+  return { t: 'show', show: { phase: s.phase as Show['phase'], goats, places, bots, brawl } };
 }
 
 /** A phone's own made-up id (kept on the phone), so it gets its slot back after a reconnect. */

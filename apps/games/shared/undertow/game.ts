@@ -14,7 +14,8 @@
  *   seconds, or the Mimics win). Finding a helmet, or ringing the bell, calls a meeting.
  * - **Meeting**: talk, then vote. Most votes is sent up to the surface; a tie, or more
  *   skips, sends nobody. The dead are ghosts: they can't vote or be heard by the living,
- *   but they drift through walls and divers' ghosts can still do their jobs.
+ *   but they drift through walls and divers' ghosts can still do their jobs. Ghosts don't
+ *   learn who the Mimics are until the game ends.
  * - The divers win when every Mimic is gone or every job is done; the Mimics when they're
  *   as many as the divers left, or when the hull gives way.
  */
@@ -87,6 +88,8 @@ export interface Player {
   /** How far they may still walk (it fills up with time), and when that was worked out. */
   budget: number;
   movedAt: number;
+  /** Where they stood until when, over the last `AMBUSH_LAG_MS`: [x, y, until]. */
+  trail?: [number, number, number][];
   warp: number;
   tasks: { id: string; done: boolean }[];
   opened: { id: string; at: number } | null;
@@ -167,6 +170,11 @@ export const PIPE_RANGE = 1.2;
 export const VISION = { diver: 5.5, mimic: 7.5, dark: 2.2 } as const;
 /** Server slack on top of the ranges, for the half-second a phone's picture lags. */
 const SLACK = 0.4;
+/**
+ * An ambush counts where the diver was this long ago too: the Mimic's phone shows
+ * everyone a moment late, so a diver stepping away as the Mimic taps still counts.
+ */
+export const AMBUSH_LAG_MS = 400;
 
 export const isFix = (id: string): id is FixId => FIXES.some((f) => f.id === id);
 
@@ -425,6 +433,7 @@ function start(d: GameData, ctx: Ctx): Outcome {
       facing: spawns[i]!.x > 22.5 ? -1 : 1,
       budget: 0,
       movedAt: first,
+      trail: [],
       steppedAt: 0,
       warp: p.warp + 1,
       tasks: shuffle(STATIONS.map((s) => s.id), ctx.rand)
@@ -476,6 +485,7 @@ function move(d: GameData, me: Player, x: number, y: number, now: number): Outco
   me.budget -= step;
   if (Math.abs(x - me.x) > 0.01) me.facing = x < me.x ? -1 : 1;
   if (step > 0.01) me.steppedAt = now;
+  if (step > 0.01) me.trail = [...(me.trail ?? []).filter((p) => p[2] >= now - AMBUSH_LAG_MS).slice(-5), [me.x, me.y, now]];
   me.x = x;
   me.y = y;
   if (me.opened) {
@@ -492,13 +502,14 @@ function kill(d: GameData, me: Player, key: string, ctx: Ctx): Outcome {
   if (ctx.now < me.killAt) return no('Not yet: you need to wait.');
   const t = byKey(d, key);
   if (!t || !t.alive || t.left || t.role !== 'diver' || t.pipe) return no('You can’t get them.');
-  if (!reaches(me, t, KILL_RANGE + SLACK)) return no('Get closer.');
+  const range = KILL_RANGE + SLACK;
+  const lately = (t.trail ?? []).some(([x, y, until]) => until >= ctx.now - AMBUSH_LAG_MS && reaches(me, { x, y }, range));
+  if (!reaches(me, t, range) && !lately) return no('Get closer.');
   t.alive = false;
   t.opened = null;
+  t.trail = [];
   d.bodies.push({ key: t.key, x: t.x, y: t.y, suit: t.suit });
-  me.x = t.x;
-  me.y = t.y;
-  me.warp++;
+  // The Mimic stays where they are: no jump onto the helmet.
   me.killAt = ctx.now + d.settings.cooldown * 1000;
   d.story.push({ at: secs(d, ctx.now), k: 'taken', who: t.key, by: me.key });
   checkWin(d, ctx);
@@ -744,16 +755,27 @@ export function positions(d: GameData, viewerId: string | null, now: number): Po
   return out;
 }
 
+/**
+ * The game for a TV the whole room can see (/undertow/<CODE>/tv): what someone watching
+ * gets, less what only the dark hides. A watcher's page could show helmets nobody has
+ * found yet, and (from `positions`) where everyone is; the room mustn't learn either, so
+ * a TV gets no helmets here and no positions at all (worker/undertow/host.ts).
+ */
+export function tvView(d: GameData, now: number, online: Set<string> = new Set(), watching = 0): GameView {
+  return { ...view(d, null, now, online, watching), bodies: [] };
+}
+
 /** The game as `viewerId` may see it. */
 export function view(d: GameData, viewerId: string | null, now: number, online: Set<string> = new Set(), watching = 0): GameView {
   const viewer = find(d, viewerId);
   const me = viewer && !viewer.left ? viewer : undefined;
   const over = d.phase === 'over' || d.phase === 'cancelled';
-  // Ghosts know everything; so does everyone once it's over.
+  // Ghosts know who's gone (they see each other); everyone knows everything once it's over.
   const allSeeing = over || (me !== undefined && !me.alive && d.phase !== 'lobby');
   const mimic = me?.role === 'mimic';
+  // Ghosts don't learn who the Mimics are: only the end tells them.
   const knowsRole = (p: Player) =>
-    allSeeing || p === me || (mimic && p.role === 'mimic') || (d.settings.reveal && p.known && !p.alive && !p.left && d.story.some((s) => s.k === 'surfaced' && s.who === p.key));
+    over || p === me || (mimic && p.role === 'mimic') || (d.settings.reveal && p.known && !p.alive && !p.left && d.story.some((s) => s.k === 'surfaced' && s.who === p.key));
   const mt = d.meeting;
   const ghostChat = me !== undefined && !me.alive;
   const left = (t: number | null) => (t === null ? null : Math.max(0, t - now));

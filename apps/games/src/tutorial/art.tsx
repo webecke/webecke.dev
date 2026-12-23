@@ -11,6 +11,10 @@ import { CORNERS } from '../../shared/ember/hex';
 import { PieceShape } from '../games/chalice/art';
 import { AXES, GARNET, GOLD, type Kind, type Side } from '../../shared/chalice/rules';
 import type { ArtName } from './steps';
+import { ElementMark, MonsterArt, Portrait } from '../games/lowstar/art';
+import { HERO_BY_ID } from '../../shared/lowstar/data';
+import { GEM_LOOK } from '../games/gemnook/art';
+import { Character } from '../games/solnox/art';
 
 const BEE_SKY = '#a9dcff';
 
@@ -938,6 +942,57 @@ function Clover({ x, y }: { x: number; y: number }) {
   );
 }
 
+// ——— Rang Riot ———
+
+/** A checkered arena floor with a wall along the top. */
+function RiotFloor() {
+  return (
+    <g>
+      {Array.from({ length: 6 }, (_, c) =>
+        Array.from({ length: 4 }, (_, r) => <rect key={`${r}-${c}`} x={c * 40} y={14 + r * 34} width="40" height="34" fill={(r + c) % 2 ? '#e3d6b4' : '#ead2a0'} opacity="0.2" />),
+      )}
+      <rect x="0" y="0" width="240" height="14" rx="6" fill="#b0794a" opacity="0.7" />
+    </g>
+  );
+}
+
+/** A critter from above: a round body with ears and eyes. */
+function Critter({ x, y, c, s = 1 }: { x: number; y: number; c: string; s?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`}>
+      <path d="M-12 -6l-6 -10 10 3zM12 -6l6 -10 -10 3z" fill={c} />
+      <circle r="13" fill={c} stroke="#13293d" strokeWidth="2" />
+      <ellipse cx="0" cy="5" rx="7" ry="5" fill="#ffffff" opacity="0.6" />
+      <circle cx="-4.5" cy="-2" r="2" fill="#1a1a1a" />
+      <circle cx="4.5" cy="-2" r="2" fill="#1a1a1a" />
+    </g>
+  );
+}
+
+/** A boomerang, turned by `spin` degrees. */
+function Rang({ x, y, c, spin = 0 }: { x: number; y: number; c: string; spin?: number }) {
+  const d = 'M-11 -5Q-1 6 0 4Q1 6 11 -5';
+  return (
+    <g transform={`translate(${x} ${y}) rotate(${spin})`}>
+      <path d={d} fill="none" stroke="#3b2412" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d={d} fill="none" stroke={c} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+    </g>
+  );
+}
+
+function Portal({ x, y, c }: { x: number; y: number; c: string }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <circle r="20" fill="#0b1020" />
+      <g className="tut-float" fill="none" stroke={c} strokeWidth="3.5" strokeLinecap="round">
+        <path d="M-16 0a16 16 0 0 1 27 -11" />
+        <path d="M-9 6a10 10 0 0 1 16 -12" />
+        <path d="M16 4a16 16 0 0 1 -26 8" />
+      </g>
+    </g>
+  );
+}
+
 function Island({ crumble }: { crumble?: boolean }) {
   return (
     <g>
@@ -1335,6 +1390,122 @@ function GcBandit({ x, y }: { x: number; y: number }) {
       <circle cx={x} cy={y + 5} r="5.5" fill="#b91c1c" />
       <circle cx={x} cy={y - 2} r="4" fill="#d6a070" />
       <path d={`M${x - 4} ${y - 4}l-3-4M${x + 4} ${y - 4}l3-4`} stroke="#3f2a1a" strokeWidth="2" strokeLinecap="round" />
+    </g>
+  );
+}
+
+
+/* ---------- Lowstar ---------- */
+
+const LS_SKY = '#2a1846';
+
+/** A Lowstar hero's face at (x, y), `s` wide. */
+function LsHero({ id, x, y, s = 36 }: { id: string; x: number; y: number; s?: number }) {
+  return (
+    <svg x={x - s / 2} y={y - s / 2} width={s} height={s} viewBox="0 0 100 100">
+      <Portrait hero={HERO_BY_ID[id]} />
+    </svg>
+  );
+}
+
+function LsFoe({ x, y, s = 44, color = '#7cc35a', shape = 'blob' as const, boss = false }: { x: number; y: number; s?: number; color?: string; shape?: 'blob' | 'imp' | 'mushroom'; boss?: boolean }) {
+  return (
+    <svg x={x - s / 2} y={y - s / 2} width={s} height={s} viewBox="0 0 100 100" overflow="visible">
+      <MonsterArt shape={shape} color={color} boss={boss} />
+    </svg>
+  );
+}
+
+function LsBar({ x, y, w, fill, of = 1, c }: { x: number; y: number; w: number; fill: number; of?: number; c: string }) {
+  return (
+    <g>
+      <rect x={x} y={y} width={w} height={6} rx={3} fill="#000000" opacity="0.4" />
+      <rect x={x} y={y} width={(w * fill) / of} height={6} rx={3} fill={c} />
+    </g>
+  );
+}
+
+/** A little Tuned In dial at (cx, cy): its bands round `signal`, and needles as [notch, color]. */
+function TnDial({ cx, cy, r, signal, needles = [], bands = false, points = false }: { cx: number; cy: number; r: number; signal?: number; needles?: [number, string][]; bands?: boolean; points?: boolean }) {
+  const pt = (v: number, rr: number) => [cx + rr * Math.cos(Math.PI - (v / 100) * Math.PI), cy - rr * Math.sin(Math.PI - (v / 100) * Math.PI)] as const;
+  const wedge = (a: number, b: number, rr: number) => {
+    const p = pt(a, rr);
+    const q = pt(b, rr);
+    return `M${cx} ${cy}L${p[0]} ${p[1]}A${rr} ${rr} 0 0 1 ${q[0]} ${q[1]}Z`;
+  };
+  const BANDS: [number, string, number][] = [
+    [16, '#5b7fe0', 1],
+    [11, '#35cdb9', 2],
+    [6, '#ff9f43', 3],
+    [1, '#ffd166', 5],
+  ];
+  return (
+    <g>
+      <path d={wedge(0, 100, r + 4)} fill="#2d2a6b" />
+      <path d={wedge(0, 100, r)} fill="#141236" />
+      {bands && signal !== undefined && BANDS.map(([w, c]) => <path key={w} d={wedge(Math.max(0, signal - w - 0.5), Math.min(100, signal + w + 0.5), r)} fill={c} />)}
+      {points &&
+        signal !== undefined &&
+        BANDS.map(([w, , p]) => {
+          const at = p === 5 ? signal : signal + w - 2.5;
+          const [x, y] = pt(at, r - 10);
+          return (
+            <Label key={p} x={x} y={y + 3} c="#0b0a22" size={8}>
+              {p}
+            </Label>
+          );
+        })}
+      {needles.map(([v, c], i) => {
+        const [x, y] = pt(v, r - 3);
+        return <line key={i} x1={cx} y1={cy} x2={x} y2={y} stroke={c} strokeWidth="3" strokeLinecap="round" />;
+      })}
+      <circle cx={cx} cy={cy} r="5" fill="#ffbf47" />
+    </g>
+  );
+}
+
+const TN_SKY = '#16123f';
+
+// ——— Clash of Quips ———
+
+const QP_HALL = '#2e1a52';
+const QP_RED = '#a3262e';
+const QP_BLUE = '#24589e';
+const QP_GILT = '#f2b632';
+const QP_VELLUM = '#f4e6c4';
+
+/** A scroll with a few lines of writing, centered at (x, y). */
+function QpScroll({ x, y, w = 120, lines = 2 }: { x: number; y: number; w?: number; lines?: number }) {
+  const h = 14 + lines * 9;
+  return (
+    <g>
+      <rect x={x - w / 2} y={y - h / 2} width={w} height={h} rx="3" fill={QP_VELLUM} />
+      <rect x={x - w / 2 - 4} y={y - h / 2 - 2} width="8" height={h + 4} rx="4" fill="#d9bf86" />
+      <rect x={x + w / 2 - 4} y={y - h / 2 - 2} width="8" height={h + 4} rx="4" fill="#d9bf86" />
+      {Array.from({ length: lines }, (_, i) => (
+        <rect key={i} x={x - w / 2 + 12} y={y - h / 2 + 9 + i * 9} width={(w - 24) * (i === lines - 1 ? 0.6 : 1)} height="3" rx="1.5" fill="#8a6a3a" />
+      ))}
+    </g>
+  );
+}
+
+/** An answer's banner with a swallowtail foot, top left at (x, y). */
+function QpBanner({ x, y, w = 70, h = 56, c, struck }: { x: number; y: number; w?: number; h?: number; c: string; struck?: boolean }) {
+  return (
+    <g>
+      <path d={`M${x} ${y}h${w}v${h}l-${w / 2} -10l-${w / 2} 10z`} fill={struck ? '#6b6158' : c} />
+      <rect x={x + 10} y={y + 14} width={w - 20} height="4" rx="2" fill="#ffffff" opacity="0.85" />
+      <rect x={x + 10} y={y + 24} width={(w - 20) * 0.6} height="4" rx="2" fill="#ffffff" opacity="0.85" />
+    </g>
+  );
+}
+
+function QpQuill({ x, y, r = -30 }: { x: number; y: number; r?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) rotate(${r})`}>
+      <path d="M0 -40C11 -28 12 -5 4 22L1 32H-1L-4 22C-12 -5 -11 -28 0 -40Z" fill="#fff6df" />
+      <path d="M0 -38V36" stroke="#b8862b" strokeWidth="2" />
+      <path d="M-2 32L0 42L2 32Z" fill="#2b1d0e" />
     </g>
   );
 }
@@ -2355,6 +2526,60 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <Crown x={120} y={36} s={1.4} />
     </Scene>
   ),
+  'rangriot-1': () => (
+    <Scene bg="#0f4c5c">
+      <RiotFloor />
+      <Critter x={60} y={80} c="#f76707" />
+      <path d="M78 74Q130 20 190 60Q150 110 82 88" fill="none" stroke="#ffe8cc" strokeWidth="2.5" strokeDasharray="3 5" />
+      <Rang x={190} y={60} c="#f76707" spin={30} />
+      <Arrow x1={150} y1={96} x2={100} y2={92} c="#ffe8cc" w={2} />
+    </Scene>
+  ),
+  'rangriot-2': () => (
+    <Scene bg="#0f4c5c">
+      <RiotFloor />
+      <Critter x={90} y={80} c="#2f9e44" />
+      <path d="M108 56A30 30 0 0 1 108 104" fill="none" stroke="#ffffff" strokeWidth="5" strokeLinecap="round" />
+      <Rang x={150} y={64} c="#7048e8" spin={-20} />
+      <Arrow x1={150} y1={64} x2={196} y2={36} c="#ffffff" w={2.5} />
+      <g opacity="0.5">
+        <Critter x={40} y={112} c="#2f9e44" />
+      </g>
+      <Arrow x1={52} y1={106} x2={74} y2={92} c="#ffffff" w={2} dash="3 3" />
+    </Scene>
+  ),
+  'rangriot-3': () => (
+    <Scene bg="#0f4c5c">
+      <RiotFloor />
+      <Portal x={56} y={75} c="#22d3ee" />
+      <Portal x={184} y={75} c="#22d3ee" />
+      <Arrow x1={20} y1={75} x2={44} y2={75} c="#ffffff" w={2.5} />
+      <Arrow x1={198} y1={75} x2={226} y2={75} c="#ffffff" w={2.5} />
+      <g transform="translate(120 40)">
+        <circle r="13" fill="#ffffff" />
+        <circle r="11" fill="#f59f00" />
+        <path d="M-7 -2l2.5 5 2.5 -5M-2.5 -2l2.5 5 2.5 -5M2 -2l2.5 5 2.5 -5" stroke="#ffffff" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+      </g>
+      <g transform="translate(120 112)">
+        <circle r="13" fill="#ffffff" />
+        <circle r="11" fill="#15aabf" />
+        <path d="M2 -7l-5 8h4.5l-3.5 6" stroke="#ffffff" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
+    </Scene>
+  ),
+  'rangriot-4': () => (
+    <Scene bg="#0f4c5c">
+      <RiotFloor />
+      <Critter x={120} y={86} c="#e64980" s={1.3} />
+      <Crown x={120} y={52} s={1.3} />
+      <g opacity="0.45">
+        <Critter x={50} y={110} c="#1c7ed6" />
+        <Critter x={190} y={108} c="#f2b705" />
+      </g>
+      <Cross x={50} y={110} s={7} />
+      <Cross x={190} y={108} s={7} />
+    </Scene>
+  ),
   'mafia-1': () => (
     <Scene bg="#3f0a14">
       <Phone x={70} y={75}>
@@ -2470,6 +2695,101 @@ export const ART: Record<ArtName, () => ReactNode> = {
         </g>
       ))}
       <circle cx="160" cy="104" r="16" fill="none" stroke="#f472b6" strokeWidth="2.5" />
+    </Scene>
+  ),
+  'tuned-1': () => (
+    <Scene bg={TN_SKY}>
+      <circle cx="30" cy="22" r="1.5" fill="#ffffff" />
+      <circle cx="210" cy="30" r="1.5" fill="#ffffff" />
+      <circle cx="196" cy="18" r="9" fill="#6d4ad8" />
+      <TnDial cx={120} cy={120} r={74} needles={[[70, '#ffe3a3']]} />
+      <Label x={46} y={140} c="#c7c3ff" size={11}>
+        Cozy
+      </Label>
+      <Label x={194} y={140} c="#c7c3ff" size={11}>
+        Fancy
+      </Label>
+    </Scene>
+  ),
+  'tuned-2': () => (
+    <Scene bg={TN_SKY}>
+      <Person x={60} y={96} c="#ffbf47" s={1.8} />
+      <rect x="90" y="36" width="126" height="44" rx="14" fill="#ffffff" />
+      <path d="M100 76l-14 16 26-12z" fill="#ffffff" />
+      <Label x={153} y={63} c="#16123f" size={14}>
+        “velvet slippers”
+      </Label>
+    </Scene>
+  ),
+  'tuned-3': () => (
+    <Scene bg={TN_SKY}>
+      {(
+        [
+          [48, 30, '#7dd3fc'],
+          [120, 62, '#f0abfc'],
+          [192, 78, '#86efac'],
+        ] as const
+      ).map(([x, v, c]) => (
+        <g key={x}>
+          <Person x={x} y={44} c={c} s={1.3} />
+          <TnDial cx={x} cy={124} r={30} needles={[[v, c]]} />
+        </g>
+      ))}
+    </Scene>
+  ),
+  'tuned-4': () => (
+    <Scene bg={TN_SKY}>
+      <TnDial cx={120} cy={128} r={96} signal={55} bands points needles={[[57, '#ffe3a3']]} />
+    </Scene>
+  ),
+  'quips-1': () => (
+    <Scene bg={QP_HALL}>
+      <rect x="78" y="14" width="84" height="124" rx="12" fill="#1a0f2e" stroke={QP_GILT} strokeWidth="2" />
+      <QpScroll x={120} y={46} w={64} lines={2} />
+      <rect x="90" y="76" width="60" height="16" rx="4" fill="#ffffff" />
+      <rect x="95" y="82" width="34" height="4" rx="2" fill="#4a2a7a" />
+      <rect x="110" y="102" width="40" height="16" rx="8" fill={QP_GILT} />
+      <QpQuill x={186} y={84} r={24} />
+      <Label x={120} y={146} c="#fff6df" size={9}>
+        2 prompts
+      </Label>
+    </Scene>
+  ),
+  'quips-2': () => (
+    <Scene bg={QP_HALL}>
+      <QpScroll x={120} y={30} w={150} lines={1} />
+      <QpBanner x={36} y={58} w={78} h={62} c={QP_RED} />
+      <QpBanner x={126} y={58} w={78} h={62} c={QP_BLUE} />
+      <circle cx="120" cy="88" r="11" fill={QP_GILT} />
+      <path d="M114 82l12 12M126 82l-12 12" stroke="#3a2600" strokeWidth="2.5" strokeLinecap="round" />
+    </Scene>
+  ),
+  'quips-3': () => (
+    <Scene bg={QP_HALL}>
+      <QpBanner x={30} y={22} w={84} h={66} c={QP_RED} />
+      <QpBanner x={126} y={22} w={84} h={66} c={QP_BLUE} />
+      <rect x="36" y="60" width="70" height="16" rx="3" fill={QP_GILT} />
+      <Label x={71} y={72} c="#3a2600" size={10}>
+        Unhorsed!
+      </Label>
+      {[44, 72, 100].map((x) => (
+        <g key={x}>
+          <Person x={x} y={128} c="#fff6df" s={1.2} />
+          <Arrow x1={x} y1={108} x2={72} y2={92} c={QP_GILT} w={1.5} />
+        </g>
+      ))}
+      <Person x={170} y={128} c="#fff6df" s={1.2} />
+    </Scene>
+  ),
+  'quips-4': () => (
+    <Scene bg={QP_HALL}>
+      <path d="M104 30l6-14 10 10 10-10 6 14z" fill={QP_GILT} />
+      {[0, 1, 2, 3].map((i) => (
+        <QpBanner key={i} x={22 + i * 52} y={50} w={44} h={50} c={i % 2 ? QP_BLUE : QP_RED} struck={i === 3} />
+      ))}
+      <Check x={96} y={120} c={QP_GILT} />
+      <Person x={60} y={136} c="#fff6df" />
+      <Person x={180} y={136} c="#fff6df" />
     </Scene>
   ),
   'questions-1': () => (
@@ -2820,6 +3140,84 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <Arrow x1={92} y1={78} x2={140} y2={74} c="#7a4a12" w={2.5} dash="4 4" />
     </Scene>
   ),
+  'lowstar-1': () => (
+    <Scene bg={LS_SKY}>
+      <Label x={120} y={22} c="#ffd166" size={11}>
+        who moves next
+      </Label>
+      <circle cx={60} cy={50} r={20} fill="none" stroke="#ffd166" strokeWidth="3" />
+      <LsHero id="hettie" x={60} y={50} s={36} />
+      <LsFoe x={104} y={50} s={30} color="#f07a3c" shape="imp" />
+      <LsHero id="pip" x={144} y={50} s={28} />
+      <LsHero id="hettie" x={182} y={50} s={28} />
+      <Arrow x1={40} y1={96} x2={200} y2={96} c="#ffffff" w={2} dash="5 4" />
+      <Label x={60} y={124} c="#ffffff" size={11}>
+        fast
+      </Label>
+      <Label x={182} y={124} c="#ffffff" size={11}>
+        moves again
+      </Label>
+    </Scene>
+  ),
+  'lowstar-2': () => (
+    <Scene bg={LS_SKY}>
+      <LsFoe x={120} y={44} s={50} />
+      <circle cx={120} cy={44} r={30} fill="none" stroke="#ffd166" strokeWidth="2.5" />
+      <Tap x={120} y={44} c="#ffd166" />
+      <rect x={30} y={96} width={84} height={34} rx={8} fill="#a3245f" />
+      <Label x={72} y={112} size={12}>
+        Strike
+      </Label>
+      <Label x={72} y={125} size={9}>
+        +1 point
+      </Label>
+      <rect x={126} y={96} width={84} height={34} rx={8} fill="#f4e3ea" />
+      <Label x={168} y={112} c="#3a2440" size={12}>
+        Skill
+      </Label>
+      <Label x={168} y={125} c="#3a2440" size={9}>
+        −1 point
+      </Label>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <rect key={`p${i}`} x={22 + i * 14} y={74} width={9} height={9} rx={2} transform={`rotate(45 ${26.5 + i * 14} 78.5)`} fill={i < 3 ? '#ffd166' : 'none'} stroke="#ffd166" strokeWidth="1.5" />
+      ))}
+    </Scene>
+  ),
+  'lowstar-3': () => (
+    <Scene bg={LS_SKY}>
+      <LsFoe x={80} y={54} s={60} color="#d65a6a" shape="mushroom" boss />
+      <LsBar x={50} y={98} w={60} fill={0.8} c="#ff5d6c" />
+      <LsBar x={50} y={108} w={60} fill={0.15} c="#ffffff" />
+      <svg x={64} y={118} width={14} height={14} viewBox="0 0 24 24">
+        <ElementMark element="ember" />
+      </svg>
+      <svg x={82} y={118} width={14} height={14} viewBox="0 0 24 24">
+        <ElementMark element="gale" />
+      </svg>
+      <LsHero id="pip" x={180} y={64} s={44} />
+      <Arrow x1={156} y1={68} x2={118} y2={62} c="#f2683c" w={3} />
+      <Label x={180} y={112} c="#ffd166" size={14}>
+        Break!
+      </Label>
+    </Scene>
+  ),
+  'lowstar-4': () => (
+    <Scene bg={LS_SKY}>
+      <LsHero id="nell" x={60} y={62} s={52} />
+      <Label x={60} y={112} c="#ffd166" size={13}>
+        ★
+      </Label>
+      <Arrow x1={96} y1={62} x2={144} y2={62} c="#ffffff" w={3} />
+      <circle cx={180} cy={62} r={32} fill="#ffd166" opacity="0.25" />
+      <LsHero id="nell" x={180} y={62} s={52} />
+      <Label x={180} y={112} c="#ffd166" size={13}>
+        ★★★★★
+      </Label>
+      <Label x={120} y={138} c="#ffffff" size={10}>
+        gold, shards and copies
+      </Label>
+    </Scene>
+  ),
   'gatecrash-1': () => (
     <GcRoad>
       <GcBand x={120} y={92} n={3} />
@@ -2933,4 +3331,472 @@ export const ART: Record<ArtName, () => ReactNode> = {
       </Label>
     </Scene>
   ),
+  'gemnook-1': () => (
+    <Scene bg="#3b2458">
+      <NookGem x={70} y={48} c={2} />
+      <NookGem x={108} y={48} c={2} />
+      <NookGem x={146} y={48} c={1} />
+      <NookGem x={70} y={88} c={1} />
+      <NookGem x={108} y={88} c={2} />
+      <Tap x={108} y={48} c="#f2c14e" />
+      <NookTray gems={[2, 2]} />
+    </Scene>
+  ),
+  'gemnook-2': () => (
+    <Scene bg="#3b2458">
+      <NookGem x={56} y={50} c={4} />
+      <NookGem x={94} y={50} c={4} />
+      <NookGem x={132} y={50} c={4} />
+      <NookGem x={170} y={50} c={4} />
+      <NookTray gems={[4, 4, 4]} />
+      <Label x={120} y={28} c="#f2c14e" size={12}>
+        tray holds 3
+      </Label>
+    </Scene>
+  ),
+  'gemnook-3': () => (
+    <Scene bg="#3b2458">
+      <NookSocket x={80} y={52} c={1} />
+      <NookGem x={128} y={52} c={1} home />
+      <Tap x={80} y={52} c="#f2c14e" />
+      <NookTray gems={[1, 3]} />
+    </Scene>
+  ),
+  'gemnook-4': () => (
+    <Scene bg="#3b2458">
+      <NookGem x={78} y={42} c={1} home />
+      <NookGem x={116} y={42} c={1} home />
+      <NookGem x={78} y={80} c={3} home />
+      <NookGem x={116} y={80} c={3} home />
+      <NookTray gems={[]} />
+      <Label x={176} y={70} c="#f2c14e" size={13}>
+        Done!
+      </Label>
+    </Scene>
+  ),
+  'nightshift-1': () => (
+    <DsRoom>
+      <rect x="104" y="6" width="32" height="144" fill="#0b0e22" />
+      <rect x="104" y="70" width="32" height="52" fill="#b8bfd6" stroke="#7c849c" strokeWidth="3" />
+      <line x1="120" y1="6" x2="120" y2="70" stroke="#4b5068" strokeWidth="2" />
+      <DsFox x={120} y={122} />
+      <Arrow x1={150} y1={92} x2={150} y2={130} c="#ffd166" w={2.5} />
+      <Arrow x1={150} y1={84} x2={150} y2={46} c="#ffd166" w={2.5} />
+    </DsRoom>
+  ),
+  'nightshift-2': () => (
+    <DsRoom>
+      <DsDoor x={120} lit />
+      <DsFox x={120} y={122} />
+      <Arrow x1={150} y1={110} x2={150} y2={78} c="#36e2c7" w={2.5} />
+      <Label x={196} y={70} c="#36e2c7" size={12}>
+        +500
+      </Label>
+      <DsDoor x={44} />
+    </DsRoom>
+  ),
+  'nightshift-3': () => (
+    <DsRoom>
+      <DsDoor x={196} />
+      <DsBot x={176} y={122} />
+      <DsFox x={66} y={122} duck />
+      <line x1="100" y1="92" x2="130" y2="92" stroke="#ffb14a" strokeWidth="3.5" strokeLinecap="round" />
+      <Label x={64} y={40} c="#ffffff" size={11}>
+        high? duck
+      </Label>
+      <Label x={64} y={56} c="#ffffff" size={11}>
+        low? jump
+      </Label>
+    </DsRoom>
+  ),
+  'nightshift-4': () => (
+    <DsRoom dark>
+      <line x1="150" y1="20" x2="150" y2="62" stroke="#11131f" strokeWidth="2" />
+      <path d="M144 62h12l7 10h-26Z" fill="#c9cfe0" />
+      <Arrow x1={150} y1={78} x2={150} y2={98} c="#ffd166" w={2} dash="3 3" />
+      <DsBot x={150} y={122} />
+      <DsFox x={70} y={104} />
+      <line x1="94" y1="66" x2="120" y2="66" stroke="#8ff7ff" strokeWidth="3.5" strokeLinecap="round" />
+      <Label x={200} y={40} c="#ffd166" size={12}>
+        +300
+      </Label>
+    </DsRoom>
+  ),
+  'bannerfall-1': () => (
+    <Scene bg="#86c25f">
+      <path d="M60 150V20M180 150V20" stroke="#dcc48e" strokeWidth="14" />
+      <BfCard x={22} y={104} c="#2f6fdc" on />
+      <BfGate x={60} y={110} c="#2f6fdc" glow />
+      <BfGate x={180} y={110} c="#2f6fdc" glow />
+      <Tap x={60} y={110} />
+      <BfMan x={60} y={78} c="#2f6fdc" />
+      <BfMan x={60} y={52} c="#2f6fdc" />
+      <Arrow x1={60} y1={44} x2={60} y2={16} c="#ffffff" w={2.5} />
+    </Scene>
+  ),
+  'bannerfall-2': () => (
+    <Scene bg="#86c25f">
+      <rect x="20" y="96" width="56" height="34" fill="#e8c35a" />
+      <path d="M24 104H72M24 113H72M24 122H72" stroke="#c99a32" strokeWidth="2" />
+      <BfKeep x={170} y={112} c="#2f6fdc" />
+      <BfMan x={110} y={110} c="#c9a46a" hat />
+      <Arrow x1={86} y1={112} x2={140} y2={112} c="#ffffff" w={2.5} />
+      <Label x={120} y={44} c="#ffd34d" size={20}>
+        +16
+      </Label>
+    </Scene>
+  ),
+  'bannerfall-3': () => (
+    <Scene bg="#86c25f">
+      <BfMan x={50} y={110} c="#2f6fdc" pike />
+      <BfHorse x={86} y={110} c="#d6453a" />
+      <Label x={68} y={40} size={11}>
+        pikes beat riders
+      </Label>
+      <BfHorse x={156} y={110} c="#2f6fdc" />
+      <BfMan x={196} y={110} c="#d6453a" bow />
+      <Label x={176} y={56} size={11}>
+        riders beat archers
+      </Label>
+    </Scene>
+  ),
+  'bannerfall-4': () => (
+    <Scene bg="#86c25f">
+      <BfKeep x={120} y={96} c="#d6453a" hurt />
+      <path d="M30 140Q70 20 112 74" fill="none" stroke="#ffffff" strokeWidth="2" strokeDasharray="4 4" />
+      <circle cx="112" cy="74" r="7" fill="#6b6560" />
+      <circle cx="120" cy="86" r="22" fill="#ff8a3c" opacity="0.45" />
+      <BfMan x={86} y={130} c="#2f6fdc" />
+      <BfMan x={156} y={130} c="#2f6fdc" />
+    </Scene>
+  ),
+  'solnox-1': () => (
+    <Scene bg={DUSK}>
+      <SnGround />
+      <SnChar role={0} x={62} feet={122} />
+      <SnChar role={1} x={150} feet={122} />
+      <SnKeys x={40} y={20} keys={['W', 'A', 'S', 'D']} />
+      <SnKeys x={128} y={20} keys={['↑', '←', '↓', '→']} />
+    </Scene>
+  ),
+  'solnox-2': () => (
+    <Scene bg={DUSK}>
+      <SnGround />
+      <rect x="22" y="122" width="80" height="18" fill="#ffb347" />
+      <rect x="138" y="122" width="80" height="18" fill="#3a2b8c" />
+      <SnChar role={0} x={62} feet={136} />
+      <SnChar role={1} x={178} feet={136} />
+      <Label x={62} y={30} c="#ffd34d" size={11}>
+        Sol wades in sun
+      </Label>
+      <Label x={178} y={30} c="#b9c3ff" size={11}>
+        Nox in shadow
+      </Label>
+    </Scene>
+  ),
+  'solnox-3': () => (
+    <Scene bg={DUSK}>
+      <SnGround />
+      <rect x="34" y="116" width="34" height="6" fill="#7ee081" />
+      <SnChar role={0} x={51} feet={116} />
+      <rect x="140" y="30" width="14" height="38" fill="#7d8499" />
+      <rect x="140" y="64" width="14" height="4" fill="#7ee081" />
+      <SnChar role={1} x={186} feet={122} />
+      <Arrow x1={78} y1={100} x2={130} y2={60} c="#ffffff" w={2.5} dash="4 4" />
+    </Scene>
+  ),
+  'solnox-4': () => (
+    <Scene bg={DUSK}>
+      <SnGround />
+      <path d="M70 122V64a22 22 0 0 1 44 0V122Z" fill="#ffcf5a" />
+      <circle cx="92" cy="70" r="7" fill="#b5650d" />
+      <path d="M130 122V64a22 22 0 0 1 44 0V122Z" fill="#9aa9ff" />
+      <circle cx="152" cy="70" r="8" fill="#2a2f78" />
+      <circle cx="156" cy="67" r="7" fill="#9aa9ff" />
+      <SnChar role={0} x={92} feet={122} />
+      <SnChar role={1} x={152} feet={122} />
+    </Scene>
+  ),
+  'puppatch-1': () => (
+    <Scene bg="#9fd4ff">
+      <PupMeadow />
+      <path d="M200 28v28H48v52h150" fill="none" stroke="#d2a36a" strokeWidth="14" strokeLinecap="round" />
+      <PupPic x={78} y={48} />
+      <PupPic x={118} y={48} />
+      <PupPest x={188} y={40} />
+      <PupHouse x={206} y={118} />
+    </Scene>
+  ),
+  'puppatch-2': () => (
+    <Scene bg="#9fd4ff">
+      <PupMeadow />
+      <PupPic x={70} y={78} />
+      <PupPic x={118} y={78} />
+      <Arrow x1={88} y1={78} x2={104} y2={78} c="#7a4a12" w={2.5} />
+      <g className="tut-pulse">
+        <circle cx={168} cy={78} r="18" fill="none" stroke="#ffd24a" strokeWidth="3" />
+      </g>
+      <PupPic x={168} y={78} big />
+      <Label x={168} y={112} c="#7a4a12" size={12}>
+        Lv 2
+      </Label>
+    </Scene>
+  ),
+  'puppatch-3': () => (
+    <Scene bg="#9fd4ff">
+      <PupMeadow />
+      <PupPic x={64} y={80} />
+      <rect x="118" y="62" width="36" height="28" rx="6" fill="#e8c98a" stroke="#b8894a" strokeWidth="2" />
+      <circle cx="136" cy="74" r="8" fill="#f4f7ff" />
+      <Label x={136} y={52} c="#7a4a12" size={12}>
+        30
+      </Label>
+      <Tap x={136} y={78} c="#7a4a12" />
+      <Arrow x1={84} y1={80} x2={114} y2={78} c="#7a4a12" w={2.5} dash="4 4" />
+    </Scene>
+  ),
+  'puppatch-4': () => (
+    <Scene bg="#9fd4ff">
+      <PupMeadow />
+      <PupPic x={70} y={70} />
+      <PupPic x={112} y={70} />
+      <rect x="148" y="96" width="72" height="28" rx="10" fill="#c4843a" />
+      <Label x={184} y={114} c="#fff8e0" size={11}>
+        Call a Puppy
+      </Label>
+      <Label x={184} y={48} c="#7a4a12" size={12}>
+        Treats
+      </Label>
+    </Scene>
+  ),
 };
+
+// ——— Sol & Nox ———
+
+const DUSK = '#1b2050';
+
+function SnGround() {
+  return (
+    <g>
+      <rect x="0" y="122" width={W} height={H - 122} fill="#3b3154" />
+      <rect x="0" y="122" width={W} height="4" fill="#7d69a6" />
+    </g>
+  );
+}
+
+/** Sol or Nox, about 24 wide and 34 tall, centered on x with its feet at `feet`. */
+function SnChar({ role, x, feet }: { role: 0 | 1; x: number; feet: number }) {
+  return (
+    <g transform={`translate(${x - 12} ${feet - 34}) scale(0.18)`}>
+      <Character role={role} x={0} y={0} color={role === 0 ? '#ffc93c' : '#4656c8'} />
+    </g>
+  );
+}
+
+function SnKeys({ x, y, keys }: { x: number; y: number; keys: string[] }) {
+  const at = [
+    [22, 0],
+    [0, 22],
+    [22, 22],
+    [44, 22],
+  ];
+  return (
+    <g>
+      {keys.map((k, i) => (
+        <g key={k} transform={`translate(${x + at[i]![0]!} ${y + at[i]![1]!})`}>
+          <rect width="20" height="20" rx="4" fill="#ffffff" opacity="0.9" />
+          <text x="10" y="14.5" textAnchor="middle" fontSize="11" fontWeight="700" fill="#1b2050">
+            {k}
+          </text>
+        </g>
+      ))}
+    </g>
+  );
+}
+
+// ——— Bannerfall ———
+
+function BfGate({ x, y, c, glow }: { x: number; y: number; c: string; glow?: boolean }) {
+  return (
+    <g>
+      {glow && <circle cx={x} cy={y} r="22" fill="#9cc0ff" opacity="0.45" stroke="#9cc0ff" strokeWidth="2" />}
+      <rect x={x - 14} y={y - 10} width="28" height="20" fill="#b1ab9f" />
+      <rect x={x - 14} y={y - 14} width="5" height="5" fill="#b1ab9f" />
+      <rect x={x - 2.5} y={y - 14} width="5" height="5" fill="#b1ab9f" />
+      <rect x={x + 9} y={y - 14} width="5" height="5" fill="#b1ab9f" />
+      <path d={`M${x - 6} ${y + 10}V${y + 2}a6 6 0 0 1 12 0V${y + 10}Z`} fill="#5a4428" />
+      <rect x={x - 14} y={y - 10} width="4" height="12" fill={c} />
+      <rect x={x + 10} y={y - 10} width="4" height="12" fill={c} />
+    </g>
+  );
+}
+
+function BfKeep({ x, y, c, hurt }: { x: number; y: number; c: string; hurt?: boolean }) {
+  return (
+    <g>
+      <rect x={x - 34} y={y - 16} width="68" height="34" fill="#a7a39b" />
+      <rect x={x - 18} y={y - 34} width="36" height="34" fill="#bdb8ae" />
+      <path d={`M${x - 21} ${y - 34}L${x} ${y - 52}L${x + 21} ${y - 34}Z`} fill={c} />
+      <rect x={x - 6} y={y + 4} width="12" height="14" fill="#4a3a2a" />
+      <rect x={x - 1} y={y - 70} width="2" height="20" fill="#5b4630" />
+      <rect x={x + 1} y={y - 70} width="14" height="9" fill={c} />
+      {hurt && <circle cx={x - 20} cy={y - 26} r="8" fill="#5a504a" opacity="0.6" />}
+    </g>
+  );
+}
+
+function BfCard({ x, y, c, on }: { x: number; y: number; c: string; on?: boolean }) {
+  return (
+    <g>
+      <rect x={x - 15} y={y - 18} width="30" height="36" rx="5" fill={on ? '#9cc0ff' : '#ffffff'} stroke={on ? c : '#c9c9c9'} strokeWidth="2.5" />
+      <BfMan x={x} y={y + 8} c={c} />
+    </g>
+  );
+}
+
+/** A little fighter; (x, y) is where its feet are. */
+function BfMan({ x, y, c, hat, pike, bow }: { x: number; y: number; c: string; hat?: boolean; pike?: boolean; bow?: boolean }) {
+  return (
+    <g>
+      <path d={`M${x - 6} ${y}L${x - 5} ${y - 14}H${x + 5}L${x + 6} ${y}Z`} fill={c} />
+      <circle cx={x} cy={y - 19} r="5" fill="#f1c9a0" />
+      {hat ? <rect x={x - 8} y={y - 24} width="16" height="3" fill="#e8c35a" /> : <path d={`M${x - 5.5} ${y - 19}a5.5 5.5 0 0 1 11 0Z`} fill="#b9bfc8" />}
+      {pike && <line x1={x - 4} y1={y - 2} x2={x + 22} y2={y - 26} stroke="#8a6a44" strokeWidth="2" />}
+      {bow && <path d={`M${x - 5} ${y - 18}a8 8 0 0 0 0 14`} fill="none" stroke="#7a4f28" strokeWidth="2" />}
+    </g>
+  );
+}
+
+function BfHorse({ x, y, c }: { x: number; y: number; c: string }) {
+  return (
+    <g>
+      <ellipse cx={x} cy={y - 8} rx="14" ry="7" fill="#7a5434" />
+      <ellipse cx={x + 14} cy={y - 14} rx="4" ry="7" fill="#7a5434" />
+      <BfMan x={x - 1} y={y - 10} c={c} />
+    </g>
+  );
+}
+
+// ——— Night Shift ———
+
+/** One floor of the tower, seen from the side. */
+function DsRoom({ children, dark }: { children: ReactNode; dark?: boolean }) {
+  return (
+    <Scene bg="#1b2150">
+      <rect x="0" y="6" width={W} height="116" fill="#2c3150" />
+      <rect x="0" y="108" width={W} height="4" fill="#3d4470" />
+      <rect x="0" y="122" width={W} height="28" fill="#141729" />
+      {children}
+      {dark && <rect x="0" y="0" width={W} height={H} rx="14" fill="#04050e" opacity="0.45" />}
+    </Scene>
+  );
+}
+
+function DsDoor({ x, lit }: { x: number; lit?: boolean }) {
+  return (
+    <g>
+      <rect x={x - 15} y={58} width="30" height="64" fill={lit ? '#36e2c7' : '#1a1d2e'} />
+      <rect x={x - 12} y={61} width="24" height="61" fill={lit ? '#17685f' : '#4a5072'} />
+      {lit && <rect x={x - 7} y={72} width="14" height="10" fill="#7fb8ff" />}
+    </g>
+  );
+}
+
+/** The fox burglar: orange, masked, in a navy coat. (x, y) is where its feet are. */
+function DsFox({ x, y, duck }: { x: number; y: number; duck?: boolean }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(1 ${duck ? 0.65 : 1})`}>
+      <ellipse cx="-13" cy="-18" rx="10" ry="5" fill="#f07a2b" transform="rotate(-30 -13 -18)" />
+      <rect x="-5" y="-12" width="4" height="12" fill="#1a1a24" />
+      <rect x="1" y="-12" width="4" height="12" fill="#1a1a24" />
+      <rect x="-9" y="-33" width="18" height="23" rx="4" fill="#2d3a5a" />
+      <rect x="2" y="-28" width="12" height="4" fill="#9aa3b5" />
+      <circle cx="1" cy="-39" r="8" fill="#f07a2b" />
+      <path d="M-6 -43l2-9 4 6M2 -46l4-6 2 9" fill="#f07a2b" />
+      <path d="M2 -39l11 2-11 3Z" fill="#fff3e4" />
+      <rect x="-3" y="-43" width="12" height="3.5" fill="#1a1a24" />
+    </g>
+  );
+}
+
+/** A watchbot: round steel, one red visor. */
+function DsBot({ x, y }: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <rect x="-10" y="-8" width="20" height="8" rx="3" fill="#2b2f3d" />
+      <rect x="-10" y="-35" width="20" height="28" rx="5" fill="#a4adbf" />
+      <path d="M-9 -35a9 9 0 0 1 18 0Z" fill="#a4adbf" />
+      <rect x="-11" y="-42" width="11" height="5" rx="2" fill="#41101a" />
+      <rect x="-9" y="-41" width="4" height="3" fill="#ff3b4e" />
+      <rect x="-16" y="-24" width="12" height="3" fill="#5f6779" />
+    </g>
+  );
+}
+
+function NookGem({ x, y, c, home }: { x: number; y: number; c: number; home?: boolean }) {
+  const look = GEM_LOOK[c - 1]!;
+  return (
+    <g>
+      <circle cx={x} cy={y} r="16" fill={look.fill} stroke={home ? '#f2c14e' : look.dark} strokeWidth={home ? 3 : 2} />
+      <circle cx={x - 4} cy={y - 4} r="3" fill="#fff" opacity="0.45" />
+    </g>
+  );
+}
+
+function NookSocket({ x, y, c }: { x: number; y: number; c: number }) {
+  const look = GEM_LOOK[c - 1]!;
+  return <circle cx={x} cy={y} r="16" fill={look.fill} opacity="0.28" stroke={look.fill} strokeWidth="2" strokeDasharray="4 3" />;
+}
+
+function NookTray({ gems }: { gems: number[] }) {
+  return (
+    <g>
+      <rect x="28" y="112" width="184" height="28" rx="10" fill="#2a1840" stroke="#f2c14e" strokeWidth="2" />
+      {gems.map((c, i) => (
+        <circle key={i} cx={48 + i * 28} cy={126} r="9" fill={GEM_LOOK[c - 1]!.fill} />
+      ))}
+    </g>
+  );
+}
+
+function PupMeadow() {
+  return (
+    <g>
+      <rect y="28" width={W} height="122" fill="#8ed06a" />
+      <circle cx="210" cy="18" r="10" fill="#ffe27a" />
+    </g>
+  );
+}
+
+function PupPic({ x, y, big }: { x: number; y: number; big?: boolean }) {
+  const s = big ? 1.2 : 1;
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`}>
+      <ellipse cx="-7" cy="-8" rx="4" ry="6" fill="#c48a32" />
+      <ellipse cx="7" cy="-8" rx="4" ry="6" fill="#c48a32" />
+      <circle cx="0" cy="-2" r="10" fill="#e0b15a" />
+      <ellipse cx="0" cy="6" rx="11" ry="8" fill="#e0b15a" />
+      <circle cx="-3" cy="-3" r="1.4" fill="#2b1a0e" />
+      <circle cx="3" cy="-3" r="1.4" fill="#2b1a0e" />
+      <path d="M-6 4h12l-6 5z" fill="#e85d4c" />
+    </g>
+  );
+}
+
+function PupPest({ x, y }: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <ellipse cx="0" cy="2" rx="8" ry="6" fill="#a86b3c" />
+      <ellipse cx="8" cy="-3" rx="3.5" ry="6" fill="#a86b3c" transform="rotate(30 8 -3)" />
+    </g>
+  );
+}
+
+function PupHouse({ x, y }: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <rect x="-12" y="-6" width="24" height="16" fill="#c4844a" />
+      <path d="M-15 -6L0 -18 15 -6Z" fill="#d4543c" />
+    </g>
+  );
+}

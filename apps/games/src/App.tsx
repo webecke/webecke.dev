@@ -12,18 +12,24 @@
  *         /chess/g/<id>  a chess game from before Chess moved to the table
  *         /mafia  Mafia: host or join a game;  /mafia/<CODE>  a game;  /mafia/<CODE>/tv  it on a TV, nobody's secrets
  *         /mafia/practice(/<role>)  practise a role against the computer
- *         /undertow  Undertow: host, join or practise;  /undertow/<CODE>  a game;
+ *         /undertow  Undertow: host, join or practise;  /undertow/<CODE>  a game;  /undertow/<CODE>/tv  it on a TV, no one's whereabouts
  *         /undertow/practice/<diver|mimic|any>  a game against the computer
+ *         /party  Webecke Party: start one or join;  /party/<CODE>  a room;  /party/<CODE>/tv  it on a TV
+ *         /tuned  Tuned In: host or join a game;  /tuned/<CODE>  a game;  /tuned/<CODE>/tv  it on a TV, no signal shown early
+ *         /quips  Clash of Quips: how to play, and Start a party (it's played only in a party room)
  *         /chess, /runes, /orbit, /tidepool, /skyfleet, /heist, /crowns  the table games (Chess, Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns): /<game>/<CODE>  a table online;
  *         /<game>/play/computer/<foes>/<level>  against the computer;  /<game>/play/friends/<n>  friends passing one phone
- *         /maki  Maki Loop's levels;  /maki/<n>  level n;  /maki/today  today's rush
+ *         /maki  Maki Loop's levels;  /maki/<n>  level n;  /maki/today  today's rush;
+ *               /maki/leaderboard  farthest level;  /maki/leaderboard/level/<n>, /maki/leaderboard/today  fastest clears
  *         /rounds  Rounds' cases;  /rounds/case/<id>  one case;  /rounds/shift  a shift of three;  /rounds/write  write a case
  *         /sumo  Goat Sumo;  /sumo/play/<friend|easy|medium|hard>  a match on this phone
  *         /royale  Goat Royale;  /royale/<CODE>/tv  party mode on a big screen;  /royale/<CODE>  a phone as a controller;
  *                  /royale/play/<foes>/<level>  a brawl on this screen
+ *         /rangriot  Rang Riot;  /rangriot/play  a match on this screen;  /rangriot/<CODE>/tv  party mode on a big screen;
+ *                  /rangriot/<CODE>  a phone as a controller
  *         /weave  Spellweave's map of levels;  /weave/<n>  level n
  *         /dash, /parry, /slinger, /tiles  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles;
- *         /<game>/leaderboard(/best)  their leaderboards, today and all time
+ *         /<game>/leaderboard(/today)  their leaderboards, all time and today (/best is all time too)
  *         /questions  36 Questions: the packs and your game so far;  /questions/make  make your own deck;
  *                     /questions/play  the game on this phone
  *         /twenty  20 Questions;  /twenty/play  with friends on this phone;  /twenty/phone  the phone guesses;
@@ -33,15 +39,31 @@
  *         /pulse  Pulse: pick a song and a level;  /pulse/play/<song>/<level>  play it;
  *                 /pulse/timing  tap along to set your timing
  *         /starslice  Star Slice's levels;  /starslice/<n>  level n;  /starslice/leaderboard  its leaderboard
- *         /beacon  Beacon: your sparks and the workshop;  /beacon/play  a run
+ *         /beacon  Beacon: Campaign or Endless, your loadout;  /beacon/play  an Endless run;
+ *                  /beacon/campaign  its campaign levels;  /beacon/level/<n>  level n;
+ *                  /beacon/armory  gear and loadout;  /beacon/workshop  upgrades
  *         /gatecrash  Gatecrash's levels and upgrades;  /gatecrash/<n>  level n
+ *         /nightshift  Night Shift: your record and how to play;  /nightshift/play  a run, tower after tower
+ *         /puppatch  Puppy Patch: merge baby puppies and guard the doghouse;  /puppatch/leaderboard(/today)
+ *         /bannerfall  Bannerfall;  /bannerfall/campaign  its 12 battles;  /bannerfall/campaign/<n>  battle n;
+ *                  /bannerfall/battle  against the computer;  /bannerfall/together  people on one device;
+ *                  /bannerfall/troops  loadout and forge;  /bannerfall/<CODE>  an online battle
+ *         /solnox  Sol & Nox;  /solnox/play/<n>  level n on one keyboard;  /solnox/<CODE>  a room online
+ *         /lowstar  Lowstar's tower and squad;  /lowstar/summon  summoning;
+ *                  /lowstar/heroes  every hero you have;  /lowstar/heroes/<id>  one hero;
+ *                  /lowstar/floor/<n>  a fight on floor n
+ *         /gemnook  Gem Nook's pictures;  /gemnook/<n>  picture n
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
  * birds were leaderboards. Only the bird games (Waddles and Birdle) have leader birds;
  * the arcade games' and Star Slice's were /<game>/leaderbird at first, and are leaderboards.
  */
 import { ButtonLink, Container } from '@webecke/ui';
-import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
+import { useKnownUser } from '@webecke/sdk/react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { OfflineNote } from './components/OfflineNote';
+import { SAVE_ADOPTED } from './saves';
+import { useSaveSync } from './useSaveSync';
 import { Header } from './components/Header';
 import { themeFor } from './games';
 import { BirdleHome } from './games/birdle/BirdleHome';
@@ -49,16 +71,19 @@ import { BirdleLeaderboardPage } from './games/birdle/Leaderboard';
 import { WaddleHome } from './games/waddle/WaddleHome';
 import { WaddlePlay } from './games/waddle/WaddlePlay';
 import { LeaderboardPage } from './games/waddle/LeaderboardPage';
-import { today } from '../shared/boards';
+import { isDay, today } from '../shared/boards';
 import { dailyRound, levelRound } from './games/waddle/levels';
 import { loadProgress } from './games/waddle/storage';
 import type { ArcadeGame } from '../shared/arcade';
 import { levelAt } from '../shared/weave-levels';
+import { isLevelNumber as gemnookLevel } from '../shared/gemnook-levels';
 import { ArcadeLeaderboardPage } from './games/arcade/Leaderboard';
 import { Hub } from './Hub';
 import { Link, navigate, usePath } from './router';
 import { showsTutorial } from './tutorial/steps';
 import { useFreshSignIn } from './session';
+import type { Period } from '../shared/plays';
+import { isCode } from '../shared/venue';
 
 // Birdle's word lists and Chess's rules (chess.js) are big, so they load only when
 // someone opens them.
@@ -77,6 +102,14 @@ const MafiaTv = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ def
 const UndertowHome = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowHome })));
 const UndertowGame = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowGame })));
 const UndertowPractice = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowPractice })));
+const UndertowTv = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.TvGame })));
+const TunedHome = lazy(() => import('./games/tuned/TunedPages').then((m) => ({ default: m.TunedHome })));
+const TunedGame = lazy(() => import('./games/tuned/TunedPages').then((m) => ({ default: m.TunedGame })));
+const TunedTv = lazy(() => import('./games/tuned/TunedPages').then((m) => ({ default: m.TunedTv })));
+const QuipsHome = lazy(() => import('./games/quips/QuipsPages').then((m) => ({ default: m.QuipsHome })));
+const PartyHome = lazy(() => import('./party/PartyPages').then((m) => ({ default: m.PartyHome })));
+const PartyRoom = lazy(() => import('./party/PartyPages').then((m) => ({ default: m.PartyRoom })));
+const PartyTv = lazy(() => import('./party/PartyPages').then((m) => ({ default: m.PartyTv })));
 // Table games (shared/table/): each game's pages load with it.
 const TABLE_GAME_PAGES = {
   chess: lazy(() => import('./games/chess/ChessPages').then((m) => ({ default: m.ChessPages }))),
@@ -93,6 +126,7 @@ const RoundsShift = lazy(() => import('./games/rounds/RoundsPages').then((m) => 
 const RoundsWrite = lazy(() => import('./games/rounds/RoundsPages').then((m) => ({ default: m.RoundsWrite })));
 const MakiHome = lazy(() => import('./games/maki/MakiPages').then((m) => ({ default: m.MakiHome })));
 const MakiRound = lazy(() => import('./games/maki/MakiPages').then((m) => ({ default: m.MakiRound })));
+const MakiLeaderboard = lazy(() => import('./games/maki/MakiPages').then((m) => ({ default: m.MakiLeaderboardPage })));
 const SumoHome = lazy(() => import('./games/sumo/SumoPages').then((m) => ({ default: m.SumoHome })));
 const SumoPlay = lazy(() => import('./games/sumo/SumoPages').then((m) => ({ default: m.SumoPlay })));
 const QuestionsHome = lazy(() => import('./games/questions/QuestionsPages').then((m) => ({ default: m.QuestionsHome })));
@@ -116,11 +150,35 @@ const RoyaleHome = lazy(() => import('./games/royale/RoyalePages').then((m) => (
 const RoyaleLocal = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleLocal })));
 const RoyaleTv = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyaleTv })));
 const RoyalePad = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyalePad })));
+const RiotHome = lazy(() => import('./games/rangriot/RiotPages').then((m) => ({ default: m.RiotHome })));
+const RiotLocal = lazy(() => import('./games/rangriot/RiotPages').then((m) => ({ default: m.RiotLocal })));
+const RiotTv = lazy(() => import('./games/rangriot/RiotPages').then((m) => ({ default: m.RiotTv })));
+const RiotPad = lazy(() => import('./games/rangriot/RiotPages').then((m) => ({ default: m.RiotPad })));
 const BeaconHome = lazy(() => import('./games/beacon/BeaconPages').then((m) => ({ default: m.BeaconHome })));
-const BeaconPlay = lazy(() => import('./games/beacon/BeaconPages').then((m) => ({ default: m.BeaconPlay })));
+const BeaconArmory = lazy(() => import('./games/beacon/BeaconPages').then((m) => ({ default: m.BeaconArmory })));
+const BeaconWorkshop = lazy(() => import('./games/beacon/BeaconPages').then((m) => ({ default: m.BeaconWorkshop })));
+const BeaconCampaign = lazy(() => import('./games/beacon/BeaconPages').then((m) => ({ default: m.BeaconCampaign })));
+const BeaconPlay = lazy(() => import('./games/beacon/BeaconPlay').then((m) => ({ default: m.BeaconPlay })));
 const GatecrashHome = lazy(() => import('./games/gatecrash/GatecrashPages').then((m) => ({ default: m.GatecrashHome })));
 const GatecrashPlay = lazy(() => import('./games/gatecrash/GatecrashPages').then((m) => ({ default: m.GatecrashPlay })));
+const NightShiftHome = lazy(() => import('./games/nightshift/NightShiftPages').then((m) => ({ default: m.NightShiftHome })));
+const NightShiftPlay = lazy(() => import('./games/nightshift/NightShiftPages').then((m) => ({ default: m.NightShiftPlay })));
+const BannerfallHome = lazy(() => import('./games/bannerfall/BannerfallPages').then((m) => ({ default: m.BannerfallHome })));
+const BannerfallCampaign = lazy(() => import('./games/bannerfall/BannerfallPages').then((m) => ({ default: m.BannerfallCampaign })));
+const BannerfallCampaignBattle = lazy(() => import('./games/bannerfall/BannerfallPages').then((m) => ({ default: m.BannerfallCampaignBattle })));
+const BannerfallSetup = lazy(() => import('./games/bannerfall/BannerfallPages').then((m) => ({ default: m.BannerfallSetup })));
+const BannerfallTroops = lazy(() => import('./games/bannerfall/BannerfallPages').then((m) => ({ default: m.BannerfallTroops })));
+const BannerfallOnline = lazy(() => import('./games/bannerfall/BannerfallPages').then((m) => ({ default: m.BannerfallOnline })));
+const SolnoxHome = lazy(() => import('./games/solnox/SolnoxPages').then((m) => ({ default: m.SolnoxHome })));
+const SolnoxLocal = lazy(() => import('./games/solnox/SolnoxPages').then((m) => ({ default: m.SolnoxLocal })));
+const SolnoxRoom = lazy(() => import('./games/solnox/SolnoxPages').then((m) => ({ default: m.SolnoxRoom })));
+const LowstarHome = lazy(() => import('./games/lowstar/LowstarPages').then((m) => ({ default: m.LowstarHome })));
+const LowstarSummon = lazy(() => import('./games/lowstar/LowstarPages').then((m) => ({ default: m.LowstarSummon })));
+const LowstarHeroes = lazy(() => import('./games/lowstar/LowstarPages').then((m) => ({ default: m.LowstarHeroes })));
+const LowstarHero = lazy(() => import('./games/lowstar/LowstarPages').then((m) => ({ default: m.LowstarHero })));
+const LowstarFight = lazy(() => import('./games/lowstar/LowstarFight').then((m) => ({ default: m.LowstarFight })));
 const BuzzyBeePlay = lazy(() => import('./games/buzzybee/BuzzyBeePlay').then((m) => ({ default: m.BuzzyBeePlay })));
+const PuppatchPlay = lazy(() => import('./games/puppatch/PuppatchPlay').then((m) => ({ default: m.PuppatchPlay })));
 const DashPlay = lazy(() => import('./games/dash/DashPlay').then((m) => ({ default: m.DashPlay })));
 const ParryPlay = lazy(() => import('./games/parry/ParryPlay').then((m) => ({ default: m.ParryPlay })));
 const SlingerPlay = lazy(() => import('./games/slinger/SlingerPlay').then((m) => ({ default: m.SlingerPlay })));
@@ -129,24 +187,29 @@ const WeaveMap = lazy(() => import('./games/weave/WeaveMap').then((m) => ({ defa
 // The tutorial card's pictures load only on a game's pages.
 const Tutorial = lazy(() => import('./tutorial/Tutorial').then((m) => ({ default: m.Tutorial })));
 const WeavePlay = lazy(() => import('./games/weave/WeavePlay').then((m) => ({ default: m.WeavePlay })));
+const GemnookHome = lazy(() => import('./games/gemnook/GemPages').then((m) => ({ default: m.GemnookHome })));
+const StatsPage = lazy(() => import('./StatsPage').then((m) => ({ default: m.StatsPage })));
+const GemnookPlay = lazy(() => import('./games/gemnook/GemPages').then((m) => ({ default: m.GemnookPlay })));
 
 export function App() {
   const path = usePath().replace(/\/+$/, '') || '/';
   useFreshSignIn();
   useTheme(path);
-  // Mafia's and Goat Royale's TV screens fill the screen, with no header (and nobody's
-  // picture in it); so does a phone that's a Goat Royale controller.
-  const tv = /^\/(mafia|royale)\/[a-zA-Z]{4}\/tv$/.test(path) || /^\/royale\/[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4}$/.test(path);
+  const pageKey = useProgressKey(path);
+  // Mafia's, Undertow's, Tuned In's and Goat Royale's TV screens fill the screen, with no header (and
+  // nobody's picture in it); so does a phone that's a Goat Royale controller. Rang Riot's are the same.
+  const tv = /^\/(mafia|undertow|royale|tuned|party)\/(?:[a-zA-Z]{2}){2,3}\/tv$/.test(path) || /^\/(royale|rangriot)\/(?:[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{2}){2,3}(\/tv)?$/.test(path);
   return (
     <div className="flex min-h-svh flex-col">
       {/* The games list, Tack's and Mafia's pages use a desktop's room, so the header lines up with them. */}
       {!tv && (
         <Header
           appName="Webecke Games"
-          wide={path === '/' || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || path === '/beacon' || path === '/gatecrash'}
+          wide={path === '/' || /^\/stats(\/|$)/.test(path) || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || path.startsWith('/tuned') || path === '/quips' || path.startsWith('/party') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || path.startsWith('/rangriot') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || /^\/beacon(\/(armory|workshop|campaign))?$/.test(path) || path === '/gatecrash' || path === '/nightshift' || path === '/puppatch' || path.startsWith('/puppatch/') || /^\/bannerfall(\/(campaign|battle|together|troops|(?:[A-Z]{2}){2,3}))?$/.test(path) || /^\/solnox(\/|$)/.test(path) || /^\/lowstar(\/(summon|heroes|floor\/[1-9]\d*))?$/.test(path)}
         />
       )}
-      <Page path={path} />
+      {!tv && <OfflineNote />}
+      <Page key={pageKey} path={path} />
       {showsTutorial(path) && (
         <Suspense fallback={null}>
           <Tutorial path={path} />
@@ -154,6 +217,32 @@ export function App() {
       )}
     </div>
   );
+}
+
+/**
+ * Keeps progress saves in step with the account (src/saves.ts), and gives the page a key
+ * that changes when what it shows may have: someone signed in (their progress, not the
+ * guest's), or the account's copy of a save came in while a game's front page or the
+ * games list was open. A page where a game is being played is never started over: it
+ * picks the new copy up next time, and merges with it if it saves first.
+ */
+function useProgressKey(path: string): string {
+  const known = useKnownUser();
+  useSaveSync(known?.id ?? null);
+  const [owner, setOwner] = useState(known?.id ?? null);
+  // Only a sign-in (or someone else's) changes it: a pass running out mid-game doesn't.
+  useEffect(() => {
+    if (known?.id) setOwner(known.id);
+  }, [known?.id]);
+  const [adopted, setAdopted] = useState(0);
+  const front = /^\/[a-z]*$/.test(path);
+  useEffect(() => {
+    if (!front) return;
+    const bump = () => setAdopted((n) => n + 1);
+    window.addEventListener(SAVE_ADOPTED, bump);
+    return () => window.removeEventListener(SAVE_ADOPTED, bump);
+  }, [front]);
+  return `${owner ?? 'guest'}:${adopted}`;
 }
 
 /**
@@ -176,15 +265,23 @@ function Page({ path: asked }: { path: string }) {
   const path = asked.replace(/^\/(floes|waddle)(?=\/|$)/, '/waddles').replace(/^\/waddles\/leaderboard(?=\/|$)/, '/waddles/leaderbird')
     // Only bird games have leader birds: the others' were /<game>/leaderbird at first.
     .replace(/^\/(dash|parry|slinger|tiles|starslice)\/leaderbird(?=\/|$)/, '/$1/leaderboard')
-    // Mafia's, Goat Royale's and Undertow's codes are capitals; one typed in lowercase still finds its game.
-    .replace(/^\/undertow\/([a-zA-Z]{4})$/, (_, code: string) => `/undertow/${code.toUpperCase()}`)
-    .replace(/^\/(mafia|royale)\/([a-zA-Z]{4})(\/tv)?$/, (_, game: string, code: string, tv?: string) => `/${game}/${code.toUpperCase()}${tv ?? ''}`)
+    // Mafia's, Goat Royale's, Bannerfall's, Sol & Nox's and Undertow's codes are capitals; one typed in lowercase still finds its game.
+    .replace(/^\/(mafia|undertow|royale|bannerfall|solnox|tuned|party)\/((?:[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{2}){2,3})(\/tv)?$/, (_, game: string, code: string, tv?: string) => `/${game}/${code.toUpperCase()}${tv ?? ''}`)
+    .replace(/^\/rangriot\/((?:[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{2}){2,3})(\/tv)?$/, (_, code: string, tv?: string) => `/rangriot/${code.toUpperCase()}${tv ?? ''}`)
     // So are table games' codes.
-    .replace(/^\/(chess|runes|orbit|tidepool|skyfleet|heist|crowns)\/([b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{4})$/, (_, game: string, code: string) => `/${game}/${code.toUpperCase()}`);
+    .replace(/^\/(chess|runes|orbit|tidepool|skyfleet|heist|crowns)\/((?:[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{2}){2,3})$/, (_, game: string, code: string) => `/${game}/${code.toUpperCase()}`);
   useEffect(() => {
     if (path !== asked) navigate(path, true);
   }, [path, asked]);
   if (path === '/') return <Hub />;
+  // Play stats, for admins (src/StatsPage.tsx).
+  const stats = path.match(/^\/stats(?:\/(day|week|month)(?:\/(\d{4}-\d{2}-\d{2}))?)?$/);
+  if (stats && (!stats[2] || isDay(stats[2])))
+    return (
+      <Loading>
+        <StatsPage period={(stats[1] as Period | undefined) ?? 'week'} day={stats[2] ?? null} />
+      </Loading>
+    );
   if (path === '/waddles') return <WaddleHome />;
   if (path === '/birdle') return <BirdleHome />;
   if (path === '/birdle/leaderbird') return <BirdleLeaderboardPage board="today" />;
@@ -249,18 +346,64 @@ function Page({ path: asked }: { path: string }) {
         <MafiaPractice key={practice[1]} role={practice[1]!} />
       </Loading>
     );
-  const mafia = path.match(/^\/mafia\/([A-Z]{4})$/);
+  const mafia = path.match(/^\/mafia\/((?:[A-Z]{2}){2,3})$/);
   if (mafia)
     return (
       <Loading>
         <MafiaGame key={mafia[1]} code={mafia[1]!} />
       </Loading>
     );
-  const mafiaTv = path.match(/^\/mafia\/([A-Z]{4})\/tv$/);
+  const mafiaTv = path.match(/^\/mafia\/((?:[A-Z]{2}){2,3})\/tv$/);
   if (mafiaTv)
     return (
       <Loading>
         <MafiaTv key={mafiaTv[1]} code={mafiaTv[1]!} />
+      </Loading>
+    );
+  if (path === '/party')
+    return (
+      <Loading>
+        <PartyHome />
+      </Loading>
+    );
+  const party = path.match(/^\/party\/((?:[A-Z]{2}){2,3})$/);
+  if (party)
+    return (
+      <Loading>
+        <PartyRoom key={party[1]} code={party[1]!} />
+      </Loading>
+    );
+  const partyTv = path.match(/^\/party\/((?:[A-Z]{2}){2,3})\/tv$/);
+  if (partyTv)
+    return (
+      <Loading>
+        <PartyTv key={partyTv[1]} code={partyTv[1]!} />
+      </Loading>
+    );
+  if (path === '/quips')
+    return (
+      <Loading>
+        <QuipsHome />
+      </Loading>
+    );
+  if (path === '/tuned')
+    return (
+      <Loading>
+        <TunedHome />
+      </Loading>
+    );
+  const tuned = path.match(/^\/tuned\/((?:[A-Z]{2}){2,3})$/);
+  if (tuned)
+    return (
+      <Loading>
+        <TunedGame key={tuned[1]} code={tuned[1]!} />
+      </Loading>
+    );
+  const tunedTv = path.match(/^\/tuned\/((?:[A-Z]{2}){2,3})\/tv$/);
+  if (tunedTv)
+    return (
+      <Loading>
+        <TunedTv key={tunedTv[1]} code={tunedTv[1]!} />
       </Loading>
     );
   if (path === '/undertow')
@@ -276,11 +419,18 @@ function Page({ path: asked }: { path: string }) {
         <UndertowPractice key={undertowPractice[1]} role={undertowPractice[1] as 'diver' | 'mimic' | 'any'} />
       </Loading>
     );
-  const undertow = path.match(/^\/undertow\/([A-Z]{4})$/);
+  const undertow = path.match(/^\/undertow\/((?:[A-Z]{2}){2,3})$/);
   if (undertow)
     return (
       <Loading>
         <UndertowGame key={undertow[1]} code={undertow[1]!} />
+      </Loading>
+    );
+  const undertowTv = path.match(/^\/undertow\/((?:[A-Z]{2}){2,3})\/tv$/);
+  if (undertowTv)
+    return (
+      <Loading>
+        <UndertowTv key={undertowTv[1]} code={undertowTv[1]!} />
       </Loading>
     );
   // Chess games from before it moved to the table.
@@ -329,6 +479,13 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <MakiHome />
+      </Loading>
+    );
+  const makiBoard = path.match(/^\/maki\/leaderboard(?:\/level\/([1-9]\d{0,4})|\/(today))?$/);
+  if (makiBoard)
+    return (
+      <Loading>
+        <MakiLeaderboard key={path} board={makiBoard[1] ? `level:${makiBoard[1]}` : makiBoard[2] ? `daily:${today()}` : 'levels'} />
       </Loading>
     );
   const maki = path.match(/^\/maki\/(today|[1-9]\d{0,4})$/);
@@ -448,7 +605,7 @@ function Page({ path: asked }: { path: string }) {
         <StarsliceLeaderboard />
       </Loading>
     );
-  const starslice = path.match(/^\/starslice\/(\d{1,3})$/);
+  const starslice = path.match(/^\/starslice\/([1-9]\d{0,5})$/);
   if (starslice)
     return (
       <Loading>
@@ -464,7 +621,32 @@ function Page({ path: asked }: { path: string }) {
   if (path === '/beacon/play')
     return (
       <Loading>
-        <BeaconPlay />
+        <BeaconPlay key={path} />
+      </Loading>
+    );
+  if (path === '/beacon/armory')
+    return (
+      <Loading>
+        <BeaconArmory />
+      </Loading>
+    );
+  if (path === '/beacon/workshop')
+    return (
+      <Loading>
+        <BeaconWorkshop />
+      </Loading>
+    );
+  if (path === '/beacon/campaign')
+    return (
+      <Loading>
+        <BeaconCampaign />
+      </Loading>
+    );
+  const beaconLevel = path.match(/^\/beacon\/level\/([1-9]\d{0,5})$/);
+  if (beaconLevel)
+    return (
+      <Loading>
+        <BeaconPlay key={path} level={Number(beaconLevel[1])} />
       </Loading>
     );
   if (path === '/gatecrash')
@@ -473,11 +655,113 @@ function Page({ path: asked }: { path: string }) {
         <GatecrashHome />
       </Loading>
     );
-  const gatecrash = path.match(/^\/gatecrash\/(\d{1,3})$/);
+  const gatecrash = path.match(/^\/gatecrash\/([1-9]\d{0,5})$/);
   if (gatecrash)
     return (
       <Loading>
         <GatecrashPlay key={path} level={Number(gatecrash[1])} />
+      </Loading>
+    );
+  if (path === '/bannerfall')
+    return (
+      <Loading>
+        <BannerfallHome />
+      </Loading>
+    );
+  if (path === '/bannerfall/campaign')
+    return (
+      <Loading>
+        <BannerfallCampaign />
+      </Loading>
+    );
+  const bannerBattle = path.match(/^\/bannerfall\/campaign\/(\d{1,2})$/);
+  if (bannerBattle)
+    return (
+      <Loading>
+        <BannerfallCampaignBattle key={path} n={Number(bannerBattle[1])} />
+      </Loading>
+    );
+  if (path === '/bannerfall/battle' || path === '/bannerfall/together')
+    return (
+      <Loading>
+        <BannerfallSetup key={path} together={path === '/bannerfall/together'} />
+      </Loading>
+    );
+  if (path === '/bannerfall/troops')
+    return (
+      <Loading>
+        <BannerfallTroops />
+      </Loading>
+    );
+  const bannerCode = path.match(/^\/bannerfall\/((?:[A-Z]{2}){2,3})$/);
+  if (bannerCode && isCode(bannerCode[1]!))
+    return (
+      <Loading>
+        <BannerfallOnline key={path} code={bannerCode[1]!} />
+      </Loading>
+    );
+  if (path === '/solnox')
+    return (
+      <Loading>
+        <SolnoxHome />
+      </Loading>
+    );
+  const solnoxLevel = path.match(/^\/solnox\/play\/([1-9]\d{0,2})$/);
+  if (solnoxLevel)
+    return (
+      <Loading>
+        <SolnoxLocal key={path} n={Number(solnoxLevel[1])} />
+      </Loading>
+    );
+  const solnoxCode = path.match(/^\/solnox\/((?:[A-Z]{2}){2,3})$/);
+  if (solnoxCode && isCode(solnoxCode[1]!))
+    return (
+      <Loading>
+        <SolnoxRoom key={path} code={solnoxCode[1]!} />
+      </Loading>
+    );
+  if (path === '/nightshift')
+    return (
+      <Loading>
+        <NightShiftHome />
+      </Loading>
+    );
+  if (path === '/nightshift/play')
+    return (
+      <Loading>
+        <NightShiftPlay />
+      </Loading>
+    );
+  if (path === '/lowstar')
+    return (
+      <Loading>
+        <LowstarHome />
+      </Loading>
+    );
+  if (path === '/lowstar/summon')
+    return (
+      <Loading>
+        <LowstarSummon />
+      </Loading>
+    );
+  if (path === '/lowstar/heroes')
+    return (
+      <Loading>
+        <LowstarHeroes />
+      </Loading>
+    );
+  const lowstarHero = path.match(/^\/lowstar\/heroes\/([a-z]{1,20})$/);
+  if (lowstarHero)
+    return (
+      <Loading>
+        <LowstarHero key={path} id={lowstarHero[1]} />
+      </Loading>
+    );
+  const lowstarFloor = path.match(/^\/lowstar\/floor\/([1-9]\d{0,5})$/);
+  if (lowstarFloor)
+    return (
+      <Loading>
+        <LowstarFight key={path} floor={Number(lowstarFloor[1])} />
       </Loading>
     );
   if (path === '/royale')
@@ -486,7 +770,7 @@ function Page({ path: asked }: { path: string }) {
         <RoyaleHome />
       </Loading>
     );
-  const royale = path.match(/^\/royale\/(?:play\/([1-3])\/(easy|medium|hard)|([A-Z]{4})(\/tv)?)$/);
+  const royale = path.match(/^\/royale\/(?:play\/([1-3])\/(easy|medium|hard)|((?:[A-Z]{2}){2,3})(\/tv)?)$/);
   if (royale)
     return (
       <Loading>
@@ -499,13 +783,48 @@ function Page({ path: asked }: { path: string }) {
         )}
       </Loading>
     );
+  if (path === '/rangriot')
+    return (
+      <Loading>
+        <RiotHome />
+      </Loading>
+    );
+  if (path === '/rangriot/play')
+    return (
+      <Loading>
+        <RiotLocal />
+      </Loading>
+    );
+  const riot = path.match(/^\/rangriot\/((?:[B-DF-HJ-NP-TV-XZ]{2}){2,3})(\/tv)?$/);
+  if (riot)
+    return (
+      <Loading>
+        {riot[2] ? <RiotTv key={path} code={riot[1]!} /> : <RiotPad key={path} code={riot[1]!} />}
+      </Loading>
+    );
+  if (path === '/gemnook')
+    return (
+      <Loading>
+        <GemnookHome />
+      </Loading>
+    );
+  const gemnook = path.match(/^\/gemnook\/([1-9]\d{0,5})$/);
+  if (gemnook) {
+    const n = Number(gemnook[1]);
+    if (!gemnookLevel(n)) return <NotFound text="There’s no picture here." back="/gemnook" />;
+    return (
+      <Loading>
+        <GemnookPlay key={n} n={n} />
+      </Loading>
+    );
+  }
   if (path === '/weave')
     return (
       <Loading>
         <WeaveMap />
       </Loading>
     );
-  const weave = path.match(/^\/weave\/([1-9][0-9]?)$/);
+  const weave = path.match(/^\/weave\/([1-9]\d{0,5})$/);
   const weaveLevel = weave ? levelAt(Number(weave[1])) : null;
   if (weaveLevel)
     return (
@@ -513,11 +832,11 @@ function Page({ path: asked }: { path: string }) {
         <WeavePlay key={weaveLevel.n} n={weaveLevel.n} level={weaveLevel} />
       </Loading>
     );
-  const arcade = path.match(/^\/(dash|parry|slinger|tiles|buzzybee)(\/leaderboard(\/best)?)?$/);
+  const arcade = path.match(/^\/(dash|parry|slinger|tiles|buzzybee|puppatch)(\/leaderboard(?:\/(best|today))?)?$/);
   if (arcade) {
     const game = arcade[1] as ArcadeGame;
-    if (arcade[2]) return <ArcadeLeaderboardPage key={game} game={game} board={arcade[3] ? 'best' : 'today'} />;
-    const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay, tiles: TilesPlay, buzzybee: BuzzyBeePlay }[game as Exclude<ArcadeGame, 'weave'>];
+    if (arcade[2]) return <ArcadeLeaderboardPage key={game} game={game} board={arcade[3] === 'today' ? 'today' : 'best'} />;
+    const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay, tiles: TilesPlay, buzzybee: BuzzyBeePlay, puppatch: PuppatchPlay }[game as Exclude<ArcadeGame, 'weave'>];
     return (
       <Loading>
         <Play key={game} />

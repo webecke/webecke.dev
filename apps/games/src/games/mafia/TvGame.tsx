@@ -9,18 +9,21 @@
  * On a wide screen it fills the screen without scrolling: the town's skyline across the
  * top with the phase and its clock (the join code in the lobby), everyone as a card in
  * their own seat (the dead stay where they fell, votes pile up on the accused), and a
- * side column with what's happening now, the news, the graveyard and the roles in play.
+ * side column with what's happening now, the news, the graveyard and the rules. The roles
+ * in play sit in the top bar, with which are still alive as far as the room may know.
  * Everything grows with the screen (`data-tv` on <html>, styles.css), the screen stays
- * awake, and it can go full screen. Sound and the narrator voice work here too.
+ * awake, and it can go full screen. Sound and the narrator voice work here too. Each time
+ * the game moves on, a full-screen card shows what just happened (`Curtain.tsx`).
  */
 import { Avatar, Button, ButtonLink, cn } from '@webecke/ui';
 import { Check, Crosshair, Crown, DoorOpen, Eye, Gavel, Ghost, Landmark, LoaderCircle, Maximize, Minimize, Moon, Skull, Trophy, Vote, WifiOff, X } from 'lucide-react';
 import { useCallback, useMemo, type CSSProperties, type ReactNode } from 'react';
 import type { ClientMessage, DeathCause, GameView, NewsItem, PlayerView } from '../../../shared/mafia/online';
-import { setupProblem } from '../../../shared/mafia/roles';
+import { ROLES, SPECIAL_ROLES, setupProblem, specialCount, type RoleId, type Team } from '../../../shared/mafia/roles';
 import { useFullscreen, useTvScreen } from '../../tv';
 import { useLiveSocket } from '../../useLiveSocket';
-import { RoleBadge, Scene, TeamBadge, type SceneTime } from './art';
+import { RoleBadge, RoleIcon, Scene, TEAM_NAMES, TeamBadge, type SceneTime } from './art';
+import { Curtain, useMoments } from './Curtain';
 import { SetupSummary } from './Lobby';
 import { useAnnouncer, useAtmosphere } from './MafiaGame';
 import { Countdown, Face, Panel, SoundSwitches } from './parts';
@@ -32,54 +35,71 @@ type Who = (key: string) => PlayerView | undefined;
 export function TvGame({ code }: { code: string }) {
   // Always a watcher: the socket never says who's signed in, so it needn't wait to find out.
   const sock = useLiveSocket<GameView, ClientMessage>(`/api/mafia/games/${code}/socket?tv=1`, 'tv');
-  const g = sock.game;
+  useTvScreen();
+  return <TvBoard g={sock.game} code={code} connected={sock.connected} gone={sock.gone} />;
+}
+
+/**
+ * The game on the big screen, from what a watcher may see. A Webecke Party room shows it
+ * too (PartyMafia.tsx), with its own `corner` (the room's code) in place of Mafia's
+ * title and no way back to the game's page.
+ */
+export function TvBoard({ g, code, connected, gone = false, corner }: { g: GameView | null; code: string; connected: boolean; gone?: boolean; corner?: ReactNode }) {
   const stamp = useMemo(() => (g ? Date.now() : 0), [g]);
   const byKey = useMemo(() => new Map((g?.players ?? []).map((p) => [p.key, p])), [g]);
   const who = useCallback<Who>((key) => byKey.get(key), [byKey]);
 
-  useTvScreen();
   useAtmosphere(g?.phase);
   useAnnouncer(g, who);
+  const moments = useMoments(g);
 
   return (
-    <main className="flex flex-1 flex-col gap-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 lg:h-svh lg:flex-none lg:gap-5 lg:overflow-hidden">
-      <TopBar code={code} g={g} connected={sock.connected} />
-      {sock.gone ? (
-        <p className="py-10 text-center text-2xl">There’s no game with the code {code}.</p>
-      ) : !g ? (
-        <p className="text-muted-foreground flex items-center justify-center gap-2 py-10 text-xl">
-          <LoaderCircle className="size-6 animate-spin" /> Finding the town…
-        </p>
-      ) : (
-        <>
-          <Hero g={g} stamp={stamp} />
-          <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,28%)] lg:grid-rows-[minmax(0,1fr)] lg:gap-5">
-            <TownBoard g={g} />
-            <aside className="flex flex-col gap-4 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
-              <NowCard g={g} who={who} stamp={stamp} />
-              {g.phase !== 'lobby' && g.news.length > 0 && <NewsReel g={g} who={who} />}
-              {g.phase === 'over' && g.story && <Story story={g.story} who={who} />}
-              {g.phase !== 'over' && <Graveyard g={g} />}
-              {g.phase !== 'over' && <SetupSummary g={g} />}
-            </aside>
-          </div>
-        </>
-      )}
-    </main>
+    <>
+      <Curtain moment={moments.moment} next={moments.next} />
+      <main className="flex flex-1 flex-col gap-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 lg:h-svh lg:flex-none lg:gap-5 lg:overflow-hidden">
+        <TopBar code={code} g={g} connected={connected} corner={corner} />
+        {gone ? (
+          <p className="py-10 text-center text-2xl">There’s no game with the code {code}.</p>
+        ) : !g ? (
+          <p className="text-muted-foreground flex items-center justify-center gap-2 py-10 text-xl">
+            <LoaderCircle className="size-6 animate-spin" /> Finding the town…
+          </p>
+        ) : (
+          <>
+            <Hero g={g} stamp={stamp} />
+            <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,28%)] lg:grid-rows-[minmax(0,1fr)] lg:gap-5">
+              <TownBoard g={g} />
+              <aside className="flex flex-col gap-4 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
+                <NowCard g={g} who={who} stamp={stamp} inRoom={!!corner} />
+                {g.phase !== 'lobby' && g.news.length > 0 && <NewsReel g={g} who={who} />}
+                {g.phase === 'over' && g.story && <Story story={g.story} who={who} />}
+                {g.phase !== 'over' && <Graveyard g={g} />}
+                {g.phase !== 'over' && <SetupSummary g={g} roles={false} />}
+              </aside>
+            </div>
+          </>
+        )}
+      </main>
+    </>
   );
 }
 
-/** The code, the round, the room's switches, full screen, and the way back to the game's page. */
-function TopBar({ code, g, connected }: { code: string; g: GameView | null; connected: boolean }) {
+/** The code, the round, the room's switches, full screen, and the way back to the game's page (not in a party room: `corner` stands in for the title). */
+function TopBar({ code, g, connected, corner }: { code: string; g: GameView | null; connected: boolean; corner?: ReactNode }) {
   const full = useFullscreen();
   return (
-    <div className="flex shrink-0 items-center gap-2">
-      <h1 className="flex min-w-0 flex-1 items-baseline gap-2 text-xl font-bold">
-        Mafia <span className="font-heading text-(--gold) tracking-[0.2em]">{code}</span>
-        <span className="text-muted-foreground hidden text-sm font-normal sm:inline">
-          TV mode{g && g.round > 1 ? ` · game ${g.round}` : ''}
-        </span>
-      </h1>
+    <div className="flex shrink-0 flex-wrap items-center gap-2">
+      {corner ? (
+        <div className="min-w-0 flex-1 sm:flex-none">{corner}</div>
+      ) : (
+        <h1 className="flex min-w-0 flex-1 items-baseline gap-2 text-xl font-bold sm:flex-none">
+          Mafia <span className="font-heading text-(--gold) tracking-[0.2em]">{code}</span>
+          <span className="text-muted-foreground hidden text-sm font-normal sm:inline">
+            TV mode{g && g.round > 1 ? ` · game ${g.round}` : ''}
+          </span>
+        </h1>
+      )}
+      {g && g.phase !== 'cancelled' && <RoleStrip g={g} />}
       {g && !connected && (
         <span className="text-muted-foreground flex items-center gap-1 text-sm">
           <WifiOff className="size-4" /> Reconnecting…
@@ -96,10 +116,83 @@ function TopBar({ code, g, connected }: { code: string; g: GameView | null; conn
           {full.on ? <Minimize /> : <Maximize />}
         </Button>
       )}
-      <ButtonLink href={`/mafia/${code}`} variant="ghost" size="icon" aria-label="Leave TV mode" title="Leave TV mode">
-        <X />
-      </ButtonLink>
+      {!corner && (
+        <ButtonLink href={`/mafia/${code}`} variant="ghost" size="icon" aria-label="Leave TV mode" title="Leave TV mode">
+          <X />
+        </ButtonLink>
+      )}
     </div>
+  );
+}
+
+// ---------- The roles in play, in the top bar ----------
+
+/**
+ * Every role in play, always in sight, with a dot for each copy: filled while it's alive,
+ * hollow once it's dead. The TV only knows what the room may: with roles revealed (or at
+ * the end) each role has its dots; with only sides revealed, each side has a count of
+ * who's left instead (alive/all); with nothing revealed, just the roles.
+ */
+function RoleStrip({ g }: { g: GameView }) {
+  const s = g.settings;
+  const total = (r: RoleId) => (r === 'villager' ? Math.max(0, g.players.length - specialCount(s.roles)) : s.roles[r]);
+  const roles = (['villager', ...SPECIAL_ROLES] as RoleId[]).filter((r) => total(r) > 0);
+  const dead = g.players.filter((p) => !p.alive);
+  const started = g.phase !== 'lobby';
+  const byRole = started && (s.reveal === 'role' || g.phase === 'over');
+  const bySide = started && !byRole && s.reveal === 'team';
+  const teams = (['town', 'mafia', 'neutral'] as Team[])
+    .map((t) => {
+      const of = roles.filter((r) => ROLES[r].team === t).reduce((n, r) => n + total(r), 0);
+      return { team: t, of, left: of - dead.filter((p) => p.team === t).length };
+    })
+    .filter((t) => t.of > 0);
+  return (
+    <ul className="order-last flex w-full flex-wrap items-center gap-1.5 sm:order-none sm:w-auto sm:flex-1 sm:justify-center" aria-label="The roles in play">
+      {roles.map((r) => {
+        const of = total(r);
+        const left = byRole ? of - dead.filter((p) => p.role === r).length : of;
+        const gone = byRole && left === 0;
+        return (
+          <li
+            key={r}
+            className={cn(`team-${ROLES[r].team} flex items-center gap-1.5 rounded-full border border-(--team)/40 bg-(--team)/10 px-2.5 py-1 text-sm`, gone && 'opacity-45')}
+            aria-label={byRole ? `${ROLES[r].name}: ${left} of ${of} alive` : `${of} ${ROLES[r].name}`}
+          >
+            <RoleIcon role={r} className="size-4" />
+            <span className={cn('font-semibold', gone && 'line-through')}>{ROLES[r].name}</span>
+            {byRole ? <Dots left={left} of={of} /> : of > 1 && <span className="font-bold tabular-nums">×{of}</span>}
+          </li>
+        );
+      })}
+      {bySide &&
+        teams.map((t) => (
+          <li key={t.team} className={`team-${t.team} flex items-center gap-1.5 rounded-full bg-(--team)/20 px-2.5 py-1 text-sm font-semibold text-(--team)`} aria-label={`${TEAM_NAMES[t.team]}: ${t.left} of ${t.of} alive`}>
+            {TEAM_NAMES[t.team]}
+            <span className="font-bold tabular-nums" aria-hidden>
+              {t.left}/{t.of}
+            </span>
+          </li>
+        ))}
+      {started && !byRole && !bySide && <li className="text-muted-foreground px-1 text-sm">The dead keep their secrets</li>}
+    </ul>
+  );
+}
+
+/** One dot for each copy: filled while it's alive, hollow once it's dead. Lots of copies show as a number. */
+function Dots({ left, of }: { left: number; of: number }) {
+  if (of > 6)
+    return (
+      <span className="font-bold tabular-nums" aria-hidden>
+        {left}/{of}
+      </span>
+    );
+  return (
+    <span className="flex gap-0.5" aria-hidden>
+      {Array.from({ length: of }, (_, i) => (
+        <span key={i} className={cn('size-2 rounded-full border border-(--team)', i < left && 'bg-(--team)')} />
+      ))}
+    </span>
   );
 }
 
@@ -158,7 +251,7 @@ function JoinCode({ code }: { code: string }) {
   return (
     <div className="flex shrink-0 flex-col items-end gap-2 rounded-2xl bg-black/55 p-3 lg:p-4">
       <p className="text-white/80 lg:text-lg">
-        Join at <span className="font-semibold text-white">{location.host}/mafia</span>
+        Join at <span className="font-semibold text-white">{location.host}</span>
       </p>
       <p className="flex gap-2" aria-label={`Code ${code.split('').join(' ')}`}>
         {code.split('').map((c, i) => (
@@ -316,7 +409,7 @@ function needed(g: GameView): number {
 // ---------- The side column ----------
 
 /** What's happening right now. */
-function NowCard({ g, who, stamp }: { g: GameView; who: Who; stamp: number }) {
+function NowCard({ g, who, stamp, inRoom }: { g: GameView; who: Who; stamp: number; inRoom: boolean }) {
   const alive = g.players.filter((p) => p.alive);
   switch (g.phase) {
     case 'lobby': {
@@ -362,7 +455,7 @@ function NowCard({ g, who, stamp }: { g: GameView; who: Who; stamp: number }) {
           <Trophy className="size-10 text-(--team)" aria-hidden />
           <h3 className="font-heading text-3xl font-bold">{words.title}</h3>
           <p className="text-muted-foreground text-lg">{words.line}</p>
-          <p className="text-muted-foreground text-sm">Stay on this screen: if {g.hostName} starts another game, the lobby shows here.</p>
+          {!inRoom && <p className="text-muted-foreground text-sm">Stay on this screen: if {g.hostName} starts another game, the lobby shows here.</p>}
         </section>
       );
     }
@@ -407,7 +500,7 @@ function VoteTally({ g, stamp }: { g: GameView; stamp: number }) {
     >
       {g.closing && (
         <div className="bg-highlight text-highlight-foreground flex items-center justify-between gap-3 rounded-xl p-3" role="status">
-          <span className="font-semibold">All votes are in. Last chance to switch…</span>
+          <span className="font-semibold">{g.waiting === 0 ? 'All votes are in. Last chance to switch…' : 'The vote is closing. Last chance to vote…'}</span>
           <Countdown timeLeft={g.timeLeft} stamp={stamp} urgentAt={10} />
         </div>
       )}

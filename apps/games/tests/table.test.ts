@@ -227,12 +227,12 @@ describe('the table’s Durable Object', () => {
     await h.host.message(b.s, '{"t":"start"}');
     expect(b.got.at(-2)).toEqual({ t: 'error', message: 'Only the host can start the game.' });
     await h.host.message(a.s, '{"t":"start"}');
-    expect(raw.prepare('select user_id, phase, your_move from table_seats order by user_id').all()).toEqual([
+    expect(raw.prepare('select user_id, phase, your_move from seats order by user_id').all()).toEqual([
       { user_id: 'u-ann', phase: 'playing', your_move: 1 },
       { user_id: 'u-ben', phase: 'playing', your_move: 1 },
     ]);
     await h.host.message(a.s, JSON.stringify({ t: 'move', move: { rune: 'ward', target: null } }));
-    expect(raw.prepare('select user_id, your_move from table_seats order by user_id').all()).toEqual([
+    expect(raw.prepare('select user_id, your_move from seats order by user_id').all()).toEqual([
       { user_id: 'u-ann', your_move: 0 },
       { user_id: 'u-ben', your_move: 1 },
     ]);

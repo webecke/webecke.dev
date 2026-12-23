@@ -20,6 +20,8 @@ export interface LiveSocket<G, C> {
   /** The last thing the game refused, until the next change. */
   error: string | null;
   send: (message: C) => void;
+  /** Sends if connected, else drops it without a word: for many small messages a second (a stick, a position). */
+  sendQuiet: (message: C) => void;
 }
 
 const PING_MS = 25_000;
@@ -113,5 +115,10 @@ export function useLiveSocket<G, C>(path: string, signedInAs: string | undefined
     else setError('Reconnecting… try again in a moment.');
   }, []);
 
-  return { game, gone, connected, error, send };
+  const sendQuiet = useCallback((message: C) => {
+    const ws = socket.current;
+    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
+  }, []);
+
+  return { game, gone, connected, error, send, sendQuiet };
 }

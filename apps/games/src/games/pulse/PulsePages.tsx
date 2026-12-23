@@ -19,6 +19,7 @@ import { PulseIcon } from './art';
 import { audioContext, click, heardAt, playSong, songBuffer, stopSong, type Playback } from './audio';
 import { drawScene, laneAt, type Effect } from './draw';
 import { OFFSETS, SPEEDS, approachFor, bestOf, loadPick, loadSettings, recordPlay, savePick, saveSettings, type Best, type Settings } from './storage';
+import { trackPlay } from '../../plays';
 
 const NAME = 'Pulse';
 
@@ -346,6 +347,8 @@ function Stage({ song, difficulty }: { song: Song; difficulty: Difficulty }) {
   const start = useCallback(
     async (pausedAtTime: number | null) => {
       if (!buffer.current) return;
+      // Start, Start over and Play again are a go; carrying on after a pause isn't.
+      if (pausedAtTime === null) trackPlay('pulse');
       // Paused before the first beat: start again from the top.
       const from = pausedAtTime !== null && pausedAtTime > 0 ? pausedAtTime : null;
       const c = await audioContext();

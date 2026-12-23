@@ -10,11 +10,10 @@ import { cn } from '@webecke/ui';
 import { Fragment } from 'react';
 import { roundName } from '../../shared/contests';
 import { gameOptions, scorePick, sideSeed, sideTeam, type GameMap } from '../../shared/scoring';
-import type { ContestId, Game, PickView, Side } from '../../shared/types';
-import { isHidden } from '../../shared/types';
+import type { ContestId, Game, Pick, Side } from '../../shared/types';
 import { useBoard } from '../data';
 import { bowlLogo } from '../bowls';
-import { BowlLogo, HiddenPick, PointsBadge, scoreLabel, StatusLine, teamColors, TeamLogo } from './bits';
+import { BowlLogo, PointsBadge, scoreLabel, StatusLine, teamColors, TeamLogo } from './bits';
 
 const bySort = (x: Game, y: Game) => x.round - y.round || x.sort - y.sort || x.kickoff.localeCompare(y.kickoff);
 
@@ -62,11 +61,11 @@ function waitingLabel(s: Side, map: GameMap): string {
 }
 
 /** The team someone has coming through on this side: decided, or their own pick for the game before. */
-export function projectedSide(s: Side, map: GameMap, picks: Record<string, PickView | undefined>): { team: string | null; projected: boolean } {
+export function projectedSide(s: Side, map: GameMap, picks: Record<string, Pick | undefined>): { team: string | null; projected: boolean } {
   const known = sideTeam(s, map);
   if (known || !s.from || !map[s.from]) return { team: known, projected: false };
   const p = picks[s.from];
-  if (!p || isHidden(p)) return { team: null, projected: true };
+  if (!p) return { team: null, projected: true };
   const t = p.swapTeam ?? p.team;
   return {
     team: gameOptions(map[s.from], map).includes(t) ? t : null,
@@ -146,7 +145,7 @@ export function GameBox({
 }: {
   game: Game;
   /** The whole bracket of whoever's picks are shown, so undecided spots can show who they have there. */
-  picks: Record<string, PickView>;
+  picks: Record<string, Pick>;
   showPick: boolean;
   className?: string;
 }) {
@@ -169,7 +168,7 @@ export function GameBox({
     };
   });
   const pick = picks[game.id];
-  const s = pick && !isHidden(pick) ? scorePick(game, pick, gameMap) : null;
+  const s = pick ? scorePick(game, pick, gameMap) : null;
   const picked = s?.team;
 
   return (
@@ -233,10 +232,9 @@ export function GameBox({
 }
 
 /** What someone picked here and what it's earned (or could). */
-export function PickLine({ game, pick }: { game: Game; pick: PickView | undefined }) {
+export function PickLine({ game, pick }: { game: Game; pick: Pick | undefined }) {
   const { teams, gameMap } = useBoard();
   if (!pick) return <span className="text-muted-foreground">No pick</span>;
-  if (isHidden(pick)) return <HiddenPick />;
   const s = scorePick(game, pick, gameMap);
   const team = teams[s.team];
   const holder = s.holder && s.holder !== s.team ? teams[s.holder] : null;

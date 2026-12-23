@@ -227,6 +227,30 @@ describe('the game’s Durable Object', () => {
     expect(t.raw.prepare('select status, turn, moves, version from tack_games').get()).toEqual({ status: 'active', turn: 'O', moves: 1, version: 3 });
   });
 
+  it('writes each player’s seat, and whose move it is, for the front page', async () => {
+    const t = setup();
+    await t.host.create({ id: 'abcdefghjk', variant: 'classic', host: sam, hostPlaysX: true });
+    const seats = () => t.raw.prepare("select user_id, phase, your_move, players from seats where game = 'tack' order by user_id").all();
+    expect(seats()).toEqual([{ user_id: 'u-sam', phase: 'waiting', your_move: 0, players: 1 }]);
+    const a = t.connect(sam);
+    const b = t.connect(alex);
+    await t.say(b, { t: 'join' });
+    expect(seats()).toEqual([
+      { user_id: 'u-alex', phase: 'playing', your_move: 0, players: 2 },
+      { user_id: 'u-sam', phase: 'playing', your_move: 1, players: 2 },
+    ]);
+    await t.say(a, { t: 'move', cell: 4, ply: 0 });
+    expect(seats()).toEqual([
+      { user_id: 'u-alex', phase: 'playing', your_move: 1, players: 2 },
+      { user_id: 'u-sam', phase: 'playing', your_move: 0, players: 2 },
+    ]);
+    await t.say(a, { t: 'resign' });
+    expect(seats()).toEqual([
+      { user_id: 'u-alex', phase: 'over', your_move: 0, players: 2 },
+      { user_id: 'u-sam', phase: 'over', your_move: 0, players: 2 },
+    ]);
+  });
+
   it('tells only the sender what was wrong, with the latest board', async () => {
     const t = setup();
     await t.host.create({ id: 'abcdefghjk', variant: 'classic', host: sam, hostPlaysX: true });
@@ -436,6 +460,21 @@ describe('the Tack API', () => {
     expect(records.computer.ultimate.medium).toEqual({ wins: 0, losses: 1, draws: 0 });
     expect(records.online.classic).toEqual({ wins: 0, losses: 0, draws: 0 });
     expect(((await t.call('GET', '/api/tack/records', alex)).body as unknown as Records).computer.classic.hard).toEqual({ wins: 0, losses: 0, draws: 0 });
+  });
+
+  it('keeps a claimed game (played signed out) only when it wasn’t lost', async () => {
+    const t = api();
+    const game = { id: '7f1c2a4e-1b2c-4d3e-8f9a-0b1c2d3e4f5a', variant: 'classic', level: 'hard', mark: 'O', moves: finishedClassic, claimed: true };
+    // X wins finishedClassic: playing O, it's a loss, so it isn't kept.
+    expect((await t.call('POST', '/api/tack/computer', sam, game)).body).toEqual({ outcome: 'loss', kept: false });
+    const gaveUp = { ...game, id: '7f1c2a4e-1b2c-4d3e-8f9a-0b1c2d3e4f5b', variant: 'ultimate', moves: [40, 36], forfeit: true };
+    expect((await t.call('POST', '/api/tack/computer', sam, gaveUp)).body).toEqual({ outcome: 'loss', kept: false });
+    expect(t.raw.prepare("select count(*) as n from tack_records where kind = 'computer'").get()).toEqual({ n: 0 });
+    // A win is kept.
+    expect((await t.call('POST', '/api/tack/computer', sam, { ...game, id: '7f1c2a4e-1b2c-4d3e-8f9a-0b1c2d3e4f5c', mark: 'X' })).body).toEqual({ outcome: 'win' });
+    expect(((await t.call('GET', '/api/tack/records', sam)).body as unknown as Records).computer.classic.hard).toEqual({ wins: 1, losses: 0, draws: 0 });
+    // Anything but `true` isn't a claim.
+    expect((await t.call('POST', '/api/tack/computer', sam, { ...game, claimed: 'yes' })).status).toBe(400);
   });
 
   it('counts online records by board and by opponent', async () => {

@@ -16,8 +16,14 @@
       "scene": "Dorm room · EMS call",
       "speaker": "medic",
       "name": "Jess, your EMT partner",
-      "text": "Marcus, 19, is curled up on his dorm bed with the lights off. He's had a fever since last night and says it's the worst headache of his life. He winces when Jess tries to bend his chin to his chest, and he isn't sure what day it is. His roommate points out dark purple spots on his shins.",
+      "text": "Marcus, 19, is curled up in his dark dorm room: fever since last night, the worst headache of his life, a neck that hurts when Jess bends his chin to his chest, and he isn't sure what day it is. His roommate points out purple spots on his shins.",
       "prompt": "Mask up before you move him?",
+      "info": [
+        { "term": "Stiff neck", "text": "Meningitis inflames the meninges, the layers wrapping the brain and spinal cord. Bending the chin to the chest stretches them, so it hurts and the patient resists. With fever and headache, it's a red flag." },
+        { "term": "Not sure what day it is", "text": "Confusion (altered mental status) means the infection is affecting the brain. Fever, a stiff neck and confusion are the classic three signs of bacterial meningitis, though fewer than half of patients show all three." },
+        { "term": "Purple spots", "text": "Tiny bleeds under the skin (petechiae), or larger ones (purpura). With a fever, a purple rash suggests Neisseria meningitidis in the blood, which can kill within hours." },
+        { "term": "Dark room", "text": "Irritated meninges make light painful (photophobia)." }
+      ],
       "left": {
         "label": "Surgical masks on Marcus and the crew, then move",
         "verdict": "best",
@@ -38,8 +44,17 @@
       "scene": "ED · Resus bay 2",
       "speaker": "resident",
       "name": "Dr. Sato, ED resident",
-      "text": "T 39.6 °C, HR 124, BP 96/58, RR 24, SpO2 96%. Marcus opens his eyes to voice but is confused (GCS 13). The spots don't fade when you press a glass against them. The resident says: \"Let's get a head CT and an LP so we know what we're treating.\"",
+      "text": "T 39.6 °C, HR 124, BP 96/58, RR 24, SpO2 96%, GCS 13. The spots don't fade when you press a glass against them. The resident wants a head CT and a lumbar puncture before treating.",
       "prompt": "Treat now, or confirm the diagnosis first?",
+      "info": [
+        { "term": "T 39.6 °C", "text": "A high fever. Normal is about 37 °C; fever starts at 38 °C." },
+        { "term": "HR 124", "text": "Heart rate, in beats a minute. Normal at rest is 60–100, so 124 is fast (tachycardia): fever and early shock both drive it up." },
+        { "term": "BP 96/58", "text": "Blood pressure, in mmHg: the top number (systolic) is the pressure while the heart squeezes, the bottom (diastolic) while it relaxes between beats. 96/58 is low-normal, but with a racing heart it can be the start of septic shock." },
+        { "term": "RR 24, SpO2 96%", "text": "Breaths a minute (normal 12–20) are up. SpO2, the share of hemoglobin carrying oxygen, is normal (95–100%)." },
+        { "term": "GCS 13", "text": "The Glasgow Coma Scale scores eye opening (1–4), speech (1–5) and movement (1–6), from 3 to 15. 15 is fully alert; 13 is mildly confused." },
+        { "term": "The glass test", "text": "A rash that doesn't fade under pressure (non-blanching) is blood leaking into the skin, not widened vessels. With a fever, treat it as meningococcal disease until proven otherwise." },
+        { "term": "Lumbar puncture (LP)", "text": "A needle between the lower back's vertebrae draws cerebrospinal fluid, which is tested for bacteria, white cells, protein and sugar." }
+      ],
       "left": {
         "label": "Blood cultures, then dexamethasone and antibiotics right now",
         "verdict": "best",
@@ -64,6 +79,11 @@
       "name": "Tasha, ED nurse",
       "text": "The scanner is backed up 45 minutes. Marcus now opens his eyes only to pain, the purple spots have spread to his thighs, and his BP is 88/54. Nothing has been given yet.",
       "prompt": "Keep waiting for the scan?",
+      "info": [
+        { "term": "Eyes open only to pain", "text": "His GCS is falling: the brain is getting worse." },
+        { "term": "BP 88/54", "text": "A top number under 90 is low (hypotension). With an infection, it means septic shock: blood vessels widen and leak, and organs get too little blood." },
+        { "term": "Spots spreading", "text": "A rash that spreads by the minute means clotting is going wrong throughout the body." }
+      ],
       "left": {
         "label": "Blood cultures and treatment now; scan when it frees up",
         "verdict": "okay",
@@ -86,6 +106,10 @@
       "name": "Lena, ED pharmacist",
       "text": "\"Healthy 19-year-old, community-acquired, no immune problems, no recent head surgery or trauma. Which empiric regimen do you want?\"",
       "prompt": "Pick the antibiotics.",
+      "info": [
+        { "term": "Empiric", "text": "Treatment aimed at the likely germs before the lab names one. In adults under 50 with community-acquired meningitis, the usual causes are pneumococcus (Streptococcus pneumoniae) and meningococcus (Neisseria meningitidis)." },
+        { "term": "Why the pharmacist asks", "text": "Age, the immune system and recent head surgery change which bacteria are likely. Over 50 or immunocompromised adds Listeria (covered with ampicillin); after neurosurgery, hospital bacteria need different drugs." }
+      ],
       "left": {
         "label": "Ampicillin + gentamicin",
         "verdict": "dangerous",
@@ -108,6 +132,10 @@
       "name": "Tasha, ED nurse",
       "text": "The antibiotics are drawn up and ready. Pharmacy says the dexamethasone is still about 20 minutes from reaching the department.",
       "prompt": "Wait, so the steroid can go first?",
+      "info": [
+        { "term": "Dexamethasone", "text": "A corticosteroid. Given with or just before the first antibiotic dose, it calms the burst of inflammation as bacteria die, which lowers deaths and hearing loss in pneumococcal meningitis." },
+        { "term": "Why minutes matter", "text": "In bacterial meningitis, the risk of death and brain damage rises with every hour antibiotics are delayed." }
+      ],
       "left": {
         "label": "Hang the antibiotics now; give dexamethasone when it arrives",
         "verdict": "best",
@@ -130,6 +158,11 @@
       "name": "Dr. Sato, ED resident",
       "text": "The antibiotics are running. Marcus is still disoriented (GCS 13) but moves all four limbs. The resident has the LP kit open: \"Treatment's in. Can we skip the CT and tap him now?\"",
       "prompt": "Head CT before the lumbar puncture?",
+      "info": [
+        { "term": "Why a CT can come first", "text": "If pressure inside the skull is high, from a mass or severe swelling, draining fluid from below could let the brain shift downward (herniation)." },
+        { "term": "Who needs the CT first", "text": "Reduced consciousness or confusion, a new seizure, a focal neurological deficit (like one-sided weakness), swelling of the optic disc (papilledema), a weakened immune system, or a history of brain disease." },
+        { "term": "GCS 13", "text": "Marcus is still confused, which is one of those reasons." }
+      ],
       "left": {
         "label": "Tap now: the CT just delays things",
         "verdict": "dangerous",
@@ -151,8 +184,14 @@
       "scene": "ED · Resus bay 2",
       "speaker": "attending",
       "name": "Dr. Hale, ED attending",
-      "text": "The CT is clear, but the labs are back: platelets 38,000/µL, INR 1.9, fibrinogen low. The purple spots are merging into larger patches.",
+      "text": "The CT is clear, but platelets are 38,000/µL, INR 1.9 and fibrinogen is low. The spots are merging into larger patches.",
       "prompt": "Do the LP now?",
+      "info": [
+        { "term": "Platelets 38,000/µL", "text": "Platelets plug leaking vessels; normal is 150,000–450,000. Under 50,000, a needle in the spine risks bleeding that can press on the spinal cord." },
+        { "term": "INR 1.9", "text": "How long blood takes to clot, compared with normal (1.0). At 1.9 his blood clots far more slowly." },
+        { "term": "Low fibrinogen", "text": "Fibrinogen is the protein that knits a clot together. It runs out when clotting runs wild." },
+        { "term": "DIC", "text": "All three together point to disseminated intravascular coagulation: tiny clots form all over the body and use up the clotting factors, so the patient clots and bleeds at once. Meningococcal infection is a classic cause." }
+      ],
       "left": {
         "label": "Defer the LP: he's in DIC",
         "verdict": "best",
@@ -175,6 +214,12 @@
       "name": "Tasha, ED nurse",
       "text": "BP 82/46, HR 136. His legs are cool and mottled, capillary refill takes 4 seconds, lactate is 4.6 mmol/L, and he's made almost no urine.",
       "prompt": "His pressure is falling. Fluids?",
+      "info": [
+        { "term": "BP 82/46, HR 136", "text": "Low pressure and a racing heart: the heart is trying to make up for widened, leaky vessels. This is septic shock." },
+        { "term": "Mottled legs, capillary refill 4 s", "text": "Press a nailbed and let go: color should return within 2 seconds. Blotchy skin and slow refill mean the body is cutting blood to the skin to protect vital organs." },
+        { "term": "Lactate 4.6 mmol/L", "text": "Cells without enough oxygen make lactate. Normal is under 2; 4 or more means organs are badly underfed." },
+        { "term": "Almost no urine", "text": "The kidneys aren't getting enough blood. The aim is at least 0.5 mL per kg each hour." }
+      ],
       "left": {
         "label": "30 mL/kg crystalloid, reassess, norepinephrine if MAP stays under 65",
         "verdict": "best",
@@ -197,6 +242,10 @@
       "name": "Dev, Marcus's roommate",
       "text": "Dev and Marcus's girlfriend, Ana, are in the family room. Ana kissed him goodbye last night. Dev asks: \"Do we need to take anything?\"",
       "prompt": "Prophylaxis for them?",
+      "info": [
+        { "term": "Close contacts", "text": "People who live with the patient, or shared saliva (kissing, shared drinks) in the week before he fell ill. Their risk is hundreds of times that of the general public." },
+        { "term": "Prophylaxis", "text": "A short course of antibiotics (one dose of ciprofloxacin or ceftriaxone, or two days of rifampin) clears the bacteria from the throat before they spread or invade. Best given within 24 hours." }
+      ],
       "left": {
         "label": "Only if they develop symptoms",
         "verdict": "dangerous",
@@ -219,6 +268,10 @@
       "name": "Dr. Brandt, dean of students",
       "text": "\"Marcus sat in a 300-seat lecture two days ago. Should we give the whole class antibiotics?\"",
       "prompt": "Mass prophylaxis for the lecture?",
+      "info": [
+        { "term": "Who counts", "text": "Meningococcus spreads through saliva and droplets over long, close contact. Sitting in the same lecture hall isn't close contact." },
+        { "term": "Why not everyone", "text": "Antibiotics for hundreds of people cause side effects and resistance, and don't prevent cases in people who were never exposed." }
+      ],
       "left": {
         "label": "No: close contacts only, plus an information letter from public health",
         "verdict": "best",

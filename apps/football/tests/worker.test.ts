@@ -102,17 +102,15 @@ describe('picks', () => {
     expect((await api(sam, 'PUT', '/api/picks/nope', { team: 'ncaa-61', margin: 3 })).status).toBe(404);
   });
 
-  it('hides other people’s picks until they lock, but always shows your own', async () => {
+  it('shows everyone’s picks to everyone, before any game kicks off', async () => {
     const { api } = setup();
     await api(sam, 'PUT', '/api/picks/cfp-r1-8v9', { team: 'ncaa-252', margin: 7 });
     await api(sam, 'PUT', '/api/picks/cfp-qf-rose', { team: 'ncaa-154', margin: 10 });
-    const before = (await api(alex, 'GET', '/api/board')).body;
-    expect(before.picks['u-sam']).toEqual({ 'cfp-r1-8v9': { hidden: true }, 'cfp-qf-rose': { hidden: true } });
-    expect((await api(null, 'GET', '/api/board')).body.picks['u-sam']['cfp-r1-8v9']).toEqual({ hidden: true });
-    // Friday night: BYU–IU has kicked off (shown); the Rose Bowl's bracket hasn't (still hidden).
-    const friday = (await api(alex, 'GET', '/api/board', undefined, FRIDAY_NIGHT)).body;
-    expect(friday.picks['u-sam']['cfp-r1-8v9']).toMatchObject({ team: 'ncaa-252' });
-    expect(friday.picks['u-sam']['cfp-qf-rose']).toEqual({ hidden: true });
+    const theirs = (await api(alex, 'GET', '/api/board')).body.picks['u-sam'];
+    expect(theirs['cfp-r1-8v9']).toMatchObject({ team: 'ncaa-252', margin: 7 });
+    expect(theirs['cfp-qf-rose']).toMatchObject({ team: 'ncaa-154', margin: 10 });
+    const signedOut = (await api(null, 'GET', '/api/board')).body.picks['u-sam'];
+    expect(signedOut['cfp-qf-rose']).toMatchObject({ team: 'ncaa-154', margin: 10 });
   });
 
   it('makes a pick after the bracket above it started a safety, kept as a swap you can undo', async () => {

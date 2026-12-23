@@ -1,80 +1,115 @@
 /**
- * What Beacon keeps on this phone (localStorage): your sparks, the level of every
- * upgrade, your best wave, how many runs you've played, and your settings (game speed,
- * sound). Nothing goes to the server.
+ * What Beacon keeps (`games:beacon:v1:save`): your sparks, upgrades, gear, loadout and
+ * slots, campaign stars, best Endless wave, runs, and settings (shared/beacon/save.ts).
+ * It's an account save (src/saves.ts): on the phone for each person, and in their
+ * account once they're signed in.
  *
  * Sparks are banked while a run goes on (`bank`), not only when it ends, so closing the
  * page mid-run keeps what you'd earned.
  */
-import { UPGRADE_IDS, UPGRADES, costOf, isUnlocked, noLevels, type Levels, type UpgradeId } from '../../../shared/beacon/rules';
+import { browserStorage, knownUser, slotKey } from '@webecke/sdk/offline';
+import { clearedCount, levelAt, starReward } from '../../../shared/beacon/campaign';
+import { GEAR, GEAR_IDS, SLOTS, equip, gearCost, isOpen, unequip, type GearId, type SlotId } from '../../../shared/beacon/gear';
+import { UPGRADE_IDS, costOf, isUnlocked, type UpgradeId } from '../../../shared/beacon/rules';
+import { BEACON_SAVE, hasCharms, type Save } from '../../../shared/beacon/save';
+import { SAVE_KEYS } from '../../../shared/saves';
+import { localSave, type SaveDeps } from '../../saves';
 
-const KEY = 'games:beacon:v1:save';
+export { SPEEDS, cleanSave, freshSave, type Save, type Speed } from '../../../shared/beacon/save';
 
-export const SPEEDS = [1, 2, 3] as const;
-export type Speed = (typeof SPEEDS)[number];
-
-export interface Save {
-  sparks: number;
-  levels: Levels;
-  bestWave: number;
-  runs: number;
-  /** Every spark ever earned. */
-  earned: number;
-  speed: Speed;
-  sound: boolean;
-}
-
-export const freshSave = (): Save => ({ sparks: 0, levels: noLevels(), bestWave: 0, runs: 0, earned: 0, speed: 1, sound: true });
-
-const whole = (n: unknown, max = Number.MAX_SAFE_INTEGER) => (typeof n === 'number' && Number.isFinite(n) && n >= 0 ? Math.min(max, Math.floor(n)) : 0);
-
-/** A save read back, with anything odd in it put right. */
-export function cleanSave(raw: unknown): Save {
-  const v = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof Save, unknown>>;
-  const levels = noLevels();
-  const got = (v.levels && typeof v.levels === 'object' ? v.levels : {}) as Record<string, unknown>;
-  for (const id of UPGRADE_IDS) levels[id] = whole(got[id], UPGRADES[id].max);
+/** Beacon's save, kept through `localSave` (tests pass their own storage). */
+export function beaconSave(deps: Partial<SaveDeps> = {}) {
+  const save = localSave('beacon', BEACON_SAVE, deps);
+  const kv = deps.kv ?? browserStorage;
   return {
-    sparks: whole(v.sparks),
-    levels,
-    bestWave: whole(v.bestWave, 100000),
-    runs: whole(v.runs),
-    earned: whole(v.earned),
-    speed: (SPEEDS as readonly unknown[]).includes(v.speed) ? (v.speed as Speed) : 1,
-    sound: typeof v.sound === 'boolean' ? v.sound : true,
+    load(): Save {
+      const s = save.load();
+      // A save with charms in it: keep the refund now, so it's only given once.
+      try {
+        const store = kv();
+        const raw = store?.getItem(slotKey(SAVE_KEYS.beacon, knownUser(store)?.id ?? null));
+        if (raw && hasCharms(JSON.parse(raw))) return save.store(s);
+      } catch {
+        // Unreadable: load() already gave a fresh save.
+      }
+      return s;
+    },
+    write: (s: Save): Save => save.store(s),
   };
 }
 
-export function loadSave(): Save {
-  try {
-    const raw = globalThis.localStorage?.getItem(KEY);
-    return cleanSave(raw ? JSON.parse(raw) : null);
-  } catch {
-    return freshSave();
-  }
-}
+const kept = beaconSave();
 
-export function writeSave(save: Save) {
-  try {
-    globalThis.localStorage?.setItem(KEY, JSON.stringify(save));
-  } catch {
-    // Private browsing or a full phone: it plays, it just isn't kept.
-  }
-}
+export const loadSave = (): Save => kept.load();
+
+/** Keeps a save; returns what was kept (the account's copy merged in, if it came in meanwhile). */
+export const writeSave = (save: Save): Save => kept.write(save);
+
+/** How far you've got, for what's open in the workshop: your best Endless wave, or campaign levels cleared, whichever is more. */
+export const progress = (save: Save) => Math.max(save.bestWave, clearedCount(save.stars));
 
 /** Buys the next level of an upgrade, if it's open and you have the sparks; the new save, or null. */
 export function buy(save: Save, id: UpgradeId): Save | null {
   const price = costOf(id, save.levels[id]);
-  if (price === null || price > save.sparks || !isUnlocked(id, save.bestWave)) return null;
+  if (price === null || price > save.sparks || !isUnlocked(id, progress(save))) return null;
   return { ...save, sparks: save.sparks - price, levels: { ...save.levels, [id]: save.levels[id] + 1 } };
 }
 
-/** How many upgrades you could buy one level of right now. */
+/** Campaign levels cleared, for what's open in the Armory. */
+export const cleared = (save: Save) => clearedCount(save.stars);
+
+/** Whether a piece of gear can be bought or levelled yet. */
+export const gearOpen = (save: Save, id: GearId) => isOpen(GEAR[id].opens, cleared(save), save.bestWave);
+
+/** Buys a piece of gear, or its next level; the new save, or null. A piece you buy goes in your loadout if there's room. */
+export function buyGear(save: Save, id: GearId): Save | null {
+  const price = gearCost(id, save.gear[id]);
+  if (price === null || price > save.sparks || !gearOpen(save, id)) return null;
+  const gear = { ...save.gear, [id]: save.gear[id] + 1 };
+  const isNew = save.gear[id] === 0;
+  const loadout = isNew && GEAR[id].kind !== 'lens' ? (equip(save.loadout, id, gear, save.slots) ?? save.loadout) : save.loadout;
+  return { ...save, sparks: save.sparks - price, gear, loadout };
+}
+
+/** Buys an extra slot; the new save, or null. */
+export function buySlot(save: Save, id: SlotId): Save | null {
+  const s = SLOTS[id];
+  if (save.slots.includes(id) || s.price > save.sparks || !isOpen(s.opens, cleared(save), save.bestWave)) return null;
+  return { ...save, sparks: save.sparks - s.price, slots: [...save.slots, id] };
+}
+
+/** Puts a piece in your loadout; null if there's no room or you don't own it. */
+export function equipGear(save: Save, id: GearId): Save | null {
+  const loadout = equip(save.loadout, id, save.gear, save.slots);
+  return loadout ? { ...save, loadout } : null;
+}
+
+export const unequipGear = (save: Save, id: GearId): Save => ({ ...save, loadout: unequip(save.loadout, id) });
+
+/** How many upgrades and pieces of gear you could buy a level of right now. */
 export function affordable(save: Save): number {
-  return UPGRADE_IDS.filter((id) => {
+  const ups = UPGRADE_IDS.filter((id) => {
     const c = costOf(id, save.levels[id]);
-    return c !== null && c <= save.sparks && isUnlocked(id, save.bestWave);
+    return c !== null && c <= save.sparks && isUnlocked(id, progress(save));
   }).length;
+  const gear = GEAR_IDS.filter((id) => {
+    const c = gearCost(id, save.gear[id]);
+    return c !== null && c <= save.sparks && gearOpen(save, id);
+  }).length;
+  return ups + gear;
+}
+
+/** Records a cleared level's stars; returns the new save and the sparks the new stars paid. */
+export function recordLevel(save: Save, n: number, stars: number): { save: Save; reward: number } {
+  const level = levelAt(n);
+  if (!level) return { save, reward: 0 };
+  const before = save.stars[n - 1] ?? 0;
+  const after = Math.max(before, Math.min(3, stars));
+  const reward = starReward(level, before, after);
+  const next = save.stars.slice();
+  while (next.length < n) next.push(0);
+  next[n - 1] = after;
+  return { save: { ...save, stars: next, sparks: save.sparks + reward, earned: save.earned + reward }, reward };
 }
 
 /**

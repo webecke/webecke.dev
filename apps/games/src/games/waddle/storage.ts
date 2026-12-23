@@ -1,22 +1,24 @@
 /**
- * What Waddles keeps on this phone: how far you've got, best times, settings and solves
- * waiting for the leaderboard (localStorage), and the round you're partway through
- * (sessionStorage, so it's gone once the browser closes).
+ * What Waddles keeps on this phone: how far you've got and best times (an account save,
+ * `waddle-progress`: each person's own, `progress@<user id>`, the guest's `progress`,
+ * and in their account once they're signed in), settings (the
+ * phone's), solves waiting for the leaderboard (the outbox, `waddle-solves`, each
+ * stamped with whoever played it), and the round you're partway through (sessionStorage,
+ * so it's gone once the browser closes).
  */
+import { knownUser } from '@webecke/sdk/offline';
+import { createOutbox } from '@webecke/sdk/outbox';
 import { EMPTY, LIVES, MARK, PENGUIN, QUESTION, type Square } from '../../../shared/waddle';
 import type { Attempts } from '../../../shared/waddle-board';
+import { WADDLE_SAVE, type WaddleSave } from '../../../shared/waddle-save';
+import { localSave } from '../../saves';
 import { isView, type View } from './view';
 
 const PREFIX = 'games:waddle:v1:';
 /** The game was called Floes, and kept its things under this. */
 const OLD_PREFIX = 'games:floes:v1:';
 
-export interface Progress {
-  /** The highest level you can play: one past the last one you solved. */
-  level: number;
-  /** Fastest solve in seconds, by round key. */
-  best: Record<string, number>;
-}
+export type Progress = WaddleSave;
 
 /** Lives: a wrong penguin costs one of three lives. Relaxed: no lives, rule breaks show in red. */
 export type Mode = 'lives' | 'relaxed';
@@ -106,21 +108,24 @@ function write(name: string, value: unknown) {
   }
 }
 
+/**
+ * Where progress is kept: an account save, for the person signed in here or the guest. A
+ * guest's progress is the next person's to sign in, merged with theirs (the further
+ * level, the faster times), so it never sets them back.
+ */
+const progress = localSave('waddle-progress', WADDLE_SAVE);
+
 export function loadProgress(): Progress {
-  const p = read<Partial<Progress>>('progress');
-  return {
-    level: Number.isInteger(p?.level) && p!.level! >= 1 ? p!.level! : 1,
-    best: p?.best && typeof p.best === 'object' ? p.best : {},
-  };
+  moveFromFloes();
+  return progress.load();
 }
 
 /** Records a solve: unlocks the next level and keeps the best time. */
 export function recordSolve(key: string, seconds: number, level?: number): Progress {
   const p = loadProgress();
   if (level !== undefined && level >= p.level) p.level = level + 1;
-  if (!(p.best[key] <= seconds)) p.best[key] = seconds;
-  write('progress', p);
-  return p;
+  if (!(p.best[key]! <= seconds)) p.best[key] = seconds;
+  return progress.store(p);
 }
 
 /**
@@ -129,11 +134,8 @@ export function recordSolve(key: string, seconds: number, level?: number): Progr
  */
 export function mergeSolved(solved: number): Progress {
   const p = loadProgress();
-  if (solved + 1 > p.level) {
-    p.level = solved + 1;
-    write('progress', p);
-  }
-  return p;
+  if (solved + 1 <= p.level) return p;
+  return progress.store({ ...p, level: solved + 1 });
 }
 
 /**
@@ -196,42 +198,64 @@ const isSquare = (s: unknown) => s === EMPTY || s === MARK || s === PENGUIN || s
 /** What the leaderboard needs to know about a solved round. */
 export type SolveFacts = Pick<SavedGame, 'seconds' | 'mode' | 'lives' | 'hinted' | 'superPenguin' | 'playedAt'>;
 
+/** A solve waiting for the leaderboard: which round, and the solve. */
+export interface WaitingSolve {
+  key: string;
+  facts: SolveFacts;
+}
+
+const isWaitingSolve = (v: unknown): v is WaitingSolve => {
+  const w = v as Partial<WaitingSolve> | null;
+  return !!w && typeof w.key === 'string' && !!w.facts && typeof w.facts === 'object';
+};
+
 /**
- * Each round waits as a list, in the order the solves were played: every solve is an
- * attempt on the leaderboard (Relaxed and hinted ones too, though they get no time), so
- * playing a round again before an earlier solve has gone keeps both. A round keeps its
- * first `MAX_WAITING`; more than that waiting at once is someone playing offline for a
- * long time, and the first ones are the ones that number the rest.
+ * Solves waiting for the leaderboard, on this phone, each stamped with whoever was signed
+ * in when it was played (or the guest's, for the next person to sign in). Sent by sync.ts.
  */
-const UNSENT = 'unsent:';
+export const solves = createOutbox<WaitingSolve>('waddle-solves', { isBody: isWaitingSolve });
+
+/**
+ * Every solve is an attempt on the leaderboard (Relaxed and hinted ones too, though they
+ * get no time), so playing a round again before an earlier solve has gone keeps both,
+ * in the order they were played. A round keeps its first `MAX_WAITING`; more than that
+ * waiting at once is someone playing offline for a long time, and the first ones are the
+ * ones that number the rest.
+ */
 export const MAX_WAITING = 20;
+
+/** The outbox's id for a solve: the same solve always gets the same one. */
+export function solveId(key: string, f: SolveFacts): string {
+  return [key, Math.max(1, f.seconds), f.mode, f.lives, f.hinted ? 1 : 0, f.superPenguin ? 1 : 0, f.playedAt ?? ''].join('|');
+}
 
 /** A solved round, waiting to go to the leaderboard. */
 export function queueSolve(key: string, facts: SolveFacts) {
-  const waiting = readWaiting(key);
+  moveOldQueue();
   const solve = cleanFacts(facts);
-  if (waiting.some((f) => sameSolve(f, solve))) return;
-  writeWaiting(key, [...waiting, solve].slice(0, MAX_WAITING));
+  const waiting = unsentSolves().filter((u) => u.key === key);
+  if (waiting.some((u) => sameSolve(u.facts, solve)) || waiting.length >= MAX_WAITING) return;
+  solves.add(solveId(key, solve), { key, facts: solve }, solve.playedAt ? { at: solve.playedAt } : {});
 }
 
-/** Solved rounds the leaderboard hasn't heard about yet: a round may have several. */
+/** Solved rounds the leaderboard hasn't heard about yet, for whoever is signed in here (and the guest's): a round may have several. */
 export function unsentSolves(): { key: string; facts: SolveFacts }[] {
   tidyOldGames();
-  const out: { key: string; facts: SolveFacts }[] = [];
-  for (const name of keysStartingWith(PREFIX + UNSENT)) {
-    const key = name.slice((PREFIX + UNSENT).length);
-    for (const facts of readWaiting(key)) out.push({ key, facts });
-  }
-  return out;
+  moveOldQueue();
+  return solves
+    .waitingFor(knownUser()?.id ?? null)
+    .filter((e) => (e.body.facts as { supersPenguin?: unknown }).supersPenguin !== true)
+    .map((e) => ({ key: e.body.key, facts: cleanFacts(e.body.facts) }));
 }
 
 /** The leaderboard has this solve (or refused it for good): don't send it again. */
 export function markSent(key: string, facts: SolveFacts) {
-  writeWaiting(key, readWaiting(key).filter((f) => !sameSolve(f, facts)));
+  const id = solveId(key, cleanFacts(facts));
+  for (const e of solves.entries()) if (e.id === id) solves.remove(e.id, e.owner);
 }
 
 function isWaiting(key: string, facts: SolveFacts): boolean {
-  return readWaiting(key).some((f) => sameSolve(f, facts));
+  return unsentSolves().some((u) => u.key === key && sameSolve(u.facts, facts));
 }
 
 /** The same solve, as the leaderboard would see it (it counts at least a second). */
@@ -246,28 +270,38 @@ function sameSolve(a: SolveFacts, b: SolveFacts): boolean {
   );
 }
 
-function readWaiting(key: string): SolveFacts[] {
-  const raw = read<unknown>(UNSENT + key);
-  // One solve on its own is how a round waited before it could hold more.
-  const list = Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? [raw] : [];
-  return list
-    .filter((f): f is object => !!f && typeof f === 'object')
-    // Solves that used Supers Penguin (taken out) never go to the leader bird.
-    .filter((f) => (f as { supersPenguin?: unknown }).supersPenguin !== true)
-    .map(cleanFacts);
-}
+const UNSENT = 'unsent:';
+let movedQueue = false;
 
-function writeWaiting(key: string, solves: SolveFacts[]) {
-  if (solves.length) write(UNSENT + key, solves);
-  else {
-    moveFromFloes();
+/**
+ * Once per page: solves that waited under `unsent:<round>` before the outbox go into it
+ * as the guest's (nobody knows whose they were), for the next person to sign in. Solves
+ * that used Supers Penguin (taken out) never go.
+ */
+function moveOldQueue() {
+  if (movedQueue) return;
+  movedQueue = true;
+  moveFromFloes();
+  for (const name of keysStartingWith(PREFIX + UNSENT)) {
+    const key = name.slice((PREFIX + UNSENT).length);
+    const raw = read<unknown>(UNSENT + key);
+    // One solve on its own is how a round waited before it could hold more.
+    const list = Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? [raw] : [];
+    for (const f of list.slice(0, MAX_WAITING)) {
+      if (!f || typeof f !== 'object' || (f as { supersPenguin?: unknown }).supersPenguin === true) continue;
+      const solve = cleanFacts(f as Partial<SolveFacts>);
+      solves.add(solveId(key, solve), { key, facts: solve }, { owner: null, ...(solve.playedAt && { at: solve.playedAt }) });
+    }
     try {
-      localStorage.removeItem(PREFIX + UNSENT + key);
+      localStorage.removeItem(name);
     } catch {
       // As above.
     }
   }
 }
+
+/** A solve's facts, checked: anything odd put right. */
+export const cleanSolve = (f: Partial<SolveFacts>): SolveFacts => cleanFacts(f);
 
 function cleanFacts(f: Partial<SolveFacts>): SolveFacts {
   return {
@@ -375,4 +409,5 @@ function tidyOldGames() {
 export function resetStorageForTests() {
   moved = false;
   tidied = false;
+  movedQueue = false;
 }

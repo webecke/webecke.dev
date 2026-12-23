@@ -5,17 +5,27 @@
  * - The buttons bottom right do what's in reach: Use (a job, a fix, the bell; E or
  *   Space), Report a helmet (R), and for Mimics Ambush (Q), Pipe (V) and Sabotage (X).
  * - Top: how far the divers have got with their jobs, your own jobs, the map (M), and
- *   any alarm.
+ *   any alarm. A sabotage is an emergency (Emergency.tsx): the screen's edges pulse, a
+ *   banner slams in, and the alarm says what to fix where.
  */
-import { Button, cn } from '@webecke/ui';
-import { Bell, Footprints, LogOut, Map as MapIcon, Skull, Wrench, Zap, X } from 'lucide-react';
+import { Button, ButtonLink, cn } from '@webecke/ui';
+import { Bell, Footprints, LogOut, Map as MapIcon, Skull, Tv, Wrench, Zap, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
-import { BELL, FIXES, H, HALLS, PIPES, ROOMS, ROOM_NAMES, W, pipeById, spotById, type Minigame } from '../../../shared/undertow/map';
+import { BELL, FIXES, H, HALLS, PIPES, ROOMS, ROOM_NAMES, W, pipeById, spotById, type FixId, type Minigame } from '../../../shared/undertow/map';
 import type { ClientMessage, GameView } from '../../../shared/undertow/online';
 import { MIN_TASK_MS } from '../../../shared/undertow/game';
+import { EmergencyFrame, EmergencySplash, FixList, SABOTAGE_WORDS, SabotageIcon, URGENT_SECS, useSabotageEvent } from './Emergency';
+import { DiverBadge } from './art';
 import { HelmetMark, useLeft } from './parts';
 import { JobDialog } from './Minigames';
 import { NOBODY_NEAR, Stage, type Me, type Near, type Snap } from './Stage';
+
+/** Where the game moved you, said apart from the game's state (a party room's stream: a refused step). */
+export interface Moved {
+  x: number;
+  y: number;
+  warp: number;
+}
 
 export function PlayField({
   game,
@@ -23,6 +33,8 @@ export function PlayField({
   snaps,
   send,
   onLeave,
+  moved,
+  tvHref,
 }: {
   game: GameView;
   /** Changes with each new game state, for the countdowns. */
@@ -30,6 +42,9 @@ export function PlayField({
   snaps: MutableRefObject<Snap[]>;
   send: (m: ClientMessage) => void;
   onLeave: () => void;
+  moved?: Moved | null;
+  /** Show it on a TV, for someone watching: undefined for this game's own TV mode, null for no button. */
+  tvHref?: string | null;
 }) {
   const you = game.you;
   const gameRef = useRef(game);
@@ -42,14 +57,31 @@ export function PlayField({
   const [map, setMap] = useState(false);
   const [sabotageMenu, setSabotageMenu] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
-  frozen.current = !!job || map || sabotageMenu || confirmLeave;
+  const [died, setDied] = useState(false);
+  frozen.current = !!job || map || sabotageMenu || confirmLeave || died;
 
-  // The game moved you (the start, a meeting, a pipe, an ambush): go there.
+  // Ambushed while playing: say so, full screen, before you carry on as a ghost.
+  const wasAlive = useRef(you?.alive ?? true);
+  useEffect(() => {
+    const alive = you?.alive ?? true;
+    if (wasAlive.current && !alive && game.phase === 'play') setDied(true);
+    wasAlive.current = alive;
+  }, [you?.alive, game.phase]);
+  useEffect(() => {
+    if (game.phase !== 'play') setDied(false);
+  }, [game.phase]);
+
+  // The game moved you (the start, a meeting, a pipe, an ambush, a refused step): go there,
+  // once for each move, whether it came in the game or by itself (`moved`).
+  const warped = useRef(-1);
   useEffect(() => {
     if (!you) return;
-    me.current.x = you.x;
-    me.current.y = you.y;
-  }, [you?.warp]); // eslint-disable-line react-hooks/exhaustive-deps
+    const to = moved && moved.warp > you.warp ? moved : you;
+    if (to.warp === warped.current) return;
+    warped.current = to.warp;
+    me.current.x = to.x;
+    me.current.y = to.y;
+  }, [you?.warp, moved?.warp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A job that can't be done any more closes.
   useEffect(() => {
@@ -60,6 +92,8 @@ export function PlayField({
   const sabotageLeft = useLeft(you?.sabotageIn ?? null, stamp);
   const bellLeft = useLeft(you?.bellIn ?? null, stamp);
   const breachLeft = useLeft(game.sabotage?.timeLeft ?? null, stamp);
+  const breachSecs = breachLeft === null ? null : Math.ceil(breachLeft / 1000);
+  const sabotageEvent = useSabotageEvent(game);
 
   const act = useCallback(
     (what: 'use' | 'report' | 'kill' | 'pipe' | 'sabotage' | 'map') => {
@@ -72,7 +106,11 @@ export function PlayField({
         setJob({ id: near.use.id, at: Date.now() });
       }
       if (what === 'report' && near.report) send({ t: 'report', key: near.report });
-      if (what === 'kill' && near.kill) send({ t: 'kill', key: near.kill });
+      if (what === 'kill' && near.kill) {
+        // Where you are right now first, so the game judges the ambush from here.
+        send({ t: 'm', x: Math.round(me.current.x * 100) / 100, y: Math.round(me.current.y * 100) / 100 });
+        send({ t: 'kill', key: near.kill });
+      }
       if (what === 'pipe' && near.pipe && !gm.you?.pipe) send({ t: 'pipe', to: near.pipe });
       if (what === 'sabotage' && gm.you?.role === 'mimic') setSabotageMenu((s) => !s);
     },
@@ -164,7 +202,7 @@ export function PlayField({
     }, Math.max(wait, 500));
   };
 
-  if (!you) return <Watching game={game} />;
+  if (!you) return <Watching tvHref={tvHref === undefined ? `/undertow/${game.code}/tv` : tvHref} />;
   const mimic = you.role === 'mimic';
   const jobSpot = job ? spotById(job.id) : undefined;
   const todo = you.tasks.filter((t) => !t.done).length;
@@ -181,8 +219,14 @@ export function PlayField({
         </div>
       )}
 
+      {game.sabotage && <EmergencyFrame kind={game.sabotage.kind} urgent={breachSecs !== null && breachSecs <= URGENT_SECS} />}
+      {sabotageEvent && <EmergencySplash key={sabotageEvent.n} event={sabotageEvent} />}
+
       {/* Top: jobs, alarms, the map and leaving. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start gap-2 p-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:p-3">
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-2 p-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:p-3">
+        {/* On a phone the alarm gets the whole width, above everything; from sm up it sits in the middle. */}
+        {sab && <Alarm kind={sab.kind} fixed={sab.fixed} secs={breachSecs} className="max-w-none sm:hidden" />}
+        <div className="flex items-start gap-2">
         <div className="pointer-events-auto flex max-w-[15rem] min-w-0 flex-col gap-2">
           <TaskBar done={game.taskBar.done} total={game.taskBar.total} />
           <JobList game={game} />
@@ -191,19 +235,7 @@ export function PlayField({
           </div>
         </div>
         <div className="flex min-w-0 flex-1 flex-col items-center gap-2">
-          {sab && (
-            <div role="alert" className="alarm pointer-events-auto rounded-xl border border-red-400/60 bg-red-950/85 px-3 py-2 text-center text-sm font-semibold text-red-100 shadow-lg">
-              {sab.kind === 'lights' ? (
-                <>Lights out! Reset the fuse box in the Pumps.</>
-              ) : (
-                <>
-                  The hull is cracking! Close both valves (Observation dome, Kelp farm){' '}
-                  <span className="font-mono">{breachLeft !== null ? Math.ceil(breachLeft / 1000) : ''}s</span>
-                  {sab.fixed.length > 0 && <> · {sab.fixed.length}/2 shut</>}
-                </>
-              )}
-            </div>
-          )}
+          {sab && <Alarm kind={sab.kind} fixed={sab.fixed} secs={breachSecs} className="hidden sm:block" />}
         </div>
         <div className="pointer-events-auto flex gap-1">
           <RoundIcon label="Map (M)" onClick={() => setMap(true)}>
@@ -212,6 +244,7 @@ export function PlayField({
           <RoundIcon label="Leave the game" onClick={() => setConfirmLeave(true)}>
             <LogOut />
           </RoundIcon>
+        </div>
         </div>
       </div>
 
@@ -286,6 +319,44 @@ export function PlayField({
       )}
 
       {job && jobSpot && <JobDialog title={jobSpot.name} game={jobSpot.game as Minigame} onDone={finishJob} onClose={() => setJob(null)} />}
+
+      {died && <YouDied suit={game.players.find((p) => p.key === you.key)?.suit ?? 0} onClose={() => setDied(false)} />}
+    </div>
+  );
+}
+
+/** The moment you're ambushed: full screen until you tap on, or a few seconds pass. */
+function YouDied({ suit, onClose }: { suit: number; onClose: () => void }) {
+  useEffect(() => {
+    const done = setTimeout(onClose, 8000);
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === 'Enter') onClose();
+    };
+    window.addEventListener('keydown', key);
+    return () => {
+      clearTimeout(done);
+      window.removeEventListener('keydown', key);
+    };
+  }, [onClose]);
+  return (
+    <div
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="you-died"
+      className="reveal-in absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-[radial-gradient(circle_at_50%_40%,#5a0a1e,#0a0208_75%)] p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center"
+    >
+      <DiverBadge suit={suit} ghost className="size-24 opacity-80" />
+      <h2 id="you-died" className="font-heading text-4xl font-bold text-red-100 sm:text-5xl">
+        You have died!
+      </h2>
+      <p className="max-w-sm text-lg text-white/80">A Mimic got you. You’re a ghost now.</p>
+      <p className="max-w-sm text-sm text-white/65">
+        Drift through walls and keep doing your jobs: they still help the divers win. The living can’t see or hear you, and you won’t learn who the
+        Mimics are until the end.
+      </p>
+      <Button size="lg" onClick={onClose} autoFocus>
+        Keep playing
+      </Button>
     </div>
   );
 }
@@ -303,14 +374,43 @@ function WhoYouAre({ room, you, todo }: { room: string | null; you: NonNullable<
   );
 }
 
-/** Someone watching: they see everyone, and nothing secret. */
-function Watching({ game }: { game: GameView }) {
-  void game;
+/** The alarm at the top: what's wrong, what to fix where, and a cracked hull's seconds. */
+function Alarm({ kind, fixed, secs, className }: { kind: 'lights' | 'breach'; fixed: FixId[]; secs: number | null; className?: string }) {
+  const urgent = secs !== null && secs <= URGENT_SECS;
+  return (
+    <div
+      role="alert"
+      className={cn(SABOTAGE_WORDS[kind].tone, 'pointer-events-auto w-full max-w-xs overflow-hidden rounded-xl border-2 border-(--siren) bg-black/85 text-white shadow-[0_0_24px_-4px_var(--siren)]', className)}
+    >
+      <div className="hazard-tape h-1.5" aria-hidden />
+      <div className="flex items-center gap-2 px-2.5 py-2 sm:px-3">
+        <SabotageIcon kind={kind} className="siren-blink hidden size-6 shrink-0 text-(--siren) min-[400px]:block" />
+        <div className="min-w-0 flex-1">
+          <p className="font-heading siren-glow text-sm leading-tight font-bold tracking-widest text-(--siren) uppercase">{SABOTAGE_WORDS[kind].title}</p>
+          <FixList kind={kind} fixed={fixed} className="mt-1 text-xs" />
+        </div>
+        {secs !== null && (
+          <span className={cn('font-heading siren-glow shrink-0 text-3xl font-bold text-(--siren) tabular-nums', urgent && 'siren-shake')} role="timer" aria-label={`${secs} seconds left`}>
+            {secs}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Someone watching: the meetings and the ending, and nothing secret. */
+function Watching({ tvHref }: { tvHref: string | null }) {
   return (
     <div className="absolute inset-0 flex items-center justify-center p-6 text-center">
       <div className="flex max-w-sm flex-col gap-2">
         <h2 className="font-heading text-2xl font-bold">A dive is under way</h2>
         <p className="text-white/70">You’re watching. You’ll see the meetings and the ending here; join the next game from the lobby.</p>
+        {tvHref && (
+          <ButtonLink href={tvHref} variant="outline" className="self-center">
+            <Tv /> Show it on a TV
+          </ButtonLink>
+        )}
       </div>
     </div>
   );

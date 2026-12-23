@@ -14,12 +14,16 @@
  * changes, and each finished game's records (undertow_records) once. If that fails, the
  * alarm tries again a minute later.
  */
-import { CODE_REUSE_MS, parseClientMessage, type ServerMessage } from '../../shared/undertow/online';
-import { apply, createGame, positions, tick, view, type Ctx, type GameData, type Seat } from '../../shared/undertow/game';
+import { CODE_REUSE_MS, parseClientMessage, type GameView, type ServerMessage } from '../../shared/undertow/online';
+import { apply, createGame, positions, tick, tvView, view, type Ctx, type GameData, type Seat } from '../../shared/undertow/game';
 
-/** A connected page: who it is (null for someone not signed in) and how to reach it. */
+/**
+ * A connected page: who it is (null for someone not signed in) and how to reach it. A TV
+ * (`tv`) is never anyone: it watches, and gets only what the whole room may see.
+ */
 export interface Socket {
   user: Seat | null;
+  tv?: boolean;
   send(message: string): void;
 }
 
@@ -111,6 +115,8 @@ export class UndertowHost {
     if (d.phase === 'play' || d.phase === 'reveal') {
       const now = this.deps.now();
       for (const s of sockets) {
+        // A TV never learns where anyone is: the room would see the Mimics at work.
+        if (s.tv) continue;
         const p = JSON.stringify({ t: 'pos', p: positions(d, s.user?.id ?? null, now) } satisfies ServerMessage);
         if (this.lastPos.get(s) === p) continue;
         this.lastPos.set(s, p);
@@ -202,7 +208,7 @@ export class UndertowHost {
 
   private sendTo(socket: Socket, d: GameData): void {
     const sockets = this.deps.sockets();
-    send(socket, { t: 'state', game: view(d, socket.user?.id ?? null, this.deps.now(), this.online(sockets), this.watching(d, sockets)) });
+    send(socket, { t: 'state', game: viewFor(socket, d, this.deps.now(), this.online(sockets), this.watching(d, sockets)) });
   }
 
   /** Sends everyone the game as they may see it. */
@@ -211,8 +217,12 @@ export class UndertowHost {
     const online = this.online(sockets);
     const watching = this.watching(d, sockets);
     const now = this.deps.now();
-    for (const s of sockets) send(s, { t: 'state', game: view(d, s.user?.id ?? null, now, online, watching) });
+    for (const s of sockets) send(s, { t: 'state', game: viewFor(s, d, now, online, watching) });
   }
+}
+
+function viewFor(s: Socket, d: GameData, now: number, online: Set<string>, watching: number): GameView {
+  return s.tv ? tvView(d, now, online, watching) : view(d, s.user?.id ?? null, now, online, watching);
 }
 
 const running = (d: GameData) => d.phase === 'reveal' || d.phase === 'play' || d.phase === 'meeting';

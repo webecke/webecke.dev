@@ -501,7 +501,11 @@ interface WebeckeUser {
   which keeps the object running (and billed) for the whole connection.
 
 **Browser: `@webecke/sdk/react`**
-- `useUser()` → `{ user, loading, login(), logout() }`, backed by `/_webecke/me`.
+- `useUser()` → `{ user, loading, offline, login(), logout() }`, backed by `/_webecke/me`.
+  With no signal (the request fails without an answer, or none comes in 5 seconds), `user`
+  is the last person signed in here (`knownUser()`, without their email) and `offline` is
+  true; it asks again when the signal comes back. Only the page sees this: the gate still
+  checks every request.
 - `usePeopleSearch(text)` → `{ people, loading, error }`: searches as you type (waits
   250 ms for a pause; skips text too short to search). `usePeople(ids)` →
   `{ people: { [id]: person }, loading, error }`. `findPeople(query)` and
@@ -587,10 +591,41 @@ interface WebeckeUser {
   the icons, without cookies, so a group-only app would turn them away. They're the
   same for everyone.
 - Adding the app to a phone's home screen needs only these: the manifest and the
-  apple-touch-icon. There is **no service worker**: Safari and Chrome don't need one to
-  add or install the app, and one that caches pages could show an earlier person's
-  private pages on a shared phone, or stale ones after a deploy. Add one only for an
-  app that must work offline, and never let it cache `/api/` or `/_webecke/`.
+  apple-touch-icon. Safari and Chrome don't need a service worker to add or install
+  the app, so most apps have none.
+- **Working offline.** An app the owner wants to open with no signal gets the SDK's
+  service worker, never one of its own (`scripts/check-apps.ts` refuses `serviceWorker`
+  and `importScripts` in an app's code and a `sw.js` in `public/`, since a hand-written
+  one could cache someone's private pages or answers on a shared phone):
+  - `webeckeOffline()` from `@webecke/sdk/vite` (a build-only Vite plugin) writes
+    `dist/sw.js` from `packages/sdk/src/offline/sw.js`, filled in with the build's file
+    list and a version hashed from their names and contents. `registerOffline()` from
+    `@webecke/sdk/offline` registers it in the page (builds only).
+  - It saves only the build's own files. Files under `assets/` whose names carry a hash
+    are copied from the version before when they're unchanged, so an update downloads
+    only what's new. The version before is kept (an open page may load its lazy files
+    from it); older ones are deleted. A failed install deletes its half-made copy.
+  - Pages come from the network first, so the gate checks the sign-in as always; the
+    saved `/` answers only when the network fails or takes over 5 seconds.
+  - It never answers for `/api/` or `/_webecke/`, anything but GET, or another origin,
+    and saves only a plain 200 from this origin, fetched with `redirect: 'manual'` (so a
+    sign-in redirect is never saved).
+  - The page remembers the last person signed in here (`knownUser()`, from the gate's
+    `/_webecke/me`, in `localStorage`: id, name, picture, groups and role, no email) to
+    stamp what it saves, and `useUser()` gives them as the user while offline.
+    Most phones have one person, so it's kept when the gate says nobody's signed in (a
+    pass that ran out) or can't be reached: only signing out (`logout()`) clears it, and
+    someone else signing in replaces it.
+  - **What waits to be sent** goes in the SDK's outbox (`@webecke/sdk/outbox`), each
+    entry stamped with that person's id (or none: the guest's). It's sent only once the
+    gate says that same person is signed in. The next person to sign in claims the
+    guest's entries, and they go marked so the app's server can decide what to keep (it
+    should keep nothing that sets them back). The server always saves under the person
+    the gate signed in, never the stamp.
+  - What an app keeps on the phone for each person goes under `<key>@<user id>`
+    (`slotKey()`), the guest's under `<key>`; `claimGuestSlot()` hands the guest's to
+    the next person who signs in, merged.
+  - Games and Vroom work offline.
 - An iPhone home-screen app keeps its own cookies, apart from Safari's, so people sign
   in once more inside it (to account.webecke.dev and back).
 - On Account, "Your apps" shows each app's icon at 40px from `/app-icons/<slug>.png`
@@ -821,13 +856,17 @@ GitHub as a GitHub App and in the app through its MCP server.
 
 - **The app.** Each request is a conversation in the app's D1: the builder's messages,
   the bot's replies and screenshots (PNG, JPEG or WebP, ≤ 1 MB each, stored as blobs),
+  and screenshots the builder sends with a message to show what's wrong (up to 4 a
+  message and 20 a request; the page redraws each as a JPEG under 1 MB, dropping the
+  file's metadata, and the Worker checks the bytes; the bot looks at them with
+  `get_screenshot` and keeps what's in them out of the repo),
   the bot's branch and pull request, and a status (queued, working, question, review,
   shipping, live, declined, cancelled). While the bot works it posts short progress
   notes ("Running the tests"), which don't hand the turn back, and the request page shows
   a tracker of where the request is on its way to live. Builders see their own; webecke admins can see
   everyone's, and can write on anyone's (each message records who wrote it, and the page
-  marks an admin's) and close it, but not ship it. Five new
-  requests a week each (admins: no cap).
+  marks an admin's) and close it, but not ship it. Builders can make as many requests as
+  they like; the only limit is the bot's own usage.
 - **Closing without shipping.** The builder who asked, or an admin, can close a request
   that isn't finished (status `cancelled`, shown as CLOSED, with who closed it). The bot
   closes its pull request unmerged and deletes the branch; a request with no branch or

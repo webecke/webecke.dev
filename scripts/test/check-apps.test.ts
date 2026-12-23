@@ -195,6 +195,17 @@ describe('check-apps', () => {
     expect(checkApps(makeApps({ entry: star, files: { 'src/other.ts': 'export const a = 1;\n' } })).errors.join()).toMatch(/`export \*` isn't allowed/);
   });
 
+  it('refuses a service worker of the app’s own, so only the SDK’s runs', () => {
+    const errors = (files: Record<string, string>) => checkApps(makeApps({ files })).errors.join('\n');
+    expect(errors({ 'src/main.tsx': "navigator.serviceWorker.register('/my-sw.js');" })).toMatch(/src\/main\.tsx uses serviceWorker/);
+    expect(errors({ 'src/worker.js': "importScripts('/x.js');" })).toMatch(/src\/worker\.js uses serviceWorker or importScripts/);
+    expect(errors({ 'index.html': "<script>navigator['serviceWorker'].register('/a.js')</script>" })).toMatch(/index\.html uses serviceWorker/);
+    expect(errors({ 'public/sw.js': 'self.oninstall = () => {};' })).toMatch(/public\/sw\.js: apps don't have a service worker/);
+    expect(errors({ 'public/js/service-worker.js': '' })).toMatch(/public\/js\/service-worker\.js/);
+    // The SDK's is fine, and tests may stand in for the browser's.
+    expect(errors({ 'src/main.tsx': "import { registerOffline } from '@webecke/sdk/offline';\nregisterOffline();", 'tests/offline.test.ts': "vi.stubGlobal('navigator', { serviceWorker: {} });", 'src/app.test.tsx': 'navigator.serviceWorker' })).toBe('');
+  });
+
   it("refuses tsconfig paths and baseUrl, which can swap the SDK for the app's own file", () => {
     const fake = { 'src/fake.ts': "export const webeckeApp = (x: unknown) => x;\n" };
     const paths = JSON.stringify({ compilerOptions: { paths: { '@webecke/sdk/worker': ['./src/fake.ts'] } } });
