@@ -4,7 +4,7 @@
  * doesn't. `EndGameButton` for a page, `EndGameIcon` for a controller's top bar.
  */
 import { Button } from '@webecke/ui';
-import { Flag, X } from 'lucide-react';
+import { OctagonX, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 type Send = (m: { t: 'end' }) => void;
@@ -23,7 +23,7 @@ export function EndGameButton({ send, disabled, className }: { send: Send; disab
   const [sure, setSure] = useSure();
   return (
     <Button variant={sure ? 'destructive' : 'outline'} className={className} disabled={disabled} onClick={() => (sure ? send({ t: 'end' }) : setSure(true))}>
-      <Flag /> {sure ? 'Tap again to end it' : 'End the game'}
+      <OctagonX /> {sure ? 'Tap again to end it' : 'End the game'}
     </Button>
   );
 }

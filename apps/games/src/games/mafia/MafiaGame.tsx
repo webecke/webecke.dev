@@ -7,7 +7,7 @@
  */
 import { useUser } from '@webecke/sdk/react';
 import { Alert, AlertDescription, Button, ButtonLink, Dialog, Label, NativeSelect } from '@webecke/ui';
-import { Check, Eye, FastForward, LoaderCircle, LogOut, Square, Tv, UserX, WifiOff, X } from 'lucide-react';
+import { Check, Eye, FastForward, LoaderCircle, LogOut, OctagonX, Tv, UserX, WifiOff, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ClientMessage, GameView, PlayerView } from '../../../shared/mafia/online';
 import { useLiveSocket } from '../../useLiveSocket';
@@ -311,7 +311,7 @@ export function HostTools({ g, send, connected }: { g: GameView; send: (m: Clien
         </div>
       </div>
       <Button variant="ghost" onClick={() => setEnding(true)} disabled={!connected}>
-        <Square /> End the game
+        <OctagonX /> End the game
       </Button>
       <Dialog
         open={confirmRemove && !!target}
@@ -353,7 +353,7 @@ export function HostTools({ g, send, connected }: { g: GameView; send: (m: Clien
                 setEnding(false);
               }}
             >
-              <Square /> End it
+              <OctagonX /> End it
             </Button>
           </>
         }

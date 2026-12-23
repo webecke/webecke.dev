@@ -4,7 +4,7 @@
  */
 import { useUser } from '@webecke/sdk/react';
 import { Alert, AlertDescription, Button, ButtonLink, cn } from '@webecke/ui';
-import { Check, Copy, Crown, LogIn, Play, Share2, Tv, UserMinus, Users, XCircle } from 'lucide-react';
+import { Check, Copy, Crown, LogIn, OctagonX, Play, Share2, Tv, UserMinus, Users } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { MAX_PLAYERS, MIN_PLAYERS, SETTING_CHOICES, SUITS, maxMimics, type ClientMessage, type GameView, type Settings } from '../../../shared/undertow/online';
 import { DiverBadge } from './art';
@@ -135,7 +135,7 @@ export function Lobby({ game, send, error }: { game: GameView; send: (m: ClientM
                   <Play /> Start the dive
                 </Button>
                 <Button size="lg" variant="outline" onClick={() => send({ t: 'cancel' })}>
-                  <XCircle /> End game
+                  <OctagonX /> End game
                 </Button>
               </div>
             </div>
