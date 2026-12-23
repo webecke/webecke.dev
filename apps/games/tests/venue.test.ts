@@ -1,6 +1,6 @@
 // The venue's own parts: codes and people, the one code list every game shares, which
 // kind of game holds a code (VenueCore), and migration 0015. Its host is driven through
-// the table's and Mafia's tests (table.test.ts, mafia.test.ts).
+// the table's tests (table.test.ts).
 /// <reference types="node" />
 import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -102,10 +102,10 @@ describe('connect', () => {
 
   it('passes on the person and nothing the browser sent', async () => {
     const v = venue();
-    await connect(upgrade({ cookie: 'a=b', [PLAYER_HEADER]: '{"id":"u-eve","name":"Eve"}', [KIND_HEADER]: 'royale' }), v, { kind: 'mafia', person: personFor(ada) });
+    await connect(upgrade({ cookie: 'a=b', [PLAYER_HEADER]: '{"id":"u-eve","name":"Eve"}', [KIND_HEADER]: 'royale' }), v, { kind: 'party', person: personFor(ada) });
     const sent = v.seen[0]!;
     expect(sent.headers.get('cookie')).toBeNull();
-    expect(sent.headers.get(KIND_HEADER)).toBe('mafia');
+    expect(sent.headers.get(KIND_HEADER)).toBe('party');
     expect(readPerson(sent.headers.get(PLAYER_HEADER))?.id).toBe('u-ada');
   });
 
@@ -261,7 +261,6 @@ describe('one venue per code, any kind of game', () => {
       },
       {
         table: fake('table', 30),
-        mafia: fake('mafia', 2),
         undertow: fake('undertow', 2),
         royale: fake('royale', 1),
         rangriot: fake('rangriot', 1),
@@ -278,16 +277,16 @@ describe('one venue per code, any kind of game', () => {
     const v = venue();
     expect(v.core.kind()).toBeNull();
     expect(v.core.plug()).toBeNull();
-    expect(await v.core.create('mafia', { code: 'BCDF' })).toBe(true);
-    expect(v.core.kind()).toBe('mafia');
-    expect(v.store.get('kind')).toBe('mafia');
+    expect(await v.core.create('party', { code: 'BCDF' })).toBe(true);
+    expect(v.core.kind()).toBe('party');
+    expect(v.store.get('kind')).toBe('party');
   });
 
   it('won’t give a code to another kind while its game holds it', async () => {
     const v = venue();
     await v.core.create('table', 1);
     v.at(29);
-    expect(await v.core.create('mafia', 2)).toBe(false);
+    expect(await v.core.create('party', 2)).toBe(false);
     expect(v.core.kind()).toBe('table');
     expect((v.store.get(GAME_KEY) as { input: number }).input).toBe(1);
     expect(v.log).toEqual([]);
@@ -305,11 +304,11 @@ describe('one venue per code, any kind of game', () => {
 
   it('leaves the same kind to its own rules', async () => {
     const v = venue();
-    await v.core.create('mafia', 1);
-    v.at(1);
-    expect(await v.core.create('mafia', 2)).toBe(false);
-    v.at(2);
-    expect(await v.core.create('mafia', 3)).toBe(true);
+    await v.core.create('table', 1);
+    v.at(29);
+    expect(await v.core.create('table', 2)).toBe(false);
+    v.at(30);
+    expect(await v.core.create('table', 3)).toBe(true);
     expect(v.log).toEqual([]);
   });
 
@@ -333,7 +332,6 @@ describe('one venue per code, any kind of game', () => {
       { get: (k) => v.store.get(k) as never, put: () => {}, delete: () => {}, tools: {} as VenueTools, now: () => 0, clearAlarm: () => {}, closeAll: () => {} },
       {
         table: () => ({}) as Kind,
-        mafia: () => ({}) as Kind,
         undertow: () => ({ tag: 'undertow' }) as unknown as Kind,
         royale: () => ({}) as Kind,
         rangriot: () => ({}) as Kind,

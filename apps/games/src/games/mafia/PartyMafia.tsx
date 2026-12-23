@@ -2,8 +2,8 @@
  * Mafia in a Webecke Party room (shared/mafia/activity.ts): its own screens, fed by the
  * room. The phone shows the game's stage, your part and the town (`GameBody`), sending its
  * moves as the room's `act`; Play again and ending the game are the room's. The TV is
- * Mafia's TV mode (`TvBoard`), from what someone watching may see. The settings are the
- * lobby's setup (`SetupFields`), with the suggested roles for however many play.
+ * Mafia's TV board (`TvBoard`), from what someone watching may see. The settings are the
+ * game's setup (`SetupFields`), with the suggested roles for however many play.
  */
 import { Alert, AlertDescription, cn } from '@webecke/ui';
 import { useCallback, useMemo, type ReactNode } from 'react';
@@ -127,6 +127,6 @@ export function MafiaPhone({ view, send, disabled }: { view: unknown; room: Room
   );
 }
 
-export function MafiaTv({ view, room, connected, corner }: { view: unknown; room: RoomView; connected: boolean; corner: ReactNode }) {
-  return <TvBoard g={view as GameView} code={room.code} connected={connected} corner={corner} />;
+export function MafiaTv({ view, connected, corner }: { view: unknown; room: RoomView; connected: boolean; corner: ReactNode }) {
+  return <TvBoard g={view as GameView} connected={connected} corner={corner} />;
 }

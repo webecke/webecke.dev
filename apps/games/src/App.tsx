@@ -10,7 +10,7 @@
  *         /tack  Tack (tic-tac-toe, classic and ultimate);  /tack/new…  starting a game, step by step;
  *         /tack/play/<board>/<who>  a game on this phone;  /tack/g/<id>  an online game;  /tack/records  your Tack records
  *         /chess/g/<id>  a chess game from before Chess moved to the table
- *         /mafia  Mafia: host or join a game;  /mafia/<CODE>  a game;  /mafia/<CODE>/tv  it on a TV, nobody's secrets
+ *         /mafia  Mafia: host (a party room with Mafia picked) or join a game;  /mafia/<CODE>(/tv)  an old game's link: forwards to its code
  *         /mafia/practice(/<role>)  practise a role against the computer
  *         /undertow  Undertow: host, join or practise;  /undertow/<CODE>  a game;  /undertow/<CODE>/tv  it on a TV, no one's whereabouts
  *         /undertow/practice/<diver|mimic|any>  a game against the computer
@@ -65,6 +65,7 @@ import { OfflineNote } from './components/OfflineNote';
 import { SAVE_ADOPTED } from './saves';
 import { useSaveSync } from './useSaveSync';
 import { Header } from './components/Header';
+import { CodeForward } from './components/CodeForward';
 import { themeFor } from './games';
 import { BirdleHome } from './games/birdle/BirdleHome';
 import { BirdleLeaderboardPage } from './games/birdle/Leaderboard';
@@ -95,10 +96,8 @@ const TackOnline = lazy(() => import('./games/tack/TackPages').then((m) => ({ de
 const TackNew = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.NewGame })));
 const TackRecords = lazy(() => import('./games/tack/TackPages').then((m) => ({ default: m.TackRecords })));
 const MafiaHome = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.MafiaHome })));
-const MafiaGame = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.MafiaGame })));
 const MafiaPractice = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.MafiaPractice })));
 const PracticePicker = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.PracticePicker })));
-const MafiaTv = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ default: m.TvGame })));
 const UndertowHome = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowHome })));
 const UndertowGame = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowGame })));
 const UndertowPractice = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowPractice })));
@@ -197,9 +196,9 @@ export function App() {
   useFreshSignIn();
   useTheme(path);
   const pageKey = useProgressKey(path);
-  // Mafia's, Undertow's, Tuned In's and Goat Royale's TV screens fill the screen, with no header (and
+  // Undertow's, Tuned In's and Goat Royale's TV screens fill the screen, with no header (and
   // nobody's picture in it); so does a phone that's a Goat Royale controller. Rang Riot's are the same.
-  const tv = /^\/(mafia|undertow|royale|tuned|party)\/(?:[a-zA-Z]{2}){2,3}\/tv$/.test(path) || /^\/(royale|rangriot)\/(?:[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{2}){2,3}(\/tv)?$/.test(path);
+  const tv = /^\/(undertow|royale|tuned|party)\/(?:[a-zA-Z]{2}){2,3}\/tv$/.test(path) || /^\/(royale|rangriot)\/(?:[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{2}){2,3}(\/tv)?$/.test(path);
   return (
     <div className="flex min-h-svh flex-col">
       {/* The games list, Tack's and Mafia's pages use a desktop's room, so the header lines up with them. */}
@@ -347,20 +346,9 @@ function Page({ path: asked }: { path: string }) {
         <MafiaPractice key={practice[1]} role={practice[1]!} />
       </Loading>
     );
-  const mafia = path.match(/^\/mafia\/((?:[A-Z]{2}){2,3})$/);
-  if (mafia)
-    return (
-      <Loading>
-        <MafiaGame key={mafia[1]} code={mafia[1]!} />
-      </Loading>
-    );
-  const mafiaTv = path.match(/^\/mafia\/((?:[A-Z]{2}){2,3})\/tv$/);
-  if (mafiaTv)
-    return (
-      <Loading>
-        <MafiaTv key={mafiaTv[1]} code={mafiaTv[1]!} />
-      </Loading>
-    );
+  // Mafia plays in party rooms now: an old game's link goes to wherever its code is.
+  const mafia = path.match(/^\/mafia\/((?:[A-Z]{2}){2,3})(?:\/tv)?$/);
+  if (mafia) return <CodeForward key={mafia[1]} code={mafia[1]!} back="/mafia" />;
   if (path === '/party')
     return (
       <Loading>
