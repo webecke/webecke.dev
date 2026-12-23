@@ -200,7 +200,7 @@ is). Those don't go through `apply` and are never saved. An activity that needs 
 says:
 
 - **Who sends:** players, or the lead TV.
-- **Who gets them:** the lead TV, or everyone.
+- **Who gets them:** the lead TV, every TV, or everyone.
 - **How to check one:** a `parse` that drops anything malformed.
 
 The room passes each one on, with the sending seat's public key added. Goat Royale's
@@ -337,7 +337,38 @@ coins. For that to work later, every activity:
 - names its players by seat key, never by account,
 - ends with a result.
 
-Nothing else is needed now.
+### Two kinds of minigame Quest will want
+
+Both fit the format; neither needs building for Party.
+
+**Puzzle races** (everyone gets the same Waddles board, first to solve it wins):
+
+- **Each player's page runs its own copy,** made from one seed the activity picks, so
+  everyone gets the same puzzle. This is a third place a game can run, beside the server
+  and the TV.
+- **Progress goes out as a stream** to the TVs (penguins placed, boxes closed), so the TV
+  can show everyone's race as it happens. It's never saved, and it's only for show.
+- **Finishing goes through the rules,** which check it: the page sends its answer (a
+  Waddles board) or its moves (Maki Loop's taps), and the server rebuilds the puzzle from
+  the seed and checks them, as Maki Loop's leaderboard does today. So a race's winner
+  can't be faked, unlike a TV-run game's.
+- The puzzle's rules (`shared/waddle.ts`, `shared/maki.ts`) are reused as they are.
+
+**Turn-based duels with a timer for each turn** (a Connect 4 style game):
+
+- They run on the server like Tuned In. Each turn's timer is the activity's clock
+  (`deadline` and `timeout`); running out plays a random move or skips the turn, as the
+  game says.
+- The TV's view is the board, whose turn it is and the timer, for the room to watch.
+- With more than two people, Quest can pair them up or run a bracket; that's Quest's
+  design, not the minigame's.
+- These are close to table games' rules (`TableRules`: deal, move, who moves, a clock).
+  If it helps, one small wrapper could turn a table game's rules into an activity, so a
+  short table game could be a minigame without being written twice. Tables themselves
+  stay as they are.
+
+**What Party adds now so these fit later:** the stream's "who gets them" takes the TVs
+as well as the lead TV or everyone. That's it.
 
 ## Join codes: 6 letters
 
