@@ -10,7 +10,7 @@ import { Alert, Button, Card, CardContent, CardDescription, CardHeader, CardTitl
 import { LoaderCircle, Pencil, StickyNote, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import appJson from '../app.json';
-import type { Board, Quote, QuoteInput } from '../shared/quotes';
+import type { Board, Quote, QuoteInput, QuotePart } from '../shared/quotes';
 import { api } from './api';
 import { Header } from './components/Header';
 import { PeopleDialog } from './components/PeopleDialog';
@@ -68,7 +68,7 @@ export function App() {
     const next = await change('POST', '/api/quotes', input);
     // Don't let the filter hide what was just pinned.
     const saved = next.quotes.find((q) => q.id === next.id);
-    if (!saved?.people.some((p) => filter.has(p))) setFilter(new Set());
+    if (!saved?.parts.some((p) => p.person && filter.has(p.person))) setFilter(new Set());
   }
 
   async function edit(input: QuoteInput) {
@@ -91,8 +91,8 @@ export function App() {
   const waiting = loading || (user && board === null && !error);
   // Someone picked in the filter may have lost their last quote, or been linked, since.
   const selected = new Set([...filter].filter((id) => byId.get(id)?.quotes));
-  const shown = board?.quotes.filter((q) => selected.size === 0 || q.people.some((p) => selected.has(p))) ?? [];
-  const whoSaid = (q: Quote) => (q.people.length ? q.people.map((p) => byId.get(p)?.label ?? 'Someone').join(', ') : q.saidBy);
+  const shown = board?.quotes.filter((q) => selected.size === 0 || q.parts.some((p) => p.person && selected.has(p.person))) ?? [];
+  const whoSaid = (part: QuotePart) => part.saidBy ?? byId.get(part.person!)?.label ?? 'Someone';
 
   return (
     <div className="quote-page flex min-h-svh flex-col">
@@ -110,7 +110,7 @@ export function App() {
             <Card className="border-[#e4d3b4] bg-[#fffaf0] dark:border-[#5a4330] dark:bg-[#2a2118]">
               <CardHeader>
                 <CardTitle>Add a quote</CardTitle>
-                <CardDescription>Type what was said, then pick everyone who said it.</CardDescription>
+                <CardDescription>Type what was said, then pick who said it. Add a reply if it takes two.</CardDescription>
               </CardHeader>
               <CardContent>
                 <QuoteForm people={people} onSave={add} />
@@ -144,8 +144,14 @@ export function App() {
                           </Button>
                         </div>
                       )}
-                      <p className={`sticky-quote${item.mine ? ' sticky-quote-owned' : ''}`}>{item.quote}</p>
-                      <p className="sticky-who">— {whoSaid(item)}</p>
+                      <div className={`sticky-parts${item.mine ? ' sticky-parts-owned' : ''}`}>
+                        {item.parts.map((part, i) => (
+                          <div key={i} className="sticky-part">
+                            <p className="sticky-quote">{part.text}</p>
+                            <p className="sticky-who">— {whoSaid(part)}</p>
+                          </div>
+                        ))}
+                      </div>
                       <p className="sticky-date">{quoteDate(item)}</p>
                     </article>
                   </li>

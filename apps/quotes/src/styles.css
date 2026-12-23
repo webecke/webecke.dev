@@ -154,6 +154,25 @@
   background: #8d6e63;
 }
 
+.sticky-parts {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+/* One part fills the note, with the name at the bottom; more stack from the top. */
+.sticky-part {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.sticky-part:only-child {
+  flex: 1;
+  gap: 0.65rem;
+}
+
 .sticky-quote {
   margin: 0;
   flex: 1;
@@ -164,7 +183,7 @@
 }
 
 /* Start below the 44px edit and remove buttons. */
-.sticky-quote-owned {
+.sticky-parts-owned {
   padding-top: 1.6rem;
 }
 

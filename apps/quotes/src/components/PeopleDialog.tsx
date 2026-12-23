@@ -98,13 +98,13 @@ function EditPerson({ person, people, change, onDone }: { person: NamedPerson; p
             <Button disabled={busy} onClick={link}>
               {busy && <LoaderCircle className="animate-spin" />} Link them
             </Button>
-            <Button variant="outline" disabled={busy} onClick={() => setAccount(null)}>
+            <Button variant="outline" autoFocus disabled={busy} onClick={() => setAccount(null)}>
               Cancel
             </Button>
           </div>
         </div>
       ) : (
-        <PersonSearch label="Do they have an account now? Link it" people={people} exclude={new Set()} accountsOnly onPick={setAccount} />
+        <PersonSearch label="Do they have an account now? Link it" people={people} accountsOnly onPick={setAccount} />
       )}
       {person.quotes === 0 && (
         <Button variant="outline" className="text-destructive self-start" disabled={busy} onClick={() => run('DELETE', '')}>

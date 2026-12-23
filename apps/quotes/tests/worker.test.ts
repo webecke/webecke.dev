@@ -94,14 +94,16 @@ describe('Quote Board', () => {
 
   const ids = (r: { body: any }) => (r.body.quotes as Quote[]).map((q) => q.id);
   const person = (r: { body: any }, name: string) => (r.body.people as Person[]).find((p) => p.name === name)!;
-  const pin = (as: Caller, over: object = {}) => call(as, 'POST', '/api/quotes', { quote: 'Hello', speakers: [{ name: 'Grandma Jo' }], ...over });
+  const part = (text: unknown, speaker?: unknown) => ({ text, speaker });
+  const said = (text: string, person: string) => ({ text, person, saidBy: null });
+  const pin = (as: Caller, over: object = {}) => call(as, 'POST', '/api/quotes', { parts: [part('Hello', { name: 'Grandma Jo' })], ...over });
 
-  it('pins a quote with several speakers, a date and a color', async () => {
-    const r = await pin(SAM, { quote: '  Stay curious.  ', speakers: [{ userId: ALEX.id }, { name: ' Grandma   Jo ' }], color: 'pink', saidOn: '1998-07-04' });
+  it('pins a back-and-forth: parts in order, one speaker each, with a date and a color', async () => {
+    const r = await pin(SAM, { parts: [part('  Who ate the pie?  ', { userId: ALEX.id }), part('Not me.', { name: ' Grandma   Jo ' }), part('Hm.', { userId: ALEX.id })], color: 'pink', saidOn: '1998-07-04' });
     expect(r.status).toBe(201);
     const [alex, jo] = [(r.body.people as Person[]).find((p) => p.userId === ALEX.id)!, person(r, 'Grandma Jo')];
     expect(r.body.quotes).toEqual([
-      { id: r.body.id, quote: 'Stay curious.', people: [alex.id, jo.id], saidBy: null, color: 'pink', saidOn: '1998-07-04', createdAt: expect.any(String), mine: true },
+      { id: r.body.id, parts: [said('Who ate the pie?', alex.id), said('Not me.', jo.id), said('Hm.', alex.id)], color: 'pink', saidOn: '1998-07-04', createdAt: expect.any(String), mine: true },
     ]);
     // Account names are looked up when shown, never stored.
     expect(alex).toEqual({ id: alex.id, userId: ALEX.id, name: null, quotes: 1, canManage: false });
@@ -120,56 +122,62 @@ describe('Quote Board', () => {
 
   it('shares one list: the same name, account or id is the same person', async () => {
     const jo = person(await pin(SAM), 'Grandma Jo');
-    const r = await pin(ALEX, { speakers: [{ name: 'grandma jo' }, { id: jo.id }, { userId: SAM.id }, { userId: SAM.id }] });
+    const r = await pin(ALEX, { parts: [part('a', { name: 'grandma jo' }), part('b', { id: jo.id }), part('c', { userId: SAM.id }), part('d', { userId: SAM.id })] });
     expect(r.status).toBe(201);
     expect(r.body.people).toHaveLength(2);
     expect(person(r, 'Grandma Jo').quotes).toBe(2);
-    expect((r.body.quotes as Quote[]).find((q) => q.id === r.body.id)!.people).toHaveLength(2);
+    const samId = (r.body.people as Person[]).find((p) => p.userId === SAM.id)!.id;
+    expect((r.body.quotes as Quote[]).find((q) => q.id === r.body.id)!.parts.map((p) => p.person)).toEqual([jo.id, jo.id, samId, samId]);
   });
 
   it('refuses bad quotes without writing anything', async () => {
-    const speakers = [{ name: 'Jo' }];
+    const jo = { name: 'Jo' };
+    const parts = [part('Hello', jo)];
     const nextWeek = new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10);
     const bad = [
-      { quote: '   ', speakers },
-      { quote: 'x'.repeat(501), speakers },
-      { quote: 'Hello' },
+      {},
       { quote: 'Hello', saidBy: 'Jo' },
-      { quote: 'Hello', speakers: [] },
-      { quote: 'Hello', speakers: 'Jo' },
-      { quote: 'Hello', speakers: [{ name: '  ' }] },
-      { quote: 'Hello', speakers: [{ name: 'x'.repeat(101) }] },
-      { quote: 'Hello', speakers: [null] },
-      { quote: 'Hello', speakers: [{ userId: 5 }] },
-      { quote: 'Hello', speakers: Array.from({ length: 11 }, (_, i) => ({ name: `P${i}` })) },
-      { quote: 'Hello', speakers, color: 'orange' },
-      { quote: 'Hello', speakers, saidOn: '2026-02-30' },
-      { quote: 'Hello', speakers, saidOn: 'yesterday' },
-      { quote: 'Hello', speakers, saidOn: '0026-01-01' },
-      { quote: 'Hello', speakers, saidOn: nextWeek },
+      { parts: [] },
+      { parts: 'Hello' },
+      { parts: [null] },
+      { parts: [part('   ', jo)] },
+      { parts: [part('x'.repeat(501), jo)] },
+      { parts: [part('Hello')] },
+      { parts: [part('Hello', { name: '  ' })] },
+      { parts: [part('Hello', { name: 'x'.repeat(101) })] },
+      { parts: [part('Hello', { userId: 5 })] },
+      { parts: [part('Hello', [jo, { name: 'Bo' }])] }, // one speaker a part
+      { parts: [part('Hello', jo), part('', jo)] },
+      { parts: [part('Hello', jo), part('Hi')] },
+      { parts: Array.from({ length: 11 }, () => part('Hello', jo)) },
+      { parts, color: 'orange' },
+      { parts, saidOn: '2026-02-30' },
+      { parts, saidOn: 'yesterday' },
+      { parts, saidOn: '0026-01-01' },
+      { parts, saidOn: nextWeek },
       'not json',
     ];
     for (const body of bad) expect((await call(SAM, 'POST', '/api/quotes', body)).status, JSON.stringify(body)).toBe(400);
     // Someone who isn't on the list undoes the whole save, new names included.
-    expect((await pin(SAM, { speakers: [{ name: 'New' }, { id: 'nobody' }] })).status).toBe(409);
+    expect((await pin(SAM, { parts: [part('a', { name: 'New' }), part('b', { id: 'nobody' })] })).status).toBe(409);
     expect(count('select (select count(*) from quotes) + (select count(*) from people) as n')).toBe(0);
   });
 
   it('lets only whoever pinned a quote edit it', async () => {
     const { id } = (await pin(SAM)).body;
-    const edit = { quote: 'Better', speakers: [{ name: 'Uncle Bo' }], color: 'mint', saidOn: '2020-02-29' };
+    const edit = { parts: [part('Better', { name: 'Uncle Bo' })], color: 'mint', saidOn: '2020-02-29' };
     expect((await call(ALEX, 'PUT', `/api/quotes/${id}`, edit)).status).toBe(403);
     expect((await call(ADMIN, 'PUT', `/api/quotes/${id}`, edit)).status).toBe(403);
     expect((await call(SAM, 'PUT', '/api/quotes/nope', edit)).status).toBe(404);
-    expect((await call(SAM, 'PUT', `/api/quotes/${id}`, { ...edit, speakers: [] })).status).toBe(400);
+    expect((await call(SAM, 'PUT', `/api/quotes/${id}`, { ...edit, parts: [] })).status).toBe(400);
     // A failed save keeps the old speakers.
-    expect((await call(SAM, 'PUT', `/api/quotes/${id}`, { ...edit, speakers: [{ id: 'nobody' }] })).status).toBe(409);
+    expect((await call(SAM, 'PUT', `/api/quotes/${id}`, { ...edit, parts: [part('x', { id: 'nobody' })] })).status).toBe(409);
     const before = await call(SAM, 'GET', '/api/quotes');
-    expect(before.body.quotes[0]).toMatchObject({ quote: 'Hello', people: [person(before, 'Grandma Jo').id] });
+    expect(before.body.quotes[0]).toMatchObject({ parts: [said('Hello', person(before, 'Grandma Jo').id)] });
 
     const r = await call(SAM, 'PUT', `/api/quotes/${id}`, edit);
     expect(r.status).toBe(200);
-    expect(r.body.quotes[0]).toMatchObject({ quote: 'Better', color: 'mint', saidOn: '2020-02-29', people: [person(r, 'Uncle Bo').id] });
+    expect(r.body.quotes[0]).toMatchObject({ color: 'mint', saidOn: '2020-02-29', parts: [said('Better', person(r, 'Uncle Bo').id)] });
     expect(person(r, 'Grandma Jo').quotes).toBe(0);
   });
 
@@ -193,7 +201,7 @@ describe('Quote Board', () => {
     expect(person(await call(SAM, 'PATCH', `/api/people/${jo.id}`, { name: 'Grandma Joan' }), 'Grandma Joan').id).toBe(jo.id);
     expect(person(await call(ADMIN, 'PATCH', `/api/people/${jo.id}`, { name: 'grandma joan' }), 'grandma joan').id).toBe(jo.id);
 
-    await pin(SAM, { speakers: [{ name: 'Uncle Bo' }] });
+    await pin(SAM, { parts: [part('Hi', { name: 'Uncle Bo' })] });
     expect((await call(SAM, 'PATCH', `/api/people/${jo.id}`, { name: 'uncle bo' })).status).toBe(409);
   });
 
@@ -208,7 +216,7 @@ describe('Quote Board', () => {
   });
 
   it('links a name to an account, moving quotes over even when both are on one', async () => {
-    const both = (await pin(SAM, { speakers: [{ name: 'Grandma Jo' }, { userId: ALEX.id }] })).body.id;
+    const both = (await pin(SAM, { parts: [part('a', { name: 'Grandma Jo' }), part('b', { userId: ALEX.id })] })).body.id;
     const only = await pin(SAM);
     const jo = person(only, 'Grandma Jo');
     expect((await call(SAM, 'POST', `/api/people/${jo.id}/link`, {})).status).toBe(400);
@@ -216,7 +224,7 @@ describe('Quote Board', () => {
     expect(r.status).toBe(200);
     expect(r.body.people).toEqual([{ id: expect.any(String), userId: ALEX.id, name: null, quotes: 2, canManage: false }]);
     const alexId = r.body.people[0].id;
-    expect(new Map((r.body.quotes as Quote[]).map((q) => [q.id, q.people]))).toEqual(new Map([[both, [alexId]], [only.body.id, [alexId]]]));
+    expect(new Map((r.body.quotes as Quote[]).map((q) => [q.id, q.parts]))).toEqual(new Map([[both, [said('a', alexId), said('b', alexId)]], [only.body.id, [said('Hello', alexId)]]]));
     // Accounts can't be renamed here, even by an admin.
     expect((await call(ADMIN, 'PATCH', `/api/people/${alexId}`, { name: 'X' })).status).toBe(403);
   });
@@ -225,7 +233,7 @@ describe('Quote Board', () => {
     const jo = person(await pin(SAM), 'Grandma Jo');
     const r = await call(SAM, 'POST', `/api/people/${jo.id}/link`, { userId: ALEX.id });
     expect(r.body.people).toHaveLength(1);
-    expect(r.body.quotes[0].people).toEqual([r.body.people[0].id]);
+    expect(r.body.quotes[0].parts).toEqual([said('Hello', r.body.people[0].id)]);
   });
 
   it('keeps quotes from before the shared list, one person per name', async () => {
@@ -244,8 +252,8 @@ describe('Quote Board', () => {
     const jo = person(r, 'Grandma Jo');
     expect(jo).toMatchObject({ quotes: 2, canManage: true });
     expect(person(r, 'Uncle Bo')).toMatchObject({ quotes: 1, canManage: false });
-    expect(r.body.quotes[3]).toMatchObject({ people: [jo.id], saidBy: null, saidOn: null, createdAt: '2026-01-01T00:00:00.000Z' });
-    expect(r.body.quotes[0]).toMatchObject({ people: [], saidBy: 'Late Name' });
+    expect(r.body.quotes[3]).toMatchObject({ parts: [said('Hi', jo.id)], saidOn: null, createdAt: '2026-01-01T00:00:00.000Z' });
+    expect(r.body.quotes[0]).toMatchObject({ parts: [{ text: 'Hi', person: null, saidBy: 'Late Name' }] });
   });
 
   it('answers 404 for unknown API paths', async () => {

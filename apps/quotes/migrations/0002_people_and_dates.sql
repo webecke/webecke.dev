@@ -1,5 +1,5 @@
--- Who said a quote is now one or more entries in a shared list of people, and a quote
--- can have the date it was said.
+-- A quote is now one or more parts in order, each said by one person from a shared list
+-- ("Who ate the pie?" / "Not me."), and can have the date it was said.
 --
 -- A person is either someone with a webecke.dev account (user_id; their name is looked
 -- up when shown, never stored) or just a name, for someone without one.
@@ -13,13 +13,14 @@ create table people (
 );
 create unique index people_name on people (name collate nocase) where name is not null;
 
-create table quote_people (
+create table quote_parts (
   quote_id text not null references quotes (id) on delete cascade,
-  person_id text not null references people (id),
   position integer not null,
-  primary key (quote_id, person_id)
+  text text not null,
+  person_id text not null references people (id),
+  primary key (quote_id, position)
 );
-create index quote_people_person on quote_people (person_id);
+create index quote_parts_person on quote_parts (person_id);
 
 -- The day it was said, YYYY-MM-DD. Null when nobody knows, and for quotes from before this.
 alter table quotes add column said_on text;
@@ -29,8 +30,9 @@ alter table quotes add column said_on text;
 insert into people (id, name, added_by, created_at)
   select lower(hex(randomblob(16))), said_by, created_by, min(created_at)
   from quotes group by said_by collate nocase;
-insert into quote_people (quote_id, person_id, position)
-  select q.id, p.id, 0 from quotes q join people p on p.name = q.said_by collate nocase;
+insert into quote_parts (quote_id, position, text, person_id)
+  select q.id, 0, q.quote, p.id from quotes q join people p on p.name = q.said_by collate nocase;
 
--- quotes.said_by stays: the old code still runs for a moment after this. The new code
--- writes '' there, and reads it only for a quote with no people (one pinned in that moment).
+-- quotes.quote and quotes.said_by stay: the old code still runs for a moment after this.
+-- The new code writes '' there, and reads them only for a quote with no parts (one pinned
+-- in that moment).

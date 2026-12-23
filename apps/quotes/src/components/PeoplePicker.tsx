@@ -1,22 +1,21 @@
 /**
- * Pick people by name: from the shared list, from accounts (the SDK's people search), or
- * by adding a new name. PersonSearch is the search box and its results; PeoplePicker
- * adds the chips of who's picked.
+ * Pick someone by name: from the shared list, from accounts (the SDK's people search), or
+ * by adding a new name. PersonSearch is the search box and its results; PersonPicker
+ * swaps it for the one person picked.
  */
 import { PeopleError } from '@webecke/sdk/react';
 import { Avatar, Button, Input, Label } from '@webecke/ui';
 import { LoaderCircle, Plus, Search, X } from 'lucide-react';
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
-import { MAX_NAME_LENGTH, MAX_SPEAKERS } from '../../shared/quotes';
+import { MAX_NAME_LENGTH } from '../../shared/quotes';
 import { fold, pickNewName, useMatches, type NamedPerson, type Picked } from '../people';
 
-export function PersonSearch({ label, people, exclude, accountsOnly = false, onPick }: { label: string; people: NamedPerson[]; exclude: ReadonlySet<string>; accountsOnly?: boolean; onPick: (p: Picked) => void }) {
+export function PersonSearch({ label, people, accountsOnly = false, autoFocus, onPick }: { label: string; people: NamedPerson[]; accountsOnly?: boolean; autoFocus?: boolean; onPick: (p: Picked) => void }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState('');
-  const { matches, newName, loading, error } = useMatches(text, accountsOnly ? people.filter((p) => p.userId) : people);
-  const options = matches.filter((m) => !exclude.has(m.key));
-  const adding = newName !== null && !accountsOnly && !exclude.has(pickNewName(newName).key) ? pickNewName(newName) : null;
+  const { matches: options, newName, loading, error } = useMatches(text, accountsOnly ? people.filter((p) => p.userId) : people);
+  const adding = newName !== null && !accountsOnly ? pickNewName(newName) : null;
   const typed = fold(text) !== '';
 
   function pick(p: Picked) {
@@ -39,6 +38,7 @@ export function PersonSearch({ label, people, exclude, accountsOnly = false, onP
         <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" aria-hidden />
         <Input
           ref={input}
+          autoFocus={autoFocus}
           id={id}
           value={text}
           maxLength={MAX_NAME_LENGTH}
@@ -93,38 +93,37 @@ export function PersonSearch({ label, people, exclude, accountsOnly = false, onP
             {error instanceof PeopleError && error.code === 'rate_limited' ? 'Searching a little fast. Try again in a moment.' : 'Couldn’t search accounts just now.'}
           </p>
         )}
-        {typed && !loading && !error && options.length === 0 && !adding && <p className="text-muted-foreground text-sm">No one else found.</p>}
+        {typed && !loading && !error && options.length === 0 && !adding && <p className="text-muted-foreground text-sm">No one found.</p>}
       </div>
     </div>
   );
 }
 
-export function PeoplePicker({ people, picked, onChange }: { people: NamedPerson[]; picked: Picked[]; onChange: (picked: Picked[]) => void }) {
+export function PersonPicker({ people, picked, onChange }: { people: NamedPerson[]; picked: Picked | null; onChange: (picked: Picked | null) => void }) {
+  // Picking swaps the search box for the person and back: keep the keyboard's place, but
+  // don't grab focus when the form first shows.
+  const [used, setUsed] = useState(false);
+  const change = (p: Picked | null) => {
+    setUsed(true);
+    onChange(p);
+  };
+  if (!picked) return <PersonSearch label="Who said it" people={people} autoFocus={used} onPick={change} />;
   return (
     <div className="flex flex-col gap-2">
-      {picked.length < MAX_SPEAKERS ? (
-        <PersonSearch label="Who said it" people={people} exclude={new Set(picked.map((p) => p.key))} onPick={(p) => onChange([...picked, p])} />
-      ) : (
-        <p className="text-sm">That’s the most people a quote can have.</p>
-      )}
-      {picked.length > 0 && (
-        <ul className="flex flex-wrap gap-2" aria-label="People who said it">
-          {picked.map((p) => (
-            <li key={p.key} className="bg-secondary text-secondary-foreground flex max-w-full items-center gap-2 rounded-full pl-1.5">
-              <Avatar name={p.label} src={p.picture} className="size-8" />
-              <span className="min-w-0 truncate font-medium">{p.label}</span>
-              <button
-                type="button"
-                aria-label={`Take off ${p.label}`}
-                className="focus-visible:ring-ring/60 grid size-11 shrink-0 cursor-pointer place-items-center rounded-full outline-none hover:bg-black/10 focus-visible:ring-[3px] dark:hover:bg-white/10"
-                onClick={() => onChange(picked.filter((x) => x.key !== p.key))}
-              >
-                <X className="size-4" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <p className="text-sm leading-snug font-medium">Who said it</p>
+      <div className="bg-secondary text-secondary-foreground flex max-w-full items-center gap-2 self-start rounded-full pl-1.5">
+        <Avatar name={picked.label} src={picked.picture} className="size-8" />
+        <span className="min-w-0 truncate font-medium">{picked.label}</span>
+        <button
+          type="button"
+          autoFocus={used}
+          aria-label={`Pick someone other than ${picked.label}`}
+          className="focus-visible:ring-ring/60 grid size-11 shrink-0 cursor-pointer place-items-center rounded-full outline-none hover:bg-black/10 focus-visible:ring-[3px] dark:hover:bg-white/10"
+          onClick={() => change(null)}
+        >
+          <X className="size-4" />
+        </button>
+      </div>
     </div>
   );
 }

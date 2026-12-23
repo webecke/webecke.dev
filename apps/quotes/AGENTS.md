@@ -38,13 +38,14 @@ on first run). Set it to `anonymous` to see the app signed out.
 - One board for the whole family: everyone reads every quote. Only whoever pinned a
   quote edits or removes it.
 - `people` is the shared list of who quotes are by. Each is an account (`user_id`, name
-  looked up when shown) or just a name, for someone without one. `quote_people` links a
-  quote to one or more of them.
+  looked up when shown) or just a name, for someone without one.
+- A quote is one or more parts in order (`quote_parts`), for a back-and-forth that only
+  works with both halves. Each part has exactly one speaker.
 - Names are added by pinning a quote with a new one. Only whoever added a name, or an
   app admin, renames it, links it to an account (its quotes move over) or removes it
   (only with no quotes).
 - `quotes.said_on` is the day it was said, or null if unknown; then the note shows
-  when it was pinned. `quotes.said_by` is from before the list: see migration 0002.
+  when it was pinned. `quotes.quote` and `quotes.said_by` are from before parts: see migration 0002.
 
 ## Phones first, good on desktop too
 

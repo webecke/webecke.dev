@@ -1,7 +1,7 @@
 /** Types and limits used by both the page (src/) and the Worker (worker/). */
 export const MAX_QUOTE_LENGTH = 500;
 export const MAX_NAME_LENGTH = 100;
-export const MAX_SPEAKERS = 10;
+export const MAX_PARTS = 10;
 export const MIN_SAID_ON = '1800-01-01';
 
 export const QUOTE_COLORS = ['yellow', 'pink', 'mint', 'blue', 'peach'] as const;
@@ -15,13 +15,19 @@ export const COLOR_LABELS: Record<QuoteColor, string> = {
   peach: 'Peach',
 };
 
+/** One thing one person said. */
+export interface QuotePart {
+  text: string;
+  /** Who said it: an id from the board's `people`. Null only on an old quote, with `saidBy`. */
+  person: string | null;
+  /** The name typed before the shared list existed, when there's no `person`. */
+  saidBy: string | null;
+}
+
 export interface Quote {
   id: string;
-  quote: string;
-  /** Who said it: ids from the board's `people`, in order. */
-  people: string[];
-  /** Only for a quote with no people: the name typed before the shared list existed. */
-  saidBy: string | null;
+  /** What was said, in order. At least one. */
+  parts: QuotePart[];
   color: QuoteColor;
   /** The day it was said (YYYY-MM-DD), or null if nobody said. */
   saidOn: string | null;
@@ -35,7 +41,7 @@ export interface Person {
   id: string;
   userId: string | null;
   name: string | null;
-  /** How many quotes they have. */
+  /** How many quotes they have a part in. */
   quotes: number;
   /** You may rename, link or remove them (only people who are just a name). */
   canManage: boolean;
@@ -50,8 +56,7 @@ export interface Board {
 export type Speaker = { id: string } | { userId: string } | { name: string };
 
 export interface QuoteInput {
-  quote: string;
-  speakers: Speaker[];
+  parts: { text: string; speaker: Speaker }[];
   color: QuoteColor;
   saidOn: string | null;
 }

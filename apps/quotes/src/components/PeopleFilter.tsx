@@ -1,4 +1,4 @@
-/** Show only quotes by the people picked here (any of them). */
+/** Show only quotes with a part by someone picked here (any of them). */
 import { Avatar, Button } from '@webecke/ui';
 import { Users, X } from 'lucide-react';
 import type { NamedPerson } from '../people';

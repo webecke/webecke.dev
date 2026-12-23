@@ -17,13 +17,14 @@ import type { WebeckeUser } from '@webecke/sdk';
 import {
   MAX_NAME_LENGTH,
   MAX_QUOTE_LENGTH,
-  MAX_SPEAKERS,
+  MAX_PARTS,
   MIN_SAID_ON,
   cleanName,
   isDay,
   isQuoteColor,
   type Board,
   type QuoteInput,
+  type QuotePart,
   type Speaker,
 } from '../shared/quotes';
 import type { Env } from './env';
@@ -43,39 +44,34 @@ type PersonRow = { id: string; userId: string | null; name: string | null; added
 const mayManage = (person: PersonRow, user: WebeckeUser) => person.userId === null && (person.addedBy === user.id || user.role === 'admin');
 
 async function board(db: D1Database, user: WebeckeUser): Promise<Board> {
-  const [quotes, links, people] = await db.batch<any>([
+  const [quotes, parts, people] = await db.batch<any>([
     db.prepare(
       `select id, quote, said_by as saidBy, color, said_on as saidOn, created_by as createdBy, created_at as createdAt
        from quotes order by created_at desc, id desc limit 2000`,
     ),
-    db.prepare('select quote_id as quoteId, person_id as personId from quote_people order by position'),
+    db.prepare('select quote_id as quoteId, text, person_id as personId from quote_parts order by position'),
     db.prepare('select id, user_id as userId, name, added_by as addedBy from people order by name collate nocase, id'),
   ]);
-  const saidBy = new Map<string, string[]>();
-  const counts = new Map<string, number>();
-  for (const { quoteId, personId } of links!.results as { quoteId: string; personId: string }[]) {
-    saidBy.set(quoteId, [...(saidBy.get(quoteId) ?? []), personId]);
-    counts.set(personId, (counts.get(personId) ?? 0) + 1);
+  const partsOf = new Map<string, QuotePart[]>();
+  const quotesBy = new Map<string, Set<string>>();
+  for (const { quoteId, text, personId } of parts!.results as { quoteId: string; text: string; personId: string }[]) {
+    partsOf.set(quoteId, [...(partsOf.get(quoteId) ?? []), { text, person: personId, saidBy: null }]);
+    quotesBy.set(personId, (quotesBy.get(personId) ?? new Set()).add(quoteId));
   }
   return {
-    quotes: (quotes!.results as QuoteRow[]).map((row) => {
-      const speakers = saidBy.get(row.id) ?? [];
-      return {
+    quotes: (quotes!.results as QuoteRow[]).map((row) => ({
         id: row.id,
-        quote: row.quote,
-        people: speakers,
-        saidBy: speakers.length ? null : row.saidBy,
+        parts: partsOf.get(row.id) ?? [{ text: row.quote, person: null, saidBy: row.saidBy }],
         color: isQuoteColor(row.color) ? row.color : 'yellow',
         saidOn: row.saidOn,
         createdAt: row.createdAt,
         mine: row.createdBy === user.id,
-      };
-    }),
+      })),
     people: (people!.results as PersonRow[]).map((row) => ({
       id: row.id,
       userId: row.userId,
       name: row.name,
-      quotes: counts.get(row.id) ?? 0,
+      quotes: quotesBy.get(row.id)?.size ?? 0,
       canManage: mayManage(row, user),
     })),
   };
@@ -93,13 +89,17 @@ function checkSpeaker(raw: unknown): Speaker | null {
 /** The quote as sent, checked; or what's wrong with it. */
 function checkQuote(raw: unknown): QuoteInput | string {
   const body = (raw && typeof raw === 'object' ? raw : {}) as Record<keyof QuoteInput, unknown>;
-  const quote = typeof body.quote === 'string' ? body.quote.trim() : '';
-  if (!quote) return 'Write the quote first.';
-  if (quote.length > MAX_QUOTE_LENGTH) return `Keep the quote under ${MAX_QUOTE_LENGTH} characters.`;
-  if (!Array.isArray(body.speakers) || body.speakers.length === 0) return 'Say who said it.';
-  if (body.speakers.length > MAX_SPEAKERS) return `Pick at most ${MAX_SPEAKERS} people.`;
-  const speakers = body.speakers.map(checkSpeaker);
-  if (!speakers.every((s) => s !== null)) return `Names need 1 to ${MAX_NAME_LENGTH} characters.`;
+  if (!Array.isArray(body.parts) || body.parts.length === 0) return 'Write the quote first.';
+  if (body.parts.length > MAX_PARTS) return `A quote can have at most ${MAX_PARTS} parts.`;
+  const parts: QuoteInput['parts'] = [];
+  for (const raw of body.parts as ({ text?: unknown; speaker?: unknown } | null)[]) {
+    const text = typeof raw?.text === 'string' ? raw.text.trim() : '';
+    if (!text) return 'Write what was said in every part.';
+    if (text.length > MAX_QUOTE_LENGTH) return `Keep each part under ${MAX_QUOTE_LENGTH} characters.`;
+    const speaker = checkSpeaker(raw?.speaker);
+    if (!speaker) return 'Pick who said every part.';
+    parts.push({ text, speaker });
+  }
   const color = body.color ?? 'yellow';
   if (!isQuoteColor(color)) return 'Pick a sticky-note color.';
   const saidOn = body.saidOn ?? null;
@@ -109,20 +109,20 @@ function checkQuote(raw: unknown): QuoteInput | string {
     const latest = new Date(Date.now() + 14 * 3600_000).toISOString().slice(0, 10);
     if (saidOn > latest) return 'Pick a date that has already happened.';
   }
-  return { quote, speakers, color, saidOn };
+  return { parts, color, saidOn };
 }
 
-/** Links a quote to its speakers, adding any who are new to the list. For a batch. */
-function linkSpeakers(db: D1Database, quoteId: string, speakers: Speaker[], user: WebeckeUser, now: string): D1PreparedStatement[] {
-  return speakers.flatMap((s, position) => {
+/** Writes a quote's parts, adding any speakers who are new to the list. For a batch. */
+function addParts(db: D1Database, quoteId: string, parts: QuoteInput['parts'], user: WebeckeUser, now: string): D1PreparedStatement[] {
+  return parts.flatMap(({ text, speaker: s }, position) => {
     if ('id' in s) {
       // The foreign key refuses someone no longer on the list, which undoes the batch.
-      return [db.prepare('insert or ignore into quote_people (quote_id, person_id, position) values (?, ?, ?)').bind(quoteId, s.id, position)];
+      return [db.prepare('insert into quote_parts (quote_id, position, text, person_id) values (?, ?, ?, ?)').bind(quoteId, position, text, s.id)];
     }
     const [column, match, value] = 'userId' in s ? ['user_id', 'user_id = ?', s.userId] : ['name', 'name = ? collate nocase', s.name];
     return [
       db.prepare(`insert or ignore into people (id, ${column}, added_by, created_at) values (?, ?, ?, ?)`).bind(crypto.randomUUID(), value, user.id, now),
-      db.prepare(`insert or ignore into quote_people (quote_id, person_id, position) select ?, id, ? from people where ${match}`).bind(quoteId, position, value),
+      db.prepare(`insert into quote_parts (quote_id, position, text, person_id) select ?, ?, ?, id from people where ${match}`).bind(quoteId, position, text, value),
     ];
   });
 }
@@ -156,9 +156,9 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
     const now = new Date().toISOString();
     const saved = await runBatch(db, [
       db
-        .prepare(`insert into quotes (id, quote, said_by, color, said_on, created_by, created_at) values (?, ?, '', ?, ?, ?, ?)`)
-        .bind(id, input.quote, input.color, input.saidOn, user.id, now),
-      ...linkSpeakers(db, id, input.speakers, user, now),
+        .prepare(`insert into quotes (id, quote, said_by, color, said_on, created_by, created_at) values (?, '', '', ?, ?, ?, ?)`)
+        .bind(id, input.color, input.saidOn, user.id, now),
+      ...addParts(db, id, input.parts, user, now),
     ]);
     return saved ? json({ id, ...(await board(db, user)) }, 201) : fail(409, STALE);
   }
@@ -178,10 +178,10 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
     if (typeof input === 'string') return fail(400, input);
     const saved = await runBatch(db, [
       db
-        .prepare(`update quotes set quote = ?, said_by = '', color = ?, said_on = ? where id = ? and created_by = ?`)
-        .bind(input.quote, input.color, input.saidOn, id, user.id),
-      db.prepare('delete from quote_people where quote_id = ?').bind(id),
-      ...linkSpeakers(db, id, input.speakers, user, new Date().toISOString()),
+        .prepare(`update quotes set quote = '', said_by = '', color = ?, said_on = ? where id = ? and created_by = ?`)
+        .bind(input.color, input.saidOn, id, user.id),
+      db.prepare('delete from quote_parts where quote_id = ?').bind(id),
+      ...addParts(db, id, input.parts, user, new Date().toISOString()),
     ]);
     return saved ? json(await board(db, user)) : fail(409, STALE);
   }
@@ -199,7 +199,7 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
 
     if (action === 'remove') {
       const { meta } = await db
-        .prepare('delete from people where id = ? and user_id is null and not exists (select 1 from quote_people where person_id = people.id)')
+        .prepare('delete from people where id = ? and user_id is null and not exists (select 1 from quote_parts where person_id = people.id)')
         .bind(id)
         .run();
       return meta.changes ? json(await board(db, user)) : fail(409, 'They have quotes on the board, so they stay on the list.');
@@ -216,19 +216,12 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
 
     const userId = body?.userId;
     if (!isId(userId)) return fail(400, 'Pick their account.');
-    // The account may already be on the list, and even on the same quote: move the quotes
-    // over, then drop the name. Every step does nothing if the name has just gone.
+    // The account may already be on the list: move the quotes over, then drop the name. Every step does nothing if the name has just gone.
     await db.batch([
       db
         .prepare('insert or ignore into people (id, user_id, added_by, created_at) select ?, ?, ?, ? where exists (select 1 from people where id = ?)')
         .bind(crypto.randomUUID(), userId, user.id, new Date().toISOString(), id),
-      db
-        .prepare(
-          `insert or ignore into quote_people (quote_id, person_id, position)
-           select l.quote_id, p.id, l.position from quote_people l join people p on p.user_id = ? where l.person_id = ?`,
-        )
-        .bind(userId, id),
-      db.prepare('delete from quote_people where person_id = ?').bind(id),
+      db.prepare('update quote_parts set person_id = (select id from people where user_id = ?) where person_id = ?').bind(userId, id),
       db.prepare('delete from people where id = ?').bind(id),
     ]);
     return json(await board(db, user));
