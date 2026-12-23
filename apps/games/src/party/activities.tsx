@@ -6,9 +6,11 @@
 import { useMemo, type ReactNode } from 'react';
 import type { ActivityId } from '../../shared/party/activities';
 import type { ClientMessage as RoomMessage, RoomView } from '../../shared/party/online';
+import type { RoyaleSettings } from '../../shared/royale-activity';
 import type { ClientMessage as TunedMessage, GameView, Settings as TunedSettingsValue } from '../../shared/tuned/online';
 import type { PartySettings as MafiaSettings } from '../../shared/mafia/activity';
 import { MafiaBanner, MafiaPhone, MafiaTv, PartyMafiaSettings } from '../games/mafia/PartyMafia';
+import { RoyaleBanner, RoyalePhone, RoyaleSettingsForm, RoyaleTv } from '../games/royale/RoyaleParty';
 import { Countdown, TunedBanner, TunedPlay, TunedSettings, TunedTvScreen } from '../games/tuned/TunedPages';
 import { UndertowBanner, UndertowPhone, UndertowSettings, UndertowTv } from '../games/undertow/Party';
 import type { StreamPort } from './stream';
@@ -84,5 +86,14 @@ export const ACTIVITY_UI: Record<ActivityId, ActivityUi> = {
     Settings: UndertowSettings,
     Phone: UndertowPhone,
     Tv: UndertowTv,
+  },
+  royale: {
+    name: 'Goat Royale',
+    blurb: 'Ram the other goats off a floating island. Needs a TV.',
+    theme: 'skyland',
+    Banner: ({ tv }) => <RoyaleBanner tv={tv} />,
+    Settings: ({ settings, players, onChange, disabled }) => <RoyaleSettingsForm settings={settings as RoyaleSettings} players={players} onChange={onChange} disabled={disabled} />,
+    Phone: RoyalePhone,
+    Tv: RoyaleTv,
   },
 };
