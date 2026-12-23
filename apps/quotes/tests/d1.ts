@@ -10,10 +10,13 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
 
-export function testDb(): { db: D1Database; raw: DatabaseSync } {
+export const applyMigration = (raw: DatabaseSync, file: string) => raw.exec(readFileSync(join(MIGRATIONS, file), 'utf8'));
+
+/** `upTo` stops after that migration, to test the next one against old rows. */
+export function testDb(upTo?: string): { db: D1Database; raw: DatabaseSync } {
   const raw = new DatabaseSync(':memory:');
   raw.exec('pragma foreign_keys = on');
-  for (const f of readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort()) raw.exec(readFileSync(join(MIGRATIONS, f), 'utf8'));
+  for (const f of readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort()) if (!upTo || f <= upTo) applyMigration(raw, f);
 
   const toValue = (v: unknown): SQLInputValue => (v === undefined ? null : typeof v === 'boolean' ? Number(v) : (v as SQLInputValue));
 
@@ -42,6 +45,19 @@ export function testDb(): { db: D1Database; raw: DatabaseSync } {
 
   const db = {
     prepare: (sql: string) => new Stmt(sql),
+    // Like D1: in order, and all or nothing.
+    async batch(statements: Stmt[]) {
+      raw.exec('begin');
+      try {
+        const out = [];
+        for (const s of statements) out.push(/^\s*select/i.test(s.sql) ? await s.all() : await s.run());
+        raw.exec('commit');
+        return out;
+      } catch (err) {
+        raw.exec('rollback');
+        throw err;
+      }
+    },
   } as unknown as D1Database;
   return { db, raw };
 }

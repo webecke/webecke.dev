@@ -163,13 +163,14 @@
   white-space: pre-wrap;
 }
 
-/* Keep the first lines clear of the 44px remove button. */
+/* Start below the 44px edit and remove buttons. */
 .sticky-quote-owned {
-  padding-right: 3rem;
+  padding-top: 1.6rem;
 }
 
 .sticky-who {
   margin: 0;
+  overflow-wrap: anywhere;
   font-weight: 650;
   color: var(--note-ink);
 }

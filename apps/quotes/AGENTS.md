@@ -23,7 +23,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 
 | Path | What |
 | --- | --- |
-| `src/` | The page: React + Vite. `App.tsx` is the example to replace |
+| `src/` | The page: React + Vite. `App.tsx` is the board; `people.ts` finds and names people |
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `worker/index.ts` | The Worker: `webeckeApp()` hands you `user`; sets security headers |
 | `worker/api.ts` | The API under `/api/*` |
@@ -32,6 +32,19 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `tests/` | Tests for the Worker (Vitest) |
 | `app.json` | The app's name and who can open it |
 | `icon.svg` | The app's icon: browser tab, phone home screen, and "Your apps" |
+
+## How quotes and people work
+
+- One board for the whole family: everyone reads every quote. Only whoever pinned a
+  quote edits or removes it.
+- `people` is the shared list of who quotes are by. Each is an account (`user_id`, name
+  looked up when shown) or just a name, for someone without one. `quote_people` links a
+  quote to one or more of them.
+- Names are added by pinning a quote with a new one. Only whoever added a name, or an
+  app admin, renames it, links it to an account (its quotes move over) or removes it
+  (only with no quotes).
+- `quotes.said_on` is the day it was said, or null if unknown; then the note shows
+  when it was pinned. `quotes.said_by` is from before the list: see migration 0002.
 
 ## Phones first, good on desktop too
 
