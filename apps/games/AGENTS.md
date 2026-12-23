@@ -11,7 +11,7 @@ header; the app never builds a login.
 
 The games come in six **game types** (`shared/games.ts`), by whether you think or react,
 alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook), **arcade** (Dungeon Dash, Parry,
-Spell Slinger, Tiles, Pulse, Star Slice, Beacon, Gatecrash, Night Shift), **turn based** (Tack, and the table games below: Chess,
+Spell Slinger, Tiles, Pulse, Star Slice, Beacon, Gatecrash, Night Shift, Puppy Patch), **turn based** (Tack, and the table games below: Chess,
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, Emberwild and Chalice), **brawl**
 (Goat Sumo, Goat Royale, Rang Riot, Bannerfall, Sol & Nox), **party** (Mafia, Undertow, Tuned In) and **talk** (36 Questions, 20 Questions).
 
@@ -1301,7 +1301,7 @@ its id to `SAVE_IDS` and its phone key to `SAVE_KEYS` (`shared/saves.ts`), and i
 `gatecrash`, `chalice-record`, `ember-record`, `beacon`, `pulse-bests`, `weave`,
 `lowstar`, `rounds-progress`, `rounds-custom`, `maki`, `waddle-progress`, `birdle-days`,
 `gemnook`, `favorites` (the starred games), `tutorials-seen` (the games whose tutorial card they've seen), `nightshift`, `bannerfall`, and each arcade game's best (`dash-best`, `parry-best`, `slinger-best`, `tiles-best`,
-`buzzybee-best`). Every game's scores and progress are one of these or on the server
+`buzzybee-best`, `puppatch-best`). Every game's scores and progress are one of these or on the server
 already (Star Slice's levels, every leaderboard, Tack's records). A game against the
 computer that's still going (Tack, Emberwild, Chalice) stays on the phone, each
 person's own; games with friends on one phone, settings and party games are the phone's.
