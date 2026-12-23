@@ -4,11 +4,12 @@
  */
 import { mafiaActivity } from '../mafia/activity';
 import { royaleActivity } from '../royale-activity';
+import { quipsActivity } from '../quips/activity';
 import { tunedActivity } from '../tuned/activity';
 import { undertowActivity } from '../undertow/activity';
 import type { Activity } from './activity';
 
-export const ACTIVITY_IDS = ['tuned', 'mafia', 'undertow', 'royale'] as const;
+export const ACTIVITY_IDS = ['tuned', 'mafia', 'undertow', 'royale', 'quips'] as const;
 export type ActivityId = (typeof ACTIVITY_IDS)[number];
 
 export const ACTIVITIES: Record<ActivityId, Activity<any, any, any>> = {
@@ -16,4 +17,5 @@ export const ACTIVITIES: Record<ActivityId, Activity<any, any, any>> = {
   mafia: mafiaActivity,
   undertow: undertowActivity,
   royale: royaleActivity,
+  quips: quipsActivity,
 };

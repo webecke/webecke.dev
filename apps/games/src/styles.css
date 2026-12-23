@@ -3134,3 +3134,125 @@ html.play-full body {
     animation: none;
   }
 }
+
+/*
+ * Clash of Quips' court: royal purple and gilt on parchment by day; by night, a castle
+ * hall lit by torches. The duel's two banners are madder red and woad blue (--quip-a,
+ * --quip-b), the prompt is always a parchment scroll (.quips-scroll), and the TV is the
+ * great hall (.quips-hall), the same in both modes.
+ */
+:root[data-theme='quips'] {
+  --brand: #4a2a7a;
+  --brand-accent: #f2b632;
+  --brand-accent-foreground: #3a2600;
+  --background: #f6ecd4;
+  --card: #fdf7e7;
+  --muted: #ecdfbf;
+  --muted-foreground: #5e4e36;
+  --border: #e0cfa6;
+  --input: #c9b07e;
+  --highlight: #f8e3a6;
+  --highlight-foreground: #4a3300;
+  --header: #3b2163;
+  --font-heading: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  --quip-a: #a3262e;
+  --quip-b: #24589e;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='quips'] {
+    --background: #17110b;
+    --card: #231a10;
+    --muted: #2e2316;
+    --muted-foreground: #c8b89a;
+    --border: #3e3020;
+    --input: #5a4630;
+    --primary: var(--brand-accent);
+    --primary-foreground: #3a2600;
+    --ring: var(--brand-accent);
+    --highlight: #3d2f12;
+    --highlight-foreground: #f8e3a6;
+    --quip-a: #b8323a;
+    --quip-b: #2f6cc0;
+  }
+}
+/* Parchment: faint fibers and a darker edge at the top. */
+:root[data-theme='quips'] body {
+  background-image:
+    radial-gradient(60% 30% at 85% 0%, rgb(74 42 122 / 0.12), transparent 70%),
+    radial-gradient(40% 24% at 5% 4%, rgb(242 182 50 / 0.18), transparent 70%),
+    repeating-linear-gradient(8deg, rgb(120 90 40 / 0.035) 0 2px, transparent 2px 9px);
+  background-repeat: no-repeat, no-repeat, repeat;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='quips'] body {
+    background-image:
+      radial-gradient(40% 30% at 8% 2%, rgb(242 140 50 / 0.16), transparent 70%),
+      radial-gradient(40% 30% at 92% 2%, rgb(242 140 50 / 0.14), transparent 70%),
+      radial-gradient(60% 30% at 50% 0%, rgb(74 42 122 / 0.25), transparent 70%);
+    background-repeat: no-repeat;
+  }
+}
+
+/* The prompt: a parchment scroll with rolled ends, light in both modes. */
+.quips-scroll {
+  color: #2e2010;
+  background:
+    linear-gradient(90deg, rgb(120 80 30 / 0.22), transparent 6%, transparent 94%, rgb(120 80 30 / 0.22)),
+    linear-gradient(#f7ebcc, #efdcb0);
+  box-shadow:
+    inset 0 6px 0 #d9bf86,
+    inset 0 -6px 0 #d9bf86,
+    0 6px 16px rgb(40 20 0 / 0.18);
+}
+
+/* An answer's banner: its side's color with a swallowtail foot. The button around it keeps the focus ring. */
+.quips-banner {
+  background: var(--quips-side, var(--quip-a));
+  color: #fff;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 1rem), 0 100%);
+  padding-bottom: 1.75rem;
+}
+.quips-side-a { --quips-side: var(--quip-a); }
+.quips-side-b { --quips-side: var(--quip-b); }
+.quips-banner.quips-struck {
+  background: repeating-linear-gradient(135deg, #6b6158 0 10px, #5c534b 10px 20px);
+}
+.quips-struck .quips-text {
+  text-decoration: line-through;
+  text-decoration-thickness: 3px;
+  opacity: 0.75;
+}
+
+/* The TV: a great hall, torches either side, the same in both modes. */
+.quips-hall {
+  color: #fff6df;
+  background:
+    radial-gradient(28% 40% at 0% 30%, rgb(242 140 50 / 0.28), transparent 70%),
+    radial-gradient(28% 40% at 100% 30%, rgb(242 140 50 / 0.24), transparent 70%),
+    radial-gradient(70% 50% at 50% 0%, rgb(110 60 170 / 0.45), transparent 70%),
+    linear-gradient(#24143f, #120b08 85%);
+}
+
+/* The banner on the front page and while people opt in. */
+.quips-crest-bg {
+  color: #fff6df;
+  background:
+    radial-gradient(60% 80% at 85% 50%, rgb(242 182 50 / 0.25), transparent 70%),
+    linear-gradient(135deg, #3b2163, #24143f 60%, #1a0f2e);
+}
+
+/* Unhorsed!: the ribbon sways in once. */
+.quips-unhorsed {
+  animation: quips-unhorsed 0.6s ease-out both;
+}
+@keyframes quips-unhorsed {
+  from {
+    transform: rotate(-8deg) scale(0.6);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quips-unhorsed {
+    animation: none;
+  }
+}
