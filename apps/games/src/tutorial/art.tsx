@@ -1466,6 +1466,50 @@ function TnDial({ cx, cy, r, signal, needles = [], bands = false, points = false
 
 const TN_SKY = '#16123f';
 
+// ——— Clash of Quips ———
+
+const QP_HALL = '#2e1a52';
+const QP_RED = '#a3262e';
+const QP_BLUE = '#24589e';
+const QP_GILT = '#f2b632';
+const QP_VELLUM = '#f4e6c4';
+
+/** A scroll with a few lines of writing, centered at (x, y). */
+function QpScroll({ x, y, w = 120, lines = 2 }: { x: number; y: number; w?: number; lines?: number }) {
+  const h = 14 + lines * 9;
+  return (
+    <g>
+      <rect x={x - w / 2} y={y - h / 2} width={w} height={h} rx="3" fill={QP_VELLUM} />
+      <rect x={x - w / 2 - 4} y={y - h / 2 - 2} width="8" height={h + 4} rx="4" fill="#d9bf86" />
+      <rect x={x + w / 2 - 4} y={y - h / 2 - 2} width="8" height={h + 4} rx="4" fill="#d9bf86" />
+      {Array.from({ length: lines }, (_, i) => (
+        <rect key={i} x={x - w / 2 + 12} y={y - h / 2 + 9 + i * 9} width={(w - 24) * (i === lines - 1 ? 0.6 : 1)} height="3" rx="1.5" fill="#8a6a3a" />
+      ))}
+    </g>
+  );
+}
+
+/** An answer's banner with a swallowtail foot, top left at (x, y). */
+function QpBanner({ x, y, w = 70, h = 56, c, struck }: { x: number; y: number; w?: number; h?: number; c: string; struck?: boolean }) {
+  return (
+    <g>
+      <path d={`M${x} ${y}h${w}v${h}l-${w / 2} -10l-${w / 2} 10z`} fill={struck ? '#6b6158' : c} />
+      <rect x={x + 10} y={y + 14} width={w - 20} height="4" rx="2" fill="#ffffff" opacity="0.85" />
+      <rect x={x + 10} y={y + 24} width={(w - 20) * 0.6} height="4" rx="2" fill="#ffffff" opacity="0.85" />
+    </g>
+  );
+}
+
+function QpQuill({ x, y, r = -30 }: { x: number; y: number; r?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) rotate(${r})`}>
+      <path d="M0 -40C11 -28 12 -5 4 22L1 32H-1L-4 22C-12 -5 -11 -28 0 -40Z" fill="#fff6df" />
+      <path d="M0 -38V36" stroke="#b8862b" strokeWidth="2" />
+      <path d="M-2 32L0 42L2 32Z" fill="#2b1d0e" />
+    </g>
+  );
+}
+
 export const ART: Record<ArtName, () => ReactNode> = {
   'waddle-1': () => {
     const p = at(1, ANSWER[1]!);
@@ -2696,6 +2740,56 @@ export const ART: Record<ArtName, () => ReactNode> = {
   'tuned-4': () => (
     <Scene bg={TN_SKY}>
       <TnDial cx={120} cy={128} r={96} signal={55} bands points needles={[[57, '#ffe3a3']]} />
+    </Scene>
+  ),
+  'quips-1': () => (
+    <Scene bg={QP_HALL}>
+      <rect x="78" y="14" width="84" height="124" rx="12" fill="#1a0f2e" stroke={QP_GILT} strokeWidth="2" />
+      <QpScroll x={120} y={46} w={64} lines={2} />
+      <rect x="90" y="76" width="60" height="16" rx="4" fill="#ffffff" />
+      <rect x="95" y="82" width="34" height="4" rx="2" fill="#4a2a7a" />
+      <rect x="110" y="102" width="40" height="16" rx="8" fill={QP_GILT} />
+      <QpQuill x={186} y={84} r={24} />
+      <Label x={120} y={146} c="#fff6df" size={9}>
+        2 prompts
+      </Label>
+    </Scene>
+  ),
+  'quips-2': () => (
+    <Scene bg={QP_HALL}>
+      <QpScroll x={120} y={30} w={150} lines={1} />
+      <QpBanner x={36} y={58} w={78} h={62} c={QP_RED} />
+      <QpBanner x={126} y={58} w={78} h={62} c={QP_BLUE} />
+      <circle cx="120" cy="88" r="11" fill={QP_GILT} />
+      <path d="M114 82l12 12M126 82l-12 12" stroke="#3a2600" strokeWidth="2.5" strokeLinecap="round" />
+    </Scene>
+  ),
+  'quips-3': () => (
+    <Scene bg={QP_HALL}>
+      <QpBanner x={30} y={22} w={84} h={66} c={QP_RED} />
+      <QpBanner x={126} y={22} w={84} h={66} c={QP_BLUE} />
+      <rect x="36" y="60" width="70" height="16" rx="3" fill={QP_GILT} />
+      <Label x={71} y={72} c="#3a2600" size={10}>
+        Unhorsed!
+      </Label>
+      {[44, 72, 100].map((x) => (
+        <g key={x}>
+          <Person x={x} y={128} c="#fff6df" s={1.2} />
+          <Arrow x1={x} y1={108} x2={72} y2={92} c={QP_GILT} w={1.5} />
+        </g>
+      ))}
+      <Person x={170} y={128} c="#fff6df" s={1.2} />
+    </Scene>
+  ),
+  'quips-4': () => (
+    <Scene bg={QP_HALL}>
+      <path d="M104 30l6-14 10 10 10-10 6 14z" fill={QP_GILT} />
+      {[0, 1, 2, 3].map((i) => (
+        <QpBanner key={i} x={22 + i * 52} y={50} w={44} h={50} c={i % 2 ? QP_BLUE : QP_RED} struck={i === 3} />
+      ))}
+      <Check x={96} y={120} c={QP_GILT} />
+      <Person x={60} y={136} c="#fff6df" />
+      <Person x={180} y={136} c="#fff6df" />
     </Scene>
   ),
   'questions-1': () => (

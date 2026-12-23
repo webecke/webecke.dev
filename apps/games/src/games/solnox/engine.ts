@@ -173,7 +173,12 @@ export class LocalSession implements Session {
   }
   stepped() {
     const alive = this.players.filter((p) => p.dead === null);
-    pressPlates(this.level, this.#world, alive.map((p) => bodyRect(p.body)), this.#t);
+    pressPlates(
+      this.level,
+      this.#world,
+      alive.map((p) => bodyRect(p.body)),
+      this.#t,
+    );
     const [sol, nox] = this.players;
     checkDone(this.level, this.#world, 0, sol!.dead === null ? bodyRect(sol!.body) : null, nox!.dead === null ? bodyRect(nox!.body) : null, this.#t);
   }
@@ -186,69 +191,51 @@ interface Seen {
   s: Pos;
 }
 
-export class OnlineSession implements Session {
-  readonly players: Player[];
-  readonly taking = new Set<number>();
-  #world: WorldState;
+/** The venue's clock, worked out from the times its messages carry. */
+export class ServerClock {
   /** Server time = Date.now() + offset. Each message's time sets a floor under it. */
   #offset: number | null = null;
   #samples: number[] = [];
-  #lastSent = -Infinity;
-  #others = new Map<number, Seen[]>();
-  #flagAsked = -1;
-
-  constructor(
-    readonly level: Level,
-    world: WorldState,
-    private readonly startedAt: number,
-    me: { slot: number; name: string } | null,
-    private readonly names: (slot: number) => string,
-    private readonly send: (m: ClientMessage) => void,
-  ) {
-    this.#world = world;
-    this.players = me ? [newPlayer(level, world, me.slot, me.name, ONE_PLAYER_KEYS)] : [];
-  }
 
   /** The venue's clock now (ms since 1970). */
-  serverNow(): number {
+  now(): number {
     return Date.now() + (this.#offset ?? 0);
   }
 
-  #clock(now: number) {
-    // A message's time is the venue's clock when it left, so it's at most now: the most any
-    // recent message says is the best guess (network delay only makes them look early).
+  /**
+   * A message's time is the venue's clock when it left, so it's at most now: the most any
+   * recent message says is the best guess (network delay only makes them look early).
+   */
+  sample(now: number) {
     this.#samples.push(now - Date.now());
     if (this.#samples.length > 40) this.#samples.shift();
     this.#offset = Math.max(...this.#samples);
   }
+}
 
-  now = () => this.serverNow() - this.startedAt;
-  world = () => this.#world;
+/** Everyone else's characters, from where their pages said they were, drawn `SHOW_BEHIND_MS` in the past. */
+export class Others {
+  #seen = new Map<number, Seen[]>();
 
-  /** The venue's world, whenever it changes. */
-  takeWorld(w: WorldState, now: number) {
-    this.#clock(now);
-    this.#world = w;
-    // Whatever it said about the gems asked for, it's said.
-    this.taking.clear();
-    if (this.#flagAsked <= (w.flags[this.players[0]?.team ?? 0] ?? -1)) this.#flagAsked = -1;
-  }
-
-  /** Where someone else is. */
-  takePos(slot: number, s: Pos, now: number) {
-    this.#clock(now);
-    const list = this.#others.get(slot) ?? [];
-    list.push({ at: now, s });
+  /** Where someone else is, at `at` on the venue's clock. */
+  take(slot: number, s: Pos, at: number) {
+    const list = this.#seen.get(slot) ?? [];
+    list.push({ at, s });
     while (list.length > 30) list.shift();
-    this.#others.set(slot, list);
+    this.#seen.set(slot, list);
   }
 
-  others(): Figure[] {
-    const at = this.serverNow() - SHOW_BEHIND_MS;
+  forget(slot: number) {
+    this.#seen.delete(slot);
+  }
+
+  /** `now`: the venue's clock. `stale`: leave out anyone not heard from for this long. */
+  figures(now: number, world: WorldState, names: (slot: number) => string, stale = Infinity): Figure[] {
+    const at = now - SHOW_BEHIND_MS;
     const out: Figure[] = [];
-    for (const [slot, list] of this.#others) {
+    for (const [slot, list] of this.#seen) {
       const team = teamOf(slot);
-      if (this.#world.done[team] !== null || !list.length) continue;
+      if (world.done[team] !== null || !list.length || now - list.at(-1)!.at > stale) continue;
       // Between the two messages either side of `at`, or the newest if it's behind.
       let a = list[0]!;
       let b = list[0]!;
@@ -268,21 +255,86 @@ export class OnlineSession implements Session {
       // How long ago this death began: the oldest of the newest run of dead messages.
       let since = list.length - 1;
       while (since > 0 && list[since - 1]!.s[4] & DEAD) since--;
-      const deadSince = flags & DEAD ? (this.serverNow() - list[since]!.at) / 1000 : null;
-      out.push({ x, y, vx: b.s[2], face: flags & FACE_LEFT ? -1 : 1, ground: !!(flags & GROUND), role: roleOf(slot), color: colorOf(team, roleOf(slot)), name: this.names(slot), other: true, dead: deadSince });
+      const deadSince = flags & DEAD ? (now - list[since]!.at) / 1000 : null;
+      out.push({
+        x,
+        y,
+        vx: b.s[2],
+        face: flags & FACE_LEFT ? -1 : 1,
+        ground: !!(flags & GROUND),
+        role: roleOf(slot),
+        color: colorOf(team, roleOf(slot)),
+        name: names(slot),
+        other: true,
+        dead: deadSince,
+      });
     }
     return out;
+  }
+}
+
+/** Where a character is, as it's sent: x, y, vx, vy and its flags. */
+export function posOf(p: Player): Pos {
+  const b = p.body;
+  const flags = (b.face < 0 ? FACE_LEFT : 0) | (b.ground ? GROUND : 0) | (p.dead !== null ? DEAD : 0);
+  return [round(b.x), round(b.y), round(b.vx), round(b.vy), flags];
+}
+
+export class OnlineSession implements Session {
+  readonly players: Player[];
+  readonly taking = new Set<number>();
+  #world: WorldState;
+  #clock = new ServerClock();
+  #lastSent = -Infinity;
+  #others = new Others();
+  #flagAsked = -1;
+
+  constructor(
+    readonly level: Level,
+    world: WorldState,
+    private readonly startedAt: number,
+    me: { slot: number; name: string } | null,
+    private readonly names: (slot: number) => string,
+    private readonly send: (m: ClientMessage) => void,
+  ) {
+    this.#world = world;
+    this.players = me ? [newPlayer(level, world, me.slot, me.name, ONE_PLAYER_KEYS)] : [];
+  }
+
+  /** The venue's clock now (ms since 1970). */
+  serverNow(): number {
+    return this.#clock.now();
+  }
+
+  now = () => this.serverNow() - this.startedAt;
+  world = () => this.#world;
+
+  /** The venue's world, whenever it changes. */
+  takeWorld(w: WorldState, now: number) {
+    this.#clock.sample(now);
+    this.#world = w;
+    // Whatever it said about the gems asked for, it's said.
+    this.taking.clear();
+    if (this.#flagAsked <= (w.flags[this.players[0]?.team ?? 0] ?? -1)) this.#flagAsked = -1;
+  }
+
+  /** Where someone else is. */
+  takePos(slot: number, s: Pos, now: number) {
+    this.#clock.sample(now);
+    this.#others.take(slot, s, now);
+  }
+
+  others(): Figure[] {
+    return this.#others.figures(this.serverNow(), this.#world, this.names);
   }
 
   /** Someone left their seat: stop drawing them. */
   forget(slot: number) {
-    this.#others.delete(slot);
+    this.#others.forget(slot);
   }
 
   #sendPos(p: Player) {
-    const b = p.body;
-    const flags = (b.face < 0 ? FACE_LEFT : 0) | (b.ground ? GROUND : 0) | (p.dead !== null ? DEAD : 0);
-    this.send({ t: 'pos', s: [round(b.x), round(b.y), round(b.vx), round(b.vy), flags] });
+    this.send({ t: 'pos', s: posOf(p) });
     this.#lastSent = Date.now();
   }
 

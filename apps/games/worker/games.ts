@@ -21,6 +21,7 @@ import { handleTable } from './table/api';
 import { handleTack } from './tack/api';
 import { handleUndertow } from './undertow/api';
 import { handleTuned } from './tuned/api';
+import { handleParty } from './party/api';
 import { handlePlays } from './plays';
 import { handleSaves } from './saves';
 import { handleSeats } from './seats';
@@ -63,6 +64,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   solnox: (request, env, user) => handleSolnox(request, env, user),
   undertow: (request, env, user) => handleUndertow(request, env, user),
   tuned: (request, env, user) => handleTuned(request, env, user),
+  // Clash of Quips is played only in a Webecke Party room (/api/party/): it has no API of its own.
+  quips: async () => fail('Not found', 404),
   // 36 Questions is played on one phone: it keeps nothing on the server.
   questions: async () => fail('Not found', 404),
   // So is 20 Questions, and the phone's own guessing runs on the phone too.
@@ -98,5 +101,7 @@ export function routeApi(request: Request, env: Env, user: WebeckeUser | null, n
   if (id === 'plays') return handlePlays(request, env, user, now);
   // Every online game's seats: /api/seats, your open games across all of them (worker/seats.ts).
   if (id === 'seats') return handleSeats(request, env, user, now);
+  // Webecke Party rooms: /api/party/ (worker/party/api.ts). A room isn't a game of its own.
+  if (id === 'party') return handleParty(request, env, user, now);
   return isGameId(id) ? GAME_APIS[id](request, env, user, now) : Promise.resolve(fail('Not found', 404));
 }

@@ -96,6 +96,10 @@ export const ART_NAMES = [
   'tuned-2',
   'tuned-3',
   'tuned-4',
+  'quips-1',
+  'quips-2',
+  'quips-3',
+  'quips-4',
   'questions-1',
   'questions-2',
   'questions-3',
@@ -613,6 +617,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       art: 'tuned-4',
     },
   ],
+  quips: [
+    {
+      title: 'Two prompts each',
+      text: 'It’s played in a Webecke Party. Each round, you get two prompts on your phone. Write something funny for each.',
+      art: 'quips-1',
+    },
+    {
+      title: 'The duel',
+      text: 'Someone else had each of your prompts. Your two answers face off on screen, with no names.',
+      art: 'quips-2',
+    },
+    {
+      title: 'Everyone votes',
+      text: 'Everyone not in the duel votes for the better answer. Take every vote and your rival is Unhorsed!',
+      art: 'quips-3',
+    },
+    {
+      title: 'The Grand Melee',
+      text: 'Last, everyone answers one prompt and votes for a favorite. The top score takes the crown.',
+      art: 'quips-4',
+    },
+  ],
   questions: [
     {
       title: 'Two of you, one phone',
@@ -942,7 +968,7 @@ export function gameAt(path: string): GameId | null {
  * reads up close.
  */
 export function showsTutorial(path: string): boolean {
-  return gameAt(path) !== null && !/^\/(mafia|undertow|royale|rangriot|tuned)\/[A-Za-z]{4}\/tv$/.test(path);
+  return gameAt(path) !== null && !/^\/(mafia|undertow|royale|rangriot|tuned)\/(?:[A-Za-z]{2}){2,3}\/tv$/.test(path);
 }
 
 /** The window event that opens the card again (the header's "How to play"). */

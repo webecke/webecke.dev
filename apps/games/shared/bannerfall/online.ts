@@ -179,7 +179,8 @@ export { gateOf, keepOf, mapById };
 
 // ---------- reading what pages send ----------
 
-function parseAsk(v: unknown): Ask | null {
+/** A player's ask, or null if it doesn't make sense. */
+export function parseAsk(v: unknown): Ask | null {
   if (!v || typeof v !== 'object') return null;
   const a = v as Record<string, unknown>;
   if (a.kind === 'send' && isTroopId(a.troop) && Number.isInteger(a.gate) && (a.gate as number) >= 0 && (a.gate as number) < 4) return { kind: 'send', troop: a.troop, gate: a.gate as number };

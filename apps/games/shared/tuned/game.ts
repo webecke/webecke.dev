@@ -35,11 +35,13 @@ import {
 } from './online';
 
 export interface Seat {
-  /** The person's account id. Never sent to pages. */
+  /** The person's account id (in a party room, their seat key). Never sent to pages. */
   id: string;
   /** First name only. */
   name: string;
   picture: string | null;
+  /** The key pages know them by, when it's already decided (a party room's seat key); otherwise one is made up. */
+  key?: string;
 }
 
 export interface Player extends Seat {
@@ -160,7 +162,7 @@ export function createGame(input: { code: string; host: Seat; ctx: Ctx }): GameD
     unreported: [],
     retryAt: null,
   };
-  d.players = [seated(input.host, newKey(d, input.ctx.rand))];
+  d.players = [seated(input.host, input.host.key ?? newKey(d, input.ctx.rand))];
   return d;
 }
 
@@ -172,7 +174,7 @@ export function join(d: GameData, who: Seat | null, ctx: Ctx): Change {
   if (byId(d, who.id)) return { data: d };
   if (d.phase === 'cancelled') return { error: 'This game has ended.' };
   if (d.players.length >= MAX_PLAYERS) return { error: `This game is full (${MAX_PLAYERS} players).` };
-  return changed(d, ctx, { players: [...d.players, seated(who, newKey(d, ctx.rand))] });
+  return changed(d, ctx, { players: [...d.players, seated(who, who.key ?? newKey(d, ctx.rand))] });
 }
 
 export function leave(d: GameData, who: Seat | null, ctx: Ctx): Change {

@@ -1,5 +1,6 @@
 /**
- * games.webecke.dev's front page. From the top: the box to join any game by its code,
+ * games.webecke.dev's front page. From the top: the box to join any game by its code
+ * (and, under it, Start a party),
  * Your games (your online games with other people, your move first), Favorites, Today
  * (the daily puzzles), Popular games (this week's most played) and All games (search,
  * who's playing, and a section for each game type).
@@ -12,7 +13,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useUser, usePeople } from '@webecke/sdk/react';
 import { Avatar, Container, cn } from '@webecke/ui';
-import { CalendarCheck, Check, Flame, LayoutGrid, Search, Star, Users, X, type LucideIcon } from 'lucide-react';
+import { CalendarCheck, Check, ChevronRight, Flame, LayoutGrid, PartyPopper, Search, Star, Users, X, type LucideIcon } from 'lucide-react';
 import { GAMES, TYPE_ICONS, gameOf, type Game } from './games';
 import { GAME_TYPE_INFO, GAME_TYPE_OF, isGameId, type GameId } from '../shared/games';
 import { seatPath, type YourSeat } from '../shared/seats';
@@ -26,13 +27,14 @@ import { Link } from './router';
 export function Hub() {
   return (
     <Container wide className="flex flex-1 flex-col gap-7 py-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-8">
-      <div className="grid gap-7 lg:grid-cols-[minmax(0,1fr)_25rem] lg:items-start">
+      <div className="grid grid-cols-1 gap-7 lg:grid-cols-[minmax(0,1fr)_25rem] lg:items-start">
         <div className="flex min-w-0 flex-col gap-7 lg:order-1">
           <YourGames />
           <Today />
         </div>
-        <div className="order-first lg:order-2">
+        <div className="order-first flex flex-col gap-2 lg:order-2">
           <JoinBar />
+          <StartParty />
         </div>
       </div>
       <Favorites />
@@ -40,6 +42,22 @@ export function Hub() {
       <AllGames />
       <p className="text-muted-foreground text-center text-sm">More games on the way. No ads, ever.</p>
     </Container>
+  );
+}
+
+/** Webecke Party, under the join bar: one room for the evening, game after game (src/party/). */
+function StartParty() {
+  return (
+    <Link
+      href="/party"
+      className="group bg-card hover:border-primary/40 hover:bg-primary/5 focus-visible:ring-ring flex min-h-12 items-center gap-3 rounded-2xl border py-1.5 pr-3 pl-1.5 shadow-sm transition-colors focus-visible:ring-2 focus-visible:outline-none"
+    >
+      <span className="bg-primary text-primary-foreground grid size-9 shrink-0 place-items-center rounded-xl shadow-xs">
+        <PartyPopper aria-hidden className="size-5" />
+      </span>
+      <span className="min-w-0 flex-1 truncate font-bold">Start a party</span>
+      <ChevronRight aria-hidden className="text-muted-foreground group-hover:text-primary size-5 shrink-0 transition-transform group-hover:translate-x-0.5" />
+    </Link>
   );
 }
 
@@ -209,10 +227,10 @@ function Today() {
       </SectionTitle>
       <ul className="grid grid-cols-3 gap-2 sm:gap-3">
         {dailies.map(({ id, name, Icon, daily }) => (
-          <li key={id} className="flex">
+          <li key={id} className="flex min-w-0">
             <Link
               href={daily.href}
-              className="bg-card shadow-card focus-visible:ring-ring active:bg-muted flex flex-1 flex-col items-center gap-1 rounded-2xl border px-1.5 py-3 text-center focus-visible:ring-2 focus-visible:outline-none sm:flex-row sm:gap-3 sm:px-3 sm:text-left"
+              className="bg-card shadow-card focus-visible:ring-ring active:bg-muted flex min-w-0 flex-1 flex-col items-center gap-1 rounded-2xl border px-1.5 py-3 text-center focus-visible:ring-2 focus-visible:outline-none sm:flex-row sm:gap-3 sm:px-3 sm:text-left"
             >
               <Icon className="size-12 shrink-0" />
               <span className="flex min-w-0 flex-col items-center gap-1 sm:items-start">

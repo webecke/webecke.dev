@@ -26,6 +26,7 @@ import { Character, SolnoxIcon } from './art';
 import { LocalSession, OnlineSession } from './engine';
 import { Stage, type Hud } from './Stage';
 import { pageId } from './storage';
+import { CopyCode } from '../../components/CopyCode';
 
 const NAME = 'Sol & Nox';
 
@@ -165,7 +166,7 @@ function Bridges() {
   );
 }
 
-const Kbd = ({ children }: { children: ReactNode }) => <kbd className="bg-muted rounded border px-1.5 py-0.5 font-mono text-xs">{children}</kbd>;
+export const Kbd = ({ children }: { children: ReactNode }) => <kbd className="bg-muted rounded border px-1.5 py-0.5 font-mono text-xs">{children}</kbd>;
 
 // ---------- one keyboard ----------
 
@@ -500,9 +501,9 @@ function ShareCode({ code }: { code: string }) {
     <section aria-label="Room code" className="solnox-sky flex flex-col gap-2 rounded-2xl p-4 text-white sm:flex-row sm:items-center sm:gap-4">
       <div className="flex flex-col">
         <span className="text-sm opacity-80">Room code</span>
-        <span className="font-mono text-4xl font-bold tracking-[0.3em]">{code}</span>
+        <CopyCode code={code} className="self-start font-mono text-4xl font-bold tracking-[0.3em]" />
       </div>
-      <p className="flex-1 text-sm opacity-90">Friends join from the Games front page with this code, or with the link.</p>
+      <p className="flex-1 text-sm opacity-90">Friends join at {location.host} with this code, or with the link.</p>
       <Button variant="outline" className="self-start border-white/40 bg-white/10 text-white hover:bg-white/20 sm:self-center" onClick={copy}>
         {copied ? <Check /> : <Copy />} {copied ? 'Copied' : 'Copy link'}
       </Button>
@@ -589,7 +590,7 @@ function OnlineLevel({ code, view, session, send, connected }: { code: string; v
   );
 }
 
-function Results({ world, teams, gemsTotal, you }: { world: WorldState; teams: number[]; gemsTotal: number; you: number | null }) {
+export function Results({ world, teams, gemsTotal, you }: { world: WorldState; teams: number[]; gemsTotal: number; you: number | null }) {
   const order = [...teams].sort((a, b) => (world.done[a] ?? Infinity) - (world.done[b] ?? Infinity));
   return (
     <ol className="flex w-full flex-col gap-1.5 text-left">
@@ -613,9 +614,9 @@ function Results({ world, teams, gemsTotal, you }: { world: WorldState; teams: n
 
 // ---------- shared bits ----------
 
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+export const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-function HudRow({ hud, level, children }: { hud: Hud; level: Level; children?: ReactNode }) {
+export function HudRow({ hud, level, children }: { hud: Hud; level: Level; children?: ReactNode }) {
   return (
     <div className="flex items-center gap-4">
       <span className="flex items-center gap-1 font-bold tabular-nums" aria-label={`${hud.gems} of ${level.gems.length} gems`}>
@@ -640,7 +641,7 @@ function Summary({ seconds, gems, total, deaths }: { seconds: number; gems: numb
   );
 }
 
-function StageBox({ full, children }: { full: boolean; children: ReactNode }) {
+export function StageBox({ full, children }: { full: boolean; children: ReactNode }) {
   return <div className={cn('relative w-full', full ? 'min-h-0 flex-1' : 'aspect-[16/9] max-h-[calc(100svh-13rem)] min-h-72')}>{children}</div>;
 }
 
@@ -656,7 +657,7 @@ function TitleRow({ title, back, play }: { title: string; back: string; play: Re
   );
 }
 
-function BarTitle({ play, title }: { play: ReturnType<typeof useFullScreenPlay>; title: string }) {
+export function BarTitle({ play, title }: { play: ReturnType<typeof useFullScreenPlay>; title: string }) {
   return (
     <>
       <FullScreenButton play={play} className="-ml-2 shrink-0" />
@@ -665,7 +666,7 @@ function BarTitle({ play, title }: { play: ReturnType<typeof useFullScreenPlay>;
   );
 }
 
-function Overlay({ children }: { children: ReactNode }) {
+export function Overlay({ children }: { children: ReactNode }) {
   return (
     <div className="absolute inset-0 z-10 flex items-center justify-center overflow-y-auto rounded-2xl bg-[#0d0f2c]/80 p-4 text-center text-white" role="dialog" aria-modal="false">
       <div className="flex w-full max-w-sm flex-col items-center gap-3">{children}</div>
@@ -673,9 +674,9 @@ function Overlay({ children }: { children: ReactNode }) {
   );
 }
 
-const Buttons = ({ children }: { children: ReactNode }) => <div className="mt-1 flex flex-wrap justify-center gap-2">{children}</div>;
+export const Buttons = ({ children }: { children: ReactNode }) => <div className="mt-1 flex flex-wrap justify-center gap-2">{children}</div>;
 
-function FocusedButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+export function FocusedButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   const ref = useQuietFocus<HTMLButtonElement>(50);
   return (
     <Button ref={ref} onClick={onClick}>

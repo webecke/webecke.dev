@@ -25,7 +25,7 @@ import { battleOpen, finishBattle, finishOther, forgeUp, honorLeft, totalStars, 
 import { FIGHTERS, FORGE_COST, FORGE_STEP, LOADOUT_SIZE, MAX_FORGE, TROOPS, cleanLoadout, type Fighter } from '../../../shared/bannerfall/troops';
 import { ApiError, api } from '../../api';
 import { CodeJoin } from '../../components/CodeJoin';
-import { FullScreenButton, PlayFrame, useFullScreenPlay, useInFullScreen, useQuietFocus } from '../../components/PlayFrame';
+import { FullScreenButton, PlayFrame, useFullScreenPlay, useInFullScreen, useQuietFocus, type FullScreenPlay } from '../../components/PlayFrame';
 import { trackPlay } from '../../plays';
 import { Link, navigate } from '../../router';
 import { BannerfallIcon, TroopArt } from './art';
@@ -33,6 +33,7 @@ import { Battle, type Human } from './Battle';
 import { SIDE_COLORS } from './draw';
 import { LocalEngine, RemoteEngine, type Engine } from './engine';
 import { loadProgress, pageId, saveProgress } from './storage';
+import { CopyCode } from '../../components/CopyCode';
 
 const NAME = 'Bannerfall';
 
@@ -287,7 +288,7 @@ function Briefing({ battle, progress, have, loadout, onLoadout, onStart }: { bat
   );
 }
 
-function TroopRow({ troops, color }: { troops: readonly Fighter[]; color: string }) {
+export function TroopRow({ troops, color }: { troops: readonly Fighter[]; color: string }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {troops.map((t) => (
@@ -345,7 +346,7 @@ function CampaignEnd({ battle, game, winner, onAgain }: { battle: CampaignBattle
   );
 }
 
-const clock = (secs: number) => `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, '0')}`;
+export const clock = (secs: number) => `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, '0')}`;
 
 // ---------- a battle on this device ----------
 
@@ -357,7 +358,7 @@ interface SeatPlan {
   name: string;
 }
 
-const SEAT_NAMES = ['Blue left', 'Blue right', 'Red left', 'Red right'];
+export const SEAT_NAMES = ['Blue left', 'Blue right', 'Red left', 'Red right'];
 
 export function BannerfallSetup({ together }: { together: boolean }) {
   const [progress] = useState(loadProgress);
@@ -482,7 +483,7 @@ function SeatCard({ index, teams, seat, onChange, onTroops }: { index: number; t
   );
 }
 
-function MapPicker({ value, onChange, disabled }: { value: string; onChange: (id: string) => void; disabled?: boolean }) {
+export function MapPicker({ value, onChange, disabled }: { value: string; onChange: (id: string) => void; disabled?: boolean }) {
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Map">
       {MAPS.map((m) => (
@@ -607,31 +608,44 @@ function BattleFrame({ title, back, scene, action, bars, compact, overlay, child
         <h2 className="min-w-0 flex-1 truncate text-xl font-bold">{title}</h2>
         <FullScreenButton play={play} className="-mr-2 shrink-0" />
       </div>
-      <PlayFrame
-        play={play}
-        bar={
-          <>
-            <FullScreenButton play={play} className="-ml-2 shrink-0" />
-            <span className="min-w-0 flex-1 truncate font-bold">{title}</span>
-            {action}
-          </>
-        }
-        className="mx-auto w-full"
-      >
-        <Sized bars={bars} compact={compact} status={<KeepStatus scene={scene} action={play.on ? null : action} />} overlay={overlay}>
-          {children}
-        </Sized>
-      </PlayFrame>
+      <BattlePlay play={play} title={title} scene={scene} action={action} bars={bars} compact={compact} overlay={overlay}>
+        {children}
+      </BattlePlay>
     </Container>
   );
 }
 
+/**
+ * The battle itself, in place on a page or filling the screen: both keeps' health, the
+ * field sized to fit and what's over it. `above` is how much (rem) the page shows over it
+ * outside full screen, beyond the usual header (a Webecke Party room's own bar).
+ */
+export function BattlePlay({ play, title, scene, action, bars, compact, overlay, above = 0, children }: { play: FullScreenPlay; title: ReactNode; scene: Scene | null; action?: ReactNode; bars: number; compact: boolean; overlay: ReactNode; above?: number; children: (fieldMax: string) => ReactNode }) {
+  return (
+    <PlayFrame
+      play={play}
+      bar={
+        <>
+          <FullScreenButton play={play} className="-ml-2 shrink-0" />
+          <span className="min-w-0 flex-1 truncate font-bold">{title}</span>
+          {action}
+        </>
+      }
+      className="mx-auto w-full"
+    >
+      <Sized bars={bars} compact={compact} above={above} status={<KeepStatus scene={scene} action={play.on ? null : action} />} overlay={overlay}>
+        {children}
+      </Sized>
+    </PlayFrame>
+  );
+}
+
 /** Keeps the battle within the screen's height: the field narrows, the bars keep the width. */
-function Sized({ bars, compact, status, overlay, children }: { bars: number; compact: boolean; status: ReactNode; overlay: ReactNode; children: (fieldMax: string) => ReactNode }) {
+function Sized({ bars, compact, above, status, overlay, children }: { bars: number; compact: boolean; above: number; status: ReactNode; overlay: ReactNode; children: (fieldMax: string) => ReactNode }) {
   const full = useInFullScreen();
   // What the bars, the status line and (outside full screen) the page's header take.
   const barRem = (compact ? 8.6 : 5.4) * bars;
-  const reserve = `${barRem + (full ? 6 : 13.5)}rem`;
+  const reserve = `${barRem + (full ? 6 : 13.5 + above)}rem`;
   return (
     <div className={cn('relative mx-auto w-full', full ? 'max-w-xl' : 'max-w-lg')}>
       {status}
@@ -665,7 +679,7 @@ function KeepStatus({ scene, action }: { scene: Scene | null; action?: ReactNode
   );
 }
 
-function Overlay({ children }: { children: ReactNode }) {
+export function Overlay({ children }: { children: ReactNode }) {
   return (
     <div className="absolute inset-0 z-10 flex items-center justify-center overflow-y-auto rounded-xl bg-[#101626]/80 p-4 text-center text-white" role="dialog" aria-modal="false">
       <div className="flex w-full max-w-xs flex-col items-center gap-2">{children}</div>
@@ -673,11 +687,11 @@ function Overlay({ children }: { children: ReactNode }) {
   );
 }
 
-function EndButtons({ children }: { children: ReactNode }) {
+export function EndButtons({ children }: { children: ReactNode }) {
   return <div className="mt-2 flex w-full flex-col gap-2 text-left [&>*]:w-full">{children}</div>;
 }
 
-function FocusedButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+export function FocusedButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   const ref = useQuietFocus<HTMLButtonElement>(50);
   return (
     <Button ref={ref} onClick={onClick}>
@@ -758,7 +772,7 @@ export function BannerfallTroops() {
 }
 
 /** Picks five fighters from those you have. */
-function LoadoutDialog({ open, have, value, onClose, onSave }: { open: boolean; have: readonly Fighter[]; value: Fighter[]; onClose: () => void; onSave: (l: Fighter[]) => void }) {
+export function LoadoutDialog({ open, have, value, onClose, onSave }: { open: boolean; have: readonly Fighter[]; value: Fighter[]; onClose: () => void; onSave: (l: Fighter[]) => void }) {
   const [chosen, setChosen] = useState<Fighter[]>(value);
   const [note, setNote] = useState<string | null>(null);
   useEffect(() => {
@@ -1169,7 +1183,8 @@ function OnlineLobby({ code, view, send, error, connected, waiting }: { code: st
           <section className="bannerfall-sky flex flex-wrap items-center gap-4 rounded-2xl p-4 text-white">
             <div>
               <p className="text-sm opacity-85">Join code</p>
-              <p className="font-mono text-4xl font-bold tracking-[0.2em]">{code}</p>
+              <CopyCode code={code} className="block font-mono text-4xl font-bold tracking-[0.2em]" />
+              <p className="text-sm opacity-85">Join at {location.host}</p>
             </div>
             <Button variant="outline" className="text-foreground ml-auto" onClick={share}>
               Share the link

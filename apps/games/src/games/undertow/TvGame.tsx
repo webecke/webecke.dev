@@ -29,14 +29,21 @@ import { WHY, storyText } from './Screen';
 export function TvGame({ code }: { code: string }) {
   // Always nobody: the socket never says who's signed in, so it needn't wait to find out.
   const sock = useLiveSocket<GameView, ClientMessage>(`/api/undertow/games/${code}/socket?tv=1`, 'tv');
-  const g = sock.game;
-  const stamp = useMemo(() => (g ? Date.now() : 0), [g]);
   useTvScreen();
+  return <UndertowTvScreen code={code} g={sock.game} gone={sock.gone} connected={sock.connected} />;
+}
 
+/**
+ * The game on the big screen, whatever its phase. A Webecke Party room's TV shows its
+ * dives with this too (src/games/undertow/Party.tsx), with its own `corner` (the room's
+ * code) in place of Undertow's, and no way back to Undertow's own page.
+ */
+export function UndertowTvScreen({ code, g, gone = false, connected, corner }: { code: string; g: GameView | null; gone?: boolean; connected: boolean; corner?: ReactNode }) {
+  const stamp = useMemo(() => (g ? Date.now() : 0), [g]);
   return (
     <main className="flex flex-1 flex-col gap-4 bg-[#020a14] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-white sm:p-6 lg:h-svh lg:flex-none lg:gap-5 lg:overflow-hidden">
-      <TopBar code={code} g={g} connected={sock.connected} />
-      {sock.gone ? (
+      <TopBar code={code} g={g} connected={connected} corner={corner} />
+      {gone ? (
         <p className="py-10 text-center text-2xl">There’s no game with the code {code}.</p>
       ) : !g ? (
         <p className="flex items-center justify-center gap-2 py-10 text-xl text-white/70">
@@ -58,15 +65,19 @@ export function TvGame({ code }: { code: string }) {
   );
 }
 
-/** The code, the round, full screen, and the way back to the game's page. */
-function TopBar({ code, g, connected }: { code: string; g: GameView | null; connected: boolean }) {
+/** The code, the round, full screen, and the way back to the game's page (a party room's TV: its own corner instead). */
+function TopBar({ code, g, connected, corner }: { code: string; g: GameView | null; connected: boolean; corner?: ReactNode }) {
   const full = useFullscreen();
   return (
     <div className="flex shrink-0 items-center gap-2">
-      <h1 className="flex min-w-0 flex-1 items-baseline gap-2 overflow-hidden text-xl font-bold whitespace-nowrap">
-        Undertow <span className="font-heading text-(--glow) tracking-[0.2em]">{code}</span>
-        <span className="hidden text-sm font-normal text-white/60 sm:inline">TV mode{g && g.round > 1 ? ` · game ${g.round}` : ''}</span>
-      </h1>
+      {corner ? (
+        <div className="min-w-0 flex-1">{corner}</div>
+      ) : (
+        <h1 className="flex min-w-0 flex-1 items-baseline gap-2 overflow-hidden text-xl font-bold whitespace-nowrap">
+          Undertow <span className="font-heading text-(--glow) tracking-[0.2em]">{code}</span>
+          <span className="hidden text-sm font-normal text-white/60 sm:inline">TV mode{g && g.round > 1 ? ` · game ${g.round}` : ''}</span>
+        </h1>
+      )}
       {g && !connected && (
         <span className="flex items-center gap-1 text-sm text-white/70" role="status" aria-label="Reconnecting">
           <WifiOff className="size-4" /> <span className="hidden sm:inline">Reconnecting…</span>
@@ -82,9 +93,11 @@ function TopBar({ code, g, connected }: { code: string; g: GameView | null; conn
           {full.on ? <Minimize /> : <Maximize />}
         </Button>
       )}
-      <ButtonLink href={`/undertow/${code}`} variant="ghost" size="icon" aria-label="Leave TV mode" title="Leave TV mode">
-        <X />
-      </ButtonLink>
+      {!corner && (
+        <ButtonLink href={`/undertow/${code}`} variant="ghost" size="icon" aria-label="Leave TV mode" title="Leave TV mode">
+          <X />
+        </ButtonLink>
+      )}
     </div>
   );
 }
@@ -226,7 +239,7 @@ function JoinCode({ code }: { code: string }) {
   return (
     <div className="flex shrink-0 flex-col items-end gap-2 rounded-2xl bg-black/55 p-3 lg:p-4">
       <p className="text-white/80 lg:text-lg">
-        Join at <span className="font-semibold text-white">{location.host}/undertow</span>
+        Join at <span className="font-semibold text-white">{location.host}</span>
       </p>
       <p className="flex gap-2" aria-label={`Code ${code.split('').join(' ')}`}>
         {code.split('').map((c, i) => (
