@@ -13,6 +13,7 @@ import type { PartySettings as MafiaSettings } from '../../shared/mafia/activity
 import { MafiaBanner, MafiaPhone, MafiaTv, PartyMafiaSettings } from '../games/mafia/PartyMafia';
 import { RiotBanner, RiotPhone, RiotSettingsForm, RiotTv } from '../games/rangriot/RiotParty';
 import { RoyaleBanner, RoyalePhone, RoyaleSettingsForm, RoyaleTv } from '../games/royale/RoyaleParty';
+import { SolnoxBanner, SolnoxPartyPhone, SolnoxPartySettings, SolnoxPartyTv } from '../games/solnox/SolnoxParty';
 import { Countdown, TunedBanner, TunedPlay, TunedSettings, TunedTvScreen } from '../games/tuned/TunedPages';
 import { UndertowBanner, UndertowPhone, UndertowSettings, UndertowTv } from '../games/undertow/Party';
 import type { Settings as QuipsSettingsValue } from '../../shared/quips/online';
@@ -117,5 +118,14 @@ export const ACTIVITY_UI: Record<ActivityId, ActivityUi> = {
     Settings: ({ settings, players, onChange, disabled }) => <RiotSettingsForm settings={settings as RiotSettings} players={players} onChange={onChange} disabled={disabled} />,
     Phone: RiotPhone,
     Tv: RiotTv,
+  },
+  solnox: {
+    name: 'Sol & Nox',
+    blurb: 'Teams of two race through a level: Sol by day, Nox by night.',
+    theme: 'solnox',
+    Banner: SolnoxBanner,
+    Settings: SolnoxPartySettings,
+    Phone: SolnoxPartyPhone,
+    Tv: SolnoxPartyTv,
   },
 };
