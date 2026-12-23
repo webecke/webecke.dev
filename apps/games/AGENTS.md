@@ -477,17 +477,21 @@ code card, small at the bottom for everyone else).
 Everyone joins on their own phone at `/party/<CODE>`: guests type a name (made unique in
 the room), people signed in join as themselves with their goat. A phone keeps its seat by
 its own made-up id (`games:party:v1:seat`), and an account finds its seat from another
-phone. The host picks a game from the **shelf** with its settings (the room remembers
-each game's last ones). Everyone here plays if they fit; with more here than it takes,
-the host taps **Ask who's in**, every phone gets **I'm in** (first come, up to its
-spots; the TV shows who's in), and the host starts it with whoever's in. Then Play again
-(the same players) or Back to the lobby; the host can end
+phone. A new room has no game picked. The host's **Pick a game** opens the list of the
+games on the **shelf**; the one they pick (`choice` in the room) shows on every phone and
+TV in its own look, "Up next", and the host sets it up (**Settings**, in a dialog; the
+room remembers each game's last ones) and starts it. Everyone here plays if they fit;
+with more here than it takes, the host taps **Ask who's in**, every phone gets **I'm in**
+(first come, up to its spots; the TV shows who's in), and the host starts it with
+whoever's in. After a game the host's phone asks **What next?**: Play again (the same
+players) or Pick a different game (back to none picked). The host can end
 a game, remove someone (mid-game they can't rejoin until it's over), or hand host to
 anyone, and anyone can take host once the host's phone has been away 2 minutes. A game
 that takes newcomers seats people who join mid-game. Each game's winners get a **win**;
 the room shows everyone's wins and the last 20 games. **TV mode** (`/party/<CODE>/tv`)
 must be signed in and connects as nobody, like Mafia's: the code and wins in the lobby,
-each game's own TV screen during it.
+with the shelf's games going by while none is picked (`.party-marquee` in
+`src/styles.css`), the game picked, and each game's own TV screen during it.
 
 - A game on the shelf is an **activity** (`shared/party/activity.ts`): its rules as plain
   functions (start, parse, apply, join, leave, the clock, what each page sees, and its

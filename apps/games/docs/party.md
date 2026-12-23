@@ -53,6 +53,7 @@ Room  (code FQRTBK, one evening)
 ├── TVs:   the living-room TV
 ├── Wins:  Ann 2, Ben 1, Cat 0, Dan 1
 ├── Shelf: the games the host can pick, with the settings last used for each
+├── Next:  the game the host has picked, or none yet
 └── Now:   Tuned In, round 3 of 8   (or nothing: the room's lobby)
 ```
 
@@ -67,6 +68,7 @@ evening. The activity is the cartridge, swapped between games.
 | --- | --- |
 | `code` | The join code |
 | `host` | The host's seat |
+| `choice` | The game the host has picked to play next (and the one on, or just played), or none: a new room has none |
 | `signup` | A game the host picked with fewer spots than people here, while people opt in: the game, its settings and who's in, first come |
 | `seats` | Everyone who has joined (below) |
 | `wins` | Wins per seat |
@@ -119,27 +121,34 @@ people can rejoin from the lobby, as a new seat.
 
 ### The lobby and switching games
 
-Between games, the room is in its **lobby**:
+Between games, the room is in its **lobby**. A new room has no game picked:
 
-- **Phones** show who's here, the wins, and a Join box for anyone not seated.
-- **The host's phone** also shows the **shelf**: every activity, greyed out with the
-  reason when it can't start now ("needs a TV", "needs 4 players").
-- **The TV** shows the code to join, who's here and the wins. After a game, it shows
-  that game's result for a few seconds.
+- **Phones** show who's here, the wins, and a Join box for anyone not seated. The host's
+  has **Pick a game**, which opens the list of every game on the shelf: its icon, what it
+  is, how many play, and a note when it can't start now ("Needs a TV", "Needs 2 more",
+  "People opt in"). Everyone else's says the host is picking.
+- **The TV** shows the code, who's here and the wins, and the games on the shelf going
+  by along the bottom (still, for people who reduce motion). After a game, it says how
+  the last one went.
 
-To start a game:
+Once the host picks one (`choose`), every phone and TV wears that game's look and shows
+its banner, "Up next". To start it:
 
-1. The host picks an activity, then sees its settings (the ones it used last).
+1. The host's phone shows its players and buttons: **Start**, **Settings** (the game's
+   settings, in their own dialog, starting from the ones it used last; kept with the
+   room when it closes) and **Pick a different game**.
 2. If everyone here fits, the host taps Start and everyone here plays.
 3. If more people are here than the activity takes, the host taps **Ask who's in**
    instead. Every phone shows **I'm in** and the spots left, first come; anyone can sit
    it out again, and the TV shows who's in. The host starts it with whoever's in (at
-   least the game's minimum), or picks another game. The rest watch.
-4. Every phone and TV opens that activity. Play again keeps the same players.
+   least the game's minimum), or picks another game (back to that game, picked). The
+   rest watch.
+4. Every phone and TV opens that activity.
 
-While a game is on, the host can **end it** (back to the lobby, with no winner). When it
-ends by its own rules, the room adds the wins, goes back to the lobby, and offers **Play
-again** (the same activity, settings and players).
+While a game is on, the host can **end it** (back to the lobby with the same game picked,
+and no winner). When it ends by its own rules, the room adds the wins and the host's
+phone asks **What next?**: **Play again** (the same activity, settings and players) or
+**Pick a different game**, which goes back to the lobby with none picked.
 
 ### Joining and leaving during a game
 
@@ -268,8 +277,10 @@ fails, so each is written with `insert or ignore`.
 | `kick {seat}` | The host | Remove a seat |
 | `host {seat}` | The host | Hand host to another seat |
 | `take-host` | A seat | Take host, if the host has been offline 2 minutes |
-| `pick {activity, settings, players}` | The host | Start a game |
+| `choose {activity, settings?}` | The host | Pick the next game (or none), and keep its settings; leaves a game that's over |
+| `pick {activity, settings}` | The host | Start a game, or ask who's in |
 | `end` | The host | End the game, back to the lobby |
+| `lobby` | The host | After a game: a different game (none picked). While people opt in: back to the game picked |
 | `again` | The host | Play again |
 | `act {…}` | Anyone the activity allows | A message for the activity |
 | `run {…}` | The runner | A message for the activity from the page running it |

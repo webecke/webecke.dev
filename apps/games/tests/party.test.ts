@@ -101,6 +101,15 @@ describe('a room’s messages', () => {
     expect(parseClientMessage('x'.repeat(5000), ACTIVITY_IDS)).toBeNull();
   });
 
+  it('takes the host choosing a game, or none', () => {
+    const p = (m: unknown) => parseClientMessage(JSON.stringify(m), ACTIVITY_IDS);
+    expect(p({ t: 'choose', activity: 'tuned' })).toEqual({ t: 'choose', activity: 'tuned' });
+    expect(p({ t: 'choose', activity: 'tuned', settings: { cluesEach: 2, timer: 'off' } })).toEqual({ t: 'choose', activity: 'tuned', settings: { cluesEach: 2, timer: 'off' } });
+    expect(p({ t: 'choose', activity: null })).toEqual({ t: 'choose', activity: null });
+    expect(p({ t: 'choose', activity: 'chess' })).toBeNull();
+    expect(p({ t: 'choose' })).toBeNull();
+  });
+
   it('tidies names', () => {
     expect(tidyName('  Sam\u0000  the\n  great  ')).toBe('Sam the great');
     expect(tidyName('An extremely long name indeed')).toBe('An extremely long na');
@@ -258,6 +267,77 @@ describe('playing Tuned In', () => {
     e.ok(annPhone, { t: 'lobby' });
     expect(e.d.signup).toBeNull();
     expect(e.send(annPhone, { t: 'in' })).toEqual({ error: 'No game is waiting for players.' });
+  });
+
+  it('starts with no game chosen, and shows everyone the one the host chooses', () => {
+    const e = evening();
+    e.arrive(ben);
+    e.ok(ben, { t: 'join', name: 'Ben' });
+    expect(e.d.choice).toBeNull();
+    expect(e.look(TV).choice).toBeNull();
+    expect(e.send(ben, { t: 'choose', activity: 'tuned' })).toEqual({ error: 'Only the host picks the game.' });
+    e.ok(annPhone, { t: 'choose', activity: 'tuned' });
+    expect(e.look(TV).choice).toBe('tuned');
+    expect(e.look(ben).choice).toBe('tuned');
+    // Choosing it again changes nothing; settings that fit are kept for it, and others refused.
+    const before = e.d;
+    e.ok(annPhone, { t: 'choose', activity: 'tuned' });
+    expect(e.d).toBe(before);
+    e.ok(annPhone, { t: 'choose', activity: 'tuned', settings: { cluesEach: 3, timer: 'quick' } });
+    expect(e.d.shelf.tuned).toEqual({ cluesEach: 3, timer: 'quick' });
+    expect(e.send(annPhone, { t: 'choose', activity: 'tuned', settings: { cluesEach: 9 } })).toEqual({ error: 'Those settings didn’t make sense.' });
+    e.ok(annPhone, { t: 'choose', activity: null });
+    expect(e.look(TV).choice).toBeNull();
+  });
+
+  it('keeps the game chosen through a game and Play again, and a different game clears it', () => {
+    const e = evening();
+    e.arrive(ben);
+    e.ok(ben, { t: 'join', name: 'Ben' });
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'off' } });
+    expect(e.d.choice).toBe('tuned');
+    expect(e.send(annPhone, { t: 'choose', activity: null })).toEqual({ error: 'A game is on. End it first.' });
+    playOut(e, [annPhone, ben]);
+    e.ok(annPhone, { t: 'again' });
+    expect(e.d.choice).toBe('tuned');
+    playOut(e, [annPhone, ben]);
+    // A different game: back to the lobby with none chosen.
+    e.ok(annPhone, { t: 'lobby' });
+    expect(e.d.now).toBeNull();
+    expect(e.d.choice).toBeNull();
+    // Choosing another straight from the end leaves the game that's over.
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'off' } });
+    playOut(e, [annPhone, ben]);
+    e.ok(annPhone, { t: 'choose', activity: 'tuned' });
+    expect(e.d.now).toBeNull();
+    expect(e.d.choice).toBe('tuned');
+  });
+
+  it('keeps the game chosen when the host ends one or calls off a sign-up', () => {
+    const e = evening();
+    e.arrive(ben);
+    e.ok(ben, { t: 'join', name: 'Ben' });
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: null });
+    e.ok(annPhone, { t: 'end' });
+    expect(e.d.choice).toBe('tuned');
+    for (const [i, w] of Array.from({ length: 16 }, (_, i) => phone(`Q${i}`)).entries()) {
+      e.arrive(w);
+      e.ok(w, { t: 'join', name: `Q${i}` });
+    }
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: null });
+    expect(e.send(annPhone, { t: 'choose', activity: null })).toEqual({ error: 'People are saying if they’re in. Pick another game first.' });
+    e.ok(annPhone, { t: 'lobby' });
+    expect(e.d.signup).toBeNull();
+    expect(e.d.choice).toBe('tuned');
+  });
+
+  it('reads a room from before games were chosen as none chosen', () => {
+    const e = evening();
+    const { choice: _, ...old } = e.d;
+    e.d = old as RoomData;
+    expect(e.look(TV).choice).toBeNull();
+    e.ok(annPhone, { t: 'choose', activity: 'tuned' });
+    expect(e.d.choice).toBe('tuned');
   });
 
   it('needs enough people here to start', () => {

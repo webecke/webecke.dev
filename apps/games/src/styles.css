@@ -3256,3 +3256,32 @@ html.play-full body {
     animation: none;
   }
 }
+
+/* Webecke Party's TV: the games on the shelf going by, while the host hasn't picked one
+   (TvShelf in src/party/PartyPages.tsx). The list is there twice, so moving it by half
+   goes round without a gap. Still, and wrapping, for people who reduce motion. */
+@keyframes party-marquee {
+  to {
+    transform: translateX(calc(-50% - 0.5rem));
+  }
+}
+.party-marquee {
+  animation: party-marquee 40s linear infinite;
+}
+.party-marquee-mask {
+  mask-image: linear-gradient(to right, transparent, black 6%, black 94%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .party-marquee {
+    animation: none;
+    width: auto;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .party-marquee > [aria-hidden] {
+    display: none;
+  }
+  .party-marquee-mask {
+    mask-image: none;
+  }
+}
