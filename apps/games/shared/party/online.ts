@@ -15,6 +15,8 @@ export const MAX_ROOMS = 5;
 export const MAX_SEATS = 24;
 /** A name's length, in characters. */
 export const NAME_MAX = 20;
+/** After the host taps Resume, how long until the game carries on (a 3, 2, 1). */
+export const RESUME_MS = 3000;
 /** How long the host's phone must be away before someone else may take host. */
 export const HOST_AWAY_MS = 2 * 60 * 1000;
 /** The longest stream or runner message, in characters. */
@@ -27,7 +29,15 @@ export const isSeatSecret = (v: string | null | undefined): v is string => !!v &
 
 /** Tidies a typed name: no control characters, single spaces, at most NAME_MAX characters. Empty if nothing's left. */
 export function tidyName(raw: string): string {
-  return [...raw.replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, NAME_MAX).join('').trim();
+  return [
+    ...raw
+      .replace(/[\p{Cc}\p{Cf}]/gu, '')
+      .replace(/\s+/g, ' ')
+      .trim(),
+  ]
+    .slice(0, NAME_MAX)
+    .join('')
+    .trim();
 }
 
 export interface SeatView {
@@ -56,6 +66,11 @@ export interface ActivityView {
   winners: string[] | null;
   /** A page is running it (always, for a game the server runs). False: waiting for a TV, or a player's page. */
   runnerHere: boolean;
+  /**
+   * The host paused it, or null. `resumesIn`: ms until it carries on after a Resume (the
+   * 3, 2, 1), or null while it stays paused. A game running on a page stands still until then.
+   */
+  paused: { resumesIn: number | null } | null;
 }
 
 export interface PastGame {
@@ -117,6 +132,9 @@ export type ClientMessage =
   | { t: 'again' }
   | { t: 'end' }
   | { t: 'lobby' }
+  /** The host stops the game for a moment, and starts it again (after a 3, 2, 1). */
+  | { t: 'pause' }
+  | { t: 'resume' }
   | { t: 'act'; m: unknown }
   /** From the page running the game: for its rules (`runner` in activity.ts). */
   | { t: 'run'; m: unknown }
@@ -153,6 +171,8 @@ export function parseClientMessage(raw: unknown, activities: readonly string[]):
     case 'in':
     case 'out':
     case 'go':
+    case 'pause':
+    case 'resume':
       return { t: o.t };
     case 'kick':
     case 'host':

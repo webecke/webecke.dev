@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { ACTIVITIES, ACTIVITY_IDS } from '../shared/party/activities';
 import type { Activity, Heard } from '../shared/party/activity';
-import { parseClientMessage, type RoomView, type ServerMessage } from '../shared/party/online';
+import { RESUME_MS, parseClientMessage, type RoomView, type ServerMessage } from '../shared/party/online';
 import type { RoomData, Who } from '../shared/party/room';
 import type { Person } from '../shared/venue';
 import { PartyHost, type PartySocket } from '../worker/party/host';
@@ -98,13 +98,15 @@ async function room(db = testDb().db) {
   let data: RoomData | null = null;
   const sockets: PartySocket[] = [];
   const clocks: { ms: number; fn: () => void; on: boolean }[] = [];
+  let t = T.getTime();
+  let alarm: number | null = null;
   const host = new PartyHost({
     load: () => (data ? structuredClone(data) : null),
     save: (d) => (data = structuredClone(d)),
     sockets: () => sockets,
     db,
-    alarmAt: () => {},
-    now: () => T,
+    alarmAt: (at) => void (alarm = at),
+    now: () => new Date(t),
     rand: Math.random,
     every: (ms, fn) => {
       const c = { ms, fn, on: true };
@@ -125,7 +127,8 @@ async function room(db = testDb().db) {
   };
   const say = (p: ReturnType<typeof page>, m: unknown) => host.message(p.s, JSON.stringify(m));
   open(a);
-  return { host, sockets, clocks, a, open, close, say, data: () => data! };
+  const wait = (ms: number) => void (t += ms);
+  return { host, sockets, clocks, a, open, close, say, wait, alarm: () => alarm, data: () => data! };
 }
 
 const tv = (user: Person) => page({ secret: null, user, tv: true });
@@ -278,6 +281,56 @@ describe('the clock', () => {
     await r.host.beat();
     expect(r.clocks[0]!.on).toBe(false);
     mode.quietClock = false;
+  });
+});
+
+describe('a paused game', () => {
+  it('stops the clock and every page’s moves, keeps the runner’s screen going, and carries on after a 3, 2, 1', async () => {
+    mode.runsOn = 'tv';
+    mode.quietClock = false;
+    const r = await room();
+    const b = r.open(page(phone('Ben')));
+    await r.say(b, { t: 'join', name: 'Ben' });
+    const lead = r.open(tv(ann));
+    await r.say(r.a, { t: 'pick', activity: 'fake', settings: null });
+    await r.host.beat();
+    expect(view(r.a).ticks).toBe(1);
+
+    await r.say(r.a, { t: 'pause' });
+    expect(r.a.last().activity!.paused).toEqual({ resumesIn: null });
+    expect(lead.last().activity!.paused).toEqual({ resumesIn: null });
+    expect(r.clocks.at(-1)!.on).toBe(false);
+    expect(r.alarm()).toBeNull();
+    // A beat already on its way does nothing.
+    await r.host.beat();
+    expect(view(r.a).ticks).toBe(1);
+    // Players' controls go nowhere; the runner can still say what's on its screen, but not change the game.
+    const heard = lead.streamed().length;
+    await r.say(b, { t: 's', m: { x: 4 } });
+    expect(lead.streamed()).toHaveLength(heard);
+    await r.say(lead, { t: 's', m: { snap: 1 } });
+    expect(b.streamed().at(-1)).toEqual({ t: 's', from: null, m: { snap: 1 } });
+    await r.say(lead, { t: 'run', m: { show: 'moved' } });
+    expect(lead.got.at(-2)).toEqual({ t: 'error', message: 'The host paused the game.' });
+    await r.say(b, { t: 'act', m: { t: 'poke' } });
+    expect(view(b).show).toBe('');
+    // Only the host pauses and resumes.
+    await r.say(b, { t: 'resume' });
+    expect(b.got.at(-2)).toEqual({ t: 'error', message: 'Only the host can do that.' });
+
+    r.wait(60_000);
+    await r.say(r.a, { t: 'resume' });
+    expect(r.a.last().activity!.paused).toEqual({ resumesIn: RESUME_MS });
+    expect(r.alarm()).toBe(T.getTime() + 60_000 + RESUME_MS);
+    r.wait(RESUME_MS);
+    await r.host.tick();
+    expect(r.a.last().activity!.paused).toBeNull();
+    const clock = r.clocks.at(-1)!;
+    expect(clock.on).toBe(true);
+    await r.host.beat();
+    expect(view(r.a).ticks).toBe(2);
+    await r.say(b, { t: 'act', m: { t: 'poke' } });
+    expect(view(b).show).toBe('poked');
   });
 });
 

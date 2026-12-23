@@ -4,8 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { WebeckeUser } from '@webecke/sdk';
-import { HOST_AWAY_MS, MAX_ROOMS, parseClientMessage, tidyName, type ClientMessage, type RoomView, type ServerMessage } from '../shared/party/online';
-import { applyMessage, createRoom, view, type RoomChange, type RoomCtx, type RoomData, type Who } from '../shared/party/room';
+import { HOST_AWAY_MS, MAX_ROOMS, RESUME_MS, parseClientMessage, tidyName, type ClientMessage, type RoomView, type ServerMessage } from '../shared/party/online';
+import { applyMessage, createRoom, deadline, timeout, view, type RoomChange, type RoomCtx, type RoomData, type Who } from '../shared/party/room';
 import { ACTIVITY_IDS } from '../shared/party/activities';
 import type { GameData } from '../shared/tuned/game';
 import type { GameView } from '../shared/tuned/online';
@@ -349,7 +349,10 @@ describe('playing Tuned In', () => {
 
   it('gives the top scorer a win, once, and keeps it in the history', () => {
     const e = evening();
-    for (const [w, n] of [[ben, 'Ben'], [cat, 'Cat']] as const) {
+    for (const [w, n] of [
+      [ben, 'Ben'],
+      [cat, 'Cat'],
+    ] as const) {
       e.arrive(w);
       e.ok(w, { t: 'join', name: n });
     }
@@ -359,7 +362,10 @@ describe('playing Tuned In', () => {
     playOut(e, [annPhone, ben, cat], (s, i) => (e.game().round!.tuners[i] === benKey ? s : (s + 50) % 101));
     const scores = e.game().players.map((p) => [p.name, p.score]);
     const top = Math.max(...e.game().players.map((p) => p.score));
-    const winners = e.game().players.filter((p) => p.score === top).map((p) => p.key);
+    const winners = e
+      .game()
+      .players.filter((p) => p.score === top)
+      .map((p) => p.key);
     expect(e.d.now!.winners).toEqual(winners);
     expect(e.d.seats.filter((s) => s.wins === 1).map((s) => s.key)).toEqual(winners);
     expect(e.d.history).toHaveLength(1);
@@ -416,7 +422,10 @@ describe('playing Tuned In', () => {
 
   it('keeps someone the host removed out until the game is over', () => {
     const e = evening();
-    for (const [w, n] of [[ben, 'Ben'], [cat, 'Cat']] as const) {
+    for (const [w, n] of [
+      [ben, 'Ben'],
+      [cat, 'Cat'],
+    ] as const) {
       e.arrive(w);
       e.ok(w, { t: 'join', name: n });
     }
@@ -476,6 +485,99 @@ function hostWith(db: D1Database, now = { t: T.getTime() }) {
   });
   return { host, sockets, alarm, now, data: () => data };
 }
+
+describe('pausing a game', () => {
+  /** Ann, Ben and Cat playing Tuned In with the quick timer: everyone writing their clue. */
+  function writing() {
+    const e = evening();
+    for (const w of [ben, cat]) {
+      e.arrive(w);
+      e.ok(w, { t: 'join', name: w === ben ? 'Ben' : 'Cat' });
+    }
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'quick' } });
+    expect(e.game().phase).toBe('write');
+    return e;
+  }
+  const left = (e: ReturnType<typeof evening>, who: Who) => (e.look(who).activity!.view as GameView).timeLeft;
+  /** The room's alarm, as the venue runs it: whatever is due, at its time. */
+  const alarm = (e: ReturnType<typeof evening>) => {
+    const c = timeout(e.d, e.ctx());
+    if (c && 'data' in c) e.d = c.data;
+  };
+
+  it('is the host’s to do, only while a game is on', () => {
+    const e = writing();
+    expect(e.send(ben, { t: 'pause' })).toEqual({ error: 'Only the host can do that.' });
+    e.ok(annPhone, { t: 'end' });
+    expect(e.send(annPhone, { t: 'pause' })).toEqual({ error: 'No game is on.' });
+    expect(parseClientMessage('{"t":"pause"}', ACTIVITY_IDS)).toEqual({ t: 'pause' });
+    expect(parseClientMessage('{"t":"resume"}', ACTIVITY_IDS)).toEqual({ t: 'resume' });
+  });
+
+  it('stops the game’s clock, refuses moves, and carries on after a 3, 2, 1 with the time it had', () => {
+    const e = writing();
+    e.wait(5_000);
+    const before = left(e, ben)!;
+    const due = deadline(e.d)!;
+    e.ok(annPhone, { t: 'pause' });
+    expect(e.look(ben).activity!.paused).toEqual({ resumesIn: null });
+    expect(deadline(e.d)).toBeNull();
+    // A long pause: the clock doesn't move, and nothing runs out.
+    e.wait(10 * 60_000);
+    expect(left(e, ben)).toBe(before);
+    alarm(e);
+    expect(e.game().phase).toBe('write');
+    expect(e.send(ben, { t: 'act', m: { t: 'clue', i: 0, text: 'warm' } })).toEqual({ error: 'The host paused the game.' });
+
+    e.ok(annPhone, { t: 'resume' });
+    expect(e.look(ben).activity!.paused).toEqual({ resumesIn: RESUME_MS });
+    expect(deadline(e.d)).toBe(e.ctx().now.getTime() + RESUME_MS);
+    e.wait(1_000);
+    alarm(e);
+    expect(e.look(ben).activity!.paused).toEqual({ resumesIn: RESUME_MS - 1_000 });
+    e.wait(RESUME_MS - 1_000);
+    alarm(e);
+    expect(e.look(ben).activity!.paused).toBeNull();
+    // The same time left as when it stopped, and the deadline moved on by the whole pause.
+    expect(left(e, ben)).toBe(before);
+    expect(deadline(e.d)).toBe(due + 10 * 60_000 + RESUME_MS);
+    e.ok(ben, { t: 'act', m: { t: 'clue', i: 0, text: 'warm' } });
+  });
+
+  it('stops a Resume’s 3, 2, 1 when the host pauses again, and adds up two pauses', () => {
+    const e = writing();
+    const due = deadline(e.d)!;
+    e.ok(annPhone, { t: 'pause' });
+    e.wait(60_000);
+    e.ok(annPhone, { t: 'resume' });
+    e.wait(1_000);
+    e.ok(annPhone, { t: 'pause' });
+    expect(e.look(ben).activity!.paused).toEqual({ resumesIn: null });
+    e.wait(RESUME_MS);
+    alarm(e);
+    expect(e.look(ben).activity!.paused).toEqual({ resumesIn: null });
+    e.ok(annPhone, { t: 'resume' });
+    e.wait(RESUME_MS);
+    alarm(e);
+    expect(e.look(ben).activity!.paused).toBeNull();
+    e.wait(1_000);
+    e.ok(annPhone, { t: 'pause' });
+    e.wait(30_000);
+    e.ok(annPhone, { t: 'resume' });
+    e.wait(RESUME_MS);
+    alarm(e);
+    expect(deadline(e.d)).toBe(due + 60_000 + 1_000 + RESUME_MS + RESUME_MS + 30_000 + RESUME_MS);
+  });
+
+  it('ends a paused game when the host ends it, and starts the next unpaused', () => {
+    const e = writing();
+    e.ok(annPhone, { t: 'pause' });
+    e.ok(annPhone, { t: 'end' });
+    expect(e.d.now).toBeNull();
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'quick' } });
+    expect(e.look(ben).activity!.paused).toBeNull();
+  });
+});
 
 describe('a room in its venue', () => {
   it('runs an evening over sockets, writing the code’s row', async () => {
@@ -580,6 +682,21 @@ describe('Webecke Party’s API', () => {
     expect(hosts.get(code)!.data()!.seats[0]).toMatchObject({ name: 'Ann', userId: 'u-ann', secrets: ['annPhoneSecret000000'] });
     expect(await (await call(env, `/api/party/rooms/${code}`, null)).json()).toEqual({ code, seats: 1 });
     expect((await call(env, '/api/party/rooms/ZZZZZZ', null)).status).toBe(404);
+  });
+
+  it('opens a room with a game picked, from that game’s own page, and refuses one that isn’t on the shelf', async () => {
+    const { env, hosts } = apiEnv();
+    const post = (game: unknown) => call(env, '/api/party/rooms', user('Ann'), { method: 'POST', body: JSON.stringify({ seat: 'annPhoneSecret000000', game }) });
+    expect((await post('chess')).status).toBe(400);
+    expect((await post(7)).status).toBe(400);
+    const res = await post('mafia');
+    expect(res.status).toBe(201);
+    const { code } = (await res.json()) as { code: string };
+    expect(hosts.get(code)!.data()!.choice).toBe('mafia');
+    expect(hosts.get(code)!.data()!.now).toBeNull();
+    // Without one, nothing is picked.
+    const plain = (await (await call(env, '/api/party/rooms', user('Ann'), openBody())).json()) as { code: string };
+    expect(hosts.get(plain.code)!.data()!.choice).toBeNull();
   });
 
   it('keeps one person to a few open rooms', async () => {

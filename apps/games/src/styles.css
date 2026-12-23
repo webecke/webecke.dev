@@ -2529,6 +2529,15 @@ html.play-full body {
   overscroll-behavior: none;
 }
 
+/* A party host's Pause (src/party/Pause.tsx): under the header, in the room's top row.
+   A game filling the screen has its own (Goat Royale's and Rang Riot's controllers). */
+.party-pause {
+  top: calc(env(safe-area-inset-top) + 4.5rem);
+}
+html.play-full .party-pause {
+  display: none;
+}
+
 /* The tutorial card (src/tutorial/): each step's picture slides in, taps pulse, a few
    things bob or turn. All still for people who reduce motion. */
 .tut-step {

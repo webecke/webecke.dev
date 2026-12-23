@@ -101,6 +101,13 @@ function useSession(v: SolnoxPartyView, room: RoomView, send: Send, stream: Stre
   const session = made.current.session;
   const mine = v.you.join(',');
   useEffect(() => session.takeWorld(v.world, v.now), [session, v]);
+  // The room's clock stood still while the host paused: start counting from it again.
+  const paused = !!room.activity?.paused;
+  const now = useRef(v.now);
+  now.current = v.now;
+  useEffect(() => {
+    if (!paused) session.restartClock(now.current);
+  }, [session, paused]);
   useEffect(() => session.setSlots(mine ? mine.split(',').map(Number) : []), [session, mine]);
   useEffect(
     () =>
@@ -237,7 +244,7 @@ export function SolnoxPartyPhone({ view, room, send, stream, disabled }: { view:
           </HudRow>
         )}
         <StageBox full={play.on}>
-          <Stage session={session} paused={false} onHud={setHud} label={`${title}, in the party.`} />
+          <Stage session={session} paused={!!room.activity?.paused} onHud={setHud} label={`${title}, in the party.`} />
           {disabled && (
             <div className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-3 py-1 text-sm text-white">
               <WifiOff className="mr-1 inline size-4" aria-hidden /> Reconnecting…
@@ -333,7 +340,7 @@ export function SolnoxPartyTv({
         </span>
       </header>
       <div className="relative min-h-0">
-        <Stage session={session} paused={false} label={`${level.name}, with every team on it.`} />
+        <Stage session={session} paused={!!room.activity?.paused} label={`${level.name}, with every team on it.`} />
         {v.over && (
           <Overlay>
             <p className="font-heading text-5xl font-bold">{Number.isFinite(best) ? 'Level done' : 'Nobody made it through'}</p>

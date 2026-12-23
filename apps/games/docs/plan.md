@@ -37,18 +37,26 @@ Each step is one pull request, in this order.
     world; positions stream to everyone) (#221 and #220, deployed).
   - [x] **Undertow** (the server clock) (#216, deployed).
 - [x] **4. Clash of Quips** (#219, deployed): 150 prompts of our own, in four groups.
-- [ ] **4½. Picking a game, and loading only what's played** (this pull request).
+- [x] **4½. Picking a game, and loading only what's played** (#222, deployed).
   - A new room has no game picked; the host's Pick a game opens the list, and every phone
     and TV shows the one picked in its own look.
   - After a game the host gets What next?: Play again, or Pick a different game.
   - The TV shows the shelf's games going by while none is picked.
   - Each game's screens download when it's picked, not with the room.
-  - A medieval quip duel: two players answer the same prompt, and everyone else votes.
-  - Our own prompts, family friendly. The host can skip an answer on screen.
-  - It needs its own short design first: rounds, scoring and the look.
-- [ ] **5. One-game rooms.**
-  - Each live game's own pages move onto rooms.
-  - Their old venue kinds and near-identical hosts go.
+- [ ] **5. One-game rooms.** A game's Host button opens a party room with that game
+  picked; its own online lobby, venue kind and host go.
+  - [ ] **Shared** (#228): a room can open with a game picked
+    (`{ game }` when opening), old game links forward to wherever their code is now
+    (`CodeForward`), and a code still holding a game of a kind that's gone counts as free.
+  - [ ] **Pause** (#228): the host pauses any game for a moment. Games see
+    the room's game clock, which stands still while paused, so timers stop and pick up
+    where they were; the games running on a page or TV stand still there. Resume counts
+    down 3, 2, 1.
+  - [ ] **Each game**, one pull request each: Mafia, Undertow, Tuned In, Goat Royale, Rang
+    Riot, Bannerfall, Sol & Nox. Bannerfall and Sol & Nox get a step to pick your seat (and
+    partner), and Sol & Nox a Next level button after a cleared level.
+  - [ ] **Cleanup**, once no old codes are live: their code lists in `codes.ts`, and a
+    migration dropping the old games' code tables (the record tables stay).
 - [ ] Shared parts, once several games are in: one people list, one countdown, the code
   card and the results card. For now the room has its own and each game keeps its own.
 

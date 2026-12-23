@@ -438,7 +438,7 @@ function PhoneBattle({ v, room, send, running, ready }: { v: PartyView; room: Ro
             humans={humans}
             flip={flip}
             fieldMax={fieldMax}
-            paused={over}
+            paused={over || !!room.activity?.paused}
             onScene={setScene}
             onOver={(w) => running.local && send({ t: 'run', m: { t: 'over', winner: w } })}
           />
@@ -503,7 +503,15 @@ export function BannerfallPartyTv({ view, room, corner, stream, send }: { view: 
         </p>
       </section>
       <div className="relative flex items-center" style={{ width: 'calc((100svh - 4rem) * 0.625)' }}>
-        <Battle key={running.key} engine={running.engine} humans={[]} flip={false} fieldMax="calc((100svh - 4rem) * 0.625)" paused={over} onScene={setScene} />
+        <Battle
+          key={running.key}
+          engine={running.engine}
+          humans={[]}
+          flip={false}
+          fieldMax="calc((100svh - 4rem) * 0.625)"
+          paused={over || !!room.activity?.paused}
+          onScene={setScene}
+        />
         {(over || !runnerHere || !ready) && (
           <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-[#101626]/75 p-8 text-center text-white">
             <div className="flex flex-col items-center gap-4">
