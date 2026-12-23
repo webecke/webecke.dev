@@ -7,7 +7,7 @@
 import { Avatar, Button, cn } from '@webecke/ui';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { BANDS, DIAL_MAX, type NeedleResult } from '../../../shared/tuned/online';
+import { BANDS, DIAL_MAX, TOP_POINTS, type NeedleResult } from '../../../shared/tuned/online';
 import { CX, CY, H, R, W, facePlaces, point, roomFor } from './geometry';
 
 /** A wedge of the dial from notch `a` to notch `b` (fractions allowed), out to radius `r`. */
@@ -173,7 +173,8 @@ export function Dial({ signal, bands = true, needle, onTune, needles, left, righ
             <stop offset="0.7" stopColor="#141236" />
             <stop offset="1" stopColor="#0b0a22" />
           </radialGradient>
-          <filter id={`${id}-glow`} x="-50%" y="-50%" width="200%" height="200%">
+          {/* In the drawing's own units: sized by the line itself, a straight up one has no width and isn't drawn at all. */}
+          <filter id={`${id}-glow`} filterUnits="userSpaceOnUse" x={-W} y={-W} width={3 * W} height={3 * W}>
             <feGaussianBlur stdDeviation="2.5" />
           </filter>
         </defs>
@@ -192,7 +193,7 @@ export function Dial({ signal, bands = true, needle, onTune, needles, left, righ
           <circle key={i} cx={x} cy={y} r={r} fill="#ffffff" opacity="0.55" />
         ))}
 
-        {/* The signal's bands, widest first, and their points. */}
+        {/* The signal's bands, widest first. */}
         {signal !== null && bands && (
           <g className="tuned-bands">
             {[...BANDS].reverse().map((b) => (
@@ -203,19 +204,6 @@ export function Dial({ signal, bands = true, needle, onTune, needles, left, righ
                 opacity={b.points === 5 ? 1 : 0.85}
               />
             ))}
-            {BANDS.map((b) => {
-              const at = [signal - (b.within - 2), signal + (b.within - 2)];
-              return (b.points === 5 ? [signal] : at)
-                .filter((v) => v >= 1 && v <= DIAL_MAX - 1)
-                .map((v, i) => {
-                  const p = point(v, R - 16);
-                  return (
-                    <text key={`${b.points}-${i}`} x={p.x} y={p.y + 4} textAnchor="middle" fontSize="12" fontWeight="700" fill="#0b0a22">
-                      {b.points}
-                    </text>
-                  );
-                });
-            })}
           </g>
         )}
 
@@ -238,26 +226,45 @@ export function Dial({ signal, bands = true, needle, onTune, needles, left, righ
           );
         })}
 
-        {/* The signal itself, once it shows: a spark on the rim, and a beam from the middle while there are no bands. */}
-        {signal !== null && (
-          <g className="tuned-signal">
-            {(() => {
-              const p = point(signal, R + 10);
-              const q = point(signal, R - 2);
-              return (
-                <>
-                  {!bands && (
-                    <>
-                      <line x1={CX} y1={CY} x2={q.x} y2={q.y} stroke="#ffbf47" strokeWidth="9" strokeLinecap="round" opacity="0.5" filter={`url(#${id}-glow)`} />
-                      <line x1={CX} y1={CY} x2={q.x} y2={q.y} stroke="#ffe3a3" strokeWidth="3" strokeLinecap="round" />
-                    </>
-                  )}
-                  <line x1={p.x} y1={p.y} x2={q.x} y2={q.y} stroke="#ffffff" strokeWidth="3" strokeLinecap="round" />
-                  <circle cx={p.x} cy={p.y} r="4.5" fill="#ffffff" />
-                </>
-              );
-            })()}
+        {/* The signal while there are no bands (its giver looking at it): a beam, and a spark on the rim. */}
+        {signal !== null && !bands && (
+          <g>
+            <line x1={CX} y1={CY} x2={point(signal, R - 2).x} y2={point(signal, R - 2).y} stroke="#ffbf47" strokeWidth="9" strokeLinecap="round" opacity="0.5" filter={`url(#${id}-glow)`} />
+            <line x1={CX} y1={CY} x2={point(signal, R + 10).x} y2={point(signal, R + 10).y} stroke="#ffe3a3" strokeWidth="3" strokeLinecap="round" />
+            <circle cx={point(signal, R + 10).x} cy={point(signal, R + 10).y} r="4.5" fill="#ffffff" />
           </g>
+        )}
+
+        {/* The answer, when it's time to score: the brightest thing here, over everyone's needles, with the points. */}
+        {signal !== null && bands && (
+          <>
+            <g className="tuned-points">
+              {BANDS.filter((b) => b.points !== TOP_POINTS).flatMap((b) =>
+                [signal - (b.within - 2), signal + (b.within - 2)]
+                  .filter((v) => v >= 1 && v <= DIAL_MAX - 1)
+                  .map((v) => (
+                    <text key={`${b.points}-${v}`} x={point(v, R - 16).x} y={point(v, R - 16).y + 4} textAnchor="middle" fontSize="12" fontWeight="700" fill="#0b0a22">
+                      {b.points}
+                    </text>
+                  )),
+              )}
+            </g>
+            {/* Drawn pointing straight up from the dial's middle, then turned to the signal. */}
+            <g transform={`rotate(${(signal / DIAL_MAX) * 180 - 90} ${CX} ${CY})`}>
+              <g className="tuned-answer">
+                <line x1={CX} y1={CY} x2={CX} y2={CY - R} stroke="#ffd166" strokeWidth="20" strokeLinecap="round" opacity="0.9" filter={`url(#${id}-glow)`} className="tuned-pulse" />
+                <line x1={CX} y1={CY} x2={CX} y2={CY - R - 6} stroke="#0b0a22" strokeWidth="9" />
+                <line x1={CX} y1={CY} x2={CX} y2={CY - R - 6} stroke="#ffffff" strokeWidth="6" />
+                <path d={`M${CX} ${CY - R + 3}l-11 -22h22z`} fill="#ffffff" stroke="#0b0a22" strokeWidth="2" strokeLinejoin="round" />
+              </g>
+            </g>
+            <g className="tuned-points">
+              <circle cx={point(signal, R - 20).x} cy={point(signal, R - 20).y} r="10" fill={BAND_COLORS[TOP_POINTS]} stroke="#ffffff" strokeWidth="2.5" />
+              <text x={point(signal, R - 20).x} y={point(signal, R - 20).y + 4.8} textAnchor="middle" fontSize="14" fontWeight="800" fill="#0b0a22">
+                {TOP_POINTS}
+              </text>
+            </g>
+          </>
         )}
 
         {/* Your needle. */}

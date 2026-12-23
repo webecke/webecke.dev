@@ -16,12 +16,12 @@ export const point = (v: number, r: number) => ({
 
 /** How wide faces may be, biggest first: a crowd at one spot gets smaller ones, so its stack isn't so tall. */
 export const FACE_SIZES = [27, 23, 19, 16] as const;
-/** Faces start past the rim and the signal's spark. */
-const FACES_FROM = R + 16;
+/** Faces start past the rim and the arrow at the answer. */
+const FACES_FROM = R + 22;
 /** How deep the layers may get before the next size down is tried: four of the biggest. */
 const FACES_DEEP = 4 * (FACE_SIZES[0] + 1);
 /** The room a dial with one layer of faces needs, past the sides and the top. */
-const PAD = { side: 34, top: 24 };
+const PAD = { side: 40, top: 30 };
 
 export interface Faces {
   size: number;
