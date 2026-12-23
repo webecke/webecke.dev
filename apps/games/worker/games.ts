@@ -20,7 +20,6 @@ import { handleStarslice } from './starslice';
 import { handleTable } from './table/api';
 import { handleTack } from './tack/api';
 import { handleUndertow } from './undertow/api';
-import { handleTuned } from './tuned/api';
 import { handleParty } from './party/api';
 import { handlePlays } from './plays';
 import { handleSaves } from './saves';
@@ -63,7 +62,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   bannerfall: (request, env, user) => handleBannerfall(request, env, user),
   solnox: (request, env, user) => handleSolnox(request, env, user),
   undertow: (request, env, user) => handleUndertow(request, env, user),
-  tuned: (request, env, user) => handleTuned(request, env, user),
+  // Tuned In is played only in a Webecke Party room (/api/party/): its own lobby has gone.
+  tuned: async () => fail('Not found', 404),
   // Clash of Quips is played only in a Webecke Party room (/api/party/): it has no API of its own.
   quips: async () => fail('Not found', 404),
   // 36 Questions is played on one phone: it keeps nothing on the server.
