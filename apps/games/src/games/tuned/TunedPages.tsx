@@ -27,13 +27,13 @@ import {
   LogOut,
   Maximize,
   Mic,
+  OctagonX,
   Play,
   Radio,
   RefreshCw,
   Satellite,
   Share2,
   SkipForward,
-  Square,
   Timer,
   Trophy,
   Tv,
@@ -1037,7 +1037,7 @@ function HostTools({ g, send, disabled }: StageProps) {
         </Button>
       )}
       <Button variant="ghost" onClick={() => confirm('End the game for everyone?') && send({ t: 'cancel' })} disabled={disabled}>
-        <Square /> End the game
+        <OctagonX /> End the game
       </Button>
     </Panel>
   );

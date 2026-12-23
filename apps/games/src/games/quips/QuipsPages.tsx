@@ -9,7 +9,7 @@
  * never anyone's prompts or answers before they're shown.
  */
 import { Avatar, Button, ButtonLink, Container, Input, cn } from '@webecke/ui';
-import { ArrowLeft, ArrowRight, Ban, Check, Crown, Feather, Maximize, PartyPopper, ScrollText, Square, Swords, Timer, Trophy, Undo2, Users, WifiOff } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Ban, Check, Crown, Feather, Maximize, PartyPopper, OctagonX, ScrollText, Swords, Timer, Trophy, Undo2, Users, WifiOff } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   ANSWER_MAX,
@@ -626,7 +626,7 @@ function EndGame({ send, disabled }: { send: Send; disabled: boolean }) {
       disabled={disabled}
       className="self-start"
     >
-      <Square /> {sure ? 'Tap again to end it' : 'End the game'}
+      <OctagonX /> {sure ? 'Tap again to end it' : 'End the game'}
     </Button>
   );
 }
