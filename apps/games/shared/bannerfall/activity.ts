@@ -1,27 +1,31 @@
 /**
  * Bannerfall as a Webecke Party activity (shared/party/activity.ts). It runs on a player's
- * page (`runsOn: 'page'`), as online battles run on the host's page today: that page (the
- * room's runner) runs the battle with the game's own rules (game.ts) and plays its own seat
- * too. Only what's around the battle is the room's: who sits where, their troops, the
- * battle's number and how it ended.
+ * page (`runsOn: 'page'`): that page (the room's runner) runs the battle with the game's own
+ * rules (game.ts) and plays its own seat too. Only what's around the battle is the room's:
+ * who sits where, their troops, the battle's number and how it ended.
  *
- * - **Seats**, in the room's order: Blue, then Red, then Blue's right half, then Red's.
- *   Three or four players always play two on two; computer players at the host's level
- *   fill the empty seats.
- * - **Troops:** first a short step where each phone sends its own saved loadout (and may
- *   change it). The battle starts when everyone's ready, or after `TROOPS_MS`.
+ * - **Seats** first (`seats`): Bannerfall's four seats are Blue's left and right halves,
+ *   then Red's (online.ts); one on one uses only each side's left. Everyone starts without
+ *   a seat and picks one: a seat holds one person, anyone may move to an empty one or stand
+ *   up, and a player who leaves frees theirs. Two on two, the left half holds the catapult
+ *   and the right half the rally horn. The host may switch between one on one and two on
+ *   two (three or four players always play two on two), seat anyone still standing in the
+ *   empty seats, and starts once everyone has a seat. Computer players at the host's level
+ *   take the empty seats.
+ * - **Troops** next (`troops`): each phone sends its own saved loadout (and may change
+ *   it). The battle starts when everyone's ready, or after `TROOPS_MS`.
  * - **The stream:** players' asks (send a troop, use a power) go to the runner only, with
  *   their seat; the runner's snaps go to every other page. Both are checked here.
  * - **The runner** says when it starts running the battle (`begin`) and how it ended
  *   (`over`, with the winning side). A battle can't be picked up on another page, so when
  *   the runner's page goes, the next runner starts it again from the beginning, with the
  *   same seats and troops: `run` counts the starts, so pages can say so.
- * - **Leaving:** a player who leaves the room is played by a computer from then on; when
- *   nobody's left playing, it's over with no winner.
+ * - **Leaving:** a player who leaves the room frees their seat, and in the battle is played
+ *   by a computer from then on; when nobody's left playing, it's over with no winner.
  *
  * Its result: everyone on the winning side. No React.
  */
-import type { Activity, ActivityChange, ActivitySeat } from '../party/activity';
+import type { Activity, ActivityChange, ActivitySeat, From } from '../party/activity';
 import { BOT_LEVELS, isBotLevel, type BotLevel } from './ai';
 import type { GameEvent, SeatSetup, Setup, Side } from './game';
 import { MAPS, isMapId, type MapId } from './maps';
@@ -50,7 +54,7 @@ export function parsePartySettings(raw: unknown): PartySettings | null {
   return { map: s.map, teams: s.teams, bots: s.bots };
 }
 
-/** Someone playing, in their seat. */
+/** Someone playing, in a seat or still picking one. */
 export interface PartyPlayer {
   key: string;
   name: string;
@@ -60,12 +64,14 @@ export interface PartyPlayer {
 }
 
 export interface PartyBattle {
-  phase: 'troops' | 'battle' | 'over';
+  phase: 'seats' | 'troops' | 'battle' | 'over';
   map: MapId;
   teams: boolean;
   bots: BotLevel;
   /** Bannerfall's four seats (online.ts: Blue's left and right, then Red's). Null: a computer player, or a seat not in play. */
   seats: (PartyPlayer | null)[];
+  /** Players without a seat yet, in the room's order. Only in the seats step. (Missing in a game saved before the seats step.) */
+  standing?: PartyPlayer[];
   /** When the troops step ends (ms since 1970), or null. */
   deadline: number | null;
   /** How many times a runner has started the battle: more than one means it started again. */
@@ -75,7 +81,17 @@ export interface PartyBattle {
   winner: Side | null;
 }
 
-export type PartyMessage = { t: 'troops'; troops: Fighter[] } | { t: 'ready' };
+export type PartyMessage =
+  /** The seats step: take an empty seat (or move to one), or stand up. */
+  | { t: 'sit'; seat: number }
+  | { t: 'stand' }
+  /** The host, in the seats step: one on one or two on two; seat everyone standing; start picking troops. */
+  | { t: 'teams'; teams: boolean }
+  | { t: 'fill' }
+  | { t: 'start' }
+  /** The troops step. */
+  | { t: 'troops'; troops: Fighter[] }
+  | { t: 'ready' };
 
 /** What the runner's page says. */
 export type RunnerMessage = { t: 'begin'; seat: string | null } | { t: 'over'; winner: Side };
@@ -87,8 +103,12 @@ export interface PartyView {
   teams: boolean;
   bots: BotLevel;
   seats: (PartyPlayer | null)[];
+  /** Players still picking a seat. */
+  standing: PartyPlayer[];
   /** Your seat (0 to 3), or null. */
   you: number | null;
+  /** You're playing (seated or not). */
+  playing: boolean;
   run: number;
   /** Whose page runs the battle (their name), once it has started. */
   runBy: string | null;
@@ -97,10 +117,54 @@ export interface PartyView {
   timeLeft: number | null;
 }
 
-/** The seats players take, in the room's order. */
+/** The seats in the order Seat the rest fills them: Blue, then Red, then Blue's right half, then Red's. */
 export const seatOrder = (teams: boolean): number[] => (teams ? [0, 2, 1, 3] : [0, 2]);
 
-const people = (d: PartyBattle) => d.seats.filter((s): s is PartyPlayer => s !== null);
+const standingOf = (d: PartyBattle) => d.standing ?? [];
+/** Everyone playing: seated, then standing. */
+const people = (d: PartyBattle) => [...d.seats.filter((s): s is PartyPlayer => s !== null), ...standingOf(d)];
+
+/** Sits everyone standing in the empty seats in play, in seatOrder. */
+function fill(d: PartyBattle): PartyBattle {
+  const seats = [...d.seats];
+  const rest = [...standingOf(d)];
+  for (const i of seatOrder(d.teams)) if (!seats[i] && rest.length) seats[i] = rest.shift()!;
+  return { ...d, seats, standing: rest };
+}
+
+/** The seats step: who may sit where, and what the host may do. */
+function applySeats(d: PartyBattle, from: From, msg: PartyMessage, now: number): ActivityChange<PartyBattle> {
+  const seated = d.seats.findIndex((s) => s?.key === from.seat);
+  const stand = standingOf(d).find((p) => p.key === from.seat);
+  const me = seated >= 0 ? d.seats[seated]! : stand;
+  if (msg.t === 'sit' || msg.t === 'stand') {
+    if (!me) return { error: 'You’re watching this battle.' };
+    if (msg.t === 'stand') {
+      if (seated < 0) return { data: d };
+      return { data: { ...d, seats: d.seats.map((s, j) => (j === seated ? null : s)), standing: [...standingOf(d), me] } };
+    }
+    if (!seatsInPlay(d.teams).includes(msg.seat)) return { error: 'That seat isn’t in this battle.' };
+    if (msg.seat === seated) return { data: d };
+    if (d.seats[msg.seat]) return { error: 'That seat is taken.' };
+    const seats = d.seats.map((s, j) => (j === msg.seat ? me : j === seated ? null : s));
+    return { data: { ...d, seats, standing: standingOf(d).filter((p) => p.key !== me.key) } };
+  }
+  if (msg.t === 'troops' || msg.t === 'ready') return { error: me ? 'Pick your seat first.' : 'You’re watching this battle.' };
+  if (!from.host) return { error: 'Only the host can do that.' };
+  if (msg.t === 'teams') {
+    if (!msg.teams && people(d).length > 2) return { error: 'Three or four players play two on two.' };
+    // One on one frees the right halves: whoever sat there stands.
+    const inPlay = seatsInPlay(msg.teams);
+    const freed = d.seats.filter((s, i): s is PartyPlayer => s !== null && !inPlay.includes(i));
+    return { data: { ...d, teams: msg.teams, seats: d.seats.map((s, i) => (inPlay.includes(i) ? s : null)), standing: [...standingOf(d), ...freed] } };
+  }
+  if (msg.t === 'start') {
+    if (standingOf(d).length) return { error: 'Everyone needs a seat first.' };
+    return { data: { ...d, phase: 'troops', standing: [], deadline: now + TROOPS_MS } };
+  }
+  // Seat the rest.
+  return { data: fill(d) };
+}
 
 /** Once everyone playing is ready, the battle starts. */
 function maybeBattle(d: PartyBattle): PartyBattle {
@@ -171,29 +235,29 @@ export const bannerfallActivity: Activity<PartyBattle, PartySettings, PartyMessa
   runsOn: 'page',
   settings: { initial: PARTY_SETTINGS, parse: parsePartySettings },
 
-  start({ players, settings }, ctx) {
+  start({ players, settings }) {
     if (players.length < 1 || players.length > 4) return { error: 'Bannerfall takes one to four players.' };
     const teams = settings.teams || players.length > 2;
     const seats: (PartyPlayer | null)[] = Array.from({ length: SEATS }, () => null);
-    seatOrder(teams).forEach((seat, i) => {
-      const p = players[i];
-      if (p) seats[seat] = asPlayer(p);
-    });
-    return { data: { phase: 'troops', map: settings.map, teams, bots: settings.bots, seats, deadline: ctx.now.getTime() + TROOPS_MS, run: 0, runBy: null, winner: null } };
+    return { data: { phase: 'seats', map: settings.map, teams, bots: settings.bots, seats, standing: players.map(asPlayer), deadline: null, run: 0, runBy: null, winner: null } };
   },
 
   parse(raw) {
     if (!raw || typeof raw !== 'object') return null;
     const m = raw as Record<string, unknown>;
+    if (m.t === 'sit' && Number.isInteger(m.seat) && (m.seat as number) >= 0 && (m.seat as number) < SEATS) return { t: 'sit', seat: m.seat as number };
+    if (m.t === 'teams' && typeof m.teams === 'boolean') return { t: 'teams', teams: m.teams };
+    if (m.t === 'stand' || m.t === 'fill' || m.t === 'start' || m.t === 'ready') return { t: m.t };
     if (m.t === 'troops' && Array.isArray(m.troops) && m.troops.length <= 10) return { t: 'troops', troops: cleanLoadout(m.troops) };
-    if (m.t === 'ready') return { t: 'ready' };
     return null;
   },
 
-  apply(d, from, msg): ActivityChange<PartyBattle> {
+  apply(d, from, msg, ctx): ActivityChange<PartyBattle> {
+    if (d.phase === 'seats') return applySeats(d, from, msg, ctx.now.getTime());
     const i = d.seats.findIndex((s) => s?.key === from.seat);
     if (i < 0) return { error: 'You’re watching this battle.' };
     if (d.phase !== 'troops') return { error: 'The battle has started.' };
+    if (msg.t !== 'troops' && msg.t !== 'ready') return { error: 'The seats are set.' };
     const me = d.seats[i]!;
     if (me.ready) return msg.t === 'ready' ? { data: d } : { error: 'You’re ready: your troops are set.' };
     const next = msg.t === 'ready' ? { ...me, ready: true } : { ...me, troops: msg.troops };
@@ -203,8 +267,13 @@ export const bannerfallActivity: Activity<PartyBattle, PartySettings, PartyMessa
   join: (d) => ({ data: d }),
 
   leave(d, seat) {
-    if (!d.seats.some((s) => s?.key === seat)) return { data: d };
-    const n: PartyBattle = { ...d, seats: d.seats.map((s) => (s?.key === seat ? null : s)), runBy: d.runBy === seat ? null : d.runBy };
+    if (!people(d).some((p) => p.key === seat)) return { data: d };
+    const n: PartyBattle = {
+      ...d,
+      seats: d.seats.map((s) => (s?.key === seat ? null : s)),
+      standing: standingOf(d).filter((p) => p.key !== seat),
+      runBy: d.runBy === seat ? null : d.runBy,
+    };
     if (d.phase !== 'over' && people(n).length === 0) return { data: { ...n, phase: 'over', deadline: null, winner: null } };
     return { data: maybeBattle(n) };
   },
@@ -221,7 +290,9 @@ export const bannerfallActivity: Activity<PartyBattle, PartySettings, PartyMessa
       teams: d.teams,
       bots: d.bots,
       seats: d.seats,
+      standing: standingOf(d),
       you: you >= 0 ? you : null,
+      playing: !!looking.seat && people(d).some((p) => p.key === looking.seat),
       run: d.run,
       runBy,
       winner: d.winner,

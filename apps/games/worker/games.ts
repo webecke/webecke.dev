@@ -13,7 +13,6 @@ import { fail } from './http';
 import { handleMafia } from './mafia/api';
 import { handleRangRiot } from './rangriot/api';
 import { handleRoyale } from './royale/api';
-import { handleBannerfall } from './bannerfall/api';
 import { handleSolnox } from './solnox/api';
 import { handleMaki } from './maki';
 import { handleStarslice } from './starslice';
@@ -60,7 +59,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   crowns: (request, env, user) => handleTable('crowns', request, env, user),
   royale: (request, env, user) => handleRoyale(request, env, user),
   rangriot: (request, env, user) => handleRangRiot(request, env, user),
-  bannerfall: (request, env, user) => handleBannerfall(request, env, user),
+  // Bannerfall plays online only in a Webecke Party room (/api/party/): its own online battles are gone.
+  bannerfall: async () => fail('Not found', 404),
   solnox: (request, env, user) => handleSolnox(request, env, user),
   undertow: (request, env, user) => handleUndertow(request, env, user),
   tuned: (request, env, user) => handleTuned(request, env, user),
