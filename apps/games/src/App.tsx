@@ -25,8 +25,7 @@
  *         /sumo  Goat Sumo;  /sumo/play/<friend|easy|medium|hard>  a match on this phone
  *         /royale  Goat Royale;  /royale/<CODE>/tv  party mode on a big screen;  /royale/<CODE>  a phone as a controller;
  *                  /royale/play/<foes>/<level>  a brawl on this screen
- *         /rangriot  Rang Riot;  /rangriot/play  a match on this screen;  /rangriot/<CODE>/tv  party mode on a big screen;
- *                  /rangriot/<CODE>  a phone as a controller
+ *         /rangriot  Rang Riot;  /rangriot/play  a match on this screen;  /rangriot/<CODE>(/tv)  old party mode links, forwarded
  *         /weave  Spellweave's map of levels;  /weave/<n>  level n
  *         /dash, /parry, /slinger, /tiles  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles;
  *         /<game>/leaderboard(/today)  their leaderboards, all time and today (/best is all time too)
@@ -62,6 +61,7 @@ import { ButtonLink, Container } from '@webecke/ui';
 import { useKnownUser } from '@webecke/sdk/react';
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { OfflineNote } from './components/OfflineNote';
+import { CodeForward } from './components/CodeForward';
 import { SAVE_ADOPTED } from './saves';
 import { useSaveSync } from './useSaveSync';
 import { Header } from './components/Header';
@@ -152,8 +152,6 @@ const RoyaleTv = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ 
 const RoyalePad = lazy(() => import('./games/royale/RoyalePages').then((m) => ({ default: m.RoyalePad })));
 const RiotHome = lazy(() => import('./games/rangriot/RiotPages').then((m) => ({ default: m.RiotHome })));
 const RiotLocal = lazy(() => import('./games/rangriot/RiotPages').then((m) => ({ default: m.RiotLocal })));
-const RiotTv = lazy(() => import('./games/rangriot/RiotPages').then((m) => ({ default: m.RiotTv })));
-const RiotPad = lazy(() => import('./games/rangriot/RiotPages').then((m) => ({ default: m.RiotPad })));
 const BeaconHome = lazy(() => import('./games/beacon/BeaconPages').then((m) => ({ default: m.BeaconHome })));
 const BeaconArmory = lazy(() => import('./games/beacon/BeaconPages').then((m) => ({ default: m.BeaconArmory })));
 const BeaconWorkshop = lazy(() => import('./games/beacon/BeaconPages').then((m) => ({ default: m.BeaconWorkshop })));
@@ -198,8 +196,8 @@ export function App() {
   useTheme(path);
   const pageKey = useProgressKey(path);
   // Mafia's, Undertow's, Tuned In's and Goat Royale's TV screens fill the screen, with no header (and
-  // nobody's picture in it); so does a phone that's a Goat Royale controller. Rang Riot's are the same.
-  const tv = /^\/(mafia|undertow|royale|tuned|party)\/(?:[a-zA-Z]{2}){2,3}\/tv$/.test(path) || /^\/(royale|rangriot)\/(?:[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{2}){2,3}(\/tv)?$/.test(path);
+  // nobody's picture in it); so does a phone that's a Goat Royale controller.
+  const tv = /^\/(mafia|undertow|royale|tuned|party)\/(?:[a-zA-Z]{2}){2,3}\/tv$/.test(path) || /^\/(royale)\/(?:[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{2}){2,3}(\/tv)?$/.test(path);
   return (
     <div className="flex min-h-svh flex-col">
       {/* The games list, Tack's and Mafia's pages use a desktop's room, so the header lines up with them. */}
@@ -797,12 +795,8 @@ function Page({ path: asked }: { path: string }) {
       </Loading>
     );
   const riot = path.match(/^\/rangriot\/((?:[B-DF-HJ-NP-TV-XZ]{2}){2,3})(\/tv)?$/);
-  if (riot)
-    return (
-      <Loading>
-        {riot[2] ? <RiotTv key={path} code={riot[1]!} /> : <RiotPad key={path} code={riot[1]!} />}
-      </Loading>
-    );
+  // Party mode is a party room now: old links go to wherever their code is.
+  if (riot) return <CodeForward key={path} code={riot[1]!} back="/rangriot" />;
   if (path === '/gemnook')
     return (
       <Loading>
