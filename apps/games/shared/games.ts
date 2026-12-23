@@ -27,6 +27,7 @@
  *   join code. Sol & Nox is a co-op platformer: pairs race the same level online, or two
  *   share one keyboard.
  * - party: a room of people, each on their own phone, by a join code, with a host.
+ *   Clash of Quips is played only in a Webecke Party room.
  * - talk: games you play by talking, on one phone: questions that go a little deeper as
  *   you take turns, or twenty yes-or-no questions to guess what someone's thinking of.
  */
@@ -83,6 +84,7 @@ export const GAME_TYPE_OF = {
   mafia: 'party',
   undertow: 'party',
   tuned: 'party',
+  quips: 'party',
   questions: 'talk',
   twenty: 'talk',
 } as const satisfies Record<string, GameType>;

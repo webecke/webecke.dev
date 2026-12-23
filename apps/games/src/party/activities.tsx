@@ -13,6 +13,8 @@ import { MafiaBanner, MafiaPhone, MafiaTv, PartyMafiaSettings } from '../games/m
 import { RoyaleBanner, RoyalePhone, RoyaleSettingsForm, RoyaleTv } from '../games/royale/RoyaleParty';
 import { Countdown, TunedBanner, TunedPlay, TunedSettings, TunedTvScreen } from '../games/tuned/TunedPages';
 import { UndertowBanner, UndertowPhone, UndertowSettings, UndertowTv } from '../games/undertow/Party';
+import type { Settings as QuipsSettingsValue } from '../../shared/quips/online';
+import { QuipsBanner, QuipsPhone, QuipsSettings, QuipsTv } from '../games/quips/QuipsPages';
 import type { StreamPort } from './stream';
 
 export interface ActivityUi {
@@ -95,5 +97,14 @@ export const ACTIVITY_UI: Record<ActivityId, ActivityUi> = {
     Settings: ({ settings, players, onChange, disabled }) => <RoyaleSettingsForm settings={settings as RoyaleSettings} players={players} onChange={onChange} disabled={disabled} />,
     Phone: RoyalePhone,
     Tv: RoyaleTv,
+  },
+  quips: {
+    name: 'Clash of Quips',
+    blurb: 'Two answers duel, everyone votes for the better one.',
+    theme: 'quips',
+    Banner: ({ tv }) => <QuipsBanner tv={tv} />,
+    Settings: ({ settings, players, onChange, disabled }) => <QuipsSettings settings={settings as QuipsSettingsValue} players={players} onChange={onChange} disabled={disabled} />,
+    Phone: ({ view, room, send, disabled }) => <QuipsPhone view={view} room={room} send={send} disabled={disabled} />,
+    Tv: ({ view, room, connected, corner }) => <QuipsTv view={view} room={room} connected={connected} corner={corner} />,
   },
 };

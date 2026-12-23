@@ -31,6 +31,7 @@ import { TilesIcon } from './tiles/TilesIcon';
 import { WeaveIcon } from './weave/Art';
 import { UndertowIcon } from './undertow/art';
 import { TunedIcon } from './tuned/art';
+import { QuipsIcon } from './quips/art';
 import { WaddleIcon } from './waddle/WaddleIcon';
 import { QuestionsIcon } from './questions/art';
 import { TwentyIcon } from './twenty/art';
@@ -237,6 +238,15 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: TunedIcon,
     players: { min: 2, max: 16 },
     theme: { name: 'tuned', color: '#16123f' },
+  },
+  quips: {
+    slug: 'quips',
+    name: 'Clash of Quips',
+    hook: 'A medieval duel of wits',
+    tagline: 'Two players answer the same prompt, and everyone else votes for the better answer. 3 to 16 players, in a Webecke Party.',
+    Icon: QuipsIcon,
+    players: { min: 3, max: 16 },
+    theme: { name: 'quips', color: '#4a2a7a' },
   },
   tack: {
     slug: 'tack',
