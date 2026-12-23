@@ -10,6 +10,7 @@ import type { RiotSettings } from '../../shared/rangriot/activity';
 import type { RoyaleSettings } from '../../shared/royale-activity';
 import type { ClientMessage as TunedMessage, GameView, Settings as TunedSettingsValue } from '../../shared/tuned/online';
 import type { PartySettings as MafiaSettings } from '../../shared/mafia/activity';
+import { bannerfallUi } from '../games/bannerfall/party';
 import { MafiaBanner, MafiaPhone, MafiaTv, PartyMafiaSettings } from '../games/mafia/PartyMafia';
 import { RiotBanner, RiotPhone, RiotSettingsForm, RiotTv } from '../games/rangriot/RiotParty';
 import { RoyaleBanner, RoyalePhone, RoyaleSettingsForm, RoyaleTv } from '../games/royale/RoyaleParty';
@@ -128,4 +129,5 @@ export const ACTIVITY_UI: Record<ActivityId, ActivityUi> = {
     Phone: SolnoxPartyPhone,
     Tv: SolnoxPartyTv,
   },
+  bannerfall: bannerfallUi,
 };

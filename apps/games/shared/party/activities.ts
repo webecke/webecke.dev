@@ -2,6 +2,7 @@
  * Every game a Webecke Party room can play (its shelf), by id. A new one is an activity
  * (shared/party/activity.ts) listed here, plus its screens in src/party/activities.tsx.
  */
+import { bannerfallActivity } from '../bannerfall/activity';
 import { mafiaActivity } from '../mafia/activity';
 import { riotActivity } from '../rangriot/activity';
 import { royaleActivity } from '../royale-activity';
@@ -11,7 +12,7 @@ import { tunedActivity } from '../tuned/activity';
 import { undertowActivity } from '../undertow/activity';
 import type { Activity } from './activity';
 
-export const ACTIVITY_IDS = ['tuned', 'mafia', 'undertow', 'royale', 'quips', 'rangriot', 'solnox'] as const;
+export const ACTIVITY_IDS = ['tuned', 'mafia', 'undertow', 'royale', 'quips', 'rangriot', 'solnox', 'bannerfall'] as const;
 export type ActivityId = (typeof ACTIVITY_IDS)[number];
 
 export const ACTIVITIES: Record<ActivityId, Activity<any, any, any>> = {
@@ -22,4 +23,5 @@ export const ACTIVITIES: Record<ActivityId, Activity<any, any, any>> = {
   quips: quipsActivity,
   rangriot: riotActivity,
   solnox: solnoxActivity,
+  bannerfall: bannerfallActivity,
 };
