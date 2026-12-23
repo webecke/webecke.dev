@@ -67,6 +67,7 @@ import { useFullscreen, useTvScreen } from '../../tv';
 import { useLiveSocket } from '../../useLiveSocket';
 import { BAND_COLORS, Dial, NEEDLE_COLORS, NeedleKey } from './Dial';
 import { forgetLastGame, lastGame, saveLastGame } from './storage';
+import { CopyCode } from '../../components/CopyCode';
 
 type Send = (m: ClientMessage) => void;
 
@@ -341,9 +342,7 @@ export function TunedGame({ code }: { code: string }) {
       title={
         <span className="flex items-baseline gap-2">
           <span className="hidden sm:inline">Tuned In</span>
-          <span className="font-heading text-(--brand-accent) tracking-[0.2em]" aria-label={`Code ${g.code.split('').join(' ')}`}>
-            {g.code}
-          </span>
+          <CopyCode code={g.code} className="font-heading text-(--brand-accent) -mx-1 px-1 tracking-[0.2em]" />
         </span>
       }
       action={
@@ -494,7 +493,7 @@ function CodeCard({ code }: { code: string }) {
   return (
     <div className="tuned-sky flex flex-col items-center gap-2 rounded-2xl border p-5 text-center text-white">
       <span className="text-sm tracking-[0.25em] text-white/75 uppercase">Station code</span>
-      <span className="font-heading text-(--brand-accent) text-5xl font-bold tracking-[0.2em] sm:text-7xl">{code}</span>
+      <CopyCode code={code} className="font-heading text-(--brand-accent) px-2 text-5xl font-bold tracking-[0.2em] sm:text-7xl" />
       <span className="text-white/75">Join at {location.host} with this code.</span>
       <Button variant="outline" onClick={share} className="border-white/30 bg-white/10 text-white hover:bg-white/20">
         <Share2 /> {copied ? 'Link copied' : 'Send the link'}

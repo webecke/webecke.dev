@@ -81,7 +81,7 @@ them is using (`worker/venue/codes.ts` looks in all their lists). A code is **6 
 with no vowels (`shared/venue.ts`); games opened before codes grew keep their 4-letter
 codes, and those still work everywhere (`isCode` takes both). Every game tells people to
 join at the front page (`location.host`, games.webecke.dev), not its own address. So any
-join box takes any code: the front page's (the slim gold "Got a code?" bar, whose **Enter
+join box takes any code: the front page's (the slim gold "Join the party" bar, whose **Enter
 code** button opens the code box in a dialog) and each game's ask
 `/api/codes/<CODE>` which game has it, say "Mafia. Taking you there…", and go to
 `/<game>/<CODE>` (`src/components/CodeJoin.tsx`). A code for one game typed into another
@@ -1036,6 +1036,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/plays.ts` | `POST /api/plays` (one play, anyone), `GET /api/plays/stats` (admins only) and `GET /api/plays/popular` (the front page's Popular games, anyone, ids only); `readStats` counts any range of days |
 | `shared/plays.ts` | The counts' shape, the daily cap, and days, weeks (Sunday to Saturday) and months in Utah time |
 | `src/components/CodeJoin.tsx` | Joining by code, for every join box: six letter cells over one field (`CodeCells`, which joins by itself on the sixth letter; an old 4-letter code joins with Enter), asks which game has the code, says where it's taking you and goes there (`CodeJoin`; `JoinBar` and its `CodeDialog` on the front page; `useCodeJoin` for a box drawn its own way, like Goat Royale's) |
+| `src/components/CopyCode.tsx` | A join code you can tap to copy (`CopyCode`, just the code, with "Copied" over it for a moment), wherever a game shows its code on a phone, and `copyText` (the clipboard, with a fallback for older phones) |
 | `src/components/Leaderboard.tsx` | What every game's leaderboards are made of: the page header and tabs, the sign-in prompt, the short board beside a game (`LeaderboardSection`), the board in the drawer when a round ends (`DrawerLeaderboard`) and the list (`BoardList`: the top, then you below a dashed line; `dense` for the drawer). Each game says what a row shows and how to load its board |
 | `src/games/arcade/` | What the arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee) share: the page frame, hearts, boon pick, end of a run (the drawer, then the card over the game) and keys (`Arcade.tsx`), their leaderboards (`Leaderboard.tsx`: all time, shown beside the game and at `/<game>/leaderboard`, and today at `/<game>/leaderboard/today`), and what they keep on the phone (`storage.ts`: each person's best, an account save, and which boons and enemies they've seen) |
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |

@@ -18,7 +18,9 @@ Each step is one pull request, in this order.
   - The join box shows 6 cells and joins on the sixth letter. A 4-letter code joins with
     Enter.
   - Every game says to join at games.webecke.dev, not at its own address.
-  - The front page's code box became an **Enter code** button that opens it in a dialog.
+  - The front page's bar says **Join the party**, and its code box became an **Enter code**
+    button that opens it in a dialog, with the keyboard up.
+  - Tapping a code on a phone copies it.
   - Touches `shared/venue.ts`, `worker/venue/api.ts`, `src/components/CodeJoin.tsx` and
     the code paths in `src/App.tsx`.
 - [ ] **1. The room, with Tuned In as its first game.**

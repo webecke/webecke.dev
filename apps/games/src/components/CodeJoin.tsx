@@ -11,6 +11,7 @@
 import { Alert, AlertDescription, Button, Dialog, cn } from '@webecke/ui';
 import { LoaderCircle, Ticket } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { CODE_LENGTH, OLD_CODE_LENGTH, isCode, normalizeCode, type CodeLookup } from '../../shared/venue';
 import { ApiError, api } from '../api';
 import { GAMES, type Game } from '../games';
@@ -197,25 +198,37 @@ export function CodeJoin({ label = 'Game code', notFound = 'There’s no game wi
  */
 export function JoinBar() {
   const [open, setOpen] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  function enter() {
+    // A phone only brings its keyboard up for a field focused during the tap itself, so
+    // open the dialog now (not on the next render) and put the cursor in the code here.
+    flushSync(() => setOpen(true));
+    input.current?.focus();
+  }
   return (
     <>
       <div className="bg-brand-accent text-brand-accent-foreground flex items-center gap-3 rounded-2xl py-2.5 pr-2.5 pl-3.5 shadow-md">
         <div className="flex min-w-0 flex-1 flex-col">
-          <h2 className="leading-tight font-bold">Got a code?</h2>
-          <p className="text-xs opacity-80">Join any game</p>
+          <h2 className="leading-tight font-bold">Join the party</h2>
+          <p className="text-xs opacity-80">Any game, with its code</p>
         </div>
-        <Button onClick={() => setOpen(true)} className="bg-brand text-brand-foreground hover:bg-brand/90 h-11 shrink-0 rounded-xl px-4">
+        <Button onClick={enter} className="bg-brand text-brand-foreground hover:bg-brand/90 h-11 shrink-0 rounded-xl px-4">
           <Ticket /> Enter code
         </Button>
       </div>
-      <CodeDialog open={open} onClose={() => setOpen(false)} />
+      <CodeDialog open={open} onClose={() => setOpen(false)} inputRef={input} />
     </>
   );
 }
 
-/** The code box in a dialog: a sheet from the bottom on a phone, a card on a laptop. It starts empty each time it opens. */
-export function CodeDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const input = useRef<HTMLInputElement>(null);
+/**
+ * The code box in a dialog: a sheet from the bottom on a phone, a card on a laptop. It
+ * starts empty each time it opens. To bring a phone's keyboard up with it, open it with
+ * `flushSync` and focus `inputRef` in the tap's own handler, as `JoinBar` does.
+ */
+export function CodeDialog({ open, onClose, inputRef }: { open: boolean; onClose: () => void; inputRef?: RefObject<HTMLInputElement | null> }) {
+  const own = useRef<HTMLInputElement>(null);
+  const input = inputRef ?? own;
   // Each closing clears the box, so it opens empty (not on opening: that would swap the
   // field out from under the cursor).
   const [closed, setClosed] = useState(0);

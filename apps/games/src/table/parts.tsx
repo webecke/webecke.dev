@@ -17,6 +17,7 @@ import type { BotLevel } from '../../shared/table/rules';
 import { ApiError, api } from '../api';
 import { CodeJoin } from '../components/CodeJoin';
 import { Link, navigate } from '../router';
+import { CopyCode } from '../components/CopyCode';
 
 export const LEVEL_NAMES: Record<BotLevel, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 
@@ -94,9 +95,7 @@ function Invite({ game, code }: { game: string; code: string }) {
     <div className="flex flex-col gap-2">
       <p className="text-muted-foreground text-sm">Send the link, or have people type the code at {location.host}.</p>
       <div className="flex flex-wrap items-center gap-3">
-        <span className="font-heading text-primary text-4xl font-bold tracking-[0.2em]" aria-label={`Code ${code.split('').join(' ')}`}>
-          {code}
-        </span>
+        <CopyCode code={code} className="font-heading text-primary text-4xl font-bold tracking-[0.2em]" />
         <Button variant="outline" onClick={share} className="ml-auto">
           {copied ? <Check /> : canShare ? <Share2 /> : <Copy />}
           {copied ? 'Copied' : canShare ? 'Share link' : 'Copy link'}

@@ -9,6 +9,7 @@ import { useState, type ReactNode } from 'react';
 import { MAX_PLAYERS, MIN_PLAYERS, SETTING_CHOICES, SUITS, maxMimics, type ClientMessage, type GameView, type Settings } from '../../../shared/undertow/online';
 import { DiverBadge } from './art';
 import { Panel, UndertowPage } from './parts';
+import { CopyCode } from '../../components/CopyCode';
 
 export function Lobby({ game, send, error }: { game: GameView; send: (m: ClientMessage) => void; error: string | null }) {
   const { user, login } = useUser();
@@ -44,7 +45,7 @@ export function Lobby({ game, send, error }: { game: GameView; send: (m: ClientM
         <div className="flex flex-col gap-4">
           <Panel>
             <p className="text-muted-foreground text-sm font-semibold tracking-[0.2em] uppercase">Join code</p>
-            <p className="font-heading text-(--glow) text-5xl font-bold tracking-[0.2em] sm:text-6xl">{game.code}</p>
+            <CopyCode code={game.code} className="font-heading text-(--glow) self-start text-5xl font-bold tracking-[0.2em] sm:text-6xl" />
             <p className="text-muted-foreground text-sm">Everyone opens {location.host} on their own phone and types it in.</p>
             <div className="flex flex-wrap gap-2">
               {'share' in navigator && (

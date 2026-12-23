@@ -33,6 +33,7 @@ import { Battle, type Human } from './Battle';
 import { SIDE_COLORS } from './draw';
 import { LocalEngine, RemoteEngine, type Engine } from './engine';
 import { loadProgress, pageId, saveProgress } from './storage';
+import { CopyCode } from '../../components/CopyCode';
 
 const NAME = 'Bannerfall';
 
@@ -1169,7 +1170,7 @@ function OnlineLobby({ code, view, send, error, connected, waiting }: { code: st
           <section className="bannerfall-sky flex flex-wrap items-center gap-4 rounded-2xl p-4 text-white">
             <div>
               <p className="text-sm opacity-85">Join code</p>
-              <p className="font-mono text-4xl font-bold tracking-[0.2em]">{code}</p>
+              <CopyCode code={code} className="block font-mono text-4xl font-bold tracking-[0.2em]" />
               <p className="text-sm opacity-85">Join at {location.host}</p>
             </div>
             <Button variant="outline" className="text-foreground ml-auto" onClick={share}>
