@@ -870,6 +870,16 @@ in full screen play. A pad under the tower does what the keys do on a phone. Esc
 pauses, and so does leaving the page. The best score and furthest tower are an account save
 (`nightshift`); a run left part way counts toward them too. It has no leaderboard yet.
 
+**Puppy Patch** (`/puppatch`; its id is `puppatch`) is a merge tower-defense of baby puppies, played alone.
+Each level is a short backyard: a dirt path from a spawn gate to the Cozy Doghouse, with garden spots
+snug beside the path. Puppies sit on the spots, bark at squirrels, chipmunks, raccoons and hedgehogs,
+and chip locked baskets that hold new breeds. Two pups of the same breed and level merge, up to 6.
+Call a Puppy spends Treats. Clear every wave to finish the level; leftover doghouse HP earns 1–3 stars.
+The first 12 levels are named yards; later levels keep coming, cycling the path layouts. `/puppatch`
+lists the levels, `/puppatch/<n>` plays level n full screen, and `/puppatch/leaderboard` (`/today`) is
+the arcade best-run board. Progress (unlocked level, stars, scores) stays on the phone under
+`games:puppatch:v2:progress`. The rules are `shared/puppatch.ts` and the layouts `shared/puppatch-levels.ts`.
+
 **Lowstar** (`/lowstar`; its id is `lowstar`) is a squad battler with summons, played
 alone. A squad of four heroes climbs a tower whose floors keep coming, a boss every tenth floor. The first 100 floors stay as they shipped. Fights
 take turns by speed (`shared/lowstar/battle.ts`: whoever's gauge runs out first moves; the
@@ -1094,6 +1104,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/bannerfall/` | Bannerfall's pages (`BannerfallPages.tsx`; they load lazily): the front page, the campaign and a battle's briefing, a battle here (seats, map, loadouts), troops and the forge, and online (the lobby and the battle). Also the battle screen (`Battle.tsx`: the canvas, each player's bar of troop cards, taps and keys), the field (`draw.ts`), where a battle runs (`engine.ts`: here, or from the host's snaps), the icon and troop pictures (`art.tsx`) and what it keeps (`storage.ts`) |
 | `src/games/solnox/` | Sol & Nox's pages (`SolnoxPages.tsx`; they load lazily): the front page, a level on one keyboard, and online (the lobby with the teams' seats, the level, the results). Also the canvas and its loop (`Stage.tsx`: keys, 120 steps a second), where each character is (`engine.ts`: on one keyboard, or online with the venue's world and the others drawn a moment behind), the drawing (`draw.ts`: the camera, tiles, gates, lifts, beetles, the characters in their team's shades), the icon and characters (`art.tsx`) and the page's own id (`storage.ts`) |
 | `src/games/nightshift/` | Night Shift's pages (`NightShiftPages.tsx`; they load lazily): the front page with your record, and a run (pause, the cleared and caught cards). Also the canvas and the phone's pad (`PlayField.tsx`), the tower drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps (`storage.ts`) |
+| `src/games/puppatch/` | Puppy Patch's pages (`PuppatchPages.tsx`; they load lazily): the levels list and a full-screen level (pause, the complete and run-over cards). Also the canvas drawing (`draw.ts`), the icon (`art.tsx`), sounds (`sound.ts`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/gatecrash/` | Gatecrash's pages (`GatecrashPages.tsx`; they load lazily): the front page with the upgrades and the levels so far, and a level (pause, the end card). Also the canvas (`PlayField.tsx`), the road drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/lowstar/` | Lowstar's pages (they load lazily): the tower, summons, heroes and a hero (`LowstarPages.tsx`), and a fight (`LowstarFight.tsx`). Also the heroes, monsters and icon drawn in code (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/pulse/` | Pulse's pages (`PulsePages.tsx`; they load lazily): songs and settings, the ring, and the timing check. Also the canvas drawing (`draw.ts`), the music synth and audio clock (`audio.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
@@ -1173,6 +1184,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/bannerfall/` | Bannerfall: the troops (`troops.ts`), maps (`maps.ts`), rules (`game.ts`), computer players (`ai.ts`), campaign (`campaign.ts`), what it keeps (`save.ts`) and what an online battle's pages and venue send each other (`online.ts`). No React |
 | `shared/solnox/` | Sol & Nox: the level format (`level.ts`), the levels (`levels.ts`), physics (`physics.ts`: running, jumping, bridges, ledges, springs, riding lifts, what kills), the world's rules (`world.ts`: levers, plates, gates, lifts, gems, flags, doors, where you come back) and what a room's pages and venue send each other, and the teams' colors (`online.ts`). No React |
 | `shared/nightshift/` | Night Shift: the towers from a seed (`tower.ts`), the rules (`game.ts`: walking, elevators, doors, watchbots, shots, lamps, the street door) and what it keeps (`save.ts`). No React |
+| `shared/puppatch.ts`, `shared/puppatch-levels.ts` | Puppy Patch: the meadow rules (puppies, baskets, waves, merging) and each level's path, spots, waves and name. No React |
 | `shared/gatecrash/` | Gatecrash: the rules (`game.ts`: gates, arrows, bandits, traps, the Gatekeeper, and a computer that plays it), the levels (`levels.ts`) and what a run keeps and upgrades cost (`progress.ts`). No React |
 | `shared/lowstar/` | Lowstar: the heroes, monsters, bosses and regions (`data.ts`), the floors and what they pay (`tower.ts`: the first 100, then more from the floor number), the save, summons, levels, stars, trinkets and hurt heroes (`save.ts`), and the fight (`battle.ts`: the speed track, skill points, breaks, ultimates, monsters' moves and Auto). No React |
 | `shared/pulse/` | Pulse: the songs and `compose()` (`songs.ts`), making each level's chart from them (`chart.ts`), judging, score and grade (`play.ts`), and the bests save (`save.ts`). No React |
@@ -1510,6 +1522,9 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   coins and upgrades, checked again when it's read. It's an account save (`gatecrash`).
 - Night Shift keeps on the phone, under `games:nightshift:v1`, the best score, the furthest
   tower and how many runs, checked again when it's read. It's an account save (`nightshift`).
+- Puppy Patch keeps on the phone, under `games:puppatch:v2:progress`, the highest unlocked
+  level and the stars and best score on each cleared level. Sound stays under
+  `games:puppatch:v1:sound`. Best runs still go to the arcade board (`puppatch-best`).
 - Bannerfall keeps on the phone, under `games:bannerfall:v1`, each campaign battle's best
   stars, forge levels, the loadout, and battles won and fought, checked again when it's
   read (a forge worth more honor than the stars give is dropped). It's an account save

@@ -884,7 +884,7 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
     },
     {
       title: 'Call more puppies',
-      text: 'Pests drop Treats. Spend them to Call a Puppy onto an open spot. Waves keep coming: merge, rescue, and beat your best.',
+      text: 'Pests drop Treats. Spend them to Call a Puppy onto an open spot. Clear every wave to finish the level.',
       art: 'puppatch-4',
     },
   ],
