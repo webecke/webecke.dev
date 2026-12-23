@@ -45,13 +45,13 @@ const SERVER_INSTRUCTIONS =
 const TOOLS = [
   {
     name: 'list_pending',
-    description: 'Requests waiting on you, oldest first: new ones, replies from the builder, Ship it, and closed requests (status cancelled) whose branch and pull request you should clean up.',
+    description: 'Requests waiting on you, oldest first: new ones, replies from the builder or an admin, Ship it, and closed requests (status cancelled) whose branch and pull request you should clean up.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
     name: 'get_request',
     description:
-      'One request: what the builder asked for, the whole conversation, its status, branch and pull request, and whether the builder has said Ship it (approved). A builder\'s message lists the screenshots they sent with it; look at them with get_screenshot. Merge only when approved is true and every check is green.',
+      'One request: what the builder asked for, the whole conversation, its status, branch and pull request, and whether the builder has said Ship it (approved). Each message says who it is from: builder (who asked), admin (a webecke admin writing on their request, with their first name), or you. A person\'s message lists the screenshots they sent with it; look at them with get_screenshot. Merge only when approved is true and every check is green.',
     inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false },
   },
   {
@@ -268,11 +268,12 @@ async function callTool(env: Env, name: string, args: Json): Promise<Json | Imag
     case 'get_request': {
       const req = await requestArg(env, args);
       const [messages, screenshots, progress] = await Promise.all([
-        store.getMessages(env.DB, req.id),
+        store.getMessagesForBot(env.DB, req.id),
         store.getScreenshots(env.DB, req.id),
         store.getProgress(env.DB, req.id),
       ]);
       const shotsOf = (messageId: string) => screenshots.filter((s) => s.messageId === messageId).map((s) => s.id);
+      const fromOf = (m: { author: string; userId: string | null }) => (m.author === 'bot' ? 'you' : m.userId === null || m.userId === req.userId ? 'builder' : 'admin');
       return {
         id: req.id,
         title: req.title,
@@ -286,20 +287,26 @@ async function callTool(env: Env, name: string, args: Json): Promise<Json | Imag
         branch: req.branch,
         pr_number: req.prNumber,
         pr_url: req.prNumber ? prUrl(req.prNumber) : null,
-        // A builder's message lists the screenshots sent with it (ids for get_screenshot).
+        // builder: the person who asked (never named). admin: a webecke admin writing on
+        // their request, with their first name when known. you: your own. A person's
+        // message lists the screenshots sent with it (ids for get_screenshot).
         messages: messages.map((m) => ({
-          from: m.author === 'person' ? 'builder' : 'you',
+          from: fromOf(m),
+          ...(fromOf(m) === 'admin' ? { name: m.senderName } : {}),
           text: m.body,
           at: m.createdAt,
           ...(m.author === 'person' && shotsOf(m.id).length ? { screenshots: shotsOf(m.id) } : {}),
         })),
-        screenshots: screenshots.map((s) => ({
-          id: s.id,
-          from: s.author === 'person' ? 'builder' : 'you',
-          ...(s.caption ? { caption: s.caption } : {}),
-          message_id: s.messageId,
-          at: s.createdAt,
-        })),
+        screenshots: screenshots.map((s) => {
+          const sentWith = s.messageId === null ? undefined : messages.find((m) => m.id === s.messageId);
+          return {
+            id: s.id,
+            from: s.author === 'person' ? (sentWith ? fromOf(sentWith) : 'builder') : 'you',
+            ...(s.caption ? { caption: s.caption } : {}),
+            message_id: s.messageId,
+            at: s.createdAt,
+          };
+        }),
         // Your latest progress notes, so you know what you last told them.
         progress: progress.slice(-10).map((p) => ({ text: p.body, at: p.createdAt })),
       };
@@ -326,7 +333,7 @@ async function callTool(env: Env, name: string, args: Json): Promise<Json | Imag
       if ((await store.countMessages(env.DB, req.id)) >= MAX_MESSAGES) throw new ToolError('This conversation is full.');
       // The first word from the bot moves a new request along.
       const next = status ?? (req.status === 'queued' ? 'working' : undefined);
-      const message = await store.addMessage(env.DB, req.id, 'bot', text, next);
+      const message = await store.addMessage(env.DB, req.id, { author: 'bot' }, text, next);
       return { ok: true, message_id: message.id, status: next ?? req.status };
     }
     case 'post_progress': {

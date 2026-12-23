@@ -7,7 +7,8 @@ covers what you need day to day.
 This app runs at `https://build.webecke.dev`, behind the webecke.dev gate. Builders,
 people in the `builders` group (`app.json`), ask a bot for changes to apps here; the bot
 answers, shows screenshots, and ships when they say so. Webecke admins get in too and
-can see everyone's requests, but act only on their own. The rules the bot follows are
+can see everyone's requests, write on them and close them, but only the person who asked
+can ship. The rules the bot follows are
 in [docs/builders.md](../../docs/builders.md); the design is "Builders" in
 [docs/platform-spec.md](../../docs/platform-spec.md).
 
@@ -17,13 +18,17 @@ every change, including the ways it must fail.
 ## The two doors
 
 - **`/api/*`, for builders** (`worker/api.ts`): their requests, messages, screenshots
-  (the bot's, and the ones builders send with a message to show what's wrong), the bot's
+  (the bot's, and the ones people send with a message to show what's wrong), the bot's
   progress notes, Ship it and closing without shipping. A request is visible to the person who asked and to admins (404 to
-  anyone else); only the person who asked can reply or ship, and they or an admin can close it.
+  anyone else). The person who asked and admins can write in it, and each message records
+  who wrote it; only the person who asked can ship, and they or an admin can close it. An
+  admin's message wakes the bot but never takes back the asker's Ship it.
 - **`/mcp`, for the bot** (`worker/mcp.ts`): an MCP server (JSON-RPC over HTTP, no
   sessions). It's in `publicPaths`, so the gate lets it through without a sign-in; the
   Worker checks the `BOT_TOKEN` bearer token itself and refuses any request with an
-  `Origin` header (browsers). It never hands out names or emails.
+  `Origin` header (browsers). It never hands out emails or builders' names; an admin's
+  message carries the admin's first name, kept with it when they wrote it (the bot can't
+  look names up). That's the one name this app stores.
 
 When the bot has something to do, `worker/notify.ts` POSTs the request's id and link (not
 its text) to `BOT_WEBHOOK_URL`.
