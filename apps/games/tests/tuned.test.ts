@@ -21,7 +21,7 @@ import {
 import { applyMessage, clueOrder, createGame, timeout, view, type Change, type Ctx, type GameData, type Seat } from '../shared/tuned/game';
 import { handleTuned } from '../worker/tuned/api';
 import { cuesBetween } from '../src/games/tuned/cues';
-import { facePlaces } from '../src/games/tuned/geometry';
+import { CX, CY, FACE, R, facePlaces } from '../src/games/tuned/geometry';
 import { TunedHost, type Socket } from '../worker/tuned/host';
 import type { Env } from '../worker/env';
 import { KIND_HEADER, PLAYER_HEADER } from '../worker/venue/wire';
@@ -518,10 +518,30 @@ describe('on the TV', () => {
     expect(cuesBetween(look(lobby), look(play(lobby, [ben, { t: 'join' }])))).toEqual([{ name: 'join' }]);
   });
 
-  it('keeps faces on the dial apart when a few people tune to the same spot', () => {
-    const spots = [...facePlaces(['a', 'b', 'c'].map((key) => ({ key, at: 40 }))).values()];
-    for (const [i, p] of spots.entries()) for (const q of spots.slice(i + 1)) expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(26);
-    expect(facePlaces(Array.from({ length: 15 }, (_, i) => ({ key: `k${i}`, at: 50 }))).size).toBe(15);
+  it('puts faces round the outside of the dial, never covering each other, in the order people tuned', () => {
+    const rand = rng(11);
+    const crowds = [
+      [50],
+      [40, 40, 40],
+      Array.from({ length: 15 }, () => 0),
+      Array.from({ length: 15 }, () => 50),
+      Array.from({ length: 15 }, () => DIAL_MAX),
+      ...Array.from({ length: 200 }, () => Array.from({ length: 15 }, () => Math.floor(rand() * (DIAL_MAX + 1)))),
+    ];
+    for (const crowd of crowds) {
+      const needles = crowd.map((at, i) => ({ key: `k${i}`, at }));
+      const places = facePlaces(needles);
+      const spots = [...needles].sort((x, y) => x.at - y.at).map((n) => places.get(n.key)!);
+      for (const [i, p] of spots.entries()) {
+        expect(Math.hypot(p.x - CX, p.y - CY) - FACE / 2).toBeGreaterThan(R + 8);
+        expect(p.y).toBeLessThanOrEqual(CY + 0.001);
+        if (i) expect(p.x).toBeGreaterThan(spots[i - 1]!.x);
+        for (const q of spots.slice(i + 1)) expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(FACE);
+      }
+    }
+    // With room to spare, a face sits right at its needle's end.
+    const [far] = [...facePlaces([{ key: 'a', at: 50 }, { key: 'b', at: 90 }]).values()];
+    expect(far!.x).toBeCloseTo(CX);
   });
 });
 

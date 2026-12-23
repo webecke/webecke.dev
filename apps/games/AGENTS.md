@@ -483,8 +483,8 @@ people can also join after the game starts and get their turns on the mic too.
   off; browsers hold them back until someone clicks or presses a key on the page, and it
   shows **Turn on sound** until then. Phones make none.
 - **The bands that score show only at the reveal**, on phones and the TV. Before it, a
-  clue's giver sees the signal as a single beam. At the reveal everyone's needles and
-  faces show first, then the bands open and the points show.
+  clue's giver sees the signal as a single beam. At the reveal everyone's needles show
+  first, their faces round the outside of the dial (`facePlaces`), then the bands open and the points show.
 - The dial (`src/games/tuned/Dial.tsx`) is an SVG half circle: drag it, nudge it a notch
   with ‹ ›, or use the arrow keys (it's a `role="slider"`). It shows no numbers.
 

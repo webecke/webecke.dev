@@ -1125,7 +1125,7 @@ export function TunedTvScreen({ g, connected, corner }: { g: GameView; connected
               left={r.left}
               right={r.right}
               big
-              className={cn('w-full', 'max-w-[min(56rem,calc((100svh-24rem)*1.5))]', g.phase === 'reveal' && 'tuned-reveal')}
+              className={cn('w-full', 'max-w-[min(64rem,calc((100svh-24rem)*1.75))]', g.phase === 'reveal' && 'tuned-reveal')}
             />
             {g.phase === 'guess' && <p className="text-2xl text-white/80">{g.waiting > 0 ? `${g.waiting} still tuning…` : 'Everyone’s locked in.'}</p>}
             {g.phase === 'reveal' && <p className="text-2xl text-white/80">{needles.length ? `${r.giverName} gets the middle score.` : 'Nobody locked in a needle.'}</p>}
