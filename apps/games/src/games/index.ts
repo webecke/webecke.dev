@@ -433,7 +433,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     slug: 'puppatch',
     name: 'Puppy Patch',
     hook: 'Merge pups, guard the doghouse',
-    tagline: 'Baby puppies guard a backyard meadow. Merge matching pups, rescue friends from locked baskets, and keep the pests off the Cozy Doghouse.',
+    tagline: 'Baby puppies guard backyard meadows, one short level at a time. Merge matching pups, rescue friends from locked baskets, and keep the pests off the Cozy Doghouse.',
     Icon: PuppatchIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'puppatch', color: '#c4843a' },

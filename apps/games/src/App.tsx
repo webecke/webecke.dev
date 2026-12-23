@@ -44,7 +44,7 @@
  *                  /beacon/armory  gear and loadout;  /beacon/workshop  upgrades
  *         /gatecrash  Gatecrash's levels and upgrades;  /gatecrash/<n>  level n
  *         /nightshift  Night Shift: your record and how to play;  /nightshift/play  a run, tower after tower
- *         /puppatch  Puppy Patch: merge baby puppies and guard the doghouse;  /puppatch/leaderboard(/today)
+ *         /puppatch  Puppy Patch's levels;  /puppatch/<n>  level n;  /puppatch/leaderboard(/today)
  *         /bannerfall  Bannerfall;  /bannerfall/campaign  its 12 battles;  /bannerfall/campaign/<n>  battle n;
  *                  /bannerfall/battle  against the computer;  /bannerfall/together  people on one device;
  *                  /bannerfall/troops  loadout and forge;  /bannerfall/<CODE>  an online battle
@@ -178,7 +178,8 @@ const LowstarHeroes = lazy(() => import('./games/lowstar/LowstarPages').then((m)
 const LowstarHero = lazy(() => import('./games/lowstar/LowstarPages').then((m) => ({ default: m.LowstarHero })));
 const LowstarFight = lazy(() => import('./games/lowstar/LowstarFight').then((m) => ({ default: m.LowstarFight })));
 const BuzzyBeePlay = lazy(() => import('./games/buzzybee/BuzzyBeePlay').then((m) => ({ default: m.BuzzyBeePlay })));
-const PuppatchPlay = lazy(() => import('./games/puppatch/PuppatchPlay').then((m) => ({ default: m.PuppatchPlay })));
+const PuppatchHome = lazy(() => import('./games/puppatch/PuppatchPages').then((m) => ({ default: m.PuppatchHome })));
+const PuppatchPlay = lazy(() => import('./games/puppatch/PuppatchPages').then((m) => ({ default: m.PuppatchPlay })));
 const DashPlay = lazy(() => import('./games/dash/DashPlay').then((m) => ({ default: m.DashPlay })));
 const ParryPlay = lazy(() => import('./games/parry/ParryPlay').then((m) => ({ default: m.ParryPlay })));
 const SlingerPlay = lazy(() => import('./games/slinger/SlingerPlay').then((m) => ({ default: m.SlingerPlay })));
@@ -832,11 +833,26 @@ function Page({ path: asked }: { path: string }) {
         <WeavePlay key={weaveLevel.n} n={weaveLevel.n} level={weaveLevel} />
       </Loading>
     );
-  const arcade = path.match(/^\/(dash|parry|slinger|tiles|buzzybee|puppatch)(\/leaderboard(?:\/(best|today))?)?$/);
+  if (path === '/puppatch')
+    return (
+      <Loading>
+        <PuppatchHome />
+      </Loading>
+    );
+  const pupBoard = path.match(/^\/puppatch\/leaderboard(?:\/(best|today))?$/);
+  if (pupBoard) return <ArcadeLeaderboardPage key="puppatch" game="puppatch" board={pupBoard[1] === 'today' ? 'today' : 'best'} />;
+  const puppatch = path.match(/^\/puppatch\/([1-9]\d{0,5})$/);
+  if (puppatch)
+    return (
+      <Loading>
+        <PuppatchPlay key={path} level={Number(puppatch[1])} />
+      </Loading>
+    );
+  const arcade = path.match(/^\/(dash|parry|slinger|tiles|buzzybee)(\/leaderboard(?:\/(best|today))?)?$/);
   if (arcade) {
     const game = arcade[1] as ArcadeGame;
     if (arcade[2]) return <ArcadeLeaderboardPage key={game} game={game} board={arcade[3] === 'today' ? 'today' : 'best'} />;
-    const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay, tiles: TilesPlay, buzzybee: BuzzyBeePlay, puppatch: PuppatchPlay }[game as Exclude<ArcadeGame, 'weave'>];
+    const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay, tiles: TilesPlay, buzzybee: BuzzyBeePlay }[game as Exclude<ArcadeGame, 'weave' | 'puppatch'>];
     return (
       <Loading>
         <Play key={game} />

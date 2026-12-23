@@ -1,19 +1,30 @@
-// Puppy Patch: the meadow, the puppies, the baskets and the waves (shared/puppatch.ts).
+// Puppy Patch: the meadow, the puppies, the baskets, the levels and the waves (shared/puppatch.ts).
 import { describe, expect, it } from 'vitest';
 import { plausible } from '../shared/arcade';
 import {
   BASE_HP,
-  PATH_LEN,
-  SPOTS,
+  MAX_SPOT_GAP,
+  MIN_SPOT_GAP,
+  PATH_HALF,
+  SPOT_R,
+  WORLD_H,
+  WORLD_W,
   basketAt,
   callPuppy,
   createGame,
   emptySpots,
   focusBasket,
+  gameLayout,
+  gameSpots,
+  isLevelNumber,
+  layoutOf,
+  levelInfo,
   movePuppy,
   pathPoint,
   puppyAt,
   puppyDamage,
+  spotPathGap,
+  starsFor,
   startRun,
   step,
   summonCost,
@@ -24,8 +35,8 @@ import type { Env } from '../worker/env';
 import { routeApi } from '../worker/games';
 import { testDb } from './d1';
 
-function play(seed = 7): Game {
-  const g = createGame(seed);
+function play(seed = 7, level = 1): Game {
+  const g = createGame(seed, level);
   startRun(g);
   return g;
 }
@@ -37,8 +48,12 @@ function run(g: Game, seconds: number) {
 
 describe('Puppy Patch', () => {
   it('starts with two Pip pups, locked baskets, and a full doghouse', () => {
-    const g = createGame(1);
+    const g = createGame(1, 1);
+    const spots = gameSpots(g);
+    const layout = gameLayout(g);
     expect(g.phase).toBe('ready');
+    expect(g.level).toBe(1);
+    expect(g.waves).toBe(4);
     expect(g.baseHp).toBe(BASE_HP);
     expect(g.wave).toBe(0);
     expect(g.puppies).toHaveLength(2);
@@ -50,21 +65,58 @@ describe('Puppy Patch', () => {
     expect(g.baskets.find((b) => b.breed === 'mochi')?.unlock).toBe(true);
     expect(g.baskets.find((b) => b.breed === 'ember')?.hp).toBe(85);
     expect(g.baskets.find((b) => b.breed === 'clover')?.hp).toBe(175);
-    expect(SPOTS).toHaveLength(33);
-    expect(SPOTS.filter((s) => s.pocket === 'upper')).toHaveLength(10);
-    expect(SPOTS.filter((s) => s.pocket === 'middle')).toHaveLength(8);
-    expect(SPOTS.filter((s) => s.pocket === 'lower')).toHaveLength(15);
-    expect(emptySpots(g).length).toBe(33 - 2 - 4);
-    expect(pathPoint(0)).toEqual({ x: 350, y: 22 });
-    expect(PATH_LEN).toBeGreaterThan(400);
-    for (const s of SPOTS) {
-      let nearest = Infinity;
-      for (let d = 0; d <= PATH_LEN; d += 4) {
-        const p = pathPoint(d);
-        nearest = Math.min(nearest, Math.hypot(s.x - p.x, s.y - p.y));
+    expect(spots.length).toBeGreaterThanOrEqual(20);
+    expect(emptySpots(g).length).toBe(spots.length - 2 - 4);
+    expect(pathPoint(g, 0)).toEqual(layout.path[0]);
+    expect(layout.pathLen).toBeGreaterThan(400);
+    expect(levelInfo(1)?.name).toBe('Sunny Yard');
+    expect(levelInfo(2)?.waves).toBe(5);
+    expect(levelInfo(3)?.waves).toBe(6);
+    expect(levelInfo(3)?.boss).toBe(true);
+    expect(isLevelNumber(1)).toBe(true);
+    expect(isLevelNumber(0)).toBe(false);
+  });
+
+  it('keeps every level layout snug: spots beside the path, inside the meadow, and apart', () => {
+    const layouts = new Set<string>();
+    for (let level = 1; level <= 18; level++) {
+      const info = levelInfo(level)!;
+      const layout = info.layout;
+      layouts.add(layout.id);
+      expect(layout.path.length, `level ${level} path`).toBeGreaterThanOrEqual(4);
+      expect(layout.spots.length, `level ${level} spots`).toBeGreaterThanOrEqual(20);
+      const ys = layout.spots.map((s) => s.y);
+      expect(Math.min(...ys), `level ${level} top`).toBeLessThan(WORLD_H * 0.22);
+      expect(Math.max(...ys), `level ${level} bottom`).toBeGreaterThan(WORLD_H * 0.78);
+      for (const s of layout.spots) {
+        expect(s.x - SPOT_R, `level ${level} spot ${s.id} left`).toBeGreaterThanOrEqual(0);
+        expect(s.y - SPOT_R, `level ${level} spot ${s.id} top`).toBeGreaterThanOrEqual(0);
+        expect(s.x + SPOT_R, `level ${level} spot ${s.id} right`).toBeLessThanOrEqual(WORLD_W);
+        expect(s.y + SPOT_R, `level ${level} spot ${s.id} bottom`).toBeLessThanOrEqual(WORLD_H);
+        const gap = spotPathGap(layout, s);
+        expect(gap, `level ${level} spot ${s.id} overlaps path`).toBeGreaterThanOrEqual(MIN_SPOT_GAP);
+        expect(gap, `level ${level} spot ${s.id} gap`).toBeLessThanOrEqual(MAX_SPOT_GAP);
       }
-      expect(nearest, `spot ${s.id}`).toBeGreaterThan(28);
+      for (let i = 0; i < layout.spots.length; i++) {
+        for (let j = i + 1; j < layout.spots.length; j++) {
+          const a = layout.spots[i]!;
+          const b = layout.spots[j]!;
+          expect(Math.hypot(a.x - b.x, a.y - b.y), `level ${level} spots ${a.id} and ${b.id}`).toBeGreaterThanOrEqual(SPOT_R * 2);
+        }
+      }
+      for (const p of layout.path) {
+        expect(p.x).toBeGreaterThanOrEqual(PATH_HALF);
+        expect(p.y).toBeGreaterThanOrEqual(PATH_HALF);
+        expect(p.x).toBeLessThanOrEqual(WORLD_W - PATH_HALF);
+        expect(p.y).toBeLessThanOrEqual(WORLD_H - PATH_HALF);
+      }
     }
+    expect(layouts.size).toBeGreaterThanOrEqual(6);
+    expect(layoutOf(1).id).not.toBe(layoutOf(2).id);
+    expect(starsFor(100)).toBe(3);
+    expect(starsFor(80)).toBe(3);
+    expect(starsFor(50)).toBe(2);
+    expect(starsFor(10)).toBe(1);
   });
 
   it('moves a puppy onto an empty spot', () => {
@@ -104,23 +156,47 @@ describe('Puppy Patch', () => {
   it('lets puppies chip a basket open, freeing the pup and unlocking the breed', () => {
     const g = play(5);
     const starter = g.baskets.find((b) => b.hp === 6)!;
-    expect(movePuppy(g, 0, 11)).toBe(true);
-    expect(movePuppy(g, 1, 12)).toBe(true);
+    const near = emptySpots(g)
+      .slice()
+      .sort((a, b) => {
+        const t = gameSpots(g)[starter.spot]!;
+        return Math.hypot(a.x - t.x, a.y - t.y) - Math.hypot(b.x - t.x, b.y - t.y);
+      });
+    expect(movePuppy(g, g.puppies[0]!.spot, near[0]!.id)).toBe(true);
+    expect(movePuppy(g, g.puppies[1]!.spot, near[1]!.id)).toBe(true);
     focusBasket(g, starter.spot);
-    run(g, 8);
+    for (let i = 0; i < 160; i++) {
+      g.enemies = [];
+      g.spawnLeft = 0;
+      g.queue = [];
+      g.waveGap = 0;
+      step(g, 0.05);
+    }
     expect(basketAt(g, starter.spot)).toBeUndefined();
     expect(puppyAt(g, starter.spot)?.breed).toBe('pip');
     expect(g.rescued).toBeGreaterThanOrEqual(1);
 
     const mochi = g.baskets.find((b) => b.breed === 'mochi');
     if (mochi) {
-      const beside = emptySpots(g).filter((s) => s.pocket === 'middle').slice(0, 2);
+      const beside = emptySpots(g)
+        .slice()
+        .sort((a, b) => {
+          const t = gameSpots(g)[mochi.spot]!;
+          return Math.hypot(a.x - t.x, a.y - t.y) - Math.hypot(b.x - t.x, b.y - t.y);
+        })
+        .slice(0, 2);
       const pups = g.puppies.filter((p) => p.breed === 'pip');
       if (beside[0] && pups[0]) movePuppy(g, pups[0].spot, beside[0].id);
       if (beside[1] && pups[1]) movePuppy(g, pups[1].spot, beside[1].id);
       focusBasket(g, mochi.spot);
       mochi.hp = 4;
-      run(g, 6);
+      for (let i = 0; i < 120; i++) {
+        g.enemies = [];
+        g.spawnLeft = 0;
+        g.queue = [];
+        g.waveGap = 0;
+        step(g, 0.05);
+      }
     }
     expect(g.unlocked).toContain('mochi');
     expect(g.puppies.some((p) => p.breed === 'mochi')).toBe(true);
@@ -137,7 +213,7 @@ describe('Puppy Patch', () => {
     const still = g.enemies.find((e) => e.id === first.id);
     if (still) expect(still.dist).toBeGreaterThan(d0);
     const hp = g.baseHp;
-    run(g, 40);
+    run(g, 80);
     expect(g.baseHp).toBeLessThan(hp);
   });
 
@@ -151,11 +227,23 @@ describe('Puppy Patch', () => {
     expect(g.wave).toBe(2);
   });
 
+  it('finishes the level after the last wave is clear', () => {
+    const g = play(11, 1);
+    g.wave = g.waves;
+    g.spawnLeft = 0;
+    g.queue = [];
+    g.enemies = [];
+    g.puppies = [];
+    run(g, 2);
+    expect(g.phase).toBe('won');
+    expect(g.events.some((e) => e.type === 'won')).toBe(true);
+  });
+
   it('ends the run when the doghouse hits 0 HP', () => {
     const g = play(9);
     g.puppies = [];
     g.baseHp = 4;
-    run(g, 50);
+    run(g, 90);
     expect(g.baseHp).toBe(0);
     expect(g.phase).toBe('over');
     expect(movePuppy(g, 0, 2)).toBe(false);
