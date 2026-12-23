@@ -207,11 +207,11 @@ export function JoinBar() {
   }
   return (
     <>
-      <div className="bg-brand-accent text-brand-accent-foreground flex items-center gap-3 rounded-2xl py-2.5 pr-2.5 pl-2.5 shadow-md">
-        <Sherryl pose="celebrating" size="sm" className="size-14 bg-white/60 sm:size-16" />
-        <h2 className="font-heading min-w-0 flex-1 text-2xl leading-tight font-bold sm:text-3xl">Join the party</h2>
-        <Button onClick={enter} className="bg-brand text-brand-foreground hover:bg-brand/90 h-12 shrink-0 rounded-xl px-4">
-          <Ticket /> Enter code
+      <div className="bg-brand-accent text-brand-accent-foreground flex items-center gap-2 rounded-2xl py-2 pr-2 pl-1.5 shadow-md min-[400px]:gap-2.5">
+        <Sherryl pose="celebrating" size="sm" className="size-10 rounded-none bg-transparent max-[359px]:hidden min-[400px]:size-13" />
+        <h2 className="font-heading min-w-0 flex-1 truncate text-lg leading-tight font-bold min-[360px]:text-xl">Join the party</h2>
+        <Button onClick={enter} className="bg-brand text-brand-foreground hover:bg-brand/90 h-12 shrink-0 rounded-xl px-3">
+          <Ticket className="max-[399px]:hidden" /> Enter code
         </Button>
       </div>
       <CodeDialog open={open} onClose={() => setOpen(false)} inputRef={input} />

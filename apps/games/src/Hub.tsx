@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useUser, usePeople } from '@webecke/sdk/react';
 import { Avatar, Container, cn } from '@webecke/ui';
-import { CalendarCheck, Check, Flame, LayoutGrid, PartyPopper, Search, Star, Users, X, type LucideIcon } from 'lucide-react';
+import { CalendarCheck, Check, ChevronRight, Flame, LayoutGrid, PartyPopper, Search, Star, Users, X, type LucideIcon } from 'lucide-react';
 import { GAMES, TYPE_ICONS, gameOf, type Game } from './games';
 import { GAME_TYPE_INFO, GAME_TYPE_OF, isGameId, type GameId } from '../shared/games';
 import { seatPath, type YourSeat } from '../shared/seats';
@@ -27,7 +27,7 @@ import { Link } from './router';
 export function Hub() {
   return (
     <Container wide className="flex flex-1 flex-col gap-7 py-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-8">
-      <div className="grid gap-7 lg:grid-cols-[minmax(0,1fr)_25rem] lg:items-start">
+      <div className="grid grid-cols-1 gap-7 lg:grid-cols-[minmax(0,1fr)_25rem] lg:items-start">
         <div className="flex min-w-0 flex-col gap-7 lg:order-1">
           <YourGames />
           <Today />
@@ -50,13 +50,16 @@ function StartParty() {
   return (
     <Link
       href="/party"
-      className="border-border bg-card hover:bg-muted focus-visible:ring-ring flex min-h-11 items-center gap-2.5 self-start rounded-xl border px-3 py-1.5 text-sm shadow-xs focus-visible:ring-2 focus-visible:outline-none"
+      className="group bg-card hover:border-primary/40 hover:bg-primary/5 focus-visible:ring-ring flex min-h-14 items-center gap-3 rounded-2xl border py-2 pr-3 pl-2 shadow-sm transition-colors focus-visible:ring-2 focus-visible:outline-none"
     >
-      <PartyPopper aria-hidden className="text-primary size-4 shrink-0" />
-      <span>
-        <strong>Start a party</strong>
-        <span className="text-muted-foreground"> · one room, game after game</span>
+      <span className="bg-primary text-primary-foreground grid size-10 shrink-0 place-items-center rounded-xl shadow-xs">
+        <PartyPopper aria-hidden className="size-5" />
       </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="leading-tight font-bold">Start a party</span>
+        <span className="text-muted-foreground truncate text-sm">One room, game after game</span>
+      </span>
+      <ChevronRight aria-hidden className="text-muted-foreground group-hover:text-primary size-5 shrink-0 transition-transform group-hover:translate-x-0.5" />
     </Link>
   );
 }
@@ -227,10 +230,10 @@ function Today() {
       </SectionTitle>
       <ul className="grid grid-cols-3 gap-2 sm:gap-3">
         {dailies.map(({ id, name, Icon, daily }) => (
-          <li key={id} className="flex">
+          <li key={id} className="flex min-w-0">
             <Link
               href={daily.href}
-              className="bg-card shadow-card focus-visible:ring-ring active:bg-muted flex flex-1 flex-col items-center gap-1 rounded-2xl border px-1.5 py-3 text-center focus-visible:ring-2 focus-visible:outline-none sm:flex-row sm:gap-3 sm:px-3 sm:text-left"
+              className="bg-card shadow-card focus-visible:ring-ring active:bg-muted flex min-w-0 flex-1 flex-col items-center gap-1 rounded-2xl border px-1.5 py-3 text-center focus-visible:ring-2 focus-visible:outline-none sm:flex-row sm:gap-3 sm:px-3 sm:text-left"
             >
               <Icon className="size-12 shrink-0" />
               <span className="flex min-w-0 flex-col items-center gap-1 sm:items-start">
