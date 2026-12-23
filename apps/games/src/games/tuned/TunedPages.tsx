@@ -153,6 +153,22 @@ function Segmented<T extends string | number>({
 }
 
 /** The phase's clock, counting down from when the game's answer arrived. */
+/** Tuned In's banner: its front page, and a Webecke Party room asking who's in. `tv` is the big-screen size. */
+export function TunedBanner({ tv = false, children }: { tv?: boolean; children?: ReactNode }) {
+  return (
+    <div className={cn('tuned-sky overflow-hidden border', tv ? 'rounded-[2rem]' : 'rounded-3xl')}>
+      <div className={cn('grid items-center', tv ? 'grid-cols-2 gap-8 p-10' : 'gap-4 p-5 sm:p-8 md:grid-cols-[1fr_20rem]')}>
+        <div className="flex flex-col gap-2">
+          <p className={cn('text-(--brand-accent) font-semibold tracking-[0.3em] uppercase', tv ? 'text-xl' : 'text-sm')}>A space radio party game</p>
+          <h1 className={cn('font-heading leading-none font-bold text-white', tv ? 'text-8xl whitespace-nowrap' : 'text-5xl sm:text-7xl')}>Tuned In</h1>
+          {children && <div className={cn('max-w-md text-white/85', tv ? 'max-w-2xl text-3xl' : 'sm:text-lg')}>{children}</div>}
+        </div>
+        <Dial signal={72} needle={64} left="Cozy" right="Fancy" className={cn('mx-auto w-full text-white', tv ? 'max-w-md' : 'max-w-80')} />
+      </div>
+    </div>
+  );
+}
+
 export function Countdown({ timeLeft, stamp, className }: { timeLeft: number | null; stamp: number; className?: string }) {
   const [now, setNow] = useState(() => Date.now());
   const got = useRef({ stamp, at: Date.now() });
@@ -176,7 +192,11 @@ export function Countdown({ timeLeft, stamp, className }: { timeLeft: number | n
   );
 }
 
-const TIMER_NAMES: Record<TimerSetting, string> = { off: 'No timer', relaxed: 'Relaxed', quick: 'Quick' };
+const TIMER_NAMES: Record<TimerSetting, string> = {
+  off: 'No timer',
+  relaxed: 'Relaxed',
+  quick: 'Quick',
+};
 const timerLine = (t: TimerSetting) =>
   t === 'off' ? 'No timer: take as long as you like.' : `${TIMER_MS[t].clue / 1000} seconds for a clue, ${TIMER_MS[t].guess / 1000} to tune.`;
 
@@ -203,7 +223,9 @@ export function TunedHome() {
     setBusy(true);
     setError(null);
     try {
-      const { code } = await api<{ code: string }>('/api/tuned/games', { method: 'POST' });
+      const { code } = await api<{ code: string }>('/api/tuned/games', {
+        method: 'POST',
+      });
       navigate(`/tuned/${code}`);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return login();
@@ -214,19 +236,10 @@ export function TunedHome() {
 
   return (
     <TunedPage title="Tuned In" back="/" backLabel="All games">
-      <div className="tuned-sky overflow-hidden rounded-3xl border">
-        <div className="grid items-center gap-4 p-5 sm:p-8 md:grid-cols-[1fr_20rem]">
-          <div className="flex flex-col gap-2">
-            <p className="text-(--brand-accent) text-sm font-semibold tracking-[0.3em] uppercase">A space radio party game</p>
-            <h1 className="font-heading text-5xl leading-none font-bold text-white sm:text-7xl">Tuned In</h1>
-            <p className="max-w-md text-white/85 sm:text-lg">
-              One of you picks up a signal and gives a clue. Everyone else tunes their dial to where they think it is. {MIN_PLAYERS} to {MAX_PLAYERS} players, each on their own
-              phone, in a room or on a call.
-            </p>
-          </div>
-          <Dial signal={72} needle={64} left="Cozy" right="Fancy" className="mx-auto w-full max-w-80 text-white" />
-        </div>
-      </div>
+      <TunedBanner>
+        One of you picks up a signal and gives a clue. Everyone else tunes their dial to where they think it is. {MIN_PLAYERS} to {MAX_PLAYERS} players, each on their own phone, in
+        a room or on a call.
+      </TunedBanner>
 
       <div className="grid gap-4 md:grid-cols-2">
         <Panel title="Host a station" icon={<Radio className="text-(--brand-accent) size-5" />}>
@@ -482,7 +495,8 @@ export function TunedSettings({ settings, players, onChange, disabled }: { setti
           disabled={disabled}
         />
         <span className="text-muted-foreground text-sm">
-          {players} {players === 1 ? 'player' : 'players'} × {settings.cluesEach} = {Math.min(MAX_ROUNDS, players * settings.cluesEach)} rounds. People who join later get their turns too.
+          {players} {players === 1 ? 'player' : 'players'} × {settings.cluesEach} = {Math.min(MAX_ROUNDS, players * settings.cluesEach)} rounds. People who join later get their
+          turns too.
         </span>
       </div>
       <div className="flex flex-col gap-2">
@@ -490,7 +504,10 @@ export function TunedSettings({ settings, players, onChange, disabled }: { setti
         <Segmented
           label="Timer"
           value={settings.timer}
-          options={(['off', 'relaxed', 'quick'] as const).map((t) => ({ value: t, label: TIMER_NAMES[t] }))}
+          options={(['off', 'relaxed', 'quick'] as const).map((t) => ({
+            value: t,
+            label: TIMER_NAMES[t],
+          }))}
           onChange={(timer) => onChange({ ...settings, timer })}
           disabled={disabled}
         />
@@ -506,7 +523,13 @@ function CodeCard({ code }: { code: string }) {
   async function share() {
     const url = location.href;
     if (navigator.share) {
-      await navigator.share({ title: 'Play Tuned In with us', text: `Join with code ${code}`, url }).catch(() => {});
+      await navigator
+        .share({
+          title: 'Play Tuned In with us',
+          text: `Join with code ${code}`,
+          url,
+        })
+        .catch(() => {});
       return;
     }
     await navigator.clipboard?.writeText(url).then(
@@ -687,7 +710,8 @@ function Reveal({ g, send, disabled }: StageProps) {
         <p className="bg-muted/60 flex min-h-11 items-center gap-2 rounded-xl px-3 py-1.5">
           <Mic className="size-4 shrink-0" />
           <span className="flex-1">
-            <strong>{r.giverName}</strong> on the mic{two || needles.length < 2 ? '' : ', the middle score'}
+            <strong>{r.giverName}</strong> on the mic
+            {two || needles.length < 2 ? '' : ', the middle score'}
           </span>
           <span className="font-heading text-lg font-bold tabular-nums" style={{ color: BAND_COLORS[r.giverPoints ?? 0] }}>
             +{r.giverPoints ?? 0}
@@ -699,7 +723,8 @@ function Reveal({ g, send, disabled }: StageProps) {
           <Button size="lg" onClick={() => send({ t: 'next' })} disabled={disabled}>
             {g.next ? (
               <>
-                <ArrowRight /> Next round{next ? `: ${next.key === g.you?.key ? 'you’re' : `${next.name}’s`} on the mic` : ''}
+                <ArrowRight /> Next round
+                {next ? `: ${next.key === g.you?.key ? 'you’re' : `${next.name}’s`} on the mic` : ''}
               </>
             ) : (
               <>

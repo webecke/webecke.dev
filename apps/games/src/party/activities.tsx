@@ -8,7 +8,7 @@ import { useMemo, type ReactNode } from 'react';
 import type { ActivityId } from '../../shared/party/activities';
 import type { ClientMessage as RoomMessage, RoomView } from '../../shared/party/online';
 import type { ClientMessage as TunedMessage, GameView, Settings as TunedSettingsValue } from '../../shared/tuned/online';
-import { Countdown, TunedPlay, TunedSettings, TunedTvScreen } from '../games/tuned/TunedPages';
+import { Countdown, TunedBanner, TunedPlay, TunedSettings, TunedTvScreen } from '../games/tuned/TunedPages';
 
 export interface ActivityUi {
   name: string;
@@ -17,6 +17,8 @@ export interface ActivityUi {
   icon: LucideIcon;
   /** The look its screens wear (`data-theme`), like its own pages. */
   theme: string;
+  /** Its banner, as on its own front page: shown while people opt in. `tv` is the big-screen size. */
+  Banner(props: { tv?: boolean }): ReactNode;
   Settings(props: { settings: unknown; players: number; onChange: (s: unknown) => void; disabled?: boolean }): ReactNode;
   Phone(props: { view: unknown; room: RoomView; send: (m: RoomMessage) => void; disabled: boolean }): ReactNode;
   Tv(props: { view: unknown; room: RoomView; connected: boolean; corner: ReactNode }): ReactNode;
@@ -54,9 +56,8 @@ export const ACTIVITY_UI: Record<ActivityId, ActivityUi> = {
     blurb: 'Give a clue, everyone tunes their dial to it.',
     icon: Radio,
     theme: 'tuned',
-    Settings: ({ settings, players, onChange, disabled }) => (
-      <TunedSettings settings={settings as TunedSettingsValue} players={players} onChange={onChange} disabled={disabled} />
-    ),
+    Banner: ({ tv }) => <TunedBanner tv={tv} />,
+    Settings: ({ settings, players, onChange, disabled }) => <TunedSettings settings={settings as TunedSettingsValue} players={players} onChange={onChange} disabled={disabled} />,
     Phone: TunedPhone,
     Tv: ({ view, connected, corner }) => <TunedTvScreen g={view as GameView} connected={connected} corner={corner} />,
   },

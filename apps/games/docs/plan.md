@@ -27,8 +27,8 @@ Each step is one pull request, in this order.
     - Opening a room needs sign-in, with at most 5 open at once.
     - The host can hand host to anyone.
     - Anyone can take host after the host has been offline 2 minutes.
-  - [x] **Who plays**, picked when the room is opened and changeable later: the host
-    picks, or take turns.
+  - [x] **Who plays**: everyone here when they fit; otherwise people opt in, first
+    come, and the host starts it. No setting.
   - [x] TVs: a TV needs someone signed in on it, and there can be several.
   - [ ] The lead TV, which runs TV games: comes with step 3, the first TV-run games.
   - [x] The lobby: the shelf of games, the settings each game last used, Play again,

@@ -67,7 +67,7 @@ evening. The activity is the cartridge, swapped between games.
 | --- | --- |
 | `code` | The join code |
 | `host` | The host's seat |
-| `whoPlays` | When more people are here than a game takes: `'host'` (the host picks) or `'turns'` (the room picks whoever has played least tonight) |
+| `signup` | A game the host picked with fewer spots than people here, while people opt in: the game, its settings and who's in, first come |
 | `seats` | Everyone who has joined (below) |
 | `wins` | Wins per seat |
 | `now` | The activity playing (its id, settings, players and saved data), or none |
@@ -100,9 +100,7 @@ people can rejoin from the lobby, as a new seat.
 
 - **Opening a room needs sign-in,** like hosting any game today. This keeps the limit
   on how many rooms one person opens at once (5).
-- **When opening it,** the host picks who plays when more people are in the room than a
-  game takes: **the host picks**, or **take turns** (the room sits whoever has played
-  least tonight, and the rest watch). The host can change it later from the host menu.
+- **The host always picks the game.** Opening a room asks nothing else.
 - The host can **hand host** to any seat, a guest included.
 - If the host's seat has been offline for 2 minutes, any seat can **take host**, so a
   dead phone doesn't stall the room.
@@ -132,10 +130,12 @@ Between games, the room is in its **lobby**:
 To start a game:
 
 1. The host picks an activity, then sees its settings (the ones it used last).
-2. If more people are in the room than the activity takes, the room's `whoPlays`
-   decides: the host ticks who plays (starting from those who've played least tonight),
-   or with take turns, the room picks them and the host just sees who. The rest watch.
-3. The host taps Start. Every phone and TV opens that activity.
+2. If everyone here fits, the host taps Start and everyone here plays.
+3. If more people are here than the activity takes, the host taps **Ask who's in**
+   instead. Every phone shows **I'm in** and the spots left, first come; anyone can sit
+   it out again, and the TV shows who's in. The host starts it with whoever's in (at
+   least the game's minimum), or picks another game. The rest watch.
+4. Every phone and TV opens that activity. Play again keeps the same players.
 
 While a game is on, the host can **end it** (back to the lobby, with no winner). When it
 ends by its own rules, the room adds the wins, goes back to the lobby, and offers **Play
@@ -287,7 +287,7 @@ the hidden signal today.
   menu), and inside it the lobby or the activity's phone screen.
 - **The room's TV page** (`/party/<CODE>/tv`): the frame, and inside it the lobby or
   the activity's TV screen. It uses `src/tv.ts` (sizing, keeping awake, full screen).
-- **Party's own page** (`/party`): open a room (with the who-plays choice), join by code.
+- **Party's own page** (`/party`): open a room, join by code.
 - **On the games front page:** a small **Start a party** button at the top, beside the
   gold join bar, going to `/party`. Party isn't a tile in the game sections: it's a way
   to play the games, not one of them.
@@ -419,8 +419,8 @@ Each step is one pull request:
 - Only the host can pick, start, end, kick and hand host; take-host works only after 2
   minutes offline.
 - A TV must be signed in; a TV's page never gets the account's own things.
-- Take turns picks whoever has played least; the host's pick is refused if it's too
-  many or too few.
+- Opting in is first come and stops at the game's spots; starting needs the game's
+  minimum; leaving the room gives up a spot.
 - A co-op game's win goes to every player, once.
 - New codes are 6 letters; a 4-letter code still finds its game.
 - Only the lead TV can send a TV-run activity's TV messages.

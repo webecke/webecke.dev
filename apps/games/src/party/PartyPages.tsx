@@ -26,7 +26,6 @@ import {
   PartyPopper,
   Pencil,
   Play,
-  Shuffle,
   Trophy,
   Tv,
   UserCheck,
@@ -34,10 +33,11 @@ import {
   UserX,
   Users,
   WifiOff,
+  Hand,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { ACTIVITIES, ACTIVITY_IDS, type ActivityId } from '../../shared/party/activities';
-import { NAME_MAX, WHO_PLAYS, type ClientMessage, type RoomView, type SeatView, type WhoPlays } from '../../shared/party/online';
+import { NAME_MAX, type ClientMessage, type RoomView, type SeatView } from '../../shared/party/online';
 import { ApiError, api } from '../api';
 import { CodeJoin } from '../components/CodeJoin';
 import { CopyCode } from '../components/CopyCode';
@@ -49,11 +49,6 @@ import { ACTIVITY_UI } from './activities';
 import { forgetLastRoom, lastRoom, saveLastRoom, seatId } from './storage';
 
 type Send = (m: ClientMessage) => void;
-
-const WHO_PLAYS_TEXT: Record<WhoPlays, { name: string; line: string }> = {
-  turns: { name: 'Take turns', line: 'When a game takes fewer than are here, those who’ve played least tonight go first.' },
-  host: { name: 'The host picks', line: 'The host ticks who plays each game.' },
-};
 
 // ---------- Pieces ----------
 
@@ -116,7 +111,6 @@ function useActivityTheme(theme: string | null) {
 
 export function PartyHome() {
   const { user, loading, login } = useUser();
-  const [whoPlays, setWhoPlays] = useState<WhoPlays>('turns');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const recent = lastRoom();
@@ -126,7 +120,10 @@ export function PartyHome() {
     setBusy(true);
     setError(null);
     try {
-      const { code } = await api<{ code: string }>('/api/party/rooms', { method: 'POST', body: JSON.stringify({ whoPlays, seat: seatId() }) });
+      const { code } = await api<{ code: string }>('/api/party/rooms', {
+        method: 'POST',
+        body: JSON.stringify({ seat: seatId() }),
+      });
       navigate(`/party/${code}`);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return login();
@@ -147,25 +144,7 @@ export function PartyHome() {
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         <Panel title="Start a party" icon={<PartyPopper className="text-primary size-5" />}>
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 font-semibold">When there are more of you than a game takes</legend>
-            {WHO_PLAYS.map((w) => (
-              <label
-                key={w}
-                className={cn(
-                  'has-focus-visible:ring-ring flex min-h-14 cursor-pointer items-start gap-3 rounded-xl border p-3 has-focus-visible:ring-2',
-                  whoPlays === w && 'border-primary bg-primary/5',
-                )}
-              >
-                <input type="radio" name="who-plays" value={w} checked={whoPlays === w} onChange={() => setWhoPlays(w)} className="accent-primary mt-1 size-4" />
-                <span className="flex flex-col">
-                  <span className="font-semibold">{WHO_PLAYS_TEXT[w].name}</span>
-                  <span className="text-muted-foreground text-sm">{WHO_PLAYS_TEXT[w].line}</span>
-                </span>
-              </label>
-            ))}
-            <span className="text-muted-foreground text-sm">The host can change this later.</span>
-          </fieldset>
+          <p className="text-muted-foreground">You’ll be the host: you pick each game, and everyone plays from their own phone.</p>
           {error && (
             <Alert variant="destructive">
               <AlertDescription>{error}</AlertDescription>
@@ -184,6 +163,9 @@ export function PartyHome() {
         <Panel title="Join a party" icon={<ArrowRight className="text-primary size-5" />}>
           <p className="text-muted-foreground">Got a code? Type it here. No need to sign in.</p>
           <CodeJoin notFound="There’s no party with that code. Check it with the host." />
+          <p className="text-muted-foreground flex gap-2 text-sm">
+            <Tv className="mt-0.5 size-4 shrink-0" aria-hidden /> On a TV? Type the code here, then tap This screen is the TV at the bottom.
+          </p>
         </Panel>
       </div>
       <Panel title="On the shelf" icon={<Play className="text-primary size-5" />}>
@@ -217,7 +199,8 @@ export function PartyRoom({ code }: { code: string }) {
   const sock = useLiveSocket<RoomView, ClientMessage>(`/api/party/rooms/${code}/socket?seat=${seatId()}`, loading ? undefined : (user?.id ?? ''));
   const room = sock.game;
   const act = room?.activity ?? null;
-  useActivityTheme(act ? ACTIVITY_UI[act.id].theme : null);
+  const upNext = act?.id ?? room?.signup?.id ?? null;
+  useActivityTheme(upNext ? ACTIVITY_UI[upNext].theme : null);
 
   const seated = !!room?.you;
   useEffect(() => {
@@ -260,9 +243,12 @@ export function PartyRoom({ code }: { code: string }) {
         </span>
       }
       action={
-        <ButtonLink href={`/party/${room.code}/tv`} variant="ghost" size="icon" aria-label="TV mode: show the party on a TV" title="TV mode">
-          <Tv />
-        </ButtonLink>
+        // In the lobby the code card has This screen is the TV; during a game it's here.
+        act && (
+          <ButtonLink href={`/party/${room.code}/tv`} variant="ghost" size="icon" aria-label="This screen is the TV" title="This screen is the TV">
+            <Tv />
+          </ButtonLink>
+        )
       }
     >
       {disabled && (
@@ -303,7 +289,11 @@ function NowPlaying({ room, send, disabled }: { room: RoomView; send: Send; disa
       {over && <Winners room={room} />}
       {!inIt && !over && (
         <p className="text-muted-foreground">
-          {room.kicked ? 'The host took you out of this game. You can join again once it’s over.' : room.you ? 'You’re watching this one. You’ll be in a later game.' : 'You’re watching.'}
+          {room.kicked
+            ? 'The host took you out of this game. You can join again once it’s over.'
+            : room.you
+              ? 'You’re watching this one. You’ll be in a later game.'
+              : 'You’re watching.'}
         </p>
       )}
       {!room.you && !room.kicked && <JoinPanel room={room} send={send} disabled={disabled} />}
@@ -328,15 +318,16 @@ function Lobby({ room, you, send, disabled }: { room: RoomView; you: SeatView | 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
       <div className="flex min-w-0 flex-col gap-4">
-        <CodeCard code={room.code} />
+        {room.signup && <Signup room={room} send={send} disabled={disabled} />}
+        <CodeCard code={room.code} host={host} />
         {!you && <JoinPanel room={room} send={send} disabled={disabled} />}
-        {host ? (
+        {room.signup ? null : host ? (
           <Shelf room={room} send={send} disabled={disabled} />
         ) : (
           you && (
             <Panel>
               <p className="flex items-center gap-2 text-lg font-semibold">
-                <Check className="text-primary" /> You’re in. {room.hostName} picks the next game.
+                <Check className="text-primary" /> You’re in.
               </p>
             </Panel>
           )
@@ -345,7 +336,6 @@ function Lobby({ room, you, send, disabled }: { room: RoomView; you: SeatView | 
       </div>
       <aside className="flex flex-col gap-4">
         <People room={room} send={send} disabled={disabled} />
-        {host && <WhoPlaysPanel room={room} send={send} disabled={disabled} />}
         {you && (
           <Button
             variant="ghost"
@@ -361,20 +351,89 @@ function Lobby({ room, you, send, disabled }: { room: RoomView; you: SeatView | 
             <LogOut /> Leave the party
           </Button>
         )}
+        {!host && (
+          <Link href={`/party/${room.code}/tv`} className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex min-h-11 items-center justify-center gap-2 rounded-md text-sm focus-visible:ring-2 focus-visible:outline-none">
+            <Tv className="size-4" aria-hidden /> This screen is the TV
+          </Link>
+        )}
       </aside>
     </div>
   );
 }
 
-function CodeCard({ code }: { code: string }) {
+/** The host picked a game with fewer spots than people here: everyone says if they're in, first come. */
+function Signup({ room, send, disabled }: { room: RoomView; send: Send; disabled: boolean }) {
+  const signup = room.signup!;
+  const ui = ACTIVITY_UI[signup.id];
+  const host = room.you === room.host;
+  const isIn = !!room.you && signup.in.includes(room.you);
+  const full = signup.in.length >= signup.max;
+  const left = signup.max - signup.in.length;
+  const ins = signup.in.flatMap((k) => room.seats.find((s) => s.key === k) ?? []);
+  return (
+    <div className="flex flex-col gap-3">
+      <ui.Banner />
+      <Panel title="Who’s in?" icon={<Hand className="text-primary size-5" />}>
+        <p className="text-lg">
+          <span className="font-heading font-bold tabular-nums">
+            {signup.in.length} of {signup.max}
+          </span>{' '}
+          spots taken. {full ? 'It’s full.' : `${left} left, first come.`}
+        </p>
+        {room.you &&
+          (isIn ? (
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <p className="bg-primary/10 text-primary flex min-h-12 items-center gap-2 rounded-xl px-4 text-lg font-bold">
+                <Check /> You’re in
+              </p>
+              <Button variant="ghost" onClick={() => send({ t: 'out' })} disabled={disabled}>
+                Sit this one out
+              </Button>
+            </div>
+          ) : (
+            <Button size="lg" onClick={() => send({ t: 'in' })} disabled={disabled || full} className="h-14 text-lg sm:self-start">
+              <Hand /> {full ? 'It’s full' : 'I’m in'}
+            </Button>
+          ))}
+        {ins.length > 0 && (
+          <ul className="flex flex-wrap gap-2" aria-label="Who’s in">
+            {ins.map((s) => (
+              <li key={s.key} className="bg-muted flex items-center gap-2 rounded-full py-1 pr-3 pl-1">
+                <Avatar name={s.name} src={s.picture} className="size-7" />
+                <span className="max-w-32 truncate text-sm font-semibold">{s.name}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {host && (
+          <div className="flex flex-col gap-2 border-t pt-3 sm:flex-row sm:items-center">
+            <Button size="lg" onClick={() => send({ t: 'go' })} disabled={disabled || signup.in.length < signup.min}>
+              <Play /> Start with {signup.in.length}
+            </Button>
+            <Button variant="ghost" onClick={() => send({ t: 'lobby' })} disabled={disabled}>
+              Pick another game
+            </Button>
+            {signup.in.length < signup.min && <span className="text-muted-foreground text-sm">It needs at least {signup.min}.</span>}
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+/** The code, big. The host gets This screen is the TV here; everyone else has it small at the bottom. */
+function CodeCard({ code, host }: { code: string; host: boolean }) {
   return (
     <div className="bg-primary text-primary-foreground flex flex-col items-center gap-2 rounded-3xl p-5 text-center sm:p-6">
       <span className="text-sm tracking-[0.25em] uppercase opacity-80">The party’s code</span>
       <CopyCode code={code} className="font-heading text-5xl font-bold tracking-[0.2em] sm:text-7xl" />
       <span className="opacity-90">Everyone opens {location.host} on their own phone and types it in.</span>
-      <ButtonLink href={`/party/${code}/tv`} variant="secondary" className="mt-1">
-        <Tv /> Put it on a TV
-      </ButtonLink>
+      <span className="text-sm opacity-80">Got a TV? Do the same on it and tap This screen is the TV{host ? '' : ' at the bottom'}.</span>
+      {host && (
+        <ButtonLink href={`/party/${code}/tv`} variant="secondary" className="mt-1">
+          <Tv /> This screen is the TV
+        </ButtonLink>
+      )}
     </div>
   );
 }
@@ -445,14 +504,10 @@ function ShelfGame({ id, room, send, disabled }: { id: ActivityId; room: RoomVie
   const activity = ACTIVITIES[id];
   const { min, max } = activity.players;
   const [settings, setSettings] = useState<unknown>(() => activity.settings.parse(room.shelf[id]) ?? activity.settings.initial);
-  const here = room.seats.filter((s) => s.online);
-  const [picked, setPicked] = useState<string[]>(() => here.slice(0, max).map((s) => s.key));
-  const hostPicks = room.whoPlays === 'host';
-  const players = hostPicks ? picked.filter((k) => room.seats.some((s) => s.key === k)) : here.slice(0, max).map((s) => s.key);
-  const count = players.length;
-  const tooFew = count < min;
-  const tooMany = count > max;
-  const toggle = (key: string) => setPicked((p) => (p.includes(key) ? p.filter((k) => k !== key) : [...p, key]));
+  const here = room.seats.filter((s) => s.online).length;
+  const optIn = here > max;
+  const count = Math.min(here, max);
+  const tooFew = !optIn && here < min;
   return (
     <div className="flex flex-col gap-4">
       <p className="flex items-center gap-3">
@@ -464,57 +519,18 @@ function ShelfGame({ id, room, send, disabled }: { id: ActivityId; room: RoomVie
           </span>
         </span>
       </p>
-      {hostPicks && (
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 font-semibold">Who plays</legend>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {room.seats.map((s) => (
-              <label key={s.key} className="has-focus-visible:ring-ring flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border px-3 py-1.5 has-focus-visible:ring-2">
-                <input type="checkbox" checked={picked.includes(s.key)} onChange={() => toggle(s.key)} className="accent-primary size-4" />
-                <Avatar name={s.name} src={s.picture} className="size-7" />
-                <span className={cn('truncate', !s.online && 'text-muted-foreground')}>
-                  {s.name}
-                  {!s.online && ' (away)'}
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      )}
       <ui.Settings settings={settings} players={Math.max(count, 1)} onChange={setSettings} disabled={disabled} />
-      {!hostPicks && here.length > max && (
-        <p className="text-muted-foreground text-sm">
-          {here.length} are here and it takes {max}: whoever has played least tonight goes first.
-        </p>
-      )}
-      <Button size="lg" onClick={() => send({ t: 'pick', activity: id, settings, players: hostPicks ? players : null })} disabled={disabled || tooFew || tooMany} className="sm:self-start">
-        <Play /> Start {ui.name}
+      <p className="text-muted-foreground text-sm">
+        {optIn
+          ? `${here} are here and it takes ${max}: everyone gets to say if they’re in, first come.`
+          : tooFew
+            ? `Waiting for ${min - here} more to join.`
+            : 'Everyone here plays.'}
+      </p>
+      <Button size="lg" onClick={() => send({ t: 'pick', activity: id, settings })} disabled={disabled || tooFew} className="sm:self-start">
+        {optIn ? <Hand /> : <Play />} {optIn ? 'Ask who’s in' : `Start ${ui.name}`}
       </Button>
-      {tooFew && <p className="text-muted-foreground text-sm">{hostPicks ? `Pick at least ${min} players.` : `Waiting for ${min - count} more to join.`}</p>}
-      {tooMany && <p className="text-muted-foreground text-sm">Pick at most {max} players.</p>}
     </div>
-  );
-}
-
-function WhoPlaysPanel({ room, send, disabled }: { room: RoomView; send: Send; disabled: boolean }) {
-  return (
-    <Panel title="Who plays" icon={<Shuffle className="text-primary size-5" />}>
-      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Who plays">
-        {WHO_PLAYS.map((w) => (
-          <Button
-            key={w}
-            role="radio"
-            aria-checked={room.whoPlays === w}
-            variant={room.whoPlays === w ? 'default' : 'outline'}
-            onClick={() => send({ t: 'who-plays', whoPlays: w })}
-            disabled={disabled}
-          >
-            {WHO_PLAYS_TEXT[w].name}
-          </Button>
-        ))}
-      </div>
-      <p className="text-muted-foreground text-sm">{WHO_PLAYS_TEXT[room.whoPlays].line}</p>
-    </Panel>
   );
 }
 
@@ -543,10 +559,24 @@ function People({ room, send, disabled }: { room: RoomView; send: Send; disabled
             </span>
             {host && !s.host && (
               <>
-                <Button variant="ghost" size="icon" aria-label={`Make ${s.name} the host`} title="Make host" disabled={disabled} onClick={() => confirm(`Make ${s.name} the host?`) && send({ t: 'host', seat: s.key })}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Make ${s.name} the host`}
+                  title="Make host"
+                  disabled={disabled}
+                  onClick={() => confirm(`Make ${s.name} the host?`) && send({ t: 'host', seat: s.key })}
+                >
                   <UserCheck />
                 </Button>
-                <Button variant="ghost" size="icon" aria-label={`Remove ${s.name}`} title="Remove" disabled={disabled} onClick={() => confirm(`Remove ${s.name} from the party?`) && send({ t: 'kick', seat: s.key })}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Remove ${s.name}`}
+                  title="Remove"
+                  disabled={disabled}
+                  onClick={() => confirm(`Remove ${s.name} from the party?`) && send({ t: 'kick', seat: s.key })}
+                >
                   <UserX />
                 </Button>
               </>
@@ -617,7 +647,8 @@ export function PartyTv({ code }: { code: string }) {
   const sock = useLiveSocket<RoomView, ClientMessage>(`/api/party/rooms/${code}/socket?tv=1`, loading || !user ? undefined : user.id);
   const room = sock.game;
   const act = room?.activity ?? null;
-  useActivityTheme(act ? ACTIVITY_UI[act.id].theme : null);
+  const upNext = act?.id ?? room?.signup?.id ?? null;
+  useActivityTheme(upNext ? ACTIVITY_UI[upNext].theme : null);
 
   if (!loading && !user)
     return (
@@ -655,25 +686,58 @@ export function PartyTv({ code }: { code: string }) {
   return <TvLobby room={room} connected={sock.connected} />;
 }
 
+/** The TV while people opt in: the game's banner, and who's in so far. */
+function TvSignup({ room }: { room: RoomView }) {
+  const signup = room.signup!;
+  const ui = ACTIVITY_UI[signup.id];
+  const ins = signup.in.flatMap((k) => room.seats.find((s) => s.key === k) ?? []);
+  return (
+    <div className="flex w-full max-w-5xl flex-col gap-5 text-left">
+      <ui.Banner tv />
+      <p className="font-heading text-center text-4xl font-bold">
+        Who’s in? Tap I’m in on your phone.{' '}
+        <span className="text-primary tabular-nums">
+          {signup.in.length} of {signup.max}
+        </span>
+      </p>
+      {ins.length > 0 && (
+        <ul className="flex flex-wrap justify-center gap-3">
+          {ins.map((s) => (
+            <li key={s.key} className="bg-card flex items-center gap-3 rounded-full border py-1.5 pr-5 pl-1.5 text-2xl font-semibold">
+              <Avatar name={s.name} src={s.picture} className="size-10" />
+              {s.name}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function TvLobby({ room, connected }: { room: RoomView; connected: boolean }) {
   const full = useFullscreen();
   const ranked = [...room.seats].sort((a, b) => b.wins - a.wins);
+  // A big room's wins get smaller rows, so more fit; the lowest drop off the bottom.
+  const crowded = room.seats.length > 10;
   const last = room.history.at(-1);
   return (
-    <main className="grid min-h-svh grid-cols-[minmax(0,1fr)_24rem] gap-8 p-8">
+    <main className="grid h-svh grid-cols-[minmax(0,1fr)_24rem] gap-8 overflow-hidden p-8">
       <section className="flex min-w-0 flex-col items-center justify-center gap-4 text-center">
         <p className="text-muted-foreground text-2xl tracking-[0.3em] uppercase">Webecke Party · join at {location.host}</p>
-        <p className="font-heading text-primary text-[min(10rem,10vw)] leading-none font-bold tracking-[0.2em]">{room.code}</p>
-        <p className="text-2xl">
-          {room.seats.length} {room.seats.length === 1 ? 'person' : 'people'} here. {room.hostName ? `${room.hostName} picks the next game.` : ''}
-        </p>
-        {last && (
+        <p className={cn('font-heading text-primary leading-none font-bold tracking-[0.2em]', room.signup ? 'text-6xl' : 'text-[min(10rem,10vw)]')}>{room.code}</p>
+        {!room.signup && (
+          <p className="text-2xl">
+            {room.seats.length} {room.seats.length === 1 ? 'person' : 'people'} here.
+          </p>
+        )}
+        {room.signup && <TvSignup room={room} />}
+        {last && !room.signup && (
           <p className="text-muted-foreground text-xl">
             Last game: {ACTIVITY_UI[last.id].name}, {last.winners.length ? `a win for ${last.winners.join(' & ')}` : 'nobody won'}.
           </p>
         )}
       </section>
-      <aside className="flex flex-col gap-4">
+      <aside className="flex min-h-0 flex-col gap-4">
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-2 text-2xl font-bold">
             <Trophy className="text-primary size-6" /> Wins
@@ -684,16 +748,16 @@ function TvLobby({ room, connected }: { room: RoomView; connected: boolean }) {
             </Button>
           )}
         </div>
-        <ol className="flex flex-col gap-2">
+        <ol className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', crowded ? 'gap-1' : 'gap-2')}>
           {ranked.map((s) => (
-            <li key={s.key} className="bg-card flex items-center gap-3 rounded-2xl border px-4 py-2 text-xl">
+            <li key={s.key} className={cn('bg-card flex shrink-0 items-center gap-3 rounded-2xl border px-4', crowded ? 'py-1 text-lg' : 'py-2 text-xl')}>
               <span className="relative">
-                <Avatar name={s.name} src={s.picture} className="size-10" />
+                <Avatar name={s.name} src={s.picture} className={crowded ? 'size-8' : 'size-10'} />
                 <OnlineDot on={s.online} />
               </span>
               <span className="flex-1 truncate font-semibold">{s.name}</span>
               {s.host && <Crown className="text-primary size-5" aria-label="Host" />}
-              <span className="font-heading text-2xl font-bold tabular-nums">{s.wins}</span>
+              <span className={cn('font-heading font-bold tabular-nums', crowded ? 'text-xl' : 'text-2xl')}>{s.wins}</span>
             </li>
           ))}
         </ol>

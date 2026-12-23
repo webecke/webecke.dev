@@ -10,7 +10,7 @@
  * A page is a phone (its own id, and whoever is signed in) or a TV. A phone's seat is
  * found from those each time, so a page that joins needs no new socket.
  */
-import { HOST_AWAY_MS, ROOM_FOR_MS, type ServerMessage, type WhoPlays } from '../../shared/party/online';
+import { HOST_AWAY_MS, ROOM_FOR_MS, type ServerMessage } from '../../shared/party/online';
 import { applyMessage, createRoom, deadline, parseMessage, presence, seatOf, timeout, view, type RoomCtx, type RoomData, type Who } from '../../shared/party/room';
 import type { Person } from '../../shared/venue';
 import { RETRY_MS, type HostDeps } from '../venue/host';
@@ -24,7 +24,6 @@ export interface OpenRoom {
   code: string;
   opener: Person;
   secret: string;
-  whoPlays: WhoPlays;
 }
 
 export class PartyHost {
