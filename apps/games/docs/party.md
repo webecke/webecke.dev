@@ -1,6 +1,6 @@
 # Webecke Party: design
 
-**Status:** agreed; nothing built yet. What's done and what's next is [plan.md](plan.md).
+**Status:** the room and Tuned In in it are built (step 1); TV-run games and the stream are next. What's done and what's next is [plan.md](plan.md).
 
 Webecke Party is one room for a group's whole evening: one 6-letter code, one TV,
 everyone on their own phone. The host moves everyone from game to game, and the room counts each

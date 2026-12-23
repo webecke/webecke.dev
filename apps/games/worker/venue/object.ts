@@ -14,6 +14,7 @@ import { WebeckeObject } from '@webecke/sdk/durable';
 import type { Env } from '../env';
 import { mafiaKind } from '../mafia/venue';
 import { tunedKind } from '../tuned/venue';
+import { partyKind } from '../party/venue';
 import { bannerfallKind } from '../bannerfall/venue';
 import { rangriotKind } from '../rangriot/venue';
 import { royaleKind } from '../royale/venue';
@@ -25,7 +26,7 @@ import { KIND_HEADER, secureRandom, type VenueKind, type VenueTools } from './wi
 
 export { KIND_HEADER, PLAYER_HEADER, readPerson } from './wire';
 
-const KINDS: Record<VenueKind, MakeKind> = { table: tableKind, mafia: mafiaKind, undertow: undertowKind, royale: royaleKind, rangriot: rangriotKind, bannerfall: bannerfallKind, solnox: solnoxKind, tuned: tunedKind };
+const KINDS: Record<VenueKind, MakeKind> = { table: tableKind, mafia: mafiaKind, undertow: undertowKind, royale: royaleKind, rangriot: rangriotKind, bannerfall: bannerfallKind, solnox: solnoxKind, tuned: tunedKind, party: partyKind };
 
 export class GameVenue extends WebeckeObject<Env> {
   static expireAfter = 30;

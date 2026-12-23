@@ -57,8 +57,10 @@ import {
   type GameView,
   type NeedleResult,
   type PlayerView,
+  type Settings,
   type Timer as TimerSetting,
 } from '../../../shared/tuned/online';
+import { MAX_ROUNDS } from '../../../shared/tuned/game';
 import { ApiError, api } from '../../api';
 import { CodeJoin } from '../../components/CodeJoin';
 import { trackPlay } from '../../plays';
@@ -151,7 +153,7 @@ function Segmented<T extends string | number>({
 }
 
 /** The phase's clock, counting down from when the game's answer arrived. */
-function Countdown({ timeLeft, stamp, className }: { timeLeft: number | null; stamp: number; className?: string }) {
+export function Countdown({ timeLeft, stamp, className }: { timeLeft: number | null; stamp: number; className?: string }) {
   const [now, setNow] = useState(() => Date.now());
   const got = useRef({ stamp, at: Date.now() });
   if (got.current.stamp !== stamp) got.current = { stamp, at: Date.now() };
@@ -369,39 +371,52 @@ export function TunedGame({ code }: { code: string }) {
           <AlertDescription>{sock.error}</AlertDescription>
         </Alert>
       )}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="flex min-w-0 flex-col gap-4">
-          {g.phase === 'lobby' && <Lobby g={g} send={sock.send} disabled={disabled} />}
-          {(g.phase === 'clue' || g.phase === 'guess') && <Round key={g.round?.n} g={g} send={sock.send} disabled={disabled} />}
-          {g.phase === 'reveal' && <Reveal g={g} send={sock.send} disabled={disabled} />}
-          {g.phase === 'over' && <Over g={g} send={sock.send} disabled={disabled} />}
-          {g.phase === 'cancelled' && <Cancelled g={g} send={sock.send} disabled={disabled} />}
-        </div>
-        <aside className="flex flex-col gap-4">
-          <Room g={g} send={sock.send} disabled={disabled} />
-          {g.host && <HostTools g={g} send={sock.send} disabled={disabled} />}
-          {g.you && !g.host && g.phase !== 'cancelled' && (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                if (g.phase === 'lobby' || confirm('Leave this game? Your score goes with you.')) {
-                  sock.send({ t: 'leave' });
-                  forgetLastGame(g.code);
-                  if (g.phase !== 'lobby') navigate('/tuned');
-                }
-              }}
-              disabled={disabled}
-            >
-              <LogOut /> Leave the game
-            </Button>
-          )}
-        </aside>
-      </div>
+      <TunedPlay g={g} send={sock.send} disabled={disabled}>
+        {g.you && !g.host && g.phase !== 'cancelled' && (
+          <Button
+            variant="ghost"
+            onClick={() => {
+              if (g.phase === 'lobby' || confirm('Leave this game? Your score goes with you.')) {
+                sock.send({ t: 'leave' });
+                forgetLastGame(g.code);
+                if (g.phase !== 'lobby') navigate('/tuned');
+              }
+            }}
+            disabled={disabled}
+          >
+            <LogOut /> Leave the game
+          </Button>
+        )}
+      </TunedPlay>
     </TunedPage>
   );
 }
 
-interface StageProps {
+/**
+ * A game's screens on a phone, whatever its phase: the stage, then the room and the host's
+ * tools beside it on a desktop (`children` go under them). A Webecke Party room shows its
+ * games of Tuned In with this too (src/party/), passing its own `send`.
+ */
+export function TunedPlay({ g, send, disabled, children }: StageProps & { children?: ReactNode }) {
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="flex min-w-0 flex-col gap-4">
+        {g.phase === 'lobby' && <Lobby g={g} send={send} disabled={disabled} />}
+        {(g.phase === 'clue' || g.phase === 'guess') && <Round key={g.round?.n} g={g} send={send} disabled={disabled} />}
+        {g.phase === 'reveal' && <Reveal g={g} send={send} disabled={disabled} />}
+        {g.phase === 'over' && <Over g={g} send={send} disabled={disabled} />}
+        {g.phase === 'cancelled' && <Cancelled g={g} send={send} disabled={disabled} />}
+      </div>
+      <aside className="flex flex-col gap-4">
+        <Room g={g} send={send} disabled={disabled} />
+        {g.host && <HostTools g={g} send={send} disabled={disabled} />}
+        {children}
+      </aside>
+    </div>
+  );
+}
+
+export interface StageProps {
   g: GameView;
   send: Send;
   disabled: boolean;
@@ -437,30 +452,7 @@ function Lobby({ g, send, disabled }: StageProps) {
       <Panel title="Setup" icon={<Radio className="text-(--brand-accent) size-5" />}>
         {g.host ? (
           <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-2">
-              <span className="font-semibold">Clues each</span>
-              <Segmented
-                label="Clues each"
-                value={g.settings.cluesEach}
-                options={CLUES_EACH.map((n) => ({ value: n, label: String(n) }))}
-                onChange={(cluesEach) => send({ t: 'settings', settings: { ...g.settings, cluesEach } })}
-                disabled={disabled}
-              />
-              <span className="text-muted-foreground text-sm">
-                {g.players.length} {g.players.length === 1 ? 'player' : 'players'} × {g.settings.cluesEach} = {g.rounds} rounds. People who join later get their turns too.
-              </span>
-            </div>
-            <div className="flex flex-col gap-2">
-              <span className="font-semibold">Timer</span>
-              <Segmented
-                label="Timer"
-                value={g.settings.timer}
-                options={(['off', 'relaxed', 'quick'] as const).map((t) => ({ value: t, label: TIMER_NAMES[t] }))}
-                onChange={(timer) => send({ t: 'settings', settings: { ...g.settings, timer } })}
-                disabled={disabled}
-              />
-              <span className="text-muted-foreground text-sm">{timerLine(g.settings.timer)}</span>
-            </div>
+            <TunedSettings settings={g.settings} players={g.players.length} onChange={(settings) => send({ t: 'settings', settings })} disabled={disabled} />
             <Button size="lg" onClick={() => send({ t: 'start' })} disabled={disabled || g.players.length < MIN_PLAYERS}>
               <Play /> Start
             </Button>
@@ -472,6 +464,38 @@ function Lobby({ g, send, disabled }: StageProps) {
           </p>
         )}
       </Panel>
+    </>
+  );
+}
+
+/** The setup: clues each (with how many rounds that makes for this many players) and the timer. */
+export function TunedSettings({ settings, players, onChange, disabled }: { settings: Settings; players: number; onChange: (s: Settings) => void; disabled?: boolean }) {
+  return (
+    <>
+      <div className="flex flex-col gap-2">
+        <span className="font-semibold">Clues each</span>
+        <Segmented
+          label="Clues each"
+          value={settings.cluesEach}
+          options={CLUES_EACH.map((n) => ({ value: n, label: String(n) }))}
+          onChange={(cluesEach) => onChange({ ...settings, cluesEach })}
+          disabled={disabled}
+        />
+        <span className="text-muted-foreground text-sm">
+          {players} {players === 1 ? 'player' : 'players'} × {settings.cluesEach} = {Math.min(MAX_ROUNDS, players * settings.cluesEach)} rounds. People who join later get their turns too.
+        </span>
+      </div>
+      <div className="flex flex-col gap-2">
+        <span className="font-semibold">Timer</span>
+        <Segmented
+          label="Timer"
+          value={settings.timer}
+          options={(['off', 'relaxed', 'quick'] as const).map((t) => ({ value: t, label: TIMER_NAMES[t] }))}
+          onChange={(timer) => onChange({ ...settings, timer })}
+          disabled={disabled}
+        />
+        <span className="text-muted-foreground text-sm">{timerLine(settings.timer)}</span>
+      </div>
     </>
   );
 }
@@ -876,10 +900,8 @@ function HostTools({ g, send, disabled }: StageProps) {
 /** The game on a big screen: the code, the dial, the clue, the reveal and the scores, and nobody's secrets. */
 export function TunedTv({ code }: { code: string }) {
   useTvScreen();
-  const full = useFullscreen();
   const sock = useLiveSocket<GameView, ClientMessage>(`/api/tuned/games/${code}/socket?tv=1`, '');
   const g = sock.game;
-  const stamp = useMemo(() => (g ? Date.now() : 0), [g]);
 
   if (sock.gone)
     return (
@@ -895,6 +917,16 @@ export function TunedTv({ code }: { code: string }) {
       </main>
     );
 
+  return <TunedTvScreen g={g} connected={sock.connected} />;
+}
+
+/**
+ * The game on a big screen, whatever its phase. A Webecke Party room's TV shows its games
+ * of Tuned In with this too (src/party/), with its own `corner` (its code and wins).
+ */
+export function TunedTvScreen({ g, connected, corner }: { g: GameView; connected: boolean; corner?: ReactNode }) {
+  const full = useFullscreen();
+  const stamp = useMemo(() => (g ? Date.now() : 0), [g]);
   const r = g.round;
   const ranked = [...g.players].sort((a, b) => b.score - a.score);
   const needles = g.phase === 'reveal' ? revealNeedles(g) : [];
@@ -953,7 +985,7 @@ export function TunedTv({ code }: { code: string }) {
       </section>
       <aside className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
-          <span className="font-heading text-(--brand-accent) text-3xl font-bold tracking-[0.2em]">{g.code}</span>
+          {corner ?? <span className="font-heading text-(--brand-accent) text-3xl font-bold tracking-[0.2em]">{g.code}</span>}
           {full.can && (
             <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle} className="text-white">
               <Maximize />
@@ -971,7 +1003,7 @@ export function TunedTv({ code }: { code: string }) {
             </li>
           ))}
         </ol>
-        {!sock.connected && (
+        {!connected && (
           <p className="flex items-center gap-2 text-white/70">
             <WifiOff className="size-5" /> Reconnecting…
           </p>
