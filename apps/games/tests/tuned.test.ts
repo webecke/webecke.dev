@@ -2,6 +2,7 @@
 // venue's work on real SQLite, and the API.
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { WebeckeUser } from '@webecke/sdk';
+import type { Prompt } from '../shared/tuned/game';
 import { CARDS } from '../shared/tuned/cards';
 import {
   CLUE_MAX,
@@ -17,8 +18,10 @@ import {
   type ClientMessage,
   type ServerMessage,
 } from '../shared/tuned/online';
-import { applyMessage, createGame, timeout, view, type Change, type Ctx, type GameData, type Seat } from '../shared/tuned/game';
+import { applyMessage, clueOrder, createGame, timeout, view, type Change, type Ctx, type GameData, type Seat } from '../shared/tuned/game';
 import { handleTuned } from '../worker/tuned/api';
+import { cuesBetween } from '../src/games/tuned/cues';
+import { CX, CY, FACE_SIZES, R, W, facePlaces, point, roomFor } from '../src/games/tuned/geometry';
 import { TunedHost, type Socket } from '../worker/tuned/host';
 import type { Env } from '../worker/env';
 import { KIND_HEADER, PLAYER_HEADER } from '../worker/venue/wire';
@@ -55,6 +58,11 @@ function started(people: Seat[], settings: Partial<GameData['settings']> = {}): 
   d = play(d, ...people.slice(1).map((p): [Seat, ClientMessage] => [p, { t: 'join' }]));
   d = play(d, [people[0]!, { t: 'settings', settings: { cluesEach: 1, timer: 'off', ...settings } }]);
   return play(d, [people[0]!, { t: 'start' }]);
+}
+
+/** A game that started with two, so the mic goes round, and the rest joined just after. */
+function onMic(people: Seat[], settings: Partial<GameData['settings']> = {}): GameData {
+  return play(started(people.slice(0, 2), settings), ...people.slice(2).map((p): [Seat, ClientMessage] => [p, { t: 'join' }]));
 }
 
 describe('scoring', () => {
@@ -142,7 +150,7 @@ describe('the lobby', () => {
 
 describe('a round', () => {
   it('puts someone on the mic, takes their clue, and reveals once every needle is in', () => {
-    let d = started([ann, ben, cat]);
+    let d = onMic([ann, ben, cat]);
     const mic = giver(d);
     expect(d.phase).toBe('clue');
     expect(d.round!.signal).toBeGreaterThanOrEqual(0);
@@ -170,7 +178,7 @@ describe('a round', () => {
   });
 
   it('lets a needle come back out until everyone has locked in', () => {
-    let d = started([ann, ben, cat]);
+    let d = onMic([ann, ben, cat]);
     const mic = giver(d);
     const [a, b] = d.players.filter((p) => p !== mic) as unknown as [Seat, Seat];
     d = play(d, [mic, { t: 'clue', text: 'lava' }], [a, { t: 'tune', at: 20 }], [a, { t: 'unlock' }]);
@@ -179,19 +187,19 @@ describe('a round', () => {
     expect(d.history.at(-1)!.needles.find((x) => x.key === keyOf(d, a))!.at).toBe(30);
   });
 
-  it('lets the one on the mic switch channels twice, keeping the signal', () => {
+  it('lets the one on the mic swap the prompt twice, moving the signal too', () => {
     let d = started([ann, ben]);
     const mic = giver(d);
     const { signal, card } = d.round!;
     expect(refused(applyMessage(d, d.players.find((p) => p !== mic)!, { t: 'switch' }, ctxAt()))).toBe('Only the one on the mic can switch channels.');
     for (let i = 0; i < SWITCHES; i++) d = play(d, [mic, { t: 'switch' }]);
-    expect(d.round!.signal).toBe(signal);
+    expect(d.round!.signal).not.toBe(signal);
     expect(d.round!.card).not.toBe(card);
     expect(refused(applyMessage(d, mic, { t: 'switch' }, ctxAt()))).toBe('No more switches this round.');
   });
 
   it('goes round the room, everyone on the mic the same number of times, then ends', () => {
-    let d = started([ann, ben, cat], { cluesEach: 2 });
+    let d = onMic([ann, ben, cat], { cluesEach: 2 });
     const order: string[] = [];
     while (d.phase !== 'over') {
       const mic = giver(d);
@@ -228,7 +236,7 @@ describe('a round', () => {
   });
 
   it('lets only the host or whoever’s next start the next round', () => {
-    let d = started([ann, ben, cat]);
+    let d = onMic([ann, ben, cat]);
     d = play(d, [giver(d), { t: 'clue', text: 'hmm' }]);
     for (const k of d.round!.tuners) d = play(d, [asSeat(d, k), { t: 'tune', at: 50 }]);
     const v = view(d, ben.id, new Set(), 0, T.getTime());
@@ -240,7 +248,7 @@ describe('a round', () => {
   });
 
   it('runs the clock: a silent mic passes, and tuning ends with the needles that are in', () => {
-    let d = started([ann, ben, cat], { timer: 'quick', cluesEach: 2 });
+    let d = onMic([ann, ben, cat], { timer: 'quick', cluesEach: 2 });
     expect(d.deadline).toBe(T.getTime() + TIMER_MS.quick.clue);
     expect(timeout(d, ctxAt(T.getTime() + 1000))).toBeNull();
     const first = giver(d).name;
@@ -255,7 +263,7 @@ describe('a round', () => {
   });
 
   it('lets the host or the one on the mic reveal early, or pass', () => {
-    let d = started([ann, ben, cat]);
+    let d = onMic([ann, ben, cat]);
     const mic = giver(d);
     const other = d.players.find((p) => p !== mic && p.id !== ann.id)!;
     expect(refused(applyMessage(d, other, { t: 'pass' }, ctxAt()))).toBe('Only the host or the one on the mic can do that.');
@@ -268,7 +276,7 @@ describe('a round', () => {
 
   it('goes on without someone who leaves, and ends when too few are left', () => {
     // The mic starts with the host and goes round in the order people joined.
-    let d = started([ann, ben, cat, dan], { cluesEach: 1 });
+    let d = onMic([ann, ben, cat, dan], { cluesEach: 1 });
     expect(giver(d).name).toBe('Ann');
     d = play(d, [ann, { t: 'clue', text: 'hmm' }], [ben, { t: 'tune', at: 10 }], [cat, { t: 'tune', at: 10 }]);
     // Dan goes home: everyone left has locked in.
@@ -297,9 +305,259 @@ describe('a round', () => {
   });
 });
 
+// ---------- Three or more: everyone writes at once ----------
+
+/** Everyone still writing locks in all their clues, named for who and which ("Ann a", "Ann b"). */
+function writeAll(d: GameData, but: Seat[] = []): GameData {
+  for (const p of d.players) {
+    if (but.some((b) => b.id === p.id)) continue;
+    for (let i = 0; i < d.settings.cluesEach && d.phase === 'write'; i++) d = play(d, [p, { t: 'clue', i, text: `${p.name} ${'abc'[i]}` }]);
+  }
+  return d;
+}
+/** Plays the rounds out from a guess, and says whose clues came up, in order. */
+function playOut(d: GameData): { d: GameData; clues: string[] } {
+  const clues: string[] = [];
+  while (d.phase !== 'over') {
+    clues.push(d.round!.clue!);
+    for (const k of d.round!.tuners) d = play(d, [asSeat(d, k), { t: 'tune', at: 50 }]);
+    d = play(d, [d.players.find((p) => p.id === d.host.id)!, { t: 'next' }]);
+  }
+  return { d, clues };
+}
+
+describe('three or more, writing together', () => {
+  it('gives everyone their prompts at once, and starts playing when the last clue is in', () => {
+    let d = started([ann, ben, cat], { cluesEach: 2 });
+    expect(d.phase).toBe('write');
+    expect(d.prompts).toHaveLength(6);
+    expect(new Set(d.prompts!.map((x) => x.card)).size).toBe(6);
+    d = writeAll(d, [cat]);
+    d = play(d, [cat, { t: 'clue', i: 1, text: 'Cat b' }]);
+    expect(d.phase).toBe('write');
+    // Changing one that's in doesn't finish anything.
+    d = play(d, [ann, { t: 'clue', i: 0, text: 'Ann changed' }]);
+    expect(d.phase).toBe('write');
+    d = play(d, [cat, { t: 'clue', i: 0, text: 'Cat a' }]);
+    expect(d.phase).toBe('guess');
+    expect(d.round!.tuners).toHaveLength(2);
+    const { d: end, clues } = playOut(d);
+    expect([...clues].sort()).toEqual(['Ann b', 'Ann changed', 'Ben a', 'Ben b', 'Cat a', 'Cat b']);
+    expect(end.history).toHaveLength(6);
+    expect(end.players.every((p) => p.given === 2)).toBe(true);
+    // Each clue kept its own channel and signal.
+    for (const h of end.history) expect(h.signal).toBeGreaterThanOrEqual(0);
+  });
+
+  it('plays each clue with the channel and signal it was written for', () => {
+    let d = started([ann, ben, cat], { cluesEach: 2 });
+    const wrote = new Map<string, Prompt>(d.players.flatMap((p) => d.prompts!.filter((x) => x.giver === p.key).map((x, i) => [`${p.name} ${'ab'[i]}`, x] as const)));
+    d = playOut(writeAll(d)).d;
+    for (const h of d.history) expect(h).toMatchObject({ ...CARDS[wrote.get(h.clue!)!.card]!, signal: wrote.get(h.clue!)!.signal, giver: wrote.get(h.clue!)!.giver });
+  });
+
+  it('plays in a random order, everyone’s first before anyone’s second, nobody twice running', () => {
+    const prompts = ['a', 'b', 'c', 'd'].flatMap((giver) => [0, 1, 2].map((n): Prompt => ({ giver, card: n, signal: 50, text: `${giver}${n}`, switches: 0 })));
+    const rand = rng(3);
+    const seen = new Set<string>();
+    for (let go = 0; go < 300; go++) {
+      const order = clueOrder(prompts, rand);
+      seen.add(order.slice(0, 4).map((x) => x.giver).join(''));
+      for (const lap of [0, 1, 2]) {
+        const part = order.slice(lap * 4, lap * 4 + 4);
+        expect(new Set(part.map((x) => x.giver)).size).toBe(4);
+        expect(part.every((x) => x.card === lap)).toBe(true);
+      }
+      for (let i = 1; i < order.length; i++) expect(order[i]!.giver).not.toBe(order[i - 1]!.giver);
+    }
+    expect(seen.size).toBe(24);
+    // A missing first clue doesn't hold their second back a lap.
+    const gap = clueOrder(prompts.filter((x) => x.card < 2).map((x) => (x.text === 'a0' ? { ...x, text: null } : x)), rand);
+    expect(gap).toHaveLength(7);
+    expect(gap.slice(0, 4).map((x) => x.giver).sort()).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('swaps a prompt twice for a new channel and signal, but not once its clue is in', () => {
+    let d = started([ann, ben, cat], { cluesEach: 2 });
+    const mine = () => d.prompts!.filter((x) => x.giver === keyOf(d, ann));
+    const [first, second] = mine();
+    d = play(d, [ann, { t: 'switch', i: 1 }]);
+    expect(mine()[0]).toEqual(first);
+    expect(mine()[1]!.card).not.toBe(second!.card);
+    expect(mine()[1]!.signal).not.toBe(second!.signal);
+    d = play(d, [ann, { t: 'switch', i: 1 }]);
+    expect(refused(applyMessage(d, ann, { t: 'switch', i: 1 }, ctxAt()))).toBe('No more switches for that one.');
+    d = play(d, [ann, { t: 'clue', i: 0, text: 'hmm' }]);
+    expect(refused(applyMessage(d, ann, { t: 'switch', i: 0 }, ctxAt()))).toBe('You’ve already locked in a clue for that one.');
+  });
+
+  it('refuses clues that aren’t theirs to give, or with numbers', () => {
+    const d = started([ann, ben, cat]);
+    expect(refused(applyMessage(d, ann, { t: 'clue', i: 1, text: 'hmm' }, ctxAt()))).toBe('That’s not one of your prompts.');
+    expect(refused(applyMessage(d, ann, { t: 'clue', text: 'hmm' }, ctxAt()))).toBe('That’s not one of your prompts.');
+    expect(refused(applyMessage(d, dan, { t: 'clue', i: 0, text: 'hmm' }, ctxAt()))).toBe('That’s not one of your prompts.');
+    expect(refused(applyMessage(d, null, { t: 'switch', i: 0 }, ctxAt()))).toBe('That’s not one of your prompts.');
+    expect(refused(applyMessage(d, ann, { t: 'clue', i: 0, text: 'about 70' }, ctxAt()))).toBe('No numbers in a clue: that’s too easy.');
+    expect(parseClientMessage(JSON.stringify({ t: 'clue', i: 2, text: 'hmm' }))).toEqual({ t: 'clue', i: 2, text: 'hmm' });
+    for (const i of [-1, 3, 0.5, '0', null]) {
+      expect(parseClientMessage(JSON.stringify({ t: 'clue', i, text: 'hmm' }))).toBeNull();
+      expect(parseClientMessage(JSON.stringify({ t: 'switch', i }))).toBeNull();
+    }
+  });
+
+  it('lets the host start with what’s in, leaving out the rest', () => {
+    let d = started([ann, ben, cat], { cluesEach: 2 });
+    expect(refused(applyMessage(d, ann, { t: 'play' }, ctxAt()))).toBe('No clues are in yet.');
+    d = play(d, [ben, { t: 'clue', i: 1, text: 'only this' }]);
+    expect(refused(applyMessage(d, ben, { t: 'play' }, ctxAt()))).toBe('Only the host can do that.');
+    d = play(d, [ann, { t: 'play' }]);
+    expect(playOut(d).clues).toEqual(['only this']);
+  });
+
+  it('runs one clock for all the writing: the clues that are in play, and none ends the game', () => {
+    const d = started([ann, ben, cat], { cluesEach: 3, timer: 'quick' });
+    expect(d.deadline).toBe(T.getTime() + TIMER_MS.quick.clue * 3);
+    const one = play(d, [cat, { t: 'clue', i: 0, text: 'made it' }]);
+    const late = (timeout(one, ctxAt(d.deadline!)) as { data: GameData }).data;
+    expect(late.phase).toBe('guess');
+    expect(late.round!.clue).toBe('made it');
+    expect(late.deadline).toBe(d.deadline! + TIMER_MS.quick.guess);
+    expect((timeout(d, ctxAt(d.deadline!)) as { data: GameData }).data.phase).toBe('over');
+  });
+
+  it('gives prompts to someone who joins while they’re writing, but only tuning after', () => {
+    let d = started([ann, ben, cat]);
+    d = writeAll(d, [cat]);
+    d = play(d, [dan, { t: 'join' }], [cat, { t: 'clue', i: 0, text: 'Cat a' }]);
+    expect(d.phase).toBe('write');
+    d = play(d, [dan, { t: 'clue', i: 0, text: 'Dan a' }]);
+    expect(d.phase).toBe('guess');
+    d = play(d, [seat('Eve'), { t: 'join' }]);
+    expect(d.round!.tuners).toHaveLength(3);
+    const { d: end, clues } = playOut(d);
+    expect([...clues].sort()).toEqual(['Ann a', 'Ben a', 'Cat a', 'Dan a']);
+    expect(end.history[1]!.needles.some((n) => n.name === 'Eve')).toBe(true);
+  });
+
+  it('drops the clues of someone who leaves, and stops waiting for them', () => {
+    let d = writeAll(started([ann, ben, cat, dan]), [dan]);
+    expect(d.phase).toBe('write');
+    d = play(d, [dan, { t: 'leave' }]);
+    expect(d.phase).toBe('guess');
+    const gone = [ben, cat].find((p) => keyOf(d, p) !== d.round!.giver)!;
+    d = play(d, [gone, { t: 'leave' }]);
+    expect(playOut(d).clues).toHaveLength(2);
+  });
+
+  it('lets the host or whoever’s clue it was bring up the next, without saying whose it is', () => {
+    let d = writeAll(started([ann, ben, cat, dan]));
+    while (d.round!.giver === keyOf(d, ann)) {
+      for (const k of d.round!.tuners) d = play(d, [asSeat(d, k), { t: 'tune', at: 50 }]);
+      d = play(d, [ann, { t: 'next' }]);
+    }
+    for (const k of d.round!.tuners) d = play(d, [asSeat(d, k), { t: 'tune', at: 50 }]);
+    const giverSeat = giver(d);
+    const other = d.players.find((p) => p !== giverSeat && p.id !== ann.id)!;
+    const look = (who: Seat) => view(d, who.id, new Set(), 0, T.getTime());
+    expect(look(other)).toMatchObject({ next: null, more: true, canNext: false });
+    expect(look(giverSeat).canNext).toBe(true);
+    expect(look(ann).canNext).toBe(true);
+    expect(refused(applyMessage(d, other, { t: 'next' }, ctxAt()))).toBe('The host or whoever’s clue it was starts the next round.');
+  });
+
+  it('shows each person only their own prompts, and everyone how many are in', () => {
+    let d = started([ann, ben, cat], { cluesEach: 2 });
+    d = play(d, [ann, { t: 'clue', i: 0, text: 'velvet slippers' }]);
+    const look = (who: Seat | null) => view(d, who?.id ?? null, new Set(), 0, T.getTime());
+    expect(look(ann).you!.prompts!.map((p) => p.text)).toEqual(['velvet slippers', null]);
+    const mine = d.prompts!.filter((x) => x.giver === keyOf(d, ann));
+    expect(look(ann).you!.prompts!.map((p) => p.signal)).toEqual(mine.map((x) => x.signal));
+    for (const who of [ben, dan, null]) {
+      const v = look(who);
+      expect(JSON.stringify(v)).not.toContain('velvet');
+      for (const x of mine) expect(JSON.stringify(v)).not.toContain(JSON.stringify(CARDS[x.card]!.left));
+      expect(v.players.map((p) => [p.written, p.toWrite])).toEqual([[1, 2], [0, 2], [0, 2]]);
+      expect(v).toMatchObject({ round: null, waiting: 3, rounds: 6 });
+    }
+    expect(JSON.stringify(look(null))).not.toContain('signal');
+    // Once they're playing, nobody hears about the clues still to come.
+    d = play(d, [ben, { t: 'clue', i: 0, text: 'wool socks' }], [ann, { t: 'play' }]);
+    const waiting = d.prompts![0]!.text!;
+    for (const who of [ann, ben, cat, null]) expect(JSON.stringify(look(who))).not.toContain(waiting);
+  });
+
+  it('goes on with a game saved before there were prompts', () => {
+    const old = onMic([ann, ben, cat]);
+    delete old.prompts;
+    const d = play(old, [ann, { t: 'pass' }]);
+    expect(d.phase).toBe('clue');
+    expect(giver(d).name).toBe('Ben');
+  });
+});
+
+describe('on the TV', () => {
+  const look = (d: GameData) => view(d, null, new Set(), 0, T.getTime());
+  it('plays a sound for each thing that happens, and none for a first look or no change', () => {
+    let d = started([ann, ben, cat], { cluesEach: 2 });
+    const names = (step: (d: GameData) => GameData) => {
+      const before = look(d);
+      d = step(d);
+      return cuesBetween(before, look(d));
+    };
+    expect(cuesBetween(null, look(d))).toEqual([]);
+    expect(names((x) => x)).toEqual([]);
+    expect(names((x) => play(x, [ann, { t: 'clue', i: 0, text: 'hmm' }]))).toEqual([{ name: 'climb', share: 0.5 }]);
+    expect(names((x) => play(x, [ann, { t: 'clue', i: 0, text: 'changed' }]))).toEqual([]);
+    expect(names((x) => play(x, [ann, { t: 'play' }]))).toEqual([{ name: 'clue' }]);
+    expect(names((x) => play(x, [ben, { t: 'tune', at: x.round!.signal }]))).toEqual([{ name: 'lock', share: 0.5 }]);
+    expect(names((x) => play(x, [ben, { t: 'unlock' }]))).toEqual([]);
+    d = play(d, [ben, { t: 'tune', at: d.round!.signal }]);
+    expect(names((x) => play(x, [cat, { t: 'tune', at: 50 }]))).toEqual([{ name: 'bullseye' }]);
+    expect(names((x) => play(x, [ann, { t: 'next' }]))).toEqual([{ name: 'win' }]);
+    const lobby = createGame({ code: 'BCDF', host: ann, ctx: ctxAt() });
+    expect(cuesBetween(look(lobby), look(play(lobby, [ben, { t: 'join' }])))).toEqual([{ name: 'join' }]);
+  });
+
+  it('puts faces outside the dial in line with their needles, stacked outward and never covering each other', () => {
+    const rand = rng(11);
+    const many = (at: () => number) => Array.from({ length: 15 }, (_, i) => ({ key: `k${i}`, at: at() }));
+    const crowds = [
+      ...[0, 50, DIAL_MAX].map((at) => many(() => at)),
+      ...Array.from({ length: 200 }, () => many(() => Math.floor(rand() * (DIAL_MAX + 1)))),
+      ...Array.from({ length: 100 }, () => many(() => 40 + Math.floor(rand() * 20))),
+    ];
+    for (const crowd of crowds) {
+      const faces = facePlaces(crowd);
+      const room = roomFor(faces);
+      for (const n of crowd) {
+        const p = faces.places.get(n.key)!;
+        const out = Math.hypot(p.x - CX, p.y - CY);
+        const needle = point(n.at, out);
+        expect(Math.hypot(p.x - needle.x, p.y - needle.y)).toBeLessThan(0.001);
+        expect(out - faces.size / 2).toBeGreaterThan(R + 8);
+        // All of it is in the drawing.
+        expect(p.x - faces.size / 2).toBeGreaterThan(-room.left);
+        expect(p.x + faces.size / 2).toBeLessThan(W + room.right);
+        expect(p.y - faces.size / 2).toBeGreaterThan(-room.top);
+      }
+      const spots = [...faces.places.values()];
+      for (const [i, p] of spots.entries()) for (const q of spots.slice(i + 1)) expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(faces.size);
+    }
+  });
+
+  it('stacks only the faces that need it, at full size for a small room', () => {
+    const { size, places } = facePlaces([{ key: 'a', at: 50 }, { key: 'b', at: 50 }, { key: 'c', at: 51 }, { key: 'd', at: 90 }]);
+    const out = ['a', 'b', 'c', 'd'].map((k) => Math.hypot(places.get(k)!.x - CX, places.get(k)!.y - CY));
+    expect(size).toBe(FACE_SIZES[0]);
+    expect(out[3]).toBeCloseTo(out[0]!);
+    expect(out[1]! - out[0]!).toBeCloseTo(size + 1);
+    expect(out[2]! - out[1]!).toBeCloseTo(size + 1);
+  });
+});
+
 describe('who sees what', () => {
   it('shows the signal only to the one on the mic, and nobody’s needle until the reveal', () => {
-    let d = started([ann, ben, cat]);
+    let d = onMic([ann, ben, cat]);
     const mic = giver(d);
     const [a, b] = d.players.filter((p) => p !== mic) as unknown as [Seat, Seat];
     const look = (who: Seat | null) => view(d, who?.id ?? null, new Set(), 0, T.getTime());
@@ -388,13 +646,16 @@ describe('the game’s venue', () => {
     await h.host.message(socks[0]!.s, JSON.stringify({ t: 'settings', settings: { cluesEach: 1, timer: 'relaxed' } }));
     await h.host.message(socks[0]!.s, JSON.stringify({ t: 'start' }));
     expect(h.alarm.at).toBe(T.getTime() + TIMER_MS.relaxed.clue);
+    // Writing together is down as `clue`: the table has no phase of its own for it.
+    expect(tv.last()!.phase).toBe('write');
+    expect(raw.prepare('select phase from tuned_games').get()).toEqual({ phase: 'clue' });
 
     const views = () => socks.map((x) => x.last()!);
+    for (const [i, x] of socks.entries()) await h.host.message(x.s, JSON.stringify({ t: 'clue', i: 0, text: `warm socks ${'abc'[i]}` }));
     const micAt = views().findIndex((v) => v.you!.onMic);
     expect(views().filter((v) => v.round!.signal !== null)).toHaveLength(1);
     expect(tv.last()!.round!.signal).toBeNull();
-    await h.host.message(socks[micAt]!.s, JSON.stringify({ t: 'clue', text: 'warm socks' }));
-    expect(tv.last()!.round!.clue).toBe('warm socks');
+    expect(tv.last()!.round!.clue).toBe(`warm socks ${'abc'[micAt]}`);
     expect(raw.prepare('select phase from tuned_games').get()).toEqual({ phase: 'guess' });
 
     // The tuning runs out with one needle in.

@@ -77,7 +77,8 @@ function playOut(e: ReturnType<typeof evening>, people: Who[], aim: (signal: num
   for (let guard = 0; guard < 50 && e.d.now?.winners === null; guard++) {
     const g = e.game();
     const byKey = (k: string) => people.find((w) => e.keyOf(w) === k)!;
-    if (g.phase === 'clue') e.ok(byKey(g.round!.giver), { t: 'act', m: { t: 'clue', text: 'warm' } });
+    if (g.phase === 'write') for (const x of g.prompts!) e.game().phase === 'write' && e.ok(byKey(x.giver), { t: 'act', m: { t: 'clue', i: 0, text: 'warm' } });
+    else if (g.phase === 'clue') e.ok(byKey(g.round!.giver), { t: 'act', m: { t: 'clue', text: 'warm' } });
     else if (g.phase === 'guess')
       g.round!.tuners.forEach((k, i) => {
         if (e.d.now?.winners === null && e.game().phase === 'guess') e.ok(byKey(k), { t: 'act', m: { t: 'tune', at: aim(g.round!.signal, i) } });

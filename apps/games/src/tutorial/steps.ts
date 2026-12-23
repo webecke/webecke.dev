@@ -597,23 +597,23 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
   ],
   tuned: [
     {
-      title: 'On the mic',
-      text: 'Each round, one of you sees a channel between two ends, and where the hidden signal is on it.',
+      title: 'Pick up a signal',
+      text: 'Your phone shows a channel between two ends, and where the hidden signal is on it.',
       art: 'tuned-1',
     },
     {
       title: 'Give a clue',
-      text: 'They give a word or a short phrase that sits right at the signal. No numbers.',
+      text: 'Write a word or a short phrase that sits right at the signal. With 3 or more, you all write at once.',
       art: 'tuned-2',
     },
     {
       title: 'Tune your needle',
-      text: 'Everyone else drags their own needle to where they think the signal is, and locks it in.',
+      text: 'Clues come up one by one. Everyone else drags their needle to where they think the signal is.',
       art: 'tuned-3',
     },
     {
       title: 'Score by the bands',
-      text: 'Right on it scores 5, then 3, 2 and 1 further out. The one on the mic gets the middle score.',
+      text: 'Right on it scores 5, then 3, 2 and 1 further out. Whoever gave the clue gets the middle score.',
       art: 'tuned-4',
     },
   ],

@@ -15,7 +15,7 @@ import { applyMessage, createGame, join, leave, start, timeout, view, type GameD
 export const TOGETHER_WINS = 0.6;
 
 /** The messages a room passes on: the round's own. Joining, the setup and ending are the room's. */
-const ROUND_MESSAGES = new Set<ClientMessage['t']>(['clue', 'switch', 'tune', 'unlock', 'reveal', 'pass', 'next']);
+const ROUND_MESSAGES = new Set<ClientMessage['t']>(['play', 'clue', 'switch', 'tune', 'unlock', 'reveal', 'pass', 'next']);
 
 /** Nobody: the rules' own host checks are the room's to answer, message by message. */
 const NOBODY: Seat = { id: '', name: '', picture: null };

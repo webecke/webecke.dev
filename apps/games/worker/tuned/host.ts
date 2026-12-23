@@ -5,7 +5,8 @@
  * a failed write. Needles move only on each person's own phone; only a locked needle
  * reaches the game, so every message is worth saving.
  *
- * After every change it writes the code's row (tuned_games). Nothing is recorded.
+ * After every change it writes the code's row (tuned_games). Nothing is recorded. The table
+ * has no `write` phase (migrations/0031), so everyone writing their clues is down as `clue`.
  */
 import { CODE_REUSE_MS, parseClientMessage, type ClientMessage } from '../../shared/tuned/online';
 import { applyMessage, createGame, timeout, view, type Ctx, type GameData, type Seat } from '../../shared/tuned/game';
@@ -39,7 +40,7 @@ export const TUNED_VENUE: VenueRules<GameData, ClientMessage, Ctx, StartGame> = 
          where excluded.created_at > tuned_games.created_at
             or (excluded.created_at = tuned_games.created_at and excluded.version > tuned_games.version)`,
       )
-      .bind(d.code, d.host.id, d.phase, d.players.length, d.version, d.createdAt, d.updatedAt),
+      .bind(d.code, d.host.id, d.phase === 'write' ? 'clue' : d.phase, d.players.length, d.version, d.createdAt, d.updatedAt),
   ],
   recordKey: () => '',
 };

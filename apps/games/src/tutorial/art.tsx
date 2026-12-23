@@ -2702,7 +2702,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <circle cx="30" cy="22" r="1.5" fill="#ffffff" />
       <circle cx="210" cy="30" r="1.5" fill="#ffffff" />
       <circle cx="196" cy="18" r="9" fill="#6d4ad8" />
-      <TnDial cx={120} cy={120} r={74} signal={70} bands />
+      <TnDial cx={120} cy={120} r={74} needles={[[70, '#ffe3a3']]} />
       <Label x={46} y={140} c="#c7c3ff" size={11}>
         Cozy
       </Label>

@@ -1,25 +1,14 @@
 /**
  * Tuned In's dial: a half-circle radio tuner from the channel's left end (notch 0) to its
- * right end (notch 100). It shows, as the game allows, the signal's bands, the person's
- * own needle (dragged, nudged with ‹ ›, or moved with the arrow keys), and everyone's
- * needles at the reveal. No numbers anywhere: a needle just points.
+ * right end (notch 100). It shows, as the game allows, the signal (as a beam, and at the
+ * reveal the bands that score around it), the person's own needle (dragged, nudged with ‹ ›, or moved with the arrow keys), and everyone's
+ * needles at the reveal, with their faces round the outside. No numbers anywhere: a needle just points.
  */
 import { Avatar, Button, cn } from '@webecke/ui';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useId, useRef, type KeyboardEvent, type PointerEvent } from 'react';
-import { BANDS, DIAL_MAX, type NeedleResult } from '../../../shared/tuned/online';
-
-const W = 320;
-const CX = 160;
-const CY = 172;
-const R = 148;
-
-/** A notch's angle: π at the left end, 0 at the right. */
-const angle = (v: number) => Math.PI - (v / DIAL_MAX) * Math.PI;
-const point = (v: number, r: number) => ({
-  x: CX + r * Math.cos(angle(v)),
-  y: CY - r * Math.sin(angle(v)),
-});
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { BANDS, DIAL_MAX, TOP_POINTS, type NeedleResult } from '../../../shared/tuned/online';
+import { CX, CY, H, R, W, facePlaces, point, roomFor } from './geometry';
 
 /** A wedge of the dial from notch `a` to notch `b` (fractions allowed), out to radius `r`. */
 function wedge(a: number, b: number, r: number): string {
@@ -40,29 +29,79 @@ export const BAND_COLORS: Record<number, string> = {
 /** Colors for everyone's needles at the reveal, in turn. */
 export const NEEDLE_COLORS = ['#7dd3fc', '#f0abfc', '#86efac', '#fda4af', '#c4b5fd', '#fcd34d', '#5eead4', '#fdba74'];
 
+type Needle = NeedleResult & { color: string; picture?: string | null };
+
+const SWEEP_STOPS = 6;
+const SWEEP_STOP_MS = 260;
+
+/**
+ * Where to draw the signal while a swapped prompt tunes in: when `swaps` changes, it jumps
+ * back and forth across the dial at random and settles on the new spot. It goes straight
+ * there for people who reduce motion.
+ */
+export function useTuningIn(signal: number, swaps: number): number {
+  const [at, setAt] = useState(signal);
+  const shown = useRef(signal);
+  const last = useRef(swaps);
+  useEffect(() => {
+    const swapped = last.current !== swaps;
+    last.current = swaps;
+    const show = (v: number) => {
+      shown.current = v;
+      setAt(v);
+    };
+    if (!swapped || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return show(signal);
+    // One side, then the other, and at the end the signal.
+    const start = shown.current;
+    const stops = Array.from({ length: SWEEP_STOPS }, (_, i) => {
+      const left = start > DIAL_MAX / 2 === (i % 2 === 0);
+      return (left ? 0 : DIAL_MAX * 0.55) + Math.random() * DIAL_MAX * 0.45;
+    });
+    const path = [start, ...stops, signal];
+    const began = performance.now();
+    let frame = requestAnimationFrame(function step(now) {
+      const t = Math.max(0, now - began) / SWEEP_STOP_MS;
+      const i = Math.floor(t);
+      if (i >= path.length - 1) return show(signal);
+      const ease = (1 - Math.cos((t - i) * Math.PI)) / 2;
+      show(path[i]! + (path[i + 1]! - path[i]!) * ease);
+      frame = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [signal, swaps]);
+  return at;
+}
+
 export interface DialProps {
-  /** Where the signal is, to draw its bands, or null when it's hidden. */
+  /** Where the signal is, or null when it's hidden. */
   signal: number | null;
+  /** Show the bands that score around the signal (the default). Off until it's time to score. */
+  bands?: boolean;
   /** The person's own needle, or null for none. */
   needle: number | null;
   /** Called with a new notch as the person tunes; leave out for a dial that only shows. */
   onTune?: (v: number) => void;
   /** Everyone's needles, at the reveal. */
-  needles?: (NeedleResult & { color: string; picture?: string | null })[];
+  needles?: Needle[];
   left: string;
   right: string;
   className?: string;
-  /** Bigger end labels, for a TV. */
+  /** For a TV: bigger end labels, as big as fits the screen's height, and always room for a layer of faces, so it only shrinks at the reveal for a tall stack. */
   big?: boolean;
   /** Show the two ends' names under the dial (the default). */
   ends?: boolean;
 }
 
-export function Dial({ signal, needle, onTune, needles, left, right, className, big, ends = true }: DialProps) {
+export function Dial({ signal, bands = true, needle, onTune, needles, left, right, className, big, ends = true }: DialProps) {
   const id = useId();
   const svg = useRef<SVGSVGElement>(null);
   const dragging = useRef(false);
   const live = !!onTune;
+  const faces = facePlaces(needles ?? []);
+  const pad = big || needles ? roomFor(faces) : { left: 0, right: 0, top: 0 };
+  // A TV has width to spare: keep the dial in the middle.
+  if (big) pad.left = pad.right = Math.max(pad.left, pad.right);
+  const box = { w: W + pad.left + pad.right, h: H + pad.top };
 
   const tuneTo = (v: number) => {
     if (!onTune) return;
@@ -77,7 +116,7 @@ export function Dial({ signal, needle, onTune, needles, left, right, className, 
   const fromPointer = (e: PointerEvent<SVGSVGElement>) => {
     const box = svg.current!.getBoundingClientRect();
     const x = ((e.clientX - box.left) / box.width) * W - CX;
-    const y = CY - ((e.clientY - box.top) / box.height) * (CY + 18);
+    const y = CY - ((e.clientY - box.top) / box.height) * H;
     // Below the dial's middle, the nearer end.
     const a = y < 0 ? (x < 0 ? Math.PI : 0) : Math.atan2(y, x);
     return ((Math.PI - a) / Math.PI) * DIAL_MAX;
@@ -104,10 +143,11 @@ export function Dial({ signal, needle, onTune, needles, left, right, className, 
   const toward = (v: number) => (v < 45 ? `toward ${left}` : v > 55 ? `toward ${right}` : 'in the middle');
 
   return (
-    <div className={cn('flex flex-col gap-2', className)}>
+    <div className={cn('flex flex-col gap-2', className)} style={big ? { maxWidth: `calc((100svh - 24rem) * ${((box.w / box.h) * 0.96).toFixed(3)})` } : undefined}>
+      <div className="relative">
       <svg
         ref={svg}
-        viewBox={`0 0 ${W} ${CY + 18}`}
+        viewBox={`${-pad.left} ${-pad.top} ${box.w} ${box.h}`}
         className={cn('tuned-dial block w-full touch-none select-none', live && 'cursor-grab active:cursor-grabbing focus-visible:outline-none')}
         role={live ? 'slider' : 'img'}
         tabIndex={live ? 0 : undefined}
@@ -133,7 +173,8 @@ export function Dial({ signal, needle, onTune, needles, left, right, className, 
             <stop offset="0.7" stopColor="#141236" />
             <stop offset="1" stopColor="#0b0a22" />
           </radialGradient>
-          <filter id={`${id}-glow`} x="-50%" y="-50%" width="200%" height="200%">
+          {/* In the drawing's own units: sized by the line itself, a straight up one has no width and isn't drawn at all. */}
+          <filter id={`${id}-glow`} filterUnits="userSpaceOnUse" x={-W} y={-W} width={3 * W} height={3 * W}>
             <feGaussianBlur stdDeviation="2.5" />
           </filter>
         </defs>
@@ -152,8 +193,8 @@ export function Dial({ signal, needle, onTune, needles, left, right, className, 
           <circle key={i} cx={x} cy={y} r={r} fill="#ffffff" opacity="0.55" />
         ))}
 
-        {/* The signal's bands, widest first, and their points. */}
-        {signal !== null && (
+        {/* The signal's bands, widest first. */}
+        {signal !== null && bands && (
           <g className="tuned-bands">
             {[...BANDS].reverse().map((b) => (
               <path
@@ -163,19 +204,6 @@ export function Dial({ signal, needle, onTune, needles, left, right, className, 
                 opacity={b.points === 5 ? 1 : 0.85}
               />
             ))}
-            {BANDS.map((b) => {
-              const at = [signal - (b.within - 2), signal + (b.within - 2)];
-              return (b.points === 5 ? [signal] : at)
-                .filter((v) => v >= 1 && v <= DIAL_MAX - 1)
-                .map((v, i) => {
-                  const p = point(v, R - 16);
-                  return (
-                    <text key={`${b.points}-${i}`} x={p.x} y={p.y + 4} textAnchor="middle" fontSize="12" fontWeight="700" fill="#0b0a22">
-                      {b.points}
-                    </text>
-                  );
-                });
-            })}
           </g>
         )}
 
@@ -189,29 +217,54 @@ export function Dial({ signal, needle, onTune, needles, left, right, className, 
 
         {/* Everyone's needles at the reveal. */}
         {needles?.map((n) => {
-          const tip = point(n.at, R - 34);
+          const face = faces.places.get(n.key)!;
           return (
-            <g key={n.key}>
-              <line x1={CX} y1={CY} x2={tip.x} y2={tip.y} stroke={n.color} strokeWidth="2.5" strokeLinecap="round" />
-              <circle cx={tip.x} cy={tip.y} r="6" fill={n.color} stroke="#0b0a22" strokeWidth="1.5" />
+            <g key={n.key} className="tuned-needle">
+              <line x1={CX} y1={CY} x2={face.x} y2={face.y} stroke="#0b0a22" strokeWidth="4.5" strokeLinecap="round" />
+              <path d={`M${CX} ${CY}L${face.x} ${face.y}`} stroke={n.color} strokeWidth="2.5" strokeLinecap="round" />
             </g>
           );
         })}
 
-        {/* The signal itself, once it shows: a spark on the rim. */}
-        {signal !== null && (
+        {/* The signal while there are no bands (its giver looking at it): a beam, and a spark on the rim. */}
+        {signal !== null && !bands && (
           <g>
-            {(() => {
-              const p = point(signal, R + 10);
-              const q = point(signal, R - 2);
-              return (
-                <>
-                  <line x1={p.x} y1={p.y} x2={q.x} y2={q.y} stroke="#ffffff" strokeWidth="3" strokeLinecap="round" />
-                  <circle cx={p.x} cy={p.y} r="4.5" fill="#ffffff" />
-                </>
-              );
-            })()}
+            <line x1={CX} y1={CY} x2={point(signal, R - 2).x} y2={point(signal, R - 2).y} stroke="#ffbf47" strokeWidth="9" strokeLinecap="round" opacity="0.5" filter={`url(#${id}-glow)`} />
+            <line x1={CX} y1={CY} x2={point(signal, R + 10).x} y2={point(signal, R + 10).y} stroke="#ffe3a3" strokeWidth="3" strokeLinecap="round" />
+            <circle cx={point(signal, R + 10).x} cy={point(signal, R + 10).y} r="4.5" fill="#ffffff" />
           </g>
+        )}
+
+        {/* The answer, when it's time to score: the brightest thing here, over everyone's needles, with the points. */}
+        {signal !== null && bands && (
+          <>
+            <g className="tuned-points">
+              {BANDS.filter((b) => b.points !== TOP_POINTS).flatMap((b) =>
+                [signal - (b.within - 2), signal + (b.within - 2)]
+                  .filter((v) => v >= 1 && v <= DIAL_MAX - 1)
+                  .map((v) => (
+                    <text key={`${b.points}-${v}`} x={point(v, R - 16).x} y={point(v, R - 16).y + 4} textAnchor="middle" fontSize="12" fontWeight="700" fill="#0b0a22">
+                      {b.points}
+                    </text>
+                  )),
+              )}
+            </g>
+            {/* Drawn pointing straight up from the dial's middle, then turned to the signal. */}
+            <g transform={`rotate(${(signal / DIAL_MAX) * 180 - 90} ${CX} ${CY})`}>
+              <g className="tuned-answer">
+                <line x1={CX} y1={CY} x2={CX} y2={CY - R} stroke="#ffd166" strokeWidth="20" strokeLinecap="round" opacity="0.9" filter={`url(#${id}-glow)`} className="tuned-pulse" />
+                <line x1={CX} y1={CY} x2={CX} y2={CY - R - 6} stroke="#0b0a22" strokeWidth="9" />
+                <line x1={CX} y1={CY} x2={CX} y2={CY - R - 6} stroke="#ffffff" strokeWidth="6" />
+                <path d={`M${CX} ${CY - R + 3}l-11 -22h22z`} fill="#ffffff" stroke="#0b0a22" strokeWidth="2" strokeLinejoin="round" />
+              </g>
+            </g>
+            <g className="tuned-points">
+              <circle cx={point(signal, R - 20).x} cy={point(signal, R - 20).y} r="10" fill={BAND_COLORS[TOP_POINTS]} stroke="#ffffff" strokeWidth="2.5" />
+              <text x={point(signal, R - 20).x} y={point(signal, R - 20).y + 4.8} textAnchor="middle" fontSize="14" fontWeight="800" fill="#0b0a22">
+                {TOP_POINTS}
+              </text>
+            </g>
+          </>
         )}
 
         {/* Your needle. */}
@@ -232,6 +285,20 @@ export function Dial({ signal, needle, onTune, needles, left, right, className, 
         <circle cx={CX} cy={CY} r="13" fill="#2d2a6b" stroke="#c7c3ff" strokeOpacity="0.5" strokeWidth="2" />
         <circle cx={CX} cy={CY} r="5" fill="#ffbf47" />
       </svg>
+        {needles?.map((n) => {
+          const p = faces.places.get(n.key)!;
+          return (
+            <span
+              key={n.key}
+              title={n.name}
+              className="tuned-face absolute aspect-square -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full"
+              style={{ left: `${((p.x + pad.left) / box.w) * 100}%`, top: `${((p.y + pad.top) / box.h) * 100}%`, width: `${(faces.size / box.w) * 100}%`, border: `max(2px, 0.18em) solid ${n.color}` }}
+            >
+              <Avatar name={n.name} src={n.picture ?? null} className="size-full" />
+            </span>
+          );
+        })}
+      </div>
 
       {ends && (
         <div className={cn('grid grid-cols-[1fr_auto_1fr] items-start gap-2', big && 'text-2xl')}>
@@ -262,10 +329,10 @@ export function Dial({ signal, needle, onTune, needles, left, right, className, 
 }
 
 /** Who's who at the reveal: each needle's color, name, band and points. */
-export function NeedleKey({ needles, big }: { needles: (NeedleResult & { color: string; picture?: string | null })[]; big?: boolean }) {
+export function NeedleKey({ needles }: { needles: Needle[] }) {
   if (!needles.length) return <p className="text-muted-foreground text-sm">Nobody locked in a needle.</p>;
   return (
-    <ul className={cn('grid gap-2 text-left sm:grid-cols-2', big && 'text-xl')}>
+    <ul className="grid gap-2 text-left sm:grid-cols-2">
       {[...needles]
         .sort((a, b) => b.points - a.points)
         .map((n) => (
