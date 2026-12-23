@@ -511,7 +511,7 @@ function Shelf({ room, send, disabled }: { room: RoomView; send: Send; disabled:
         <div className="flex flex-wrap gap-2" role="tablist" aria-label="Games">
           {ACTIVITY_IDS.map((id) => (
             <Button key={id} role="tab" aria-selected={open === id} variant={open === id ? 'default' : 'outline'} onClick={() => setOpen(id)}>
-              {ACTIVITY_UI[id].name}
+              <GameIcon id={id} className="size-6 shrink-0 rounded-md" /> {ACTIVITY_UI[id].name}
             </Button>
           ))}
         </div>
