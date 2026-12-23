@@ -35,12 +35,20 @@ type Who = (key: string) => PlayerView | undefined;
 export function TvGame({ code }: { code: string }) {
   // Always a watcher: the socket never says who's signed in, so it needn't wait to find out.
   const sock = useLiveSocket<GameView, ClientMessage>(`/api/mafia/games/${code}/socket?tv=1`, 'tv');
-  const g = sock.game;
+  useTvScreen();
+  return <TvBoard g={sock.game} code={code} connected={sock.connected} gone={sock.gone} />;
+}
+
+/**
+ * The game on the big screen, from what a watcher may see. A Webecke Party room shows it
+ * too (PartyMafia.tsx), with its own `corner` (the room's code) in place of Mafia's
+ * title and no way back to the game's page.
+ */
+export function TvBoard({ g, code, connected, gone = false, corner }: { g: GameView | null; code: string; connected: boolean; gone?: boolean; corner?: ReactNode }) {
   const stamp = useMemo(() => (g ? Date.now() : 0), [g]);
   const byKey = useMemo(() => new Map((g?.players ?? []).map((p) => [p.key, p])), [g]);
   const who = useCallback<Who>((key) => byKey.get(key), [byKey]);
 
-  useTvScreen();
   useAtmosphere(g?.phase);
   useAnnouncer(g, who);
   const moments = useMoments(g);
@@ -49,8 +57,8 @@ export function TvGame({ code }: { code: string }) {
     <>
       <Curtain moment={moments.moment} next={moments.next} />
       <main className="flex flex-1 flex-col gap-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 lg:h-svh lg:flex-none lg:gap-5 lg:overflow-hidden">
-        <TopBar code={code} g={g} connected={sock.connected} />
-        {sock.gone ? (
+        <TopBar code={code} g={g} connected={connected} corner={corner} />
+        {gone ? (
           <p className="py-10 text-center text-2xl">There’s no game with the code {code}.</p>
         ) : !g ? (
           <p className="text-muted-foreground flex items-center justify-center gap-2 py-10 text-xl">
@@ -62,7 +70,7 @@ export function TvGame({ code }: { code: string }) {
             <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,28%)] lg:grid-rows-[minmax(0,1fr)] lg:gap-5">
               <TownBoard g={g} />
               <aside className="flex flex-col gap-4 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
-                <NowCard g={g} who={who} stamp={stamp} />
+                <NowCard g={g} who={who} stamp={stamp} inRoom={!!corner} />
                 {g.phase !== 'lobby' && g.news.length > 0 && <NewsReel g={g} who={who} />}
                 {g.phase === 'over' && g.story && <Story story={g.story} who={who} />}
                 {g.phase !== 'over' && <Graveyard g={g} />}
@@ -76,17 +84,21 @@ export function TvGame({ code }: { code: string }) {
   );
 }
 
-/** The code, the round, the room's switches, full screen, and the way back to the game's page. */
-function TopBar({ code, g, connected }: { code: string; g: GameView | null; connected: boolean }) {
+/** The code, the round, the room's switches, full screen, and the way back to the game's page (not in a party room: `corner` stands in for the title). */
+function TopBar({ code, g, connected, corner }: { code: string; g: GameView | null; connected: boolean; corner?: ReactNode }) {
   const full = useFullscreen();
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2">
-      <h1 className="flex min-w-0 flex-1 items-baseline gap-2 text-xl font-bold sm:flex-none">
-        Mafia <span className="font-heading text-(--gold) tracking-[0.2em]">{code}</span>
-        <span className="text-muted-foreground hidden text-sm font-normal sm:inline">
-          TV mode{g && g.round > 1 ? ` · game ${g.round}` : ''}
-        </span>
-      </h1>
+      {corner ? (
+        <div className="min-w-0 flex-1 sm:flex-none">{corner}</div>
+      ) : (
+        <h1 className="flex min-w-0 flex-1 items-baseline gap-2 text-xl font-bold sm:flex-none">
+          Mafia <span className="font-heading text-(--gold) tracking-[0.2em]">{code}</span>
+          <span className="text-muted-foreground hidden text-sm font-normal sm:inline">
+            TV mode{g && g.round > 1 ? ` · game ${g.round}` : ''}
+          </span>
+        </h1>
+      )}
       {g && g.phase !== 'cancelled' && <RoleStrip g={g} />}
       {g && !connected && (
         <span className="text-muted-foreground flex items-center gap-1 text-sm">
@@ -104,9 +116,11 @@ function TopBar({ code, g, connected }: { code: string; g: GameView | null; conn
           {full.on ? <Minimize /> : <Maximize />}
         </Button>
       )}
-      <ButtonLink href={`/mafia/${code}`} variant="ghost" size="icon" aria-label="Leave TV mode" title="Leave TV mode">
-        <X />
-      </ButtonLink>
+      {!corner && (
+        <ButtonLink href={`/mafia/${code}`} variant="ghost" size="icon" aria-label="Leave TV mode" title="Leave TV mode">
+          <X />
+        </ButtonLink>
+      )}
     </div>
   );
 }
@@ -395,7 +409,7 @@ function needed(g: GameView): number {
 // ---------- The side column ----------
 
 /** What's happening right now. */
-function NowCard({ g, who, stamp }: { g: GameView; who: Who; stamp: number }) {
+function NowCard({ g, who, stamp, inRoom }: { g: GameView; who: Who; stamp: number; inRoom: boolean }) {
   const alive = g.players.filter((p) => p.alive);
   switch (g.phase) {
     case 'lobby': {
@@ -441,7 +455,7 @@ function NowCard({ g, who, stamp }: { g: GameView; who: Who; stamp: number }) {
           <Trophy className="size-10 text-(--team)" aria-hidden />
           <h3 className="font-heading text-3xl font-bold">{words.title}</h3>
           <p className="text-muted-foreground text-lg">{words.line}</p>
-          <p className="text-muted-foreground text-sm">Stay on this screen: if {g.hostName} starts another game, the lobby shows here.</p>
+          {!inRoom && <p className="text-muted-foreground text-sm">Stay on this screen: if {g.hostName} starts another game, the lobby shows here.</p>}
         </section>
       );
     }

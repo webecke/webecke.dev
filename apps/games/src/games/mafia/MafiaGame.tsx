@@ -115,9 +115,6 @@ export function GameScreen({
   backLabel,
   ...props
 }: PlayProps & { title: ReactNode; action?: ReactNode; notice?: ReactNode; aside?: ReactNode; back?: string; backLabel?: string }) {
-  const { g } = props;
-  useAtmosphere(g.phase);
-  useAnnouncer(g, props.who);
   return (
     <MafiaPage
       title={title}
@@ -130,7 +127,26 @@ export function GameScreen({
         </span>
       }
     >
-      <Stage g={g} stamp={props.stamp} />
+      <GameBody {...props} notice={notice} aside={aside} />
+    </MafiaPage>
+  );
+}
+
+/**
+ * The game without its page: the stage, your part, and the town beside it on a desktop,
+ * with the day's glow and the news's sounds. A Webecke Party room shows it in its own
+ * frame (PartyMafia.tsx); `stageCorner` sits over the stage's top right.
+ */
+export function GameBody({ notice, aside, stageCorner, ...props }: PlayProps & { notice?: ReactNode; aside?: ReactNode; stageCorner?: ReactNode }) {
+  const { g } = props;
+  useAtmosphere(g.phase);
+  useAnnouncer(g, props.who);
+  return (
+    <>
+      <div className="relative">
+        <Stage g={g} stamp={props.stamp} />
+        {stageCorner && <div className="absolute top-2 right-2 rounded-xl bg-black/40 text-white">{stageCorner}</div>}
+      </div>
       {notice}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="flex min-w-0 flex-col gap-4">
@@ -141,7 +157,7 @@ export function GameScreen({
           {aside}
         </aside>
       </div>
-    </MafiaPage>
+    </>
   );
 }
 
@@ -262,7 +278,7 @@ function Town({ g, send, connected }: { g: GameView; send: (m: ClientMessage) =>
 }
 
 /** The host's buttons: hurry the game on, remove someone whose phone died, end the game. */
-function HostTools({ g, send, connected }: { g: GameView; send: (m: ClientMessage) => void; connected: boolean }) {
+export function HostTools({ g, send, connected }: { g: GameView; send: (m: ClientMessage) => void; connected: boolean }) {
   const [ending, setEnding] = useState(false);
   const [removing, setRemoving] = useState('');
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -346,7 +362,7 @@ function HostTools({ g, send, connected }: { g: GameView; send: (m: ClientMessag
   );
 }
 
-function LeaveButton({ send, connected }: { send: (m: ClientMessage) => void; connected: boolean }) {
+export function LeaveButton({ send, connected }: { send: (m: ClientMessage) => void; connected: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>

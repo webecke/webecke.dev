@@ -7,6 +7,8 @@ import { useMemo, type ReactNode } from 'react';
 import type { ActivityId } from '../../shared/party/activities';
 import type { ClientMessage as RoomMessage, RoomView } from '../../shared/party/online';
 import type { ClientMessage as TunedMessage, GameView, Settings as TunedSettingsValue } from '../../shared/tuned/online';
+import type { PartySettings as MafiaSettings } from '../../shared/mafia/activity';
+import { MafiaBanner, MafiaPhone, MafiaTv, PartyMafiaSettings } from '../games/mafia/PartyMafia';
 import { Countdown, TunedBanner, TunedPlay, TunedSettings, TunedTvScreen } from '../games/tuned/TunedPages';
 import type { StreamPort } from './stream';
 
@@ -63,5 +65,14 @@ export const ACTIVITY_UI: Record<ActivityId, ActivityUi> = {
     Settings: ({ settings, players, onChange, disabled }) => <TunedSettings settings={settings as TunedSettingsValue} players={players} onChange={onChange} disabled={disabled} />,
     Phone: TunedPhone,
     Tv: ({ view, connected, corner }) => <TunedTvScreen g={view as GameView} connected={connected} corner={corner} />,
+  },
+  mafia: {
+    name: 'Mafia',
+    blurb: 'The town sleeps. Find the killers among you.',
+    theme: 'noir',
+    Banner: ({ tv }) => <MafiaBanner tv={tv} />,
+    Settings: ({ settings, players, onChange, disabled }) => <PartyMafiaSettings settings={settings as MafiaSettings} players={players} onChange={onChange} disabled={disabled} />,
+    Phone: MafiaPhone,
+    Tv: MafiaTv,
   },
 };
