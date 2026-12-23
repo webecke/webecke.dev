@@ -45,6 +45,7 @@ import { trackPlay } from '../plays';
 import { Link, navigate } from '../router';
 import { useFullscreen, useTvScreen } from '../tv';
 import { useLiveSocket } from '../useLiveSocket';
+import { gameOf } from '../games';
 import { ACTIVITY_UI } from './activities';
 import { useStreamPort, type StreamPort } from './stream';
 import { forgetLastRoom, lastRoom, saveLastRoom, seatId } from './storage';
@@ -176,7 +177,7 @@ export function PartyHome() {
             const { min, max } = ACTIVITIES[id].players;
             return (
               <li key={id} className="bg-muted/50 flex items-center gap-3 rounded-xl p-3">
-                <ui.icon className="text-primary size-6 shrink-0" aria-hidden />
+                <GameIcon id={id} className="size-11 shrink-0" />
                 <span className="flex flex-col">
                   <span className="font-semibold">{ui.name}</span>
                   <span className="text-muted-foreground text-sm">
@@ -191,6 +192,12 @@ export function PartyHome() {
       </Panel>
     </Frame>
   );
+}
+
+/** A game's own icon, as on the front page: the same picture everywhere it shows. */
+function GameIcon({ id, className }: { id: ActivityId; className?: string }) {
+  const { Icon } = gameOf(id);
+  return <Icon className={className} />;
 }
 
 // ---------- /party/<CODE> ----------
@@ -279,7 +286,7 @@ function NowPlaying({ room, send, stream, disabled }: { room: RoomView; send: Se
   return (
     <>
       <div className="bg-muted/60 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl px-4 py-2">
-        <ui.icon className="text-(--brand-accent) size-5 shrink-0" aria-hidden />
+        <GameIcon id={act.id} className="size-8 shrink-0 rounded-lg" />
         <span className="flex-1 font-semibold whitespace-nowrap">
           {ui.name} <span className="text-muted-foreground font-normal">· game {act.game}</span>
         </span>
@@ -300,7 +307,7 @@ function NowPlaying({ room, send, stream, disabled }: { room: RoomView; send: Se
         </p>
       )}
       {!room.you && !room.kicked && <JoinPanel room={room} send={send} disabled={disabled} />}
-      {!act.runnerHere && !over && <RunnerAway room={room} />}
+      {act.runnerHere === false && ACTIVITIES[act.id].runsOn !== 'server' && !over && <RunnerAway room={room} />}
       <ui.Phone view={act.view} room={room} send={send} stream={stream} disabled={disabled} />
     </>
   );
@@ -504,7 +511,7 @@ function Shelf({ room, send, disabled }: { room: RoomView; send: Send; disabled:
         <div className="flex flex-wrap gap-2" role="tablist" aria-label="Games">
           {ACTIVITY_IDS.map((id) => (
             <Button key={id} role="tab" aria-selected={open === id} variant={open === id ? 'default' : 'outline'} onClick={() => setOpen(id)}>
-              {ACTIVITY_UI[id].name}
+              <GameIcon id={id} className="size-6 shrink-0 rounded-md" /> {ACTIVITY_UI[id].name}
             </Button>
           ))}
         </div>
@@ -526,7 +533,7 @@ function ShelfGame({ id, room, send, disabled }: { id: ActivityId; room: RoomVie
   return (
     <div className="flex flex-col gap-4">
       <p className="flex items-center gap-3">
-        <ui.icon className="text-primary size-7 shrink-0" aria-hidden />
+        <GameIcon id={id} className="size-12 shrink-0" />
         <span className="flex flex-col">
           <span className="text-lg font-bold">{ui.name}</span>
           <span className="text-muted-foreground text-sm">
