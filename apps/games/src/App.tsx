@@ -15,7 +15,7 @@
  *         /undertow  Undertow: host (a party room), join or practise;  /undertow/<CODE>(/tv)  an old game's link, forwarded to wherever its code is now
  *         /undertow/practice/<diver|mimic|any>  a game against the computer
  *         /party  Webecke Party: start one or join;  /party/<CODE>  a room;  /party/<CODE>/tv  it on a TV
- *         /tuned  Tuned In: host or join a game;  /tuned/<CODE>  a game;  /tuned/<CODE>/tv  it on a TV, no signal shown early
+ *         /tuned  Tuned In: how to play, and Start a party with it picked;  /tuned/<CODE>(/tv)  an old game's link, forwarded to where its code is now
  *         /quips  Clash of Quips: how to play, and Start a party (it's played only in a party room)
  *         /chess, /runes, /orbit, /tidepool, /skyfleet, /heist, /crowns  the table games (Chess, Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns): /<game>/<CODE>  a table online;
  *         /<game>/play/computer/<foes>/<level>  against the computer;  /<game>/play/friends/<n>  friends passing one phone
@@ -102,8 +102,6 @@ const MafiaTv = lazy(() => import('./games/mafia/MafiaPages').then((m) => ({ def
 const UndertowHome = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowHome })));
 const UndertowPractice = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowPractice })));
 const TunedHome = lazy(() => import('./games/tuned/TunedPages').then((m) => ({ default: m.TunedHome })));
-const TunedGame = lazy(() => import('./games/tuned/TunedPages').then((m) => ({ default: m.TunedGame })));
-const TunedTv = lazy(() => import('./games/tuned/TunedPages').then((m) => ({ default: m.TunedTv })));
 const QuipsHome = lazy(() => import('./games/quips/QuipsPages').then((m) => ({ default: m.QuipsHome })));
 const PartyHome = lazy(() => import('./party/PartyPages').then((m) => ({ default: m.PartyHome })));
 const PartyRoom = lazy(() => import('./party/PartyPages').then((m) => ({ default: m.PartyRoom })));
@@ -191,9 +189,8 @@ export function App() {
   useFreshSignIn();
   useTheme(path);
   const pageKey = useProgressKey(path);
-  // Mafia's and Tuned In's TV screens fill the screen, with no header (and nobody's
-  // picture in it).
-  const tv = /^\/(mafia|tuned|party)\/(?:[a-zA-Z]{2}){2,3}\/tv$/.test(path);
+  // Mafia's TV screen fills the screen, with no header (and nobody's picture in it).
+  const tv = /^\/(mafia|party)\/(?:[a-zA-Z]{2}){2,3}\/tv$/.test(path);
   return (
     <div className="flex min-h-svh flex-col">
       {/* The games list, Tack's and Mafia's pages use a desktop's room, so the header lines up with them. */}
@@ -387,20 +384,9 @@ function Page({ path: asked }: { path: string }) {
         <TunedHome />
       </Loading>
     );
-  const tuned = path.match(/^\/tuned\/((?:[A-Z]{2}){2,3})$/);
-  if (tuned)
-    return (
-      <Loading>
-        <TunedGame key={tuned[1]} code={tuned[1]!} />
-      </Loading>
-    );
-  const tunedTv = path.match(/^\/tuned\/((?:[A-Z]{2}){2,3})\/tv$/);
-  if (tunedTv)
-    return (
-      <Loading>
-        <TunedTv key={tunedTv[1]} code={tunedTv[1]!} />
-      </Loading>
-    );
+  // Tuned In's old game links (and their TV screens) go to wherever the code is now.
+  const tuned = path.match(/^\/tuned\/((?:[A-Z]{2}){2,3})(?:\/tv)?$/);
+  if (tuned) return <CodeForward key={tuned[1]} code={tuned[1]!} back="/tuned" />;
   if (path === '/undertow')
     return (
       <Loading>
