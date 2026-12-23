@@ -22,7 +22,8 @@ export interface ActivityScreens {
    * The game on a phone. `room.runner` says this page runs it (a game on a page): its
    * messages go as `{ t: 'run', m }`. `stream` sends and hears stream messages.
    */
-  Phone(props: { view: unknown; room: RoomView; send: (m: RoomMessage) => void; stream: StreamPort; disabled: boolean }): ReactNode;
+  /** `error` is the room's last refusal, for a game that covers the room's page (where it shows otherwise). */
+  Phone(props: { view: unknown; room: RoomView; send: (m: RoomMessage) => void; stream: StreamPort; disabled: boolean; error?: string | null }): ReactNode;
   /** The game on the TV. The lead TV (`room.runner`) runs a game on the TV, sending `{ t: 'run', m }` and stream messages. */
   Tv(props: { view: unknown; room: RoomView; connected: boolean; corner: ReactNode; send: (m: RoomMessage) => void; stream: StreamPort }): ReactNode;
 }
