@@ -265,7 +265,6 @@ describe('one venue per code, any kind of game', () => {
         undertow: fake('undertow', 2),
         bannerfall: fake('bannerfall', 1),
         solnox: fake('solnox', 1),
-        tuned: fake('tuned', 2),
         party: fake('party', 1),
       },
     );
@@ -335,7 +334,6 @@ describe('one venue per code, any kind of game', () => {
         undertow: () => ({ tag: 'undertow' }) as unknown as Kind,
         bannerfall: () => ({}) as Kind,
         solnox: () => ({}) as Kind,
-        tuned: () => ({}) as Kind,
         party: () => ({}) as Kind,
       },
     );
