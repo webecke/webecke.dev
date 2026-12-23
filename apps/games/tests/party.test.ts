@@ -1,0 +1,495 @@
+/**
+ * Webecke Party: a room's rules (shared/party/room.ts), Tuned In as its first activity
+ * (shared/tuned/activity.ts), the room in a venue (worker/party/host.ts) and its API.
+ */
+import { describe, expect, it } from 'vitest';
+import type { WebeckeUser } from '@webecke/sdk';
+import { HOST_AWAY_MS, MAX_ROOMS, parseClientMessage, tidyName, type ClientMessage, type RoomView, type ServerMessage } from '../shared/party/online';
+import { applyMessage, createRoom, nextPlayers, view, type RoomChange, type RoomCtx, type RoomData, type Who } from '../shared/party/room';
+import { ACTIVITY_IDS } from '../shared/party/activities';
+import type { GameData } from '../shared/tuned/game';
+import type { GameView } from '../shared/tuned/online';
+import { isCode } from '../shared/venue';
+import type { Person } from '../shared/venue';
+import { handleParty } from '../worker/party/api';
+import { PartyHost, type PartySocket } from '../worker/party/host';
+import { SEAT_HEADER, TV_HEADER } from '../worker/party/venue';
+import type { Env } from '../worker/env';
+import { KIND_HEADER, PLAYER_HEADER } from '../worker/venue/wire';
+import { testDb } from './d1';
+
+const T = new Date('2026-12-23T19:00:00Z');
+
+function rng(seed = 7) {
+  let s = seed;
+  return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
+}
+
+const person = (name: string): Person => ({ id: `u-${name.toLowerCase()}`, name, picture: `https://account.example.com/${name}.webp` });
+const phone = (name: string, user: Person | null = null): Who => ({ secret: `phone${name}secret0000`, user, tv: false });
+const TV: Who = { secret: null, user: null, tv: true };
+
+const ann = person('Ann');
+const annPhone = phone('Ann', ann);
+const [ben, cat, dan] = ['Ben', 'Cat', 'Dan'].map((n) => phone(n)) as [Who, Who, Who];
+
+/** A room's evening: who's online and how many TVs, the clock, and every change in order. */
+function evening(whoPlays: 'host' | 'turns' = 'turns') {
+  const rand = rng();
+  let d = createRoom({ code: 'BRKTMP', opener: ann, secret: annPhone.secret!, whoPlays }, { now: T, rand });
+  const here = new Set<Who>([annPhone]);
+  let tvs = 0;
+  let t = T.getTime();
+  const ctx = (): RoomCtx => ({ now: new Date(t), rand, online: online(), tvs });
+  const online = () => new Set([...here].flatMap((w) => d.seats.find((s) => w.secret && s.secrets.includes(w.secret))?.key ?? []));
+  const send = (who: Who, msg: ClientMessage): RoomChange => {
+    const c = applyMessage(d, who, msg, ctx());
+    if ('data' in c) d = c.data;
+    return c;
+  };
+  const ok = (who: Who, msg: ClientMessage) => {
+    const c = send(who, msg);
+    if ('error' in c) throw new Error(`${msg.t}: ${c.error}`);
+  };
+  const look = (who: Who): RoomView => view(d, who, { ...ctx(), watching: 0 });
+  const keyOf = (who: Who) => look(who).you!;
+  return {
+    get d() {
+      return d;
+    },
+    set d(n: RoomData) {
+      d = n;
+    },
+    arrive: (who: Who) => void (who.tv ? tvs++ : here.add(who)),
+    away: (who: Who) => void here.delete(who),
+    wait: (ms: number) => void (t += ms),
+    ctx,
+    send,
+    ok,
+    look,
+    keyOf,
+    game: () => d.now!.data as GameData,
+  };
+}
+
+/** Plays Tuned In's rounds out, everyone tuning right onto the signal, until it's over. */
+function playOut(e: ReturnType<typeof evening>, people: Who[], aim: (signal: number, i: number) => number = (s) => s) {
+  for (let guard = 0; guard < 50 && e.d.now?.winners === null; guard++) {
+    const g = e.game();
+    const byKey = (k: string) => people.find((w) => e.keyOf(w) === k)!;
+    if (g.phase === 'clue') e.ok(byKey(g.round!.giver), { t: 'act', m: { t: 'clue', text: 'warm' } });
+    else if (g.phase === 'guess')
+      g.round!.tuners.forEach((k, i) => {
+        if (e.d.now?.winners === null && e.game().phase === 'guess') e.ok(byKey(k), { t: 'act', m: { t: 'tune', at: aim(g.round!.signal, i) } });
+      });
+    else if (g.phase === 'reveal') e.ok(annPhone, { t: 'act', m: { t: 'next' } });
+  }
+}
+
+describe('a room’s messages', () => {
+  it('takes only messages it knows, and games on its shelf', () => {
+    const p = (m: unknown) => parseClientMessage(JSON.stringify(m), ACTIVITY_IDS);
+    expect(p({ t: 'join', name: 'Sam' })).toEqual({ t: 'join', name: 'Sam' });
+    expect(p({ t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'off' }, players: null })).toMatchObject({ t: 'pick', activity: 'tuned' });
+    expect(p({ t: 'pick', activity: 'chess', settings: null, players: null })).toBeNull();
+    expect(p({ t: 'pick', activity: 'tuned', settings: null, players: ['NOT A KEY'] })).toBeNull();
+    expect(p({ t: 'kick', seat: 'abc' })).toEqual({ t: 'kick', seat: 'abc' });
+    expect(p({ t: 'who-plays', whoPlays: 'everyone' })).toBeNull();
+    expect(p({ t: 'act' })).toBeNull();
+    expect(parseClientMessage('not json', ACTIVITY_IDS)).toBeNull();
+    expect(parseClientMessage('x'.repeat(5000), ACTIVITY_IDS)).toBeNull();
+  });
+
+  it('tidies names', () => {
+    expect(tidyName('  Sam\u0000  the\n  great  ')).toBe('Sam the great');
+    expect(tidyName('An extremely long name indeed')).toBe('An extremely long na');
+    expect(tidyName('\u200b ')).toBe('');
+  });
+});
+
+describe('seats', () => {
+  it('seats the opener as host, guests by the name they type, people signed in by their own', () => {
+    const e = evening();
+    expect(e.d.seats).toHaveLength(1);
+    expect(e.look(annPhone).you).toBe(e.d.host);
+    expect(e.send(ben, { t: 'join', name: '   ' })).toEqual({ error: 'Type your name to join.' });
+    e.ok(ben, { t: 'join', name: 'Ben' });
+    e.ok(phone('Zed', person('Zed')), { t: 'join', name: 'Whatever I like' });
+    expect(e.look(ben).seats.map((s) => [s.name, s.guest, s.host])).toEqual([
+      ['Ann', false, true],
+      ['Ben', true, false],
+      ['Zed', false, false],
+    ]);
+  });
+
+  it('keeps names apart', () => {
+    const e = evening();
+    e.ok(ben, { t: 'join', name: 'ann' });
+    e.ok(cat, { t: 'join', name: 'Ann' });
+    expect(e.d.seats.map((s) => s.name)).toEqual(['Ann', 'ann 2', 'Ann 3']);
+    e.ok(cat, { t: 'rename', name: 'Cat' });
+    expect(e.d.seats.map((s) => s.name)).toEqual(['Ann', 'ann 2', 'Cat']);
+  });
+
+  it('gives a phone its seat back, and an account its seat on another phone', () => {
+    const e = evening();
+    e.ok(ben, { t: 'join', name: 'Ben' });
+    e.ok(ben, { t: 'join', name: 'Benjamin' });
+    expect(e.d.seats).toHaveLength(2);
+    const laptop: Who = { secret: 'annLaptopSecret00000', user: ann, tv: false };
+    expect(e.look(laptop).you).toBe(e.d.host);
+    e.ok(laptop, { t: 'join', name: '' });
+    expect(e.d.seats).toHaveLength(2);
+    expect(e.d.seats[0]!.secrets).toContain('annLaptopSecret00000');
+  });
+
+  it('never shows a phone’s id or an account id to anyone', () => {
+    const e = evening();
+    e.ok(ben, { t: 'join', name: 'Ben' });
+    for (const who of [annPhone, ben, TV, dan]) {
+      const seen = JSON.stringify(e.look(who));
+      expect(seen).not.toContain('secret');
+      expect(seen).not.toContain('u-ann');
+    }
+  });
+
+  it('won’t seat a TV, or a page without its own id', () => {
+    const e = evening();
+    expect(e.send(TV, { t: 'join', name: 'TV' })).toHaveProperty('error');
+    expect(e.send({ secret: null, user: null, tv: false }, { t: 'join', name: 'X' })).toHaveProperty('error');
+    expect(e.look(TV)).toMatchObject({ you: null, tv: true });
+  });
+});
+
+describe('the host', () => {
+  it('hands host over, and only the host does host things', () => {
+    const e = evening();
+    e.ok(ben, { t: 'join', name: 'Ben' });
+    const benKey = e.keyOf(ben);
+    expect(e.send(ben, { t: 'kick', seat: e.d.host })).toEqual({ error: 'Only the host can do that.' });
+    expect(e.send(ben, { t: 'pick', activity: 'tuned', settings: null, players: null })).toHaveProperty('error');
+    e.ok(annPhone, { t: 'host', seat: benKey });
+    expect(e.d.host).toBe(benKey);
+    expect(e.look(ben).hostName).toBe('Ben');
+  });
+
+  it('lets someone take host once the host’s phone has been away a while', () => {
+    const e = evening();
+    e.arrive(ben);
+    e.ok(ben, { t: 'join', name: 'Ben' });
+    expect(e.send(ben, { t: 'take-host' })).toHaveProperty('error');
+    e.away(annPhone);
+    e.d = { ...e.d, hostAwaySince: T.getTime() };
+    e.wait(HOST_AWAY_MS - 1);
+    expect(e.look(ben).canTakeHost).toBe(false);
+    e.wait(1);
+    expect(e.look(ben).canTakeHost).toBe(true);
+    e.ok(ben, { t: 'take-host' });
+    expect(e.d.host).toBe(e.keyOf(ben));
+  });
+
+  it('passes host on when the host leaves', () => {
+    const e = evening();
+    e.arrive(ben);
+    e.ok(ben, { t: 'join', name: 'Ben' });
+    e.ok(annPhone, { t: 'leave' });
+    expect(e.d.host).toBe(e.keyOf(ben));
+    expect(e.d.seats).toHaveLength(1);
+  });
+});
+
+describe('playing Tuned In', () => {
+  it('starts with the people here, the fewest played first, and keeps the settings on the shelf', () => {
+    const e = evening();
+    for (const w of [ben, cat]) {
+      e.arrive(w);
+      e.ok(w, { t: 'join', name: w === ben ? 'Ben' : 'Cat' });
+    }
+    e.ok(dan, { t: 'join', name: 'Dan' }); // seated, but no page open
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'quick' }, players: null });
+    expect(e.d.now!.players).toEqual([e.keyOf(annPhone), e.keyOf(ben), e.keyOf(cat)]);
+    expect(e.d.shelf.tuned).toEqual({ cluesEach: 1, timer: 'quick' });
+    expect(e.game().players.map((p) => p.key)).toEqual(e.d.now!.players);
+    expect(e.send(annPhone, { t: 'pick', activity: 'tuned', settings: null, players: null })).toEqual({ error: 'A game is on. End it first.' });
+  });
+
+  it('picks the next players by fewest played, for taking turns', () => {
+    const e = evening();
+    e.ok(ben, { t: 'join', name: 'Ben' });
+    e.ok(cat, { t: 'join', name: 'Cat' });
+    const keys = e.d.seats.map((s) => s.key);
+    e.d = { ...e.d, seats: e.d.seats.map((s, i) => ({ ...s, played: [2, 0, 1][i]! })) };
+    expect(nextPlayers(e.d, 2, new Set(keys))).toEqual([keys[1], keys[2]]);
+  });
+
+  it('plays who the host picks, when the host picks', () => {
+    const e = evening('host');
+    e.ok(ben, { t: 'join', name: 'Ben' });
+    e.ok(cat, { t: 'join', name: 'Cat' });
+    expect(e.send(annPhone, { t: 'pick', activity: 'tuned', settings: null, players: [e.keyOf(annPhone)] })).toEqual({ error: 'Tuned In needs at least 2 players.' });
+    expect(e.send(annPhone, { t: 'pick', activity: 'tuned', settings: null, players: ['nobody'] })).toHaveProperty('error');
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: null, players: [e.keyOf(ben), e.keyOf(cat)] });
+    expect(e.d.now!.players).toEqual([e.keyOf(ben), e.keyOf(cat)]);
+    // The host isn't playing, but still runs the room: the round's host tools are theirs.
+    expect((e.look(annPhone).activity!.view as GameView).host).toBe(true);
+    expect((e.look(ben).activity!.view as GameView).host).toBe(false);
+  });
+
+  it('gives the top scorer a win, once, and keeps it in the history', () => {
+    const e = evening();
+    for (const [w, n] of [[ben, 'Ben'], [cat, 'Cat']] as const) {
+      e.arrive(w);
+      e.ok(w, { t: 'join', name: n });
+    }
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'off' }, players: null });
+    // Ben tunes right on; Cat and Ann tune far off.
+    const benKey = e.keyOf(ben);
+    playOut(e, [annPhone, ben, cat], (s, i) => (e.game().round!.tuners[i] === benKey ? s : (s + 50) % 101));
+    const scores = e.game().players.map((p) => [p.name, p.score]);
+    const top = Math.max(...e.game().players.map((p) => p.score));
+    const winners = e.game().players.filter((p) => p.score === top).map((p) => p.key);
+    expect(e.d.now!.winners).toEqual(winners);
+    expect(e.d.seats.filter((s) => s.wins === 1).map((s) => s.key)).toEqual(winners);
+    expect(e.d.history).toHaveLength(1);
+    expect(e.d.history[0]!.id).toBe('tuned');
+    expect(scores.length).toBe(3);
+    // Nothing more counts once it's over.
+    expect(e.send(ben, { t: 'act', m: { t: 'next' } })).toEqual({ error: 'This game is over.' });
+  });
+
+  it('gives two players both a win when they tune in well together, and neither otherwise', () => {
+    const together = (aim: (s: number) => number) => {
+      const e = evening();
+      e.arrive(ben);
+      e.ok(ben, { t: 'join', name: 'Ben' });
+      e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'off' }, players: null });
+      playOut(e, [annPhone, ben], aim);
+      return e.d;
+    };
+    const good = together((s) => s);
+    expect(good.now!.winners).toHaveLength(2);
+    expect(good.seats.map((s) => s.wins)).toEqual([1, 1]);
+    const bad = together((s) => (s + 50) % 101);
+    expect(bad.now!.winners).toEqual([]);
+    expect(bad.seats.map((s) => s.wins)).toEqual([0, 0]);
+  });
+
+  it('plays again with the same settings, and ends with nobody winning', () => {
+    const e = evening();
+    e.arrive(ben);
+    e.ok(ben, { t: 'join', name: 'Ben' });
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'relaxed' }, players: null });
+    expect(e.send(annPhone, { t: 'again' })).toEqual({ error: 'The game isn’t over.' });
+    playOut(e, [annPhone, ben]);
+    e.ok(annPhone, { t: 'again' });
+    expect(e.d.now).toMatchObject({ game: 2, winners: null, settings: { cluesEach: 1, timer: 'relaxed' } });
+    e.ok(annPhone, { t: 'end' });
+    expect(e.d.now).toBeNull();
+    expect(e.d.history).toHaveLength(1);
+    expect(e.d.seats.map((s) => s.played)).toEqual([2, 2]);
+  });
+
+  it('seats a newcomer in the game, and takes out someone who leaves', () => {
+    const e = evening();
+    e.arrive(ben);
+    e.ok(ben, { t: 'join', name: 'Ben' });
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: null, players: null });
+    e.arrive(cat);
+    e.ok(cat, { t: 'join', name: 'Cat' });
+    expect(e.d.now!.players).toContain(e.keyOf(cat));
+    expect(e.game().players).toHaveLength(3);
+    e.ok(cat, { t: 'leave' });
+    expect(e.game().players).toHaveLength(2);
+  });
+
+  it('keeps someone the host removed out until the game is over', () => {
+    const e = evening();
+    for (const [w, n] of [[ben, 'Ben'], [cat, 'Cat']] as const) {
+      e.arrive(w);
+      e.ok(w, { t: 'join', name: n });
+    }
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: null, players: null });
+    e.ok(annPhone, { t: 'kick', seat: e.keyOf(cat) });
+    expect(e.game().players).toHaveLength(2);
+    expect(e.look(cat)).toMatchObject({ you: null, kicked: true });
+    expect(e.send(cat, { t: 'join', name: 'Cat again' })).toHaveProperty('error');
+    e.ok(annPhone, { t: 'end' });
+    e.ok(cat, { t: 'join', name: 'Cat' });
+    expect(e.d.seats).toHaveLength(3);
+  });
+
+  it('shows each page only what Tuned In shows them: the signal to the one on the mic', () => {
+    const e = evening();
+    e.arrive(ben);
+    e.ok(ben, { t: 'join', name: 'Ben' });
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: null, players: null });
+    const signals = [annPhone, ben, TV].map((w) => (e.look(w).activity!.view as GameView).round!.signal);
+    expect(signals.filter((s) => s !== null)).toHaveLength(1);
+    expect(signals[2]).toBeNull();
+  });
+
+  it('refuses a message from someone not seated, and messages that aren’t the round’s', () => {
+    const e = evening();
+    e.arrive(ben);
+    e.ok(ben, { t: 'join', name: 'Ben' });
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: null, players: null });
+    expect(e.send(dan, { t: 'act', m: { t: 'next' } })).toEqual({ error: 'Take a seat first.' });
+    expect(e.send(annPhone, { t: 'act', m: { t: 'cancel' } })).toEqual({ error: 'That message didn’t make sense.' });
+    expect(e.send(annPhone, { t: 'act', m: { t: 'kick', key: e.keyOf(ben) } })).toEqual({ error: 'That message didn’t make sense.' });
+  });
+});
+
+// ---------- In a venue ----------
+
+function fakeSocket(who: Who) {
+  const got: ServerMessage[] = [];
+  const s: PartySocket = { who, send: (m) => got.push(JSON.parse(m) as ServerMessage) };
+  const last = () => got.filter((m): m is Extract<ServerMessage, { t: 'state' }> => m.t === 'state').at(-1)?.game;
+  return { s, got, last };
+}
+
+function hostWith(db: D1Database, now = { t: T.getTime() }) {
+  let data: RoomData | null = null;
+  const sockets: PartySocket[] = [];
+  const alarm = { at: null as number | null };
+  const host = new PartyHost({
+    load: () => (data ? structuredClone(data) : null),
+    save: (d) => (data = structuredClone(d)),
+    sockets: () => sockets,
+    db,
+    alarmAt: (when) => (alarm.at = when),
+    now: () => new Date(now.t),
+    rand: rng(),
+  });
+  return { host, sockets, alarm, now, data: () => data };
+}
+
+describe('a room in its venue', () => {
+  it('runs an evening over sockets, writing the code’s row', async () => {
+    const { db, raw } = testDb();
+    const h = hostWith(db);
+    const open = { code: 'BRKTMP', opener: ann, secret: annPhone.secret!, whoPlays: 'turns' as const };
+    expect(await h.host.create(open)).toBe(true);
+    expect(await h.host.create(open)).toBe(false);
+    expect(raw.prepare('select code, opener_id, seats, activity from party_rooms').all()).toEqual([{ code: 'BRKTMP', opener_id: 'u-ann', seats: 1, activity: null }]);
+
+    const a = fakeSocket(annPhone);
+    const b = fakeSocket(ben);
+    const tv = fakeSocket(TV);
+    for (const x of [a, b, tv]) {
+      h.sockets.push(x.s);
+      h.host.welcome(x.s);
+    }
+    expect(tv.last()).toMatchObject({ tvs: 1, watching: 1 });
+    await h.host.message(b.s, JSON.stringify({ t: 'join', name: 'Ben' }));
+    expect(tv.last()!.seats.map((s) => [s.name, s.online])).toEqual([
+      ['Ann', true],
+      ['Ben', true],
+    ]);
+    await h.host.message(a.s, JSON.stringify({ t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'quick' }, players: null }));
+    expect(raw.prepare('select seats, activity from party_rooms').get()).toEqual({ seats: 2, activity: 'tuned' });
+    expect(h.alarm.at).not.toBeNull();
+
+    await h.host.message(b.s, JSON.stringify({ t: 'pick', activity: 'tuned', settings: null, players: null }));
+    expect(b.got.at(-2)).toEqual({ t: 'error', message: 'Only the host picks the game.' });
+    await h.host.message(b.s, 'nonsense');
+    expect(b.got.at(-1)).toEqual({ t: 'error', message: 'That message didn’t make sense.' });
+  });
+
+  it('notes when the host’s phone goes away, and wakes when someone may take over', async () => {
+    const { db } = testDb();
+    const h = hostWith(db);
+    await h.host.create({ code: 'BRKTMP', opener: ann, secret: annPhone.secret!, whoPlays: 'turns' });
+    const b = fakeSocket(ben);
+    h.sockets.push(b.s);
+    h.host.welcome(b.s);
+    expect(h.data()!.hostAwaySince).toBe(T.getTime());
+    expect(h.alarm.at).toBe(T.getTime() + HOST_AWAY_MS);
+    await h.host.message(b.s, JSON.stringify({ t: 'join', name: 'Ben' }));
+    h.now.t += HOST_AWAY_MS;
+    await h.host.tick();
+    expect(b.last()!.canTakeHost).toBe(true);
+    await h.host.message(b.s, JSON.stringify({ t: 'take-host' }));
+    expect(b.last()!.host).toBe(b.last()!.you);
+  });
+
+  it('tells a page there’s no room', () => {
+    const { db } = testDb();
+    const h = hostWith(db);
+    const b = fakeSocket(ben);
+    h.host.welcome(b.s);
+    expect(b.got).toEqual([{ t: 'gone' }]);
+  });
+});
+
+// ---------- The API ----------
+
+function apiEnv() {
+  const { db, raw } = testDb();
+  const hosts = new Map<string, ReturnType<typeof hostWith>>();
+  const sockets: { code: string; player: string | null; seat: string | null; tv: string | null }[] = [];
+  const env = {
+    DB: db,
+    VENUES: {
+      idFromName: (name: string) => name,
+      get: (code: string) => {
+        if (!hosts.has(code)) hosts.set(code, hostWith(db));
+        const h = hosts.get(code)!;
+        return {
+          create: (kind: string, input: Parameters<PartyHost['create']>[0]) => (expect(kind).toBe('party'), h.host.create(input)),
+          fetch: async (_url: string, init: { headers: Headers }) => {
+            expect(init.headers.get(KIND_HEADER)).toBe('party');
+            sockets.push({ code, player: init.headers.get(PLAYER_HEADER), seat: init.headers.get(SEAT_HEADER), tv: init.headers.get(TV_HEADER) });
+            return new Response('socket');
+          },
+        };
+      },
+    },
+  } as unknown as Env;
+  return { env, raw, sockets, hosts };
+}
+
+const user = (name: string) =>
+  ({ id: `u-${name.toLowerCase()}`, name, email: `${name.toLowerCase()}@example.com`, picture: null, groups: [], role: 'member' }) as unknown as WebeckeUser;
+const call = (env: Env, path: string, u: WebeckeUser | null, init: RequestInit = {}) => handleParty(new Request(`https://games.example.com${path}`, init), env, u, T);
+const openBody = (seat = 'annPhoneSecret000000') => ({ method: 'POST', body: JSON.stringify({ whoPlays: 'turns', seat }) });
+
+describe('Webecke Party’s API', () => {
+  it('opens a room for someone signed in, seated as host, and finds it by code', async () => {
+    const { env, hosts } = apiEnv();
+    expect((await call(env, '/api/party/rooms', null, openBody())).status).toBe(401);
+    expect((await call(env, '/api/party/rooms', user('Ann'), { method: 'POST', body: '{}' })).status).toBe(400);
+    expect((await call(env, '/api/party/rooms', user('Ann'), openBody('short'))).status).toBe(400);
+    const res = await call(env, '/api/party/rooms', user('Ann'), openBody());
+    expect(res.status).toBe(201);
+    const { code } = (await res.json()) as { code: string };
+    expect(isCode(code)).toBe(true);
+    expect(hosts.get(code)!.data()!.seats[0]).toMatchObject({ name: 'Ann', userId: 'u-ann', secrets: ['annPhoneSecret000000'] });
+    expect(await (await call(env, `/api/party/rooms/${code}`, null)).json()).toEqual({ code, seats: 1 });
+    expect((await call(env, '/api/party/rooms/ZZZZZZ', null)).status).toBe(404);
+  });
+
+  it('keeps one person to a few open rooms', async () => {
+    const { env } = apiEnv();
+    for (let i = 0; i < MAX_ROOMS; i++) expect((await call(env, '/api/party/rooms', user('Ann'), openBody())).status).toBe(201);
+    expect((await call(env, '/api/party/rooms', user('Ann'), openBody())).status).toBe(429);
+    expect((await call(env, '/api/party/rooms', user('Ben'), openBody())).status).toBe(201);
+  });
+
+  it('opens sockets only to real rooms: phones with their own id, TVs only signed in and as nobody', async () => {
+    const { env, sockets } = apiEnv();
+    const { code } = (await (await call(env, '/api/party/rooms', user('Ann'), openBody())).json()) as { code: string };
+    const upgrade = { headers: { upgrade: 'websocket', [PLAYER_HEADER]: '{"id":"u-evil","name":"Evil"}', [SEAT_HEADER]: 'forgedSecret00000000' } };
+    expect((await call(env, `/api/party/rooms/ZZZZZZ/socket?seat=benPhoneSecret000000`, null, upgrade)).status).toBe(404);
+    expect((await call(env, `/api/party/rooms/${code}/socket`, null, upgrade)).status).toBe(400);
+    expect((await call(env, `/api/party/rooms/${code}/socket?tv=1`, null, upgrade)).status).toBe(401);
+    await call(env, `/api/party/rooms/${code}/socket?seat=benPhoneSecret000000`, null, upgrade);
+    await call(env, `/api/party/rooms/${code}/socket?seat=annPhoneSecret000000`, user('Ann'), upgrade);
+    await call(env, `/api/party/rooms/${code}/socket?tv=1&seat=annPhoneSecret000000`, user('Ann'), upgrade);
+    expect(sockets).toEqual([
+      { code, player: null, seat: 'benPhoneSecret000000', tv: null },
+      { code, player: JSON.stringify({ id: 'u-ann', name: 'Ann', picture: null }), seat: 'annPhoneSecret000000', tv: null },
+      { code, player: null, seat: null, tv: '1' },
+    ]);
+  });
+});

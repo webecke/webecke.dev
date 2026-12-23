@@ -1,5 +1,6 @@
 /**
- * games.webecke.dev's front page. From the top: the box to join any game by its code,
+ * games.webecke.dev's front page. From the top: the box to join any game by its code
+ * (and, under it, Start a party),
  * Your games (your online games with other people, your move first), Favorites, Today
  * (the daily puzzles), Popular games (this week's most played) and All games (search,
  * who's playing, and a section for each game type).
@@ -12,7 +13,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useUser, usePeople } from '@webecke/sdk/react';
 import { Avatar, Container, cn } from '@webecke/ui';
-import { CalendarCheck, Check, Flame, LayoutGrid, Search, Star, Users, X, type LucideIcon } from 'lucide-react';
+import { CalendarCheck, Check, Flame, LayoutGrid, PartyPopper, Search, Star, Users, X, type LucideIcon } from 'lucide-react';
 import { GAMES, TYPE_ICONS, gameOf, type Game } from './games';
 import { GAME_TYPE_INFO, GAME_TYPE_OF, isGameId, type GameId } from '../shared/games';
 import { seatPath, type YourSeat } from '../shared/seats';
@@ -31,8 +32,9 @@ export function Hub() {
           <YourGames />
           <Today />
         </div>
-        <div className="order-first lg:order-2">
+        <div className="order-first flex flex-col gap-2 lg:order-2">
           <JoinBar />
+          <StartParty />
         </div>
       </div>
       <Favorites />
@@ -40,6 +42,22 @@ export function Hub() {
       <AllGames />
       <p className="text-muted-foreground text-center text-sm">More games on the way. No ads, ever.</p>
     </Container>
+  );
+}
+
+/** Webecke Party, under the join bar: one room for the evening, game after game (src/party/). */
+function StartParty() {
+  return (
+    <Link
+      href="/party"
+      className="border-border bg-card hover:bg-muted focus-visible:ring-ring flex min-h-11 items-center gap-2.5 self-start rounded-xl border px-3 py-1.5 text-sm shadow-xs focus-visible:ring-2 focus-visible:outline-none"
+    >
+      <PartyPopper aria-hidden className="text-primary size-4 shrink-0" />
+      <span>
+        <strong>Start a party</strong>
+        <span className="text-muted-foreground"> · one room, game after game</span>
+      </span>
+    </Link>
   );
 }
 

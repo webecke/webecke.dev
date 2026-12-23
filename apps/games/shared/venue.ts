@@ -30,5 +30,6 @@ export const normalizeCode = (v: string) => v.toUpperCase().replace(/[^A-Z]/g, '
 /** Which game has a code, as GET /api/codes/<code> answers. One code means one game, whatever kind. */
 export interface CodeLookup {
   code: string;
-  game: GameId;
+  /** The game with the code, or 'party' for a Webecke Party room (`/party/<code>`). */
+  game: GameId | 'party';
 }
