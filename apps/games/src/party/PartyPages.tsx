@@ -46,6 +46,7 @@ import { Link, navigate } from '../router';
 import { useFullscreen, useTvScreen } from '../tv';
 import { useLiveSocket } from '../useLiveSocket';
 import { ACTIVITY_UI } from './activities';
+import { useStreamPort, type StreamPort } from './stream';
 import { forgetLastRoom, lastRoom, saveLastRoom, seatId } from './storage';
 
 type Send = (m: ClientMessage) => void;
@@ -196,7 +197,9 @@ export function PartyHome() {
 
 export function PartyRoom({ code }: { code: string }) {
   const { user, loading } = useUser();
-  const sock = useLiveSocket<RoomView, ClientMessage>(`/api/party/rooms/${code}/socket?seat=${seatId()}`, loading ? undefined : (user?.id ?? ''));
+  const stream = useStreamPort();
+  const sock = useLiveSocket<RoomView, ClientMessage>(`/api/party/rooms/${code}/socket?seat=${seatId()}`, loading ? undefined : (user?.id ?? ''), stream.onOther);
+  stream.through.current = sock.sendQuiet;
   const room = sock.game;
   const act = room?.activity ?? null;
   const upNext = act?.id ?? room?.signup?.id ?? null;
@@ -261,13 +264,13 @@ export function PartyRoom({ code }: { code: string }) {
           <AlertDescription>{sock.error}</AlertDescription>
         </Alert>
       )}
-      {act ? <NowPlaying room={room} send={sock.send} disabled={disabled} /> : <Lobby room={room} you={you} send={sock.send} disabled={disabled} />}
+      {act ? <NowPlaying room={room} send={sock.send} stream={stream.port} disabled={disabled} /> : <Lobby room={room} you={you} send={sock.send} disabled={disabled} />}
     </Frame>
   );
 }
 
 /** A game in the room: its own screens, under a line saying which game it is. */
-function NowPlaying({ room, send, disabled }: { room: RoomView; send: Send; disabled: boolean }) {
+function NowPlaying({ room, send, stream, disabled }: { room: RoomView; send: Send; stream: StreamPort; disabled: boolean }) {
   const act = room.activity!;
   const ui = ACTIVITY_UI[act.id];
   const host = room.you === room.host;
@@ -297,8 +300,20 @@ function NowPlaying({ room, send, disabled }: { room: RoomView; send: Send; disa
         </p>
       )}
       {!room.you && !room.kicked && <JoinPanel room={room} send={send} disabled={disabled} />}
-      <ui.Phone view={act.view} room={room} send={send} disabled={disabled} />
+      {!act.runnerHere && !over && <RunnerAway room={room} />}
+      <ui.Phone view={act.view} room={room} send={send} stream={stream} disabled={disabled} />
     </>
+  );
+}
+
+/** A game that runs on the TV or a page, with nobody's page running it right now. */
+function RunnerAway({ room }: { room: RoomView }) {
+  const onTv = ACTIVITIES[room.activity!.id].runsOn === 'tv';
+  return (
+    <p className="text-muted-foreground flex items-center gap-2" role="status">
+      <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden />
+      {onTv ? 'Waiting for the TV. Open this party on it and tap This screen is the TV.' : 'Waiting for a player’s page to come back.'}
+    </p>
   );
 }
 
@@ -644,7 +659,9 @@ function Tonight({ room }: { room: RoomView }) {
 export function PartyTv({ code }: { code: string }) {
   useTvScreen();
   const { user, loading, login } = useUser();
-  const sock = useLiveSocket<RoomView, ClientMessage>(`/api/party/rooms/${code}/socket?tv=1`, loading || !user ? undefined : user.id);
+  const stream = useStreamPort();
+  const sock = useLiveSocket<RoomView, ClientMessage>(`/api/party/rooms/${code}/socket?tv=1`, loading || !user ? undefined : user.id, stream.onOther);
+  stream.through.current = sock.sendQuiet;
   const room = sock.game;
   const act = room?.activity ?? null;
   const upNext = act?.id ?? room?.signup?.id ?? null;
@@ -681,7 +698,7 @@ export function PartyTv({ code }: { code: string }) {
         <span className="text-sm opacity-75">Party · join at {location.host}</span>
       </span>
     );
-    return <ui.Tv view={act.view} room={room} connected={sock.connected} corner={corner} />;
+    return <ui.Tv view={act.view} room={room} connected={sock.connected} corner={corner} send={sock.send} stream={stream.port} />;
   }
   return <TvLobby room={room} connected={sock.connected} />;
 }

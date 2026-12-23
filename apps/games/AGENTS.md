@@ -500,8 +500,21 @@ each game's own TV screen during it.
   pages reuse Tuned In's own screens (`TunedPlay`, `TunedSettings`, `TunedTvScreen`).
 - Each seated player's phone counts a play of the game as it starts
   (`trackPlay(id, 'party:<code>:<game>')`).
-- Still to come (`docs/plan.md`): games the TV runs (Goat Royale, Rang Riot) with a lead
-  TV and the stream, Clash of Quips, then Mafia and the rest.
+- **Where a game runs** (`runsOn`): on the server (its rules decide), on the **lead TV**
+  (`'tv'`: the first TV open) or on **a player's page** (`'page'`: the host's if they
+  play). That page is the game's **runner** (`runner` in the room's view): only its
+  `run` messages reach the rules (`runner()`), the room picks another TV or player's page
+  when it goes, and it keeps whose accounts ran it, on the server only. Optional parts:
+  a **stream** (`s` messages, many a second, passed on to the runner, TVs, players,
+  watchers or everyone and never saved; the rules may `hear` them and change the game
+  quietly, in memory, or answer one seat), a **clock** in the Durable Object while the
+  game is on and anyone's here, and **records** written when it ends, for signed-in seats
+  only (the room binds the account id; retried a minute later if the write fails). A
+  game's phone and TV screens get a `stream` port (`src/party/stream.ts`: `send`, and
+  `listen` outside React). The tests for these play a made-up game
+  (`tests/party-runner.test.ts`).
+- Still to come (`docs/plan.md`): the other live games as activities (Mafia, Goat
+  Royale, Rang Riot, Bannerfall, Sol & Nox, Undertow), then Clash of Quips.
 
 **Table games** (most of the turn-based type) are games for 2 to 4 seats played at a shared
 **table** (`shared/table/`): online by a join code (`/<game>/<CODE>`, the same

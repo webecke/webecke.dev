@@ -391,6 +391,7 @@ function hostWith(db: D1Database, now = { t: T.getTime() }) {
     alarmAt: (when) => (alarm.at = when),
     now: () => new Date(now.t),
     rand: rng(),
+    every: () => () => {},
   });
   return { host, sockets, alarm, now, data: () => data };
 }

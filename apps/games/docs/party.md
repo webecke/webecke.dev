@@ -163,7 +163,7 @@ Object and in tests. Its pages are separate (see "The pages").
 | `players` | The fewest and most players it takes |
 | `needsTv` | Whether it can only start with a TV in the room |
 | `joinMidway` | Whether a new seat joins a game in progress |
-| `runsOn` | Where the game runs: `'server'` (its rules decide everything) or `'tv'` (the lead TV runs it) |
+| `runsOn` | Where the game runs: `'server'` (its rules decide everything), `'tv'` (the lead TV runs it) or `'page'` (a player's page runs it) |
 | `settings` | Its defaults, and checking what the host sent |
 | `start` | The game's first data, from its players, settings and the room's dice |
 | `parse` | A message from a page, or null when it makes no sense |
@@ -193,29 +193,64 @@ Wins only need winners, so that's all a result has for now. Quest will need plac
 (first, second…), so `places` can be added then without changing any game that only
 names winners.
 
+### The runner
+
+A game that runs on the TV or a page has a **runner**: the page running it.
+
+- `runsOn: 'tv'`: the lead TV, the first TV open when the game starts.
+- `runsOn: 'page'`: the host's page if they're playing, else another player's.
+
+The room keeps the same runner while its page is open, and picks another (the next TV,
+or another player's page) when it goes; until then pages say they're waiting. The
+runner's messages (`run {…}`) go to the activity's `runner()`, and only the runner's:
+anyone else's are dropped. The room keeps whose accounts ran each game, on the server
+only. The runner's page knows it's the runner (`runner` in the room's view and in
+`Looking`), so it can run the game and send what happened, and a new runner can pick up
+from the game's saved data.
+
 ### Optional: a stream
 
 Some games send many small messages a second (a stick's position, where a character
-is). Those don't go through `apply` and are never saved. An activity that needs them
-says:
+is). Those don't go through `apply` and are never saved by the room. An activity that
+needs them says, for players' messages and for the runner's:
 
-- **Who sends:** players, or the lead TV.
-- **Who gets them:** the lead TV, every TV, or everyone.
 - **How to check one:** a `parse` that drops anything malformed.
+- **Who gets them as they are:** the runner, every TV, the players, the watchers,
+  everyone, or nobody. A message never goes back to the page that sent it.
 
-The room passes each one on, with the sending seat's public key added. Goat Royale's
-controls are a stream from players to the lead TV.
+Pages get `s {from, m}`, with the sending seat's key (null from the runner or the
+rules). Only players may send; anyone else's are dropped.
+
+An activity can also **hear** players' messages (`hear`), to check a step or press a
+plate. What it hears can change the game: **quietly** (kept in memory only, like where
+everyone is, ten times a second, and saved with the next change that isn't quiet), or
+saved and sent to everyone as usual. It can also answer pages with stream messages of
+its own, to one seat or any of the groups above.
+
+Goat Royale's controls are a stream from players to the lead TV. Bannerfall's asks go
+from players to the runner and its snapshots from the runner to everyone. Sol & Nox's
+positions go from players to everyone, and its rules hear them to press plates.
 
 ### Optional: a server clock
 
-For Undertow, whose server moves the game ten times a second. This isn't needed until
-Undertow moves into a room, which is last, so this design doesn't settle it.
+For Undertow, whose server moves the game ten times a second. An activity gives `clock`:
+how often (at least every 50 ms), whether it's running now, and a `tick` that returns
+what changed, quietly or not, and stream messages to send (each page's own view of who
+is near). It runs while the game is on and anyone is here, so a quiet room can sleep.
+
+### Optional: records
+
+Mafia keeps a record of each game for each player. An activity gives `records`: a row
+for each player, written when the game ends, only for seats signed in (a guest has no
+account to keep it in). The room binds the account id first, so it never reaches the
+activity. Rows wait in the room and are tried again a minute later if the database
+fails, so each is written with `insert or ignore`.
 
 ### Where the game runs, and trust
 
 - **`runsOn: 'server'`:** the rules decide everything. A page can only ask; the server
   checks. Nobody can fake a win.
-- **`runsOn: 'tv'`:** the lead TV runs the game and tells the room what happened,
+- **`runsOn: 'tv'` and `'page'`:** the runner runs the game and tells the room what happened,
   including the result. The server can't check that, so wins from these games are taken
   on the TV's word. Since a TV needs someone signed in, the room knows whose account ran
   it, and keeps that with the game in `history` (on the server only). For a family app
@@ -237,6 +272,7 @@ Undertow moves into a room, which is last, so this design doesn't settle it.
 | `end` | The host | End the game, back to the lobby |
 | `again` | The host | Play again |
 | `act {…}` | Anyone the activity allows | A message for the activity |
+| `run {…}` | The runner | A message for the activity from the page running it |
 | `s {…}` | As the activity's stream says | A stream message; passed on, never saved |
 
 **From the room:**
@@ -401,15 +437,16 @@ Each step is one pull request:
 0. **6-letter codes** for every new game.
 1. **The room** (`party` venue kind, seats and guests, TVs, the lobby, wins, the shelf,
    the pages), with **Tuned In** as the first activity.
-2. **Clash of Quips,** a medieval quip duel, written as an activity from the start:
+2. **The shared parts for the other live games:** the runner (lead TV or a player's
+   page), the stream, the server clock and records.
+3. **The live games as activities,** one pull request each: Mafia; Goat Royale, then
+   Rang Riot (on the TV); Bannerfall and Sol & Nox (on a page, and the world on the
+   server); Undertow (the server clock).
+4. **Clash of Quips,** a medieval quip duel, written as an activity from the start:
    two players answer the same prompt, everyone else votes for the better one. Its own
    design comes before it's built.
-3. **Activities that run on the TV:** Goat Royale, then Rang Riot.
-4. **Mafia** as an activity, with records for signed-in seats.
-5. **One-game rooms:** Tuned In's and Mafia's own pages move onto rooms, and their own
-   venue kinds go.
-6. **Bannerfall and Sol & Nox** (they run on a player's page: a third `runsOn`), then
-   **Undertow** (the server clock).
+5. **One-game rooms:** each live game's own pages move onto rooms, and their own venue
+   kinds go.
 
 ## Tests
 
