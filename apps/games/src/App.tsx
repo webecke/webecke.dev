@@ -56,7 +56,8 @@
  *                  /lowstar/heroes  every hero you have;  /lowstar/heroes/<id>  one hero;
  *                  /lowstar/floor/<n>  a fight on floor n
  *         /gemnook  Gem Nook's pictures;  /gemnook/<n>  picture n
- *         /wordwood  Wordwood's levels;  /wordwood/<n>  level n;  /wordwood/today  today's search
+ *         /wordwood  Wordwood's levels;  /wordwood/<n>  level n;  /wordwood/today  today's search;
+ *                  /wordwood/leaderboard…  its leaderboards (see WordwoodLeaderboard.tsx)
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
  * birds were leaderboards. Only the bird games (Waddles and Birdle) have leader birds;
@@ -84,6 +85,7 @@ import type { ArcadeGame } from '../shared/arcade';
 import { levelAt } from '../shared/weave-levels';
 import { isLevelNumber as gemnookLevel } from '../shared/gemnook-levels';
 import { isLevelNumber as wordwoodLevel } from '../shared/wordwood';
+import { parseRound as wordwoodRound } from '../shared/wordwood-board';
 import { ArcadeLeaderboardPage } from './games/arcade/Leaderboard';
 import { Hub } from './Hub';
 import { Link, navigate, usePath } from './router';
@@ -192,6 +194,7 @@ const WeavePlay = lazy(() => import('./games/weave/WeavePlay').then((m) => ({ de
 const GemnookHome = lazy(() => import('./games/gemnook/GemPages').then((m) => ({ default: m.GemnookHome })));
 const StatsPage = lazy(() => import('./StatsPage').then((m) => ({ default: m.StatsPage })));
 const GemnookPlay = lazy(() => import('./games/gemnook/GemPages').then((m) => ({ default: m.GemnookPlay })));
+const WordwoodLeaderboard = lazy(() => import('./games/wordwood/WordwoodLeaderboard').then((m) => ({ default: m.WordwoodLeaderboardPage })));
 const WordwoodHome = lazy(() => import('./games/wordwood/WordwoodPages').then((m) => ({ default: m.WordwoodHome })));
 const WordwoodLevel = lazy(() => import('./games/wordwood/WordwoodPages').then((m) => ({ default: m.WordwoodLevel })));
 const WordwoodToday = lazy(() => import('./games/wordwood/WordwoodPages').then((m) => ({ default: m.WordwoodToday })));
@@ -820,6 +823,16 @@ function Page({ path: asked }: { path: string }) {
         <WordwoodToday key={today()} />
       </Loading>
     );
+  const wordwoodBoard = path.match(/^\/wordwood\/leaderboard(?:\/(furthest|level\/[1-9]\d{0,5}|daily\/\d{4}-\d{2}-\d{2}))?$/);
+  if (wordwoodBoard) {
+    const board = wordwoodBoard[1]?.replace('/', ':') ?? `daily:${today()}`;
+    if (board !== 'furthest' && !wordwoodRound(board)) return <NotFound text="There’s no leaderboard here." back="/wordwood/leaderboard" />;
+    return (
+      <Loading>
+        <WordwoodLeaderboard board={board} />
+      </Loading>
+    );
+  }
   const wordwood = path.match(/^\/wordwood\/([1-9]\d{0,5})$/);
   if (wordwood) {
     const n = Number(wordwood[1]);
