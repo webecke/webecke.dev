@@ -526,7 +526,10 @@ function PlayerBar({
   );
 }
 
-/** The spots the keys drop a picked troop at: just behind the bank at each crossing, left to right as the side sees it. */
+/** How far behind the deploy line the keys' spots are: below the towers, so their labels don't cover them. */
+const SPOT_BACK = 16;
+
+/** The spots the keys drop a picked troop at: behind the bank at each crossing, left to right as the side sees it. */
 function spotsFor(scene: Pick<Scene, 'map'>, side: Side): { x: number; y: number }[] {
-  return scene.map.lanes.map((x) => (side === 0 ? { x, y: DEPLOY_Y + 4 } : { x: W - x, y: H - DEPLOY_Y - 4 }));
+  return scene.map.lanes.map((x) => (side === 0 ? { x, y: DEPLOY_Y + SPOT_BACK } : { x: W - x, y: H - DEPLOY_Y - SPOT_BACK }));
 }
