@@ -1,11 +1,7 @@
 /**
  * Rang Riot's critters' colors (no React), for every screen that draws them. Party mode
- * is a Webecke Party room now (activity.ts); `GAME_FOR_MS` is left from its own old
- * party mode, for the codes it may still hold (worker/venue/codes.ts).
+ * is a Webecke Party room (activity.ts).
  */
-
-/** An old party mode code could be used again a day after it was opened. */
-export const GAME_FOR_MS = 24 * 60 * 60 * 1000;
 
 /** The critters, by slot: who each is and its colors. */
 export const CRITTERS = [

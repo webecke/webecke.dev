@@ -43,7 +43,7 @@ Each step is one pull request, in this order.
   - After a game the host gets What next?: Play again, or Pick a different game.
   - The TV shows the shelf's games going by while none is picked.
   - Each game's screens download when it's picked, not with the room.
-- [ ] **5. One-game rooms.** A game's Host button opens a party room with that game
+- [x] **5. One-game rooms.** A game's Host button opens a party room with that game
   picked; its own online lobby, venue kind and host go.
   - [x] **Shared** (#228, deployed): a room can open with a game picked
     (`{ game }` when opening), old game links forward to wherever their code is now
@@ -59,8 +59,8 @@ Each step is one pull request, in this order.
     In (#233), Undertow (#234), Mafia (#235), Bannerfall (#236), Sol & Nox (#237). Bannerfall
     and Sol & Nox got a step to pick your seat (and partner), and Sol & Nox a Next level
     button after a cleared level.
-  - [ ] **Cleanup**, once no old codes are live: their code lists in `codes.ts`, and a
-    migration dropping the old games' code tables (the record tables stay).
+  - [x] **Cleanup**: the old games' code lists are gone from `codes.ts`, and
+    `migrations/0035` drops their code tables (the record tables stay).
 - [ ] Shared parts, once several games are in: one people list, one countdown, the code
   card and the results card. For now the room has its own and each game keeps its own.
 

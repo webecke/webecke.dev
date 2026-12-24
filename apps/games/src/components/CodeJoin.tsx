@@ -1,7 +1,7 @@
 /**
  * Joining by code: one code means one game, whatever kind, so every join box asks
- * /api/codes/<code> which game has it and goes there (`/<game>/<CODE>`). A Mafia code
- * typed into Chess's box still takes you to the Mafia game, and the box says so on the
+ * /api/codes/<code> which game has it and goes there (`/<game>/<CODE>`). A party room's
+ * code typed into Chess's box still takes you to the party, and the box says so on the
  * way. The front page's bar (`JoinBar`, whose Enter code button opens `CodeDialog`) and
  * each game's box use this.
  *

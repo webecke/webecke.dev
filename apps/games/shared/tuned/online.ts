@@ -278,5 +278,3 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
   }
 }
 
-/** How long a code from Tuned In's old lobby stays its after a change (worker/venue/codes.ts), until those codes are gone. */
-export const CODE_REUSE_MS = 2 * 24 * 60 * 60 * 1000;

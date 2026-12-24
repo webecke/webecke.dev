@@ -223,8 +223,6 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
 
 export { CODE_ALPHABET, CODE_LENGTH, isCode, normalizeCode } from '../venue';
 
-/** How long an old lobby's game kept its code without a change (worker/venue/codes.ts still asks, until the cleanup). */
-export const CODE_REUSE_MS = 2 * 24 * 60 * 60 * 1000;
 /** A signed-in person's Mafia record. */
 export interface MafiaRecord {
   played: number;

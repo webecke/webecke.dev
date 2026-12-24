@@ -123,26 +123,18 @@ const DAY = 24 * 60 * 60 * 1000;
 /** A database with a code in use by each kind of game, some long ago. */
 function usedCodes() {
   const { db, raw } = testDb();
-  const game = (table: string, code: string, at: string, extra = '') =>
+  const table = (code: string, at: string, game: string) =>
     raw.exec(
-      table === 'table_games'
-        ? `insert into table_games (code, game, host_id, phase, players, version, created_at, updated_at) values ('${code}', '${extra}', 'u-host', 'lobby', 1, 1, '${at}', '${at}')`
-        : `insert into ${table} (code, host_id, phase, players, version, created_at, updated_at) values ('${code}', 'u-host', 'lobby', 1, 1, '${at}', '${at}')`,
+      `insert into table_games (code, game, host_id, phase, players, version, created_at, updated_at) values ('${code}', '${game}', 'u-host', 'lobby', 1, 1, '${at}', '${at}')`,
     );
-  game('table_games', 'TBLS', ago(20 * DAY), 'chess'); // a table keeps its code for a month
-  game('table_games', 'TDLD', ago(31 * DAY), 'runes');
-  game('mafia_games', 'MFPZ', ago(DAY));
-  game('mafia_games', 'MFPZKT', ago(DAY)); // a new six-letter code
-  game('mafia_games', 'MDLD', ago(3 * DAY)); // Mafia and Undertow keep theirs for 2 days
-  game('undertow_games', 'NDRT', ago(DAY));
-  game('tuned_games', 'TNDN', ago(DAY)); // so does Tuned In
-  game('tuned_games', 'TDDL', ago(3 * DAY));
-  raw.exec(`insert into royale_games (code, host_id, created_at) values ('RXLS', 'u-host', '${ago(DAY / 2)}'), ('RLDD', 'u-host', '${ago(2 * DAY)}')`);
-  raw.exec(`insert into rangriot_games (code, host_id, created_at) values ('GRTZ', 'u-host', '${ago(DAY / 2)}'), ('GDLD', 'u-host', '${ago(2 * DAY)}')`);
-  raw.exec(`insert into bannerfall_games (code, host_id, created_at) values ('BXNF', 'u-host', '${ago(DAY / 2)}'), ('BLDD', 'u-host', '${ago(2 * DAY)}')`);
-  raw.exec(`insert into solnox_games (code, host_id, created_at) values ('SLNX', 'u-host', '${ago(DAY / 2)}'), ('SDLD', 'u-host', '${ago(2 * DAY)}')`);
+  table('TBLS', ago(20 * DAY), 'chess'); // a table keeps its code for a month
+  table('TDLD', ago(31 * DAY), 'runes');
+  table('TBLSKX', ago(DAY), 'crowns'); // a six-letter code
   raw.exec(
-    `insert into party_rooms (code, opener_id, seats, activity, version, created_at, updated_at) values ('PRTZKX', 'u-host', 3, null, 1, '${ago(DAY)}', '${ago(DAY / 2)}'), ('PRTDLD', 'u-host', 3, 'tuned', 1, '${ago(3 * DAY)}', '${ago(2 * DAY)}')`,
+    `insert into party_rooms (code, opener_id, seats, activity, version, created_at, updated_at, ended_at) values
+      ('PRTZKX', 'u-host', 3, null, 1, '${ago(DAY)}', '${ago(DAY / 2)}', null),
+      ('PRTDLD', 'u-host', 3, 'tuned', 1, '${ago(3 * DAY)}', '${ago(2 * DAY)}', null),
+      ('PRTNDD', 'u-host', 3, 'mafia', 1, '${ago(DAY)}', '${ago(DAY / 2)}', '${ago(DAY / 4)}')`,
   );
   return { db, raw };
 }
@@ -156,45 +148,37 @@ describe('one set of codes for every game', () => {
   it('knows which game has a code, whatever kind of game', async () => {
     const { db } = usedCodes();
     expect(await whereIs(db, 'TBLS', NOW)).toBe('chess');
-    expect(await whereIs(db, 'MFPZ', NOW)).toBe('mafia');
-    expect(await whereIs(db, 'NDRT', NOW)).toBe('undertow');
-    expect(await whereIs(db, 'RXLS', NOW)).toBe('royale');
-    expect(await whereIs(db, 'GRTZ', NOW)).toBe('rangriot');
-    expect(await whereIs(db, 'BXNF', NOW)).toBe('bannerfall');
-    expect(await whereIs(db, 'SLNX', NOW)).toBe('solnox');
-    expect(await whereIs(db, 'TNDN', NOW)).toBe('tuned');
-    expect(await whereIs(db, 'MFPZKT', NOW)).toBe('mafia');
+    expect(await whereIs(db, 'TBLSKX', NOW)).toBe('crowns');
     expect(await whereIs(db, 'PRTZKX', NOW)).toBe('party'); // a Webecke Party room, for a day after it was last used
     expect(await codeTaken(db, 'BBBB', NOW)).toBe(false);
-    expect(await codeTaken(db, 'MFPZKB', NOW)).toBe(false);
+    expect(await codeTaken(db, 'TBLSKB', NOW)).toBe(false);
   });
 
   it('frees a code once its own game lets it go', async () => {
     const { db } = usedCodes();
-    for (const code of ['TDLD', 'MDLD', 'RLDD', 'GDLD', 'BLDD', 'SDLD', 'TDDL', 'PRTDLD']) expect(await codeTaken(db, code, NOW)).toBe(false);
-    for (const code of ['TBLS', 'MFPZ', 'NDRT', 'RXLS']) expect(isCode(code)).toBe(true);
+    // A table's after a month, a party room's after a day, or at once when its host ended it.
+    for (const code of ['TDLD', 'PRTDLD', 'PRTNDD']) expect(await codeTaken(db, code, NOW)).toBe(false);
+    for (const code of ['TBLS', 'TDLD', 'PRTZKX']) expect(isCode(code)).toBe(true);
   });
 
   it('points to the latest game when a code was handed out twice before codes were shared', async () => {
     const { db, raw } = usedCodes();
     raw.exec(
-      `insert into undertow_games (code, host_id, phase, players, version, created_at, updated_at) values ('TBLS', 'u-host', 'lobby', 1, 1, '${ago(1000)}', '${ago(1000)}')`,
+      `insert into party_rooms (code, opener_id, seats, activity, version, created_at, updated_at) values ('TBLS', 'u-host', 3, null, 1, '${ago(1000)}', '${ago(1000)}')`,
     );
-    expect(await whereIs(db, 'TBLS', NOW)).toBe('undertow');
+    expect(await whereIs(db, 'TBLS', NOW)).toBe('party');
   });
 
   it('skips a code another kind of game is using', async () => {
-    // openVenue reads the real clock: hold it at NOW, so MFPZ's game is still a day old.
-    vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
-    const { db } = usedCodes();
-    // openVenue checks codes against the real clock, so set it to NOW: MFPZ is only a day old then.
+    // openVenue checks codes against the real clock, so hold it at NOW: PRTZKX's room is only half a day old then.
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
     onTestFinished(() => void vi.useRealTimers());
+    const { db } = usedCodes();
     let call = 0;
-    // The first code drawn is MFPZKT, which Mafia has, the next BBBBBB.
+    // The first code drawn is PRTZKX, which a party room has, the next BBBBBB.
     vi.spyOn(crypto, 'getRandomValues').mockImplementation(<T extends ArrayBufferView | null>(array: T): T => {
       const bytes = array as unknown as Uint8Array;
-      const word = call++ === 0 ? 'MFPZKT' : 'BBBBBB';
+      const word = call++ === 0 ? 'PRTZKX' : 'BBBBBB';
       for (let i = 0; i < bytes.length; i++) bytes[i] = CODE_ALPHABET.indexOf(word[i]!);
       return array;
     });
@@ -208,11 +192,11 @@ describe('one set of codes for every game', () => {
     const { db } = usedCodes();
     const env = { DB: db } as unknown as Env;
     const get = (path: string) => routeApi(new Request(`https://games.example.com${path}`), env, null, NOW);
-    let res = await get('/api/codes/RXLS');
+    let res = await get('/api/codes/PRTZKX');
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ code: 'RXLS', game: 'royale' });
+    expect(await res.json()).toEqual({ code: 'PRTZKX', game: 'party' });
     expect((await get('/api/codes/BBBB')).status).toBe(404);
-    expect((await get('/api/codes/MDLD')).status).toBe(404);
+    expect((await get('/api/codes/TDLD')).status).toBe(404);
     expect((await get('/api/codes/abcd')).status).toBe(404);
     res = await routeApi(new Request('https://games.example.com/api/codes/TBLS', { method: 'POST' }), env, null, NOW);
     expect(res.status).toBe(404);
@@ -358,5 +342,31 @@ describe('moving to one venue class (migration 0015)', () => {
     expect(phases(`select phase from mafia_games order by code`)).toEqual(['cancelled', 'over']);
     expect(phases(`select phase from undertow_games`)).toEqual(['cancelled']);
     expect(raw.prepare(`select count(*) as n from table_records`).get()).toEqual({ n: 1 });
+  });
+});
+
+describe('dropping the old games’ code lists (migration 0035)', () => {
+  it('drops each old game’s code table and its index, and keeps the records', () => {
+    const raw = new DatabaseSync(':memory:');
+    const dir = `${import.meta.dirname}/../migrations`;
+    const files = readdirSync(dir)
+      .filter((f) => f.endsWith('.sql'))
+      .sort();
+    for (const f of files.filter((f) => f < '0035')) raw.exec(readFileSync(`${dir}/${f}`, 'utf8'));
+    const at = '2026-12-23T00:00:00Z';
+    const old = ['mafia_games', 'undertow_games', 'tuned_games', 'royale_games', 'rangriot_games', 'bannerfall_games', 'solnox_games'];
+    const names = (type: string) => (raw.prepare(`select name from sqlite_master where type = ? order by name`).all(type) as { name: string }[]).map((r) => r.name);
+    expect(names('table')).toEqual(expect.arrayContaining(old));
+    raw.exec(`insert into mafia_games (code, host_id, phase, players, version, created_at, updated_at) values ('BCDFGH', 'u-a', 'lobby', 1, 1, '${at}', '${at}')`);
+    raw.exec(`insert into royale_games (code, host_id, created_at) values ('BCDFGJ', 'u-a', '${at}')`);
+    raw.exec(`insert into mafia_records (game, user_id, role, team, won, survived, finished_at) values ('BCDF:x:1', 'u-a', 'doctor', 'town', 1, 1, '${at}')`);
+    raw.exec(`insert into undertow_records (game, user_id, role, won, survived, finished_at) values ('BCDG:x:1', 'u-a', 'diver', 0, 1, '${at}')`);
+
+    raw.exec(readFileSync(`${dir}/0035_drop_old_codes.sql`, 'utf8'));
+    for (const table of old) expect(names('table')).not.toContain(table);
+    for (const table of old) expect(names('index').filter((i) => i.startsWith(table))).toEqual([]);
+    expect(names('table')).toEqual(expect.arrayContaining(['table_games', 'party_rooms', 'mafia_records', 'undertow_records']));
+    expect(raw.prepare(`select count(*) as n from mafia_records`).get()).toEqual({ n: 1 });
+    expect(raw.prepare(`select count(*) as n from undertow_records`).get()).toEqual({ n: 1 });
   });
 });

@@ -569,14 +569,11 @@ describe('Undertow’s API', () => {
   });
 
   it('no longer hosts games of its own: they play in party rooms', async () => {
-    const { env, raw } = apiEnv();
-    // An old game's code row still there (worker/venue/codes.ts keeps it until the cleanup).
-    raw.exec(`insert into undertow_games (code, host_id, phase, players, version, created_at, updated_at) values ('BCDF', 'u-ann', 'lobby', 1, 1, 'x', 'x')`);
+    const { env } = apiEnv();
     const upgrade = { headers: { upgrade: 'websocket' } };
     expect((await call(env, '/api/undertow/games', user('Ann'), { method: 'POST' })).status).toBe(404);
     expect((await call(env, '/api/undertow/games/BCDF', null)).status).toBe(404);
     expect((await call(env, '/api/undertow/games/BCDF/socket', user('Ann'), upgrade)).status).toBe(404);
     expect((await call(env, '/api/undertow/records', user('Ann'), { method: 'POST' })).status).toBe(404);
-    expect(raw.prepare('select count(*) as n from undertow_games').get()).toEqual({ n: 1 });
   });
 });

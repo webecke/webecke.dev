@@ -77,16 +77,16 @@ passes its own words. The arcade games' and Star Slice's were `/<game>/leaderbir
 and those links forward (`src/App.tsx`). A new game's is a leaderboard unless it's about
 birds.
 
-**One join code means one game, across the whole site.** Tables, Undertow,
-Bannerfall's old battles, Sol & Nox's old rooms and party rooms all draw from the same codes, and a new one is never a code any of
-them is using (`worker/venue/codes.ts` looks in all their lists). A code is **6 letters**
+**One join code means one game, across the whole site.** Tables and Webecke Party rooms
+(where every other online game plays) draw from the same codes, and a new one is never a
+code either is using (`worker/venue/codes.ts` looks in both lists). A code is **6 letters**
 with no vowels (`shared/venue.ts`); games opened before codes grew keep their 4-letter
 codes, and those still work everywhere (`isCode` takes both). Every game tells people to
 join at the front page (`location.host`, games.webecke.dev), not its own address. So any
 join box takes any code: the front page's (the gold "Join the party" bar with Sherryl
 celebrating, whose **Enter code** button opens the code box in a dialog; on a phone the
 dialog drops from the top, since the keyboard covers the shared bottom sheet) and each game's ask
-`/api/codes/<CODE>` which game has it, say "Mafia. Taking you there…", and go to
+`/api/codes/<CODE>` which game has it, say "Chess. Taking you there…", and go to
 `/<game>/<CODE>` (`src/components/CodeJoin.tsx`). A code for one game typed into another
 game's box lands in the right game. On the server it's the same: one Durable Object class,
 `GameVenue`, one object per code, holding whichever game opened it (a **venue**; see
@@ -1190,7 +1190,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/index.ts` | The Worker: `/api/<game>/*` to that game's API (`worker/games.ts`), the page for the rest, with security headers. It also exports the two Durable Object classes: Tack's (`TackGame`) and `GameVenue` |
 | `worker/games.ts` | Every game's API by id (`GAME_APIS`; it has to have every game), and `routeApi`, which sends each request to its game (or `/api/codes/` to `worker/venue/codes.ts`) or answers 404 |
 | `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, forfeits included, and records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `game.ts` (one game's rules: join, move, resign, rematch, cancel) |
-| `worker/venue/` | The **venue**: one Durable Object per join code (`GameVenue`), holding one game of any kind: a table or a Webecke Party room. `object.ts` (`GameVenue`: storage, sockets and alarm, handed to whichever kind holds the code), `core.ts` (`VenueCore`: which kind holds the code, and opening a new kind there only once the old game has let the code go; a code holding a kind that's since been taken out counts as free), `wire.ts` (what a kind plugs in: `Kind`, the tools it gets, the headers the Worker sets), `host.ts` (`VenueHost`: saving, sending each person their own view, the alarm, writing the game's rows and records with retries; tables and Mafia bring their `VenueRules`), `api.ts` (first names, new codes, `openVenue` with the host limit, `venueFor`, `connect` for a WebSocket, which names the kind it expects), `codes.ts` (one set of codes for every game: whether any game is using a code, which game has it, and `GET /api/codes/<code>`) |
+| `worker/venue/` | The **venue**: one Durable Object per join code (`GameVenue`), holding one game of any kind: a table or a Webecke Party room. `object.ts` (`GameVenue`: storage, sockets and alarm, handed to whichever kind holds the code), `core.ts` (`VenueCore`: which kind holds the code, and opening a new kind there only once the old game has let the code go; a code holding a kind that's since been taken out counts as free), `wire.ts` (what a kind plugs in: `Kind`, the tools it gets, the headers the Worker sets), `host.ts` (`VenueHost`: saving, sending each person their own view, the alarm, writing the game's rows and records with retries; tables and Mafia bring their `VenueRules`), `api.ts` (first names, new codes, `openVenue` with the host limit, `venueFor`, `connect` for a WebSocket, which names the kind it expects), `codes.ts` (one set of codes for every game: whether a table or a party room is using a code, which has it, and `GET /api/codes/<code>`) |
 | `worker/mafia/` | Mafia's API: `api.ts` (your record, from `mafia_records`). Its games are party rooms' (`shared/mafia/activity.ts`) |
 | `worker/table/` | Every table game online, in a venue: `api.ts` (open a table, look up a code, its WebSocket, your tables, your record), `venue.ts` (how it plugs into the venue), `host.ts` (the table's `VenueRules`: its rules and its rows, `table_games`, `seats` and `table_records`) |
 | `worker/boards.ts` | Reading any game's leaderboard: each game ranks with its own query (`Ranking`), and `readBoard` and `rankOf` run it for the top and for one person |
@@ -1236,7 +1236,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/crowns.ts` | Four Crowns' realm, orders and battles, harvests, and computer kingdoms (no React) |
 | `shared/rangriot/` | Rang Riot's arenas (`maps.ts`), rules and physics (`rules.ts`), computer critters (`bots.ts`), critters' colors (`online.ts`) and Rang Riot in a party room (`activity.ts`) (no React) |
 | `shared/royale.ts` | Goat Royale's rules, physics and computer goats (no React) |
-| `shared/royale-online.ts` | The goats' colors, and how long an old party mode code lasted, which `worker/venue/codes.ts` still uses (no React) |
+| `shared/royale-online.ts` | The goats' colors (no React) |
 | `shared/chess-table.ts` | Chess as a table game: moves, the end of a game, the clock and the computer players (no React) |
 | `shared/chess.ts` | The old Chess games' types and limits, and the time controls both use |
 | `shared/games.ts` | The game types (`GAME_TYPES`, with the front page's name and line for each) and every game's id (its code and API name: `/api/<id>/`) and type (`GAME_TYPE_OF`). Adding a game starts here |
@@ -1606,9 +1606,8 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 - Mafia's games are Webecke Party rooms' (below). When one ends, the room writes its
   records (`mafia_records`, from `migrations/0009`, a row per signed-in player: role,
   side, won, survived) for Mafia's record (`GET /api/mafia/records`). No names are kept;
-  the page looks nothing up, since a record has no other people in it. `mafia_games`
-  (each old lobby code's host, phase and player count) is no longer written; until the
-  cleanup, `worker/venue/codes.ts` still finds an old code there for 2 days.
+  the page looks nothing up, since a record has no other people in it. The old lobby's
+  code table, `mafia_games`, was dropped in `migrations/0035`.
 - Each person gets the Mafia game as they may see it (`view` in `shared/mafia/game.ts`):
   their own role, their Mafia teammates if they're in the Mafia, the dead's roles or
   sides as the settings say, a revealed Mayor, and everything at the end or to a
@@ -1622,9 +1621,8 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   walk isn't saved; everything else is, as it happens. Each finished dive's records
   (`undertow_records`, a row per signed-in player: role, won, survived, keyed
   `party:<code>:<game>`; from `migrations/0014`) are written by the room; no names.
-  `GET /api/undertow/records` adds them up. `undertow_games` (the old lobby's code rows)
-  stays but is no longer written: `worker/venue/codes.ts` still looks in it until the
-  cleanup. Each page gets the game as its player may see it (`view` in
+  `GET /api/undertow/records` adds them up. The old lobby's code table, `undertow_games`,
+  was dropped in `migrations/0035`. Each page gets the game as its player may see it (`view` in
   `shared/undertow/game.ts`): a diver sees no one's role but their own, and doesn't learn
   someone was ambushed until the helmet is found; a Mimic sees the other Mimics; ghosts
   know who's gone but not who the Mimics are; the end shows everything. A TV gets
@@ -1644,31 +1642,22 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 - Tuned In's games live in a Webecke Party room's venue, as its activity (below); players
   are known by their seat key, and account ids never reach the page. Signals and cards are
   drawn with `crypto.getRandomValues` in the Durable Object. Its old lobby's code table
-  (`tuned_games`, `migrations/0031`: host, phase, player count; no names, no records) is
-  no longer written. `worker/venue/codes.ts` reads it until the cleanup, so an old game's
-  code stays taken for its 2 days (its link says the game's gone). Phones may still hold
+  (`tuned_games`) was dropped in `migrations/0035`. Phones may still hold
   `games:tuned:v1:last` from the old lobby; nothing reads it.
 - Goat Royale's party mode is a Webecke Party room now (below), and nothing about a brawl
-  is saved or recorded. Its old games lived in their venues; `royale_games`
-  (`migrations/0013`, renamed from `royale_rooms` in `0016`: each code, who opened it and
-  when, no names) stays but is no longer written. `worker/venue/codes.ts` still reads it,
-  so an old code from the last day isn't handed out again, until the cleanup step in
-  `docs/plan.md` drops it.
-- Rang Riot's party mode is a Webecke Party room now. Its own old party mode kept its
-  codes in `rangriot_games` (`migrations/0028`: each code, who opened it and when); the
-  table stays, so its last codes still count as taken for a day, but nothing writes it.
-  Nothing about a match is saved or recorded.
+  is saved or recorded. Its old party mode's code table (`royale_games`) was dropped in
+  `migrations/0035`.
+- Rang Riot's party mode is a Webecke Party room now, and nothing about a match is saved
+  or recorded. Its old party mode's code table (`rangriot_games`) was dropped in
+  `migrations/0035`.
 - Bannerfall plays online only in Webecke Party rooms now, which keep its seats and troops
-  with the room's game; the battle itself is never saved. `bannerfall_games`
-  (`migrations/0029`, each old battle's code, who opened it and when; no names) stays but is
-  no longer written: `worker/venue/codes.ts` still reads it, so an old code from the last day
-  isn't handed out again.
+  with the room's game; the battle itself is never saved. The old battles' code table
+  (`bannerfall_games`) was dropped in `migrations/0035`.
 - Sol & Nox plays online only in party rooms now (below): the seats, and the world of the
   level being played (levers, plates, gates and lifts, gems, flags, falls, finish times),
   are the room's game data; where people are is kept only in memory. Its own rooms are
-  gone. `solnox_games` (`migrations/0030`, each old room's code, who opened it and when; no
-  names) stays but is no longer written; `worker/venue/codes.ts` still reads it until the
-  cleanup drops it. Nothing is recorded.
+  gone, and their code table (`solnox_games`) was dropped in `migrations/0035`. Nothing is
+  recorded.
 - Webecke Party rooms live in their venues too (storage key `game`): the seats (each
   with its phones' made-up ids and, signed in, the account id; neither ever reaches a
   page), the host, who's opted in, the game being played (its activity's own data), each
