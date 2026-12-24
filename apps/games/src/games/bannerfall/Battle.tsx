@@ -1,22 +1,25 @@
 /**
  * Bannerfall's battle screen: the field on a canvas (draw.ts), and a bar of troop cards
- * for each player on this device. A player picks a troop card, then taps one of their
- * gates (they glow) to send it; picked, a card stays picked, so more taps send more. The
- * farmhand goes at once from the keep. The catapult button arms an aim: tap the field to
- * throw. The rally horn sounds at once.
+ * for each player on this device. A player drags a troop card onto their own side of the
+ * river and lets go to drop it there. Or they tap a card to pick it, then tap the field:
+ * picked, a card stays picked, so more taps drop more. Several players on one device can
+ * drag at once (each finger is its own drag). The farmhand goes at once from the keep.
+ * The catapult button arms an aim: tap the field to throw. The rally horn sounds at once.
  *
  * Players on Red sitting at the far end get their bar turned round, at the top. With a
- * keyboard (one player): 1 to 5 pick a troop, F sends a farmhand, Q W E R send from the
- * gates (left to right), C aims the catapult, V sounds the horn, Esc lets go or pauses.
+ * keyboard (one player): 1 to 5 pick a troop, then click the field or press Q W E to drop
+ * it at a crossing (left to right); F sends a farmhand, C aims the catapult, V sounds the
+ * horn, Esc lets go or pauses.
  */
 import { cn } from '@webecke/ui';
 import { Coins } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { H, W, type Side } from '../../../shared/bannerfall/game';
+import { H, W, canPlace, type Side } from '../../../shared/bannerfall/game';
+import { DEPLOY_Y, onOwnSide } from '../../../shared/bannerfall/maps';
 import type { Ask, Scene } from '../../../shared/bannerfall/online';
 import { TROOPS, type TroopId } from '../../../shared/bannerfall/troops';
 import { CatapultArt, HornArt, TroopArt } from './art';
-import { SIDE_COLORS, drawGround, drawScene, toField, type Fx, type Marks } from './draw';
+import { drawGround, drawScene, SIDE_COLORS, toField, type Fx, type Ghost, type Marks } from './draw';
 import type { Engine } from './engine';
 
 export interface Human {
@@ -27,7 +30,19 @@ export interface Human {
   name?: string;
 }
 
-const GATE_KEYS = ['q', 'w', 'e', 'r'];
+const SPOT_KEYS = ['q', 'w', 'e', 'r'];
+/** How far (CSS pixels) a finger has to move on a card before it's a drag, not a tap. */
+const DRAG_PX = 8;
+
+interface Drag {
+  i: number;
+  troop: TroopId;
+  sx: number;
+  sy: number;
+  moved: boolean;
+  /** Where on the field it would land now, or null while off the field. */
+  at: { x: number; y: number } | null;
+}
 const FX_KEEP = 1000;
 
 interface Hud {
@@ -82,7 +97,18 @@ export function Battle({
   const [picked, setPicked] = useState<(TroopId | null)[]>(() => humans.map(() => null));
   const [aiming, setAiming] = useState<boolean[]>(() => humans.map(() => false));
   const [hint, setHint] = useState<string | null>(null);
-  const state = useRef({ picked, aiming, paused, humans, aim: null as { side: Side; x: number; y: number } | null });
+  const state = useRef({
+    picked,
+    aiming,
+    paused,
+    humans,
+    aim: null as { side: Side; x: number; y: number } | null,
+    drags: new Map<number, Drag>(),
+    /** A mouse over the field: where, for showing the picked troop there. */
+    hover: null as { x: number; y: number } | null,
+    /** A drag just ended on a card: the click that follows isn't a tap. */
+    dragged: false,
+  });
   state.current.picked = picked;
   state.current.aiming = aiming;
   state.current.paused = paused;
@@ -143,18 +169,30 @@ export function Battle({
         groundFor = key;
       }
       const st = state.current;
-      const marks: Marks = { gates: [], aim: st.aim, aiming: st.aiming.some(Boolean) };
+      const marks: Marks = { zones: [], ghosts: [], spots: [], aim: st.aim, aiming: st.aiming.some(Boolean) };
+      const ghost = (i: number, troop: TroopId, at: { x: number; y: number }): Ghost | null => {
+        const p = scene.players[st.humans[i]?.player ?? -1];
+        return p ? { troop, side: p.side, x: at.x, y: at.y, ok: canPlace(scene, p.side, at.x, at.y) } : null;
+      };
+      for (const d of st.drags.values()) {
+        const p = scene.players[st.humans[d.i]?.player ?? -1];
+        if (!p || !d.moved) continue;
+        marks.zones.push({ side: p.side, dim: true });
+        const gh = d.at && ghost(d.i, d.troop, d.at);
+        if (gh) marks.ghosts.push(gh);
+      }
       st.humans.forEach((h, i) => {
         const p = scene.players[h.player];
-        if (!p || !st.picked[i]) return;
-        for (const g of p.gates) marks.gates.push({ side: p.side, index: g, color: SIDE_COLORS[p.side].light });
+        const troop = st.picked[i];
+        if (!p || !troop) return;
+        marks.zones.push({ side: p.side, dim: false });
+        if (st.hover && st.humans.length === 1 && !st.drags.size) {
+          const gh = ghost(i, troop, st.hover);
+          if (gh) marks.ghosts.push(gh);
+        }
+        if (st.humans.length === 1) spotsFor(scene, p.side).forEach((sp, k) => marks.spots.push({ ...sp, label: SPOT_KEYS[k]!.toUpperCase() }));
       });
-      const labels = new Map<string, string>();
-      if (st.humans.length === 1) {
-        const p = scene.players[st.humans[0]!.player];
-        if (p) [...p.gates].sort((a, b) => (flip ? b - a : a - b) * (p.side === 0 ? 1 : -1)).forEach((g, i) => labels.set(`${p.side}:${g}`, GATE_KEYS[i]!.toUpperCase()));
-      }
-      drawScene(ctx, scene, { s, flip, now, t: scene.t, ground, fx, marks, labels: window.matchMedia('(pointer: fine)').matches ? labels : new Map() });
+      drawScene(ctx, scene, { s, flip, now, t: scene.t, ground, fx, marks, keys: window.matchMedia('(pointer: fine)').matches });
 
       if (now - lastHud > 100) {
         lastHud = now;
@@ -190,8 +228,8 @@ export function Battle({
     if (troop === 'farmhand') {
       if (hud.gold < TROOPS.farmhand.cost) return setHint('Not enough gold yet');
       if ((hud.ready.farmhand ?? 0) > 0) return setHint('Farmhand isn’t ready yet');
-      const p = engine.scene(performance.now()).players[humans[i]!.player];
-      ask(i, { kind: 'send', troop, gate: p?.gates[0] ?? 0 });
+      const k = engine.scene(performance.now()).map.keeps[hud.side];
+      ask(i, { kind: 'send', troop, x: k.x, y: k.y });
       return;
     }
     setAiming((a) => a.map((v, j) => (j === i ? false : v)));
@@ -206,17 +244,60 @@ export function Battle({
     setAiming((a) => a.map((v, j) => (j === i ? !v : v)));
   };
 
-  /** Sends player i's picked troop from a gate, or says why not. */
-  const sendFrom = (i: number, gate: number) => {
-    const troop = state.current.picked[i];
+  /** Drops a troop for player i at a spot on the field, or says why not. */
+  const drop = (i: number, troop: TroopId, at: { x: number; y: number }) => {
     const hud = huds[i];
-    if (!troop || !hud) return;
+    if (!hud) return;
     const scene = engine.scene(performance.now());
-    const b = scene.buildings.find((x) => x.kind === 'gate' && x.side === hud.side && x.index === gate);
-    if (b && b.down > 0) return setHint('That gate is down. It’s being rebuilt.');
+    if (!canPlace(scene, hud.side, at.x, at.y)) return setHint(onOwnSide(hud.side, at.y) ? 'Troops can’t stand there' : 'Drop troops on your side of the river');
     if ((hud.ready[troop] ?? 0) > 0) return setHint(`${TROOPS[troop].name} isn’t ready yet`);
     if (hud.gold < TROOPS[troop].cost) return setHint('Not enough gold yet');
-    ask(i, { kind: 'send', troop, gate });
+    ask(i, { kind: 'send', troop, x: at.x, y: at.y });
+  };
+
+  /** Where on the field a pointer is (field units), or null if it's off the field. */
+  const fieldAt = (clientX: number, clientY: number) => {
+    const c = canvasRef.current;
+    if (!c) return null;
+    const rect = c.getBoundingClientRect();
+    const px = clientX - rect.left;
+    const py = clientY - rect.top;
+    if (px < 0 || py < 0 || px > rect.width || py > rect.height) return null;
+    return toField(px, py, rect.width, flip);
+  };
+
+  // Dragging a card onto the field. Each finger (pointer) is its own drag.
+  const cardDown = (i: number, troop: TroopId, e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (troop === 'farmhand' || e.button > 0 || state.current.paused) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    state.current.drags.set(e.pointerId, { i, troop, sx: e.clientX, sy: e.clientY, moved: false, at: null });
+  };
+  const cardMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    const d = state.current.drags.get(e.pointerId);
+    if (!d) return;
+    if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > DRAG_PX) d.moved = true;
+    d.at = d.moved ? fieldAt(e.clientX, e.clientY) : null;
+  };
+  const cardUp = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    const d = state.current.drags.get(e.pointerId);
+    if (!d) return;
+    state.current.drags.delete(e.pointerId);
+    if (!d.moved) return;
+    // The click that follows a drag isn't a tap (some browsers send none, so it lapses).
+    state.current.dragged = true;
+    setTimeout(() => (state.current.dragged = false), 400);
+    const at = fieldAt(e.clientX, e.clientY);
+    if (at) drop(d.i, d.troop, at);
+  };
+  const cardCancel = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    state.current.drags.delete(e.pointerId);
+  };
+  const cardClick = (i: number, troop: TroopId) => {
+    if (state.current.dragged) {
+      state.current.dragged = false;
+      return;
+    }
+    pick(i, troop);
   };
 
   const onPointer = (e: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -235,22 +316,26 @@ export function Battle({
       setAiming((a) => a.map((v, j) => (j === who.i ? false : v)));
       return;
     }
-    // A gate: whichever of this page's players holds it.
-    let best: { i: number; gate: number; d: number } | null = null;
-    st.humans.forEach((h, i) => {
-      const pl = scene.players[h.player];
-      if (!pl) return;
-      for (const g of pl.gates) {
-        const b = scene.buildings.find((x) => x.kind === 'gate' && x.side === pl.side && x.index === g);
-        if (!b) continue;
-        const d = Math.hypot(b.x - p.x, b.y - p.y);
-        if (d < 9 && (!best || d < best.d)) best = { i, gate: g, d };
-      }
-    });
-    if (!best) return;
-    const { i, gate } = best;
-    if (!st.picked[i]) return setHint('Pick a troop card first, then tap a gate');
-    sendFrom(i, gate);
+    // A tap on a side's ground drops that side's picked troop: with two players there, the one whose half it is.
+    const here = st.humans
+      .map((h, i) => ({ h, i, pl: scene.players[h.player] }))
+      .filter(({ pl }) => pl && onOwnSide(pl.side, p.y));
+    if (!here.length) {
+      if (st.picked.some(Boolean)) setHint('Drop troops on your side of the river');
+      return;
+    }
+    const holding = here.filter(({ i }) => st.picked[i]);
+    if (!holding.length) return setHint('Drag a troop card onto your side, or tap a card and then here');
+    // A side's own left is the screen's left for Blue, and the right for Red.
+    const left = (side: Side) => (side === 0 ? p.x < W / 2 : p.x > W / 2);
+    const who = holding.find(({ pl }) => holding.length === 1 || (pl!.slot === 0) === left(pl!.side)) ?? holding[0]!;
+    drop(who.i, st.picked[who.i]!, p);
+  };
+
+  const onHover = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType !== 'mouse') return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    state.current.hover = toField(e.clientX - rect.left, e.clientY - rect.top, rect.width, flip);
   };
 
   // Keys, for one player on a keyboard.
@@ -279,16 +364,14 @@ export function Battle({
       } else if (k === 'f') {
         e.preventDefault();
         pick(0, 'farmhand');
-      } else if (GATE_KEYS.includes(k)) {
+      } else if (SPOT_KEYS.includes(k)) {
         const scene = engine.scene(performance.now());
-        const p = scene.players[humans[0]!.player];
-        if (!p) return;
-        const order = [...p.gates].sort((a, b) => (flip ? b - a : a - b) * (p.side === 0 ? 1 : -1));
-        const gate = order[GATE_KEYS.indexOf(k)];
-        if (gate === undefined) return;
+        const spot = spotsFor(scene, hud.side)[SPOT_KEYS.indexOf(k)];
+        if (!spot) return;
         e.preventDefault();
-        if (!state.current.picked[0]) setHint('Pick a troop first (1 to 5)');
-        else sendFrom(0, gate);
+        const troop = state.current.picked[0];
+        if (!troop) setHint('Pick a troop first (1 to 5)');
+        else drop(0, troop, spot);
       } else if (k === 'c' && hud.powers.includes('catapult')) {
         e.preventDefault();
         power(0, 'catapult');
@@ -307,7 +390,20 @@ export function Battle({
     return (
       <div className={cn('flex gap-2', where === 'top' && 'rotate-180')}>
         {list.map(({ h, i }) => (
-          <PlayerBar key={i} human={h} hud={huds[i] ?? null} picked={picked[i] ?? null} aiming={aiming[i] ?? false} compact={list.length > 1} onPick={(t) => pick(i, t)} onPower={(w) => power(i, w)} />
+          <PlayerBar
+            key={i}
+            human={h}
+            hud={huds[i] ?? null}
+            picked={picked[i] ?? null}
+            aiming={aiming[i] ?? false}
+            compact={list.length > 1}
+            onPick={(t) => cardClick(i, t)}
+            onDown={(t, e) => cardDown(i, t, e)}
+            onMove={cardMove}
+            onUp={cardUp}
+            onCancel={cardCancel}
+            onPower={(w) => power(i, w)}
+          />
         ))}
       </div>
     );
@@ -317,7 +413,14 @@ export function Battle({
     <div className="flex min-h-0 w-full flex-col gap-1.5">
       {bar('top')}
       <div ref={boxRef} className="relative mx-auto w-full overflow-hidden rounded-xl shadow-md" style={{ aspectRatio: `${W} / ${H}`, maxWidth: fieldMax }}>
-        <canvas ref={canvasRef} className="block h-full w-full touch-none" onPointerDown={onPointer} aria-label="The battlefield" />
+        <canvas
+          ref={canvasRef}
+          className="block h-full w-full touch-none"
+          onPointerDown={onPointer}
+          onPointerMove={onHover}
+          onPointerLeave={() => (state.current.hover = null)}
+          aria-label="The battlefield: drop troops on your side of the river"
+        />
         {hint && <p className="pointer-events-none absolute inset-x-2 bottom-2 rounded-lg bg-black/70 px-3 py-1.5 text-center text-sm font-medium text-white">{hint}</p>}
       </div>
       {bar('bottom')}
@@ -332,6 +435,10 @@ function PlayerBar({
   aiming,
   compact,
   onPick,
+  onDown,
+  onMove,
+  onUp,
+  onCancel,
   onPower,
 }: {
   human: Human;
@@ -340,6 +447,10 @@ function PlayerBar({
   aiming: boolean;
   compact: boolean;
   onPick: (t: TroopId) => void;
+  onDown: (t: TroopId, e: ReactPointerEvent<HTMLButtonElement>) => void;
+  onMove: (e: ReactPointerEvent<HTMLButtonElement>) => void;
+  onUp: (e: ReactPointerEvent<HTMLButtonElement>) => void;
+  onCancel: (e: ReactPointerEvent<HTMLButtonElement>) => void;
   onPower: (w: 'catapult' | 'rally') => void;
 }) {
   if (!hud) return <div className="flex-1" />;
@@ -364,11 +475,16 @@ function PlayerBar({
               key={t}
               type="button"
               onClick={() => onPick(t)}
+              onPointerDown={(e) => onDown(t, e)}
+              onPointerMove={onMove}
+              onPointerUp={onUp}
+              onPointerCancel={onCancel}
+              onContextMenu={(e) => e.preventDefault()}
               aria-pressed={t === 'farmhand' ? undefined : picked === t}
-              aria-label={`${tr.name}, ${tr.cost} gold${t === 'farmhand' ? ', sends at once' : ''}`}
+              aria-label={`${tr.name}, ${tr.cost} gold${t === 'farmhand' ? ', sends at once' : ', drag onto your side or tap to pick'}`}
               title={`${tr.name} (${tr.cost}): ${tr.blurb}`}
               className={cn(
-                'relative flex h-12 min-w-0 flex-col items-center justify-end overflow-hidden rounded-lg border bg-white/60 pb-0.5 transition-colors select-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none dark:bg-white/10',
+                'relative flex h-12 min-w-0 touch-none flex-col items-center justify-end overflow-hidden rounded-lg border bg-white/60 pb-0.5 transition-colors select-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none dark:bg-white/10',
                 picked === t ? 'border-transparent ring-2 ring-offset-1' : 'border-border',
                 poor && 'opacity-55',
               )}
@@ -408,4 +524,9 @@ function PlayerBar({
       </div>
     </div>
   );
+}
+
+/** The spots the keys drop a picked troop at: just behind the bank at each crossing, left to right as the side sees it. */
+function spotsFor(scene: Pick<Scene, 'map'>, side: Side): { x: number; y: number }[] {
+  return scene.map.lanes.map((x) => (side === 0 ? { x, y: DEPLOY_Y + 4 } : { x: W - x, y: H - DEPLOY_Y - 4 }));
 }

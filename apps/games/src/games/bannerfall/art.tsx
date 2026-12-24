@@ -2,7 +2,7 @@
 import { cn } from '@webecke/ui';
 import type { TroopId } from '../../../shared/bannerfall/troops';
 
-/** The icon: a blue keep's tower and a red one's, banners crossed over a road between them. */
+/** The icon: a blue keep's tower and a red one's, banners crossed over a bridge between them. */
 export function BannerfallIcon({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 512 512" className={cn('rounded-2xl', className)} aria-hidden>

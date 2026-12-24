@@ -23,7 +23,7 @@ export interface Engine {
 }
 
 export function command(player: number, a: Ask) {
-  return a.kind === 'send' ? { kind: 'send' as const, player, troop: a.troop, gate: a.gate } : a.kind === 'catapult' ? { kind: 'catapult' as const, player, x: a.x, y: a.y } : { kind: 'rally' as const, player };
+  return a.kind === 'send' ? { kind: 'send' as const, player, troop: a.troop, x: a.x, y: a.y } : a.kind === 'catapult' ? { kind: 'catapult' as const, player, x: a.x, y: a.y } : { kind: 'rally' as const, player };
 }
 
 export class LocalEngine implements Engine {

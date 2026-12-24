@@ -999,31 +999,36 @@ walk the shortest way, portals included, and lead their throws; harder ones look
 and aim better), the critters' colors `online.ts`, and Rang Riot in a party room
 `activity.ts`. The pages are `src/games/rangriot/`. Nothing is recorded.
 
-**Bannerfall** (`/bannerfall`; its id is `bannerfall`) is a live lane battle of knights for
+**Bannerfall** (`/bannerfall`; its id is `bannerfall`) is a live battle of knights for
 1 to 4 people, an original game in the style of two-castle tug-of-war games. Blue's keep is
-at the bottom of a tall field, Red's at the top, each with four gates in front of it and a
-road from each gate to the enemy keep. A player picks a troop card and taps one of their
-gates (they glow) to send it; it walks that road by itself, fighting what it meets, knocks
-down the gates in its way (a fallen gate can't send for 35 seconds, then stands again) and
-then the keep. Knock down the enemy keep to win. Gold comes in steadily (more after 4 and
-6 minutes) and from **farmhands**, who carry grain home from the wheat fields behind the
-keep. Each player takes the farmhand and five of eight fighters (`shared/bannerfall/troops.ts`:
+at the bottom of a tall field, Red's at the top, each with two towers, and across the
+middle runs a river (or a gorge, or a chasm) with big bridges over it. A player drags a
+troop card onto their own side, behind their deploy line, and lets go (or taps a card,
+then the field); the troop finds its own way over a crossing to the enemy keep, fighting
+what it meets, knocking down towers near its way (a fallen tower stands again after 40
+seconds) and then the keep. Knock down the enemy keep to win. Gold comes in steadily (more
+after 4 and 6 minutes; after 9, walls take double damage, so no battle stalls) and from
+**farmhands**, who carry grain home from the wheat fields behind the keep. Each player takes the farmhand and five of eight fighters (`shared/bannerfall/troops.ts`:
 squire, archer, pikeman, knight, friar, sapper, mangonel, champion), each card with its own
 recharge. Pikes hurt riders far more, knights' first strike charges, friars heal, sappers
-run past fights to blow up a gate, mangonels and champions hit an area. Each side has two
+run past fights to blow up a tower, mangonels and champions hit an area. Each side has two
 powers on a timer: a catapult (aim it anywhere) and a rally horn (the whole side faster and
-stronger for a while). A side may have two players: each holds the two gates on their half,
-their own gold, and one power (left: catapult, right: rally).
+stronger for a while). Towers and keeps shoot anyone near. A side may have two players:
+both drop troops anywhere on their side, each with their own gold and one power (left:
+catapult, right: rally).
 
-- **Maps** (`shared/bannerfall/maps.ts`): six, each written for Blue's left half and
-  mirrored, so both sides and both halves are the same: rivers with bridges, a muddy
-  crossroads, a ridge, a frozen lake (ice slows), cliffs with spiked gaps, a chasm. The tests
-  check every road crosses water and rock only by a bridge or gap.
+- **Maps** (`shared/bannerfall/maps.ts`): six, the same both ways round: a river with two
+  broad bridges, one great muddy bridge with footbridges, three bridges, edge bridges and a
+  frozen lake (ice slows), a gorge with spiked bridges, a chasm with one bridge and fords.
+  Troops find their way on a grid (`flowOf`, worked out once per map and side; mud and ice
+  count longer, so troops go round them when it's close). The tests check every spot a
+  player can drop a troop has a way to the enemy keep, and only over a crossing.
 - **The rules** (`shared/bannerfall/game.ts`) run at 20 steps a second, the same on every
   page from a seed (each other step goes through troops the other way round, so neither
   side always strikes first). **Computer players** (`ai.ts`: Easy, Normal, Hard, Warlord)
   think inside `step`, keep farmhands, save up for the troop that beats what's coming,
-  defend a gate under attack, and use their powers.
+  drop troops in front of anything that's crossed to their side or behind a crossing to
+  attack, and use their powers.
 - **Campaign** (`campaign.ts`): twelve battles against the Ashen Banner (Red), each unlocking
   a troop, with up to 3 stars (win, half the keep left, within the time). Stars earn honor
   for the **forge** (`/bannerfall/troops`), which adds 12% health and strength a level (up to
@@ -1031,7 +1036,8 @@ their own gold, and one power (left: catapult, right: rally).
 - **Here** (`/bannerfall/battle`, `/bannerfall/together`): any map, one on one or two on
   two, each seat a person or a computer player. Blue's people play from the bottom of the
   screen, Red's from bars turned round at the top (a tablet lying flat works best).
-  Keyboard for one person: 1–5 pick, Q W E R send from a gate, F farmhand, C catapult, V
+  Several people can drag at once (each finger is its own drag). Keyboard for one person:
+  1–5 pick, then click the field or Q W E to drop at a crossing, F farmhand, C catapult, V
   horn, Esc pauses.
 - **Online** is a Webecke Party room: the front page's **Start a party** (signed in) opens
   one with Bannerfall picked (`useOpenParty('bannerfall')`), and everyone joins with its
@@ -1207,7 +1213,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/chalice/` | Chalice's pages (`ChalicePages.tsx`; they load lazily): the front page and the game. Also the board (`Board.tsx`), how it's laid out flat (`layout.ts`), the pieces and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/starslice/` | Star Slice's pages (`StarslicePages.tsx`; they load lazily): the front page with the levels so far, a level (hearts, pause, the end card) and the leaderboard. Also the canvas (`PlayField.tsx`), the icon (`art.tsx`) and what it keeps on the phone and shares with the leaderboard (`storage.ts`) |
 | `src/games/beacon/` | Beacon's pages (they load lazily): `BeaconPages.tsx` has the hub, the campaign map with briefings, the Armory (gear and loadout) and the Workshop; `BeaconPlay.tsx` is a run, Endless or a level, with its ability charge strip and end card. Also shared bits (`parts.tsx`), the canvas drawing and effects (`draw.ts`), the sounds (`sound.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
-| `src/games/bannerfall/` | Bannerfall's pages (`BannerfallPages.tsx`; they load lazily): the front page, the campaign and a battle's briefing, a battle here (seats, map, loadouts), troops and the forge, and the front page's Start a party. Its party screens (`BannerfallParty.tsx`: settings, picking seats, then troops, the battle on phones and the TV). Also the battle screen (`Battle.tsx`: the canvas, each player's bar of troop cards, taps and keys), the field (`draw.ts`), where a battle runs (`engine.ts`: here, or from the runner's snaps), the icon and troop pictures (`art.tsx`) and what it keeps (`storage.ts`) |
+| `src/games/bannerfall/` | Bannerfall's pages (`BannerfallPages.tsx`; they load lazily): the front page, the campaign and a battle's briefing, a battle here (seats, map, loadouts), troops and the forge, and the front page's Start a party. Its party screens (`BannerfallParty.tsx`: settings, picking seats, then troops, the battle on phones and the TV). Also the battle screen (`Battle.tsx`: the canvas, each player's bar of troop cards, dragging, taps and keys), the field (`draw.ts`), where a battle runs (`engine.ts`: here, or from the runner's snaps), the icon and troop pictures (`art.tsx`) and what it keeps (`storage.ts`) |
 | `src/games/solnox/` | Sol & Nox's pages (`SolnoxPages.tsx`; they load lazily): the front page (its online card opens a party room with Sol & Nox picked) and a level on one keyboard. In a party room (`SolnoxParty.tsx`): the banner, the settings, picking seats and the level on a player's page and the TV, and the level card with Next level. Also the canvas and its loop (`Stage.tsx`: keys, 120 steps a second), where each character is (`engine.ts`: on one keyboard, and the room's clock and the others drawn a moment behind; `party.ts`: in a party room), the drawing (`draw.ts`: the camera, tiles, gates, lifts, beetles, the characters in their team's shades) and the icon and characters (`art.tsx`) |
 | `src/games/nightshift/` | Night Shift's pages (`NightShiftPages.tsx`; they load lazily): the front page with your record, and a run (pause, the cleared and caught cards). Also the canvas and the phone's pad (`PlayField.tsx`), the tower drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps (`storage.ts`) |
 | `src/games/puppatch/` | Puppy Patch's pages (`PuppatchPages.tsx`; they load lazily): the levels list and a full-screen level (pause, the complete and run-over cards). Also the canvas drawing (`draw.ts`), the icon (`art.tsx`), sounds (`sound.ts`) and what it keeps on the phone (`storage.ts`) |
