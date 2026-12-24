@@ -18,7 +18,7 @@
     // The public push key for apps' notifications (from `npm run -s keygen` in
     // platform/notify, whose private half is Notify's PUSH_PRIVATE_KEY secret). Public by
     // design: browsers subscribe with it. Empty means notifications aren't set up yet.
-    "PUSH_PUBLIC_KEY": ""
+    "PUSH_PUBLIC_KEY": "BDvXzsg4beC2TEuT4Zj3mGdu279EFyIXnPSylTPPCmthYQdZYoRUkvDKkiPMOWl7gFg5Gs4mT5Pyd7xWuEWW-Ds"
   },
   "services": [
     // Code exchange and logout tickets (RPC; not reachable from the internet).

@@ -690,9 +690,8 @@ interface WebeckeUser {
 
 _Status: built: the SDK (`@webecke/sdk/notify`, `usePush()`, the service worker, the local
 stand-in), the gate's `/_webecke/push/*`, Account's subscriptions and Notifications page,
-and the Notify Worker. Nothing sends until the push key is set up ("One-time setup" in
-[deploying.md](deploying.md)); until then `/_webecke/push/key` is 404 and `usePush()`
-says `unsupported`._
+and the Notify Worker. The push key is set up (Dec 2026). Left to check on real devices:
+the end of this section._
 
 Apps can send notifications to people's phones and computers: web push to a
 **Home Screen web app** on iPhone and iPad (iOS/iPadOS 16.4+), and to the browser on

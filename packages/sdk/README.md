@@ -125,10 +125,6 @@ Apps can send notifications to people who turned them on: on an iPhone or iPad, 
 the app is on the Home Screen (iOS 16.4+), and in Chrome, Firefox, Edge and Safari
 elsewhere. Add `"notify": true` to `app.json`.
 
-_Live once the push key is set up ([`platform/notify`](../../platform/notify/README.md)).
-Until then, in production `usePush()` says `unsupported` and `notify()` throws
-`unavailable`. It all works locally (below)._
-
 **In the browser**, a settings screen or a "Turn on notifications" button:
 
 ```tsx
