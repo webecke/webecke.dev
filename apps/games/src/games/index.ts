@@ -482,7 +482,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     hook: 'Score the card game',
     tagline: 'Keep score for Skull King at the table: enter bids and tricks, tap in the bonuses, and everyone can watch the score.',
     Icon: SkullKingIcon,
-    players: { min: 2, max: 8 },
+    players: { min: 2, max: 12 },
     theme: { name: 'skullking', color: '#14505c' },
   },
 };

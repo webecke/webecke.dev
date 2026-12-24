@@ -10,7 +10,7 @@ import type { Person } from './venue';
 export const ROOM_FOR_MS = 24 * 60 * 60 * 1000;
 /** Rooms one person can have open at once. */
 export const MAX_ROOMS = 5;
-/** The longest message a room reads; a full 20-round, 8-player game is well under it. */
+/** The longest message a room reads; a full 20-round, 12-player game is well under it. */
 export const MAX_MESSAGE = 64_000;
 
 export type RoomMessage = { t: 'score'; ledger: Ledger } | { t: 'end' };

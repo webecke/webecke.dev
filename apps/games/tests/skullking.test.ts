@@ -345,9 +345,32 @@ describe('the expansion pack', () => {
     expect(problemsOf(on, round(3, [0, 3, 2], [0, 3, 2], with_({ sevens: 1 })), 4)).toHaveLength(1);
   });
 
-  it('has enough cards for 8 players to get 10 each', () => {
+  it('gives nothing for its 7s and 8s on a glancing blow, and half for the rest', () => {
+    const rascal = game({ scoring: 'rascal', sets: ALL_SETS });
+    const off = (b: Partial<ReturnType<typeof noBonus>>) => round(3, [3, 1, 1], [2, 1, 2], with_(b));
+    expect(pts(rascal, made({ eights: 1 }), 4, 0)).toBe(55);
+    expect(pts(rascal, made({ sevens: 1 }), 4, 0)).toBe(45);
+    expect(pts(rascal, off({ eights: 1 }), 4, 0)).toBe(25);
+    expect(pts(rascal, off({ sevens: 3 }), 4, 0)).toBe(25);
+    expect(pts(rascal, off({ firstMate: 1, monsters: 1, eights: 1 }), 4, 0)).toBe(25 + 25);
+  });
+
+  it('adds up 7s, 8s and 14s across several players', () => {
+    const bonus = [{ ...noBonus(), eights: 1, sevens: 2 }, { ...noBonus(), eights: 3, colored14: 1 }, { ...noBonus(), sevens: 2 }];
+    const r = round(3, [2, 1, 1], [2, 1, 2], { bonus });
+    expect(problemsOf(on, r, 4)).toEqual([]);
+    expect([0, 1, 2].map((seat) => pts(on, r, 4, seat))).toEqual([35, 45, -10]);
+  });
+
+  it('deals 9 players all ten rounds, and more with smaller hands', () => {
     expect(cardCap(8)).toBe(9);
-    expect(cardCap(8, ALL_SETS)).toBe(10);
+    expect(cardCap(9, ALL_SETS)).toBe(10);
+    expect(cardsFor('standard', 9, [], ALL_SETS)).toEqual(PLANS.standard.cards);
+    expect(cardsFor('standard', 12, [], ALL_SETS)).toEqual([1, 2, 3, 4, 5, 6, 7, 7, 7, 7]);
+    const l = game({ sets: ALL_SETS }, Array.from({ length: 12 }, (_, i) => `P${i}`));
+    expect(l.names).toHaveLength(12);
+    expect(parseLedger(JSON.parse(JSON.stringify(l)))).toEqual(l);
+    expect(parseLedger({ ...l, names: [...l.names, 'P12'] })).toBeNull();
   });
 });
 
