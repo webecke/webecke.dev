@@ -24,6 +24,7 @@ import { handleSaves } from './saves';
 import { handleSeats } from './seats';
 import { handleCodes } from './venue/codes';
 import { handleWaddle } from './waddle';
+import { handleWordwood } from './wordwood';
 
 /** Answers a request under /api/<id>/. `now` is for tests. */
 export type GameApi = (request: Request, env: Env, user: WebeckeUser | null, now?: Date) => Promise<Response>;
@@ -95,8 +96,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   lowstar: async () => fail('Not found', 404),
   // Gem Nook keeps its pictures on the phone, and in the account save when signed in.
   gemnook: async () => fail('Not found', 404),
-  // Wordwood keeps its levels on the phone, and in the account save when signed in.
-  wordwood: async () => fail('Not found', 404),
+  // Wordwood keeps its levels in an account save; its API is its leaderboards.
+  wordwood: handleWordwood,
 };
 
 /** A request for /api/…: to its game's API, or 404 if there's no such game. */

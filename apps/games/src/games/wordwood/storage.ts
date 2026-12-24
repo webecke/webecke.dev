@@ -5,9 +5,13 @@
  *   and in their account once they're signed in;
  * - the round you're partway through (the words found, hints, the clock), in
  *   sessionStorage, so it's gone once the browser closes;
- * - whether sound is on, on this phone.
+ * - finishes waiting for the leaderboards, in the outbox (`wordwood-solves`), each stamped
+ *   with whoever played it, until sync.ts gets them there;
+ * - whether sound is on, and which tries the leaderboards show, on this phone.
  */
+import { createOutbox } from '@webecke/sdk/outbox';
 import { isLevelNumber } from '../../../shared/wordwood';
+import type { Attempts } from '../../../shared/wordwood-board';
 import { WORDWOOD_SAVE, withFinish, type Progress } from '../../../shared/wordwood-save';
 import { localSave } from '../../saves';
 
@@ -72,6 +76,52 @@ export function clearRound(key: string) {
     sessionStorage.removeItem(ROUND + key);
   } catch {
     // Nothing to clear.
+  }
+}
+
+// ── Finishes waiting for the leaderboards ───────────────────────────────────────────────
+
+/** A finished round, as the leaderboards need to know it. */
+export interface Solve {
+  /** "level:12" or "daily:2026-12-24". */
+  key: string;
+  seconds: number;
+  hints: number;
+  /** When it was finished, by the phone's clock (ms). */
+  playedAt: number;
+}
+
+const isSolve = (v: unknown): v is Solve => {
+  const s = v as Partial<Solve> | null;
+  return !!s && typeof s.key === 'string' && Number.isInteger(s.seconds) && Number.isInteger(s.hints) && Number.isInteger(s.playedAt);
+};
+
+export const solves = createOutbox<Solve>('wordwood-solves', { isBody: isSolve });
+
+/** The outbox's id for a finish: the same one always gets the same id. */
+export const solveId = (s: Solve) => [s.key, s.seconds, s.hints, s.playedAt].join('|');
+
+/** Keeps a finish on the phone until the leaderboards have it. */
+export function queueSolve(s: Solve) {
+  solves.add(solveId(s), s, { at: s.playedAt });
+}
+
+const ATTEMPTS = 'games:wordwood:v1:attempts';
+
+/** Which try the time boards rank: each person's best unless you've picked their first. */
+export function loadAttempts(): Attempts {
+  try {
+    return localStorage.getItem(ATTEMPTS) === 'first' ? 'first' : 'best';
+  } catch {
+    return 'best';
+  }
+}
+
+export function saveAttempts(attempts: Attempts) {
+  try {
+    localStorage.setItem(ATTEMPTS, attempts);
+  } catch {
+    // Can't keep it; it's best tries again next time.
   }
 }
 

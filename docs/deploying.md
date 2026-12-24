@@ -1,7 +1,7 @@
 # Deploying the platform
 
-Every push to `main` deploys the platform: the apps under `apps/` that changed, Account
-(`account.webecke.dev`) and the gate. Merging a pull request is the deploy; nobody
+Every push to `main` deploys the platform: the apps under `apps/` that changed, and Account
+(`account.webecke.dev`) and the gate when they could be different. Merging a pull request is the deploy; nobody
 runs `npm run deploy` by hand any more.
 
 The portfolio (`site/`, Cloudflare Pages) deploys on its own, as before, and isn't part
@@ -24,7 +24,8 @@ of this. The wedding site is an app here (`apps/wedding/`).
      app's own artifact, `app-builds-<slug>`.
    - **platform:** builds the app template and packages Account and the gate, without
      deploying them.
-   - **build:** passes only if every one of those apps and **platform** built.
+   - **build:** passes only if every one of those apps and **platform** built. Pull
+     requests only; a deploy needs all the jobs above to pass anyway.
 
    A change that only touches apps checks and builds just those apps, on pull requests
    and deploys alike (`scripts/ci-scope.ts`; "Deploy" in
@@ -44,7 +45,7 @@ of this. The wedding site is an app here (`apps/wedding/`).
      without rebuilding it.
 
    Then, in order:
-   1. Account's database migrations;
+   1. Account's database migrations (steps 1, 3 and 4 only when Account and the gate deploy);
    2. each app that changed: its database migrations, then the app;
    3. Account;
    4. the gate. It goes last because it can only route to apps that already exist.
@@ -52,9 +53,10 @@ of this. The wedding site is an app here (`apps/wedding/`).
 GitHub's actions are pinned to exact commits, so a changed tag can't change what runs
 next to the token.
 
-**What gets deployed.** Account and the gate, every time. Apps, only the ones that changed
-since the last successful deploy, so changes from a run that was replaced while waiting,
-or whose tests failed, go out with the next one. Every app is deployed when:
+**What gets deployed.** The apps that changed since the last successful deploy, and Account
+and the gate if one of those changes was to an app's `app.json` or `icon.svg`, the only app
+files they're built from. Changes from a run that was replaced while waiting, or whose
+tests failed, go out with the next one. Everything is deployed when:
 
 - anything outside the apps' own folders changed (the SDK, UI, scripts, workflows, docs,
   shared packages in the lockfile), or an app was removed;
