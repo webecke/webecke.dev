@@ -47,7 +47,6 @@ import {
   MIN_PLAYERS,
   TIMER_MS,
   TOP_POINTS,
-  rating,
   tidyClue,
   WRITE_TOGETHER,
   type ClientMessage,
@@ -63,7 +62,7 @@ import { CodeJoin } from '../../components/CodeJoin';
 import { useOpenParty } from '../../party/open';
 import { Link } from '../../router';
 import { useFullscreen } from '../../tv';
-import { BAND_COLORS, Dial, NEEDLE_COLORS, NeedleKey, useTuningIn } from './Dial';
+import { BAND_COLORS, Dial, NEEDLE_COLORS, NeedleKey, clueColor, useTuningIn } from './Dial';
 import { cuesBetween, type Cue } from './cues';
 import { useSound } from './sound';
 
@@ -277,7 +276,7 @@ export function TunedHome() {
             </ul>
             <p className="text-muted-foreground text-sm">
               The dial has 100 notches. Right on the signal, or one notch off, scores {TOP_POINTS}. Then each band is five notches wider on each side: 3, 2, then 1. Whoever gave
-              the clue scores the middle of everyone’s points (the median), so one needle way off can’t sink a good clue. With two of you, you score together.
+              the clue scores double the middle of everyone’s points (the median), so one needle way off can’t sink a good clue.
             </p>
           </div>
         </div>
@@ -488,7 +487,7 @@ function Round({ g, send, disabled }: StageProps) {
         {r.clue !== null && (
           <p className="text-center">
             <span className="text-muted-foreground block text-sm">{you?.onMic ? 'Your clue' : `${r.giverName}’s clue`}</span>
-            <span className="font-heading text-3xl font-bold sm:text-4xl">“{r.clue}”</span>
+            <span className={clueSize(r.clue)}>“{r.clue}”</span>
           </p>
         )}
         <Dial
@@ -578,6 +577,9 @@ function Round({ g, send, disabled }: StageProps) {
   );
 }
 
+/** A clue's look on a phone: a long one is smaller, so the dial stays on the screen. */
+const clueSize = (clue: string | null) => cn('font-heading block font-bold break-words', (clue?.length ?? 0) > 40 ? 'text-2xl sm:text-3xl' : 'text-3xl sm:text-4xl');
+
 function RoundLine({ g }: { g: GameView }) {
   const r = g.round!;
   return (
@@ -597,25 +599,24 @@ function Reveal({ g, send, disabled }: StageProps) {
   const r = g.round!;
   const needles = revealNeedles(g);
   const next = g.players.find((p) => p.key === g.next);
-  const two = g.players.length === 2;
   return (
     <>
       <RoundLine g={g} />
       <Panel className="tuned-panel">
         <p className="text-center">
           <span className="text-muted-foreground block text-sm">{r.giverName}’s clue</span>
-          <span className="font-heading text-3xl font-bold sm:text-4xl">“{r.clue ?? '…'}”</span>
+          <span className={clueSize(r.clue)}>“{r.clue ?? '…'}”</span>
         </p>
-        <Dial signal={r.signal} needle={null} needles={needles} left={r.left} right={r.right} className="tuned-reveal mx-auto w-full max-w-lg" />
+        <Dial signal={r.signal} known={r.giver === g.you?.key} needle={null} needles={needles} left={r.left} right={r.right} className="tuned-reveal mx-auto w-full max-w-lg" />
         <div className="tuned-after flex flex-col gap-3">
           <NeedleKey needles={needles} />
           <p className="bg-muted/60 flex min-h-11 items-center gap-2 rounded-xl px-3 py-1.5">
             <Mic className="size-4 shrink-0" />
             <span className="flex-1">
               <strong>{r.giverName}</strong>, for the clue
-              {two || needles.length < 2 ? '' : ', the middle score'}
+              {needles.length < 2 ? ', double' : ', double the middle score'}
             </span>
-            <span className="font-heading text-lg font-bold tabular-nums" style={{ color: BAND_COLORS[r.giverPoints ?? 0] }}>
+            <span className="font-heading text-lg font-bold tabular-nums" style={{ color: clueColor(r.giverPoints ?? 0) }}>
               +{r.giverPoints ?? 0}
             </span>
           </p>
@@ -649,56 +650,39 @@ function Reveal({ g, send, disabled }: StageProps) {
   );
 }
 
-/** The end: how the two of you did together, or the scoreboard, and every round. */
+/** The end: who won, the scoreboard and every round. */
 function Over({ g, send, disabled, again }: StageProps & { again: boolean }) {
   const history = g.history ?? [];
-  const two = g.players.length === 2;
-  const together = history.reduce((n, r) => n + r.giverPoints, 0);
   const ranked = [...g.players].sort((a, b) => b.score - a.score);
   const place = (p: PlayerView) => 1 + ranked.filter((q) => q.score > p.score).length;
   return (
     <>
       <div className="tuned-sky flex flex-col items-center gap-2 rounded-2xl border p-6 text-center text-white">
-        {two ? (
-          <>
-            <span className="text-sm tracking-[0.25em] text-white/75 uppercase">Together</span>
-            <span className="font-heading text-6xl font-bold">
-              {together}
-              <span className="text-2xl text-white/60"> / {history.length * TOP_POINTS}</span>
-            </span>
-            <span className="text-(--brand-accent) text-2xl font-bold">{rating(together, history.length)}</span>
-          </>
-        ) : (
-          <>
-            <span className="text-sm tracking-[0.25em] text-white/75 uppercase">Signing off</span>
-            <span className="font-heading text-4xl font-bold">
-              {ranked[0]
-                ? `${ranked
-                    .filter((p) => p.score === ranked[0]!.score)
-                    .map((p) => p.name)
-                    .join(' & ')} ${ranked.filter((p) => p.score === ranked[0]!.score).length > 1 ? 'tie' : 'wins'}`
-                : 'Game over'}
-            </span>
-          </>
-        )}
+        <span className="text-sm tracking-[0.25em] text-white/75 uppercase">Signing off</span>
+        <span className="font-heading text-4xl font-bold">
+          {ranked[0]
+            ? `${ranked
+                .filter((p) => p.score === ranked[0]!.score)
+                .map((p) => p.name)
+                .join(' & ')} ${ranked.filter((p) => p.score === ranked[0]!.score).length > 1 ? 'tie' : 'wins'}`
+            : 'Game over'}
+        </span>
       </div>
-      {!two && (
-        <Panel title="Scores" icon={<Trophy className="text-(--brand-accent) size-5" />}>
-          <ol className="flex flex-col gap-2">
-            {ranked.map((p) => (
-              <li key={p.key} className={cn('flex min-h-12 items-center gap-3 rounded-xl px-3 py-1.5', place(p) === 1 ? 'bg-(--brand-accent)/15' : 'bg-muted/60')}>
-                <span className="font-heading w-6 text-center text-lg font-bold">{place(p)}</span>
-                <Avatar name={p.name} src={p.picture} className="size-8" />
-                <span className="flex-1 font-semibold">
-                  {p.name}
-                  {p.key === g.you?.key && <span className="text-muted-foreground text-sm font-normal"> (you)</span>}
-                </span>
-                <span className="font-heading text-xl font-bold tabular-nums">{p.score}</span>
-              </li>
-            ))}
-          </ol>
-        </Panel>
-      )}
+      <Panel title="Scores" icon={<Trophy className="text-(--brand-accent) size-5" />}>
+        <ol className="flex flex-col gap-2">
+          {ranked.map((p) => (
+            <li key={p.key} className={cn('flex min-h-12 items-center gap-3 rounded-xl px-3 py-1.5', place(p) === 1 ? 'bg-(--brand-accent)/15' : 'bg-muted/60')}>
+              <span className="font-heading w-6 text-center text-lg font-bold">{place(p)}</span>
+              <Avatar name={p.name} src={p.picture} className="size-8" />
+              <span className="flex-1 font-semibold">
+                {p.name}
+                {p.key === g.you?.key && <span className="text-muted-foreground text-sm font-normal"> (you)</span>}
+              </span>
+              <span className="font-heading text-xl font-bold tabular-nums">{p.score}</span>
+            </li>
+          ))}
+        </ol>
+      </Panel>
       {g.host && again && (
         <Button size="lg" onClick={() => send({ t: 'again' })} disabled={disabled}>
           <RefreshCw /> Play again
@@ -896,25 +880,18 @@ export function TunedTvScreen({ g, connected, corner }: { g: GameView; connected
                 <Avatar name={r.giverName} src={g.players.find((p) => p.key === r.giver)?.picture ?? null} className="size-14" /> {r.giverName}’s clue
               </p>
             )}
-            <p className={cn('font-heading font-bold', r.clue !== null && r.clue.length > 24 ? 'text-5xl' : 'min-h-20 text-6xl')}>
+            <p className={cn('font-heading max-w-full font-bold break-words', (r.clue?.length ?? 0) > 48 ? 'text-4xl' : (r.clue?.length ?? 0) > 24 ? 'text-5xl' : 'min-h-20 text-6xl')}>
               {r.clue !== null ? `“${r.clue}”` : <span className="text-white/60">{r.giverName} is picking up the signal…</span>}
             </p>
             <Dial signal={r.signal} needle={null} needles={needles} left={r.left} right={r.right} big className={cn('w-full', g.phase === 'reveal' && 'tuned-reveal')} />
             {g.phase === 'guess' && <p className="text-2xl text-white/80">{g.waiting > 0 ? `${g.waiting} still tuning…` : 'Everyone’s locked in.'}</p>}
-            {g.phase === 'reveal' && <p className="text-2xl text-white/80">{needles.length ? `${r.giverName} gets the middle score.` : 'Nobody locked in a needle.'}</p>}
+            {g.phase === 'reveal' && <p className="text-2xl text-white/80">{needles.length ? `${r.giverName} gets double the middle score.` : 'Nobody locked in a needle.'}</p>}
           </>
         )}
         {g.phase === 'over' && (
           <>
             <p className="text-3xl tracking-[0.3em] text-white/70 uppercase">Signing off</p>
-            {g.players.length === 2 ? (
-              <p className="font-heading text-8xl font-bold">
-                {(g.history ?? []).reduce((n, h) => n + h.giverPoints, 0)}
-                <span className="text-4xl text-white/60"> / {(g.history ?? []).length * TOP_POINTS}</span>
-              </p>
-            ) : (
-              <p className="font-heading text-7xl font-bold">{winners.length ? `${winners.join(' & ')} ${winners.length > 1 ? 'tie' : 'wins'}` : 'Game over'}</p>
-            )}
+            <p className="font-heading text-7xl font-bold">{winners.length ? `${winners.join(' & ')} ${winners.length > 1 ? 'tie' : 'wins'}` : 'Game over'}</p>
           </>
         )}
         {g.phase === 'cancelled' && <p className="text-4xl">{g.hostName} ended the game.</p>}
@@ -957,7 +934,7 @@ export function TunedTvScreen({ g, connected, corner }: { g: GameView; connected
                 {g.round && p.key === g.round.giver && (g.phase === 'clue' || g.phase === 'guess') && <Mic className="text-(--brand-accent) size-6" aria-label="On the mic" />}
                 {p.locked && <Lock className="size-5" aria-label="Locked in" />}
                 {gained.has(p.key) && (
-                  <span className="tuned-after font-heading font-bold tabular-nums" style={{ color: BAND_COLORS[gained.get(p.key)!] }}>
+                  <span className="tuned-after font-heading font-bold tabular-nums" style={{ color: p.key === r?.giver ? clueColor(gained.get(p.key)!) : BAND_COLORS[gained.get(p.key)!] }}>
                     +{gained.get(p.key)}
                   </span>
                 )}

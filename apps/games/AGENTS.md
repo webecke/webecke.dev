@@ -470,7 +470,7 @@ TV ones too, go to wherever the code is now (`CodeForward`), or say it's gone.
 
 - **A prompt** is a channel (a card with two ends, like Cozy and Fancy;
   `shared/tuned/cards.ts`) and where the hidden **signal** is on its dial (notch 0 to
-  100). Its clue is up to 40 characters, no digits. A prompt can be swapped twice: a new
+  100). Its clue is up to 80 characters, no digits. A prompt can be swapped twice: a new
   card, and the signal moves too (on the phone it sweeps back and forth and settles,
   `useTuningIn` in `Dial.tsx`).
 - **Three or more write together** (`WRITE_TOGETHER`, counted at the start). In the
@@ -489,10 +489,9 @@ TV ones too, go to wherever the code is now (`CodeForward`), or say it's gone.
   clue (writing together) or is next on the mic (two).
 - **Scoring** (`BANDS` in `shared/tuned/online.ts`): right on the signal or one notch off
   scores 5 ("Locked on"), 2 to 6 off 3, 7 to 11 off 2, 12 to 16 off 1, further 0. The one
-  on the mic scores the **median** of the locked needles' points, rounded up, so one
-  needle way off can't sink a good clue (0 if nobody locked in). With two players that's
-  just the other's points, and the end shows their total together out of 5 a round,
-  with a rating (`rating`).
+  on the mic scores **double the median** of the locked needles' points (`cluePoints`), so
+  one needle way off can't sink a good clue (0 if nobody locked in). Two players
+  are scored the same way: the giver gets double the other's points, and the top score wins.
 - **Setup.** The host picks 1, 2 or 3 clues each and a timer (none, relaxed or quick;
   relaxed to start with). Writing together has one clock: the time for a clue, times the
   clues each.
@@ -506,7 +505,8 @@ TV ones too, go to wherever the code is now (`CodeForward`), or say it's gone.
   off; browsers hold them back until someone clicks or presses a key on the page, and it
   shows **Turn on sound** until then. Phones make none.
 - **The bands that score show only at the reveal**, on phones and the TV. Before it, a
-  clue's giver sees the signal as a single beam. At the reveal everyone's needles show
+  clue's giver sees the signal as a single beam, which stays on their phone all through
+  the reveal (`known` on the `Dial`). At the reveal everyone's needles show
   first, their faces outside the dial in line with their needles, stacked
   outward in layers where they'd cover each other (`facePlaces`), then the bands open, the answer shoots
   out over everything as a glowing white beam with an arrow, and the points show.
@@ -557,9 +557,7 @@ with the shelf's games going by while none is picked (`.party-marquee` in
   except over a full-screen game (Sol & Nox's level card, Bannerfall's battle).
 - **Tuned In** is the first (`shared/tuned/activity.ts`): its own rules, with the room
   doing the lobby, joining, Play again and ending (the room's host counts as its host).
-  Three or more: the top score wins (ties share). Two play together, so both win at
-  "Crystal clear" (60% of the most they could score) or better, and neither below. Its
-  pages reuse Tuned In's own screens (`TunedPlay`, `TunedSettings`, `TunedTvScreen`).
+  The top score wins (ties share), with two players too. Its pages reuse Tuned In's own screens (`TunedPlay`, `TunedSettings`, `TunedTvScreen`).
 - Each seated player's phone counts a play of the game as it starts
   (`trackPlay(id, 'party:<code>:<game>')`).
 - **Where a game runs** (`runsOn`): on the server (its rules decide), on the **lead TV**

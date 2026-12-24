@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Prompt } from '../shared/tuned/game';
 import { CARDS } from '../shared/tuned/cards';
-import { CLUE_MAX, DIAL_MAX, MAX_PLAYERS, SWITCHES, TIMER_MS, medianUp, parseClientMessage, pointsFor, rating, type ClientMessage } from '../shared/tuned/online';
+import { CLUE_MAX, DIAL_MAX, MAX_PLAYERS, SWITCHES, TIMER_MS, cluePoints, parseClientMessage, pointsFor, type ClientMessage } from '../shared/tuned/online';
 import { applyMessage, clueOrder, createGame, timeout, view, type Change, type Ctx, type GameData, type Seat } from '../shared/tuned/game';
 import { cuesBetween } from '../src/games/tuned/cues';
 import { CX, CY, FACE_SIZES, R, W, facePlaces, point, roomFor } from '../src/games/tuned/geometry';
@@ -54,21 +54,14 @@ describe('scoring', () => {
     expect(pointsFor(DIAL_MAX, DIAL_MAX)).toBe(5);
   });
 
-  it('gives the one on the mic the median, rounded up, so one bad needle can’t sink them', () => {
-    expect(medianUp([])).toBe(0);
-    expect(medianUp([3])).toBe(3);
-    expect(medianUp([5, 0])).toBe(3);
-    expect(medianUp([2, 3])).toBe(3);
-    expect(medianUp([5, 5, 0])).toBe(5);
-    expect(medianUp([0, 5, 3, 5])).toBe(4);
-    expect(medianUp([1, 1, 2, 5, 5])).toBe(2);
-  });
-
-  it('rates a game of two by its share of the most it could score', () => {
-    expect(rating(0, 0)).toBe('Off the air');
-    expect(rating(20, 4)).toBe('Perfectly tuned in');
-    expect(rating(12, 4)).toBe('Crystal clear');
-    expect(rating(0, 4)).toBe('Lost in space');
+  it('gives the one on the mic double the median, so one bad needle can’t sink them', () => {
+    expect(cluePoints([])).toBe(0);
+    expect(cluePoints([3])).toBe(6);
+    expect(cluePoints([5, 0])).toBe(5);
+    expect(cluePoints([2, 3])).toBe(5);
+    expect(cluePoints([5, 5, 0])).toBe(10);
+    expect(cluePoints([0, 5, 3, 5])).toBe(8);
+    expect(cluePoints([1, 1, 2, 5, 5])).toBe(4);
   });
 
   it('has channels with two different, short ends, none twice', () => {
@@ -90,6 +83,7 @@ describe('messages', () => {
     for (const at of [-1, 101, 4.5, '7', null]) expect(parseClientMessage(JSON.stringify({ t: 'tune', at }))).toBeNull();
     expect(parseClientMessage(JSON.stringify({ t: 'clue', text: '  a   wet   cat ' }))).toEqual({ t: 'clue', text: 'a wet cat' });
     expect(parseClientMessage(JSON.stringify({ t: 'clue', text: '   ' }))).toBeNull();
+    expect(parseClientMessage(JSON.stringify({ t: 'clue', text: 'x'.repeat(CLUE_MAX) }))).toEqual({ t: 'clue', text: 'x'.repeat(CLUE_MAX) });
     expect(parseClientMessage(JSON.stringify({ t: 'clue', text: 'x'.repeat(CLUE_MAX + 1) }))).toBeNull();
     expect(parseClientMessage(JSON.stringify({ t: 'settings', settings: { cluesEach: 3, timer: 'quick' } }))).toEqual({
       t: 'settings',
@@ -153,9 +147,9 @@ describe('a round', () => {
     expect(d.phase).toBe('reveal');
     const last = d.history.at(-1)!;
     expect(last.needles.map((x) => x.points)).toEqual([5, 0]);
-    // The median of 5 and 0, rounded up.
-    expect(last.giverPoints).toBe(3);
-    expect(d.players.map((p) => p.score)).toEqual(d.players.map((p) => (p.key === others[0]!.key ? 5 : p.key === mic.key ? 3 : 0)));
+    // Double the median of 5 and 0.
+    expect(last.giverPoints).toBe(5);
+    expect(d.players.map((p) => p.score)).toEqual(d.players.map((p) => (p.key === others[0]!.key || p.key === mic.key ? 5 : 0)));
   });
 
   it('lets a needle come back out until everyone has locked in', () => {
@@ -191,11 +185,11 @@ describe('a round', () => {
     }
     expect(order).toEqual(['Ann', 'Ben', 'Cat', 'Ann', 'Ben', 'Cat']);
     expect(d.history).toHaveLength(6);
-    // Two players score the same every round: the one tuning, and the median of one needle.
+    // With two, each has their own score: the clue's is double what the one needle did.
     const two = started([ann, ben], { cluesEach: 1 });
     let e = play(two, [giver(two), { t: 'clue', text: 'hmm' }]);
-    e = play(e, [asSeat(e, e.round!.tuners[0]!), { t: 'tune', at: 50 }]);
-    expect(new Set(e.players.map((p) => p.score)).size).toBe(1);
+    e = play(e, [asSeat(e, e.round!.tuners[0]!), { t: 'tune', at: e.round!.signal }]);
+    expect(e.players.map((p) => p.score).sort((a, b) => a - b)).toEqual([5, 10]);
   });
 
   it('gives someone who joins mid-game their turns on the mic', () => {

@@ -28,7 +28,7 @@ export const BANDS = [
   { within: 16, points: 1, name: 'Static' },
 ] as const;
 
-/** The most one round can score. */
+/** The most one needle can score in a round. */
 export const TOP_POINTS = 5;
 
 /** A needle's points: by how many notches it's off the signal. */
@@ -43,33 +43,22 @@ export function bandName(points: number): string {
 }
 
 /**
- * The points for the one on the mic: the median of the needles' points, so one person
- * tuning way off on purpose can't sink a good clue. Between two middle scores it rounds
- * up. No needles, no points.
+ * The points for the one on the mic: double the median of the needles' points, so one
+ * person tuning way off on purpose can't sink a good clue. Between two middle scores,
+ * double the median is the two added up, so it's always whole. No needles, no points.
  */
-export function medianUp(points: readonly number[]): number {
+export function cluePoints(points: readonly number[]): number {
   if (points.length === 0) return 0;
   const s = [...points].sort((a, b) => a - b);
-  const mid = s.length / 2;
-  return s.length % 2 ? s[Math.floor(mid)]! : Math.ceil((s[mid - 1]! + s[mid]!) / 2);
-}
-
-/** How a game of two did together, as a share of the most they could have scored. */
-export function rating(score: number, rounds: number): string {
-  if (rounds === 0) return 'Off the air';
-  const share = score / (rounds * TOP_POINTS);
-  if (share >= 0.8) return 'Perfectly tuned in';
-  if (share >= 0.6) return 'Crystal clear';
-  if (share >= 0.4) return 'Coming in clear';
-  if (share >= 0.2) return 'Through the static';
-  return 'Lost in space';
+  // The two middle scores; with an odd number of needles, both are the same one.
+  return s[Math.floor((s.length - 1) / 2)]! + s[Math.floor(s.length / 2)]!;
 }
 
 export const MIN_PLAYERS = 2;
 /** From this many, everyone writes their clues at once; with fewer, the mic goes back and forth. */
 export const WRITE_TOGETHER = 3;
 export const MAX_PLAYERS = 16;
-export const CLUE_MAX = 40;
+export const CLUE_MAX = 80;
 /** How many times a prompt may be swapped (a new channel and a new signal) before its clue is given. */
 export const SWITCHES = 2;
 
