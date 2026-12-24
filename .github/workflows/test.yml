@@ -82,8 +82,12 @@ jobs:
         env:
           APPS: ${{ steps.scope.outputs.apps }}
         run: |
-          # $APPS unquoted: one argument per app, or none for everything.
-          .github/sandbox.sh "$RUNNER_TEMP/sandbox" '.github/typecheck-and-test.sh "$@"' $APPS
+          if [ -n "$APPS" ]; then
+            # $APPS unquoted: one argument per app.
+            .github/sandbox.sh "$RUNNER_TEMP/sandbox" '.github/typecheck-and-test.sh "$@"' $APPS
+          else
+            .github/sandbox.sh "$RUNNER_TEMP/sandbox" 'npm run typecheck && npm test'
+          fi
 
   # Runs no app code: the app checks, and their plan (one entry per app) for the matrix.
   plan:

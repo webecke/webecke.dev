@@ -676,7 +676,7 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
    No job here has Cloudflare access, and each installs with `npm ci --ignore-scripts`,
    so no package's install script runs anywhere.
    - `test`: the app checks, then typechecks and the SDK, UI, Account, gate, scripts
-     and app tests, side by side (`.github/typecheck-and-test.sh`), in the sandbox (below).
+     and app tests, in the sandbox (below).
    - `plan`: the app checks, and their plan: one entry per app to build.
    - `app`: one job per app (a matrix over the plan), each on its own runner from a
      clean checkout, so no app's build can touch another's. Each runs the app checks,
@@ -701,7 +701,8 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
    **Changes that only touch apps** (`scripts/ci-scope.ts`). When every changed file is
    inside `apps/<slug>/` folders (not `_template`), apart from lockfile changes that are
    only those apps' own entries (`lockfile-diff.ts`), CI checks only those apps: `test`
-   typechecks and tests just them, and the matrix builds just them. `platform` skips the
+   typechecks and tests just them, side by side (`.github/typecheck-and-test.sh`), and
+   the matrix builds just them. `platform` skips the
    template. Everything else still runs: the app checks on every app, and packaging
    Account and the gate (both read every app's `app.json`). Anything else, an app that was
    removed included, checks everything. A pull request compares GitHub's merge commit with
