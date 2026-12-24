@@ -172,8 +172,8 @@ export function applyMessage(d: TableData, user: Person | null, msg: ClientMessa
     case 'start': {
       if (!isHost) return no('Only the host can start the game.');
       if (d.phase !== 'lobby') return no('The game has started.');
-      if (d.seats.length < rules.minSeats) return no(`This game needs at least ${rules.minSeats} players. Add a computer player, or wait for someone to join.`);
-      return { data: settle(begin(d, ctx), ctx) };
+      if (d.seats.length < rules.minSeats && !rules.fill) return no(`This game needs at least ${rules.minSeats} players. Add a computer player, or wait for someone to join.`);
+      return { data: settle(begin(fill(d), ctx), ctx) };
     }
     case 'move': {
       if (d.phase !== 'playing') return no('The game isn’t on.');
@@ -209,6 +209,15 @@ export function applyMessage(d: TableData, user: Person | null, msg: ClientMessa
       return { data: touch({ ...d, phase: 'cancelled' }, ctx) };
     }
   }
+}
+
+/** A game that fills its empty seats (`fill` in its rules): computer players up to the fewest it takes. */
+function fill(d: TableData): TableData {
+  const level = rulesFor(d.game).fill;
+  if (!level) return d;
+  const seats = [...d.seats];
+  while (seats.length < rulesFor(d.game).minSeats) seats.push({ kind: 'bot', name: botName(seats, level), level });
+  return seats.length === d.seats.length ? d : { ...d, seats };
 }
 
 /** Deals a new game for the seats as they are, the seats taking turns at going first. */
@@ -332,6 +341,7 @@ export function view(d: TableData, userId: string | null, online: Set<string>, w
     canJoin: d.phase === 'lobby' && you === null && (d.seats.length < rules.maxSeats || d.seats.some((s) => s.kind === 'bot')),
     minSeats: rules.minSeats,
     maxSeats: rules.maxSeats,
+    fill: !!rules.fill,
     watching,
   };
 }

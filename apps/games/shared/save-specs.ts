@@ -17,6 +17,7 @@ import { WADDLE_SAVE } from './waddle-save';
 import { WEAVE_SAVE } from './weave-save';
 import { GEMNOOK_SAVE } from './gemnook-save';
 import { WORDWOOD_SAVE } from './wordwood-save';
+import { NINEFOLD_SAVE } from './ninefold-save';
 import { NIGHTSHIFT_SAVE } from './nightshift/save';
 import { BANNERFALL_SAVE } from './bannerfall/save';
 import { GAMBIT_SAVE } from './gambit/save';
@@ -45,6 +46,7 @@ export const SAVE_SPECS: Record<SaveId, SaveSpec<unknown>> = {
   'birdle-days': BIRDLE_SAVE as SaveSpec<unknown>,
   gemnook: GEMNOOK_SAVE as SaveSpec<unknown>,
   wordwood: WORDWOOD_SAVE as SaveSpec<unknown>,
+  ninefold: NINEFOLD_SAVE as SaveSpec<unknown>,
   nightshift: NIGHTSHIFT_SAVE as SaveSpec<unknown>,
   bannerfall: BANNERFALL_SAVE as SaveSpec<unknown>,
   gambit: GAMBIT_SAVE as SaveSpec<unknown>,

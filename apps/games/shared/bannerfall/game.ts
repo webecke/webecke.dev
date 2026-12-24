@@ -32,16 +32,16 @@ export const INCOME = { solo: 4, team: 2.8 } as const;
 export const GRAIN = 16;
 export const GATHER_TIME = 3;
 export const MAX_FARMHANDS = 5;
-export const KEEP_HP = { solo: 1500, team: 2000 } as const;
+export const KEEP_HP = { solo: 1300, team: 1800 } as const;
 export const TOWER_HP = 360;
 export const KEEP_R = 7;
 export const TOWER_R = 3.5;
 /** Seconds a fallen tower takes to rebuild. */
 export const TOWER_REBUILD = 40;
 /** A keep's archers: how far, how hard, how often. */
-export const KEEP_SHOT = { range: 16, damage: 7, rate: 1 } as const;
+export const KEEP_SHOT = { range: 17, damage: 9, rate: 1 } as const;
 /** A tower's archers. */
-export const TOWER_SHOT = { range: 13, damage: 5, rate: 1.2 } as const;
+export const TOWER_SHOT = { range: 14, damage: 6, rate: 1 } as const;
 /** How near an enemy has to be before a fighter turns off its way toward it. */
 export const AGGRO = 8;
 export const UNIT_R = 1.1;

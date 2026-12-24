@@ -17,6 +17,7 @@ import { MakiIcon } from './maki/Sushi';
 import { OrbitIcon } from './orbit/OrbitIcon';
 import { HeistIcon } from './heist/art';
 import { CrownsIcon } from './crowns/art';
+import { MahjongIcon } from './mahjong/MahjongIcon';
 import { RoyaleIcon } from './royale/art';
 import { RangRiotIcon } from './rangriot/art';
 import { SkyfleetIcon } from './skyfleet/SkyfleetIcon';
@@ -50,6 +51,7 @@ import { SolnoxIcon } from './solnox/art';
 import { LowstarIcon } from './lowstar/art';
 import { GemnookIcon } from './gemnook/art';
 import { WordwoodIcon } from './wordwood/art';
+import { NinefoldIcon } from './ninefold/art';
 import { SkullKingIcon } from './skullking/art';
 import type { Players } from './players';
 
@@ -325,6 +327,15 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     players: { min: 1, max: 4, computer: true },
     theme: { name: 'heraldry', color: '#5a1530' },
   },
+  mahjong: {
+    slug: 'mahjong',
+    name: 'Mahjong',
+    hook: 'Four winds, one table',
+    tagline: 'Hong Kong Mahjong for four: draw, throw, claim, and race to four sets and a pair. Friends online, computers fill the seats.',
+    Icon: MahjongIcon,
+    players: { min: 1, max: 4, computer: true },
+    theme: { name: 'jade', color: '#0e4f3a' },
+  },
   royale: {
     slug: 'royale',
     name: 'Goat Royale',
@@ -505,6 +516,20 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: WordwoodIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'wordwood', color: '#1f5c4c' },
+  },
+  ninefold: {
+    slug: 'ninefold',
+    daily: {
+      label: 'Today’s puzzle',
+      href: '/ninefold/today',
+      done: () => import('./ninefold/storage').then((m) => m.loadProgress().best[`daily:${today()}`] !== undefined),
+    },
+    name: 'Ninefold',
+    hook: 'Sudoku, quick or classic',
+    tagline: 'Sudoku, made fresh every time: quick 6×6 minis, classic 9×9s from easy to expert, endless levels and a puzzle a day. Notes, hints and a mistake limit you can turn off.',
+    Icon: NinefoldIcon,
+    players: { min: 1, max: 1 },
+    theme: { name: 'ninefold', color: '#2549b8' },
   },
   skullking: {
     slug: 'skullking',

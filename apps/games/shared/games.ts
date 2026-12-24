@@ -11,7 +11,7 @@
  * What kind of game it is: think or react, alone or together. The front page has a
  * section for each, in this order.
  *
- * - puzzle: think, alone. A puzzle each day (Waddles, Maki Loop and Wordwood have levels too);
+ * - puzzle: think, alone. A puzzle each day (Waddles, Maki Loop, Wordwood and Ninefold have levels too);
  *   Rounds is cases to solve, one decision at a time; Spellweave is a map of levels.
  * - arcade: react, alone. Endless runs for the best score; one handler and
  *   table for all. Pulse, the rhythm game, keeps its best scores on the phone instead,
@@ -60,6 +60,7 @@ export const GAME_TYPE_OF = {
   weave: 'puzzle',
   gemnook: 'puzzle',
   wordwood: 'puzzle',
+  ninefold: 'puzzle',
   dash: 'arcade',
   parry: 'arcade',
   slinger: 'arcade',
@@ -79,6 +80,7 @@ export const GAME_TYPE_OF = {
   orbit: 'turn-based',
   heist: 'turn-based',
   crowns: 'turn-based',
+  mahjong: 'turn-based',
   ember: 'turn-based',
   chalice: 'turn-based',
   gambit: 'turn-based',
