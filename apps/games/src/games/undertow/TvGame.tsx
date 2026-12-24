@@ -1,51 +1,36 @@
 /**
- * TV mode (/undertow/<CODE>/tv): the game for a big landscape screen the whole room can see.
- * It connects with `?tv=1`, so the Worker connects it as nobody whoever is signed in
- * (worker/undertow/api.ts), and the game sends it only what the whole room may know
- * (`tvView` in shared/undertow/game.ts): who's aboard as far as anyone knows, the jobs
- * done, the alarms, the meetings and their votes, and everything at the end. It never
- * gets where anyone is, or a helmet nobody has found: on a screen everyone can see, that
- * would give the Mimics away. Someone playing can put their own laptop on the TV.
+ * Undertow on a Webecke Party room's TV (Party.tsx): the game for a big landscape screen
+ * the whole room can see. The room connects a TV as nobody, and the rules send it only
+ * what the whole room may know (`tvView` in shared/undertow/game.ts): who's aboard as far
+ * as anyone knows, the jobs done, the alarms, the meetings and their votes, and everything
+ * at the end. It never gets where anyone is, or a helmet nobody has found: on a screen
+ * everyone can see, that would give the Mimics away.
  *
  * On a wide screen it fills the screen without scrolling: the deep across the top with the
- * phase and its clock (the join code in the lobby), then a big middle (the crew, the
- * station with its alarms, the vote's result) and a side column with what's happening now
- * (the jobs, the meeting and its chat, the story at the end). Everything grows with the
- * screen (`data-tv` on <html>, styles.css), the screen stays awake, and it can go full
- * screen. A sabotage takes over the whole screen as an emergency (Emergency.tsx).
+ * phase and its clock, then a big middle (the crew, the station with its alarms, the
+ * vote's result) and a side column with what's happening now (the jobs, the meeting and
+ * its chat, the story at the end). Everything grows with the screen (`data-tv` on <html>,
+ * styles.css), and it can go full screen. A sabotage takes over the whole screen as an
+ * emergency (Emergency.tsx).
  */
-import { Button, ButtonLink, cn } from '@webecke/ui';
-import { Bell, Check, Crown, Eye, LoaderCircle, Maximize, MessageCircle, Minimize, ScrollText, Trophy, WifiOff, Wrench, X } from 'lucide-react';
+import { Button, cn } from '@webecke/ui';
+import { Bell, Check, Crown, Eye, LoaderCircle, Maximize, MessageCircle, Minimize, ScrollText, Trophy, WifiOff, Wrench } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { BELL, FIXES, H, HALLS, ROOMS, W } from '../../../shared/undertow/map';
-import { MIN_PLAYERS, maxMimics, type ClientMessage, type GameView, type PlayerView } from '../../../shared/undertow/online';
-import { useFullscreen, useTvScreen } from '../../tv';
-import { useLiveSocket } from '../../useLiveSocket';
+import type { GameView, PlayerView } from '../../../shared/undertow/online';
+import { useFullscreen } from '../../tv';
 import { DiverBadge, drawStation } from './art';
 import { EmergencyFrame, EmergencySplash, FixList, SABOTAGE_WORDS, SabotageIcon, URGENT_SECS, useSabotageEvent } from './Emergency';
 import { Clock, HelmetMark, useLeft } from './parts';
 import { WHY, storyText } from './Screen';
 
-export function TvGame({ code }: { code: string }) {
-  // Always nobody: the socket never says who's signed in, so it needn't wait to find out.
-  const sock = useLiveSocket<GameView, ClientMessage>(`/api/undertow/games/${code}/socket?tv=1`, 'tv');
-  useTvScreen();
-  return <UndertowTvScreen code={code} g={sock.game} gone={sock.gone} connected={sock.connected} />;
-}
-
-/**
- * The game on the big screen, whatever its phase. A Webecke Party room's TV shows its
- * dives with this too (src/games/undertow/Party.tsx), with its own `corner` (the room's
- * code) in place of Undertow's, and no way back to Undertow's own page.
- */
-export function UndertowTvScreen({ code, g, gone = false, connected, corner }: { code: string; g: GameView | null; gone?: boolean; connected: boolean; corner?: ReactNode }) {
+/** The game on the big screen, whatever its phase, with the room's own `corner` (its code) in the top bar. */
+export function UndertowTvScreen({ g, connected, corner }: { g: GameView | null; connected: boolean; corner: ReactNode }) {
   const stamp = useMemo(() => (g ? Date.now() : 0), [g]);
   return (
     <main className="flex flex-1 flex-col gap-4 bg-[#020a14] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-white sm:p-6 lg:h-svh lg:flex-none lg:gap-5 lg:overflow-hidden">
-      <TopBar code={code} g={g} connected={connected} corner={corner} />
-      {gone ? (
-        <p className="py-10 text-center text-2xl">There’s no game with the code {code}.</p>
-      ) : !g ? (
+      <TopBar g={g} connected={connected} corner={corner} />
+      {!g ? (
         <p className="flex items-center justify-center gap-2 py-10 text-xl text-white/70">
           <LoaderCircle className="size-6 animate-spin" /> Diving down to the station…
         </p>
@@ -65,19 +50,12 @@ export function UndertowTvScreen({ code, g, gone = false, connected, corner }: {
   );
 }
 
-/** The code, the round, full screen, and the way back to the game's page (a party room's TV: its own corner instead). */
-function TopBar({ code, g, connected, corner }: { code: string; g: GameView | null; connected: boolean; corner?: ReactNode }) {
+/** The room's corner, and full screen. */
+function TopBar({ g, connected, corner }: { g: GameView | null; connected: boolean; corner: ReactNode }) {
   const full = useFullscreen();
   return (
     <div className="flex shrink-0 items-center gap-2">
-      {corner ? (
-        <div className="min-w-0 flex-1">{corner}</div>
-      ) : (
-        <h1 className="flex min-w-0 flex-1 items-baseline gap-2 overflow-hidden text-xl font-bold whitespace-nowrap">
-          Undertow <span className="font-heading text-(--glow) tracking-[0.2em]">{code}</span>
-          <span className="hidden text-sm font-normal text-white/60 sm:inline">TV mode{g && g.round > 1 ? ` · game ${g.round}` : ''}</span>
-        </h1>
-      )}
+      <div className="min-w-0 flex-1">{corner}</div>
       {g && !connected && (
         <span className="flex items-center gap-1 text-sm text-white/70" role="status" aria-label="Reconnecting">
           <WifiOff className="size-4" /> <span className="hidden sm:inline">Reconnecting…</span>
@@ -93,11 +71,6 @@ function TopBar({ code, g, connected, corner }: { code: string; g: GameView | nu
           {full.on ? <Minimize /> : <Maximize />}
         </Button>
       )}
-      {!corner && (
-        <ButtonLink href={`/undertow/${code}`} variant="ghost" size="icon" aria-label="Leave TV mode" title="Leave TV mode">
-          <X />
-        </ButtonLink>
-      )}
     </div>
   );
 }
@@ -106,7 +79,7 @@ const nameOf = (g: GameView, key: string | null | undefined) => g.players.find((
 /** Everyone still playing, as far as the room knows. */
 const aboard = (g: GameView) => g.players.filter((p) => !p.left && p.alive);
 
-// ---------- The deep: the phase, its clock, and in the lobby the code ----------
+// ---------- The deep: the phase and its clock ----------
 
 function Hero({ g, stamp }: { g: GameView; stamp: number }) {
   const mt = g.meeting;
@@ -117,10 +90,6 @@ function Hero({ g, stamp }: { g: GameView; stamp: number }) {
   let clock: number | null = null;
   let mimicSide = false;
   switch (g.phase) {
-    case 'lobby':
-      title = 'The crew gathers';
-      sub = `${g.players.length} ${g.players.length === 1 ? 'diver' : 'divers'} · ${g.hostName} hosts`;
-      break;
     case 'reveal':
       title = 'The dive begins…';
       sub = `${mimics} among you. Look at your own phone.`;
@@ -141,9 +110,11 @@ function Hero({ g, stamp }: { g: GameView; stamp: number }) {
       mimicSide = g.winner?.side === 'mimic';
       sub = g.winner ? WHY[g.winner.why] : '';
       break;
+    // A party room starts the dive at once and never cancels one.
+    case 'lobby':
     case 'cancelled':
-      title = 'The game was ended';
-      sub = `${g.hostName} ended it`;
+      title = 'Undertow';
+      sub = '';
       break;
   }
   const sab = g.phase === 'play' ? g.sabotage : null;
@@ -179,16 +150,12 @@ function Hero({ g, stamp }: { g: GameView; stamp: number }) {
           </h2>
           <p className="mt-1 text-lg text-white/85 lg:text-2xl">{sub}</p>
         </div>
-        {g.phase === 'lobby' ? (
-          <JoinCode code={g.code} />
-        ) : (
-          clock !== null &&
+        {clock !== null &&
           (sab?.kind === 'breach' ? (
             <BreachClock timeLeft={clock} stamp={stamp} />
           ) : (
             <Clock timeLeft={clock} stamp={stamp} className="shrink-0 rounded-2xl bg-black/55 px-4 py-2 text-4xl text-white lg:text-6xl [&>svg]:size-8 lg:[&>svg]:size-12" />
-          ))
-        )}
+          ))}
       </div>
     </section>
   );
@@ -234,35 +201,11 @@ function Siren({ g, stamp }: { g: GameView; stamp: number }) {
   );
 }
 
-/** The code in the deep, big enough to read from the back of the room. */
-function JoinCode({ code }: { code: string }) {
-  return (
-    <div className="flex shrink-0 flex-col items-end gap-2 rounded-2xl bg-black/55 p-3 lg:p-4">
-      <p className="text-white/80 lg:text-lg">
-        Join at <span className="font-semibold text-white">{location.host}</span>
-      </p>
-      <p className="flex gap-2" aria-label={`Code ${code.split('').join(' ')}`}>
-        {code.split('').map((c, i) => (
-          <span key={i} className="font-heading flex size-14 items-center justify-center rounded-xl border-2 border-(--glow)/70 bg-(--glow)/15 text-4xl font-bold text-(--glow) lg:size-20 lg:text-6xl">
-            {c}
-          </span>
-        ))}
-      </p>
-    </div>
-  );
-}
-
 // ---------- The middle: the crew, the station, or the vote's result ----------
 
 function Middle({ g }: { g: GameView }) {
   if (g.phase === 'reveal' || g.phase === 'play') return <Station g={g} />;
   if (g.phase === 'meeting' && g.meeting?.stage === 'result') return <Surfacing g={g} />;
-  if (g.phase === 'cancelled')
-    return (
-      <section className="flex min-h-40 items-center justify-center rounded-2xl border border-dashed border-white/15 p-6 text-center">
-        <p className="text-2xl text-white/70">Stay on this screen: if {g.hostName} starts another game, it shows here.</p>
-      </section>
-    );
   return <Crew g={g} />;
 }
 
@@ -273,17 +216,11 @@ function columnsFor(n: number): number {
   return 4;
 }
 
-/** Everyone in their suit: in the lobby, at meetings (who has voted) and at the end (who was who). */
+/** Everyone in their suit: at meetings (who has voted) and at the end (who was who). */
 function Crew({ g }: { g: GameView }) {
   const players = g.players.filter((p) => g.phase === 'over' || !p.left);
   const cols = columnsFor(players.length);
   const rows = Math.max(1, Math.ceil(players.length / cols));
-  if (players.length === 0)
-    return (
-      <section className="flex min-h-40 items-center justify-center rounded-2xl border border-dashed border-white/15 p-6 text-center">
-        <p className="text-2xl text-white/70">Nobody yet. Grab your phone and join with the code!</p>
-      </section>
-    );
   return (
     <ul
       className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:h-full lg:min-h-0 lg:grid-cols-[repeat(var(--cols),minmax(0,1fr))] lg:grid-rows-[repeat(var(--rows),minmax(0,1fr))] lg:gap-4"
@@ -318,8 +255,6 @@ function CrewCard({ p, g }: { p: PlayerView; g: GameView }) {
     'Helmet found'
   ) : mt?.by === p.key ? (
     mt.body ? 'Found the helmet' : 'Rang the bell'
-  ) : g.phase === 'lobby' ? (
-    p.online ? 'Here' : 'Away'
   ) : null;
   return (
     <li
@@ -447,13 +382,6 @@ function Surfacing({ g }: { g: GameView }) {
 
 function Side({ g }: { g: GameView }) {
   switch (g.phase) {
-    case 'lobby':
-      return (
-        <>
-          <Waiting g={g} />
-          <Rules g={g} />
-        </>
-      );
     case 'reveal':
       return (
         <>
@@ -481,6 +409,7 @@ function Side({ g }: { g: GameView }) {
       );
     case 'over':
       return <Story g={g} />;
+    case 'lobby':
     case 'cancelled':
       return null;
   }
@@ -496,43 +425,6 @@ function Card({ title, icon, action, children, className }: { title: ReactNode; 
       </div>
       {children}
     </section>
-  );
-}
-
-function Waiting({ g }: { g: GameView }) {
-  const n = g.players.length;
-  const problem =
-    n < MIN_PLAYERS ? `At least ${MIN_PLAYERS} divers can play (${n} so far).` : g.settings.mimics > maxMimics(n) ? `${g.settings.mimics} Mimics need at least ${g.settings.mimics * 3 + 1} divers.` : null;
-  return (
-    <Card title={`Waiting for ${g.hostName} to start the dive`}>
-      <p className="text-lg text-white/75">{problem ?? 'Everyone here? The host can start whenever they’re ready.'}</p>
-      <p className="text-white/60">This screen shows only what the whole room may know: never where anyone is.</p>
-    </Card>
-  );
-}
-
-function Rules({ g }: { g: GameView }) {
-  const s = g.settings;
-  const rows: [string, string][] = [
-    ['Mimics', String(s.mimics)],
-    ['Jobs each', String(s.tasks)],
-    ['Between ambushes', `${s.cooldown}s`],
-    ['Talk before voting', s.talk ? `${s.talk}s` : 'None'],
-    ['Time to vote', `${s.vote}s`],
-    ['Bells each', String(s.bells)],
-    ['Say who was a Mimic', s.reveal ? 'Yes' : 'No'],
-  ];
-  return (
-    <Card title="Rules" icon={<ScrollText className="size-5 text-white/60" />}>
-      <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-lg">
-        {rows.map(([k, v]) => (
-          <div key={k} className="contents">
-            <dt className="text-white/70">{k}</dt>
-            <dd className="text-right font-semibold">{v}</dd>
-          </div>
-        ))}
-      </dl>
-    </Card>
   );
 }
 
@@ -704,7 +596,7 @@ function Story({ g }: { g: GameView }) {
         ))}
         {!g.story?.length && <li className="text-white/60">A quiet dive.</li>}
       </ol>
-      <p className="border-t border-white/10 pt-3 text-white/60">Stay on this screen: if {g.hostName} starts another game, the lobby shows here.</p>
+      <p className="border-t border-white/10 pt-3 text-white/60">Stay on this screen: the next game shows here.</p>
     </Card>
   );
 }
