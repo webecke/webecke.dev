@@ -1,20 +1,29 @@
 // Bannerfall: the maps, the rules (sending troops, gold, fights, gates, powers, the end), the
-// computer players, the campaign and its save, snaps for online play, and the online venue and API.
-import type { WebeckeUser } from '@webecke/sdk';
+// computer players, the campaign and its save, and snaps and asks between pages.
 import { describe, expect, it } from 'vitest';
 import { BOT_IDS } from '../shared/bannerfall/ai';
 import { BATTLES, starsFor, unlockedTroops } from '../shared/bannerfall/campaign';
-import { GATE_REBUILD, GRAIN, POWERS, START_GOLD, TICK, apply, cantSend, createGame, gateOf, keepOf, step, type Game, type SeatSetup, type Side, type Unit } from '../shared/bannerfall/game';
+import {
+  GATE_REBUILD,
+  GRAIN,
+  POWERS,
+  START_GOLD,
+  TICK,
+  apply,
+  cantSend,
+  createGame,
+  gateOf,
+  keepOf,
+  step,
+  type Game,
+  type SeatSetup,
+  type Side,
+  type Unit,
+} from '../shared/bannerfall/game';
 import { H, MAPS, W, inZone, turn } from '../shared/bannerfall/maps';
-import { freshBuildings, parseClientMessage, parseSnap, playerOfSeat, sceneFromSnap, toSnap, type ServerMessage } from '../shared/bannerfall/online';
+import { freshBuildings, parseAsk, parseSnap, playerOfSeat, sceneFromSnap, toSnap } from '../shared/bannerfall/online';
 import { battleOpen, emptyProgress, finishBattle, forgeUp, honorLeft, mergeProgress, parseProgress, unlocked } from '../shared/bannerfall/save';
 import { DEFAULT_LOADOUT, FIGHTERS, cleanLoadout, type Fighter, type TroopId } from '../shared/bannerfall/troops';
-import { handleBannerfall } from '../worker/bannerfall/api';
-import { BannerHost, type BannerData, type Socket } from '../worker/bannerfall/host';
-import { PAGE_HEADER } from '../worker/bannerfall/venue';
-import type { Env } from '../worker/env';
-import { KIND_HEADER, PLAYER_HEADER, readPerson } from '../worker/venue/wire';
-import { testDb } from './d1';
 
 const L: Fighter[] = ['squire', 'archer', 'pikeman', 'knight', 'friar'];
 const duel = (map = 'greenford', seats?: SeatSetup[]): Game =>
@@ -328,7 +337,11 @@ describe('the campaign and its save', () => {
     const m = mergeProgress(a, b);
     expect(m.stars.slice(0, 3)).toEqual([3, 2, 0]);
     expect(parseProgress(JSON.parse(JSON.stringify(m)))).toEqual(m);
-    expect(parseProgress({ stars: [9, -1, 'x'], forge: { squire: 3 }, loadout: ['knight', 'knight', 'dragon'] })).toMatchObject({ stars: [3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], forge: {}, loadout: cleanLoadout(['knight']) });
+    expect(parseProgress({ stars: [9, -1, 'x'], forge: { squire: 3 }, loadout: ['knight', 'knight', 'dragon'] })).toMatchObject({
+      stars: [3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      forge: {},
+      loadout: cleanLoadout(['knight']),
+    });
     expect(parseProgress(null)).toEqual(emptyProgress());
   });
 });
@@ -353,166 +366,19 @@ describe('snaps for online play', () => {
     expect(parseSnap('x')).toBeNull();
   });
 
-  it('read only messages that make sense', () => {
-    expect(parseClientMessage('{"t":"sit","seat":2}')).toEqual({ t: 'sit', seat: 2 });
-    expect(parseClientMessage('{"t":"sit","seat":9}')).toBeNull();
-    expect(parseClientMessage('{"t":"ask","ask":{"kind":"send","troop":"knight","gate":3}}')).toEqual({ t: 'ask', ask: { kind: 'send', troop: 'knight', gate: 3 } });
-    expect(parseClientMessage('{"t":"ask","ask":{"kind":"send","troop":"dragon","gate":3}}')).toBeNull();
-    expect(parseClientMessage('{"t":"ask","ask":{"kind":"catapult","x":500,"y":3}}')).toBeNull();
-    expect(parseClientMessage('{"t":"loadout","troops":["champion"]}')).toEqual({ t: 'loadout', troops: cleanLoadout(['champion']) });
-    expect(parseClientMessage('{"t":"lobby","lobby":{"phase":"battle","map":"frostmere","teams":true,"bots":"hard","battle":2,"winner":null}}')).toMatchObject({ t: 'lobby', lobby: { map: 'frostmere' } });
-    expect(parseClientMessage('{"t":"lobby","lobby":{"phase":"battle","map":"moon","teams":true,"bots":"hard"}}')).toBeNull();
-    expect(parseClientMessage('{"t":"ask","ask":{"kind":"rally"},"pad":"' + 'x'.repeat(3000) + '"}')).toBeNull();
+  it('read only asks that make sense', () => {
+    expect(parseAsk({ kind: 'send', troop: 'knight', gate: 3 })).toEqual({ kind: 'send', troop: 'knight', gate: 3 });
+    expect(parseAsk({ kind: 'send', troop: 'dragon', gate: 3 })).toBeNull();
+    expect(parseAsk({ kind: 'send', troop: 'knight', gate: 4 })).toBeNull();
+    expect(parseAsk({ kind: 'catapult', x: 50, y: 80 })).toEqual({ kind: 'catapult', x: 50, y: 80 });
+    expect(parseAsk({ kind: 'catapult', x: 500, y: 3 })).toBeNull();
+    expect(parseAsk({ kind: 'rally' })).toEqual({ kind: 'rally' });
+    expect(parseAsk('rally')).toBeNull();
   });
 
   it('maps seats to the game’s players', () => {
     expect([0, 1, 2, 3].map((s) => playerOfSeat(true, s))).toEqual([0, 1, 2, 3]);
     expect([0, 1, 2, 3].map((s) => playerOfSeat(false, s))).toEqual([0, -1, 1, -1]);
-  });
-});
-
-function venue() {
-  let data: BannerData | null = null;
-  let now = 1_000_000;
-  const open: (Socket & { got: ServerMessage[] })[] = [];
-  const host = new BannerHost({ load: () => data, save: (d) => (data = d), sockets: () => open, now: () => now });
-  const connect = (page: string, person: Socket['person'] = null) => {
-    const s = { page, person, host: host.isHost(person), got: [] as ServerMessage[], send: (m: string) => s.got.push(JSON.parse(m) as ServerMessage) };
-    open.push(s);
-    host.welcome(s);
-    return s;
-  };
-  const view = (s: { got: ServerMessage[] }) => (s.got.filter((m) => m.t === 'view').at(-1) as Extract<ServerMessage, { t: 'view' }>).view;
-  return { host, connect, view, data: () => data, later: (ms: number) => (now += ms), open };
-}
-const ann = { id: 'u-ann', name: 'Ann', picture: null };
-const lobby = (patch: object) => JSON.stringify({ t: 'lobby', lobby: { phase: 'lobby', map: 'greenford', teams: false, bots: 'normal', battle: 0, winner: null, ...patch } });
-
-describe('the online venue', () => {
-  it('opens a game for a day, with its opener as host', () => {
-    const v = venue();
-    expect(v.host.exists()).toBe(false);
-    expect(v.host.create({ code: 'BCDF', hostId: 'u-ann' })).toBe(true);
-    expect(v.host.create({ code: 'BCDF', hostId: 'u-bob' })).toBe(false);
-    expect(v.host.isHost(ann)).toBe(true);
-    expect(v.host.isHost(null)).toBe(false);
-    v.later(25 * 60 * 60 * 1000);
-    expect(v.host.create({ code: 'BCDF', hostId: 'u-bob' })).toBe(true);
-  });
-
-  it('seats people in free seats that are in play, and keeps a seat across a reconnect', () => {
-    const v = venue();
-    v.host.create({ code: 'BCDF', hostId: 'u-ann' });
-    const a = v.connect('a'.repeat(16), ann);
-    const b = v.connect('b'.repeat(16));
-    v.host.message(a, '{"t":"sit","seat":0}');
-    v.host.message(b, '{"t":"sit","seat":1}'); // not in play one on one
-    expect(b.got.at(-1)).toMatchObject({ t: 'error' });
-    v.host.message(b, '{"t":"sit","seat":0}');
-    expect(b.got.at(-1)).toMatchObject({ t: 'error' });
-    v.host.message(b, '{"t":"sit","seat":2}');
-    expect(v.view(a).seats.map((s) => s?.name ?? null)).toEqual(['Ann', null, '', null]);
-    expect(v.view(a).seats[0]!.host).toBe(true);
-    expect(v.view(b).you).toBe(2);
-    v.open.splice(v.open.indexOf(b), 1);
-    v.host.left();
-    expect(v.view(a).seats[2]!.online).toBe(false);
-    const back = v.connect('b'.repeat(16));
-    expect(v.view(back).you).toBe(2);
-    // Pages never learn each other's ids.
-    expect(JSON.stringify(a.got)).not.toContain('b'.repeat(16));
-  });
-
-  it('lets only the host change the lobby, and frees seats one on one doesn’t use', () => {
-    const v = venue();
-    v.host.create({ code: 'BCDF', hostId: 'u-ann' });
-    const a = v.connect('a'.repeat(16), ann);
-    const b = v.connect('b'.repeat(16));
-    v.host.message(a, lobby({ teams: true }));
-    v.host.message(b, '{"t":"sit","seat":3}');
-    expect(v.view(b).you).toBe(3);
-    v.host.message(b, lobby({ map: 'frostmere' }));
-    expect(b.got.at(-1)).toMatchObject({ t: 'error' });
-    v.host.message(a, lobby({ teams: false }));
-    expect(v.view(b).you).toBeNull();
-  });
-
-  it('passes asks to the host’s page only, in a battle, and snaps from the host to everyone else', () => {
-    const v = venue();
-    v.host.create({ code: 'BCDF', hostId: 'u-ann' });
-    const a = v.connect('a'.repeat(16), ann);
-    const b = v.connect('b'.repeat(16));
-    v.host.message(b, '{"t":"sit","seat":2}');
-    const ask = '{"t":"ask","ask":{"kind":"rally"}}';
-    v.host.message(b, ask);
-    expect(a.got.some((m) => m.t === 'ask')).toBe(false); // not in a battle yet
-    v.host.message(a, lobby({ phase: 'battle', battle: 1 }));
-    v.host.message(b, ask);
-    expect(a.got.at(-1)).toEqual({ t: 'ask', seat: 2, ask: { kind: 'rally' } });
-    expect(b.got.some((m) => m.t === 'ask')).toBe(false);
-    v.host.message(a, JSON.stringify({ t: 'snap', snap: { t: 1 } }));
-    expect(b.got.at(-1)).toEqual({ t: 'snap', snap: { t: 1 } });
-    // Someone else can't send snaps, or sit down mid-battle.
-    const before = a.got.length;
-    v.host.message(b, JSON.stringify({ t: 'snap', snap: { t: 2 } }));
-    expect(a.got.length).toBe(before);
-    v.host.message(b, '{"t":"stand"}');
-    expect(b.got.at(-1)).toMatchObject({ t: 'error' });
-  });
-
-  it('says there’s no game when there isn’t one', () => {
-    const v = venue();
-    const s = v.connect('a'.repeat(16));
-    expect(s.got).toEqual([{ t: 'gone' }]);
-  });
-});
-
-describe('Bannerfall’s API', () => {
-  const user: WebeckeUser = { id: 'u-ann', email: 'ann@example.com', name: 'Ann Example', picture: null, groups: [], role: 'member' };
-  function apiEnv() {
-    const { db, raw } = testDb();
-    const hosts = new Map<string, ReturnType<typeof venue>>();
-    const fetched: Headers[] = [];
-    const env = {
-      DB: db,
-      VENUES: {
-        idFromName: (name: string) => name,
-        get: (code: string) => {
-          if (!hosts.has(code)) hosts.set(code, venue());
-          const v = hosts.get(code)!;
-          return {
-            create: (kind: string, input: { code: string; hostId: string }) => (expect(kind).toBe('bannerfall'), v.host.create(input)),
-            fetch: async (_url: string, init: { headers: Headers }) => {
-              expect(init.headers.get(KIND_HEADER)).toBe('bannerfall');
-              fetched.push(init.headers);
-              return new Response('socket');
-            },
-          };
-        },
-      },
-    } as unknown as Env;
-    return { env, raw, fetched };
-  }
-  const call = (env: Env, path: string, u: WebeckeUser | null, init: RequestInit = {}) => handleBannerfall(new Request(`https://games.example.com${path}`, init), env, u);
-  const upgrade = { headers: { upgrade: 'websocket' } };
-
-  it('opens a battle for someone signed in, finds it by code, and connects pages with their own id', async () => {
-    const { env, fetched, raw } = apiEnv();
-    expect((await call(env, '/api/bannerfall/games', null, { method: 'POST' })).status).toBe(401);
-    const res = await call(env, '/api/bannerfall/games', user, { method: 'POST' });
-    expect(res.status).toBe(201);
-    const { code } = (await res.json()) as { code: string };
-    expect(await (await call(env, `/api/bannerfall/games/${code}`, null)).json()).toEqual({ code });
-    expect((await call(env, '/api/bannerfall/games/ZZZZ', null)).status).toBe(404);
-    expect((await call(env, `/api/bannerfall/games/${code}/socket`, null, upgrade)).status).toBe(400);
-    expect((await call(env, `/api/bannerfall/games/${code}/socket?page=${'p'.repeat(20)}`, null, upgrade)).status).toBe(200);
-    expect(fetched.at(-1)!.get(PAGE_HEADER)).toBe('p'.repeat(20));
-    expect(fetched.at(-1)!.get(PLAYER_HEADER)).toBeNull();
-    await call(env, `/api/bannerfall/games/${code}/socket?page=${'p'.repeat(20)}`, user, upgrade);
-    expect(readPerson(fetched.at(-1)!.get(PLAYER_HEADER))).toEqual({ id: 'u-ann', name: 'Ann', picture: null });
-    // A day later it's gone.
-    raw.prepare("update bannerfall_games set created_at = '2000-01-01T00:00:00.000Z'").run();
-    expect((await call(env, `/api/bannerfall/games/${code}`, null)).status).toBe(404);
   });
 });
 
