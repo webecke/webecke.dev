@@ -1,40 +1,42 @@
 /**
- * Which part of the repo does a pull request's CI need to check? A pull request that
- * only changes one app gets that app's typecheck, tests and build, and skips every
- * other app's and the platform's own tests. Anything else gets everything.
+ * Which part of the repo does a CI run need to check? A change that only touches apps
+ * gets those apps' typechecks, tests and builds, and skips every other app's and the
+ * platform's own tests. Anything else gets everything.
  *
- *   npx tsx scripts/ci-scope.ts --event <name>     # in CI: prints the app's slug, or nothing
+ *   npx tsx scripts/ci-scope.ts --event <name>     # a pull request in CI
+ *   npx tsx scripts/ci-scope.ts --base <commit>    # a deploy: what changed since <commit>
  *   npx tsx scripts/ci-scope.ts --base origin/main # try it locally against a branch
  *
- * The scope is one app (printed: its slug) only when all of these hold:
- *   - the run is for a pull request (`--event pull_request`); pushes to main and the
- *     deploy always check everything;
- *   - every changed file is inside one `apps/<slug>/` folder (not `apps/_template/`),
+ * It prints the apps' slugs, separated by spaces, only when all of these hold:
+ *   - there's something to compare with: a pull request (`--event pull_request`), or
+ *     `--base` (the deploy passes what's live, from deploy-base.mjs);
+ *   - every changed file is inside an `apps/<slug>/` folder (not `apps/_template/`),
  *     apart from the root package-lock.json;
- *   - the app still exists (its package.json is there);
- *   - any lockfile change is only that app's own entries (lockfile-diff.ts), so no
+ *   - those apps all still exist (their package.json is there);
+ *   - any lockfile change is only those apps' own entries (lockfile-diff.ts), so no
  *     shared package changed under the other apps.
  * Otherwise it prints an empty line: check everything. Why, either way, goes to stderr.
  *
  * In CI, actions/checkout on a pull request checks out GitHub's merge commit: the pull
  * request merged into the tip of its base branch. Its first parent is that tip, so
- * HEAD^1..HEAD is exactly what merging would change. The checkout needs fetch-depth 2.
- * Any doubt (no merge commit, an unknown event) means everything.
+ * HEAD^1..HEAD is exactly what merging would change. The checkout needs fetch-depth 2
+ * (with --base, the whole history). Any doubt (no merge commit, an unknown event) means
+ * everything.
  *
- * This only decides what a pull request waits for. It's not a security boundary: a
- * pull request that edits this script or the workflow changes files outside apps/, so
- * it gets a full run and waits for the owner to merge it (AGENTS.md, "Merging").
+ * On main this also decides which apps deploy. It's not a security boundary: a pull
+ * request that edits this script or the workflows changes files outside apps/, so it
+ * gets a full run and waits for the owner to merge it (AGENTS.md, "Merging").
  */
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { lockfileDiff, SLUG } from './lockfile-diff';
+import { lockfileDiff, SLUG, type LockDiff } from './lockfile-diff';
 
 const LOCKFILE = 'package-lock.json';
 const IN_APP = new RegExp(`^apps/(${SLUG})/.`);
 
 export interface Scope {
-  /** The one app to check, or null for everything. */
-  app: string | null;
+  /** The only apps to check, sorted, or null for everything. Never empty. */
+  apps: string[] | null;
   /** Why, for the log. */
   reason: string;
 }
@@ -44,32 +46,35 @@ export interface ScopeInput {
   changed: string[];
   /** Whether apps/<slug>/package.json exists with the change (at HEAD). */
   appExists: (slug: string) => boolean;
-  /** lockfile-diff's problems for the lockfile change, limited to this app. */
-  lockfileProblems: (slug: string) => string[];
+  /** lockfile-diff's answer for the lockfile change. */
+  lockfile: () => LockDiff;
 }
 
-const all = (reason: string): Scope => ({ app: null, reason });
+const all = (reason: string): Scope => ({ apps: null, reason });
 
-export function ciScope({ changed, appExists, lockfileProblems }: ScopeInput): Scope {
+export function ciScope({ changed, appExists, lockfile }: ScopeInput): Scope {
   if (changed.length === 0) return all('no files changed');
 
-  const apps = new Set<string>();
+  const found = new Set<string>();
   for (const file of changed) {
     if (file === LOCKFILE) continue;
     const m = file.match(IN_APP);
     if (!m) return all(`${file} is outside apps/<slug>/`);
-    apps.add(m[1]!);
+    found.add(m[1]!);
   }
-  if (apps.size === 0) return all(`only ${LOCKFILE} changed`);
-  if (apps.size > 1) return all(`more than one app changed: ${[...apps].sort().join(', ')}`);
+  if (found.size === 0) return all(`only ${LOCKFILE} changed`);
 
-  const app = [...apps][0]!;
-  if (!appExists(app)) return all(`apps/${app} has no package.json (removed?)`);
+  const apps = [...found].sort();
+  const gone = apps.find((app) => !appExists(app));
+  if (gone) return all(`apps/${gone} has no package.json (removed?)`);
+  const names = apps.map((app) => `apps/${app}`).join(', ');
   if (changed.includes(LOCKFILE)) {
-    const problems = lockfileProblems(app);
-    if (problems.length) return all(`${LOCKFILE} changes more than apps/${app}'s own entries: ${problems[0]}`);
+    const diff = lockfile();
+    const other = diff.apps.find((app) => !found.has(app));
+    const problem = diff.problems[0] ?? (other && `apps/${other}: changed too`);
+    if (problem) return all(`${LOCKFILE} changes more than the own entries of ${names}: ${problem}`);
   }
-  return { app, reason: `only apps/${app} changed` };
+  return { apps, reason: `only ${names} changed` };
 }
 
 export function git(args: string[]): string {
@@ -103,9 +108,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     scope = ciScope({
       changed,
       appExists: (slug) => git(['ls-tree', '--name-only', 'HEAD', `apps/${slug}/package.json`]).trim() !== '',
-      lockfileProblems: (slug) => lockfileDiff(lockAt(from.commit), lockAt('HEAD'), slug).problems,
+      lockfile: () => lockfileDiff(lockAt(from.commit), lockAt('HEAD')),
     });
   }
-  console.error(scope.app ? `CI scope: apps/${scope.app} only (${scope.reason})` : `CI scope: everything (${scope.reason})`);
-  console.log(scope.app ?? '');
+  console.error(scope.apps ? `CI scope: ${scope.reason}` : `CI scope: everything (${scope.reason})`);
+  console.log(scope.apps?.join(' ') ?? '');
 }

@@ -1,5 +1,6 @@
-# Deploys every app, Account and the gate on each push to main, after the tests pass.
-# "Run workflow" on the Actions tab redeploys everything by hand.
+# Deploys on each push to main, after the tests pass: the apps that changed since the last
+# successful deploy, then Account and the gate. Every app goes out when anything outside
+# apps/ changed, when the last deploy failed, and on "Run workflow" (Actions tab).
 # Setup and troubleshooting: docs/deploying.md. Design: "Deploy" in docs/platform-spec.md.
 name: Deploy
 
@@ -17,10 +18,36 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The pull-request checks, plus building every app: test.yml's app jobs, one per app,
-  # each uploading its own bundle as app-builds-<slug>.
+  # What's live: the last deploy's commit, or empty to deploy everything. See
+  # scripts/deploy-base.mjs. Decided once here, so every job below compares with the same.
+  base:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      deployments: read
+    outputs:
+      commit: ${{ steps.base.outputs.commit }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Find what's live
+        id: base
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          commit=$(node scripts/deploy-base.mjs)
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+  # The pull-request checks, plus building the apps to deploy: test.yml's app jobs, one
+  # per app, each uploading its own bundle as app-builds-<slug>.
   test:
+    needs: base
     uses: ./.github/workflows/test.yml
+    with:
+      base: ${{ needs.base.outputs.commit }}
 
   deploy:
     needs: test
@@ -61,8 +88,18 @@ jobs:
       # --ignore-scripts: no package's install scripts run here.
       # Installed only for Account, the gate and the checks; app code isn't bundled here.
       - run: npm ci --ignore-scripts
+      # Checks every app, then keeps only the ones this run tested and built in the plan.
       - name: Check apps
-        run: node "$TSX" scripts/check-apps.ts --plan "$RUNNER_TEMP/plan.json"
+        env:
+          BUILT: ${{ needs.test.outputs.apps }}
+        run: |
+          set -euo pipefail
+          node "$TSX" scripts/check-apps.ts --plan "$RUNNER_TEMP/all.json"
+          jq --argjson built "$BUILT" 'map(select(.slug | IN($built[].slug)))' "$RUNNER_TEMP/all.json" > "$RUNNER_TEMP/plan.json"
+          if [ "$(jq length "$RUNNER_TEMP/plan.json")" != "$(jq length <<< "$BUILT")" ]; then
+            echo "::error::The apps that were built don't match the app checks' plan."; exit 1
+          fi
+          echo "Deploying: $(jq -r 'map(.slug) | join(", ")' "$RUNNER_TEMP/plan.json")"
       # Each artifact lands in its own folder, app-builds/app-builds-<slug>/. The deploy
       # reads only the folders named for the apps in its own plan, so each app's bundle
       # comes from that app's own build job and nowhere else.
