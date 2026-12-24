@@ -3374,7 +3374,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
       </Label>
     </Scene>
   ),
-  'ledger-1': () => (
+  'skullking-1': () => (
     <Scene bg="#14505c">
       <ellipse cx="120" cy="84" rx="92" ry="46" fill="#1b6472" />
       {[0, 1, 2, 3, 4].map((i) => {
@@ -3392,7 +3392,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
       </g>
     </Scene>
   ),
-  'ledger-2': () => (
+  'skullking-2': () => (
     <Scene bg="#14505c">
       <g transform="translate(120 75)">
         <rect x="-70" y="-62" width="140" height="124" rx="12" fill="#0c1b20" />
@@ -3414,7 +3414,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <Tap x={172} y={41} />
     </Scene>
   ),
-  'ledger-3': () => (
+  'skullking-3': () => (
     <Scene bg="#14505c">
       <g transform="translate(78 75)">
         <rect x="-50" y="-44" width="100" height="88" rx="10" fill="#fff7e4" />

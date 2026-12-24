@@ -48,7 +48,7 @@ import { BannerfallIcon } from './bannerfall/art';
 import { SolnoxIcon } from './solnox/art';
 import { LowstarIcon } from './lowstar/art';
 import { GemnookIcon } from './gemnook/art';
-import { LedgerIcon } from './ledger/art';
+import { SkullKingIcon } from './skullking/art';
 import type { Players } from './players';
 
 export interface Game {
@@ -476,14 +476,14 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     players: { min: 1, max: 1 },
     theme: { name: 'gemnook', color: '#3b2458' },
   },
-  ledger: {
-    slug: 'ledger',
-    name: 'Captain’s Ledger',
-    hook: 'Skull King score keeper',
-    tagline: 'Keep score for Skull King at the table: enter bids and tricks, tap in the bonuses, and the phone does the math.',
-    Icon: LedgerIcon,
+  skullking: {
+    slug: 'skullking',
+    name: 'Skull King',
+    hook: 'Score the card game',
+    tagline: 'Keep score for Skull King at the table: enter bids and tricks, tap in the bonuses, and everyone can watch the score.',
+    Icon: SkullKingIcon,
     players: { min: 2, max: 8 },
-    theme: { name: 'ledger', color: '#14505c' },
+    theme: { name: 'skullking', color: '#14505c' },
   },
 };
 

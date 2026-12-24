@@ -1,4 +1,4 @@
-// Captain's Ledger, the Skull King score keeper (shared/ledger.ts): the scoring, the checks on a
+// Skull King's score tracker (shared/skullking.ts): the scoring, the checks on a
 // round, and changing and reading back a game.
 import { describe, expect, it } from 'vitest';
 import {
@@ -29,7 +29,7 @@ import {
   type Ledger,
   type Round,
   type Rules,
-} from '../shared/ledger';
+} from '../shared/skullking';
 
 const game = (rules: Partial<Rules> = {}, names = ['Ann', 'Ben', 'Cat']) => newLedger({ names, firstDealer: 0, plan: 'standard', rules: { ...DEFAULT_RULES, ...rules }, now: 1, id: 'g' });
 
@@ -106,6 +106,14 @@ describe('Rascal scoring', () => {
     expect(pts(l, round(3, [0, 2, 3], [0, 2, 3]), 4, 0)).toBe(50);
     expect(pts(l, round(3, [3, 2, 0], [2, 2, 1]), 4, 0)).toBe(25);
     expect(pts(l, round(3, [3, 2, 0], [1, 2, 2]), 4, 0)).toBe(0);
+  });
+
+  it('pays loot under Rascal only when both bids are exact', () => {
+    const r = game({ scoring: 'rascal' });
+    const loot: [number, number][] = [[0, 1]];
+    expect([0, 1, 2].map((seat) => scoreSeat(r, round(3, [2, 1, 0], [2, 1, 0], { loot }), 2, seat).loot)).toEqual([20, 20, 0]);
+    // Off by one still halves the rest, but the alliance earns neither of them anything.
+    expect([0, 1, 2].map((seat) => scoreSeat(r, round(3, [2, 0, 0], [2, 1, 0], { loot }), 2, seat).loot)).toEqual([0, 0, 0]);
   });
 
   it('halves bonuses on a glancing blow', () => {
@@ -302,5 +310,36 @@ describe('reading a saved game back', () => {
   it('gives a game that lost its draft a fresh one', () => {
     const good = JSON.parse(JSON.stringify(game()));
     expect(parseLedger({ ...good, draft: null })?.draft).toEqual({ stage: 'bids', round: emptyRound(3) });
+  });
+});
+
+describe('the expansion pack', () => {
+  const on = game({ expansion: true });
+  const with_ = (b: Partial<ReturnType<typeof noBonus>>) => ({ bonus: [{ ...noBonus(), ...b }, noBonus(), noBonus()] });
+  const made = (b: Partial<ReturnType<typeof noBonus>>) => round(3, [2, 1, 2], [2, 1, 2], with_(b));
+
+  it('scores its 8s, 7s, First Mate Con and sea monsters, only on an exact bid', () => {
+    expect(pts(on, made({ eights: 2 }), 4, 0)).toBe(50);
+    expect(pts(on, made({ sevens: 1 }), 4, 0)).toBe(35);
+    expect(pts(on, made({ firstMate: 1 }), 4, 0)).toBe(70);
+    expect(pts(on, made({ monsters: 3 }), 4, 0)).toBe(100);
+    // A missed bid keeps out the 7s' penalty as well.
+    expect(pts(on, round(3, [1, 1, 3], [2, 1, 2], with_({ sevens: 4 })), 4, 0)).toBe(-10);
+  });
+
+  it('checks them against the deck: one more pirate, and one more trick nobody can win', () => {
+    expect(problemsOf(on, made({ pirates: 7, sevens: 4 }), 4)).toEqual([]);
+    expect(problemsOf(on, made({ sevens: 5 }), 4)).toHaveLength(1);
+    expect(problemsOf(game(), made({ pirates: 7 }), 4)).toHaveLength(1);
+    const lost = round(3, [1, 1, 0], [1, 1, 0], { lost: 3 });
+    expect(problemsOf(on, lost, 4)).toEqual([]);
+    expect(problemsOf(game(), lost, 4)).toHaveLength(1);
+    // Bonuses need a trick, a 7 included.
+    expect(problemsOf(on, round(3, [0, 3, 2], [0, 3, 2], with_({ sevens: 1 })), 4)).toHaveLength(1);
+  });
+
+  it('has enough cards for 8 players to get 10 each', () => {
+    expect(cardCap(8)).toBe(9);
+    expect(cardCap(8, true)).toBe(10);
   });
 });

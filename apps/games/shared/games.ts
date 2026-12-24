@@ -30,8 +30,8 @@
  *   Clash of Quips is played only in a Webecke Party room.
  * - talk: games you play by talking, on one phone: questions that go a little deeper as
  *   you take turns, or twenty yes-or-no questions to guess what someone's thinking of.
- * - scores: score keepers for games played with real cards at a real table. The phone does
- *   the math and keeps the scorecard; Captain's Ledger keeps score for Skull King.
+ * - scores: score trackers for games played with real cards at a real table. The phone does
+ *   the math and keeps the scorecard, and others can watch it live by a room's code; Skull King is the first.
  */
 export const GAME_TYPES = ['puzzle', 'arcade', 'turn-based', 'brawl', 'party', 'talk', 'scores'] as const;
 export type GameType = (typeof GAME_TYPES)[number];
@@ -44,7 +44,7 @@ export const GAME_TYPE_INFO: Record<GameType, { name: string; blurb: string }> =
   brawl: { name: 'Brawl', blurb: 'Live and together: shove goats, throw boomerangs, storm a keep or race a level in pairs, on one screen or online.' },
   party: { name: 'Party', blurb: 'A whole room, everyone on their own phone.' },
   talk: { name: 'Talk', blurb: 'Games you play out loud, passing one phone: questions to get closer, or to guess.' },
-  scores: { name: 'Score keepers', blurb: 'Playing with real cards? One phone keeps score and does the math.' },
+  scores: { name: 'Score tracker', blurb: 'Playing with real cards? One phone keeps score, and everyone can watch.' },
 };
 
 /**
@@ -91,7 +91,7 @@ export const GAME_TYPE_OF = {
   quips: 'party',
   questions: 'talk',
   twenty: 'talk',
-  ledger: 'scores',
+  skullking: 'scores',
 } as const satisfies Record<string, GameType>;
 
 export type GameId = keyof typeof GAME_TYPE_OF;

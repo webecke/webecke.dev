@@ -33,8 +33,10 @@
  *                     /questions/play  the game on this phone
  *         /twenty  20 Questions;  /twenty/play  with friends on this phone;  /twenty/phone  the phone guesses;
  *                  /twenty/solo  the phone thinks of something
- *         /ledger  Captain's Ledger, the Skull King score keeper;  /ledger/new  set up a game;
- *                  /ledger/play  the game being scored (final standings once it's over)
+ *         /skullking  Skull King's score tracker;  /skullking/new  set up a game;
+ *                  /skullking/play  the game being scored (final standings once it's over);
+ *                  /skullking/cards  how every card works;
+ *                  /skullking/<CODE>  watch someone's score live
  *         /ember  Emberwild: a new game or the one you're playing;  /ember/play  the game, on this phone
  *         /chalice  Chalice: pick 3D, 4D or 5D and who you play;  /chalice/play  the game, on this phone
  *         /pulse  Pulse: pick a song and a level;  /pulse/play/<song>/<level>  play it;
@@ -133,9 +135,11 @@ const TwentyHome = lazy(() => import('./games/twenty/TwentyPages').then((m) => (
 const TwentyPlay = lazy(() => import('./games/twenty/TwentyPages').then((m) => ({ default: m.TwentyPlay })));
 const TwentyPhone = lazy(() => import('./games/twenty/TwentyPages').then((m) => ({ default: m.TwentyPhone })));
 const TwentySolo = lazy(() => import('./games/twenty/TwentyPages').then((m) => ({ default: m.TwentySolo })));
-const LedgerHome = lazy(() => import('./games/ledger/LedgerPages').then((m) => ({ default: m.LedgerHome })));
-const LedgerNew = lazy(() => import('./games/ledger/LedgerPages').then((m) => ({ default: m.LedgerNew })));
-const LedgerPlay = lazy(() => import('./games/ledger/LedgerPages').then((m) => ({ default: m.LedgerPlay })));
+const SkullKingHome = lazy(() => import('./games/skullking/SkullKingPages').then((m) => ({ default: m.SkullKingHome })));
+const SkullKingNew = lazy(() => import('./games/skullking/SkullKingPages').then((m) => ({ default: m.SkullKingNew })));
+const SkullKingCards = lazy(() => import('./games/skullking/Cards').then((m) => ({ default: m.SkullKingCards })));
+const SkullKingWatch = lazy(() => import('./games/skullking/Watch').then((m) => ({ default: m.SkullKingWatch })));
+const SkullKingPlay = lazy(() => import('./games/skullking/SkullKingPages').then((m) => ({ default: m.SkullKingPlay })));
 const EmberHome = lazy(() => import('./games/ember/EmberPages').then((m) => ({ default: m.EmberHome })));
 const EmberPlay = lazy(() => import('./games/ember/EmberPages').then((m) => ({ default: m.EmberPlay })));
 const ChaliceHome = lazy(() => import('./games/chalice/ChalicePages').then((m) => ({ default: m.ChaliceHome })));
@@ -199,7 +203,7 @@ export function App() {
       {!tv && (
         <Header
           appName="Webecke Games"
-          wide={path === '/' || /^\/stats(\/|$)/.test(path) || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || path.startsWith('/tuned') || path === '/quips' || path.startsWith('/party') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || path.startsWith('/rangriot') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/ledger(\/(new|play))?$/.test(path) || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || /^\/beacon(\/(armory|workshop|campaign))?$/.test(path) || path === '/gatecrash' || path === '/nightshift' || path === '/puppatch' || path.startsWith('/puppatch/') || /^\/bannerfall(\/(campaign|battle|together|troops|(?:[A-Z]{2}){2,3}))?$/.test(path) || /^\/solnox(\/|$)/.test(path) || /^\/lowstar(\/(summon|heroes|floor\/[1-9]\d*))?$/.test(path)}
+          wide={path === '/' || /^\/stats(\/|$)/.test(path) || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || path.startsWith('/tuned') || path === '/quips' || path.startsWith('/party') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || path.startsWith('/rangriot') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/skullking(\/|$)/.test(path) || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || /^\/beacon(\/(armory|workshop|campaign))?$/.test(path) || path === '/gatecrash' || path === '/nightshift' || path === '/puppatch' || path.startsWith('/puppatch/') || /^\/bannerfall(\/(campaign|battle|together|troops|(?:[A-Z]{2}){2,3}))?$/.test(path) || /^\/solnox(\/|$)/.test(path) || /^\/lowstar(\/(summon|heroes|floor\/[1-9]\d*))?$/.test(path)}
         />
       )}
       {!tv && <OfflineNote />}
@@ -259,8 +263,8 @@ function Page({ path: asked }: { path: string }) {
   const path = asked.replace(/^\/(floes|waddle)(?=\/|$)/, '/waddles').replace(/^\/waddles\/leaderboard(?=\/|$)/, '/waddles/leaderbird')
     // Only bird games have leader birds: the others' were /<game>/leaderbird at first.
     .replace(/^\/(dash|parry|slinger|tiles|starslice)\/leaderbird(?=\/|$)/, '/$1/leaderboard')
-    // Mafia's, Goat Royale's, Bannerfall's, Sol & Nox's and Undertow's codes are capitals; one typed in lowercase still finds its game.
-    .replace(/^\/(mafia|undertow|royale|bannerfall|solnox|tuned|party)\/((?:[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{2}){2,3})(\/tv)?$/, (_, game: string, code: string, tv?: string) => `/${game}/${code.toUpperCase()}${tv ?? ''}`)
+    // Mafia's, Goat Royale's, Bannerfall's, Sol & Nox's, Undertow's and Skull King's codes are capitals; one typed in lowercase still finds its game.
+    .replace(/^\/(mafia|undertow|royale|bannerfall|solnox|tuned|party|skullking)\/((?:[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{2}){2,3})(\/tv)?$/, (_, game: string, code: string, tv?: string) => `/${game}/${code.toUpperCase()}${tv ?? ''}`)
     .replace(/^\/rangriot\/((?:[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{2}){2,3})(\/tv)?$/, (_, code: string, tv?: string) => `/rangriot/${code.toUpperCase()}${tv ?? ''}`)
     // So are table games' codes.
     .replace(/^\/(chess|runes|orbit|tidepool|skyfleet|heist|crowns)\/((?:[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{2}){2,3})$/, (_, game: string, code: string) => `/${game}/${code.toUpperCase()}`);
@@ -511,22 +515,35 @@ function Page({ path: asked }: { path: string }) {
         <TwentySolo />
       </Loading>
     );
-  if (path === '/ledger')
+  if (path === '/skullking')
     return (
       <Loading>
-        <LedgerHome />
+        <SkullKingHome />
       </Loading>
     );
-  if (path === '/ledger/new')
+  if (path === '/skullking/new')
     return (
       <Loading>
-        <LedgerNew />
+        <SkullKingNew />
       </Loading>
     );
-  if (path === '/ledger/play')
+  if (path === '/skullking/play')
     return (
       <Loading>
-        <LedgerPlay />
+        <SkullKingPlay />
+      </Loading>
+    );
+  if (path === '/skullking/cards')
+    return (
+      <Loading>
+        <SkullKingCards />
+      </Loading>
+    );
+  const scoreRoom = path.match(/^\/skullking\/((?:[A-Z]{2}){2,3})$/);
+  if (scoreRoom && isCode(scoreRoom[1]!))
+    return (
+      <Loading>
+        <SkullKingWatch key={path} code={scoreRoom[1]!} />
       </Loading>
     );
   if (path === '/ember')

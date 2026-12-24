@@ -14,7 +14,7 @@ alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, G
 Spell Slinger, Tiles, Pulse, Star Slice, Beacon, Gatecrash, Night Shift, Puppy Patch), **turn based** (Tack, and the table games below: Chess,
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, Emberwild and Chalice), **brawl**
 (Goat Sumo, Goat Royale, Rang Riot, Bannerfall, Sol & Nox), **party** (Mafia, Undertow, Tuned In), **talk** (36 Questions, 20 Questions) and
-**scores** (Captain's Ledger: score keepers for games played with real cards).
+**scores**, shown as Score tracker (Skull King: score trackers for games played with real cards).
 
 **The front page** (`src/Hub.tsx`) is, from the top: the join box, **Back to your party** under it
 (only if this phone sat in a party room in the last hour and the room is still going:
@@ -78,9 +78,9 @@ passes its own words. The arcade games' and Star Slice's were `/<game>/leaderbir
 and those links forward (`src/App.tsx`). A new game's is a leaderboard unless it's about
 birds.
 
-**One join code means one game, across the whole site.** Tables and Webecke Party rooms
-(where every other online game plays) draw from the same codes, and a new one is never a
-code either is using (`worker/venue/codes.ts` looks in both lists). A code is **6 letters**
+**One join code means one game, across the whole site.** Tables, Webecke Party rooms
+(where every other online game plays) and rooms for watching a Skull King score draw from the same codes, and a new one is never a
+code either is using (`worker/venue/codes.ts` looks in every list). A code is **6 letters**
 with no vowels (`shared/venue.ts`); games opened before codes grew keep their 4-letter
 codes, and those still work everywhere (`isCode` takes both). Every game tells people to
 join at the front page (`location.host`, games.webecke.dev), not its own address. So any
@@ -1123,17 +1123,18 @@ the organic first-try board. Each time shows the lives left (as fish). The furth
 shows the lives left on the first try at each person's furthest level. Times, and when each
 solve was played, come from the phone's clock.
 
-**Captain's Ledger** (`/ledger`; its id is `ledger`) is a score keeper for Skull King, the
+**Skull King** (`/skullking`) is a score tracker for Skull King, the
 pirate trick-taking card game, played with a real deck: the phone does the math and keeps
 the scorecard. It uses the game's name only to say what it scores; its look, art and
-layout are its own, with no card art or logos. **New game** (`/ledger/new`) takes 2 to 8
+layout are its own, with no card art or logos. **New game** (`/skullking/new`) takes 2 to 8
 names in seating order (names from earlier games are offered), who deals first, the
 scoring (**Classic**, or **Rascal** with an optional **Cannonball**), the extras (bonus
-points, loot, the Kraken and White Whale's lost tricks, Rascal of Roatan's bet) and the
+points, loot, the Kraken and White Whale's lost tricks, Rascal of Roatan's bet, the **expansion
+pack** and its bonuses) and the
 rounds: the rulebook's plans (Standard 1 to 10, Even Keeled, Skip to the Brawl,
 Swift-n-Salty, Broadside Barrage, Whirlpool, Past Your Bedtime) or your own. With 8
 players the deck can't give everyone 10, so the biggest hands repeat 9 (`cardCap`). The
-game (`/ledger/play`) is two steps a round: everyone's **bid**, then the **tricks** each
+game (`/skullking/play`) is two steps a round: everyone's **bid**, then the **tricks** each
 took, with a **Bonuses** sheet per player (14s, captures, loot partners, the bet) and a
 count of tricks nobody won. It won't score a round until the tricks add up to the cards
 dealt (less any lost) and the bonuses fit the deck (one black 14, one Skull King, two
@@ -1143,10 +1144,23 @@ the **scorecard** (every round's points, bid/tricks under them) sit under the ro
 phone and beside it from `lg`; tap a scored round to fix it, and the totals follow. The
 menu renames players, undoes the last round, ends the game early or throws it away. After
 the last round come the final standings (each player's bids made, bonuses and best round)
-and **Same crew again**. The rules are `shared/ledger.ts` (the scoring is the current
+and **Same crew again**. The rules are `shared/skullking.ts` (the scoring is the current
 rulebook's, written out at its top); the game, the last 20 finished games, the names and
-the last setup stay on the phone (`src/games/ledger/storage.ts`), with nothing on the
-server.
+the last setup stay on the phone (`src/games/skullking/storage.ts`).
+
+**Share** on the game opens a **room** (signed in; `src/games/skullking/room.tsx`): anyone with
+its six-letter code, typed in any join box or by its link (`/skullking/<CODE>`), watches the
+score live without signing in (`Watch.tsx`). The phone keeping score is still where the game
+lives: it sends the whole game to the room after every change and each time it reconnects,
+so scoring works with no signal and the room catches up. Only the person who opened the
+room can change it. It stays open from one game to the next, until it's closed, its game is
+thrown away, or a day goes by with no change. Bids show to watchers once they're all in.
+
+**How the cards work** (`/skullking/cards`, and in the game's menu and on the watching page;
+`Cards.tsx`) says what wins a trick, what a lead does, and what every card does, the
+expansion pack's too, with a box to find one. It's from the publisher's rulebooks and FAQ
+(grandpabecksgames.com), in our own words; check there before changing it. Its bonus points
+come from `shared/skullking.ts`.
 
 ## Run it
 
@@ -1178,7 +1192,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/runes/` | Rune Duel's pages (`RunesPages.tsx`; they load lazily), the arena (`Arena.tsx`) and the art (`art.tsx`: rune glyphs, icon, sigil) |
 | `src/games/rounds/` | Rounds' pages (`RoundsPages.tsx`; they load lazily): the front page, playing a case or a shift (the swipe deck and meters), the debrief, the shift summary and writing a case. Also the portraits, meter icons and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/sumo/` | Goat Sumo's pages and canvas (`SumoPages.tsx`) and icon |
-| `src/games/questions/` | 36 Questions' pages (`QuestionsPages.tsx`; they load lazily): the front page, the deck maker and the game. Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
+| `src/games/questions/` | 36 Questions' pages (`QuestionsPages.tsx`; they load lazily): the front page, the deck maker and the game. Also how the cards work (`Cards.tsx`), sharing the score (`room.tsx`) and watching one (`Watch.tsx`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/ember/` | Emberwild's pages (`EmberPages.tsx`; they load lazily): the front page, and the game (`PlayScreen.tsx`: the bars, cards, tech tree and turn playback). Also the map (`Board.tsx`), the art, all shapes (`art.tsx`), and what it keeps on the phone (`storage.ts`) |
 | `src/games/chalice/` | Chalice's pages (`ChalicePages.tsx`; they load lazily): the front page and the game. Also the board (`Board.tsx`), how it's laid out flat (`layout.ts`), the pieces and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/starslice/` | Star Slice's pages (`StarslicePages.tsx`; they load lazily): the front page with the levels so far, a level (hearts, pause, the end card) and the leaderboard. Also the canvas (`PlayField.tsx`), the icon (`art.tsx`) and what it keeps on the phone and shares with the leaderboard (`storage.ts`) |
@@ -1191,7 +1205,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/lowstar/` | Lowstar's pages (they load lazily): the tower, summons, heroes and a hero (`LowstarPages.tsx`), and a fight (`LowstarFight.tsx`). Also the heroes, monsters and icon drawn in code (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/pulse/` | Pulse's pages (`PulsePages.tsx`; they load lazily): songs and settings, the ring, and the timing check. Also the canvas drawing (`draw.ts`), the music synth and audio clock (`audio.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/twenty/` | 20 Questions' pages (`TwentyPages.tsx`; they load lazily): the front page and the three ways to play. Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
-| `src/games/ledger/` | Captain's Ledger's pages (`LedgerPages.tsx`; they load lazily): the front page with past games, setting up a game, and the game (a round's bids and tricks, the bonus sheet, the scored-round card, the standings, the scorecard and fixing a round, the menu, the final standings). Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
+| `src/games/skullking/` | Skull King's pages (`SkullKingPages.tsx`; they load lazily): the front page with past games, setting up a game, and the game (a round's bids and tricks, the bonus sheet, the scored-round card, the standings, the scorecard and fixing a round, the menu, the final standings). Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/orbit/` | Orbit Artillery's pages (`OrbitPages.tsx`; they load lazily), the field (`Field.tsx`) and icon |
 | `src/games/tidepool/` | Tidepool's pages (`TidepoolPages.tsx`; they load lazily), the pool (`Pool.tsx`) and icon |
 | `src/games/skyfleet/` | Skyfleet's pages (`SkyfleetPages.tsx`; they load lazily), the sky map (`SkyMap.tsx`) and icon |
@@ -1229,7 +1243,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/index.ts` | The Worker: `/api/<game>/*` to that game's API (`worker/games.ts`), the page for the rest, with security headers. It also exports the two Durable Object classes: Tack's (`TackGame`) and `GameVenue` |
 | `worker/games.ts` | Every game's API by id (`GAME_APIS`; it has to have every game), and `routeApi`, which sends each request to its game (or `/api/codes/` to `worker/venue/codes.ts`) or answers 404 |
 | `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, forfeits included, and records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `game.ts` (one game's rules: join, move, resign, rematch, cancel) |
-| `worker/venue/` | The **venue**: one Durable Object per join code (`GameVenue`), holding one game of any kind: a table or a Webecke Party room. `object.ts` (`GameVenue`: storage, sockets and alarm, handed to whichever kind holds the code), `core.ts` (`VenueCore`: which kind holds the code, and opening a new kind there only once the old game has let the code go; a code holding a kind that's since been taken out counts as free), `wire.ts` (what a kind plugs in: `Kind`, the tools it gets, the headers the Worker sets), `host.ts` (`VenueHost`: saving, sending each person their own view, the alarm, writing the game's rows and records with retries; tables and Mafia bring their `VenueRules`), `api.ts` (first names, new codes, `openVenue` with the host limit, `venueFor`, `connect` for a WebSocket, which names the kind it expects), `codes.ts` (one set of codes for every game: whether a table or a party room is using a code, which has it, and `GET /api/codes/<code>`) |
+| `worker/venue/` | The **venue**: one Durable Object per join code (`GameVenue`), holding one game of any kind: a table, a Webecke Party room, or a room for watching a Skull King score. `object.ts` (`GameVenue`: storage, sockets and alarm, handed to whichever kind holds the code), `core.ts` (`VenueCore`: which kind holds the code, and opening a new kind there only once the old game has let the code go; a code holding a kind that's since been taken out counts as free), `wire.ts` (what a kind plugs in: `Kind`, the tools it gets, the headers the Worker sets), `host.ts` (`VenueHost`: saving, sending each person their own view, the alarm, writing the game's rows and records with retries; tables and Mafia bring their `VenueRules`), `api.ts` (first names, new codes, `openVenue` with the host limit, `venueFor`, `connect` for a WebSocket, which names the kind it expects), `codes.ts` (one set of codes for every game: whether a table, a party room or a score's room is using a code, which has it, and `GET /api/codes/<code>`) |
 | `worker/mafia/` | Mafia's API: `api.ts` (your record, from `mafia_records`). Its games are party rooms' (`shared/mafia/activity.ts`) |
 | `worker/table/` | Every table game online, in a venue: `api.ts` (open a table, look up a code, its WebSocket, your tables, your record), `venue.ts` (how it plugs into the venue), `host.ts` (the table's `VenueRules`: its rules and its rows, `table_games`, `seats` and `table_records`) |
 | `worker/boards.ts` | Reading any game's leaderboard: each game ranks with its own query (`Ranking`), and `readBoard` and `rankOf` run it for the top and for one person |
@@ -1255,7 +1269,9 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/runes.ts` | Rune Duel's rules and computer wizards (no React) |
 | `shared/rounds/` | Rounds' rules (`rules.ts`: checking a case, playing a card, scoring, mastery, unlocking, picking a shift) and its cases (`cases/*.json`, in order in `cases.ts`). No React |
 | `shared/sumo.ts` | Goat Sumo's rules, physics and computer goat (no React) |
-| `shared/ledger.ts` | Captain's Ledger: the round plans, the scoring (classic, Rascal, Cannonball, bonuses, loot, the bet), the checks on a round, and scoring, fixing, undoing and reading back a game. No React |
+| `shared/skullking-room.ts` | A Skull King score's room: its messages (the game, checked again by `parseLedger`), who may change it, and what a watcher sees. No React |
+| `worker/skullking/` | Watching a Skull King score, in a venue: `api.ts` (open a room, its WebSocket), `venue.ts` (its `VenueRules`, the room's row, and how it plugs into the venue) |
+| `shared/skullking.ts` | Skull King: the round plans, the scoring (classic, Rascal, Cannonball, bonuses, loot, the bet, the expansion's bonuses), the checks on a round, and scoring, fixing, undoing and reading back a game. No React |
 | `shared/questions/` | 36 Questions: the packs (`packs.ts`), the deck maker (`generate.ts`) and a game (`deck.ts`: steps, whose turn, swapping, reading a saved game back). No React |
 | `shared/ember/` | Emberwild: the hex grid (`hex.ts`), the numbers (`data.ts`), the map maker (`map.ts`), the rules (`game.ts`) and the computer tribes (`ai.ts`). No React |
 | `shared/chalice/` | Chalice: the board in any of 3 to 5 dimensions, the pieces and the endings (`rules.ts`) and the computer player (`ai.ts`). No React |
@@ -1417,9 +1433,9 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
     night. The sky over the tower (`.lowstar-sky`) and the fight (`.lowstar-arena`) are
     night in both modes.
   - Gem Nook: `gemnook`, plum and gold on pale lilac; gold on a deep jewel box by night.
-  - Captain's Ledger: `ledger`, deep sea teal and brass on a warm ruled logbook page; brass
-    on a night sea by night. The banner and the round's card (`.ledger-sea`) are the sea in
-    both modes; points gained and lost have their own colors (`--ledger-good`, `--ledger-bad`).
+  - Skull King: `skullking`, deep sea teal and brass on a warm ruled logbook page; brass
+    on a night sea by night. The banner and the round's card (`.skullking-sea`) are the sea in
+    both modes; points gained and lost have their own colors (`--skullking-good`, `--skullking-bad`).
   - Sol & Nox: `solnox`, twilight indigo and sunflower gold; gold on a deep night by
     night. The levels, and its banner (`.solnox-sky`, sunset into night),
     are the same in both modes.
@@ -1711,6 +1727,12 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   party still going get a WebSocket. A code nobody has used for a day, or whose party
   ended, can open a new room; a person may have 5 going. The alarm runs the game's clock, wakes
   when someone may take host, and retries a failed write a minute later.
+- Skull King's rooms live in their venues (storage key `game`): the host, and the game as
+  their phone last sent it, player names as typed included, deleted after 30 days unused.
+  Each writes its row (`skullking_rooms`, `migrations/0036`: who opened it, a `version` and
+  `created_at` so an older write never wins, and `ended_at` once it's closed) with no names
+  or scores. Only codes of rooms still open get a WebSocket; a person may have 5 open. The
+  phone remembers its room's code under `games:skullking:v1:room`.
 - Each venue also keeps which kind of game holds it (storage key `kind`). Until
   `wrangler.jsonc`'s migration `v6`, each kind had its own class (`MafiaGame`,
   `TableGame`, `UndertowGame`, `RoyaleRoom`); `v6` deleted them and their games, and

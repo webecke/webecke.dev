@@ -10,6 +10,7 @@ import { handleBirdle } from './birdle';
 import { handleChess } from './chess';
 import type { Env } from './env';
 import { fail } from './http';
+import { handleSkullKing } from './skullking/api';
 import { handleMafia } from './mafia/api';
 import { handleMaki } from './maki';
 import { handleStarslice } from './starslice';
@@ -72,8 +73,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   questions: async () => fail('Not found', 404),
   // So is 20 Questions, and the phone's own guessing runs on the phone too.
   twenty: async () => fail('Not found', 404),
-  // Captain's Ledger keeps score on one phone: nothing on the server.
-  ledger: async () => fail('Not found', 404),
+  // Skull King keeps score on one phone; its API is only the rooms people watch it in.
+  skullking: handleSkullKing,
   // Emberwild is you against the computer on one phone: it keeps nothing on the server.
   ember: async () => fail('Not found', 404),
   // Chalice is played on one phone, against a friend or the computer: nothing on the server.

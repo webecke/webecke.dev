@@ -246,6 +246,7 @@ describe('one venue per code, any kind of game', () => {
       {
         table: fake('table', 30),
         party: fake('party', 1),
+        skullking: fake('skullking', 1),
       },
     );
     return { core, store, log, at: (t: number) => void (now = t) };
@@ -311,6 +312,7 @@ describe('one venue per code, any kind of game', () => {
       {
         table: () => ({ tag: 'table' }) as unknown as Kind,
         party: () => ({}) as Kind,
+        skullking: () => ({}) as Kind,
       },
     );
     expect(again.kind()).toBe('table');

@@ -1,15 +1,18 @@
 /**
- * Captain's Ledger's pages: a score keeper for Skull King played with real cards.
+ * Skull King's pages: a score tracker for Skull King played with real cards.
  *
- * - /ledger: the front page: carry on with the game being scored, start a new one, the
+ * - /skullking: the front page: carry on with the game being scored, start a new one, the
  *   scoring at a glance, and the last finished games.
- * - /ledger/new: who's playing, who deals first, the scoring and the rounds.
- * - /ledger/play: the game. Each round is two steps on one screen: everyone's bid, then
+ * - /skullking/new: who's playing, who deals first, the scoring and the rounds.
+ * - /skullking/play: the game. Each round is two steps on one screen: everyone's bid, then
  *   the tricks each took and any bonuses. The standings and the scorecard sit under it on
  *   a phone and beside it on a laptop; tap any scored round on the scorecard to fix it.
  *   After the last round it shows the final standings.
+ * - /skullking/cards: what every card does (Cards.tsx), also in the game's menu.
+ * - /skullking/<CODE>: someone else's game, live, for anyone with the room's code.
  *
- * The rules are shared/ledger.ts; everything stays on this phone (storage.ts).
+ * The rules are shared/skullking.ts. The game stays on this phone (storage.ts); while its
+ * room is open, the phone also sends it to the room for people to watch (room.tsx).
  */
 import { Button, ButtonLink, Checkbox, Dialog, Input, Label, cn } from '@webecke/ui';
 import {
@@ -19,9 +22,11 @@ import {
   Check,
   ChevronRight,
   Crown,
+  Eye,
   Flag,
   Gem,
   History,
+  Layers,
   Minus,
   MoreHorizontal,
   Pencil,
@@ -36,15 +41,16 @@ import {
   Undo2,
   UserPlus,
   Users,
+  Waves,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   BONUS_INFO,
   BONUS_KEYS,
+  EXPANSION_BONUS_KEYS,
   MAX_CARDS,
   MAX_LOOT,
-  MAX_LOST,
   MAX_PLAYERS,
   MAX_ROUNDS,
   MIN_PLAYERS,
@@ -52,6 +58,8 @@ import {
   PLANS,
   PLAN_IDS,
   WAGERS,
+  bonusKeysFor,
+  bonusMax,
   cardCap,
   cardsFor,
   currentRound,
@@ -62,6 +70,7 @@ import {
   history,
   isOver,
   leaderOf,
+  lostMax,
   newLedger,
   problemsOf,
   rematch,
@@ -81,15 +90,18 @@ import {
   type Round,
   type Rules,
   type SeatScore,
-} from '../../../shared/ledger';
+} from '../../../shared/skullking';
+import { CodeJoin } from '../../components/CodeJoin';
 import { navigate } from '../../router';
 import { Panel, TablePage } from '../../table/parts';
 import { trackPlay } from '../../plays';
 import { useWakeLock } from '../../tv';
-import { LedgerIcon } from './art';
-import { forgetFinished, forgetHistory, keepFinished, loadGame, loadHistory, loadNames, loadSetup, rememberNames, saveGame, saveSetup } from './storage';
+import { SkullKingIcon } from './art';
+import { CardsGuide } from './Cards';
+import { RoomButton, closeRoom } from './room';
+import { forgetFinished, forgetHistory, keepFinished, loadGame, loadHistory, loadNames, loadRoom, loadSetup, rememberNames, saveGame, saveSetup } from './storage';
 
-const NAME = 'Captain’s Ledger';
+const NAME = 'Skull King';
 
 /* ---------- Small parts ---------- */
 
@@ -97,7 +109,7 @@ const NAME = 'Captain’s Ledger';
 const SEAT_COLORS = ['#c8452a', '#11867c', '#a86a00', '#6a4c9c', '#2f6fd6', '#b8174e', '#3f8123', '#4d566b'];
 export const seatColor = (seat: number) => SEAT_COLORS[seat % SEAT_COLORS.length];
 
-function Face({ seat, name, className }: { seat: number; name: string; className?: string }) {
+export function Face({ seat, name, className }: { seat: number; name: string; className?: string }) {
   return (
     <span className={cn('inline-flex size-10 shrink-0 items-center justify-center rounded-full text-base font-bold text-white', className)} style={{ background: seatColor(seat) }} aria-hidden>
       {name.trim().charAt(0).toUpperCase() || seat + 1}
@@ -105,8 +117,8 @@ function Face({ seat, name, className }: { seat: number; name: string; className
   );
 }
 
-const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
-const pointsClass = (n: number) => (n > 0 ? 'text-ledger-good' : n < 0 ? 'text-ledger-bad' : 'text-muted-foreground');
+export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+export const pointsClass = (n: number) => (n > 0 ? 'text-skullking-good' : n < 0 ? 'text-skullking-bad' : 'text-muted-foreground');
 
 /** A number with big minus and plus buttons either side. */
 function Stepper({ value, min = 0, max, onChange, label, big }: { value: number; min?: number; max: number; onChange: (v: number) => void; label: string; big?: boolean }) {
@@ -173,37 +185,40 @@ const dateOf = (t: number) => new Date(t).toLocaleDateString(undefined, { month:
 
 /* ---------- The front page ---------- */
 
-export function LedgerHome() {
+export function SkullKingHome() {
   const [game, setGame] = useState(loadGame);
   const [past, setPast] = useState(loadHistory);
   const going = game && !isOver(game) ? game : null;
 
   return (
     <TablePage title={NAME} back="/" backLabel="All games">
-      <section className="ledger-sea relative overflow-hidden rounded-3xl p-5 text-white sm:p-8">
+      <section className="skullking-sea relative overflow-hidden rounded-3xl p-5 text-white sm:p-8">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-8">
-          <LedgerIcon className="size-20 shrink-0 shadow-lg sm:size-36" />
+          <SkullKingIcon className="size-20 shrink-0 shadow-lg sm:size-36" />
           <div className="flex flex-col gap-2">
-            <p className="text-sm font-semibold tracking-[0.3em] text-amber-200 uppercase">Skull King score keeper</p>
+            <p className="text-sm font-semibold tracking-[0.3em] text-amber-200 uppercase">Score tracker</p>
             <h1 className="font-heading text-4xl leading-none font-bold sm:text-5xl">{NAME}</h1>
-            <p className="max-w-lg text-white/85 sm:text-lg">Play Skull King with your own deck. Enter everyone’s bid, then the tricks they took and any bonuses: the phone does the math and keeps the scorecard.</p>
+            <p className="max-w-lg text-white/85 sm:text-lg">Play Skull King with your own deck. Enter everyone’s bid, then the tricks they took and any bonuses: the phone does the math, and everyone else can watch the score on theirs.</p>
           </div>
         </div>
         <div className="mt-5 flex flex-wrap gap-2">
           {going ? (
             <>
-              <ButtonLink href="/ledger/play" size="lg" className="bg-amber-300 text-[#2a1d02] hover:bg-amber-200">
+              <ButtonLink href="/skullking/play" size="lg" className="bg-amber-300 text-[#2a1d02] hover:bg-amber-200">
                 <Play /> Carry on: round {currentRound(going) + 1} of {going.cards.length}
               </ButtonLink>
-              <ButtonLink href="/ledger/new" size="lg" variant="outline" className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white">
+              <ButtonLink href="/skullking/new" size="lg" variant="outline" className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white">
                 <Plus /> New game
               </ButtonLink>
             </>
           ) : (
-            <ButtonLink href="/ledger/new" size="lg" className="bg-amber-300 text-[#2a1d02] hover:bg-amber-200">
+            <ButtonLink href="/skullking/new" size="lg" className="bg-amber-300 text-[#2a1d02] hover:bg-amber-200">
               <Plus /> New game
             </ButtonLink>
           )}
+          <ButtonLink href="/skullking/cards" size="lg" variant="outline" className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white">
+            <Layers /> How the cards work
+          </ButtonLink>
         </div>
       </section>
 
@@ -212,13 +227,14 @@ export function LedgerHome() {
           <Panel title="Your game so far" icon={<Anchor className="text-primary size-5" />} className="md:col-span-2">
             <MiniStandings game={going} />
             <div className="flex flex-wrap gap-2">
-              <ButtonLink href="/ledger/play">
+              <ButtonLink href="/skullking/play">
                 <Play /> Carry on
               </ButtonLink>
               <Button
                 variant="outline"
                 onClick={() => {
                   if (!confirm('Throw away this game’s scores?')) return;
+                  closeRoom();
                   saveGame(null);
                   setGame(null);
                 }}
@@ -228,6 +244,11 @@ export function LedgerHome() {
             </div>
           </Panel>
         )}
+
+        <Panel title="Watch a game" icon={<Eye className="text-primary size-5" />} className="md:col-span-2">
+          <p className="text-muted-foreground">Someone else keeping score? Type their room’s code to follow along on your own phone.</p>
+          <CodeJoin label="Room code" notFound="There’s no room with that code. Check it with whoever’s keeping score." />
+        </Panel>
 
         <Panel title="How it scores" icon={<Skull className="text-primary size-5" />}>
           <ScoringNotes rules={going?.rules ?? loadSetup().rules} />
@@ -281,7 +302,7 @@ function PastGame({ game, onForget }: { game: Ledger; onForget: () => void }) {
   return (
     <li>
       <button type="button" onClick={() => setOpen(true)} className="hover:bg-muted focus-visible:ring-ring flex min-h-11 w-full items-center gap-3 rounded-lg p-2 text-left focus-visible:ring-2 focus-visible:outline-none">
-        <Trophy className="text-ledger-gold size-5 shrink-0" />
+        <Trophy className="text-skullking-gold size-5 shrink-0" />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold">
             {winners.join(' & ')} {winners.length > 1 ? 'tied' : 'won'} with {order[0].total}
@@ -315,8 +336,8 @@ function PastGame({ game, onForget }: { game: Ledger; onForget: () => void }) {
                 if (going && !isOver(going) && !confirm('Start a new game? The one you have going will be thrown away.')) return;
                 const next = rematch(game);
                 saveGame(next);
-                trackPlay('ledger');
-                navigate('/ledger/play');
+                trackPlay('skullking');
+                navigate('/skullking/play');
               }}
             >
               <RotateCcw /> Same crew again
@@ -356,7 +377,8 @@ function ScoringNotes({ rules }: { rules: Rules }) {
     ['Mermaid taken by a pirate', '+20'],
     ['Pirate taken by the Skull King', '+30'],
     ['Skull King taken by a mermaid', '+40'],
-    ['Loot alliance, both bids made', '+20 each'],
+    ['Loot alliance, both bids exact', '+20 each'],
+    ...(rules.expansion ? EXPANSION_BONUS_KEYS.map((k): [string, string] => [BONUS_INFO[k].name.replace(' your ', ' the '), signed(BONUS_INFO[k].points)]) : []),
   ];
   return (
     <div className="flex flex-col gap-3">
@@ -383,7 +405,7 @@ function ScoringNotes({ rules }: { rules: Rules }) {
 
 /* ---------- Setting up ---------- */
 
-export function LedgerNew() {
+export function SkullKingNew() {
   const first = useMemo(loadSetup, []);
   const known = useMemo(loadNames, []);
   const [names, setNames] = useState<string[]>(first.names);
@@ -397,8 +419,8 @@ export function LedgerNew() {
   }, []);
 
   const n = names.length;
-  const cards = cardsFor(plan, n, custom);
-  const cap = cardCap(n);
+  const cards = cardsFor(plan, n, custom, rules.expansion);
+  const cap = cardCap(n, rules.expansion);
   const set = (patch: Partial<Rules>) => setRules((r) => ({ ...r, ...patch }));
   const offer = known.filter((k) => !names.some((x) => x.trim().toLowerCase() === k.toLowerCase())).slice(0, 8);
 
@@ -431,12 +453,12 @@ export function LedgerNew() {
     rememberNames(game.names);
     saveSetup({ names: names.map((x) => x.trim()), plan, custom, rules });
     saveGame(game);
-    trackPlay('ledger');
-    navigate('/ledger/play');
+    trackPlay('skullking');
+    navigate('/skullking/play');
   };
 
   return (
-    <TablePage title="New game" back="/ledger" backLabel={NAME}>
+    <TablePage title="New game" back="/skullking" backLabel={NAME}>
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
         <Panel title="Who’s playing" icon={<Users className="text-primary size-5" />}>
           <p className="text-muted-foreground text-sm">In seating order, going left round the table: the deal passes this way.</p>
@@ -516,6 +538,7 @@ export function LedgerNew() {
               <Toggle checked={rules.loot} onChange={(loot) => set({ loot })} title="Loot" text="A loot alliance pays both players 20 when both make their bids." />
               <Toggle checked={rules.lostTricks} onChange={(lostTricks) => set({ lostTricks })} title="Kraken and White Whale" text="Count tricks that nobody wins, so the tricks still add up." />
               <Toggle checked={rules.wagers} onChange={(wagers) => set({ wagers })} title="Rascal of Roatan’s bet" text="Advanced pirates: bet 0, 10 or 20 on making your bid." />
+              <Toggle checked={rules.expansion} onChange={(expansion) => set({ expansion })} title="Expansion pack" text="First Mate Con, the Wild 15, Davy Jones and the rest: adds their bonuses." />
             </div>
           </Panel>
 
@@ -523,7 +546,7 @@ export function LedgerNew() {
             <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Rounds">
               {PLAN_IDS.map((id) => {
                 const picked = plan === id;
-                const c = cardsFor(id, n, custom);
+                const c = cardsFor(id, n, custom, rules.expansion);
                 return (
                   <button
                     key={id}
@@ -602,15 +625,16 @@ function CustomRounds({ custom, setCustom, cap }: { custom: number[]; setCustom:
 
 /* ---------- The game ---------- */
 
-export function LedgerPlay() {
+export function SkullKingPlay() {
   const [game, setGameState] = useState<Ledger | null>(loadGame);
   const [scored, setScored] = useState<number | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
   const [menu, setMenu] = useState(false);
+  const [room, setRoom] = useState(loadRoom);
   useWakeLock(!!game && !isOver(game));
 
   useEffect(() => {
-    if (!game) navigate('/ledger', true);
+    if (!game) navigate('/skullking', true);
   }, [game]);
   if (!game) return null;
 
@@ -626,12 +650,15 @@ export function LedgerPlay() {
   return (
     <TablePage
       title={over ? 'Final standings' : `Round ${index + 1} of ${game.cards.length}`}
-      back="/ledger"
+      back="/skullking"
       backLabel={NAME}
       action={
-        <Button variant="ghost" size="icon" aria-label="Game menu" onClick={() => setMenu(true)}>
-          <MoreHorizontal />
-        </Button>
+        <div className="flex items-center gap-1">
+          <RoomButton game={game} room={room} setRoom={setRoom} />
+          <Button variant="ghost" size="icon" aria-label="Game menu" onClick={() => setMenu(true)}>
+            <MoreHorizontal />
+          </Button>
+        </div>
       }
     >
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-start">
@@ -651,7 +678,7 @@ export function LedgerPlay() {
         </div>
         <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-20">
           {!over && (
-            <Panel title="Standings" icon={<Crown className="text-ledger-gold size-5" />}>
+            <Panel title="Standings" icon={<Crown className="text-skullking-gold size-5" />}>
               <MiniStandings game={game} />
             </Panel>
           )}
@@ -697,7 +724,6 @@ function RoundEntry({ game, update, onScored }: { game: Ledger; update: (l: Ledg
   const round = draft.round;
   const stage = draft.stage;
   const dealer = dealerOf(game, index);
-  const leader = leaderOf(game, index);
   const totals = totalsOf(game);
   const change = (fn: (r: Round) => Round) => update(editDraft(game, fn));
   const setAt = <K extends 'bids' | 'tricks' | 'cannon'>(key: K, seat: number, v: Round[K][number]) => change((r) => ({ ...r, [key]: r[key].map((x, i) => (i === seat ? v : x)) }));
@@ -710,18 +736,7 @@ function RoundEntry({ game, update, onScored }: { game: Ledger; update: (l: Ledg
 
   return (
     <>
-      <section className="ledger-sea flex flex-col gap-3 rounded-2xl p-4 text-white">
-        <div className="flex items-end gap-4">
-          <div className="flex-1">
-            <p className="text-sm font-semibold tracking-wide text-amber-200 uppercase">Round {index + 1}</p>
-            <p className="font-heading text-4xl leading-none font-bold">{cardWord(cards)}</p>
-          </div>
-          <RoundDots game={game} />
-        </div>
-        <p className="text-white/90">
-          <span className="font-semibold">{game.names[dealer]}</span> deals · <span className="font-semibold">{game.names[leader]}</span> leads
-        </p>
-      </section>
+      <RoundBanner game={game} />
 
       <div className="bg-muted grid grid-cols-2 gap-1 rounded-xl p-1" role="tablist" aria-label="Step">
         {(['bids', 'tricks'] as const).map((s, i) => (
@@ -782,8 +797,8 @@ function RoundEntry({ game, update, onScored }: { game: Ledger; update: (l: Ledg
                 <div className="ml-13 flex flex-wrap items-center gap-2">
                   <Outcome score={score} bid={round.bids[seat]} tricks={round.tricks[seat]} />
                   {hasExtras && (
-                    <Button type="button" variant="outline" size="sm" onClick={() => setBonusFor(seat)} className={cn(bonusCount > 0 && 'border-ledger-gold')}>
-                      <Gem className="text-ledger-gold" /> {bonusCount > 0 ? `Bonuses (${bonusCount})` : 'Bonuses'}
+                    <Button type="button" variant="outline" size="sm" onClick={() => setBonusFor(seat)} className={cn(bonusCount > 0 && 'border-skullking-gold')}>
+                      <Gem className="text-skullking-gold" /> {bonusCount > 0 ? `Bonuses (${bonusCount})` : 'Bonuses'}
                     </Button>
                   )}
                 </div>
@@ -798,9 +813,9 @@ function RoundEntry({ game, update, onScored }: { game: Ledger; update: (l: Ledg
             </span>
             <div className="min-w-0 flex-1">
               <p className="font-semibold">Nobody won it</p>
-              <p className="text-muted-foreground text-sm">Tricks lost to the Kraken or a White Whale</p>
+              <p className="text-muted-foreground text-sm">{game.rules.expansion ? 'The Kraken took it, or no card in it could win' : 'Tricks lost to the Kraken or a White Whale'}</p>
             </div>
-            <Stepper big label="Tricks nobody won" value={round.lost} max={Math.min(MAX_LOST, cards)} onChange={(v) => change((r) => ({ ...r, lost: v }))} />
+            <Stepper big label="Tricks nobody won" value={round.lost} max={lostMax(game.rules, cards)} onChange={(v) => change((r) => ({ ...r, lost: v }))} />
           </li>
         )}
       </ul>
@@ -817,11 +832,11 @@ function RoundEntry({ game, update, onScored }: { game: Ledger; update: (l: Ledg
             {stage === 'bids' ? (
               <BidNote sum={bidSum} cards={cards} />
             ) : problems.length === 0 ? (
-              <p className="text-ledger-good flex items-center gap-1 font-semibold">
+              <p className="text-skullking-good flex items-center gap-1 font-semibold">
                 <Check className="size-4" /> {trickWord(trickSum)} counted{lost ? `, ${lost} lost` : ''}
               </p>
             ) : (
-              <p className="text-ledger-bad font-semibold">{problems[0].message}</p>
+              <p className="text-skullking-bad font-semibold">{problems[0].message}</p>
             )}
           </div>
           {stage === 'bids' ? (
@@ -850,6 +865,25 @@ function RoundEntry({ game, update, onScored }: { game: Ledger; update: (l: Ledg
   );
 }
 
+/** The round being played: its cards, who deals and who leads. */
+export function RoundBanner({ game }: { game: Ledger }) {
+  const index = currentRound(game);
+  return (
+    <section className="skullking-sea flex flex-col gap-3 rounded-2xl p-4 text-white">
+      <div className="flex items-end gap-4">
+        <div className="flex-1">
+          <p className="text-sm font-semibold tracking-wide text-amber-200 uppercase">Round {index + 1}</p>
+          <p className="font-heading text-4xl leading-none font-bold">{cardWord(game.cards[index])}</p>
+        </div>
+        <RoundDots game={game} />
+      </div>
+      <p className="text-white/90">
+        <span className="font-semibold">{game.names[dealerOf(game, index)]}</span> deals · <span className="font-semibold">{game.names[leaderOf(game, index)]}</span> leads
+      </p>
+    </section>
+  );
+}
+
 function BidNote({ sum, cards }: { sum: number; cards: number }) {
   const diff = sum - cards;
   return (
@@ -868,7 +902,7 @@ function Outcome({ score, bid, tricks }: { score: SeatScore; bid: number; tricks
     <span
       className={cn(
         'inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold tabular-nums',
-        score.hit === 'exact' ? 'bg-ledger-good/15 text-ledger-good' : score.hit === 'glance' ? 'bg-ledger-gold/20 text-foreground' : 'bg-ledger-bad/12 text-ledger-bad',
+        score.hit === 'exact' ? 'bg-skullking-good/15 text-skullking-good' : score.hit === 'glance' ? 'bg-skullking-gold/20 text-foreground' : 'bg-skullking-bad/12 text-skullking-bad',
       )}
     >
       {score.hit === 'exact' ? <Check className="size-4" /> : <X className="size-4" />}
@@ -931,17 +965,18 @@ function BonusFields({ game, round, seat, onChange }: { game: Ledger; round: Rou
     <div className="flex flex-col gap-4">
       {game.rules.bonuses && (
         <ul className="flex flex-col divide-y">
-          {BONUS_KEYS.map((k) => {
+          {bonusKeysFor(game.rules).map((k) => {
             const info = BONUS_INFO[k];
-            const room = k === 'pirates' && skHeldElsewhere ? 0 : Math.max(0, info.max - othersHave(k));
+            const max = bonusMax(game.rules, k);
+            const room = k === 'pirates' && skHeldElsewhere ? 0 : Math.max(0, max - othersHave(k));
             return (
               <li key={k} className="flex items-center gap-3 py-2">
                 <BonusMark kind={k} />
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">{info.name}</p>
-                  <p className="text-muted-foreground text-sm">+{info.points} each</p>
+                  <p className="text-muted-foreground text-sm">{signed(info.points)} each</p>
                 </div>
-                <Stepper label={info.name} value={b[k]} max={Math.max(b[k], Math.min(info.max, b[k] + room))} onChange={(v) => setBonus(k, v)} />
+                <Stepper label={info.name} value={b[k]} max={Math.max(b[k], Math.min(max, b[k] + room))} onChange={(v) => setBonus(k, v)} />
               </li>
             );
           })}
@@ -950,7 +985,7 @@ function BonusFields({ game, round, seat, onChange }: { game: Ledger; round: Rou
       {game.rules.loot && (
         <div className="flex flex-col gap-2">
           <p className="font-semibold">Loot alliance with</p>
-          <p className="text-muted-foreground -mt-1 text-sm">Pick who shared a loot with them (whoever played it, or won the trick it was in). Both get 20 if both make their bids.</p>
+          <p className="text-muted-foreground -mt-1 text-sm">Pick who shared a loot with them (whoever played it, or won the trick it was in). Both get 20 if both make their bids exactly.</p>
           <div className="flex flex-wrap gap-2">
             {game.names.map((other, i) =>
               i === seat ? null : (
@@ -995,6 +1030,10 @@ function BonusMark({ kind }: { kind: keyof Bonus }) {
     mermaids: { bg: '#11867c', text: <Sparkles className="size-4" /> },
     pirates: { bg: '#c8452a', text: <Flag className="size-4" /> },
     skullKing: { bg: '#6a4c9c', text: <Crown className="size-4" /> },
+    eights: { bg: '#3f8123', text: '8' },
+    sevens: { bg: '#b3361f', text: '7' },
+    firstMate: { bg: '#a86a00', text: <Anchor className="size-4" /> },
+    monsters: { bg: '#2f6fd6', text: <Waves className="size-4" /> },
   };
   return (
     <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white shadow-sm" style={{ background: look[kind].bg }} aria-hidden>
@@ -1070,7 +1109,7 @@ function MiniStandings({ game }: { game: Ledger }) {
     <ol className="flex flex-col gap-1.5">
       {order.map(({ seat, total, place }) => (
         <li key={seat} className={cn('flex items-center gap-3 rounded-xl p-2', place === 1 && lead ? 'bg-highlight text-highlight-foreground' : 'bg-muted/50')}>
-          <span className="w-5 text-center font-semibold tabular-nums">{place === 1 && lead ? <Crown className="text-ledger-gold mx-auto size-5" aria-label="First" /> : place}</span>
+          <span className="w-5 text-center font-semibold tabular-nums">{place === 1 && lead ? <Crown className="text-skullking-gold mx-auto size-5" aria-label="First" /> : place}</span>
           <Face seat={seat} name={game.names[seat]} className="size-8 text-sm" />
           <span className="min-w-0 flex-1 truncate font-semibold">{game.names[seat]}</span>
           {place > 1 && lead && <span className="text-muted-foreground text-sm tabular-nums">{top - total} behind</span>}
@@ -1082,7 +1121,7 @@ function MiniStandings({ game }: { game: Ledger }) {
 }
 
 /** Every round, a column per player: points, and bid and tricks under them. Tap a scored round to fix it. */
-function Scorecard({ game, onPick }: { game: Ledger; onPick?: (round: number) => void }) {
+export function Scorecard({ game, onPick }: { game: Ledger; onPick?: (round: number) => void }) {
   const rows = history(game);
   const now = isOver(game) ? -1 : currentRound(game);
   return (
@@ -1212,7 +1251,7 @@ function EditRound({ game, index, onClose, onSave }: { game: Ledger; index: numb
                     <div className="flex flex-wrap gap-2">
                       {hasExtras && (
                         <Button type="button" variant="outline" size="sm" onClick={() => setBonusFor(seat)}>
-                          <Gem className="text-ledger-gold" /> Bonuses
+                          <Gem className="text-skullking-gold" /> Bonuses
                         </Button>
                       )}
                       {game.rules.cannonball && (
@@ -1228,11 +1267,11 @@ function EditRound({ game, index, onClose, onSave }: { game: Ledger; index: numb
             {game.rules.lostTricks && (
               <li className="flex items-center justify-between gap-2 py-3">
                 <span className="font-semibold">Tricks nobody won</span>
-                <Stepper label="Tricks nobody won" value={round.lost} max={Math.min(MAX_LOST, cards)} onChange={(v) => setRound((r) => ({ ...r, lost: v }))} />
+                <Stepper label="Tricks nobody won" value={round.lost} max={lostMax(game.rules, cards)} onChange={(v) => setRound((r) => ({ ...r, lost: v }))} />
               </li>
             )}
           </ul>
-          {problems.length > 0 && <p className="text-ledger-bad font-semibold">{problems[0].message}</p>}
+          {problems.length > 0 && <p className="text-skullking-bad font-semibold">{problems[0].message}</p>}
         </div>
       ) : (
         <div className="flex flex-col gap-3">
@@ -1250,16 +1289,36 @@ function EditRound({ game, index, onClose, onSave }: { game: Ledger; index: numb
 /* ---------- The end ---------- */
 
 function Final({ game, update }: { game: Ledger; update: (l: Ledger) => void }) {
-  const order = standings(game);
-  const winners = order.filter((o) => o.place === 1);
   const again = () => {
     const next = rematch(game);
     update(next);
-    trackPlay('ledger');
+    trackPlay('skullking');
   };
   return (
     <>
-      <section className="ledger-sea ledger-win relative flex flex-col items-center gap-2 overflow-hidden rounded-3xl p-6 text-center text-white">
+      <FinalStandings game={game} />
+      <div className="flex flex-wrap gap-2">
+        <Button size="lg" onClick={again}>
+          <RotateCcw /> Same crew again
+        </Button>
+        <ButtonLink href="/skullking/new" size="lg" variant="outline">
+          <Plus /> New game
+        </ButtonLink>
+        <Button size="lg" variant="ghost" onClick={() => update(undoRound(game))}>
+          <Undo2 /> Undo the last round
+        </Button>
+      </div>
+    </>
+  );
+}
+
+/** Who won, and everyone's places and numbers. */
+export function FinalStandings({ game }: { game: Ledger }) {
+  const order = standings(game);
+  const winners = order.filter((o) => o.place === 1);
+  return (
+    <>
+      <section className="skullking-sea skullking-win relative flex flex-col items-center gap-2 overflow-hidden rounded-3xl p-6 text-center text-white">
         <Trophy className="size-14 text-amber-300" />
         <p className="text-sm font-semibold tracking-[0.3em] text-amber-200 uppercase">{winners.length > 1 ? 'A tie at the top' : 'Captain of the table'}</p>
         <h1 className="font-heading text-4xl leading-tight font-bold">
@@ -1290,18 +1349,6 @@ function Final({ game, update }: { game: Ledger; update: (l: Ledger) => void }) 
           })}
         </ol>
       </Panel>
-
-      <div className="flex flex-wrap gap-2">
-        <Button size="lg" onClick={again}>
-          <RotateCcw /> Same crew again
-        </Button>
-        <ButtonLink href="/ledger/new" size="lg" variant="outline">
-          <Plus /> New game
-        </ButtonLink>
-        <Button size="lg" variant="ghost" onClick={() => update(undoRound(game))}>
-          <Undo2 /> Undo the last round
-        </Button>
-      </div>
     </>
   );
 }
@@ -1310,7 +1357,7 @@ function Final({ game, update }: { game: Ledger; update: (l: Ledger) => void }) 
 
 function GameMenu({ game, open, onClose, update }: { game: Ledger; open: boolean; onClose: () => void; update: (l: Ledger) => void }) {
   const [names, setNames] = useState(game.names);
-  const [view, setView] = useState<'menu' | 'rename' | 'rules'>('menu');
+  const [view, setView] = useState<'menu' | 'rename' | 'rules' | 'cards'>('menu');
   useEffect(() => {
     if (open) {
       setNames(game.names);
@@ -1320,7 +1367,7 @@ function GameMenu({ game, open, onClose, update }: { game: Ledger; open: boolean
   const over = isOver(game);
   const item = (icon: ReactNode, title: string, text: string, onClick: () => void, danger = false) => (
     <button type="button" onClick={onClick} className="hover:bg-muted focus-visible:ring-ring flex min-h-14 w-full items-center gap-3 rounded-xl p-3 text-left focus-visible:ring-2 focus-visible:outline-none">
-      <span className={cn('flex size-10 shrink-0 items-center justify-center rounded-full', danger ? 'bg-ledger-bad/12 text-ledger-bad' : 'bg-muted')}>{icon}</span>
+      <span className={cn('flex size-10 shrink-0 items-center justify-center rounded-full', danger ? 'bg-skullking-bad/12 text-skullking-bad' : 'bg-muted')}>{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="block font-semibold">{title}</span>
         <span className="text-muted-foreground block text-sm">{text}</span>
@@ -1331,7 +1378,7 @@ function GameMenu({ game, open, onClose, update }: { game: Ledger; open: boolean
     <Dialog
       open={open}
       onClose={onClose}
-      title={view === 'rename' ? 'Rename players' : view === 'rules' ? 'How it scores' : 'This game'}
+      title={view === 'rename' ? 'Rename players' : view === 'rules' ? 'How it scores' : view === 'cards' ? 'How the cards work' : 'This game'}
       description={view === 'menu' ? `${planName(game.plan)} · ${game.rules.scoring === 'rascal' ? 'Rascal' : 'classic'} scoring · ${game.names.length} players` : undefined}
       footer={
         view === 'rename' ? (
@@ -1350,13 +1397,14 @@ function GameMenu({ game, open, onClose, update }: { game: Ledger; open: boolean
               <Check /> Save
             </Button>
           </>
-        ) : view === 'rules' ? (
+        ) : view !== 'menu' ? (
           <Button onClick={() => setView('menu')}>Back</Button>
         ) : undefined
       }
     >
       {view === 'menu' && (
         <div className="-mx-2 flex flex-col">
+          {item(<Layers className="size-5" />, 'How the cards work', 'What beats what, expansion cards too.', () => setView('cards'))}
           {item(<Pencil className="size-5" />, 'Rename players', 'Fix a name; the scores stay put.', () => setView('rename'))}
           {item(<Skull className="size-5" />, 'How it scores', 'The points for bids and bonuses in this game.', () => setView('rules'))}
           {!over &&
@@ -1378,9 +1426,10 @@ function GameMenu({ game, open, onClose, update }: { game: Ledger; open: boolean
             over ? 'It stays in past games on the front page.' : 'Its scores are gone for good.',
             () => {
               if (!over && !confirm('Throw away this game’s scores?')) return;
+              if (!over) closeRoom();
               saveGame(null);
               onClose();
-              navigate('/ledger');
+              navigate('/skullking');
             },
             !over,
           )}
@@ -1397,6 +1446,7 @@ function GameMenu({ game, open, onClose, update }: { game: Ledger; open: boolean
         </ol>
       )}
       {view === 'rules' && <ScoringNotes rules={game.rules} />}
+      {view === 'cards' && <CardsGuide />}
     </Dialog>
   );
 }
