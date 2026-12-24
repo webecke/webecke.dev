@@ -2,7 +2,7 @@
 // (worker/skullking/venue.ts) and its API (worker/skullking/api.ts), on real SQLite.
 import type { WebeckeUser } from '@webecke/sdk';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_RULES, emptyRound, newLedger, parseLedger, type Ledger } from '../shared/skullking';
+import { ALL_SETS, MAX_PLAYERS, DEFAULT_RULES, emptyRound, newLedger, parseLedger, type Ledger } from '../shared/skullking';
 import { MAX_MESSAGE, MAX_ROOMS, ROOM_FOR_MS, parseMessage, type RoomData, type RoomMessage, type RoomView } from '../shared/skullking-room';
 import type { Person } from '../shared/venue';
 import type { Env } from '../worker/env';
@@ -118,9 +118,9 @@ describe('a score’s room', () => {
   it('refuses messages that make no sense, and takes the biggest real game', () => {
     for (const raw of [null, 'nope', 'null', '{}', '{"t":"score"}', '{"t":"score","ledger":{"v":1}}', JSON.stringify({ t: 'score', ledger: game('x'.repeat(41)) }), ' '.repeat(MAX_MESSAGE) + '{"t":"end"}'])
       expect(parseMessage(raw)).toBeNull();
-    const names = Array.from({ length: 8 }, () => '“'.repeat(16));
-    const big = newLedger({ names, firstDealer: 0, plan: 'custom', custom: Array(20).fill(9), rules: DEFAULT_RULES, now: 1, id: 'big' });
-    const full = { ...big, rounds: Array.from({ length: 20 }, () => ({ ...emptyRound(8), loot: [[0, 1], [2, 3]] })), draft: null };
+    const names = Array.from({ length: MAX_PLAYERS }, () => '“'.repeat(16));
+    const big = newLedger({ names, firstDealer: 0, plan: 'custom', custom: Array(20).fill(9), rules: { ...DEFAULT_RULES, sets: ALL_SETS }, now: 1, id: 'big' });
+    const full = { ...big, rounds: Array.from({ length: 20 }, () => ({ ...emptyRound(MAX_PLAYERS), loot: [[0, 1], [2, 3]] })), draft: null };
     expect(parseLedger(full)).not.toBeNull();
     expect(parseMessage(JSON.stringify({ t: 'score', ledger: full }))).not.toBeNull();
   });

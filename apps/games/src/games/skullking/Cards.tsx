@@ -141,8 +141,8 @@ const SECTIONS: Section[] = [
         count: '8, one of each a color',
         text: 'Ordinary number cards. If two the same tie, the first played wins.',
         bonus: [
-          { key: 'eights', when: 'for each of these 8s in your tricks' },
-          { key: 'sevens', when: 'for each of these 7s, if you make your bid' },
+          { key: 'eights', when: 'for each of these 8s in your tricks, if you make your bid' },
+          { key: 'sevens', when: 'for each of these 7s in your tricks, if you make your bid' },
         ],
       },
       { name: 'Mary Thorne', art: ['mary'], set: 'mary', count: '1', text: 'A pirate like the others. Her power: pick a card from anyone’s hand without looking, your own included. They have to play it in the next trick, whatever is led.' },
@@ -215,7 +215,7 @@ export function CardsGuide({ sets }: { sets?: Sets }) {
                 </div>
               ))}
             </dl>
-            <p className="text-muted-foreground border-t pt-3 text-sm">Bonus points, and the 7s’ penalty, count only if you make your bid (half on a glancing blow with Rascal scoring).</p>
+            <p className="text-muted-foreground border-t pt-3 text-sm">Bonus points, and the 7s’ penalty, count only if you make your bid (with Rascal scoring, half on a glancing blow, but nothing for the expansion’s 7s and 8s).</p>
           </Panel>
         </div>
       )}

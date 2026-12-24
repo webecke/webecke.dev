@@ -16,9 +16,10 @@
  *   pirate takes +20, each pirate your Skull King takes +30, the Skull King taken by your
  *   mermaid +40. A loot alliance pays both players 20 when both make their bids exactly
  *   (Rascal too: the publisher's FAQ says off by one earns no loot).
- * - The expansion pack adds bonuses, on the same terms: each of its 8s +5 and 7s −5, First
- *   Mate Con taken by the Skull King or a mermaid +30, and each sea monster taken with Davy
- *   Jones' Locker +20. Its 0/14s earn nothing.
+ * - The expansion pack adds bonuses, on the same terms: First Mate Con taken by the Skull
+ *   King or a mermaid +30, and each sea monster taken with Davy Jones' Locker +20. Each of
+ *   its 8s is +5 and each 7 −5, but only on an exact bid, Rascal too: its rules say "only if
+ *   their bid is correct". Its 0/14s earn nothing.
  * - Rascal of Roatan's bet (an advanced pirate ability): 0, 10 or 20, won on an exact
  *   bid and lost otherwise.
  * - The Kraken destroys a trick, and a White Whale trick of only special cards is thrown
@@ -26,7 +27,8 @@
  */
 
 export const MIN_PLAYERS = 2;
-export const MAX_PLAYERS = 8;
+/** The box is for 8. With the whole expansion pack 9 can play all ten rounds, and more can with smaller hands (see cardCap). */
+export const MAX_PLAYERS = 12;
 export const NAME_LENGTH = 16;
 /** The most rounds a custom game can have, and the most cards in a hand. */
 export const MAX_ROUNDS = 20;
@@ -144,6 +146,9 @@ export const BONUS_INFO: Record<BonusKey, { points: number; max: number; name: s
   firstMate: { points: 30, max: 1, name: 'First Mate Con taken by your Skull King or mermaid', short: 'First Mate' },
   monsters: { points: 20, max: 3, name: 'Sea monster taken with Davy Jones’ Locker', short: 'Sea monster' },
 };
+
+/** Bonuses that need an exact bid under any scoring: a glancing blow gets none of them, not half. */
+export const EXACT_ONLY: readonly BonusKey[] = ['eights', 'sevens'];
 
 const MONSTERS = ['kraken', 'whale', 'stingray'] as const;
 /** How many of a bonus this game's deck has: Mary Thorne is one more pirate, and Davy Jones only takes the sea monsters that are in. */
@@ -282,7 +287,7 @@ export interface SeatScore {
   total: number;
 }
 
-const bonusPoints = (b: Bonus) => BONUS_KEYS.reduce((sum, k) => sum + b[k] * BONUS_INFO[k].points, 0);
+const bonusPoints = (b: Bonus, hit: Hit) => BONUS_KEYS.reduce((sum, k) => sum + b[k] * BONUS_INFO[k].points * (EXACT_ONLY.includes(k) && hit !== 'exact' ? 0 : shareOf(hit)), 0);
 
 /** How a seat's bid went: exact, off by one (which only Rascal grapeshot rewards) or a miss. */
 function hitOf(l: Ledger, round: Round, seat: number): Hit {
@@ -309,8 +314,7 @@ export function scoreSeat(l: Ledger, round: Round, index: number, seat: number):
   } else {
     base = 10 * cards * shareOf(hit);
   }
-  const share = shareOf(hit);
-  const bonus = l.rules.bonuses ? bonusPoints(round.bonus[seat]) * share : 0;
+  const bonus = l.rules.bonuses ? bonusPoints(round.bonus[seat], hit) : 0;
   let loot = 0;
   if (l.rules.sets.loot)
     for (const [a, b] of round.loot) {

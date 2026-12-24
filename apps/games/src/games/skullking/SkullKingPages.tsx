@@ -48,6 +48,7 @@ import {
   BONUS_INFO,
   BONUS_KEYS,
   BOX_SETS,
+  EXACT_ONLY,
   EXPANSION_SETS,
   SET_INFO,
   MAX_CARDS,
@@ -112,7 +113,7 @@ const NAME = 'Skull King';
 /* ---------- Small parts ---------- */
 
 /** Each seat's color, dark enough for a white letter on it. Every place that shows one shows the name too. */
-const SEAT_COLORS = ['#c8452a', '#11867c', '#a86a00', '#6a4c9c', '#2f6fd6', '#b8174e', '#3f8123', '#4d566b'];
+const SEAT_COLORS = ['#c8452a', '#11867c', '#a86a00', '#6a4c9c', '#2f6fd6', '#b8174e', '#3f8123', '#4d566b', '#8a4b2a', '#9a2fa0', '#0f6e94', '#6b6a12'];
 export const seatColor = (seat: number) => SEAT_COLORS[seat % SEAT_COLORS.length];
 
 export function Face({ seat, name, className }: { seat: number; name: string; className?: string }) {
@@ -378,7 +379,7 @@ function ScoringNotes({ rules }: { rules: Rules }) {
           ...(rules.cannonball ? ([['Cannonball, exact', '15 × cards dealt; off at all, nothing']] as [string, string][]) : []),
         ];
   const bonus: [string, string][] = [
-    ...(rules.bonuses ? bonusKeysFor(rules).map((k): [string, string] => [BONUS_INFO[k].name.replace(' your ', ' the '), signed(BONUS_INFO[k].points)]) : []),
+    ...(rules.bonuses ? bonusKeysFor(rules).map((k): [string, string] => [`${BONUS_INFO[k].name.replace(' your ', ' the ')}${rules.scoring === 'rascal' && EXACT_ONLY.includes(k) ? ' (direct hit only)' : ''}`, signed(BONUS_INFO[k].points)]) : []),
     ...(rules.sets.loot ? ([['Loot alliance, both bids exact', '+20 each']] as [string, string][]) : []),
   ];
   return (
@@ -1037,7 +1038,7 @@ function BonusFields({ game, round, seat, onChange }: { game: Ledger; round: Rou
                 <CardArt card={BONUS_ART[k]} className="w-11" />
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">{info.name}</p>
-                  <p className="text-muted-foreground text-sm">{signed(info.points)} each</p>
+                  <p className="text-muted-foreground text-sm">{signed(info.points)} each{game.rules.scoring === 'rascal' && EXACT_ONLY.includes(k) && ', on a direct hit only'}</p>
                 </div>
                 <Stepper label={info.name} value={b[k]} max={Math.max(b[k], Math.min(max, b[k] + room))} onChange={(v) => setBonus(k, v)} />
               </li>
@@ -1223,7 +1224,7 @@ export function Scorecard({ game, onPick }: { game: Ledger; onPick?: (round: num
                         <span className={cn('block font-semibold', pointsClass(row.scores[seat].total))}>{signed(row.scores[seat].total)}</span>
                         <span className="text-muted-foreground block text-xs">
                           {round.bids[seat]}/{round.tricks[seat]}
-                          {row.scores[seat].bonus + row.scores[seat].loot > 0 && ' ★'}
+                          {(row.scores[seat].bonus !== 0 || row.scores[seat].loot > 0) && ' ★'}
                         </span>
                       </>
                     ) : i === now ? (

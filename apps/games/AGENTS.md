@@ -1126,12 +1126,14 @@ solve was played, come from the phone's clock.
 **Skull King** (`/skullking`) is a score tracker for Skull King, the
 pirate trick-taking card game, played with a real deck: the phone does the math and keeps
 the scorecard. It uses the game's name only to say what it scores; its look, art and
-layout are its own, with none of the publisher's card art or logos. **New game** (`/skullking/new`) takes 2 to 8
+layout are its own, with none of the publisher's card art or logos. **New game** (`/skullking/new`) takes 2 to 12
 names in seating order (names from earlier games are offered), who deals first, the
 scoring (**Classic**, or **Rascal** with an optional **Cannonball**), bonus points, the **cards you're using** and the
 rounds: the rulebook's plans (Standard 1 to 10, Even Keeled, Skip to the Brawl,
-Swift-n-Salty, Broadside Barrage, Whirlpool, Past Your Bedtime) or your own. With 8
-players the box can't give everyone 10, so the biggest hands repeat 9 (`cardCap`).
+Swift-n-Salty, Broadside Barrage, Whirlpool, Past Your Bedtime) or your own. When
+the deck can't give everyone 10, the biggest hands repeat what it can (`cardCap`): 8 players get
+9 from the box, 9 get all 10 with the whole expansion pack, and 12 get 7. The expansion's 7s
+(−5) and 8s (+5) count only on an exact bid, with Rascal scoring too (`EXACT_ONLY`).
 
 The **cards you're using** (`Sets` in `shared/skullking.ts`) are a checkbox for each optional
 card: the Kraken, White Whale, loot and the pirates' powers from the box, and each of the
