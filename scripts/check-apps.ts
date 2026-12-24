@@ -41,6 +41,11 @@ export interface AppPlan {
   build: boolean;
   /** Serves static files from dist/. */
   assets: boolean;
+  /**
+   * Sends notifications ("notify": true in app.json): the deploy writes its WEBECKE_NOTIFY
+   * binding (scripts/app-notify.ts), since apps can't declare service bindings.
+   */
+  notify: boolean;
 }
 
 export interface CheckResult {
@@ -232,7 +237,7 @@ export function readJsonc(text: string): { value: unknown; errors: string[] } {
 /**
  * Checks one app folder. `access` is from its app.json.
  */
-export function checkApp(appDir: string, slug: string, access: string[] | 'public'): { errors: string[]; plan?: AppPlan } {
+export function checkApp(appDir: string, slug: string, access: string[] | 'public', options: { notify?: boolean } = {}): { errors: string[]; plan?: AppPlan } {
   const errors: string[] = [];
   const fail = (msg: string) => errors.push(`apps/${slug}: ${msg}`);
 
@@ -360,7 +365,7 @@ export function checkApp(appDir: string, slug: string, access: string[] | 'publi
   const assets = 'assets' in config;
   if (assets && !build) fail('package.json: an app with "assets" needs a "build" script that writes dist/');
 
-  return { errors, plan: { slug, migrate, build, assets } };
+  return { errors, plan: { slug, migrate, build, assets, notify: options.notify === true } };
 }
 
 const stringList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
@@ -454,7 +459,7 @@ export function checkApps(appsDir: string): CheckResult {
   const plan: AppPlan[] = [];
   for (const app of registry.apps) {
     if (!app.slug || !existsSync(join(appsDir, app.slug))) continue; // already reported by buildRegistry
-    const r = checkApp(join(appsDir, app.slug), app.slug, app.access ?? ['family']);
+    const r = checkApp(join(appsDir, app.slug), app.slug, app.access ?? ['family'], { notify: app.notify === true });
     errors.push(...r.errors);
     if (r.plan) plan.push(r.plan);
   }

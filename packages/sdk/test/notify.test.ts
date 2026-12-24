@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { checkMessage, fakeNotify, notify, NotifyError, pushPayload, type CheckedMessage, type NotifyBinding } from '../src/notify';
+import { checkMessage, fakeNotify, notify, NotifyError, pushPayload, pushServiceKind, type CheckedMessage, type NotifyBinding } from '../src/notify';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -166,5 +166,34 @@ describe('fakeNotify', () => {
     expect(await binding.send({ to: ['a'], title: '' } as CheckedMessage)).toEqual({ ok: false, error: 'bad_request' });
     expect(await binding.send({ to: 'all', title: 'x', path: '/' })).toEqual({ ok: true, sent: 0 });
     expect(binding.messages).toEqual([{ to: 'all', title: 'x', path: '/' }]);
+  });
+});
+
+describe('pushServiceKind', () => {
+  it('knows the browsers’ push services', () => {
+    expect(pushServiceKind('https://web.push.apple.com/QGuQyavXut')).toBe('apple');
+    expect(pushServiceKind('https://fcm.googleapis.com/fcm/send/abc:def')).toBe('chrome');
+    expect(pushServiceKind('https://updates.push.services.mozilla.com/wpush/v2/gAAA')).toBe('firefox');
+    expect(pushServiceKind('https://sg2p.notify.windows.com/w/?token=AQE')).toBe('edge');
+  });
+
+  it('refuses anything else, so Notify can’t be pointed at other URLs', () => {
+    for (const url of [
+      'http://web.push.apple.com/x',
+      'https://web.push.apple.com.example.com/x',
+      'https://example.com/web.push.apple.com',
+      'https://web.push.apple.com:8443/x',
+      'https://user:pass@fcm.googleapis.com/x',
+      'https://notify.windows.com/x',
+      'https://a.b.notify.windows.com/x',
+      'https://evil.notify.windows.com.example.com/x',
+      'https://fcm.googleapis.com./x',
+      `https://web.push.apple.com/${'a'.repeat(3000)}`,
+      'not a url',
+      42,
+      null,
+    ]) {
+      expect(pushServiceKind(url), String(url)).toBeNull();
+    }
   });
 });

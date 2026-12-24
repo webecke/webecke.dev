@@ -146,12 +146,41 @@ jobs:
           done 3< "$RUNNER_TEMP/missing.txt"
           node "$WRANGLER" d1 list --json > "$d1"
           node "$TSX" scripts/app-databases.ts connect --d1 "$d1" --plan "$plan"
+      # Apps can't declare service bindings (check-apps refuses them). An app with
+      # "notify": true gets exactly one, to Notify, with its own slug in props, written
+      # here after the checks (scripts/app-notify.ts).
+      - name: Connect app notifications
+        run: node "$TSX" scripts/app-notify.ts connect --plan "$RUNNER_TEMP/plan.json"
       - name: Migrate Account's database
         if: needs.test.outputs.platform != 'false'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node "$WRANGLER" d1 migrations apply webecke-account --remote --config platform/account/wrangler.jsonc
+      - name: Prepare Account
+        if: needs.test.outputs.platform != 'false'
+        run: |
+          node "$TSX" scripts/gen-registry.ts
+          # Each app's icon.svg as a PNG for "Your apps" (Account's `npm run icons` does the same).
+          node "$TSX" scripts/app-icons.ts
+          node "$TAILWIND" -i platform/account/src/ui/styles.css -o platform/account/public/app.css --minify
+          # The shared fonts (Account's `npm run css` does the same).
+          rm -rf platform/account/public/fonts
+          cp -R packages/ui/fonts platform/account/public/fonts
+      - name: Deploy Account
+        if: needs.test.outputs.platform != 'false'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node "$WRANGLER" deploy --config platform/account/wrangler.jsonc
+      # Notify binds Account's NotifyRPC, and apps with notifications bind Notify, so
+      # Account goes first, then Notify, then the apps.
+      - name: Deploy Notify
+        if: needs.test.outputs.platform != 'false'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node "$WRANGLER" deploy --config platform/notify/wrangler.jsonc
       # Apps go before the gate: the gate can't bind a Worker that doesn't exist yet.
       # Each app deploys its ready-made bundle (--no-bundle) from its own artifact, with
       # only its own dist/.
@@ -175,22 +204,6 @@ jobs:
             node "$WRANGLER" deploy "$own/bundle/index.js" --no-bundle --config "apps/$slug/wrangler.jsonc"
             echo "::endgroup::"
           done 3< "$RUNNER_TEMP/apps.txt"
-      - name: Prepare Account
-        if: needs.test.outputs.platform != 'false'
-        run: |
-          node "$TSX" scripts/gen-registry.ts
-          # Each app's icon.svg as a PNG for "Your apps" (Account's `npm run icons` does the same).
-          node "$TSX" scripts/app-icons.ts
-          node "$TAILWIND" -i platform/account/src/ui/styles.css -o platform/account/public/app.css --minify
-          # The shared fonts (Account's `npm run css` does the same).
-          rm -rf platform/account/public/fonts
-          cp -R packages/ui/fonts platform/account/public/fonts
-      - name: Deploy Account
-        if: needs.test.outputs.platform != 'false'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: node "$WRANGLER" deploy --config platform/account/wrangler.jsonc
       - name: Prepare the gate
         if: needs.test.outputs.platform != 'false'
         run: node "$TSX" platform/gate/scripts/gen-config.ts

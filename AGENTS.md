@@ -145,6 +145,12 @@ breaks one:
 - **Spam on public forms:** list the form's paths in `humanCheck` in `app.json` and use
   `useHumanCheck()`; the gate checks with Cloudflare Turnstile. Never add Turnstile keys
   or your own check to an app.
+- **Notifications come from the SDK only:** `"notify": true` in `app.json`, `usePush()`
+  from `@webecke/sdk/react` for the on/off button and settings screen, and `notify()` from
+  `@webecke/sdk/notify` to send (see the SDK README). Never add push libraries, push keys
+  or a service worker of the app's own. People turn them on themselves, from a tap; an
+  app can only reach people who did. Lock screens show notifications to whoever holds the
+  phone, so keep them short and leave out anything private.
 - **Builders:** `"builders": true` in `app.json` lets the build bot change the app
   (`docs/builders.md`). Only the owner turns it on.
 - **Who can open it:** `access` in `apps/<slug>/app.json`. Leave out the field for

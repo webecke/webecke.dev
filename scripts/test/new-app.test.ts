@@ -49,7 +49,7 @@ describe('new-app', () => {
 
     const { errors, plan } = checkApps(dir);
     expect(errors).toEqual([]);
-    expect(plan).toEqual([{ slug: 'recipes', migrate: true, build: true, assets: true }]);
+    expect(plan).toEqual([{ slug: 'recipes', migrate: true, build: true, assets: true, notify: false }]);
     expect(existsSync(join(app, 'icon.svg'))).toBe(true);
     expect(await checkIcons(dir, ['recipes'])).toEqual([]);
   });

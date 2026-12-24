@@ -21,6 +21,7 @@ import {
   type Saved,
   noAccessPage,
   notFoundPage,
+  notificationsPage,
   picturePage,
   pleaseSignInPage,
   SECURITY_HEADERS,
@@ -29,6 +30,7 @@ import {
   signOutConfirmPage,
 } from './pages';
 import { cleanDisplayName, findPeople as findVisiblePeople, isVisibility, parsePeopleRequest, saveProfile, type Visibility } from './people';
+import { notificationsOf, notifyApp, turnOffApp } from './push';
 import { findApp, type Registry } from './registry';
 import type { ExchangeResult, FindPeopleResult } from './rpc-types';
 
@@ -237,7 +239,8 @@ async function home(r: Req): Promise<Response> {
   const profileSaved = q.get('profile');
   const saved: Saved | null =
     q.get('picture') === 'saved' ? 'picture' : profileSaved === 'name' || profileSaved === 'visibility' ? profileSaved : null;
-  return homePage({ user, apps, groups: subject.groups, saved, headers: { 'set-cookie': hintCookie(env, true) ?? '' } });
+  const notifications = deps.registry.apps.some((app) => app.notify === true && canAccess(subject, app));
+  return homePage({ user, apps, groups: subject.groups, saved, notifications, headers: { 'set-cookie': hintCookie(env, true) ?? '' } });
 }
 
 /**
@@ -259,6 +262,41 @@ async function picture(r: Req): Promise<Response> {
     return badRequestPage('Pick one of the goats and try again.');
   }
   return redirect('/?picture=saved', [], 303);
+}
+
+/**
+ * /notifications: the apps this person has notifications on for, on which kinds of
+ * device, and a Turn off for each (POST, only from our own pages), which removes all
+ * their devices for that app. Turning on happens only inside an app.
+ */
+async function notifications(r: Req): Promise<Response> {
+  const { request, deps } = r;
+  if (request.method === 'POST' && !isSameOrigin(request, deps.env)) return forbiddenPage();
+  const user = await currentUser(authOf(deps), r);
+  if (!user) {
+    if (request.method === 'GET') return redirect(`/login?${new URLSearchParams({ return: '/notifications' })}`);
+    return pleaseSignInPage('/notifications');
+  }
+  if (request.method === 'POST') {
+    const f = await form(request);
+    const app = notifyApp(deps.registry, f?.get('app'));
+    if (!app) return badRequestPage();
+    await turnOffApp(deps.env.DB, user.id, app.slug);
+    return redirect(`/notifications?${new URLSearchParams({ off: app.slug })}`, [], 303);
+  }
+  const list = await notificationsOf(deps.env.DB, deps.registry, user.id);
+  const off = notifyApp(deps.registry, new URL(request.url).searchParams.get('off'));
+  return notificationsPage({
+    user,
+    apps: list.map(({ app, devices }) => ({
+      slug: app.slug,
+      name: appName(app),
+      url: appUrl(deps.env, app.slug),
+      icon: app.icon ? `/app-icons/${app.slug}.png` : null,
+      devices,
+    })),
+    turnedOff: off ? appName(off) : null,
+  });
 }
 
 /**
@@ -325,6 +363,7 @@ export async function handleRequest(request: Request, deps: Deps): Promise<Respo
     : path === '/logout' && (method === 'GET' || method === 'POST') ? logout
     : path === '/' && method === 'GET' ? home
     : path === '/picture' && (method === 'GET' || method === 'POST') ? picture
+    : path === '/notifications' && (method === 'GET' || method === 'POST') ? notifications
     : path === '/profile' && method === 'POST' ? profile
     : path === '/admin' || path.startsWith('/admin/') ? admin
     : null;
@@ -339,7 +378,7 @@ export async function handleRequest(request: Request, deps: Deps): Promise<Respo
     }
     return res;
   }
-  if (['/authorize', '/login', '/logout', '/', '/picture', '/profile'].includes(path)) {
+  if (['/authorize', '/login', '/logout', '/', '/picture', '/notifications', '/profile'].includes(path)) {
     return new Response('Method not allowed', { status: 405, headers: SECURITY_HEADERS });
   }
   return notFoundPage();

@@ -22,6 +22,7 @@ import {
   NOTIFY_MAX_TITLE,
   NOTIFY_MAX_TO,
   RESERVED_PATH_PREFIX,
+  type PushDeviceKind,
 } from './types';
 
 export interface NotifyMessage {
@@ -246,4 +247,31 @@ export function fakeNotify(answer?: (message: CheckedMessage) => SendResult): Fa
       return { ok: true, sent: result.message.to === 'all' ? 0 : result.message.to.length };
     },
   };
+}
+
+// ---------- push services ----------
+
+/** Longest push endpoint Account keeps. */
+export const MAX_PUSH_ENDPOINT = 2048;
+
+/**
+ * The push services browsers use. Notify POSTs to whatever is stored, so nothing else
+ * may be: no using notifications to reach other URLs.
+ */
+export function pushServiceKind(endpoint: unknown): PushDeviceKind | null {
+  if (typeof endpoint !== 'string' || endpoint.length > MAX_PUSH_ENDPOINT) return null;
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
+  const host = url.hostname;
+  if (host === 'web.push.apple.com') return 'apple';
+  if (host === 'fcm.googleapis.com') return 'chrome';
+  if (host === 'updates.push.services.mozilla.com') return 'firefox';
+  // Edge on Windows: <region>.notify.windows.com (Edge elsewhere uses Google's).
+  if (/^[a-z0-9-]+\.notify\.windows\.com$/.test(host)) return 'edge';
+  return null;
 }

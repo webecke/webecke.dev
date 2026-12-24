@@ -88,6 +88,8 @@ export const PUSH_PATH = '/_webecke/push';
 export const PUSH_SW_PATH = '/_webecke/push/sw.js';
 /** Its scope: no page lives here, so it never controls the app's pages. */
 export const PUSH_SW_SCOPE = '/_webecke/push/';
+/** Largest body the gate (and the local stand-in) takes on /_webecke/push/on, off and status. */
+export const PUSH_BODY_LIMIT = 4096;
 
 export const NOTIFY_MAX_TITLE = 80;
 export const NOTIFY_MAX_BODY = 300;
