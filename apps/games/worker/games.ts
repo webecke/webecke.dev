@@ -42,6 +42,7 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   chess: (request, env, user) =>
     /^\/api\/chess\/games(\/|$)/.test(new URL(request.url).pathname) ? handleChess(request, env, user) : handleTable('chess', request, env, user),
   tack: (request, env, user) => handleTack(request, env, user),
+  // Mafia plays in Webecke Party rooms; its API is only your record.
   mafia: (request, env, user) => handleMafia(request, env, user),
   runes: (request, env, user) => handleTable('runes', request, env, user),
   // Rounds keeps its progress on the phone: nothing on the server.

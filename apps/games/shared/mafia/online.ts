@@ -1,6 +1,6 @@
 /**
- * Mafia online: what the page and the Worker send each other. Each game lives in its own
- * Durable Object (worker/mafia/), which the page talks to over a WebSocket. The game
+ * Mafia online: what the page and the rules send each other. A game plays in a Webecke
+ * Party room (activity.ts), or on the phone in practice (practice.ts). The game
  * sends everyone the game as *they* may see it: your own role, your Mafia teammates if
  * you're in the Mafia, the dead's roles if the settings reveal them, and everything at the
  * end (or to a narrating host). Account ids never leave the Worker: players are known by a
@@ -223,18 +223,8 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
 
 export { CODE_ALPHABET, CODE_LENGTH, isCode, normalizeCode } from '../venue';
 
-/** A code's game may start over as a new one after this long without a change. */
+/** How long an old lobby's game kept its code without a change (worker/venue/codes.ts still asks, until the cleanup). */
 export const CODE_REUSE_MS = 2 * 24 * 60 * 60 * 1000;
-/** How many unfinished games one person may host at once. */
-export const MAX_HOSTED = 5;
-
-/** A game, as GET /api/mafia/games/<code> tells the join box. */
-export interface GameSummary {
-  code: string;
-  phase: Phase;
-  players: number;
-}
-
 /** A signed-in person's Mafia record. */
 export interface MafiaRecord {
   played: number;
