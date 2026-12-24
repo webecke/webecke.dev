@@ -1,0 +1,19 @@
+# Temporary: runs the deploy's job graph without deploying. Removed before review.
+name: Temporary check
+on:
+  push:
+    branches: [claude/dazzling-euler-clk5n3]
+permissions:
+  contents: read
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+  after:
+    needs: test
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "$P $A"
+        env:
+          P: ${{ needs.test.outputs.platform }}
+          A: ${{ needs.test.outputs.apps }}

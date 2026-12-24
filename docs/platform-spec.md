@@ -676,11 +676,12 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
    No job here has Cloudflare access, and each installs with `npm ci --ignore-scripts`,
    so no package's install script runs anywhere.
    - `test`: the app checks, then typechecks and the SDK, UI, Account, gate, scripts
-     and app tests, in the sandbox (below).
+     and app tests, side by side (`.github/typecheck-and-test.sh`), in the sandbox (below).
    - `plan`: the app checks, and their plan: one entry per app to build.
    - `app`: one job per app (a matrix over the plan), each on its own runner from a
      clean checkout, so no app's build can touch another's. Each runs the app checks,
-     then `.github/build-app.sh`: the app's `npm run build` and `wrangler deploy
+     then `.github/build-app.sh`: the app's `npm run build` (minus a leading `npm run
+     typecheck &&`, which `test` already covers) and `wrangler deploy
      --dry-run --outdir` (the bundle) in the sandbox; then, outside it, every file in
      git must be unchanged in the sandbox's copy (so the bundle was made from what the
      checks passed), and the bundle and `dist/` must be plain files and folders. Only
@@ -689,7 +690,7 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
      app starts from it), and packages Account and the gate as the deploy does, without
      deploying. It runs alongside the others.
    - `build`: the required check. Passes only if `plan`, every `app` job and `platform`
-     did.
+     did. Pull requests only: the deploy needs every job here to pass anyway.
 
    **The build guard** (`scripts/build-guard.ts`), in `plan`, so it feeds `build`. For a
    pull request whose author ends in `[bot]` (except dependabot and renovate), it fails
@@ -762,8 +763,9 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
      Account (after building its registry, stylesheet, fonts and app icons) → gate
      (apps must exist before the gate binds them).
 
-Account and the gate deploy every run. Apps deploy when they changed since the last
-successful deploy, and all of them after a failed one, so the live site still matches
+Apps deploy when they changed since the last successful deploy. Account and the gate deploy
+when one of those changes was to an app's `app.json` or `icon.svg`, the only app files they
+are built from (`ci-scope.ts --platform`). Everything deploys after a failed deploy, so the live site still matches
 `main` after a failed run.
 
 **App checks** (`scripts/check-apps.ts`). These are an allow-list: a wrangler key that
