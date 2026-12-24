@@ -1126,14 +1126,19 @@ solve was played, come from the phone's clock.
 **Skull King** (`/skullking`) is a score tracker for Skull King, the
 pirate trick-taking card game, played with a real deck: the phone does the math and keeps
 the scorecard. It uses the game's name only to say what it scores; its look, art and
-layout are its own, with no card art or logos. **New game** (`/skullking/new`) takes 2 to 8
+layout are its own, with none of the publisher's card art or logos. **New game** (`/skullking/new`) takes 2 to 8
 names in seating order (names from earlier games are offered), who deals first, the
-scoring (**Classic**, or **Rascal** with an optional **Cannonball**), the extras (bonus
-points, loot, the Kraken and White Whale's lost tricks, Rascal of Roatan's bet, the **expansion
-pack** and its bonuses) and the
+scoring (**Classic**, or **Rascal** with an optional **Cannonball**), bonus points, the **cards you're using** and the
 rounds: the rulebook's plans (Standard 1 to 10, Even Keeled, Skip to the Brawl,
 Swift-n-Salty, Broadside Barrage, Whirlpool, Past Your Bedtime) or your own. With 8
-players the deck can't give everyone 10, so the biggest hands repeat 9 (`cardCap`). The
+players the box can't give everyone 10, so the biggest hands repeat 9 (`cardCap`).
+
+The **cards you're using** (`Sets` in `shared/skullking.ts`) are a checkbox for each optional
+card: the Kraken, White Whale, loot and the pirates' powers from the box, and each of the
+expansion pack's, with one to check that whole pack. Everything else follows from them: how many
+cards can be dealt, which bonuses there are to enter and how many of each, loot partners,
+Rascal of Roatan's bet, how many tricks nobody can win, and which cards the guide shows. With
+2 players the Wild 15, the 0/14s and Walk the Plank are left out, as the rulebook says. The
 game (`/skullking/play`) is two steps a round: everyone's **bid**, then the **tricks** each
 took, with a **Bonuses** sheet per player (14s, captures, loot partners, the bet) and a
 count of tricks nobody won. It won't score a round until the tricks add up to the cards
@@ -1158,7 +1163,10 @@ thrown away, or a day goes by with no change. Bids show to watchers once they're
 
 **How the cards work** (`/skullking/cards`, and in the game's menu and on the watching page;
 `Cards.tsx`) says what wins a trick, what a lead does, and what every card does, the
-expansion pack's too, with a box to find one. It's from the publisher's rulebooks and FAQ
+expansion pack's too, with a box to find one. Opened from a game, it starts with only the
+cards in it. Each card has a picture (`cardart.tsx`) with the real card's border color, corner
+badge and subject, so people can match it to the one in their hand. They're **our own
+drawings**: never use the publisher's art, which is copyrighted. It's from the publisher's rulebooks and FAQ
 (grandpabecksgames.com), in our own words; check there before changing it. Its bonus points
 come from `shared/skullking.ts`.
 
@@ -1205,7 +1213,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/lowstar/` | Lowstar's pages (they load lazily): the tower, summons, heroes and a hero (`LowstarPages.tsx`), and a fight (`LowstarFight.tsx`). Also the heroes, monsters and icon drawn in code (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/pulse/` | Pulse's pages (`PulsePages.tsx`; they load lazily): songs and settings, the ring, and the timing check. Also the canvas drawing (`draw.ts`), the music synth and audio clock (`audio.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/twenty/` | 20 Questions' pages (`TwentyPages.tsx`; they load lazily): the front page and the three ways to play. Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
-| `src/games/skullking/` | Skull King's pages (`SkullKingPages.tsx`; they load lazily): the front page with past games, setting up a game, and the game (a round's bids and tricks, the bonus sheet, the scored-round card, the standings, the scorecard and fixing a round, the menu, the final standings). Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
+| `src/games/skullking/` | Skull King's pages (`SkullKingPages.tsx`; they load lazily): the front page with past games, setting up a game, and the game (a round's bids and tricks, the bonus sheet, the scored-round card, the standings, the scorecard and fixing a round, the menu, the final standings). Also the card guide (`Cards.tsx`), the cards' pictures (`cardart.tsx`), the room (`room.tsx`, `Watch.tsx`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/orbit/` | Orbit Artillery's pages (`OrbitPages.tsx`; they load lazily), the field (`Field.tsx`) and icon |
 | `src/games/tidepool/` | Tidepool's pages (`TidepoolPages.tsx`; they load lazily), the pool (`Pool.tsx`) and icon |
 | `src/games/skyfleet/` | Skyfleet's pages (`SkyfleetPages.tsx`; they load lazily), the sky map (`SkyMap.tsx`) and icon |
@@ -1271,7 +1279,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/sumo.ts` | Goat Sumo's rules, physics and computer goat (no React) |
 | `shared/skullking-room.ts` | A Skull King score's room: its messages (the game, checked again by `parseLedger`), who may change it, and what a watcher sees. No React |
 | `worker/skullking/` | Watching a Skull King score, in a venue: `api.ts` (open a room, its WebSocket), `venue.ts` (its `VenueRules`, the room's row, and how it plugs into the venue) |
-| `shared/skullking.ts` | Skull King: the round plans, the scoring (classic, Rascal, Cannonball, bonuses, loot, the bet, the expansion's bonuses), the checks on a round, and scoring, fixing, undoing and reading back a game. No React |
+| `shared/skullking.ts` | Skull King: the round plans, the scoring (classic, Rascal, Cannonball, bonuses, loot, the bet, the expansion's bonuses), the checks on a round, the optional cards (`Sets`), and scoring, fixing, undoing and reading back a game. No React |
 | `shared/questions/` | 36 Questions: the packs (`packs.ts`), the deck maker (`generate.ts`) and a game (`deck.ts`: steps, whose turn, swapping, reading a saved game back). No React |
 | `shared/ember/` | Emberwild: the hex grid (`hex.ts`), the numbers (`data.ts`), the map maker (`map.ts`), the rules (`game.ts`) and the computer tribes (`ai.ts`). No React |
 | `shared/chalice/` | Chalice: the board in any of 3 to 5 dimensions, the pieces and the endings (`rules.ts`) and the computer player (`ai.ts`). No React |

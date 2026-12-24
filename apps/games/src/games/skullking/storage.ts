@@ -3,7 +3,7 @@
  * last finished games, the names you've played with, and how you last set a game up.
  * It also remembers the room people are watching in, if one's open (room.tsx).
  */
-import { DEFAULT_RULES, HISTORY_SIZE, NAME_LENGTH, PLAN_IDS, parseLedger, type Ledger, type PlanId, type Rules } from '../../../shared/skullking';
+import { CARD_SETS, DEFAULT_RULES, HISTORY_SIZE, NAME_LENGTH, PLAN_IDS, parseLedger, type Ledger, type PlanId, type Rules, type Sets } from '../../../shared/skullking';
 import { isCode } from '../../../shared/venue';
 
 const GAME = 'games:skullking:v1:game';
@@ -78,13 +78,14 @@ export interface Setup {
 
 export function loadSetup(): Setup {
   const raw = read(SETUP) as Partial<Setup> | null;
-  const rules = { ...DEFAULT_RULES };
-  if (raw?.rules && typeof raw.rules === 'object')
-    for (const k of Object.keys(DEFAULT_RULES) as (keyof Rules)[]) {
-      const v = (raw.rules as unknown as Record<string, unknown>)[k];
-      if (typeof v === typeof DEFAULT_RULES[k]) (rules as unknown as Record<string, unknown>)[k] = v;
-    }
-  if (rules.scoring !== 'classic' && rules.scoring !== 'rascal') rules.scoring = 'classic';
+  const was = (raw?.rules && typeof raw.rules === 'object' ? raw.rules : {}) as Partial<Rules>;
+  const bool = (v: unknown, or: boolean) => (typeof v === 'boolean' ? v : or);
+  const rules: Rules = {
+    scoring: was.scoring === 'rascal' ? 'rascal' : 'classic',
+    cannonball: bool(was.cannonball, DEFAULT_RULES.cannonball),
+    bonuses: bool(was.bonuses, DEFAULT_RULES.bonuses),
+    sets: Object.fromEntries(CARD_SETS.map((k) => [k, bool(was.sets?.[k], DEFAULT_RULES.sets[k])])) as Sets,
+  };
   const names = Array.isArray(raw?.names) && raw.names.length >= 2 && raw.names.length <= 8 && raw.names.every((n) => typeof n === 'string') ? raw.names.map((n) => n.slice(0, NAME_LENGTH)) : ['', '', ''];
   const plan = PLAN_IDS.includes(raw?.plan as PlanId) ? (raw!.plan as PlanId) : 'standard';
   const custom = Array.isArray(raw?.custom) && raw.custom.length > 0 && raw.custom.every((c) => Number.isInteger(c) && c >= 1 && c <= 10) ? raw.custom.slice(0, 20) : [1, 2, 3, 4, 5];

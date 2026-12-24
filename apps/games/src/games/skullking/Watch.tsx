@@ -79,7 +79,7 @@ export function SkullKingWatch({ code }: { code: string }) {
           )}
         </div>
       )}
-      <CardsDialog open={cards} onClose={() => setCards(false)} />
+      <CardsDialog sets={game?.rules.sets} open={cards} onClose={() => setCards(false)} />
     </TablePage>
   );
 }

@@ -31,12 +31,10 @@ export const NAME_LENGTH = 16;
 /** The most rounds a custom game can have, and the most cards in a hand. */
 export const MAX_ROUNDS = 20;
 export const MAX_CARDS = 10;
-/** Cards in the current box (with the Kraken, White Whale and loot): 7 or 8 players can't all get 10. */
-export const DECK_SIZE = 74;
-/** Cards the expansion pack adds. */
-export const EXPANSION_SIZE = 19;
-/** The most tricks one round can lose to the Kraken and a White Whale together. */
-export const MAX_LOST = 2;
+/** The cards every game uses: 56 numbers, 5 escapes, 5 pirates, the Tigress, the Skull King and 2 mermaids. */
+export const CORE_CARDS = 70;
+/** The most tricks one round can lose, with every card in the deck (see lostMax). */
+export const MAX_LOST = 4;
 /** At most two loot cards, so two alliances a round. */
 export const MAX_LOOT = 2;
 /** How many finished games the phone keeps. */
@@ -59,22 +57,54 @@ export const PLANS: Record<Exclude<PlanId, 'custom'>, { name: string; blurb: str
 };
 export const PLAN_IDS: PlanId[] = ['standard', 'even', 'brawl', 'swift', 'broadside', 'whirlpool', 'bedtime', 'custom'];
 
+/**
+ * The cards a table can play with or without. In the box: the Kraken, the White Whale, loot,
+ * and the pirates' powers (no more cards, just more to do with the pirates). The rest are the
+ * expansion pack's, which its rulebook says to use as many or as few of as you like.
+ */
+export const BOX_SETS = ['kraken', 'whale', 'loot', 'powers'] as const;
+export const EXPANSION_SETS = ['firstMate', 'wild15', 'zero14', 'sevensEights', 'mary', 'plank', 'stingray', 'davy', 'volley'] as const;
+export const CARD_SETS = [...BOX_SETS, ...EXPANSION_SETS] as const;
+export type CardSet = (typeof CARD_SETS)[number];
+export type Sets = Record<CardSet, boolean>;
+
+/** Each set: how many cards it adds, and whether it's left out with 2 players. */
+export const SET_INFO: Record<CardSet, { name: string; cards: number; notWithTwo?: boolean }> = {
+  kraken: { name: 'Kraken', cards: 1 },
+  whale: { name: 'White Whale', cards: 1 },
+  loot: { name: 'Loot', cards: 2 },
+  powers: { name: 'Pirate powers', cards: 0 },
+  firstMate: { name: 'First Mate Con', cards: 1 },
+  wild15: { name: 'Wild 15', cards: 1, notWithTwo: true },
+  zero14: { name: '0/14s', cards: 4, notWithTwo: true },
+  sevensEights: { name: 'Extra 7s and 8s', cards: 8 },
+  mary: { name: 'Mary Thorne', cards: 1 },
+  plank: { name: 'Walk the Plank', cards: 1, notWithTwo: true },
+  stingray: { name: 'Spotted Stingray', cards: 1 },
+  davy: { name: 'Davy Jones’ Locker', cards: 1 },
+  volley: { name: 'The Last Volley', cards: 1 },
+};
+
+const setsWith = (on: readonly CardSet[]) => Object.fromEntries(CARD_SETS.map((k) => [k, on.includes(k)])) as Sets;
+export const DEFAULT_SETS: Sets = setsWith(['kraken', 'whale', 'loot']);
+export const ALL_SETS: Sets = setsWith(CARD_SETS);
+
+/** The sets a table this size can use: with 2 players a few stay in the box. */
+export const setsFor = (sets: Sets, players: number): Sets => setsWith(CARD_SETS.filter((k) => sets[k] && !(players === 2 && SET_INFO[k].notWithTwo)));
+/** How many cards are in the deck. */
+export const deckSize = (sets: Sets) => CARD_SETS.reduce((n, k) => n + (sets[k] ? SET_INFO[k].cards : 0), CORE_CARDS);
+
 export interface Rules {
   scoring: Scoring;
   /** Rascal only: players may pick Cannonball after bidding. */
   cannonball: boolean;
   /** 14s and captures. */
   bonuses: boolean;
-  loot: boolean;
-  /** The Kraken and the White Whale: tricks nobody wins. */
-  lostTricks: boolean;
-  /** Rascal of Roatan's bet. */
-  wagers: boolean;
-  /** The expansion pack is in the deck. */
-  expansion: boolean;
+  /** Which optional cards are in the deck. They decide the bonuses, the biggest hand and the tricks nobody can win. */
+  sets: Sets;
 }
 
-export const DEFAULT_RULES: Rules = { scoring: 'classic', cannonball: false, bonuses: true, loot: true, lostTricks: true, wagers: false, expansion: false };
+export const DEFAULT_RULES: Rules = { scoring: 'classic', cannonball: false, bonuses: true, sets: DEFAULT_SETS };
 
 /** One player's bonuses in one round. */
 export interface Bonus {
@@ -98,8 +128,8 @@ export interface Bonus {
   monsters: number;
 }
 
-export const BASE_BONUS_KEYS = ['colored14', 'black14', 'mermaids', 'pirates', 'skullKing'] as const;
-export const EXPANSION_BONUS_KEYS = ['eights', 'sevens', 'firstMate', 'monsters'] as const;
+const BASE_BONUS_KEYS = ['colored14', 'black14', 'mermaids', 'pirates', 'skullKing'] as const;
+const EXPANSION_BONUS_KEYS = ['eights', 'sevens', 'firstMate', 'monsters'] as const;
 export const BONUS_KEYS = [...BASE_BONUS_KEYS, ...EXPANSION_BONUS_KEYS] as const;
 export type BonusKey = (typeof BONUS_KEYS)[number];
 /** Each bonus: what it's worth and how many the deck has. */
@@ -115,12 +145,31 @@ export const BONUS_INFO: Record<BonusKey, { points: number; max: number; name: s
   monsters: { points: 20, max: 3, name: 'Sea monster taken with Davy Jones’ Locker', short: 'Sea monster' },
 };
 
+const MONSTERS = ['kraken', 'whale', 'stingray'] as const;
+/** How many of a bonus this game's deck has: Mary Thorne is one more pirate, and Davy Jones only takes the sea monsters that are in. */
+export function bonusMax({ sets }: Rules, k: BonusKey): number {
+  switch (k) {
+    case 'pirates':
+      return BONUS_INFO.pirates.max + (sets.mary ? 1 : 0);
+    case 'eights':
+    case 'sevens':
+      return sets.sevensEights ? BONUS_INFO[k].max : 0;
+    case 'firstMate':
+      return sets.firstMate ? 1 : 0;
+    case 'monsters':
+      return sets.davy ? MONSTERS.filter((m) => sets[m]).length : 0;
+    default:
+      return BONUS_INFO[k].max;
+  }
+}
 /** The bonuses this game's deck can give. */
-export const bonusKeysFor = (rules: Rules): readonly BonusKey[] => (rules.expansion ? BONUS_KEYS : BASE_BONUS_KEYS);
-/** How many of a bonus the deck has: the expansion adds a pirate, Mary Thorne. */
-export const bonusMax = (rules: Rules, k: BonusKey) => BONUS_INFO[k].max + (k === 'pirates' && rules.expansion ? 1 : 0);
-/** The most tricks nobody can win in a round of this many cards: the expansion can fill one more with cards that can't win. */
-export const lostMax = (rules: Rules, cards: number) => Math.min(MAX_LOST + (rules.expansion ? 1 : 0), cards);
+export const bonusKeysFor = (rules: Rules): readonly BonusKey[] => BONUS_KEYS.filter((k) => bonusMax(rules, k) > 0);
+/**
+ * The most tricks nobody can win in a round of this many cards: one for the Kraken, one each
+ * for the White Whale and the Stingray (a trick of only special cards), and one filled with
+ * the expansion's cards that can't win.
+ */
+export const lostMax = ({ sets }: Rules, cards: number) => Math.min(MONSTERS.filter((m) => sets[m]).length + (sets.plank || sets.davy || sets.volley ? 1 : 0), cards);
 
 export const noBonus = (): Bonus => ({ colored14: 0, black14: 0, mermaids: 0, pirates: 0, skullKing: 0, eights: 0, sevens: 0, firstMate: 0, monsters: 0 });
 
@@ -159,11 +208,11 @@ export interface Ledger {
 /* ---------- Setting up ---------- */
 
 /** The most cards each player can get with this many at the table. */
-export const cardCap = (players: number, expansion = false) => Math.max(1, Math.min(MAX_CARDS, Math.floor((DECK_SIZE + (expansion ? EXPANSION_SIZE : 0)) / Math.max(1, players))));
+export const cardCap = (players: number, sets: Sets = DEFAULT_SETS) => Math.max(1, Math.min(MAX_CARDS, Math.floor(deckSize(setsFor(sets, players)) / Math.max(1, players))));
 
 /** A plan's cards for this many players: with too many for the deck, the big rounds repeat the most everyone can get. */
-export function cardsFor(plan: PlanId, players: number, custom: number[] = [], expansion = false): number[] {
-  const cap = cardCap(players, expansion);
+export function cardsFor(plan: PlanId, players: number, custom: number[] = [], sets: Sets = DEFAULT_SETS): number[] {
+  const cap = cardCap(players, sets);
   const cards = plan === 'custom' ? custom : PLANS[plan].cards;
   return cards.slice(0, MAX_ROUNDS).map((c) => Math.max(1, Math.min(cap, Math.round(c) || 1)));
 }
@@ -185,9 +234,9 @@ export function emptyRound(players: number): Round {
 export function newLedger(opts: { names: string[]; firstDealer: number; plan: PlanId; custom?: number[]; rules: Rules; now?: number; id?: string }): Ledger {
   const names = opts.names.slice(0, MAX_PLAYERS).map(cleanName);
   if (names.length < MIN_PLAYERS) throw new Error(`Skull King needs at least ${MIN_PLAYERS} players.`);
-  const cards = cardsFor(opts.plan, names.length, opts.custom, opts.rules.expansion);
+  const cards = cardsFor(opts.plan, names.length, opts.custom, opts.rules.sets);
   if (cards.length === 0) throw new Error('A game needs at least one round.');
-  const rules = { ...opts.rules, cannonball: opts.rules.scoring === 'rascal' && opts.rules.cannonball };
+  const rules = { ...opts.rules, cannonball: opts.rules.scoring === 'rascal' && opts.rules.cannonball, sets: setsFor(opts.rules.sets, names.length) };
   return {
     v: 1,
     id: opts.id ?? Math.random().toString(36).slice(2, 10),
@@ -263,13 +312,13 @@ export function scoreSeat(l: Ledger, round: Round, index: number, seat: number):
   const share = shareOf(hit);
   const bonus = l.rules.bonuses ? bonusPoints(round.bonus[seat]) * share : 0;
   let loot = 0;
-  if (l.rules.loot)
+  if (l.rules.sets.loot)
     for (const [a, b] of round.loot) {
       if (a !== seat && b !== seat) continue;
       const partner = a === seat ? b : a;
       if (hit === 'exact' && hitOf(l, round, partner) === 'exact') loot += 20;
     }
-  const w = l.rules.wagers ? round.wager[seat] : 0;
+  const w = l.rules.sets.powers ? round.wager[seat] : 0;
   const wager = w === 0 ? 0 : hit === 'exact' ? w : -w;
   return { hit, base, bonus, loot, wager, total: base + bonus + loot + wager };
 }
@@ -333,10 +382,10 @@ export function problemsOf(l: Ledger, round: Round, index: number, stage: 'bids'
   });
   if (stage === 'bids') return out;
   const taken = round.tricks.reduce((a, b) => a + b, 0);
-  const lost = l.rules.lostTricks ? round.lost : 0;
+  const lost = round.lost;
   const want = cards - lost;
   const most = lostMax(l.rules, cards);
-  if (lost > most) out.push({ kind: 'tricks', message: `At most ${plural(most, 'trick')} can go to nobody.` });
+  if (lost > most) out.push({ kind: 'tricks', message: most === 0 ? 'With these cards, somebody wins every trick.' : `At most ${plural(most, 'trick')} can go to nobody.` });
   else if (taken !== want) {
     const lostNote = lost ? ` (${cards} cards, ${lost} lost)` : '';
     out.push({
@@ -355,7 +404,7 @@ export function problemsOf(l: Ledger, round: Round, index: number, stage: 'bids'
       if (round.tricks[seat] === 0 && BONUS_KEYS.some((k) => b[k] > 0)) out.push({ kind: 'bonus', seat, message: `${l.names[seat]} has bonuses but no tricks: bonuses come from tricks won.` });
     });
   }
-  if (l.rules.loot) {
+  if (l.rules.sets.loot) {
     if (round.loot.length > MAX_LOOT) out.push({ kind: 'loot', message: `There are only ${MAX_LOOT} loot cards.` });
     round.loot.forEach(([a, b]) => {
       if (a === b || a < 0 || b < 0 || a >= l.names.length || b >= l.names.length) out.push({ kind: 'loot', message: 'A loot alliance is between two different players.' });
@@ -392,13 +441,14 @@ export function scoreDraft(l: Ledger, now = Date.now()): Ledger {
 /** A round with what the rules don't use cleared out, so it scores the same whatever was left in it. */
 function tidy(l: Ledger, r: Round): Round {
   const n = l.names.length;
+  const keys = bonusKeysFor(l.rules);
   return {
     bids: r.bids.slice(0, n),
     tricks: r.tricks.slice(0, n),
-    lost: l.rules.lostTricks ? r.lost : 0,
-    bonus: l.rules.bonuses ? r.bonus.slice(0, n).map((b) => (l.rules.expansion ? b : { ...b, eights: 0, sevens: 0, firstMate: 0, monsters: 0 })) : Array.from({ length: n }, noBonus),
-    loot: l.rules.loot ? r.loot : [],
-    wager: l.rules.wagers ? r.wager.slice(0, n) : Array(n).fill(0),
+    lost: r.lost,
+    bonus: l.rules.bonuses ? r.bonus.slice(0, n).map((b) => Object.fromEntries(BONUS_KEYS.map((k) => [k, keys.includes(k) ? b[k] : 0])) as unknown as Bonus) : Array.from({ length: n }, noBonus),
+    loot: l.rules.sets.loot ? r.loot : [],
+    wager: l.rules.sets.powers ? r.wager.slice(0, n) : Array(n).fill(0),
     cannon: l.rules.cannonball ? r.cannon.slice(0, n) : Array(n).fill(false),
   };
 }
@@ -433,7 +483,7 @@ const ints = (v: unknown, n: number, min: number, max: number) => Array.isArray(
 function parseRound(raw: unknown, n: number): Round | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
-  if (!ints(r.bids, n, 0, MAX_CARDS) || !ints(r.tricks, n, 0, MAX_CARDS) || !int(r.lost, 0, MAX_LOST + 1)) return null;
+  if (!ints(r.bids, n, 0, MAX_CARDS) || !ints(r.tricks, n, 0, MAX_CARDS) || !int(r.lost, 0, MAX_LOST)) return null;
   if (!Array.isArray(r.bonus) || r.bonus.length !== n) return null;
   const bonus: Bonus[] = [];
   for (const b of r.bonus) {
@@ -462,7 +512,9 @@ export function parseLedger(raw: unknown): Ledger | null {
   if (!Array.isArray(l.cards) || l.cards.length < 1 || l.cards.length > MAX_ROUNDS || !l.cards.every((c) => int(c, 1, MAX_CARDS))) return null;
   const rules = l.rules as Rules | undefined;
   if (!rules || (rules.scoring !== 'classic' && rules.scoring !== 'rascal')) return null;
-  for (const k of ['cannonball', 'bonuses', 'loot', 'lostTricks', 'wagers', 'expansion'] as const) if (typeof rules[k] !== 'boolean') return null;
+  if (typeof rules.cannonball !== 'boolean' || typeof rules.bonuses !== 'boolean') return null;
+  const sets = rules.sets as Partial<Sets> | undefined;
+  if (!sets || typeof sets !== 'object' || !CARD_SETS.every((k) => typeof sets[k] === 'boolean')) return null;
   if (!Array.isArray(l.rounds) || l.rounds.length > (l.cards as number[]).length) return null;
   const rounds: Round[] = [];
   for (const r of l.rounds) {
@@ -488,7 +540,7 @@ export function parseLedger(raw: unknown): Ledger | null {
     firstDealer: l.firstDealer as number,
     plan: l.plan as PlanId,
     cards: l.cards as number[],
-    rules: { scoring: rules.scoring, cannonball: rules.cannonball, bonuses: rules.bonuses, loot: rules.loot, lostTricks: rules.lostTricks, wagers: rules.wagers, expansion: rules.expansion },
+    rules: { scoring: rules.scoring, cannonball: rules.cannonball, bonuses: rules.bonuses, sets: setsWith(CARD_SETS.filter((k) => sets[k])) },
     rounds,
     draft: over ? null : draft,
   };

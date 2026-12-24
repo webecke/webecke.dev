@@ -2,17 +2,22 @@
 // round, and changing and reading back a game.
 import { describe, expect, it } from 'vitest';
 import {
+  ALL_SETS,
   DEFAULT_RULES,
+  DEFAULT_SETS,
   PLANS,
+  bonusKeysFor,
   cardCap,
   cardsFor,
   dealerOf,
+  deckSize,
   editDraft,
   editRound,
   emptyRound,
   endNow,
   history,
   isOver,
+  lostMax,
   leaderOf,
   newLedger,
   noBonus,
@@ -29,8 +34,10 @@ import {
   type Ledger,
   type Round,
   type Rules,
+  type Sets,
 } from '../shared/skullking';
 
+const sets = (change: Partial<Sets>) => ({ sets: { ...DEFAULT_SETS, ...change } });
 const game = (rules: Partial<Rules> = {}, names = ['Ann', 'Ben', 'Cat']) => newLedger({ names, firstDealer: 0, plan: 'standard', rules: { ...DEFAULT_RULES, ...rules }, now: 1, id: 'g' });
 
 /** A round where each seat bid and took these. */
@@ -90,7 +97,7 @@ describe('classic scoring', () => {
   });
 
   it('wins or loses Rascal of Roatan’s bet', () => {
-    const on = game({ wagers: true });
+    const on = game(sets({ powers: true }));
     expect(pts(on, round(3, [2, 1, 2], [2, 1, 2], { wager: [20, 0, 0] }), 4, 0)).toBe(60);
     expect(pts(on, round(3, [1, 1, 3], [2, 1, 2], { wager: [10, 0, 0] }), 4, 0)).toBe(-20);
     // Turned off, a bet left in the round counts for nothing.
@@ -167,7 +174,7 @@ describe('checking a round', () => {
 
   it('takes tricks lost to the Kraken off what has to add up', () => {
     expect(problemsOf(l, round(3, [1, 1, 1], [1, 1, 0], { lost: 1 }), 2)).toEqual([]);
-    const without = game({ lostTricks: false });
+    const without = game(sets({ kraken: false, whale: false }));
     expect(problemsOf(without, round(3, [1, 1, 1], [1, 1, 0], { lost: 1 }), 2)).toHaveLength(1);
   });
 
@@ -291,7 +298,7 @@ describe('a whole game', () => {
 
 describe('reading a saved game back', () => {
   it('reads back what it saved', () => {
-    let l = game({ wagers: true });
+    let l = game(sets({ powers: true }));
     l = editDraft(l, () => round(3, [1, 0, 0], [1, 0, 0], { wager: [10, 0, 0], loot: [[0, 1]] }));
     l = scoreDraft(toTricks(l), 3);
     expect(parseLedger(JSON.parse(JSON.stringify(l)))).toEqual(l);
@@ -314,7 +321,7 @@ describe('reading a saved game back', () => {
 });
 
 describe('the expansion pack', () => {
-  const on = game({ expansion: true });
+  const on = game({ sets: ALL_SETS });
   const with_ = (b: Partial<ReturnType<typeof noBonus>>) => ({ bonus: [{ ...noBonus(), ...b }, noBonus(), noBonus()] });
   const made = (b: Partial<ReturnType<typeof noBonus>>) => round(3, [2, 1, 2], [2, 1, 2], with_(b));
 
@@ -340,6 +347,56 @@ describe('the expansion pack', () => {
 
   it('has enough cards for 8 players to get 10 each', () => {
     expect(cardCap(8)).toBe(9);
-    expect(cardCap(8, true)).toBe(10);
+    expect(cardCap(8, ALL_SETS)).toBe(10);
+  });
+});
+
+describe('the cards in the deck', () => {
+  it('counts the box and the expansion pack', () => {
+    expect(deckSize(DEFAULT_SETS)).toBe(74);
+    expect(deckSize(ALL_SETS)).toBe(74 + 19);
+  });
+
+  it('offers only the bonuses these cards can give', () => {
+    expect(bonusKeysFor(game().rules)).toEqual(['colored14', 'black14', 'mermaids', 'pirates', 'skullKing']);
+    expect(bonusKeysFor(game(sets({ sevensEights: true })).rules)).toContain('eights');
+    expect(bonusKeysFor(game(sets({ sevensEights: true })).rules)).not.toContain('firstMate');
+    // Davy Jones with no sea monsters to take earns nothing.
+    expect(bonusKeysFor(game(sets({ davy: true })).rules)).toContain('monsters');
+    expect(bonusKeysFor(game(sets({ davy: true, kraken: false, whale: false })).rules)).not.toContain('monsters');
+  });
+
+  it('refuses a bonus from a card that isn’t in, and more sea monsters than there are', () => {
+    const with_ = (b: Partial<ReturnType<typeof noBonus>>) => round(3, [2, 1, 2], [2, 1, 2], { bonus: [{ ...noBonus(), ...b }, noBonus(), noBonus()] });
+    const davy = game(sets({ davy: true }));
+    expect(problemsOf(davy, with_({ monsters: 2 }), 4)).toEqual([]);
+    expect(problemsOf(davy, with_({ monsters: 3 }), 4)).toHaveLength(1);
+    expect(problemsOf(game(sets({ mary: true })), with_({ pirates: 7 }), 4)).toEqual([]);
+    expect(problemsOf(game(sets({ firstMate: true })), with_({ pirates: 7 }), 4)).toHaveLength(1);
+    // Left over from before: it's cleared when the round is scored.
+    let l = editDraft(game(), () => round(3, [1, 0, 0], [1, 0, 0], { bonus: [{ ...noBonus(), eights: 2 }, noBonus(), noBonus()] }));
+    l = scoreDraft(toTricks(l), 3);
+    expect(totalsOf(l)[0]).toBe(20);
+  });
+
+  it('only loses tricks to cards that are in', () => {
+    const none = { kraken: false, whale: false };
+    expect(lostMax(game(sets(none)).rules, 5)).toBe(0);
+    expect(lostMax(game(sets({ whale: false })).rules, 5)).toBe(1);
+    expect(lostMax(game(sets({ ...none, plank: true })).rules, 5)).toBe(1);
+    expect(lostMax(game({ sets: ALL_SETS }).rules, 10)).toBe(4);
+    expect(lostMax(game({ sets: ALL_SETS }).rules, 1)).toBe(1);
+  });
+
+  it('leaves out the Wild 15, the 0/14s and Walk the Plank with 2 players', () => {
+    const two = game({ sets: ALL_SETS }, ['Ann', 'Ben']).rules.sets;
+    expect(two).toEqual({ ...ALL_SETS, wild15: false, zero14: false, plank: false });
+  });
+
+  it('refuses a saved game that doesn’t say which cards it has', () => {
+    const good = JSON.parse(JSON.stringify(game()));
+    expect(parseLedger(good)).not.toBeNull();
+    expect(parseLedger({ ...good, rules: { ...good.rules, sets: undefined } })).toBeNull();
+    expect(parseLedger({ ...good, rules: { ...good.rules, sets: { ...good.rules.sets, davy: 1 } } })).toBeNull();
   });
 });
