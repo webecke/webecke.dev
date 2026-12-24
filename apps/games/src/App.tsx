@@ -47,7 +47,7 @@
  *         /bannerfall  Bannerfall;  /bannerfall/campaign  its 12 battles;  /bannerfall/campaign/<n>  battle n;
  *                  /bannerfall/battle  against the computer;  /bannerfall/together  people on one device;
  *                  /bannerfall/troops  loadout and forge;  /bannerfall/<CODE>  an old online battle's link, forwarded
- *         /solnox  Sol & Nox;  /solnox/play/<n>  level n on one keyboard;  /solnox/<CODE>  a room online
+ *         /solnox  Sol & Nox;  /solnox/play/<n>  level n on one keyboard;  /solnox/<CODE>  an old room's link: forwards to its code
  *         /lowstar  Lowstar's tower and squad;  /lowstar/summon  summoning;
  *                  /lowstar/heroes  every hero you have;  /lowstar/heroes/<id>  one hero;
  *                  /lowstar/floor/<n>  a fight on floor n
@@ -160,7 +160,6 @@ const BannerfallSetup = lazy(() => import('./games/bannerfall/BannerfallPages').
 const BannerfallTroops = lazy(() => import('./games/bannerfall/BannerfallPages').then((m) => ({ default: m.BannerfallTroops })));
 const SolnoxHome = lazy(() => import('./games/solnox/SolnoxPages').then((m) => ({ default: m.SolnoxHome })));
 const SolnoxLocal = lazy(() => import('./games/solnox/SolnoxPages').then((m) => ({ default: m.SolnoxLocal })));
-const SolnoxRoom = lazy(() => import('./games/solnox/SolnoxPages').then((m) => ({ default: m.SolnoxRoom })));
 const LowstarHome = lazy(() => import('./games/lowstar/LowstarPages').then((m) => ({ default: m.LowstarHome })));
 const LowstarSummon = lazy(() => import('./games/lowstar/LowstarPages').then((m) => ({ default: m.LowstarSummon })));
 const LowstarHeroes = lazy(() => import('./games/lowstar/LowstarPages').then((m) => ({ default: m.LowstarHeroes })));
@@ -670,12 +669,7 @@ function Page({ path: asked }: { path: string }) {
       </Loading>
     );
   const solnoxCode = path.match(/^\/solnox\/((?:[A-Z]{2}){2,3})$/);
-  if (solnoxCode && isCode(solnoxCode[1]!))
-    return (
-      <Loading>
-        <SolnoxRoom key={path} code={solnoxCode[1]!} />
-      </Loading>
-    );
+  if (solnoxCode && isCode(solnoxCode[1]!)) return <CodeForward key={path} code={solnoxCode[1]!} back="/solnox" />;
   if (path === '/nightshift')
     return (
       <Loading>

@@ -52,12 +52,13 @@ Each step is one pull request, in this order.
     the room's game clock, which stands still while paused, so timers stop and pick up
     where they were; the games running on a page or TV stand still there. Resume counts
     down 3, 2, 1.
-  - [ ] **End the party, and Back to your party** (this pull request): the host can end
+  - [x] **End the party, and Back to your party** (#230, deployed): the host can end
     the whole party, freeing its code at once; the front page offers Back to your party
     for an hour after you were in a room, while it's still going.
-  - [ ] **Each game**, one pull request each: Mafia, Undertow, Tuned In, Goat Royale, Rang
-    Riot, Bannerfall, Sol & Nox. Bannerfall and Sol & Nox get a step to pick your seat (and
-    partner), and Sol & Nox a Next level button after a cleared level.
+  - [x] **Each game**, one pull request each: Rang Riot (#231), Goat Royale (#232), Tuned
+    In (#233), Undertow (#234), Mafia (#235), Bannerfall (#236), Sol & Nox (#237). Bannerfall
+    and Sol & Nox got a step to pick your seat (and partner), and Sol & Nox a Next level
+    button after a cleared level.
   - [ ] **Cleanup**, once no old codes are live: their code lists in `codes.ts`, and a
     migration dropping the old games' code tables (the record tables stay).
 - [ ] Shared parts, once several games are in: one people list, one countdown, the code

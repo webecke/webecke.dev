@@ -4,7 +4,15 @@ import { SolnoxBanner, SolnoxPartyPhone, SolnoxPartySettings, SolnoxPartyTv } fr
 import type { ActivityScreens } from '../activities';
 
 const screens: ActivityScreens = {
-  settings: solnoxActivity.settings,
+  // The lobby starts it with only the level: the seats come from the seat step. Next level
+  // and Play again, on the level card, send the seats too, to keep the teams.
+  settings: {
+    initial: solnoxActivity.settings.initial,
+    parse: (raw) => {
+      const s = solnoxActivity.settings.parse(raw);
+      return s && { level: s.level };
+    },
+  },
   Banner: SolnoxBanner,
   Settings: SolnoxPartySettings,
   Phone: SolnoxPartyPhone,

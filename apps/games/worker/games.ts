@@ -11,7 +11,6 @@ import { handleChess } from './chess';
 import type { Env } from './env';
 import { fail } from './http';
 import { handleMafia } from './mafia/api';
-import { handleSolnox } from './solnox/api';
 import { handleMaki } from './maki';
 import { handleStarslice } from './starslice';
 import { handleTable } from './table/api';
@@ -61,7 +60,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   rangriot: async () => fail('Not found', 404),
   // Bannerfall plays online only in a Webecke Party room (/api/party/): its own online battles are gone.
   bannerfall: async () => fail('Not found', 404),
-  solnox: (request, env, user) => handleSolnox(request, env, user),
+  // Sol & Nox plays online only in a Webecke Party room (/api/party/): it has no API of its own now.
+  solnox: async () => fail('Not found', 404),
   // Undertow plays in Webecke Party rooms: its API keeps only your record.
   undertow: (request, env, user) => handleUndertow(request, env, user),
   // Tuned In is played only in a Webecke Party room (/api/party/): its own lobby has gone.

@@ -261,7 +261,6 @@ describe('one venue per code, any kind of game', () => {
       },
       {
         table: fake('table', 30),
-        solnox: fake('solnox', 1),
         party: fake('party', 1),
       },
     );
@@ -327,7 +326,6 @@ describe('one venue per code, any kind of game', () => {
       { get: (k) => v.store.get(k) as never, put: () => {}, delete: () => {}, tools: {} as VenueTools, now: () => 0, clearAlarm: () => {}, closeAll: () => {} },
       {
         table: () => ({ tag: 'table' }) as unknown as Kind,
-        solnox: () => ({}) as Kind,
         party: () => ({}) as Kind,
       },
     );

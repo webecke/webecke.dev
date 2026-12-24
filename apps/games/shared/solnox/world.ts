@@ -3,9 +3,9 @@
  * is. Switches (levers and plates), the gates and lifts they move, gems, each team's
  * checkpoint, and who's through the doors.
  *
- * Online, the game's venue (worker/solnox/) holds this and is the only one that changes
- * it; each page moves its own character (physics.ts) and tells the venue where it is, and
- * the venue presses plates from where everyone stands. On one keyboard the page runs the
+ * Online, a party room's rules (activity.ts) hold this and are the only ones that change
+ * it; each page moves its own character (physics.ts) and tells the room where it is, and
+ * the rules press plates from where everyone stands. On one keyboard the page runs the
  * same functions itself.
  *
  * Time is "world time": milliseconds since the level started. Anything that moves is

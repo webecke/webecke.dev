@@ -13,14 +13,13 @@
 import { WebeckeObject } from '@webecke/sdk/durable';
 import type { Env } from '../env';
 import { partyKind } from '../party/venue';
-import { solnoxKind } from '../solnox/venue';
 import { tableKind } from '../table/venue';
 import { GAME_KEY, VenueCore, type MakeKind } from './core';
 import { KIND_HEADER, secureRandom, type VenueKind, type VenueTools } from './wire';
 
 export { KIND_HEADER, PLAYER_HEADER, readPerson } from './wire';
 
-const KINDS: Record<VenueKind, MakeKind> = { table: tableKind, solnox: solnoxKind, party: partyKind };
+const KINDS: Record<VenueKind, MakeKind> = { table: tableKind, party: partyKind };
 
 export class GameVenue extends WebeckeObject<Env> {
   static expireAfter = 30;

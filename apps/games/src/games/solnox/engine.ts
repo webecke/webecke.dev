@@ -4,14 +4,14 @@
  *
  * - `LocalSession`: two people on one keyboard. The page runs everything itself, with the
  *   same rules the venue uses (shared/solnox/world.ts).
- * - `OnlineSession`: one character here; the venue owns the world. This page sends where
- *   its character is (`POS_MS`) and what it touches, and draws everyone else a moment in
- *   the past (`SHOW_BEHIND_MS`) so their moves between messages look smooth.
+ * - `PartySession` (party.ts): in a party room, whose rules own the world. It uses the
+ *   clock and the others (`ServerClock`, `Others`) here: everyone else is drawn a moment
+ *   in the past (`SHOW_BEHIND_MS`) so their moves between messages look smooth.
  *
  * `tick` moves this page's characters one step either way.
  */
 import { type Level, type Role } from '../../../shared/solnox/level';
-import { DEAD, FACE_LEFT, GROUND, POS_MS, SHOW_BEHIND_MS, colorOf, roleOf, teamOf, type ClientMessage, type Pos } from '../../../shared/solnox/online';
+import { DEAD, FACE_LEFT, GROUND, SHOW_BEHIND_MS, colorOf, roleOf, teamOf, type Pos } from '../../../shared/solnox/online';
 import { BODY_H, STEP, bodyRect, newBody, step, type Body, type Input } from '../../../shared/solnox/physics';
 import { checkDone, flagRect, gemRect, nearLever, newWorld, pressPlates, pullLever, reachFlag, spawnPoint, takeGem, type WorldState } from '../../../shared/solnox/world';
 import { overlaps } from '../../../shared/solnox/level';
@@ -284,90 +284,6 @@ export function posOf(p: Player): Pos {
   const b = p.body;
   const flags = (b.face < 0 ? FACE_LEFT : 0) | (b.ground ? GROUND : 0) | (p.dead !== null ? DEAD : 0);
   return [round(b.x), round(b.y), round(b.vx), round(b.vy), flags];
-}
-
-export class OnlineSession implements Session {
-  readonly players: Player[];
-  readonly taking = new Set<number>();
-  #world: WorldState;
-  #clock = new ServerClock();
-  #lastSent = -Infinity;
-  #others = new Others();
-  #flagAsked = -1;
-
-  constructor(
-    readonly level: Level,
-    world: WorldState,
-    private readonly startedAt: number,
-    me: { slot: number; name: string } | null,
-    private readonly names: (slot: number) => string,
-    private readonly send: (m: ClientMessage) => void,
-  ) {
-    this.#world = world;
-    this.players = me ? [newPlayer(level, world, me.slot, me.name, ONE_PLAYER_KEYS)] : [];
-  }
-
-  /** The venue's clock now (ms since 1970). */
-  serverNow(): number {
-    return this.#clock.now();
-  }
-
-  now = () => this.serverNow() - this.startedAt;
-  world = () => this.#world;
-
-  /** The venue's world, whenever it changes. */
-  takeWorld(w: WorldState, now: number) {
-    this.#clock.sample(now);
-    this.#world = w;
-    // Whatever it said about the gems asked for, it's said.
-    this.taking.clear();
-    if (this.#flagAsked <= (w.flags[this.players[0]?.team ?? 0] ?? -1)) this.#flagAsked = -1;
-  }
-
-  /** Where someone else is. */
-  takePos(slot: number, s: Pos, now: number) {
-    this.#clock.sample(now);
-    this.#others.take(slot, s, now);
-  }
-
-  others(): Figure[] {
-    return this.#others.figures(this.serverNow(), this.#world, this.names);
-  }
-
-  /** Someone left their seat: stop drawing them. */
-  forget(slot: number) {
-    this.#others.forget(slot);
-  }
-
-  #sendPos(p: Player) {
-    this.send({ t: 'pos', s: posOf(p) });
-    this.#lastSent = Date.now();
-  }
-
-  lever(p: Player, id: string) {
-    this.#sendPos(p);
-    this.send({ t: 'lever', id });
-  }
-  gem(p: Player, i: number) {
-    this.taking.add(i);
-    this.#sendPos(p);
-    this.send({ t: 'gem', i });
-  }
-  flag(p: Player, i: number) {
-    if (this.#flagAsked >= i) return;
-    this.#flagAsked = i;
-    this.#sendPos(p);
-    this.send({ t: 'flag', i });
-  }
-  died(p: Player) {
-    this.#sendPos(p);
-    this.send({ t: 'died' });
-  }
-  stepped() {
-    const p = this.players[0];
-    if (!p || this.#world.done[p.team] !== null) return;
-    if (Date.now() - this.#lastSent >= POS_MS) this.#sendPos(p);
-  }
 }
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
