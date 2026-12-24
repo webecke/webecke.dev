@@ -284,9 +284,13 @@ needs the goals; two and three need the level's scores in `stars`, which were se
 plays by a simple computer player (good enough to win most levels), so they may want
 adjusting after people play. Progress (stars and best score per level) is an account save
 (`progress.ts`, `shared/weave-save.ts`): kept for each person on the phone, and in their
-account once they're signed in; a level opens when the one before is won. Spellweave no
-longer sends runs to the arcade leaderboard; its old rows, and `weave` in `ARCADE_GAMES`,
-stay so the API and old boards keep working. A move resolves at once in the rules, which
+account once they're signed in; a level opens when the one before is won. Its
+**leaderboards** (`/weave/leaderboard`, `/stars`, `/score`; `WeaveLeaderboard.tsx`, top 5
+under the map) are read from everyone's Spellweave account save by `worker/weave.ts`
+(`GET /api/weave/leaders/<board>`, ranked by `shared/weave-board.ts`), so nothing extra is
+sent: signed-in people who have won a level are on them, by account id, with the name they
+chose for their account. Spellweave no longer sends runs to the arcade leaderboard; its old
+rows, and `weave` in `ARCADE_GAMES`, stay so the API and old boards keep working. A move resolves at once in the rules, which
 keep each stage in `frames`; the page plays them back, so pieces slide, fall (further falls
 take longer), pop and cast (CSS on `.weave-*` in `src/styles.css`, quieter for people who
 reduce motion).

@@ -26,7 +26,7 @@
  *         /royale  Goat Royale;  /royale/play/<foes>/<level>  a brawl on this screen;
  *                  /royale/<CODE>(/tv)  an old party mode link: goes to wherever the code is now
  *         /rangriot  Rang Riot;  /rangriot/play  a match on this screen;  /rangriot/<CODE>(/tv)  old party mode links, forwarded
- *         /weave  Spellweave's map of levels;  /weave/<n>  level n
+ *         /weave  Spellweave's map of levels;  /weave/<n>  level n;  /weave/leaderboard(/stars|/score)  its leaderboards
  *         /dash, /parry, /slinger, /tiles  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles;
  *         /<game>/leaderboard(/today)  their leaderboards, all time and today (/best is all time too)
  *         /questions  36 Questions: the packs and your game so far;  /questions/make  make your own deck;
@@ -187,6 +187,7 @@ const TilesPlay = lazy(() => import('./games/tiles/TilesPlay').then((m) => ({ de
 const WeaveMap = lazy(() => import('./games/weave/WeaveMap').then((m) => ({ default: m.WeaveMap })));
 // The tutorial card's pictures load only on a game's pages.
 const Tutorial = lazy(() => import('./tutorial/Tutorial').then((m) => ({ default: m.Tutorial })));
+const WeaveLeaderboard = lazy(() => import('./games/weave/WeaveLeaderboard').then((m) => ({ default: m.WeaveLeaderboardPage })));
 const WeavePlay = lazy(() => import('./games/weave/WeavePlay').then((m) => ({ default: m.WeavePlay })));
 const GemnookHome = lazy(() => import('./games/gemnook/GemPages').then((m) => ({ default: m.GemnookHome })));
 const StatsPage = lazy(() => import('./StatsPage').then((m) => ({ default: m.StatsPage })));
@@ -833,6 +834,13 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <WeaveMap />
+      </Loading>
+    );
+  const weaveBoard = path.match(/^\/weave\/leaderboard(?:\/(stars|score))?$/);
+  if (weaveBoard)
+    return (
+      <Loading>
+        <WeaveLeaderboard key={path} board={(weaveBoard[1] as 'stars' | 'score' | undefined) ?? 'level'} />
       </Loading>
     );
   const weave = path.match(/^\/weave\/([1-9]\d{0,5})$/);
