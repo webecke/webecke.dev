@@ -26,6 +26,23 @@ export const SEAT_PATHS: Partial<Record<GameId, (ref: string) => string>> = {
 
 export const SEAT_GAMES = Object.keys(SEAT_PATHS) as GameId[];
 
+/**
+ * Each seat game's name, as its notifications say it ("Steve played, it's your turn in
+ * Chess"; worker/turns.ts). The Worker can't read the page's list (src/games/index.ts),
+ * so it's here too, and a test checks the two match.
+ */
+export const SEAT_NAMES: Partial<Record<GameId, string>> = {
+  chess: 'Chess',
+  runes: 'Rune Duel',
+  orbit: 'Orbit Artillery',
+  tidepool: 'Tidepool',
+  skyfleet: 'Skyfleet',
+  heist: 'Heist Night',
+  crowns: 'Four Crowns',
+  mahjong: 'Mahjong',
+  tack: 'Tack',
+};
+
 /** Where one of your online games is, or the game's own page if it keeps no seats. */
 export const seatPath = (game: GameId, ref: string): string => SEAT_PATHS[game]?.(ref) ?? `/${game}`;
 

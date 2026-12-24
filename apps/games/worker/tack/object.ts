@@ -12,6 +12,7 @@
 import { WebeckeObject } from '@webecke/sdk/durable';
 import type { Env } from '../env';
 import { TackHost, type Socket } from './host';
+import { sendTurnNotices } from '../turns';
 import type { GameData, Seat } from './game';
 import type { Variant } from '../../shared/tack/rules';
 
@@ -49,6 +50,7 @@ export class TackGame extends WebeckeObject<Env> {
       db: env.DB,
       retryAt: (when) => this.setAlarm(when),
       now: () => new Date(),
+      notify: (n) => sendTurnNotices(env, n),
     });
   }
 

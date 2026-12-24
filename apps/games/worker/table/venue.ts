@@ -13,6 +13,7 @@ export function tableKind(tools: VenueTools): Kind<PersonSocket> {
     alarmAt: (when) => tools.alarmAt(when),
     now: () => new Date(),
     rand: () => tools.rand(),
+    notify: (n) => tools.notify(n),
   });
   return {
     create: (input) => host.create(input as OpenTable),

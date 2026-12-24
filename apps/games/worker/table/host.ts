@@ -11,6 +11,7 @@ import { applyMessage, createTable, seatOf, timeout, view, type Person, type Tab
 import { rulesFor, type TableGameId } from '../../shared/table/games';
 import type { Ctx } from '../../shared/table/rules';
 import { seatStatements } from '../seats';
+import { turnNotices, type TurnTable } from '../turns';
 import { VenueHost, type HostDeps, type VenueRules } from '../venue/host';
 
 export { RETRY_MS, type Socket } from '../venue/host';
@@ -67,7 +68,33 @@ export const TABLE_VENUE: VenueRules<TableData, ClientMessage, Ctx, OpenTable> =
     ];
   },
   recordKey: (r) => `${r.key} ${r.userId}`,
+  notices(before, after, mover, online) {
+    const rules = rulesFor(after.game);
+    const notices = turnNotices({
+      game: after.game,
+      before: before.game === after.game ? turnTable(before) : null,
+      after: turnTable(after),
+      mover: mover?.name ?? null,
+      online,
+      wants: rules.notifyTurn && ((seat) => rules.notifyTurn!(after.state, seat, before.phase === 'playing' ? before.state : null)),
+    });
+    return { game: after.game, ref: after.code, notices };
+  },
 };
+
+/** A table as its turn notifications see it (worker/turns.ts). */
+function turnTable(d: TableData): TurnTable {
+  const toAct = new Set(d.phase === 'playing' ? rulesFor(d.game).toAct(d.state) : []);
+  return {
+    phase: d.phase === 'lobby' ? 'waiting' : d.phase,
+    seats: d.seats.map((s, i) => ({
+      userId: s.kind === 'person' ? s.person.id : null,
+      name: s.kind === 'person' ? s.person.name : s.name,
+      toAct: toAct.has(i),
+      place: d.places?.[i] ?? null,
+    })),
+  };
+}
 
 export class TableHost extends VenueHost<TableData, ClientMessage, Ctx, OpenTable> {
   constructor(deps: HostDeps<TableData>) {

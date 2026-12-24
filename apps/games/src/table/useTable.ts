@@ -14,6 +14,7 @@ import type { TableGameId } from '../../shared/table/games';
 import type { BotLevel } from '../../shared/table/rules';
 import { trackPlay } from '../plays';
 import { useLiveSocket } from '../useLiveSocket';
+import { useAskForTurns } from '../components/TurnPings';
 
 export interface TableHandle<V = unknown, O = unknown> {
   table: TableView<V, O> | null;
@@ -27,7 +28,17 @@ export interface TableHandle<V = unknown, O = unknown> {
 
 export function useOnlineTable<V, O>(game: TableGameId, code: string, signedInAs: string | undefined): TableHandle<V, O> {
   const sock = useLiveSocket<TableView<V, O>, ClientMessage>(`/api/${game}/tables/${code}/socket`, signedInAs);
-  return { table: sock.game, send: sock.send, error: sock.error, connected: sock.connected, gone: sock.gone, local: false };
+  const askForTurns = useAskForTurns();
+  const { send: sendRaw } = sock;
+  // A first move online is a tap on a game with other people: the moment to ask for turn notifications.
+  const send = useCallback(
+    (m: ClientMessage) => {
+      if (m.t === 'move') askForTurns();
+      sendRaw(m);
+    },
+    [askForTurns, sendRaw],
+  );
+  return { table: sock.game, send, error: sock.error, connected: sock.connected, gone: sock.gone, local: false };
 }
 
 /** Who sits at a local table: people passing the phone (by name), and computer players. */

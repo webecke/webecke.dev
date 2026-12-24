@@ -22,6 +22,7 @@ import { WHO, WHO_LABEL, byType, playersLabel, suits, type Who } from './games/p
 import { JoinBar } from './components/CodeJoin';
 import { useBackToParty } from './party/back';
 import { TileStar } from './components/FavoriteStar';
+import { TurnPings } from './components/TurnPings';
 import { useFavorites } from './favorites';
 import { api } from './api';
 import { Link } from './router';
@@ -139,6 +140,7 @@ function YourGames() {
       >
         Your games
       </SectionTitle>
+      <TurnPings />
       <ul className={cn(SIDEWAYS, 'md:mx-0 md:grid md:grid-cols-2 md:overflow-visible md:px-0')}>
         {seats.map((s) => (
           <SeatCard key={`${s.game}:${s.ref}`} seat={s} people={people} />
