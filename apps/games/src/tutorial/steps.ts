@@ -3,7 +3,7 @@
  * each with a picture (src/tutorial/art.tsx draws them, by `art`). No React, so the tests
  * can check every game has one.
  */
-import { GAME_IDS, isGameId, type GameId } from '../../shared/games';
+import { isGameId, type GameId } from '../../shared/games';
 
 export interface TutorialStep {
   title: string;
@@ -21,6 +21,10 @@ export const ART_NAMES = [
   'birdle-1',
   'birdle-2',
   'birdle-3',
+  'maki-1',
+  'maki-2',
+  'maki-3',
+  'maki-4',
   'rounds-1',
   'rounds-2',
   'rounds-3',
@@ -76,6 +80,10 @@ export const ART_NAMES = [
   'royale-2',
   'royale-3',
   'royale-4',
+  'rangriot-1',
+  'rangriot-2',
+  'rangriot-3',
+  'rangriot-4',
   'mafia-1',
   'mafia-2',
   'mafia-3',
@@ -84,6 +92,78 @@ export const ART_NAMES = [
   'undertow-2',
   'undertow-3',
   'undertow-4',
+  'tuned-1',
+  'tuned-2',
+  'tuned-3',
+  'tuned-4',
+  'quips-1',
+  'quips-2',
+  'quips-3',
+  'quips-4',
+  'questions-1',
+  'questions-2',
+  'questions-3',
+  'questions-4',
+  'twenty-1',
+  'twenty-2',
+  'twenty-3',
+  'twenty-4',
+  'ember-1',
+  'ember-2',
+  'ember-3',
+  'ember-4',
+  'chalice-1',
+  'chalice-2',
+  'chalice-3',
+  'chalice-4',
+  'pulse-1',
+  'pulse-2',
+  'pulse-3',
+  'pulse-4',
+  'starslice-1',
+  'starslice-2',
+  'starslice-3',
+  'buzzybee-1',
+  'buzzybee-2',
+  'buzzybee-3',
+  'beacon-1',
+  'beacon-2',
+  'beacon-3',
+  'gatecrash-1',
+  'gatecrash-2',
+  'gatecrash-3',
+  'gatecrash-4',
+  'lowstar-1',
+  'lowstar-2',
+  'lowstar-3',
+  'lowstar-4',
+  'gemnook-1',
+  'gemnook-2',
+  'gemnook-3',
+  'gemnook-4',
+  'wordwood-1',
+  'wordwood-2',
+  'wordwood-3',
+  'wordwood-4',
+  'skullking-1',
+  'skullking-2',
+  'skullking-3',
+  'nightshift-1',
+  'nightshift-2',
+  'nightshift-3',
+  'nightshift-4',
+  'puppatch-1',
+  'puppatch-2',
+  'puppatch-3',
+  'puppatch-4',
+  'bannerfall-1',
+  'bannerfall-2',
+  'bannerfall-3',
+  'bannerfall-4',
+  'solnox-1',
+  'solnox-2',
+  'solnox-3',
+  'solnox-4',
 ] as const;
 export type ArtName = (typeof ART_NAMES)[number];
 
@@ -125,6 +205,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Hatch it',
       text: 'Use the clues to narrow it down. Everyone gets the same word each day, and Practice has as many extra as you like.',
       art: 'birdle-3',
+    },
+  ],
+  maki: [
+    {
+      title: 'Tap a box',
+      text: 'Its last piece of sushi waits at the opening, then hops onto the next empty seat. The belt carries it round past every bento box.',
+      art: 'maki-1',
+    },
+    {
+      title: 'First box with room',
+      text: 'A piece drops into the first box it reaches that’s empty or has the same kind on top. Timing matters.',
+      art: 'maki-2',
+    },
+    {
+      title: 'Four of a kind',
+      text: 'A box holding four of one kind closes its lid. Close every box to clear the level.',
+      art: 'maki-3',
+    },
+    {
+      title: 'Don’t jam the belt',
+      text: 'The belt has only a few seats. Every seat full, with nothing that can drop anywhere, and the kitchen jams.',
+      art: 'maki-4',
     },
   ],
   rounds: [
@@ -229,18 +331,18 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       art: 'weave-1',
     },
     {
-      title: 'Crack the hex',
-      text: 'Hex stones next to a cleared gem crack. Gold-ringed ones take two hits.',
+      title: 'Meet the goals',
+      text: 'Each level gives you some moves and goals: crack hex stones, fade glyphs, bring relics down, or reach a score.',
       art: 'weave-2',
     },
     {
-      title: 'Shapes cast spells',
-      text: '4 in a line is Fire, 5 is Inferno, an L is Frost, a T is Storm, and a square is Ward.',
+      title: 'Big matches charge gems',
+      text: '4 in a line makes Fire, an L or T a Nova, a square a Wisp, and 5 in a line a Storm. Swap two charged gems together for more.',
       art: 'weave-3',
     },
     {
-      title: 'Hold back the rise',
-      text: 'Every few moves the hex rises a row. Hex pushed off the top costs a heart.',
+      title: 'Earn stars, open the map',
+      text: 'Moves left over turn into points. Win for up to three stars, and the next level on the map opens.',
       art: 'weave-4',
     },
   ],
@@ -434,6 +536,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       art: 'royale-4',
     },
   ],
+  rangriot: [
+    {
+      title: 'Throw and catch',
+      text: 'Hold RANG to wind up, let go to throw the way you face. It flies back to you: catch it to throw again.',
+      art: 'rangriot-1',
+    },
+    {
+      title: 'Swipe and dash',
+      text: 'Tap RANG to swipe up close and knock throws away. DASH hops over pits and out of the way.',
+      art: 'rangriot-2',
+    },
+    {
+      title: 'Portals and power-ups',
+      text: 'Portals take you, throws and shots across the arena. Grab power-ups for triple throws, spark bolts, traps and more.',
+      art: 'rangriot-3',
+    },
+    {
+      title: 'Last one standing',
+      text: 'One hit and you’re out of the round. The last critter standing scores a point; first to the target wins.',
+      art: 'rangriot-4',
+    },
+  ],
   mafia: [
     {
       title: 'Get your role',
@@ -478,6 +602,404 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       art: 'undertow-4',
     },
   ],
+  tuned: [
+    {
+      title: 'Pick up a signal',
+      text: 'Your phone shows a channel between two ends, and where the hidden signal is on it.',
+      art: 'tuned-1',
+    },
+    {
+      title: 'Give a clue',
+      text: 'Write a word or a short phrase that sits right at the signal. With 3 or more, you all write at once.',
+      art: 'tuned-2',
+    },
+    {
+      title: 'Tune your needle',
+      text: 'Clues come up one by one. Everyone else drags their needle to where they think the signal is.',
+      art: 'tuned-3',
+    },
+    {
+      title: 'Score by the bands',
+      text: 'Right on it scores 5, then 3, 2 and 1 further out. Whoever gave the clue gets double the middle score.',
+      art: 'tuned-4',
+    },
+  ],
+  quips: [
+    {
+      title: 'Two prompts each',
+      text: 'It’s played in a Webecke Party. Each round, you get two prompts on your phone. Write something funny for each.',
+      art: 'quips-1',
+    },
+    {
+      title: 'The duel',
+      text: 'Someone else had each of your prompts. Your two answers face off on screen, with no names.',
+      art: 'quips-2',
+    },
+    {
+      title: 'Everyone votes',
+      text: 'Everyone not in the duel votes for the better answer. Take every vote and your rival is Unhorsed!',
+      art: 'quips-3',
+    },
+    {
+      title: 'The Grand Melee',
+      text: 'Last, everyone answers one prompt and votes for a favorite. The top score takes the crown.',
+      art: 'quips-4',
+    },
+  ],
+  questions: [
+    {
+      title: 'Two of you, one phone',
+      text: 'Sit close. Pick a ready-made pack, or make your own deck from a few quick choices.',
+      art: 'questions-1',
+    },
+    {
+      title: 'Take turns reading',
+      text: 'The card says whose turn it is. Read the question out, then you both answer it.',
+      art: 'questions-2',
+    },
+    {
+      title: 'A little deeper each set',
+      text: 'Three sets, each more personal than the last. Skip any question you’d rather not answer.',
+      art: 'questions-3',
+    },
+    {
+      title: 'Face each other',
+      text: 'Lay the phone flat between you and turn on Face each other: each question turns to face whoever reads it.',
+      art: 'questions-4',
+    },
+  ],
+  twenty: [
+    {
+      title: 'Think of something',
+      text: 'One of you picks an animal, a person, a place, a food or a thing, and keeps it secret. Stuck? Tap Idea.',
+      art: 'twenty-1',
+    },
+    {
+      title: 'Yes-or-no questions',
+      text: 'Everyone else asks out loud. The thinker answers and taps Yes, No, Sometimes or Not sure.',
+      art: 'twenty-2',
+    },
+    {
+      title: 'Twenty to guess it',
+      text: 'Every question and every guess uses one. Guess it to score a point; if all twenty go, the thinker scores.',
+      art: 'twenty-3',
+    },
+    {
+      title: 'Or play the phone',
+      text: 'On your own? Think of something and let the phone ask, or let the phone think of something and you ask.',
+      art: 'twenty-4',
+    },
+  ],
+  ember: [
+    {
+      title: 'Grow a tribe',
+      text: 'You start with one city on a wild map. Each turn your cities earn stars to spend. Thirty turns, then the best score wins.',
+      art: 'ember-1',
+    },
+    {
+      title: 'Move and fight',
+      text: 'Tap a unit: tiles with a white dot are where it can go, red ones what it can hit, with the damage it would do.',
+      art: 'ember-2',
+    },
+    {
+      title: 'Take villages',
+      text: 'End a turn with a unit on a village, then press Take: it becomes your city. Enemy cities fall the same way.',
+      art: 'ember-3',
+    },
+    {
+      title: 'Gather and learn',
+      text: 'Tap your land to gather berries, fish and more: cities grow and pick rewards. Techs unlock new units and skills.',
+      art: 'ember-4',
+    },
+  ],
+  chalice: [
+    {
+      title: 'Boards inside boards',
+      text: 'Each small board runs across and down. Each next direction steps from one small board to the same spot on the next one.',
+      art: 'chalice-1',
+    },
+    {
+      title: 'Tap a piece',
+      text: 'Dots show where it can go and rings what it can take. Its lines light up in each direction\'s color.',
+      art: 'chalice-2',
+    },
+    {
+      title: 'One or two directions',
+      text: 'Towers slide along one direction, Seers along two at once, Leapers jump 2 and 1. More dimensions only means more ways to go.',
+      art: 'chalice-3',
+    },
+    {
+      title: 'Take the Chalice',
+      text: 'Take the enemy Chalice to win. There is no check: a red glow means a Chalice can be taken, so watch yours.',
+      art: 'chalice-4',
+    },
+  ],
+  pulse: [
+    {
+      title: 'Tap as it lands',
+      text: 'Notes fly out from the middle. Tap the pad just as a note touches the ring: the closer to the beat, the more it scores.',
+      art: 'pulse-1',
+    },
+    {
+      title: 'Hold the diamonds',
+      text: 'A diamond has a tail. Press as it reaches the ring and keep holding until the tail ends.',
+      art: 'pulse-2',
+    },
+    {
+      title: 'Gold comes in pairs',
+      text: 'Gold notes joined by an arc land together: hit both pads at once, with two fingers or two keys.',
+      art: 'pulse-3',
+    },
+    {
+      title: 'Keys and timing',
+      text: 'On a keyboard the pads are W E D C X Z A Q, round S. If good taps say SLOW, check your timing from the song list.',
+      art: 'pulse-4',
+    },
+  ],
+  starslice: [
+    {
+      title: 'Slice the stars',
+      text: 'Stars fly up from the bottom. Drag across them to slice them, or tap one. Slice enough to finish the level.',
+      art: 'starslice-1',
+    },
+    {
+      title: 'Comets and moons',
+      text: 'A comet counts 2 and a smiling moon counts 3, so they get you there faster.',
+      art: 'starslice-2',
+    },
+    {
+      title: 'Leave the rocks',
+      text: 'You have 3 hearts. Slicing a grumpy rock costs one, and so does a star that falls off the bottom.',
+      art: 'starslice-3',
+    },
+  ],
+  buzzybee: [
+    {
+      title: 'Tap to flap',
+      text: 'Buzzy Bee bobs in the meadow until you start. Tap anywhere, or press Space, to flap. She floats down between flaps.',
+      art: 'buzzybee-1',
+    },
+    {
+      title: 'Fly through the gap',
+      text: 'Tree trunks covered in flowers come toward her. Steer her through the gap between the top and bottom trunks.',
+      art: 'buzzybee-2',
+    },
+    {
+      title: 'One point a trunk',
+      text: 'Every pair of trunks you fly through is one point. Bump a trunk or the grass and the flight is over. Beat your best!',
+      art: 'buzzybee-3',
+    },
+  ],
+  beacon: [
+    {
+      title: 'The light aims itself',
+      text: 'Shades come out of the storm from every side. The lighthouse shoots the nearest ones inside its dashed circle, all on its own.',
+      art: 'beacon-1',
+    },
+    {
+      title: 'Everything fights on its own',
+      text: 'Abilities go off by themselves once they’re charged and would help, like Flare when shades get close. Augments add more fighters: sentries, rings, mines and more.',
+      art: 'beacon-2',
+    },
+    {
+      title: 'Spend sparks between runs',
+      text: 'Each shade drops sparks. Between runs, buy lenses, abilities and augments in the Armory, pick a loadout for the level, and buy upgrades that last in the Workshop.',
+      art: 'beacon-3',
+    },
+  ],
+  gatecrash: [
+    {
+      title: 'Drag to steer',
+      text: 'Your band of archers marches up the road by itself. Drag left and right anywhere on the road, or hold the arrow keys, to steer.',
+      art: 'gatecrash-1',
+    },
+    {
+      title: 'Pick the best gate',
+      text: 'Each row of gates changes your band. Walk through one: blue ones grow it, red ones shrink it. Work out which sum gives you more archers.',
+      art: 'gatecrash-2',
+    },
+    {
+      title: 'Shoot as you go',
+      text: 'Your archers shoot ahead all the time. Gates with a target grow when you hit them, crates break open, and bandits fall before they reach you.',
+      art: 'gatecrash-3',
+    },
+    {
+      title: 'Crash the Gatekeeper',
+      text: 'Dodge spikes and blades. At the end, the Gatekeeper takes as many archers as its number. Have more and you win; coins from every run buy upgrades.',
+      art: 'gatecrash-4',
+    },
+  ],
+  lowstar: [
+    {
+      title: 'Turns go by speed',
+      text: 'Faster fighters move more often. The line along the top of a fight shows who moves next. Tap Auto any time to let the squad fight on its own.',
+      art: 'lowstar-1',
+    },
+    {
+      title: 'Strike or use a skill',
+      text: 'On a hero’s turn, tap a monster, then Strike to earn a squad point or use the hero’s Skill to spend one. The squad shares up to 5.',
+      art: 'lowstar-2',
+    },
+    {
+      title: 'Break their guard',
+      text: 'The white bar is a monster’s guard. Only the elements shown under it crack it. Break it to knock the monster back in line, and stop a boss gathering power.',
+      art: 'lowstar-3',
+    },
+    {
+      title: 'Raise any hero to 5 stars',
+      text: 'A full charge lets a hero cut in with an ultimate. Clear floors to earn crystals for summons, gold for levels, and star shards to promote even a 1-star hero to 5.',
+      art: 'lowstar-4',
+    },
+  ],
+  gemnook: [
+    {
+      title: 'Wrong gems can move',
+      text: 'Tap a gem on the wrong color. It and the touching wrong gems of that color go into the tray.',
+      art: 'gemnook-1',
+    },
+    {
+      title: 'The tray has room',
+      text: 'The tray holds only so many gems. If a group is bigger than the free slots, as many as fit go in.',
+      art: 'gemnook-2',
+    },
+    {
+      title: 'Tap an empty socket',
+      text: 'Tap an empty socket to pull a matching gem from the tray. Gems already on the right color stay put.',
+      art: 'gemnook-3',
+    },
+    {
+      title: 'Fill the picture',
+      text: 'Finish when every socket holds its color. Undo the last move, or restart if the tray is full and stuck.',
+      art: 'gemnook-4',
+    },
+  ],
+  wordwood: [
+    {
+      title: 'Find every word',
+      text: 'Each word in the list hides in the grid in a straight line. Find them all to clear the level.',
+      art: 'wordwood-1',
+    },
+    {
+      title: 'Drag across it',
+      text: 'Drag from a word’s first letter to its last, or tap the first letter and then the last. Found words stay marked.',
+      art: 'wordwood-2',
+    },
+    {
+      title: 'New ways to hide',
+      text: 'Words start out across and down. Later levels add diagonals, then backwards, and at last every way.',
+      art: 'wordwood-3',
+    },
+    {
+      title: 'Levels grow',
+      text: 'Grids get bigger, with more and longer words. A hint lights a first letter; clear a grid with none for 3 stars.',
+      art: 'wordwood-4',
+    },
+  ],
+  skullking: [
+    {
+      title: 'Play with your own cards',
+      text: 'Deal and play Skull King as usual. This phone keeps score: add everyone in seating order and pick who deals first.',
+      art: 'skullking-1',
+    },
+    {
+      title: 'Bids, then tricks',
+      text: 'Once bids are shown, tap in each one. After the last trick, tap in how many each player won.',
+      art: 'skullking-2',
+    },
+    {
+      title: 'Bonuses do the math',
+      text: 'Tap Bonuses for 14s, captures and loot. The phone checks the tricks add up and scores the round. Tap Share so others can watch.',
+      art: 'skullking-3',
+    },
+  ],
+  puppatch: [
+    {
+      title: 'Puppies guard the path',
+      text: 'Baby pups sit on garden spots and bark at pests walking the dirt path to the Cozy Doghouse. Keep the doghouse above 0 HP.',
+      art: 'puppatch-1',
+    },
+    {
+      title: 'Merge matching pups',
+      text: 'Drag a puppy, or tap one then tap a spot. Two of the same breed and level merge into a bigger, stronger pup.',
+      art: 'puppatch-2',
+    },
+    {
+      title: 'Rescue locked friends',
+      text: 'Tap a basket, or wait until no pest is in range, and nearby pups chip it open. The rescued puppy joins you and unlocks that breed.',
+      art: 'puppatch-3',
+    },
+    {
+      title: 'Call more puppies',
+      text: 'Pests drop Treats. Spend them to Call a Puppy onto an open spot. Clear every wave to finish the level.',
+      art: 'puppatch-4',
+    },
+  ],
+  nightshift: [
+    {
+      title: 'Ride the elevators down',
+      text: 'Stand by an elevator and it comes to your floor. Walk in, then hold ↑ or ↓ to ride. Walk out at any floor.',
+      art: 'nightshift-1',
+    },
+    {
+      title: 'Grab every blueprint',
+      text: 'Doors that glow teal hide a blueprint. Stand at one and press ↑ to slip in. The street door opens once you have them all.',
+      art: 'nightshift-2',
+    },
+    {
+      title: 'Duck high, jump low',
+      text: 'Watchbots step out of the other doors and shoot. Duck under high shots and jump over low ones, and shoot back.',
+      art: 'nightshift-3',
+    },
+    {
+      title: 'Lights out',
+      text: 'Jump and shoot a lamp: it falls on any bot below, and the dark slows the rest down for a while.',
+      art: 'nightshift-4',
+    },
+  ],
+  bannerfall: [
+    {
+      title: 'Drag troops onto your side',
+      text: 'Drag a troop card onto your side of the river and let go. The troop finds its own way over a bridge to the enemy keep, fighting whatever it meets.',
+      art: 'bannerfall-1',
+    },
+    {
+      title: 'Gold and farmhands',
+      text: 'Gold comes in by itself. Farmhands bring in more, carrying grain from the fields behind your keep.',
+      art: 'bannerfall-2',
+    },
+    {
+      title: 'Each troop beats another',
+      text: 'Pikemen beat knights, knights beat archers, and archers thin out crowds. Friars heal; sappers blow up towers.',
+      art: 'bannerfall-3',
+    },
+    {
+      title: 'Bring down their keep',
+      text: 'Knock down their towers and keep. Throw a boulder with the catapult and sound the rally horn to help.',
+      art: 'bannerfall-4',
+    },
+  ],
+  solnox: [
+    {
+      title: 'A Sol and a Nox',
+      text: 'Each team is two: Sol, who is day, and Nox, who is night. On one keyboard Sol moves with W A S D and Nox with the arrows. Up jumps.',
+      art: 'solnox-1',
+    },
+    {
+      title: 'Your own light',
+      text: 'Sol wades through sun pools and Nox through shadow pools. The other one’s pool is deadly, and so are brambles and thorn beetles.',
+      art: 'solnox-2',
+    },
+    {
+      title: 'Help each other through',
+      text: 'Stand on a plate to hold a gate open for your partner, or press down at a lever. Touch a flag to come back there after a fall.',
+      art: 'solnox-3',
+    },
+    {
+      title: 'Both to your doors',
+      text: 'The level is done when Sol stands in the sun door and Nox in the moon door. Online, every team plays the same map at once.',
+      art: 'solnox-4',
+    },
+  ],
 };
 
 /** The game whose pages these are, by the path's first part (Waddles' is `waddles`). */
@@ -492,30 +1014,8 @@ export function gameAt(path: string): GameId | null {
  * reads up close.
  */
 export function showsTutorial(path: string): boolean {
-  return gameAt(path) !== null && !/^\/(mafia|royale)\/[A-Za-z]{4}\/tv$/.test(path);
+  return gameAt(path) !== null && !/^\/(mafia|undertow|royale|rangriot|tuned)\/(?:[A-Za-z]{2}){2,3}\/tv$/.test(path);
 }
 
 /** The window event that opens the card again (the header's "How to play"). */
 export const OPEN_TUTORIAL = 'games:tutorial';
-
-const KEY = 'games:tutorials-seen:v1';
-
-/** The games whose tutorial this phone has already seen. */
-export function loadSeen(storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): Set<GameId> {
-  try {
-    const v = JSON.parse(storage?.getItem(KEY) ?? '[]') as unknown;
-    return new Set(Array.isArray(v) ? v.filter((id): id is GameId => (GAME_IDS as unknown[]).includes(id)) : []);
-  } catch {
-    return new Set();
-  }
-}
-
-export function markSeen(id: GameId, storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = globalThis.localStorage) {
-  try {
-    const seen = loadSeen(storage);
-    seen.add(id);
-    storage?.setItem(KEY, JSON.stringify([...seen]));
-  } catch {
-    // It'll just show again next time.
-  }
-}

@@ -98,6 +98,11 @@ export interface ImportInput {
   fillups: ImportFillUp[];
 }
 
+/** POST /api/stations/locations: where stations are, for ones that don't know yet. A location already set never moves. */
+export interface LocationsInput {
+  locations: { stationId: string; lat: number; lng: number }[];
+}
+
 /** PUT /api/services/:id. */
 export interface ServiceInput {
   carId: string;

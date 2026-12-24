@@ -82,6 +82,14 @@ describe('Rounds cases', () => {
           expect(k.right.why.length).toBeGreaterThan(20);
         }
       });
+
+      it('keeps each card short and explains its terms behind the info button', () => {
+        for (const k of c.cards) {
+          expect(k.text.length, k.id).toBeLessThanOrEqual(310);
+          expect(k.info?.length, k.id).toBeGreaterThan(0);
+          for (const n of k.info!) expect(n.text.length, `${k.id}: ${n.term}`).toBeGreaterThan(20);
+        }
+      });
     });
   }
 
@@ -165,5 +173,13 @@ describe('Rounds rules', () => {
     expect(errs.some((e) => e.includes('next "nowhere" matches no card id'))).toBe(true);
     expect(validateCase({ ...tiny, cards: [{ ...tiny.cards[1]! }] })).toContain('At least one card must not be a branch card.');
     expect(firstCard(tiny).id).toBe('a');
+  });
+
+  it('checks a card\'s info notes', () => {
+    const withInfo = (info: unknown) => ({ ...tiny, cards: [{ ...tiny.cards[0]!, info }, ...tiny.cards.slice(1)] });
+    expect(validateCase(withInfo([{ term: 'BP 96/58', text: 'Blood pressure.' }]))).toEqual([]);
+    expect(validateCase(withInfo('BP is low')).some((e) => e.includes('"info" must be a list'))).toBe(true);
+    expect(validateCase(withInfo([{ term: 'BP' }])).some((e) => e.includes('info 1: needs a "term" and its "text"'))).toBe(true);
+    expect(validateCase(withInfo([{ term: ' ', text: 'x' }])).some((e) => e.includes('info 1'))).toBe(true);
   });
 });

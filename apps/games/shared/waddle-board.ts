@@ -44,15 +44,20 @@ export interface SolveReport {
   superPenguin?: boolean;
   /** When it was solved, by the phone's clock (ms since 1970). Pages from before it existed leave it out. */
   playedAt?: number;
-  /** Supers Penguin (asterisks on the answer) was used; it counts as a super penguin run. */
-  supersPenguin?: boolean;
+  /**
+   * Played with nobody signed in, and claimed by the person who signed in next. The
+   * server keeps it only if it can't set them back: never as an earlier try than ones
+   * they already have.
+   */
+  claimed?: true;
 }
 
 export interface SolveResult {
   /** Whether this solve got a time on the boards. */
   counted: boolean;
   /** Why not, when it didn't. */
-  reason?: 'relaxed' | 'hinted' | 'closed';
+  /** `earlier`: claimed from a guest's play, but played before a try you already had. */
+  reason?: 'relaxed' | 'hinted' | 'closed' | 'earlier';
   /** Which attempt at this round this was (1 for the first), unless the day was closed. */
   attempt?: number;
   /** Your best time on this round, which attempt set it, and your place on the best-attempt board (every run), if you're on it. */
@@ -72,8 +77,6 @@ export interface BoardEntry extends RankedEntry {
   value: number;
   /** On a time board: this time was set with super penguin. */
   superPenguin?: boolean;
-  /** On a time board: this time was set with Supers Penguin (asterisks on the answer). */
-  supersPenguin?: boolean;
   /**
    * Lives left: on a time board, when that time was set; on "furthest", on the solve that
    * reached that level. Missing for Relaxed solves and ones from before lives were kept.

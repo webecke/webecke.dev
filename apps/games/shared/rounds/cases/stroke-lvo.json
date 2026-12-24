@@ -17,8 +17,13 @@
       "scene": "Home · EMS call",
       "speaker": "walt",
       "name": "Walt, Ruth's husband",
-      "text": "Walt found his wife Ruth, 68, slumped in her armchair at 8:50 a.m. Her right arm is limp, the right side of her face droops, and she can't get words out. She was fine at breakfast at 7:40. \"She has high blood pressure and atrial fibrillation, but she stopped her blood thinner months ago.\"",
+      "text": "Walt found his wife Ruth, 68, slumped in her armchair at 8:50 a.m. Her right arm is limp, the right side of her face droops and she can't get words out. She was fine at breakfast at 7:40. \"She has high blood pressure and atrial fibrillation, but she stopped her blood thinner months ago.\"",
       "prompt": "What onset time goes on the stroke alert?",
+      "info": [
+        { "term": "Last known well", "text": "The last time she was seen normal. Every treatment window is counted from then, not from when she was found." },
+        { "term": "Right side, no words", "text": "The left half of the brain moves the right side of the body and, in most people, makes language. So the stroke is in her left hemisphere." },
+        { "term": "Atrial fibrillation", "text": "An irregular rhythm where the heart's upper chambers quiver instead of squeezing. Blood pools there and can clot; a clot can travel to the brain. Blood thinners cut that risk by about two thirds." }
+      ],
       "left": {
         "label": "8:50, when Walt found her",
         "verdict": "dangerous",
@@ -41,6 +46,10 @@
       "name": "Jess, your EMT partner",
       "text": "BE-FAST is positive: facial droop, right arm drift, and she can't find her words. Jess has the stair chair ready.",
       "prompt": "Check a fingerstick glucose before you move her?",
+      "info": [
+        { "term": "BE-FAST", "text": "A quick stroke check: Balance, Eyes (sudden vision loss), Face droop, Arm drift, Speech, Time to call." },
+        { "term": "Why check sugar", "text": "Low blood sugar can cause one-sided weakness and slurred speech that look just like a stroke. It takes seconds to check and minutes to fix." }
+      ],
       "left": {
         "label": "Yes: it takes 30 seconds, and low blood sugar mimics stroke",
         "verdict": "best",
@@ -63,6 +72,12 @@
       "name": "Dr. Mensah, stroke neurologist",
       "text": "Door time 9:22. NIHSS 14: right face and arm weakness and severe expressive aphasia. \"Which imaging first?\"",
       "prompt": "Choose the first scan.",
+      "info": [
+        { "term": "Door time", "text": "When she reached the hospital. The aim is a scan within about 20 minutes and clot-busting treatment within 60." },
+        { "term": "NIHSS 14", "text": "The NIH Stroke Scale scores consciousness, vision, movement, feeling, speech and more, from 0 (normal) to 42. 14 is a moderate to severe stroke, often from a blocked large artery." },
+        { "term": "Expressive aphasia", "text": "She understands but can't get words out: damage to Broca's area in the left frontal lobe." },
+        { "term": "Non-contrast CT", "text": "A fast scan without dye that shows bleeding in the brain. Any bleed rules out clot-busting drugs." }
+      ],
       "left": {
         "label": "Non-contrast head CT, immediately",
         "verdict": "best",
@@ -85,6 +100,11 @@
       "name": "Tasha, ED nurse",
       "text": "No bleed on CT. BP is 196/108. Otherwise she's a candidate for thrombolysis.",
       "prompt": "How do you manage her blood pressure?",
+      "info": [
+        { "term": "BP 196/108", "text": "Blood pressure, in mmHg: the top number (systolic) is the pressure while the heart squeezes, the bottom (diastolic) while it relaxes between beats. Before a clot-busting drug it must be under 185/110, or the risk of bleeding into the brain goes up." },
+        { "term": "Why not bring it right down", "text": "The brain around the stroke survives on blood squeezed through small backup vessels, and needs the pressure to get it. Drop it too far and the stroke can grow." },
+        { "term": "Labetalol or nicardipine", "text": "IV drugs that lower blood pressure smoothly and controllably." }
+      ],
       "left": {
         "label": "Bring it down hard to 120/80 to protect her brain",
         "verdict": "dangerous",
@@ -107,6 +127,12 @@
       "name": "Dr. Mensah, stroke neurologist",
       "text": "BP 176/98. Glucose 134. No anticoagulant for months, no recent surgery or bleeding. Platelets and INR aren't back yet. \"Thrombolysis now, or wait for the CT angiogram first?\"",
       "prompt": "Give the lytic?",
+      "info": [
+        { "term": "Thrombolysis", "text": "A clot-busting drug (alteplase or tenecteplase) given into a vein. It works best early, within 4.5 hours of last known well." },
+        { "term": "BP 176/98", "text": "Now under 185/110, so it's safe to give." },
+        { "term": "Platelets and INR", "text": "Unless a bleeding problem or a blood thinner is suspected, don't wait for these. About 1.9 million neurons die every minute a large stroke goes untreated." },
+        { "term": "CT angiogram (CTA)", "text": "A CT scan with dye that shows the brain's arteries and finds a large blocked one." }
+      ],
       "left": {
         "label": "Tenecteplase (or alteplase) now; CTA right after",
         "verdict": "best",
@@ -129,6 +155,11 @@
       "name": "Dr. Mensah, stroke neurologist",
       "text": "CTA: the left middle cerebral artery is blocked in its M1 segment. Her deficits haven't improved since the lytic.",
       "prompt": "Mechanical thrombectomy?",
+      "info": [
+        { "term": "Left MCA, M1", "text": "The middle cerebral artery feeds much of the side of the brain; M1 is its first, widest stretch. A clot here is a large-vessel occlusion." },
+        { "term": "Mechanical thrombectomy", "text": "A catheter threaded up from the groin or wrist reaches the clot and pulls it out. For a large-vessel stroke it greatly raises the chance of living independently, on top of the clot-busting drug." },
+        { "term": "The window", "text": "Within 6 hours for most patients, and up to 24 hours for some, when scans show brain still worth saving." }
+      ],
       "left": {
         "label": "No: she's had the lytic; admit and watch",
         "verdict": "dangerous",
@@ -151,6 +182,10 @@
       "name": "Tasha, stroke unit nurse",
       "text": "Ruth is in the stroke unit, more alert now, and pointing urgently at the water jug.",
       "prompt": "Give her a drink?",
+      "info": [
+        { "term": "Swallowing after a stroke", "text": "A stroke often weakens swallowing. Water or food can slip into the lungs (aspiration) and cause pneumonia, sometimes without any cough." },
+        { "term": "Swallow screen", "text": "Before anything goes by mouth, a nurse watches her take small sips of water, looking for coughing, a wet-sounding voice or choking." }
+      ],
       "left": {
         "label": "Not yet: nothing by mouth until she passes a bedside swallow screen",
         "verdict": "best",
@@ -173,6 +208,11 @@
       "name": "Walt, Ruth's husband",
       "text": "\"The neurologist says the atrial fibrillation caused this. Can she just take a baby aspirin? She hated the blood thinner.\"",
       "prompt": "What do you tell Walt?",
+      "info": [
+        { "term": "Why atrial fibrillation causes strokes", "text": "Clots form where blood pools in the quivering upper chamber, then travel to the brain." },
+        { "term": "Anticoagulant, not aspirin", "text": "Anticoagulants (apixaban, rivaroxaban, dabigatran, edoxaban or warfarin) prevent these clots far better than aspirin, and apixaban's bleeding risk is close to aspirin's." },
+        { "term": "When to start", "text": "Usually within days of the stroke: sooner after a small one, later after a large one, as her team decides." }
+      ],
       "left": {
         "label": "AF needs an anticoagulant; the stroke team will time the restart",
         "verdict": "best",

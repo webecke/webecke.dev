@@ -12,6 +12,7 @@ import type { ClientMessage, TableView } from '../../shared/table/online';
 import { applyMessage, botName, createTable, nextAlarm, timeout, view, type Person, type TableData, type Seat } from '../../shared/table/table';
 import type { TableGameId } from '../../shared/table/games';
 import type { BotLevel } from '../../shared/table/rules';
+import { trackPlay } from '../plays';
 import { useLiveSocket } from '../useLiveSocket';
 
 export interface TableHandle<V = unknown, O = unknown> {
@@ -66,6 +67,10 @@ export function useLocalTable<V, O>(make: () => TableData): LocalTable<V, O> {
   const [data, setData] = useState<TableData>(make);
   const makeRef = useRef(make);
   makeRef.current = make;
+
+  // Every deal is a go: opening the page and Play again alike. A local table isn't saved,
+  // so a reload deals a new one too. The key keeps StrictMode's second run from counting.
+  useEffect(() => trackPlay(data.game, `local:${data.createdAt}`), [data.game, data.createdAt]);
 
   // The game's own clock.
   useEffect(() => {

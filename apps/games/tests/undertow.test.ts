@@ -1,29 +1,35 @@
 // Undertow: the station (shared/undertow/map.ts), the rules and what each person may see
-// (shared/undertow/game.ts), the computer divers (practice.ts), the Durable Object's work
-// (worker/undertow/host.ts, with fake sockets and real SQLite) and the API.
-import { describe, expect, it, vi } from 'vitest';
+// (shared/undertow/game.ts), the computer divers (practice.ts) and the API (your record).
+// Undertow in a party room is tests/party-undertow.test.ts.
+import { describe, expect, it } from 'vitest';
 import type { WebeckeUser } from '@webecke/sdk';
 import { handleUndertow } from '../worker/undertow/api';
-import { RETRY_MS, UndertowHost, type Socket } from '../worker/undertow/host';
-import { KIND_HEADER, PLAYER_HEADER, readPerson as readSeat } from '../worker/venue/wire';
 import type { Env } from '../worker/env';
-import { BELL, FIXES, PIPES, POOL, STATIONS, findPath, hits, reaches, spawnPoints, spotById } from '../shared/undertow/map';
+import { FLOOR, SEA, roomParts, type Rect } from '../shared/undertow/map';
+import { MAPS, MAP_IDS, mapOf } from '../shared/undertow/maps';
 import {
   DEFAULT_SETTINGS,
   GHOST,
-  isCode,
   maxMimics,
   parseClientMessage,
   parseSettings,
   type ClientMessage,
-  type GameView,
-  type ServerMessage,
   type Settings,
   type UndertowRecord,
 } from '../shared/undertow/online';
-import { BREACH_MS, MIN_TASK_MS, REVEAL_MS, RESULT_MS, apply, createGame, positions, tick, view, type Ctx, type Player, type GameData, type Seat } from '../shared/undertow/game';
+import { AMBUSH_LAG_MS, BREACH_MS, MIN_TASK_MS, REVEAL_MS, RESULT_MS, apply, createGame, positions, tick, tvView, view, type Ctx, type Player, type GameData, type Seat } from '../shared/undertow/game';
 import { PRACTICE_YOU, PracticeBots, newPractice } from '../shared/undertow/practice';
 import { testDb } from './d1';
+
+// Most of these play on the Station, the map you get unless the host picks another.
+const map = MAPS.station;
+const { bell: BELL, furniture: FURNITURE, pipes: PIPES, stations: STATIONS, gather: POOL } = map;
+const spotById = (id: string) => map.spot(id);
+const hits = (x: number, y: number) => map.hits(x, y);
+const blocksSight = (x: number, y: number) => map.blocksSight(x, y);
+const spawnPoints = (n: number) => map.spawnPoints(n);
+const lightPolygon = (x: number, y: number, r: number) => map.lightPolygon(x, y, r);
+const reaches = (a: { x: number; y: number }, b: { x: number; y: number }, r: number) => map.reaches(a, b, r);
 
 const T = Date.parse('2026-12-14T20:00:00Z');
 let seed = 1;
@@ -69,20 +75,181 @@ const far = (a: { x: number; y: number }) => STATIONS.reduce((best, s) => (Math.
 
 // ---------- The station ----------
 
-describe('the station', () => {
-  it('has every job, fix, pipe and starting place on open floor, and a way to each', () => {
-    const spots = [...STATIONS, ...FIXES, ...PIPES, BELL, ...spawnPoints(12)];
-    for (const s of [...STATIONS, ...FIXES, ...PIPES, ...spawnPoints(12)]) expect(hits(s.x, s.y), JSON.stringify(s)).toBe(false);
-    const from = spawnPoints(1)[0]!;
-    for (const s of spots) expect(findPath(from, s).length, JSON.stringify(s)).toBeGreaterThan(0);
-    // Each pipe links both ways.
-    for (const p of PIPES) for (const l of p.links) expect(PIPES.find((q) => q.id === l)!.links).toContain(p.id);
+describe.each(MAP_IDS)('the map %s', (id) => {
+  const m = MAPS[id];
+  const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+
+  it('has every job, fix, pipe and starting place on open floor, in its room, and a way to each', () => {
+    const spots = [...m.stations, ...m.fixes, ...m.pipes];
+    const from = m.spawnPoints(1)[0]!;
+    for (const s of spots) {
+      expect(m.hits(s.x, s.y), JSON.stringify(s)).toBe(false);
+      expect(m.roomAt(s.x, s.y)?.id, JSON.stringify(s)).toBe(s.room);
+      expect(m.findPath(from, s).length, JSON.stringify(s)).toBeGreaterThan(0);
+    }
+    expect(m.findPath(from, m.bell).length).toBeGreaterThan(0);
+    for (let n = 4; n <= 12; n++)
+      for (const [i, s] of m.spawnPoints(n).entries()) {
+        expect(m.hits(s.x, s.y), `${n}: ${JSON.stringify(s)}`).toBe(false);
+        // Nobody starts on top of anybody.
+        for (const o of m.spawnPoints(n).slice(i + 1)) expect(dist(s, o), `${n}`).toBeGreaterThan(0.6);
+      }
+    for (const r of m.rooms) expect(m.findPath(from, { x: r.x + 0.5, y: r.y + 0.5 }).length, r.name).toBeGreaterThan(0);
   });
 
+  it('can be walked everywhere, by a diver and not just by tile', () => {
+    // Every floor tile is reachable, so no pocket is cut off by furniture.
+    const from = m.spawnPoints(1)[0]!;
+    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (m.tile(x, y) === FLOOR) expect(m.findPath(from, { x: x + 0.5, y: y + 0.5 }).length, `${x},${y}`).toBeGreaterThan(0);
+    // The sea is all round it.
+    for (let x = 0; x < m.w; x++) expect([m.tile(x, 0), m.tile(x, m.h - 1)]).toEqual([SEA, SEA]);
+    for (let y = 0; y < m.h; y++) expect([m.tile(0, y), m.tile(m.w - 1, y)]).toEqual([SEA, SEA]);
+  });
+
+  it('has jobs enough for the longest game, each with an id of its own a page can send, and none on top of another', () => {
+    const spots = [...m.stations, ...m.fixes];
+    expect(m.stations.length).toBeGreaterThanOrEqual(7);
+    expect(new Set([...spots, ...m.pipes].map((s) => s.id)).size).toBe(spots.length + m.pipes.length);
+    for (const s of spots) expect(parseClientMessage(JSON.stringify({ t: 'open', id: s.id })), s.id).toEqual({ t: 'open', id: s.id });
+    for (const [i, a] of spots.entries()) for (const b of spots.slice(i + 1)) expect(dist(a, b), `${a.id} ${b.id}`).toBeGreaterThan(1.6);
+    expect(m.fixes.map((f) => f.id).sort()).toEqual(['fuse', 'valve-east', 'valve-west']);
+    expect(m.spot('valve-west')!.x).toBeLessThan(m.spot('valve-east')!.x);
+  });
+
+  it('keeps its rooms, corridors and furniture out of each other’s way', () => {
+    const over = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    for (const [i, r] of m.rooms.entries()) {
+      for (const o of [...m.rooms.slice(i + 1).flatMap(roomParts), ...m.halls]) for (const p of roomParts(r)) expect(over(p, o), `${r.id} ${JSON.stringify(o)}`).toBe(false);
+    }
+    for (const [i, f] of m.furniture.entries()) {
+      for (const o of m.furniture.slice(i + 1)) expect(over(f, o), JSON.stringify([f, o])).toBe(false);
+      for (let x = f.x; x < f.x + f.w; x++) for (let y = f.y; y < f.y + f.h; y++) expect(m.roomAt(x, y), JSON.stringify(f)).not.toBeNull();
+    }
+  });
+
+  it('links its pipes both ways', () => {
+    for (const p of m.pipes) {
+      expect(p.links.length).toBeGreaterThan(0);
+      for (const l of p.links) expect(m.pipe(l)!.links).toContain(p.id);
+    }
+  });
+
+  it('leaves time to shut both valves from where everyone gathers', () => {
+    for (const v of ['valve-west', 'valve-east']) expect(m.findPath(m.spawnPoints(1)[0]!, m.spot(v)!).length / 4.2, v).toBeLessThan(BREACH_MS / 2000);
+  });
+
+  it('plays: jobs, walls and the edges are this map’s, and practice games end', () => {
+    const d = playing(6, { map: id });
+    expect(d.map).toBe(id);
+    expect(view(d, null, PLAY).map).toBe(id);
+    expect(tvView(d, PLAY).map).toBe(id);
+    for (const p of d.players) for (const t of p.tasks) expect(m.stations.some((s) => s.id === t.id)).toBe(true);
+    const p = divers(d)[0]!;
+    const job = p.tasks[0]!.id;
+    put(p, m.spot(job)!);
+    ok(d, seatOf(p), { t: 'open', id: job }, PLAY);
+    ok(d, seatOf(p), { t: 'done', id: job }, PLAY + MIN_TASK_MS);
+    // The far corner room can be walked in, however wide the map.
+    const far = m.rooms.flatMap(roomParts).reduce((a, r) => (r.x + r.w > a.x + a.w ? r : a));
+    put(p, { x: far.x + far.w - 0.5, y: far.y + 0.5 });
+    expect(send(d, seatOf(p), { t: 'm', x: far.x + far.w - 0.4, y: far.y + 0.5 }, PLAY + 3000)).toEqual({ all: false, me: false });
+    expect(send(d, seatOf(p), { t: 'm', x: far.x + far.w + 0.4, y: far.y + 0.5 }, PLAY + 6000)).toEqual({ all: false, me: true });
+
+    seed = 42;
+    let now = T;
+    const g = newPractice('diver', at(now), id);
+    expect(g.map).toBe(id);
+    const bots = new PracticeBots(rand);
+    for (let i = 0; i < 20 * 60 * 10 && g.phase !== 'over'; i++) {
+      now += 100;
+      bots.step(g, now, 0.1);
+      tick(g, at(now));
+    }
+    expect(g.phase).toBe('over');
+  });
+});
+
+describe('picking a map', () => {
+  it('draws one for each dive when it’s a surprise, and says which', () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 40; i++) {
+      seed = 1000 + i * 977;
+      const d = playing(4, { map: 'random' });
+      expect(MAP_IDS).toContain(view(d, null, PLAY).map);
+      seen.add(d.map!);
+    }
+    expect([...seen].sort()).toEqual([...MAP_IDS].sort());
+  });
+
+  it('keeps settings and dives from before there was a choice on the Station', () => {
+    const { map: _, ...old } = DEFAULT_SETTINGS;
+    expect(parseSettings(old)).toEqual({ ...DEFAULT_SETTINGS, map: 'station' });
+    expect(parseSettings({ ...DEFAULT_SETTINGS, map: 'random' })).toMatchObject({ map: 'random' });
+    for (const bad of ['atlantis', 'toString', 3, null]) expect(parseSettings({ ...DEFAULT_SETTINGS, map: bad })).toBeNull();
+    const d = playing(4);
+    delete d.map;
+    expect(view(d, null, PLAY).map).toBe('station');
+    expect(mapOf(undefined)).toBe(MAPS.station);
+  });
+});
+
+describe('the station', () => {
   it('hides people behind walls', () => {
     const lab = spotById('scope')!;
     expect(reaches(lab, { x: lab.x + 1, y: lab.y }, 5)).toBe(true);
     expect(reaches(lab, POOL, 100)).toBe(false);
+  });
+
+  it("lights what a lamp can see, and casts clean shadows behind walls", () => {
+    const inside = (poly: number[], x: number, y: number) => {
+      let yes = false;
+      for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) {
+        const [xi, yi, xj, yj] = [poly[i]!, poly[i + 1]!, poly[j]!, poly[j + 1]!];
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) yes = !yes;
+      }
+      return yes;
+    };
+    // In the reactor, west of the core: the floor in the open is lit, behind the core isn't.
+    const core = FURNITURE.find((f) => f.kind === 'core')!;
+    const lamp = { x: core.x - 1.5, y: core.y + core.h / 2 };
+    const poly = lightPolygon(lamp.x, lamp.y, 5.5);
+    expect(inside(poly, lamp.x + 0.5, lamp.y - 2)).toBe(true);
+    expect(inside(poly, core.x + core.w + 1, lamp.y)).toBe(false);
+    // Nothing beyond the lamp's reach, and never through a wall into the next room.
+    for (let i = 0; i < poly.length; i += 2) {
+      expect(Math.hypot(poly[i]! - lamp.x, poly[i + 1]! - lamp.y)).toBeLessThanOrEqual(5.5 + 1e-9);
+    }
+    expect(inside(poly, POOL.x, POOL.y)).toBe(false);
+    // Every point is on open floor or just inside the wall it stopped at.
+    for (let i = 0; i < poly.length; i += 2) {
+      const [px, py] = [poly[i]!, poly[i + 1]!];
+      // How far the point is from the nearest open tile (0 on open floor).
+      let gap = Infinity;
+      for (let ty = Math.floor(py) - 1; ty <= Math.floor(py) + 1; ty++)
+        for (let tx = Math.floor(px) - 1; tx <= Math.floor(px) + 1; tx++) {
+          if (blocksSight(tx, ty)) continue;
+          gap = Math.min(gap, Math.hypot(Math.max(tx - px, 0, px - tx - 1), Math.max(ty - py, 0, py - ty - 1)));
+        }
+      expect(gap, `${px},${py}`).toBeLessThanOrEqual(0.45 + 1e-6);
+    }
+  });
+
+  it("keeps shadow edges still as the lamp moves a little", () => {
+    const area = (poly: number[]) => {
+      let a = 0;
+      for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) a += poly[j]! * poly[i + 1]! - poly[i]! * poly[j + 1]!;
+      return Math.abs(a / 2);
+    };
+    const core = FURNITURE.find((f) => f.kind === 'core')!;
+    const x = core.x - 1.5;
+    const y = core.y + core.h / 2;
+    let prev = area(lightPolygon(x, y, 5.5));
+    for (let k = 1; k <= 20; k++) {
+      const next = area(lightPolygon(x, y + k * 0.01, 5.5));
+      // The lit area changes smoothly: no jumps of a whole step at a time.
+      expect(Math.abs(next - prev)).toBeLessThan(0.15);
+      prev = next;
+    }
   });
 });
 
@@ -171,8 +338,38 @@ describe('who sees what', () => {
     // A diver doesn't know b is gone until the helmet is found.
     expect(view(d, a!.id, PLAY).players.find((p) => p.key === b!.key)!.alive).toBe(true);
     expect(view(d, m.id, PLAY).players.find((p) => p.key === b!.key)!.alive).toBe(false);
-    // A ghost knows everything.
+    // A ghost knows who's gone, but not who the Mimics are, until the end.
+    const ghostView = view(d, b!.id, PLAY);
+    expect(ghostView.players.find((p) => p.key === b!.key)!.alive).toBe(false);
+    expect(ghostView.players.filter((p) => p.role !== null).map((p) => p.key)).toEqual([b!.key]);
+    expect(ghostView.players.find((p) => p.key === m.key)!.role).toBeNull();
+    expect(ghostView.you!.mates).toEqual([]);
+    d.phase = 'over';
     expect(view(d, b!.id, PLAY).players.every((p) => p.role !== null)).toBe(true);
+  });
+
+  it('shows a TV only what the whole room may know', () => {
+    const d = playing(5);
+    const [a, b] = divers(d);
+    const m = mimics(d)[0]!;
+    put(m, b!);
+    m.killAt = 0;
+    ok(d, seatOf(m), { t: 'kill', key: b!.key }, PLAY);
+    // Someone watching on a phone gets the helmet (their page doesn't show it); a TV doesn't.
+    expect(view(d, null, PLAY).bodies).toHaveLength(1);
+    const tv = tvView(d, PLAY);
+    expect(tv.bodies).toEqual([]);
+    expect(tv.you).toBeNull();
+    expect(tv.host).toBe(false);
+    expect(tv.players.every((p) => p.role === null)).toBe(true);
+    // Nobody knows b is gone until the helmet is found.
+    expect(tv.players.find((p) => p.key === b!.key)!.alive).toBe(true);
+    expect(JSON.stringify(tv)).not.toContain('u-');
+    // Once found, the room knows; at the end, it knows everything.
+    put(a!, b!);
+    ok(d, seatOf(a!), { t: 'report', key: b!.key }, PLAY);
+    expect(tvView(d, PLAY).players.find((p) => p.key === b!.key)!.alive).toBe(false);
+    expect(tvView(d, PLAY).players.every((p) => p.role === null)).toBe(true);
   });
 });
 
@@ -210,6 +407,32 @@ describe('ambushes, helmets and meetings', () => {
     expect(a!.alive).toBe(false);
     expect(d.bodies.map((x) => x.key)).toEqual([a!.key]);
     expect(err(send(d, seatOf(m), { t: 'kill', key: b!.key }, later + 1000))).toMatch(/wait/);
+    // The Mimic stays put: no jump onto the helmet.
+    expect([m.x, m.y]).toEqual([spotById('scope')!.x, spotById('scope')!.y]);
+  });
+
+  it('counts an ambush on a diver who stepped out of reach a moment ago, but not later', () => {
+    // A spot with open floor to its right, so the diver can walk away.
+    const from = [...STATIONS, ...spawnPoints(12)].find((s) => [0.3, 1, 2, 2.6].every((dx) => !hits(s.x + dx, s.y)) && reaches(s, { x: s.x + 2.6, y: s.y }, 3))!;
+    const tryAt = (wait: number) => {
+      const d = playing(5);
+      const m = mimics(d)[0]!;
+      const a = divers(d)[0]!;
+      put(m, from);
+      put(a, { x: from.x + 0.3, y: from.y });
+      m.killAt = 0;
+      const t1 = PLAY + 2000;
+      // The diver steps away, out of reach.
+      send(d, seatOf(a), { t: 'm', x: from.x + 2.6, y: from.y }, t1);
+      expect(a.x).toBeCloseTo(from.x + 2.6);
+      return { d, out: send(d, seatOf(m), { t: 'kill', key: a.key }, t1 + wait), a };
+    };
+    const soon = tryAt(AMBUSH_LAG_MS - 100);
+    expect(err(soon.out)).toBeNull();
+    expect(soon.a.alive).toBe(false);
+    // The helmet is left where the diver really is.
+    expect(soon.d.bodies[0]).toMatchObject({ x: soon.a.x, y: soon.a.y });
+    expect(err(tryAt(AMBUSH_LAG_MS + 200).out)).toMatch(/closer/);
   });
 
   it('calls a meeting when a helmet is reported, and votes someone up', () => {
@@ -434,197 +657,43 @@ describe('practice', () => {
   });
 });
 
-// ---------- The Durable Object's work ----------
-
-function fakeSocket(user: Seat | null) {
-  const got: ServerMessage[] = [];
-  const s: Socket = { user, send: (m) => got.push(JSON.parse(m) as ServerMessage) };
-  const last = (): GameView | undefined => got.filter((m): m is Extract<ServerMessage, { t: 'state' }> => m.t === 'state').at(-1)?.game;
-  return { s, got, last };
-}
-
-function hostWith(db: D1Database) {
-  let data: GameData | null = null;
-  const sockets: Socket[] = [];
-  const alarm = { at: null as number | null };
-  const now = { t: T };
-  const clock = { fn: null as null | (() => void) };
-  const host = new UndertowHost({
-    load: () => (data ? structuredClone(data) : null),
-    save: (d) => (data = structuredClone(d)),
-    sockets: () => sockets,
-    db,
-    alarmAt: (when) => (alarm.at = when),
-    now: () => now.t,
-    rand,
-    every: (_ms, fn) => {
-      clock.fn = fn;
-      return () => (clock.fn = null);
-    },
-  });
-  return { host, sockets, alarm, now, clock, data: () => data };
-}
-
-describe('the game’s Durable Object', () => {
-  it('runs a game over sockets, sends each page only what it may see, and records it', async () => {
-    const { db, raw } = testDb();
-    const h = hostWith(db);
-    expect(await h.host.create({ code: 'BCDF', host: ann })).toBe(true);
-    expect(await h.host.create({ code: 'BCDF', host: ann })).toBe(false);
-    expect(raw.prepare('select code, phase, players from undertow_games').all()).toEqual([{ code: 'BCDF', phase: 'lobby', players: 1 }]);
-
-    const socks = SEATS.slice(0, 4).map((p) => fakeSocket(p));
-    const watcher = fakeSocket(null);
-    for (const x of [...socks, watcher]) {
-      h.sockets.push(x.s);
-      h.host.welcome(x.s);
-    }
-    for (const x of socks.slice(1)) await h.host.message(x.s, JSON.stringify({ t: 'join' }));
-    expect(watcher.last()?.players).toHaveLength(4);
-    expect(watcher.last()?.watching).toBe(1);
-    expect(raw.prepare('select players from undertow_games').get()).toEqual({ players: 4 });
-
-    await h.host.message(socks[1]!.s, JSON.stringify({ t: 'start' }));
-    expect(socks[1]!.got.at(-2)).toEqual({ t: 'error', message: 'Only the host can start the game.' });
-    expect(h.clock.fn).toBeNull();
-    await h.host.message(socks[0]!.s, JSON.stringify({ t: 'start' }));
-    expect(watcher.last()?.phase).toBe('reveal');
-    expect(h.clock.fn).not.toBeNull();
-    for (const x of socks) expect(x.last()!.players.filter((p) => p.role !== null)).toHaveLength(1);
-
-    h.now.t += REVEAL_MS;
-    await h.host.tick();
-    expect(watcher.last()?.phase).toBe('play');
-    // Each page gets where people are; a still game sends nothing new.
-    const posCount = () => watcher.got.filter((m) => m.t === 'pos').length;
-    const before = posCount();
-    expect(before).toBeGreaterThan(0);
-    await h.host.tick();
-    expect(posCount()).toBe(before);
-
-    // Everyone but the Mimic leaves: the Mimic wins, and it's recorded.
-    const mimic = socks.find((x) => x.last()!.you!.role === 'mimic')!;
-    const others = socks.filter((x) => x !== mimic);
-    await h.host.message(others[0]!.s, JSON.stringify({ t: 'leave' }));
-    await h.host.message(others[1]!.s, JSON.stringify({ t: 'leave' }));
-    expect(watcher.last()?.phase).toBe('over');
-    expect(watcher.last()?.winner).toEqual({ side: 'mimic', why: 'outnumber' });
-    expect(watcher.last()?.players.every((p) => p.role !== null)).toBe(true);
-    expect(raw.prepare('select count(*) as n, sum(won) as won from undertow_records').get()).toEqual({ n: 4, won: 1 });
-    expect(raw.prepare('select phase from undertow_games').get()).toEqual({ phase: 'over' });
-    expect(h.data()!.unreported).toEqual([]);
-    await h.host.tick();
-    expect(h.clock.fn).toBeNull();
-  });
-
-  it('keeps the records and tries again when the database fails', async () => {
-    const { db } = testDb();
-    const h = hostWith(db);
-    await h.host.create({ code: 'BCDF', host: ann });
-    const batch = vi.spyOn(db, 'batch').mockRejectedValue(new Error('D1 down'));
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const x = fakeSocket(SEATS[1]!);
-    h.sockets.push(x.s);
-    await h.host.message(x.s, JSON.stringify({ t: 'join' }));
-    expect(h.data()!.retryAt).toBe(T + RETRY_MS);
-    expect(h.alarm.at).toBe(T + RETRY_MS);
-    batch.mockRestore();
-    h.now.t += RETRY_MS;
-    await h.host.alarm();
-    expect(h.data()!.retryAt).toBeNull();
-    expect(h.alarm.at).toBeNull();
-  });
-
-  it('says a game is gone, and refuses messages that make no sense', async () => {
-    const h = hostWith(testDb().db);
-    const x = fakeSocket(null);
-    h.host.welcome(x.s);
-    expect(x.got).toEqual([{ t: 'gone' }]);
-    await h.host.create({ code: 'BCDF', host: ann });
-    await h.host.message(x.s, 'nonsense');
-    expect(x.got.at(-1)).toEqual({ t: 'error', message: 'That message didn’t make sense.' });
-  });
-
-  it('reads the person the Worker passes along', () => {
-    expect(readSeat(JSON.stringify(ann))).toEqual(ann);
-    expect(readSeat('{')).toBeNull();
-    expect(readSeat(null)).toBeNull();
-  });
-});
-
 // ---------- The API ----------
 
-const user = (name: string): WebeckeUser => ({ id: `u-${name.toLowerCase()}`, email: `${name.toLowerCase()}@example.com`, name: `${name} Example`, picture: null, groups: [], role: 'member' });
+const user = (name: string): WebeckeUser => ({
+  id: `u-${name.toLowerCase()}`,
+  email: `${name.toLowerCase()}@example.com`,
+  name: `${name} Example`,
+  picture: null,
+  groups: [],
+  role: 'member',
+});
 
 function apiEnv() {
   const { db, raw } = testDb();
-  const hosts = new Map<string, ReturnType<typeof hostWith>>();
-  const sockets: { code: string; header: string | null }[] = [];
-  const env = {
-    DB: db,
-    VENUES: {
-      idFromName: (name: string) => name,
-      get: (code: string) => {
-        if (!hosts.has(code)) hosts.set(code, hostWith(db));
-        const h = hosts.get(code)!;
-        return {
-          create: (kind: string, input: { code: string; host: Seat }) => (expect(kind).toBe('undertow'), h.host.create(input)),
-          fetch: async (_url: string, init: { headers: Headers }) => {
-            expect(init.headers.get(KIND_HEADER)).toBe('undertow');
-            sockets.push({ code, header: init.headers.get(PLAYER_HEADER) });
-            return new Response('socket');
-          },
-        };
-      },
-    },
-  } as unknown as Env;
-  return { env, raw, sockets };
+  return { env: { DB: db } as unknown as Env, raw };
 }
 
 const call = (env: Env, path: string, u: WebeckeUser | null, init: RequestInit = {}) => handleUndertow(new Request(`https://games.example.com${path}`, init), env, u);
 
 describe('Undertow’s API', () => {
-  it('starts a game for someone signed in and finds it by code', async () => {
-    const { env } = apiEnv();
-    expect((await call(env, '/api/undertow/games', null, { method: 'POST' })).status).toBe(401);
-    const res = await call(env, '/api/undertow/games', user('Ann'), { method: 'POST' });
-    expect(res.status).toBe(201);
-    const { code } = (await res.json()) as { code: string };
-    expect(isCode(code)).toBe(true);
-    expect(await (await call(env, `/api/undertow/games/${code}`, null)).json()).toEqual({ code, phase: 'lobby', players: 1 });
-    expect((await call(env, '/api/undertow/games/ZZZZ', null)).status).toBe(404);
-  });
-
-  it('opens WebSockets only to real games, passing along only who’s signed in', async () => {
-    const { env, sockets } = apiEnv();
-    const { code } = (await (await call(env, '/api/undertow/games', user('Ann'), { method: 'POST' })).json()) as { code: string };
-    const upgrade = { headers: { upgrade: 'websocket', [PLAYER_HEADER]: '{"id":"u-evil","name":"Evil"}' } };
-    expect((await call(env, '/api/undertow/games/ZZZZ/socket', null, upgrade)).status).toBe(404);
-    expect((await call(env, `/api/undertow/games/${code}/socket`, null)).status).toBe(426);
-    await call(env, `/api/undertow/games/${code}/socket`, null, upgrade);
-    await call(env, `/api/undertow/games/${code}/socket`, user('Ben'), upgrade);
-    expect(sockets).toEqual([
-      { code, header: null },
-      { code, header: JSON.stringify({ id: 'u-ben', name: 'Ben', picture: null }) },
-    ]);
-  });
-
-  it('limits how many games one person hosts', async () => {
-    const { env } = apiEnv();
-    for (let i = 0; i < 5; i++) expect((await call(env, '/api/undertow/games', user('Ann'), { method: 'POST' })).status).toBe(201);
-    expect((await call(env, '/api/undertow/games', user('Ann'), { method: 'POST' })).status).toBe(429);
-    expect((await call(env, '/api/undertow/games', user('Ben'), { method: 'POST' })).status).toBe(201);
-  });
-
   it('adds up your record by role', async () => {
     const { env, raw } = apiEnv();
     const add = raw.prepare('insert into undertow_records (game, user_id, role, won, survived, finished_at) values (?, ?, ?, ?, ?, ?)');
-    add.run('A:1:1', 'u-ann', 'mimic', 1, 1, 'x');
-    add.run('A:1:2', 'u-ann', 'diver', 0, 0, 'x');
+    add.run('party:BCDFGH:1', 'u-ann', 'mimic', 1, 1, 'x');
+    add.run('party:BCDFGH:2', 'u-ann', 'diver', 0, 0, 'x');
     add.run('A:1:3', 'u-ann', 'diver', 1, 1, 'x');
     add.run('A:1:3', 'u-ben', 'diver', 1, 0, 'x');
     expect((await call(env, '/api/undertow/records', null)).status).toBe(401);
     const r = (await (await call(env, '/api/undertow/records', user('Ann'))).json()) as UndertowRecord;
     expect(r).toEqual({ played: 3, won: 2, survived: 2, asDiver: { played: 2, won: 1 }, asMimic: { played: 1, won: 1 } });
+  });
+
+  it('no longer hosts games of its own: they play in party rooms', async () => {
+    const { env } = apiEnv();
+    const upgrade = { headers: { upgrade: 'websocket' } };
+    expect((await call(env, '/api/undertow/games', user('Ann'), { method: 'POST' })).status).toBe(404);
+    expect((await call(env, '/api/undertow/games/BCDF', null)).status).toBe(404);
+    expect((await call(env, '/api/undertow/games/BCDF/socket', user('Ann'), upgrade)).status).toBe(404);
+    expect((await call(env, '/api/undertow/records', user('Ann'), { method: 'POST' })).status).toBe(404);
   });
 });

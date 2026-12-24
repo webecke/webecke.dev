@@ -37,7 +37,7 @@ describe('app access', () => {
 describe('isValidSlug', () => {
   // wedding was reserved while the old wedding site owned wedding.webecke.dev; it's an app now.
   it.each(['recipes', 'a', 'my-app', 'app2', 'wedding'])('accepts %s', (s) => expect(isValidSlug(s)).toBe(true));
-  it.each(['', 'Recipes', '-app', 'app-', 'my_app', 'a.b', 'account', 'craft', 'x'.repeat(33)])(
+  it.each(['', 'Recipes', '-app', 'app-', 'my_app', 'a.b', 'account', 'craft', 'db', 'x'.repeat(33)])(
     'rejects %j',
     (s) => expect(isValidSlug(s)).toBe(false),
   );
@@ -107,6 +107,8 @@ describe('validateAppConfig', () => {
     expect(validateAppConfig({ slug: 'guestbook', access: 'public', humanCheck: ['/'] })).toEqual([]);
     expect(validateAppConfig({ slug: 'chores', notify: true })).toEqual([]);
     expect(validateAppConfig({ slug: 'chores', notify: false })).toEqual([]);
+    expect(validateAppConfig({ slug: 'games', builders: true })).toEqual([]);
+    expect(validateAppConfig({ slug: 'games', builders: false })).toEqual([]);
   });
 
   it.each([
@@ -136,6 +138,8 @@ describe('validateAppConfig', () => {
     [{ slug: 'recipes', humanCheck: [7] }],
     [{ slug: 'recipes', notify: 'yes' }],
     [{ slug: 'recipes', notify: 1 }],
+    [{ slug: 'recipes', builders: 'true' }],
+    [{ slug: 'recipes', builders: 1 }],
   ])('rejects %j', (app) => expect(validateAppConfig(app).length).toBeGreaterThan(0));
 });
 

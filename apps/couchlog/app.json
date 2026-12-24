@@ -1,1 +1,1 @@
-{ "slug": "couchlog", "name": "Couch Log", "access": "public" }
+{ "slug": "couchlog", "name": "Couch Log", "access": "public", "builders": true }

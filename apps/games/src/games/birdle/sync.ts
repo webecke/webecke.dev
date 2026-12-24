@@ -1,13 +1,13 @@
 /**
- * Getting finished daily words to the leaderboards. Each one goes in a queue on the
- * phone (queueResult in storage.ts) and is sent when you're signed in. One that
- * couldn't go (signed out, or no signal) waits, and goes the next time a Birdle page with
- * a leaderboard opens while you're signed in.
+ * Getting finished daily words to the leaderboards. Each one waits on the phone
+ * (queueResult in storage.ts), stamped with whoever played it, and is sent when they're
+ * signed in: the next time a Birdle page with a leaderboard opens. A day played with
+ * nobody signed in goes to the next person who signs in, and counts only if it was won.
  */
-import { api, sendWaiting } from '../../api';
-import { markResultSent, unsentResults } from './storage';
+import { api } from '../../api';
+import { results } from './storage';
 
-/** Sends every result waiting on this phone (see sendWaiting). Returns how many went. */
+/** Sends every result waiting on this phone for whoever is signed in. Returns how many went. */
 export function sendResults(): Promise<number> {
-  return sendWaiting(unsentResults(), (report) => api('/api/birdle/results', { method: 'POST', body: JSON.stringify(report) }), (report) => markResultSent(report.day));
+  return results.send((report) => api('/api/birdle/results', { method: 'POST', body: JSON.stringify(report) }));
 }

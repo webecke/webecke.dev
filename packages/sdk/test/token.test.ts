@@ -6,11 +6,15 @@ import {
   checkIssuer,
   claimsToUser,
   generateSigningKey,
+  localKeys,
   publicJwkOf,
   remoteKeys,
   resetKeyCache,
   signUserToken,
   verifyUserToken,
+  RENEWAL_TTL_SECONDS,
+  signRenewal,
+  verifyRenewal,
 } from '../src/token';
 import { ISSUER, basePayload, mom, rawToken, setupKeys } from './helpers';
 
@@ -431,5 +435,38 @@ describe('remoteKeys', () => {
     const k = await setupKeys();
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ keys: [k.privateJwk] })));
     expect((await verifyUserToken(await k.sign(), opts(remoteKeys(ISSUER)))).ok).toBe(false);
+  });
+});
+
+describe('renewals', () => {
+  const who = { userId: 'u1', sessionId: 's1' };
+  async function renewals() {
+    const k = await generateSigningKey('k1');
+    const signing = { issuer: ISSUER, audience: 'recipes', privateKey: k.privateJwk };
+    return { signing, checking: { issuer: ISSUER, audience: 'recipes', keys: localKeys({ keys: [k.publicJwk] }) } };
+  }
+
+  it('name the person and their sign-in, for one app, for 7 days', async () => {
+    const { signing, checking } = await renewals();
+    const token = await signRenewal(who, signing);
+    const at = (s: number) => new Date(Date.now() + s * 1000);
+    expect(await verifyRenewal(token, checking)).toEqual(who);
+    expect(await verifyRenewal(token, { ...checking, now: at(RENEWAL_TTL_SECONDS - 60) })).toEqual(who);
+    expect(await verifyRenewal(token, { ...checking, now: at(RENEWAL_TTL_SECONDS + 120) })).toBeNull();
+    expect(await verifyRenewal(token, { ...checking, audience: 'budget' })).toBeNull();
+    expect(await verifyRenewal(token, { ...checking, issuer: 'https://evil.test' })).toBeNull();
+  });
+
+  it('can’t be used as a user token, nor a user token as a renewal', async () => {
+    const { signing, checking } = await renewals();
+    expect((await verifyUserToken(await signRenewal(who, signing), checking)).ok).toBe(false);
+    expect(await verifyRenewal(await signUserToken(mom, { ...signing, sessionId: 's1' }), checking)).toBeNull();
+  });
+
+  it('signed by another key, or junk, are refused without throwing', async () => {
+    const { checking } = await renewals();
+    const { signing: attacker } = await renewals();
+    expect(await verifyRenewal(await signRenewal(who, attacker), checking)).toBeNull();
+    for (const junk of ['', 'x', 'a.b.c']) expect(await verifyRenewal(junk, checking)).toBeNull();
   });
 });

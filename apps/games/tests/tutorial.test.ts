@@ -1,12 +1,7 @@
 // The tutorial card each game shows the first time it's opened (src/tutorial/steps.ts).
 import { describe, expect, it } from 'vitest';
 import { GAME_IDS } from '../shared/games';
-import { ART_NAMES, TUTORIALS, gameAt, loadSeen, markSeen, showsTutorial } from '../src/tutorial/steps';
-
-function memoryStorage() {
-  const data = new Map<string, string>();
-  return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
-}
+import { ART_NAMES, TUTORIALS, gameAt, showsTutorial } from '../src/tutorial/steps';
 
 describe('tutorials', () => {
   it('every game has a short one, each step with its own picture', () => {
@@ -38,27 +33,10 @@ describe('tutorials', () => {
   it('stays off TV screens', () => {
     expect(showsTutorial('/mafia/BRWX/tv')).toBe(false);
     expect(showsTutorial('/royale/BRWX/tv')).toBe(false);
+    expect(showsTutorial('/undertow/BRWX/tv')).toBe(false);
+    expect(showsTutorial('/undertow/BRWX')).toBe(true);
     expect(showsTutorial('/royale/BRWX')).toBe(true);
     expect(showsTutorial('/mafia')).toBe(true);
     expect(showsTutorial('/')).toBe(false);
-  });
-
-  it('remembers which games this phone has seen', () => {
-    const storage = memoryStorage();
-    expect(loadSeen(storage).size).toBe(0);
-    markSeen('birdle', storage);
-    markSeen('tack', storage);
-    markSeen('birdle', storage);
-    expect([...loadSeen(storage)].sort()).toEqual(['birdle', 'tack']);
-  });
-
-  it('shrugs off a broken or missing store', () => {
-    const storage = memoryStorage();
-    storage.setItem('games:tutorials-seen:v1', '{oops');
-    expect(loadSeen(storage).size).toBe(0);
-    storage.setItem('games:tutorials-seen:v1', JSON.stringify(['chess', 'not-a-game', 3]));
-    expect([...loadSeen(storage)]).toEqual(['chess']);
-    expect(loadSeen(undefined).size).toBe(0);
-    expect(() => markSeen('chess', undefined)).not.toThrow();
   });
 });

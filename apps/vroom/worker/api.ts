@@ -15,6 +15,7 @@
  *   DELETE /api/cars/:id/members/:userId  the owner removes someone, or someone leaves
  *   PUT    /api/cars/:id/reminders        Reminders                  → { car }   anyone on it
  *   POST   /api/cars/:id/import           ImportInput                → { imported, car } anyone on it
+ *   POST   /api/stations/locations        LocationsInput             → { placed }
  *   PUT    /api/fillups/:id               FillUpInput                → { fillup, station }
  *   DELETE /api/fillups/:id
  *   PUT    /api/services/:id              ServiceInput               → { service }
@@ -23,11 +24,11 @@
  * Gas stations: someone sees the ones they named, ones on fill-ups of cars they're on, and
  * ones named by people in their groups. Only the fill-ups say who went where, and those
  * stay with the car. A station imported from a spreadsheet has no location until someone
- * picks it at the pump; once set, a location never moves.
+ * picks it at the pump or imports its location; once set, a location never moves.
  */
 import type { WebeckeUser } from '@webecke/sdk';
 import type { VroomData, Car, FillUp, Member, Role, Service, Station } from '../shared/types';
-import { MAX_CARS_PER_PERSON, MAX_PEOPLE_PER_CAR, checkCarName, checkColor, checkFillUp, checkImport, checkService, isId, isUserId } from '../shared/validate';
+import { MAX_CARS_PER_PERSON, MAX_PEOPLE_PER_CAR, checkCarName, checkColor, checkFillUp, checkImport, checkLocations, checkService, isId, isUserId } from '../shared/validate';
 import { DEFAULT_REMINDERS, checkReminders, type ReminderKind, type Reminders } from '../shared/reminders';
 import type { Env } from './env';
 
@@ -83,6 +84,8 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
       if (c === 'reminders' && !d && m === 'PUT') return await setReminders(ctx, b, await readJson(request));
       if (c === 'import' && !d && m === 'POST') return await importFillUps(ctx, b, await readJson(request, MAX_IMPORT_BODY));
     }
+
+    if (a === 'stations' && b === 'locations' && !c && m === 'POST') return await placeStations(ctx, await readJson(request, MAX_IMPORT_BODY));
 
     if ((a === 'fillups' || a === 'services') && isId(b) && !c) {
       if (m === 'PUT') return a === 'fillups' ? await putFillUp(ctx, b, await readJson(request)) : await putService(ctx, b, await readJson(request));
@@ -377,6 +380,30 @@ async function importFillUps(ctx: Ctx, carId: string, body: unknown): Promise<Re
       .bind(carId, user.id, now, now, JSON.stringify(rows)),
   ]);
   return json({ imported: fillups.length, car: await oneCar(ctx, carId) });
+}
+
+/**
+ * Where stations are, from a spreadsheet: each one must be a station this person can
+ * see. Only stations with no location yet take one, as when someone picks one at the
+ * pump; a location already set never moves. One statement, so all of it saves or none.
+ */
+async function placeStations(ctx: Ctx, body: unknown): Promise<Response> {
+  const checked = checkLocations(body);
+  if (!checked.ok) return error(400, checked.error);
+  const { db, user } = ctx;
+  const list = JSON.stringify(checked.value.locations);
+  const ids = JSON.stringify(checked.value.locations.map((l) => l.stationId));
+  const seen = await db
+    .prepare(`select count(*) as n from stations where id in (select value from json_each(?)) and ${VISIBLE_STATION}`)
+    .bind(ids, ...visibleTo(user))
+    .first<{ n: number }>();
+  if ((seen?.n ?? 0) !== checked.value.locations.length) return error(400, "One of those gas stations isn't one you can see. Check them and try again.");
+  const pick = (field: 'lat' | 'lng') => `(select json_extract(value, '$.${field}') from json_each(?) where json_extract(value, '$.stationId') = stations.id)`;
+  const r = await db
+    .prepare(`update stations set lat = ${pick('lat')}, lng = ${pick('lng')} where lat is null and id in (select value from json_each(?)) and ${VISIBLE_STATION}`)
+    .bind(list, list, ids, ...visibleTo(user))
+    .run();
+  return json({ placed: r.meta.changes });
 }
 
 async function putService(ctx: Ctx, id: string, body: unknown): Promise<Response> {

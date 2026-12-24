@@ -17,6 +17,7 @@ import type { BotLevel } from '../../shared/table/rules';
 import { ApiError, api } from '../api';
 import { CodeJoin } from '../components/CodeJoin';
 import { Link, navigate } from '../router';
+import { CopyCode } from '../components/CopyCode';
 
 export const LEVEL_NAMES: Record<BotLevel, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 
@@ -76,14 +77,14 @@ export function Segmented<T extends string | number>({ label, value, options, on
   );
 }
 
-/** The link to a table, and the buttons to share or copy it. */
-function Invite({ game, code }: { game: string; code: string }) {
+/** The link to a table (or a score's room), and the buttons to share or copy it. */
+export function Invite({ game, code, title = 'Join my table' }: { game: string; code: string; title?: string }) {
   const url = `${location.origin}/${game}/${code}`;
   const [copied, setCopied] = useState(false);
   const canShare = typeof navigator.share === 'function';
   async function share() {
     if (canShare) {
-      await navigator.share({ url, title: 'Join my table' }).catch(() => {});
+      await navigator.share({ url, title }).catch(() => {});
       return;
     }
     await navigator.clipboard.writeText(url).catch(() => {});
@@ -92,11 +93,9 @@ function Invite({ game, code }: { game: string; code: string }) {
   }
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-muted-foreground text-sm">Send the link, or have people type the code on the game’s page.</p>
-      <div className="flex items-center gap-3">
-        <span className="font-heading text-primary text-4xl font-bold tracking-[0.3em]" aria-label={`Code ${code.split('').join(' ')}`}>
-          {code}
-        </span>
+      <p className="text-muted-foreground text-sm">Send the link, or have people type the code at {location.host}.</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <CopyCode code={code} className="font-heading text-primary text-4xl font-bold tracking-[0.2em]" />
         <Button variant="outline" onClick={share} className="ml-auto">
           {copied ? <Check /> : canShare ? <Share2 /> : <Copy />}
           {copied ? 'Copied' : canShare ? 'Share link' : 'Copy link'}

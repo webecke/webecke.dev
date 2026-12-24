@@ -18,7 +18,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { clock, today } from '../../../shared/boards';
 import type { Attempts, Board, BoardEntry } from '../../../shared/waddle-board';
 import { api } from '../../api';
-import { BoardList, BoardTabs, EmptyBoard, LeaderboardHeader, LeaderboardSection, SignInPrompt, SignedIn } from '../../components/Leaderboard';
+import { BoardList, BoardTabs, DRAWER_TOP, DrawerLeaderboard, EmptyBoard, LeaderboardHeader, LeaderboardSection, SignInPrompt, SignedIn } from '../../components/Leaderboard';
 import { navigate } from '../../router';
 import { Lives } from './Lives';
 import { Penguin } from './Penguin';
@@ -72,7 +72,7 @@ export function LeaderboardPage({ board }: { board: string }) {
   return (
     <Container className="flex flex-1 flex-col gap-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-8">
       <LeaderboardHeader title="Leader birds" back="/waddles" backLabel="Back to Waddles" />
-      <BoardTabs tabs={tabs} current={tab} />
+      <BoardTabs tabs={tabs} current={tab} label="Leader birds" />
 
       {tab === 'level' && (
         <label className="flex items-center gap-3">
@@ -176,7 +176,7 @@ function Switches({ choice, onChange }: { choice: Choice; onChange: (next: Parti
 /** A leaderboard inside another page: under a round's board, or on Waddles' page. */
 function Section({ board, children }: { board: string; children: ReactNode }) {
   return (
-    <LeaderboardSection title={heading(board)} href={boardPath(board)} signIn="Sign in to see the leader bird, and to get on it yourself.">
+    <LeaderboardSection title={heading(board)} href={boardPath(board)} linkLabel="All leader birds" signIn="Sign in to see the leader bird, and to get on it yourself.">
       {children}
     </LeaderboardSection>
   );
@@ -190,6 +190,21 @@ export function RoundLeaderboard({ board }: { board: string }) {
       <Switches choice={choice} onChange={setChoice} />
       <WaddleBoardList board={board} choice={choice} />
     </Section>
+  );
+}
+
+/**
+ * In the drawer when a round is solved: the top 3 on its leader bird and you, on the tries
+ * and runs picked on the leader bird page, and a button to all of it.
+ */
+export function DrawerLeaderBird({ board }: { board: string }) {
+  const [choice] = useChoice();
+  const which = [choice.attempts === 'best' ? 'Best tries' : 'First tries', choice.runs === 'without-super' ? 'organic runs' : 'all runs'].join(', ');
+  const title = board.startsWith('level:') ? `Level ${board.slice(6)} leader bird` : board === `daily:${today()}` ? 'Today’s leader bird' : `${board.slice(6)} leader bird`;
+  return (
+    <DrawerLeaderboard title={title} note={which} href={boardPath(board)} buttonFor="the full leader bird" signIn="Sign in to put your time on the leader bird.">
+      <WaddleBoardList board={board} choice={choice} limit={DRAWER_TOP} dense />
+    </DrawerLeaderboard>
   );
 }
 
@@ -208,15 +223,14 @@ const FURTHEST_CHOICE: Choice = { attempts: 'first', runs: 'all' };
 /** What a time board row says under the name: how it was played, and on the best board, which try. */
 function rowNote(row: BoardEntry, best: boolean): string | false {
   const notes: string[] = [];
-  if (row.supersPenguin) notes.push('Supers Penguin');
-  else if (row.superPenguin) notes.push('super penguin');
+  if (row.superPenguin) notes.push('super penguin');
   if (best && row.attempt !== undefined) {
     notes.push(row.attempt === 1 ? 'first try' : `${ordinal(row.attempt)} try`);
   }
   return notes.length > 0 && notes.join(' · ');
 }
 
-function WaddleBoardList({ board, choice, refresh }: { board: string; choice: Choice; refresh?: number }) {
+function WaddleBoardList({ board, choice, refresh, limit, dense }: { board: string; choice: Choice; refresh?: number; limit?: number; dense?: boolean }) {
   const furthest = board === 'furthest';
   const withoutSuper = !furthest && choice.runs === 'without-super';
   const best = !furthest && choice.attempts === 'best';
@@ -227,6 +241,8 @@ function WaddleBoardList({ board, choice, refresh }: { board: string; choice: Ch
       board={board + query}
       load={() => api<Board>(`/api/waddle/boards/${encodeURIComponent(board)}${query}`)}
       refresh={refresh}
+      limit={limit}
+      dense={dense}
       empty={
         <EmptyBoard art={<Penguin className="size-16" />}>
           {furthest

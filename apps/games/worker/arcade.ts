@@ -20,7 +20,7 @@ import { bad, fail, json } from './http';
 
 export async function handleArcade(game: ArcadeGame, request: Request, env: Env, user: WebeckeUser | null, now = new Date()): Promise<Response> {
   const { pathname } = new URL(request.url);
-  if (!user) return fail('Sign in to see the leader birds.', 401);
+  if (!user) return fail('Sign in to see the leaderboards.', 401);
 
   if (pathname === `/api/${game}/scores` && request.method === 'POST') {
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
@@ -37,11 +37,11 @@ export async function handleArcade(game: ArcadeGame, request: Request, env: Env,
     // One statement, as D1 has no transactions: the first run of the day goes in, and a
     // later one replaces it only if it scored more.
     const { meta } = await env.DB.prepare(
-      `insert into arcade_scores (user_id, game, day, score, reached, seconds, played_at, solved_at) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+      `insert into ${table(game)} (user_id, game, day, score, reached, seconds, played_at, solved_at) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
        on conflict (user_id, game, day) do update set
          score = excluded.score, reached = excluded.reached, seconds = excluded.seconds,
          played_at = excluded.played_at, solved_at = excluded.solved_at
-       where excluded.score > arcade_scores.score`,
+       where excluded.score > ${table(game)}.score`,
     )
       .bind(user.id, game, day, score, reached, seconds, playedAt, at)
       .run();
@@ -62,6 +62,9 @@ export async function handleArcade(game: ArcadeGame, request: Request, env: Env,
   return fail('Not found', 404);
 }
 
+/** Buzzy Bee and Puppy Patch keep their runs in tables of their own (migrations/0021, 0032). */
+const table = (game: ArcadeGame) => (game === 'buzzybee' ? 'buzzybee_scores' : game === 'puppatch' ? 'puppatch_scores' : 'arcade_scores');
+
 type Which = { kind: 'best' } | { kind: 'daily'; day: string };
 type Row = { userId: string; score: number; reached: number; seconds: number; rank: number };
 const entry = (r: Row): ArcadeEntry => ({ userId: r.userId, rank: r.rank, score: r.score, reached: r.reached, seconds: r.seconds });
@@ -70,13 +73,13 @@ const entry = (r: Row): ArcadeEntry => ({ userId: r.userId, rank: r.rank, score:
  * A board, ranked: highest score, then furthest, then whoever got there first. "best"
  * takes each person's best day. Binds ?1 to the game (and ?2 to the day).
  */
-function ranked(game: string, which: Which): Ranking {
+function ranked(game: ArcadeGame, which: Which): Ranking {
   if (which.kind === 'daily') {
     return {
       sql: `with ranked as (
         select user_id as userId, score, reached, seconds,
                row_number() over (order by score desc, reached desc, solved_at) as rank
-        from arcade_scores where game = ?1 and day = ?2
+        from ${table(game)} where game = ?1 and day = ?2
       )`,
       args: [game, which.day],
     };
@@ -85,7 +88,7 @@ function ranked(game: string, which: Which): Ranking {
     sql: `with best as (
         select user_id, score, reached, seconds, solved_at,
                row_number() over (partition by user_id order by score desc, reached desc, solved_at) as n
-        from arcade_scores where game = ?1
+        from ${table(game)} where game = ?1
       ), ranked as (
         select user_id as userId, score, reached, seconds,
                row_number() over (order by score desc, reached desc, solved_at) as rank

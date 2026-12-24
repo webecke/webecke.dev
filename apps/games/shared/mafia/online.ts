@@ -1,6 +1,6 @@
 /**
- * Mafia online: what the page and the Worker send each other. Each game lives in its own
- * Durable Object (worker/mafia/), which the page talks to over a WebSocket. The game
+ * Mafia online: what the page and the rules send each other. A game plays in a Webecke
+ * Party room (activity.ts), or on the phone in practice (practice.ts). The game
  * sends everyone the game as *they* may see it: your own role, your Mafia teammates if
  * you're in the Mafia, the dead's roles if the settings reveal them, and everything at the
  * end (or to a narrating host). Account ids never leave the Worker: players are known by a
@@ -43,8 +43,10 @@ export type NewsItem =
   | { k: 'died'; who: string; how: DeathCause; role: RoleId | null; team: Team | null }
   /** Nobody died in the night. */
   | { k: 'quiet' }
-  /** Someone was attacked in the night but lived. */
-  | { k: 'survived' }
+  /** The Bartender poured `n` drinks last night (whoever drank them slept through their move). */
+  | { k: 'drink'; n: number }
+  /** Someone was attacked in the night but the Doctor saved them (`who`: their keys; older games have none). */
+  | { k: 'survived'; who?: string[] }
   /** Nobody was voted out: a tie, not enough votes, or the town chose to skip. */
   | { k: 'spared'; why: 'tie' | 'short' | 'skip' | 'nobody' }
   | { k: 'mayor'; who: string }
@@ -140,7 +142,7 @@ export interface GameView {
   timeLeft: number | null;
   /** The Mayor who has revealed themself (their vote counts twice), by key. */
   mayor: string | null;
-  /** Everyone has voted: the vote closes when the clock runs out. */
+  /** Everyone has voted, or the host closed the vote: it closes when the clock runs out. */
   closing: boolean;
   /** How many still have to move (night), vote (day), or say they're ready (roles). */
   waiting: number;
@@ -220,18 +222,6 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
 }
 
 export { CODE_ALPHABET, CODE_LENGTH, isCode, normalizeCode } from '../venue';
-
-/** A code's game may start over as a new one after this long without a change. */
-export const CODE_REUSE_MS = 2 * 24 * 60 * 60 * 1000;
-/** How many unfinished games one person may host at once. */
-export const MAX_HOSTED = 5;
-
-/** A game, as GET /api/mafia/games/<code> tells the join box. */
-export interface GameSummary {
-  code: string;
-  phase: Phase;
-  players: number;
-}
 
 /** A signed-in person's Mafia record. */
 export interface MafiaRecord {

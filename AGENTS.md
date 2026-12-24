@@ -19,11 +19,12 @@ changing platform code.
 | `scripts/` | App registry, the deploy's app checks, `new-app` | **Platform: careful** |
 | `.github/` | Tests and builds on pull requests; deploy on merge to `main`; `CODEOWNERS` | **Platform: careful** |
 | `site/` | The portfolio (Create React App, Cloudflare Pages) | Standalone; own `package.json` |
-| `docs/` | The spec and the deploy guide | Keep in step with the code |
+| `docs/` | The spec, the deploy guide, and the build bot's rules (`builders.md`) | Keep in step with the code |
 
 ## Ground rules
 
-- **`main` is production.** Every push to `main` deploys every app, Account and the gate
+- **`main` is production.** Every push to `main` deploys the apps that changed (all of them
+  if anything outside the apps changed), and Account and the gate when they could differ
   ([docs/deploying.md](docs/deploying.md)). Work on a branch and open a pull request;
   never push to `main`.
 - **Never deploy or touch production yourself.** Don't run `wrangler deploy`,
@@ -56,6 +57,10 @@ changing platform code.
     `main`) and say how it went. If it fails, say so and what failed; don't push fixes
     to `main`.
   - GitHub doesn't enforce this split while agents use the owner's account; you do.
+  - **The build bot** (a GitHub App that makes builders' requests from
+    build.webecke.dev) follows [docs/builders.md](docs/builders.md) instead: it merges
+    its own pull request once the builder says Ship it and the checks pass. CI's build
+    guard (`scripts/build-guard.ts`) holds it to one app open to builders, or a new one.
 - **When working on an app, stay inside `apps/<slug>/`.** Changing the platform for an
   app's sake needs the owner's OK first.
 
@@ -71,12 +76,14 @@ npm run new-app <slug>              # start a new app from apps/_template
 npx tsx scripts/check-apps.ts       # the deploy's checks on every app
 node scripts/check-workspace.mjs    # package names, lockfile sources, no symlinks or .env files
 npx tsx scripts/lockfile-diff.ts --app <slug>   # is the lockfile change only this app's own entries?
+npx tsx scripts/build-guard.ts --base origin/main --author <name>[bot]   # would the build bot's change pass?
 ```
 
 The CI on every pull request runs these same checks, and also builds every app and the
-template, and packages Account and the gate. A pull request that only changes one app
-(`scripts/ci-scope.ts`) gets that app's typecheck, tests and build, the checks on every app, and
-Account and the gate packaged; the rest is skipped. Run them before saying something is done, and
+template, and packages Account and the gate. A pull request that only changes apps
+(`scripts/ci-scope.ts`) gets those apps' typechecks, tests and builds, the checks on every app,
+and Account and the gate packaged; the rest is skipped. Deploys do the same with what changed
+since the last successful one. Run them before saying something is done, and
 report failures as they are.
 
 In one workspace: `npm test -w @webecke/account`, or `cd platform/account && npm run dev`.
@@ -138,6 +145,8 @@ breaks one:
 - **Spam on public forms:** list the form's paths in `humanCheck` in `app.json` and use
   `useHumanCheck()`; the gate checks with Cloudflare Turnstile. Never add Turnstile keys
   or your own check to an app.
+- **Builders:** `"builders": true` in `app.json` lets the build bot change the app
+  (`docs/builders.md`). Only the owner turns it on.
 - **Who can open it:** `access` in `apps/<slug>/app.json`. Leave out the field for
   family-only, give a list of groups, or set `"public"`. One-off people get grants on
   the admin page, not code.
@@ -146,7 +155,9 @@ breaks one:
   It becomes the browser-tab icon, the home-screen icon on phones, and the app's icon
   on Account's "Your apps". The template's `webeckeIcons()` in `vite.config.ts` does
   this, and `app.json` keeps `"/icons/"` in `publicPaths` so phones can fetch them.
-  Don't add a service worker unless the owner asks for offline use.
+  Don't add a service worker unless the owner asks for offline use, and then only the
+  SDK's (`webeckeOffline()` and `registerOffline()`; see the SDK README); CI refuses an
+  app's own.
 - **`package.json`.** It must be named `@webecke-app/<slug>`, with no `bin` and no
   `browser` field. A `build` script writes `dist/`.
 - **No `paths` or `baseUrl` in a tsconfig**, and `extends` only to tsconfig files inside

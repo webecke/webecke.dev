@@ -5,9 +5,10 @@
 import { avatarUrl } from './avatars';
 import type { AppConfig, WebeckeUser } from '@webecke/sdk';
 import { canAccess, isPublicApp, safeReturnPath } from '@webecke/sdk/access';
-import { TOKEN_TTL_SECONDS, signUserToken } from '@webecke/sdk/token';
+import { localKeys, RENEWAL_TTL_SECONDS, signRenewal, signUserToken, TOKEN_TTL_SECONDS, verifyRenewal } from '@webecke/sdk/token';
 import { form, handleAdmin } from './admin';
 import { createAuth, PUBLIC_AUTH_PATHS, SESSION_DAYS, type Auth } from './auth';
+import { canUseDbReader, DB_READER, DB_READER_SLUG } from './dbreader';
 import { cleanupTickets, consumeTicket, createTicket, loadSubject, loadUser, sessionIsLive, setAvatar, type AccountUser } from './data';
 import { appUrl, type Env } from './env';
 import { publicJwks, signingKey } from './keys';
@@ -33,6 +34,8 @@ import type { ExchangeResult, FindPeopleResult } from './rpc-types';
 
 export const CODE_TTL_MS = 60_000;
 export const LOGOUT_TICKET_TTL_MS = 60_000;
+/** Longer than any renewal we sign. */
+const MAX_RENEWAL_LENGTH = 2048;
 /** The gate's `state` value: opaque, URL-safe, 16–128 chars. */
 const STATE_RE = /^[A-Za-z0-9_-]{16,128}$/;
 const HINT_COOKIE = 'webecke_signed_in';
@@ -148,7 +151,10 @@ async function authorize(r: Req): Promise<Response> {
   const { request, deps } = r;
   const { env } = deps;
   const url = new URL(request.url);
-  const app = findApp(deps.registry, url.searchParams.get('app'));
+  const slug = url.searchParams.get('app');
+  // The database reader signs in here like an app, but by its own rule (src/dbreader.ts).
+  const isDbReader = slug === DB_READER_SLUG;
+  const app = isDbReader ? DB_READER : findApp(deps.registry, slug);
   const state = url.searchParams.get('state') ?? '';
   const prompt = url.searchParams.get('prompt');
   if (!app || !STATE_RE.test(state) || (prompt !== null && prompt !== 'none')) {
@@ -166,7 +172,7 @@ async function authorize(r: Req): Promise<Response> {
   }
 
   const subject = await loadSubject(env.DB, user);
-  if (!canAccess(subject, app)) {
+  if (!(isDbReader ? canUseDbReader(subject) : canAccess(subject, app))) {
     if (prompt === 'none') return redirect(callback({ error: 'access_denied', state }), [hintCookie(env, true)]);
     return noAccessPage(appName(app), user, { 'set-cookie': hintCookie(env, true) ?? '' });
   }
@@ -339,7 +345,7 @@ export async function handleRequest(request: Request, deps: Deps): Promise<Respo
   return notFoundPage();
 }
 
-// ---------- RPC (gate only) ----------
+// ---------- RPC (the gate; the database reader's methods are in src/dbreader.ts) ----------
 
 export async function exchangeCode(deps: Deps, code: unknown, slug: unknown): Promise<ExchangeResult | null> {
   if (typeof code !== 'string' || typeof slug !== 'string') return null;
@@ -351,18 +357,26 @@ export async function exchangeCode(deps: Deps, code: unknown, slug: unknown): Pr
 }
 
 /**
- * A fresh pass for a pass the gate already holds, if the sign-in behind it is still on
- * (not signed out or expired) and the person still has access to the app. Null means
- * drop the pass. The gate asks about once a minute per person and app
- * (TOKEN_RECHECK_SECONDS), so signing out and group changes reach apps that fast.
+ * A fresh pass for a renewal the gate holds, if the sign-in behind it is still on (not
+ * signed out or expired) and the person still has access to the app. Null means drop
+ * both. The gate asks about once a minute per person and app (TOKEN_RECHECK_SECONDS), so
+ * signing out and group changes reach apps that fast, and when a pass has run out. The
+ * pass alone is never enough: apps see it.
  */
-export async function refreshPass(deps: Deps, sessionId: unknown, userId: unknown, slug: unknown): Promise<ExchangeResult | null> {
-  if (typeof sessionId !== 'string' || typeof userId !== 'string' || typeof slug !== 'string') return null;
-  if (sessionId === '' || sessionId.length > 128 || userId === '' || userId.length > 128) return null;
+export async function renewPass(deps: Deps, renewal: unknown, slug: unknown): Promise<ExchangeResult | null> {
+  if (typeof renewal !== 'string' || typeof slug !== 'string') return null;
+  if (renewal === '' || renewal.length > MAX_RENEWAL_LENGTH) return null;
   const app = findApp(deps.registry, slug);
   if (!app) return null;
-  if (!(await sessionIsLive(deps.env.DB, sessionId, userId, nowOf(deps)))) return null;
-  return issuePass(deps, userId, app, sessionId);
+  const claims = await verifyRenewal(renewal, {
+    issuer: deps.env.ACCOUNT_ORIGIN,
+    audience: app.slug,
+    keys: localKeys(publicJwks(deps.env)),
+    now: new Date(nowOf(deps)),
+  });
+  if (!claims) return null;
+  if (!(await sessionIsLive(deps.env.DB, claims.sessionId, claims.userId, nowOf(deps)))) return null;
+  return issuePass(deps, claims.userId, app, claims.sessionId);
 }
 
 /** A signed pass for this person and app with their current groups, or null if they no longer have access. */
@@ -381,14 +395,17 @@ async function issuePass(deps: Deps, userId: string, app: AppConfig, sessionId: 
     groups: subject.groups,
     role: subject.isAdmin || subject.adminGrants.includes(app.slug) ? 'admin' : 'member',
   };
-  const token = await signUserToken(webeckeUser, {
-    issuer: deps.env.ACCOUNT_ORIGIN,
-    audience: app.slug,
-    privateKey: signingKey(deps.env),
-    now: new Date(now),
-    ...(sessionId ? { sessionId } : {}),
-  });
-  return { token, expiresAt: Math.floor(now / 1000) + TOKEN_TTL_SECONDS, user: webeckeUser };
+  const signing = { issuer: deps.env.ACCOUNT_ORIGIN, audience: app.slug, privateKey: signingKey(deps.env), now: new Date(now) };
+  const seconds = Math.floor(now / 1000);
+  return {
+    token: await signUserToken(webeckeUser, { ...signing, ...(sessionId ? { sessionId } : {}) }),
+    expiresAt: seconds + TOKEN_TTL_SECONDS,
+    user: webeckeUser,
+    sessionId,
+    renewal: sessionId
+      ? { token: await signRenewal({ userId: user.id, sessionId }, signing), expiresAt: seconds + RENEWAL_TTL_SECONDS }
+      : null,
+  };
 }
 
 /**

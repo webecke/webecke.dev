@@ -16,6 +16,7 @@ const NOT_COUNTED = {
   relaxed: 'Relaxed rounds don’t get a time on the leader bird.',
   hinted: 'A hint was used, so this time isn’t on the leader bird.',
   closed: 'That day’s puzzle is closed, so this time isn’t on the leader bird.',
+  earlier: 'Played signed out before a try you already had, so it isn’t on the leader bird.',
 } as const;
 
 /** What the leaderboard said about a solve, in words. */

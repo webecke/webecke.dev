@@ -3,6 +3,8 @@
 export interface CookieNames {
   /** The user token (host-only, per app). */
   token: string;
+  /** What gets the next user token from Account (host-only, per app). Never sent to the app. */
+  renewal: string;
   /** Login state + where to return, while a sign-in is in progress. */
   state: string;
   /** "Don't try the silent sign-in check again for a while." */
@@ -15,7 +17,7 @@ export const HINT_COOKIE = 'webecke_signed_in';
 /** __Host- names over https; plain names for local http dev. */
 export function cookieNames(secure: boolean): CookieNames {
   const p = secure ? '__Host-' : '';
-  return { token: `${p}webecke`, state: `${p}webecke-state`, silent: `${p}webecke-silent` };
+  return { token: `${p}webecke`, renewal: `${p}webecke-renewal`, state: `${p}webecke-state`, silent: `${p}webecke-silent` };
 }
 
 /** Every cookie name the gate owns or reads; apps never see or set these. */

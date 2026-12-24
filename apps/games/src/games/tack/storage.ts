@@ -4,14 +4,21 @@
  * - `prefs`: the board, computer level and side picked last.
  * - `local:<board>:<opponent>`: a game on this phone (against a friend or the computer),
  *   so a refresh or closing the tab doesn't lose it, with its score. Unfinished ones show
- *   under Continue on Tack's page (`listLocal`).
- * - `unsent`: finished games against the computer waiting to go to your records. They go
- *   up whenever a Tack page opens while you're signed in (sync.ts), so games played
- *   signed out count once you sign in.
+ *   under Continue on Tack's page (`listLocal`). Games against the computer are each
+ *   person's (`local:<board>:<level>@<user id>`; the guest's has no `@`, and goes to the
+ *   next person who signs in if they have none of their own); a game against a friend is
+ *   the phone's. Your record against the computer is in your account (`/tack/records`).
+ * Finished games against the computer waiting to go to your records are in the outbox
+ * (`results`, src/waiting.ts; they used to wait under `unsent`), stamped with whoever
+ * played them. They go up whenever a Tack page opens while that person is signed in
+ * (api.ts). Games played signed out go to the next person who signs in, and count unless
+ * they were lost.
  */
+import { claimGuestSlot, knownUser, slotKey } from '@webecke/sdk/offline';
 import type { Level } from '../../../shared/tack/ai';
 import type { ComputerResult, SidePick } from '../../../shared/tack/online';
 import { isVariant, type Mark, type Variant } from '../../../shared/tack/rules';
+import { waiting } from '../../waiting';
 
 const PREFIX = 'games:tack:v1:';
 
@@ -71,14 +78,23 @@ export interface LocalGame {
   playedAt?: number;
 }
 
+/** Where a game on this phone is kept: against the computer, each person's own. */
+function localName(variant: Variant, opponent: Opponent): string {
+  const base = `local:${variant}:${opponent}`;
+  if (opponent === 'friend') return base;
+  const owner = knownUser()?.id ?? null;
+  if (owner) claimGuestSlot(PREFIX + base, owner, (mine, guest) => mine ?? guest);
+  return slotKey(base, owner);
+}
+
 export function loadLocal(variant: Variant, opponent: Opponent): LocalGame | null {
-  const g = read<LocalGame>(`local:${variant}:${opponent}`);
+  const g = read<LocalGame>(localName(variant, opponent));
   if (!g || typeof g.id !== 'string' || !Array.isArray(g.moves) || !Array.isArray(g.score)) return null;
   return g;
 }
 
 export function saveLocal(variant: Variant, opponent: Opponent, game: LocalGame): void {
-  write(`local:${variant}:${opponent}`, game);
+  write(localName(variant, opponent), game);
 }
 
 /** A fresh game against a friend (computer null) or the computer playing `computer`, keeping the score. */
@@ -104,19 +120,26 @@ export function listLocal(isOver: (variant: Variant, moves: number[]) => boolean
   return found.sort((a, b) => (b.game.playedAt ?? 0) - (a.game.playedAt ?? 0));
 }
 
+const isResult = (v: unknown): v is ComputerResult => !!v && typeof (v as ComputerResult).id === 'string' && Array.isArray((v as ComputerResult).moves);
+
+/** Games against the computer waiting for your records. A long-signed-out phone keeps its most recent 200. */
+export const results = waiting<ComputerResult>('tack-results', {
+  isBody: isResult,
+  max: 200,
+  moveOld(add) {
+    const old = read<unknown>('unsent');
+    if (Array.isArray(old)) for (const r of old) if (isResult(r)) add(r.id, r);
+    write('unsent', null);
+  },
+});
+
+/** Games against the computer waiting to go up, for whoever is signed in here. */
 export function unsentResults(): ComputerResult[] {
-  return read<ComputerResult[]>('unsent') ?? [];
+  return results.list();
 }
 
 export function queueResult(result: ComputerResult): void {
-  const all = unsentResults().filter((r) => r.id !== result.id);
-  // A long-signed-out phone keeps its most recent 200.
-  write('unsent', [...all, result].slice(-200));
-}
-
-export function markResultSent(id: string): void {
-  const left = unsentResults().filter((r) => r.id !== id);
-  write('unsent', left.length ? left : null);
+  results.add(result.id, result);
 }
 
 /** Against the computer: you've made at least one move this game (X moves first). */

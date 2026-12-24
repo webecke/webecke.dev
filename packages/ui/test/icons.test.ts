@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { APP_ICON_SIZES, IconError, MAX_ICON_BYTES, checkIcon, renderIcon, themeColorOf, webManifest } from '../src/icons';
+import { APP_ICON_SIZES, IconError, MAX_ICON_BYTES, checkIcon, fingerprint, renderIcon, themeColorOf, webManifest } from '../src/icons';
 import { iconFiles, iconTags, webeckeIcons } from '../src/vite';
 
 const NS = 'xmlns="http://www.w3.org/2000/svg"';
@@ -148,13 +148,33 @@ describe('webeckeIcons (the Vite plugin)', () => {
     const out = await transform.handler(page);
     expect(out.html).not.toContain('account.webecke.dev');
     expect(out.html).toContain('<link rel="stylesheet" href="/x.css" />');
-    expect(out.tags).toEqual(iconTags('Recipes'));
-    expect(iconTags('Recipes')).toEqual(
+    const { files } = await iconFiles(dir);
+    expect(out.tags).toEqual(iconTags('Recipes', files));
+    expect(out.tags).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ tag: 'link', attrs: expect.objectContaining({ rel: 'apple-touch-icon', href: '/icons/icon-180.png' }) }),
-        expect.objectContaining({ tag: 'link', attrs: expect.objectContaining({ rel: 'manifest', href: '/icons/manifest.webmanifest' }) }),
+        expect.objectContaining({ tag: 'link', attrs: expect.objectContaining({ rel: 'icon', href: `/icons/icon-32.png?v=${fingerprint(files.get('icon-32.png')!)}` }) }),
+        expect.objectContaining({ tag: 'link', attrs: expect.objectContaining({ rel: 'apple-touch-icon', href: `/icons/icon-180.png?v=${fingerprint(files.get('icon-180.png')!)}` }) }),
+        expect.objectContaining({ tag: 'link', attrs: expect.objectContaining({ rel: 'manifest', href: `/icons/manifest.webmanifest?v=${fingerprint(files.get('manifest.webmanifest')!)}` }) }),
         expect.objectContaining({ tag: 'meta', attrs: { name: 'apple-mobile-web-app-title', content: 'Recipes' } }),
       ]),
     );
+  });
+
+  it('gives a changed icon new URLs, so browsers drop the old one, and the same icon the same URLs', async () => {
+    const hrefs = async (icon: string) => {
+      const { name, files } = await iconFiles(appDir({ 'icon.svg': icon, 'app.json': '{ "slug": "recipes" }' }));
+      const manifest = JSON.parse(files.get('manifest.webmanifest') as string) as { icons: { src: string }[] };
+      return [...iconTags(name, files).flatMap((t) => (t.attrs?.href ? [String(t.attrs.href)] : [])), ...manifest.icons.map((i) => i.src)];
+    };
+    const before = await hrefs(GOOD);
+    expect(before).toHaveLength(6);
+    for (const href of before) expect(href).toMatch(/^\/icons\/[\w.-]+\?v=[0-9a-f]{10}$/);
+    expect(await hrefs(GOOD)).toEqual(before);
+    const after = await hrefs(GOOD.replace('#2bd4f0', '#c8102e'));
+    for (let i = 0; i < before.length; i++) expect(after[i]).not.toBe(before[i]);
+  });
+
+  it('refuses to link an icon it did not make', () => {
+    expect(() => iconTags('Recipes', new Map())).toThrow(/no icon-32.png/);
   });
 });

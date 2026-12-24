@@ -25,6 +25,7 @@ app directory, an SLA.
 | **Gate** | every app hostname | Login, access check, hands the app a signed user token | Carefully, with tests |
 | **SDK** | `packages/sdk` (`@webecke/sdk`) | `webeckeApp()`, `getUser()`, `useUser()`; checks tokens | Carefully, with tests |
 | **Apps** | `apps/<slug>/` → `<slug>.webecke.dev` | Whatever you want | Vibecoded from the template |
+| **Database reader** | `db.webecke.dev` (being built) | A Claude connector (MCP) that lets developers read the databases of the apps they can open | Carefully, with tests |
 
 ```
 browser ──► Gate Worker (a custom domain for each app hostname)
@@ -51,7 +52,10 @@ scripts/gen-registry.ts  app.json files → registry.json + gate config
 .github/sandbox.sh       the container app code runs in, in CI; build-app.sh builds one app in it
 AGENTS.md                instructions for coding agents (CLAUDE.md points to it)
 scripts/check-apps.ts    the deploy's checks on every app
-scripts/ci-scope.ts      whether a pull request only changes one app, so CI checks just that one
+scripts/ci-scope.ts      which apps a change touches, if only apps, so CI and the deploy handle just those
+scripts/deploy-base.mjs  what's live: the commit a deploy compares itself with
+scripts/build-guard.ts   what the build bot's pull requests may change (docs/builders.md)
+apps/build/              build.webecke.dev: builders ask a bot for app changes
 site/                    the portfolio, moved from the repo root (to be overhauled; not part of the platform)
 apps/wedding/            wedding.webecke.dev, a public app (moved in from wedding/)
 ```
@@ -115,7 +119,8 @@ Nothing is published to npm, so a change to either reaches every app on the next
   "name": "Recipes",
   "access": ["family"],     // default. Groups allowed in, or "public"
   "publicPaths": ["/about"], // optional: paths anyone can see on a group-only app
-  "humanCheck": ["/api/sign"] // optional: writes here need the human check (see Gate)
+  "humanCheck": ["/api/sign"], // optional: writes here need the human check (see Gate)
+  "builders": true          // optional: the build bot may change this app (see Builders)
 }
 ```
 
@@ -132,7 +137,7 @@ Nothing is published to npm, so a change to either reaches every app on the next
 - Role in the app: `admin` if they're a webecke.dev admin or their grant says `admin`;
   otherwise `member`.
 - A group name in `app.json` that doesn't exist matches nobody.
-- Reserved slugs: `account`, `www`, `craft`, `api`, `admin`, `gate`, `mail`.
+- Reserved slugs: `account`, `www`, `craft`, `api`, `admin`, `db`, `gate`, `mail`.
   The deploy also fails if the hostname already has its own DNS record.
 
 ## The user token
@@ -162,14 +167,26 @@ check it with the public key from `https://account.webecke.dev/.well-known/jwks.
   HttpOnly, Secure, SameSite=Lax). Apps never share a cookie.
 - The gate checks it on every request and forwards it as `x-webecke-user`.
 - **Re-checked every minute.** Once a pass is a minute old (`TOKEN_RECHECK_SECONDS`), the
-  gate asks Account over RPC (`refreshPass(sid, user, app)`) whether that sign-in is still
+  gate asks Account over RPC (`renewPass(renewal, app)`) whether that sign-in is still
   on and the person still has access, and swaps in a fresh pass with their current
   groups. So signing out, group changes and removals reach every app within about a
   minute. Account says no → the gate drops the pass (as if signed out). Account can't
   answer → the gate keeps the pass until it expires, so apps ride out a short outage.
-  Passes without `sid` (from before this) are dropped at their first re-check.
+- **The renewal** is what the gate shows Account to get the next pass: a second JWT
+  (`typ: "webecke-renewal+jwt"`, with only `iss`, `aud`, `sub`, `sid`, `iat` and `exp`) in
+  its own host-only cookie, `__Host-webecke-renewal`. It lasts 7 days, and every fresh pass
+  comes with a fresh one.
+  - It works after the pass has run out. A phone that slept past 30 minutes gets a fresh
+    pass on the app's next request, with no page load and no Sign in button.
+  - It grants nothing alone: Account checks the sign-in and access every time. Signed out,
+    no access, or 7 days unused → the gate drops both cookies. Account can't answer →
+    nobody is signed in (503), but the renewal is kept to try again.
+  - Apps never see it, unlike the pass. A pass that leaks from an app (say, in a log)
+    can't get another, so it's no use after 30 minutes at most. A pass without a renewal
+    is dropped at its first re-check.
 - The re-check doesn't extend the Account sign-in, which lasts 30 days from its last
   use at account.webecke.dev (any sign-in or `/authorize` there rolls it forward).
+  That's why page loads with a pass that ran out still go through `/authorize`.
   After that, the next re-check says no and the person signs in again.
 
 ## Login flow
@@ -237,6 +254,9 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   once the pass is a minute old (see "The user token"). Keys come from Account's JWKS over the `ACCOUNT_WEB` service binding.
   If the keys can't be loaded at all, group-only apps show a 503 page instead of
   clearing cookies.
+- **No valid token, but a renewal** (see "The user token"): the gate renews the pass first,
+  unless the request is from another site or is a page load about to go through Account
+  anyway (below). If that fails, it carries on as follows.
 - **No valid token:**
   - group-only app, page load (`Sec-Fetch-Mode: navigate`, or `Accept: text/html`) →
     redirect to Account to sign in; anything else (`fetch()`, images) → `401
@@ -248,8 +268,8 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   - `GET /_webecke/login?return=…` → sign in (or straight back if already signed in)
   - `GET /_webecke/callback?code|error&state` → checks `state` against the
     `__Host-webecke-state` cookie (random state + return path, 10 min), swaps the code
-    over RPC, sets the token cookie (`Max-Age` = token lifetime), returns
-  - `POST /_webecke/logout?return=…` (same-origin only) → clears the token, gets a logout
+    over RPC, sets the token and renewal cookies (`Max-Age` = their lifetimes), returns
+  - `POST /_webecke/logout?return=…` (same-origin only) → clears the token and renewal, gets a logout
     ticket from Account, 303 to Account's `/logout?ticket=…`
   - `GET /_webecke/me` → `{ user: WebeckeUser | null }` (no-store)
   - `GET /_webecke/human-check` → `{ siteKey }`, the Turnstile widget's public key
@@ -305,7 +325,7 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
     see an answer or a key.
 - **Silent checks never show an error page:** any failure carries on anonymously and
   sets the silent cookie.
-- **Outages:** keys unavailable → group-only apps and `/_webecke/me` answer 503 (the
+- **Outages:** keys unavailable, or Account can't renew a pass that ran out → group-only apps and `/_webecke/me` answer 503 (the
   SDK in apps does the same instead of a 401); public apps carry on anonymously.
 
 ## Account (`account.webecke.dev`)
@@ -378,10 +398,12 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   to `public/app-icons/<slug>.png`); the CSP allows only those (`style-src 'self'`, `img-src 'self'`,
   `font-src 'self'`, no inline styles or scripts).
 - RPC entrypoint `AccountRPC` (service binding only): `exchangeCode(code, app)`,
-  `refreshPass(sessionId, userId, app)`, `createLogoutTicket(app, returnPath)`,
+  `renewPass(renewal, app)`, `createLogoutTicket(app, returnPath)`,
   `findPeople(sessionId, userId, app, { query } | { ids })` → `{ ok: true, people }` or
   `{ ok: false, error: 'signed_out' | 'bad_request' | 'rate_limited' }` (`src/people.ts`). Login
-  codes remember the sign-in they came from (`auth_tickets.sessionId`), so passes carry it. Types in `platform/account/src/rpc-types.ts`.
+  codes remember the sign-in they came from (`auth_tickets.sessionId`), so passes carry it.
+  For the database reader (see "Database reader"): `exchangeDevCode(code)` and
+  `devAccess(sessionId, userId)` (`src/dbreader.ts`). Types in `platform/account/src/rpc-types.ts`.
 - Reads `platform/registry.json` (generated by `scripts/gen-registry.ts`, bundled at
   deploy) to know each app's `access` settings.
 - D1: Better Auth's tables (`user` with `isAdmin`, `avatar`, `displayName` and `visibility`, `session`, `account`, `verification`)
@@ -390,6 +412,37 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
 - Secrets: `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
   `SIGNING_KEY` (private Ed25519 JWK from `npm run -s keygen`), `ADMIN_EMAILS` (a secret,
   not a var, so nobody's email is in git); optional `OLD_PUBLIC_KEYS` during a rotation. Needs `nodejs_compat` (Better Auth uses `AsyncLocalStorage`).
+
+## Database reader (`db.webecke.dev`)
+
+_Status: Account's side is built (below). The reader Worker is next._
+
+A Claude connector (a remote MCP server) for debugging: developers add it in Claude
+(claude.ai, Desktop, mobile or Claude Code) and their Claude can read the databases of
+the apps they can open. Read only, and never Account's sign-in tables.
+
+- **Who:** admins, and people in the `dev` group (created by a migration; admins add
+  people on the admin page). A grant can't make someone a developer.
+- **What they read:** the D1 databases of the apps they can open, by the usual access
+  rule (their groups' apps, public apps, grants). Admins read every app's database and
+  Account's own, except its sign-in tables (`session`, `account`, `verification`,
+  `auth_tickets`).
+- **Names:** people's ids look up to names the same way an app's lookup by id does
+  (`findPeople` with `{ ids }`), never emails.
+- **Sign-in:** the reader is its own OAuth server for Claude (Cloudflare's
+  `workers-oauth-provider`). To find out who is connecting it sends them through
+  `account.webecke.dev/authorize?app=db`, like an app's gate: Account checks they may use
+  the reader (admin or `dev`; otherwise the no-access page) and redirects to
+  `https://db.webecke.dev/_webecke/callback` with a one-time code. The reader swaps it
+  over RPC with `exchangeDevCode(code)` for `{ userId, sessionId, name, isAdmin, apps,
+  accountDb }`. An app's code doesn't work there, and the reader's code doesn't work at
+  `exchangeCode`: there is never a user token for `db`.
+- **Re-checked:** the connection is tied to that Account sign-in. The reader asks
+  `devAccess(sessionId, userId)` before its calls (caching the answer for at most a
+  minute); null once the sign-in has ended or expired, or they're no longer an admin or
+  in `dev`, and the connection stops working. Group changes reach it the same way.
+- `db` is a reserved slug, and Account never treats a registry entry with a reserved
+  slug as an app.
 
 ## SDK (`@webecke/sdk`)
 
@@ -464,7 +517,11 @@ interface WebeckeUser {
   which keeps the object running (and billed) for the whole connection.
 
 **Browser: `@webecke/sdk/react`**
-- `useUser()` → `{ user, loading, login(), logout() }`, backed by `/_webecke/me`.
+- `useUser()` → `{ user, loading, offline, login(), logout() }`, backed by `/_webecke/me`.
+  With no signal (the request fails without an answer, or none comes in 5 seconds), `user`
+  is the last person signed in here (`knownUser()`, without their email) and `offline` is
+  true; it asks again when the signal comes back. Only the page sees this: the gate still
+  checks every request.
 - `usePeopleSearch(text)` → `{ people, loading, error }`: searches as you type (waits
   250 ms for a pause; skips text too short to search). `usePeople(ids)` →
   `{ people: { [id]: person }, loading, error }`. `findPeople(query)` and
@@ -543,16 +600,49 @@ interface WebeckeUser {
   `icon-192.png` and `icon-512.png` (Android) and `manifest.webmanifest` (name from
   `app.json`, colors from `index.html`'s `theme-color`, `display: standalone`,
   `start_url` `/`), and links them all from `index.html`, replacing any older icon
-  links. `vite build` writes them to `dist/icons/`; `vite` serves them in dev. A bad icon
+  links. Each link, and each icon in the manifest, ends in `?v=` and a hash of that
+  file: browsers keep a tab icon by its URL, so a changed icon needs a new one. `vite build` writes them to `dist/icons/`; `vite` serves them in dev. A bad icon
   fails the build.
 - `/icons/` is on the template's `publicPaths`: browsers fetch the manifest, and phones
   the icons, without cookies, so a group-only app would turn them away. They're the
   same for everyone.
 - Adding the app to a phone's home screen needs only these: the manifest and the
-  apple-touch-icon. There is **no service worker**: Safari and Chrome don't need one to
-  add or install the app, and one that caches pages could show an earlier person's
-  private pages on a shared phone, or stale ones after a deploy. Add one only for an
-  app that must work offline, and never let it cache `/api/` or `/_webecke/`.
+  apple-touch-icon. Safari and Chrome don't need a service worker to add or install
+  the app, so most apps have none.
+- **Working offline.** An app the owner wants to open with no signal gets the SDK's
+  offline service worker, never one of its own (an app with notifications also gets the
+  SDK's push-only one; see "Notifications") (`scripts/check-apps.ts` refuses `serviceWorker`
+  and `importScripts` in an app's code and a `sw.js` in `public/`, since a hand-written
+  one could cache someone's private pages or answers on a shared phone):
+  - `webeckeOffline()` from `@webecke/sdk/vite` (a build-only Vite plugin) writes
+    `dist/sw.js` from `packages/sdk/src/offline/sw.js`, filled in with the build's file
+    list and a version hashed from their names and contents. `registerOffline()` from
+    `@webecke/sdk/offline` registers it in the page (builds only).
+  - It saves only the build's own files. Files under `assets/` whose names carry a hash
+    are copied from the version before when they're unchanged, so an update downloads
+    only what's new. The version before is kept (an open page may load its lazy files
+    from it); older ones are deleted. A failed install deletes its half-made copy.
+  - Pages come from the network first, so the gate checks the sign-in as always; the
+    saved `/` answers only when the network fails or takes over 5 seconds.
+  - It never answers for `/api/` or `/_webecke/`, anything but GET, or another origin,
+    and saves only a plain 200 from this origin, fetched with `redirect: 'manual'` (so a
+    sign-in redirect is never saved).
+  - The page remembers the last person signed in here (`knownUser()`, from the gate's
+    `/_webecke/me`, in `localStorage`: id, name, picture, groups and role, no email) to
+    stamp what it saves, and `useUser()` gives them as the user while offline.
+    Most phones have one person, so it's kept when the gate says nobody's signed in (a
+    pass that ran out) or can't be reached: only signing out (`logout()`) clears it, and
+    someone else signing in replaces it.
+  - **What waits to be sent** goes in the SDK's outbox (`@webecke/sdk/outbox`), each
+    entry stamped with that person's id (or none: the guest's). It's sent only once the
+    gate says that same person is signed in. The next person to sign in claims the
+    guest's entries, and they go marked so the app's server can decide what to keep (it
+    should keep nothing that sets them back). The server always saves under the person
+    the gate signed in, never the stamp.
+  - What an app keeps on the phone for each person goes under `<key>@<user id>`
+    (`slotKey()`), the guest's under `<key>`; `claimGuestSlot()` hands the guest's to
+    the next person who signs in, merged.
+  - Games and Vroom work offline.
 - An iPhone home-screen app keeps its own cookies, apart from Safari's, so people sign
   in once more inside it (to account.webecke.dev and back).
 - On Account, "Your apps" shows each app's icon at 40px from `/app-icons/<slug>.png`
@@ -620,6 +710,11 @@ channel, so either can be added later without changing apps.
 - **Managed in both places.** People turn notifications on inside the app (the browser
   only asks from the app's own site, after a tap). They can turn them off there, or for
   all their devices on Account's Notifications page.
+- **Builders' apps may have them.** `"notify"` isn't one of the `app.json` settings the
+  build guard locks, so the build bot can turn notifications on for an app open to
+  builders, or a new one. People still have to turn them on themselves.
+- **The database reader sees `push_subscriptions`** like Account's other tables (admins
+  only); only the sign-in tables stay hidden.
 
 ### Pieces
 
@@ -701,22 +796,33 @@ const { status, devices, busy, error, turnOn, turnOff, turnOffEverywhere } = use
   (`/_webecke/push/status`), with this browser's subscription if it has one. If Account
   doesn't know that subscription (turned off on Account, or the device now belongs to
   someone else), the status is `off` and the SDK drops the browser's copy. It asks again
-  after `turnOn()`, `turnOff()` and `turnOffEverywhere()`, and when the page becomes
-  visible again, so a change on Account or another device shows up.
-- **Signing out turns notifications off on that device.** The SDK's `logout()` calls
-  `turnOff()` first (best effort, up to 2 seconds, and only on a page that used
-  `usePush()`), so a shared iPad stops getting the last person's
-  notifications. Account also moves a subscription to whoever turned it on last (below).
+  after `turnOn()`, `turnOff()` and `turnOffEverywhere()`, when the page becomes
+  visible again, and when the signal comes back, so a change on Account or another
+  device shows up. With no signal it says `unavailable` (the person `useUser()` gives
+  offline can't change notifications until the gate answers).
+- **Signing out turns notifications off on that device.** The SDK's `logout()` first
+  asks the browser for this app's subscription and, if there is one, tells the gate
+  (`off`) and unsubscribes (best effort, up to 2 seconds), so a shared iPad stops
+  getting the last person's notifications. It works on every page of every app, whether
+  or not the page used `usePush()`, and sends nothing when notifications are off. Account
+  also moves a subscription to whoever turned it on last (below).
 - The template doesn't ask on first load. Apps offer a "Turn on notifications" button
   where it makes sense, saying what they'll send.
 
 **The service worker.** Served by the gate at `/_webecke/push/sw.js` (the same file for
 every app, from the SDK; apps can't change it), registered with scope `/_webecke/push/`.
 No page lives under that path, so it never controls the app's pages. It has only
-`push` and `notificationclick` handlers, and no `fetch` handler, so it caches nothing (the
-reason the platform otherwise has no service workers still holds). It shows the same
-JSON message that Safari shows by itself, and on a tap opens the message's page only if
-it's on the app's own site.
+`push` and `notificationclick` handlers, and no `fetch` handler, so it caches nothing.
+It shows the same JSON message that Safari shows by itself, and on a tap opens the
+message's page only if it's on the app's own site.
+- **Next to the offline worker.** An app that works offline also has the SDK's offline
+  worker (`/sw.js`, scope `/`; see "Working offline"). The two don't overlap: the
+  offline one never answers for `/_webecke/` and has no `push` handler, and this one
+  has no `fetch` handler. Because the offline worker's scope covers every URL, the
+  browser hands it back when asked for `/_webecke/push/`'s registration and ours isn't
+  installed; the SDK checks the scope and ignores it. Both are the SDK's, so apps still
+  never write a service worker (CI refuses one, and app code never names
+  `serviceWorker`: `usePush()` does that inside the SDK).
 
 ### Sending: `notify()` (`@webecke/sdk/notify`)
 
@@ -891,10 +997,11 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
    so no package's install script runs anywhere.
    - `test`: the app checks, then typechecks and the SDK, UI, Account, gate, scripts
      and app tests, in the sandbox (below).
-   - `plan`: the app checks, and their plan: one entry per app.
+   - `plan`: the app checks, and their plan: one entry per app to build.
    - `app`: one job per app (a matrix over the plan), each on its own runner from a
      clean checkout, so no app's build can touch another's. Each runs the app checks,
-     then `.github/build-app.sh`: the app's `npm run build` and `wrangler deploy
+     then `.github/build-app.sh`: the app's `npm run build` (minus a leading `npm run
+     typecheck &&`, which `test` already covers) and `wrangler deploy
      --dry-run --outdir` (the bundle) in the sandbox; then, outside it, every file in
      git must be unchanged in the sandbox's copy (so the bundle was made from what the
      checks passed), and the bundle and `dist/` must be plain files and folders. Only
@@ -903,27 +1010,45 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
      app starts from it), and packages Account and the gate as the deploy does, without
      deploying. It runs alongside the others.
    - `build`: the required check. Passes only if `plan`, every `app` job and `platform`
-     did.
+     did. Pull requests only: the deploy needs every job here to pass anyway.
 
-   **One-app pull requests** (`scripts/ci-scope.ts`). When every file a pull request
-   changes is inside one `apps/<slug>/` (not `_template`), apart from lockfile changes
-   that `lockfile-diff.ts --app <slug>` allows, CI checks only that app: `test`
-   typechecks and tests just it, and the matrix builds just it. `platform` skips the
+   **The build guard** (`scripts/build-guard.ts`), in `plan`, so it feeds `build`. For a
+   pull request whose author ends in `[bot]` (except dependabot and renovate), it fails
+   unless the change is one app (`ci-scope.ts`), that app is new or has `"builders": true`
+   on the base, and the change leaves who can open it and people's data alone. See
+   "Builders" under Apps.
+
+   **Changes that only touch apps** (`scripts/ci-scope.ts`). When every changed file is
+   inside `apps/<slug>/` folders (not `_template`), apart from lockfile changes that are
+   only those apps' own entries (`lockfile-diff.ts`), CI checks only those apps: `test`
+   typechecks and tests just them, side by side (`.github/typecheck-and-test.sh`), and
+   the matrix builds just them. `platform` skips the
    template. Everything else still runs: the app checks on every app, and packaging
-   Account and the gate (both read every app's `app.json`). Anything else, and every
-   run that isn't a pull request (so every deploy), checks everything. The script
-   compares GitHub's merge commit with its first parent (the base branch's tip), so it
-   sees exactly what merging would change, renames counted on both sides; when in
-   doubt it checks everything. It isn't a security boundary: a pull request that edits
-   it or the workflows changes files outside `apps/`, so it gets a full run and waits
-   for the owner. The deploy doesn't rely on it either: it checks that every app in its
-   own plan has a build artifact.
+   Account and the gate (both read every app's `app.json`). Anything else, an app that was
+   removed included, checks everything. A pull request compares GitHub's merge commit with
+   its first parent (the base branch's tip), so it sees exactly what merging would change;
+   a deploy compares with what's live (next paragraph). Renames count on both sides; when
+   in doubt it checks everything. It isn't a security boundary: a pull request that edits
+   it or the workflows changes files outside `apps/`, so it gets a full run and waits for
+   the owner.
+
+   **What a deploy compares with** (`scripts/deploy-base.mjs`, in deploy.yml's `base`
+   job, before anything else). The commit of the latest deployment GitHub recorded for the
+   `production` environment, not the previous commit: a run that was replaced while
+   waiting, or whose tests failed, never deployed, so its changes go out with the next
+   one. Everything is checked and deployed when that deployment didn't succeed (some apps
+   may be newer than others), when it went back to an older commit than the one before it
+   (someone re-ran an old deploy), when its commit isn't in this one's history, for "Run
+   workflow" and re-runs of all jobs, and when GitHub can't say. Deploys run one at a time,
+   so the answer can't go stale. The job has `deployments: read` and no secrets.
 
    **The sandbox** (`.github/sandbox.sh`) is where all app code runs: tests, builds,
-   Vite configs. It's a throwaway container (Ubuntu, pinned by digest) given a copy of
-   the checkout without `.git`, the job's Node read-only and the runner's CA
-   certificates, and nothing else: no network, no capabilities, no docker socket,
-   running as the job's user. Everything it started ends with it. So app code can't
+   Vite configs. It's a throwaway container (Ubuntu, pinned by digest and pulled from
+   Google's mirror of Docker Hub, with retries, since Docker Hub often refuses pulls
+   from GitHub's shared runners) given a copy of the checkout without `.git`, the
+   job's Node read-only and the runner's CA certificates, and nothing else: no
+   network, no capabilities, no docker socket, running as the job's user. Everything
+   it started ends with it. So app code can't
    read a job's tokens (actions get `ACTIONS_RUNTIME_TOKEN`, which can upload and
    delete any artifact in the run, so it could swap another app's bundle), can't leave
    a process running into later steps, and can't change the checkout those steps use.
@@ -944,7 +1069,8 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
      an app could stand in for `wrangler` or `react`.
    - Then `npm ci --ignore-scripts`, with tools called by path (`node
      node_modules/wrangler/bin/wrangler.js`), never through `npx` or `.bin`.
-   - The app checks again.
+   - The app checks again, on every app. Then the deploy's plan keeps only the apps `test`
+     built, and every one of those must be in it.
    - Each app's build comes only from its own artifact: all `app-builds-*` artifacts
      are downloaded, each into a folder of its own name, and the deploy reads only
      `app-builds-<slug>/` for the apps in its own plan. One that's missing, or holds
@@ -952,15 +1078,16 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
    - App databases: any `webecke-app-<slug>` that `wrangler d1 list` doesn't have is
      created (`wrangler d1 create`), then each app's id is written into its
      `wrangler.jsonc`, found by exact name (`scripts/app-databases.ts`).
-   - Then Account's migrations → each app (its D1 migrations, then the bundle from its
+   - Then Account's migrations → each app in the plan (its D1 migrations, then the bundle from its
      own artifact with `--no-bundle`, and only its own `dist/`; wrangler uploads any
      Durable Object `migrations` from its `wrangler.jsonc` that aren't applied yet) →
      Account (after building its registry, stylesheet, fonts and app icons) → gate
      (apps must exist before the gate binds them).
 
-Everything deploys every run, changed or not, so the live site matches `main` even after
-a failed run. Time grows with the number of apps; add change detection if it gets slow.
-(Pull requests already have it, above; the deploy doesn't.)
+Apps deploy when they changed since the last successful deploy. Account and the gate deploy
+when one of those changes was to an app's `app.json` or `icon.svg`, the only app files they
+are built from (`ci-scope.ts --platform`). Everything deploys after a failed deploy, so the live site still matches
+`main` after a failed run.
 
 **App checks** (`scripts/check-apps.ts`). These are an allow-list: a wrangler key that
 isn't allowed fails, so new kinds of bindings can't slip through.
@@ -1055,6 +1182,49 @@ GitHub secrets (in the `production` environment, limited to `main`):
    workflow ([deploying.md](deploying.md)).
 5. First admin: seed your own account as admin and in `family`.
 
+### Builders (`build.webecke.dev`)
+
+People in the `builders` group (and admins) ask for app changes at `build.webecke.dev`,
+and a bot writes them. The app is an ordinary app (`apps/build`); the bot works in
+GitHub as a GitHub App and in the app through its MCP server.
+
+- **The app.** Each request is a conversation in the app's D1: the builder's messages,
+  the bot's replies and screenshots (PNG, JPEG or WebP, ≤ 1 MB each, stored as blobs),
+  and screenshots the builder sends with a message to show what's wrong (up to 4 a
+  message and 20 a request; the page redraws each as a JPEG under 1 MB, dropping the
+  file's metadata, and the Worker checks the bytes; the bot looks at them with
+  `get_screenshot` and keeps what's in them out of the repo),
+  the bot's branch and pull request, and a status (queued, working, question, review,
+  shipping, live, declined, cancelled). While the bot works it posts short progress
+  notes ("Running the tests"), which don't hand the turn back, and the request page shows
+  a tracker of where the request is on its way to live. Builders see their own; webecke admins can see
+  everyone's, and can write on anyone's (each message records who wrote it, and the page
+  marks an admin's) and close it, but not ship it. Builders can make as many requests as
+  they like; the only limit is the bot's own usage.
+- **Closing without shipping.** The builder who asked, or an admin, can close a request
+  that isn't finished (status `cancelled`, shown as CLOSED, with who closed it). The bot
+  closes its pull request unmerged and deletes the branch; a request with no branch or
+  pull request isn't handed to it. A closed request can't be reopened. If the bot had
+  already merged a shipping request before it was closed, it may still mark it live.
+- **Ship it.** Only the builder can approve, and only a request in review with a pull
+  request. A later message from them, the bot going back to work, or a different pull
+  request takes the approval back; an admin's message doesn't. The bot can't mark a
+  request live without one.
+- **The bot's door** is `/mcp` (in `publicPaths`, so the gate lets it through without a
+  sign-in). It answers only requests with the `BOT_TOKEN` secret (compared in constant
+  time) and no `Origin` header, so a page in a browser can't use it. It never sees
+  emails or builders' names; an admin's message comes with the admin's first name.
+- **Waking the bot.** When something needs it, the Worker POSTs
+  `{ event, request_id, url }` to `BOT_WEBHOOK_URL` (https only, optional
+  `BOT_WEBHOOK_TOKEN`), never what the builder wrote. Without it the bot polls.
+- **What the bot may change** is in [builders.md](builders.md): one app with
+  `"builders": true`, or a new app, and never access settings, shipped migrations,
+  destructive SQL or Durable Object deletions. The build guard enforces it in CI, and the
+  bot may merge only when `test` and `build` pass. Code-owner review must be on, so a
+  bot's change outside `apps/` (the guard included) or to the lockfile waits for the
+  owner; the GitHub App gets no Administration or Workflows permission and isn't on the
+  ruleset's bypass list.
+
 ## Security rules
 
 - Gate, Account and SDK are written carefully, reviewed and tested, never loosely vibecoded.
@@ -1107,6 +1277,9 @@ GitHub secrets (in the `production` environment, limited to `main`):
   workflow could turn the CI check off. Hard isolation without relying on CI would mean
   separate Cloudflare accounts or Workers for Platforms; not needed for family use.
 - The gate is a single point of failure: keep it small and change it rarely.
+- The build bot merges its own pull requests, so the build guard is a security check for
+  it: it must keep failing a bot's change to any app without `"builders": true`, to
+  access settings, or to people's data. Its tests check each rule.
 
 ## webecke.com
 

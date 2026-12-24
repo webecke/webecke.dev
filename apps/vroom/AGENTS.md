@@ -33,10 +33,9 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `worker/index.ts` | The Worker: `webeckeApp()` hands you `user`; sets security headers |
 | `worker/api.ts` | The API under `/api/*` |
-| `shared/` | Types, limits and checks (`validate.ts`), the outbox (`outbox.ts`), mileage and station matching (`stats.ts`), maintenance reminders (`reminders.ts`), reading a spreadsheet to import (`importCsv.ts`) |
-| `sw/sw.js` | The service worker; `vite.config.ts` fills in this build's files and writes `dist/sw.js` |
+| `shared/` | Types, limits and checks (`validate.ts`), the outbox (`outbox.ts`), mileage and station matching (`stats.ts`), maintenance reminders (`reminders.ts`), reading a spreadsheet to import (`importCsv.ts`), and one of station locations (`importLocations.ts`) |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
-| `tests/` | Vitest: the API on real SQLite, each migration on rows from the ones before, the outbox, the numbers, reminders, importing, and the service worker |
+| `tests/` | Vitest: the API on real SQLite, each migration on rows from the ones before, the outbox, the numbers, reminders and importing (the service worker's tests are the SDK's) |
 | `app.json` | The app's name and who can open it |
 | `icon.svg` | The app's icon: browser tab, phone home screen, and "Your apps" |
 
@@ -157,7 +156,7 @@ rotation count over.
   Vroom. Only the station is shared: fill-ups, which say who went where, stay with the car.
 - **Location:** a station named at the pump gets the phone's location. One imported from a
   spreadsheet has none until someone picks it at the pump with "I'm at this station"
-  ticked. Once set, a location never moves.
+  ticked, or imports its location (below). Once set, a location never moves.
 - **MPG** is the miles since the last fill-up over the gallons added. A fill-up marked
   "I missed logging a fill-up before this one" (`missed_before`) has none, so a gap
   doesn't skew the average.
@@ -179,17 +178,33 @@ spreadsheet. The phone reads it (`shared/importCsv.ts`); nothing is sent until I
 - `POST /api/cars/:id/import` saves it all in one batch, or none of it. Up to 2000 rows.
   It needs a connection.
 
+**Import station locations** sits next to it on the car page while any station the person
+can see has no location. It takes a CSV of where stations are (`shared/importLocations.ts`):
+
+- Columns: Station, and either Latitude and Longitude or Location (a full Google Maps
+  link, or "40.29, -111.69"). In a link, the place's pin (`!3d…!4d…`) wins over a
+  `q=`/`query=` search, which wins over the middle of the map (`@lat,lng`). Short share
+  links (`maps.app.goo.gl`) don't say where until opened, so those rows are left out with
+  how to fix them.
+- Names match the stations the person can see the same way the fill-up import does
+  (`stationKey`). Only stations with no location take one; ones that have one are listed
+  and left as they are.
+- `POST /api/stations/locations` checks every station is one the person can see, then
+  places them in one statement. Up to 300 at once. It needs a connection.
+
 ## Offline
 
 The owner asked for Vroom to work at the pump with no signal. How it does, and the rules
 that keep it safe on a shared phone:
 
-- **The service worker (`sw/sw.js`) keeps only this build's own files**: the page,
-  scripts, styles, fonts and icons. Pages come from the network first, so the gate still
+- **The service worker is the SDK's** (`webeckeOffline()` in `vite.config.ts`,
+  `registerOffline()` in `src/main.tsx`; see `packages/sdk/README.md`). It keeps only this
+  build's own files: the page, scripts, styles, fonts and icons, and a new build downloads
+  only the files that changed. Pages come from the network first, so the gate still
   checks the sign-in; the saved copy answers only when the network fails or takes over 5
   seconds. It never touches `/api/` or `/_webecke/`, never answers anything but GETs
-  for this site, and never keeps a redirect or an error. `tests/sw.test.ts` holds it to
-  that. It's only registered in a build, not in `npm run dev`.
+  for this site, and never keeps a redirect or an error; the SDK's tests hold it to that.
+  It's only registered in a build, not in `npm run dev`. Don't write one of Vroom's own.
 - **Fill-ups and maintenance always save to the outbox first** (`shared/outbox.ts`, in
   `localStorage`), then send. Each entry is **stamped with the user id** of whoever saved
   it, and is only sent while the gate says that same person is signed in. Someone else's

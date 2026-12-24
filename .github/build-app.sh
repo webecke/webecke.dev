@@ -6,7 +6,9 @@
 #   .github/build-app.sh <slug> <build> <assets> <out>
 #
 # <build> and <assets> are "true" or "false", from the app checks' plan. In the
-# sandbox: the app's `npm run build` (if it has one), then `wrangler deploy --dry-run`
+# sandbox: the app's `npm run build` (if it has one; when that's "npm run typecheck && …",
+# as the template's is, only the rest, since test.yml's test job typechecks the app and
+# nothing merges or deploys unless it passes), then `wrangler deploy --dry-run`
 # to bundle it. Then, outside it:
 #   - every tracked file in the sandbox's copy must be unchanged, so the bundle was made
 #     from the files the app checks passed;
@@ -42,7 +44,16 @@ work=$(cd "$work" && pwd -P)
 # The script expands $1 and $2 inside the sandbox, so single quotes.
 # shellcheck disable=SC2016
 "$here/sandbox.sh" "$work" '
-  if [ "$2" = true ]; then npm run build --workspace "apps/$1"; fi
+  if [ "$2" = true ]; then
+    script=$(node -p "require(process.argv[1]).scripts.build" "./apps/$1/package.json")
+    rest=${script#"npm run typecheck && "}
+    if [ "$rest" = "$script" ]; then
+      npm run build --workspace "apps/$1"
+    else
+      echo "> $rest (the test job runs the typecheck)"
+      npm exec --offline --workspace "apps/$1" -c "$rest"
+    fi
+  fi
   node node_modules/wrangler/bin/wrangler.js deploy --dry-run --config "apps/$1/wrangler.jsonc" --outdir /work/.app-build/bundle
 ' "$slug" "$build"
 

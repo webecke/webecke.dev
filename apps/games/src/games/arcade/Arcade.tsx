@@ -1,15 +1,15 @@
 /**
- * What the arcade games' pages share: the page frame (title, best, how to play, today's
+ * What the arcade games' pages share: the page frame (title, best, how to play, the all-time
  * leaderboard), hearts, the 1-of-3 boon pick, the end of a run, and keyboard handling.
  */
-import { Button, Container, cn } from '@webecke/ui';
+import { Button, Container, Dialog, cn } from '@webecke/ui';
 import { ArrowLeft, Heart, RotateCcw, Trophy } from 'lucide-react';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ARCADE_NAMES, reachedLabel, type ArcadeGame, type Boon } from '../../../shared/arcade';
 import { Link } from '../../router';
 import { clock, today } from '../../../shared/boards';
 import { FullScreenButton, PlayFrame, useFullScreenPlay, useQuietFocus } from '../../components/PlayFrame';
-import { TodayLeaderboard } from './Leaderboard';
+import { AllTimeLeaderboard, RunLeaderboard } from './Leaderboard';
 import { loadBest, queueRun, saveIfBest, type Best } from './storage';
 
 /**
@@ -33,8 +33,8 @@ export function ArcadePage({ game, best, status, stage, howTo, refresh }: { game
         )}
         <FullScreenButton play={play} className="shrink-0" />
         <Link
-          href={`/${game}/leaderbird`}
-          aria-label="Leader birds"
+          href={`/${game}/leaderboard`}
+          aria-label="Leaderboards"
           className="hover:bg-muted focus-visible:ring-ring -mr-2 flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
         >
           <Trophy className="size-5 text-[#f59e0b]" />
@@ -64,7 +64,7 @@ export function ArcadePage({ game, best, status, stage, howTo, refresh }: { game
             <h3 className="text-lg font-bold">How to play</h3>
             <div className="text-muted-foreground flex flex-col gap-2 text-sm [&_b]:text-foreground [&_kbd]:bg-muted [&_kbd]:text-foreground [&_kbd]:rounded [&_kbd]:px-1.5 [&_kbd]:py-0.5 [&_kbd]:font-mono [&_kbd]:text-xs">{howTo}</div>
           </section>
-          <TodayLeaderboard game={game} refresh={refresh} />
+          <AllTimeLeaderboard game={game} refresh={refresh} />
         </div>
       </div>
     </Container>
@@ -134,12 +134,59 @@ export function BoonPick({ title, boons, onPick }: { title: string; boons: Boon[
   );
 }
 
-/** Over the game, when a run ends: the score, your best, and Play again (Enter). */
+/**
+ * When a run ends: a drawer with the score, the all-time leaderboard's top 3 and you, and
+ * Play again (Enter), as every game with a leaderboard ends a round. Closing it (Look at
+ * it) leaves the same score over the game, with Play again.
+ */
 export function RunOver({ game, run, newBest, onAgain }: { game: ArcadeGame; run: FinishedRun; newBest: boolean; onAgain: () => void }) {
   // A moment's pause, so a tap or key meant for the game doesn't start the next run; and
   // no scrolling the page to it.
   const again = useQuietFocus<HTMLButtonElement>(400);
+  const againInDrawer = useQuietFocus<HTMLButtonElement>(400);
+  const [drawer, setDrawer] = useState(true);
   const best = loadBest(game);
+  const how = `${reachedLabel(game, run.reached)} · ${clock(Math.max(1, Math.round(run.seconds)))}`;
+  // Closed: Enter plays again from the card over the game, as it did in the drawer.
+  const close = () => {
+    setDrawer(false);
+    setTimeout(() => again.current?.focus({ preventScroll: true }), 0);
+  };
+  return (
+    <>
+      <Dialog
+        open={drawer}
+        onClose={close}
+        title="Run over"
+        description={how}
+        footer={
+          <>
+            <Button variant="outline" onClick={close}>
+              Look at it
+            </Button>
+            <Button ref={againInDrawer} onClick={onAgain}>
+              <RotateCcw /> Play again
+            </Button>
+          </>
+        }
+      >
+        <div className="mb-4 flex flex-col items-center gap-1">
+          <p className="text-5xl font-bold tabular-nums">{run.score.toLocaleString()}</p>
+          {newBest ? (
+            <p className="bg-highlight text-highlight-foreground rounded-full px-3 py-1 text-sm font-bold">New best!</p>
+          ) : (
+            best && <p className="text-muted-foreground text-sm">Your best: {best.score.toLocaleString()}</p>
+          )}
+        </div>
+        <RunLeaderboard game={game} />
+      </Dialog>
+      <RunOverCard run={run} newBest={newBest} best={best} how={how} again={again} onAgain={onAgain} />
+    </>
+  );
+}
+
+/** What's left over the game once the drawer is closed: the score, your best, and Play again. */
+function RunOverCard({ run, newBest, best, how, again, onAgain }: { run: FinishedRun; newBest: boolean; best: Best | null; how: string; again: RefObject<HTMLButtonElement | null>; onAgain: () => void }) {
   return (
     <Overlay>
       <p className="text-sm font-semibold tracking-widest text-white/70 uppercase">Run over</p>
@@ -149,9 +196,7 @@ export function RunOver({ game, run, newBest, onAgain }: { game: ArcadeGame; run
       ) : (
         best && <p className="text-sm text-white/80">Your best: {best.score.toLocaleString()}</p>
       )}
-      <p className="text-white/80">
-        {reachedLabel(game, run.reached)} · {clock(Math.max(1, Math.round(run.seconds)))}
-      </p>
+      <p className="text-white/80">{how}</p>
       <Button ref={again} size="lg" className="mt-2" onClick={onAgain}>
         <RotateCcw /> Play again
       </Button>

@@ -3,10 +3,10 @@ import { AVATARS, legacyAvatar } from '../src/avatars';
 import headerRules from '../public/_headers?raw';
 import { env, exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import { TOKEN_TTL_SECONDS, localKeys, verifyUserToken } from '@webecke/sdk/token';
-import { createLogoutTicket, exchangeCode, refreshPass } from '../src/app';
+import { TOKEN_TTL_SECONDS, localKeys, signRenewal, verifyUserToken } from '@webecke/sdk/token';
+import { createLogoutTicket, exchangeCode, renewPass } from '../src/app';
 import { consumeTicket, createTicket } from '../src/data';
-import { publicJwks } from '../src/keys';
+import { publicJwks, signingKey } from '../src/keys';
 import { call, deps, location, ORIGIN, setCookies, signedInUser, STATE } from './helpers';
 
 const authorizePath = (app: string, extra: Record<string, string> = {}) =>
@@ -156,68 +156,89 @@ describe('exchangeCode (gate RPC)', () => {
   });
 });
 
-describe('refreshPass (gate RPC)', () => {
+describe('renewPass (gate RPC)', () => {
   const keys = () => localKeys(publicJwks(env));
-  /** Sign in, get a pass for the app, and read the sign-in it carries. */
+  const DAY = 24 * 60 * 60 * 1000;
+  /** Sign in and get a pass for the app, with its renewal. */
   async function pass(opts: Parameters<typeof signedInUser>[0], app = 'recipes') {
     const person = await signedInUser(opts);
-    const result = await exchangeCode(deps(), await codeFor(person.cookie, app), app);
-    const verified = await verifyUserToken(result!.token, { issuer: ORIGIN, audience: app, keys: keys() });
-    if (!verified.ok) throw new Error(verified.reason);
-    return { ...person, sessionId: verified.sessionId! };
+    const result = (await exchangeCode(deps(), await codeFor(person.cookie, app), app))!;
+    return { ...person, token: result.token, renewal: result.renewal!.token, result };
   }
 
-  it('passes carry the sign-in they came from', async () => {
-    const { session, sessionId } = await pass({ groups: ['family'] });
-    expect(sessionId).toBe(session.id);
+  it('passes name the sign-in they came from, and come with a 7-day renewal', async () => {
+    const { session, result } = await pass({ groups: ['family'] });
+    expect(await verifyUserToken(result.token, { issuer: ORIGIN, audience: 'recipes', keys: keys() })).toMatchObject({ ok: true, sessionId: session.id });
+    expect(result.sessionId).toBe(session.id);
+    const lifetime = result.renewal!.expiresAt - Math.floor(Date.now() / 1000);
+    expect(lifetime).toBeGreaterThan(7 * 24 * 3600 - 60);
+    expect(lifetime).toBeLessThanOrEqual(7 * 24 * 3600);
   });
 
   it('gives a fresh pass with current groups while the sign-in is on', async () => {
-    const { user, sessionId } = await pass({ groups: ['family'] });
+    const { user, session, renewal } = await pass({ groups: ['family'] });
     await env.DB.prepare('insert into "user_groups" ("userId", "groupName") values (?, ?)').bind(user.id, 'friends').run();
-    const fresh = await refreshPass(deps(), sessionId, user.id, 'recipes');
+    const fresh = await renewPass(deps(), renewal, 'recipes');
     expect(fresh!.user.groups).toEqual(['family', 'friends']);
     const verified = await verifyUserToken(fresh!.token, { issuer: ORIGIN, audience: 'recipes', keys: keys() });
-    expect(verified).toMatchObject({ ok: true, sessionId });
+    expect(verified).toMatchObject({ ok: true, sessionId: session.id });
+  });
+
+  it('works long after the pass ran out, and starts the 7 days again', async () => {
+    const { renewal } = await pass({ groups: ['family'] });
+    const later = await renewPass(deps({ now: () => Date.now() + 6 * DAY }), renewal, 'recipes');
+    expect(later).not.toBeNull();
+    expect(await renewPass(deps({ now: () => Date.now() + 12 * DAY }), later!.renewal!.token, 'recipes')).not.toBeNull();
+  });
+
+  it('says no after 7 days unused, though the sign-in is still on', async () => {
+    const { renewal } = await pass({ groups: ['family'] });
+    expect(await renewPass(deps({ now: () => Date.now() + 7 * DAY + 5 * 60_000 }), renewal, 'recipes')).toBeNull();
   });
 
   it('says no once they sign out', async () => {
-    const { user, cookie, sessionId } = await pass({ groups: ['family'] });
+    const { cookie, renewal } = await pass({ groups: ['family'] });
     expect((await call('/logout', { method: 'POST', cookie, headers: { origin: ORIGIN } })).status).toBe(303);
-    expect(await refreshPass(deps(), sessionId, user.id, 'recipes')).toBeNull();
+    expect(await renewPass(deps(), renewal, 'recipes')).toBeNull();
   });
 
-  it('says no once the sign-in expires', async () => {
-    const { user, sessionId } = await pass({ groups: ['family'] });
-    expect(await refreshPass(deps({ now: () => Date.now() + 31 * 24 * 60 * 60 * 1000 }), sessionId, user.id, 'recipes')).toBeNull();
+  it('says no once the sign-in expires, however fresh the renewal', async () => {
+    const { user, session } = await pass({ groups: ['family'] });
+    const now = Date.now() + 31 * DAY;
+    const fresh = await signRenewal(
+      { userId: user.id, sessionId: session.id },
+      { issuer: ORIGIN, audience: 'recipes', privateKey: signingKey(env), now: new Date(now) },
+    );
+    expect(await renewPass(deps({ now: () => now }), fresh, 'recipes')).toBeNull();
   });
 
   it('says no once access is gone', async () => {
-    const { user, sessionId } = await pass({ groups: ['family'] });
+    const { user, renewal } = await pass({ groups: ['family'] });
     await env.DB.prepare('delete from "user_groups" where "userId" = ?').bind(user.id).run();
-    expect(await refreshPass(deps(), sessionId, user.id, 'recipes')).toBeNull();
-    // A public app still lets them in.
-    expect(await refreshPass(deps(), sessionId, user.id, 'blog')).not.toBeNull();
+    expect(await renewPass(deps(), renewal, 'recipes')).toBeNull();
+  });
+
+  it('only works for its own app, and a pass can’t stand in for it', async () => {
+    const { token, renewal } = await pass({ groups: ['family'] });
+    expect(await renewPass(deps(), renewal, 'blog')).toBeNull();
+    expect(await renewPass(deps(), token, 'recipes')).toBeNull();
+    expect(await renewPass(deps(), renewal, 'recipes')).not.toBeNull();
   });
 
   it('won’t lend one person’s sign-in to another', async () => {
     const a = await pass({ groups: ['family'] });
     const b = await signedInUser({ groups: ['family'] });
-    expect(await refreshPass(deps(), a.sessionId, b.user.id, 'recipes')).toBeNull();
+    const mixed = await signRenewal(
+      { userId: b.user.id, sessionId: a.session.id },
+      { issuer: ORIGIN, audience: 'recipes', privateKey: signingKey(env) },
+    );
+    expect(await renewPass(deps(), mixed, 'recipes')).toBeNull();
   });
 
   it('rejects junk without throwing', async () => {
-    const { user, sessionId } = await pass({ groups: ['family'] });
-    for (const [s, u, a] of [
-      [sessionId, user.id, 'nope'],
-      ['', user.id, 'recipes'],
-      ['x'.repeat(129), user.id, 'recipes'],
-      ['missing-session', user.id, 'recipes'],
-      [sessionId, '', 'recipes'],
-      [undefined, user.id, 'recipes'],
-      [{}, [], null],
-    ]) {
-      expect(await refreshPass(deps(), s, u, a)).toBeNull();
+    const { renewal } = await pass({ groups: ['family'] });
+    for (const [r, a] of [[renewal, 'nope'], ['', 'recipes'], ['x'.repeat(5000), 'recipes'], ['a.b.c', 'recipes'], [undefined, 'recipes'], [renewal, null], [{}, []]]) {
+      expect(await renewPass(deps(), r, a)).toBeNull();
     }
   });
 });
@@ -364,10 +385,10 @@ describe('the deployed Worker', () => {
 
   it('exposes the RPC entrypoint', async () => {
     const rpc = (exports as unknown as {
-      AccountRPC: { exchangeCode(c: string, a: string): Promise<unknown>; refreshPass(s: string, u: string, a: string): Promise<unknown> };
+      AccountRPC: { exchangeCode(c: string, a: string): Promise<unknown>; renewPass(r: string, a: string): Promise<unknown> };
     }).AccountRPC;
     expect(await rpc.exchangeCode('a'.repeat(43), 'nope')).toBeNull();
-    expect(await rpc.refreshPass('missing', 'nobody', 'recipes')).toBeNull();
+    expect(await rpc.renewPass('missing', 'recipes')).toBeNull();
   });
 });
 

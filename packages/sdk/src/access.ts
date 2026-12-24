@@ -8,7 +8,7 @@ const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/;
 
 /** Slugs that can never be apps (existing subdomains and platform names). */
 export const RESERVED_SLUGS: readonly string[] = [
-  'account', 'admin', 'api', 'craft', 'gate', 'mail', 'www',
+  'account', 'admin', 'api', 'craft', 'db', 'gate', 'mail', 'www',
 ];
 
 export function isValidSlug(slug: string): boolean {
@@ -67,7 +67,7 @@ function pathListErrors(field: string, value: unknown): string[] {
 export function validateAppConfig(app: unknown): string[] {
   const errors: string[] = [];
   if (!app || typeof app !== 'object') return ['app config must be an object'];
-  const { slug, access, publicPaths, humanCheck, name, notify } = app as Record<string, unknown>;
+  const { slug, access, publicPaths, humanCheck, name, notify, builders } = app as Record<string, unknown>;
   if (typeof slug !== 'string' || !isValidSlug(slug)) {
     errors.push(`invalid or reserved slug ${JSON.stringify(slug)}`);
   }
@@ -85,6 +85,7 @@ export function validateAppConfig(app: unknown): string[] {
   }
   if (humanCheck !== undefined) errors.push(...pathListErrors('humanCheck', humanCheck));
   if (notify !== undefined && typeof notify !== 'boolean') errors.push('notify must be true or false');
+  if (builders !== undefined && typeof builders !== 'boolean') errors.push('builders must be true or false');
   return errors;
 }
 

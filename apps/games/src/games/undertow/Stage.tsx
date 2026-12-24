@@ -1,15 +1,17 @@
 /**
  * The stage: the station on a canvas, scrolling with you. It moves you (the stick or the
  * keys), draws everyone the game says you can see (smoothed between its updates), the
- * helmets in your lamp's light and the dark around it, and works out what's in reach for
- * the buttons. It runs every frame, outside React: what changes ten times a second lives
+ * helmets in your lamp's light and the dark around it (`light.ts`), and works out what's
+ * in reach for the buttons. It runs every frame, outside React: what changes ten times a second lives
  * in refs.
  */
 import { useEffect, useRef, type MutableRefObject } from 'react';
-import { BELL, FIXES, GHOST_SPEED, PIPES, SPEED, lightPolygon, reaches, roomAt, slide, spotById } from '../../../shared/undertow/map';
+import { GHOST_SPEED, SPEED, type GameMap } from '../../../shared/undertow/map';
+import { mapOf } from '../../../shared/undertow/maps';
 import { FACING_LEFT, GHOST, WALKING, type ClientMessage, type GameView, type Pos } from '../../../shared/undertow/online';
-import { BELL_RANGE, KILL_RANGE, PIPE_RANGE, REPORT_RANGE, USE_RANGE, VISION } from '../../../shared/undertow/game';
-import { MAP_PX, drawDiver, drawHelmet, drawStation } from './art';
+import { BELL_RANGE, KILL_RANGE, PIPE_RANGE, REPORT_RANGE, USE_RANGE, VISION, fixNeeded } from '../../../shared/undertow/game';
+import { drawDiver, drawGlow, drawHelmet, drawStation } from './art';
+import { Lighting, Motes } from './light';
 
 /** Where people are, as the game last said, and when that arrived. */
 export interface Snap {
@@ -47,9 +49,15 @@ export function visionFor(game: GameView): number {
   return game.sabotage?.kind === 'lights' ? VISION.dark : VISION.diver;
 }
 
-let station: HTMLCanvasElement | null = null;
+/** The last map drawn: drawing one takes a moment, and they're big, so only one is kept. */
+let drawn: { id: string; station: HTMLCanvasElement; glow: HTMLCanvasElement } | null = null;
+function drawnMap(map: GameMap) {
+  if (drawn?.id !== map.id) drawn = { id: map.id, station: drawStation(map), glow: drawGlow(map) };
+  return drawn;
+}
 
 export function Stage({
+  map,
   game,
   snaps,
   me,
@@ -58,6 +66,7 @@ export function Stage({
   send,
   onNear,
 }: {
+  map: GameMap;
   game: MutableRefObject<GameView>;
   snaps: MutableRefObject<Snap[]>;
   me: MutableRefObject<Me>;
@@ -77,9 +86,10 @@ export function Stage({
   useEffect(() => {
     const c = canvas.current!;
     const g = c.getContext('2d')!;
-    station ??= drawStation();
-    const fog = document.createElement('canvas');
-    const fg = fog.getContext('2d')!;
+    const { station, glow } = drawnMap(map);
+    const { w: W, h: H } = map;
+    const lighting = new Lighting();
+    const motes = new Motes();
     let raf = 0;
     let last = performance.now();
     let sentAt = 0;
@@ -107,7 +117,7 @@ export function Stage({
       if (m.walking) {
         const k = Math.min(1, mag) / mag;
         const speed = ghost ? GHOST_SPEED : SPEED;
-        const next = slide(m.x, m.y, ix * k * speed * dt, iy * k * speed * dt, ghost);
+        const next = map.slide(m.x, m.y, ix * k * speed * dt, iy * k * speed * dt, ghost);
         if (Math.abs(ix) > 0.15) m.facing = ix < 0 ? -1 : 1;
         m.step = (m.step + dt * 2.6) % 1;
         m.x = next.x;
@@ -126,8 +136,7 @@ export function Stage({
       if (c.width !== Math.round(cw * dpr) || c.height !== Math.round(ch * dpr)) {
         c.width = Math.round(cw * dpr);
         c.height = Math.round(ch * dpr);
-        fog.width = c.width;
-        fog.height = c.height;
+        lighting.resize(c.width, c.height);
       }
       if (!c.width || !c.height) return;
       const s = Math.max(30, Math.min(60, Math.min(cw, ch) / 11));
@@ -141,7 +150,16 @@ export function Stage({
       g.fillRect(0, 0, c.width, c.height);
       g.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
       g.imageSmoothingEnabled = true;
-      g.drawImage(station!, 0, 0, station!.width / MAP_PX, station!.height / MAP_PX);
+      g.imageSmoothingQuality = 'high';
+      {
+        // Only the part of the station on the screen.
+        const px = station.width / W;
+        const x0 = Math.max(0, Math.floor(-ox / s));
+        const y0 = Math.max(0, Math.floor(-oy / s));
+        const x1 = Math.min(W, Math.ceil((cw - ox) / s));
+        const y1 = Math.min(H, Math.ceil((ch - oy) / s));
+        if (x1 > x0 && y1 > y0) g.drawImage(station, x0 * px, y0 * px, (x1 - x0) * px, (y1 - y0) * px, x0, y0, x1 - x0, y1 - y0);
+      }
 
       const target = visionFor(gm);
       radius = radius === Infinity || target === Infinity ? target : radius + (target - radius) * Math.min(1, dt * 3);
@@ -153,25 +171,31 @@ export function Stage({
         if (canDo)
           for (const task of you.tasks) {
             if (task.done) continue;
-            const spot = spotById(task.id);
-            if (spot) ring(g, spot.x, spot.y, 0.55 + pulse * 0.12, 'rgba(255, 224, 102, 0.9)');
+            const spot = map.spot(task.id);
+            if (spot) ring(g, spot.x, spot.y, 0.55 + pulse * 0.12, '255, 224, 102');
           }
         if (gm.sabotage && you.alive)
-          for (const f of FIXES) {
-            const need = gm.sabotage.kind === 'lights' ? f.id === 'fuse' : f.id !== 'fuse';
-            if (need && !gm.sabotage.fixed.includes(f.id)) ring(g, f.x, f.y, 0.6 + pulse * 0.2, 'rgba(255, 80, 80, 0.95)');
-          }
+          for (const f of map.fixes) if (fixNeeded(gm, f.id)) ring(g, f.x, f.y, 0.6 + pulse * 0.2, '255, 80, 80');
       }
+
+      // Specks in the water.
+      if (radius !== Infinity) motes.draw(g, m.x, m.y, cw / s, ch / s, t);
+
+      // Everyone's lit by your lamp: shadows fall away from it.
+      const lamp = radius === Infinity ? undefined : { x: m.x, y: m.y };
 
       // Helmets in the light.
       for (const b of gm.phase === 'play' ? gm.bodies : []) {
-        if (radius === Infinity || reaches(m, b, radius)) drawHelmet(g, b.x, b.y, 1, b.suit);
+        if (radius === Infinity || map.reaches(m, b, radius)) drawHelmet(g, b.x, b.y, 1, b.suit, lamp);
       }
 
       // Everyone you can see, smoothed: drawn as they were 100ms ago.
       const others = interpolate(snaps.current, performance.now() - 100);
       const people: { key: string; x: number; y: number; flags: number; me?: boolean }[] = [];
       for (const [key, x, y, flags] of others) if (key !== you?.key) people.push({ key, x, y, flags });
+      // A Mimic sees who they can ambush: a pink ring at the diver's feet.
+      const prey = lastNear.kill && you?.alive && gm.phase === 'play' ? people.find((p) => p.key === lastNear.kill) : undefined;
+      if (prey) ring(g, prey.x, prey.y + 0.25, 0.5 + pulse * 0.08, '255, 107, 143');
       const hidden = !!you?.pipe;
       if (you && !hidden && (gm.phase === 'play' || gm.phase === 'reveal'))
         people.push({ key: you.key, x: m.x, y: m.y, flags: (ghost ? GHOST : 0) | (m.facing < 0 ? FACING_LEFT : 0) | (m.walking ? WALKING : 0), me: true });
@@ -184,40 +208,25 @@ export function Stage({
           step: p.me ? m.step : walking ? (t / 380) % 1 : 0,
           ghost: !!(p.flags & GHOST),
           t,
+          light: lamp,
         });
       }
 
-      // The dark.
+      // The dark, and the glow of the station's own lights through it.
       g.setTransform(1, 0, 0, 1, 0, 0);
       if (radius !== Infinity) {
-        if (!lit || Math.abs(lit.x - m.x) > 0.02 || Math.abs(lit.y - m.y) > 0.02 || Math.abs(lit.r - radius) > 0.02) {
-          lit = { x: m.x, y: m.y, r: radius, poly: lightPolygon(m.x, m.y, radius) };
+        if (!lit || Math.abs(lit.x - m.x) > 0.01 || Math.abs(lit.y - m.y) > 0.01 || Math.abs(lit.r - radius) > 0.01) {
+          lit = { x: m.x, y: m.y, r: radius, poly: map.lightPolygon(m.x, m.y, radius) };
         }
-        fg.setTransform(1, 0, 0, 1, 0, 0);
-        fg.globalCompositeOperation = 'source-over';
-        fg.clearRect(0, 0, fog.width, fog.height);
-        fg.fillStyle = 'rgba(1, 7, 16, 0.97)';
-        fg.fillRect(0, 0, fog.width, fog.height);
-        fg.globalCompositeOperation = 'destination-out';
-        const [cx, cy] = toScreen(m.x, m.y);
-        const grad = fg.createRadialGradient(cx * dpr, cy * dpr, 0, cx * dpr, cy * dpr, radius * s * dpr);
-        grad.addColorStop(0, 'rgba(0,0,0,1)');
-        grad.addColorStop(0.7, 'rgba(0,0,0,0.95)');
-        grad.addColorStop(1, 'rgba(0,0,0,0)');
-        fg.fillStyle = grad;
-        // A soft edge where the light meets the walls.
-        fg.filter = `blur(${Math.round(s * dpr * 0.12)}px)`;
-        fg.beginPath();
-        const poly = lit.poly;
-        for (let i = 0; i < poly.length; i += 2) {
-          const [px, py] = toScreen(poly[i]!, poly[i + 1]!);
-          if (i === 0) fg.moveTo(px * dpr, py * dpr);
-          else fg.lineTo(px * dpr, py * dpr);
-        }
-        fg.closePath();
-        fg.fill();
-        fg.filter = 'none';
-        g.drawImage(fog, 0, 0);
+        const cut = gm.sabotage?.kind === 'lights';
+        lighting.draw(g, { poly: lit.poly, x: m.x, y: m.y, radius, scale: s * dpr, ox: ox * dpr, oy: oy * dpr }, cut ? 0.975 : 0.955);
+        g.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
+        g.globalCompositeOperation = 'screen';
+        g.globalAlpha = cut ? 0.22 : 0.5;
+        g.drawImage(glow, 0, 0, W, H);
+        g.globalCompositeOperation = 'source-over';
+        g.globalAlpha = 1;
+        g.setTransform(1, 0, 0, 1, 0, 0);
       } else if (ghost) {
         g.fillStyle = 'rgba(40, 90, 140, 0.18)';
         g.fillRect(0, 0, c.width, c.height);
@@ -242,9 +251,9 @@ export function Stage({
       }
 
       // What's in reach, a few times a second.
-      if (t - nearAt > 150) {
+      if (t - nearAt > 100) {
         nearAt = t;
-        const n = findNear(gm, m, others);
+        const n = findNear(gm, m, others, lastNear.kill);
         if (!sameNear(n, lastNear)) {
           lastNear = n;
           nearRef.current(n);
@@ -253,16 +262,20 @@ export function Stage({
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [game, snaps, me, input, frozen]);
+  }, [map, game, snaps, me, input, frozen]);
 
-  return <canvas ref={canvas} className="absolute inset-0 size-full touch-none select-none" aria-label="The station" />;
+  return <canvas ref={canvas} className="absolute inset-0 size-full touch-none select-none" aria-label={map.name} />;
 }
 
-function ring(g: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) {
-  g.strokeStyle = color;
-  g.lineWidth = 0.08;
+/** A glowing ring on the floor; `rgb` is "r, g, b". */
+function ring(g: CanvasRenderingContext2D, x: number, y: number, r: number, rgb: string) {
   g.beginPath();
   g.arc(x, y, r, 0, Math.PI * 2);
+  g.strokeStyle = `rgba(${rgb}, 0.18)`;
+  g.lineWidth = 0.26;
+  g.stroke();
+  g.strokeStyle = `rgba(${rgb}, 0.95)`;
+  g.lineWidth = 0.08;
   g.stroke();
 }
 
@@ -283,33 +296,39 @@ function interpolate(snaps: Snap[], t: number): Pos[] {
   });
 }
 
-function findNear(gm: GameView, m: Me, others: Pos[]): Near {
+/** Once a diver is in reach, they stay picked a little further out, so the button doesn't flicker. */
+const KILL_HOLD = 0.35;
+
+function findNear(gm: GameView, m: Me, others: Pos[], picked: string | null): Near {
   const you = gm.you;
-  const room = roomAt(m.x, m.y)?.name ?? null;
+  const map = mapOf(gm.map);
+  const room = map.roomAt(m.x, m.y)?.name ?? null;
   if (!you || gm.phase !== 'play' || you.pipe) return { ...NOBODY_NEAR, room, pipe: you?.pipe ?? null };
   const near: Near = { ...NOBODY_NEAR, room };
   const d = (p: { x: number; y: number }) => Math.hypot(p.x - m.x, p.y - m.y);
   if (you.alive) {
-    near.report = gm.bodies.find((b) => reaches(m, b, REPORT_RANGE))?.key ?? null;
+    near.report = gm.bodies.find((b) => map.reaches(m, b, REPORT_RANGE))?.key ?? null;
     if (gm.sabotage) {
-      const fix = FIXES.find((f) => d(f) <= USE_RANGE && !gm.sabotage!.fixed.includes(f.id) && (gm.sabotage!.kind === 'lights' ? f.id === 'fuse' : f.id !== 'fuse'));
+      const fix = map.fixes.find((f) => d(f) <= USE_RANGE && fixNeeded(gm, f.id));
       if (fix) near.use = { kind: 'spot', id: fix.id };
     }
   }
   if (!near.use && (you.alive || you.role === 'diver')) {
-    const task = you.tasks.find((t) => !t.done && d(spotById(t.id)!) <= USE_RANGE);
+    const task = you.tasks.find((t) => !t.done && d(map.spot(t.id)!) <= USE_RANGE);
     if (task) near.use = { kind: 'spot', id: task.id };
   }
-  if (!near.use && you.alive && you.bells > 0 && d(BELL) <= BELL_RANGE) near.use = { kind: 'bell' };
+  if (!near.use && you.alive && you.bells > 0 && d(map.bell) <= BELL_RANGE) near.use = { kind: 'bell' };
   if (you.role === 'mimic' && you.alive) {
-    near.pipe = PIPES.find((p) => d(p) <= PIPE_RANGE)?.id ?? null;
+    near.pipe = map.pipes.find((p) => d(p) <= PIPE_RANGE)?.id ?? null;
     const mates = new Set(you.mates);
     let best: string | null = null;
-    let bestD = KILL_RANGE;
+    let bestD = Infinity;
     for (const [key, x, y, flags] of others) {
       if (key === you.key || mates.has(key) || flags & GHOST) continue;
-      const dd = Math.hypot(x - m.x, y - m.y);
-      if (dd <= bestD && reaches(m, { x, y }, KILL_RANGE)) [best, bestD] = [key, dd];
+      const range = KILL_RANGE + (key === picked ? KILL_HOLD : 0);
+      // The one already picked wins ties, so the target doesn't hop between two divers.
+      const dd = Math.hypot(x - m.x, y - m.y) - (key === picked ? KILL_HOLD : 0);
+      if (dd < bestD && map.reaches(m, { x, y }, range)) [best, bestD] = [key, dd];
     }
     near.kill = best;
   }

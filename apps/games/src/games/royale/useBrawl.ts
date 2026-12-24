@@ -33,10 +33,18 @@ export function boardOf(s: RoyaleState): Board {
 
 const same = (a: Board, b: Board) => JSON.stringify(a) === JSON.stringify(b);
 
-export function useBrawl(canvas: RefObject<HTMLCanvasElement | null>, brawl: Brawl | null, input: (goat: number) => Input | null, names: string[], onEvents?: (events: RoyaleEvent[], s: RoyaleState) => void) {
+export function useBrawl(
+  canvas: RefObject<HTMLCanvasElement | null>,
+  brawl: Brawl | null,
+  input: (goat: number) => Input | null,
+  names: string[],
+  onEvents?: (events: RoyaleEvent[], s: RoyaleState) => void,
+  /** Paused (a party's host paused it): the brawl stands still, still drawn. */
+  paused = false,
+) {
   const [board, setBoard] = useState<Board | null>(null);
-  const live = useRef({ input, names, onEvents });
-  live.current = { input, names, onEvents };
+  const live = useRef({ input, names, onEvents, paused });
+  live.current = { input, names, onEvents, paused };
 
   useEffect(() => {
     if (!brawl) {
@@ -54,7 +62,7 @@ export function useBrawl(canvas: RefObject<HTMLCanvasElement | null>, brawl: Bra
     const frame = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      acc += dt;
+      if (!live.current.paused) acc += dt;
       const events: RoyaleEvent[] = [];
       while (acc >= DT) {
         acc -= DT;

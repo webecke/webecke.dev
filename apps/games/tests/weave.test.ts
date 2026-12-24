@@ -1,296 +1,391 @@
-// Spellweave's rules.
+// Spellweave's rules, its levels, and how far you've got.
 import { describe, expect, it } from 'vitest';
-import { plausible } from '../shared/arcade';
 import {
   CELLS,
   COLS,
-  FROST_MOVES,
-  KINDS,
   ROWS,
-  START_HEARTS,
+  allMoves,
   at,
   canSwap,
-  choose,
+  checkLayout,
   findMatches,
   findMove,
-  need,
-  newRun,
-  riseEvery,
-  rowOf,
+  levelGoals,
+  playsOut,
+  startLevel,
   swap,
+  type Goal,
   type Grid,
+  type Level,
+  type Piece,
   type WeaveState,
 } from '../shared/weave';
+import { CHAPTERS, LEVELS, LEVEL_COUNT, PER_CHAPTER, chapterOf, levelAt } from '../shared/weave-levels';
+import { emptyProgress, isOpen, nextLevel, parseProgress, totalStars, withWin } from '../src/games/weave/progress';
+
+const FULL = '.......';
+
+/** A level for tests: a full board, four kinds of gem, plenty of moves. */
+function testLevel(extra: Partial<Level> = {}): Level {
+  return { n: 1, moves: 30, colors: 4, layout: Array<string>(ROWS).fill(FULL), goals: [{ kind: 'score', target: 1_000_000 }], stars: [1, 2, 3], ...extra };
+}
 
 /**
  * A board from text, a row a line: 0–4 a gem of that kind, x a hex stone, X one that
- * takes two cracks. Rows left out at the top are filled with a pattern that matches
- * nothing, so each test only draws the rows it's about.
+ * takes two cracks, r a relic, # nothing (a closed cell). Rows left out at the top are
+ * filled with a pattern that matches nothing.
  */
 function board(rows: string[]): Grid {
   let id = 1000;
-  const filler = ['01234012', '23401234', '40123401', '12340123'];
-  const all = [...Array.from({ length: ROWS - rows.length }, (_, r) => filler[r % filler.length]!.slice(0, COLS)), ...rows];
+  const filler = ['0123401', '2340123', '4012340', '1234012'];
+  const all = [...Array.from({ length: ROWS - rows.length }, (_, r) => filler[r % filler.length]!), ...rows];
   return all.flatMap((line) =>
-    [...line].map((ch) => {
-      if (ch === 'x' || ch === 'X') return { id: id++, kind: 'hex' as const, hp: ch === 'X' ? 2 : 1 };
-      return { id: id++, kind: 'gem' as const, color: Number(ch) };
+    [...line].map((ch): Piece | null => {
+      if (ch === '#') return null;
+      if (ch === 'x' || ch === 'X') return { id: id++, kind: 'hex', hp: ch === 'X' ? 2 : 1 };
+      if (ch === 'r') return { id: id++, kind: 'relic' };
+      return { id: id++, kind: 'gem', color: Number(ch) };
     }),
   );
 }
 
-/** A run whose board is `rows`, with the hex far from rising unless asked. */
-function runOn(rows: string[], extra: Partial<WeaveState> = {}): WeaveState {
-  const s = newRun(1);
+/** A level being played on `rows`. */
+function playing(rows: string[], extra: Partial<Level> = {}, seed = 7): WeaveState {
+  const s = startLevel(testLevel(extra), seed);
   s.grid = board(rows);
-  s.untilRise = 99;
-  Object.assign(s, extra);
   return s;
 }
 
-const spells = (s: WeaveState) => s.frames.flatMap((f) => (f.kind === 'clear' ? f.casts.map((c) => c.spell) : []));
-const ids = (g: Grid) => g.map((p) => p!.id);
+const clears = (s: WeaveState) => s.frames.filter((f) => f.kind === 'clear');
+const made = (s: WeaveState) => clears(s).flatMap((f) => f.made.map((m) => m.piece));
 
-/** Makes the first move it finds, as a person might, until the run ends or `moves` run out. */
-function play(s: WeaveState, moves: number) {
-  for (let n = 0; n < moves && s.phase !== 'dead'; n++) {
-    if (s.phase === 'boon') choose(s, s.offer[0]!);
-    const m = findMove(s.grid);
-    expect(m).not.toBeNull();
-    expect(swap(s, m![0], m![1])).toBe(true);
+describe('matches', () => {
+  it('finds lines of three, and makes nothing from them', () => {
+    const m = findMatches(board(['1112023']));
+    expect(m).toHaveLength(1);
+    expect(m[0]!.cells).toEqual([at(8, 0), at(8, 1), at(8, 2)]);
+    expect(m[0]!.makes).toBeNull();
+  });
+
+  it('makes Fire from four in a line, across or down the way it lay', () => {
+    expect(findMatches(board(['1111023']))[0]!.makes).toBe('fire-h');
+    expect(findMatches(board(['1234012', '1340123', '1012340', '1234012']))[0]!.makes).toBe('fire-v');
+  });
+
+  it('makes a Storm from five in a line', () => {
+    expect(findMatches(board(['2222203']))[0]!.makes).toBe('storm');
+  });
+
+  it('makes a Nova from an L or a T, centered where the lines cross', () => {
+    const l = findMatches(board(['3234012', '3340123', '3334012']));
+    expect(l).toHaveLength(1);
+    expect(l[0]!.makes).toBe('nova');
+    expect(l[0]!.at).toBe(at(8, 0));
+  });
+
+  it('makes a Wisp from a square', () => {
+    const sq = findMatches(board(['3304012', '3312012']));
+    expect(sq).toHaveLength(1);
+    expect(sq[0]!.makes).toBe('wisp');
+    expect(sq[0]!.cells).toHaveLength(4);
+  });
+});
+
+describe('moves', () => {
+  it('only swaps side by side gems that make a match', () => {
+    const s = playing(['1121023']);
+    expect(canSwap(s.grid, at(8, 2), at(8, 3))).toBe(true);
+    expect(canSwap(s.grid, at(8, 0), at(8, 2))).toBe(false); // not side by side
+    expect(canSwap(s.grid, at(8, 4), at(8, 5))).toBe(false); // no match
+    const before = [...s.grid];
+    expect(swap(s, at(8, 4), at(8, 5))).toBe(false);
+    expect(s.grid).toEqual(before);
+    expect(s.movesLeft).toBe(30);
+  });
+
+  it('spends a move, clears the match and scores', () => {
+    const s = playing(['1121023']);
+    expect(swap(s, at(8, 2), at(8, 3))).toBe(true);
+    expect(s.movesLeft).toBe(29);
+    expect(s.frames[0]!.kind).toBe('swap');
+    const first = clears(s)[0]!;
+    expect(first.hits.map((h) => h.at).sort((a, b) => a - b)).toEqual([at(8, 0), at(8, 1), at(8, 2)]);
+    expect(s.score).toBeGreaterThan(0);
+    expect(s.grid.every((p) => p)).toBe(true); // Everything fell and refilled.
+  });
+
+  it('leaves a charged gem where a bigger match was made', () => {
+    const s = playing(['0314012', '1121023']);
+    expect(swap(s, at(8, 2), at(7, 2))).toBe(true); // 1 1 1 1 along the bottom
+    expect(made(s)[0]).toMatchObject({ kind: 'gem', color: 1, power: 'fire-h' });
+  });
+
+  it('cracks hex stones beside a match, and a thick one takes two', () => {
+    const s = playing(['3xX4x12', '1121023']);
+    swap(s, at(8, 2), at(8, 3));
+    const hits = clears(s)[0]!.hits;
+    expect(hits.find((h) => h.at === at(7, 1))).toMatchObject({ broke: true });
+    expect(hits.find((h) => h.at === at(7, 2))).toMatchObject({ broke: false });
+    expect(hits.find((h) => h.at === at(7, 4))).toBeUndefined(); // not beside a matched gem
+  });
+
+  it('strikes every gem of a kind when a Storm is swapped with one', () => {
+    const s = playing(['0121023']);
+    s.grid[at(8, 0)] = { id: 1, kind: 'storm' };
+    const twos = s.grid.flatMap((p, i) => (p?.kind === 'gem' && p.color === 1 ? [i] : []));
+    expect(swap(s, at(8, 0), at(8, 1))).toBe(true);
+    const first = clears(s)[0]!;
+    expect(first.blasts[0]).toMatchObject({ kind: 'storm', color: 1 });
+    for (const i of twos) if (i !== at(8, 1)) expect(first.hits.some((h) => h.at === i)).toBe(true);
+  });
+
+  it('crosses the board when two Fire gems are swapped together', () => {
+    const s = playing(['0121023']);
+    s.grid[at(8, 3)] = { id: 1, kind: 'gem', color: 2, power: 'fire-h' };
+    s.grid[at(8, 4)] = { id: 2, kind: 'gem', color: 0, power: 'fire-v' };
+    expect(swap(s, at(8, 3), at(8, 4))).toBe(true);
+    const kinds = clears(s)[0]!.blasts.map((b) => b.kind);
+    expect(kinds).toContain('row');
+    expect(kinds).toContain('col');
+  });
+});
+
+describe('goals', () => {
+  it('fades a glyph when the gem on it clears', () => {
+    const level = testLevel({ layout: [...Array<string>(ROWS - 1).fill(FULL), '.g.....'], goals: [{ kind: 'glyph', count: 0 }] });
+    expect(levelGoals(level)).toEqual([{ kind: 'glyph', count: 1 }]);
+    const s = startLevel(level, 3);
+    s.grid = board(['1121023']);
+    swap(s, at(8, 2), at(8, 3));
+    expect(clears(s)[0]!.faded).toEqual([at(8, 1)]);
+    expect(s.phase).toBe('won');
+  });
+
+  it('collects a relic that reaches the bottom', () => {
+    const s = playing(['0r34012', '1121023'], { goals: [{ kind: 'relic', count: 1 }], relics: 1 });
+    s.relicsToCome = 0;
+    s.goals = [{ goal: { kind: 'relic', count: 1 }, left: 1 }];
+    swap(s, at(8, 2), at(8, 3)); // Clears the gem under the relic.
+    expect(s.frames.some((f) => f.kind === 'collect')).toBe(true);
+    expect(s.phase).toBe('won');
+  });
+
+  it('wins once every goal is met, turns moves left into a surge, and earns stars', () => {
+    const goal: Goal = { kind: 'gems', color: 1, count: 3 };
+    const s = playing(['1121023'], { goals: [goal], stars: [1, 2000, 1_000_000] });
+    s.goals = [{ goal, left: 3 }];
+    swap(s, at(8, 2), at(8, 3));
+    expect(s.phase).toBe('won');
+    expect(s.frames.some((f) => f.kind === 'surge')).toBe(true);
+    expect(s.frames.at(-1)).toMatchObject({ kind: 'end', won: true });
+    expect(s.earned).toBe(2);
+    expect(s.movesLeft).toBe(0);
+    expect(s.grid.some((p) => p?.kind === 'storm' || (p?.kind === 'gem' && p.power))).toBe(false); // Every charge went off.
+  });
+
+  it('spends one move on a swap, however long its cascades run', () => {
+    // Real level 1 boards, first moves that set off three clears or more.
+    let checked = 0;
+    for (let seed = 1; seed <= 400 && checked < 5; seed++) {
+      const s = startLevel(levelAt(1)!, seed);
+      for (const m of allMoves(s.grid)) {
+        const c = structuredClone(s);
+        swap(c, m[0], m[1]);
+        if (clears(c).length < 3) continue;
+        expect(c.frames.filter((f) => f.kind === 'swap')).toHaveLength(1);
+        expect(c.phase).toBe('play'); // A score level never ends on its first move.
+        expect(c.movesLeft).toBe(s.movesLeft - 1);
+        checked++;
+        break;
+      }
+    }
+    expect(checked).toBe(5);
+  });
+
+  it('keeps a score level going after its score is reached, then wins on the last move', () => {
+    const goal: Goal = { kind: 'score', target: 10 };
+    const s = playing(['1121023'], { goals: [goal], stars: [10, 1_000_000, 2_000_000] });
+    s.goals = [{ goal, left: 10 }];
+    expect(playsOut(s)).toBe(true);
+    swap(s, at(8, 2), at(8, 3));
+    expect(s.goals[0]!.left).toBe(0);
+    expect(s.phase).toBe('play'); // Reached, but 29 moves are still to play.
+    expect(s.movesLeft).toBe(29);
+    expect(s.frames.some((f) => f.kind === 'won' || f.kind === 'surge')).toBe(false);
+    while (s.phase === 'play') {
+      const m = findMove(s.grid)!;
+      swap(s, m[0], m[1]);
+    }
+    expect(s.phase).toBe('won');
+    expect(s.moves).toBe(30); // Every move was played.
+    expect(s.frames.at(-1)).toMatchObject({ kind: 'end', won: true });
+    expect(s.earned).toBe(1);
+  });
+
+  it('wins a score level that runs out of moves with its score reached', () => {
+    const goal: Goal = { kind: 'score', target: 10 };
+    const s = playing(['1121023'], { goals: [goal], moves: 1 });
+    s.goals = [{ goal, left: 10 }];
+    s.movesLeft = 1;
+    swap(s, at(8, 2), at(8, 3));
+    expect(s.phase).toBe('won');
+  });
+
+  it('ends a level with other goals as soon as they are met, even with a score goal too', () => {
+    const goals: Goal[] = [
+      { kind: 'gems', color: 1, count: 3 },
+      { kind: 'score', target: 10 },
+    ];
+    const s = playing(['1121023'], { goals });
+    s.goals = goals.map((goal) => ({ goal, left: goal.kind === 'score' ? goal.target : goal.count }));
+    expect(playsOut(s)).toBe(false);
+    swap(s, at(8, 2), at(8, 3));
+    expect(s.phase).toBe('won');
+  });
+
+  it('loses when the moves run out', () => {
+    const s = playing(['1121023'], { moves: 1 });
+    s.movesLeft = 1;
+    swap(s, at(8, 2), at(8, 3));
+    expect(s.phase).toBe('lost');
+    expect(s.lostTo).toBe('moves');
+  });
+
+  it('loses when the rising hex is pushed off the top', () => {
+    const s = playing(['1121023'], { rise: { every: 1, hex: 3 } });
+    for (const c of [4, 5, 6]) s.grid[at(0, c)] = { id: 5 + c, kind: 'hex', hp: 3 }; // Away from the match, so nothing below them falls.
+    s.untilRise = 1;
+    swap(s, at(8, 2), at(8, 3));
+    expect(s.phase).toBe('lost');
+    expect(s.lostTo).toBe('hex');
+  });
+
+  it('wins a score level whose score is reached when the hex breaks through', () => {
+    const goal: Goal = { kind: 'score', target: 10 };
+    const s = playing(['1121023'], { goals: [goal], rise: { every: 1, hex: 3 } });
+    s.goals = [{ goal, left: 10 }];
+    for (const c of [4, 5, 6]) s.grid[at(0, c)] = { id: 5 + c, kind: 'hex', hp: 3 };
+    s.untilRise = 1;
+    swap(s, at(8, 2), at(8, 3));
+    expect(s.phase).toBe('won');
+  });
+});
+
+/** A simple player: the move that helps the goals most, then scores most. */
+function greedy(s: WeaveState): [number, number] {
+  let best: [number, number] = findMove(s.grid)!;
+  let value = -Infinity;
+  for (const m of allMoves(s.grid)) {
+    const c = structuredClone(s);
+    swap(c, m[0], m[1]);
+    const v = c.phase === 'won' ? 1e9 : c.phase === 'lost' && c.lostTo === 'hex' ? -1e9 : s.goals.reduce((a, g, i) => a + (g.left - c.goals[i]!.left) * (g.goal.kind === 'score' ? 1 : 1000), 0) + c.score / 50;
+    if (v > value) [best, value] = [m, v];
   }
+  return best;
 }
 
-describe('a new run', () => {
-  it('comes from the seed', () => {
-    const a = newRun(7);
-    const b = newRun(7);
-    play(a, 60);
-    play(b, 60);
-    expect(a).toEqual(b);
-    expect(newRun(8).grid).not.toEqual(newRun(7).grid);
+describe('the levels', () => {
+  it('has fifty levels in five chapters of ten', () => {
+    expect(LEVEL_COUNT).toBe(50);
+    expect(CHAPTERS).toHaveLength(LEVEL_COUNT / PER_CHAPTER);
+    expect(LEVELS.map((l) => l.n)).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
+    expect(chapterOf(1)).toBe(0);
+    expect(chapterOf(10)).toBe(0);
+    expect(chapterOf(11)).toBe(1);
+    expect(levelAt(0)).toBeNull();
+    expect(levelAt(51)).not.toBeNull();
+    expect(levelAt(2.5)).toBeNull();
   });
 
-  it('starts full, with no match, a move to make, and hex in the bottom two rows only', () => {
-    for (let seed = 0; seed < 30; seed++) {
-      const s = newRun(seed);
-      expect(s.grid).toHaveLength(CELLS);
-      expect(s.grid.every(Boolean)).toBe(true);
-      expect(findMatches(s.grid)).toEqual([]);
-      expect(findMove(s.grid)).not.toBeNull();
-      s.grid.forEach((p, i) => {
-        if (p!.kind === 'hex') expect(i).toBeGreaterThanOrEqual(at(ROWS - 2, 0));
-      });
-      expect(s.grid.filter((p) => p!.kind === 'hex').length).toBeGreaterThan(0);
-      expect(new Set(ids(s.grid)).size).toBe(CELLS);
-      expect([s.hearts, s.chapter, s.score, s.phase]).toEqual([START_HEARTS, 1, 0, 'play']);
+  it('keeps the first 50, then makes more from the number, with no last level', () => {
+    for (let n = 1; n <= 50; n++) expect(levelAt(n)).toBe(LEVELS[n - 1]);
+    for (const n of [51, 150, 300, 1000]) {
+      const level = levelAt(n)!;
+      expect(level.n).toBe(n);
+      expect(() => checkLayout(level)).not.toThrow();
+      expect(level.moves).toBeGreaterThanOrEqual(10);
+      expect(level.goals.length).toBeGreaterThan(0);
+      expect(startLevel(level, 1).grid.length).toBeGreaterThan(0);
+    }
+    expect(levelAt(1_000_000)).toBeNull();
+  });
+
+  it('gives every level a sound layout, goals, rising stars and enough moves', () => {
+    for (const level of LEVELS) {
+      expect(() => checkLayout(level)).not.toThrow();
+      const goals = levelGoals(level);
+      expect(goals.length).toBeGreaterThan(0);
+      for (const g of goals) expect(g.kind === 'score' ? g.target : (g as Exclude<Goal, { kind: 'score' }>).count).toBeGreaterThan(0);
+      expect(level.stars[0]).toBeLessThan(level.stars[1]);
+      expect(level.stars[1]).toBeLessThan(level.stars[2]);
+      const target = goals.find((g) => g.kind === 'score');
+      if (target) expect(level.stars[0]).toBe(target.target);
+      if (goals.some((g) => g.kind === 'relic')) expect(level.relics).toBeGreaterThan(0);
+      expect(level.moves).toBeGreaterThanOrEqual(10);
     }
   });
-});
 
-describe('matches and their spells', () => {
-  it('sees a line of three, with no spell', () => {
-    const m = findMatches(board(['1112340']));
-    expect(m).toHaveLength(1);
-    expect(m[0]).toMatchObject({ cells: [at(8, 0), at(8, 1), at(8, 2)], color: 1, spell: null });
-  });
-
-  it('casts Fire for four in a line and Inferno for five', () => {
-    expect(findMatches(board(['1111340']))[0]!.spell).toBe('fire');
-    expect(findMatches(board(['1111140']))[0]!.spell).toBe('inferno');
-    const down = findMatches(board(['2340123', '2401234', '2012340', '2123401']));
-    expect(down[0]).toMatchObject({ spell: 'fire', dir: 'v', color: 2 });
-  });
-
-  it('casts Frost for an L and Storm for a T', () => {
-    const l = findMatches(board(['3401234', '3012340', '3332401']));
-    expect(l).toHaveLength(1);
-    expect(l[0]).toMatchObject({ spell: 'frost', at: at(8, 0), color: 3 });
-    expect(l[0]!.cells).toHaveLength(5);
-    const t = findMatches(board(['1020012', '4443120', '2410323', '3420134']));
-    expect(t).toHaveLength(1);
-    expect(t[0]).toMatchObject({ spell: 'storm', at: at(6, 1), color: 4 });
-  });
-
-  it('casts Ward for a 2×2 square, but not for a square inside a line', () => {
-    expect(findMatches(board(['3412340', '0012340', '0034012']))).toEqual([expect.objectContaining({ spell: 'ward', color: 0 })]);
-    expect(findMatches(board(['3412340', '0002341', '0034012'])).map((m) => m.spell)).toEqual([null]);
-  });
-
-  it('never counts hex as part of a match', () => {
-    expect(findMatches(board(['11x1x11']))).toEqual([]);
-  });
-});
-
-describe('swapping', () => {
-  it('takes only side-by-side gems that make a match', () => {
-    const s = runOn(['0121340', 'x340123']);
-    const before = structuredClone(s);
-    expect(canSwap(s.grid, at(7, 0), at(7, 1))).toBe(false); // makes nothing
-    expect(swap(s, at(7, 0), at(8, 2))).toBe(false); // not beside it
-    expect(swap(s, at(7, 0), at(8, 0))).toBe(false); // hex
-    expect({ ...s, frames: [] }).toEqual({ ...before, frames: [] });
-  });
-
-  it('clears the match, cracks the hex beside it, and fills the board again', () => {
-    // Swapping the 2 and the 1 makes 1 1 1 along row 7; the hex under it cracks.
-    const s = runOn(['3401234', '1121034', 'xX24013']);
-    expect(findMatches(s.grid)).toEqual([]);
-    const thick = s.grid[at(8, 1)]!;
-    expect(swap(s, at(7, 2), at(7, 3))).toBe(true);
-    const clear = s.frames.find((f) => f.kind === 'clear')!;
-    if (clear.kind !== 'clear') throw new Error();
-    expect(clear.chain).toBe(1);
-    expect(clear.hits.filter((h) => h.piece.kind === 'gem').map((h) => h.at)).toEqual([at(7, 0), at(7, 1), at(7, 2)]);
-    expect(clear.hits.filter((h) => h.piece.kind === 'hex')).toEqual([
-      { at: at(8, 0), piece: expect.objectContaining({ hp: 1 }), broke: true },
-      { at: at(8, 1), piece: thick, broke: false },
-    ]);
-    expect(clear.grid[at(8, 1)]).toEqual({ ...thick, hp: 1 });
-    expect(s.broken).toBeGreaterThanOrEqual(1);
-    expect(s.grid.every(Boolean)).toBe(true);
-    expect(findMatches(s.grid)).toEqual([]);
-    expect(new Set(ids(s.grid)).size).toBe(CELLS);
-    expect(s.score).toBeGreaterThan(0);
-    expect(s.moves).toBe(1);
-  });
-
-  it('burns the whole row with Fire', () => {
-    // Swapping the 1 at the bottom with the 2 above it makes 2 2 2 2 along the bottom row,
-    // which also holds two hex stones, one of them thick: Fire breaks both at once.
-    const s = runOn(['3401340', '0122034', '2212xX3']);
-    expect(findMatches(s.grid)).toEqual([]);
-    expect(swap(s, at(8, 2), at(7, 2))).toBe(true);
-    expect(spells(s)[0]).toBe('fire');
-    const clear = s.frames.find((f) => f.kind === 'clear');
-    expect(clear?.kind === 'clear' && clear.hits.filter((h) => h.piece.kind === 'hex' && h.broke)).toHaveLength(2);
-    expect(clear?.kind === 'clear' && clear.hits.filter((h) => rowOf(h.at) === 8)).toHaveLength(COLS);
-  });
-
-  it('holds the hex back with Frost', () => {
-    // Swapping the 3 and the 1 at the bottom makes 1 1 1 along it and up column 2: an L.
-    const s = runOn(['2314023', '0412340', '1131402'], { untilRise: 3 });
-    expect(findMatches(s.grid)).toEqual([]);
-    expect(swap(s, at(8, 2), at(8, 3))).toBe(true);
-    expect(spells(s)[0]).toBe('frost');
-    expect(s.untilRise).toBeGreaterThanOrEqual(3 + FROST_MOVES - 1);
-  });
-
-  it('strikes every gem of its kind with Storm', () => {
-    // Moving the 4 down into row 6 makes 4 4 4 across it and down column 1: a T.
-    const s = runOn(['1420012', '4043120', '2410323', '3420134']);
-    expect(findMatches(s.grid)).toEqual([]);
-    const fours = s.grid.filter((p) => p!.kind === 'gem' && p!.color === 4).length;
-    expect(swap(s, at(5, 1), at(6, 1))).toBe(true);
-    expect(spells(s)).toContain('storm');
-    const clear = s.frames.find((f) => f.kind === 'clear');
-    expect(clear?.kind === 'clear' && clear.hits.filter((h) => h.piece.kind === 'gem' && (h.piece as { color: number }).color === 4).length).toBe(fours);
-  });
-
-  it('gives a ward for a square, and the ward stops the next breakthrough', () => {
-    const s = runOn(['0012340', '0304012', 'x1x2x3x']);
-    expect(findMatches(s.grid)).toEqual([]);
-    // Swapping (7,1)=3 and (7,2)=0 makes 0 0 / 0 0 at rows 6–7, columns 0–1.
-    expect(swap(s, at(7, 1), at(7, 2))).toBe(true);
-    expect(spells(s)).toContain('ward');
-    expect(s.ward).toBe(1);
-  });
-});
-
-describe('the hex', () => {
-  it('rises every few moves: everything moves up a row and a new row comes in', () => {
-    const s = newRun(3);
-    s.untilRise = 1;
-    const top = s.grid.slice(COLS, 2 * COLS).map((p) => p!.id);
-    const m = findMove(s.grid)!;
-    swap(s, m[0], m[1]);
-    const rise = s.frames.find((f) => f.kind === 'rise');
-    expect(rise).toBeDefined();
-    expect(s.untilRise).toBe(riseEvery(1));
-    // What was in row 1 before the rise and wasn't touched by the move is now in row 0.
-    const nowTop = s.grid.slice(0, COLS).map((p) => p!.id);
-    expect(top.filter((id) => nowTop.includes(id)).length).toBeGreaterThan(0);
-    expect(s.grid.slice(at(ROWS - 1, 0)).some((p) => p!.kind === 'hex')).toBe(true);
-  });
-
-  /** A run one move from a rise, with a hex stone in the top right that the move doesn't touch. */
-  function nearTheTop(): WeaveState {
-    const rows = ['012340x', ...Array.from({ length: ROWS - 1 }, (_, r) => ['1234012', '3401234', '0123401', '2340123'][r % 4]!)];
-    rows[7] = '0113401';
-    rows[8] = '1140123';
-    const s = runOn(rows, { untilRise: 1 });
-    expect(findMatches(s.grid)).toEqual([]);
-    return s;
-  }
-
-  it('costs a heart when it breaks through the top, unless a ward blocks it', () => {
-    const s = nearTheTop();
-    expect(swap(s, at(8, 2), at(7, 2))).toBe(true);
-    expect(s.hearts).toBe(START_HEARTS - 1);
-    expect(s.frames.find((f) => f.kind === 'rise')).toMatchObject({ hurt: true, blocked: false, hearts: START_HEARTS - 1 });
-
-    const w = nearTheTop();
-    w.ward = 1;
-    expect(swap(w, at(8, 2), at(7, 2))).toBe(true);
-    expect([w.hearts, w.ward]).toEqual([START_HEARTS, 0]);
-    expect(w.frames.find((f) => f.kind === 'rise')).toMatchObject({ hurt: false, blocked: true });
-  });
-
-  it('ends the run when the last heart goes', () => {
-    const s = nearTheTop();
-    s.hearts = 1;
-    expect(swap(s, at(8, 2), at(7, 2))).toBe(true);
-    expect(s.phase).toBe('dead');
-    const m = findMove(s.grid);
-    if (m) expect(swap(s, m[0], m[1])).toBe(false);
-  });
-});
-
-describe('chapters', () => {
-  it('ends a chapter with a boon pick once enough hex is broken, and starts the next', () => {
-    const s = runOn(['3401234', '1121034', 'xx2x401'], { broken: need(1) - 1, untilRise: 1 });
-    expect(swap(s, at(7, 2), at(7, 3))).toBe(true);
-    expect(s.phase).toBe('boon');
-    expect(s.offer).toHaveLength(3);
-    expect(new Set(s.offer).size).toBe(3);
-    expect(s.frames.some((f) => f.kind === 'rise')).toBe(false); // no rise on the move that ends it
-    expect(s.offer).not.toContain('mend'); // hearts are full
-    const score = s.score;
-    expect(swap(s, 0, 1)).toBe(false);
-    choose(s, s.offer[0]!);
-    expect([s.phase, s.chapter, s.broken]).toEqual(['play', 2, 0]);
-    expect(s.score).toBeGreaterThanOrEqual(score);
-  });
-
-  it('takes only a boon on offer', () => {
-    const s = runOn([], { phase: 'boon', offer: ['glory', 'ward', 'slow'] });
-    choose(s, 'scholar');
-    expect(s.phase).toBe('boon');
-    choose(s, 'glory');
-    expect([s.phase, s.score]).toEqual(['play', 750]);
-  });
-});
-
-describe('a long run', () => {
-  it('always leaves a full board with a move and no match, and its score passes the leaderboards', () => {
-    for (const seed of [1, 2, 3]) {
-      const s = newRun(seed);
-      let moves = 0;
-      while (s.phase !== 'dead' && moves < 400) {
-        if (s.phase === 'boon') choose(s, s.offer[0]!);
-        const m = findMove(s.grid)!;
-        expect(swap(s, m[0], m[1])).toBe(true);
-        moves++;
-        expect(s.grid.every(Boolean)).toBe(true);
-        expect(new Set(ids(s.grid)).size).toBe(CELLS);
-        if (s.phase === 'play') {
-          expect(findMatches(s.grid)).toEqual([]);
-          expect(findMove(s.grid)).not.toBeNull();
-        }
-        for (const p of s.grid) if (p!.kind === 'gem') expect(p!.color).toBeLessThan(KINDS);
+  it('starts every level still, with a move to make, the same way for the same seed', () => {
+    for (const level of LEVELS) {
+      for (const seed of [1, 99]) {
+        const s = startLevel(level, seed);
+        expect(findMatches(s.grid)).toEqual([]);
+        expect(findMove(s.grid)).not.toBeNull();
+        expect(s.grid.filter(Boolean).length).toBe(s.open.filter(Boolean).length);
+        expect(s.grid.every((p, i) => s.open[i] || !p)).toBe(true);
+        expect(startLevel(level, seed).grid).toEqual(s.grid);
       }
-      // A quick player: a second a move.
-      expect(plausible('weave', s.score, s.chapter, Math.max(1, moves))).toBe(true);
+    }
+    expect(CELLS).toBe(COLS * ROWS);
+  });
+
+  it('can be won by a simple player, early on', () => {
+    for (const n of [1, 2, 3]) {
+      for (const seed of [11, 12]) {
+        const s = startLevel(levelAt(n)!, seed);
+        for (let k = 0; k < 60 && s.phase === 'play'; k++) {
+          const m = greedy(s);
+          expect(swap(s, m[0], m[1])).toBe(true);
+        }
+        expect(s.phase, `level ${n}, seed ${seed}`).toBe('won');
+        expect(s.earned).toBeGreaterThanOrEqual(1);
+      }
     }
   });
 });
+
+describe('progress', () => {
+  it('opens each level after the one before is won', () => {
+    let p = emptyProgress();
+    expect(isOpen(p, 1)).toBe(true);
+    expect(isOpen(p, 2)).toBe(false);
+    expect(nextLevel(p)).toBe(1);
+    const won = withWin(p, 1, 2, 5000);
+    expect(won).toMatchObject({ first: true, newBest: true });
+    p = won.progress;
+    expect(isOpen(p, 2)).toBe(true);
+    expect(isOpen(p, 3)).toBe(false);
+    expect(nextLevel(p)).toBe(2);
+    const past = { stars: Array.from({ length: 50 }, () => 1), best: [] };
+    expect(nextLevel(past)).toBe(51);
+    expect(isOpen(past, 51)).toBe(true);
+    expect(isOpen(past, 52)).toBe(false);
+  });
+
+  it('keeps the most stars and the best score', () => {
+    let p = withWin(emptyProgress(), 1, 3, 9000).progress;
+    const again = withWin(p, 1, 1, 4000);
+    expect(again).toMatchObject({ first: false, newBest: false });
+    p = again.progress;
+    expect(p.stars[0]).toBe(3);
+    expect(p.best[0]).toBe(9000);
+    expect(totalStars(p)).toBe(3);
+  });
+
+  it('reads anything odd as not played', () => {
+    expect(parseProgress(null)).toEqual(emptyProgress());
+    expect(parseProgress('not json')).toEqual(emptyProgress());
+    expect(parseProgress(JSON.stringify({ stars: [3, 9, -1, 'x', 2.5], best: [100] }))).toEqual({ stars: [3, 3, 0, 0, 0], best: [100] });
+  });
+});
+

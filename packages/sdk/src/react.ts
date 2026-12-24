@@ -12,8 +12,13 @@
  *   const { people } = usePeople(ids);          // names and goats for stored ids
  *
  *   const push = usePush();   // this person's notifications for this app
+ *   const known = useKnownUser();   // the last person signed in here, kept with no signal
+ *
+ * With no signal, `useUser()` gives the last person signed in here (`offline: true`), so
+ * an app works as theirs until the gate can answer again.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { browserStorage, knownUser, noteSignedIn, onKnownUserChange, type KV, type KnownUser } from './offline';
 import {
   HUMAN_CHECK_FAILED,
   HUMAN_HEADER,
@@ -30,9 +35,9 @@ import {
 } from './types';
 
 export type UserState =
-  | { status: 'loading'; user: null; error: null }
-  | { status: 'ready'; user: WebeckeUser | null; error: null }
-  | { status: 'error'; user: null; error: Error };
+  | { status: 'loading'; user: null; error: null; offline: false }
+  | { status: 'ready'; user: WebeckeUser | null; error: null; offline: boolean }
+  | { status: 'error'; user: null; error: Error; offline: false };
 
 export interface UserStore {
   getState(): UserState;
@@ -41,9 +46,33 @@ export interface UserStore {
   refresh(): Promise<void>;
 }
 
-const LOADING: UserState = { status: 'loading', user: null, error: null };
+const LOADING: UserState = { status: 'loading', user: null, error: null, offline: false };
 
-export function createUserStore(fetchImpl: typeof fetch = (...a) => fetch(...a)): UserStore {
+export interface UserStoreOptions {
+  /** How long to wait for the gate before going on as the last person signed in here. Default 5 seconds. */
+  offlineAfterMs?: number;
+}
+
+/**
+ * The last person signed in here, as a user, for when the gate can't be reached. Their
+ * email isn't kept on the phone, so it's empty.
+ */
+function offlineUser(k: KnownUser): WebeckeUser {
+  return { id: k.id, email: '', name: k.name, picture: k.picture, groups: [...k.groups], role: k.role };
+}
+
+/**
+ * `remember`: where the answer is kept for `knownUser()` (@webecke/sdk/offline), so an
+ * app with no signal still knows whose things it's saving.
+ *
+ * With no signal (the request fails without an answer, or none comes in
+ * `offlineAfterMs`), the user is the last person the gate said was signed in here,
+ * marked `offline: true`; with nobody remembered, it's the error as before. The gate is
+ * asked again when the signal comes back, and when the app comes back to the front while
+ * offline. This is only what the page shows: the gate still checks every request.
+ */
+export function createUserStore(fetchImpl: typeof fetch = (...a) => fetch(...a), remember: KV | null = browserStorage(), options: UserStoreOptions = {}): UserStore {
+  const offlineAfterMs = options.offlineAfterMs ?? 5000;
   let state: UserState = LOADING;
   let started = false;
   let inflight: Promise<void> | null = null;
@@ -53,28 +82,64 @@ export function createUserStore(fetchImpl: typeof fetch = (...a) => fetch(...a))
     listeners.forEach((l) => l());
   };
 
+  /** Goes on as the last person signed in here; false if there's nobody to go on as. */
+  const goOffline = (): boolean => {
+    const known = knownUser(remember);
+    if (!known) return false;
+    set({ status: 'ready', user: offlineUser(known), error: null, offline: true });
+    return true;
+  };
+
   const refresh = (): Promise<void> => {
     started = true;
     inflight ??= (async () => {
+      // Slow enough to be no signal: go on as the last person here while it keeps trying.
+      const slow = setTimeout(() => {
+        if (state.status === 'loading') goOffline();
+      }, offlineAfterMs);
       try {
-        const res = await fetchImpl('/_webecke/me', { credentials: 'same-origin', cache: 'no-store' });
+        let res: Response;
+        try {
+          res = await fetchImpl('/_webecke/me', { credentials: 'same-origin', cache: 'no-store' });
+        } catch (err) {
+          // No answer at all: no signal.
+          if (!goOffline()) set({ status: 'error', user: null, error: err instanceof Error ? err : new Error(String(err)), offline: false });
+          return;
+        }
         if (!res.ok) throw new Error(`/_webecke/me returned ${res.status}`);
         const body = (await res.json()) as { user?: WebeckeUser | null };
-        set({ status: 'ready', user: body.user ?? null, error: null });
+        // Nobody signed in doesn't forget who uses this phone; only signing out does.
+        if (body.user) noteSignedIn(body.user, remember);
+        set({ status: 'ready', user: body.user ?? null, error: null, offline: false });
       } catch (err) {
-        set({ status: 'error', user: null, error: err instanceof Error ? err : new Error(String(err)) });
+        set({ status: 'error', user: null, error: err instanceof Error ? err : new Error(String(err)), offline: false });
       } finally {
+        clearTimeout(slow);
         inflight = null;
       }
     })();
     return inflight;
   };
 
+  let watching = false;
+  /** Asks the gate again when the signal comes back, or the app comes to the front while offline. */
+  const watch = () => {
+    if (watching || typeof window === 'undefined') return;
+    watching = true;
+    window.addEventListener('online', () => void refresh());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && state.offline) void refresh();
+    });
+  };
+
   return {
     getState: () => state,
     subscribe(listener) {
       listeners.add(listener);
-      if (!started) void refresh();
+      if (!started) {
+        watch();
+        void refresh();
+      }
       return () => listeners.delete(listener);
     },
     refresh,
@@ -100,15 +165,19 @@ export function login(returnTo: string = currentPath()): void {
 /**
  * Sign out, then come back to `returnTo` (default: this page). Submits a POST
  * form: the gate only signs out on POST, so other sites can't do it with a link.
- * If the page used `usePush()`, it first turns notifications off on this device (for
- * up to 2 seconds), so a shared device stops getting this person's.
+ * If this device gets the app's notifications, it first turns them off here (for up to
+ * 2 seconds), so a shared device stops getting this person's. That works on every page,
+ * whether or not it used `usePush()`, and costs nothing when they're off.
  */
 export function logout(returnTo: string = currentPath()): void {
-  if (!defaultPushStore) {
+  // This phone is nobody's now: what's played next is the guest's.
+  noteSignedIn(null);
+  const platform = typeof window === 'undefined' ? null : browserPush();
+  if (!defaultPushStore && !platform?.mode()) {
     submitLogout(returnTo);
     return;
   }
-  void turnOffBeforeLogout(2000).finally(() => submitLogout(returnTo));
+  void turnOffBeforeLogout(platform, 2000).finally(() => submitLogout(returnTo));
 }
 
 function submitLogout(returnTo: string): void {
@@ -121,9 +190,14 @@ function submitLogout(returnTo: string): void {
 }
 
 export interface UseUser {
-  /** The signed-in person, or null. Always null while loading. */
+  /**
+   * The signed-in person, or null. Always null while loading. With no signal, the last
+   * person signed in here (`offline` is true, and `email` is empty).
+   */
   user: WebeckeUser | null;
   loading: boolean;
+  /** No signal: `user` is who was signed in here last, not an answer from the gate. */
+  offline: boolean;
   error: Error | null;
   login: typeof login;
   logout: typeof logout;
@@ -136,11 +210,27 @@ export function useUser(userStore: UserStore = store()): UseUser {
   return {
     user: state.user,
     loading: state.status === 'loading',
+    offline: state.offline,
     error: state.error,
     login,
     logout,
     refresh: userStore.refresh,
   };
+}
+
+/**
+ * The last person the gate said was signed in on this browser (see `knownUser()` in
+ * @webecke/sdk/offline), or null. Unlike `useUser()`, it still has them with no signal,
+ * so use it to show whose progress is on screen, and to key it. It changes when someone
+ * signs in or out, in this tab or another.
+ */
+export function useKnownUser(): KnownUser | null {
+  const [known, setKnown] = useState<KnownUser | null>(() => knownUser());
+  useEffect(() => {
+    setKnown(knownUser());
+    return onKnownUserChange(setKnown);
+  }, []);
+  return known;
 }
 
 // ---------- the human check ----------
@@ -543,7 +633,8 @@ export function browserPush(): PushPlatform {
       const page = pagePushManager();
       if (page) return (await page.getSubscription()) as PushSubscriptionLike | null;
       const reg = await navigator.serviceWorker.getRegistration(PUSH_SW_SCOPE);
-      // Another worker (the app's own) could match the scope's URL; only ours counts.
+      // The SDK's offline worker covers the whole site, so it matches this URL too when
+      // ours isn't installed; only ours counts.
       if (!reg || !reg.scope.endsWith(PUSH_SW_SCOPE)) return null;
       return (await reg.pushManager.getSubscription()) as PushSubscriptionLike | null;
     },
@@ -584,7 +675,7 @@ export class PushError extends Error {
 export interface PushStore {
   getState(): PushState;
   subscribe(listener: () => void): () => void;
-  /** Ask the platform again (also done when the page becomes visible). */
+  /** Ask the platform again (also done when the page becomes visible, or the signal comes back). */
   refresh(): Promise<void>;
   turnOn(): Promise<void>;
   turnOff(): Promise<void>;
@@ -763,6 +854,9 @@ export function createPushStore(options: PushStoreOptions = {}): PushStore {
   const onVisible = () => {
     if (document.visibilityState === 'visible' && !state.busy) void refresh();
   };
+  const onOnline = () => {
+    if (!state.busy) void refresh();
+  };
 
   return {
     getState: () => state,
@@ -771,6 +865,7 @@ export function createPushStore(options: PushStoreOptions = {}): PushStore {
       if (!started) {
         void refresh();
         if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
+        if (typeof window !== 'undefined') window.addEventListener('online', onOnline);
       }
       return () => listeners.delete(listener);
     },
@@ -812,10 +907,25 @@ export function usePush(store: PushStore = pushStore()): UsePush {
 
 /**
  * Turns notifications off on this device before signing out, so a shared device doesn't
- * keep getting the last person's. Gives up after `ms` so signing out never hangs.
+ * keep getting the last person's. Uses the page's store if it has one (it knows dev
+ * mode); otherwise asks the browser for this app's subscription, and only if there is
+ * one tells the platform. Gives up after `ms` so signing out never hangs.
  */
-async function turnOffBeforeLogout(ms: number): Promise<void> {
-  const store = defaultPushStore;
-  if (!store) return; // this page never used notifications
-  await Promise.race([store.turnOff(), new Promise((r) => setTimeout(r, ms))]);
+async function turnOffBeforeLogout(platform: PushPlatform | null, ms: number): Promise<void> {
+  const turnOff = async () => {
+    if (defaultPushStore) return defaultPushStore.turnOff();
+    const sub = await platform?.getSubscription().catch(() => null);
+    if (!sub) return;
+    await fetch(`${PUSH_PATH}/off`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ endpoint: sub.endpoint }),
+    }).catch(() => null);
+    await sub.unsubscribe().catch(() => false);
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([turnOff().catch(() => {}), new Promise((r) => (timer = setTimeout(r, ms)))]);
+  clearTimeout(timer);
 }

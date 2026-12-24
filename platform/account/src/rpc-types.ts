@@ -1,6 +1,6 @@
 /**
- * What the gate can ask the account service over its service binding
- * (entrypoint "AccountRPC"). These methods are not reachable from the internet.
+ * What the gate and the database reader can ask the account service over their service
+ * bindings (entrypoint "AccountRPC"). These methods are not reachable from the internet.
  */
 import type { WebeckePerson, WebeckeUser } from '@webecke/sdk';
 
@@ -22,6 +22,29 @@ export interface ExchangeResult {
   /** Token expiry, seconds since the epoch. */
   expiresAt: number;
   user: WebeckeUser;
+  /** The Account sign-in the token came from (its `sid`). */
+  sessionId: string | null;
+  /**
+   * What the gate shows `renewPass` to get the next token. For the gate only: it must
+   * never reach the app. Null if the token names no sign-in.
+   */
+  renewal: { token: string; expiresAt: number } | null;
+}
+
+/**
+ * Who is using the database reader (db.webecke.dev) and what they may read, from the
+ * Account sign-in (`sessionId`) behind their connection. See src/dbreader.ts.
+ */
+export interface DevAccess {
+  userId: string;
+  sessionId: string;
+  /** The name everyone sees (never an email). */
+  name: string;
+  isAdmin: boolean;
+  /** Slugs of the apps whose databases they may read: the apps they can open. */
+  apps: string[];
+  /** Whether they may read Account's own database (admins only). */
+  accountDb: boolean;
 }
 
 export interface AccountRpcApi {
@@ -32,12 +55,13 @@ export interface AccountRpcApi {
    */
   exchangeCode(code: string, app: string): Promise<ExchangeResult | null>;
   /**
-   * A fresh token for one the gate holds, with the person's current groups. Null if
-   * the sign-in behind it (`sid`) has ended (signed out or expired), isn't this
-   * person's, or they no longer have access to the app: the gate then drops the pass.
-   * Throws if Account can't answer; the gate keeps the current pass then.
+   * A fresh token (and renewal) for a renewal the gate holds, with the person's current
+   * groups, whether or not the token before it has expired. Null if the renewal is
+   * expired, forged or another app's, the sign-in behind it has ended (signed out or
+   * expired), or they no longer have access to the app: the gate then drops both.
+   * Throws if Account can't answer; the gate keeps what it has then.
    */
-  refreshPass(sessionId: string, userId: string, app: string): Promise<ExchangeResult | null>;
+  renewPass(renewal: string, app: string): Promise<ExchangeResult | null>;
   /**
    * A single-use ticket that lets the browser end its account session at
    * account.webecke.dev/logout?ticket=…, then return to `returnPath` on the app.
@@ -50,4 +74,15 @@ export interface AccountRpcApi {
    * Throws if Account can't answer.
    */
   findPeople(sessionId: string, userId: string, app: string, request: PeopleRequest): Promise<FindPeopleResult>;
+  /**
+   * The database reader: swap a one-time code from /authorize?app=db for who signed in
+   * and what they may read. Null if the code is unknown, used, expired, not the reader's,
+   * or the person may not use the reader.
+   */
+  exchangeDevCode(code: string): Promise<DevAccess | null>;
+  /**
+   * The database reader: what this person may read now. Null once the sign-in behind the
+   * connection has ended, isn't theirs, or they may no longer use the reader.
+   */
+  devAccess(sessionId: string, userId: string): Promise<DevAccess | null>;
 }

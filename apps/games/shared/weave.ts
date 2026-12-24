@@ -1,133 +1,190 @@
 /**
- * Spellweave's rules (no React): a match-3 board of five kinds of gem, with hex stones
- * rising from the bottom. Swap two gems side by side to line up three or more of a kind;
- * they clear, and every hex stone next to a cleared gem cracks. The shape of a match
- * casts a spell:
+ * Spellweave's rules (no React): a match-3 game played level by level. The levels and
+ * their map are in `weave-levels.ts`; this is one level being played.
  *
- * - a line of 4: **Fire** burns its whole row (or column);
- * - a line of 5 or more: **Inferno** burns its row and its column;
- * - an L (two lines meeting at their ends): **Frost** holds the hex back two moves and
- *   shatters the hex around the corner;
- * - a T or a cross: **Storm** strikes every gem of that kind on the board;
- * - a 2×2 square: **Ward**, which blocks the next hex that breaks through (only a square
- *   your own swap makes; at most two at once).
+ * Swap two gems side by side to line up three or more of a kind. They clear, and every
+ * hex stone beside a gem a match clears cracks. A bigger match leaves a **charged gem**
+ * where it was made, which goes off when it's matched or caught in another blast:
  *
- * Every few moves the hex **rises**: everything moves up a row, and a new row comes in at
- * the bottom with hex stones in it. Hex pushed off the top costs a heart (one a rise).
- * Break enough hex to finish a chapter and pick a boon. Out of hearts ends the run.
+ * - 4 in a line: a **Fire** gem, which burns the row (or column) it was made in;
+ * - an L or a T: a **Nova** gem, which blasts the 3×3 around it;
+ * - a 2×2 square: a **Wisp** gem, which pops the gems beside it and flies to a goal;
+ * - 5 or more in a line: a **Storm** orb, no kind of its own: swap it with a gem to strike
+ *   every gem of that kind.
  *
- * Score: per stage of a move (the match, then each cascade after it, `chain` 1, 2, 3…):
- * 10 for a gem, 40 for a hex broken, 10 for one cracked and 50 for a spell, all times the
- * chain; 250 × the chapter for finishing one. `reached` on the leaderboards is the chapter.
+ * Swap two charged gems together for a bigger spell (Fire and Fire burn a cross, Fire and
+ * Nova three rows and three columns, Nova and Nova a 5×5, a Wisp carries the other one to
+ * its goal, Storm and a charged gem charges every gem of that kind, two Storms clear the
+ * board).
  *
- * The board is COLS × ROWS, kept as one array, row by row from the top. A move resolves
- * at once; `frames` keeps each stage (the swap, each clear, each fall, a rise) so the page
- * can play them back. Like the other arcade games, these functions change the state
- * they're given.
+ * What a level asks: a score, a number of one kind of gem, every hex stone broken, every
+ * **glyph** (marks on the board under the gems, one or two deep) faded, or **relics**
+ * brought down to the bottom. Some levels' hex **rises**: every few moves the board moves
+ * up a row and a row of hex comes in at the bottom; hex pushed off the top loses the level.
+ * Each level has so many moves, and one swap is one move however long its cascades run.
+ * Finish its goals and every move left becomes a Fire gem, and every charged gem on the
+ * board goes off (the **surge**); the score then earns one to three stars. A level whose
+ * only goal is a score plays all its moves instead: reaching the score doesn't end it.
+ *
+ * The board is COLS × ROWS, one array, row by row from the top. Some cells are closed
+ * (`open` false): nothing is ever there, and what falls passes over them. A move resolves
+ * at once; `frames` keeps each stage (the swap, each clear, each fall…) so the page can
+ * play them back. Like the arcade games, these functions change the state they're given.
  */
-import { Dice, type Boon } from './arcade';
+import { Dice } from './arcade';
 
 export const COLS = 7;
 export const ROWS = 9;
 export const CELLS = COLS * ROWS;
-/** Kinds of gem. */
+/** Kinds of gem there are. A level uses the first 4 or all 5. */
 export const KINDS = 5;
 export const KIND_NAMES = ['Flame', 'Tide', 'Spark', 'Leaf', 'Dusk'] as const;
-export const START_HEARTS = 3;
-export const MOST_HEARTS = 5;
-export const MOST_WARDS = 2;
-/** Moves Frost holds the hex back. */
-export const FROST_MOVES = 2;
-export const GLORY_POINTS = 750;
+
+/** What a charged gem does. */
+export type Power = 'fire-h' | 'fire-v' | 'nova' | 'wisp';
 
 export interface Gem {
   id: number;
   kind: 'gem';
   /** 0 to KINDS - 1. */
   color: number;
+  power?: Power;
+}
+/** Made by 5 in a line; no kind of its own. */
+export interface Storm {
+  id: number;
+  kind: 'storm';
 }
 export interface Hex {
   id: number;
   kind: 'hex';
-  /** Cracks it takes to break. A spell that hits it directly breaks it at once. */
+  /** Cracks it takes to break: 1 to 3. */
   hp: number;
 }
-export type Piece = Gem | Hex;
+/** Brought down to the bottom row to collect. Nothing breaks it. */
+export interface Relic {
+  id: number;
+  kind: 'relic';
+}
+export type Piece = Gem | Storm | Hex | Relic;
 export type Grid = (Piece | null)[];
 
-export type Spell = 'fire' | 'inferno' | 'frost' | 'storm' | 'ward';
-export const SPELL_NAMES: Record<Spell, string> = { fire: 'Fire', inferno: 'Inferno', frost: 'Frost', storm: 'Storm', ward: 'Ward' };
+export type Goal =
+  | { kind: 'score'; target: number }
+  | { kind: 'gems'; color: number; count: number }
+  | { kind: 'hex'; count: number }
+  | { kind: 'glyph'; count: number }
+  | { kind: 'relic'; count: number };
 
-/** A match on the board: its cells, its kind of gem, and the spell its shape casts. */
-export interface Match {
-  cells: number[];
-  color: number;
-  spell: Spell | null;
-  /** Where the spell centers: the corner of an L, the crossing of a T, the middle of a line. */
-  at: number;
-  /** Which way a line runs: Fire burns that way. */
-  dir: 'h' | 'v';
+/**
+ * A level, as `weave-levels.ts` writes it. `layout` is ROWS lines of COLS characters:
+ *
+ *     .  a gem             #  a closed cell
+ *     x  hex (1 crack)     X  hex (2)          H  hex (3)
+ *     g  glyph             G  glyph, 2 deep
+ *     a  hex on a glyph    b  hex (2) on a glyph
+ *     r  a relic
+ */
+export interface Level {
+  n: number;
+  moves: number;
+  /** How many kinds of gem: 4 or 5. */
+  colors: number;
+  layout: string[];
+  /** Score, gems or relic goals; hex and glyph goals are counted from the layout. */
+  goals: Goal[];
+  /** Scores for one, two and three stars. One star needs only the goals (and a score goal's score). */
+  stars: [number, number, number];
+  /** Relics in all, if it has relics: some start on the board, the rest fall in. */
+  relics?: number;
+  /** Moves between rises, if its hex rises, and how many hex stones a rising row brings. */
+  rise?: { every: number; hex: number };
 }
 
-export interface Cast {
-  spell: Spell;
-  color: number;
-  at: number;
-  dir: 'h' | 'v';
+/** What a level's goals have left, in the order of its goals. */
+export interface GoalLeft {
+  goal: Goal;
+  left: number;
 }
 
-/** A piece the stage took off the board (or cracked). */
+/** A piece a stage cleared or cracked. */
 export interface Hit {
   at: number;
   piece: Piece;
-  /** For hex: broken (gone) or only cracked. Gems are always gone. */
+  /** Gone (true), or a hex stone only cracked. */
   broke: boolean;
+}
+
+/** A spell going off, for the page to draw. */
+export type Blast =
+  | { kind: 'row' | 'col' | 'nova' | 'self'; at: number; size?: number }
+  | { kind: 'storm'; at: number; color: number; targets: number[] }
+  | { kind: 'wisp'; at: number; to: number }
+  | { kind: 'all'; at: number };
+
+/** A charged gem a match made, and the cells that made it (they gather into it). */
+export interface Made {
+  at: number;
+  piece: Gem | Storm;
+  from: number[];
 }
 
 export type Frame =
   | { kind: 'swap'; grid: Grid; a: number; b: number }
-  | { kind: 'clear'; grid: Grid; chain: number; points: number; score: number; hits: Hit[]; casts: Cast[] }
+  | {
+      kind: 'clear';
+      grid: Grid;
+      glyph: number[];
+      chain: number;
+      points: number;
+      score: number;
+      hits: Hit[];
+      blasts: Blast[];
+      made: Made[];
+      /** Cells whose glyph faded a layer. */
+      faded: number[];
+      goals: number[];
+    }
+  | { kind: 'charge'; grid: Grid; cells: number[] }
   | { kind: 'fall'; grid: Grid }
-  | { kind: 'rise'; grid: Grid; pushed: Piece[]; hurt: boolean; blocked: boolean; hearts: number }
+  | { kind: 'collect'; grid: Grid; cells: number[]; points: number; score: number; goals: number[] }
+  | { kind: 'rise'; grid: Grid; glyph: number[]; broke: boolean }
   | { kind: 'shuffle'; grid: Grid }
-  | { kind: 'chapter'; chapter: number; points: number; score: number };
-
-export type BoonId = 'mend' | 'vigor' | 'ward' | 'slow' | 'thin' | 'reach' | 'scholar' | 'glory';
-
-export const BOONS: Record<BoonId, Omit<Boon<BoonId>, 'id'>> = {
-  mend: { name: 'Second wind', text: 'Get a heart back.' },
-  vigor: { name: 'Tough', text: 'One more heart, and they’re all full.' },
-  ward: { name: 'Ward', text: 'Blocks the next hex that breaks through.' },
-  slow: { name: 'Slow tide', text: 'The hex rises one move later.' },
-  thin: { name: 'Thin veil', text: 'Rising rows bring one less hex stone.' },
-  reach: { name: 'Long reach', text: 'Matches crack hex at their corners too.' },
-  scholar: { name: 'Scholar', text: 'A quarter more points for everything.' },
-  glory: { name: 'Glory', text: `${GLORY_POINTS} points, right now.` },
-};
+  | { kind: 'won'; score: number }
+  | { kind: 'surge'; grid: Grid; cells: number[]; points: number; score: number }
+  | { kind: 'end'; won: boolean; stars: number; score: number };
 
 export interface WeaveState {
+  level: number;
   seed: number;
   grid: Grid;
+  open: boolean[];
+  /** Glyph layers on each cell. */
+  glyph: number[];
+  colors: number;
   nextId: number;
-  hearts: number;
-  maxHearts: number;
-  score: number;
-  chapter: number;
-  /** Hex broken this chapter, and how many the chapter needs. */
-  broken: number;
+  movesLeft: number;
   moves: number;
-  /** Moves until the hex rises. */
+  score: number;
+  goals: GoalLeft[];
+  /** Relics still to fall in. */
+  relicsToCome: number;
+  rise: { every: number; hex: number } | null;
   untilRise: number;
-  ward: number;
-  slow: number;
-  thin: number;
-  reach: boolean;
-  scholar: number;
-  phase: 'play' | 'boon' | 'dead';
-  offer: BoonId[];
+  stars: [number, number, number];
+  phase: 'play' | 'won' | 'lost';
+  /** Why a level was lost: out of moves, or the hex reached the top. */
+  lostTo: 'moves' | 'hex' | null;
+  /** Stars earned, once it's won. */
+  earned: number;
   /** What the last call did, stage by stage. */
   frames: Frame[];
 }
+
+/** Cascades multiply what a stage scores by how far down the chain it is, up to this. */
+export const MOST_CHAIN = 5;
+/** Points for things. */
+export const POINTS = { gem: 20, hex: 60, crack: 20, glyph: 50, made: 60, relic: 500, surge: 300 } as const;
 
 // ---------------------------------------------------------------------------------------
 // The board's geometry.
@@ -139,7 +196,7 @@ const inside = (row: number, col: number) => row >= 0 && row < ROWS && col >= 0 
 
 /** Whether two cells are side by side (not diagonal). */
 export function adjacent(a: number, b: number): boolean {
-  return Math.abs(rowOf(a) - rowOf(b)) + Math.abs(colOf(a) - colOf(b)) === 1;
+  return a >= 0 && b >= 0 && a < CELLS && b < CELLS && Math.abs(rowOf(a) - rowOf(b)) + Math.abs(colOf(a) - colOf(b)) === 1;
 }
 
 /** The cells around `i`: the four beside it, or all eight with `corners`. */
@@ -156,28 +213,37 @@ export function around(i: number, corners = false): number[] {
   return out;
 }
 
-/** The kind of gem at a cell, or -1 for hex or nothing. */
+/** Cells within `radius` of `i` (a square), `i` included. */
+function square(i: number, radius: number): number[] {
+  const out: number[] = [];
+  for (let dr = -radius; dr <= radius; dr++)
+    for (let dc = -radius; dc <= radius; dc++) if (inside(rowOf(i) + dr, colOf(i) + dc)) out.push(at(rowOf(i) + dr, colOf(i) + dc));
+  return out;
+}
+const rowCells = (r: number) => (r < 0 || r >= ROWS ? [] : Array.from({ length: COLS }, (_, n) => at(r, n)));
+const colCells = (c: number) => (c < 0 || c >= COLS ? [] : Array.from({ length: ROWS }, (_, n) => at(n, c)));
+
+/** The kind of gem at a cell (charged or not), or -1 for anything else. */
 const colorAt = (grid: Grid, i: number) => {
   const p = grid[i];
   return p && p.kind === 'gem' ? p.color : -1;
 };
-
-// ---------------------------------------------------------------------------------------
-// The chapters.
-
-/** Hex a chapter needs broken. */
-export const need = (chapter: number) => 12 + 6 * chapter;
-/** Moves between rises, before Slow tide. */
-export const riseEvery = (chapter: number) => Math.max(2, 4 - Math.floor((chapter - 1) / 2));
-/** Hex stones in a rising row, before Thin veil. */
-export const hexPerRow = (chapter: number) => Math.min(6, 4 + Math.floor((chapter - 1) / 2));
-/** The chance that a hex stone in a rising row takes two cracks. */
-export const thickChance = (chapter: number) => Math.min(0.6, 0.15 * (chapter - 1));
-
-const movesToRise = (s: WeaveState) => riseEvery(s.chapter) + s.slow;
+/** Whether a piece can be swapped: gems and Storm orbs. */
+const movable = (p: Piece | null | undefined): p is Gem | Storm => !!p && (p.kind === 'gem' || p.kind === 'storm');
+/** A charged gem or a Storm orb. */
+export const charged = (p: Piece | null | undefined): boolean => !!p && (p.kind === 'storm' || (p.kind === 'gem' && !!p.power));
 
 // ---------------------------------------------------------------------------------------
 // Finding matches.
+
+/** A match on the board: its cells, its kind of gem, and the charged gem it makes. */
+export interface Match {
+  cells: number[];
+  color: number;
+  makes: Power | 'storm' | null;
+  /** Where it centers: the corner of an L, the crossing of a T, the middle of a line. */
+  at: number;
+}
 
 /**
  * Every match on the board. Lines of 3 or more of a kind, joined where they share a gem
@@ -189,9 +255,9 @@ export function findMatches(grid: Grid): Match[] {
     const outer = dir === 'h' ? ROWS : COLS;
     const inner = dir === 'h' ? COLS : ROWS;
     for (let o = 0; o < outer; o++) {
+      const cell = (n: number) => (dir === 'h' ? at(o, n) : at(n, o));
       let start = 0;
       for (let k = 1; k <= inner; k++) {
-        const cell = (n: number) => (dir === 'h' ? at(o, n) : at(n, o));
         const same = k < inner && colorAt(grid, cell(k)) >= 0 && colorAt(grid, cell(k)) === colorAt(grid, cell(start));
         if (same) continue;
         if (k - start >= 3 && colorAt(grid, cell(start)) >= 0) {
@@ -226,36 +292,20 @@ export function findMatches(grid: Grid): Match[] {
     const cells = [...new Set(group.flatMap((r) => r.cells))];
     cells.forEach((c) => used.add(c));
     const color = group[0]!.color;
+    const longest = group.reduce((a, b) => (b.cells.length > a.cells.length ? b : a));
+    if (longest.cells.length >= 5) {
+      matches.push({ cells, color, makes: 'storm', at: longest.cells[Math.floor(longest.cells.length / 2)]! });
+      continue;
+    }
     if (group.length === 1) {
       const run = group[0]!;
-      const spell = run.cells.length >= 5 ? 'inferno' : run.cells.length === 4 ? 'fire' : null;
-      matches.push({ cells, color, spell, at: run.cells[Math.floor((run.cells.length - 1) / 2)]!, dir: run.dir });
+      matches.push({ cells, color, makes: run.cells.length === 4 ? (run.dir === 'h' ? 'fire-h' : 'fire-v') : null, at: run.cells[1]! });
       continue;
     }
-    // Lines that cross: an L if they meet at both their ends, a T or a cross if not.
-    const across = group.filter((r) => r.dir === 'h');
-    const down = group.filter((r) => r.dir === 'v');
-    let pivot = -1;
-    let corner = false;
-    for (const h of across)
-      for (const v of down) {
-        const shared = h.cells.find((c) => v.cells.includes(c));
-        if (shared === undefined) continue;
-        const end = (r: typeof h) => shared === r.cells[0] || shared === r.cells[r.cells.length - 1];
-        const isCorner = end(h) && end(v);
-        // A T anywhere in the group makes it a Storm.
-        if (pivot < 0 || (corner && !isCorner)) {
-          pivot = shared;
-          corner = isCorner;
-        }
-      }
-    if (pivot < 0) {
-      // Parallel runs can't share a cell, so this doesn't happen; treat it as a line.
-      const longest = group.reduce((a, b) => (b.cells.length > a.cells.length ? b : a));
-      matches.push({ cells, color, spell: null, at: longest.cells[0]!, dir: longest.dir });
-      continue;
-    }
-    matches.push({ cells, color, spell: corner ? 'frost' : 'storm', at: pivot, dir: 'h' });
+    // Lines that cross: an L or a T. It centers where they cross.
+    let pivot = longest.cells[0]!;
+    for (const h of group) for (const v of group) if (h.dir === 'h' && v.dir === 'v') pivot = h.cells.find((c) => v.cells.includes(c)) ?? pivot;
+    matches.push({ cells, color, makes: 'nova', at: pivot });
   }
 
   // Squares.
@@ -265,7 +315,7 @@ export function findMatches(grid: Grid): Match[] {
       const color = colorAt(grid, cells[0]!);
       if (color < 0 || cells.some((x) => colorAt(grid, x) !== color || used.has(x))) continue;
       cells.forEach((x) => used.add(x));
-      matches.push({ cells, color, spell: 'ward', at: cells[0]!, dir: 'h' });
+      matches.push({ cells, color, makes: 'wisp', at: cells[0]! });
     }
   return matches;
 }
@@ -277,10 +327,18 @@ function swapped(grid: Grid, a: number, b: number): Grid {
   return g;
 }
 
-/** Whether swapping two cells is a move: side by side, both gems, and it makes a match. */
+/**
+ * Whether swapping two cells is a move: side by side, both gems (or Storm), and it makes
+ * a match, or it's a Storm orb, or two charged gems together.
+ */
 export function canSwap(grid: Grid, a: number, b: number): boolean {
-  if (!adjacent(a, b) || colorAt(grid, a) < 0 || colorAt(grid, b) < 0) return false;
-  if (colorAt(grid, a) === colorAt(grid, b)) return false;
+  if (!adjacent(a, b)) return false;
+  const pa = grid[a];
+  const pb = grid[b];
+  if (!movable(pa) || !movable(pb)) return false;
+  if (pa.kind === 'storm' || pb.kind === 'storm') return true;
+  if (pa.power && pb.power) return true;
+  if (pa.color === pb.color) return false;
   return findMatches(swapped(grid, a, b)).some((m) => m.cells.includes(a) || m.cells.includes(b));
 }
 
@@ -295,18 +353,30 @@ export function findMove(grid: Grid): [number, number] | null {
   return null;
 }
 
+/** Every move there is. */
+export function allMoves(grid: Grid): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0; i < CELLS; i++) {
+    for (const j of [i + 1, i + COLS]) {
+      if (j >= CELLS || (j === i + 1 && colOf(j) === 0)) continue;
+      if (canSwap(grid, i, j)) out.push([i, j]);
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------------------
 // Making pieces.
 
-function gem(s: WeaveState, color: number): Gem {
-  return { id: s.nextId++, kind: 'gem', color };
+function gem(s: WeaveState, color: number, power?: Power): Gem {
+  return power ? { id: s.nextId++, kind: 'gem', color, power } : { id: s.nextId++, kind: 'gem', color };
 }
 
 /**
- * A kind of gem for cell `i` that doesn't make a line or square with the cells above it
- * and to its left. The board fills from the top left, so that's all it needs to check.
+ * A kind of gem for cell `i` that makes no line or square with the cells above it and to
+ * its left. The board fills from the top left, so that's all it needs to check.
  */
-function safeColor(grid: Grid, i: number, dice: Dice): number {
+function safeColor(grid: Grid, i: number, colors: number, dice: Dice): number {
   const r = rowOf(i);
   const c = colOf(i);
   const banned = new Set<number>();
@@ -320,252 +390,524 @@ function safeColor(grid: Grid, i: number, dice: Dice): number {
     const x = colorAt(grid, at(r, c - 1));
     if (x >= 0 && x === colorAt(grid, at(r - 1, c)) && x === colorAt(grid, at(r - 1, c - 1))) banned.add(x);
   }
-  const allowed = Array.from({ length: KINDS }, (_, n) => n).filter((n) => !banned.has(n));
-  return dice.pick(allowed);
-}
-
-/** A row of hex stones in random cells, and gems that make no match in the rest. */
-function fillRow(s: WeaveState, grid: Grid, row: number, dice: Dice) {
-  const count = Math.max(1, hexPerRow(s.chapter) - s.thin);
-  const hexCols = new Set(dice.sample(Array.from({ length: COLS }, (_, n) => n), count));
-  for (let c = 0; c < COLS; c++) {
-    const i = at(row, c);
-    if (hexCols.has(c)) grid[i] = { id: s.nextId++, kind: 'hex', hp: dice.chance(thickChance(s.chapter)) ? 2 : 1 };
-    else {
-      grid[i] = null;
-      grid[i] = gem(s, safeColor(grid, i, dice));
-    }
-  }
+  const allowed = Array.from({ length: colors }, (_, n) => n).filter((n) => !banned.has(n));
+  return dice.pick(allowed.length ? allowed : [0]);
 }
 
 // ---------------------------------------------------------------------------------------
-// A run.
+// Starting a level.
 
-export function newRun(seed: number): WeaveState {
+const HEX_CHARS: Record<string, [hp: number, glyph: number]> = { x: [1, 0], X: [2, 0], H: [3, 0], a: [1, 1], b: [2, 1] };
+
+/** Checks a level's layout: the right size, known characters. Throws if not. */
+export function checkLayout(level: Level) {
+  if (level.layout.length !== ROWS || level.layout.some((l) => l.length !== COLS)) throw new Error(`Level ${level.n}: the layout must be ${ROWS} lines of ${COLS}`);
+  if (level.layout.some((l) => /[^.#xXHgGabr]/.test(l))) throw new Error(`Level ${level.n}: unknown character in its layout`);
+}
+
+/** The goals a level has, hex and glyph counted from its layout. */
+export function levelGoals(level: Level): Goal[] {
+  const text = level.layout.join('');
+  const hex = [...text].filter((ch) => ch in HEX_CHARS).length;
+  const glyph = [...text].reduce((n, ch) => n + (ch === 'g' || ch === 'a' || ch === 'b' ? 1 : ch === 'G' ? 2 : 0), 0);
+  return level.goals.map((g) => (g.kind === 'hex' ? { kind: 'hex', count: g.count || hex } : g.kind === 'glyph' ? { kind: 'glyph', count: g.count || glyph } : g));
+}
+
+const goalSize = (g: Goal) => (g.kind === 'score' ? g.target : g.count);
+
+/** A level, ready to play, its gems from the seed. */
+export function startLevel(level: Level, seed: number): WeaveState {
+  checkLayout(level);
+  const text = level.layout.join('');
   const s: WeaveState = {
+    level: level.n,
     seed,
     grid: [],
+    open: [...text].map((ch) => ch !== '#'),
+    glyph: [...text].map((ch) => (ch === 'G' ? 2 : ch === 'g' ? 1 : (HEX_CHARS[ch]?.[1] ?? 0))),
+    colors: level.colors,
     nextId: 1,
-    hearts: START_HEARTS,
-    maxHearts: START_HEARTS,
-    score: 0,
-    chapter: 1,
-    broken: 0,
+    movesLeft: level.moves,
     moves: 0,
-    untilRise: riseEvery(1),
-    ward: 0,
-    slow: 0,
-    thin: 0,
-    reach: false,
-    scholar: 0,
+    score: 0,
+    goals: levelGoals(level).map((goal) => ({ goal, left: goalSize(goal) })),
+    relicsToCome: 0,
+    rise: level.rise ?? null,
+    untilRise: level.rise?.every ?? 0,
+    stars: level.stars,
     phase: 'play',
-    offer: [],
+    lostTo: null,
+    earned: 0,
     frames: [],
   };
   const dice = new Dice(s);
-  // Gems above, two rows of hex coming up from the bottom; again until there's a move.
-  do {
-    s.grid = Array<Piece | null>(CELLS).fill(null);
-    for (let i = 0; i < CELLS - 2 * COLS; i++) s.grid[i] = gem(s, safeColor(s.grid, i, dice));
-    fillRow(s, s.grid, ROWS - 2, dice);
-    fillRow(s, s.grid, ROWS - 1, dice);
-  } while (!findMove(s.grid) || findMatches(s.grid).length);
+  const placedRelics = [...text].filter((ch) => ch === 'r').length;
+  for (let tries = 0; ; tries++) {
+    s.nextId = 1;
+    s.grid = [...text].map((ch) => {
+      if (ch === '#' || ch === '.' || ch === 'g' || ch === 'G') return null;
+      if (ch === 'r') return { id: s.nextId++, kind: 'relic' } as Relic;
+      return { id: s.nextId++, kind: 'hex', hp: HEX_CHARS[ch]![0] } as Hex;
+    });
+    // Relics the layout doesn't place start a few rows down, up to two.
+    let extra = 0;
+    if (level.relics && placedRelics < Math.min(2, level.relics)) {
+      const top = rowCells(Math.min(ROWS - 1, firstOpenRow(s) + 2)).filter((i) => s.open[i] && !s.grid[i]);
+      for (const i of dice.sample(top, Math.min(2, level.relics) - placedRelics)) {
+        s.grid[i] = { id: s.nextId++, kind: 'relic' };
+        extra++;
+      }
+    }
+    s.relicsToCome = Math.max(0, (level.relics ?? 0) - placedRelics - extra);
+    for (let i = 0; i < CELLS; i++) if (s.open[i] && !s.grid[i]) s.grid[i] = gem(s, safeColor(s.grid, i, s.colors, dice));
+    if ((findMove(s.grid) && !findMatches(s.grid).length) || tries > 200) break;
+  }
   return s;
 }
 
-/** Points after Scholar. */
-const worth = (s: WeaveState, points: number) => Math.round(points * (1 + 0.25 * s.scholar));
+function firstOpenRow(s: WeaveState): number {
+  for (let r = 0; r < ROWS; r++) if (rowCells(r).some((i) => s.open[i])) return r;
+  return 0;
+}
+
+// ---------------------------------------------------------------------------------------
+// A move.
+
+/** One spell going off: where, and what. `carry` is what a Wisp takes to its goal. */
+interface Act {
+  at: number;
+  does: Power | 'storm' | 'cross' | 'bigcross' | 'nova2' | 'all' | 'self';
+  color?: number;
+  carry?: Power;
+}
 
 /**
  * Swaps two gems, if that's a move, and resolves everything it sets off: the matches and
- * their spells, the cascades, the hex rising, a chapter finished, a shuffle if no move is
- * left. False (and nothing changes) if it isn't a move.
+ * their charged gems, spells going off, cascades, relics landing, the hex rising, the
+ * level won or lost, a shuffle if no move is left. False (and nothing changes) if it isn't
+ * a move.
  */
 export function swap(s: WeaveState, a: number, b: number): boolean {
   s.frames = [];
-  if (s.phase !== 'play' || a < 0 || b < 0 || a >= CELLS || b >= CELLS || !canSwap(s.grid, a, b)) return false;
+  if (s.phase !== 'play' || !canSwap(s.grid, a, b)) return false;
   const dice = new Dice(s);
   s.grid = swapped(s.grid, a, b);
   s.frames.push({ kind: 'swap', grid: [...s.grid], a, b });
+  s.movesLeft -= 1;
   s.moves += 1;
-  resolve(s, dice);
 
-  if (s.broken >= need(s.chapter)) {
-    const points = worth(s, 250 * s.chapter);
-    s.score += points;
-    s.frames.push({ kind: 'chapter', chapter: s.chapter, points, score: s.score });
-    s.phase = 'boon';
-    s.offer = offer(s, dice);
+  const combo = comboOf(s, a, b, dice);
+  stage(s, dice, 1, [b, a], combo?.acts ?? [], combo?.fired ?? []);
+  settle(s, dice, 2);
+
+  // A score level plays all its moves: reaching the score early doesn't end it.
+  const early = !playsOut(s);
+  if (early && goalsMet(s)) return win(s, dice);
+  if (s.rise) {
+    s.untilRise -= 1;
+    if (s.untilRise <= 0) {
+      rise(s, dice);
+      s.untilRise = s.rise.every;
+      if (s.phase !== 'play') return true;
+      if (early && goalsMet(s)) return win(s, dice);
+    }
+  }
+  if (s.movesLeft <= 0) {
+    if (goalsMet(s)) return win(s, dice);
+    s.phase = 'lost';
+    s.lostTo = 'moves';
+    s.frames.push({ kind: 'end', won: false, stars: 0, score: s.score });
     return true;
   }
-
-  s.untilRise -= 1;
-  if (s.untilRise <= 0) {
-    rise(s, dice);
-    s.untilRise = movesToRise(s);
-  }
-  if (s.phase === 'play') ensureMove(s, dice);
+  ensureMove(s, dice);
   return true;
 }
 
-/** Clears matches, casts their spells and lets the board fall, until nothing matches. */
-function resolve(s: WeaveState, dice: Dice) {
-  for (let chain = 1; ; chain++) {
-    const matches = findMatches(s.grid);
-    if (!matches.length) return;
-    const gone = new Set<number>(); // gems cleared
-    const direct = new Set<number>(); // hex a spell hits, broken at once
-    const casts: Cast[] = [];
-    for (const m of matches) {
-      m.cells.forEach((c) => gone.add(c));
-      if (!m.spell) continue;
-      casts.push({ spell: m.spell, color: m.color, at: m.at, dir: m.dir });
-      const area: number[] = [];
-      const r = rowOf(m.at);
-      const c = colOf(m.at);
-      const row = () => Array.from({ length: COLS }, (_, n) => at(r, n));
-      const col = () => Array.from({ length: ROWS }, (_, n) => at(n, c));
-      if (m.spell === 'fire') area.push(...(m.dir === 'h' ? row() : col()));
-      if (m.spell === 'inferno') area.push(...row(), ...col());
-      if (m.spell === 'storm') for (let i = 0; i < CELLS; i++) if (colorAt(s.grid, i) === m.color) area.push(i);
-      if (m.spell === 'frost') {
-        area.push(...around(m.at, true));
-        s.untilRise += FROST_MOVES;
+/** What swapping a Storm orb or two charged gems sets off, if it does. */
+function comboOf(s: WeaveState, a: number, b: number, dice: Dice): { acts: Act[]; fired: number[] } | null {
+  // After the swap, what was at a is at b.
+  const x = s.grid[b]!;
+  const y = s.grid[a]!;
+  const fired = [a, b];
+  if (x.kind === 'storm' && y.kind === 'storm') return { acts: [{ at: b, does: 'all' }], fired };
+  if (x.kind === 'storm' || y.kind === 'storm') {
+    const [orb, other] = x.kind === 'storm' ? [b, y as Gem] : [a, x as Gem];
+    const gemAt = orb === b ? a : b;
+    if (!other.power) return { acts: [{ at: orb, does: 'storm', color: other.color }], fired: [orb] };
+    // Storm and a charged gem: every gem of its kind takes its charge, and they all go off.
+    const cells: number[] = [];
+    for (let i = 0; i < CELLS; i++) {
+      const p = s.grid[i];
+      if (p?.kind !== 'gem' || p.color !== other.color) continue;
+      if (!p.power) {
+        const power = other.power === 'fire-h' || other.power === 'fire-v' ? (dice.chance(0.5) ? 'fire-h' : 'fire-v') : other.power;
+        s.grid[i] = { ...p, power };
       }
-      // Only a square you make yourself wards: ones that fall into place just clear.
-      if (m.spell === 'ward' && chain === 1) s.ward = Math.min(MOST_WARDS, s.ward + 1);
-      for (const i of area) {
-        const p = s.grid[i];
-        if (p?.kind === 'gem') gone.add(i);
-        else if (p?.kind === 'hex') direct.add(i);
-      }
+      cells.push(i);
     }
-    // Every gem cleared cracks the hex beside it, once a stage.
-    const cracked = new Set<number>();
-    for (const i of gone) for (const j of around(i, s.reach)) if (s.grid[j]?.kind === 'hex' && !direct.has(j)) cracked.add(j);
+    s.frames.push({ kind: 'charge', grid: [...s.grid], cells: [orb, ...cells] });
+    const acts: Act[] = [{ at: orb, does: 'self' }, ...cells.map((i) => ({ at: i, does: (s.grid[i] as Gem).power!, color: other.color }))];
+    return { acts, fired: [orb, gemAt, ...cells] };
+  }
+  const gx = x as Gem;
+  const gy = y as Gem;
+  if (!gx.power || !gy.power) return null;
+  const fire = (p: Power) => p === 'fire-h' || p === 'fire-v';
+  const powers = [gx.power, gy.power];
+  if (powers.includes('wisp')) {
+    if (gx.power === 'wisp' && gy.power === 'wisp')
+      return {
+        acts: [
+          { at: b, does: 'wisp' },
+          { at: a, does: 'wisp' },
+          { at: b, does: 'wisp' },
+        ],
+        fired,
+      };
+    const [wisp, other] = gx.power === 'wisp' ? [b, gy] : [a, gx];
+    return { acts: [{ at: wisp, does: 'wisp', carry: other.power, color: gx.color }, { at: wisp === b ? a : b, does: 'self' }], fired };
+  }
+  if (fire(gx.power) && fire(gy.power)) return { acts: [{ at: b, does: 'cross' }], fired };
+  if (gx.power === 'nova' && gy.power === 'nova') return { acts: [{ at: b, does: 'nova2' }], fired };
+  return { acts: [{ at: b, does: 'bigcross' }], fired };
+}
 
-    const hits: Hit[] = [];
-    let points = 0;
-    for (const i of gone) {
-      hits.push({ at: i, piece: s.grid[i]!, broke: true });
-      s.grid[i] = null;
-      points += 10;
+/**
+ * One stage of a move: the matches on the board clear (making charged gems), and the
+ * spells set off go off, catching more charged gems as they go. False if nothing happened.
+ */
+function stage(s: WeaveState, dice: Dice, chain: number, swapCells: number[], start: Act[], preFired: number[]): boolean {
+  const matches = findMatches(s.grid);
+  if (!matches.length && !start.length) return false;
+  const matched = new Set<number>();
+  const blasted = new Set<number>();
+  const made: Made[] = [];
+  const spots = new Set<number>();
+  for (const m of matches) {
+    m.cells.forEach((c) => matched.add(c));
+    if (!m.makes) continue;
+    const want = (chain === 1 ? swapCells.find((c) => m.cells.includes(c)) : undefined) ?? m.at;
+    const spot = [want, ...m.cells].find((c) => !spots.has(c));
+    if (spot === undefined) continue;
+    spots.add(spot);
+    const piece: Gem | Storm = m.makes === 'storm' ? { id: s.nextId++, kind: 'storm' } : gem(s, m.color, m.makes);
+    made.push({ at: spot, piece, from: m.cells });
+  }
+
+  const fired = new Set<number>(preFired);
+  const queue: Act[] = [...start];
+  const goOff = (c: number) => {
+    const p = s.grid[c];
+    if (fired.has(c) || !charged(p)) return;
+    fired.add(c);
+    if (p!.kind === 'storm') queue.push({ at: c, does: 'storm', color: commonColor(s, dice) });
+    else queue.push({ at: c, does: (p as Gem).power!, color: (p as Gem).color });
+  };
+  matched.forEach(goOff);
+
+  const blasts: Blast[] = [];
+  for (let n = 0; n < queue.length; n++) {
+    const act = queue[n]!;
+    for (const c of reach(s, act, dice, blasts, queue, blasted)) {
+      if (!s.open[c]) continue;
+      blasted.add(c);
+      goOff(c);
     }
-    for (const i of [...direct, ...cracked]) {
-      const p = s.grid[i] as Hex;
-      const broke = direct.has(i) || p.hp <= 1;
-      hits.push({ at: i, piece: p, broke });
-      if (broke) {
-        s.grid[i] = null;
-        s.broken += 1;
-        points += 40;
+  }
+
+  // What's hit: every matched or blasted cell once, and the hex beside a matched gem.
+  const hit = new Set<number>([...matched, ...blasted]);
+  const cracked = new Set<number>();
+  for (const c of matched) for (const n of around(c)) if (s.grid[n]?.kind === 'hex' && !hit.has(n)) cracked.add(n);
+
+  const hits: Hit[] = [];
+  const faded: number[] = [];
+  const gems = Array<number>(KINDS).fill(0);
+  let hexBroken = 0;
+  let points = 0;
+  for (const c of [...hit, ...cracked]) {
+    const p = s.grid[c];
+    if (!p || p.kind === 'relic') continue;
+    let gone = true;
+    if (p.kind === 'hex') {
+      gone = p.hp <= 1;
+      if (gone) {
+        hexBroken++;
+        points += POINTS.hex;
+        s.grid[c] = null;
       } else {
-        s.grid[i] = { ...p, hp: p.hp - 1 };
-        points += 10;
+        s.grid[c] = { ...p, hp: p.hp - 1 };
+        points += POINTS.crack;
       }
-    }
-    points += 50 * casts.length;
-    const gained = worth(s, points * chain);
-    s.score += gained;
-    s.frames.push({ kind: 'clear', grid: [...s.grid], chain, points: gained, score: s.score, hits, casts });
-    fall(s, dice);
-  }
-}
-
-/** Everything drops into the gaps below it, and new gems fill the top. */
-function fall(s: WeaveState, dice: Dice) {
-  for (let c = 0; c < COLS; c++) {
-    let write = ROWS - 1;
-    for (let r = ROWS - 1; r >= 0; r--) {
-      const p = s.grid[at(r, c)];
-      if (!p) continue;
-      s.grid[at(r, c)] = null;
-      s.grid[at(write, c)] = p;
-      write -= 1;
-    }
-    for (let r = write; r >= 0; r--) s.grid[at(r, c)] = gem(s, dice.int(KINDS));
-  }
-  s.frames.push({ kind: 'fall', grid: [...s.grid] });
-}
-
-/** The hex rises: everything moves up a row, and a new row comes in at the bottom. */
-function rise(s: WeaveState, dice: Dice) {
-  const pushed = s.grid.slice(0, COLS).filter((p): p is Hex => p?.kind === 'hex');
-  s.grid = [...s.grid.slice(COLS), ...Array<Piece | null>(COLS).fill(null)];
-  fillRow(s, s.grid, ROWS - 1, dice);
-  let hurt = false;
-  let blocked = false;
-  if (pushed.length) {
-    if (s.ward > 0) {
-      s.ward -= 1;
-      blocked = true;
     } else {
-      s.hearts -= 1;
-      hurt = true;
-      if (s.hearts <= 0) s.phase = 'dead';
+      if (p.kind === 'gem') gems[p.color]! += 1;
+      points += POINTS.gem;
+      s.grid[c] = null;
+    }
+    hits.push({ at: c, piece: p, broke: gone });
+    if (gone && s.glyph[c]! > 0) {
+      s.glyph[c]! -= 1;
+      faded.push(c);
+      points += POINTS.glyph;
     }
   }
-  s.frames.push({ kind: 'rise', grid: [...s.grid], pushed, hurt, blocked, hearts: s.hearts });
-  // The new row is made to match nothing, but what rose with it might now.
-  if (s.phase === 'play' && findMatches(s.grid).length) resolve(s, dice);
+  for (const m of made) {
+    s.grid[m.at] = m.piece;
+    points += POINTS.made;
+  }
+
+  const gained = points * Math.min(chain, MOST_CHAIN);
+  s.score += gained;
+  for (const g of s.goals) {
+    if (g.goal.kind === 'gems') g.left = Math.max(0, g.left - gems[g.goal.color]!);
+    if (g.goal.kind === 'hex') g.left = Math.max(0, g.left - hexBroken);
+    if (g.goal.kind === 'glyph') g.left = Math.max(0, g.left - faded.length);
+    if (g.goal.kind === 'score') g.left = Math.max(0, g.goal.target - s.score);
+  }
+  s.frames.push({ kind: 'clear', grid: [...s.grid], glyph: [...s.glyph], chain, points: gained, score: s.score, hits, blasts, made, faded, goals: s.goals.map((g) => g.left) });
+  return true;
+}
+
+/** The cells a spell reaches, adding what it draws to `blasts`, and any spell it carries to `queue`. */
+function reach(s: WeaveState, act: Act, dice: Dice, blasts: Blast[], queue: Act[], taken: Set<number>): number[] {
+  const r = rowOf(act.at);
+  const c = colOf(act.at);
+  switch (act.does) {
+    case 'self':
+      return [act.at];
+    case 'fire-h':
+      blasts.push({ kind: 'row', at: act.at });
+      return rowCells(r);
+    case 'fire-v':
+      blasts.push({ kind: 'col', at: act.at });
+      return colCells(c);
+    case 'cross':
+      blasts.push({ kind: 'row', at: act.at }, { kind: 'col', at: act.at });
+      return [...rowCells(r), ...colCells(c)];
+    case 'bigcross': {
+      const out: number[] = [];
+      for (const d of [-1, 0, 1]) {
+        if (inside(r + d, c)) blasts.push({ kind: 'row', at: at(r + d, c) });
+        if (inside(r, c + d)) blasts.push({ kind: 'col', at: at(r, c + d) });
+        out.push(...rowCells(r + d), ...colCells(c + d));
+      }
+      return out;
+    }
+    case 'nova':
+      blasts.push({ kind: 'nova', at: act.at, size: 1 });
+      return square(act.at, 1);
+    case 'nova2':
+      blasts.push({ kind: 'nova', at: act.at, size: 2 });
+      return square(act.at, 2);
+    case 'all':
+      blasts.push({ kind: 'all', at: act.at });
+      return Array.from({ length: CELLS }, (_, i) => i);
+    case 'storm': {
+      const color = act.color ?? 0;
+      const targets: number[] = [];
+      for (let i = 0; i < CELLS; i++) if (colorAt(s.grid, i) === color) targets.push(i);
+      blasts.push({ kind: 'storm', at: act.at, color, targets });
+      return [act.at, ...targets];
+    }
+    case 'wisp': {
+      const near = [act.at, ...around(act.at)];
+      const to = wispTarget(s, dice, new Set([...near, ...taken]));
+      blasts.push({ kind: 'wisp', at: act.at, to });
+      if (act.carry) {
+        queue.push({ at: to, does: act.carry === 'fire-h' || act.carry === 'fire-v' ? (dice.chance(0.5) ? 'fire-h' : 'fire-v') : act.carry });
+        return near;
+      }
+      return [...near, to];
+    }
+  }
+}
+
+/** Where a Wisp flies: a goal it can help with, or else any gem. */
+function wispTarget(s: WeaveState, dice: Dice, skip: Set<number>): number {
+  const wants = (g: Goal['kind']) => s.goals.some((x) => x.goal.kind === g && x.left > 0);
+  const cells = Array.from({ length: CELLS }, (_, i) => i).filter((i) => s.open[i] && s.grid[i] && !skip.has(i) && s.grid[i]!.kind !== 'relic');
+  const tiers: ((i: number) => boolean)[] = [
+    (i) => wants('glyph') && s.glyph[i]! > 0,
+    (i) => wants('hex') && s.grid[i]!.kind === 'hex',
+    (i) => wants('relic') && rowOf(i) > 0 && s.grid[i - COLS]?.kind === 'relic',
+    (i) => s.goals.some((x) => x.goal.kind === 'gems' && x.left > 0 && colorAt(s.grid, i) === x.goal.color),
+    (i) => s.grid[i]!.kind === 'hex',
+    () => true,
+  ];
+  for (const t of tiers) {
+    const some = cells.filter(t);
+    if (some.length) return dice.pick(some);
+  }
+  return [...skip][0] ?? 0;
+}
+
+/** The kind of gem there's most of on the board (what a Storm caught in a blast strikes). */
+function commonColor(s: WeaveState, dice: Dice): number {
+  const count = Array<number>(KINDS).fill(0);
+  for (let i = 0; i < CELLS; i++) if (colorAt(s.grid, i) >= 0) count[colorAt(s.grid, i)]! += 1;
+  const most = Math.max(...count);
+  return dice.pick(count.flatMap((n, k) => (n === most ? [k] : [])));
+}
+
+/** Falls, relics landing and cascades, until the board is still. */
+function settle(s: WeaveState, dice: Dice, chain: number) {
+  for (let guard = 0; guard < 200; guard++) {
+    fall(s, dice);
+    if (collect(s)) continue;
+    if (!stage(s, dice, chain, [], [], [])) return;
+    chain++;
+  }
+}
+
+/** Everything drops into the gaps below it (passing over closed cells), and new gems fill the top. */
+function fall(s: WeaveState, dice: Dice) {
+  let changed = false;
+  const relicsOn = s.grid.filter((p) => p?.kind === 'relic').length;
+  let relicMade = false;
+  for (let c = 0; c < COLS; c++) {
+    const cells = colCells(c).filter((i) => s.open[i]);
+    const pieces = cells.map((i) => s.grid[i]).filter((p): p is Piece => !!p);
+    const empty = cells.length - pieces.length;
+    if (!empty) continue;
+    changed = true;
+    const fresh: Piece[] = [];
+    for (let n = 0; n < empty; n++) {
+      // A relic still to come falls in now and then, one or two on the board at a time.
+      if (!relicMade && s.relicsToCome > 0 && relicsOn < 2 && (relicsOn === 0 || dice.chance(0.4))) {
+        fresh.push({ id: s.nextId++, kind: 'relic' });
+        s.relicsToCome -= 1;
+        relicMade = true;
+      } else fresh.push(gem(s, dice.int(s.colors)));
+    }
+    const column = [...fresh, ...pieces];
+    cells.forEach((i, n) => (s.grid[i] = column[n]!));
+  }
+  if (changed) s.frames.push({ kind: 'fall', grid: [...s.grid] });
+}
+
+/** Relics in the bottom open cell of their column are collected. True if any were. */
+function collect(s: WeaveState): boolean {
+  const cells: number[] = [];
+  for (let c = 0; c < COLS; c++) {
+    const bottom = colCells(c)
+      .filter((i) => s.open[i])
+      .pop();
+    if (bottom !== undefined && s.grid[bottom]?.kind === 'relic') cells.push(bottom);
+  }
+  if (!cells.length) return false;
+  for (const i of cells) s.grid[i] = null;
+  const points = POINTS.relic * cells.length;
+  s.score += points;
+  for (const g of s.goals) {
+    if (g.goal.kind === 'relic') g.left = Math.max(0, g.left - cells.length);
+    if (g.goal.kind === 'score') g.left = Math.max(0, g.goal.target - s.score);
+  }
+  s.frames.push({ kind: 'collect', grid: [...s.grid], cells, points, score: s.score, goals: s.goals.map((g) => g.left) });
+  return true;
+}
+
+/** The hex rises: everything moves up a row, and a row with hex in it comes in at the bottom. */
+function rise(s: WeaveState, dice: Dice) {
+  const broke = s.grid.slice(0, COLS).some((p) => p?.kind === 'hex');
+  s.grid = [...s.grid.slice(COLS), ...Array<Piece | null>(COLS).fill(null)];
+  s.glyph = [...s.glyph.slice(COLS), ...Array<number>(COLS).fill(0)];
+  const hexCols = new Set(dice.sample(Array.from({ length: COLS }, (_, n) => n), s.rise!.hex));
+  for (let c = 0; c < COLS; c++) {
+    const i = at(ROWS - 1, c);
+    s.grid[i] = hexCols.has(c) ? { id: s.nextId++, kind: 'hex', hp: 1 } : gem(s, safeColor(s.grid, i, s.colors, dice));
+  }
+  s.frames.push({ kind: 'rise', grid: [...s.grid], glyph: [...s.glyph], broke });
+  // On a score level whose score is already reached, the hex breaking through ends it won.
+  if (broke && goalsMet(s)) {
+    win(s, dice);
+    return;
+  }
+  if (broke) {
+    s.phase = 'lost';
+    s.lostTo = 'hex';
+    s.frames.push({ kind: 'end', won: false, stars: 0, score: s.score });
+    return;
+  }
+  // The new row matches nothing, but what rose with it might.
+  settle(s, dice, 1);
+}
+
+/**
+ * Whether a level plays all its moves: one whose only goal is a score. Reaching the score
+ * earns the first star, and every move left is a chance to score more. A level with any
+ * other goal ends as soon as its goals are met, and the moves left become the surge.
+ */
+export function playsOut(s: Pick<WeaveState, 'goals'>): boolean {
+  return s.goals.length > 0 && s.goals.every((g) => g.goal.kind === 'score');
+}
+
+/** Whether every goal is met. */
+export function goalsMet(s: WeaveState): boolean {
+  return s.goals.every((g) => g.left <= 0);
+}
+
+/** The level is won: the surge, then the stars. */
+function win(s: WeaveState, dice: Dice): true {
+  s.phase = 'won';
+  s.frames.push({ kind: 'won', score: s.score });
+  // Every move left charges a gem with Fire.
+  if (s.movesLeft > 0) {
+    const plain = Array.from({ length: CELLS }, (_, i) => i).filter((i) => s.grid[i]?.kind === 'gem' && !(s.grid[i] as Gem).power);
+    const cells = dice.sample(plain, s.movesLeft);
+    for (const i of cells) s.grid[i] = { ...(s.grid[i] as Gem), power: dice.chance(0.5) ? 'fire-h' : 'fire-v' };
+    const points = POINTS.surge * s.movesLeft;
+    s.score += points;
+    s.frames.push({ kind: 'surge', grid: [...s.grid], cells, points, score: s.score });
+    s.movesLeft = 0;
+  }
+  // Then everything charged goes off, until nothing charged is left.
+  for (let round = 0; round < 10; round++) {
+    const acts: Act[] = [];
+    for (let i = 0; i < CELLS; i++) {
+      const p = s.grid[i];
+      if (p?.kind === 'storm') acts.push({ at: i, does: 'storm', color: commonColor(s, dice) });
+      else if (p?.kind === 'gem' && p.power) acts.push({ at: i, does: p.power, color: p.color });
+    }
+    if (!acts.length) break;
+    stage(
+      s,
+      dice,
+      1,
+      [],
+      acts,
+      acts.map((x) => x.at),
+    );
+    settle(s, dice, 2);
+  }
+  s.earned = starsFor(s.score, s.stars);
+  s.frames.push({ kind: 'end', won: true, stars: s.earned, score: s.score });
+  return true;
+}
+
+/** Stars a won level's score earns: always one, two and three at their scores. */
+export function starsFor(score: number, stars: [number, number, number]): number {
+  return score >= stars[2] ? 3 : score >= stars[1] ? 2 : 1;
 }
 
 /** If there's no move left, the gems change places until there is. */
 function ensureMove(s: WeaveState, dice: Dice) {
   if (findMove(s.grid)) return;
-  const spots = s.grid.flatMap((p, i) => (p?.kind === 'gem' ? [i] : []));
+  const spots = s.grid.flatMap((p, i) => (movable(p) ? [i] : []));
   for (let tries = 0; tries < 200; tries++) {
-    const gems = dice.sample(
+    const pieces = dice.sample(
       spots.map((i) => s.grid[i]!),
       spots.length,
     );
     const g = [...s.grid];
-    spots.forEach((i, n) => (g[i] = gems[n]!));
+    spots.forEach((i, n) => (g[i] = pieces[n]!));
     if (!findMatches(g).length && findMove(g)) {
       s.grid = g;
       s.frames.push({ kind: 'shuffle', grid: [...s.grid] });
       return;
     }
   }
-  // Hardly ever: too much hex for any move. New gems, then, which always leaves some.
-  for (const i of spots) s.grid[i] = null;
-  for (const i of spots) s.grid[i] = gem(s, safeColor(s.grid, i, dice));
+  // Hardly ever: new gems, then, which always leaves some move.
+  for (const i of spots) if (!charged(s.grid[i])) s.grid[i] = null;
+  for (const i of spots) if (!s.grid[i]) s.grid[i] = gem(s, safeColor(s.grid, i, s.colors, dice));
   s.frames.push({ kind: 'shuffle', grid: [...s.grid] });
-}
-
-/** Three boons to pick from, leaving out ones that would do nothing. */
-function offer(s: WeaveState, dice: Dice): BoonId[] {
-  const pool = (Object.keys(BOONS) as BoonId[]).filter((id) => {
-    if (id === 'mend') return s.hearts < s.maxHearts;
-    if (id === 'vigor') return s.maxHearts < MOST_HEARTS;
-    if (id === 'ward') return s.ward < MOST_WARDS;
-    if (id === 'slow') return s.slow < 2;
-    if (id === 'thin') return s.thin < 2;
-    if (id === 'reach') return !s.reach;
-    return true;
-  });
-  return dice.sample(pool, 3);
-}
-
-/** Takes a boon from the offer and starts the next chapter. */
-export function choose(s: WeaveState, id: BoonId) {
-  if (s.phase !== 'boon' || !s.offer.includes(id)) return;
-  s.frames = [];
-  if (id === 'mend') s.hearts = Math.min(s.maxHearts, s.hearts + 1);
-  if (id === 'vigor') {
-    s.maxHearts += 1;
-    s.hearts = s.maxHearts;
-  }
-  if (id === 'ward') s.ward = Math.min(MOST_WARDS, s.ward + 1);
-  if (id === 'slow') s.slow += 1;
-  if (id === 'thin') s.thin += 1;
-  if (id === 'reach') s.reach = true;
-  if (id === 'scholar') s.scholar += 1;
-  if (id === 'glory') s.score += GLORY_POINTS;
-  s.chapter += 1;
-  s.broken = 0;
-  s.untilRise = movesToRise(s);
-  s.offer = [];
-  s.phase = 'play';
-  ensureMove(s, new Dice(s));
 }

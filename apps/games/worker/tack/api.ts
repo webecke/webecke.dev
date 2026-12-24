@@ -116,6 +116,9 @@ export async function handleTack(request: Request, env: Env, user: WebeckeUser |
     // A forfeit ends a game that's still on; anything else must have ended on the board.
     if (result.forfeit ? game.result : !game.result) return fail(result.forfeit ? 'That game was already over.' : 'That game isn’t over.', 400);
     const outcome = !game.result ? 'loss' : game.result.winner === 'draw' ? 'draw' : game.result.winner === result.mark ? 'win' : 'loss';
+    // Played signed out and claimed by whoever signed in next: a loss (a forfeit too) would
+    // only set their record back, so it isn't kept.
+    if (result.claimed && outcome === 'loss') return json({ outcome, kept: false });
     await env.DB.prepare(
       `insert or ignore into tack_records (game, user_id, kind, variant, level, opponent_id, outcome, mark, moves, finished_at)
        values (?, ?, 'computer', ?, ?, null, ?, ?, ?, ?)`,

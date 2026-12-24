@@ -1,0 +1,1 @@
+{ "slug": "build", "name": "Build", "access": ["builders"], "publicPaths": ["/icons/", "/mcp"] }

@@ -22,6 +22,8 @@ export default webeckeApp({
   token get a 401 before your code runs, except paths listed in `publicPaths`.
 - **Public apps** (`"access": "public"`): everyone gets in; `user` is null when nobody's
   signed in. Decide in your code what anonymous visitors see.
+- `"builders": true` in `app.json` lets builders ask the build bot to change the app
+  ([docs/builders.md](../../docs/builders.md)). Only CI reads it; it changes nothing at runtime.
 - Key per-user data by `user.id`, not email.
 - Never read the `x-webecke-user` header or cookies yourself; the SDK removes the header
   before your handler sees the request.
@@ -40,6 +42,15 @@ return user
 
 All components share one request to `/_webecke/me`. `login()` / `logout()` go through the
 gate and come back to the current page. `logout()` submits a POST form; there's no GET logout.
+
+**With no signal**, `useUser()` gives the last person signed in on this phone, with
+`offline: true`: when `/_webecke/me` fails without an answer, or none comes within 5
+seconds. Their `email` is empty (it isn't kept on the phone); id, name, picture, groups
+and role are as the gate last said. It asks the gate again when the signal comes back,
+and when the app comes back to the front while offline. With nobody remembered, it's an
+`error` as before, and so is an answer from the gate that isn't OK. Hide Sign out while
+`offline` (it needs the gate). This only changes what the page shows: the gate still
+checks every request, so nothing reaches the server as them without a valid sign-in.
 
 ## Finding people
 
@@ -138,8 +149,9 @@ if (push.status === 'install-first') return <p>Add this app to your Home Screen 
   app (they can also do that on account.webecke.dev). `busy` is true while one runs, and
   `error` says what went wrong.
 - An app only ever sees the signed-in person's own settings, never anyone else's.
-- `logout()` turns notifications off on this device first, so a shared iPad doesn't keep
-  getting the last person's.
+- `logout()` turns notifications off on this device first, on any page (with or without
+  `usePush()`), so a shared iPad doesn't keep getting the last person's.
+- With no signal, `status` is `unavailable`; it asks again when the signal comes back.
 
 **In the Worker**, send:
 
@@ -162,7 +174,8 @@ const { sent } = await notify(env, {
 - It throws `NotifyError` with a `code`: `bad_request` (the message says what's wrong;
   nothing was sent), `rate_limited`, `unavailable`, or `not_set_up` (no `"notify": true`).
 - No push libraries, keys or service workers of your own: the platform holds the key
-  and serves the one service worker.
+  and serves the push service worker. It lives next to the offline one (below) without
+  getting in its way.
 
 **Locally** there's no gate: the SDK stands in for it. `usePush()` keeps on/off in memory
 and never asks the browser, and `notify()` logs what it would send to the Worker's
@@ -262,6 +275,63 @@ export default webeckeApp<Env>({
   declared in `main` or re-exported there with `export { Name } from './file'`, and
   `main` exports nothing else but its `webeckeApp()` default.
 
+## Working offline
+
+Only for an app the owner wants to open with no signal (Games and Vroom do). Two lines
+give it the platform's service worker; an app never writes its own (CI refuses it):
+
+```ts
+// vite.config.ts
+import { webeckeOffline } from '@webecke/sdk/vite';
+export default defineConfig({ plugins: [react(), tailwindcss(), webeckeIcons(), webeckeOffline()] });
+
+// src/main.tsx
+import { registerOffline } from '@webecke/sdk/offline';
+if (import.meta.env.PROD) registerOffline();
+```
+
+The build writes `dist/sw.js` with the build's own files in it. The phone saves those
+files, and a new build downloads only the ones that changed (Vite's hashed names under
+`assets/`). Pages still come from the network first, so the gate checks the sign-in; the
+saved copy answers only with no signal, or after 5 seconds. `/api/` and `/_webecke/` are
+never saved. A `public/sw.js` fails the build.
+
+**Who was signed in.** `useKnownUser()` (React) or `knownUser()` gives the last person
+the gate said was signed in on this phone (`{ id, name, picture, groups, role }`, no
+email), for keying what's saved; `useUser()` gives them as the user while offline. `useUser()` keeps it up to date. Most phones have one person, so it's kept when the gate
+says nobody is signed in (a pass that ran out): only `logout()` clears it, and someone
+else signing in replaces it.
+
+**Each person's own copy.** `slotKey(base, userId)` is where to keep something of one
+person's on the phone (`base@<id>`, or `base` for the guest, so what was there before
+is the guest's). `claimGuestSlot(base, userId, merge)` hands the guest's to whoever signs
+in next, through your `merge`, which shouldn't set them back.
+
+**Sending later: the outbox.** For things saved offline and sent when there's a signal,
+each kept for the person who made it:
+
+```ts
+import { createOutbox } from '@webecke/sdk/outbox';
+
+const runs = createOutbox<Run>('runs', { isBody: isRun });
+runs.add(run.id, run);   // stamped with knownUser(), or the guest's
+const result = await runs.send(async (run, { claimed }) => {
+  await post('/api/runs', { ...run, ...(claimed && { claimed: true }) });
+});
+```
+
+- `send` asks the gate who's signed in (`/_webecke/me`) and sends only their entries,
+  oldest first. Nobody signed in, or no signal: nothing goes, and nothing is lost.
+- The guest's entries are claimed by the next person to sign in, and `claimed` is true
+  for them: tell the server, so it keeps only what can't set that person back.
+- `deliver` throws to say it didn't go, with an error's `status`: 401 stops (signed
+  out), 408, 429 or 5xx stop to try later, any other 4xx drops that entry for good
+  (`onRefused` hears about it), and no status means no signal.
+- `add` with the same id replaces one waiting for the same person, or `combine`s them.
+  `waitingFor(userId)`, `entries()` and `remove()` read and tidy it. Tabs take turns
+  sending (Web Locks).
+- Your server saves under the person the gate signed in, never the stamp.
+
 ## Local development
 
 There's no gate locally. Put a fake user in `.dev.vars` (never in wrangler config):
@@ -296,7 +366,8 @@ and skips it.
 ## For the gate and account service
 
 - `@webecke/sdk/token`: `signUserToken` (account service only), `verifyUserToken`,
-  `remoteKeys`, `localKeys`, `generateSigningKey`.
+  `remoteKeys`, `localKeys`, `generateSigningKey`; and `signRenewal`, `verifyRenewal`
+  (account service only) for what the gate renews passes with.
 - `@webecke/sdk/access`: `canAccess`, `isPublicPath`, `safeReturnPath`, `isValidSlug`,
   so the gate, account service and apps all apply the same rules.
 - `@webecke/sdk/notify`: `checkMessage` and `pushPayload`, so apps and the Notify Worker
@@ -309,7 +380,7 @@ and skips it.
 Ed25519-signed JWT (`alg: "Ed25519"`, `typ: "webecke-user+jwt"`), issued by the account
 service, valid for one app (`aud` = slug) and at most 30 minutes. The gate re-checks
 passes with the account service once they're a minute old (`sid` names the sign-in), so
-apps always get current groups. Checked against the
+apps always get current groups, and renews ones that ran out while the app sat idle. Checked against the
 account service's `/.well-known/jwks.json`: cached for an hour, one fetch at a time per
 isolate, unknown key ids refetch at most every 30 s, a failed fetch backs off for 5 s, and
 if the account service is down the old keys keep working for up to 24 hours.

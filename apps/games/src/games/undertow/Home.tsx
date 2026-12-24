@@ -1,88 +1,63 @@
 /**
- * Undertow's front page (/undertow): host a game, join one with its code, practise
- * against the computer, your record, and how it's played.
+ * Undertow's front page (/undertow): host a game (a Webecke Party room with Undertow
+ * picked), join one with its code, practise against the computer, your record, and how
+ * it's played.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Alert, AlertDescription, Button, ButtonLink } from '@webecke/ui';
+import { Alert, AlertDescription, Button, ButtonLink, cn } from '@webecke/ui';
 import { ArrowRight, BookOpen, Dices, Gamepad2, GraduationCap, Keyboard, LoaderCircle, LogIn, Trophy, Users, Vote, Waves, Wrench } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { MAX_PLAYERS, MIN_PLAYERS, SUITS, type UndertowRecord } from '../../../shared/undertow/online';
-import { ApiError, api } from '../../api';
+import type { MapChoice } from '../../../shared/undertow/maps';
+import { api } from '../../api';
 import { CodeJoin } from '../../components/CodeJoin';
-import { navigate } from '../../router';
+import { useOpenParty } from '../../party/open';
 import { DiverBadge } from './art';
+import { MapPicker } from './MapView';
 import { HelmetMark, Panel, UndertowPage } from './parts';
-import { lastGame } from './storage';
 
 export function UndertowHome() {
-  const { user, loading, login } = useUser();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const recent = lastGame();
-
-  async function host() {
-    if (!user) return login();
-    setBusy(true);
-    setError(null);
-    try {
-      const { code } = await api<{ code: string }>('/api/undertow/games', { method: 'POST' });
-      navigate(`/undertow/${code}`);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) return login();
-      setError(e instanceof ApiError && e.status !== 0 ? e.message : 'Couldn’t start a game. Check your connection and try again.');
-      setBusy(false);
-    }
-  }
+  const { user } = useUser();
+  const party = useOpenParty('undertow');
+  const [map, setMap] = useState<MapChoice>('station');
+  const practice = (role: string) => `/undertow/practice/${role}${map === 'station' ? '' : `/${map}`}`;
 
   return (
     <UndertowPage title="Undertow" back="/" backLabel="All games">
-      <div className="deep relative overflow-hidden rounded-3xl border border-white/10">
-        <div className="bubbles pointer-events-none absolute inset-0" aria-hidden />
-        <div className="relative flex min-h-64 flex-col justify-end gap-2 p-5 sm:min-h-80 sm:p-8">
-          <div className="mb-auto flex gap-1 self-end sm:absolute sm:top-8 sm:right-10 sm:mb-0" aria-hidden>
-            {[0, 1, 2, 3].map((i) => (
-              <DiverBadge key={i} suit={[1, 0, 8, 5][i]!} facing={i % 2 ? -1 : 1} className={`drift-${i % 2} size-12 sm:size-20`} />
-            ))}
-          </div>
-          <span className="eyes pointer-events-none absolute top-1/2 left-[62%] flex gap-3" aria-hidden>
-            <span className="h-2 w-4 rounded-full bg-(--mimic)" />
-            <span className="h-2 w-4 rounded-full bg-(--mimic)" />
-          </span>
-          <p className="text-(--glow) text-sm font-semibold tracking-[0.3em] uppercase">A party game in the deep</p>
-          <h1 className="font-heading text-5xl leading-none font-bold text-white sm:text-7xl">Undertow</h1>
-          <p className="max-w-lg text-white/85 sm:text-lg">
-            Divers fixing a station on the sea floor. Something down there is wearing a diving suit. {MIN_PLAYERS} to {MAX_PLAYERS} players, each on their own phone.
-          </p>
-        </div>
-      </div>
+      <UndertowBanner>
+        Divers fixing a station on the sea floor. Something down there is wearing a diving suit. {MIN_PLAYERS} to {MAX_PLAYERS} players, each on their own phone.
+      </UndertowBanner>
 
       <div className="grid gap-4 md:grid-cols-2">
         <Panel title="Host a game" icon={<Users className="text-(--glow) size-5" />}>
-          <p className="text-muted-foreground">Start a game and get a code. Everyone joins on their own phone, in the same room or on a call.</p>
-          {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-          <Button size="lg" onClick={host} disabled={busy || loading}>
-            {busy ? <LoaderCircle className="animate-spin" /> : user || loading ? <Waves /> : <LogIn />}
-            {user || loading ? 'Host a game' : 'Sign in to host'}
-          </Button>
-          {recent && (
-            <Button variant="outline" onClick={() => navigate(`/undertow/${recent}`)}>
-              Back to game {recent} <ArrowRight />
-            </Button>
+          <p className="text-muted-foreground">
+            Start a party with Undertow picked and get a code. Everyone joins with it at {location.host}, on their own phone. After a dive, you can pick another game for the same
+            party.
+          </p>
+          {party.error && (
+            <Alert variant="destructive">
+              <AlertDescription>{party.error}</AlertDescription>
+            </Alert>
           )}
+          <Button size="lg" onClick={party.open} disabled={party.busy || party.loading} className="sm:self-start">
+            {party.busy ? <LoaderCircle className="animate-spin" /> : party.signedIn || party.loading ? <Waves /> : <LogIn />}
+            {party.signedIn || party.loading ? 'Host a game' : 'Sign in to host'}
+          </Button>
         </Panel>
         <JoinBox />
       </div>
 
       <Panel title="Practice" icon={<GraduationCap className="text-(--glow) size-5" />}>
         <p className="text-muted-foreground">Play a whole dive on your own against seven computer divers. No code, no sign-in, nothing recorded.</p>
+        <MapPicker value={map} onChange={setMap} />
         <div className="flex flex-wrap gap-2">
-          <ButtonLink href="/undertow/practice/diver" size="lg">
+          <ButtonLink href={practice('diver')} size="lg">
             <Wrench /> As a diver
           </ButtonLink>
-          <ButtonLink href="/undertow/practice/mimic" size="lg" variant="outline">
+          <ButtonLink href={practice('mimic')} size="lg" variant="outline">
             <span className="text-(--mimic)">●</span> As a Mimic
           </ButtonLink>
-          <ButtonLink href="/undertow/practice/any" size="lg" variant="outline">
+          <ButtonLink href={practice('any')} size="lg" variant="outline">
             <Dices /> Surprise me
           </ButtonLink>
         </div>
@@ -99,7 +74,7 @@ export function UndertowHome() {
             One to three players are Mimics in a diving suit. They ambush divers in the dark, slip through pipes, cut the lights and crack the hull.
           </Step>
           <Step n={3} icon={<HelmetMark className="size-5" />} title="Find a helmet? Report it">
-            An ambushed diver leaves an empty helmet. Report it, or ring the bell in the moon pool, and everyone meets.
+            An ambushed diver leaves an empty helmet. Report it, or ring the bell, and everyone meets.
           </Step>
           <Step n={4} icon={<Vote className="size-5" />} title="Vote someone up">
             Talk, accuse, defend. The most votes gets sent up to the surface. Catch every Mimic before they outnumber you.
@@ -110,10 +85,13 @@ export function UndertowHome() {
             <Gamepad2 className="size-5 shrink-0" /> On a phone: touch anywhere on the station and drag to walk. The buttons bottom right do what’s in reach.
           </p>
           <p className="text-muted-foreground flex gap-2">
-            <Keyboard className="size-5 shrink-0" /> On a computer: arrow keys or WASD to walk, E to use, R to report, M for the map. Mimics: Q to ambush, V for pipes, X to sabotage.
+            <Keyboard className="size-5 shrink-0" /> On a computer: arrow keys or WASD to walk, E to use, R to report, M for the big map. Mimics: Q to ambush, V for pipes, X to
+            sabotage.
           </p>
         </div>
-        <p className="text-muted-foreground text-sm">Your lamp only lights up what’s near you, and walls hide the rest. Dead divers become ghosts: they drift through walls and can still finish their jobs.</p>
+        <p className="text-muted-foreground text-sm">
+          Your lamp only lights up what’s near you, and walls hide the rest. Dead divers become ghosts: they drift through walls and can still finish their jobs.
+        </p>
       </Panel>
 
       <div className="flex flex-wrap justify-center gap-2" aria-hidden>
@@ -171,6 +149,29 @@ function Stat({ label, value }: { label: string; value: string | number }) {
     <div className="bg-muted rounded-lg p-2">
       <div className="font-heading text-2xl font-bold tabular-nums">{value}</div>
       <div className="text-muted-foreground text-sm">{label}</div>
+    </div>
+  );
+}
+
+/** The deep with its divers and a Mimic's eyes, on Undertow's page and in a Webecke Party room (`tv`: the big-screen size). */
+export function UndertowBanner({ tv = false, children }: { tv?: boolean; children?: ReactNode }) {
+  return (
+    <div className={cn('deep relative overflow-hidden border border-white/10', tv ? 'rounded-[2rem]' : 'rounded-3xl')}>
+      <div className="bubbles pointer-events-none absolute inset-0" aria-hidden />
+      <div className={cn('relative flex flex-col justify-end gap-2', tv ? 'min-h-96 p-10' : 'min-h-64 p-5 sm:min-h-80 sm:p-8')}>
+        <div className={cn('flex gap-1 self-end', tv ? 'absolute top-10 right-12' : 'mb-auto sm:absolute sm:top-8 sm:right-10 sm:mb-0')} aria-hidden>
+          {[0, 1, 2, 3].map((i) => (
+            <DiverBadge key={i} suit={[1, 0, 8, 5][i]!} facing={i % 2 ? -1 : 1} className={cn(`drift-${i % 2}`, tv ? 'size-28' : 'size-12 sm:size-20')} />
+          ))}
+        </div>
+        <span className="eyes pointer-events-none absolute top-1/2 left-[62%] flex gap-3" aria-hidden>
+          <span className="h-2 w-4 rounded-full bg-(--mimic)" />
+          <span className="h-2 w-4 rounded-full bg-(--mimic)" />
+        </span>
+        <p className={cn('text-(--glow) font-semibold tracking-[0.3em] uppercase', tv ? 'text-xl' : 'text-sm')}>A party game in the deep</p>
+        <h1 className={cn('font-heading leading-none font-bold text-white', tv ? 'text-8xl' : 'text-5xl sm:text-7xl')}>Undertow</h1>
+        {children && <p className={cn('text-white/85', tv ? 'max-w-3xl text-3xl' : 'max-w-lg sm:text-lg')}>{children}</p>}
+      </div>
     </div>
   );
 }
