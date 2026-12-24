@@ -11,6 +11,7 @@
  *   const { people } = usePeopleSearch(text);   // find people, e.g. to share with
  *   const { people } = usePeople(ids);          // names and goats for stored ids
  *
+ *   const push = usePush();   // this person's notifications for this app
  *   const known = useKnownUser();   // the last person signed in here, kept with no signal
  *
  * With no signal, `useUser()` gives the last person signed in here (`offline: true`), so
@@ -25,6 +26,10 @@ import {
   PEOPLE_MAX_QUERY,
   PEOPLE_MIN_QUERY,
   PEOPLE_PATH,
+  PUSH_PATH,
+  PUSH_SW_PATH,
+  PUSH_SW_SCOPE,
+  type PushDevice,
   type WebeckePerson,
   type WebeckeUser,
 } from './types';
@@ -160,10 +165,22 @@ export function login(returnTo: string = currentPath()): void {
 /**
  * Sign out, then come back to `returnTo` (default: this page). Submits a POST
  * form: the gate only signs out on POST, so other sites can't do it with a link.
+ * If this device gets the app's notifications, it first turns them off here (for up to
+ * 2 seconds), so a shared device stops getting this person's. That works on every page,
+ * whether or not it used `usePush()`, and costs nothing when they're off.
  */
 export function logout(returnTo: string = currentPath()): void {
   // This phone is nobody's now: what's played next is the guest's.
   noteSignedIn(null);
+  const platform = typeof window === 'undefined' ? null : browserPush();
+  if (!defaultPushStore && !platform?.mode()) {
+    submitLogout(returnTo);
+    return;
+  }
+  void turnOffBeforeLogout(platform, 2000).finally(() => submitLogout(returnTo));
+}
+
+function submitLogout(returnTo: string): void {
   const form = document.createElement('form');
   form.method = 'POST';
   form.action = `/_webecke/logout?return=${encodeURIComponent(returnTo)}`;
@@ -522,4 +539,393 @@ export function usePeople(ids: readonly string[], options: { fetch?: typeof fetc
     return () => abort.abort();
   }, [key, fetchImpl]);
   return state;
+}
+
+// ---------- notifications ----------
+
+/**
+ * This device's notifications for this app:
+ * - `loading`: still finding out.
+ * - `signed-out`: only signed-in people can have notifications.
+ * - `unsupported`: this browser can't get push (old iOS, in-app browsers), or the app
+ *   doesn't send notifications (no `"notify": true` in app.json).
+ * - `install-first`: iPhone or iPad, not opened from the Home Screen. Push works there
+ *   once the site is added to the Home Screen; show how.
+ * - `blocked`: the person said no to the browser's prompt; only the phone's or browser's
+ *   settings can undo that.
+ * - `off` / `on`.
+ * - `unavailable`: the platform couldn't be reached; it asks again when the page comes back.
+ */
+export type PushStatus = 'loading' | 'signed-out' | 'unsupported' | 'install-first' | 'blocked' | 'off' | 'on' | 'unavailable';
+
+export interface PushState {
+  status: PushStatus;
+  /** The signed-in person's devices with notifications on for this app, this one included. */
+  devices: PushDevice[];
+  /** turnOn() / turnOff() / turnOffEverywhere() is running. */
+  busy: boolean;
+  /** What went wrong with the last turnOn() / turnOff(), if it did. */
+  error: Error | null;
+}
+
+/** A browser push subscription, as much of it as the SDK uses. */
+export interface PushSubscriptionLike {
+  endpoint: string;
+  options?: { applicationServerKey?: ArrayBuffer | null };
+  toJSON(): { endpoint?: string; keys?: Record<string, string> };
+  unsubscribe(): Promise<boolean>;
+}
+
+/** The browser's push features, behind an interface so tests can stand in for them. */
+export interface PushPlatform {
+  /** How this browser subscribes: from the page (Safari 18.4+), through a service worker, or not at all. */
+  mode(): 'page' | 'worker' | null;
+  /** An iPhone or iPad not opened from the Home Screen. */
+  needsInstall(): boolean;
+  /** Notification permission, or null if there's no Notification API. */
+  permission(): NotificationPermission | null;
+  getSubscription(): Promise<PushSubscriptionLike | null>;
+  /** Asks for permission if needed. Call from a tap. */
+  subscribe(key: Uint8Array): Promise<PushSubscriptionLike>;
+}
+
+function isAppleMobile(): boolean {
+  const nav = navigator as Navigator & { standalone?: boolean };
+  return /iPhone|iPad|iPod/.test(nav.userAgent) || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1 && nav.standalone !== undefined);
+}
+
+function isStandalone(): boolean {
+  const nav = navigator as Navigator & { standalone?: boolean };
+  return nav.standalone === true || (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches);
+}
+
+type PagePushManager = PushManager;
+const pagePushManager = (): PagePushManager | undefined => (window as unknown as { pushManager?: PagePushManager }).pushManager;
+
+async function activeRegistration(): Promise<ServiceWorkerRegistration> {
+  const reg = await navigator.serviceWorker.register(PUSH_SW_PATH, { scope: PUSH_SW_SCOPE });
+  if (reg.active) return reg;
+  const worker = reg.installing ?? reg.waiting;
+  if (!worker) throw new Error('the notification service worker didn’t start');
+  await new Promise<void>((resolve, reject) => {
+    const check = () => {
+      if (worker.state === 'activated') resolve();
+      else if (worker.state === 'redundant') reject(new Error('the notification service worker didn’t start'));
+    };
+    worker.addEventListener('statechange', check);
+    check();
+  });
+  return reg;
+}
+
+/** The real browser. */
+export function browserPush(): PushPlatform {
+  return {
+    mode() {
+      if (typeof window === 'undefined') return null;
+      if (pagePushManager()) return 'page';
+      if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) return 'worker';
+      return null;
+    },
+    needsInstall: () => isAppleMobile() && !isStandalone(),
+    permission: () => ('Notification' in window ? Notification.permission : null),
+    async getSubscription() {
+      const page = pagePushManager();
+      if (page) return (await page.getSubscription()) as PushSubscriptionLike | null;
+      const reg = await navigator.serviceWorker.getRegistration(PUSH_SW_SCOPE);
+      // The SDK's offline worker covers the whole site, so it matches this URL too when
+      // ours isn't installed; only ours counts.
+      if (!reg || !reg.scope.endsWith(PUSH_SW_SCOPE)) return null;
+      return (await reg.pushManager.getSubscription()) as PushSubscriptionLike | null;
+    },
+    async subscribe(key) {
+      const options: PushSubscriptionOptionsInit = { userVisibleOnly: true, applicationServerKey: key as BufferSource };
+      const page = pagePushManager();
+      if (page) return (await page.subscribe(options)) as PushSubscriptionLike;
+      const reg = await activeRegistration();
+      return (await reg.pushManager.subscribe(options)) as PushSubscriptionLike;
+    },
+  };
+}
+
+function fromBase64Url(text: string): Uint8Array {
+  const b64 = text.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(text.length / 4) * 4, '=');
+  const raw = atob(b64);
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+
+function sameKey(sub: PushSubscriptionLike, key: Uint8Array): boolean {
+  const k = sub.options?.applicationServerKey;
+  if (!k) return true; // can't tell: keep it
+  const a = new Uint8Array(k);
+  return a.length === key.length && a.every((b, i) => b === key[i]);
+}
+
+/** A failed push request: `code` login_required, forbidden, bad_request, unavailable, … */
+export class PushError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(`notifications ${code} (${status})`);
+    this.name = 'PushError';
+  }
+}
+
+export interface PushStore {
+  getState(): PushState;
+  subscribe(listener: () => void): () => void;
+  /** Ask the platform again (also done when the page becomes visible, or the signal comes back). */
+  refresh(): Promise<void>;
+  turnOn(): Promise<void>;
+  turnOff(): Promise<void>;
+  turnOffEverywhere(): Promise<void>;
+}
+
+export interface PushStoreOptions {
+  /** For tests. */
+  fetch?: typeof fetch;
+  /** For tests: stands in for the browser's push features. */
+  platform?: PushPlatform;
+}
+
+/** The endpoint dev mode uses for this browser; dev mode never asks the browser. */
+const DEV_ENDPOINT = 'dev:this-browser';
+
+const PUSH_LOADING: PushState = { status: 'loading', devices: [], busy: false, error: null };
+
+export function createPushStore(options: PushStoreOptions = {}): PushStore {
+  const fetchImpl = options.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+  const platform = options.platform ?? browserPush();
+  let state: PushState = PUSH_LOADING;
+  let started = false;
+  let inflight: Promise<void> | null = null;
+  /** undefined: not asked yet; null: local dev; a key: production. Missing → `unsupported`. */
+  let key: Uint8Array | null | undefined;
+  let missing = false;
+  /** Dev mode: whether this browser is "on" (it never asks the browser). */
+  let devOn = false;
+  const listeners = new Set<() => void>();
+  const set = (next: Partial<PushState>) => {
+    state = { ...state, ...next };
+    listeners.forEach((l) => l());
+  };
+
+  const post = async (action: 'on' | 'off' | 'status', body: unknown) => {
+    const res = await fetchImpl(`${PUSH_PATH}/${action}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      const err = (await res.json().catch(() => null)) as { error?: string } | null;
+      throw new PushError(res.status, err?.error ?? (res.status === 404 ? 'not_found' : 'unavailable'));
+    }
+    return res;
+  };
+
+  const loadKey = async () => {
+    if (key !== undefined || missing) return;
+    const res = await fetchImpl(`${PUSH_PATH}/key`, { credentials: 'same-origin' });
+    if (res.status === 404) {
+      missing = true;
+      return;
+    }
+    if (!res.ok) throw new PushError(res.status, 'unavailable');
+    const body = (await res.json()) as { key?: string | null };
+    key = typeof body.key === 'string' && body.key ? fromBase64Url(body.key) : null;
+  };
+
+  const dev = () => key === null;
+
+  /** This browser's subscription, if it has one (dev mode: the pretend one). */
+  const local = async (): Promise<PushSubscriptionLike | null> => {
+    if (dev()) return devOn ? { endpoint: DEV_ENDPOINT, toJSON: () => ({}), unsubscribe: async () => ((devOn = false), true) } : null;
+    if (!platform.mode()) return null;
+    try {
+      return await platform.getSubscription();
+    } catch {
+      return null;
+    }
+  };
+
+  const load = async () => {
+    await loadKey();
+    if (missing) {
+      set({ status: 'unsupported', devices: [] });
+      return;
+    }
+    const sub = await local();
+    let answer: { on?: boolean; devices?: PushDevice[] };
+    try {
+      answer = (await (await post('status', sub ? { endpoint: sub.endpoint } : {})).json()) as typeof answer;
+    } catch (err) {
+      if (err instanceof PushError && err.code === 'login_required') {
+        set({ status: 'signed-out', devices: [] });
+        return;
+      }
+      throw err;
+    }
+    const devices = Array.isArray(answer.devices) ? answer.devices : [];
+    // The platform doesn't know this subscription (turned off on Account, or the device
+    // now belongs to someone else): drop the browser's copy.
+    if (sub && !answer.on) await sub.unsubscribe().catch(() => false);
+    let status: PushStatus;
+    if (dev()) status = devOn && answer.on ? 'on' : 'off';
+    else if (platform.needsInstall()) status = 'install-first';
+    else if (!platform.mode()) status = 'unsupported';
+    else if (sub && answer.on) status = 'on';
+    else if (platform.permission() === 'denied') status = 'blocked';
+    else status = 'off';
+    set({ status, devices });
+  };
+
+  const refresh = (): Promise<void> => {
+    started = true;
+    inflight ??= (async () => {
+      try {
+        await load();
+      } catch {
+        set({ status: 'unavailable' });
+      } finally {
+        inflight = null;
+      }
+    })();
+    return inflight;
+  };
+
+  /** Runs an action with `busy` set, records its error, then asks again. */
+  const act = async (fn: () => Promise<void>) => {
+    set({ busy: true, error: null });
+    try {
+      await fn();
+    } catch (err) {
+      set({ error: err instanceof Error ? err : new Error(String(err)) });
+    } finally {
+      // A refresh that started during the action may have read the old state: ask afresh.
+      if (inflight) await inflight;
+      await refresh();
+      set({ busy: false });
+    }
+  };
+
+  const turnOn = () =>
+    act(async () => {
+      await loadKey();
+      if (missing) throw new PushError(404, 'not_set_up');
+      if (dev()) {
+        await post('on', { endpoint: DEV_ENDPOINT, keys: { p256dh: 'dev', auth: 'dev' } });
+        devOn = true;
+        return;
+      }
+      if (platform.needsInstall() || !platform.mode()) throw new PushError(0, 'unsupported');
+      let sub = await local();
+      // Made with an older key: it can't receive anything any more.
+      if (sub && !sameKey(sub, key!)) {
+        await sub.unsubscribe().catch(() => false);
+        sub = null;
+      }
+      sub ??= await platform.subscribe(key!);
+      const json = sub.toJSON();
+      await post('on', { endpoint: sub.endpoint, keys: json.keys ?? {} });
+    });
+
+  const turnOff = () =>
+    act(async () => {
+      await loadKey();
+      if (missing) return;
+      const sub = await local();
+      if (!sub) return;
+      await post('off', { endpoint: sub.endpoint });
+      await sub.unsubscribe().catch(() => false);
+    });
+
+  const turnOffEverywhere = () =>
+    act(async () => {
+      await loadKey();
+      if (missing) return;
+      await post('off', { all: true });
+      const sub = await local();
+      if (sub) await sub.unsubscribe().catch(() => false);
+    });
+
+  const onVisible = () => {
+    if (document.visibilityState === 'visible' && !state.busy) void refresh();
+  };
+  const onOnline = () => {
+    if (!state.busy) void refresh();
+  };
+
+  return {
+    getState: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      if (!started) {
+        void refresh();
+        if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
+        if (typeof window !== 'undefined') window.addEventListener('online', onOnline);
+      }
+      return () => listeners.delete(listener);
+    },
+    refresh,
+    turnOn,
+    turnOff,
+    turnOffEverywhere,
+  };
+}
+
+let defaultPushStore: PushStore | null = null;
+function pushStore(): PushStore {
+  defaultPushStore ??= createPushStore();
+  return defaultPushStore;
+}
+
+export interface UsePush extends PushState {
+  /** Turn notifications on for this device. Call it from a tap or click: Safari asks for permission only then. */
+  turnOn(): Promise<void>;
+  /** Turn them off for this device. */
+  turnOff(): Promise<void>;
+  /** Turn them off on all the person's devices for this app. */
+  turnOffEverywhere(): Promise<void>;
+  refresh(): Promise<void>;
+}
+
+/**
+ * The signed-in person's notifications for this app: whether this device gets them
+ * (`status`), on which devices they're on (`devices`), and buttons to change that. The
+ * app needs `"notify": true` in app.json. Every component using it shares one store.
+ *
+ *   const push = usePush();
+ *   if (push.status === 'off') <Button onClick={push.turnOn} disabled={push.busy}>Turn on notifications</Button>
+ */
+export function usePush(store: PushStore = pushStore()): UsePush {
+  const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
+  return { ...state, turnOn: store.turnOn, turnOff: store.turnOff, turnOffEverywhere: store.turnOffEverywhere, refresh: store.refresh };
+}
+
+/**
+ * Turns notifications off on this device before signing out, so a shared device doesn't
+ * keep getting the last person's. Uses the page's store if it has one (it knows dev
+ * mode); otherwise asks the browser for this app's subscription, and only if there is
+ * one tells the platform. Gives up after `ms` so signing out never hangs.
+ */
+async function turnOffBeforeLogout(platform: PushPlatform | null, ms: number): Promise<void> {
+  const turnOff = async () => {
+    if (defaultPushStore) return defaultPushStore.turnOff();
+    const sub = await platform?.getSubscription().catch(() => null);
+    if (!sub) return;
+    await fetch(`${PUSH_PATH}/off`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ endpoint: sub.endpoint }),
+    }).catch(() => null);
+    await sub.unsubscribe().catch(() => false);
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([turnOff().catch(() => {}), new Promise((r) => (timer = setTimeout(r, ms)))]);
+  clearTimeout(timer);
 }
