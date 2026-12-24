@@ -9,35 +9,43 @@ import { ciScope, type ScopeInput } from '../ci-scope';
 const input = (changed: string[], over: Partial<ScopeInput> = {}): ScopeInput => ({
   changed,
   appExists: () => true,
-  lockfileProblems: () => [],
+  lockfile: () => ({ apps: [], problems: [] }),
   ...over,
 });
 
 describe('ciScope', () => {
   it('scopes a change inside one app to that app', () => {
-    expect(ciScope(input(['apps/potatoes/src/App.tsx', 'apps/potatoes/app.json']))).toEqual({ app: 'potatoes', reason: 'only apps/potatoes changed' });
+    expect(ciScope(input(['apps/potatoes/src/App.tsx', 'apps/potatoes/app.json']))).toEqual({ apps: ['potatoes'], reason: 'only apps/potatoes changed' });
   });
 
   it('scopes an app plus its own lockfile entries to that app', () => {
-    const asked: string[] = [];
-    const scope = ciScope(input(['apps/potatoes/package.json', 'package-lock.json'], { lockfileProblems: (s) => (asked.push(s), []) }));
-    expect(scope.app).toBe('potatoes');
-    expect(asked).toEqual(['potatoes']);
+    const scope = ciScope(input(['apps/potatoes/package.json', 'package-lock.json'], { lockfile: () => ({ apps: ['potatoes'], problems: [] }) }));
+    expect(scope.apps).toEqual(['potatoes']);
   });
 
   it('checks everything when the lockfile changes more than the app’s own entries', () => {
-    const scope = ciScope(input(['apps/potatoes/package.json', 'package-lock.json'], { lockfileProblems: () => ['node_modules/leftpad: added'] }));
-    expect(scope.app).toBeNull();
+    const scope = ciScope(input(['apps/potatoes/package.json', 'package-lock.json'], { lockfile: () => ({ apps: ['potatoes'], problems: ['node_modules/leftpad: added'] }) }));
+    expect(scope.apps).toBeNull();
     expect(scope.reason).toContain('node_modules/leftpad: added');
   });
 
-  it('doesn’t look at the lockfile when it didn’t change', () => {
-    const scope = ciScope(input(['apps/potatoes/src/App.tsx'], { lockfileProblems: () => ['should not be asked'] }));
-    expect(scope.app).toBe('potatoes');
+  it('checks everything when the lockfile changes an app whose files didn’t change', () => {
+    const scope = ciScope(input(['apps/potatoes/package.json', 'package-lock.json'], { lockfile: () => ({ apps: ['cheese', 'potatoes'], problems: [] }) }));
+    expect(scope.apps).toBeNull();
+    expect(scope.reason).toContain('apps/cheese: changed too');
   });
 
-  it('checks everything when two apps change', () => {
-    expect(ciScope(input(['apps/potatoes/a.ts', 'apps/cheese/b.ts']))).toEqual({ app: null, reason: 'more than one app changed: cheese, potatoes' });
+  it('doesn’t look at the lockfile when it didn’t change', () => {
+    const scope = ciScope(input(['apps/potatoes/src/App.tsx'], { lockfile: () => ({ apps: [], problems: ['should not be asked'] }) }));
+    expect(scope.apps).toEqual(['potatoes']);
+  });
+
+  it('scopes a change to several apps to those apps', () => {
+    expect(ciScope(input(['apps/potatoes/a.ts', 'apps/cheese/b.ts', 'apps/potatoes/c.ts']))).toEqual({ apps: ['cheese', 'potatoes'], reason: 'only apps/cheese, apps/potatoes changed' });
+  });
+
+  it('checks everything when one of several apps was removed', () => {
+    expect(ciScope(input(['apps/potatoes/a.ts', 'apps/cheese/b.ts'], { appExists: (s) => s !== 'potatoes' })).apps).toBeNull();
   });
 
   it.each([
@@ -58,21 +66,21 @@ describe('ciScope', () => {
     ['apps/template/a.ts'],
     ['apps/../packages/sdk/a.ts'],
   ])('checks everything when %s changes, even alongside an app', (file) => {
-    expect(ciScope(input([file])).app).toBeNull();
-    expect(ciScope(input(['apps/potatoes/src/App.tsx', file])).app).toBeNull();
+    expect(ciScope(input([file])).apps).toBeNull();
+    expect(ciScope(input(['apps/potatoes/src/App.tsx', file])).apps).toBeNull();
   });
 
   it('checks everything when only the lockfile changes', () => {
-    expect(ciScope(input(['package-lock.json']))).toEqual({ app: null, reason: 'only package-lock.json changed' });
+    expect(ciScope(input(['package-lock.json']))).toEqual({ apps: null, reason: 'only package-lock.json changed' });
   });
 
   it('checks everything when nothing changed', () => {
-    expect(ciScope(input([])).app).toBeNull();
+    expect(ciScope(input([])).apps).toBeNull();
   });
 
   it('checks everything when the app was removed', () => {
     const scope = ciScope(input(['apps/potatoes/package.json', 'apps/potatoes/src/App.tsx'], { appExists: () => false }));
-    expect(scope.app).toBeNull();
+    expect(scope.apps).toBeNull();
     expect(scope.reason).toContain('removed');
   });
 });
@@ -204,5 +212,17 @@ describe.skipIf(!hasGit && !process.env.CI_SCOPE_GIT_TESTS)('ci-scope.ts in a gi
     pullRequest(() => write('apps/potatoes/src/App.tsx', 'export {};\n'));
     git('checkout', '-q', 'pr');
     expect(run('--base', 'main')).toBe('potatoes');
+  });
+
+  it('covers every commit since --base, as a deploy does', () => {
+    pullRequest(() => write('apps/potatoes/src/App.tsx', 'export {};\n'));
+    // main~1 is live; "main moves on" (cheese) never deployed, and the pull request merged after it.
+    expect(run('--event', 'push', '--base', 'main~1')).toBe('cheese potatoes');
+    expect(run('--event', 'push', '--base', 'main')).toBe('potatoes');
+  });
+
+  it('prints nothing when platform code changed since --base', () => {
+    pullRequest(() => write('packages/sdk/index.ts', 'export const x = 1;\n'));
+    expect(run('--event', 'push', '--base', 'main~1')).toBe('');
   });
 });

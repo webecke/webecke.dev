@@ -1,6 +1,6 @@
 # Deploying the platform
 
-Every push to `main` deploys the platform: every app under `apps/`, Account
+Every push to `main` deploys the platform: the apps under `apps/` that changed, Account
 (`account.webecke.dev`) and the gate. Merging a pull request is the deploy; nobody
 runs `npm run deploy` by hand any more.
 
@@ -9,7 +9,8 @@ of this. The wedding site is an app here (`apps/wedding/`).
 
 ## How it works
 
-`.github/workflows/deploy.yml`, one run at a time:
+`.github/workflows/deploy.yml`, one run at a time. First it works out what's live
+(`scripts/deploy-base.mjs`), so it only handles the apps that changed since. Then:
 
 1. **Test and build** (`.github/workflows/test.yml`, the same checks every pull
    request gets). If anything fails, nothing deploys.
@@ -17,17 +18,17 @@ of this. The wedding site is an app here (`apps/wedding/`).
    inside a throwaway container with no network (`.github/sandbox.sh`), and no
    package's install scripts run at all.
    - **test:** the app checks, typechecks and all tests.
-   - **Build `<slug>`:** one job per app, each on its own runner from a clean checkout,
+   - **Build `<slug>`:** one job per app being deployed, each on its own runner from a clean checkout,
      so one app's build can't touch another's. It builds and bundles the app, checks
      the build changed no file in git, and uploads the bundle and `dist/` as that
      app's own artifact, `app-builds-<slug>`.
    - **platform:** builds the app template and packages Account and the gate, without
      deploying them.
-   - **build:** passes only if every app and **platform** built.
+   - **build:** passes only if every one of those apps and **platform** built.
 
-   A pull request that only changes one app checks and builds just that app
-   (`scripts/ci-scope.ts`; "Deploy" in [platform-spec.md](platform-spec.md)). The
-   deploy always runs everything.
+   A change that only touches apps checks and builds just those apps, on pull requests
+   and deploys alike (`scripts/ci-scope.ts`; "Deploy" in
+   [platform-spec.md](platform-spec.md)).
 2. **Deploy.** Holds the Cloudflare token, and only the steps that talk to Cloudflare
    get it. Nothing from the apps runs here:
    - Before installing anything, `scripts/check-workspace.mjs` checks package names and
@@ -44,15 +45,25 @@ of this. The wedding site is an app here (`apps/wedding/`).
 
    Then, in order:
    1. Account's database migrations;
-   2. each app: its database migrations, then the app;
+   2. each app that changed: its database migrations, then the app;
    3. Account;
    4. the gate. It goes last because it can only route to apps that already exist.
 
 GitHub's actions are pinned to exact commits, so a changed tag can't change what runs
 next to the token.
 
-Everything is deployed every time, even what didn't change: an unchanged Worker just
-gets an identical new version. That way a failed run is fixed by the next one.
+**What gets deployed.** Account and the gate, every time. Apps, only the ones that changed
+since the last successful deploy, so changes from a run that was replaced while waiting,
+or whose tests failed, go out with the next one. Every app is deployed when:
+
+- anything outside the apps' own folders changed (the SDK, UI, scripts, workflows, docs,
+  shared packages in the lockfile), or an app was removed;
+- the last deploy failed partway, so a failed run is still fixed by the next one;
+- someone re-ran an old deploy, or this run is itself a re-run of all jobs;
+- you use **Run workflow**.
+
+The **base** job's log says what it compared with, and the **Scope** step in **test** says
+which apps it picked and why.
 
 ## One-time setup
 

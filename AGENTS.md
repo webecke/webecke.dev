@@ -23,7 +23,8 @@ changing platform code.
 
 ## Ground rules
 
-- **`main` is production.** Every push to `main` deploys every app, Account and the gate
+- **`main` is production.** Every push to `main` deploys the apps that changed (all of them
+  if anything outside the apps changed), Account and the gate
   ([docs/deploying.md](docs/deploying.md)). Work on a branch and open a pull request;
   never push to `main`.
 - **Never deploy or touch production yourself.** Don't run `wrangler deploy`,
@@ -79,9 +80,10 @@ npx tsx scripts/build-guard.ts --base origin/main --author <name>[bot]   # would
 ```
 
 The CI on every pull request runs these same checks, and also builds every app and the
-template, and packages Account and the gate. A pull request that only changes one app
-(`scripts/ci-scope.ts`) gets that app's typecheck, tests and build, the checks on every app, and
-Account and the gate packaged; the rest is skipped. Run them before saying something is done, and
+template, and packages Account and the gate. A pull request that only changes apps
+(`scripts/ci-scope.ts`) gets those apps' typechecks, tests and builds, the checks on every app,
+and Account and the gate packaged; the rest is skipped. Deploys do the same with what changed
+since the last successful one. Run them before saying something is done, and
 report failures as they are.
 
 In one workspace: `npm test -w @webecke/account`, or `cd platform/account && npm run dev`.

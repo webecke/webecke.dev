@@ -52,7 +52,8 @@ scripts/gen-registry.ts  app.json files → registry.json + gate config
 .github/sandbox.sh       the container app code runs in, in CI; build-app.sh builds one app in it
 AGENTS.md                instructions for coding agents (CLAUDE.md points to it)
 scripts/check-apps.ts    the deploy's checks on every app
-scripts/ci-scope.ts      whether a pull request only changes one app, so CI checks just that one
+scripts/ci-scope.ts      which apps a change touches, if only apps, so CI and the deploy handle just those
+scripts/deploy-base.mjs  what's live: the commit a deploy compares itself with
 scripts/build-guard.ts   what the build bot's pull requests may change (docs/builders.md)
 apps/build/              build.webecke.dev: builders ask a bot for app changes
 site/                    the portfolio, moved from the repo root (to be overhauled; not part of the platform)
@@ -676,7 +677,7 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
    so no package's install script runs anywhere.
    - `test`: the app checks, then typechecks and the SDK, UI, Account, gate, scripts
      and app tests, in the sandbox (below).
-   - `plan`: the app checks, and their plan: one entry per app.
+   - `plan`: the app checks, and their plan: one entry per app to build.
    - `app`: one job per app (a matrix over the plan), each on its own runner from a
      clean checkout, so no app's build can touch another's. Each runs the app checks,
      then `.github/build-app.sh`: the app's `npm run build` and `wrangler deploy
@@ -696,19 +697,28 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
    on the base, and the change leaves who can open it and people's data alone. See
    "Builders" under Apps.
 
-   **One-app pull requests** (`scripts/ci-scope.ts`). When every file a pull request
-   changes is inside one `apps/<slug>/` (not `_template`), apart from lockfile changes
-   that `lockfile-diff.ts --app <slug>` allows, CI checks only that app: `test`
-   typechecks and tests just it, and the matrix builds just it. `platform` skips the
+   **Changes that only touch apps** (`scripts/ci-scope.ts`). When every changed file is
+   inside `apps/<slug>/` folders (not `_template`), apart from lockfile changes that are
+   only those apps' own entries (`lockfile-diff.ts`), CI checks only those apps: `test`
+   typechecks and tests just them, and the matrix builds just them. `platform` skips the
    template. Everything else still runs: the app checks on every app, and packaging
-   Account and the gate (both read every app's `app.json`). Anything else, and every
-   run that isn't a pull request (so every deploy), checks everything. The script
-   compares GitHub's merge commit with its first parent (the base branch's tip), so it
-   sees exactly what merging would change, renames counted on both sides; when in
-   doubt it checks everything. It isn't a security boundary: a pull request that edits
-   it or the workflows changes files outside `apps/`, so it gets a full run and waits
-   for the owner. The deploy doesn't rely on it either: it checks that every app in its
-   own plan has a build artifact.
+   Account and the gate (both read every app's `app.json`). Anything else, an app that was
+   removed included, checks everything. A pull request compares GitHub's merge commit with
+   its first parent (the base branch's tip), so it sees exactly what merging would change;
+   a deploy compares with what's live (next paragraph). Renames count on both sides; when
+   in doubt it checks everything. It isn't a security boundary: a pull request that edits
+   it or the workflows changes files outside `apps/`, so it gets a full run and waits for
+   the owner.
+
+   **What a deploy compares with** (`scripts/deploy-base.mjs`, in deploy.yml's `base`
+   job, before anything else). The commit of the latest deployment GitHub recorded for the
+   `production` environment, not the previous commit: a run that was replaced while
+   waiting, or whose tests failed, never deployed, so its changes go out with the next
+   one. Everything is checked and deployed when that deployment didn't succeed (some apps
+   may be newer than others), when it went back to an older commit than the one before it
+   (someone re-ran an old deploy), when its commit isn't in this one's history, for "Run
+   workflow" and re-runs of all jobs, and when GitHub can't say. Deploys run one at a time,
+   so the answer can't go stale. The job has `deployments: read` and no secrets.
 
    **The sandbox** (`.github/sandbox.sh`) is where all app code runs: tests, builds,
    Vite configs. It's a throwaway container (Ubuntu, pinned by digest and pulled from
@@ -737,7 +747,8 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
      an app could stand in for `wrangler` or `react`.
    - Then `npm ci --ignore-scripts`, with tools called by path (`node
      node_modules/wrangler/bin/wrangler.js`), never through `npx` or `.bin`.
-   - The app checks again.
+   - The app checks again, on every app. Then the deploy's plan keeps only the apps `test`
+     built, and every one of those must be in it.
    - Each app's build comes only from its own artifact: all `app-builds-*` artifacts
      are downloaded, each into a folder of its own name, and the deploy reads only
      `app-builds-<slug>/` for the apps in its own plan. One that's missing, or holds
@@ -745,15 +756,15 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
    - App databases: any `webecke-app-<slug>` that `wrangler d1 list` doesn't have is
      created (`wrangler d1 create`), then each app's id is written into its
      `wrangler.jsonc`, found by exact name (`scripts/app-databases.ts`).
-   - Then Account's migrations → each app (its D1 migrations, then the bundle from its
+   - Then Account's migrations → each app in the plan (its D1 migrations, then the bundle from its
      own artifact with `--no-bundle`, and only its own `dist/`; wrangler uploads any
      Durable Object `migrations` from its `wrangler.jsonc` that aren't applied yet) →
      Account (after building its registry, stylesheet, fonts and app icons) → gate
      (apps must exist before the gate binds them).
 
-Everything deploys every run, changed or not, so the live site matches `main` even after
-a failed run. Time grows with the number of apps; add change detection if it gets slow.
-(Pull requests already have it, above; the deploy doesn't.)
+Account and the gate deploy every run. Apps deploy when they changed since the last
+successful deploy, and all of them after a failed one, so the live site still matches
+`main` after a failed run.
 
 **App checks** (`scripts/check-apps.ts`). These are an allow-list: a wrangler key that
 isn't allowed fails, so new kinds of bindings can't slip through.
