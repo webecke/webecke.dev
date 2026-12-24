@@ -12,7 +12,7 @@ header; the app never builds a login.
 The games come in seven **game types** (`shared/games.ts`), by whether you think or react,
 alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook, Wordwood, Ninefold), **arcade** (Dungeon Dash, Parry,
 Spell Slinger, Tiles, Pulse, Star Slice, Beacon, Gatecrash, Night Shift, Puppy Patch), **turn based** (Tack, and the table games below: Chess,
-Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns and Mahjong, Emberwild and Chalice), **brawl**
+Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns, Mahjong, Connect 4, Filler and Dots and Boxes, Emberwild and Chalice), **brawl**
 (Goat Sumo, Goat Royale, Rang Riot, Bannerfall, Sol & Nox), **party** (Mafia, Undertow, Tuned In), **talk** (36 Questions, 20 Questions) and
 **scores**, shown as Score tracker (Skull King: score trackers for games played with real cards).
 
@@ -828,6 +828,32 @@ safe against a player with three sets out) are `shared/mahjong.ts`; the pages ar
 `Tile.tsx`: an ivory face on a jade back, with each suited tile's number in its corner). A
 view's `turns` only ever goes up, so passing one phone knows when to show the curtain.
 
+**Connect 4** (`/connect4`) is two players dropping discs in a board of 7 columns and 6
+rows; the first to line up 4 wins, and a full board is a draw. One drop can finish more
+than one line, and all of them light up. Out of time, a disc drops in a random open
+column. The rules and computer players are `shared/connect4.ts` (hard searches as deep as
+a set number of positions allows: a count, not a clock, since time stands still inside a
+Worker's request); the board is `src/games/connect4/Board.tsx`, where a whole column is the
+button.
+
+**Filler** (`/filler`) is two players flooding a board of six colors from opposite corners.
+A move picks a color: your whole patch turns that color and takes every tile of it that
+touches. You can't pick your own color or the other player's. The first to own more than
+half the board wins; a full board split evenly is a draw, and after 6 moves in a row that
+take nothing, the most tiles wins. No two touching tiles start the same color. A table
+online can be 8 × 7 or 10 × 9. Out of time, a random color is picked. The rules and
+computer players are `shared/filler.ts`; the board is `src/games/filler/Board.tsx` (each
+color has its own symbol, in `candy.tsx`). Going first helps, so a rematch swaps who does.
+
+**Dots and Boxes** (`/dots`) is two players drawing lines between dots. Closing a box makes
+it yours and you go again, so `toAct` stays on you and the other player isn't told it's
+their turn until it is. It plays to the last line; most boxes wins, and the same is a draw.
+A table online can be 4, 5 or 6 boxes a side. Out of time, a random line is drawn. The
+rules and computer players are `shared/dots.ts` (hard counts chains, leaves the last boxes
+of one to keep control, and searches the endgame); the board is `src/games/dots/Board.tsx`:
+on a touch screen the first tap picks a line and the second draws it, and a run of boxes
+replays line by line.
+
 **Goat Sumo** (`/sumo`) is two goats in a shrinking ring, live on one phone laid flat
 between two players (`/sumo/play/friend`: the bottom half of the screen is Red's button,
 the top half, upside down, Blue's; A and L on a keyboard), or one player against the
@@ -1374,6 +1400,9 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/tv.ts` | What a page on a TV needs (Undertow's and Webecke Party's): growing with the screen, keeping it awake, full screen |
 | `src/components/PlayFrame.tsx` | Full screen play for the real-time games (the arcade games, Spellweave, Goat Sumo and a Goat Royale brawl here): a button that pins the game over the whole page (and asks the browser for full screen where it can, not on iPhone), locks scrolling and keeps the screen awake; `Fit` sizes a board to the room it has; `useQuietFocus` focuses a button without scrolling the page |
 | `src/games/mahjong/` | Mahjong's pages (`MahjongPages.tsx`; they load lazily: the front page, settings and how to play), the table (`Board.tsx`: the felt from your seat, the tile on offer, what you can do, your hand, the end of a hand, the scores and what happened), the tiles (`Tile.tsx`, and `TileArt` for the tutorial) and the icon (`MahjongIcon.tsx`) |
+| `src/games/connect4/` | Connect 4's pages (`Connect4Pages.tsx`; they load lazily), the board (`Board.tsx`), its discs (`Disc.tsx`) and icon |
+| `src/games/filler/` | Filler's pages (`FillerPages.tsx`; they load lazily), the board and color buttons (`Board.tsx`), the colors and their symbols (`candy.tsx`) and icon |
+| `src/games/dots/` | Dots and Boxes' pages (`DotsPages.tsx`; they load lazily), the paper (`Board.tsx`) and icon |
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`: Host a game opens a party room with Undertow picked) and practice (`Practice.tsx`). Its screens in a party room (`Party.tsx`: the phone, the host's rules (`Rules.tsx`) and the TV), the dive (`Screen.tsx`: the reveal, play, meetings and the end), the map on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons and stick over it (`PlayField.tsx`), the small map, the big one and the host's map picker (`MapView.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), the TV's screen (`TvGame.tsx`), how a sabotage looks on both (`Emergency.tsx`: the alarm frame, the splash when one starts or is fixed, what to fix) and the art (`art.tsx`) |
 | `src/games/tuned/` | Tuned In's pages (`TunedPages.tsx`): the front page (it loads lazily; its Start a party opens a room with Tuned In picked), and the screens a party room shows (`src/party/screens/tuned.tsx`): the setup (`TunedSettings`), a game on a phone (`TunedPlay`: the clue, tuning, the reveal, the end, the room and the host's tools) and on the TV (`TunedTvScreen`). Also the dial (`Dial.tsx`: the signal, the bands, your needle, everyone's at the reveal; `geometry.ts` places them), the TV's sounds (`sound.ts`, `cues.ts`) and the icon (`art.tsx`) |
@@ -1453,6 +1482,9 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/skyfleet.ts` | Skyfleet's rules, what each side sees, and computer captains (no React) |
 | `shared/heist.ts` | Heist Night's museum, roles, rounds, what each role sees, and computer crewmates (no React) |
 | `shared/mahjong.ts` | Mahjong's tiles, deal, turns, claims and kongs, winning hands and faan, the clock, what each seat sees, and the computer players (no React) |
+| `shared/connect4.ts` | Connect 4's rules and computer players (no React) |
+| `shared/filler.ts` | Filler's deal, flooding and computer players (no React) |
+| `shared/dots.ts` | Dots and Boxes' lines, boxes and computer players (no React) |
 | `shared/crowns.ts` | Four Crowns' realm, orders and battles, harvests, and computer kingdoms (no React) |
 | `shared/rangriot/` | Rang Riot's arenas (`maps.ts`), rules and physics (`rules.ts`), computer critters (`bots.ts`), critters' colors (`online.ts`) and Rang Riot in a party room (`activity.ts`) (no React) |
 | `shared/royale.ts` | Goat Royale's rules, physics and computer goats (no React) |
@@ -1571,6 +1603,9 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
     The museum map itself is night in both modes.
   - Mahjong: `jade`, deep jade and lantern gold on pale rice paper; a lamplit hall by
     night. The felt (`.mj-felt`) and the tiles are the same in both modes.
+  - Connect 4: `connect4`, a blue board on pale sky, with red star and yellow moon discs.
+  - Filler: `filler`, glossy candy tiles on pale violet; a dark plum by night.
+  - Dots and Boxes: `dots`, blue and orange ink on graph paper; a dark slate by night.
   - Four Crowns: `heraldry`, wine red and crown gold on vellum, serif headings; a
     candlelit great hall by night. The realm itself is the same in both modes.
   - Bannerfall: `bannerfall`, banner blue and gold on pale meadow; a dark camp by night.

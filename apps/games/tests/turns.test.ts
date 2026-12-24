@@ -11,6 +11,7 @@ import type { GameData, Seat } from '../worker/tack/game';
 import type { TableData } from '../shared/table/table';
 import type { Person } from '../shared/venue';
 import { SEAT_GAMES, SEAT_NAMES } from '../shared/seats';
+import { rulesFor } from '../shared/table/games';
 import { mahjong } from '../shared/mahjong';
 import { testDb } from './d1';
 
@@ -210,4 +211,67 @@ describe('in Tack', () => {
     await ply(2, 4, s);
     expect(sent.at(-1)).toEqual({ game: 'tack', ref: 'abcdefghjk', notices: [{ userId: 'u-alex', title: 'Sam won Tack' }] });
   });
+});
+
+describe('a whole game of each quick two-player game', () => {
+  for (const game of ['connect4', 'filler', 'dots'] as const) {
+    it(`${SEAT_NAMES[game]}: one notification each time the move changes hands, none for going again, and the result`, async () => {
+      const rules = rulesFor(game);
+      const { db } = testDb();
+      const fake = fakeNotify();
+      let data: TableData | null = null;
+      let s = 7;
+      const rand = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
+      const host = new TableHost({
+        load: () => (data ? structuredClone(data) : null),
+        save: (d) => (data = structuredClone(d)),
+        sockets: () => [], // Nobody has the game open.
+        db,
+        alarmAt: () => {},
+        now: () => new Date(T),
+        rand,
+        notify: (n) => sendTurnNotices({ WEBECKE_NOTIFY: fake }, n, (m, e) => { throw new Error(m, { cause: e }); }),
+      });
+      const now = () => data as unknown as TableData;
+      const as = (user: Person): Socket => ({ user, send: () => {} });
+      const sentBy = async (user: Person, msg: unknown) => {
+        const from = fake.messages.length;
+        await host.message(as(user), JSON.stringify(msg));
+        return fake.messages.slice(from);
+      };
+      await host.create({ code: 'BCDF', game, host: ann, reuseAfterMs: 1000 });
+      expect(await sentBy(ben, { t: 'join' })).toEqual([]);
+      const link = { path: `/${game}/BCDF`, tag: `turn:${game}:BCDF` };
+      const name = SEAT_NAMES[game]!;
+      const people = [ann, ben];
+      expect(await sentBy(ann, { t: 'start' })).toEqual([{ to: ['u-ann'], title: `It's your turn in ${name}`, ...link }]);
+
+      let again = 0;
+      while (now().phase === 'playing') {
+        const toAct = rules.toAct(now().state);
+        expect(toAct).toHaveLength(1);
+        const seat = toAct[0]!;
+        const version = now().version;
+        const sent = await sentBy(people[seat]!, { t: 'move', move: rules.bot(now().state, seat, 'easy', rand) });
+        expect(now().version).toBeGreaterThan(version);
+        if (now().phase !== 'playing') {
+          const places = now().places!;
+          const titles = new Map(sent.flatMap((m) => (m.to as string[]).map((id) => [id, m.title])));
+          const draw = places[0] === places[1];
+          people.forEach((p, i) => {
+            const winner = people[places.indexOf(1)]!;
+            expect(titles.get(p.id)).toBe(draw ? `${name} ended in a draw` : places[i] === 1 ? `You won ${name}` : `${winner.name} won ${name}`);
+          });
+        } else if (rules.toAct(now().state)[0] === seat) {
+          again++;
+          expect(sent).toEqual([]);
+        } else {
+          expect(sent).toEqual([{ to: [people[1 - seat]!.id], title: `${people[seat]!.name} played, it's your turn in ${name}`, ...link }]);
+        }
+      }
+      // Dots and Boxes is the one where you go again.
+      if (game === 'dots') expect(again).toBeGreaterThan(0);
+      else expect(again).toBe(0);
+    });
+  }
 });
