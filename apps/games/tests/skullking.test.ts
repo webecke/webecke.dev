@@ -374,6 +374,43 @@ describe('the expansion pack', () => {
   });
 });
 
+describe('two players and Graybeard’s ghost', () => {
+  const two = () => game({}, ['Ann', 'Ben']);
+
+  it('counts his tricks toward the cards dealt, and gives him no score', () => {
+    const l = two();
+    expect(problemsOf(l, round(2, [2, 0], [2, 0], { ghost: 3 }), 4)).toEqual([]);
+    expect(problemsOf(l, round(2, [2, 0], [2, 0], { ghost: 2, lost: 1 }), 4)).toEqual([]);
+    expect(problemsOf(l, round(2, [2, 0], [2, 0]), 4)[0].message).toMatch(/3 tricks still to hand out/);
+    expect(problemsOf(l, round(2, [2, 0], [2, 0], { ghost: 4 }), 4)[0].message).toMatch(/1 trick too many/);
+    expect([0, 1].map((seat) => pts(l, round(2, [2, 0], [2, 0], { ghost: 3 }), 4, seat))).toEqual([40, 50]);
+  });
+
+  it('scores a round he won outright, and keeps his tricks when it’s saved and fixed', () => {
+    let l = editDraft(two(), () => round(2, [0, 1], [0, 0], { ghost: 1 }));
+    l = scoreDraft(toTricks(l), 3);
+    expect(totalsOf(l)).toEqual([10, -10]);
+    expect(parseLedger(JSON.parse(JSON.stringify(l)))).toEqual(l);
+    expect(totalsOf(editRound(l, 0, round(2, [0, 1], [0, 1])))).toEqual([10, 20]);
+  });
+
+  it('is only there with 2 players', () => {
+    expect(problemsOf(game(), round(3, [1, 1, 0], [1, 1, 0], { ghost: 1 }), 2)).toHaveLength(1);
+    const three = JSON.parse(JSON.stringify(game()));
+    three.draft.round.ghost = 1;
+    expect(parseLedger(three)).toBeNull();
+    const bad = JSON.parse(JSON.stringify(two()));
+    bad.draft.round.ghost = -1;
+    expect(parseLedger(bad)).toBeNull();
+  });
+
+  it('reads a game saved before he had a row', () => {
+    const old = JSON.parse(JSON.stringify(two()));
+    delete old.draft.round.ghost;
+    expect(parseLedger(old)).toEqual(two());
+  });
+});
+
 describe('the cards in the deck', () => {
   it('counts the box and the expansion pack', () => {
     expect(deckSize(DEFAULT_SETS)).toBe(74);
