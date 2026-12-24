@@ -24,7 +24,7 @@ changing platform code.
 ## Ground rules
 
 - **`main` is production.** Every push to `main` deploys the apps that changed (all of them
-  if anything outside the apps changed), Account and the gate
+  if anything outside the apps changed), and Account and the gate when they could differ
   ([docs/deploying.md](docs/deploying.md)). Work on a branch and open a pull request;
   never push to `main`.
 - **Never deploy or touch production yourself.** Don't run `wrangler deploy`,

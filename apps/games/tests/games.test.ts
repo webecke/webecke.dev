@@ -11,7 +11,7 @@ const ann = { id: 'dev:ann@example.com', name: 'ann', email: 'ann@example.com', 
 
 describe('the games', () => {
   it('gives every game a type', () => {
-    expect(gamesOfType('puzzle')).toEqual(['waddle', 'birdle', 'maki', 'rounds', 'weave', 'gemnook']);
+    expect(gamesOfType('puzzle')).toEqual(['waddle', 'birdle', 'maki', 'rounds', 'weave', 'gemnook', 'wordwood']);
     expect(gamesOfType('arcade')).toEqual(['dash', 'parry', 'slinger', 'tiles', 'pulse', 'starslice', 'buzzybee', 'beacon', 'gatecrash', 'nightshift', 'puppatch']);
     expect(gamesOfType('turn-based')).toEqual(['chess', 'tack', 'tidepool', 'skyfleet', 'runes', 'orbit', 'heist', 'crowns', 'ember', 'chalice', 'lowstar']);
     expect(gamesOfType('brawl')).toEqual(['sumo', 'royale', 'rangriot', 'bannerfall', 'solnox']);
@@ -40,6 +40,7 @@ describe('addresses', () => {
 
   it('sends each game’s requests to its own API', async () => {
     expect(await call('/api/waddle/boards/furthest')).toMatchObject({ status: 200, body: { board: 'furthest' } });
+    expect(await call('/api/wordwood/boards/furthest')).toMatchObject({ status: 200, body: { board: 'furthest' } });
     expect(await call('/api/birdle/boards/wins')).toMatchObject({ status: 200, body: { board: 'wins' } });
     for (const game of gamesOfType('arcade').filter((g) => g !== 'pulse' && g !== 'starslice' && g !== 'beacon' && g !== 'gatecrash' && g !== 'nightshift')) expect(await call(`/api/${game}/boards/best`)).toMatchObject({ status: 200, body: { board: 'best' } });
     expect((await call('/api/chess/games')).status).toBe(200);

@@ -26,7 +26,7 @@
  *         /royale  Goat Royale;  /royale/play/<foes>/<level>  a brawl on this screen;
  *                  /royale/<CODE>(/tv)  an old party mode link: goes to wherever the code is now
  *         /rangriot  Rang Riot;  /rangriot/play  a match on this screen;  /rangriot/<CODE>(/tv)  old party mode links, forwarded
- *         /weave  Spellweave's map of levels;  /weave/<n>  level n
+ *         /weave  Spellweave's map of levels;  /weave/<n>  level n;  /weave/leaderboard(/stars|/score)  its leaderboards
  *         /dash, /parry, /slinger, /tiles  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles;
  *         /<game>/leaderboard(/today)  their leaderboards, all time and today (/best is all time too)
  *         /questions  36 Questions: the packs and your game so far;  /questions/make  make your own deck;
@@ -56,6 +56,8 @@
  *                  /lowstar/heroes  every hero you have;  /lowstar/heroes/<id>  one hero;
  *                  /lowstar/floor/<n>  a fight on floor n
  *         /gemnook  Gem Nook's pictures;  /gemnook/<n>  picture n
+ *         /wordwood  Wordwood's levels;  /wordwood/<n>  level n;  /wordwood/today  today's search;
+ *                  /wordwood/leaderboard…  its leaderboards (see WordwoodLeaderboard.tsx)
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
  * birds were leaderboards. Only the bird games (Waddles and Birdle) have leader birds;
@@ -82,6 +84,8 @@ import { loadProgress } from './games/waddle/storage';
 import type { ArcadeGame } from '../shared/arcade';
 import { levelAt } from '../shared/weave-levels';
 import { isLevelNumber as gemnookLevel } from '../shared/gemnook-levels';
+import { isLevelNumber as wordwoodLevel } from '../shared/wordwood';
+import { parseRound as wordwoodRound } from '../shared/wordwood-board';
 import { ArcadeLeaderboardPage } from './games/arcade/Leaderboard';
 import { Hub } from './Hub';
 import { Link, navigate, usePath } from './router';
@@ -185,10 +189,15 @@ const TilesPlay = lazy(() => import('./games/tiles/TilesPlay').then((m) => ({ de
 const WeaveMap = lazy(() => import('./games/weave/WeaveMap').then((m) => ({ default: m.WeaveMap })));
 // The tutorial card's pictures load only on a game's pages.
 const Tutorial = lazy(() => import('./tutorial/Tutorial').then((m) => ({ default: m.Tutorial })));
+const WeaveLeaderboard = lazy(() => import('./games/weave/WeaveLeaderboard').then((m) => ({ default: m.WeaveLeaderboardPage })));
 const WeavePlay = lazy(() => import('./games/weave/WeavePlay').then((m) => ({ default: m.WeavePlay })));
 const GemnookHome = lazy(() => import('./games/gemnook/GemPages').then((m) => ({ default: m.GemnookHome })));
 const StatsPage = lazy(() => import('./StatsPage').then((m) => ({ default: m.StatsPage })));
 const GemnookPlay = lazy(() => import('./games/gemnook/GemPages').then((m) => ({ default: m.GemnookPlay })));
+const WordwoodLeaderboard = lazy(() => import('./games/wordwood/WordwoodLeaderboard').then((m) => ({ default: m.WordwoodLeaderboardPage })));
+const WordwoodHome = lazy(() => import('./games/wordwood/WordwoodPages').then((m) => ({ default: m.WordwoodHome })));
+const WordwoodLevel = lazy(() => import('./games/wordwood/WordwoodPages').then((m) => ({ default: m.WordwoodLevel })));
+const WordwoodToday = lazy(() => import('./games/wordwood/WordwoodPages').then((m) => ({ default: m.WordwoodToday })));
 
 export function App() {
   const path = usePath().replace(/\/+$/, '') || '/';
@@ -802,10 +811,49 @@ function Page({ path: asked }: { path: string }) {
       </Loading>
     );
   }
+  if (path === '/wordwood')
+    return (
+      <Loading>
+        <WordwoodHome />
+      </Loading>
+    );
+  if (path === '/wordwood/today')
+    return (
+      <Loading>
+        <WordwoodToday key={today()} />
+      </Loading>
+    );
+  const wordwoodBoard = path.match(/^\/wordwood\/leaderboard(?:\/(furthest|level\/[1-9]\d{0,5}|daily\/\d{4}-\d{2}-\d{2}))?$/);
+  if (wordwoodBoard) {
+    const board = wordwoodBoard[1]?.replace('/', ':') ?? `daily:${today()}`;
+    if (board !== 'furthest' && !wordwoodRound(board)) return <NotFound text="There’s no leaderboard here." back="/wordwood/leaderboard" />;
+    return (
+      <Loading>
+        <WordwoodLeaderboard board={board} />
+      </Loading>
+    );
+  }
+  const wordwood = path.match(/^\/wordwood\/([1-9]\d{0,5})$/);
+  if (wordwood) {
+    const n = Number(wordwood[1]);
+    if (!wordwoodLevel(n)) return <NotFound text="There’s no level here." back="/wordwood" />;
+    return (
+      <Loading>
+        <WordwoodLevel key={n} n={n} />
+      </Loading>
+    );
+  }
   if (path === '/weave')
     return (
       <Loading>
         <WeaveMap />
+      </Loading>
+    );
+  const weaveBoard = path.match(/^\/weave\/leaderboard(?:\/(stars|score))?$/);
+  if (weaveBoard)
+    return (
+      <Loading>
+        <WeaveLeaderboard key={path} board={(weaveBoard[1] as 'stars' | 'score' | undefined) ?? 'level'} />
       </Loading>
     );
   const weave = path.match(/^\/weave\/([1-9]\d{0,5})$/);

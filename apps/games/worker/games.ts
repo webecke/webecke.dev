@@ -13,6 +13,7 @@ import { fail } from './http';
 import { handleSkullKing } from './skullking/api';
 import { handleMafia } from './mafia/api';
 import { handleMaki } from './maki';
+import { handleWeave } from './weave';
 import { handleStarslice } from './starslice';
 import { handleTable } from './table/api';
 import { handleTack } from './tack/api';
@@ -23,6 +24,7 @@ import { handleSaves } from './saves';
 import { handleSeats } from './seats';
 import { handleCodes } from './venue/codes';
 import { handleWaddle } from './waddle';
+import { handleWordwood } from './wordwood';
 
 /** Answers a request under /api/<id>/. `now` is for tests. */
 export type GameApi = (request: Request, env: Env, user: WebeckeUser | null, now?: Date) => Promise<Response>;
@@ -34,7 +36,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   parry: (request, env, user, now) => handleArcade('parry', request, env, user, now),
   slinger: (request, env, user, now) => handleArcade('slinger', request, env, user, now),
   tiles: (request, env, user, now) => handleArcade('tiles', request, env, user, now),
-  weave: (request, env, user, now) => handleArcade('weave', request, env, user, now),
+  // Spellweave keeps its levels in an account save; its leaderboards read those (and its old arcade board still answers).
+  weave: (request, env, user, now) => handleWeave(request, env, user, now),
   buzzybee: (request, env, user, now) => handleArcade('buzzybee', request, env, user, now),
   puppatch: (request, env, user, now) => handleArcade('puppatch', request, env, user, now),
   // Chess is a table game; games from before it moved there still play out under /api/chess/games.
@@ -93,6 +96,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   lowstar: async () => fail('Not found', 404),
   // Gem Nook keeps its pictures on the phone, and in the account save when signed in.
   gemnook: async () => fail('Not found', 404),
+  // Wordwood keeps its levels in an account save; its API is its leaderboards.
+  wordwood: handleWordwood,
 };
 
 /** A request for /api/…: to its game's API, or 404 if there's no such game. */

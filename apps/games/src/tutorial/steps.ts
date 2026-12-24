@@ -141,6 +141,10 @@ export const ART_NAMES = [
   'gemnook-2',
   'gemnook-3',
   'gemnook-4',
+  'wordwood-1',
+  'wordwood-2',
+  'wordwood-3',
+  'wordwood-4',
   'skullking-1',
   'skullking-2',
   'skullking-3',
@@ -867,6 +871,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Fill the picture',
       text: 'Finish when every socket holds its color. Undo the last move, or restart if the tray is full and stuck.',
       art: 'gemnook-4',
+    },
+  ],
+  wordwood: [
+    {
+      title: 'Find every word',
+      text: 'Each word in the list hides in the grid in a straight line. Find them all to clear the level.',
+      art: 'wordwood-1',
+    },
+    {
+      title: 'Drag across it',
+      text: 'Drag from a word’s first letter to its last, or tap the first letter and then the last. Found words stay marked.',
+      art: 'wordwood-2',
+    },
+    {
+      title: 'New ways to hide',
+      text: 'Words start out across and down. Later levels add diagonals, then backwards, and at last every way.',
+      art: 'wordwood-3',
+    },
+    {
+      title: 'Levels grow',
+      text: 'Grids get bigger, with more and longer words. A hint lights a first letter; clear a grid with none for 3 stars.',
+      art: 'wordwood-4',
     },
   ],
   skullking: [

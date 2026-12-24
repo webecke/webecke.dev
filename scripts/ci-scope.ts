@@ -17,6 +17,10 @@
  *     shared package changed under the other apps.
  * Otherwise it prints an empty line: check everything. Why, either way, goes to stderr.
  *
+ * With `--platform` it prints "false" when only apps changed and none of it is something
+ * Account and the gate are built from (an app's app.json or icon.svg: gen-registry.ts,
+ * app-icons.ts), so a deploy can leave those two as they are. Otherwise "true".
+ *
  * In CI, actions/checkout on a pull request checks out GitHub's merge commit: the pull
  * request merged into the tip of its base branch. Its first parent is that tip, so
  * HEAD^1..HEAD is exactly what merging would change. The checkout needs fetch-depth 2
@@ -29,14 +33,19 @@
  */
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { ICON_FILE } from '@webecke/ui/icons';
 import { lockfileDiff, SLUG, type LockDiff } from './lockfile-diff';
 
 const LOCKFILE = 'package-lock.json';
+/** The files in an app that Account and the gate are built from. */
+const PLATFORM_FILES = ['app.json', ICON_FILE];
 const IN_APP = new RegExp(`^apps/(${SLUG})/.`);
 
 export interface Scope {
   /** The only apps to check, sorted, or null for everything. Never empty. */
   apps: string[] | null;
+  /** Whether Account or the gate could come out different. Always true for everything. */
+  platform: boolean;
   /** Why, for the log. */
   reason: string;
 }
@@ -50,7 +59,7 @@ export interface ScopeInput {
   lockfile: () => LockDiff;
 }
 
-const all = (reason: string): Scope => ({ apps: null, reason });
+const all = (reason: string): Scope => ({ apps: null, platform: true, reason });
 
 export function ciScope({ changed, appExists, lockfile }: ScopeInput): Scope {
   if (changed.length === 0) return all('no files changed');
@@ -74,7 +83,8 @@ export function ciScope({ changed, appExists, lockfile }: ScopeInput): Scope {
     const problem = diff.problems[0] ?? (other && `apps/${other}: changed too`);
     if (problem) return all(`${LOCKFILE} changes more than the own entries of ${names}: ${problem}`);
   }
-  return { apps, reason: `only ${names} changed` };
+  const platform = apps.some((app) => PLATFORM_FILES.some((file) => changed.includes(`apps/${app}/${file}`)));
+  return { apps, platform, reason: `only ${names} changed` };
 }
 
 export function git(args: string[]): string {
@@ -112,5 +122,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     });
   }
   console.error(scope.apps ? `CI scope: ${scope.reason}` : `CI scope: everything (${scope.reason})`);
-  console.log(scope.apps?.join(' ') ?? '');
+  console.log(args.includes('--platform') ? String(scope.platform) : (scope.apps?.join(' ') ?? ''));
 }

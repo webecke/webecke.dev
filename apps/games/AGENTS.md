@@ -10,7 +10,7 @@ play without signing in. People who are signed in see their picture and Sign out
 header; the app never builds a login.
 
 The games come in seven **game types** (`shared/games.ts`), by whether you think or react,
-alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook), **arcade** (Dungeon Dash, Parry,
+alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook, Wordwood), **arcade** (Dungeon Dash, Parry,
 Spell Slinger, Tiles, Pulse, Star Slice, Beacon, Gatecrash, Night Shift, Puppy Patch), **turn based** (Tack, and the table games below: Chess,
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, Emberwild and Chalice), **brawl**
 (Goat Sumo, Goat Royale, Rang Riot, Bannerfall, Sol & Nox), **party** (Mafia, Undertow, Tuned In), **talk** (36 Questions, 20 Questions) and
@@ -20,7 +20,8 @@ Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, Emb
 (only if this phone sat in a party room in the last hour and the room is still going:
 `src/party/back.ts`), and a small **Start a party** link (Webecke Party, below), **Your games** (your
 online games with other people, your move first), **Favorites** (just the icons, scrolling
-sideways), **Today** (the daily puzzles), **Popular games** (the 5 most played this week,
+sideways), **Today** (the daily puzzles in one row, scrolling sideways: the ones you still
+have to do first, then the ones you've done, each with your favorites first, then in the app's order), **Popular games** (the 5 most played this week,
 the first one twice as wide) and **All games** (a search box, the Who's playing? filter, then
 a section for each type, each with its Lucide icon in `TYPE_ICONS`). Nothing on it names a
 game: it all comes from the games' own lists. A new game shows up by itself, with its
@@ -66,6 +67,7 @@ Where it is now:
 - The arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee), "Run over"
   (`RunOver` in `src/games/arcade/Arcade.tsx`): the score and the all-time board.
 - Star Slice, a level done: levels finished.
+- Wordwood, a level or today's search done: that round's times, under where this finish landed.
 
 A round that's lost (a Maki jam, Waddles out of lives, Star Slice out of hearts) doesn't
 move you on a board, so it doesn't show one. Birdle has no drawer: a finished daily word
@@ -277,14 +279,20 @@ every few moves; hex pushed off the top loses the level. Bigger matches leave a 
 gem**: 4 in a line **Fire** (clears its row or column), an L or T **Nova** (a blast around
 it), a 2×2 square **Wisp** (flies to a goal and clears it), and 5 in a line a **Storm** orb
 (swap it with a gem to strike every gem of that kind). Swapping two charged gems together
-combines them. Moves left when the goals are met set off a **surge** of points. One star
+combines them. A swap is one move, however long its cascades run. Moves left when the goals
+are met set off a **surge** of points, except on a level whose only goal is a score: it plays
+every move (`playsOut`), so a big cascade early doesn't end it. One star
 needs the goals; two and three need the level's scores in `stars`, which were set from many
 plays by a simple computer player (good enough to win most levels), so they may want
 adjusting after people play. Progress (stars and best score per level) is an account save
 (`progress.ts`, `shared/weave-save.ts`): kept for each person on the phone, and in their
-account once they're signed in; a level opens when the one before is won. Spellweave no
-longer sends runs to the arcade leaderboard; its old rows, and `weave` in `ARCADE_GAMES`,
-stay so the API and old boards keep working. A move resolves at once in the rules, which
+account once they're signed in; a level opens when the one before is won. Its
+**leaderboards** (`/weave/leaderboard`, `/stars`, `/score`; `WeaveLeaderboard.tsx`, top 5
+under the map) are read from everyone's Spellweave account save by `worker/weave.ts`
+(`GET /api/weave/leaders/<board>`, ranked by `shared/weave-board.ts`), so nothing extra is
+sent: signed-in people who have won a level are on them, by account id, with the name they
+chose for their account. Spellweave no longer sends runs to the arcade leaderboard; its old
+rows, and `weave` in `ARCADE_GAMES`, stay so the API and old boards keep working. A move resolves at once in the rules, which
 keep each stage in `frames`; the page plays them back, so pieces slide, fall (further falls
 take longer), pop and cast (CSS on `.weave-*` in `src/styles.css`, quieter for people who
 reduce motion).
@@ -300,6 +308,49 @@ the next one you can play, plus locked ones ahead. Progress (levels finished) is
 account save (`gemnook`): kept for each
 person on the phone, and in their account once they're signed in. There is no
 leaderboard.
+
+**Wordwood** (`/wordwood`; its id is `wordwood`) is a word search played level by level,
+like Waddles: drag across each word in the list (the line snaps to the nearest of the eight
+ways), or tap its first letter and then its last, or use the arrow keys and Enter. A word
+counts read either way. Found words stay marked in their own highlighter color, and their
+chip in the list is crossed out in it. The letters picked so far show above the grid, where
+a finger doesn't cover them.
+
+- Levels come from a seed (`level:12`, `daily:2026-12-24`), so everyone gets the same grid,
+  and there's no last level. `recipeFor` in `shared/wordwood.ts` sets how hard each is: the
+  grid grows from 6×6 to 12×12 (`sizeFor`), words go from 4 to 16 (`wordCountFor`), each
+  theme's easy, middle and hard words mix in (`mixFor`), and the ways words run open in
+  steps (`DIR_STEPS`): across and down, then diagonally down (level 4), diagonally up (8),
+  backwards (12) and every way (18). A level that brings in a way puts its longest word that
+  way and says so above the grid. From level 10 some spare letters come from the hidden words,
+  and from level 20 near misses (a word less its last letter) are planted.
+- `makePuzzle` checks every grid: each word is in it exactly once, no word hides inside
+  another, and the spare letters spell nothing rude (`BLOCKED`, ROT13). The themes and their
+  words are `shared/wordwood-words.ts`; each level takes one, every theme once before any
+  comes back.
+- **Today's search** (`/wordwood/today`) is an 11×11 grid with every way open, the same for
+  everyone that day.
+- A clock runs while the grid is on screen (Pause hides the letters). **Hint** lights the
+  first letter of a word still hidden; the first one of a round asks first, as it costs the
+  round its time on the leaderboard. Stars: 3 with no hints, 2 with one, 1 with more.
+  Finishing opens a drawer with the stars, the time and how it compares with your best.
+- Progress (levels finished, and the best time and most stars on each level and day) is an
+  account save (`wordwood`, `shared/wordwood-save.ts`). A round partway through stays in
+  sessionStorage. Sound (made with Web Audio) is a switch on its page, kept on the phone; it
+  shares Waddles' vibrate switch.
+- **Leaderboards** (`/wordwood/leaderboard`: Today, Levels, Furthest) are laid out like
+  Waddles' leader birds, for anyone signed in: fastest on each level and each day's search,
+  and the highest level each person has cleared. **Every finish is a try**, numbered in the
+  order they were played; one without a hint gets a time, and a hinted one gets none but
+  still counts as a try. A day takes tries only while it's open. A time board shows each
+  person's **first try**, or (**Best try**, the default) that and their fastest too if it
+  came later. Today's and the furthest show on Wordwood's page, each round's under its grid
+  and in its drawer. The API is `worker/wordwood.ts`; rows are in `wordwood_solves` and
+  `wordwood_progress` (migration `0037`, which also put everyone's levels from before on
+  the furthest board from their account saves; their old times aren't on the time boards,
+  as a save doesn't say if a hint was used). Finishes wait in the outbox
+  (`wordwood-solves`, `src/games/wordwood/sync.ts`), and one claimed from a guest's play is
+  left out (`earlier`) if it was played before a try the person already has.
 
 **Chess** (`/chess`) is a table game (see "Table games" below): against the computer, with
 a friend passing one phone, or online by a join code (`/chess/<CODE>`). The host picks
@@ -1217,6 +1268,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/solnox/` | Sol & Nox's pages (`SolnoxPages.tsx`; they load lazily): the front page (its online card opens a party room with Sol & Nox picked) and a level on one keyboard. In a party room (`SolnoxParty.tsx`): the banner, the settings, picking seats and the level on a player's page and the TV, and the level card with Next level. Also the canvas and its loop (`Stage.tsx`: keys, 120 steps a second), where each character is (`engine.ts`: on one keyboard, and the room's clock and the others drawn a moment behind; `party.ts`: in a party room), the drawing (`draw.ts`: the camera, tiles, gates, lifts, beetles, the characters in their team's shades) and the icon and characters (`art.tsx`) |
 | `src/games/nightshift/` | Night Shift's pages (`NightShiftPages.tsx`; they load lazily): the front page with your record, and a run (pause, the cleared and caught cards). Also the canvas and the phone's pad (`PlayField.tsx`), the tower drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps (`storage.ts`) |
 | `src/games/puppatch/` | Puppy Patch's pages (`PuppatchPages.tsx`; they load lazily): the levels list and a full-screen level (pause, the complete and run-over cards). Also the canvas drawing (`draw.ts`), the icon (`art.tsx`), sounds (`sound.ts`) and what it keeps on the phone (`storage.ts`) |
+| `src/games/wordwood/` | Wordwood's pages (`WordwoodPages.tsx`; they load lazily): the front page (levels, today's search, the ways words run, settings) and a round (clock, hint, pause, word list, the finish drawer). Also the grid (`Board.tsx`: dragging, tapping and keys), the icon, forest and highlighter colors (`art.tsx`), sounds (`sound.ts`), the leaderboards (`WordwoodLeaderboard.tsx`, `ranking.ts` for where a finish landed, `sync.ts` for sending them) and what it keeps (`storage.ts`) |
 | `src/games/gatecrash/` | Gatecrash's pages (`GatecrashPages.tsx`; they load lazily): the front page with the upgrades and the levels so far, and a level (pause, the end card). Also the canvas (`PlayField.tsx`), the road drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/lowstar/` | Lowstar's pages (they load lazily): the tower, summons, heroes and a hero (`LowstarPages.tsx`), and a fight (`LowstarFight.tsx`). Also the heroes, monsters and icon drawn in code (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/pulse/` | Pulse's pages (`PulsePages.tsx`; they load lazily): songs and settings, the ring, and the timing check. Also the canvas drawing (`draw.ts`), the music synth and audio clock (`audio.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
@@ -1269,6 +1321,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/chess.ts` | The old Chess games' API under `/api/chess/games`: the lobby, a game, and start, join, move, resign and cancel. The rest of `/api/chess/` is the table's (`worker/games.ts`) |
 | `worker/starslice.ts` | Star Slice's leaderboard API under `/api/starslice/`: `POST progress` (merges the phone's levels finished, only ever up; returns the account's) and `GET boards/levels` |
 | `worker/waddle.ts` | Waddles' leaderboard API under `/api/waddle/` (`?attempt=best` adds each person's best try as its own row when it beat their first; `?without=super` leaves out super penguin runs) |
+| `worker/wordwood.ts` | Wordwood's leaderboard API under `/api/wordwood/` (`?attempt=best` as on Waddles') |
 | `shared/waddle.ts` | Waddles' rules, solver, puzzle maker, hints, lives and super penguin (no React) |
 | `shared/maki.ts` | Maki Loop's rules: the belt, taps, ticks, jams, replaying a round, the computer player and dealing levels (no React) |
 | `shared/birdle.ts` | Birdle's rules: clues for a guess (doubled letters included), the day's word, sharing (no React, no word lists) |
@@ -1297,6 +1350,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/solnox/` | Sol & Nox: the level format (`level.ts`), the levels (`levels.ts`), physics (`physics.ts`: running, jumping, bridges, ledges, springs, riding lifts, what kills), the world's rules (`world.ts`: levers, plates, gates, lifts, gems, flags, doors, where you come back), the slots, the teams' colors and where a character is as pages stream it (`online.ts`), and Sol & Nox as a Webecke Party activity (`activity.ts`: picking seats, Next level's same teams, the world on the server, the fastest team's win). No React |
 | `shared/nightshift/` | Night Shift: the towers from a seed (`tower.ts`), the rules (`game.ts`: walking, elevators, doors, watchbots, shots, lamps, the street door) and what it keeps (`save.ts`). No React |
 | `shared/puppatch.ts`, `shared/puppatch-levels.ts` | Puppy Patch: the meadow rules (puppies, baskets, waves, merging) and each level's path, spots, waves and name. No React |
+| `shared/wordwood.ts`, `shared/wordwood-words.ts`, `shared/wordwood-save.ts` | Wordwood: the levels' recipes, making and checking a grid, picking out a word (`snapLine`, `wordAt`) and stars; the themes and their words; the save. No React |
 | `shared/gatecrash/` | Gatecrash: the rules (`game.ts`: gates, arrows, bandits, traps, the Gatekeeper, and a computer that plays it), the levels (`levels.ts`) and what a run keeps and upgrades cost (`progress.ts`). No React |
 | `shared/lowstar/` | Lowstar: the heroes, monsters, bosses and regions (`data.ts`), the floors and what they pay (`tower.ts`: the first 100, then more from the floor number), the save, summons, levels, stars, trinkets and hurt heroes (`save.ts`), and the fight (`battle.ts`: the speed track, skill points, breaks, ultimates, monsters' moves and Auto). No React |
 | `shared/pulse/` | Pulse: the songs and `compose()` (`songs.ts`), making each level's chart from them (`chart.ts`), judging, score and grade (`play.ts`), and the bests save (`save.ts`). No React |
@@ -1313,6 +1367,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/chess.ts` | The old Chess games' types and limits, and the time controls both use |
 | `shared/games.ts` | The game types (`GAME_TYPES`, with the front page's name and line for each) and every game's id (its code and API name: `/api/<id>/`) and type (`GAME_TYPE_OF`). Adding a game starts here |
 | `shared/boards.ts` | What every game's leaderboards share, page and Worker: today, a real day, how long a day stays open, when a run was played, a board's shape, the rows a page shows, and `clock` |
+| `shared/wordwood-board.ts` | Wordwood's boards: what's a valid round, and what the page sends and gets back |
 | `shared/waddle-board.ts` | Waddles' boards: what's a valid round and time, and what counts |
 | `shared/arcade-best.ts` | The arcade games' personal best as an account save: which games have one (`BEST_SAVES`; not Spellweave), and its rules (`ARCADE_BEST`: the higher score, then the further reached) |
 | `shared/birdle-save.ts` | Birdle's account save: each person's finished days, putting two copies together, and the stats counted from them (`statsOf`) |
@@ -1449,6 +1504,8 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
     night. The sky over the tower (`.lowstar-sky`) and the fight (`.lowstar-arena`) are
     night in both modes.
   - Gem Nook: `gemnook`, plum and gold on pale lilac; gold on a deep jewel box by night.
+  - Wordwood: `wordwood`, moss green and firefly gold on pale birch; gold on a deep forest
+    by night. The letter grid is birch paper with dark letters in both modes.
   - Skull King: `skullking`, deep sea teal and brass on a warm ruled logbook page; brass
     on a night sea by night. The banner and the round's card (`.skullking-sea`) are the sea in
     both modes; points gained and lost have their own colors (`--skullking-good`, `--skullking-bad`).
@@ -1531,11 +1588,12 @@ person's own; games with friends on one phone, settings and party games are the 
 
 **What waits to go to a leaderboard** sits in the SDK's outbox (`@webecke/sdk/outbox`),
 stamped with whoever played it, and goes only to that person's account, the next time
-they're signed in with a signal: Waddles' solves (`src/games/waddle/sync.ts`), and
+they're signed in with a signal: Waddles' solves (`src/games/waddle/sync.ts`), Wordwood's
+finishes (`src/games/wordwood/sync.ts`), and
 Birdle's days, the arcade games' runs and Tack's games against the computer
 (`src/waiting.ts`). One played with nobody signed in goes to the next person who signs
 in, marked `claimed: true`, and the server keeps it only if it can't set them back:
-Waddles skips a claimed solve played before a try they already have, Birdle a claimed
+Waddles and Wordwood skip a claimed solve played before a try they already have, Birdle a claimed
 loss, Tack a claimed loss or forfeit; an arcade day only keeps its best anyway. Each game
 moved what waited under its own `unsent…` keys into the outbox as the guest's.
 
