@@ -36,6 +36,11 @@ export interface TurnChange {
   after: TurnTable;
   /** The first name of whoever's message made the change, or null (the game's clock). */
   mover: string | null;
+  /**
+   * A game just started by invite (`before` null): the account id of who started it. They
+   * hear nothing; everyone they invited hears that they did.
+   */
+  startedBy?: string;
   /** The account ids with the game open now. */
   online: Set<string>;
   /** The game's say on a seat that just got the move (`notifyTurn`); left out, always. */
@@ -49,7 +54,20 @@ export function turnNotices(c: TurnChange): TurnNotice[] {
   const away = (userId: string | null): userId is string => userId !== null && !c.online.has(userId);
   const out: TurnNotice[] = [];
 
-  if (after.phase === 'playing') {
+  if (before === null && c.startedBy !== undefined) {
+    // Started by invite: "Ann started a game of Chess with you", and whether it's their move.
+    for (const s of after.seats) {
+      if (!away(s.userId) || s.userId === c.startedBy) continue;
+      const yours = after.phase === 'playing' && s.toAct;
+      out.push({
+        userId: s.userId,
+        title: fit(
+          c.mover ? `${c.mover} started a game of ${name} with you${yours ? ': your turn' : ''}` : null,
+          yours ? `A new game of ${name}: your turn` : `You're in a new game of ${name}`,
+        ),
+      });
+    }
+  } else if (after.phase === 'playing') {
     const started = before?.phase !== 'playing';
     after.seats.forEach((s, i) => {
       if (!s.toAct || !away(s.userId)) return;

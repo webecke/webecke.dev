@@ -67,6 +67,12 @@ export interface TableRules<S, M, V, O> {
    * get the move often, or for small things, keeps it to the moves that matter.
    */
   notifyTurn?(state: S, seat: number, before: S | null): boolean;
+  /**
+   * A game started by invite seats the invited people first, and the first of them moves
+   * first (worker/invite.ts). A game whose settings say who goes first sets them for that
+   * here. Left out: the settings as they are (the first seat already goes first).
+   */
+  inviteFirst?(options: O): O;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

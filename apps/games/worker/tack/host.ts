@@ -11,7 +11,7 @@ import type { SeatPhase } from '../../shared/seats';
 import type { ServerMessage, Status } from '../../shared/tack/online';
 import { parseClientMessage } from '../../shared/tack/online';
 import { seatStatements } from '../seats';
-import { cancel, createGame, join, move, rematch, resign, turnOf, view, type Change, type GameData, type Seat } from './game';
+import { cancel, createGame, join, move, refreshSeat, rematch, resign, turnOf, view, type Change, type GameData, type Seat } from './game';
 import type { Variant } from '../../shared/tack/rules';
 import { turnNotices, type TurnNotices, type TurnTable } from '../turns';
 
@@ -47,17 +47,25 @@ export class TackHost {
   }
 
   /** Starts the game. False if this object already holds one. */
-  async create(input: { id: string; variant: Variant; host: Seat; hostPlaysX: boolean }): Promise<boolean> {
+  async create(input: { id: string; variant: Variant; host: Seat; hostPlaysX: boolean; guest?: Seat }): Promise<boolean> {
     if (this.deps.load()) return false;
-    this.deps.save(createGame({ ...input, now: this.deps.now() }));
+    const d = createGame({ ...input, now: this.deps.now() });
+    this.deps.save(d);
     await this.report();
+    // Started with someone invited: tell them.
+    if (input.guest && this.deps.notify) {
+      const notices = turnNotices({ game: 'tack', before: null, after: turnTable(d), mover: input.host.name, startedBy: input.host.id, online: new Set() });
+      if (notices.length) await this.deps.notify({ game: 'tack', ref: d.id, notices });
+    }
     return true;
   }
 
   /** A page connected: send it the game, or say there isn't one. */
   welcome(socket: Socket): void {
-    const d = this.deps.load();
+    let d = this.deps.load();
     if (!d) return send(socket, { t: 'gone' });
+    const fresh = socket.user && refreshSeat(d, socket.user);
+    if (fresh) this.deps.save((d = fresh));
     const watching = this.watching(d);
     send(socket, { t: 'state', game: view(d, socket.user?.id ?? null, watching) });
     // Everyone else's watcher count changed too.

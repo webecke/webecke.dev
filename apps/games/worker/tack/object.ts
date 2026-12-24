@@ -65,7 +65,7 @@ export class TackGame extends WebeckeObject<Env> {
   }
 
   /** Starts the game (from the Worker). False if this id is already taken. */
-  async create(input: { id: string; variant: Variant; host: Seat; hostPlaysX: boolean }): Promise<boolean> {
+  async create(input: { id: string; variant: Variant; host: Seat; hostPlaysX: boolean; guest?: Seat }): Promise<boolean> {
     return this.#host.create(input);
   }
 

@@ -79,15 +79,21 @@ export function botName(seats: Seat[], level: BotLevel): string {
   return BOT_NAMES[level].find((n) => !used.has(n)) ?? `${BOT_NAMES[level][0]} ${seats.length + 1}`;
 }
 
-export function createTable(input: { code: string; game: TableGameId; host: Person; ctx: Ctx; options?: unknown }): TableData {
+/**
+ * A new table. With `invite`, the people invited sit first and the host after them, and the
+ * game starts at once, the first person invited to move (worker/invite.ts).
+ */
+export function createTable(input: { code: string; game: TableGameId; host: Person; ctx: Ctx; options?: unknown; invite?: Person[] }): TableData {
   const rules = rulesFor(input.game);
   const at = new Date(input.ctx.now).toISOString();
-  return {
+  const invite = input.invite ?? [];
+  const options = input.options ?? rules.defaultOptions;
+  const d: TableData = {
     code: input.code,
     game: input.game,
     host: input.host,
-    seats: [{ kind: 'person', person: input.host }],
-    options: input.options ?? rules.defaultOptions,
+    seats: [...invite, input.host].map((person): Seat => ({ kind: 'person', person })),
+    options: invite.length && rules.inviteFirst ? rules.inviteFirst(options) : options,
     phase: 'lobby',
     state: null,
     round: 0,
@@ -100,6 +106,21 @@ export function createTable(input: { code: string; game: TableGameId; host: Pers
     retryAt: null,
     unreported: [],
   };
+  if (!invite.length) return d;
+  if (d.seats.length > rules.maxSeats || (d.seats.length < rules.minSeats && !rules.fill)) throw new Error(`Table ${input.game}: ${d.seats.length} seats can't start`);
+  return settle(begin(fill(d), input.ctx), input.ctx);
+}
+
+/**
+ * A person opened the table: their seat takes their own first name and picture, in place of
+ * what an invite said (worker/invite.ts). Null when nothing changed. Not a new version: seats
+ * in the database hold ids, not names.
+ */
+export function refreshSeat(d: TableData, person: Person): TableData | null {
+  const i = d.seats.findIndex((s) => s.kind === 'person' && s.person.id === person.id);
+  const seat = d.seats[i];
+  if (!seat || seat.kind !== 'person' || (seat.person.name === person.name && seat.person.picture === person.picture)) return null;
+  return { ...d, seats: d.seats.map((s, j) => (j === i ? { kind: 'person', person } : s)) };
 }
 
 export function seatOf(d: TableData, userId: string | null | undefined): number | null {

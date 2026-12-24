@@ -134,7 +134,7 @@ function Home() {
             <Play /> Start
           </Button>
         </Panel>
-        <OnlinePanel game="mahjong" blurb="Open a table and send the code. Up to four people, each on their own phone; computer players fill the empty seats when you start." />
+        <OnlinePanel game="mahjong" maxSeats={4} blurb="Open a table and send the code. Up to four people, each on their own phone; computer players fill the empty seats when you start." />
       </div>
       <YourTables game="mahjong" />
       <RecordCard game="mahjong" />
