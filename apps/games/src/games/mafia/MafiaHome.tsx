@@ -1,7 +1,8 @@
 /**
  * Mafia's front page (/mafia): host a game, join one with its code, your record, and the
  * roles (each opens a practice game as it). A game is played with everyone in the same room (or on a call), each on their
- * own phone; the host can play too, or narrate from a laptop on the TV.
+ * own phone; the host can play too, or narrate from a laptop on the TV. Hosting starts a
+ * Webecke Party room with Mafia picked (src/party/open.ts).
  */
 import { useUser } from '@webecke/sdk/react';
 import { Alert, AlertDescription, Button, ButtonLink } from '@webecke/ui';
@@ -9,32 +10,16 @@ import { ArrowRight, BookOpen, ChevronRight, Drama, GraduationCap, LoaderCircle,
 import { useEffect, useState } from 'react';
 import type { MafiaRecord } from '../../../shared/mafia/online';
 import { MAX_PLAYERS, MIN_PLAYERS, ROLES, ROLE_IDS, type Team } from '../../../shared/mafia/roles';
-import { ApiError, api } from '../../api';
+import { api } from '../../api';
 import { CodeJoin } from '../../components/CodeJoin';
-import { Link, navigate } from '../../router';
+import { useOpenParty } from '../../party/open';
+import { Link } from '../../router';
 import { RoleIcon, Scene, TEAM_NAMES } from './art';
 import { MafiaPage, Panel } from './parts';
-import { lastGame } from './storage';
 
 export function MafiaHome() {
-  const { user, loading, login } = useUser();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const recent = lastGame();
-
-  async function host() {
-    if (!user) return login();
-    setBusy(true);
-    setError(null);
-    try {
-      const { code } = await api<{ code: string }>('/api/mafia/games', { method: 'POST' });
-      navigate(`/mafia/${code}`);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) return login();
-      setError(e instanceof ApiError && e.status !== 0 ? e.message : 'Couldn’t start a game. Check your connection and try again.');
-      setBusy(false);
-    }
-  }
+  const { user } = useUser();
+  const party = useOpenParty('mafia');
 
   return (
     <MafiaPage title="Mafia" back="/" backLabel="All games">
@@ -50,17 +35,19 @@ export function MafiaHome() {
 
       <div className="grid gap-4 md:grid-cols-2">
         <Panel title="Host a game" icon={<Users className="text-(--gold) size-5" />}>
-          <p className="text-muted-foreground">Start a game and get a code. Everyone joins on their phone; you pick the roles.</p>
-          {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-          <Button size="lg" onClick={host} disabled={busy || loading}>
-            {busy ? <LoaderCircle className="animate-spin" /> : user || loading ? <Moon /> : <LogIn />}
-            {user || loading ? 'Host a game' : 'Sign in to host'}
-          </Button>
-          {recent && (
-            <Button variant="outline" onClick={() => navigate(`/mafia/${recent}`)}>
-              Back to game {recent} <ArrowRight />
-            </Button>
+          <p className="text-muted-foreground">
+            Start a party with Mafia picked. Everyone joins at {location.host} with the code, on their own phone, and you pick the roles. After it, the same room can play again or
+            switch games.
+          </p>
+          {party.error && (
+            <Alert variant="destructive">
+              <AlertDescription>{party.error}</AlertDescription>
+            </Alert>
           )}
+          <Button size="lg" onClick={party.open} disabled={party.busy || party.loading}>
+            {party.busy ? <LoaderCircle className="animate-spin" /> : party.signedIn || party.loading ? <Moon /> : <LogIn />}
+            {party.signedIn || party.loading ? 'Host a game' : 'Sign in to host'}
+          </Button>
         </Panel>
         <JoinBox />
       </div>
@@ -94,8 +81,8 @@ export function MafiaHome() {
           </Step>
         </ol>
         <p className="text-muted-foreground text-sm">
-          The town wins when every killer is gone. The Mafia wins when it’s as big as everyone else. Put a laptop on the TV, open the game there, and turn on
-          the narrator: it reads the news aloud to the room.
+          The town wins when every killer is gone. The Mafia wins when it’s as big as everyone else. Put a laptop on the TV, type the code there and tap This screen is the TV, then
+          turn on the narrator: it reads the news aloud to the room.
         </p>
       </Panel>
 

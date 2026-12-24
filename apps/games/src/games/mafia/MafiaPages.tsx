@@ -1,5 +1,3 @@
-/** Mafia's pages, loaded only when someone opens Mafia (src/App.tsx). */
+/** Mafia's pages, loaded only when someone opens Mafia (src/App.tsx). A game with others plays in a Webecke Party room (PartyMafia.tsx). */
 export { MafiaHome } from './MafiaHome';
-export { MafiaGame } from './MafiaGame';
 export { MafiaPractice, PracticePicker } from './Practice';
-export { TvGame } from './TvGame';
