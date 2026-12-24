@@ -3074,6 +3074,200 @@ html.play-full .party-pause {
 }
 
 /*
+ * Wordwood: moss green and firefly gold on pale birch; gold on a deep forest by night. The
+ * letter grid is birch paper with dark ink in both modes, and found words keep their
+ * highlighter colors (art.tsx).
+ */
+:root[data-theme='wordwood'] {
+  --brand: #1f5c4c;
+  --brand-accent: #f6c445;
+  --background: #f5f1e6;
+  --muted: #ebe5d3;
+  --muted-foreground: #4f5a50;
+  --border: #ddd5bf;
+  --input: #c9bfa3;
+  --ww-gold: #f6c445;
+  --ww-gold-ink: #b8860b;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='wordwood'] {
+    --background: #0e1a16;
+    --card: #15241f;
+    --muted: #1b2e27;
+    --muted-foreground: #b5c4b9;
+    --border: #26403a;
+    --input: #335247;
+    --ww-gold-ink: #f6c445;
+  }
+}
+.wordwood-hero {
+  background:
+    radial-gradient(60% 70% at 85% 10%, rgb(246 196 69 / 0.28), transparent 60%),
+    radial-gradient(50% 60% at 10% 0%, rgb(155 231 196 / 0.18), transparent 60%),
+    linear-gradient(170deg, #1f5c4c, #123d31 75%);
+}
+.ww-firefly {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #ffe08a;
+  box-shadow: 0 0 10px 4px rgb(246 196 69 / 0.55);
+  animation: ww-drift 6s ease-in-out infinite;
+  opacity: 0;
+}
+@keyframes ww-drift {
+  0%, 100% { opacity: 0; transform: translate(0, 0); }
+  25% { opacity: 1; }
+  50% { opacity: 0.4; transform: translate(14px, -12px); }
+  75% { opacity: 1; transform: translate(-8px, -20px); }
+}
+.ww-board {
+  --ww-pad: 8px;
+  container-type: inline-size;
+  background:
+    repeating-linear-gradient(90deg, rgb(120 96 50 / 0.035) 0 2px, transparent 2px 9px),
+    #fbf7ec;
+  box-shadow:
+    inset 0 0 0 1px #e4dac0,
+    0 1px 0 #fff inset,
+    0 10px 30px -18px rgb(18 61 49 / 0.55);
+  cursor: pointer;
+}
+.ww-inner {
+  inset: var(--ww-pad);
+  width: calc(100% - 2 * var(--ww-pad));
+  height: calc(100% - 2 * var(--ww-pad));
+}
+.ww-letter {
+  color: #1f2a24;
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: calc((100cqw - 2 * var(--ww-pad)) / var(--n) * 0.56);
+  line-height: 1;
+}
+.ww-board.ww-done .ww-letter {
+  color: #17322a;
+}
+.ww-mark {
+  opacity: 0.9;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: ww-draw 0.35s ease-out both;
+}
+.ww-done .ww-mark {
+  animation: ww-wave 0.7s ease-in-out both;
+}
+@keyframes ww-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes ww-wave {
+  0%, 100% { opacity: 0.9; }
+  45% { opacity: 1; stroke-width: 0.92; }
+}
+.ww-live {
+  opacity: 0.6;
+  stroke-width: 0.8;
+}
+.ww-flash {
+  opacity: 0.75;
+  animation: ww-shake 0.4s ease-in-out both;
+}
+@keyframes ww-shake {
+  0%, 100% { transform: translateX(0); opacity: 0.75; }
+  25% { transform: translateX(-0.12px); }
+  75% { transform: translateX(0.12px); opacity: 0.3; }
+}
+.ww-hint {
+  fill: none;
+  stroke: #e07a1f;
+  stroke-width: 0.1;
+  animation: ww-pulse 1.1s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes ww-pulse {
+  0%, 100% { transform: scale(0.9); opacity: 1; }
+  50% { transform: scale(1.12); opacity: 0.55; }
+}
+.ww-cursor {
+  fill: none;
+  stroke: #1f5c4c;
+  stroke-width: 0.07;
+}
+.ww-reading {
+  min-height: 1.25rem;
+  color: var(--primary);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='wordwood'] .ww-reading {
+    color: var(--brand-accent);
+  }
+}
+.ww-note {
+  background: color-mix(in srgb, var(--brand-accent) 22%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-accent) 55%, transparent);
+}
+.ww-meter {
+  background: linear-gradient(90deg, #1f5c4c, #3e9a7d 60%, #f6c445);
+}
+.ww-chip {
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition: background-color 0.25s, color 0.25s;
+}
+.ww-chip-found {
+  background: var(--mark);
+  color: #1f2a24;
+  box-shadow: none;
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  text-decoration-color: rgb(31 42 36 / 0.55);
+}
+.ww-chip-pop {
+  animation: ww-pop 0.5s ease-out;
+}
+@keyframes ww-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+.ww-chip-hint {
+  box-shadow: inset 0 0 0 2px #e07a1f;
+  animation: ww-glow 1.1s ease-in-out infinite;
+}
+@keyframes ww-glow {
+  50% { box-shadow: inset 0 0 0 2px #e07a1f, 0 0 0 4px rgb(224 122 31 / 0.25); }
+}
+.ww-tile-done {
+  background: color-mix(in srgb, var(--brand-accent) 18%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-accent) 50%, transparent);
+}
+.ww-tile-now {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 70%, transparent);
+}
+.ww-finish {
+  background:
+    radial-gradient(80% 90% at 50% 0%, rgb(246 196 69 / 0.3), transparent 70%),
+    color-mix(in srgb, var(--primary) 8%, var(--card));
+}
+.ww-finish-stars svg {
+  animation: ww-star 0.5s ease-out both;
+}
+.ww-finish-stars svg:nth-child(2) { animation-delay: 0.15s; }
+.ww-finish-stars svg:nth-child(3) { animation-delay: 0.3s; }
+@keyframes ww-star {
+  0% { transform: scale(0.2) rotate(-30deg); opacity: 0; }
+  70% { transform: scale(1.2) rotate(8deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ww-firefly { animation: none; opacity: 0.8; }
+  .ww-mark, .ww-done .ww-mark, .ww-flash, .ww-hint, .ww-chip-pop, .ww-chip-hint, .ww-finish-stars svg { animation: none; }
+}
+
+/*
  * Tuned In's broadcast: a radio station out in deep space. Deep violet night with the warm
  * amber glow of an old tuning dial, and stars. Dark in both modes (the game is its own
  * world, like Undertow's abyss). The dial's band colors live in Dial.tsx.

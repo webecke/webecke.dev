@@ -93,6 +93,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   lowstar: async () => fail('Not found', 404),
   // Gem Nook keeps its pictures on the phone, and in the account save when signed in.
   gemnook: async () => fail('Not found', 404),
+  // Wordwood keeps its levels on the phone, and in the account save when signed in.
+  wordwood: async () => fail('Not found', 404),
 };
 
 /** A request for /api/…: to its game's API, or 404 if there's no such game. */

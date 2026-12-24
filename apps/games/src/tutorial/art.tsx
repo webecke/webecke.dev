@@ -1510,6 +1510,44 @@ function QpQuill({ x, y, r = -30 }: { x: number; y: number; r?: number }) {
   );
 }
 
+/** Wordwood: a little letter grid on birch paper, with highlighter marks under the letters. */
+function WordGrid({
+  rows,
+  x0 = 70,
+  y0 = 18,
+  cell = 20,
+  marks = [],
+}: {
+  rows: string[];
+  x0?: number;
+  y0?: number;
+  cell?: number;
+  marks?: { from: [number, number]; to: [number, number]; color: string; dash?: boolean }[];
+}) {
+  const n = rows.length;
+  const at = (r: number, c: number) => ({ x: x0 + c * cell + cell / 2, y: y0 + r * cell + cell / 2 });
+  return (
+    <g>
+      <rect x={x0 - 6} y={y0 - 6} width={n * cell + 12} height={n * cell + 12} rx="10" fill="#f8f3e3" />
+      {marks.map((m, i) => {
+        const a = at(...m.from);
+        const b = at(...m.to);
+        return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={m.color} strokeWidth={cell * 0.78} strokeLinecap="round" opacity={m.dash ? 0.6 : 0.9} />;
+      })}
+      {rows.map((row, r) =>
+        [...row].map((ch, c) => {
+          const p = at(r, c);
+          return (
+            <text key={`${r}-${c}`} x={p.x} y={p.y + cell * 0.22} textAnchor="middle" fontSize={cell * 0.62} fontWeight="700" fill="#1f2a24">
+              {ch}
+            </text>
+          );
+        }),
+      )}
+    </g>
+  );
+}
+
 export const ART: Record<ArtName, () => ReactNode> = {
   'waddle-1': () => {
     const p = at(1, ANSWER[1]!);
@@ -3372,6 +3410,69 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <Label x={176} y={70} c="#f2c14e" size={13}>
         Done!
       </Label>
+    </Scene>
+  ),
+  'wordwood-1': () => (
+    <Scene bg="#1f5c4c">
+      <WordGrid rows={['FROGX', 'ELILY', 'RDUCK', 'NUSWA', 'MOSSE']} x0={22} y0={22} cell={21} marks={[{ from: [0, 0], to: [0, 3], color: '#b5e48c' }]} />
+      <g fontSize="12" fontWeight="700">
+        <rect x="150" y="26" width="70" height="20" rx="10" fill="#b5e48c" />
+        <text x="185" y="40" textAnchor="middle" fill="#1f2a24" textDecoration="line-through">FROG</text>
+        <rect x="150" y="52" width="70" height="20" rx="10" fill="#f8f3e3" />
+        <text x="185" y="66" textAnchor="middle" fill="#1f2a24">LILY</text>
+        <rect x="150" y="78" width="70" height="20" rx="10" fill="#f8f3e3" />
+        <text x="185" y="92" textAnchor="middle" fill="#1f2a24">DUCK</text>
+        <rect x="150" y="104" width="70" height="20" rx="10" fill="#f8f3e3" />
+        <text x="185" y="118" textAnchor="middle" fill="#1f2a24">MOSS</text>
+      </g>
+    </Scene>
+  ),
+  'wordwood-2': () => (
+    <Scene bg="#1f5c4c">
+      <WordGrid rows={['TCAKE', 'ROLLS', 'PIEBU', 'DOUGH', 'BREAD']} x0={70} y0={22} cell={21} marks={[{ from: [3, 0], to: [3, 4], color: '#f6c445', dash: true }]} />
+      <Arrow x1={80} y1={128} x2={156} y2={128} c="#f6c445" />
+      <Tap x={164} y={95} c="#f6c445" />
+      <Label x={120} y={143} c="#f6c445" size={10}>
+        drag from first letter to last
+      </Label>
+    </Scene>
+  ),
+  'wordwood-3': () => (
+    <Scene bg="#1f5c4c">
+      {(
+        [
+          [1, 0, '#b5e48c'],
+          [0, 1, '#b5e48c'],
+          [1, 1, '#ffd166'],
+          [1, -1, '#ffd166'],
+          [-1, 0, '#90e0ef'],
+          [0, -1, '#90e0ef'],
+          [-1, -1, '#f4a6c6'],
+          [-1, 1, '#f4a6c6'],
+        ] as const
+      ).map(([dx, dy, c], i) => {
+        const len = dx && dy ? 40 : 52;
+        return <Arrow key={i} x1={120} y1={75} x2={120 + dx * len} y2={75 + dy * len} c={c} w={3} />;
+      })}
+      <circle cx="120" cy="75" r="10" fill="#f8f3e3" />
+      <Label x={36} y={24} c="#b5e48c" size={10}>
+        level 1
+      </Label>
+      <Label x={204} y={24} c="#f4a6c6" size={10}>
+        level 18
+      </Label>
+    </Scene>
+  ),
+  'wordwood-4': () => (
+    <Scene bg="#1f5c4c">
+      <WordGrid rows={['SUN', 'EAR', 'AMY']} x0={26} y0={46} cell={16} />
+      <Arrow x1={88} y1={70} x2={112} y2={70} c="#f6c445" />
+      <WordGrid rows={['PLANETX', 'ORBITSA', 'COMETRK', 'SATURNY', 'MOONSTR', 'GALAXYQ', 'NEBULAE']} x0={124} y0={16} cell={15} marks={[{ from: [0, 0], to: [0, 5], color: '#90e0ef' }, { from: [6, 0], to: [1, 5], color: '#cdb4db' }]} />
+      <g transform="translate(30 116)">
+        {[0, 1, 2].map((i) => (
+          <path key={i} transform={`translate(${i * 18} 0)`} d="M8 0l2.4 5 5.6.8-4 3.9.9 5.5L8 12.6 3.1 15.2l.9-5.5-4-3.9 5.6-.8z" fill="#f6c445" />
+        ))}
+      </g>
     </Scene>
   ),
   'skullking-1': () => (

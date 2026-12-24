@@ -56,6 +56,7 @@
  *                  /lowstar/heroes  every hero you have;  /lowstar/heroes/<id>  one hero;
  *                  /lowstar/floor/<n>  a fight on floor n
  *         /gemnook  Gem Nook's pictures;  /gemnook/<n>  picture n
+ *         /wordwood  Wordwood's levels;  /wordwood/<n>  level n;  /wordwood/today  today's search
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
  * birds were leaderboards. Only the bird games (Waddles and Birdle) have leader birds;
@@ -82,6 +83,7 @@ import { loadProgress } from './games/waddle/storage';
 import type { ArcadeGame } from '../shared/arcade';
 import { levelAt } from '../shared/weave-levels';
 import { isLevelNumber as gemnookLevel } from '../shared/gemnook-levels';
+import { isLevelNumber as wordwoodLevel } from '../shared/wordwood';
 import { ArcadeLeaderboardPage } from './games/arcade/Leaderboard';
 import { Hub } from './Hub';
 import { Link, navigate, usePath } from './router';
@@ -189,6 +191,9 @@ const WeavePlay = lazy(() => import('./games/weave/WeavePlay').then((m) => ({ de
 const GemnookHome = lazy(() => import('./games/gemnook/GemPages').then((m) => ({ default: m.GemnookHome })));
 const StatsPage = lazy(() => import('./StatsPage').then((m) => ({ default: m.StatsPage })));
 const GemnookPlay = lazy(() => import('./games/gemnook/GemPages').then((m) => ({ default: m.GemnookPlay })));
+const WordwoodHome = lazy(() => import('./games/wordwood/WordwoodPages').then((m) => ({ default: m.WordwoodHome })));
+const WordwoodLevel = lazy(() => import('./games/wordwood/WordwoodPages').then((m) => ({ default: m.WordwoodLevel })));
+const WordwoodToday = lazy(() => import('./games/wordwood/WordwoodPages').then((m) => ({ default: m.WordwoodToday })));
 
 export function App() {
   const path = usePath().replace(/\/+$/, '') || '/';
@@ -799,6 +804,28 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <GemnookPlay key={n} n={n} />
+      </Loading>
+    );
+  }
+  if (path === '/wordwood')
+    return (
+      <Loading>
+        <WordwoodHome />
+      </Loading>
+    );
+  if (path === '/wordwood/today')
+    return (
+      <Loading>
+        <WordwoodToday key={today()} />
+      </Loading>
+    );
+  const wordwood = path.match(/^\/wordwood\/([1-9]\d{0,5})$/);
+  if (wordwood) {
+    const n = Number(wordwood[1]);
+    if (!wordwoodLevel(n)) return <NotFound text="There’s no level here." back="/wordwood" />;
+    return (
+      <Loading>
+        <WordwoodLevel key={n} n={n} />
       </Loading>
     );
   }
