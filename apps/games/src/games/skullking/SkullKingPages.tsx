@@ -41,14 +41,15 @@ import {
   Undo2,
   UserPlus,
   Users,
-  Waves,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   BONUS_INFO,
   BONUS_KEYS,
-  EXPANSION_BONUS_KEYS,
+  BOX_SETS,
+  EXPANSION_SETS,
+  SET_INFO,
   MAX_CARDS,
   MAX_LOOT,
   MAX_PLAYERS,
@@ -64,6 +65,7 @@ import {
   cardsFor,
   currentRound,
   dealerOf,
+  deckSize,
   editDraft,
   editRound,
   endNow,
@@ -78,6 +80,7 @@ import {
   scoreDraft,
   scoreRound,
   scoreSeat,
+  setsFor,
   standings,
   statsOf,
   toBids,
@@ -85,11 +88,13 @@ import {
   totalsOf,
   undoRound,
   type Bonus,
+  type CardSet,
   type Ledger,
   type PlanId,
   type Round,
   type Rules,
   type SeatScore,
+  type Sets,
 } from '../../../shared/skullking';
 import { CodeJoin } from '../../components/CodeJoin';
 import { navigate } from '../../router';
@@ -98,6 +103,7 @@ import { trackPlay } from '../../plays';
 import { useWakeLock } from '../../tv';
 import { SkullKingIcon } from './art';
 import { CardsGuide } from './Cards';
+import { CardArt, type CardArtName } from './cardart';
 import { RoomButton, closeRoom } from './room';
 import { forgetFinished, forgetHistory, keepFinished, loadGame, loadHistory, loadNames, loadRoom, loadSetup, rememberNames, saveGame, saveSetup } from './storage';
 
@@ -372,13 +378,8 @@ function ScoringNotes({ rules }: { rules: Rules }) {
           ...(rules.cannonball ? ([['Cannonball, exact', '15 × cards dealt; off at all, nothing']] as [string, string][]) : []),
         ];
   const bonus: [string, string][] = [
-    ['Yellow, purple or green 14', '+10'],
-    ['Black 14', '+20'],
-    ['Mermaid taken by a pirate', '+20'],
-    ['Pirate taken by the Skull King', '+30'],
-    ['Skull King taken by a mermaid', '+40'],
-    ['Loot alliance, both bids exact', '+20 each'],
-    ...(rules.expansion ? EXPANSION_BONUS_KEYS.map((k): [string, string] => [BONUS_INFO[k].name.replace(' your ', ' the '), signed(BONUS_INFO[k].points)]) : []),
+    ...(rules.bonuses ? bonusKeysFor(rules).map((k): [string, string] => [BONUS_INFO[k].name.replace(' your ', ' the '), signed(BONUS_INFO[k].points)]) : []),
+    ...(rules.sets.loot ? ([['Loot alliance, both bids exact', '+20 each']] as [string, string][]) : []),
   ];
   return (
     <div className="flex flex-col gap-3">
@@ -419,8 +420,8 @@ export function SkullKingNew() {
   }, []);
 
   const n = names.length;
-  const cards = cardsFor(plan, n, custom, rules.expansion);
-  const cap = cardCap(n, rules.expansion);
+  const cards = cardsFor(plan, n, custom, rules.sets);
+  const cap = cardCap(n, rules.sets);
   const set = (patch: Partial<Rules>) => setRules((r) => ({ ...r, ...patch }));
   const offer = known.filter((k) => !names.some((x) => x.trim().toLowerCase() === k.toLowerCase())).slice(0, 8);
 
@@ -460,66 +461,69 @@ export function SkullKingNew() {
   return (
     <TablePage title="New game" back="/skullking" backLabel={NAME}>
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
-        <Panel title="Who’s playing" icon={<Users className="text-primary size-5" />}>
-          <p className="text-muted-foreground text-sm">In seating order, going left round the table: the deal passes this way.</p>
-          <ol className="flex flex-col gap-2">
-            {names.map((name, i) => (
-              <li key={i} className="flex items-center gap-2">
-                <Face seat={i} name={name || `${i + 1}`} className="size-9 text-sm" />
-                <Input
-                  value={name}
-                  onChange={(e) => setName(i, e.target.value)}
-                  placeholder={`Player ${i + 1}`}
-                  aria-label={`Player ${i + 1}’s name`}
-                  autoComplete="off"
-                  enterKeyHint="next"
-                  className="min-w-0 flex-1"
-                />
-                <div className="flex">
-                  <Button type="button" variant="ghost" size="icon" aria-label={`Move ${name || `player ${i + 1}`} up`} disabled={i === 0} onClick={() => move(i, -1)}>
-                    <ArrowUp />
-                  </Button>
-                  <Button type="button" variant="ghost" size="icon" aria-label={`Move ${name || `player ${i + 1}`} down`} disabled={i === n - 1} onClick={() => move(i, 1)} className="max-sm:hidden">
-                    <ArrowDown />
-                  </Button>
-                  <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${name || `player ${i + 1}`}`} disabled={n <= MIN_PLAYERS} onClick={() => remove(i)}>
-                    <X />
-                  </Button>
+        <div className="flex flex-col gap-4">
+          <Panel title="Who’s playing" icon={<Users className="text-primary size-5" />}>
+            <p className="text-muted-foreground text-sm">In seating order, going left round the table: the deal passes this way.</p>
+            <ol className="flex flex-col gap-2">
+              {names.map((name, i) => (
+                <li key={i} className="flex items-center gap-2">
+                  <Face seat={i} name={name || `${i + 1}`} className="size-9 text-sm" />
+                  <Input
+                    value={name}
+                    onChange={(e) => setName(i, e.target.value)}
+                    placeholder={`Player ${i + 1}`}
+                    aria-label={`Player ${i + 1}’s name`}
+                    autoComplete="off"
+                    enterKeyHint="next"
+                    className="min-w-0 flex-1"
+                  />
+                  <div className="flex">
+                    <Button type="button" variant="ghost" size="icon" aria-label={`Move ${name || `player ${i + 1}`} up`} disabled={i === 0} onClick={() => move(i, -1)}>
+                      <ArrowUp />
+                    </Button>
+                    <Button type="button" variant="ghost" size="icon" aria-label={`Move ${name || `player ${i + 1}`} down`} disabled={i === n - 1} onClick={() => move(i, 1)} className="max-sm:hidden">
+                      <ArrowDown />
+                    </Button>
+                    <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${name || `player ${i + 1}`}`} disabled={n <= MIN_PLAYERS} onClick={() => remove(i)}>
+                      <X />
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ol>
+            {n < MAX_PLAYERS && (
+              <Button type="button" variant="outline" onClick={() => addName()} className="self-start">
+                <UserPlus /> Add a player
+              </Button>
+            )}
+            {offer.length > 0 && n <= MAX_PLAYERS && (
+              <div className="flex flex-col gap-2">
+                <p className="text-muted-foreground text-sm">Played before</p>
+                <div className="flex flex-wrap gap-2">
+                  {offer.map((k) => (
+                    <Button key={k} type="button" size="sm" variant="secondary" disabled={n >= MAX_PLAYERS && !names.some((x) => !x.trim())} onClick={() => addName(k)}>
+                      <Plus /> {k}
+                    </Button>
+                  ))}
                 </div>
-              </li>
-            ))}
-          </ol>
-          {n < MAX_PLAYERS && (
-            <Button type="button" variant="outline" onClick={() => addName()} className="self-start">
-              <UserPlus /> Add a player
-            </Button>
-          )}
-          {offer.length > 0 && n <= MAX_PLAYERS && (
-            <div className="flex flex-col gap-2">
-              <p className="text-muted-foreground text-sm">Played before</p>
-              <div className="flex flex-wrap gap-2">
-                {offer.map((k) => (
-                  <Button key={k} type="button" size="sm" variant="secondary" disabled={n >= MAX_PLAYERS && !names.some((x) => !x.trim())} onClick={() => addName(k)}>
-                    <Plus /> {k}
+              </div>
+            )}
+            <div className="flex flex-col gap-2 border-t pt-3">
+              <p className="font-semibold">Who deals first?</p>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Who deals first">
+                {names.map((name, i) => (
+                  <Button key={i} type="button" role="radio" aria-checked={dealer === i} variant={dealer === i ? 'default' : 'outline'} size="sm" onClick={() => setDealer(i)}>
+                    {name.trim() || `Player ${i + 1}`}
                   </Button>
                 ))}
+                <Button type="button" variant="ghost" size="sm" onClick={() => setDealer(Math.floor(Math.random() * n))}>
+                  <Shuffle /> Pick at random
+                </Button>
               </div>
             </div>
-          )}
-          <div className="flex flex-col gap-2 border-t pt-3">
-            <p className="font-semibold">Who deals first?</p>
-            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Who deals first">
-              {names.map((name, i) => (
-                <Button key={i} type="button" role="radio" aria-checked={dealer === i} variant={dealer === i ? 'default' : 'outline'} size="sm" onClick={() => setDealer(i)}>
-                  {name.trim() || `Player ${i + 1}`}
-                </Button>
-              ))}
-              <Button type="button" variant="ghost" size="sm" onClick={() => setDealer(Math.floor(Math.random() * n))}>
-                <Shuffle /> Pick at random
-              </Button>
-            </div>
-          </div>
-        </Panel>
+          </Panel>
+          <SetsPanel sets={rules.sets} players={n} onChange={(sets) => set({ sets })} />
+        </div>
 
         <div className="flex flex-col gap-4">
           <Panel title="Scoring" icon={<Skull className="text-primary size-5" />}>
@@ -535,10 +539,6 @@ export function SkullKingNew() {
             {rules.scoring === 'rascal' && <Toggle checked={rules.cannonball} onChange={(cannonball) => set({ cannonball })} title="Cannonball" text="After bidding, anyone can go all in: 15 × the cards if exact, nothing if off at all." />}
             <div className="flex flex-col border-t pt-2">
               <Toggle checked={rules.bonuses} onChange={(bonuses) => set({ bonuses })} title="Bonus points" text="14s, and captures: mermaids, pirates and the Skull King." />
-              <Toggle checked={rules.loot} onChange={(loot) => set({ loot })} title="Loot" text="A loot alliance pays both players 20 when both make their bids." />
-              <Toggle checked={rules.lostTricks} onChange={(lostTricks) => set({ lostTricks })} title="Kraken and White Whale" text="Count tricks that nobody wins, so the tricks still add up." />
-              <Toggle checked={rules.wagers} onChange={(wagers) => set({ wagers })} title="Rascal of Roatan’s bet" text="Advanced pirates: bet 0, 10 or 20 on making your bid." />
-              <Toggle checked={rules.expansion} onChange={(expansion) => set({ expansion })} title="Expansion pack" text="First Mate Con, the Wild 15, Davy Jones and the rest: adds their bonuses." />
             </div>
           </Panel>
 
@@ -546,7 +546,7 @@ export function SkullKingNew() {
             <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Rounds">
               {PLAN_IDS.map((id) => {
                 const picked = plan === id;
-                const c = cardsFor(id, n, custom, rules.expansion);
+                const c = cardsFor(id, n, custom, rules.sets);
                 return (
                   <button
                     key={id}
@@ -572,7 +572,7 @@ export function SkullKingNew() {
             {plan === 'custom' && <CustomRounds custom={custom} setCustom={setCustom} cap={cap} />}
             {cap < MAX_CARDS && plan !== 'custom' && (
               <p className="text-muted-foreground text-sm">
-                With {n} players there aren’t enough cards for {MAX_CARDS} each, so the biggest hands are {cardWord(cap)}.
+                With {n} players and this deck there aren’t enough cards for {MAX_CARDS} each, so the biggest hands are {cardWord(cap)}.
               </p>
             )}
           </Panel>
@@ -590,6 +590,69 @@ export function SkullKingNew() {
         </div>
       </div>
     </TablePage>
+  );
+}
+
+/** What each set is, in a few words, and its picture. */
+const SET_LOOK: Record<CardSet, { art: CardArtName; text: string }> = {
+  kraken: { art: 'kraken', text: 'Destroys the trick' },
+  whale: { art: 'whale', text: 'Highest number wins' },
+  loot: { art: 'loot', text: 'Allies can earn 20 each' },
+  powers: { art: 'rosie', text: 'Win with a pirate, use their power' },
+  firstMate: { art: 'firstMate', text: 'Beats every pirate' },
+  wild15: { art: 'wild15', text: 'A 15 in the color led' },
+  zero14: { art: 'zero14', text: 'A 0 or a 14: you say' },
+  sevensEights: { art: 'eight', text: '7s cost 5, 8s earn 5' },
+  mary: { art: 'mary', text: 'One more pirate' },
+  plank: { art: 'plank', text: 'Removes a pirate' },
+  stingray: { art: 'stingray', text: 'Lowest number wins' },
+  davy: { art: 'davy', text: 'Destroys sea monsters' },
+  volley: { art: 'volley', text: 'Play a second card' },
+};
+
+/** Which optional cards are in the deck: a checkbox each, and one for the whole expansion pack. */
+function SetsPanel({ sets, players, onChange }: { sets: Sets; players: number; onChange: (s: Sets) => void }) {
+  const inUse = setsFor(sets, players);
+  const canUse = EXPANSION_SETS.filter((k) => !(players === 2 && SET_INFO[k].notWithTwo));
+  const on = canUse.filter((k) => sets[k]).length;
+  const row = (k: CardSet) => {
+    const off = players === 2 && !!SET_INFO[k].notWithTwo;
+    const { name, cards } = SET_INFO[k];
+    return (
+      <Label
+        key={k}
+        className={cn(
+          'flex min-h-11 items-center gap-3 rounded-xl border p-2 pr-3 transition-colors',
+          off ? 'opacity-55' : 'cursor-pointer',
+          inUse[k] ? 'border-primary bg-highlight text-highlight-foreground' : !off && 'hover:bg-muted/60',
+        )}
+      >
+        <CardArt card={SET_LOOK[k].art} className="w-12" />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-base leading-tight font-semibold">{name}</span>
+          <span className={cn('text-sm leading-snug font-normal', inUse[k] ? 'opacity-80' : 'text-muted-foreground')}>
+            {off ? 'Not used with 2 players' : SET_LOOK[k].text}
+            {cards > 1 && !off && ` · ${cards} cards`}
+          </span>
+        </span>
+        <Checkbox checked={inUse[k]} disabled={off} onChange={(e) => onChange({ ...sets, [k]: e.target.checked })} />
+      </Label>
+    );
+  };
+  return (
+    <Panel title="Cards you’re using" icon={<Layers className="text-primary size-5" />} action={<span className="text-muted-foreground text-sm tabular-nums">{cardWord(deckSize(inUse))}</span>}>
+      <p className="text-muted-foreground text-sm">Numbers, escapes, pirates, the Tigress, mermaids and the Skull King are always in. Check what else you’ve shuffled in.</p>
+      <div className="grid gap-2 sm:grid-cols-2">{BOX_SETS.map(row)}</div>
+      <div className="flex flex-col gap-2 border-t pt-2">
+        <Toggle
+          checked={on === canUse.length}
+          onChange={(all) => onChange({ ...sets, ...Object.fromEntries((all ? canUse : EXPANSION_SETS).map((k) => [k, all])) })}
+          title="The whole expansion pack"
+          text={on === 0 ? 'Or check just the ones you’re using.' : `${on} of ${canUse.length} checked.`}
+        />
+        <div className="grid gap-2 sm:grid-cols-2">{EXPANSION_SETS.map(row)}</div>
+      </div>
+    </Panel>
   );
 }
 
@@ -730,8 +793,8 @@ function RoundEntry({ game, update, onScored }: { game: Ledger; update: (l: Ledg
   const problems = problemsOf(game, round, index, stage);
   const bidSum = round.bids.reduce((a, b) => a + b, 0);
   const trickSum = round.tricks.reduce((a, b) => a + b, 0);
-  const lost = game.rules.lostTricks ? round.lost : 0;
-  const hasExtras = game.rules.bonuses || game.rules.loot || game.rules.wagers;
+  const lost = round.lost;
+  const hasExtras = game.rules.bonuses || game.rules.sets.loot || game.rules.sets.powers;
   const allMade = stage === 'tricks' && bidSum === cards - lost && round.bids.some((b, i) => b !== round.tricks[i]);
 
   return (
@@ -806,14 +869,14 @@ function RoundEntry({ game, update, onScored }: { game: Ledger; update: (l: Ledg
             </li>
           );
         })}
-        {stage === 'tricks' && game.rules.lostTricks && (
+        {stage === 'tricks' && lostMax(game.rules, cards) > 0 && (
           <li className="flex items-center gap-3 p-3">
             <span className="bg-muted text-muted-foreground inline-flex size-10 shrink-0 items-center justify-center rounded-full" aria-hidden>
               <Anchor className="size-5" />
             </span>
             <div className="min-w-0 flex-1">
               <p className="font-semibold">Nobody won it</p>
-              <p className="text-muted-foreground text-sm">{game.rules.expansion ? 'The Kraken took it, or no card in it could win' : 'Tricks lost to the Kraken or a White Whale'}</p>
+              <p className="text-muted-foreground text-sm">{game.rules.sets.kraken ? 'The Kraken took it, or no card in it could win' : 'No card in it could win'}</p>
             </div>
             <Stepper big label="Tricks nobody won" value={round.lost} max={lostMax(game.rules, cards)} onChange={(v) => change((r) => ({ ...r, lost: v }))} />
           </li>
@@ -971,7 +1034,7 @@ function BonusFields({ game, round, seat, onChange }: { game: Ledger; round: Rou
             const room = k === 'pirates' && skHeldElsewhere ? 0 : Math.max(0, max - othersHave(k));
             return (
               <li key={k} className="flex items-center gap-3 py-2">
-                <BonusMark kind={k} />
+                <CardArt card={BONUS_ART[k]} className="w-11" />
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">{info.name}</p>
                   <p className="text-muted-foreground text-sm">{signed(info.points)} each</p>
@@ -982,7 +1045,7 @@ function BonusFields({ game, round, seat, onChange }: { game: Ledger; round: Rou
           })}
         </ul>
       )}
-      {game.rules.loot && (
+      {game.rules.sets.loot && (
         <div className="flex flex-col gap-2">
           <p className="font-semibold">Loot alliance with</p>
           <p className="text-muted-foreground -mt-1 text-sm">Pick who shared a loot with them (whoever played it, or won the trick it was in). Both get 20 if both make their bids exactly.</p>
@@ -998,7 +1061,7 @@ function BonusFields({ game, round, seat, onChange }: { game: Ledger; round: Rou
           {round.loot.length >= MAX_LOOT && <p className="text-muted-foreground text-sm">Both loot cards are spoken for this round.</p>}
         </div>
       )}
-      {game.rules.wagers && (
+      {game.rules.sets.powers && (
         <div className="flex flex-col gap-2">
           <p className="font-semibold">Rascal of Roatan’s bet</p>
           <div className="bg-muted flex gap-1 rounded-lg p-1" role="radiogroup" aria-label="Bet">
@@ -1022,25 +1085,18 @@ function BonusFields({ game, round, seat, onChange }: { game: Ledger; round: Rou
   );
 }
 
-/** A small badge for each kind of bonus, drawn here (no card art). */
-function BonusMark({ kind }: { kind: keyof Bonus }) {
-  const look: Record<keyof Bonus, { bg: string; text: ReactNode }> = {
-    colored14: { bg: 'linear-gradient(135deg,#f0b43c 0 33%,#7b5ea7 33% 66%,#2f9e5b 66%)', text: '14' },
-    black14: { bg: '#1f1f24', text: '14' },
-    mermaids: { bg: '#11867c', text: <Sparkles className="size-4" /> },
-    pirates: { bg: '#c8452a', text: <Flag className="size-4" /> },
-    skullKing: { bg: '#6a4c9c', text: <Crown className="size-4" /> },
-    eights: { bg: '#3f8123', text: '8' },
-    sevens: { bg: '#b3361f', text: '7' },
-    firstMate: { bg: '#a86a00', text: <Anchor className="size-4" /> },
-    monsters: { bg: '#2f6fd6', text: <Waves className="size-4" /> },
-  };
-  return (
-    <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white shadow-sm" style={{ background: look[kind].bg }} aria-hidden>
-      {look[kind].text}
-    </span>
-  );
-}
+/** The card to look for, for each kind of bonus. */
+const BONUS_ART: Record<keyof Bonus, CardArtName> = {
+  colored14: 'parrot',
+  black14: 'black',
+  mermaids: 'mermaid',
+  pirates: 'rascal',
+  skullKing: 'skullKing',
+  eights: 'eight',
+  sevens: 'seven',
+  firstMate: 'firstMate',
+  monsters: 'davy',
+};
 
 /* ---------- After a round ---------- */
 
@@ -1207,7 +1263,7 @@ function EditRound({ game, index, onClose, onSave }: { game: Ledger; index: numb
   const cards = game.cards[index];
   const problems = problemsOf(game, round, index);
   const setAt = (key: 'bids' | 'tricks', seat: number, v: number) => setRound((r) => ({ ...r, [key]: r[key].map((x, i) => (i === seat ? v : x)) }));
-  const hasExtras = game.rules.bonuses || game.rules.loot || game.rules.wagers;
+  const hasExtras = game.rules.bonuses || game.rules.sets.loot || game.rules.sets.powers;
   return (
     <Dialog
       open
@@ -1264,7 +1320,7 @@ function EditRound({ game, index, onClose, onSave }: { game: Ledger; index: numb
                 </li>
               );
             })}
-            {game.rules.lostTricks && (
+            {lostMax(game.rules, cards) > 0 && (
               <li className="flex items-center justify-between gap-2 py-3">
                 <span className="font-semibold">Tricks nobody won</span>
                 <Stepper label="Tricks nobody won" value={round.lost} max={lostMax(game.rules, cards)} onChange={(v) => setRound((r) => ({ ...r, lost: v }))} />
@@ -1404,7 +1460,7 @@ function GameMenu({ game, open, onClose, update }: { game: Ledger; open: boolean
     >
       {view === 'menu' && (
         <div className="-mx-2 flex flex-col">
-          {item(<Layers className="size-5" />, 'How the cards work', 'What beats what, expansion cards too.', () => setView('cards'))}
+          {item(<Layers className="size-5" />, 'How the cards work', 'What beats what, and every card in this game.', () => setView('cards'))}
           {item(<Pencil className="size-5" />, 'Rename players', 'Fix a name; the scores stay put.', () => setView('rename'))}
           {item(<Skull className="size-5" />, 'How it scores', 'The points for bids and bonuses in this game.', () => setView('rules'))}
           {!over &&
@@ -1446,7 +1502,7 @@ function GameMenu({ game, open, onClose, update }: { game: Ledger; open: boolean
         </ol>
       )}
       {view === 'rules' && <ScoringNotes rules={game.rules} />}
-      {view === 'cards' && <CardsGuide />}
+      {view === 'cards' && <CardsGuide sets={game.rules.sets} />}
     </Dialog>
   );
 }
