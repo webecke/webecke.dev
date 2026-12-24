@@ -2,7 +2,8 @@
  * games.webecke.dev's front page. From the top: the box to join any game by its code
  * (and, under it, Back to your party while you were in one this last hour, and Start a party),
  * Your games (your online games with other people, your move first), Favorites, Today
- * (the daily puzzles), Popular games (this week's most played) and All games (search,
+ * (the daily puzzles in a sideways row, the ones you haven't done yet first,
+ * favorites leading each part), Popular games (this week's most played) and All games (search,
  * who's playing, and a section for each game type).
  *
  * Everything here comes from the games' own lists, so a new game shows up with no change
@@ -234,7 +235,7 @@ function Favorites() {
 
 function Today() {
   const dailies = useMemo(() => GAMES.filter((g): g is Game & { daily: NonNullable<Game['daily']> } => !!g.daily), []);
-  const [done, setDone] = useState<Partial<Record<GameId, boolean>>>({});
+  const [done, setDone] = useState<Partial<Record<GameId, boolean>> | null>(null);
   useEffect(() => {
     let live = true;
     void Promise.all(
@@ -249,29 +250,34 @@ function Today() {
       live = false;
     };
   }, [dailies]);
+  const { ids: favorites } = useFavorites();
+  // Still to do first; in each part, favorites first, then the app's order (sort keeps ties in place).
+  const rank = (id: GameId) => (done?.[id] ? 2 : 0) + (favorites.includes(id) ? 0 : 1);
+  const tiles = [...dailies].sort((a, b) => rank(a.id) - rank(b.id));
   return (
     <section aria-labelledby="today-heading" className="flex flex-col gap-3">
       <SectionTitle icon={CalendarCheck} id="today-heading" extra={<span className="text-muted-foreground text-xs">New at midnight</span>}>
         Today
       </SectionTitle>
-      <ul className="grid grid-cols-3 gap-2 sm:gap-3">
-        {dailies.map(({ id, name, Icon, daily }) => (
-          <li key={id} className="flex min-w-0">
+      {/* Hidden, with its space kept, until we know what's done, so tiles don't move under a finger. */}
+      <ul className={cn(SIDEWAYS, '-mt-1 pt-1', !done && 'invisible')} aria-busy={!done}>
+        {tiles.map(({ id, name, Icon, daily }) => (
+          <li key={id} className="flex w-32 shrink-0">
             <Link
               href={daily.href}
-              className="bg-card shadow-card focus-visible:ring-ring active:bg-muted flex min-w-0 flex-1 flex-col items-center gap-1 rounded-2xl border px-1.5 py-3 text-center focus-visible:ring-2 focus-visible:outline-none sm:flex-row sm:gap-3 sm:px-3 sm:text-left"
+              className="bg-card shadow-card focus-visible:ring-ring active:bg-muted flex min-w-0 flex-1 flex-col items-center gap-1 rounded-2xl border px-1.5 py-3 text-center focus-visible:ring-2 focus-visible:outline-none"
             >
               <Icon className="size-12 shrink-0" />
-              <span className="flex min-w-0 flex-col items-center gap-1 sm:items-start">
+              <span className="flex min-w-0 flex-1 flex-col items-center gap-1">
                 <span className="text-sm leading-tight font-bold">{name}</span>
                 <span className="text-muted-foreground text-xs">{daily.label}</span>
-                {done[id] ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+                {done?.[id] ? (
+                  <span className="mt-auto inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
                     <Check aria-hidden className="size-3.5" strokeWidth={3} />
                     Done
                   </span>
                 ) : (
-                  <span className="bg-primary text-primary-foreground rounded-full px-2.5 py-0.5 text-xs font-bold">Play</span>
+                  <span className="bg-primary text-primary-foreground mt-auto rounded-full px-2.5 py-0.5 text-xs font-bold">Play</span>
                 )}
               </span>
             </Link>
