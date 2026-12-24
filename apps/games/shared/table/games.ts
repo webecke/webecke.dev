@@ -7,6 +7,7 @@
 import { chess } from '../chess-table';
 import { crowns } from '../crowns';
 import { heist } from '../heist';
+import { mahjong } from '../mahjong';
 import { orbit } from '../orbit';
 import { skyfleet } from '../skyfleet';
 import { tidepool } from '../tidepool';
@@ -21,6 +22,7 @@ export const TABLE_GAMES = {
   skyfleet,
   heist,
   crowns,
+  mahjong,
 } as const satisfies Record<string, AnyRules>;
 
 export type TableGameId = keyof typeof TABLE_GAMES;

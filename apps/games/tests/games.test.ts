@@ -13,7 +13,7 @@ describe('the games', () => {
   it('gives every game a type', () => {
     expect(gamesOfType('puzzle')).toEqual(['waddle', 'birdle', 'maki', 'rounds', 'weave', 'gemnook', 'wordwood']);
     expect(gamesOfType('arcade')).toEqual(['dash', 'parry', 'slinger', 'tiles', 'pulse', 'starslice', 'buzzybee', 'beacon', 'gatecrash', 'nightshift', 'puppatch']);
-    expect(gamesOfType('turn-based')).toEqual(['chess', 'tack', 'tidepool', 'skyfleet', 'runes', 'orbit', 'heist', 'crowns', 'ember', 'chalice', 'lowstar']);
+    expect(gamesOfType('turn-based')).toEqual(['chess', 'tack', 'tidepool', 'skyfleet', 'runes', 'orbit', 'heist', 'crowns', 'mahjong', 'ember', 'chalice', 'lowstar']);
     expect(gamesOfType('brawl')).toEqual(['sumo', 'royale', 'rangriot', 'bannerfall', 'solnox']);
     expect(gamesOfType('party')).toEqual(['mafia', 'undertow', 'tuned', 'quips']);
     expect(gamesOfType('talk')).toEqual(['questions', 'twenty']);
@@ -52,6 +52,7 @@ describe('addresses', () => {
     expect((await call('/api/skyfleet/records')).status).toBe(200);
     expect((await call('/api/heist/records')).status).toBe(200);
     expect((await call('/api/crowns/records')).status).toBe(200);
+    expect((await call('/api/mahjong/records')).status).toBe(200);
     expect((await call('/api/royale/games/BCDF')).status).toBe(404);
     expect((await call('/api/rangriot/games/BCDF')).status).toBe(404);
     expect((await call('/api/undertow/records')).status).toBe(200);
