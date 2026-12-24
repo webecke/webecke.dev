@@ -1,3 +1,4 @@
+import type { NotifyBinding } from '@webecke/sdk/notify';
 import type { WebeckeEnv } from '@webecke/sdk/worker';
 import type { TackGame } from './tack/object';
 import type { GameVenue } from './venue/object';
@@ -11,4 +12,6 @@ export interface Env extends WebeckeEnv {
   VENUES: DurableObjectNamespace<GameVenue>;
   /** The built page (dist/). */
   ASSETS: Fetcher;
+  /** Notifications ("notify": true in app.json; the deploy adds it): turn notifications (worker/turns.ts). Left out locally, where they're logged. */
+  WEBECKE_NOTIFY?: NotifyBinding;
 }

@@ -11,6 +11,7 @@
  * game's clock and tries the database again a minute after a write fails.
  */
 import type { Person } from '../../shared/venue';
+import type { TurnNotices } from '../turns';
 
 /** A connected page: who it is (null for someone not signed in) and how to reach it. */
 export interface Socket {
@@ -28,6 +29,8 @@ export interface HostDeps<D> {
   alarmAt(when: number | null): void;
   now(): Date;
   rand(): number;
+  /** Sends a game's turn notifications (worker/turns.ts). Never throws. Left out: none are sent. */
+  notify?(n: TurnNotices): Promise<void>;
 }
 
 /** What a venue keeps for itself in every game's saved data. */
@@ -69,6 +72,12 @@ export interface VenueRules<D extends VenueData, M, C, I> {
   rows(db: D1Database, d: D): D1PreparedStatement[];
   /** Tells records apart, to drop only those written. */
   recordKey(r: D['unreported'][number]): string;
+  /**
+   * The turn notifications a change brings (worker/turns.ts), for games where people take
+   * turns. `mover` is who sent the change (null: the clock); `online` has the account ids
+   * with the game open. Left out: none.
+   */
+  notices?(before: D, after: D, mover: Person | null, online: Set<string>): TurnNotices | null;
 }
 
 export const RETRY_MS = 60_000;
@@ -124,7 +133,7 @@ export class VenueHost<D extends VenueData, M, C, I> {
       this.sendTo(socket, d);
       return;
     }
-    await this.apply(d, change.data);
+    await this.apply(d, change.data, socket.user);
   }
 
   /** The alarm: the game's clock ran out, or the database needs another try. */
@@ -132,17 +141,19 @@ export class VenueHost<D extends VenueData, M, C, I> {
     const d = this.deps.load();
     if (!d) return;
     const change = this.rules.timeout(d, this.ctx());
-    if (change && 'data' in change) await this.apply(d, change.data);
+    if (change && 'data' in change) await this.apply(d, change.data, null);
     else if (d.retryAt !== null && this.deps.now().getTime() >= d.retryAt) await this.report();
     else this.schedule(d);
   }
 
-  private async apply(before: D, after: D): Promise<void> {
+  private async apply(before: D, after: D, mover: Person | null): Promise<void> {
     if (after === before) return;
     this.deps.save(after);
     this.broadcast(after);
     this.schedule(after);
     await this.report();
+    const notices = this.deps.notify && this.rules.notices?.(before, after, mover, this.online(this.deps.sockets()));
+    if (notices?.notices.length) await this.deps.notify!(notices);
   }
 
   /** Sets the alarm for whichever comes first: the game's clock or the next database try. */

@@ -1189,4 +1189,7 @@ export const mahjong: TableRules<State, Move, View, Options> = {
   deadline,
   timeout,
   bot: botMove,
+  // Seats get asked about claims, and to start the next hand, many times a hand: only
+  // your own turn to draw and throw is worth a notification.
+  notifyTurn: (s) => s.phase === 'turn',
 };

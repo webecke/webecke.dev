@@ -1,1 +1,1 @@
-{ "slug": "games", "name": "Games", "access": "public", "builders": true }
+{ "slug": "games", "name": "Games", "access": "public", "builders": true, "notify": true }

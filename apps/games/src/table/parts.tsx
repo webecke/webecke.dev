@@ -18,6 +18,7 @@ import { ApiError, api } from '../api';
 import { CodeJoin } from '../components/CodeJoin';
 import { Link, navigate } from '../router';
 import { CopyCode } from '../components/CopyCode';
+import { TurnPings, useAskForTurns } from '../components/TurnPings';
 
 export const LEVEL_NAMES: Record<BotLevel, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 
@@ -146,6 +147,7 @@ export function SeatList({ t, onRemove }: { t: TableView; onRemove?: (seat: numb
  */
 export function Lobby({ t, send, game, settings, rules }: { t: TableView; send: (m: ClientMessage) => void; game: string; settings?: ReactNode; rules?: ReactNode }) {
   const { user, login } = useUser();
+  const askForTurns = useAskForTurns();
   const [level, setLevel] = useState<BotLevel>('medium');
   const full = t.seats.length >= t.maxSeats;
   return (
@@ -153,6 +155,7 @@ export function Lobby({ t, send, game, settings, rules }: { t: TableView; send: 
       <div className="flex flex-col gap-4">
         <Panel title="Invite people" icon={<Users className="text-primary size-5" />}>
           <Invite game={game} code={t.code} />
+          {user && <TurnPings />}
         </Panel>
         <Panel title={`At the table (${t.seats.length} of ${t.maxSeats})`}>
           <SeatList t={t} onRemove={t.host ? (seat) => send({ t: 'remove', seat }) : undefined} />
@@ -171,7 +174,7 @@ export function Lobby({ t, send, game, settings, rules }: { t: TableView; send: 
             </div>
           )}
           {t.canJoin && (user ? (
-            <Button size="lg" onClick={() => send({ t: 'join' })}>
+            <Button size="lg" onClick={() => (askForTurns(), send({ t: 'join' }))}>
               <Check /> Take a seat
             </Button>
           ) : (
@@ -328,10 +331,12 @@ export function TableBar({ t, connected, send, children }: { t: TableView; conne
 /** Open a table online and go to it. */
 export function HostButton({ game, label = 'Open a table' }: { game: TableGameId; label?: string }) {
   const { user, loading, login } = useUser();
+  const askForTurns = useAskForTurns();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function host() {
     if (!user) return login();
+    askForTurns();
     setBusy(true);
     setError(null);
     try {

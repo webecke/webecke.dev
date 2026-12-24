@@ -17,6 +17,7 @@ import { partyKind } from '../party/venue';
 import { tableKind } from '../table/venue';
 import { GAME_KEY, VenueCore, type MakeKind } from './core';
 import { KIND_HEADER, secureRandom, type VenueKind, type VenueTools } from './wire';
+import { sendTurnNotices } from '../turns';
 
 export { KIND_HEADER, PLAYER_HEADER, readPerson } from './wire';
 
@@ -43,6 +44,7 @@ export class GameVenue extends WebeckeObject<Env> {
         const t = setInterval(fn, ms);
         return () => clearInterval(t);
       },
+      notify: (n) => sendTurnNotices(env, n),
     };
     this.#core = new VenueCore(
       {

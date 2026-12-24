@@ -11,6 +11,7 @@
  * asking.
  */
 import { useUser } from '@webecke/sdk/react';
+import { useAskForTurns } from '../../components/TurnPings';
 import { Alert, AlertDescription, Button, Dialog, cn } from '@webecke/ui';
 import { Globe, LoaderCircle, LogIn, Play, Smartphone, Swords } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -264,6 +265,7 @@ function PickComputer({ variant }: { variant: Variant }) {
 
 function PickOnline({ variant }: { variant: Variant }) {
   const { user, loading, login } = useUser();
+  const askForTurns = useAskForTurns();
   const [side, setSide] = useState<SidePick>(() => loadPrefs().side);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -271,6 +273,7 @@ function PickOnline({ variant }: { variant: Variant }) {
   usePoll(() => getLobby().then(setLobby, () => {}), 5000, !loading);
 
   async function start() {
+    askForTurns();
     setStarting(true);
     setError(null);
     savePrefs({ ...loadPrefs(), variant, side });

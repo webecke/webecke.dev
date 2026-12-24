@@ -19,9 +19,11 @@ import { ChalkMark } from './chalk';
 import { ChalkHeading, GameLayout, HowToPlay, PlayersBar, ResultPanel, Status, TackPage, VARIANT_NAMES, type Side } from './parts';
 import { useGameSocket } from './useGameSocket';
 import { trackPlay } from '../../plays';
+import { TurnPings, useAskForTurns } from '../../components/TurnPings';
 
 export function OnlinePlay({ id }: { id: string }) {
   const { user, loading, login } = useUser();
+  const askForTurns = useAskForTurns();
   const sock = useGameSocket(id, loading ? undefined : (user?.id ?? ''));
   const view = sock.game;
   // A move shows at once; the game's answer replaces it a moment later.
@@ -102,6 +104,7 @@ export function OnlinePlay({ id }: { id: string }) {
             <>
               <Status title="Invite someone" detail={`You play ${hostMark === 'X' ? 'first, as X' : 'second, as O'}. The game starts when they open the link.`} />
               <Invite />
+              <TurnPings />
               <p className="text-muted-foreground text-sm">
                 Anyone signed in who opens the link first takes the other seat. After that, anyone with the link can watch. The game also shows under “Join a game” on
                 Tack’s page.
@@ -123,7 +126,7 @@ export function OnlinePlay({ id }: { id: string }) {
               </div>
               {connection}
               {user ? (
-                <Button size="lg" className="sm:self-start sm:px-10" onClick={() => sock.send({ t: 'join' })} disabled={!sock.connected}>
+                <Button size="lg" className="sm:self-start sm:px-10" onClick={() => (askForTurns(), sock.send({ t: 'join' }))} disabled={!sock.connected}>
                   <Swords /> Join and play
                 </Button>
               ) : (
