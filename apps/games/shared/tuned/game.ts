@@ -1,7 +1,7 @@
 /**
- * One Tuned In game: its rules as plain functions on the saved game. Online, a venue
- * (worker/tuned/) keeps the data and the WebSockets and runs these through the shared
- * venue host. Tests drive whole games without Cloudflare.
+ * One Tuned In game: its rules as plain functions on the saved game. A Webecke Party
+ * room runs them (activity.ts), keeping the data and the WebSockets. Tests drive whole
+ * games without Cloudflare.
  *
  * The game goes: lobby (people join, the host picks how many clues each and the timer),
  * then the rounds, then over. A prompt is a channel (two ends of a scale) and where the

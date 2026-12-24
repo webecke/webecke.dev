@@ -1,6 +1,6 @@
 /**
- * One Undertow game's rules, run by its Durable Object (worker/undertow/) and by practice
- * games in the page. No React.
+ * One Undertow game's rules, run in a Webecke Party room (activity.ts, in the room's
+ * Durable Object) and by practice games in the page. No React.
  *
  * Unlike Mafia's, these change the game in place: people walk about ten times a second,
  * and copying the game each time would be waste. `apply` and `tick` say what changed, so
@@ -679,7 +679,7 @@ function finish(d: GameData, side: Role, why: WinWhy, ctx: Ctx): true {
 
 /**
  * The clock: ends the reveal, moves a meeting along, and lets a cracked hull give way.
- * Run it often (the Durable Object does ten times a second while a game is on).
+ * Run it often (a party room does ten times a second while a game is on).
  */
 export function tick(d: GameData, ctx: Ctx): Outcome {
   const now = ctx.now;
@@ -756,10 +756,10 @@ export function positions(d: GameData, viewerId: string | null, now: number): Po
 }
 
 /**
- * The game for a TV the whole room can see (/undertow/<CODE>/tv): what someone watching
+ * The game for a TV the whole room can see (a party room's TV): what someone watching
  * gets, less what only the dark hides. A watcher's page could show helmets nobody has
  * found yet, and (from `positions`) where everyone is; the room mustn't learn either, so
- * a TV gets no helmets here and no positions at all (worker/undertow/host.ts).
+ * a TV gets no helmets here and no positions at all (activity.ts).
  */
 export function tvView(d: GameData, now: number, online: Set<string> = new Set(), watching = 0): GameView {
   return { ...view(d, null, now, online, watching), bodies: [] };

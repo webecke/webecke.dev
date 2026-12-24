@@ -1,43 +1,36 @@
 /**
- * Tuned In's pages (they load lazily, from src/App.tsx):
+ * Tuned In's pages. It's played in a Webecke Party room, so:
  *
- * - /tuned          the front page: host a station, join one with its code, how it plays.
- * - /tuned/<CODE>   a game, live over a WebSocket: the lobby, everyone writing their clues
- *                   (three or more), then round after round, on
- *                   each person's own phone. The dial is on top, what you do now under
- *                   it, and the room beside it on a desktop.
- * - /tuned/<CODE>/tv  the game on a TV: connected as nobody, so it never sees where the
- *                   signal is before the reveal, even on a laptop someone is signed in on.
+ * - /tuned      the front page (it loads lazily, from src/App.tsx): start a party with
+ *               Tuned In picked, join one with its code, how it plays.
+ * - In a room:  its banner, settings, phone and TV screens (src/party/screens/tuned.tsx):
+ *               everyone writing their clues (three or more), then round after round, on
+ *               each person's own phone. The dial is on top, what you do now under it,
+ *               and the room beside it on a desktop. The TV connects as nobody, so it
+ *               never sees where the signal is before the reveal.
  *
  * Needles move only on each phone; a needle reaches the game when it's locked in.
  */
-import { useUser } from '@webecke/sdk/react';
 import { Alert, AlertDescription, Avatar, Button, ButtonLink, Container, Input, cn } from '@webecke/ui';
 import {
   ArrowLeft,
   ArrowRight,
   Check,
   Crown,
-  Eye,
   FastForward,
   LoaderCircle,
   Lock,
   LockOpen,
   LogIn,
-  LogOut,
   Maximize,
   Mic,
   OctagonX,
-  Play,
   Radio,
   RefreshCw,
   Satellite,
-  Share2,
   SkipForward,
   Timer,
   Trophy,
-  Tv,
-  UserPlus,
   Volume2,
   VolumeX,
   UserX,
@@ -66,17 +59,13 @@ import {
   type Timer as TimerSetting,
 } from '../../../shared/tuned/online';
 import { MAX_ROUNDS } from '../../../shared/tuned/game';
-import { ApiError, api } from '../../api';
 import { CodeJoin } from '../../components/CodeJoin';
-import { trackPlay } from '../../plays';
-import { Link, navigate } from '../../router';
-import { useFullscreen, useTvScreen } from '../../tv';
-import { useLiveSocket } from '../../useLiveSocket';
+import { useOpenParty } from '../../party/open';
+import { Link } from '../../router';
+import { useFullscreen } from '../../tv';
 import { BAND_COLORS, Dial, NEEDLE_COLORS, NeedleKey, useTuningIn } from './Dial';
 import { cuesBetween, type Cue } from './cues';
 import { useSound } from './sound';
-import { forgetLastGame, lastGame, saveLastGame } from './storage';
-import { CopyCode } from '../../components/CopyCode';
 
 type Send = (m: ClientMessage) => void;
 
@@ -226,54 +215,32 @@ function revealNeedles(g: GameView): (NeedleResult & { color: string; picture: s
 // ---------- The front page ----------
 
 export function TunedHome() {
-  const { user, loading, login } = useUser();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const recent = lastGame();
-
-  async function host() {
-    if (!user) return login();
-    setBusy(true);
-    setError(null);
-    try {
-      const { code } = await api<{ code: string }>('/api/tuned/games', {
-        method: 'POST',
-      });
-      navigate(`/tuned/${code}`);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) return login();
-      setError(e instanceof ApiError && e.status !== 0 ? e.message : 'Couldn’t start a game. Check your connection and try again.');
-      setBusy(false);
-    }
-  }
+  const { open, busy, error, signedIn, loading } = useOpenParty('tuned');
 
   return (
     <TunedPage title="Tuned In" back="/" backLabel="All games">
       <TunedBanner>
-        You each pick up a signal and write a clue for it. Everyone else tunes their dial to where they think it is. {MIN_PLAYERS} to {MAX_PLAYERS} players, each on their own phone, in
-        a room or on a call.
+        You each pick up a signal and write a clue for it. Everyone else tunes their dial to where they think it is. {MIN_PLAYERS} to {MAX_PLAYERS} players, each on their own
+        phone, in a room or on a call.
       </TunedBanner>
 
       <div className="grid gap-4 md:grid-cols-2">
         <Panel title="Host a station" icon={<Radio className="text-(--brand-accent) size-5" />}>
-          <p className="text-muted-foreground">Start a game and get a code. Everyone joins on their own phone.</p>
+          <p className="text-muted-foreground">
+            Start a party with Tuned In picked, and you’re the host. Everyone joins at {location.host} with the party’s code, on their own phone.
+          </p>
           {error && (
             <Alert variant="destructive">
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          <Button size="lg" onClick={host} disabled={busy || loading}>
-            {busy ? <LoaderCircle className="animate-spin" /> : user || loading ? <Satellite /> : <LogIn />}
-            {user || loading ? 'Host a game' : 'Sign in to host'}
+          <Button size="lg" onClick={open} disabled={busy || loading}>
+            {busy ? <LoaderCircle className="animate-spin" /> : signedIn || loading ? <Satellite /> : <LogIn />}
+            {signedIn || loading ? 'Start a party' : 'Sign in to start a party'}
           </Button>
-          {recent && (
-            <Button variant="outline" onClick={() => navigate(`/tuned/${recent}`)}>
-              Back to game {recent} <ArrowRight />
-            </Button>
-          )}
         </Panel>
         <Panel title="Join a game" icon={<ArrowRight className="text-(--brand-accent) size-5" />}>
-          <p className="text-muted-foreground">Got a code from the host? Type it here.</p>
+          <p className="text-muted-foreground">Got a code from the host? Type it here. No need to sign in.</p>
           <CodeJoin notFound="There’s no game with that code. Check it with the host." />
         </Panel>
       </div>
@@ -309,8 +276,8 @@ export function TunedHome() {
               ))}
             </ul>
             <p className="text-muted-foreground text-sm">
-              The dial has 100 notches. Right on the signal, or one notch off, scores {TOP_POINTS}. Then each band is five notches wider on each side: 3, 2, then 1. Whoever
-              gave the clue scores the middle of everyone’s points (the median), so one needle way off can’t sink a good clue. With two of you, you score together.
+              The dial has 100 notches. Right on the signal, or one notch off, scores {TOP_POINTS}. Then each band is five notches wider on each side: 3, 2, then 1. Whoever gave
+              the clue scores the middle of everyone’s points (the median), so one needle way off can’t sink a good clue. With two of you, you score together.
             </p>
           </div>
         </div>
@@ -331,104 +298,16 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 
 // ---------- A game ----------
 
-export function TunedGame({ code }: { code: string }) {
-  const { user, loading } = useUser();
-  const sock = useLiveSocket<GameView, ClientMessage>(`/api/tuned/games/${code}/socket`, loading ? undefined : (user?.id ?? ''));
-  const g = sock.game;
-  const stamp = useMemo(() => (g ? Date.now() : 0), [g]);
-
-  useEffect(() => {
-    if (g?.you && g.phase !== 'over' && g.phase !== 'cancelled') saveLastGame(code);
-    if (g?.phase === 'cancelled') forgetLastGame(code);
-  }, [g?.you, g?.phase, code]);
-  // A go for each player once the game starts; the game number goes up with each new game at the same code.
-  const counts = !!g?.you && (g.phase === 'write' || g.phase === 'clue' || g.phase === 'guess' || g.phase === 'reveal');
-  const game = g?.game;
-  useEffect(() => {
-    if (counts) trackPlay('tuned', `${code}:${game}`);
-  }, [counts, code, game]);
-
-  if (sock.gone)
-    return (
-      <TunedPage title="Tuned In">
-        <p className="py-8 text-center text-lg">There’s no game with the code {code}. Games nobody opens for two days are cleared away.</p>
-        <ButtonLink href="/tuned">Back to Tuned In</ButtonLink>
-      </TunedPage>
-    );
-  if (!g)
-    return (
-      <TunedPage title={`Tuned In · ${code}`}>
-        <p className="text-muted-foreground flex items-center gap-2 py-10">
-          <LoaderCircle className="size-5 animate-spin" /> Tuning in…
-        </p>
-      </TunedPage>
-    );
-
-  const disabled = !sock.connected;
-  return (
-    <TunedPage
-      title={
-        <span className="flex items-baseline gap-2">
-          <span className="hidden sm:inline">Tuned In</span>
-          <CopyCode code={g.code} className="font-heading text-(--brand-accent) -mx-1 px-1 tracking-[0.2em]" />
-        </span>
-      }
-      action={
-        <span className="flex items-center gap-1">
-          <Countdown timeLeft={g.timeLeft} stamp={stamp} className="mr-1" />
-          {g.watching > 0 && (
-            <span className="text-muted-foreground mr-1 hidden items-center gap-1 text-sm sm:flex" aria-label={`${g.watching} watching`}>
-              <Eye className="size-4" /> {g.watching}
-            </span>
-          )}
-          <ButtonLink href={`/tuned/${g.code}/tv`} variant="ghost" size="icon" aria-label="TV mode: show the game on a TV" title="TV mode">
-            <Tv />
-          </ButtonLink>
-        </span>
-      }
-    >
-      {disabled && (
-        <p className="text-muted-foreground flex items-center gap-2 text-sm">
-          <WifiOff className="size-4" /> Reconnecting…
-        </p>
-      )}
-      {sock.error && (
-        <Alert variant="destructive">
-          <AlertDescription>{sock.error}</AlertDescription>
-        </Alert>
-      )}
-      <TunedPlay g={g} send={sock.send} disabled={disabled}>
-        {g.you && !g.host && g.phase !== 'cancelled' && (
-          <Button
-            variant="ghost"
-            onClick={() => {
-              if (g.phase === 'lobby' || confirm('Leave this game? Your score goes with you.')) {
-                sock.send({ t: 'leave' });
-                forgetLastGame(g.code);
-                if (g.phase !== 'lobby') navigate('/tuned');
-              }
-            }}
-            disabled={disabled}
-          >
-            <LogOut /> Leave the game
-          </Button>
-        )}
-      </TunedPlay>
-    </TunedPage>
-  );
-}
-
 /**
  * A game's screens on a phone, whatever its phase: the stage, then the room and the host's
- * tools beside it on a desktop (`children` go under them). A Webecke Party room shows its
- * games of Tuned In with this too (src/party/), passing its own `send`.
+ * tools beside it on a desktop. A Webecke Party room shows its games of Tuned In with this
+ * (src/party/screens/tuned.tsx), passing its own `send`. `again: false` leaves out the
+ * host's Play again at the end, since the room asks What next? itself.
  */
-/** `again: false` leaves out the host's Play again at the end, for a party room, which asks What next? itself. */
-export function TunedPlay({ g, send, disabled, children, again = true }: StageProps & { children?: ReactNode; again?: boolean }) {
+export function TunedPlay({ g, send, disabled, again = true }: StageProps & { again?: boolean }) {
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="flex min-w-0 flex-col gap-4">
-        {g.phase === 'lobby' && <Lobby g={g} send={send} disabled={disabled} />}
         {g.phase === 'write' && <Writing g={g} send={send} disabled={disabled} />}
         {(g.phase === 'clue' || g.phase === 'guess') && <Round key={g.round?.n} g={g} send={send} disabled={disabled} />}
         {g.phase === 'reveal' && <Reveal g={g} send={send} disabled={disabled} />}
@@ -438,7 +317,6 @@ export function TunedPlay({ g, send, disabled, children, again = true }: StagePr
       <aside className="flex flex-col gap-4">
         <Room g={g} send={send} disabled={disabled} />
         {g.host && <HostTools g={g} send={send} disabled={disabled} />}
-        {children}
       </aside>
     </div>
   );
@@ -448,52 +326,6 @@ export interface StageProps {
   g: GameView;
   send: Send;
   disabled: boolean;
-}
-
-/** The lobby: the code, joining, and the setup. */
-function Lobby({ g, send, disabled }: StageProps) {
-  const { user, login } = useUser();
-  return (
-    <>
-      <CodeCard code={g.code} />
-      {!g.you && (
-        <Panel>
-          {user ? (
-            <Button size="lg" onClick={() => send({ t: 'join' })} disabled={disabled}>
-              <UserPlus /> Join the game
-            </Button>
-          ) : (
-            <Button size="lg" onClick={() => login()}>
-              <LogIn /> Sign in to play
-            </Button>
-          )}
-          <p className="text-muted-foreground text-center text-sm">Or stay to watch.</p>
-        </Panel>
-      )}
-      {g.you && !g.host && (
-        <Panel>
-          <p className="flex items-center gap-2 text-lg font-semibold">
-            <Check className="text-(--brand-accent)" /> You’re in. Waiting for {g.hostName} to start.
-          </p>
-        </Panel>
-      )}
-      <Panel title="Setup" icon={<Radio className="text-(--brand-accent) size-5" />}>
-        {g.host ? (
-          <div className="flex flex-col gap-4">
-            <TunedSettings settings={g.settings} players={g.players.length} onChange={(settings) => send({ t: 'settings', settings })} disabled={disabled} />
-            <Button size="lg" onClick={() => send({ t: 'start' })} disabled={disabled || g.players.length < MIN_PLAYERS}>
-              <Play /> Start
-            </Button>
-            {g.players.length < MIN_PLAYERS && <p className="text-muted-foreground text-sm">Waiting for one more person to join.</p>}
-          </div>
-        ) : (
-          <p className="text-muted-foreground">
-            {g.settings.cluesEach} {g.settings.cluesEach === 1 ? 'clue' : 'clues'} each. {timerLine(g.settings.timer)}
-          </p>
-        )}
-      </Panel>
-    </>
-  );
 }
 
 /** The setup: clues each (with how many rounds that makes for this many players) and the timer. */
@@ -532,38 +364,6 @@ export function TunedSettings({ settings, players, onChange, disabled }: { setti
   );
 }
 
-/** The code, big enough to read across the room, and a way to send it. */
-function CodeCard({ code }: { code: string }) {
-  const [copied, setCopied] = useState(false);
-  async function share() {
-    const url = location.href;
-    if (navigator.share) {
-      await navigator
-        .share({
-          title: 'Play Tuned In with us',
-          text: `Join with code ${code}`,
-          url,
-        })
-        .catch(() => {});
-      return;
-    }
-    await navigator.clipboard?.writeText(url).then(
-      () => setCopied(true),
-      () => {},
-    );
-  }
-  return (
-    <div className="tuned-sky flex flex-col items-center gap-2 rounded-2xl border p-5 text-center text-white">
-      <span className="text-sm tracking-[0.25em] text-white/75 uppercase">Station code</span>
-      <CopyCode code={code} className="font-heading text-(--brand-accent) px-2 text-5xl font-bold tracking-[0.2em] sm:text-7xl" />
-      <span className="text-white/75">Join at {location.host} with this code.</span>
-      <Button variant="outline" onClick={share} className="border-white/30 bg-white/10 text-white hover:bg-white/20">
-        <Share2 /> {copied ? 'Link copied' : 'Send the link'}
-      </Button>
-    </div>
-  );
-}
-
 /** Three or more: everyone writes a clue for each of their own prompts, at the same time. */
 function Writing({ g, send, disabled }: StageProps) {
   const prompts = g.you?.prompts ?? [];
@@ -577,7 +377,10 @@ function Writing({ g, send, disabled }: StageProps) {
     );
   return (
     <>
-      <Panel title={done === prompts.length ? 'Your clues are in' : prompts.length === 1 ? 'Write your clue' : `Write your ${prompts.length} clues`} icon={<Mic className="text-(--brand-accent) size-5" />}>
+      <Panel
+        title={done === prompts.length ? 'Your clues are in' : prompts.length === 1 ? 'Write your clue' : `Write your ${prompts.length} clues`}
+        icon={<Mic className="text-(--brand-accent) size-5" />}
+      >
         <p className="text-muted-foreground" role="status">
           {done === prompts.length
             ? `Waiting for ${waiting.length === 1 ? waiting[0]!.name : `${waiting.length} others`}. You can still change yours.`
@@ -805,17 +608,17 @@ function Reveal({ g, send, disabled }: StageProps) {
         </p>
         <Dial signal={r.signal} needle={null} needles={needles} left={r.left} right={r.right} className="tuned-reveal mx-auto w-full max-w-lg" />
         <div className="tuned-after flex flex-col gap-3">
-        <NeedleKey needles={needles} />
-        <p className="bg-muted/60 flex min-h-11 items-center gap-2 rounded-xl px-3 py-1.5">
-          <Mic className="size-4 shrink-0" />
-          <span className="flex-1">
-            <strong>{r.giverName}</strong>, for the clue
-            {two || needles.length < 2 ? '' : ', the middle score'}
-          </span>
-          <span className="font-heading text-lg font-bold tabular-nums" style={{ color: BAND_COLORS[r.giverPoints ?? 0] }}>
-            +{r.giverPoints ?? 0}
-          </span>
-        </p>
+          <NeedleKey needles={needles} />
+          <p className="bg-muted/60 flex min-h-11 items-center gap-2 rounded-xl px-3 py-1.5">
+            <Mic className="size-4 shrink-0" />
+            <span className="flex-1">
+              <strong>{r.giverName}</strong>, for the clue
+              {two || needles.length < 2 ? '' : ', the middle score'}
+            </span>
+            <span className="font-heading text-lg font-bold tabular-nums" style={{ color: BAND_COLORS[r.giverPoints ?? 0] }}>
+              +{r.giverPoints ?? 0}
+            </span>
+          </p>
         </div>
       </Panel>
       <Panel>
@@ -1045,32 +848,10 @@ function HostTools({ g, send, disabled }: StageProps) {
 
 // ---------- On a TV ----------
 
-/** The game on a big screen: the code, the dial, the clue, the reveal and the scores, and nobody's secrets. */
-export function TunedTv({ code }: { code: string }) {
-  useTvScreen();
-  const sock = useLiveSocket<GameView, ClientMessage>(`/api/tuned/games/${code}/socket?tv=1`, '');
-  const g = sock.game;
-
-  if (sock.gone)
-    return (
-      <main className="tuned-sky flex min-h-svh flex-col items-center justify-center gap-4 p-8 text-center text-white">
-        <p className="text-2xl">There’s no game with the code {code}.</p>
-        <ButtonLink href="/tuned">Back to Tuned In</ButtonLink>
-      </main>
-    );
-  if (!g)
-    return (
-      <main className="tuned-sky flex min-h-svh items-center justify-center gap-3 text-2xl text-white">
-        <LoaderCircle className="size-8 animate-spin" /> Tuning in…
-      </main>
-    );
-
-  return <TunedTvScreen g={g} connected={sock.connected} />;
-}
-
 /**
- * The game on a big screen, whatever its phase. A Webecke Party room's TV shows its games
- * of Tuned In with this too (src/party/), with its own `corner` (its code and wins).
+ * The game on a big screen, whatever its phase, and nobody's secrets. A Webecke Party
+ * room's TV shows its games of Tuned In with this (src/party/screens/tuned.tsx), with its
+ * own `corner` (its code and wins).
  */
 export function TunedTvScreen({ g, connected, corner }: { g: GameView; connected: boolean; corner?: ReactNode }) {
   const full = useFullscreen();
@@ -1118,15 +899,7 @@ export function TunedTvScreen({ g, connected, corner }: { g: GameView; connected
             <p className={cn('font-heading font-bold', r.clue !== null && r.clue.length > 24 ? 'text-5xl' : 'min-h-20 text-6xl')}>
               {r.clue !== null ? `“${r.clue}”` : <span className="text-white/60">{r.giverName} is picking up the signal…</span>}
             </p>
-            <Dial
-              signal={r.signal}
-              needle={null}
-              needles={needles}
-              left={r.left}
-              right={r.right}
-              big
-              className={cn('w-full', g.phase === 'reveal' && 'tuned-reveal')}
-            />
+            <Dial signal={r.signal} needle={null} needles={needles} left={r.left} right={r.right} big className={cn('w-full', g.phase === 'reveal' && 'tuned-reveal')} />
             {g.phase === 'guess' && <p className="text-2xl text-white/80">{g.waiting > 0 ? `${g.waiting} still tuning…` : 'Everyone’s locked in.'}</p>}
             {g.phase === 'reveal' && <p className="text-2xl text-white/80">{needles.length ? `${r.giverName} gets the middle score.` : 'Nobody locked in a needle.'}</p>}
           </>
@@ -1150,45 +923,52 @@ export function TunedTvScreen({ g, connected, corner }: { g: GameView; connected
         <div className="flex items-center justify-between">
           {corner ?? <span className="font-heading text-(--brand-accent) text-3xl font-bold tracking-[0.2em]">{g.code}</span>}
           <span className="flex items-center">
-          <Button
-            variant="ghost"
-            size={sound.blocked ? 'default' : 'icon'}
-            aria-label={sound.on && !sound.blocked ? 'Turn sound off' : 'Turn sound on'}
-            onClick={sound.toggle}
-            className={sound.blocked ? 'text-(--brand-accent)' : 'text-white'}
-          >
-            {sound.on && !sound.blocked ? <Volume2 /> : <VolumeX />}
-            {sound.blocked && 'Turn on sound'}
-          </Button>
-          {full.can && (
-            <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle} className="text-white">
-              <Maximize />
+            <Button
+              variant="ghost"
+              size={sound.blocked ? 'default' : 'icon'}
+              aria-label={sound.on && !sound.blocked ? 'Turn sound off' : 'Turn sound on'}
+              onClick={sound.toggle}
+              className={sound.blocked ? 'text-(--brand-accent)' : 'text-white'}
+            >
+              {sound.on && !sound.blocked ? <Volume2 /> : <VolumeX />}
+              {sound.blocked && 'Turn on sound'}
             </Button>
-          )}
+            {full.can && (
+              <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle} className="text-white">
+                <Maximize />
+              </Button>
+            )}
           </span>
         </div>
         <BigCountdown key={`${g.game}-${g.phase}-${r?.n ?? 0}`} timeLeft={g.timeLeft} stamp={stamp} play={play} />
         {g.phase !== 'write' && (
-        <ol className={cn('grid gap-2', crowd && 'grid-cols-2')}>
-          {(g.phase === 'lobby' ? g.players : ranked).map((p) => (
-            <li key={p.key} className={cn('flex min-w-0 items-center rounded-2xl bg-white/8', crowd ? 'gap-2 px-2 py-1 text-lg' : 'gap-3 px-4 py-2 text-xl', p.locked && 'ring-(--brand-accent) ring-2')}>
-              <Avatar name={p.name} src={p.picture} className={crowd ? 'size-8' : 'size-10'} />
-              <span className="flex-1 truncate font-semibold">{p.name}</span>
-              {g.round && p.key === g.round.giver && (g.phase === 'clue' || g.phase === 'guess') && <Mic className="text-(--brand-accent) size-6" aria-label="On the mic" />}
-              {p.locked && <Lock className="size-5" aria-label="Locked in" />}
-              {gained.has(p.key) && (
-                <span className="tuned-after font-heading font-bold tabular-nums" style={{ color: BAND_COLORS[gained.get(p.key)!] }}>
-                  +{gained.get(p.key)}
-                </span>
-              )}
-              {g.phase !== 'lobby' && (
-                <span key={g.phase} className={cn('font-heading font-bold tabular-nums', !crowd && 'text-2xl', g.phase === 'reveal' && 'tuned-after')}>
-                  {p.score}
-                </span>
-              )}
-            </li>
-          ))}
-        </ol>
+          <ol className={cn('grid gap-2', crowd && 'grid-cols-2')}>
+            {(g.phase === 'lobby' ? g.players : ranked).map((p) => (
+              <li
+                key={p.key}
+                className={cn(
+                  'flex min-w-0 items-center rounded-2xl bg-white/8',
+                  crowd ? 'gap-2 px-2 py-1 text-lg' : 'gap-3 px-4 py-2 text-xl',
+                  p.locked && 'ring-(--brand-accent) ring-2',
+                )}
+              >
+                <Avatar name={p.name} src={p.picture} className={crowd ? 'size-8' : 'size-10'} />
+                <span className="flex-1 truncate font-semibold">{p.name}</span>
+                {g.round && p.key === g.round.giver && (g.phase === 'clue' || g.phase === 'guess') && <Mic className="text-(--brand-accent) size-6" aria-label="On the mic" />}
+                {p.locked && <Lock className="size-5" aria-label="Locked in" />}
+                {gained.has(p.key) && (
+                  <span className="tuned-after font-heading font-bold tabular-nums" style={{ color: BAND_COLORS[gained.get(p.key)!] }}>
+                    +{gained.get(p.key)}
+                  </span>
+                )}
+                {g.phase !== 'lobby' && (
+                  <span key={g.phase} className={cn('font-heading font-bold tabular-nums', !crowd && 'text-2xl', g.phase === 'reveal' && 'tuned-after')}>
+                    {p.score}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ol>
         )}
         {!connected && (
           <p className="flex items-center gap-2 text-white/70">
@@ -1236,7 +1016,11 @@ function Climb({ g }: { g: GameView }) {
         {/* The track: from the ground (0%) to the top step (100%), with half a face of room at each end. */}
         <div className="absolute inset-x-0 top-28 bottom-24">
           {Array.from({ length: steps + 1 }, (_, i) => (
-            <div key={i} className={cn('absolute inset-x-0 border-t-2 border-dashed', i === steps ? 'border-(--brand-accent)' : 'border-white/15')} style={{ bottom: `${(i / steps) * 100}%` }} />
+            <div
+              key={i}
+              className={cn('absolute inset-x-0 border-t-2 border-dashed', i === steps ? 'border-(--brand-accent)' : 'border-white/15')}
+              style={{ bottom: `${(i / steps) * 100}%` }}
+            />
           ))}
           <ul className="absolute inset-0 flex justify-around">
             {g.players.map((p) => {

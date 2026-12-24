@@ -11,15 +11,12 @@ import { handleChess } from './chess';
 import type { Env } from './env';
 import { fail } from './http';
 import { handleMafia } from './mafia/api';
-import { handleRangRiot } from './rangriot/api';
-import { handleRoyale } from './royale/api';
 import { handleBannerfall } from './bannerfall/api';
 import { handleMaki } from './maki';
 import { handleStarslice } from './starslice';
 import { handleTable } from './table/api';
 import { handleTack } from './tack/api';
 import { handleUndertow } from './undertow/api';
-import { handleTuned } from './tuned/api';
 import { handleParty } from './party/api';
 import { handlePlays } from './plays';
 import { handleSaves } from './saves';
@@ -44,6 +41,7 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   chess: (request, env, user) =>
     /^\/api\/chess\/games(\/|$)/.test(new URL(request.url).pathname) ? handleChess(request, env, user) : handleTable('chess', request, env, user),
   tack: (request, env, user) => handleTack(request, env, user),
+  // Mafia plays in Webecke Party rooms; its API is only your record.
   mafia: (request, env, user) => handleMafia(request, env, user),
   runes: (request, env, user) => handleTable('runes', request, env, user),
   // Rounds keeps its progress on the phone: nothing on the server.
@@ -57,13 +55,17 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   skyfleet: (request, env, user) => handleTable('skyfleet', request, env, user),
   heist: (request, env, user) => handleTable('heist', request, env, user),
   crowns: (request, env, user) => handleTable('crowns', request, env, user),
-  royale: (request, env, user) => handleRoyale(request, env, user),
-  rangriot: (request, env, user) => handleRangRiot(request, env, user),
+  // Goat Royale's party mode is a Webecke Party room now (/api/party/); a brawl here keeps nothing on the server.
+  royale: async () => fail('Not found', 404),
+  // Rang Riot's party mode is a Webecke Party room (/api/party/); a match here keeps nothing on the server.
+  rangriot: async () => fail('Not found', 404),
   bannerfall: (request, env, user) => handleBannerfall(request, env, user),
   // Sol & Nox plays online only in a Webecke Party room (/api/party/): it has no API of its own now.
   solnox: async () => fail('Not found', 404),
+  // Undertow plays in Webecke Party rooms: its API keeps only your record.
   undertow: (request, env, user) => handleUndertow(request, env, user),
-  tuned: (request, env, user) => handleTuned(request, env, user),
+  // Tuned In is played only in a Webecke Party room (/api/party/): its own lobby has gone.
+  tuned: async () => fail('Not found', 404),
   // Clash of Quips is played only in a Webecke Party room (/api/party/): it has no API of its own.
   quips: async () => fail('Not found', 404),
   // 36 Questions is played on one phone: it keeps nothing on the server.

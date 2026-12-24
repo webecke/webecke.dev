@@ -1,6 +1,6 @@
 /**
- * The one Durable Object for every game joined by a code: tables, Mafia, Undertow,
- * Goat Royale and Rang Riot on a TV, Bannerfall online, and Sol & Nox rooms. Each venue is named by its join code, so one code is one venue, and
+ * The one Durable Object for every game joined by a code: tables, Mafia,
+ * Bannerfall online, and Sol & Nox rooms. Each venue is named by its join code, so one code is one venue, and
  * two games can never share a code. It holds one game at a time (core.ts) and passes
  * everything to that kind's own code (KINDS below; each kind's venue.ts).
  *
@@ -12,20 +12,15 @@
  */
 import { WebeckeObject } from '@webecke/sdk/durable';
 import type { Env } from '../env';
-import { mafiaKind } from '../mafia/venue';
-import { tunedKind } from '../tuned/venue';
 import { partyKind } from '../party/venue';
 import { bannerfallKind } from '../bannerfall/venue';
-import { rangriotKind } from '../rangriot/venue';
-import { royaleKind } from '../royale/venue';
 import { tableKind } from '../table/venue';
-import { undertowKind } from '../undertow/venue';
 import { GAME_KEY, VenueCore, type MakeKind } from './core';
 import { KIND_HEADER, secureRandom, type VenueKind, type VenueTools } from './wire';
 
 export { KIND_HEADER, PLAYER_HEADER, readPerson } from './wire';
 
-const KINDS: Record<VenueKind, MakeKind> = { table: tableKind, mafia: mafiaKind, undertow: undertowKind, royale: royaleKind, rangriot: rangriotKind, bannerfall: bannerfallKind, tuned: tunedKind, party: partyKind };
+const KINDS: Record<VenueKind, MakeKind> = { table: tableKind, bannerfall: bannerfallKind, party: partyKind };
 
 export class GameVenue extends WebeckeObject<Env> {
   static expireAfter = 30;

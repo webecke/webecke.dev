@@ -1,8 +1,8 @@
 /**
- * Tuned In online: what the page and the Worker send each other, and the scoring every
- * screen shows. Each game lives in a venue (worker/tuned/), which the page talks to over
- * a WebSocket and which sends everyone the game as *they* may see it: only the one giving
- * the clue sees where the signal is, and nobody sees anyone's needle until the reveal.
+ * Tuned In online: what the page and the room send each other, and the scoring every
+ * screen shows. It's played in a Webecke Party room (activity.ts), which sends everyone
+ * the game as *they* may see it: only the one giving the clue sees where the signal is,
+ * and nobody sees anyone's needle until the reveal.
  * Account ids never leave the Worker: players are known by a short `key` the game makes
  * up. No React.
  *
@@ -227,8 +227,6 @@ export type ClientMessage =
   | { t: 'again' }
   | { t: 'cancel' };
 
-export type ServerMessage = { t: 'state'; game: GameView } | { t: 'error'; message: string } | { t: 'gone' };
-
 const KEY = /^[a-z0-9]{1,12}$/;
 const isKey = (v: unknown): v is string => typeof v === 'string' && KEY.test(v);
 
@@ -280,16 +278,5 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
   }
 }
 
-export { CODE_ALPHABET, CODE_LENGTH, isCode, normalizeCode } from '../venue';
-
-/** A code's game may start over as a new one after this long without a change. */
+/** How long a code from Tuned In's old lobby stays its after a change (worker/venue/codes.ts), until those codes are gone. */
 export const CODE_REUSE_MS = 2 * 24 * 60 * 60 * 1000;
-/** How many unfinished games one person may host at once. */
-export const MAX_HOSTED = 5;
-
-/** A game, as GET /api/tuned/games/<code> tells the join box. */
-export interface GameSummary {
-  code: string;
-  phase: Phase;
-  players: number;
-}
