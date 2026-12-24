@@ -3,7 +3,8 @@
 Google sign-in, users, groups, and the user tokens every webecke.dev app trusts.
 The design is in [`docs/platform-spec.md`](../../docs/platform-spec.md) ("Login flow", "Account").
 
-- `src/index.ts`: the Worker (website + the `AccountRPC` entrypoint, for the gate and the database reader)
+- `src/index.ts`: the Worker (website + the `AccountRPC` entrypoint, for the gate and the
+  database reader, and `NotifyRPC`, for the Notify Worker only)
 - `src/app.ts`: `/authorize`, `/login`, `/logout`, `/`, `/picture`, `POST /profile`, JWKS, and the RPC methods
 - `src/auth.ts`: Better Auth config (Google, D1, sign-up hooks)
 - `src/data.ts`: users, groups, grants, and one-time tickets in D1
@@ -13,6 +14,11 @@ The design is in [`docs/platform-spec.md`](../../docs/platform-spec.md) ("Login 
 - `src/people.ts`: profiles (the name apps show, and who can find you: pop-ups on "your apps" that POST to `/profile`) and
   apps' people search, which the gate asks for over RPC (`findPeople`). Who you can find
   is decided here. Searches are rate limited per person (`PEOPLE_LIMIT` in `wrangler.jsonc`).
+- `src/push.ts`: notifications: people's push subscriptions (`push_subscriptions`), turned
+  on and off from apps through the gate (`pushOn`, `pushOff`, `pushStatus`), who Notify
+  may send to right now (`pushTargets`), and the `/notifications` page, linked from "Your
+  apps", where people turn an app's notifications off on all their devices. Only apps with
+  `"notify": true`, and only known push service hosts.
 - `src/dbreader.ts`: the database reader's side of Account (`db.webecke.dev`, a Claude
   connector for developers): who may use it (admins and the `dev` group), which databases
   they may read, and its RPC methods (`exchangeDevCode`, `devAccess`)

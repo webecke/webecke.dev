@@ -125,9 +125,9 @@ Apps can send notifications to people who turned them on: on an iPhone or iPad, 
 the app is on the Home Screen (iOS 16.4+), and in Chrome, Firefox, Edge and Safari
 elsewhere. Add `"notify": true` to `app.json`.
 
-_Not live yet: the SDK is ready, but the gate, account service and the Notify Worker
-aren't. Until then, in production `usePush()` says `unsupported` and `notify()` throws
-`not_set_up`. It all works locally (below)._
+_Live once the push key is set up ([`platform/notify`](../../platform/notify/README.md)).
+Until then, in production `usePush()` says `unsupported` and `notify()` throws
+`unavailable`. It all works locally (below)._
 
 **In the browser**, a settings screen or a "Turn on notifications" button:
 
@@ -371,7 +371,10 @@ and skips it.
 - `@webecke/sdk/access`: `canAccess`, `isPublicPath`, `safeReturnPath`, `isValidSlug`,
   so the gate, account service and apps all apply the same rules.
 - `@webecke/sdk/notify`: `checkMessage` and `pushPayload`, so apps and the Notify Worker
-  check and build messages the same way.
+  check and build messages the same way, and `pushServiceKind`, the push service hosts
+  Account stores and Notify posts to (anything else is refused).
+- `@webecke/sdk` (types): `PUSH_BODY_LIMIT`, the largest body the gate and the local
+  stand-in take on `/_webecke/push/*`.
 - `@webecke/sdk/push-sw`: `PUSH_SW_SOURCE`, the push-only service worker the gate serves
   at `/_webecke/push/sw.js`.
 

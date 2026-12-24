@@ -100,7 +100,7 @@ const VISIBLE = `(u."id" = ? or u."visibility" = 'public' or exists (
   where mine."userId" = ? and theirs."userId" = u."id"))`;
 
 /** Can this person open the app (the same rule as canAccess in @webecke/sdk/access). */
-function canOpen(app: Pick<AppConfig, 'slug' | 'access'>): { sql: string; params: string[] } {
+export function canOpen(app: Pick<AppConfig, 'slug' | 'access'>): { sql: string; params: string[] } {
   const access = appAccess(app);
   if (access === 'public') return { sql: '1', params: [] };
   const inGroup = access.length

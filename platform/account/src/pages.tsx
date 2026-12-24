@@ -3,7 +3,8 @@
  * No JavaScript is sent to the browser; forms are plain HTML forms. React escapes
  * every value it renders, so names and emails can't inject markup.
  */
-import { ArrowUpRight, CheckCircle2, Globe, Lock, Pencil } from 'lucide-react';
+import { ArrowUpRight, Bell, BellOff, CheckCircle2, Globe, Lock, Pencil } from 'lucide-react';
+import type { PushDeviceKind } from '@webecke/sdk';
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AVATARS, avatarPath } from './avatars';
@@ -241,6 +242,8 @@ export function homePage(opts: {
   apps: HomeApp[];
   groups: string[];
   saved?: Saved | null;
+  /** Whether any of their apps sends notifications: then the page links to /notifications. */
+  notifications?: boolean;
   headers?: HeadersInit;
 }): Response {
   const { user, apps, groups, saved } = opts;
@@ -305,7 +308,15 @@ export function homePage(opts: {
 
         {apps.length ? (
           <section className="flex flex-col gap-3">
-            <h2 className="text-lg font-semibold">Your apps</h2>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-lg font-semibold">Your apps</h2>
+              {opts.notifications ? (
+                <a href="/notifications" data-notifications-link className="text-primary inline-flex min-h-11 items-center gap-1.5 text-sm font-medium underline-offset-4 hover:underline">
+                  <Bell aria-hidden="true" className="size-4" />
+                  Notifications
+                </a>
+              ) : null}
+            </div>
             <ul className="grid gap-3 sm:grid-cols-2">
               {apps.map((a) => (
                 <li key={a.url}>
@@ -490,6 +501,101 @@ export function picturePage(opts: { user: ShellUser }): Response {
             </ButtonLink>
           </div>
         </form>
+      </div>
+    </Shell>,
+  );
+}
+
+// ---------- notifications ----------
+
+export interface NotificationsApp {
+  slug: string;
+  name: string;
+  url: string;
+  icon: string | null;
+  /** One per device with notifications on, by kind of browser. */
+  devices: PushDeviceKind[];
+}
+
+const DEVICE_NAMES: Record<PushDeviceKind, string> = {
+  apple: 'Apple',
+  chrome: 'Chrome',
+  firefox: 'Firefox',
+  edge: 'Edge',
+  other: 'another browser',
+};
+
+/** "On for Apple (2) and Chrome." */
+export function devicesText(devices: PushDeviceKind[]): string {
+  const counts = new Map<PushDeviceKind, number>();
+  for (const d of devices) counts.set(d, (counts.get(d) ?? 0) + 1);
+  const parts = [...counts].map(([kind, n]) => (n > 1 ? `${DEVICE_NAMES[kind]} (${n})` : DEVICE_NAMES[kind]));
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? '';
+  return `On for ${list}.`;
+}
+
+/**
+ * /notifications: each app this person gets notifications from, on which kinds of
+ * device, with Turn off (all their devices for that app). Plain forms, no JavaScript.
+ */
+export function notificationsPage(opts: { user: ShellUser; apps: NotificationsApp[]; turnedOff: string | null }): Response {
+  const { user, apps, turnedOff } = opts;
+  return render(
+    <Shell title="Notifications" user={user}>
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-semibold tracking-tight">Notifications</h1>
+          <p className="text-muted-foreground text-sm">
+            The apps you get notifications from. You turn them on inside each app; you can turn them off there or here.
+          </p>
+        </div>
+        {turnedOff ? (
+          <Alert data-flash="ok">
+            <CheckCircle2 />
+            <AlertDescription>Notifications from {turnedOff} are off on all your devices.</AlertDescription>
+          </Alert>
+        ) : null}
+        {apps.length ? (
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {apps.map((a) => (
+              <li key={a.slug} data-notify-app={a.slug} className="bg-card flex flex-col gap-3 rounded-xl border p-4 shadow-sm">
+                <a href={`${a.url}/`} className="group flex items-center gap-3">
+                  {a.icon ? (
+                    <img src={a.icon} alt="" width={40} height={40} className="ring-border size-10 shrink-0 rounded-lg ring-1" />
+                  ) : (
+                    <span aria-hidden="true" className="bg-primary text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-lg text-lg font-semibold">
+                      {a.name.slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="group-hover:text-primary truncate font-medium">{a.name}</span>
+                    <span className="text-muted-foreground text-xs" data-devices>
+                      {devicesText(a.devices)}
+                    </span>
+                  </span>
+                </a>
+                <form method="post" action="/notifications" className="self-start">
+                  <input type="hidden" name="app" value={a.slug} />
+                  <Button variant="outline" aria-label={`Turn off notifications from ${a.name}`}>
+                    <BellOff aria-hidden="true" />
+                    Turn off
+                  </Button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Card className="items-center px-6 text-center">
+            <Sherryl pose="sleeping" size="md" />
+            <CardHeader className="w-full px-0">
+              <CardTitle>No notifications</CardTitle>
+              <CardDescription>When you turn on notifications in an app, it shows up here.</CardDescription>
+            </CardHeader>
+          </Card>
+        )}
+        <ButtonLink href="/" variant="outline" className="self-start">
+          Back to your apps
+        </ButtonLink>
       </div>
     </Shell>,
   );

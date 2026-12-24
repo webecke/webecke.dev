@@ -9,6 +9,7 @@ import { TOKEN_RECHECK_SECONDS, verifyUserToken, type KeySource } from '@webecke
 import { HUMAN_CHECK_FAILED, HUMAN_HEADER, PEOPLE_PATH, USER_HEADER } from '@webecke/sdk';
 import { appOrigin } from './bindings';
 import { MAX_ANSWER_LENGTH, type HumanVerifier } from './human';
+import { handlePush, isPushPath } from './push';
 import { allowedAppSetCookie, clearCookie, cookieNames, cookieValues, HINT_COOKIE, parseCookies, setCookie, stripGateCookies } from './cookies';
 
 export const STATE_TTL_SECONDS = 10 * 60;
@@ -26,12 +27,14 @@ export interface GateEnv {
   APP_URL_TEMPLATE: string;
   /** Turnstile's public site key, for the human check's widget. */
   TURNSTILE_SITE_KEY?: string;
+  /** The public push key, for apps' notifications (Notify holds the private half). */
+  PUSH_PUBLIC_KEY?: string;
 }
 
 export interface GateDeps {
   env: GateEnv;
   registry: Registry;
-  account: Pick<AccountRpcApi, 'exchangeCode' | 'renewPass' | 'createLogoutTicket' | 'findPeople'>;
+  account: Pick<AccountRpcApi, 'exchangeCode' | 'renewPass' | 'createLogoutTicket' | 'findPeople' | 'pushOn' | 'pushOff' | 'pushStatus'>;
   keys: KeySource;
   /** The app's Worker (service binding), or null if it isn't deployed. */
   app(slug: string): Fetcher | null;
@@ -386,6 +389,19 @@ async function reserved(c: Ctx): Promise<Response> {
   const path = c.url.pathname;
   const method = c.request.method;
   if (path === '/_webecke/logout') return logout(c);
+  if (isPushPath(path)) {
+    return handlePush({
+      request: c.request,
+      path,
+      app: c.app,
+      origin: c.origin,
+      user: c.user,
+      sessionId: c.sessionId,
+      unavailable: c.unavailable,
+      account: c.deps.account,
+      publicKey: c.deps.env.PUSH_PUBLIC_KEY,
+    });
+  }
   if (method !== 'GET' && method !== 'HEAD') {
     return path === '/_webecke/login' || path === '/_webecke/callback' || path === '/_webecke/me' || path === '/_webecke/human-check' || path === PEOPLE_PATH
       ? new Response('Method not allowed', { status: 405, headers: { allow: 'GET' } })

@@ -20,6 +20,7 @@ import {
   PEOPLE_MAX_RESULTS,
   PEOPLE_MIN_QUERY,
   PEOPLE_PATH,
+  PUSH_BODY_LIMIT,
   PUSH_PATH,
   PUSH_SW_PATH,
   RESERVED_PATH_PREFIX,
@@ -111,7 +112,6 @@ function devPeopleRoute(url: URL, user: WebeckeUser | null, env: WebeckeEnv): Re
 const devPush = new Map<string, Set<string>>();
 
 /** Push subscription endpoints and keys are short; anything bigger is refused, like the gate does. */
-const PUSH_BODY_LIMIT = 4096;
 
 async function readPushBody(request: Request): Promise<Record<string, unknown> | null> {
   if (!(request.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')) return null;

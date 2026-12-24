@@ -217,8 +217,8 @@ jobs:
       - name: Build the app template (in the sandbox)
         if: steps.scope.outputs.apps == ''
         run: .github/sandbox.sh "$RUNNER_TEMP/sandbox" 'npm run build --workspace apps/_template'
-      # The same steps the deploy runs for these two, stopping short of uploading. Both
-      # read every app's app.json (and Account its icon), so they run for every change.
+      # The same steps the deploy runs for these, stopping short of uploading. Account and
+      # the gate read every app's app.json (and Account its icon), so they run for every change.
       - name: Package Account
         run: |
           npx tsx scripts/gen-registry.ts
@@ -229,6 +229,8 @@ jobs:
         run: |
           npx tsx platform/gate/scripts/gen-config.ts
           npx wrangler deploy --dry-run --config platform/gate/wrangler.jsonc --outdir "$RUNNER_TEMP/gate"
+      - name: Package Notify
+        run: npx wrangler deploy --dry-run --config platform/notify/wrangler.jsonc --outdir "$RUNNER_TEMP/notify"
 
   # The required check for pull requests: fails unless every app and the platform built.
   # A deploy skips it, to save starting a runner: any job above failing stops the deploy.

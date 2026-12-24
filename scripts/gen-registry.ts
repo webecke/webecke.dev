@@ -56,6 +56,7 @@ export function buildRegistry(dir: string): { registry: Registry; errors: string
       access: app.access ?? ['family'],
       ...(app.publicPaths ? { publicPaths: app.publicPaths } : {}),
       ...(app.humanCheck ? { humanCheck: app.humanCheck } : {}),
+      ...(app.notify === true ? { notify: true as const } : {}),
       ...(existsSync(join(dir, folder, ICON_FILE)) ? { icon: true as const } : {}),
     });
   }
