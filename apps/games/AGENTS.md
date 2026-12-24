@@ -277,7 +277,9 @@ every few moves; hex pushed off the top loses the level. Bigger matches leave a 
 gem**: 4 in a line **Fire** (clears its row or column), an L or T **Nova** (a blast around
 it), a 2×2 square **Wisp** (flies to a goal and clears it), and 5 in a line a **Storm** orb
 (swap it with a gem to strike every gem of that kind). Swapping two charged gems together
-combines them. Moves left when the goals are met set off a **surge** of points. One star
+combines them. A swap is one move, however long its cascades run. Moves left when the goals
+are met set off a **surge** of points, except on a level whose only goal is a score: it plays
+every move (`playsOut`), so a big cascade early doesn't end it. One star
 needs the goals; two and three need the level's scores in `stars`, which were set from many
 plays by a simple computer player (good enough to win most levels), so they may want
 adjusting after people play. Progress (stars and best score per level) is an account save
