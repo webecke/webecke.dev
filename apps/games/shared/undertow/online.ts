@@ -295,11 +295,6 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
 
 export { CODE_ALPHABET, CODE_LENGTH, isCode, normalizeCode } from '../venue';
 
-/**
- * How long an old Undertow game (from before it moved onto party rooms) kept its code:
- * worker/venue/codes.ts still looks for those until the cleanup.
- */
-export const CODE_REUSE_MS = 2 * 24 * 60 * 60 * 1000;
 /** A signed-in person's record. */
 export interface UndertowRecord {
   played: number;

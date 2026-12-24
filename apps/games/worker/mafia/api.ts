@@ -4,7 +4,7 @@
  * - GET  records              your record (signed in)
  *
  * Mafia plays in Webecke Party rooms (shared/mafia/activity.ts), and the room writes each
- * finished game's records (mafia_records). Its old lobby (games/…, mafia_games) is gone:
+ * finished game's records (mafia_records). Its old lobby is gone:
  * an old code's link forwards to wherever the code is now (src/components/CodeForward.tsx).
  */
 import type { WebeckeUser } from '@webecke/sdk';

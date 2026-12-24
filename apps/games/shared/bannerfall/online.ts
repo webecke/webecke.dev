@@ -11,8 +11,6 @@ import { GATE_HP, GATE_R, KEEP_HP, KEEP_R, type Building, type Game, type GameEv
 import { isMapId, type BattleMap, type MapId } from './maps';
 import { TROOP_IDS, isTroopId, type TroopId } from './troops';
 
-/** How long an old online battle (before Party) held its code: worker/venue/codes.ts still reads it, until those codes go. */
-export const GAME_FOR_MS = 24 * 60 * 60 * 1000;
 /** The runner sends a snap this often. */
 export const SNAP_MS = 100;
 /** Seats: Blue's left and right, then Red's left and right. In one against one, only 0 and 2. */

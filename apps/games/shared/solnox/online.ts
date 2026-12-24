@@ -9,8 +9,6 @@
 import type { Role } from './level';
 import { TEAMS } from './world';
 
-/** A code stayed an old online room's for a day after it was opened (worker/venue/codes.ts still looks for them). */
-export const GAME_FOR_MS = 24 * 60 * 60 * 1000;
 /** A page sends where its character is this often. */
 export const POS_MS = 66;
 /** Others are drawn this far in the past, so their moves between messages look smooth. */
