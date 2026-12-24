@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import type { WebeckeUser } from '@webecke/sdk';
 import { handleUndertow } from '../worker/undertow/api';
 import type { Env } from '../worker/env';
-import { BELL, FIXES, FURNITURE, PIPES, POOL, STATIONS, blocksSight, findPath, hits, lightPolygon, reaches, spawnPoints, spotById } from '../shared/undertow/map';
+import { FLOOR, SEA } from '../shared/undertow/map';
+import { MAPS, MAP_IDS, mapOf } from '../shared/undertow/maps';
 import {
   DEFAULT_SETTINGS,
   GHOST,
@@ -19,6 +20,16 @@ import {
 import { AMBUSH_LAG_MS, BREACH_MS, MIN_TASK_MS, REVEAL_MS, RESULT_MS, apply, createGame, positions, tick, tvView, view, type Ctx, type Player, type GameData, type Seat } from '../shared/undertow/game';
 import { PRACTICE_YOU, PracticeBots, newPractice } from '../shared/undertow/practice';
 import { testDb } from './d1';
+
+// Most of these play on the Station, the map you get unless the host picks another.
+const map = MAPS.station;
+const { bell: BELL, furniture: FURNITURE, pipes: PIPES, stations: STATIONS, gather: POOL } = map;
+const spotById = (id: string) => map.spot(id);
+const hits = (x: number, y: number) => map.hits(x, y);
+const blocksSight = (x: number, y: number) => map.blocksSight(x, y);
+const spawnPoints = (n: number) => map.spawnPoints(n);
+const lightPolygon = (x: number, y: number, r: number) => map.lightPolygon(x, y, r);
+const reaches = (a: { x: number; y: number }, b: { x: number; y: number }, r: number) => map.reaches(a, b, r);
 
 const T = Date.parse('2026-12-14T20:00:00Z');
 let seed = 1;
@@ -64,16 +75,114 @@ const far = (a: { x: number; y: number }) => STATIONS.reduce((best, s) => (Math.
 
 // ---------- The station ----------
 
-describe('the station', () => {
-  it('has every job, fix, pipe and starting place on open floor, and a way to each', () => {
-    const spots = [...STATIONS, ...FIXES, ...PIPES, BELL, ...spawnPoints(12)];
-    for (const s of [...STATIONS, ...FIXES, ...PIPES, ...spawnPoints(12)]) expect(hits(s.x, s.y), JSON.stringify(s)).toBe(false);
-    const from = spawnPoints(1)[0]!;
-    for (const s of spots) expect(findPath(from, s).length, JSON.stringify(s)).toBeGreaterThan(0);
-    // Each pipe links both ways.
-    for (const p of PIPES) for (const l of p.links) expect(PIPES.find((q) => q.id === l)!.links).toContain(p.id);
+describe.each(MAP_IDS)('the map %s', (id) => {
+  const m = MAPS[id];
+  const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+
+  it('has every job, fix, pipe and starting place on open floor, in its room, and a way to each', () => {
+    const spots = [...m.stations, ...m.fixes, ...m.pipes];
+    const from = m.spawnPoints(1)[0]!;
+    for (const s of spots) {
+      expect(m.hits(s.x, s.y), JSON.stringify(s)).toBe(false);
+      expect(m.roomAt(s.x, s.y)?.id, JSON.stringify(s)).toBe(s.room);
+      expect(m.findPath(from, s).length, JSON.stringify(s)).toBeGreaterThan(0);
+    }
+    expect(m.findPath(from, m.bell).length).toBeGreaterThan(0);
+    for (let n = 4; n <= 12; n++)
+      for (const [i, s] of m.spawnPoints(n).entries()) {
+        expect(m.hits(s.x, s.y), `${n}: ${JSON.stringify(s)}`).toBe(false);
+        // Nobody starts on top of anybody.
+        for (const o of m.spawnPoints(n).slice(i + 1)) expect(dist(s, o), `${n}`).toBeGreaterThan(0.6);
+      }
+    for (const r of m.rooms) expect(m.findPath(from, { x: r.x + 0.5, y: r.y + 0.5 }).length, r.name).toBeGreaterThan(0);
   });
 
+  it('can be walked everywhere, by a diver and not just by tile', () => {
+    // Every floor tile is reachable, so no pocket is cut off by furniture.
+    const from = m.spawnPoints(1)[0]!;
+    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (m.tile(x, y) === FLOOR) expect(m.findPath(from, { x: x + 0.5, y: y + 0.5 }).length, `${x},${y}`).toBeGreaterThan(0);
+    // The sea is all round it.
+    for (let x = 0; x < m.w; x++) expect([m.tile(x, 0), m.tile(x, m.h - 1)]).toEqual([SEA, SEA]);
+    for (let y = 0; y < m.h; y++) expect([m.tile(0, y), m.tile(m.w - 1, y)]).toEqual([SEA, SEA]);
+  });
+
+  it('has jobs enough for the longest game, each with an id of its own a page can send, and none on top of another', () => {
+    const spots = [...m.stations, ...m.fixes];
+    expect(m.stations.length).toBeGreaterThanOrEqual(7);
+    expect(new Set([...spots, ...m.pipes].map((s) => s.id)).size).toBe(spots.length + m.pipes.length);
+    for (const s of spots) expect(parseClientMessage(JSON.stringify({ t: 'open', id: s.id })), s.id).toEqual({ t: 'open', id: s.id });
+    for (const [i, a] of spots.entries()) for (const b of spots.slice(i + 1)) expect(dist(a, b), `${a.id} ${b.id}`).toBeGreaterThan(1.6);
+    expect(m.fixes.map((f) => f.id).sort()).toEqual(['fuse', 'valve-east', 'valve-west']);
+    expect(m.spot('valve-west')!.x).toBeLessThan(m.spot('valve-east')!.x);
+  });
+
+  it('links its pipes both ways', () => {
+    for (const p of m.pipes) {
+      expect(p.links.length).toBeGreaterThan(0);
+      for (const l of p.links) expect(m.pipe(l)!.links).toContain(p.id);
+    }
+  });
+
+  it('leaves time to shut both valves from where everyone gathers', () => {
+    for (const v of ['valve-west', 'valve-east']) expect(m.findPath(m.spawnPoints(1)[0]!, m.spot(v)!).length / 4.2, v).toBeLessThan(BREACH_MS / 2000);
+  });
+
+  it('plays: jobs, walls and the edges are this map’s, and practice games end', () => {
+    const d = playing(6, { map: id });
+    expect(d.map).toBe(id);
+    expect(view(d, null, PLAY).map).toBe(id);
+    expect(tvView(d, PLAY).map).toBe(id);
+    for (const p of d.players) for (const t of p.tasks) expect(m.stations.some((s) => s.id === t.id)).toBe(true);
+    const p = divers(d)[0]!;
+    const job = p.tasks[0]!.id;
+    put(p, m.spot(job)!);
+    ok(d, seatOf(p), { t: 'open', id: job }, PLAY);
+    ok(d, seatOf(p), { t: 'done', id: job }, PLAY + MIN_TASK_MS);
+    // The far corner room can be walked in, however wide the map.
+    const far = m.rooms.reduce((a, r) => (r.x + r.w > a.x + a.w ? r : a));
+    put(p, { x: far.x + far.w - 0.5, y: far.y + 0.5 });
+    expect(send(d, seatOf(p), { t: 'm', x: far.x + far.w - 0.4, y: far.y + 0.5 }, PLAY + 3000)).toEqual({ all: false, me: false });
+    expect(send(d, seatOf(p), { t: 'm', x: far.x + far.w + 0.4, y: far.y + 0.5 }, PLAY + 6000)).toEqual({ all: false, me: true });
+
+    seed = 42;
+    let now = T;
+    const g = newPractice('diver', at(now), id);
+    expect(g.map).toBe(id);
+    const bots = new PracticeBots(rand);
+    for (let i = 0; i < 20 * 60 * 10 && g.phase !== 'over'; i++) {
+      now += 100;
+      bots.step(g, now, 0.1);
+      tick(g, at(now));
+    }
+    expect(g.phase).toBe('over');
+  });
+});
+
+describe('picking a map', () => {
+  it('draws one for each dive when it’s a surprise, and says which', () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 40; i++) {
+      seed = 1000 + i * 977;
+      const d = playing(4, { map: 'random' });
+      expect(MAP_IDS).toContain(view(d, null, PLAY).map);
+      seen.add(d.map!);
+    }
+    expect([...seen].sort()).toEqual([...MAP_IDS].sort());
+  });
+
+  it('keeps settings and dives from before there was a choice on the Station', () => {
+    const { map: _, ...old } = DEFAULT_SETTINGS;
+    expect(parseSettings(old)).toEqual({ ...DEFAULT_SETTINGS, map: 'station' });
+    expect(parseSettings({ ...DEFAULT_SETTINGS, map: 'random' })).toMatchObject({ map: 'random' });
+    for (const bad of ['atlantis', 'toString', 3, null]) expect(parseSettings({ ...DEFAULT_SETTINGS, map: bad })).toBeNull();
+    const d = playing(4);
+    delete d.map;
+    expect(view(d, null, PLAY).map).toBe('station');
+    expect(mapOf(undefined)).toBe(MAPS.station);
+  });
+});
+
+describe('the station', () => {
   it('hides people behind walls', () => {
     const lab = spotById('scope')!;
     expect(reaches(lab, { x: lab.x + 1, y: lab.y }, 5)).toBe(true);

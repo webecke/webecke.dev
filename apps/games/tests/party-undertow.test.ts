@@ -9,11 +9,14 @@ import type { RoomView, ServerMessage } from '../shared/party/online';
 import { activityData, applyMessage, createRoom, view, type RoomCtx, type RoomData, type Who } from '../shared/party/room';
 import { TICK_MS, undertowActivity, type PartyUndertow } from '../shared/undertow/activity';
 import { REVEAL_MS } from '../shared/undertow/game';
-import { spotById, STATIONS } from '../shared/undertow/map';
+import { MAPS } from '../shared/undertow/maps';
 import { DEFAULT_SETTINGS, type GameView } from '../shared/undertow/online';
 import type { Person } from '../shared/venue';
 import { PartyHost, type PartySocket } from '../worker/party/host';
 import { testDb } from './d1';
+
+const { stations: STATIONS } = MAPS.station;
+const spotById = (id: string) => MAPS.station.spot(id);
 
 const T = new Date('2026-12-23T19:00:00Z').getTime();
 

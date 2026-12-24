@@ -12,6 +12,7 @@
  * Account ids never leave the Worker: players are known by a short made-up `key`.
  */
 import type { FixId } from './map';
+import { MAP_IDS, type MapChoice, type MapId } from './maps';
 
 export type Role = 'diver' | 'mimic';
 export type Phase = 'lobby' | 'reveal' | 'play' | 'meeting' | 'over' | 'cancelled';
@@ -39,6 +40,8 @@ export const SUITS = [
 ] as const;
 
 export interface Settings {
+  /** Where the dive is ('random': a different draw each dive). */
+  map: MapChoice;
   /** How many Mimics. */
   mimics: 1 | 2 | 3;
   /** Seconds between a Mimic's ambushes. */
@@ -55,7 +58,7 @@ export interface Settings {
   bells: 1 | 2 | 3;
 }
 
-export const DEFAULT_SETTINGS: Settings = { mimics: 1, cooldown: 30, talk: 15, vote: 60, tasks: 5, reveal: true, bells: 1 };
+export const DEFAULT_SETTINGS: Settings = { map: 'station', mimics: 1, cooldown: 30, talk: 15, vote: 60, tasks: 5, reveal: true, bells: 1 };
 
 export const SETTING_CHOICES = {
   mimics: [1, 2, 3],
@@ -66,6 +69,8 @@ export const SETTING_CHOICES = {
   bells: [1, 2, 3],
 } as const;
 
+export const MAP_CHOICES: readonly MapChoice[] = [...MAP_IDS, 'random'];
+
 /** The most Mimics a game of `n` may have: there must be at least three divers for each. */
 export const maxMimics = (n: number) => Math.max(1, Math.min(3, Math.floor((n - 1) / 3)));
 
@@ -73,7 +78,10 @@ export function parseSettings(v: unknown): Settings | null {
   if (!v || typeof v !== 'object') return null;
   const o = v as Record<string, unknown>;
   const pick = <K extends keyof typeof SETTING_CHOICES>(k: K) => ((SETTING_CHOICES[k] as readonly unknown[]).includes(o[k]) ? (o[k] as Settings[K]) : null);
+  // Settings kept from before there was a choice of map have none.
+  const map = o.map === undefined ? DEFAULT_SETTINGS.map : MAP_CHOICES.includes(o.map as MapChoice) ? (o.map as MapChoice) : null;
   const s = {
+    map,
     mimics: pick('mimics'),
     cooldown: pick('cooldown'),
     talk: pick('talk'),
@@ -178,6 +186,8 @@ export interface StoryLine {
 
 export interface GameView {
   code: string;
+  /** The map it's on. */
+  map: MapId;
   phase: Phase;
   /** Games played with this code, counting this one. */
   round: number;

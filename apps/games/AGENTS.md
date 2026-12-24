@@ -385,12 +385,23 @@ Most are **divers**, fixing the station; one to three are **Mimics**, things wea
 diving suits. Online, it plays in a **Webecke Party room** (below): its **Host a game**
 button (signed in; signed out it offers sign-in) opens a room with Undertow picked
 (`useOpenParty('undertow')`), and everyone joins with the room's code at the front page.
-The host picks the rules in the room's Settings: Mimics, jobs each, the wait between
+The host picks the rules in the room's Settings: the map, Mimics, jobs each, the wait between
 ambushes, the talking and voting time, bells each, and whether the one voted up is said to
 be a Mimic. Undertow's own lobby, its `/undertow/<CODE>` games and their TV mode are gone;
 old links (`/undertow/<CODE>` and `/undertow/<CODE>/tv`) forward to wherever their code is
 now (`CodeForward`), and the front page's Back to your party replaces Back to game.
 
+- **Three maps** (`shared/undertow/maps.ts`): **the Station** (nine rooms in a grid, the
+  default), **the Wreck** (a sunken liner with two long decks) and **the Vents** (a ring
+  corridor round a sub bay), or **Surprise me**, drawn at random for each dive. The host
+  picks in the room's Settings, and practice has the same picker (`MapPicker`). A map is
+  data (`MapDef`): rooms, corridors, furniture, jobs, fixes, pipes, the bell, where
+  everyone gathers, and its colors. `GameMap` (`map.ts`) does walking, seeing and paths
+  for any of them. Every map has a `fuse`, a `valve-west` and a `valve-east`. Settings and
+  dives from before there was a choice have no map: they're on the Station (`mapOf`).
+- **The small map** (`MiniMap` in `MapView.tsx`) is always in the corner of your phone: you,
+  the room you're in, your jobs and what needs fixing, never anyone else. Tap it (or M)
+  for the big one, with names.
 - **Walking.** Arrow keys or WASD, or drag anywhere on a phone (a stick appears under the
   finger). The page moves you at once and sends where you are ten times a second on the
   room's stream; the rules check each step (no faster than you can walk, no walking through
@@ -416,7 +427,7 @@ now (`CodeForward`), and the front page's Back to your party replaces Back to ga
   stood in the last `AMBUSH_LAG_MS`, since the Mimic's phone shows everyone a moment
   late, and the Mimic stays where they are. The diver sees a full-screen "You have
   died!" and carries on as a ghost. Mimics also slip through linked pipes unseen, and
-  sabotage: cut the lights (fixed at the fuse box in the Pumps) or crack the hull (shut
+  sabotage: cut the lights (fixed at the fuse box) or crack the hull (shut
   both valves in 45 seconds or the Mimics win).
 - **A sabotage looks like an emergency** (`Emergency.tsx`, the `.siren` styles in
   `src/styles.css`), on phones and the TV alike. A cracked hull is a red alarm: the
@@ -427,7 +438,7 @@ now (`CodeForward`), and the front page's Back to your party replaces Back to ga
   The alarm at the top lists what to fix and where, each with a blinking light until
   it's done (full width on a phone). Nothing flashes more than twice a second, and
   people who reduce motion get the colors and tape without the movement.
-- **Meetings.** Reporting a helmet in reach, or ringing the bell in the moon pool (a few
+- **Meetings.** Reporting a helmet in reach, or ringing the bell (a few
   times each), calls everyone back: talk (chat), then vote; the most votes sends someone
   up to the surface, unless skipping got as many or there's a tie at the top. Ghosts
   chat only with ghosts and don't vote.
@@ -437,8 +448,9 @@ now (`CodeForward`), and the front page's Back to your party replaces Back to ga
   landscape screen the room can see. The room connects a TV as nobody, and it gets
   `tvView` (`shared/undertow/game.ts`): a watcher's view with no helmets, and never
   anyone's position, since on a screen everyone sees that would give the Mimics away. So it
-  shows the station with nobody on it, only its alarms (where a sabotage is fixed), the
-  crew as far as anyone knows (an ambushed diver looks aboard until found), the jobs bar,
+  shows the map as big as it can, with every room's name and nobody on it. A sabotage
+  lights up the rooms to run to, with a sign over each saying what to fix and a green
+  check once it's done. Beside it are the crew as far as anyone knows (an ambushed diver looks aboard until found), the jobs bar,
   the meetings (who has voted, the living's chat, the result and the votes) and, at the
   end, who was who and the whole story. It fills the screen without scrolling, grows with
   it (`data-tv`) and can go full screen.
@@ -1139,7 +1151,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/tv.ts` | What a page on a TV needs (Undertow's and Webecke Party's): growing with the screen, keeping it awake, full screen |
 | `src/components/PlayFrame.tsx` | Full screen play for the real-time games (the arcade games, Spellweave, Goat Sumo and a Goat Royale brawl here): a button that pins the game over the whole page (and asks the browser for full screen where it can, not on iPhone), locks scrolling and keeps the screen awake; `Fit` sizes a board to the room it has; `useQuietFocus` focuses a button without scrolling the page |
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
-| `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`: Host a game opens a party room with Undertow picked) and practice (`Practice.tsx`). Its screens in a party room (`Party.tsx`: the phone, the host's rules (`Rules.tsx`) and the TV), the dive (`Screen.tsx`: the reveal, play, meetings and the end), the station on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons, stick and map over it (`PlayField.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), the TV's screen (`TvGame.tsx`), how a sabotage looks on both (`Emergency.tsx`: the alarm frame, the splash when one starts or is fixed, what to fix) and the art (`art.tsx`) |
+| `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`: Host a game opens a party room with Undertow picked) and practice (`Practice.tsx`). Its screens in a party room (`Party.tsx`: the phone, the host's rules (`Rules.tsx`) and the TV), the dive (`Screen.tsx`: the reveal, play, meetings and the end), the map on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons and stick over it (`PlayField.tsx`), the small map, the big one and the host's map picker (`MapView.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), the TV's screen (`TvGame.tsx`), how a sabotage looks on both (`Emergency.tsx`: the alarm frame, the splash when one starts or is fixed, what to fix) and the art (`art.tsx`) |
 | `src/games/tuned/` | Tuned In's pages (`TunedPages.tsx`): the front page (it loads lazily; its Start a party opens a room with Tuned In picked), and the screens a party room shows (`src/party/screens/tuned.tsx`): the setup (`TunedSettings`), a game on a phone (`TunedPlay`: the clue, tuning, the reveal, the end, the room and the host's tools) and on the TV (`TunedTvScreen`). Also the dial (`Dial.tsx`: the signal, the bands, your needle, everyone's at the reveal; `geometry.ts` places them), the TV's sounds (`sound.ts`, `cues.ts`) and the icon (`art.tsx`) |
 | `src/party/` | Webecke Party's pages (`PartyPages.tsx`; they load lazily): `/party` (start one, join one, the shelf), a room on a phone (taking a seat, the lobby with Pick a game and the game picked, who's in, What next?, people and wins, tonight's games, and each game), and the room on a TV. Opening a room (`open.ts`: `useOpenParty(game?)`, for the party's page and a game's Host button, which opens it with that game picked). Each game's card (`shelf.ts`), its screens (`screens/<id>.tsx`, each its own download; `activities.tsx` loads them) the phone's own seat id and last room (`storage.ts`: when it was last there, kept fresh while seated) and Back to your party (`back.ts`: that room, if it was there in the last hour and the room is still going) |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack and Webecke Party: reconnects by itself, pings to stay open. Messages other than `state`, `error` and `gone` go to its third argument |
@@ -1184,7 +1196,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/birdle-words.ts` | Birdle's words: `ANSWERS` in daily order, and every word it accepts as a guess |
 | `shared/tack/` | Tack's rules for both games (`rules.ts`), the computer player (`ai.ts`), and what the page and the Worker send each other online (`online.ts`). No React |
 | `worker/undertow/` | Undertow's API: `api.ts`, only `GET /api/undertow/records` (your record). It plays in party rooms (`shared/undertow/activity.ts`); its own lobby and venue kind are gone |
-| `shared/undertow/` | Undertow's station (`map.ts`: rooms, walls, stations, pipes, paths, lamps), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`game.ts`, run by a party room and by practice), Undertow as a Webecke Party activity (`activity.ts`) and the computer divers (`practice.ts`). No React |
+| `shared/undertow/` | Undertow's maps (`maps.ts`: the Station, the Wreck and the Vents), how a map works (`map.ts`: walls, paths, lamps), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`game.ts`, run by a party room and by practice), Undertow as a Webecke Party activity (`activity.ts`) and the computer divers (`practice.ts`). No React |
 | `shared/tuned/` | Tuned In: the channels (`cards.ts`), scoring, settings and what the page and the room send each other (`online.ts`), the rules and what each person may see (`game.ts`), and Tuned In as a Webecke Party activity (`activity.ts`). No React |
 | `worker/party/` | Webecke Party rooms, in a venue: `api.ts` (open a room, check a code, a phone's or TV's WebSocket), `venue.ts` (how it plugs into the venue, and who a page is), `host.ts` (saving, each page's own view, the alarm, the room's row) |
 | `shared/party/` | Webecke Party: what a game brings (`activity.ts`), every game on the shelf (`activities.ts`), what pages and the room send each other (`online.ts`) and the room's rules (`room.ts`: seats, the host, opting in, starting and ending games, wins, what each page sees). No React |

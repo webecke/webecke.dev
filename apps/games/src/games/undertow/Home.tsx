@@ -8,15 +8,19 @@ import { Alert, AlertDescription, Button, ButtonLink, cn } from '@webecke/ui';
 import { ArrowRight, BookOpen, Dices, Gamepad2, GraduationCap, Keyboard, LoaderCircle, LogIn, Trophy, Users, Vote, Waves, Wrench } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { MAX_PLAYERS, MIN_PLAYERS, SUITS, type UndertowRecord } from '../../../shared/undertow/online';
+import type { MapChoice } from '../../../shared/undertow/maps';
 import { api } from '../../api';
 import { CodeJoin } from '../../components/CodeJoin';
 import { useOpenParty } from '../../party/open';
 import { DiverBadge } from './art';
+import { MapPicker } from './MapView';
 import { HelmetMark, Panel, UndertowPage } from './parts';
 
 export function UndertowHome() {
   const { user } = useUser();
   const party = useOpenParty('undertow');
+  const [map, setMap] = useState<MapChoice>('station');
+  const practice = (role: string) => `/undertow/practice/${role}${map === 'station' ? '' : `/${map}`}`;
 
   return (
     <UndertowPage title="Undertow" back="/" backLabel="All games">
@@ -45,14 +49,15 @@ export function UndertowHome() {
 
       <Panel title="Practice" icon={<GraduationCap className="text-(--glow) size-5" />}>
         <p className="text-muted-foreground">Play a whole dive on your own against seven computer divers. No code, no sign-in, nothing recorded.</p>
+        <MapPicker value={map} onChange={setMap} />
         <div className="flex flex-wrap gap-2">
-          <ButtonLink href="/undertow/practice/diver" size="lg">
+          <ButtonLink href={practice('diver')} size="lg">
             <Wrench /> As a diver
           </ButtonLink>
-          <ButtonLink href="/undertow/practice/mimic" size="lg" variant="outline">
+          <ButtonLink href={practice('mimic')} size="lg" variant="outline">
             <span className="text-(--mimic)">●</span> As a Mimic
           </ButtonLink>
-          <ButtonLink href="/undertow/practice/any" size="lg" variant="outline">
+          <ButtonLink href={practice('any')} size="lg" variant="outline">
             <Dices /> Surprise me
           </ButtonLink>
         </div>
@@ -69,7 +74,7 @@ export function UndertowHome() {
             One to three players are Mimics in a diving suit. They ambush divers in the dark, slip through pipes, cut the lights and crack the hull.
           </Step>
           <Step n={3} icon={<HelmetMark className="size-5" />} title="Find a helmet? Report it">
-            An ambushed diver leaves an empty helmet. Report it, or ring the bell in the moon pool, and everyone meets.
+            An ambushed diver leaves an empty helmet. Report it, or ring the bell, and everyone meets.
           </Step>
           <Step n={4} icon={<Vote className="size-5" />} title="Vote someone up">
             Talk, accuse, defend. The most votes gets sent up to the surface. Catch every Mimic before they outnumber you.
@@ -80,7 +85,7 @@ export function UndertowHome() {
             <Gamepad2 className="size-5 shrink-0" /> On a phone: touch anywhere on the station and drag to walk. The buttons bottom right do what’s in reach.
           </p>
           <p className="text-muted-foreground flex gap-2">
-            <Keyboard className="size-5 shrink-0" /> On a computer: arrow keys or WASD to walk, E to use, R to report, M for the map. Mimics: Q to ambush, V for pipes, X to
+            <Keyboard className="size-5 shrink-0" /> On a computer: arrow keys or WASD to walk, E to use, R to report, M for the big map. Mimics: Q to ambush, V for pipes, X to
             sabotage.
           </p>
         </div>

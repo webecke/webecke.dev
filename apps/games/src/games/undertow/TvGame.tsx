@@ -7,8 +7,8 @@
  * everyone can see, that would give the Mimics away.
  *
  * On a wide screen it fills the screen without scrolling: the deep across the top with the
- * phase and its clock, then a big middle (the crew, the station with its alarms, the
- * vote's result) and a side column with what's happening now (the jobs, the meeting and
+ * phase and its clock, then a big middle (the map with its alarms, the crew at a
+ * meeting, the vote's result) and a side column with what's happening now (the jobs and the crew, the meeting and
  * its chat, the story at the end). Everything grows with the screen (`data-tv` on <html>,
  * styles.css), and it can go full screen. A sabotage takes over the whole screen as an
  * emergency (Emergency.tsx).
@@ -16,11 +16,14 @@
 import { Button, cn } from '@webecke/ui';
 import { Bell, Check, Crown, Eye, LoaderCircle, Maximize, MessageCircle, Minimize, ScrollText, Trophy, WifiOff, Wrench } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { BELL, FIXES, H, HALLS, ROOMS, W } from '../../../shared/undertow/map';
+import { fixNeeded } from '../../../shared/undertow/game';
+import type { Fix, GameMap } from '../../../shared/undertow/map';
+import { mapOf } from '../../../shared/undertow/maps';
 import type { GameView, PlayerView } from '../../../shared/undertow/online';
 import { useFullscreen } from '../../tv';
 import { DiverBadge, drawStation } from './art';
-import { EmergencyFrame, EmergencySplash, FixList, SABOTAGE_WORDS, SabotageIcon, URGENT_SECS, useSabotageEvent } from './Emergency';
+import { EmergencyFrame, EmergencySplash, FIX_NAMES, FixList, SABOTAGE_WORDS, SabotageIcon, URGENT_SECS, sabotageLine, useSabotageEvent } from './Emergency';
+import { MapShape } from './MapView';
 import { Clock, HelmetMark, useLeft } from './parts';
 import { WHY, storyText } from './Screen';
 
@@ -38,7 +41,7 @@ export function UndertowTvScreen({ g, connected, corner }: { g: GameView | null;
         <>
           <Siren g={g} stamp={stamp} />
           <Hero g={g} stamp={stamp} />
-          <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,28%)] lg:grid-rows-[minmax(0,1fr)] lg:gap-5">
+          <div className={cn('grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-rows-[minmax(0,1fr)] lg:gap-5', mapUp(g) ? 'lg:grid-cols-[minmax(0,1fr)_minmax(17rem,24%)]' : 'lg:grid-cols-[minmax(0,1fr)_minmax(18rem,28%)]')}>
             <Middle g={g} />
             <aside className="flex flex-col gap-4 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
               <Side g={g} />
@@ -76,6 +79,8 @@ function TopBar({ g, connected, corner }: { g: GameView | null; connected: boole
 }
 
 const nameOf = (g: GameView, key: string | null | undefined) => g.players.find((p) => p.key === key)?.name ?? 'Someone';
+/** The map has the big middle, and everything else makes room for it. */
+const mapUp = (g: GameView) => g.phase === 'reveal' || g.phase === 'play';
 /** Everyone still playing, as far as the room knows. */
 const aboard = (g: GameView) => g.players.filter((p) => !p.left && p.alive);
 
@@ -97,7 +102,7 @@ function Hero({ g, stamp }: { g: GameView; stamp: number }) {
       break;
     case 'play':
       title = g.sabotage ? SABOTAGE_WORDS[g.sabotage.kind].title : 'Down in the deep';
-      sub = g.sabotage ? SABOTAGE_WORDS[g.sabotage.kind].line : `${on} aboard · ${mimics} at the start`;
+      sub = g.sabotage ? sabotageLine(g.sabotage.kind, mapOf(g.map)) : `${mapOf(g.map).name} · ${on} aboard · ${mimics} at the start`;
       clock = g.sabotage?.kind === 'breach' ? g.sabotage.timeLeft : null;
       break;
     case 'meeting':
@@ -118,10 +123,13 @@ function Hero({ g, stamp }: { g: GameView; stamp: number }) {
       break;
   }
   const sab = g.phase === 'play' ? g.sabotage : null;
+  // While the map is up, the map gets the room.
+  const slim = mapUp(g);
   return (
     <section
       className={cn(
-        'deep relative min-h-40 shrink-0 overflow-hidden rounded-2xl border border-white/10 lg:h-[24%] lg:min-h-40',
+        'deep relative shrink-0 overflow-hidden rounded-2xl border border-white/10',
+        slim ? 'min-h-24' : 'min-h-40 lg:h-[24%]',
         mimicSide && 'bg-[radial-gradient(60%_80%_at_30%_-10%,rgb(255_79_139/0.35),transparent_60%),linear-gradient(180deg,#4a0b26_0%,#1a0614_50%,#020a14_100%)]',
         sab && cn(SABOTAGE_WORDS[sab.kind].tone, 'border-2 border-(--siren) bg-[#0d0004]'),
       )}
@@ -135,17 +143,18 @@ function Hero({ g, stamp }: { g: GameView; stamp: number }) {
       ) : (
         <div className="bubbles pointer-events-none absolute inset-0" aria-hidden />
       )}
-      <div className="relative flex size-full min-h-40 flex-col items-start justify-end gap-4 bg-linear-to-t sm:flex-row sm:items-end sm:justify-between from-black/70 via-black/20 to-transparent p-5 lg:px-8 lg:py-6">
+      <div className={cn('relative flex size-full flex-col items-start justify-end gap-4 bg-linear-to-t from-black/70 via-black/20 to-transparent p-5 sm:flex-row sm:justify-between lg:px-8', slim ? 'min-h-24 sm:items-center lg:py-4' : 'min-h-40 sm:items-end lg:py-6')}>
         <div className="min-w-0">
           <h2
             key={title}
             className={cn(
-              'reveal-in font-heading flex items-center gap-4 text-4xl font-bold drop-shadow-lg sm:text-6xl xl:text-7xl',
+              'reveal-in font-heading flex items-center gap-4 text-4xl font-bold drop-shadow-lg',
+              slim ? 'sm:text-5xl' : 'sm:text-6xl xl:text-7xl',
               g.phase === 'over' && (mimicSide ? 'text-(--mimic)' : 'text-(--glow)'),
               sab && 'siren-glow tracking-[0.08em] text-white uppercase',
             )}
           >
-            {sab && <SabotageIcon kind={sab.kind} className="siren-blink size-10 shrink-0 text-(--siren) sm:size-14 xl:size-16" />}
+            {sab && <SabotageIcon kind={sab.kind} className="siren-blink size-10 shrink-0 text-(--siren) sm:size-12" />}
             {title}
           </h2>
           <p className="mt-1 text-lg text-white/85 lg:text-2xl">{sub}</p>
@@ -168,7 +177,7 @@ function BreachClock({ timeLeft, stamp }: { timeLeft: number; stamp: number }) {
   return (
     <span
       className={cn(
-        'font-heading siren-glow shrink-0 rounded-2xl border-2 border-(--siren) bg-black/70 px-5 py-1 text-6xl font-bold text-(--siren) tabular-nums lg:text-8xl',
+        'font-heading siren-glow shrink-0 rounded-2xl border-2 border-(--siren) bg-black/70 px-5 py-1 text-6xl font-bold text-(--siren) tabular-nums',
         secs <= URGENT_SECS && 'siren-shake',
       )}
       role="timer"
@@ -204,7 +213,7 @@ function Siren({ g, stamp }: { g: GameView; stamp: number }) {
 // ---------- The middle: the crew, the station, or the vote's result ----------
 
 function Middle({ g }: { g: GameView }) {
-  if (g.phase === 'reveal' || g.phase === 'play') return <Station g={g} />;
+  if (mapUp(g)) return <Station g={g} />;
   if (g.phase === 'meeting' && g.meeting?.stage === 'result') return <Surfacing g={g} />;
   return <Crew g={g} />;
 }
@@ -283,61 +292,98 @@ function CrewCard({ p, g }: { p: PlayerView; g: GameView }) {
 }
 
 /**
- * The station from above, with nobody on it: where people are is never sent here. It shows
- * the alarms: where a sabotage gets fixed, until it is.
+ * The whole map, as big as the screen allows, with every room's name on it and nobody:
+ * where people are is never sent here. A sabotage lights up the rooms to run to and marks
+ * what to fix there by name, until each is done.
  */
 function Station({ g }: { g: GameView }) {
-  const url = useStationPicture();
+  const map = mapOf(g.map);
+  const url = useMapPicture(map);
   const sab = g.sabotage;
-  const fixes = sab ? FIXES.filter((f) => (sab.kind === 'lights' ? f.id === 'fuse' : f.id !== 'fuse') && !sab.fixed.includes(f.id)) : [];
+  const fixes = sab ? map.fixes.filter((f) => (sab.kind === 'lights' ? f.id === 'fuse' : f.id !== 'fuse')) : [];
+  const todo = fixes.filter((f) => fixNeeded(g, f.id));
+  const lit = new Set(todo.map((f) => f.room));
   return (
-    <div className="flex flex-col gap-3 lg:min-h-0">
-      <section className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-[#04121f]" aria-label="The station">
-        <svg viewBox={`0 0 ${W} ${H}`} className="aspect-[46/30] w-full lg:aspect-auto lg:h-full" role="img" aria-label={fixes.length ? 'Map of the station, with what needs fixing' : 'Map of the station'}>
-          {url ? (
-            <image href={url} x={0} y={0} width={W} height={H} />
-          ) : (
-            <>
-              {HALLS.map((h, i) => (
-                <rect key={i} x={h.x} y={h.y} width={h.w} height={h.h} fill="#1b2733" />
-              ))}
-              {ROOMS.map((r) => (
-                <rect key={r.id} x={r.x} y={r.y} width={r.w} height={r.h} rx={0.4} fill={r.tint} stroke="#475f77" strokeWidth={0.15} />
-              ))}
-            </>
+      <section className="relative flex min-h-0 items-center justify-center overflow-hidden rounded-2xl border border-white/10" style={{ background: `linear-gradient(${map.look.sea.join(', ')})` }} aria-label={map.name}>
+        <svg
+          viewBox={`0 0 ${map.w} ${map.h}`}
+          className={cn(sab && SABOTAGE_WORDS[sab.kind].tone, 'w-full overflow-visible lg:h-full')}
+          role="img"
+          aria-label={todo.length ? `Map of ${map.name}. To fix: ${todo.map((f) => `${FIX_NAMES[f.id]}, ${map.roomName(f.room)}`).join('; ')}` : `Map of ${map.name}`}
+        >
+          {url ? <image href={url} x={0} y={0} width={map.w} height={map.h} /> : <MapShape map={map} />}
+          {/* The deep at night; darker while something's broken, so the rooms to run to stand out. */}
+          <rect x={-map.w} y={-map.h} width={map.w * 3} height={map.h * 3} fill="#020a14" opacity={sab ? 0.62 : 0.15} className="transition-opacity duration-700" />
+          {map.rooms.map((r) =>
+            lit.has(r.id) ? (
+              <g key={r.id}>
+                <rect x={r.x} y={r.y} width={r.w} height={r.h} rx={0.3} className="siren-wash fill-(--siren)" fillOpacity={0.45} />
+                <rect x={r.x} y={r.y} width={r.w} height={r.h} rx={0.3} fill="none" className="stroke-(--siren)" strokeWidth={0.3} />
+              </g>
+            ) : null,
           )}
-          {/* The deep at night; darker with the lights cut. */}
-          <rect x={0} y={0} width={W} height={H} fill="#020a14" opacity={sab?.kind === 'lights' ? 0.7 : 0.3} className="transition-opacity duration-700" />
-          {sab && <rect x={0} y={0} width={W} height={H} className={cn(SABOTAGE_WORDS[sab.kind].tone, 'siren-wash fill-(--siren)')} fillOpacity={0.22} />}
-          <circle cx={BELL.x} cy={BELL.y} r={0.6} fill="#ff9a2e" opacity={0.9} />
+          {map.rooms.map((r) => fixes.some((f) => f.room === r.id) ? null : (
+            <text
+              key={r.id}
+              x={r.x + r.w / 2}
+              y={r.y + r.h - 0.4}
+              textAnchor="middle"
+              fontSize={1.15}
+              fontWeight={700}
+              fill="#fff"
+              fillOpacity={sab ? 0.55 : 0.95}
+              stroke="#020a14"
+              strokeOpacity={0.75}
+              strokeWidth={0.3}
+              paintOrder="stroke"
+            >
+              {r.name}
+            </text>
+          ))}
           {fixes.map((f) => (
-            <g key={f.id} className={SABOTAGE_WORDS[sab!.kind].tone}>
-              <circle cx={f.x} cy={f.y} r={2.2} fill="none" strokeWidth={0.3} className="siren-blink stroke-(--siren)" />
-              <circle cx={f.x} cy={f.y} r={0.9} className="fill-(--siren)" />
-              <path d={`M${f.x} ${f.y - 0.45} v0.5 M${f.x} ${f.y + 0.3} v0.05`} stroke="#000" strokeWidth={0.22} strokeLinecap="round" />
-            </g>
+            <FixMark key={f.id} map={map} fix={f} done={sab!.fixed.includes(f.id)} />
           ))}
         </svg>
         {g.phase === 'reveal' && (
-          <div className="reveal-in absolute inset-0 flex items-center justify-center bg-[#020a14]/60 p-6 text-center">
+          <div className="reveal-in absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#020a14]/60 p-6 text-center">
+            <p className="text-xl font-semibold text-(--glow) lg:text-3xl">{map.name}</p>
             <p className="font-heading text-3xl font-bold lg:text-5xl">Who’s a diver, and who’s something else?</p>
           </div>
         )}
       </section>
-      <Aboard g={g} />
-    </div>
   );
 }
 
-/** The station as drawn for the game, once, as a picture for the TV's map. */
-function useStationPicture(): string | null {
+/** Something to fix on the map: a blinking target with what and where on a sign over its room, or a green check once it's done. */
+function FixMark({ map, fix, done }: { map: GameMap; fix: Fix; done: boolean }) {
+  const room = map.rooms.find((r) => r.id === fix.room)!;
+  const { x, y } = fix;
+  const says = `${FIX_NAMES[fix.id]} · ${room.name}`;
+  const w = says.length * 0.72 + 1.4;
+  const left = Math.max(0.2, Math.min(map.w - w - 0.2, room.x + room.w / 2 - w / 2));
+  const top = Math.max(0.2, room.y - 1.2);
+  return (
+    <g>
+      {!done && <circle cx={x} cy={y} r={1.8} fill="none" strokeWidth={0.35} className="siren-blink stroke-(--siren)" />}
+      <circle cx={x} cy={y} r={1.05} className={done ? 'fill-(--glow)' : 'fill-(--siren)'} />
+      <path d={done ? `M${x - 0.5} ${y} l0.35 0.4 l0.65 -0.8` : `M${x} ${y - 0.55} v0.6 M${x} ${y + 0.45} v0.05`} fill="none" stroke="#000" strokeWidth={0.28} strokeLinecap="round" strokeLinejoin="round" />
+      <rect x={left} y={top} width={w} height={2.2} rx={0.5} fill="#020a14" fillOpacity={0.92} strokeWidth={0.18} className={done ? 'stroke-(--glow)' : 'stroke-(--siren)'} />
+      <text x={left + w / 2} y={top + 1.57} textAnchor="middle" fontSize={1.35} fontWeight={800} fill="#fff" fillOpacity={done ? 0.7 : 1} textDecoration={done ? 'line-through' : undefined}>
+        {says}
+      </text>
+    </g>
+  );
+}
+
+/** The map as drawn for the game, once, as a picture. */
+function useMapPicture(map: GameMap): string | null {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let made: string | null = null;
     let stopped = false;
     // Drawing it takes a moment: after the first paint, so the map shows straight away.
     const t = setTimeout(() => {
-      drawStation(1).toBlob((blob) => {
+      drawStation(map, 1.5, false).toBlob((blob) => {
         if (!blob || stopped) return;
         made = URL.createObjectURL(blob);
         setUrl(made);
@@ -346,9 +392,10 @@ function useStationPicture(): string | null {
     return () => {
       stopped = true;
       clearTimeout(t);
+      setUrl(null);
       if (made) URL.revokeObjectURL(made);
     };
-  }, []);
+  }, [map]);
   return url;
 }
 
@@ -389,6 +436,7 @@ function Side({ g }: { g: GameView }) {
             <p className="text-lg text-white/75">Look at your own phone, not anyone else’s. Mimics learn who the other Mimics are.</p>
           </Card>
           <Jobs g={g} />
+          <Aboard g={g} />
         </>
       );
     case 'play':
@@ -396,6 +444,7 @@ function Side({ g }: { g: GameView }) {
         <>
           {g.sabotage && <Alarm g={g} />}
           <Jobs g={g} />
+          <Aboard g={g} />
         </>
       );
     case 'meeting':
@@ -443,7 +492,7 @@ function Jobs({ g }: { g: GameView }) {
       <div className="h-4 overflow-hidden rounded-full bg-white/15" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-label="Divers’ jobs done">
         <div className="bg-(--glow) h-full rounded-full transition-[width] duration-500" style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
       </div>
-      <p className="text-lg text-white/75">When every job is done, the divers win. Something found? Report it on your phone.</p>
+      {!g.sabotage && <p className="text-lg text-white/75">When every job is done, the divers win. Something found? Report it on your phone.</p>}
     </Card>
   );
 }
@@ -460,24 +509,23 @@ function Alarm({ g }: { g: GameView }) {
           <SabotageIcon kind={sab.kind} className="siren-blink size-7" />
           {words.title}
         </h3>
-        <p className="text-lg">{sab.kind === 'breach' ? 'The sea is coming in. Close both valves, or the Mimics win.' : 'The divers can hardly see. Get the power back on.'}</p>
-        <FixList kind={sab.kind} fixed={sab.fixed} className="text-xl" />
+        <FixList map={mapOf(g.map)} kind={sab.kind} fixed={sab.fixed} className="text-xl" />
       </div>
     </section>
   );
 }
 
-/** Who's aboard, as far as anyone knows: a strip under the station. */
+/** Who's aboard, as far as anyone knows: beside the map. */
 function Aboard({ g }: { g: GameView }) {
   const crew = g.players.filter((p) => !p.left);
   const on = crew.filter((p) => p.alive).length;
   return (
     <section className="shrink-0 rounded-2xl border border-white/10 bg-white/5 px-4 py-3" aria-label={`The crew, ${on} aboard`}>
-      <ul className="flex flex-wrap justify-center gap-x-5 gap-y-2">
+      <ul className="grid grid-cols-2 gap-x-3 gap-y-1.5">
         {crew.map((p) => (
           <li key={p.key} className={cn('flex min-w-0 items-center gap-1.5', !p.alive && 'text-white/50')}>
-            <DiverBadge suit={p.suit} ghost={!p.alive} className="size-9" />
-            <span className={cn('max-w-32 truncate text-lg font-semibold', !p.alive && 'line-through')}>{p.name}</span>
+            <DiverBadge suit={p.suit} ghost={!p.alive} className="size-8" />
+            <span className={cn('truncate text-lg font-semibold', !p.alive && 'line-through')}>{p.name}</span>
           </li>
         ))}
       </ul>
