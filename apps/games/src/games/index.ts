@@ -48,6 +48,7 @@ import { BannerfallIcon } from './bannerfall/art';
 import { SolnoxIcon } from './solnox/art';
 import { LowstarIcon } from './lowstar/art';
 import { GemnookIcon } from './gemnook/art';
+import { WordwoodIcon } from './wordwood/art';
 import { SkullKingIcon } from './skullking/art';
 import type { Players } from './players';
 
@@ -475,6 +476,20 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: GemnookIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'gemnook', color: '#3b2458' },
+  },
+  wordwood: {
+    slug: 'wordwood',
+    daily: {
+      label: 'Today’s search',
+      href: '/wordwood/today',
+      done: () => import('./wordwood/storage').then((m) => m.loadProgress().best[`daily:${today()}`] !== undefined),
+    },
+    name: 'Wordwood',
+    hook: 'Word search that grows',
+    tagline: 'A word search, level by level: bigger grids, more words, longer words, and new ways for them to hide.',
+    Icon: WordwoodIcon,
+    players: { min: 1, max: 1 },
+    theme: { name: 'wordwood', color: '#1f5c4c' },
   },
   skullking: {
     slug: 'skullking',

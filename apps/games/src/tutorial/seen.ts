@@ -32,6 +32,7 @@ const PROGRESS: Partial<Record<GameId, SaveId[]>> = {
   waddle: ['waddle-progress'],
   birdle: ['birdle-days'],
   gemnook: ['gemnook'],
+  wordwood: ['wordwood'],
   nightshift: ['nightshift'],
   bannerfall: ['bannerfall'],
 };
