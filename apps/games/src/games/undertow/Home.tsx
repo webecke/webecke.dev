@@ -1,38 +1,22 @@
 /**
- * Undertow's front page (/undertow): host a game, join one with its code, practise
- * against the computer, your record, and how it's played.
+ * Undertow's front page (/undertow): host a game (a Webecke Party room with Undertow
+ * picked), join one with its code, practise against the computer, your record, and how
+ * it's played.
  */
 import { useUser } from '@webecke/sdk/react';
 import { Alert, AlertDescription, Button, ButtonLink, cn } from '@webecke/ui';
 import { ArrowRight, BookOpen, Dices, Gamepad2, GraduationCap, Keyboard, LoaderCircle, LogIn, Trophy, Users, Vote, Waves, Wrench } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { MAX_PLAYERS, MIN_PLAYERS, SUITS, type UndertowRecord } from '../../../shared/undertow/online';
-import { ApiError, api } from '../../api';
+import { api } from '../../api';
 import { CodeJoin } from '../../components/CodeJoin';
-import { navigate } from '../../router';
+import { useOpenParty } from '../../party/open';
 import { DiverBadge } from './art';
 import { HelmetMark, Panel, UndertowPage } from './parts';
-import { lastGame } from './storage';
 
 export function UndertowHome() {
-  const { user, loading, login } = useUser();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const recent = lastGame();
-
-  async function host() {
-    if (!user) return login();
-    setBusy(true);
-    setError(null);
-    try {
-      const { code } = await api<{ code: string }>('/api/undertow/games', { method: 'POST' });
-      navigate(`/undertow/${code}`);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) return login();
-      setError(e instanceof ApiError && e.status !== 0 ? e.message : 'Couldn’t start a game. Check your connection and try again.');
-      setBusy(false);
-    }
-  }
+  const { user } = useUser();
+  const party = useOpenParty('undertow');
 
   return (
     <UndertowPage title="Undertow" back="/" backLabel="All games">
@@ -42,17 +26,19 @@ export function UndertowHome() {
 
       <div className="grid gap-4 md:grid-cols-2">
         <Panel title="Host a game" icon={<Users className="text-(--glow) size-5" />}>
-          <p className="text-muted-foreground">Start a game and get a code. Everyone joins on their own phone, in the same room or on a call.</p>
-          {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-          <Button size="lg" onClick={host} disabled={busy || loading}>
-            {busy ? <LoaderCircle className="animate-spin" /> : user || loading ? <Waves /> : <LogIn />}
-            {user || loading ? 'Host a game' : 'Sign in to host'}
-          </Button>
-          {recent && (
-            <Button variant="outline" onClick={() => navigate(`/undertow/${recent}`)}>
-              Back to game {recent} <ArrowRight />
-            </Button>
+          <p className="text-muted-foreground">
+            Start a party with Undertow picked and get a code. Everyone joins with it at {location.host}, on their own phone. After a dive, you can pick another game for the same
+            party.
+          </p>
+          {party.error && (
+            <Alert variant="destructive">
+              <AlertDescription>{party.error}</AlertDescription>
+            </Alert>
           )}
+          <Button size="lg" onClick={party.open} disabled={party.busy || party.loading} className="sm:self-start">
+            {party.busy ? <LoaderCircle className="animate-spin" /> : party.signedIn || party.loading ? <Waves /> : <LogIn />}
+            {party.signedIn || party.loading ? 'Host a game' : 'Sign in to host'}
+          </Button>
         </Panel>
         <JoinBox />
       </div>
@@ -94,10 +80,13 @@ export function UndertowHome() {
             <Gamepad2 className="size-5 shrink-0" /> On a phone: touch anywhere on the station and drag to walk. The buttons bottom right do what’s in reach.
           </p>
           <p className="text-muted-foreground flex gap-2">
-            <Keyboard className="size-5 shrink-0" /> On a computer: arrow keys or WASD to walk, E to use, R to report, M for the map. Mimics: Q to ambush, V for pipes, X to sabotage.
+            <Keyboard className="size-5 shrink-0" /> On a computer: arrow keys or WASD to walk, E to use, R to report, M for the map. Mimics: Q to ambush, V for pipes, X to
+            sabotage.
           </p>
         </div>
-        <p className="text-muted-foreground text-sm">Your lamp only lights up what’s near you, and walls hide the rest. Dead divers become ghosts: they drift through walls and can still finish their jobs.</p>
+        <p className="text-muted-foreground text-sm">
+          Your lamp only lights up what’s near you, and walls hide the rest. Dead divers become ghosts: they drift through walls and can still finish their jobs.
+        </p>
       </Panel>
 
       <div className="flex flex-wrap justify-center gap-2" aria-hidden>

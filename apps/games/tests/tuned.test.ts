@@ -1,31 +1,12 @@
-// Tuned In: the scoring, the rules (shared/tuned/game.ts), what each person sees, the
-// venue's work on real SQLite, and the API.
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import type { WebeckeUser } from '@webecke/sdk';
+// Tuned In: the scoring, the rules (shared/tuned/game.ts), what each person sees, and the
+// TV's sounds and faces. In a Webecke Party room: tests/party.test.ts.
+import { describe, expect, it } from 'vitest';
 import type { Prompt } from '../shared/tuned/game';
 import { CARDS } from '../shared/tuned/cards';
-import {
-  CLUE_MAX,
-  DIAL_MAX,
-  MAX_PLAYERS,
-  SWITCHES,
-  TIMER_MS,
-  isCode,
-  medianUp,
-  parseClientMessage,
-  pointsFor,
-  rating,
-  type ClientMessage,
-  type ServerMessage,
-} from '../shared/tuned/online';
+import { CLUE_MAX, DIAL_MAX, MAX_PLAYERS, SWITCHES, TIMER_MS, medianUp, parseClientMessage, pointsFor, rating, type ClientMessage } from '../shared/tuned/online';
 import { applyMessage, clueOrder, createGame, timeout, view, type Change, type Ctx, type GameData, type Seat } from '../shared/tuned/game';
-import { handleTuned } from '../worker/tuned/api';
 import { cuesBetween } from '../src/games/tuned/cues';
 import { CX, CY, FACE_SIZES, R, W, facePlaces, point, roomFor } from '../src/games/tuned/geometry';
-import { TunedHost, type Socket } from '../worker/tuned/host';
-import type { Env } from '../worker/env';
-import { KIND_HEADER, PLAYER_HEADER } from '../worker/venue/wire';
-import { testDb } from './d1';
 
 const T = new Date('2026-12-22T19:00:00Z');
 const seat = (name: string): Seat => ({ id: `u-${name.toLowerCase()}`, name, picture: null });
@@ -362,7 +343,12 @@ describe('three or more, writing together', () => {
     const seen = new Set<string>();
     for (let go = 0; go < 300; go++) {
       const order = clueOrder(prompts, rand);
-      seen.add(order.slice(0, 4).map((x) => x.giver).join(''));
+      seen.add(
+        order
+          .slice(0, 4)
+          .map((x) => x.giver)
+          .join(''),
+      );
       for (const lap of [0, 1, 2]) {
         const part = order.slice(lap * 4, lap * 4 + 4);
         expect(new Set(part.map((x) => x.giver)).size).toBe(4);
@@ -372,9 +358,17 @@ describe('three or more, writing together', () => {
     }
     expect(seen.size).toBe(24);
     // A missing first clue doesn't hold their second back a lap.
-    const gap = clueOrder(prompts.filter((x) => x.card < 2).map((x) => (x.text === 'a0' ? { ...x, text: null } : x)), rand);
+    const gap = clueOrder(
+      prompts.filter((x) => x.card < 2).map((x) => (x.text === 'a0' ? { ...x, text: null } : x)),
+      rand,
+    );
     expect(gap).toHaveLength(7);
-    expect(gap.slice(0, 4).map((x) => x.giver).sort()).toEqual(['a', 'b', 'c', 'd']);
+    expect(
+      gap
+        .slice(0, 4)
+        .map((x) => x.giver)
+        .sort(),
+    ).toEqual(['a', 'b', 'c', 'd']);
   });
 
   it('swaps a prompt twice for a new channel and signal, but not once its clue is in', () => {
@@ -476,7 +470,11 @@ describe('three or more, writing together', () => {
       const v = look(who);
       expect(JSON.stringify(v)).not.toContain('velvet');
       for (const x of mine) expect(JSON.stringify(v)).not.toContain(JSON.stringify(CARDS[x.card]!.left));
-      expect(v.players.map((p) => [p.written, p.toWrite])).toEqual([[1, 2], [0, 2], [0, 2]]);
+      expect(v.players.map((p) => [p.written, p.toWrite])).toEqual([
+        [1, 2],
+        [0, 2],
+        [0, 2],
+      ]);
       expect(v).toMatchObject({ round: null, waiting: 3, rounds: 6 });
     }
     expect(JSON.stringify(look(null))).not.toContain('signal');
@@ -546,7 +544,12 @@ describe('on the TV', () => {
   });
 
   it('stacks only the faces that need it, at full size for a small room', () => {
-    const { size, places } = facePlaces([{ key: 'a', at: 50 }, { key: 'b', at: 50 }, { key: 'c', at: 51 }, { key: 'd', at: 90 }]);
+    const { size, places } = facePlaces([
+      { key: 'a', at: 50 },
+      { key: 'b', at: 50 },
+      { key: 'c', at: 51 },
+      { key: 'd', at: 90 },
+    ]);
     const out = ['a', 'b', 'c', 'd'].map((k) => Math.hypot(places.get(k)!.x - CX, places.get(k)!.y - CY));
     expect(size).toBe(FACE_SIZES[0]);
     expect(out[3]).toBeCloseTo(out[0]!);
@@ -597,149 +600,5 @@ describe('who sees what', () => {
     const v = view(d, null, new Set(), 0, T.getTime());
     expect(v.history).toHaveLength(6);
     expect(v.round).toBeNull();
-  });
-});
-
-// ---------- The venue's work ----------
-
-function fakeSocket(user: Seat | null) {
-  const got: ServerMessage[] = [];
-  const s: Socket = { user, send: (m) => got.push(JSON.parse(m) as ServerMessage) };
-  const last = () => got.filter((m): m is Extract<ServerMessage, { t: 'state' }> => m.t === 'state').at(-1)?.game;
-  return { s, got, last };
-}
-
-function hostWith(db: D1Database, now = { t: T.getTime() }) {
-  let data: GameData | null = null;
-  const sockets: Socket[] = [];
-  const alarm = { at: null as number | null };
-  const rand = rng();
-  const host = new TunedHost({
-    load: () => (data ? structuredClone(data) : null),
-    save: (d) => (data = structuredClone(d)),
-    sockets: () => sockets,
-    db,
-    alarmAt: (when) => (alarm.at = when),
-    now: () => new Date(now.t),
-    rand,
-  });
-  return { host, sockets, alarm, now, data: () => data };
-}
-
-describe('the game’s venue', () => {
-  it('runs a game over sockets, writing the code’s row, with the clock on the alarm', async () => {
-    const { db, raw } = testDb();
-    const h = hostWith(db);
-    expect(await h.host.create({ code: 'BCDF', host: ann })).toBe(true);
-    expect(await h.host.create({ code: 'BCDF', host: ann })).toBe(false);
-    expect(raw.prepare('select code, phase, players from tuned_games').all()).toEqual([{ code: 'BCDF', phase: 'lobby', players: 1 }]);
-
-    const socks = [ann, ben, cat].map((p) => fakeSocket(p));
-    const tv = fakeSocket(null);
-    for (const x of [...socks, tv]) {
-      h.sockets.push(x.s);
-      h.host.welcome(x.s);
-    }
-    for (const x of socks.slice(1)) await h.host.message(x.s, JSON.stringify({ t: 'join' }));
-    expect(tv.last()?.players).toHaveLength(3);
-    expect(tv.last()?.watching).toBe(1);
-    await h.host.message(socks[0]!.s, JSON.stringify({ t: 'settings', settings: { cluesEach: 1, timer: 'relaxed' } }));
-    await h.host.message(socks[0]!.s, JSON.stringify({ t: 'start' }));
-    expect(h.alarm.at).toBe(T.getTime() + TIMER_MS.relaxed.clue);
-    // Writing together is down as `clue`: the table has no phase of its own for it.
-    expect(tv.last()!.phase).toBe('write');
-    expect(raw.prepare('select phase from tuned_games').get()).toEqual({ phase: 'clue' });
-
-    const views = () => socks.map((x) => x.last()!);
-    for (const [i, x] of socks.entries()) await h.host.message(x.s, JSON.stringify({ t: 'clue', i: 0, text: `warm socks ${'abc'[i]}` }));
-    const micAt = views().findIndex((v) => v.you!.onMic);
-    expect(views().filter((v) => v.round!.signal !== null)).toHaveLength(1);
-    expect(tv.last()!.round!.signal).toBeNull();
-    expect(tv.last()!.round!.clue).toBe(`warm socks ${'abc'[micAt]}`);
-    expect(raw.prepare('select phase from tuned_games').get()).toEqual({ phase: 'guess' });
-
-    // The tuning runs out with one needle in.
-    const tuner = socks.findIndex((_, i) => i !== micAt);
-    await h.host.message(socks[tuner]!.s, JSON.stringify({ t: 'tune', at: 50 }));
-    h.now.t += TIMER_MS.relaxed.guess + 1;
-    await h.host.tick();
-    expect(tv.last()!.phase).toBe('reveal');
-    expect(tv.last()!.round!.needles).toHaveLength(1);
-    expect(h.alarm.at).toBeNull();
-
-    await h.host.message(socks[1]!.s, JSON.stringify({ t: 'tune', at: 101 }));
-    expect(socks[1]!.got.some((m) => m.t === 'error')).toBe(true);
-  });
-});
-
-// ---------- The API ----------
-
-function apiEnv() {
-  const { db, raw } = testDb();
-  const hosts = new Map<string, ReturnType<typeof hostWith>>();
-  const sockets: { code: string; header: string | null }[] = [];
-  const env = {
-    DB: db,
-    VENUES: {
-      idFromName: (name: string) => name,
-      get: (code: string) => {
-        if (!hosts.has(code)) hosts.set(code, hostWith(db));
-        const h = hosts.get(code)!;
-        return {
-          create: (kind: string, input: { code: string; host: Seat }) => (expect(kind).toBe('tuned'), h.host.create(input)),
-          fetch: async (_url: string, init: { headers: Headers }) => {
-            expect(init.headers.get(KIND_HEADER)).toBe('tuned');
-            sockets.push({ code, header: init.headers.get(PLAYER_HEADER) });
-            return new Response('socket');
-          },
-        };
-      },
-    },
-  } as unknown as Env;
-  return { env, raw, sockets };
-}
-
-const user = (name: string) =>
-  ({ id: `u-${name.toLowerCase()}`, name, email: `${name.toLowerCase()}@example.com`, picture: null, groups: [], role: 'member' }) as unknown as WebeckeUser;
-const call = (env: Env, path: string, u: WebeckeUser | null, init: RequestInit = {}) => handleTuned(new Request(`https://games.example.com${path}`, init), env, u);
-
-describe('Tuned In’s API', () => {
-  it('starts a game for someone signed in and finds it by code', async () => {
-    const { env } = apiEnv();
-    expect((await call(env, '/api/tuned/games', null, { method: 'POST' })).status).toBe(401);
-    const res = await call(env, '/api/tuned/games', user('Ann'), { method: 'POST' });
-    expect(res.status).toBe(201);
-    const { code } = (await res.json()) as { code: string };
-    expect(isCode(code)).toBe(true);
-    expect(await (await call(env, `/api/tuned/games/${code}`, null)).json()).toEqual({ code, phase: 'lobby', players: 1 });
-    expect((await call(env, '/api/tuned/games/ZZZZ', null)).status).toBe(404);
-    expect((await call(env, '/api/tuned/games/abcd', null)).status).toBe(404);
-  });
-
-  it('opens WebSockets only to real games, passing along only who’s signed in, and a TV as nobody', async () => {
-    const { env, sockets } = apiEnv();
-    const { code } = (await (await call(env, '/api/tuned/games', user('Ann'), { method: 'POST' })).json()) as { code: string };
-    const upgrade = { headers: { upgrade: 'websocket', [PLAYER_HEADER]: '{"id":"u-evil","name":"Evil"}' } };
-    expect((await call(env, `/api/tuned/games/ZZZZ/socket`, null, upgrade)).status).toBe(404);
-    expect((await call(env, `/api/tuned/games/${code}/socket`, null)).status).toBe(426);
-    await call(env, `/api/tuned/games/${code}/socket`, null, upgrade);
-    await call(env, `/api/tuned/games/${code}/socket`, user('Ben'), upgrade);
-    await call(env, `/api/tuned/games/${code}/socket?tv=1`, user('Ann'), upgrade);
-    expect(sockets).toEqual([
-      { code, header: null },
-      { code, header: JSON.stringify({ id: 'u-ben', name: 'Ben', picture: null }) },
-      { code, header: null },
-    ]);
-  });
-
-  it('limits how many games one person hosts', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: T });
-    onTestFinished(() => {
-      vi.useRealTimers();
-    });
-    const { env } = apiEnv();
-    for (let i = 0; i < 5; i++) expect((await call(env, '/api/tuned/games', user('Ann'), { method: 'POST' })).status).toBe(201);
-    expect((await call(env, '/api/tuned/games', user('Ann'), { method: 'POST' })).status).toBe(429);
-    expect((await call(env, '/api/tuned/games', user('Ben'), { method: 'POST' })).status).toBe(201);
   });
 });

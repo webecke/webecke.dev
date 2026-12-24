@@ -8,8 +8,8 @@
  *   any alarm. A sabotage is an emergency (Emergency.tsx): the screen's edges pulse, a
  *   banner slams in, and the alarm says what to fix where.
  */
-import { Button, ButtonLink, cn } from '@webecke/ui';
-import { Bell, Footprints, LogOut, Map as MapIcon, Skull, Tv, Wrench, Zap, X } from 'lucide-react';
+import { Button, cn } from '@webecke/ui';
+import { Bell, Footprints, LogOut, Map as MapIcon, Skull, Wrench, Zap, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { BELL, FIXES, H, HALLS, PIPES, ROOMS, ROOM_NAMES, W, pipeById, spotById, type FixId, type Minigame } from '../../../shared/undertow/map';
 import type { ClientMessage, GameView } from '../../../shared/undertow/online';
@@ -34,7 +34,6 @@ export function PlayField({
   send,
   onLeave,
   moved,
-  tvHref,
 }: {
   game: GameView;
   /** Changes with each new game state, for the countdowns. */
@@ -43,8 +42,6 @@ export function PlayField({
   send: (m: ClientMessage) => void;
   onLeave: () => void;
   moved?: Moved | null;
-  /** Show it on a TV, for someone watching: undefined for this game's own TV mode, null for no button. */
-  tvHref?: string | null;
 }) {
   const you = game.you;
   const gameRef = useRef(game);
@@ -202,7 +199,7 @@ export function PlayField({
     }, Math.max(wait, 500));
   };
 
-  if (!you) return <Watching tvHref={tvHref === undefined ? `/undertow/${game.code}/tv` : tvHref} />;
+  if (!you) return <Watching />;
   const mimic = you.role === 'mimic';
   const jobSpot = job ? spotById(job.id) : undefined;
   const todo = you.tasks.filter((t) => !t.done).length;
@@ -400,17 +397,12 @@ function Alarm({ kind, fixed, secs, className }: { kind: 'lights' | 'breach'; fi
 }
 
 /** Someone watching: the meetings and the ending, and nothing secret. */
-function Watching({ tvHref }: { tvHref: string | null }) {
+function Watching() {
   return (
     <div className="absolute inset-0 flex items-center justify-center p-6 text-center">
       <div className="flex max-w-sm flex-col gap-2">
         <h2 className="font-heading text-2xl font-bold">A dive is under way</h2>
-        <p className="text-white/70">You’re watching. You’ll see the meetings and the ending here; join the next game from the lobby.</p>
-        {tvHref && (
-          <ButtonLink href={tvHref} variant="outline" className="self-center">
-            <Tv /> Show it on a TV
-          </ButtonLink>
-        )}
+        <p className="text-white/70">You’re watching. You’ll see the meetings and the ending here.</p>
       </div>
     </div>
   );

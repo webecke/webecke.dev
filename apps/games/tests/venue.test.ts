@@ -262,11 +262,7 @@ describe('one venue per code, any kind of game', () => {
       {
         table: fake('table', 30),
         mafia: fake('mafia', 2),
-        undertow: fake('undertow', 2),
-        royale: fake('royale', 1),
-        rangriot: fake('rangriot', 1),
         solnox: fake('solnox', 1),
-        tuned: fake('tuned', 2),
         party: fake('party', 1),
       },
     );
@@ -296,9 +292,9 @@ describe('one venue per code, any kind of game', () => {
     const v = venue();
     await v.core.create('table', 1);
     v.at(30);
-    expect(await v.core.create('royale', 2)).toBe(true);
-    expect(v.core.kind()).toBe('royale');
-    expect(v.store.get(GAME_KEY)).toMatchObject({ kind: 'royale', input: 2 });
+    expect(await v.core.create('party', 2)).toBe(true);
+    expect(v.core.kind()).toBe('party');
+    expect(v.store.get(GAME_KEY)).toMatchObject({ kind: 'party', input: 2 });
     expect(v.log).toEqual(['pages told it’s gone', 'alarm cleared']);
   });
 
@@ -327,22 +323,18 @@ describe('one venue per code, any kind of game', () => {
 
   it('reads its kind back after waking up', async () => {
     const v = venue();
-    await v.core.create('undertow', 1);
+    await v.core.create('table', 1);
     const again = new VenueCore(
       { get: (k) => v.store.get(k) as never, put: () => {}, delete: () => {}, tools: {} as VenueTools, now: () => 0, clearAlarm: () => {}, closeAll: () => {} },
       {
-        table: () => ({}) as Kind,
+        table: () => ({ tag: 'table' }) as unknown as Kind,
         mafia: () => ({}) as Kind,
-        undertow: () => ({ tag: 'undertow' }) as unknown as Kind,
-        royale: () => ({}) as Kind,
-        rangriot: () => ({}) as Kind,
         solnox: () => ({}) as Kind,
-        tuned: () => ({}) as Kind,
         party: () => ({}) as Kind,
       },
     );
-    expect(again.kind()).toBe('undertow');
-    expect(again.plug()).toEqual({ tag: 'undertow' });
+    expect(again.kind()).toBe('table');
+    expect(again.plug()).toEqual({ tag: 'table' });
   });
 });
 
