@@ -77,14 +77,14 @@ export function Segmented<T extends string | number>({ label, value, options, on
   );
 }
 
-/** The link to a table, and the buttons to share or copy it. */
-function Invite({ game, code }: { game: string; code: string }) {
+/** The link to a table (or a score's room), and the buttons to share or copy it. */
+export function Invite({ game, code, title = 'Join my table' }: { game: string; code: string; title?: string }) {
   const url = `${location.origin}/${game}/${code}`;
   const [copied, setCopied] = useState(false);
   const canShare = typeof navigator.share === 'function';
   async function share() {
     if (canShare) {
-      await navigator.share({ url, title: 'Join my table' }).catch(() => {});
+      await navigator.share({ url, title }).catch(() => {});
       return;
     }
     await navigator.clipboard.writeText(url).catch(() => {});

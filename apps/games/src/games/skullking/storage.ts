@@ -1,14 +1,16 @@
 /**
- * What Captain's Ledger keeps on this phone (localStorage): the game being scored, the
+ * What Skull King's score tracker keeps on this phone (localStorage): the game being scored, the
  * last finished games, the names you've played with, and how you last set a game up.
- * Nothing goes to the server: it's one phone keeping score for a table.
+ * It also remembers the room people are watching in, if one's open (room.tsx).
  */
-import { DEFAULT_RULES, HISTORY_SIZE, NAME_LENGTH, PLAN_IDS, parseLedger, type Ledger, type PlanId, type Rules } from '../../../shared/ledger';
+import { DEFAULT_RULES, HISTORY_SIZE, NAME_LENGTH, PLAN_IDS, parseLedger, type Ledger, type PlanId, type Rules } from '../../../shared/skullking';
+import { isCode } from '../../../shared/venue';
 
-const GAME = 'games:ledger:v1:game';
-const HISTORY = 'games:ledger:v1:history';
-const NAMES = 'games:ledger:v1:names';
-const SETUP = 'games:ledger:v1:setup';
+const GAME = 'games:skullking:v1:game';
+const HISTORY = 'games:skullking:v1:history';
+const NAMES = 'games:skullking:v1:names';
+const SETUP = 'games:skullking:v1:setup';
+const ROOM = 'games:skullking:v1:room';
 /** How many names it remembers to offer. */
 const NAMES_KEPT = 12;
 
@@ -88,5 +90,12 @@ export function loadSetup(): Setup {
   const custom = Array.isArray(raw?.custom) && raw.custom.length > 0 && raw.custom.every((c) => Number.isInteger(c) && c >= 1 && c <= 10) ? raw.custom.slice(0, 20) : [1, 2, 3, 4, 5];
   return { names, plan, custom, rules };
 }
+
+/** The open room's code, while people can watch this phone's game. */
+export function loadRoom(): string | null {
+  const raw = read(ROOM);
+  return typeof raw === 'string' && isCode(raw) ? raw : null;
+}
+export const saveRoom = (code: string | null) => write(ROOM, code);
 
 export const saveSetup = (s: Setup) => write(SETUP, s);
