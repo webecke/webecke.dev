@@ -40,6 +40,9 @@ export const SEAT_NAMES: Partial<Record<GameId, string>> = {
   heist: 'Heist Night',
   crowns: 'Four Crowns',
   mahjong: 'Mahjong',
+  connect4: 'Connect 4',
+  filler: 'Filler',
+  dots: 'Dots and Boxes',
   tack: 'Tack',
 };
 

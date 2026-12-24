@@ -60,6 +60,9 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   heist: (request, env, user) => handleTable('heist', request, env, user),
   crowns: (request, env, user) => handleTable('crowns', request, env, user),
   mahjong: (request, env, user) => handleTable('mahjong', request, env, user),
+  connect4: (request, env, user) => handleTable('connect4', request, env, user),
+  filler: (request, env, user) => handleTable('filler', request, env, user),
+  dots: (request, env, user) => handleTable('dots', request, env, user),
   // Goat Royale's party mode is a Webecke Party room now (/api/party/); a brawl here keeps nothing on the server.
   royale: async () => fail('Not found', 404),
   // Rang Riot's party mode is a Webecke Party room (/api/party/); a match here keeps nothing on the server.

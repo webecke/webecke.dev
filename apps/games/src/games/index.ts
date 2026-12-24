@@ -20,6 +20,9 @@ import { CrownsIcon } from './crowns/art';
 import { MahjongIcon } from './mahjong/MahjongIcon';
 import { RoyaleIcon } from './royale/art';
 import { RangRiotIcon } from './rangriot/art';
+import { Connect4Icon } from './connect4/Connect4Icon';
+import { FillerIcon } from './filler/FillerIcon';
+import { DotsIcon } from './dots/DotsIcon';
 import { SkyfleetIcon } from './skyfleet/SkyfleetIcon';
 import { TidepoolIcon } from './tidepool/TidepoolIcon';
 import { ParryIcon } from './parry/ParryIcon';
@@ -334,6 +337,33 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: MahjongIcon,
     players: { min: 1, max: 4, computer: true },
     theme: { name: 'jade', color: '#0e4f3a' },
+  },
+  connect4: {
+    slug: 'connect4',
+    name: 'Connect 4',
+    hook: 'Line up four in a row',
+    tagline: 'Drop discs and be first to line up four. 2 players, a move whenever you like.',
+    Icon: Connect4Icon,
+    players: { min: 1, max: 2, computer: true },
+    theme: { name: 'connect4', color: '#1d3fae' },
+  },
+  filler: {
+    slug: 'filler',
+    name: 'Filler',
+    hook: 'Spread your color',
+    tagline: 'Pick a color, flood outward from your corner, and own more of the board. 2 players.',
+    Icon: FillerIcon,
+    players: { min: 1, max: 2, computer: true },
+    theme: { name: 'filler', color: '#3b2a63' },
+  },
+  dots: {
+    slug: 'dots',
+    name: 'Dots and Boxes',
+    hook: 'Close a box, go again',
+    tagline: 'Draw a line, close a box, go again. Own the most boxes. 2 players.',
+    Icon: DotsIcon,
+    players: { min: 1, max: 2, computer: true },
+    theme: { name: 'dots', color: '#1f4e5f' },
   },
   royale: {
     slug: 'royale',

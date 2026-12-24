@@ -76,6 +76,15 @@ export const ART_NAMES = [
   'mahjong-1',
   'mahjong-2',
   'mahjong-3',
+  'connect4-1',
+  'connect4-2',
+  'connect4-3',
+  'filler-1',
+  'filler-2',
+  'filler-3',
+  'dots-1',
+  'dots-2',
+  'dots-3',
   'sumo-1',
   'sumo-2',
   'sumo-3',
@@ -519,6 +528,57 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Four sets and a pair',
       text: 'Win with four sets and a pair. Bigger hands score more faan: one suit, all pungs, dragons, your own wind.',
       art: 'mahjong-3',
+    },
+  ],
+  connect4: [
+    {
+      title: 'Drop a disc',
+      text: 'Tap a column on your turn, and your disc falls to the lowest open spot.',
+      art: 'connect4-1',
+    },
+    {
+      title: 'Line up four',
+      text: 'First to get 4 of their own in a row wins: across, up and down, or on a slant.',
+      art: 'connect4-2',
+    },
+    {
+      title: 'Watch for threes',
+      text: 'If they have 3 in a row with an open end, block it. A full board with no four is a draw.',
+      art: 'connect4-3',
+    },
+  ],
+  filler: [
+    {
+      title: 'Pick a color',
+      text: 'You start with one corner. Pick a color and all your land turns that color, taking the free tiles of it that touch you.',
+      art: 'filler-1',
+    },
+    {
+      title: 'Two are blocked',
+      text: 'You can’t pick your own color or the other player’s. Changing color takes it away from them for a turn.',
+      art: 'filler-2',
+    },
+    {
+      title: 'Own more than half',
+      text: 'Land you take is yours for good. Pass half the board and you win on the spot.',
+      art: 'filler-3',
+    },
+  ],
+  dots: [
+    {
+      title: 'Draw a line',
+      text: 'Take turns joining two dots next to each other. On a phone, tap a line to pick it, then tap again to draw it.',
+      art: 'dots-1',
+    },
+    {
+      title: 'Close a box, go again',
+      text: 'Draw a box’s last side and it’s yours, whoever drew the rest. Then you have to draw another line.',
+      art: 'dots-2',
+    },
+    {
+      title: 'Mind the third side',
+      text: 'A box with three sides is a gift to the other player. When every line is drawn, the most boxes wins.',
+      art: 'dots-3',
     },
   ],
   sumo: [
