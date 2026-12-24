@@ -616,7 +616,7 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
     },
     {
       title: 'Score by the bands',
-      text: 'Right on it scores 5, then 3, 2 and 1 further out. Whoever gave the clue gets the middle score.',
+      text: 'Right on it scores 5, then 3, 2 and 1 further out. Whoever gave the clue gets double the middle score.',
       art: 'tuned-4',
     },
   ],

@@ -8,7 +8,7 @@
  * together, so both win when they finish "Crystal clear" or better, and neither otherwise.
  */
 import type { Activity, ActivityChange, ActivitySeat } from '../party/activity';
-import { MAX_PLAYERS, MIN_PLAYERS, TOP_POINTS, parseClientMessage, parseSettings, DEFAULT_SETTINGS, type ClientMessage, type Settings } from './online';
+import { MAX_PLAYERS, MIN_PLAYERS, TOP_CLUE_POINTS, parseClientMessage, parseSettings, DEFAULT_SETTINGS, type ClientMessage, type Settings } from './online';
 import { applyMessage, createGame, join, leave, start, timeout, view, type GameData, type Seat } from './game';
 
 /** The share of the most two could score that wins them both a win: "Crystal clear" (`rating`). */
@@ -73,7 +73,7 @@ export const tunedActivity: Activity<GameData, Settings, ClientMessage> = {
     if (d.phase !== 'over') return null;
     if (d.players.length === 2) {
       const together = d.history.reduce((n, r) => n + r.giverPoints, 0);
-      const best = d.history.length * TOP_POINTS;
+      const best = d.history.length * TOP_CLUE_POINTS;
       return { winners: best > 0 && together / best >= TOGETHER_WINS ? d.players.map((p) => p.key) : [] };
     }
     const top = Math.max(0, ...d.players.map((p) => p.score));

@@ -26,6 +26,9 @@ export const BAND_COLORS: Record<number, string> = {
   0: '#64748b',
 };
 
+/** The color for a clue's points: the band its middle needle was in. */
+export const clueColor = (points: number) => BAND_COLORS[BANDS.find((b) => b.points <= Math.ceil(points / 2))?.points ?? 0];
+
 /** Colors for everyone's needles at the reveal, in turn. */
 export const NEEDLE_COLORS = ['#7dd3fc', '#f0abfc', '#86efac', '#fda4af', '#c4b5fd', '#fcd34d', '#5eead4', '#fdba74'];
 
@@ -77,6 +80,8 @@ export interface DialProps {
   signal: number | null;
   /** Show the bands that score around the signal (the default). Off until it's time to score. */
   bands?: boolean;
+  /** This person has seen the signal all along (they gave the clue): at the reveal its beam stays put while the answer comes up. */
+  known?: boolean;
   /** The person's own needle, or null for none. */
   needle: number | null;
   /** Called with a new notch as the person tunes; leave out for a dial that only shows. */
@@ -92,7 +97,7 @@ export interface DialProps {
   ends?: boolean;
 }
 
-export function Dial({ signal, bands = true, needle, onTune, needles, left, right, className, big, ends = true }: DialProps) {
+export function Dial({ signal, bands = true, known, needle, onTune, needles, left, right, className, big, ends = true }: DialProps) {
   const id = useId();
   const svg = useRef<SVGSVGElement>(null);
   const dragging = useRef(false);
@@ -226,8 +231,8 @@ export function Dial({ signal, bands = true, needle, onTune, needles, left, righ
           );
         })}
 
-        {/* The signal while there are no bands (its giver looking at it): a beam, and a spark on the rim. */}
-        {signal !== null && !bands && (
+        {/* The signal as its giver sees it: a beam, and a spark on the rim. It stays at their reveal, until the answer lands on top of it. */}
+        {signal !== null && (!bands || known) && (
           <g>
             <line x1={CX} y1={CY} x2={point(signal, R - 2).x} y2={point(signal, R - 2).y} stroke="#ffbf47" strokeWidth="9" strokeLinecap="round" opacity="0.5" filter={`url(#${id}-glow)`} />
             <line x1={CX} y1={CY} x2={point(signal, R + 10).x} y2={point(signal, R + 10).y} stroke="#ffe3a3" strokeWidth="3" strokeLinecap="round" />
