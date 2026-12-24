@@ -106,8 +106,8 @@ export function WordwoodHome() {
     <Container wide className="flex flex-1 flex-col gap-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-10">
       <section className="wordwood-hero relative overflow-hidden rounded-3xl text-white">
         <Fireflies />
-        <Woods className="absolute inset-x-0 bottom-0 h-24 w-full sm:h-32" />
-        <div className="relative flex flex-col gap-2 p-5 pb-24 sm:p-8 sm:pb-32">
+        <Woods className="absolute inset-x-0 bottom-0 h-24 w-full sm:h-20" />
+        <div className="relative flex flex-col gap-2 p-5 pb-24 sm:p-8 sm:pb-20">
           <h2 className="text-4xl leading-none font-bold sm:text-5xl">{NAME}</h2>
           <p className="max-w-lg text-emerald-50/90 sm:text-lg">A word search that grows as you go: bigger grids, more words, longer words, and new ways for them to hide.</p>
           {progress.done > 0 && (
@@ -350,7 +350,6 @@ function PlayRound({ make, title, level }: { make: () => Puzzle; title: string; 
   const [justFound, setJustFound] = useState<string | null>(null);
   const [result, setResult] = useState<{ ms: number; stars: number; before?: Best } | null>(null);
   const [drawer, setDrawer] = useState(false);
-  const [showIntro, setShowIntro] = useState(!saved?.found.length);
   const counted = useRef(false);
   const [askHint, setAskHint] = useState(false);
   /** This round's finish, once it's over, and what the leaderboard said about it. */
@@ -400,7 +399,6 @@ function PlayRound({ make, title, level }: { make: () => Puzzle; title: string; 
 
   const touch = useCallback(() => {
     sounds.wake();
-    setShowIntro(false);
     if (!counted.current) {
       counted.current = true;
       trackPlay('wordwood');
@@ -511,7 +509,8 @@ function PlayRound({ make, title, level }: { make: () => Puzzle; title: string; 
 
       <Meter found={found.size} total={total} hints={hints} />
 
-      {showIntro && (introNote || level === 1) && (
+      {/* It stays the whole round: hiding it on the first touch would move the grid under the finger. */}
+      {(introNote || level === 1) && (
         <div className="ww-note flex items-center gap-3 rounded-xl px-3 py-2 text-sm" role="status">
           <Sparkles className="size-5 shrink-0" aria-hidden />
           <span className="flex-1">{introNote ?? 'Drag across each word in the list, from its first letter to its last.'}</span>
