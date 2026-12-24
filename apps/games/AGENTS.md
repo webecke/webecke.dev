@@ -57,7 +57,19 @@ and `sendTurnNotices` sends them and never throws. The switch, "Tell me when it'
 and Tack's waiting screen. They're on by default as far as browsers allow (no site can
 turn them on by itself): the first tap on this phone that opens, joins or starts a game
 with other people, or moves in one, asks (`useAskForTurns`), once; after that it's the switch. A new
-turn-based game gets them by building its seats the same way. **Popular games**
+turn-based game gets them by building its seats the same way.
+
+**Playing someone you know** (`worker/invite.ts`, `src/components/PlayWith.tsx`): on every
+table game's Play online panel and Tack's online setup, search for people by name (the
+SDK's `usePeopleSearch()`, which finds people in your groups), pick them, and the game
+starts at once: the people picked sit first and the first of them moves first (a table
+game whose settings say who goes first sets that in `inviteFirst`, as Chess gives them
+white; in Tack they're X). It shows in their Your games, and they get "Ann started a game
+of Chess with you: your turn". Only a browser can look people up, so the page sends each
+person's account id, first name and goat; the Worker takes the id as it is (that's what
+decides who plays), checks the goat is one of Account's, and a person's own name and goat
+replace the invite's when they open the game (`refreshSeat`). An invited game skips the
+lobby, so it plays with the game's default settings. **Popular games**
 is `GET /api/plays/popular` (`worker/plays.ts`): from the play counts, the games the most
 people played in the last 7 days, as ids only, filled up to 5 in the app's order.
 
@@ -1339,6 +1351,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/components/FavoriteStar.tsx` | The favorite star: `HeaderStar` (in the header on every game's page, with a short note after each tap) and `TileStar` (on the front page's tiles) |
 | `shared/seats.ts`, `worker/seats.ts` | Seats in every online game where people take turns: which games keep them and where each is (`SEAT_PATHS`), the rows a game writes as it saves (`seatStatements`), and `GET /api/seats` for Your games |
 | `worker/turns.ts`, `src/components/TurnPings.tsx` | Turn notifications: who hears what when a seat gets the move or a game ends, and sending them; the "Tell me when it's my turn" switch |
+| `worker/invite.ts`, `src/components/PlayWith.tsx` | Playing someone you know: checking who a page invites, and the picker that finds and picks them |
 | `src/games/players.ts` | How many play (`playersLabel`), the front page's sections (`byType`): each type's games by the most people who can play at once (`players.max`), ties in `shared/games.ts`' order, and the Who's playing? filter (`suits`) |
 | `src/games/index.ts` | Every game as the page shows it (name, tagline, a few words for its tile (`hook`), icon, how many play, theme, and a daily puzzle (`daily`)), keyed by its id, and each game type's icon (`TYPE_ICONS`), so TypeScript checks none is missing; `GAMES` is them in `shared/games.ts`' order |
 | `src/games/birdle/` | Birdle's pages, the egg board and keyboard (`Nest.tsx`), the bird art and icon, stats, and what it saves on the phone. Its play page loads lazily, so the word lists only download when someone plays |

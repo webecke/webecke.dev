@@ -7,7 +7,7 @@
  * finished game's records (table_records).
  */
 import { parseClientMessage, type ClientMessage } from '../../shared/table/online';
-import { applyMessage, createTable, seatOf, timeout, view, type Person, type TableData } from '../../shared/table/table';
+import { applyMessage, createTable, refreshSeat, seatOf, timeout, view, type Person, type TableData } from '../../shared/table/table';
 import { rulesFor, type TableGameId } from '../../shared/table/games';
 import type { Ctx } from '../../shared/table/rules';
 import { seatStatements } from '../seats';
@@ -21,6 +21,8 @@ export interface OpenTable {
   game: TableGameId;
   host: Person;
   reuseAfterMs: number;
+  /** People to start the game with at once, the first of them moving first (worker/invite.ts). */
+  invite?: Person[];
 }
 
 const newer = (t: string) =>
@@ -30,7 +32,7 @@ export const TABLE_VENUE: VenueRules<TableData, ClientMessage, Ctx, OpenTable> =
   label: 'Table',
   ctx: (now, rand) => ({ now: now.getTime(), rand }),
   reuseAfterMs: (input) => input.reuseAfterMs,
-  create: (input, ctx) => createTable({ code: input.code, game: input.game, host: input.host, ctx }),
+  create: (input, ctx) => createTable({ code: input.code, game: input.game, host: input.host, invite: input.invite, ctx }),
   parse: parseClientMessage,
   apply: applyMessage,
   timeout,
@@ -70,16 +72,19 @@ export const TABLE_VENUE: VenueRules<TableData, ClientMessage, Ctx, OpenTable> =
   recordKey: (r) => `${r.key} ${r.userId}`,
   notices(before, after, mover, online) {
     const rules = rulesFor(after.game);
+    const same = before !== null && before.game === after.game;
     const notices = turnNotices({
       game: after.game,
-      before: before.game === after.game ? turnTable(before) : null,
+      before: same ? turnTable(before) : null,
       after: turnTable(after),
-      mover: mover?.name ?? null,
+      // A table just opened by invite: the host started it.
+      ...(before === null ? { mover: after.host.name, startedBy: after.host.id } : { mover: mover?.name ?? null }),
       online,
-      wants: rules.notifyTurn && ((seat) => rules.notifyTurn!(after.state, seat, before.phase === 'playing' ? before.state : null)),
+      wants: rules.notifyTurn && ((seat) => rules.notifyTurn!(after.state, seat, same && before.phase === 'playing' ? before.state : null)),
     });
     return { game: after.game, ref: after.code, notices };
   },
+  welcomed: refreshSeat,
 };
 
 /** A table as its turn notifications see it (worker/turns.ts). */

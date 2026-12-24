@@ -19,6 +19,7 @@ import { CodeJoin } from '../components/CodeJoin';
 import { Link, navigate } from '../router';
 import { CopyCode } from '../components/CopyCode';
 import { TurnPings, useAskForTurns } from '../components/TurnPings';
+import { PlayWith, type Invitee } from '../components/PlayWith';
 
 export const LEVEL_NAMES: Record<BotLevel, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 
@@ -430,11 +431,24 @@ function Stat({ label, value }: { label: string; value: string | number }) {
   );
 }
 
-/** Online: open a table, or join one with its code. */
-export function OnlinePanel({ game, blurb }: { game: TableGameId; blurb: ReactNode }) {
+/** Online: start a game with people you pick, open a table for anyone with its code, or join one. */
+export function OnlinePanel({ game, blurb, maxSeats }: { game: TableGameId; blurb: ReactNode; maxSeats: number }) {
+  const { user } = useUser();
+  async function startWith(invite: Invitee[]) {
+    const { code } = await api<{ code: string }>(`/api/${game}/tables`, { method: 'POST', body: JSON.stringify({ invite }) });
+    navigate(`/${game}/${code}`);
+  }
   return (
     <Panel title="Play online" icon={<Users className="text-primary size-5" />}>
       <p className="text-muted-foreground">{blurb}</p>
+      {user && (
+        <>
+          <PlayWith id={`play-with-${game}`} max={maxSeats - 1} onStart={startWith} />
+          <div className="text-muted-foreground flex items-center gap-2 text-sm">
+            <span className="h-px flex-1 bg-current opacity-30" /> or open a table with a code <span className="h-px flex-1 bg-current opacity-30" />
+          </div>
+        </>
+      )}
       <HostButton game={game} />
       <div className="text-muted-foreground flex items-center gap-2 text-sm">
         <span className="h-px flex-1 bg-current opacity-30" /> or join with a code <span className="h-px flex-1 bg-current opacity-30" />

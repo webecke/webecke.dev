@@ -74,10 +74,13 @@ export interface VenueRules<D extends VenueData, M, C, I> {
   recordKey(r: D['unreported'][number]): string;
   /**
    * The turn notifications a change brings (worker/turns.ts), for games where people take
-   * turns. `mover` is who sent the change (null: the clock); `online` has the account ids
+   * turns. `before` is null for a game just created (one started by invite); `mover` is who
+   * sent the change (null: the clock, or the game's creation); `online` has the account ids
    * with the game open. Left out: none.
    */
-  notices?(before: D, after: D, mover: Person | null, online: Set<string>): TurnNotices | null;
+  notices?(before: D | null, after: D, mover: Person | null, online: Set<string>): TurnNotices | null;
+  /** A signed-in person opened the game: the game as it should be now, or null for no change (`refreshSeat`). */
+  welcomed?(d: D, person: Person): D | null;
 }
 
 export const RETRY_MS = 60_000;
@@ -106,13 +109,16 @@ export class VenueHost<D extends VenueData, M, C, I> {
     this.deps.save(d);
     this.schedule(d);
     await this.report();
+    await this.sendNotices(null, d, null);
     return true;
   }
 
   /** A page connected: send it the game, or say there isn't one. */
   welcome(socket: Socket): void {
-    const d = this.deps.load();
+    let d = this.deps.load();
     if (!d) return send(socket, { t: 'gone' });
+    const fresh = socket.user && this.rules.welcomed?.(d, socket.user);
+    if (fresh) this.deps.save((d = fresh));
     this.broadcast(d);
   }
 
@@ -152,6 +158,10 @@ export class VenueHost<D extends VenueData, M, C, I> {
     this.broadcast(after);
     this.schedule(after);
     await this.report();
+    await this.sendNotices(before, after, mover);
+  }
+
+  private async sendNotices(before: D | null, after: D, mover: Person | null): Promise<void> {
     const notices = this.deps.notify && this.rules.notices?.(before, after, mover, this.online(this.deps.sockets()));
     if (notices?.notices.length) await this.deps.notify!(notices);
   }
