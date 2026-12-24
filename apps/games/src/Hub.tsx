@@ -259,13 +259,14 @@ function Today() {
       <SectionTitle icon={CalendarCheck} id="today-heading" extra={<span className="text-muted-foreground text-xs">New at midnight</span>}>
         Today
       </SectionTitle>
-      {/* Hidden, with its space kept, until we know what's done, so tiles don't move under a finger. */}
-      <ul className={cn(SIDEWAYS, '-mt-1 pt-1', !done && 'invisible')} aria-busy={!done}>
+      {/* Hidden, with its space kept, until we know what's done, so tiles don't move under a finger.
+          On a phone three tiles and part of the fourth fit, whatever its width, so you can see the row scrolls. */}
+      <ul className={cn(SIDEWAYS, '-mt-1 gap-2 pt-1 sm:gap-3', !done && 'invisible')} aria-busy={!done}>
         {tiles.map(({ id, name, Icon, daily }) => (
-          <li key={id} className="flex w-32 shrink-0">
+          <li key={id} className="flex w-[min(8rem,calc((100vw-2.5rem)/3.4))] shrink-0">
             <Link
               href={daily.href}
-              className="bg-card shadow-card focus-visible:ring-ring active:bg-muted flex min-w-0 flex-1 flex-col items-center gap-1 rounded-2xl border px-1.5 py-3 text-center focus-visible:ring-2 focus-visible:outline-none"
+              className="bg-card shadow-card focus-visible:ring-ring active:bg-muted flex min-w-0 flex-1 flex-col items-center gap-1 rounded-2xl border px-1 py-3 text-center focus-visible:ring-2 focus-visible:outline-none"
             >
               <Icon className="size-12 shrink-0" />
               <span className="flex min-w-0 flex-1 flex-col items-center gap-1">
