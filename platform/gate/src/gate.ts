@@ -2,7 +2,7 @@
  * The gate: every <app>.webecke.dev request comes here first.
  * See docs/platform-spec.md ("Login flow", "Gate").
  */
-import type { AccountRpcApi } from '@webecke/account/rpc';
+import type { AccountRpcApi, ExchangeResult } from '@webecke/account/rpc';
 import type { AppConfig, WebeckeUser } from '@webecke/sdk';
 import { isPublicApp, isPublicPath, needsHumanCheck, safeReturnPath, skipsHumanCheck } from '@webecke/sdk/access';
 import { TOKEN_RECHECK_SECONDS, verifyUserToken, type KeySource } from '@webecke/sdk/token';
@@ -31,7 +31,7 @@ export interface GateEnv {
 export interface GateDeps {
   env: GateEnv;
   registry: Registry;
-  account: Pick<AccountRpcApi, 'exchangeCode' | 'refreshPass' | 'createLogoutTicket' | 'findPeople'>;
+  account: Pick<AccountRpcApi, 'exchangeCode' | 'renewPass' | 'createLogoutTicket' | 'findPeople'>;
   keys: KeySource;
   /** The app's Worker (service binding), or null if it isn't deployed. */
   app(slug: string): Fetcher | null;
@@ -177,39 +177,83 @@ interface Ctx {
   user: WebeckeUser | null;
   /** The Account sign-in behind the pass (its `sid`), if it names one. */
   sessionId: string | null;
-  /** The account service's keys couldn't be loaded, so the token couldn't be checked. */
-  keysDown: boolean;
+  /** Account couldn't be reached (its keys, or to renew a pass), so who this is isn't known. */
+  unavailable: boolean;
   /** Cookies to set on whatever response goes out. */
   out: string[];
 }
 
 const nowSeconds = (deps: GateDeps) => Math.floor((deps.now ?? Date.now)() / 1000);
 
+/** Keep a pass from Account in the browser, with what renews it. */
+function keepPass(c: Ctx, result: ExchangeResult): void {
+  const maxAge = (expiresAt: number) => ({ secure: c.secure, maxAge: expiresAt - nowSeconds(c.deps) });
+  c.out.push(setCookie(c.names.token, result.token, maxAge(result.expiresAt)));
+  c.out.push(
+    result.renewal
+      ? setCookie(c.names.renewal, result.renewal.token, maxAge(result.renewal.expiresAt))
+      : clearCookie(c.names.renewal, c.secure),
+  );
+}
+
 /**
- * Ask Account whether the sign-in behind this pass is still on and the person still has
- * access, and swap in a fresh pass with their current groups. Runs once the pass is
- * TOKEN_RECHECK_SECONDS old, so signing out and group changes reach apps that fast.
- * Account says no → drop the pass. Account can't answer → keep the pass until it expires.
+ * Ask Account whether the sign-in behind this browser's renewal is still on and the
+ * person still has access, and swap in a fresh pass with their current groups. Runs once
+ * the pass is TOKEN_RECHECK_SECONDS old, so signing out and group changes reach apps that
+ * fast, and when it has run out (a phone that slept), so nobody has to tap Sign in.
+ * Account says no → drop both. Account can't answer → keep both: a pass that's still good
+ * works until it expires, and without one nobody is signed in.
+ *
+ * It takes the renewal, never the pass alone: apps see the pass, so a copy of one that
+ * leaked must not be able to get another.
  */
-async function recheckPass(c: Ctx, sessionId: string | null): Promise<void> {
+async function renewPass(c: Ctx): Promise<void> {
+  const holder = c.user;
   const drop = () => {
     c.token = null;
     c.user = null;
-    c.out.push(clearCookie(c.names.token, c.secure));
+    c.sessionId = null;
+    c.out.push(clearCookie(c.names.token, c.secure), clearCookie(c.names.renewal, c.secure));
   };
-  // Passes from before passes named their sign-in can't be checked: sign in again.
-  if (!sessionId || !c.user) return drop();
-  let result: Awaited<ReturnType<AccountRpcApi['refreshPass']>>;
+  const renewal = c.cookies.get(c.names.renewal);
+  if (!renewal) return drop();
+  let result: ExchangeResult | null;
   try {
-    result = await c.deps.account.refreshPass(sessionId, c.user.id, c.app.slug);
+    result = await c.deps.account.renewPass(renewal, c.app.slug);
   } catch (err) {
-    console.error('gate: refreshPass failed; keeping the current pass', err);
+    console.error('gate: renewPass failed; keeping what the browser has', err);
+    if (!holder) c.unavailable = true;
     return;
   }
-  if (!result) return drop();
+  // They're always set together, so a renewal for someone else is a mix-up: sign in again.
+  if (!result || (holder && result.user.id !== holder.id)) return drop();
   c.token = result.token;
   c.user = result.user;
-  c.out.push(setCookie(c.names.token, result.token, { secure: c.secure, maxAge: result.expiresAt - nowSeconds(c.deps) }));
+  c.sessionId = result.sessionId;
+  keepPass(c, result);
+}
+
+/** A public app's page load from someone probably signed in at Account: check once, silently. */
+function silentCheckDue(c: Ctx): boolean {
+  return (
+    isPublicApp(c.app) &&
+    isNavigation(c.request) &&
+    c.cookies.get(HINT_COOKIE) === '1' &&
+    !c.cookies.has(c.names.silent) &&
+    !c.unavailable
+  );
+}
+
+/**
+ * Whether this request, signed out, is about to go through Account anyway (or is on its
+ * way back, or signing out). Those don't renew: the trip gives a fresh pass, and it's
+ * what keeps the Account sign-in itself from running out.
+ */
+function visitsAccount(c: Ctx): boolean {
+  const path = c.url.pathname;
+  if (path === '/_webecke/login' || path === '/_webecke/callback' || path === '/_webecke/logout') return true;
+  if (path.startsWith('/_webecke/')) return false;
+  return silentCheckDue(c) || (!isOpen(c) && isNavigation(c.request));
 }
 
 /** Send the browser to Account to sign in (or, silently, to check whether it already is). */
@@ -274,7 +318,7 @@ async function callback(c: Ctx): Promise<Response> {
   }
   if (!result) return silent ? quietly(ret) : page(403, 'Couldn’t sign you in', tryAgain(ret));
 
-  c.out.push(setCookie(c.names.token, result.token, { secure: c.secure, maxAge: result.expiresAt - nowSeconds(c.deps) }));
+  keepPass(c, result);
   c.out.push(clearCookie(c.names.silent, c.secure));
   return redirect(ret);
 }
@@ -283,7 +327,7 @@ async function logout(c: Ctx): Promise<Response> {
   if (c.request.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: { allow: 'POST' } });
   if (!isSameOrigin(c.request, c.origin)) return new Response('Forbidden', { status: 403 });
   const ret = safeReturnPath(c.url.searchParams.get('return'));
-  c.out.push(clearCookie(c.names.token, c.secure));
+  c.out.push(clearCookie(c.names.token, c.secure), clearCookie(c.names.renewal, c.secure));
   // Until Account clears its hint cookie, don't silently sign back in on public apps.
   c.out.push(setCookie(c.names.silent, '1', { secure: c.secure, maxAge: SILENT_TTL_SECONDS }));
   let ticket: string | null = null;
@@ -315,7 +359,7 @@ async function logout(c: Ctx): Promise<Response> {
  * Account decides who they may see (platform/account/src/people.ts).
  */
 async function people(c: Ctx): Promise<Response> {
-  if (c.keysDown) return json({ error: 'unavailable' }, 503);
+  if (c.unavailable) return json({ error: 'unavailable' }, 503);
   if (!c.user || !c.sessionId) return json({ error: 'login_required', login: '/_webecke/login' }, 401);
   const q = c.url.searchParams;
   const query = q.get('q');
@@ -348,7 +392,7 @@ async function reserved(c: Ctx): Promise<Response> {
       : new Response('Not found', { status: 404 });
   }
   if (path === '/_webecke/me') {
-    return c.keysDown ? json({ error: 'unavailable' }, 503) : json({ user: c.user });
+    return c.unavailable ? json({ error: 'unavailable' }, 503) : json({ user: c.user });
   }
   if (path === '/_webecke/login') {
     const ret = safeReturnPath(c.url.searchParams.get('return'));
@@ -461,18 +505,12 @@ async function route(c: Ctx): Promise<Response> {
 
   if (!c.user) {
     if (!isOpen(c)) {
-      if (c.keysDown) return page(503, 'Sign-in is unavailable', '<p>Please try again in a minute.</p>');
+      if (c.unavailable) return page(503, 'Sign-in is unavailable', '<p>Please try again in a minute.</p>');
       if (isNavigation(c.request)) return startLogin(c, safeReturnPath(path + c.url.search), false);
       return json({ error: 'login_required', login: '/_webecke/login' }, 401);
     }
     // Public app: if they're probably signed in at Account, check once, silently.
-    if (
-      isPublicApp(c.app) &&
-      isNavigation(c.request) &&
-      c.cookies.get(HINT_COOKIE) === '1' &&
-      !c.cookies.has(c.names.silent) &&
-      !c.keysDown
-    ) {
+    if (silentCheckDue(c)) {
       return startLogin(c, safeReturnPath(path + c.url.search), true);
     }
   }
@@ -502,35 +540,36 @@ export async function handleGate(request: Request, deps: GateDeps): Promise<Resp
   const secure = origin.startsWith('https:');
   const names = cookieNames(secure);
   const cookies = parseCookies(request.headers.get('cookie'));
-  const c: Ctx = { request, url, origin, deps, app, secure, names, cookies, token: null, user: null, sessionId: null, keysDown: false, out: [] };
+  const c: Ctx = { request, url, origin, deps, app, secure, names, cookies, token: null, user: null, sessionId: null, unavailable: false, out: [] };
 
   // A browser can end up with more than one copy of the token cookie (one planted by
   // a quirk elsewhere); use the first that checks out, and only clear a lone bad one.
   const copies = cookieValues(request.headers.get('cookie'), names.token);
   let bad = 0;
-  let pass: { sessionId: string | null; issuedAt: number } | null = null;
+  let issuedAt = 0;
   for (const raw of copies) {
     const result = await verifyUserToken(raw, { issuer: deps.env.ACCOUNT_ORIGIN, audience: app.slug, keys: deps.keys });
     if (result.ok) {
       c.token = raw;
       c.user = result.user;
-      pass = { sessionId: result.sessionId, issuedAt: result.issuedAt };
+      c.sessionId = result.sessionId;
+      issuedAt = result.issuedAt;
       break;
     }
-    if (result.reason === 'ERR_JWKS_UNAVAILABLE') c.keysDown = true; // keep the cookie; it may be fine once Account is back
+    if (result.reason === 'ERR_JWKS_UNAVAILABLE') c.unavailable = true; // keep the cookie; it may be fine once Account is back
     else bad++;
   }
-  if (!c.user && !c.keysDown && copies.length === 1 && bad === 1) c.out.push(clearCookie(names.token, secure));
+  if (!c.user && !c.unavailable && copies.length === 1 && bad === 1) c.out.push(clearCookie(names.token, secure));
 
   // Requests from other sites (including sibling *.webecke.dev apps) get no identity.
-  if (c.user && !mayActAsUser(request, origin)) {
+  if (!mayActAsUser(request, origin)) {
     c.token = null;
     c.user = null;
-  }
-
-  if (c.user && pass) {
-    c.sessionId = pass.sessionId;
-    if (nowSeconds(deps) - pass.issuedAt >= TOKEN_RECHECK_SECONDS) await recheckPass(c, pass.sessionId);
+    c.sessionId = null;
+  } else if (c.user) {
+    if (nowSeconds(deps) - issuedAt >= TOKEN_RECHECK_SECONDS) await renewPass(c);
+  } else if (cookies.has(names.renewal) && !c.unavailable && !visitsAccount(c)) {
+    await renewPass(c); // the pass ran out, but the sign-in behind it may still be on
   }
 
   const res = await route(c);

@@ -22,6 +22,13 @@ export interface ExchangeResult {
   /** Token expiry, seconds since the epoch. */
   expiresAt: number;
   user: WebeckeUser;
+  /** The Account sign-in the token came from (its `sid`). */
+  sessionId: string | null;
+  /**
+   * What the gate shows `renewPass` to get the next token. For the gate only: it must
+   * never reach the app. Null if the token names no sign-in.
+   */
+  renewal: { token: string; expiresAt: number } | null;
 }
 
 /**
@@ -48,12 +55,13 @@ export interface AccountRpcApi {
    */
   exchangeCode(code: string, app: string): Promise<ExchangeResult | null>;
   /**
-   * A fresh token for one the gate holds, with the person's current groups. Null if
-   * the sign-in behind it (`sid`) has ended (signed out or expired), isn't this
-   * person's, or they no longer have access to the app: the gate then drops the pass.
-   * Throws if Account can't answer; the gate keeps the current pass then.
+   * A fresh token (and renewal) for a renewal the gate holds, with the person's current
+   * groups, whether or not the token before it has expired. Null if the renewal is
+   * expired, forged or another app's, the sign-in behind it has ended (signed out or
+   * expired), or they no longer have access to the app: the gate then drops both.
+   * Throws if Account can't answer; the gate keeps what it has then.
    */
-  refreshPass(sessionId: string, userId: string, app: string): Promise<ExchangeResult | null>;
+  renewPass(renewal: string, app: string): Promise<ExchangeResult | null>;
   /**
    * A single-use ticket that lets the browser end its account session at
    * account.webecke.dev/logout?ticket=…, then return to `returnPath` on the app.

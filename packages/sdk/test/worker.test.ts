@@ -381,3 +381,77 @@ describe('dev mode: people', () => {
     expect((await call('https://recipes.webecke.dev/_webecke/people?q=alex', {}, e())).status).toBe(404);
   });
 });
+
+describe('dev mode: notifications', () => {
+  const app: AppConfig = { slug: 'recipes', notify: true };
+  function make(config: AppConfig = app) {
+    const handler = webeckeApp({ app: config, fetch: () => new Response('app') });
+    const send = (path: string, e: WebeckeEnv, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}) =>
+      handler.fetch!(
+        new Request(`http://localhost:8787${path}`, {
+          method: init.method ?? 'POST',
+          headers: { 'sec-fetch-site': 'same-origin', ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}), ...init.headers },
+          body: init.body === undefined ? undefined : typeof init.body === 'string' ? init.body : JSON.stringify(init.body),
+        }) as never,
+        e,
+        ctx,
+      );
+    return send;
+  }
+  const me = (id: string): WebeckeEnv => ({ WEBECKE_DEV_USER: JSON.stringify({ id, email: `${id}@example.com` }) });
+  const sub = (endpoint: string) => ({ endpoint, keys: { p256dh: 'dev', auth: 'dev' } });
+
+  it('gives a null key, which tells usePush() it’s local, and serves the service worker', async () => {
+    const send = make();
+    const key = await send('/_webecke/push/key', me('a'), { method: 'GET' });
+    expect(await key.json()).toEqual({ key: null });
+    expect(key.headers.get('cache-control')).toBe('no-store');
+    const sw = await send('/_webecke/push/sw.js', me('a'), { method: 'GET' });
+    expect(sw.headers.get('content-type')).toBe('text/javascript; charset=utf-8');
+    expect(await sw.text()).toContain("addEventListener('push'");
+    expect((await send('/_webecke/push/key', me('a'))).status).toBe(405);
+  });
+
+  it('turns on, reports and turns off, per person and app', async () => {
+    const send = make();
+    const status = async (e: WebeckeEnv, endpoint?: string) => (await send('/_webecke/push/status', e, { body: endpoint ? { endpoint } : {} })).json();
+    expect(await status(me('st-1'))).toEqual({ on: false, devices: [] });
+    expect((await send('/_webecke/push/on', me('st-1'), { body: sub('phone') })).status).toBe(204);
+    expect((await send('/_webecke/push/on', me('st-1'), { body: sub('laptop') })).status).toBe(204);
+    expect(await status(me('st-1'), 'phone')).toEqual({ on: true, devices: [{ kind: 'other', thisDevice: true }, { kind: 'other', thisDevice: false }] });
+    expect(await status(me('st-1'))).toMatchObject({ on: false, devices: [{ thisDevice: false }, { thisDevice: false }] });
+    // Someone else, or another app, sees none of it.
+    expect(await status(me('st-2'), 'phone')).toEqual({ on: false, devices: [] });
+    const other = make({ slug: 'chores', notify: true });
+    expect(await (await other('/_webecke/push/status', me('st-1'), { body: { endpoint: 'phone' } })).json()).toEqual({ on: false, devices: [] });
+
+    expect((await send('/_webecke/push/off', me('st-1'), { body: { endpoint: 'phone' } })).status).toBe(204);
+    expect(await status(me('st-1'), 'phone')).toEqual({ on: false, devices: [{ kind: 'other', thisDevice: false }] });
+    expect((await send('/_webecke/push/off', me('st-1'), { body: { all: true } })).status).toBe(204);
+    expect(await status(me('st-1'))).toEqual({ on: false, devices: [] });
+  });
+
+  it('refuses the signed out, other sites and bad bodies, like the gate', async () => {
+    const send = make();
+    expect((await send('/_webecke/push/on', { WEBECKE_DEV_USER: 'anonymous' }, { body: sub('x') })).status).toBe(401);
+    expect((await send('/_webecke/push/on', me('rf'), { body: sub('x'), headers: { 'sec-fetch-site': 'cross-site' } })).status).toBe(403);
+    expect((await send('/_webecke/push/on', me('rf'), { body: sub('x'), headers: { 'sec-fetch-site': 'same-site' } })).status).toBe(403);
+    expect((await send('/_webecke/push/status', me('rf'), { method: 'GET' })).status).toBe(405);
+    for (const body of [{ endpoint: 'x' }, { endpoint: '', keys: { p256dh: 'a', auth: 'b' } }, { keys: {} }, [1], 'nope', { endpoint: 'x'.repeat(5000), keys: { p256dh: 'a', auth: 'b' } }]) {
+      expect((await send('/_webecke/push/on', me('rf'), { body })).status, JSON.stringify(body).slice(0, 40)).toBe(400);
+    }
+    expect((await send('/_webecke/push/off', me('rf'), { body: {} })).status).toBe(400);
+    expect((await send('/_webecke/push/status', me('rf'), { body: { endpoint: 5 } })).status).toBe(400);
+    // JSON only.
+    expect((await send('/_webecke/push/on', me('rf'), { body: JSON.stringify(sub('x')), headers: { 'content-type': 'text/plain' } })).status).toBe(400);
+    expect((await send('/_webecke/push/nope', me('rf'), { body: {} })).status).toBe(404);
+  });
+
+  it('is 404 for an app without "notify": true, and outside dev mode', async () => {
+    const off = make({ slug: 'recipes' });
+    expect((await off('/_webecke/push/key', me('a'), { method: 'GET' })).status).toBe(404);
+    expect((await off('/_webecke/push/on', me('a'), { body: sub('x') })).status).toBe(404);
+    const send = make();
+    expect((await send('/_webecke/push/key', {}, { method: 'GET' })).status).toBe(404);
+  });
+});
