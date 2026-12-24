@@ -10,7 +10,7 @@ play without signing in. People who are signed in see their picture and Sign out
 header; the app never builds a login.
 
 The games come in seven **game types** (`shared/games.ts`), by whether you think or react,
-alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook, Wordwood), **arcade** (Dungeon Dash, Parry,
+alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook, Wordwood, Ninefold), **arcade** (Dungeon Dash, Parry,
 Spell Slinger, Tiles, Pulse, Star Slice, Beacon, Gatecrash, Night Shift, Puppy Patch), **turn based** (Tack, and the table games below: Chess,
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns and Mahjong, Emberwild and Chalice), **brawl**
 (Goat Sumo, Goat Royale, Rang Riot, Bannerfall, Sol & Nox), **party** (Mafia, Undertow, Tuned In), **talk** (36 Questions, 20 Questions) and
@@ -68,6 +68,7 @@ Where it is now:
   (`RunOver` in `src/games/arcade/Arcade.tsx`): the score and the all-time board.
 - Star Slice, a level done: levels finished.
 - Wordwood, a level or today's search done: that round's times, under where this finish landed.
+- Ninefold, a level or today's puzzle solved: that round's times, under where this solve landed.
 
 A round that's lost (a Maki jam, Waddles out of lives, Star Slice out of hearts) doesn't
 move you on a board, so it doesn't show one. Birdle has no drawer: a finished daily word
@@ -351,6 +352,49 @@ a finger doesn't cover them.
   as a save doesn't say if a hint was used). Finishes wait in the outbox
   (`wordwood-solves`, `src/games/wordwood/sync.ts`), and one claimed from a guest's play is
   left out (`earlier`) if it was played before a try the person already has.
+
+**Ninefold** (`/ninefold`; its id is `ninefold`) is Sudoku: fill the grid so every row,
+column and box holds each number once. Every puzzle is made in the browser from a seed
+(`shared/ninefold.ts`), has exactly one answer, and can be solved by reasoning alone.
+
+- **Sizes and difficulties.** Classic is 9×9 (Easy, Medium, Hard, Expert); quick play is a
+  6×6 mini in boxes 2 tall and 3 wide (Easy, Medium, Hard). How hard a puzzle is comes from
+  the steps a person needs (`grade`): 1 is singles, 2 adds locked numbers and pairs, 3 adds
+  triples and X-wings, 4 is past those and never made. Each difficulty (`RECIPES`) sets the
+  fewest numbers shown, the hardest step allowed and the hardest it should need: Easy
+  shows 38, Hard needs pairs or locked numbers, Expert shows about 22 to 25 and needs
+  triples or an X-wing when one turns up within a few tries. Expert takes about a tenth of
+  a second to make on a laptop, so pages make a puzzle just after they draw ("Making your
+  puzzle…") and keep it with the round.
+- **Modes.** Quick play (`/ninefold/quick/<difficulty>`) and Classic
+  (`/ninefold/classic/<difficulty>`) give a fresh puzzle each time (`freshKey`), kept until
+  it's solved or New puzzle. **Levels** (`/ninefold/<n>`) are endless: 6×6s for levels 1 to
+  5, then 9×9 Easy (6–12), Medium (13–22), Hard (23–35) and Expert from 36 (`levelRecipe`).
+  **Today's puzzle** (`/ninefold/today`) is a 9×9, the same for everyone, easy on Monday
+  and harder through the week to expert on Sunday (`dailyDifficulty`). Changing how puzzles
+  are made changes every level and past day, so the makers stay as they are.
+- **Playing.** Tap a cell, then a number; Notes (the pencil) puts in small notes, and a
+  number put in clears it from the notes around it. A wrong number (not the answer's) turns
+  red and is a mistake; with the **mistake limit** on (a switch on its page, on by default)
+  3 mistakes ends the puzzle, and Start over plays it again from the start. Undo, Erase,
+  and Hint, which fills the picked cell or the empty one with the fewest numbers possible.
+  The picked cell's row, column and box are lit, and every cell with the same number. A
+  finished row, column or box glows. Keys: arrows move, numbers fill, Shift and a number or
+  N for notes, Backspace erases, Ctrl+Z undoes. Stars: 3 with no hints or mistakes, 2 with
+  one of either, 1 with more. Pause hides the grid; the clock runs only while it's on screen.
+- **What it keeps.** Levels finished, the best time and most stars on each level and day,
+  and how many quick and classic puzzles of each difficulty you've solved and your fastest,
+  are an account save (`ninefold`, `shared/ninefold-save.ts`). The puzzle partway through
+  in each place (the level you're on, today's, each quick and classic difficulty) stays on
+  the phone, each person's own (`src/games/ninefold/storage.ts`). Sound (Web Audio) and the
+  mistake limit are switches kept on the phone; it shares Waddles' vibrate switch.
+- **Leaderboards** (`/ninefold/leaderboard`: Today, Levels, Furthest) work like Wordwood's:
+  every solve of a level or day is a try, one without a hint gets a time (mistakes cost
+  only the seconds), and the furthest board shows the stars of each person's first solve of
+  their highest level. Quick and classic play have no leaderboard. The API is
+  `worker/ninefold.ts`; rows are in `ninefold_solves` (with `mistakes`) and
+  `ninefold_progress` (migration `0038`). Solves wait in the outbox (`ninefold-solves`,
+  `src/games/ninefold/sync.ts`).
 
 **Chess** (`/chess`) is a table game (see "Table games" below): against the computer, with
 a friend passing one phone, or online by a join code (`/chess/<CODE>`). The host picks
@@ -1295,6 +1339,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/nightshift/` | Night Shift's pages (`NightShiftPages.tsx`; they load lazily): the front page with your record, and a run (pause, the cleared and caught cards). Also the canvas and the phone's pad (`PlayField.tsx`), the tower drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps (`storage.ts`) |
 | `src/games/puppatch/` | Puppy Patch's pages (`PuppatchPages.tsx`; they load lazily): the levels list and a full-screen level (pause, the complete and run-over cards). Also the canvas drawing (`draw.ts`), the icon (`art.tsx`), sounds (`sound.ts`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/wordwood/` | Wordwood's pages (`WordwoodPages.tsx`; they load lazily): the front page (levels, today's search, the ways words run, settings) and a round (clock, hint, pause, word list, the finish drawer). Also the grid (`Board.tsx`: dragging, tapping and keys), the icon, forest and highlighter colors (`art.tsx`), sounds (`sound.ts`), the leaderboards (`WordwoodLeaderboard.tsx`, `ranking.ts` for where a finish landed, `sync.ts` for sending them) and what it keeps (`storage.ts`) |
+| `src/games/ninefold/` | Ninefold's pages (`NinefoldPages.tsx`; they load lazily): the front page (levels, today's puzzle, quick play and classic at each difficulty, the leaderboards, settings) and a round (clock, pause, mistakes, undo, erase, notes, hint, the number pad, the finish drawer). Also the board (`Grid.tsx`), the icon (`art.tsx`), sounds (`sound.ts`), the leaderboards (`NinefoldLeaderboard.tsx`, `ranking.ts`, `sync.ts`) and what it keeps (`storage.ts`) |
 | `src/games/gatecrash/` | Gatecrash's pages (`GatecrashPages.tsx`; they load lazily): the front page with the upgrades and the levels so far, and a level (pause, the end card). Also the canvas (`PlayField.tsx`), the road drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/lowstar/` | Lowstar's pages (they load lazily): the tower, summons, heroes and a hero (`LowstarPages.tsx`), and a fight (`LowstarFight.tsx`). Also the heroes, monsters and icon drawn in code (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/pulse/` | Pulse's pages (`PulsePages.tsx`; they load lazily): songs and settings, the ring, and the timing check. Also the canvas drawing (`draw.ts`), the music synth and audio clock (`audio.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
@@ -1349,6 +1394,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/starslice.ts` | Star Slice's leaderboard API under `/api/starslice/`: `POST progress` (merges the phone's levels finished, only ever up; returns the account's) and `GET boards/levels` |
 | `worker/waddle.ts` | Waddles' leaderboard API under `/api/waddle/` (`?attempt=best` adds each person's best try as its own row when it beat their first; `?without=super` leaves out super penguin runs) |
 | `worker/wordwood.ts` | Wordwood's leaderboard API under `/api/wordwood/` (`?attempt=best` as on Waddles') |
+| `worker/ninefold.ts` | Ninefold's leaderboard API under `/api/ninefold/`, laid out like Wordwood's |
 | `shared/waddle.ts` | Waddles' rules, solver, puzzle maker, hints, lives and super penguin (no React) |
 | `shared/maki.ts` | Maki Loop's rules: the belt, taps, ticks, jams, replaying a round, the computer player and dealing levels (no React) |
 | `shared/birdle.ts` | Birdle's rules: clues for a guess (doubled letters included), the day's word, sharing (no React, no word lists) |
@@ -1378,6 +1424,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/nightshift/` | Night Shift: the towers from a seed (`tower.ts`), the rules (`game.ts`: walking, elevators, doors, watchbots, shots, lamps, the street door) and what it keeps (`save.ts`). No React |
 | `shared/puppatch.ts`, `shared/puppatch-levels.ts` | Puppy Patch: the meadow rules (puppies, baskets, waves, merging) and each level's path, spots, waves and name. No React |
 | `shared/wordwood.ts`, `shared/wordwood-words.ts`, `shared/wordwood-save.ts` | Wordwood: the levels' recipes, making and checking a grid, picking out a word (`snapLine`, `wordAt`) and stars; the themes and their words; the save. No React |
+| `shared/ninefold.ts`, `shared/ninefold-save.ts` | Ninefold: making puzzles from a seed (one answer each), solving by search and by reasoning (`grade`), the levels and days, hints, clashes and stars; the save. No React |
 | `shared/gatecrash/` | Gatecrash: the rules (`game.ts`: gates, arrows, bandits, traps, the Gatekeeper, and a computer that plays it), the levels (`levels.ts`) and what a run keeps and upgrades cost (`progress.ts`). No React |
 | `shared/lowstar/` | Lowstar: the heroes, monsters, bosses and regions (`data.ts`), the floors and what they pay (`tower.ts`: the first 100, then more from the floor number), the save, summons, levels, stars, trinkets and hurt heroes (`save.ts`), and the fight (`battle.ts`: the speed track, skill points, breaks, ultimates, monsters' moves and Auto). No React |
 | `shared/pulse/` | Pulse: the songs and `compose()` (`songs.ts`), making each level's chart from them (`chart.ts`), judging, score and grade (`play.ts`), and the bests save (`save.ts`). No React |
@@ -1396,6 +1443,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/games.ts` | The game types (`GAME_TYPES`, with the front page's name and line for each) and every game's id (its code and API name: `/api/<id>/`) and type (`GAME_TYPE_OF`). Adding a game starts here |
 | `shared/boards.ts` | What every game's leaderboards share, page and Worker: today, a real day, how long a day stays open, when a run was played, a board's shape, the rows a page shows, and `clock` |
 | `shared/wordwood-board.ts` | Wordwood's boards: what's a valid round, and what the page sends and gets back |
+| `shared/ninefold-board.ts` | Ninefold's boards: what's a valid round, and what the page sends and gets back |
 | `shared/waddle-board.ts` | Waddles' boards: what's a valid round and time, and what counts |
 | `shared/arcade-best.ts` | The arcade games' personal best as an account save: which games have one (`BEST_SAVES`; not Spellweave), and its rules (`ARCADE_BEST`: the higher score, then the further reached) |
 | `shared/birdle-save.ts` | Birdle's account save: each person's finished days, putting two copies together, and the stats counted from them (`statsOf`) |
@@ -1536,6 +1584,9 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
   - Gem Nook: `gemnook`, plum and gold on pale lilac; gold on a deep jewel box by night.
   - Wordwood: `wordwood`, moss green and firefly gold on pale birch; gold on a deep forest
     by night. The letter grid is birch paper with dark letters in both modes.
+  - Ninefold: `ninefold`, cobalt and coral on cool white, like graph paper; coral on deep
+    ink blue by night. The board is white paper with ink numbers by day and slate with
+    chalk numbers by night; numbers you put in are cobalt, wrong ones coral red.
   - Skull King: `skullking`, deep sea teal and brass on a warm ruled logbook page; brass
     on a night sea by night. The banner and the round's card (`.skullking-sea`) are the sea in
     both modes; points gained and lost have their own colors (`--skullking-good`, `--skullking-bad`).
@@ -1610,7 +1661,7 @@ its id to `SAVE_IDS` and its phone key to `SAVE_KEYS` (`shared/saves.ts`), and i
 `SAVE_SPECS`; `tests/saves.test.ts` checks every one has rules. The account saves:
 `gatecrash`, `chalice-record`, `ember-record`, `beacon`, `pulse-bests`, `weave`,
 `lowstar`, `rounds-progress`, `rounds-custom`, `maki`, `waddle-progress`, `birdle-days`,
-`gemnook`, `favorites` (the starred games), `tutorials-seen` (the games whose tutorial card they've seen), `nightshift`, `bannerfall`, and each arcade game's best (`dash-best`, `parry-best`, `slinger-best`, `tiles-best`,
+`gemnook`, `wordwood`, `ninefold`, `favorites` (the starred games), `tutorials-seen` (the games whose tutorial card they've seen), `nightshift`, `bannerfall`, and each arcade game's best (`dash-best`, `parry-best`, `slinger-best`, `tiles-best`,
 `buzzybee-best`, `puppatch-best`). Every game's scores and progress are one of these or on the server
 already (Star Slice's levels, every leaderboard, Tack's records). A game against the
 computer that's still going (Tack, Emberwild, Chalice) stays on the phone, each
@@ -1619,11 +1670,11 @@ person's own; games with friends on one phone, settings and party games are the 
 **What waits to go to a leaderboard** sits in the SDK's outbox (`@webecke/sdk/outbox`),
 stamped with whoever played it, and goes only to that person's account, the next time
 they're signed in with a signal: Waddles' solves (`src/games/waddle/sync.ts`), Wordwood's
-finishes (`src/games/wordwood/sync.ts`), and
+finishes (`src/games/wordwood/sync.ts`), Ninefold's solves (`src/games/ninefold/sync.ts`), and
 Birdle's days, the arcade games' runs and Tack's games against the computer
 (`src/waiting.ts`). One played with nobody signed in goes to the next person who signs
 in, marked `claimed: true`, and the server keeps it only if it can't set them back:
-Waddles and Wordwood skip a claimed solve played before a try they already have, Birdle a claimed
+Waddles, Wordwood and Ninefold skip a claimed solve played before a try they already have, Birdle a claimed
 loss, Tack a claimed loss or forfeit; an arcade day only keeps its best anyway. Each game
 moved what waited under its own `unsent…` keys into the outbox as the guest's.
 

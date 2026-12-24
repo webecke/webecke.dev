@@ -58,6 +58,9 @@
  *         /gemnook  Gem Nook's pictures;  /gemnook/<n>  picture n
  *         /wordwood  Wordwood's levels;  /wordwood/<n>  level n;  /wordwood/today  today's search;
  *                  /wordwood/leaderboard…  its leaderboards (see WordwoodLeaderboard.tsx)
+ *         /ninefold  Ninefold (Sudoku);  /ninefold/<n>  level n;  /ninefold/today  today's puzzle;
+ *                  /ninefold/quick/<difficulty>  a 6×6;  /ninefold/classic/<difficulty>  a 9×9;
+ *                  /ninefold/leaderboard…  its leaderboards (see NinefoldLeaderboard.tsx)
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
  * birds were leaderboards. Only the bird games (Waddles and Birdle) have leader birds;
@@ -86,6 +89,8 @@ import { levelAt } from '../shared/weave-levels';
 import { isLevelNumber as gemnookLevel } from '../shared/gemnook-levels';
 import { isLevelNumber as wordwoodLevel } from '../shared/wordwood';
 import { parseRound as wordwoodRound } from '../shared/wordwood-board';
+import { isDifficulty as ninefoldDifficulty, isLevelNumber as ninefoldLevel } from '../shared/ninefold';
+import { parseRound as ninefoldRound } from '../shared/ninefold-board';
 import { ArcadeLeaderboardPage } from './games/arcade/Leaderboard';
 import { Hub } from './Hub';
 import { Link, navigate, usePath } from './router';
@@ -199,6 +204,11 @@ const WordwoodLeaderboard = lazy(() => import('./games/wordwood/WordwoodLeaderbo
 const WordwoodHome = lazy(() => import('./games/wordwood/WordwoodPages').then((m) => ({ default: m.WordwoodHome })));
 const WordwoodLevel = lazy(() => import('./games/wordwood/WordwoodPages').then((m) => ({ default: m.WordwoodLevel })));
 const WordwoodToday = lazy(() => import('./games/wordwood/WordwoodPages').then((m) => ({ default: m.WordwoodToday })));
+const NinefoldLeaderboard = lazy(() => import('./games/ninefold/NinefoldLeaderboard').then((m) => ({ default: m.NinefoldLeaderboardPage })));
+const NinefoldHome = lazy(() => import('./games/ninefold/NinefoldPages').then((m) => ({ default: m.NinefoldHome })));
+const NinefoldLevel = lazy(() => import('./games/ninefold/NinefoldPages').then((m) => ({ default: m.NinefoldLevel })));
+const NinefoldToday = lazy(() => import('./games/ninefold/NinefoldPages').then((m) => ({ default: m.NinefoldToday })));
+const NinefoldPlay = lazy(() => import('./games/ninefold/NinefoldPages').then((m) => ({ default: m.NinefoldPlay })));
 
 export function App() {
   const path = usePath().replace(/\/+$/, '') || '/';
@@ -809,6 +819,49 @@ function Page({ path: asked }: { path: string }) {
     return (
       <Loading>
         <GemnookPlay key={n} n={n} />
+      </Loading>
+    );
+  }
+  if (path === '/ninefold')
+    return (
+      <Loading>
+        <NinefoldHome />
+      </Loading>
+    );
+  if (path === '/ninefold/today')
+    return (
+      <Loading>
+        <NinefoldToday key={today()} />
+      </Loading>
+    );
+  const ninefoldBoard = path.match(/^\/ninefold\/leaderboard(?:\/(furthest|level\/[1-9]\d{0,5}|daily\/\d{4}-\d{2}-\d{2}))?$/);
+  if (ninefoldBoard) {
+    const board = ninefoldBoard[1]?.replace('/', ':') ?? `daily:${today()}`;
+    if (board !== 'furthest' && !ninefoldRound(board)) return <NotFound text="There’s no leaderboard here." back="/ninefold/leaderboard" />;
+    return (
+      <Loading>
+        <NinefoldLeaderboard board={board} />
+      </Loading>
+    );
+  }
+  const ninefoldMode = path.match(/^\/ninefold\/(quick|classic)\/([a-z]+)$/);
+  if (ninefoldMode) {
+    const size = ninefoldMode[1] === 'quick' ? 'mini' : 'classic';
+    const difficulty = ninefoldMode[2];
+    if (!ninefoldDifficulty(size, difficulty)) return <NotFound text="There’s no puzzle here." back="/ninefold" />;
+    return (
+      <Loading>
+        <NinefoldPlay key={`${size}:${difficulty}`} size={size} difficulty={difficulty} />
+      </Loading>
+    );
+  }
+  const ninefold = path.match(/^\/ninefold\/([1-9]\d{0,5})$/);
+  if (ninefold) {
+    const n = Number(ninefold[1]);
+    if (!ninefoldLevel(n)) return <NotFound text="There’s no level here." back="/ninefold" />;
+    return (
+      <Loading>
+        <NinefoldLevel key={n} n={n} />
       </Loading>
     );
   }

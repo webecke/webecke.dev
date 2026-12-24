@@ -148,6 +148,10 @@ export const ART_NAMES = [
   'wordwood-2',
   'wordwood-3',
   'wordwood-4',
+  'ninefold-1',
+  'ninefold-2',
+  'ninefold-3',
+  'ninefold-4',
   'skullking-1',
   'skullking-2',
   'skullking-3',
@@ -913,6 +917,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Levels grow',
       text: 'Grids get bigger, with more and longer words. A hint lights a first letter; clear a grid with none for 3 stars.',
       art: 'wordwood-4',
+    },
+  ],
+  ninefold: [
+    {
+      title: 'One of each',
+      text: 'Fill the empty cells so every row, column and box holds each number once: 1 to 6 on a mini, 1 to 9 on a classic.',
+      art: 'ninefold-1',
+    },
+    {
+      title: 'Tap, then pick',
+      text: 'Tap a cell, then a number below. On a keyboard, arrow keys move and number keys fill.',
+      art: 'ninefold-2',
+    },
+    {
+      title: 'Notes and mistakes',
+      text: 'The pencil jots small notes. A wrong number turns red; with the mistake limit on, three starts the puzzle over.',
+      art: 'ninefold-3',
+    },
+    {
+      title: 'Quick, classic or levels',
+      text: 'Play a quick 6×6, a classic 9×9 at any difficulty, the endless levels or today’s puzzle. No hints or mistakes earns 3 stars.',
+      art: 'ninefold-4',
     },
   ],
   skullking: [

@@ -1549,6 +1549,66 @@ function WordGrid({
   );
 }
 
+/** Ninefold: a small Sudoku grid on paper, with boxes of br×bc and some cells filled or lit. */
+function SudokuGrid({
+  n,
+  bc,
+  br,
+  cells,
+  x0,
+  y0,
+  cell,
+  lit = [],
+  red = [],
+  notes = {},
+}: {
+  n: number;
+  br: number;
+  bc: number;
+  cells: string;
+  x0: number;
+  y0: number;
+  cell: number;
+  lit?: number[];
+  red?: number[];
+  notes?: Record<number, string>;
+}) {
+  const side = n * cell;
+  return (
+    <g>
+      <rect x={x0 - 3} y={y0 - 3} width={side + 6} height={side + 6} rx="6" fill="#1b2f73" />
+      <rect x={x0} y={y0} width={side} height={side} fill="#f7f8fd" />
+      {lit.map((i) => (
+        <rect key={`l${i}`} x={x0 + (i % n) * cell} y={y0 + Math.floor(i / n) * cell} width={cell} height={cell} fill="#dfe6fb" />
+      ))}
+      {red.map((i) => (
+        <rect key={`r${i}`} x={x0 + (i % n) * cell} y={y0 + Math.floor(i / n) * cell} width={cell} height={cell} fill="#ffd8d2" />
+      ))}
+      {Array.from({ length: n - 1 }, (_, k) => (
+        <g key={k} stroke="#1b2f73" strokeWidth={(k + 1) % bc === 0 ? 2 : 0.6} opacity={(k + 1) % bc === 0 ? 1 : 0.35}>
+          <line x1={x0 + (k + 1) * cell} y1={y0} x2={x0 + (k + 1) * cell} y2={y0 + side} />
+        </g>
+      ))}
+      {Array.from({ length: n - 1 }, (_, k) => (
+        <g key={k} stroke="#1b2f73" strokeWidth={(k + 1) % br === 0 ? 2 : 0.6} opacity={(k + 1) % br === 0 ? 1 : 0.35}>
+          <line x1={x0} y1={y0 + (k + 1) * cell} x2={x0 + side} y2={y0 + (k + 1) * cell} />
+        </g>
+      ))}
+      {[...cells].map((ch, i) =>
+        ch === '.' ? null : (
+          <text key={i} x={x0 + (i % n) * cell + cell / 2} y={y0 + Math.floor(i / n) * cell + cell * 0.72} textAnchor="middle" fontSize={cell * 0.62} fontWeight="700" fill={red.includes(i) ? '#e2483a' : lit.includes(i) ? '#2549b8' : '#1b2f73'}>
+            {ch}
+          </text>
+        ),
+      )}
+      {Object.entries(notes).map(([i, ds]) => (
+        <text key={`n${i}`} x={x0 + (Number(i) % n) * cell + cell / 2} y={y0 + Math.floor(Number(i) / n) * cell + cell * 0.58} textAnchor="middle" fontSize={cell * 0.3} fill="#5a6aa8">
+          {ds}
+        </text>
+      ))}
+    </g>
+  );
+}
 
 /** Mahjong's felt, and a tile placed on it (`s` scales the 30 × 40 tile). */
 function MjTile({ x, y, k, s = 0.8, lift = 0 }: { x: number; y: number; k: number; s?: number; lift?: number }) {
@@ -3539,6 +3599,65 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <g transform="translate(30 116)">
         {[0, 1, 2].map((i) => (
           <path key={i} transform={`translate(${i * 18} 0)`} d="M8 0l2.4 5 5.6.8-4 3.9.9 5.5L8 12.6 3.1 15.2l.9-5.5-4-3.9 5.6-.8z" fill="#f6c445" />
+        ))}
+      </g>
+    </Scene>
+  ),
+  'ninefold-1': () => (
+    <Scene bg="#2549b8">
+      <SudokuGrid n={6} br={2} bc={3} cells="12.4563.5..245..1.6.2..43..5.4..1..." x0={28} y0={14} cell={20} lit={[2, 3, 4, 5]} />
+      <Label x={190} y={60} c="#ffc857" size={11}>
+        every row,
+      </Label>
+      <Label x={190} y={76} c="#ffc857" size={11}>
+        column and box
+      </Label>
+      <Label x={190} y={92} c="#ffc857" size={11}>
+        holds each once
+      </Label>
+    </Scene>
+  ),
+  'ninefold-2': () => (
+    <Scene bg="#2549b8">
+      <SudokuGrid n={6} br={2} bc={3} cells="1.3...45...2...........4.6...3.....5" x0={20} y0={14} cell={20} lit={[1]} />
+      <Tap x={50} y={24} c="#ffc857" />
+      <g fontSize="16" fontWeight="700">
+        {[1, 2, 3, 4, 5, 6].map((d, k) => (
+          <g key={d}>
+            <rect x={150 + (k % 3) * 26} y={36 + Math.floor(k / 3) * 30} width="22" height="26" rx="6" fill={d === 2 ? '#ffc857' : '#f7f8fd'} />
+            <text x={161 + (k % 3) * 26} y={55 + Math.floor(k / 3) * 30} textAnchor="middle" fill="#1b2f73">
+              {d}
+            </text>
+          </g>
+        ))}
+      </g>
+      <Label x={189} y={115} c="#ffc857" size={10}>
+        tap a cell, then a number
+      </Label>
+    </Scene>
+  ),
+  'ninefold-3': () => (
+    <Scene bg="#2549b8">
+      <SudokuGrid n={6} br={2} bc={3} cells="1.3...45..4........................." x0={20} y0={14} cell={20} notes={{ 1: '2 6', 9: '1 3' }} red={[10]} />
+      <Label x={180} y={40} c="#ffc857" size={11}>
+        pencil: small notes
+      </Label>
+      <Label x={180} y={78} c="#ffd8d2" size={11}>
+        red: a mistake
+      </Label>
+      <Label x={180} y={94} c="#ffd8d2" size={10}>
+        3 and it starts over
+      </Label>
+    </Scene>
+  ),
+  'ninefold-4': () => (
+    <Scene bg="#2549b8">
+      <SudokuGrid n={6} br={2} bc={3} cells="..3.5.4.......2..1.6....3....5.2.4.." x0={18} y0={22} cell={15} />
+      <Arrow x1={116} y1={66} x2={136} y2={66} c="#ffc857" />
+      <SudokuGrid n={9} br={3} bc={3} cells="5.3.7....6..195....98....6.8...6...34..8.3..17...2...6.6....28....419..5....8..79" x0={142} y0={14} cell={12} />
+      <g transform="translate(34 120)">
+        {[0, 1, 2].map((i) => (
+          <path key={i} transform={`translate(${i * 18} 0)`} d="M8 0l2.4 5 5.6.8-4 3.9.9 5.5L8 12.6 3.1 15.2l.9-5.5-4-3.9 5.6-.8z" fill="#ffc857" />
         ))}
       </g>
     </Scene>
