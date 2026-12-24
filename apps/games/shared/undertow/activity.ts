@@ -26,7 +26,7 @@ import type { Activity, ActivityCtx, ActivitySeat, Heard, Outgoing } from '../pa
 import { DEFAULT_SETTINGS, MAX_PLAYERS, MIN_PLAYERS, parseClientMessage, parseSettings, type ClientMessage, type Pos, type Settings } from './online';
 import { apply, createGame, nextDeadline, positions, tick, tvView, view, type Ctx, type GameData, type Seat } from './game';
 
-/** How often the clock runs, as Undertow's own Durable Object does (worker/undertow/host.ts). */
+/** How often the clock runs: ten times a second, so walking and the reveal's and meetings' clocks feel live. */
 export const TICK_MS = 100;
 
 /** The game, plus what each seat was last sent of where people are ('*' for watchers). */

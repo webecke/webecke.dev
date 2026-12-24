@@ -62,6 +62,7 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   rangriot: async () => fail('Not found', 404),
   bannerfall: (request, env, user) => handleBannerfall(request, env, user),
   solnox: (request, env, user) => handleSolnox(request, env, user),
+  // Undertow plays in Webecke Party rooms: its API keeps only your record.
   undertow: (request, env, user) => handleUndertow(request, env, user),
   // Tuned In is played only in a Webecke Party room (/api/party/): its own lobby has gone.
   tuned: async () => fail('Not found', 404),

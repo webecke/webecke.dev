@@ -6,7 +6,7 @@
 import type { Person } from '../../shared/venue';
 
 /** Every kind of game a venue can hold. One join code is one venue, so one kind at a time. */
-export const VENUE_KINDS = ['table', 'undertow', 'bannerfall', 'solnox', 'party'] as const;
+export const VENUE_KINDS = ['table', 'bannerfall', 'solnox', 'party'] as const;
 export type VenueKind = (typeof VENUE_KINDS)[number];
 
 /** The signed-in person, as JSON ({ id, name, picture }), from the Worker. Absent for someone not signed in. */
@@ -60,7 +60,7 @@ export interface Kind<S = unknown> {
   alarm(): Promise<void> | void;
 }
 
-/** A page known by who's signed in (null for someone who isn't): tables and Mafia (Undertow's also knows whether it's a TV). */
+/** A page known by who's signed in (null for someone who isn't): tables and Mafia. */
 export interface PersonSocket {
   user: Person | null;
   send(message: string): void;

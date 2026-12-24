@@ -1,7 +1,7 @@
 /**
  * Undertow: what the page and the game send each other, the settings, and the join codes.
- * No React. Each online game lives in its own Durable Object (worker/undertow/), which
- * the page talks to over a WebSocket; practice games run the same rules in the page.
+ * No React. Online, a game plays in a Webecke Party room (activity.ts), which the page
+ * talks to over the room's WebSocket; practice games run the same rules in the page.
  *
  * The game sends two kinds of news:
  * - `state`: the game as *you* may see it (your role, your jobs, the meeting…), after
@@ -295,18 +295,11 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
 
 export { CODE_ALPHABET, CODE_LENGTH, isCode, normalizeCode } from '../venue';
 
-/** A code's game may start over as a new one after this long without a change. */
+/**
+ * How long an old Undertow game (from before it moved onto party rooms) kept its code:
+ * worker/venue/codes.ts still looks for those until the cleanup.
+ */
 export const CODE_REUSE_MS = 2 * 24 * 60 * 60 * 1000;
-/** How many unfinished games one person may host at once. */
-export const MAX_HOSTED = 5;
-
-/** A game, as GET /api/undertow/games/<code> tells the join box. */
-export interface GameSummary {
-  code: string;
-  phase: Phase;
-  players: number;
-}
-
 /** A signed-in person's record. */
 export interface UndertowRecord {
   played: number;

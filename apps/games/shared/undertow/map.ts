@@ -1,7 +1,7 @@
 /**
  * Undertow's station: nine rooms on the sea floor joined by corridors, laid out on a grid
- * of tiles. Distances are in tiles. No React: the page draws it, the Durable Object
- * checks moves and sight against it, and the computer divers find their way around it.
+ * of tiles. Distances are in tiles. No React: the page draws it, the rules
+ * check moves and sight against it, and the computer divers find their way around it.
  *
  * Every tile is one of:
  * - sea: outside the station. Blocks moving and seeing (the hull is drawn where it meets a floor).

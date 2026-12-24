@@ -382,13 +382,18 @@ chat.
 **Undertow** (`/undertow`) is the other party game: a hidden-traitor game for 4 to 12
 people, each on their own phone, walking around a deep-sea station drawn from above.
 Most are **divers**, fixing the station; one to three are **Mimics**, things wearing
-diving suits. Hosting, codes (`/undertow/<CODE>`), joining and watching work as in Mafia.
-The host picks the rules in the lobby: Mimics, jobs each, the wait between ambushes, the
-talking and voting time, bells each, and whether the one voted up is said to be a Mimic.
+diving suits. Online, it plays in a **Webecke Party room** (below): its **Host a game**
+button (signed in; signed out it offers sign-in) opens a room with Undertow picked
+(`useOpenParty('undertow')`), and everyone joins with the room's code at the front page.
+The host picks the rules in the room's Settings: Mimics, jobs each, the wait between
+ambushes, the talking and voting time, bells each, and whether the one voted up is said to
+be a Mimic. Undertow's own lobby, its `/undertow/<CODE>` games and their TV mode are gone;
+old links (`/undertow/<CODE>` and `/undertow/<CODE>/tv`) forward to wherever their code is
+now (`CodeForward`), and the front page's Back to your party replaces Back to game.
 
 - **Walking.** Arrow keys or WASD, or drag anywhere on a phone (a stick appears under the
-  finger). The page moves you at once and sends where you are ten times a second; the
-  Durable Object checks each step (no faster than you can walk, no walking through
+  finger). The page moves you at once and sends where you are ten times a second on the
+  room's stream; the rules check each step (no faster than you can walk, no walking through
   walls) and sends you back if not (`warp`). Ghosts drift through walls.
 - **Your lamp.** You only see what's near you and not behind a wall
   (`lightPolygon` and `canSee` in `shared/undertow/map.ts`). The server sends each page
@@ -428,17 +433,15 @@ talking and voting time, bells each, and whether the one voted up is said to be 
   chat only with ghosts and don't vote.
 - The divers win when every Mimic is gone or every job is done; the Mimics when they're
   as many as the divers, or the hull gives way. The end tells the whole story.
-- **TV mode** (`/undertow/<CODE>/tv`, the TV button in the lobby, or on a watcher's
-  screen; `TvGame.tsx`) is the game for a big landscape screen the room can see. Its
-  WebSocket asks with `?tv=1`, and the Worker then connects it as nobody whoever is signed
-  in, marked as a TV (`TV_HEADER` in `worker/undertow/venue.ts`). A TV gets `tvView`
-  (`shared/undertow/game.ts`): a watcher's view with no helmets, and never anyone's
-  position, since on a screen everyone sees that would give the Mimics away. So it
+- **On the party room's TV** (`TvGame.tsx`, `UndertowTvScreen`) it's the game for a big
+  landscape screen the room can see. The room connects a TV as nobody, and it gets
+  `tvView` (`shared/undertow/game.ts`): a watcher's view with no helmets, and never
+  anyone's position, since on a screen everyone sees that would give the Mimics away. So it
   shows the station with nobody on it, only its alarms (where a sabotage is fixed), the
   crew as far as anyone knows (an ambushed diver looks aboard until found), the jobs bar,
   the meetings (who has voted, the living's chat, the result and the votes) and, at the
   end, who was who and the whole story. It fills the screen without scrolling, grows with
-  it (`data-tv`), keeps it awake and can go full screen, like Mafia's.
+  it (`data-tv`) and can go full screen.
 - **Practice** (`/undertow/practice/diver`, `/mimic` or `/any`) is the real rules on
   this phone against seven computer divers (`shared/undertow/practice.ts`): they walk to
   their jobs, ambush when nobody's looking, report helmets they see, say a few lines and
@@ -1136,10 +1139,10 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/tv.ts` | What a page on a TV needs (Undertow's and Webecke Party's): growing with the screen, keeping it awake, full screen |
 | `src/components/PlayFrame.tsx` | Full screen play for the real-time games (the arcade games, Spellweave, Goat Sumo and a Goat Royale brawl here): a button that pins the game over the whole page (and asks the browser for full screen where it can, not on iPhone), locks scrolling and keeps the screen awake; `Fit` sizes a board to the room it has; `useQuietFocus` focuses a button without scrolling the page |
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
-| `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`), the lobby, the game screens (`Screen.tsx`: the reveal, play, meetings and the end), the station on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons, stick and map over it (`PlayField.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), an online game (`Game.tsx`), TV mode (`TvGame.tsx`), how a sabotage looks on both (`Emergency.tsx`: the alarm frame, the splash when one starts or is fixed, what to fix), practice (`Practice.tsx`) and the art (`art.tsx`) |
+| `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`: Host a game opens a party room with Undertow picked) and practice (`Practice.tsx`). Its screens in a party room (`Party.tsx`: the phone, the host's rules (`Rules.tsx`) and the TV), the dive (`Screen.tsx`: the reveal, play, meetings and the end), the station on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons, stick and map over it (`PlayField.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), the TV's screen (`TvGame.tsx`), how a sabotage looks on both (`Emergency.tsx`: the alarm frame, the splash when one starts or is fixed, what to fix) and the art (`art.tsx`) |
 | `src/games/tuned/` | Tuned In's pages (`TunedPages.tsx`): the front page (it loads lazily; its Start a party opens a room with Tuned In picked), and the screens a party room shows (`src/party/screens/tuned.tsx`): the setup (`TunedSettings`), a game on a phone (`TunedPlay`: the clue, tuning, the reveal, the end, the room and the host's tools) and on the TV (`TunedTvScreen`). Also the dial (`Dial.tsx`: the signal, the bands, your needle, everyone's at the reveal; `geometry.ts` places them), the TV's sounds (`sound.ts`, `cues.ts`) and the icon (`art.tsx`) |
 | `src/party/` | Webecke Party's pages (`PartyPages.tsx`; they load lazily): `/party` (start one, join one, the shelf), a room on a phone (taking a seat, the lobby with Pick a game and the game picked, who's in, What next?, people and wins, tonight's games, and each game), and the room on a TV. Opening a room (`open.ts`: `useOpenParty(game?)`, for the party's page and a game's Host button, which opens it with that game picked). Each game's card (`shelf.ts`), its screens (`screens/<id>.tsx`, each its own download; `activities.tsx` loads them) the phone's own seat id and last room (`storage.ts`: when it was last there, kept fresh while seated) and Back to your party (`back.ts`: that room, if it was there in the last hour and the room is still going) |
-| `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack, Undertow and Webecke Party: reconnects by itself, pings to stay open. Messages other than `state`, `error` and `gone` (Undertow's `pos`) go to its third argument |
+| `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack and Webecke Party: reconnects by itself, pings to stay open. Messages other than `state`, `error` and `gone` go to its third argument |
 | `src/games/chess/` | Chess's pages (`ChessPages.tsx`: the table game's board, settings and how-to, and your games from before) and the board (`Board.tsx`). The old online games' page (`GamePage.tsx`), its API calls (`api.ts`: a 401 sends you to sign in) and hooks (polling, the clock) stay until those games are done |
 | `src/games/maki/` | Maki Loop's pages (`MakiPages.tsx`; they load lazily): the front page (`MakiHome.tsx`), a round (`MakiPlay.tsx`: fills the screen; the belt's clock, pause, clear and jam), the board (`Board.tsx`: the belt, boxes and lids, the frame loop that glides the seats and hops pieces between places, tap areas over the boxes), where every cell, box and compartment goes for each shape and the one scale they're drawn at (`track.ts`), the sushi and icon (`Sushi.tsx`), the bar picture on the front page and when a level is cleared (`Scene.tsx`: a noren over the counter, sushi riding the loop), each level's recipe (`levels.ts`) and what it keeps on the phone (`storage.ts`). It shares Waddles' haptics and its vibrate switch |
 | `src/games/waddle/` | Waddles' pages, board (`slab.ts` draws each square's ice; `view.ts` picks each round's turn and colors), penguin art, levels, what it saves on the phone, `ranking.ts` (the words for where a solve landed) and `sync.ts`, which gets solves to the leader birds |
@@ -1163,7 +1166,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/index.ts` | The Worker: `/api/<game>/*` to that game's API (`worker/games.ts`), the page for the rest, with security headers. It also exports the two Durable Object classes: Tack's (`TackGame`) and `GameVenue` |
 | `worker/games.ts` | Every game's API by id (`GAME_APIS`; it has to have every game), and `routeApi`, which sends each request to its game (or `/api/codes/` to `worker/venue/codes.ts`) or answers 404 |
 | `worker/tack/` | Tack online: `api.ts` (the lobby, starting a game, a game's WebSocket, recording games against the computer, forfeits included, and records), `object.ts` (the Durable Object, a thin shell), `host.ts` (what it does: sockets, saving, writing the lobby and records), `game.ts` (one game's rules: join, move, resign, rematch, cancel) |
-| `worker/venue/` | The **venue**: one Durable Object per join code (`GameVenue`), holding one game of any kind: a table, Undertow, a Bannerfall battle, or a Sol & Nox room. `object.ts` (`GameVenue`: storage, sockets and alarm, handed to whichever kind holds the code), `core.ts` (`VenueCore`: which kind holds the code, and opening a new kind there only once the old game has let the code go; a code holding a kind that's since been taken out counts as free), `wire.ts` (what a kind plugs in: `Kind`, the tools it gets, the headers the Worker sets), `host.ts` (`VenueHost`: saving, sending each person their own view, the alarm, writing the game's rows and records with retries; tables and Mafia bring their `VenueRules`), `api.ts` (first names, new codes, `openVenue` with the host limit, `venueFor`, `connect` for a WebSocket, which names the kind it expects), `codes.ts` (one set of codes for every game: whether any game is using a code, which game has it, and `GET /api/codes/<code>`) |
+| `worker/venue/` | The **venue**: one Durable Object per join code (`GameVenue`), holding one game of any kind: a table, a Bannerfall battle, or a Sol & Nox room. `object.ts` (`GameVenue`: storage, sockets and alarm, handed to whichever kind holds the code), `core.ts` (`VenueCore`: which kind holds the code, and opening a new kind there only once the old game has let the code go; a code holding a kind that's since been taken out counts as free), `wire.ts` (what a kind plugs in: `Kind`, the tools it gets, the headers the Worker sets), `host.ts` (`VenueHost`: saving, sending each person their own view, the alarm, writing the game's rows and records with retries; tables and Mafia bring their `VenueRules`), `api.ts` (first names, new codes, `openVenue` with the host limit, `venueFor`, `connect` for a WebSocket, which names the kind it expects), `codes.ts` (one set of codes for every game: whether any game is using a code, which game has it, and `GET /api/codes/<code>`) |
 | `worker/mafia/` | Mafia's API: `api.ts` (your record, from `mafia_records`). Its games are party rooms' (`shared/mafia/activity.ts`) |
 | `worker/table/` | Every table game online, in a venue: `api.ts` (open a table, look up a code, its WebSocket, your tables, your record), `venue.ts` (how it plugs into the venue), `host.ts` (the table's `VenueRules`: its rules and its rows, `table_games`, `seats` and `table_records`) |
 | `worker/bannerfall/` | Bannerfall online: `api.ts` (open a battle, check a code, a page's WebSocket with its own id), `venue.ts` (how it plugs into the venue), `host.ts` (seats, the lobby, passing asks to the host's page and snaps to everyone else) |
@@ -1180,8 +1183,8 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/birdle.ts` | Birdle's rules: clues for a guess (doubled letters included), the day's word, sharing (no React, no word lists) |
 | `shared/birdle-words.ts` | Birdle's words: `ANSWERS` in daily order, and every word it accepts as a guess |
 | `shared/tack/` | Tack's rules for both games (`rules.ts`), the computer player (`ai.ts`), and what the page and the Worker send each other online (`online.ts`). No React |
-| `worker/undertow/` | Undertow online: `api.ts` (start a game, check a code, a game's WebSocket (`?tv=1` connects as a TV), your record), `venue.ts` (how it plugs into the venue, and which sockets are TVs), `host.ts` (sockets, the game's clock while it's on, saving, writing the code's row and records) |
-| `shared/undertow/` | Undertow's station (`map.ts`: rooms, walls, stations, pipes, paths, lamps), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`game.ts`, run by the Durable Object and by practice) and the computer divers (`practice.ts`). No React |
+| `worker/undertow/` | Undertow's API: `api.ts`, only `GET /api/undertow/records` (your record). It plays in party rooms (`shared/undertow/activity.ts`); its own lobby and venue kind are gone |
+| `shared/undertow/` | Undertow's station (`map.ts`: rooms, walls, stations, pipes, paths, lamps), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`game.ts`, run by a party room and by practice), Undertow as a Webecke Party activity (`activity.ts`) and the computer divers (`practice.ts`). No React |
 | `shared/tuned/` | Tuned In: the channels (`cards.ts`), scoring, settings and what the page and the room send each other (`online.ts`), the rules and what each person may see (`game.ts`), and Tuned In as a Webecke Party activity (`activity.ts`). No React |
 | `worker/party/` | Webecke Party rooms, in a venue: `api.ts` (open a room, check a code, a phone's or TV's WebSocket), `venue.ts` (how it plugs into the venue, and who a page is), `host.ts` (saving, each page's own view, the alarm, the room's row) |
 | `shared/party/` | Webecke Party: what a game brings (`activity.ts`), every game on the shelf (`activities.ts`), what pages and the room send each other (`online.ts`) and the room's rules (`room.ts`: seats, the host, opting in, starting and ending games, wins, what each page sees). No React |
@@ -1394,7 +1397,7 @@ before. The service worker is the SDK's (`webeckeOffline()` in `vite.config.ts`,
   `useUser()` gives the last person signed in here (`offline: true`), so every page acts
   as if they're signed in; the header shows them without Sign out.
 - Games against the computer, on one phone, and practice work offline. Live games
-  (online Tack, tables, Undertow, Webecke Party, Bannerfall and Sol & Nox online) and leaderboards need a
+  (online Tack, tables, Webecke Party, Bannerfall and Sol & Nox online) and leaderboards need a
   signal.
 
 **Each person on a shared phone has their own.** What a game keeps on the phone is kept
@@ -1574,8 +1577,8 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   The Worker passes the signed-in person to the object in a header it sets itself on a
   fresh request; nothing else from the browser reaches it.
 - Tests run in Node, where `cloudflare:workers` doesn't exist: `vitest.config.ts` points
-  it at `tests/cloudflare-workers.ts`. Tack's, the table's and Undertow's online tests drive `TackHost`,
-  `TableHost` and `UndertowHost` with fake sockets and real SQLite (the
+  it at `tests/cloudflare-workers.ts`. Tack's and the table's online tests drive `TackHost`
+  and `TableHost` with fake sockets and real SQLite (the
   table's runs on `VenueHost`), and `tests/venue.test.ts` drives `VenueCore` with fake
   kinds; the Durable Object shells themselves only run in `wrangler dev`.
 - Mafia's games are Webecke Party rooms' (below). When one ends, the room writes its
@@ -1591,23 +1594,20 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   `key`. The tests check a villager's view has nothing more. Roles are dealt with
   `crypto.getRandomValues`. The phone keeps the sound and voice switches under
   `games:mafia:v1:`.
-- Undertow's games live in their venues (`GameVenue`, named by the code;
-  storage key `game`). Unlike Mafia's, the game stays in memory while anyone is
-  connected, and a clock runs ten times a second during a game: it moves the reveal and
-  meetings along and sends each page where the people it can see are. Where people
-  walk isn't saved; everything else is, as it happens. The code's row
-  (`undertow_games`) is written when the phase or the number of players changes, and
-  each finished game's records (`undertow_records`, a row per player: role, won,
-  survived) once, from `migrations/0014`; a failed write is tried again a minute later
-  by the alarm. No names in either. Only codes in `undertow_games` get a WebSocket; a
-  code unused for 2 days can start a new game; a host may run 5 at once. Each page gets
-  the game as its player may see it (`view` in `shared/undertow/game.ts`): a diver sees
-  no one's role but their own, and doesn't learn someone was ambushed until the helmet
-  is found; a Mimic sees the other Mimics; ghosts know who's gone but not who the Mimics
-  are; the end shows everything. A TV
-  gets `tvView`: what someone watching sees, but no helmets and no positions. Roles are
-  dealt with `crypto.getRandomValues`. The phone keeps the last game you were in under
-  `games:undertow:v1:last`.
+- Undertow's dives live in party rooms (`shared/undertow/activity.ts`, in the room's
+  venue): the room's clock runs ten times a second during a dive, moving the reveal and
+  meetings along and sending each page where the people it can see are. Where people
+  walk isn't saved; everything else is, as it happens. Each finished dive's records
+  (`undertow_records`, a row per signed-in player: role, won, survived, keyed
+  `party:<code>:<game>`; from `migrations/0014`) are written by the room; no names.
+  `GET /api/undertow/records` adds them up. `undertow_games` (the old lobby's code rows)
+  stays but is no longer written: `worker/venue/codes.ts` still looks in it until the
+  cleanup. Each page gets the game as its player may see it (`view` in
+  `shared/undertow/game.ts`): a diver sees no one's role but their own, and doesn't learn
+  someone was ambushed until the helmet is found; a Mimic sees the other Mimics; ghosts
+  know who's gone but not who the Mimics are; the end shows everything. A TV gets
+  `tvView`: what someone watching sees, but no helmets and no positions. Roles are dealt
+  with the room's secure randomness.
 - Table games' tables live in their venues (`GameVenue`, named by the code;
   storage key `game`), from `migrations/0011`. After every change the object writes the
   table's row (`table_games`: game, host, phase, seats, with a `version` and

@@ -1,24 +1,18 @@
 // Undertow: the station (shared/undertow/map.ts), the rules and what each person may see
-// (shared/undertow/game.ts), the computer divers (practice.ts), the Durable Object's work
-// (worker/undertow/host.ts, with fake sockets and real SQLite) and the API.
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+// (shared/undertow/game.ts), the computer divers (practice.ts) and the API (your record).
+// Undertow in a party room is tests/party-undertow.test.ts.
+import { describe, expect, it } from 'vitest';
 import type { WebeckeUser } from '@webecke/sdk';
 import { handleUndertow } from '../worker/undertow/api';
-import { TV_HEADER, acceptUndertow, undertowSocket } from '../worker/undertow/venue';
-import { RETRY_MS, UndertowHost, type Socket } from '../worker/undertow/host';
-import { KIND_HEADER, PLAYER_HEADER, readPerson as readSeat } from '../worker/venue/wire';
 import type { Env } from '../worker/env';
 import { BELL, FIXES, FURNITURE, PIPES, POOL, STATIONS, blocksSight, findPath, hits, lightPolygon, reaches, spawnPoints, spotById } from '../shared/undertow/map';
 import {
   DEFAULT_SETTINGS,
   GHOST,
-  isCode,
   maxMimics,
   parseClientMessage,
   parseSettings,
   type ClientMessage,
-  type GameView,
-  type ServerMessage,
   type Settings,
   type UndertowRecord,
 } from '../shared/undertow/online';
@@ -543,271 +537,46 @@ describe('practice', () => {
   });
 });
 
-// ---------- The Durable Object's work ----------
-
-function fakeSocket(user: Seat | null) {
-  const got: ServerMessage[] = [];
-  const s: Socket = { user, send: (m) => got.push(JSON.parse(m) as ServerMessage) };
-  const last = (): GameView | undefined => got.filter((m): m is Extract<ServerMessage, { t: 'state' }> => m.t === 'state').at(-1)?.game;
-  return { s, got, last };
-}
-
-function hostWith(db: D1Database) {
-  let data: GameData | null = null;
-  const sockets: Socket[] = [];
-  const alarm = { at: null as number | null };
-  const now = { t: T };
-  const clock = { fn: null as null | (() => void) };
-  const host = new UndertowHost({
-    load: () => (data ? structuredClone(data) : null),
-    save: (d) => (data = structuredClone(d)),
-    sockets: () => sockets,
-    db,
-    alarmAt: (when) => (alarm.at = when),
-    now: () => now.t,
-    rand,
-    every: (_ms, fn) => {
-      clock.fn = fn;
-      return () => (clock.fn = null);
-    },
-  });
-  return { host, sockets, alarm, now, clock, data: () => data };
-}
-
-describe('the game’s Durable Object', () => {
-  it('runs a game over sockets, sends each page only what it may see, and records it', async () => {
-    const { db, raw } = testDb();
-    const h = hostWith(db);
-    expect(await h.host.create({ code: 'BCDF', host: ann })).toBe(true);
-    expect(await h.host.create({ code: 'BCDF', host: ann })).toBe(false);
-    expect(raw.prepare('select code, phase, players from undertow_games').all()).toEqual([{ code: 'BCDF', phase: 'lobby', players: 1 }]);
-
-    const socks = SEATS.slice(0, 4).map((p) => fakeSocket(p));
-    const watcher = fakeSocket(null);
-    for (const x of [...socks, watcher]) {
-      h.sockets.push(x.s);
-      h.host.welcome(x.s);
-    }
-    for (const x of socks.slice(1)) await h.host.message(x.s, JSON.stringify({ t: 'join' }));
-    expect(watcher.last()?.players).toHaveLength(4);
-    expect(watcher.last()?.watching).toBe(1);
-    expect(raw.prepare('select players from undertow_games').get()).toEqual({ players: 4 });
-
-    await h.host.message(socks[1]!.s, JSON.stringify({ t: 'start' }));
-    expect(socks[1]!.got.at(-2)).toEqual({ t: 'error', message: 'Only the host can start the game.' });
-    expect(h.clock.fn).toBeNull();
-    await h.host.message(socks[0]!.s, JSON.stringify({ t: 'start' }));
-    expect(watcher.last()?.phase).toBe('reveal');
-    expect(h.clock.fn).not.toBeNull();
-    for (const x of socks) expect(x.last()!.players.filter((p) => p.role !== null)).toHaveLength(1);
-
-    h.now.t += REVEAL_MS;
-    await h.host.tick();
-    expect(watcher.last()?.phase).toBe('play');
-    // Each page gets where people are; a still game sends nothing new.
-    const posCount = () => watcher.got.filter((m) => m.t === 'pos').length;
-    const before = posCount();
-    expect(before).toBeGreaterThan(0);
-    await h.host.tick();
-    expect(posCount()).toBe(before);
-
-    // Everyone but the Mimic leaves: the Mimic wins, and it's recorded.
-    const mimic = socks.find((x) => x.last()!.you!.role === 'mimic')!;
-    const others = socks.filter((x) => x !== mimic);
-    await h.host.message(others[0]!.s, JSON.stringify({ t: 'leave' }));
-    await h.host.message(others[1]!.s, JSON.stringify({ t: 'leave' }));
-    expect(watcher.last()?.phase).toBe('over');
-    expect(watcher.last()?.winner).toEqual({ side: 'mimic', why: 'outnumber' });
-    expect(watcher.last()?.players.every((p) => p.role !== null)).toBe(true);
-    expect(raw.prepare('select count(*) as n, sum(won) as won from undertow_records').get()).toEqual({ n: 4, won: 1 });
-    expect(raw.prepare('select phase from undertow_games').get()).toEqual({ phase: 'over' });
-    expect(h.data()!.unreported).toEqual([]);
-    await h.host.tick();
-    expect(h.clock.fn).toBeNull();
-  });
-
-  it('never sends a TV where anyone is, or a helmet nobody has found', async () => {
-    const { db } = testDb();
-    const h = hostWith(db);
-    await h.host.create({ code: 'BCDF', host: ann });
-    const socks = SEATS.slice(0, 5).map((p) => fakeSocket(p));
-    const watcher = fakeSocket(null);
-    const tv = fakeSocket(null);
-    tv.s.tv = true;
-    for (const x of [...socks, watcher, tv]) {
-      h.sockets.push(x.s);
-      h.host.welcome(x.s);
-    }
-    for (const x of socks.slice(1)) await h.host.message(x.s, JSON.stringify({ t: 'join' }));
-    expect(tv.last()?.watching).toBe(2);
-    await h.host.message(socks[0]!.s, JSON.stringify({ t: 'start' }));
-    h.now.t += REVEAL_MS;
-    await h.host.tick();
-    expect(tv.last()?.phase).toBe('play');
-
-    // The Mimic ambushes someone standing beside them. The host keeps the game in memory,
-    // so the test moves them there and readies the Mimic in the host's own copy.
-    const live = (h.host as unknown as { d: GameData }).d;
-    const mimic = live.players.find((p) => p.role === 'mimic')!;
-    const prey = live.players.find((p) => p.role === 'diver')!;
-    put(prey, mimic);
-    mimic.killAt = 0;
-    const mimicSock = socks.find((x) => x.s.user!.id === mimic.id)!;
-    await h.host.message(mimicSock.s, JSON.stringify({ t: 'kill', key: prey.key }));
-    expect(mimicSock.got.at(-1)).toMatchObject({ t: 'state' });
-    h.now.t += 100;
-    await h.host.tick();
-
-    expect(watcher.got.some((m) => m.t === 'pos')).toBe(true);
-    expect(watcher.last()?.bodies).toHaveLength(1);
-    expect(tv.got.some((m) => m.t === 'pos')).toBe(false);
-    expect(tv.got.filter((m) => m.t === 'state').every((m) => (m as { game: GameView }).game.bodies.length === 0)).toBe(true);
-    expect(tv.last()?.players.find((p) => p.key === prey.key)?.alive).toBe(true);
-    // A TV can't do anything.
-    await h.host.message(tv.s, JSON.stringify({ t: 'join' }));
-    expect(tv.got.at(-2)).toMatchObject({ t: 'error' });
-  });
-
-  it('connects a TV as nobody, whatever else the request says', () => {
-    const headers = (h: Record<string, string>) => new Request('https://venue/socket', { headers: h });
-    const person = JSON.stringify(ann);
-    const tv = acceptUndertow(headers({ [TV_HEADER]: '1', [PLAYER_HEADER]: person })).attachment;
-    expect(tv).toEqual({ user: null, tv: true });
-    expect(undertowSocket(tv, () => {})).toMatchObject({ user: null, tv: true });
-    const player = acceptUndertow(headers({ [PLAYER_HEADER]: person })).attachment;
-    expect(player).toEqual({ user: ann, tv: false });
-    expect(undertowSocket(player, () => {})).toMatchObject({ user: ann });
-    expect(undertowSocket(player, () => {}).tv).toBeUndefined();
-  });
-
-  it('keeps the records and tries again when the database fails', async () => {
-    const { db } = testDb();
-    const h = hostWith(db);
-    await h.host.create({ code: 'BCDF', host: ann });
-    const batch = vi.spyOn(db, 'batch').mockRejectedValue(new Error('D1 down'));
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const x = fakeSocket(SEATS[1]!);
-    h.sockets.push(x.s);
-    await h.host.message(x.s, JSON.stringify({ t: 'join' }));
-    expect(h.data()!.retryAt).toBe(T + RETRY_MS);
-    expect(h.alarm.at).toBe(T + RETRY_MS);
-    batch.mockRestore();
-    h.now.t += RETRY_MS;
-    await h.host.alarm();
-    expect(h.data()!.retryAt).toBeNull();
-    expect(h.alarm.at).toBeNull();
-  });
-
-  it('says a game is gone, and refuses messages that make no sense', async () => {
-    const h = hostWith(testDb().db);
-    const x = fakeSocket(null);
-    h.host.welcome(x.s);
-    expect(x.got).toEqual([{ t: 'gone' }]);
-    await h.host.create({ code: 'BCDF', host: ann });
-    await h.host.message(x.s, 'nonsense');
-    expect(x.got.at(-1)).toEqual({ t: 'error', message: 'That message didn’t make sense.' });
-  });
-
-  it('reads the person the Worker passes along', () => {
-    expect(readSeat(JSON.stringify(ann))).toEqual(ann);
-    expect(readSeat('{')).toBeNull();
-    expect(readSeat(null)).toBeNull();
-  });
-});
-
 // ---------- The API ----------
 
-const user = (name: string): WebeckeUser => ({ id: `u-${name.toLowerCase()}`, email: `${name.toLowerCase()}@example.com`, name: `${name} Example`, picture: null, groups: [], role: 'member' });
+const user = (name: string): WebeckeUser => ({
+  id: `u-${name.toLowerCase()}`,
+  email: `${name.toLowerCase()}@example.com`,
+  name: `${name} Example`,
+  picture: null,
+  groups: [],
+  role: 'member',
+});
 
 function apiEnv() {
   const { db, raw } = testDb();
-  const hosts = new Map<string, ReturnType<typeof hostWith>>();
-  const sockets: { code: string; header: string | null; tv?: string }[] = [];
-  const env = {
-    DB: db,
-    VENUES: {
-      idFromName: (name: string) => name,
-      get: (code: string) => {
-        if (!hosts.has(code)) hosts.set(code, hostWith(db));
-        const h = hosts.get(code)!;
-        return {
-          create: (kind: string, input: { code: string; host: Seat }) => (expect(kind).toBe('undertow'), h.host.create(input)),
-          fetch: async (_url: string, init: { headers: Headers }) => {
-            expect(init.headers.get(KIND_HEADER)).toBe('undertow');
-            const tv = init.headers.get(TV_HEADER);
-            sockets.push({ code, header: init.headers.get(PLAYER_HEADER), ...(tv ? { tv } : {}) });
-            return new Response('socket');
-          },
-        };
-      },
-    },
-  } as unknown as Env;
-  return { env, raw, sockets };
+  return { env: { DB: db } as unknown as Env, raw };
 }
 
 const call = (env: Env, path: string, u: WebeckeUser | null, init: RequestInit = {}) => handleUndertow(new Request(`https://games.example.com${path}`, init), env, u);
 
 describe('Undertow’s API', () => {
-  it('starts a game for someone signed in and finds it by code', async () => {
-    const { env } = apiEnv();
-    expect((await call(env, '/api/undertow/games', null, { method: 'POST' })).status).toBe(401);
-    const res = await call(env, '/api/undertow/games', user('Ann'), { method: 'POST' });
-    expect(res.status).toBe(201);
-    const { code } = (await res.json()) as { code: string };
-    expect(isCode(code)).toBe(true);
-    expect(await (await call(env, `/api/undertow/games/${code}`, null)).json()).toEqual({ code, phase: 'lobby', players: 1 });
-    expect((await call(env, '/api/undertow/games/ZZZZ', null)).status).toBe(404);
-  });
-
-  it('opens WebSockets only to real games, passing along only who’s signed in', async () => {
-    const { env, sockets } = apiEnv();
-    const { code } = (await (await call(env, '/api/undertow/games', user('Ann'), { method: 'POST' })).json()) as { code: string };
-    const upgrade = { headers: { upgrade: 'websocket', [PLAYER_HEADER]: '{"id":"u-evil","name":"Evil"}' } };
-    expect((await call(env, '/api/undertow/games/ZZZZ/socket', null, upgrade)).status).toBe(404);
-    expect((await call(env, `/api/undertow/games/${code}/socket`, null)).status).toBe(426);
-    await call(env, `/api/undertow/games/${code}/socket`, null, upgrade);
-    await call(env, `/api/undertow/games/${code}/socket`, user('Ben'), upgrade);
-    expect(sockets).toEqual([
-      { code, header: null },
-      { code, header: JSON.stringify({ id: 'u-ben', name: 'Ben', picture: null }) },
-    ]);
-  });
-
-  it('connects TV mode as nobody, even for someone signed in', async () => {
-    const { env, sockets } = apiEnv();
-    const { code } = (await (await call(env, '/api/undertow/games', user('Ann'), { method: 'POST' })).json()) as { code: string };
-    // The page can't name itself a TV: only ?tv=1 does, and the Worker sets the header.
-    const upgrade = { headers: { upgrade: 'websocket', [TV_HEADER]: '1' } };
-    await call(env, `/api/undertow/games/${code}/socket`, user('Ben'), upgrade);
-    await call(env, `/api/undertow/games/${code}/socket?tv=1`, user('Ben'), upgrade);
-    expect(sockets).toEqual([
-      { code, header: JSON.stringify({ id: 'u-ben', name: 'Ben', picture: null }) },
-      { code, header: null, tv: '1' },
-    ]);
-  });
-
-  it('limits how many games one person hosts', async () => {
-    // The limit counts games from the last 2 days by the real clock, and the test's games
-    // are written at T: run it at T, or it fails once T is 2 days in the past.
-    vi.useFakeTimers({ toFake: ['Date'], now: T });
-    onTestFinished(() => {
-      vi.useRealTimers();
-    });
-    const { env } = apiEnv();
-    for (let i = 0; i < 5; i++) expect((await call(env, '/api/undertow/games', user('Ann'), { method: 'POST' })).status).toBe(201);
-    expect((await call(env, '/api/undertow/games', user('Ann'), { method: 'POST' })).status).toBe(429);
-    expect((await call(env, '/api/undertow/games', user('Ben'), { method: 'POST' })).status).toBe(201);
-  });
-
   it('adds up your record by role', async () => {
     const { env, raw } = apiEnv();
     const add = raw.prepare('insert into undertow_records (game, user_id, role, won, survived, finished_at) values (?, ?, ?, ?, ?, ?)');
-    add.run('A:1:1', 'u-ann', 'mimic', 1, 1, 'x');
-    add.run('A:1:2', 'u-ann', 'diver', 0, 0, 'x');
+    add.run('party:BCDFGH:1', 'u-ann', 'mimic', 1, 1, 'x');
+    add.run('party:BCDFGH:2', 'u-ann', 'diver', 0, 0, 'x');
     add.run('A:1:3', 'u-ann', 'diver', 1, 1, 'x');
     add.run('A:1:3', 'u-ben', 'diver', 1, 0, 'x');
     expect((await call(env, '/api/undertow/records', null)).status).toBe(401);
     const r = (await (await call(env, '/api/undertow/records', user('Ann'))).json()) as UndertowRecord;
     expect(r).toEqual({ played: 3, won: 2, survived: 2, asDiver: { played: 2, won: 1 }, asMimic: { played: 1, won: 1 } });
+  });
+
+  it('no longer hosts games of its own: they play in party rooms', async () => {
+    const { env, raw } = apiEnv();
+    // An old game's code row still there (worker/venue/codes.ts keeps it until the cleanup).
+    raw.exec(`insert into undertow_games (code, host_id, phase, players, version, created_at, updated_at) values ('BCDF', 'u-ann', 'lobby', 1, 1, 'x', 'x')`);
+    const upgrade = { headers: { upgrade: 'websocket' } };
+    expect((await call(env, '/api/undertow/games', user('Ann'), { method: 'POST' })).status).toBe(404);
+    expect((await call(env, '/api/undertow/games/BCDF', null)).status).toBe(404);
+    expect((await call(env, '/api/undertow/games/BCDF/socket', user('Ann'), upgrade)).status).toBe(404);
+    expect((await call(env, '/api/undertow/records', user('Ann'), { method: 'POST' })).status).toBe(404);
+    expect(raw.prepare('select count(*) as n from undertow_games').get()).toEqual({ n: 1 });
   });
 });
