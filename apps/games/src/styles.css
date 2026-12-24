@@ -3701,6 +3701,7 @@ html.play-full .party-pause {
 @media (prefers-reduced-motion: reduce) {
   .mj-land, .mj-pulse { animation: none; }
   .mj-handtile { transition: none; }
+}
 
 /* Gambit Grove: an autumn grove, chestnut and maple orange on warm parchment; by night,
    a dark wood lit by lanterns. The board is the same oak and walnut in both modes. */
