@@ -1,6 +1,7 @@
 /** The host's rules for a dive, in a Webecke Party room's settings (Party.tsx). */
 import { Button } from '@webecke/ui';
 import type { ReactNode } from 'react';
+import { MapPicker } from './MapView';
 import { SETTING_CHOICES, maxMimics, type Settings } from '../../../shared/undertow/online';
 
 export function Rules({ settings, players, disabled, onChange }: { settings: Settings; players: number; disabled: boolean; onChange: (s: Settings) => void }) {
@@ -25,6 +26,7 @@ export function Rules({ settings, players, disabled, onChange }: { settings: Set
   );
   return (
     <div className="flex flex-col gap-3">
+      <MapPicker value={settings.map} disabled={disabled} onChange={(m) => set('map', m)} />
       {seg('mimics', 'Mimics', String)}
       {seg('tasks', 'Jobs each', String)}
       {seg('cooldown', 'Between ambushes', (v) => `${v}s`)}

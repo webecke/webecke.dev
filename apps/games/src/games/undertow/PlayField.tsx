@@ -4,18 +4,20 @@
  * - Move with the stick (touch and drag anywhere on the station) or the arrow keys / WASD.
  * - The buttons bottom right do what's in reach: Use (a job, a fix, the bell; E or
  *   Space), Report a helmet (R), and for Mimics Ambush (Q), Pipe (V) and Sabotage (X).
- * - Top: how far the divers have got with their jobs, your own jobs, the map (M), and
- *   any alarm. A sabotage is an emergency (Emergency.tsx): the screen's edges pulse, a
+ * - Top: how far the divers have got with their jobs, your own jobs, a small map with
+ *   you on it (tap it, or M, for the big one), and any alarm. A sabotage is an emergency (Emergency.tsx): the screen's edges pulse, a
  *   banner slams in, and the alarm says what to fix where.
  */
 import { Button, cn } from '@webecke/ui';
-import { Bell, Footprints, LogOut, Map as MapIcon, Skull, Wrench, Zap, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
-import { BELL, FIXES, H, HALLS, PIPES, ROOMS, ROOM_NAMES, W, pipeById, spotById, type FixId, type Minigame } from '../../../shared/undertow/map';
+import { Bell, Footprints, LogOut, Skull, Wrench, Zap, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
+import type { FixId, GameMap, Minigame } from '../../../shared/undertow/map';
+import { mapOf } from '../../../shared/undertow/maps';
 import type { ClientMessage, GameView } from '../../../shared/undertow/online';
 import { MIN_TASK_MS } from '../../../shared/undertow/game';
 import { EmergencyFrame, EmergencySplash, FixList, SABOTAGE_WORDS, SabotageIcon, URGENT_SECS, useSabotageEvent } from './Emergency';
 import { DiverBadge } from './art';
+import { MiniMap, StationMap } from './MapView';
 import { HelmetMark, useLeft } from './parts';
 import { JobDialog } from './Minigames';
 import { NOBODY_NEAR, Stage, type Me, type Near, type Snap } from './Stage';
@@ -44,9 +46,10 @@ export function PlayField({
   moved?: Moved | null;
 }) {
   const you = game.you;
+  const place = mapOf(game.map);
   const gameRef = useRef(game);
   gameRef.current = game;
-  const me = useRef<Me>({ x: you?.x ?? 22.5, y: you?.y ?? 15.5, facing: 1, step: 0, walking: false });
+  const me = useRef<Me>({ x: you?.x ?? place.gather.x, y: you?.y ?? place.gather.y, facing: 1, step: 0, walking: false });
   const input = useRef({ x: 0, y: 0 });
   const frozen = useRef(false);
   const [near, setNear] = useState<Near>(NOBODY_NEAR);
@@ -201,13 +204,13 @@ export function PlayField({
 
   if (!you) return <Watching />;
   const mimic = you.role === 'mimic';
-  const jobSpot = job ? spotById(job.id) : undefined;
+  const jobSpot = job ? place.spot(job.id) : undefined;
   const todo = you.tasks.filter((t) => !t.done).length;
   const sab = game.sabotage;
 
   return (
     <div className="absolute inset-0 overflow-hidden">
-      <Stage game={gameRef} snaps={snaps} me={me} input={input} frozen={frozen} send={send} onNear={setNear} />
+      <Stage map={place} game={gameRef} snaps={snaps} me={me} input={input} frozen={frozen} send={send} onNear={setNear} />
       {/* The stick's surface, under the buttons. */}
       <div className="absolute inset-0 touch-none" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} aria-hidden />
       {knob && (
@@ -222,22 +225,20 @@ export function PlayField({
       {/* Top: jobs, alarms, the map and leaving. */}
       <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-2 p-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:p-3">
         {/* On a phone the alarm gets the whole width, above everything; from sm up it sits in the middle. */}
-        {sab && <Alarm kind={sab.kind} fixed={sab.fixed} secs={breachSecs} className="max-w-none sm:hidden" />}
+        {sab && <Alarm map={place} kind={sab.kind} fixed={sab.fixed} secs={breachSecs} className="max-w-none sm:hidden" />}
         <div className="flex items-start gap-2">
         <div className="pointer-events-auto flex max-w-[15rem] min-w-0 flex-col gap-2">
           <TaskBar done={game.taskBar.done} total={game.taskBar.total} />
-          <JobList game={game} />
+          <JobList game={game} map={place} />
           <div className="sm:hidden">
             <WhoYouAre room={near.room} you={you} todo={todo} />
           </div>
         </div>
         <div className="flex min-w-0 flex-1 flex-col items-center gap-2">
-          {sab && <Alarm kind={sab.kind} fixed={sab.fixed} secs={breachSecs} className="hidden sm:block" />}
+          {sab && <Alarm map={place} kind={sab.kind} fixed={sab.fixed} secs={breachSecs} className="hidden sm:block" />}
         </div>
-        <div className="pointer-events-auto flex gap-1">
-          <RoundIcon label="Map (M)" onClick={() => setMap(true)}>
-            <MapIcon />
-          </RoundIcon>
+        <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-2">
+          <MiniMap game={game} me={me} room={near.room} onOpen={() => setMap(true)} />
           <RoundIcon label="Leave the game" onClick={() => setConfirmLeave(true)}>
             <LogOut />
           </RoundIcon>
@@ -252,7 +253,7 @@ export function PlayField({
 
       {/* Bottom right: what you can do. */}
       {you.pipe ? (
-        <PipePanel pipe={you.pipe} send={send} />
+        <PipePanel map={place} pipe={you.pipe} send={send} />
       ) : (
         <div className="absolute right-0 bottom-0 flex flex-wrap-reverse items-end justify-end gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           {mimic && you.alive && (
@@ -296,8 +297,8 @@ export function PlayField({
       )}
 
       {map && (
-        <Sheet title="The station" onClose={() => setMap(false)} wide>
-          <StationMap game={game} me={me.current} />
+        <Sheet title={place.name} onClose={() => setMap(false)} wide>
+          <StationMap game={game} me={me} />
         </Sheet>
       )}
 
@@ -372,7 +373,7 @@ function WhoYouAre({ room, you, todo }: { room: string | null; you: NonNullable<
 }
 
 /** The alarm at the top: what's wrong, what to fix where, and a cracked hull's seconds. */
-function Alarm({ kind, fixed, secs, className }: { kind: 'lights' | 'breach'; fixed: FixId[]; secs: number | null; className?: string }) {
+function Alarm({ map, kind, fixed, secs, className }: { map: GameMap; kind: 'lights' | 'breach'; fixed: FixId[]; secs: number | null; className?: string }) {
   const urgent = secs !== null && secs <= URGENT_SECS;
   return (
     <div
@@ -384,7 +385,7 @@ function Alarm({ kind, fixed, secs, className }: { kind: 'lights' | 'breach'; fi
         <SabotageIcon kind={kind} className="siren-blink hidden size-6 shrink-0 text-(--siren) min-[400px]:block" />
         <div className="min-w-0 flex-1">
           <p className="font-heading siren-glow text-sm leading-tight font-bold tracking-widest text-(--siren) uppercase">{SABOTAGE_WORDS[kind].title}</p>
-          <FixList kind={kind} fixed={fixed} className="mt-1 text-xs" />
+          <FixList map={map} kind={kind} fixed={fixed} className="mt-1 text-xs" />
         </div>
         {secs !== null && (
           <span className={cn('font-heading siren-glow shrink-0 text-3xl font-bold text-(--siren) tabular-nums', urgent && 'siren-shake')} role="timer" aria-label={`${secs} seconds left`}>
@@ -421,7 +422,7 @@ function TaskBar({ done, total }: { done: number; total: number }) {
   );
 }
 
-function JobList({ game }: { game: GameView }) {
+function JobList({ game, map }: { game: GameView; map: GameMap }) {
   const you = game.you!;
   // Folded away on a phone, where the station needs the room.
   const [open, setOpen] = useState(() => window.innerWidth >= 640);
@@ -438,10 +439,10 @@ function JobList({ game }: { game: GameView }) {
       {open && (
         <ul className="flex flex-col gap-0.5 px-2 pb-2">
           {you.tasks.map((t) => {
-            const s = spotById(t.id)!;
+            const s = map.spot(t.id)!;
             return (
               <li key={t.id} className={cn('leading-tight', t.done ? 'text-white/40 line-through' : 'text-white')}>
-                {ROOM_NAMES[s.room]}: {s.name}
+                {map.roomName(s.room)}: {s.name}
               </li>
             );
           })}
@@ -518,16 +519,16 @@ function PipeMark() {
 }
 
 /** Inside a pipe: along to another, or out. */
-function PipePanel({ pipe, send }: { pipe: string; send: (m: ClientMessage) => void }) {
-  const here = pipeById(pipe)!;
+function PipePanel({ map, pipe, send }: { map: GameMap; pipe: string; send: (m: ClientMessage) => void }) {
+  const here = map.pipe(pipe)!;
   return (
     <div className="absolute inset-x-0 bottom-0 flex justify-center p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       <div className="flex flex-col items-center gap-2 rounded-2xl border border-(--mimic)/40 bg-black/75 p-3 backdrop-blur-sm">
-        <p className="text-sm font-semibold">In the pipes under the {ROOM_NAMES[here.room]}</p>
+        <p className="text-sm font-semibold">In the pipes under the {map.roomName(here.room)}</p>
         <div className="flex flex-wrap justify-center gap-2">
           {here.links.map((id, i) => (
             <Button key={id} variant="outline" onClick={() => send({ t: 'pipe', to: id })} aria-keyshortcuts={String(i + 1)}>
-              To the {ROOM_NAMES[pipeById(id)!.room]}
+              To the {map.roomName(map.pipe(id)!.room)}
             </Button>
           ))}
           <Button onClick={() => send({ t: 'pipe', to: null })}>Climb out</Button>
@@ -556,46 +557,6 @@ function Sheet({ title, onClose, children, wide }: { title: string; onClose: () 
         </div>
         {children}
       </div>
-    </div>
-  );
-}
-
-/** The map: rooms, you, your jobs, and what needs fixing. */
-function StationMap({ game, me }: { game: GameView; me: Me }) {
-  const you = game.you!;
-  const jobs = useMemo(() => you.tasks.filter((t) => !t.done).map((t) => spotById(t.id)!), [you.tasks]);
-  const fixes = game.sabotage ? FIXES.filter((f) => (game.sabotage!.kind === 'lights' ? f.id === 'fuse' : f.id !== 'fuse') && !game.sabotage!.fixed.includes(f.id)) : [];
-  return (
-    <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded-xl bg-[#04121f]" role="img" aria-label="Map of the station">
-        {HALLS.map((h, i) => (
-          <rect key={i} x={h.x} y={h.y} width={h.w} height={h.h} fill="#1b2733" />
-        ))}
-        {ROOMS.map((r) => (
-          <g key={r.id}>
-            <rect x={r.x} y={r.y} width={r.w} height={r.h} rx={0.4} fill={r.tint} stroke="#475f77" strokeWidth={0.15} />
-            <text x={r.x + r.w / 2} y={r.y + r.h / 2 + 0.4} textAnchor="middle" fontSize={1.1} fontWeight={700} fill="rgba(255,255,255,0.75)">
-              {r.name}
-            </text>
-          </g>
-        ))}
-        <rect x={BELL.x - 0.5} y={BELL.y - 0.5} width={1} height={1} rx={0.2} fill="#ff9a2e" />
-        {you.role === 'mimic' && you.alive && PIPES.map((p) => <circle key={p.id} cx={p.x} cy={p.y} r={0.4} fill="none" stroke="#ff6b8f" strokeWidth={0.15} />)}
-        {jobs.map((s) => (
-          <circle key={s.id} cx={s.x} cy={s.y} r={0.55} fill="#ffe066" stroke="#000" strokeWidth={0.1} />
-        ))}
-        {fixes.map((f) => (
-          <circle key={f.id} cx={f.x} cy={f.y} r={0.8} fill="#ff5050" className="alarm" />
-        ))}
-        <circle cx={me.x} cy={me.y} r={0.7} fill="#fff" stroke="#22c7c0" strokeWidth={0.25} />
-      </svg>
-      <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-white/70">
-        <span>⚪ You</span>
-        <span className="text-[#ffe066]">● Your jobs</span>
-        {fixes.length > 0 && <span className="text-[#ff5050]">● Fix this</span>}
-        <span className="text-[#ff9a2e]">■ The bell</span>
-        {you.role === 'mimic' && <span className="text-[#ff6b8f]">○ Pipes</span>}
-      </p>
     </div>
   );
 }

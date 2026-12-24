@@ -15,7 +15,8 @@
 import { cn } from '@webecke/ui';
 import { Check, Siren, ZapOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { FIXES, ROOM_NAMES, type FixId } from '../../../shared/undertow/map';
+import type { FixId, GameMap } from '../../../shared/undertow/map';
+import { mapOf } from '../../../shared/undertow/maps';
 import type { GameView, Phase, SabotageKind } from '../../../shared/undertow/online';
 
 /** How long a banner stays, in step with `.siren-splash`. */
@@ -23,12 +24,18 @@ export const SPLASH_MS = 2800;
 /** Seconds left on a cracked hull when the alarm speeds up. */
 export const URGENT_SECS = 10;
 
-export const SABOTAGE_WORDS: Record<SabotageKind, { title: string; fixed: string; line: string; tone: string }> = {
-  breach: { title: 'Hull breach', fixed: 'Hull sealed', line: 'Shut both valves before the sea gets in!', tone: 'siren' },
-  lights: { title: 'Power failure', fixed: 'Power restored', line: 'Reset the fuse box in the Pumps!', tone: 'siren siren-lights' },
+export const SABOTAGE_WORDS: Record<SabotageKind, { title: string; fixed: string; tone: string }> = {
+  breach: { title: 'Hull breach', fixed: 'Hull sealed', tone: 'siren' },
+  lights: { title: 'Power failure', fixed: 'Power restored', tone: 'siren siren-lights' },
 };
 
-const FIX_NAMES: Record<FixId, string> = { fuse: 'Fuse box', 'valve-west': 'West valve', 'valve-east': 'East valve' };
+/** What to do about it, on this map. */
+export function sabotageLine(kind: SabotageKind, map: GameMap): string {
+  if (kind === 'breach') return 'Shut both valves before the sea gets in!';
+  return `Reset the fuse box in the ${map.roomName(map.spot('fuse')?.room ?? '')}!`;
+}
+
+export const FIX_NAMES: Record<FixId, string> = { fuse: 'Fuse box', 'valve-west': 'West valve', 'valve-east': 'East valve' };
 
 export function SabotageIcon({ kind, className }: { kind: SabotageKind; className?: string }) {
   return kind === 'breach' ? <Siren className={className} aria-hidden /> : <ZapOff className={className} aria-hidden />;
@@ -37,6 +44,7 @@ export function SabotageIcon({ kind, className }: { kind: SabotageKind; classNam
 export interface SabotageEvent {
   what: 'start' | 'fixed';
   kind: SabotageKind;
+  map: GameMap;
   /** Counts up, so the same banner twice in a row plays again. */
   n: number;
 }
@@ -54,9 +62,9 @@ export function useSabotageEvent(game: GameView): SabotageEvent | null {
     const was = before.current;
     before.current = { kind, phase: game.phase };
     if (!was) return;
-    if (kind && kind !== was.kind) setEvent({ what: 'start', kind, n: ++count.current });
-    else if (!kind && was.kind && was.phase === 'play' && game.phase === 'play') setEvent({ what: 'fixed', kind: was.kind, n: ++count.current });
-  }, [kind, game.phase]);
+    if (kind && kind !== was.kind) setEvent({ what: 'start', kind, map: mapOf(game.map), n: ++count.current });
+    else if (!kind && was.kind && was.phase === 'play' && game.phase === 'play') setEvent({ what: 'fixed', kind: was.kind, map: mapOf(game.map), n: ++count.current });
+  }, [kind, game.phase, game.map]);
   useEffect(() => {
     if (!event) return;
     const t = setTimeout(() => setEvent(null), SPLASH_MS);
@@ -91,7 +99,7 @@ export function EmergencySplash({ event, tv = false }: { event: SabotageEvent; t
             {fixed ? <Check className={tv ? 'size-16' : 'size-9'} aria-hidden /> : <SabotageIcon kind={event.kind} className={cn('siren-blink', tv ? 'size-16' : 'size-9')} />}
             {fixed ? words.fixed : words.title}
           </p>
-          <p className={cn('font-semibold text-white', tv ? 'text-3xl' : 'text-base')}>{fixed ? 'Back to work. The station holds… for now.' : words.line}</p>
+          <p className={cn('font-semibold text-white', tv ? 'text-3xl' : 'text-base')}>{fixed ? 'Back to work. The station holds… for now.' : sabotageLine(event.kind, event.map)}</p>
         </div>
         <div className={cn('hazard-tape', tv ? 'h-6' : 'h-3')} aria-hidden />
       </div>
@@ -100,8 +108,8 @@ export function EmergencySplash({ event, tv = false }: { event: SabotageEvent; t
 }
 
 /** Each thing that needs fixing for this sabotage, where it is, and whether it's done. */
-export function FixList({ kind, fixed, className }: { kind: SabotageKind; fixed: FixId[]; className?: string }) {
-  const fixes = FIXES.filter((f) => (kind === 'lights' ? f.id === 'fuse' : f.id !== 'fuse'));
+export function FixList({ map, kind, fixed, className }: { map: GameMap; kind: SabotageKind; fixed: FixId[]; className?: string }) {
+  const fixes = map.fixes.filter((f) => (kind === 'lights' ? f.id === 'fuse' : f.id !== 'fuse'));
   return (
     <ul className={cn('flex flex-col gap-1.5', className)}>
       {fixes.map((f) => {
@@ -115,7 +123,7 @@ export function FixList({ kind, fixed, className }: { kind: SabotageKind; fixed:
               {done && <Check className="size-[0.8em]" strokeWidth={3} />}
             </span>
             <span className={cn('font-semibold', done && 'text-white/60 line-through')}>{FIX_NAMES[f.id]}</span>
-            <span className="text-white/70">· {ROOM_NAMES[f.room]}</span>
+            <span className="text-white/70">· {map.roomName(f.room)}</span>
             <span className="sr-only">{done ? 'done' : 'not done yet'}</span>
           </li>
         );

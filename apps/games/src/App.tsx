@@ -13,7 +13,7 @@
  *         /mafia  Mafia: host (a party room with Mafia picked) or join a game;  /mafia/<CODE>(/tv)  an old game's link: forwards to its code
  *         /mafia/practice(/<role>)  practise a role against the computer
  *         /undertow  Undertow: host (a party room), join or practise;  /undertow/<CODE>(/tv)  an old game's link, forwarded to wherever its code is now
- *         /undertow/practice/<diver|mimic|any>  a game against the computer
+ *         /undertow/practice/<diver|mimic|any>(/<map>)  a game against the computer
  *         /party  Webecke Party: start one or join;  /party/<CODE>  a room;  /party/<CODE>/tv  it on a TV
  *         /tuned  Tuned In: how to play, and Start a party with it picked;  /tuned/<CODE>(/tv)  an old game's link, forwarded to where its code is now
  *         /quips  Clash of Quips: how to play, and Start a party (it's played only in a party room)
@@ -65,6 +65,7 @@ import { CodeForward } from './components/CodeForward';
 import { SAVE_ADOPTED } from './saves';
 import { useSaveSync } from './useSaveSync';
 import { Header } from './components/Header';
+import type { MapChoice } from '../shared/undertow/maps';
 import { themeFor } from './games';
 import { BirdleHome } from './games/birdle/BirdleHome';
 import { BirdleLeaderboardPage } from './games/birdle/Leaderboard';
@@ -378,11 +379,11 @@ function Page({ path: asked }: { path: string }) {
         <UndertowHome />
       </Loading>
     );
-  const undertowPractice = path.match(/^\/undertow\/practice\/(diver|mimic|any)$/);
+  const undertowPractice = path.match(/^\/undertow\/practice\/(diver|mimic|any)(?:\/(station|wreck|vents|random))?$/);
   if (undertowPractice)
     return (
       <Loading>
-        <UndertowPractice key={undertowPractice[1]} role={undertowPractice[1] as 'diver' | 'mimic' | 'any'} />
+        <UndertowPractice key={path} role={undertowPractice[1] as 'diver' | 'mimic' | 'any'} map={undertowPractice[2] as MapChoice | undefined} />
       </Loading>
     );
   // Undertow plays in party rooms now: an old game's link (or its TV's) goes to wherever its code is.

@@ -1,11 +1,12 @@
 /**
- * Practice (/undertow/practice/<diver|mimic|any>): a whole game on this phone against
+ * Practice (/undertow/practice/<diver|mimic|any>, and /<map> after it for another map): a whole game on this phone against
  * seven computer divers. The real rules (shared/undertow/game.ts) run here instead of
  * on the server, and the same screens show it. Nothing is saved or recorded, and you
  * don't need to sign in.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ClientMessage, GameView, Role } from '../../../shared/undertow/online';
+import type { MapChoice } from '../../../shared/undertow/maps';
 import { PRACTICE_YOU, PracticeBots, newPractice } from '../../../shared/undertow/practice';
 import { apply, positions, tick, view, type Ctx } from '../../../shared/undertow/game';
 import { navigate } from '../../router';
@@ -15,15 +16,15 @@ import { usePlayStart } from '../../plays';
 
 const ctxNow = (): Ctx => ({ now: Date.now(), rand: Math.random });
 
-export function UndertowPractice({ role }: { role: Role | 'any' }) {
+export function UndertowPractice({ role, map }: { role: Role | 'any'; map?: MapChoice }) {
   const [round, setRound] = useState(0);
   // A go each time a practice game starts: opening it, and each Play again.
   usePlayStart('undertow', `${role}:${round}`);
-  return <Run key={round} role={role} onAgain={() => setRound((r) => r + 1)} />;
+  return <Run key={round} role={role} map={map} onAgain={() => setRound((r) => r + 1)} />;
 }
 
-function Run({ role, onAgain }: { role: Role | 'any'; onAgain: () => void }) {
-  const [data] = useState(() => newPractice(role, ctxNow()));
+function Run({ role, map, onAgain }: { role: Role | 'any'; map?: MapChoice; onAgain: () => void }) {
+  const [data] = useState(() => newPractice(role, ctxNow(), map));
   const [bots] = useState(() => new PracticeBots(Math.random));
   const [game, setGame] = useState<GameView>(() => view(data, PRACTICE_YOU, Date.now()));
   const [error, setError] = useState<string | null>(null);
