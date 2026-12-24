@@ -27,7 +27,7 @@ export interface TableHandle<V = unknown, O = unknown> {
 }
 
 export function useOnlineTable<V, O>(game: TableGameId, code: string, signedInAs: string | undefined): TableHandle<V, O> {
-  const sock = useLiveSocket<TableView<V, O>, ClientMessage>(`/api/${game}/tables/${code}/socket`, signedInAs);
+  const sock = useLiveSocket<TableView<V, O>, ClientMessage>(`/api/${game}/tables/${code}/socket`, signedInAs, undefined, { closeWhenHidden: true });
   const askForTurns = useAskForTurns();
   const { send: sendRaw } = sock;
   // A first move online is a tap on a game with other people: the moment to ask for turn notifications.
