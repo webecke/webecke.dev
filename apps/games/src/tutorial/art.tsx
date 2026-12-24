@@ -15,6 +15,7 @@ import { ElementMark, MonsterArt, Portrait } from '../games/lowstar/art';
 import { HERO_BY_ID } from '../../shared/lowstar/data';
 import { GEM_LOOK } from '../games/gemnook/art';
 import { Character } from '../games/solnox/art';
+import { TileArt } from '../games/mahjong/Tile';
 
 const BEE_SKY = '#a9dcff';
 
@@ -1548,7 +1549,74 @@ function WordGrid({
   );
 }
 
+
+/** Mahjong's felt, and a tile placed on it (`s` scales the 30 × 40 tile). */
+function MjTile({ x, y, k, s = 0.8, lift = 0 }: { x: number; y: number; k: number; s?: number; lift?: number }) {
+  return (
+    <g transform={`translate(${x} ${y - lift}) scale(${s})`}>
+      <TileArt k={k} />
+    </g>
+  );
+}
+
+function MjRow({ x, y, tiles, s = 0.8, gap = 1 }: { x: number; y: number; tiles: number[]; s?: number; gap?: number }) {
+  return (
+    <g>
+      {tiles.map((k, i) => (
+        <MjTile key={i} x={x + i * (30 * s + gap)} y={y} k={k} s={s} />
+      ))}
+    </g>
+  );
+}
+
 export const ART: Record<ArtName, () => ReactNode> = {
+  'mahjong-1': () => (
+    <Scene bg="#0f6b4c">
+      <rect x="70" y="14" width="100" height="58" rx="10" fill="#0b5a3f" />
+      <MjRow x={78} y={22} tiles={[12, 31, 4, 20, 28]} s={0.55} />
+      <MjRow x={78} y={47} tiles={[9, 33, 15]} s={0.55} />
+      <MjRow x={14} y={98} tiles={[0, 1, 2, 10, 11, 21, 22]} s={0.68} />
+      <MjTile x={174} y={98} k={16} s={0.68} lift={10} />
+      <MjTile x={200} y={98} k={24} s={0.68} />
+      <Tap x={184} y={128} />
+      <Arrow x1={184} y1={82} x2={150} y2={60} c="#ffe08a" w={2.5} />
+    </Scene>
+  ),
+  'mahjong-2': () => (
+    <Scene bg="#0f6b4c">
+      <MjTile x={105} y={20} k={31} s={1} />
+      <Label x={142} y={46} c="#e9f7ef" size={11} anchor="start">
+        Thrown
+      </Label>
+      <MjRow x={40} y={92} tiles={[31, 31]} s={0.8} />
+      <MjTile x={90} y={92} k={31} s={0.8} lift={4} />
+      <Arrow x1={118} y1={64} x2={102} y2={88} c="#ffe08a" w={2.5} />
+      <Label x={74} y={140} c="#ffe08a" size={12}>
+        Pung!
+      </Label>
+      <MjRow x={140} y={92} tiles={[3, 5]} s={0.8} />
+      <MjTile x={190} y={92} k={4} s={0.8} lift={4} />
+      <Label x={180} y={140} c="#e9f7ef" size={11}>
+        Chow, from the left
+      </Label>
+    </Scene>
+  ),
+  'mahjong-3': () => (
+    <Scene bg="#0f6b4c">
+      <MjRow x={10} y={40} tiles={[9, 10, 11]} s={0.62} gap={0} />
+      <MjRow x={70} y={40} tiles={[22, 22, 22]} s={0.62} gap={0} />
+      <MjRow x={130} y={40} tiles={[29, 29, 29]} s={0.62} gap={0} />
+      <MjRow x={190} y={40} tiles={[32, 32]} s={0.62} gap={0} />
+      <MjRow x={70} y={86} tiles={[3, 4, 5]} s={0.62} gap={0} />
+      <path d="M8 34h50M68 34h50M128 34h50M188 34h40M68 80h50" stroke="#ffe08a" strokeWidth="2" strokeLinecap="round" />
+      <Label x={120} y={20} c="#ffe08a" size={12}>
+        Four sets and a pair
+      </Label>
+      <Label x={150} y={104} c="#e9f7ef" size={12} anchor="start">
+        = a win!
+      </Label>
+    </Scene>
+  ),
   'waddle-1': () => {
     const p = at(1, ANSWER[1]!);
     return (

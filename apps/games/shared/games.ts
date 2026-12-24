@@ -78,6 +78,7 @@ export const GAME_TYPE_OF = {
   orbit: 'turn-based',
   heist: 'turn-based',
   crowns: 'turn-based',
+  mahjong: 'turn-based',
   ember: 'turn-based',
   chalice: 'turn-based',
   lowstar: 'turn-based',

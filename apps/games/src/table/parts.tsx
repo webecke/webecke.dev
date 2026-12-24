@@ -133,7 +133,7 @@ export function SeatList({ t, onRemove }: { t: TableView; onRemove?: (seat: numb
       {Array.from({ length: t.maxSeats - t.seats.length }, (_, i) => (
         <li key={`empty${i}`} className="text-muted-foreground flex min-h-14 items-center gap-3 px-3 py-2">
           <span className="size-10 rounded-full border-2 border-dashed" aria-hidden />
-          <span>{t.seats.length + i < t.minSeats ? 'Waiting for a player…' : 'Open seat'}</span>
+          <span>{t.fill ? 'Open seat: a computer player sits here if nobody joins' : t.seats.length + i < t.minSeats ? 'Waiting for a player…' : 'Open seat'}</span>
         </li>
       ))}
     </ul>
@@ -186,13 +186,13 @@ export function Lobby({ t, send, game, settings, rules }: { t: TableView; send: 
           <Panel title="Settings">
             {settings}
             {t.host ? (
-              <Button size="lg" onClick={() => send({ t: 'start' })} disabled={t.seats.length < t.minSeats}>
+              <Button size="lg" onClick={() => send({ t: 'start' })} disabled={t.seats.length < t.minSeats && !t.fill}>
                 <Play /> Start the game
               </Button>
             ) : (
               <p className="text-muted-foreground">{t.hostName} starts the game when everyone’s here.</p>
             )}
-            {t.seats.length < t.minSeats && t.host && <p className="text-muted-foreground text-sm">Waiting for a player. Or add a computer player.</p>}
+            {t.seats.length < t.minSeats && !t.fill && t.host && <p className="text-muted-foreground text-sm">Waiting for a player. Or add a computer player.</p>}
           </Panel>
         )}
         {rules}

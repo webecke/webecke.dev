@@ -17,6 +17,7 @@ import { MakiIcon } from './maki/Sushi';
 import { OrbitIcon } from './orbit/OrbitIcon';
 import { HeistIcon } from './heist/art';
 import { CrownsIcon } from './crowns/art';
+import { MahjongIcon } from './mahjong/MahjongIcon';
 import { RoyaleIcon } from './royale/art';
 import { RangRiotIcon } from './rangriot/art';
 import { SkyfleetIcon } from './skyfleet/SkyfleetIcon';
@@ -323,6 +324,15 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: CrownsIcon,
     players: { min: 1, max: 4, computer: true },
     theme: { name: 'heraldry', color: '#5a1530' },
+  },
+  mahjong: {
+    slug: 'mahjong',
+    name: 'Mahjong',
+    hook: 'Four winds, one table',
+    tagline: 'Hong Kong Mahjong for four: draw, throw, claim, and race to four sets and a pair. Friends online, computers fill the seats.',
+    Icon: MahjongIcon,
+    players: { min: 1, max: 4, computer: true },
+    theme: { name: 'jade', color: '#0e4f3a' },
   },
   royale: {
     slug: 'royale',
