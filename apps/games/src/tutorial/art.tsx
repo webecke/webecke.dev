@@ -3374,6 +3374,72 @@ export const ART: Record<ArtName, () => ReactNode> = {
       </Label>
     </Scene>
   ),
+  'ledger-1': () => (
+    <Scene bg="#14505c">
+      <ellipse cx="120" cy="84" rx="92" ry="46" fill="#1b6472" />
+      {[0, 1, 2, 3, 4].map((i) => {
+        const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+        const colors = ['#c8452a', '#11867c', '#e9a93a', '#6a4c9c', '#2f6fd6'];
+        return <circle key={i} cx={120 + Math.cos(a) * 86} cy={84 + Math.sin(a) * 44} r="11" fill={colors[i]} stroke="#fff7e4" strokeWidth="2" />;
+      })}
+      <g transform="translate(120 84) rotate(-8)">
+        <rect x="-18" y="-24" width="36" height="48" rx="4" fill="#fff7e4" />
+        <rect x="-12" y="-18" width="24" height="36" rx="3" fill="none" stroke="#c8452a" strokeWidth="2" />
+      </g>
+      <g transform="translate(134 90) rotate(10)">
+        <rect x="-18" y="-24" width="36" height="48" rx="4" fill="#fff7e4" />
+        <rect x="-12" y="-18" width="24" height="36" rx="3" fill="none" stroke="#11867c" strokeWidth="2" />
+      </g>
+    </Scene>
+  ),
+  'ledger-2': () => (
+    <Scene bg="#14505c">
+      <g transform="translate(120 75)">
+        <rect x="-70" y="-62" width="140" height="124" rx="12" fill="#0c1b20" />
+        <rect x="-64" y="-56" width="128" height="112" rx="8" fill="#f7f2e7" />
+        {[0, 1, 2].map((i) => (
+          <g key={i} transform={`translate(0 ${-34 + i * 34})`}>
+            <circle cx="-46" cy="0" r="9" fill={['#c8452a', '#11867c', '#6a4c9c'][i]} />
+            <rect x="-32" y="-4" width="30" height="8" rx="4" fill="#d9ccb0" />
+            <circle cx="16" cy="0" r="9" fill="none" stroke="#14505c" strokeWidth="2" />
+            <path d="M12 0h8" stroke="#14505c" strokeWidth="2" strokeLinecap="round" />
+            <Label x={34} y={5} c="#14505c" size={14}>
+              {[2, 0, 1][i]}
+            </Label>
+            <circle cx="52" cy="0" r="9" fill="none" stroke="#14505c" strokeWidth="2" />
+            <path d="M48 0h8M52 -4v8" stroke="#14505c" strokeWidth="2" strokeLinecap="round" />
+          </g>
+        ))}
+      </g>
+      <Tap x={172} y={41} />
+    </Scene>
+  ),
+  'ledger-3': () => (
+    <Scene bg="#14505c">
+      <g transform="translate(78 75)">
+        <rect x="-50" y="-44" width="100" height="88" rx="10" fill="#fff7e4" />
+        <rect x="-38" y="-30" width="22" height="22" rx="5" fill="#1f1f24" />
+        <Label x={-27} y={-14} size={10}>
+          14
+        </Label>
+        <Label x={14} y={-15} c="#14505c" size={12}>
+          +20
+        </Label>
+        <rect x="-38" y="4" width="22" height="22" rx="5" fill="#6a4c9c" />
+        <Label x={14} y={20} c="#14505c" size={12}>
+          +40
+        </Label>
+      </g>
+      <Arrow x1={136} y1={75} x2={160} y2={75} c="#e9a93a" w={3} />
+      <g transform="translate(196 75)">
+        <circle r="30" fill="#1d7a4f" />
+        <Check x={-2} y={-6} s={9} c="#ffffff" w={4} />
+        <Label x={0} y={18} size={12}>
+          +100
+        </Label>
+      </g>
+    </Scene>
+  ),
   'nightshift-1': () => (
     <DsRoom>
       <rect x="104" y="6" width="32" height="144" fill="#0b0e22" />
