@@ -1,12 +1,12 @@
 /**
- * Bannerfall's battlefield on a canvas (no React): the ground, roads, water and cliffs,
- * the keeps and gates, every troop, stones in the air, and what just happened (arrows,
+ * Bannerfall's battlefield on a canvas (no React): the ground, the river (or gorge, or
+ * chasm) and its bridges, the keeps and towers, every troop, stones in the air, and what just happened (arrows,
  * booms, heals, grain coming home). `drawScene` paints one frame from a scene (the game
  * itself, or a snap's copy online). The field is 100 by 160 units; `flip` turns it end
  * over end, for a page whose players are Red, so their own keep is at the bottom.
  */
 import { H, W, type GameEvent, type Side } from '../../../shared/bannerfall/game';
-import type { BattleMap, Decor } from '../../../shared/bannerfall/maps';
+import { DEPLOY_Y, type BattleMap, type Decor } from '../../../shared/bannerfall/maps';
 import type { Scene } from '../../../shared/bannerfall/online';
 import { TROOPS, type TroopId } from '../../../shared/bannerfall/troops';
 
@@ -30,9 +30,22 @@ export interface Fx {
 
 export const FX_MS = { shot: 260, boom: 520, hit: 220, heal: 600, grain: 900, fall: 500, send: 400, power: 900 } as const;
 
-/** What the page wants marked: gates a troop can go from, and the catapult's aim. */
+/** A troop being dragged (or about to be dropped) onto the field: drawn faint, with a ring that says if it can go there. */
+export interface Ghost {
+  troop: TroopId;
+  side: Side;
+  x: number;
+  y: number;
+  ok: boolean;
+}
+
+/** What the page wants marked: where its players can drop troops, troops on their way down, key labels, and the catapult's aim. */
 export interface Marks {
-  gates: { side: Side; index: number; color: string }[];
+  /** Sides whose deploy line to show (a player there has a troop picked); `dim` also dims where they can't drop it (while dragging). */
+  zones: { side: Side; dim: boolean }[];
+  ghosts: Ghost[];
+  /** Spots a key drops the picked troop at (keyboard). */
+  spots: { x: number; y: number; label: string }[];
   aim: { side: Side; x: number; y: number } | null;
   /** Show where on the field the catapult can land (a tint). */
   aiming: boolean;
@@ -65,22 +78,6 @@ export function drawGround(ctx: CanvasRenderingContext2D, map: BattleMap, s: num
         ctx.lineTo((f.x + 5.5) * s, (f.y + r) * s);
         ctx.stroke();
       }
-    }
-  }
-  // Roads: a darker edge, then the dirt.
-  const roads = [...map.roads[0], ...map.roads[1]];
-  for (const [color, width] of [
-    [g.edge, 5.2],
-    [g.road, 4],
-  ] as const) {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width * s;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    for (const r of roads) {
-      ctx.beginPath();
-      r.forEach((p, i) => (i ? ctx.lineTo(p.x * s, p.y * s) : ctx.moveTo(p.x * s, p.y * s)));
-      ctx.stroke();
     }
   }
   // Water, cliffs and chasms.
@@ -130,20 +127,28 @@ export function drawGround(ctx: CanvasRenderingContext2D, map: BattleMap, s: num
       ctx.fillRect(x, y + h, w, 0.8 * s);
     }
   }
+  // Bridges: a shadow on the water, planks, then rails with posts.
   for (const b of map.bridges) {
-    ctx.fillStyle = '#8a5a32';
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.fillRect((b.x + 0.8) * s, (b.y + 1) * s, b.w * s, b.h * s);
+    ctx.fillStyle = '#9a683c';
     ctx.fillRect(b.x * s, b.y * s, b.w * s, b.h * s);
     ctx.strokeStyle = '#6a4224';
-    ctx.lineWidth = 0.35 * s;
-    for (let yy = b.y + 1.5; yy < b.y + b.h; yy += 1.6) {
+    ctx.lineWidth = 0.3 * s;
+    for (let yy = b.y + 1.2; yy < b.y + b.h; yy += 1.4) {
       ctx.beginPath();
       ctx.moveTo(b.x * s, yy * s);
       ctx.lineTo((b.x + b.w) * s, yy * s);
       ctx.stroke();
     }
-    ctx.fillStyle = '#5a361c';
-    ctx.fillRect(b.x * s, b.y * s, 0.9 * s, b.h * s);
-    ctx.fillRect((b.x + b.w - 0.9) * s, b.y * s, 0.9 * s, b.h * s);
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.fillRect((b.x + b.w * 0.3) * s, b.y * s, b.w * 0.4 * s, b.h * s);
+    for (const rx of [b.x, b.x + b.w - 1.2]) {
+      ctx.fillStyle = '#5a361c';
+      ctx.fillRect(rx * s, b.y * s, 1.2 * s, b.h * s);
+      ctx.fillStyle = '#3f2412';
+      for (let yy = b.y; yy <= b.y + b.h - 1.4; yy += 4) ctx.fillRect((rx - 0.2) * s, yy * s, 1.6 * s, 1.4 * s);
+    }
   }
   for (const z of map.zones) {
     ctx.save();
@@ -322,19 +327,8 @@ function smoke(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {
   }
 }
 
-function drawGate(ctx: CanvasRenderingContext2D, x: number, y: number, side: Side, share: number, down: number, s: number, glow: string | null, label: string | null) {
+function drawTower(ctx: CanvasRenderingContext2D, x: number, y: number, side: Side, share: number, down: number, s: number) {
   const c = SIDE_COLORS[side];
-  if (glow) {
-    ctx.fillStyle = glow;
-    ctx.globalAlpha = 0.35;
-    ctx.beginPath();
-    ctx.arc(x, y, 6.5 * s, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = glow;
-    ctx.lineWidth = 0.6 * s;
-    ctx.stroke();
-  }
   if (down > 0) {
     ctx.fillStyle = '#7d756b';
     for (const [dx, dy, r] of [
@@ -347,41 +341,45 @@ function drawGate(ctx: CanvasRenderingContext2D, x: number, y: number, side: Sid
       ctx.arc(x + dx! * s, y + dy! * s, r! * s, 0, Math.PI * 2);
       ctx.fill();
     }
-    bar(ctx, x, y + 3.6 * s, 7 * s, 1 - down / 35, '#9aa0a6', s);
+    bar(ctx, x, y + 3.6 * s, 7 * s, 1 - down / 40, '#9aa0a6', s);
     return;
   }
-  ctx.fillStyle = 'rgba(0,0,0,0.2)';
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
   ctx.beginPath();
-  ctx.ellipse(x, y + 3 * s, 4.5 * s, 1.4 * s, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y + 2.6 * s, 4.2 * s, 1.4 * s, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#b1ab9f';
-  ctx.fillRect(x - 3.4 * s, y - 2.5 * s, 6.8 * s, 5 * s);
-  ctx.fillStyle = '#958f83';
-  for (let i = -3.4; i < 3.4; i += 1.7) ctx.fillRect(x + i * s, y - 3.4 * s, 1 * s, 1 * s);
+  // A round stone tower: its wall, the top ring with battlements, a door and a banner.
+  ctx.fillStyle = '#aaa59b';
+  ctx.fillRect(x - 3 * s, y - 5 * s, 6 * s, 7.5 * s);
+  ctx.beginPath();
+  ctx.ellipse(x, y + 2.5 * s, 3 * s, 1 * s, 0, 0, Math.PI);
+  ctx.fill();
+  ctx.fillStyle = '#c3beb4';
+  ctx.beginPath();
+  ctx.ellipse(x, y - 5 * s, 3.6 * s, 1.3 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#8f8a80';
+  for (let i = -3; i <= 3; i += 1.5) ctx.fillRect((x + i * s) - 0.45 * s, y - 6.6 * s, 0.9 * s, 1.2 * s);
   ctx.fillStyle = '#5a4428';
   ctx.beginPath();
-  ctx.moveTo(x - 1.4 * s, y + 2.5 * s);
-  ctx.lineTo(x - 1.4 * s, y);
-  ctx.arc(x, y, 1.4 * s, Math.PI, 0);
-  ctx.lineTo(x + 1.4 * s, y + 2.5 * s);
+  ctx.moveTo(x - 1 * s, y + 2.5 * s);
+  ctx.lineTo(x - 1 * s, y + 0.6 * s);
+  ctx.arc(x, y + 0.6 * s, 1 * s, Math.PI, 0);
+  ctx.lineTo(x + 1 * s, y + 2.5 * s);
   ctx.fill();
+  ctx.fillStyle = '#2b2b2b';
+  ctx.fillRect(x - 0.3 * s, y - 3.2 * s, 0.6 * s, 1.4 * s);
+  ctx.fillStyle = '#5b4630';
+  ctx.fillRect(x - 0.15 * s, y - 10 * s, 0.3 * s, 4 * s);
   ctx.fillStyle = c.main;
-  ctx.fillRect(x - 3.4 * s, y - 2.5 * s, 1.1 * s, 3 * s);
-  ctx.fillRect(x + 2.3 * s, y - 2.5 * s, 1.1 * s, 3 * s);
+  ctx.beginPath();
+  ctx.moveTo(x + 0.15 * s, y - 10 * s);
+  ctx.lineTo(x + 3 * s, y - 9.2 * s);
+  ctx.lineTo(x + 0.15 * s, y - 8.2 * s);
+  ctx.fill();
+  ctx.fillRect(x - 3 * s, y - 2 * s, 6 * s, 0.7 * s);
   if (share < 1) bar(ctx, x, y + 3.6 * s, 7 * s, share, c.main, s);
-  if (label) {
-    ctx.save();
-    ctx.fillStyle = 'rgba(15,20,35,0.8)';
-    ctx.beginPath();
-    ctx.arc(x, y - 1 * s, 1.9 * s, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `bold ${2.4 * s}px Inter, system-ui, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, x, y - 0.9 * s);
-    ctx.restore();
-  }
+  if (share < 0.4) smoke(ctx, x + 1 * s, y - 6 * s, s);
 }
 
 /** A troop, small: (x, y) is where its feet are. */
@@ -591,8 +589,8 @@ export interface DrawOptions {
   ground: HTMLCanvasElement | null;
   fx: Fx[];
   marks: Marks;
-  /** Gate numbers to show on gates a player on this page holds (keyboard), keyed `side:index`. */
-  labels: Map<string, string>;
+  /** Show the keys' drop spots (a keyboard is here). */
+  keys: boolean;
 }
 
 export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene, o: DrawOptions): void {
@@ -618,6 +616,26 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene, o: DrawOp
     ctx.fillStyle = 'rgba(255,90,60,0.08)';
     ctx.fillRect(0, 0, W * s, H * s);
   }
+  // Where a player with a troop in hand can drop it: the rest goes dim, and a line marks the edge.
+  for (const side of [0, 1] as Side[]) {
+    const list = o.marks.zones.filter((z) => z.side === side);
+    if (!list.length) continue;
+    const edge = side === 0 ? DEPLOY_Y : H - DEPLOY_Y;
+    const [, ey] = P(0, edge);
+    const [, far] = P(0, side === 0 ? 0 : H);
+    if (list.some((z) => z.dim)) {
+      ctx.fillStyle = 'rgba(15,20,35,0.28)';
+      ctx.fillRect(0, Math.min(ey, far), W * s, Math.abs(ey - far));
+    }
+    ctx.strokeStyle = SIDE_COLORS[side].light;
+    ctx.lineWidth = 0.5 * s;
+    ctx.setLineDash([2 * s, 1.4 * s]);
+    ctx.beginPath();
+    ctx.moveTo(0, ey);
+    ctx.lineTo(W * s, ey);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
 
   // Buildings and troops, the ones further up the screen first.
   type Thing = { y: number; draw: () => void };
@@ -625,17 +643,50 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene, o: DrawOp
   for (const b of scene.buildings) {
     const [x, y] = P(b.x, b.y);
     if (b.kind === 'keep') things.push({ y, draw: () => drawKeep(ctx, x, y, b.side, b.hp / b.max, s) });
-    else {
-      const mark = o.marks.gates.find((g) => g.side === b.side && g.index === b.index);
-      things.push({ y, draw: () => drawGate(ctx, x, y, b.side, b.hp / b.max, b.down, s, mark?.color ?? null, o.labels.get(`${b.side}:${b.index}`) ?? null) });
-    }
+    else things.push({ y, draw: () => drawTower(ctx, x, y, b.side, b.hp / b.max, b.down, s) });
   }
   for (const u of scene.units) {
     const [x, y] = P(u.x, u.y);
     things.push({ y, draw: () => drawUnit(ctx, u, x, y, flip ? -u.face : u.face, s, now, scene.sides[u.side]!.rally > 0) });
   }
+  for (const gh of o.marks.ghosts) {
+    const [x, y] = P(gh.x, gh.y);
+    things.push({
+      y,
+      draw: () => {
+        ctx.save();
+        ctx.strokeStyle = gh.ok ? 'rgba(255,255,255,0.9)' : 'rgba(229,72,59,0.95)';
+        ctx.fillStyle = gh.ok ? 'rgba(255,255,255,0.18)' : 'rgba(229,72,59,0.2)';
+        ctx.lineWidth = 0.45 * s;
+        ctx.beginPath();
+        ctx.ellipse(x, y, 3.2 * s, 1.6 * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.globalAlpha = gh.ok ? 0.75 : 0.4;
+        drawUnit(ctx, { id: 0, troop: gh.troop, side: gh.side, x: gh.x, y: gh.y, hp: 1, max: 1, busy: false, face: 1, job: 'out' }, x, y, 1, s, now, false);
+        ctx.restore();
+      },
+    });
+  }
   things.sort((a, b) => a.y - b.y);
   for (const t of things) t.draw();
+  // Key labels on the drop spots.
+  if (o.keys) {
+    for (const sp of o.marks.spots) {
+      const [x, y] = P(sp.x, sp.y);
+      ctx.save();
+      ctx.fillStyle = 'rgba(15,20,35,0.8)';
+      ctx.beginPath();
+      ctx.arc(x, y, 2 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `bold ${2.4 * s}px Inter, system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(sp.label, x, y + 0.1 * s);
+      ctx.restore();
+    }
+  }
 
   // Stones in the air.
   for (const st of scene.stones) {

@@ -3,11 +3,11 @@
  * Party runner's, shared/bannerfall/activity.ts) and every other page send each other.
  *
  * The runner's page runs the battle (game.ts). Each other player's page sends the troops it
- * sends and the powers it uses (an `Ask`) to the runner; the runner sends what the battle
+ * drops and the powers it uses (an `Ask`) to the runner; the runner sends what the battle
  * looks like ten times a second (a `Snap`) to everyone else, who draw it as a `Scene`.
  */
 import type { BotLevel } from './ai';
-import { GATE_HP, GATE_R, KEEP_HP, KEEP_R, type Building, type Game, type GameEvent, type Player, type PowerId, type Side, type Stone, type Unit } from './game';
+import { KEEP_HP, KEEP_R, TOWER_HP, TOWER_R, type Building, type Game, type GameEvent, type Player, type PowerId, type Side, type Stone, type Unit } from './game';
 import { isMapId, type BattleMap, type MapId } from './maps';
 import { TROOP_IDS, isTroopId, type TroopId } from './troops';
 
@@ -21,7 +21,7 @@ export const seatsInPlay = (teams: boolean) => (teams ? [0, 1, 2, 3] : [0, 2]);
 export const playerOfSeat = (teams: boolean, seat: number) => (teams ? seat : seat === 0 ? 0 : seat === 2 ? 1 : -1);
 
 /** What a player asks for in a battle. The runner turns it into a game Command for their seat. */
-export type Ask = { kind: 'send'; troop: TroopId; gate: number } | { kind: 'catapult'; x: number; y: number } | { kind: 'rally' };
+export type Ask = { kind: 'send'; troop: TroopId; x: number; y: number } | { kind: 'catapult'; x: number; y: number } | { kind: 'rally' };
 
 // ---------- the battle as the others see it ----------
 
@@ -29,7 +29,7 @@ export type Ask = { kind: 'send'; troop: TroopId; gate: number } | { kind: 'cata
 export interface Scene {
   t: number;
   map: BattleMap;
-  players: Pick<Player, 'side' | 'slot' | 'name' | 'gold' | 'ready' | 'troops' | 'gates' | 'powers' | 'bot'>[];
+  players: Pick<Player, 'side' | 'slot' | 'name' | 'gold' | 'ready' | 'troops' | 'powers' | 'bot'>[];
   buildings: Building[];
   units: Pick<Unit, 'id' | 'troop' | 'side' | 'x' | 'y' | 'hp' | 'max' | 'busy' | 'face' | 'job'>[];
   stones: Stone[];
@@ -48,7 +48,6 @@ export interface Snap {
     gold: number;
     ready: Partial<Record<TroopId, number>>;
     troops: TroopId[];
-    gates: number[];
     powers: PowerId[];
     bot: BotLevel | null;
   }[];
@@ -75,7 +74,6 @@ export function toSnap(g: Game, events: GameEvent[]): Snap {
       gold: Math.floor(p.gold),
       ready: Object.fromEntries(Object.entries(p.ready).map(([k, v]) => [k, r1(v ?? 0)])),
       troops: p.troops,
-      gates: p.gates,
       powers: p.powers,
       bot: p.bot,
     })),
@@ -104,11 +102,11 @@ const side = (v: unknown): v is Side => v === 0 || v === 1;
 export function parseSnap(raw: unknown): Snap | null {
   if (!raw || typeof raw !== 'object') return null;
   const s = raw as Snap;
-  if (!isMapId(s.map) || !num(s.t, 0, 1e6) || !Array.isArray(s.players) || s.players.length > SEATS || !Array.isArray(s.buildings) || s.buildings.length !== 10) return null;
+  if (!isMapId(s.map) || !num(s.t, 0, 1e6) || !Array.isArray(s.players) || s.players.length > SEATS || !Array.isArray(s.buildings) || s.buildings.length !== 6) return null;
   if (!Array.isArray(s.units) || s.units.length > 400 || !Array.isArray(s.stones) || s.stones.length > 100 || !Array.isArray(s.sides) || s.sides.length !== 2) return null;
   if (!(s.winner === null || side(s.winner)) || !Array.isArray(s.events)) return null;
   for (const p of s.players) {
-    if (!p || !side(p.side) || !num(p.gold, 0, 9999) || !Array.isArray(p.troops) || !p.troops.every(isTroopId) || !Array.isArray(p.gates) || !Array.isArray(p.powers)) return null;
+    if (!p || !side(p.side) || !num(p.gold, 0, 9999) || !Array.isArray(p.troops) || !p.troops.every(isTroopId) || !Array.isArray(p.powers)) return null;
     if (typeof p.name !== 'string' || !p.ready || typeof p.ready !== 'object') return null;
   }
   for (const b of s.buildings) if (!Array.isArray(b) || !num(b[0], -1, 1e5) || !num(b[1], -1, 1e3)) return null;
@@ -122,7 +120,7 @@ export function sceneFromSnap(s: Snap, map: BattleMap, base: Building[]): Scene 
   return {
     t: s.t,
     map,
-    players: s.players.map((p) => ({ side: p.side, slot: p.slot, name: p.name, gold: p.gold, ready: p.ready, troops: p.troops, gates: p.gates, powers: p.powers, bot: p.bot })),
+    players: s.players.map((p) => ({ side: p.side, slot: p.slot, name: p.name, gold: p.gold, ready: p.ready, troops: p.troops, powers: p.powers, bot: p.bot })),
     buildings: base.map((b, i) => ({ ...b, hp: s.buildings[i]?.[0] ?? b.hp, down: s.buildings[i]?.[1] ?? b.down })),
     units: s.units.map(([id, k, sd, x, y, hp, max, f]) => ({
       id,
@@ -149,7 +147,7 @@ export function freshBuildings(map: BattleMap, teams: boolean): Building[] {
   for (const sd of [0, 1] as Side[]) {
     const k = map.keeps[sd];
     out.push({ kind: 'keep', side: sd, index: -1, x: k.x, y: k.y, r: KEEP_R, hp, max: hp, down: 0, cd: 0 });
-    map.gates[sd].forEach((p, index) => out.push({ kind: 'gate', side: sd, index, x: p.x, y: p.y, r: GATE_R, hp: GATE_HP, max: GATE_HP, down: 0, cd: 0 }));
+    map.towers[sd].forEach((p, index) => out.push({ kind: 'tower', side: sd, index, x: p.x, y: p.y, r: TOWER_R, hp: TOWER_HP, max: TOWER_HP, down: 0, cd: 0 }));
   }
   return out;
 }
@@ -160,8 +158,7 @@ export function freshBuildings(map: BattleMap, teams: boolean): Building[] {
 export function parseAsk(v: unknown): Ask | null {
   if (!v || typeof v !== 'object') return null;
   const a = v as Record<string, unknown>;
-  if (a.kind === 'send' && isTroopId(a.troop) && Number.isInteger(a.gate) && (a.gate as number) >= 0 && (a.gate as number) < 4)
-    return { kind: 'send', troop: a.troop, gate: a.gate as number };
+  if (a.kind === 'send' && isTroopId(a.troop) && num(a.x, 0, 100) && num(a.y, 0, 160)) return { kind: 'send', troop: a.troop, x: a.x as number, y: a.y as number };
   if (a.kind === 'catapult' && num(a.x, 0, 100) && num(a.y, 0, 160)) return { kind: 'catapult', x: a.x as number, y: a.y as number };
   if (a.kind === 'rally') return { kind: 'rally' };
   return null;

@@ -1,11 +1,13 @@
 /**
  * Bannerfall's computer players. No React. `botThink` runs inside the rules' `step`
- * (game.ts) every so often for each computer player and says what it does: send a troop,
- * fire the catapult, sound the rally horn. Harder players think more often, earn a little
+ * (game.ts) every so often for each computer player and says what it does: drop a troop
+ * somewhere (at a crossing to attack, or in front of whatever's crossed over), fire the
+ * catapult, sound the rally horn. Harder players think more often, earn a little
  * more, keep more farmhands, answer what they see with the troop that beats it, and use
  * their powers well.
  */
-import { cantSend, gateOf, keepOf, random, POWERS, type Command, type Game, type Player, type Side, type Unit } from './game';
+import { canPlace, cantSend, keepOf, random, POWERS, type Command, type Game, type Player, type Side, type Unit } from './game';
+import { DEPLOY_Y, H, W, onOwnSide, type Pt } from './maps';
 import { TROOPS, type TroopId } from './troops';
 
 export const BOT_LEVELS = {
@@ -62,59 +64,96 @@ export function botThink(g: Game, index: number): Command[] {
     }
   }
 
-  // What's coming at each of this player's gates.
-  const threat = (gx: number, gy: number) => foes.reduce((n, f) => n + (dist(f.x, f.y, gx, gy) < 34 ? worth(f) : 0), 0);
-  const gates = p.gates.filter((i) => gateOf(g, side, i).down <= 0);
-  const danger = gates.map((i) => {
-    const b = gateOf(g, side, i);
-    return { gate: i, threat: threat(b.x, b.y) };
-  });
-  const keepThreat = threat(keep.x, keep.y);
+  // What's on our side of the river, and how near home.
+  const threat = (x: number, y: number, r: number) => foes.reduce((n, f) => n + (dist(f.x, f.y, x, y) < r ? worth(f) : 0), 0);
+  const invaders = foes.filter((f) => f.troop !== 'farmhand' && onOwnSide(side, f.y));
+  const keepThreat = threat(keep.x, keep.y, 34);
 
   // Farmhands early, while home is safe.
   const hands = mine.filter((u) => u.owner === index && u.troop === 'farmhand').length;
   if (hands < level.farmhands && g.t < 240 && keepThreat < 60 && cantSend(g, index, 'farmhand') === null && random(g) < 0.7) {
-    out.push({ kind: 'send', player: index, troop: 'farmhand', gate: p.gates[0]! });
+    out.push({ kind: 'send', player: index, troop: 'farmhand', x: keep.x, y: keep.y });
     return out;
   }
-  if (!gates.length) return out;
 
   const smart = random(g) < level.smart;
   const want = pickTroop(g, p, foes, mine, smart);
-  const worst = danger.reduce((a, b) => (b.threat > a.threat ? b : a));
-  const underAttack = worst.threat >= 90 || keepThreat >= 120;
+  // The nearest crowd of invaders, if any.
+  let front: Unit | null = null;
+  for (const f of invaders) if (!front || dist(f.x, f.y, keep.x, keep.y) < dist(front.x, front.y, keep.x, keep.y)) front = f;
+  const frontThreat = front ? threat(front.x, front.y, 14) : 0;
+  const underAttack = frontThreat >= 80 || keepThreat >= 120;
+  const anywhere = { x: keep.x, y: keep.y - (side === 0 ? 12 : -12) };
 
   let troop: TroopId | null = want;
-  if (troop && cantSend(g, index, troop, gates[0]) === 'gold') {
+  const why = troop ? cantSend(g, index, troop, anywhere) : null;
+  if (troop && why === 'gold') {
     // Saving up, unless there's a fight at the door: then the best thing it can afford now.
     p.plan = troop;
-    troop = underAttack ? cheapestReady(g, index, gates[0]!) : null;
-  } else if (troop && cantSend(g, index, troop, gates[0]) !== null) {
-    troop = cheapestReady(g, index, gates[0]!);
+    troop = underAttack ? cheapestReady(g, index, anywhere) : null;
+  } else if (troop && why !== null) {
+    troop = cheapestReady(g, index, anywhere);
   }
   if (!troop) return out;
 
-  let gate: number;
-  if (underAttack) gate = worst.gate;
-  else if (smart) {
-    // Spread out: the gate with the fewest of our own on its road, and an enemy gate down helps.
-    const scored = gates.map((i) => {
-      const own = mine.filter((u) => u.road === i && u.troop !== 'farmhand').length;
-      return { i, score: -own + random(g) * 1.5 };
-    });
-    gate = scored.reduce((a, b) => (b.score > a.score ? b : a)).i;
-  } else gate = gates[Math.floor(random(g) * gates.length)]!;
-
-  if (cantSend(g, index, troop, gate) === null) {
-    out.push({ kind: 'send', player: index, troop, gate });
+  const at = underAttack && front ? meet(g, side, front, troop) : push(g, p, mine, smart, troop);
+  if (at && cantSend(g, index, troop, at) === null) {
+    out.push({ kind: 'send', player: index, troop, x: at.x, y: at.y });
     if (troop === p.plan) p.plan = undefined;
   }
   return out;
 }
 
-function cheapestReady(g: Game, index: number, gate: number): TroopId | null {
+/** A spot to drop a troop so it meets invaders: in front of them toward home, back a bit for ones that shoot or heal. */
+function meet(g: Game, side: Side, front: Unit, troop: TroopId): Pt | null {
+  const t = TROOPS[troop];
+  const home = side === 0 ? 1 : -1;
+  const back = t.ranged || t.healer ? 9 : t.bomber ? 0 : 4;
+  const want = { x: front.x + (random(g) * 2 - 1) * 2, y: front.y + home * back };
+  return nearestPlace(g, side, want);
+}
+
+/** A spot to drop a troop on the attack: just behind the bank, at a crossing, spread out (or where the help's needed). */
+function push(g: Game, p: Player, mine: Unit[], smart: boolean, troop: TroopId): Pt | null {
+  const side = p.side;
+  const lanes = g.map.lanes.map((x) => (side === 0 ? x : W - x));
+  let lane: number;
+  if (smart) {
+    // The crossing with the fewest of our own near it, or follow up a push that's going well.
+    const scored = lanes.map((x) => {
+      const own = mine.filter((u) => u.troop !== 'farmhand' && Math.abs(u.x - x) < 14).length;
+      const support = TROOPS[troop].healer || TROOPS[troop].ranged ? own * 1.5 : -own;
+      return { x, score: support + random(g) * 1.5 };
+    });
+    lane = scored.reduce((a, b) => (b.score > a.score ? b : a)).x;
+  } else lane = lanes[Math.floor(random(g) * lanes.length)]!;
+  const home = side === 0 ? 1 : -1;
+  const bank = side === 0 ? DEPLOY_Y : H - DEPLOY_Y;
+  // Slow, long-reaching troops start further back.
+  const back = TROOPS[troop].ranged || TROOPS[troop].healer ? 10 : 3;
+  return nearestPlace(g, side, { x: lane + (random(g) * 2 - 1) * 4, y: bank + home * (back + random(g) * 6) });
+}
+
+/** The nearest spot to `want` where this side may drop a troop. */
+function nearestPlace(g: Game, side: Side, want: Pt): Pt | null {
+  const bank = side === 0 ? DEPLOY_Y : H - DEPLOY_Y;
+  const home = side === 0 ? 1 : -1;
+  // Pull it back to its own side first.
+  const start = { x: Math.max(2, Math.min(W - 2, want.x)), y: side === 0 ? Math.max(bank + 0.5, Math.min(H - 2, want.y)) : Math.min(bank - 0.5, Math.max(2, want.y)) };
+  for (let r = 0; r <= 24; r += 2) {
+    for (let a = 0; a < 8; a++) {
+      const x = start.x + (r ? Math.cos((a / 8) * Math.PI * 2) * r : 0);
+      const y = start.y + (r ? Math.sin((a / 8) * Math.PI * 2) * r * 0.6 : 0) + (r ? home * r * 0.3 : 0);
+      if (canPlace(g, side, x, y)) return { x, y };
+      if (!r) break;
+    }
+  }
+  return null;
+}
+
+function cheapestReady(g: Game, index: number, at: Pt): TroopId | null {
   const p = g.players[index]!;
-  const list = p.troops.filter((t) => t !== 'farmhand' && cantSend(g, index, t, gate) === null).sort((a, b) => TROOPS[a].cost - TROOPS[b].cost);
+  const list = p.troops.filter((t) => t !== 'farmhand' && cantSend(g, index, t, at) === null).sort((a, b) => TROOPS[a].cost - TROOPS[b].cost);
   return list[0] ?? null;
 }
 
@@ -136,7 +175,7 @@ function pickTroop(g: Game, p: Player, foes: Unit[], mine: Unit[], smart: boolea
     if (crowd >= 6 && has('champion')) return 'champion';
     if (crowd >= 5 && has('mangonel')) return 'mangonel';
     if (fighters >= 5 && healers < 2 && has('friar')) return 'friar';
-    // The enemy gates are thinly held: send a sapper now and then.
+    // The enemy is thin on the ground: send a sapper at a tower now and then.
     if (has('sapper') && foes.length < 3 && random(g) < 0.3) return 'sapper';
   }
   const weights: Partial<Record<TroopId, number>> = { squire: 5, archer: 4, pikeman: 3, knight: 3, friar: 1.2, sapper: 1.2, mangonel: 1.2, champion: 1.4 };

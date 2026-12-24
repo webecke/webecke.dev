@@ -380,7 +380,7 @@ describe('the runner’s snaps', () => {
       { ...snap, buildings: snap.buildings.slice(1) },
       { ...snap, units: [[1, 99, 0, 1, 1, 1, 1, 0]] },
       { ...snap, players: [{ ...p, name: 'x'.repeat(41) }] },
-      { ...snap, players: [{ ...p, gates: [7] }] },
+      { ...snap, players: [{ ...p, slot: 5 }] },
       { ...snap, players: [{ ...p, powers: ['nuke'] }] },
       { ...snap, players: [{ ...p, bot: 'god' }] },
       { ...snap, events: [{ kind: 'meteor' }] },
@@ -465,18 +465,18 @@ describe('Bannerfall in a venue', () => {
   it('passes asks only to the runner, with the seat that sent them, and drops bad ones and non-players’', async () => {
     const r = await venue();
     const ben = r.b.last().you!;
-    await r.say(r.b, { t: 's', m: { kind: 'send', troop: 'knight', gate: 1 } });
-    expect(r.a.streamed()).toEqual([{ t: 's', from: ben, m: { kind: 'send', troop: 'knight', gate: 1 } }]);
+    await r.say(r.b, { t: 's', m: { kind: 'send', troop: 'knight', x: 30, y: 120 } });
+    expect(r.a.streamed()).toEqual([{ t: 's', from: ben, m: { kind: 'send', troop: 'knight', x: 30, y: 120 } }]);
     for (const p of [r.b, r.tv, r.watcher]) expect(p.streamed()).toEqual([]);
     // Malformed: dropped.
-    await r.say(r.b, { t: 's', m: { kind: 'send', troop: 'dragon', gate: 1 } });
+    await r.say(r.b, { t: 's', m: { kind: 'send', troop: 'dragon', x: 30, y: 120 } });
     await r.say(r.b, { t: 's', m: { kind: 'catapult', x: 500, y: 2 } });
     await r.say(r.b, { t: 's', m: 'rally' });
     // From someone not playing: dropped.
     await r.say(r.watcher, { t: 's', m: { kind: 'rally' } });
     await r.say(r.tv, { t: 's', m: { kind: 'rally' } });
     await r.say(r.b, { t: 's', m: { kind: 'rally' } });
-    expect(r.a.streamed().map((m) => m.m)).toEqual([{ kind: 'send', troop: 'knight', gate: 1 }, { kind: 'rally' }]);
+    expect(r.a.streamed().map((m) => m.m)).toEqual([{ kind: 'send', troop: 'knight', x: 30, y: 120 }, { kind: 'rally' }]);
     expect(r.a.streamed().every((m) => m.from === ben)).toBe(true);
     for (const p of [r.b, r.tv, r.watcher]) expect(p.streamed()).toEqual([]);
   });

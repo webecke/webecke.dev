@@ -51,7 +51,7 @@ export function BannerfallHome() {
           <div className="flex flex-col gap-2">
             <h2 className="text-4xl leading-none font-bold sm:text-5xl">{NAME}</h2>
             <p className="max-w-lg opacity-90 sm:text-lg">
-              Two keeps, four gates each, and the roads between. Send squires, archers and knights down the roads, guard your gates, and bring down the other banner.
+              Two keeps, a river between, and big bridges over it. Drop squires, archers and knights anywhere on your side, hold the crossings, and bring down the other banner.
             </p>
           </div>
         </div>
@@ -166,22 +166,20 @@ function HowTo() {
   return (
     <ul className="text-muted-foreground flex list-disc flex-col gap-1.5 pl-5 text-sm [&_b]:text-foreground">
       <li>
-        <b>Send troops:</b> tap a troop card, then tap one of your <b>gates</b> (they glow). The troop marches that gate’s road to the enemy keep on its own, and fights whatever it
-        meets. The card stays picked, so more taps send more.
+        <b>Drop troops:</b> drag a troop card onto your side of the river and let go. The troop finds its own way over a <b>bridge</b> to the enemy keep, and fights whatever it meets. Or tap a card, then tap the field: the card stays picked, so more taps drop more.
       </li>
       <li>
         <b>Gold</b> comes in by itself. <b>Farmhands</b> bring in more: they gather grain from the fields behind your keep. Keep them safe.
       </li>
       <li>
         <b>Pikemen</b> beat knights, <b>knights</b> beat archers, <b>archers</b> thin out crowds from behind. <b>Friars</b> heal, <b>sappers</b> run past the fight to blow up a
-        gate, <b>mangonels</b> throw stones at walls, and <b>champions</b> hit everyone around them.
+        tower, <b>mangonels</b> throw stones at walls, and <b>champions</b> hit everyone around them.
       </li>
       <li>
-        A fallen <b>gate</b> can’t send troops until it’s rebuilt. The <b>catapult</b> throws a boulder anywhere; the <b>rally horn</b> speeds your whole side up. Bring down the
-        enemy <b>keep</b> to win.
+        Each side has two <b>towers</b> that shoot at anyone near; a fallen one is rebuilt after a while. The <b>catapult</b> throws a boulder anywhere; the <b>rally horn</b> speeds your whole side up. Bring down the enemy <b>keep</b> to win.
       </li>
       <li>
-        With a keyboard: <b>1–5</b> pick a troop, <b>Q W E R</b> send it from a gate, <b>F</b> a farmhand, <b>C</b> aim the catapult, <b>V</b> the horn, <b>Esc</b> pauses.
+        With a keyboard: <b>1–5</b> pick a troop, then click the field or press <b>Q W E</b> to drop it at a crossing, <b>F</b> a farmhand, <b>C</b> aim the catapult, <b>V</b> the horn, <b>Esc</b> pauses.
       </li>
     </ul>
   );
@@ -380,7 +378,7 @@ function CampaignEnd({ battle, game, winner, onAgain }: { battle: CampaignBattle
     <>
       <p className="text-3xl font-bold">{winner === 0 ? 'Victory!' : 'Your keep fell'}</p>
       {winner === 0 && <Stars n={result.stars} size="size-8" />}
-      <p className="opacity-90">{winner === 0 ? `Won in ${clock(game.t)}.` : 'Try other troops, or guard the gate they keep hitting.'}</p>
+      <p className="opacity-90">{winner === 0 ? `Won in ${clock(game.t)}.` : 'Try other troops, or guard the crossing they keep using.'}</p>
       {result.newly && (
         <p className="flex items-center gap-2 font-semibold text-[#ffd166]">
           <TroopArt troop={result.newly} className="size-8" /> {TROOPS[result.newly].name} unlocked!

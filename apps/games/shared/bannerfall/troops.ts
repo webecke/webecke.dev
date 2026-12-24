@@ -1,9 +1,9 @@
 /**
  * Bannerfall's troops: what each one costs, how tough it is, and what it does. No React.
  *
- * Every troop but the farmhand marches out of one of its side's gates and walks that
- * gate's road to the enemy keep on its own, fighting whatever it meets. The farmhand
- * walks to a wheat field near home and carries grain back to the keep, for gold.
+ * A player drops every troop but the farmhand anywhere on their own side of the field;
+ * it finds its own way over a crossing to the enemy keep, fighting whatever it meets. The
+ * farmhand walks from the keep to a wheat field near home and carries grain back, for gold.
  *
  * Numbers are in field units (the field is 100 wide and 160 long) and seconds.
  */
@@ -41,13 +41,13 @@ export interface Troop {
   splash?: number;
   /** Times its damage against mounted troops. */
   vsMounted?: number;
-  /** Times its damage against gates and keeps. */
+  /** Times its damage against towers and keeps. */
   vsBuilding?: number;
   /** Won't shoot anything nearer than this. */
   minRange?: number;
   /** Heals instead of fighting. */
   healer?: boolean;
-  /** Walks past troops to blow up the first gate or keep it reaches. */
+  /** Walks past troops to blow up the first tower or keep it reaches. */
   bomber?: boolean;
 }
 
@@ -58,7 +58,7 @@ export const TROOPS: Record<TroopId, Troop> = {
   pikeman: { id: 'pikeman', name: 'Pikeman', blurb: 'Long reach, and hurts riders far more.', cost: 75, hp: 130, speed: 6, damage: 13, rate: 1.1, range: 4.5, recharge: 2.5, vsMounted: 3.5 },
   knight: { id: 'knight', name: 'Knight', blurb: 'Fast and strong. Charges in, cuts down archers.', cost: 125, hp: 210, speed: 11, damage: 20, rate: 1.05, range: 3, recharge: 4, mounted: true },
   friar: { id: 'friar', name: 'Friar', blurb: 'Stays behind and heals the hurt.', cost: 85, hp: 60, speed: 6.5, damage: 9, rate: 0.8, range: 12, recharge: 4, healer: true },
-  sapper: { id: 'sapper', name: 'Sapper', blurb: 'Runs past fights to blow up a gate or the keep.', cost: 95, hp: 65, speed: 8.5, damage: 200, rate: 1, range: 2, recharge: 6, bomber: true, splash: 6 },
+  sapper: { id: 'sapper', name: 'Sapper', blurb: 'Runs past fights to blow up a tower or the keep.', cost: 95, hp: 65, speed: 8.5, damage: 200, rate: 1, range: 2, recharge: 6, bomber: true, splash: 6 },
   mangonel: { id: 'mangonel', name: 'Mangonel', blurb: 'Slow stone-thrower. Wrecks walls and crowds.', cost: 150, hp: 150, speed: 3.8, damage: 34, rate: 3.4, range: 27, recharge: 8, ranged: true, splash: 4.5, vsBuilding: 2.5, minRange: 6 },
   champion: { id: 'champion', name: 'Champion', blurb: 'Huge and slow. Each swing hits all around.', cost: 210, hp: 460, speed: 4.8, damage: 28, rate: 1.4, range: 3.5, recharge: 10, splash: 4 },
 };

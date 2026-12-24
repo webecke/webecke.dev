@@ -3591,14 +3591,15 @@ export const ART: Record<ArtName, () => ReactNode> = {
   ),
   'bannerfall-1': () => (
     <Scene bg="#86c25f">
-      <path d="M60 150V20M180 150V20" stroke="#dcc48e" strokeWidth="14" />
-      <BfCard x={22} y={104} c="#2f6fdc" on />
-      <BfGate x={60} y={110} c="#2f6fdc" glow />
-      <BfGate x={180} y={110} c="#2f6fdc" glow />
-      <Tap x={60} y={110} />
-      <BfMan x={60} y={78} c="#2f6fdc" />
-      <BfMan x={60} y={52} c="#2f6fdc" />
-      <Arrow x1={60} y1={44} x2={60} y2={16} c="#ffffff" w={2.5} />
+      <rect x="0" y="34" width="240" height="30" fill="#3d93d6" />
+      <rect x="132" y="28" width="46" height="42" fill="#9a683c" />
+      <path d="M132 28V70M178 28V70" stroke="#5a361c" strokeWidth="4" />
+      <path d="M0 84H240" stroke="#9cc0ff" strokeWidth="2" strokeDasharray="6 4" />
+      <BfCard x={28} y={124} c="#2f6fdc" on />
+      <path d="M44 114Q96 96 148 112" fill="none" stroke="#ffffff" strokeWidth="2.5" strokeDasharray="5 4" />
+      <BfMan x={155} y={118} c="#2f6fdc" />
+      <Tap x={160} y={112} />
+      <Arrow x1={155} y1={92} x2={155} y2={14} c="#ffffff" w={2.5} />
     </Scene>
   ),
   'bannerfall-2': () => (
@@ -3782,21 +3783,6 @@ function SnKeys({ x, y, keys }: { x: number; y: number; keys: string[] }) {
 }
 
 // ——— Bannerfall ———
-
-function BfGate({ x, y, c, glow }: { x: number; y: number; c: string; glow?: boolean }) {
-  return (
-    <g>
-      {glow && <circle cx={x} cy={y} r="22" fill="#9cc0ff" opacity="0.45" stroke="#9cc0ff" strokeWidth="2" />}
-      <rect x={x - 14} y={y - 10} width="28" height="20" fill="#b1ab9f" />
-      <rect x={x - 14} y={y - 14} width="5" height="5" fill="#b1ab9f" />
-      <rect x={x - 2.5} y={y - 14} width="5" height="5" fill="#b1ab9f" />
-      <rect x={x + 9} y={y - 14} width="5" height="5" fill="#b1ab9f" />
-      <path d={`M${x - 6} ${y + 10}V${y + 2}a6 6 0 0 1 12 0V${y + 10}Z`} fill="#5a4428" />
-      <rect x={x - 14} y={y - 10} width="4" height="12" fill={c} />
-      <rect x={x + 10} y={y - 10} width="4" height="12" fill={c} />
-    </g>
-  );
-}
 
 function BfKeep({ x, y, c, hurt }: { x: number; y: number; c: string; hurt?: boolean }) {
   return (

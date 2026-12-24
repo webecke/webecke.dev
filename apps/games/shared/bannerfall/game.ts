@@ -1,19 +1,19 @@
 /**
- * Bannerfall's rules: two sides, Blue and Red, each with a keep and four gates. Players
- * spend gold on troops and send each one out of a gate they hold; it walks that gate's
- * road to the enemy keep on its own, fighting whatever it meets, and knocks down the
- * gates and the keep at the end. Knock down the enemy keep to win. No React, no DOM: the
- * page (src/games/bannerfall/) runs `step` on a fixed clock, and in an online game only
- * the host's page does, sending the others what it leaves (online.ts).
+ * Bannerfall's rules: two sides, Blue and Red, each with a keep and two towers, with a
+ * river (or a gorge, or a chasm) between them and big bridges over it. Players spend gold
+ * on troops and drop each one anywhere on their own side, behind their deploy line; it
+ * finds its own way over a crossing to the enemy keep, fighting whatever it meets, and
+ * knocks down towers and the keep when it gets there. Knock down the enemy keep to win.
+ * No React, no DOM: the page (src/games/bannerfall/) runs `step` on a fixed clock, and in
+ * an online game only the host's page does, sending the others what it sees (online.ts).
  *
- * A side has one or two players. With one, it holds all four gates and both powers; with
- * two, each holds the two gates on its own half and one power (the left player the
- * catapult, the right player the rally horn). Each player has their own gold, which comes
- * in steadily and from their farmhands' grain. Computer players think inside `step` too
- * (ai.ts), so a game runs the same on every page.
+ * A side has one or two players. Both drop troops anywhere on their side; with two, each
+ * holds one power (the left player the catapult, the right player the rally horn). Each
+ * player has their own gold, which comes in steadily and from their farmhands' grain.
+ * Computer players think inside `step` too (ai.ts), so a game runs the same on every page.
  */
 import { botThink, BOT_LEVELS, type BotLevel } from './ai';
-import { H, SLOW, SPIKE_DPS, W, inZone, mapById, type BattleMap, type MapId, type Pt } from './maps';
+import { H, SLOW, SPIKE_DPS, W, inZone, mapById, onOwnSide, walkable, wayOn, type BattleMap, type MapId, type Pt } from './maps';
 import { FORGE_STEP, TROOPS, battleTroops, type Fighter, type TroopId } from './troops';
 
 export { W, H };
@@ -32,19 +32,23 @@ export const INCOME = { solo: 4, team: 2.8 } as const;
 export const GRAIN = 16;
 export const GATHER_TIME = 3;
 export const MAX_FARMHANDS = 5;
-export const KEEP_HP = { solo: 1100, team: 1500 } as const;
-export const GATE_HP = 360;
+export const KEEP_HP = { solo: 1500, team: 2000 } as const;
+export const TOWER_HP = 360;
 export const KEEP_R = 7;
-export const GATE_R = 4;
-/** Seconds a fallen gate takes to rebuild. */
-export const GATE_REBUILD = 35;
+export const TOWER_R = 3.5;
+/** Seconds a fallen tower takes to rebuild. */
+export const TOWER_REBUILD = 40;
 /** A keep's archers: how far, how hard, how often. */
 export const KEEP_SHOT = { range: 16, damage: 7, rate: 1 } as const;
-/** How near an enemy has to be before a fighter turns off its road toward it. */
+/** A tower's archers. */
+export const TOWER_SHOT = { range: 13, damage: 5, rate: 1.2 } as const;
+/** How near an enemy has to be before a fighter turns off its way toward it. */
 export const AGGRO = 8;
 export const UNIT_R = 1.1;
-/** After this many seconds income goes up by half, and doubles after OVERTIME[1]. */
-export const OVERTIME = [240, 360] as const;
+/** How far off a sapper spots a tower or keep to run at. */
+export const SAPPER_SIGHT = 24;
+/** After this many seconds income goes up by half, doubles after OVERTIME[1], and after OVERTIME[2] walls crumble (towers and keeps take double damage). */
+export const OVERTIME = [240, 360, 540] as const;
 
 export const POWERS = {
   catapult: { name: 'Catapult', blurb: 'Hurls a boulder anywhere on the field.', recharge: 28, first: 12, damage: 95, building: 45, radius: 7, flight: 1.2 },
@@ -83,8 +87,6 @@ export interface Player {
   forge: Partial<Record<TroopId, number>>;
   /** Seconds before each troop can be sent again. */
   ready: Partial<Record<TroopId, number>>;
-  /** The gates this player sends from (indexes into its side's gates). */
-  gates: number[];
   powers: PowerId[];
   bot: BotLevel | null;
   /** Seconds to the bot's next thought. */
@@ -94,18 +96,18 @@ export interface Player {
 }
 
 export interface Building {
-  kind: 'keep' | 'gate';
+  kind: 'keep' | 'tower';
   side: Side;
-  /** Which gate (0 to 3, from the side's own left); -1 for the keep. */
+  /** Which tower (0 or 1, from the side's own left); -1 for the keep. */
   index: number;
   x: number;
   y: number;
   r: number;
   hp: number;
   max: number;
-  /** Seconds until a fallen gate stands again. */
+  /** Seconds until a fallen tower stands again. */
   down: number;
-  /** Seconds to the keep archers' next shot. */
+  /** Seconds to its archers' next shot. */
   cd: number;
 }
 
@@ -119,10 +121,7 @@ export interface Unit {
   y: number;
   hp: number;
   max: number;
-  /** Its gate's road, and the next point on it. */
-  road: number;
-  wp: number;
-  /** Where it walks beside the road, so a crowd spreads out. */
+  /** Where a farmhand stands in its field, so a crowd spreads out. */
   ox: number;
   oy: number;
   cd: number;
@@ -162,7 +161,7 @@ export type GameEvent =
   | { kind: 'fall'; side: Side; troop: TroopId; x: number; y: number }
   | { kind: 'boom'; x: number; y: number; r: number }
   | { kind: 'grain'; side: Side; x: number; y: number; gold: number }
-  | { kind: 'gate'; side: Side; index: number; up: boolean }
+  | { kind: 'tower'; side: Side; index: number; up: boolean }
   | { kind: 'keep'; side: Side; x: number; y: number }
   | { kind: 'power'; side: Side; power: PowerId; x: number; y: number }
   | { kind: 'won'; side: Side };
@@ -195,7 +194,8 @@ export interface Game {
 }
 
 export type Command =
-  | { kind: 'send'; player: number; troop: TroopId; gate: number }
+  /** Drop a troop at (x, y) on the player's own side (a farmhand starts at the keep wherever). */
+  | { kind: 'send'; player: number; troop: TroopId; x: number; y: number }
   | { kind: 'catapult'; player: number; x: number; y: number }
   | { kind: 'rally'; player: number };
 
@@ -228,7 +228,6 @@ export function createGame(setup: Setup): Game {
         troops: ['farmhand', ...battleTroops(seat.troops)],
         forge: { ...(seat.forge ?? {}) },
         ready: {},
-        gates: team ? (slot === 0 ? [0, 1] : [2, 3]) : [0, 1, 2, 3],
         powers: team ? (slot === 0 ? ['catapult'] : ['rally']) : ['catapult', 'rally'],
         bot: seat.bot ?? null,
         think: 1 + slot * 0.4,
@@ -241,26 +240,34 @@ export function createGame(setup: Setup): Game {
     const keepHp = team ? KEEP_HP.team : KEEP_HP.solo;
     const k = map.keeps[side];
     buildings.push({ kind: 'keep', side, index: -1, x: k.x, y: k.y, r: KEEP_R, hp: keepHp, max: keepHp, down: 0, cd: 0 });
-    map.gates[side].forEach((p, index) => buildings.push({ kind: 'gate', side, index, x: p.x, y: p.y, r: GATE_R, hp: GATE_HP, max: GATE_HP, down: 0, cd: 0 }));
+    map.towers[side].forEach((p, index) => buildings.push({ kind: 'tower', side, index, x: p.x, y: p.y, r: TOWER_R, hp: TOWER_HP, max: TOWER_HP, down: 0, cd: 1 }));
   }
   const side = (): SideState => ({ cd: { catapult: POWERS.catapult.first, rally: POWERS.rally.first }, rally: 0, sent: 0, lost: 0, felled: 0 });
   return { setup, map, t: 0, players, buildings, units: [], stones: [], sides: [side(), side()], winner: null, events: [], nextId: 1, rand: setup.seed | 0 || 1 };
 }
 
 export const keepOf = (g: Pick<Game, 'buildings'>, side: Side) => g.buildings.find((b) => b.kind === 'keep' && b.side === side)!;
-export const gateOf = (g: Pick<Game, 'buildings'>, side: Side, index: number) => g.buildings.find((b) => b.kind === 'gate' && b.side === side && b.index === index)!;
+export const towerOf = (g: Pick<Game, 'buildings'>, side: Side, index: number) => g.buildings.find((b) => b.kind === 'tower' && b.side === side && b.index === index)!;
 export const forgeOf = (p: Player, t: TroopId) => 1 + FORGE_STEP * (Math.max(1, Math.min(3, p.forge[t] ?? 1)) - 1);
 
-/** Why a player can't send this troop now, or null if they can. */
-export function cantSend(g: Game, player: number, troop: TroopId, gate?: number): string | null {
+/** How close to a building's edge a troop can be dropped. */
+const PLACE_GAP = 1.5;
+
+/** Can a side's player drop a troop here: their own side, open ground, not on a building. */
+export function canPlace(g: Pick<Game, 'map' | 'buildings'>, side: Side, x: number, y: number): boolean {
+  if (!(x >= 1 && x <= W - 1 && y >= 1 && y <= H - 1) || !onOwnSide(side, y) || !walkable(g.map, x, y)) return false;
+  return !g.buildings.some((b) => Math.hypot(b.x - x, b.y - y) < b.r + PLACE_GAP);
+}
+
+/** Why a player can't send this troop now (at this spot), or null if they can. */
+export function cantSend(g: Game, player: number, troop: TroopId, at?: Pt): string | null {
   const p = g.players[player];
   if (!p || g.winner !== null) return 'over';
   if (!p.troops.includes(troop)) return 'not yours';
   if ((p.ready[troop] ?? 0) > 0) return 'not ready';
   if (p.gold < TROOPS[troop].cost) return 'gold';
   if (troop === 'farmhand') return g.units.filter((u) => u.owner === player && u.troop === 'farmhand').length >= MAX_FARMHANDS ? 'farmhands' : null;
-  if (gate === undefined || !p.gates.includes(gate)) return 'gate';
-  if (gateOf(g, p.side, gate).down > 0) return 'gate down';
+  if (!at || !canPlace(g, p.side, at.x, at.y)) return 'place';
   return null;
 }
 
@@ -269,11 +276,11 @@ export function apply(g: Game, c: Command): boolean {
   const p = g.players[c.player];
   if (!p || g.winner !== null) return false;
   if (c.kind === 'send') {
-    if (cantSend(g, c.player, c.troop, c.gate) !== null) return false;
+    if (cantSend(g, c.player, c.troop, { x: c.x, y: c.y }) !== null) return false;
     const t = TROOPS[c.troop];
     p.gold -= t.cost;
     p.ready[c.troop] = t.recharge;
-    spawn(g, c.player, c.troop, c.gate);
+    spawn(g, c.player, c.troop, c.x, c.y);
     return true;
   }
   const s = g.sides[p.side];
@@ -294,7 +301,7 @@ export function apply(g: Game, c: Command): boolean {
   return true;
 }
 
-function spawn(g: Game, owner: number, troop: TroopId, gate: number) {
+function spawn(g: Game, owner: number, troop: TroopId, px: number, py: number) {
   const p = g.players[owner]!;
   const t = TROOPS[troop];
   const max = Math.round(t.hp * forgeOf(p, troop));
@@ -307,9 +314,8 @@ function spawn(g: Game, owner: number, troop: TroopId, gate: number) {
     x = k.x + (fields[field]!.x < k.x ? -5 : 5);
     y = k.y;
   } else {
-    const at = g.map.roads[p.side][gate]![0]!;
-    x = at.x;
-    y = at.y;
+    x = px;
+    y = py;
   }
   const spread = 2.2;
   g.units.push({
@@ -321,8 +327,6 @@ function spawn(g: Game, owner: number, troop: TroopId, gate: number) {
     y,
     hp: max,
     max,
-    road: gate,
-    wp: 1,
     ox: (random(g) * 2 - 1) * spread,
     oy: (random(g) * 2 - 1) * spread,
     cd: 0.4,
@@ -359,19 +363,36 @@ function moveToward(u: Unit, x: number, y: number, step: number): boolean {
   return false;
 }
 
-/** Walks a unit along its road: true once it's at the end. */
-function walkRoad(g: Game, u: Unit, step: number): boolean {
-  const road = g.map.roads[u.side][u.road]!;
-  const last = road.length - 1;
-  const p = road[Math.min(u.wp, last)]!;
-  const end = u.wp >= last;
-  const tx = end ? p.x : p.x + u.ox;
-  const ty = end ? p.y : p.y + u.oy;
-  if (moveToward(u, tx, ty, step) || dist(u.x, u.y, tx, ty) < 1.2) {
-    if (!end) u.wp++;
-    else return true;
-  }
+/** Moves a unit toward a point, but never into water or a chasm: false if it couldn't. */
+function stepTo(g: Game, u: Unit, x: number, y: number, step: number): boolean {
+  const ox = u.x;
+  const oy = u.y;
+  const face = u.face;
+  moveToward(u, x, y, step);
+  if (walkable(g.map, u.x, u.y)) return true;
+  u.x = ox;
+  u.y = oy;
+  u.face = face;
   return false;
+}
+
+/** Walks a unit on its way over a crossing to the enemy keep. */
+function walkOn(g: Game, u: Unit, step: number): void {
+  const far = wayOn(g.map, u.side, u.x, u.y);
+  if (!far) {
+    const k = keepOf(g, enemy(u.side));
+    stepTo(g, u, k.x, k.y, step);
+    return;
+  }
+  if (stepTo(g, u, far.x, far.y, step)) return;
+  // Round a corner: just the next cell.
+  const near = wayOn(g.map, u.side, u.x, u.y, 1);
+  if (near) stepTo(g, u, near.x, near.y, step);
+}
+
+/** Goes for something it wants to hit: straight at it if it can, otherwise on its way. */
+function chase(g: Game, u: Unit, x: number, y: number, step: number): void {
+  if (!stepTo(g, u, x, y, step)) walkOn(g, u, step);
 }
 
 /** The edge-to-middle distance from a unit to a building. */
@@ -393,13 +414,13 @@ function hurtUnit(g: Game, target: Unit, amount: number, by: Side | null) {
 
 function hurtBuilding(g: Game, b: Building, amount: number) {
   if (!standing(b)) return;
-  b.hp -= amount;
+  b.hp -= amount * (g.t >= OVERTIME[2] ? 2 : 1);
   if (b.kind === 'keep') g.events.push({ kind: 'keep', side: b.side, x: b.x, y: b.y });
   if (b.hp <= 0) {
     b.hp = 0;
-    if (b.kind === 'gate') {
-      b.down = GATE_REBUILD;
-      g.events.push({ kind: 'gate', side: b.side, index: b.index, up: false });
+    if (b.kind === 'tower') {
+      b.down = TOWER_REBUILD;
+      g.events.push({ kind: 'tower', side: b.side, index: b.index, up: false });
     } else if (g.winner === null) {
       g.winner = enemy(b.side);
       g.events.push({ kind: 'won', side: g.winner });
@@ -525,7 +546,10 @@ function act(g: Game, u: Unit) {
       g.events.push({ kind: 'fall', side: u.side, troop: u.troop, x: u.x, y: u.y });
       return;
     }
-    walkRoad(g, u, step);
+    // It makes for the nearest tower it can see, past any fight.
+    const aim = nearestBuilding(g, u, SAPPER_SIGHT);
+    if (aim) chase(g, u, aim.x, aim.y, step);
+    else walkOn(g, u, step);
     return;
   }
 
@@ -550,7 +574,7 @@ function act(g: Game, u: Unit) {
     }
     // A friar hangs back from a fight.
     if (nearestEnemy(g, u, 10)) return;
-    walkRoad(g, u, step);
+    walkOn(g, u, step);
     return;
   }
 
@@ -567,7 +591,7 @@ function act(g: Game, u: Unit) {
         strikeUnit(g, u, foe, rally);
         u.cd = t.rate;
       }
-    } else moveToward(u, foe.x, foe.y, step);
+    } else chase(g, u, foe.x, foe.y, step);
     return;
   }
   const b = wall ?? nearestBuilding(g, u, look);
@@ -578,10 +602,10 @@ function act(g: Game, u: Unit) {
         strikeBuilding(g, u, b, rally);
         u.cd = t.rate;
       }
-    } else moveToward(u, b.x, b.y, step);
+    } else chase(g, u, b.x, b.y, step);
     return;
   }
-  walkRoad(g, u, step);
+  walkOn(g, u, step);
 }
 
 /** Pushes troops of a side apart a little, so a crowd doesn't stand in one spot. */
@@ -598,10 +622,19 @@ function spread(g: Game) {
       const d = Math.hypot(dx, dy);
       if (d >= min || d === 0) continue;
       const push = (min - d) * 0.25;
-      a.x -= (dx / d) * push;
-      a.y -= (dy / d) * push;
-      b.x += (dx / d) * push;
-      b.y += (dy / d) * push;
+      const ax = a.x - (dx / d) * push;
+      const ay = a.y - (dy / d) * push;
+      const bx = b.x + (dx / d) * push;
+      const by = b.y + (dy / d) * push;
+      // Nobody gets shoved into the river.
+      if (walkable(g.map, ax, ay)) {
+        a.x = ax;
+        a.y = ay;
+      }
+      if (walkable(g.map, bx, by)) {
+        b.x = bx;
+        b.y = by;
+      }
     }
   }
 }
@@ -634,19 +667,20 @@ export function step(g: Game): void {
     s.rally = Math.max(0, s.rally - TICK);
   }
   for (const b of odd2(g) ? [...g.buildings].reverse() : g.buildings) {
-    if (b.kind === 'gate' && b.down > 0) {
+    if (b.kind === 'tower' && b.down > 0) {
       b.down -= TICK;
       if (b.down <= 0) {
         b.down = 0;
         b.hp = b.max;
-        g.events.push({ kind: 'gate', side: b.side, index: b.index, up: true });
+        g.events.push({ kind: 'tower', side: b.side, index: b.index, up: true });
       }
     }
-    if (b.kind === 'keep') {
+    if (standing(b)) {
+      const shot = b.kind === 'keep' ? KEEP_SHOT : TOWER_SHOT;
       b.cd = Math.max(0, b.cd - TICK);
       if (b.cd <= 0) {
         let best: Unit | null = null;
-        let bd = KEEP_SHOT.range + b.r;
+        let bd = shot.range + b.r;
         for (const u of g.units) {
           if (u.side === b.side || u.hp <= 0) continue;
           const d = dist(u.x, u.y, b.x, b.y);
@@ -657,8 +691,8 @@ export function step(g: Game): void {
         }
         if (best) {
           g.events.push({ kind: 'shot', side: b.side, fromX: b.x, fromY: b.y - (b.side === 0 ? 3 : -3), x: best.x, y: best.y, bolt: 'keep' });
-          hurtUnit(g, best, KEEP_SHOT.damage, b.side);
-          b.cd = KEEP_SHOT.rate;
+          hurtUnit(g, best, shot.damage, b.side);
+          b.cd = shot.rate;
         }
       }
     }

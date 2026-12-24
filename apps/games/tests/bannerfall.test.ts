@@ -1,26 +1,10 @@
-// Bannerfall: the maps, the rules (sending troops, gold, fights, gates, powers, the end), the
+// Bannerfall: the maps and finding the way, the rules (dropping troops, gold, fights, towers, powers, the end), the
 // computer players, the campaign and its save, and snaps and asks between pages.
 import { describe, expect, it } from 'vitest';
 import { BOT_IDS } from '../shared/bannerfall/ai';
 import { BATTLES, starsFor, unlockedTroops } from '../shared/bannerfall/campaign';
-import {
-  GATE_REBUILD,
-  GRAIN,
-  POWERS,
-  START_GOLD,
-  TICK,
-  apply,
-  cantSend,
-  createGame,
-  gateOf,
-  keepOf,
-  step,
-  type Game,
-  type SeatSetup,
-  type Side,
-  type Unit,
-} from '../shared/bannerfall/game';
-import { H, MAPS, W, inZone, turn } from '../shared/bannerfall/maps';
+import { GRAIN, OVERTIME, POWERS, START_GOLD, TICK, TOWER_REBUILD, apply, canPlace, cantSend, createGame, keepOf, step, towerOf, type Game, type SeatSetup, type Side, type Unit } from '../shared/bannerfall/game';
+import { DEPLOY_Y, H, MAPS, RIVER, W, inZone, turn, walkable, wayLeft, wayOn, type Pt } from '../shared/bannerfall/maps';
 import { freshBuildings, parseAsk, parseSnap, playerOfSeat, sceneFromSnap, toSnap } from '../shared/bannerfall/online';
 import { battleOpen, emptyProgress, finishBattle, forgeUp, honorLeft, mergeProgress, parseProgress, unlocked } from '../shared/bannerfall/save';
 import { DEFAULT_LOADOUT, FIGHTERS, cleanLoadout, type Fighter, type TroopId } from '../shared/bannerfall/troops';
@@ -42,7 +26,9 @@ const run = (g: Game, secs: number) => {
   }
 };
 const rich = (g: Game) => g.players.forEach((p) => (p.gold = 999));
-const send = (g: Game, player: number, troop: TroopId, gate = g.players[player]!.gates[0]!) => apply(g, { kind: 'send', player, troop, gate });
+/** A spot on a player's own side to drop a troop, unless one is given. */
+const home = (g: Game, player: number): Pt => (g.players[player]!.side === 0 ? { x: 50, y: 120 } : { x: 50, y: 40 });
+const send = (g: Game, player: number, troop: TroopId, at: Pt = home(g, player)) => apply(g, { kind: 'send', player, troop, x: at.x, y: at.y });
 /** A unit placed by hand, standing still where it is. */
 function place(g: Game, player: number, troop: TroopId, x: number, y: number): Unit {
   send(g, player, troop);
@@ -52,58 +38,79 @@ function place(g: Game, player: number, troop: TroopId, x: number, y: number): U
 }
 
 describe('the maps', () => {
-  it('are fair: Red’s half is Blue’s turned end over end, and each half mirrors left to right', () => {
+  const rect = (r: { x: number; y: number; w: number; h: number }) => `${r.x},${r.y},${r.w},${r.h}`;
+  const turned = (r: { x: number; y: number; w: number; h: number }) => rect({ x: W - r.x - r.w, y: H - r.y - r.h, w: r.w, h: r.h });
+
+  it('are fair: Red’s side is Blue’s turned end over end, river, bridges and all', () => {
     for (const m of MAPS) {
       expect(m.keeps[1]).toEqual(turn(m.keeps[0]));
-      m.gates[0].forEach((g, i) => expect(m.gates[1][i]).toEqual(turn(g)));
-      m.roads[0].forEach((r, i) => expect(m.roads[1][i]).toEqual(r.map(turn)));
-      expect(m.gates[0][3]!.x).toBeCloseTo(W - m.gates[0][0]!.x);
+      m.towers[0].forEach((t, i) => expect(m.towers[1][i]).toEqual(turn(t)));
+      expect(m.blocks.map(turned).sort()).toEqual(m.blocks.map(rect).sort());
+      expect(m.bridges.map(turned).sort()).toEqual(m.bridges.map(rect).sort());
+      expect([...m.lanes].reverse().map((x) => W - x)).toEqual(m.lanes);
+      // Every middle stays in the river's band, and every bridge is big.
+      for (const b of m.blocks) expect(b.y >= RIVER.top && b.y + b.h <= RIVER.bottom, m.id).toBe(true);
+      for (const b of m.bridges) expect(b.w, m.id).toBeGreaterThanOrEqual(12);
     }
   });
 
-  it('give every gate a road from the gate to the enemy keep, inside the field', () => {
+  it('give every spot a player can drop a troop on a way to the enemy keep, over a crossing only', () => {
     for (const m of MAPS) {
+      const g = createGame({ map: m.id, seed: 1, seats: [{ side: 0, troops: L }, { side: 1, troops: L }] });
       for (const side of [0, 1] as Side[]) {
-        m.roads[side].forEach((road, i) => {
-          expect(road[0]).toEqual(m.gates[side][i]);
-          expect(road.at(-1)).toEqual(m.keeps[side === 0 ? 1 : 0]);
-          for (const p of road) expect(p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H).toBe(true);
-        });
+        const goal = m.keeps[side === 0 ? 1 : 0];
+        for (let x = 3; x < W; x += 8) {
+          for (let k = 0; k < 5; k++) {
+            const y = side === 0 ? DEPLOY_Y + 1 + k * 12 : H - DEPLOY_Y - 1 - k * 12;
+            if (!canPlace(g, side, x, y)) continue;
+            expect(wayLeft(m, side, x, y), `${m.id} ${side} ${x},${y}`).toBeLessThan(Infinity);
+            let p: Pt = { x, y };
+            for (let n = 0; n < 400; n++) {
+              const next = wayOn(m, side, p.x, p.y, 1);
+              if (!next) break;
+              expect(walkable(m, next.x, next.y), `${m.id} at ${next.x},${next.y}`).toBe(true);
+              p = next;
+            }
+            expect(Math.hypot(p.x - goal.x, p.y - goal.y), `${m.id} from ${x},${y}`).toBeLessThan(6);
+          }
+        }
       }
     }
   });
 
-  it('only lets roads cross water, cliffs and chasms by a bridge or a gap', () => {
+  it('keep troops out of the water, cliffs and chasms in a whole battle', () => {
     for (const m of MAPS) {
-      for (const road of [...m.roads[0], ...m.roads[1]]) {
-        for (let i = 1; i < road.length; i++) {
-          const a = road[i - 1]!;
-          const b = road[i]!;
-          for (let k = 0; k <= 20; k++) {
-            const x = a.x + ((b.x - a.x) * k) / 20;
-            const y = a.y + ((b.y - a.y) * k) / 20;
-            const blocked = m.blocks.some((bl) => x > bl.x + 0.5 && x < bl.x + bl.w - 0.5 && y > bl.y + 0.5 && y < bl.y + bl.h - 0.5);
-            const bridged = m.bridges.some((br) => x >= br.x && x <= br.x + br.w && y >= br.y && y <= br.y + br.h);
-            expect(!blocked || bridged, `${m.id} at ${x.toFixed(1)},${y.toFixed(1)}`).toBe(true);
-          }
-        }
+      const g = createGame({ map: m.id, seed: 3, seats: [{ side: 0, troops: L, bot: 'normal' }, { side: 1, troops: L, bot: 'normal' }] });
+      for (let t = 0; t < 150 && g.winner === null; t += TICK) {
+        step(g);
+        g.events.length = 0;
+        for (const u of g.units) expect(walkable(m, u.x, u.y), `${m.id} ${u.troop} at ${u.x.toFixed(1)},${u.y.toFixed(1)}`).toBe(true);
       }
     }
   });
 });
 
 describe('sending troops', () => {
-  it('costs gold, waits for the card to recharge, and goes from a gate the player holds', () => {
+  it('costs gold, waits for the card to recharge, and drops the troop where the player lets go, on their own side', () => {
     const g = duel();
+    const at = { x: 30, y: 110 };
     expect(g.players[0]!.gold).toBe(START_GOLD);
-    expect(send(g, 0, 'squire', 1)).toBe(true);
+    expect(send(g, 0, 'squire', at)).toBe(true);
     expect(g.players[0]!.gold).toBe(START_GOLD - 45);
-    expect(cantSend(g, 0, 'squire', 1)).toBe('not ready');
-    expect(g.units[0]).toMatchObject({ troop: 'squire', side: 0, road: 1, x: g.map.gates[0][1]!.x });
-    // Not in the loadout, too dear, or a gate that's someone else's.
-    expect(cantSend(g, 0, 'champion', 0)).toBe('not yours');
-    expect(cantSend(g, 0, 'knight', 0)).toBe('gold');
-    expect(cantSend(g, 0, 'archer', 7)).toBe('gate');
+    expect(cantSend(g, 0, 'squire', at)).toBe('not ready');
+    expect(g.units[0]).toMatchObject({ troop: 'squire', side: 0, x: 30, y: 110 });
+    // Not in the loadout, too dear, or a spot that isn't theirs to drop on.
+    expect(cantSend(g, 0, 'champion', at)).toBe('not yours');
+    expect(cantSend(g, 0, 'knight', at)).toBe('gold');
+    expect(cantSend(g, 0, 'archer', { x: 50, y: 40 })).toBe('place'); // Red's side
+    expect(cantSend(g, 0, 'archer', { x: 50, y: DEPLOY_Y - 1 })).toBe('place'); // past the line
+    expect(cantSend(g, 0, 'archer', { x: 50, y: 80 })).toBe('place'); // in the river
+    expect(cantSend(g, 0, 'archer', keepOf(g, 0))).toBe('place'); // on the keep
+    expect(cantSend(g, 0, 'archer')).toBe('place');
+    expect(cantSend(g, 0, 'archer', { x: 50, y: DEPLOY_Y })).toBeNull();
+    // Red drops on its own side, the top.
+    expect(cantSend(g, 1, 'archer', { x: 50, y: 40 })).toBeNull();
+    expect(cantSend(g, 1, 'archer', { x: 50, y: 120 })).toBe('place');
   });
 
   it('takes only the troops chosen into battle, even fewer than five (the first campaign battles)', () => {
@@ -115,10 +122,10 @@ describe('sending troops', () => {
       ['farmhand', 'squire', 'archer'],
       ['farmhand', 'squire', 'archer'],
     ]);
-    expect(cantSend(g, 1, 'knight', 0)).toBe('not yours');
+    expect(cantSend(g, 1, 'knight', { x: 50, y: 40 })).toBe('not yours');
   });
 
-  it('splits the gates and powers between two players on a side, each with their own gold', () => {
+  it('splits the powers between two players on a side, each with their own gold, both dropping anywhere on it', () => {
     const g = createGame({
       map: 'crossroads',
       seed: 1,
@@ -128,15 +135,11 @@ describe('sending troops', () => {
         { side: 1, troops: L },
       ],
     });
-    expect(g.players.map((p) => p.gates)).toEqual([
-      [0, 1],
-      [2, 3],
-      [0, 1, 2, 3],
-    ]);
     expect(g.players.map((p) => p.powers)).toEqual([['catapult'], ['rally'], ['catapult', 'rally']]);
-    expect(cantSend(g, 0, 'squire', 2)).toBe('gate');
-    expect(send(g, 1, 'squire', 2)).toBe(true);
-    expect(g.players[0]!.gold).toBe(START_GOLD);
+    expect(send(g, 0, 'squire', { x: 85, y: 115 })).toBe(true);
+    expect(send(g, 1, 'squire', { x: 15, y: 115 })).toBe(true);
+    expect(g.players[0]!.gold).toBe(START_GOLD - 45);
+    expect(g.players[1]!.gold).toBe(START_GOLD - 45);
     expect(keepOf(g, 0).max).toBeGreaterThan(keepOf(g, 1).max);
   });
 
@@ -167,11 +170,20 @@ describe('sending troops', () => {
 });
 
 describe('fighting', () => {
-  it('walks a troop down its road to the enemy keep and knocks at it', () => {
+  it('walks a troop over a bridge to the enemy keep and knocks at it', () => {
     const g = duel();
-    send(g, 0, 'squire', 1);
-    run(g, 60);
-    expect(keepOf(g, 1).hp < keepOf(g, 1).max || gateOf(g, 1, 2).hp < gateOf(g, 1, 2).max || g.units.length === 0).toBe(true);
+    rich(g);
+    const u = place(g, 0, 'knight', 50, 110);
+    let crossed: Pt | null = null;
+    for (let t = 0; t < 40 && u.hp > 0; t += TICK) {
+      step(g);
+      g.events.length = 0;
+      if (!crossed && u.y < 80) crossed = { x: u.x, y: u.y };
+    }
+    // Greenford's bridges are at the sides, so it went round to one.
+    expect(crossed && g.map.bridges.some((b) => crossed!.x >= b.x && crossed!.x <= b.x + b.w)).toBe(true);
+    const hurt = g.buildings.filter((b) => b.side === 1 && b.hp < b.max);
+    expect(hurt.length > 0 || u.hp <= 0).toBe(true);
   });
 
   it('gives pikemen the better of knights, and knights the better of archers', () => {
@@ -193,40 +205,63 @@ describe('fighting', () => {
     const hurt = place(g, 0, 'squire', 50, 120);
     hurt.hp = 20;
     place(g, 0, 'friar', 52, 122);
-    hurt.wp = 99;
     run(g, 2);
     expect(hurt.hp).toBeGreaterThan(20);
   });
 
-  it('brings a gate down, keeps it down a while, then rebuilds it', () => {
+  it('brings a tower down, keeps it down a while, then rebuilds it', () => {
     const g = duel();
-    const gate = gateOf(g, 1, 0);
-    gate.hp = 1;
+    const tower = towerOf(g, 1, 0);
+    tower.hp = 1;
     rich(g);
-    place(g, 0, 'squire', gate.x, gate.y + gate.r + 1);
+    place(g, 0, 'squire', tower.x, tower.y + tower.r + 1);
     run(g, 3);
-    expect(gate.down).toBeGreaterThan(0);
-    expect(cantSend(g, 1, 'squire', 0)).toBe('gate down');
+    expect(tower.down).toBeGreaterThan(0);
     g.units = [];
-    run(g, GATE_REBUILD + 1);
-    expect(gate.down).toBe(0);
-    expect(gate.hp).toBe(gate.max);
+    run(g, TOWER_REBUILD + 1);
+    expect(tower.down).toBe(0);
+    expect(tower.hp).toBe(tower.max);
   });
 
-  it('blows a gate up with a sapper, who runs past troops to get there', () => {
+  it('shoots from towers at anyone near', () => {
+    const g = duel();
+    const tower = towerOf(g, 1, 1);
+    const u = place(g, 0, 'pikeman', tower.x + 6, tower.y + 6);
+    const hp = u.hp;
+    run(g, 2);
+    expect(u.hp).toBeLessThan(hp);
+  });
+
+  it('blows a tower up with a sapper, who runs past troops to get there', () => {
     const g = duel('greenford', [
       { side: 0, troops: ['squire', 'archer', 'pikeman', 'knight', 'sapper'] },
       { side: 1, troops: L },
     ]);
     rich(g);
-    // Blue's first road passes Red's last gate on Greenford.
-    const gate = gateOf(g, 1, 3);
-    const before = gate.hp;
-    place(g, 1, 'squire', 16, 38);
-    const s = place(g, 0, 'sapper', 17, 46);
-    s.wp = 5;
+    const tower = towerOf(g, 1, 1);
+    const before = tower.hp;
+    place(g, 1, 'squire', tower.x, tower.y + 8);
+    place(g, 0, 'sapper', tower.x + 2, tower.y + 14);
     run(g, 4);
-    expect(gate.hp).toBeLessThan(before - 150);
+    expect(tower.hp).toBeLessThan(before - 150);
+  });
+
+  it('lets walls crumble in a long battle, so it ends', () => {
+    const g = duel();
+    const k = keepOf(g, 1);
+    const hit = (t: number) => {
+      g.t = t;
+      const before = k.hp;
+      const u = place(g, 0, 'squire', k.x, k.y + k.r + 1);
+      g.players[0]!.ready = {};
+      for (let i = 0; i < 40; i++) step(g);
+      u.hp = 0;
+      return before - k.hp;
+    };
+    rich(g);
+    const early = hit(10);
+    const late = hit(OVERTIME[2] + 1);
+    expect(late).toBeGreaterThan(early * 1.5);
   });
 
   it('throws the catapult anywhere, hurting only the other side, then makes it wait', () => {
@@ -238,7 +273,6 @@ describe('fighting', () => {
     g.sides[0].cd.catapult = 0;
     expect(apply(g, { kind: 'catapult', player: 0, x: 50, y: 80 })).toBe(true);
     expect(apply(g, { kind: 'catapult', player: 0, x: 50, y: 80 })).toBe(false);
-    foe.wp = friend.wp = 99;
     const fh = friend.hp;
     run(g, POWERS.catapult.flight + 0.2);
     expect(foe.hp).toBeLessThan(foe.max - 50);
@@ -252,23 +286,28 @@ describe('fighting', () => {
     place(g, 0, 'squire', keepOf(g, 1).x, keepOf(g, 1).y + 9);
     run(g, 3);
     expect(g.winner).toBe(0);
-    expect(send(g, 1, 'squire', 0)).toBe(false);
+    expect(send(g, 1, 'squire')).toBe(false);
   });
 });
 
 describe('the computer players', () => {
-  it('play a whole battle at every level, on every map, to an end', () => {
+  it('play whole battles on every map to an end, the harder player winning most', () => {
     for (const m of MAPS) {
-      const g = createGame({
-        map: m.id,
-        seed: 7,
-        seats: [
-          { side: 0, troops: L, bot: 'hard' },
-          { side: 1, troops: L, bot: 'easy' },
-        ],
-      });
-      run(g, 900);
-      expect(g.winner, m.id).toBe(0);
+      let hard = 0;
+      for (const seed of [7, 8, 9]) {
+        const g = createGame({
+          map: m.id,
+          seed,
+          seats: [
+            { side: 0, troops: L, bot: 'hard' },
+            { side: 1, troops: L, bot: 'easy' },
+          ],
+        });
+        run(g, 900);
+        expect(g.winner, m.id).not.toBeNull();
+        if (g.winner === 0) hard++;
+      }
+      expect(hard, m.id).toBeGreaterThanOrEqual(2);
     }
   });
 
@@ -350,8 +389,8 @@ describe('snaps for online play', () => {
   it('carry the battle to another page, and refuse nonsense', () => {
     const g = duel();
     rich(g);
-    send(g, 0, 'knight', 2);
-    send(g, 1, 'archer', 1);
+    send(g, 0, 'knight', { x: 70, y: 110 });
+    send(g, 1, 'archer', { x: 30, y: 50 });
     run(g, 3);
     const snap = JSON.parse(JSON.stringify(toSnap(g, [{ kind: 'grain', side: 0, x: 1, y: 2, gold: 16 }]))) as unknown;
     const read = parseSnap(snap)!;
@@ -367,9 +406,10 @@ describe('snaps for online play', () => {
   });
 
   it('read only asks that make sense', () => {
-    expect(parseAsk({ kind: 'send', troop: 'knight', gate: 3 })).toEqual({ kind: 'send', troop: 'knight', gate: 3 });
-    expect(parseAsk({ kind: 'send', troop: 'dragon', gate: 3 })).toBeNull();
-    expect(parseAsk({ kind: 'send', troop: 'knight', gate: 4 })).toBeNull();
+    expect(parseAsk({ kind: 'send', troop: 'knight', x: 30, y: 120 })).toEqual({ kind: 'send', troop: 'knight', x: 30, y: 120 });
+    expect(parseAsk({ kind: 'send', troop: 'dragon', x: 30, y: 120 })).toBeNull();
+    expect(parseAsk({ kind: 'send', troop: 'knight', gate: 3 })).toBeNull();
+    expect(parseAsk({ kind: 'send', troop: 'knight', x: 30, y: 900 })).toBeNull();
     expect(parseAsk({ kind: 'catapult', x: 50, y: 80 })).toEqual({ kind: 'catapult', x: 50, y: 80 });
     expect(parseAsk({ kind: 'catapult', x: 500, y: 3 })).toBeNull();
     expect(parseAsk({ kind: 'rally' })).toEqual({ kind: 'rally' });
@@ -389,7 +429,6 @@ describe('the zones', () => {
     expect(inZone(spikes, spikes.x, spikes.y)).toBe(true);
     rich(g);
     const u = place(g, 0, 'squire', spikes.x, spikes.y);
-    u.wp = 0;
     // Pin it on the spikes.
     const hp = u.hp;
     for (let t = 0; t < 1; t += TICK) {
