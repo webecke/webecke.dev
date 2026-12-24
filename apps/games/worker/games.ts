@@ -25,6 +25,7 @@ import { handleSeats } from './seats';
 import { handleCodes } from './venue/codes';
 import { handleWaddle } from './waddle';
 import { handleWordwood } from './wordwood';
+import { handleNinefold } from './ninefold';
 
 /** Answers a request under /api/<id>/. `now` is for tests. */
 export type GameApi = (request: Request, env: Env, user: WebeckeUser | null, now?: Date) => Promise<Response>;
@@ -98,6 +99,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   gemnook: async () => fail('Not found', 404),
   // Wordwood keeps its levels in an account save; its API is its leaderboards.
   wordwood: handleWordwood,
+  // Ninefold keeps its levels and solves in an account save; its API is its leaderboards.
+  ninefold: handleNinefold,
 };
 
 /** A request for /api/…: to its game's API, or 404 if there's no such game. */

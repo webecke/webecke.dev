@@ -49,6 +49,7 @@ import { SolnoxIcon } from './solnox/art';
 import { LowstarIcon } from './lowstar/art';
 import { GemnookIcon } from './gemnook/art';
 import { WordwoodIcon } from './wordwood/art';
+import { NinefoldIcon } from './ninefold/art';
 import { SkullKingIcon } from './skullking/art';
 import type { Players } from './players';
 
@@ -490,6 +491,20 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: WordwoodIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'wordwood', color: '#1f5c4c' },
+  },
+  ninefold: {
+    slug: 'ninefold',
+    daily: {
+      label: 'Today’s puzzle',
+      href: '/ninefold/today',
+      done: () => import('./ninefold/storage').then((m) => m.loadProgress().best[`daily:${today()}`] !== undefined),
+    },
+    name: 'Ninefold',
+    hook: 'Sudoku, quick or classic',
+    tagline: 'Sudoku, made fresh every time: quick 6×6 minis, classic 9×9s from easy to expert, endless levels and a puzzle a day. Notes, hints and a mistake limit you can turn off.',
+    Icon: NinefoldIcon,
+    players: { min: 1, max: 1 },
+    theme: { name: 'ninefold', color: '#2549b8' },
   },
   skullking: {
     slug: 'skullking',
