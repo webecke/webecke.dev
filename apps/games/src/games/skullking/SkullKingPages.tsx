@@ -25,6 +25,7 @@ import {
   Eye,
   Flag,
   Gem,
+  Ghost,
   History,
   Layers,
   Minus,
@@ -50,6 +51,7 @@ import {
   BOX_SETS,
   EXACT_ONLY,
   EXPANSION_SETS,
+  GHOST,
   SET_INFO,
   MAX_CARDS,
   MAX_LOOT,
@@ -62,6 +64,7 @@ import {
   WAGERS,
   bonusKeysFor,
   bonusMax,
+  hasGhost,
   cardCap,
   cardsFor,
   currentRound,
@@ -492,6 +495,12 @@ export function SkullKingNew() {
                 </li>
               ))}
             </ol>
+            {hasGhost(n) && (
+              <p className="bg-muted flex gap-3 rounded-xl p-3 text-sm">
+                <Ghost className="text-primary size-5 shrink-0" aria-hidden />
+                <span>With 2 players, deal a third hand face down for {GHOST}’s ghost. He doesn’t bid or score, but he can win tricks: you’ll enter those each round.</span>
+              </p>
+            )}
             {n < MAX_PLAYERS && (
               <Button type="button" variant="outline" onClick={() => addName()} className="self-start">
                 <UserPlus /> Add a player
@@ -793,10 +802,13 @@ function RoundEntry({ game, update, onScored }: { game: Ledger; update: (l: Ledg
   const setAt = <K extends 'bids' | 'tricks' | 'cannon'>(key: K, seat: number, v: Round[K][number]) => change((r) => ({ ...r, [key]: r[key].map((x, i) => (i === seat ? v : x)) }));
   const problems = problemsOf(game, round, index, stage);
   const bidSum = round.bids.reduce((a, b) => a + b, 0);
-  const trickSum = round.tricks.reduce((a, b) => a + b, 0);
+  const ghost = hasGhost(game.names.length);
+  const trickSum = round.tricks.reduce((a, b) => a + b, 0) + (ghost ? round.ghost : 0);
   const lost = round.lost;
+  // What's left for Graybeard if everyone makes their bid; without him it has to be nothing.
+  const spare = cards - lost - bidSum;
   const hasExtras = game.rules.bonuses || game.rules.sets.loot || game.rules.sets.powers;
-  const allMade = stage === 'tricks' && bidSum === cards - lost && round.bids.some((b, i) => b !== round.tricks[i]);
+  const allMade = stage === 'tricks' && (ghost ? spare >= 0 : spare === 0) && round.bids.some((b, i) => b !== round.tricks[i]);
 
   return (
     <>
@@ -870,6 +882,18 @@ function RoundEntry({ game, update, onScored }: { game: Ledger; update: (l: Ledg
             </li>
           );
         })}
+        {stage === 'tricks' && hasGhost(game.names.length) && (
+          <li className="flex items-center gap-3 p-3">
+            <span className="bg-muted text-muted-foreground inline-flex size-10 shrink-0 items-center justify-center rounded-full" aria-hidden>
+              <Ghost className="size-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">{GHOST}</p>
+              <p className="text-muted-foreground text-sm">The ghost’s hand: no bid, no score</p>
+            </div>
+            <Stepper big label={`${GHOST}’s tricks`} value={round.ghost} max={cards} onChange={(v) => change((r) => ({ ...r, ghost: v }))} />
+          </li>
+        )}
         {stage === 'tricks' && lostMax(game.rules, cards) > 0 && (
           <li className="flex items-center gap-3 p-3">
             <span className="bg-muted text-muted-foreground inline-flex size-10 shrink-0 items-center justify-center rounded-full" aria-hidden>
@@ -885,7 +909,7 @@ function RoundEntry({ game, update, onScored }: { game: Ledger; update: (l: Ledg
       </ul>
 
       {allMade && (
-        <Button type="button" variant="secondary" className="self-start" onClick={() => change((r) => ({ ...r, tricks: [...r.bids] }))}>
+        <Button type="button" variant="secondary" className="self-start" onClick={() => change((r) => ({ ...r, tricks: [...r.bids], ghost: spare }))}>
           <Sparkles /> Everyone made their bid
         </Button>
       )}
@@ -1321,6 +1345,12 @@ function EditRound({ game, index, onClose, onSave }: { game: Ledger; index: numb
                 </li>
               );
             })}
+            {hasGhost(game.names.length) && (
+              <li className="flex items-center justify-between gap-2 py-3">
+                <span className="font-semibold">{GHOST}’s tricks</span>
+                <Stepper label={`${GHOST}’s tricks`} value={round.ghost} max={cards} onChange={(v) => setRound((r) => ({ ...r, ghost: v }))} />
+              </li>
+            )}
             {lostMax(game.rules, cards) > 0 && (
               <li className="flex items-center justify-between gap-2 py-3">
                 <span className="font-semibold">Tricks nobody won</span>

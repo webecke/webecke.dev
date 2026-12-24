@@ -1140,7 +1140,9 @@ card: the Kraken, White Whale, loot and the pirates' powers from the box, and ea
 expansion pack's, with one to check that whole pack. Everything else follows from them: how many
 cards can be dealt, which bonuses there are to enter and how many of each, loot partners,
 Rascal of Roatan's bet, how many tricks nobody can win, and which cards the guide shows. With
-2 players the Wild 15, the 0/14s and Walk the Plank are left out, as the rulebook says. The
+2 players the Wild 15, the 0/14s and Walk the Plank are left out, as the rulebook says, and
+Graybeard's ghost gets a row for the tricks he won (`Round.ghost`): he plays the third hand
+the rulebook deals, with no bid, score, seat or place in the deal. The
 game (`/skullking/play`) is two steps a round: everyone's **bid**, then the **tricks** each
 took, with a **Bonuses** sheet per player (14s, captures, loot partners, the bet) and a
 count of tricks nobody won. It won't score a round until the tricks add up to the cards

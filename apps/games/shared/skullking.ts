@@ -24,6 +24,8 @@
  *   bid and lost otherwise.
  * - The Kraken destroys a trick, and a White Whale trick of only special cards is thrown
  *   away, so nobody wins those: the tricks taken add up to the cards dealt less those.
+ * - With 2 players a third hand is dealt to Graybeard's ghost, who plays from it but doesn't
+ *   bid or score: the tricks he takes count toward the cards dealt, and that's all.
  */
 
 export const MIN_PLAYERS = 2;
@@ -178,12 +180,19 @@ export const lostMax = ({ sets }: Rules, cards: number) => Math.min(MONSTERS.fil
 
 export const noBonus = (): Bonus => ({ colored14: 0, black14: 0, mermaids: 0, pirates: 0, skullKing: 0, eights: 0, sevens: 0, firstMate: 0, monsters: 0 });
 
+/** Who plays the third hand when there are only 2 players. */
+export const GHOST = 'Graybeard';
+/** Whether this many players deal a hand to Graybeard's ghost. */
+export const hasGhost = (players: number) => players === 2;
+
 /** One round as entered: everything per seat is in seat order. */
 export interface Round {
   bids: number[];
   tricks: number[];
   /** Tricks nobody won (the Kraken, a White Whale trick of only specials). */
   lost: number;
+  /** With 2 players: tricks Graybeard's ghost won. He has no bid and no score. */
+  ghost: number;
   bonus: Bonus[];
   /** Loot alliances: two seats each. */
   loot: [number, number][];
@@ -229,6 +238,7 @@ export function emptyRound(players: number): Round {
     bids: Array(players).fill(0),
     tricks: Array(players).fill(0),
     lost: 0,
+    ghost: 0,
     bonus: Array.from({ length: players }, noBonus),
     loot: [],
     wager: Array(players).fill(0),
@@ -385,7 +395,8 @@ export function problemsOf(l: Ledger, round: Round, index: number, stage: 'bids'
     if (!Number.isInteger(b) || b < 0 || b > cards) out.push({ kind: 'bids', seat, message: `${l.names[seat]}’s bid has to be 0 to ${cards}.` });
   });
   if (stage === 'bids') return out;
-  const taken = round.tricks.reduce((a, b) => a + b, 0);
+  const ghost = hasGhost(l.names.length) ? round.ghost : 0;
+  const taken = round.tricks.reduce((a, b) => a + b, 0) + ghost;
   const lost = round.lost;
   const want = cards - lost;
   const most = lostMax(l.rules, cards);
@@ -450,6 +461,7 @@ function tidy(l: Ledger, r: Round): Round {
     bids: r.bids.slice(0, n),
     tricks: r.tricks.slice(0, n),
     lost: r.lost,
+    ghost: hasGhost(n) ? r.ghost : 0,
     bonus: l.rules.bonuses ? r.bonus.slice(0, n).map((b) => Object.fromEntries(BONUS_KEYS.map((k) => [k, keys.includes(k) ? b[k] : 0])) as unknown as Bonus) : Array.from({ length: n }, noBonus),
     loot: l.rules.sets.loot ? r.loot : [],
     wager: l.rules.sets.powers ? r.wager.slice(0, n) : Array(n).fill(0),
@@ -488,6 +500,9 @@ function parseRound(raw: unknown, n: number): Round | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   if (!ints(r.bids, n, 0, MAX_CARDS) || !ints(r.tricks, n, 0, MAX_CARDS) || !int(r.lost, 0, MAX_LOST)) return null;
+  // Games saved before Graybeard had a row don't have it.
+  const ghost = r.ghost ?? 0;
+  if (!int(ghost, 0, hasGhost(n) ? MAX_CARDS : 0)) return null;
   if (!Array.isArray(r.bonus) || r.bonus.length !== n) return null;
   const bonus: Bonus[] = [];
   for (const b of r.bonus) {
@@ -503,7 +518,7 @@ function parseRound(raw: unknown, n: number): Round | null {
   if (!Array.isArray(r.loot) || r.loot.length > MAX_LOOT || !r.loot.every((p) => ints(p, 2, 0, n - 1))) return null;
   if (!Array.isArray(r.wager) || r.wager.length !== n || !r.wager.every((w) => WAGERS.includes(w as Wager))) return null;
   if (!Array.isArray(r.cannon) || r.cannon.length !== n || !r.cannon.every((c) => typeof c === 'boolean')) return null;
-  return { bids: r.bids as number[], tricks: r.tricks as number[], lost: r.lost as number, bonus, loot: r.loot as [number, number][], wager: r.wager as Wager[], cannon: r.cannon as boolean[] };
+  return { bids: r.bids as number[], tricks: r.tricks as number[], lost: r.lost as number, ghost: ghost as number, bonus, loot: r.loot as [number, number][], wager: r.wager as Wager[], cannon: r.cannon as boolean[] };
 }
 
 export function parseLedger(raw: unknown): Ledger | null {
