@@ -6,7 +6,8 @@
 #   main, the deploy uploads exactly these bundles, each as its own app;
 # - platform: builds the app template, and packages Account and the gate, without
 #   deploying;
-# - build: the required check. Passes only if every app and the platform built.
+# - build: the required check. Passes only if every app and the platform built. Pull
+#   requests only: a deploy already needs every job here to pass.
 # Needs no secrets. Actions are pinned to exact commits (the comment says which tag).
 #
 # A change that only touches apps (scripts/ci-scope.ts) typechecks, tests and builds just
@@ -32,6 +33,9 @@ on:
       apps:
         description: The plan (scripts/check-apps.ts) of the apps this run built, as JSON.
         value: ${{ jobs.plan.outputs.apps }}
+      platform:
+        description: '"false" when nothing Account and the gate are built from changed.'
+        value: ${{ jobs.plan.outputs.platform }}
 
 permissions:
   contents: read
@@ -80,11 +84,7 @@ jobs:
         run: |
           if [ -n "$APPS" ]; then
             # $APPS unquoted: one argument per app.
-            .github/sandbox.sh "$RUNNER_TEMP/sandbox" '
-              for app in "$@"; do
-                npm run typecheck --if-present --workspace "apps/$app"
-                npm test --if-present --workspace "apps/$app"
-              done' $APPS
+            .github/sandbox.sh "$RUNNER_TEMP/sandbox" '.github/typecheck-and-test.sh "$@"' $APPS
           else
             .github/sandbox.sh "$RUNNER_TEMP/sandbox" 'npm run typecheck && npm test'
           fi
@@ -95,6 +95,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       apps: ${{ steps.plan.outputs.apps }}
+      platform: ${{ steps.platform.outputs.platform }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -116,6 +117,14 @@ jobs:
         run: |
           apps=$(npx tsx scripts/ci-scope.ts --event "$GITHUB_EVENT_NAME" ${BASE:+--base "$BASE"})
           echo "apps=$apps" >> "$GITHUB_OUTPUT"
+      # Whether a deploy needs to touch Account and the gate. See scripts/ci-scope.ts.
+      - name: Platform
+        id: platform
+        env:
+          BASE: ${{ inputs.base }}
+        run: |
+          platform=$(npx tsx scripts/ci-scope.ts --event "$GITHUB_EVENT_NAME" ${BASE:+--base "$BASE"} --platform)
+          echo "platform=$platform" >> "$GITHUB_OUTPUT"
       # A builder bot's pull request may change only what builders may: one app open to
       # builders, nobody's access, nobody's data. See scripts/build-guard.ts.
       - name: Build guard
@@ -222,9 +231,10 @@ jobs:
           npx wrangler deploy --dry-run --config platform/gate/wrangler.jsonc --outdir "$RUNNER_TEMP/gate"
 
   # The required check for pull requests: fails unless every app and the platform built.
+  # A deploy skips it, to save starting a runner: any job above failing stops the deploy.
   build:
     needs: [plan, app, platform]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

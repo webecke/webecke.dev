@@ -15,7 +15,7 @@ const input = (changed: string[], over: Partial<ScopeInput> = {}): ScopeInput =>
 
 describe('ciScope', () => {
   it('scopes a change inside one app to that app', () => {
-    expect(ciScope(input(['apps/potatoes/src/App.tsx', 'apps/potatoes/app.json']))).toEqual({ apps: ['potatoes'], reason: 'only apps/potatoes changed' });
+    expect(ciScope(input(['apps/potatoes/src/App.tsx', 'apps/potatoes/app.json']))).toEqual({ apps: ['potatoes'], platform: true, reason: 'only apps/potatoes changed' });
   });
 
   it('scopes an app plus its own lockfile entries to that app', () => {
@@ -41,7 +41,7 @@ describe('ciScope', () => {
   });
 
   it('scopes a change to several apps to those apps', () => {
-    expect(ciScope(input(['apps/potatoes/a.ts', 'apps/cheese/b.ts', 'apps/potatoes/c.ts']))).toEqual({ apps: ['cheese', 'potatoes'], reason: 'only apps/cheese, apps/potatoes changed' });
+    expect(ciScope(input(['apps/potatoes/a.ts', 'apps/cheese/b.ts', 'apps/potatoes/c.ts']))).toEqual({ apps: ['cheese', 'potatoes'], platform: false, reason: 'only apps/cheese, apps/potatoes changed' });
   });
 
   it('checks everything when one of several apps was removed', () => {
@@ -70,8 +70,19 @@ describe('ciScope', () => {
     expect(ciScope(input(['apps/potatoes/src/App.tsx', file])).apps).toBeNull();
   });
 
+  it('leaves Account and the gate alone unless an app.json or icon.svg changed', () => {
+    const platform = (...files: string[]) => ciScope(input(files)).platform;
+    expect(platform('apps/potatoes/src/App.tsx', 'apps/potatoes/wrangler.jsonc', 'apps/cheese/migrations/0002.sql')).toBe(false);
+    expect(platform('apps/potatoes/src/app.json', 'apps/potatoes/public/icon.svg')).toBe(false);
+    expect(platform('apps/potatoes/src/App.tsx', 'apps/potatoes/app.json')).toBe(true);
+    expect(platform('apps/potatoes/a.ts', 'apps/cheese/icon.svg')).toBe(true);
+    expect(platform('platform/gate/src/index.ts')).toBe(true);
+    expect(platform('package-lock.json')).toBe(true);
+    expect(platform()).toBe(true);
+  });
+
   it('checks everything when only the lockfile changes', () => {
-    expect(ciScope(input(['package-lock.json']))).toEqual({ apps: null, reason: 'only package-lock.json changed' });
+    expect(ciScope(input(['package-lock.json']))).toEqual({ apps: null, platform: true, reason: 'only package-lock.json changed' });
   });
 
   it('checks everything when nothing changed', () => {
@@ -219,6 +230,14 @@ describe.skipIf(!hasGit && !process.env.CI_SCOPE_GIT_TESTS)('ci-scope.ts in a gi
     // main~1 is live; "main moves on" (cheese) never deployed, and the pull request merged after it.
     expect(run('--event', 'push', '--base', 'main~1')).toBe('cheese potatoes');
     expect(run('--event', 'push', '--base', 'main')).toBe('potatoes');
+  });
+
+  it('says with --platform whether Account and the gate need deploying', () => {
+    pullRequest(() => write('apps/potatoes/icon.svg', '<svg/>\n'));
+    expect(run('--event', 'push', '--base', 'main~1', '--platform')).toBe('true');
+    expect(run('--event', 'push', '--platform')).toBe('true');
+    git('checkout', '-q', 'main');
+    expect(run('--event', 'push', '--base', 'main~1', '--platform')).toBe('false');
   });
 
   it('prints nothing when platform code changed since --base', () => {
