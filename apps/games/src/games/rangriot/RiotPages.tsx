@@ -1,32 +1,26 @@
 /**
  * Rang Riot's pages (they load lazily):
  *
- * - /rangriot              the front page: party mode on a TV, join one with a phone, or
- *                          play here
+ * - /rangriot              the front page: play here, or start a party with Rang Riot
+ *                          picked (party mode: a Webecke Party room on a TV, phones as
+ *                          controllers; its screens are RiotParty.tsx)
  * - /rangriot/play         a match on this screen: who's playing (keyboards, controllers,
  *                          touch, computer critters), the arena and the points, then the match
- * - /rangriot/<CODE>/tv    party mode on a big screen: the lobby, then the match
- * - /rangriot/<CODE>       a phone as a controller in that game
  *
- * The screen running a match (this one, or the TV) steps the rules (shared/rangriot/) and
- * draws them; in party mode, phones only send their stick and buttons, through the venue
- * (worker/rangriot/).
+ * The screen running a match steps the rules (shared/rangriot/) and draws them. The match
+ * screen's parts here (the score strip, banners, results, sound) are the party's too.
  */
 import { Alert, AlertDescription, Button, ButtonLink, Label, cn } from '@webecke/ui';
-import { useUser } from '@webecke/sdk/react';
-import { Gamepad2, Keyboard, LoaderCircle, LogIn, LogOut, Maximize, Minimize, Play, RotateCcw, Settings2, Smartphone, Trophy, Tv, Volume2, VolumeX, WifiOff, X } from 'lucide-react';
+import { Gamepad2, Keyboard, LoaderCircle, LogIn, Play, RotateCcw, Settings2, Trophy, Tv, Volume2, VolumeX, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ARENAS, ARENA_IDS, type ArenaId } from '../../../shared/rangriot/maps';
 import { newBrain } from '../../../shared/rangriot/bots';
 import { CHARGE_TIME, MAX_CRITTERS, TAP, POWER_NAMES, SUDDEN_AFTER, TARGETS, newRiot, type BotLevel, type Input, type PowerKind, type RiotEvent } from '../../../shared/rangriot/rules';
-import { CRITTERS, NO_SHOW, type RiotView, type ServerMessage, type Show } from '../../../shared/rangriot/online';
-import { ApiError, api } from '../../api';
-import { CodeCells, CodeStatus, useCodeJoin } from '../../components/CodeJoin';
-import { navigate } from '../../router';
+import { CRITTERS } from '../../../shared/rangriot/online';
+import { useOpenParty } from '../../party/open';
 import { LEVEL_NAMES, Panel, Segmented, TablePage, placeName } from '../../table/parts';
 import { FullScreenButton, PlayFrame, useFullScreenPlay, useQuietFocus } from '../../components/PlayFrame';
-import { useFullscreen, useTvScreen } from '../../tv';
-import { trackPlay, usePlayStart } from '../../plays';
+import { usePlayStart } from '../../plays';
 import { CritterFace, RangRiotIcon } from './art';
 import { KEY_HELP, TouchPad, buzz, gamepadInputs, keyboardInput, merge, useKeys } from './controls';
 import { POWER_COLORS } from './draw';
@@ -74,7 +68,7 @@ export function RiotHome() {
           </div>
         </div>
       </section>
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2">
         <Panel title="Play here" icon={<Gamepad2 className="text-primary size-5" />}>
           <p className="text-muted-foreground">On this screen: up to six players with two on the keyboard, game controllers or touch, and computer critters to fill in.</p>
           <ButtonLink href="/rangriot/play" size="lg">
@@ -82,12 +76,11 @@ export function RiotHome() {
           </ButtonLink>
         </Panel>
         <Panel title="Party mode" icon={<Tv className="text-primary size-5" />}>
-          <p className="text-muted-foreground">Put the game on a TV or laptop everyone can see. Up to 6 people join with their phones as controllers; computer critters can fill in.</p>
-          <OpenOnTv />
-        </Panel>
-        <Panel title="Join with your phone" icon={<Smartphone className="text-primary size-5" />}>
-          <p className="text-muted-foreground">Type the code on the big screen. No sign-in needed.</p>
-          <JoinGame />
+          <p className="text-muted-foreground">
+            Start a party with Rang Riot picked and put it on a TV or laptop everyone can see. Up to 6 people join on their phones at {location.host} with the party’s code, and
+            their phones are the controllers; computer critters can fill in.
+          </p>
+          <StartParty />
         </Panel>
       </div>
       <HowToPlay />
@@ -142,23 +135,9 @@ function HowToPlay() {
   );
 }
 
-function OpenOnTv() {
-  const { user, loading, login } = useUser();
-  const [busyOpen, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  async function open() {
-    if (!user) return login();
-    setBusy(true);
-    setError(null);
-    try {
-      const { code } = await api<{ code: string }>('/api/rangriot/games', { method: 'POST' });
-      navigate(`/rangriot/${code}/tv`);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) return login();
-      setError(e instanceof ApiError && e.status !== 0 ? e.message : 'Couldn’t start party mode. Check your connection and try again.');
-      setBusy(false);
-    }
-  }
+/** Party mode is a Webecke Party room with Rang Riot picked: the TV runs the match, phones are the controllers. */
+function StartParty() {
+  const { open, busy, error, signedIn, loading } = useOpenParty('rangriot');
   return (
     <>
       {error && (
@@ -166,26 +145,11 @@ function OpenOnTv() {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <Button size="lg" onClick={open} disabled={busyOpen || loading}>
-        {busyOpen ? <LoaderCircle className="animate-spin" /> : user || loading ? <Tv /> : <LogIn />}
-        {user || loading ? 'Start party mode' : 'Sign in to start party mode'}
+      <Button size="lg" onClick={open} disabled={busy || loading}>
+        {busy ? <LoaderCircle className="animate-spin" /> : signedIn || loading ? <Tv /> : <LogIn />}
+        {signedIn || loading ? 'Start a party' : 'Sign in to start a party'}
       </Button>
     </>
-  );
-}
-
-function JoinGame() {
-  const box = useCodeJoin('There’s no game with that code. Check the big screen.');
-  return (
-    <form onSubmit={box.join} className="flex flex-col gap-3">
-      <div className="flex items-center gap-2">
-        <CodeCells box={box} label="Game code" className="min-w-0 flex-1" />
-        <Button type="submit" size="lg" className="h-14" disabled={box.busy || !box.ready || !!box.found}>
-          {box.busy || box.found ? <LoaderCircle className="animate-spin" /> : 'Join'}
-        </Button>
-      </div>
-      <CodeStatus box={box} />
-    </form>
   );
 }
 
@@ -606,452 +570,3 @@ export function RiotLocal() {
     </TablePage>
   );
 }
-
-// ---------- Party mode online ----------
-
-function useRiotSocket(path: string | null, onMessage?: (m: ServerMessage) => void) {
-  const [view, setView] = useState<RiotView | null>(null);
-  const [gone, setGone] = useState(false);
-  const [connected, setConnected] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const socket = useRef<WebSocket | null>(null);
-  const handler = useRef(onMessage);
-  handler.current = onMessage;
-  useEffect(() => {
-    if (!path) return;
-    let stopped = false;
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    let ping: ReturnType<typeof setInterval> | undefined;
-    let failures = 0;
-    const connect = () => {
-      if (stopped || (socket.current && socket.current.readyState <= WebSocket.OPEN)) return;
-      const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${path}`);
-      socket.current = ws;
-      let opened = false;
-      ws.onopen = () => {
-        opened = true;
-        failures = 0;
-        setConnected(true);
-        clearInterval(ping);
-        ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('ping'), 25_000);
-      };
-      ws.onmessage = (e: MessageEvent<string>) => {
-        if (e.data === 'pong') return;
-        const m = JSON.parse(e.data) as ServerMessage;
-        if (m.t === 'view') {
-          setView(m.view);
-          setError(null);
-        } else if (m.t === 'error') setError(m.message);
-        else if (m.t === 'gone') {
-          setGone(true);
-          stopped = true;
-          ws.close();
-        }
-        handler.current?.(m);
-      };
-      ws.onclose = () => {
-        clearInterval(ping);
-        if (socket.current === ws) socket.current = null;
-        setConnected(false);
-        if (stopped) return;
-        failures++;
-        if (!opened && failures === 2)
-          void fetch(path).then(
-            (r) => {
-              if (r.status === 404 || r.status === 403 || r.status === 401) {
-                setGone(true);
-                stopped = true;
-              }
-            },
-            () => {},
-          );
-        retry = setTimeout(connect, Math.min(10_000, 400 * 2 ** Math.min(failures, 5)));
-      };
-    };
-    const onShow = () => document.visibilityState === 'visible' && connect();
-    connect();
-    document.addEventListener('visibilitychange', onShow);
-    return () => {
-      stopped = true;
-      clearTimeout(retry);
-      clearInterval(ping);
-      document.removeEventListener('visibilitychange', onShow);
-      socket.current?.close();
-      socket.current = null;
-    };
-  }, [path]);
-  const send = useCallback((m: unknown) => {
-    const ws = socket.current;
-    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
-  }, []);
-  return { view, gone, connected, error, send };
-}
-
-function Missing({ code }: { code: string }) {
-  return (
-    <TablePage title={NAME} back="/rangriot" backLabel={NAME}>
-      <Panel>
-        <p className="text-lg font-semibold">There’s no game {code} (or it’s over a day old).</p>
-        <p className="text-muted-foreground">Open a new one on the big screen, or check the code.</p>
-        <ButtonLink href="/rangriot" size="lg" className="self-start">
-          Back to Rang Riot
-        </ButtonLink>
-      </Panel>
-    </TablePage>
-  );
-}
-
-// ---------- The TV ----------
-
-interface TvGame {
-  match: Match;
-  /** Each critter's slot. */
-  slots: number[];
-  /** Which match: a new number each start (`Show.match`). */
-  id: number;
-}
-
-const idlePad = (): Input => ({ x: 0, y: 0, rang: false, dash: false, fire: false });
-
-export function RiotTv({ code }: { code: string }) {
-  useTvScreen();
-  const { user, loading, login } = useUser();
-  const pads = useRef<Input[]>(Array.from({ length: MAX_CRITTERS }, idlePad));
-  const startRef = useRef<() => void>(() => {});
-  const { view, gone, connected, send } = useRiotSocket(user ? `/api/rangriot/games/${code}/socket?as=tv` : null, (m) => {
-    if (m.t === 'in') pads.current[m.slot] = { x: m.x, y: m.y, rang: m.r, dash: m.d, fire: m.f };
-    if (m.t === 'start') startRef.current();
-  });
-  const [bots, setBots] = useState<BotLevel | null>('medium');
-  const [arena, setArena] = useState<ArenaPick>('all');
-  const [target, setTarget] = useState(5);
-  const [game, setGame] = useState<TvGame | null>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const fs = useFullscreen();
-  const sounds = useMatchSounds();
-  const slots = view?.slots ?? Array.from({ length: MAX_CRITTERS }, () => null);
-  const nameOf = (slot: number) => slots[slot]?.name || critterName(slot);
-  const names = game ? game.slots.map(nameOf) : [];
-
-  // Who'd play if it started now: everyone with a phone, and computer critters in the rest.
-  const lineup = slots.flatMap((s, i) => (s || bots ? [i] : []));
-  const canStart = lineup.length >= 2 && slots.some((s) => s);
-
-  const start = useCallback(() => {
-    if (!canStart) return;
-    const s = newRiot({ players: lineup.length, target, arenas: arena, seed: seed() });
-    const brains = lineup.map((slot) => (slots[slot] ? null : newBrain(bots ?? 'medium', seed())));
-    setGame({ match: { s, brains }, slots: lineup, id: Date.now() });
-  }, [canStart, lineup, slots, bots, target, arena]);
-  const board = useRiot(canvas, game?.match ?? null, (i) => (game ? pads.current[game.slots[i]!]! : null), names, sounds.play);
-  startRef.current = () => {
-    if (!game || board?.phase === 'over') start();
-  };
-
-  // A phone that joins (or leaves) mid-match takes over (or hands back) a computer critter.
-  useEffect(() => {
-    if (!game) return;
-    game.slots.forEach((slot, i) => {
-      const person = !!slots[slot];
-      if (person) game.match.brains[i] = null;
-      else if (!game.match.brains[i]) game.match.brains[i] = newBrain(bots ?? 'medium', i * 7919 + Date.now());
-    });
-  }, [game, slots, bots]);
-
-  // Tell the phones what's going on.
-  const show: Show = useMemo(() => {
-    const critters: Show['critters'] = Array.from({ length: MAX_CRITTERS }, () => null);
-    if (game && board) game.slots.forEach((slot, i) => (critters[slot] = { points: board.scores[i]!, alive: board.critters[i]!.alive, ammo: board.critters[i]!.ammo, bot: !slots[slot] }));
-    const w = board ? (board.phase === 'over' ? board.champ : board.phase === 'roundEnd' ? board.roundWinner : null) : null;
-    return { phase: game && board ? board.phase : 'lobby', critters, winner: game && w !== null ? game.slots[w]! : null, target, bots, match: game?.id ?? 0 };
-  }, [game, board, slots, bots, target]);
-  const showText = JSON.stringify(show);
-  useEffect(() => {
-    if (connected) send({ t: 'show', show: JSON.parse(showText) as Show });
-  }, [showText, connected, send]);
-
-  if (!loading && !user)
-    return (
-      <TablePage title={NAME} back="/rangriot" backLabel={NAME}>
-        <Panel>
-          <p>Sign in on this screen to show the game. It has to be the person who started it.</p>
-          <Button size="lg" onClick={() => login()} className="self-start">
-            <LogIn /> Sign in
-          </Button>
-        </Panel>
-      </TablePage>
-    );
-  if (gone) return <Missing code={code} />;
-
-  const joinUrl = location.host;
-  return (
-    <div className="relative flex h-svh flex-col overflow-hidden bg-[linear-gradient(160deg,#0f4c5c,#13293d)] text-white">
-      <div className="flex items-center gap-3 px-[2vw] py-[1.2vh]">
-        <RangRiotIcon className="size-[2.6em] rounded-xl" />
-        <span className="font-heading text-[1.6em] font-bold">{NAME}</span>
-        <span className="flex-1" />
-        {!connected && (
-          <span className="flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-sm font-semibold">
-            <WifiOff className="size-4" /> Reconnecting…
-          </span>
-        )}
-        <span className="rounded-full bg-white/15 px-3 py-1 font-semibold">
-          {joinUrl} · <span className="font-heading tracking-[0.2em]">{code}</span>
-        </span>
-        <SoundButton className="text-white hover:bg-white/10 hover:text-white" />
-        {fs.can && (
-          <Button variant="ghost" size="icon" className="text-white hover:bg-white/10 hover:text-white" onClick={fs.toggle} aria-label={fs.on ? 'Leave full screen' : 'Full screen'}>
-            {fs.on ? <Minimize /> : <Maximize />}
-          </Button>
-        )}
-      </div>
-      {game ? (
-        <div className="relative mx-[2vw] mb-[2vh] min-h-0 flex-1 overflow-hidden rounded-[2em]">
-          <canvas ref={canvas} className="absolute inset-0 block size-full" role="img" aria-label="The arena" />
-          {board && (
-            <>
-              <ScoreStrip board={board} names={names} slots={game.slots} className="absolute inset-x-3 top-3 text-[1.1em]" />
-              <Banners board={board} names={names} />
-              {board.phase === 'over' && (
-                <Results
-                  board={board}
-                  names={names}
-                  slots={game.slots}
-                  onAgain={start}
-                  again="Again (or press Start on a phone)"
-                  extra={
-                    <Button variant="outline" onClick={() => setGame(null)}>
-                      Back to the lobby
-                    </Button>
-                  }
-                />
-              )}
-            </>
-          )}
-        </div>
-      ) : (
-        <TvLobby
-          code={code}
-          joinUrl={joinUrl}
-          view={view}
-          bots={bots}
-          setBots={setBots}
-          arena={arena}
-          setArena={setArena}
-          target={target}
-          setTarget={setTarget}
-          canStart={canStart}
-          onStart={start}
-          nameOf={nameOf}
-        />
-      )}
-    </div>
-  );
-}
-
-function TvLobby(props: {
-  code: string;
-  joinUrl: string;
-  view: RiotView | null;
-  bots: BotLevel | null;
-  setBots: (b: BotLevel | null) => void;
-  arena: ArenaPick;
-  setArena: (a: ArenaPick) => void;
-  target: number;
-  setTarget: (t: number) => void;
-  canStart: boolean;
-  onStart: () => void;
-  nameOf: (slot: number) => string;
-}) {
-  const { code, joinUrl, view, bots, setBots, arena, setArena, target, setTarget, canStart, onStart, nameOf } = props;
-  const slots = view?.slots ?? Array.from({ length: MAX_CRITTERS }, () => null);
-  return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[2.5vh] px-[4vw] pb-[4vh]">
-      <div className="text-center">
-        <p className="text-[1.3em] font-semibold text-white/80">On your phone, go to</p>
-        <p className="font-heading text-[2.4em] font-bold">{joinUrl}</p>
-        <p className="text-[1.3em] font-semibold text-white/80">and type the code</p>
-        <p className="font-heading text-[6em] leading-none font-bold tracking-[0.25em] text-[#ffc078]">{code}</p>
-      </div>
-      <div className="grid w-full max-w-[72em] grid-cols-3 gap-[1.2vw] lg:grid-cols-6">
-        {slots.map((s, i) => (
-          <div key={i} className="flex flex-col items-center gap-1 rounded-[1.5em] border-4 bg-white/10 p-[0.8em] text-center" style={{ borderColor: s || bots ? CRITTERS[i]!.color : 'transparent' }}>
-            <CritterFace slot={i} className="size-[3em]" dim={!s && !bots} />
-            <span className="font-heading text-[1.2em] font-bold">{s ? nameOf(i) : bots ? `Computer ${critterName(i)}` : 'Open'}</span>
-            <span className="text-[0.9em] text-white/75">{s ? (s.online ? 'Ready' : 'Phone away') : bots ? `${LEVEL_NAMES[bots]}, until someone joins` : 'Join with a phone'}</span>
-          </div>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-end justify-center gap-[1.5vw] text-slate-900">
-        <div className="flex flex-col gap-1.5 rounded-2xl bg-white/90 p-3">
-          <Label>Computer critters in empty spots</Label>
-          <Segmented label="Computer critters" value={bots ?? 'off'} onChange={(v) => setBots(v === 'off' ? null : v)} options={[{ value: 'off' as const, label: 'Off' }, ...LEVELS.map((l) => ({ value: l, label: LEVEL_NAMES[l] }))]} />
-        </div>
-        <div className="flex flex-col gap-1.5 rounded-2xl bg-white/90 p-3">
-          <Label htmlFor="rangriot-tv-arena">Arena</Label>
-          <select id="rangriot-tv-arena" className="h-10 rounded-lg border px-3 text-base" value={arena} onChange={(e) => setArena(e.target.value as ArenaPick)}>
-            {ARENA_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.value === 'all' ? 'Mix: a new one each round' : o.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="flex flex-col gap-1.5 rounded-2xl bg-white/90 p-3">
-          <Label>Points to win</Label>
-          <Segmented label="Points to win" value={target} onChange={setTarget} options={TARGETS.map((t) => ({ value: t, label: `${t}` }))} />
-        </div>
-        <Button size="lg" className="h-16 px-10 text-xl" onClick={onStart} disabled={!canStart}>
-          <Play /> Start the match
-        </Button>
-      </div>
-      <p className="text-white/80">{canStart ? 'Anyone can press Start on their phone too.' : view?.slots.some((s) => s) ? 'Turn on computer critters or wait for a second phone.' : 'Waiting for the first phone…'}</p>
-    </div>
-  );
-}
-
-// ---------- A phone as a controller ----------
-
-const PAD_KEY = 'games:rangriot:v1:pad';
-function padId(): string {
-  try {
-    const old = localStorage.getItem(PAD_KEY);
-    if (old && /^[a-zA-Z0-9]{16,40}$/.test(old)) return old;
-    const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
-    const id = Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => chars[b % chars.length]).join('');
-    localStorage.setItem(PAD_KEY, id);
-    return id;
-  } catch {
-    return Array.from({ length: 24 }, () => Math.floor(Math.random() * 36).toString(36)).join('');
-  }
-}
-
-export function RiotPad({ code }: { code: string }) {
-  const [id] = useState(padId);
-  const { view, gone, connected, error, send } = useRiotSocket(`/api/rangriot/games/${code}/socket?pad=${id}`);
-  const last = useRef({ at: 0, input: idlePad(), timer: undefined as ReturnType<typeof setTimeout> | undefined });
-  const you = view?.you ?? null;
-  const show = view?.show ?? NO_SHOW;
-  const mine = you !== null ? show.critters[you] : null;
-
-  // Controls go at most 30 times a second, but a button change goes at once; the latest always gets there.
-  const onInput = useCallback(
-    (i: Input) => {
-      const l = last.current;
-      const buttons = l.input.rang !== i.rang || l.input.dash !== i.dash || l.input.fire !== i.fire;
-      l.input = i;
-      const now = performance.now();
-      const go = () => {
-        l.at = performance.now();
-        send({ t: 'in', x: l.input.x, y: l.input.y, r: l.input.rang, d: l.input.dash, f: l.input.fire });
-      };
-      clearTimeout(l.timer);
-      if (now - l.at >= 33 || buttons) go();
-      else l.timer = setTimeout(go, 33 - (now - l.at));
-    },
-    [send],
-  );
-  // A go for this phone's person in each match their critter is in, the TV's number for it as
-  // the key: Again is a new match; a reconnect or reload isn't. The TV itself never counts.
-  const inMatch = !!mine && !mine.bot && show.phase !== 'lobby' && show.phase !== 'over' && show.match > 0;
-  useEffect(() => {
-    if (inMatch) trackPlay('rangriot', `${code}:${show.match}`);
-  }, [inMatch, code, show.match]);
-  // Buzz when your critter gets knocked out.
-  const wasIn = useRef(true);
-  useEffect(() => {
-    if (mine && show.phase === 'fight' && wasIn.current && !mine.alive) buzz([120, 60, 120]);
-    wasIn.current = !!mine?.alive;
-  }, [mine, show.phase]);
-
-  if (gone) return <Missing code={code} />;
-  if (!view)
-    return (
-      <div className="flex h-svh items-center justify-center gap-2 text-lg">
-        <LoaderCircle className="animate-spin" /> Joining {code}…
-      </div>
-    );
-  if (you === null)
-    return (
-      <TablePage title={`${NAME} · ${code}`} back="/rangriot" backLabel={NAME}>
-        <Panel>
-          <p className="text-lg font-semibold">This game is full: six critters already.</p>
-          <p className="text-muted-foreground">When someone leaves, you can take their spot.</p>
-          <Button size="lg" onClick={() => send({ t: 'join' })} className="self-start">
-            Try again
-          </Button>
-          {error && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-        </Panel>
-      </TablePage>
-    );
-
-  const look = CRITTERS[you]!;
-  const name = view.slots[you]?.name || critterName(you);
-  const status =
-    show.phase === 'lobby'
-      ? view.tv
-        ? 'You’re in! Start when everyone’s ready.'
-        : 'Waiting for the big screen…'
-      : show.phase === 'countdown'
-        ? 'Get ready…'
-        : show.phase === 'over'
-          ? show.winner === you
-            ? 'You won the match!'
-            : 'That match is over.'
-          : show.phase === 'roundEnd'
-            ? show.winner === you
-              ? 'You took the round!'
-              : 'Next round coming…'
-            : mine
-              ? mine.alive
-                ? 'Go get them!'
-                : 'You’re out this round. Watch the big screen.'
-              : 'Joining at the next match.';
-  return (
-    <div className="flex h-svh touch-none flex-col gap-3 overflow-hidden overscroll-none px-[max(0.75rem,env(safe-area-inset-left))] pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] text-white select-none [-webkit-touch-callout:none]" style={{ background: `linear-gradient(160deg, ${look.color}, #13293d)` }}>
-      <div className="flex items-center gap-3">
-        <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-white">
-          <CritterFace slot={you} className="size-10" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="font-heading block truncate text-xl font-bold">{name}</span>
-          <span className="block text-sm text-white/85">
-            {look.name} · {status}
-          </span>
-        </span>
-        {mine && show.phase !== 'lobby' && (
-          <span className="flex flex-col items-end gap-1 text-lg">
-            <Pips points={mine.points} target={show.target} color="#ffffff" />
-            {mine.ammo && <span className="rounded-full bg-black/30 px-2 text-xs font-semibold">{POWER_NAMES[mine.ammo]}</span>}
-          </span>
-        )}
-        {!connected && <WifiOff className="size-5" aria-label="Reconnecting" />}
-      </div>
-      {show.phase === 'lobby' || show.phase === 'over' ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4">
-          <Button size="lg" className="h-20 w-full max-w-xs bg-white text-2xl text-slate-900 hover:bg-white/90" onClick={() => send({ t: 'start' })} disabled={!view.tv}>
-            <Play /> {show.phase === 'over' ? 'Again!' : 'Start the match'}
-          </Button>
-          <p className="max-w-xs text-center text-white/85">Drag the left side to run and aim. Hold RANG to throw, tap it to swipe. DASH hops over pits. FIRE shoots a power-up. Watch the big screen!</p>
-          <Button
-            variant="ghost"
-            className="text-white hover:bg-white/10 hover:text-white"
-            onClick={() => {
-              send({ t: 'leave' });
-              navigate('/rangriot');
-            }}
-          >
-            <LogOut /> Leave the game
-          </Button>
-        </div>
-      ) : (
-        <TouchPad className="min-h-0 flex-1" color={look.color} ammo={!!mine?.ammo} onChange={onInput} />
-      )}
-    </div>
-  );
-}
-

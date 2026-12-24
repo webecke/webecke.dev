@@ -6,7 +6,7 @@
 import type { Person } from '../../shared/venue';
 
 /** Every kind of game a venue can hold. One join code is one venue, so one kind at a time. */
-export const VENUE_KINDS = ['table', 'undertow', 'royale', 'rangriot', 'bannerfall', 'solnox', 'tuned', 'party'] as const;
+export const VENUE_KINDS = ['table', 'undertow', 'bannerfall', 'solnox', 'party'] as const;
 export type VenueKind = (typeof VENUE_KINDS)[number];
 
 /** The signed-in person, as JSON ({ id, name, picture }), from the Worker. Absent for someone not signed in. */
