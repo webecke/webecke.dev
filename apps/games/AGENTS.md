@@ -392,10 +392,10 @@ old links (`/undertow/<CODE>` and `/undertow/<CODE>/tv`) forward to wherever the
 now (`CodeForward`), and the front page's Back to your party replaces Back to game.
 
 - **Three maps** (`shared/undertow/maps.ts`): **the Station** (nine rooms in a grid, the
-  default), **the Wreck** (a sunken liner with two long decks) and **the Vents** (a ring
-  corridor round a sub bay), or **Surprise me**, drawn at random for each dive. The host
+  default), **the Wreck** (a liner snapped in two, joined by two crossings) and **the Vents**
+  (a mine of odd-shaped caves spreading from a round crater), or **Surprise me**, drawn at random for each dive. The host
   picks in the room's Settings, and practice has the same picker (`MapPicker`). A map is
-  data (`MapDef`): rooms, corridors, furniture, jobs, fixes, pipes, the bell, where
+  data (`MapDef`): rooms (boxes, with `more` boxes joined on for other shapes), corridors, furniture, jobs, fixes, pipes, the bell, where
   everyone gathers, and its colors. `GameMap` (`map.ts`) does walking, seeing and paths
   for any of them. Every map has a `fuse`, a `valve-west` and a `valve-east`. Settings and
   dives from before there was a choice have no map: they're on the Station (`mapOf`).

@@ -6,24 +6,53 @@
 import { cn } from '@webecke/ui';
 import { Dices } from 'lucide-react';
 import { useEffect, useRef, type MutableRefObject, type ReactNode } from 'react';
-import type { GameMap } from '../../../shared/undertow/map';
+import { roomParts, type GameMap, type RoomDef } from '../../../shared/undertow/map';
 import { MAPS, mapOf, type MapChoice } from '../../../shared/undertow/maps';
 import { MAP_CHOICES, type GameView } from '../../../shared/undertow/online';
 import { fixNeeded } from '../../../shared/undertow/game';
 import type { Me } from './Stage';
 
+/** A room's floor in one color, with a line round the whole of it (not round each part). */
+export function RoomShape({ room, fill, line, stroke, className }: { room: RoomDef; fill: string; line: string; stroke: number; className?: string }) {
+  const parts = roomParts(room);
+  return (
+    <g className={className}>
+      {parts.map((p, i) => (
+        <rect key={i} x={p.x - stroke / 2} y={p.y - stroke / 2} width={p.w + stroke} height={p.h + stroke} rx={0.3} fill={line} />
+      ))}
+      {parts.map((p, i) => (
+        <rect key={i} x={p.x + stroke / 2} y={p.y + stroke / 2} width={p.w - stroke} height={p.h - stroke} fill={fill} />
+      ))}
+      {/* Where two parts meet, no line between them. */}
+      {parts.slice(1).map((p, i) => {
+        const x0 = Math.max(p.x, room.x);
+        const x1 = Math.min(p.x + p.w, room.x + room.w);
+        const y0 = Math.max(p.y, room.y);
+        const y1 = Math.min(p.y + p.h, room.y + room.h);
+        const s = stroke / 2;
+        // A little over, so no hairline is left.
+        const e = s + 0.06;
+        // Side by side, or one above the other: open the edge they share.
+        const [x, y, w, h] = x1 > x0 ? [x0 + s, Math.min(y0, y1) - e, x1 - x0 - stroke, Math.abs(y1 - y0) + e * 2] : [Math.min(x0, x1) - e, y0 + s, Math.abs(x1 - x0) + e * 2, y1 - y0 - stroke];
+        return w > 0 && h > 0 ? <rect key={i} x={x} y={y} width={w} height={h} fill={fill} /> : null;
+      })}
+    </g>
+  );
+}
+
 /** A map's rooms and corridors, in an <svg> laid out in tiles. `here` (a room's name) is lit up. */
 export function MapShape({ map, names, here, stroke = 0.15 }: { map: GameMap; names?: boolean; here?: string | null; stroke?: number }) {
   return (
     <>
-      {map.shell && <polygon points={map.shell.map((p) => p.join(',')).join(' ')} fill={map.look.wall[1]} opacity={0.45} />}
+      {map.shells.map((s, i) => (
+        <polygon key={i} points={s.map((p) => p.join(',')).join(' ')} fill={map.look.wall[1]} opacity={0.45} />
+      ))}
       {map.halls.map((h, i) => (
         <rect key={i} x={h.x} y={h.y} width={h.w} height={h.h} fill={map.look.wall[0]} />
       ))}
       {map.rooms.map((r) => (
         <g key={r.id}>
-          <rect x={r.x} y={r.y} width={r.w} height={r.h} rx={0.4} fill={r.tint} stroke={map.look.face[0]} strokeWidth={stroke} />
-          {here === r.name && <rect x={r.x} y={r.y} width={r.w} height={r.h} rx={0.4} fill="#fff" fillOpacity={0.28} stroke="#fff" strokeWidth={stroke * 1.5} />}
+          <RoomShape room={r} fill={here === r.name ? `color-mix(in srgb, ${r.tint} 70%, white)` : r.tint} line={here === r.name ? '#fff' : map.look.face[0]} stroke={here === r.name ? stroke * 1.5 : stroke} />
           {names && (
             <text x={r.x + r.w / 2} y={r.y + r.h / 2 + 0.4} textAnchor="middle" fontSize={1.1} fontWeight={700} fill="rgba(255,255,255,0.8)">
               {r.name}

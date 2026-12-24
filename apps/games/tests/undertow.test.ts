@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { WebeckeUser } from '@webecke/sdk';
 import { handleUndertow } from '../worker/undertow/api';
 import type { Env } from '../worker/env';
-import { FLOOR, SEA } from '../shared/undertow/map';
+import { FLOOR, SEA, roomParts, type Rect } from '../shared/undertow/map';
 import { MAPS, MAP_IDS, mapOf } from '../shared/undertow/maps';
 import {
   DEFAULT_SETTINGS,
@@ -116,6 +116,17 @@ describe.each(MAP_IDS)('the map %s', (id) => {
     expect(m.spot('valve-west')!.x).toBeLessThan(m.spot('valve-east')!.x);
   });
 
+  it('keeps its rooms, corridors and furniture out of each other’s way', () => {
+    const over = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    for (const [i, r] of m.rooms.entries()) {
+      for (const o of [...m.rooms.slice(i + 1).flatMap(roomParts), ...m.halls]) for (const p of roomParts(r)) expect(over(p, o), `${r.id} ${JSON.stringify(o)}`).toBe(false);
+    }
+    for (const [i, f] of m.furniture.entries()) {
+      for (const o of m.furniture.slice(i + 1)) expect(over(f, o), JSON.stringify([f, o])).toBe(false);
+      for (let x = f.x; x < f.x + f.w; x++) for (let y = f.y; y < f.y + f.h; y++) expect(m.roomAt(x, y), JSON.stringify(f)).not.toBeNull();
+    }
+  });
+
   it('links its pipes both ways', () => {
     for (const p of m.pipes) {
       expect(p.links.length).toBeGreaterThan(0);
@@ -139,7 +150,7 @@ describe.each(MAP_IDS)('the map %s', (id) => {
     ok(d, seatOf(p), { t: 'open', id: job }, PLAY);
     ok(d, seatOf(p), { t: 'done', id: job }, PLAY + MIN_TASK_MS);
     // The far corner room can be walked in, however wide the map.
-    const far = m.rooms.reduce((a, r) => (r.x + r.w > a.x + a.w ? r : a));
+    const far = m.rooms.flatMap(roomParts).reduce((a, r) => (r.x + r.w > a.x + a.w ? r : a));
     put(p, { x: far.x + far.w - 0.5, y: far.y + 0.5 });
     expect(send(d, seatOf(p), { t: 'm', x: far.x + far.w - 0.4, y: far.y + 0.5 }, PLAY + 3000)).toEqual({ all: false, me: false });
     expect(send(d, seatOf(p), { t: 'm', x: far.x + far.w + 0.4, y: far.y + 0.5 }, PLAY + 6000)).toEqual({ all: false, me: true });

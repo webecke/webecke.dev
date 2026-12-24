@@ -6,7 +6,7 @@
  * game, SVG for the pages around it.
  */
 import { cn } from '@webecke/ui';
-import { SEA, type FurnitureKind, type GameMap, type Minigame } from '../../../shared/undertow/map';
+import { SEA, roomParts, type FurnitureKind, type GameMap, type Minigame, type Rect } from '../../../shared/undertow/map';
 import { SUITS } from '../../../shared/undertow/online';
 
 /** The station's drawing is laid out at this many units a tile. */
@@ -263,10 +263,10 @@ export function drawStation(map: GameMap, scale = STATION_SCALE, names = true): 
     g.fill();
   }
   // What the rooms are inside: a ship's plates, rusted, with its ribs showing.
-  if (map.shell) {
+  for (const shell of map.shells) {
     g.save();
     g.beginPath();
-    map.shell.forEach(([x, y], i) => (i ? g.lineTo(x * P, y * P) : g.moveTo(x * P, y * P)));
+    shell.forEach(([x, y], i) => (i ? g.lineTo(x * P, y * P) : g.moveTo(x * P, y * P)));
     g.closePath();
     const plates = g.createLinearGradient(0, 0, 0, ch);
     plates.addColorStop(0, shade(look.wall[1], -0.35));
@@ -279,7 +279,7 @@ export function drawStation(map: GameMap, scale = STATION_SCALE, names = true): 
     for (let x = 2; x < W; x += 3) line(g, x * P, 0, x * P, ch);
     g.strokeStyle = look.face[0];
     g.lineWidth = 8;
-    g.stroke(new Path2D(`M${map.shell.map(([x, y]) => `${x * P} ${y * P}`).join('L')}Z`));
+    g.stroke(new Path2D(`M${shell.map(([x, y]) => `${x * P} ${y * P}`).join('L')}Z`));
     g.restore();
   }
   // Floors: halls are grating, rooms are plates in their own tint.
@@ -302,7 +302,20 @@ export function drawStation(map: GameMap, scale = STATION_SCALE, names = true): 
     g.restore();
   }
   for (const r of map.rooms) {
-    g.fillStyle = r.tint;
+    const parts = roomParts(r);
+    const x0 = Math.min(...parts.map((p) => p.x));
+    const y0 = Math.min(...parts.map((p) => p.y));
+    const x1 = Math.max(...parts.map((p) => p.x + p.w));
+    const y1 = Math.max(...parts.map((p) => p.y + p.h));
+    drawFloor({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, parts, r.tint);
+  }
+  /** A room's floor: laid over the whole box `r` it fits in, and cut to its `parts`. */
+  function drawFloor(r: Rect, parts: Rect[], tint: string) {
+    g.save();
+    g.beginPath();
+    for (const p of parts) g.rect(p.x * P, p.y * P, p.w * P, p.h * P);
+    g.clip();
+    g.fillStyle = tint;
     g.fillRect(r.x * P, r.y * P, r.w * P, r.h * P);
     // A little brighter in the middle, darker toward the corners.
     const mx = (r.x + r.w / 2) * P;
@@ -328,6 +341,7 @@ export function drawStation(map: GameMap, scale = STATION_SCALE, names = true): 
         g.fillStyle = 'rgba(255,255,255,0.14)';
         g.fillRect(x * P + 3, y * P + 3, 2, 2);
       }
+    g.restore();
   }
   // Where the floor meets the hull, a soft shadow on the floor. Deeper under the walls
   // above (their faces stand over the floor in this view), lighter at the others.

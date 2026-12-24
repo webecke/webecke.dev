@@ -23,7 +23,7 @@ import type { GameView, PlayerView } from '../../../shared/undertow/online';
 import { useFullscreen } from '../../tv';
 import { DiverBadge, drawStation } from './art';
 import { EmergencyFrame, EmergencySplash, FIX_NAMES, FixList, SABOTAGE_WORDS, SabotageIcon, URGENT_SECS, sabotageLine, useSabotageEvent } from './Emergency';
-import { MapShape } from './MapView';
+import { MapShape, RoomShape } from './MapView';
 import { Clock, HelmetMark, useLeft } from './parts';
 import { WHY, storyText } from './Screen';
 
@@ -316,10 +316,7 @@ function Station({ g }: { g: GameView }) {
           <rect x={-map.w} y={-map.h} width={map.w * 3} height={map.h * 3} fill="#020a14" opacity={sab ? 0.62 : 0.15} className="transition-opacity duration-700" />
           {map.rooms.map((r) =>
             lit.has(r.id) ? (
-              <g key={r.id}>
-                <rect x={r.x} y={r.y} width={r.w} height={r.h} rx={0.3} className="siren-wash fill-(--siren)" fillOpacity={0.45} />
-                <rect x={r.x} y={r.y} width={r.w} height={r.h} rx={0.3} fill="none" className="stroke-(--siren)" strokeWidth={0.3} />
-              </g>
+              <RoomShape key={r.id} room={r} fill="color-mix(in srgb, var(--siren) 45%, #12060a)" line="var(--siren)" stroke={0.35} />
             ) : null,
           )}
           {map.rooms.map((r) => fixes.some((f) => f.room === r.id) ? null : (
@@ -361,7 +358,8 @@ function FixMark({ map, fix, done }: { map: GameMap; fix: Fix; done: boolean }) 
   const says = `${FIX_NAMES[fix.id]} · ${room.name}`;
   const w = says.length * 0.72 + 1.4;
   const left = Math.max(0.2, Math.min(map.w - w - 0.2, room.x + room.w / 2 - w / 2));
-  const top = Math.max(0.2, room.y - 1.2);
+  // Over the room's top edge, or its bottom one when the mark itself is up there.
+  const top = y - room.y > 2.5 ? Math.max(0.2, room.y - 1.2) : Math.min(map.h - 2.4, room.y + room.h - 1);
   return (
     <g>
       {!done && <circle cx={x} cy={y} r={1.8} fill="none" strokeWidth={0.35} className="siren-blink stroke-(--siren)" />}

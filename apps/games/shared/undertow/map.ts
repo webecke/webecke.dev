@@ -34,7 +34,12 @@ export interface RoomDef extends Rect {
   name: string;
   /** The floor's tint on the page. */
   tint: string;
+  /** More floor joined onto it, for a room that isn't a plain box (round, L-shaped, a ship's bow). */
+  more?: Rect[];
 }
+
+/** Every box of floor a room is made of. */
+export const roomParts = (r: RoomDef): Rect[] => [r, ...(r.more ?? [])];
 
 export type FurnitureKind =
   | 'pool'
@@ -110,8 +115,8 @@ export interface MapDef<Id extends string = string> {
   w: number;
   h: number;
   look: Look;
-  /** The outline of what the rooms are inside (a ship's hull), as x, y pairs, if there is one. Only for show. */
-  shell?: [number, number][];
+  /** Outlines of what the rooms are inside (a ship's hull, in pieces), each as x, y pairs. Only for show. */
+  shells?: [number, number][][];
   rooms: RoomDef[];
   /** The corridors and doorways, two tiles wide. */
   halls: Rect[];
@@ -142,7 +147,7 @@ export class GameMap<Id extends string = string> {
   readonly w: number;
   readonly h: number;
   readonly look: Look;
-  readonly shell: [number, number][] | undefined;
+  readonly shells: [number, number][][];
   readonly rooms: RoomDef[];
   readonly halls: Rect[];
   readonly furniture: Furniture[];
@@ -161,7 +166,7 @@ export class GameMap<Id extends string = string> {
     this.w = def.w;
     this.h = def.h;
     this.look = def.look;
-    this.shell = def.shell;
+    this.shells = def.shells ?? [];
     this.rooms = def.rooms;
     this.halls = def.halls;
     this.furniture = def.furniture;
@@ -174,7 +179,7 @@ export class GameMap<Id extends string = string> {
     const fill = (r: Rect, v: number) => {
       for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) this.grid[y * def.w + x] = v;
     };
-    for (const r of def.rooms) fill(r, FLOOR);
+    for (const r of def.rooms) for (const part of roomParts(r)) fill(part, FLOOR);
     for (const r of def.halls) fill(r, FLOOR);
     for (const f of def.furniture) fill(f, f.tall ? TALL : LOW);
   }
@@ -254,7 +259,7 @@ export class GameMap<Id extends string = string> {
 
   /** The room at a point, or null in a corridor. */
   roomAt(x: number, y: number): RoomDef | null {
-    return this.rooms.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) ?? null;
+    return this.rooms.find((r) => roomParts(r).some((p) => x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h)) ?? null;
   }
 
   /** Where `n` divers stand around the gathering place at the start and after a meeting. */
