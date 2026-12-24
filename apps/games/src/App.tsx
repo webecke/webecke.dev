@@ -55,6 +55,8 @@
  *         /lowstar  Lowstar's tower and squad;  /lowstar/summon  summoning;
  *                  /lowstar/heroes  every hero you have;  /lowstar/heroes/<id>  one hero;
  *                  /lowstar/floor/<n>  a fight on floor n
+ *         /gambit  Gambit Grove: coaches, lessons, puzzles;  /gambit/play/<coach>  a game against a coach;
+ *               /gambit/lessons/<id>  a lesson;  /gambit/today  today's puzzle;  /gambit/puzzles(/<theme>)  the puzzle trainer
  *         /gemnook  Gem Nook's pictures;  /gemnook/<n>  picture n
  *         /wordwood  Wordwood's levels;  /wordwood/<n>  level n;  /wordwood/today  today's search;
  *                  /wordwood/leaderboard…  its leaderboards (see WordwoodLeaderboard.tsx)
@@ -84,6 +86,7 @@ import { loadProgress } from './games/waddle/storage';
 import type { ArcadeGame } from '../shared/arcade';
 import { levelAt } from '../shared/weave-levels';
 import { isLevelNumber as gemnookLevel } from '../shared/gemnook-levels';
+import { isBotId as gambitBot, isTheme as gambitTheme } from '../shared/gambit/names';
 import { isLevelNumber as wordwoodLevel } from '../shared/wordwood';
 import { parseRound as wordwoodRound } from '../shared/wordwood-board';
 import { ArcadeLeaderboardPage } from './games/arcade/Leaderboard';
@@ -191,6 +194,11 @@ const WeaveMap = lazy(() => import('./games/weave/WeaveMap').then((m) => ({ defa
 const Tutorial = lazy(() => import('./tutorial/Tutorial').then((m) => ({ default: m.Tutorial })));
 const WeaveLeaderboard = lazy(() => import('./games/weave/WeaveLeaderboard').then((m) => ({ default: m.WeaveLeaderboardPage })));
 const WeavePlay = lazy(() => import('./games/weave/WeavePlay').then((m) => ({ default: m.WeavePlay })));
+const GambitHome = lazy(() => import('./games/gambit/Home').then((m) => ({ default: m.GambitHome })));
+const GambitPlay = lazy(() => import('./games/gambit/PlayPage').then((m) => ({ default: m.GambitPlay })));
+const GambitLesson = lazy(() => import('./games/gambit/LessonPage').then((m) => ({ default: m.GambitLesson })));
+const GambitDaily = lazy(() => import('./games/gambit/PuzzlePage').then((m) => ({ default: m.GambitDaily })));
+const GambitTrainer = lazy(() => import('./games/gambit/PuzzlePage').then((m) => ({ default: m.GambitTrainer })));
 const GemnookHome = lazy(() => import('./games/gemnook/GemPages').then((m) => ({ default: m.GemnookHome })));
 const StatsPage = lazy(() => import('./StatsPage').then((m) => ({ default: m.StatsPage })));
 const GemnookPlay = lazy(() => import('./games/gemnook/GemPages').then((m) => ({ default: m.GemnookPlay })));
@@ -212,7 +220,7 @@ export function App() {
       {!tv && (
         <Header
           appName="Webecke Games"
-          wide={path === '/' || /^\/stats(\/|$)/.test(path) || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || path.startsWith('/tuned') || path === '/quips' || path.startsWith('/party') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || path.startsWith('/rangriot') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/skullking(\/|$)/.test(path) || /^\/(ember|chalice)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || /^\/beacon(\/(armory|workshop|campaign))?$/.test(path) || path === '/gatecrash' || path === '/nightshift' || path === '/puppatch' || path.startsWith('/puppatch/') || /^\/bannerfall(\/(campaign|battle|together|troops|(?:[A-Z]{2}){2,3}))?$/.test(path) || /^\/solnox(\/|$)/.test(path) || /^\/lowstar(\/(summon|heroes|floor\/[1-9]\d*))?$/.test(path)}
+          wide={path === '/' || /^\/stats(\/|$)/.test(path) || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || path.startsWith('/tuned') || path === '/quips' || path.startsWith('/party') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || path.startsWith('/rangriot') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/skullking(\/|$)/.test(path) || /^\/(ember|chalice|gambit)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || /^\/beacon(\/(armory|workshop|campaign))?$/.test(path) || path === '/gatecrash' || path === '/nightshift' || path === '/puppatch' || path.startsWith('/puppatch/') || /^\/bannerfall(\/(campaign|battle|together|troops|(?:[A-Z]{2}){2,3}))?$/.test(path) || /^\/solnox(\/|$)/.test(path) || /^\/lowstar(\/(summon|heroes|floor\/[1-9]\d*))?$/.test(path)}
         />
       )}
       {!tv && <OfflineNote />}
@@ -795,6 +803,45 @@ function Page({ path: asked }: { path: string }) {
   const riot = path.match(/^\/rangriot\/((?:[B-DF-HJ-NP-TV-XZ]{2}){2,3})(\/tv)?$/);
   // Party mode is a party room now: old links go to wherever their code is.
   if (riot) return <CodeForward key={path} code={riot[1]!} back="/rangriot" />;
+  if (path === '/gambit')
+    return (
+      <Loading>
+        <GambitHome />
+      </Loading>
+    );
+  const gambitPlay = path.match(/^\/gambit\/play\/([a-z]+)$/);
+  if (gambitPlay) {
+    if (!gambitBot(gambitPlay[1]!)) return <NotFound text="There’s no coach by that name." back="/gambit" />;
+    return (
+      <Loading>
+        <GambitPlay key={gambitPlay[1]} botId={gambitPlay[1]!} />
+      </Loading>
+    );
+  }
+  const gambitLesson = path.match(/^\/gambit\/lessons\/([a-z-]+)$/);
+  if (gambitLesson) {
+    return (
+      <Loading>
+        <GambitLesson key={gambitLesson[1]} id={gambitLesson[1]!} />
+      </Loading>
+    );
+  }
+  if (path === '/gambit/today')
+    return (
+      <Loading>
+        <GambitDaily key={today()} />
+      </Loading>
+    );
+  const gambitTrainer = path.match(/^\/gambit\/puzzles(?:\/([a-z0-9]+))?$/);
+  if (gambitTrainer) {
+    const theme = gambitTrainer[1] ?? null;
+    if (theme && !gambitTheme(theme)) return <NotFound text="There’s no puzzle theme by that name." back="/gambit/puzzles" />;
+    return (
+      <Loading>
+        <GambitTrainer key={theme ?? 'all'} theme={theme} />
+      </Loading>
+    );
+  }
   if (path === '/gemnook')
     return (
       <Loading>

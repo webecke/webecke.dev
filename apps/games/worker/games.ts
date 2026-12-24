@@ -82,6 +82,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   ember: async () => fail('Not found', 404),
   // Chalice is played on one phone, against a friend or the computer: nothing on the server.
   chalice: async () => fail('Not found', 404),
+  // Gambit Grove thinks on the phone; its progress is an account save, so it has no API.
+  gambit: async () => fail('Not found', 404),
   // Pulse keeps your best scores on the phone: nothing on the server.
   pulse: async () => fail('Not found', 404),
   // Star Slice keeps its levels on the phone; signed in, how many you've finished goes on its leaderboard.
