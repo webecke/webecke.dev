@@ -3268,6 +3268,189 @@ html.play-full .party-pause {
 }
 
 /*
+ * Ninefold: cobalt and coral on cool white, like graph paper; coral on a deep ink-blue by
+ * night. The board is paper with ink numbers by day and slate with chalk numbers by night;
+ * numbers you put in are cobalt (sky blue by night), wrong ones coral red.
+ */
+:root[data-theme='ninefold'] {
+  --brand: #2549b8;
+  --brand-accent: #ff6b5b;
+  --background: #f1f4fb;
+  --muted: #e3e8f5;
+  --muted-foreground: #4a5578;
+  --border: #d3dbee;
+  --input: #b9c4e2;
+  --nf-gold: #ffc857;
+  --nf-gold-ink: #c48a00;
+  --nf-paper: #ffffff;
+  --nf-line: #c9d2ec;
+  --nf-thick: #1b2f73;
+  --nf-ink: #1b2f73;
+  --nf-mine: #2549b8;
+  --nf-wrong: #e2483a;
+  --nf-wrong-bg: #ffe3df;
+  --nf-peer: #eaeffb;
+  --nf-same: #cbd7f8;
+  --nf-sel: #a9bef5;
+  --nf-note: #5a6aa8;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='ninefold'] {
+    --background: #0d1430;
+    --card: #141d40;
+    --muted: #1b2650;
+    --muted-foreground: #b3bde0;
+    --border: #28356a;
+    --input: #344383;
+    --nf-gold-ink: #ffc857;
+    --nf-paper: #18224a;
+    --nf-line: #2c3a72;
+    --nf-thick: #7d93e0;
+    --nf-ink: #e8ecfb;
+    --nf-mine: #8fb3ff;
+    --nf-wrong: #ff8a7d;
+    --nf-wrong-bg: #4a2232;
+    --nf-peer: #1f2b5a;
+    --nf-same: #2f4290;
+    --nf-sel: #3d56b8;
+    --nf-note: #a9b6e6;
+  }
+}
+.ninefold-hero {
+  background:
+    radial-gradient(60% 70% at 90% 0%, rgb(255 107 91 / 0.35), transparent 60%),
+    radial-gradient(50% 60% at 0% 100%, rgb(143 179 255 / 0.3), transparent 60%),
+    linear-gradient(160deg, #2549b8, #16297a 80%);
+}
+.nf-hero-grid {
+  transform: rotate(-8deg);
+  font-family: var(--font-heading);
+  border: 2px solid rgb(255 255 255 / 0.6);
+}
+.nf-hero-grid span {
+  border: 1px solid rgb(255 255 255 / 0.35);
+}
+.nf-board {
+  container-type: inline-size;
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: 3px;
+  background: var(--nf-thick);
+  box-shadow: 0 12px 32px -18px rgb(22 41 122 / 0.6);
+  touch-action: manipulation;
+  outline: none;
+}
+.nf-board:focus-visible {
+  box-shadow: 0 0 0 3px var(--ring), 0 12px 32px -18px rgb(22 41 122 / 0.6);
+}
+.nf-board.nf-making {
+  background: var(--muted);
+  box-shadow: none;
+}
+.nf-box {
+  grid-auto-rows: 1fr;
+  gap: 1px;
+  background: var(--nf-line);
+}
+.nf-cover {
+  background: var(--nf-paper);
+}
+.nf-cell {
+  background: var(--nf-paper);
+  cursor: pointer;
+  transition: background-color 0.12s;
+}
+.nf-peer { background: var(--nf-peer); }
+.nf-same { background: var(--nf-same); }
+.nf-sel { background: var(--nf-sel); }
+.nf-digit {
+  font-family: var(--font-heading);
+  font-size: calc(100cqw / var(--n) * 0.6);
+  line-height: 1;
+}
+.nf-given { color: var(--nf-ink); font-weight: 700; }
+.nf-mine { color: var(--nf-mine); font-weight: 600; }
+.nf-wrong { color: var(--nf-wrong); font-weight: 600; }
+.nf-cell:has(.nf-wrong) { background: var(--nf-wrong-bg); }
+.nf-cell.nf-sel:has(.nf-wrong) { background: color-mix(in srgb, var(--nf-wrong-bg) 55%, var(--nf-sel)); }
+.nf-clash { text-decoration: underline wavy var(--nf-wrong) 1px; text-underline-offset: 4px; }
+.nf-notes { padding: 6%; }
+.nf-note {
+  color: var(--nf-note);
+  font-size: calc(100cqw / var(--n) * 0.26);
+  line-height: 1;
+  font-weight: 600;
+}
+.nf-note-hot {
+  color: var(--nf-paper);
+  background: var(--nf-mine);
+  border-radius: 999px;
+}
+.nf-glow { animation: nf-glow 0.7s ease-out; }
+@keyframes nf-glow {
+  0% { background: var(--nf-paper); }
+  40% { background: color-mix(in srgb, var(--nf-gold) 55%, var(--nf-paper)); }
+}
+.nf-hinted { animation: nf-hint 1.2s ease-out; }
+@keyframes nf-hint {
+  0%, 60% { background: color-mix(in srgb, var(--nf-gold) 70%, var(--nf-paper)); }
+}
+.nf-shake .nf-digit { display: inline-block; animation: nf-shake 0.4s ease-in-out; }
+@keyframes nf-shake {
+  20%, 60% { transform: translateX(-3px); }
+  40%, 80% { transform: translateX(3px); }
+}
+.nf-done .nf-cell { animation: nf-wave 0.6s ease-in-out both; animation-delay: var(--d, 0s); }
+@keyframes nf-wave {
+  0%, 100% { background: var(--nf-paper); transform: scale(1); }
+  45% { background: color-mix(in srgb, var(--nf-gold) 50%, var(--nf-paper)); transform: scale(0.92); }
+}
+.nf-key, .nf-tool, .nf-mode {
+  touch-action: manipulation;
+  background: var(--card);
+  box-shadow: var(--shadow-card), inset 0 0 0 1px var(--border);
+  color: var(--nf-mine);
+}
+.nf-tool, .nf-mode { color: var(--foreground); }
+.nf-key:hover:not(:disabled), .nf-tool:hover:not(:disabled), .nf-mode:hover {
+  background: color-mix(in srgb, var(--primary) 8%, var(--card));
+}
+.nf-key-note span:first-child {
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--nf-note);
+}
+.nf-tool-on {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: none;
+}
+.nf-tool-on:hover:not(:disabled) { background: var(--primary); }
+.nf-tile-done {
+  background: color-mix(in srgb, var(--nf-gold) 20%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nf-gold) 55%, transparent);
+}
+.nf-tile-now {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 70%, transparent);
+}
+.nf-finish {
+  background:
+    radial-gradient(80% 90% at 50% 0%, rgb(255 200 87 / 0.32), transparent 70%),
+    color-mix(in srgb, var(--primary) 8%, var(--card));
+}
+.nf-finish-stars svg { animation: nf-star 0.5s ease-out both; }
+.nf-finish-stars svg:nth-child(2) { animation-delay: 0.15s; }
+.nf-finish-stars svg:nth-child(3) { animation-delay: 0.3s; }
+@keyframes nf-star {
+  0% { transform: scale(0.2) rotate(-30deg); opacity: 0; }
+  70% { transform: scale(1.2) rotate(8deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nf-glow, .nf-hinted, .nf-shake .nf-digit, .nf-done .nf-cell, .nf-finish-stars svg { animation: none; }
+}
+
+/*
  * Tuned In's broadcast: a radio station out in deep space. Deep violet night with the warm
  * amber glow of an old tuning dial, and stars. Dark in both modes (the game is its own
  * world, like Undertow's abyss). The dial's band colors live in Dial.tsx.
