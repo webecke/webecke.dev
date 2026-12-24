@@ -215,9 +215,8 @@ type Result = { winners: string[] };   // seats' public keys; empty for no winne
 - A game with one winner names them; a tie names everyone tied.
 - A team game names everyone on the winning team.
 - A game nobody won, or one the host ended, names nobody.
-- **A co-op game** (everyone on one side, like two-player Tuned In) names everyone when
-  they do well, and nobody otherwise. For two-player Tuned In, doing well is finishing
-  "Crystal clear" (60% of the points or more; `rating` in `shared/tuned/online.ts`).
+- **A co-op game** (everyone on one side) names everyone when they do well, and nobody
+  otherwise.
 
 Wins only need winners, so that's all a result has for now. Quest will need places
 (first, second…), so `places` can be added then without changing any game that only
@@ -389,8 +388,7 @@ which covers the room's, keeps its own.
   over joining, leaving, kicking, starting, Play again and ending, so those go from
   Tuned In's messages. Its own are clue, switch channel, play (start with the clues that are in), tune, unlock, reveal, pass and
   next.
-- **Result:** with 3 or more players, whoever scored most (ties share it). With 2, it's
-  co-op: both win if they finish "Crystal clear", neither otherwise.
+- **Result:** whoever scored most (ties share it), with 2 players too.
 - **Screens:** today's tuning, reveal and end screens, and today's TV page, without
   their own lobby and room list.
 
@@ -511,7 +509,7 @@ Each step is one pull request:
 
 - Guests pick a name.
 - A TV needs someone signed in.
-- Co-op games: everyone wins when they do well (two-player Tuned In: "Crystal clear").
+- Co-op games: everyone wins when they do well.
 - Who plays when there are too many: chosen when the room is opened (host picks, or take
   turns), changeable later.
 - Party is a small button at the top of the games front page, at `/party`.

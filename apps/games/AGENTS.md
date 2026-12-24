@@ -490,9 +490,8 @@ TV ones too, go to wherever the code is now (`CodeForward`), or say it's gone.
 - **Scoring** (`BANDS` in `shared/tuned/online.ts`): right on the signal or one notch off
   scores 5 ("Locked on"), 2 to 6 off 3, 7 to 11 off 2, 12 to 16 off 1, further 0. The one
   on the mic scores **double the median** of the locked needles' points (`cluePoints`), so
-  one needle way off can't sink a good clue (0 if nobody locked in). With two players
-  that's double the other's points, and the end shows the clues' total together out of 10
-  a round, with a rating (`rating`).
+  one needle way off can't sink a good clue (0 if nobody locked in). Two players
+  are scored the same way: the giver gets double the other's points, and the top score wins.
 - **Setup.** The host picks 1, 2 or 3 clues each and a timer (none, relaxed or quick;
   relaxed to start with). Writing together has one clock: the time for a clue, times the
   clues each.
@@ -558,9 +557,7 @@ with the shelf's games going by while none is picked (`.party-marquee` in
   except over a full-screen game (Sol & Nox's level card, Bannerfall's battle).
 - **Tuned In** is the first (`shared/tuned/activity.ts`): its own rules, with the room
   doing the lobby, joining, Play again and ending (the room's host counts as its host).
-  Three or more: the top score wins (ties share). Two play together, so both win at
-  "Crystal clear" (60% of the most they could score) or better, and neither below. Its
-  pages reuse Tuned In's own screens (`TunedPlay`, `TunedSettings`, `TunedTvScreen`).
+  The top score wins (ties share), with two players too. Its pages reuse Tuned In's own screens (`TunedPlay`, `TunedSettings`, `TunedTvScreen`).
 - Each seated player's phone counts a play of the game as it starts
   (`trackPlay(id, 'party:<code>:<game>')`).
 - **Where a game runs** (`runsOn`): on the server (its rules decide), on the **lead TV**

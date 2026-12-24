@@ -30,8 +30,6 @@ export const BANDS = [
 
 /** The most one needle can score in a round. */
 export const TOP_POINTS = 5;
-/** The most a clue can score the one on the mic: double a needle's. */
-export const TOP_CLUE_POINTS = 2 * TOP_POINTS;
 
 /** A needle's points: by how many notches it's off the signal. */
 export function pointsFor(needle: number, signal: number): number {
@@ -54,17 +52,6 @@ export function cluePoints(points: readonly number[]): number {
   const s = [...points].sort((a, b) => a - b);
   // The two middle scores; with an odd number of needles, both are the same one.
   return s[Math.floor((s.length - 1) / 2)]! + s[Math.floor(s.length / 2)]!;
-}
-
-/** How a game of two did together, as a share of the most they could have scored. */
-export function rating(score: number, rounds: number): string {
-  if (rounds === 0) return 'Off the air';
-  const share = score / (rounds * TOP_CLUE_POINTS);
-  if (share >= 0.8) return 'Perfectly tuned in';
-  if (share >= 0.6) return 'Crystal clear';
-  if (share >= 0.4) return 'Coming in clear';
-  if (share >= 0.2) return 'Through the static';
-  return 'Lost in space';
 }
 
 export const MIN_PLAYERS = 2;

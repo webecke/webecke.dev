@@ -376,21 +376,27 @@ describe('playing Tuned In', () => {
     expect(e.send(ben, { t: 'act', m: { t: 'next' } })).toEqual({ error: 'This game is over.' });
   });
 
-  it('gives two players both a win when they tune in well together, and neither otherwise', () => {
-    const together = (aim: (s: number) => number) => {
+  it('gives the better score of two the win, and shares a tie', () => {
+    const two = (aims: (s: number) => number) => {
       const e = evening();
       e.arrive(ben);
       e.ok(ben, { t: 'join', name: 'Ben' });
       e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'off' } });
-      playOut(e, [annPhone, ben], aim);
-      return e.d;
+      playOut(e, [annPhone, ben], aims);
+      return e;
     };
-    const good = together((s) => s);
-    expect(good.now!.winners).toHaveLength(2);
-    expect(good.seats.map((s) => s.wins)).toEqual([1, 1]);
-    const bad = together((s) => (s + 50) % 101);
-    expect(bad.now!.winners).toEqual([]);
-    expect(bad.seats.map((s) => s.wins)).toEqual([0, 0]);
+    // Both tune right on: 5 for the needle and 10 for the clue, each.
+    const tie = two((s) => s);
+    expect(tie.game().players.map((p) => p.score)).toEqual([15, 15]);
+    expect(tie.d.seats.map((s) => s.wins)).toEqual([1, 1]);
+    // Only the first round's needle is on: 5 for whoever tuned it, 10 for the clue.
+    let round = 0;
+    const won = two((s) => (round++ === 0 ? s : (s + 50) % 101));
+    const first = won.game().history[0]!.giver;
+    expect(won.game().players.map((p) => p.score).sort((a, b) => a - b)).toEqual([5, 10]);
+    expect(won.d.now!.winners).toEqual([first]);
+    // Nobody scored: nobody wins.
+    expect(two((s) => (s + 50) % 101).d.now!.winners).toEqual([]);
   });
 
   it('plays again with the same settings, and ends with nobody winning', () => {

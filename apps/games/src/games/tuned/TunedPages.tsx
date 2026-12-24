@@ -46,9 +46,7 @@ import {
   MAX_PLAYERS,
   MIN_PLAYERS,
   TIMER_MS,
-  TOP_CLUE_POINTS,
   TOP_POINTS,
-  rating,
   tidyClue,
   WRITE_TOGETHER,
   type ClientMessage,
@@ -278,7 +276,7 @@ export function TunedHome() {
             </ul>
             <p className="text-muted-foreground text-sm">
               The dial has 100 notches. Right on the signal, or one notch off, scores {TOP_POINTS}. Then each band is five notches wider on each side: 3, 2, then 1. Whoever gave
-              the clue scores double the middle of everyone’s points (the median), so one needle way off can’t sink a good clue. With two of you, you score together.
+              the clue scores double the middle of everyone’s points (the median), so one needle way off can’t sink a good clue.
             </p>
           </div>
         </div>
@@ -601,7 +599,6 @@ function Reveal({ g, send, disabled }: StageProps) {
   const r = g.round!;
   const needles = revealNeedles(g);
   const next = g.players.find((p) => p.key === g.next);
-  const two = g.players.length === 2;
   return (
     <>
       <RoundLine g={g} />
@@ -617,7 +614,7 @@ function Reveal({ g, send, disabled }: StageProps) {
             <Mic className="size-4 shrink-0" />
             <span className="flex-1">
               <strong>{r.giverName}</strong>, for the clue
-              {two || needles.length < 2 ? ', double' : ', double the middle score'}
+              {needles.length < 2 ? ', double' : ', double the middle score'}
             </span>
             <span className="font-heading text-lg font-bold tabular-nums" style={{ color: clueColor(r.giverPoints ?? 0) }}>
               +{r.giverPoints ?? 0}
@@ -653,56 +650,39 @@ function Reveal({ g, send, disabled }: StageProps) {
   );
 }
 
-/** The end: how the two of you did together, or the scoreboard, and every round. */
+/** The end: who won, the scoreboard and every round. */
 function Over({ g, send, disabled, again }: StageProps & { again: boolean }) {
   const history = g.history ?? [];
-  const two = g.players.length === 2;
-  const together = history.reduce((n, r) => n + r.giverPoints, 0);
   const ranked = [...g.players].sort((a, b) => b.score - a.score);
   const place = (p: PlayerView) => 1 + ranked.filter((q) => q.score > p.score).length;
   return (
     <>
       <div className="tuned-sky flex flex-col items-center gap-2 rounded-2xl border p-6 text-center text-white">
-        {two ? (
-          <>
-            <span className="text-sm tracking-[0.25em] text-white/75 uppercase">Together</span>
-            <span className="font-heading text-6xl font-bold">
-              {together}
-              <span className="text-2xl text-white/60"> / {history.length * TOP_CLUE_POINTS}</span>
-            </span>
-            <span className="text-(--brand-accent) text-2xl font-bold">{rating(together, history.length)}</span>
-          </>
-        ) : (
-          <>
-            <span className="text-sm tracking-[0.25em] text-white/75 uppercase">Signing off</span>
-            <span className="font-heading text-4xl font-bold">
-              {ranked[0]
-                ? `${ranked
-                    .filter((p) => p.score === ranked[0]!.score)
-                    .map((p) => p.name)
-                    .join(' & ')} ${ranked.filter((p) => p.score === ranked[0]!.score).length > 1 ? 'tie' : 'wins'}`
-                : 'Game over'}
-            </span>
-          </>
-        )}
+        <span className="text-sm tracking-[0.25em] text-white/75 uppercase">Signing off</span>
+        <span className="font-heading text-4xl font-bold">
+          {ranked[0]
+            ? `${ranked
+                .filter((p) => p.score === ranked[0]!.score)
+                .map((p) => p.name)
+                .join(' & ')} ${ranked.filter((p) => p.score === ranked[0]!.score).length > 1 ? 'tie' : 'wins'}`
+            : 'Game over'}
+        </span>
       </div>
-      {!two && (
-        <Panel title="Scores" icon={<Trophy className="text-(--brand-accent) size-5" />}>
-          <ol className="flex flex-col gap-2">
-            {ranked.map((p) => (
-              <li key={p.key} className={cn('flex min-h-12 items-center gap-3 rounded-xl px-3 py-1.5', place(p) === 1 ? 'bg-(--brand-accent)/15' : 'bg-muted/60')}>
-                <span className="font-heading w-6 text-center text-lg font-bold">{place(p)}</span>
-                <Avatar name={p.name} src={p.picture} className="size-8" />
-                <span className="flex-1 font-semibold">
-                  {p.name}
-                  {p.key === g.you?.key && <span className="text-muted-foreground text-sm font-normal"> (you)</span>}
-                </span>
-                <span className="font-heading text-xl font-bold tabular-nums">{p.score}</span>
-              </li>
-            ))}
-          </ol>
-        </Panel>
-      )}
+      <Panel title="Scores" icon={<Trophy className="text-(--brand-accent) size-5" />}>
+        <ol className="flex flex-col gap-2">
+          {ranked.map((p) => (
+            <li key={p.key} className={cn('flex min-h-12 items-center gap-3 rounded-xl px-3 py-1.5', place(p) === 1 ? 'bg-(--brand-accent)/15' : 'bg-muted/60')}>
+              <span className="font-heading w-6 text-center text-lg font-bold">{place(p)}</span>
+              <Avatar name={p.name} src={p.picture} className="size-8" />
+              <span className="flex-1 font-semibold">
+                {p.name}
+                {p.key === g.you?.key && <span className="text-muted-foreground text-sm font-normal"> (you)</span>}
+              </span>
+              <span className="font-heading text-xl font-bold tabular-nums">{p.score}</span>
+            </li>
+          ))}
+        </ol>
+      </Panel>
       {g.host && again && (
         <Button size="lg" onClick={() => send({ t: 'again' })} disabled={disabled}>
           <RefreshCw /> Play again
@@ -911,14 +891,7 @@ export function TunedTvScreen({ g, connected, corner }: { g: GameView; connected
         {g.phase === 'over' && (
           <>
             <p className="text-3xl tracking-[0.3em] text-white/70 uppercase">Signing off</p>
-            {g.players.length === 2 ? (
-              <p className="font-heading text-8xl font-bold">
-                {(g.history ?? []).reduce((n, h) => n + h.giverPoints, 0)}
-                <span className="text-4xl text-white/60"> / {(g.history ?? []).length * TOP_CLUE_POINTS}</span>
-              </p>
-            ) : (
-              <p className="font-heading text-7xl font-bold">{winners.length ? `${winners.join(' & ')} ${winners.length > 1 ? 'tie' : 'wins'}` : 'Game over'}</p>
-            )}
+            <p className="font-heading text-7xl font-bold">{winners.length ? `${winners.join(' & ')} ${winners.length > 1 ? 'tie' : 'wins'}` : 'Game over'}</p>
           </>
         )}
         {g.phase === 'cancelled' && <p className="text-4xl">{g.hostName} ended the game.</p>}

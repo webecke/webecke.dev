@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Prompt } from '../shared/tuned/game';
 import { CARDS } from '../shared/tuned/cards';
-import { CLUE_MAX, DIAL_MAX, MAX_PLAYERS, SWITCHES, TIMER_MS, cluePoints, parseClientMessage, pointsFor, rating, type ClientMessage } from '../shared/tuned/online';
+import { CLUE_MAX, DIAL_MAX, MAX_PLAYERS, SWITCHES, TIMER_MS, cluePoints, parseClientMessage, pointsFor, type ClientMessage } from '../shared/tuned/online';
 import { applyMessage, clueOrder, createGame, timeout, view, type Change, type Ctx, type GameData, type Seat } from '../shared/tuned/game';
 import { cuesBetween } from '../src/games/tuned/cues';
 import { CX, CY, FACE_SIZES, R, W, facePlaces, point, roomFor } from '../src/games/tuned/geometry';
@@ -62,13 +62,6 @@ describe('scoring', () => {
     expect(cluePoints([5, 5, 0])).toBe(10);
     expect(cluePoints([0, 5, 3, 5])).toBe(8);
     expect(cluePoints([1, 1, 2, 5, 5])).toBe(4);
-  });
-
-  it('rates a game of two by its share of the most it could score', () => {
-    expect(rating(0, 0)).toBe('Off the air');
-    expect(rating(40, 4)).toBe('Perfectly tuned in');
-    expect(rating(24, 4)).toBe('Crystal clear');
-    expect(rating(0, 4)).toBe('Lost in space');
   });
 
   it('has channels with two different, short ends, none twice', () => {
@@ -192,7 +185,7 @@ describe('a round', () => {
     }
     expect(order).toEqual(['Ann', 'Ben', 'Cat', 'Ann', 'Ben', 'Cat']);
     expect(d.history).toHaveLength(6);
-    // With two, the clue scores double what the one needle did.
+    // With two, each has their own score: the clue's is double what the one needle did.
     const two = started([ann, ben], { cluesEach: 1 });
     let e = play(two, [giver(two), { t: 'clue', text: 'hmm' }]);
     e = play(e, [asSeat(e, e.round!.tuners[0]!), { t: 'tune', at: e.round!.signal }]);
