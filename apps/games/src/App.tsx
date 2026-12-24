@@ -46,7 +46,7 @@
  *         /puppatch  Puppy Patch's levels;  /puppatch/<n>  level n;  /puppatch/leaderboard(/today)
  *         /bannerfall  Bannerfall;  /bannerfall/campaign  its 12 battles;  /bannerfall/campaign/<n>  battle n;
  *                  /bannerfall/battle  against the computer;  /bannerfall/together  people on one device;
- *                  /bannerfall/troops  loadout and forge;  /bannerfall/<CODE>  an online battle
+ *                  /bannerfall/troops  loadout and forge;  /bannerfall/<CODE>  an old online battle's link, forwarded
  *         /solnox  Sol & Nox;  /solnox/play/<n>  level n on one keyboard;  /solnox/<CODE>  an old room's link: forwards to its code
  *         /lowstar  Lowstar's tower and squad;  /lowstar/summon  summoning;
  *                  /lowstar/heroes  every hero you have;  /lowstar/heroes/<id>  one hero;
@@ -158,7 +158,6 @@ const BannerfallCampaign = lazy(() => import('./games/bannerfall/BannerfallPages
 const BannerfallCampaignBattle = lazy(() => import('./games/bannerfall/BannerfallPages').then((m) => ({ default: m.BannerfallCampaignBattle })));
 const BannerfallSetup = lazy(() => import('./games/bannerfall/BannerfallPages').then((m) => ({ default: m.BannerfallSetup })));
 const BannerfallTroops = lazy(() => import('./games/bannerfall/BannerfallPages').then((m) => ({ default: m.BannerfallTroops })));
-const BannerfallOnline = lazy(() => import('./games/bannerfall/BannerfallPages').then((m) => ({ default: m.BannerfallOnline })));
 const SolnoxHome = lazy(() => import('./games/solnox/SolnoxPages').then((m) => ({ default: m.SolnoxHome })));
 const SolnoxLocal = lazy(() => import('./games/solnox/SolnoxPages').then((m) => ({ default: m.SolnoxLocal })));
 const LowstarHome = lazy(() => import('./games/lowstar/LowstarPages').then((m) => ({ default: m.LowstarHome })));
@@ -653,7 +652,7 @@ function Page({ path: asked }: { path: string }) {
   if (bannerCode && isCode(bannerCode[1]!))
     return (
       <Loading>
-        <BannerfallOnline key={path} code={bannerCode[1]!} />
+        <CodeForward key={path} code={bannerCode[1]!} back="/bannerfall" />
       </Loading>
     );
   if (path === '/solnox')

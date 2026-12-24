@@ -80,14 +80,167 @@ function evening(names: string[]) {
     battle: () => d.now!.data as PartyBattle,
     pv: (who: Who) => look(who).activity!.view as PartyView,
     key: (who: Who) => look(who).you!,
+    /** The host seats everyone still standing (Blue, Red, then the right halves) and starts the troops step. */
+    seatAll: () => {
+      expect(send(annPhone, { t: 'act', m: { t: 'fill' } })).not.toHaveProperty('error');
+      expect(send(annPhone, { t: 'act', m: { t: 'start' } })).not.toHaveProperty('error');
+    },
   };
 }
 
+describe('Bannerfall in a room: picking seats', () => {
+  it('starts with everyone standing, and lets each player sit in an empty seat in play', () => {
+    const e = evening(['Ben']);
+    const [a, b] = e.people as [Who, Who];
+    e.send(a, { t: 'pick', activity: 'bannerfall', settings: PARTY_SETTINGS });
+    expect(e.battle()).toMatchObject({ phase: 'seats', teams: false, deadline: null });
+    expect(e.battle().seats).toEqual([null, null, null, null]);
+    expect(e.pv(a)).toMatchObject({ you: null, playing: true, timeLeft: null });
+    expect(e.pv(a).standing.map((p) => p.name)).toEqual(['Ann', 'Ben']);
+    // One on one has only each side's left half.
+    expect(e.send(b, { t: 'act', m: { t: 'sit', seat: 1 } })).toEqual({ error: 'That seat isn’t in this battle.' });
+    expect(e.send(b, { t: 'act', m: { t: 'sit', seat: 2 } })).not.toHaveProperty('error');
+    expect(e.pv(b)).toMatchObject({ you: 2, playing: true });
+    expect(e.pv(a).standing.map((p) => p.name)).toEqual(['Ann']);
+    // Taken.
+    expect(e.send(a, { t: 'act', m: { t: 'sit', seat: 2 } })).toEqual({ error: 'That seat is taken.' });
+    e.send(a, { t: 'act', m: { t: 'sit', seat: 0 } });
+    expect(e.battle().seats.map((s) => s?.name ?? null)).toEqual(['Ann', null, 'Ben', null]);
+    expect(e.battle().standing).toEqual([]);
+  });
+
+  it('checks every message', () => {
+    const e = evening(['Ben']);
+    const [a, b] = e.people as [Who, Who];
+    e.send(a, { t: 'pick', activity: 'bannerfall', settings: PARTY_SETTINGS });
+    for (const m of [
+      { t: 'sit', seat: 4 },
+      { t: 'sit', seat: -1 },
+      { t: 'sit', seat: 1.5 },
+      { t: 'sit', seat: '0' },
+      { t: 'sit' },
+      { t: 'teams', teams: 'yes' },
+      { t: 'wave' },
+      'sit',
+      null,
+    ])
+      expect(e.send(b, { t: 'act', m })).toEqual({ error: 'That message didn’t make sense.' });
+    expect(bannerfallActivity.parse({ t: 'sit', seat: 3 })).toEqual({ t: 'sit', seat: 3 });
+    expect(bannerfallActivity.parse({ t: 'start', extra: 'x' })).toEqual({ t: 'start' });
+    expect(bannerfallActivity.parse({ t: 'teams', teams: true })).toEqual({ t: 'teams', teams: true });
+    // Troops wait for the troops step.
+    expect(e.send(b, { t: 'act', m: { t: 'ready' } })).toEqual({ error: 'Pick your seat first.' });
+  });
+
+  it('lets a player move to an empty seat or stand up, never into a taken one', () => {
+    const e = evening(['Ben', 'Cat']);
+    const [a, b, c] = e.people as [Who, Who, Who];
+    e.send(a, { t: 'pick', activity: 'bannerfall', settings: PARTY_SETTINGS });
+    expect(e.battle().teams).toBe(true);
+    e.send(a, { t: 'act', m: { t: 'sit', seat: 0 } });
+    e.send(b, { t: 'act', m: { t: 'sit', seat: 1 } });
+    // Ann moves to Red's right half (the horn); her old seat is free, and Cat takes it.
+    e.send(a, { t: 'act', m: { t: 'sit', seat: 3 } });
+    expect(e.battle().seats.map((s) => s?.name ?? null)).toEqual([null, 'Ben', null, 'Ann']);
+    e.send(c, { t: 'act', m: { t: 'sit', seat: 0 } });
+    expect(e.send(c, { t: 'act', m: { t: 'sit', seat: 3 } })).toEqual({ error: 'That seat is taken.' });
+    // Sitting where you are changes nothing; standing up puts you back with those picking.
+    const before = e.battle();
+    expect(e.send(c, { t: 'act', m: { t: 'sit', seat: 0 } })).not.toHaveProperty('error');
+    expect(e.battle()).toEqual(before);
+    e.send(b, { t: 'act', m: { t: 'stand' } });
+    expect(e.battle().seats.map((s) => s?.name ?? null)).toEqual(['Cat', null, null, 'Ann']);
+    expect(e.pv(b)).toMatchObject({ you: null, playing: true });
+    expect(e.pv(b).standing.map((p) => p.name)).toEqual(['Ben']);
+  });
+
+  it('keeps watchers out of the seats', () => {
+    const e = evening(['Ben']);
+    const a = e.people[0]!;
+    e.send(a, { t: 'pick', activity: 'bannerfall', settings: PARTY_SETTINGS });
+    const dan = phone('Dan');
+    e.send(dan, { t: 'join', name: 'Dan' });
+    expect(e.pv(dan)).toMatchObject({ you: null, playing: false });
+    expect(e.send(dan, { t: 'act', m: { t: 'sit', seat: 0 } })).toEqual({ error: 'You’re watching this battle.' });
+    expect(e.send(dan, { t: 'act', m: { t: 'stand' } })).toEqual({ error: 'You’re watching this battle.' });
+  });
+
+  it('frees the seat of a player who leaves; with nobody left it’s over', () => {
+    const e = evening(['Ben', 'Cat']);
+    const [a, b, c] = e.people as [Who, Who, Who];
+    e.send(a, { t: 'pick', activity: 'bannerfall', settings: PARTY_SETTINGS });
+    e.send(b, { t: 'act', m: { t: 'sit', seat: 2 } });
+    e.send(b, { t: 'leave' });
+    expect(e.battle().seats).toEqual([null, null, null, null]);
+    expect(e.send(a, { t: 'act', m: { t: 'sit', seat: 2 } })).not.toHaveProperty('error');
+    // Cat leaves while still standing: she's gone from those picking too.
+    e.send(c, { t: 'leave' });
+    expect(e.battle().standing).toEqual([]);
+    expect(e.battle().phase).toBe('seats');
+  });
+
+  it('lets only the host switch sides, seat the rest and start, and only once everyone has a seat', () => {
+    const e = evening(['Ben']);
+    const [a, b] = e.people as [Who, Who];
+    e.send(a, { t: 'pick', activity: 'bannerfall', settings: { ...PARTY_SETTINGS, bots: 'hard' } });
+    for (const m of [{ t: 'teams', teams: true }, { t: 'fill' }, { t: 'start' }]) expect(e.send(b, { t: 'act', m })).toEqual({ error: 'Only the host can do that.' });
+    e.send(b, { t: 'act', m: { t: 'sit', seat: 0 } });
+    expect(e.send(a, { t: 'act', m: { t: 'start' } })).toEqual({ error: 'Everyone needs a seat first.' });
+    // Two on two: Ann takes Blue's right half beside Ben, and Red is two computers.
+    e.send(a, { t: 'act', m: { t: 'teams', teams: true } });
+    e.send(a, { t: 'act', m: { t: 'sit', seat: 1 } });
+    expect(partySetup(e.pv(a), 1).seats.map((s) => [s.side, s.bot ?? s.name])).toEqual([
+      [0, 'Ben'],
+      [0, 'Ann'],
+      [1, 'hard'],
+      [1, 'hard'],
+    ]);
+    // Back to one on one: the right halves are freed, so Ann stands again.
+    e.send(a, { t: 'act', m: { t: 'teams', teams: false } });
+    expect(e.battle().seats.map((s) => s?.name ?? null)).toEqual(['Ben', null, null, null]);
+    expect(e.battle().standing!.map((p) => p.name)).toEqual(['Ann']);
+    // Seat the rest: Ann goes to the first empty seat, Red.
+    e.send(a, { t: 'act', m: { t: 'fill' } });
+    expect(e.battle().seats.map((s) => s?.name ?? null)).toEqual(['Ben', null, 'Ann', null]);
+    expect(e.send(a, { t: 'act', m: { t: 'start' } })).not.toHaveProperty('error');
+    expect(e.battle()).toMatchObject({ phase: 'troops', standing: [] });
+    expect(e.pv(a).timeLeft).toBe(TROOPS_MS);
+    // The seats are set now.
+    expect(e.send(b, { t: 'act', m: { t: 'sit', seat: 2 } })).toEqual({ error: 'The seats are set.' });
+    expect(e.send(a, { t: 'act', m: { t: 'teams', teams: true } })).toEqual({ error: 'The seats are set.' });
+  });
+
+  it('plays three or four two on two, and won’t switch them to one on one', () => {
+    const e = evening(['Ben', 'Cat']);
+    const a = e.people[0]!;
+    e.send(a, { t: 'pick', activity: 'bannerfall', settings: PARTY_SETTINGS });
+    expect(e.battle().teams).toBe(true);
+    expect(e.send(a, { t: 'act', m: { t: 'teams', teams: false } })).toEqual({ error: 'Three or four players play two on two.' });
+  });
+
+  it('lets a host who isn’t playing run the seats', () => {
+    const e = evening(['Ben', 'Cat', 'Dan', 'Eve']);
+    const [a, b] = e.people as [Who, Who];
+    // Five here: Ben, Cat, Dan and Eve opt in; Ann hosts without playing.
+    e.send(a, { t: 'pick', activity: 'bannerfall', settings: PARTY_SETTINGS });
+    expect(e.d.signup).toBeTruthy();
+    for (const p of e.people.slice(1)) e.send(p, { t: 'in' });
+    expect(e.send(a, { t: 'go' })).not.toHaveProperty('error');
+    expect(e.pv(a)).toMatchObject({ playing: false });
+    expect(e.send(a, { t: 'act', m: { t: 'sit', seat: 0 } })).toEqual({ error: 'You’re watching this battle.' });
+    e.send(b, { t: 'act', m: { t: 'sit', seat: 3 } });
+    e.seatAll();
+    expect(e.battle().seats.map((s) => s?.name ?? null)).toEqual(['Cat', 'Eve', 'Dan', 'Ben']);
+  });
+});
+
 describe('Bannerfall in a room', () => {
-  it('seats players in the room’s order, two on two from three, computer players in the rest', () => {
+  it('seats players where they sit, two on two from three, computer players in the rest', () => {
     const e = evening(['Ben', 'Cat']);
     const [a, b, c] = e.people as [Who, Who, Who];
     expect(e.send(a, { t: 'pick', activity: 'bannerfall', settings: { map: 'crossroads', teams: false, bots: 'hard' } })).not.toHaveProperty('error');
+    e.send(c, { t: 'act', m: { t: 'sit', seat: 1 } });
+    e.seatAll();
     const d = e.battle();
     expect(d).toMatchObject({ phase: 'troops', teams: true, map: 'crossroads', run: 0 });
     // Blue left, Blue right, Red left, Red right: Ann, Cat, Ben, a computer.
@@ -102,10 +255,12 @@ describe('Bannerfall in a room', () => {
     const e = evening([]);
     const a = e.people[0]!;
     e.send(a, { t: 'pick', activity: 'bannerfall', settings: PARTY_SETTINGS });
+    e.seatAll();
     expect(e.battle().seats.map((s) => s?.name ?? null)).toEqual(['Ann', null, null, null]);
     expect(partySetup(e.pv(a), 1).seats.map((s) => s.bot ?? null)).toEqual([null, 'normal']);
     e.send(a, { t: 'end' });
     e.send(a, { t: 'pick', activity: 'bannerfall', settings: { ...PARTY_SETTINGS, teams: true } });
+    e.seatAll();
     expect(partySetup(e.pv(a), 1).seats).toHaveLength(4);
   });
 
@@ -113,6 +268,7 @@ describe('Bannerfall in a room', () => {
     const e = evening(['Ben']);
     const [a, b] = e.people as [Who, Who];
     e.send(a, { t: 'pick', activity: 'bannerfall', settings: PARTY_SETTINGS });
+    e.seatAll();
     expect(e.pv(a).timeLeft).toBe(TROOPS_MS);
     // Tidied: five different real fighters.
     e.send(b, { t: 'act', m: { t: 'troops', troops: ['champion', 'champion', 'farmhand', 'wizard', 'sapper'] } });
@@ -145,6 +301,7 @@ describe('Bannerfall in a room', () => {
     const e = evening(['Ben', 'Cat', 'Dan']);
     const [a, , c] = e.people as [Who, Who, Who];
     e.send(a, { t: 'pick', activity: 'bannerfall', settings: PARTY_SETTINGS });
+    e.seatAll();
     const d = { ...e.battle(), phase: 'over' as const, winner: 0 as const };
     expect(bannerfallActivity.result(d)!.winners.sort()).toEqual([e.key(a), e.key(c)].sort());
   });
@@ -153,6 +310,10 @@ describe('Bannerfall in a room', () => {
     const e = evening(['Ben']);
     const a = e.people[0]!;
     e.send(a, { t: 'pick', activity: 'bannerfall', settings: PARTY_SETTINGS });
+    // Picking seats has no clock.
+    e.wait(10 * TROOPS_MS);
+    expect(timeout(e.d, e.ctx())).toBeNull();
+    e.seatAll();
     e.wait(TROOPS_MS - 1);
     expect(timeout(e.d, e.ctx())).toBeNull();
     e.wait(1);
@@ -166,6 +327,7 @@ describe('Bannerfall in a room', () => {
     const e = evening(['Ben', 'Cat']);
     const [a, b, c] = e.people as [Who, Who, Who];
     e.send(a, { t: 'pick', activity: 'bannerfall', settings: PARTY_SETTINGS });
+    e.seatAll();
     const ben = e.key(b);
     e.send(a, { t: 'act', m: { t: 'ready' } });
     e.send(c, { t: 'act', m: { t: 'ready' } });
@@ -243,7 +405,7 @@ function page(who: Who) {
 }
 type Page = ReturnType<typeof page>;
 
-/** Ann (the host) and Ben play, a TV and Wes watch; both are ready, so the battle is on. */
+/** Ann (the host) and Ben play, a TV and Wes watch; the host seats them, both are ready, so the battle is on. */
 async function venue() {
   let data: RoomData | null = null;
   const sockets: PartySocket[] = [];
@@ -275,6 +437,8 @@ async function venue() {
   const tv = open(page({ secret: null, user: zed, tv: true }));
   await say(a, { t: 'pick', activity: 'bannerfall', settings: PARTY_SETTINGS });
   const watcher = open(page(phone('Wes')));
+  await say(a, { t: 'act', m: { t: 'fill' } });
+  await say(a, { t: 'act', m: { t: 'start' } });
   await say(a, { t: 'act', m: { t: 'ready' } });
   await say(b, { t: 'act', m: { t: 'ready' } });
   return { host, a, b, tv, watcher, open, close, say, data: () => data! };

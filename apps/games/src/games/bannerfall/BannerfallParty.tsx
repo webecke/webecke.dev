@@ -1,6 +1,6 @@
 /**
- * Bannerfall in a Webecke Party room (shared/bannerfall/activity.ts): the troops step, then
- * the battle on each phone and on the TV. These load lazily (src/party/screens/bannerfall.tsx).
+ * Bannerfall in a Webecke Party room (shared/bannerfall/activity.ts): the seats step, the
+ * troops step, then the battle on each phone and on the TV. These load lazily (src/party/screens/bannerfall.tsx).
  *
  * One player's page is the room's runner (`room.runner`): it runs the battle with the
  * game's own engine (engine.ts), plays its own seat on it, hears the others' asks from the
@@ -8,8 +8,8 @@
  * TV, anyone watching) draws those snaps, as an online battle's pages do. A runner that
  * goes stops the battle; the next runner starts it again.
  */
-import { Button, cn } from '@webecke/ui';
-import { Bot, Castle, Check, Coins, Home, LoaderCircle, RotateCcw, Swords, Timer, User, Users } from 'lucide-react';
+import { Avatar, Button, cn } from '@webecke/ui';
+import { ArrowRight, Bot, Castle, Check, Coins, Home, LoaderCircle, RotateCcw, Swords, Timer, User, Users } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BOT_IDS, BOT_LEVELS, type BotLevel } from '../../../shared/bannerfall/ai';
 import { PARTY_SETTINGS, parsePartySettings, partySetup, type PartySettings, type PartyView } from '../../../shared/bannerfall/activity';
@@ -21,9 +21,9 @@ import { FIGHTERS, type Fighter } from '../../../shared/bannerfall/troops';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { useFullScreenPlay } from '../../components/PlayFrame';
 import type { StreamPort } from '../../party/stream';
-import { BannerfallIcon, TroopArt } from './art';
+import { BannerfallIcon, CatapultArt, HornArt, TroopArt } from './art';
 import { Battle, type Human } from './Battle';
-import { BattlePlay, EndButtons, FocusedButton, LoadoutDialog, MapPicker, Overlay, SEAT_NAMES, TroopRow, clock } from './BannerfallPages';
+import { BattlePlay, EndButtons, FocusedButton, LoadoutDialog, MapPicker, Overlay, TroopRow, clock } from './BannerfallPages';
 import { SIDE_COLORS } from './draw';
 import { LocalEngine, RemoteEngine, type Engine } from './engine';
 import { loadProgress, saveProgress } from './storage';
@@ -70,7 +70,7 @@ export function BannerfallPartySettings({ settings, players, onChange, disabled 
           ))}
         </div>
         <span className="text-muted-foreground text-sm">
-          {forced ? 'Three or four players play two on two.' : 'Players take Blue, then Red, then the other halves.'} Computer players fill the empty seats.
+          {forced ? 'Three or four players play two on two.' : 'Everyone picks a seat before the battle.'} Computer players fill the empty seats.
         </span>
       </div>
       <label className="flex flex-col gap-2">
@@ -127,7 +127,7 @@ function usePartyBattle(v: PartyView, room: RoomView, stream: StreamPort, send: 
   // Which engine this page wants: none before the battle, the runner's own, or the snaps'.
   useEffect(() => {
     const cur = ref.current;
-    if (v.phase === 'troops') {
+    if (v.phase === 'seats' || v.phase === 'troops') {
       if (cur) {
         ref.current = null;
         rerender((n) => n + 1);
@@ -252,8 +252,156 @@ export function BannerfallPartyPhone({ view, room, send, stream, disabled }: { v
   const v = view as PartyView;
   const battle = usePartyBattle(v, room, stream, send);
   useRecord(v, room.activity?.game ?? 0);
+  if (v.phase === 'seats') return <SeatsStep v={v} room={room} send={send} disabled={disabled} />;
   if (v.phase === 'troops') return <TroopsStep v={v} room={room} send={send} disabled={disabled} />;
   return <PhoneBattle v={v} room={room} send={send} {...battle} />;
+}
+
+const HALVES = ['Left half', 'Right half'];
+
+/** A seat's name: its side, and two on two its half. */
+const seatName = (i: number, teams: boolean) => (teams ? `${SIDE_NAMES[seatSide(i)]} ${HALVES[i % 2]!.toLowerCase()}` : SIDE_NAMES[seatSide(i)]);
+
+/** First: everyone picks a side (and two on two, a half). The host starts once everyone has a seat. */
+function SeatsStep({ v, room, send, disabled }: { v: PartyView; room: RoomView; send: Send; disabled: boolean }) {
+  const host = room.you !== null && room.you === room.host;
+  const map = mapById(v.map);
+  const act = (m: unknown) => send({ t: 'act', m });
+  const waiting = v.standing.length;
+  const forced = v.seats.filter(Boolean).length + waiting > 2;
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-start">
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h3 className="text-xl font-bold">Pick your seat</h3>
+          <span className="text-muted-foreground">
+            {map.name} · {v.teams ? 'Two on two' : 'One on one'}
+          </span>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {([0, 1] as Side[]).map((side) => (
+            <div key={side} className="bg-card flex flex-col gap-2 rounded-2xl border-2 p-3" style={{ borderColor: SIDE_COLORS[side].main }}>
+              <p className="flex items-center gap-2 text-lg font-bold" style={{ color: SIDE_COLORS[side].main }}>
+                <span className="size-3 rounded-full" style={{ background: SIDE_COLORS[side].main }} aria-hidden />
+                {SIDE_NAMES[side]}
+              </p>
+              {seatsInPlay(v.teams)
+                .filter((i) => seatSide(i) === side)
+                .map((i) => (
+                  <SeatRow key={i} v={v} i={i} act={act} disabled={disabled} />
+                ))}
+            </div>
+          ))}
+        </div>
+      </section>
+      <aside className="bg-card flex flex-col gap-3 rounded-2xl border p-4">
+        {waiting > 0 ? (
+          <div className="flex flex-col gap-2">
+            <h3 className="font-bold">Still picking a seat</h3>
+            <ul className="flex flex-wrap gap-2">
+              {v.standing.map((p) => (
+                <li key={p.key} className="bg-muted flex items-center gap-2 rounded-full py-1 pr-3 pl-1">
+                  <Avatar name={p.name} src={p.picture} className="size-7" />
+                  <span className="font-medium">{p.key === room.you ? 'You' : p.name}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <p className="flex items-center gap-2 font-semibold" role="status">
+            <Check className="size-5 text-green-600" aria-hidden /> Everyone has a seat.
+          </p>
+        )}
+        {host ? (
+          <>
+            <div className="flex flex-col gap-2">
+              <span className="font-semibold">Sides</span>
+              <div className="bg-muted flex gap-1 rounded-lg p-1" role="group" aria-label="Sides">
+                {[false, true].map((t) => (
+                  <Button
+                    key={String(t)}
+                    className="flex-1"
+                    variant={v.teams === t ? 'default' : 'ghost'}
+                    aria-pressed={v.teams === t}
+                    onClick={() => act({ t: 'teams', teams: t })}
+                    disabled={disabled || (forced && !t)}
+                  >
+                    {t ? <Users /> : <User />} {t ? 'Two on two' : 'One on one'}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            {waiting > 0 && (
+              <Button variant="outline" onClick={() => act({ t: 'fill' })} disabled={disabled}>
+                Seat everyone still picking
+              </Button>
+            )}
+            <Button size="lg" onClick={() => act({ t: 'start' })} disabled={disabled || waiting > 0}>
+              Pick troops <ArrowRight />
+            </Button>
+            <p className="text-muted-foreground text-sm">
+              {waiting > 0 ? 'You can start once everyone has a seat.' : 'Next, everyone picks their troops.'} Computer players ({BOT_LEVELS[v.bots].name}) take the empty seats.
+            </p>
+          </>
+        ) : (
+          <p className="text-muted-foreground text-sm">
+            {v.playing ? 'Tap Sit here on the seat you want. ' : 'The players are picking their seats. '}
+            The host starts once everyone has one, and computer players take the empty seats.
+          </p>
+        )}
+      </aside>
+    </div>
+  );
+}
+
+/** One seat in the seats step: who's in it, or a computer player and Sit here. */
+function SeatRow({ v, i, act, disabled }: { v: PartyView; i: number; act: (m: unknown) => void; disabled: boolean }) {
+  const s = v.seats[i];
+  const mine = v.you === i;
+  return (
+    <div className={cn('flex min-h-11 items-center gap-2 rounded-xl', mine && 'bg-muted -mx-1 px-1')}>
+      <span className="flex min-w-0 flex-1 flex-col">
+        {v.teams && (
+          <span className="text-muted-foreground flex items-center gap-1 text-xs font-medium">
+            {i % 2 === 0 ? <CatapultArt className="size-5 shrink-0" /> : <HornArt className="size-5 shrink-0" />}
+            {HALVES[i % 2]} · {i % 2 === 0 ? 'catapult' : 'rally horn'}
+          </span>
+        )}
+        {s ? (
+          <span className="flex min-w-0 items-center gap-2">
+            <Avatar name={s.name} src={s.picture} className="size-6 shrink-0" />
+            <span className="truncate font-semibold">
+              {s.name}
+              {mine && ' (you)'}
+            </span>
+          </span>
+        ) : (
+          <span className="text-muted-foreground flex min-w-0 items-center gap-2">
+            <Bot className="size-5 shrink-0" aria-hidden />
+            <span className="truncate">{BOT_LEVELS[v.bots].name} computer</span>
+          </span>
+        )}
+      </span>
+      {mine ? (
+        <Button size="sm" variant="ghost" onClick={() => act({ t: 'stand' })} disabled={disabled}>
+          Stand up
+        </Button>
+      ) : (
+        !s &&
+        v.playing && (
+          <Button
+            size="sm"
+            variant={v.you === null ? 'default' : 'outline'}
+            onClick={() => act({ t: 'sit', seat: i })}
+            disabled={disabled}
+            aria-label={`Sit at ${seatName(i, v.teams)}`}
+          >
+            {v.you === null ? 'Sit here' : 'Move here'}
+          </Button>
+        )
+      )}
+    </div>
+  );
 }
 
 /** Before the battle: who sits where, and each player's five troops (their own saved ones, sent at once). */
@@ -337,7 +485,7 @@ function Matchup({ v, tv = false }: { v: PartyView; tv?: boolean }) {
                       {s ? s.name : `${BOT_LEVELS[v.bots].name} computer`}
                       {v.you === i && ' (you)'}
                     </span>
-                    {v.teams && <span className="text-muted-foreground text-[0.8em]">{SEAT_NAMES[i]!.split(' ')[1]} half</span>}
+                    {v.teams && <span className="text-muted-foreground text-[0.8em]">{HALVES[i % 2]!.toLowerCase()}</span>}
                     {s &&
                       v.phase === 'troops' &&
                       (s.ready ? (
@@ -346,7 +494,7 @@ function Matchup({ v, tv = false }: { v: PartyView; tv?: boolean }) {
                         <LoaderCircle className="text-muted-foreground size-[1em] shrink-0 animate-spin" aria-label="Picking troops" />
                       ))}
                   </p>
-                  {s && (
+                  {s && v.phase !== 'seats' && (
                     <span className="flex flex-wrap">
                       {s.troops.map((t) => (
                         <TroopArt key={t} troop={t} color={SIDE_COLORS[side].main} className={tv ? 'size-14' : 'size-8'} />
@@ -468,7 +616,7 @@ export function BannerfallPartyTv({ view, room, corner, stream, send }: { view: 
   const over = v.phase === 'over';
   const runnerHere = room.activity?.runnerHere ?? true;
 
-  if (v.phase === 'troops' || !running) {
+  if (v.phase === 'seats' || v.phase === 'troops' || !running) {
     return (
       <main className="flex h-svh flex-col gap-8 overflow-hidden p-10">
         <div className="flex items-start justify-between gap-8">
@@ -479,10 +627,23 @@ export function BannerfallPartyTv({ view, room, corner, stream, send }: { view: 
           <p className="font-heading text-center text-6xl font-bold" style={over && v.winner !== null ? { color: SIDE_COLORS[v.winner].main } : undefined}>
             {over ? (v.winner === null ? 'Nobody won' : `${SIDE_NAMES[v.winner]} wins!`) : map.name}
           </p>
-          <p className="text-muted-foreground text-center text-3xl">{over ? '' : `${v.teams ? 'Two on two' : 'One on one'}. Pick your troops on your phone, then tap Ready.`}</p>
+          <p className="text-muted-foreground text-center text-3xl">
+            {over ? '' : `${v.teams ? 'Two on two' : 'One on one'}. ${v.phase === 'seats' ? 'Pick your seat on your phone.' : 'Pick your troops on your phone, then tap Ready.'}`}
+          </p>
           <div className="mx-auto w-full max-w-6xl">
             <Matchup v={v} tv />
           </div>
+          {v.phase === 'seats' && v.standing.length > 0 && (
+            <div className="flex flex-wrap items-center justify-center gap-4 text-3xl">
+              <span className="text-muted-foreground">Still picking a seat:</span>
+              {v.standing.map((p) => (
+                <span key={p.key} className="bg-card flex items-center gap-3 rounded-full border py-2 pr-6 pl-2 font-semibold">
+                  <Avatar name={p.name} src={p.picture} className="size-12" />
+                  {p.name}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       </main>
     );
