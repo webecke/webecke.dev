@@ -9,11 +9,12 @@ for phones, with no ads. It's public (`"access": "public"` in `app.json`): anyon
 play without signing in. People who are signed in see their picture and Sign out in the
 header; the app never builds a login.
 
-The games come in six **game types** (`shared/games.ts`), by whether you think or react,
+The games come in seven **game types** (`shared/games.ts`), by whether you think or react,
 alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook), **arcade** (Dungeon Dash, Parry,
 Spell Slinger, Tiles, Pulse, Star Slice, Beacon, Gatecrash, Night Shift, Puppy Patch), **turn based** (Tack, and the table games below: Chess,
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, Emberwild and Chalice), **brawl**
-(Goat Sumo, Goat Royale, Rang Riot, Bannerfall, Sol & Nox), **party** (Mafia, Undertow, Tuned In) and **talk** (36 Questions, 20 Questions).
+(Goat Sumo, Goat Royale, Rang Riot, Bannerfall, Sol & Nox), **party** (Mafia, Undertow, Tuned In), **talk** (36 Questions, 20 Questions) and
+**scores** (Captain's Ledger: score keepers for games played with real cards).
 
 **The front page** (`src/Hub.tsx`) is, from the top: the join box, **Back to your party** under it
 (only if this phone sat in a party room in the last hour and the room is still going:
@@ -1122,6 +1123,31 @@ the organic first-try board. Each time shows the lives left (as fish). The furth
 shows the lives left on the first try at each person's furthest level. Times, and when each
 solve was played, come from the phone's clock.
 
+**Captain's Ledger** (`/ledger`; its id is `ledger`) is a score keeper for Skull King, the
+pirate trick-taking card game, played with a real deck: the phone does the math and keeps
+the scorecard. It uses the game's name only to say what it scores; its look, art and
+layout are its own, with no card art or logos. **New game** (`/ledger/new`) takes 2 to 8
+names in seating order (names from earlier games are offered), who deals first, the
+scoring (**Classic**, or **Rascal** with an optional **Cannonball**), the extras (bonus
+points, loot, the Kraken and White Whale's lost tricks, Rascal of Roatan's bet) and the
+rounds: the rulebook's plans (Standard 1 to 10, Even Keeled, Skip to the Brawl,
+Swift-n-Salty, Broadside Barrage, Whirlpool, Past Your Bedtime) or your own. With 8
+players the deck can't give everyone 10, so the biggest hands repeat 9 (`cardCap`). The
+game (`/ledger/play`) is two steps a round: everyone's **bid**, then the **tricks** each
+took, with a **Bonuses** sheet per player (14s, captures, loot partners, the bet) and a
+count of tricks nobody won. It won't score a round until the tricks add up to the cards
+dealt (less any lost) and the bonuses fit the deck (one black 14, one Skull King, two
+mermaids…), and each row shows what the player scores as you go. After each round a card
+shows the points and the new places; **Fix it** takes the round back. The standings and
+the **scorecard** (every round's points, bid/tricks under them) sit under the round on a
+phone and beside it from `lg`; tap a scored round to fix it, and the totals follow. The
+menu renames players, undoes the last round, ends the game early or throws it away. After
+the last round come the final standings (each player's bids made, bonuses and best round)
+and **Same crew again**. The rules are `shared/ledger.ts` (the scoring is the current
+rulebook's, written out at its top); the game, the last 20 finished games, the names and
+the last setup stay on the phone (`src/games/ledger/storage.ts`), with nothing on the
+server.
+
 ## Run it
 
 ```bash
@@ -1165,6 +1191,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/lowstar/` | Lowstar's pages (they load lazily): the tower, summons, heroes and a hero (`LowstarPages.tsx`), and a fight (`LowstarFight.tsx`). Also the heroes, monsters and icon drawn in code (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/pulse/` | Pulse's pages (`PulsePages.tsx`; they load lazily): songs and settings, the ring, and the timing check. Also the canvas drawing (`draw.ts`), the music synth and audio clock (`audio.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/twenty/` | 20 Questions' pages (`TwentyPages.tsx`; they load lazily): the front page and the three ways to play. Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
+| `src/games/ledger/` | Captain's Ledger's pages (`LedgerPages.tsx`; they load lazily): the front page with past games, setting up a game, and the game (a round's bids and tricks, the bonus sheet, the scored-round card, the standings, the scorecard and fixing a round, the menu, the final standings). Also the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/orbit/` | Orbit Artillery's pages (`OrbitPages.tsx`; they load lazily), the field (`Field.tsx`) and icon |
 | `src/games/tidepool/` | Tidepool's pages (`TidepoolPages.tsx`; they load lazily), the pool (`Pool.tsx`) and icon |
 | `src/games/skyfleet/` | Skyfleet's pages (`SkyfleetPages.tsx`; they load lazily), the sky map (`SkyMap.tsx`) and icon |
@@ -1228,6 +1255,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/runes.ts` | Rune Duel's rules and computer wizards (no React) |
 | `shared/rounds/` | Rounds' rules (`rules.ts`: checking a case, playing a card, scoring, mastery, unlocking, picking a shift) and its cases (`cases/*.json`, in order in `cases.ts`). No React |
 | `shared/sumo.ts` | Goat Sumo's rules, physics and computer goat (no React) |
+| `shared/ledger.ts` | Captain's Ledger: the round plans, the scoring (classic, Rascal, Cannonball, bonuses, loot, the bet), the checks on a round, and scoring, fixing, undoing and reading back a game. No React |
 | `shared/questions/` | 36 Questions: the packs (`packs.ts`), the deck maker (`generate.ts`) and a game (`deck.ts`: steps, whose turn, swapping, reading a saved game back). No React |
 | `shared/ember/` | Emberwild: the hex grid (`hex.ts`), the numbers (`data.ts`), the map maker (`map.ts`), the rules (`game.ts`) and the computer tribes (`ai.ts`). No React |
 | `shared/chalice/` | Chalice: the board in any of 3 to 5 dimensions, the pieces and the endings (`rules.ts`) and the computer player (`ai.ts`). No React |
@@ -1389,6 +1417,9 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
     night. The sky over the tower (`.lowstar-sky`) and the fight (`.lowstar-arena`) are
     night in both modes.
   - Gem Nook: `gemnook`, plum and gold on pale lilac; gold on a deep jewel box by night.
+  - Captain's Ledger: `ledger`, deep sea teal and brass on a warm ruled logbook page; brass
+    on a night sea by night. The banner and the round's card (`.ledger-sea`) are the sea in
+    both modes; points gained and lost have their own colors (`--ledger-good`, `--ledger-bad`).
   - Sol & Nox: `solnox`, twilight indigo and sunflower gold; gold on a deep night by
     night. The levels, and its banner (`.solnox-sky`, sunset into night),
     are the same in both modes.

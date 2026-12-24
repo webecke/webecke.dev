@@ -4,7 +4,7 @@
  * routes in src/App.tsx.
  */
 import type { ComponentType } from 'react';
-import { Dices, Gamepad2, MessagesSquare, PartyPopper, Puzzle, Swords, type LucideIcon } from 'lucide-react';
+import { ClipboardList, Dices, Gamepad2, MessagesSquare, PartyPopper, Puzzle, Swords, type LucideIcon } from 'lucide-react';
 import { GAME_IDS, type GameId, type GameType } from '../../shared/games';
 import { today } from '../../shared/boards';
 import { loadProgress as waddleProgress } from './waddle/storage';
@@ -48,6 +48,7 @@ import { BannerfallIcon } from './bannerfall/art';
 import { SolnoxIcon } from './solnox/art';
 import { LowstarIcon } from './lowstar/art';
 import { GemnookIcon } from './gemnook/art';
+import { LedgerIcon } from './ledger/art';
 import type { Players } from './players';
 
 export interface Game {
@@ -95,6 +96,7 @@ export const TYPE_ICONS: Record<GameType, LucideIcon> = {
   brawl: Swords,
   party: PartyPopper,
   talk: MessagesSquare,
+  scores: ClipboardList,
 };
 
 /** The app's own look, for the games list and any game without a theme of its own. */
@@ -473,6 +475,15 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: GemnookIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'gemnook', color: '#3b2458' },
+  },
+  ledger: {
+    slug: 'ledger',
+    name: 'Captain’s Ledger',
+    hook: 'Skull King score keeper',
+    tagline: 'Keep score for Skull King at the table: enter bids and tricks, tap in the bonuses, and the phone does the math.',
+    Icon: LedgerIcon,
+    players: { min: 2, max: 8 },
+    theme: { name: 'ledger', color: '#14505c' },
   },
 };
 

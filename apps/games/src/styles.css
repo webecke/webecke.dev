@@ -3373,3 +3373,68 @@ html.play-full .party-pause {
     mask-image: none;
   }
 }
+
+/*
+ * Captain's Ledger's ledger: deep sea teal and brass on a warm logbook page. Teal on cream
+ * by day; brass on a night sea by night. The banner (`.ledger-sea`) is the sea in both.
+ */
+:root[data-theme='ledger'] {
+  --brand: #14505c;
+  --brand-accent: #e9a93a;
+  --brand-accent-foreground: #2a1d02;
+  --background: #f7f2e7;
+  --card: #fffdf8;
+  --muted: #efe7d6;
+  --muted-foreground: #5d5646;
+  --border: #e2d7c0;
+  --input: #c3b393;
+  --highlight: #fbe9c0;
+  --highlight-foreground: #3d2b04;
+  --header: #14505c;
+  --ledger-good: #1d7a4f;
+  --ledger-bad: #b3361f;
+  --ledger-gold: #c88a12;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='ledger'] {
+    --background: #0c1b20;
+    --card: #12262d;
+    --muted: #1a333b;
+    --muted-foreground: #a9bcbf;
+    --border: #24434c;
+    --input: #3a5f69;
+    --primary: var(--brand-accent);
+    --primary-foreground: #2a1d02;
+    --ring: var(--brand-accent);
+    --highlight: #3a2f14;
+    --highlight-foreground: #fbe9c0;
+    --ledger-good: #5fd39a;
+    --ledger-bad: #ff8a73;
+    --ledger-gold: #f0b43c;
+  }
+}
+@theme inline {
+  --color-ledger-good: var(--ledger-good);
+  --color-ledger-bad: var(--ledger-bad);
+  --color-ledger-gold: var(--ledger-gold);
+}
+:root[data-theme='ledger'] body {
+  background-image: repeating-linear-gradient(0deg, transparent 0 31px, rgb(20 80 92 / 0.045) 31px 32px);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='ledger'] body { background-image: none; }
+}
+/* The sea behind the banner and the round: waves of teal with a little moonlight. */
+.ledger-sea {
+  background:
+    radial-gradient(60% 80% at 85% 0%, rgb(240 180 60 / 0.22), transparent 70%),
+    repeating-radial-gradient(circle at 50% 160%, rgb(255 255 255 / 0.05) 0 2px, transparent 2px 22px),
+    linear-gradient(160deg, #1b6472, #0f3d47);
+}
+.ledger-win { animation: ledger-win 0.6s ease-out; }
+@keyframes ledger-win {
+  from { opacity: 0; scale: 0.96; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ledger-win { animation: none; }
+}

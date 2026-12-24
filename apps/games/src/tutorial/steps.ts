@@ -141,6 +141,9 @@ export const ART_NAMES = [
   'gemnook-2',
   'gemnook-3',
   'gemnook-4',
+  'ledger-1',
+  'ledger-2',
+  'ledger-3',
   'nightshift-1',
   'nightshift-2',
   'nightshift-3',
@@ -864,6 +867,23 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Fill the picture',
       text: 'Finish when every socket holds its color. Undo the last move, or restart if the tray is full and stuck.',
       art: 'gemnook-4',
+    },
+  ],
+  ledger: [
+    {
+      title: 'Play with your own cards',
+      text: 'Deal and play Skull King as usual. This phone keeps score: add everyone in seating order and pick who deals first.',
+      art: 'ledger-1',
+    },
+    {
+      title: 'Bids, then tricks',
+      text: 'Once bids are shown, tap in each one. After the last trick, tap in how many each player won.',
+      art: 'ledger-2',
+    },
+    {
+      title: 'Bonuses do the math',
+      text: 'Tap Bonuses for 14s, captures and loot. The phone checks the tricks add up, scores the round and keeps the scorecard.',
+      art: 'ledger-3',
     },
   ],
   puppatch: [
