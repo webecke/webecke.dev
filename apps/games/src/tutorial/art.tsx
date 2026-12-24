@@ -3467,7 +3467,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
     <Scene bg="#1f5c4c">
       <WordGrid rows={['SUN', 'EAR', 'AMY']} x0={26} y0={46} cell={16} />
       <Arrow x1={88} y1={70} x2={112} y2={70} c="#f6c445" />
-      <WordGrid rows={['PLANETX', 'ORBITSA', 'COMETRK', 'SATURNY', 'MOONSTR', 'GALAXYQ', 'NEBULAE']} x0={124} y0={16} cell={15} marks={[{ from: [0, 0], to: [0, 5], color: '#90e0ef' }, { from: [6, 0], to: [1, 5], color: '#cdb4db' }]} />
+      <WordGrid rows={['PLANETX', 'ORBITSA', 'COMETRK', 'SATURNY', 'MOONSTR', 'GALAXYQ', 'NEBULAE']} x0={124} y0={16} cell={15} marks={[{ from: [0, 0], to: [0, 5], color: '#90e0ef' }, { from: [5, 0], to: [5, 5], color: '#cdb4db' }]} />
       <g transform="translate(30 116)">
         {[0, 1, 2].map((i) => (
           <path key={i} transform={`translate(${i * 18} 0)`} d="M8 0l2.4 5 5.6.8-4 3.9.9 5.5L8 12.6 3.1 15.2l.9-5.5-4-3.9 5.6-.8z" fill="#f6c445" />
