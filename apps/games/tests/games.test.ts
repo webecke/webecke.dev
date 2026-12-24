@@ -40,6 +40,7 @@ describe('addresses', () => {
 
   it('sends each game’s requests to its own API', async () => {
     expect(await call('/api/waddle/boards/furthest')).toMatchObject({ status: 200, body: { board: 'furthest' } });
+    expect(await call('/api/wordwood/boards/furthest')).toMatchObject({ status: 200, body: { board: 'furthest' } });
     expect(await call('/api/birdle/boards/wins')).toMatchObject({ status: 200, body: { board: 'wins' } });
     for (const game of gamesOfType('arcade').filter((g) => g !== 'pulse' && g !== 'starslice' && g !== 'beacon' && g !== 'gatecrash' && g !== 'nightshift')) expect(await call(`/api/${game}/boards/best`)).toMatchObject({ status: 200, body: { board: 'best' } });
     expect((await call('/api/chess/games')).status).toBe(200);

@@ -1,9 +1,12 @@
 /**
  * Wordwood's pages:
- * - /wordwood: carry on, today's search, every level so far (stars and best time), the
+ * - /wordwood: carry on, today's search, its leaderboard and the furthest one, every level so far (stars and best time), the
  *   ways words run and when each opens, sound and vibrate, how to play.
  * - /wordwood/<n>: level n.  /wordwood/today: today's search, the same for everyone.
+ *
+ * The leaderboards' own pages are WordwoodLeaderboard.tsx.
  */
+import { useUser } from '@webecke/sdk/react';
 import { Button, Card, CardContent, CardHeader, CardTitle, Container, Dialog, cn } from '@webecke/ui';
 import {
   ArrowDown,
@@ -42,15 +45,21 @@ import {
   type DirName,
   type Puzzle,
 } from '../../../shared/wordwood';
+import type { SolveResult } from '../../../shared/wordwood-board';
+import type { ApiError } from '../../api';
 import { Link, navigate } from '../../router';
 import { trackPlay } from '../../plays';
 import { useQuietFocus } from '../../components/PlayFrame';
 import { asSwitch, haptic, hapticsAvailable } from '../waddle/haptics';
 import { loadHaptics, saveHaptics } from '../waddle/storage';
 import { Board, type Outcome } from './Board';
+import { Stars } from './Stars';
+import { DrawerBoard, FurthestLeaderboard, RoundLeaderboard, useShareProgress } from './WordwoodLeaderboard';
 import { Woods, markFor } from './art';
+import { rankingText } from './ranking';
 import { wordwoodSounds } from './sound';
-import { clearRound, isOpen, levelsListed, loadProgress, loadRound, loadSound, nextLevel, recordFinish, saveRound, saveSound, type Best } from './storage';
+import { clearRound, isOpen, levelsListed, loadProgress, loadRound, loadSound, nextLevel, queueSolve, recordFinish, saveRound, saveSound, solveId, type Best, type Solve } from './storage';
+import { sendRound, sendUnsent } from './sync';
 
 const NAME = 'Wordwood';
 
@@ -78,16 +87,6 @@ const DIR_WORDS: Record<DirName, string> = {
 
 const secs = (ms: number) => clock(Math.floor(ms / 1000));
 
-function Stars({ n, className }: { n: number; className?: string }) {
-  return (
-    <span className={cn('inline-flex items-center gap-0.5', className)} aria-label={`${n} of 3 stars`} role="img">
-      {[1, 2, 3].map((i) => (
-        <Star key={i} className={cn('size-[1em]', i <= n ? 'fill-[var(--ww-gold)] text-[var(--ww-gold-ink)]' : 'text-current opacity-30')} aria-hidden />
-      ))}
-    </span>
-  );
-}
-
 // ── The front page ─────────────────────────────────────────────────────────────────────
 
 export function WordwoodHome() {
@@ -95,6 +94,8 @@ export function WordwoodHome() {
   const next = nextLevel(progress);
   const last = levelsListed(next);
   const day = today();
+  // Goes up once this phone's finishes have gone up, so the boards load again with them.
+  const shared = useShareProgress();
   const dailyBest = progress.best[`daily:${day}`];
   const started = (loadRound(`level:${next}`)?.found.length ?? 0) > 0;
   const stars = Object.entries(progress.best)
@@ -128,6 +129,11 @@ export function WordwoodHome() {
           {dailyBest ? <Check /> : <CalendarDays />}
           Today’s search{dailyBest && ` · ${secs(dailyBest.ms)}`}
         </Button>
+      </div>
+
+      <div className="grid gap-5 md:grid-cols-2 md:items-start md:gap-8">
+        <RoundLeaderboard board={`daily:${day}`} refresh={shared} />
+        <FurthestLeaderboard refresh={shared} />
       </div>
 
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-8">
@@ -277,6 +283,7 @@ function HowTo() {
       <li>Words start out running across and down. Later they run diagonally, then backwards, and at last every way.</li>
       <li>Words can cross and share letters. Each one is in the grid exactly once.</li>
       <li>Stuck? A hint lights the first letter of a word. Clear a grid with no hints for 3 stars, one hint for 2.</li>
+      <li>Only a finish without a hint gets a time on the leaderboards. Every finish counts as a try.</li>
       <li>On a keyboard: arrow keys move, Enter marks the first letter and then the last.</li>
     </ul>
   );
@@ -345,6 +352,10 @@ function PlayRound({ make, title, level }: { make: () => Puzzle; title: string; 
   const [drawer, setDrawer] = useState(false);
   const [showIntro, setShowIntro] = useState(!saved?.found.length);
   const counted = useRef(false);
+  const [askHint, setAskHint] = useState(false);
+  /** This round's finish, once it's over, and what the leaderboard said about it. */
+  const [solve, setSolve] = useState<Solve | null>(null);
+  const { ranking, refresh } = useRanking(puzzle.key, solve);
   const total = puzzle.words.length;
   const done = found.size === total;
 
@@ -403,6 +414,10 @@ function PlayRound({ make, title, level }: { make: () => Puzzle; title: string; 
     const before = loadProgress().best[puzzle.key];
     recordFinish(puzzle.key, time, stars);
     clearRound(puzzle.key);
+    // Queued on the phone first, so it reaches the leaderboard even if sending now fails.
+    const finished: Solve = { key: puzzle.key, seconds: Math.max(1, Math.floor(time / 1000)), hints, playedAt: Date.now() };
+    queueSolve(finished);
+    setSolve(finished);
     setResult({ ms: time, stars, before });
     sounds.done();
     haptic('celebrate');
@@ -432,7 +447,14 @@ function PlayRound({ make, title, level }: { make: () => Puzzle; title: string; 
     return 'found';
   }
 
+  /** The first hint of a round asks first, as it costs the round its time on the leaderboard. */
+  function wantHint() {
+    if (hints === 0) setAskHint(true);
+    else hint();
+  }
+
   function hint() {
+    setAskHint(false);
     touch();
     if (done) return;
     const still = puzzle.words.filter((p) => !found.has(p.word));
@@ -454,6 +476,7 @@ function PlayRound({ make, title, level }: { make: () => Puzzle; title: string; 
     setHints(0);
     setHinted(null);
     setResult(null);
+    setSolve(null);
     setDrawer(false);
     setPaused(false);
     counted.current = false;
@@ -478,7 +501,7 @@ function PlayRound({ make, title, level }: { make: () => Puzzle; title: string; 
         <span className="bg-muted inline-flex min-h-9 items-center gap-1 rounded-full px-2.5 text-sm font-semibold tabular-nums" aria-label={`Time ${secs(ms)}`}>
           <Timer className="size-4" aria-hidden /> {secs(result?.ms ?? ms)}
         </span>
-        <Button variant="outline" className="min-h-11 min-w-11 px-3" onClick={hint} disabled={done || paused} aria-label={`Hint${hints ? `, ${hints} used` : ''}`}>
+        <Button variant="outline" className="min-h-11 min-w-11 px-3" onClick={wantHint} disabled={done || paused} aria-label={`Hint${hints ? `, ${hints} used` : ''}`}>
           <Lightbulb /> <span className="hidden sm:inline">Hint</span>
         </Button>
         <Button variant="outline" className="min-h-11 min-w-11 px-3" onClick={() => setPaused((p) => !p)} disabled={done} aria-label={paused ? 'Resume' : 'Pause'}>
@@ -526,15 +549,116 @@ function PlayRound({ make, title, level }: { make: () => Puzzle; title: string; 
         </div>
       )}
 
+      <div className="mx-auto w-full max-w-md pt-2 md:mx-0">
+        <RoundLeaderboard board={puzzle.key} refresh={refresh} />
+      </div>
+
+      <Dialog
+        open={askHint && !done}
+        onClose={() => setAskHint(false)}
+        title="Use a hint?"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setAskHint(false)}>
+              Keep looking
+            </Button>
+            <Button onClick={hint}>
+              <Lightbulb /> Use a hint
+            </Button>
+          </>
+        }
+      >
+        <p>This round won’t get a time on the leaderboard, though it still counts as a try{level ? ' and opens the next level' : ''}. It costs a star too.</p>
+      </Dialog>
+
       <Dialog
         open={drawer && !!result}
         onClose={() => setDrawer(false)}
         title={level ? `Level ${level} cleared!` : 'Today’s search, done!'}
         description={`${puzzle.name}: all ${total} words found.`}
       >
-        {result && <Finished result={result} level={level} nextHref={nextHref} onLook={() => setDrawer(false)} onAgain={restart} />}
+        {result && <Finished result={result} level={level} nextHref={nextHref} onLook={() => setDrawer(false)} onAgain={restart} standing={solve && <Standing ranking={ranking} board={puzzle.key} />} />}
       </Dialog>
     </Container>
+  );
+}
+
+/** What the leaderboard said about a finish: where it landed, or why it didn't go. */
+interface Ranking {
+  id: string;
+  result?: SolveResult;
+  error?: string;
+}
+
+/**
+ * Sends a round's finish to the leaderboard, right away if signed in or once you are, and
+ * says where it landed (null while it's going, or signed out). `refresh` goes up when a
+ * board on the page should load again.
+ */
+function useRanking(key: string, solve: Solve | null): { ranking: Ranking | null; refresh: number } {
+  const { user, refresh: checkSignIn } = useUser();
+  const [ranking, setRanking] = useState<Ranking | null>(null);
+  const [refresh, setRefresh] = useState(0);
+  const sending = useRef<string | null>(null);
+  // A 401 checks the sign-in again once; a second one shows the error instead of looping.
+  const rechecked = useRef(false);
+  const id = solve && solveId(solve);
+  const mine = ranking?.id === id ? ranking : null;
+  const settled = !!mine?.result;
+
+  // `user` changes each time the sign-in is checked again (useFreshSignIn), so a finish
+  // that didn't go (no signal, say) is tried again then.
+  useEffect(() => {
+    if (!user || !solve || !id || settled || sending.current === id) return;
+    sending.current = id;
+    sendRound(solve)
+      .then((result) => {
+        setRanking({ id, result });
+        setRefresh((n) => n + 1);
+        // Anything else still waiting on this phone goes now too.
+        void sendUnsent(key).catch(() => {});
+      })
+      .catch((e: ApiError) => {
+        if (e.status === 401 && !rechecked.current) {
+          rechecked.current = true;
+          void checkSignIn();
+        } else setRanking({ id, error: e.message });
+      })
+      .finally(() => {
+        if (sending.current === id) sending.current = null;
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, id, settled]);
+
+  // Signed in: whatever was waiting goes now, an earlier finish of this round too (signing
+  // in reloads the page). A finish just made goes from the effect above.
+  useEffect(() => {
+    if (!user) return;
+    void sendUnsent(solve ? key : undefined).then(
+      (sent) => sent > 0 && setRefresh((n) => n + 1),
+      () => {},
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!user]);
+
+  return { ranking: mine, refresh };
+}
+
+/** In the drawer: where this finish landed, then the top 3 on its board and you (once it's there). */
+function Standing({ ranking, board }: { ranking: Ranking | null; board: string }) {
+  const { user } = useUser();
+  if (user && !ranking) return <p className="text-muted-foreground text-center text-sm">Saving to the leaderboard…</p>;
+  const { result, error } = ranking ?? {};
+  const text = error ?? (result && rankingText(result));
+  return (
+    <div className="flex flex-col gap-3">
+      {user && text && (
+        <p className={cn('text-center', result?.counted && result.rank === 1 ? 'font-semibold' : 'text-muted-foreground text-sm')} aria-live="polite">
+          {text}
+        </p>
+      )}
+      <DrawerBoard board={board} />
+    </div>
   );
 }
 
@@ -581,7 +705,7 @@ function WordList({ puzzle, found, hinted, justFound, paused }: { puzzle: Puzzle
   );
 }
 
-function Finished({ result, level, nextHref, onLook, onAgain }: { result: { ms: number; stars: number; before?: Best }; level?: number; nextHref: string; onLook: () => void; onAgain: () => void }) {
+function Finished({ result, level, nextHref, onLook, onAgain, standing }: { standing: ReactNode; result: { ms: number; stars: number; before?: Best }; level?: number; nextHref: string; onLook: () => void; onAgain: () => void }) {
   const go = useQuietFocus<HTMLButtonElement>(50);
   const { before } = result;
   const fastest = !before || result.ms < before.ms;
@@ -596,6 +720,7 @@ function Finished({ result, level, nextHref, onLook, onAgain }: { result: { ms: 
         <p className="text-sm font-semibold">{note}</p>
         {result.stars < 3 && <p className="text-muted-foreground text-xs">Clear it with no hints for all 3 stars.</p>}
       </div>
+      {standing}
       <div className="flex flex-col gap-2 sm:flex-row-reverse">
         <Button ref={go} className="sm:flex-1" onClick={() => navigate(nextHref)}>
           <PlayIcon /> {level ? `Next: level ${level + 1}` : 'Back to Wordwood'}
