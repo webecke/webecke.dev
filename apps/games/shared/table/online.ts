@@ -60,6 +60,8 @@ export interface TableView<V = unknown, O = unknown> {
   canJoin: boolean;
   minSeats: number;
   maxSeats: number;
+  /** Empty seats get computer players when the game starts. */
+  fill: boolean;
   /** People connected who aren't playing. */
   watching: number;
 }

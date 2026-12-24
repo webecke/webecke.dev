@@ -12,7 +12,7 @@ header; the app never builds a login.
 The games come in seven **game types** (`shared/games.ts`), by whether you think or react,
 alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook, Wordwood, Ninefold), **arcade** (Dungeon Dash, Parry,
 Spell Slinger, Tiles, Pulse, Star Slice, Beacon, Gatecrash, Night Shift, Puppy Patch), **turn based** (Tack, and the table games below: Chess,
-Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, Emberwild and Chalice), **brawl**
+Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns and Mahjong, Emberwild and Chalice), **brawl**
 (Goat Sumo, Goat Royale, Rang Riot, Bannerfall, Sol & Nox), **party** (Mafia, Undertow, Tuned In), **talk** (36 Questions, 20 Questions) and
 **scores**, shown as Score tracker (Skull King: score trackers for games played with real cards).
 
@@ -686,7 +686,8 @@ kind of code as Mafia's), against computer players, or with friends passing one 
 A game brings only its rules (`TableRules` in `shared/table/rules.ts`: deal, move, what
 each seat may see, who moves now, how it ended, a clock, a computer player) and lists
 them in `shared/table/games.ts`; the table (`shared/table/table.ts`) does the rest: the
-lobby, seats (people or computer players at easy, medium or hard), the host's settings,
+lobby, seats (people or computer players at easy, medium or hard; a game whose rules set
+`fill`, like Mahjong, starts with computer players in any seat still empty), the host's settings,
 computer players moving the moment it's their turn, giving up (a 2-seat game goes to the
 other seat; in a bigger one a computer player takes over and the person finishes last),
 another game (everyone at the table asks; the seats move round so someone else goes
@@ -783,6 +784,31 @@ slow war): armies without orders hold. The rules and the computer kingdoms (gree
 easy and medium; hard tries several plans against guesses at everyone else's) are
 `shared/crowns.ts`; the board is `src/games/crowns/Realm.tsx`, turned so your castle is
 bottom left. The kingdoms are Ruby, Sapphire, Emerald and Topaz, by seat.
+
+**Mahjong** (`/mahjong`; its id is `mahjong`) is Hong Kong Mahjong for four, a table game:
+online by a join code (up to four people, each on their own phone), against three computer
+players, or 2 to 4 friends passing one phone. It's always four seats: the rules set `fill`,
+so seats nobody sits in get a medium computer player when the host starts (the host can
+add easy or hard ones in the lobby first). 144 tiles: Characters, Dots and Bamboo 1 to 9,
+the four winds and three dragons, and the eight flowers and seasons (a setting can leave
+them out), set aside when drawn for a tile from the back of the wall. On your turn you
+draw, then throw a tile; anyone can claim a thrown tile for a pung, a kong or a win, and
+the next player for a chow. Only seats with something to claim are asked, and nobody is
+told who is deciding. Ties go win, then pung or kong, then chow; two wins on one tile go
+to the first seat after the thrower. Adding the fourth tile to a melded pung can be robbed
+by anyone it would let win. A win is four sets and a pair, seven pairs or thirteen orphans,
+scored in faan (`FAAN` in `shared/mahjong.ts`, up to a limit of 10) with at least the table's
+minimum (0, 1 or 3; 1 by default); the thrower pays double the hand's points, and a
+self-drawn win is paid by all three. A game is one hand, the East round or East and South:
+the dealer stays on after a win of their own or a drawn hand, and a round ends when every
+seat has dealt (at most 12 hands a round). Each hand ends with everyone's tiles, the faan
+and the points, and Next hand. Optional clock (relaxed or quick): out of time, a turn throws
+the tile just drawn and a claim passes. The rules and computer players (they count how far
+a hand is from ready and the tiles still unseen; hard also keeps scoring tiles and plays
+safe against a player with three sets out) are `shared/mahjong.ts`; the pages are
+`src/games/mahjong/` (`MahjongPages.tsx`, the table `Board.tsx`, the tiles drawn in code in
+`Tile.tsx`: an ivory face on a jade back, with each suited tile's number in its corner). A
+view's `turns` only ever goes up, so passing one phone knows when to show the curtain.
 
 **Goat Sumo** (`/sumo`) is two goats in a shrinking ring, live on one phone laid flat
 between two players (`/sumo/play/friend`: the bottom half of the screen is Red's button,
@@ -1328,6 +1354,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/tutorial/` | The tutorial card every game shows the first time each person opens it (not on TV screens): a few steps, each with a picture. `steps.ts` has each game's steps, `seen.ts` who has seen which (an account save; a game they have progress in counts as seen, so add a new game's save to `PROGRESS` there), `art.tsx` draws the pictures, `Tutorial.tsx` is the card. **How to play** in the header opens it again. A new game needs its steps and pictures, or typecheck and `tests/tutorial.test.ts` fail |
 | `src/tv.ts` | What a page on a TV needs (Undertow's and Webecke Party's): growing with the screen, keeping it awake, full screen |
 | `src/components/PlayFrame.tsx` | Full screen play for the real-time games (the arcade games, Spellweave, Goat Sumo and a Goat Royale brawl here): a button that pins the game over the whole page (and asks the browser for full screen where it can, not on iPhone), locks scrolling and keeps the screen awake; `Fit` sizes a board to the room it has; `useQuietFocus` focuses a button without scrolling the page |
+| `src/games/mahjong/` | Mahjong's pages (`MahjongPages.tsx`; they load lazily: the front page, settings and how to play), the table (`Board.tsx`: the felt from your seat, the tile on offer, what you can do, your hand, the end of a hand, the scores and what happened), the tiles (`Tile.tsx`, and `TileArt` for the tutorial) and the icon (`MahjongIcon.tsx`) |
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`: Host a game opens a party room with Undertow picked) and practice (`Practice.tsx`). Its screens in a party room (`Party.tsx`: the phone, the host's rules (`Rules.tsx`) and the TV), the dive (`Screen.tsx`: the reveal, play, meetings and the end), the map on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons and stick over it (`PlayField.tsx`), the small map, the big one and the host's map picker (`MapView.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), the TV's screen (`TvGame.tsx`), how a sabotage looks on both (`Emergency.tsx`: the alarm frame, the splash when one starts or is fixed, what to fix) and the art (`art.tsx`) |
 | `src/games/tuned/` | Tuned In's pages (`TunedPages.tsx`): the front page (it loads lazily; its Start a party opens a room with Tuned In picked), and the screens a party room shows (`src/party/screens/tuned.tsx`): the setup (`TunedSettings`), a game on a phone (`TunedPlay`: the clue, tuning, the reveal, the end, the room and the host's tools) and on the TV (`TunedTvScreen`). Also the dial (`Dial.tsx`: the signal, the bands, your needle, everyone's at the reveal; `geometry.ts` places them), the TV's sounds (`sound.ts`, `cues.ts`) and the icon (`art.tsx`) |
@@ -1406,6 +1433,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/tidepool.ts` | Tidepool's rules, the pool's cells and computer players (no React) |
 | `shared/skyfleet.ts` | Skyfleet's rules, what each side sees, and computer captains (no React) |
 | `shared/heist.ts` | Heist Night's museum, roles, rounds, what each role sees, and computer crewmates (no React) |
+| `shared/mahjong.ts` | Mahjong's tiles, deal, turns, claims and kongs, winning hands and faan, the clock, what each seat sees, and the computer players (no React) |
 | `shared/crowns.ts` | Four Crowns' realm, orders and battles, harvests, and computer kingdoms (no React) |
 | `shared/rangriot/` | Rang Riot's arenas (`maps.ts`), rules and physics (`rules.ts`), computer critters (`bots.ts`), critters' colors (`online.ts`) and Rang Riot in a party room (`activity.ts`) (no React) |
 | `shared/royale.ts` | Goat Royale's rules, physics and computer goats (no React) |
@@ -1522,6 +1550,8 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
     fleets are Amber and Azure (`SkyMap.tsx`).
   - Heist Night: `gallery`, ink and torch yellow on pale marble; a dark hall by night.
     The museum map itself is night in both modes.
+  - Mahjong: `jade`, deep jade and lantern gold on pale rice paper; a lamplit hall by
+    night. The felt (`.mj-felt`) and the tiles are the same in both modes.
   - Four Crowns: `heraldry`, wine red and crown gold on vellum, serif headings; a
     candlelit great hall by night. The realm itself is the same in both modes.
   - Bannerfall: `bannerfall`, banner blue and gold on pale meadow; a dark camp by night.

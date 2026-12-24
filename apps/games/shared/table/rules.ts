@@ -34,6 +34,8 @@ export interface TableRules<S, M, V, O> {
   id: string;
   minSeats: number;
   maxSeats: number;
+  /** Seats still empty when the host starts get a computer player at this level, so a game for four can start with fewer people. */
+  fill?: BotLevel;
   /** The settings a new table starts with. */
   defaultOptions: O;
   /** Settings the page sent, checked, or null if they aren't valid. */

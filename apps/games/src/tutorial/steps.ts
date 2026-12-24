@@ -73,6 +73,9 @@ export const ART_NAMES = [
   'crowns-2',
   'crowns-3',
   'crowns-4',
+  'mahjong-1',
+  'mahjong-2',
+  'mahjong-3',
   'sumo-1',
   'sumo-2',
   'sumo-3',
@@ -499,6 +502,23 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Most crowns wins',
       text: 'Hold your castle to raise more armies. After 12 rounds, the most crowns wins.',
       art: 'crowns-4',
+    },
+  ],
+  mahjong: [
+    {
+      title: 'Draw, then throw',
+      text: 'You hold 13 tiles. On your turn you draw one, then tap a tile twice to throw it into the middle.',
+      art: 'mahjong-1',
+    },
+    {
+      title: 'Claim a thrown tile',
+      text: 'Finish three the same (pung) from anyone, or a run in one suit (chow) from the player before you.',
+      art: 'mahjong-2',
+    },
+    {
+      title: 'Four sets and a pair',
+      text: 'Win with four sets and a pair. Bigger hands score more faan: one suit, all pungs, dragons, your own wind.',
+      art: 'mahjong-3',
     },
   ],
   sumo: [
