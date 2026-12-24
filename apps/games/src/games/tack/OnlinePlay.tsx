@@ -65,6 +65,7 @@ export function OnlinePlay({ id }: { id: string }) {
   const canPlay = view.status === 'active' && view.you === game.turn && sock.connected && !pending;
   function move(cell: number) {
     if (!view || !canPlay) return;
+    askForTurns();
     setPending({ cell, ply: view.moves.length });
     sock.send({ t: 'move', cell, ply: view.moves.length });
   }

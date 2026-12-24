@@ -56,7 +56,7 @@ and `sendTurnNotices` sends them and never throws. The switch, "Tell me when it'
 (`src/components/TurnPings.tsx`, the SDK's `usePush()`), is on Your games, a table's lobby
 and Tack's waiting screen. They're on by default as far as browsers allow (no site can
 turn them on by itself): the first tap on this phone that opens, joins or starts a game
-with other people asks (`useAskForTurns`), once; after that it's the switch. A new
+with other people, or moves in one, asks (`useAskForTurns`), once; after that it's the switch. A new
 turn-based game gets them by building its seats the same way. **Popular games**
 is `GET /api/plays/popular` (`worker/plays.ts`): from the play counts, the games the most
 people played in the last 7 days, as ids only, filled up to 5 in the app's order.

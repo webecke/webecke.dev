@@ -6,8 +6,8 @@
  * notifications, or no signal.
  *
  * They're on by default as far as a browser lets them be: no site can turn them on by
- * itself, so the first tap that opens, joins or starts a game with other people asks
- * (`useAskForTurns`), once on each phone. Said no, or closed the box: the switch stays.
+ * itself, so the first tap that opens, joins or starts a game with other people, or makes
+ * a move in one, asks (`useAskForTurns`), once on each phone. Said no, or closed the box: the switch stays.
  */
 import { usePush } from '@webecke/sdk/react';
 import { useCallback } from 'react';
