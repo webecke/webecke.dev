@@ -21,7 +21,7 @@ Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night and Four Crowns, Emb
 `src/party/back.ts`), and a small **Start a party** link (Webecke Party, below), **Your games** (your
 online games with other people, your move first), **Favorites** (just the icons, scrolling
 sideways), **Today** (the daily puzzles in one row, scrolling sideways: the ones you still
-have to do first, then the ones you've done, each in the app's order), **Popular games** (the 5 most played this week,
+have to do first, then the ones you've done, each with your favorites first, then in the app's order), **Popular games** (the 5 most played this week,
 the first one twice as wide) and **All games** (a search box, the Who's playing? filter, then
 a section for each type, each with its Lucide icon in `TYPE_ICONS`). Nothing on it names a
 game: it all comes from the games' own lists. A new game shows up by itself, with its

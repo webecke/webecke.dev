@@ -2,7 +2,8 @@
  * games.webecke.dev's front page. From the top: the box to join any game by its code
  * (and, under it, Back to your party while you were in one this last hour, and Start a party),
  * Your games (your online games with other people, your move first), Favorites, Today
- * (the daily puzzles in a sideways row, the ones you haven't done yet first), Popular games (this week's most played) and All games (search,
+ * (the daily puzzles in a sideways row, the ones you haven't done yet first,
+ * favorites leading each part), Popular games (this week's most played) and All games (search,
  * who's playing, and a section for each game type).
  *
  * Everything here comes from the games' own lists, so a new game shows up with no change
@@ -249,8 +250,10 @@ function Today() {
       live = false;
     };
   }, [dailies]);
-  // Still to do first, each part in the app's order (sort keeps ties in place).
-  const tiles = done ? [...dailies].sort((a, b) => Number(!!done[a.id]) - Number(!!done[b.id])) : dailies;
+  const { ids: favorites } = useFavorites();
+  // Still to do first; in each part, favorites first, then the app's order (sort keeps ties in place).
+  const rank = (id: GameId) => (done?.[id] ? 2 : 0) + (favorites.includes(id) ? 0 : 1);
+  const tiles = [...dailies].sort((a, b) => rank(a.id) - rank(b.id));
   return (
     <section aria-labelledby="today-heading" className="flex flex-col gap-3">
       <SectionTitle icon={CalendarCheck} id="today-heading" extra={<span className="text-muted-foreground text-xs">New at midnight</span>}>
