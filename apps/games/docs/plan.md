@@ -68,7 +68,8 @@ Each step is one pull request, in this order.
 
 A board game with minigames between turns. It needs a TV.
 
-- [ ] Its own design doc: the board, coins, turns and how minigames are picked.
+- [ ] Its own design doc: the board, coins, turns and how minigames are picked. The
+  draft is [quest.md](quest.md), waiting on its open questions.
 - [ ] Activities inside an activity: Quest runs a minigame and reads its result.
 - [ ] Results with places (first, second…), not only winners.
 - [ ] **Puzzle races.**
