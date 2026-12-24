@@ -167,14 +167,26 @@ check it with the public key from `https://account.webecke.dev/.well-known/jwks.
   HttpOnly, Secure, SameSite=Lax). Apps never share a cookie.
 - The gate checks it on every request and forwards it as `x-webecke-user`.
 - **Re-checked every minute.** Once a pass is a minute old (`TOKEN_RECHECK_SECONDS`), the
-  gate asks Account over RPC (`refreshPass(sid, user, app)`) whether that sign-in is still
+  gate asks Account over RPC (`renewPass(renewal, app)`) whether that sign-in is still
   on and the person still has access, and swaps in a fresh pass with their current
   groups. So signing out, group changes and removals reach every app within about a
   minute. Account says no → the gate drops the pass (as if signed out). Account can't
   answer → the gate keeps the pass until it expires, so apps ride out a short outage.
-  Passes without `sid` (from before this) are dropped at their first re-check.
+- **The renewal** is what the gate shows Account to get the next pass: a second JWT
+  (`typ: "webecke-renewal+jwt"`, with only `iss`, `aud`, `sub`, `sid`, `iat` and `exp`) in
+  its own host-only cookie, `__Host-webecke-renewal`. It lasts 7 days, and every fresh pass
+  comes with a fresh one.
+  - It works after the pass has run out. A phone that slept past 30 minutes gets a fresh
+    pass on the app's next request, with no page load and no Sign in button.
+  - It grants nothing alone: Account checks the sign-in and access every time. Signed out,
+    no access, or 7 days unused → the gate drops both cookies. Account can't answer →
+    nobody is signed in (503), but the renewal is kept to try again.
+  - Apps never see it, unlike the pass. A pass that leaks from an app (say, in a log)
+    can't get another, so it's no use after 30 minutes at most. A pass without a renewal
+    is dropped at its first re-check.
 - The re-check doesn't extend the Account sign-in, which lasts 30 days from its last
   use at account.webecke.dev (any sign-in or `/authorize` there rolls it forward).
+  That's why page loads with a pass that ran out still go through `/authorize`.
   After that, the next re-check says no and the person signs in again.
 
 ## Login flow
@@ -242,6 +254,9 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   once the pass is a minute old (see "The user token"). Keys come from Account's JWKS over the `ACCOUNT_WEB` service binding.
   If the keys can't be loaded at all, group-only apps show a 503 page instead of
   clearing cookies.
+- **No valid token, but a renewal** (see "The user token"): the gate renews the pass first,
+  unless the request is from another site or is a page load about to go through Account
+  anyway (below). If that fails, it carries on as follows.
 - **No valid token:**
   - group-only app, page load (`Sec-Fetch-Mode: navigate`, or `Accept: text/html`) →
     redirect to Account to sign in; anything else (`fetch()`, images) → `401
@@ -253,8 +268,8 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   - `GET /_webecke/login?return=…` → sign in (or straight back if already signed in)
   - `GET /_webecke/callback?code|error&state` → checks `state` against the
     `__Host-webecke-state` cookie (random state + return path, 10 min), swaps the code
-    over RPC, sets the token cookie (`Max-Age` = token lifetime), returns
-  - `POST /_webecke/logout?return=…` (same-origin only) → clears the token, gets a logout
+    over RPC, sets the token and renewal cookies (`Max-Age` = their lifetimes), returns
+  - `POST /_webecke/logout?return=…` (same-origin only) → clears the token and renewal, gets a logout
     ticket from Account, 303 to Account's `/logout?ticket=…`
   - `GET /_webecke/me` → `{ user: WebeckeUser | null }` (no-store)
   - `GET /_webecke/human-check` → `{ siteKey }`, the Turnstile widget's public key
@@ -310,7 +325,7 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
     see an answer or a key.
 - **Silent checks never show an error page:** any failure carries on anonymously and
   sets the silent cookie.
-- **Outages:** keys unavailable → group-only apps and `/_webecke/me` answer 503 (the
+- **Outages:** keys unavailable, or Account can't renew a pass that ran out → group-only apps and `/_webecke/me` answer 503 (the
   SDK in apps does the same instead of a 401); public apps carry on anonymously.
 
 ## Account (`account.webecke.dev`)
@@ -383,7 +398,7 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   to `public/app-icons/<slug>.png`); the CSP allows only those (`style-src 'self'`, `img-src 'self'`,
   `font-src 'self'`, no inline styles or scripts).
 - RPC entrypoint `AccountRPC` (service binding only): `exchangeCode(code, app)`,
-  `refreshPass(sessionId, userId, app)`, `createLogoutTicket(app, returnPath)`,
+  `renewPass(renewal, app)`, `createLogoutTicket(app, returnPath)`,
   `findPeople(sessionId, userId, app, { query } | { ids })` → `{ ok: true, people }` or
   `{ ok: false, error: 'signed_out' | 'bad_request' | 'rate_limited' }` (`src/people.ts`). Login
   codes remember the sign-in they came from (`auth_tickets.sessionId`), so passes carry it.

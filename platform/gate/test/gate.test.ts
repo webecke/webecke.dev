@@ -35,6 +35,15 @@ const tokenFor = (audience: string, opts: { now?: Date; user?: WebeckeUser; sess
     ...(opts.sessionId === null ? {} : { sessionId: opts.sessionId ?? 'live' }),
   });
 
+/** What Account answers with: a pass, and the renewal for the next one. */
+const passFrom = async (app: string, user: WebeckeUser) => ({
+  token: await tokenFor(app, { user }),
+  expiresAt: Math.floor(Date.now() / 1000) + 1800,
+  user,
+  sessionId: 'live',
+  renewal: { token: 'next-renewal', expiresAt: Math.floor(Date.now() / 1000) + 7 * 24 * 3600 },
+});
+
 interface Seen {
   url: string;
   method: string;
@@ -64,7 +73,7 @@ function setup(
   const seen: Seen[] = [];
   const account = {
     exchangeCode: vi.fn(async (code: string, app: string) =>
-      code === 'good-code' ? { token: await tokenFor(app), expiresAt: Math.floor(Date.now() / 1000) + 3600, user: mom } : null,
+      code === 'good-code' ? { ...(await passFrom(app, mom)), expiresAt: Math.floor(Date.now() / 1000) + 3600 } : null,
     ),
     createLogoutTicket: vi.fn(async () => 'ticket-123'),
     /** Account's people search: a query names what to answer, so tests can steer it. */
@@ -76,12 +85,11 @@ function setup(
       if (q === 'x') return { ok: false, error: 'bad_request' };
       return { ok: true, people: [{ id: 'u2', name: 'Dad', picture: null }] };
     }),
-    /** Account's re-check: "live" is a sign-in that's still on, "down" can't be answered. */
-    refreshPass: vi.fn(async (sessionId: string, _userId: string, app: string) => {
-      if (sessionId === 'down') throw new Error('account unreachable');
-      if (sessionId !== 'live') return null;
-      const user = { ...mom, groups: ['family', 'cousins'] };
-      return { token: await tokenFor(app, { user }), expiresAt: Math.floor(Date.now() / 1000) + 1800, user };
+    /** Account's re-check: "live" is a renewal whose sign-in is still on, "down" can't be answered. */
+    renewPass: vi.fn(async (renewal: string, app: string) => {
+      if (renewal === 'down') throw new Error('account unreachable');
+      if (renewal !== 'live') return null;
+      return passFrom(app, { ...mom, groups: ['family', 'cousins'] });
     }),
   };
   const fetcher = {
@@ -416,7 +424,7 @@ describe('local dev (http)', () => {
     const res = await handleGate(new Request('http://recipes.localhost:8788/', { headers: { 'sec-fetch-mode': 'navigate' } }), {
       env: { ACCOUNT_ORIGIN: 'http://localhost:8790', APP_URL_TEMPLATE: 'http://{slug}.localhost:8788' },
       registry,
-      account: { exchangeCode: async () => null, refreshPass: async () => null, createLogoutTicket: async () => null, findPeople: async () => ({ ok: false, error: 'signed_out' as const }) },
+      account: { exchangeCode: async () => null, renewPass: async () => null, createLogoutTicket: async () => null, findPeople: async () => ({ ok: false, error: 'signed_out' as const }) },
       keys,
       app: () => null,
       human: null,
@@ -725,13 +733,10 @@ describe('human check', () => {
 
   it('checks someone whose groups were taken away, from the fresh pass', async () => {
     const { gate, seen, account } = setup();
-    account.refreshPass.mockImplementationOnce(async (_sessionId: string, _userId: string, app: string) => {
-      const user = { ...mom, groups: [] };
-      return { token: await tokenFor(app, { user }), expiresAt: Math.floor(Date.now() / 1000) + 1800, user };
-    });
+    account.renewPass.mockImplementationOnce(async (_renewal: string, app: string) => passFrom(app, { ...mom, groups: [] }));
     const old = await tokenFor('guests', { now: new Date(Date.now() - 2 * 60 * 1000) });
-    const res = await gate(sign, { ...post(), cookie: `__Host-webecke=${old}` });
-    expect(account.refreshPass).toHaveBeenCalled();
+    const res = await gate(sign, { ...post(), cookie: `__Host-webecke=${old}; __Host-webecke-renewal=live` });
+    expect(account.renewPass).toHaveBeenCalled();
     expect(res.status).toBe(403);
     expect(seen).toHaveLength(0);
   });
@@ -820,75 +825,178 @@ describe('human check', () => {
   });
 });
 
-describe('re-checking passes with Account', () => {
-  const twoMinutesAgo = () => new Date(Date.now() - 2 * 60 * 1000);
-  const oldPass = (app: string, sessionId: string | null = 'live') => tokenFor(app, { now: twoMinutesAgo(), sessionId });
+describe('renewing passes with Account', () => {
+  /** A pass from two minutes ago, with the renewal it came with ("live", "ended", "down"). */
+  const oldPass = async (app: string, renewal: string | null = 'live') =>
+    [`__Host-webecke=${await agedPass(app, 2)}`, ...(renewal ? [`__Host-webecke-renewal=${renewal}`] : [])].join('; ');
+  const agedPass = (app: string, minutes: number) => tokenFor(app, { now: new Date(Date.now() - minutes * 60 * 1000) });
+  const only = (renewal: string) => `__Host-webecke-renewal=${renewal}`;
 
   it('leaves a pass under a minute old alone', async () => {
     const { gate, account, seen } = setup();
     const token = await tokenFor('recipes');
-    await gate('https://recipes.webecke.dev/', { cookie: `__Host-webecke=${token}`, nav: true });
-    expect(account.refreshPass).not.toHaveBeenCalled();
+    await gate('https://recipes.webecke.dev/', { cookie: `__Host-webecke=${token}; ${only('live')}`, nav: true });
+    expect(account.renewPass).not.toHaveBeenCalled();
     expect(seen[0]!.headers['x-webecke-user']).toBe(token);
   });
 
-  it('swaps an older pass for a fresh one with current groups', async () => {
+  it('swaps an older pass for a fresh one with current groups, and a fresh renewal', async () => {
     const { gate, account, seen } = setup();
-    const res = await gate('https://recipes.webecke.dev/', { cookie: `__Host-webecke=${await oldPass('recipes')}`, nav: true });
-    expect(account.refreshPass).toHaveBeenCalledWith('live', mom.id, 'recipes');
+    const res = await gate('https://recipes.webecke.dev/', { cookie: await oldPass('recipes'), nav: true });
+    expect(account.renewPass).toHaveBeenCalledWith('live', 'recipes');
     const fresh = cookie(res, '__Host-webecke')!;
     expect(fresh).toMatch(/Max-Age=(17|18)\d\d/);
+    expect(cookie(res, '__Host-webecke-renewal')).toMatch(/^__Host-webecke-renewal=next-renewal; Path=\/; HttpOnly; SameSite=Lax; Secure; Max-Age=60(4800|4799)$/);
     const token = fresh.split(';')[0]!.slice('__Host-webecke='.length);
     expect(seen[0]!.headers['x-webecke-user']).toBe(token);
     const me = await gate('https://recipes.webecke.dev/_webecke/me', { cookie: `__Host-webecke=${token}` });
     expect(((await me.json()) as { user: WebeckeUser }).user.groups).toEqual(['family', 'cousins']);
   });
 
-  it('drops the pass when Account says no (signed out, or no access)', async () => {
+  it('drops the pass and its renewal when Account says no (signed out, or no access)', async () => {
     const { gate, seen } = setup();
     const ended = await oldPass('recipes', 'ended');
-    const page = await gate('https://recipes.webecke.dev/list', { cookie: `__Host-webecke=${ended}`, nav: true });
+    const page = await gate('https://recipes.webecke.dev/list', { cookie: ended, nav: true });
     expect(page.status).toBe(302);
     expect(loc(page).pathname).toBe('/authorize');
     expect(cookie(page, '__Host-webecke')).toMatch(/Max-Age=0/);
-    const call = await gate('https://recipes.webecke.dev/api/list', { cookie: `__Host-webecke=${ended}` });
-    expect(call.status).toBe(401);
+    expect(cookie(page, '__Host-webecke-renewal')).toMatch(/Max-Age=0/);
+    expect((await gate('https://recipes.webecke.dev/api/list', { cookie: ended })).status).toBe(401);
     expect(seen).toHaveLength(0);
   });
 
   it('on a public app, carries on signed out', async () => {
     const { gate, seen } = setup();
-    const res = await gate('https://blog.webecke.dev/_webecke/me', { cookie: `__Host-webecke=${await oldPass('blog', 'ended')}` });
+    const res = await gate('https://blog.webecke.dev/_webecke/me', { cookie: await oldPass('blog', 'ended') });
     expect(await res.json()).toEqual({ user: null });
-    await gate('https://blog.webecke.dev/post', { cookie: `__Host-webecke=${await oldPass('blog', 'ended')}` });
+    await gate('https://blog.webecke.dev/post', { cookie: await oldPass('blog', 'ended') });
     expect(seen[0]!.headers['x-webecke-user']).toBeUndefined();
   });
 
-  it('keeps the pass if Account can’t answer', async () => {
+  it('keeps a pass that’s still good if Account can’t answer', async () => {
     const { gate, seen } = setup();
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const token = await oldPass('recipes', 'down');
-    const res = await gate('https://recipes.webecke.dev/', { cookie: `__Host-webecke=${token}`, nav: true });
+    const token = await agedPass('recipes', 2);
+    const res = await gate('https://recipes.webecke.dev/', { cookie: `__Host-webecke=${token}; ${only('down')}`, nav: true });
     expect(res.status).toBe(200);
     expect(seen[0]!.headers['x-webecke-user']).toBe(token);
-    expect(cookie(res, '__Host-webecke')).toBeUndefined();
+    expect(cookiesOf(res)).toEqual([]);
   });
 
-  it('drops an older pass that doesn’t name its sign-in, without asking', async () => {
-    const { gate, account } = setup();
-    const res = await gate('https://recipes.webecke.dev/', { cookie: `__Host-webecke=${await oldPass('recipes', null)}`, nav: true });
-    expect(account.refreshPass).not.toHaveBeenCalled();
-    expect(loc(res).pathname).toBe('/authorize');
+  it('never renews from the pass alone (a copy that leaked from an app)', async () => {
+    const { gate, account, seen } = setup();
+    const res = await gate('https://recipes.webecke.dev/api/list', { cookie: await oldPass('recipes', null) });
+    expect(res.status).toBe(401);
+    expect(account.renewPass).not.toHaveBeenCalled();
+    expect(seen).toHaveLength(0);
   });
 
-  it('doesn’t re-check for requests from other sites (they get no user anyway)', async () => {
-    const { gate, account } = setup();
-    await gate('https://recipes.webecke.dev/api/save', {
-      method: 'POST',
-      headers: { 'sec-fetch-site': 'same-site' },
-      cookie: `__Host-webecke=${await oldPass('recipes')}`,
+  it('drops both if the renewal turns out to be someone else’s', async () => {
+    const { gate, account, seen } = setup();
+    const dad = { ...mom, id: 'u2', name: 'Dad' };
+    account.renewPass.mockImplementationOnce(async (_renewal: string, app: string) => passFrom(app, dad));
+    const res = await gate('https://recipes.webecke.dev/api/list', { cookie: await oldPass('recipes') });
+    expect(res.status).toBe(401);
+    expect(cookie(res, '__Host-webecke-renewal')).toMatch(/Max-Age=0/);
+    expect(seen).toHaveLength(0);
+  });
+
+  it('doesn’t renew for requests from other sites (they get no user anyway)', async () => {
+    const { gate, account, seen } = setup();
+    for (const cookie of [await oldPass('blog'), only('live')]) {
+      const res = await gate('https://blog.webecke.dev/api/save', { method: 'POST', headers: { 'sec-fetch-site': 'same-site' }, cookie });
+      expect(cookiesOf(res)).toEqual([]);
+    }
+    expect(account.renewPass).not.toHaveBeenCalled();
+    expect(seen.map((r) => r.headers['x-webecke-user'])).toEqual([undefined, undefined]);
+  });
+
+  describe('once the pass has run out (a phone that slept)', () => {
+    it('signs them back in without a page load, whether or not the browser still has the old pass', async () => {
+      for (const cookies of [only('live'), `__Host-webecke=${await agedPass('blog', 60 * 24)}; ${only('live')}`]) {
+        const { gate, account } = setup();
+        const res = await gate('https://blog.webecke.dev/_webecke/me', { cookie: cookies });
+        expect(((await res.json()) as { user: WebeckeUser }).user.id).toBe(mom.id);
+        expect(account.renewPass).toHaveBeenCalledWith('live', 'blog');
+        // The last cookie of a name wins, and it's the fresh pass, not the old one's clearing.
+        expect(cookiesOf(res).filter((c) => c.startsWith('__Host-webecke=')).at(-1)).toMatch(/Max-Age=(17|18)\d\d/);
+        expect(cookie(res, '__Host-webecke-renewal')).toMatch(/=next-renewal;/);
+      }
     });
-    expect(account.refreshPass).not.toHaveBeenCalled();
+
+    it('lets an app’s own requests through as them, without the renewal', async () => {
+      const { gate, seen } = setup();
+      const res = await gate('https://recipes.webecke.dev/api/save', {
+        method: 'POST',
+        headers: { 'sec-fetch-site': 'same-origin' },
+        body: 'x',
+        cookie: `theme=dark; ${only('live')}`,
+      });
+      expect(res.status).toBe(200);
+      expect(seen[0]!.headers['x-webecke-user']).toBeTruthy();
+      expect(seen[0]!.headers['cookie']).toBe('theme=dark');
+      expect(JSON.stringify(seen[0])).not.toContain('renewal');
+    });
+
+    it('gives the people search the sign-in behind the fresh pass', async () => {
+      const { gate, account } = setup();
+      expect((await gate('https://recipes.webecke.dev/_webecke/people?q=Da', { cookie: only('live') })).status).toBe(200);
+      expect(account.findPeople).toHaveBeenCalledWith('live', mom.id, 'recipes', { query: 'Da' });
+    });
+
+    it('stays signed out, and forgets the renewal, when Account says no', async () => {
+      const { gate, seen } = setup();
+      const me = await gate('https://blog.webecke.dev/_webecke/me', { cookie: only('ended') });
+      expect(await me.json()).toEqual({ user: null });
+      expect(cookie(me, '__Host-webecke-renewal')).toMatch(/Max-Age=0/);
+      expect((await gate('https://recipes.webecke.dev/api/list', { cookie: only('ended') })).status).toBe(401);
+      expect(seen).toHaveLength(0);
+    });
+
+    it('signs nobody in, but keeps the renewal, when Account can’t answer', async () => {
+      const { gate, seen } = setup();
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const me = await gate('https://blog.webecke.dev/_webecke/me', { cookie: only('down') });
+      expect(me.status).toBe(503);
+      expect(cookiesOf(me)).toEqual([]);
+      expect((await gate('https://recipes.webecke.dev/api/list', { cookie: only('down') })).status).toBe(503);
+      expect(seen).toHaveLength(0);
+      // A public app still opens, for nobody in particular.
+      expect((await gate('https://blog.webecke.dev/post', { cookie: only('down'), nav: true })).status).toBe(200);
+      expect(seen[0]!.headers['x-webecke-user']).toBeUndefined();
+    });
+
+    it('page loads still go through Account, which keeps the sign-in there going', async () => {
+      const { gate, account } = setup();
+      const group = await gate('https://recipes.webecke.dev/list', { cookie: only('live'), nav: true });
+      expect(loc(group).pathname).toBe('/authorize');
+      const open = await gate('https://blog.webecke.dev/post', { cookie: `webecke_signed_in=1; ${only('live')}`, nav: true });
+      expect(loc(open).searchParams.get('prompt')).toBe('none');
+      expect(account.renewPass).not.toHaveBeenCalled();
+    });
+
+    it('a public page load renews when the silent check isn’t due', async () => {
+      const { gate, seen } = setup();
+      for (const extra of ['', 'webecke_signed_in=1; __Host-webecke-silent=1; ']) {
+        expect((await gate('https://blog.webecke.dev/post', { cookie: extra + only('live'), nav: true })).status).toBe(200);
+      }
+      expect(seen.every((r) => !!r.headers['x-webecke-user'])).toBe(true);
+    });
+  });
+
+  it('signing in keeps a renewal, and signing out forgets it', async () => {
+    const { gate } = setup();
+    const { state, stateCookie } = await beginLogin(gate, 'https://recipes.webecke.dev/');
+    const back = await gate(`https://recipes.webecke.dev/_webecke/callback?code=good-code&state=${state}`, { cookie: stateCookie, nav: true });
+    expect(cookie(back, '__Host-webecke-renewal')).toMatch(/=next-renewal;.*HttpOnly.*Secure/);
+    const out = await gate('https://recipes.webecke.dev/_webecke/logout', {
+      method: 'POST',
+      headers: { origin: 'https://recipes.webecke.dev' },
+      cookie: await oldPass('recipes'),
+    });
+    for (const name of ['__Host-webecke', '__Host-webecke-renewal']) {
+      expect(cookiesOf(out).filter((c) => c.startsWith(`${name}=`)).at(-1)).toMatch(/Max-Age=0/);
+    }
   });
 });
 
