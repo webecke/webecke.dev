@@ -33,6 +33,10 @@ export const TOKEN_TTL_SECONDS = 30 * 60;
  * group changes and removals reach apps within about this long.
  */
 export const TOKEN_RECHECK_SECONDS = 60;
+/** JWT `typ` of a renewal, so it can never pass as a user token, nor a user token as it. */
+export const RENEWAL_TYP = 'webecke-renewal+jwt';
+/** How long after its last renewal an app's pass can still be renewed without a trip through Account. */
+export const RENEWAL_TTL_SECONDS = 7 * 24 * 60 * 60;
 export const CLOCK_TOLERANCE_SECONDS = 60;
 export const JWKS_PATH = '/.well-known/jwks.json';
 
@@ -338,6 +342,54 @@ export async function signUserToken(user: WebeckeUser, opts: SignOptions): Promi
     .setIssuedAt(now)
     .setExpirationTime(now + ttl)
     .sign(key);
+}
+
+/** What a renewal names: a person, and the Account sign-in it came from. */
+export interface Renewal {
+  userId: string;
+  sessionId: string;
+}
+
+/**
+ * Sign a renewal: what the gate shows Account to get a fresh pass for one app. It's kept
+ * apart from the pass because apps see the pass: one that leaks from an app can't be
+ * renewed. It grants nothing alone; Account still checks the sign-in and access each time.
+ * Only the account service (and tests) should ever call this.
+ */
+export async function signRenewal(renewal: Renewal, opts: Omit<SignOptions, 'ttlSeconds' | 'sessionId'>): Promise<string> {
+  if (!opts.privateKey.kid) throw new Error('signing key needs a kid');
+  if (!opts.privateKey.d) throw new Error('signing key must be a private key');
+  const key = await importJWK(opts.privateKey, TOKEN_ALG);
+  const now = Math.floor((opts.now ?? new Date()).getTime() / 1000);
+  return new SignJWT({ sid: renewal.sessionId })
+    .setProtectedHeader({ alg: TOKEN_ALG, kid: opts.privateKey.kid, typ: RENEWAL_TYP })
+    .setIssuer(normalizeIssuer(opts.issuer))
+    .setAudience(opts.audience)
+    .setSubject(renewal.userId)
+    .setIssuedAt(now)
+    .setExpirationTime(now + RENEWAL_TTL_SECONDS)
+    .sign(key);
+}
+
+/** Check a renewal for one app (the account service only). Null if it's no good. Never throws. */
+export async function verifyRenewal(token: string, opts: VerifyOptions): Promise<Renewal | null> {
+  try {
+    const { payload } = await jwtVerify(token, opts.keys, {
+      issuer: normalizeIssuer(opts.issuer),
+      audience: opts.audience,
+      algorithms: [TOKEN_ALG],
+      typ: RENEWAL_TYP,
+      clockTolerance: CLOCK_TOLERANCE_SECONDS,
+      currentDate: opts.now,
+      requiredClaims: ['exp', 'iat', 'sub'],
+      maxTokenAge: RENEWAL_TTL_SECONDS + CLOCK_TOLERANCE_SECONDS,
+    });
+    const { sub, sid } = payload as Record<string, unknown>;
+    if (!isString(sub) || sub === '' || !isString(sid) || sid === '') return null;
+    return { userId: sub, sessionId: sid };
+  } catch {
+    return null;
+  }
 }
 
 /** Make a new signing key pair (for account-service setup and tests). */

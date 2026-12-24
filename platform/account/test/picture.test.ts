@@ -2,7 +2,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { AVATARS, avatarOf, isAvatar, legacyAvatar, randomAvatar } from '../src/avatars';
-import { exchangeCode, refreshPass } from '../src/app';
+import { exchangeCode, renewPass } from '../src/app';
 import { loadUser, setAvatar } from '../src/data';
 import { call, deps, location, ORIGIN, signedInUser, STATE } from './helpers';
 
@@ -121,10 +121,11 @@ describe('GET /picture', () => {
 
 describe('POST /picture', () => {
   it('saves the goat, everywhere it shows: Account’s pages and the next pass', async () => {
-    const { user, cookie, session } = await signedInUser({ groups: ['family'] });
+    const { user, cookie } = await signedInUser({ groups: ['family'] });
     const before = (await storedAvatar(user.id))!;
     const next = another(before);
-    expect((await passFor(cookie, 'recipes'))!.user.picture).toBe(`${ORIGIN}/avatars/${before}.webp`);
+    const held = (await passFor(cookie, 'recipes'))!;
+    expect(held.user.picture).toBe(`${ORIGIN}/avatars/${before}.webp`);
 
     const res = await postPicture(cookie, new URLSearchParams({ avatar: next }));
     expect(res.status).toBe(303);
@@ -138,7 +139,7 @@ describe('POST /picture', () => {
     expect(home).toContain(`src="/avatars/${next}.webp"`);
     expect(home).not.toContain(`src="/avatars/${before}.webp"`);
     // The gate's next re-check of a pass it already holds, and a new pass.
-    const refreshed = await refreshPass(deps(), session.id, user.id, 'recipes');
+    const refreshed = await renewPass(deps(), held.renewal!.token, 'recipes');
     expect(refreshed!.user.picture).toBe(`${ORIGIN}/avatars/${next}.webp`);
     expect((await passFor(cookie, 'recipes'))!.user.picture).toBe(`${ORIGIN}/avatars/${next}.webp`);
   });

@@ -1,7 +1,9 @@
 import { env, exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import { exchangeCode, findPeople, refreshPass } from '../src/app';
+import { exchangeCode, findPeople, renewPass } from '../src/app';
 import { devAccess, exchangeDevCode } from '../src/dbreader';
+import { signingKey } from '../src/keys';
+import { signRenewal } from '@webecke/sdk/token';
 import { call, deps, location, signedInUser, STATE, testRegistry } from './helpers';
 
 const authorizePath = (app: string, extra: Record<string, string> = {}) =>
@@ -78,7 +80,8 @@ describe('GET /authorize?app=db (database reader sign-in)', () => {
     const code = await codeFor(dev.cookie, 'db', { registry });
     // No user token for "db", even with such an entry.
     expect(await exchangeCode(deps({ registry }), code, 'db')).toBeNull();
-    expect(await refreshPass(deps({ registry }), dev.session.id, dev.user.id, 'db')).toBeNull();
+    const renewal = await signRenewal({ userId: dev.user.id, sessionId: dev.session.id }, { issuer: env.ACCOUNT_ORIGIN, audience: 'db', privateKey: signingKey(env) });
+    expect(await renewPass(deps({ registry }), renewal, 'db')).toBeNull();
   });
 });
 

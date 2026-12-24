@@ -5,7 +5,7 @@
  * - AccountRPC: methods only the gate and the database reader can call, over service bindings
  */
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import { createLogoutTicket, exchangeCode, findPeople, handleRequest, refreshPass } from './app';
+import { createLogoutTicket, exchangeCode, findPeople, handleRequest, renewPass } from './app';
 import { devAccess, exchangeDevCode } from './dbreader';
 import { checkEnv, type Env } from './env';
 import { registry } from './registry';
@@ -17,9 +17,9 @@ export class AccountRPC extends WorkerEntrypoint<Env> implements AccountRpcApi {
     return exchangeCode({ env: this.env, registry, ctx: this.ctx }, code, app);
   }
 
-  async refreshPass(sessionId: string, userId: string, app: string): Promise<ExchangeResult | null> {
+  async renewPass(renewal: string, app: string): Promise<ExchangeResult | null> {
     checkEnv(this.env);
-    return refreshPass({ env: this.env, registry, ctx: this.ctx }, sessionId, userId, app);
+    return renewPass({ env: this.env, registry, ctx: this.ctx }, renewal, app);
   }
 
   async createLogoutTicket(app: string, returnPath: string): Promise<string | null> {

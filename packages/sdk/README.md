@@ -298,7 +298,8 @@ and skips it.
 ## For the gate and account service
 
 - `@webecke/sdk/token`: `signUserToken` (account service only), `verifyUserToken`,
-  `remoteKeys`, `localKeys`, `generateSigningKey`.
+  `remoteKeys`, `localKeys`, `generateSigningKey`; and `signRenewal`, `verifyRenewal`
+  (account service only) for what the gate renews passes with.
 - `@webecke/sdk/access`: `canAccess`, `isPublicPath`, `safeReturnPath`, `isValidSlug`,
   so the gate, account service and apps all apply the same rules.
 
@@ -307,7 +308,7 @@ and skips it.
 Ed25519-signed JWT (`alg: "Ed25519"`, `typ: "webecke-user+jwt"`), issued by the account
 service, valid for one app (`aud` = slug) and at most 30 minutes. The gate re-checks
 passes with the account service once they're a minute old (`sid` names the sign-in), so
-apps always get current groups. Checked against the
+apps always get current groups, and renews ones that ran out while the app sat idle. Checked against the
 account service's `/.well-known/jwks.json`: cached for an hour, one fetch at a time per
 isolate, unknown key ids refetch at most every 30 s, a failed fetch backs off for 5 s, and
 if the account service is down the old keys keep working for up to 24 hours.

@@ -3,7 +3,9 @@
 The Worker in front of every `<app>.webecke.dev`: signs people in through
 account.webecke.dev, blocks people without access, and forwards to each app's Worker
 over a service binding with the user token attached. Once a pass is a minute old it asks
-account.webecke.dev whether the sign-in is still on, and swaps in a fresh pass (or drops it). It also
+account.webecke.dev whether the sign-in is still on, and swaps in a fresh pass (or drops it).
+A second cookie that apps never see, the renewal, is what gets the fresh pass, for up to 7
+days after the last one, so a phone that slept doesn't need to sign in again. It also
 answers apps' people searches (`/_webecke/people`) by asking account.webecke.dev. Design: [`docs/platform-spec.md`](../../docs/platform-spec.md) ("Gate").
 
 - `src/gate.ts`: all the request handling (testable, no bindings)
