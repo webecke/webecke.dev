@@ -940,7 +940,8 @@ then marbles: they "won all the marbles".
   Box…), and `showMs` says how long the TV takes to show each; the rules start every wait
   from when the TV will have shown them all (`showUntil`), so phones never run ahead of the
   board. On the TV (`QuestTv` in `QuestPages.tsx`) `usePlayback` plays them in order: the
-  die tumbling, goats hopping space by space, what each space did, the counts in the
+  die tumbling, goats hopping space by space (a bubble over the walking one counts down the
+  spaces still to go, `steps`; slides don't count), what each space did, the counts in the
   standings moving as it happens. The big moments fill the screen (`moments/`): the round
   card, whose turn it is, a minigame's intro (who's ready), the duel's face-off, a Box
   bought (`BoxBought` with the Box opening, `box.tsx`), the payout (people who tie share a step, each with their own column and purse), and the final standings

@@ -380,9 +380,11 @@ function StepsLeft({ x, y, left, color }: { x: number; y: number; left: number; 
       <path d={`M -12 ${r - 4} L 0 ${r + 14} L 12 ${r - 4} Z`} fill="white" stroke="#1e293b" strokeWidth={5} strokeLinejoin="round" />
       <circle r={r} fill="white" stroke={color} strokeWidth={8} />
       <circle r={r + 4} fill="none" stroke="#1e293b" strokeWidth={3} />
-      <text key={left} className="quest-pop" style={{ transformBox: "fill-box", transformOrigin: "center" }} textAnchor="middle" dominantBaseline="central" fontFamily="var(--font-heading)" fontWeight={800} fontSize={46} fill="#1e293b">
-        {left}
-      </text>
+      <foreignObject x={-r} y={-r} width={r * 2} height={r * 2}>
+        <span key={left} className="quest-pop font-heading flex size-full items-center justify-center text-[46px] leading-none font-extrabold text-slate-800">
+          {left}
+        </span>
+      </foreignObject>
     </g>
   );
 }
