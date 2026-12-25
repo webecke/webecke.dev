@@ -15,6 +15,7 @@
  * made just after someone switched away never came.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { checkBuild } from './build';
 
 type ServerMessage<G> = { t: 'state'; game: G } | { t: 'error'; message: string } | { t: 'gone' };
 
@@ -58,6 +59,8 @@ export function useLiveSocket<G, C>(
     let retry: ReturnType<typeof setTimeout> | undefined;
     let ping: ReturnType<typeof setInterval> | undefined;
     let failures = 0;
+    /** Whether this connection has been open before: opening again means it dropped. */
+    let wasOpen = false;
     /** Hidden, with `closeWhenHidden`: not connected on purpose until it's shown. */
     let away = false;
 
@@ -70,6 +73,10 @@ export function useLiveSocket<G, C>(
       ws.onopen = () => {
         opened = true;
         failures = 0;
+        // Back after a drop, which a deploy causes (it restarts every game): if this page
+        // is from before it, move onto the new build (src/build.ts).
+        if (wasOpen) void checkBuild();
+        wasOpen = true;
         setConnected(true);
         clearInterval(ping);
         ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('ping'), PING_MS);

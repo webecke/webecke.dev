@@ -18,7 +18,7 @@ export function BoxBought({ name, picture, color, boxes, children }: Who & { box
       <div className="absolute inset-0 z-10 flex flex-col items-center justify-between pt-[3rem] pb-[3.2rem]">
         <header role="status" aria-live="polite" className="quest-title-in flex items-center gap-[2rem]" style={{ animationDelay: '0.1s' }}>
           <Portrait name={name} picture={picture} color={who} className="size-[8rem] [--ring:0.45rem]" />
-          <h2 className="font-heading max-w-[60rem] truncate text-[5.8rem] leading-[1.1] font-bold text-white drop-shadow-[0_0.35rem_0_rgb(80_20_10/0.45)]">
+          <h2 className="font-heading max-w-[60rem] truncate text-[5.8rem] leading-[1.1] font-bold text-white [text-shadow:0_0.35rem_0_rgb(80_20_10/0.45)]">
             {name} got a Box!
           </h2>
         </header>

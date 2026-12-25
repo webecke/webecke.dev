@@ -76,7 +76,7 @@ import {
   type StandingRow,
   type Who,
 } from './moments';
-import { MINIGAME_SCREENS, loadMinigame, useMinigameScreens } from './minigames/index';
+import { loadMinigame, minigameIcon, useMinigameScreens } from './minigames/index';
 import { useSecondsLeft, type MinigameProps } from './minigames/types';
 import { useSound, type Cue } from './sound';
 import { usePlayback, type Playback } from './usePlayback';
@@ -264,7 +264,7 @@ export function QuestHome() {
               After every turn, everyone plays a minigame on their phone. First place gets {PAYOUT[0]} marbles, then {PAYOUT.slice(1).join(', ')}, and {PAYOUT_REST} for everyone else.
             </Step>
             <Step n={4} title="Buy a Box">
-              Pass the summit with {BOX_PRICE} marbles and you buy a Box. Then it’s back to the start. The most Boxes wins.
+              Pass the summit with {BOX_PRICE} marbles and you buy a Box. Then it’s back to the start, and on with any steps left. The most Boxes wins.
             </Step>
           </ol>
         </Panel>
@@ -481,7 +481,7 @@ export function QuestPhone({ view, room, send, disabled }: { view: unknown; room
 
 function MinigamePhone({ v, room, send, disabled }: { v: QuestView; room: RoomView; send: Send; disabled: boolean }) {
   const mg = v.minigame!;
-  const { Icon } = MINIGAME_SCREENS[mg.id];
+  const Icon = minigameIcon(mg.id);
   const S = useMinigameScreens(mg.id);
   const people = Object.fromEntries(v.pieces.flatMap((p) => p.players.map((q) => [q.key, { name: q.name, picture: q.picture }])));
   return (
@@ -590,7 +590,7 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
     }
     case 'intro': {
       const mg = v.minigame!;
-      const { Icon } = MINIGAME_SCREENS[mg.id];
+      const Icon = minigameIcon(mg.id);
       void loadMinigame(mg.id).catch(() => {});
       const ready = room.you !== null && mg.ready.includes(room.you);
       const playing = room.you !== null && mg.players.includes(room.you);
@@ -1004,7 +1004,7 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
   else if (v.phase === 'faceoff' && mg?.duel)
     moment = <DuelCard key={`duel-${v.round}-${v.turnAt}`} a={who(mg.duel.a)} b={who(mg.duel.b)} stakes={mg.duel.stakes} />;
   else if (v.phase === 'intro' && mg) {
-    const { Icon } = MINIGAME_SCREENS[mg.id];
+    const Icon = minigameIcon(mg.id);
     void loadMinigame(mg.id).catch(() => {});
     moment = (
       <MinigameIntro

@@ -4,7 +4,8 @@
  * card gives it time to arrive). The ids are the rules' (shared/quest/minigames/index.ts),
  * so TypeScript checks none is missing.
  */
-import { Radio, Zap } from 'lucide-react';
+import { checkBuild, needsNewerBuild } from '../../../build';
+import { Gamepad2, Radio, Zap } from 'lucide-react';
 import { useEffect, useState, type ComponentType } from 'react';
 import type { MinigameId } from '../../../../shared/quest/minigames/index';
 import { BuzzyBeeIcon } from '../../buzzybee/BuzzyBeeIcon';
@@ -47,6 +48,15 @@ export const MINIGAME_SCREENS: Record<MinigameId, MinigameEntry> = {
   starslice: { Icon: StarsliceIcon, load: () => import('./starslice') },
 };
 
+/**
+ * A minigame's icon. One this page doesn't know (the server is a newer build) gets a plain
+ * one; loading its screens reloads the page onto the new build.
+ */
+export function minigameIcon(id: MinigameId): MinigameEntry['Icon'] {
+  return MINIGAME_SCREENS[id]?.Icon ?? PlainIcon;
+}
+const PlainIcon: MinigameEntry['Icon'] = ({ className }) => <Gamepad2 className={className} aria-hidden />;
+
 const loaded = new Map<MinigameId, MinigameScreens>();
 const loading = new Map<MinigameId, Promise<MinigameScreens>>();
 
@@ -54,9 +64,17 @@ const loading = new Map<MinigameId, Promise<MinigameScreens>>();
 export function loadMinigame(id: MinigameId): Promise<MinigameScreens> {
   let p = loading.get(id);
   if (!p) {
+    // A minigame this page doesn't know is from a newer build: reload onto it (src/build.ts).
+    if (!MINIGAME_SCREENS[id]) {
+      needsNewerBuild();
+      return Promise.reject(new Error(`No screens for ${id}`));
+    }
     p = MINIGAME_SCREENS[id].load().then((m) => (loaded.set(id, m.default), m.default));
-    // A flaky connection: the next ask tries again.
-    p.catch(() => loading.delete(id));
+    // A flaky connection (the next ask tries again), or a deploy took the old file away.
+    p.catch(() => {
+      loading.delete(id);
+      void checkBuild();
+    });
     loading.set(id, p);
   }
   return p;

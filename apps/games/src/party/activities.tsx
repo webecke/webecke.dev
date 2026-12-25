@@ -6,6 +6,7 @@
  * only the games it plays. A new game adds its card there and its screens here, or
  * typecheck fails.
  */
+import { checkBuild, needsNewerBuild } from '../build';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Activity } from '../../shared/party/activity';
 import type { ActivityId } from '../../shared/party/activities';
@@ -48,11 +49,17 @@ const loading = new Map<ActivityId, Promise<ActivityScreens>>();
 export function loadScreens(id: ActivityId): Promise<ActivityScreens> {
   let p = loading.get(id);
   if (!p) {
+    // A game this page doesn't know is from a newer build: reload onto it (src/build.ts).
+    if (!SCREENS[id]) {
+      needsNewerBuild();
+      return Promise.reject(new Error(`No screens for ${id}`));
+    }
     p = SCREENS[id]().then(
       (m) => (loaded.set(id, m.default), m.default),
       (e: unknown) => {
-        // A failed download (no signal) can be tried again.
+        // A failed download: no signal (tried again), or a deploy took the old file away.
         loading.delete(id);
+        void checkBuild();
         throw e;
       },
     );

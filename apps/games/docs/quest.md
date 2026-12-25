@@ -101,7 +101,8 @@ fork has a short, steep way (fewer spaces, more Thorns) and a long, easy one.
 
 **The Box waits at the summit.** Reach it (passing counts) with 20 marbles and you buy a
 Box, then go back to the start. Arrive with less and you go back to the start anyway, with
-your marbles. So a climb is only worth making if you saved up, and "two spaces from the top
+your marbles. Steps left over keep going from the start: a 6 with 4 to go at the summit
+walks 4 more from the bottom. So a climb is only worth making if you saved up, and "two spaces from the top
 with 14 marbles" is a real worry. Buying one tears the Box open on the TV: inside, a Box.
 
 | Space | What it does |

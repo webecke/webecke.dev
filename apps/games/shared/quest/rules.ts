@@ -6,7 +6,8 @@
  * A round: a short card, then every piece's turn (last place first), then a minigame
  * everyone plays, then the payout. A turn: maybe a power-up, a roll, moving (stopping to
  * pick a way at a fork, or to shop when passing the Shop; passing the summit buys a Box if
- * you can pay, then it's back to the start), then whatever the space does. No React.
+ * you can pay, then it's back to the start and on with any steps left), then whatever the
+ * space does. No React.
  */
 import type { ActivityChange, ActivityCtx, ActivitySeat, Looking, Result } from '../party/activity';
 import { placesOf } from '../party/activity';
@@ -418,7 +419,10 @@ function step(d: QuestData, to: number): QuestData {
   return { ...d, turn: { ...t, left: t.left - 1, path: [...t.path, to] } };
 }
 
-/** At the summit: a Box if you can pay, then back to the start either way. */
+/**
+ * At the summit: a Box if you can pay, then back to the start either way, and on up the
+ * trail with whatever steps are left (a 6 with 4 to go at the summit walks 4 from the start).
+ */
 function summit(d: QuestData, ctx: ActivityCtx): QuestData {
   const t = d.turn!;
   const p = d.pieces[t.piece]!;
@@ -427,10 +431,11 @@ function summit(d: QuestData, ctx: ActivityCtx): QuestData {
   d = setPiece(d, t.piece, bought ? { marbles: p.marbles - d.box.price, boxes: p.boxes + 1 } : {});
   d = addEvent(d, t.piece, { t: 'box', bought });
   // Back down to the start, in one slide.
-  d = addEvent(d, t.piece, { t: 'move', path: [p.at, mapOf(d).start] });
-  d = setPiece(d, t.piece, { at: mapOf(d).start });
-  d = { ...d, turn: { ...d.turn!, left: 0, path: [mapOf(d).start] } };
-  return moved(d, ctx);
+  const start = mapOf(d).start;
+  d = addEvent(d, t.piece, { t: 'move', path: [p.at, start] });
+  d = setPiece(d, t.piece, { at: start });
+  d = { ...d, turn: { ...d.turn!, path: [start] } };
+  return d.turn!.left > 0 ? advance(d, ctx) : moved(d, ctx);
 }
 
 /** The steps ran out: the space does its thing. */

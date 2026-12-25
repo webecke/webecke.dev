@@ -36,7 +36,7 @@ export function Payout({ rows }: { rows: PayoutRow[] }) {
       <div className="absolute inset-0 flex flex-col items-center px-[4rem] pt-[2.2rem] pb-[2rem]">
         <header className="quest-rise flex items-center gap-[1.4rem]">
           <PlaceholderMarble color="#ffd36a" size={3} />
-          <h2 className="font-heading text-[4rem] leading-none font-bold text-white drop-shadow-[0_0.25rem_0_rgb(0_0_0/0.35)]">Payout</h2>
+          <h2 className="font-heading text-[4rem] leading-none font-bold text-white [text-shadow:0_0.25rem_0_rgb(0_0_0/0.35)]">Payout</h2>
           {anyDouble && (
             <span className="quest-pop flex items-center gap-[0.4rem] rounded-full bg-gradient-to-b from-[#ffb03a] to-[#e8401f] px-[1.2rem] py-[0.35rem] text-[1.5rem] font-bold text-white shadow-[0_0_1.6rem_rgb(255_120_50/0.7)]" style={{ animationDelay: '0.4s' }}>
               <Flame className="size-[1.6rem] fill-[#ffe08a]" aria-hidden /> Double

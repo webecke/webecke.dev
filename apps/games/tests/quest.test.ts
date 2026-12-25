@@ -10,6 +10,7 @@ import { dial, type DialData, type DialView } from '../shared/quest/minigames/di
 import { quickdraw, type DrawData } from '../shared/quest/minigames/quickdraw';
 import {
   BOX_PRICE,
+  SPACE_MARBLES,
   DEFAULT_SETTINGS,
   deadline,
   apply,
@@ -202,14 +203,15 @@ describe('a turn', () => {
     expect(d.pieces[0]!.marbles).toBe(1);
   });
 
-  it('buys a Box passing the summit with enough marbles, and goes back to the start either way', () => {
+  it('buys a Box passing the summit with enough marbles, goes back to the start either way, and walks on with the steps left', () => {
     let d = firstTurn(begin(['Ann', 'Ben']));
     d = { ...d, pieces: d.pieces.map((q, i) => (i === 0 ? { ...q, at: 11, marbles: BOX_PRICE + 2 } : { ...q, at: 10, marbles: 5 })) };
-    d = rollA(d, 6);
-    expect(d.pieces[0]).toMatchObject({ at: 0, marbles: 2, boxes: 1 });
+    d = rollA(d, 2); // the summit, then 1 more step from the start: the marbles space
+    expect(d.pieces[0]).toMatchObject({ at: 1, marbles: 2 + SPACE_MARBLES, boxes: 1 });
     expect(d.events.filter((e) => e.t === 'box')).toEqual([expect.objectContaining({ bought: true, piece: 0 })]);
+    expect(d.events.filter((e) => e.t === 'move' && e.piece === 0).map((e) => (e as { path: number[] }).path)).toEqual([[11, 12], [12, 0], [0, 1]]);
     d = wait(d);
-    d = rollA(d, 2);
+    d = rollA(d, 2); // right onto the summit: no steps left, so it stays at the start
     expect(d.pieces[1]).toMatchObject({ at: 0, marbles: 5, boxes: 0 });
     expect(d.events.filter((e) => e.t === 'box').at(-1)).toMatchObject({ bought: false, piece: 1 });
     // Then a slide back down to the start.
