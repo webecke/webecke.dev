@@ -736,9 +736,29 @@ then marbles: they "won all the marbles".
   (`FACEOFF_MS`), then the two play a duel minigame. **Bonus Boxes** (an option) go to the
   minigame star, the marble finder and the duelist at the end.
 - **Minigames** (`shared/quest/minigames/`): each is a `Minigame` (`minigame.ts`: its rules
-  as plain functions, like an activity's, and its places). So far **Dial** (Tuned In's one
-  dial) and **Quick Draw** (tap on GO; it's also the duel game). Its screens are in
-  `MinigameScreens.tsx`.
+  as plain functions, like an activity's, and its places). Quest's own are **Dial** (Tuned
+  In's one dial) and **Quick Draw** (tap on GO). The rest are a game's rules fitted to a
+  **kit** (`shared/quest/kits/`, screens in `src/games/quest/kits/`), in a few lines each:
+  - **Speed duel** (`speedDuel`): a table game's own rules with 3 seconds a move (out of
+    time, a careless computer move is played for you). A duel is one board; a round pairs
+    everyone off at once (a computer takes the odd one out), winners first, together.
+    **Speed Connect 4** so far; its board is Connect 4's plate (`connect4/Plate.tsx`).
+  - **Score race** (`scoreRace`): everyone plays the same arcade run from one seed for a
+    set time; phones report their score as they go (capped at what a run could reach) and
+    the TV shows the race live. **Tiles Race** so far (`tiles/draw.ts` draws it).
+  - **Puzzle race** (`puzzleRace`): everyone gets the same small puzzle from one seed; the
+    server rebuilds it and checks each answer, so a win can't be faked. **Waddles Race**
+    (a 6×6 board) so far.
+
+  **The layers** (`tests/quest-structure.test.ts` checks them): the spec and the kits know
+  no game; a minigame fits one game to a kit; `minigames/index.ts` lists them all (the ids
+  come from it); only Quest's rules read the list; and no game imports Quest. So a game
+  never needs to know it's in Quest: if Quest needs something from it, like Tiles'
+  drawing, the game shares it as its own (`tiles/draw.ts`, `connect4/Plate.tsx`). To add a
+  minigame: its rules in `shared/quest/minigames/<id>.ts`, its screens in
+  `src/games/quest/minigames/<id>.tsx` (each its own download, fetched when Quest picks it),
+  and a line in each `index`. `tests/quest-minigames.test.ts` plays every listed minigame to
+  the end, as a round and a duel, with nobody playing and with someone leaving.
 - **People coming and going**: a latecomer joins at the next round (solo, a new goat with the
   fewest marbles; in teams, the smallest team), and a goat whose people all left plays
   itself.
@@ -1480,7 +1500,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/dots/` | Dots and Boxes' pages (`DotsPages.tsx`; they load lazily), the paper (`Board.tsx`) and icon |
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`: Host a game opens a party room with Undertow picked) and practice (`Practice.tsx`). Its screens in a party room (`Party.tsx`: the phone, the host's rules (`Rules.tsx`) and the TV), the dive (`Screen.tsx`: the reveal, play, meetings and the end), the map on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons and stick over it (`PlayField.tsx`), the small map, the big one and the host's map picker (`MapView.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), the TV's screen (`TvGame.tsx`), how a sabotage looks on both (`Emergency.tsx`: the alarm frame, the splash when one starts or is fixed, what to fix) and the art (`art.tsx`) |
-| `src/games/quest/` | Webecke Quest's pages (`QuestPages.tsx`: `/quest`, and its banner, settings, phone and TV in a party room, `src/party/screens/quest.tsx`), the TV's playback of the game's events (`usePlayback.ts`), the minigames' screens (`MinigameScreens.tsx`), the board (`board/`), the props (`box.tsx`, `marbles.tsx`, `dice.tsx`, `piece.tsx`, `art.tsx`, `props.ts`), the TV's big moments (`moments/`) and sounds (`sound.ts`) |
+| `src/games/quest/` | Webecke Quest's pages (`QuestPages.tsx`: `/quest`, and its banner, settings, phone and TV in a party room, `src/party/screens/quest.tsx`), the TV's playback of the game's events (`usePlayback.ts`), the minigames' screens (`minigames/`: one file each, `index.tsx` lists them and loads them when picked, `types.tsx` what they all get) and the kits' (`kits/`), the board (`board/`), the props (`box.tsx`, `marbles.tsx`, `dice.tsx`, `piece.tsx`, `art.tsx`, `props.ts`), the TV's big moments (`moments/`) and sounds (`sound.ts`) |
 | `src/games/tuned/` | Tuned In's pages (`TunedPages.tsx`): the front page (it loads lazily; its Start a party opens a room with Tuned In picked), and the screens a party room shows (`src/party/screens/tuned.tsx`): the setup (`TunedSettings`), a game on a phone (`TunedPlay`: the clue, tuning, the reveal, the end, the room and the host's tools) and on the TV (`TunedTvScreen`). Also the dial (`Dial.tsx`: the signal, the bands, your needle, everyone's at the reveal; `geometry.ts` places them), the TV's sounds (`sound.ts`, `cues.ts`) and the icon (`art.tsx`) |
 | `src/party/` | Webecke Party's pages (`PartyPages.tsx`; they load lazily): `/party` (start one, join one, the shelf), a room on a phone (taking a seat, the lobby with Pick a game and the game picked, who's in, What next?, people and wins, tonight's games, and each game), and the room on a TV. Opening a room (`open.ts`: `useOpenParty(game?)`, for the party's page and a game's Host button, which opens it with that game picked). Each game's card (`shelf.ts`), its screens (`screens/<id>.tsx`, each its own download; `activities.tsx` loads them) the phone's own seat id and last room (`storage.ts`: when it was last there, kept fresh while seated) and Back to your party (`back.ts`: that room, if it was there in the last hour and the room is still going) |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack and Webecke Party: reconnects by itself, pings to stay open. Messages other than `state`, `error` and `gone` go to its third argument |
@@ -1526,7 +1546,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/tack/` | Tack's rules for both games (`rules.ts`), the computer player (`ai.ts`), and what the page and the Worker send each other online (`online.ts`). No React |
 | `worker/undertow/` | Undertow's API: `api.ts`, only `GET /api/undertow/records` (your record). It plays in party rooms (`shared/undertow/activity.ts`); its own lobby and venue kind are gone |
 | `shared/undertow/` | Undertow's maps (`maps.ts`: the Station, the Wreck and the Vents), how a map works (`map.ts`: walls, paths, lamps), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`game.ts`, run by a party room and by practice), Undertow as a Webecke Party activity (`activity.ts`) and the computer divers (`practice.ts`). No React |
-| `shared/quest/` | Webecke Quest: the map's shape and the maps (`map.ts`, `maps/`), power-ups (`items.ts`), the rules (`rules.ts`: turns, spaces, the Shop, duels, rounds, payouts, teams, latecomers, the end, what each page sees, how long the TV takes to show each event), minigames (`minigame.ts`, `minigames/`) and Quest as a Webecke Party activity (`activity.ts`). No React |
+| `shared/quest/` | Webecke Quest: the map's shape and the maps (`map.ts`, `maps/`), power-ups (`items.ts`), the rules (`rules.ts`: turns, spaces, the Shop, duels, rounds, payouts, teams, latecomers, the end, what each page sees, how long the TV takes to show each event), minigames (`minigame.ts`, the kits in `kits/`, and `minigames/`, listed in its `index.ts`) and Quest as a Webecke Party activity (`activity.ts`). No React |
 | `shared/tuned/` | Tuned In: the channels (`cards.ts`), scoring, settings and what the page and the room send each other (`online.ts`), the rules and what each person may see (`game.ts`), and Tuned In as a Webecke Party activity (`activity.ts`). No React |
 | `worker/party/` | Webecke Party rooms, in a venue: `api.ts` (open a room, check a code, a phone's or TV's WebSocket), `venue.ts` (how it plugs into the venue, and who a page is), `host.ts` (saving, each page's own view, the alarm, the room's row) |
 | `shared/party/` | Webecke Party: what a game brings (`activity.ts`), every game on the shelf (`activities.ts`), what pages and the room send each other (`online.ts`) and the room's rules (`room.ts`: seats, the host, opting in, starting and ending games, wins, what each page sees). No React |

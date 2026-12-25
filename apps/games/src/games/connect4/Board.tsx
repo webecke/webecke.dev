@@ -13,29 +13,9 @@ import type { TableView } from '../../../shared/table/online';
 import type { BoardProps } from '../../table/pages';
 import { SeatFace } from '../../table/parts';
 import { Chip, Disc, SIDES } from './Disc';
+import { CELL, H, HOLE, HOVER_Y, PLATE_H, PlateBack, PlateFront, SIDE, TOP, W, colX, dropMs, rowY } from './Plate';
 import { useAutoSend } from './autoSend';
 
-/** The drawing: a cell is 100 wide, with room on top for the hovering disc and a foot below. */
-const CELL = 100;
-const SIDE = 12;
-const TOP = 112;
-const FOOT = 56;
-const W = COLS * CELL + SIDE * 2;
-const PLATE_H = ROWS * CELL + SIDE * 2;
-const H = TOP + PLATE_H + FOOT;
-const HOLE = 40;
-const colX = (col: number) => SIDE + CELL * (col + 0.5);
-const rowY = (row: number) => TOP + SIDE + CELL * (ROWS - row - 0.5);
-const HOVER_Y = 54;
-
-/** The plate: a rounded slab with 42 holes cut out of it. */
-const PLATE = [
-  `M26 ${TOP}H${W - 26}a26 26 0 0 1 26 26V${TOP + PLATE_H}H0V${TOP + 26}a26 26 0 0 1 26 -26Z`,
-  ...Array.from({ length: CELLS }, (_, c) => `M${colX(colOf(c)) - HOLE} ${rowY(rowOf(c))}a${HOLE} ${HOLE} 0 1 0 ${HOLE * 2} 0a${HOLE} ${HOLE} 0 1 0 ${-HOLE * 2} 0Z`),
-].join('');
-
-/** How long a drop to this row takes, bounce and all: longer the further it falls. */
-const dropMs = (row: number) => 340 + 45 * (ROWS - row);
 /** How long the other player's disc hovers over its column before it drops. */
 const HOVER_MS = 480;
 
@@ -129,15 +109,7 @@ export function Board({ t: table, onMove, stamp, fresh }: BoardProps<View, Optio
         </div>
         <div ref={box} className="relative mx-auto w-full scroll-my-4 max-w-[calc((100svh-18rem)*0.92)] min-w-0">
           <svg viewBox={`0 0 ${W} ${H}`} className="block w-full select-none" aria-hidden>
-            <defs>
-              <linearGradient id="c4-plate" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#3f6df2" />
-                <stop offset="45%" stopColor="#2450d3" />
-                <stop offset="100%" stopColor="#1c3fb0" />
-              </linearGradient>
-            </defs>
-            {/* Seen through the holes. */}
-            <rect x={SIDE} y={TOP + SIDE} width={COLS * CELL} height={ROWS * CELL} className="c4-back" />
+            <PlateBack />
             {target !== null && (
               <g transform={`translate(${colX(colOf(target))} ${rowY(rowOf(target))})`} opacity={picked !== null ? 0.65 : 0.35}>
                 <Disc seat={v.turn} />
@@ -160,18 +132,7 @@ export function Board({ t: table, onMove, stamp, fresh }: BoardProps<View, Optio
                 </g>
               </g>
             ))}
-            {/* The foot it stands on, then the plate. */}
-            <path d={`M10 ${H}L30 ${TOP + PLATE_H - 4}H${W - 30}L${W - 10} ${H}H${W - 130}L${W - 146} ${TOP + PLATE_H + 34}H146L130 ${H}Z`} fill="#16308a" stroke="#16308a" strokeWidth={8} strokeLinejoin="round" />
-            <path d={PLATE} fillRule="evenodd" fill="url(#c4-plate)" />
-            <path d={`M4 ${TOP + 30}a24 24 0 0 1 24 -25H${W - 28}a24 24 0 0 1 24 25`} fill="none" stroke="#8eabff" strokeWidth={5} strokeLinecap="round" />
-            <rect y={TOP + PLATE_H - 9} width={W} height={9} fill="#16308a" />
-            {Array.from({ length: CELLS }, (_, c) => (
-              <g key={c} transform={`translate(${colX(colOf(c))} ${rowY(rowOf(c))})`} fill="none">
-                <circle r={HOLE + 2} stroke="#16308a" strokeWidth={5} />
-                <path d={`M${-(HOLE + 4) * 0.7} ${(HOLE + 4) * 0.7}A${HOLE + 4} ${HOLE + 4} 0 0 0 ${(HOLE + 4) * 0.7} ${(HOLE + 4) * 0.7}`} stroke="#7d9dff" strokeWidth={3} strokeLinecap="round" />
-                {won.size > 0 && !won.has(c) && cells[c]! >= 0 && <circle r={HOLE} fill="#0b1a4d" opacity={0.45} />}
-              </g>
-            ))}
+            <PlateFront cells={cells} won={won} />
             {yourMove && (picked ?? aim) !== null && <rect x={colX((picked ?? aim)!) - CELL / 2} y={TOP + 4} width={CELL} height={PLATE_H - 13} rx={18} fill="#ffffff" opacity={0.12} />}
             {last && !won.size && <circle cx={colX(last.col)} cy={rowY(last.row)} r={HOLE + 1} fill="none" stroke="#ffffff" strokeWidth={6} />}
             {[...won].map((c) => (
