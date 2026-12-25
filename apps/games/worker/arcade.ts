@@ -62,8 +62,8 @@ export async function handleArcade(game: ArcadeGame, request: Request, env: Env,
   return fail('Not found', 404);
 }
 
-/** Buzzy Bee and Puppy Patch keep their runs in tables of their own (migrations/0021, 0032). */
-const table = (game: ArcadeGame) => (game === 'buzzybee' ? 'buzzybee_scores' : game === 'puppatch' ? 'puppatch_scores' : 'arcade_scores');
+/** Buzzy Bee, Puppy Patch and Turkey Trot keep their runs in tables of their own (migrations/0021, 0033, 0040). */
+const table = (game: ArcadeGame) => (game === 'buzzybee' ? 'buzzybee_scores' : game === 'puppatch' ? 'puppatch_scores' : game === 'turkeytrot' ? 'turkeytrot_scores' : 'arcade_scores');
 
 type Which = { kind: 'best' } | { kind: 'daily'; day: string };
 type Row = { userId: string; score: number; reached: number; seconds: number; rank: number };

@@ -2963,6 +2963,27 @@ html.play-full .party-pause {
     --input: #4a5c78;
   }
 }
+/* Turkey Trot's harvest: barn red and harvest gold on pale wheat; a moonlit field by night. */
+:root[data-theme='harvest'] {
+  --brand: #a8461f;
+  --brand-accent: #f2b33d;
+  --brand-accent-foreground: #3a2006;
+  --background: #fdf5e6;
+  --muted: #f6e7cc;
+  --muted-foreground: #6e4f30;
+  --border: #ead6b2;
+  --input: #d9bd8e;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='harvest'] {
+    --background: #1d1a30;
+    --card: #27223c;
+    --muted: #302a48;
+    --muted-foreground: #d3c3ad;
+    --border: #3e3658;
+    --input: #4e456c;
+  }
+}
 
 /* The top of Night Shift's page: a night sky over a row of lit towers, in both modes. */
 .nightshift-sky {

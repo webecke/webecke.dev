@@ -22,6 +22,7 @@ import { SlingerIcon } from '../../slinger/SlingerIcon';
 import { StarsliceIcon } from '../../starslice/art';
 import { TackIcon } from '../../tack/TackIcon';
 import { TilesIcon } from '../../tiles/TilesIcon';
+import { TurkeyTrotIcon } from '../../turkeytrot/TurkeyTrotIcon';
 import { WaddleIcon } from '../../waddle/WaddleIcon';
 import { WordwoodIcon } from '../../wordwood/art';
 import { FlockIcon } from './flock-art';
@@ -50,6 +51,7 @@ export const MINIGAME_SCREENS: Record<MinigameId, MinigameEntry> = {
   parry: { Icon: ParryIcon, load: () => import('./parry') },
   slinger: { Icon: SlingerIcon, load: () => import('./slinger') },
   buzzybee: { Icon: BuzzyBeeIcon, load: () => import('./buzzybee') },
+  turkeytrot: { Icon: TurkeyTrotIcon, load: () => import('./turkeytrot') },
   starslice: { Icon: StarsliceIcon, load: () => import('./starslice') },
   stopclock: { Icon: ({ className }) => <Timer className={className} aria-hidden />, load: () => import('./stopclock') },
   flock: { Icon: FlockIcon, load: () => import('./flock') },
