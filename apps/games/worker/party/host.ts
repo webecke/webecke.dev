@@ -21,7 +21,7 @@
  * saved with the next change that isn't quiet.
  */
 import { ACTIVITIES, type ActivityId } from '../../shared/party/activities';
-import type { Heard, Outgoing, StreamTo } from '../../shared/party/activity';
+import { clockMs, runsOnNow, type Heard, type Outgoing, type StreamTo } from '../../shared/party/activity';
 import { HOST_AWAY_MS, ROOM_FOR_MS, type ServerMessage } from '../../shared/party/online';
 import {
   activityData,
@@ -70,6 +70,8 @@ export class PartyHost {
   /** The page running the game being played, for a game that runs on the TV or a page. */
   private runner: PartySocket | null = null;
   private stopClock: (() => void) | null = null;
+  /** How often the running clock ticks, to start it again when the game changes its pace. */
+  private clockEvery = 0;
 
   constructor(private readonly deps: PartyDeps) {}
 
@@ -174,7 +176,7 @@ export class PartyHost {
    */
   private pickRunner(d: RoomData): PartySocket | null {
     const now = d.now;
-    const runsOn = now && now.winners === null ? ACTIVITIES[now.id].runsOn : 'server';
+    const runsOn = now && now.winners === null ? runsOnNow(ACTIVITIES[now.id], now.data) : 'server';
     if (!now || runsOn === 'server') return (this.runner = null);
     const sockets = this.deps.sockets();
     const fits = (s: PartySocket) => (runsOn === 'tv' ? s.who.tv : now.players.includes(seatOf(d, s.who)?.key ?? ''));
@@ -253,10 +255,16 @@ export class PartyHost {
     const now = d.now;
     const clock = now && now.winners === null ? ACTIVITIES[now.id].clock : undefined;
     const on = !!clock && this.deps.sockets().length > 0 && !isPaused(now!) && (clock.running?.(now!.data) ?? true);
-    if (!on) {
-      this.stopClock?.();
+    const every = on ? clockMs(clock, now!.data) : 0;
+    // Off, or ticking at another pace than the game now wants: stop it (and start it again below).
+    if (this.stopClock && every !== this.clockEvery) {
+      this.stopClock();
       this.stopClock = null;
-    } else if (!this.stopClock) this.stopClock = this.deps.every(Math.max(50, clock.ms), () => void this.beat());
+    }
+    if (on && !this.stopClock) {
+      this.clockEvery = every;
+      this.stopClock = this.deps.every(every, () => void this.beat());
+    }
   }
 
   /** One tick of the game's clock. */
@@ -345,7 +353,7 @@ export class PartyHost {
   }
 }
 
-const runnerHere = (d: RoomData, runner: PartySocket | null) => !d.now || ACTIVITIES[d.now.id].runsOn === 'server' || runner !== null;
+const runnerHere = (d: RoomData, runner: PartySocket | null) => !d.now || runsOnNow(ACTIVITIES[d.now.id], d.now.data) === 'server' || runner !== null;
 
 function send(socket: PartySocket, message: ServerMessage): void {
   raw(socket, JSON.stringify(message));

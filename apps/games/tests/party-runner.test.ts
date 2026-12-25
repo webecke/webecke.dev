@@ -3,9 +3,9 @@
  * or a player's page (its runner), the stream, the server clock and records
  * (shared/party/activity.ts, worker/party/host.ts). A made-up game plays each part.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { ACTIVITIES, ACTIVITY_IDS } from '../shared/party/activities';
-import type { Activity, Heard } from '../shared/party/activity';
+import { placesOf, type Activity, type Heard, type RunsOn } from '../shared/party/activity';
 import { RESUME_MS, parseClientMessage, type RoomView, type ServerMessage } from '../shared/party/online';
 import type { RoomData, Who } from '../shared/party/room';
 import type { Person } from '../shared/venue';
@@ -24,7 +24,7 @@ interface Fake {
   ticks: number;
 }
 
-type Mode = { runsOn: 'tv' | 'page'; quietClock?: boolean };
+type Mode = { runsOn: 'tv' | 'page'; quietClock?: boolean; runsNow?: (d: Fake) => RunsOn; clockMs?: (d: Fake) => number };
 const mode: Mode = { runsOn: 'tv' };
 
 const fake: Activity<Fake, null, { t: 'poke' }> = {
@@ -38,6 +38,7 @@ const fake: Activity<Fake, null, { t: 'poke' }> = {
   get runsOn() {
     return mode.runsOn;
   },
+  runsNow: (d) => mode.runsNow?.(d) ?? mode.runsOn,
   settings: { initial: null, parse: () => null },
   start: ({ players }) => ({ data: { players: players.map((p) => p.key), show: '', winners: null, pos: {}, ticks: 0 } }),
   parse: (raw) => ((raw as { t?: string })?.t === 'poke' ? { t: 'poke' } : null),
@@ -65,7 +66,9 @@ const fake: Activity<Fake, null, { t: 'poke' }> = {
     },
   },
   clock: {
-    ms: 100,
+    get ms() {
+      return mode.clockMs ?? 100;
+    },
     running: (d) => d.ticks < 3,
     tick: (d) => ({ data: { ...d, ticks: d.ticks + 1 }, quiet: mode.quietClock, send: [{ to: 'everyone', m: { tick: d.ticks + 1 } }] }),
   },
@@ -363,5 +366,66 @@ describe('records', () => {
     await r.host.report();
     expect(r.data().unreported).toEqual([]);
     expect(raw.prepare('select * from fake_records').all()).toEqual([{ user_id: 'u-ann', game: 'BRKTMP:1', won: 0 }]);
+  });
+});
+
+describe('a game that runs somewhere else as it goes (runsNow)', () => {
+  it('has no runner while the server runs it, then the TV, then none again', async () => {
+    mode.runsOn = 'page';
+    // Like Quest: the server's, until a game on the TV starts inside it ("poked"), and the server's again after.
+    mode.runsNow = (d) => (d.show === 'poked' ? 'tv' : 'server');
+    onTestFinished(() => void (mode.runsNow = undefined));
+    const r = await room();
+    const lead = r.open(tv(ann));
+    await r.say(r.a, { t: 'pick', activity: 'fake', settings: null });
+    expect(r.a.last().activity).toMatchObject({ runsOn: 'server', runnerHere: true });
+    expect(lead.last().runner).toBe(false);
+    // No page runs it, so a page's run message is dropped.
+    await r.say(lead, { t: 'run', m: { show: 'too soon' } });
+    expect(view(r.a).show).toBe('');
+
+    await r.say(r.a, { t: 'act', m: { t: 'poke' } });
+    expect(r.a.last().activity).toMatchObject({ runsOn: 'tv', runnerHere: true });
+    expect(lead.last().runner).toBe(true);
+    r.close(lead);
+    expect(r.a.last().activity).toMatchObject({ runsOn: 'tv', runnerHere: false });
+    const back = r.open(tv(zed));
+    expect(back.last().runner).toBe(true);
+
+    // The TV's game ends: the server has it again, and the TV's word no longer counts.
+    await r.say(back, { t: 'run', m: { show: 'done' } });
+    expect(r.a.last().activity).toMatchObject({ runsOn: 'server', runnerHere: true });
+    expect(back.last().runner).toBe(false);
+    await r.say(back, { t: 'run', m: { show: 'late' } });
+    expect(view(r.a).show).toBe('done');
+  });
+
+  it('runs its clock at the pace the game wants now, starting it again when that changes', async () => {
+    mode.runsOn = 'tv';
+    mode.quietClock = true;
+    mode.clockMs = (d) => (d.ticks === 0 ? 100 : d.ticks === 1 ? 250 : 10);
+    onTestFinished(() => void (mode.clockMs = undefined));
+    const r = await room();
+    r.open(tv(ann));
+    await r.say(r.a, { t: 'pick', activity: 'fake', settings: null });
+    expect(r.clocks.map((c) => [c.ms, c.on])).toEqual([[100, true]]);
+    await r.host.beat();
+    expect(r.clocks.map((c) => [c.ms, c.on])).toEqual([
+      [100, false],
+      [250, true],
+    ]);
+    // Never faster than 50 ms.
+    await r.host.beat();
+    expect(r.clocks.at(-1)).toMatchObject({ ms: 50, on: true });
+    expect(r.clocks.filter((c) => c.on)).toHaveLength(1);
+  });
+});
+
+describe('places', () => {
+  it('come from the result, or are its winners first and everyone else after', () => {
+    expect(placesOf({ winners: ['a'], places: [['a'], ['b', 'c'], ['d']] }, ['a', 'b', 'c', 'd'])).toEqual([['a'], ['b', 'c'], ['d']]);
+    expect(placesOf({ winners: ['b'] }, ['a', 'b', 'c'])).toEqual([['b'], ['a', 'c']]);
+    expect(placesOf({ winners: [] }, ['a', 'b'])).toEqual([['a', 'b']]);
+    expect(placesOf({ winners: ['a', 'b'] }, ['a', 'b'])).toEqual([['a', 'b']]);
   });
 });
