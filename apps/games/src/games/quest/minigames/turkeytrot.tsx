@@ -12,7 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { FRED_X, GROUND_Y, WORLD_H, WORLD_W, ducking, glide, newRun, press, release, setDown, start, step, type TrotEvent, type TrotState } from '../../../../shared/turkeytrot';
 import { useTrotControls } from '../../turkeytrot/controls';
 import { DAY, NIGHT, advanceFx, draw, drawFarm, drawFred, freshFx, puff, shadow } from '../../turkeytrot/draw';
-import { DuckButton } from '../../turkeytrot/parts';
+import { TrotButtons } from '../../turkeytrot/parts';
 import { haptic } from '../../waddle/haptics';
 import { scoreRaceScreens, type ScoreFieldProps, type ScoreRunProps } from '../kits/race';
 import { inkOn } from '../props';
@@ -135,10 +135,10 @@ function Run({ seed, playing, onScore, onOut, stream }: ScoreRunProps) {
           className="block size-full touch-none rounded-2xl shadow-[0_10px_30px_-12px_rgb(0_0_0/0.6)] select-none"
           {...controls.field}
           role="img"
-          aria-label="Fred the turkey running across a farm. Tap or press Space to jump, hold for higher; swipe down, hold Duck or press the down arrow to duck."
+          aria-label="Fred the turkey running across a farm. Tap, hold Jump or press Space to jump, hold for higher; swipe down, hold Duck or press the down arrow to duck."
         />
       </div>
-      <DuckButton {...controls.duckButton} pressed={s.down} disabled={s.phase === 'over'} />
+      <TrotButtons controls={controls} jumping={s.held} ducking={s.down} disabled={s.phase === 'over'} />
     </div>
   );
 }
