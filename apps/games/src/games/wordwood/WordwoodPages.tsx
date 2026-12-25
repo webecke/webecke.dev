@@ -54,8 +54,9 @@ import { asSwitch, haptic, hapticsAvailable } from '../waddle/haptics';
 import { loadHaptics, saveHaptics } from '../waddle/storage';
 import { Board, type Outcome } from './Board';
 import { Stars } from './Stars';
+import { WordList } from './WordList';
 import { DrawerBoard, FurthestLeaderboard, RoundLeaderboard, useShareProgress } from './WordwoodLeaderboard';
-import { Woods, markFor } from './art';
+import { Woods } from './art';
 import { rankingText } from './ranking';
 import { wordwoodSounds } from './sound';
 import { clearRound, isOpen, levelsListed, loadProgress, loadRound, loadSound, nextLevel, queueSolve, recordFinish, saveRound, saveSound, solveId, type Best, type Solve } from './storage';
@@ -672,35 +673,6 @@ function Meter({ found, total, hints }: { found: number; total: number; hints: n
       </span>
       <Stars n={starsFor(hints)} className="text-sm" />
     </div>
-  );
-}
-
-function WordList({ puzzle, found, hinted, justFound, paused }: { puzzle: Puzzle; found: Map<string, number>; hinted: string | null; justFound: string | null; paused: boolean }) {
-  return (
-    <section aria-label="Words to find" className="flex flex-col gap-2">
-      <h3 className="text-muted-foreground hidden text-sm font-semibold tracking-wide uppercase md:block">Words to find</h3>
-      <ul className={cn('flex flex-wrap justify-center gap-1.5 md:justify-start md:gap-2', paused && 'opacity-40')}>
-        {puzzle.words.map((p) => {
-          const at = found.get(p.word);
-          const isFound = at !== undefined;
-          return (
-            <li
-              key={p.word}
-              className={cn(
-                'ww-chip inline-flex min-h-8 items-center rounded-full px-2.5 text-sm font-bold tracking-wide sm:min-h-9 sm:px-3',
-                isFound && 'ww-chip-found',
-                justFound === p.word && 'ww-chip-pop',
-                hinted === p.word && !isFound && 'ww-chip-hint',
-              )}
-              style={isFound ? { ['--mark' as string]: markFor(at) } : undefined}
-            >
-              {isFound ? <span className="sr-only">Found: </span> : null}
-              {p.word}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
   );
 }
 

@@ -10,11 +10,17 @@ import type { MinigameId } from '../../../../shared/quest/minigames/index';
 import { BuzzyBeeIcon } from '../../buzzybee/BuzzyBeeIcon';
 import { Connect4Icon } from '../../connect4/Connect4Icon';
 import { DashIcon } from '../../dash/Sprites';
+import { DotsIcon } from '../../dots/DotsIcon';
+import { FillerIcon } from '../../filler/FillerIcon';
+import { MakiIcon } from '../../maki/Sushi';
+import { NinefoldIcon } from '../../ninefold/art';
 import { ParryIcon } from '../../parry/ParryIcon';
 import { SlingerIcon } from '../../slinger/SlingerIcon';
 import { StarsliceIcon } from '../../starslice/art';
+import { TackIcon } from '../../tack/TackIcon';
 import { TilesIcon } from '../../tiles/TilesIcon';
 import { WaddleIcon } from '../../waddle/WaddleIcon';
+import { WordwoodIcon } from '../../wordwood/art';
 import type { MinigameScreens } from './types';
 
 export interface MinigameEntry {
@@ -26,8 +32,14 @@ export const MINIGAME_SCREENS: Record<MinigameId, MinigameEntry> = {
   dial: { Icon: ({ className }) => <Radio className={className} aria-hidden />, load: () => import('./dial') },
   quickdraw: { Icon: ({ className }) => <Zap className={className} aria-hidden />, load: () => import('./quickdraw') },
   connect4: { Icon: Connect4Icon, load: () => import('./connect4') },
+  dots: { Icon: DotsIcon, load: () => import('./dots') },
+  filler: { Icon: FillerIcon, load: () => import('./filler') },
+  tack: { Icon: TackIcon, load: () => import('./tack') },
   tiles: { Icon: TilesIcon, load: () => import('./tiles') },
   waddles: { Icon: WaddleIcon, load: () => import('./waddles') },
+  sudoku: { Icon: NinefoldIcon, load: () => import('./sudoku') },
+  wordwood: { Icon: WordwoodIcon, load: () => import('./wordwood') },
+  maki: { Icon: MakiIcon, load: () => import('./maki') },
   dash: { Icon: DashIcon, load: () => import('./dash') },
   parry: { Icon: ParryIcon, load: () => import('./parry') },
   slinger: { Icon: SlingerIcon, load: () => import('./slinger') },

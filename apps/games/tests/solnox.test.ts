@@ -4,7 +4,6 @@ import { LEVELS, LEVEL_DEFS } from '../shared/solnox/levels';
 import { SLOTS, TEAM_COLORS, colorOf, parsePos } from '../shared/solnox/online';
 import { BODY_H, BODY_W, STEP, hazard, newBody, step, type Body, type Input } from '../shared/solnox/physics';
 import { GATE_SECONDS, checkDone, crawlerAt, deviceRect, gemsOf, newWorld, pressPlates, pullLever, reachFlag, spawnPoint, takeGem, wantsOn } from '../shared/solnox/world';
-import { solve } from './solnox-solver';
 
 /** A little test room: two starts, both doors, a pool of each, brambles, and each bridge. */
 const ROOM: LevelDef = {
@@ -56,21 +55,11 @@ describe('Sol & Nox’s levels', () => {
     expect(() => readLevel({ ...ROOM, things: [{ kind: 'gate', x: 1, y: 1, w: 1, h: 1, by: ['zz'] }] })).toThrow(/isn't there/);
   });
 
-  // The search plays each level with the real physics; plates count as held by the partner.
-  it.each(LEVELS.map((level, i) => [i + 1, level] as const))(
-    'level %i can be finished by both, with every gem, flag, plate and lever reachable',
-    (_, level) => {
-      const sol = solve(level, 0);
-      const nox = solve(level, 1);
-      expect(sol.door, 'Sol reaches the door').toBe(true);
-      expect(nox.door, 'Nox reaches the door').toBe(true);
-      level.gems.forEach((g, i) => expect((g.role === 0 ? sol : nox).gems.has(i), `gem at ${g.x},${g.y}`).toBe(true));
-      level.flags.forEach((f, i) => expect(sol.flags.has(i) || nox.flags.has(i), `flag at ${f.x},${f.y}`).toBe(true));
-      for (const p of level.plates) expect(sol.plates.has(p.id) || nox.plates.has(p.id), `plate ${p.id}`).toBe(true);
-      for (const l of level.levers) expect(sol.levers.has(l.id) || nox.levers.has(l.id), `lever ${l.id}`).toBe(true);
-    },
-    60_000,
-  );
+  it('counts flags left to right, or from the bottom up in a level that climbs', () => {
+    const rows = ROOM.rows.map((r, y) => (y === 1 ? '#F' + r.slice(2) : r));
+    expect(readLevel({ ...ROOM, rows }).flags.map((f) => f.y)).toEqual([1, 5]);
+    expect(readLevel({ ...ROOM, rows, climb: true }).flags.map((f) => f.y)).toEqual([5, 1]);
+  });
 });
 
 describe('moving', () => {

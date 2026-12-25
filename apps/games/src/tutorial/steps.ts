@@ -132,6 +132,9 @@ export const ART_NAMES = [
   'chalice-2',
   'chalice-3',
   'chalice-4',
+  'gambit-1',
+  'gambit-2',
+  'gambit-3',
   'pulse-1',
   'pulse-2',
   'pulse-3',
@@ -842,6 +845,23 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Take the Chalice',
       text: 'Take the enemy Chalice to win. There is no check: a red glow means a Chalice can be taken, so watch yours.',
       art: 'chalice-4',
+    },
+  ],
+  gambit: [
+    {
+      title: 'Pick a coach',
+      text: 'Six woodland coaches, from Pip (just learning) to Old Wren. Each plays you and explains as you go.',
+      art: 'gambit-1',
+    },
+    {
+      title: 'Every move gets a grade',
+      text: 'After your move the coach says how good it was and why. Slipped? Show me draws the better move.',
+      art: 'gambit-2',
+    },
+    {
+      title: 'Lessons and puzzles',
+      text: 'Lessons teach forks, pins and plans on the board. Solve today’s puzzle and keep your streak going.',
+      art: 'gambit-3',
     },
   ],
   pulse: [
