@@ -6,11 +6,14 @@
 import type { Minigame } from '../minigame';
 import { connect4 } from './connect4';
 import { dial } from './dial';
+import { maki } from './maki';
 import { quickdraw } from './quickdraw';
+import { sudoku } from './sudoku';
 import { tiles } from './tiles';
 import { waddles } from './waddles';
+import { wordwood } from './wordwood';
 
-const LIST = { dial, quickdraw, connect4, tiles, waddles } satisfies Record<string, Minigame>;
+const LIST = { dial, quickdraw, connect4, tiles, waddles, sudoku, wordwood, maki } satisfies Record<string, Minigame>;
 export type MinigameId = keyof typeof LIST;
 export const MINIGAMES: Record<MinigameId, Minigame> = LIST;
 export const MINIGAME_IDS = Object.keys(MINIGAMES) as MinigameId[];

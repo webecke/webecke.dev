@@ -8,8 +8,11 @@ import { Radio, Zap } from 'lucide-react';
 import { useEffect, useState, type ComponentType } from 'react';
 import type { MinigameId } from '../../../../shared/quest/minigames/index';
 import { Connect4Icon } from '../../connect4/Connect4Icon';
+import { MakiIcon } from '../../maki/Sushi';
+import { NinefoldIcon } from '../../ninefold/art';
 import { TilesIcon } from '../../tiles/TilesIcon';
 import { WaddleIcon } from '../../waddle/WaddleIcon';
+import { WordwoodIcon } from '../../wordwood/art';
 import type { MinigameScreens } from './types';
 
 export interface MinigameEntry {
@@ -23,6 +26,9 @@ export const MINIGAME_SCREENS: Record<MinigameId, MinigameEntry> = {
   connect4: { Icon: Connect4Icon, load: () => import('./connect4') },
   tiles: { Icon: TilesIcon, load: () => import('./tiles') },
   waddles: { Icon: WaddleIcon, load: () => import('./waddles') },
+  sudoku: { Icon: NinefoldIcon, load: () => import('./sudoku') },
+  wordwood: { Icon: WordwoodIcon, load: () => import('./wordwood') },
+  maki: { Icon: MakiIcon, load: () => import('./maki') },
 };
 
 const loaded = new Map<MinigameId, MinigameScreens>();
