@@ -3358,6 +3358,62 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <Arrow x1={150} y1={123} x2={157} y2={123} c="#ffd36e" w={1.5} />
     </Scene>
   ),
+  'gambit-1': () => (
+    <Scene bg="#3a2414">
+      {[
+        ['#7aa95c', 50],
+        ['#3f8f7a', 90],
+        ['#c46a2a', 130],
+        ['#6b5aa6', 170],
+        ['#7a3b22', 210],
+      ].map(([c, x], i) => (
+        <g key={i} transform={`translate(${x} ${i === 2 ? 58 : 70})`}>
+          <circle r={i === 2 ? 24 : 17} fill={c as string} stroke="#fdf6e8" strokeWidth="2.5" />
+          <circle cx={-5} cy={-3} r="2.5" fill="#fdf6e8" />
+          <circle cx={5} cy={-3} r="2.5" fill="#fdf6e8" />
+          <path d="M-5 6 Q0 10 5 6" stroke="#fdf6e8" strokeWidth="2" fill="none" strokeLinecap="round" />
+        </g>
+      ))}
+      <rect x="80" y="104" width="100" height="30" rx="15" fill="#e8933a" />
+      <Label x={130} y={124} c="#2a1605" size={13}>
+        Play
+      </Label>
+      <Tap x={160} y={119} />
+    </Scene>
+  ),
+  'gambit-2': () => (
+    <Scene bg="#3a2414">
+      <Board8 x={14} y={14} size={112}>
+        <Piece x={14 + 14 * 4.5} y={14 + 14 * 3.5} glyph="♞" white size={13} />
+        <Piece x={14 + 14 * 2.5} y={14 + 14 * 1.5} glyph="♚" size={13} />
+        <Piece x={14 + 14 * 6.5} y={14 + 14 * 1.5} glyph="♜" size={13} />
+      </Board8>
+      <Arrow x1={14 + 14 * 4.5} y1={14 + 14 * 3.3} x2={14 + 14 * 4.5} y2={14 + 14 * 1.9} c="#2e8b57" w={3} />
+      <rect x="138" y="24" width="96" height="26" rx="13" fill="#dcefe2" />
+      <Label x={186} y={42} c="#2e7d4f" size={12}>
+        Best move
+      </Label>
+      <rect x="138" y="58" width="96" height="58" rx="10" fill="#fdf6e8" />
+      <rect x="148" y="70" width="76" height="6" rx="3" fill="#cdb995" />
+      <rect x="148" y="84" width="64" height="6" rx="3" fill="#cdb995" />
+      <rect x="148" y="98" width="70" height="6" rx="3" fill="#cdb995" />
+    </Scene>
+  ),
+  'gambit-3': () => (
+    <Scene bg="#3a2414">
+      <g transform="translate(70 70)">
+        <rect x="-42" y="-40" width="84" height="80" rx="12" fill="#fdf6e8" />
+        <path d="M-26 -22h52M-26 -8h40M-26 6h46M-26 20h30" stroke="#cdb995" strokeWidth="5" strokeLinecap="round" />
+      </g>
+      <g transform="translate(176 70)">
+        <rect x="-40" y="-40" width="80" height="80" rx="12" fill="#e8933a" />
+        <path d="M0 -18c8 8 14 14 14 22a14 14 0 0 1-28 0c0-6 4-10 7-14 1 6 4 8 7 8 0-6-2-11 0-16Z" fill="#fdf6e8" />
+        <Label x={0} y={32} c="#2a1605" size={12}>
+          7 days
+        </Label>
+      </g>
+    </Scene>
+  ),
   'chalice-1': () => (
     <Scene bg="#2b1636">
       {[0, 1, 2].map((b) => (
