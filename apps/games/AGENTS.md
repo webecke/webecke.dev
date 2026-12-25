@@ -12,7 +12,7 @@ header; the app never builds a login.
 The games come in seven **game types** (`shared/games.ts`), by whether you think or react,
 alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook, Wordwood, Sudoku), **arcade** (Dungeon Dash, Parry,
 Spell Slinger, Tiles, Pulse, Star Slice, Beacon, Gatecrash, Night Shift, Puppy Patch), **turn based** (Tack, and the table games below: Chess,
-Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns, Mahjong, Connect 4, Filler and Dots and Boxes, Emberwild and Chalice), **brawl**
+Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns, Mahjong, Connect 4, Filler and Dots and Boxes, Emberwild, Chalice and Gambit Grove), **brawl**
 (Goat Sumo, Goat Royale, Rang Riot, Bannerfall, Sol & Nox), **party** (Mafia, Undertow, Tuned In, Webecke Quest), **talk** (36 Questions, 20 Questions) and
 **scores**, shown as Score tracker (Skull King: score trackers for games played with real cards).
 
@@ -742,7 +742,13 @@ then marbles: they "won all the marbles".
   - **Speed duel** (`speedDuel`): a table game's own rules with 3 seconds a move (out of
     time, a careless computer move is played for you). A duel is one board; a round pairs
     everyone off at once (a computer takes the odd one out), winners first, together.
-    **Speed Connect 4** so far; its board is Connect 4's plate (`connect4/Plate.tsx`).
+    **Speed Connect 4** (its board is Connect 4's plate, `connect4/Plate.tsx`), **Speed Dots**
+    (a 3×3 board, `dots/draw.tsx`; one tap draws a line), **Speed Filler** (a 7×7 board it
+    deals itself with Filler's own deal, `filler/Tiles.tsx`) and **Speed Tack** (classic
+    tic-tac-toe, fitted to the table's shape in `minigames/tack.ts`; a tied board is wiped
+    and played again with the other player starting, and 3 ties is a draw) so far. A board
+    taller than wide gives the kit its `aspect`, so the TV fits it; seat colors can follow
+    the board (Filler's lands, Tack's X and O).
   - **Score race** (`scoreRace`): everyone plays the same arcade run from one seed for a
     set time; phones report their score as they go (capped at what a run could reach) and
     the TV shows the race live. **Tiles Race** so far (`tiles/draw.ts` draws it).
@@ -1032,6 +1038,48 @@ Chalice open), and a Chalice that can be taken glows red. Keys: arrows move insi
 board, with Shift from board to board, with Alt from block to block; Enter picks and moves,
 Escape lets go. The tests check every piece's moves against a slow brute-force version in
 all three dimensions, and play whole games between computers.
+
+**Gambit Grove** (`/gambit`) is a chess teacher, on one phone and offline once loaded. Its
+id and address are `gambit`; its theme is `grove`. Everything thinks with our own engine
+(`shared/gambit/engine.ts`: a 0x88 board, alpha-beta with a transposition table,
+quiescence, null moves and a time or node limit; the tests check its move generator with
+perft counts), in a Web Worker (`src/games/gambit/engine.worker.ts`, `useEngine.ts`, which
+falls back to the page). Its parts:
+
+- **Coaches** (`/gambit/play/<coach>`, `shared/gambit/bots.ts`): Pip, Clover, Hazel, Juno,
+  Bruno and Old Wren, Beginner to Expert. The weak ones score every move a ply or two deep
+  and add noise (and Pip sometimes plays any move); Bruno and Old Wren search for 0.7 and
+  1.8 seconds, with a little variety in the opening. Pick White, Black or Random and how
+  much the coach talks (every move, only slips, or nothing).
+- **The coach** (`shared/gambit/coach.ts`): after each of your moves it searches the best
+  move and your move, grades yours by the drop in winning chances (Best, Excellent, Good,
+  Inaccuracy, Mistake, Blunder) and says why in plain words: what your move does, or what
+  the punishing reply does (forks, pins, skewers, discovered attacks, loose pieces, mates),
+  and what was better; plus a habit tip now and then. Show me draws the better move (green)
+  beside yours (red). Hint comes in three steps (the idea, the piece, the move), Plan
+  suggests up to three aims (threats against you, development, castling, loose pieces,
+  open files), Undo takes back your last move. A finished game shows your accuracy, the
+  grades and the key moments; tap any move in the list to look back at it.
+- **Lessons** (`/gambit/lessons/<id>`, `shared/gambit/lessons.ts`): 13, on basics,
+  tactics, strategy and endgames. Each is short reads, positions to solve (the first move
+  is checked, then a scripted reply and your next move; any immediate mate counts), and
+  for endgames a position to play out against the engine (mate, or make a queen, within a
+  number of moves). The tests check every answer is the engine's choice, or for habits
+  that every listed answer is a reasonable move.
+- **Puzzles** (`shared/gambit/puzzles.json`, `puzzles.ts`): ours, made by
+  `tools/make-gambit-puzzles.ts` from games the engine played against itself: a position
+  becomes a puzzle when a slip leaves the other side one clear way to win (each solving
+  move must beat every other by a wide margin, or mate). Each starts with the slip, shown
+  as it's played. **Today's puzzle** (`/gambit/today`) is the same for everyone each day
+  (rated 900 to 1900, in the file's shuffled order, starting over after the last) and
+  keeps a streak; the **trainer** (`/gambit/puzzles`, or `/gambit/puzzles/<theme>`) picks
+  puzzles near your rating (Elo-style, from 1000) and not seen lately. To make more, run
+  the tool with a few seeds side by side, then merge (see the top of the file); merging
+  works out every puzzle's themes again.
+- **Progress** is an account save, `gambit` (`shared/gambit/save.ts`): lessons finished,
+  days solved (and solved first try), the trainer's rating and counts, and your record
+  against each coach. A game in progress (one per coach), the puzzles seen lately and the
+  settings stay on the phone, each person's own (`src/games/gambit/storage.ts`).
 
 **Pulse** (`/pulse`) is a rhythm game. A ring of eight pads sits round the middle of a
 dark disc; notes fly out from the middle along eight spokes, and you tap a pad as its note
@@ -1323,10 +1371,15 @@ lifts; two levers on one gate or lift work like a stairwell light, so either fli
 (`wantsOn`). Springs throw you high and platforms drift back and forth. Touching a flag
 is a **checkpoint** for the team: someone who dies comes back alone at the team's
 furthest flag after 0.9 seconds. A level is done when Sol stands in the sun door and Nox
-in the moon door. Five levels so far (`shared/solnox/levels.ts`), drawn as rows of
-characters (`level.ts` says what each is); `tests/solnox-solver.ts` plays each one with
-the real physics, for each role, and the tests fail if either can't reach their door or
-any of their gems, or if a flag, plate or lever is out of everyone's reach.
+in the moon door. Ten levels so far (`shared/solnox/levels.ts`), drawn as rows of
+characters (`level.ts` says what each is). The last five are long and need the pair at
+every step: crossed lanes, a tower of hoists, a ferry, locks where each lever moves two
+gates, and all of it at once. `tests/solnox-pair.ts` plays each one as a pair with the
+real physics (a plate is down only while the partner really stands on it), and the tests
+fail if they can't reach their doors, if a gem, flag, plate or lever is out of reach, or
+if they can get stuck. So a room a gate can shut someone in needs something deadly to
+them, which sends them back to the team's last flag. `climb` counts a tower's flags from
+the bottom up.
 
 It plays on a phone or with a keyboard, and people on both can share a level.
 
@@ -1478,6 +1531,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/sumo/` | Goat Sumo's pages and canvas (`SumoPages.tsx`) and icon |
 | `src/games/questions/` | 36 Questions' pages (`QuestionsPages.tsx`; they load lazily): the front page, the deck maker and the game. Also how the cards work (`Cards.tsx`), sharing the score (`room.tsx`) and watching one (`Watch.tsx`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/ember/` | Emberwild's pages (`EmberPages.tsx`; they load lazily): the front page, and the game (`PlayScreen.tsx`: the bars, cards, tech tree and turn playback). Also the map (`Board.tsx`), the art, all shapes (`art.tsx`), and what it keeps on the phone (`storage.ts`) |
+| `src/games/gambit/` | Gambit Grove's pages (each loads lazily): the front page (`Home.tsx`), a game against a coach (`PlayPage.tsx`), a lesson (`LessonPage.tsx`), today's puzzle and the trainer (`PuzzlePage.tsx`). Also the board with arrows and marks (`Board.tsx`), the coach's bubble, grades and move list (`parts.tsx`), the icon and coaches' faces (`art.tsx`), the engine's jobs and its Web Worker (`jobs.ts`, `engine.worker.ts`, `useEngine.ts`), the puzzles' loader and what it keeps on the phone |
 | `src/games/chalice/` | Chalice's pages (`ChalicePages.tsx`; they load lazily): the front page and the game. Also the board (`Board.tsx`), how it's laid out flat (`layout.ts`), the pieces and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/starslice/` | Star Slice's pages (`StarslicePages.tsx`; they load lazily): the front page with the levels so far, a level (hearts, pause, the end card) and the leaderboard. Also the canvas (`PlayField.tsx`), the icon (`art.tsx`) and what it keeps on the phone and shares with the leaderboard (`storage.ts`) |
 | `src/games/beacon/` | Beacon's pages (they load lazily): `BeaconPages.tsx` has the hub, the campaign map with briefings, the Armory (gear and loadout) and the Workshop; `BeaconPlay.tsx` is a run, Endless or a level, with its ability charge strip and end card. Also shared bits (`parts.tsx`), the canvas drawing and effects (`draw.ts`), the sounds (`sound.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
@@ -1503,8 +1557,8 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/components/PlayFrame.tsx` | Full screen play for the real-time games (the arcade games, Spellweave, Goat Sumo and a Goat Royale brawl here): a button that pins the game over the whole page (and asks the browser for full screen where it can, not on iPhone), locks scrolling and keeps the screen awake; `Fit` sizes a board to the room it has; `useQuietFocus` focuses a button without scrolling the page |
 | `src/games/mahjong/` | Mahjong's pages (`MahjongPages.tsx`; they load lazily: the front page, settings and how to play), the table (`Board.tsx`: the felt from your seat, the tile on offer, what you can do, your hand, the end of a hand, the scores and what happened), the tiles (`Tile.tsx`, and `TileArt` for the tutorial) and the icon (`MahjongIcon.tsx`) |
 | `src/games/connect4/` | Connect 4's pages (`Connect4Pages.tsx`; they load lazily), the board (`Board.tsx`), its discs (`Disc.tsx`) and icon |
-| `src/games/filler/` | Filler's pages (`FillerPages.tsx`; they load lazily), the board and color buttons (`Board.tsx`), the colors and their symbols (`candy.tsx`) and icon |
-| `src/games/dots/` | Dots and Boxes' pages (`DotsPages.tsx`; they load lazily), the paper (`Board.tsx`) and icon |
+| `src/games/filler/` | Filler's pages (`FillerPages.tsx`; they load lazily), the board and color buttons (`Board.tsx`), the tiles drawn (`Tiles.tsx`, which Speed Filler shares), the colors and their symbols (`candy.tsx`) and icon |
+| `src/games/dots/` | Dots and Boxes' pages (`DotsPages.tsx`; they load lazily), the paper (`Board.tsx`), its drawing (`draw.tsx`: lines, dots, boxes and marks, which Speed Dots shares) and icon |
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`: Host a game opens a party room with Undertow picked) and practice (`Practice.tsx`). Its screens in a party room (`Party.tsx`: the phone, the host's rules (`Rules.tsx`) and the TV), the dive (`Screen.tsx`: the reveal, play, meetings and the end), the map on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons and stick over it (`PlayField.tsx`), the small map, the big one and the host's map picker (`MapView.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), the TV's screen (`TvGame.tsx`), how a sabotage looks on both (`Emergency.tsx`: the alarm frame, the splash when one starts or is fixed, what to fix) and the art (`art.tsx`) |
 | `src/games/quest/` | Webecke Quest's pages (`QuestPages.tsx`: `/quest`, and its banner, settings, phone and TV in a party room, `src/party/screens/quest.tsx`), the TV's playback of the game's events (`usePlayback.ts`), the minigames' screens (`minigames/`: one file each, `index.tsx` lists them and loads them when picked, `types.tsx` what they all get) and the kits' (`kits/`), the board (`board/`), the props (`box.tsx`, `marbles.tsx`, `dice.tsx`, `piece.tsx`, `art.tsx`, `props.ts`), the TV's big moments (`moments/`) and sounds (`sound.ts`) |
@@ -1568,6 +1622,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/skullking.ts` | Skull King: the round plans, the scoring (classic, Rascal, Cannonball, bonuses, loot, the bet, the expansion's bonuses), the checks on a round, the optional cards (`Sets`), and scoring, fixing, undoing and reading back a game. No React |
 | `shared/questions/` | 36 Questions: the packs (`packs.ts`), the deck maker (`generate.ts`) and a game (`deck.ts`: steps, whose turn, swapping, reading a saved game back). No React |
 | `shared/ember/` | Emberwild: the hex grid (`hex.ts`), the numbers (`data.ts`), the map maker (`map.ts`), the rules (`game.ts`) and the computer tribes (`ai.ts`). No React |
+| `shared/gambit/` | Gambit Grove: the engine (`engine.ts`), the coach (`coach.ts`), the coaches (`bots.ts`), lessons, puzzles and their file, the account save, and the ids the router checks (`names.ts`). No React. `tools/make-gambit-puzzles.ts` makes the puzzles |
 | `shared/chalice/` | Chalice: the board in any of 3 to 5 dimensions, the pieces and the endings (`rules.ts`) and the computer player (`ai.ts`). No React |
 | `shared/starslice/` | Star Slice: the levels (`levels.ts`: the first 12, then more from the level number), the rules (`game.ts`: tossing, gravity, slicing, hearts, winning and losing, on a seed) and its leaderboard's shape (`board.ts`). No React |
 | `shared/beacon/` | Beacon: the gear, slots and loadouts (`gear.ts`), the campaign levels and stars (`campaign.ts`: the first 20, then more from the level number), and the upgrades, shades, waves and the run itself (`rules.ts`: targeting, lenses, abilities, augments, sparks, `autoplay()`), and the save (`save.ts`). No React |
@@ -1729,6 +1784,9 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
     on a smoky dark by night. The map itself is the same in both modes.
   - Chalice: `chalice`, deep plum and gold on pale lilac; gold on dark plum by night. The
     board is the same in both modes.
+  - Gambit Grove: `grove`, chestnut and maple orange on warm parchment, serif headings;
+    a lantern-lit dark wood by night. The oak and walnut board is the same in both modes;
+    grades have their own colors (`--gg-good`, `--gg-ok`, `--gg-bad`).
   - Pulse: `neon`, deep violet and electric cyan on pale lavender; glowing cyan on
     near-black violet by night. The ring is dark in both modes.
   - Star Slice: `nightsky`, deep night indigo and star gold on pale dawn blue; gold on a
@@ -1823,7 +1881,7 @@ its id to `SAVE_IDS` and its phone key to `SAVE_KEYS` (`shared/saves.ts`), and i
 `SAVE_SPECS`; `tests/saves.test.ts` checks every one has rules. The account saves:
 `gatecrash`, `chalice-record`, `ember-record`, `beacon`, `pulse-bests`, `weave`,
 `lowstar`, `rounds-progress`, `rounds-custom`, `maki`, `waddle-progress`, `birdle-days`,
-`gemnook`, `wordwood`, `ninefold`, `favorites` (the starred games), `tutorials-seen` (the games whose tutorial card they've seen), `nightshift`, `bannerfall`, and each arcade game's best (`dash-best`, `parry-best`, `slinger-best`, `tiles-best`,
+`gemnook`, `wordwood`, `ninefold`, `gambit`, `favorites` (the starred games), `tutorials-seen` (the games whose tutorial card they've seen), `nightshift`, `bannerfall`, and each arcade game's best (`dash-best`, `parry-best`, `slinger-best`, `tiles-best`,
 `buzzybee-best`, `puppatch-best`). Every game's scores and progress are one of these or on the server
 already (Star Slice's levels, every leaderboard, Tack's records). A game against the
 computer that's still going (Tack, Emberwild, Chalice) stays on the phone, each

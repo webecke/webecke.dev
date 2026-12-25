@@ -5065,3 +5065,130 @@ html.play-full .party-pause {
 @keyframes quest-duel-clock {
   to { width: 0; }
 }
+
+/* Gambit Grove: an autumn grove, chestnut and maple orange on warm parchment; by night,
+   a dark wood lit by lanterns. The board is the same oak and walnut in both modes. */
+:root[data-theme='grove'] {
+  --brand: #4a2f1b;
+  --brand-accent: #e8933a;
+  --background: #faf4e8;
+  --muted: #f0e6d3;
+  --muted-foreground: #66543f;
+  --border: #e4d6bd;
+  --input: #cdb995;
+  --gg-accent-ink: #b45f16;
+  --gg-good: #2e7d4f;
+  --gg-good-bg: #dcefe2;
+  --gg-ok: #8a6410;
+  --gg-ok-bg: #f6ead0;
+  --gg-bad: #b8322c;
+  --gg-bad-bg: #f8dedb;
+  --font-heading: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='grove'] {
+    --background: #15100b;
+    --card: #1f1811;
+    --muted: #2a2117;
+    --muted-foreground: #c2b39d;
+    --border: #3a2e21;
+    --input: #4d3d2b;
+    --primary: var(--brand-accent);
+    --primary-foreground: #2a1605;
+    --ring: var(--brand-accent);
+    --gg-accent-ink: #f2a95a;
+    --gg-good: #6fd39b;
+    --gg-good-bg: #173527;
+    --gg-ok: #f0c768;
+    --gg-ok-bg: #3a2e14;
+    --gg-bad: #ff8b80;
+    --gg-bad-bg: #3d1a17;
+  }
+}
+:root[data-theme='grove'] body {
+  background-image: radial-gradient(70% 300px at 90% 0%, rgb(232 147 58 / 0.12), transparent 70%);
+  background-repeat: no-repeat;
+}
+:root {
+  --gg-light: #efe0c2;
+  --gg-dark: #a87c52;
+  --gg-last: rgb(232 170 60 / 0.45);
+  --gg-selected: rgb(46 125 79 / 0.45);
+}
+.gambit-hero {
+  background:
+    radial-gradient(55% 80% at 88% 0%, rgb(242 180 92 / 0.38), transparent 65%),
+    radial-gradient(40% 60% at 8% 100%, rgb(217 119 42 / 0.3), transparent 70%),
+    linear-gradient(160deg, #5b3a20, #3a2414 80%);
+}
+.gambit-card {
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--border), 0 1px 2px rgb(60 40 20 / 0.06);
+}
+a.gambit-card {
+  transition: box-shadow 0.15s, translate 0.15s;
+}
+a.gambit-card:hover {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-accent) 60%, var(--border)), 0 4px 14px rgb(60 40 20 / 0.1);
+  translate: 0 -1px;
+}
+.gambit-bubble {
+  background: color-mix(in srgb, var(--brand-accent) 14%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-accent) 35%, transparent);
+}
+.gambit-board {
+  container-type: inline-size;
+  box-shadow: 0 0 0 3px #5b3a20, 0 6px 18px rgb(40 25 10 / 0.25);
+}
+.gambit-board .piece {
+  font-size: 10.5cqw;
+}
+.gambit-mark {
+  background: radial-gradient(circle, rgb(232 147 58 / 0.75) 0 28%, rgb(232 147 58 / 0.25) 30% 100%);
+  animation: gambit-glow 1.2s ease-in-out infinite;
+}
+.gambit-wrong {
+  background: rgb(214 69 65 / 0.55);
+  animation: gambit-flash 0.7s ease-out;
+}
+.gambit-meter {
+  background: linear-gradient(90deg, #b45f16, #e8933a 60%, #2e7d4f);
+}
+.gambit-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.4;
+  animation: gambit-bounce 1s ease-in-out infinite;
+}
+.gambit-pop {
+  animation: gambit-pop 0.35s ease-out;
+}
+.gambit-win {
+  box-shadow: inset 0 0 0 2px var(--gg-good), 0 4px 18px rgb(46 125 79 / 0.18);
+}
+@keyframes gambit-glow {
+  50% { opacity: 0.55; }
+}
+@keyframes gambit-flash {
+  from { opacity: 1; }
+  to { opacity: 0.2; }
+}
+@keyframes gambit-bounce {
+  50% { opacity: 1; translate: 0 -3px; }
+}
+@keyframes gambit-pop {
+  from { opacity: 0; scale: 0.97; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gambit-mark,
+  .gambit-wrong,
+  .gambit-dot,
+  .gambit-pop {
+    animation: none;
+  }
+  a.gambit-card:hover {
+    translate: none;
+  }
+}

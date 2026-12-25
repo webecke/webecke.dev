@@ -154,8 +154,8 @@ when we first play it.
 The duel is a two-player minigame on your phones, shown on the TV for the room to watch:
 first a face-off card (who against whom, for what), then the game. In teams, each team
 sends whoever is rolling this turn. A Shield turns a duel down. Duels are quick: Quick
-Draw for now, then Connect 4 and Tack with only 3 seconds a move, so the room isn't
-waiting on them.
+Draw, and Connect 4, Dots and Boxes, Filler and Tack with only 3 seconds a move, so the
+room isn't waiting on them.
 
 It's a risk for the one who calls it too, so nobody can take from the leader for free, and
 losing a Box always comes from losing a game you played, never from a lucky landing.
@@ -181,7 +181,7 @@ host can skip a minigame on its intro card.
 | **Party games, cut short** | An activity Party already has, with a short preset | Goat Royale (one life, up to 4), Rang Riot (one round, up to 6), Tuned In (one dial: everyone guesses, closest first), Clash of Quips (one prompt: everyone answers and votes) |
 | **Score races** | Everyone plays the same arcade run on their own phone for 30 to 45 seconds, from one seed. Highest score first | Dash, Tiles, Slinger, Parry, Buzzy Bee |
 | **Puzzle races** | Everyone gets the same small puzzle from one seed. First to solve it wins; the server checks the answer | Waddles (a small board), Sudoku (a 6×6), Wordwood (a small grid), Maki Loop (a small loop) |
-| **Duels** | Two players, a timer on every turn, the board on the TV | Connect 4 and Tack, with 3 seconds a move (run out and a random move is played for you) |
+| **Duels** | Two players, a timer on every turn, the board on the TV | Connect 4, Dots and Boxes (3×3), Filler (7×7) and Tack (classic; a tie is played again, up to 3 boards), with 3 seconds a move (run out and a careless move is played for you) |
 | **Two sides** | The room splits into two sides of whole teams | Sol & Nox (pairs race a short level) |
 
 Score races and puzzle races are where most minigames will come from cheaply: those games
@@ -191,8 +191,8 @@ already build a run or a puzzle from a seed, so the same seed gives everyone the
 places and the TV's screens, written once. A game joins by fitting its own rules to a kit in
 a few lines (`shared/quest/minigames/<id>.ts`), so Quest knows about games and no game knows
 about Quest. A speed duel also works as a round's minigame: everyone pairs off at once, and
-the winners share first place. The first of each: Speed Connect 4, Tiles Race and Waddles
-Race.
+the winners share first place. The first of each: Speed Connect 4 (then Speed Dots, Speed
+Filler and Speed Tack), Tiles Race and Waddles Race.
 
 **Trust:** a puzzle race's winner can't be faked, because the server rebuilds the puzzle
 from the seed and checks the answer. A score race takes each phone's score on its word, as
@@ -318,7 +318,7 @@ Each step is one pull request:
 3. **Then in parallel, one pull request each:**
    - Duels: Connect 4 and Tack with a very short turn timer (3 seconds a move).
    - Score races (one shared frame, then Dash, Tiles, Slinger, Parry, Buzzy Bee).
-   - Puzzle races (Waddles, Maki Loop).
+   - Puzzle races (Waddles, Sudoku, Wordwood, Maki Loop).
    - Goat Royale and Rang Riot as minigames (they run on the TV, so they use `runsNow`).
    - Clash of Quips' one prompt, and Sol & Nox as two sides.
 4. **After a real Quest night:** tune the map, the marbles, the prices and the power-ups.
