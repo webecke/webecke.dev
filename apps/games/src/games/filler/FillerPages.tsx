@@ -14,7 +14,7 @@ import { FillerIcon } from './FillerIcon';
 
 function HowToPlay({ narrow }: { narrow?: boolean }) {
   const items = [
-    ['Pick a color', 'You start with one corner. On your turn, pick a color and everything you own turns that color.'],
+    ['Pick a color', 'You start with one corner. On your turn, pick a color and tap Send: everything you own turns that color. The lightning bolt (Auto-send) skips Send.'],
     ['Flood', 'Every free tile of that color touching your land joins it. Corner to corner doesn’t count.'],
     ['Two are blocked', 'You can’t pick the color you are, or the one the other player is. Land you own is yours for good.'],
     ['Win', `Own more than half the board to win right away. If it fills up, or ${DRY_MAX} moves in a row take nothing, most tiles wins.`],

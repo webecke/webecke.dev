@@ -169,18 +169,31 @@ function tick(s: BeeState, dt: number) {
   const target = s.vy < 0 ? -0.35 : Math.min(1.2, (s.vy / MAX_FALL) * 1.3);
   s.angle += (target - s.angle) * Math.min(1, dt * 9);
 
+  // The top of the sky: bump, don't die.
+  if (s.y - HIT_RY < 0) {
+    s.y = HIT_RY;
+    if (s.vy < 0) s.vy = 0;
+  }
+
+  scroll(s, dt);
+
+  if (s.y + HIT_RY >= GROUND_Y) {
+    s.y = GROUND_Y - HIT_RY;
+    return bonk(s, 'ground');
+  }
+  for (const p of s.trunks) {
+    if (hitsTrunk(s.y, p)) return bonk(s, 'trunk');
+  }
+}
+
+/** The meadow moves on under the bee: trunks slide past, new ones come, and those she's past count. */
+function scroll(s: BeeState, dt: number) {
   const dx = SCROLL_SPEED * dt;
   s.scrolled += dx;
   for (const p of s.trunks) p.x -= dx;
   s.trunks = s.trunks.filter((p) => p.x + TRUNK_W > -40);
   const last = s.trunks[s.trunks.length - 1];
   if (!last || last.x <= WORLD_W + 60 - TRUNK_GAP_X) addTrunk(s, (last ? last.x : WORLD_W) + TRUNK_GAP_X);
-
-  // The top of the sky: bump, don't die.
-  if (s.y - HIT_RY < 0) {
-    s.y = HIT_RY;
-    if (s.vy < 0) s.vy = 0;
-  }
 
   for (const p of s.trunks) {
     if (!p.passed && p.x + TRUNK_W < BEE_X - HIT_RX) {
@@ -189,13 +202,18 @@ function tick(s: BeeState, dt: number) {
       s.events.push({ type: 'score', score: s.score, x: p.x + TRUNK_W, y: p.gapY });
     }
   }
+}
 
-  if (s.y + HIT_RY >= GROUND_Y) {
-    s.y = GROUND_Y - HIT_RY;
-    return bonk(s, 'ground');
-  }
-  for (const p of s.trunks) {
-    if (hitsTrunk(s.y, p)) return bonk(s, 'trunk');
+/**
+ * Only the meadow, `ms` into a run: the trunks as a bee who never bumps would see them,
+ * and the trunks she'd have passed as the score. The same seed and time give every page
+ * the same meadow (a TV drawing everyone's bees in one). Call it with a run that's
+ * started (`flap` once) and growing times; it steps as `step` does.
+ */
+export function glide(s: BeeState, ms: number) {
+  while (s.t + STEP_MS <= ms) {
+    s.t += STEP_MS;
+    scroll(s, STEP_MS / 1000);
   }
 }
 

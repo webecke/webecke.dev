@@ -810,6 +810,13 @@ then marbles: they "won all the marbles".
     `boxMoves`), and once bought it's delivered to another (`farSpot`: never the same, at
     least `BOX_FAR` steps away where it can be; on the Isles also at most `boxAhead` steps
     ahead of a goat who could buy it next) with a `deliver` event, and the buyer walks on. Nobody slides back. A rockslide goes back 3 spaces, down either way at random where two ways meet.
+  - **Picking a way at a fork:** each way has a letter in a colored badge, in `next` order
+    (A gold, B blue, C vermilion; `WAY_LABELS` in `src/games/quest/ways.ts`, which both
+    screens import). The TV draws a big arrow down the first steps of each way with its
+    badge beside it (`board/ForkSigns.tsx`; `forkWays` places them clear of spaces, the
+    goats and each other), and its top bar says "Ann: A, the steep way, or B, the easy
+    way?"; the phone's buttons carry the same badges by the way's name.
+    `tests/quest-forks.test.ts` checks every fork on every map.
   - Spaces: marbles, thorns, power-ups, the Shop, duels, surprises and Box spots (`land`
     in `shared/quest/rules.ts`). The pages' words for each map (fork names, its Box rule,
     the goats' outfit) are `src/games/quest/maps.tsx`; each map's scene and way between
@@ -846,17 +853,26 @@ then marbles: they "won all the marbles".
     and played again with the other player starting, and 3 ties is a draw) so far. A board
     taller than wide gives the kit its `aspect`, so the TV fits it; seat colors can follow
     the board (Filler's lands, Tack's X and O).
-  - **Score race** (`scoreRace`): everyone plays the same arcade run from one seed for a
-    set time; phones report their score as they go (capped at what a run could reach) and
-    the TV shows the race live. **Tiles Race**, **Dash Race**, **Parry Race**, **Slinger
+  - **Score race** (`scoreRace`): everyone plays the same arcade run from one seed, with
+    one life; phones report their score as they go (capped at what a run could reach) and
+    the TV shows the race live. A run that's over is out (no tries again; the TV marks it
+    Out), and the race ends as soon as one player is left: the last one in first, then the
+    rest by how long they lasted, then score. A run's time is only a cap; anyone still in
+    then places by score. A game may add a `Field`, its game on the TV beside the places,
+    with everyone in it: phones stream where they are (`ScoreRunProps.stream`; Quest passes
+    a minigame's stream from players to the TVs, tagged with its id, `shared/quest/activity.ts`)
+    and the TV draws the rest from the seed. `clock: false` hides the countdown for a game
+    that isn't about time. **Tiles Race**, **Dash Race**, **Parry Race**, **Slinger
     Race**, **Buzzy Bee Race** and **Star Slice Race** so far, each drawn with its game's
     own drawing (`tiles/draw.ts`, `dash/Board.tsx`, `parry/draw.ts`, `slinger/draw.ts`,
     `buzzybee/draw.ts`, Star Slice's `PlayField.tsx`). A race has no boon picks: going down
     or clearing a wave gives a heart back, and Dash's floors come from the seed and the
-    depth, so everyone gets the same ones. A bump in Buzzy Bee starts you again (every trunk
-    counts), and Star Slice plays one level endless with a steady sky.
+    depth, so everyone gets the same ones. In Buzzy Bee every bee takes off at GO and a bump is
+    out; it's trunks, not time (no clock, a 5 minute cap), and the TV shows everyone's bee in
+    one meadow (`glide` in `shared/buzzybee.ts` moves only the meadow). Star Slice plays one level endless with a steady sky.
   - **Puzzle race** (`puzzleRace`): everyone gets the same small puzzle from one seed; the
-    server rebuilds it and checks each answer, so a win can't be faked. **Waddles Race**
+    server rebuilds it and checks each answer, so a win can't be faked. It ends once
+    everyone but one has solved it (a duel at the first solve). **Waddles Race**
     (a 6×6 board), **Sudoku Race** (`sudoku`: a 6×6 Easy or Medium from Sudoku's maker;
     the answer is the filled grid; Sudoku's `Grid` in its own colors, `nf-look`, with no
     mistake limit), **Wordwood Race** (a 7×7 with 6 easy words across, down or diagonally
@@ -1084,7 +1100,9 @@ column. The rules and computer players are `shared/connect4.ts` (hard searches a
 a set number of positions allows: a count, not a clock, since time stands still inside a
 Worker's request); the board is `src/games/connect4/Board.tsx`, where a whole column is the
 button. A tap picks a column and **Send**, top right, drops the disc; the Auto-send switch
-beside it (only a lightning bolt on phones) makes one tap do both, kept on the phone (`autoSend.ts`; off to start with).
+beside it (only a lightning bolt on phones) makes one tap do both, kept on the phone and off to
+start with. Filler and Dots and Boxes have the same two controls (`src/table/send.tsx`; each
+game remembers its own switch). Quest's speed versions have their own boards and always play on one tap.
 
 **Filler** (`/filler`) is two players flooding a board of six colors from opposite corners.
 A move picks a color: your whole patch turns that color and takes every tile of it that
@@ -1095,7 +1113,8 @@ online can be 8 × 7 or 10 × 9. Out of time, a random color is picked. The rule
 computer players are `shared/filler.ts`; the board is `src/games/filler/Board.tsx` (each
 color has its own symbol, in `candy.tsx`). Your corner is always bottom left and your score
 on the left: the second player's page turns the board half round (`flip`), except when
-passing one phone, where it stays put. Going first helps, so a rematch swaps who does.
+passing one phone, where it stays put. A tap on a color or a tile picks it and shows what it
+would take; **Send** plays it (or Auto-send, as in Connect 4). Going first helps, so a rematch swaps who does.
 
 **Dots and Boxes** (`/dots`) is two players drawing lines between dots. Closing a box makes
 it yours and you go again, so `toAct` stays on you and the other player isn't told it's
@@ -1103,8 +1122,8 @@ their turn until it is. It plays to the last line; most boxes wins, and the same
 A table online can be 4, 5 or 6 boxes a side. Out of time, a random line is drawn. The
 rules and computer players are `shared/dots.ts` (hard counts chains, leaves the last boxes
 of one to keep control, and searches the endgame); the board is `src/games/dots/Board.tsx`:
-on a touch screen the first tap picks a line and the second draws it, and a run of boxes
-replays line by line.
+a tap picks a line and **Send** draws it (or Auto-send, as in Connect 4), and a run of
+boxes replays line by line.
 
 **Goat Sumo** (`/sumo`) is two goats in a shrinking ring, live on one phone laid flat
 between two players (`/sumo/play/friend`: the bottom half of the screen is Red's button,
@@ -1719,7 +1738,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/birdle/` | Birdle's pages, the egg board and keyboard (`Nest.tsx`), the bird art and icon, stats, and what it saves on the phone. Its play page loads lazily, so the word lists only download when someone plays |
 | `src/games/tack/` | Tack's pages (`TackPages.tsx` lists them; they load lazily): the front page (`Home.tsx`), the new-game steps (`NewGame.tsx`), a game on this phone (`LocalPlay.tsx`), an online game (`OnlinePlay.tsx`) and records. Also the board (`Board.tsx`, with the phone zoom), the chalk drawing kit (`chalk.tsx`), the computers' names and faces (`computers.tsx`), the computer's Web Worker and hook, its live connection to an online game (`useGameSocket.ts`), and what it keeps on the phone |
 | `src/games/mafia/` | Mafia's pages (`MafiaPages.tsx`; they load lazily): the front page (its Host button opens a party room), and its party room screens (`PartyMafia.tsx`). Also the game on screen (`MafiaGame.tsx`: the stage, the town, the host's tools), the room's TV (`TvGame.tsx`, with its full-screen moments in `Curtain.tsx`), the setup (`Lobby.tsx`), each phase (`Play.tsx`), practice against the computer (`Practice.tsx`), the art and skyline (`art.tsx`), its words (`words.ts`: death lines, night questions, the narration), sound and voice (`sound.ts`) |
-| `src/table/` | What every table game's pages share: `useTable.ts` (a table online, or run on this phone) and `parts.tsx` (the page frame, lobby, seats, invite, game over, the pass-the-phone curtain, open a table, your tables, your record), `pages.tsx` (a table game's pages, built from its `TableGameUi`), `setup.tsx` (starting a game, step by step), `names.ts` (friends' names, kept on the phone), and `paths.ts` and `routes.tsx` (its addresses and which page each is) |
+| `src/table/` | What every table game's pages share: `send.tsx` (Send and the Auto-send switch, for Connect 4, Filler and Dots and Boxes), `useTable.ts` (a table online, or run on this phone) and `parts.tsx` (the page frame, lobby, seats, invite, game over, the pass-the-phone curtain, open a table, your tables, your record), `pages.tsx` (a table game's pages, built from its `TableGameUi`), `setup.tsx` (starting a game, step by step), `names.ts` (friends' names, kept on the phone), and `paths.ts` and `routes.tsx` (its addresses and which page each is) |
 | `src/games/runes/` | Rune Duel's pages (`RunesPages.tsx`; they load lazily), the arena (`Arena.tsx`) and the art (`art.tsx`: rune glyphs, icon, sigil) |
 | `src/games/rounds/` | Rounds' pages (`RoundsPages.tsx`; they load lazily): the front page, playing a case or a shift (the swipe deck and meters), the debrief, the shift summary and writing a case. Also the portraits, meter icons and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/sumo/` | Goat Sumo's pages and canvas (`SumoPages.tsx`) and icon |
@@ -1755,7 +1774,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/dots/` | Dots and Boxes' pages (`DotsPages.tsx`; they load lazily), the paper (`Board.tsx`), its drawing (`draw.tsx`: lines, dots, boxes and marks, which Speed Dots shares) and icon |
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`: Host a game opens a party room with Undertow picked) and practice (`Practice.tsx`). Its screens in a party room (`Party.tsx`: the phone, the host's rules (`Rules.tsx`) and the TV), the dive (`Screen.tsx`: the reveal, play, meetings and the end), the map on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons and stick over it (`PlayField.tsx`), the small map, the big one and the host's map picker (`MapView.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), the TV's screen (`TvGame.tsx`), how a sabotage looks on both (`Emergency.tsx`: the alarm frame, the splash when one starts or is fixed, what to fix) and the art (`art.tsx`) |
-| `src/games/quest/` | Webecke Quest's pages (`QuestPages.tsx`: `/quest`, and its banner, settings, phone and TV in a party room, `src/party/screens/quest.tsx`), the TV's playback of the game's events (`usePlayback.ts`), the minigames' screens (`minigames/`: one file each, `index.tsx` lists them and loads them when picked, `types.tsx` what they all get) and the kits' (`kits/`), the board (`board/`), the props (`box.tsx`, `marbles.tsx`, `dice.tsx`, `tokens.tsx`, `piece.tsx`, `art.tsx`, `props.ts`), the pick step on a phone (`Pick.tsx`), the TV's big moments (`moments/`, the pick step's `Picking.tsx` too) and sounds (`sound.ts`) |
+| `src/games/quest/` | Webecke Quest's pages (`QuestPages.tsx`: `/quest`, and its banner, settings, phone and TV in a party room, `src/party/screens/quest.tsx`), the TV's playback of the game's events (`usePlayback.ts`), the minigames' screens (`minigames/`: one file each, `index.tsx` lists them and loads them when picked, `types.tsx` what they all get) and the kits' (`kits/`), the board (`board/`), each fork's way labels (`ways.ts`), the props (`box.tsx`, `marbles.tsx`, `dice.tsx`, `tokens.tsx`, `piece.tsx`, `art.tsx`, `props.ts`), the pick step on a phone (`Pick.tsx`), the TV's big moments (`moments/`, the pick step's `Picking.tsx` too) and sounds (`sound.ts`) |
 | `src/games/tuned/` | Tuned In's pages (`TunedPages.tsx`): the front page (it loads lazily; its Start a party opens a room with Tuned In picked), and the screens a party room shows (`src/party/screens/tuned.tsx`): the setup (`TunedSettings`), a game on a phone (`TunedPlay`: the clue, tuning, the reveal, the end, the room and the host's tools) and on the TV (`TunedTvScreen`). Also the dial (`Dial.tsx`: the signal, the bands, your needle, everyone's at the reveal; `geometry.ts` places them), the TV's sounds (`sound.ts`, `cues.ts`) and the icon (`art.tsx`) |
 | `src/party/` | Webecke Party's pages (`PartyPages.tsx`; they load lazily): `/party` (start one, join one, the shelf), a room on a phone (taking a seat, the lobby with Pick a game and the game picked, who's in, What next?, people and wins, tonight's games, and each game), and the room on a TV. Opening a room (`open.ts`: `useOpenParty(game?)`, for the party's page and a game's Host button, which opens it with that game picked). Each game's card (`shelf.ts`), its screens (`screens/<id>.tsx`, each its own download; `activities.tsx` loads them) the phone's own seat id and last room (`storage.ts`: when it was last there, kept fresh while seated) and Back to your party (`back.ts`: that room, if it was there in the last hour and the room is still going) |
 | `src/build.ts`, `shared/build.ts`, `worker/build.ts`, `src/components/ErrorScreen.tsx`, `src/components/BackToFullscreen.tsx` | Moving a page open across a deploy onto the new build, and the screen that shows instead of a blank page when something breaks |

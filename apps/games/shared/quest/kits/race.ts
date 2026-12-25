@@ -3,11 +3,14 @@
  * phone at once, from one seed, so the same seed gives everyone the same run or puzzle.
  *
  * - **Score race** (`scoreRace`): an arcade run for a set time. Phones report their score
- *   as they go (taken on their word, as a family game) and the TV shows it live. Highest
- *   score first.
+ *   as they go (taken on their word, as a family game) and the TV shows it live.
+ *   One life each: a run ends when the game says you're out (no tries again), and the race
+ *   ends as soon as one player is left. The last one in first, then everyone else by how
+ *   long they lasted; those still in at time's up, by score.
  * - **Puzzle race** (`puzzleRace`): a small puzzle. Phones report how far along they are,
  *   then their answer, which the server checks against the puzzle it builds from the same
- *   seed, so a win can't be faked. First to solve it first.
+ *   seed, so a win can't be faked. First to solve it first. It ends once everyone but one
+ *   has solved it, so nobody waits on the last.
  *
  * Both go: a countdown (everyone sees the game, GO together), play, then the places on
  * screen. They know no game. No React.
@@ -61,8 +64,11 @@ const toNumber = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? 
 
 function base(race: Race, rank: (d: RaceData) => string[][], winners: (d: RaceData, places: string[][]) => string[]) {
   const settle = (d: RaceData, now: number): RaceData => ({ ...d, phase: 'shown', until: now + RACE_SHOWN_MS });
-  const allOut = (d: RaceData) => d.players.every((k) => d.finished.some((f) => f.seat === k));
-  const done = (d: RaceData, now: number) => (d.phase === 'play' && allOut(d) ? settle(d, now) : d);
+  const going = (d: RaceData) => d.players.filter((k) => !d.finished.some((f) => f.seat === k)).length;
+  // As soon as one is left: they've won, or have nobody left to race. After time's up,
+  // everyone's last word is still arriving, so then only once they all have.
+  const over = (d: RaceData, now: number) => going(d) <= (now < d.endAt ? 1 : 0);
+  const done = (d: RaceData, now: number) => (d.phase === 'play' && over(d, now) ? settle(d, now) : d);
 
   const kit: Omit<Minigame<RaceData, unknown>, 'parse' | 'apply'> = {
     id: race.id,
@@ -131,11 +137,22 @@ export interface ScoreRace extends Race {
 export type ScoreMessage = { t: 'score'; score: number; out?: boolean };
 
 export function scoreRace(race: ScoreRace): Minigame<RaceData, ScoreMessage> {
-  const { kit, done } = base(
-    race,
-    (d) => rankBy(d.players, (a, b) => (d.scores[b] ?? 0) - (d.scores[a] ?? 0)),
-    (d, places) => (places[0] && (d.scores[places[0][0]!] ?? 0) > 0 ? places[0] : []),
-  );
+  // Still in first, then whoever went out later; those out at the same moment (or still in
+  // at time's up) by score.
+  const rank = (d: RaceData) => {
+    const lasted = (k: string) => {
+      const ms = d.finished.find((f) => f.seat === k)?.ms;
+      // Out at time's up (the phones' last word) is still in.
+      return ms === undefined || ms >= race.runMs ? Infinity : ms;
+    };
+    const score = (k: string) => d.scores[k] ?? 0;
+    return rankBy(d.players, (a, b) => (lasted(a) === lasted(b) ? score(b) - score(a) : lasted(b) > lasted(a) ? 1 : -1));
+  };
+  const { kit, done } = base(race, rank, (d, places) => {
+    // Nobody played: nobody won.
+    const first = places[0] ?? [];
+    return places.length > 1 || first.some((k) => (d.scores[k] ?? 0) > 0) ? first : [];
+  });
   return {
     ...kit,
     parse(raw) {

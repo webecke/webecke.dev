@@ -34,7 +34,7 @@ import {
   WifiOff,
   Loader2,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { POWER_UP_IDS, POWER_UPS, type PowerUpId } from '../../../shared/quest/items';
 import { MAP_IDS, MAP_W, stepsFrom, type QuestMap } from '../../../shared/quest/map';
@@ -59,11 +59,12 @@ import {
   DELIVER_MS,
   INTRO_MS,
 } from '../../../shared/quest/rules';
+import type { StreamPort } from '../../party/stream';
 import { trackPlay } from '../../plays';
 import { Link } from '../../router';
 import { useFullscreen } from '../../tv';
 import { PowerUpIcon } from './art';
-import { QuestBoard } from './board/index';
+import { ForkArrowBodies, ForkArrowHeads, QuestBoard, WayBadge } from './board/index';
 import { MAP_WORDS, wayDirection } from './maps';
 import { BoxReveal, TheBox } from './box';
 import { Die, type DieFace } from './dice';
@@ -90,6 +91,7 @@ import { loadMinigame, minigameIcon, useMinigameScreens } from './minigames/inde
 import { useSecondsLeft, type MinigameProps } from './minigames/types';
 import { useSound, type Cue } from './sound';
 import { usePlayback, type Playback } from './usePlayback';
+import { wayLabel } from './ways';
 
 type Send = (m: RoomMessage) => void;
 const act = (send: Send, m: QuestMessage) => send({ t: 'act', m });
@@ -328,11 +330,14 @@ function Board({ v, play, className }: { v: QuestView; play: Playback; className
   const t = v.turn;
   // At a fork, both ways glow; otherwise the space the goat whose turn it is stands on.
   const highlight = t && v.phase === 'fork' ? map.spaces[v.pieces[t.piece]!.at]!.next : [];
+  // And once the goat is standing there, an arrow down each way with its letter, as on the phone.
+  const fork = t && v.phase === 'fork' ? v.pieces[t.piece]!.at : null;
+  const forkShown = fork !== null && play.at[t!.piece]?.to === fork && play.at[t!.piece]!.t >= 1 ? fork : null;
   const box = map.spaces[play.box] ?? map.spaces[v.box.space]!;
   const delivering = play.showing?.t === 'deliver' ? play.showing : null;
   const outfit = MAP_WORDS[v.map].outfit;
   return (
-    <QuestBoard map={map} highlight={highlight} className={className}>
+    <QuestBoard map={map} highlight={highlight} className={className} under={forkShown !== null && <ForkArrowBodies map={map} fork={forkShown} />}>
       {!map.boxMoves ? (
         <g className="quest-tv-float">
           <svg x={box.x + 40} y={box.y - 130} width="120" height="120" overflow="visible">
@@ -359,6 +364,7 @@ function Board({ v, play, className }: { v: QuestView; play: Playback; className
             </g>
           );
         })}
+      {forkShown !== null && <ForkArrowHeads map={map} fork={forkShown} />}
     </QuestBoard>
   );
 }
@@ -651,7 +657,7 @@ export function eventLine(e: QuestEvent, v: QuestView): string | null {
 
 // ---------- On a phone ----------
 
-export function QuestPhone({ view, room, send, disabled }: { view: unknown; room: RoomView; send: Send; disabled: boolean }) {
+export function QuestPhone({ view, room, send, stream, disabled }: { view: unknown; room: RoomView; send: Send; stream?: StreamPort; disabled: boolean }) {
   const v = view as QuestView;
   const game = room.activity?.game;
   useEffect(() => {
@@ -680,7 +686,7 @@ export function QuestPhone({ view, room, send, disabled }: { view: unknown; room
           )}
         </div>
         {playing ? (
-          <MinigamePhone v={v} room={room} send={send} disabled={disabled} />
+          <MinigamePhone v={v} room={room} send={send} stream={stream} disabled={disabled} />
         ) : (
           <PhaseCard v={v} room={room} send={send} disabled={disabled} host={host} />
         )}
@@ -694,15 +700,35 @@ export function QuestPhone({ view, room, send, disabled }: { view: unknown; room
   );
 }
 
-function MinigamePhone({ v, room, send, disabled }: { v: QuestView; room: RoomView; send: Send; disabled: boolean }) {
+/**
+ * The room's stream for one minigame: what it sends goes tagged with its id (see
+ * shared/quest/activity.ts), and it hears only its own.
+ */
+function useMinigameStream(stream: StreamPort | undefined, id: MinigameId): StreamPort | undefined {
+  return useMemo(
+    () =>
+      stream && {
+        send: (m) => stream.send({ mg: id, m }),
+        listen: (fn) =>
+          stream.listen((from, raw) => {
+            const o = raw as { mg?: unknown; m?: unknown };
+            if (o?.mg === id) fn(from, o.m);
+          }),
+      },
+    [stream, id],
+  );
+}
+
+function MinigamePhone({ v, room, send, stream, disabled }: { v: QuestView; room: RoomView; send: Send; stream?: StreamPort; disabled: boolean }) {
   const mg = v.minigame!;
+  const port = useMinigameStream(stream, mg.id);
   const Icon = minigameIcon(mg.id);
   const S = useMinigameScreens(mg.id);
   const people = Object.fromEntries(v.pieces.flatMap((p) => p.players.map((q) => [q.key, { name: q.name, picture: q.picture }])));
   return (
     <Panel title={mg.name} icon={<Icon className="text-primary size-5" />}>
       {S ? (
-        <S.Phone view={mg.view} people={people} players={mg.players} you={room.you} send={(m) => act(send, { t: 'mg', m })} disabled={disabled} />
+        <S.Phone view={mg.view} people={people} players={mg.players} you={room.you} send={(m) => act(send, { t: 'mg', m })} stream={port} disabled={disabled} />
       ) : (
         <p className="text-muted-foreground flex items-center gap-2">
           <Loader2 className="size-4 animate-spin" aria-hidden /> Getting it ready…
@@ -713,9 +739,10 @@ function MinigamePhone({ v, room, send, disabled }: { v: QuestView; room: RoomVi
 }
 
 /** A minigame on the TV, once its screens are here. */
-function MinigameTv({ id, ...props }: MinigameProps & { id: MinigameId }) {
+function MinigameTv({ id, stream, ...props }: MinigameProps & { id: MinigameId }) {
   const S = useMinigameScreens(id);
-  return S ? <S.Tv {...props} /> : null;
+  const port = useMinigameStream(stream, id);
+  return S ? <S.Tv {...props} stream={port} /> : null;
 }
 
 function Countdown({ ms }: { ms: number | null }) {
@@ -770,6 +797,12 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
         const n = stepsFrom(map, to)[v.box.space]! + 1;
         return n < Infinity ? `The Box is ${n} ${n === 1 ? 'step' : 'steps'} away` : null;
       };
+      // Each way's badge (its letter and color) matches the arrow on the TV.
+      const said = (i: 0 | 1) => {
+        const box = toBox(i);
+        const name = words.ways ? `${words.ways[i]}, ${i === 0 ? 'shorter' : 'longer'}` : wayDirection(map, here.id, here.next[i]!);
+        return `${wayLabel(i).letter}: ${name}${box ? `. ${box}` : ''}`;
+      };
       const label = (i: 0 | 1) => {
         const box = toBox(i);
         let name: ReactNode;
@@ -783,15 +816,18 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
           const dir = wayDirection(map, here.id, here.next[i]!);
           const Arrow = { up: ArrowUp, down: ArrowDown, left: ArrowLeft, right: ArrowRight }[dir];
           name = (
-            <>
+            <span className="inline-flex items-center gap-2">
               <Arrow /> {dir[0]!.toUpperCase() + dir.slice(1)}
-            </>
+            </span>
           );
         }
         return (
-          <span className="flex flex-col items-center">
-            <span className="flex items-center gap-2">{name}</span>
-            {box && <span className="text-sm font-normal opacity-80">{box}</span>}
+          <span className="flex w-full items-center gap-3 text-left">
+            <WayBadge label={wayLabel(i)} className="size-10" />
+            <span className="flex min-w-0 flex-col">
+              <span className="whitespace-normal">{name}</span>
+              {box && <span className="text-sm font-normal opacity-80">{box}</span>}
+            </span>
           </span>
         );
       };
@@ -799,17 +835,19 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
         <Panel title={myTurn ? 'Pick a way' : `${turnName} is picking a way`} icon={<MapIcon className="text-primary size-5" />}>
           {myTurn ? (
             <div className="grid gap-2 sm:grid-cols-2">
-              <Button size="lg" className="h-auto min-h-13 py-2" onClick={() => act(send, { t: 'way', i: 0 })} disabled={disabled}>
+              <Button size="lg" className="h-auto min-h-14 py-2" aria-label={said(0)} onClick={() => act(send, { t: 'way', i: 0 })} disabled={disabled}>
                 {label(0)}
               </Button>
-              <Button size="lg" variant="outline" className="h-auto min-h-13 py-2" onClick={() => act(send, { t: 'way', i: 1 })} disabled={disabled || here.next.length < 2}>
+              <Button size="lg" variant="outline" className="h-auto min-h-14 py-2" aria-label={said(1)} onClick={() => act(send, { t: 'way', i: 1 })} disabled={disabled || here.next.length < 2}>
                 {label(1)}
               </Button>
             </div>
           ) : (
             <p className="text-muted-foreground">Watch the TV.</p>
           )}
-          <p className="text-muted-foreground text-sm">{t!.left} steps left.</p>
+          <p className="text-muted-foreground text-sm">
+            {t!.left} {t!.left === 1 ? 'step' : 'steps'} left.
+          </p>
           <Countdown ms={v.endsIn} />
         </Panel>
       );
@@ -1226,7 +1264,7 @@ function useTicks(ms: number | null, on: boolean, play: (c: Cue) => void) {
   }, [left, on, play]);
 }
 
-export function QuestTv({ view, room, connected, corner }: { view: unknown; room: RoomView; connected: boolean; corner: ReactNode }) {
+export function QuestTv({ view, room, connected, corner, stream }: { view: unknown; room: RoomView; connected: boolean; corner: ReactNode; stream?: StreamPort }) {
   const v = view as QuestView;
   const full = useFullscreen();
   const sound = useSound();
@@ -1334,7 +1372,7 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
             <span className="text-2xl opacity-80">for {mg.duel.stakes === 'box' ? 'a Box' : `${DUEL_MARBLES} marbles`}</span>
           </div>
         )}
-        <MinigameTv id={mg.id} view={mg.view} people={people} players={mg.players} you={null} send={() => {}} disabled colors={Object.fromEntries(mg.players.map((k) => [k, colorOf(v.pieces[pieceOfKey(k)])]))} />
+        <MinigameTv id={mg.id} view={mg.view} people={people} players={mg.players} you={null} send={() => {}} stream={stream} disabled colors={Object.fromEntries(mg.players.map((k) => [k, colorOf(v.pieces[pieceOfKey(k)])]))} />
       </div>
     );
   } else if (v.phase === 'payout' && v.payout) {

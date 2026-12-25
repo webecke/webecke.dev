@@ -1,7 +1,8 @@
 /**
  * Filler's board: glossy tiles, each player's land as one pool of paint with an outline and
  * a numbered home corner, and the six color buttons. Each move spreads out from its player's
- * corner in a wave, one move after another. Beside it: the players and what happened.
+ * corner in a wave, one move after another. A tap picks a color (or a tile of it) and Send,
+ * at the top right, plays it; with Auto-send on, the tap does both. Beside it: the players and what happened.
  * Your corner is always bottom left: the second player sees the board turned half round.
  */
 import { cn } from '@webecke/ui';
@@ -11,6 +12,7 @@ import { COLORS, boardAfter, colorOf, legalColors, scoreOf, takes, type Board, t
 import type { SeatView, TableView } from '../../../shared/table/online';
 import type { BoardProps } from '../../table/pages';
 import { SeatFace } from '../../table/parts';
+import { SendControls, useAutoSend } from '../../table/send';
 import { CANDY, Symbol } from './candy';
 import { Tiles } from './Tiles';
 
@@ -30,11 +32,19 @@ export function FillerBoard({ t: table, onMove, stamp, fresh }: BoardProps<View,
   // On one phone (code HERE) it stays put, rather than turning with every move.
   const flip = t.you === 1 && t.code !== 'HERE';
   const order: [number, number] = flip ? [1, 0] : [0, 1];
-  const yourMove = !!onMove && t.you !== null && v.turn === t.you && !v.places && !replaying;
+  /** The color just sent, until its move comes back. */
+  const [sent, setSent] = useState<number | null>(null);
+  const yourMove = !!onMove && t.you !== null && v.turn === t.you && !v.places && !replaying && sent === null;
   const legal = legalColors(board);
+  const [auto, setAuto] = useAutoSend('filler');
+  /** The color picked but not sent yet. */
+  const [pick, setPick] = useState<number | null>(null);
+  const picked = yourMove && !auto ? pick : null;
   const [hover, setHover] = useState<number | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const preview = useMemo(() => (yourMove && hover !== null ? new Set(takes(board, me, hover)) : null), [yourMove, hover, board, me]);
+  // Pointing at another color shows what it would take, without losing the pick.
+  const showing = sent ?? (yourMove ? (hover ?? picked) : null);
+  const preview = useMemo(() => (showing !== null ? new Set(takes(board, me, showing)) : null), [showing, board, me]);
   const score = scoreOf(board);
   const name = (i: number) => t.seats[i]?.name ?? '?';
   const winners = over ? t.seats.flatMap((s, i) => (s.place === 1 ? [i] : [])) : null;
@@ -43,16 +53,33 @@ export function FillerBoard({ t: table, onMove, stamp, fresh }: BoardProps<View,
   useEffect(() => {
     setNote(null);
     setHover(null);
-  }, [v.log.length]);
+    setPick(null);
+    setSent(null);
+  }, [v.log.length, t.round]);
+  // If a move never comes back (lost on the way, or refused), let them try again.
+  useEffect(() => {
+    if (sent === null) return;
+    const id = setTimeout(() => setSent(null), 2500);
+    return () => clearTimeout(id);
+  }, [sent]);
 
-  function pick(color: number) {
+  function send(color: number) {
+    if (!yourMove) return;
+    setSent(color);
+    setPick(null);
+    onMove!({ color });
+  }
+
+  function choose(color: number) {
     if (!yourMove) return;
     if (!legal.includes(color)) {
       const paint = CANDY[color]!.name;
       setNote(color === colorOf(board, me) ? `${paint} is your color now. Pick another.` : `${paint} is ${name(1 - me)}’s color now. Pick another.`);
       return;
     }
-    onMove!({ color });
+    setNote(null);
+    if (auto) send(color);
+    else setPick(color);
   }
 
   const said = last ? `${last.timedOut ? `${name(last.seat)} ran out of time and got` : `${name(last.seat)} picked`} ${CANDY[last.color]!.name.toLowerCase()} and took ${last.took || 'nothing'}.` : '';
@@ -62,13 +89,25 @@ export function FillerBoard({ t: table, onMove, stamp, fresh }: BoardProps<View,
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <div className="mx-auto flex w-full flex-col gap-3" style={{ maxWidth: `max(20rem, calc((100svh - 23.5rem) * ${v.cols / v.rows}))` }}>
-        <div className="flex min-h-9 items-center justify-between gap-2">
-          <span className="font-heading flex items-center gap-2 text-lg font-bold">
-            {!over && <Badge seat={up} color={colorOf(board, up)} />}
-            {turn}
-          </span>
-          <TurnClock timeLeft={replaying || over ? null : v.timeLeft} stamp={stamp} />
+      <div className="mx-auto flex w-full min-w-0 flex-col gap-3" style={{ maxWidth: `max(20rem, calc((100svh - 24rem) * ${v.cols / v.rows}))` }}>
+        <div className="flex min-h-11 items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4">
+            <span className="font-heading flex min-w-0 items-center gap-2 leading-tight font-bold sm:text-lg">
+              {!over && <Badge seat={up} color={colorOf(board, up)} />}
+              <span className="line-clamp-2">{turn}</span>
+            </span>
+            <TurnClock timeLeft={replaying || over ? null : v.timeLeft} stamp={stamp} />
+          </div>
+          {t.you !== null && !over && (
+            <SendControls
+              auto={auto}
+              setAuto={(on) => (setPick(null), setAuto(on))}
+              ready={picked !== null}
+              label={picked === null ? 'pick a color first' : `play ${CANDY[picked]!.name.toLowerCase()}`}
+              does="plays that color"
+              onSend={() => picked !== null && send(picked)}
+            />
+          )}
         </div>
         <ScoreBar board={board} score={score} seats={t.seats} order={order} />
         <Tiles
@@ -82,17 +121,17 @@ export function FillerBoard({ t: table, onMove, stamp, fresh }: BoardProps<View,
           winners={winners}
           active={yourMove}
           onTile={(i) => {
-            if (board.owner[i] === -1) pick(board.cells[i]!);
+            if (board.owner[i] === -1) choose(board.cells[i]!);
             else if (yourMove) setNote('That tile is taken for good. Pick the color of a free one.');
           }}
           label={`The board, ${v.cols} by ${v.rows}. ${order.map((i, at) => `${name(i)}: ${CANDY[colorOf(board, i)]!.name.toLowerCase()}, ${score[i]} tiles, from the ${at ? 'top right' : 'bottom left'}`).join('. ')}.`}
         />
-        {!over && <Palette board={board} me={me} you={t.you} legal={legal} active={yourMove} preview={setHover} pick={pick} />}
+        {!over && <Palette board={board} me={me} you={t.you} legal={legal} active={yourMove} picked={sent ?? picked} preview={setHover} choose={choose} />}
         <p className={cn('min-h-10 text-center text-sm', note ? 'font-semibold' : 'text-muted-foreground')} aria-hidden={!note}>
-          {note ?? (said || (yourMove ? 'Pick a color, or tap a tile, to take the ones touching your corner.' : 'Own more than half the board to win.'))}
+          {note ?? (picked !== null ? `Tap Send to play ${CANDY[picked]!.name.toLowerCase()}, or pick another color.` : said || (yourMove ? (auto ? 'Auto-send is on: tap a color, or a tile, to play it.' : 'Tap a color, or a tile, then tap Send.') : 'Own more than half the board to win.'))}
         </p>
         <p className="sr-only" aria-live="polite">
-          {note ?? (replaying ? '' : `${said} ${turn}`)}
+          {note ?? (picked !== null ? `${CANDY[picked]!.name} picked. Press Send to play it.` : replaying ? '' : `${said} ${turn}`)}
         </p>
       </div>
       <div className="flex flex-col gap-4">
@@ -141,7 +180,7 @@ function useReplay(log: LogEntry[], fresh: boolean): { shown: number; moving: bo
 
 // ——— The color buttons ———
 
-function Palette({ board, me, you, legal, active, preview, pick }: { board: Board; me: number; you: number | null; legal: number[]; active: boolean; preview: (c: number | null) => void; pick: (c: number) => void }) {
+function Palette({ board, me, you, legal, active, picked, preview, choose }: { board: Board; me: number; you: number | null; legal: number[]; active: boolean; picked: number | null; preview: (c: number | null) => void; choose: (c: number) => void }) {
   const row = useRef<HTMLDivElement>(null);
   const mine = colorOf(board, me);
   // Left and right step between the buttons, as Tab does.
@@ -168,15 +207,16 @@ function Palette({ board, me, you, legal, active, preview, pick }: { board: Boar
             type="button"
             // Not `disabled`: that drops the keyboard's place after every move, and hides why.
             aria-disabled={blocked || !active}
+            aria-pressed={picked === c}
             aria-label={blocked ? `${name}, blocked: ${why === 'Yours' ? 'your color now' : why === 'Theirs' ? 'the other player’s color now' : `${why}’s color now`}` : `${name}, takes ${took}`}
             className={cn('filler-pick flex min-w-0 flex-col items-center gap-1 rounded-2xl pb-0.5', active && !blocked ? 'cursor-pointer' : 'cursor-default', !active && !blocked && 'opacity-60')}
-            onClick={() => pick(c)}
+            onClick={() => choose(c)}
             onPointerEnter={(e) => e.pointerType === 'mouse' && !blocked && preview(c)}
             onPointerLeave={() => preview(null)}
             onFocus={(e) => !blocked && e.currentTarget.matches(':focus-visible') && preview(c)}
             onBlur={() => preview(null)}
           >
-            <span className={cn('filler-drop relative flex aspect-square w-full max-w-16 items-center justify-center', blocked && 'filler-blocked')} style={{ '--paint': paint } as CSSProperties}>
+            <span className={cn('filler-drop relative flex aspect-square w-full max-w-16 items-center justify-center', blocked && 'filler-blocked', picked === c && 'outline-foreground outline-3 outline-offset-2')} style={{ '--paint': paint } as CSSProperties}>
               <svg viewBox="-30 -30 60 60" className="size-3/4" aria-hidden>
                 <Symbol color={c} size={38} opacity={blocked ? 0.55 : 0.95} />
                 {blocked && <path d="M-24 24L24-24" stroke="var(--foreground)" strokeWidth={5} strokeLinecap="round" />}

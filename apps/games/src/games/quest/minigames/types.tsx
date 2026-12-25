@@ -4,6 +4,7 @@
  * wraps them as `{ t: 'mg', m }`).
  */
 import { useEffect, useState, type ReactNode } from 'react';
+import type { StreamPort } from '../../../party/stream';
 
 export interface MinigameProps {
   view: unknown;
@@ -15,6 +16,11 @@ export interface MinigameProps {
   disabled: boolean;
   /** Each player's team color, on the TV (their goat's). */
   colors?: Record<string, string>;
+  /**
+   * Live moves, many a second, never saved: a phone's go to the TVs, which hear them with
+   * the sender's seat (only this minigame's). Missing where there's no room (a preview).
+   */
+  stream?: StreamPort;
 }
 
 export interface MinigameScreens {
