@@ -3903,3 +3903,291 @@ html.play-full .party-pause {
 @media (prefers-reduced-motion: reduce) {
   .dots-sketch, .dots-scribble, .dots-mark, .dots-won { animation: none; stroke-dasharray: none; }
 }
+
+/*
+ * Webecke Quest's alpine dusk: slate blue and marble gold on a pale mountain sky; gold on a
+ * deep night ridge by night. The props (the Box, marbles, dice, pieces) are the same in both.
+ */
+:root[data-theme='quest'] {
+  --brand: #2d4a7a;
+  --brand-accent: #ffc23d;
+  --brand-accent-foreground: #2a1a00;
+  --background: #f1f4fa;
+  --card: #ffffff;
+  --muted: #e2e8f3;
+  --muted-foreground: #4b5872;
+  --border: #d2dbea;
+  --input: #b4c2da;
+  --highlight: #fff0c7;
+  --highlight-foreground: #6b4300;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='quest'] {
+    --background: #0e1628;
+    --card: #16213a;
+    --muted: #1d2a48;
+    --muted-foreground: #aebad3;
+    --border: #27365a;
+    --input: #3a4c78;
+    --primary: var(--brand-accent);
+    --primary-foreground: #2a1a00;
+    --ring: var(--brand-accent);
+    --highlight: #3a2c10;
+    --highlight-foreground: #ffe08a;
+  }
+}
+:root[data-theme='quest'] body {
+  background-image:
+    radial-gradient(55% 28% at 85% 0%, rgb(255 170 120 / 0.22), transparent 70%),
+    radial-gradient(45% 24% at 5% 0%, rgb(45 74 122 / 0.12), transparent 70%);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='quest'] body {
+    background-image:
+      radial-gradient(55% 28% at 85% 0%, rgb(255 194 61 / 0.12), transparent 70%),
+      radial-gradient(45% 24% at 5% 0%, rgb(120 110 200 / 0.14), transparent 70%);
+  }
+}
+/* Banners and Quest's screens: dusk over the mountains, a sunset glow behind faint peaks, in both modes. */
+.quest-sky {
+  background-color: #2a3768;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 100' preserveAspectRatio='none'%3E%3Cpath d='M0 62L38 40L70 58L112 22L150 52L186 34L226 60L262 28L300 50L338 18L372 44L400 30V100H0Z' fill='%23fff' fill-opacity='.07'/%3E%3Cpath d='M0 80L46 58L84 76L132 46L176 74L214 56L252 80L296 50L336 72L370 58L400 70V100H0Z' fill='%23141a3c' fill-opacity='.35'/%3E%3C/svg%3E"),
+    radial-gradient(1.5px 1.5px at 14% 16%, #fff, transparent),
+    radial-gradient(1px 1px at 36% 8%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 78% 12%, #ffe6b0, transparent),
+    radial-gradient(1px 1px at 90% 26%, #fff, transparent),
+    radial-gradient(50% 70% at 72% 100%, rgb(255 196 120 / 0.55), transparent 70%),
+    linear-gradient(180deg, #1e2a5a 0%, #4a4888 46%, #b9788e 80%, #f2ab78 100%);
+  background-repeat: no-repeat;
+  background-position: bottom, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0;
+  background-size: 100% 60%, auto, auto, auto, auto, auto, auto;
+  color: #fff;
+}
+
+/* The Box opening (BoxReveal): a shake, the tape ripped off, a flash, flaps bursting out,
+   a smaller Box popping up in the light and marbles flying. About 2.5 seconds. */
+.quest-reveal-closed {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: quest-shake 0.9s ease-in both, quest-gone 0.01s 0.92s forwards;
+}
+.quest-reveal-closed .quest-tape {
+  animation: quest-gone 0.01s 0.78s forwards;
+}
+.quest-reveal-tape {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: 0% 50%;
+  animation: quest-rip 0.55s 0.78s cubic-bezier(0.4, 0, 0.8, 0.6) forwards;
+}
+.quest-reveal-flash {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: quest-flash 0.6s 0.84s ease-out both;
+}
+.quest-reveal-open {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: quest-open 0.5s 0.92s cubic-bezier(0.3, 1.6, 0.5, 1) forwards;
+}
+.quest-reveal .quest-flap {
+  transform-box: fill-box;
+  animation: quest-flap 0.45s 0.92s cubic-bezier(0.25, 1.8, 0.5, 1) both;
+}
+.quest-reveal .quest-flap-back,
+.quest-reveal .quest-flap-right {
+  transform-origin: 50% 100%;
+}
+.quest-reveal .quest-flap-left {
+  transform-origin: 100% 0%;
+}
+.quest-reveal .quest-flap-front {
+  transform-origin: 0% 0%;
+}
+.quest-reveal .quest-box-glow {
+  animation: quest-fade-in 0.6s 0.95s both;
+}
+.quest-reveal .quest-box-rays {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: quest-rays 0.7s 1s ease-out both;
+}
+.quest-reveal .quest-box-inner {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: quest-inner 0.7s 1.05s cubic-bezier(0.25, 1.7, 0.45, 1) both, quest-float 1.4s 1.75s ease-in-out infinite alternate;
+}
+.quest-reveal-rays {
+  opacity: 0;
+  animation: quest-fade-in 0.6s 0.95s forwards;
+}
+.quest-reveal-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: quest-spin 14s linear infinite;
+}
+.quest-confetti {
+  opacity: 0;
+  animation: quest-confetti 1.35s var(--d) cubic-bezier(0.2, 0.6, 0.4, 1) forwards;
+}
+@keyframes quest-shake {
+  0% { transform: none; }
+  10% { transform: rotate(-2deg); }
+  20% { transform: rotate(2deg); }
+  30% { transform: rotate(-3deg) translateY(-1%); }
+  40% { transform: rotate(3deg); }
+  50% { transform: rotate(-4deg) translateY(-2%); }
+  60% { transform: rotate(4.5deg); }
+  70% { transform: rotate(-5deg) translateY(-2%); }
+  82% { transform: scale(1.08, 0.9); }
+  100% { transform: scale(0.95, 1.08) translateY(-4%); }
+}
+@keyframes quest-gone {
+  to { opacity: 0; visibility: hidden; }
+}
+@keyframes quest-rip {
+  0% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translate(70%, -260%) rotate(-38deg) scale(0.8); }
+}
+@keyframes quest-flash {
+  0% { opacity: 0; transform: scale(0.3); }
+  25% { opacity: 1; transform: scale(1.3); }
+  100% { opacity: 0; transform: scale(2.6); }
+}
+@keyframes quest-open {
+  0% { opacity: 1; transform: scale(1.12, 0.88); }
+  60% { transform: scale(0.97, 1.04); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes quest-flap {
+  0% { opacity: 0; transform: scale(0.25); }
+  70% { opacity: 1; transform: scale(1.08); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes quest-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes quest-rays {
+  from { opacity: 0; transform: scaleY(0.2); }
+}
+@keyframes quest-inner {
+  0% { transform: translateY(70%) scale(0.5); }
+  60% { transform: translateY(-14%) scale(1.06); }
+  100% { transform: none; }
+}
+@keyframes quest-float {
+  to { transform: translateY(-5%); }
+}
+@keyframes quest-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes quest-confetti {
+  0% { opacity: 1; transform: translate(0, 0) scale(0.3) rotate(0); }
+  45% { opacity: 1; transform: translate(calc(var(--dx) * 0.85), var(--dy)) scale(var(--s)) rotate(160deg); }
+  85% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(var(--dx) * 1.25), calc(var(--dy) * -0.35)) scale(var(--s)) rotate(300deg); }
+}
+
+/* Dice: a tumble while rolling, and a squash as one lands. */
+.quest-die {
+  transform-box: fill-box;
+  transform-origin: 50% 60%;
+}
+.quest-die-rolling {
+  animation: quest-tumble 0.48s linear infinite;
+}
+.quest-die-late {
+  animation-delay: -0.22s;
+  animation-direction: reverse;
+}
+.quest-die-land {
+  transform-origin: 50% 100%;
+  animation: quest-land 0.38s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes quest-tumble {
+  0% { transform: none; }
+  25% { transform: translateY(-16%) rotate(-16deg) scale(0.95); }
+  50% { transform: rotate(8deg) scale(1.05, 0.93); }
+  75% { transform: translateY(-10%) rotate(18deg) scale(0.96); }
+  100% { transform: none; }
+}
+@keyframes quest-land {
+  0% { transform: translateY(6%) scale(1.22, 0.8); }
+  60% { transform: translateY(-4%) scale(0.95, 1.06); }
+  100% { transform: none; }
+}
+
+/* A piece whose turn it is glows and bounces on its stand. */
+.quest-piece-bob {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.quest-piece-active .quest-piece-bob {
+  animation: quest-bob 0.9s ease-in-out infinite;
+}
+.quest-piece-active .quest-piece-shadow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: quest-bob-shadow 0.9s ease-in-out infinite;
+}
+.quest-piece-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: quest-glow 1.6s ease-in-out infinite;
+}
+@keyframes quest-bob {
+  0%, 100% { transform: none; }
+  45%, 55% { transform: translateY(-8%); }
+  90% { transform: scale(1.03, 0.97); }
+}
+@keyframes quest-bob-shadow {
+  45%, 55% { transform: scale(0.72); opacity: 0.16; }
+}
+@keyframes quest-glow {
+  50% { opacity: 0.45; transform: scale(0.9); }
+}
+
+/* Marbles won: a few leap up and fade, and the number pops in. */
+.quest-burst-marble {
+  opacity: 0;
+  animation: quest-burst 1.1s var(--d) cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+.quest-burst-n {
+  animation: quest-burst-n 0.6s cubic-bezier(0.3, 1.7, 0.5, 1) both;
+}
+@keyframes quest-burst {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.3); }
+  15% { opacity: 1; }
+  60% { opacity: 1; transform: translate(var(--x), var(--y)) scale(var(--s)); }
+  100% { opacity: 0; transform: translate(calc(var(--x) * 1.1), calc(var(--y) * 1.3)) scale(calc(var(--s) * 0.8)); }
+}
+@keyframes quest-burst-n {
+  from { opacity: 0; transform: translateY(30%) scale(0.2); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quest-reveal *,
+  .quest-die-rolling,
+  .quest-die-land,
+  .quest-piece-bob,
+  .quest-piece-shadow,
+  .quest-piece-glow,
+  .quest-burst-n {
+    animation: none !important;
+  }
+  .quest-reveal-closed,
+  .quest-reveal-tape,
+  .quest-reveal-flash,
+  .quest-reveal-confetti,
+  .quest-burst-marble {
+    display: none;
+  }
+  .quest-reveal-open,
+  .quest-reveal-rays {
+    opacity: 1;
+  }
+}
