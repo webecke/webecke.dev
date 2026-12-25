@@ -288,10 +288,34 @@ export function Curtain({ name, onReady, children }: { name: string; onReady: ()
   );
 }
 
-/** At the end of a game's title line: the connection when it's lost, and Give up (which asks first). */
+/** How long Give up waits for its second tap, and how soon that tap counts (so a double tap doesn't give up). */
+const CONFIRM_MS = 4000;
+const DOUBLE_TAP_MS = 500;
+
+/** Give up: a flag and plain words. The first tap asks, a second one gives up; left alone, it goes back. */
+function GiveUp({ onGiveUp }: { onGiveUp: () => void }) {
+  const [askedAt, setAskedAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (askedAt === null) return;
+    const timer = setTimeout(() => setAskedAt(null), CONFIRM_MS);
+    return () => clearTimeout(timer);
+  }, [askedAt]);
+  function tap() {
+    if (askedAt === null) setAskedAt(Date.now());
+    else if (Date.now() - askedAt >= DOUBLE_TAP_MS) {
+      setAskedAt(null);
+      onGiveUp();
+    }
+  }
+  return (
+    <Button variant="ghost" size="sm" onClick={tap} onBlur={() => setAskedAt(null)} className={cn(askedAt !== null && 'text-destructive hover:text-destructive')}>
+      <Flag /> <span aria-live="polite">{askedAt === null ? 'Give up' : 'Tap again to give up'}</span>
+    </Button>
+  );
+}
+
+/** At the end of a game's title line: the connection when it's lost, and Give up. */
 export function TableActions({ t, connected, send }: { t: TableView; connected: boolean; send: (m: ClientMessage) => void }) {
-  const [confirm, setConfirm] = useState(false);
-  const canGiveUp = t.phase === 'playing' && t.you !== null && !t.seats[t.you]?.resigned;
   return (
     <div className="flex shrink-0 items-center gap-1">
       {!connected && (
@@ -299,21 +323,7 @@ export function TableActions({ t, connected, send }: { t: TableView; connected: 
           <WifiOff className="size-4" aria-hidden /> <span className="sr-only sm:not-sr-only">Reconnecting…</span>
         </span>
       )}
-      {canGiveUp &&
-        (confirm ? (
-          <>
-            <Button variant="destructive" size="sm" onClick={() => (send({ t: 'resign' }), setConfirm(false))}>
-              Give up
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => setConfirm(false)}>
-              Keep playing
-            </Button>
-          </>
-        ) : (
-          <Button variant="ghost" size="sm" onClick={() => setConfirm(true)}>
-            <Flag /> Give up
-          </Button>
-        ))}
+      {t.phase === 'playing' && t.you !== null && !t.seats[t.you]?.resigned && <GiveUp onGiveUp={() => send({ t: 'resign' })} />}
     </div>
   );
 }
