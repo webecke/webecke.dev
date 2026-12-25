@@ -521,7 +521,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     slug: 'bannerfall',
     name: 'Bannerfall',
     hook: 'Knights storm the enemy keep',
-    tagline: 'Two keeps and a river between. Gather squires, archers and knights on your bank, charge the bridges when you’re ready and bring down the other banner: a campaign, the computer, friends on one device, or online.',
+    tagline: 'Two keeps and a river between. Build a deck of squires, knights and rams, send each over the bridge nearest where you drop it, give one troop an order and bring down the towers, then the banner: a campaign, the computer, friends on one device, or online.',
     Icon: BannerfallIcon,
     players: { min: 1, max: 4, computer: true },
     theme: { name: 'bannerfall', color: '#2f4f8f' },

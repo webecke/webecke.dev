@@ -23,7 +23,7 @@ export interface Engine {
 }
 
 export function command(player: number, a: Ask) {
-  if (a.kind === 'stance') return { kind: 'stance' as const, player, stance: a.stance };
+  if (a.kind === 'order') return { kind: 'order' as const, player, unit: a.unit, order: a.order, x: a.x, y: a.y };
   return a.kind === 'send' ? { kind: 'send' as const, player, troop: a.troop, x: a.x, y: a.y } : a.kind === 'catapult' ? { kind: 'catapult' as const, player, x: a.x, y: a.y } : { kind: 'rally' as const, player };
 }
 

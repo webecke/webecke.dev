@@ -28,7 +28,7 @@ export interface Fx {
   at: number;
 }
 
-export const FX_MS = { shot: 260, boom: 520, hit: 220, heal: 600, stance: 1400, fall: 500, send: 400, power: 900 } as const;
+export const FX_MS = { shot: 260, boom: 520, hit: 220, heal: 600, fall: 500, send: 400, power: 900 } as const;
 
 /** A troop being dragged (or about to be dropped) onto the field: drawn faint, with a ring that says if it can go there. */
 export interface Ghost {
@@ -49,6 +49,9 @@ export interface Marks {
   aim: { side: Side; x: number; y: number } | null;
   /** Show where on the field the catapult can land (a tint). */
   aiming: boolean;
+  /** A troop picked to give an order to (its id), and the players here whose orders to show. */
+  selected: number | null;
+  owners: number[];
 }
 
 /** The ground and everything that doesn't move, drawn once per map and size. */
@@ -312,9 +315,10 @@ function smoke(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {
   }
 }
 
-function drawTower(ctx: CanvasRenderingContext2D, x: number, y: number, side: Side, share: number, down: number, s: number) {
+function drawTower(ctx: CanvasRenderingContext2D, x: number, y: number, side: Side, share: number, s: number) {
   const c = SIDE_COLORS[side];
-  if (down > 0) {
+  // A fallen tower stays a heap of stones.
+  if (share <= 0) {
     ctx.fillStyle = '#7d756b';
     for (const [dx, dy, r] of [
       [-1.5, 0.5, 1.4],
@@ -326,7 +330,6 @@ function drawTower(ctx: CanvasRenderingContext2D, x: number, y: number, side: Si
       ctx.arc(x + dx! * s, y + dy! * s, r! * s, 0, Math.PI * 2);
       ctx.fill();
     }
-    bar(ctx, x, y + 3.6 * s, 7 * s, 1 - down / 40, '#9aa0a6', s);
     return;
   }
   ctx.fillStyle = 'rgba(0,0,0,0.22)';
@@ -370,7 +373,7 @@ function drawTower(ctx: CanvasRenderingContext2D, x: number, y: number, side: Si
 /** A troop, small: (x, y) is where its feet are. */
 function drawUnit(ctx: CanvasRenderingContext2D, u: Scene['units'][number], x: number, y: number, face: number, s: number, now: number, rally: boolean) {
   const c = SIDE_COLORS[u.side];
-  const big = (u.troop === 'champion' ? 1.35 : u.troop === 'mangonel' ? 1.2 : 1) * 1.6;
+  const big = (u.troop === 'champion' ? 1.35 : u.troop === 'mangonel' || u.troop === 'ram' ? 1.2 : 1) * 1.6;
   const bob = u.busy ? Math.sin(now / 70 + u.id) * 0.25 * s : Math.sin(now / 120 + u.id) * 0.15 * s;
   ctx.save();
   ctx.translate(x, y);
@@ -386,6 +389,52 @@ function drawUnit(ctx: CanvasRenderingContext2D, u: Scene['units'][number], x: n
     ctx.fill();
   }
   const t: TroopId = u.troop;
+  if (t === 'barricade') {
+    ctx.strokeStyle = '#9a6a3c';
+    ctx.lineWidth = 0.5 * s;
+    ctx.lineCap = 'round';
+    for (const dx of [-1.6, 0, 1.6]) {
+      ctx.beginPath();
+      ctx.moveTo((dx - 0.9) * s, 0);
+      ctx.lineTo((dx + 0.9) * s, -2.6 * s);
+      ctx.moveTo((dx + 0.9) * s, 0);
+      ctx.lineTo((dx - 0.9) * s, -2.6 * s);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#7a5130';
+    ctx.fillRect(-2.6 * s, -1.5 * s, 5.2 * s, 0.6 * s);
+    ctx.fillStyle = c.main;
+    ctx.fillRect(-0.5 * s, -1.6 * s, 1 * s, 0.8 * s);
+    ctx.restore();
+    if (u.hp < u.max) bar(ctx, x, y - 4 * big * s, 3 * s, u.hp / u.max, c.main, s);
+    return;
+  }
+  if (t === 'ram') {
+    const push = u.busy ? Math.max(0, Math.sin(now / 160)) * 0.6 : 0;
+    ctx.fillStyle = '#3a2a1a';
+    ctx.beginPath();
+    ctx.arc(-1.2 * s, -0.1 * s, 0.6 * s, 0, Math.PI * 2);
+    ctx.arc(1.2 * s, -0.1 * s, 0.6 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#9a6a3c';
+    ctx.fillRect((-0.6 + push) * s, -1.5 * s, 3.2 * s, 0.7 * s);
+    ctx.fillStyle = '#6b6560';
+    ctx.beginPath();
+    ctx.arc((2.6 + push) * s, -1.15 * s, 0.5 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#7a5130';
+    ctx.beginPath();
+    ctx.moveTo(-2 * s, -0.8 * s);
+    ctx.lineTo(-1.2 * s, -2.8 * s);
+    ctx.lineTo(1.4 * s, -2.8 * s);
+    ctx.lineTo(2 * s, -0.8 * s);
+    ctx.fill();
+    ctx.fillStyle = c.main;
+    ctx.fillRect(-1.1 * s, -2.9 * s, 2.4 * s, 0.4 * s);
+    ctx.restore();
+    if (u.hp < u.max) bar(ctx, x, y - 4.6 * big * s, 3 * s, u.hp / u.max, c.main, s);
+    return;
+  }
   if (t === 'mangonel') {
     ctx.fillStyle = '#8a5a32';
     ctx.fillRect(-2 * s, -1.4 * s, 4 * s, 1.2 * s);
@@ -438,8 +487,8 @@ function drawUnit(ctx: CanvasRenderingContext2D, u: Scene['units'][number], x: n
   ctx.beginPath();
   ctx.arc(0, head, 0.7 * s, 0, Math.PI * 2);
   ctx.fill();
-  if (t === 'squire' || t === 'pikeman' || t === 'knight' || t === 'champion') {
-    ctx.fillStyle = t === 'champion' ? '#d9b54a' : '#b9bfc8';
+  if (t === 'squire' || t === 'pikeman' || t === 'knight' || t === 'champion' || t === 'shieldbearer') {
+    ctx.fillStyle = t === 'champion' ? '#d9b54a' : t === 'shieldbearer' ? '#9aa0a8' : '#b9bfc8';
     ctx.beginPath();
     ctx.arc(0, head, 0.8 * s, Math.PI, 0);
     ctx.fill();
@@ -525,6 +574,18 @@ function drawUnit(ctx: CanvasRenderingContext2D, u: Scene['units'][number], x: n
     ctx.beginPath();
     ctx.arc(0.9 * s, -3.4 * s + bob, 0.4 * s, 0, Math.PI * 2);
     ctx.fill();
+  } else if (t === 'shieldbearer') {
+    ctx.fillStyle = c.main;
+    ctx.strokeStyle = '#e8e2d2';
+    ctx.lineWidth = 0.25 * s;
+    ctx.beginPath();
+    ctx.moveTo(0.5 * s, -2.6 * s + bob);
+    ctx.lineTo(2.1 * s, -2.6 * s + bob);
+    ctx.lineTo(2.1 * s, -0.8 * s + bob);
+    ctx.quadraticCurveTo(1.3 * s, 0.4 * s + bob, 0.5 * s, -0.8 * s + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
   } else if (t === 'sapper') {
     ctx.fillStyle = '#3b2a1c';
     ctx.beginPath();
@@ -545,6 +606,16 @@ function drawUnit(ctx: CanvasRenderingContext2D, u: Scene['units'][number], x: n
   }
   ctx.restore();
   if (u.hp < u.max) bar(ctx, x, y - (TROOPS[t].mounted ? 5.6 : 4.3) * big * s, 3 * s, u.hp / u.max, c.main, s);
+  // Stunned by a charge: stars spin over its head.
+  if (u.stun) {
+    ctx.fillStyle = '#ffd34d';
+    for (let i = 0; i < 3; i++) {
+      const a = now / 180 + (i * Math.PI * 2) / 3;
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(a) * 1.4 * s, y - (TROOPS[t].mounted ? 6.4 : 5.2) * big * s + Math.sin(a) * 0.5 * s, 0.35 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 }
 
 export interface DrawOptions {
@@ -605,13 +676,52 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene, o: DrawOp
     ctx.setLineDash([]);
   }
 
+  // Orders this page's players gave: a line from each troop to its spot, with a mark (hold a square, defend a ring, attack a cross).
+  for (const u of scene.units) {
+    const own = o.marks.owners.includes(u.owner);
+    if (!own) continue;
+    const [ux, uy] = P(u.x, u.y);
+    if (u.id === o.marks.selected) {
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 0.5 * s;
+      ctx.beginPath();
+      ctx.ellipse(ux, uy, 3 * s, 1.5 * s, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (!u.order) continue;
+    const [ox, oy] = P(u.order.x, u.order.y);
+    const c = SIDE_COLORS[u.side];
+    ctx.save();
+    ctx.strokeStyle = c.light;
+    ctx.globalAlpha = u.id === o.marks.selected ? 0.95 : 0.45;
+    ctx.lineWidth = 0.3 * s;
+    ctx.setLineDash([1 * s, 1 * s]);
+    ctx.beginPath();
+    ctx.moveTo(ux, uy);
+    ctx.lineTo(ox, oy);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.lineWidth = 0.5 * s;
+    ctx.beginPath();
+    if (u.order.kind === 'hold') ctx.rect(ox - 1.2 * s, oy - 1.2 * s, 2.4 * s, 2.4 * s);
+    else if (u.order.kind === 'defend') ctx.arc(ox, oy, 2.2 * s, 0, Math.PI * 2);
+    else {
+      ctx.moveTo(ox - 1.4 * s, oy - 1.4 * s);
+      ctx.lineTo(ox + 1.4 * s, oy + 1.4 * s);
+      ctx.moveTo(ox + 1.4 * s, oy - 1.4 * s);
+      ctx.lineTo(ox - 1.4 * s, oy + 1.4 * s);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Buildings and troops, the ones further up the screen first.
   type Thing = { y: number; draw: () => void };
   const things: Thing[] = [];
   for (const b of scene.buildings) {
     const [x, y] = P(b.x, b.y);
     if (b.kind === 'keep') things.push({ y, draw: () => drawKeep(ctx, x, y, b.side, b.hp / b.max, s) });
-    else things.push({ y, draw: () => drawTower(ctx, x, y, b.side, b.hp / b.max, b.down, s) });
+    else things.push({ y, draw: () => drawTower(ctx, x, y, b.side, b.hp / b.max, s) });
   }
   for (const u of scene.units) {
     const [x, y] = P(u.x, u.y);
@@ -631,7 +741,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene, o: DrawOp
         ctx.fill();
         ctx.stroke();
         ctx.globalAlpha = gh.ok ? 0.75 : 0.4;
-        drawUnit(ctx, { id: 0, troop: gh.troop, side: gh.side, x: gh.x, y: gh.y, hp: 1, max: 1, busy: false, face: 1 }, x, y, 1, s, now, false);
+        drawUnit(ctx, { id: 0, troop: gh.troop, side: gh.side, owner: -1, x: gh.x, y: gh.y, hp: 1, max: 1, busy: false, face: 1, order: null }, x, y, 1, s, now, false);
         ctx.restore();
       },
     });
@@ -752,21 +862,17 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene, o: DrawOp
       ctx.beginPath();
       ctx.arc(x, y, (6 + k * 40) * s, 0, Math.PI * 2);
       ctx.stroke();
-    } else if (e.kind === 'stance' || e.kind === 'heal') {
-      const life = e.kind === 'heal' ? FX_MS.heal : FX_MS.stance;
-      const k = age / life;
+    } else if (e.kind === 'heal') {
+      const k = age / FX_MS.heal;
       if (k > 1) continue;
       const [x, y] = P(e.x, e.y);
-      const text = e.kind === 'heal' ? '+' : e.charge ? 'Charge!' : 'Hold!';
-      // Over a keep, the word floats toward the middle of the field, whichever end it's at.
-      const up = e.kind === 'stance' && y < (H * s) / 2 ? -1 : 1;
-      const rise = e.kind === 'heal' ? 4 + k * 4 : up * (10 + k * 10);
+      const rise = 4 + k * 4;
       ctx.globalAlpha = 1 - k * k;
-      ctx.font = `bold ${(e.kind === 'heal' ? 3.2 : 5) * s}px Inter, system-ui, sans-serif`;
+      ctx.font = `bold ${3.2 * s}px Inter, system-ui, sans-serif`;
       ctx.fillStyle = 'rgba(0,0,0,0.5)';
-      ctx.fillText(text, x + 0.25 * s, y - rise * s + 0.25 * s);
-      ctx.fillStyle = e.kind === 'heal' ? '#6ee38a' : SIDE_COLORS[e.side].light;
-      ctx.fillText(text, x, y - rise * s);
+      ctx.fillText('+', x + 0.25 * s, y - rise * s + 0.25 * s);
+      ctx.fillStyle = '#6ee38a';
+      ctx.fillText('+', x, y - rise * s);
       ctx.globalAlpha = 1;
     }
   }

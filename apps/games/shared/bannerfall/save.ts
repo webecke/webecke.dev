@@ -1,6 +1,7 @@
 /**
  * What Bannerfall keeps (`games:bannerfall:v1`): each campaign battle's best stars, the
- * forge levels bought with honor, your loadout, and how many battles you've won and fought.
+ * forge levels bought with honor, your three decks and which one you play (`loadout` is
+ * always that deck), and how many battles you've won and fought.
  * An account save (shared/saves.ts): on the phone for each person, and in their account
  * once they're signed in. No storage here: the page keeps it (src/games/bannerfall/storage.ts).
  */
@@ -13,12 +14,28 @@ export interface Progress {
   stars: number[];
   /** Forge levels bought (2 or 3); missing is level 1. */
   forge: Partial<Record<Fighter, number>>;
+  /** The deck you play: always the same as `decks[deck]`. */
   loadout: Fighter[];
+  /** Your saved decks, and which one you play. */
+  decks: Fighter[][];
+  deck: number;
   won: number;
   fought: number;
 }
 
-export const emptyProgress = (): Progress => ({ stars: BATTLES.map(() => 0), forge: {}, loadout: [...DEFAULT_LOADOUT], won: 0, fought: 0 });
+/** How many decks you can keep. */
+export const DECKS = 3;
+
+export const emptyProgress = (): Progress => ({ stars: BATTLES.map(() => 0), forge: {}, loadout: [...DEFAULT_LOADOUT], decks: Array.from({ length: DECKS }, () => [...DEFAULT_LOADOUT]), deck: 0, won: 0, fought: 0 });
+
+/** Saves a deck in slot i (the one you play stays the same unless it's that one). */
+export function setDeck(p: Progress, i: number, deck: Fighter[]): Progress {
+  const decks = p.decks.map((d, j) => (j === i ? cleanLoadout(deck) : d));
+  return { ...p, decks, loadout: decks[p.deck]! };
+}
+
+/** Plays deck i from now on. */
+export const playDeck = (p: Progress, i: number): Progress => (i >= 0 && i < p.decks.length ? { ...p, deck: i, loadout: p.decks[i]! } : p);
 
 const count = (v: unknown, max: number) => (Number.isInteger(v) && (v as number) >= 0 ? Math.min(max, v as number) : 0);
 
@@ -33,13 +50,17 @@ export function parseProgress(raw: unknown): Progress {
       if (v >= 2) forge[f] = v;
     }
   }
-  const p: Progress = { stars, forge, loadout: cleanLoadout(r.loadout), won: count(r.won, 999_999), fought: count(r.fought, 999_999) };
+  const loadout = cleanLoadout(r.loadout);
+  const deck = count(r.deck, DECKS - 1);
+  // Saves from before decks had only the loadout: it becomes the first deck.
+  const decks = Array.from({ length: DECKS }, (_, i) => (Array.isArray(r.decks) && Array.isArray(r.decks[i]) ? cleanLoadout(r.decks[i]) : i === deck ? loadout : [...DEFAULT_LOADOUT]));
+  const p: Progress = { stars, forge, loadout: decks[deck]!, decks, deck, won: count(r.won, 999_999), fought: count(r.fought, 999_999) };
   // A forge bought with more honor than the stars give (an edited save) is dropped.
   if (honorLeft(p) < 0) p.forge = {};
   return p;
 }
 
-/** Two copies put together: the best of each. The loadout is the first copy's. */
+/** Two copies put together: the best of each. The decks are the first copy's. */
 export function mergeProgress(a: Progress, b: Progress): Progress {
   const forge: Partial<Record<Fighter, number>> = {};
   for (const f of FIGHTERS) {
@@ -50,6 +71,8 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
     stars: a.stars.map((s, i) => Math.max(s, b.stars[i] ?? 0)),
     forge,
     loadout: a.loadout,
+    decks: a.decks,
+    deck: a.deck,
     won: Math.max(a.won, b.won),
     fought: Math.max(a.fought, b.fought),
   };

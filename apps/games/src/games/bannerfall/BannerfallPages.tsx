@@ -7,7 +7,7 @@
  * - /bannerfall/battle: a battle here, set up seat by seat (people or computer players),
  *   one against one or two against two, on any map. /bannerfall/together starts with two
  *   people.
- * - /bannerfall/troops: your loadout and the forge.
+ * - /bannerfall/troops: your decks (the deck builder) and the forge.
  *
  * Online is a Webecke Party room with Bannerfall picked (the front page's button opens one);
  * its screens there are BannerfallParty.tsx. An old /bannerfall/<CODE> link forwards to
@@ -23,8 +23,8 @@ import { BATTLES, starsFor, type Battle as CampaignBattle } from '../../../share
 import { SIDE_NAMES, keepOf, type Game, type SeatSetup, type Setup, type Side } from '../../../shared/bannerfall/game';
 import { MAPS, mapById } from '../../../shared/bannerfall/maps';
 import { playerOfSeat, seatSide, seatsInPlay, type Scene } from '../../../shared/bannerfall/online';
-import { battleOpen, finishBattle, finishOther, forgeUp, honorLeft, totalStars, unlocked, type Progress } from '../../../shared/bannerfall/save';
-import { FIGHTERS, FORGE_COST, FORGE_STEP, LOADOUT_SIZE, MAX_FORGE, TROOPS, cleanLoadout, type Fighter } from '../../../shared/bannerfall/troops';
+import { battleOpen, finishBattle, finishOther, forgeUp, honorLeft, playDeck, setDeck, totalStars, unlocked, type Progress } from '../../../shared/bannerfall/save';
+import { DECK_SIZE, FIGHTERS, FORGE_COST, FORGE_STEP, HAND_SIZE, LOADOUT_SIZE, MAX_FORGE, TROOPS, cleanLoadout, deckCost, type Fighter, type Troop } from '../../../shared/bannerfall/troops';
 import { FullScreenButton, PlayFrame, useFullScreenPlay, useInFullScreen, useQuietFocus, type FullScreenPlay } from '../../components/PlayFrame';
 import { trackPlay } from '../../plays';
 import { Link } from '../../router';
@@ -113,7 +113,7 @@ export function BannerfallHome() {
             <div className="flex items-center gap-2">
               <h3 className="flex-1 text-lg font-bold">Your troops</h3>
               <ButtonLink href="/bannerfall/troops" variant="outline" size="sm">
-                <Anvil /> Troops and forge
+                <Anvil /> Decks and forge
               </ButtonLink>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -166,23 +166,29 @@ function HowTo() {
   return (
     <ul className="text-muted-foreground flex list-disc flex-col gap-1.5 pl-5 text-sm [&_b]:text-foreground">
       <li>
-        <b>Drop troops:</b> drag a troop card onto your side of the river and let go. It waits on your bank. Or tap a card, then tap the field: the card stays picked, so more taps drop more.
+        <b>Your deck:</b> build a deck of {DECK_SIZE} cards on Decks and forge. In battle you hold {HAND_SIZE} of them; play one and the next card comes up.
       </li>
       <li>
-        <b>Charge</b> when your army is ready: every troop crosses a <b>bridge</b> for the enemy keep, fighting whatever it meets. Tap <b>Hold</b> to call them back to your bank.
+        <b>Drop troops:</b> drag a card onto your side of the river and let go, or tap a card, then the field. Each troop takes the <b>bridge</b> nearest where you dropped it, goes
+        for the nearest enemy <b>tower</b>, and only then the keep, fighting whatever it meets.
       </li>
       <li>
-        <b>Gold</b> comes in by itself, at the same rate for everyone. Your <b>army</b> has room for only so many troops (shown beside your gold): a knight takes 3, a squire 1.
+        <b>Orders:</b> tap one of your troops, then <b>Hold</b>, <b>Defend</b> or <b>Attack</b> and tap a spot. <b>March</b> sends it on to the towers again.
       </li>
       <li>
-        <b>Pikemen</b> beat knights, <b>knights</b> beat archers, <b>archers</b> thin out crowds from behind. <b>Friars</b> heal, <b>sappers</b> run past the fight to blow up a
-        tower, <b>mangonels</b> throw stones at walls, and <b>champions</b> hit everyone around them.
+        <b>Gold</b> comes in at the same rate for everyone. Your <b>army</b> has room for only so many troops (shown beside your gold): a knight takes 3, a squire 1.
       </li>
       <li>
-        Each side has two <b>towers</b> that shoot at anyone near; a fallen one is rebuilt after a while. The <b>catapult</b> throws a boulder anywhere; the <b>rally horn</b> speeds your whole side up. Bring down the enemy <b>keep</b> to win.
+        <b>Pikemen</b> beat knights, <b>knights</b> charge and stun, <b>archers</b> shoot from behind, <b>shieldbearers</b> shrug off arrows, <b>friars</b> heal everyone near,
+        <b> sappers</b> and <b>rams</b> break towers, <b>barricades</b> hold the enemy up, and <b>champions</b> make the troops around them hit harder.
       </li>
       <li>
-        With a keyboard: <b>1–5</b> pick a troop, then click the field or press <b>Q W E</b> to drop it at a crossing, <b>A</b> charge, <b>S</b> hold, <b>C</b> aim the catapult, <b>V</b> the horn, <b>Esc</b> pauses.
+        Each side has two <b>towers</b> in front of its keep. A fallen tower stays down. The <b>catapult</b> throws a boulder anywhere; the <b>rally horn</b> speeds your whole side
+        up. Bring down the enemy <b>keep</b> to win.
+      </li>
+      <li>
+        With a keyboard: <b>1–4</b> pick a card, then click the field or press <b>Q W E</b> to drop it at a crossing; click a troop, then <b>H</b>, <b>D</b> or <b>A</b> and click
+        the spot (<b>M</b> marches); <b>C</b> aims the catapult, <b>V</b> the horn, <b>Esc</b> pauses.
       </li>
     </ul>
   );
@@ -263,7 +269,7 @@ export function BannerfallCampaignBattle({ n }: { n: number }) {
         progress={progress}
         have={have}
         loadout={loadout}
-        onLoadout={(l) => setProgress(saveProgress({ ...progress, loadout: mergeLoadout(progress.loadout, l, have) }))}
+        onLoadout={(l) => setProgress(saveProgress(setDeck(progress, progress.deck, mergeLoadout(progress.loadout, l, have))))}
         onStart={() => setGo(1)}
       />
     );
@@ -353,7 +359,17 @@ function Briefing({
   );
 }
 
-export function TroopRow({ troops, color }: { troops: readonly Fighter[]; color: string }) {
+export function TroopRow({ troops, color, compact }: { troops: readonly Fighter[]; color: string; compact?: boolean }) {
+  if (compact)
+    return (
+      <div className="flex flex-wrap gap-1">
+        {troops.map((t) => (
+          <span key={t} className="bg-muted flex size-10 items-center justify-center rounded-lg" title={TROOPS[t].name} aria-label={TROOPS[t].name}>
+            <TroopArt troop={t} color={color} className="size-8" />
+          </span>
+        ))}
+      </div>
+    );
   return (
     <div className="flex flex-wrap gap-1.5">
       {troops.map((t) => (
@@ -905,23 +921,44 @@ function FocusedLink({ href, children }: { href: string; children: ReactNode }) 
 
 export function BannerfallTroops() {
   const [progress, setProgress] = useState(loadProgress);
-  const [picking, setPicking] = useState(false);
+  const [editing, setEditing] = useState<number | null>(null);
   const honor = honorLeft(progress);
   const have = unlocked(progress);
   return (
-    <Page title="Troops and forge" back="/bannerfall" wide>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:items-start">
-        <section className="bg-card shadow-card flex flex-col gap-3 rounded-2xl border p-4">
-          <div className="flex items-center gap-2">
-            <h3 className="flex-1 text-lg font-bold">Your loadout</h3>
-            <Button variant="outline" size="sm" onClick={() => setPicking(true)}>
-              Change
-            </Button>
-          </div>
-          <TroopRow troops={progress.loadout} color={SIDE_COLORS[0].main} />
+    <Page title="Decks and forge" back="/bannerfall" wide>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start">
+        <section className="bg-card shadow-card flex flex-col gap-3 rounded-2xl border p-4" aria-label="Your decks">
+          <h3 className="text-lg font-bold">Your decks</h3>
           <p className="text-muted-foreground text-sm">
-            You take five troops into battle. In the campaign, troops you haven’t unlocked yet are swapped for ones you have.
+            A deck is {DECK_SIZE} cards. In battle you hold {HAND_SIZE} of them; play one and the next comes up. In the campaign, cards you haven’t unlocked yet are swapped for ones you have.
           </p>
+          <ul className="flex flex-col gap-2">
+            {progress.decks.map((d, i) => {
+              const on = progress.deck === i;
+              return (
+                <li key={i} className={cn('flex flex-col gap-2 rounded-xl border-2 p-2', on ? 'border-brand bg-brand/5' : 'border-border')}>
+                  <div className="flex items-center gap-2">
+                    <span className="flex-1 font-semibold">
+                      Deck {i + 1}
+                      {on && <span className="text-brand ml-2 text-xs font-bold uppercase">Playing</span>}
+                    </span>
+                    <span className="text-muted-foreground text-xs tabular-nums">Average {Math.round(deckCost(d))} gold</span>
+                  </div>
+                  <TroopRow troops={d} color={SIDE_COLORS[0].main} compact />
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="sm" onClick={() => setEditing(i)}>
+                      Edit
+                    </Button>
+                    {!on && (
+                      <Button size="sm" onClick={() => setProgress((p) => saveProgress(playDeck(p, i)))}>
+                        Play this deck
+                      </Button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         </section>
         <section className="bg-card shadow-card flex flex-col gap-3 rounded-2xl border p-4">
           <div className="flex items-center gap-2">
@@ -969,25 +1006,50 @@ export function BannerfallTroops() {
         </section>
       </div>
       <LoadoutDialog
-        open={picking}
+        open={editing !== null}
+        title={editing !== null ? `Deck ${editing + 1}` : undefined}
         have={FIGHTERS}
-        value={progress.loadout}
-        onClose={() => setPicking(false)}
-        onSave={(l) => (setProgress((p) => saveProgress({ ...p, loadout: l })), setPicking(false))}
+        value={editing !== null ? (progress.decks[editing] ?? progress.loadout) : progress.loadout}
+        onClose={() => setEditing(null)}
+        onSave={(l) => (setProgress((p) => saveProgress(setDeck(p, editing ?? p.deck, l))), setEditing(null))}
       />
     </Page>
   );
 }
 
-/** Picks five fighters from those you have. */
+/** A card's numbers as short bars, against the strongest troop's. */
+function CardStats({ t }: { t: Troop }) {
+  const rows: [string, number, number][] = [
+    ['Health', t.hp, 700],
+    [t.healer ? 'Healing' : 'Damage', t.damage / t.rate, 50],
+    ['Speed', t.speed, 11],
+    ['Reach', t.range, 27],
+  ];
+  return (
+    <dl className="grid grid-cols-[auto_1fr] items-center gap-x-1.5 gap-y-0.5 text-[10px] leading-tight">
+      {rows.map(([name, v, max]) => (
+        <div key={name} className="contents">
+          <dt className="text-muted-foreground">{name}</dt>
+          <dd className="bg-muted h-1.5 overflow-hidden rounded-full" aria-label={`${name} ${Math.round(v)}`}>
+            <span className="bg-brand block h-full rounded-full" style={{ width: `${Math.max(4, Math.min(100, (v / max) * 100))}%` }} />
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** The deck builder: six cards from those you have, with what each costs and does. */
 export function LoadoutDialog({
   open,
+  title,
   have,
   value,
   onClose,
   onSave,
 }: {
   open: boolean;
+  title?: string;
   have: readonly Fighter[];
   value: Fighter[];
   onClose: () => void;
@@ -995,9 +1057,10 @@ export function LoadoutDialog({
 }) {
   const [chosen, setChosen] = useState<Fighter[]>(value);
   const [note, setNote] = useState<string | null>(null);
+  const size = Math.min(LOADOUT_SIZE, have.length);
   useEffect(() => {
     if (open) {
-      setChosen(value);
+      setChosen(value.filter((f) => have.includes(f)).slice(0, size));
       setNote(null);
     }
     // Only when it opens.
@@ -1006,30 +1069,58 @@ export function LoadoutDialog({
   const toggle = (f: Fighter) => {
     setNote(null);
     if (chosen.includes(f)) setChosen(chosen.filter((x) => x !== f));
-    else if (chosen.length >= LOADOUT_SIZE) setNote(`That’s ${LOADOUT_SIZE}. Take one out first.`);
+    else if (chosen.length >= size) setNote(`Your deck is full. Tap a card in it to take it out first.`);
     else setChosen([...chosen, f]);
   };
+  const army = chosen.reduce((n, f) => n + TROOPS[f].supply, 0);
+  const lockedBy = (f: Fighter) => BATTLES.find((b) => b.unlocks === f)?.n;
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      title="Choose five troops"
-      description="You take five into each battle."
+      title={title ? `Build ${title.toLowerCase()}` : 'Build your deck'}
+      description={`Pick ${size} cards. In battle you hold ${Math.min(HAND_SIZE, size)} at a time; playing one brings up the next.`}
       footer={
-        <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-end">
+        <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+          <p className="text-muted-foreground text-sm sm:mr-auto">
+            Average cost <b className="text-foreground tabular-nums">{Math.round(deckCost(chosen))}</b> gold · army room <b className="text-foreground tabular-nums">{army}</b>
+          </p>
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={chosen.length !== LOADOUT_SIZE} onClick={() => onSave(cleanLoadout(chosen, have))}>
-            Use these {chosen.length}/{LOADOUT_SIZE}
+          <Button disabled={chosen.length !== size} onClick={() => onSave(cleanLoadout(chosen, have))}>
+            Save deck {chosen.length}/{size}
           </Button>
         </div>
       }
     >
-      <div className="grid grid-cols-2 gap-2">
+      <div className="mb-3 grid grid-cols-6 gap-1.5" aria-label="Your deck">
+        {Array.from({ length: size }, (_, i) => {
+          const f = chosen[i];
+          return f ? (
+            <button
+              key={f}
+              type="button"
+              onClick={() => toggle(f)}
+              aria-label={`${TROOPS[f].name}, in your deck: take it out`}
+              className="border-brand bg-brand/10 relative flex aspect-[3/4] min-h-11 flex-col items-center justify-end rounded-lg border-2 pb-0.5 focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <TroopArt troop={f} className="absolute inset-x-0 top-0.5 mx-auto size-9" />
+              <span className="relative rounded bg-[#b8860b] px-1 text-[10px] font-bold text-white tabular-nums">{TROOPS[f].cost}</span>
+            </button>
+          ) : (
+            <span key={`empty${i}`} className="border-border text-muted-foreground flex aspect-[3/4] items-center justify-center rounded-lg border-2 border-dashed text-xs" aria-hidden>
+              {i + 1}
+            </span>
+          );
+        })}
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {FIGHTERS.map((f) => {
           const on = chosen.includes(f);
           const can = have.includes(f);
+          const t = TROOPS[f];
+          const n = lockedBy(f);
           return (
             <button
               key={f}
@@ -1037,15 +1128,29 @@ export function LoadoutDialog({
               disabled={!can}
               aria-pressed={on}
               onClick={() => toggle(f)}
-              className={cn('flex min-h-11 items-start gap-2 rounded-xl border-2 p-2 text-left disabled:opacity-45', on ? 'border-brand bg-brand/10' : 'border-border')}
+              className={cn(
+                'flex min-h-11 flex-col gap-1 rounded-xl border-2 p-2 text-left focus-visible:ring-2 focus-visible:outline-none disabled:opacity-45',
+                on ? 'border-brand bg-brand/10' : 'border-border',
+              )}
             >
-              <TroopArt troop={f} className="size-10 shrink-0" />
-              <span className="min-w-0">
-                <span className="flex items-baseline gap-1.5 font-semibold">
-                  {TROOPS[f].name} <span className="text-muted-foreground text-xs tabular-nums">{TROOPS[f].cost}</span>
+              <span className="flex items-start gap-2">
+                <TroopArt troop={f} className="size-10 shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{t.name}</span>
+                  <span className="text-muted-foreground block text-[11px]">{t.role}</span>
                 </span>
-                <span className="text-muted-foreground block text-xs leading-snug">{can ? TROOPS[f].blurb : 'Unlock it in the campaign.'}</span>
+                <span className="flex shrink-0 flex-col items-end gap-0.5">
+                  <span className="rounded bg-[#b8860b] px-1.5 text-xs font-bold text-white tabular-nums" aria-label={`${t.cost} gold`}>
+                    {t.cost}
+                  </span>
+                  <span className="text-muted-foreground flex items-center gap-0.5 text-[10px] tabular-nums" aria-label={`takes ${t.supply} army room`}>
+                    <Users className="size-3" aria-hidden />
+                    {t.supply}
+                  </span>
+                </span>
               </span>
+              <span className="text-muted-foreground text-xs leading-snug">{can ? (t.special ?? t.blurb) : n ? `Win campaign battle ${n} to unlock it.` : 'Unlock it in the campaign.'}</span>
+              {can && !t.wall && <CardStats t={t} />}
             </button>
           );
         })}
