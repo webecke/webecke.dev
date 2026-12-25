@@ -18,6 +18,7 @@ import { Panel, Segmented, TablePage } from '../../table/parts';
 import { EmberIcon } from './art';
 import { ME, PlayGame } from './PlayScreen';
 import { loadGame, loadRecord, loadSetup, newSeed, saveGame, saveSetup } from './storage';
+import { trackPlay } from '../../plays';
 
 const NAME = 'Emberwild';
 
@@ -34,6 +35,7 @@ export function EmberHome() {
   const start = () => {
     saveSetup(setup);
     saveGame(newGame({ seed: newSeed(), tribe: setup.tribe, foes: setup.foes, level: setup.level }));
+    trackPlay('ember');
     navigate('/ember/play');
   };
 

@@ -1,0 +1,326 @@
+# Webecke Quest: design
+
+**Status:** designed, not built. What's done and what's next is [plan.md](plan.md).
+
+Webecke Quest is a board game for a room full of people. Everyone's goat travels a map on
+the TV, one turn at a time. Between turns everyone plays a short minigame on their phone
+to win **marbles**. Marbles buy **Boxes**, and whoever has the most Boxes at the end won
+all the marbles.
+
+It's a game inside a [Webecke Party](party.md) room, so it gets the room's code, seats,
+host, TV, pause and wins for free. What's new is that Quest runs other games inside
+itself.
+
+## Goals
+
+- **Quest is a game in its own right.** It has a map, turns, money and a winner, and it
+  counts as one win in the room.
+- **The minigames are the games we already have,** cut down to a minute or two: a brawl,
+  an arcade run, a puzzle, a dial. Each one has its rules written once, and they serve its
+  own page, Party and Quest.
+- **It needs a TV.** The map is on the TV; phones are each player's controller.
+- **Luck and skill both count.** Skill in minigames earns marbles; the dice move you. A
+  kid can beat a teenager with good rolls.
+- **Big groups work,** with teams sharing a piece so turns don't drag.
+
+**Not in the first version:**
+- More than one map. The first map, goat mountain, is enough to find out if it's fun.
+- Playing Quest without a TV, or with people in different houses.
+
+## Words
+
+| Word | Meaning |
+| --- | --- |
+| **Quest** | One game of Webecke Quest, inside a party room |
+| **Map** | Where the game happens. Each map has its own shape and its own theme |
+| **Piece** | What moves on the map: a player, or a team. It's the player's own goat, dressed for the map |
+| **Marbles** | The money. Won in minigames and found on the map |
+| **Box** | What wins. A plain brown shipping box, bought with marbles |
+| **Power-up** | Something a piece carries and uses on its turn: another die, an extra roll, a shield |
+| **Round** | Every piece takes a turn, then everyone plays a minigame |
+| **Minigame** | A short game played inside Quest, ending in places (first, second…) |
+
+## The picture
+
+```
+Party room (code FQRTBK)
+└── Now: Webecke Quest on Goat Mountain, round 4 of 10, teams of two
+    ├── Map:    the climb, 20 spaces from the start to the summit, 2 forks
+    ├── Pieces: Ann & Ben  (space 12, 23 marbles, 1 Box, a Double die)
+    │           Cat & Dan  (space 7,  41 marbles, 0 Boxes)
+    │           Eve & Fay  (space 18,  9 marbles, 2 Boxes, a Shield)
+    ├── Box:    20 marbles, at the summit
+    └── Minigame: Goat Royale, one life each   (or none: on the map)
+```
+
+An analogy: the party room is the console and the couch. Quest is a game on it that, like
+a game show host, hands the stage to a different act each round, then reads the
+scoreboard and pays out in marbles. Each act (a minigame) doesn't know it's on a show. It
+plays its round and says who came first.
+
+## A round
+
+1. **Turns, one piece at a time,** last place first (fewest Boxes, then fewest marbles).
+   Each round the order is worked out again.
+2. **On your turn,** your phone shows your power-ups, if any (use one now or keep it),
+   then the die. Tap to stop it. The TV shows the roll and your goat moving. At a fork,
+   your phone asks which way. A turn has 20 seconds to roll, or the die rolls itself.
+3. **The space you land on does its thing** (see "Goat Mountain"). Passing the summit,
+   the Box, a Shop or a Duel space stops you there to decide.
+4. **The minigame.** The TV shows its name, a one-line how-to and the controls, and phones
+   say Ready. It starts when everyone's ready, or after 15 seconds. Then phones and TV
+   switch to the minigame, with a thin Quest strip (round, marbles) on the TV.
+5. **Pay out.** The TV shows the places and the marbles go up: 10 for first, then 7, 5, 3,
+   and 1 for everyone else who played. Ties share the place's marbles. In a minigame for
+   two sides, each winner gets 8 and each loser 2.
+
+The last three rounds pay double, so nobody is out of it until the end.
+
+**How long:** the host picks 6, 10 or 15 rounds. A round is about 3 minutes with 4 pieces
+and about 5 with 8, so the setup screen shows the time for the pieces in the room.
+
+## Teams
+
+The host picks **solo**, **pairs** or **threes** when setting up.
+
+- **A team is one piece:** one goat on the map, one purse of marbles, one Box count, one
+  set of power-ups. So 8 people in pairs take 4 turns a round, not 8.
+- **Its players take turns rolling,** one after another each turn. Any of them can pick
+  the way at a fork, use a power-up or decide at the Shop.
+- **Everyone still plays every minigame** on their own phone. A team's place is its best
+  player's place. Some minigames are two sides, made of whole teams.
+- **The team's piece** is the goat of whoever's rolling this turn.
+
+Solo suits up to about 5 people; teams suit more. There are at most 8 pieces, so pairs
+take up to 16 people and threes up to 24.
+
+## Goat Mountain: the first map
+
+A **line**: one way from the start to the summit, about 20 spaces, with two forks. Each
+fork has a short, steep way (fewer spaces, more Thorns) and a long, easy one.
+
+**The Box waits at the summit.** Reach it (passing counts) with 20 marbles and you buy a
+Box, then go back to the start. Arrive with less and you go back to the start anyway, with
+your marbles. So a climb is only worth making if you saved up, and "two spaces from the top
+with 14 marbles" is a real worry. Buying one tears the Box open on the TV: inside, a Box.
+
+| Space | What it does |
+| --- | --- |
+| **Marbles** | +3 marbles |
+| **Thorns** | −3 marbles (never below 0) |
+| **Power-up** | A random power-up, free |
+| **Shop** | Buy power-ups with marbles (when passing or landing) |
+| **Duel** | Pick another piece to duel (see "Duels") |
+| **Surprise** | A card from the Surprise deck, shown on the TV |
+| **Fork** | Pick a way |
+
+**Surprise cards** are short and happen to everyone or to you: a marble shower (everyone
++2), a rockslide (back 3 spaces), a gust (swap places with a random goat), a gift (give 5
+marbles to whoever has the fewest). The deck is shuffled with the room's dice.
+
+### Maps after this one
+
+Each map has its own shape and theme. The marbles and the Box stay the same, and everyone
+is still their own goat, dressed for the map.
+
+| Shape | Theme | The Box |
+| --- | --- | --- |
+| **Line** | Goat Mountain: climb to the summit | Waits at the summit; buy it, then back to the start |
+| **Loop** | Treasure islands: sail the ring of islands | Washes up on a beach. Once someone buys it, it's delivered to another beach |
+| **Grid** | Space station: corridors and airlocks, a way picked at every step | Beamed into a room. Once bought, it's beamed to another |
+
+## Power-ups
+
+A piece carries up to 3 and uses one at the start of its turn, before rolling.
+
+| Power-up | What it does |
+| --- | --- |
+| **Double die** | Roll two dice and add them |
+| **Steady die** | Rolls only 1 to 3, for landing just where you want |
+| **Gamble die** | Rolls 0 or 10 |
+| **Extra roll** | Roll again after you move |
+| **Shield** | Turn down one duel |
+
+They come from Power-up spaces (free, random) and the Shop (for marbles). Prices are set
+when we first play it.
+
+## Duels
+
+**Land on a Duel space** and you pick another piece and the stakes:
+
+- **Marbles:** 10 of theirs against 10 of yours.
+- **A Box:** only if you both have one. The loser gives one Box to the winner.
+
+The duel is a two-player minigame on your phones, shown on the TV for the room to watch:
+first a face-off card (who against whom, for what), then the game. In teams, each team
+sends whoever is rolling this turn. A Shield turns a duel down. Duels are quick: Quick
+Draw for now, then Connect 4 and Tack with only 3 seconds a move, so the room isn't
+waiting on them.
+
+It's a risk for the one who calls it too, so nobody can take from the leader for free, and
+losing a Box always comes from losing a game you played, never from a lucky landing.
+
+## Winning
+
+After the last round, the most Boxes wins, then the most marbles; a tie in both shares
+the win. The TV says the winner "won all the marbles". The room counts Quest's winners
+like any game's: in teams, everyone on the winning team.
+
+**Bonus Boxes**, a host setting, off unless the host turns it on: before the winner, three
+awards, each worth a Box: the most minigames won, the most marbles found on the map, and
+the most duels won.
+
+## Minigames
+
+A minigame is a game that ends in **places**. Quest picks one each round, at random, from
+the ones that fit the people playing, without a repeat until all have been played. The
+host can skip a minigame on its intro card.
+
+| Kind | How it works | First ones |
+| --- | --- | --- |
+| **Party games, cut short** | An activity Party already has, with a short preset | Goat Royale (one life, up to 4), Rang Riot (one round, up to 6), Tuned In (one dial: everyone guesses, closest first), Clash of Quips (one prompt: everyone answers and votes) |
+| **Score races** | Everyone plays the same arcade run on their own phone for 30 to 45 seconds, from one seed. Highest score first | Dash, Tiles, Slinger, Parry, Buzzy Bee |
+| **Puzzle races** | Everyone gets the same small puzzle from one seed. First to solve it wins; the server checks the answer | Waddles (a small board), Maki Loop (a small loop) |
+| **Duels** | Two players, a timer on every turn, the board on the TV | Connect 4 and Tack, with 3 seconds a move (run out and a random move is played for you) |
+| **Two sides** | The room splits into two sides of whole teams | Sol & Nox (pairs race a short level) |
+
+Score races and puzzle races are where most minigames will come from cheaply: those games
+already build a run or a puzzle from a seed, so the same seed gives everyone the same game.
+
+**Built as kits.** Each kind is a kit (`shared/quest/kits/`): the clock, the reports, the
+places and the TV's screens, written once. A game joins by fitting its own rules to a kit in
+a few lines (`shared/quest/minigames/<id>.ts`), so Quest knows about games and no game knows
+about Quest. A speed duel also works as a round's minigame: everyone pairs off at once, and
+the winners share first place. The first of each: Speed Connect 4, Tiles Race and Waddles
+Race.
+
+**Trust:** a puzzle race's winner can't be faked, because the server rebuilds the puzzle
+from the seed and checks the answer. A score race takes each phone's score on its word, as
+a TV-run game's result is today. It's a family game.
+
+**While a minigame runs,** everyone in it sees its own screens. Anyone not in it (the
+others during a duel, or people watching) sees it on the TV.
+
+## People coming and going
+
+- **Someone's phone goes** mid-Quest: their goat stays. The die rolls itself on their turn,
+  forks take the first way, the Shop and Duel spaces pass, and they come last in minigames
+  until they're back. In a team, their teammates carry on for them.
+- **Someone arrives late:** they join at the next round. With teams, they join the
+  smallest team. Solo, they get a new piece at the start with as many marbles as whoever
+  has the fewest, and no Boxes.
+- **Pieces:** someone signed in is their own personality goat. A guest gets one of the
+  goats nobody in the room is using, for this Quest.
+
+## How it's built
+
+### Quest is an activity that holds another
+
+Quest is an activity (`shared/quest/`) that runs on the server, like Tuned In. Its data
+holds the map, the pieces, the round and, while a minigame is on, the minigame's own data:
+
+```ts
+interface QuestData {
+  phase: 'turn' | 'decide' | 'intro' | 'minigame' | 'payout' | 'bonus' | 'over';
+  map: MapId;
+  round: number;
+  rounds: 6 | 10 | 15;
+  teams: 'solo' | 'pairs' | 'threes';
+  pieces: {
+    players: string[];          // seat keys; one when solo
+    roller: number;             // whose turn to roll, in a team
+    at: number;                 // the space
+    marbles: number;
+    boxes: number;
+    powerUps: PowerUpId[];      // up to 3
+  }[];
+  turn: number;                 // which piece is moving, in this round's order
+  box: { space: number; price: number };
+  minigame: { id: MinigameId; data: unknown; players: string[] } | null;
+  // the Surprise deck, the minigames played, the tallies for Bonus Boxes…
+}
+```
+
+While a minigame is on, Quest passes things through to it:
+
+- **Messages:** a page sends `{ mg: … }`, and Quest hands it to the minigame's `parse`
+  and `apply`.
+- **Views:** a page gets the minigame's view, plus a small Quest strip.
+- **Clock, stream and runner:** the minigame's, while it runs (see "What the room
+  needs").
+- **The end:** when the minigame's `result` comes back, Quest turns its places into
+  marbles and goes back to the map.
+
+This works because every activity was written for it ("Ready for Quest" in
+[party.md](party.md)): data is plain JSON, players are seat keys, and every game ends
+with a result.
+
+### A minigame
+
+```ts
+interface Minigame {
+  activity: Activity;           // the same rules Party uses, or ones made only for Quest
+  settings: unknown;            // its short preset: one life, one round, 45 seconds
+  players: { min: number; max: number };
+  sides?: true;                 // two sides of whole teams
+  duel?: true;                  // two players, for Duel spaces
+  how: string;                  // one line for the intro card
+  controls: string;             // "Tilt to steer, tap to jump"
+}
+```
+
+The screens are the activity's own phone and TV screens (`src/party/activities.tsx`),
+loaded when the minigame starts, inside Quest's frame.
+
+### A map
+
+A map is data, not code: its spaces (kind, position on the TV, where each leads), its
+forks, where the Box goes and how it moves, its theme (colors, background, the goats'
+outfit) and its Surprise deck. The line, the loop and the grid are three shapes of the same
+data, so a new map is mostly drawing.
+
+### What the room needs
+
+Small changes inside `apps/games/` (`shared/party/`, `worker/party/`), each tested:
+
+1. **Places in results.** `Result` gains `places?: string[][]`: seat keys in order, each
+   inner list a tie. A game that only names winners still works: Quest puts the winners
+   first and everyone else after.
+2. **Where a game runs, now.** `runsOn` is fixed for each activity today. Quest runs on the
+   server but its minigame may run on the TV (Goat Royale) or a page. An optional
+   `runsNow(data)` lets an activity say where it runs at the moment, and the room picks a
+   runner from that (`worker/party/host.ts`).
+3. **The clock's pace, now.** In the same way, `clock.ms` can be a number or a function of
+   the data, so a minigame's clock runs while it's on.
+4. **The stream** already goes to the TVs or the runner (Party added that for Quest).
+   Quest's `stream` passes each message to the minigame's.
+
+### Screens
+
+- **TV:** the map with every piece, the Box, a scoreboard down the side (Boxes, marbles,
+  power-ups) and the round. During a minigame, the minigame's TV screen with the Quest
+  strip.
+- **Phone:** your piece's marbles, Boxes, power-ups and place; on your turn, power-ups,
+  the die and the fork; the Shop, the Box and the Duel when you reach them; Ready on the
+  intro card; then the minigame's phone screen.
+
+## Build order
+
+Each step is one pull request:
+
+1. **The room's part:** places in results, `runsNow`, and the clock's pace. No game
+   changes.
+2. **Quest on Goat Mountain:** the map, turns, forks, spaces, the Box, rounds, payouts,
+   teams, latecomers and the end, with its TV and phone screens. One minigame to start:
+   Tuned In's one dial, since it already runs on the server. *Done, with more than planned:
+   power-ups and the Shop, duels (with a face-off on the TV, played as Quick Draw), bonus
+   Boxes, and a second minigame, Quick Draw.*
+3. **Then in parallel, one pull request each:**
+   - Duels: Connect 4 and Tack with a very short turn timer (3 seconds a move).
+   - Score races (one shared frame, then Dash, Tiles, Slinger, Parry, Buzzy Bee).
+   - Puzzle races (Waddles, Maki Loop).
+   - Goat Royale and Rang Riot as minigames (they run on the TV, so they use `runsNow`).
+   - Clash of Quips' one prompt, and Sol & Nox as two sides.
+4. **After a real Quest night:** tune the map, the marbles, the prices and the power-ups.
+   Then the next maps: treasure islands (the loop) and the space station (the grid), with
+   the Box that moves.

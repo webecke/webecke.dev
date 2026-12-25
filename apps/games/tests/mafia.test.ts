@@ -1,11 +1,9 @@
 // Mafia: the roles and setups (shared/mafia/roles.ts), one game's rules
-// (shared/mafia/game.ts), the Durable Object's work (worker/mafia/host.ts, with fake
-// sockets and real SQLite), and the API (worker/mafia/api.ts).
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+// (shared/mafia/game.ts), and the API (worker/mafia/api.ts): your record. A game in a
+// Webecke Party room is party-mafia.test.ts.
+import { describe, expect, it } from 'vitest';
 import type { WebeckeUser } from '@webecke/sdk';
 import { handleMafia } from '../worker/mafia/api';
-import { MafiaHost, RETRY_MS, type Socket } from '../worker/mafia/host';
-import { KIND_HEADER, PLAYER_HEADER, readPerson as readSeat } from '../worker/venue/wire';
 import {
   CLOSING_MS,
   HUNTER_MS,
@@ -35,9 +33,22 @@ import {
   type Seat,
 } from '../shared/mafia/game';
 import type { Env } from '../worker/env';
-import { isCode, normalizeCode, parseClientMessage, type GameView, type MafiaRecord, type ServerMessage } from '../shared/mafia/online';
-import { DEFAULT_SETTINGS, MAX_PLAYERS, ROLES, ROLE_IDS, SPECIAL_ROLES, noRoles, parseSettings, setupProblem, suggestRoles, type RoleId, type Settings } from '../shared/mafia/roles';
+import { isCode, normalizeCode, parseClientMessage, type GameView, type MafiaRecord } from '../shared/mafia/online';
+import {
+  DEFAULT_SETTINGS,
+  MAX_PLAYERS,
+  ROLES,
+  ROLE_IDS,
+  SPECIAL_ROLES,
+  noRoles,
+  parseSettings,
+  setupProblem,
+  suggestRoles,
+  type RoleId,
+  type Settings,
+} from '../shared/mafia/roles';
 import { testDb } from './d1';
+import { deathLine, newsLine } from '../src/games/mafia/words';
 
 const T = new Date('2026-12-14T20:00:00Z');
 const ctx = (now = T, seed = 1): Ctx => {
@@ -102,7 +113,9 @@ function dayVote(d: GameData, votes: Record<string, string>): GameData {
     const v = votes[p.name];
     if (v) d = ok(vote(d, who(p.name), v === 'skip' ? 'skip' : key(d, v), C));
   }
-  return ok(advance(d, ann, C));
+  // The host closes the vote; it closes CLOSING_MS later.
+  d = ok(advance(d, ann, C));
+  return d.phase === 'day' ? ok(timeout(d, later(CLOSING_MS))!) : d;
 }
 
 describe('roles and setups', () => {
@@ -266,7 +279,10 @@ describe('the night', () => {
     let d = game(['mafioso', 'doctor', 'villager', 'villager', 'villager']);
     d = night(d, { Ann: 'Cat', Ben: 'Cat' });
     expect(player(d, 'Cat').alive).toBe(true);
-    expect(d.news).toEqual([{ k: 'dawn', day: 1 }, { k: 'survived' }]);
+    expect(d.news).toEqual([
+      { k: 'dawn', day: 1 },
+      { k: 'survived', who: [key(d, 'Cat')] },
+    ]);
     expect(d.notes[key(d, 'Ben')]).toEqual([{ day: 1, k: 'saved', target: key(d, 'Cat') }]);
     expect(d.notes[key(d, 'Cat')]).toEqual([{ day: 1, k: 'attacked' }]);
     // Not the same one two nights running, and not themself unless the settings say.
@@ -276,6 +292,31 @@ describe('the night', () => {
     expect(targets).not.toContain(key(d, 'Cat'));
     expect(targets).not.toContain(key(d, 'Ben'));
     expect(err(act(d, who('Ben'), key(d, 'Cat'), C))).toMatch(/can’t pick/);
+  });
+
+  it('names who the Doctor saved, even on a night someone else died', () => {
+    const d = night(game(['mafioso', 'doctor', 'vigilante', 'villager', 'villager', 'villager']), { Ann: 'Dan', Ben: 'Dan', Cat: 'Eve' });
+    expect(player(d, 'Dan').alive).toBe(true);
+    expect(player(d, 'Eve').alive).toBe(false);
+    expect(d.news).toEqual([
+      { k: 'dawn', day: 1 },
+      { k: 'died', who: key(d, 'Eve'), how: 'night', role: 'villager', team: 'town' },
+      { k: 'survived', who: [key(d, 'Dan')] },
+    ]);
+    const name = (k: string) => d.players.find((p) => p.key === k)!.name;
+    expect(newsLine(d.news[2]!, d, name)).toBe('Someone came for Dan in the night… but the Doctor saved them.');
+    // A game saved before saves named anyone still reads.
+    expect(newsLine({ k: 'survived' }, d, name)).toMatch(/somebody saved them/);
+  });
+
+  it('puts the name in every place a death line has one', () => {
+    for (let i = 0; i < 200; i++) {
+      for (const how of ['night', 'vote', 'hunter', 'left'] as const) {
+        const line = deathLine({ code: 'BCDF', round: 1, day: i }, 'Dallin', how);
+        expect(line).not.toContain('{n}');
+        expect(line).toContain('Dallin');
+      }
+    }
   });
 
   it('says quiet when nobody was touched', () => {
@@ -304,7 +345,9 @@ describe('the night', () => {
   it('lets the Bartender stop a move, Mafia votes included', () => {
     const d = night(game(['mafioso', 'bartender', 'villager', 'villager', 'villager']), { Ann: 'Cat', Ben: 'Ann' });
     expect(player(d, 'Cat').alive).toBe(true);
-    expect(d.news).toEqual([{ k: 'dawn', day: 1 }, { k: 'quiet' }]);
+    // The town hears a drink was poured, not who drank it.
+    expect(d.news).toEqual([{ k: 'dawn', day: 1 }, { k: 'quiet' }, { k: 'drink', n: 1 }]);
+    expect(newsLine(d.news[2]!, d, () => 'Someone')).toBe('The Bartender poured someone a drink last night.');
     expect(d.notes[key(d, 'Ann')]).toEqual([{ day: 1, k: 'blocked' }]);
     const doc = night(game(['mafioso', 'bartender', 'doctor', 'villager', 'villager', 'villager']), { Ann: 'Dan', Cat: 'Dan', Ben: 'Cat' });
     expect(player(doc, 'Dan').alive).toBe(false);
@@ -365,7 +408,10 @@ describe('the day', () => {
 
   it('spares everyone without a majority, on a tie, or when the town skips', () => {
     const short = dayVote(town(), { Ben: 'Ann', Cat: 'Ann', Dan: 'Ann' });
-    expect(short.news).toEqual([{ k: 'spared', why: 'short' }, { k: 'dusk', day: 2 }]);
+    expect(short.news).toEqual([
+      { k: 'spared', why: 'short' },
+      { k: 'dusk', day: 2 },
+    ]);
     const skip = dayVote(town(), { Ben: 'skip', Cat: 'skip', Dan: 'skip', Eve: 'Ann' });
     expect(skip.news[0]).toEqual({ k: 'spared', why: 'skip' });
     const plural = night(game(['mafioso', 'villager', 'villager', 'villager', 'villager', 'jester', 'villager'], { vote: 'plurality' }), {});
@@ -383,6 +429,21 @@ describe('the day', () => {
     expect(timeout(d, later(CLOSING_MS - 1))).toBeNull();
     expect(player(ok(timeout(d, later(CLOSING_MS))!), 'Ben').alive).toBe(false);
     expect(err(vote(d, who('Ben'), key(d, 'Ben'), C))).toMatch(/yourself/);
+  });
+
+  it('closes the vote 10 seconds after the host says to, not at once', () => {
+    let d = town();
+    d = ok(vote(d, who('Ben'), key(d, 'Ann'), C));
+    expect(err(advance(d, who('Ben'), C))).toMatch(/Only the host/);
+    d = ok(advance(d, ann, C));
+    expect(d.phase).toBe('day');
+    expect(d.closing).toBe(true);
+    expect(d.deadline).toBe(T.getTime() + CLOSING_MS);
+    // Pressing again doesn't hurry it, and votes still count till it closes.
+    expect(ok(advance(d, ann, later(1000))).deadline).toBe(T.getTime() + CLOSING_MS);
+    for (const n of ['Cat', 'Dan', 'Eve']) d = ok(vote(d, who(n), key(d, 'Ann'), later(2000)));
+    expect(timeout(d, later(CLOSING_MS - 1))).toBeNull();
+    expect(player(ok(timeout(d, later(CLOSING_MS))!), 'Ann').alive).toBe(false);
   });
 
   it('lets the Mayor reveal themself to double their vote', () => {
@@ -422,7 +483,8 @@ describe('the Hunter, and the end', () => {
     let d = night(game(['mafioso', 'hunter', 'villager', 'villager', 'villager', 'villager', 'villager']), {});
     d = dayVote(d, { Ann: 'Ben', Cat: 'Ben', Dan: 'Ben', Eve: 'Ben' });
     expect(d.phase).toBe('hunter');
-    const held = ok(timeout(d, later(HUNTER_MS))!);
+    // The vote closed CLOSING_MS after the host closed it; the Hunter's clock started then.
+    const held = ok(timeout(d, later(CLOSING_MS + HUNTER_MS))!);
     expect(held.phase).toBe('night');
     expect(held.news.map((n) => n.k)).toEqual(['died', 'held', 'dusk']);
     const shot = ok(shoot(d, who('Ben'), key(d, 'Cat'), C));
@@ -477,213 +539,30 @@ describe('the Hunter, and the end', () => {
   });
 });
 
-// ---------- The Durable Object's work ----------
-
-function fakeSocket(user: Seat | null) {
-  const got: ServerMessage[] = [];
-  const s: Socket = { user, send: (m) => got.push(JSON.parse(m) as ServerMessage) };
-  const last = () => {
-    const states = got.filter((m): m is Extract<ServerMessage, { t: 'state' }> => m.t === 'state');
-    return states.at(-1)?.game;
-  };
-  return { s, got, last };
-}
-
-function hostWith(db: D1Database, now = { t: T.getTime() }) {
-  let data: GameData | null = null;
-  const sockets: Socket[] = [];
-  const alarm = { at: null as number | null };
-  let seed = 7;
-  const host = new MafiaHost({
-    load: () => (data ? structuredClone(data) : null),
-    save: (d) => (data = structuredClone(d)),
-    sockets: () => sockets,
-    db,
-    alarmAt: (when) => (alarm.at = when),
-    now: () => new Date(now.t),
-    rand: () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646,
-  });
-  return { host, sockets, alarm, now, data: () => data };
-}
-
-describe('the game’s Durable Object', () => {
-  it('runs a game over sockets and records it', async () => {
-    const { db, raw } = testDb();
-    const h = hostWith(db);
-    expect(await h.host.create({ code: 'BCDF', host: ann })).toBe(true);
-    expect(await h.host.create({ code: 'BCDF', host: ann })).toBe(false);
-    expect(raw.prepare('select code, phase, players from mafia_games').all()).toEqual([{ code: 'BCDF', phase: 'lobby', players: 1 }]);
-
-    const socks = SEATS.slice(0, 5).map((p) => fakeSocket(p));
-    const tv = fakeSocket(null);
-    for (const x of [...socks, tv]) {
-      h.sockets.push(x.s);
-      h.host.welcome(x.s);
-    }
-    for (const x of socks.slice(1)) await h.host.message(x.s, JSON.stringify({ t: 'join' }));
-    expect(tv.last()?.players).toHaveLength(5);
-    expect(tv.last()?.watching).toBe(1);
-    expect(tv.last()?.players.every((p) => p.online)).toBe(true);
-
-    await h.host.message(socks[1]!.s, JSON.stringify({ t: 'start' }));
-    expect(socks[1]!.got.at(-2)).toEqual({ t: 'error', message: 'Only the host can start the game.' });
-    await h.host.message(socks[0]!.s, JSON.stringify({ t: 'settings', settings: settingsWith({ mafioso: 1 }) }));
-    await h.host.message(socks[0]!.s, JSON.stringify({ t: 'start' }));
-    expect(socks[0]!.last()?.phase).toBe('roles');
-    // Each player sees their own role and nobody else's.
-    for (const x of socks) expect(x.last()!.players.filter((p) => p.role !== null)).toHaveLength(1);
-    for (const x of socks) await h.host.message(x.s, JSON.stringify({ t: 'ready' }));
-    expect(tv.last()?.phase).toBe('night');
-    expect(h.alarm.at).toBe(T.getTime() + 60_000);
-
-    // The night runs out.
-    h.now.t += 60_000;
-    await h.host.tick();
-    expect(tv.last()?.phase).toBe('day');
-    expect(h.alarm.at).toBeNull();
-
-    // Vote out the Mafioso.
-    const views = socks.map((x) => x.last()!);
-    const mafiaKey = views.find((v) => v.you?.role === 'mafioso')!.you!.key;
-    for (const [i, x] of socks.entries()) {
-      const target = views[i]!.you!.key === mafiaKey ? views[i]!.players.find((p) => p.key !== mafiaKey)!.key : mafiaKey;
-      await h.host.message(x.s, JSON.stringify({ t: 'vote', target }));
-    }
-    expect(tv.last()?.closing).toBe(true);
-    h.now.t += CLOSING_MS;
-    await h.host.tick();
-    expect(tv.last()?.phase).toBe('over');
-    expect(tv.last()?.winner?.side).toBe('town');
-    expect(raw.prepare('select count(*) as n, sum(won) as won from mafia_records').get()).toEqual({ n: 5, won: 4 });
-    expect(h.data()!.unreported).toEqual([]);
-    expect(raw.prepare('select phase from mafia_games').get()).toEqual({ phase: 'over' });
-  });
-
-  it('keeps the records and tries again when the database fails', async () => {
-    const { db } = testDb();
-    const h = hostWith(db);
-    await h.host.create({ code: 'BCDF', host: ann });
-    const batch = vi.spyOn(db, 'batch').mockRejectedValue(new Error('D1 down'));
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const x = fakeSocket(SEATS[1]!);
-    h.sockets.push(x.s);
-    await h.host.message(x.s, JSON.stringify({ t: 'join' }));
-    expect(h.data()!.retryAt).toBe(T.getTime() + RETRY_MS);
-    expect(h.alarm.at).toBe(T.getTime() + RETRY_MS);
-    batch.mockRestore();
-    h.now.t += RETRY_MS;
-    await h.host.tick();
-    expect(h.data()!.retryAt).toBeNull();
-    expect(h.alarm.at).toBeNull();
-  });
-
-  it('says a game is gone, and refuses messages that make no sense', async () => {
-    const h = hostWith(testDb().db);
-    const x = fakeSocket(null);
-    h.host.welcome(x.s);
-    expect(x.got).toEqual([{ t: 'gone' }]);
-    await h.host.create({ code: 'BCDF', host: ann });
-    await h.host.message(x.s, 'nonsense');
-    expect(x.got.at(-1)).toEqual({ t: 'error', message: 'That message didn’t make sense.' });
-  });
-
-  it('lets a code nobody has used for days start a new game', async () => {
-    const h = hostWith(testDb().db);
-    await h.host.create({ code: 'BCDF', host: ann });
-    h.now.t += 3 * 24 * 60 * 60 * 1000;
-    expect(await h.host.create({ code: 'BCDF', host: SEATS[1]! })).toBe(true);
-    expect(h.data()!.host.name).toBe('Ben');
-  });
-
-  it('reads the person the Worker passes along', () => {
-    expect(readSeat(JSON.stringify(ann))).toEqual(ann);
-    expect(readSeat('{')).toBeNull();
-    expect(readSeat(null)).toBeNull();
-  });
-});
-
 // ---------- The API ----------
 
-const user = (name: string): WebeckeUser => ({ id: `u-${name.toLowerCase()}`, email: `${name.toLowerCase()}@example.com`, name: `${name} Example`, picture: null, groups: [], role: 'member' });
+const user = (name: string): WebeckeUser => ({
+  id: `u-${name.toLowerCase()}`,
+  email: `${name.toLowerCase()}@example.com`,
+  name: `${name} Example`,
+  picture: null,
+  groups: [],
+  role: 'member',
+});
 
 function apiEnv() {
   const { db, raw } = testDb();
-  const hosts = new Map<string, ReturnType<typeof hostWith>>();
-  const sockets: { code: string; header: string | null }[] = [];
-  const env = {
-    DB: db,
-    VENUES: {
-      idFromName: (name: string) => name,
-      get: (code: string) => {
-        if (!hosts.has(code)) hosts.set(code, hostWith(db));
-        const h = hosts.get(code)!;
-        return {
-          create: (kind: string, input: { code: string; host: Seat }) => (expect(kind).toBe('mafia'), h.host.create(input)),
-          fetch: async (_url: string, init: { headers: Headers }) => {
-            expect(init.headers.get(KIND_HEADER)).toBe('mafia');
-            sockets.push({ code, header: init.headers.get(PLAYER_HEADER) });
-            return new Response('socket');
-          },
-        };
-      },
-    },
-  } as unknown as Env;
-  return { env, raw, sockets };
+  return { env: { DB: db } as unknown as Env, raw };
 }
 
 const call = (env: Env, path: string, u: WebeckeUser | null, init: RequestInit = {}) => handleMafia(new Request(`https://games.example.com${path}`, init), env, u);
 
 describe('Mafia’s API', () => {
-  it('starts a game for someone signed in and finds it by code', async () => {
+  it('has no lobby of its own: a game with others is a party room', async () => {
     const { env } = apiEnv();
-    expect((await call(env, '/api/mafia/games', null, { method: 'POST' })).status).toBe(401);
-    const res = await call(env, '/api/mafia/games', user('Ann'), { method: 'POST' });
-    expect(res.status).toBe(201);
-    const { code } = (await res.json()) as { code: string };
-    expect(isCode(code)).toBe(true);
-    expect(await (await call(env, `/api/mafia/games/${code}`, null)).json()).toEqual({ code, phase: 'lobby', players: 1 });
-    expect((await call(env, '/api/mafia/games/ZZZZ', null)).status).toBe(404);
-    expect((await call(env, '/api/mafia/games/abcd', null)).status).toBe(404);
-  });
-
-  it('opens WebSockets only to real games, passing along only who’s signed in', async () => {
-    const { env, sockets } = apiEnv();
-    const { code } = (await (await call(env, '/api/mafia/games', user('Ann'), { method: 'POST' })).json()) as { code: string };
-    const upgrade = { headers: { upgrade: 'websocket', [PLAYER_HEADER]: '{"id":"u-evil","name":"Evil"}' } };
-    expect((await call(env, `/api/mafia/games/ZZZZ/socket`, null, upgrade)).status).toBe(404);
-    expect((await call(env, `/api/mafia/games/${code}/socket`, null)).status).toBe(426);
-    await call(env, `/api/mafia/games/${code}/socket`, null, upgrade);
-    await call(env, `/api/mafia/games/${code}/socket`, user('Ben'), upgrade);
-    expect(sockets).toEqual([
-      { code, header: null },
-      { code, header: JSON.stringify({ id: 'u-ben', name: 'Ben', picture: null }) },
-    ]);
-  });
-
-  it('opens a TV’s WebSocket as a watcher, even when someone is signed in', async () => {
-    const { env, sockets } = apiEnv();
-    const { code } = (await (await call(env, '/api/mafia/games', user('Ann'), { method: 'POST' })).json()) as { code: string };
-    const upgrade = { headers: { upgrade: 'websocket' } };
-    await call(env, `/api/mafia/games/${code}/socket?tv=1`, user('Ann'), upgrade);
-    await call(env, `/api/mafia/games/${code}/socket?tv`, user('Ben'), upgrade);
-    expect(sockets).toEqual([
-      { code, header: null },
-      { code, header: null },
-    ]);
-  });
-
-  it('limits how many games one person hosts', async () => {
-    // The limit counts games from the last 2 days by the real clock, and the test's games
-    // are written at T: run it at T, or it fails once T is 2 days in the past.
-    vi.useFakeTimers({ toFake: ['Date'], now: T });
-    onTestFinished(() => {
-      vi.useRealTimers();
-    });
-    const { env } = apiEnv();
-    for (let i = 0; i < 5; i++) expect((await call(env, '/api/mafia/games', user('Ann'), { method: 'POST' })).status).toBe(201);
-    const res = await call(env, '/api/mafia/games', user('Ann'), { method: 'POST' });
-    expect(res.status).toBe(429);
-    expect((await call(env, '/api/mafia/games', user('Ben'), { method: 'POST' })).status).toBe(201);
+    expect((await call(env, '/api/mafia/games', user('Ann'), { method: 'POST' })).status).toBe(404);
+    expect((await call(env, '/api/mafia/games/BCDFGH', user('Ann'))).status).toBe(404);
+    expect((await call(env, '/api/mafia/games/BCDFGH/socket', user('Ann'), { headers: { upgrade: 'websocket' } })).status).toBe(404);
   });
 
   it('adds up your record by side and role', async () => {

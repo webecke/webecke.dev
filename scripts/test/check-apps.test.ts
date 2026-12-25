@@ -70,7 +70,14 @@ describe('check-apps', () => {
   it('passes a well-formed app and plans its deploy', () => {
     const { errors, plan } = checkApps(makeApps({}));
     expect(errors).toEqual([]);
-    expect(plan).toEqual([{ slug: 'recipes', migrate: true, build: true, assets: true }]);
+    expect(plan).toEqual([{ slug: 'recipes', migrate: true, build: true, assets: true, notify: false }]);
+  });
+
+  it('plans the Notify binding for an app with "notify": true, and still refuses one it declares', () => {
+    const appJson = { slug: 'recipes', name: 'Recipes', access: ['family'], notify: true };
+    expect(checkApps(makeApps({ appJson })).plan[0]).toMatchObject({ notify: true });
+    const declared = withWrangler({ services: [{ binding: 'WEBECKE_NOTIFY', service: 'webecke-notify', entrypoint: 'AppNotify', props: { app: 'other' } }] });
+    expect(checkApps(makeApps({ appJson, wrangler: declared })).errors.join()).toMatch(/"services" isn't allowed/);
   });
 
   it('passes with no apps folder at all', () => {

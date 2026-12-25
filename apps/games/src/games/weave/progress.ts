@@ -4,7 +4,7 @@
  * the map. It's an account save (src/saves.ts): on the phone for each person, and in
  * their account once they're signed in.
  */
-import { LEVEL_COUNT } from '../../../shared/weave-levels';
+import { isLevelNumber } from '../../../shared/weave-levels';
 import { WEAVE_SAVE, emptyProgress, type Progress } from '../../../shared/weave-save';
 import { localSave } from '../../saves';
 
@@ -27,12 +27,13 @@ export const starsOn = (p: Progress, n: number) => p.stars[n - 1] ?? 0;
 export const bestOn = (p: Progress, n: number) => p.best[n - 1] ?? 0;
 
 /** Whether a level is open: the first always is, and each one after a level you've won. */
-export const isOpen = (p: Progress, n: number) => n >= 1 && n <= LEVEL_COUNT && (n === 1 || starsOn(p, n - 1) > 0);
+export const isOpen = (p: Progress, n: number) => isLevelNumber(n) && (n === 1 || starsOn(p, n - 1) > 0);
 
-/** The level to play next: the first one not won yet (the last level once all are). */
+/** The level to play next: the first one not won yet. There is no last level. */
 export function nextLevel(p: Progress): number {
-  for (let n = 1; n <= LEVEL_COUNT; n++) if (!starsOn(p, n)) return n;
-  return LEVEL_COUNT;
+  let n = 1;
+  while (isLevelNumber(n) && starsOn(p, n)) n++;
+  return isLevelNumber(n) ? n : n - 1;
 }
 
 export const totalStars = (p: Progress) => p.stars.reduce((a, b) => a + b, 0);

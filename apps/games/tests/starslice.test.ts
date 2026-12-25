@@ -1,6 +1,8 @@
 // Star Slice's rules (shared/starslice/): the levels, slicing, hearts, tosses and seeds.
 import { describe, expect, it } from 'vitest';
-import { HEARTS, LEVEL_COUNT, LEVELS, levelConfig } from '../shared/starslice/levels';
+import { HEARTS, LEVEL_COUNT, LEVELS, LEVELS_AHEAD, LEVELS_SHOWN, isLevelNumber, levelConfig, levelsListed } from '../shared/starslice/levels';
+import { isLevelsDone } from '../shared/starslice/board';
+import { nextLevel } from '../src/games/starslice/storage';
 import {
   FIELD_H,
   SLICE_LIFE,
@@ -41,7 +43,46 @@ describe('levels', () => {
       expect(LEVELS[i]!.batch).toBeGreaterThanOrEqual(LEVELS[i - 1]!.batch);
     }
     expect(levelConfig(0)).toBeUndefined();
-    expect(levelConfig(LEVEL_COUNT + 1)).toBeUndefined();
+    expect(levelConfig(LEVEL_COUNT + 1)).toBeDefined();
+  });
+
+  it('keeps the first 12 levels, then makes more from the number, with no last level', () => {
+    for (let n = 1; n <= LEVEL_COUNT; n++) expect(levelConfig(n)).toBe(LEVELS[n - 1]);
+    for (const n of [13, 150, 300, 1000]) {
+      const cfg = levelConfig(n)!;
+      expect(cfg.level).toBe(n);
+      expect(cfg.target).toBeGreaterThanOrEqual(18);
+      expect(cfg.target).toBeLessThanOrEqual(28);
+      expect(cfg.batch).toBeGreaterThanOrEqual(4);
+      expect(cfg.batch).toBeLessThanOrEqual(5);
+      expect(cfg.speed).toBeGreaterThanOrEqual(192);
+      expect(cfg.speed).toBeLessThanOrEqual(220);
+      expect(cfg.rockChance).toBeGreaterThanOrEqual(0.4);
+      expect(cfg.rockChance).toBeLessThan(0.5);
+      expect(levelConfig(n)).toEqual(cfg);
+    }
+    expect(levelConfig(1.5)).toBeUndefined();
+    expect(levelConfig(1_000_000)).toBeUndefined();
+    expect(isLevelNumber(1000)).toBe(true);
+  });
+
+  it('has no last level: after 12, and after 150, the next level is the one after', () => {
+    expect(nextLevel(12)).toBe(13);
+    expect(nextLevel(150)).toBe(151);
+    expect(LEVELS_SHOWN).toBeGreaterThanOrEqual(24);
+    expect(LEVELS_AHEAD).toBeGreaterThan(1);
+    expect(levelsListed(1)).toBeGreaterThanOrEqual(LEVELS_SHOWN);
+    expect(levelsListed(21)).toBeGreaterThan(levelsListed(20));
+    expect(levelsListed(151)).toBeGreaterThan(levelsListed(150));
+  });
+
+  it('keeps saved progress past the old cap, and still rejects nonsense', () => {
+    expect(isLevelsDone(13)).toBe(true);
+    expect(isLevelsDone(150)).toBe(true);
+    expect(isLevelsDone(1000)).toBe(true);
+    expect(isLevelsDone(-1)).toBe(false);
+    expect(isLevelsDone(1.5)).toBe(false);
+    expect(isLevelsDone(1_000_000)).toBe(false);
   });
 });
 
@@ -240,7 +281,7 @@ describe('spawning', () => {
 
   it('refuses a level that is not on the list', () => {
     expect(() => createGame(0, 1)).toThrow(/No level/);
-    expect(() => createGame(13, 1)).toThrow(/No level/);
+    expect(createGame(13, 1).level).toBe(13);
   });
 });
 

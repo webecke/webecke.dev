@@ -11,6 +11,8 @@
  * asking.
  */
 import { useUser } from '@webecke/sdk/react';
+import { useAskForTurns } from '../../components/TurnPings';
+import { PlayWith, type Invitee } from '../../components/PlayWith';
 import { Alert, AlertDescription, Button, Dialog, cn } from '@webecke/ui';
 import { Globe, LoaderCircle, LogIn, Play, Smartphone, Swords } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -25,6 +27,7 @@ import { COMPUTERS, ComputerFace } from './computers';
 import { GameList, OnlineRow } from './lists';
 import { ChalkHeading, ChoiceTile, Steps, TackPage, TallyLine, VARIANT_BLURBS, VARIANT_NAMES, VariantPicture } from './parts';
 import { forfeitLocal, freshLocal, loadLocal, loadPrefs, saveLocal, savePrefs, youHaveMoved } from './storage';
+import { trackPlay } from '../../plays';
 
 /** A started game on this phone that isn't over. */
 function unfinished(variant: Variant, opponent: Level | 'friend') {
@@ -72,7 +75,10 @@ function PickOpponent({ variant }: { variant: Variant }) {
 
   function friend() {
     // Carry on a game that isn't over; otherwise a fresh one, keeping the score.
-    if (!unfinished(variant, 'friend')) saveLocal(variant, 'friend', { ...freshLocal(null, loadLocal(variant, 'friend')?.score), playedAt: Date.now() });
+    if (!unfinished(variant, 'friend')) {
+      saveLocal(variant, 'friend', { ...freshLocal(null, loadLocal(variant, 'friend')?.score), playedAt: Date.now() });
+      trackPlay('tack');
+    }
     navigate(`/tack/play/${variant}/friend`);
   }
 
@@ -169,6 +175,7 @@ function PickComputer({ variant }: { variant: Variant }) {
     if (going) score = forfeitLocal(variant, level, going).score;
     const computer: Mark = first === 'you' ? 'O' : 'X';
     saveLocal(variant, level, { ...freshLocal(computer, score), playedAt: Date.now() });
+    trackPlay('tack');
     void sendResults().catch(() => {});
     navigate(`/tack/play/${variant}/${level}`);
   }
@@ -259,6 +266,7 @@ function PickComputer({ variant }: { variant: Variant }) {
 
 function PickOnline({ variant }: { variant: Variant }) {
   const { user, loading, login } = useUser();
+  const askForTurns = useAskForTurns();
   const [side, setSide] = useState<SidePick>(() => loadPrefs().side);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -266,6 +274,7 @@ function PickOnline({ variant }: { variant: Variant }) {
   usePoll(() => getLobby().then(setLobby, () => {}), 5000, !loading);
 
   async function start() {
+    askForTurns();
     setStarting(true);
     setError(null);
     savePrefs({ ...loadPrefs(), variant, side });
@@ -288,8 +297,20 @@ function PickOnline({ variant }: { variant: Variant }) {
           </Button>
         </div>
       ) : (
+        <>
+          <div className="chalk-card flex flex-col gap-3 p-4">
+            <ChalkHeading>Play someone you know</ChalkHeading>
+            <PlayWith
+              id="tack-play-with"
+              max={1}
+              onStart={async (invite: Invitee[]) => {
+                savePrefs({ ...loadPrefs(), variant, side });
+                navigate(`/tack/g/${await startGame(variant, side, invite)}`);
+              }}
+            />
+          </div>
         <div className="chalk-card flex flex-col gap-3 p-4">
-          <ChalkHeading>Start a game and invite someone</ChalkHeading>
+          <ChalkHeading>Or start a game and send the link</ChalkHeading>
           <Segmented
             label="Who goes first"
             value={side}
@@ -306,6 +327,7 @@ function PickOnline({ variant }: { variant: Variant }) {
           </Button>
           {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
         </div>
+        </>
       )}
 
       <ChalkHeading>Or join someone</ChalkHeading>

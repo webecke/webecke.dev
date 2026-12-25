@@ -193,12 +193,12 @@ describe('the phone', () => {
   });
 });
 
-describe('0024: the level 50 wipe on the server', () => {
+describe('0039: the level 50 wipe on the server', () => {
   const sql = (name: string) => readFileSync(join(import.meta.dirname, '..', 'migrations', name), 'utf8');
 
   it('takes everyone past 49 back to 49, deletes every solve from 50 on, and leaves the rest', () => {
     const { raw } = testDb();
-    // testDb has applied every migration; put the rows back as they were before 0024 and run it again.
+    // testDb has applied every migration; put the rows back as they were before 0039 and run it again.
     const progress = raw.prepare('insert into waddle_progress (user_id, solved, reached_at) values (?, ?, ?)');
     progress.run('dev:ann@example.com', 180, '2026-12-20');
     progress.run('dev:ben@example.com', 49, '2026-12-01');
@@ -211,7 +211,7 @@ describe('0024: the level 50 wipe on the server', () => {
     solve.run('dev:ann@example.com', 'level:180', 'd', '2026-12-20');
     solve.run('dev:ann@example.com', 'level:5', 'e', '2026-11-20');
     solve.run('dev:ben@example.com', 'daily:2026-12-20', 'f', '2026-12-20');
-    raw.exec(sql('0024_waddle_wipe_level_50.sql'));
+    raw.exec(sql('0039_waddle_wipe_level_50.sql'));
     expect(raw.prepare('select user_id, solved, reached_at from waddle_progress order by user_id').all()).toEqual([
       // Reached 49 when she first solved it.
       { user_id: 'dev:ann@example.com', solved: 49, reached_at: '2026-12-05' },

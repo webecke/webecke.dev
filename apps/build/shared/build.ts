@@ -67,6 +67,11 @@ export interface BuildRequest extends RequestSummary {
 export interface Message {
   id: string;
   author: 'person' | 'bot';
+  /**
+   * Who wrote a person's message (an account id): the builder who asked, or a webecke
+   * admin writing on their request. Null for the bot. Look names up with usePeople().
+   */
+  userId: string | null;
   body: string;
   createdAt: string;
 }

@@ -96,7 +96,7 @@ describe('reading a Lowstar save back', () => {
     expect(s.squad).toEqual(['pip', null, null, null]);
     expect(s.trinkets).toEqual([{ id: 4, kind: 'atk', tier: 5 }]);
     expect(s.nextTrinket).toBe(5);
-    expect(s).toMatchObject({ crystals: 0, gold: 300, shards: 12, best: FLOOR_COUNT });
+    expect(s).toMatchObject({ crystals: 0, gold: 300, shards: 12, best: 500 });
   });
 
   it('reads back what it wrote', () => {

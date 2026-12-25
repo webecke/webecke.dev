@@ -3,13 +3,13 @@
  * finished, a tie to whoever got there first. No React.
  */
 import type { Leaderboard, RankedEntry } from '../boards';
-import { LEVEL_COUNT } from './levels';
+import { MAX_LEVEL } from './levels';
 
 /** The one board: furthest level finished. */
 export const STARSLICE_BOARD = 'levels';
 
 export interface StarsliceEntry extends RankedEntry {
-  /** Levels finished, 1 to LEVEL_COUNT. */
+  /** Levels finished, 1 and up. */
   done: number;
 }
 
@@ -20,7 +20,7 @@ export interface StarsliceProgress {
   done: number;
 }
 
-/** A count of levels finished, 0 to LEVEL_COUNT. */
+/** A count of levels finished, 0 to MAX_LEVEL. */
 export function isLevelsDone(v: unknown): v is number {
-  return Number.isInteger(v) && (v as number) >= 0 && (v as number) <= LEVEL_COUNT;
+  return Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_LEVEL;
 }

@@ -358,31 +358,6 @@ body {
   .sway { animation: none; }
 }
 
-/*
- * The front page's join box is a carnival ticket: round notches bitten out where the
- * stub tears off (circles in the card's own color). On a phone the stub is a strip
- * across the top, so the notches are in the sides; from sm it's down the left side, so
- * they're in the top and bottom.
- */
-.ticket::before,
-.ticket::after {
-  content: "";
-  position: absolute;
-  width: 1.2rem;
-  height: 1.2rem;
-  border-radius: 9999px;
-  background: var(--card);
-  top: calc(2.1rem - 0.6rem);
-}
-.ticket::before { left: -0.6rem; }
-.ticket::after { right: -0.6rem; }
-@media (min-width: 40rem) {
-  .ticket::before,
-  .ticket::after { left: calc(3.5rem - 0.6rem); right: auto; }
-  .ticket::before { top: -0.6rem; }
-  .ticket::after { top: auto; bottom: -0.6rem; }
-}
-
 /* A code no game has: the letters shake no. */
 .code-miss { animation: code-miss 0.4s ease-in-out; }
 @keyframes code-miss {
@@ -971,8 +946,21 @@ body {
   0%, 100% { box-shadow: 0 0 24px -6px var(--team, var(--gold)); }
   50% { box-shadow: 0 0 48px 0 var(--team, var(--gold)); }
 }
+/* TV mode's full-screen moment: fades in, holds, fades out (the page sets how long), while
+   a bar along the bottom runs down. */
+.curtain { animation: curtain-life 4s ease-in-out both; }
+@keyframes curtain-life {
+  0% { opacity: 0; transform: scale(1.03); }
+  10%, 88% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+.curtain-drain { transform-origin: left; animation: curtain-drain linear both; }
+@keyframes curtain-drain {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
 @media (prefers-reduced-motion: reduce) {
-  .twinkle, .drift, .rise, .reveal, .jolt, .urgent, .glow { animation: none; }
+  .twinkle, .drift, .rise, .reveal, .jolt, .urgent, .glow, .curtain { animation: none; }
   .flip-inner { transition: none; }
 }
 
@@ -2185,6 +2173,43 @@ body {
 }
 
 /*
+ * Rang Riot's riot: a dusk arena. Deep teal and boomerang orange on a pale sea-glass page;
+ * orange on a deep teal night by night. The arena itself is the same in both.
+ */
+:root[data-theme='riot'] {
+  --brand: #0f4c5c;
+  --brand-accent: #f76707;
+  --brand-accent-foreground: #3a1600;
+  --background: #eef7f6;
+  --card: #ffffff;
+  --muted: #dcefec;
+  --muted-foreground: #4a6260;
+  --border: #c7e1dd;
+  --input: #9cc7c0;
+  --highlight: #ffe8cc;
+  --highlight-foreground: #7a3100;
+  --header: #0f4c5c;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='riot'] {
+    --background: #0b1c22;
+    --card: #11272f;
+    --muted: #17343e;
+    --muted-foreground: #a3c2c4;
+    --border: #21454f;
+    --input: #346470;
+    --primary: var(--brand-accent);
+    --primary-foreground: #3a1600;
+    --ring: var(--brand-accent);
+    --highlight: #3d2410;
+    --highlight-foreground: #ffd8a8;
+  }
+}
+:root[data-theme='riot'] body {
+  background-image: radial-gradient(50% 30% at 85% 0%, rgb(34 211 238 / 0.14), transparent 70%);
+}
+
+/*
  * Rounds' ward: clinical teal and monitor blue on pale scrubs, a faint ECG-paper grid; a
  * dark night shift by night. The verdicts have colors of their own (`.rounds-pill-*`).
  */
@@ -2424,12 +2449,110 @@ body {
   .bubbles, .drift-0, .drift-1, .eyes, .abyss-float, .reveal-in, .alarm, .abyss-shake { animation: none; }
 }
 
+/*
+ * Undertow's sabotage alarms (src/games/undertow/Emergency.tsx), on phones and the TV: a
+ * cracked hull is red (`siren`), cut lights amber (`siren-lights`), a fix green
+ * (`siren-fixed`). Nothing flashes more than twice a second (well under the three a
+ * second that can set off seizures), and people who reduce motion get the colors still.
+ */
+.siren { --siren: #ff2d3d; --siren-ink: #1a0004; }
+.siren-lights { --siren: #ffb020; --siren-ink: #1a1000; }
+.siren-fixed { --siren: var(--glow); --siren-ink: #02201b; }
+/* Red light pulsing in from the edges of the screen. */
+.siren-vignette {
+  box-shadow: inset 0 0 16vmin 3vmin color-mix(in oklab, var(--siren) 75%, transparent);
+  opacity: 0.7;
+  animation: siren-pulse 1s ease-in-out infinite;
+}
+.siren-urgent .siren-vignette { animation-duration: 0.5s; }
+@keyframes siren-pulse {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+/* Cut lights flicker, a few dips every few seconds. */
+.siren-lights .siren-vignette { animation: siren-flicker 3s steps(1) infinite; }
+@keyframes siren-flicker {
+  0%, 100% { opacity: 0.85; }
+  12% { opacity: 0.25; }
+  15% { opacity: 0.85; }
+  52% { opacity: 0.35; }
+  56% { opacity: 0.85; }
+  60% { opacity: 0.2; }
+  64% { opacity: 0.85; }
+}
+/* A rotating beacon sweeping the room. */
+.siren-sweep {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    color-mix(in oklab, var(--siren) 30%, transparent) 18deg,
+    transparent 48deg,
+    transparent 180deg,
+    color-mix(in oklab, var(--siren) 30%, transparent) 198deg,
+    transparent 228deg
+  );
+  mix-blend-mode: screen;
+  animation: siren-spin 2.4s linear infinite;
+}
+@keyframes siren-spin {
+  to { transform: rotate(1turn); }
+}
+/* Hazard tape that marches along. The tile is one stripe pair wide on the diagonal. */
+.hazard-tape {
+  --stripe: 0.9rem;
+  background: repeating-linear-gradient(-45deg, var(--siren) 0 var(--stripe), var(--siren-ink) var(--stripe) calc(var(--stripe) * 2));
+  background-size: calc(var(--stripe) * 2.8284) calc(var(--stripe) * 2.8284);
+  animation: hazard-march 1.2s linear infinite;
+}
+@keyframes hazard-march {
+  to { background-position: calc(var(--stripe) * 2.8284) 0; }
+}
+/* The banner slams in, shudders, holds, and goes. */
+.siren-splash { animation: siren-splash 2.8s ease-out both; }
+@keyframes siren-splash {
+  0% { opacity: 0; transform: scale(1.4); }
+  8% { opacity: 1; transform: scale(0.96); }
+  12% { transform: scale(1.02) translateX(-8px); }
+  16% { transform: scale(1) translateX(8px); }
+  20% { transform: translateX(-4px); }
+  24% { transform: none; }
+  82% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: scale(1.03); }
+}
+/* One wash of color as it starts. */
+.siren-flash { opacity: 0; animation: siren-flash 0.9s ease-out both; }
+@keyframes siren-flash {
+  15% { opacity: 0.5; }
+  100% { opacity: 0; }
+}
+.siren-blink { animation: siren-blink 1s steps(1) infinite; }
+@keyframes siren-blink {
+  50% { opacity: 0.2; }
+}
+.siren-shake { animation: abyss-shake 0.5s ease-in-out infinite; }
+/* Red washing over the station's map with each pulse. */
+.siren-wash { animation: siren-pulse 1s ease-in-out infinite; }
+.siren-glow { text-shadow: 0 0 0.35em color-mix(in oklab, var(--siren) 80%, transparent); }
+@media (prefers-reduced-motion: reduce) {
+  .siren-vignette, .siren-lights .siren-vignette, .hazard-tape, .siren-splash, .siren-blink, .siren-shake, .siren-wash { animation: none; }
+  .siren-sweep, .siren-flash { display: none; }
+}
+
 /* Full screen play (src/components/PlayFrame.tsx): the page under the game can't scroll,
    bounce or zoom while it fills the screen. */
 html.play-full,
 html.play-full body {
   overflow: hidden;
   overscroll-behavior: none;
+}
+
+/* A party host's Pause (src/party/Pause.tsx): under the header, in the room's top row.
+   A game filling the screen has its own (Goat Royale's and Rang Riot's controllers). */
+.party-pause {
+  top: calc(env(safe-area-inset-top) + 4.5rem);
+}
+html.play-full .party-pause {
+  display: none;
 }
 
 /* The tutorial card (src/tutorial/): each step's picture slides in, taps pulse, a few
@@ -2725,6 +2848,115 @@ html.play-full body {
     linear-gradient(180deg, #9fd0ff, #d9efff 70%, #eaf7ff);
 }
 
+/* Bannerfall's field: banner blue and gold on pale meadow pages; a night camp in the dark. */
+:root[data-theme='bannerfall'] {
+  --brand: #2f4f8f;
+  --brand-accent: #f2b134;
+  --brand-accent-foreground: #2a1a00;
+  --background: #f3f6ee;
+  --muted: #e3ead9;
+  --muted-foreground: #4f5a48;
+  --border: #d3dcc6;
+  --input: #b9c5aa;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='bannerfall'] {
+    --background: #10150f;
+    --card: #182016;
+    --muted: #222c1f;
+    --muted-foreground: #b4c0aa;
+    --border: #2f3b2a;
+    --input: #44543d;
+  }
+}
+/* The top of Bannerfall's pages: two banners' colors over a green field, in both modes. */
+.bannerfall-sky {
+  background-color: #2f4f8f;
+  background-image:
+    radial-gradient(60% 90% at 0% 100%, rgba(214, 69, 58, 0.55), transparent 70%),
+    linear-gradient(160deg, #1d3f8a, #2f6f4f 75%, #3f7f3a);
+}
+
+/* Sol & Nox's dusk: night navy and sun gold on pale dawn; gold on a deep night by night. */
+:root[data-theme='solnox'] {
+  --brand: #2b3480;
+  --brand-accent: #ffc93c;
+  --brand-accent-foreground: #2a1a00;
+  --background: #f5f3fb;
+  --muted: #e7e4f4;
+  --muted-foreground: #514b6e;
+  --border: #d6d1ea;
+  --input: #bdb6da;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='solnox'] {
+    --background: #0f1129;
+    --card: #171a3a;
+    --muted: #22264d;
+    --muted-foreground: #b5b3d6;
+    --border: #2e3260;
+    --input: #444a80;
+  }
+}
+/* The top of Sol & Nox's pages: the sun going down on one side, night on the other, in both modes. */
+.solnox-sky {
+  background-color: #1b2050;
+  background-image:
+    radial-gradient(55% 120% at 0% 100%, rgba(255, 179, 71, 0.85), transparent 70%),
+    linear-gradient(110deg, #e8866a 0%, #3b2f6e 45%, #141a46 100%);
+}
+
+/* Night Shift's night tower: night blue and fox orange on cool grey pages; deeper at night. */
+:root[data-theme='nightshift'] {
+  --brand: #23306b;
+  --brand-accent: #f07a2b;
+  --brand-accent-foreground: #2a1400;
+  --background: #f2f4fa;
+  --muted: #e3e7f3;
+  --muted-foreground: #4b5570;
+  --border: #d2d8ea;
+  --input: #b8c1da;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='nightshift'] {
+    --background: #0d1024;
+    --card: #151a36;
+    --muted: #1c2244;
+    --muted-foreground: #b3bcd8;
+    --border: #283058;
+    --input: #38427a;
+  }
+}
+/* Puppy Patch: biscuit gold and meadow green on pale cream; a twilight meadow by night. */
+:root[data-theme='puppatch'] {
+  --brand: #c4843a;
+  --brand-accent: #8ed06a;
+  --brand-accent-foreground: #1a2a10;
+  --background: #fff8ea;
+  --muted: #f3ead4;
+  --muted-foreground: #6a5434;
+  --border: #e6d4b0;
+  --input: #d4be90;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='puppatch'] {
+    --background: #1c2438;
+    --card: #243044;
+    --muted: #2c3a50;
+    --muted-foreground: #d0c6b0;
+    --border: #3a4a62;
+    --input: #4a5c78;
+  }
+}
+
+/* The top of Night Shift's page: a night sky over a row of lit towers, in both modes. */
+.nightshift-sky {
+  background-color: #141a40;
+  background-image:
+    radial-gradient(12% 18% at 84% 24%, #fff3c4 30%, transparent 60%),
+    linear-gradient(180deg, #0a0e2a, #23306b);
+}
+
 /*
  * Lowstar's starwell: deep rose and star gold over pale blush pages, a night tower in the
  * dark. Elements keep their own colors (shared/lowstar/data.ts).
@@ -2856,4 +3088,1990 @@ html.play-full body {
 .gemnook-slot {
   background: color-mix(in srgb, var(--muted) 80%, transparent);
   box-shadow: inset 0 0 0 1px var(--border);
+}
+
+/*
+ * Wordwood: moss green and firefly gold on pale birch; gold on a deep forest by night. The
+ * letter grid is birch paper with dark ink in both modes, and found words keep their
+ * highlighter colors (art.tsx).
+ */
+:root[data-theme='wordwood'] {
+  --brand: #1f5c4c;
+  --brand-accent: #f6c445;
+  --background: #f5f1e6;
+  --muted: #ebe5d3;
+  --muted-foreground: #4f5a50;
+  --border: #ddd5bf;
+  --input: #c9bfa3;
+  --ww-gold: #f6c445;
+  --ww-gold-ink: #b8860b;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='wordwood'] {
+    --background: #0e1a16;
+    --card: #15241f;
+    --muted: #1b2e27;
+    --muted-foreground: #b5c4b9;
+    --border: #26403a;
+    --input: #335247;
+    --ww-gold-ink: #f6c445;
+  }
+}
+.wordwood-hero {
+  background:
+    radial-gradient(60% 70% at 85% 10%, rgb(246 196 69 / 0.28), transparent 60%),
+    radial-gradient(50% 60% at 10% 0%, rgb(155 231 196 / 0.18), transparent 60%),
+    linear-gradient(170deg, #1f5c4c, #123d31 75%);
+}
+.ww-firefly {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #ffe08a;
+  box-shadow: 0 0 10px 4px rgb(246 196 69 / 0.55);
+  animation: ww-drift 6s ease-in-out infinite;
+  opacity: 0;
+}
+@keyframes ww-drift {
+  0%, 100% { opacity: 0; transform: translate(0, 0); }
+  25% { opacity: 1; }
+  50% { opacity: 0.4; transform: translate(14px, -12px); }
+  75% { opacity: 1; transform: translate(-8px, -20px); }
+}
+.ww-board {
+  --ww-pad: 8px;
+  container-type: inline-size;
+  background:
+    repeating-linear-gradient(90deg, rgb(120 96 50 / 0.035) 0 2px, transparent 2px 9px),
+    #fbf7ec;
+  box-shadow:
+    inset 0 0 0 1px #e4dac0,
+    0 1px 0 #fff inset,
+    0 10px 30px -18px rgb(18 61 49 / 0.55);
+  cursor: pointer;
+}
+.ww-inner {
+  inset: var(--ww-pad);
+  width: calc(100% - 2 * var(--ww-pad));
+  height: calc(100% - 2 * var(--ww-pad));
+}
+.ww-letter {
+  color: #1f2a24;
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: calc((100cqw - 2 * var(--ww-pad)) / var(--n) * 0.56);
+  line-height: 1;
+}
+.ww-board.ww-done .ww-letter {
+  color: #17322a;
+}
+.ww-mark {
+  opacity: 0.9;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: ww-draw 0.35s ease-out both;
+}
+.ww-done .ww-mark {
+  animation: ww-wave 0.7s ease-in-out both;
+}
+@keyframes ww-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes ww-wave {
+  0%, 100% { opacity: 0.9; }
+  45% { opacity: 1; stroke-width: 0.92; }
+}
+.ww-live {
+  opacity: 0.6;
+  stroke-width: 0.8;
+}
+.ww-flash {
+  opacity: 0.75;
+  animation: ww-shake 0.4s ease-in-out both;
+}
+@keyframes ww-shake {
+  0%, 100% { transform: translateX(0); opacity: 0.75; }
+  25% { transform: translateX(-0.12px); }
+  75% { transform: translateX(0.12px); opacity: 0.3; }
+}
+.ww-hint {
+  fill: none;
+  stroke: #e07a1f;
+  stroke-width: 0.1;
+  animation: ww-pulse 1.1s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes ww-pulse {
+  0%, 100% { transform: scale(0.9); opacity: 1; }
+  50% { transform: scale(1.12); opacity: 0.55; }
+}
+.ww-cursor {
+  fill: none;
+  stroke: #1f5c4c;
+  stroke-width: 0.07;
+}
+.ww-reading {
+  min-height: 1.25rem;
+  color: var(--primary);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='wordwood'] .ww-reading {
+    color: var(--brand-accent);
+  }
+}
+.ww-note {
+  background: color-mix(in srgb, var(--brand-accent) 22%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-accent) 55%, transparent);
+}
+.ww-meter {
+  background: linear-gradient(90deg, #1f5c4c, #3e9a7d 60%, #f6c445);
+}
+.ww-chip {
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition: background-color 0.25s, color 0.25s;
+}
+.ww-chip-found {
+  background: var(--mark);
+  color: #1f2a24;
+  box-shadow: none;
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  text-decoration-color: rgb(31 42 36 / 0.55);
+}
+.ww-chip-pop {
+  animation: ww-pop 0.5s ease-out;
+}
+@keyframes ww-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+.ww-chip-hint {
+  box-shadow: inset 0 0 0 2px #e07a1f;
+  animation: ww-glow 1.1s ease-in-out infinite;
+}
+@keyframes ww-glow {
+  50% { box-shadow: inset 0 0 0 2px #e07a1f, 0 0 0 4px rgb(224 122 31 / 0.25); }
+}
+.ww-tile-done {
+  background: color-mix(in srgb, var(--brand-accent) 18%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-accent) 50%, transparent);
+}
+.ww-tile-now {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 70%, transparent);
+}
+.ww-finish {
+  background:
+    radial-gradient(80% 90% at 50% 0%, rgb(246 196 69 / 0.3), transparent 70%),
+    color-mix(in srgb, var(--primary) 8%, var(--card));
+}
+.ww-finish-stars svg {
+  animation: ww-star 0.5s ease-out both;
+}
+.ww-finish-stars svg:nth-child(2) { animation-delay: 0.15s; }
+.ww-finish-stars svg:nth-child(3) { animation-delay: 0.3s; }
+@keyframes ww-star {
+  0% { transform: scale(0.2) rotate(-30deg); opacity: 0; }
+  70% { transform: scale(1.2) rotate(8deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ww-firefly { animation: none; opacity: 0.8; }
+  .ww-mark, .ww-done .ww-mark, .ww-flash, .ww-hint, .ww-chip-pop, .ww-chip-hint, .ww-finish-stars svg { animation: none; }
+}
+
+/*
+ * Tuned In's broadcast: a radio station out in deep space. Deep violet night with the warm
+ * amber glow of an old tuning dial, and stars. Dark in both modes (the game is its own
+ * world, like Undertow's abyss). The dial's band colors live in Dial.tsx.
+ */
+:root[data-theme='tuned'] {
+  color-scheme: dark;
+  --brand: #2a2270;
+  --brand-accent: #ffbf47;
+  --brand-accent-foreground: #231503;
+  --background: #08071c;
+  --foreground: #ece9ff;
+  --card: #13113a;
+  --card-foreground: #ece9ff;
+  --primary: var(--brand-accent);
+  --primary-foreground: #231503;
+  --secondary: #1e1b4f;
+  --secondary-foreground: #ece9ff;
+  --muted: #1b1846;
+  --muted-foreground: #aaa5d6;
+  --accent: #241f5c;
+  --accent-foreground: #ece9ff;
+  --highlight: #3a2a12;
+  --highlight-foreground: #ffe3a3;
+  --destructive: #ff6b81;
+  --border: #2a2663;
+  --input: #3a3480;
+  --ring: var(--brand-accent);
+  --header: #16123f;
+  --header-foreground: #ffffff;
+}
+:root[data-theme='tuned'] body {
+  background-image:
+    radial-gradient(1.5px 1.5px at 8% 14%, #fff, transparent),
+    radial-gradient(1px 1px at 26% 34%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 48% 9%, #d9d2ff, transparent),
+    radial-gradient(1px 1px at 68% 24%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 88% 12%, #ffe3a3, transparent),
+    radial-gradient(1px 1px at 94% 40%, #fff, transparent),
+    radial-gradient(55% 35% at 85% 0%, rgb(109 74 216 / 0.35), transparent 70%),
+    radial-gradient(45% 30% at 5% 10%, rgb(255 191 71 / 0.08), transparent 70%);
+  background-size: 100% 560px, 100% 560px, 100% 560px, 100% 560px, 100% 560px, 100% 560px, 100% 100%, 100% 100%;
+}
+
+/* The banner, the code card and the TV: a nebula behind a ringed planet's glow. */
+.tuned-sky {
+  background:
+    radial-gradient(1.5px 1.5px at 12% 20%, #fff, transparent),
+    radial-gradient(1px 1px at 30% 70%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 62% 18%, #ffe3a3, transparent),
+    radial-gradient(1px 1px at 80% 64%, #fff, transparent),
+    radial-gradient(60% 70% at 90% 0%, rgb(109 74 216 / 0.55), transparent 65%),
+    radial-gradient(50% 60% at 0% 100%, rgb(53 205 185 / 0.18), transparent 70%),
+    linear-gradient(160deg, #1c1652 0%, #0b0a24 70%);
+}
+
+/* The panel the dial sits in glows faintly, like a lit radio. */
+.tuned-panel {
+  background: radial-gradient(80% 60% at 50% 100%, rgb(255 191 71 / 0.08), transparent 70%), var(--card);
+}
+.tuned-dial:focus-visible {
+  border-radius: 1rem;
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+/* While someone's on the mic, the dots pulse like a signal. */
+.tuned-dots {
+  animation: tuned-dots 1.4s ease-in-out infinite;
+}
+@keyframes tuned-dots {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* At the reveal, everyone's needles and faces come up first; then the bands open out from the signal. */
+.tuned-reveal .tuned-needle,
+.tuned-reveal .tuned-face {
+  animation: tuned-show 0.4s ease-out both;
+}
+.tuned-reveal .tuned-bands {
+  transform-origin: 50% 91%;
+  animation: tuned-open 0.7s 1.2s ease-out both;
+}
+/* The answer shoots out from the middle, and its glow goes on pulsing. */
+.tuned-reveal .tuned-answer {
+  transform-origin: 160px 172px;
+  animation: tuned-answer 0.5s 1.2s cubic-bezier(0.34, 1.5, 0.64, 1) both;
+}
+.tuned-reveal .tuned-points {
+  animation: tuned-show 0.3s 1.6s ease-out both;
+}
+.tuned-reveal .tuned-pulse {
+  animation: tuned-pulse 1.4s 1.7s ease-in-out infinite;
+}
+@keyframes tuned-answer {
+  from {
+    transform: scale(0);
+  }
+}
+@keyframes tuned-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+.tuned-after {
+  animation: tuned-show 0.5s 1.7s ease-out both;
+}
+@keyframes tuned-show {
+  from {
+    opacity: 0;
+  }
+}
+/* While everyone writes, a face floats up the TV with each clue (its middle on the line). */
+.tuned-climber {
+  transform: translate(-50%, 50%);
+  transition: bottom 1.1s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+/* The TV clock's last ten seconds, each with a thump. */
+.tuned-last {
+  animation: tuned-last 0.5s ease-out;
+}
+@keyframes tuned-last {
+  from {
+    transform: scale(1.3);
+  }
+}
+@keyframes tuned-open {
+  from {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tuned-dots,
+  .tuned-reveal .tuned-needle,
+  .tuned-reveal .tuned-face,
+  .tuned-reveal .tuned-bands,
+  .tuned-reveal .tuned-answer,
+  .tuned-reveal .tuned-points,
+  .tuned-reveal .tuned-pulse,
+  .tuned-after,
+  .tuned-last {
+    animation: none;
+  }
+  .tuned-climber {
+    transition: none;
+  }
+}
+
+/*
+ * Clash of Quips' court: royal purple and gilt on parchment by day; by night, a castle
+ * hall lit by torches. The duel's two banners are madder red and woad blue (--quip-a,
+ * --quip-b), the prompt is always a parchment scroll (.quips-scroll), and the TV is the
+ * great hall (.quips-hall), the same in both modes.
+ */
+:root[data-theme='quips'] {
+  --brand: #4a2a7a;
+  --brand-accent: #f2b632;
+  --brand-accent-foreground: #3a2600;
+  --background: #f6ecd4;
+  --card: #fdf7e7;
+  --muted: #ecdfbf;
+  --muted-foreground: #5e4e36;
+  --border: #e0cfa6;
+  --input: #c9b07e;
+  --highlight: #f8e3a6;
+  --highlight-foreground: #4a3300;
+  --header: #3b2163;
+  --font-heading: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  --quip-a: #a3262e;
+  --quip-b: #24589e;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='quips'] {
+    --background: #17110b;
+    --card: #231a10;
+    --muted: #2e2316;
+    --muted-foreground: #c8b89a;
+    --border: #3e3020;
+    --input: #5a4630;
+    --primary: var(--brand-accent);
+    --primary-foreground: #3a2600;
+    --ring: var(--brand-accent);
+    --highlight: #3d2f12;
+    --highlight-foreground: #f8e3a6;
+    --quip-a: #b8323a;
+    --quip-b: #2f6cc0;
+  }
+}
+/* Parchment: faint fibers and a darker edge at the top. */
+:root[data-theme='quips'] body {
+  background-image:
+    radial-gradient(60% 30% at 85% 0%, rgb(74 42 122 / 0.12), transparent 70%),
+    radial-gradient(40% 24% at 5% 4%, rgb(242 182 50 / 0.18), transparent 70%),
+    repeating-linear-gradient(8deg, rgb(120 90 40 / 0.035) 0 2px, transparent 2px 9px);
+  background-repeat: no-repeat, no-repeat, repeat;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='quips'] body {
+    background-image:
+      radial-gradient(40% 30% at 8% 2%, rgb(242 140 50 / 0.16), transparent 70%),
+      radial-gradient(40% 30% at 92% 2%, rgb(242 140 50 / 0.14), transparent 70%),
+      radial-gradient(60% 30% at 50% 0%, rgb(74 42 122 / 0.25), transparent 70%);
+    background-repeat: no-repeat;
+  }
+}
+
+/* The prompt: a parchment scroll with rolled ends, light in both modes. */
+.quips-scroll {
+  color: #2e2010;
+  background:
+    linear-gradient(90deg, rgb(120 80 30 / 0.22), transparent 6%, transparent 94%, rgb(120 80 30 / 0.22)),
+    linear-gradient(#f7ebcc, #efdcb0);
+  box-shadow:
+    inset 0 6px 0 #d9bf86,
+    inset 0 -6px 0 #d9bf86,
+    0 6px 16px rgb(40 20 0 / 0.18);
+}
+
+/* An answer's banner: its side's color with a swallowtail foot. The button around it keeps the focus ring. */
+.quips-banner {
+  background: var(--quips-side, var(--quip-a));
+  color: #fff;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 1rem), 0 100%);
+  padding-bottom: 1.75rem;
+}
+.quips-side-a { --quips-side: var(--quip-a); }
+.quips-side-b { --quips-side: var(--quip-b); }
+.quips-banner.quips-struck {
+  background: repeating-linear-gradient(135deg, #6b6158 0 10px, #5c534b 10px 20px);
+}
+.quips-struck .quips-text {
+  text-decoration: line-through;
+  text-decoration-thickness: 3px;
+  opacity: 0.75;
+}
+
+/* The TV: a great hall, torches either side, the same in both modes. */
+.quips-hall {
+  color: #fff6df;
+  background:
+    radial-gradient(28% 40% at 0% 30%, rgb(242 140 50 / 0.28), transparent 70%),
+    radial-gradient(28% 40% at 100% 30%, rgb(242 140 50 / 0.24), transparent 70%),
+    radial-gradient(70% 50% at 50% 0%, rgb(110 60 170 / 0.45), transparent 70%),
+    linear-gradient(#24143f, #120b08 85%);
+}
+
+/* The banner on the front page and while people opt in. */
+.quips-crest-bg {
+  color: #fff6df;
+  background:
+    radial-gradient(60% 80% at 85% 50%, rgb(242 182 50 / 0.25), transparent 70%),
+    linear-gradient(135deg, #3b2163, #24143f 60%, #1a0f2e);
+}
+
+/* Unhorsed!: the ribbon sways in once. */
+.quips-unhorsed {
+  animation: quips-unhorsed 0.6s ease-out both;
+}
+@keyframes quips-unhorsed {
+  from {
+    transform: rotate(-8deg) scale(0.6);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quips-unhorsed {
+    animation: none;
+  }
+}
+
+/* Webecke Party's TV: the games on the shelf going by, while the host hasn't picked one
+   (TvShelf in src/party/PartyPages.tsx). The list is there twice, so moving it by half
+   goes round without a gap. Still, and wrapping, for people who reduce motion. */
+@keyframes party-marquee {
+  to {
+    transform: translateX(calc(-50% - 0.5rem));
+  }
+}
+.party-marquee {
+  animation: party-marquee 40s linear infinite;
+}
+.party-marquee-mask {
+  mask-image: linear-gradient(to right, transparent, black 6%, black 94%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .party-marquee {
+    animation: none;
+    width: auto;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .party-marquee > [aria-hidden] {
+    display: none;
+  }
+  .party-marquee-mask {
+    mask-image: none;
+  }
+}
+
+/*
+ * Skull King's `skullking`: deep sea teal and brass on a warm logbook page. Teal on cream
+ * by day; brass on a night sea by night. The banner (`.skullking-sea`) is the sea in both.
+ */
+:root[data-theme='skullking'] {
+  --brand: #14505c;
+  --brand-accent: #e9a93a;
+  --brand-accent-foreground: #2a1d02;
+  --background: #f7f2e7;
+  --card: #fffdf8;
+  --muted: #efe7d6;
+  --muted-foreground: #5d5646;
+  --border: #e2d7c0;
+  --input: #c3b393;
+  --highlight: #fbe9c0;
+  --highlight-foreground: #3d2b04;
+  --header: #14505c;
+  --skullking-good: #1d7a4f;
+  --skullking-bad: #b3361f;
+  --skullking-gold: #c88a12;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='skullking'] {
+    --background: #0c1b20;
+    --card: #12262d;
+    --muted: #1a333b;
+    --muted-foreground: #a9bcbf;
+    --border: #24434c;
+    --input: #3a5f69;
+    --primary: var(--brand-accent);
+    --primary-foreground: #2a1d02;
+    --ring: var(--brand-accent);
+    --highlight: #3a2f14;
+    --highlight-foreground: #fbe9c0;
+    --skullking-good: #5fd39a;
+    --skullking-bad: #ff8a73;
+    --skullking-gold: #f0b43c;
+  }
+}
+@theme inline {
+  --color-skullking-good: var(--skullking-good);
+  --color-skullking-bad: var(--skullking-bad);
+  --color-skullking-gold: var(--skullking-gold);
+}
+:root[data-theme='skullking'] body {
+  background-image: repeating-linear-gradient(0deg, transparent 0 31px, rgb(20 80 92 / 0.045) 31px 32px);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='skullking'] body { background-image: none; }
+}
+/* The sea behind the banner and the round: waves of teal with a little moonlight. */
+.skullking-sea {
+  background:
+    radial-gradient(60% 80% at 85% 0%, rgb(240 180 60 / 0.22), transparent 70%),
+    repeating-radial-gradient(circle at 50% 160%, rgb(255 255 255 / 0.05) 0 2px, transparent 2px 22px),
+    linear-gradient(160deg, #1b6472, #0f3d47);
+}
+.skullking-win { animation: skullking-win 0.6s ease-out; }
+@keyframes skullking-win {
+  from { opacity: 0; scale: 0.96; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skullking-win { animation: none; }
+}
+
+/*
+ * Mahjong's jade hall: deep jade and lantern gold, with red seals, on pale rice paper; a
+ * lamplit hall by night. The felt and the tiles are the same in both modes.
+ */
+:root[data-theme='jade'] {
+  --brand: #0f5c43;
+  --brand-accent: #e9b949;
+  --brand-accent-foreground: #3a2800;
+  --background: #f5f1e6;
+  --card: #fffdf6;
+  --muted: #e9e3d2;
+  --muted-foreground: #54584c;
+  --border: #ddd5bf;
+  --input: #c4b993;
+  --highlight: #dcefe4;
+  --highlight-foreground: #0b3d2c;
+  --header: #0e4f3a;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='jade'] {
+    --background: #0a1a15;
+    --card: #10241d;
+    --muted: #173129;
+    --muted-foreground: #a9c2b6;
+    --border: #21423a;
+    --input: #2f5a4d;
+    --primary: var(--brand-accent);
+    --primary-foreground: #3a2800;
+    --ring: var(--brand-accent);
+    --highlight: #183d30;
+    --highlight-foreground: #cdeedd;
+  }
+}
+:root[data-theme='jade'] body {
+  background-image:
+    radial-gradient(50% 32% at 88% 0%, rgb(233 185 73 / 0.16), transparent 70%),
+    radial-gradient(40% 30% at 0% 100%, rgb(200 40 46 / 0.07), transparent 70%);
+}
+.mj-hero {
+  background:
+    radial-gradient(ellipse at 85% 15%, rgb(233 185 73 / 0.28), transparent 55%),
+    radial-gradient(ellipse at 5% 95%, rgb(23 128 79 / 0.22), transparent 55%);
+}
+/* The felt: the same deep green, lamplit, in light and dark mode. */
+.mj-felt {
+  color: #eaf6ef;
+  background:
+    radial-gradient(70% 60% at 50% 45%, #1c8a62, transparent 85%),
+    repeating-linear-gradient(45deg, rgb(255 255 255 / 0.02) 0 2px, transparent 2px 6px),
+    #0f6b4c;
+  box-shadow: inset 0 0 0 3px #0b4f39, inset 0 0 0 6px #b48a2c, 0 10px 30px -12px rgb(0 0 0 / 0.45);
+}
+.mj-seat { background: rgb(0 0 0 / 0.14); outline: 2px solid transparent; transition: outline-color 200ms, background-color 200ms; }
+.mj-seat-turn { outline-color: #e9b949; background: rgb(233 185 73 / 0.12); }
+.mj-centre { background: rgb(0 0 0 / 0.22); box-shadow: inset 0 0 0 1px rgb(233 185 73 / 0.45); }
+.mj-wind { background: #fbf4e3; color: #1d2b4f; font-family: 'Noto Serif SC', 'Songti SC', SimSun, 'PingFang SC', 'Microsoft YaHei', 'WenQuanYi Zen Hei', serif; }
+.mj-wind-east { background: #c8282e; color: #fff; }
+.mj-last { box-shadow: 0 0 0 2px #e9b949; }
+.mj-land { animation: mj-land 0.36s cubic-bezier(0.3, 1.5, 0.6, 1) both; }
+@keyframes mj-land { from { opacity: 0; transform: translateY(-10px) scale(1.25); } }
+.mj-pulse { animation: mj-pulse 1.4s ease-in-out infinite; }
+@keyframes mj-pulse { 50% { transform: scale(1.08); filter: drop-shadow(0 0 6px rgb(233 185 73 / 0.9)); } }
+.mj-handtile:focus { outline: none; }
+.mj-handtile:focus-visible { box-shadow: 0 0 0 3px var(--ring); }
+.mj-handtile[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--brand-accent), 0 8px 16px -6px rgb(0 0 0 / 0.4); }
+@media (prefers-reduced-motion: reduce) {
+  .mj-land, .mj-pulse { animation: none; }
+  .mj-handtile { transition: none; }
+}
+
+/*
+ * Connect 4's toy box: bright plastic blue, red and yellow on a pale sky playmat by day;
+ * the same toys on a midnight rug by night.
+ */
+:root[data-theme='connect4'] {
+  --brand: #1d3fae;
+  --brand-accent: #ffc928;
+  --brand-accent-foreground: #2e1f00;
+  --background: #edf2ff;
+  --card: #ffffff;
+  --muted: #dfe7fb;
+  --muted-foreground: #4b5677;
+  --border: #ccd8f5;
+  --input: #a9bbe8;
+  --highlight: #ffefb8;
+  --highlight-foreground: #453000;
+  --header: #1d3fae;
+  --c4-back: #cfdcfb;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='connect4'] {
+    --background: #0a1022;
+    --card: #121a33;
+    --muted: #1a2443;
+    --muted-foreground: #a8b5d8;
+    --border: #243158;
+    --input: #35467a;
+    --highlight: #3a2f0d;
+    --highlight-foreground: #ffe9a3;
+    --c4-back: #080d1f;
+  }
+}
+:root[data-theme='connect4'] body {
+  background-image: radial-gradient(circle, rgb(60 100 230 / 0.07) 0 13px, transparent 14px);
+  background-size: 48px 48px;
+}
+.c4-hero {
+  background-image:
+    radial-gradient(circle at 92% 12%, rgb(255 201 40 / 0.45) 0 70px, transparent 71px),
+    radial-gradient(circle at 78% 96%, rgb(232 65 60 / 0.35) 0 56px, transparent 57px);
+}
+.c4-back { fill: var(--c4-back); }
+.c4-hover { transition: transform 140ms ease-out; animation: c4-in 160ms ease-out; }
+.c4-bob { animation: c4-bob 1.8s ease-in-out infinite; }
+/* Falls faster and faster from above the board, then two small bounces. */
+.c4-drop { animation: c4-drop 600ms both; }
+.c4-won { animation: c4-won 1.1s ease-in-out infinite; }
+.c4-line { stroke-dasharray: 1; opacity: 0.85; animation: c4-line 500ms ease-out; }
+@keyframes c4-in { from { opacity: 0; } }
+@keyframes c4-bob { 50% { transform: translateY(-7px); } }
+@keyframes c4-drop {
+  0% { transform: translateY(var(--c4-fall)); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  62% { transform: translateY(0); animation-timing-function: ease-out; }
+  76% { transform: translateY(calc(var(--c4-fall) * 0.07)); animation-timing-function: ease-in; }
+  89% { transform: translateY(0); animation-timing-function: ease-out; }
+  95% { transform: translateY(calc(var(--c4-fall) * 0.015)); animation-timing-function: ease-in; }
+  100% { transform: translateY(0); }
+}
+@keyframes c4-won { 50% { stroke: #ffe27a; stroke-width: 15px; } }
+@keyframes c4-line { from { stroke-dashoffset: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .c4-hover, .c4-bob, .c4-drop, .c4-won, .c4-line { animation: none; transition: none; }
+}
+
+/*
+ * Filler's candy counter: grape and pink on a pale lilac by day; deep plum by night.
+ */
+:root[data-theme='filler'] {
+  --brand: #6b3fc4;
+  --brand-accent: #ff4f8b;
+  --brand-accent-foreground: #33000f;
+  --background: #f6f1ff;
+  --card: #fffdff;
+  --muted: #ebe2fa;
+  --muted-foreground: #5c5077;
+  --border: #ddd0f2;
+  --input: #bfaadf;
+  --highlight: #ffe3ee;
+  --highlight-foreground: #5c0f33;
+  --header: #3b2a63;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='filler'] {
+    --background: #150e26;
+    --card: #1f1636;
+    --muted: #2b2047;
+    --muted-foreground: #bcaedb;
+    --border: #35285a;
+    --input: #55437f;
+    --highlight: #46203f;
+    --highlight-foreground: #ffd9e8;
+  }
+}
+:root[data-theme='filler'] body {
+  background-image:
+    radial-gradient(60% 40% at 0% 100%, rgb(255 79 139 / 0.13), transparent 70%),
+    radial-gradient(60% 40% at 100% 0%, rgb(47 142 245 / 0.13), transparent 70%);
+}
+.filler-hero {
+  background:
+    radial-gradient(ellipse at 95% 10%, rgb(47 142 245 / 0.3), transparent 50%),
+    radial-gradient(ellipse at 5% 95%, rgb(238 51 80 / 0.28), transparent 55%),
+    radial-gradient(ellipse at 70% 110%, rgb(255 201 40 / 0.35), transparent 45%);
+}
+.filler-well { fill: #2a1b4d; }
+.filler-cell { transition: opacity 0.2s; }
+.filler-dim { opacity: 0.55; }
+.filler-lost { opacity: 0.38; }
+.filler-fill { transform-box: fill-box; transform-origin: center; animation: filler-fill 0.32s cubic-bezier(0.3, 1.5, 0.6, 1) backwards; }
+.filler-line { animation: filler-line 0.35s ease-out 0.45s backwards; }
+.filler-won { animation: filler-won 1.6s ease-in-out infinite; }
+.filler-preview { fill: rgb(255 255 255 / 0.28); stroke: #fff; stroke-width: 8; pointer-events: none; animation: filler-won 0.9s ease-in-out infinite; }
+.filler-meter { transition: width 0.6s ease-out 0.2s, background-color 0.3s; }
+.filler-pick { touch-action: manipulation; }
+.filler-drop {
+  border-radius: 32%;
+  background: linear-gradient(rgb(255 255 255 / 0.42), rgb(255 255 255 / 0) 42%), var(--paint);
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--paint) 65%, #000), 0 7px 10px rgb(21 11 43 / 0.25);
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+.filler-pick:not([aria-disabled='true']):hover .filler-drop { transform: translateY(-2px); }
+.filler-pick:not([aria-disabled='true']):active .filler-drop { transform: translateY(3px); box-shadow: 0 1px 0 color-mix(in srgb, var(--paint) 65%, #000); }
+.filler-blocked { background: color-mix(in srgb, var(--paint) 32%, var(--muted)); box-shadow: none; transform: scale(0.82); }
+@keyframes filler-fill { from { transform: scale(0.1); opacity: 0; } 30% { opacity: 1; } }
+@keyframes filler-line { from { opacity: 0; } }
+@keyframes filler-won { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) {
+  .filler-fill, .filler-line, .filler-won, .filler-preview { animation: none; }
+  .filler-cell, .filler-meter, .filler-drop { transition: none; }
+}
+
+/*
+ * Dots and Boxes' look: blue and orange ink on cream graph paper by day; chalky inks on a
+ * blueprint by night.
+ */
+:root[data-theme='dots'] {
+  --brand: #1f4e5f;
+  --brand-accent: #f2a541;
+  --brand-accent-foreground: #2b1a02;
+  --background: #f3f0e4;
+  --card: #fffdf6;
+  --muted: #e7e4d3;
+  --muted-foreground: #535d5c;
+  --border: #d5d6c6;
+  --input: #b3bbb0;
+  --highlight: #fdf0c4;
+  --highlight-foreground: #3b3110;
+  --header: #1f4e5f;
+  --dots-paper: #fffdf4;
+  --dots-grid: rgb(70 150 175 / 0.2);
+  --dots-dot: #1b2f3a;
+  --dots-ink-0: #1d4ed8;
+  --dots-ink-1: #c2410c;
+  --dots-marker: rgb(255 214 64 / 0.75);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='dots'] {
+    --background: #0b1b24;
+    --card: #11262f;
+    --muted: #1a333e;
+    --muted-foreground: #a8bfc7;
+    --border: #24414d;
+    --input: #365a69;
+    --highlight: #17414f;
+    --highlight-foreground: #def4fa;
+    --dots-paper: #0f2a38;
+    --dots-grid: rgb(140 200 225 / 0.1);
+    --dots-dot: #e6f1f4;
+    --dots-ink-0: #7cc4ff;
+    --dots-ink-1: #ffa36b;
+    --dots-marker: rgb(255 226 110 / 0.3);
+  }
+}
+:root[data-theme='dots'] body {
+  background-image: radial-gradient(90% 26rem at 50% 0%, rgb(70 150 175 / 0.14), transparent);
+}
+.dots-paper {
+  background-color: var(--dots-paper);
+  background-image: linear-gradient(var(--dots-grid) 1px, transparent 1px), linear-gradient(90deg, var(--dots-grid) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+.dots-keys { outline: 3px solid var(--ring); outline-offset: 2px; }
+.dots-sketch { stroke-dasharray: 1; animation: dots-draw 220ms ease-out both; }
+.dots-scribble { stroke-dasharray: 1; animation: dots-draw 500ms ease-in-out 120ms both; }
+.dots-mark { transform-box: fill-box; transform-origin: center; animation: dots-pop 300ms cubic-bezier(0.3, 1.6, 0.6, 1) 380ms both; }
+.dots-won { transform-box: fill-box; transform-origin: center; animation: dots-cheer 700ms ease-in-out 2; }
+@keyframes dots-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes dots-pop {
+  from { opacity: 0; transform: scale(0.3); }
+}
+@keyframes dots-cheer {
+  30% { transform: scale(1.22) rotate(-8deg); }
+  65% { transform: scale(1.12) rotate(7deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dots-sketch, .dots-scribble, .dots-mark, .dots-won { animation: none; stroke-dasharray: none; }
+}
+
+/*
+ * Sudoku (its id is `ninefold`): cobalt and coral on cool white, like graph paper; coral on
+ * deep ink blue by night. The board's lines are its own background showing through the gaps:
+ * thin ones between cells (.nf-box), thick ones between boxes (.nf-board).
+ */
+:root[data-theme='ninefold'] {
+  --brand: #2549b8;
+  --brand-accent: #ff8a7a;
+  --background: #f3f5fc;
+  --muted: #e6eaf7;
+  --muted-foreground: #4d5878;
+  --border: #d3daee;
+  --input: #b4bfe0;
+  --nf-line: #1b2f73;
+  --nf-hair: #aab6dc;
+  --nf-paper: #ffffff;
+  --nf-peer: #e8edfc;
+  --nf-same: #c3d1fa;
+  --nf-sel: #ffe3a3;
+  --nf-ink: #16224d;
+  --nf-mine: #2549b8;
+  --nf-wrong: #b92616;
+  --nf-wrong-bg: #ffd8d2;
+  --nf-pencil: #4d5878;
+  --nf-glow: #ffd36b;
+  --nf-ring: #e2483a;
+  --nf-gold: #ffc857;
+  --nf-gold-ink: #b8860b;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='ninefold'] {
+    --background: #0c1226;
+    --card: #151d38;
+    --muted: #1d2747;
+    --muted-foreground: #b3bddc;
+    --border: #2a3660;
+    --input: #3b4a7d;
+    --nf-line: #93a7e6;
+    --nf-hair: #44527f;
+    --nf-paper: #161f3c;
+    --nf-peer: #202c54;
+    --nf-same: #34488c;
+    --nf-sel: #5a4a1e;
+    --nf-ink: #f2f4ff;
+    --nf-mine: #9dbaff;
+    --nf-wrong: #ffa195;
+    --nf-wrong-bg: #57242a;
+    --nf-pencil: #b3bddc;
+    --nf-glow: #8a6a1c;
+    --nf-ring: #ff8a7a;
+    --nf-gold-ink: #ffc857;
+  }
+}
+:root[data-theme='ninefold'] body {
+  background-image:
+    linear-gradient(transparent, var(--background) 360px),
+    linear-gradient(rgb(37 73 184 / 0.09) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(37 73 184 / 0.09) 1px, transparent 1px);
+  background-size: auto, 28px 28px, 28px 28px;
+  background-repeat: no-repeat, repeat, repeat;
+}
+.ninefold-hero {
+  background:
+    radial-gradient(60% 70% at 90% 10%, rgb(255 107 91 / 0.35), transparent 60%),
+    linear-gradient(165deg, #2549b8, #1b2f73 80%);
+}
+.nf-hero-grid > span {
+  box-shadow: inset 0 0 0 0.5px #fff;
+}
+.nf-board {
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 3px;
+  overflow: hidden;
+  container-type: inline-size;
+  background: var(--nf-line);
+  touch-action: manipulation;
+}
+.nf-board:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+.nf-board.nf-making {
+  background: var(--muted);
+}
+.nf-cover {
+  background: var(--muted);
+}
+.nf-box {
+  min-width: 0;
+  min-height: 0;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 1px;
+  background: var(--nf-hair);
+}
+.nf-cell {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--nf-paper);
+  cursor: pointer;
+}
+.nf-cell.nf-peer { background: var(--nf-peer); }
+.nf-cell.nf-same { background: var(--nf-same); }
+.nf-cell:has(> .nf-wrong) { background: var(--nf-wrong-bg); }
+.nf-cell.nf-sel {
+  background: var(--nf-sel);
+  box-shadow: inset 0 0 0 3px var(--nf-ring);
+}
+.nf-digit {
+  font-family: var(--font-heading);
+  font-size: calc(100cqw / var(--n) * 0.6);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.nf-given { color: var(--nf-ink); font-weight: 700; }
+.nf-mine { color: var(--nf-mine); font-weight: 500; }
+.nf-wrong { color: var(--nf-wrong); font-weight: 600; }
+.nf-clash { text-decoration: underline; text-decoration-thickness: 2px; }
+.nf-notes {
+  grid-auto-rows: minmax(0, 1fr);
+  padding: 6%;
+}
+.nf-note {
+  min-width: 0;
+  color: var(--nf-pencil);
+  font-size: calc(100cqw / var(--n) * 0.27);
+  font-weight: 600;
+  line-height: 1;
+}
+.nf-note-hot { color: var(--nf-ring); font-weight: 800; }
+.nf-glow { animation: nf-glow 0.7s ease-out; }
+.nf-hinted { animation: nf-glow 1.2s ease-out; }
+.nf-shake > .nf-digit { animation: nf-shake 0.45s ease-in-out; }
+.nf-done .nf-cell { animation: nf-glow 0.7s ease-out var(--d, 0ms); }
+@keyframes nf-glow {
+  35% { background: var(--nf-glow); }
+}
+@keyframes nf-shake {
+  20%, 60% { transform: translateX(-12%); }
+  40%, 80% { transform: translateX(12%); }
+}
+.nf-key {
+  background: var(--card);
+  color: var(--nf-mine);
+  box-shadow: inset 0 0 0 1px var(--input), 0 2px 0 var(--input);
+  touch-action: manipulation;
+}
+.nf-key-note {
+  color: var(--nf-pencil);
+  background: var(--muted);
+  box-shadow: inset 0 0 0 2px var(--input);
+}
+.nf-tool {
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--border);
+  touch-action: manipulation;
+}
+.nf-tool-on {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.nf-mode {
+  background: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.nf-tile-done {
+  background: var(--nf-peer);
+  color: var(--nf-ink);
+}
+.nf-tile-now {
+  outline: 3px solid color-mix(in srgb, var(--primary) 30%, transparent);
+}
+.nf-finish {
+  background: color-mix(in srgb, var(--nf-gold) 18%, var(--card));
+}
+.nf-finish-stars { animation: nf-pop 0.5s cubic-bezier(0.3, 1.6, 0.6, 1) both; }
+@keyframes nf-pop {
+  from { opacity: 0; transform: scale(0.5); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nf-glow, .nf-hinted, .nf-shake > .nf-digit, .nf-done .nf-cell, .nf-finish-stars { animation: none; }
+}
+
+/* ---------- Webecke Quest's TV (src/games/quest/QuestPages.tsx) ---------- */
+.quest-banner {
+  color: #fff;
+  background:
+    radial-gradient(circle at 80% 20%, rgb(255 255 255 / 0.25), transparent 40%),
+    linear-gradient(160deg, #1e3a5f, #2f6f8f 55%, #a3b18a);
+}
+.quest-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: quest-pulse 1.1s ease-in-out infinite;
+}
+@keyframes quest-pulse {
+  50% { transform: scale(1.18); opacity: 0.6; }
+}
+.quest-card { animation: quest-card-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+@keyframes quest-card-in {
+  from { opacity: 0; transform: scale(0.92); }
+}
+.quest-toast { animation: quest-toast-in 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; }
+@keyframes quest-toast-in {
+  from { opacity: 0; transform: translateY(1.5rem) scale(0.9); }
+}
+.quest-banner-in { animation: quest-banner-in 1.8s ease both; }
+@keyframes quest-banner-in {
+  0% { opacity: 0; transform: translateX(-30%) skewX(-8deg); }
+  18%, 80% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateX(20%); }
+}
+.quest-tv-tumble { animation: quest-tv-tumble 0.28s linear infinite; }
+@keyframes quest-tv-tumble {
+  0% { transform: rotate(0) translateY(0); }
+  25% { transform: rotate(90deg) translateY(-0.6rem); }
+  50% { transform: rotate(180deg) translateY(0); }
+  75% { transform: rotate(270deg) translateY(-0.6rem); }
+  100% { transform: rotate(360deg) translateY(0); }
+}
+.quest-tv-land { animation: quest-tv-land 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.6) both; }
+@keyframes quest-tv-land {
+  from { transform: scale(1.5); }
+}
+.quest-bump { animation: quest-bump 0.5s ease; }
+@keyframes quest-bump {
+  40% { transform: scale(1.35); color: var(--brand-accent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quest-pulse, .quest-tv-tumble, .quest-bump, .quest-tv-land, .quest-card, .quest-toast, .quest-banner-in { animation: none; }
+}
+.quest-tv-float { animation: quest-tv-float 3s ease-in-out infinite; }
+@keyframes quest-tv-float {
+  50% { translate: 0 -10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quest-tv-float { animation: none; }
+}
+.quest-tv {
+  background: radial-gradient(ellipse at 30% 0%, #2f6f8f, #10223d 60%, #0a1628);
+}
+.quest-glass {
+  background: rgb(10 22 40 / 0.62);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.25);
+}
+
+/*
+ * Webecke Quest's alpine dusk: slate blue and marble gold on a pale mountain sky; gold on a
+ * deep night ridge by night. The props (the Box, marbles, dice, pieces) are the same in both.
+ */
+:root[data-theme='quest'] {
+  --brand: #2d4a7a;
+  --brand-accent: #ffc23d;
+  --brand-accent-foreground: #2a1a00;
+  --background: #f1f4fa;
+  --card: #ffffff;
+  --muted: #e2e8f3;
+  --muted-foreground: #4b5872;
+  --border: #d2dbea;
+  --input: #b4c2da;
+  --highlight: #fff0c7;
+  --highlight-foreground: #6b4300;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='quest'] {
+    --background: #0e1628;
+    --card: #16213a;
+    --muted: #1d2a48;
+    --muted-foreground: #aebad3;
+    --border: #27365a;
+    --input: #3a4c78;
+    --primary: var(--brand-accent);
+    --primary-foreground: #2a1a00;
+    --ring: var(--brand-accent);
+    --highlight: #3a2c10;
+    --highlight-foreground: #ffe08a;
+  }
+}
+:root[data-theme='quest'] body {
+  background-image:
+    radial-gradient(55% 28% at 85% 0%, rgb(255 170 120 / 0.22), transparent 70%),
+    radial-gradient(45% 24% at 5% 0%, rgb(45 74 122 / 0.12), transparent 70%);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='quest'] body {
+    background-image:
+      radial-gradient(55% 28% at 85% 0%, rgb(255 194 61 / 0.12), transparent 70%),
+      radial-gradient(45% 24% at 5% 0%, rgb(120 110 200 / 0.14), transparent 70%);
+  }
+}
+/* Banners and Quest's screens: dusk over the mountains, a sunset glow behind faint peaks, in both modes. */
+.quest-sky {
+  background-color: #2a3768;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 100' preserveAspectRatio='none'%3E%3Cpath d='M0 62L38 40L70 58L112 22L150 52L186 34L226 60L262 28L300 50L338 18L372 44L400 30V100H0Z' fill='%23fff' fill-opacity='.07'/%3E%3Cpath d='M0 80L46 58L84 76L132 46L176 74L214 56L252 80L296 50L336 72L370 58L400 70V100H0Z' fill='%23141a3c' fill-opacity='.35'/%3E%3C/svg%3E"),
+    radial-gradient(1.5px 1.5px at 14% 16%, #fff, transparent),
+    radial-gradient(1px 1px at 36% 8%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 78% 12%, #ffe6b0, transparent),
+    radial-gradient(1px 1px at 90% 26%, #fff, transparent),
+    radial-gradient(50% 70% at 72% 100%, rgb(255 196 120 / 0.55), transparent 70%),
+    linear-gradient(180deg, #1e2a5a 0%, #4a4888 46%, #b9788e 80%, #f2ab78 100%);
+  background-repeat: no-repeat;
+  background-position: bottom, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0;
+  background-size: 100% 60%, auto, auto, auto, auto, auto, auto;
+  color: #fff;
+}
+
+/* The Box opening (BoxReveal): a shake, the tape ripped off, a flash, flaps bursting out,
+   a smaller Box popping up in the light and marbles flying. About 2.5 seconds. */
+.quest-reveal-closed {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: quest-shake 0.9s ease-in both, quest-gone 0.01s 0.92s forwards;
+}
+.quest-reveal-closed .quest-tape {
+  animation: quest-gone 0.01s 0.78s forwards;
+}
+.quest-reveal-tape {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: 0% 50%;
+  animation: quest-rip 0.55s 0.78s cubic-bezier(0.4, 0, 0.8, 0.6) forwards;
+}
+.quest-reveal-flash {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: quest-flash 0.6s 0.84s ease-out both;
+}
+.quest-reveal-open {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: quest-open 0.5s 0.92s cubic-bezier(0.3, 1.6, 0.5, 1) forwards;
+}
+.quest-reveal .quest-flap {
+  transform-box: fill-box;
+  animation: quest-flap 0.45s 0.92s cubic-bezier(0.25, 1.8, 0.5, 1) both;
+}
+.quest-reveal .quest-flap-back,
+.quest-reveal .quest-flap-right {
+  transform-origin: 50% 100%;
+}
+.quest-reveal .quest-flap-left {
+  transform-origin: 100% 0%;
+}
+.quest-reveal .quest-flap-front {
+  transform-origin: 0% 0%;
+}
+.quest-reveal .quest-box-glow {
+  animation: quest-fade-in 0.6s 0.95s both;
+}
+.quest-reveal .quest-box-rays {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: quest-rays 0.7s 1s ease-out both;
+}
+.quest-reveal .quest-box-inner {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: quest-inner 0.7s 1.05s cubic-bezier(0.25, 1.7, 0.45, 1) both, quest-float 1.4s 1.75s ease-in-out infinite alternate;
+}
+.quest-reveal-rays {
+  opacity: 0;
+  animation: quest-fade-in 0.6s 0.95s forwards;
+}
+.quest-reveal-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: quest-spin 14s linear infinite;
+}
+.quest-confetti {
+  opacity: 0;
+  animation: quest-confetti 1.35s var(--d) cubic-bezier(0.2, 0.6, 0.4, 1) forwards;
+}
+@keyframes quest-shake {
+  0% { transform: none; }
+  10% { transform: rotate(-2deg); }
+  20% { transform: rotate(2deg); }
+  30% { transform: rotate(-3deg) translateY(-1%); }
+  40% { transform: rotate(3deg); }
+  50% { transform: rotate(-4deg) translateY(-2%); }
+  60% { transform: rotate(4.5deg); }
+  70% { transform: rotate(-5deg) translateY(-2%); }
+  82% { transform: scale(1.08, 0.9); }
+  100% { transform: scale(0.95, 1.08) translateY(-4%); }
+}
+@keyframes quest-gone {
+  to { opacity: 0; visibility: hidden; }
+}
+@keyframes quest-rip {
+  0% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translate(70%, -260%) rotate(-38deg) scale(0.8); }
+}
+@keyframes quest-flash {
+  0% { opacity: 0; transform: scale(0.3); }
+  25% { opacity: 1; transform: scale(1.3); }
+  100% { opacity: 0; transform: scale(2.6); }
+}
+@keyframes quest-open {
+  0% { opacity: 1; transform: scale(1.12, 0.88); }
+  60% { transform: scale(0.97, 1.04); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes quest-flap {
+  0% { opacity: 0; transform: scale(0.25); }
+  70% { opacity: 1; transform: scale(1.08); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes quest-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes quest-rays {
+  from { opacity: 0; transform: scaleY(0.2); }
+}
+@keyframes quest-inner {
+  0% { transform: translateY(70%) scale(0.5); }
+  60% { transform: translateY(-14%) scale(1.06); }
+  100% { transform: none; }
+}
+@keyframes quest-float {
+  to { transform: translateY(-5%); }
+}
+@keyframes quest-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes quest-confetti {
+  0% { opacity: 1; transform: translate(0, 0) scale(0.3) rotate(0); }
+  45% { opacity: 1; transform: translate(calc(var(--dx) * 0.85), var(--dy)) scale(var(--s)) rotate(160deg); }
+  85% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(var(--dx) * 1.25), calc(var(--dy) * -0.35)) scale(var(--s)) rotate(300deg); }
+}
+
+/* Dice: a tumble while rolling, and a squash as one lands. */
+.quest-die {
+  transform-box: fill-box;
+  transform-origin: 50% 60%;
+}
+.quest-die-rolling {
+  animation: quest-tumble 0.48s linear infinite;
+}
+.quest-die-late {
+  animation-delay: -0.22s;
+  animation-direction: reverse;
+}
+.quest-die-land {
+  transform-origin: 50% 100%;
+  animation: quest-land 0.38s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes quest-tumble {
+  0% { transform: none; }
+  25% { transform: translateY(-16%) rotate(-16deg) scale(0.95); }
+  50% { transform: rotate(8deg) scale(1.05, 0.93); }
+  75% { transform: translateY(-10%) rotate(18deg) scale(0.96); }
+  100% { transform: none; }
+}
+@keyframes quest-land {
+  0% { transform: translateY(6%) scale(1.22, 0.8); }
+  60% { transform: translateY(-4%) scale(0.95, 1.06); }
+  100% { transform: none; }
+}
+
+/* A piece whose turn it is glows and bounces on its stand. */
+.quest-piece-bob {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.quest-piece-active .quest-piece-bob {
+  animation: quest-bob 0.9s ease-in-out infinite;
+}
+.quest-piece-active .quest-piece-shadow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: quest-bob-shadow 0.9s ease-in-out infinite;
+}
+.quest-piece-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: quest-glow 1.6s ease-in-out infinite;
+}
+@keyframes quest-bob {
+  0%, 100% { transform: none; }
+  45%, 55% { transform: translateY(-8%); }
+  90% { transform: scale(1.03, 0.97); }
+}
+@keyframes quest-bob-shadow {
+  45%, 55% { transform: scale(0.72); opacity: 0.16; }
+}
+@keyframes quest-glow {
+  50% { opacity: 0.45; transform: scale(0.9); }
+}
+
+/* Marbles won: a few leap up and fade, and the number pops in. */
+.quest-burst-marble {
+  opacity: 0;
+  animation: quest-burst 1.1s var(--d) cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+.quest-burst-n {
+  animation: quest-burst-n 0.6s cubic-bezier(0.3, 1.7, 0.5, 1) both;
+}
+@keyframes quest-burst {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.3); }
+  15% { opacity: 1; }
+  60% { opacity: 1; transform: translate(var(--x), var(--y)) scale(var(--s)); }
+  100% { opacity: 0; transform: translate(calc(var(--x) * 1.1), calc(var(--y) * 1.3)) scale(calc(var(--s) * 0.8)); }
+}
+@keyframes quest-burst-n {
+  from { opacity: 0; transform: translateY(30%) scale(0.2); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quest-reveal *,
+  .quest-die-rolling,
+  .quest-die-land,
+  .quest-piece-bob,
+  .quest-piece-shadow,
+  .quest-piece-glow,
+  .quest-burst-n {
+    animation: none !important;
+  }
+  .quest-reveal-closed,
+  .quest-reveal-tape,
+  .quest-reveal-flash,
+  .quest-reveal-confetti,
+  .quest-burst-marble {
+    display: none;
+  }
+  .quest-reveal-open,
+  .quest-reveal-rays {
+    opacity: 1;
+  }
+}
+
+/*
+ * Webecke Quest's TV moments (src/games/quest/moments/): the full-screen cards between the
+ * board's turns: the round, whose turn, the minigame, the payout, a Box bought, a duel and
+ * the end. Dusk on Goat Mountain, the same in light and dark mode. Every size is in rem,
+ * so they grow with the TV (`data-tv`). Each entrance plays once and settles; a few things
+ * loop gently (stars, flames, rays, falling marbles). People who reduce motion get the
+ * settled card: every element's own style is its resting place, and the keyframes only
+ * say where it comes from.
+ */
+@property --quest-n {
+  syntax: '<integer>';
+  inherits: false;
+  initial-value: 0;
+}
+.quest-moment { color: #fff; }
+
+/* The sky: night at the top, sunset behind the mountain. Hot: the last rounds burn. */
+.quest-m-sky {
+  background:
+    radial-gradient(70% 50% at 50% 100%, rgb(255 168 96 / 0.5), transparent 70%),
+    linear-gradient(180deg, #0c0927 0%, #1f1650 30%, #4a2470 55%, #9a3d6e 74%, #e0705a 88%, #ffb067 100%);
+}
+.quest-sky-hot {
+  background:
+    radial-gradient(70% 55% at 50% 100%, rgb(255 140 60 / 0.6), transparent 70%),
+    linear-gradient(180deg, #180a26 0%, #3a1342 28%, #741f48 52%, #c2402f 74%, #f27a2e 88%, #ffc15a 100%);
+}
+.quest-stars {
+  position: absolute;
+  inset: 0 0 45% 0;
+  z-index: -10;
+  background-image:
+    radial-gradient(circle at 6% 18%, #fff 0 0.1rem, transparent 0.16rem),
+    radial-gradient(circle at 14% 46%, #fff 0 0.07rem, transparent 0.12rem),
+    radial-gradient(circle at 23% 12%, #ffe3a3 0 0.1rem, transparent 0.16rem),
+    radial-gradient(circle at 31% 34%, #fff 0 0.07rem, transparent 0.12rem),
+    radial-gradient(circle at 42% 8%, #fff 0 0.08rem, transparent 0.14rem),
+    radial-gradient(circle at 58% 22%, #d9d2ff 0 0.1rem, transparent 0.16rem),
+    radial-gradient(circle at 66% 6%, #fff 0 0.07rem, transparent 0.12rem),
+    radial-gradient(circle at 77% 30%, #fff 0 0.09rem, transparent 0.15rem),
+    radial-gradient(circle at 86% 12%, #ffe3a3 0 0.1rem, transparent 0.16rem),
+    radial-gradient(circle at 94% 40%, #fff 0 0.07rem, transparent 0.12rem);
+  animation: quest-twinkle 3.6s ease-in-out infinite alternate;
+}
+.quest-stars-2 {
+  background-image:
+    radial-gradient(circle at 10% 30%, #fff 0 0.07rem, transparent 0.12rem),
+    radial-gradient(circle at 19% 6%, #fff 0 0.09rem, transparent 0.15rem),
+    radial-gradient(circle at 36% 20%, #d9d2ff 0 0.08rem, transparent 0.14rem),
+    radial-gradient(circle at 49% 38%, #fff 0 0.06rem, transparent 0.11rem),
+    radial-gradient(circle at 53% 12%, #fff 0 0.1rem, transparent 0.16rem),
+    radial-gradient(circle at 71% 18%, #fff 0 0.07rem, transparent 0.12rem),
+    radial-gradient(circle at 82% 44%, #ffe3a3 0 0.07rem, transparent 0.12rem),
+    radial-gradient(circle at 90% 24%, #fff 0 0.08rem, transparent 0.14rem);
+  animation-delay: -1.8s;
+}
+@keyframes quest-twinkle {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+.quest-mountains { animation: quest-mountain 1.2s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes quest-mountain {
+  from { transform: translateY(8%); }
+}
+.quest-flag { transform-box: fill-box; transform-origin: left center; animation: quest-flag 1.1s ease-in-out infinite alternate; }
+@keyframes quest-flag {
+  from { transform: scaleX(0.75) skewY(4deg); }
+}
+
+.quest-clouds { filter: blur(0.12rem); animation: quest-clouds 70s linear infinite alternate; }
+.quest-clouds-2 { animation-duration: 50s; animation-direction: alternate-reverse; }
+@keyframes quest-clouds {
+  from { transform: translateX(-6%); }
+  to { transform: translateX(6%); }
+}
+
+/* A burst of little stars when something lands (Burst). */
+.quest-burst-star {
+  position: absolute;
+  left: -0.6rem;
+  top: -0.6rem;
+  width: 1.2rem;
+  height: 1.2rem;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  filter: drop-shadow(0 0 0.3rem #ffd36a);
+  opacity: 0;
+  animation: quest-m-burst 0.8s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+@keyframes quest-m-burst {
+  0% { transform: rotate(var(--a)) translateY(0) scale(0); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: rotate(var(--a)) translateY(calc(-1 * var(--d))) scale(1) rotate(90deg); opacity: 0; }
+}
+
+/* A person's picture: a ring in their color, a thin white edge, a glow. */
+.quest-portrait {
+  background: #1b1238;
+  box-shadow:
+    0 0 0 var(--ring, 0.35rem) var(--who),
+    0 0 0 calc(var(--ring, 0.35rem) + 0.16rem) rgb(255 255 255 / 0.85),
+    0 0 2.4rem calc(var(--ring, 0.35rem) * 0.6) color-mix(in oklab, var(--who) 55%, transparent),
+    0 0.8rem 1.6rem rgb(0 0 0 / 0.45);
+}
+.quest-portrait-gold { filter: drop-shadow(0 0 2.4rem rgb(255 210 100 / 0.65)); }
+
+/* A number counting up (CountUp). */
+.quest-count { counter-reset: quest-n var(--quest-n); animation: quest-count 1s ease-out both; }
+.quest-count::after { content: counter(quest-n); }
+.quest-count-plus::before { content: '+'; }
+@keyframes quest-count {
+  0% { --quest-n: 0; opacity: 0; }
+  8% { opacity: 1; }
+}
+
+/* A glass marble (the stand-in): a bright highlight, a pale swirl inside, light through the bottom, a dark rim. */
+.quest-marble {
+  background:
+    radial-gradient(circle at 33% 27%, rgb(255 255 255 / 0.95) 0 7%, rgb(255 255 255 / 0) 17%),
+    radial-gradient(ellipse 48% 22% at 56% 84%, rgb(255 255 255 / 0.4), transparent 75%),
+    radial-gradient(ellipse 22% 46% at 58% 52%, color-mix(in oklab, var(--m) 30%, white) 0 25%, transparent 80%),
+    radial-gradient(circle at 50% 50%, transparent 58%, color-mix(in oklab, var(--m) 45%, black) 100%),
+    radial-gradient(circle at 40% 34%, color-mix(in oklab, var(--m) 60%, white) 0, var(--m) 48%, color-mix(in oklab, var(--m) 70%, black) 100%);
+  box-shadow: 0 0.15rem 0.35rem rgb(0 0 0 / 0.35);
+}
+
+/* Entrances. */
+.quest-pop { animation: quest-pop 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+@keyframes quest-pop {
+  from { transform: scale(0.2) rotate(-14deg); opacity: 0; }
+  60% { transform: scale(1.12) rotate(3deg); opacity: 1; }
+}
+.quest-rise { animation: quest-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes quest-rise {
+  from { transform: translateY(1.6rem); opacity: 0; filter: blur(0.3rem); }
+}
+.quest-title-in { animation: quest-title-in 0.7s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+@keyframes quest-title-in {
+  from { transform: translateY(-2.5rem) scale(1.2); opacity: 0; filter: blur(0.4rem); }
+}
+.quest-fade { animation: quest-fade 0.5s ease-out both; }
+@keyframes quest-fade {
+  from { opacity: 0; }
+}
+.quest-m-float { animation: quest-m-float 3.2s ease-in-out infinite; }
+@keyframes quest-m-float {
+  50% { transform: translateY(-0.8rem); }
+}
+@keyframes quest-m-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes quest-m-pulse {
+  50% { transform: scale(1.25); opacity: 0.55; }
+}
+
+/* Sun rays turning behind something. */
+.quest-m-rays {
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, var(--ray) 0 6deg, transparent 6deg 18deg);
+  mask-image: radial-gradient(circle, #000 4%, transparent 38%);
+  animation: quest-m-spin 50s linear infinite;
+}
+
+/* Sparks going up. */
+.quest-spark {
+  position: absolute;
+  bottom: 0;
+  border-radius: 50%;
+  background: #ffe08a;
+  box-shadow: 0 0 0.6rem #ff9a3d;
+  opacity: 0;
+  animation: quest-spark 2s ease-out infinite;
+}
+@keyframes quest-spark {
+  0% { transform: translate(0, 0); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translate(var(--drift), calc(-1 * var(--rise))) scale(0.3); opacity: 0; }
+}
+
+/* Confetti, bursting out and falling. */
+.quest-confetto {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  opacity: 0;
+  animation: quest-confetto 3s cubic-bezier(0.15, 0.7, 0.4, 1) both;
+}
+@keyframes quest-confetto {
+  0% { transform: translate(0, 0) scale(0.3); opacity: 1; }
+  35% { transform: translate(var(--dx), var(--dy)) rotate(calc(var(--spin) * 0.4)); opacity: 1; }
+  100% { transform: translate(calc(var(--dx) * 1.15), calc(var(--dy) + var(--fall))) rotate(var(--spin)); opacity: 0; }
+}
+
+/* Marbles raining down: each drop is a full-height column with its marble at the bottom. */
+.quest-raindrop {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  animation: quest-rain 3s linear infinite both;
+}
+@keyframes quest-rain {
+  from { transform: translateY(-100%); }
+  to { transform: translateY(6rem); }
+}
+.quest-raindrop-spin { animation: quest-m-spin 2s linear infinite; }
+
+/* The ribbon: a gold band with folded tails behind it; `flame` for double marbles. */
+.quest-ribbon { --band-a: #fff4cf; --band-b: #ffd66b; --band-c: #f4a93a; --tail: #d9822b; --fold: #8a4413; }
+.quest-ribbon-flame { --band-a: #ffd36a; --band-b: #ff8a2b; --band-c: #d9341b; --tail: #b8321a; --fold: #5e160b; }
+.quest-ribbon-band {
+  background: linear-gradient(180deg, var(--band-a) 0%, var(--band-b) 48%, var(--band-c) 100%);
+  border-radius: 0.4rem;
+  box-shadow: inset 0 0.25rem 0 rgb(255 255 255 / 0.65), inset 0 -0.35rem 0 rgb(120 50 0 / 0.3), 0 1.2rem 2.6rem rgb(20 5 40 / 0.5);
+}
+.quest-ribbon-band::before {
+  content: '';
+  position: absolute;
+  inset: 0.55rem 0.8rem;
+  border-block: 0.14rem dashed rgb(110 50 0 / 0.35);
+  pointer-events: none;
+}
+.quest-ribbon-flame .quest-ribbon-band { animation: quest-heat 1.1s ease-in-out infinite alternate; }
+@keyframes quest-heat {
+  from { box-shadow: inset 0 0.25rem 0 rgb(255 255 255 / 0.5), inset 0 -0.35rem 0 rgb(90 10 0 / 0.35), 0 0 2rem rgb(255 90 30 / 0.7); }
+  to { box-shadow: inset 0 0.25rem 0 rgb(255 255 255 / 0.5), inset 0 -0.35rem 0 rgb(90 10 0 / 0.35), 0 0 4.5rem rgb(255 170 50 / 0.95); }
+}
+.quest-ribbon-tail {
+  position: absolute;
+  top: 1.8rem;
+  bottom: -1.8rem;
+  width: 7.5rem;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--tail) 85%, white), var(--tail));
+}
+.quest-ribbon-tail-l { left: -5rem; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 2.4rem 50%); }
+.quest-ribbon-tail-r { right: -5rem; clip-path: polygon(0 0, 100% 0, calc(100% - 2.4rem) 50%, 100% 100%, 0 100%); }
+.quest-ribbon-tail::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 2.5rem;
+  height: 1.8rem;
+  background: var(--fold);
+}
+.quest-ribbon-tail-l::after { right: 0; clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.quest-ribbon-tail-r::after { left: 0; clip-path: polygon(0 0, 100% 0, 0 100%); }
+.quest-ribbon-word { text-shadow: 0 0.12rem 0 rgb(255 255 255 / 0.55); }
+.quest-ribbon-flame p { text-shadow: 0 0.22rem 0 rgb(90 15 0 / 0.75), 0 0 1.2rem rgb(255 120 40 / 0.6); }
+
+/* Round's big number: white, outlined, standing out of the band. */
+.quest-numeral {
+  color: #fff;
+  -webkit-text-stroke: 0.4rem #2b1546;
+  paint-order: stroke fill;
+  text-shadow: 0 0.55rem 0 #2b1546, 0 1.2rem 2.2rem rgb(0 0 0 / 0.45);
+}
+.quest-swoop { animation: quest-swoop 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes quest-swoop {
+  0% { transform: translateX(-140%) skewX(24deg) scale(0.85); opacity: 0; }
+  55% { transform: translateX(5%) skewX(-6deg) scale(1.03); opacity: 1; }
+  78% { transform: translateX(-1.5%) skewX(2deg); }
+}
+.quest-shine { position: absolute; inset: 0; overflow: hidden; pointer-events: none; border-radius: 0.4rem; }
+.quest-shine::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -40%;
+  width: 25%;
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.8), transparent);
+  transform: skewX(-20deg);
+  animation: quest-shine 0.9s 1.05s ease-in-out both;
+}
+@keyframes quest-shine {
+  to { left: 130%; }
+}
+
+/* The rounds trail: marbles played, this round glowing, empty sockets to come. */
+.quest-trail-now {
+  position: absolute;
+  inset: -1rem;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(255 211 106 / 0.85), transparent 68%);
+  animation: quest-m-pulse 1.4s ease-in-out infinite;
+}
+.quest-trail-now-hot { background: radial-gradient(circle, rgb(255 122 69 / 0.9), transparent 68%); }
+.quest-socket { background: rgb(10 6 30 / 0.55); box-shadow: inset 0 0.2rem 0.4rem rgb(0 0 0 / 0.6), 0 0 0 0.12rem rgb(255 255 255 / 0.28); }
+.quest-socket-hot { box-shadow: inset 0 0.2rem 0.4rem rgb(0 0 0 / 0.6), 0 0 0 0.16rem rgb(255 122 69 / 0.9), 0 0 0.9rem rgb(255 100 40 / 0.6); }
+
+/* A soft light behind the round's ribbon. */
+.quest-halo {
+  position: absolute;
+  inset: -9rem -14rem;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgb(255 200 120 / 0.35), transparent);
+  animation: quest-fade 1s 0.4s ease-out both;
+}
+.quest-fire-glow {
+  position: absolute;
+  inset: 1.5rem 0 -1.5rem;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(255 140 40 / 0.75), transparent);
+  filter: blur(0.6rem);
+}
+
+/* Double marbles: the ribbon rises, on fire. */
+.quest-double { animation: quest-double 0.8s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+@keyframes quest-double {
+  from { transform: translateY(3rem) scale(0.6); opacity: 0; }
+}
+.quest-tongue {
+  position: absolute;
+  bottom: 0;
+  width: 3rem;
+  translate: -50% 0;
+  transform-origin: 50% 100%;
+  clip-path: polygon(50% 0, 60% 24%, 76% 42%, 90% 66%, 86% 86%, 66% 100%, 34% 100%, 14% 86%, 10% 66%, 24% 42%, 40% 24%);
+  background: radial-gradient(ellipse 60% 70% at 50% 92%, #fff6c8 0 20%, #ffcf4a 38%, #ff7a2a 62%, #e8401f 82%);
+  animation: quest-flicker 0.8s ease-in-out infinite alternate;
+}
+@keyframes quest-flicker {
+  0% { transform: scale(1, 1) skewX(0); }
+  50% { transform: scale(0.88, 1.2) skewX(-5deg); }
+  100% { transform: scale(1.06, 0.88) skewX(5deg); }
+}
+
+/* Whose turn: the room dims, the ribbon whips across. */
+.quest-scrim { background: radial-gradient(ellipse at 50% 50%, rgb(10 6 30 / 0.35), rgb(10 6 30 / 0.8)); animation: quest-fade 0.35s ease-out both; }
+.quest-turn-ribbon {
+  background: linear-gradient(180deg, color-mix(in oklab, var(--who) 72%, #1a1040) 0%, color-mix(in oklab, var(--who) 45%, #120a2c) 100%);
+  box-shadow: 0 0 0 0.45rem var(--who), 0 0 0 0.65rem rgb(255 255 255 / 0.8), 0 0 5rem color-mix(in oklab, var(--who) 60%, transparent), 0 2rem 4rem rgb(0 0 0 / 0.5);
+  animation: quest-whip 0.55s cubic-bezier(0.15, 0.9, 0.25, 1.05) both;
+}
+@keyframes quest-whip {
+  from { transform: translateX(-110%); }
+  70% { transform: translateX(1.5%); }
+}
+.quest-turn-stripe { background: var(--who); opacity: 0.85; animation: quest-whip-back 0.6s 0.05s cubic-bezier(0.15, 0.9, 0.25, 1) both; }
+.quest-turn-stripe-2 { animation-name: quest-whip; animation-delay: 0.1s; }
+@keyframes quest-whip-back {
+  from { transform: translateX(110%); }
+}
+.quest-turn-ribbon::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 55% 0;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.2), transparent);
+  pointer-events: none;
+}
+.quest-streak {
+  position: absolute;
+  left: 0;
+  height: 0.3rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.4));
+  animation: quest-streak 0.8s linear infinite both;
+}
+@keyframes quest-streak {
+  from { transform: translateX(-25rem); }
+  to { transform: translateX(115rem); }
+}
+.quest-turn-face { animation: quest-roll 0.7s 0.15s cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
+@keyframes quest-roll {
+  from { transform: translateX(-34rem) rotate(-220deg); opacity: 0; }
+  70% { transform: translateX(1rem) rotate(8deg); opacity: 1; }
+}
+.quest-turn-words { text-shadow: 0 0.35rem 0 rgb(0 0 0 / 0.35); animation: quest-words 0.5s 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
+@keyframes quest-words {
+  from { transform: translateX(10rem); opacity: 0; }
+}
+
+/* The minigame card: the icon on a glowing tile, the ready row, the countdown. */
+.quest-icon-tile {
+  color: #2b1546;
+  background: radial-gradient(circle at 30% 22%, rgb(255 255 255 / 0.45), transparent 50%), linear-gradient(160deg, #ffe08a, #f2963a 60%, #cf4a2c);
+  box-shadow: 0 0 0 0.5rem rgb(255 255 255 / 0.9), 0 0 0 1.1rem rgb(255 211 106 / 0.3), 0 0 6rem rgb(255 170 80 / 0.55), 0 1.6rem 3rem rgb(0 0 0 / 0.45);
+  animation: quest-m-float 3.4s ease-in-out infinite;
+}
+.quest-tile-in { animation: quest-tile-in 0.8s cubic-bezier(0.3, 1.3, 0.5, 1) both; }
+@keyframes quest-tile-in {
+  from { transform: rotate(-30deg) scale(0.3); opacity: 0; }
+  65% { transform: rotate(6deg) scale(1.08); opacity: 1; }
+}
+.quest-waiting { animation: quest-breathe 2.4s ease-in-out infinite; }
+@keyframes quest-breathe {
+  50% { transform: scale(0.94); }
+}
+.quest-ready { animation: quest-ready 0.55s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+.quest-ready .quest-portrait { --who: #5ee08f; }
+@keyframes quest-ready {
+  from { transform: scale(0.8); }
+  50% { transform: scale(1.15); }
+}
+.quest-dot { animation: quest-dot 1.2s ease-in-out infinite; }
+@keyframes quest-dot {
+  50% { opacity: 0.25; }
+}
+.quest-check { animation: quest-pop 0.45s 0.1s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+.quest-countdown-arc { stroke: #ffd36a; transition: stroke-dashoffset 1s linear, stroke 0.3s; filter: drop-shadow(0 0 0.25rem rgb(255 211 106 / 0.8)); }
+.quest-countdown-low .quest-countdown-arc { stroke: #ff5d5d; filter: drop-shadow(0 0 0.3rem rgb(255 93 93 / 0.9)); }
+.quest-countdown-low { animation: quest-throb 1s ease-in-out infinite; }
+@keyframes quest-throb {
+  50% { transform: scale(1.08); }
+}
+.quest-tick { animation: quest-tick 0.35s ease-out both; }
+@keyframes quest-tick {
+  from { transform: scale(1.4); opacity: 0.3; }
+}
+
+/* The payout: podium steps grow up, marbles drop into each purse. */
+.quest-step {
+  transform-origin: bottom;
+  box-shadow: inset 0 0.3rem 0 rgb(255 255 255 / 0.5), inset 0 -1.2rem 1.6rem rgb(0 0 0 / 0.16), 0 1rem 2.4rem rgb(0 0 0 / 0.4);
+  animation: quest-grow 0.6s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+@keyframes quest-grow {
+  from { transform: scaleY(0); }
+}
+.quest-step-gold { background: linear-gradient(180deg, #ffe590 0%, #f5b83c 45%, #d98a1e 100%); }
+.quest-step-silver { background: linear-gradient(180deg, #f6f8fc 0%, #cfd7e5 45%, #9ba7be 100%); }
+.quest-step-bronze { background: linear-gradient(180deg, #f7c08e 0%, #d98b4e 45%, #a85a27 100%); }
+.quest-step-top { position: absolute; inset: 0 0 auto 0; height: 1rem; border-radius: 1.2rem 1.2rem 0 0; background: rgb(255 255 255 / 0.35); }
+.quest-drop { opacity: 0; animation: quest-drop 0.7s cubic-bezier(0.55, 0, 0.9, 0.5) both; }
+@keyframes quest-drop {
+  0% { transform: translate(var(--sx), -30rem); opacity: 0; }
+  10% { opacity: 1; }
+  88% { transform: translate(0, 0.6rem); opacity: 1; }
+  100% { transform: translate(0, 1.4rem); opacity: 0; }
+}
+.quest-purse { transform-origin: 50% 90%; animation: quest-m-bump 0.5s ease-out both; }
+@keyframes quest-m-bump {
+  0%, 100% { transform: none; }
+  40% { transform: scale(1.2, 0.86); }
+  70% { transform: scale(0.94, 1.08); }
+}
+.quest-gain { text-shadow: 0 0.2rem 0 #7a3d00, 0 0 1.2rem rgb(255 200 80 / 0.6); }
+
+/* A Box bought: their color glows, the Box drops in and bounces. */
+.quest-glow-who { background: radial-gradient(45% 45% at 50% 56%, color-mix(in oklab, var(--who) 50%, transparent), transparent 75%); }
+.quest-box-drop { animation: quest-box-drop 1.1s both; }
+@keyframes quest-box-drop {
+  0% { transform: translateY(-42rem) rotate(-14deg); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); }
+  40% { transform: translateY(0) rotate(0) scale(1.18, 0.82); animation-timing-function: cubic-bezier(0.2, 0.8, 0.4, 1); }
+  58% { transform: translateY(-3.5rem) scale(0.94, 1.06); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); }
+  74% { transform: translateY(0) scale(1.06, 0.94); }
+  88% { transform: scale(0.98, 1.02); }
+}
+.quest-box-shadow { background: radial-gradient(closest-side, rgb(30 5 10 / 0.55), transparent); animation: quest-box-shadow 0.8s 0.35s ease-in both; }
+@keyframes quest-box-shadow {
+  from { transform: scale(0.2); opacity: 0; }
+}
+
+/* A duel: the two colors slide in, the pictures charge and lock horns with a flash. */
+.quest-duel-a {
+  background: radial-gradient(60% 60% at 25% 50%, color-mix(in oklab, var(--a) 70%, transparent), transparent 75%), linear-gradient(110deg, color-mix(in oklab, var(--a) 60%, #0d0822), #0d0822);
+  clip-path: polygon(0 0, 56% 0, 44% 100%, 0 100%);
+  animation: quest-from-left 0.45s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.quest-duel-b {
+  background: radial-gradient(60% 60% at 75% 50%, color-mix(in oklab, var(--b) 70%, transparent), transparent 75%), linear-gradient(250deg, color-mix(in oklab, var(--b) 60%, #0d0822), #0d0822);
+  clip-path: polygon(56% 0, 100% 0, 100% 100%, 44% 100%);
+  animation: quest-from-right 0.45s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+@keyframes quest-from-left {
+  from { transform: translateX(-100%); }
+}
+@keyframes quest-from-right {
+  from { transform: translateX(100%); }
+}
+.quest-duel-lines {
+  background: repeating-conic-gradient(from 0deg at 50% 47%, rgb(255 255 255 / 0.07) 0 1.5deg, transparent 1.5deg 9deg);
+  mask-image: radial-gradient(circle at 50% 47%, transparent 18%, #000 60%);
+}
+.quest-bolt path { stroke-dasharray: 1; filter: drop-shadow(0 0 0.4rem #fff) drop-shadow(0 0 1.4rem #ffd36a); animation: quest-draw 0.35s 0.4s ease-out both; }
+@keyframes quest-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+.quest-charge-a { animation: quest-charge-a 0.8s both; }
+.quest-charge-b { animation: quest-charge-b 0.8s both; }
+@keyframes quest-charge-a {
+  0% { transform: translateX(-60rem); animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.6); }
+  64% { transform: translateX(2rem); animation-timing-function: ease-out; }
+  82% { transform: translateX(-1.4rem); }
+}
+@keyframes quest-charge-b {
+  0% { transform: translateX(60rem); animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.6); }
+  64% { transform: translateX(-2rem); animation-timing-function: ease-out; }
+  82% { transform: translateX(1.4rem); }
+}
+/* Locked horns: both shove one way, then the other. */
+.quest-push-a, .quest-push-b { display: inline-flex; animation: quest-shove 0.9s 1s ease-in-out infinite alternate; }
+@keyframes quest-shove {
+  from { transform: translateX(-0.6rem); }
+  to { transform: translateX(0.6rem); }
+}
+.quest-star {
+  background: radial-gradient(circle, #fff8dc 0 25%, #ffd24a 50%, #f07b22 85%);
+  clip-path: polygon(50% 0, 59% 27%, 85% 12%, 73% 39%, 100% 46%, 74% 58%, 90% 85%, 61% 73%, 52% 100%, 42% 73%, 14% 88%, 27% 60%, 0 50%, 26% 39%, 13% 13%, 40% 27%);
+  filter: drop-shadow(0 0 1.5rem rgb(255 190 70 / 0.9));
+  animation: quest-star 0.5s 0.55s cubic-bezier(0.3, 1.6, 0.5, 1) both, quest-m-spin 18s 1.1s linear infinite;
+}
+@keyframes quest-star {
+  from { transform: scale(0) rotate(-60deg); }
+}
+.quest-vs {
+  color: #fff;
+  -webkit-text-stroke: 0.35rem #2b1546;
+  paint-order: stroke fill;
+  text-shadow: 0 0.4rem 0 #2b1546;
+  animation: quest-stamp 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+@keyframes quest-stamp {
+  from { transform: scale(3) rotate(-20deg); opacity: 0; }
+  60% { transform: scale(0.9) rotate(-3deg); opacity: 1; }
+}
+.quest-impact { border-radius: 50%; background: radial-gradient(circle, #fff 0 10%, rgb(255 230 150 / 0.9) 18%, rgb(255 170 60 / 0.4) 35%, transparent 62%); opacity: 0; animation: quest-impact 0.6s ease-out both; }
+@keyframes quest-impact {
+  0% { transform: scale(0.2); opacity: 0; }
+  8% { opacity: 1; }
+  100% { transform: scale(1.7); opacity: 0; }
+}
+.quest-vs-title { text-shadow: 0 0.35rem 0 rgb(0 0 0 / 0.4); animation: quest-title-in 0.6s 0.1s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+.quest-m-shake { animation: quest-m-shake 0.45s ease-out both; }
+@keyframes quest-m-shake {
+  0%, 100% { transform: none; }
+  15% { transform: translate(-1rem, 0.4rem); }
+  30% { transform: translate(0.9rem, -0.5rem); }
+  45% { transform: translate(-0.6rem, 0.3rem); }
+  60% { transform: translate(0.4rem, -0.2rem); }
+  80% { transform: translate(-0.15rem, 0); }
+}
+.quest-m-flash { opacity: 0; animation: quest-m-flash 0.4s ease-out both; }
+@keyframes quest-m-flash {
+  0% { opacity: 0; }
+  12% { opacity: 0.55; }
+  100% { opacity: 0; }
+}
+
+/* The end: the Bonus Boxes turn over, then leave for the winner. */
+.quest-bonus-layer { animation: quest-leave 0.7s ease-in forwards; }
+@keyframes quest-leave {
+  to { opacity: 0; transform: scale(1.08); visibility: hidden; }
+}
+.quest-winner-layer { animation: quest-fade 0.6s ease-out both; animation-delay: var(--start, 0s); }
+/* An award card: face down (a Box on a pattern), then turned over. */
+.quest-card-back {
+  background:
+    repeating-linear-gradient(45deg, rgb(255 211 106 / 0.1) 0 0.2rem, transparent 0.2rem 1.4rem),
+    repeating-linear-gradient(-45deg, rgb(255 211 106 / 0.1) 0 0.2rem, transparent 0.2rem 1.4rem),
+    radial-gradient(circle, #4a2d86, #221245 75%);
+  box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.45);
+  backface-visibility: hidden;
+  animation: quest-card-away 0.3s ease-in forwards;
+}
+@keyframes quest-card-away {
+  to { transform: rotateY(90deg); visibility: hidden; }
+}
+.quest-card-flip { backface-visibility: hidden; animation: quest-flip 0.6s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+@keyframes quest-flip {
+  from { transform: rotateY(-90deg); opacity: 0; }
+  1% { opacity: 1; }
+}
+.quest-crown { animation: quest-crown 0.7s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+@keyframes quest-crown {
+  from { transform: translateY(-12rem) rotate(-25deg); opacity: 0; }
+  70% { transform: translateY(0.5rem) rotate(4deg); opacity: 1; }
+}
+/* A soft shade behind the winner's words, so the falling marbles don't fight them. */
+.quest-spot { background: radial-gradient(closest-side, rgb(30 8 30 / 0.6), transparent); }
+.quest-gold-text {
+  background: linear-gradient(180deg, #fff6c9 10%, #ffd36a 55%, #f39b2a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.quest-panel-in { animation: quest-panel 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+@keyframes quest-panel {
+  from { transform: translateX(12rem); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quest-moment, .quest-moment * { animation: none !important; transition: none !important; }
+  .quest-moment .quest-rain, .quest-moment .quest-m-confetti, .quest-moment .quest-drop, .quest-moment .quest-spark, .quest-moment .quest-impact,
+  .quest-moment .quest-m-flash, .quest-moment .quest-shine, .quest-moment .quest-bonus-layer, .quest-moment .quest-m-burst, .quest-moment .quest-card-back { display: none; }
+}
+
+/* Quick Draw on Quest's TV (src/games/quest/MinigameScreens.tsx): a heartbeat while everyone waits, a flash on GO, a pop when a tap lands. */
+.quest-qd-wait { background-image: radial-gradient(circle at 50% 45%, rgb(244 63 94 / 0.35), transparent 65%); }
+.quest-qd-beat { animation: quest-qd-beat 1.1s ease-in-out infinite; }
+@keyframes quest-qd-beat {
+  0%, 60%, 100% { transform: scale(1); }
+  15% { transform: scale(1.06); }
+  30% { transform: scale(0.98); }
+  45% { transform: scale(1.04); }
+}
+.quest-qd-flash { animation: quest-qd-flash 0.45s ease-out both; }
+@keyframes quest-qd-flash {
+  from { opacity: 0.9; }
+  to { opacity: 0; }
+}
+.quest-qd-pop { animation: quest-qd-pop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.5) both; }
+@keyframes quest-qd-pop {
+  from { transform: scale(0.6); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quest-qd-beat, .quest-qd-pop { animation: none; }
+  .quest-qd-flash { display: none; }
+}
+
+/* Quest's speed duels (src/games/quest/kits/duel.tsx): the move clock empties over the time left. */
+.quest-duel-clock { animation: quest-duel-clock linear forwards; }
+@keyframes quest-duel-clock {
+  to { width: 0; }
 }

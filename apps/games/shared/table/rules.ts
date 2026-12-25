@@ -14,6 +14,8 @@
  * - `toAct` is who has to move now; `result` says how it ended, once it has.
  * - `deadline` and `timeout` run a game's own clock (a turn timer), if it has one.
  * - `bot` is a computer player's move.
+ * - `notifyTurn`, if it's there, says when a seat that has to move hears about it on a
+ *   phone that isn't on the table (worker/turns.ts has the words, the same for every game).
  *
  * Every function is pure: it returns new state and never changes what it's given, so the
  * same rules run in the Durable Object and in the page.
@@ -34,6 +36,8 @@ export interface TableRules<S, M, V, O> {
   id: string;
   minSeats: number;
   maxSeats: number;
+  /** Seats still empty when the host starts get a computer player at this level, so a game for four can start with fewer people. */
+  fill?: BotLevel;
   /** The settings a new table starts with. */
   defaultOptions: O;
   /** Settings the page sent, checked, or null if they aren't valid. */
@@ -56,6 +60,19 @@ export interface TableRules<S, M, V, O> {
   bot(state: S, seat: number, level: BotLevel, rand: () => number): M;
   /** A seat gives up: the state after. Left out, the table ends a 2-seat game and hands a bigger one's seat to the computer. */
   resign?(state: S, seat: number, ctx: Ctx): S;
+  /**
+   * Whether this seat, which has to move now and didn't before, gets a "your turn"
+   * notification (only people who turned them on and don't have the table open do).
+   * `before` is null when the game just started. Left out: every time. A game where seats
+   * get the move often, or for small things, keeps it to the moves that matter.
+   */
+  notifyTurn?(state: S, seat: number, before: S | null): boolean;
+  /**
+   * A game started by invite seats the invited people first, and the first of them moves
+   * first (worker/invite.ts). A game whose settings say who goes first sets them for that
+   * here. Left out: the settings as they are (the first seat already goes first).
+   */
+  inviteFirst?(options: O): O;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

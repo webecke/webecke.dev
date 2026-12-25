@@ -8,7 +8,7 @@
  * page mid-run keeps what you'd earned.
  */
 import { browserStorage, knownUser, slotKey } from '@webecke/sdk/offline';
-import { LEVELS, clearedCount, starReward } from '../../../shared/beacon/campaign';
+import { clearedCount, levelAt, starReward } from '../../../shared/beacon/campaign';
 import { GEAR, GEAR_IDS, SLOTS, equip, gearCost, isOpen, unequip, type GearId, type SlotId } from '../../../shared/beacon/gear';
 import { UPGRADE_IDS, costOf, isUnlocked, type UpgradeId } from '../../../shared/beacon/rules';
 import { BEACON_SAVE, hasCharms, type Save } from '../../../shared/beacon/save';
@@ -101,12 +101,13 @@ export function affordable(save: Save): number {
 
 /** Records a cleared level's stars; returns the new save and the sparks the new stars paid. */
 export function recordLevel(save: Save, n: number, stars: number): { save: Save; reward: number } {
-  const level = LEVELS[n - 1];
+  const level = levelAt(n);
   if (!level) return { save, reward: 0 };
   const before = save.stars[n - 1] ?? 0;
   const after = Math.max(before, Math.min(3, stars));
   const reward = starReward(level, before, after);
   const next = save.stars.slice();
+  while (next.length < n) next.push(0);
   next[n - 1] = after;
   return { save: { ...save, stars: next, sparks: save.sparks + reward, earned: save.earned + reward }, reward };
 }

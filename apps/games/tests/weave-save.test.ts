@@ -42,7 +42,8 @@ describe('Spellweave’s save: reading it back', () => {
 
   it('puts bad values right, and drops levels that don’t exist', () => {
     expect(parse({ stars: [3, 9, -1, 'x', 2.5], best: [100, -5, 1.5] })).toEqual({ stars: [3, 3, 0, 0, 0], best: [100, 0, 0] });
-    expect(parse({ stars: Array(LEVEL_COUNT + 5).fill(1) }).stars).toHaveLength(LEVEL_COUNT);
+    expect(parse({ stars: Array(LEVEL_COUNT + 5).fill(1) }).stars).toHaveLength(LEVEL_COUNT + 5);
+    expect(parse({ stars: Array(150).fill(2) }).stars).toHaveLength(150);
   });
 
   it('reads text the same way (parseProgress)', () => {

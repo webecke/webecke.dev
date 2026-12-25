@@ -4,6 +4,9 @@
  * tabs, the sign-in prompt, the short board beside or under a game, and the list itself.
  * Names and pictures come from usePeople(), as boards hold account ids only.
  *
+ * When a level ends, its drawer shows the top 3 on that level's board, you, and a button to
+ * the whole board (`DrawerLeaderboard`).
+ *
  * Each game says what its board shows (`show`), what to say when it's empty, and how to
  * load it (sending anything waiting on the phone first): Waddles in
  * games/waddle/LeaderboardPage.tsx, Birdle in games/birdle/Leaderboard.tsx and the arcade
@@ -11,7 +14,7 @@
  */
 import { usePeople, useUser } from '@webecke/sdk/react';
 import { Avatar, Button, cn } from '@webecke/ui';
-import { ArrowLeft, LoaderCircle, Trophy } from 'lucide-react';
+import { ArrowLeft, ChevronRight, LoaderCircle, Trophy } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { boardRows, type Leaderboard, type RankedEntry } from '../../shared/boards';
 import { Link, navigate } from '../router';
@@ -101,6 +104,51 @@ export function LeaderboardSection({ title, href, linkLabel = 'All leaderboards'
   );
 }
 
+/** How many people the drawer at the end of a level shows, before you. */
+export const DRAWER_TOP = 3;
+
+/**
+ * In the drawer that opens when a level ends: the level's board, its top 3 and then you if
+ * you're further down (`children`: the game's BoardList with `limit={DRAWER_TOP}` and
+ * `dense`), with a button to the whole board beside its heading, where it stays in sight
+ * on a short phone. Anyone signed out is asked to sign in instead of the list.
+ */
+export function DrawerLeaderboard({
+  title,
+  href,
+  buttonLabel = 'See all',
+  buttonFor = 'the full leaderboard',
+  note,
+  signIn,
+  children,
+}: {
+  title: string;
+  /** A short line under the title, e.g. which runs the board counts. */
+  note?: ReactNode;
+  href: string;
+  buttonLabel?: string;
+  /** What the button opens, for screen readers: "See all" alone says too little. */
+  buttonFor?: string;
+  signIn: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="flex w-full flex-col gap-2" aria-label={title}>
+      <div className="flex items-center gap-2">
+        <Trophy className="size-5 shrink-0 text-[#f59e0b]" aria-hidden />
+        <div className="flex min-w-0 flex-1 flex-col leading-tight">
+          <h3 className="truncate text-base font-bold">{title}</h3>
+          {note && <p className="text-muted-foreground truncate text-xs">{note}</p>}
+        </div>
+        <Button variant="outline" className="h-11 shrink-0 px-3" aria-label={`${buttonLabel}: ${buttonFor}`} onClick={() => navigate(href)}>
+          {buttonLabel} <ChevronRight />
+        </Button>
+      </div>
+      <SignedIn prompt={<SignInPrompt small>{signIn}</SignInPrompt>}>{children}</SignedIn>
+    </section>
+  );
+}
+
 /** What a row shows on the right (`value`, and `detail` under it) and under the name (`note`). */
 export interface RowShows {
   value: ReactNode;
@@ -113,7 +161,8 @@ export interface RowShows {
  * `load` whenever `board` (the board's name) changes, and again when `refresh` goes up;
  * while it reloads the same board, the old one stays up. `limit` shows fewer than the
  * server sent, for a short board beside a game; `compact` hides pictures there on wide
- * screens, where the column is narrow.
+ * screens, where the column is narrow. `dense` makes the rows shorter, for the drawer at
+ * the end of a level, so its buttons still fit on a phone.
  */
 export function BoardList<E extends RankedEntry>({
   board,
@@ -121,6 +170,7 @@ export function BoardList<E extends RankedEntry>({
   refresh = 0,
   limit,
   compact,
+  dense,
   empty,
   show,
 }: {
@@ -129,6 +179,7 @@ export function BoardList<E extends RankedEntry>({
   refresh?: number;
   limit?: number;
   compact?: boolean;
+  dense?: boolean;
   empty: ReactNode;
   show: (entry: E) => RowShows;
 }) {
@@ -140,7 +191,7 @@ export function BoardList<E extends RankedEntry>({
   if (!data) return <Loading />;
   if (rows.length === 0) return empty;
   return (
-    <ol className="flex flex-col gap-2">
+    <ol className={cn('flex flex-col', dense ? 'gap-1.5' : 'gap-2')}>
       {rows.map((row, i) => (
         <LeaderRow
           key={`${row.userId}:${row.rank}`}
@@ -150,6 +201,7 @@ export function BoardList<E extends RankedEntry>({
           me={row.userId === data.me?.userId}
           gap={i === top && i > 0}
           compact={compact}
+          dense={dense}
           {...show(row)}
         />
       ))}
@@ -179,12 +231,12 @@ function useBoard<B>(board: string, load: () => Promise<B>, refresh: number): { 
 /** Gold, silver and bronze for the top three. */
 const MEDAL = ['bg-[#f5c542] text-[#3d2e00]', 'bg-[#cfd8e3] text-[#1f2a37]', 'bg-[#e3a272] text-[#3b1d06]'];
 
-function LeaderRow({ rank, name, picture, me, gap, compact, value, detail, note }: { rank: number; name: string; picture?: string | null; me: boolean; gap: boolean; compact?: boolean } & RowShows) {
+function LeaderRow({ rank, name, picture, me, gap, compact, dense, value, detail, note }: { rank: number; name: string; picture?: string | null; me: boolean; gap: boolean; compact?: boolean; dense?: boolean } & RowShows) {
   return (
-    <li className={cn(gap && 'mt-3 border-t border-dashed pt-3')}>
-      <div className={cn('shadow-card flex items-center gap-3 rounded-xl border px-3 py-2', me ? 'bg-highlight text-highlight-foreground border-transparent' : 'bg-card')}>
-        <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-bold tabular-nums', MEDAL[rank - 1] ?? 'bg-muted')}>{rank}</span>
-        <Avatar name={name} src={picture} className={cn('size-9', compact && 'md:hidden')} />
+    <li className={cn(gap && (dense ? 'mt-1.5 border-t border-dashed pt-3' : 'mt-3 border-t border-dashed pt-3'))}>
+      <div className={cn('shadow-card flex items-center rounded-xl border px-3', dense ? 'gap-2.5 py-1.5' : 'gap-3 py-2', me ? 'bg-highlight text-highlight-foreground border-transparent' : 'bg-card')}>
+        <span className={cn('flex shrink-0 items-center justify-center rounded-full text-sm font-bold tabular-nums', dense ? 'size-7' : 'size-8', MEDAL[rank - 1] ?? 'bg-muted')}>{rank}</span>
+        <Avatar name={name} src={picture} className={cn(dense ? 'size-8' : 'size-9', compact && 'md:hidden')} />
         <span className="flex min-w-0 flex-1 flex-col leading-tight">
           <span className="truncate font-medium">
             {name}

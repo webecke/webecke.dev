@@ -11,6 +11,8 @@
     "./token": "./src/token.ts",
     "./access": "./src/access.ts",
     "./durable": "./src/durable.ts",
+    "./notify": "./src/notify.ts",
+    "./push-sw": "./src/push-sw.ts",
     "./offline": "./src/offline.ts",
     "./outbox": "./src/outbox.ts",
     "./vite": "./src/vite.ts"

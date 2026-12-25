@@ -24,6 +24,7 @@ app directory, an SLA.
 | **Account** | `account.webecke.dev` | Google login (Better Auth), users, groups, grants, admin page, "your apps" page, token signing | Carefully, with tests |
 | **Gate** | every app hostname | Login, access check, hands the app a signed user token | Carefully, with tests |
 | **SDK** | `packages/sdk` (`@webecke/sdk`) | `webeckeApp()`, `getUser()`, `useUser()`; checks tokens | Carefully, with tests |
+| **Notify** | `platform/notify` (Worker `webecke-notify`, no URL) | Sends apps' notifications: holds the push key, encrypts, posts to push services | Carefully, with tests |
 | **Apps** | `apps/<slug>/` → `<slug>.webecke.dev` | Whatever you want | Vibecoded from the template |
 | **Database reader** | `db.webecke.dev` (being built) | A Claude connector (MCP) that lets developers read the databases of the apps they can open | Carefully, with tests |
 
@@ -44,6 +45,7 @@ packages/sdk/            @webecke/sdk
 packages/ui/             @webecke/ui: the shared look (components, sizes, fonts, default colors)
 platform/account/        account.webecke.dev Worker + D1 migrations
 platform/gate/           gate Worker (its wrangler config is partly generated)
+platform/notify/         Notify Worker: sends apps' notifications (no URL)
 apps/_template/          React + Vite + TS app, already wired to the SDK and the shared look (never deployed)
 apps/<slug>/             one folder per app, with its own migrations/
 scripts/new-app.ts       npm run new-app <slug>
@@ -52,7 +54,9 @@ scripts/gen-registry.ts  app.json files → registry.json + gate config
 .github/sandbox.sh       the container app code runs in, in CI; build-app.sh builds one app in it
 AGENTS.md                instructions for coding agents (CLAUDE.md points to it)
 scripts/check-apps.ts    the deploy's checks on every app
-scripts/ci-scope.ts      whether a pull request only changes one app, so CI checks just that one
+scripts/app-notify.ts    the deploy writes apps' Notify binding (apps can't declare it)
+scripts/ci-scope.ts      which apps a change touches, if only apps, so CI and the deploy handle just those
+scripts/deploy-base.mjs  what's live: the commit a deploy compares itself with
 scripts/build-guard.ts   what the build bot's pull requests may change (docs/builders.md)
 apps/build/              build.webecke.dev: builders ask a bot for app changes
 site/                    the portfolio, moved from the repo root (to be overhauled; not part of the platform)
@@ -166,14 +170,26 @@ check it with the public key from `https://account.webecke.dev/.well-known/jwks.
   HttpOnly, Secure, SameSite=Lax). Apps never share a cookie.
 - The gate checks it on every request and forwards it as `x-webecke-user`.
 - **Re-checked every minute.** Once a pass is a minute old (`TOKEN_RECHECK_SECONDS`), the
-  gate asks Account over RPC (`refreshPass(sid, user, app)`) whether that sign-in is still
+  gate asks Account over RPC (`renewPass(renewal, app)`) whether that sign-in is still
   on and the person still has access, and swaps in a fresh pass with their current
   groups. So signing out, group changes and removals reach every app within about a
   minute. Account says no → the gate drops the pass (as if signed out). Account can't
   answer → the gate keeps the pass until it expires, so apps ride out a short outage.
-  Passes without `sid` (from before this) are dropped at their first re-check.
+- **The renewal** is what the gate shows Account to get the next pass: a second JWT
+  (`typ: "webecke-renewal+jwt"`, with only `iss`, `aud`, `sub`, `sid`, `iat` and `exp`) in
+  its own host-only cookie, `__Host-webecke-renewal`. It lasts 7 days, and every fresh pass
+  comes with a fresh one.
+  - It works after the pass has run out. A phone that slept past 30 minutes gets a fresh
+    pass on the app's next request, with no page load and no Sign in button.
+  - It grants nothing alone: Account checks the sign-in and access every time. Signed out,
+    no access, or 7 days unused → the gate drops both cookies. Account can't answer →
+    nobody is signed in (503), but the renewal is kept to try again.
+  - Apps never see it, unlike the pass. A pass that leaks from an app (say, in a log)
+    can't get another, so it's no use after 30 minutes at most. A pass without a renewal
+    is dropped at its first re-check.
 - The re-check doesn't extend the Account sign-in, which lasts 30 days from its last
   use at account.webecke.dev (any sign-in or `/authorize` there rolls it forward).
+  That's why page loads with a pass that ran out still go through `/authorize`.
   After that, the next re-check says no and the person signs in again.
 
 ## Login flow
@@ -241,6 +257,9 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   once the pass is a minute old (see "The user token"). Keys come from Account's JWKS over the `ACCOUNT_WEB` service binding.
   If the keys can't be loaded at all, group-only apps show a 503 page instead of
   clearing cookies.
+- **No valid token, but a renewal** (see "The user token"): the gate renews the pass first,
+  unless the request is from another site or is a page load about to go through Account
+  anyway (below). If that fails, it carries on as follows.
 - **No valid token:**
   - group-only app, page load (`Sec-Fetch-Mode: navigate`, or `Accept: text/html`) →
     redirect to Account to sign in; anything else (`fetch()`, images) → `401
@@ -252,8 +271,8 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   - `GET /_webecke/login?return=…` → sign in (or straight back if already signed in)
   - `GET /_webecke/callback?code|error&state` → checks `state` against the
     `__Host-webecke-state` cookie (random state + return path, 10 min), swaps the code
-    over RPC, sets the token cookie (`Max-Age` = token lifetime), returns
-  - `POST /_webecke/logout?return=…` (same-origin only) → clears the token, gets a logout
+    over RPC, sets the token and renewal cookies (`Max-Age` = their lifetimes), returns
+  - `POST /_webecke/logout?return=…` (same-origin only) → clears the token and renewal, gets a logout
     ticket from Account, 303 to Account's `/logout?ticket=…`
   - `GET /_webecke/me` → `{ user: WebeckeUser | null }` (no-store)
   - `GET /_webecke/human-check` → `{ siteKey }`, the Turnstile widget's public key
@@ -309,7 +328,7 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
     see an answer or a key.
 - **Silent checks never show an error page:** any failure carries on anonymously and
   sets the silent cookie.
-- **Outages:** keys unavailable → group-only apps and `/_webecke/me` answer 503 (the
+- **Outages:** keys unavailable, or Account can't renew a pass that ran out → group-only apps and `/_webecke/me` answer 503 (the
   SDK in apps does the same instead of a 401); public apps carry on anonymously.
 
 ## Account (`account.webecke.dev`)
@@ -382,7 +401,7 @@ client. Better Auth's OAuth Provider plugin is the fallback if that turns out to
   to `public/app-icons/<slug>.png`); the CSP allows only those (`style-src 'self'`, `img-src 'self'`,
   `font-src 'self'`, no inline styles or scripts).
 - RPC entrypoint `AccountRPC` (service binding only): `exchangeCode(code, app)`,
-  `refreshPass(sessionId, userId, app)`, `createLogoutTicket(app, returnPath)`,
+  `renewPass(renewal, app)`, `createLogoutTicket(app, returnPath)`,
   `findPeople(sessionId, userId, app, { query } | { ids })` → `{ ok: true, people }` or
   `{ ok: false, error: 'signed_out' | 'bad_request' | 'rate_limited' }` (`src/people.ts`). Login
   codes remember the sign-in they came from (`auth_tickets.sessionId`), so passes carry it.
@@ -594,7 +613,8 @@ interface WebeckeUser {
   apple-touch-icon. Safari and Chrome don't need a service worker to add or install
   the app, so most apps have none.
 - **Working offline.** An app the owner wants to open with no signal gets the SDK's
-  service worker, never one of its own (`scripts/check-apps.ts` refuses `serviceWorker`
+  offline service worker, never one of its own (an app with notifications also gets the
+  SDK's push-only one; see "Notifications") (`scripts/check-apps.ts` refuses `serviceWorker`
   and `importScripts` in an app's code and a `sw.js` in `public/`, since a hand-written
   one could cache someone's private pages or answers on a shared phone):
   - `webeckeOffline()` from `@webecke/sdk/vite` (a build-only Vite plugin) writes
@@ -666,6 +686,314 @@ interface WebeckeUser {
 4. If it's not for the default groups, edit `access` in `app.json`; for one-off people,
    add grants on the admin page.
 
+## Notifications
+
+_Status: built: the SDK (`@webecke/sdk/notify`, `usePush()`, the service worker, the local
+stand-in), the gate's `/_webecke/push/*`, Account's subscriptions and Notifications page,
+and the Notify Worker. The push key is set up (Dec 2026). Left to check on real devices:
+the end of this section._
+
+Apps can send notifications to people's phones and computers: web push to a
+**Home Screen web app** on iPhone and iPad (iOS/iPadOS 16.4+), and to the browser on
+Android and desktops. No texts or email in this version; the app-facing API doesn't name a
+channel, so either can be added later without changing apps.
+
+**Decided:**
+- **Per app.** Each app is its own site, so the browser keeps its own permission
+  and subscription for each one, and its notifications show under that app's name and icon.
+  Turning on notifications for Recipes on one phone does nothing for Chores, or for
+  Recipes on another device.
+- **Opted in only.** An app can notify only people who turned notifications on for that
+  app, on that device, and who can still open the app. There is no way to notify
+  everyone who can open an app.
+- **People see their own settings, never anyone else's.** An app can show the signed-in
+  person whether they have notifications on for it, and on which devices, so it can have
+  a settings screen. It can't ask about anyone else: whether Grandma turned them on is
+  hers to know.
+- **Managed in both places.** People turn notifications on inside the app (the browser
+  only asks from the app's own site, after a tap). They can turn them off there, or for
+  all their devices on Account's Notifications page.
+- **Builders' apps may have them.** `"notify"` isn't one of the `app.json` settings the
+  build guard locks, so the build bot can turn notifications on for an app open to
+  builders, or a new one. People still have to turn them on themselves.
+- **The database reader sees `push_subscriptions`** like Account's other tables (admins
+  only); only the sign-in tables stay hidden.
+
+### Pieces
+
+```
+app page ──usePush()──► gate /_webecke/push/* ──AccountRPC──► Account (subscriptions in D1)
+                                                                  ▲
+app Worker ──notify()──► Notify Worker ──NotifyRPC (who to send to)┘
+                              └──► push services (Apple, Google, Mozilla, Microsoft)
+```
+
+| Piece | What it does for notifications |
+| --- | --- |
+| **SDK** | `usePush()` in the browser, `notify()` on the server, the push-only service worker |
+| **Gate** | `/_webecke/push/*`: adds who's signed in and which app, passes on to Account |
+| **Account** | Stores subscriptions; decides who may get what; the Notifications page |
+| **Notify** (`platform/notify`, Worker `webecke-notify`, new) | Holds the push signing key; encrypts and sends |
+
+Why a separate Worker: apps need a binding to whatever sends, and that should not be
+Account, which holds the user-token signing key. Notify holds only the push key, has no
+database, and reaches Account through a narrow RPC entrypoint of its own. Account never
+calls Notify. Notify binds Account's `NotifyRPC` and apps bind Notify, so the deploy
+goes Account → Notify → apps.
+
+### Turning it on: `app.json`
+
+```jsonc
+{ "slug": "recipes", "notify": true }
+```
+
+- Without `"notify": true`, the gate answers 404 on `/_webecke/push/*` for that app,
+  Account keeps no subscriptions for it, and the deploy gives it no Notify binding.
+- The deploy adds the binding to the app's `wrangler.jsonc` before deploying it, the
+  way it fills in database ids:
+
+  ```jsonc
+  "services": [{ "binding": "WEBECKE_NOTIFY", "service": "webecke-notify",
+                 "entrypoint": "AppNotify", "props": { "app": "recipes" } }]
+  ```
+
+  Notify reads the app from `ctx.props`. Cloudflare lets only someone who may deploy the
+  receiving Worker set props
+  ([docs](https://developers.cloudflare.com/workers/runtime-apis/context/#props)); here
+  every Worker is in one account that only the deploy touches. Apps can't declare
+  `services` (the app checks refuse them), and the deploy writes this binding after the
+  checks (`scripts/app-notify.ts`, which also refuses a config that already has
+  `services`), so an app can't claim to be another app. As with storage, **CI and the
+  deploy enforce this, not Cloudflare**.
+
+### In the app: `usePush()` (`@webecke/sdk/react`)
+
+```ts
+const { status, devices, busy, error, turnOn, turnOff, turnOffEverywhere } = usePush();
+// status (this device): 'loading' | 'signed-out' | 'unsupported' | 'install-first'
+//   | 'blocked' | 'off' | 'on' | 'unavailable'
+// devices: this person's devices with notifications on for this app, this one included
+//   [{ kind: 'apple' | 'chrome' | 'firefox' | 'edge' | 'other', thisDevice: boolean }]
+// busy: an action is running; error: what went wrong with the last one
+```
+
+- `signed-out`: only signed-in people can have notifications.
+- `unsupported`: this browser can't get push (old iOS, in-app browsers), or the app
+  doesn't send notifications (the gate's key path is 404).
+- `install-first`: iPhone or iPad Safari, not opened from the Home Screen. Push only
+  works there once the site is added to the Home Screen; the app shows how.
+- `blocked`: the person said no to the browser's prompt; only the phone's or browser's
+  settings can undo that.
+- `unavailable`: the gate or Account couldn't answer; it asks again when the page comes back.
+- `turnOn()` must run from a tap or click (Safari refuses the permission prompt
+  otherwise). It asks for permission, subscribes, and sends the subscription to the gate.
+  `turnOff()` unsubscribes and tells the gate. `turnOffEverywhere()` turns them off on
+  all the person's devices for this app, like Account's Notifications page does.
+- **For a settings screen:** `status` says whether this device gets notifications and,
+  if not, why; `devices` says where else they're on (say, "On for your iPhone and
+  Chrome"). `devices` is filled in even when this device can't get push, so a laptop
+  without it can still show "On for your iPhone". Signed out, it's empty.
+- How it subscribes:
+  - Where the page itself offers push (`window.pushManager`, Safari 18.4+), the
+    subscription is made there, with no service worker (Declarative Web Push).
+  - Elsewhere (Chrome, Firefox, Edge, older Safari) the SDK registers its push-only
+    service worker (below) and subscribes through it.
+  - Either way the subscription uses the platform's public push key, from
+    `GET /_webecke/push/key`.
+- On load, when signed in, the SDK asks the gate for the person's status
+  (`/_webecke/push/status`), with this browser's subscription if it has one. If Account
+  doesn't know that subscription (turned off on Account, or the device now belongs to
+  someone else), the status is `off` and the SDK drops the browser's copy. It asks again
+  after `turnOn()`, `turnOff()` and `turnOffEverywhere()`, when the page becomes
+  visible again, and when the signal comes back, so a change on Account or another
+  device shows up. With no signal it says `unavailable` (the person `useUser()` gives
+  offline can't change notifications until the gate answers).
+- **Signing out turns notifications off on that device.** The SDK's `logout()` first
+  asks the browser for this app's subscription and, if there is one, tells the gate
+  (`off`) and unsubscribes (best effort, up to 2 seconds), so a shared iPad stops
+  getting the last person's notifications. It works on every page of every app, whether
+  or not the page used `usePush()`, and sends nothing when notifications are off. Account
+  also moves a subscription to whoever turned it on last (below).
+- The template doesn't ask on first load. Apps offer a "Turn on notifications" button
+  where it makes sense, saying what they'll send.
+
+**The service worker.** Served by the gate at `/_webecke/push/sw.js` (the same file for
+every app, from the SDK; apps can't change it), registered with scope `/_webecke/push/`.
+No page lives under that path, so it never controls the app's pages. It has only
+`push` and `notificationclick` handlers, and no `fetch` handler, so it caches nothing.
+It shows the same JSON message that Safari shows by itself, and on a tap opens the
+message's page only if it's on the app's own site.
+- **Next to the offline worker.** An app that works offline also has the SDK's offline
+  worker (`/sw.js`, scope `/`; see "Working offline"). The two don't overlap: the
+  offline one never answers for `/_webecke/` and has no `push` handler, and this one
+  has no `fetch` handler. Because the offline worker's scope covers every URL, the
+  browser hands it back when asked for `/_webecke/push/`'s registration and ours isn't
+  installed; the SDK checks the scope and ignores it. Both are the SDK's, so apps still
+  never write a service worker (CI refuses one, and app code never names
+  `serviceWorker`: `usePush()` does that inside the SDK).
+
+### Sending: `notify()` (`@webecke/sdk/notify`)
+
+```ts
+import { notify } from '@webecke/sdk/notify';
+
+const { sent } = await notify(env, {
+  to: [personId, …] | 'all', // people's ids, or everyone who turned it on for this app
+  title: 'New recipe',       // required, ≤ 80 characters
+  body: 'Mom added Lemon Bars', // optional, ≤ 300 characters
+  path: '/recipes/42',       // optional, default '/'; a path on this app
+  tag: 'recipe-42',          // optional; replaces an earlier notification with this tag
+});
+```
+
+- Works from request handlers and crons alike. `sent` is the number of devices it went
+  to. It doesn't say who has notifications on, and there's no server-side way to ask:
+  people see their own with `usePush()` (above).
+- `to` takes up to 50 ids per send; `notify()` splits longer lists and drops repeats. An
+  empty list sends nothing (the message is still checked). Ids of people who
+  haven't turned it on, or can no longer open the app, are skipped silently.
+- Text is checked like profile names: no control or invisible formatting characters (the
+  body may have line breaks), trimmed, lengths in characters. `path` goes through
+  `safeReturnPath` and can't be under `/_webecke/`; `tag` is up to 64 letters, digits and
+  `._:-`. `checkMessage()` holds these rules; Notify runs it again on receipt. Anything invalid → `NotifyError` (`bad_request`)
+  and nothing is sent.
+- **Lock screens show notifications to whoever holds the phone.** Apps keep them short
+  and leave out anything private; the page they open shows the rest.
+- Errors: `NotifyError` with `code` `bad_request`, `rate_limited`, `unavailable`
+  (Account or Notify down, or a nonsense answer) or `not_set_up` (no binding: the app has
+  no `"notify": true`). A list split into batches stops at the first failure; earlier
+  batches were sent. Every batch is checked before any is sent. No retries: if a notification matters, the app keeps the
+  thing it's about, and the person sees it when they next open the app.
+
+### Gate: `/_webecke/push/*`
+
+Its own paths, never forwarded. 404 when the app doesn't have `"notify": true`.
+
+- `GET /_webecke/push/key` → `{ key }`, the public push key (`PUSH_PUBLIC_KEY`, a var
+  in `wrangler.base.jsonc`, like the Turnstile site key). Anyone may fetch it. While the
+  var is empty: 404 `{ error: "not_set_up" }`.
+- `GET /_webecke/push/sw.js` → the service worker (`no-cache`). Anyone may fetch it.
+- `POST /_webecke/push/on` `{ endpoint, keys: { p256dh, auth } }` → 204
+- `POST /_webecke/push/off` `{ endpoint }` → 204; `{ all: true }` → 204, every device of
+  this person for this app
+- `POST /_webecke/push/status` `{ endpoint? }` → `{ on: boolean, devices: [{ kind,
+  thisDevice }] }`. `on` is whether `endpoint` is this person's subscription for this
+  app (false without one). Devices are never identified beyond their kind, and endpoints
+  never come back.
+
+The three POSTs follow the rules of `/_webecke/people`: signed in (else 401), same-origin
+only (403 otherwise: `Sec-Fetch-Site: same-origin`, or with no fetch metadata an `Origin`
+of the app itself), a JSON object body ≤ 4 KB (`PUSH_BODY_LIMIT`; else 400). Account
+unreachable → 503. Like every `/_webecke/*` path but login, a pass that ran out is
+renewed first. The gate passes the pass's sign-in, person and
+app to Account (`pushOn`, `pushOff`, `pushStatus` on `AccountRPC`), which checks that the
+sign-in is still on, as `findPeople` does. The person always comes from the pass, never
+from the request, so the only status an app's page can get is the signed-in person's own.
+Account answers `status` and `off` only for subscriptions to this app; another app's
+don't count or show.
+
+### Account
+
+- **D1 table `push_subscriptions`:** id, `userId`, `app`, `endpoint` (unique), `p256dh`,
+  `auth`, `createdAt` (migration `0006`). These are people's data, so they live with the
+  rest of it; `userId` references `user` with `on delete cascade`, so deleting an account
+  deletes its subscriptions.
+- **`pushOn`** checks the subscription before saving:
+  - `endpoint` is `https://` on a known push service only (`pushServiceKind()` in
+    `@webecke/sdk/notify`): `web.push.apple.com`, `fcm.googleapis.com`,
+    `updates.push.services.mozilla.com`, or `<one label>.notify.windows.com` (Edge on
+    Windows uses Microsoft's regional hosts, such as `sg2p.notify.windows.com`). No port,
+    no user info, at most 2048 characters. Notify sends a POST to whatever is stored, so
+    any other host is refused (no using Notify to reach arbitrary URLs), and Account and
+    Notify both check it again when sending.
+  - `p256dh` is a P-256 public key (65 bytes) and `auth` is 16 bytes.
+  - The same endpoint turned on again by someone else moves to them (one device, one
+    person), but only within the same app: an endpoint already stored for another app is
+    refused.
+  - At most 20 subscriptions per person per app; the oldest goes.
+- **Who gets a notification** is decided at send time, never cached: the person has a
+  subscription for the app, and can open the app right now (the access rule: admins, the
+  app's groups, grants; everyone for a public app). Someone removed from a group stops
+  getting notifications within one send, and gets them again if they're added back.
+  Their subscriptions are kept meanwhile.
+- **RPC entrypoint `NotifyRPC`** (only Notify binds it):
+  `pushTargets(app, to)` → the subscriptions to send to (`to` is up to 50 ids or `'all'`;
+  `null` for an app without `"notify": true`), and `dropSubscriptions(app, ids)` for
+  devices the push service says are gone, only ever that app's.
+- **`/notifications`** (signed in), linked from "Your apps": each app the person has
+  notifications on for, with its icon, the kinds of device (Apple, Chrome, Firefox,
+  Edge, from the endpoint's host) and a **Turn off** button that removes all their
+  devices for that app. A plain form, POST, same-origin only, no JavaScript, like
+  `/picture`. Turning on only happens inside an app, so the page says so. Empty: Sherryl
+  sleeping. The page shows only apps in the registry with `"notify": true`. Subscriptions
+  for other apps are ignored everywhere.
+
+### Notify (`platform/notify`)
+
+- Worker `webecke-notify`: no routes, `workers_dev` and `preview_urls` false, no D1.
+  Entrypoint `AppNotify` for apps; its default `fetch` answers 404.
+- Bindings: `ACCOUNT` → `webecke-account`, entrypoint `NotifyRPC`, and two Workers rate
+  limit bindings, `APP_LIMIT` and `PERSON_LIMIT`.
+- Secret `PUSH_PRIVATE_KEY`: a P-256 private JWK (`npm run -s keygen` in
+  `platform/notify`). Its public half is the gate's `PUSH_PUBLIC_KEY` var. **Changing the
+  key ends every subscription** (each one is tied to the key it was made with), so it's
+  changed only if it leaks, and everyone turns notifications on again.
+- `send`: checks the message, asks Account for targets, then for each device
+  encrypts the message (RFC 8291, `aes128gcm`) and POSTs it with a VAPID header (RFC
+  8292: an ES256 JWT, `aud` the push service's origin, `exp` 12 hours, `sub`
+  `https://webecke.dev`, never an email). Written with WebCrypto in a small module of its
+  own (`src/webpush.ts`); its tests pin a message that the `http_ece` reference library
+  (by one of RFC 8291's authors) decrypts. At most 6 requests at a time, never following
+  redirects. Headers: `TTL` 86400 (a phone that's off for a day still gets it; Microsoft's
+  service may not keep it that long), `Urgency: normal`.
+- The message is the Declarative Web Push JSON (`pushPayload()` in
+  `@webecke/sdk/notify`), which Safari shows by itself and the service worker
+  (`PUSH_SW_SOURCE` in `@webecke/sdk/push-sw`, which the gate serves) shows everywhere else:
+
+  ```json
+  { "web_push": 8030,
+    "notification": { "title": "New recipe", "body": "Mom added Lemon Bars",
+                      "navigate": "https://recipes.webecke.dev/recipes/42",
+                      "tag": "recipe-42" } }
+  ```
+
+  The push services can't read it (it's encrypted for the device); Apple, Google,
+  Mozilla and Microsoft see only which device and when.
+- Push service answers: 201 → sent; 404 or 410 → the device is gone, so
+  `dropSubscriptions`; anything else → logged and counted as not sent.
+- Limits (per Cloudflare location, so roughly): `APP_LIMIT`, 30 `notify()` calls a
+  minute per app, and `PERSON_LIMIT`, 10 notifications a minute per app and person. Over
+  the first → `rate_limited`; people over the second are skipped for that call.
+
+### Local dev and tests
+
+- No gate or Notify locally. The SDK's stand-in answers `/_webecke/push/*` (key `null`,
+  which tells `usePush()` it's local), keeps on/off in memory (`devices` holds one
+  `other` device while on) and never asks the browser. `notify()` with no `WEBECKE_NOTIFY` binding and `WEBECKE_DEV_USER` set logs
+  what it would send to the Worker's console and returns `{ sent: 0 }`.
+- With no binding and no dev user, `notify()` throws `not_set_up`: the app forgot
+  `"notify": true`.
+- The stand-in is 404 for an app without `"notify": true`, like the gate.
+- Tests: `fakeNotify()` from `@webecke/sdk/notify` is a binding that records what was sent
+  (`env.WEBECKE_NOTIFY = fakeNotify()`), so tests run without the network.
+
+### Cost
+
+The push services are free. Each `notify()` call is a few Worker requests and one D1
+read; nothing to watch at family scale.
+
+### To check on real devices
+
+Checked while building: `ctx.props` (above), and Edge's push hosts. Left for the first
+app that turns notifications on, on a real iPhone and a desktop browser:
+
+1. Declarative Web Push: whether Safari shows the message by itself when a service
+   worker is also registered (it shouldn't be, given the subscribing rules above), and
+   whether iOS replaces notifications that share a `tag` (one report says iOS 18.4
+   doesn't).
+2. That Safari on iOS lets `subscribe()` run without a tap once permission is granted
+   (for re-subscribing after a key change); if not, the app shows `off`.
+
 ## Deploy (GitHub Actions)
 
 `.github/workflows/deploy.yml`, on every push to `main` and by hand ("Run workflow").
@@ -676,19 +1004,20 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
    so no package's install script runs anywhere.
    - `test`: the app checks, then typechecks and the SDK, UI, Account, gate, scripts
      and app tests, in the sandbox (below).
-   - `plan`: the app checks, and their plan: one entry per app.
+   - `plan`: the app checks, and their plan: one entry per app to build.
    - `app`: one job per app (a matrix over the plan), each on its own runner from a
      clean checkout, so no app's build can touch another's. Each runs the app checks,
-     then `.github/build-app.sh`: the app's `npm run build` and `wrangler deploy
+     then `.github/build-app.sh`: the app's `npm run build` (minus a leading `npm run
+     typecheck &&`, which `test` already covers) and `wrangler deploy
      --dry-run --outdir` (the bundle) in the sandbox; then, outside it, every file in
      git must be unchanged in the sandbox's copy (so the bundle was made from what the
      checks passed), and the bundle and `dist/` must be plain files and folders. Only
      those are uploaded, as the artifact `app-builds-<slug>`.
    - `platform`: builds the app template in the sandbox (never deployed, but every new
-     app starts from it), and packages Account and the gate as the deploy does, without
-     deploying. It runs alongside the others.
+     app starts from it), and packages Account, the gate and Notify as the deploy does,
+     without deploying. It runs alongside the others.
    - `build`: the required check. Passes only if `plan`, every `app` job and `platform`
-     did.
+     did. Pull requests only: the deploy needs every job here to pass anyway.
 
    **The build guard** (`scripts/build-guard.ts`), in `plan`, so it feeds `build`. For a
    pull request whose author ends in `[bot]` (except dependabot and renovate), it fails
@@ -696,19 +1025,29 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
    on the base, and the change leaves who can open it and people's data alone. See
    "Builders" under Apps.
 
-   **One-app pull requests** (`scripts/ci-scope.ts`). When every file a pull request
-   changes is inside one `apps/<slug>/` (not `_template`), apart from lockfile changes
-   that `lockfile-diff.ts --app <slug>` allows, CI checks only that app: `test`
-   typechecks and tests just it, and the matrix builds just it. `platform` skips the
+   **Changes that only touch apps** (`scripts/ci-scope.ts`). When every changed file is
+   inside `apps/<slug>/` folders (not `_template`), apart from lockfile changes that are
+   only those apps' own entries (`lockfile-diff.ts`), CI checks only those apps: `test`
+   typechecks and tests just them, side by side (`.github/typecheck-and-test.sh`), and
+   the matrix builds just them. `platform` skips the
    template. Everything else still runs: the app checks on every app, and packaging
-   Account and the gate (both read every app's `app.json`). Anything else, and every
-   run that isn't a pull request (so every deploy), checks everything. The script
-   compares GitHub's merge commit with its first parent (the base branch's tip), so it
-   sees exactly what merging would change, renames counted on both sides; when in
-   doubt it checks everything. It isn't a security boundary: a pull request that edits
-   it or the workflows changes files outside `apps/`, so it gets a full run and waits
-   for the owner. The deploy doesn't rely on it either: it checks that every app in its
-   own plan has a build artifact.
+   Account, the gate and Notify (Account and the gate read every app's `app.json`). Anything else, an app that was
+   removed included, checks everything. A pull request compares GitHub's merge commit with
+   its first parent (the base branch's tip), so it sees exactly what merging would change;
+   a deploy compares with what's live (next paragraph). Renames count on both sides; when
+   in doubt it checks everything. It isn't a security boundary: a pull request that edits
+   it or the workflows changes files outside `apps/`, so it gets a full run and waits for
+   the owner.
+
+   **What a deploy compares with** (`scripts/deploy-base.mjs`, in deploy.yml's `base`
+   job, before anything else). The commit of the latest deployment GitHub recorded for the
+   `production` environment, not the previous commit: a run that was replaced while
+   waiting, or whose tests failed, never deployed, so its changes go out with the next
+   one. Everything is checked and deployed when that deployment didn't succeed (some apps
+   may be newer than others), when it went back to an older commit than the one before it
+   (someone re-ran an old deploy), when its commit isn't in this one's history, for "Run
+   workflow" and re-runs of all jobs, and when GitHub can't say. Deploys run one at a time,
+   so the answer can't go stale. The job has `deployments: read` and no secrets.
 
    **The sandbox** (`.github/sandbox.sh`) is where all app code runs: tests, builds,
    Vite configs. It's a throwaway container (Ubuntu, pinned by digest and pulled from
@@ -737,7 +1076,8 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
      an app could stand in for `wrangler` or `react`.
    - Then `npm ci --ignore-scripts`, with tools called by path (`node
      node_modules/wrangler/bin/wrangler.js`), never through `npx` or `.bin`.
-   - The app checks again.
+   - The app checks again, on every app. Then the deploy's plan keeps only the apps `test`
+     built, and every one of those must be in it.
    - Each app's build comes only from its own artifact: all `app-builds-*` artifacts
      are downloaded, each into a folder of its own name, and the deploy reads only
      `app-builds-<slug>/` for the apps in its own plan. One that's missing, or holds
@@ -745,19 +1085,24 @@ One run at a time. Setup and troubleshooting: [deploying.md](deploying.md).
    - App databases: any `webecke-app-<slug>` that `wrangler d1 list` doesn't have is
      created (`wrangler d1 create`), then each app's id is written into its
      `wrangler.jsonc`, found by exact name (`scripts/app-databases.ts`).
-   - Then Account's migrations → each app (its D1 migrations, then the bundle from its
-     own artifact with `--no-bundle`, and only its own `dist/`; wrangler uploads any
-     Durable Object `migrations` from its `wrangler.jsonc` that aren't applied yet) →
-     Account (after building its registry, stylesheet, fonts and app icons) → gate
+   - App notifications: each app in the plan with `"notify": true` gets its one
+     `WEBECKE_NOTIFY` binding written into its `wrangler.jsonc`, with its own slug in
+     `props` (`scripts/app-notify.ts`; see Notifications).
+   - Then Account's migrations → Account (after building its registry, stylesheet, fonts
+     and app icons) → Notify (it binds Account's `NotifyRPC`) → each app in the plan (its
+     D1 migrations, then the bundle from its own artifact with `--no-bundle`, and only its
+     own `dist/`; wrangler uploads any Durable Object `migrations` from its
+     `wrangler.jsonc` that aren't applied yet; apps with notifications bind Notify) → gate
      (apps must exist before the gate binds them).
 
-Everything deploys every run, changed or not, so the live site matches `main` even after
-a failed run. Time grows with the number of apps; add change detection if it gets slow.
-(Pull requests already have it, above; the deploy doesn't.)
+Apps deploy when they changed since the last successful deploy. Account, Notify and the gate
+deploy when one of those changes was to an app's `app.json` or `icon.svg`, the only app files they
+are built from (`ci-scope.ts --platform`). Everything deploys after a failed deploy, so the live site still matches
+`main` after a failed run.
 
 **App checks** (`scripts/check-apps.ts`). These are an allow-list: a wrangler key that
 isn't allowed fails, so new kinds of bindings can't slip through.
-- `app.json` is valid (slug = folder, not reserved, valid `access`).
+- `app.json` is valid (slug = folder, not reserved, valid `access`, `notify` true or false).
 - `wrangler.jsonc` only (no `wrangler.toml`/`.json`). Allowed keys: `name`, `main`,
   compatibility settings, `workers_dev`, `preview_urls`, `assets`, `vars`,
   `d1_databases`, `r2_buckets`, `triggers.crons`, `durable_objects`, `migrations`,
@@ -864,8 +1209,9 @@ GitHub as a GitHub App and in the app through its MCP server.
   shipping, live, declined, cancelled). While the bot works it posts short progress
   notes ("Running the tests"), which don't hand the turn back, and the request page shows
   a tracker of where the request is on its way to live. Builders see their own; webecke admins can see
-  everyone's but act only on their own, except that they can close anyone's. Builders
-  can make as many requests as they like; the only limit is the bot's own usage.
+  everyone's, and can write on anyone's (each message records who wrote it, and the page
+  marks an admin's) and close it, but not ship it. Builders can make as many requests as
+  they like; the only limit is the bot's own usage.
 - **Closing without shipping.** The builder who asked, or an admin, can close a request
   that isn't finished (status `cancelled`, shown as CLOSED, with who closed it). The bot
   closes its pull request unmerged and deletes the branch; a request with no branch or
@@ -873,11 +1219,12 @@ GitHub as a GitHub App and in the app through its MCP server.
   already merged a shipping request before it was closed, it may still mark it live.
 - **Ship it.** Only the builder can approve, and only a request in review with a pull
   request. A later message from them, the bot going back to work, or a different pull
-  request takes the approval back. The bot can't mark a request live without one.
+  request takes the approval back; an admin's message doesn't. The bot can't mark a
+  request live without one.
 - **The bot's door** is `/mcp` (in `publicPaths`, so the gate lets it through without a
   sign-in). It answers only requests with the `BOT_TOKEN` secret (compared in constant
   time) and no `Origin` header, so a page in a browser can't use it. It never sees
-  builders' names or emails.
+  emails or builders' names; an admin's message comes with the admin's first name.
 - **Waking the bot.** When something needs it, the Worker POSTs
   `{ event, request_id, url }` to `BOT_WEBHOOK_URL` (https only, optional
   `BOT_WEBHOOK_TOKEN`), never what the builder wrote. Without it the bot polls.
@@ -922,6 +1269,12 @@ GitHub as a GitHub App and in the app through its MCP server.
 - Apps never get other people's emails or a list of users: only the people search and
   lookup, through the gate, which follow each person's profile setting and are rate
   limited. App Workers can't call them (no binding to Account).
+- Notify is the only other Worker an app can call, through one entrypoint (`AppNotify`),
+  and only an app with `"notify": true`. It knows the app from the binding's `props`,
+  which the deploy writes after the checks (apps can't declare `services`), never from
+  the message. It can reach only people who turned notifications on for that app and can
+  open it now, and only on allow-listed push service hosts, so it can't be used to reach
+  other URLs. Its key signs only push requests; it holds no user data.
 - Signing out, group changes and removals reach apps within about a minute (the gate's
   pass re-check). If Account is down, passes keep working until they expire (≤ 30
   minutes), so in an outage those changes wait for Account.
@@ -961,6 +1314,7 @@ Google client and signing key. Whoever runs it manages people from its own admin
    the shared look (`packages/ui`).
 7. ✅ Deploy workflow + app checks (`.github/workflows/deploy.yml`, `scripts/check-apps.ts`).
 8. One-time setup, then a first real app end to end.
+9. Notifications: ✅ SDK; then Account, Notify and the gate (see "Notifications").
 
 ## To check during the build
 

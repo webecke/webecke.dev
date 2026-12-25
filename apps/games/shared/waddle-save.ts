@@ -11,7 +11,7 @@
  * first time it runs the new page, the account, another phone, or a page still running
  * from before. Solves and progress sent to the leader birds carry the name too, and the
  * server turns away anything from a wiped level that doesn't. To wipe again, add a line
- * to `WIPES` and a migration for the server's tables (see migrations/0024).
+ * to `WIPES` and a migration for the server's tables (see migrations/0039).
  */
 import type { SaveSpec } from './saves';
 import { MAX_LEVEL } from './waddle-board';

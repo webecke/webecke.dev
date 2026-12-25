@@ -290,6 +290,8 @@ export const chess: TableRules<State, string, View, Options> = {
   minSeats: 2,
   maxSeats: 2,
   defaultOptions: { side: 'random', clock: null },
+  // Started by invite, the first seat is the person invited: they play white.
+  inviteFirst: (o) => ({ ...o, side: 'white' }),
   parseOptions,
   parseMove,
   start: (_seats, options, ctx: Ctx) => newGame(options, ctx.rand),

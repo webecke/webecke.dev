@@ -21,6 +21,7 @@ import { COMPUTERS } from './computers';
 import { GameLayout, HowToPlay, PlayersBar, ResultPanel, Status, TackPage, VARIANT_NAMES, tallyText, type Side } from './parts';
 import { forfeitLocal, freshLocal, loadLocal, queueResult, saveLocal, youHaveMoved, type LocalGame, type Opponent } from './storage';
 import { useComputer } from './useComputer';
+import { trackPlay } from '../../plays';
 
 /** What each computer says when it wins. */
 const GLOATS = {
@@ -101,6 +102,7 @@ export function LocalPlay({ variant, opponent }: { variant: Variant; opponent: O
   /** A new game: against the computer, `youFirst` says who plays X. */
   function again(youFirst = true) {
     update(freshLocal(level ? (youFirst ? 'O' : 'X') : null, save.score));
+    trackPlay('tack');
     setConfirm(null);
   }
 

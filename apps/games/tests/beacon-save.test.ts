@@ -75,7 +75,9 @@ describe('Beacon’s save: reading one back', () => {
     expect(s.gear.chain).toBe(2);
     expect(s.slots).toEqual(['augment2']);
     expect(s.stars.slice(0, 3)).toEqual([3, 0, 2]);
-    expect(s.stars).toHaveLength(LEVELS.length);
+    expect(s.stars.length).toBeGreaterThanOrEqual(LEVELS.length);
+    expect(parse({ stars: Array.from({ length: 25 }, () => 2) }).stars).toHaveLength(25);
+    expect(parse({ stars: Array.from({ length: 25 }, () => 2) }).stars[24]).toBe(2);
     expect([s.bestWave, s.runs, s.earned, s.speed, s.sound]).toEqual([0, 0, 0, 1, true]);
   });
 

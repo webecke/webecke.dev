@@ -21,9 +21,10 @@
  * **glyph** (marks on the board under the gems, one or two deep) faded, or **relics**
  * brought down to the bottom. Some levels' hex **rises**: every few moves the board moves
  * up a row and a row of hex comes in at the bottom; hex pushed off the top loses the level.
- * Each level has so many moves. Finish its goals and every move left becomes a Fire gem,
- * and every charged gem on the board goes off (the **surge**); the score then earns one to
- * three stars.
+ * Each level has so many moves, and one swap is one move however long its cascades run.
+ * Finish its goals and every move left becomes a Fire gem, and every charged gem on the
+ * board goes off (the **surge**); the score then earns one to three stars. A level whose
+ * only goal is a score plays all its moves instead: reaching the score doesn't end it.
  *
  * The board is COLS × ROWS, one array, row by row from the top. Some cells are closed
  * (`open` false): nothing is ever there, and what falls passes over them. A move resolves
@@ -499,17 +500,20 @@ export function swap(s: WeaveState, a: number, b: number): boolean {
   stage(s, dice, 1, [b, a], combo?.acts ?? [], combo?.fired ?? []);
   settle(s, dice, 2);
 
-  if (goalsMet(s)) return win(s, dice);
+  // A score level plays all its moves: reaching the score early doesn't end it.
+  const early = !playsOut(s);
+  if (early && goalsMet(s)) return win(s, dice);
   if (s.rise) {
     s.untilRise -= 1;
     if (s.untilRise <= 0) {
       rise(s, dice);
       s.untilRise = s.rise.every;
       if (s.phase !== 'play') return true;
-      if (goalsMet(s)) return win(s, dice);
+      if (early && goalsMet(s)) return win(s, dice);
     }
   }
   if (s.movesLeft <= 0) {
+    if (goalsMet(s)) return win(s, dice);
     s.phase = 'lost';
     s.lostTo = 'moves';
     s.frames.push({ kind: 'end', won: false, stars: 0, score: s.score });
@@ -813,6 +817,11 @@ function rise(s: WeaveState, dice: Dice) {
     s.grid[i] = hexCols.has(c) ? { id: s.nextId++, kind: 'hex', hp: 1 } : gem(s, safeColor(s.grid, i, s.colors, dice));
   }
   s.frames.push({ kind: 'rise', grid: [...s.grid], glyph: [...s.glyph], broke });
+  // On a score level whose score is already reached, the hex breaking through ends it won.
+  if (broke && goalsMet(s)) {
+    win(s, dice);
+    return;
+  }
   if (broke) {
     s.phase = 'lost';
     s.lostTo = 'hex';
@@ -821,6 +830,15 @@ function rise(s: WeaveState, dice: Dice) {
   }
   // The new row matches nothing, but what rose with it might.
   settle(s, dice, 1);
+}
+
+/**
+ * Whether a level plays all its moves: one whose only goal is a score. Reaching the score
+ * earns the first star, and every move left is a chance to score more. A level with any
+ * other goal ends as soon as its goals are met, and the moves left become the surge.
+ */
+export function playsOut(s: Pick<WeaveState, 'goals'>): boolean {
+  return s.goals.length > 0 && s.goals.every((g) => g.goal.kind === 'score');
 }
 
 /** Whether every goal is met. */

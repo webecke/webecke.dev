@@ -39,7 +39,9 @@ export function levelSentence(level: Level): string {
     }
   });
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]!;
-  return `${list[0]!.toUpperCase()}${list.slice(1)} in ${level.moves} moves.`;
+  const sentence = `${list[0]!.toUpperCase()}${list.slice(1)} in ${level.moves} moves.`;
+  // A score level plays every move (see playsOut in weave.ts).
+  return levelGoals(level).every((g) => g.kind === 'score') ? `${sentence} Every move scores toward more stars.` : sentence;
 }
 
 function GoalIcon({ goal, className }: { goal: Goal; className?: string }) {

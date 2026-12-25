@@ -3,7 +3,7 @@
  * each with a picture (src/tutorial/art.tsx draws them, by `art`). No React, so the tests
  * can check every game has one.
  */
-import { GAME_IDS, isGameId, type GameId } from '../../shared/games';
+import { isGameId, type GameId } from '../../shared/games';
 
 export interface TutorialStep {
   title: string;
@@ -73,6 +73,18 @@ export const ART_NAMES = [
   'crowns-2',
   'crowns-3',
   'crowns-4',
+  'mahjong-1',
+  'mahjong-2',
+  'mahjong-3',
+  'connect4-1',
+  'connect4-2',
+  'connect4-3',
+  'filler-1',
+  'filler-2',
+  'filler-3',
+  'dots-1',
+  'dots-2',
+  'dots-3',
   'sumo-1',
   'sumo-2',
   'sumo-3',
@@ -80,6 +92,10 @@ export const ART_NAMES = [
   'royale-2',
   'royale-3',
   'royale-4',
+  'rangriot-1',
+  'rangriot-2',
+  'rangriot-3',
+  'rangriot-4',
   'mafia-1',
   'mafia-2',
   'mafia-3',
@@ -88,6 +104,18 @@ export const ART_NAMES = [
   'undertow-2',
   'undertow-3',
   'undertow-4',
+  'tuned-1',
+  'tuned-2',
+  'tuned-3',
+  'tuned-4',
+  'quips-1',
+  'quips-2',
+  'quips-3',
+  'quips-4',
+  'quest-1',
+  'quest-2',
+  'quest-3',
+  'quest-4',
   'questions-1',
   'questions-2',
   'questions-3',
@@ -129,6 +157,33 @@ export const ART_NAMES = [
   'gemnook-2',
   'gemnook-3',
   'gemnook-4',
+  'wordwood-1',
+  'wordwood-2',
+  'wordwood-3',
+  'wordwood-4',
+  'ninefold-1',
+  'ninefold-2',
+  'ninefold-3',
+  'ninefold-4',
+  'skullking-1',
+  'skullking-2',
+  'skullking-3',
+  'nightshift-1',
+  'nightshift-2',
+  'nightshift-3',
+  'nightshift-4',
+  'puppatch-1',
+  'puppatch-2',
+  'puppatch-3',
+  'puppatch-4',
+  'bannerfall-1',
+  'bannerfall-2',
+  'bannerfall-3',
+  'bannerfall-4',
+  'solnox-1',
+  'solnox-2',
+  'solnox-3',
+  'solnox-4',
 ] as const;
 export type ArtName = (typeof ART_NAMES)[number];
 
@@ -462,6 +517,74 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       art: 'crowns-4',
     },
   ],
+  mahjong: [
+    {
+      title: 'Draw, then throw',
+      text: 'You hold 13 tiles. On your turn you draw one, then tap a tile twice to throw it into the middle.',
+      art: 'mahjong-1',
+    },
+    {
+      title: 'Claim a thrown tile',
+      text: 'Finish three the same (pung) from anyone, or a run in one suit (chow) from the player before you.',
+      art: 'mahjong-2',
+    },
+    {
+      title: 'Four sets and a pair',
+      text: 'Win with four sets and a pair. Bigger hands score more faan: one suit, all pungs, dragons, your own wind.',
+      art: 'mahjong-3',
+    },
+  ],
+  connect4: [
+    {
+      title: 'Drop a disc',
+      text: 'On your turn, tap a column, then Send. Your disc falls to the lowest open spot. The lightning bolt skips Send.',
+      art: 'connect4-1',
+    },
+    {
+      title: 'Line up four',
+      text: 'First to get 4 of their own in a row wins: across, up and down, or on a slant.',
+      art: 'connect4-2',
+    },
+    {
+      title: 'Watch for threes',
+      text: 'If they have 3 in a row with an open end, block it. A full board with no four is a draw.',
+      art: 'connect4-3',
+    },
+  ],
+  filler: [
+    {
+      title: 'Pick a color',
+      text: 'You start with one corner. Pick a color and all your land turns that color, taking the free tiles of it that touch you.',
+      art: 'filler-1',
+    },
+    {
+      title: 'Two are blocked',
+      text: 'You can’t pick your own color or the other player’s. Changing color takes it away from them for a turn.',
+      art: 'filler-2',
+    },
+    {
+      title: 'Own more than half',
+      text: 'Land you take is yours for good. Pass half the board and you win on the spot.',
+      art: 'filler-3',
+    },
+  ],
+  dots: [
+    {
+      title: 'Draw a line',
+      text: 'Take turns joining two dots next to each other. On a phone, tap a line to pick it, then tap again to draw it.',
+      art: 'dots-1',
+    },
+    {
+      title: 'Close a box, go again',
+      text: 'Draw a box’s last side and it’s yours, whoever drew the rest. Then you have to draw another line.',
+      art: 'dots-2',
+    },
+    {
+      title: 'Mind the third side',
+      text: 'A box with three sides is a gift to the other player. When every line is drawn, the most boxes wins.',
+      art: 'dots-3',
+    },
+  ],
   sumo: [
     {
       title: 'Your arrow spins',
@@ -499,6 +622,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Last goat standing',
       text: 'The island crumbles as you play. Grab a golden clover to grow big and heavy.',
       art: 'royale-4',
+    },
+  ],
+  rangriot: [
+    {
+      title: 'Throw and catch',
+      text: 'Hold RANG to wind up, let go to throw the way you face. It flies back to you: catch it to throw again.',
+      art: 'rangriot-1',
+    },
+    {
+      title: 'Swipe and dash',
+      text: 'Tap RANG to swipe up close and knock throws away. DASH hops over pits and out of the way.',
+      art: 'rangriot-2',
+    },
+    {
+      title: 'Portals and power-ups',
+      text: 'Portals take you, throws and shots across the arena. Grab power-ups for triple throws, spark bolts, traps and more.',
+      art: 'rangriot-3',
+    },
+    {
+      title: 'Last one standing',
+      text: 'One hit and you’re out of the round. The last critter standing scores a point; first to the target wins.',
+      art: 'rangriot-4',
     },
   ],
   mafia: [
@@ -543,6 +688,72 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Meet and vote',
       text: 'Report a helmet or ring the bell to meet, talk, and vote someone up to the surface.',
       art: 'undertow-4',
+    },
+  ],
+  tuned: [
+    {
+      title: 'Pick up a signal',
+      text: 'Your phone shows a channel between two ends, and where the hidden signal is on it.',
+      art: 'tuned-1',
+    },
+    {
+      title: 'Give a clue',
+      text: 'Write a word or a short phrase that sits right at the signal. With 3 or more, you all write at once.',
+      art: 'tuned-2',
+    },
+    {
+      title: 'Tune your needle',
+      text: 'Clues come up one by one. Everyone else drags their needle to where they think the signal is.',
+      art: 'tuned-3',
+    },
+    {
+      title: 'Score by the bands',
+      text: 'Right on it scores 5, then 3, 2 and 1 further out. Whoever gave the clue gets double the middle score.',
+      art: 'tuned-4',
+    },
+  ],
+  quips: [
+    {
+      title: 'Two prompts each',
+      text: 'It’s played in a Webecke Party. Each round, you get two prompts on your phone. Write something funny for each.',
+      art: 'quips-1',
+    },
+    {
+      title: 'The duel',
+      text: 'Someone else had each of your prompts. Your two answers face off on screen, with no names.',
+      art: 'quips-2',
+    },
+    {
+      title: 'Everyone votes',
+      text: 'Everyone not in the duel votes for the better answer. Take every vote and your rival is Unhorsed!',
+      art: 'quips-3',
+    },
+    {
+      title: 'The Grand Melee',
+      text: 'Last, everyone answers one prompt and votes for a favorite. The top score takes the crown.',
+      art: 'quips-4',
+    },
+  ],
+  quest: [
+    {
+      title: 'A party game on the TV',
+      text: 'It’s played in a Webecke Party with a TV. Each of you is a goat on Goat Mountain, or a team shares one.',
+      art: 'quest-1',
+    },
+    {
+      title: 'Roll and climb',
+      text: 'On your turn, roll on your phone. Spaces pay marbles, cost marbles, give power-ups or start a duel.',
+      art: 'quest-2',
+    },
+    {
+      title: 'A minigame every round',
+      text: 'Everyone plays on their phone. First place gets 10 marbles, then 7, 5, 3, and 1 for the rest.',
+      art: 'quest-3',
+    },
+    {
+      title: 'Buy the Box',
+      text: 'Pass the summit with 20 marbles to buy a Box. The most Boxes wins all the marbles.',
+      art: 'quest-4',
     },
   ],
   questions: [
@@ -772,13 +983,163 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       art: 'gemnook-4',
     },
   ],
+  wordwood: [
+    {
+      title: 'Find every word',
+      text: 'Each word in the list hides in the grid in a straight line. Find them all to clear the level.',
+      art: 'wordwood-1',
+    },
+    {
+      title: 'Drag across it',
+      text: 'Drag from a word’s first letter to its last, or tap the first letter and then the last. Found words stay marked.',
+      art: 'wordwood-2',
+    },
+    {
+      title: 'New ways to hide',
+      text: 'Words start out across and down. Later levels add diagonals, then backwards, and at last every way.',
+      art: 'wordwood-3',
+    },
+    {
+      title: 'Levels grow',
+      text: 'Grids get bigger, with more and longer words. A hint lights a first letter; clear a grid with none for 3 stars.',
+      art: 'wordwood-4',
+    },
+  ],
+  ninefold: [
+    {
+      title: 'One of each',
+      text: 'Fill the empty cells so every row, column and box holds each number once: 1 to 6 on a mini, 1 to 9 on a classic.',
+      art: 'ninefold-1',
+    },
+    {
+      title: 'Tap, then pick',
+      text: 'Tap an empty cell, then a number under the grid. On a keyboard, arrow keys move and number keys fill.',
+      art: 'ninefold-2',
+    },
+    {
+      title: 'Notes and mistakes',
+      text: 'The pencil jots small notes. A wrong number turns red; with the mistake limit on, three starts the puzzle over.',
+      art: 'ninefold-3',
+    },
+    {
+      title: 'Quick, classic or levels',
+      text: 'Play a quick 6×6, a classic 9×9 at any difficulty, the endless levels or today’s puzzle. No hints or mistakes earns 3 stars.',
+      art: 'ninefold-4',
+    },
+  ],
+  skullking: [
+    {
+      title: 'Play with your own cards',
+      text: 'Deal and play Skull King as usual. This phone keeps score: add everyone in seating order and pick who deals first.',
+      art: 'skullking-1',
+    },
+    {
+      title: 'Bids, then tricks',
+      text: 'Once bids are shown, tap in each one. After the last trick, tap in how many each player won.',
+      art: 'skullking-2',
+    },
+    {
+      title: 'Bonuses do the math',
+      text: 'Tap Bonuses for 14s, captures and loot. The phone checks the tricks add up and scores the round. Tap Share so others can watch.',
+      art: 'skullking-3',
+    },
+  ],
+  puppatch: [
+    {
+      title: 'Puppies guard the path',
+      text: 'Baby pups sit on garden spots and bark at pests walking the dirt path to the Cozy Doghouse. Keep the doghouse above 0 HP.',
+      art: 'puppatch-1',
+    },
+    {
+      title: 'Merge matching pups',
+      text: 'Drag a puppy, or tap one then tap a spot. Two of the same breed and level merge into a bigger, stronger pup.',
+      art: 'puppatch-2',
+    },
+    {
+      title: 'Rescue locked friends',
+      text: 'Tap a basket, or wait until no pest is in range, and nearby pups chip it open. The rescued puppy joins you and unlocks that breed.',
+      art: 'puppatch-3',
+    },
+    {
+      title: 'Call more puppies',
+      text: 'Pests drop Treats. Spend them to Call a Puppy onto an open spot. Clear every wave to finish the level.',
+      art: 'puppatch-4',
+    },
+  ],
+  nightshift: [
+    {
+      title: 'Ride the elevators down',
+      text: 'Stand by an elevator and it comes to your floor. Walk in, then hold ↑ or ↓ to ride. Walk out at any floor.',
+      art: 'nightshift-1',
+    },
+    {
+      title: 'Grab every blueprint',
+      text: 'Doors that glow teal hide a blueprint. Stand at one and press ↑ to slip in. The street door opens once you have them all.',
+      art: 'nightshift-2',
+    },
+    {
+      title: 'Duck high, jump low',
+      text: 'Watchbots step out of the other doors and shoot. Duck under high shots and jump over low ones, and shoot back.',
+      art: 'nightshift-3',
+    },
+    {
+      title: 'Lights out',
+      text: 'Jump and shoot a lamp: it falls on any bot below, and the dark slows the rest down for a while.',
+      art: 'nightshift-4',
+    },
+  ],
+  bannerfall: [
+    {
+      title: 'Drag troops onto your side',
+      text: 'Drag a troop card onto your side of the river and let go. The troop finds its own way over a bridge to the enemy keep, fighting whatever it meets.',
+      art: 'bannerfall-1',
+    },
+    {
+      title: 'Gold and farmhands',
+      text: 'Gold comes in by itself. Farmhands bring in more, carrying grain from the fields behind your keep.',
+      art: 'bannerfall-2',
+    },
+    {
+      title: 'Each troop beats another',
+      text: 'Pikemen beat knights, knights beat archers, and archers thin out crowds. Friars heal; sappers blow up towers.',
+      art: 'bannerfall-3',
+    },
+    {
+      title: 'Bring down their keep',
+      text: 'Knock down their towers and keep. Throw a boulder with the catapult and sound the rally horn to help.',
+      art: 'bannerfall-4',
+    },
+  ],
+  solnox: [
+    {
+      title: 'A Sol and a Nox',
+      text: 'Each team is two: Sol, who is day, and Nox, who is night. On a phone, drag to walk and tap Jump. On one keyboard Sol moves with W A S D and Nox with the arrows; up jumps.',
+      art: 'solnox-1',
+    },
+    {
+      title: 'Your own light',
+      text: 'Sol wades through sun pools and Nox through shadow pools. The other one’s pool is deadly, and so are brambles and thorn beetles.',
+      art: 'solnox-2',
+    },
+    {
+      title: 'Help each other through',
+      text: 'Stand on a plate to hold a gate open for your partner, or pull a lever (the Lever button, or down on a keyboard). Touch a flag to come back there after a fall.',
+      art: 'solnox-3',
+    },
+    {
+      title: 'Both to your doors',
+      text: 'The level is done when Sol stands in the sun door and Nox in the moon door. Online, every team plays the same map at once.',
+      art: 'solnox-4',
+    },
+  ],
 };
 
-/** The game whose pages these are, by the path's first part (Waddles' is `waddles`). */
+/** The game whose pages these are, by the path's first part (Waddles' is `waddles`, Sudoku's `sudoku`). */
 export function gameAt(path: string): GameId | null {
   const slug = path.split('/')[1] ?? '';
   if (slug === 'waddles') return 'waddle';
-  return isGameId(slug) && slug !== 'waddle' ? slug : null;
+  if (slug === 'sudoku') return 'ninefold';
+  return isGameId(slug) && slug !== 'waddle' && slug !== 'ninefold' ? slug : null;
 }
 
 /**
@@ -786,30 +1147,8 @@ export function gameAt(path: string): GameId | null {
  * reads up close.
  */
 export function showsTutorial(path: string): boolean {
-  return gameAt(path) !== null && !/^\/(mafia|royale)\/[A-Za-z]{4}\/tv$/.test(path);
+  return gameAt(path) !== null && !/^\/(mafia|undertow|royale|rangriot|tuned)\/(?:[A-Za-z]{2}){2,3}\/tv$/.test(path);
 }
 
 /** The window event that opens the card again (the header's "How to play"). */
 export const OPEN_TUTORIAL = 'games:tutorial';
-
-const KEY = 'games:tutorials-seen:v1';
-
-/** The games whose tutorial this phone has already seen. */
-export function loadSeen(storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): Set<GameId> {
-  try {
-    const v = JSON.parse(storage?.getItem(KEY) ?? '[]') as unknown;
-    return new Set(Array.isArray(v) ? v.filter((id): id is GameId => (GAME_IDS as unknown[]).includes(id)) : []);
-  } catch {
-    return new Set();
-  }
-}
-
-export function markSeen(id: GameId, storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = globalThis.localStorage) {
-  try {
-    const seen = loadSeen(storage);
-    seen.add(id);
-    storage?.setItem(KEY, JSON.stringify([...seen]));
-  } catch {
-    // It'll just show again next time.
-  }
-}

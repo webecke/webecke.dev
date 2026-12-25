@@ -1,7 +1,7 @@
 # Deploying the platform
 
-Every push to `main` deploys the platform: every app under `apps/`, Account
-(`account.webecke.dev`) and the gate. Merging a pull request is the deploy; nobody
+Every push to `main` deploys the platform: the apps under `apps/` that changed, and Account
+(`account.webecke.dev`), Notify (apps' notifications) and the gate when they could be different. Merging a pull request is the deploy; nobody
 runs `npm run deploy` by hand any more.
 
 The portfolio (`site/`, Cloudflare Pages) deploys on its own, as before, and isn't part
@@ -9,7 +9,8 @@ of this. The wedding site is an app here (`apps/wedding/`).
 
 ## How it works
 
-`.github/workflows/deploy.yml`, one run at a time:
+`.github/workflows/deploy.yml`, one run at a time. First it works out what's live
+(`scripts/deploy-base.mjs`), so it only handles the apps that changed since. Then:
 
 1. **Test and build** (`.github/workflows/test.yml`, the same checks every pull
    request gets). If anything fails, nothing deploys.
@@ -17,17 +18,18 @@ of this. The wedding site is an app here (`apps/wedding/`).
    inside a throwaway container with no network (`.github/sandbox.sh`), and no
    package's install scripts run at all.
    - **test:** the app checks, typechecks and all tests.
-   - **Build `<slug>`:** one job per app, each on its own runner from a clean checkout,
+   - **Build `<slug>`:** one job per app being deployed, each on its own runner from a clean checkout,
      so one app's build can't touch another's. It builds and bundles the app, checks
      the build changed no file in git, and uploads the bundle and `dist/` as that
      app's own artifact, `app-builds-<slug>`.
-   - **platform:** builds the app template and packages Account and the gate, without
-     deploying them.
-   - **build:** passes only if every app and **platform** built.
+   - **platform:** builds the app template and packages Account, the gate and Notify,
+     without deploying them.
+   - **build:** passes only if every one of those apps and **platform** built. Pull
+     requests only; a deploy needs all the jobs above to pass anyway.
 
-   A pull request that only changes one app checks and builds just that app
-   (`scripts/ci-scope.ts`; "Deploy" in [platform-spec.md](platform-spec.md)). The
-   deploy always runs everything.
+   A change that only touches apps checks and builds just those apps, on pull requests
+   and deploys alike (`scripts/ci-scope.ts`; "Deploy" in
+   [platform-spec.md](platform-spec.md)).
 2. **Deploy.** Holds the Cloudflare token, and only the steps that talk to Cloudflare
    get it. Nothing from the apps runs here:
    - Before installing anything, `scripts/check-workspace.mjs` checks package names and
@@ -39,20 +41,35 @@ of this. The wedding site is an app here (`apps/wedding/`).
      id into its config, looked up by the app's own database name
      (`scripts/app-databases.ts`). Apps never give an id, so none can point at another
      app's data.
+   - It gives each app with `"notify": true` its binding to Notify, naming that app
+     (`scripts/app-notify.ts`). Apps can't declare bindings to other Workers themselves.
    - It uploads each app's ready-made bundle, taken only from that app's own artifact,
      without rebuilding it.
 
-   Then, in order:
+   Then, in order (all but step 4 only when the platform deploys):
    1. Account's database migrations;
-   2. each app: its database migrations, then the app;
-   3. Account;
-   4. the gate. It goes last because it can only route to apps that already exist.
+   2. Account;
+   3. Notify, which needs Account;
+   4. each app that changed: its database migrations, then the app (apps with
+      notifications need Notify);
+   5. the gate. It goes last because it can only route to apps that already exist.
 
 GitHub's actions are pinned to exact commits, so a changed tag can't change what runs
 next to the token.
 
-Everything is deployed every time, even what didn't change: an unchanged Worker just
-gets an identical new version. That way a failed run is fixed by the next one.
+**What gets deployed.** The apps that changed since the last successful deploy, and Account,
+Notify and the gate if one of those changes was to an app's `app.json` or `icon.svg`, the only app
+files they're built from. Changes from a run that was replaced while waiting, or whose
+tests failed, go out with the next one. Everything is deployed when:
+
+- anything outside the apps' own folders changed (the SDK, UI, scripts, workflows, docs,
+  shared packages in the lockfile), or an app was removed;
+- the last deploy failed partway, so a failed run is still fixed by the next one;
+- someone re-ran an old deploy, or this run is itself a re-run of all jobs;
+- you use **Run workflow**.
+
+The **base** job's log says what it compared with, and the **Scope** step in **test** says
+which apps it picked and why.
 
 ## One-time setup
 
@@ -63,7 +80,7 @@ Give it exactly these permissions:
 
 | Type | Permission | Level | Why |
 | --- | --- | --- | --- |
-| Account | Workers Scripts | Edit | Deploy the apps, Account and the gate |
+| Account | Workers Scripts | Edit | Deploy the apps, Account, Notify and the gate |
 | Account | D1 | Edit | List databases and run migrations |
 | Account | Account Settings | Read | Wrangler reads the account's details |
 | Zone | Workers Routes | Edit | Attach `account.webecke.dev` and each `<slug>.webecke.dev` to its Worker |
@@ -164,10 +181,25 @@ so set it up with as little power as it needs:
 
 To let builders change another app, add `"builders": true` to its `app.json` yourself.
 
+### Notifications' push key
+
+Apps' notifications need a push key, made once. The first deploy with Notify creates the
+Worker; then, from `platform/notify`, signed in to Cloudflare (`npx wrangler login`):
+
+```bash
+npm run -s keygen | npx wrangler secret put PUSH_PRIVATE_KEY
+```
+
+The private key goes straight into Cloudflare and never shows. The terminal prints
+`PUSH_PUBLIC_KEY: B…`: put that in `platform/gate/wrangler.base.jsonc` (`PUSH_PUBLIC_KEY`)
+in a pull request; it's public by design. Until both are set, apps can't turn
+notifications on. Don't make a new key later unless this one leaks: a new key ends every
+subscription, and everyone has to turn notifications on again.
+
 ### 4. Check it
 
 Run it by hand on the **Actions** tab: **Deploy → Run workflow** on `main`. It should go
-green, with Account and the gate each deployed in the last two steps.
+green, with Account, Notify, the apps and the gate deployed in that order.
 
 ## Everyday use
 
@@ -191,6 +223,8 @@ deploy keeps a Worker's existing secrets.
 - **"the build changed files in git"** (a **Build `<slug>`** job): the app's build
   writes into its own source, or anywhere else in the repo. Builds may only write
   `dist/` and other files git ignores.
+- **Notify fails to deploy, naming `NotifyRPC`**: Account didn't deploy first, or doesn't
+  export `NotifyRPC`. Account deploys right before it, so check that step.
 - **A build or test that needs the internet**: there is none in CI. Mock it in tests;
   don't fetch anything while building.
 - **`✗ apps/<slug>: …`**: an app broke one of the platform's rules

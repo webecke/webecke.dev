@@ -5,8 +5,12 @@
  * list them here.
  */
 import { chess } from '../chess-table';
+import { connect4 } from '../connect4';
 import { crowns } from '../crowns';
+import { filler } from '../filler';
 import { heist } from '../heist';
+import { mahjong } from '../mahjong';
+import { dots } from '../dots';
 import { orbit } from '../orbit';
 import { skyfleet } from '../skyfleet';
 import { tidepool } from '../tidepool';
@@ -21,6 +25,10 @@ export const TABLE_GAMES = {
   skyfleet,
   heist,
   crowns,
+  mahjong,
+  connect4,
+  filler,
+  dots,
 } as const satisfies Record<string, AnyRules>;
 
 export type TableGameId = keyof typeof TABLE_GAMES;

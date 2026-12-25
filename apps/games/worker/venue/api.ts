@@ -14,9 +14,17 @@ import { KIND_HEADER, PLAYER_HEADER, type VenueKind } from './wire';
 export const firstName = (user: WebeckeUser) => user.name.trim().split(/\s+/)[0]?.slice(0, 40) || 'Player';
 export const personFor = (user: WebeckeUser): Person => ({ id: user.id, name: firstName(user), picture: user.picture });
 
+/** A new join code. Bytes past the last whole run of the alphabet are skipped, so every letter is as likely. */
 export function newCode(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
-  return [...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
+  const n = CODE_ALPHABET.length;
+  const fair = 256 - (256 % n);
+  let code = '';
+  while (code.length < CODE_LENGTH) {
+    for (const b of crypto.getRandomValues(new Uint8Array(CODE_LENGTH))) {
+      if (b < fair && code.length < CODE_LENGTH) code += CODE_ALPHABET[b % n];
+    }
+  }
+  return code;
 }
 
 /**

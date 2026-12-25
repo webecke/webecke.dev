@@ -11,22 +11,23 @@
  * - At meetings they say a little, follow an accusation they hear (yours too: say a
  *   name), and otherwise mostly skip.
  */
-import { FIXES, ROOMS, STATIONS, findPath, reaches, roomAt, slide, SPEED, GHOST_SPEED, spotById, hits, type FixId } from './map';
+import { SPEED, GHOST_SPEED, type FixId } from './map';
+import type { MapChoice } from './maps';
 import type { ClientMessage, Role } from './online';
 import { DEFAULT_SETTINGS } from './online';
-import { KILL_RANGE, REPORT_RANGE, VISION, apply, createGame, fixNeeded, type Ctx, type Player, type GameData } from './game';
+import { KILL_RANGE, REPORT_RANGE, VISION, apply, createGame, fixNeeded, mapIn, type Ctx, type Player, type GameData } from './game';
 
 export const PRACTICE_YOU = 'you';
 export const PRACTICE_SIZE = 8;
 const BOT_NAMES = ['Pearl', 'Finn', 'Skipper', 'Juno', 'Otto', 'Wren', 'Moss'];
 
 /** A practice game in its lobby, ready to start, with you as `role` (or either). */
-export function newPractice(role: Role | 'any', ctx: Ctx): GameData {
+export function newPractice(role: Role | 'any', ctx: Ctx, map: MapChoice = 'station'): GameData {
   const d = createGame({ code: 'PRAC', host: { id: PRACTICE_YOU, name: 'You', picture: null }, ctx });
   BOT_NAMES.forEach((name, i) => apply(d, `bot${i}`, { t: 'join' }, ctx, { id: `bot${i}`, name, picture: null }));
   const as: Role = role === 'any' ? (ctx.rand() < 0.3 ? 'mimic' : 'diver') : role;
   // As a Mimic you get a computer partner, quicker ambushes, and divers with more to do.
-  d.settings = as === 'mimic' ? { ...DEFAULT_SETTINGS, mimics: 2, talk: 15, vote: 30, cooldown: 20, tasks: 7 } : { ...DEFAULT_SETTINGS, mimics: 1, talk: 15, vote: 30 };
+  d.settings = as === 'mimic' ? { ...DEFAULT_SETTINGS, map, mimics: 2, talk: 15, vote: 30, cooldown: 20, tasks: 7 } : { ...DEFAULT_SETTINGS, map, mimics: 1, talk: 15, vote: 30 };
   apply(d, PRACTICE_YOU, { t: 'start' }, ctx);
   const you = d.players.find((p) => p.id === PRACTICE_YOU)!;
   if (you.role !== as) {
@@ -97,7 +98,7 @@ export class PracticeBots {
       if (!killer) continue;
       for (const b of bots) {
         if (b === killer || !b.alive || b.role !== 'diver') continue;
-        if (reaches(b, killer, VISION.diver)) this.brain(b).saw = killer.key;
+        if (mapIn(d).reaches(b, killer, VISION.diver)) this.brain(b).saw = killer.key;
       }
     }
     this.storyLen = d.story.length;
@@ -127,14 +128,14 @@ export class PracticeBots {
 
     // A helmet in sight: go and report it (Mimics walk away instead).
     if (p.alive && p.role === 'diver') {
-      const body = d.bodies.find((x) => reaches(p, x, VISION.diver));
+      const body = d.bodies.find((x) => mapIn(d).reaches(p, x, VISION.diver));
       if (body) {
-        if (reaches(p, body, REPORT_RANGE - 0.3)) {
-          b.found = { who: body.key, room: roomAt(body.x, body.y)?.name ?? 'corridor' };
+        if (mapIn(d).reaches(p, body, REPORT_RANGE - 0.3)) {
+          b.found = { who: body.key, room: mapIn(d).roomAt(body.x, body.y)?.name ?? 'corridor' };
           this.send(d, p, { t: 'report', key: body.key }, ctx);
           return;
         }
-        if (b.goal?.kind !== 'body') this.goTo(b, p, { kind: 'body', id: body.key }, body, now);
+        if (b.goal?.kind !== 'body') this.goTo(d, b, p, { kind: 'body', id: body.key }, body, now);
       }
     }
 
@@ -143,9 +144,9 @@ export class PracticeBots {
 
     // Sabotage needs fixing: the nearest diver goes.
     if (p.alive && d.sabotage && b.goal?.kind !== 'fix' && b.goal?.kind !== 'body') {
-      const fixes = FIXES.filter((f) => fixNeeded(d, f.id));
+      const fixes = mapIn(d).fixes.filter((f) => fixNeeded(d, f.id));
       const mine = fixes.find((f) => this.nearestTo(d, f) === p) ?? (d.sabotage.kind === 'breach' ? fixes[0] : undefined);
-      if (mine && (p.role === 'diver' || this.rand() < 0.3)) this.goTo(b, p, { kind: 'fix', id: mine.id }, mine, now);
+      if (mine && (p.role === 'diver' || this.rand() < 0.3)) this.goTo(d, b, p, { kind: 'fix', id: mine.id }, mine, now);
     }
     if (b.goal?.kind === 'fix' && !fixNeeded(d, b.goal.id as FixId)) b.goal = null;
 
@@ -153,7 +154,7 @@ export class PracticeBots {
     if (b.goal?.kind === 'stalk') {
       const t = d.players.find((x) => x.key === b.goal!.id);
       if (!t || !t.alive) b.goal = null;
-      else if (now - b.pathAt > 1000) this.goTo(b, p, b.goal, t, now);
+      else if (now - b.pathAt > 1000) this.goTo(d, b, p, b.goal, t, now);
     }
     this.walk(d, p, b, ctx, dt);
   }
@@ -173,14 +174,14 @@ export class PracticeBots {
     const now = ctx.now;
     if (now >= p.killAt) {
       const others = d.players.filter((q) => q.alive && !q.left && q !== p && !q.pipe);
-      const prey = others.filter((q) => q.role === 'diver' && reaches(p, q, KILL_RANGE));
+      const prey = others.filter((q) => q.role === 'diver' && mapIn(d).reaches(p, q, KILL_RANGE));
       for (const t of prey) {
-        const watched = others.some((q) => q !== t && q.role === 'diver' && reaches(q, p, VISION.diver));
+        const watched = others.some((q) => q !== t && q.role === 'diver' && mapIn(d).reaches(q, p, VISION.diver));
         if (watched) continue;
         if (!('error' in this.send(d, p, { t: 'kill', key: t.key }, ctx))) {
           // Walk away from it as if nothing happened.
-          const far = ROOMS[Math.floor(this.rand() * ROOMS.length)]!;
-          this.goTo(b, p, { kind: 'wander', id: far.id }, { x: far.x + far.w / 2, y: far.y + far.h / 2 }, now);
+          const far = mapIn(d).rooms[Math.floor(this.rand() * mapIn(d).rooms.length)]!;
+          this.goTo(d, b, p, { kind: 'wander', id: far.id }, { x: far.x + far.w / 2, y: far.y + far.h / 2 }, now);
           return;
         }
       }
@@ -196,43 +197,43 @@ export class PracticeBots {
       if (now >= p.killAt - 3000 && this.rand() < 0.6) {
         const divers = d.players.filter((q) => q.alive && !q.left && q.role === 'diver');
         const t = divers[Math.floor(this.rand() * divers.length)];
-        if (t) return this.goTo(b, p, { kind: 'stalk', id: t.key }, t, now);
+        if (t) return this.goTo(d, b, p, { kind: 'stalk', id: t.key }, t, now);
       }
-      const s = STATIONS[Math.floor(this.rand() * STATIONS.length)]!;
-      return this.goTo(b, p, { kind: 'wander', id: s.id }, { x: s.x, y: s.y + 0.6 }, now);
+      const s = mapIn(d).stations[Math.floor(this.rand() * mapIn(d).stations.length)]!;
+      return this.goTo(d, b, p, { kind: 'wander', id: s.id }, { x: s.x, y: s.y + 0.6 }, now);
     }
     if (p.role === 'mimic') return; // A Mimic's ghost floats about doing nothing.
     const todo = p.tasks.filter((t) => !t.done);
     if (todo.length && !(b.roam && p.alive)) {
       // The nearest job first.
-      const spots = todo.map((t) => spotById(t.id)!).sort((a, c) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(c.x - p.x, c.y - p.y));
+      const spots = todo.map((t) => mapIn(d).spot(t.id)!).sort((a, c) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(c.x - p.x, c.y - p.y));
       const s = spots[0]!;
-      return this.goTo(b, p, { kind: 'task', id: s.id }, s, now);
+      return this.goTo(d, b, p, { kind: 'task', id: s.id }, s, now);
     }
     if (!p.alive) return;
     b.roam = false;
-    const r = ROOMS[Math.floor(this.rand() * ROOMS.length)]!;
+    const r = mapIn(d).rooms[Math.floor(this.rand() * mapIn(d).rooms.length)]!;
     let to = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
     for (let i = 0; i < 10; i++) {
       const c = { x: r.x + 1 + this.rand() * (r.w - 2), y: r.y + 1 + this.rand() * (r.h - 2) };
-      if (!hits(c.x, c.y)) {
+      if (!mapIn(d).hits(c.x, c.y)) {
         to = c;
         break;
       }
     }
-    this.goTo(b, p, { kind: 'wander', id: r.id }, to, now);
+    this.goTo(d, b, p, { kind: 'wander', id: r.id }, to, now);
   }
 
-  private goTo(b: Brain, p: Player, goal: NonNullable<Brain['goal']>, to: { x: number; y: number }, now: number) {
+  private goTo(d: GameData, b: Brain, p: Player, goal: NonNullable<Brain['goal']>, to: { x: number; y: number }, now: number) {
     b.goal = goal;
     b.pathAt = now;
-    b.path = p.alive ? findPath(p, to) : [{ x: to.x, y: to.y }];
+    b.path = p.alive ? mapIn(d).findPath(p, to) : [{ x: to.x, y: to.y }];
   }
 
   private walk(d: GameData, p: Player, b: Brain, ctx: Ctx, dt: number) {
     const g = b.goal;
     if (!g) return;
-    const spot = g.kind === 'task' || g.kind === 'fix' ? spotById(g.id) : undefined;
+    const spot = g.kind === 'task' || g.kind === 'fix' ? mapIn(d).spot(g.id) : undefined;
     if (spot && Math.hypot(spot.x - p.x, spot.y - p.y) < 1.2) {
       if (!('error' in this.send(d, p, { t: 'open', id: spot.id }, ctx))) b.workUntil = ctx.now + 2500 + this.rand() * 3500;
       else b.goal = null;
@@ -250,13 +251,13 @@ export class PracticeBots {
       const n = b.path[0]!;
       const dd = Math.hypot(n.x - x, n.y - y);
       if (dd <= budget) {
-        const s = slide(x, y, n.x - x, n.y - y, !p.alive);
+        const s = mapIn(d).slide(x, y, n.x - x, n.y - y, !p.alive);
         x = s.x;
         y = s.y;
         budget -= dd;
         b.path.shift();
       } else {
-        const s = slide(x, y, ((n.x - x) / dd) * budget, ((n.y - y) / dd) * budget, !p.alive);
+        const s = mapIn(d).slide(x, y, ((n.x - x) / dd) * budget, ((n.y - y) / dd) * budget, !p.alive);
         x = s.x;
         y = s.y;
         budget = 0;
@@ -297,7 +298,7 @@ export class PracticeBots {
       if (b.said === 1 && b.found) text = `I found ${name(b.found.who)}’s helmet in the ${b.found.room}.`;
       else if (b.saw) text = b.said === 1 ? `It was ${name(b.saw)}! I saw it.` : `Vote ${name(b.saw)}, I’m sure.`;
       else {
-        const room = ROOMS[Math.floor(this.rand() * ROOMS.length)]!.name.toLowerCase();
+        const room = mapIn(d).rooms[Math.floor(this.rand() * mapIn(d).rooms.length)]!.name.toLowerCase();
         const lines = [`I was doing jobs in the ${room}.`, 'Where was everyone?', 'Skip unless someone saw something.', 'I didn’t see anything.', `Who was near the ${room}?`];
         if (p.role === 'mimic') lines.push(`I saw ${name(this.randomOther(d, p, true)?.key ?? null)} near the pipes…`);
         text = lines[Math.floor(this.rand() * lines.length)]!;

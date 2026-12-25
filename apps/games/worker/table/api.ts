@@ -1,7 +1,8 @@
 /**
  * Every table game's API (shared/table/games.ts), each under its own /api/<game>/:
  *
- * - POST tables               open a table; answers its join code (signed in)
+ * - POST tables               open a table; answers its join code (signed in). With
+ *                              { invite: [person…] }, the game starts at once with them (worker/invite.ts)
  * - GET  tables/<code>        is there a table of this game with this code? (anyone; the join box asks)
  * - GET  tables/<code>/socket a WebSocket to the table: to play, or to watch (anyone)
  * - GET  mine                 your tables that aren't finished, your move first (signed in)
@@ -19,6 +20,8 @@ import type { Phase } from '../../shared/table/table';
 import type { Env } from '../env';
 import { fail, json } from '../http';
 import { connect, openVenue, personFor, venueFor } from '../venue/api';
+import { readInvite } from '../invite';
+import { rulesFor } from '../../shared/table/games';
 
 export async function handleTable(game: TableGameId, request: Request, env: Env, user: WebeckeUser | null): Promise<Response> {
   const { pathname } = new URL(request.url);
@@ -42,6 +45,15 @@ export async function handleTable(game: TableGameId, request: Request, env: Env,
 
   if (path === '/tables' && method === 'POST') {
     if (!user) return fail('Sign in to open a table.', 401);
+    const text = await request.text();
+    let body: unknown;
+    try {
+      body = text ? JSON.parse(text) : undefined;
+    } catch {
+      return fail('That request didn’t make sense.', 400);
+    }
+    const invite = readInvite(body, { max: rulesFor(game).maxSeats - 1, self: user.id });
+    if ('error' in invite) return fail(invite.error, 400);
     const since = new Date(Date.now() - CODE_REUSE_MS).toISOString();
     const open = await env.DB.prepare(
       `select count(*) as n from table_games where host_id = ? and game = ? and phase in ('lobby', 'playing') and updated_at > ?`,
@@ -54,7 +66,7 @@ export async function handleTable(game: TableGameId, request: Request, env: Env,
       max: MAX_HOSTED,
       tooMany: `You have ${MAX_HOSTED} tables open already. Finish or close one first.`,
       failed: 'Couldn’t open a table. Try again.',
-      create: (code) => venueFor(env, code).create('table', { code, game, host: personFor(user), reuseAfterMs: CODE_REUSE_MS }),
+      create: (code) => venueFor(env, code).create('table', { code, game, host: personFor(user), reuseAfterMs: CODE_REUSE_MS, invite }),
     });
   }
 
@@ -62,14 +74,13 @@ export async function handleTable(game: TableGameId, request: Request, env: Env,
     if (!user) return fail('Sign in to see your tables.', 401);
     const since = new Date(Date.now() - CODE_REUSE_MS).toISOString();
     const rows = await env.DB.prepare(
-      `select s.code, s.phase, s.your_move, s.updated_at, g.players
-       from table_seats s join table_games g on g.code = s.code and g.created_at = s.created_at
-       where s.user_id = ? and s.game = ? and s.phase in ('lobby', 'playing') and s.updated_at > ?
-       order by s.your_move desc, s.updated_at desc limit 20`,
+      `select ref as code, phase, your_move, players, updated_at from seats
+       where user_id = ? and game = ? and phase in ('waiting', 'playing') and updated_at > ?
+       order by your_move desc, updated_at desc limit 20`,
     )
       .bind(user.id, game, since)
-      .all<{ code: string; phase: Phase; your_move: number; updated_at: string; players: number }>();
-    return json(rows.results.map((r): YourTable => ({ code: r.code, phase: r.phase, players: r.players, yourMove: r.your_move === 1, updatedAt: r.updated_at })));
+      .all<{ code: string; phase: 'waiting' | 'playing'; your_move: number; updated_at: string; players: number }>();
+    return json(rows.results.map((r): YourTable => ({ code: r.code, phase: r.phase === 'waiting' ? 'lobby' : r.phase, players: r.players, yourMove: r.your_move === 1, updatedAt: r.updated_at })));
   }
 
   if (path === '/records' && method === 'GET') {

@@ -12,7 +12,9 @@ import type { ClientMessage, TableView } from '../../shared/table/online';
 import { applyMessage, botName, createTable, nextAlarm, timeout, view, type Person, type TableData, type Seat } from '../../shared/table/table';
 import type { TableGameId } from '../../shared/table/games';
 import type { BotLevel } from '../../shared/table/rules';
+import { trackPlay } from '../plays';
 import { useLiveSocket } from '../useLiveSocket';
+import { useAskForTurns } from '../components/TurnPings';
 
 export interface TableHandle<V = unknown, O = unknown> {
   table: TableView<V, O> | null;
@@ -25,8 +27,18 @@ export interface TableHandle<V = unknown, O = unknown> {
 }
 
 export function useOnlineTable<V, O>(game: TableGameId, code: string, signedInAs: string | undefined): TableHandle<V, O> {
-  const sock = useLiveSocket<TableView<V, O>, ClientMessage>(`/api/${game}/tables/${code}/socket`, signedInAs);
-  return { table: sock.game, send: sock.send, error: sock.error, connected: sock.connected, gone: sock.gone, local: false };
+  const sock = useLiveSocket<TableView<V, O>, ClientMessage>(`/api/${game}/tables/${code}/socket`, signedInAs, undefined, { closeWhenHidden: true });
+  const askForTurns = useAskForTurns();
+  const { send: sendRaw } = sock;
+  // A first move online is a tap on a game with other people: the moment to ask for turn notifications.
+  const send = useCallback(
+    (m: ClientMessage) => {
+      if (m.t === 'move') askForTurns();
+      sendRaw(m);
+    },
+    [askForTurns, sendRaw],
+  );
+  return { table: sock.game, send, error: sock.error, connected: sock.connected, gone: sock.gone, local: false };
 }
 
 /** Who sits at a local table: people passing the phone (by name), and computer players. */
@@ -66,6 +78,10 @@ export function useLocalTable<V, O>(make: () => TableData): LocalTable<V, O> {
   const [data, setData] = useState<TableData>(make);
   const makeRef = useRef(make);
   makeRef.current = make;
+
+  // Every deal is a go: opening the page and Play again alike. A local table isn't saved,
+  // so a reload deals a new one too. The key keeps StrictMode's second run from counting.
+  useEffect(() => trackPlay(data.game, `local:${data.createdAt}`), [data.game, data.createdAt]);
 
   // The game's own clock.
   useEffect(() => {

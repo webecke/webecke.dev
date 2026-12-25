@@ -1,0 +1,43 @@
+/**
+ * What every Quest minigame's screens get and give (src/games/quest/minigames/): each
+ * minigame's own view, everyone's names and pictures, and `send` for its messages (Quest
+ * wraps them as `{ t: 'mg', m }`).
+ */
+import { useEffect, useState, type ReactNode } from 'react';
+
+export interface MinigameProps {
+  view: unknown;
+  people: Record<string, { name: string; picture: string | null }>;
+  /** Who's playing, in order. */
+  players: string[];
+  you: string | null;
+  send: (m: unknown) => void;
+  disabled: boolean;
+  /** Each player's team color, on the TV (their goat's). */
+  colors?: Record<string, string>;
+}
+
+export interface MinigameScreens {
+  Phone(props: MinigameProps): ReactNode;
+  Tv(props: MinigameProps): ReactNode;
+}
+
+export const nameOf = (p: MinigameProps, k: string) => p.people[k]?.name ?? 'Someone';
+
+/** Seconds left, counting down on the page between updates. */
+export function useSecondsLeft(ms: number | null): number | null {
+  const [at] = useState(() => Date.now());
+  const [now, setNow] = useState(at);
+  const [base, setBase] = useState({ ms, at });
+  if (base.ms !== ms) setBase({ ms, at: Date.now() });
+  useEffect(() => {
+    if (ms === null) return;
+    const id = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [ms]);
+  return base.ms === null ? null : Math.max(0, Math.ceil((base.ms - (now - base.at)) / 1000));
+}
+
+export function Panel({ children }: { children: ReactNode }) {
+  return <div className="flex flex-col gap-4">{children}</div>;
+}

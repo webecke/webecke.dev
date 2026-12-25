@@ -7,6 +7,12 @@
  * The game sends `{ t: 'state', game }` after every change, `{ t: 'error', message }` when
  * it refuses something, and `{ t: 'gone' }` when there's no such game. Anything else goes
  * to `onOther`, outside React (Undertow's positions, ten times a second).
+ *
+ * `closeWhenHidden` (Tack and the table games) lets go of the connection the moment the
+ * page is hidden and connects again when it's shown. A game counts whoever is connected as
+ * looking at it, and skips their turn notifications (worker/turns.ts); a phone keeps a
+ * hidden page's connection open for a while, so without this the notification for a move
+ * made just after someone switched away never came.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -20,6 +26,8 @@ export interface LiveSocket<G, C> {
   /** The last thing the game refused, until the next change. */
   error: string | null;
   send: (message: C) => void;
+  /** Sends if connected, else drops it without a word: for many small messages a second (a stick, a position). */
+  sendQuiet: (message: C) => void;
 }
 
 const PING_MS = 25_000;
@@ -29,7 +37,13 @@ const PING_MS = 25_000;
  * in ('' for nobody), or undefined while that's still loading; it waits, so the game sees
  * the right person.
  */
-export function useLiveSocket<G, C>(path: string, signedInAs: string | undefined, onOther?: (message: unknown) => void): LiveSocket<G, C> {
+export function useLiveSocket<G, C>(
+  path: string,
+  signedInAs: string | undefined,
+  onOther?: (message: unknown) => void,
+  options: { closeWhenHidden?: boolean } = {},
+): LiveSocket<G, C> {
+  const closeWhenHidden = options.closeWhenHidden === true;
   const [game, setGame] = useState<G | null>(null);
   const other = useRef(onOther);
   other.current = onOther;
@@ -44,9 +58,11 @@ export function useLiveSocket<G, C>(path: string, signedInAs: string | undefined
     let retry: ReturnType<typeof setTimeout> | undefined;
     let ping: ReturnType<typeof setInterval> | undefined;
     let failures = 0;
+    /** Hidden, with `closeWhenHidden`: not connected on purpose until it's shown. */
+    let away = false;
 
     const connect = () => {
-      if (stopped || (socket.current && socket.current.readyState <= WebSocket.OPEN)) return;
+      if (stopped || away || (socket.current && socket.current.readyState <= WebSocket.OPEN)) return;
       clearTimeout(retry);
       const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${path}`);
       socket.current = ws;
@@ -75,7 +91,7 @@ export function useLiveSocket<G, C>(path: string, signedInAs: string | undefined
         clearInterval(ping);
         if (socket.current === ws) socket.current = null;
         setConnected(false);
-        if (stopped) return;
+        if (stopped || away) return;
         failures++;
         // A socket that never opened may be for a game that doesn't exist: a plain
         // request to the same address says (404), where a WebSocket can't.
@@ -92,7 +108,14 @@ export function useLiveSocket<G, C>(path: string, signedInAs: string | undefined
     };
 
     const onShow = () => {
-      if (document.visibilityState === 'visible') connect();
+      if (document.visibilityState === 'visible') {
+        away = false;
+        connect();
+      } else if (closeWhenHidden) {
+        away = true;
+        clearTimeout(retry);
+        socket.current?.close();
+      }
     };
     connect();
     document.addEventListener('visibilitychange', onShow);
@@ -105,7 +128,7 @@ export function useLiveSocket<G, C>(path: string, signedInAs: string | undefined
       socket.current = null;
     };
     // A new sign-in means a new connection, as someone else.
-  }, [path, signedInAs]);
+  }, [path, signedInAs, closeWhenHidden]);
 
   const send = useCallback((message: C) => {
     const ws = socket.current;
@@ -113,5 +136,10 @@ export function useLiveSocket<G, C>(path: string, signedInAs: string | undefined
     else setError('Reconnecting… try again in a moment.');
   }, []);
 
-  return { game, gone, connected, error, send };
+  const sendQuiet = useCallback((message: C) => {
+    const ws = socket.current;
+    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
+  }, []);
+
+  return { game, gone, connected, error, send, sendQuiet };
 }

@@ -6,7 +6,7 @@
  * were charms get back every spark spent on charms, and keep the charm slots they bought
  * as augment slots.
  */
-import { LEVELS } from './campaign';
+import { LEVELS, MAX_LEVEL } from './campaign';
 import { GEAR, GEAR_IDS, OLD_SLOT_IDS, SLOT_IDS, charmRefund, cleanLoadout, freshGear, freshLoadout, type GearLevels, type Loadout, type SlotId } from './gear';
 import { UPGRADE_IDS, UPGRADES, noLevels, type Levels } from './rules';
 import { maxList, whole, type SaveSpec } from '../saves';
@@ -60,7 +60,7 @@ export function cleanSave(raw: unknown): Save {
     gear,
     slots,
     loadout: v.loadout === undefined ? freshLoadout() : cleanLoadout(v.loadout, gear, slots),
-    stars: LEVELS.map((_, i) => whole(gotStars[i], 3)),
+    stars: Array.from({ length: Math.min(MAX_LEVEL, Math.max(LEVELS.length, gotStars.length)) }, (_, i) => whole(gotStars[i], 3)),
     bestWave: whole(v.bestWave, 100000),
     runs: whole(v.runs),
     earned: whole(v.earned),

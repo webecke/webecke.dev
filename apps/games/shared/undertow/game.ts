@@ -1,6 +1,6 @@
 /**
- * One Undertow game's rules, run by its Durable Object (worker/undertow/) and by practice
- * games in the page. No React.
+ * One Undertow game's rules, run in a Webecke Party room (activity.ts, in the room's
+ * Durable Object) and by practice games in the page. No React.
  *
  * Unlike Mafia's, these change the game in place: people walk about ten times a second,
  * and copying the game each time would be waste. `apply` and `tick` say what changed, so
@@ -14,24 +14,13 @@
  *   seconds, or the Mimics win). Finding a helmet, or ringing the bell, calls a meeting.
  * - **Meeting**: talk, then vote. Most votes is sent up to the surface; a tie, or more
  *   skips, sends nobody. The dead are ghosts: they can't vote or be heard by the living,
- *   but they drift through walls and divers' ghosts can still do their jobs.
+ *   but they drift through walls and divers' ghosts can still do their jobs. Ghosts don't
+ *   learn who the Mimics are until the game ends.
  * - The divers win when every Mimic is gone or every job is done; the Mimics when they're
  *   as many as the divers left, or when the hull gives way.
  */
-import {
-  BELL,
-  FIXES,
-  GHOST_SPEED,
-  RADIUS,
-  SPEED,
-  STATIONS,
-  hits,
-  pipeById,
-  reaches,
-  spawnPoints,
-  spotById,
-  type FixId,
-} from './map';
+import { GHOST_SPEED, RADIUS, SPEED, type FixId, type GameMap } from './map';
+import { MAP_IDS, mapOf, type MapId } from './maps';
 import {
   CHAT_MAX,
   DEFAULT_SETTINGS,
@@ -87,6 +76,8 @@ export interface Player {
   /** How far they may still walk (it fills up with time), and when that was worked out. */
   budget: number;
   movedAt: number;
+  /** Where they stood until when, over the last `AMBUSH_LAG_MS`: [x, y, until]. */
+  trail?: [number, number, number][];
   warp: number;
   tasks: { id: string; done: boolean }[];
   opened: { id: string; at: number } | null;
@@ -117,6 +108,8 @@ export interface RecordRow {
 
 export interface GameData {
   code: string;
+  /** The map this dive is on (none: it began before there was a choice). */
+  map?: MapId;
   createdAt: string;
   updatedAt: string;
   version: number;
@@ -167,8 +160,15 @@ export const PIPE_RANGE = 1.2;
 export const VISION = { diver: 5.5, mimic: 7.5, dark: 2.2 } as const;
 /** Server slack on top of the ranges, for the half-second a phone's picture lags. */
 const SLACK = 0.4;
+/**
+ * An ambush counts where the diver was this long ago too: the Mimic's phone shows
+ * everyone a moment late, so a diver stepping away as the Mimic taps still counts.
+ */
+export const AMBUSH_LAG_MS = 400;
 
-export const isFix = (id: string): id is FixId => FIXES.some((f) => f.id === id);
+export const isFix = (id: string): id is FixId => id === 'fuse' || id === 'valve-west' || id === 'valve-east';
+/** The map a dive is on. */
+export const mapIn = (d: GameData): GameMap<MapId> => mapOf(d.map);
 
 function newKey(rand: () => number, taken: Set<string>): string {
   for (;;) {
@@ -322,7 +322,7 @@ function applyInner(d: GameData, userId: string | null, m: ClientMessage, ctx: C
       if (me.pipe) return no('Get out of the pipe first.');
       const body = d.bodies.find((b) => b.key === m.key);
       if (!body) return no('That helmet’s gone.');
-      if (!reaches(me, body, REPORT_RANGE + SLACK)) return no('Get closer to the helmet.');
+      if (!mapIn(d).reaches(me, body, REPORT_RANGE + SLACK)) return no('Get closer to the helmet.');
       callMeeting(d, me, body.key, ctx);
       return ALL;
     }
@@ -332,7 +332,7 @@ function applyInner(d: GameData, userId: string | null, m: ClientMessage, ctx: C
       if (me.bells <= 0) return no('You’ve rung the bell as often as you may.');
       if (d.sabotage?.kind === 'breach') return no('No meetings while the hull is cracking!');
       if (now < d.bellAt) return no('The bell isn’t ready yet.');
-      if (dist(me, BELL) > BELL_RANGE + SLACK) return no('Go to the bell in the moon pool.');
+      if (dist(me, mapIn(d).bell) > BELL_RANGE + SLACK) return no('Get closer to the bell.');
       me.bells--;
       callMeeting(d, me, null, ctx);
       return ALL;
@@ -411,7 +411,11 @@ function start(d: GameData, ctx: Ctx): Outcome {
   const now = ctx.now;
   const order = shuffle(d.players.map((_, i) => i), ctx.rand);
   const mimics = new Set(order.slice(0, d.settings.mimics));
-  const spawns = spawnPoints(n);
+  // Drawn afresh each dive, so Play again on Surprise me moves on.
+  const picked = d.settings.map;
+  d.map = picked === 'random' ? MAP_IDS[Math.floor(ctx.rand() * MAP_IDS.length)]! : picked;
+  const map = mapIn(d);
+  const spawns = map.spawnPoints(n);
   const first = now + REVEAL_MS;
   d.players.forEach((p, i) => {
     const role: Role = mimics.has(i) ? 'mimic' : 'diver';
@@ -422,12 +426,13 @@ function start(d: GameData, ctx: Ctx): Outcome {
       known: false,
       x: spawns[i]!.x,
       y: spawns[i]!.y,
-      facing: spawns[i]!.x > 22.5 ? -1 : 1,
+      facing: spawns[i]!.x > map.gather.x ? -1 : 1,
       budget: 0,
       movedAt: first,
+      trail: [],
       steppedAt: 0,
       warp: p.warp + 1,
-      tasks: shuffle(STATIONS.map((s) => s.id), ctx.rand)
+      tasks: shuffle(map.stations.map((s) => s.id), ctx.rand)
         .slice(0, d.settings.tasks)
         .map((id) => ({ id, done: false })),
       opened: null,
@@ -467,7 +472,8 @@ function move(d: GameData, me: Player, x: number, y: number, now: number): Outco
   me.budget = Math.min(3, me.budget + (Math.max(0, now - me.movedAt) / 1000) * speed * 1.5);
   me.movedAt = now;
   const step = Math.hypot(x - me.x, y - me.y);
-  const bad = step > me.budget + 0.05 || x < 0 || y < 0 || x > 46 || y > 30 || (me.alive && hits(x, y, RADIUS - 0.05));
+  const map = mapIn(d);
+  const bad = step > me.budget + 0.05 || x < 0 || y < 0 || x > map.w || y > map.h || (me.alive && map.hits(x, y, RADIUS - 0.05));
   if (bad) {
     // Too far too fast, or into a wall: back to where the game had them.
     me.warp++;
@@ -476,10 +482,11 @@ function move(d: GameData, me: Player, x: number, y: number, now: number): Outco
   me.budget -= step;
   if (Math.abs(x - me.x) > 0.01) me.facing = x < me.x ? -1 : 1;
   if (step > 0.01) me.steppedAt = now;
+  if (step > 0.01) me.trail = [...(me.trail ?? []).filter((p) => p[2] >= now - AMBUSH_LAG_MS).slice(-5), [me.x, me.y, now]];
   me.x = x;
   me.y = y;
   if (me.opened) {
-    const s = spotById(me.opened.id);
+    const s = map.spot(me.opened.id);
     if (s && dist(me, s) > USE_RANGE + 1) me.opened = null;
   }
   return NOTHING;
@@ -492,13 +499,15 @@ function kill(d: GameData, me: Player, key: string, ctx: Ctx): Outcome {
   if (ctx.now < me.killAt) return no('Not yet: you need to wait.');
   const t = byKey(d, key);
   if (!t || !t.alive || t.left || t.role !== 'diver' || t.pipe) return no('You can’t get them.');
-  if (!reaches(me, t, KILL_RANGE + SLACK)) return no('Get closer.');
+  const map = mapIn(d);
+  const range = KILL_RANGE + SLACK;
+  const lately = (t.trail ?? []).some(([x, y, until]) => until >= ctx.now - AMBUSH_LAG_MS && map.reaches(me, { x, y }, range));
+  if (!map.reaches(me, t, range) && !lately) return no('Get closer.');
   t.alive = false;
   t.opened = null;
+  t.trail = [];
   d.bodies.push({ key: t.key, x: t.x, y: t.y, suit: t.suit });
-  me.x = t.x;
-  me.y = t.y;
-  me.warp++;
+  // The Mimic stays where they are: no jump onto the helmet.
   me.killAt = ctx.now + d.settings.cooldown * 1000;
   d.story.push({ at: secs(d, ctx.now), k: 'taken', who: t.key, by: me.key });
   checkWin(d, ctx);
@@ -508,7 +517,7 @@ function kill(d: GameData, me: Player, key: string, ctx: Ctx): Outcome {
 function open(d: GameData, me: Player, id: string, now: number): Outcome {
   if (d.phase !== 'play') return NOTHING;
   if (me.pipe) return no('Get out of the pipe first.');
-  const spot = spotById(id);
+  const spot = mapIn(d).spot(id);
   if (!spot) return no('There’s nothing like that here.');
   if (isFix(id)) {
     if (!me.alive) return no('Ghosts can’t fix that.');
@@ -523,7 +532,8 @@ function open(d: GameData, me: Player, id: string, now: number): Outcome {
   return NOTHING;
 }
 
-export function fixNeeded(d: GameData, id: FixId): boolean {
+/** Whether this fix is still to do, for the rules and for pages alike. */
+export function fixNeeded(d: { sabotage: { kind: SabotageKind; fixed: FixId[] } | null }, id: FixId): boolean {
   const s = d.sabotage;
   if (!s || s.fixed.includes(id)) return false;
   return s.kind === 'lights' ? id === 'fuse' : id !== 'fuse';
@@ -534,7 +544,7 @@ function done(d: GameData, me: Player, id: string, ctx: Ctx): Outcome {
   const o = me.opened;
   if (!o || o.id !== id) return no('Start that job first.');
   if (ctx.now - o.at < MIN_TASK_MS) return no('That was too quick.');
-  const spot = spotById(id)!;
+  const spot = mapIn(d).spot(id)!;
   if (dist(me, spot) > USE_RANGE + 1) return no('You walked away.');
   me.opened = null;
   if (isFix(id)) {
@@ -559,8 +569,9 @@ function done(d: GameData, me: Player, id: string, ctx: Ctx): Outcome {
 function pipe(d: GameData, me: Player, to: string | null, now: number): Outcome {
   if (d.phase !== 'play') return NOTHING;
   if (me.role !== 'mimic' || !me.alive) return no('Only Mimics fit in the pipes.');
+  const map = mapIn(d);
   if (!me.pipe) {
-    const p = to ? pipeById(to) : undefined;
+    const p = to ? map.pipe(to) : undefined;
     if (!p) return no('There’s no pipe there.');
     if (dist(me, p) > PIPE_RANGE + SLACK) return no('Get closer to the pipe.');
     me.pipe = p.id;
@@ -570,10 +581,10 @@ function pipe(d: GameData, me: Player, to: string | null, now: number): Outcome 
     me.budget = 0;
     return ME;
   } else {
-    if (!pipeById(me.pipe)!.links.includes(to)) return no('That pipe doesn’t go there.');
+    if (!map.pipe(me.pipe)!.links.includes(to)) return no('That pipe doesn’t go there.');
     me.pipe = to;
   }
-  const p = pipeById(me.pipe)!;
+  const p = map.pipe(me.pipe)!;
   me.x = p.x;
   me.y = p.y;
   me.opened = null;
@@ -585,7 +596,7 @@ function callMeeting(d: GameData, by: Player, body: string | null, ctx: Ctx) {
   const now = ctx.now;
   d.story.push({ at: secs(d, now), k: body ? 'report' : 'bell', by: by.key, who: body ?? undefined });
   for (const p of d.players) if (!p.alive) p.known = true;
-  const spawns = spawnPoints(d.players.length);
+  const spawns = mapIn(d).spawnPoints(d.players.length);
   d.players.forEach((p, i) => {
     Object.assign(p, { opened: null, pipe: null, vote: null, x: spawns[i]!.x, y: spawns[i]!.y, warp: p.warp + 1 });
   });
@@ -668,7 +679,7 @@ function finish(d: GameData, side: Role, why: WinWhy, ctx: Ctx): true {
 
 /**
  * The clock: ends the reveal, moves a meeting along, and lets a cracked hull give way.
- * Run it often (the Durable Object does ten times a second while a game is on).
+ * Run it often (a party room does ten times a second while a game is on).
  */
 export function tick(d: GameData, ctx: Ctx): Outcome {
   const now = ctx.now;
@@ -729,6 +740,7 @@ export function positions(d: GameData, viewerId: string | null, now: number): Po
   const viewer = find(d, viewerId);
   const me = viewer && !viewer.left ? viewer : undefined;
   const range = visionOf(d, me);
+  const map = mapIn(d);
   const out: Pos[] = [];
   for (const p of d.players) {
     if (p.left) continue;
@@ -736,7 +748,7 @@ export function positions(d: GameData, viewerId: string | null, now: number): Po
       if (p.pipe) continue;
       // Ghosts are seen only by ghosts.
       if (!p.alive && !(me && !me.alive)) continue;
-      if (range !== Infinity && !reaches(me!, p, range + 0.5)) continue;
+      if (range !== Infinity && !map.reaches(me!, p, range + 0.5)) continue;
     }
     const flags = (p.alive ? 0 : GHOST) | (p.facing < 0 ? FACING_LEFT : 0) | (now - p.steppedAt < 250 ? WALKING : 0);
     out.push([p.key, Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100, flags]);
@@ -744,22 +756,34 @@ export function positions(d: GameData, viewerId: string | null, now: number): Po
   return out;
 }
 
+/**
+ * The game for a TV the whole room can see (a party room's TV): what someone watching
+ * gets, less what only the dark hides. A watcher's page could show helmets nobody has
+ * found yet, and (from `positions`) where everyone is; the room mustn't learn either, so
+ * a TV gets no helmets here and no positions at all (activity.ts).
+ */
+export function tvView(d: GameData, now: number, online: Set<string> = new Set(), watching = 0): GameView {
+  return { ...view(d, null, now, online, watching), bodies: [] };
+}
+
 /** The game as `viewerId` may see it. */
 export function view(d: GameData, viewerId: string | null, now: number, online: Set<string> = new Set(), watching = 0): GameView {
   const viewer = find(d, viewerId);
   const me = viewer && !viewer.left ? viewer : undefined;
   const over = d.phase === 'over' || d.phase === 'cancelled';
-  // Ghosts know everything; so does everyone once it's over.
+  // Ghosts know who's gone (they see each other); everyone knows everything once it's over.
   const allSeeing = over || (me !== undefined && !me.alive && d.phase !== 'lobby');
   const mimic = me?.role === 'mimic';
+  // Ghosts don't learn who the Mimics are: only the end tells them.
   const knowsRole = (p: Player) =>
-    allSeeing || p === me || (mimic && p.role === 'mimic') || (d.settings.reveal && p.known && !p.alive && !p.left && d.story.some((s) => s.k === 'surfaced' && s.who === p.key));
+    over || p === me || (mimic && p.role === 'mimic') || (d.settings.reveal && p.known && !p.alive && !p.left && d.story.some((s) => s.k === 'surfaced' && s.who === p.key));
   const mt = d.meeting;
   const ghostChat = me !== undefined && !me.alive;
   const left = (t: number | null) => (t === null ? null : Math.max(0, t - now));
   const diverJobs = d.players.filter((p) => p.role === 'diver' && !p.left).flatMap((p) => p.tasks);
   return {
     code: d.code,
+    map: mapIn(d).id,
     phase: d.phase,
     round: d.round,
     host: d.host.id === viewerId,

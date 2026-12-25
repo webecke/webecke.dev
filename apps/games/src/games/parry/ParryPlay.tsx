@@ -15,6 +15,7 @@ import { Fit } from '../../components/PlayFrame';
 import { ArcadePage, BoonPick, Overlay, OverlayButton, RunOver, RunStatus, finishRun, keyDirection, useKeys, type FinishedRun } from '../arcade/Arcade';
 import { loadBest } from '../arcade/storage';
 import { haptic } from '../waddle/haptics';
+import { trackPlay } from '../../plays';
 
 /** Unit vectors for up, right, down, left (canvas y grows downward). */
 const VEC: readonly [number, number][] = [
@@ -55,6 +56,13 @@ export function ParryPlay() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const last = useRef<number | null>(null);
   const [mode, setMode] = useState<'ready' | 'play' | 'paused'>('ready');
+  // A run starts when the page leaves 'ready' (Start, tap, Enter), and with each Play
+  // again; carrying on after a pause isn't a new one.
+  const wasMode = useRef(mode);
+  useEffect(() => {
+    if (mode === 'play' && wasMode.current === 'ready') trackPlay('parry');
+    wasMode.current = mode;
+  }, [mode]);
   const [, setTick] = useState(0);
   const [over, setOver] = useState<{ run: FinishedRun; newBest: boolean } | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -154,6 +162,7 @@ export function ParryPlay() {
     fx.current = { sparks: [], labels: [], flash: null, swing: 0 };
     setOver(null);
     setMode('play');
+    trackPlay('parry');
   }
 
   useKeys((e) => {

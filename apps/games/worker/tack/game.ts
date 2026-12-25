@@ -56,14 +56,18 @@ export interface RecordRow {
 export type Change = { data: GameData } | { error: string };
 
 /** A new game, waiting for someone to join. `xSeat` 0 means the host plays X first. */
-export function createGame(input: { id: string; variant: Variant; host: Seat; hostPlaysX: boolean; now: Date }): GameData {
+/**
+ * A new game. With a `guest` (invited: worker/invite.ts) it starts at once, the guest
+ * playing X so they move first; otherwise it waits for someone to open its link.
+ */
+export function createGame(input: { id: string; variant: Variant; host: Seat; hostPlaysX: boolean; now: Date; guest?: Seat }): GameData {
   const stamp = input.now.toISOString();
   return {
     id: input.id,
     variant: input.variant,
-    status: 'waiting',
-    seats: [input.host],
-    xSeat: input.hostPlaysX ? 0 : 1,
+    status: input.guest ? 'active' : 'waiting',
+    seats: input.guest ? [input.host, input.guest] : [input.host],
+    xSeat: input.guest ? 1 : input.hostPlaysX ? 0 : 1,
     round: 1,
     moves: [],
     ending: null,
@@ -103,6 +107,14 @@ function finish(d: GameData, ending: Ending, moves: number[], now: Date): Change
     finishedAt: stamp,
   }));
   return changed(d, now, { status: 'finished', moves, ending, tally, rematch: [], unreported: [...d.unreported, ...records] });
+}
+
+/** Someone opened the game: their seat takes their own name and picture, in place of what an invite said. Null when nothing changed. */
+export function refreshSeat(d: GameData, who: Seat): GameData | null {
+  const i = d.seats.findIndex((s) => s.id === who.id);
+  const seat = d.seats[i];
+  if (!seat || (seat.name === who.name && seat.picture === who.picture)) return null;
+  return { ...d, seats: d.seats.map((s, j) => (j === i ? who : s)) as GameData['seats'] };
 }
 
 export function join(d: GameData, who: Seat | null, now: Date): Change {

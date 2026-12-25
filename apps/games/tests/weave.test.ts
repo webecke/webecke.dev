@@ -11,6 +11,7 @@ import {
   findMatches,
   findMove,
   levelGoals,
+  playsOut,
   startLevel,
   swap,
   type Goal,
@@ -170,8 +171,9 @@ describe('goals', () => {
   });
 
   it('wins once every goal is met, turns moves left into a surge, and earns stars', () => {
-    const s = playing(['1121023'], { goals: [{ kind: 'score', target: 10 }], stars: [10, 2000, 1_000_000] });
-    s.goals = [{ goal: { kind: 'score', target: 10 }, left: 10 }];
+    const goal: Goal = { kind: 'gems', color: 1, count: 3 };
+    const s = playing(['1121023'], { goals: [goal], stars: [1, 2000, 1_000_000] });
+    s.goals = [{ goal, left: 3 }];
     swap(s, at(8, 2), at(8, 3));
     expect(s.phase).toBe('won');
     expect(s.frames.some((f) => f.kind === 'surge')).toBe(true);
@@ -179,6 +181,66 @@ describe('goals', () => {
     expect(s.earned).toBe(2);
     expect(s.movesLeft).toBe(0);
     expect(s.grid.some((p) => p?.kind === 'storm' || (p?.kind === 'gem' && p.power))).toBe(false); // Every charge went off.
+  });
+
+  it('spends one move on a swap, however long its cascades run', () => {
+    // Real level 1 boards, first moves that set off three clears or more.
+    let checked = 0;
+    for (let seed = 1; seed <= 400 && checked < 5; seed++) {
+      const s = startLevel(levelAt(1)!, seed);
+      for (const m of allMoves(s.grid)) {
+        const c = structuredClone(s);
+        swap(c, m[0], m[1]);
+        if (clears(c).length < 3) continue;
+        expect(c.frames.filter((f) => f.kind === 'swap')).toHaveLength(1);
+        expect(c.phase).toBe('play'); // A score level never ends on its first move.
+        expect(c.movesLeft).toBe(s.movesLeft - 1);
+        checked++;
+        break;
+      }
+    }
+    expect(checked).toBe(5);
+  });
+
+  it('keeps a score level going after its score is reached, then wins on the last move', () => {
+    const goal: Goal = { kind: 'score', target: 10 };
+    const s = playing(['1121023'], { goals: [goal], stars: [10, 1_000_000, 2_000_000] });
+    s.goals = [{ goal, left: 10 }];
+    expect(playsOut(s)).toBe(true);
+    swap(s, at(8, 2), at(8, 3));
+    expect(s.goals[0]!.left).toBe(0);
+    expect(s.phase).toBe('play'); // Reached, but 29 moves are still to play.
+    expect(s.movesLeft).toBe(29);
+    expect(s.frames.some((f) => f.kind === 'won' || f.kind === 'surge')).toBe(false);
+    while (s.phase === 'play') {
+      const m = findMove(s.grid)!;
+      swap(s, m[0], m[1]);
+    }
+    expect(s.phase).toBe('won');
+    expect(s.moves).toBe(30); // Every move was played.
+    expect(s.frames.at(-1)).toMatchObject({ kind: 'end', won: true });
+    expect(s.earned).toBe(1);
+  });
+
+  it('wins a score level that runs out of moves with its score reached', () => {
+    const goal: Goal = { kind: 'score', target: 10 };
+    const s = playing(['1121023'], { goals: [goal], moves: 1 });
+    s.goals = [{ goal, left: 10 }];
+    s.movesLeft = 1;
+    swap(s, at(8, 2), at(8, 3));
+    expect(s.phase).toBe('won');
+  });
+
+  it('ends a level with other goals as soon as they are met, even with a score goal too', () => {
+    const goals: Goal[] = [
+      { kind: 'gems', color: 1, count: 3 },
+      { kind: 'score', target: 10 },
+    ];
+    const s = playing(['1121023'], { goals });
+    s.goals = goals.map((goal) => ({ goal, left: goal.kind === 'score' ? goal.target : goal.count }));
+    expect(playsOut(s)).toBe(false);
+    swap(s, at(8, 2), at(8, 3));
+    expect(s.phase).toBe('won');
   });
 
   it('loses when the moves run out', () => {
@@ -196,6 +258,16 @@ describe('goals', () => {
     swap(s, at(8, 2), at(8, 3));
     expect(s.phase).toBe('lost');
     expect(s.lostTo).toBe('hex');
+  });
+
+  it('wins a score level whose score is reached when the hex breaks through', () => {
+    const goal: Goal = { kind: 'score', target: 10 };
+    const s = playing(['1121023'], { goals: [goal], rise: { every: 1, hex: 3 } });
+    s.goals = [{ goal, left: 10 }];
+    for (const c of [4, 5, 6]) s.grid[at(0, c)] = { id: 5 + c, kind: 'hex', hp: 3 };
+    s.untilRise = 1;
+    swap(s, at(8, 2), at(8, 3));
+    expect(s.phase).toBe('won');
   });
 });
 
@@ -221,8 +293,21 @@ describe('the levels', () => {
     expect(chapterOf(10)).toBe(0);
     expect(chapterOf(11)).toBe(1);
     expect(levelAt(0)).toBeNull();
-    expect(levelAt(51)).toBeNull();
+    expect(levelAt(51)).not.toBeNull();
     expect(levelAt(2.5)).toBeNull();
+  });
+
+  it('keeps the first 50, then makes more from the number, with no last level', () => {
+    for (let n = 1; n <= 50; n++) expect(levelAt(n)).toBe(LEVELS[n - 1]);
+    for (const n of [51, 150, 300, 1000]) {
+      const level = levelAt(n)!;
+      expect(level.n).toBe(n);
+      expect(() => checkLayout(level)).not.toThrow();
+      expect(level.moves).toBeGreaterThanOrEqual(10);
+      expect(level.goals.length).toBeGreaterThan(0);
+      expect(startLevel(level, 1).grid.length).toBeGreaterThan(0);
+    }
+    expect(levelAt(1_000_000)).toBeNull();
   });
 
   it('gives every level a sound layout, goals, rising stars and enough moves', () => {
@@ -281,6 +366,10 @@ describe('progress', () => {
     expect(isOpen(p, 2)).toBe(true);
     expect(isOpen(p, 3)).toBe(false);
     expect(nextLevel(p)).toBe(2);
+    const past = { stars: Array.from({ length: 50 }, () => 1), best: [] };
+    expect(nextLevel(past)).toBe(51);
+    expect(isOpen(past, 51)).toBe(true);
+    expect(isOpen(past, 52)).toBe(false);
   });
 
   it('keeps the most stars and the best score', () => {

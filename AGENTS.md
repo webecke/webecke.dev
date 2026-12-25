@@ -23,7 +23,8 @@ changing platform code.
 
 ## Ground rules
 
-- **`main` is production.** Every push to `main` deploys every app, Account and the gate
+- **`main` is production.** Every push to `main` deploys the apps that changed (all of them
+  if anything outside the apps changed), and Account and the gate when they could differ
   ([docs/deploying.md](docs/deploying.md)). Work on a branch and open a pull request;
   never push to `main`.
 - **Never deploy or touch production yourself.** Don't run `wrangler deploy`,
@@ -79,9 +80,10 @@ npx tsx scripts/build-guard.ts --base origin/main --author <name>[bot]   # would
 ```
 
 The CI on every pull request runs these same checks, and also builds every app and the
-template, and packages Account and the gate. A pull request that only changes one app
-(`scripts/ci-scope.ts`) gets that app's typecheck, tests and build, the checks on every app, and
-Account and the gate packaged; the rest is skipped. Run them before saying something is done, and
+template, and packages Account and the gate. A pull request that only changes apps
+(`scripts/ci-scope.ts`) gets those apps' typechecks, tests and builds, the checks on every app,
+and Account and the gate packaged; the rest is skipped. Deploys do the same with what changed
+since the last successful one. Run them before saying something is done, and
 report failures as they are.
 
 In one workspace: `npm test -w @webecke/account`, or `cd platform/account && npm run dev`.
@@ -143,6 +145,12 @@ breaks one:
 - **Spam on public forms:** list the form's paths in `humanCheck` in `app.json` and use
   `useHumanCheck()`; the gate checks with Cloudflare Turnstile. Never add Turnstile keys
   or your own check to an app.
+- **Notifications come from the SDK only:** `"notify": true` in `app.json`, `usePush()`
+  from `@webecke/sdk/react` for the on/off button and settings screen, and `notify()` from
+  `@webecke/sdk/notify` to send (see the SDK README). Never add push libraries, push keys
+  or a service worker of the app's own. People turn them on themselves, from a tap; an
+  app can only reach people who did. Lock screens show notifications to whoever holds the
+  phone, so keep them short and leave out anything private.
 - **Builders:** `"builders": true` in `app.json` lets the build bot change the app
   (`docs/builders.md`). Only the owner turns it on.
 - **Who can open it:** `access` in `apps/<slug>/app.json`. Leave out the field for

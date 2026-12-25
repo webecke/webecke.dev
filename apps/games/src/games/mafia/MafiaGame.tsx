@@ -1,100 +1,22 @@
 /**
- * One Mafia game (/mafia/<CODE>), live over a WebSocket. Everyone sees the same town (who's
- * alive, the news, the votes) and their own secrets: their role, their night move, what
- * they found out. On a phone: the stage, then your part, then the town. On a desktop the
- * town sits beside your part. For a TV, open TV mode (`/mafia/<CODE>/tv`, TvGame.tsx): it
- * shows only what the whole room may see, even on a laptop signed in as a player.
+ * One Mafia game on screen, in a Webecke Party room (PartyMafia.tsx) or in practice
+ * (Practice.tsx). Everyone sees the same town (who's alive, the news, the votes) and their
+ * own secrets: their role, their night move, what they found out. On a phone: the stage,
+ * then your part, then the town. On a desktop the town sits beside your part. The room's
+ * TV shows only what the whole room may see (TvGame.tsx).
  */
-import { useUser } from '@webecke/sdk/react';
-import { Alert, AlertDescription, Button, ButtonLink, Dialog, Label, NativeSelect } from '@webecke/ui';
-import { Check, Eye, FastForward, LoaderCircle, LogOut, Square, Tv, UserX, WifiOff, X } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Button, ButtonLink, Dialog, Label, NativeSelect } from '@webecke/ui';
+import { Check, FastForward, LogOut, OctagonX, UserX, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { ClientMessage, GameView, PlayerView } from '../../../shared/mafia/online';
-import { useLiveSocket } from '../../useLiveSocket';
 import { Scene, type SceneTime } from './art';
-import { LobbyPanel } from './Lobby';
 import { MafiaPage, Panel, PlayerRow, Countdown, SoundSwitches } from './parts';
 import { DayPanel, HunterPanel, NightPanel, OverPanel, RolesPanel, type PlayProps } from './Play';
 import { buzz, cue, speak } from './sound';
-import { forgetLastGame, saveLastGame } from './storage';
 import { WINNER_WORDS, narration } from './words';
 
-export function MafiaGame({ code }: { code: string }) {
-  const { user, loading } = useUser();
-  const sock = useLiveSocket<GameView, ClientMessage>(`/api/mafia/games/${code}/socket`, loading ? undefined : (user?.id ?? ''));
-  const g = sock.game;
-  // When each state arrived, so the clock counts from then.
-  const stamp = useMemo(() => (g ? Date.now() : 0), [g]);
-  const byKey = useMemo(() => new Map((g?.players ?? []).map((p) => [p.key, p])), [g]);
-  const who = useCallback((key: string) => byKey.get(key), [byKey]);
-
-  useEffect(() => {
-    if (g?.you && g.phase !== 'over' && g.phase !== 'cancelled') saveLastGame(code);
-    if (g?.phase === 'cancelled') forgetLastGame(code);
-  }, [g?.you, g?.phase, code]);
-
-  if (sock.gone)
-    return (
-      <MafiaPage title="Mafia">
-        <p className="py-8 text-center text-lg">There’s no game with the code {code}. Games nobody opens for a month are cleared away.</p>
-        <ButtonLink href="/mafia">Back to Mafia</ButtonLink>
-      </MafiaPage>
-    );
-  if (!g)
-    return (
-      <MafiaPage title={`Mafia · ${code}`}>
-        <p className="text-muted-foreground flex items-center gap-2 py-10">
-          <LoaderCircle className="size-5 animate-spin" /> Finding the town…
-        </p>
-      </MafiaPage>
-    );
-
-  return (
-    <GameScreen
-      g={g}
-      send={sock.send}
-      connected={sock.connected}
-      who={who}
-      stamp={stamp}
-      title={
-        <span className="flex items-baseline gap-2">
-          Mafia <span className="font-heading text-(--gold) tracking-[0.2em]">{g.code}</span>
-        </span>
-      }
-      action={
-        <>
-          {g.watching > 0 && (
-            <span className="text-muted-foreground mr-1 flex items-center gap-1 text-sm" aria-label={`${g.watching} watching`}>
-              <Eye className="size-4" /> {g.watching}
-            </span>
-          )}
-          <ButtonLink href={`/mafia/${g.code}/tv`} variant="ghost" size="icon" aria-label="TV mode: show the game on a TV" title="TV mode">
-            <Tv />
-          </ButtonLink>
-        </>
-      }
-      notice={
-        <>
-          {!sock.connected && (
-            <p className="text-muted-foreground flex items-center gap-2 text-sm">
-              <WifiOff className="size-4" /> Reconnecting…
-            </p>
-          )}
-          {sock.error && <Alert variant="destructive"><AlertDescription>{sock.error}</AlertDescription></Alert>}
-        </>
-      }
-      aside={
-        <>
-          {g.host && <HostTools g={g} send={sock.send} connected={sock.connected} />}
-          {g.you?.alive && g.phase !== 'lobby' && g.phase !== 'over' && g.phase !== 'cancelled' && <LeaveButton send={sock.send} connected={sock.connected} />}
-        </>
-      }
-    />
-  );
-}
-
 /**
- * A game on screen, online or practice (Practice.tsx): the stage, your part, and the town
+ * A game on its own page, for practice (Practice.tsx): the stage, your part, and the town
  * beside it on a desktop. `aside` goes under the town.
  */
 export function GameScreen({
@@ -106,9 +28,6 @@ export function GameScreen({
   backLabel,
   ...props
 }: PlayProps & { title: ReactNode; action?: ReactNode; notice?: ReactNode; aside?: ReactNode; back?: string; backLabel?: string }) {
-  const { g } = props;
-  useAtmosphere(g.phase);
-  useAnnouncer(g, props.who);
   return (
     <MafiaPage
       title={title}
@@ -121,7 +40,26 @@ export function GameScreen({
         </span>
       }
     >
-      <Stage g={g} stamp={props.stamp} />
+      <GameBody {...props} notice={notice} aside={aside} />
+    </MafiaPage>
+  );
+}
+
+/**
+ * The game without its page: the stage, your part, and the town beside it on a desktop,
+ * with the day's glow and the news's sounds. A Webecke Party room shows it in its own
+ * frame (PartyMafia.tsx); `stageCorner` sits over the stage's top right.
+ */
+export function GameBody({ notice, aside, stageCorner, ...props }: PlayProps & { notice?: ReactNode; aside?: ReactNode; stageCorner?: ReactNode }) {
+  const { g } = props;
+  useAtmosphere(g.phase);
+  useAnnouncer(g, props.who);
+  return (
+    <>
+      <div className="relative">
+        <Stage g={g} stamp={props.stamp} />
+        {stageCorner && <div className="absolute top-2 right-2 rounded-xl bg-black/40 text-white">{stageCorner}</div>}
+      </div>
       {notice}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="flex min-w-0 flex-col gap-4">
@@ -132,7 +70,7 @@ export function GameScreen({
           {aside}
         </aside>
       </div>
-    </MafiaPage>
+    </>
   );
 }
 
@@ -140,7 +78,8 @@ function Main(props: PlayProps) {
   const { g } = props;
   switch (g.phase) {
     case 'lobby':
-      return <LobbyPanel g={g} send={props.send} connected={props.connected} />;
+      // A room's game and a practice game start with the roles dealt: the room has the lobby.
+      return null;
     case 'roles':
       return <RolesPanel {...props} />;
     case 'night':
@@ -169,8 +108,7 @@ function Main(props: PlayProps) {
 
 /** The town under the sky: the phase's name, its clock, and how many are still to go. */
 function Stage({ g, stamp }: { g: GameView; stamp: number }) {
-  const time: SceneTime =
-    g.phase === 'night' ? 'night' : g.phase === 'day' ? 'day' : g.phase === 'over' ? (g.winner?.side === 'town' ? 'day' : 'night') : 'dusk';
+  const time: SceneTime = g.phase === 'night' ? 'night' : g.phase === 'day' ? 'day' : g.phase === 'over' ? (g.winner?.side === 'town' ? 'day' : 'night') : 'dusk';
   const title =
     g.phase === 'lobby'
       ? 'The town gathers'
@@ -194,7 +132,7 @@ function Stage({ g, stamp }: { g: GameView; stamp: number }) {
         : g.phase === 'night'
           ? `${alive} alive · ${g.waiting === 0 ? 'everyone has moved' : `${g.waiting} still deciding`}`
           : g.phase === 'day'
-            ? `${alive} alive · ${g.closing ? 'all votes in' : `${g.waiting} still to vote`}`
+            ? `${alive} alive · ${g.closing ? (g.waiting === 0 ? 'all votes in' : 'the vote is closing') : `${g.waiting} still to vote`}`
             : g.phase === 'over'
               ? `${g.day > 0 ? `After ${g.day} ${g.day === 1 ? 'night' : 'nights'}` : ''}`
               : '';
@@ -220,13 +158,22 @@ function Town({ g, send, connected }: { g: GameView; send: (m: ClientMessage) =>
   const players = [...g.players.filter((p) => p.alive), ...g.players.filter((p) => !p.alive)];
   const name = (key: string) => g.players.find((p) => p.key === key)?.name ?? 'Someone';
   const sub = (p: PlayerView) => {
-    if (g.phase === 'roles' && p.ready) return <span className="text-(--town) flex items-center gap-1"><Check className="size-3.5" /> Ready</span>;
+    if (g.phase === 'roles' && p.ready)
+      return (
+        <span className="text-(--town) flex items-center gap-1">
+          <Check className="size-3.5" /> Ready
+        </span>
+      );
     if (g.phase === 'day' && p.vote) return <span className="text-muted-foreground">votes {p.vote === 'skip' ? 'nobody' : name(p.vote)}</span>;
     if (p.key === g.mayor) return <span className="text-(--gold)">Mayor (×2 vote)</span>;
     return null;
   };
   return (
-    <Panel title="The town" action={<span className="text-muted-foreground text-sm">{g.players.filter((p) => p.alive).length} alive</span>} className="p-0 pt-4 [&>div:first-child]:px-4">
+    <Panel
+      title="The town"
+      action={<span className="text-muted-foreground text-sm">{g.players.filter((p) => p.alive).length} alive</span>}
+      className="p-0 pt-4 [&>div:first-child]:px-4"
+    >
       {players.length === 0 ? (
         <p className="text-muted-foreground px-4 pb-4">Nobody yet. Share the code!</p>
       ) : (
@@ -253,20 +200,22 @@ function Town({ g, send, connected }: { g: GameView; send: (m: ClientMessage) =>
 }
 
 /** The host's buttons: hurry the game on, remove someone whose phone died, end the game. */
-function HostTools({ g, send, connected }: { g: GameView; send: (m: ClientMessage) => void; connected: boolean }) {
+export function HostTools({ g, send, connected }: { g: GameView; send: (m: ClientMessage) => void; connected: boolean }) {
   const [ending, setEnding] = useState(false);
   const [removing, setRemoving] = useState('');
   const [confirmRemove, setConfirmRemove] = useState(false);
   if (g.phase === 'lobby' || g.phase === 'over' || g.phase === 'cancelled') return null;
-  const hurry = { roles: 'Start the night now', night: 'End the night now', day: 'Close the vote now', hunter: 'Skip the Hunter’s shot' }[g.phase];
+  const hurry = { roles: 'Start the night now', night: 'End the night now', day: g.closing ? 'The vote is closing…' : 'Close the vote', hunter: 'Skip the Hunter’s shot' }[g.phase];
   const living = g.players.filter((p) => p.alive);
   const target = g.players.find((p) => p.key === removing);
   return (
     <Panel title="Host">
-      <Button variant="secondary" onClick={() => send({ t: 'advance' })} disabled={!connected}>
+      <Button variant="secondary" onClick={() => send({ t: 'advance' })} disabled={!connected || (g.phase === 'day' && g.closing)}>
         <FastForward /> {hurry}
       </Button>
-      <p className="text-muted-foreground -mt-1 text-sm">Anyone who hasn’t moved or voted yet passes.</p>
+      <p className="text-muted-foreground -mt-1 text-sm">
+        {g.phase === 'day' ? 'Everyone gets 10 more seconds to vote or switch. Anyone who hasn’t voted then passes.' : 'Anyone who hasn’t moved yet passes.'}
+      </p>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="remove-player">Someone had to go?</Label>
         <div className="flex gap-2">
@@ -284,7 +233,7 @@ function HostTools({ g, send, connected }: { g: GameView; send: (m: ClientMessag
         </div>
       </div>
       <Button variant="ghost" onClick={() => setEnding(true)} disabled={!connected}>
-        <Square /> End the game
+        <OctagonX /> End the game
       </Button>
       <Dialog
         open={confirmRemove && !!target}
@@ -326,7 +275,7 @@ function HostTools({ g, send, connected }: { g: GameView; send: (m: ClientMessag
                 setEnding(false);
               }}
             >
-              <Square /> End it
+              <OctagonX /> End it
             </Button>
           </>
         }
@@ -335,7 +284,7 @@ function HostTools({ g, send, connected }: { g: GameView; send: (m: ClientMessag
   );
 }
 
-function LeaveButton({ send, connected }: { send: (m: ClientMessage) => void; connected: boolean }) {
+export function LeaveButton({ send, connected }: { send: (m: ClientMessage) => void; connected: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>

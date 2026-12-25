@@ -9,7 +9,7 @@ import { Button, cn } from '@webecke/ui';
 import { ArrowLeft, Backpack, ChevronRight, Flame, Gauge, Map as MapIcon, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { newSeed } from '../../../shared/arcade';
-import { LEVELS, levelOpen } from '../../../shared/beacon/campaign';
+import { levelAt, levelOpen } from '../../../shared/beacon/campaign';
 import { GEAR } from '../../../shared/beacon/gear';
 import { abilityCharge, abilityReady, fmt, newRun, recordBonus, sparksOf, step, wavesOf, type Run } from '../../../shared/beacon/rules';
 import { FullScreenButton, Fit, PlayFrame, useFullScreenPlay } from '../../components/PlayFrame';
@@ -20,6 +20,7 @@ import { advance, draw, freshFx, react, type Fx } from './draw';
 import { GearIcon, Spark, Stars } from './parts';
 import { beaconSounds } from './sound';
 import { SPEEDS, affordable, bank, loadSave, recordLevel, writeSave, type Save } from './storage';
+import { trackPlay } from '../../plays';
 
 const NAME = 'Beacon';
 
@@ -42,16 +43,16 @@ const startRun = (s: Save, level: number | undefined): Run => newRun(s.levels, n
 
 export function BeaconPlay({ level }: { level?: number }) {
   const first = loadSave();
-  if (level !== undefined && (!LEVELS[level - 1] || !levelOpen(level, first.stars))) return <Closed level={level} />;
+  if (level !== undefined && (!levelAt(level) || !levelOpen(level, first.stars))) return <Closed level={level} />;
   return <Playing level={level} />;
 }
 
 function Closed({ level }: { level: number }) {
-  const real = !!LEVELS[level - 1];
+  const real = !!levelAt(level);
   return (
     <div className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-4 px-4 py-10 text-center">
       <p className="font-heading text-2xl font-bold">{real ? `Level ${level} isn't open yet` : 'No such level'}</p>
-      <p className="text-muted-foreground">{real ? 'Clear the level before it first. Each cleared level opens the next.' : 'The campaign has 20 levels.'}</p>
+      <p className="text-muted-foreground">{real ? 'Clear the level before it first. Each cleared level opens the next.' : 'There’s no such campaign level.'}</p>
       <Button size="lg" onClick={() => navigate('/beacon/campaign')}>
         <MapIcon /> Campaign
       </Button>
@@ -201,6 +202,7 @@ function Playing({ level }: { level?: number }) {
   function begin() {
     sfx()?.wake();
     setPhase('playing');
+    trackPlay('beacon');
   }
 
   function again() {
@@ -216,6 +218,7 @@ function Playing({ level }: { level?: number }) {
     setEnding(null);
     sfx()?.wake();
     setPhase('playing');
+    trackPlay('beacon');
   }
 
   function giveUp() {
@@ -379,7 +382,7 @@ function Playing({ level }: { level?: number }) {
 function RunOver({ ending, save, level, waves, onAgain }: { ending: Ending; save: Save; level?: number; waves: number | null; onAgain: () => void }) {
   const ready = affordable(save);
   const total = ending.earned + ending.bonus;
-  const nextLevel = level && level < LEVELS.length && levelOpen(level + 1, save.stars) ? level + 1 : null;
+  const nextLevel = level && levelAt(level + 1) && levelOpen(level + 1, save.stars) ? level + 1 : null;
 
   const sparksBox = (
     <div className="bg-muted/60 my-1 w-full rounded-xl p-3">

@@ -12,8 +12,8 @@
  * The rules are shared/rounds/rules.ts and the cases shared/rounds/cases/. Progress and
  * written cases stay on the phone (storage.ts).
  */
-import { Alert, AlertDescription, Badge, Button, Textarea, buttonVariants, cn } from '@webecke/ui';
-import { ArrowLeft, ArrowRight, BookOpen, ClipboardList, FileUp, GraduationCap, Lock, PenLine, Play, RotateCcw, Stethoscope, Trash2, Trophy } from 'lucide-react';
+import { Alert, AlertDescription, Badge, Button, Dialog, Textarea, buttonVariants, cn } from '@webecke/ui';
+import { ArrowLeft, ArrowRight, BookOpen, ClipboardList, FileUp, GraduationCap, Info, Lock, PenLine, Play, RotateCcw, Stethoscope, Trash2, Trophy } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { CASES } from '../../../shared/rounds/cases';
 import {
@@ -46,6 +46,7 @@ import { Link } from '../../router';
 import { Panel, TablePage } from '../../table/parts';
 import { MeterIcon, Portrait, RoundsIcon, lookOf } from './art';
 import { clearProgress, loadCustom, loadProgress, saveCustom, saveProgress } from './storage';
+import { usePlayStart } from '../../plays';
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const warn = (v: number) => v <= 20 || v >= 85;
@@ -274,13 +275,43 @@ function Deck({ children }: { children: ReactNode }) {
   );
 }
 
-function CardFace({ c, card, outcome, label, labelSide }: { c: RoundsCase; card: CaseCard; outcome: string | null; label?: string; labelSide?: 'L' | 'R' }) {
+function CardFace({
+  c,
+  card,
+  outcome,
+  label,
+  labelSide,
+  onInfo,
+}: {
+  c: RoundsCase;
+  card: CaseCard;
+  outcome: string | null;
+  label?: string;
+  labelSide?: 'L' | 'R';
+  /** Shows the info button, when the card has notes. */
+  onInfo?: () => void;
+}) {
   const look = lookOf(c, card.speaker);
   return (
     <>
       <div className="relative h-[clamp(6.5rem,22svh,11rem)] shrink-0 overflow-hidden" style={{ background: look.bg }}>
         <Portrait look={look} className="absolute inset-0 size-full" />
         {card.scene && <span className="absolute top-2.5 left-3 rounded-full bg-white/90 px-2.5 py-0.5 text-[13px] font-semibold text-[#0b1d26]">{card.scene}</span>}
+        {onInfo && card.info?.length ? (
+          <button
+            type="button"
+            className="focus-visible:ring-ring absolute top-1 right-1 z-[1] grid size-11 place-items-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
+            aria-label="What this means"
+            title="What this means (i)"
+            // Not the start of a swipe.
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onInfo}
+          >
+            <span className="grid size-8 place-items-center rounded-full bg-white/90 text-[#0b1d26] shadow-sm">
+              <Info className="size-5" aria-hidden />
+            </span>
+          </button>
+        ) : null}
         <div className={cn('rounds-lab bg-foreground text-background', label && 'rounds-lab-on', labelSide === 'R' && 'text-right')} aria-hidden>
           {label}
         </div>
@@ -340,6 +371,8 @@ function Round({ ids, shift }: { ids: string[]; shift: boolean }) {
   const byId = useCallback((id: string) => lib.cases.find((c) => c.id === id)!, [lib.cases]);
   const [qi, setQi] = useState(0);
   const [run, setRun] = useState(() => startRun(byId(ids[0]!)));
+  // A go is a case or a shift, from when it opens (replaying one opens it again).
+  usePlayStart('rounds');
   const [results, setResults] = useState<Result[]>([]);
   const [view, setView] = useState<'play' | 'debrief' | 'summary'>('play');
   const c = byId(run.caseId);
@@ -382,6 +415,7 @@ function PlayCase({ c, run, setRun, onDone, where }: { c: RoundsCase; run: CaseR
   const [swap] = useState(() => Object.fromEntries(c.cards.map((k) => [k.id, Math.random() < 0.5])));
   const [preview, setPreview] = useState<{ side: 'L' | 'R'; strength: number } | null>(null);
   const [moved, setMoved] = useState<Partial<Record<Meter, 'up' | 'down'>>>({});
+  const [infoOpen, setInfoOpen] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const busy = useRef(false);
   const drag = useRef<{ x: number; dx: number } | null>(null);
@@ -420,7 +454,8 @@ function PlayCase({ c, run, setRun, onDone, where }: { c: RoundsCase; run: CaseR
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      // The info sheet handles its own keys (Escape closes it).
+      if (e.altKey || e.ctrlKey || e.metaKey || infoOpen) return;
       if (run.ended) {
         if (['Enter', ' ', 'ArrowLeft', 'ArrowRight'].includes(e.key) && !(e.target instanceof HTMLButtonElement)) {
           e.preventDefault();
@@ -431,11 +466,14 @@ function PlayCase({ c, run, setRun, onDone, where }: { c: RoundsCase; run: CaseR
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault();
         commit(e.key === 'ArrowLeft' ? 'L' : 'R');
+      } else if (e.key === 'i' && card.info?.length) {
+        e.preventDefault();
+        setInfoOpen(true);
       }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [commit, onDone, run.ended]);
+  }, [commit, onDone, run.ended, infoOpen, card]);
 
   function down(e: ReactPointerEvent<HTMLDivElement>) {
     if (busy.current || (e.pointerType === 'mouse' && e.button !== 0)) return;
@@ -529,7 +567,7 @@ function PlayCase({ c, run, setRun, onDone, where }: { c: RoundsCase; run: CaseR
                 aria-live="polite"
                 aria-label={card.prompt ? `${card.text} ${card.prompt}` : card.text}
               >
-                <CardFace c={c} card={card} outcome={last?.outcome ?? null} label={leaning?.label} labelSide={preview?.side} />
+                <CardFace c={c} card={card} outcome={last?.outcome ?? null} label={leaning?.label} labelSide={preview?.side} onInfo={() => setInfoOpen(true)} />
               </article>
             )}
           </Deck>
@@ -577,6 +615,18 @@ function PlayCase({ c, run, setRun, onDone, where }: { c: RoundsCase; run: CaseR
           )}
         </div>
       </div>
+      {!run.ended && card.info?.length ? (
+        <Dialog open={infoOpen} onClose={() => setInfoOpen(false)} title="What this means" description={card.name || card.scene} footer={<Button onClick={() => setInfoOpen(false)}>Back to the case</Button>}>
+          <dl className="flex flex-col gap-3">
+            {card.info.map((n) => (
+              <div key={n.term}>
+                <dt className="font-semibold">{n.term}</dt>
+                <dd className="text-muted-foreground text-[15px] leading-relaxed">{n.text}</dd>
+              </div>
+            ))}
+          </dl>
+        </Dialog>
+      ) : null}
     </div>
   );
 }
@@ -894,6 +944,7 @@ const TEMPLATE = {
       name: 'Who is talking',
       text: 'The scenario, in two to four sentences.',
       prompt: 'The decision, as a question?',
+      info: [{ term: 'BP 96/58', text: 'What a number or term on the card means, behind the card’s info button.' }],
       left: { label: 'Option A', verdict: 'best', effects: { stability: 5, time: -3 }, outcome: 'What happens next (shown on the next card).', why: 'Debrief: why this is right.' },
       right: { label: 'Option B', verdict: 'dangerous', effects: { stability: -15 }, why: 'Debrief: why this is dangerous.' },
     },
@@ -915,7 +966,8 @@ const FIELDS: [string, string][] = [
   ['id, title, diagnosis', 'Required. The title shows before the diagnosis is revealed; cases with the same diagnosis share its mastery.'],
   ['tier, unlock', 'Optional. {"mastered": 2} locks it until two diagnoses are mastered; {"diagnoses": ["…"]} until those are.'],
   ['start', 'Optional starting meters, 0–100: stability, time, trust, resources.'],
-  ['cards', 'In order. Each has text, an optional prompt, scene, speaker and name, and a left and right choice.'],
+  ['cards', 'In order. Each has text, an optional prompt, scene, speaker, name and info, and a left and right choice.'],
+  ['info', 'Optional, for each card: [{"term", "text"}], what its vitals, labs and words mean. The ⓘ button on the card shows them, so keep the card itself short.'],
   ['speaker', 'A portrait: nurse, medic, resident, attending, pharmacist, neurologist, patient, friend, dean or family, or a key in "cast".'],
   ['choices', 'label, verdict (best, okay, wrong or dangerous), why (the debrief), and optional effects, outcome and next.'],
   ['branch, next', 'A card with "branch": true is skipped unless a choice jumps to it with "next": "<card id>"; "next": "end" ends the case.'],

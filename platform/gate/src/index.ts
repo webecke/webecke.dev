@@ -14,11 +14,11 @@ const registry = data as Registry;
 
 /**
  * A page load sends many requests at once; once a pass is due for its re-check, they'd
- * all ask Account. Share one answer per pass for a few seconds (per isolate).
+ * all ask Account. Share one answer per renewal for a few seconds (per isolate).
  */
 const RECHECK_SHARE_MS = 5_000;
-const rechecks = new Map<string, { at: number; answer: ReturnType<AccountRpcApi['refreshPass']> }>();
-function sharedRecheck(key: string, ask: () => ReturnType<AccountRpcApi['refreshPass']>): ReturnType<AccountRpcApi['refreshPass']> {
+const rechecks = new Map<string, { at: number; answer: ReturnType<AccountRpcApi['renewPass']> }>();
+function sharedRecheck(key: string, ask: () => ReturnType<AccountRpcApi['renewPass']>): ReturnType<AccountRpcApi['renewPass']> {
   const now = Date.now();
   const hit = rechecks.get(key);
   if (hit && now - hit.at < RECHECK_SHARE_MS) return hit.answer;
@@ -46,10 +46,12 @@ export default {
       registry,
       account: {
         exchangeCode: (code, app) => env.ACCOUNT.exchangeCode(code, app),
-        refreshPass: (sessionId, userId, app) =>
-          sharedRecheck(JSON.stringify([sessionId, userId, app]), () => env.ACCOUNT.refreshPass(sessionId, userId, app)),
+        renewPass: (renewal, app) => sharedRecheck(JSON.stringify([renewal, app]), () => env.ACCOUNT.renewPass(renewal, app)),
         createLogoutTicket: (app, returnPath) => env.ACCOUNT.createLogoutTicket(app, returnPath),
         findPeople: (sessionId, userId, app, request) => env.ACCOUNT.findPeople(sessionId, userId, app, request),
+        pushOn: (sessionId, userId, app, request) => env.ACCOUNT.pushOn(sessionId, userId, app, request),
+        pushOff: (sessionId, userId, app, request) => env.ACCOUNT.pushOff(sessionId, userId, app, request),
+        pushStatus: (sessionId, userId, app, request) => env.ACCOUNT.pushStatus(sessionId, userId, app, request),
       },
       keys: remoteKeys(issuer, {
         waitUntil: (p) => ctx.waitUntil(p),

@@ -1,8 +1,8 @@
 /**
  * The builders' API under /api/*. Only people in the builders group (and webecke
  * admins) get past the gate (app.json). Everyone sees and acts on their own requests;
- * admins can also look at everyone's and close them without shipping, but only the
- * person who asked can reply or ship.
+ * admins can also look at everyone's, write on them and close them without shipping,
+ * but only the person who asked can ship. Each message records who wrote it.
  */
 import type { WebeckeUser } from '@webecke/sdk';
 import {
@@ -36,6 +36,8 @@ async function readJson(request: Request): Promise<Record<string, unknown> | nul
   const body = await request.json().catch(() => null);
   return body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
 }
+
+const firstName = (name: string | undefined) => name?.trim().split(/\s+/)[0]?.slice(0, 40) || null;
 
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
@@ -151,10 +153,10 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
     return json(await detailAfter(env, req.id, mine));
   }
 
-  // Replying and shipping are the asker's alone, even for admins.
-  if (!mine) return json({ error: 'Only the person who asked can do that.' }, 403);
-
+  // Writing: the asker, or an admin on someone else's request. Each message records who
+  // wrote it, and an admin's doesn't take back the asker's Ship it (store.addMessage).
   if (rest === '/messages') {
+    if (!mine && !isAdmin(user)) return json({ error: 'Only the person who asked can do that.' }, 403);
     const sent = await readSent(request);
     if ('error' in sent) return json({ error: sent.error }, sent.status);
     // Words, a screenshot, or both: a picture of what's wrong can say it on its own.
@@ -165,10 +167,15 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
     if (sent.shots.length && (await store.countScreenshots(env.DB, req.id, 'person')) + sent.shots.length > MAX_PERSON_SCREENSHOTS) {
       return json({ error: `That’s more than ${MAX_PERSON_SCREENSHOTS} screenshots on this request, the most there can be.` }, 409);
     }
-    const message = await store.addMessage(env.DB, req.id, 'person', body, undefined, sent.shots);
+    // An admin's first name goes with their message so the bot can say who asked.
+    const from: store.Sender = mine ? { author: 'person', userId: user.id, asker: true } : { author: 'person', userId: user.id, asker: false, name: firstName(user.name) };
+    const message = await store.addMessage(env.DB, req.id, from, body, undefined, sent.shots);
     wake('message', req.id);
     return json({ message }, 201);
   }
+
+  // Shipping is the asker's alone, even for admins.
+  if (!mine) return json({ error: 'Only the person who asked can do that.' }, 403);
 
   if (rest === '/ship') {
     if (req.status !== 'review' || req.prNumber === null) return json({ error: 'There’s nothing ready to ship yet.' }, 409);

@@ -2,7 +2,7 @@
  * What the gate and the database reader can ask the account service over their service
  * bindings (entrypoint "AccountRPC"). These methods are not reachable from the internet.
  */
-import type { WebeckePerson, WebeckeUser } from '@webecke/sdk';
+import type { PushDevice, WebeckePerson, WebeckeUser } from '@webecke/sdk';
 
 /** An app's people search (by name, or an exact email) or lookup (by id). */
 export type PeopleRequest = { query: string } | { ids: string[] };
@@ -22,6 +22,13 @@ export interface ExchangeResult {
   /** Token expiry, seconds since the epoch. */
   expiresAt: number;
   user: WebeckeUser;
+  /** The Account sign-in the token came from (its `sid`). */
+  sessionId: string | null;
+  /**
+   * What the gate shows `renewPass` to get the next token. For the gate only: it must
+   * never reach the app. Null if the token names no sign-in.
+   */
+  renewal: { token: string; expiresAt: number } | null;
 }
 
 /**
@@ -40,6 +47,28 @@ export interface DevAccess {
   accountDb: boolean;
 }
 
+/** POST /_webecke/push/on: the browser's subscription. */
+export interface PushOnRequest {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}
+
+/** POST /_webecke/push/off: this device, or every device of theirs for the app. */
+export type PushOffRequest = { endpoint: string } | { all: true };
+
+export type PushResult =
+  | { ok: true }
+  /**
+   * signed_out: the sign-in behind the pass has ended, or they can't open the app.
+   * bad_request: not something Account takes (an unknown push service, bad keys, an app
+   * without notifications, …).
+   */
+  | { ok: false; error: 'signed_out' | 'bad_request' };
+
+export type PushStatusResult =
+  | { ok: true; on: boolean; devices: PushDevice[] }
+  | { ok: false; error: 'signed_out' | 'bad_request' };
+
 export interface AccountRpcApi {
   /**
    * Swap a one-time login code (from /authorize's redirect to the app's
@@ -48,12 +77,13 @@ export interface AccountRpcApi {
    */
   exchangeCode(code: string, app: string): Promise<ExchangeResult | null>;
   /**
-   * A fresh token for one the gate holds, with the person's current groups. Null if
-   * the sign-in behind it (`sid`) has ended (signed out or expired), isn't this
-   * person's, or they no longer have access to the app: the gate then drops the pass.
-   * Throws if Account can't answer; the gate keeps the current pass then.
+   * A fresh token (and renewal) for a renewal the gate holds, with the person's current
+   * groups, whether or not the token before it has expired. Null if the renewal is
+   * expired, forged or another app's, the sign-in behind it has ended (signed out or
+   * expired), or they no longer have access to the app: the gate then drops both.
+   * Throws if Account can't answer; the gate keeps what it has then.
    */
-  refreshPass(sessionId: string, userId: string, app: string): Promise<ExchangeResult | null>;
+  renewPass(renewal: string, app: string): Promise<ExchangeResult | null>;
   /**
    * A single-use ticket that lets the browser end its account session at
    * account.webecke.dev/logout?ticket=…, then return to `returnPath` on the app.
@@ -77,4 +107,32 @@ export interface AccountRpcApi {
    * connection has ended, isn't theirs, or they may no longer use the reader.
    */
   devAccess(sessionId: string, userId: string): Promise<DevAccess | null>;
+  /**
+   * Notifications (src/push.ts), for /_webecke/push/*: always the pass's sign-in and
+   * person, so someone only ever changes or sees their own. Throw if Account can't answer.
+   */
+  pushOn(sessionId: string, userId: string, app: string, request: PushOnRequest): Promise<PushResult>;
+  pushOff(sessionId: string, userId: string, app: string, request: PushOffRequest): Promise<PushResult>;
+  pushStatus(sessionId: string, userId: string, app: string, request: { endpoint?: string }): Promise<PushStatusResult>;
+}
+
+/** One device to send a notification to. Only Notify sees these. */
+export interface PushTarget {
+  id: string;
+  userId: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
+/** What Notify can ask Account (entrypoint "NotifyRPC"). Only Notify binds it. */
+export interface NotifyRpcApi {
+  /**
+   * The devices to send this app's notification to: the people in `to` (or everyone
+   * with notifications on, for 'all') who can open the app now. Null if the app doesn't
+   * send notifications, or `to` isn't up to 50 ids.
+   */
+  pushTargets(app: string, to: string[] | 'all'): Promise<PushTarget[] | null>;
+  /** Devices the push service says are gone (404 or 410), for this app only. */
+  dropSubscriptions(app: string, ids: string[]): Promise<void>;
 }

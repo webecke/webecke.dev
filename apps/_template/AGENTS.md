@@ -131,6 +131,12 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 - A public form that takes writes from people who aren't signed in needs the spam
   check: list its paths in `humanCheck` in `app.json` and use `useHumanCheck()`
   (see `packages/sdk/README.md`).
+- To send notifications, add `"notify": true` to `app.json`, give people a button or
+  settings screen with `usePush()` from `@webecke/sdk/react` (they turn them on with a
+  tap; on iPhone only once the app is on the Home Screen), and send with `notify()` from
+  `@webecke/sdk/notify` in the Worker. No push libraries, keys or service workers of
+  your own. Lock screens show them to whoever holds the phone: keep them short and
+  leave out anything private. Tests use `fakeNotify()` (see `packages/sdk/README.md`).
 - For live, shared state (a game in progress, people watching the same page), use a
   Durable Object: a class that extends `WebeckeObject` from `@webecke/sdk/durable`,
   exported from `worker/index.ts`, listed under `durable_objects` and

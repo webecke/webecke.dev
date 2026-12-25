@@ -4,9 +4,10 @@
  * gets (`VenueTools`).
  */
 import type { Person } from '../../shared/venue';
+import type { TurnNotices } from '../turns';
 
 /** Every kind of game a venue can hold. One join code is one venue, so one kind at a time. */
-export const VENUE_KINDS = ['table', 'mafia', 'undertow', 'royale'] as const;
+export const VENUE_KINDS = ['table', 'party', 'skullking'] as const;
 export type VenueKind = (typeof VENUE_KINDS)[number];
 
 /** The signed-in person, as JSON ({ id, name, picture }), from the Worker. Absent for someone not signed in. */
@@ -43,6 +44,8 @@ export interface VenueTools {
   rand(): number;
   /** Runs `fn` every `ms` until the returned function is called (while the venue is awake). */
   every(ms: number, fn: () => void): () => void;
+  /** Sends a game's turn notifications (worker/turns.ts). Never throws. */
+  notify(n: TurnNotices): Promise<void>;
 }
 
 /** What a kind of game does in a venue. `S` is its socket: what it knows about a connected page. */
@@ -60,7 +63,7 @@ export interface Kind<S = unknown> {
   alarm(): Promise<void> | void;
 }
 
-/** A page known by who's signed in (null for someone who isn't): tables, Mafia and Undertow. */
+/** A page known by who's signed in (null for someone who isn't): tables and Mafia. */
 export interface PersonSocket {
   user: Person | null;
   send(message: string): void;

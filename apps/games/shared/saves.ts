@@ -18,7 +18,7 @@
  */
 
 /** Every save, by its id in the API (`/api/saves/<id>`) and the database. */
-export const SAVE_IDS = ['gatecrash', 'chalice-record', 'ember-record', 'beacon', 'pulse-bests', 'weave', 'lowstar', 'rounds-progress', 'rounds-custom', 'maki', 'dash-best', 'parry-best', 'slinger-best', 'tiles-best', 'buzzybee-best', 'waddle-progress', 'birdle-days', 'gemnook'] as const;
+export const SAVE_IDS = ['gatecrash', 'chalice-record', 'ember-record', 'beacon', 'pulse-bests', 'weave', 'lowstar', 'rounds-progress', 'rounds-custom', 'maki', 'dash-best', 'parry-best', 'slinger-best', 'tiles-best', 'buzzybee-best', 'puppatch-best', 'waddle-progress', 'birdle-days', 'gemnook', 'wordwood', 'ninefold', 'favorites', 'nightshift', 'bannerfall', 'tutorials-seen'] as const;
 export type SaveId = (typeof SAVE_IDS)[number];
 
 export const isSaveId = (v: unknown): v is SaveId => typeof v === 'string' && (SAVE_IDS as readonly string[]).includes(v);
@@ -44,9 +44,16 @@ export const SAVE_KEYS: Record<SaveId, string> = {
   'slinger-best': 'games:slinger:v1:best',
   'tiles-best': 'games:tiles:v1:best',
   'buzzybee-best': 'games:buzzybee:v1:best',
+  'puppatch-best': 'games:puppatch:v1:best',
   'waddle-progress': 'games:waddle:v1:progress',
   'birdle-days': 'games:birdle:v1:days',
   gemnook: 'games:gemnook:v1',
+  wordwood: 'games:wordwood:v1',
+  ninefold: 'games:ninefold:v1',
+  favorites: 'games:favorites:v1',
+  nightshift: 'games:nightshift:v1',
+  bannerfall: 'games:bannerfall:v1',
+  'tutorials-seen': 'games:tutorials-seen:v1',
 };
 
 export interface SaveSpec<T> {
