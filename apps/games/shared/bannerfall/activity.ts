@@ -30,7 +30,7 @@ import { BOT_LEVELS, isBotLevel, type BotLevel } from './ai';
 import type { GameEvent, SeatSetup, Setup, Side } from './game';
 import { MAPS, isMapId, type MapId } from './maps';
 import { SEATS, parseAsk, parseSnap, seatSide, seatsInPlay, type Ask, type Snap } from './online';
-import { DEFAULT_LOADOUT, cleanLoadout, isTroopId, type Fighter } from './troops';
+import { DEFAULT_LOADOUT, cleanLoadout, type Fighter } from './troops';
 
 /** How long the troops step lasts at most. */
 export const TROOPS_MS = 20_000;
@@ -186,7 +186,7 @@ export function partySetup(v: Pick<PartyView, 'map' | 'teams' | 'bots' | 'seats'
   };
 }
 
-const EVENT_KINDS = new Set<GameEvent['kind']>(['send', 'shot', 'hit', 'heal', 'fall', 'boom', 'stance', 'tower', 'keep', 'power', 'won']);
+const EVENT_KINDS = new Set<GameEvent['kind']>(['send', 'shot', 'hit', 'heal', 'fall', 'boom', 'tower', 'keep', 'power', 'won']);
 const plain = (v: unknown) => (typeof v === 'number' && Number.isFinite(v)) || typeof v === 'boolean' || (typeof v === 'string' && v.length <= 20);
 
 /**
@@ -206,7 +206,7 @@ export function parseRunnerSnap(raw: unknown): Snap | null {
   for (const p of s.players) {
     if (p.name.length > 40 || !(p.slot === 0 || p.slot === 1) || p.troops.length > 6) return null;
     if (!p.powers.every((w) => w === 'catapult' || w === 'rally')) return null;
-    if (!(p.bot === null || isBotLevel(p.bot)) || !Object.entries(p.ready).every(([k, v]) => isTroopId(k) && typeof v === 'number' && Number.isFinite(v))) return null;
+    if (!(p.bot === null || isBotLevel(p.bot)) || p.hand.length > 6) return null;
   }
   if (s.events.length > 60) return null;
   for (const e of s.events) if (!e || typeof e !== 'object' || !EVENT_KINDS.has(e.kind) || !Object.values(e).every(plain)) return null;

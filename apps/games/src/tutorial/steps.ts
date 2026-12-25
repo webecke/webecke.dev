@@ -1130,23 +1130,23 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
   ],
   bannerfall: [
     {
-      title: 'Drag troops onto your side',
-      text: 'Drag a troop card onto your side of the river and let go. Troops wait on your bank. Gold comes in at the same rate for everyone, and your army has room for only so many.',
+      title: 'Play cards from your hand',
+      text: 'You hold four cards from your deck of six. Drag one onto your side of the river; the next card comes up. Gold comes in at the same rate for everyone.',
       art: 'bannerfall-1',
     },
     {
-      title: 'Charge when you’re ready',
-      text: 'Tap Charge and your whole army crosses the bridges for the enemy keep, fighting whatever it meets. Tap Hold to call it back.',
+      title: 'Nearest bridge, then towers',
+      text: 'Each troop takes the bridge nearest where you dropped it and goes for the nearest enemy tower before the keep. Fallen towers stay down.',
       art: 'bannerfall-2',
     },
     {
-      title: 'Each troop beats another',
-      text: 'Pikemen beat knights, knights beat archers, and archers thin out crowds. Friars heal; sappers blow up towers.',
+      title: 'Give one troop an order',
+      text: 'Tap one of your troops, then Hold, Defend or Attack and tap a spot. Barricades hold the enemy up on a bridge.',
       art: 'bannerfall-3',
     },
     {
       title: 'Bring down their keep',
-      text: 'Knock down their towers and keep. Throw a boulder with the catapult and sound the rally horn to help.',
+      text: 'Pikemen stop knights, knights charge and stun, rams and sappers break towers. Throw a boulder with the catapult and sound the rally horn to help.',
       art: 'bannerfall-4',
     },
   ],

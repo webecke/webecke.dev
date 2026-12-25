@@ -35,13 +35,40 @@ const BODY: Record<TroopId, string> = {
   knight: '',
   friar: '#7a5b3a',
   sapper: '',
+  shieldbearer: '',
+  barricade: '',
   mangonel: '',
+  ram: '',
   champion: '',
 };
 
 /** A troop's picture, in its side's color: for cards and the loadout picker. */
 export function TroopArt({ troop, color = '#2f6fdc', className }: { troop: TroopId; color?: string; className?: string }) {
   const body = BODY[troop] || color;
+  if (troop === 'barricade') {
+    return (
+      <svg viewBox="0 0 40 40" className={className} aria-hidden>
+        <rect x="5" y="22" width="30" height="4" rx="1" fill="#7a5130" />
+        <path d="M8 34L16 12M16 34L8 12M18 34L26 12M26 34L18 12M28 34L36 12M36 34L28 12" stroke="#9a6a3c" strokeWidth="3" strokeLinecap="round" />
+        <path d="M16 12l-1-3M8 12l-1-3M26 12l-1-3M18 12l-1-3M36 12l-1-3M28 12l-1-3" stroke="#d9c39a" strokeWidth="2" strokeLinecap="round" />
+        <rect x="17" y="20" width="6" height="8" fill={color} />
+      </svg>
+    );
+  }
+  if (troop === 'ram') {
+    return (
+      <svg viewBox="0 0 40 40" className={className} aria-hidden>
+        <path d="M6 24L14 10H30L36 24Z" fill="#7a5130" />
+        <path d="M10 18H33" stroke="#5e3c22" strokeWidth="1.5" />
+        <rect x="2" y="21" width="30" height="5" rx="2.5" fill="#9a6a3c" />
+        <circle cx="4" cy="23.5" r="3.6" fill="#6b6560" />
+        <rect x="8" y="26" width="26" height="4" fill="#6a4628" />
+        <circle cx="12" cy="32" r="4" fill="#3a2a1a" />
+        <circle cx="28" cy="32" r="4" fill="#3a2a1a" />
+        <path d="M20 10V5L27 7.5L20 10Z" fill={color} />
+      </svg>
+    );
+  }
   if (troop === 'mangonel') {
     return (
       <svg viewBox="0 0 40 40" className={className} aria-hidden>
@@ -100,6 +127,14 @@ export function TroopArt({ troop, color = '#2f6fdc', className }: { troop: Troop
           <g>
             <line x1="28" y1="36" x2="28" y2="12" stroke="#7a5b3a" strokeWidth="2" />
             <circle cx="28" cy="11" r="3" fill="#ffe08a" />
+          </g>
+        )}
+        {troop === 'shieldbearer' && (
+          <g>
+            <path d="M14.4 17a5.6 5.6 0 0 1 11.2 0Z" fill="#9aa0a8" />
+            <path d="M6 18H18V30Q12 37 6 30Z" fill={color} stroke="#e8e2d2" strokeWidth="1.6" />
+            <path d="M12 20V33M7.5 25H16.5" stroke="#e8e2d2" strokeWidth="1.4" />
+            <line x1="25" y1="27" x2="31" y2="18" stroke="#d7dbe0" strokeWidth="2" strokeLinecap="round" />
           </g>
         )}
         {troop === 'sapper' && (

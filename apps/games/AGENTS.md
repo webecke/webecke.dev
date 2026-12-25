@@ -1560,51 +1560,63 @@ and aim better), the critters' colors `online.ts`, and Rang Riot in a party room
 
 **Bannerfall** (`/bannerfall`; its id is `bannerfall`) is a live battle of knights for
 1 to 4 people, an original game in the style of two-castle tug-of-war games. Blue's keep is
-at the bottom of a tall field, Red's at the top, each with two towers, and across the
-middle runs a river (or a gorge, or a chasm) with big bridges over it. A player drags a
-troop card onto their own side, behind their deploy line, and lets go (or taps a card,
-then the field). It is a game of choosing when to fight, not of tapping fast: troops
-**hold** their own bank (and go after anyone who crosses over) until the player taps
-**Charge** (key A); then every one of that player's troops finds its own way over a
-crossing to the enemy keep, fighting what it meets, knocking down towers near its way (a
-fallen tower stands again after 40 seconds) and then the keep. **Hold** (key S) calls them
-back to the bank. Knock down the enemy keep to win. Gold comes in at the same rate for
-every player, computer players too (`INCOME`; more after 3 and 5 minutes; after 7, walls
-take triple damage, so no battle stalls). Each player's **army** has room for only so many
+at the bottom of a tall field, Red's at the top, each with two towers set well back from
+the middle (`TOWER_Y`), and across the middle runs a river (or a gorge, or a chasm) with
+narrow bridges over it, always one in the middle. Each player builds a **deck** of six
+cards and holds a **hand** of four in battle (`DECK_SIZE`, `HAND_SIZE`, shuffled with the
+battle's seed); playing a card sends it to the back of the deck and brings up the next.
+A player drags a card onto their own side, behind their deploy line, and lets go (or taps a
+card, then the field). Each troop takes the crossing nearest where it was dropped
+(`laneOf`), then goes for the nearest enemy tower still standing, and only then the keep
+(`goalOf`, `wayTo`), fighting what it meets. **Fallen towers stay down** (they don't heal or
+rebuild). A player can tap one of their own troops and give it an **order**: Hold a spot
+(stand there, fight what comes in reach), Defend a spot (go after anyone within `DEFEND_R`
+of it, then come back) or Attack a spot (march there, then on to the towers); March clears
+the order. Knock down the enemy keep to win. Gold comes in at the same rate for every
+player, computer players too (`INCOME`; more after 3 and 5 minutes; after 7, walls take
+triple damage, so no battle stalls). Each player's **army** has room for only so many
 troops (`ARMY_CAP`, counted by each troop's `supply`: a squire takes 1, a champion 5), shown
-beside their gold; a full army can't send more until some fall. There are no farmhands.
-Each player takes five of eight troops (`shared/bannerfall/troops.ts`:
-squire, archer, pikeman, knight, friar, sapper, mangonel, champion), each card with its own
-recharge. Pikes hurt riders far more, knights' first strike charges, friars heal, sappers
-run past fights to blow up a tower, mangonels and champions hit an area. Each side has two
-powers on a timer: a catapult (aim it anywhere) and a rally horn (the whole side faster and
-stronger for a while). Towers and keeps shoot anyone near. A side may have two players:
-both drop troops anywhere on their side, each with their own gold and one power (left:
-catapult, right: rally).
+beside their gold; a full army can't send more until some fall.
+The eleven cards (`shared/bannerfall/troops.ts`, each with a `role` and the dearer ones a
+`special`): squire, archer, pikeman (braces: a charge doesn't stun it), knight (its charge
+hits two and a half times as hard and stuns), friar (heals every friend near it at once),
+sapper (blows a tower nearly down), shieldbearer (takes 30% from arrows, stones and tower
+shots, and friends just behind it half), barricade (stakes that never move; enemies near
+stop to hack through), mangonel (outranges towers), battering ram (only goes for towers and
+the keep, never fights troops) and champion (friends near it hit a quarter harder). Each
+side has two powers on a timer: a catapult (aim it anywhere) and a rally horn (the whole
+side faster and stronger for a while). Towers and keeps shoot anyone near. A side may have
+two players: both drop troops anywhere on their side, each with their own gold, deck and
+one power (left: catapult, right: rally).
 
-- **Maps** (`shared/bannerfall/maps.ts`): six, the same both ways round: a river with two
-  broad bridges, one great muddy bridge with footbridges, three bridges, edge bridges and a
-  frozen lake (ice slows), a gorge with spiked bridges, a chasm with one bridge and fords.
-  Troops find their way on a grid (`flowOf`, worked out once per map and side; mud and ice
-  count longer, so troops go round them when it's close). The tests check every spot a
-  player can drop a troop has a way to the enemy keep, and only over a crossing.
+- **Maps** (`shared/bannerfall/maps.ts`): six, the same both ways round, each with three
+  crossings (a middle bridge and one each side, or fords at the edges on Ember Pass):
+  plain bridges, a muddy market bridge with footbridges, the millstream, a half-frozen
+  river with an icy middle bridge, a gorge with spiked bridges and a rope bridge, a chasm
+  with one bridge and fords. Troops find their way on a grid (`flowTo`, worked out once per
+  map and goal; mud and ice count longer). The tests check every spot a player can drop a
+  troop has a way to the enemy keep, and only over a crossing.
 - **The rules** (`shared/bannerfall/game.ts`) run at 20 steps a second, the same on every
   page from a seed (each other step goes through troops the other way round, so neither
   side always strikes first). **Computer players** (`ai.ts`: Easy, Normal, Hard, Warlord)
-  think inside `step`, save up for the troop that beats what's coming, drop troops in
-  front of anything that's crossed to their side, charge when their army is big enough
-  and ahead (harder ones wait for a bigger edge and fall back when a charge goes badly),
-  and use their powers.
-- **Campaign** (`campaign.ts`): twelve battles against the Ashen Banner (Red), each unlocking
-  a troop, with up to 3 stars (win, half the keep left, within the time). Stars earn honor
-  for the **forge** (`/bannerfall/troops`), which adds 12% health and strength a level (up to
-  3) in the campaign and for one person against the computer.
+  think inside `step` and play from a hand like a person. Normal and up save gold and send
+  a push of up to three cards over one crossing (the toughest in front, the ones that shoot
+  or heal behind), mostly at the weakest enemy tower; any of them drops troops in front of
+  anything that's crossed to their side, and barricades in its way; harder ones answer what
+  they see with the card that beats it and use their powers well.
+- **Campaign** (`campaign.ts`): twelve battles against the Ashen Banner (Red), most
+  unlocking a card, with up to 3 stars (win, half the keep left, within the time). Stars
+  earn honor for the **forge**, which adds 12% health and strength a level (up to 3) in the
+  campaign and for one person against the computer. **Decks and forge**
+  (`/bannerfall/troops`) keeps three decks (`decks`, `deck`; `loadout` is always the one
+  played) and the deck builder: every card with its cost, army room, role, special and
+  bars for health, damage, speed and reach.
 - **Here** (`/bannerfall/battle`, `/bannerfall/together`): any map, one on one or two on
   two, each seat a person or a computer player. Blue's people play from the bottom of the
   screen, Red's from bars turned round at the top (a tablet lying flat works best).
   Several people can drag at once (each finger is its own drag). Keyboard for one person:
-  1–5 pick, then click the field or Q W E to drop at a crossing, A charge, S hold, C
-  catapult, V horn, Esc pauses.
+  1–4 pick a card, then click the field or Q W E to drop at a crossing; click a troop, then
+  H, D or A and click the spot (M marches); C catapult, V horn, Esc pauses.
 - **Online** is a Webecke Party room: the front page's **Start a party** (signed in) opens
   one with Bannerfall picked (`useOpenParty('bannerfall')`), and everyone joins with its
   code at games.webecke.dev. The room's rules are `shared/bannerfall/activity.ts`, its
@@ -1613,7 +1625,7 @@ catapult, right: rally).
   holds one person; anyone may move to an empty one or stand up, and someone who leaves
   frees theirs. The host can switch one on one and two on two (three or four always play
   two on two), seat whoever's still standing, and starts once everyone has a seat; computer
-  players at the host's level take the empty seats. Then everyone picks troops (20 seconds,
+  players at the host's level take the empty seats. Then everyone picks a deck (20 seconds,
   or until all are ready), then the battle. One player's page (the room's runner) runs it
   (`src/games/bannerfall/engine.ts`) and streams a snap ten times a second
   (`shared/bannerfall/online.ts`); the others' asks stream to it. A Red player sees the
@@ -1622,8 +1634,8 @@ catapult, right: rally).
   code is now (`CodeForward`).
 
 The battle screen is `src/games/bannerfall/Battle.tsx` (the canvas and each player's bar of
-cards) and `draw.ts` (the field). Campaign stars, forge levels, the loadout and wins are an
-account save (`bannerfall`). There's no leaderboard and no sound yet.
+cards and the order row for a picked troop) and `draw.ts` (the field). Campaign stars,
+forge levels, the decks and wins are an account save (`bannerfall`). There's no leaderboard and no sound yet.
 
 **Sol & Nox** (`/solnox`; its id is `solnox`) is a platformer for pairs, an original game
 in the style of two-character co-op platformers: **Sol** (day) and **Nox** (night) each

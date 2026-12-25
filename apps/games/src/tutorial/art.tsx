@@ -4154,30 +4154,31 @@ export const ART: Record<ArtName, () => ReactNode> = {
   ),
   'bannerfall-2': () => (
     <Scene bg="#86c25f">
-      <rect x="0" y="34" width="240" height="30" fill="#3d93d6" />
-      <rect x="96" y="28" width="48" height="42" fill="#9a683c" />
-      <path d="M96 28V70M144 28V70" stroke="#5a361c" strokeWidth="4" />
-      <BfMan x={84} y={118} c="#2f6fdc" />
-      <BfMan x={108} y={112} c="#2f6fdc" pike />
-      <BfMan x={132} y={112} c="#2f6fdc" bow />
-      <BfMan x={156} y={118} c="#2f6fdc" />
-      <Arrow x1={120} y1={86} x2={120} y2={16} c="#ffffff" w={3} />
-      <Label x={196} y={22} c="#ffffff" size={15}>
-        Charge!
-      </Label>
+      <rect x="0" y="62" width="240" height="22" fill="#3d93d6" />
+      <rect x="32" y="58" width="16" height="30" fill="#9a683c" />
+      <rect x="112" y="58" width="16" height="30" fill="#9a683c" />
+      <rect x="192" y="58" width="16" height="30" fill="#9a683c" />
+      <rect x="66" y="18" width="16" height="22" fill="#b1ab9f" />
+      <path d="M74 18V8L84 11L74 14" fill="#d6453a" />
+      <rect x="160" y="18" width="16" height="22" fill="#b1ab9f" />
+      <path d="M168 18V8L178 11L168 14" fill="#d6453a" />
+      <BfMan x={56} y={128} c="#2f6fdc" />
+      <path d="M52 112L40 92L40 58L68 44" fill="none" stroke="#ffffff" strokeWidth="2.5" strokeDasharray="5 4" />
+      <path d="M62 40l8 2-5 6Z" fill="#ffffff" />
     </Scene>
   ),
   'bannerfall-3': () => (
     <Scene bg="#86c25f">
-      <BfMan x={50} y={110} c="#2f6fdc" pike />
-      <BfHorse x={86} y={110} c="#d6453a" />
-      <Label x={68} y={40} size={11}>
-        pikes beat riders
-      </Label>
-      <BfHorse x={156} y={110} c="#2f6fdc" />
-      <BfMan x={196} y={110} c="#d6453a" bow />
-      <Label x={176} y={56} size={11}>
-        riders beat archers
+      <ellipse cx="70" cy="118" rx="18" ry="7" fill="none" stroke="#ffffff" strokeWidth="2.5" />
+      <BfMan x={70} y={116} c="#2f6fdc" pike />
+      <path d="M78 108L150 62" fill="none" stroke="#ffffff" strokeWidth="2" strokeDasharray="4 4" />
+      <rect x="143" y="52" width="16" height="16" fill="none" stroke="#ffffff" strokeWidth="3" />
+      <g stroke="#9a6a3c" strokeWidth="4" strokeLinecap="round">
+        <path d="M176 128L192 100M192 128L176 100M196 128L212 100M212 128L196 100" />
+      </g>
+      <rect x="172" y="112" width="44" height="5" fill="#7a5130" />
+      <Label x={120} y={24} size={12}>
+        Hold · Defend · Attack
       </Label>
     </Scene>
   ),
@@ -4187,8 +4188,8 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <path d="M30 140Q70 20 112 74" fill="none" stroke="#ffffff" strokeWidth="2" strokeDasharray="4 4" />
       <circle cx="112" cy="74" r="7" fill="#6b6560" />
       <circle cx="120" cy="86" r="22" fill="#ff8a3c" opacity="0.45" />
-      <BfMan x={86} y={130} c="#2f6fdc" />
-      <BfMan x={156} y={130} c="#2f6fdc" />
+      <BfHorse x={80} y={130} c="#2f6fdc" />
+      <BfMan x={156} y={130} c="#2f6fdc" pike />
     </Scene>
   ),
   'solnox-1': () => (

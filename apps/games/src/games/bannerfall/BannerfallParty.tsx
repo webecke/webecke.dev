@@ -16,7 +16,7 @@ import { PARTY_SETTINGS, parsePartySettings, partySetup, type PartySettings, typ
 import { SIDE_NAMES, type Side } from '../../../shared/bannerfall/game';
 import { mapById } from '../../../shared/bannerfall/maps';
 import { parseAsk, parseSnap, playerOfSeat, seatSide, seatsInPlay, type Scene } from '../../../shared/bannerfall/online';
-import { finishOther } from '../../../shared/bannerfall/save';
+import { finishOther, setDeck } from '../../../shared/bannerfall/save';
 import { FIGHTERS, type Fighter } from '../../../shared/bannerfall/troops';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { useFullScreenPlay } from '../../components/PlayFrame';
@@ -404,7 +404,7 @@ function SeatRow({ v, i, act, disabled }: { v: PartyView; i: number; act: (m: un
   );
 }
 
-/** Before the battle: who sits where, and each player's five troops (their own saved ones, sent at once). */
+/** Before the battle: who sits where, and each player's deck (their own saved one, sent at once). */
 function TroopsStep({ v, room, send, disabled }: { v: PartyView; room: RoomView; send: Send; disabled: boolean }) {
   const game = room.activity?.game ?? 0;
   const me = v.you !== null ? v.seats[v.you] : null;
@@ -419,7 +419,8 @@ function TroopsStep({ v, room, send, disabled }: { v: PartyView; room: RoomView;
   const color = v.you !== null ? SIDE_COLORS[seatSide(v.you)].main : SIDE_COLORS[0].main;
   const choose = (troops: Fighter[]) => {
     setPicking(false);
-    saveProgress({ ...loadProgress(), loadout: troops });
+    const p = loadProgress();
+    saveProgress(setDeck(p, p.deck, troops));
     send({ t: 'act', m: { t: 'troops', troops } });
   };
   return (
@@ -437,7 +438,7 @@ function TroopsStep({ v, room, send, disabled }: { v: PartyView; room: RoomView;
         {me ? (
           <>
             <div className="flex items-center gap-2">
-              <h3 className="flex-1 text-lg font-bold">Your troops</h3>
+              <h3 className="flex-1 text-lg font-bold">Your deck</h3>
               <Button variant="outline" size="sm" onClick={() => setPicking(true)} disabled={disabled || me.ready}>
                 Change
               </Button>
@@ -455,7 +456,7 @@ function TroopsStep({ v, room, send, disabled }: { v: PartyView; room: RoomView;
             <p className="text-muted-foreground text-sm">The battle starts when everyone’s ready, or when the time runs out.</p>
           </>
         ) : (
-          <p className="text-muted-foreground">The players are picking their troops. You’ll see the battle here.</p>
+          <p className="text-muted-foreground">The players are picking their decks. You’ll see the battle here.</p>
         )}
       </aside>
       <LoadoutDialog open={picking} have={FIGHTERS} value={me?.troops ?? []} onClose={() => setPicking(false)} onSave={choose} />

@@ -40,7 +40,8 @@ function rng(seed = 11) {
 function realSnap(): Snap {
   const g = createGame(partySetup({ map: PARTY_SETTINGS.map, teams: false, bots: 'normal', seats: [null, null, null, null] }, 5));
   const events = [];
-  for (let i = 0; i < 100; i++) {
+  // Half a minute: long enough for the computer players to have sent troops.
+  for (let i = 0; i < 600; i++) {
     step(g);
     events.push(...g.events);
     g.events.length = 0;
@@ -270,11 +271,11 @@ describe('Bannerfall in a room', () => {
     e.send(a, { t: 'pick', activity: 'bannerfall', settings: PARTY_SETTINGS });
     e.seatAll();
     expect(e.pv(a).timeLeft).toBe(TROOPS_MS);
-    // Tidied: five different real fighters.
+    // Tidied: six different real troops.
     e.send(b, { t: 'act', m: { t: 'troops', troops: ['champion', 'champion', 'farmhand', 'wizard', 'sapper'] } });
     const troops = e.battle().seats[2]!.troops;
-    expect(troops).toHaveLength(5);
-    expect(new Set(troops).size).toBe(5);
+    expect(troops).toHaveLength(6);
+    expect(new Set(troops).size).toBe(6);
     expect(troops).toEqual(expect.arrayContaining(['champion', 'sapper']));
     expect(e.pv(a).seats[2]!.troops).toEqual(troops);
     expect(e.send(a, { t: 'act', m: { t: 'troops', troops: 'all' } })).toEqual({ error: 'That message didn’t make sense.' });
