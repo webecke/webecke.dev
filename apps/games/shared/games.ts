@@ -95,6 +95,7 @@ export const GAME_TYPE_OF = {
   undertow: 'party',
   tuned: 'party',
   quips: 'party',
+  quest: 'party',
   questions: 'talk',
   twenty: 'talk',
   skullking: 'scores',

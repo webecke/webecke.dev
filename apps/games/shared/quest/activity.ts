@@ -1,0 +1,32 @@
+/**
+ * Webecke Quest as a party room's game (shared/party/activity.ts; docs/quest.md): its
+ * rules are rules.ts, run on the server. A minigame inside it runs where it says
+ * (`runsNow`), so the room can hand one that runs on the TV to the lead TV.
+ */
+import type { Activity } from '../party/activity';
+import { MINIGAMES } from './minigames/index';
+import { DEFAULT_SETTINGS, MAX_PIECES, apply, deadline, join, leave, parseMessage, parseSettings, result, start, timeout, view, type QuestData, type QuestMessage, type QuestSettings } from './rules';
+
+export const questActivity: Activity<QuestData, QuestSettings, QuestMessage> = {
+  id: 'quest',
+  name: 'Webecke Quest',
+  // Up to 8 goats: 8 people solo, or 24 in threes.
+  players: { min: 2, max: MAX_PIECES * 3 },
+  needsTv: true,
+  joinMidway: true,
+  runsOn: 'server',
+  runsNow: (d) => (d.phase === 'minigame' && d.mg ? MINIGAMES[d.mg.id].runsOn : 'server'),
+  settings: { initial: DEFAULT_SETTINGS, parse: parseSettings },
+  start: ({ players, settings }, ctx) => start(players, settings, ctx),
+  parse: parseMessage,
+  apply: (d, from, msg, ctx) => apply(d, from.seat, from.host, msg, ctx),
+  join: (d, seat) => join(d, seat),
+  leave: (d, seat, ctx) => ({ data: leave(d, seat, ctx) }),
+  deadline,
+  timeout: (d, ctx) => {
+    const next = timeout(d, ctx);
+    return next ? { data: next } : null;
+  },
+  view,
+  result,
+};
