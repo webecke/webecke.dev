@@ -837,7 +837,8 @@ then marbles: they "won all the marbles".
   team's lineup and who sits out. A lineup someone left is picked again in the intro if
   it's no longer even. Duels are the two rollers; solo and even teams everyone plays.
 - **Power-ups** (`shared/quest/items.ts`; carry 3): double die, steady die (1–3), gamble die
-  (0 or 10), extra roll, and a shield that turns down a duel. **Duels**: landing on one
+  (0 or 10), extra roll, and a shield that turns down a duel. One picked before the roll can
+  be put back (tap it again on the phone: `unuse`), until it's been rolled with. **Duels**: landing on one
   picks a rival, for up to 10 marbles or a Box if both have one; the TV shows a face-off
   (`FACEOFF_MS`), then the two play a duel minigame. **Bonus Boxes** (an option) go to the
   minigame star, the marble finder and the duelist at the end.
