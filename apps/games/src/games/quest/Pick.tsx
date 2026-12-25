@@ -138,7 +138,7 @@ export function PickPhone({ v, room, send, disabled }: { v: QuestView; room: Roo
                         variant="outline"
                         className="h-auto min-h-14 w-full justify-start gap-3 py-2 text-left whitespace-normal"
                         disabled={disabled || full}
-                        onClick={() => act(send, { t: 'join', team: i })}
+                        onClick={() => act(send, { t: 'join', team: i, first: p.players[0]?.key })}
                         aria-label={`Join ${names(p)}${full ? ', full' : ''}`}
                       >
                         <TokenChip token={p.token} color={colorFor(p.color).hex} className="size-11" />

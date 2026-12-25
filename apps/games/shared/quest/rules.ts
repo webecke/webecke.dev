@@ -225,7 +225,7 @@ export type QuestMessage =
   | { t: 'mg'; m: unknown }
   // The pick step: make a team, join one, leave it, pick its piece and color, and the host's Start.
   | { t: 'make' }
-  | { t: 'join'; team: number }
+  | { t: 'join'; team: number; first?: string }
   | { t: 'leave' }
   | { t: 'token'; token: TokenId }
   | { t: 'color'; color: ColorId }
@@ -244,7 +244,8 @@ export function parseMessage(raw: unknown): QuestMessage | null {
     case 'duel':
       return Number.isInteger(m.piece) && (m.stakes === 'marbles' || m.stakes === 'box') ? { t: 'duel', piece: m.piece as number, stakes: m.stakes } : null;
     case 'join':
-      return Number.isInteger(m.team) && (m.team as number) >= 0 ? { t: 'join', team: m.team as number } : null;
+      if (!Number.isInteger(m.team) || (m.team as number) < 0) return null;
+      return typeof m.first === 'string' ? { t: 'join', team: m.team as number, first: m.first } : { t: 'join', team: m.team as number };
     case 'token':
       return isToken(m.token) ? { t: 'token', token: m.token } : null;
     case 'color':
@@ -400,9 +401,11 @@ function applyPick(d: QuestData, seat: string, host: boolean, msg: QuestMessage,
     case 'join': {
       if (solo) return { error: 'In solo, everyone is their own team.' };
       if (!known) return { error: 'You’re not in this Quest.' };
-      const target = d.pieces[msg.team];
+      // `first` names the team by a person on it, so a list that shifted since the tap still finds it.
+      const want = msg.first;
+      const target = want === undefined ? d.pieces[msg.team] : d.pieces.find((p) => p.players.includes(want));
       if (!target) return { error: 'That team is gone.' };
-      if (mine === msg.team) return { data: d };
+      if (mine >= 0 && d.pieces[mine] === target) return { data: d };
       if (target.players.length >= size) return { error: 'That team is full.' };
       d = offTeam(d, seat);
       const at = d.pieces.indexOf(target);

@@ -170,6 +170,17 @@ describe('picking teams, pieces and colors', () => {
     expect(d.pieces.map((p) => p.token)).toEqual(['rocket', 'duck', null]);
   });
 
+  it('teams: joining names the team by a person on it, so a list that shifted still finds it', () => {
+    let d = picking(['Ann', 'Ben', 'Cat', 'Dan'], { teams: 'pairs' });
+    d = send(d, 'ann', { t: 'make' });
+    d = send(d, 'cat', { t: 'make' });
+    // Dan tapped Cat's team when it was second; Ann's team goes before the message lands.
+    d = send(d, 'ann', { t: 'leave' });
+    d = send(d, 'dan', { t: 'join', team: 1, first: 'cat' });
+    expect(teams(d)).toEqual([['cat', 'dan']]);
+    expect(err(d, 'ben', { t: 'join', team: 0, first: 'ann' })).toBe('That team is gone.');
+  });
+
   it('teams: people make a team or join one with room, up to the size, and switch or leave', () => {
     let d = picking(['Ann', 'Ben', 'Cat', 'Dan', 'Eve'], { teams: 'pairs' });
     expect(d.pieces).toEqual([]);
