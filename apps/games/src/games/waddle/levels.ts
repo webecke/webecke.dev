@@ -78,7 +78,42 @@ export function dailyRound(day = today()): Round {
  * guessing, and a hard one only if it needs counting or a what-if; otherwise the maker
  * deals again from the same seed, so it's still the same board for everyone.
  */
+/**
+ * Boards already made, by round key: a big hard board can take a moment, so the next
+ * level's is made while you look at the one you've just solved (`makeAhead`). Each is the
+ * same board every time, so keeping it changes nothing but the wait.
+ */
+const made = new Map<string, Puzzle>();
+const KEEP = 6;
+
+/** The board for a round: the same one for everyone. Don't change what it returns. */
 export function puzzleFor(round: Round): Puzzle {
+  const had = made.get(round.key);
+  if (had && had.size === round.size) return had;
+  const puzzle = makeFor(round);
+  made.set(round.key, puzzle);
+  if (made.size > KEEP) made.delete(made.keys().next().value!);
+  return puzzle;
+}
+
+/**
+ * Makes a round's board when the browser has nothing else to do, so it's ready when
+ * the round opens. Returns a function that calls it off.
+ */
+export function makeAhead(round: Round): () => void {
+  if (made.has(round.key)) return () => {};
+  const run = () => void puzzleFor(round);
+  // Not every browser has it (Safari added it late), and the Worker's types don't.
+  const idle = globalThis as { requestIdleCallback?: (f: () => void, o: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+  if (idle.requestIdleCallback && idle.cancelIdleCallback) {
+    const id = idle.requestIdleCallback(run, { timeout: 2000 });
+    return () => idle.cancelIdleCallback!(id);
+  }
+  const id = setTimeout(run, 200);
+  return () => clearTimeout(id);
+}
+
+function makeFor(round: Round): Puzzle {
   const seed = seedFrom(round.key);
   if (round.level === undefined || round.level < MIXED_FROM) return makePuzzle(round.size, seed);
   const hard = round.hard === true;

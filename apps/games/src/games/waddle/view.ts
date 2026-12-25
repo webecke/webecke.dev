@@ -13,11 +13,17 @@ export interface View {
   colors: number[];
 }
 
-/**
- * Colors a board can use: the first nine floe colors. The tenth (lilac) is close to pink
- * and purple, so it stays out; boards are at most 9×9.
- */
+/** The nine solid floe colors: every board up to 9×9 uses only these. */
 export const PALETTE = 9;
+
+/**
+ * Bigger boards (10×10 and 11×11) need more colors than can be told apart, so they also
+ * draw from two patterned ones (speckled and checked, `floe-9` and `floe-10`).
+ */
+export const PATTERNS = 2;
+
+/** How many colors a board this size picks from. */
+export const colorsFor = (size: number) => (size <= PALETTE ? PALETTE : PALETTE + PATTERNS);
 
 /**
  * A new look: one of the eight ways to turn or flip the board (four turns, and mirrored
@@ -27,7 +33,7 @@ export const PALETTE = 9;
  * never looks the same as the go before it.
  */
 export function randomView(size: number, rand: () => number = Math.random, after?: View): View {
-  const colors = Array.from({ length: Math.max(PALETTE, size) }, (_, i) => i);
+  const colors = Array.from({ length: colorsFor(size) }, (_, i) => i);
   for (let i = colors.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
     [colors[i], colors[j]] = [colors[j]!, colors[i]!];
@@ -51,6 +57,6 @@ export function isView(v: unknown, size: number): v is View {
     Array.isArray(view.colors) &&
     view.colors.length === size &&
     new Set(view.colors).size === size &&
-    view.colors.every((c) => Number.isInteger(c) && c >= 0 && c < Math.max(PALETTE, size))
+    view.colors.every((c) => Number.isInteger(c) && c >= 0 && c < colorsFor(size))
   );
 }

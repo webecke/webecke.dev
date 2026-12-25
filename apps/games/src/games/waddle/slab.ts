@@ -7,7 +7,7 @@
 import { cn } from '@webecke/ui';
 import type { CSSProperties } from 'react';
 
-const FLOE = ['floe-0', 'floe-1', 'floe-2', 'floe-3', 'floe-4', 'floe-5', 'floe-6', 'floe-7', 'floe-8', 'floe-9'];
+const FLOE = ['floe-0', 'floe-1', 'floe-2', 'floe-3', 'floe-4', 'floe-5', 'floe-6', 'floe-7', 'floe-8', 'floe-9', 'floe-10'];
 
 /** `colors[floe]` picks each floe's color; without it, floe N gets color N. */
 export function slab(regions: readonly number[], size: number, cell: number, colors?: readonly number[]): { className: string; style: CSSProperties } {

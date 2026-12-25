@@ -20,7 +20,7 @@
  * shows under the board.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Button, Container, Dialog } from '@webecke/ui';
+import { Badge, Button, Container, Dialog } from '@webecke/ui';
 import { ArrowLeft, Eraser, Lightbulb, RotateCcw, Trophy, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { EMPTY, LIVES, MARK, PENGUIN, QUESTION, turnPuzzle, checkPlacement, clashes as findClashes, emptyBoard, feelFor, hint as findHint, isSolved, superMarks, type Square } from '../../../shared/waddle';
@@ -31,7 +31,7 @@ import { Link, navigate } from '../../router';
 import { Board } from './Board';
 import { haptic } from './haptics';
 import { Lives } from './Lives';
-import { levelRound, puzzleFor, type Round } from './levels';
+import { levelRound, makeAhead, puzzleFor, type Round } from './levels';
 import { Penguin } from './Penguin';
 import { Scene } from './Scene';
 import { Snow } from './Snow';
@@ -147,6 +147,11 @@ export function WaddlePlay({ round }: { round: Round }) {
     if (user) void sendUnsent(round.key);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!user]);
+
+  // Solved: the next level's board gets made while you look at this one.
+  useEffect(() => {
+    if (done && round.level !== undefined) return makeAhead(levelRound(round.level + 1));
+  }, [done, round.level]);
 
   // Solved: stop the clock, keep the time, unlock the next level.
   useEffect(() => {
@@ -283,7 +288,10 @@ export function WaddlePlay({ round }: { round: Round }) {
           <ArrowLeft />
         </Button>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-xl font-bold">{round.title}</h2>
+          <h2 className="flex items-center gap-2 text-xl font-bold">
+            <span className="truncate">{round.title}</span>
+            {round.hard && <Badge className="shrink-0">Hard</Badge>}
+          </h2>
           <p className="text-muted-foreground text-sm">
             {round.size}×{round.size}
             {!withLives && ' · relaxed'}

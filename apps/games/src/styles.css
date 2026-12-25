@@ -407,7 +407,23 @@ body {
 .floe-6 { background-color: #bea9ec; }
 .floe-7 { background-color: #e2e8ee; }
 .floe-8 { background-color: #d8bb8f; }
-.floe-9 { background-color: #e7b3e3; }
+/*
+ * Past nine colors, two more look different by their pattern rather than their color
+ * (more than about nine colors can't all be told apart): speckled snow, white with
+ * blue-gray dots, and checked ice, warm white with a fine red-brown grid. Neither uses
+ * diagonal stripes, which mark rule breaks (`.clash`).
+ */
+.floe-9 {
+  background-color: #f4f8fb;
+  --pattern: radial-gradient(circle, #7fa3c0 0 1.6px, #0000 2.1px);
+  --pattern-size: 7px 7px;
+}
+.floe-10 {
+  background-color: #fbf1ea;
+  /* One layer: everything but the square below and right of the corner is grid line. */
+  --pattern: conic-gradient(from 90deg at 1.5px 1.5px, #0000 90deg, rgb(170 96 80 / 0.5) 0);
+  --pattern-size: 7px 7px;
+}
 @media (prefers-color-scheme: dark) {
   [class*="floe-"] { filter: brightness(0.92) saturate(0.95); }
 }
@@ -555,9 +571,10 @@ body {
   --clash: linear-gradient(#0000, #0000);
   background-image: var(--clash),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.1 -.58'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23f)'/%3E%3C/svg%3E"),
-    linear-gradient(135deg, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0) 26%, rgb(255 255 255 / 0.25) 40%, rgb(255 255 255 / 0) 50%, rgb(255 255 255 / 0) 72%, rgb(8 50 71 / 0.1));
-  background-size: auto, 96px 96px, calc(var(--n) * 100%) calc(var(--n) * 100%);
-  background-position: 0 0, 0 0, var(--sx) var(--sy);
+    linear-gradient(135deg, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0) 26%, rgb(255 255 255 / 0.25) 40%, rgb(255 255 255 / 0) 50%, rgb(255 255 255 / 0) 72%, rgb(8 50 71 / 0.1)),
+    var(--pattern, linear-gradient(#0000, #0000));
+  background-size: auto, 96px 96px, calc(var(--n) * 100%) calc(var(--n) * 100%), var(--pattern-size, auto);
+  background-position: 0 0, 0 0, var(--sx) var(--sy), center;
   box-shadow: var(--edge-t), var(--edge-r), var(--edge-b), var(--edge-l), var(--seam-r), var(--seam-b);
 }
 /* Each floe is a raised slab: lit along the top and left, thicker along the bottom. */

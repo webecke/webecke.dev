@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { smallestFloe, solve } from '../shared/waddle';
 import { COUNTING, GUESSING, grade } from '../shared/waddle-grade';
-import { HARD_SIZES, MIXED_FROM, MIXED_SIZES, dailyRound, isHardLevel, levelRound, puzzleFor, sizeForLevel } from '../src/games/waddle/levels';
+import { HARD_SIZES, MIXED_FROM, MIXED_SIZES, dailyRound, isHardLevel, levelRound, makeAhead, puzzleFor, sizeForLevel } from '../src/games/waddle/levels';
 
 describe('the levels', () => {
   it('keeps every board before level 50, and every day’s puzzle, exactly as people played them', () => {
@@ -59,5 +59,17 @@ describe('the levels', () => {
         expect(g).toBeGreaterThanOrEqual(COUNTING);
       }
     }
+  });
+});
+
+describe('boards made ahead', () => {
+  it('are the same boards, made once', async () => {
+    const round = levelRound(77);
+    const cancel = makeAhead(round);
+    await new Promise((r) => setTimeout(r, 300));
+    cancel();
+    expect(puzzleFor(round)).toBe(puzzleFor(round));
+    const p = puzzleFor(round);
+    expect(solve(p.size, p.regions, 2)).toEqual([p.solution]);
   });
 });
