@@ -795,6 +795,13 @@ then marbles: they "won all the marbles".
     4 seats; the answer is the taps, checked with `replay`; Maki Loop's `Board` and
     `BeltCount`, the 2x button, and Try again after a jam) so far. A puzzle not solved by
     time's up says so on the phone.
+  - **Watch** (`watchGame`): the TV shows something, phones answer, a few rounds. Each
+    round is a moment to get ready, the show (the same for everyone, from the round's
+    seed), the answer (after the show, or during it for a game whose answer is a moment in
+    it, `answerDuring`), then the reveal: the right answer, everyone's answers and points.
+    Points add up, most first. The right answer reaches no page before the reveal. A game
+    brings its question, scoring, the TV's `Show` and the phone's `Answer`
+    (`src/games/quest/kits/watch.tsx`).
 
   **The layers** (`tests/quest-structure.test.ts` checks them): the spec and the kits know
   no game; a minigame fits one game to a kit; `minigames/index.ts` lists them all (the ids

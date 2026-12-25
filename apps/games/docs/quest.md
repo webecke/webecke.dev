@@ -183,6 +183,7 @@ host can skip a minigame on its intro card.
 | **Score races** | Everyone plays the same arcade run on their own phone for 30 to 45 seconds, from one seed. Highest score first. No boon picks: a run is pure play | Dash, Tiles, Slinger, Parry, Buzzy Bee, Star Slice |
 | **Puzzle races** | Everyone gets the same small puzzle from one seed. First to solve it wins; the server checks the answer | Waddles (a small board), Sudoku (a 6×6), Wordwood (a small grid), Maki Loop (a small loop) |
 | **Duels** | Two players, a timer on every turn, the board on the TV | Connect 4, Dots and Boxes (3×3), Filler (7×7) and Tack (classic; a tie is played again, up to 3 boards), with 3 seconds a move (run out and a careless move is played for you) |
+| **Watch** | The TV shows something, phones answer, three or so rounds. Closest or quickest scores most | Stop the Clock, Follow the Box, Count the Flock, Copycat |
 | **Two sides** | The room splits into two sides of whole teams | Sol & Nox (pairs race a short level) |
 
 Score races and puzzle races are where most minigames will come from cheaply: those games
