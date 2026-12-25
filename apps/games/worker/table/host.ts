@@ -98,6 +98,7 @@ function turnTable(d: TableData): TurnTable {
       toAct: toAct.has(i),
       place: d.places?.[i] ?? null,
     })),
+    again: d.again,
   };
 }
 

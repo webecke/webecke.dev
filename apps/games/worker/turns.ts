@@ -1,6 +1,8 @@
 /**
  * Turn notifications for every online game where people take turns: "Steve played, it's
- * your turn in Chess" when a seat gets the move, and who won when the game ends. The words
+ * your turn in Chess" when a seat gets the move, who won when the game ends, "Steve wants
+ * another game of Chess" when someone asks to play again, and "Steve said yes to another
+ * game of Chess" when the last one does and it starts. The words
  * are the same in every game, here; when a seat hears about it is each game's
  * (`notifyTurn` in a table game's rules). Only people who turned notifications on get
  * them (the SDK's `notify()` skips the rest), and never someone who has the game open:
@@ -16,6 +18,8 @@ export interface TurnTable {
   phase: 'waiting' | 'playing' | 'over' | 'cancelled';
   /** Every seat, computer players too (no `userId`). */
   seats: { userId: string | null; name: string; toAct: boolean; place: number | null }[];
+  /** Over: the account ids that have asked to play again. */
+  again?: string[];
 }
 
 export interface TurnNotice {
@@ -66,6 +70,29 @@ export function turnNotices(c: TurnChange): TurnNotice[] {
           yours ? `A new game of ${name}: your turn` : `You're in a new game of ${name}`,
         ),
       });
+    }
+  } else if (after.phase === 'playing' && before?.phase === 'over') {
+    // Play again: the last one said yes and the next game is on. Everyone hears, the one to move first that it's their turn.
+    for (const s of after.seats) {
+      if (!away(s.userId)) continue;
+      const yours = s.toAct && !(c.wants && !c.wants(after.seats.indexOf(s)));
+      out.push({
+        userId: s.userId,
+        title: fit(
+          c.mover ? `${c.mover} said yes to another game of ${name}${yours ? ': your turn' : ''}` : null,
+          yours ? `Another game of ${name}: your turn` : `Another game of ${name} has started`,
+        ),
+      });
+    }
+  } else if (after.phase === 'over' && before?.phase === 'over') {
+    // Someone asked to play again: tell whoever hasn't yet.
+    const asked = new Set(after.again ?? []);
+    const fresh = [...asked].some((id) => !(before.again ?? []).includes(id));
+    if (fresh) {
+      for (const s of after.seats) {
+        if (!away(s.userId) || asked.has(s.userId)) continue;
+        out.push({ userId: s.userId, title: fit(c.mover ? `${c.mover} wants another game of ${name}` : null, `Someone wants another game of ${name}`) });
+      }
     }
   } else if (after.phase === 'playing') {
     const started = before?.phase !== 'playing';

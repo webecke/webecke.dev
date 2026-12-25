@@ -1,5 +1,5 @@
-// Turn notifications (worker/turns.ts): who hears what when a seat gets the move or a game
-// ends, in a table game (through the table's host) and in Tack (through its own).
+// Turn notifications (worker/turns.ts): who hears what when a seat gets the move, a game
+// ends or someone asks to play again, in a table game (through the table's host) and in Tack (through its own).
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
 import { fakeNotify } from '@webecke/sdk/notify';
@@ -87,6 +87,50 @@ describe('what turn notifications say', () => {
     expect(turnNotices({ game: 'chess', before: draw, after: draw, mover: 'Ben', online: new Set() })).toEqual([]);
   });
 
+  it('tells the others when someone asks to play again, once each', () => {
+    const over = { ...table('over', seat('u-ann', 'Ann', false, 1), seat('u-ben', 'Ben', false, 2), seat(null, 'Bot', false, 3), seat('u-cy', 'Cy', false, 4)), again: [] };
+    const asked = { ...over, again: ['u-ann'] };
+    expect(turnNotices({ game: 'crowns', before: over, after: asked, mover: 'Ann', online: new Set(['u-ann']) })).toEqual([
+      { userId: 'u-ben', title: 'Ann wants another game of Four Crowns' },
+      { userId: 'u-cy', title: 'Ann wants another game of Four Crowns' },
+    ]);
+    // Ben asks too: only Cy hasn't, and he's looking, so nobody hears.
+    const both = { ...over, again: ['u-ann', 'u-ben'] };
+    expect(turnNotices({ game: 'crowns', before: asked, after: both, mover: 'Ben', online: new Set(['u-ben']) })).toEqual([
+      { userId: 'u-cy', title: 'Ben wants another game of Four Crowns' },
+    ]);
+    expect(turnNotices({ game: 'crowns', before: asked, after: both, mover: 'Ben', online: new Set(['u-cy']) })).toEqual([]);
+    // Asking twice changes nothing, and says nothing.
+    expect(turnNotices({ game: 'crowns', before: asked, after: asked, mover: 'Ann', online: new Set() })).toEqual([]);
+  });
+
+  it('tells everyone when the last one says yes, and who moves first', () => {
+    const over = { ...table('over', seat('u-ann', 'Ann', false, 1), seat('u-ben', 'Ben', false, 2)), again: ['u-ann'] };
+    const next = table('playing', seat('u-ann', 'Ann'), seat('u-ben', 'Ben', true));
+    expect(turnNotices({ game: 'chess', before: over, after: next, mover: 'Ben', online: new Set() })).toEqual([
+      { userId: 'u-ann', title: 'Ben said yes to another game of Chess' },
+      { userId: 'u-ben', title: 'Ben said yes to another game of Chess: your turn' },
+    ]);
+    // Ben, who said yes, has it open; Ann gets the move.
+    const annFirst = table('playing', seat('u-ann', 'Ann', true), seat('u-ben', 'Ben'));
+    expect(turnNotices({ game: 'chess', before: over, after: annFirst, mover: 'Ben', online: new Set(['u-ben']) })).toEqual([
+      { userId: 'u-ann', title: 'Ben said yes to another game of Chess: your turn' },
+    ]);
+    // A turn the game says isn't worth one is just the news.
+    expect(turnNotices({ game: 'chess', before: over, after: annFirst, mover: 'Ben', online: new Set(['u-ben']), wants: () => false })).toEqual([
+      { userId: 'u-ann', title: 'Ben said yes to another game of Chess' },
+    ]);
+    // A name too long for a notification is left out.
+    const long = 'B'.repeat(70);
+    expect(turnNotices({ game: 'chess', before: over, after: annFirst, mover: long, online: new Set() }).map((n) => n.title)).toEqual([
+      'Another game of Chess: your turn',
+      'Another game of Chess has started',
+    ]);
+    expect(turnNotices({ game: 'chess', before: { ...over, again: [] }, after: { ...over, again: ['u-ann', long] }, mover: long, online: new Set() }).map((n) => n.title)).toEqual([
+      'Someone wants another game of Chess',
+    ]);
+  });
+
   it('drops a name that would make it too long for a notification', () => {
     const name = 'A'.repeat(70);
     const before = table('playing', seat('u-ann', name, true), seat('u-ben', 'Ben'));
@@ -167,6 +211,13 @@ describe('in a table game', () => {
     sockets.splice(0, 1, b);
     await host.message(b, '{"t":"resign"}');
     expect(sent.at(-1)).toEqual({ game: 'runes', ref: 'BCDF', notices: [{ userId: 'u-ann', title: 'You won Rune Duel' }] });
+    // Ben asks for another game; Ann hears.
+    await host.message(b, '{"t":"again"}');
+    expect(sent.at(-1)).toEqual({ game: 'runes', ref: 'BCDF', notices: [{ userId: 'u-ann', title: 'Ben wants another game of Rune Duel' }] });
+    // Ann comes back and says yes; Ben has gone, and everyone picks at once in Rune Duel.
+    sockets.splice(0, 1, a);
+    await host.message(a, '{"t":"again"}');
+    expect(sent.at(-1)).toEqual({ game: 'runes', ref: 'BCDF', notices: [{ userId: 'u-ben', title: 'Ann said yes to another game of Rune Duel: your turn' }] });
   });
 });
 
@@ -210,6 +261,13 @@ describe('in Tack', () => {
     sockets.splice(1, 1);
     await ply(2, 4, s);
     expect(sent.at(-1)).toEqual({ game: 'tack', ref: 'abcdefghjk', notices: [{ userId: 'u-alex', title: 'Sam won Tack' }] });
+    // Sam asks for a rematch; Alex hears.
+    await host.message(s, '{"t":"rematch"}');
+    expect(sent.at(-1)).toEqual({ game: 'tack', ref: 'abcdefghjk', notices: [{ userId: 'u-alex', title: 'Sam wants another game of Tack' }] });
+    // Alex says yes while Sam is away: the marks swap, so Alex is X and moves first.
+    sockets.splice(0, 1, x);
+    await host.message(x, '{"t":"rematch"}');
+    expect(sent.at(-1)).toEqual({ game: 'tack', ref: 'abcdefghjk', notices: [{ userId: 'u-sam', title: 'Alex said yes to another game of Tack' }] });
   });
 });
 

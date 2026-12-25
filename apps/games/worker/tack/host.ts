@@ -194,6 +194,7 @@ function turnTable(d: GameData): TurnTable {
         place: d.status !== 'finished' ? null : winner === null ? 1 : winner === mark ? 1 : 2,
       };
     }),
+    again: d.rematch.map((seat) => d.seats[seat]!.id),
   };
 }
 
