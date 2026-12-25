@@ -223,7 +223,7 @@ export function TurkeyTrotPlay() {
       howTo={
         <>
           <p>
-            Fred waits at the start until you go. <b>Tap</b> the field, or press <kbd>Space</kbd> or <kbd>↑</kbd>, to set him running; after that he runs by himself, and the same tap jumps. <b>Hold</b> it for a higher jump.
+            Fred waits at the start until you go. <b>Tap</b> the field or the <b>Jump</b> button, or press <kbd>Space</kbd> or <kbd>↑</kbd>, to set him running; after that he runs by himself, and the same tap jumps. <b>Hold</b> it for a higher jump.
           </p>
           <p>
             Jump the <b>hay bales</b>, <b>fences</b> and <b>pumpkins</b>, alone or in little rows. Let go early for a short hop. To <b>duck</b>, swipe down on the field and hold, hold <b>Duck</b>, or hold <kbd>↓</kbd>. In the air, down drops him fast.
