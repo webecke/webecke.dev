@@ -5,7 +5,7 @@
  * he's out: no second try. No sound.
  *
  * Each phone streams where its Fred is (`TrotAt`). The TV (`Field`) draws the farm from the
- * seed and the time since GO (`glide`), with everyone's turkey on it. A turkey that's hit
+ * seed (`glide`) at the time into the run the phones say (`paceOf`), with everyone's turkey on it. A turkey that's hit
  * stays where it fell, and the farm carries it away behind.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -16,6 +16,7 @@ import { TrotButtons } from '../../turkeytrot/parts';
 import { haptic } from '../../waddle/haptics';
 import { scoreRaceScreens, type ScoreFieldProps, type ScoreRunProps } from '../kits/race';
 import { inkOn } from '../props';
+import { paceOf, timeOf } from './pace';
 
 /** What a phone streams, about 12 times a second: Fred's height, how he's going (`DUCK`, `AIR`, `OUT`) and his time into the run. */
 type TrotAt = [y: number, how: number, t: number];
@@ -24,6 +25,8 @@ const AIR = 2;
 const OUT = 4;
 
 const STREAM_MS = 80;
+/** A phone this far past GO when its run starts joined late, and catches up. */
+const LATE_MS = 1_000;
 
 const at = (s: TrotState): TrotAt => [Math.round(s.y), (ducking(s) ? DUCK : 0) | (s.ground ? 0 : AIR) | (s.phase === 'over' ? OUT : 0), Math.round(s.t)];
 
@@ -31,7 +34,7 @@ const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 
 const isNight = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-color-scheme: dark)').matches;
 
-function Run({ seed, playing, onScore, onOut, stream }: ScoreRunProps) {
+function Run({ seed, playing, onScore, onOut, stream, sinceGo }: ScoreRunProps) {
   const sim = useRef<TrotState>(newRun(seed));
   const seeded = useRef(seed);
   const fx = useRef(freshFx());
@@ -50,9 +53,15 @@ function Run({ seed, playing, onScore, onOut, stream }: ScoreRunProps) {
     fx.current = freshFx();
   }
 
-  // GO: Fred sets off by himself, so everyone is on the same course at the same moment.
+  // GO: Fred sets off by himself, so everyone is on the same course at the same moment. A
+  // phone that joins late (reloaded, back from sleep) starts where everyone else is.
+  const late = useRef(sinceGo);
+  late.current = sinceGo;
   useEffect(() => {
-    if (playing) start(sim.current);
+    if (!playing || sim.current.phase !== 'ready') return;
+    const ms = late.current?.() ?? 0;
+    if (ms > LATE_MS) glide(sim.current, ms);
+    else start(sim.current);
   }, [playing]);
 
   /** What just happened: dust, feathers, buzzes, and the score so far. */
@@ -149,8 +158,11 @@ interface Runner {
   y: number;
   to: number;
   how: number;
-  /** Its time into the run. */
+  /** Its time into the run, and when this page heard it. */
   t: number;
+  heard: number;
+  /** Never heard from: waiting at the start, not counted in the farm's pace. */
+  quiet?: boolean;
   /** Hit: its time into the run then, and how far the farm had gone. */
   outAt: number | null;
   outDist: number | null;
@@ -183,8 +195,9 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
       const [y, how, t] = raw as TrotAt;
       if (typeof y !== 'number' || typeof how !== 'number' || typeof t !== 'number') return;
       const r = runners.current.get(from);
-      if (!r) runners.current.set(from, { y, to: y, how, t, outAt: null, outDist: null });
-      else if (r.outAt === null) Object.assign(r, { to: y, how, t });
+      const heard = performance.now();
+      if (!r) runners.current.set(from, { y, to: y, how, t, heard, outAt: null, outDist: null });
+      else if (r.outAt === null) Object.assign(r, { to: y, how, t, heard, quiet: false });
       const g = runners.current.get(from)!;
       if (how & OUT && g.outAt === null) g.outAt = t;
     });
@@ -208,9 +221,12 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
         runners.current.clear();
       }
       const f = farm;
-      // The farm moves while anyone's running, and stops when the race does.
+      // The farm moves while anyone's running, and stops when the race does. It keeps pace
+      // with the phones (`paceOf`), the TV's own clock only until they're heard.
       const sinceGo = Date.now() - go;
-      if (v.phase === 'play' && sinceGo > 0) glide(f, Math.min(sinceGo, v.runMs));
+      const heard = [...runners.current.values()].filter((r) => !r.quiet).map((r) => ({ t: r.t, heard: r.heard, out: r.outAt !== null }));
+      const pace = paceOf(heard, now, sinceGo);
+      if (v.phase === 'play' && sinceGo > 0 && pace !== null) glide(f, Math.min(pace, v.runMs));
       stride += dt * (8 + f.speed / 30);
       const el = canvas.current;
       const c = el?.getContext('2d');
@@ -235,7 +251,7 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
           const i = who.indexOf(k);
           let r = runners.current.get(k);
           if (!r) {
-            r = { y: 0, to: 0, how: 0, t: 0, outAt: null, outDist: null };
+            r = { y: 0, to: 0, how: 0, t: 0, heard: now, quiet: true, outAt: null, outDist: null };
             if (v.phase === 'play' && sinceGo > 400) runners.current.set(k, r);
           }
           // The view says they're out before the stream did: down where the farm is now.
@@ -251,7 +267,13 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
             if (x < -40) continue;
           } else {
             const j = running.indexOf(k);
-            x = FRED_X + (j - (running.length - 1) / 2) * 15;
+            // Where its run is against the farm's: a phone a little behind runs a little
+            // further back, so it's where it really is among the bales.
+            const behind = r.quiet ? 0 : Math.max(-40, Math.min(40, ((timeOf({ t: r.t, heard: r.heard, out: false }, now) - f.t) * f.speed) / 1000));
+            // Spread only a little (40 units at most, so nobody's cut off at the left edge), so
+            // each still jumps where the bales are.
+            const apart = running.length > 1 ? Math.min(10, 40 / (running.length - 1)) : 0;
+            x = FRED_X + (j - (running.length - 1) / 2) * apart + behind;
             if (back(k)) [ground, scale] = [GROUND_Y - 9, 0.82];
             r.y += (r.to - r.y) * Math.min(1, dt * 16);
           }
@@ -315,8 +337,8 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
     <canvas
       ref={canvas}
       className="block rounded-3xl shadow-[0_20px_60px_-20px_rgb(0_0_0/0.8)]"
-      // The farm is wide: half the TV at most, so the places beside it have room.
-      style={{ aspectRatio: `${WORLD_W} / ${WORLD_H}`, width: `min(46vw, calc((100svh - 9rem) * ${WORLD_W} / ${WORLD_H}))` }}
+      // The farm is wide: well under half the TV, so the places beside it have room, bars and all, at the end.
+      style={{ aspectRatio: `${WORLD_W} / ${WORLD_H}`, width: `min(42vw, calc((100svh - 9rem) * ${WORLD_W} / ${WORLD_H}))` }}
       role="img"
       aria-label="Everyone's turkey running across the same farm"
     />

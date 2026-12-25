@@ -41,6 +41,11 @@ export interface ScoreRunProps {
   onOut(): void;
   /** Live moves to the TV (where you are, a few times a second), for a game with a `Field`. */
   stream?: StreamPort;
+  /**
+   * How long since GO, on this page's clock: a phone that joins late (reloaded, or back
+   * from sleep) can catch its run up to where everyone else's is.
+   */
+  sinceGo?: () => number;
 }
 
 /**
@@ -93,7 +98,15 @@ function useRace(p: MinigameProps, kind: "score" | "puzzle") {
   const v = p.view as RaceView;
   const { goAt, endAt } = useRaceClock(v);
   const running = v.phase === "count" || v.phase === "play";
-  const now = useNow(running);
+  const ticked = useNow(running);
+  // GO on the dot, not at the next tick: a streamed race's TV draws the course from GO.
+  const [, wake] = useState(0);
+  useEffect(() => {
+    if (!goAt) return;
+    const id = setTimeout(() => wake((n) => n + 1), Math.max(0, goAt - Date.now()));
+    return () => clearTimeout(id);
+  }, [goAt]);
+  const now = Math.max(ticked, Date.now());
   const [out, setOut] = useState(false);
   const value = useRef(0);
   const sent = useRef(-1);
@@ -139,8 +152,10 @@ function useRace(p: MinigameProps, kind: "score" | "puzzle") {
     secondsToGo: Math.max(0, Math.ceil((goAt - now) / 1000)),
     secondsLeft: Math.max(0, Math.ceil((endAt - now) / 1000)),
     kind,
+    timeUp,
     report: (n: number) => void (value.current = n),
     finish: () => setOut(true),
+    sinceGo: () => Date.now() - (endAt - v.runMs),
   };
 }
 
@@ -157,8 +172,8 @@ export function scoreRaceScreens({
 }: {
   Run: ComponentType<ScoreRunProps>;
   /**
-   * Everyone runs the same course at the same pace (Turkey Trot, Buzzy Bee), so while it's on
-   * nobody is ahead: the TV shows who's still in and who's out, with places only at the end.
+   * Everyone runs the same course at the same pace (Turkey Trot, Buzzy Bee, Star Slice), so while
+   * it's on nobody is ahead: the TV shows who's still in and who's out, with places only at the end.
    */
   pack?: boolean;
   /** Everyone's run on the TV, beside the places. */
@@ -197,6 +212,7 @@ export function scoreRaceScreens({
             }}
             onOut={r.finish}
             stream={p.stream}
+            sinceGo={r.sinceGo}
           />
           <Cover r={r} done={`${score} ${unit}`} p={p} />
         </div>
@@ -497,7 +513,9 @@ function Cover({
       <span className="text-lg opacity-90">
         {r.v.phase === "play"
           ? r.kind === "score"
-            ? "You’re out. Cheer on the rest!"
+            ? r.timeUp
+              ? "Time’s up! The places are coming…"
+              : "You’re out. Cheer on the rest!"
             : "Waiting for everyone else…"
           : place
             ? `You came ${ordinal(place)}`

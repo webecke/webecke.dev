@@ -239,7 +239,14 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
   }
 
   return (
-    <svg viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} className="block h-full" style={{ aspectRatio: `${VIEW_W} / ${VIEW_H}` }} role="img" aria-label={`Everyone in the dungeon: ${shown.map((d) => `floor ${d}`).join(', ')}`}>
+    <svg
+      viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+      className="block"
+      // Wide: well under half the TV, so the places beside it have room for their bars.
+      style={{ aspectRatio: `${VIEW_W} / ${VIEW_H}`, width: `min(42vw, calc((100svh - 9rem) * ${VIEW_W} / ${VIEW_H}))` }}
+      role="img"
+      aria-label={`Everyone in the dungeon: ${shown.map((d) => `floor ${d}`).join(', ')}`}
+    >
       <defs>
         <filter id={`${ids}-grey`}>
           <feColorMatrix type="saturate" values="0" />

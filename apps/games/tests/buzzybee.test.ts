@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { plausible } from '../shared/arcade';
 import { testDb } from './d1';
-import { BEE_X, GROUND_Y, HIT_RY, TRUNK_W, WORLD_H, flap, gapHalfFor, glide, hitsTrunk, newRun, step, type BeeState } from '../shared/buzzybee';
+import { BEE_X, GROUND_Y, HIT_RY, RAMP_FROM, RAMP_SPACING, RAMP_SPEED, RAMP_TO, SCROLL_SPEED, TRUNK_GAP_X, TRUNK_W, WORLD_H, flap, gapHalfFor, glide, hitsTrunk, newRun, scrollSpeed, step, trunkSpacing, type BeeState } from '../shared/buzzybee';
 
 /** Runs the game, flapping whenever the bee drops below the next gap's middle. */
 function autoplay(s: BeeState, ms: number) {
@@ -139,6 +139,88 @@ describe("Buzzy Bee's meadow on its own (Quest's TV)", () => {
       expect(meadow.score).toBeGreaterThan(10);
       expect(meadow.trunks.map((p) => [p.id, p.x, p.gapY, p.gapHalf])).toEqual(bee.trunks.map((p) => [p.id, p.x, p.gapY, p.gapHalf]));
     }
+  });
+});
+
+describe("Buzzy Bee's ramp (Quest's race only)", () => {
+  /** A bee held in the middle of each gap as it comes, so she never bumps, for `ms`. */
+  function held(s: BeeState, ms: number) {
+    for (let t = 0; t < ms; t += 16) {
+      const next = s.trunks.find((p) => p.x + TRUNK_W > BEE_X - 20);
+      s.y = next ? next.gapY : WORLD_H * 0.44;
+      s.vy = 0;
+      step(s, 16);
+    }
+    expect(s.phase).toBe('play');
+    return s;
+  }
+  /** Center to center, each trunk from the one before. */
+  const spacings = (s: BeeState) => s.trunks.slice(1).map((p, i) => p.x - s.trunks[i]!.x);
+
+  it('leaves the game’s own meadow as it was: the same pace and spacing however far she gets', () => {
+    const s = newRun(11);
+    flap(s);
+    held(s, 140_000);
+    expect(s.score).toBeGreaterThan(RAMP_TO + 10);
+    expect(scrollSpeed(s)).toBe(SCROLL_SPEED);
+    expect(trunkSpacing(s)).toBe(TRUNK_GAP_X);
+    for (const d of spacings(s)) expect(d).toBeCloseTo(TRUNK_GAP_X, 6);
+    expect(s.scrolled).toBeCloseTo((s.t / 1000) * SCROLL_SPEED, 3);
+  });
+
+  it('speeds up and closes in from trunk 25, up to a cap', () => {
+    const s = newRun(12, { ramp: true });
+    flap(s);
+    const at: { score: number; speed: number; spacing: number }[] = [];
+    for (let t = 0; t < 120_000; t += 1000) {
+      held(s, 1000);
+      at.push({ score: s.score, speed: scrollSpeed(s), spacing: trunkSpacing(s) });
+    }
+    expect(s.score).toBeGreaterThan(RAMP_TO + 10);
+    for (const a of at) {
+      if (a.score <= RAMP_FROM) expect([a.speed, a.spacing]).toEqual([SCROLL_SPEED, TRUNK_GAP_X]);
+      if (a.score >= RAMP_TO) expect([a.speed, a.spacing]).toEqual([SCROLL_SPEED * RAMP_SPEED, TRUNK_GAP_X * RAMP_SPACING]);
+    }
+    // Harder all the way, never easier.
+    for (let i = 1; i < at.length; i++) {
+      expect(at[i]!.speed).toBeGreaterThanOrEqual(at[i - 1]!.speed);
+      expect(at[i]!.spacing).toBeLessThanOrEqual(at[i - 1]!.spacing);
+    }
+    // The trunks really do come closer: well past the ramp, each the capped spacing apart.
+    for (const d of spacings(s)) expect(d).toBeCloseTo(TRUNK_GAP_X * RAMP_SPACING, 0);
+  });
+
+  it('is the same meadow on a phone and on the TV, trunk for trunk, well past the ramp', () => {
+    for (const seed of [1, 7, 42, 1234]) {
+      const bee = newRun(seed, { ramp: true });
+      flap(bee);
+      // The phone's frames come unevenly; the TV glides to wherever the phone says it is.
+      for (let t = 0; t < 110_000; ) {
+        const ms = 8 + ((t * 7919) % 30);
+        held(bee, ms);
+        t += ms;
+      }
+      expect(bee.score).toBeGreaterThan(RAMP_TO);
+      const meadow = newRun(seed, { ramp: true });
+      flap(meadow);
+      for (let ms = 0; ms <= bee.t; ms += 733) glide(meadow, ms);
+      glide(meadow, bee.t);
+      expect(meadow.t).toBe(bee.t);
+      expect(meadow.score).toBe(bee.score);
+      expect(meadow.scrolled).toBeCloseTo(bee.scrolled, 6);
+      expect(meadow.trunks.map((p) => [p.id, p.x, p.gapY, p.gapHalf])).toEqual(bee.trunks.map((p) => [p.id, p.x, p.gapY, p.gapHalf]));
+    }
+  });
+
+  it('can still be flown once it’s at its fastest', () => {
+    // A simple flapper that keeps to the next gap's middle gets well past the ramp.
+    const scores = [3, 4, 5, 6, 7, 8].map((seed) => {
+      const s = newRun(seed, { ramp: true });
+      flap(s);
+      autoplay(s, 300_000);
+      return s.score;
+    });
+    expect(Math.min(...scores)).toBeGreaterThan(RAMP_TO - 15);
   });
 });
 

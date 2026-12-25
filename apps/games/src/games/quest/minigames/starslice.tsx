@@ -33,4 +33,4 @@ function Run({ seed, playing, onScore, onOut }: ScoreRunProps) {
   );
 }
 
-export default scoreRaceScreens({ Run, unit: 'stars', clock: false });
+export default scoreRaceScreens({ Run, unit: 'stars', clock: false, pack: true });

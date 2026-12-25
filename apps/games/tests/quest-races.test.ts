@@ -6,11 +6,11 @@
  * tires, a star slicer who never misses.
  */
 import { describe, expect, it } from 'vitest';
-import { flap, newRun as newBee, step as beeStep, GROUND_Y, TRUNK_W, BEE_X, type BeeState } from '../shared/buzzybee';
+import { flap, glide as beeGlide, newRun as newBee, step as beeStep, GROUND_Y, TRUNK_W, BEE_X, type BeeState } from '../shared/buzzybee';
 import { STEPS, W, act, distances, enemyAt, isWall, score as dashScore, type DashState, type Dir } from '../shared/dash';
 import { parry as parryAt, step as parryStep } from '../shared/parry';
 import { MINIGAMES } from '../shared/quest/minigames/index';
-import { BUZZYBEE_MAX_SCORE, BUZZYBEE_RUN_MS, buzzybee } from '../shared/quest/minigames/buzzybee';
+import { BUZZYBEE_MAX_SCORE, BUZZYBEE_OPTIONS, BUZZYBEE_RUN_MS, buzzybee } from '../shared/quest/minigames/buzzybee';
 import { TURKEYTROT_MAX_SCORE, TURKEYTROT_RUN_MS, turkeytrot } from '../shared/quest/minigames/turkeytrot';
 import { newRun as newTrot, start as trotStart, step as trotStep, STEP_MS as TROT_STEP } from '../shared/turkeytrot';
 import { DASH_MAX_SCORE, DASH_RUN_MS, dash, dashDown, dashFloor, dashRaceRun } from '../shared/quest/minigames/dash';
@@ -19,6 +19,9 @@ import { SLINGER_MAX_SCORE, SLINGER_RUN_MS, slinger, slingerRaceRun, slingerSkip
 import { STARSLICE_LEVEL, STARSLICE_MAX_SCORE, STARSLICE_OPTIONS, STARSLICE_RUN_MS, starslice } from '../shared/quest/minigames/starslice';
 import { RUNES, canCast, cast, step as slingerStep } from '../shared/slinger';
 import { FIELD_H, createGame, cut, step as starStep } from '../shared/starslice/game';
+import { STALE_MS, paceOf, timeOf } from '../src/games/quest/minigames/pace';
+import { MAX_HEARTS, newRun as newTiles, tap as tilesTap } from '../shared/tiles';
+import { tiles as tilesRace } from '../shared/quest/minigames/tiles';
 
 const SEEDS = Array.from({ length: 60 }, (_, i) => (i + 1) * 104_729);
 
@@ -187,7 +190,7 @@ describe('Slinger Race', () => {
 describe('Buzzy Bee Race', () => {
   /** Flaps whenever she's sinking below the middle of the next gap. */
   function flawless(seed: number) {
-    const s: BeeState = newBee(seed);
+    const s: BeeState = newBee(seed, BUZZYBEE_OPTIONS);
     flap(s);
     for (let t = 0; t < BUZZYBEE_RUN_MS && s.phase === 'play'; t += 1000 / 120) {
       const next = s.trunks.find((p) => p.x + TRUNK_W > BEE_X - 20);
@@ -201,14 +204,19 @@ describe('Buzzy Bee Race', () => {
   it('flies the same meadow from the seed', () => {
     const a = flawless(3);
     expect(a).toEqual(flawless(3));
-    expect(a.phase).toBe('play');
+    // Out at last, once the ramp is at its fastest.
+    expect(a.score).toBeGreaterThan(40);
   });
 
-  it('caps the score above a flawless flight', () => {
+  it('caps the score above a flight that never bumps, ramp and all', () => {
     const best = Math.max(...SEEDS.slice(0, 10).map((seed) => flawless(seed).score));
     expect(best).toBeGreaterThanOrEqual(20);
-    expect(BUZZYBEE_MAX_SCORE).toBeGreaterThan(best);
-    expect(BUZZYBEE_MAX_SCORE).toBeLessThanOrEqual(best + 3);
+    // Every trunk the meadow brings by the cap, as a bee that can't bump would pass them.
+    const meadow = newBee(3, BUZZYBEE_OPTIONS);
+    flap(meadow);
+    beeGlide(meadow, BUZZYBEE_RUN_MS);
+    expect(BUZZYBEE_MAX_SCORE).toBeGreaterThan(Math.max(best, meadow.score));
+    expect(BUZZYBEE_MAX_SCORE).toBeLessThan(meadow.score * 1.2);
   });
 });
 
@@ -287,5 +295,48 @@ describe('Star Slice Race', () => {
     const best = Math.max(...SEEDS.map((seed) => sharpRun(seed).sliced));
     expect(best).toBeGreaterThan(30);
     expect(STARSLICE_MAX_SCORE).toBeGreaterThan(best);
+  });
+});
+
+describe('A streamed race’s pace on the TV (Buzzy Bee, Turkey Trot)', () => {
+  // The TV draws the course where the phones are, not by its own clock: a phone that
+  // started late or dropped frames is behind the TV's clock, and the course ran ahead.
+  it('goes by the TV’s own clock until a phone is heard', () => {
+    expect(paceOf([], 1000, 5000)).toBe(5000);
+  });
+
+  it('follows the middle of those still going, guessing on a little past their last word', () => {
+    const heard = [
+      { t: 9000, heard: 1000, out: false },
+      { t: 9400, heard: 1000, out: false },
+      { t: 30_000, heard: 1000, out: false },
+      { t: 2000, heard: 900, out: true },
+    ];
+    // The TV's clock says 12 seconds; the phones say about 9.4, so the course is there.
+    expect(paceOf(heard, 1100, 12_000)).toBe(9500);
+    // A word goes stale after a while: no guessing on for ever.
+    expect(timeOf(heard[0]!, 1000 + 5000)).toBeLessThan(9000 + 1000);
+  });
+
+  it('waits where it is once everyone heard from is out, and falls back if the phones go quiet', () => {
+    expect(paceOf([{ t: 4000, heard: 0, out: true }], 100, 9000)).toBeNull();
+    expect(paceOf([{ t: 4000, heard: 0, out: false }], STALE_MS + 1, 9000)).toBe(9000);
+  });
+});
+
+describe('Tiles Race', () => {
+  it('plays with Tiles’ own hearts, as its how-to says: a wrong tap costs one, not the run', () => {
+    const s = newTiles(5);
+    const first = s.rows[0]!.lane;
+    tilesTap(s, first);
+    expect(s.phase).toBe('play');
+    for (let i = 1; i < MAX_HEARTS; i++) {
+      tilesTap(s, (s.rows[s.next]!.lane + 1) % 4);
+      expect(s.phase).toBe('play');
+    }
+    tilesTap(s, (s.rows[s.next]!.lane + 1) % 4);
+    expect(s.phase).toBe('dead');
+    expect(tilesRace.how).toMatch(/heart/);
+    expect(tilesRace.how).not.toMatch(/Miss one and you’re out/);
   });
 });
