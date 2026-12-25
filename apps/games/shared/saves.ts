@@ -54,6 +54,12 @@ export interface SaveSpec<T> {
   parse(raw: unknown): T;
   /** Two copies put together, keeping the best of each: never less than either. */
   merge(a: T, b: T): T;
+  /**
+   * A copy that's out of date however it was sent (Waddles: one from before a wipe). The
+   * account merges it with what it has, even when the copy grew from the account's own,
+   * so it never replaces anything.
+   */
+  stale?(raw: unknown): boolean;
 }
 
 /** The most a save may be, as JSON. */

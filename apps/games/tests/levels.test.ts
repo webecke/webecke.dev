@@ -3,13 +3,13 @@ import { today } from '../shared/boards';
 import { dailyRound, levelRound, puzzleFor, sizeForLevel } from '../src/games/waddle/levels';
 
 describe('levels', () => {
-  it('grow from 5×5 to 9×9', () => {
+  it('grow from 5×5 to 8×8, then mix 8×8 to 11×11 from level 50 (see waddle-levels.test.ts)', () => {
     expect(sizeForLevel(1)).toBe(5);
     expect(sizeForLevel(6)).toBe(6);
     expect(sizeForLevel(16)).toBe(7);
     expect(sizeForLevel(36)).toBe(8);
-    expect(sizeForLevel(66)).toBe(9);
-    expect(sizeForLevel(5000)).toBe(9);
+    expect(sizeForLevel(49)).toBe(8);
+    for (const level of [50, 66, 5000]) expect([8, 9, 10, 11]).toContain(sizeForLevel(level));
   });
 
   it('give everyone the same board for a level or a day', () => {

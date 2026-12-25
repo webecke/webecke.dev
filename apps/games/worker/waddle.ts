@@ -4,7 +4,7 @@
  * (usePeople), so no names or emails are stored here.
  *
  *   POST /api/waddle/solves           a finished round: records progress, and the solve as an attempt
- *   POST /api/waddle/progress         { solved }: merges this phone's progress; returns the account's
+ *   POST /api/waddle/progress         { solved, wipe }: merges this phone's progress; returns the account's
  *   GET  /api/waddle/boards/<board>   the top of a board, and where you are on it;
  *                                     ?attempt=best ranks each person's best attempt, not their first;
  *                                     ?without=super leaves out super penguin runs
@@ -13,6 +13,7 @@ import type { WebeckeUser } from '@webecke/sdk';
 import { LIVES } from '../shared/waddle';
 import { MAX_SECONDS, dailyIsOpen, playedAtFrom } from '../shared/boards';
 import { MAX_LEVEL, countsForTime, parseRound, type Attempts, type Board, type BoardEntry, type SolveResult } from '../shared/waddle-board';
+import { levelWiped, solvedAfterWipes } from '../shared/waddle-save';
 import { rankOf, readBoard, type Ranking } from './boards';
 import type { Env } from './env';
 import { bad, fail, json } from './http';
@@ -39,6 +40,11 @@ export async function handleWaddle(request: Request, env: Env, user: WebeckeUser
     if (body.mode === 'lives' && !isInt(body.lives, 1, LIVES)) return bad('That needs at least one life left.');
     if (body.playedAt !== undefined && !isInt(body.playedAt, 1, Number.MAX_SAFE_INTEGER)) return bad('When was it played?');
     if (body.claimed !== undefined && body.claimed !== true) return bad('Was it claimed?');
+    if (body.wipe !== undefined && typeof body.wipe !== 'string') return bad('Which boards was it played on?');
+    // A level whose boards changed after it was played (a wipe), or a page from before the
+    // wipe: the board it was solved on is gone, and so are its times. Refused for good, so
+    // the phone drops it.
+    if (round.kind === 'level' && levelWiped(round.level, body.wipe)) return bad('That level has a new board now. Play it again to get on the leader bird.');
 
     const at = now.toISOString();
     const superPenguin = body.superPenguin === true;
@@ -101,9 +107,12 @@ export async function handleWaddle(request: Request, env: Env, user: WebeckeUser
   }
 
   if (pathname === '/api/waddle/progress' && request.method === 'POST') {
-    const body = (await request.json().catch(() => null)) as { solved?: unknown } | null;
+    const body = (await request.json().catch(() => null)) as { solved?: unknown; wipe?: unknown } | null;
     if (!body || !isInt(body.solved, 0, MAX_LEVEL)) return bad('How far have you got?');
-    if (body.solved > 0) await progressUpsert(env, user.id, body.solved, now.toISOString()).run();
+    // A page from before a wipe still counts what it solved on the old boards: only as far
+    // as the wipe took everyone back to.
+    const solved = solvedAfterWipes(body.solved, body.wipe);
+    if (solved > 0) await progressUpsert(env, user.id, solved, now.toISOString()).run();
     return json({ solved: await solvedBy(env, user.id) });
   }
 

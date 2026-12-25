@@ -5,7 +5,7 @@
 import { noteSignedIn } from '@webecke/sdk/offline';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BIRDLE_SAVE, GUESSES_KEPT, firstResult, statsOf, type BirdleSave, type DayResult } from '../shared/birdle-save';
-import { WADDLE_SAVE } from '../shared/waddle-save';
+import { LATEST_WIPE, WADDLE_SAVE } from '../shared/waddle-save';
 import { currentStreak, finishDay, loadDay, loadStats, resetBirdleForTests, saveDay, unsentResults } from '../src/games/birdle/storage';
 import { loadGame as loadEmber, saveGame as saveEmber } from '../src/games/ember/storage';
 import { freshLocal, loadLocal, saveLocal } from '../src/games/tack/storage';
@@ -55,8 +55,8 @@ function random(seed: number) {
 
 describe('Waddles’ progress', () => {
   it('is read back put right, and two copies keep the furthest level and every fastest time', () => {
-    expect(WADDLE_SAVE.parse(null)).toEqual({ level: 1, best: {} });
-    expect(WADDLE_SAVE.parse({ level: 0, best: { 'level:1': -2, 'level:2': 'x', __proto__: 5, 'level:3': 40 } })).toEqual({ level: 1, best: { 'level:3': 40 } });
+    expect(WADDLE_SAVE.parse(null)).toEqual({ level: 1, best: {}, wipe: LATEST_WIPE });
+    expect(WADDLE_SAVE.parse({ level: 0, best: { 'level:1': -2, 'level:2': 'x', __proto__: 5, 'level:3': 40 } })).toEqual({ level: 1, best: { 'level:3': 40 }, wipe: LATEST_WIPE });
     const a = { level: 9, best: { 'level:1': 20, 'level:2': 50 } };
     const b = { level: 14, best: { 'level:2': 35, 'daily:2026-12-13': 90 } };
     const merged = { level: 14, best: { 'level:1': 20, 'level:2': 35, 'daily:2026-12-13': 90 } };
@@ -68,13 +68,13 @@ describe('Waddles’ progress', () => {
     noteSignedIn(ANN);
     recordSolve('level:1', 30, 1);
     recordSolve('level:2', 50, 2);
-    expect(loadProgress()).toEqual({ level: 3, best: { 'level:1': 30, 'level:2': 50 } });
+    expect(loadProgress()).toEqual({ level: 3, best: { 'level:1': 30, 'level:2': 50 }, wipe: LATEST_WIPE });
     expect(syncOf(`games:waddle:v1:progress@${ANN.id}`)).toMatchObject({ dirty: true });
     noteSignedIn(BEN);
-    expect(loadProgress()).toEqual({ level: 1, best: {} });
+    expect(loadProgress()).toEqual({ level: 1, best: {}, wipe: LATEST_WIPE });
     noteSignedIn(ANN);
     // A slower solve doesn't replace a best time, and the level never goes back.
-    expect(recordSolve('level:1', 45, 1)).toEqual({ level: 3, best: { 'level:1': 30, 'level:2': 50 } });
+    expect(recordSolve('level:1', 45, 1)).toEqual({ level: 3, best: { 'level:1': 30, 'level:2': 50 }, wipe: LATEST_WIPE });
   });
 
   it('played signed out goes to the next person who signs in, merged with theirs', () => {
@@ -84,7 +84,7 @@ describe('Waddles’ progress', () => {
     expect(syncOf('games:waddle:v1:progress')).toBeNull();
     localStorage.setItem(`games:waddle:v1:progress@${BEN.id}`, JSON.stringify({ level: 2, best: { 'level:1': 40 } }));
     noteSignedIn(BEN);
-    expect(loadProgress()).toEqual({ level: 3, best: { 'level:1': 25, 'level:2': 70 } });
+    expect(loadProgress()).toEqual({ level: 3, best: { 'level:1': 25, 'level:2': 70 }, wipe: LATEST_WIPE });
     expect(localStorage.getItem('games:waddle:v1:progress')).toBeNull();
     expect(syncOf(`games:waddle:v1:progress@${BEN.id}`)).toMatchObject({ dirty: true });
   });
@@ -255,7 +255,7 @@ describe('Birdle’s days in the account', () => {
     const { db } = testDb();
     const now = new Date('2026-12-19T18:00:00Z');
     await saveCopy(db, ANN.id, 'waddle-progress', 0, { level: 9, best: { 'level:2': 50 } }, now);
-    expect((await saveCopy(db, ANN.id, 'waddle-progress', 0, { level: 4, best: { 'level:2': 35 } }, now))!.data).toEqual({ level: 9, best: { 'level:2': 35 } });
+    expect((await saveCopy(db, ANN.id, 'waddle-progress', 0, { level: 4, best: { 'level:2': 35 } }, now))!.data).toEqual({ level: 9, best: { 'level:2': 35 }, wipe: LATEST_WIPE });
   });
 });
 

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMPTY, MARK, PENGUIN, QUESTION } from '../shared/waddle';
 import { AWAY_MS, MAX_WAITING, loadAttempts, loadGame, loadMode, loadProgress, loadSuperPenguin, queueSolve, resetStorageForTests, saveAttempts, saveGame, solves, unsentSolves, type SavedGame, type SolveFacts } from '../src/games/waddle/storage';
 import { reportFor, sendRound, sendUnsent } from '../src/games/waddle/sync';
+import { LATEST_WIPE } from '../shared/waddle-save';
 
 /** The browser's localStorage or sessionStorage, in memory. */
 class MemoryStorage {
@@ -76,7 +77,7 @@ beforeEach(() => {
 describe('the round you’re partway through', () => {
   it('comes back as it was, turn and colors included, while the browser stays open', () => {
     saveGame('level:1', round(), NOW);
-    expect(loadGame('level:1', 5, NOW + 60_000)).toEqual(round());
+    expect(loadGame('level:1', 5, NOW + 60_000)).toEqual({ ...round(), wipe: LATEST_WIPE });
   });
 
   it('isn’t sent yet while it’s unfinished, so finishing it after a reload still sends it', () => {
@@ -143,8 +144,9 @@ describe('moving over from Floes, the game’s old name', () => {
     // The first thing the page reads finds it all under the new name.
     expect(loadMode()).toBe('relaxed');
     expect(loadSuperPenguin()).toBe(true);
-    expect(loadProgress()).toEqual({ level: 12, best: { 'level:3': 40 } });
+    expect(loadProgress()).toEqual({ level: 12, best: { 'level:3': 40 }, wipe: LATEST_WIPE });
     expect(unsentSolves()).toEqual([{ key: 'level:11', facts: facts({ seconds: 77 }) }]);
+    // From before the wipe, but level 12 kept its board, so it comes back as it was.
     expect(loadGame('level:12', 5, NOW)).toEqual(round());
 
     // And nothing is left under the old one; other apps' things are left alone.
@@ -155,7 +157,7 @@ describe('moving over from Floes, the game’s old name', () => {
   it('merges with progress already under the new name, from a tab that was still on the old page', () => {
     localStorage.setItem(`${PREFIX}progress`, JSON.stringify({ level: 9, best: { 'level:1': 20, 'level:2': 50 } }));
     localStorage.setItem(`${OLD}progress`, JSON.stringify({ level: 14, best: { 'level:2': 35, 'level:13': 90 } }));
-    expect(loadProgress()).toEqual({ level: 14, best: { 'level:1': 20, 'level:2': 35, 'level:13': 90 } });
+    expect(loadProgress()).toEqual({ level: 14, best: { 'level:1': 20, 'level:2': 35, 'level:13': 90 }, wipe: LATEST_WIPE });
     expect(names(localStorage)).toEqual([`${PREFIX}progress`]);
   });
 
@@ -168,7 +170,7 @@ describe('moving over from Floes, the game’s old name', () => {
 
   it('copes with old progress that doesn’t parse', () => {
     localStorage.setItem(`${OLD}progress`, '{oops');
-    expect(loadProgress()).toEqual({ level: 1, best: {} });
+    expect(loadProgress()).toEqual({ level: 1, best: {}, wipe: LATEST_WIPE });
   });
 
   it('still plays when storage refuses to be read', () => {
@@ -184,7 +186,7 @@ describe('moving over from Floes, the game’s old name', () => {
       },
     });
     expect(loadMode()).toBe('lives');
-    expect(loadProgress()).toEqual({ level: 1, best: {} });
+    expect(loadProgress()).toEqual({ level: 1, best: {}, wipe: LATEST_WIPE });
   });
 });
 

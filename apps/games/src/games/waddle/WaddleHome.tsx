@@ -13,6 +13,7 @@ import { Scene } from './Scene';
 import { Lives } from './Lives';
 import { asSwitch, haptic, hapticsAvailable } from './haptics';
 import { clock } from '../../../shared/boards';
+import { LATEST_WIPE } from '../../../shared/waddle-save';
 import { loadGame, loadHaptics, loadMode, loadProgress, loadSuperPenguin, mergeSolved, saveHaptics, saveMode, saveSuperPenguin, type Mode } from './storage';
 
 export function WaddleHome() {
@@ -26,7 +27,7 @@ export function WaddleHome() {
   // phone, and send any solves that didn't reach the leaderboard when they were made.
   useEffect(() => {
     if (!user) return;
-    api<{ solved: number }>('/api/waddle/progress', { method: 'POST', body: JSON.stringify({ solved: loadProgress().level - 1 }) })
+    api<{ solved: number }>('/api/waddle/progress', { method: 'POST', body: JSON.stringify({ solved: loadProgress().level - 1, wipe: LATEST_WIPE }) })
       .then(({ solved }) => setProgress(mergeSolved(solved)))
       .then(() => sendUnsent())
       .catch(() => {}) // Offline: this phone's progress is enough for now.

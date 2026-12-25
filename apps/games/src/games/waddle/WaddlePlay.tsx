@@ -25,6 +25,7 @@ import { ArrowLeft, Eraser, Lightbulb, RotateCcw, Trophy, Undo2 } from 'lucide-r
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { EMPTY, LIVES, MARK, PENGUIN, QUESTION, turnPuzzle, checkPlacement, clashes as findClashes, emptyBoard, feelFor, hint as findHint, isSolved, superMarks, type Square } from '../../../shared/waddle';
 import type { SolveResult } from '../../../shared/waddle-board';
+import { LATEST_WIPE } from '../../../shared/waddle-save';
 import type { ApiError } from '../../api';
 import { Link, navigate } from '../../router';
 import { Board } from './Board';
@@ -119,7 +120,7 @@ export function WaddlePlay({ round }: { round: Round }) {
   useEffect(() => {
     if (!user || !done || posted || posting.current) return;
     posting.current = true;
-    sendRound(round.key, { seconds, mode, lives, hinted, superPenguin, playedAt })
+    sendRound(round.key, { seconds, mode, lives, hinted, superPenguin, playedAt, wipe: LATEST_WIPE })
       .then((result) => {
         setRanking({ result });
         setPosted(true);
@@ -158,7 +159,7 @@ export function WaddlePlay({ round }: { round: Round }) {
     setMessage(null);
     setBest(recordSolve(round.key, seconds, round.level).best[round.key]);
     // Queued on the phone first, so it reaches the leaderboard even if sending now fails.
-    queueSolve(round.key, { seconds, mode, lives, hinted, superPenguin, playedAt: at });
+    queueSolve(round.key, { seconds, mode, lives, hinted, superPenguin, playedAt: at, wipe: LATEST_WIPE });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [board]);
 
