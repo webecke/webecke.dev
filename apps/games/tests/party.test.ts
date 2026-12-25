@@ -610,6 +610,34 @@ describe('a game that opens early (Quest)', () => {
     expect(quest(e).phase).toBe('pick');
   });
 
+  it('waits on the host to start a minigame, and the new host once someone takes host', () => {
+    const e = evening();
+    for (const [w, n] of [
+      [ben, 'Ben'],
+      [cat, 'Cat'],
+    ] as const) {
+      e.arrive(w);
+      e.ok(w, { t: 'join', name: n });
+    }
+    e.arrive(TV);
+    e.ok(annPhone, { t: 'choose', activity: 'quest' });
+    e.ok(annPhone, act({ t: 'go' }));
+    // On to a round's minigame's intro card.
+    const keys = quest(e).pieces.flatMap((p) => p.players);
+    e.d = { ...e.d, now: { ...e.d.now!, data: { ...quest(e), phase: 'intro', until: null, turn: null, ready: [], mg: { id: 'quickdraw', data: null, players: keys, duel: null } } } };
+    // No clock: the room has nothing to wait for.
+    expect(deadline(e.d)).toBeNull();
+    e.wait(60 * 60_000);
+    expect(timeout(e.d, e.ctx())).toBeNull();
+    expect(e.send(ben, act({ t: 'start' }))).toEqual({ error: 'Only the host can start the minigame.' });
+    // Ann's phone goes away; Ben takes host, and his Start starts it.
+    e.away(annPhone);
+    e.d = { ...e.d, hostAwaySince: e.ctx().now.getTime() - HOST_AWAY_MS };
+    e.ok(ben, { t: 'take-host' });
+    e.ok(ben, act({ t: 'start' }));
+    expect(quest(e).phase).toBe('minigame');
+  });
+
   it('goes back to no game when the host picks a different one during picking', () => {
     const e = evening();
     e.ok(annPhone, { t: 'choose', activity: 'quest' });
