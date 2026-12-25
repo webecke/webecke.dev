@@ -1,8 +1,9 @@
 /**
- * The pick step on the TV, before round 1: every team as a card with its piece big and
- * glowing in its color, its people's faces gathering under it as they join, the people not
- * on a team yet waiting at the side, and the clock. A piece bounces in when it's picked; a
- * team with its piece and color glows "Ready!". Once everyone's set, the clock turns gold.
+ * The pick step on the TV, while people are still joining the room: the room's code big, for
+ * anyone still to come, then every team as a card with its piece big and glowing in its
+ * color, its people's faces gathering under it as they join, and the people not on a team
+ * yet waiting at the side. A piece bounces in when it's picked; a team with its piece and
+ * color glows "Ready!". The host starts it from their phone.
  */
 import { cn } from '@webecke/ui';
 import { Check, Plus } from 'lucide-react';
@@ -50,24 +51,30 @@ export function Picking({
   teams,
   waiting,
   size,
-  secondsLeft,
   ready,
   outfit,
   canMake,
-  corner,
+  code,
+  joinAt,
+  host,
+  tools,
 }: {
   teams: PickTeam[];
   waiting: Person[];
   /** The most on a team: 1 is solo. */
   size: number;
-  secondsLeft: number;
-  /** Everyone's set: it starts in `secondsLeft`. */
+  /** Everyone's on a team with a piece and a color. */
   ready: boolean;
   outfit: PieceOutfit;
   /** Room for another team. */
   canMake: boolean;
-  /** The room's code, top right, so latecomers can still join. */
-  corner?: ReactNode;
+  /** The room's code, big, and where to type it. */
+  code: string;
+  joinAt: string;
+  /** Who starts it: the host's name. */
+  host: string;
+  /** Buttons for the TV itself (full screen), top right. */
+  tools?: ReactNode;
 }) {
   const solo = size === 1;
   // Up to 4 cards stand in one row; 5 or 6 go 3 by 2, 7 or 8 go 4 by 2 (8 teams is the most).
@@ -80,13 +87,11 @@ export function Picking({
           <div className="quest-title-in min-w-0 flex-1">
             <h2 className="font-heading text-[4.6rem] leading-none font-bold text-white [text-shadow:0_0.3rem_0_rgb(20_10_50/0.5)]">{solo ? 'Pick your pieces!' : 'Pick your teams!'}</h2>
             <p className="mt-[0.9rem] text-[1.9rem] leading-snug text-white/85">
-              {solo
-                ? 'On your phone: pick a piece and a color. No two the same.'
-                : `On your phone: make a team, or join one (up to ${size}). Whoever makes a team picks its piece and color.`}
+              {solo ? 'On your phone: pick a piece and a color.' : `On your phone: make a team or join one, up to ${size}. Whoever makes it picks the piece.`}
             </p>
           </div>
-          <Clock seconds={secondsLeft} ready={ready} />
-          {corner && <div className="shrink-0 self-center">{corner}</div>}
+          <JoinCode code={code} joinAt={joinAt} />
+          {tools && <div className="shrink-0 self-start">{tools}</div>}
         </header>
 
         <div className={cn('mt-[1.8rem] grid min-h-0 flex-1 gap-[1.6rem]', waiting.length > 18 ? 'grid-cols-[19.5rem_1fr]' : waiting.length > 12 ? 'grid-cols-[16rem_1fr]' : waiting.length ? 'grid-cols-[13rem_1fr]' : 'grid-cols-1')}>
@@ -109,11 +114,11 @@ export function Picking({
         <footer className="mt-[1.4rem] flex h-[4rem] items-center justify-center">
           {ready ? (
             <p role="status" className="quest-pop font-heading rounded-full bg-[#ffd36a] px-[2.4rem] py-[0.5rem] text-[2.4rem] font-bold text-[#2a1600] shadow-[0_0.4rem_0_rgb(80_40_0/0.45)]">
-              Everyone’s ready! Starting in {secondsLeft}
+              Everyone’s ready! {host} starts it.
             </p>
           ) : (
             <p className="rounded-full bg-[#1b0f36]/70 px-[2rem] py-[0.4rem] text-[1.7rem] text-white/85 ring-1 ring-white/15">
-              {waiting.length ? `${waiting.length} still to pick a team.` : 'Waiting for pieces and colors.'} When the clock runs out, anyone left gets one.
+              {host} starts it when everyone’s in.
             </p>
           )}
         </footer>
@@ -122,20 +127,13 @@ export function Picking({
   );
 }
 
-/** The step's clock, a ring emptying; gold once everyone's set. */
-function Clock({ seconds, ready }: { seconds: number; ready: boolean }) {
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
+/** The room's code, big, for anyone still to join. */
+function JoinCode({ code, joinAt }: { code: string; joinAt: string }) {
   return (
-    <span
-      className={cn(
-        'font-heading flex h-[6.4rem] min-w-[9.5rem] shrink-0 items-center justify-center rounded-full px-[1.6rem] text-[3.6rem] font-bold tabular-nums ring-[0.25rem]',
-        ready ? 'bg-[#ffd36a] text-[#2a1600] ring-white/70' : seconds <= 10 ? 'bg-rose-600/85 text-white ring-white/40' : 'bg-[#1b0f36]/75 text-white ring-white/25',
-      )}
-      aria-label={`${seconds} seconds left`}
-    >
-      {m}:{String(s).padStart(2, '0')}
-    </span>
+    <div className="flex shrink-0 flex-col items-center rounded-[1.8rem] bg-[#1b0f36]/80 px-[2.2rem] pt-[0.8rem] pb-[1rem] text-center ring-1 ring-white/20">
+      <span className="text-[1.4rem] text-white/80">Join at {joinAt}</span>
+      <span className="font-heading text-[5.6rem] leading-none font-bold tracking-[0.18em] text-[#ffd36a]">{code}</span>
+    </div>
   );
 }
 

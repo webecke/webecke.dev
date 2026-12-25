@@ -527,9 +527,13 @@ describe.each(ALL)('a whole game on %s', (id, map) => {
         d = { ...d, pieces: d.pieces.map((q) => ({ ...q, marbles: 150 })) };
       }
       if (d === before && d.phase === 'pick') {
-        // A moment goes by in the pick step; it ends by itself at its deadline.
+        // A moment goes by in the pick step; it never ends by itself, so after a while the host starts.
         now += 2_000;
-        d = timeout(d, c2()) ?? d;
+        expect(timeout(d, c2())).toBeNull();
+        if (now - T0 > 90_000) {
+          const r = apply(d, 'ann', true, { t: 'go' }, c2());
+          if (!('error' in r)) d = r.data;
+        }
       } else if (d === before) {
         const due = deadline(d);
         expect(due, `stuck in ${d.phase}`).not.toBeNull();

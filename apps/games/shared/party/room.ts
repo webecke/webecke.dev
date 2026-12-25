@@ -6,7 +6,9 @@
  * A room has seats (guests with a typed name, or people signed in with their own name and
  * goat), a host, and at most one game at a time: an activity (activity.ts) started from
  * the room's lobby. The host first chooses a game (`choice`; a new room has none), so every
- * page and TV shows what's next, then starts it. When a game ends by its own rules, its
+ * page and TV shows what's next, then starts it. A game that opens early (Quest) opens as
+ * soon as it's chosen instead, so people gather in its first step as they arrive, and it
+ * starts itself at the host's word. When a game ends by its own rules, its
  * winners each get a win, and it stays on screen until the host plays it again or picks a
  * different one, which takes the room back to no game chosen.
  *
@@ -112,7 +114,7 @@ export type RoomChange = { data: RoomData } | { error: string };
 
 const KEY_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 
-function changed(d: RoomData, ctx: RoomCtx, patch: Partial<RoomData>): RoomChange {
+function changed(d: RoomData, ctx: Pick<RoomCtx, 'now'>, patch: Partial<RoomData>): RoomChange {
   return { data: { ...d, ...patch, version: d.version + 1, updatedAt: ctx.now.toISOString() } };
 }
 
@@ -176,7 +178,9 @@ export function createRoom(input: { code: string; opener: Person; secret: string
   const key = newKey(d, ctx.rand);
   d.seats = [{ key, secrets: [input.secret], userId: input.opener.id, name: input.opener.name, picture: input.opener.picture, wins: 0, played: 0 }];
   d.host = key;
-  return d;
+  // A game that opens early is open from the start, with the opener in it.
+  const open = input.game ? openEarly(d, input.game, [key], ctx) : null;
+  return open && 'data' in open ? open.data : d;
 }
 
 // ---------- Seats ----------
@@ -192,9 +196,10 @@ export function join(d: RoomData, who: Who, typed: string, ctx: RoomCtx): RoomCh
   if (isKicked(d, who)) return { error: 'The host removed you from this game. You can join again once it’s over.' };
   const mine = seatOf(d, who);
   if (mine) {
-    if (mine.secrets.includes(who.secret)) return { data: d };
-    const seats = d.seats.map((s) => (s === mine ? { ...s, secrets: [...s.secrets, who.secret!].slice(-5) } : s));
-    return changed(d, ctx, { seats });
+    let n = mine.secrets.includes(who.secret) ? d : { ...d, seats: d.seats.map((s) => (s === mine ? { ...s, secrets: [...s.secrets, who.secret!].slice(-5) } : s)) };
+    // A game that opened early takes a seat that was away when it opened.
+    if (d.now && ACTIVITIES[d.now.id].opensEarly) n = intoGame(n, mine, ctx);
+    return n === d ? { data: d } : changed(n, ctx, {});
   }
   if (d.seats.length >= MAX_SEATS) return { error: `This room is full (${MAX_SEATS} people).` };
   const name = who.user ? who.user.name : tidyName(typed);
@@ -211,15 +216,17 @@ export function join(d: RoomData, who: Who, typed: string, ctx: RoomCtx): RoomCh
   let n: RoomData = { ...d, seats: [...d.seats, seat] };
   // A room whose host left has none until someone sits down.
   if (!byKey(n, n.host)) n = { ...n, host: seat.key, hostAwaySince: null };
-  const now = n.now;
-  if (now && now.winners === null) {
-    const activity = ACTIVITIES[now.id];
-    if (activity.joinMidway && now.players.length < activity.players.max) {
-      const c = activity.join(now.data, asActivitySeat(seat), gameCtx(now, ctx));
-      if ('data' in c) n = { ...n, now: { ...now, data: c.data, players: [...now.players, seat.key] } };
-    }
-  }
-  return changed(n, ctx, {});
+  return changed(intoGame(n, seat, ctx), ctx, {});
+}
+
+/** A seat into the game being played, if it takes newcomers and has room; else they watch until the next one. */
+function intoGame(d: RoomData, seat: PartySeat, ctx: RoomCtx): RoomData {
+  const now = d.now;
+  if (!now || now.winners !== null || now.players.includes(seat.key)) return d;
+  const activity = ACTIVITIES[now.id];
+  if (!activity.joinMidway || now.players.length >= activity.players.max) return d;
+  const c = activity.join(now.data, asActivitySeat(seat), gameCtx(now, ctx));
+  return 'data' in c ? { ...d, now: { ...now, data: c.data, players: [...now.players, seat.key] } } : d;
 }
 
 export function rename(d: RoomData, who: Who, typed: string, ctx: RoomCtx): RoomChange {
@@ -313,8 +320,32 @@ export function choose(d: RoomData, who: Who, id: ActivityId | null, rawSettings
   if (!activity) return { error: 'There’s no such game.' };
   const settings = rawSettings === undefined ? undefined : activity.settings.parse(rawSettings);
   if (rawSettings !== undefined && settings === null) return { error: 'Those settings didn’t make sense.' };
-  if (d.choice === id && !d.now && settings === undefined) return { data: d };
-  return changed(d, ctx, { choice: id, now: null, kicked: [], ...(settings !== undefined ? { shelf: { ...d.shelf, [id]: settings } } : {}) });
+  const already = d.choice === id && !d.now && settings === undefined;
+  if (already && !activity.opensEarly) return { data: d };
+  const chosen: RoomData = { ...d, choice: id, now: null, kicked: [], ...(settings !== undefined ? { shelf: { ...d.shelf, [id]: settings } } : {}) };
+  // A game that opens early opens now, with everyone here; one that can't yet just waits, chosen.
+  const open = openEarly(
+    chosen,
+    id,
+    d.seats.filter((s) => ctx.online.has(s.key)).map((s) => s.key),
+    ctx,
+  );
+  if (open && 'data' in open) return open;
+  return already ? { data: d } : changed(chosen, ctx, {});
+}
+
+/**
+ * A game that opens early (`opensEarly`) opens with these seats, its settings the room's
+ * last ones: no TV or minimum needed, since its own first step is where people gather.
+ * Null for any other game, or when it can't open: more here than it takes (they opt in
+ * instead), or its own rules refuse.
+ */
+function openEarly(d: RoomData, id: ActivityId, players: string[], ctx: Pick<RoomCtx, 'now' | 'rand'>): RoomChange | null {
+  const activity = ACTIVITIES[id];
+  if (!activity.opensEarly || players.length > activity.players.max) return null;
+  const settings = activity.settings.parse(d.shelf[id]) ?? activity.settings.initial;
+  const c = startGame(d, id, settings, players, ctx, true);
+  return 'data' in c ? c : null;
 }
 
 /**
@@ -359,10 +390,10 @@ export function go(d: RoomData, who: Who, ctx: RoomCtx): RoomChange {
   );
 }
 
-function startGame(d: RoomData, id: ActivityId, settings: unknown, players: string[], ctx: RoomCtx): RoomChange {
+function startGame(d: RoomData, id: ActivityId, settings: unknown, players: string[], ctx: Pick<RoomCtx, 'now' | 'rand'>, early = false): RoomChange {
   const activity = ACTIVITIES[id];
   const { min, max } = activity.players;
-  if (players.length < min) return { error: `${activity.name} needs at least ${min} players.` };
+  if (players.length < min && !early) return { error: `${activity.name} needs at least ${min} players.` };
   if (players.length > max) return { error: `${activity.name} takes at most ${max} players.` };
   const seats = players.map((k) => asActivitySeat(byKey(d, k)!));
   const game = d.game + 1;
@@ -435,7 +466,11 @@ export function act(d: RoomData, who: Who, raw: unknown, ctx: RoomCtx): RoomChan
   const msg = activity.parse(raw);
   if (msg === null) return { error: 'That message didn’t make sense.' };
   if (isPaused(now)) return { error: PAUSED };
-  return activityChanged(d, activity.apply(now.data, { seat: me.key, host: me.key === d.host }, msg, gameCtx(now, ctx)), ctx);
+  const c = activity.apply(now.data, { seat: me.key, host: me.key === d.host, tvs: ctx.tvs }, msg, gameCtx(now, ctx));
+  // A game whose host changed its settings inside it: the room keeps them, for Play again.
+  const settings = 'data' in c ? activity.settingsNow?.(c.data) : undefined;
+  if (settings !== undefined && JSON.stringify(settings) !== JSON.stringify(now.settings)) d = { ...d, now: { ...now, settings }, shelf: { ...d.shelf, [now.id]: settings } };
+  return activityChanged(d, c, ctx);
 }
 
 /**

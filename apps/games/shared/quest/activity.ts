@@ -1,7 +1,9 @@
 /**
  * Webecke Quest as a party room's game (shared/party/activity.ts; docs/quest.md): its
  * rules are rules.ts, run on the server. A minigame inside it runs where it says
- * (`runsNow`), so the room can hand one that runs on the TV to the lead TV.
+ * (`runsNow`), so the room can hand one that runs on the TV to the lead TV. It opens as
+ * soon as the host chooses it (`opensEarly`): people pick teams and pieces as they arrive,
+ * and the host starts the board.
  */
 import type { Activity } from '../party/activity';
 import { MINIGAMES } from './minigames/index';
@@ -14,12 +16,14 @@ export const questActivity: Activity<QuestData, QuestSettings, QuestMessage> = {
   players: { min: 2, max: MAX_PIECES * 3 },
   needsTv: true,
   joinMidway: true,
+  opensEarly: true,
   runsOn: 'server',
   runsNow: (d) => (d.phase === 'minigame' && d.mg ? MINIGAMES[d.mg.id].runsOn : 'server'),
   settings: { initial: DEFAULT_SETTINGS, parse: parseSettings },
+  settingsNow: (d) => d.settings,
   start: ({ players, settings }, ctx) => start(players, settings, ctx),
   parse: parseMessage,
-  apply: (d, from, msg, ctx) => apply(d, from.seat, from.host, msg, ctx),
+  apply: (d, from, msg, ctx) => apply(d, from.seat, from.host, msg, ctx, from.tvs),
   join: (d, seat) => join(d, seat),
   leave: (d, seat, ctx) => ({ data: leave(d, seat, ctx) }),
   deadline,
