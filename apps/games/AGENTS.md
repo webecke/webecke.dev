@@ -1316,10 +1316,15 @@ lifts; two levers on one gate or lift work like a stairwell light, so either fli
 (`wantsOn`). Springs throw you high and platforms drift back and forth. Touching a flag
 is a **checkpoint** for the team: someone who dies comes back alone at the team's
 furthest flag after 0.9 seconds. A level is done when Sol stands in the sun door and Nox
-in the moon door. Five levels so far (`shared/solnox/levels.ts`), drawn as rows of
-characters (`level.ts` says what each is); `tests/solnox-solver.ts` plays each one with
-the real physics, for each role, and the tests fail if either can't reach their door or
-any of their gems, or if a flag, plate or lever is out of everyone's reach.
+in the moon door. Ten levels so far (`shared/solnox/levels.ts`), drawn as rows of
+characters (`level.ts` says what each is). The last five are long and need the pair at
+every step: crossed lanes, a tower of hoists, a ferry, locks where each lever moves two
+gates, and all of it at once. `tests/solnox-pair.ts` plays each one as a pair with the
+real physics (a plate is down only while the partner really stands on it), and the tests
+fail if they can't reach their doors, if a gem, flag, plate or lever is out of reach, or
+if they can get stuck. So a room a gate can shut someone in needs something deadly to
+them, which sends them back to the team's last flag. `climb` counts a tower's flags from
+the bottom up.
 
 It plays on a phone or with a keyboard, and people on both can share a level.
 
