@@ -179,7 +179,7 @@ host can skip a minigame on its intro card.
 | Kind | How it works | First ones |
 | --- | --- | --- |
 | **Party games, cut short** | An activity Party already has, with a short preset | Goat Royale (one life, up to 4), Rang Riot (one round, up to 6), Tuned In (one dial: everyone guesses, closest first), Clash of Quips (one prompt: everyone answers and votes) |
-| **Score races** | Everyone plays the same arcade run on their own phone for 30 to 45 seconds, from one seed. Highest score first | Dash, Tiles, Slinger, Parry, Buzzy Bee |
+| **Score races** | Everyone plays the same arcade run on their own phone for 30 to 45 seconds, from one seed. Highest score first. No boon picks: a run is pure play | Dash, Tiles, Slinger, Parry, Buzzy Bee, Star Slice |
 | **Puzzle races** | Everyone gets the same small puzzle from one seed. First to solve it wins; the server checks the answer | Waddles (a small board), Maki Loop (a small loop) |
 | **Duels** | Two players, a timer on every turn, the board on the TV | Connect 4 and Tack, with 3 seconds a move (run out and a random move is played for you) |
 | **Two sides** | The room splits into two sides of whole teams | Sol & Nox (pairs race a short level) |

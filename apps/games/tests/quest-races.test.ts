@@ -1,0 +1,217 @@
+/**
+ * The arcade games as Quest score races (shared/quest/minigames/): each run comes from the
+ * race's seed, so everyone gets the same one, it takes no boon picks, and its `maxScore`
+ * is above what a strong run reaches in the race's time. The strong runs are bots that
+ * play far faster and steadier than a person: a perfect parrier, a caster who never
+ * tires, a star slicer who never misses.
+ */
+import { describe, expect, it } from 'vitest';
+import { flap, newRun as newBee, step as beeStep, GROUND_Y, TRUNK_W, BEE_X, type BeeState } from '../shared/buzzybee';
+import { STEPS, W, act, distances, enemyAt, isWall, score as dashScore, type DashState, type Dir } from '../shared/dash';
+import { parry as parryAt, step as parryStep } from '../shared/parry';
+import { MINIGAMES } from '../shared/quest/minigames/index';
+import { BUZZYBEE_MAX_SCORE, BUZZYBEE_RUN_MS, buzzybee } from '../shared/quest/minigames/buzzybee';
+import { DASH_MAX_SCORE, DASH_RUN_MS, dash, dashDown, dashRaceRun } from '../shared/quest/minigames/dash';
+import { PARRY_MAX_SCORE, PARRY_RUN_MS, parry, parryRaceRun, parrySkipPick } from '../shared/quest/minigames/parry';
+import { SLINGER_MAX_SCORE, SLINGER_RUN_MS, slinger, slingerRaceRun, slingerSkipPick } from '../shared/quest/minigames/slinger';
+import { STARSLICE_LEVEL, STARSLICE_MAX_SCORE, STARSLICE_OPTIONS, STARSLICE_RUN_MS, starslice } from '../shared/quest/minigames/starslice';
+import { RUNES, canCast, cast, step as slingerStep } from '../shared/slinger';
+import { FIELD_H, createGame, cut, step as starStep } from '../shared/starslice/game';
+
+const SEEDS = Array.from({ length: 60 }, (_, i) => (i + 1) * 104_729);
+
+it('every race is listed, and can be a round’s or a duel’s', () => {
+  for (const race of [dash, parry, slinger, buzzybee, starslice]) {
+    expect(MINIGAMES[race.id as keyof typeof MINIGAMES]).toBe(race);
+    expect(race.round && race.duel).toBe(true);
+  }
+});
+
+describe('Dash Race', () => {
+  /** Straight for the stairs round the monsters, hitting the weakest one next to you first. */
+  function botMove(s: DashState): Dir | 'wait' {
+    const p = s.player;
+    for (let k = 0; k < 4; k++) if (p.x + STEPS[k]![0] === s.stairs.x && p.y + STEPS[k]![1] === s.stairs.y) return k as Dir;
+    let hit: Dir | null = null;
+    let hp = Infinity;
+    for (let k = 0; k < 4; k++) {
+      const e = enemyAt(s, p.x + STEPS[k]![0], p.y + STEPS[k]![1]);
+      if (e && e.hp < hp) [hit, hp] = [k as Dir, e.hp];
+    }
+    if (hit !== null) return hit;
+    const walls = s.walls.map((w, i) => w || s.enemies.some((e) => e.y * W + e.x === i));
+    const d = distances({ walls }, s.stairs.x, s.stairs.y);
+    let best: Dir | 'wait' = 'wait';
+    let bd = Infinity;
+    for (let k = 0; k < 4; k++) {
+      const [x, y] = [p.x + STEPS[k]![0], p.y + STEPS[k]![1]];
+      if (!isWall(s, x, y) && d[y * W + x]! < bd) [best, bd] = [k as Dir, d[y * W + x]!];
+    }
+    return best;
+  }
+  /** 10 moves a second for the whole race, unless it dies first. */
+  function botRun(seed: number) {
+    let s = dashRaceRun(seed);
+    for (let m = 0; m < (DASH_RUN_MS / 1000) * 10 && s.phase !== 'dead'; m++) {
+      s = act(s, botMove(s));
+      s = dashDown(s, seed);
+    }
+    return s;
+  }
+
+  it('gives everyone the same floors from the seed, however they played the one before', () => {
+    expect(botRun(42)).toEqual(botRun(42));
+    // Two ways down the first floor: the same second floor.
+    const seed = 42;
+    const a = dashRaceRun(seed);
+    let quick = a;
+    while (quick.phase === 'play' && quick.depth === 1) quick = act(quick, botMove(quick));
+    let slow = act(act(a, 'wait'), 'wait');
+    while (slow.phase === 'play' && slow.depth === 1) slow = act(slow, botMove(slow));
+    expect(quick.phase).toBe('boon');
+    expect(slow.phase).toBe('boon');
+    const [q, w] = [dashDown(quick, seed), dashDown(slow, seed)];
+    expect(q.walls).toEqual(w.walls);
+    expect(q.stairs).toEqual(w.stairs);
+    expect(q.enemies.map((e) => [e.kind, e.x, e.y])).toEqual(w.enemies.map((e) => [e.kind, e.x, e.y]));
+  });
+
+  it('takes no pick going down: hearts fill and the next floor starts', () => {
+    let s = dashRaceRun(7);
+    while (s.phase === 'play') s = act(s, botMove(s));
+    s = { ...s, player: { ...s.player, hp: 1 } };
+    const down = dashDown(s, 7);
+    expect(down.phase).toBe('play');
+    expect(down.player.hp).toBe(down.player.maxHp);
+    expect([down.player.atk, down.thorns, down.greed, down.leech]).toEqual([1, 0, 0, 0]);
+  });
+
+  it('caps the score above what a strong run reaches', () => {
+    const best = Math.max(...SEEDS.map((seed) => dashScore(botRun(seed))));
+    expect(best).toBeGreaterThan(300);
+    expect(DASH_MAX_SCORE).toBeGreaterThan(best * 2);
+  });
+});
+
+describe('Parry Race', () => {
+  /** Every attacker parried at the very moment it arrives. */
+  function perfectRun(seed: number) {
+    const s = parryRaceRun(seed);
+    while (s.t < PARRY_RUN_MS && s.phase !== 'dead') {
+      parrySkipPick(s);
+      const next = [...s.strikes].sort((a, b) => a.hitAt - b.hitAt)[0];
+      if (!next || next.hitAt > s.t + 50) {
+        parryStep(s, Math.min(16, PARRY_RUN_MS - s.t));
+        continue;
+      }
+      if (next.hitAt > s.t) parryStep(s, next.hitAt - s.t);
+      if (s.t < PARRY_RUN_MS) parryAt(s, next.dir);
+    }
+    return s;
+  }
+
+  it('sends the same attackers on the same beat from the seed', () => {
+    const a = parryRaceRun(5);
+    const b = parryRaceRun(5);
+    for (let i = 0; i < 300; i++) [a, b].forEach((s) => parryStep(s, 16));
+    expect(a).toEqual(b);
+    expect(a.strikes.length + (3 - a.hearts)).toBeGreaterThan(0);
+  });
+
+  it('takes no pick: every 20 parries, a heart back and on after the breather', () => {
+    const s = perfectRun(11);
+    expect(s.parries).toBeGreaterThan(20);
+    expect(s.phase).toBe('play');
+    expect([s.goodBonus, s.perfectBonus, s.slow, s.riposte, s.guard, s.steady, s.maxHearts]).toEqual([0, 0, 0, 0, 0, false, 3]);
+  });
+
+  it('caps the score above a perfect run', () => {
+    const best = Math.max(...SEEDS.map((seed) => perfectRun(seed).score));
+    expect(best).toBeGreaterThan(2000);
+    expect(PARRY_MAX_SCORE).toBeGreaterThan(best);
+  });
+});
+
+describe('Slinger Race', () => {
+  /** Casts the rune that hits the most, the moment anything's there, and never misdraws. */
+  function tirelessRun(seed: number) {
+    const s = slingerRaceRun(seed);
+    while (s.t < SLINGER_RUN_MS && s.phase !== 'dead') {
+      slingerSkipPick(s);
+      slingerStep(s, 50);
+      if (!canCast(s) || !s.creatures.length) continue;
+      const counts = RUNES.map((r) => s.creatures.filter((c) => c.runes[0] === r).length);
+      cast(s, RUNES[counts.indexOf(Math.max(...counts))]!);
+    }
+    return s;
+  }
+
+  it('sends the same creatures from the seed', () => {
+    expect(tirelessRun(9)).toEqual(tirelessRun(9));
+  });
+
+  it('takes no pick between waves', () => {
+    const s = tirelessRun(9);
+    expect(s.wave).toBeGreaterThan(2);
+    expect([s.slow, s.novas, s.push, s.ward, s.calm, s.scholar, s.maxHearts]).toEqual([0, 0, 0, 0, false, 0, 3]);
+  });
+
+  it('caps the score above a tireless run', () => {
+    const best = Math.max(...SEEDS.map((seed) => tirelessRun(seed).score));
+    expect(best).toBeGreaterThan(1500);
+    expect(SLINGER_MAX_SCORE).toBeGreaterThan(best);
+  });
+});
+
+describe('Buzzy Bee Race', () => {
+  /** Flaps whenever she's sinking below the middle of the next gap. */
+  function flawless(seed: number) {
+    const s: BeeState = newBee(seed);
+    flap(s);
+    for (let t = 0; t < BUZZYBEE_RUN_MS && s.phase === 'play'; t += 1000 / 120) {
+      const next = s.trunks.find((p) => p.x + TRUNK_W > BEE_X - 20);
+      const target = next ? next.gapY + 18 : GROUND_Y / 2;
+      if (s.y > target && s.vy > 0) flap(s);
+      beeStep(s, 1000 / 120);
+    }
+    return s;
+  }
+
+  it('flies the same meadow from the seed', () => {
+    const a = flawless(3);
+    expect(a).toEqual(flawless(3));
+    expect(a.phase).toBe('play');
+  });
+
+  it('caps the score above a flawless flight', () => {
+    const best = Math.max(...SEEDS.slice(0, 10).map((seed) => flawless(seed).score));
+    expect(best).toBeGreaterThanOrEqual(20);
+    expect(BUZZYBEE_MAX_SCORE).toBeGreaterThan(best);
+    expect(BUZZYBEE_MAX_SCORE).toBeLessThanOrEqual(best + 3);
+  });
+});
+
+describe('Star Slice Race', () => {
+  /** Slices every star, comet and moon the moment it's in sight, and never a rock. */
+  function sharpRun(seed: number) {
+    const game = createGame(STARSLICE_LEVEL, seed, STARSLICE_OPTIONS);
+    for (let t = 0; t < STARSLICE_RUN_MS / 1000; t += 1 / 60) {
+      starStep(game, 1 / 60);
+      for (const b of game.bodies) if (b.slicedAt === null && b.kind !== 'rock' && b.y < FIELD_H) cut(game, { tap: { x: b.x, y: b.y } });
+    }
+    return game;
+  }
+
+  it('keeps going past the level’s target, the same sky for everyone', () => {
+    const a = sharpRun(8);
+    expect(a).toEqual(sharpRun(8));
+    expect(a.phase).toBe('play');
+    expect(a.hearts).toBe(3);
+  });
+
+  it('caps the score above a run that slices everything', () => {
+    const best = Math.max(...SEEDS.map((seed) => sharpRun(seed).sliced));
+    expect(best).toBeGreaterThan(30);
+    expect(STARSLICE_MAX_SCORE).toBeGreaterThan(best);
+  });
+});

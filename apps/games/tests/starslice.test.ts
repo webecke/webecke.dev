@@ -311,3 +311,51 @@ describe('sliced halves', () => {
     expect(end.alpha).toBeGreaterThanOrEqual(0);
   });
 });
+
+describe('other ways to play a level', () => {
+  /** What was tossed, in order: what it is, where and how fast. */
+  const tosses = (game: ReturnType<typeof createGame>, seen: Map<number, string>) => {
+    for (const b of game.bodies) if (!seen.has(b.id)) seen.set(b.id, `${b.kind} ${b.x.toFixed(3)} ${b.vx.toFixed(3)} ${b.vy.toFixed(3)}`);
+  };
+
+  it('plays a level as it always has without them', () => {
+    const plain = createGame(6, 77);
+    expect(createGame(6, 77, {})).toEqual(plain);
+    expect('endless' in plain || 'skyRng' in plain).toBe(false);
+  });
+
+  it('endless: keeps going past the target, and ends only when the hearts run out', () => {
+    const game = createGame(1, 5, { endless: true });
+    for (let i = 0; i < 400 && game.sliced < 12; i++) {
+      step(game, 0.05);
+      for (const b of game.bodies) if (b.slicedAt === null && b.kind !== 'rock' && b.y < FIELD_H) cut(game, { tap: { x: b.x, y: b.y } });
+    }
+    expect(game.sliced).toBeGreaterThan(levelConfig(1)!.target);
+    expect(game.phase).toBe('play');
+    for (let i = 0; i < 2000 && game.phase === 'play'; i++) step(game, 0.05);
+    expect(game.phase).toBe('lost');
+  });
+
+  it('a steady sky: the same tosses in the same order however you slice', () => {
+    // One slices each star the moment it shows, the other waits until it's falling.
+    const play = (options: { steadySky?: boolean }) => {
+      const games = [createGame(6, 99, { endless: true, ...options }), createGame(6, 99, { endless: true, ...options })] as const;
+      const seen = [new Map<number, string>(), new Map<number, string>()] as const;
+      for (let i = 0; i < 400; i++) {
+        games.forEach((game, k) => {
+          step(game, 0.05);
+          tosses(game, seen[k]);
+          for (const body of game.bodies) if (body.slicedAt === null && body.kind !== 'rock' && body.y < FIELD_H - 10 && (k === 0 || body.vy > 0)) cut(game, { tap: { x: body.x, y: body.y } });
+        });
+      }
+      const n = Math.min(seen[0].size, seen[1].size);
+      expect(n).toBeGreaterThan(15);
+      return [[...seen[0].values()].slice(0, n), [...seen[1].values()].slice(0, n)];
+    };
+    const [a, b] = play({ steadySky: true });
+    expect(a).toEqual(b);
+    // Without it, slicing changes what comes next.
+    const [c, d] = play({});
+    expect(c).not.toEqual(d);
+  });
+});

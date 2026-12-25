@@ -7,7 +7,12 @@
 import { Radio, Zap } from 'lucide-react';
 import { useEffect, useState, type ComponentType } from 'react';
 import type { MinigameId } from '../../../../shared/quest/minigames/index';
+import { BuzzyBeeIcon } from '../../buzzybee/BuzzyBeeIcon';
 import { Connect4Icon } from '../../connect4/Connect4Icon';
+import { DashIcon } from '../../dash/Sprites';
+import { ParryIcon } from '../../parry/ParryIcon';
+import { SlingerIcon } from '../../slinger/SlingerIcon';
+import { StarsliceIcon } from '../../starslice/art';
 import { TilesIcon } from '../../tiles/TilesIcon';
 import { WaddleIcon } from '../../waddle/WaddleIcon';
 import type { MinigameScreens } from './types';
@@ -23,6 +28,11 @@ export const MINIGAME_SCREENS: Record<MinigameId, MinigameEntry> = {
   connect4: { Icon: Connect4Icon, load: () => import('./connect4') },
   tiles: { Icon: TilesIcon, load: () => import('./tiles') },
   waddles: { Icon: WaddleIcon, load: () => import('./waddles') },
+  dash: { Icon: DashIcon, load: () => import('./dash') },
+  parry: { Icon: ParryIcon, load: () => import('./parry') },
+  slinger: { Icon: SlingerIcon, load: () => import('./slinger') },
+  buzzybee: { Icon: BuzzyBeeIcon, load: () => import('./buzzybee') },
+  starslice: { Icon: StarsliceIcon, load: () => import('./starslice') },
 };
 
 const loaded = new Map<MinigameId, MinigameScreens>();
