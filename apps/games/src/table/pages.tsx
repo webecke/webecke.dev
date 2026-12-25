@@ -19,6 +19,7 @@ import type { ClientMessage, TableView } from '../../shared/table/online';
 import type { TableGameId } from '../../shared/table/games';
 import type { BotLevel } from '../../shared/table/rules';
 import { CodeJoin } from '../components/CodeJoin';
+import { WaitingToast } from '../components/WaitingToast';
 import { EmoteBar, EmoteFloats } from '../emotes/Emotes';
 import { trackPlay } from '../plays';
 import { Link, navigate } from '../router';
@@ -123,10 +124,19 @@ export function OnlineTable<V, O>({ ui, code }: { ui: TableGameUi<V, O>; code: s
             <GameOver
               t={t}
               send={h.send}
-              emotes={t.you !== null && <EmoteBar emotes={h.emotes} you={t.you} onEmote={(emote) => h.send({ t: 'emote', emote })} disabled={!h.connected} />}
+              emotes={
+                t.you === null
+                  ? undefined
+                  : (buttons) => (
+                      <EmoteBar emotes={h.emotes} you={t.you!} onEmote={(emote) => h.send({ t: 'emote', emote })} disabled={!h.connected}>
+                        {buttons}
+                      </EmoteBar>
+                    )
+              }
             />
           )}
-          <EmoteFloats emotes={h.emotes} who={(from) => t.seats[Number(from)] ?? null} />
+          {t.phase === 'over' && <WaitingToast asked={t.you !== null && !!t.seats[t.you]?.again} names={t.seats.filter((s) => !s.bot && !s.again).map((s) => s.name)} />}
+          <EmoteFloats emotes={h.emotes} who={(from) => t.seats[Number(from)] ?? null} left={t.seats.length === 2 ? (t.you ?? 0) : undefined} />
           <Board t={t} stamp={stamp} onMove={t.phase === 'playing' ? (move) => h.send({ t: 'move', move }) : undefined} />
           <TableCode code={code} />
         </>
@@ -194,7 +204,7 @@ function FriendsGame<V, O>({ ui, names, onNew }: { ui: TableGameUi<V, O>; names:
       <>
         <GameOver t={everyone} onAgain={() => (local.restart(), setWatched(0), setHolding(null))} />
         <Button variant="ghost" onClick={onNew}>
-          Change who’s playing
+          {everyone.maxSeats > 2 ? 'Change who’s playing' : 'New game'}
         </Button>
         <Board t={everyone} stamp={stamp} fresh={turns > watched} />
       </>,

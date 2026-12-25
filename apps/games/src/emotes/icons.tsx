@@ -13,6 +13,8 @@ export const EMOTE_NAMES: Record<Emote, string> = {
   shock: 'Shocked',
   cry: 'Sad',
   sob: 'Crying',
+  angry: 'Angry',
+  bruv: 'Bruv',
   gross: 'Gross',
   heart: 'Heart',
   fire: 'On fire',
@@ -95,6 +97,22 @@ const ART: Record<Emote, ReactNode> = {
       <path d="M15 32 H25 V59 Q19 57 15 54Z M49 32 H39 V59 Q45 57 49 54Z" fill="#d5edff" />
       <path d="M27 52 V46 A5 6 0 0 1 37 46 V52 Q32 49 27 52Z" fill="#123f70" />
     </Face>
+  ),
+  angry: (
+    <Face color="#f0504d" ink="#6b1010" d="M15 19 L27 25 M49 19 L37 25 M21 47 Q32 37 43 47">
+      <circle cx="23" cy="30" r="3.8" fill="#6b1010" />
+      <circle cx="41" cy="30" r="3.8" fill="#6b1010" />
+    </Face>
+  ),
+  bruv: (
+    <>
+      <circle cx="32" cy="29" r="26" fill="#f58db0" />
+      <path d="M13 23 H29 A8 8 0 0 1 13 23Z M35 23 H51 A8 8 0 0 1 35 23Z" fill="#fff" />
+      <path d="M21 23 H28.5 A4 4.5 0 0 1 21 23Z M43 23 H50.5 A4 4.5 0 0 1 43 23Z" fill="#6b1f3f" />
+      <path d="M13 22.5 H29 M35 22.5 H51 M36 14 Q43 8 50 13 M26 38 H39" fill="none" stroke="#6b1f3f" strokeWidth="3.5" strokeLinecap="round" />
+      <rect x="1" y="43" width="62" height="19" rx="6" fill="#c2377a" />
+      <path d="M8 47.5 V57.5 H12.5 A2.5 2.5 0 0 0 12.5 52.5 H8 M12 52.5 A2.5 2.5 0 0 0 12 47.5 H8 M22.5 57.5 V47.5 H27 A2.7 2.7 0 0 1 27 53 H22.5 M26.5 53 L30 57.5 M36.5 47.5 V53.5 A3.7 4 0 0 0 44 53.5 V47.5 M49.5 47.5 L53.5 57.5 L57.5 47.5" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+    </>
   ),
   gross: (
     <Face color="#8ccb4a" ink="#2f5410" d="M15 19 L25 25 L15 29 M49 19 L39 25 L49 29 M16 42 Q20 36 24 41 T32 41 T40 41 T48 40">

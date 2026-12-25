@@ -1,13 +1,14 @@
 /**
- * Reactions once a game is over: a row of buttons (`EmoteBar`), and everyone's emotes
+ * Reactions once a game is over: a button that opens them (`EmoteBar`), and everyone's emotes
  * floating up the screen like a live stream's (`EmoteFloats`), each a sticker over the
  * picture of whoever sent it. `useEmotes` joins them to a game's socket. shared/emotes.ts has the set
  * and the limit; the drawings are icons.tsx.
  *
  * What's floating lives in EmoteFloats alone, so an emote never re-renders the board.
  */
-import { Avatar, cn } from '@webecke/ui';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Avatar, Button, cn } from '@webecke/ui';
+import { ChevronDown } from 'lucide-react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { EMOTES, EmoteLimit, isEmote, type Emote, type EmoteMessage } from '../../shared/emotes';
 import { EMOTE_NAMES, EmoteIcon, EmoteSticker } from './icons';
 
@@ -46,23 +47,47 @@ export function useEmotes(): Emotes {
   }, []);
 }
 
-/** The buttons. `onEmote` sends it; `emotes` floats it here at once. */
-export function EmoteBar({ emotes, you, onEmote, disabled, className }: { emotes: Emotes; you: From; onEmote: (emote: Emote) => void; disabled?: boolean; className?: string }) {
+/**
+ * One button that opens the emotes under it, in a row after `children` (Play again). They stay open, to send a few, until it's tapped
+ * again or Escape. `onEmote` sends one; `emotes` floats it here at once.
+ */
+export function EmoteBar({ emotes, you, onEmote, label = 'React', disabled, children }: { emotes: Emotes; you: From; onEmote: (emote: Emote) => void; label?: string; disabled?: boolean; children?: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
   return (
-    <div role="group" aria-label="Send a reaction" className={cn('grid w-full max-w-lg grid-cols-7', className)}>
-      {EMOTES.map((emote) => (
-        <button
-          key={emote}
-          type="button"
-          aria-label={EMOTE_NAMES[emote]}
-          title={EMOTE_NAMES[emote]}
-          disabled={disabled}
-          onClick={() => emotes.show(you, emote) && onEmote(emote)}
-          className="hover:bg-foreground/10 focus-visible:ring-ring flex h-12 min-w-11 touch-manipulation items-center justify-center rounded-xl outline-none transition-transform select-none focus-visible:ring-2 active:scale-85 disabled:opacity-50"
-        >
-          <EmoteIcon emote={emote} className="size-9" />
-        </button>
-      ))}
+    <div
+      className="flex w-full flex-col gap-2"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !open) return;
+        setOpen(false);
+        button.current?.focus();
+      }}
+    >
+      <div className="flex flex-wrap gap-2">
+        {children}
+        <Button ref={button} variant="outline" size="lg" className="has-[>svg]:px-3" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>
+          <EmoteIcon emote="smile" className="size-6" /> {label}
+          <ChevronDown className={cn('transition-transform', open && 'rotate-180')} aria-hidden />
+        </Button>
+      </div>
+      {open && (
+        <div id={id} role="group" aria-label="Send a reaction" className="flex w-full max-w-lg flex-wrap justify-center">
+          {EMOTES.map((emote) => (
+            <button
+              key={emote}
+              type="button"
+              aria-label={EMOTE_NAMES[emote]}
+              title={EMOTE_NAMES[emote]}
+              disabled={disabled}
+              onClick={() => emotes.show(you, emote) && onEmote(emote)}
+              className="hover:bg-foreground/10 focus-visible:ring-ring flex h-12 w-1/6 touch-manipulation items-center justify-center rounded-xl outline-none transition-transform select-none focus-visible:ring-2 active:scale-85 disabled:opacity-50"
+            >
+              <EmoteIcon emote={emote} className="size-9" />
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -93,13 +118,16 @@ const FLOAT_MS = 4000;
 const MOST = 30;
 
 /**
- * Emotes floating up over the page: on a phone up its right side, on a `tv` up both sides,
- * clear of the podium. `who` finds the sender (null: not shown).
+ * Emotes floating up both sides of the page, clear of the middle (and of a `tv`'s podium).
+ * `who` finds the sender (null: not shown). With two players, `left` is whoever's go up the
+ * left, the other's up the right; without it, they take turns.
  */
-export function EmoteFloats({ emotes, who, tv = false }: { emotes: Emotes; who: (from: From) => Sender | null; tv?: boolean }) {
+export function EmoteFloats({ emotes, who, left, tv = false }: { emotes: Emotes; who: (from: From) => Sender | null; left?: From; tv?: boolean }) {
   const [floats, setFloats] = useState<Float[]>([]);
   const find = useRef(who);
   find.current = who;
+  const side = useRef(left);
+  side.current = left;
   const count = useRef(0);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
 
@@ -109,11 +137,11 @@ export function EmoteFloats({ emotes, who, tv = false }: { emotes: Emotes; who: 
       if (!sender) return;
       const id = ++count.current;
       const r = Math.random();
-      // Up the left and right edges in turn, so the middle stays clear and two in a row don't
-      // cover each other. A TV has room for two lanes a side; a phone keeps to the very edge.
+      const onLeft = side.current === undefined ? id % 2 === 1 : m.from === side.current;
+      // A TV has room for two lanes a side; a phone keeps to the very edge.
       const inset = `${tv ? 4 + (Math.floor(id / 2) % 2) * 6 + r * 1.5 : 3.1 + r * 0.8}em`;
       const sway = tv ? 0.5 + Math.random() * 0.8 : 0.2 + Math.random() * 0.3;
-      const style = { '--x': id % 2 ? inset : `calc(100% - ${inset})`, '--sway': `${(Math.random() > 0.5 ? 1 : -1) * sway}em`, '--rest': `${Math.random() * 40}%` } as CSSProperties;
+      const style = { '--x': onLeft ? inset : `calc(100% - ${inset})`, '--sway': `${(Math.random() > 0.5 ? 1 : -1) * sway}em`, '--rest': `${Math.random() * 40}%` } as CSSProperties;
       setFloats((f) => [...f.slice(1 - MOST), { id, emote: m.emote, name: sender.name, picture: sender.picture, style }]);
       const t = setTimeout(() => {
         timers.current.delete(t);

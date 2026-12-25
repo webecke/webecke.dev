@@ -340,9 +340,7 @@ function NowPlaying({ room, send, stream, emotes, disabled, error }: { room: Roo
       )}
       {over && !waiting && <Winners room={room} />}
       {over && !waiting && room.you && (
-        <Panel title={room.tvs > 0 ? 'React on the TV' : 'React'}>
-          <EmoteBar emotes={emotes} you={room.you} onEmote={(emote) => send({ t: 'emote', emote })} disabled={disabled} />
-        </Panel>
+        <EmoteBar label={room.tvs > 0 ? 'React on the TV' : 'React'} emotes={emotes} you={room.you} onEmote={(emote) => send({ t: 'emote', emote })} disabled={disabled} />
       )}
       {over && <RoomEmotes emotes={emotes} room={room} />}
       {over && <WhatNext room={room} send={send} disabled={disabled} />}
@@ -416,7 +414,8 @@ function RunnerAway({ room }: { room: RoomView }) {
 function RoomEmotes({ emotes, room, tv }: { emotes: Emotes; room: RoomView; tv?: boolean }) {
   // With a TV on, everyone looks at that: a phone floats only its own, so a tap shows it worked.
   const who = (from: string | number) => (tv || room.tvs === 0 || from === room.you ? (room.seats.find((s) => s.key === from) ?? null) : null);
-  return <EmoteFloats emotes={emotes} who={who} tv={tv} />;
+  const left = !tv && room.seats.length === 2 ? (room.you ?? room.seats[0]!.key) : undefined;
+  return <EmoteFloats emotes={emotes} who={who} left={left} tv={tv} />;
 }
 
 function Winners({ room }: { room: RoomView }) {

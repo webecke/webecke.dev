@@ -19,6 +19,7 @@ import { ChalkMark } from './chalk';
 import { ChalkHeading, GameLayout, HowToPlay, PlayersBar, ResultPanel, Status, TackPage, VARIANT_NAMES, type Side } from './parts';
 import { useGameSocket } from './useGameSocket';
 import { EmoteBar, EmoteFloats, useEmotes } from '../../emotes/Emotes';
+import { WaitingToast } from '../../components/WaitingToast';
 import { trackPlay } from '../../plays';
 import { TurnPings, useAskForTurns } from '../../components/TurnPings';
 
@@ -173,8 +174,9 @@ export function OnlinePlay({ id }: { id: string }) {
         {connection}
         {view.status === 'finished' && playing && (
           <ResultPanel title="Another round?" celebrate={won} burst={`${view.id}:${view.round}`}>
-            <EmoteBar emotes={emotes} you={view.you!} onEmote={(emote) => sock.send({ t: 'emote', emote })} disabled={!sock.connected} />
-            <RematchButton view={view} name={name} onClick={() => sock.send({ t: 'rematch' })} disabled={!sock.connected} />
+            <EmoteBar emotes={emotes} you={view.you!} onEmote={(emote) => sock.send({ t: 'emote', emote })} disabled={!sock.connected}>
+              <RematchButton view={view} name={name} onClick={() => sock.send({ t: 'rematch' })} disabled={!sock.connected} />
+            </EmoteBar>
             <ButtonLink href="/tack/new" variant="ghost">
               <Plus /> New game
             </ButtonLink>
@@ -196,7 +198,8 @@ export function OnlinePlay({ id }: { id: string }) {
         </div>
         <HowToPlay variant={view.variant} />
       </GameLayout>
-      <EmoteFloats emotes={emotes} who={(from) => view.players[from as Mark] ?? null} />
+      {view.status === 'finished' && view.you && <WaitingToast asked={view.rematch.includes(view.you)} names={[name(other(view.you))]} />}
+      <EmoteFloats emotes={emotes} who={(from) => view.players[from as Mark] ?? null} left={view.you ?? 'X'} />
 
       <Dialog
         open={forfeiting}
@@ -268,12 +271,12 @@ function RematchButton({ view, name, onClick, disabled }: { view: GameView; name
   const them = other(me);
   if (view.rematch.includes(me))
     return (
-      <Button size="lg" disabled>
-        <LoaderCircle className="animate-spin" /> Waiting for {name(them)}…
+      <Button size="lg" className="flex-1" disabled>
+        <LoaderCircle className="animate-spin" /> Waiting…
       </Button>
     );
   return (
-    <Button size="lg" onClick={onClick} disabled={disabled}>
+    <Button size="lg" className="flex-1" onClick={onClick} disabled={disabled}>
       <RotateCcw /> {view.rematch.includes(them) ? `${name(them)} wants a rematch: play` : 'Rematch'}
     </Button>
   );

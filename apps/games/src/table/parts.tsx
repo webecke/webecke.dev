@@ -224,11 +224,33 @@ const PLACE = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 export const placeName = (p: number) => PLACE[p - 1] ?? `${p}th`;
 
 /** The end of a game: who won, and another game (everyone at the table has to ask). */
-export function GameOver({ t, send, onAgain, headline, emotes }: { t: TableView; send?: (m: ClientMessage) => void; onAgain?: () => void; headline?: ReactNode; /** The reaction buttons, at a table online. */ emotes?: ReactNode }) {
+export function GameOver({ t, send, onAgain, headline, emotes }: { t: TableView; send?: (m: ClientMessage) => void; onAgain?: () => void; headline?: ReactNode; /** The reactions, at a table online, in a row with these buttons. */ emotes?: (buttons: ReactNode) => ReactNode }) {
   const order = t.seats.map((s, i) => ({ s, i })).sort((a, b) => (a.s.place ?? 9) - (b.s.place ?? 9));
   const winners = order.filter((x) => x.s.place === 1);
   const youWon = t.you !== null && t.seats[t.you]?.place === 1;
-  const asked = t.you !== null && t.seats[t.you]?.again;
+  const asked = t.you !== null && !!t.seats[t.you]?.again;
+  const buttons = (
+    <>
+      {onAgain ? (
+        <Button size="lg" onClick={onAgain}>
+          <RotateCcw /> Play again
+        </Button>
+      ) : (
+        send &&
+        t.you !== null && (
+          <Button size="lg" onClick={() => send({ t: 'again' })} disabled={asked}>
+            {asked ? <LoaderCircle className="animate-spin" /> : <RotateCcw />} {asked ? 'Waiting…' : 'Play again'}
+          </Button>
+        )
+      )}
+      {/* With only two seats, someone else means a new game. */}
+      {send && t.host && t.maxSeats > 2 && (
+        <Button variant="outline" size="lg" onClick={() => send({ t: 'lobby' })}>
+          <Users /> Change who’s playing
+        </Button>
+      )}
+    </>
+  );
   return (
     <Panel className="pop">
       <div className="flex items-center gap-3">
@@ -244,36 +266,25 @@ export function GameOver({ t, send, onAgain, headline, emotes }: { t: TableView;
           <li key={i} className="flex min-h-12 items-center gap-3 px-3 py-1.5">
             <span className={cn('w-10 font-bold tabular-nums', s.place === 1 && 'text-primary')}>{s.place ? placeName(s.place) : ''}</span>
             <SeatFace seat={s} className="size-8" />
-            <span className="min-w-0 flex-1 truncate font-semibold">
-              {s.name}
-              {t.you === i && <span className="text-muted-foreground text-xs font-normal"> (you)</span>}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-semibold">
+                {s.name}
+                {t.you === i && <span className="text-muted-foreground text-xs font-normal"> (you)</span>}
+              </span>
+              {/* Under the name, so a phone has room for both. */}
+              {(s.resigned || s.again) && (
+                <span className="text-muted-foreground block text-sm leading-tight">
+                  {s.resigned && 'gave up'}
+                  {s.resigned && s.again && ' · '}
+                  {s.again && <span className="text-primary font-semibold">wants another</span>}
+                </span>
+              )}
             </span>
-            {s.resigned && <span className="text-muted-foreground text-sm">gave up</span>}
             {s.emote && <LastEmote emote={s.emote} />}
-            {s.again && <span className="text-primary text-sm font-semibold">wants another</span>}
           </li>
         ))}
       </ol>
-      {emotes}
-      <div className="flex flex-wrap gap-2">
-        {onAgain ? (
-          <Button size="lg" onClick={onAgain}>
-            <RotateCcw /> Play again
-          </Button>
-        ) : (
-          send &&
-          t.you !== null && (
-            <Button size="lg" onClick={() => send({ t: 'again' })} disabled={asked}>
-              <RotateCcw /> {asked ? 'Waiting for the others…' : 'Play again'}
-            </Button>
-          )
-        )}
-        {send && t.host && (
-          <Button variant="outline" size="lg" onClick={() => send({ t: 'lobby' })}>
-            <Users /> Change who’s playing
-          </Button>
-        )}
-      </div>
+      {emotes ? emotes(buttons) : <div className="flex flex-wrap gap-2">{buttons}</div>}
     </Panel>
   );
 }
