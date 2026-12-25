@@ -971,6 +971,10 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
   useCueOn(`${v.round}-${v.phase === 'round'}`, v.phase === 'round' ? 'round' : null, sound.play);
   useCueOn(`${v.round}-${v.turnAt}-${t?.piece ?? -1}`, t && v.phase === 'roll' ? 'turn' : null, sound.play);
   useCueOn(`${v.phase}`, v.phase === 'payout' ? 'payout' : v.phase === 'over' ? 'win' : v.phase === 'intro' ? 'go' : v.phase === 'faceoff' ? 'duel' : null, sound.play);
+  // Quick Draw: GO, and each tap as it lands.
+  const draw = mg?.id === 'quickdraw' && v.phase === 'minigame' ? (mg.view as { phase?: string; taps?: unknown[] } | null) : null;
+  useCueOn(`draw-${draw?.phase ?? ''}`, draw?.phase === 'go' ? 'go' : null, sound.play);
+  useCueOn(`draw-taps-${draw?.taps?.length ?? 0}`, draw?.taps?.length ? 'land' : null, sound.play);
   useTicks(v.endsIn, v.phase === 'roll' || v.phase === 'intro' || v.phase === 'fork' || v.phase === 'duel', sound.play);
 
   const who = (i: number): Who => ({ name: pieceName(v.pieces[i], i), picture: pictureOf(v.pieces[i]!) || null, color: colorOf(i) });
@@ -1005,7 +1009,7 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
     over = (
       <div className="quest-card absolute inset-0 overflow-hidden rounded-[2rem] bg-slate-950/92 text-white">
         {mg.duel && (
-          <div className="absolute inset-x-0 top-4 flex items-center justify-center gap-6 text-4xl font-bold">
+          <div className="absolute inset-x-0 top-4 z-10 flex items-center justify-center gap-6 text-4xl font-bold">
             <GoatBadge p={v.pieces[mg.duel.a]!} i={mg.duel.a} className="size-16" />
             <span className="font-heading">{pieceName(v.pieces[mg.duel.a], mg.duel.a)}</span>
             <Swords className="text-(--brand-accent) size-12" />
@@ -1014,7 +1018,7 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
             <span className="text-2xl opacity-80">for {mg.duel.stakes === 'box' ? 'a Box' : `${DUEL_MARBLES} marbles`}</span>
           </div>
         )}
-        <S.Tv view={mg.view} people={people} players={mg.players} you={null} send={() => {}} disabled />
+        <S.Tv view={mg.view} people={people} players={mg.players} you={null} send={() => {}} disabled colors={Object.fromEntries(mg.players.map((k) => [k, colorOf(Math.max(0, pieceOfKey(k)))]))} />
       </div>
     );
   } else if (v.phase === 'payout' && v.payout) {

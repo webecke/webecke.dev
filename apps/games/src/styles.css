@@ -5029,3 +5029,26 @@ html.play-full .party-pause {
   .quest-moment .quest-rain, .quest-moment .quest-m-confetti, .quest-moment .quest-drop, .quest-moment .quest-spark, .quest-moment .quest-impact,
   .quest-moment .quest-m-flash, .quest-moment .quest-shine, .quest-moment .quest-bonus-layer, .quest-moment .quest-m-burst, .quest-moment .quest-card-back { display: none; }
 }
+
+/* Quick Draw on Quest's TV (src/games/quest/MinigameScreens.tsx): a heartbeat while everyone waits, a flash on GO, a pop when a tap lands. */
+.quest-qd-wait { background-image: radial-gradient(circle at 50% 45%, rgb(244 63 94 / 0.35), transparent 65%); }
+.quest-qd-beat { animation: quest-qd-beat 1.1s ease-in-out infinite; }
+@keyframes quest-qd-beat {
+  0%, 60%, 100% { transform: scale(1); }
+  15% { transform: scale(1.06); }
+  30% { transform: scale(0.98); }
+  45% { transform: scale(1.04); }
+}
+.quest-qd-flash { animation: quest-qd-flash 0.45s ease-out both; }
+@keyframes quest-qd-flash {
+  from { opacity: 0.9; }
+  to { opacity: 0; }
+}
+.quest-qd-pop { animation: quest-qd-pop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.5) both; }
+@keyframes quest-qd-pop {
+  from { transform: scale(0.6); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quest-qd-beat, .quest-qd-pop { animation: none; }
+  .quest-qd-flash { display: none; }
+}

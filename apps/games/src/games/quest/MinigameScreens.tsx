@@ -4,7 +4,7 @@
  * `{ t: 'mg', m }`).
  */
 import { Avatar, Button, Input, cn } from '@webecke/ui';
-import { Check, Lock, LockOpen, Radio, Zap } from 'lucide-react';
+import { Check, Crown, Lock, LockOpen, Radio, Zap } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { MinigameId } from '../../../shared/quest/minigame';
 import type { DialView } from '../../../shared/quest/minigames/dial';
@@ -20,6 +20,8 @@ export interface MinigameProps {
   you: string | null;
   send: (m: unknown) => void;
   disabled: boolean;
+  /** Each player's team color, on the TV (their goat's). */
+  colors?: Record<string, string>;
 }
 
 export interface MinigameScreens {
@@ -219,21 +221,71 @@ function DrawResult({ p, v, big }: { p: MinigameProps; v: DrawView; big?: boolea
   );
 }
 
+/**
+ * Quick Draw on the TV: a stage of the players' faces. Red while everyone waits, a green
+ * flash on GO, and each face lights up as its tap lands, with its time; a tap too soon
+ * greys it out. Two players (a duel) face each other, big.
+ */
 function DrawTv(p: MinigameProps) {
   const v = p.view as DrawView;
-  if (v.phase === 'shown' || v.phase === 'done')
-    return (
-      <div className="mx-auto flex h-full w-full max-w-3xl flex-col justify-center gap-6 p-8">
-        <p className="font-heading text-center text-6xl font-bold">{v.taps[0] ? `${nameOf(p, v.taps[0].seat)} was quickest!` : 'Nobody tapped!'}</p>
-        <DrawResult p={p} v={v} big />
-      </div>
-    );
   const go = v.phase === 'go';
+  const over = v.phase === 'shown' || v.phase === 'done';
+  const winner = v.taps[0]?.seat ?? null;
+  const duel = p.players.length === 2;
+  const n = p.players.length;
+  const size = duel ? 'size-64' : n <= 4 ? 'size-44' : n <= 8 ? 'size-28' : n <= 12 ? 'size-24' : 'size-16';
+  // Even rows: one row up to 4, two rows up to 10, then three.
+  const cols = n <= 4 ? n : n <= 10 ? Math.ceil(n / 2) : Math.ceil(n / 3);
+  const title = over ? (winner ? `${nameOf(p, winner)} wins!` : 'Nobody tapped!') : go ? 'GO!' : 'Fingers ready…';
+  const line = over
+    ? winner
+      ? `${(v.taps[0]!.ms / 1000).toFixed(2)} seconds after GO`
+      : 'Everyone jumped the gun.'
+    : go
+      ? 'Tap your phone now!'
+      : 'Wait for green. Tap too soon and you lose.';
   return (
-    <div className={cn('flex h-full flex-col items-center justify-center gap-6 transition-colors', go ? 'bg-emerald-500/80' : 'bg-rose-800/70')}>
-      <Zap className="size-40" aria-hidden />
-      <p className="font-heading text-[10rem] leading-none font-bold">{go ? 'GO!' : 'Wait…'}</p>
-      <p className="text-3xl opacity-90">{go ? `${v.taps.length} tapped` : `Fingers ready. Tap too soon and you’re last.${v.early.length ? ` (${v.early.map((k) => nameOf(p, k)).join(', ')} jumped the gun!)` : ''}`}</p>
+    <div className={cn('relative flex h-full flex-col items-center justify-center overflow-hidden px-8 pt-24 pb-8 transition-colors duration-150', over ? 'gap-16' : 'gap-6', go ? 'bg-emerald-600' : over ? 'bg-slate-900' : 'quest-qd-wait bg-rose-950')}>
+      {go && <div key="flash" className="quest-qd-flash pointer-events-none absolute inset-0 bg-white" aria-hidden />}
+      <div className="relative flex flex-col items-center gap-2 text-center" role="status" aria-live="assertive">
+        <p className={cn('font-heading leading-none font-bold drop-shadow-lg', go ? 'quest-qd-pop text-[8.5rem]' : 'text-8xl', !go && !over && 'quest-qd-beat')}>{title}</p>
+        <p className="text-3xl opacity-90">{line}</p>
+      </div>
+      <ul className={cn('relative grid items-start justify-center', duel ? 'gap-x-40' : 'gap-x-8 gap-y-5')} style={{ gridTemplateColumns: `repeat(${cols}, auto)` }}>
+        {p.players.map((k) => {
+          const at = v.taps.findIndex((t) => t.seat === k);
+          const tap = at >= 0 ? v.taps[at]! : null;
+          const early = v.early.includes(k);
+          const won = over && k === winner;
+          const color = p.colors?.[k] ?? '#64748b';
+          const person = p.people[k];
+          return (
+            <li key={k} className={cn('flex flex-col items-center gap-3 transition-all duration-300', over && !won && 'scale-90 opacity-60', won && 'scale-110')}>
+              <span className="relative">
+                {won && <Crown className="text-(--brand-accent) absolute -top-16 left-1/2 size-16 -translate-x-1/2 drop-shadow-lg" aria-hidden />}
+                <span
+                  key={tap ? 'tapped' : early ? 'early' : 'waiting'}
+                  className={cn('block overflow-hidden rounded-full p-2 shadow-2xl', size, tap && 'quest-qd-pop', early && 'grayscale', !tap && !early && !go && 'quest-qd-beat')}
+                  style={{ background: early ? '#52525b' : color, boxShadow: tap ? `0 0 0 6px #fff, 0 0 48px 12px ${color}` : undefined }}
+                >
+                  {person?.picture ? (
+                    <img src={person.picture} alt="" draggable={false} className="size-full rounded-full object-cover" />
+                  ) : (
+                    <span className="font-heading flex size-full items-center justify-center rounded-full bg-black/25 text-5xl font-bold">{nameOf(p, k).charAt(0).toUpperCase()}</span>
+                  )}
+                </span>
+                {tap && (
+                  <span className="quest-qd-pop font-heading absolute -right-3 -bottom-2 flex size-14 items-center justify-center rounded-full bg-white text-3xl font-bold text-slate-900 shadow-lg">{at + 1}</span>
+                )}
+              </span>
+              <span className={cn('font-heading max-w-56 truncate font-bold', duel ? 'text-5xl' : n <= 8 ? 'text-3xl' : 'text-xl')}>{nameOf(p, k)}</span>
+              <span className={cn('rounded-full px-4 py-1 font-semibold tabular-nums', duel ? 'text-3xl' : 'text-xl', tap ? 'bg-white text-slate-900' : early ? 'bg-rose-600 text-white' : 'bg-black/25')}>
+                {tap ? `${(tap.ms / 1000).toFixed(2)} s` : early ? 'Too soon!' : over ? 'No tap' : go ? '…' : 'Ready'}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
