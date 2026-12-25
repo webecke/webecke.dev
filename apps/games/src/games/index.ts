@@ -35,6 +35,7 @@ import { TilesIcon } from './tiles/TilesIcon';
 import { WeaveIcon } from './weave/Art';
 import { UndertowIcon } from './undertow/art';
 import { TunedIcon } from './tuned/art';
+import { QuestIcon } from './quest/icon';
 import { QuipsIcon } from './quips/art';
 import { WaddleIcon } from './waddle/WaddleIcon';
 import { QuestionsIcon } from './questions/art';
@@ -256,6 +257,15 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: QuipsIcon,
     players: { min: 3, max: 16 },
     theme: { name: 'quips', color: '#4a2a7a' },
+  },
+  quest: {
+    slug: 'quest',
+    name: 'Webecke Quest',
+    hook: 'Win all the marbles',
+    tagline: 'A board game on the TV with a minigame every round: collect marbles, buy Boxes, and the most Boxes wins. 2 to 8 goats, in a Webecke Party.',
+    Icon: QuestIcon,
+    players: { min: 2, max: 24 },
+    theme: { name: 'quest', color: '#1e3a5f' },
   },
   tack: {
     slug: 'tack',

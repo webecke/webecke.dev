@@ -6,13 +6,14 @@ import { bannerfallActivity } from '../bannerfall/activity';
 import { mafiaActivity } from '../mafia/activity';
 import { riotActivity } from '../rangriot/activity';
 import { royaleActivity } from '../royale-activity';
+import { questActivity } from '../quest/activity';
 import { quipsActivity } from '../quips/activity';
 import { solnoxActivity } from '../solnox/activity';
 import { tunedActivity } from '../tuned/activity';
 import { undertowActivity } from '../undertow/activity';
 import type { Activity } from './activity';
 
-export const ACTIVITY_IDS = ['tuned', 'mafia', 'undertow', 'royale', 'quips', 'rangriot', 'solnox', 'bannerfall'] as const;
+export const ACTIVITY_IDS = ['tuned', 'mafia', 'undertow', 'royale', 'quips', 'rangriot', 'solnox', 'bannerfall', 'quest'] as const;
 export type ActivityId = (typeof ACTIVITY_IDS)[number];
 
 export const ACTIVITIES: Record<ActivityId, Activity<any, any, any>> = {
@@ -24,4 +25,5 @@ export const ACTIVITIES: Record<ActivityId, Activity<any, any, any>> = {
   rangriot: riotActivity,
   solnox: solnoxActivity,
   bannerfall: bannerfallActivity,
+  quest: questActivity,
 };

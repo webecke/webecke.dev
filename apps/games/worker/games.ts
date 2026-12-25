@@ -77,6 +77,7 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   tuned: async () => fail('Not found', 404),
   // Clash of Quips is played only in a Webecke Party room (/api/party/): it has no API of its own.
   quips: async () => fail('Not found', 404),
+  quest: async () => fail('Not found', 404),
   // 36 Questions is played on one phone: it keeps nothing on the server.
   questions: async () => fail('Not found', 404),
   // So is 20 Questions, and the phone's own guessing runs on the phone too.

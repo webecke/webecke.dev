@@ -398,6 +398,8 @@ function summit(d: QuestData, ctx: ActivityCtx): QuestData {
   d = flushMove(d);
   d = setPiece(d, t.piece, bought ? { marbles: p.marbles - d.box.price, boxes: p.boxes + 1 } : {});
   d = addEvent(d, t.piece, { t: 'box', bought });
+  // Back down to the start, in one slide.
+  d = addEvent(d, t.piece, { t: 'move', path: [p.at, mapOf(d).start] });
   d = setPiece(d, t.piece, { at: mapOf(d).start });
   d = { ...d, turn: { ...d.turn!, left: 0, path: [mapOf(d).start] } };
   return moved(d, ctx, 3);
@@ -482,6 +484,7 @@ function surprise(d: QuestData, ctx: ActivityCtx): QuestData {
       const there = d.pieces[o]!.at;
       d = addEvent(d, me, { t: 'surprise', card, other: o, marbles: 0 });
       d = setPiece(setPiece(d, o, { at: p.at }), me, { at: there });
+      d = addEvent(addEvent(d, me, { t: 'move', path: [p.at, there] }), o, { t: 'move', path: [there, p.at] });
       return moved(d, ctx, 2);
     }
     case 'gift': {

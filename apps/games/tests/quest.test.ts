@@ -211,7 +211,9 @@ describe('a turn', () => {
     d = wait(d);
     d = rollA(d, 2);
     expect(d.pieces[1]).toMatchObject({ at: 0, marbles: 5, boxes: 0 });
-    expect(d.events.at(-1)).toMatchObject({ t: 'box', bought: false });
+    expect(d.events.filter((e) => e.t === 'box').at(-1)).toMatchObject({ bought: false, piece: 1 });
+    // Then a slide back down to the start.
+    expect(d.events.at(-1)).toMatchObject({ t: 'move', path: [12, 0] });
   });
 });
 
