@@ -73,7 +73,7 @@ export function loadMinigame(id: MinigameId): Promise<MinigameScreens> {
     // A flaky connection (the next ask tries again), or a deploy took the old file away.
     p.catch(() => {
       loading.delete(id);
-      void checkBuild();
+      void checkBuild(true);
     });
     loading.set(id, p);
   }

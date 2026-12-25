@@ -7,6 +7,10 @@
  * and is back, a download failed, a game it doesn't know started) and reloads itself if
  * it's not that one. Seats survive a reload (party seats are kept on the phone).
  *
+ * A TV in a game waits for the game to end before a routine reload (`holdReloads`), unless
+ * something is broken; and one that was full screen asks for a button press to go back to it
+ * (`BackToFullscreen`), since browsers only allow full screen after one.
+ *
  * Reloads are rate-limited (`MAX_RELOADS` in `RELOAD_WINDOW_MS`, shared/build.ts), so a page that keeps
  * failing for another reason shows its error instead of reloading forever.
  */
@@ -29,6 +33,9 @@ function readTimes(): number[] {
   }
 }
 
+/** Set across a reload when the page was full screen, so it can offer to go back. */
+export const WAS_FULLSCREEN = 'games:build:fullscreen';
+
 /** Reloads the page now, unless it has reloaded too often lately. Says whether it did. */
 export function reloadPage(): boolean {
   const now = Date.now();
@@ -36,6 +43,7 @@ export function reloadPage(): boolean {
   if (!ok) return false;
   try {
     sessionStorage.setItem(KEY, JSON.stringify([...times, now]));
+    if (document.fullscreenElement) sessionStorage.setItem(WAS_FULLSCREEN, '1');
   } catch {
     // No storage (private mode): reload anyway; the browser keeps a reload loop slow.
   }
@@ -45,23 +53,52 @@ export function reloadPage(): boolean {
 
 let checking: Promise<boolean> | null = null;
 let lastCheck = 0;
+let holds = 0;
+/** A newer build is out, waiting for the holds to end. */
+let waiting = false;
 
 /**
  * Asks which build is live and reloads if this page isn't it. Says whether it's reloading.
- * At most one ask at a time and one every 10 seconds (unless `force`).
+ * At most one ask at a time and one every 10 seconds. `urgent` (something is broken, or
+ * this page met something it doesn't know) skips the 10 seconds and any hold.
  */
-export function checkBuild(force = false): Promise<boolean> {
+export function checkBuild(urgent = false): Promise<boolean> {
   const mine = pageEntry();
   if (!mine) return Promise.resolve(false);
   if (checking) return checking;
-  if (!force && Date.now() - lastCheck < 10_000) return Promise.resolve(false);
+  if (!urgent && Date.now() - lastCheck < 10_000) return Promise.resolve(false);
   lastCheck = Date.now();
   checking = fetch('/api/build', { cache: 'no-store' })
     .then((r) => (r.ok ? (r.json() as Promise<{ entry: string | null }>) : { entry: null }))
-    .then(({ entry }) => (entry && entry !== mine ? reloadPage() : false))
+    .then(({ entry }) => {
+      if (!entry || entry === mine) return false;
+      if (holds > 0 && !urgent) {
+        waiting = true;
+        return false;
+      }
+      return reloadPage();
+    })
     .catch(() => false)
     .finally(() => (checking = null));
   return checking;
+}
+
+/**
+ * Holds off routine reloads (a TV while a game is on) until the returned function is
+ * called; a newer build found meanwhile reloads then.
+ */
+export function holdReloads(): () => void {
+  holds++;
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    holds--;
+    if (holds === 0 && waiting) {
+      waiting = false;
+      void checkBuild(true);
+    }
+  };
 }
 
 /** Something this page doesn't know turned up (a new minigame): a newer build is out. */

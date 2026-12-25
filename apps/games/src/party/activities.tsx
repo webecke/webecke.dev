@@ -59,7 +59,7 @@ export function loadScreens(id: ActivityId): Promise<ActivityScreens> {
       (e: unknown) => {
         // A failed download: no signal (tried again), or a deploy took the old file away.
         loading.delete(id);
-        void checkBuild();
+        void checkBuild(true);
         throw e;
       },
     );
