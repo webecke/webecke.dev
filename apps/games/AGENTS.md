@@ -1322,7 +1322,7 @@ crossing to the enemy keep, fighting what it meets, knocking down towers near it
 fallen tower stands again after 40 seconds) and then the keep. **Hold** (key S) calls them
 back to the bank. Knock down the enemy keep to win. Gold comes in at the same rate for
 every player, computer players too (`INCOME`; more after 3 and 5 minutes; after 7, walls
-take double damage, so no battle stalls). Each player's **army** has room for only so many
+take triple damage, so no battle stalls). Each player's **army** has room for only so many
 troops (`ARMY_CAP`, counted by each troop's `supply`: a squire takes 1, a champion 5), shown
 beside their gold; a full army can't send more until some fall. There are no farmhands.
 Each player takes five of eight troops (`shared/bannerfall/troops.ts`:

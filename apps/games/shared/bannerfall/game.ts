@@ -33,14 +33,14 @@ export const MAX_GOLD = 999;
 export const INCOME = { solo: 6.5, team: 4.4 } as const;
 /** How much army (troops' supply) a player can have on the field at once: alone on a side, and with a teammate. */
 export const ARMY_CAP = { solo: 24, team: 14 } as const;
-export const KEEP_HP = { solo: 1300, team: 1800 } as const;
+export const KEEP_HP = { solo: 1600, team: 2200 } as const;
 export const TOWER_HP = 360;
 export const KEEP_R = 7;
 export const TOWER_R = 3.5;
 /** Seconds a fallen tower takes to rebuild. */
 export const TOWER_REBUILD = 40;
 /** A keep's archers: how far, how hard, how often. */
-export const KEEP_SHOT = { range: 17, damage: 9, rate: 1 } as const;
+export const KEEP_SHOT = { range: 18, damage: 13, rate: 1 } as const;
 /** A tower's archers. */
 export const TOWER_SHOT = { range: 14, damage: 6, rate: 1 } as const;
 /** How far behind the deploy line troops hold. */
@@ -52,7 +52,7 @@ export const AGGRO = 8;
 export const UNIT_R = 1.4;
 /** How far off a sapper spots a tower or keep to run at. */
 export const SAPPER_SIGHT = 24;
-/** After this many seconds income goes up by half, doubles after OVERTIME[1], and after OVERTIME[2] walls crumble (towers and keeps take double damage). */
+/** After this many seconds income goes up by half, doubles after OVERTIME[1], and after OVERTIME[2] walls crumble (towers and keeps take triple damage). */
 export const OVERTIME = [180, 300, 420] as const;
 
 export const POWERS = {
@@ -427,7 +427,7 @@ function hurtUnit(g: Game, target: Unit, amount: number, by: Side | null) {
 
 function hurtBuilding(g: Game, b: Building, amount: number) {
   if (!standing(b)) return;
-  b.hp -= amount * (g.t >= OVERTIME[2] ? 2 : 1);
+  b.hp -= amount * (g.t >= OVERTIME[2] ? 3 : 1);
   if (b.kind === 'keep') g.events.push({ kind: 'keep', side: b.side, x: b.x, y: b.y });
   if (b.hp <= 0) {
     b.hp = 0;
@@ -601,10 +601,13 @@ function act(g: Game, u: Unit) {
   }
 
   const look = t.ranged ? t.range : Math.max(AGGRO, t.range + 1);
+  const charging = g.players[u.owner]?.stance === 'charge';
+  // Called back across the river, it leaves the enemy's walls alone and heads home.
+  const goingHome = !charging && !onOwnSide(u.side, u.y);
   // A mangonel would rather hit a wall.
-  const wall = u.troop === 'mangonel' ? nearestBuilding(g, u, t.range) : null;
+  const wall = u.troop === 'mangonel' && !goingHome ? nearestBuilding(g, u, t.range) : null;
   // Holding, it goes after anyone who's crossed to its side, not just what's close.
-  const holding = g.players[u.owner]?.stance !== 'charge' && onOwnSide(u.side, u.y);
+  const holding = !charging && !goingHome;
   const foe = wall ? null : (nearestEnemy(g, u, look, t.minRange ?? 0) ?? (holding ? nearestInvader(g, u) : null));
   if (foe) {
     const d = dist(u.x, u.y, foe.x, foe.y) - UNIT_R;
@@ -618,7 +621,7 @@ function act(g: Game, u: Unit) {
     } else chase(g, u, foe.x, foe.y, step);
     return;
   }
-  const b = wall ?? nearestBuilding(g, u, look);
+  const b = goingHome ? null : (wall ?? nearestBuilding(g, u, look));
   if (b) {
     if (toBuilding(u, b) <= t.range) {
       u.busy = true;
