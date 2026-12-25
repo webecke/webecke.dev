@@ -44,6 +44,21 @@ export interface DialView {
   endsIn: number;
 }
 
+/**
+ * A plain clue for a signal, for a practice run on one phone (nobody else is there to give
+ * one): how far toward either end it is, in the card's own words.
+ */
+export function computerClue(card: { left: string; right: string }, signal: number): string {
+  const at = signal / DIAL_MAX;
+  if (at < 0.2) return `Right at the ${card.left} end`;
+  if (at < 0.4) return `Toward ${card.left}`;
+  if (at < 0.47) return `A touch toward ${card.left}`;
+  if (at <= 0.53) return 'Right in the middle';
+  if (at <= 0.6) return `A touch toward ${card.right}`;
+  if (at <= 0.8) return `Toward ${card.right}`;
+  return `Right at the ${card.right} end`;
+}
+
 const tuners = (d: DialData) => d.players.filter((p) => p !== d.giver);
 
 function toReveal(d: DialData, now: number): DialData {

@@ -925,6 +925,23 @@ then marbles: they "won all the marbles".
     the first slip, a bonus for all of it and one more for quick; the reveal plays it
     again with everyone's face dropping off where they slipped. So far.
 
+  **Practice** (`src/games/quest/Practice.tsx`): during a minigame's intro, each phone's
+  card has **Practice** beside I'm ready, for anyone who doesn't know how to play it. It
+  opens the minigame on that phone only, in place of the card, labelled Practice ("Just
+  practice: it doesn't count"), with I'm ready (the real one), **Try again** (a fresh run)
+  and **Done** (or Escape) at the top. When the intro ends, practice goes with the card and
+  the real minigame takes over; the intro's length and who's ready don't change. Each kit
+  gives its screens a `Practice` (`MinigameScreens.Practice`, `kits/practice.tsx`): the
+  minigame's own rules run on the phone (`kits/practice-run.ts`), with the phone's own
+  dice (the real seed is only rolled when the minigame starts), and it gets no `send` and
+  no stream, so nothing reaches the room or the TV. A score race is your run alone after a
+  3, 2, 1, your score only on your phone; a puzzle race is the puzzle, checked by its rules
+  ("Solved!"); a speed duel is your board against the game's computer player on the same
+  3-second clock; a watch game puts the TV's screen, small (`TvFrame`), over your answer;
+  Quick Draw and Dial are their phone screens (in Dial you tune to the computer's clue,
+  `computerClue`). `tests/quest-practice.test.ts` plays every
+  minigame in practice.
+
   **The layers** (`tests/quest-structure.test.ts` checks them): the spec and the kits know
   no game; a minigame fits one game to a kit; `minigames/index.ts` lists them all (the ids
   come from it); only Quest's rules read the list; and no game imports Quest. So a game
@@ -1819,7 +1836,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/dots/` | Dots and Boxes' pages (`DotsPages.tsx`; they load lazily), the paper (`Board.tsx`), its drawing (`draw.tsx`: lines, dots, boxes and marks, which Speed Dots shares) and icon |
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`: Host a game opens a party room with Undertow picked) and practice (`Practice.tsx`). Its screens in a party room (`Party.tsx`: the phone, the host's rules (`Rules.tsx`) and the TV), the dive (`Screen.tsx`: the reveal, play, meetings and the end), the map on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons and stick over it (`PlayField.tsx`), the small map, the big one and the host's map picker (`MapView.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), the TV's screen (`TvGame.tsx`), how a sabotage looks on both (`Emergency.tsx`: the alarm frame, the splash when one starts or is fixed, what to fix) and the art (`art.tsx`) |
-| `src/games/quest/` | Webecke Quest's pages (`QuestPages.tsx`: `/quest`, and its banner, settings, phone and TV in a party room, `src/party/screens/quest.tsx`), the TV's playback of the game's events (`usePlayback.ts`), the minigames' screens (`minigames/`: one file each, `index.tsx` lists them and loads them when picked, `types.tsx` what they all get) and the kits' (`kits/`), the board (`board/`), each fork's way labels (`ways.ts`), the props (`box.tsx`, `marbles.tsx`, `dice.tsx`, `tokens.tsx`, `piece.tsx`, `art.tsx`, `props.ts`), the pick step on a phone (`Pick.tsx`), the TV's big moments (`moments/`, the pick step's `Picking.tsx` too) and sounds (`sound.ts`) |
+| `src/games/quest/` | Webecke Quest's pages (`QuestPages.tsx`: `/quest`, and its banner, settings, phone and TV in a party room, `src/party/screens/quest.tsx`), the TV's playback of the game's events (`usePlayback.ts`), the minigames' screens (`minigames/`: one file each, `index.tsx` lists them and loads them when picked, `types.tsx` what they all get) and the kits' (`kits/`), the board (`board/`), each fork's way labels (`ways.ts`), the props (`box.tsx`, `marbles.tsx`, `dice.tsx`, `tokens.tsx`, `piece.tsx`, `art.tsx`, `props.ts`), the pick step on a phone (`Pick.tsx`), the practice run in a minigame's intro (`Practice.tsx`), the TV's big moments (`moments/`, the pick step's `Picking.tsx` too) and sounds (`sound.ts`) |
 | `src/games/tuned/` | Tuned In's pages (`TunedPages.tsx`): the front page (it loads lazily; its Start a party opens a room with Tuned In picked), and the screens a party room shows (`src/party/screens/tuned.tsx`): the setup (`TunedSettings`), a game on a phone (`TunedPlay`: the clue, tuning, the reveal, the end, the room and the host's tools) and on the TV (`TunedTvScreen`). Also the dial (`Dial.tsx`: the signal, the bands, your needle, everyone's at the reveal; `geometry.ts` places them), the TV's sounds (`sound.ts`, `cues.ts`) and the icon (`art.tsx`) |
 | `src/party/` | Webecke Party's pages (`PartyPages.tsx`; they load lazily): `/party` (start one, join one, the shelf), a room on a phone (taking a seat, the lobby with Pick a game and the game picked, who's in, What next?, people and wins, tonight's games, and each game), and the room on a TV. Opening a room (`open.ts`: `useOpenParty(game?)`, for the party's page and a game's Host button, which opens it with that game picked). Each game's card (`shelf.ts`), its screens (`screens/<id>.tsx`, each its own download; `activities.tsx` loads them) the phone's own seat id and last room (`storage.ts`: when it was last there, kept fresh while seated) and Back to your party (`back.ts`: that room, if it was there in the last hour and the room is still going) |
 | `src/build.ts`, `shared/build.ts`, `worker/build.ts`, `src/components/ErrorScreen.tsx`, `src/components/BackToFullscreen.tsx` | Moving a page open across a deploy onto the new build, and the screen that shows instead of a blank page when something breaks |

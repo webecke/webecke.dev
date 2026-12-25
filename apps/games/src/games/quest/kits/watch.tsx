@@ -6,12 +6,14 @@
  *   again, with `truth`), everyone's answers and points, and the totals so far.
  * - **Phone:** "Watch the TV!" during the show (unless the game answers during it), the
  *   game's answer, then your points and place.
+ * - **Practice:** the TV's screen, small, over the phone's, on this phone only.
  */
 import { Avatar, cn } from '@webecke/ui';
 import { Check, Crown } from 'lucide-react';
 import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import type { WatchView } from '../../../../shared/quest/kits/watch';
 import { nameOf, type MinigameProps, type MinigameScreens } from '../minigames/types';
+import { RulesPractice } from './practice';
 
 /** When the show starts and ends, on this page's clock. */
 export interface ShowClock {
@@ -169,7 +171,8 @@ export function watchScreens<C, T, P = C>(g: WatchScreens<C, T, P>): MinigameScr
     );
   }
 
-  return { Phone, Tv };
+  // Practice: the show on a small TV above your phone's answer, all on this phone.
+  return { Phone, Tv, Practice: (p) => <RulesPractice p={p} Phone={Phone} show={Tv} /> };
 }
 
 /** Competition rank: a tie shares the better place. */

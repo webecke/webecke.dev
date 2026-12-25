@@ -72,6 +72,7 @@ import { BoxReveal, TheBox } from './box';
 import { Die, type DieFace } from './dice';
 import { Marble } from './marbles';
 import { PickPhone } from './Pick';
+import { WithPractice } from './Practice';
 import { colorFor } from './props';
 import { TOKEN_NAMES, Token, TokenChip } from './tokens';
 import {
@@ -912,31 +913,42 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
       const ready = room.you !== null && mg.ready.includes(room.you);
       const playing = room.you !== null && mg.players.includes(room.you);
       const out = sitOutLine(v, room.you);
+      const readyButton = playing && (
+        <Button size="lg" onClick={() => act(send, { t: 'ready' })} disabled={disabled || ready} autoFocus>
+          {ready ? (
+            <>
+              <Check /> Ready
+            </>
+          ) : (
+            'I’m ready'
+          )}
+        </Button>
+      );
+      const status = (
+        <>
+          {mg.ready.length} of {mg.players.length} ready · starts in <Countdown ms={v.endsIn} />
+        </>
+      );
+      // Practice: the minigame on this phone only, in place of this card (Practice.tsx).
+      const people = Object.fromEntries(v.pieces.flatMap((p) => p.players.map((q) => [q.key, { name: q.name, picture: q.picture }])));
       return (
-        <Panel title={`Next: ${mg.name}`} icon={<Icon className="text-primary size-5" />}>
-          {out && <p className="bg-muted rounded-lg px-3 py-2 font-medium">{out}</p>}
-          <p>{mg.how}</p>
-          <p className="text-muted-foreground text-sm">{mg.controls}</p>
-          {playing && (
-            <Button size="lg" onClick={() => act(send, { t: 'ready' })} disabled={disabled || ready} autoFocus>
-              {ready ? (
-                <>
-                  <Check /> Ready
-                </>
-              ) : (
-                'I’m ready'
+        <WithPractice key={mg.id} id={mg.id} you={room.you} people={people} ready={readyButton} status={status}>
+          {(practice) => (
+            <Panel title={`Next: ${mg.name}`} icon={<Icon className="text-primary size-5" />}>
+              {out && <p className="bg-muted rounded-lg px-3 py-2 font-medium">{out}</p>}
+              <p>{mg.how}</p>
+              <p className="text-muted-foreground text-sm">{mg.controls}</p>
+              {readyButton}
+              {practice}
+              <p className="text-muted-foreground text-sm">{status}</p>
+              {host && (
+                <Button variant="outline" onClick={() => act(send, { t: 'skip' })} disabled={disabled} className="self-start">
+                  <SkipForward /> A different minigame
+                </Button>
               )}
-            </Button>
+            </Panel>
           )}
-          <p className="text-muted-foreground text-sm">
-            {mg.ready.length} of {mg.players.length} ready · starts in <Countdown ms={v.endsIn} />
-          </p>
-          {host && (
-            <Button variant="outline" onClick={() => act(send, { t: 'skip' })} disabled={disabled} className="self-start">
-              <SkipForward /> A different minigame
-            </Button>
-          )}
-        </Panel>
+        </WithPractice>
       );
     }
     case 'minigame':
