@@ -99,6 +99,8 @@ export interface LevelDef {
   name: string;
   /** One line about what's new here. */
   blurb: string;
+  /** The way through goes up, not right, so flags count from the bottom (one to a floor). */
+  climb?: boolean;
   rows: string[];
   things: ThingDef[];
 }
@@ -121,7 +123,7 @@ export interface Level {
   /** The grid, row by row, with gems, flags, doors and starts taken out (they're below). */
   tiles: string[];
   gems: Gem[];
-  /** Checkpoint flags, left to right: the tile each stands on. */
+  /** Checkpoint flags in the order they're reached, left to right (or bottom to top, `climb`): the tile each stands on. */
   flags: { x: number; y: number }[];
   /** Each door's bottom tile, by role. */
   doors: [{ x: number; y: number }, { x: number; y: number }];
@@ -160,7 +162,7 @@ export function readLevel(def: LevelDef): Level {
   });
   if (!doors[0] || !doors[1]) throw new Error(`${def.name}: needs both doors`);
   if (!starts[0] || !starts[1]) throw new Error(`${def.name}: needs both starts`);
-  flags.sort((a, b) => a.x - b.x || a.y - b.y);
+  flags.sort((a, b) => (def.climb ? b.y - a.y || a.x - b.x : a.x - b.x || a.y - b.y));
   const ids = new Set<string>();
   for (const t of def.things) {
     if (t.kind === 'lever' || t.kind === 'plate') {
