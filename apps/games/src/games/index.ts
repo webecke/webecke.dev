@@ -35,7 +35,7 @@ import { TilesIcon } from './tiles/TilesIcon';
 import { WeaveIcon } from './weave/Art';
 import { UndertowIcon } from './undertow/art';
 import { TunedIcon } from './tuned/art';
-import { QuestIcon } from './quest/icon';
+import { QuestIcon } from './quest/art';
 import { QuipsIcon } from './quips/art';
 import { WaddleIcon } from './waddle/WaddleIcon';
 import { QuestionsIcon } from './questions/art';

@@ -162,8 +162,10 @@ export interface QuestData {
   until: number | null;
   events: QuestEvent[];
   nextEvent: number;
-  /** The first event the TV hasn't had time to show yet: `moved` waits for those after it. */
+  /** The first event not yet counted in `showUntil`. */
   mark: number;
+  /** When the TV will have shown every event so far (ms): waits start from then. */
+  showUntil: number;
   deck: Surprise[];
   /** The round's minigame, picked (`intro`) or running, or a duel. */
   mg: Running | null;
@@ -298,6 +300,7 @@ export function start(players: ActivitySeat[], settings: QuestSettings, ctx: Act
     events: [],
     nextEvent: 1,
     mark: 1,
+    showUntil: 0,
     deck: [],
     mg: null,
     ready: [],
@@ -397,12 +400,12 @@ function advance(d: QuestData, ctx: ActivityCtx): QuestData {
     const p = d.pieces[t.piece]!;
     if (t.left <= 0) return land(d, ctx);
     const here = map.spaces[p.at]!;
-    if (here.next.length > 1) return decide(flushMove(d), 'fork', now + (p.players.length ? DECIDE_MS : AUTO_MS));
+    if (here.next.length > 1) return decide(flushMove(d), 'fork', (p.players.length ? DECIDE_MS : AUTO_MS), now);
     d = step(d, here.next[0]!);
     const there = map.spaces[d.pieces[t.piece]!.at]!;
     if (there.kind === 'summit') return summit(d, ctx);
     // Passing the Shop stops you to decide (landing on it, too, in `land`).
-    if (there.kind === 'shop' && d.turn!.left > 0 && p.players.length) return decide(flushMove(d), 'shop', now + DECIDE_MS);
+    if (there.kind === 'shop' && d.turn!.left > 0 && p.players.length) return decide(flushMove(d), 'shop', DECIDE_MS, now);
   }
 }
 
@@ -454,9 +457,9 @@ function land(d: QuestData, ctx: ActivityCtx): QuestData {
       return moved(addEvent(d, t.piece, { t: 'item', item, how: 'found' }), ctx);
     }
     case 'shop':
-      return p.players.length ? decide(d, 'shop', now + DECIDE_MS) : moved(d, ctx);
+      return p.players.length ? decide(d, 'shop', DECIDE_MS, now) : moved(d, ctx);
     case 'duel':
-      return p.players.length && rivals(d, t.piece).length ? decide(d, 'duel', now + DECIDE_MS) : moved(d, ctx);
+      return p.players.length && rivals(d, t.piece).length ? decide(d, 'duel', DECIDE_MS, now) : moved(d, ctx);
     case 'surprise':
       return surprise(d, ctx);
     default:
@@ -464,17 +467,22 @@ function land(d: QuestData, ctx: ActivityCtx): QuestData {
   }
 }
 
-/** Someone has a choice to make: the TV shows what's happened so far meanwhile. */
-function decide(d: QuestData, phase: 'fork' | 'shop' | 'duel', until: number): QuestData {
-  // A decision can't be made before the TV has shown how the goat got here.
-  const showing = d.events.filter((e) => e.n >= d.mark).reduce((ms, e) => ms + showMs(e), 0);
-  return { ...d, phase, until: until + showing, mark: d.nextEvent };
+/** Counts the events since the last count into when the TV will have shown them all. */
+function caughtUp(d: QuestData, now: number): QuestData {
+  const ms = d.events.filter((e) => e.n >= d.mark).reduce((sum, e) => sum + showMs(e), 0);
+  return { ...d, showUntil: Math.max(d.showUntil, now) + ms, mark: d.nextEvent };
+}
+
+/** Someone has a choice to make: `ms` to make it, counted from when the TV has shown how they got here. */
+function decide(d: QuestData, phase: 'fork' | 'shop' | 'duel', ms: number, now: number): QuestData {
+  d = caughtUp(d, now);
+  return { ...d, phase, until: d.showUntil + ms };
 }
 
 /** The move is done: the TV gets time to show it all, then the next turn. */
 function moved(d: QuestData, ctx: ActivityCtx): QuestData {
-  const showing = d.events.filter((e) => e.n >= d.mark).reduce((ms, e) => ms + showMs(e), 0);
-  return { ...d, phase: 'moved', until: nowOf(ctx) + showing + 600, mark: d.nextEvent };
+  d = caughtUp(d, nowOf(ctx));
+  return { ...d, phase: 'moved', until: d.showUntil + 600 };
 }
 
 function surprise(d: QuestData, ctx: ActivityCtx): QuestData {

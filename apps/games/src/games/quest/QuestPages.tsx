@@ -20,7 +20,6 @@ import {
   Mountain,
   OctagonX,
   PartyPopper,
-  Shield,
   ShoppingBag,
   SkipForward,
   Swords,
@@ -33,7 +32,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { POWER_UP_IDS, POWER_UPS, type PowerUpId } from '../../../shared/quest/items';
-import type { QuestMap } from '../../../shared/quest/map';
+import { MAP_W, type QuestMap } from '../../../shared/quest/map';
 import { MAPS } from '../../../shared/quest/maps/index';
 import { MINIGAMES } from '../../../shared/quest/minigames/index';
 import {
@@ -55,7 +54,13 @@ import {
 import { trackPlay } from '../../plays';
 import { Link } from '../../router';
 import { useFullscreen } from '../../tv';
+import { PowerUpIcon } from './art';
 import { MountainBoard } from './board/index';
+import { BoxReveal, TheBox } from './box';
+import { Die, type DieFace } from './dice';
+import { Marble } from './marbles';
+import { GoatPiece } from './piece';
+import { PIECE_COLORS } from './props';
 import { MINIGAME_SCREENS, useSecondsLeft } from './MinigameScreens';
 import { useSound, type Cue } from './sound';
 import { usePlayback, type Playback } from './usePlayback';
@@ -65,9 +70,12 @@ const act = (send: Send, m: QuestMessage) => send({ t: 'act', m });
 
 // ---------- Pieces ----------
 
-/** Each goat's color, by its place in the game. */
-export const GOAT_COLORS = ['#e4572e', '#2e86de', '#38b000', '#f4a300', '#9b5de5', '#00b8a9', '#ef476f', '#8d6e63'];
-const colorOf = (i: number) => GOAT_COLORS[i % GOAT_COLORS.length]!;
+/** Each goat's team color, by its place in the game (props.ts: color-blind safe). */
+const colorOf = (i: number) => PIECE_COLORS[i % PIECE_COLORS.length]!.hex;
+
+/** Goats for pieces whose person has no picture (a guest): Account's spare goats. */
+const SPARE_GOATS = ['adventurer', 'gardener', 'astronaut', 'musician', 'detective', 'artist', 'scholar', 'chill'];
+const pictureOf = (p: PieceView, i: number) => p.players[0]?.picture ?? `https://account.webecke.dev/avatars/${SPARE_GOATS[i % SPARE_GOATS.length]}.webp`;
 
 /** A goat's name: its person, or its team ("Ann & Ben"), or "Goat 3" when nobody's left on it. */
 export function pieceName(p: PieceView | undefined, i: number, you?: number | null): string {
@@ -79,8 +87,8 @@ export function pieceName(p: PieceView | undefined, i: number, you?: number | nu
 function GoatBadge({ p, i, className }: { p: PieceView; i: number; className?: string }) {
   const first = p.players[0];
   return (
-    <span className={cn('relative inline-flex shrink-0 rounded-full p-0.5', className)} style={{ background: colorOf(i) }}>
-      <Avatar name={first?.name ?? `Goat ${i + 1}`} src={first?.picture ?? null} className="size-full" />
+    <span className={cn('relative inline-flex shrink-0 rounded-full p-[3px]', className)} style={{ background: colorOf(i) }}>
+      <Avatar name={first?.name ?? `Goat ${i + 1}`} src={pictureOf(p, i)} className="size-full" />
     </span>
   );
 }
@@ -88,7 +96,7 @@ function GoatBadge({ p, i, className }: { p: PieceView; i: number; className?: s
 function Marbles({ n, className }: { n: number; className?: string }) {
   return (
     <span className={cn('inline-flex items-center gap-1 tabular-nums', className)}>
-      <span aria-hidden className="inline-block size-[0.8em] rounded-full bg-[radial-gradient(circle_at_30%_30%,#fff,#38bdf8_45%,#0c4a6e)]" />
+      <Marble className="inline-block size-[0.95em]" />
       {n}
       <span className="sr-only"> marbles</span>
     </span>
@@ -105,41 +113,34 @@ function Boxes({ n, className }: { n: number; className?: string }) {
   );
 }
 
-/** The Box: a plain brown shipping box with packing tape. */
+/** The Box: a plain brown shipping box with packing tape (box.tsx). */
 export function BoxGlyph({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} aria-hidden>
-      <path d="M3 8 12 4l9 4v9l-9 4-9-4Z" fill="#c08a4f" />
-      <path d="M3 8l9 4 9-4M12 12v9" fill="none" stroke="#8a5a2b" strokeWidth="1.2" />
-      <path d="M7.5 6 16.5 10v3" fill="none" stroke="#e8d3a6" strokeWidth="2" />
-    </svg>
-  );
+  return <TheBox className={cn('inline-block', className)} />;
 }
 
-const ITEM_ICONS: Record<PowerUpId, ReactNode> = {
-  double: <Dices className="size-5" />,
-  steady: <Dices className="size-5" />,
-  gamble: <Dices className="size-5" />,
-  extra: <SkipForward className="size-5" />,
-  shield: <Shield className="size-5" />,
-};
+const ITEM_ICONS: Record<PowerUpId, ReactNode> = Object.fromEntries(POWER_UP_IDS.map((id) => [id, <PowerUpIcon key={id} id={id} className="h-8 w-auto shrink-0" />])) as Record<PowerUpId, ReactNode>;
 
 // ---------- The board ----------
 
-/** Where a goat is drawn: between two spaces, hopping. Goats on one space share it in a ring. */
+/** Where a goat stands: between two spaces, hopping. Goats on one space stand side by side. */
 function goatXY(map: QuestMap, at: Playback['at'][number], i: number, all: Playback['at']) {
   const a = map.spaces[at.from]!;
   const b = map.spaces[at.to]!;
   // A negative t slides flat; a positive one hops in an arc.
   const t = Math.abs(at.t);
   const x = a.x + (b.x - a.x) * t;
-  const y = a.y + (b.y - a.y) * t - (at.t > 0 ? Math.sin(Math.PI * t) * 50 : 0);
-  if (at.t < 1) return { x, y: y - 24 };
+  const y = a.y + (b.y - a.y) * t - (at.t > 0 ? Math.sin(Math.PI * t) * 60 : 0);
+  if (at.t < 1) return { x, y };
   const here = all.map((p, j) => (p.t >= 1 && p.to === at.to ? j : -1)).filter((j) => j >= 0);
-  if (here.length < 2) return { x, y: y - 24 };
+  if (here.length < 2) return { x, y };
   const k = here.indexOf(i);
-  const angle = (k / here.length) * Math.PI * 2 - Math.PI / 2;
-  return { x: x + Math.cos(angle) * 38, y: y - 24 + Math.sin(angle) * 30 };
+  const n = here.length;
+  // Up to 4 side by side; more in two staggered rows. Never off the map's edges.
+  const cols = n > 4 ? Math.ceil(n / 2) : n;
+  const row = Math.floor(k / cols);
+  const col = k % cols;
+  const gx = x + (col - (cols - 1) / 2) * 44 + row * 22;
+  return { x: Math.min(MAP_W - 70, Math.max(60, gx)), y: y + row * 34 - (n > 4 ? 20 : (k % 2) * -16 + 6) };
 }
 
 function Board({ v, play, className }: { v: QuestView; play: Playback; className?: string }) {
@@ -150,45 +151,31 @@ function Board({ v, play, className }: { v: QuestView; play: Playback; className
   const box = map.spaces[v.box.space]!;
   return (
     <MountainBoard map={map} highlight={highlight} className={className}>
-      <g transform={`translate(${box.x + 50} ${box.y - 120}) scale(4.5)`} className="quest-tv-float">
-        <ellipse cx="12" cy="23" rx="9" ry="2" fill="#000" opacity="0.25" />
-        <path d="M3 8 12 4l9 4v9l-9 4-9-4Z" fill="#c08a4f" />
-        <path d="M12 12 21 8v9l-9 4Z" fill="#a8743f" />
-        <path d="M3 8l9 4 9-4M12 12v9" fill="none" stroke="#8a5a2b" strokeWidth="0.8" />
-        <path d="M7.5 6 16.5 10v3" fill="none" stroke="#e8d3a6" strokeWidth="2" />
+      <g className="quest-tv-float">
+        <svg x={box.x + 40} y={box.y - 130} width="120" height="120" overflow="visible">
+          <TheBox className="h-full w-full" />
+        </svg>
       </g>
-      {play.at.map((at, i) => {
-        const p = v.pieces[i];
-        if (!p || !map.spaces[at.from] || !map.spaces[at.to]) return null;
-        const { x, y } = goatXY(map, at, i, play.at);
-        const turn = t?.piece === i;
-        const first = p.players[0];
-        return (
-          <g key={i} transform={`translate(${x} ${y})`} className={cn(play.hopping === i && 'quest-hopping')}>
-            <ellipse cx="0" cy="44" rx="26" ry="7" fill="#000" opacity="0.25" />
-            {turn && <circle r="46" fill="none" stroke="#fde047" strokeWidth="8" className="quest-pulse" />}
-            <circle r="36" fill={colorOf(i)} stroke="#fff" strokeWidth="5" />
-            <clipPath id={`quest-goat-${i}`}>
-              <circle r="29" />
-            </clipPath>
-            {first?.picture ? (
-              <image href={first.picture} x="-29" y="-29" width="58" height="58" clipPath={`url(#quest-goat-${i})`} preserveAspectRatio="xMidYMid slice" />
-            ) : (
-              <text textAnchor="middle" dominantBaseline="central" fontSize="32" fontWeight="800" fill="#fff">
-                {(first?.name ?? String(i + 1)).slice(0, 1)}
-              </text>
-            )}
-            {p.players.length > 1 && (
-              <g transform="translate(26 -26)">
-                <circle r="15" fill="#0f172a" stroke="#fff" strokeWidth="3" />
-                <text textAnchor="middle" dominantBaseline="central" fontSize="16" fontWeight="800" fill="#fff">
-                  {p.players.length}
-                </text>
-              </g>
-            )}
-          </g>
-        );
-      })}
+      {play.at
+        .map((at, i) => ({ at, i, ...goatXY(map, at, i, play.at) }))
+        // Lower goats in front.
+        .sort((a, b) => a.y - b.y)
+        .map(({ at, i, x, y }) => {
+          const p = v.pieces[i];
+          if (!p || !map.spaces[at.from] || !map.spaces[at.to]) return null;
+          const size = 92;
+          return (
+            <g key={i} transform={`translate(${x - size / 2} ${y - size * 1.46 * 0.945})`}>
+              <GoatPiece picture={pictureOf(p, i)} color={colorOf(i)} name={pieceName(p, i)} size={size} outfit="mountain" active={t?.piece === i} />
+              {p.players.length > 1 && (
+                <g transform={`translate(${size - 8} 24)`}>
+                  <circle r="16" fill="#0f172a" stroke="#fff" strokeWidth="3" />
+                  <path d="M-7 5a7 5 0 0 1 14 0M0 -1a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7" fill="#fff" />
+                </g>
+              )}
+            </g>
+          );
+        })}
     </MountainBoard>
   );
 }
@@ -796,12 +783,32 @@ function Standings({ v, big, tv, counts }: { v: QuestView; big?: boolean; tv?: b
         >
           <span className="w-5 text-center font-bold tabular-nums">{p.place}</span>
           <GoatBadge p={p} i={i} className={tv ? 'size-10' : 'size-8'} />
-          <span className="min-w-0 flex-1 truncate font-semibold">{pieceName(p, i, tv ? null : v.you)}</span>
-          <Bump n={counts?.[i]?.marbles ?? p.marbles}>
-            <Marbles n={counts?.[i]?.marbles ?? p.marbles} className={tv ? 'text-base' : 'text-sm'} />
-          </Bump>
+          {tv ? (
+            <span className="flex min-w-0 flex-1 flex-col leading-tight">
+              <span className="truncate font-semibold">{pieceName(p, i, null)}</span>
+              <span className="flex items-center gap-3">
+                <Bump n={counts?.[i]?.marbles ?? p.marbles}>
+                  <Marbles n={counts?.[i]?.marbles ?? p.marbles} className="text-base" />
+                </Bump>
+                {p.items.length > 0 && (
+                  <span className="flex gap-0.5" aria-label={`${p.items.length} power-ups`}>
+                    {p.items.map((id, k) => (
+                      <PowerUpIcon key={k} id={id} className="h-5 w-auto" />
+                    ))}
+                  </span>
+                )}
+              </span>
+            </span>
+          ) : (
+            <>
+              <span className="min-w-0 flex-1 truncate font-semibold">{pieceName(p, i, v.you)}</span>
+              <Bump n={p.marbles}>
+                <Marbles n={p.marbles} className="text-sm" />
+              </Bump>
+            </>
+          )}
           <Bump n={counts?.[i]?.boxes ?? p.boxes}>
-            <Boxes n={counts?.[i]?.boxes ?? p.boxes} className={cn('font-bold', tv ? 'text-xl' : '')} />
+            <Boxes n={counts?.[i]?.boxes ?? p.boxes} className={cn('font-bold', tv ? 'text-2xl' : '')} />
           </Bump>
         </li>
       ))}
@@ -846,78 +853,35 @@ function EndGame({ send, disabled }: { send: Send; disabled: boolean }) {
 
 // ---------- On the TV ----------
 
-const PIPS: Record<number, [number, number][]> = {
-  0: [],
-  1: [[50, 50]],
-  2: [
-    [28, 28],
-    [72, 72],
-  ],
-  3: [
-    [26, 26],
-    [50, 50],
-    [74, 74],
-  ],
-  4: [
-    [28, 28],
-    [72, 28],
-    [28, 72],
-    [72, 72],
-  ],
-  5: [
-    [26, 26],
-    [74, 26],
-    [50, 50],
-    [26, 74],
-    [74, 74],
-  ],
-  6: [
-    [28, 24],
-    [72, 24],
-    [28, 50],
-    [72, 50],
-    [28, 76],
-    [72, 76],
-  ],
-};
-
-/** A die's face: pips for 0 to 6, the number for more (a Gamble die's 10). */
-function DieFace({ n, kind, className }: { n: number; kind: string; className?: string }) {
-  const color = kind === 'gamble' ? '#7c3aed' : kind === 'steady' ? '#0d9488' : kind === 'double' ? '#2563eb' : '#ffffff';
-  const ink = kind === 'plain' ? '#0f172a' : '#ffffff';
-  return (
-    <svg viewBox="0 0 100 100" className={className} aria-hidden>
-      <rect x="4" y="4" width="92" height="92" rx="20" fill={color} stroke="#0f172a" strokeWidth="5" />
-      {PIPS[n] ? (
-        PIPS[n].map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="9" fill={ink} />)
-      ) : (
-        <text x="50" y="54" textAnchor="middle" dominantBaseline="central" fontSize="56" fontWeight="800" fill={ink}>
-          {n}
-        </text>
-      )}
-    </svg>
-  );
-}
-
 /** The die, big, for the turn being played: tumbling through faces, then landing on its roll. */
 function BigDie({ die }: { die: NonNullable<Playback['die']> }) {
-  const [face, setFace] = useState(1);
   const e = die.event;
-  const max = e.die === 'steady' ? 3 : 6;
+  const pick = (): DieFace => {
+    const d6 = () => 1 + Math.floor(Math.random() * 6);
+    if (e.die === 'double') return [d6(), d6()];
+    if (e.die === 'steady') return 1 + Math.floor(Math.random() * 3);
+    if (e.die === 'gamble') return Math.random() < 0.5 ? 0 : 10;
+    return d6();
+  };
+  const [face, setFace] = useState<DieFace>(pick);
   useEffect(() => {
     if (!die.rolling) return;
-    const id = setInterval(() => setFace(e.die === 'gamble' ? (Math.random() < 0.5 ? 0 : 10) : 1 + Math.floor(Math.random() * max)), 90);
+    const id = setInterval(() => setFace(pick()), 110);
     return () => clearInterval(id);
-  }, [die.rolling, e.die, max]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [die.rolling, e.n]);
+  const landed: DieFace = e.die === 'double' ? [e.roll[0]!, e.roll[1]!] : e.roll[0]!;
   const total = e.roll.reduce((a, b) => a + b, 0);
   return (
-    <div className="flex items-center gap-4" aria-live="polite">
-      {e.roll.map((r, i) => (
-        <div key={i} className={die.rolling ? 'quest-tv-tumble' : 'quest-tv-land'} style={{ animationDelay: `${i * 60}ms` }}>
-          <DieFace n={die.rolling ? face : r} kind={e.die} className="size-32 drop-shadow-[0_8px_16px_rgb(0_0_0/0.45)]" />
-        </div>
-      ))}
-      {!die.rolling && e.roll.length > 1 && <span className="font-heading quest-tv-land text-8xl font-bold drop-shadow-lg">= {total}</span>}
+    <div className="flex items-center gap-5" aria-live="polite">
+      <div key={die.rolling ? 'rolling' : 'landed'} className={die.rolling ? '' : 'quest-tv-land'}>
+        <Die kind={e.die} face={die.rolling ? face : landed} rolling={die.rolling} className={cn('drop-shadow-[0_10px_18px_rgb(0_0_0/0.45)]', e.die === 'double' ? 'h-40 w-auto' : 'size-40')} />
+      </div>
+      {!die.rolling && (
+        <span className="quest-glass font-heading quest-tv-land rounded-3xl px-6 py-2 text-7xl font-bold tabular-nums">
+          {e.roll.length > 1 ? `= ${total}` : total}
+        </span>
+      )}
       {!die.rolling && <span className="sr-only">Rolled {total}</span>}
     </div>
   );
@@ -930,6 +894,16 @@ function Toast({ e, v }: { e: QuestEvent; v: QuestView }) {
   const p = v.pieces[e.piece];
   const good = (e.t === 'space' && e.marbles > 0) || (e.t === 'box' && e.bought) || e.t === 'item' || (e.t === 'surprise' && e.card !== 'rockslide');
   const big = e.t === 'box' && e.bought;
+  if (big && p)
+    return (
+      <div key={e.n} className="quest-card absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-[2rem] bg-slate-950/55">
+        <BoxReveal className="size-[26rem]" />
+        <div className="quest-toast flex items-center gap-5 rounded-full py-3 pr-10 pl-3 text-white shadow-2xl" style={{ background: colorOf(e.piece) }}>
+          <GoatBadge p={p} i={e.piece} className="size-20 ring-4 ring-white" />
+          <span className="font-heading text-6xl font-bold">{line}</span>
+        </div>
+      </div>
+    );
   return (
     <div
       key={e.n}
