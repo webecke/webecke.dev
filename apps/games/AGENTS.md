@@ -751,7 +751,13 @@ then marbles: they "won all the marbles".
     the board (Filler's lands, Tack's X and O).
   - **Score race** (`scoreRace`): everyone plays the same arcade run from one seed for a
     set time; phones report their score as they go (capped at what a run could reach) and
-    the TV shows the race live. **Tiles Race** so far (`tiles/draw.ts` draws it).
+    the TV shows the race live. **Tiles Race**, **Dash Race**, **Parry Race**, **Slinger
+    Race**, **Buzzy Bee Race** and **Star Slice Race** so far, each drawn with its game's
+    own drawing (`tiles/draw.ts`, `dash/Board.tsx`, `parry/draw.ts`, `slinger/draw.ts`,
+    `buzzybee/draw.ts`, Star Slice's `PlayField.tsx`). A race has no boon picks: going down
+    or clearing a wave gives a heart back, and Dash's floors come from the seed and the
+    depth, so everyone gets the same ones. A bump in Buzzy Bee starts you again (every trunk
+    counts), and Star Slice plays one level endless with a steady sky.
   - **Puzzle race** (`puzzleRace`): everyone gets the same small puzzle from one seed; the
     server rebuilds it and checks each answer, so a win can't be faked. **Waddles Race**
     (a 6×6 board), **Sudoku Race** (`sudoku`: a 6×6 Easy or Medium from Sudoku's maker;
@@ -1117,6 +1123,10 @@ not open yet says so). The home list shows levels up through the next one you ca
 plus locked ones ahead. Escape or P pauses, and so does leaving the page. The rules
 (`shared/starslice/game.ts`) are plain TypeScript in field units (100 × 160) run on a
 seeded generator, so the same seed always tosses the same sky; each go rolls a new one.
+`createGame` also takes other ways to play a level (`GameOptions`): `endless` (past the
+target, until the hearts run out) and `steadySky` (the tosses from their own generator, so
+slicing doesn't change what comes next), for Quest's Star Slice Race; without them a level
+plays as it always has.
 `PlayField.tsx` runs their clock and draws them on a canvas inside a `Fit` the field's
 shape, in full screen play like the arcade games. The sky is night in both modes.
 It came from a builder's request as its own app and moved here before it shipped. Its

@@ -7,11 +7,16 @@
 import { Radio, Zap } from 'lucide-react';
 import { useEffect, useState, type ComponentType } from 'react';
 import type { MinigameId } from '../../../../shared/quest/minigames/index';
+import { BuzzyBeeIcon } from '../../buzzybee/BuzzyBeeIcon';
 import { Connect4Icon } from '../../connect4/Connect4Icon';
+import { DashIcon } from '../../dash/Sprites';
 import { DotsIcon } from '../../dots/DotsIcon';
 import { FillerIcon } from '../../filler/FillerIcon';
 import { MakiIcon } from '../../maki/Sushi';
 import { NinefoldIcon } from '../../ninefold/art';
+import { ParryIcon } from '../../parry/ParryIcon';
+import { SlingerIcon } from '../../slinger/SlingerIcon';
+import { StarsliceIcon } from '../../starslice/art';
 import { TackIcon } from '../../tack/TackIcon';
 import { TilesIcon } from '../../tiles/TilesIcon';
 import { WaddleIcon } from '../../waddle/WaddleIcon';
@@ -35,6 +40,11 @@ export const MINIGAME_SCREENS: Record<MinigameId, MinigameEntry> = {
   sudoku: { Icon: NinefoldIcon, load: () => import('./sudoku') },
   wordwood: { Icon: WordwoodIcon, load: () => import('./wordwood') },
   maki: { Icon: MakiIcon, load: () => import('./maki') },
+  dash: { Icon: DashIcon, load: () => import('./dash') },
+  parry: { Icon: ParryIcon, load: () => import('./parry') },
+  slinger: { Icon: SlingerIcon, load: () => import('./slinger') },
+  buzzybee: { Icon: BuzzyBeeIcon, load: () => import('./buzzybee') },
+  starslice: { Icon: StarsliceIcon, load: () => import('./starslice') },
 };
 
 const loaded = new Map<MinigameId, MinigameScreens>();

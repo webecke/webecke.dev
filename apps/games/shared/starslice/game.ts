@@ -83,6 +83,21 @@ export interface Game {
   spawnIn: number;
   phase: Phase;
   specks: Speck[];
+  /** Set by `endless`: the target never ends the round, only the hearts running out. */
+  endless?: true;
+  /** Set by `steadySky`: the tosses' own generator, apart from `rng`. */
+  skyRng?: number;
+}
+
+/** Ways to play a level other than to its target. Without them, a level plays as it always has. */
+export interface GameOptions {
+  /** Keep tossing past the target: the round ends only when the hearts run out. */
+  endless?: boolean;
+  /**
+   * The tosses come from their own generator, so the sky is the same however you slice:
+   * the same things come up in the same order, from the same places, as fast.
+   */
+  steadySky?: boolean;
 }
 
 const RADIUS: Record<Kind, number> = { star: 6.2, comet: 6, moon: 8.2, rock: 7 };
@@ -136,7 +151,7 @@ export function pointHitsCircle(x: number, y: number, cx: number, cy: number, r:
   return dx * dx + dy * dy <= r * r;
 }
 
-export function createGame(level: number, seed: number): Game {
+export function createGame(level: number, seed: number, options: GameOptions = {}): Game {
   const cfg = levelConfig(level);
   if (!cfg) throw new Error(`No level ${level}`);
   let rng = seed >>> 0;
@@ -148,7 +163,7 @@ export function createGame(level: number, seed: number): Game {
     rng = s.state;
     specks.push({ x: x.value * FIELD_W, y: y.value * FIELD_H * 0.92, s: s.value });
   }
-  return {
+  const game: Game = {
     level,
     rng,
     time: 0,
@@ -162,6 +177,10 @@ export function createGame(level: number, seed: number): Game {
     phase: 'play',
     specks,
   };
+  if (options.endless) game.endless = true;
+  // Its own seed, from the level's: the same level and seed give the same sky.
+  if (options.steadySky) game.skyRng = nextRandom(rng ^ 0x5bd1e995).state;
+  return game;
 }
 
 /** Drop a body in by hand. Tests use this; a normal game uses spawning. */
@@ -245,7 +264,7 @@ function spawnGap(cfg: LevelConfig): number {
 function settle(game: Game): void {
   if (game.phase !== 'play') return;
   const target = levelConfig(game.level)!.target;
-  if (game.sliced >= target) game.phase = 'won';
+  if (game.sliced >= target && !game.endless) game.phase = 'won';
   else if (game.hearts <= 0) game.phase = 'lost';
 }
 
@@ -338,11 +357,12 @@ function fadeSparks(game: Game, dt: number): void {
 }
 
 function spawn(game: Game, cfg: LevelConfig): void {
-  const toss = nextToss(cfg, game.rng, game.tossed);
+  const toss = nextToss(cfg, game.skyRng ?? game.rng, game.tossed);
   const xRoll = nextRandom(toss.rng);
   const vxRoll = nextRandom(xRoll.state);
   const jit = nextRandom(vxRoll.state);
-  game.rng = jit.state;
+  if (game.skyRng !== undefined) game.skyRng = jit.state;
+  else game.rng = jit.state;
   const r = RADIUS[toss.kind];
   const margin = r + 6;
   game.bodies.push({

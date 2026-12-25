@@ -15,6 +15,7 @@ import {
   step,
   type Body,
   type Game,
+  type GameOptions,
   type Spark,
 } from '../../../shared/starslice/game';
 
@@ -26,10 +27,13 @@ export function PlayField({
   paused,
   onHud,
   onEnd,
+  options,
 }: {
   level: number;
   seed: number;
   paused: boolean;
+  /** Another way to play the level (shared/starslice/game.ts), read when it starts. */
+  options?: GameOptions;
   onHud: (hud: { hearts: number; sliced: number }) => void;
   onEnd: (outcome: 'won' | 'lost', sliced: number) => void;
 }) {
@@ -44,7 +48,7 @@ export function PlayField({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const game = createGame(level, seed);
+    const game = createGame(level, seed, options);
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const trail: { x: number; y: number; t: number }[] = [];
     let raf = 0;
@@ -152,6 +156,8 @@ export function PlayField({
       canvas.removeEventListener('pointerup', onUp);
       canvas.removeEventListener('pointercancel', onCancel);
     };
+    // The options are read once, when the level starts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [level, seed]);
 
   return (
