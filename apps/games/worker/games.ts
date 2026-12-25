@@ -103,7 +103,7 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   gemnook: async () => fail('Not found', 404),
   // Wordwood keeps its levels in an account save; its API is its leaderboards.
   wordwood: handleWordwood,
-  // Ninefold keeps its levels and solves in an account save; its API is its leaderboards.
+  // Sudoku keeps its levels and solves in an account save; its API is its leaderboards.
   ninefold: handleNinefold,
 };
 

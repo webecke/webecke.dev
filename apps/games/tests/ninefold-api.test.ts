@@ -1,4 +1,4 @@
-// Ninefold's leaderboards: the API against a real SQLite database with migrations/ applied,
+// Sudoku's leaderboards: the API against a real SQLite database with migrations/ applied,
 // and getting finishes there from the phone.
 /// <reference types="node" />
 import type { WebeckeUser } from '@webecke/sdk';

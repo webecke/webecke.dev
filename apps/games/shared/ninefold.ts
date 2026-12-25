@@ -1,5 +1,5 @@
 /**
- * Ninefold's rules: Sudoku, made fresh. No React.
+ * Sudoku's rules, and puzzles made fresh. No React.
  *
  * Fill the grid so every row, column and box holds each number once. Two sizes:
  * - classic: 9×9 in 3×3 boxes, numbers 1 to 9;

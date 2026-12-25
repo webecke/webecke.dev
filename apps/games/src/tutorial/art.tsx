@@ -1585,7 +1585,7 @@ function WordGrid({
   );
 }
 
-/** Ninefold: a small Sudoku grid on paper, with boxes of br×bc and some cells filled or lit. */
+/** Sudoku: a small Sudoku grid on paper, with boxes of br×bc and some cells filled or lit. */
 function SudokuGrid({
   n,
   bc,
@@ -3759,7 +3759,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
   ),
   'ninefold-1': () => (
     <Scene bg="#2549b8">
-      <SudokuGrid n={6} br={2} bc={3} cells="12.4563.5..245..1.6.2..43..5.4..1..." x0={28} y0={14} cell={20} lit={[2, 3, 4, 5]} />
+      <SudokuGrid n={6} br={2} bc={3} cells="12.4563.5..245..1.6.2..43..5.4..1..." x0={12} y0={14} cell={20} lit={[2, 3, 4, 5]} />
       <Label x={190} y={60} c="#ffc857" size={11}>
         every row,
       </Label>

@@ -1,8 +1,8 @@
 /**
- * Getting Ninefold's finishes to its leaderboards. Every finish goes in the outbox on the
+ * Getting Sudoku's finishes to its leaderboards. Every finish goes in the outbox on the
  * phone (queueSolve in storage.ts), stamped with whoever played it, and is sent at once
  * when they're signed in. If that didn't work (signed out, no signal), it waits, and
- * `shareProgress()` or `sendUnsent()` sends it the next time a Ninefold page opens while
+ * `shareProgress()` or `sendUnsent()` sends it the next time a Sudoku page opens while
  * they're signed in. One played with nobody signed in is claimed by the next person who
  * signs in.
  */

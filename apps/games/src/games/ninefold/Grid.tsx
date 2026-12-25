@@ -1,5 +1,5 @@
 /**
- * Ninefold's board: the grid in its boxes, the numbers, the notes, and what's lit up
+ * Sudoku's board: the grid in its boxes, the numbers, the notes, and what's lit up
  * around the picked cell (its row, column and box, and every cell with the same number).
  * Tapping a cell picks it; the page handles the keys (arrows, numbers, Backspace…).
  */

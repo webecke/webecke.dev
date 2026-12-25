@@ -1,5 +1,5 @@
 /**
- * Ninefold's leaderboard API, under /api/ninefold/, laid out like Waddles'
+ * Sudoku's leaderboard API, under /api/ninefold/, laid out like Waddles'
  * (worker/waddle.ts) and Wordwood's (worker/wordwood.ts). Signed-in people only: rows are keyed by user.id, and the page looks
  * names up itself (usePeople), so no names or emails are stored here.
  *

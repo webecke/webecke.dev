@@ -1,9 +1,9 @@
 /**
- * Ninefold's pages:
- * - /ninefold: carry on, today's puzzle, quick play and classic at each difficulty, its
+ * Sudoku's pages:
+ * - /sudoku: carry on, today's puzzle, quick play and classic at each difficulty, its
  *   leaderboards, every level so far, settings and how to play.
- * - /ninefold/<n>: level n.  /ninefold/today: today's puzzle, the same for everyone.
- * - /ninefold/quick/<difficulty>: a 6×6 mini.  /ninefold/classic/<difficulty>: a 9×9.
+ * - /sudoku/<n>: level n.  /sudoku/today: today's puzzle, the same for everyone.
+ * - /sudoku/quick/<difficulty>: a 6×6 mini.  /sudoku/classic/<difficulty>: a 9×9.
  *   Each keeps the puzzle you're partway through until it's solved or you ask for a new one.
  *
  * The leaderboards' own pages are NinefoldLeaderboard.tsx.
@@ -90,10 +90,10 @@ import {
 import { Stars } from './Stars';
 import { sendRound, sendUnsent } from './sync';
 
-const NAME = 'Ninefold';
+const NAME = 'Sudoku';
 const secs = (ms: number) => clock(Math.floor(ms / 1000));
 const SIZE_NAMES: Record<Size, string> = { mini: 'Quick play', classic: 'Classic' };
-const pathFor = (size: Size, d: Difficulty) => `/ninefold/${size === 'mini' ? 'quick' : 'classic'}/${d}`;
+const pathFor = (size: Size, d: Difficulty) => `/sudoku/${size === 'mini' ? 'quick' : 'classic'}/${d}`;
 
 // ── The front page ─────────────────────────────────────────────────────────────────────
 
@@ -117,7 +117,7 @@ export function NinefoldHome() {
         <HeroGrid />
         <div className="relative flex flex-col gap-2 p-5 sm:p-8">
           <h2 className="text-4xl leading-none font-bold sm:text-5xl">{NAME}</h2>
-          <p className="max-w-lg text-blue-50/90 sm:text-lg">Sudoku, made fresh every time: quick 6×6 minis, classic 9×9s, endless levels and a new puzzle every day.</p>
+          <p className="max-w-lg text-blue-50/90 sm:text-lg">Made fresh every time: quick 6×6 minis, classic 9×9s, endless levels and a new puzzle every day.</p>
           {(progress.done > 0 || solved > 0) && (
             <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-semibold text-blue-50">
               {progress.done > 0 && (
@@ -137,10 +137,10 @@ export function NinefoldHome() {
       </section>
 
       <div className="flex flex-col gap-2 sm:flex-row">
-        <Button size="lg" className="w-full sm:flex-1" onClick={() => navigate(`/ninefold/${next}`)}>
+        <Button size="lg" className="w-full sm:flex-1" onClick={() => navigate(`/sudoku/${next}`)}>
           <PlayIcon /> {started ? 'Keep going' : 'Play'}: level {next}
         </Button>
-        <Button size="lg" variant="outline" className="w-full sm:flex-1" onClick={() => navigate('/ninefold/today')}>
+        <Button size="lg" variant="outline" className="w-full sm:flex-1" onClick={() => navigate('/sudoku/today')}>
           {dailyBest ? <Check /> : <CalendarDays />}
           Today’s puzzle · {dailyBest ? secs(dailyBest.ms) : DIFFICULTY_NAMES[dailyDifficulty(day)]}
         </Button>
@@ -243,7 +243,7 @@ function LevelTile({ n, best, open, current }: { n: number; best?: Best; open: b
     );
   return (
     <Link
-      href={`/ninefold/${n}`}
+      href={`/sudoku/${n}`}
       aria-label={label}
       className={cn(
         base,
@@ -363,7 +363,7 @@ function HeroGrid() {
     return p.givens;
   }, []);
   return (
-    <div className="nf-hero-grid pointer-events-none absolute -top-8 -right-12 grid w-56 grid-cols-9 opacity-20 sm:-top-10 sm:-right-6 sm:w-96 sm:opacity-25" aria-hidden>
+    <div className="nf-hero-grid pointer-events-none absolute -top-8 -right-12 grid w-56 grid-cols-9 opacity-10 sm:-top-10 sm:-right-6 sm:w-96 sm:opacity-25" aria-hidden>
       {cells.map((d, i) => (
         <span key={i} className="flex aspect-square items-center justify-center text-sm font-bold sm:text-lg">
           {d || ''}
@@ -438,15 +438,15 @@ export function NinefoldLevel({ n }: { n: number }) {
       <Container className="flex flex-1 flex-col items-center justify-center gap-4 py-10 text-center">
         <Lock className="text-muted-foreground size-10" aria-hidden />
         <p className="text-lg">Level {n} isn’t open yet. Solve the levels before it first.</p>
-        <Button onClick={() => navigate(`/ninefold/${nextLevel(progress)}`)}>
+        <Button onClick={() => navigate(`/sudoku/${nextLevel(progress)}`)}>
           <PlayIcon /> Play level {nextLevel(progress)}
         </Button>
-        <Link href="/ninefold" className="text-primary underline underline-offset-4">
+        <Link href="/sudoku" className="text-primary underline underline-offset-4">
           All levels
         </Link>
       </Container>
     );
-  if (!round) return <Making back="/ninefold" />;
+  if (!round) return <Making back="/sudoku" />;
   return <PlayRound key={round.key} slot="level" round={round} onFresh={setRound} title={`Level ${n}`} level={n} boarded />;
 }
 
@@ -457,7 +457,7 @@ export function NinefoldToday() {
     () => dailyPuzzle(day),
     (r) => r.key === `daily:${day}`,
   );
-  if (!round) return <Making back="/ninefold" />;
+  if (!round) return <Making back="/sudoku" />;
   return <PlayRound key={round.key} slot="daily" round={round} onFresh={setRound} title="Today’s puzzle" boarded />;
 }
 
@@ -473,7 +473,7 @@ export function NinefoldPlay({ size, difficulty }: { size: Size; difficulty: Dif
     clearRound(slot);
     setRound(null);
   }, [slot, setRound]);
-  if (!round) return <Making back="/ninefold" />;
+  if (!round) return <Making back="/sudoku" />;
   return <PlayRound key={round.key} slot={slot} round={round} onFresh={setRound} onNew={fresh} title={`${SIZE_NAMES[size]} · ${DIFFICULTY_NAMES[difficulty]}`} />;
 }
 
@@ -812,13 +812,30 @@ function PlayRound({ slot, round, onFresh, onNew, title, level, boarded }: Props
     return c;
   }, [values, n, puzzle.solution]);
 
-  const nextHref = level !== undefined ? `/ninefold/${level + 1}` : '/ninefold';
+  /** What to do next, said in words under the grid. */
+  const guide = paused
+    ? 'Paused.'
+    : picked === null
+      ? 'Tap an empty cell to start.'
+      : puzzle.givens[picked]
+        ? 'That number came with the puzzle. Pick an empty cell.'
+        : noting
+          ? values[picked]
+            ? 'Notes are on. Erase this number to write notes here.'
+            : 'Notes are on: numbers go in small, as reminders.'
+          : values[picked]
+            ? values[picked] === puzzle.solution[picked]
+              ? 'That one’s right. Pick an empty cell.'
+              : 'That one’s wrong. Pick another number, or erase it.'
+            : `Tap a cell, then a number from 1 to ${n}.`;
+
+  const nextHref = level !== undefined ? `/sudoku/${level + 1}` : '/sudoku';
   const stars = starsFor(hints, mistakes);
 
   return (
     <Container wide className="flex flex-1 flex-col gap-3 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:gap-4 sm:py-6">
       <div className="flex items-center gap-1.5 sm:gap-2">
-        <Link href="/ninefold" aria-label="Back to Ninefold" className="hover:bg-muted focus-visible:ring-ring -ml-2 flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none">
+        <Link href="/sudoku" aria-label="Back to Sudoku" className="hover:bg-muted focus-visible:ring-ring -ml-2 flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none">
           <ArrowLeft className="size-5" />
         </Link>
         <div className="min-w-0 flex-1 leading-tight">
@@ -891,7 +908,7 @@ function PlayRound({ slot, round, onFresh, onNew, title, level, boarded }: Props
           {done && result && !drawer ? (
             <div className="flex flex-col gap-2">
               <Button onClick={() => (onNew && level === undefined && !round.key.startsWith('daily:') ? onNew() : navigate(nextHref))}>
-                <PlayIcon /> {level !== undefined ? `Level ${level + 1}` : onNew ? 'New puzzle' : 'Back to Ninefold'}
+                <PlayIcon /> {level !== undefined ? `Level ${level + 1}` : onNew ? 'New puzzle' : 'Back to Sudoku'}
               </Button>
               <Button variant="outline" onClick={() => setDrawer(true)}>
                 See how it went
@@ -899,6 +916,7 @@ function PlayRound({ slot, round, onFresh, onNew, title, level, boarded }: Props
             </div>
           ) : (
             <>
+              <p className="text-center text-sm font-medium md:text-left">{guide}</p>
               <div className="grid grid-cols-4 gap-2">
                 <Tool label="Undo" onClick={undo} disabled={done || lost || paused}>
                   <Undo2 />
@@ -971,9 +989,9 @@ function PlayRound({ slot, round, onFresh, onNew, title, level, boarded }: Props
 
       <Dialog
         open={lost}
-        onClose={() => navigate('/ninefold')}
+        onClose={() => navigate('/sudoku')}
         title="Out of mistakes"
-        description={`That’s ${MAX_MISTAKES} wrong numbers. You can turn the mistake limit off on Ninefold’s page.`}
+        description={`That’s ${MAX_MISTAKES} wrong numbers. You can turn the mistake limit off on Sudoku’s page.`}
         footer={
           <>
             {onNew && (
@@ -1004,7 +1022,7 @@ function PlayRound({ slot, round, onFresh, onNew, title, level, boarded }: Props
                 ? { label: `Next: level ${level + 1}`, run: () => navigate(nextHref) }
                 : onNew
                   ? { label: 'New puzzle', run: onNew }
-                  : { label: 'Back to Ninefold', run: () => navigate('/ninefold') }
+                  : { label: 'Back to Sudoku', run: () => navigate('/sudoku') }
             }
             onLook={() => setDrawer(false)}
             onAgain={boarded ? restart : undefined}

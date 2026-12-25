@@ -1,5 +1,5 @@
 /**
- * Ninefold's sounds, made on the fly with Web Audio (no sound files): a soft tap for each
+ * Sudoku's sounds, made on the fly with Web Audio (no sound files): a soft tap for each
  * number, a lighter one for a note, a low thud for a mistake, a chime when a row, column
  * or box is done (a little higher with each one), and a rising run when the puzzle is
  * solved. Sound starts on the first touch, as browsers ask, and only while it's switched on.

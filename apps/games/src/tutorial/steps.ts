@@ -987,7 +987,7 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
     },
     {
       title: 'Tap, then pick',
-      text: 'Tap a cell, then a number below. On a keyboard, arrow keys move and number keys fill.',
+      text: 'Tap an empty cell, then a number under the grid. On a keyboard, arrow keys move and number keys fill.',
       art: 'ninefold-2',
     },
     {
@@ -1108,11 +1108,12 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
   ],
 };
 
-/** The game whose pages these are, by the path's first part (Waddles' is `waddles`). */
+/** The game whose pages these are, by the path's first part (Waddles' is `waddles`, Sudoku's `sudoku`). */
 export function gameAt(path: string): GameId | null {
   const slug = path.split('/')[1] ?? '';
   if (slug === 'waddles') return 'waddle';
-  return isGameId(slug) && slug !== 'waddle' ? slug : null;
+  if (slug === 'sudoku') return 'ninefold';
+  return isGameId(slug) && slug !== 'waddle' && slug !== 'ninefold' ? slug : null;
 }
 
 /**
