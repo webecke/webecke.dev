@@ -4748,6 +4748,10 @@ html.play-full .party-pause {
 }
 
 /* Entrances. */
+/* The countdown's number: a bump each space, never hidden. */
+.quest-tick { animation: quest-tick 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) both; transform-origin: center; }
+@keyframes quest-tick { from { transform: scale(1.35); } }
+@media (prefers-reduced-motion: reduce) { .quest-tick { animation: none; } }
 .quest-pop { animation: quest-pop 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
 @keyframes quest-pop {
   from { transform: scale(0.2) rotate(-14deg); opacity: 0; }

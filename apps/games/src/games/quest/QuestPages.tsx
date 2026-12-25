@@ -364,8 +364,31 @@ function Board({ v, play, className }: { v: QuestView; play: Playback; className
             </g>
           );
         })}
+      {play.steps && play.steps.left > 0 && v.pieces[play.steps.piece]?.token && <StepsLeft {...goatXY(map, play.at[play.steps.piece]!, play.steps.piece, play.at)} left={play.steps.left} color={colorOf(v.pieces[play.steps.piece])} />}
       {forkShown !== null && <ForkArrowHeads map={map} fork={forkShown} />}
     </QuestBoard>
+  );
+}
+
+/** The spaces a roll still has to walk, in a bubble over the walking goat, counting down a hop at a time. */
+function StepsLeft({ x, y, left, color }: { x: number; y: number; left: number; color: string }) {
+  const r = 34;
+  const cy = y - 92 * 1.46 * 0.945 - r - 10;
+  return (
+    <g transform={`translate(${x} ${cy})`} aria-label={`${left} to go`} role="img" className="pointer-events-none">
+      <path d={`M -12 ${r - 4} L 0 ${r + 14} L 12 ${r - 4} Z`} fill="white" stroke="#1e293b" strokeWidth={5} strokeLinejoin="round" />
+      <circle r={r} fill="white" stroke={color} strokeWidth={8} />
+      <circle r={r + 4} fill="none" stroke="#1e293b" strokeWidth={3} />
+      <foreignObject x={-r} y={-r} width={r * 2} height={r * 2}>
+        <span
+          key={left}
+          className="quest-tick flex size-full items-center justify-center"
+          style={{ fontFamily: 'var(--font-heading)', fontSize: 48, fontWeight: 800, lineHeight: 1, color: '#1e293b' }}
+        >
+          {left}
+        </span>
+      </foreignObject>
+    </g>
   );
 }
 
