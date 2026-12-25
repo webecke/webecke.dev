@@ -24,6 +24,7 @@ import { usePlayStart } from '../../plays';
 import { CritterFace, RangRiotIcon } from './art';
 import { KEY_HELP, TouchPad, buzz, gamepadInputs, keyboardInput, merge, useKeys } from './controls';
 import { POWER_COLORS } from './draw';
+import { useSoundSwitch } from '../../sound';
 import { riotSounds, setSoundOn, soundOn } from './sound';
 import { useRiot, type Board, type Match } from './useRiot';
 
@@ -253,38 +254,27 @@ export function Results({ board, names, slots, onAgain, again, extra }: { board:
   );
 }
 
+const chime = () => riotSounds().chime();
+
 export function SoundButton({ className }: { className?: string }) {
   const [on, setOn] = useState(soundOn);
+  const set = useCallback((next: boolean) => {
+    setSoundOn(next);
+    setOn(next);
+  }, []);
+  const { blocked, toggle } = useSoundSwitch(on, set, chime);
+  const heard = on && !blocked;
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className={className}
-      onClick={() => {
-        setSoundOn(!on);
-        setOn(!on);
-      }}
-      aria-label={on ? 'Turn sound off' : 'Turn sound on'}
-    >
-      {on ? <Volume2 /> : <VolumeX />}
+    <Button variant="ghost" size={blocked ? 'default' : 'icon'} className={className} onClick={toggle} aria-label={heard ? 'Turn sound off' : 'Turn sound on'}>
+      {heard ? <Volume2 /> : <VolumeX />}
+      {blocked && <span className="hidden sm:inline">Turn on sound</span>}
     </Button>
   );
 }
 
-/** Sounds for a match on this screen (woken by the first tap or key). */
+/** Sounds for a match on this screen. Its SoundButton wakes them. */
 export function useMatchSounds() {
-  const sounds = useMemo(() => riotSounds(), []);
-  useEffect(() => {
-    const wake = () => sounds.wake();
-    window.addEventListener('pointerdown', wake);
-    window.addEventListener('keydown', wake);
-    return () => {
-      window.removeEventListener('pointerdown', wake);
-      window.removeEventListener('keydown', wake);
-      sounds.stop();
-    };
-  }, [sounds]);
-  return sounds;
+  return useMemo(() => riotSounds(), []);
 }
 
 // ---------- Playing here ----------

@@ -2,8 +2,9 @@
  * Rang Riot's sounds, made on the fly with Web Audio (no sound files): a whoosh for a
  * throw, a click for a catch, a pop for a knock-out, a shimmer through a portal, a chime
  * for a power-up, a thud for a crate, and a little fanfare for a round. Sound starts on
- * the first tap or key, as browsers ask, and can be turned off (kept on this device).
+ * the first tap or key, as browsers ask (src/sound.ts), and can be turned off (kept on this device).
  */
+import { playing } from '../../sound';
 import type { RiotEvent } from '../../../shared/rangriot/rules';
 
 const KEY = 'games:rangriot:v1:sound';
@@ -25,23 +26,10 @@ export function setSoundOn(on: boolean) {
 }
 
 export function riotSounds() {
-  let ctx: AudioContext | null = null;
-  let last = new Map<string, number>();
-
-  function audio(): AudioContext | null {
-    if (!ctx) {
-      try {
-        ctx = new AudioContext();
-      } catch {
-        return null;
-      }
-    }
-    if (ctx.state === 'suspended') void ctx.resume();
-    return ctx;
-  }
+  const last = new Map<string, number>();
 
   function tone(type: OscillatorType, from: number, to: number, length: number, loud: number, delay = 0) {
-    const a = audio();
+    const a = playing();
     if (!a) return;
     const now = a.currentTime + delay;
     const osc = a.createOscillator();
@@ -58,7 +46,7 @@ export function riotSounds() {
   }
 
   function noise(length: number, loud: number, from: number, to: number) {
-    const a = audio();
+    const a = playing();
     if (!a) return;
     const buf = a.createBuffer(1, Math.ceil(a.sampleRate * length), a.sampleRate);
     const d = buf.getChannelData(0);
@@ -84,10 +72,6 @@ export function riotSounds() {
   };
 
   return {
-    /** Wakes the sound up from a tap or key (browsers need one first). */
-    wake() {
-      audio();
-    },
     play(events: RiotEvent[]) {
       if (!soundOn()) return;
       for (const e of events) {
@@ -114,10 +98,10 @@ export function riotSounds() {
         }
       }
     },
-    stop() {
-      void ctx?.close();
-      ctx = null;
-      last = new Map();
+    /** Sound was just turned on: two notes, so people hear that it works. */
+    chime() {
+      tone('sine', 784, 784, 0.1, 0.1);
+      tone('sine', 1175, 1175, 0.16, 0.09, 0.07);
     },
   };
 }

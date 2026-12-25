@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PlayerView } from '../../../shared/mafia/online';
 import { Link } from '../../router';
 import { RoleBadge, TeamBadge } from './art';
+import { useSoundSwitch } from '../../sound';
 import { cue, usePref } from './sound';
 
 /** A Mafia page: a back link, a title, and the page, wide on a desktop. */
@@ -167,14 +168,19 @@ export function Countdown({ timeLeft, stamp, urgentAt = 10, className }: { timeL
   );
 }
 
+const chime = () => cue('reveal');
+
 /** Sound and narrator switches. */
 export function SoundSwitches() {
   const [sound, setSound] = usePref('sound');
   const [voice, setVoice] = usePref('voice');
+  const { blocked, toggle } = useSoundSwitch(sound, setSound, chime);
+  const heard = sound && !blocked;
   return (
     <div className="flex items-center">
-      <Button variant="ghost" size="icon" onClick={() => setSound(!sound)} aria-pressed={sound} aria-label={sound ? 'Turn sound off' : 'Turn sound on'} title={sound ? 'Sound on' : 'Sound off'}>
-        {sound ? <Volume2 /> : <VolumeX className="text-muted-foreground" />}
+      <Button variant="ghost" size={blocked ? 'default' : 'icon'} onClick={toggle} aria-label={heard ? 'Turn sound off' : 'Turn sound on'} title={heard ? 'Sound on' : 'Sound off'}>
+        {heard ? <Volume2 /> : <VolumeX className="text-muted-foreground" />}
+        {blocked && <span className="hidden sm:inline">Turn on sound</span>}
       </Button>
       <Button variant="ghost" size="icon" onClick={() => setVoice(!voice)} aria-pressed={voice} aria-label={voice ? 'Stop reading the news aloud' : 'Read the news aloud'} title={voice ? 'Narrator on' : 'Narrator off'}>
         {voice ? <Mic /> : <MicOff className="text-muted-foreground" />}
