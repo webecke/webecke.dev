@@ -135,6 +135,31 @@ function play(a: AudioContext, cue: Cue) {
   }
 }
 
+/**
+ * A minigame's own note on the TV (Copycat's marbles): `f` hertz for `dur` seconds, a
+ * glassy tone with a softer one an octave up. Only when sound is on and the page may play
+ * (the TV's sound button, `useSound`, owns both); otherwise nothing.
+ */
+export function playNote(f: number, dur: number, { gain = 0.16 }: { gain?: number } = {}) {
+  const a = wanted() ? audio : null;
+  if (!a || a.state !== 'running') return;
+  const out = a.createGain();
+  out.gain.value = 0.8;
+  out.connect(a.destination);
+  tone(a, out, f, 0, dur, { type: 'triangle', gain });
+  tone(a, out, f * 2, 0, dur * 0.7, { type: 'sine', gain: gain * 0.35 });
+}
+
+/** A low thud: someone's out. */
+export function playMiss() {
+  const a = wanted() ? audio : null;
+  if (!a || a.state !== 'running') return;
+  const out = a.createGain();
+  out.gain.value = 0.8;
+  out.connect(a.destination);
+  tone(a, out, 160, 0, 0.22, { type: 'sawtooth', gain: 0.06, to: 80 });
+}
+
 export interface Sound {
   on: boolean;
   blocked: boolean;
