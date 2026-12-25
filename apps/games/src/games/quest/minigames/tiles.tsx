@@ -3,11 +3,12 @@
  * (shared/tiles.ts) and drawing (src/games/tiles/draw.ts), from the race's seed, so everyone
  * gets the same keys. No sound: a room of phones playing notes at once is a lot.
  */
-import { useEffect, useRef, type PointerEvent } from 'react';
-import { LANES, newRun, step, tap, type TilesState } from '../../../../shared/tiles';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { LANES, MAX_HEARTS, newRun, step, tap, type TilesState } from '../../../../shared/tiles';
 import { draw, freshFx } from '../../tiles/draw';
 import { haptic } from '../../waddle/haptics';
 import { scoreRaceScreens, type ScoreRunProps } from '../kits/race';
+import { RunHud } from './hud';
 
 const KEYS: Record<string, number> = { d: 0, f: 1, j: 2, k: 3, D: 0, F: 1, J: 2, K: 3, ArrowLeft: 0, ArrowDown: 1, ArrowUp: 2, ArrowRight: 3 };
 
@@ -22,6 +23,7 @@ function Run({ seed, playing, onScore, onOut }: ScoreRunProps) {
   live.current = playing;
   const report = useRef({ onScore, onOut });
   report.current = { onScore, onOut };
+  const [, setTick] = useState(0);
 
   if (seeded.current !== seed) {
     seeded.current = seed;
@@ -41,7 +43,10 @@ function Run({ seed, playing, onScore, onOut }: ScoreRunProps) {
       if (e.type === 'missed') fx.current.shake = 1;
       if (e.type === 'heal') fx.current.heal = 1;
     }
-    if (s.events.length) report.current.onScore(s.score);
+    if (s.events.length) {
+      report.current.onScore(s.score);
+      setTick((n) => n + 1);
+    }
     if (s.phase === 'dead') report.current.onOut();
   }
 
@@ -96,15 +101,19 @@ function Run({ seed, playing, onScore, onOut }: ScoreRunProps) {
     press(Math.min(LANES - 1, Math.max(0, Math.floor((x / box.width) * LANES))), x, y);
   }
 
+  const s = sim.current;
   return (
-    <div className="mx-auto aspect-[2/3]" style={{ width: 'min(100%, calc(60svh * 2 / 3))' }}>
-      <canvas
-        ref={canvas}
-        className="block size-full touch-none rounded-2xl shadow-[0_10px_30px_-12px_rgb(0_0_0/0.6)] select-none"
-        onPointerDown={down}
-        role="img"
-        aria-label="Four lanes of piano keys. Tap the lane of each dark tile, lowest first, or use D, F, J and K."
-      />
+    <div className="mx-auto flex flex-col gap-2" style={{ width: 'min(100%, calc(60svh * 2 / 3))' }}>
+      <RunHud inline hearts={s.hearts} max={MAX_HEARTS} detail={`${s.tiles} tiles`} />
+      <div className="aspect-[2/3] w-full">
+        <canvas
+          ref={canvas}
+          className="block size-full touch-none rounded-2xl shadow-[0_10px_30px_-12px_rgb(0_0_0/0.6)] select-none"
+          onPointerDown={down}
+          role="img"
+          aria-label="Four lanes of piano keys. Tap the lane of each dark tile, lowest first, or use D, F, J and K."
+        />
+      </div>
     </div>
   );
 }

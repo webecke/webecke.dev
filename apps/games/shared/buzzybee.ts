@@ -9,6 +9,11 @@
  *
  * Before the first flap the bee bobs gently in place (`ready`). A tap starts the run
  * (`play`); hitting a trunk, the ground or (gently) the top ends it (`over`).
+ *
+ * `ramp` (Quest's race only, never the game's own page): from trunk RAMP_FROM the meadow
+ * scrolls a little faster and the trunks come a little closer together, up to RAMP_SPEED
+ * and RAMP_SPACING by trunk RAMP_TO. It goes by trunks passed, so the same seed still gives
+ * every bee, and a TV's `glide`, the same meadow.
  */
 import { Dice } from './arcade';
 
@@ -37,6 +42,16 @@ export const TRUNK_GAP_X = 215;
 export const SCROLL_SPEED = 132;
 /** The first trunk starts this far to the right, so there's a moment to get going. */
 const FIRST_TRUNK_X = WORLD_W + 60;
+/** How far one gap's middle can be from the last one's. */
+const REACH = 150;
+
+/** The ramp (`BeeOptions.ramp`): from this many trunks… */
+export const RAMP_FROM = 25;
+/** …to this many, where it stops getting harder… */
+export const RAMP_TO = 60;
+/** …the meadow speeding up to this many times as fast, and the trunks this much as far apart. */
+export const RAMP_SPEED = 1.35;
+export const RAMP_SPACING = 0.8;
 
 export const STEP_MS = 1000 / 120;
 
@@ -61,8 +76,15 @@ export type BeeEvent =
   | { type: 'score'; score: number; x: number; y: number }
   | { type: 'bonk'; what: 'trunk' | 'ground' | 'sky' };
 
+export interface BeeOptions {
+  /** Faster and closer from trunk RAMP_FROM (Quest's race). */
+  ramp?: boolean;
+}
+
 export interface BeeState {
   seed: number;
+  /** See `BeeOptions.ramp`. */
+  ramp: boolean;
   phase: BeePhase;
   /** Time since the run started, in ms. */
   t: number;
@@ -89,9 +111,28 @@ export function gapHalfFor(score: number): number {
   return Math.max(76, 88 - Math.max(0, score - 5) * 0.8);
 }
 
-export function newRun(seed: number): BeeState {
+/** How far along the ramp the meadow is, 0 to 1: always 0 without one. */
+function rampOf(s: Pick<BeeState, 'ramp' | 'score'>): number {
+  if (!s.ramp) return 0;
+  return Math.min(1, Math.max(0, (s.score - RAMP_FROM) / (RAMP_TO - RAMP_FROM)));
+}
+
+/** How fast the meadow scrolls past now, in units a second. */
+export function scrollSpeed(s: Pick<BeeState, 'ramp' | 'score'>): number {
+  const r = rampOf(s);
+  return r === 0 ? SCROLL_SPEED : SCROLL_SPEED * (1 + (RAMP_SPEED - 1) * r);
+}
+
+/** How far apart the trunks come now, center to center. */
+export function trunkSpacing(s: Pick<BeeState, 'ramp' | 'score'>): number {
+  const r = rampOf(s);
+  return r === 0 ? TRUNK_GAP_X : TRUNK_GAP_X * (1 - (1 - RAMP_SPACING) * r);
+}
+
+export function newRun(seed: number, options: BeeOptions = {}): BeeState {
   return {
     seed,
+    ramp: options.ramp === true,
     phase: 'ready',
     t: 0,
     clock: 0,
@@ -118,7 +159,9 @@ function addTrunk(s: BeeState, x: number) {
   let gapY = lo + dice.next() * (hi - lo);
   // Don't jump too far from the last gap, so every gap can be reached.
   if (prev) {
-    const reach = 150;
+    // With trunks coming quicker, a little less far, so the bee still has time to get there.
+    const r = rampOf(s);
+    const reach = r === 0 ? REACH : REACH * Math.sqrt((trunkSpacing(s) / scrollSpeed(s)) / (TRUNK_GAP_X / SCROLL_SPEED));
     gapY = Math.max(prev.gapY - reach, Math.min(prev.gapY + reach, gapY));
     gapY = Math.max(lo, Math.min(hi, gapY));
   }
@@ -188,12 +231,13 @@ function tick(s: BeeState, dt: number) {
 
 /** The meadow moves on under the bee: trunks slide past, new ones come, and those she's past count. */
 function scroll(s: BeeState, dt: number) {
-  const dx = SCROLL_SPEED * dt;
+  const dx = scrollSpeed(s) * dt;
   s.scrolled += dx;
   for (const p of s.trunks) p.x -= dx;
   s.trunks = s.trunks.filter((p) => p.x + TRUNK_W > -40);
   const last = s.trunks[s.trunks.length - 1];
-  if (!last || last.x <= WORLD_W + 60 - TRUNK_GAP_X) addTrunk(s, (last ? last.x : WORLD_W) + TRUNK_GAP_X);
+  const spacing = trunkSpacing(s);
+  if (!last || last.x <= WORLD_W + 60 - spacing) addTrunk(s, (last ? last.x : WORLD_W) + spacing);
 
   for (const p of s.trunks) {
     if (!p.passed && p.x + TRUNK_W < BEE_X - HIT_RX) {
