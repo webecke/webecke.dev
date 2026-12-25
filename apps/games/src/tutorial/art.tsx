@@ -15,6 +15,9 @@ import { ElementMark, MonsterArt, Portrait } from '../games/lowstar/art';
 import { HERO_BY_ID } from '../../shared/lowstar/data';
 import { GEM_LOOK } from '../games/gemnook/art';
 import { Character } from '../games/solnox/art';
+import { TileArt } from '../games/mahjong/Tile';
+import { CANDY, Candy, Symbol } from '../games/filler/candy';
+import { Disc } from '../games/connect4/Disc';
 
 const BEE_SKY = '#a9dcff';
 
@@ -118,6 +121,40 @@ function Scene({ bg, children }: { bg: string; children: ReactNode }) {
       <rect width={W} height={H} rx="14" fill={bg} />
       {children}
     </svg>
+  );
+}
+
+/** Connect 4: a disc `y` down, over or in a column. */
+function FourDisc({ col, y, seat }: { col: number; y: number; seat: 0 | 1 }) {
+  return (
+    <g transform={`translate(${36 + col * 28} ${y}) scale(0.27)`}>
+      <Disc seat={seat} />
+    </g>
+  );
+}
+
+/** Connect 4: the bottom 4 rows of the board. `rows` go up from the bottom, 0 red, 1 yellow; `ring` circles [column, row] cells. */
+function FourBoard({ rows, ring = [], children }: { rows: string[]; ring?: [number, number][]; children?: ReactNode }) {
+  const y = (row: number) => 130 - row * 28;
+  return (
+    <Scene bg="#16308a">
+      <rect x="18" y="32" width="204" height="114" rx="8" fill="#3560e6" />
+      {[0, 1, 2, 3].map((r) =>
+        [0, 1, 2, 3, 4, 5, 6].map((c) => {
+          const at = rows[r]?.[c];
+          return (
+            <g key={`${r}${c}`}>
+              <circle cx={36 + c * 28} cy={y(r)} r="12" fill="#16308a" />
+              {(at === '0' || at === '1') && <FourDisc col={c} y={y(r)} seat={at === '0' ? 0 : 1} />}
+            </g>
+          );
+        }),
+      )}
+      {ring.map(([c, r]) => (
+        <circle key={`${c}${r}`} cx={36 + c * 28} cy={y(r)} r="13" fill="none" stroke="#ffffff" strokeWidth="2.5" />
+      ))}
+      {children}
+    </Scene>
   );
 }
 
@@ -1510,7 +1547,290 @@ function QpQuill({ x, y, r = -30 }: { x: number; y: number; r?: number }) {
   );
 }
 
+/** Wordwood: a little letter grid on birch paper, with highlighter marks under the letters. */
+function WordGrid({
+  rows,
+  x0 = 70,
+  y0 = 18,
+  cell = 20,
+  marks = [],
+}: {
+  rows: string[];
+  x0?: number;
+  y0?: number;
+  cell?: number;
+  marks?: { from: [number, number]; to: [number, number]; color: string; dash?: boolean }[];
+}) {
+  const n = rows.length;
+  const at = (r: number, c: number) => ({ x: x0 + c * cell + cell / 2, y: y0 + r * cell + cell / 2 });
+  return (
+    <g>
+      <rect x={x0 - 6} y={y0 - 6} width={n * cell + 12} height={n * cell + 12} rx="10" fill="#f8f3e3" />
+      {marks.map((m, i) => {
+        const a = at(...m.from);
+        const b = at(...m.to);
+        return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={m.color} strokeWidth={cell * 0.78} strokeLinecap="round" opacity={m.dash ? 0.6 : 0.9} />;
+      })}
+      {rows.map((row, r) =>
+        [...row].map((ch, c) => {
+          const p = at(r, c);
+          return (
+            <text key={`${r}-${c}`} x={p.x} y={p.y + cell * 0.22} textAnchor="middle" fontSize={cell * 0.62} fontWeight="700" fill="#1f2a24">
+              {ch}
+            </text>
+          );
+        }),
+      )}
+    </g>
+  );
+}
+
+/** Ninefold: a small Sudoku grid on paper, with boxes of br×bc and some cells filled or lit. */
+function SudokuGrid({
+  n,
+  bc,
+  br,
+  cells,
+  x0,
+  y0,
+  cell,
+  lit = [],
+  red = [],
+  notes = {},
+}: {
+  n: number;
+  br: number;
+  bc: number;
+  cells: string;
+  x0: number;
+  y0: number;
+  cell: number;
+  lit?: number[];
+  red?: number[];
+  notes?: Record<number, string>;
+}) {
+  const side = n * cell;
+  return (
+    <g>
+      <rect x={x0 - 3} y={y0 - 3} width={side + 6} height={side + 6} rx="6" fill="#1b2f73" />
+      <rect x={x0} y={y0} width={side} height={side} fill="#f7f8fd" />
+      {lit.map((i) => (
+        <rect key={`l${i}`} x={x0 + (i % n) * cell} y={y0 + Math.floor(i / n) * cell} width={cell} height={cell} fill="#dfe6fb" />
+      ))}
+      {red.map((i) => (
+        <rect key={`r${i}`} x={x0 + (i % n) * cell} y={y0 + Math.floor(i / n) * cell} width={cell} height={cell} fill="#ffd8d2" />
+      ))}
+      {Array.from({ length: n - 1 }, (_, k) => (
+        <g key={k} stroke="#1b2f73" strokeWidth={(k + 1) % bc === 0 ? 2 : 0.6} opacity={(k + 1) % bc === 0 ? 1 : 0.35}>
+          <line x1={x0 + (k + 1) * cell} y1={y0} x2={x0 + (k + 1) * cell} y2={y0 + side} />
+        </g>
+      ))}
+      {Array.from({ length: n - 1 }, (_, k) => (
+        <g key={k} stroke="#1b2f73" strokeWidth={(k + 1) % br === 0 ? 2 : 0.6} opacity={(k + 1) % br === 0 ? 1 : 0.35}>
+          <line x1={x0} y1={y0 + (k + 1) * cell} x2={x0 + side} y2={y0 + (k + 1) * cell} />
+        </g>
+      ))}
+      {[...cells].map((ch, i) =>
+        ch === '.' ? null : (
+          <text key={i} x={x0 + (i % n) * cell + cell / 2} y={y0 + Math.floor(i / n) * cell + cell * 0.72} textAnchor="middle" fontSize={cell * 0.62} fontWeight="700" fill={red.includes(i) ? '#e2483a' : lit.includes(i) ? '#2549b8' : '#1b2f73'}>
+            {ch}
+          </text>
+        ),
+      )}
+      {Object.entries(notes).map(([i, ds]) => (
+        <text key={`n${i}`} x={x0 + (Number(i) % n) * cell + cell / 2} y={y0 + Math.floor(Number(i) / n) * cell + cell * 0.58} textAnchor="middle" fontSize={cell * 0.3} fill="#5a6aa8">
+          {ds}
+        </text>
+      ))}
+    </g>
+  );
+}
+
+/** Mahjong's felt, and a tile placed on it (`s` scales the 30 × 40 tile). */
+function MjTile({ x, y, k, s = 0.8, lift = 0 }: { x: number; y: number; k: number; s?: number; lift?: number }) {
+  return (
+    <g transform={`translate(${x} ${y - lift}) scale(${s})`}>
+      <TileArt k={k} />
+    </g>
+  );
+}
+
+function MjRow({ x, y, tiles, s = 0.8, gap = 1 }: { x: number; y: number; tiles: number[]; s?: number; gap?: number }) {
+  return (
+    <g>
+      {tiles.map((k, i) => (
+        <MjTile key={i} x={x + i * (30 * s + gap)} y={y} k={k} s={s} />
+      ))}
+    </g>
+  );
+}
+
+/** Filler's tiles in rows of color numbers from x,y; the ones in `mine` are one pool with a line round it. */
+function FillerTiles({ rows, mine, paint, x, y, s = 27 }: { rows: string[]; mine: string; paint: number; x: number; y: number; s?: number }) {
+  const w = rows[0]!.length;
+  return (
+    <g>
+      <rect x={x - 4} y={y - 4} width={w * s + 8} height={rows.length * s + 8} rx="8" fill="#1a0f33" />
+      {rows.flatMap((row, r) => [...row].map((c, k) => <Candy key={`${r}${k}`} color={Number(c)} x={x + k * s} y={y + r * s} size={s} />))}
+      <path d={mine} transform={`translate(${x} ${y}) scale(${s})`} fill={CANDY[paint]!.paint} stroke="#ffffff" strokeWidth={0.1} strokeLinejoin="round" />
+    </g>
+  );
+}
+
+/**
+ * A corner of a Dots and Boxes page: 4 by 3 dots. A line is its row, column, `a` (across)
+ * or `b` (down) and who drew it; a box its row, column and owner.
+ */
+function DotsPad({ lines, boxes = [], children }: { lines: string[]; boxes?: string[]; children?: ReactNode }) {
+  const ink = ['#1d4ed8', '#c2410c'];
+  const x = (c: number) => 65 + c * 40;
+  const y = (r: number) => 25 + r * 40;
+  return (
+    <Scene bg="#fffdf4">
+      <path d={Array.from({ length: 16 }, (_, i) => `M${i * 16 + 1} 0V150M0 ${i * 16 + 9}H240`).join('')} stroke="#cfe3e8" strokeWidth="1" />
+      {boxes.map((b) => {
+        const [r, c, who] = [...b].map(Number) as [number, number, number];
+        return (
+          <g key={b} transform={`translate(${x(c)} ${y(r)})`}>
+            <path d={`M5 15L15 5M5 27L27 5M8 36L36 8M20 36L36 20${who ? 'M5 25L15 35M5 13L27 35M8 4L36 32M20 4L36 20' : ''}`} stroke={ink[who]} strokeWidth="2.5" strokeLinecap="round" opacity="0.5" />
+            {who ? <rect x="11" y="11" width="18" height="18" rx="2" fill="#fffdf4" stroke={ink[who]} strokeWidth="2.5" /> : <circle cx="20" cy="20" r="10" fill="#fffdf4" stroke={ink[who]} strokeWidth="2.5" />}
+          </g>
+        );
+      })}
+      {lines.map((l) => {
+        const [r, c, way, who] = [Number(l[0]), Number(l[1]), l[2], Number(l[3])] as const;
+        return <path key={l} d={way === 'a' ? `M${x(c)} ${y(r)}q20 -2 40 0` : `M${x(c)} ${y(r)}q-2 20 0 40`} stroke={ink[who]} strokeWidth="4" strokeLinecap="round" fill="none" />;
+      })}
+      {Array.from({ length: 12 }, (_, i) => (
+        <circle key={i} cx={x(i % 4)} cy={y(Math.floor(i / 4))} r="4.5" fill="#1b2f3a" />
+      ))}
+      {children}
+    </Scene>
+  );
+}
+
 export const ART: Record<ArtName, () => ReactNode> = {
+  'connect4-1': () => (
+    <FourBoard rows={['...10..']}>
+      <Arrow x1={120} y1={36} x2={120} y2={80} />
+      <FourDisc col={3} y={18} seat={0} />
+      <Tap x={120} y={102} />
+    </FourBoard>
+  ),
+  'connect4-2': () => (
+    <FourBoard rows={['.11010.', '..010..', '..10...', '..0....']} ring={[[2, 3], [3, 2], [4, 1], [5, 0]]} />
+  ),
+  'connect4-3': () => (
+    <FourBoard rows={['1000.1.']}>
+      <g className="tut-float">
+        <FourDisc col={4} y={34} seat={1} />
+      </g>
+      <Arrow x1={148} y1={52} x2={148} y2={104} dash="5 5" />
+    </FourBoard>
+  ),
+  'filler-1': () => (
+    <Scene bg="#3b2a63">
+      <FillerTiles rows={['142', '321', '034']} mine="M0 2H1V3H0Z" paint={0} x={14} y={36} />
+      <FillerTiles rows={['142', '321', '034']} mine="M0 1H1V2H2V3H0Z" paint={3} x={145} y={36} />
+      <Symbol color={0} x={27.5} y={103.5} size={12} opacity={1} />
+      <Symbol color={3} x={158.5} y={103.5} size={12} opacity={1} />
+      <Arrow x1={102} y1={76} x2={136} y2={76} c="#ffffff" />
+      <Candy color={3} x={106} y={42} size={26} />
+    </Scene>
+  ),
+  'filler-2': () => (
+    <Scene bg="#3b2a63">
+      {[0, 1, 2, 3, 4, 5].map((c) => (
+        <g key={c} opacity={c === 0 || c === 3 ? 0.4 : 1}>
+          <Candy color={c} x={15 + c * 36} y={56} size={32} />
+        </g>
+      ))}
+      <path d="M17 86L45 58M125 86L153 58" stroke="#ffffff" strokeWidth="4" strokeLinecap="round" />
+      <Label x={31} y={46} size={11}>
+        Yours
+      </Label>
+      <Label x={139} y={46} size={11}>
+        Theirs
+      </Label>
+      <Tap x={67} y={106} />
+    </Scene>
+  ),
+  'filler-3': () => (
+    <Scene bg="#3b2a63">
+      <FillerTiles rows={['152413', '345312', '214534', '132145']} mine="M0 1H1V0H2V1H4V2H5V4H0Z" paint={0} x={39} y={32} />
+      <Symbol color={0} x={90} y={104} size={34} opacity={1} />
+      <rect x="39" y="12" width="162" height="10" rx="5" fill="#1a0f33" />
+      <rect x="39" y="12" width="104" height="10" rx="5" fill="#ee3350" />
+      <path d="M120 8V26" stroke="#ffffff" strokeWidth="2.5" />
+    </Scene>
+  ),
+  'dots-1': () => (
+    <DotsPad lines={['00a0', '11b1', '20a0', '12a0']}>
+      <path d="M105 65H135" stroke="#1d4ed8" strokeWidth="4" strokeLinecap="round" strokeDasharray="1 7" />
+      <Tap x={120} y={65} c="#1f4e5f" />
+    </DotsPad>
+  ),
+  'dots-2': () => (
+    <DotsPad lines={['00a1', '00b1', '01b0', '10a0', '11a0', '12b1', '02a1']} boxes={['000']}>
+      <Arrow x1={60} y1={45} x2={42} y2={45} c="#1d4ed8" />
+      <Label x={26} y={49} c="#1d4ed8" size={13}>
+        +1
+      </Label>
+    </DotsPad>
+  ),
+  'dots-3': () => (
+    <DotsPad lines={['00a0', '00b0', '01a1', '11a1', '12b1', '02b0', '02a1', '03b1', '12a0']} boxes={['021']}>
+      <path d="M105 65V105" stroke="#c2410c" strokeWidth="4" strokeLinecap="round" strokeDasharray="1 7" />
+      <Cross x={105} y={85} s={9} c="#dc2626" w={4} />
+    </DotsPad>
+  ),
+  'mahjong-1': () => (
+    <Scene bg="#0f6b4c">
+      <rect x="70" y="14" width="100" height="58" rx="10" fill="#0b5a3f" />
+      <MjRow x={78} y={22} tiles={[12, 31, 4, 20, 28]} s={0.55} />
+      <MjRow x={78} y={47} tiles={[9, 33, 15]} s={0.55} />
+      <MjRow x={14} y={98} tiles={[0, 1, 2, 10, 11, 21, 22]} s={0.68} />
+      <MjTile x={174} y={98} k={16} s={0.68} lift={10} />
+      <MjTile x={200} y={98} k={24} s={0.68} />
+      <Tap x={184} y={128} />
+      <Arrow x1={184} y1={82} x2={150} y2={60} c="#ffe08a" w={2.5} />
+    </Scene>
+  ),
+  'mahjong-2': () => (
+    <Scene bg="#0f6b4c">
+      <MjTile x={105} y={20} k={31} s={1} />
+      <Label x={142} y={46} c="#e9f7ef" size={11} anchor="start">
+        Thrown
+      </Label>
+      <MjRow x={40} y={92} tiles={[31, 31]} s={0.8} />
+      <MjTile x={90} y={92} k={31} s={0.8} lift={4} />
+      <Arrow x1={118} y1={64} x2={102} y2={88} c="#ffe08a" w={2.5} />
+      <Label x={74} y={140} c="#ffe08a" size={12}>
+        Pung!
+      </Label>
+      <MjRow x={140} y={92} tiles={[3, 5]} s={0.8} />
+      <MjTile x={190} y={92} k={4} s={0.8} lift={4} />
+      <Label x={180} y={140} c="#e9f7ef" size={11}>
+        Chow, from the left
+      </Label>
+    </Scene>
+  ),
+  'mahjong-3': () => (
+    <Scene bg="#0f6b4c">
+      <MjRow x={10} y={40} tiles={[9, 10, 11]} s={0.62} gap={0} />
+      <MjRow x={70} y={40} tiles={[22, 22, 22]} s={0.62} gap={0} />
+      <MjRow x={130} y={40} tiles={[29, 29, 29]} s={0.62} gap={0} />
+      <MjRow x={190} y={40} tiles={[32, 32]} s={0.62} gap={0} />
+      <MjRow x={70} y={86} tiles={[3, 4, 5]} s={0.62} gap={0} />
+      <path d="M8 34h50M68 34h50M128 34h50M188 34h40M68 80h50" stroke="#ffe08a" strokeWidth="2" strokeLinecap="round" />
+      <Label x={120} y={20} c="#ffe08a" size={12}>
+        Four sets and a pair
+      </Label>
+      <Label x={150} y={104} c="#e9f7ef" size={12} anchor="start">
+        = a win!
+      </Label>
+    </Scene>
+  ),
   'waddle-1': () => {
     const p = at(1, ANSWER[1]!);
     return (
@@ -3374,6 +3694,194 @@ export const ART: Record<ArtName, () => ReactNode> = {
       </Label>
     </Scene>
   ),
+  'wordwood-1': () => (
+    <Scene bg="#1f5c4c">
+      <WordGrid rows={['FROGX', 'ELILY', 'RDUCK', 'NUSWA', 'MOSSE']} x0={22} y0={22} cell={21} marks={[{ from: [0, 0], to: [0, 3], color: '#b5e48c' }]} />
+      <g fontSize="12" fontWeight="700">
+        <rect x="150" y="26" width="70" height="20" rx="10" fill="#b5e48c" />
+        <text x="185" y="40" textAnchor="middle" fill="#1f2a24" textDecoration="line-through">FROG</text>
+        <rect x="150" y="52" width="70" height="20" rx="10" fill="#f8f3e3" />
+        <text x="185" y="66" textAnchor="middle" fill="#1f2a24">LILY</text>
+        <rect x="150" y="78" width="70" height="20" rx="10" fill="#f8f3e3" />
+        <text x="185" y="92" textAnchor="middle" fill="#1f2a24">DUCK</text>
+        <rect x="150" y="104" width="70" height="20" rx="10" fill="#f8f3e3" />
+        <text x="185" y="118" textAnchor="middle" fill="#1f2a24">MOSS</text>
+      </g>
+    </Scene>
+  ),
+  'wordwood-2': () => (
+    <Scene bg="#1f5c4c">
+      <WordGrid rows={['TCAKE', 'ROLLS', 'PIEBU', 'DOUGH', 'BREAD']} x0={70} y0={22} cell={21} marks={[{ from: [3, 0], to: [3, 4], color: '#f6c445', dash: true }]} />
+      <Arrow x1={80} y1={128} x2={156} y2={128} c="#f6c445" />
+      <Tap x={164} y={95} c="#f6c445" />
+      <Label x={120} y={143} c="#f6c445" size={10}>
+        drag from first letter to last
+      </Label>
+    </Scene>
+  ),
+  'wordwood-3': () => (
+    <Scene bg="#1f5c4c">
+      {(
+        [
+          [1, 0, '#b5e48c'],
+          [0, 1, '#b5e48c'],
+          [1, 1, '#ffd166'],
+          [1, -1, '#ffd166'],
+          [-1, 0, '#90e0ef'],
+          [0, -1, '#90e0ef'],
+          [-1, -1, '#f4a6c6'],
+          [-1, 1, '#f4a6c6'],
+        ] as const
+      ).map(([dx, dy, c], i) => {
+        const len = dx && dy ? 40 : 52;
+        return <Arrow key={i} x1={120} y1={75} x2={120 + dx * len} y2={75 + dy * len} c={c} w={3} />;
+      })}
+      <circle cx="120" cy="75" r="10" fill="#f8f3e3" />
+      <Label x={36} y={24} c="#b5e48c" size={10}>
+        level 1
+      </Label>
+      <Label x={204} y={24} c="#f4a6c6" size={10}>
+        level 18
+      </Label>
+    </Scene>
+  ),
+  'wordwood-4': () => (
+    <Scene bg="#1f5c4c">
+      <WordGrid rows={['SUN', 'EAR', 'AMY']} x0={26} y0={46} cell={16} />
+      <Arrow x1={88} y1={70} x2={112} y2={70} c="#f6c445" />
+      <WordGrid rows={['PLANETX', 'ORBITSA', 'COMETRK', 'SATURNY', 'MOONSTR', 'GALAXYQ', 'NEBULAE']} x0={124} y0={16} cell={15} marks={[{ from: [0, 0], to: [0, 5], color: '#90e0ef' }, { from: [5, 0], to: [5, 5], color: '#cdb4db' }]} />
+      <g transform="translate(30 116)">
+        {[0, 1, 2].map((i) => (
+          <path key={i} transform={`translate(${i * 18} 0)`} d="M8 0l2.4 5 5.6.8-4 3.9.9 5.5L8 12.6 3.1 15.2l.9-5.5-4-3.9 5.6-.8z" fill="#f6c445" />
+        ))}
+      </g>
+    </Scene>
+  ),
+  'ninefold-1': () => (
+    <Scene bg="#2549b8">
+      <SudokuGrid n={6} br={2} bc={3} cells="12.4563.5..245..1.6.2..43..5.4..1..." x0={28} y0={14} cell={20} lit={[2, 3, 4, 5]} />
+      <Label x={190} y={60} c="#ffc857" size={11}>
+        every row,
+      </Label>
+      <Label x={190} y={76} c="#ffc857" size={11}>
+        column and box
+      </Label>
+      <Label x={190} y={92} c="#ffc857" size={11}>
+        holds each once
+      </Label>
+    </Scene>
+  ),
+  'ninefold-2': () => (
+    <Scene bg="#2549b8">
+      <SudokuGrid n={6} br={2} bc={3} cells="1.3...45...2...........4.6...3.....5" x0={20} y0={14} cell={20} lit={[1]} />
+      <Tap x={50} y={24} c="#ffc857" />
+      <g fontSize="16" fontWeight="700">
+        {[1, 2, 3, 4, 5, 6].map((d, k) => (
+          <g key={d}>
+            <rect x={150 + (k % 3) * 26} y={36 + Math.floor(k / 3) * 30} width="22" height="26" rx="6" fill={d === 2 ? '#ffc857' : '#f7f8fd'} />
+            <text x={161 + (k % 3) * 26} y={55 + Math.floor(k / 3) * 30} textAnchor="middle" fill="#1b2f73">
+              {d}
+            </text>
+          </g>
+        ))}
+      </g>
+      <Label x={189} y={115} c="#ffc857" size={10}>
+        tap a cell, then a number
+      </Label>
+    </Scene>
+  ),
+  'ninefold-3': () => (
+    <Scene bg="#2549b8">
+      <SudokuGrid n={6} br={2} bc={3} cells="1.3...45..4........................." x0={20} y0={14} cell={20} notes={{ 1: '2 6', 9: '1 3' }} red={[10]} />
+      <Label x={180} y={40} c="#ffc857" size={11}>
+        pencil: small notes
+      </Label>
+      <Label x={180} y={78} c="#ffd8d2" size={11}>
+        red: a mistake
+      </Label>
+      <Label x={180} y={94} c="#ffd8d2" size={10}>
+        3 and it starts over
+      </Label>
+    </Scene>
+  ),
+  'ninefold-4': () => (
+    <Scene bg="#2549b8">
+      <SudokuGrid n={6} br={2} bc={3} cells="..3.5.4.......2..1.6....3....5.2.4.." x0={18} y0={22} cell={15} />
+      <Arrow x1={116} y1={66} x2={136} y2={66} c="#ffc857" />
+      <SudokuGrid n={9} br={3} bc={3} cells="5.3.7....6..195....98....6.8...6...34..8.3..17...2...6.6....28....419..5....8..79" x0={142} y0={14} cell={12} />
+      <g transform="translate(34 120)">
+        {[0, 1, 2].map((i) => (
+          <path key={i} transform={`translate(${i * 18} 0)`} d="M8 0l2.4 5 5.6.8-4 3.9.9 5.5L8 12.6 3.1 15.2l.9-5.5-4-3.9 5.6-.8z" fill="#ffc857" />
+        ))}
+      </g>
+    </Scene>
+  ),
+  'skullking-1': () => (
+    <Scene bg="#14505c">
+      <ellipse cx="120" cy="84" rx="92" ry="46" fill="#1b6472" />
+      {[0, 1, 2, 3, 4].map((i) => {
+        const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+        const colors = ['#c8452a', '#11867c', '#e9a93a', '#6a4c9c', '#2f6fd6'];
+        return <circle key={i} cx={120 + Math.cos(a) * 86} cy={84 + Math.sin(a) * 44} r="11" fill={colors[i]} stroke="#fff7e4" strokeWidth="2" />;
+      })}
+      <g transform="translate(120 84) rotate(-8)">
+        <rect x="-18" y="-24" width="36" height="48" rx="4" fill="#fff7e4" />
+        <rect x="-12" y="-18" width="24" height="36" rx="3" fill="none" stroke="#c8452a" strokeWidth="2" />
+      </g>
+      <g transform="translate(134 90) rotate(10)">
+        <rect x="-18" y="-24" width="36" height="48" rx="4" fill="#fff7e4" />
+        <rect x="-12" y="-18" width="24" height="36" rx="3" fill="none" stroke="#11867c" strokeWidth="2" />
+      </g>
+    </Scene>
+  ),
+  'skullking-2': () => (
+    <Scene bg="#14505c">
+      <g transform="translate(120 75)">
+        <rect x="-70" y="-62" width="140" height="124" rx="12" fill="#0c1b20" />
+        <rect x="-64" y="-56" width="128" height="112" rx="8" fill="#f7f2e7" />
+        {[0, 1, 2].map((i) => (
+          <g key={i} transform={`translate(0 ${-34 + i * 34})`}>
+            <circle cx="-46" cy="0" r="9" fill={['#c8452a', '#11867c', '#6a4c9c'][i]} />
+            <rect x="-32" y="-4" width="30" height="8" rx="4" fill="#d9ccb0" />
+            <circle cx="16" cy="0" r="9" fill="none" stroke="#14505c" strokeWidth="2" />
+            <path d="M12 0h8" stroke="#14505c" strokeWidth="2" strokeLinecap="round" />
+            <Label x={34} y={5} c="#14505c" size={14}>
+              {[2, 0, 1][i]}
+            </Label>
+            <circle cx="52" cy="0" r="9" fill="none" stroke="#14505c" strokeWidth="2" />
+            <path d="M48 0h8M52 -4v8" stroke="#14505c" strokeWidth="2" strokeLinecap="round" />
+          </g>
+        ))}
+      </g>
+      <Tap x={172} y={41} />
+    </Scene>
+  ),
+  'skullking-3': () => (
+    <Scene bg="#14505c">
+      <g transform="translate(78 75)">
+        <rect x="-50" y="-44" width="100" height="88" rx="10" fill="#fff7e4" />
+        <rect x="-38" y="-30" width="22" height="22" rx="5" fill="#1f1f24" />
+        <Label x={-27} y={-14} size={10}>
+          14
+        </Label>
+        <Label x={14} y={-15} c="#14505c" size={12}>
+          +20
+        </Label>
+        <rect x="-38" y="4" width="22" height="22" rx="5" fill="#6a4c9c" />
+        <Label x={14} y={20} c="#14505c" size={12}>
+          +40
+        </Label>
+      </g>
+      <Arrow x1={136} y1={75} x2={160} y2={75} c="#e9a93a" w={3} />
+      <g transform="translate(196 75)">
+        <circle r="30" fill="#1d7a4f" />
+        <Check x={-2} y={-6} s={9} c="#ffffff" w={4} />
+        <Label x={0} y={18} size={12}>
+          +100
+        </Label>
+      </g>
+    </Scene>
+  ),
   'nightshift-1': () => (
     <DsRoom>
       <rect x="104" y="6" width="32" height="144" fill="#0b0e22" />
@@ -3424,14 +3932,15 @@ export const ART: Record<ArtName, () => ReactNode> = {
   ),
   'bannerfall-1': () => (
     <Scene bg="#86c25f">
-      <path d="M60 150V20M180 150V20" stroke="#dcc48e" strokeWidth="14" />
-      <BfCard x={22} y={104} c="#2f6fdc" on />
-      <BfGate x={60} y={110} c="#2f6fdc" glow />
-      <BfGate x={180} y={110} c="#2f6fdc" glow />
-      <Tap x={60} y={110} />
-      <BfMan x={60} y={78} c="#2f6fdc" />
-      <BfMan x={60} y={52} c="#2f6fdc" />
-      <Arrow x1={60} y1={44} x2={60} y2={16} c="#ffffff" w={2.5} />
+      <rect x="0" y="34" width="240" height="30" fill="#3d93d6" />
+      <rect x="132" y="28" width="46" height="42" fill="#9a683c" />
+      <path d="M132 28V70M178 28V70" stroke="#5a361c" strokeWidth="4" />
+      <path d="M0 84H240" stroke="#9cc0ff" strokeWidth="2" strokeDasharray="6 4" />
+      <BfCard x={28} y={124} c="#2f6fdc" on />
+      <path d="M44 114Q96 96 148 112" fill="none" stroke="#ffffff" strokeWidth="2.5" strokeDasharray="5 4" />
+      <BfMan x={155} y={118} c="#2f6fdc" />
+      <Tap x={160} y={112} />
+      <Arrow x1={155} y1={92} x2={155} y2={14} c="#ffffff" w={2.5} />
     </Scene>
   ),
   'bannerfall-2': () => (
@@ -3615,21 +4124,6 @@ function SnKeys({ x, y, keys }: { x: number; y: number; keys: string[] }) {
 }
 
 // ——— Bannerfall ———
-
-function BfGate({ x, y, c, glow }: { x: number; y: number; c: string; glow?: boolean }) {
-  return (
-    <g>
-      {glow && <circle cx={x} cy={y} r="22" fill="#9cc0ff" opacity="0.45" stroke="#9cc0ff" strokeWidth="2" />}
-      <rect x={x - 14} y={y - 10} width="28" height="20" fill="#b1ab9f" />
-      <rect x={x - 14} y={y - 14} width="5" height="5" fill="#b1ab9f" />
-      <rect x={x - 2.5} y={y - 14} width="5" height="5" fill="#b1ab9f" />
-      <rect x={x + 9} y={y - 14} width="5" height="5" fill="#b1ab9f" />
-      <path d={`M${x - 6} ${y + 10}V${y + 2}a6 6 0 0 1 12 0V${y + 10}Z`} fill="#5a4428" />
-      <rect x={x - 14} y={y - 10} width="4" height="12" fill={c} />
-      <rect x={x + 10} y={y - 10} width="4" height="12" fill={c} />
-    </g>
-  );
-}
 
 function BfKeep({ x, y, c, hurt }: { x: number; y: number; c: string; hurt?: boolean }) {
   return (

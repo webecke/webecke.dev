@@ -119,6 +119,70 @@ if (res.status === 403 && isHumanCheckFailed(await res.clone().json())) {
 - Your app needs no keys and never sees an answer. If your pages set a CSP, allow
   `https://challenges.cloudflare.com` in `script-src` and `frame-src`.
 
+## Notifications
+
+Apps can send notifications to people who turned them on: on an iPhone or iPad, once
+the app is on the Home Screen (iOS 16.4+), and in Chrome, Firefox, Edge and Safari
+elsewhere. Add `"notify": true` to `app.json`.
+
+**In the browser**, a settings screen or a "Turn on notifications" button:
+
+```tsx
+import { usePush } from '@webecke/sdk/react';
+
+const push = usePush();
+// push.status, for this device:
+//   'loading' | 'signed-out' | 'unsupported' | 'install-first' | 'blocked' | 'off' | 'on' | 'unavailable'
+// push.devices: where this person has them on, e.g. [{ kind: 'apple', thisDevice: true }]
+if (push.status === 'off') return <Button onClick={push.turnOn} disabled={push.busy}>Turn on notifications</Button>;
+if (push.status === 'install-first') return <p>Add this app to your Home Screen to get notifications.</p>;
+```
+
+- Call `turnOn()` from a tap or click: Safari only asks for permission then. Don't ask on
+  first load; offer the button where it makes sense, and say what you'll send.
+- `blocked` means the person said no; only the phone's or browser's settings undo that.
+- `turnOff()` is for this device; `turnOffEverywhere()` for all their devices for this
+  app (they can also do that on account.webecke.dev). `busy` is true while one runs, and
+  `error` says what went wrong.
+- An app only ever sees the signed-in person's own settings, never anyone else's.
+- `logout()` turns notifications off on this device first, on any page (with or without
+  `usePush()`), so a shared iPad doesn't keep getting the last person's.
+- With no signal, `status` is `unavailable`; it asks again when the signal comes back.
+
+**In the Worker**, send:
+
+```ts
+import { notify, NotifyError } from '@webecke/sdk/notify';
+
+const { sent } = await notify(env, {
+  to: [personId],              // people's ids (any number), or 'all': everyone who turned them on
+  title: 'New recipe',         // required, ≤ 80 characters, one line
+  body: 'Mom added Lemon Bars', // optional, ≤ 300 characters
+  path: '/recipes/42',         // optional: the page a tap opens, on this app
+  tag: 'recipe-42',            // optional: replaces an earlier notification with this tag
+});
+```
+
+- Only people who turned notifications on for your app, and can still open it, get
+  them; the rest are skipped. `sent` counts devices. There's no way to ask who has them on.
+- **Lock screens show notifications to whoever holds the phone.** Keep them short and
+  leave out anything private; the page they open can show the rest.
+- It throws `NotifyError` with a `code`: `bad_request` (the message says what's wrong;
+  nothing was sent), `rate_limited`, `unavailable`, or `not_set_up` (no `"notify": true`).
+- No push libraries, keys or service workers of your own: the platform holds the key
+  and serves the push service worker. It lives next to the offline one (below) without
+  getting in its way.
+
+**Locally** there's no gate: the SDK stands in for it. `usePush()` keeps on/off in memory
+and never asks the browser, and `notify()` logs what it would send to the Worker's
+console. **In tests**, give the Worker a fake binding that records what was sent:
+
+```ts
+import { fakeNotify } from '@webecke/sdk/notify';
+const env = { ...testEnv, WEBECKE_NOTIFY: fakeNotify() };
+// ... then: expect(env.WEBECKE_NOTIFY.messages).toEqual([{ to: ['p1'], title: 'Hi', path: '/' }]);
+```
+
 ## Durable Objects
 
 For live, shared state: a game in progress, a room of people with WebSockets open. Every
@@ -298,16 +362,24 @@ and skips it.
 ## For the gate and account service
 
 - `@webecke/sdk/token`: `signUserToken` (account service only), `verifyUserToken`,
-  `remoteKeys`, `localKeys`, `generateSigningKey`.
+  `remoteKeys`, `localKeys`, `generateSigningKey`; and `signRenewal`, `verifyRenewal`
+  (account service only) for what the gate renews passes with.
 - `@webecke/sdk/access`: `canAccess`, `isPublicPath`, `safeReturnPath`, `isValidSlug`,
   so the gate, account service and apps all apply the same rules.
+- `@webecke/sdk/notify`: `checkMessage` and `pushPayload`, so apps and the Notify Worker
+  check and build messages the same way, and `pushServiceKind`, the push service hosts
+  Account stores and Notify posts to (anything else is refused).
+- `@webecke/sdk` (types): `PUSH_BODY_LIMIT`, the largest body the gate and the local
+  stand-in take on `/_webecke/push/*`.
+- `@webecke/sdk/push-sw`: `PUSH_SW_SOURCE`, the push-only service worker the gate serves
+  at `/_webecke/push/sw.js`.
 
 ## Token
 
 Ed25519-signed JWT (`alg: "Ed25519"`, `typ: "webecke-user+jwt"`), issued by the account
 service, valid for one app (`aud` = slug) and at most 30 minutes. The gate re-checks
 passes with the account service once they're a minute old (`sid` names the sign-in), so
-apps always get current groups. Checked against the
+apps always get current groups, and renews ones that ran out while the app sat idle. Checked against the
 account service's `/.well-known/jwks.json`: cached for an hour, one fetch at a time per
 isolate, unknown key ids refetch at most every 30 s, a failed fetch backs off for 5 s, and
 if the account service is down the old keys keep working for up to 24 hours.

@@ -12,7 +12,7 @@ const D1: D1Database[] = [
   { uuid: RECIPES_ID, name: 'webecke-app-recipes' },
   { uuid: ACCOUNT_ID, name: 'webecke-account' },
 ];
-const plan = (slug: string, migrate = true): AppPlan => ({ slug, migrate, build: true, assets: true });
+const plan = (slug: string, migrate = true): AppPlan => ({ slug, migrate, build: true, assets: true, notify: false });
 
 const WRANGLER = `// Recipes
 {

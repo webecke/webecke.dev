@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildGuard, isBuilderBot, sqlCode, type Change, type GuardInput } from '../build-guard';
 
 const BOT = 'webecke-build[bot]';
-const one = (app: string) => ({ app, reason: `only apps/${app} changed` });
+const one = (app: string) => ({ apps: [app], platform: false, reason: `only apps/${app} changed` });
 
 /** A repo as two maps of path → text: the base, and the head with the change. */
 function input(base: Record<string, string>, head: Record<string, string>, over: Partial<GuardInput> = {}): GuardInput {
@@ -42,13 +42,19 @@ describe('buildGuard', () => {
   it('leaves people’s pull requests alone', () => {
     const closed = { 'apps/vroom/app.json': '{"slug":"vroom"}' };
     expect(buildGuard(input(closed, { ...closed, 'apps/vroom/x.ts': '' }, { author: 'webecke', scope: one('vroom') }))).toEqual([]);
-    expect(buildGuard(input({}, {}, { author: 'webecke', scope: { app: null, reason: 'scripts/x.ts is outside apps/<slug>/' } }))).toEqual([]);
+    expect(buildGuard(input({}, {}, { author: 'webecke', scope: { apps: null, platform: true, reason: 'scripts/x.ts is outside apps/<slug>/' } }))).toEqual([]);
   });
 
   it('refuses anything but one app', () => {
-    const problems = buildGuard(input({}, {}, { scope: { app: null, reason: 'packages/sdk/src/index.ts is outside apps/<slug>/' } }));
+    const problems = buildGuard(input({}, {}, { scope: { apps: null, platform: true, reason: 'packages/sdk/src/index.ts is outside apps/<slug>/' } }));
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain('packages/sdk/src/index.ts');
+  });
+
+  it('refuses two apps at once, even when both are open to builders', () => {
+    const quotes = { 'apps/quotes/app.json': '{"slug":"quotes","builders":true}' };
+    const problems = buildGuard(input(games(quotes), games({ ...quotes, 'apps/games/a.ts': '', 'apps/quotes/a.ts': '' }), { scope: { apps: ['games', 'quotes'], platform: false, reason: 'only apps/games, apps/quotes changed' } }));
+    expect(problems).toEqual([expect.stringContaining('one app and nothing else')]);
   });
 
   it('refuses an app that isn’t open to builders', () => {

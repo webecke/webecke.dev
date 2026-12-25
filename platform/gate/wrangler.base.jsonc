@@ -14,7 +14,11 @@
     // The human check's Turnstile widget. Public by design (it's in every page that
     // shows the widget); its hostname list is webecke.dev, which covers every app.
     // The secret key is a Worker secret: wrangler secret put TURNSTILE_SECRET_KEY.
-    "TURNSTILE_SITE_KEY": "0x4AAAAAAGCnGAGLjCOeJjiq"
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGCnGAGLjCOeJjiq",
+    // The public push key for apps' notifications (from `npm run -s keygen` in
+    // platform/notify, whose private half is Notify's PUSH_PRIVATE_KEY secret). Public by
+    // design: browsers subscribe with it. Empty means notifications aren't set up yet.
+    "PUSH_PUBLIC_KEY": "BDvXzsg4beC2TEuT4Zj3mGdu279EFyIXnPSylTPPCmthYQdZYoRUkvDKkiPMOWl7gFg5Gs4mT5Pyd7xWuEWW-Ds"
   },
   "services": [
     // Code exchange and logout tickets (RPC; not reachable from the internet).

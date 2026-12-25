@@ -76,7 +76,7 @@ export function TableHome<V, O>({ ui, hero, onlineBlurb }: { ui: TableGameUi<V, 
             <Play /> Start
           </Button>
         </Panel>
-        <OnlinePanel game={ui.game} blurb={onlineBlurb} />
+        <OnlinePanel game={ui.game} blurb={onlineBlurb} maxSeats={max} />
       </div>
       <YourTables game={ui.game} />
       <RecordCard game={ui.game} />
@@ -239,10 +239,10 @@ function FriendsGame<V, O>({ ui, names, onNew }: { ui: TableGameUi<V, O>; names:
   return page(<Board t={local.viewAs(next)} stamp={stamp} onMove={move(next)} />);
 }
 
-/** How many turns have gone off: the length of the game's log, which every secret-move game keeps. */
+/** How many turns have gone off: the game's own count (`turns`) if it keeps one, else the length of its log, which every secret-move game keeps. */
 function turnCount(t: TableView): number {
-  const s = t.state as { log?: unknown[] } | null;
-  return s?.log?.length ?? 0;
+  const s = t.state as { log?: unknown[]; turns?: number } | null;
+  return s?.turns ?? s?.log?.length ?? 0;
 }
 
 /** The routes every table game has, under /<game>/. */

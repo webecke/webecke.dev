@@ -5,7 +5,7 @@
 import { avatarUrl } from './avatars';
 import type { AppConfig, WebeckeUser } from '@webecke/sdk';
 import { canAccess, isPublicApp, safeReturnPath } from '@webecke/sdk/access';
-import { TOKEN_TTL_SECONDS, signUserToken } from '@webecke/sdk/token';
+import { localKeys, RENEWAL_TTL_SECONDS, signRenewal, signUserToken, TOKEN_TTL_SECONDS, verifyRenewal } from '@webecke/sdk/token';
 import { form, handleAdmin } from './admin';
 import { createAuth, PUBLIC_AUTH_PATHS, SESSION_DAYS, type Auth } from './auth';
 import { canUseDbReader, DB_READER, DB_READER_SLUG } from './dbreader';
@@ -21,6 +21,7 @@ import {
   type Saved,
   noAccessPage,
   notFoundPage,
+  notificationsPage,
   picturePage,
   pleaseSignInPage,
   SECURITY_HEADERS,
@@ -29,11 +30,14 @@ import {
   signOutConfirmPage,
 } from './pages';
 import { cleanDisplayName, findPeople as findVisiblePeople, isVisibility, parsePeopleRequest, saveProfile, type Visibility } from './people';
+import { notificationsOf, notifyApp, turnOffApp } from './push';
 import { findApp, type Registry } from './registry';
 import type { ExchangeResult, FindPeopleResult } from './rpc-types';
 
 export const CODE_TTL_MS = 60_000;
 export const LOGOUT_TICKET_TTL_MS = 60_000;
+/** Longer than any renewal we sign. */
+const MAX_RENEWAL_LENGTH = 2048;
 /** The gate's `state` value: opaque, URL-safe, 16–128 chars. */
 const STATE_RE = /^[A-Za-z0-9_-]{16,128}$/;
 const HINT_COOKIE = 'webecke_signed_in';
@@ -235,7 +239,8 @@ async function home(r: Req): Promise<Response> {
   const profileSaved = q.get('profile');
   const saved: Saved | null =
     q.get('picture') === 'saved' ? 'picture' : profileSaved === 'name' || profileSaved === 'visibility' ? profileSaved : null;
-  return homePage({ user, apps, groups: subject.groups, saved, headers: { 'set-cookie': hintCookie(env, true) ?? '' } });
+  const notifications = deps.registry.apps.some((app) => app.notify === true && canAccess(subject, app));
+  return homePage({ user, apps, groups: subject.groups, saved, notifications, headers: { 'set-cookie': hintCookie(env, true) ?? '' } });
 }
 
 /**
@@ -257,6 +262,41 @@ async function picture(r: Req): Promise<Response> {
     return badRequestPage('Pick one of the goats and try again.');
   }
   return redirect('/?picture=saved', [], 303);
+}
+
+/**
+ * /notifications: the apps this person has notifications on for, on which kinds of
+ * device, and a Turn off for each (POST, only from our own pages), which removes all
+ * their devices for that app. Turning on happens only inside an app.
+ */
+async function notifications(r: Req): Promise<Response> {
+  const { request, deps } = r;
+  if (request.method === 'POST' && !isSameOrigin(request, deps.env)) return forbiddenPage();
+  const user = await currentUser(authOf(deps), r);
+  if (!user) {
+    if (request.method === 'GET') return redirect(`/login?${new URLSearchParams({ return: '/notifications' })}`);
+    return pleaseSignInPage('/notifications');
+  }
+  if (request.method === 'POST') {
+    const f = await form(request);
+    const app = notifyApp(deps.registry, f?.get('app'));
+    if (!app) return badRequestPage();
+    await turnOffApp(deps.env.DB, user.id, app.slug);
+    return redirect(`/notifications?${new URLSearchParams({ off: app.slug })}`, [], 303);
+  }
+  const list = await notificationsOf(deps.env.DB, deps.registry, user.id);
+  const off = notifyApp(deps.registry, new URL(request.url).searchParams.get('off'));
+  return notificationsPage({
+    user,
+    apps: list.map(({ app, devices }) => ({
+      slug: app.slug,
+      name: appName(app),
+      url: appUrl(deps.env, app.slug),
+      icon: app.icon ? `/app-icons/${app.slug}.png` : null,
+      devices,
+    })),
+    turnedOff: off ? appName(off) : null,
+  });
 }
 
 /**
@@ -323,6 +363,7 @@ export async function handleRequest(request: Request, deps: Deps): Promise<Respo
     : path === '/logout' && (method === 'GET' || method === 'POST') ? logout
     : path === '/' && method === 'GET' ? home
     : path === '/picture' && (method === 'GET' || method === 'POST') ? picture
+    : path === '/notifications' && (method === 'GET' || method === 'POST') ? notifications
     : path === '/profile' && method === 'POST' ? profile
     : path === '/admin' || path.startsWith('/admin/') ? admin
     : null;
@@ -337,7 +378,7 @@ export async function handleRequest(request: Request, deps: Deps): Promise<Respo
     }
     return res;
   }
-  if (['/authorize', '/login', '/logout', '/', '/picture', '/profile'].includes(path)) {
+  if (['/authorize', '/login', '/logout', '/', '/picture', '/notifications', '/profile'].includes(path)) {
     return new Response('Method not allowed', { status: 405, headers: SECURITY_HEADERS });
   }
   return notFoundPage();
@@ -355,18 +396,26 @@ export async function exchangeCode(deps: Deps, code: unknown, slug: unknown): Pr
 }
 
 /**
- * A fresh pass for a pass the gate already holds, if the sign-in behind it is still on
- * (not signed out or expired) and the person still has access to the app. Null means
- * drop the pass. The gate asks about once a minute per person and app
- * (TOKEN_RECHECK_SECONDS), so signing out and group changes reach apps that fast.
+ * A fresh pass for a renewal the gate holds, if the sign-in behind it is still on (not
+ * signed out or expired) and the person still has access to the app. Null means drop
+ * both. The gate asks about once a minute per person and app (TOKEN_RECHECK_SECONDS), so
+ * signing out and group changes reach apps that fast, and when a pass has run out. The
+ * pass alone is never enough: apps see it.
  */
-export async function refreshPass(deps: Deps, sessionId: unknown, userId: unknown, slug: unknown): Promise<ExchangeResult | null> {
-  if (typeof sessionId !== 'string' || typeof userId !== 'string' || typeof slug !== 'string') return null;
-  if (sessionId === '' || sessionId.length > 128 || userId === '' || userId.length > 128) return null;
+export async function renewPass(deps: Deps, renewal: unknown, slug: unknown): Promise<ExchangeResult | null> {
+  if (typeof renewal !== 'string' || typeof slug !== 'string') return null;
+  if (renewal === '' || renewal.length > MAX_RENEWAL_LENGTH) return null;
   const app = findApp(deps.registry, slug);
   if (!app) return null;
-  if (!(await sessionIsLive(deps.env.DB, sessionId, userId, nowOf(deps)))) return null;
-  return issuePass(deps, userId, app, sessionId);
+  const claims = await verifyRenewal(renewal, {
+    issuer: deps.env.ACCOUNT_ORIGIN,
+    audience: app.slug,
+    keys: localKeys(publicJwks(deps.env)),
+    now: new Date(nowOf(deps)),
+  });
+  if (!claims) return null;
+  if (!(await sessionIsLive(deps.env.DB, claims.sessionId, claims.userId, nowOf(deps)))) return null;
+  return issuePass(deps, claims.userId, app, claims.sessionId);
 }
 
 /** A signed pass for this person and app with their current groups, or null if they no longer have access. */
@@ -385,14 +434,17 @@ async function issuePass(deps: Deps, userId: string, app: AppConfig, sessionId: 
     groups: subject.groups,
     role: subject.isAdmin || subject.adminGrants.includes(app.slug) ? 'admin' : 'member',
   };
-  const token = await signUserToken(webeckeUser, {
-    issuer: deps.env.ACCOUNT_ORIGIN,
-    audience: app.slug,
-    privateKey: signingKey(deps.env),
-    now: new Date(now),
-    ...(sessionId ? { sessionId } : {}),
-  });
-  return { token, expiresAt: Math.floor(now / 1000) + TOKEN_TTL_SECONDS, user: webeckeUser };
+  const signing = { issuer: deps.env.ACCOUNT_ORIGIN, audience: app.slug, privateKey: signingKey(deps.env), now: new Date(now) };
+  const seconds = Math.floor(now / 1000);
+  return {
+    token: await signUserToken(webeckeUser, { ...signing, ...(sessionId ? { sessionId } : {}) }),
+    expiresAt: seconds + TOKEN_TTL_SECONDS,
+    user: webeckeUser,
+    sessionId,
+    renewal: sessionId
+      ? { token: await signRenewal({ userId: user.id, sessionId }, signing), expiresAt: seconds + RENEWAL_TTL_SECONDS }
+      : null,
+  };
 }
 
 /**

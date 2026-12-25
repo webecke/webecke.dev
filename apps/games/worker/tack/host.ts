@@ -11,8 +11,9 @@ import type { SeatPhase } from '../../shared/seats';
 import type { ServerMessage, Status } from '../../shared/tack/online';
 import { parseClientMessage } from '../../shared/tack/online';
 import { seatStatements } from '../seats';
-import { cancel, createGame, join, move, rematch, resign, turnOf, view, type Change, type GameData, type Seat } from './game';
+import { cancel, createGame, join, move, refreshSeat, rematch, resign, turnOf, view, type Change, type GameData, type Seat } from './game';
 import type { Variant } from '../../shared/tack/rules';
+import { turnNotices, type TurnNotices, type TurnTable } from '../turns';
 
 /** A game's status as a seat's phase (shared/seats.ts). A finished round waits for a rematch, but isn't anyone's move. */
 const SEAT_PHASE: Record<Status, SeatPhase> = { waiting: 'waiting', active: 'playing', finished: 'over', cancelled: 'cancelled' };
@@ -32,6 +33,8 @@ export interface HostDeps {
   /** Run report() again at this time (the object's alarm). */
   retryAt(when: number): void;
   now(): Date;
+  /** Sends the game's turn notifications (worker/turns.ts). Never throws. Left out: none are sent. */
+  notify?(n: TurnNotices): Promise<void>;
 }
 
 export const RETRY_MS = 60_000;
@@ -44,17 +47,25 @@ export class TackHost {
   }
 
   /** Starts the game. False if this object already holds one. */
-  async create(input: { id: string; variant: Variant; host: Seat; hostPlaysX: boolean }): Promise<boolean> {
+  async create(input: { id: string; variant: Variant; host: Seat; hostPlaysX: boolean; guest?: Seat }): Promise<boolean> {
     if (this.deps.load()) return false;
-    this.deps.save(createGame({ ...input, now: this.deps.now() }));
+    const d = createGame({ ...input, now: this.deps.now() });
+    this.deps.save(d);
     await this.report();
+    // Started with someone invited: tell them.
+    if (input.guest && this.deps.notify) {
+      const notices = turnNotices({ game: 'tack', before: null, after: turnTable(d), mover: input.host.name, startedBy: input.host.id, online: new Set() });
+      if (notices.length) await this.deps.notify({ game: 'tack', ref: d.id, notices });
+    }
     return true;
   }
 
   /** A page connected: send it the game, or say there isn't one. */
   welcome(socket: Socket): void {
-    const d = this.deps.load();
+    let d = this.deps.load();
     if (!d) return send(socket, { t: 'gone' });
+    const fresh = socket.user && refreshSeat(d, socket.user);
+    if (fresh) this.deps.save((d = fresh));
     const watching = this.watching(d);
     send(socket, { t: 'state', game: view(d, socket.user?.id ?? null, watching) });
     // Everyone else's watcher count changed too.
@@ -94,6 +105,10 @@ export class TackHost {
     this.deps.save(change.data);
     this.broadcast(change.data);
     await this.report();
+    if (!this.deps.notify) return;
+    const online = new Set(this.deps.sockets().flatMap((s) => (s.user ? [s.user.id] : [])));
+    const notices = turnNotices({ game: 'tack', before: turnTable(d), after: turnTable(change.data), mover: who?.name ?? null, online });
+    if (notices.length) await this.deps.notify({ game: 'tack', ref: d.id, notices });
   }
 
   /**
@@ -162,6 +177,24 @@ export class TackHost {
     const watching = this.watching(d);
     for (const s of this.deps.sockets()) if (s !== skip) send(s, { t: 'state', game: view(d, s.user?.id ?? null, watching) });
   }
+}
+
+/** A Tack game as its turn notifications see it (worker/turns.ts): a win is first place, a draw shares it. */
+function turnTable(d: GameData): TurnTable {
+  const turn = turnOf(d);
+  const winner = d.status === 'finished' && d.ending && d.ending.winner !== 'draw' ? d.ending.winner : null;
+  return {
+    phase: SEAT_PHASE[d.status],
+    seats: d.seats.map((s, i) => {
+      const mark = i === d.xSeat ? 'X' : 'O';
+      return {
+        userId: s.id,
+        name: s.name,
+        toAct: turn === mark,
+        place: d.status !== 'finished' ? null : winner === null ? 1 : winner === mark ? 1 : 2,
+      };
+    }),
+  };
 }
 
 function send(socket: Socket, message: ServerMessage): void {

@@ -9,12 +9,17 @@ import {
   login,
   logout,
   PeopleError,
+  createPushStore,
   useHumanCheck,
+  usePush,
   usePeople,
   usePeopleSearch,
   useKnownUser,
   useUser,
   type HumanCheck,
+  type PushPlatform,
+  type PushStore,
+  type PushSubscriptionLike,
   type UserStore,
 } from '../src/react';
 import { KNOWN_USER_KEY, knownUser, noteSignedIn } from '../src/offline';
@@ -217,6 +222,86 @@ describe('login / logout', () => {
     logout('/list');
     expect(submitted).toEqual([{ method: 'post', action: '/_webecke/logout?return=%2Flist' }]);
   });
+
+  /** Records fetches and the sign-out form, in order. */
+  function recordLogout() {
+    const order: string[] = [];
+    const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
+      order.push(`fetch ${input} ${init?.body ?? ''}`);
+      return new Response('{}', { headers: { 'content-type': 'application/json' } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(function (this: HTMLFormElement) {
+      order.push(`submit ${this.getAttribute('action')}`);
+    });
+    return order;
+  }
+
+  it('logout turns off this device’s notifications even on a page that never used usePush()', async () => {
+    const order = recordLogout();
+    const sub = { endpoint: 'https://web.push.apple.com/this-phone', unsubscribe: vi.fn(async () => true), toJSON: () => ({}) };
+    Object.defineProperty(window, 'pushManager', { value: { getSubscription: async () => sub }, configurable: true });
+    try {
+      logout('/');
+      expect(order).toEqual([]); // waits for the turn-off
+      await vi.waitFor(() => expect(order.at(-1)).toBe('submit /_webecke/logout?return=%2F'));
+      expect(order[0]).toBe('fetch /_webecke/push/off {"endpoint":"https://web.push.apple.com/this-phone"}');
+      expect(sub.unsubscribe).toHaveBeenCalled();
+    } finally {
+      delete (window as { pushManager?: unknown }).pushManager;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('logout tells the platform nothing when this device has no notifications', async () => {
+    const order = recordLogout();
+    Object.defineProperty(window, 'pushManager', { value: { getSubscription: async () => null }, configurable: true });
+    try {
+      logout('/');
+      await vi.waitFor(() => expect(order).toEqual(['submit /_webecke/logout?return=%2F']));
+    } finally {
+      delete (window as { pushManager?: unknown }).pushManager;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('logout ignores the offline service worker, which covers the whole site', async () => {
+    const order = recordLogout();
+    // Only the SDK's offline worker is installed (scope /). Asked for /_webecke/push/,
+    // the browser hands it back, since its scope covers that URL too.
+    const offlineSub = { endpoint: 'https://fcm.googleapis.com/not-ours', unsubscribe: vi.fn(async () => true) };
+    const offline = { scope: 'https://app.example.com/', pushManager: { getSubscription: async () => offlineSub } };
+    const getRegistration = vi.fn(async () => offline);
+    Object.defineProperty(navigator, 'serviceWorker', { value: { getRegistration }, configurable: true });
+    vi.stubGlobal('PushManager', class {});
+    vi.stubGlobal('Notification', { permission: 'granted' });
+    try {
+      logout('/');
+      await vi.waitFor(() => expect(order).toEqual(['submit /_webecke/logout?return=%2F']));
+      expect(getRegistration).toHaveBeenCalledWith('/_webecke/push/');
+      expect(offlineSub.unsubscribe).not.toHaveBeenCalled();
+    } finally {
+      delete (navigator as { serviceWorker?: unknown }).serviceWorker;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('logout signs out after 2 seconds even if turning off hangs', async () => {
+    vi.useFakeTimers();
+    const order = recordLogout();
+    Object.defineProperty(window, 'pushManager', { value: { getSubscription: () => new Promise(() => {}) }, configurable: true });
+    try {
+      logout('/');
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(order).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(order).toEqual(['submit /_webecke/logout?return=%2F']);
+    } finally {
+      delete (window as { pushManager?: unknown }).pushManager;
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('useHumanCheck', () => {
@@ -407,5 +492,274 @@ describe('people', () => {
     expect(screen.getByText('loading')).toBeTruthy();
     expect(await screen.findByText('Dad,Someone')).toBeTruthy();
     expect(f.mock.calls[0]![0]).toBe('/_webecke/people?ids=gone%2Cu2');
+  });
+});
+
+describe('usePush', () => {
+  /** A stand-in for the gate's /_webecke/push/*, keeping subscriptions like Account would. */
+  function fakeServer(opts: { key?: string | null | 404; signedIn?: boolean; failStatus?: boolean } = {}) {
+    const subs = new Map<string, { endpoint: string; keys: unknown }>();
+    const calls: { action: string; body: unknown }[] = [];
+    const server = {
+      subs,
+      calls,
+      key: opts.key === undefined ? 'BPUBLICKEY' : opts.key,
+      signedIn: opts.signedIn ?? true,
+      failStatus: opts.failStatus ?? false,
+      fetch: vi.fn(async (input: string, init?: RequestInit) => {
+        if (input === '/_webecke/push/key') {
+          if (server.key === 404) return new Response('Not found', { status: 404 });
+          return Response.json({ key: server.key });
+        }
+        const action = input.replace('/_webecke/push/', '');
+        const body = JSON.parse(String(init?.body ?? '{}'));
+        calls.push({ action, body });
+        if (!server.signedIn) return Response.json({ error: 'login_required' }, { status: 401 });
+        if (action === 'status') {
+          if (server.failStatus) return new Response('', { status: 503 });
+          return Response.json({
+            on: subs.has(body.endpoint),
+            devices: [...subs.keys()].map((e) => ({ kind: e.startsWith('dev:') ? 'other' : 'apple', thisDevice: e === body.endpoint })),
+          });
+        }
+        if (action === 'on') subs.set(body.endpoint, body);
+        if (action === 'off') {
+          if (body.all) subs.clear();
+          else subs.delete(body.endpoint);
+        }
+        return new Response(null, { status: 204 });
+      }),
+    };
+    return server;
+  }
+
+  /** A stand-in for the browser's push features. */
+  function fakeBrowser(opts: { mode?: 'page' | 'worker' | null; needsInstall?: boolean; permission?: NotificationPermission; refuse?: boolean } = {}) {
+    let n = 0;
+    const browser = {
+      sub: null as PushSubscriptionLike | null,
+      permissionNow: opts.permission ?? ('default' as NotificationPermission),
+      refuse: opts.refuse ?? false,
+      subscribed: [] as Uint8Array[],
+      make(key: Uint8Array, endpoint = `https://web.push.apple.com/device-${++n}`): PushSubscriptionLike {
+        const sub: PushSubscriptionLike = {
+          endpoint,
+          options: { applicationServerKey: key.slice().buffer },
+          toJSON: () => ({ endpoint, keys: { p256dh: 'P256', auth: 'AUTH' } }),
+          unsubscribe: vi.fn(async () => {
+            if (browser.sub === sub) browser.sub = null;
+            return true;
+          }),
+        };
+        return sub;
+      },
+    };
+    const platform: PushPlatform = {
+      mode: () => (opts.mode === undefined ? 'page' : opts.mode),
+      needsInstall: () => opts.needsInstall ?? false,
+      permission: () => browser.permissionNow,
+      getSubscription: async () => browser.sub,
+      subscribe: vi.fn(async (key: Uint8Array) => {
+        if (browser.refuse) {
+          browser.permissionNow = 'denied';
+          throw new DOMException('Permission denied', 'NotAllowedError');
+        }
+        browser.permissionNow = 'granted';
+        browser.subscribed.push(key);
+        browser.sub = browser.make(key);
+        return browser.sub;
+      }),
+    };
+    return { browser, platform };
+  }
+
+  function Settings({ store }: { store: PushStore }) {
+    const push = usePush(store);
+    return (
+      <div>
+        <p>status: {push.status}</p>
+        <p>devices: {push.devices.map((d) => `${d.kind}${d.thisDevice ? '*' : ''}`).join(',') || 'none'}</p>
+        <p>busy: {String(push.busy)}</p>
+        <p>error: {push.error?.message ?? 'none'}</p>
+      </div>
+    );
+  }
+
+  const keyBytes = (b64url: string) => Uint8Array.from(atob(b64url.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(b64url.length / 4) * 4, '=')), (c) => c.charCodeAt(0));
+
+  async function setup(server = fakeServer(), b = fakeBrowser()) {
+    const store = createPushStore({ fetch: server.fetch as unknown as typeof fetch, platform: b.platform });
+    render(<Settings store={store} />);
+    expect(screen.getByText('status: loading')).toBeTruthy();
+    await screen.findByText(/status: (?!loading)/);
+    return { store, server, ...b };
+  }
+
+  it('turns on: subscribes with the platform’s key and tells the gate', async () => {
+    const { store, server, browser } = await setup();
+    expect(screen.getByText('status: off')).toBeTruthy();
+    expect(server.calls).toEqual([{ action: 'status', body: {} }]);
+    let done!: Promise<void>;
+    act(() => {
+      done = store.turnOn();
+    });
+    expect(screen.getByText('busy: true')).toBeTruthy();
+    await act(() => done);
+    expect(screen.getByText('status: on')).toBeTruthy();
+    expect(screen.getByText('devices: apple*')).toBeTruthy();
+    expect(screen.getByText('busy: false')).toBeTruthy();
+    expect(browser.subscribed).toEqual([keyBytes('BPUBLICKEY')]);
+    expect(server.calls[1]).toEqual({ action: 'on', body: { endpoint: 'https://web.push.apple.com/device-1', keys: { p256dh: 'P256', auth: 'AUTH' } } });
+    expect(server.fetch).toHaveBeenCalledWith('/_webecke/push/on', expect.objectContaining({ method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' } }));
+  });
+
+  it('shows the person’s other devices', async () => {
+    const server = fakeServer();
+    server.subs.set('https://web.push.apple.com/ipad', { endpoint: 'x', keys: {} });
+    await setup(server);
+    expect(screen.getByText('status: off')).toBeTruthy();
+    expect(screen.getByText('devices: apple')).toBeTruthy();
+  });
+
+  it('turns off this device, or every device', async () => {
+    const { store, server, browser } = await setup();
+    await act(() => store.turnOn());
+    server.subs.set('https://web.push.apple.com/laptop', { endpoint: 'x', keys: {} });
+    const mine = browser.sub!;
+    await act(() => store.turnOff());
+    expect(server.calls.find((c) => c.action === 'off')).toEqual({ action: 'off', body: { endpoint: mine.endpoint } });
+    expect(mine.unsubscribe).toHaveBeenCalled();
+    expect(screen.getByText('status: off')).toBeTruthy();
+    expect(screen.getByText('devices: apple')).toBeTruthy();
+
+    await act(() => store.turnOn());
+    await act(() => store.turnOffEverywhere());
+    expect(server.calls.filter((c) => c.action === 'off').at(-1)).toEqual({ action: 'off', body: { all: true } });
+    expect(browser.sub).toBeNull();
+    expect(screen.getByText('devices: none')).toBeTruthy();
+  });
+
+  it('drops this browser’s subscription when the platform no longer has it', async () => {
+    const b = fakeBrowser();
+    const stale = b.browser.make(keyBytes('BPUBLICKEY'), 'https://web.push.apple.com/turned-off-on-account');
+    b.browser.sub = stale;
+    await setup(fakeServer(), b);
+    expect(screen.getByText('status: off')).toBeTruthy();
+    expect(stale.unsubscribe).toHaveBeenCalled();
+  });
+
+  it('subscribes again when the platform’s key changed', async () => {
+    const b = fakeBrowser();
+    const old = b.browser.make(keyBytes('OLDKEY'), 'https://web.push.apple.com/old');
+    b.browser.sub = old;
+    const server = fakeServer();
+    server.subs.set(old.endpoint, { endpoint: old.endpoint, keys: {} });
+    const { store } = await setup(server, b);
+    await act(() => store.turnOn());
+    expect(old.unsubscribe).toHaveBeenCalled();
+    expect(b.browser.subscribed).toEqual([keyBytes('BPUBLICKEY')]);
+    expect(screen.getByText('status: on')).toBeTruthy();
+  });
+
+  it('says blocked when the person said no', async () => {
+    const { store } = await setup(fakeServer(), fakeBrowser({ refuse: true }));
+    await act(() => store.turnOn());
+    expect(screen.getByText('status: blocked')).toBeTruthy();
+    expect(screen.getByText('error: Permission denied')).toBeTruthy();
+  });
+
+  it('says install-first on an iPhone outside the Home Screen, and still lists devices', async () => {
+    const server = fakeServer();
+    server.subs.set('https://web.push.apple.com/home-screen-app', { endpoint: 'x', keys: {} });
+    const { store, browser } = await setup(server, fakeBrowser({ needsInstall: true, mode: null }));
+    expect(screen.getByText('status: install-first')).toBeTruthy();
+    expect(screen.getByText('devices: apple')).toBeTruthy();
+    await act(() => store.turnOn());
+    expect(browser.subscribed).toEqual([]);
+    expect(screen.getByText('error: notifications unsupported (0)')).toBeTruthy();
+  });
+
+  it('says unsupported when the browser can’t, or the app doesn’t send notifications', async () => {
+    await setup(fakeServer(), fakeBrowser({ mode: null }));
+    expect(screen.getByText('status: unsupported')).toBeTruthy();
+    cleanup();
+    const server = fakeServer({ key: 404 });
+    await setup(server);
+    expect(screen.getByText('status: unsupported')).toBeTruthy();
+    expect(server.calls).toEqual([]);
+  });
+
+  it('says signed-out when nobody’s signed in', async () => {
+    await setup(fakeServer({ signedIn: false }));
+    expect(screen.getByText('status: signed-out')).toBeTruthy();
+    expect(screen.getByText('devices: none')).toBeTruthy();
+  });
+
+  it('says unavailable when the platform can’t answer, and asks again when the page comes back', async () => {
+    const server = fakeServer({ failStatus: true });
+    await setup(server);
+    expect(screen.getByText('status: unavailable')).toBeTruthy();
+    server.failStatus = false;
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(screen.getByText('status: off')).toBeTruthy();
+  });
+
+  it('asks again when the signal comes back', async () => {
+    const server = fakeServer({ failStatus: true });
+    await setup(server);
+    expect(screen.getByText('status: unavailable')).toBeTruthy();
+    server.failStatus = false;
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(screen.getByText('status: off')).toBeTruthy();
+  });
+
+  it('in local dev (no key), never asks the browser', async () => {
+    const { store, server, browser, platform } = await setup(fakeServer({ key: null }), fakeBrowser({ mode: null, needsInstall: true }));
+    expect(screen.getByText('status: off')).toBeTruthy();
+    await act(() => store.turnOn());
+    expect(screen.getByText('status: on')).toBeTruthy();
+    expect(screen.getByText('devices: other*')).toBeTruthy();
+    expect(platform.subscribe).not.toHaveBeenCalled();
+    expect(browser.subscribed).toEqual([]);
+    await act(() => store.turnOff());
+    expect(screen.getByText('status: off')).toBeTruthy();
+    expect(server.subs.size).toBe(0);
+  });
+
+  it('logout() turns notifications off on this device first', async () => {
+    const server = fakeServer({ key: null });
+    vi.stubGlobal('fetch', server.fetch);
+    // The page's own store (no store passed in), turned on as a button would.
+    let push: ReturnType<typeof usePush> | null = null;
+    function UsesDefault() {
+      push = usePush();
+      return <p>default: {push.status}</p>;
+    }
+    render(<UsesDefault />);
+    await screen.findByText('default: off');
+    await act(() => push!.turnOn());
+    expect(screen.getByText('default: on')).toBeTruthy();
+
+    const order: string[] = [];
+    const answer = server.fetch.getMockImplementation()!;
+    server.fetch.mockImplementation(async (input: string, init?: RequestInit) => {
+      order.push(`fetch ${input}`);
+      return answer(input, init);
+    });
+    vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(function (this: HTMLFormElement) {
+      order.push(`submit ${this.getAttribute('action')}`);
+    });
+    logout('/');
+    expect(order).toEqual([]); // waits for the turn-off
+    await vi.waitFor(() => expect(order.at(-1)).toBe('submit /_webecke/logout?return=%2F'));
+    expect(order[0]).toBe('fetch /_webecke/push/off');
+    expect(server.subs.size).toBe(0);
+    vi.unstubAllGlobals();
   });
 });

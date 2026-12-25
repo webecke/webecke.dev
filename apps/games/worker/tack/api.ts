@@ -2,7 +2,8 @@
  * Tack's API, under /api/tack/:
  *
  * - GET  games              the lobby (anyone)
- * - POST games              start an online game: { variant, side } (signed in)
+ * - POST games              start an online game: { variant, side } (signed in), or with
+ *                            { variant, invite: [person] } with them, who play X (worker/invite.ts)
  * - GET  games/<id>/socket  a WebSocket to the game: to play, or to watch (anyone)
  * - POST computer           record a game against the computer, finished or forfeited (signed in)
  * - GET  records            your records (signed in)
@@ -35,6 +36,7 @@ import type { Env } from '../env';
 import { PLAYER_HEADER } from './object';
 import type { Seat } from './game';
 import { fail, json } from '../http';
+import { readInvite } from '../invite';
 
 /** Only a first name goes on the board; the app is public. */
 const firstName = (user: WebeckeUser) => user.name.trim().split(/\s+/)[0]?.slice(0, 40) || 'Player';
@@ -131,7 +133,10 @@ export async function handleTack(request: Request, env: Env, user: WebeckeUser |
   // Start an online game.
   const { variant, side } = (body ?? {}) as Record<string, unknown>;
   if (!isVariant(variant)) return fail('Pick classic or ultimate.', 400);
-  if (!isSidePick(side)) return fail('Pick X, O or random.', 400);
+  const invite = readInvite(body, { max: 1, self: user.id });
+  if ('error' in invite) return fail(invite.error, 400);
+  const guest = invite[0];
+  if (!guest && !isSidePick(side)) return fail('Pick X, O or random.', 400);
   const open = await env.DB.prepare(
     `select count(*) as n from tack_games where (host_id = ? or x_id = ? or o_id = ?) and status in ('waiting', 'active') and updated_at > ?`,
   )
@@ -141,7 +146,7 @@ export async function handleTack(request: Request, env: Env, user: WebeckeUser |
   const hostPlaysX = side === 'random' ? (crypto.getRandomValues(new Uint8Array(1))[0]! & 1) === 0 : side === 'X';
   for (let tries = 0; tries < 3; tries++) {
     const id = newId();
-    const created = await env.TACK_GAMES.get(env.TACK_GAMES.idFromName(id)).create({ id, variant, host: seatFor(user), hostPlaysX });
+    const created = await env.TACK_GAMES.get(env.TACK_GAMES.idFromName(id)).create({ id, variant, host: seatFor(user), hostPlaysX, ...(guest ? { guest } : {}) });
     if (created) return json({ id }, 201);
   }
   return fail('Couldn’t start a game. Try again.', 500);

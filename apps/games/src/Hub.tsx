@@ -2,7 +2,8 @@
  * games.webecke.dev's front page. From the top: the box to join any game by its code
  * (and, under it, Back to your party while you were in one this last hour, and Start a party),
  * Your games (your online games with other people, your move first), Favorites, Today
- * (the daily puzzles), Popular games (this week's most played) and All games (search,
+ * (the daily puzzles in a sideways row, the ones you haven't done yet first,
+ * favorites leading each part), Popular games (this week's most played) and All games (search,
  * who's playing, and a section for each game type).
  *
  * Everything here comes from the games' own lists, so a new game shows up with no change
@@ -21,6 +22,7 @@ import { WHO, WHO_LABEL, byType, playersLabel, suits, type Who } from './games/p
 import { JoinBar } from './components/CodeJoin';
 import { useBackToParty } from './party/back';
 import { TileStar } from './components/FavoriteStar';
+import { TurnBell } from './components/TurnPings';
 import { useFavorites } from './favorites';
 import { api } from './api';
 import { Link } from './router';
@@ -134,11 +136,16 @@ function YourGames() {
       <SectionTitle
         icon={Users}
         id="yours-heading"
-        extra={mine > 0 && <span className="bg-primary text-primary-foreground rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap">{mine} your turn</span>}
+        extra={
+          <span className="-my-2 flex items-center gap-1">
+            {mine > 0 && <span className="bg-primary text-primary-foreground rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap">{mine} your turn</span>}
+            <TurnBell />
+          </span>
+        }
       >
         Your games
       </SectionTitle>
-      <ul className={cn(SIDEWAYS, 'md:mx-0 md:grid md:grid-cols-2 md:overflow-visible md:px-0')}>
+      <ul className={cn(SIDEWAYS, 'gap-2.5 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0')}>
         {seats.map((s) => (
           <SeatCard key={`${s.game}:${s.ref}`} seat={s} people={people} />
         ))}
@@ -156,30 +163,28 @@ function SeatCard({ seat, people }: { seat: YourSeat; people: Record<string, { n
       ? 'Waiting for players'
       : `with ${listNames([...others.map((p) => p.name.split(' ')[0]!), ...(computers > 0 ? ['the computer'] : [])])}`;
   return (
-    <li className="flex w-64 shrink-0 md:w-auto">
+    <li className="flex w-40 shrink-0 md:w-auto">
       <Link
         href={seatPath(seat.game, seat.ref)}
-        className="bg-card shadow-card focus-visible:ring-ring active:bg-muted flex flex-1 flex-col gap-2.5 rounded-2xl border p-3 focus-visible:ring-2 focus-visible:outline-none"
+        className="bg-card shadow-card focus-visible:ring-ring active:bg-muted flex min-w-0 flex-1 flex-col gap-2 rounded-2xl border p-2.5 focus-visible:ring-2 focus-visible:outline-none"
       >
-        <span className="flex items-center gap-2.5">
-          <Icon className="size-11 shrink-0" />
+        <span className="flex items-center gap-2">
+          <span className="relative shrink-0">
+            <Icon className="size-9" />
+            {others[0] && <Avatar name={others[0].name} src={others[0].picture} className="ring-card absolute -right-1.5 -bottom-1.5 size-5 ring-2" aria-hidden />}
+          </span>
           <span className="flex min-w-0 flex-col">
-            <span className="font-bold">{name}</span>
+            <span className="truncate text-sm leading-tight font-bold">{name}</span>
             <span className="text-muted-foreground truncate text-xs">{who}</span>
           </span>
         </span>
-        <span className="flex items-center gap-2">
+        <span className="flex items-center gap-1.5">
           {seat.yourMove ? (
-            <span className="bg-primary text-primary-foreground shrink-0 rounded-full px-2.5 py-1 text-xs font-bold whitespace-nowrap">Your turn</span>
+            <span className="bg-primary text-primary-foreground shrink-0 rounded-full px-2 py-0.5 text-xs font-bold whitespace-nowrap">Your turn</span>
           ) : (
-            <span className="bg-muted shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap">{seat.phase === 'waiting' ? 'Not started' : 'Their turn'}</span>
+            <span className="bg-muted shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap">{seat.phase === 'waiting' ? 'Not started' : 'Their turn'}</span>
           )}
           <span className="text-muted-foreground min-w-0 truncate text-xs">{ago(seat.updatedAt)}</span>
-          <span className="ml-auto flex shrink-0 pl-1.5" aria-hidden>
-            {others.slice(0, 3).map((p, i) => (
-              <Avatar key={i} name={p.name} src={p.picture} className="ring-card -ml-1.5 size-7 ring-2" />
-            ))}
-          </span>
         </span>
       </Link>
     </li>
@@ -191,11 +196,11 @@ const listNames = (names: string[]) => (names.length <= 2 ? names.join(' and ') 
 function ago(iso: string, now = Date.now()): string {
   const min = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
   if (min < 1) return 'just now';
-  if (min < 60) return `${min} min ago`;
+  if (min < 60) return `${min}m ago`;
   const h = Math.round(min / 60);
-  if (h < 24) return `${h} h ago`;
+  if (h < 24) return `${h}h ago`;
   const d = Math.round(h / 24);
-  return d === 1 ? 'yesterday' : `${d} days ago`;
+  return d === 1 ? 'yesterday' : `${d}d ago`;
 }
 
 // ---------- Favorites ----------
@@ -234,7 +239,7 @@ function Favorites() {
 
 function Today() {
   const dailies = useMemo(() => GAMES.filter((g): g is Game & { daily: NonNullable<Game['daily']> } => !!g.daily), []);
-  const [done, setDone] = useState<Partial<Record<GameId, boolean>>>({});
+  const [done, setDone] = useState<Partial<Record<GameId, boolean>> | null>(null);
   useEffect(() => {
     let live = true;
     void Promise.all(
@@ -249,29 +254,35 @@ function Today() {
       live = false;
     };
   }, [dailies]);
+  const { ids: favorites } = useFavorites();
+  // Still to do first; in each part, favorites first, then the app's order (sort keeps ties in place).
+  const rank = (id: GameId) => (done?.[id] ? 2 : 0) + (favorites.includes(id) ? 0 : 1);
+  const tiles = [...dailies].sort((a, b) => rank(a.id) - rank(b.id));
   return (
     <section aria-labelledby="today-heading" className="flex flex-col gap-3">
       <SectionTitle icon={CalendarCheck} id="today-heading" extra={<span className="text-muted-foreground text-xs">New at midnight</span>}>
         Today
       </SectionTitle>
-      <ul className="grid grid-cols-3 gap-2 sm:gap-3">
-        {dailies.map(({ id, name, Icon, daily }) => (
-          <li key={id} className="flex min-w-0">
+      {/* Hidden, with its space kept, until we know what's done, so tiles don't move under a finger.
+          On a phone three tiles and part of the fourth fit, whatever its width, so you can see the row scrolls. */}
+      <ul className={cn(SIDEWAYS, '-mt-1 gap-2 pt-1 sm:gap-3', !done && 'invisible')} aria-busy={!done}>
+        {tiles.map(({ id, name, Icon, daily }) => (
+          <li key={id} className="flex w-[min(8rem,calc((100vw-2.5rem)/3.4))] shrink-0">
             <Link
               href={daily.href}
-              className="bg-card shadow-card focus-visible:ring-ring active:bg-muted flex min-w-0 flex-1 flex-col items-center gap-1 rounded-2xl border px-1.5 py-3 text-center focus-visible:ring-2 focus-visible:outline-none sm:flex-row sm:gap-3 sm:px-3 sm:text-left"
+              className="bg-card shadow-card focus-visible:ring-ring active:bg-muted flex min-w-0 flex-1 flex-col items-center gap-1 rounded-2xl border px-1 py-3 text-center focus-visible:ring-2 focus-visible:outline-none"
             >
               <Icon className="size-12 shrink-0" />
-              <span className="flex min-w-0 flex-col items-center gap-1 sm:items-start">
+              <span className="flex min-w-0 flex-1 flex-col items-center gap-1">
                 <span className="text-sm leading-tight font-bold">{name}</span>
                 <span className="text-muted-foreground text-xs">{daily.label}</span>
-                {done[id] ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+                {done?.[id] ? (
+                  <span className="mt-auto inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
                     <Check aria-hidden className="size-3.5" strokeWidth={3} />
                     Done
                   </span>
                 ) : (
-                  <span className="bg-primary text-primary-foreground rounded-full px-2.5 py-0.5 text-xs font-bold">Play</span>
+                  <span className="bg-primary text-primary-foreground mt-auto rounded-full px-2.5 py-0.5 text-xs font-bold">Play</span>
                 )}
               </span>
             </Link>

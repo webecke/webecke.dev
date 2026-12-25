@@ -4,15 +4,11 @@
  * again and ending. Players are known by their room seat key, which Tuned In uses as both
  * its id and the key pages see.
  *
- * Its result: with three or more, whoever scored most (a tie shares it). Two play
- * together, so both win when they finish "Crystal clear" or better, and neither otherwise.
+ * Its result: whoever scored most (a tie shares it).
  */
 import type { Activity, ActivityChange, ActivitySeat } from '../party/activity';
-import { MAX_PLAYERS, MIN_PLAYERS, TOP_POINTS, parseClientMessage, parseSettings, DEFAULT_SETTINGS, type ClientMessage, type Settings } from './online';
+import { MAX_PLAYERS, MIN_PLAYERS, parseClientMessage, parseSettings, DEFAULT_SETTINGS, type ClientMessage, type Settings } from './online';
 import { applyMessage, createGame, join, leave, start, timeout, view, type GameData, type Seat } from './game';
-
-/** The share of the most two could score that wins them both a win: "Crystal clear" (`rating`). */
-export const TOGETHER_WINS = 0.6;
 
 /** The messages a room passes on: the round's own. Joining, the setup and ending are the room's. */
 const ROUND_MESSAGES = new Set<ClientMessage['t']>(['play', 'clue', 'switch', 'tune', 'unlock', 'reveal', 'pass', 'next']);
@@ -71,11 +67,6 @@ export const tunedActivity: Activity<GameData, Settings, ClientMessage> = {
   result(d) {
     if (d.phase === 'cancelled') return { winners: [] };
     if (d.phase !== 'over') return null;
-    if (d.players.length === 2) {
-      const together = d.history.reduce((n, r) => n + r.giverPoints, 0);
-      const best = d.history.length * TOP_POINTS;
-      return { winners: best > 0 && together / best >= TOGETHER_WINS ? d.players.map((p) => p.key) : [] };
-    }
     const top = Math.max(0, ...d.players.map((p) => p.score));
     return { winners: top > 0 ? d.players.filter((p) => p.score === top).map((p) => p.key) : [] };
   },

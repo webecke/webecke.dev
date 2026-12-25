@@ -15,7 +15,7 @@ import { Button, Container, cn } from '@webecke/ui';
 import { ArrowLeft, Map as MapIcon, Play, RotateCcw, Star } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { newSeed } from '../../../shared/arcade';
-import { COLS, KIND_NAMES, ROWS, adjacent, at, canSwap, colOf, findMove, rowOf, startLevel, swap, type Blast, type Frame, type Grid, type Level, type Piece, type WeaveState } from '../../../shared/weave';
+import { COLS, KIND_NAMES, ROWS, adjacent, at, canSwap, colOf, findMove, playsOut, rowOf, startLevel, swap, type Blast, type Frame, type Grid, type Level, type Piece, type WeaveState } from '../../../shared/weave';
 import { chapterAt } from '../../../shared/weave-levels';
 import { FullScreenButton, Fit, PlayFrame, useFullScreenPlay, useQuietFocus } from '../../components/PlayFrame';
 import { Link, navigate } from '../../router';
@@ -243,6 +243,10 @@ function Game({ n, level, onAgain }: { n: number; level: Level; onAgain: () => v
     let prev = view.grid;
     let wait = 0;
     let moves = view.moves;
+    // A score level goes on after its score is reached, so say so when it is.
+    const scoreAt = playsOut(sim.current) ? sim.current.goals.findIndex((g) => g.goal.kind === 'score') : -1;
+    const scoreBefore = scoreAt >= 0 ? (view.goals[scoreAt] ?? 0) : 0;
+    let scoreLeft = scoreBefore;
     for (const f of frames) {
       const before = prev;
       let ms = 0;
@@ -258,6 +262,7 @@ function Game({ n, level, onAgain }: { n: number; level: Level; onAgain: () => v
       const m = motion(before, f.grid, f.kind);
       if (f.kind === 'swap') moves -= 1;
       const movesNow = moves;
+      if (scoreAt >= 0 && (f.kind === 'clear' || f.kind === 'collect')) scoreLeft = f.goals[scoreAt] ?? scoreLeft;
       later(wait, () => {
         const next: Partial<View> = { grid: f.grid, ...blank(), enter: m.enter, dur: m.dur, falling: f.kind === 'fall', moves: movesNow };
         if (f.kind === 'clear') {
@@ -299,9 +304,15 @@ function Game({ n, level, onAgain }: { n: number; level: Level; onAgain: () => v
       prev = f.grid;
       wait += ms;
     }
+    const reached = scoreAt >= 0 && scoreBefore > 0 && scoreLeft <= 0 && sim.current.phase === 'play';
     later(wait, () => {
       setView(viewOf(sim.current));
       setBusy(false);
+      if (reached) {
+        const left = sim.current.movesLeft;
+        addFx([{ kind: 'word', text: 'Score reached!', sub: `${left} ${left === 1 ? 'move' : 'moves'} left to score more` }], 1600);
+        haptic('celebrate');
+      }
       finish();
     });
   }

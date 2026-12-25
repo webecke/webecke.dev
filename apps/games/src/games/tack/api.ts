@@ -15,9 +15,10 @@ export const getLobby = () => api<Lobby>('/api/tack/games');
 export const getRecords = () => api<Records>('/api/tack/records');
 
 /** Starts an online game and returns its id. Signed out, it sends the person to sign in. */
-export async function startGame(variant: Variant, side: 'X' | 'O' | 'random'): Promise<string> {
+/** Starts an online game: open to whoever opens its link first, or with `invite` (one person, who plays X). */
+export async function startGame(variant: Variant, side: 'X' | 'O' | 'random', invite?: { id: string; name: string; picture: string | null }[]): Promise<string> {
   try {
-    const { id } = await api<{ id: string }>('/api/tack/games', { method: 'POST', body: JSON.stringify({ variant, side }) });
+    const { id } = await api<{ id: string }>('/api/tack/games', { method: 'POST', body: JSON.stringify(invite ? { variant, invite } : { variant, side }) });
     return id;
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) {

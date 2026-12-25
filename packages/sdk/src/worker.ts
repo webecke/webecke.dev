@@ -10,6 +10,7 @@
  *   });
  */
 import { isPublicApp, isPublicPath, needsHumanCheck, safeReturnPath, skipsHumanCheck, validateAppConfig } from './access';
+import { PUSH_SW_SOURCE } from './push-sw';
 import { checkIssuer, remoteKeys, verifyUserToken, type KeySource } from './token';
 import {
   HUMAN_CHECK_FAILED,
@@ -19,9 +20,13 @@ import {
   PEOPLE_MAX_RESULTS,
   PEOPLE_MIN_QUERY,
   PEOPLE_PATH,
+  PUSH_BODY_LIMIT,
+  PUSH_PATH,
+  PUSH_SW_PATH,
   RESERVED_PATH_PREFIX,
   USER_HEADER,
   type AppConfig,
+  type PushDevice,
   type WebeckePerson,
   type WebeckeUser,
 } from './types';
@@ -98,6 +103,70 @@ function devPeopleRoute(url: URL, user: WebeckeUser | null, env: WebeckeEnv): Re
     .sort((a, b) => a.name.localeCompare(b.name))
     .slice(0, PEOPLE_MAX_RESULTS);
   return json({ people: found.map(show) });
+}
+
+/**
+ * Dev mode's notification settings: per app and person, the endpoints "turned on". Kept in
+ * memory, so they last until the dev server restarts. Nothing is ever sent.
+ */
+const devPush = new Map<string, Set<string>>();
+
+/** Push subscription endpoints and keys are short; anything bigger is refused, like the gate does. */
+
+async function readPushBody(request: Request): Promise<Record<string, unknown> | null> {
+  if (!(request.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')) return null;
+  const text = await request.text();
+  if (text.length > PUSH_BODY_LIMIT) return null;
+  try {
+    const body = JSON.parse(text) as unknown;
+    return body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+const isEndpoint = (v: unknown): v is string => typeof v === 'string' && v !== '' && v.length <= 1000;
+
+/**
+ * Local stand-in for the gate's /_webecke/push/*. The key is null, which tells `usePush()`
+ * it's local: it never asks the browser, and nothing is sent.
+ */
+async function devPushRoute(request: Request, url: URL, user: WebeckeUser | null, app: AppConfig): Promise<Response> {
+  const json = (body: unknown, status = 200) =>
+    noStore(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
+  // Like the gate: an app without "notify": true has none of these.
+  if (app.notify !== true) return noStore('Not found', { status: 404 });
+  const path = url.pathname;
+  if (path === PUSH_SW_PATH || path === `${PUSH_PATH}/key`) {
+    if (request.method !== 'GET' && request.method !== 'HEAD') return noStore('Method not allowed', { status: 405, headers: { allow: 'GET' } });
+    if (path === PUSH_SW_PATH) return noStore(PUSH_SW_SOURCE, { headers: { 'content-type': 'text/javascript; charset=utf-8' } });
+    return json({ key: null });
+  }
+  const action = path.slice(PUSH_PATH.length + 1);
+  if (!['on', 'off', 'status'].includes(action)) return noStore('Not found', { status: 404 });
+  if (request.method !== 'POST') return noStore('Method not allowed', { status: 405, headers: { allow: 'POST' } });
+  if (isCrossSite(request)) return json({ error: 'forbidden' }, 403);
+  if (!user) return json({ error: 'login_required', login: '/_webecke/login' }, 401);
+  const body = await readPushBody(request);
+  if (!body) return json({ error: 'bad_request' }, 400);
+  const key = `${app.slug}\n${user.id}`;
+  const mine = devPush.get(key) ?? new Set<string>();
+  if (action === 'on') {
+    const keys = body.keys as Record<string, unknown> | undefined;
+    if (!isEndpoint(body.endpoint) || !keys || typeof keys.p256dh !== 'string' || typeof keys.auth !== 'string') return json({ error: 'bad_request' }, 400);
+    mine.add(body.endpoint);
+    devPush.set(key, mine);
+    return noStore(null, { status: 204 });
+  }
+  if (action === 'off') {
+    if (body.all === true) mine.clear();
+    else if (isEndpoint(body.endpoint)) mine.delete(body.endpoint);
+    else return json({ error: 'bad_request' }, 400);
+    return noStore(null, { status: 204 });
+  }
+  if (body.endpoint !== undefined && !isEndpoint(body.endpoint)) return json({ error: 'bad_request' }, 400);
+  const devices: PushDevice[] = [...mine].map((e) => ({ kind: 'other', thisDevice: e === body.endpoint }));
+  return json({ on: isEndpoint(body.endpoint) && mine.has(body.endpoint), devices });
 }
 
 export interface WebeckeContext {
@@ -222,9 +291,10 @@ function noStore(body: BodyInit | null, init: ResponseInit & { headers?: Record<
 }
 
 /** Local stand-ins for the gate's /_webecke/* routes, so `useUser()` works in dev. */
-function devRoute(request: Request, user: WebeckeUser | null, env: WebeckeEnv): Response {
+function devRoute(request: Request, user: WebeckeUser | null, env: WebeckeEnv, app: AppConfig): Response | Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
+  if (path === PUSH_PATH || path.startsWith(`${PUSH_PATH}/`)) return devPushRoute(request, url, user, app);
   const back = safeReturnPath(url.searchParams.get('return'));
   if (path === '/_webecke/me') {
     return noStore(JSON.stringify({ user }), { headers: { 'content-type': 'application/json; charset=utf-8' } });
@@ -259,7 +329,7 @@ export function webeckeApp<E extends WebeckeEnv = WebeckeEnv>(opts: WebeckeAppOp
 
       if (url.pathname.startsWith(RESERVED_PATH_PREFIX)) {
         // In production the gate answers these; they never reach the app.
-        return dev !== undefined ? devRoute(request, dev, env) : noStore('Not found', { status: 404 });
+        return dev !== undefined ? devRoute(request, dev, env, app) : noStore('Not found', { status: 404 });
       }
 
       const { user, keysDown } = await resolveUser(request, env, app, opts.keys, ctx);

@@ -21,6 +21,7 @@ export const PLATFORM_WORKSPACES = {
   'packages/ui': '@webecke/ui',
   'platform/account': '@webecke/account',
   'platform/gate': '@webecke/gate',
+  'platform/notify': '@webecke/notify',
   scripts: '@webecke/scripts',
 };
 export const WORKSPACE_GLOBS = ['packages/*', 'platform/*', 'apps/*', 'scripts'];

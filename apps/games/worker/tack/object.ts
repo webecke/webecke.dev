@@ -12,6 +12,7 @@
 import { WebeckeObject } from '@webecke/sdk/durable';
 import type { Env } from '../env';
 import { TackHost, type Socket } from './host';
+import { sendTurnNotices } from '../turns';
 import type { GameData, Seat } from './game';
 import type { Variant } from '../../shared/tack/rules';
 
@@ -49,6 +50,7 @@ export class TackGame extends WebeckeObject<Env> {
       db: env.DB,
       retryAt: (when) => this.setAlarm(when),
       now: () => new Date(),
+      notify: (n) => sendTurnNotices(env, n),
     });
   }
 
@@ -63,7 +65,7 @@ export class TackGame extends WebeckeObject<Env> {
   }
 
   /** Starts the game (from the Worker). False if this id is already taken. */
-  async create(input: { id: string; variant: Variant; host: Seat; hostPlaysX: boolean }): Promise<boolean> {
+  async create(input: { id: string; variant: Variant; host: Seat; hostPlaysX: boolean; guest?: Seat }): Promise<boolean> {
     return this.#host.create(input);
   }
 

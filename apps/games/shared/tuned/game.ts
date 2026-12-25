@@ -28,7 +28,7 @@ import {
   SWITCHES,
   TIMER_MS,
   WRITE_TOGETHER,
-  medianUp,
+  cluePoints,
   pointsFor,
   type ClientMessage,
   type GameView,
@@ -485,14 +485,14 @@ export function revealNow(d: GameData, who: Seat | null, ctx: Ctx): Change {
 
 /**
  * The signal shows: each locked needle scores by its band, and the one on the mic scores
- * the median of those. A needle that wasn't locked in doesn't count either way.
+ * double the median of those. A needle that wasn't locked in doesn't count either way.
  */
 function reveal(d: GameData, ctx: Ctx): Change {
   const r = d.round!;
   const needles: NeedleResult[] = r.tuners
     .filter((k) => k in r.needles)
     .map((k) => ({ key: k, name: byKey(d, k)?.name ?? '', at: r.needles[k]!, points: pointsFor(r.needles[k]!, r.signal) }));
-  const giverPoints = medianUp(needles.map((x) => x.points));
+  const giverPoints = cluePoints(needles.map((x) => x.points));
   const gained = new Map(needles.map((x) => [x.key, x.points]));
   gained.set(r.giver, giverPoints);
   const result: RoundResult = { n: r.n, giver: r.giver, giverName: r.giverName, ...CARDS[r.card]!, clue: r.clue, signal: r.signal, needles, giverPoints };

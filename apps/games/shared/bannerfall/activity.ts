@@ -186,7 +186,7 @@ export function partySetup(v: Pick<PartyView, 'map' | 'teams' | 'bots' | 'seats'
   };
 }
 
-const EVENT_KINDS = new Set<GameEvent['kind']>(['send', 'shot', 'hit', 'heal', 'fall', 'boom', 'grain', 'gate', 'keep', 'power', 'won']);
+const EVENT_KINDS = new Set<GameEvent['kind']>(['send', 'shot', 'hit', 'heal', 'fall', 'boom', 'grain', 'tower', 'keep', 'power', 'won']);
 const plain = (v: unknown) => (typeof v === 'number' && Number.isFinite(v)) || typeof v === 'boolean' || (typeof v === 'string' && v.length <= 20);
 
 /**
@@ -205,7 +205,7 @@ export function parseRunnerSnap(raw: unknown): Snap | null {
   if (!s) return null;
   for (const p of s.players) {
     if (p.name.length > 40 || !(p.slot === 0 || p.slot === 1) || p.troops.length > 6) return null;
-    if (!p.gates.every((g) => Number.isInteger(g) && g >= 0 && g < 4) || !p.powers.every((w) => w === 'catapult' || w === 'rally')) return null;
+    if (!p.powers.every((w) => w === 'catapult' || w === 'rally')) return null;
     if (!(p.bot === null || isBotLevel(p.bot)) || !Object.entries(p.ready).every(([k, v]) => isTroopId(k) && typeof v === 'number' && Number.isFinite(v))) return null;
   }
   if (s.events.length > 60) return null;

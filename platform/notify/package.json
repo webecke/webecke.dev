@@ -1,0 +1,25 @@
+{
+  "name": "@webecke/notify",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "webecke-notify: sends webecke.dev apps' notifications (web push). See docs/platform-spec.md.",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "keygen": "tsx scripts/keygen.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json && tsc -p test/tsconfig.json"
+  },
+  "dependencies": {
+    "@webecke/sdk": "*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261124.2",
+    "@types/node": "26.6.12",
+    "@webecke/account": "*",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12",
+    "wrangler": "4.168.0"
+  }
+}

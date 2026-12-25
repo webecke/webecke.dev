@@ -39,7 +39,7 @@ export function BannerfallPartyBanner({ tv }: { tv?: boolean }) {
       <div className="flex flex-col gap-2">
         <h2 className={cn('leading-none font-bold', tv ? 'text-8xl' : 'text-4xl sm:text-5xl')}>Bannerfall</h2>
         <p className={cn('opacity-90', tv ? 'max-w-2xl text-3xl' : 'max-w-lg sm:text-lg')}>
-          Two keeps, four gates each. Send your troops down the roads and bring down the other banner.
+          Two keeps and a river between. Drag your troops onto your side, storm the bridges and bring down the other banner.
         </p>
       </div>
     </section>

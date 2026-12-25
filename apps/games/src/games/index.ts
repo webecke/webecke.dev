@@ -4,7 +4,7 @@
  * routes in src/App.tsx.
  */
 import type { ComponentType } from 'react';
-import { Dices, Gamepad2, MessagesSquare, PartyPopper, Puzzle, Swords, type LucideIcon } from 'lucide-react';
+import { ClipboardList, Dices, Gamepad2, MessagesSquare, PartyPopper, Puzzle, Swords, type LucideIcon } from 'lucide-react';
 import { GAME_IDS, type GameId, type GameType } from '../../shared/games';
 import { today } from '../../shared/boards';
 import { loadProgress as waddleProgress } from './waddle/storage';
@@ -17,8 +17,12 @@ import { MakiIcon } from './maki/Sushi';
 import { OrbitIcon } from './orbit/OrbitIcon';
 import { HeistIcon } from './heist/art';
 import { CrownsIcon } from './crowns/art';
+import { MahjongIcon } from './mahjong/MahjongIcon';
 import { RoyaleIcon } from './royale/art';
 import { RangRiotIcon } from './rangriot/art';
+import { Connect4Icon } from './connect4/Connect4Icon';
+import { FillerIcon } from './filler/FillerIcon';
+import { DotsIcon } from './dots/DotsIcon';
 import { SkyfleetIcon } from './skyfleet/SkyfleetIcon';
 import { TidepoolIcon } from './tidepool/TidepoolIcon';
 import { ParryIcon } from './parry/ParryIcon';
@@ -48,6 +52,9 @@ import { BannerfallIcon } from './bannerfall/art';
 import { SolnoxIcon } from './solnox/art';
 import { LowstarIcon } from './lowstar/art';
 import { GemnookIcon } from './gemnook/art';
+import { WordwoodIcon } from './wordwood/art';
+import { NinefoldIcon } from './ninefold/art';
+import { SkullKingIcon } from './skullking/art';
 import type { Players } from './players';
 
 export interface Game {
@@ -95,6 +102,7 @@ export const TYPE_ICONS: Record<GameType, LucideIcon> = {
   brawl: Swords,
   party: PartyPopper,
   talk: MessagesSquare,
+  scores: ClipboardList,
 };
 
 /** The app's own look, for the games list and any game without a theme of its own. */
@@ -321,6 +329,42 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     players: { min: 1, max: 4, computer: true },
     theme: { name: 'heraldry', color: '#5a1530' },
   },
+  mahjong: {
+    slug: 'mahjong',
+    name: 'Mahjong',
+    hook: 'Four winds, one table',
+    tagline: 'Hong Kong Mahjong for four: draw, throw, claim, and race to four sets and a pair. Friends online, computers fill the seats.',
+    Icon: MahjongIcon,
+    players: { min: 1, max: 4, computer: true },
+    theme: { name: 'jade', color: '#0e4f3a' },
+  },
+  connect4: {
+    slug: 'connect4',
+    name: 'Connect 4',
+    hook: 'Line up four in a row',
+    tagline: 'Drop discs and be first to line up four. 2 players, a move whenever you like.',
+    Icon: Connect4Icon,
+    players: { min: 1, max: 2, computer: true },
+    theme: { name: 'connect4', color: '#1d3fae' },
+  },
+  filler: {
+    slug: 'filler',
+    name: 'Filler',
+    hook: 'Spread your color',
+    tagline: 'Pick a color, flood outward from your corner, and own more of the board. 2 players.',
+    Icon: FillerIcon,
+    players: { min: 1, max: 2, computer: true },
+    theme: { name: 'filler', color: '#3b2a63' },
+  },
+  dots: {
+    slug: 'dots',
+    name: 'Dots and Boxes',
+    hook: 'Close a box, go again',
+    tagline: 'Draw a line, close a box, go again. Own the most boxes. 2 players.',
+    Icon: DotsIcon,
+    players: { min: 1, max: 2, computer: true },
+    theme: { name: 'dots', color: '#1f4e5f' },
+  },
   royale: {
     slug: 'royale',
     name: 'Goat Royale',
@@ -442,7 +486,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     slug: 'bannerfall',
     name: 'Bannerfall',
     hook: 'Knights storm the enemy keep',
-    tagline: 'Two keeps, four gates each. Send squires, archers and knights down the roads to bring down the other banner: a campaign, the computer, friends on one device, or online.',
+    tagline: 'Two keeps and a river between. Drag squires, archers and knights onto your side, storm the bridges and bring down the other banner: a campaign, the computer, friends on one device, or online.',
     Icon: BannerfallIcon,
     players: { min: 1, max: 4, computer: true },
     theme: { name: 'bannerfall', color: '#2f4f8f' },
@@ -473,6 +517,43 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: GemnookIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'gemnook', color: '#3b2458' },
+  },
+  wordwood: {
+    slug: 'wordwood',
+    daily: {
+      label: 'Today’s search',
+      href: '/wordwood/today',
+      done: () => import('./wordwood/storage').then((m) => m.loadProgress().best[`daily:${today()}`] !== undefined),
+    },
+    name: 'Wordwood',
+    hook: 'Word search that grows',
+    tagline: 'A word search, level by level: bigger grids, more words, longer words, and new ways for them to hide.',
+    Icon: WordwoodIcon,
+    players: { min: 1, max: 1 },
+    theme: { name: 'wordwood', color: '#1f5c4c' },
+  },
+  ninefold: {
+    slug: 'ninefold',
+    daily: {
+      label: 'Today’s puzzle',
+      href: '/ninefold/today',
+      done: () => import('./ninefold/storage').then((m) => m.loadProgress().best[`daily:${today()}`] !== undefined),
+    },
+    name: 'Ninefold',
+    hook: 'Sudoku, quick or classic',
+    tagline: 'Sudoku, made fresh every time: quick 6×6 minis, classic 9×9s from easy to expert, endless levels and a puzzle a day. Notes, hints and a mistake limit you can turn off.',
+    Icon: NinefoldIcon,
+    players: { min: 1, max: 1 },
+    theme: { name: 'ninefold', color: '#2549b8' },
+  },
+  skullking: {
+    slug: 'skullking',
+    name: 'Skull King',
+    hook: 'Score the card game',
+    tagline: 'Keep score for Skull King at the table: enter bids and tricks, tap in the bonuses, and everyone can watch the score.',
+    Icon: SkullKingIcon,
+    players: { min: 2, max: 12 },
+    theme: { name: 'skullking', color: '#14505c' },
   },
 };
 

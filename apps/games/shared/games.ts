@@ -11,7 +11,7 @@
  * What kind of game it is: think or react, alone or together. The front page has a
  * section for each, in this order.
  *
- * - puzzle: think, alone. A puzzle each day (Waddles and Maki Loop have levels too);
+ * - puzzle: think, alone. A puzzle each day (Waddles, Maki Loop, Wordwood and Ninefold have levels too);
  *   Rounds is cases to solve, one decision at a time; Spellweave is a map of levels.
  * - arcade: react, alone. Endless runs for the best score; one handler and
  *   table for all. Pulse, the rhythm game, keeps its best scores on the phone instead,
@@ -30,8 +30,10 @@
  *   Clash of Quips is played only in a Webecke Party room.
  * - talk: games you play by talking, on one phone: questions that go a little deeper as
  *   you take turns, or twenty yes-or-no questions to guess what someone's thinking of.
+ * - scores: score trackers for games played with real cards at a real table. The phone does
+ *   the math and keeps the scorecard, and others can watch it live by a room's code; Skull King is the first.
  */
-export const GAME_TYPES = ['puzzle', 'arcade', 'turn-based', 'brawl', 'party', 'talk'] as const;
+export const GAME_TYPES = ['puzzle', 'arcade', 'turn-based', 'brawl', 'party', 'talk', 'scores'] as const;
 export type GameType = (typeof GAME_TYPES)[number];
 
 /** What the front page says about each game type. */
@@ -42,6 +44,7 @@ export const GAME_TYPE_INFO: Record<GameType, { name: string; blurb: string }> =
   brawl: { name: 'Brawl', blurb: 'Live and together: shove goats, throw boomerangs, storm a keep or race a level in pairs, on one screen or online.' },
   party: { name: 'Party', blurb: 'A whole room, everyone on their own phone.' },
   talk: { name: 'Talk', blurb: 'Games you play out loud, passing one phone: questions to get closer, or to guess.' },
+  scores: { name: 'Score tracker', blurb: 'Playing with real cards? One phone keeps score, and everyone can watch.' },
 };
 
 /**
@@ -55,6 +58,8 @@ export const GAME_TYPE_OF = {
   rounds: 'puzzle',
   weave: 'puzzle',
   gemnook: 'puzzle',
+  wordwood: 'puzzle',
+  ninefold: 'puzzle',
   dash: 'arcade',
   parry: 'arcade',
   slinger: 'arcade',
@@ -74,6 +79,10 @@ export const GAME_TYPE_OF = {
   orbit: 'turn-based',
   heist: 'turn-based',
   crowns: 'turn-based',
+  mahjong: 'turn-based',
+  connect4: 'turn-based',
+  filler: 'turn-based',
+  dots: 'turn-based',
   ember: 'turn-based',
   chalice: 'turn-based',
   lowstar: 'turn-based',
@@ -88,6 +97,7 @@ export const GAME_TYPE_OF = {
   quips: 'party',
   questions: 'talk',
   twenty: 'talk',
+  skullking: 'scores',
 } as const satisfies Record<string, GameType>;
 
 export type GameId = keyof typeof GAME_TYPE_OF;

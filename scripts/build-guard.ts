@@ -83,9 +83,9 @@ function deletedClasses(config: Record<string, unknown> | null): string[] {
 /** Problems with a builder bot's pull request; empty when it may go ahead. */
 export function buildGuard({ author, scope, changes, read }: GuardInput): string[] {
   if (!isBuilderBot(author)) return [];
-  if (!scope.app) return [`a builder’s pull request changes one app and nothing else (${scope.reason})`];
+  if (scope.apps?.length !== 1) return [`a builder’s pull request changes one app and nothing else (${scope.reason})`];
 
-  const slug = scope.app;
+  const slug = scope.apps[0]!;
   const dir = `apps/${slug}/`;
   const appJson = `${dir}app.json`;
   const before = json(read('base', appJson));
@@ -155,10 +155,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const scope = ciScope({
     changed: changes.map((c) => c.path),
     appExists: (slug) => read('head', `apps/${slug}/package.json`) !== null,
-    lockfileProblems: (slug) => lockfileDiff(lockAt(base), lockAt('HEAD'), slug).problems,
+    lockfile: () => lockfileDiff(lockAt(base), lockAt('HEAD')),
   });
   const problems = buildGuard({ author, scope, changes, read });
   for (const p of problems) console.error(`::error::Build guard: ${p}`);
   if (problems.length) process.exit(1);
-  console.error(`Build guard: ${author}’s change to apps/${scope.app} is within what builders may do.`);
+  console.error(`Build guard: ${author}’s change to apps/${scope.apps?.[0]} is within what builders may do.`);
 }

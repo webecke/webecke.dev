@@ -6,7 +6,7 @@
  * game, SVG for the pages around it.
  */
 import { cn } from '@webecke/ui';
-import { FIXES, FURNITURE, GRID, H, HALLS, PIPES, ROOMS, SEA, STATIONS, W, type Minigame } from '../../../shared/undertow/map';
+import { SEA, roomParts, type FurnitureKind, type GameMap, type Minigame, type Rect } from '../../../shared/undertow/map';
 import { SUITS } from '../../../shared/undertow/online';
 
 /** The station's drawing is laid out at this many units a tile. */
@@ -235,9 +235,11 @@ function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number,
 /**
  * Draws the whole station once: sea, hull, floors, furniture, consoles and pipes, with soft
  * shadows where the floor meets the walls and under everything standing on it. The shadows
- * have no direction, so they agree with a lamp wherever it is.
+ * have no direction, so they agree with a lamp wherever it is. Without `names`, whoever
+ * shows it writes the rooms' names themselves.
  */
-export function drawStation(scale = STATION_SCALE): HTMLCanvasElement {
+export function drawStation(map: GameMap, scale = STATION_SCALE, names = true): HTMLCanvasElement {
+  const { w: W, h: H, look } = map;
   const P = MAP_PX;
   const c = document.createElement('canvas');
   c.width = W * P * scale;
@@ -248,22 +250,42 @@ export function drawStation(scale = STATION_SCALE): HTMLCanvasElement {
   const ch = H * P;
   // The deep.
   const sea = g.createLinearGradient(0, 0, 0, ch);
-  sea.addColorStop(0, '#04172a');
-  sea.addColorStop(1, '#020a14');
+  sea.addColorStop(0, look.sea[0]);
+  sea.addColorStop(1, look.sea[1]);
   g.fillStyle = sea;
   g.fillRect(0, 0, cw, ch);
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 260; i++) {
-    g.fillStyle = `rgba(120, 220, 255, ${0.04 + rnd() * 0.12})`;
+    g.fillStyle = `rgba(${look.specks}, ${0.04 + rnd() * 0.12})`;
     g.beginPath();
     g.arc(rnd() * cw, rnd() * ch, 0.6 + rnd() * 1.8, 0, Math.PI * 2);
     g.fill();
   }
+  // What the rooms are inside: a ship's plates, rusted, with its ribs showing.
+  for (const shell of map.shells) {
+    g.save();
+    g.beginPath();
+    shell.forEach(([x, y], i) => (i ? g.lineTo(x * P, y * P) : g.moveTo(x * P, y * P)));
+    g.closePath();
+    const plates = g.createLinearGradient(0, 0, 0, ch);
+    plates.addColorStop(0, shade(look.wall[1], -0.35));
+    plates.addColorStop(1, shade(look.wall[1], -0.6));
+    g.fillStyle = plates;
+    g.fill();
+    g.clip();
+    g.strokeStyle = 'rgba(0, 0, 0, 0.3)';
+    g.lineWidth = 3;
+    for (let x = 2; x < W; x += 3) line(g, x * P, 0, x * P, ch);
+    g.strokeStyle = look.face[0];
+    g.lineWidth = 8;
+    g.stroke(new Path2D(`M${shell.map(([x, y]) => `${x * P} ${y * P}`).join('L')}Z`));
+    g.restore();
+  }
   // Floors: halls are grating, rooms are plates in their own tint.
-  const solid = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || GRID[y * W + x] === SEA;
-  for (const h of HALLS) {
-    g.fillStyle = '#1b2733';
+  const solid = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || map.grid[y * W + x] === SEA;
+  for (const h of map.halls) {
+    g.fillStyle = look.hall;
     g.fillRect(h.x * P, h.y * P, h.w * P, h.h * P);
     g.save();
     g.beginPath();
@@ -279,8 +301,21 @@ export function drawStation(scale = STATION_SCALE): HTMLCanvasElement {
     }
     g.restore();
   }
-  for (const r of ROOMS) {
-    g.fillStyle = r.tint;
+  for (const r of map.rooms) {
+    const parts = roomParts(r);
+    const x0 = Math.min(...parts.map((p) => p.x));
+    const y0 = Math.min(...parts.map((p) => p.y));
+    const x1 = Math.max(...parts.map((p) => p.x + p.w));
+    const y1 = Math.max(...parts.map((p) => p.y + p.h));
+    drawFloor({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, parts, r.tint);
+  }
+  /** A room's floor: laid over the whole box `r` it fits in, and cut to its `parts`. */
+  function drawFloor(r: Rect, parts: Rect[], tint: string) {
+    g.save();
+    g.beginPath();
+    for (const p of parts) g.rect(p.x * P, p.y * P, p.w * P, p.h * P);
+    g.clip();
+    g.fillStyle = tint;
     g.fillRect(r.x * P, r.y * P, r.w * P, r.h * P);
     // A little brighter in the middle, darker toward the corners.
     const mx = (r.x + r.w / 2) * P;
@@ -306,6 +341,7 @@ export function drawStation(scale = STATION_SCALE): HTMLCanvasElement {
         g.fillStyle = 'rgba(255,255,255,0.14)';
         g.fillRect(x * P + 3, y * P + 3, 2, 2);
       }
+    g.restore();
   }
   // Where the floor meets the hull, a soft shadow on the floor. Deeper under the walls
   // above (their faces stand over the floor in this view), lighter at the others.
@@ -357,15 +393,15 @@ export function drawStation(scale = STATION_SCALE): HTMLCanvasElement {
       const px = x * P;
       const py = y * P;
       const top = g.createLinearGradient(px, py, px, py + P);
-      top.addColorStop(0, '#3d546b');
-      top.addColorStop(1, '#2f4256');
+      top.addColorStop(0, look.wall[0]);
+      top.addColorStop(1, look.wall[1]);
       g.fillStyle = top;
       g.fillRect(px, py, P, P);
       // The face of the wall, where the floor is in front of it.
       if (!solid(x, y + 1)) {
         const face = g.createLinearGradient(px, py + P - 9, px, py + P);
-        face.addColorStop(0, '#5b7791');
-        face.addColorStop(1, '#3a5168');
+        face.addColorStop(0, look.face[0]);
+        face.addColorStop(1, look.face[1]);
         g.fillStyle = face;
         g.fillRect(px, py + P - 9, P, 9);
         g.fillStyle = 'rgba(200, 230, 255, 0.28)';
@@ -391,7 +427,7 @@ export function drawStation(scale = STATION_SCALE): HTMLCanvasElement {
     }
   }
   // Portholes along the top walls of the rooms.
-  for (const r of ROOMS) {
+  for (const r of map.rooms) {
     for (let x = r.x + 1; x < r.x + r.w - 1; x += 3) {
       if (!solid(x, r.y - 1)) continue;
       const cx = x * P + P / 2;
@@ -420,15 +456,15 @@ export function drawStation(scale = STATION_SCALE): HTMLCanvasElement {
     }
   }
   // Furniture and consoles stand on the floor: a soft shadow under each first.
-  for (const f of FURNITURE) {
+  for (const f of map.furniture) {
     const round = f.kind === 'tank' || f.kind === 'bell';
     dropShadow(g, scale, f.x * P + 2, f.y * P + 3, f.w * P - 4, f.h * P - 4, round ? (f.w * P) / 2 : 5, f.tall ? 0.7 : 0.5, f.tall ? 12 : 8);
   }
-  for (const s of [...STATIONS, ...FIXES]) dropShadow(g, scale, s.x * P - 11, s.y * P - 8, 22, 18, 4, 0.55, 6);
-  for (const f of FURNITURE) drawFurniture(g, f.kind, f.x * P, f.y * P, f.w * P, f.h * P);
-  for (const s of STATIONS) drawConsole(g, s.x * P, s.y * P, s.game);
-  for (const s of FIXES) drawConsole(g, s.x * P, s.y * P, s.game);
-  for (const p of PIPES) {
+  for (const s of [...map.stations, ...map.fixes]) dropShadow(g, scale, s.x * P - 11, s.y * P - 8, 22, 18, 4, 0.55, 6);
+  for (const f of map.furniture) drawFurniture(g, f.kind, f.x * P, f.y * P, f.w * P, f.h * P);
+  for (const s of map.stations) drawConsole(g, s.x * P, s.y * P, s.game);
+  for (const s of map.fixes) drawConsole(g, s.x * P, s.y * P, s.game);
+  for (const p of map.pipes) {
     // A grate in the floor: a dark hole with bars across it.
     const hole = g.createRadialGradient(p.x * P, p.y * P, 0, p.x * P, p.y * P, P * 0.4);
     hole.addColorStop(0, '#05090e');
@@ -450,11 +486,12 @@ export function drawStation(scale = STATION_SCALE): HTMLCanvasElement {
     g.lineWidth = 2;
     for (let i = -2; i <= 2; i++) line(g, p.x * P + i * 5, p.y * P - P * 0.3, p.x * P + i * 5, p.y * P + P * 0.3);
   }
+  if (!names) return c;
   // Room names, faint, on the floor.
   g.textAlign = 'center';
   g.font = `600 ${P * 0.42}px Inter, system-ui, sans-serif`;
   g.fillStyle = 'rgba(255,255,255,0.16)';
-  for (const r of ROOMS) g.fillText(r.name.toUpperCase(), (r.x + r.w / 2) * P, (r.y + r.h - 0.35) * P);
+  for (const r of map.rooms) g.fillText(r.name.toUpperCase(), (r.x + r.w / 2) * P, (r.y + r.h - 0.35) * P);
   return c;
 }
 
@@ -481,7 +518,8 @@ function dropShadow(g: CanvasRenderingContext2D, scale: number, x: number, y: nu
  * portholes), small and blurry: the stage lays it over the dark so the station shows
  * faintly where your lamp doesn't reach.
  */
-export function drawGlow(): HTMLCanvasElement {
+export function drawGlow(map: GameMap): HTMLCanvasElement {
+  const { w: W, h: H } = map;
   const P = 8;
   const c = document.createElement('canvas');
   c.width = W * P;
@@ -495,17 +533,21 @@ export function drawGlow(): HTMLCanvasElement {
     g.fillStyle = grad;
     g.fillRect((x - r) * P, (y - r) * P, r * 2 * P, r * 2 * P);
   };
-  for (const s of [...STATIONS, ...FIXES]) blob(s.x, s.y, 1.3, SCREEN[s.game], 0.55);
-  for (const f of FURNITURE) {
+  for (const s of [...map.stations, ...map.fixes]) blob(s.x, s.y, 1.3, SCREEN[s.game], 0.55);
+  for (const f of map.furniture) {
     const x = f.x + f.w / 2;
     const y = f.y + f.h / 2;
     if (f.kind === 'core') blob(x, y, 1.8, '#ff4fa3', 0.6);
     if (f.kind === 'pool') blob(x, y, 2.8, '#1fb6dd', 0.4);
     if (f.kind === 'bell') blob(x, y, 1, '#f2c14e', 0.4);
     if (f.kind === 'planter') blob(x, y, 1.6, '#3fbf5a', 0.3);
+    if (f.kind === 'boiler') blob(x, y, 1.6, '#ff8a3d', 0.5);
+    if (f.kind === 'vent') blob(x, y, 2.4, '#ff5a2a', 0.65);
+    if (f.kind === 'chandelier') blob(x, y, 2.6, '#ffd98a', 0.35);
+    if (f.kind === 'sub') blob(x + 2.4, y, 1.8, '#7fe8ff', 0.45);
   }
-  const solid = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || GRID[y * W + x] === SEA;
-  for (const r of ROOMS)
+  const solid = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || map.grid[y * W + x] === SEA;
+  for (const r of map.rooms)
     for (let x = r.x + 1; x < r.x + r.w - 1; x += 3) if (solid(x, r.y - 1)) blob(x + 0.5, r.y - 0.5, 0.8, '#7fd8ff', 0.35);
   return c;
 }
@@ -522,7 +564,7 @@ function line(g: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y
   g.stroke();
 }
 
-function drawFurniture(g: CanvasRenderingContext2D, kind: string, x: number, y: number, w: number, h: number) {
+function drawFurniture(g: CanvasRenderingContext2D, kind: FurnitureKind, x: number, y: number, w: number, h: number) {
   g.save();
   switch (kind) {
     case 'pool': {
@@ -643,8 +685,195 @@ function drawFurniture(g: CanvasRenderingContext2D, kind: string, x: number, y: 
       g.fill();
       break;
     }
+    case 'boiler': {
+      // A riveted drum with a fire door glowing in the middle.
+      const r = Math.min(w, h) / 2 - 2;
+      const [cx, cy] = [x + w / 2, y + h / 2];
+      const drum = g.createRadialGradient(cx - r * 0.3, cy - r * 0.4, r * 0.1, cx, cy, r);
+      drum.addColorStop(0, '#8a7468');
+      drum.addColorStop(1, '#3d302a');
+      g.fillStyle = drum;
+      disc(g, cx, cy, r);
+      g.strokeStyle = '#a08573';
+      g.lineWidth = 3;
+      g.stroke();
+      g.fillStyle = 'rgba(0,0,0,0.45)';
+      for (let i = 0; i < 10; i++) disc(g, cx + Math.cos((i / 5) * Math.PI) * r * 0.82, cy + Math.sin((i / 5) * Math.PI) * r * 0.82, 1.8);
+      const fire = g.createRadialGradient(cx, cy, 1, cx, cy, r * 0.5);
+      fire.addColorStop(0, '#ffe39a');
+      fire.addColorStop(0.5, '#ff8a3d');
+      fire.addColorStop(1, '#7a2410');
+      g.fillStyle = fire;
+      disc(g, cx, cy, r * 0.5);
+      g.strokeStyle = '#2a1d18';
+      g.lineWidth = 2.5;
+      for (let i = -1; i <= 1; i++) line(g, cx + i * r * 0.22, cy - r * 0.42, cx + i * r * 0.22, cy + r * 0.42);
+      break;
+    }
+    case 'crate': {
+      g.fillStyle = '#7a5b34';
+      g.fillRect(x + 2, y + 2, w - 4, h - 4);
+      g.strokeStyle = 'rgba(0,0,0,0.3)';
+      g.lineWidth = 1.5;
+      for (let i = 10; i < h - 4; i += 10) line(g, x + 2, y + i, x + w - 2, y + i);
+      g.strokeStyle = '#a57f4c';
+      g.lineWidth = 4;
+      line(g, x + 5, y + 5, x + w - 5, y + h - 5);
+      g.strokeRect(x + 4, y + 4, w - 8, h - 8);
+      break;
+    }
+    case 'wheel': {
+      // The ship's wheel, from above and behind.
+      const r = Math.min(w, h) / 2 - 8;
+      const [cx, cy] = [x + w / 2, y + h / 2];
+      g.fillStyle = '#33424c';
+      g.beginPath();
+      g.roundRect(x + 3, y + 3, w - 6, h - 6, 8);
+      g.fill();
+      g.strokeStyle = '#a8703a';
+      g.lineWidth = 4;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        line(g, cx, cy, cx + Math.cos(a) * (r + 6), cy + Math.sin(a) * (r + 6));
+      }
+      g.lineWidth = 6;
+      g.beginPath();
+      g.arc(cx, cy, r * 0.75, 0, Math.PI * 2);
+      g.stroke();
+      g.fillStyle = BRASS;
+      disc(g, cx, cy, 5);
+      break;
+    }
+    case 'piano': {
+      g.fillStyle = '#1c1518';
+      g.beginPath();
+      g.moveTo(x + 3, y + 3);
+      g.lineTo(x + 3, y + h - 3);
+      g.lineTo(x + w * 0.45, y + h - 3);
+      g.bezierCurveTo(x + w * 0.7, y + h - 3, x + w * 0.6, y + h * 0.55, x + w - 3, y + h * 0.5);
+      g.lineTo(x + w - 3, y + 3);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = '#5a4640';
+      g.lineWidth = 2;
+      g.stroke();
+      g.fillStyle = '#efe9da';
+      g.fillRect(x + 5, y + 6, 10, h - 12);
+      g.fillStyle = '#111';
+      for (let i = 10; i < h - 10; i += 7) g.fillRect(x + 5, y + i, 6, 3);
+      break;
+    }
+    case 'chandelier': {
+      // Fallen from the ballroom's ceiling: brass rings, with a few candles still lit.
+      const [cx, cy] = [x + w / 2, y + h / 2];
+      g.fillStyle = 'rgba(0,0,0,0.3)';
+      g.beginPath();
+      g.ellipse(cx, cy, w / 2 - 2, h / 2 - 2, 0, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = BRASS;
+      g.lineWidth = 4;
+      for (const k of [1, 0.55]) {
+        g.beginPath();
+        g.ellipse(cx, cy, (w / 2 - 8) * k, (h / 2 - 8) * k, 0, 0, Math.PI * 2);
+        g.stroke();
+      }
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const [px, py] = [cx + Math.cos(a) * (w / 2 - 8), cy + Math.sin(a) * (h / 2 - 8)];
+        if (i % 2 === 0) {
+          g.strokeStyle = BRASS_DARK;
+          g.lineWidth = 2;
+          line(g, cx, cy, px, py);
+        }
+        g.fillStyle = i % 3 ? '#fff2c2' : '#6b6152';
+        disc(g, px, py, 4);
+      }
+      g.fillStyle = 'rgba(200,240,255,0.7)';
+      disc(g, cx, cy, 6);
+      break;
+    }
+    case 'sub': {
+      // A little yellow submarine in its dock.
+      g.fillStyle = '#0a3345';
+      g.beginPath();
+      g.roundRect(x - 4, y - 4, w + 8, h + 8, 10);
+      g.fill();
+      const [cx, cy] = [x + w / 2, y + h / 2];
+      g.fillStyle = '#8a6a1c';
+      g.fillRect(x + 4, cy - h * 0.34, 14, h * 0.68);
+      const hull = g.createLinearGradient(0, y, 0, y + h);
+      hull.addColorStop(0, '#ffe07a');
+      hull.addColorStop(0.5, '#e8b62c');
+      hull.addColorStop(1, '#8f6a14');
+      g.fillStyle = hull;
+      g.beginPath();
+      g.ellipse(cx + 4, cy, w / 2 - 12, h / 2 - 10, 0, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = '#6b4f10';
+      g.lineWidth = 3;
+      g.stroke();
+      g.fillStyle = '#c4951f';
+      disc(g, cx - 6, cy, 17);
+      g.stroke();
+      g.fillStyle = '#7fe8ff';
+      disc(g, cx + w * 0.3, cy, 13);
+      g.stroke();
+      break;
+    }
+    case 'drill': {
+      // A drill rig over its hole.
+      const [cx, cy] = [x + w / 2, y + h / 2];
+      g.fillStyle = '#5b5348';
+      g.fillRect(x + 2, y + 2, w - 4, h - 4);
+      g.strokeStyle = '#e0a52c';
+      g.lineWidth = 7;
+      line(g, x + 8, y + 8, x + w - 8, y + h - 8);
+      line(g, x + w - 8, y + 8, x + 8, y + h - 8);
+      g.fillStyle = '#17120e';
+      disc(g, cx, cy, w * 0.24);
+      g.fillStyle = '#b9c2c9';
+      disc(g, cx, cy, w * 0.15);
+      g.strokeStyle = '#59636b';
+      g.lineWidth = 3;
+      for (let i = 0; i < 3; i++) {
+        g.beginPath();
+        g.arc(cx, cy, 4 + i * 4, i * 2, i * 2 + 3.6);
+        g.stroke();
+      }
+      break;
+    }
+    case 'vent': {
+      // A hot vent: a cone of black rock with fire in its mouth.
+      const [cx, cy] = [x + w / 2, y + h / 2];
+      g.fillStyle = '#1d1415';
+      g.beginPath();
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2;
+        const r = (w / 2 - 1) * (i % 2 ? 0.82 : 1);
+        g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      }
+      g.closePath();
+      g.fill();
+      g.strokeStyle = '#4d3532';
+      g.lineWidth = 3;
+      g.stroke();
+      const fire = g.createRadialGradient(cx, cy, 1, cx, cy, w * 0.3);
+      fire.addColorStop(0, '#fff0b0');
+      fire.addColorStop(0.4, '#ff7a2a');
+      fire.addColorStop(1, 'rgba(120, 20, 8, 0.1)');
+      g.fillStyle = fire;
+      disc(g, cx, cy, w * 0.3);
+      break;
+    }
   }
   g.restore();
+}
+
+/** A filled circle, left as the path so it can be stroked too. */
+function disc(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  g.beginPath();
+  g.arc(x, y, r, 0, Math.PI * 2);
+  g.fill();
 }
 
 const SCREEN: Record<Minigame, string> = {
