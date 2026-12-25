@@ -21,7 +21,7 @@ import type { BotLevel } from '../../shared/table/rules';
 import { CodeJoin } from '../components/CodeJoin';
 import { trackPlay } from '../plays';
 import { Link, navigate } from '../router';
-import { Curtain, GameOver, LEVEL_NAMES, Lobby, Panel, RecordCard, TableBar, TableMissing, TablePage, YourTables } from './parts';
+import { Curtain, GameOver, LEVEL_NAMES, Lobby, Panel, RecordCard, TableActions, TableBar, TableCode, TableMissing, TablePage, YourTables } from './parts';
 import { startLocal, useLocalTable, useOnlineTable, type LocalSeat } from './useTable';
 import { friendsNames } from './setup';
 
@@ -94,8 +94,9 @@ export function OnlineTable<V, O>({ ui, code }: { ui: TableGameUi<V, O>; code: s
   const home = `/${ui.game}`;
   if (!t) return <TableMissing gone={h.gone} code={code} home={home} name={ui.name} />;
   const { Board, Settings, HowTo } = ui;
+  const playing = (t.phase === 'playing' || t.phase === 'over') && !!t.state;
   return (
-    <TablePage title={`${ui.name} · ${code}`} back={home} backLabel={`Back to ${ui.name}`}>
+    <TablePage title={ui.name} back={home} backLabel={`Back to ${ui.name}`} action={playing && <TableActions t={t} connected={h.connected} send={h.send} />}>
       {h.error && <Alert variant="destructive"><AlertDescription>{h.error}</AlertDescription></Alert>}
       {t.phase === 'cancelled' && (
         <div className="flex flex-col items-center gap-4 py-8 text-center">
@@ -112,13 +113,14 @@ export function OnlineTable<V, O>({ ui, code }: { ui: TableGameUi<V, O>; code: s
           rules={<HowTo narrow />}
         />
       )}
-      {(t.phase === 'playing' || t.phase === 'over') && t.state && (
+      {playing && (
         <>
-          <TableBar t={t} connected={h.connected} send={h.send}>
+          <TableBar t={t}>
             {t.round > 1 && <span className="text-muted-foreground text-sm">Game {t.round}</span>}
           </TableBar>
           {t.phase === 'over' && <GameOver t={t} send={h.send} />}
           <Board t={t} stamp={stamp} onMove={t.phase === 'playing' ? (move) => h.send({ t: 'move', move }) : undefined} />
+          <TableCode code={code} />
         </>
       )}
     </TablePage>
@@ -135,9 +137,9 @@ export function ComputerTable<V, O>({ ui, foes, level }: { ui: TableGameUi<V, O>
   const send = (m: ClientMessage) => setError(local.sendAs(0, m));
   const { Board } = ui;
   return (
-    <TablePage title={ui.name} back={`/${ui.game}`} backLabel={`Back to ${ui.name}`}>
+    <TablePage title={ui.name} back={`/${ui.game}`} backLabel={`Back to ${ui.name}`} action={<TableActions t={t} connected send={send} />}>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-      <TableBar t={t} connected send={send}>
+      <TableBar t={t}>
         <span className="text-muted-foreground text-sm">Against the computer · {LEVEL_NAMES[level]}</span>
       </TableBar>
       {t.phase === 'over' && <GameOver t={t} onAgain={local.restart} />}
