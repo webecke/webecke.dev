@@ -1,4 +1,4 @@
-// Ninefold's rules: making puzzles (one answer, the right difficulty, the same from the
+// Sudoku's rules: making puzzles (one answer, the right difficulty, the same from the
 // same seed), solving them by reasoning, hints, clashes, stars, and the account save.
 import { describe, expect, it } from 'vitest';
 import {

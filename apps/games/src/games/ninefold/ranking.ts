@@ -1,4 +1,4 @@
-/** Words about where a Ninefold finish landed on the leaderboard, for the drawer. No React, so tests can use it. */
+/** Words about where a Sudoku finish landed on the leaderboard, for the drawer. No React, so tests can use it. */
 import { clock } from '../../../shared/boards';
 import type { SolveResult } from '../../../shared/ninefold-board';
 import { ordinal } from '../waddle/ranking';
