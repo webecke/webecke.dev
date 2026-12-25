@@ -1,7 +1,7 @@
 /**
  * The emotes, drawn for this app: flat shapes, no outlines, a few colors each and nothing
- * smaller than reads at 32px. Every shape is a middling color, so it shows on a white bubble
- * and on a dark page alike: no near-white or near-black at an edge. shared/emotes.ts lists them.
+ * smaller than reads at 32px. Every shape is a middling color, so it shows on a light page
+ * and on a dark one alike: no near-white or near-black at an edge. shared/emotes.ts lists them.
  */
 import type { ReactNode } from 'react';
 import type { Emote } from '../../shared/emotes';
@@ -204,6 +204,19 @@ const ART: Record<Emote, ReactNode> = {
 export function EmoteIcon({ emote, className }: { emote: Emote; className?: string }) {
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden>
+      {ART[emote]}
+    </svg>
+  );
+}
+
+/**
+ * An emote as a cut-out sticker, for floating over anything: the same shapes drawn fat and
+ * white underneath (`.emote-cut` in styles.css) make an outline that follows its edge.
+ */
+export function EmoteSticker({ emote, className }: { emote: Emote; className?: string }) {
+  return (
+    <svg viewBox="0 0 64 64" overflow="visible" className={className} aria-hidden>
+      <g className="emote-cut">{ART[emote]}</g>
       {ART[emote]}
     </svg>
   );

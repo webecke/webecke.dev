@@ -1,7 +1,7 @@
 /**
  * Reactions once a game is over: a row of buttons (`EmoteBar`), and everyone's emotes
- * floating up the screen like a live stream's (`EmoteFloats`), each in a bubble from
- * whoever sent it. `useEmotes` joins them to a game's socket. shared/emotes.ts has the set
+ * floating up the screen like a live stream's (`EmoteFloats`), each a sticker over the
+ * picture of whoever sent it. `useEmotes` joins them to a game's socket. shared/emotes.ts has the set
  * and the limit; the drawings are icons.tsx.
  *
  * What's floating lives in EmoteFloats alone, so an emote never re-renders the board.
@@ -9,7 +9,7 @@
 import { Avatar, cn } from '@webecke/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { EMOTES, EmoteLimit, isEmote, type Emote, type EmoteMessage } from '../../shared/emotes';
-import { EMOTE_NAMES, EmoteIcon } from './icons';
+import { EMOTE_NAMES, EmoteIcon, EmoteSticker } from './icons';
 
 type From = string | number;
 type Heard = (m: EmoteMessage<From>) => void;
@@ -109,8 +109,9 @@ export function EmoteFloats({ emotes, who, tv = false }: { emotes: Emotes; who: 
       if (!sender) return;
       const id = ++count.current;
       const r = Math.random();
-      // From the edge in: half the widest name, then somewhere in a narrow lane.
-      const inset = `${tv ? 5.5 + r * 8 : 5.2 + r * 5}em`;
+      // How far in from the edge. Each one takes the next lane, so two in a row don't cover each other.
+      const lane = tv ? Math.floor(id / 2) % 2 : id % 3;
+      const inset = `${tv ? 4 + lane * 6 + r * 1.5 : 3.8 + lane * 5 + r}em`;
       const style = { '--x': tv && id % 2 ? inset : `calc(100% - ${inset})`, '--sway': `${(Math.random() > 0.5 ? 1 : -1) * (0.5 + Math.random() * 0.8)}em`, '--rest': `${Math.random() * 40}%` } as CSSProperties;
       setFloats((f) => [...f.slice(1 - MOST), { id, emote: m.emote, name: sender.name, picture: sender.picture, style }]);
       const t = setTimeout(() => {
@@ -132,13 +133,8 @@ export function EmoteFloats({ emotes, who, tv = false }: { emotes: Emotes; who: 
       {floats.map((f) => (
         <span key={f.id} className="emote-float" style={f.style}>
           <span className="emote-sway">
-            <span className="emote-bubble">
-              <EmoteIcon emote={f.emote} className="size-full" />
-            </span>
-            <span className="emote-from">
-              <Avatar name={f.name} src={f.picture} className="size-[2em] shrink-0" />
-              <span className="truncate">{f.name}</span>
-            </span>
+            <EmoteSticker emote={f.emote} className="emote-sticker" />
+            <Avatar name={f.name} src={f.picture} className="emote-face" />
           </span>
         </span>
       ))}
