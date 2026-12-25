@@ -10,7 +10,7 @@ export const PODIUM = 3;
 export type Beat = 'place' | 'step' | 'drum' | 'win';
 
 export interface FinaleBeats {
-  /** When each row of the list comes in, in seconds, in the order given: last place first, up to 4th. */
+  /** When each row of the list comes in, in seconds, in the order given: 4th place down, after the winner. */
   rest: number[];
   /** When each step of the podium comes up, by place. Only places somebody has. */
   steps: Partial<Record<number, number>>;
@@ -36,13 +36,13 @@ export function placesOf(scores: readonly number[]): number[] {
  * `quick` skips the drumroll, for a game whose winner everyone just watched win.
  */
 export function finaleBeats(places: readonly number[], { crowned = true, quick = false }: { crowned?: boolean; quick?: boolean } = {}): FinaleBeats {
-  const listed = [...places].filter((p) => !crowned || p > PODIUM);
+  const listed = places.filter((p) => !crowned || p > PODIUM);
   const lead = quick ? 0.6 : LEAD;
   // The list takes 3 seconds at most, however many there are.
   const gap = Math.min(quick ? 0.15 : 0.4, 3 / Math.max(1, listed.length));
-  const rest = listed.map((_, i) => lead + (listed.length - 1 - i) * gap);
-  let t = lead + listed.length * gap;
-  if (!crowned) return { rest, steps: {}, drum: null, win: null, awards: t + 0.5 };
+  const list = (from: number) => listed.map((_, i) => from + i * gap);
+  if (!crowned) return { rest: list(lead), steps: {}, drum: null, win: null, awards: lead + listed.length * gap + 0.5 };
+  let t = lead;
   const steps: FinaleBeats['steps'] = {};
   for (let p = PODIUM; p > 1; p--) {
     if (!places.includes(p)) continue;
@@ -52,11 +52,13 @@ export function finaleBeats(places: readonly number[], { crowned = true, quick =
   const drum = quick ? null : t;
   const win = quick ? t : t + DRUM;
   steps[1] = win;
-  return { rest, steps, drum, win, awards: win + 2 };
+  // Nobody below the podium shows until the winner's had a moment: who's left would give it away.
+  const after = win + (quick ? 1 : 2);
+  return { rest: list(after), steps, drum, win, awards: after + (listed.length ? listed.length * gap + 0.5 : 0) };
 }
 
 /** How long phones wait to say who won while a TV shows it, in ms: until the winner's up and has had a moment. */
 export function finaleHoldMs(places: readonly number[], crowned: boolean): number {
   const { win } = finaleBeats(places, { crowned });
-  return win === null ? 0 : Math.round((win + 1.2) * 1000);
+  return win === null ? 0 : Math.round((win + 2) * 1000);
 }

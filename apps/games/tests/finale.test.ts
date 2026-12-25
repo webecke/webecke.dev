@@ -8,12 +8,12 @@ describe('the finale on the TV', () => {
     expect(placesOf([5, 9, 9, 2])).toEqual([3, 1, 1, 4]);
   });
 
-  it('goes from last place up to the winner, however many play', () => {
+  it('shows 3rd, 2nd and the winner, and only then 4th place down, however many play', () => {
     for (let n = 2; n <= 16; n++) {
       const b = finaleBeats(Array.from({ length: n }, (_, i) => i + 1));
-      const order = [...[...b.rest].reverse(), ...[3, 2, 1].flatMap((p) => b.steps[p] ?? [])];
+      const order = [...[3, 2, 1].flatMap((p) => b.steps[p] ?? []), ...b.rest, b.awards];
       expect(order).toEqual([...order].sort((x, y) => x - y));
-      expect(new Set(order).size).toBe(n);
+      expect(new Set(order).size).toBe(n + 1);
       expect(b.drum!).toBeLessThan(b.win!);
       expect(b.win!).toBeLessThan(10);
     }

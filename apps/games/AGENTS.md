@@ -731,8 +731,8 @@ with the shelf's games going by while none is picked (`.party-marquee` in
   `listen` outside React). The tests for these play a made-up game
   (`tests/party-runner.test.ts`).
 - **The finale** (`src/party/Finale.tsx`; `beats.ts` has its timing) is how a game with places
-  ends on the TV: the list fills in from last place up, then the podium, 3rd, 2nd, a
-  drumroll, and the winner with a crown and confetti, then the game's awards. People who
+  ends on the TV: the podium, 3rd, 2nd, a drumroll, and the winner with a crown and
+  confetti; only then everyone from 4th place down, and the game's awards. People who
   tie share a step; when nobody won there's just the list. Tuned In (awards in
   `src/games/tuned/awards.ts`: Clue of the night, Golden ear, Lost in space; its sounds
   play in time), Clash of Quips (who won the Grand Melee), Goat Royale and Rang Riot (`quick`: no drumroll, since

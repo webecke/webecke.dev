@@ -1,7 +1,7 @@
 /**
- * How a game ends on the party's TV, for any game with places: the list fills in from last
- * place up, then the podium comes up a step at a time, 3rd, 2nd, a drumroll, and the winner
- * with a crown and confetti, then the game's awards ("Best clue"). People who tie share a step.
+ * How a game ends on the party's TV, for any game with places: the podium comes up a
+ * step at a time, 3rd, 2nd, a drumroll, and the winner with a crown and confetti; only then
+ * everyone below it, 4th place down, and the game's awards ("Clue of the night"). People who tie share a step.
  *
  * It fills its (relative) parent; the game brings the background (`className`), its words
  * and its awards. beats.ts says when each thing happens. Sizes are in em, set from the
