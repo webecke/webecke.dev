@@ -97,8 +97,11 @@ function SectionTitle({ icon: Icon, id, children, extra }: { icon: LucideIcon; i
   );
 }
 
-/** A row that scrolls sideways on its own, out to the page's edges on a phone. */
-const SIDEWAYS = '-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-6 sm:px-6 [&::-webkit-scrollbar]:hidden';
+/**
+ * A row that scrolls sideways on its own, out to the page's edges on a phone. Up and down is
+ * off on purpose: with only overflow-x set, browsers let the row scroll that way too.
+ */
+const SIDEWAYS = '-mx-4 flex gap-3 overflow-x-auto overflow-y-hidden px-4 pb-1 [scrollbar-width:none] sm:-mx-6 sm:px-6 [&::-webkit-scrollbar]:hidden';
 
 // ---------- Your games ----------
 

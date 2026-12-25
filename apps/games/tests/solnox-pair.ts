@@ -10,10 +10,14 @@
  * - `Moves` finds where one character can get to in one short move (walk, hop, jump, wait)
  *   from a place, by running physics.ts, and remembers it.
  * - `solvePair` searches over where both wait and how the levers are.
+ *
+ * It runs on every pull request, so it's built to be quick without checking any less: a move
+ * is played again for another setting of the gates and lifts only if it went near one that
+ * differs, and the search numbers its places and settings rather than spelling them out.
  */
-import { overlaps, tileAt, type Level, type Role } from '../shared/solnox/level';
-import { BODY_H, STEP, bodyRect, newBody, step, type Body, type Input } from '../shared/solnox/physics';
-import { GATE_SECONDS, LIFT_SPEED, flagRect, gemRect, inDoor, nearLever, newWorld, plateRect, spawnPoint, wantsOn, type WorldState } from '../shared/solnox/world';
+import { overlaps, tileAt, type Level, type Rect, type Role } from '../shared/solnox/level';
+import { BODY_H, BODY_W, STEP, bodyRect, newBody, step, type Body, type Input } from '../shared/solnox/physics';
+import { GATE_SECONDS, LIFT_SPEED, PLATFORM_H, flagRect, gemRect, inDoor, nearLever, newWorld, plateRect, spawnPoint, wantsOn, type WorldState } from '../shared/solnox/world';
 
 const NONE: Input = { left: false, right: false, jump: false };
 
@@ -25,38 +29,76 @@ interface Place {
   gems: number[];
   flags: number[];
   /** Useful places to wait that this is: a plate `p:id`, a lever `l:id`, its door `door`, a flag `f:i`. */
-  spots: string[];
+  spots: Spot[];
   /** The gates and lifts it's near. */
   near: number[];
+  /** This place's number. */
+  n: number;
+  /** The furthest flag it touches, or -1. */
+  flag: number;
+  /** Where one move leads, by the number of the gates' and lifts' setting. */
+  moves: Move[][];
+  /** Standing still while one setting turns into another, by both their numbers. */
+  shifts: Map<number, Move | null>;
+  /** What was already played from here, by which move it was. */
+  played: Map<string, Played[]>;
+}
+interface Spot {
+  name: string;
+  /** This spot's number. */
+  n: number;
+  /** The plate it's on or the lever it's at, by its place in the level's list, or -1. */
+  plate: number;
+  lever: number;
+}
+/** A move played once, and what the gates and lifts it went near were doing: with those the same, it goes the same way. */
+interface Played {
+  met: number[];
+  how: string;
+  move: Move | null;
 }
 interface Move {
   to: Place;
   /** Touched on the way. */
   gems: number[];
   flags: number[];
+  /** The furthest flag touched on the way, or -1. */
+  flag: number;
 }
 
 /** What to press `s` seconds in; `up` is seconds since a spring threw it, or -1. */
 type Plan = (s: number, up: number) => Input;
 
-type Switches = { levers: Record<string, boolean>; plates: Record<string, boolean> };
+/** How far from a gate or lift a move has to stay for it not to matter: well over what a body covers in a step. */
+const CLEAR = 1;
+
+const furthest = (flags: number[]) => Math.max(-1, ...flags);
 
 class Moves {
   #level: Level;
   #role: Role;
   #places = new Map<string, Place>();
-  #moves = new Map<string, Move[]>();
-  #shifts = new Map<string, Move | null>();
+  #spots = new Map<string, Spot>();
+  /** Everywhere each gate and lift can be, open, shut or on the way. */
+  #sweeps: Rect[];
+  /** What the last #run went through. */
+  #path: Rect = { x: 0, y: 0, w: 0, h: 0 };
   /** Places a move from which can kill. */
-  readonly deadly = new Set<string>();
+  readonly deadly = new Set<Place>();
 
   constructor(level: Level, role: Role) {
     this.#level = level;
     this.#role = role;
+    this.#sweeps = level.devices.map((d) => {
+      if (d.kind === 'gate') return { x: d.x, y: d.y, w: d.w, h: d.h };
+      return { x: Math.min(d.x, d.x + d.to[0]), y: Math.min(d.y, d.y + d.to[1]), w: d.w + Math.abs(d.to[0]), h: PLATFORM_H + Math.abs(d.to[1]) };
+    });
   }
 
-  /** The devices each set of switches has on, as a string of 0s and 1s. */
-  bits = (s: Switches) => this.#level.devices.map((d) => (wantsOn({ ...s } as WorldState, d.by) ? '1' : '0')).join('');
+  /** How many places it has found. */
+  get size(): number {
+    return this.#places.size;
+  }
 
   /** Which gates and lifts one move from here could meet: only these matter, so far-off ones don't multiply the work. */
   #nearby(b: Body): number[] {
@@ -67,10 +109,35 @@ class Moves {
     });
   }
 
-  #bitsNear(place: Place, bits: string): string {
-    let near = '';
-    for (const i of place.near) near += bits[i];
-    return near;
+  /** What some of the gates and lifts are doing in a setting, as 0s and 1s. */
+  #bitsOf(some: number[], bits: string): string {
+    let out = '';
+    for (const i of some) out += bits[i];
+    return out;
+  }
+
+  /** Plays a move, unless it was played before with every gate and lift it went near doing the same (`how` says what, for some of them). */
+  #once(place: Place, id: string, how: (some: number[]) => string, play: () => Move | null): Move | null {
+    let list = place.played.get(id);
+    if (!list) place.played.set(id, (list = []));
+    for (const p of list) if (p.how === how(p.met)) return p.move;
+    const move = play();
+    const { x, y, w, h } = this.#path;
+    const path = { x: x - CLEAR, y: y - CLEAR, w: w + 2 * CLEAR, h: h + 2 * CLEAR };
+    const met = place.near.filter((i) => overlaps(path, this.#sweeps[i]!));
+    list.push({ met, how: how(met), move });
+    return move;
+  }
+
+  #spot(name: string): Spot {
+    let spot = this.#spots.get(name);
+    if (!spot) {
+      const [kind, id] = [name.slice(0, 2), name.slice(2)];
+      const at = (list: { id: string }[]) => list.findIndex((t) => t.id === id);
+      spot = { name, n: this.#spots.size, plate: kind === 'p:' ? at(this.#level.plates) : -1, lever: kind === 'l:' ? at(this.#level.levers) : -1 };
+      this.#spots.set(name, spot);
+    }
+    return spot;
   }
 
   /** The level round here alone (what physics.ts looks through each step), with its gates and lifts where these bits say, long settled. */
@@ -104,7 +171,20 @@ class Moves {
     for (const l of level.levers) if (nearLever(l, r)) spots.push(`l:${l.id}`);
     level.flags.forEach((f, i) => overlaps(r, flagRect(f)) && spots.push(`f:${i}`));
     if (inDoor(level, this.#role, r)) spots.push('door');
-    const place: Place = { key, body: { ...body }, t, spots, near: this.#nearby(body), ...this.#touch(body) };
+    const touch = this.#touch(body);
+    const place: Place = {
+      key,
+      body: { ...body },
+      t,
+      spots: spots.map((name) => this.#spot(name)),
+      near: this.#nearby(body),
+      ...touch,
+      n: this.#places.size,
+      flag: furthest(touch.flags),
+      moves: [],
+      shifts: new Map(),
+      played: new Map(),
+    };
     this.#places.set(key, place);
     return place;
   }
@@ -127,12 +207,19 @@ class Moves {
     let n = 0;
     const gems = new Set<number>();
     const flags = new Set<number>();
+    let [x0, y0, x1, y1] = [body.x, body.y, body.x, body.y];
+    const passed = () => (this.#path = { x: x0, y: y0, w: x1 - x0 + BODY_W, h: y1 - y0 + BODY_H });
     for (let s = -wait; s < minS + 3; s += STEP) {
       t += STEP * 1000;
       if (s >= minS && body.ground) landed = true;
       const res = step(level, world, body, this.#role, landed || s < 0 ? NONE : plan(s, sprang < 0 ? -1 : s - sprang), t);
+      if (body.x < x0) x0 = body.x;
+      else if (body.x > x1) x1 = body.x;
+      if (body.y < y0) y0 = body.y;
+      else if (body.y > y1) y1 = body.y;
       if (res.died) {
-        this.deadly.add(from.key);
+        passed();
+        this.deadly.add(from);
         return null;
       }
       if (res.sprang && sprang < 0) sprang = s;
@@ -142,8 +229,12 @@ class Moves {
         on.gems.forEach((g) => gems.add(g));
         on.flags.forEach((f) => flags.add(f));
       }
-      if (s >= minS && body.ground && Math.abs(body.vx) < 0.5) return { to: this.#place(body, t), gems: [...gems], flags: [...flags] };
+      if (s >= minS && body.ground && Math.abs(body.vx) < 0.5) {
+        passed();
+        return { to: this.#place(body, t), gems: [...gems], flags: [...flags], flag: furthest([...flags]) };
+      }
     }
+    passed();
     return null;
   }
 
@@ -157,28 +248,31 @@ class Moves {
     return this.#place(newBody(x, y), 0);
   }
 
-  /** Everywhere one move leads from here, with the gates and lifts as these bits say. */
-  from(place: Place, bits: string): Move[] {
-    const id = `${place.key}|${this.#bitsNear(place, bits)}`;
-    const had = this.#moves.get(id);
+  /** Everywhere one move leads from here, with the gates and lifts in this setting. */
+  from(place: Place, { n, bits }: Setting): Move[] {
+    const had = place.moves[n];
     if (had) return had;
+    const how = (some: number[]) => this.#bitsOf(some, bits);
     const w = this.#local(place.body, bits);
     const out = new Map<string, Move>();
     const beetle = this.#level.crawlers.find((c) => Math.abs(place.body.x - (c.x + c.to / 2)) < Math.abs(c.to) / 2 + 7 && Math.abs(place.body.y - c.y) < 7);
     // Near a beetle, the same move a moment later may be the one that lives.
     // Standing in its way is a way to go.
-    if (beetle && Math.abs(place.body.x - (beetle.x + beetle.to / 2)) < Math.abs(beetle.to) / 2 && Math.abs(place.body.y + BODY_H - beetle.y - 1) < 0.2) this.deadly.add(place.key);
+    if (beetle && Math.abs(place.body.x - (beetle.x + beetle.to / 2)) < Math.abs(beetle.to) / 2 && Math.abs(place.body.y + BODY_H - beetle.y - 1) < 0.2) this.deadly.add(place);
     const waits = beetle ? [0, 0.25, 0.5, 0.75].map((k) => k * beetle.period) : [0];
+    let plans = 0;
     const add = (plan: Plan, minS: number) => {
+      const id = plans++;
       for (const wait of waits) {
-        const m = this.#run(place, w, wait, plan, minS);
+        const m = this.#once(place, `${id},${wait}`, how, () => this.#run(place, w, wait, plan, minS));
         if (!m) continue;
         if (m.to === place && !m.gems.length) return;
         const was = out.get(m.to.key);
         if (was) {
           was.gems = [...new Set([...was.gems, ...m.gems])];
           was.flags = [...new Set([...was.flags, ...m.flags])];
-        } else out.set(m.to.key, m);
+          was.flag = furthest(was.flags);
+        } else out.set(m.to.key, { ...m });
         return;
       }
     };
@@ -201,32 +295,61 @@ class Moves {
             add((s, up) => (up < 0 ? { ...(s < 0.2 ? way(on) : NONE), jump: s < 0.1 } : up > 0.15 && up < 0.15 + far ? way(off) : NONE), 0.5);
           }
     if (this.#level.movers.length) {
-      const m = this.#run(place, w, 0, () => NONE, 0.4);
+      const m = this.#once(place, 'wait', how, () => this.#run(place, w, 0, () => NONE, 0.4));
       if (m) out.set(m.to.key, m);
     }
     const list = [...out.values()];
-    this.#moves.set(id, list);
+    place.moves[n] = list;
     return list;
   }
 
   /** Stands still while the gates and lifts go from one setting to another (riding one, maybe). Null if that kills it. */
-  shift(place: Place, was: string, now: string): Move | null {
-    if (was === now) return { to: place, gems: [], flags: [] };
-    const [a, b] = [this.#bitsNear(place, was), this.#bitsNear(place, now)];
-    if (a === b) return { to: place, gems: [], flags: [] };
-    const id = `${place.key}|${a}>${b}`;
-    if (this.#shifts.has(id)) return this.#shifts.get(id)!;
-    const w = this.#local(place.body, was);
-    let settle = 0;
-    w.near.forEach((i, at) => {
-      if (was[i] === now[i]) return;
-      w.world.devices[at] = { on: now[i] === '1', at: place.t, p0: was[i] === '1' ? 1 : 0 };
-      const d = this.#level.devices[i]!;
-      settle = Math.max(settle, d.kind === 'gate' ? GATE_SECONDS : Math.hypot(...d.to) / LIFT_SPEED);
-    });
-    const move = this.#run(place, w, 0, () => NONE, settle + 0.1);
-    this.#shifts.set(id, move);
+  shift(place: Place, was: Setting, now: Setting): Move | null {
+    const id = was.n * SETTINGS + now.n;
+    const had = place.shifts.get(id);
+    if (had !== undefined) return had;
+    const turned = place.near.filter((i) => was.bits[i] !== now.bits[i]);
+    let move: Move | null = { to: place, gems: [], flags: [], flag: -1 };
+    if (turned.length) {
+      const seconds = turned.map((i) => {
+        const d = this.#level.devices[i]!;
+        return d.kind === 'gate' ? GATE_SECONDS : Math.hypot(...d.to) / LIFT_SPEED;
+      });
+      const settle = Math.max(...seconds);
+      const how = (some: number[]) => `${this.#bitsOf(some, was.bits)}>${this.#bitsOf(some, now.bits)}`;
+      move = this.#once(place, `shift ${settle}`, how, () => {
+        const w = this.#local(place.body, was.bits);
+        w.near.forEach((i, at) => {
+          if (turned.includes(i)) w.world.devices[at] = { on: now.bits[i] === '1', at: place.t, p0: was.bits[i] === '1' ? 1 : 0 };
+        });
+        return this.#run(place, w, 0, () => NONE, settle + 0.1);
+      });
+    }
+    place.shifts.set(id, move);
     return move;
+  }
+}
+
+/** One way every gate and lift can be set: on or off each, as a string of 0s and 1s, and its number. */
+interface Setting {
+  n: number;
+  bits: string;
+}
+/** More settings than any level has, to number pairs of them. */
+const SETTINGS = 1 << 16;
+
+/** A list of whole numbers that grows, kept from one use to the next so it isn't made again each time. */
+class Numbers {
+  list = new Int32Array(1 << 12);
+
+  /** Makes room for `n` of them. New ones are 0. */
+  fit(n: number): Int32Array {
+    if (n > this.list.length) {
+      const was = this.list;
+      this.list = new Int32Array(Math.max(n, was.length * 2));
+      this.list.set(was);
+    }
+    return this.list;
   }
 }
 
@@ -246,115 +369,149 @@ export interface PairReach {
 interface State {
   at: [string, string];
   places: [Place, Place];
-  levers: string;
+  /** Which levers are pulled: a bit each, in the level's order. */
+  levers: number;
   flag: number;
 }
 
 export function solvePair(level: Level): PairReach {
   const moves: [Moves, Moves] = [new Moves(level, 0), new Moves(level, 1)];
   const reach: PairReach = { done: false, gems: new Set(), flags: new Set(), plates: new Set(), levers: new Set(), stuck: [], states: 0 };
-  const ids = level.levers.map((l) => l.id);
-  const leversOf = (s: string) => Object.fromEntries(ids.map((id, i) => [id, s[i] === '1']));
-  const flip = (s: string, id: string) => [...s].map((c, i) => (ids[i] === id ? (c === '1' ? '0' : '1') : c)).join('');
-  const wired = new Map<string, string>();
-  const bitsFor = (levers: string, plate: string | null) => {
-    const k = `${levers}|${plate}`;
-    let bits = wired.get(k);
-    if (bits === undefined) wired.set(k, (bits = moves[0].bits({ levers: leversOf(levers), plates: Object.fromEntries(level.plates.map((p) => [p.id, p.id === plate])) })));
-    return bits;
-  };
+  const pulls = 1 << level.levers.length;
+  const spell = (levers: number) => level.levers.map((_, i) => (levers & (1 << i) ? '1' : '0')).join('');
+  const settings = new Map<string, Setting>();
+  /** The gates' and lifts' setting for each way the levers can be, with nobody on a plate and then with each plate held. */
+  const wired = Array.from({ length: pulls }, (_, levers) =>
+    [-1, ...level.plates.keys()].map((held) => {
+      const world = {
+        ...newWorld(level),
+        levers: Object.fromEntries(level.levers.map((l, i) => [l.id, !!(levers & (1 << i))])),
+        plates: Object.fromEntries(level.plates.map((p, i) => [p.id, i === held])),
+      };
+      const bits = level.devices.map((d) => (wantsOn(world, d.by) ? '1' : '0')).join('');
+      let setting = settings.get(bits);
+      if (!setting) settings.set(bits, (setting = { n: settings.size, bits }));
+      return setting;
+    }),
+  );
+  if (settings.size > SETTINGS) throw new Error(`${level.name}: too many ways to set its gates and lifts`);
 
   interface End {
     spot: string;
     place: Place;
-    levers: string;
+    levers: number;
     flag: number;
   }
   const explored = new Map<string, { ends: End[]; dies: boolean }>();
+  // The queue of one `explore`: each step's place, levers, whether the plate is held (0 or 1) and flag.
+  const places: Place[] = [];
+  const [leversAt, heldAt, flagAt] = [new Numbers(), new Numbers(), new Numbers()];
+  // For each step of the queue, the steps that lead to it, as linked lists: a step's first link, and each link's step and next link.
+  const [firstLink, linkFrom, linkNext] = [new Numbers(), new Numbers(), new Numbers()];
+  // Which step has each place, levers and held, plus `base`, which goes up by a queue's length each time so older entries don't count.
+  const seen = new Numbers();
+  let base = 1;
+  const covered = new Numbers();
+
   /** Everywhere `role` can go and wait, while the other waits at `other`. */
-  const explore = (role: Role, from: Place, levers: string, other: string): { ends: End[]; dies: boolean } => {
-    const plate = other.startsWith('p:') ? other.slice(2) : null;
-    const pull = other.startsWith('l:') ? other.slice(2) : null;
-    const id = `${role}|${from.key}|${levers}|${plate || pull ? other : '-'}`;
+  const explore = (role: Role, from: Place, levers: number, other: string): { ends: End[]; dies: boolean } => {
+    const plate = other.startsWith('p:') ? level.plates.findIndex((p) => p.id === other.slice(2)) : -1;
+    const pull = other.startsWith('l:') ? level.levers.findIndex((l) => l.id === other.slice(2)) : -1;
+    const id = `${role}|${from.n}|${levers}|${plate >= 0 || pull >= 0 ? other : '-'}`;
     const had = explored.get(id);
     if (had) return had;
-    const ends = new Map<string, End>();
-    const seen = new Map<string, number>();
-    /** For each step of the queue, the steps that lead to it. */
-    const into: number[][] = [];
+    const mine = moves[role];
+    const ends = new Map<number | string, End>();
+    let length = 0;
+    let links = 1;
     let at = -1;
-    const queue: { place: Place; levers: string; held: boolean; flag: number }[] = [];
     let dies = false;
-    const push = (move: Move | null, levers: string, held: boolean, flagBefore: number) => {
+    const push = (move: Move | null, levers: number, held: number, flagBefore: number) => {
       if (!move) {
         dies = true;
         return;
       }
       const place = move.to;
-      const flag = Math.max(flagBefore, ...move.flags);
+      const k = (place.n * pulls + levers) * 2 + held;
+      const table = seen.fit((mine.size * pulls + pulls) * 2);
+      let i = table[k]! - base;
+      if (i < 0) {
+        i = length++;
+        table[k] = base + i;
+        places[i] = place;
+        leversAt.fit(length)[i] = levers;
+        heldAt.fit(length)[i] = held;
+        flagAt.fit(length)[i] = Math.max(flagBefore, move.flag);
+        firstLink.fit(length)[i] = 0;
+      }
       for (const g of move.gems) reach.gems.add(g);
       for (const f of move.flags) reach.flags.add(f);
-      const k = `${place.key}|${levers}|${held}`;
-      const had = seen.get(k);
-      if (had !== undefined) return void into[had]!.push(at);
-      seen.set(k, queue.length);
-      into.push(at < 0 ? [] : [at]);
-      queue.push({ place, levers, held, flag });
+      if (at < 0) return;
+      linkFrom.fit(links + 1)[links] = at;
+      linkNext.fit(links + 1)[links] = firstLink.list[i]!;
+      firstLink.list[i] = links++;
     };
-    push({ to: from, gems: [], flags: [] }, levers, true, -1);
-    for (at = 0; at < queue.length; at++) {
-      const n = queue[at]!;
-      const bits = bitsFor(n.levers, n.held ? plate : null);
-      for (const g of n.place.gems) reach.gems.add(g);
-      for (const spot of n.place.spots) {
-        if (spot.startsWith('p:')) reach.plates.add(spot.slice(2));
-        if (spot.startsWith('l:')) reach.levers.add(spot.slice(2));
-        if (n.held || !plate) {
-          const k = `${spot}|${n.levers}`;
-          if (!ends.has(k)) ends.set(k, { spot, place: n.place, levers: n.levers, flag: Math.max(n.flag, ...n.place.flags) });
+    push({ to: from, gems: [], flags: [], flag: -1 }, levers, 1, -1);
+    for (at = 0; at < length; at++) {
+      const place = places[at]!;
+      const [levers, held, flag] = [leversAt.list[at]!, heldAt.list[at]!, flagAt.list[at]!];
+      const now = wired[levers]![held ? plate + 1 : 0]!;
+      for (const g of place.gems) reach.gems.add(g);
+      for (const spot of place.spots) {
+        if (spot.plate >= 0) reach.plates.add(level.plates[spot.plate]!.id);
+        if (spot.lever >= 0) reach.levers.add(level.levers[spot.lever]!.id);
+        if (held || plate < 0) {
+          const k = spot.n * pulls + levers;
+          if (!ends.has(k)) ends.set(k, { spot: spot.name, place, levers, flag: Math.max(flag, place.flag) });
         }
-        if (spot.startsWith('l:')) {
-          const next = flip(n.levers, spot.slice(2));
-          push(moves[role].shift(n.place, bits, bitsFor(next, n.held ? plate : null)), next, n.held, n.flag);
+        if (spot.lever >= 0) {
+          const next = levers ^ (1 << spot.lever);
+          push(mine.shift(place, now, wired[next]![held ? plate + 1 : 0]!), next, held, flag);
         }
       }
       // The one waiting steps off their plate or back on, or pulls their lever.
-      if (plate) push(moves[role].shift(n.place, bits, bitsFor(n.levers, n.held ? null : plate)), n.levers, !n.held, n.flag);
-      if (pull) push(moves[role].shift(n.place, bits, bitsFor(flip(n.levers, pull), null)), flip(n.levers, pull), n.held, n.flag);
-      for (const m of moves[role].from(n.place, bits)) push(m, n.levers, n.held, n.flag);
-      dies ||= moves[role].deadly.has(n.place.key);
+      if (plate >= 0) push(mine.shift(place, now, wired[levers]![held ? 0 : plate + 1]!), levers, 1 - held, flag);
+      if (pull >= 0) push(mine.shift(place, now, wired[levers ^ (1 << pull)]![0]!), levers ^ (1 << pull), held, flag);
+      for (const m of mine.from(place, now)) push(m, levers, held, flag);
+      dies ||= mine.deadly.has(place);
     }
     // Somewhere with no way on to anywhere useful is a place to end up too (a pit, a shut room).
-    const covered = new Set<number>();
-    const cover = (from: number[]) => {
-      const todo = [...from];
+    const done = covered.fit(length).fill(0, 0, length);
+    const todo: number[] = [];
+    const cover = (i: number) => {
+      todo.push(i);
       while (todo.length) {
         const i = todo.pop()!;
-        if (covered.has(i)) continue;
-        covered.add(i);
-        todo.push(...into[i]!);
+        if (done[i]) continue;
+        done[i] = 1;
+        for (let l = firstLink.list[i]!; l; l = linkNext.list[l]!) if (!done[linkFrom.list[l]!]) todo.push(linkFrom.list[l]!);
       }
     };
-    const settled = (i: number) => queue[i]!.held || !plate;
-    cover(queue.flatMap((n, i) => (settled(i) && n.place.spots.length ? [i] : [])));
-    for (let i = queue.length - 1; i >= 0; i--) {
-      if (covered.has(i) || !settled(i)) continue;
-      const n = queue[i]!;
-      const spot = `lost:${n.place.key}`;
-      ends.set(`${spot}|${n.levers}`, { spot, place: n.place, levers: n.levers, flag: n.flag });
-      cover([i]);
+    const settled = (i: number) => heldAt.list[i] || plate < 0;
+    for (let i = 0; i < length; i++) if (settled(i) && places[i]!.spots.length) cover(i);
+    for (let i = length - 1; i >= 0; i--) {
+      if (done[i] || !settled(i)) continue;
+      const spot = `lost:${places[i]!.key}`;
+      const levers = leversAt.list[i]!;
+      ends.set(`${spot}|${levers}`, { spot, place: places[i]!, levers, flag: flagAt.list[i]! });
+      cover(i);
+    }
+    base += length;
+    if (base > 2 ** 30) {
+      seen.list.fill(0);
+      base = 1;
     }
     const list = { ends: [...ends.values()], dies };
     explored.set(id, list);
     return list;
   };
 
-  const keyOf = (s: State) => `${s.at.join(' ')} [${s.levers}] ${s.flag}`;
+  const keyOf = (s: State) => `${s.at.join(' ')} [${spell(s.levers)}] ${s.flag}`;
   const starts = ([0, 1] as Role[]).map((r) => {
     const p = spawnPoint(level, newWorld(level), 0, r, BODY_H);
     return moves[r].at(p.x, p.y);
   }) as [Place, Place];
-  const first: State = { at: ['start', 'start'], places: starts, levers: '0'.repeat(ids.length), flag: -1 };
+  const first: State = { at: ['start', 'start'], places: starts, levers: 0, flag: -1 };
   const states = new Map<string, State>([[keyOf(first), first]]);
   const back = new Map<string, string[]>();
   const search = (falls: boolean) => {

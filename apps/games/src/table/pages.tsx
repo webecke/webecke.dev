@@ -19,6 +19,7 @@ import type { ClientMessage, TableView } from '../../shared/table/online';
 import type { TableGameId } from '../../shared/table/games';
 import type { BotLevel } from '../../shared/table/rules';
 import { CodeJoin } from '../components/CodeJoin';
+import { EmoteBar, EmoteFloats } from '../emotes/Emotes';
 import { trackPlay } from '../plays';
 import { Link, navigate } from '../router';
 import { Curtain, GameOver, LEVEL_NAMES, Lobby, Panel, RecordCard, TableActions, TableBar, TableCode, TableMissing, TablePage, YourTables } from './parts';
@@ -118,7 +119,14 @@ export function OnlineTable<V, O>({ ui, code }: { ui: TableGameUi<V, O>; code: s
           <TableBar t={t}>
             {t.round > 1 && <span className="text-muted-foreground text-sm">Game {t.round}</span>}
           </TableBar>
-          {t.phase === 'over' && <GameOver t={t} send={h.send} />}
+          {t.phase === 'over' && (
+            <GameOver
+              t={t}
+              send={h.send}
+              emotes={t.you !== null && <EmoteBar emotes={h.emotes} you={t.you} onEmote={(emote) => h.send({ t: 'emote', emote })} disabled={!h.connected} />}
+            />
+          )}
+          <EmoteFloats emotes={h.emotes} who={(from) => t.seats[Number(from)] ?? null} />
           <Board t={t} stamp={stamp} onMove={t.phase === 'playing' ? (move) => h.send({ t: 'move', move }) : undefined} />
           <TableCode code={code} />
         </>

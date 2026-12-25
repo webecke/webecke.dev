@@ -5,6 +5,7 @@
  * wins. Pages know seats by a short `key`; a seat's secret (the phone's own id) and any
  * account id never leave the Worker. No React.
  */
+import { isEmote, type Emote, type EmoteMessage } from '../emotes';
 import type { ActivityId } from './activities';
 import type { RunsOn } from './activity';
 
@@ -141,13 +142,15 @@ export type ClientMessage =
   | { t: 'pause' }
   | { t: 'resume' }
   | { t: 'act'; m: unknown }
+  /** A reaction, once a game is over (shared/emotes.ts): passed on, never saved. */
+  | { t: 'emote'; emote: Emote }
   /** From the page running the game: for its rules (`runner` in activity.ts). */
   | { t: 'run'; m: unknown }
   /** A stream message (`stream` in activity.ts): passed on, never saved. */
   | { t: 's'; m: unknown };
 
 /** `s`: a stream message, from a seat, or null from the runner or the rules. */
-export type ServerMessage = { t: 'state'; game: RoomView } | { t: 'error'; message: string } | { t: 'gone' } | { t: 's'; from: string | null; m: unknown };
+export type ServerMessage = { t: 'state'; game: RoomView } | { t: 'error'; message: string } | { t: 'gone' } | { t: 's'; from: string | null; m: unknown } | EmoteMessage<string>;
 
 const isKey = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{1,12}$/.test(v);
 
@@ -192,6 +195,8 @@ export function parseClientMessage(raw: unknown, activities: readonly string[]):
       if (typeof o.activity !== 'string' || !activities.includes(o.activity)) return null;
       return { t: 'pick', activity: o.activity as ActivityId, settings: o.settings ?? null };
     }
+    case 'emote':
+      return isEmote(o.emote) ? { t: 'emote', emote: o.emote } : null;
     case 'act':
     case 'run':
     case 's':
