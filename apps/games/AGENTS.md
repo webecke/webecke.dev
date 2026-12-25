@@ -730,6 +730,16 @@ with the shelf's games going by while none is picked (`.party-marquee` in
   game's phone and TV screens get a `stream` port (`src/party/stream.ts`: `send`, and
   `listen` outside React). The tests for these play a made-up game
   (`tests/party-runner.test.ts`).
+- **The finale** (`src/party/Finale.tsx`; `beats.ts` has its timing) is how a game with places
+  ends on the TV: the list fills in from last place up, then the podium, 3rd, 2nd, a
+  drumroll, and the winner with a crown and confetti, then the game's awards. People who
+  tie share a step; when nobody won there's just the list. Tuned In (awards in
+  `src/games/tuned/awards.ts`: Clue of the night, Golden ear, Lost in space; its sounds
+  play in time), Clash of Quips (who won the Grand Melee), Goat Royale and Rang Riot (`quick`: no drumroll, since
+  everyone just watched it) use it; Quest has its own. A new game with places should too.
+  So phones don't give the winner away, a game may set `finaleMs` in its screens: while a
+  TV is on, phones that saw the game end say "Look up!" that long first. The host's What
+  next? is there throughout.
 - **The rest of the shelf** (`shared/<game>/activity.ts`, screens in each game's folder):
   **Mafia** and **Undertow** run on the server (Mafia keeps its records; Undertow's clock
   is the room's, and its Leave leaves the dive, not the room: you count as gone, watch the

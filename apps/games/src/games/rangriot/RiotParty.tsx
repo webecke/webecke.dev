@@ -18,12 +18,13 @@ import { CRITTERS } from '../../../shared/rangriot/online';
 import { IDLE, MAX_CRITTERS, POWER_NAMES, TARGETS, newRiot, type BotLevel, type Input } from '../../../shared/rangriot/rules';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { EndGameButton, EndGameIcon, PauseGameIcon } from '../../components/EndGame';
+import { Finale } from '../../party/Finale';
 import type { StreamPort } from '../../party/stream';
 import { LEVEL_NAMES, Segmented } from '../../table/parts';
 import { useFullscreen } from '../../tv';
 import { CritterFace, RangRiotIcon } from './art';
 import { TouchPad, buzz } from './controls';
-import { ARENA_OPTIONS, Banners, Pips, Results, ScoreStrip, SoundButton, useMatchSounds } from './RiotPages';
+import { ARENA_OPTIONS, Banners, Pips, ScoreStrip, SoundButton, useMatchSounds } from './RiotPages';
 import { useRiot, type Board, type Match } from './useRiot';
 
 type Send = (m: RoomMessage) => void;
@@ -317,7 +318,7 @@ function hudOf(board: Board): Hud {
   return { phase: board.phase, round: board.round, critters: board.critters.map((c, i) => ({ points: board.scores[i]!, alive: c.alive, kos: c.kos, ammo: c.ammo })), winner };
 }
 
-/** A board for the shared `Results`, from what the lead TV said. */
+/** The match's scoreboard at the end, from what the lead TV said. */
 function boardOfHud(hud: Hud, target: number): Board {
   return {
     phase: hud.phase,
@@ -393,10 +394,44 @@ export function RiotTv({ view, room, connected, corner, send, stream }: { view: 
     if (room.runner && connected && hudText && !over) send({ t: 'run', m: JSON.parse(hudText) as Hud });
   }, [room.runner, connected, hudText, over, send]);
 
-  const ended = !run && over && v.hud?.phase === 'over' ? boardOfHud(v.hud, v.settings.target) : null;
+  const ended = over && v.hud?.phase === 'over' ? boardOfHud(v.hud, v.settings.target) : null;
   const slotIndexes = v.slots.map((_, i) => i);
+  const fullButton = fs.can && (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="text-white hover:bg-white/10 hover:text-white"
+      onClick={fs.toggle}
+      aria-label={fs.on ? 'Leave full screen' : 'Full screen'}
+    >
+      {fs.on ? <Minimize /> : <Maximize />}
+    </Button>
+  );
+  // The champion first, then by points, then by KOs.
+  const order = ended ? [...slotIndexes].sort((a, b) => Number(b === ended.champ) - Number(a === ended.champ) || ended.scores[b]! - ended.scores[a]! || ended.critters[b]!.kos - ended.critters[a]!.kos) : [];
   return (
     <div className="relative flex h-svh flex-col overflow-hidden bg-[linear-gradient(160deg,#0f4c5c,#13293d)] text-white">
+      {ended && (
+        <Finale
+          key={act.game}
+          quick
+          crowned
+          title="Rang Riot"
+          headline={`${names[order[0]!]} wins!`}
+          rows={order.map((i, at) => ({
+            key: String(i),
+            name: names[i]!,
+            picture: null,
+            face: <CritterFace slot={i} className="size-full" />,
+            place: at + 1,
+            score: ended.scores[i]!,
+            unit: ended.scores[i] === 1 ? 'pt' : 'pts',
+          }))}
+          corner={corner}
+          controls={fullButton}
+          className="bg-[#0b1d2b]/85 backdrop-blur-sm"
+        />
+      )}
       <div className="flex items-center gap-4 px-[2vw] py-[1.2vh]">
         <RangRiotIcon className="size-[2.6em] rounded-xl" />
         <span className="font-heading text-[1.6em] font-bold">Rang Riot</span>
@@ -408,17 +443,7 @@ export function RiotTv({ view, room, connected, corner, send, stream }: { view: 
         )}
         <span className="rounded-2xl bg-white/15 px-4 py-1">{corner}</span>
         {run && <SoundButton className="text-white hover:bg-white/10 hover:text-white" />}
-        {fs.can && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="text-white hover:bg-white/10 hover:text-white"
-            onClick={fs.toggle}
-            aria-label={fs.on ? 'Leave full screen' : 'Full screen'}
-          >
-            {fs.on ? <Minimize /> : <Maximize />}
-          </Button>
-        )}
+        {fullButton}
       </div>
       {run ? (
         <div className="relative mx-[2vw] mb-[2vh] min-h-0 flex-1 overflow-hidden rounded-[2em]">
@@ -427,9 +452,6 @@ export function RiotTv({ view, room, connected, corner, send, stream }: { view: 
             <>
               <ScoreStrip board={board} names={names} slots={slotIndexes} className="absolute inset-x-3 top-3 text-[1.1em]" />
               <Banners board={board} names={names} />
-              {board.phase === 'over' && (
-                <Results board={board} names={names} slots={slotIndexes} extra={<p className="text-muted-foreground">The host can play again from their phone.</p>} />
-              )}
             </>
           )}
         </div>
@@ -444,7 +466,6 @@ export function RiotTv({ view, room, connected, corner, send, stream }: { view: 
             </p>
           )}
           <Scoreboard v={v} names={names} big className="w-full max-w-[60em] grid-cols-2 text-[1.3em] lg:grid-cols-3" />
-          {ended && <Results board={ended} names={names} slots={slotIndexes} extra={<p className="text-muted-foreground">The host can play again from their phone.</p>} />}
         </div>
       )}
     </div>

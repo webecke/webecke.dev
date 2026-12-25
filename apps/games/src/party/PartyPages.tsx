@@ -42,7 +42,7 @@ import {
   Hand,
   OctagonX,
 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { ActivityId } from '../../shared/party/activities';
 import { NAME_MAX, type ClientMessage, type RoomView, type SeatView } from '../../shared/party/online';
 import { CodeJoin } from '../components/CodeJoin';
@@ -53,7 +53,7 @@ import { useFullscreen, useTvScreen } from '../tv';
 import { holdReloads } from '../build';
 import { useLiveSocket } from '../useLiveSocket';
 import { gameOf } from '../games';
-import { useScreens } from './activities';
+import { useScreens, type ActivityScreens } from './activities';
 import { SHELF, SHELF_IDS } from './shelf';
 import { listNames } from './words';
 import { useStreamPort, type StreamPort } from './stream';
@@ -322,6 +322,7 @@ function NowPlaying({ room, send, stream, disabled, error }: { room: RoomView; s
   const screens = useScreens(act.id);
   const inIt = !!room.you && act.players.includes(room.you);
   const over = act.winners !== null;
+  const waiting = useFinaleWait(room, screens);
   return (
     <>
       <div className="bg-muted/60 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl px-4 py-2">
@@ -330,7 +331,12 @@ function NowPlaying({ room, send, stream, disabled, error }: { room: RoomView; s
           {ui.name} <span className="text-muted-foreground font-normal">· game {act.game}</span>
         </span>
       </div>
-      {over && <Winners room={room} />}
+      {waiting && (
+        <p className="bg-(--brand-accent)/15 flex items-center gap-2 rounded-2xl px-4 py-3 text-lg font-semibold" role="status">
+          <Tv className="text-(--brand-accent) size-5 shrink-0" aria-hidden /> Look up! The final scores are on the TV.
+        </p>
+      )}
+      {over && !waiting && <Winners room={room} />}
       {over && <WhatNext room={room} send={send} disabled={disabled} />}
       {!inIt && !over && (
         <p className="text-muted-foreground">
@@ -343,9 +349,30 @@ function NowPlaying({ room, send, stream, disabled, error }: { room: RoomView; s
       )}
       {!room.you && !room.kicked && <JoinPanel room={room} send={send} disabled={disabled} />}
       {act.runnerHere === false && act.runsOn !== 'server' && !over && <RunnerAway room={room} />}
-      {screens ? <screens.Phone view={act.view} room={room} send={send} stream={stream} disabled={disabled} error={error} /> : <GettingReady id={act.id} className="py-6" />}
+      {waiting ? null : screens ? <screens.Phone view={act.view} room={room} send={send} stream={stream} disabled={disabled} error={error} /> : <GettingReady id={act.id} className="py-6" />}
     </>
   );
+}
+
+/**
+ * While a TV counts up to who won, phones don't give it away. Only for a page that saw the
+ * game end, so opening it later shows the result straight away.
+ */
+function useFinaleWait(room: RoomView, screens: ActivityScreens | null): boolean {
+  const act = room.activity!;
+  const over = act.winners !== null;
+  const [, bump] = useState(0);
+  const seen = useRef<{ game: number; until: number | null } | null>(null);
+  if (!over) seen.current = { game: act.game, until: null };
+  else if (seen.current?.game === act.game) seen.current.until ??= Date.now() + (screens?.finaleMs?.(act.view) ?? 0);
+  const until = over && room.tvs > 0 && seen.current?.game === act.game ? (seen.current.until ?? 0) : 0;
+  useEffect(() => {
+    const left = until - Date.now();
+    if (left <= 0) return;
+    const t = setTimeout(() => bump((n) => n + 1), left + 20);
+    return () => clearTimeout(t);
+  }, [until]);
+  return until > Date.now();
 }
 
 /** After a game: the host plays it again or picks a different one; everyone else hears which. */
