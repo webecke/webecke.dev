@@ -950,6 +950,13 @@ then marbles: they "won all the marbles".
   with any bonus Boxes. They're set in the map's scene (`moments/scene.tsx`: Goat Mountain
   at dusk, sunset over the Isles, space round the Station). On a map where the Box moves, the board then shows it drifting
   across the water to its new beach or beaming out and into its new room (`Delivery`). Sounds are made on the page (`sound.ts`), on until turned off.
+  **The camera** follows whose turn it is: on a turn the board zooms in (1.8×) on that goat, a little
+  ahead of it down the way, and follows it as it hops; at a fork it shows the goat and every way's
+  arrow and badge; while the Box is delivered it shows the trip; with no turn it eases back out to
+  the whole map. It keeps what it shows clear of the header and the standings and never shows past
+  the map's edges; people who reduce motion get cuts, only when the goat would leave the view. The
+  framing is plain math (`board/camera.ts`, `tests/quest-camera.test.ts`); `board/useCamera.ts`
+  glides between views on the board's `<g>`, so everything drawn in map units moves with it.
 - **The art** is drawn in code (`tests/quest-art.test.ts` checks it): the board
   (`board/`: each map's scene, its way between spaces, and the spaces, themed per map), the Box, marbles, dice and power-up cards (`box.tsx`, `marbles.tsx`,
   `dice.tsx`, `art.tsx`), and each team's piece, a token in its color with dark outlines on a little base, wearing
