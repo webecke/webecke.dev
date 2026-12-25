@@ -3917,6 +3917,10 @@ html.play-full .party-pause {
   --muted-foreground: #4d5878;
   --border: #d3daee;
   --input: #b4bfe0;
+}
+/* The board's own colors, on Sudoku's pages and wherever its board is shown (`nf-look`). */
+:root[data-theme='ninefold'],
+.nf-look {
   --nf-line: #1b2f73;
   --nf-hair: #aab6dc;
   --nf-paper: #ffffff;
@@ -3941,6 +3945,9 @@ html.play-full .party-pause {
     --muted-foreground: #b3bddc;
     --border: #2a3660;
     --input: #3b4a7d;
+  }
+  :root[data-theme='ninefold'],
+  .nf-look {
     --nf-line: #93a7e6;
     --nf-hair: #44527f;
     --nf-paper: #161f3c;

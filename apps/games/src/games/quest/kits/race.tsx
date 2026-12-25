@@ -40,7 +40,9 @@ const REPORT_MS = 1_000;
 function useRaceClock(v: RaceView) {
   return useMemo(() => {
     const now = Date.now();
-    return { goAt: now + v.goIn, endAt: now + v.endsIn };
+    // Once GO has gone, it's in the past: not "now", which the page's clock (up to a tick
+    // behind) would read as still to come, stopping play for a moment at every new view.
+    return { goAt: v.goIn > 0 ? now + v.goIn : 0, endAt: now + v.endsIn };
     // A new view brings fresh times; only they matter.
   }, [v]);
 }
@@ -179,7 +181,8 @@ function Cover({ r, done, p }: { r: ReturnType<typeof useRace>; done: string; p:
   const place = order.findIndex((s) => s.seat === p.you) + 1;
   return (
     <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-2xl bg-black/60 p-4 text-center text-white">
-      <span className="font-heading text-4xl font-bold">{done}</span>
+      {/* A puzzle not solved by time's up wasn't solved. */}
+      <span className="font-heading text-4xl font-bold">{r.kind === 'puzzle' && !r.v.you?.finished ? 'Time’s up' : done}</span>
       <span className="text-lg opacity-90">{r.v.phase === 'play' ? 'Waiting for everyone else…' : place ? `You came ${ordinal(place)}` : ''}</span>
     </div>
   );

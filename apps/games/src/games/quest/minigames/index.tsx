@@ -10,9 +10,12 @@ import type { MinigameId } from '../../../../shared/quest/minigames/index';
 import { Connect4Icon } from '../../connect4/Connect4Icon';
 import { DotsIcon } from '../../dots/DotsIcon';
 import { FillerIcon } from '../../filler/FillerIcon';
+import { MakiIcon } from '../../maki/Sushi';
+import { NinefoldIcon } from '../../ninefold/art';
 import { TackIcon } from '../../tack/TackIcon';
 import { TilesIcon } from '../../tiles/TilesIcon';
 import { WaddleIcon } from '../../waddle/WaddleIcon';
+import { WordwoodIcon } from '../../wordwood/art';
 import type { MinigameScreens } from './types';
 
 export interface MinigameEntry {
@@ -29,6 +32,9 @@ export const MINIGAME_SCREENS: Record<MinigameId, MinigameEntry> = {
   tack: { Icon: TackIcon, load: () => import('./tack') },
   tiles: { Icon: TilesIcon, load: () => import('./tiles') },
   waddles: { Icon: WaddleIcon, load: () => import('./waddles') },
+  sudoku: { Icon: NinefoldIcon, load: () => import('./sudoku') },
+  wordwood: { Icon: WordwoodIcon, load: () => import('./wordwood') },
+  maki: { Icon: MakiIcon, load: () => import('./maki') },
 };
 
 const loaded = new Map<MinigameId, MinigameScreens>();
