@@ -67,7 +67,8 @@ function ScoreBar({ board, score, order, names }: { board: Tiled; score: [number
         </span>
         <span className="font-heading min-w-[9cqw] text-right text-[7cqw] leading-none font-bold tabular-nums">{score[right]}</span>
       </div>
-      <p className="text-muted-foreground text-center text-[3.6cqw] font-semibold" aria-hidden>
+      {/* Faded from the text's own color: muted grey is lost on the TV's dark card. */}
+      <p className="text-center text-[3.6cqw] font-semibold opacity-70" aria-hidden>
         {need} to win
       </p>
     </div>

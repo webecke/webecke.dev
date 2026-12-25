@@ -898,6 +898,8 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
     case 'faceoff': {
       const duel = v.minigame?.duel;
       if (!duel) return null;
+      // The duel's screens come now, so they're here when it starts.
+      void loadMinigame(v.minigame!.id).catch(() => {});
       const mine = room.you !== null && [duel.a, duel.b].some((i) => v.pieces[i]?.players.some((q) => q.key === room.you));
       return (
         <Panel title="A duel!" icon={<Swords className="text-primary size-5" />}>
@@ -1507,6 +1509,8 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
       </main>
     );
 
+  // A duel's screens come during the face-off, so they're here when it starts.
+  if (v.phase === 'faceoff' && mg) void loadMinigame(mg.id).catch(() => {});
   // The big moments fill the whole TV; the minigame itself sits beside the standings.
   let moment: ReactNode = null;
   let over: ReactNode = null;
