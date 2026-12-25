@@ -942,7 +942,7 @@ then marbles: they "won all the marbles".
   spaces still to go, `steps`; slides don't count), what each space did, the counts in the
   standings moving as it happens. The big moments fill the screen (`moments/`): the round
   card, whose turn it is, a minigame's intro (who's ready), the duel's face-off, a Box
-  bought (`BoxBought` with the Box opening, `box.tsx`), the payout, and the final standings
+  bought (`BoxBought` with the Box opening, `box.tsx`), the payout (people who tie share a step, each with their own column and purse), and the final standings
   with any bonus Boxes. They're set in the map's scene (`moments/scene.tsx`: Goat Mountain
   at dusk, sunset over the Isles, space round the Station). On a map where the Box moves, the board then shows it drifting
   across the water to its new beach or beaming out and into its new room (`Delivery`). Sounds are made on the page (`sound.ts`), on until turned off.
