@@ -13,6 +13,8 @@ const KEYS: Record<string, number> = { d: 0, f: 1, j: 2, k: 3, D: 0, F: 1, J: 2,
 
 function Run({ seed, playing, onScore, onOut }: ScoreRunProps) {
   const sim = useRef<TilesState>(newRun(seed));
+  // The seed the run was dealt from: its own `seed` is its dice, and moves on as rows are dealt.
+  const seeded = useRef(seed);
   const fx = useRef(freshFx());
   const canvas = useRef<HTMLCanvasElement>(null);
   const last = useRef<number | null>(null);
@@ -21,7 +23,8 @@ function Run({ seed, playing, onScore, onOut }: ScoreRunProps) {
   const report = useRef({ onScore, onOut });
   report.current = { onScore, onOut };
 
-  if (sim.current.seed !== seed) {
+  if (seeded.current !== seed) {
+    seeded.current = seed;
     sim.current = newRun(seed);
     fx.current = freshFx();
   }

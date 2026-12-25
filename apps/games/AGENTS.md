@@ -863,7 +863,7 @@ then marbles: they "won all the marbles".
     then places by score. A game may add a `Field`, its game on the TV beside the places,
     with everyone in it: phones stream where they are (`ScoreRunProps.stream`; Quest passes
     a minigame's stream from players to the TVs, tagged with its id, `shared/quest/activity.ts`)
-    and the TV draws the rest from the seed. `clock: false` hides the countdown for a game
+    and the TV draws the rest from the seed. A run's `seed` is its dice and changes as the course is dealt, so a page remembers the seed it started from apart from the run. `clock: false` hides the countdown for a game
     that isn't about time. **Tiles Race**, **Dash Race**, **Parry Race**, **Slinger
     Race**, **Buzzy Bee Race**, **Turkey Trot Race** and **Star Slice Race** so far, each drawn with its game's
     own drawing (`tiles/draw.ts`, `dash/Board.tsx`, `parry/draw.ts`, `slinger/draw.ts`,
