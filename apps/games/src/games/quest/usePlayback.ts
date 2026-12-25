@@ -30,6 +30,11 @@ export interface Playback {
   counts: { marbles: number; boxes: number }[];
   /** The space the Box is drawn at: where it was until its delivery has played. */
   box: number;
+  /**
+   * The spaces the roll still has to walk, counting down a space each hop (slides don't
+   * count): set by the roll, kept through a fork or the Shop, gone when the turn's over.
+   */
+  steps: { piece: number; left: number } | null;
 }
 
 const still = (v: QuestView) => v.pieces.map((p) => ({ from: p.at, to: p.at, t: 1 }));
@@ -53,7 +58,7 @@ function cueFor(e: QuestEvent): Cue | null {
 }
 
 export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Playback {
-  const [state, setState] = useState<Playback>(() => ({ at: still(v), hopping: null, showing: null, die: null, counts: countsOf(v), box: v.box.space }));
+  const [state, setState] = useState<Playback>(() => ({ at: still(v), hopping: null, showing: null, die: null, counts: countsOf(v), box: v.box.space, steps: null }));
   const seen = useRef(v.events.at(-1)?.n ?? 0);
   const queue = useRef<QuestEvent[]>([]);
   const busy = useRef(false);
@@ -72,7 +77,7 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
     }
     if (!busy.current) {
       // Nothing to play: settle on the game as it is (a goat that joined, a payout's marbles).
-      if (!queue.current.length) setState((s) => ({ ...s, at: still(v), counts: countsOf(v), box: v.box.space, die: v.turn ? s.die : null }));
+      if (!queue.current.length) setState((s) => ({ ...s, at: still(v), counts: countsOf(v), box: v.box.space, die: v.turn ? s.die : null, steps: stepsNow(s.steps, v) }));
       else void run();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -95,10 +100,10 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
       if (e.t === 'move') await hop(e.piece, e.path, speed);
       else if (e.t === 'roll') {
         sound.current('roll');
-        setState((s) => ({ ...s, die: { event: e, rolling: true } }));
+        setState((s) => ({ ...s, die: { event: e, rolling: true }, steps: null }));
         await sleep(showMs(e) * 0.7 * speed);
         sound.current('land');
-        setState((s) => ({ ...s, die: { event: e, rolling: false } }));
+        setState((s) => ({ ...s, die: { event: e, rolling: false }, steps: { piece: e.piece, left: e.roll.reduce((a, b) => a + b, 0) } }));
         await sleep(showMs(e) * 0.3 * speed);
       } else {
         const c = cueFor(e);
@@ -111,7 +116,7 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
     busy.current = false;
     if (!alive.current) return;
     // Settle every goat, and every count, where the game has them.
-    setState((s) => ({ ...s, at: still(latest.current), counts: countsOf(latest.current), box: latest.current.box.space, hopping: null }));
+    setState((s) => ({ ...s, at: still(latest.current), counts: countsOf(latest.current), box: latest.current.box.space, hopping: null, steps: stepsNow(s.steps, latest.current) }));
   }
 
   async function hop(piece: number, path: number[], speed: number) {
@@ -123,6 +128,8 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
       const slide = !map.spaces[from]?.next.includes(to);
       const ms = (slide ? HOP_MS * 2.5 : HOP_MS) * speed;
       sound.current('hop');
+      // One space walked: one fewer to go.
+      if (!slide) setState((s) => (s.steps && s.steps.piece === piece ? { ...s, steps: { piece, left: Math.max(0, s.steps.left - 1) } } : s));
       if (reduce.current) {
         setAt(piece, { from: to, to, t: 1 });
         await sleep(ms);
@@ -152,6 +159,11 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
   }
 
   return state;
+}
+
+/** The countdown stays while its goat's turn is on, until the last space is walked. */
+function stepsNow(steps: Playback['steps'], v: QuestView): Playback['steps'] {
+  return steps && steps.left > 0 && v.turn?.piece === steps.piece ? steps : null;
 }
 
 /** The counts after an event, as far as it says. Anything it doesn't say waits for the settle. */
