@@ -22,6 +22,7 @@ import { TackIcon } from '../../tack/TackIcon';
 import { TilesIcon } from '../../tiles/TilesIcon';
 import { WaddleIcon } from '../../waddle/WaddleIcon';
 import { WordwoodIcon } from '../../wordwood/art';
+import { FlockIcon } from './flock-art';
 import type { MinigameScreens } from './types';
 
 export interface MinigameEntry {
@@ -47,6 +48,7 @@ export const MINIGAME_SCREENS: Record<MinigameId, MinigameEntry> = {
   buzzybee: { Icon: BuzzyBeeIcon, load: () => import('./buzzybee') },
   starslice: { Icon: StarsliceIcon, load: () => import('./starslice') },
   stopclock: { Icon: ({ className }) => <Timer className={className} aria-hidden />, load: () => import('./stopclock') },
+  flock: { Icon: FlockIcon, load: () => import('./flock') },
 };
 
 /**

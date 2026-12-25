@@ -797,16 +797,23 @@ then marbles: they "won all the marbles".
     time's up says so on the phone.
   - **Watch** (`watchGame`): the TV shows something, phones answer, a few rounds. Each
     round is a moment to get ready, the show (the same for everyone, from the round's
-    seed), the answer (after the show, or during it for a game whose answer is a moment in
-    it, `answerDuring`), then the reveal: the right answer, everyone's answers and points.
-    Points add up, most first. The right answer reaches no page before the reveal. A game
-    brings its question, scoring, the TV's `Show` and the phone's `Answer`
-    (`src/games/quest/kits/watch.tsx`), and can show you your own answer on your phone at
-    the reveal (`mine`). **Stop the Clock** (`stopclock`): the TV's stopwatch counts up
-    to a target (7 to 13 seconds, longer each round), its digits vanish after 3 seconds,
-    and everyone holds a button and lets go on the target. Each phone times its own hold;
-    within 0.1 seconds scores 5, then 3, 2 and 1 out to a second. At the reveal a timeline
-    shows where everyone let go. So far.
+    seed), the answer (after the show, or during it for a game whose answer is a moment
+    in it, `answerDuring`), then the reveal: the right answer, everyone's answers and
+    points. Points add up, most first. The right answer reaches no page before the
+    reveal. A game brings its question, scoring, the TV's `Show` and the phone's
+    `Answer` (`src/games/quest/kits/watch.tsx`), and can show you your own answer on
+    your phone at the reveal (`mine`), and may keep its reveal up longer (`revealMs`).
+    **Stop the Clock** (`stopclock`): the TV's stopwatch counts up to a target (7 to 13
+    seconds, longer each round), its digits vanish after 3 seconds, and everyone holds a
+    button and lets go on the target. Each phone times its own hold; within 0.1 seconds
+    scores 5, then 3, 2 and 1 out to a second. At the reveal a timeline shows where
+    everyone let go. **Count the Flock** (`flock`): goats bound across a meadow on the
+    TV for about 6 seconds, and everyone types how many; 3 rounds of about 8, 15 and 25,
+    with sheep (and a dog) that don't count from round 2. The flock (each runner's lane,
+    way, speed and start) comes from the seed, every runner is wholly on screen for at
+    least a second, and pages get the paths, never the count. Exact scores 5, then 3, 2,
+    1 a step off (a step is a tenth of the flock). The reveal counts the goats off and
+    puts the guesses on a number line; the art is `minigames/flock-art.tsx`. So far.
 
   **The layers** (`tests/quest-structure.test.ts` checks them): the spec and the kits know
   no game; a minigame fits one game to a kit; `minigames/index.ts` lists them all (the ids
