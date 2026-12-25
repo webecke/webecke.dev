@@ -3,11 +3,14 @@
  * that fills its box at 16:9. Goat Mountain has its trail, Treasure Isles its sandy paths,
  * bridges and reef stones, Star Station its corridors. `children` draw on top in map units
  * (1600 × 900): the pieces and the Box go there, at `spaceXY(map, id)`; `under` draws
- * between the way and the spaces (a fork's arrows).
+ * between the way and the spaces (a fork's arrows). `focus` points the camera: on the TV
+ * it moves in on whoever's turn it is (`camera.ts`, `useCamera.ts`), and everything drawn
+ * in map units moves with it.
  */
 import { memo, type ReactNode } from 'react';
 import { cn } from '@webecke/ui';
 import { MAP_H, MAP_W, type MapId, type QuestMap } from '../../../../shared/quest/map';
+import type { Shot } from './camera';
 import { BoardIdsProvider, useNewBoardPrefix } from './ids';
 import { IslesBackdrop } from './IslesBackdrop';
 import { IslesRoute } from './IslesRoute';
@@ -17,6 +20,7 @@ import { StationCorridors } from './StationCorridors';
 import { SpaceDefs, SpaceMark } from './SpaceMark';
 import { BoardStyle } from './style';
 import { Trail } from './Trail';
+import { useCamera } from './useCamera';
 
 const Spaces = memo(function Spaces({ map, highlight }: { map: QuestMap; highlight: string }) {
   const lit = new Set(highlight ? highlight.split(',').map(Number) : []);
@@ -56,6 +60,7 @@ export function QuestBoard({
   children,
   highlight,
   under,
+  focus,
   className,
 }: {
   map: QuestMap;
@@ -64,9 +69,12 @@ export function QuestBoard({
   under?: ReactNode;
   /** Spaces to glow: where the piece can land. */
   highlight?: number[];
+  /** What the camera shows (`camera.ts`); left out or null, the whole map. */
+  focus?: Shot | null;
   className?: string;
 }) {
   const prefix = useNewBoardPrefix();
+  const camera = useCamera(focus ?? null);
   return (
     <svg
       viewBox={`0 0 ${MAP_W} ${MAP_H}`}
@@ -80,10 +88,12 @@ export function QuestBoard({
           <SpaceDefs />
         </defs>
         <BoardStyle />
-        {SCENES[map.id](map)}
-        {under}
-        <Spaces map={map} highlight={(highlight ?? []).join(',')} />
-        {children}
+        <g ref={camera}>
+          {SCENES[map.id](map)}
+          {under}
+          <Spaces map={map} highlight={(highlight ?? []).join(',')} />
+          {children}
+        </g>
       </BoardIdsProvider>
     </svg>
   );

@@ -66,6 +66,7 @@ import { Link } from '../../router';
 import { useFullscreen } from '../../tv';
 import { PowerUpIcon } from './art';
 import { ForkArrowBodies, ForkArrowHeads, QuestBoard, WayBadge } from './board/index';
+import { questShot } from './board/camera';
 import { MAP_WORDS, wayDirection } from './maps';
 import { BoxReveal, TheBox } from './box';
 import { Die, type DieFace } from './dice';
@@ -337,8 +338,11 @@ function Board({ v, play, className }: { v: QuestView; play: Playback; className
   const box = map.spaces[play.box] ?? map.spaces[v.box.space]!;
   const delivering = play.showing?.t === 'deliver' ? play.showing : null;
   const outfit = MAP_WORDS[v.map].outfit;
+  // The camera: in close on whoever's turn it is (or the goat hopping), the whole map between turns.
+  const turnOn = t && (v.phase === 'roll' || v.phase === 'fork' || v.phase === 'shop' || v.phase === 'duel' || v.phase === 'moved');
+  const focus = questShot(map, { at: play.at, piece: play.hopping ?? (turnOn ? t.piece : null), fork: forkShown, deliver: delivering });
   return (
-    <QuestBoard map={map} highlight={highlight} className={className} under={forkShown !== null && <ForkArrowBodies map={map} fork={forkShown} />}>
+    <QuestBoard map={map} highlight={highlight} focus={focus} className={className} under={forkShown !== null && <ForkArrowBodies map={map} fork={forkShown} />}>
       {!map.boxMoves ? (
         <g className="quest-tv-float">
           <svg x={box.x + 40} y={box.y - 130} width="120" height="120" overflow="visible">
