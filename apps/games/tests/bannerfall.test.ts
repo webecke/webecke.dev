@@ -209,11 +209,26 @@ describe('hold and charge', () => {
     expect(u.y).toBeGreaterThan(DEPLOY_Y);
   });
 
+  it('brings a called-back archer home instead of letting it stay to shoot a tower', () => {
+    const g = duel();
+    rich(g);
+    const tower = towerOf(g, 1, 0);
+    const archer = place(g, 0, 'archer', tower.x, tower.y + 14);
+    charge(g, 0);
+    run(g, 1);
+    expect(tower.hp).toBeLessThan(tower.max);
+    apply(g, { kind: 'stance', player: 0, stance: 'hold' });
+    const hp = tower.hp;
+    run(g, 6);
+    expect(tower.hp).toBe(hp);
+    expect(archer.y).toBeGreaterThan(tower.y + 14);
+  });
+
   it('only changes the player who asks, and holding troops still fight anyone who crosses over', () => {
     const g = createGame({ map: 'crossroads', seed: 1, seats: [{ side: 0, troops: L }, { side: 0, troops: L }, { side: 1, troops: L }] });
     rich(g);
-    apply(g, { kind: 'stance', player: 1, stance: 'charge' });
-    expect(g.players.map((p) => p.stance)).toEqual(['hold', 'charge', 'hold']);
+    apply(g, { kind: 'stance', player: 2, stance: 'charge' });
+    expect(g.players.map((p) => p.stance)).toEqual(['hold', 'hold', 'charge']);
     const guard = place(g, 0, 'knight', 50, 125);
     const raider = place(g, 2, 'squire', 70, 100);
     run(g, 15);
@@ -269,6 +284,7 @@ describe('fighting', () => {
     tower.hp = 1;
     rich(g);
     place(g, 0, 'squire', tower.x, tower.y + tower.r + 1);
+    charge(g, 0);
     run(g, 3);
     expect(tower.down).toBeGreaterThan(0);
     g.units = [];
@@ -314,6 +330,7 @@ describe('fighting', () => {
       return before - k.hp;
     };
     rich(g);
+    charge(g, 0);
     const early = hit(10);
     const late = hit(OVERTIME[2] + 1);
     expect(late).toBeGreaterThan(early * 1.5);
@@ -339,6 +356,7 @@ describe('fighting', () => {
     keepOf(g, 1).hp = 1;
     rich(g);
     place(g, 0, 'squire', keepOf(g, 1).x, keepOf(g, 1).y + 9);
+    charge(g, 0);
     run(g, 3);
     expect(g.winner).toBe(0);
     expect(send(g, 1, 'squire')).toBe(false);
