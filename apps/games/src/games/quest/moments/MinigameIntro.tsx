@@ -1,10 +1,11 @@
 /**
  * The minigame's title card: its icon, its name, how to play in a line and the controls,
- * then everyone's picture, each lighting up with a check as they tap Ready, and a ring
- * counting down. It stays up until everyone's ready or the time runs out (the page decides).
- * With uneven teams, it shows each team's piece, who's in for it and who sits this one out.
+ * then everyone's picture, each lighting up with a check as they tap Ready, and the host who
+ * starts it. It has no clock: it stays up until everyone's ready or the host taps Start (the
+ * page decides). With uneven teams, it shows each team's piece, who's in for it and who sits
+ * this one out.
  */
-import { Check, Smartphone } from 'lucide-react';
+import { Check, Play, Smartphone } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '@webecke/ui';
 import type { TokenId } from '../../../../shared/quest/tokens';
@@ -30,8 +31,7 @@ export function MinigameIntro({
   controls,
   icon,
   ready,
-  secondsLeft,
-  seconds = 15,
+  host,
   teams,
 }: {
   name: string;
@@ -42,9 +42,8 @@ export function MinigameIntro({
   /** The minigame's icon, drawn big. */
   icon: ReactNode;
   ready: ReadyPlayer[];
-  secondsLeft: number;
-  /** How long the card waits at most, for the ring. */
-  seconds?: number;
+  /** The room's host, who starts it from their phone. */
+  host: Who;
   /** Uneven teams: who's in for each team and who sits out, instead of one row of faces. */
   teams?: LineupTeam[];
 }) {
@@ -85,9 +84,12 @@ export function MinigameIntro({
 
         <div className="quest-rise flex w-full max-w-[80rem] items-end justify-center gap-[3rem]" style={{ animationDelay: '0.9s' }}>
           <div className="min-w-0 flex-1">
-            <p className="mb-[1.2rem] text-center text-[1.6rem] font-medium text-white/85" aria-live="polite">
-              {count === ready.length ? 'Everyone’s ready!' : `Tap Ready on your phone · ${count} of ${ready.length} ready`}
-            </p>
+            <div className="mb-[0.8rem] flex flex-wrap items-center justify-center gap-x-[1.6rem] gap-y-[0.6rem]">
+              <p className="text-[1.6rem] font-medium text-white/85" aria-live="polite">
+                {count === ready.length ? 'Everyone’s ready!' : `Tap Ready on your phone · ${count} of ${ready.length} ready`}
+              </p>
+              <Starter who={host} />
+            </div>
             {teams ? (
               <Lineup teams={teams} />
             ) : (
@@ -118,7 +120,6 @@ export function MinigameIntro({
               </ul>
             )}
           </div>
-          <Countdown left={secondsLeft} total={seconds} />
         </div>
       </div>
     </MomentFrame>
@@ -189,31 +190,19 @@ function Lineup({ teams }: { teams: LineupTeam[] }) {
   );
 }
 
-/** A ring that empties as the seconds run out, red for the last five. */
-function Countdown({ left, total }: { left: number; total: number }) {
-  const r = 44;
-  const c = 2 * Math.PI * r;
-  const frac = Math.max(0, Math.min(1, left / Math.max(1, total)));
-  const low = left <= 5;
+/** The host, who starts it: "Waiting for Ann to start", with their picture and a Play badge. */
+function Starter({ who }: { who: Who }) {
   return (
-    <div className={cn('quest-countdown relative size-[8.5rem] shrink-0', low && 'quest-countdown-low')} role="timer" aria-label={`${left} seconds left`}>
-      <svg viewBox="0 0 100 100" className="size-full -rotate-90" aria-hidden>
-        <circle cx="50" cy="50" r={r} fill="rgb(15 10 40 / 0.7)" stroke="rgb(255 255 255 / 0.15)" strokeWidth="8" />
-        <circle
-          className="quest-countdown-arc"
-          cx="50"
-          cy="50"
-          r={r}
-          fill="none"
-          strokeWidth="8"
-          strokeLinecap="round"
-          strokeDasharray={c}
-          style={{ strokeDashoffset: c * (1 - frac) } as Vars}
-        />
-      </svg>
-      <span key={left} className="quest-tick font-heading absolute inset-0 flex items-center justify-center text-[3.4rem] font-bold text-white tabular-nums" aria-hidden>
-        {Math.max(0, Math.ceil(left))}
+    <p className="inline-flex max-w-full items-center gap-[0.8rem] rounded-full bg-black/40 py-[0.25rem] pr-[1.3rem] pl-[0.25rem] text-[1.6rem] font-medium text-white ring-1 ring-[#ffd36a]/50 backdrop-blur-sm">
+      <span className="relative shrink-0">
+        <Portrait name={who.name} picture={who.picture} color={who.color ?? '#ffd36a'} className="size-[2.5rem] [--ring:0.16rem]" />
+        <span className="absolute -right-[0.35rem] -bottom-[0.2rem] flex size-[1.3rem] items-center justify-center rounded-full bg-[#ffd36a] text-[#140c31] ring-[0.15rem] ring-[#140c31]">
+          <Play className="size-[0.7rem] translate-x-[0.05rem] fill-current" strokeWidth={3} aria-hidden />
+        </span>
       </span>
-    </div>
+      <span className="min-w-0 truncate">
+        Waiting for <span className="font-bold text-[#ffd36a]">{who.name}</span> to start
+      </span>
+    </p>
   );
 }

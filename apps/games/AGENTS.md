@@ -826,7 +826,13 @@ then marbles: they "won all the marbles".
     every map.
 - **A round**: last place goes first (round 1 at random), one goat at a time; each rolls on
   their phone (20 seconds, then it rolls by itself), picks a way at a fork and shops. Then
-  a minigame for everyone pays 10/7/5/3, then 1; the last 3 rounds pay double. 6, 10 or 15
+  a minigame for everyone pays 10/7/5/3, then 1; the last 3 rounds pay double. Its intro
+  card (`intro`) has **no clock** (`until` is null): it starts once everyone playing has
+  tapped Ready (`ready`), or when the host taps Start, ready or not (`start`; refused from
+  anyone else and outside the intro), and the host can swap it for another (`skip`).
+  Phones say "2 of 4 ready · waiting for Ann to start" (the room's host now, so whoever
+  takes host gets Start; the card offers Take over as host once the host's phone has been
+  away a while). 6, 10 or 15
   rounds; solo, pairs or threes (a team shares a goat, a purse and its power-ups, and takes
   turns rolling; its place in a minigame is its best player's). At most 8 pieces.
   **Uneven teams:** each team plays a round's minigame with as many people as the
@@ -969,7 +975,7 @@ then marbles: they "won all the marbles".
   die tumbling, goats hopping space by space (a bubble over the walking one counts down the
   spaces still to go, `steps`; slides don't count), what each space did, the counts in the
   standings moving as it happens. The big moments fill the screen (`moments/`): the round
-  card, whose turn it is, the **minigame wheel** (`Wheel.tsx`; see below), a minigame's intro (who's ready), the duel's face-off, a Box
+  card, whose turn it is, the **minigame wheel** (`Wheel.tsx`; see below), a minigame's intro (who's ready, and the host it's waiting for), the duel's face-off, a Box
   bought (`BoxBought` with the Box opening, `box.tsx`), the payout (people who tie share a step, each with their own column and purse), and the final standings
   with any bonus Boxes. They're set in the map's scene (`moments/scene.tsx`: Goat Mountain
   at dusk, sunset over the Isles, space round the Station). On a map where the Box moves, the board then shows it drifting

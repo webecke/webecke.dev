@@ -123,9 +123,13 @@ picked, and opens once the host's Settings fit.
    which is which. A turn has 20 seconds to roll, or the die rolls itself.
 3. **The space you land on does its thing** (see "Goat Mountain"). Passing the Box with
    enough marbles buys it on the way; passing a Shop stops you there to decide.
-4. **The minigame.** The TV shows its name, a one-line how-to and the controls, and phones
-   say Ready. It starts when everyone's ready, or after 15 seconds. Then phones and TV
-   switch to the minigame, with a thin Quest strip (round, marbles) on the TV.
+4. **The minigame.** The TV shows its name, a one-line how-to, the controls, who's ready
+   and that it's waiting for the host; phones say Ready ("2 of 4 ready · waiting for Ann
+   to start"). There's no clock: it starts once everyone playing is ready, or when the host
+   taps Start, ready or not (`{ t: 'start' }`, only the host's, only on the intro card).
+   If the host's phone has been away 2 minutes, the card lets anyone take over as host and
+   start it. Then phones and TV switch to the minigame, with a thin Quest strip (round,
+   marbles) on the TV.
 5. **Pay out.** The TV shows the places and the marbles go up: 10 for first, then 7, 5, 3,
    and 1 for everyone else who played. Ties share the place's marbles. In a minigame for
    two sides, each winner gets 8 and each loser 2.
@@ -276,13 +280,13 @@ the most duels won.
 A minigame is a game that ends in **places**. Quest picks one each round, at random, from
 the ones that fit the people playing, without a repeat until all have been played. A big
 wheel of minigames on the TV spins and lands on it before its intro card; phones hear which
-only once it lands. The host can skip a minigame on its intro card, and the wheel spins
-again.
+only once it lands. The intro card has no clock: the host starts the minigame (or it starts
+once everyone playing is ready), and can skip it for another, when the wheel spins again.
 
 **Practice.** On the intro card, anyone who doesn't know a minigame can tap Practice and
 play it on their own phone while the others get ready: the minigame's own rules, run on
 that phone with dice of its own, so it's never a preview of the real one. It doesn't count,
-nobody else sees it, and the TV doesn't change. It ends with the intro.
+nobody else sees it, and the TV doesn't change. It ends when the minigame starts.
 
 | Kind | How it works | First ones |
 | --- | --- | --- |
@@ -421,7 +425,8 @@ Small changes inside `apps/games/` (`shared/party/`, `worker/party/`), each test
   strip.
 - **Phone:** first the pick step. Then your piece's marbles, Boxes, power-ups and place; on your turn, power-ups,
   the die and the fork; the Shop, the Box and the Duel when you reach them; Ready on the
-  intro card (or that you're sitting it out); then the minigame's phone screen.
+  intro card (or that you're sitting it out), and the host's Start; then the minigame's
+  phone screen.
 
 ## Build order
 
