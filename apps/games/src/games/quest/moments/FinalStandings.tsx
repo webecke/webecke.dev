@@ -65,7 +65,7 @@ export function FinalStandings({ rows, bonus = [] }: { rows: StandingRow[]; bonu
                 <div key={w.key} className="relative flex flex-col items-center">
                   <Crown className="quest-crown -mb-[1.4rem] size-[6.5rem] fill-[#ffd36a] text-[#a8670e] drop-shadow-[0_0.3rem_0.6rem_rgb(0_0_0/0.4)]" strokeWidth={1.4} aria-hidden style={{ animationDelay: at(0.9) }} />
                   <Burst delay={start + 1.3} count={14} distance={11} className="top-[60%]" />
-                  <Portrait name={w.name} picture={w.picture} color={w.color} className={cn('quest-moment-float quest-portrait-gold', winners.length > 2 ? 'size-[9rem]' : winners.length > 1 ? 'size-[11rem]' : bonus.length ? 'size-[11rem]' : 'size-[15rem]', '[--ring:0.7rem]')} />
+                  <Portrait name={w.name} picture={w.picture} color={w.color} className={cn('quest-m-float quest-portrait-gold', winners.length > 2 ? 'size-[9rem]' : winners.length > 1 ? 'size-[11rem]' : bonus.length ? 'size-[11rem]' : 'size-[15rem]', '[--ring:0.7rem]')} />
                 </div>
               ))}
             </div>

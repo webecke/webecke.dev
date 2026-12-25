@@ -302,15 +302,15 @@ Each step is one pull request:
    changes.
 2. **Quest on Goat Mountain:** the map, turns, forks, spaces, the Box, rounds, payouts,
    teams, latecomers and the end, with its TV and phone screens. One minigame to start:
-   Tuned In's one dial, since it already runs on the server.
+   Tuned In's one dial, since it already runs on the server. *Done, with more than planned:
+   power-ups and the Shop, duels (with a face-off on the TV, played as Quick Draw), bonus
+   Boxes, and a second minigame, Quick Draw.*
 3. **Then in parallel, one pull request each:**
-   - Power-ups and the Shop.
-   - Duels: Duel spaces, and Connect 4 and Tack with a turn timer.
+   - Duels: Connect 4 and Tack with a turn timer.
    - Score races (one shared frame, then Dash, Tiles, Slinger, Parry, Buzzy Bee).
    - Puzzle races (Waddles, Maki Loop).
    - Goat Royale and Rang Riot as minigames (they run on the TV, so they use `runsNow`).
    - Clash of Quips' one prompt, and Sol & Nox as two sides.
-   - Bonus Boxes.
 4. **After a real Quest night:** tune the map, the marbles, the prices and the power-ups.
    Then the next maps: treasure islands (the loop) and the space station (the grid), with
    the Box that moves.

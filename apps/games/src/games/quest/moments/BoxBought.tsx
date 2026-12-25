@@ -26,7 +26,7 @@ export function BoxBought({ name, picture, color, boxes, children }: Who & { box
         <div className="relative flex flex-1 items-center justify-center">
           <span className="quest-box-shadow absolute bottom-[8%] left-1/2 h-[2.6rem] w-[19rem] -translate-x-1/2 rounded-[50%]" aria-hidden />
           <div className="quest-box-drop relative" style={{ animationDelay: '0.35s' }}>
-            {children ?? <PlaceholderBox className="quest-moment-float size-[20rem]" />}
+            {children ?? <PlaceholderBox className="quest-m-float size-[20rem]" />}
           </div>
           <Burst delay={0.8} count={14} distance={17} />
         </div>

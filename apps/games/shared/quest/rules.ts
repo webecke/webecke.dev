@@ -28,6 +28,8 @@ export const SPACE_MARBLES = 3;
 export const THORNS = 3;
 /** Duel stakes in marbles: up to this many go from the loser to the winner. */
 export const DUEL_MARBLES = 10;
+/** How long the TV shows a duel's face-off before it starts (ms). */
+export const FACEOFF_MS = 4200;
 export const MAX_PIECES = 8;
 export const SHOP_PRICES: Record<PowerUpId, number> = { double: 5, steady: 4, gamble: 4, extra: 6, shield: 5 };
 
@@ -53,7 +55,8 @@ export function showMs(e: QuestEvent): number {
     case 'move':
       return (e.path.length - 1) * HOP_MS + 250;
     case 'box':
-      return 3_200;
+      // A Box bought gets the whole moment on the TV (BoxBought, about 5 s).
+      return e.bought ? 5_200 : 2_400;
     case 'duel':
     case 'surprise':
       return 2_400;
@@ -141,7 +144,7 @@ export interface Running {
   duel: { a: number; b: number; stakes: Stakes } | null;
 }
 
-export type Phase = 'round' | 'roll' | 'fork' | 'shop' | 'duel' | 'moved' | 'intro' | 'minigame' | 'payout' | 'bonus' | 'over';
+export type Phase = 'round' | 'roll' | 'fork' | 'shop' | 'duel' | 'faceoff' | 'moved' | 'intro' | 'minigame' | 'payout' | 'bonus' | 'over';
 
 export interface Bonus {
   title: 'Minigame star' | 'Marble finder' | 'Duelist';
@@ -578,13 +581,24 @@ function challenge(d: QuestData, other: number, stakes: Stakes, ctx: ActivityCtx
     d = setPiece(d, other, { items: o.items.filter((_, i) => i !== shield) });
     return { data: moved(addEvent(d, me, { t: 'duel', other, stakes, outcome: 'shield', amount: 0 }), ctx) };
   }
+  // The face-off: the TV shows who's fighting for what, then the duel's minigame starts.
   const game = duelGame(ctx);
-  const players = [rollerOf(d.pieces[me]!)!, rollerOf(o)!];
-  const data = MINIGAMES[game].start(
-    players.map((k) => ({ key: k, ...d.people[k]! })),
+  d = caughtUp(d, nowOf(ctx));
+  return { data: { ...d, phase: 'faceoff', until: d.showUntil + FACEOFF_MS, mg: { id: game, data: null, players: [], duel: { a: me, b: other, stakes } } } };
+}
+
+/** The face-off is over: the two goats' rollers play the duel's minigame (or it's off, if one has nobody left). */
+function startDuel(d: QuestData, ctx: ActivityCtx): QuestData {
+  const mg = d.mg!;
+  const { a, b, stakes } = mg.duel!;
+  const players = [rollerOf(d.pieces[a]!), rollerOf(d.pieces[b]!)];
+  if (!players[0] || !players[1]) return moved(addEvent({ ...d, mg: null }, a, { t: 'duel', other: b, stakes, outcome: 'passed', amount: 0 }), ctx);
+  const keys = players as string[];
+  const data = MINIGAMES[mg.id].start(
+    keys.map((k) => ({ key: k, ...d.people[k]! })),
     ctx,
   );
-  return { data: { ...d, phase: 'minigame', until: null, mg: { id: game, data, players, duel: { a: me, b: other, stakes } } } };
+  return { ...d, phase: 'minigame', until: null, mg: { ...mg, data, players: keys } };
 }
 
 function duelGame(ctx: ActivityCtx): MinigameId {
@@ -769,6 +783,8 @@ export function timeout(d: QuestData, ctx: ActivityCtx): QuestData | null {
       return nextTurn(d, ctx);
     case 'intro':
       return startMinigame(d, ctx);
+    case 'faceoff':
+      return startDuel(d, ctx);
     case 'payout':
       return afterPayout(d, ctx);
     case 'bonus':

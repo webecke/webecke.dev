@@ -231,6 +231,10 @@ describe('duels', () => {
     expect(apply(d, 'ann', false, { t: 'duel', piece: 1, stakes: 'box' }, ctx())).toEqual({ error: expect.stringContaining('both need a Box') });
     rolls = [0.99]; // the duel minigame: Quick Draw
     d = send(d, 'ann', { t: 'duel', piece: 1, stakes: 'marbles' });
+    // First the face-off on the TV, then the minigame.
+    expect(d.phase).toBe('faceoff');
+    expect(d.mg).toMatchObject({ id: 'quickdraw', duel: { a: 0, b: 1, stakes: 'marbles' } });
+    d = wait(d);
     expect(d.phase).toBe('minigame');
     expect(d.mg).toMatchObject({ id: 'quickdraw', players: ['ann', 'ben'], duel: { a: 0, b: 1, stakes: 'marbles' } });
     d = wait(d); // GO
@@ -242,6 +246,16 @@ describe('duels', () => {
     expect(d.pieces[1]).toMatchObject({ marbles: 19, duels: 1 });
     expect(d.pieces[0]!.marbles).toBe(0);
     expect(d.events.at(-1)).toMatchObject({ t: 'duel', outcome: 'lost', amount: 7 });
+  });
+
+  it('is called off if a goat in the face-off has nobody left to play it', () => {
+    let d = atDuel();
+    rolls = [0.99];
+    d = send(d, 'ann', { t: 'duel', piece: 1, stakes: 'marbles' });
+    d = leave(d, 'ben', ctx());
+    d = wait(d);
+    expect(d.phase).toBe('moved');
+    expect(d.events.at(-1)).toMatchObject({ t: 'duel', outcome: 'passed' });
   });
 
   it('is turned down by a Shield, which is used up', () => {

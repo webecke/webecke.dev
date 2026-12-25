@@ -8,6 +8,8 @@
  * people who reduce motion get the settled card.
  */
 import { cn } from '@webecke/ui';
+import { TheBox } from '../box';
+import { Marble } from '../marbles';
 import type { CSSProperties, ReactNode } from 'react';
 
 /** A CSS custom property, for `style`. */
@@ -67,7 +69,7 @@ export function MomentFrame({
   children: ReactNode;
 }) {
   return (
-    <section aria-label={label} className={cn('quest-moment quest-moment-sky absolute inset-0 isolate overflow-hidden', hot && 'quest-sky-hot', className)} style={style}>
+    <section aria-label={label} className={cn('quest-moment quest-m-sky absolute inset-0 isolate overflow-hidden', hot && 'quest-sky-hot', className)} style={style}>
       <span className="quest-stars" aria-hidden />
       <span className="quest-stars quest-stars-2" aria-hidden />
       <Clouds />
@@ -106,7 +108,7 @@ function Clouds() {
 /** A one-time burst of little stars from the middle of its box (when something lands). Decoration only. */
 export function Burst({ delay = 0, count = 10, distance = 7, color = '#fff3c4', className }: { delay?: number; count?: number; distance?: number; color?: string; className?: string }) {
   return (
-    <span className={cn('quest-burst pointer-events-none absolute top-1/2 left-1/2', className)} aria-hidden>
+    <span className={cn('quest-m-burst pointer-events-none absolute top-1/2 left-1/2', className)} aria-hidden>
       {Array.from({ length: count }, (_, i) => (
         <span
           key={i}
@@ -219,6 +221,8 @@ const MARBLE_COLORS = ['#3fa7ff', '#ff5d8f', '#47d18c', '#ffc23d', '#a77bff', '#
  * `size` is in rem.
  */
 export function PlaceholderMarble({ color, size = 2, className, style }: { color?: string; size?: number; className?: string; style?: CSSProperties }) {
+  // No color: the game's own marble (marbles.tsx), as the board and standings draw it.
+  if (!color) return <Marble className={cn('inline-block shrink-0', className)} style={{ width: `${size}rem`, height: `${size}rem`, ...style }} />;
   return <span className={cn('quest-marble inline-block shrink-0 rounded-full', className)} style={{ '--m': color ?? MARBLE_COLORS[0], width: `${size}rem`, height: `${size}rem`, ...style } as Vars} aria-hidden />;
 }
 
@@ -226,30 +230,9 @@ export function marbleColor(i: number): string {
   return MARBLE_COLORS[((i % MARBLE_COLORS.length) + MARBLE_COLORS.length) % MARBLE_COLORS.length];
 }
 
-/**
- * STAND-IN: a plain brown shipping box with packing tape, no markings. Swap for the real Box
- * from `../art` when it's ready. It fills its box: size it with the className.
- */
+/** The Box (box.tsx's, the one art everywhere uses). It fills its box: size it with the className. */
 export function PlaceholderBox({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 200 190" className={cn('block', className)} aria-hidden>
-      {/* Shadow. */}
-      <ellipse cx="100" cy="178" rx="84" ry="10" fill="#000" opacity="0.28" />
-      {/* Left face, right face, top. */}
-      <path d="M18 62 L100 92 L100 176 L18 146 Z" fill="#c98b4f" />
-      <path d="M100 92 L182 62 L182 146 L100 176 Z" fill="#a96d36" />
-      <path d="M18 62 L100 32 L182 62 L100 92 Z" fill="#e2a868" />
-      {/* The seam between the flaps, and the tape over it and down the front. */}
-      <path d="M59 47 L141 77" stroke="#b77c42" strokeWidth="1.5" />
-      <path d="M50 50.3 L132 80.3 L150 73.7 L68 43.7 Z" fill="#f3d39a" opacity="0.95" />
-      <path d="M132 80.3 L150 73.7 L150 120 L132 126.6 Z" fill="#dcb579" opacity="0.95" />
-      {/* Edge light and a crease. */}
-      <path d="M18 62 L100 92 L182 62" fill="none" stroke="#f6c98f" strokeWidth="2" strokeLinejoin="round" />
-      <path d="M100 92 L100 176" stroke="#8f5a2b" strokeWidth="1.5" />
-      <path d="M40 100 L80 114" stroke="#b07440" strokeWidth="1.2" opacity="0.6" />
-      <path d="M118 130 L160 115" stroke="#8a5528" strokeWidth="1.2" opacity="0.5" />
-    </svg>
-  );
+  return <TheBox className={cn('block', className)} />;
 }
 
 /** A drawstring purse for marbles. It fills its box: size it with the className. */
@@ -279,7 +262,7 @@ export function ConfettiBurst({ count = 70, seed = 7, delay = 0, className }: { 
   const r = seeded(seed);
   const colors = ['#ffd36a', '#ff5d8f', '#3fa7ff', '#47d18c', '#a77bff', '#ff8a3d', '#ffffff'];
   return (
-    <span className={cn('quest-confetti pointer-events-none absolute inset-0 overflow-hidden', className)} aria-hidden>
+    <span className={cn('quest-m-confetti pointer-events-none absolute inset-0 overflow-hidden', className)} aria-hidden>
       {Array.from({ length: count }, (_, i) => {
         const angle = r() * Math.PI * 2;
         const dist = 14 + r() * 34;
@@ -325,7 +308,7 @@ export function MarbleRain({ count = 36, seed = 11, delay = 0, className }: { co
 
 /** Sun rays turning slowly behind something, in `color`. Decoration only. */
 export function Rays({ color = '#ffd36a', className }: { color?: string; className?: string }) {
-  return <span className={cn('quest-rays pointer-events-none absolute', className)} style={{ '--ray': color } as Vars} aria-hidden />;
+  return <span className={cn('quest-m-rays pointer-events-none absolute', className)} style={{ '--ray': color } as Vars} aria-hidden />;
 }
 
 /** Sparks rising, like from a fire. Decoration only. */

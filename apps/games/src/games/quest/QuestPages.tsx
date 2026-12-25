@@ -50,6 +50,7 @@ import {
   type QuestSettings,
   type QuestView,
   type Teams,
+  INTRO_MS,
 } from '../../../shared/quest/rules';
 import { trackPlay } from '../../plays';
 import { Link } from '../../router';
@@ -61,6 +62,19 @@ import { Die, type DieFace } from './dice';
 import { Marble } from './marbles';
 import { GoatPiece } from './piece';
 import { PIECE_COLORS } from './props';
+import {
+  BoxBought,
+  DuelCard,
+  FinalStandings,
+  MinigameIntro,
+  Payout as PayoutMoment,
+  RoundCard,
+  TurnBanner as MomentTurn,
+  type BonusAward,
+  type PayoutRow,
+  type StandingRow,
+  type Who,
+} from './moments';
 import { MINIGAME_SCREENS, useSecondsLeft } from './MinigameScreens';
 import { useSound, type Cue } from './sound';
 import { usePlayback, type Playback } from './usePlayback';
@@ -73,9 +87,8 @@ const act = (send: Send, m: QuestMessage) => send({ t: 'act', m });
 /** Each goat's team color, by its place in the game (props.ts: color-blind safe). */
 const colorOf = (i: number) => PIECE_COLORS[i % PIECE_COLORS.length]!.hex;
 
-/** Goats for pieces whose person has no picture (a guest): Account's spare goats. */
-const SPARE_GOATS = ['adventurer', 'gardener', 'astronaut', 'musician', 'detective', 'artist', 'scholar', 'chill'];
-const pictureOf = (p: PieceView, i: number) => p.players[0]?.picture ?? `https://account.webecke.dev/avatars/${SPARE_GOATS[i % SPARE_GOATS.length]}.webp`;
+/** A piece's picture: its first person's goat (a guest has none: the piece shows a plain face). */
+const pictureOf = (p: PieceView, _i?: number) => p.players[0]?.picture ?? '';
 
 /** A goat's name: its person, or its team ("Ann & Ben"), or "Goat 3" when nobody's left on it. */
 export function pieceName(p: PieceView | undefined, i: number, you?: number | null): string {
@@ -88,7 +101,7 @@ function GoatBadge({ p, i, className }: { p: PieceView; i: number; className?: s
   const first = p.players[0];
   return (
     <span className={cn('relative inline-flex shrink-0 rounded-full p-[3px]', className)} style={{ background: colorOf(i) }}>
-      <Avatar name={first?.name ?? `Goat ${i + 1}`} src={pictureOf(p, i)} className="size-full" />
+      <Avatar name={first?.name ?? `Goat ${i + 1}`} src={pictureOf(p) || null} className="size-full" />
     </span>
   );
 }
@@ -402,7 +415,7 @@ export function eventLine(e: QuestEvent, v: QuestView): string | null {
         treasure: `${who} dug up ${e.marbles} marbles`,
         rockslide: `Rockslide! ${who} slides back`,
         gust: `A gust swaps ${who} and ${other}`,
-        gift: `${who} gives ${e.marbles} marbles to ${other}`,
+        gift: e.marbles > 0 ? `${who} gives ${e.marbles} ${e.marbles === 1 ? 'marble' : 'marbles'} to ${other}` : `${who} wants to give ${other} marbles, but has none`,
       }[e.card];
     }
     case 'duel': {
@@ -547,6 +560,19 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
           <p className="text-muted-foreground">{myTurn ? 'Watch your goat on the TV.' : `${turnName} is moving. Watch the TV.`}</p>
         </Panel>
       );
+    case 'faceoff': {
+      const duel = v.minigame?.duel;
+      if (!duel) return null;
+      const mine = room.you !== null && [duel.a, duel.b].some((i) => v.pieces[i]?.players.some((q) => q.key === room.you));
+      return (
+        <Panel title="A duel!" icon={<Swords className="text-primary size-5" />}>
+          <p>
+            {pieceName(v.pieces[duel.a], duel.a, v.you)} against {pieceName(v.pieces[duel.b], duel.b, v.you)}, for {duel.stakes === 'box' ? 'a Box' : `up to ${DUEL_MARBLES} marbles`}.
+          </p>
+          <p className="text-muted-foreground">{mine ? 'Get ready: it starts in a moment.' : 'Watch the TV.'}</p>
+        </Panel>
+      );
+    }
     case 'intro': {
       const mg = v.minigame!;
       const S = MINIGAME_SCREENS[mg.id];
@@ -894,16 +920,7 @@ function Toast({ e, v }: { e: QuestEvent; v: QuestView }) {
   const p = v.pieces[e.piece];
   const good = (e.t === 'space' && e.marbles > 0) || (e.t === 'box' && e.bought) || e.t === 'item' || (e.t === 'surprise' && e.card !== 'rockslide');
   const big = e.t === 'box' && e.bought;
-  if (big && p)
-    return (
-      <div key={e.n} className="quest-card absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-[2rem] bg-slate-950/55">
-        <BoxReveal className="size-[26rem]" />
-        <div className="quest-toast flex items-center gap-5 rounded-full py-3 pr-10 pl-3 text-white shadow-2xl" style={{ background: colorOf(e.piece) }}>
-          <GoatBadge p={p} i={e.piece} className="size-20 ring-4 ring-white" />
-          <span className="font-heading text-6xl font-bold">{line}</span>
-        </div>
-      </div>
-    );
+  if (big && p) return null;
   return (
     <div
       key={e.n}
@@ -919,21 +936,6 @@ function Toast({ e, v }: { e: QuestEvent; v: QuestView }) {
       {e.t === 'item' && <span className="text-(--brand-accent)">{ITEM_ICONS[e.item]}</span>}
       {e.t === 'duel' && <Swords className="size-12" />}
       <span className="font-heading font-bold text-balance">{line}</span>
-    </div>
-  );
-}
-
-/** "Ann's turn", sweeping across the board when a goat's turn starts. */
-function TurnBanner({ v }: { v: QuestView }) {
-  const t = v.turn;
-  if (!t) return null;
-  const p = v.pieces[t.piece]!;
-  return (
-    <div key={`${v.round}-${t.piece}-${v.order.indexOf(t.piece)}`} className="quest-banner-in pointer-events-none absolute inset-x-0 top-[38%] flex justify-center">
-      <div className="flex items-center gap-6 rounded-full py-3 pr-12 pl-3 text-white shadow-2xl" style={{ background: colorOf(t.piece) }}>
-        <GoatBadge p={p} i={t.piece} className="size-24 ring-4 ring-white" />
-        <span className="font-heading text-7xl font-bold">{pieceName(p, t.piece)}’s turn</span>
-      </div>
     </div>
   );
 }
@@ -968,42 +970,35 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
 
   useCueOn(`${v.round}-${v.phase === 'round'}`, v.phase === 'round' ? 'round' : null, sound.play);
   useCueOn(`${v.round}-${v.turnAt}-${t?.piece ?? -1}`, t && v.phase === 'roll' ? 'turn' : null, sound.play);
-  useCueOn(`${v.phase}`, v.phase === 'payout' ? 'payout' : v.phase === 'over' ? 'win' : v.phase === 'intro' ? 'go' : null, sound.play);
+  useCueOn(`${v.phase}`, v.phase === 'payout' ? 'payout' : v.phase === 'over' ? 'win' : v.phase === 'intro' ? 'go' : v.phase === 'faceoff' ? 'duel' : null, sound.play);
   useTicks(v.endsIn, v.phase === 'roll' || v.phase === 'intro' || v.phase === 'fork' || v.phase === 'duel', sound.play);
 
+  const who = (i: number): Who => ({ name: pieceName(v.pieces[i], i), picture: pictureOf(v.pieces[i]!) || null, color: colorOf(i) });
+  const pieceOfKey = (k: string) => v.pieces.findIndex((p) => p.players.some((q) => q.key === k));
+  const introLeft = useSecondsLeft(v.phase === 'intro' ? v.endsIn : null);
+
+  // The big moments fill the whole TV; the minigame itself sits beside the standings.
+  let moment: ReactNode = null;
   let over: ReactNode = null;
-  if (v.phase === 'round')
-    over = (
-      <TvCard key={`round-${v.round}`}>
-        <p className="text-3xl tracking-[0.3em] uppercase opacity-80">{v.double ? 'Double marbles!' : v.round === v.rounds ? 'The last round' : 'Webecke Quest'}</p>
-        <p className="font-heading text-[10rem] leading-none font-bold">Round {v.round}</p>
-        <p className="text-3xl opacity-80">
-          of {v.rounds} · {v.round === 1 ? 'goats go in a random order' : 'last place goes first'}
-        </p>
-      </TvCard>
-    );
+  if (v.phase === 'round') moment = <RoundCard key={`round-${v.round}`} round={v.round} rounds={v.rounds} double={v.double} />;
+  else if (v.phase === 'faceoff' && mg?.duel)
+    moment = <DuelCard key={`duel-${v.round}-${v.turnAt}`} a={who(mg.duel.a)} b={who(mg.duel.b)} stakes={mg.duel.stakes} />;
   else if (v.phase === 'intro' && mg) {
     const S = MINIGAME_SCREENS[mg.id];
-    over = (
-      <TvCard key={`intro-${mg.id}`}>
-        <p className="text-3xl tracking-[0.3em] uppercase opacity-80">{v.double ? 'Minigame · double marbles' : 'Minigame'}</p>
-        <S.Icon className="text-(--brand-accent) size-28" />
-        <p className="font-heading text-8xl font-bold">{mg.name}</p>
-        <p className="max-w-4xl text-4xl text-balance">{mg.how}</p>
-        <p className="text-2xl opacity-80">{mg.controls}</p>
-        <ul className="flex max-w-6xl flex-wrap justify-center gap-3">
-          {mg.players.map((k) => (
-            <li key={k} className={cn('flex items-center gap-2 rounded-full px-4 py-2 text-2xl transition', mg.ready.includes(k) ? 'bg-emerald-500/35' : 'bg-white/10 opacity-60')}>
-              <Avatar name={people[k]?.name ?? ''} src={people[k]?.picture ?? null} className="size-10" />
-              {people[k]?.name}
-              {mg.ready.includes(k) && <Check className="size-6" />}
-            </li>
-          ))}
-        </ul>
-        <p className="text-3xl tabular-nums opacity-80">
-          Say you’re ready on your phone · <TvSeconds ms={v.endsIn} />
-        </p>
-      </TvCard>
+    moment = (
+      <MinigameIntro
+        key={`intro-${v.round}`}
+        name={mg.name}
+        how={mg.how}
+        controls={mg.controls}
+        icon={<S.Icon className="size-full" />}
+        ready={mg.players.map((k) => {
+          const i = pieceOfKey(k);
+          return { name: people[k]?.name ?? '', picture: people[k]?.picture ?? null, color: i >= 0 ? colorOf(i) : undefined, ready: mg.ready.includes(k) };
+        })}
+        secondsLeft={introLeft ?? 0}
+        seconds={INTRO_MS / 1000}
+      />
     );
   } else if (v.phase === 'minigame' && mg) {
     const S = MINIGAME_SCREENS[mg.id];
@@ -1022,29 +1017,21 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
         <S.Tv view={mg.view} people={people} players={mg.players} you={null} send={() => {}} disabled />
       </div>
     );
-  } else if (v.phase === 'payout')
-    over = (
-      <TvCard key="payout">
-        <div className="w-full max-w-4xl">
-          <Payout v={v} big />
-        </div>
-      </TvCard>
-    );
-  else if (v.phase === 'bonus')
-    over = (
-      <TvCard key="bonus">
-        <p className="font-heading text-8xl font-bold">Bonus Boxes</p>
-        <BonusList v={v} big />
-      </TvCard>
-    );
-  else if (v.phase === 'over')
-    over = (
-      <TvCard key="over">
-        <Trophy className="text-(--brand-accent) size-32" />
-        <p className="font-heading max-w-5xl text-8xl font-bold text-balance">{winnerLine({ ...v, you: null })}</p>
-        <Podium v={v} />
-      </TvCard>
-    );
+  } else if (v.phase === 'payout' && v.payout) {
+    const pay = v.payout;
+    let place = 1;
+    const rows: PayoutRow[] = [];
+    for (const group of pay.places) {
+      for (const i of group) rows.push({ key: String(i), ...who(i), place, marbles: pay.earned[i] ?? 0, double: pay.double });
+      place += group.length;
+    }
+    moment = <PayoutMoment key={`payout-${v.round}`} rows={rows} />;
+  } else if (v.phase === 'bonus' || v.phase === 'over') {
+    // One card from the bonus Boxes to the winner, so it doesn't start over between them.
+    const rows: StandingRow[] = v.pieces.map((p, i) => ({ key: String(i), ...who(i), boxes: p.boxes, marbles: p.marbles }));
+    const bonus: BonusAward[] = v.bonus.flatMap((b) => b.pieces.map((i) => ({ title: b.title, ...who(i) })));
+    moment = <FinalStandings key="final" rows={rows} bonus={bonus} />;
+  }
 
   let status: ReactNode = null;
   if (t && (v.phase === 'roll' || v.phase === 'fork' || v.phase === 'shop' || v.phase === 'duel' || v.phase === 'moved')) {
@@ -1068,7 +1055,14 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
       </span>
     );
   }
-  const boardLive = !over || v.phase === 'minigame';
+  const boardLive = !moment;
+  const boxNow = play.showing?.t === 'box' && play.showing.bought ? play.showing : null;
+  if (boardLive && boxNow)
+    moment = (
+      <BoxBought key={`box-${boxNow.n}`} {...who(boxNow.piece)} boxes={play.counts?.[boxNow.piece]?.boxes ?? v.pieces[boxNow.piece]!.boxes}>
+        <BoxReveal className="w-[24rem]" />
+      </BoxBought>
+    );
 
   return (
     <main className="quest-tv relative h-svh w-full overflow-hidden text-white">
@@ -1094,15 +1088,21 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
       </header>
 
       <div className="absolute inset-y-0 left-0 right-[17%]">
-        {boardLive && play.die && v.phase !== 'round' && (
+        {boardLive && play.die && v.phase !== 'round' && (v.phase !== 'roll' || play.die.rolling) && (
           <div className="absolute top-24 left-6">
             <BigDie die={play.die} />
           </div>
         )}
-        {boardLive && v.phase === 'roll' && <TurnBanner v={v} />}
+        {boardLive && v.phase === 'roll' && t && !play.die?.rolling && (
+          <div className="pointer-events-none absolute inset-0">
+            <MomentTurn key={`${v.round}-${v.turnAt}-${t.piece}`} {...who(t.piece)} />
+          </div>
+        )}
         {boardLive && play.showing && <Toast e={play.showing} v={v} />}
         {over && <div className="absolute inset-4 top-20">{over}</div>}
       </div>
+
+      {moment && <div className="absolute inset-0 z-20 overflow-hidden">{moment}</div>}
 
       <aside className="quest-glass absolute top-4 right-4 bottom-4 flex w-[calc(17%-1rem)] flex-col gap-3 rounded-[2rem] p-4">
         <div className="flex items-center justify-between gap-1">
@@ -1142,33 +1142,6 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
       </aside>
     </main>
   );
-}
-
-/** The top three goats, at the end. */
-function Podium({ v }: { v: QuestView }) {
-  const top = v.pieces
-    .map((p, i) => ({ p, i }))
-    .sort((a, b) => a.p.place - b.p.place)
-    .slice(0, 3);
-  return (
-    <ol className="flex items-end justify-center gap-6">
-      {top.map(({ p, i }) => (
-        <li key={i} className={cn('flex w-64 flex-col items-center gap-3 rounded-3xl border border-white/15 bg-white/10 p-6', p.place === 1 && 'ring-(--brand-accent) ring-4')}>
-          <span className="font-heading text-(--brand-accent) text-4xl font-bold">{p.place}</span>
-          <GoatBadge p={p} i={i} className={p.place === 1 ? 'size-24' : 'size-16'} />
-          <span className="w-full truncate text-3xl font-semibold">{pieceName(p, i)}</span>
-          <span className="flex items-center gap-4 text-3xl">
-            <Boxes n={p.boxes} className="font-bold" />
-            <Marbles n={p.marbles} />
-          </span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-function TvCard({ children }: { children: ReactNode }) {
-  return <div className="quest-card absolute inset-0 flex flex-col items-center justify-center gap-6 rounded-[2rem] bg-slate-950/85 p-10 text-center text-white backdrop-blur-sm">{children}</div>;
 }
 
 function TvSeconds({ ms }: { ms: number | null }) {

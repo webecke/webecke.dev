@@ -13,7 +13,7 @@ export function DuelCard({ a, b, stakes }: { a: Who; b: Who; stakes: 'marbles' |
       className="quest-moment quest-duel absolute inset-0 isolate overflow-hidden bg-[#0d0822]"
       style={{ '--a': a.color ?? NO_COLOR, '--b': b.color ?? '#ffb35c' } as Vars}
     >
-      <div className="quest-shake absolute inset-0" style={{ animationDelay: '0.55s' }}>
+      <div className="quest-m-shake absolute inset-0" style={{ animationDelay: '0.55s' }}>
         <span className="quest-duel-a absolute inset-0" aria-hidden />
         <span className="quest-duel-b absolute inset-0" aria-hidden />
         <span className="quest-duel-lines absolute inset-0" aria-hidden />
@@ -64,7 +64,7 @@ export function DuelCard({ a, b, stakes }: { a: Who; b: Who; stakes: 'marbles' |
           </p>
         </div>
       </div>
-      <span className="quest-flash pointer-events-none absolute inset-0 bg-white" style={{ animationDelay: '0.5s' }} aria-hidden />
+      <span className="quest-m-flash pointer-events-none absolute inset-0 bg-white" style={{ animationDelay: '0.5s' }} aria-hidden />
     </section>
   );
 }
