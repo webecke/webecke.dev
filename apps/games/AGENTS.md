@@ -752,7 +752,7 @@ with the shelf's games going by while none is picked (`.party-marquee` in
   TV is on, phones that saw the game end say "Look up!" that long first. The host's What
   next? is there throughout.
 - **Emotes** (below) work after every game in the room, with nothing for a game to add: each
-  seated phone gets the buttons (after "Look up!"), and they float up both sides of the TV.
+  seated phone gets the React button (after "Look up!"), and they float up both sides of the TV.
   With a TV on, a phone floats only its own; without one, everyone's. Never saved.
 - **The rest of the shelf** (`shared/<game>/activity.ts`, screens in each game's folder):
   **Mafia** and **Undertow** run on the server (Mafia keeps its records; Undertow's clock
@@ -913,7 +913,8 @@ known by number; account ids never reach the page.
 one: at every table online, in Tack online and in party rooms. Twenty-three drawn for
 this app (`icons.tsx`: flat shapes with no outlines, in colors that show on light and dark),
 not system emoji, and nothing
-to type, since the app is public. Tapping one floats it up the sides of everyone's screen like a live
+to type, since the app is public. A React button
+opens them. Tapping one floats it up the sides of everyone's screen like a live
 stream's, a sticker with a white edge over the sender's goat (`EmoteFloats`; people who reduce
 motion see it fade in place). With two players, yours go up the left and theirs up the right
 (not on a TV). Only players send them (in a party, anyone seated), five at

@@ -173,7 +173,7 @@ export function OnlinePlay({ id }: { id: string }) {
         {connection}
         {view.status === 'finished' && playing && (
           <ResultPanel title="Another round?" celebrate={won} burst={`${view.id}:${view.round}`}>
-            <EmoteBar emotes={emotes} you={view.you!} onEmote={(emote) => sock.send({ t: 'emote', emote })} disabled={!sock.connected} />
+            <EmoteBar className="items-stretch" emotes={emotes} you={view.you!} onEmote={(emote) => sock.send({ t: 'emote', emote })} disabled={!sock.connected} />
             <RematchButton view={view} name={name} onClick={() => sock.send({ t: 'rematch' })} disabled={!sock.connected} />
             <ButtonLink href="/tack/new" variant="ghost">
               <Plus /> New game

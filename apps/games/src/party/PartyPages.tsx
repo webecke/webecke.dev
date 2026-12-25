@@ -340,9 +340,7 @@ function NowPlaying({ room, send, stream, emotes, disabled, error }: { room: Roo
       )}
       {over && !waiting && <Winners room={room} />}
       {over && !waiting && room.you && (
-        <Panel title={room.tvs > 0 ? 'React on the TV' : 'React'}>
-          <EmoteBar emotes={emotes} you={room.you} onEmote={(emote) => send({ t: 'emote', emote })} disabled={disabled} />
-        </Panel>
+        <EmoteBar label={room.tvs > 0 ? 'React on the TV' : 'React'} emotes={emotes} you={room.you} onEmote={(emote) => send({ t: 'emote', emote })} disabled={disabled} />
       )}
       {over && <RoomEmotes emotes={emotes} room={room} />}
       {over && <WhatNext room={room} send={send} disabled={disabled} />}

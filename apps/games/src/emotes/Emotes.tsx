@@ -1,13 +1,14 @@
 /**
- * Reactions once a game is over: a row of buttons (`EmoteBar`), and everyone's emotes
+ * Reactions once a game is over: a button that opens them (`EmoteBar`), and everyone's emotes
  * floating up the screen like a live stream's (`EmoteFloats`), each a sticker over the
  * picture of whoever sent it. `useEmotes` joins them to a game's socket. shared/emotes.ts has the set
  * and the limit; the drawings are icons.tsx.
  *
  * What's floating lives in EmoteFloats alone, so an emote never re-renders the board.
  */
-import { Avatar, cn } from '@webecke/ui';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Avatar, Button, cn } from '@webecke/ui';
+import { ChevronDown } from 'lucide-react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { EMOTES, EmoteLimit, isEmote, type Emote, type EmoteMessage } from '../../shared/emotes';
 import { EMOTE_NAMES, EmoteIcon, EmoteSticker } from './icons';
 
@@ -46,23 +47,44 @@ export function useEmotes(): Emotes {
   }, []);
 }
 
-/** The buttons. `onEmote` sends it; `emotes` floats it here at once. */
-export function EmoteBar({ emotes, you, onEmote, disabled, className }: { emotes: Emotes; you: From; onEmote: (emote: Emote) => void; disabled?: boolean; className?: string }) {
+/**
+ * One button that opens the emotes under it. They stay open, to send a few, until it's tapped
+ * again or Escape. `onEmote` sends one; `emotes` floats it here at once.
+ */
+export function EmoteBar({ emotes, you, onEmote, label = 'React', disabled, className }: { emotes: Emotes; you: From; onEmote: (emote: Emote) => void; label?: string; disabled?: boolean; className?: string }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
   return (
-    <div role="group" aria-label="Send a reaction" className={cn('flex w-full max-w-lg flex-wrap justify-center', className)}>
-      {EMOTES.map((emote) => (
-        <button
-          key={emote}
-          type="button"
-          aria-label={EMOTE_NAMES[emote]}
-          title={EMOTE_NAMES[emote]}
-          disabled={disabled}
-          onClick={() => emotes.show(you, emote) && onEmote(emote)}
-          className="hover:bg-foreground/10 focus-visible:ring-ring flex h-12 w-1/6 touch-manipulation items-center justify-center rounded-xl outline-none transition-transform select-none focus-visible:ring-2 active:scale-85 disabled:opacity-50"
-        >
-          <EmoteIcon emote={emote} className="size-9" />
-        </button>
-      ))}
+    <div
+      className={cn('flex w-full flex-col items-start gap-2', className)}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !open) return;
+        setOpen(false);
+        button.current?.focus();
+      }}
+    >
+      <Button ref={button} variant="outline" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>
+        <EmoteIcon emote="smile" className="size-6" /> {label}
+        <ChevronDown className={cn('transition-transform', open && 'rotate-180')} aria-hidden />
+      </Button>
+      {open && (
+        <div id={id} role="group" aria-label="Send a reaction" className="flex w-full max-w-lg flex-wrap justify-center self-start">
+          {EMOTES.map((emote) => (
+            <button
+              key={emote}
+              type="button"
+              aria-label={EMOTE_NAMES[emote]}
+              title={EMOTE_NAMES[emote]}
+              disabled={disabled}
+              onClick={() => emotes.show(you, emote) && onEmote(emote)}
+              className="hover:bg-foreground/10 focus-visible:ring-ring flex h-12 w-1/6 touch-manipulation items-center justify-center rounded-xl outline-none transition-transform select-none focus-visible:ring-2 active:scale-85 disabled:opacity-50"
+            >
+              <EmoteIcon emote={emote} className="size-9" />
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
