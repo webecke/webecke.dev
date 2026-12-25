@@ -838,7 +838,10 @@ then marbles: they "won all the marbles".
   it's no longer even. Duels are the two rollers; solo and even teams everyone plays.
 - **Power-ups** (`shared/quest/items.ts`; carry 3): double die, steady die (1–3), gamble die
   (0 or 10), extra roll, and a shield that turns down a duel. One picked before the roll can
-  be put back (tap it again on the phone: `unuse`), until it's been rolled with. **Duels**: landing on one
+  be put back (tap it again on the phone: `unuse`), until it's been rolled with. While someone
+  shops, the TV shows the Shop (`TvShop`): what's for sale, what they have to spend, and their
+  pockets filling as they buy. Landing on a duel puts **Duel!** on the TV at once (`TvDuelPick`),
+  with everyone who could be picked and what each has to lose. **Duels**: landing on one
   picks a rival, for up to 10 marbles or a Box if both have one; the TV shows a face-off
   (`FACEOFF_MS`), then the two play a duel minigame. **Bonus Boxes** (an option) go to the
   minigame star, the marble finder and the duelist at the end.
@@ -864,7 +867,7 @@ then marbles: they "won all the marbles".
     then places by score. A game may add a `Field`, its game on the TV beside the places,
     with everyone in it: phones stream where they are (`ScoreRunProps.stream`; Quest passes
     a minigame's stream from players to the TVs, tagged with its id, `shared/quest/activity.ts`)
-    and the TV draws the rest from the seed. `clock: false` hides the countdown for a game
+    and the TV draws the rest from the seed. A run's `seed` is its dice and changes as the course is dealt, so a page remembers the seed it started from apart from the run. `clock: false` hides the countdown for a game
     that isn't about time. **Tiles Race**, **Dash Race**, **Parry Race**, **Slinger
     Race**, **Buzzy Bee Race**, **Turkey Trot Race** and **Star Slice Race** so far, each drawn with its game's
     own drawing (`tiles/draw.ts`, `dash/Board.tsx`, `parry/draw.ts`, `slinger/draw.ts`,
@@ -880,7 +883,9 @@ then marbles: they "won all the marbles".
   - **Puzzle race** (`puzzleRace`): everyone gets the same small puzzle from one seed; the
     server rebuilds it and checks each answer, so a win can't be faked. It ends once
     everyone but one has solved it (a duel at the first solve). **Waddles Race**
-    (a 6×6 board), **Sudoku Race** (`sudoku`: a 6×6 Easy or Medium from Sudoku's maker;
+    (a 6×6 board, played as Waddles plays by default: tap for ×, double-tap for a penguin, a wrong
+    penguin slips off and costs one of 3 lives, losing all three starts your board over, and super
+    penguin is on for everyone: each penguin crosses off the squares it rules out), **Sudoku Race** (`sudoku`: a 6×6 Easy or Medium from Sudoku's maker;
     the answer is the filled grid; Sudoku's `Grid` in its own colors, `nf-look`, with no
     mistake limit), **Wordwood Race** (a 7×7 with 6 easy words across, down or diagonally
     down; the answer is each word's first and last letters; Wordwood's `Board` and
@@ -937,10 +942,11 @@ then marbles: they "won all the marbles".
   Box…), and `showMs` says how long the TV takes to show each; the rules start every wait
   from when the TV will have shown them all (`showUntil`), so phones never run ahead of the
   board. On the TV (`QuestTv` in `QuestPages.tsx`) `usePlayback` plays them in order: the
-  die tumbling, goats hopping space by space, what each space did, the counts in the
+  die tumbling, goats hopping space by space (a bubble over the walking one counts down the
+  spaces still to go, `steps`; slides don't count), what each space did, the counts in the
   standings moving as it happens. The big moments fill the screen (`moments/`): the round
   card, whose turn it is, a minigame's intro (who's ready), the duel's face-off, a Box
-  bought (`BoxBought` with the Box opening, `box.tsx`), the payout, and the final standings
+  bought (`BoxBought` with the Box opening, `box.tsx`), the payout (people who tie share a step, each with their own column and purse), and the final standings
   with any bonus Boxes. They're set in the map's scene (`moments/scene.tsx`: Goat Mountain
   at dusk, sunset over the Isles, space round the Station). On a map where the Box moves, the board then shows it drifting
   across the water to its new beach or beaming out and into its new room (`Delivery`). Sounds are made on the page (`sound.ts`), on until turned off.
@@ -1412,7 +1418,7 @@ the arcade best-run board. Progress (unlocked level, stars, scores) stays on the
 
 **Turkey Trot** (`/turkeytrot`; its id is `turkeytrot`) is an endless runner, played alone:
 Fred, a chubby turkey, runs right across an autumn farm by himself, slowly speeding up
-from a gentle start to a fast cap. Tap the field, Space or ↑ to jump: holding it jumps
+from a gentle start to a fast cap. Tap the field, hold the **Jump** button under it, or press Space or ↑ to jump: holding it jumps
 higher, and letting go early cuts the jump short. Hold ↓, swipe down and hold, or hold the
 **Duck** button under the field to duck; down in the air drops him fast. Hay bales, fences
 and pumpkins come singly or in little rows, with tall hay stacks too, spaced by the speed
@@ -1427,8 +1433,8 @@ by anything you press, and the course comes from the run's seed, so a seed is th
 farm for everyone; `tests/turkeytrot.test.ts` runs a bot on many seeds to check every
 course can be run. The rules are `shared/turkeytrot.ts` (plain TypeScript on a fixed 120
 a second step, no React); the page is `src/games/turkeytrot/` (`TurkeyTrotPlay.tsx`,
-the canvas drawing `draw.ts`, the keys, taps and swipes `controls.ts`, the Duck button
-and the hint before a run `parts.tsx`, sounds `sound.ts`, the icon). It's an arcade game:
+the canvas drawing `draw.ts`, the keys, taps and swipes `controls.ts`, the Jump and Duck
+buttons and the hint before a run `parts.tsx`, sounds `sound.ts`, the icon). It's an arcade game:
 its runs go to its own table, `turkeytrot_scores` (migration `0040`), with the
 obstacles cleared as how far it reached. Its theme is `harvest`.
 

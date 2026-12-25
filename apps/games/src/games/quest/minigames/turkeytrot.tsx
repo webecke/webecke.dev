@@ -12,7 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { FRED_X, GROUND_Y, WORLD_H, WORLD_W, ducking, glide, newRun, press, release, setDown, start, step, type TrotEvent, type TrotState } from '../../../../shared/turkeytrot';
 import { useTrotControls } from '../../turkeytrot/controls';
 import { DAY, NIGHT, advanceFx, draw, drawFarm, drawFred, freshFx, puff, shadow } from '../../turkeytrot/draw';
-import { DuckButton } from '../../turkeytrot/parts';
+import { TrotButtons } from '../../turkeytrot/parts';
 import { haptic } from '../../waddle/haptics';
 import { scoreRaceScreens, type ScoreFieldProps, type ScoreRunProps } from '../kits/race';
 import { inkOn } from '../props';
@@ -135,10 +135,10 @@ function Run({ seed, playing, onScore, onOut, stream }: ScoreRunProps) {
           className="block size-full touch-none rounded-2xl shadow-[0_10px_30px_-12px_rgb(0_0_0/0.6)] select-none"
           {...controls.field}
           role="img"
-          aria-label="Fred the turkey running across a farm. Tap or press Space to jump, hold for higher; swipe down, hold Duck or press the down arrow to duck."
+          aria-label="Fred the turkey running across a farm. Tap, hold Jump or press Space to jump, hold for higher; swipe down, hold Duck or press the down arrow to duck."
         />
       </div>
-      <DuckButton {...controls.duckButton} pressed={s.down} disabled={s.phase === 'over'} />
+      <TrotButtons controls={controls} jumping={s.held} ducking={s.down} disabled={s.phase === 'over'} />
     </div>
   );
 }
@@ -194,12 +194,15 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
     let raf = 0;
     let prev: number | null = null;
     let farm: TrotState | null = null;
+    // The seed the farm was dealt from: the run's own `seed` is its dice, and moves on as the course is dealt.
+    let farmSeed: number | null = null;
     let stride = 0;
     const frame = (now: number) => {
       const { view: v, goAt: go, players: who, colors: tint, people: names } = live.current;
       const dt = prev === null ? 0 : Math.min(0.05, (now - prev) / 1000);
       prev = now;
-      if (!farm || farm.seed !== v.seed) {
+      if (!farm || farmSeed !== v.seed) {
+        farmSeed = v.seed;
         farm = newRun(v.seed);
         start(farm);
         runners.current.clear();
@@ -311,12 +314,13 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
   return (
     <canvas
       ref={canvas}
-      className="block h-full rounded-3xl shadow-[0_20px_60px_-20px_rgb(0_0_0/0.8)]"
-      style={{ aspectRatio: `${WORLD_W} / ${WORLD_H}` }}
+      className="block rounded-3xl shadow-[0_20px_60px_-20px_rgb(0_0_0/0.8)]"
+      // The farm is wide: half the TV at most, so the places beside it have room.
+      style={{ aspectRatio: `${WORLD_W} / ${WORLD_H}`, width: `min(46vw, calc((100svh - 9rem) * ${WORLD_W} / ${WORLD_H}))` }}
       role="img"
       aria-label="Everyone's turkey running across the same farm"
     />
   );
 }
 
-export default scoreRaceScreens({ Run, Field, unit: 'metres', clock: false });
+export default scoreRaceScreens({ Run, Field, unit: 'metres', clock: false, pack: true });

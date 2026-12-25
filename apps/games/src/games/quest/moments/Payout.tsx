@@ -68,28 +68,37 @@ const STEP_LOOK: Record<number, { h: string; face: string; label: string }> = {
   3: { h: 'h-[8.5rem]', face: 'quest-step-bronze', label: '3rd' },
 };
 
-/** One step of the podium: everyone in that place standing on it, each with their purse. */
+/**
+ * One step of the podium: everyone in that place standing on it, each with their purse.
+ * Tied people (a speed duel ties every winner) each get a column of the same width, so
+ * their purse sits right under them, stacked over the count to fit.
+ */
 function Step({ place, rows }: { place: number; rows: PayoutRow[] }) {
   const look = STEP_LOOK[place];
   const at = STEP_AT[place];
   const wide = rows.length > 1;
+  const col = rows.length > 4 ? 9.5 : rows.length > 2 ? 11.5 : 17;
   return (
     <li className="flex flex-col items-center" aria-label={`${look.label}${wide ? ', tied' : ''}`}>
-      <div className="flex items-end gap-[1.2rem]">
+      <div className="flex items-end">
         {rows.map((r, i) => (
-          <Winner key={r.key} row={r} place={place} delay={at + i * 0.15} small={rows.length > 2} />
+          <div key={r.key} className="flex justify-center" style={wide ? { width: `${col}rem` } : undefined}>
+            <Winner row={r} place={place} delay={at + i * 0.15} small={rows.length > 2} />
+          </div>
         ))}
       </div>
       <div
-        className={cn('quest-step relative mt-[1rem] flex items-start justify-around overflow-hidden rounded-t-[1.2rem] px-[0.8rem] pt-[1.2rem]', look.h, look.face, !wide && 'w-[21rem]')}
-        style={{ animationDelay: `${0.25 + (3 - place) * 0.12}s`, width: wide ? `${rows.length * (rows.length > 2 ? 12 : 17)}rem` : undefined }}
+        className={cn('quest-step relative mt-[1rem] flex items-start overflow-hidden rounded-t-[1.2rem] pt-[1.2rem]', look.h, look.face, wide ? 'px-[0.6rem]' : 'w-[21rem] justify-center px-[0.8rem]')}
+        style={{ animationDelay: `${0.25 + (3 - place) * 0.12}s`, width: wide ? `${rows.length * col + 1.2}rem` : undefined }}
       >
         <span className="quest-step-top" aria-hidden />
         <span className="font-heading absolute inset-x-0 bottom-[-1.4rem] text-center text-[8rem] leading-none font-bold text-black/12" aria-hidden>
           {place}
         </span>
         {rows.map((r, i) => (
-          <Haul key={r.key} row={r} delay={at + i * 0.15} big={place === 1} />
+          <div key={r.key} className="relative flex justify-center" style={wide ? { width: `${col}rem` } : undefined}>
+            <Haul row={r} delay={at + i * 0.15} big={place === 1 && !wide} stacked={wide} />
+          </div>
         ))}
       </div>
     </li>
@@ -122,18 +131,18 @@ function Winner({ row, place, delay, small }: { row: PayoutRow; place: number; d
 }
 
 /** On the step's face: the purse with marbles dropping into it, and the count going up. */
-function Haul({ row, delay, big }: { row: PayoutRow; delay: number; big?: boolean }) {
+function Haul({ row, delay, big, stacked }: { row: PayoutRow; delay: number; big?: boolean; stacked?: boolean }) {
   const drops = Math.min(8, Math.max(row.marbles > 0 ? 1 : 0, Math.ceil(row.marbles / 1.5)));
   const r = seeded(row.key.length * 31 + row.place * 7 + row.marbles);
   const land = delay + 0.15 * drops + 0.5;
   return (
-    <div className="relative flex items-center gap-[0.6rem]">
+    <div className={cn('relative flex items-center', stacked ? 'flex-col gap-[0.2rem]' : 'gap-[0.6rem]')}>
       <span className={cn('relative', big ? 'size-[5.4rem]' : 'size-[4.4rem]')}>
         {Array.from({ length: drops }, (_, i) => (
           <span
             key={i}
             className="quest-drop absolute top-[0.6rem] left-1/2"
-            style={{ '--sx': `${(r() - 0.5) * 9}rem`, animationDelay: `${delay + i * 0.15}s` } as Vars}
+            style={{ '--sx': `${(r() - 0.5) * (stacked ? 4 : 9)}rem`, animationDelay: `${delay + i * 0.15}s` } as Vars}
             aria-hidden
           >
             <PlaceholderMarble color={marbleColor(i + row.place)} size={1.3} className="-translate-x-1/2" />
@@ -144,13 +153,13 @@ function Haul({ row, delay, big }: { row: PayoutRow; delay: number; big?: boolea
         </span>
         <Burst delay={land - 0.1} count={big ? 12 : 8} distance={big ? 5.5 : 4} />
       </span>
-      <span className="flex flex-col items-start leading-none">
+      <span className={cn('flex leading-none', stacked ? 'items-baseline gap-[0.4rem]' : 'flex-col items-start')}>
         <CountUp
           value={row.marbles}
           plus
           delay={delay}
           ms={Math.max(500, drops * 150 + 400)}
-          className={cn('font-heading quest-gain font-bold text-white', big ? 'text-[4.6rem]' : 'text-[3.6rem]')}
+          className={cn('font-heading quest-gain font-bold text-white', big ? 'text-[4.6rem]' : stacked ? 'text-[3rem]' : 'text-[3.6rem]')}
         />
         {row.double && <span className="quest-gain mt-[0.2rem] text-[1.2rem] font-bold tracking-wider text-white uppercase">×2</span>}
       </span>

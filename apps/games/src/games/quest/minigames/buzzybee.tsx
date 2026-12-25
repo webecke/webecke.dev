@@ -193,13 +193,16 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
     let raf = 0;
     let prev: number | null = null;
     let meadow: BeeState | null = null;
+    // The seed the meadow was dealt from: the run's own `seed` is its dice, and moves on as trunks are dealt.
+    let meadowSeed: number | null = null;
     let wing = 0;
     const frame = (now: number) => {
       const { view: v, goAt: go, players: who, colors: tint, people: names } = live.current;
       const dt = prev === null ? 0 : Math.min(0.05, (now - prev) / 1000);
       prev = now;
       wing += dt * 26;
-      if (!meadow || meadow.seed !== v.seed) {
+      if (!meadow || meadowSeed !== v.seed) {
+        meadowSeed = v.seed;
         meadow = newRun(v.seed);
         flap(meadow);
         fliers.current.clear();
@@ -316,4 +319,4 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
   );
 }
 
-export default scoreRaceScreens({ Run, Field, unit: 'trunks', clock: false });
+export default scoreRaceScreens({ Run, Field, unit: 'trunks', clock: false, pack: true });
