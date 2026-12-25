@@ -380,7 +380,11 @@ function StepsLeft({ x, y, left, color }: { x: number; y: number; left: number; 
       <circle r={r} fill="white" stroke={color} strokeWidth={8} />
       <circle r={r + 4} fill="none" stroke="#1e293b" strokeWidth={3} />
       <foreignObject x={-r} y={-r} width={r * 2} height={r * 2}>
-        <span key={left} className="quest-pop font-heading flex size-full items-center justify-center text-[46px] leading-none font-extrabold text-slate-800">
+        <span
+          key={left}
+          className="quest-tick flex size-full items-center justify-center"
+          style={{ fontFamily: 'var(--font-heading)', fontSize: 48, fontWeight: 800, lineHeight: 1, color: '#1e293b' }}
+        >
           {left}
         </span>
       </foreignObject>
