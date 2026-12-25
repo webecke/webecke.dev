@@ -898,14 +898,18 @@ then marbles: they "won all the marbles".
     everyone but one has solved it (a duel at the first solve). **Waddles Race**
     (a 6×6 board, played as Waddles plays by default: tap for ×, double-tap for a penguin, a wrong
     penguin slips off and costs one of 3 lives, losing all three starts your board over, and super
-    penguin is on for everyone: each penguin crosses off the squares it rules out), **Sudoku Race** (`sudoku`: a 6×6 Easy or Medium from Sudoku's maker;
+    penguin is on for everyone: each penguin crosses off the squares it rules out; Undo and Clear
+    as in Waddles, no Hint; the moves are `minigames/waddles-board.ts`), **Sudoku Race** (`sudoku`: a 6×6 Easy or Medium from Sudoku's maker;
     the answer is the filled grid; Sudoku's `Grid` in its own colors, `nf-look`, with no
     mistake limit), **Wordwood Race** (a 7×7 with 6 easy words across, down or diagonally
     down; the answer is each word's first and last letters; Wordwood's `Board` and
     `WordList`) and **Maki Race** (`maki`: a level like level 3, 4 kinds on an oval with
     4 seats; the answer is the taps, checked with `replay`; Maki Loop's `Board` and
     `BeltCount`, the 2x button, and Try again after a jam) so far. A puzzle not solved by
-    time's up says so on the phone.
+    time's up says so on the phone, and only a solve wins (the TV says "Nobody solved it!"
+    otherwise, though the places still pay by how far along). A solved phone sends its answer
+    until the race has it (again on reconnecting, and every few seconds), and keeps its go in
+    `sessionStorage` while the race is on (`kits/saved.ts`), so a reload carries on.
   - **Watch** (`watchGame`): the TV shows something, phones answer, a few rounds. Each
     round is a moment to get ready, the show (the same for everyone, from the round's
     seed), the answer (after the show, or during it for a game whose answer is a moment
@@ -2292,6 +2296,10 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 - Spellweave keeps on the phone, under `games:weave:levels:v1`, the stars and best score
   on each level, checked again when it's read. It's an account save (`weave`): kept for
   each person on the phone, and in their account once they're signed in.
+- Webecke Quest's puzzle races keep the puzzle you're solving in `sessionStorage`
+  (`games:quest:v1:puzzle`: the minigame, the race's seed and your go: Waddles' board and
+  lives, Sudoku's grid, Wordwood's words found, Maki's taps and the belt's tick), one at a
+  time, so a phone that reloads mid-race carries on (`src/games/quest/kits/saved.ts`).
 - Star Slice keeps on the phone, under `games:starslice:v1:`, how many levels you've
   finished (`done`, for each person; the next to sign in takes the guest's if it's
   further). Signed in, its page, the end of a won level and its leaderboard send
