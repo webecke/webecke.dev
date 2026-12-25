@@ -1,5 +1,5 @@
 /**
- * Ninefold's account save (shared/saves.ts): how many levels you've finished, in order,
+ * Sudoku's account save (shared/saves.ts): how many levels you've finished, in order,
  * your best on each level and day (fastest time, most stars), and for quick and classic
  * play, how many of each difficulty you've solved and your fastest. Two copies put
  * together keep the furthest level, the faster times, the more stars and the more solved.

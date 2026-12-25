@@ -16,6 +16,8 @@ import { HERO_BY_ID } from '../../shared/lowstar/data';
 import { GEM_LOOK } from '../games/gemnook/art';
 import { Character } from '../games/solnox/art';
 import { TileArt } from '../games/mahjong/Tile';
+import { CANDY, Candy, Symbol } from '../games/filler/candy';
+import { Disc } from '../games/connect4/Disc';
 
 const BEE_SKY = '#a9dcff';
 
@@ -119,6 +121,51 @@ function Scene({ bg, children }: { bg: string; children: ReactNode }) {
       <rect width={W} height={H} rx="14" fill={bg} />
       {children}
     </svg>
+  );
+}
+
+/** Quest's Box: a plain brown shipping box with packing tape, centred on (x, y). */
+function QsBox({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
+  return (
+    <g transform={`translate(${x - 12 * s} ${y - 12 * s}) scale(${s})`}>
+      <path d="M3 8 12 4l9 4v9l-9 4-9-4Z" fill="#c08a4f" />
+      <path d="M3 8l9 4 9-4M12 12v9" fill="none" stroke="#8a5a2b" strokeWidth="1.2" />
+      <path d="M7.5 6 16.5 10v3" fill="none" stroke="#e8d3a6" strokeWidth="2" />
+    </g>
+  );
+}
+
+/** Connect 4: a disc `y` down, over or in a column. */
+function FourDisc({ col, y, seat }: { col: number; y: number; seat: 0 | 1 }) {
+  return (
+    <g transform={`translate(${36 + col * 28} ${y}) scale(0.27)`}>
+      <Disc seat={seat} />
+    </g>
+  );
+}
+
+/** Connect 4: the bottom 4 rows of the board. `rows` go up from the bottom, 0 red, 1 yellow; `ring` circles [column, row] cells. */
+function FourBoard({ rows, ring = [], children }: { rows: string[]; ring?: [number, number][]; children?: ReactNode }) {
+  const y = (row: number) => 130 - row * 28;
+  return (
+    <Scene bg="#16308a">
+      <rect x="18" y="32" width="204" height="114" rx="8" fill="#3560e6" />
+      {[0, 1, 2, 3].map((r) =>
+        [0, 1, 2, 3, 4, 5, 6].map((c) => {
+          const at = rows[r]?.[c];
+          return (
+            <g key={`${r}${c}`}>
+              <circle cx={36 + c * 28} cy={y(r)} r="12" fill="#16308a" />
+              {(at === '0' || at === '1') && <FourDisc col={c} y={y(r)} seat={at === '0' ? 0 : 1} />}
+            </g>
+          );
+        }),
+      )}
+      {ring.map(([c, r]) => (
+        <circle key={`${c}${r}`} cx={36 + c * 28} cy={y(r)} r="13" fill="none" stroke="#ffffff" strokeWidth="2.5" />
+      ))}
+      {children}
+    </Scene>
   );
 }
 
@@ -1549,7 +1596,7 @@ function WordGrid({
   );
 }
 
-/** Ninefold: a small Sudoku grid on paper, with boxes of br×bc and some cells filled or lit. */
+/** Sudoku: a small Sudoku grid on paper, with boxes of br×bc and some cells filled or lit. */
 function SudokuGrid({
   n,
   bc,
@@ -1629,7 +1676,125 @@ function MjRow({ x, y, tiles, s = 0.8, gap = 1 }: { x: number; y: number; tiles:
   );
 }
 
+/** Filler's tiles in rows of color numbers from x,y; the ones in `mine` are one pool with a line round it. */
+function FillerTiles({ rows, mine, paint, x, y, s = 27 }: { rows: string[]; mine: string; paint: number; x: number; y: number; s?: number }) {
+  const w = rows[0]!.length;
+  return (
+    <g>
+      <rect x={x - 4} y={y - 4} width={w * s + 8} height={rows.length * s + 8} rx="8" fill="#1a0f33" />
+      {rows.flatMap((row, r) => [...row].map((c, k) => <Candy key={`${r}${k}`} color={Number(c)} x={x + k * s} y={y + r * s} size={s} />))}
+      <path d={mine} transform={`translate(${x} ${y}) scale(${s})`} fill={CANDY[paint]!.paint} stroke="#ffffff" strokeWidth={0.1} strokeLinejoin="round" />
+    </g>
+  );
+}
+
+/**
+ * A corner of a Dots and Boxes page: 4 by 3 dots. A line is its row, column, `a` (across)
+ * or `b` (down) and who drew it; a box its row, column and owner.
+ */
+function DotsPad({ lines, boxes = [], children }: { lines: string[]; boxes?: string[]; children?: ReactNode }) {
+  const ink = ['#1d4ed8', '#c2410c'];
+  const x = (c: number) => 65 + c * 40;
+  const y = (r: number) => 25 + r * 40;
+  return (
+    <Scene bg="#fffdf4">
+      <path d={Array.from({ length: 16 }, (_, i) => `M${i * 16 + 1} 0V150M0 ${i * 16 + 9}H240`).join('')} stroke="#cfe3e8" strokeWidth="1" />
+      {boxes.map((b) => {
+        const [r, c, who] = [...b].map(Number) as [number, number, number];
+        return (
+          <g key={b} transform={`translate(${x(c)} ${y(r)})`}>
+            <path d={`M5 15L15 5M5 27L27 5M8 36L36 8M20 36L36 20${who ? 'M5 25L15 35M5 13L27 35M8 4L36 32M20 4L36 20' : ''}`} stroke={ink[who]} strokeWidth="2.5" strokeLinecap="round" opacity="0.5" />
+            {who ? <rect x="11" y="11" width="18" height="18" rx="2" fill="#fffdf4" stroke={ink[who]} strokeWidth="2.5" /> : <circle cx="20" cy="20" r="10" fill="#fffdf4" stroke={ink[who]} strokeWidth="2.5" />}
+          </g>
+        );
+      })}
+      {lines.map((l) => {
+        const [r, c, way, who] = [Number(l[0]), Number(l[1]), l[2], Number(l[3])] as const;
+        return <path key={l} d={way === 'a' ? `M${x(c)} ${y(r)}q20 -2 40 0` : `M${x(c)} ${y(r)}q-2 20 0 40`} stroke={ink[who]} strokeWidth="4" strokeLinecap="round" fill="none" />;
+      })}
+      {Array.from({ length: 12 }, (_, i) => (
+        <circle key={i} cx={x(i % 4)} cy={y(Math.floor(i / 4))} r="4.5" fill="#1b2f3a" />
+      ))}
+      {children}
+    </Scene>
+  );
+}
+
 export const ART: Record<ArtName, () => ReactNode> = {
+  'connect4-1': () => (
+    <FourBoard rows={['...10..']}>
+      <Arrow x1={120} y1={36} x2={120} y2={80} />
+      <FourDisc col={3} y={18} seat={0} />
+      <Tap x={120} y={102} />
+    </FourBoard>
+  ),
+  'connect4-2': () => (
+    <FourBoard rows={['.11010.', '..010..', '..10...', '..0....']} ring={[[2, 3], [3, 2], [4, 1], [5, 0]]} />
+  ),
+  'connect4-3': () => (
+    <FourBoard rows={['1000.1.']}>
+      <g className="tut-float">
+        <FourDisc col={4} y={34} seat={1} />
+      </g>
+      <Arrow x1={148} y1={52} x2={148} y2={104} dash="5 5" />
+    </FourBoard>
+  ),
+  'filler-1': () => (
+    <Scene bg="#3b2a63">
+      <FillerTiles rows={['142', '321', '034']} mine="M0 2H1V3H0Z" paint={0} x={14} y={36} />
+      <FillerTiles rows={['142', '321', '034']} mine="M0 1H1V2H2V3H0Z" paint={3} x={145} y={36} />
+      <Symbol color={0} x={27.5} y={103.5} size={12} opacity={1} />
+      <Symbol color={3} x={158.5} y={103.5} size={12} opacity={1} />
+      <Arrow x1={102} y1={76} x2={136} y2={76} c="#ffffff" />
+      <Candy color={3} x={106} y={42} size={26} />
+    </Scene>
+  ),
+  'filler-2': () => (
+    <Scene bg="#3b2a63">
+      {[0, 1, 2, 3, 4, 5].map((c) => (
+        <g key={c} opacity={c === 0 || c === 3 ? 0.4 : 1}>
+          <Candy color={c} x={15 + c * 36} y={56} size={32} />
+        </g>
+      ))}
+      <path d="M17 86L45 58M125 86L153 58" stroke="#ffffff" strokeWidth="4" strokeLinecap="round" />
+      <Label x={31} y={46} size={11}>
+        Yours
+      </Label>
+      <Label x={139} y={46} size={11}>
+        Theirs
+      </Label>
+      <Tap x={67} y={106} />
+    </Scene>
+  ),
+  'filler-3': () => (
+    <Scene bg="#3b2a63">
+      <FillerTiles rows={['152413', '345312', '214534', '132145']} mine="M0 1H1V0H2V1H4V2H5V4H0Z" paint={0} x={39} y={32} />
+      <Symbol color={0} x={90} y={104} size={34} opacity={1} />
+      <rect x="39" y="12" width="162" height="10" rx="5" fill="#1a0f33" />
+      <rect x="39" y="12" width="104" height="10" rx="5" fill="#ee3350" />
+      <path d="M120 8V26" stroke="#ffffff" strokeWidth="2.5" />
+    </Scene>
+  ),
+  'dots-1': () => (
+    <DotsPad lines={['00a0', '11b1', '20a0', '12a0']}>
+      <path d="M105 65H135" stroke="#1d4ed8" strokeWidth="4" strokeLinecap="round" strokeDasharray="1 7" />
+      <Tap x={120} y={65} c="#1f4e5f" />
+    </DotsPad>
+  ),
+  'dots-2': () => (
+    <DotsPad lines={['00a1', '00b1', '01b0', '10a0', '11a0', '12b1', '02a1']} boxes={['000']}>
+      <Arrow x1={60} y1={45} x2={42} y2={45} c="#1d4ed8" />
+      <Label x={26} y={49} c="#1d4ed8" size={13}>
+        +1
+      </Label>
+    </DotsPad>
+  ),
+  'dots-3': () => (
+    <DotsPad lines={['00a0', '00b0', '01a1', '11a1', '12b1', '02b0', '02a1', '03b1', '12a0']} boxes={['021']}>
+      <path d="M105 65V105" stroke="#c2410c" strokeWidth="4" strokeLinecap="round" strokeDasharray="1 7" />
+      <Cross x={105} y={85} s={9} c="#dc2626" w={4} />
+    </DotsPad>
+  ),
   'mahjong-1': () => (
     <Scene bg="#0f6b4c">
       <rect x="70" y="14" width="100" height="58" rx="10" fill="#0b5a3f" />
@@ -2958,6 +3123,68 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <Person x={180} y={136} c="#fff6df" />
     </Scene>
   ),
+  'quest-1': () => (
+    <Scene bg="#7dd3fc">
+      <rect x="30" y="16" width="180" height="104" rx="10" fill="#1e293b" />
+      <path d="M38 112 L140 30 L202 112Z" fill="#a3b18a" />
+      <path d="M140 30 l-16 26 9-4 7 6 8-7 8 5Z" fill="#f8fafc" />
+      <QsBox x={140} y={24} s={0.9} />
+      {[60, 88, 116].map((x, i) => (
+        <circle key={x} cx={x} cy={100 - i * 18} r="6" fill={['#e4572e', '#2e86de', '#38b000'][i]} stroke="#fff" strokeWidth="2" />
+      ))}
+      <rect x="112" y="120" width="16" height="10" fill="#1e293b" />
+      {[64, 120, 176].map((x) => (
+        <Person key={x} x={x} y={152} c="#0f172a" s={1.1} />
+      ))}
+    </Scene>
+  ),
+  'quest-2': () => (
+    <Scene bg="#e0f2fe">
+      <rect x="22" y="40" width="56" height="56" rx="12" fill="#fff" stroke="#0f172a" strokeWidth="3" />
+      {[
+        [36, 54],
+        [64, 54],
+        [50, 68],
+        [36, 82],
+        [64, 82],
+      ].map(([x, y]) => (
+        <circle key={`${x}-${y}`} cx={x} cy={y} r="5" fill="#0f172a" />
+      ))}
+      {[0, 1, 2, 3, 4].map((i) => (
+        <circle key={i} cx={104 + i * 26} cy={120 - i * 14} r="10" fill={['#2563eb', '#b91c1c', '#7c3aed', '#111827', '#db2777'][i]} stroke="#fff" strokeWidth="3" />
+      ))}
+      <Arrow x1={104} y1={100} x2={178} y2={60} c="#0f172a" w={2} dash="4 4" />
+      <circle cx="104" cy="104" r="8" fill="#e4572e" stroke="#fff" strokeWidth="2" />
+    </Scene>
+  ),
+  'quest-3': () => (
+    <Scene bg="#1e293b">
+      {[0, 1, 2].map((i) => (
+        <g key={i}>
+          <rect x={30 + i * 66} y={30} width="48" height="84" rx="10" fill="#0f172a" stroke="#64748b" strokeWidth="2" />
+          <rect x={36 + i * 66} y={40} width="36" height="56" rx="6" fill={['#22c55e', '#f43f5e', '#f43f5e'][i]} />
+        </g>
+      ))}
+      <Label x={54} y={132} c="#fde047" size={14}>
+        +10
+      </Label>
+      <Label x={120} y={132} c="#e2e8f0" size={14}>
+        +7
+      </Label>
+      <Label x={186} y={132} c="#e2e8f0" size={14}>
+        +5
+      </Label>
+    </Scene>
+  ),
+  'quest-4': () => (
+    <Scene bg="#fef3c7">
+      <QsBox x={120} y={46} s={3.2} />
+      {[0, 1, 2, 3, 4, 5].map((i) => (
+        <circle key={i} cx={52 + i * 27} cy={136} r="8" fill="#38bdf8" stroke="#0c4a6e" strokeWidth="2" />
+      ))}
+      <Check x={204} y={40} c="#16a34a" />
+    </Scene>
+  ),
   'questions-1': () => (
     <Scene bg="#fbeee0">
       <circle cx="120" cy="150" r="90" fill="#f5d6b0" />
@@ -3661,7 +3888,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
   ),
   'ninefold-1': () => (
     <Scene bg="#2549b8">
-      <SudokuGrid n={6} br={2} bc={3} cells="12.4563.5..245..1.6.2..43..5.4..1..." x0={28} y0={14} cell={20} lit={[2, 3, 4, 5]} />
+      <SudokuGrid n={6} br={2} bc={3} cells="12.4563.5..245..1.6.2..43..5.4..1..." x0={12} y0={14} cell={20} lit={[2, 3, 4, 5]} />
       <Label x={190} y={60} c="#ffc857" size={11}>
         every row,
       </Label>

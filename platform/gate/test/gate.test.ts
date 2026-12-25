@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { handleGate, type GateDeps, type Registry } from '../src/gate';
 import { allowedAppSetCookie, stripGateCookies } from '../src/cookies';
 import type { HumanVerifier } from '../src/human';
-import type { FindPeopleResult } from '@webecke/account/rpc';
+import type { FindPeopleResult, PushResult, PushStatusResult } from '@webecke/account/rpc';
 
 const ACCOUNT = 'https://account.webecke.dev';
 const registry: Registry = {
@@ -14,6 +14,7 @@ const registry: Registry = {
     { slug: 'blog', name: 'Blog', access: 'public' },
     { slug: 'docs', name: 'Docs', access: ['family'], publicPaths: ['/about'] },
     { slug: 'guests', name: 'Guests', access: 'public', humanCheck: ['/api/sign'] },
+    { slug: 'chores', name: 'Chores', access: ['family'], notify: true },
   ],
 };
 const mom: WebeckeUser = { id: 'u1', email: 'mom@example.com', name: 'Mom', picture: null, groups: ['family'], role: 'member' };
@@ -68,6 +69,7 @@ function setup(
     deployed?: boolean;
     human?: HumanVerifier | null;
     humanLimit?: GateDeps['humanLimit'];
+    pushKey?: string;
   } = {},
 ) {
   const seen: Seen[] = [];
@@ -85,6 +87,13 @@ function setup(
       if (q === 'x') return { ok: false, error: 'bad_request' };
       return { ok: true, people: [{ id: 'u2', name: 'Dad', picture: null }] };
     }),
+    /** Account's notifications: an endpoint names what to answer, so tests can steer it. */
+    pushOn: vi.fn(async (_s: string, _u: string, _app: string, body: { endpoint?: string }): Promise<PushResult> => pushAnswer(body.endpoint)),
+    pushOff: vi.fn(async (_s: string, _u: string, _app: string, body: { endpoint: string } | { all: true }): Promise<PushResult> => pushAnswer('endpoint' in body ? body.endpoint : undefined)),
+    pushStatus: vi.fn(async (_s: string, _u: string, _app: string, body: { endpoint?: string }): Promise<PushStatusResult> => {
+      const r = pushAnswer(body.endpoint);
+      return r.ok ? { ok: true, on: body.endpoint === 'mine', devices: [{ kind: 'apple' as const, thisDevice: body.endpoint === 'mine' }] } : r;
+    }),
     /** Account's re-check: "live" is a renewal whose sign-in is still on, "down" can't be answered. */
     renewPass: vi.fn(async (renewal: string, app: string) => {
       if (renewal === 'down') throw new Error('account unreachable');
@@ -100,7 +109,7 @@ function setup(
     },
   } as unknown as Fetcher;
   const deps: GateDeps = {
-    env: { ACCOUNT_ORIGIN: ACCOUNT, APP_URL_TEMPLATE: 'https://{slug}.webecke.dev', TURNSTILE_SITE_KEY: 'site-key' },
+    env: { ACCOUNT_ORIGIN: ACCOUNT, APP_URL_TEMPLATE: 'https://{slug}.webecke.dev', TURNSTILE_SITE_KEY: 'site-key', PUSH_PUBLIC_KEY: over.pushKey ?? 'BPUBLICKEY' },
     registry,
     account,
     keys: over.keys ?? keys,
@@ -115,6 +124,13 @@ function setup(
     return handleGate(new Request(url, { ...init, headers }), deps);
   };
   return { gate, seen, account, human: deps.human };
+}
+
+function pushAnswer(endpoint: string | undefined): PushResult {
+  if (endpoint === 'down') throw new Error('account unreachable');
+  if (endpoint === 'ended') return { ok: false, error: 'signed_out' };
+  if (endpoint === 'bad') return { ok: false, error: 'bad_request' };
+  return { ok: true };
 }
 
 const loc = (res: Response) => new URL(res.headers.get('location')!, 'https://x.invalid');
@@ -424,7 +440,15 @@ describe('local dev (http)', () => {
     const res = await handleGate(new Request('http://recipes.localhost:8788/', { headers: { 'sec-fetch-mode': 'navigate' } }), {
       env: { ACCOUNT_ORIGIN: 'http://localhost:8790', APP_URL_TEMPLATE: 'http://{slug}.localhost:8788' },
       registry,
-      account: { exchangeCode: async () => null, renewPass: async () => null, createLogoutTicket: async () => null, findPeople: async () => ({ ok: false, error: 'signed_out' as const }) },
+      account: {
+        exchangeCode: async () => null,
+        renewPass: async () => null,
+        createLogoutTicket: async () => null,
+        findPeople: async () => ({ ok: false, error: 'signed_out' as const }),
+        pushOn: async () => ({ ok: false, error: 'signed_out' as const }),
+        pushOff: async () => ({ ok: false, error: 'signed_out' as const }),
+        pushStatus: async () => ({ ok: false, error: 'signed_out' as const }),
+      },
       keys,
       app: () => null,
       human: null,
@@ -1071,5 +1095,122 @@ describe('/_webecke/people', () => {
     };
     const { gate } = setup({ keys: down });
     expect((await gate(url('q=Da'), await signedIn())).status).toBe(503);
+  });
+});
+
+describe('notifications (/_webecke/push/*)', () => {
+  const CHORES = 'https://chores.webecke.dev';
+  const own = { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' };
+  const signedIn = async () => `__Host-webecke=${await tokenFor('chores')}`;
+  const post = async (gate: ReturnType<typeof setup>['gate'], action: string, body: unknown, init: { headers?: Record<string, string>; cookie?: string | null } = {}) =>
+    gate(`${CHORES}/_webecke/push/${action}`, {
+      method: 'POST',
+      headers: init.headers ?? own,
+      cookie: init.cookie === null ? undefined : (init.cookie ?? (await signedIn())),
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    });
+
+  it('404s for apps without "notify": true, and never reaches the app', async () => {
+    const { gate, seen, account } = setup();
+    for (const path of ['/_webecke/push/key', '/_webecke/push/sw.js']) {
+      expect((await gate(`https://recipes.webecke.dev${path}`)).status).toBe(404);
+    }
+    const res = await gate('https://recipes.webecke.dev/_webecke/push/on', {
+      method: 'POST',
+      headers: own,
+      cookie: `__Host-webecke=${await tokenFor('recipes')}`,
+      body: '{}',
+    });
+    expect(res.status).toBe(404);
+    expect(account.pushOn).not.toHaveBeenCalled();
+    expect(seen).toHaveLength(0);
+  });
+
+  it('gives anyone the public key and the service worker', async () => {
+    const { gate, seen } = setup();
+    const key = await gate(`${CHORES}/_webecke/push/key`);
+    expect(key.status).toBe(200);
+    expect(await key.json()).toEqual({ key: 'BPUBLICKEY' });
+    const sw = await gate(`${CHORES}/_webecke/push/sw.js`);
+    expect(sw.status).toBe(200);
+    expect(sw.headers.get('content-type')).toBe('text/javascript; charset=utf-8');
+    expect(sw.headers.get('cache-control')).toBe('no-cache');
+    expect(await sw.text()).toContain("addEventListener('push'");
+    expect(seen).toHaveLength(0);
+    expect((await gate(`${CHORES}/_webecke/push/key`, { method: 'POST' })).status).toBe(405);
+  });
+
+  it('says not set up (404) until the key is', async () => {
+    const { gate } = setup({ pushKey: '' });
+    expect((await gate(`${CHORES}/_webecke/push/key`)).status).toBe(404);
+  });
+
+  it('turns on and off for the person on the pass, never one named in the request', async () => {
+    const { gate, account } = setup();
+    const sub = { endpoint: 'https://web.push.apple.com/x', keys: { p256dh: 'k', auth: 'a' }, userId: 'someone-else' };
+    const on = await post(gate, 'on', sub);
+    expect(on.status).toBe(204);
+    expect(account.pushOn).toHaveBeenCalledWith('live', 'u1', 'chores', sub);
+    expect((await post(gate, 'off', { all: true })).status).toBe(204);
+    expect(account.pushOff).toHaveBeenCalledWith('live', 'u1', 'chores', { all: true });
+  });
+
+  it('answers status with this person’s own devices', async () => {
+    const { gate, account } = setup();
+    const res = await post(gate, 'status', { endpoint: 'mine' });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(await res.json()).toEqual({ on: true, devices: [{ kind: 'apple', thisDevice: true }] });
+    expect(account.pushStatus).toHaveBeenCalledWith('live', 'u1', 'chores', { endpoint: 'mine' });
+  });
+
+  it('only from the app’s own pages', async () => {
+    const { gate, account } = setup();
+    const refused: Record<string, string>[] = [
+      { 'sec-fetch-site': 'same-site', 'content-type': 'application/json', origin: 'https://recipes.webecke.dev' },
+      { 'sec-fetch-site': 'cross-site', 'content-type': 'application/json' },
+      { 'content-type': 'application/json', origin: 'https://evil.example.com' },
+      { 'content-type': 'application/json' },
+    ];
+    for (const headers of refused) {
+      expect((await post(gate, 'on', { endpoint: 'x' }, { headers })).status, JSON.stringify(headers)).toBe(403);
+    }
+    // No fetch metadata, but the app's own Origin: fine.
+    expect((await post(gate, 'on', { endpoint: 'x' }, { headers: { 'content-type': 'application/json', origin: CHORES } })).status).toBe(204);
+    expect(account.pushOn).toHaveBeenCalledTimes(1);
+  });
+
+  it('needs someone signed in, and POST', async () => {
+    const { gate, account } = setup();
+    const res = await post(gate, 'on', { endpoint: 'x' }, { cookie: null });
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: 'login_required', login: '/_webecke/login' });
+    expect((await gate(`${CHORES}/_webecke/push/on`, { cookie: await signedIn() })).status).toBe(405);
+    expect((await post(gate, 'nope', {})).status).toBe(404);
+    expect(account.pushOn).not.toHaveBeenCalled();
+  });
+
+  it('takes only small JSON objects', async () => {
+    const { gate, account } = setup();
+    expect((await post(gate, 'on', 'not json')).status).toBe(400);
+    expect((await post(gate, 'on', '[1,2]')).status).toBe(400);
+    expect((await post(gate, 'on', { endpoint: 'x' }, { headers: { 'sec-fetch-site': 'same-origin', 'content-type': 'text/plain' } })).status).toBe(400);
+    expect((await post(gate, 'on', { endpoint: 'x'.repeat(5000) })).status).toBe(400);
+    expect(account.pushOn).not.toHaveBeenCalled();
+  });
+
+  it('passes on what Account says: ended sign-in → 401, bad → 400, down → 503', async () => {
+    const { gate } = setup();
+    expect((await post(gate, 'on', { endpoint: 'ended' })).status).toBe(401);
+    expect((await post(gate, 'on', { endpoint: 'bad' })).status).toBe(400);
+    expect((await post(gate, 'status', { endpoint: 'down' })).status).toBe(503);
+  });
+
+  it('renews a pass that ran out first, like any request from the app', async () => {
+    const { gate, account } = setup();
+    const res = await post(gate, 'status', { endpoint: 'mine' }, { cookie: '__Host-webecke-renewal=live' });
+    expect(res.status).toBe(200);
+    expect(account.renewPass).toHaveBeenCalledWith('live', 'chores');
+    expect(account.pushStatus).toHaveBeenCalledWith('live', 'u1', 'chores', { endpoint: 'mine' });
   });
 });

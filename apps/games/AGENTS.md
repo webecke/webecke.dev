@@ -10,10 +10,10 @@ play without signing in. People who are signed in see their picture and Sign out
 header; the app never builds a login.
 
 The games come in seven **game types** (`shared/games.ts`), by whether you think or react,
-alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook, Wordwood, Ninefold), **arcade** (Dungeon Dash, Parry,
+alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook, Wordwood, Sudoku), **arcade** (Dungeon Dash, Parry,
 Spell Slinger, Tiles, Pulse, Star Slice, Beacon, Gatecrash, Night Shift, Puppy Patch), **turn based** (Tack, and the table games below: Chess,
-Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns and Mahjong, Emberwild, Chalice and Gambit Grove), **brawl**
-(Goat Sumo, Goat Royale, Rang Riot, Bannerfall, Sol & Nox), **party** (Mafia, Undertow, Tuned In), **talk** (36 Questions, 20 Questions) and
+Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns, Mahjong, Connect 4, Filler and Dots and Boxes, Emberwild, Chalice and Gambit Grove), **brawl**
+(Goat Sumo, Goat Royale, Rang Riot, Bannerfall, Sol & Nox), **party** (Mafia, Undertow, Tuned In, Webecke Quest), **talk** (36 Questions, 20 Questions) and
 **scores**, shown as Score tracker (Skull King: score trackers for games played with real cards).
 
 **The front page** (`src/Hub.tsx`) is, from the top: the join box, **Back to your party** under it
@@ -39,7 +39,40 @@ game where people take turns writes, each time it saves, who's in it and whose m
 The shared table does it for every table game, and Tack for its own. A new game that does
 the same adds its link to `SEAT_PATHS` and calls `seatStatements`; `tests/seats.test.ts`
 checks every game listed there writes them. `GET /api/seats` gives your open games from
-the last 30 days, ids only; the page looks names up with `usePeople()`. **Popular games**
+the last 30 days, ids only; the page looks names up with `usePeople()`.
+
+**Turn notifications** (`worker/turns.ts`; `"notify": true` in `app.json`) go to the same
+games: when a seat gets the move, "Ann played, it's your turn in Chess" ("It's your turn
+in Chess" when a game starts or its clock moved it on), when a game ends, who won ("You
+won Chess", "Ann won Chess", "Chess ended in a draw"), and playing again: "Ann wants
+another game of Chess" to everyone who hasn't asked yet (a table's another game, Tack's
+rematch), then "Ben said yes to another game of Chess" when the last one does and it
+starts (with ": your turn" for whoever moves first). The words are the same for every game,
+and each game's name for them is in `SEAT_NAMES` (`shared/seats.ts`; a test checks it
+matches `src/games/index.ts`). Only people who turned them on get them, never someone who
+has that game open, never computer players. A tap opens the game (`seatPath`), and each
+game's notifications share a tag, so a newer one replaces the last. When a seat hears about
+its turn is each game's: a table game's rules may set `notifyTurn` (Mahjong tells you only
+about your own turn to draw, not claims or the next hand); left out, every time. The table's
+host (`notices` in its `VenueRules`) and Tack's host work them out after a change is saved,
+and `sendTurnNotices` sends them and never throws. The switch, "Tell me when it's my turn"
+(`src/components/TurnPings.tsx`, the SDK's `usePush()`), is a table's lobby and Tack's
+waiting screen; on the front page it's a bell (`TurnBell`) on Your games' title line. They're on by default as far as browsers allow (no site can
+turn them on by itself): the first tap on this phone that opens, joins or starts a game
+with other people, or moves in one, asks (`useAskForTurns`), once; after that it's the switch. A new
+turn-based game gets them by building its seats the same way.
+
+**Playing someone you know** (`worker/invite.ts`, `src/components/PlayWith.tsx`): on every
+table game's Play online panel and Tack's online setup, search for people by name (the
+SDK's `usePeopleSearch()`, which finds people in your groups), pick them, and the game
+starts at once: the people picked sit first and the first of them moves first (a table
+game whose settings say who goes first sets that in `inviteFirst`, as Chess gives them
+white; in Tack they're X). It shows in their Your games, and they get "Ann started a game
+of Chess with you: your turn". Only a browser can look people up, so the page sends each
+person's account id, first name and goat; the Worker takes the id as it is (that's what
+decides who plays), checks the goat is one of Account's, and a person's own name and goat
+replace the invite's when they open the game (`refreshSeat`). An invited game skips the
+lobby, so it plays with the game's default settings. **Popular games**
 is `GET /api/plays/popular` (`worker/plays.ts`): from the play counts, the games the most
 people played in the last 7 days, as ids only, filled up to 5 in the app's order.
 
@@ -68,7 +101,7 @@ Where it is now:
   (`RunOver` in `src/games/arcade/Arcade.tsx`): the score and the all-time board.
 - Star Slice, a level done: levels finished.
 - Wordwood, a level or today's search done: that round's times, under where this finish landed.
-- Ninefold, a level or today's puzzle solved: that round's times, under where this solve landed.
+- Sudoku, a level or today's puzzle solved: that round's times, under where this solve landed.
 
 A round that's lost (a Maki jam, Waddles out of lives, Star Slice out of hearts) doesn't
 move you on a board, so it doesn't show one. Birdle has no drawer: a finished daily word
@@ -353,7 +386,8 @@ a finger doesn't cover them.
   (`wordwood-solves`, `src/games/wordwood/sync.ts`), and one claimed from a guest's play is
   left out (`earlier`) if it was played before a try the person already has.
 
-**Ninefold** (`/ninefold`; its id is `ninefold`) is Sudoku: fill the grid so every row,
+**Sudoku** (`/sudoku`; its id is `ninefold`, its first name, so code, saves, the API and
+the tables use that): fill the grid so every row,
 column and box holds each number once. Every puzzle is made in the browser from a seed
 (`shared/ninefold.ts`), has exactly one answer, and can be solved by reasoning alone.
 
@@ -366,11 +400,11 @@ column and box holds each number once. Every puzzle is made in the browser from 
   triples or an X-wing when one turns up within a few tries. Expert takes about a tenth of
   a second to make on a laptop, so pages make a puzzle just after they draw ("Making your
   puzzle…") and keep it with the round.
-- **Modes.** Quick play (`/ninefold/quick/<difficulty>`) and Classic
-  (`/ninefold/classic/<difficulty>`) give a fresh puzzle each time (`freshKey`), kept until
-  it's solved or New puzzle. **Levels** (`/ninefold/<n>`) are endless: 6×6s for levels 1 to
+- **Modes.** Quick play (`/sudoku/quick/<difficulty>`) and Classic
+  (`/sudoku/classic/<difficulty>`) give a fresh puzzle each time (`freshKey`), kept until
+  it's solved or New puzzle. **Levels** (`/sudoku/<n>`) are endless: 6×6s for levels 1 to
   5, then 9×9 Easy (6–12), Medium (13–22), Hard (23–35) and Expert from 36 (`levelRecipe`).
-  **Today's puzzle** (`/ninefold/today`) is a 9×9, the same for everyone, easy on Monday
+  **Today's puzzle** (`/sudoku/today`) is a 9×9, the same for everyone, easy on Monday
   and harder through the week to expert on Sunday (`dailyDifficulty`). Changing how puzzles
   are made changes every level and past day, so the makers stay as they are.
 - **Playing.** Tap a cell, then a number; Notes (the pencil) puts in small notes, and a
@@ -378,6 +412,7 @@ column and box holds each number once. Every puzzle is made in the browser from 
   red and is a mistake; with the **mistake limit** on (a switch on its page, on by default)
   3 mistakes ends the puzzle, and Start over plays it again from the start. Undo, Erase,
   and Hint, which fills the picked cell or the empty one with the fewest numbers possible.
+  A line under the grid says what to do next (tap a cell, pick a number, or that Notes is on).
   The picked cell's row, column and box are lit, and every cell with the same number. A
   finished row, column or box glows. Keys: arrows move, numbers fill, Shift and a number or
   N for notes, Backspace erases, Ctrl+Z undoes. Stars: 3 with no hints or mistakes, 2 with
@@ -388,7 +423,7 @@ column and box holds each number once. Every puzzle is made in the browser from 
   in each place (the level you're on, today's, each quick and classic difficulty) stays on
   the phone, each person's own (`src/games/ninefold/storage.ts`). Sound (Web Audio) and the
   mistake limit are switches kept on the phone; it shares Waddles' vibrate switch.
-- **Leaderboards** (`/ninefold/leaderboard`: Today, Levels, Furthest) work like Wordwood's:
+- **Leaderboards** (`/sudoku/leaderboard`: Today, Levels, Furthest) work like Wordwood's:
   every solve of a level or day is a try, one without a hint gets a time (mistakes cost
   only the seconds), and the furthest board shows the stars of each person's first solve of
   their highest level. Quick and classic play have no leaderboard. The API is
@@ -655,7 +690,7 @@ with the shelf's games going by while none is picked (`.party-marquee` in
   The top score wins (ties share), with two players too. Its pages reuse Tuned In's own screens (`TunedPlay`, `TunedSettings`, `TunedTvScreen`).
 - Each seated player's phone counts a play of the game as it starts
   (`trackPlay(id, 'party:<code>:<game>')`).
-- **Where a game runs** (`runsOn`): on the server (its rules decide), on the **lead TV**
+- **Where a game runs** (`runsOn`, or `runsNow(data)` for a game where it changes as it goes, like Quest): on the server (its rules decide), on the **lead TV**
   (`'tv'`: the first TV open) or on **a player's page** (`'page'`: the host's if they
   play). That page is the game's **runner** (`runner` in the room's view): only its
   `run` messages reach the rules (`runner()`), the room picks another TV or player's page
@@ -679,6 +714,73 @@ with the shelf's games going by while none is picked (`.party-marquee` in
   it picked. **Bannerfall** runs on a player's page; if that page goes, the next one
   starts the battle over. Its players first pick their seats (a side, and two on two a
   half), then their troops, and it's the only way to play Bannerfall online.
+
+**Webecke Quest** (`/quest`; its id is `quest`; design in `docs/quest.md`) is a party board
+game for 2 to 24 people on the room's TV, each on their own phone, played only in a Webecke
+Party room (it needs a TV). Minigames pay **marbles**; dice move your goat; at the summit
+marbles buy a **Box** (a plain brown shipping box, the family joke). The most Boxes wins,
+then marbles: they "won all the marbles".
+
+- **The board** (`shared/quest/maps/`): Goat Mountain, a trail with two forks, each a steep
+  short way (`next[0]`) and a long easy way. The Box costs 20 at the summit; passing it
+  counts, and every goat slides back to the start after. Spaces: marbles, thorns,
+  power-ups, the Shop, duels and surprises (`land` in `shared/quest/rules.ts`).
+- **A round**: last place goes first (round 1 at random), one goat at a time; each rolls on
+  their phone (20 seconds, then it rolls by itself), picks a way at a fork and shops. Then
+  a minigame for everyone pays 10/7/5/3, then 1; the last 3 rounds pay double. 6, 10 or 15
+  rounds; solo, pairs or threes (a team shares a goat, a purse and its power-ups, and takes
+  turns rolling; its place in a minigame is its best player's). At most 8 goats.
+- **Power-ups** (`shared/quest/items.ts`; carry 3): double die, steady die (1–3), gamble die
+  (0 or 10), extra roll, and a shield that turns down a duel. **Duels**: landing on one
+  picks a rival, for up to 10 marbles or a Box if both have one; the TV shows a face-off
+  (`FACEOFF_MS`), then the two play a duel minigame. **Bonus Boxes** (an option) go to the
+  minigame star, the marble finder and the duelist at the end.
+- **Minigames** (`shared/quest/minigames/`): each is a `Minigame` (`minigame.ts`: its rules
+  as plain functions, like an activity's, and its places). Quest's own are **Dial** (Tuned
+  In's one dial) and **Quick Draw** (tap on GO). The rest are a game's rules fitted to a
+  **kit** (`shared/quest/kits/`, screens in `src/games/quest/kits/`), in a few lines each:
+  - **Speed duel** (`speedDuel`): a table game's own rules with 3 seconds a move (out of
+    time, a careless computer move is played for you). A duel is one board; a round pairs
+    everyone off at once (a computer takes the odd one out), winners first, together.
+    **Speed Connect 4** (its board is Connect 4's plate, `connect4/Plate.tsx`), **Speed Dots**
+    (a 3×3 board, `dots/draw.tsx`; one tap draws a line), **Speed Filler** (a 7×7 board it
+    deals itself with Filler's own deal, `filler/Tiles.tsx`) and **Speed Tack** (classic
+    tic-tac-toe, fitted to the table's shape in `minigames/tack.ts`; a tied board is wiped
+    and played again with the other player starting, and 3 ties is a draw) so far. A board
+    taller than wide gives the kit its `aspect`, so the TV fits it; seat colors can follow
+    the board (Filler's lands, Tack's X and O).
+  - **Score race** (`scoreRace`): everyone plays the same arcade run from one seed for a
+    set time; phones report their score as they go (capped at what a run could reach) and
+    the TV shows the race live. **Tiles Race** so far (`tiles/draw.ts` draws it).
+  - **Puzzle race** (`puzzleRace`): everyone gets the same small puzzle from one seed; the
+    server rebuilds it and checks each answer, so a win can't be faked. **Waddles Race**
+    (a 6×6 board) so far.
+
+  **The layers** (`tests/quest-structure.test.ts` checks them): the spec and the kits know
+  no game; a minigame fits one game to a kit; `minigames/index.ts` lists them all (the ids
+  come from it); only Quest's rules read the list; and no game imports Quest. So a game
+  never needs to know it's in Quest: if Quest needs something from it, like Tiles'
+  drawing, the game shares it as its own (`tiles/draw.ts`, `connect4/Plate.tsx`). To add a
+  minigame: its rules in `shared/quest/minigames/<id>.ts`, its screens in
+  `src/games/quest/minigames/<id>.tsx` (each its own download, fetched when Quest picks it),
+  and a line in each `index`. `tests/quest-minigames.test.ts` plays every listed minigame to
+  the end, as a round and a duel, with nobody playing and with someone leaving.
+- **People coming and going**: a latecomer joins at the next round (solo, a new goat with the
+  fewest marbles; in teams, the smallest team), and a goat whose people all left plays
+  itself.
+- **The TV keeps step with the game.** Each change adds events (a roll, a move, a space, a
+  Box…), and `showMs` says how long the TV takes to show each; the rules start every wait
+  from when the TV will have shown them all (`showUntil`), so phones never run ahead of the
+  board. On the TV (`QuestTv` in `QuestPages.tsx`) `usePlayback` plays them in order: the
+  die tumbling, goats hopping space by space, what each space did, the counts in the
+  standings moving as it happens. The big moments fill the screen (`moments/`): the round
+  card, whose turn it is, a minigame's intro (who's ready), the duel's face-off, a Box
+  bought (`BoxBought` with the Box opening, `box.tsx`), the payout, and the final standings
+  with any bonus Boxes. Sounds are made on the page (`sound.ts`), on until turned off.
+- **The art** is drawn in code (`tests/quest-art.test.ts` checks it): the board
+  (`board/`), the Box, marbles, dice and power-up cards (`box.tsx`, `marbles.tsx`,
+  `dice.tsx`, `art.tsx`), and each goat as a game piece in its team's color (`piece.tsx`,
+  `PIECE_COLORS` in `props.ts`: color-blind safe) with the person's own goat in it.
 
 **Table games** (most of the turn-based type) are games for 2 to 4 seats played at a shared
 **table** (`shared/table/`): online by a join code (`/<game>/<CODE>`, the same
@@ -809,6 +911,35 @@ safe against a player with three sets out) are `shared/mahjong.ts`; the pages ar
 `src/games/mahjong/` (`MahjongPages.tsx`, the table `Board.tsx`, the tiles drawn in code in
 `Tile.tsx`: an ivory face on a jade back, with each suited tile's number in its corner). A
 view's `turns` only ever goes up, so passing one phone knows when to show the curtain.
+
+**Connect 4** (`/connect4`) is two players dropping discs in a board of 7 columns and 6
+rows; the first to line up 4 wins, and a full board is a draw. One drop can finish more
+than one line, and all of them light up. Out of time, a disc drops in a random open
+column. The rules and computer players are `shared/connect4.ts` (hard searches as deep as
+a set number of positions allows: a count, not a clock, since time stands still inside a
+Worker's request); the board is `src/games/connect4/Board.tsx`, where a whole column is the
+button. A tap picks a column and **Send**, top right, drops the disc; the Auto-send switch
+beside it (only a lightning bolt on phones) makes one tap do both, kept on the phone (`autoSend.ts`; off to start with).
+
+**Filler** (`/filler`) is two players flooding a board of six colors from opposite corners.
+A move picks a color: your whole patch turns that color and takes every tile of it that
+touches. You can't pick your own color or the other player's. The first to own more than
+half the board wins; a full board split evenly is a draw, and after 6 moves in a row that
+take nothing, the most tiles wins. No two touching tiles start the same color. A table
+online can be 8 × 7 or 10 × 9. Out of time, a random color is picked. The rules and
+computer players are `shared/filler.ts`; the board is `src/games/filler/Board.tsx` (each
+color has its own symbol, in `candy.tsx`). Your corner is always bottom left and your score
+on the left: the second player's page turns the board half round (`flip`), except when
+passing one phone, where it stays put. Going first helps, so a rematch swaps who does.
+
+**Dots and Boxes** (`/dots`) is two players drawing lines between dots. Closing a box makes
+it yours and you go again, so `toAct` stays on you and the other player isn't told it's
+their turn until it is. It plays to the last line; most boxes wins, and the same is a draw.
+A table online can be 4, 5 or 6 boxes a side. Out of time, a random line is drawn. The
+rules and computer players are `shared/dots.ts` (hard counts chains, leaves the last boxes
+of one to keep control, and searches the endgame); the board is `src/games/dots/Board.tsx`:
+on a touch screen the first tap picks a line and the second draws it, and a run of boxes
+replays line by line.
 
 **Goat Sumo** (`/sumo`) is two goats in a shrinking ring, live on one phone laid flat
 between two players (`/sumo/play/friend`: the bottom half of the screen is Red's button,
@@ -1233,21 +1364,39 @@ lifts; two levers on one gate or lift work like a stairwell light, so either fli
 (`wantsOn`). Springs throw you high and platforms drift back and forth. Touching a flag
 is a **checkpoint** for the team: someone who dies comes back alone at the team's
 furthest flag after 0.9 seconds. A level is done when Sol stands in the sun door and Nox
-in the moon door. Five levels so far (`shared/solnox/levels.ts`), drawn as rows of
-characters (`level.ts` says what each is); `tests/solnox-solver.ts` plays each one with
-the real physics, for each role, and the tests fail if either can't reach their door or
-any of their gems, or if a flag, plate or lever is out of everyone's reach.
+in the moon door. Ten levels so far (`shared/solnox/levels.ts`), drawn as rows of
+characters (`level.ts` says what each is). The last five are long and need the pair at
+every step: crossed lanes, a tower of hoists, a ferry, locks where each lever moves two
+gates, and all of it at once. `tests/solnox-pair.ts` plays each one as a pair with the
+real physics (a plate is down only while the partner really stands on it), and the tests
+fail if they can't reach their doors, if a gem, flag, plate or lever is out of reach, or
+if they can get stuck. So a room a gate can shut someone in needs something deadly to
+them, which sends them back to the team's last flag. `climb` counts a tower's flags from
+the bottom up.
 
-It needs a keyboard for now (a computer), two ways:
+It plays on a phone or with a keyboard, and people on both can share a level.
 
-- **Two on one keyboard** (`/solnox/play/<n>`): Sol on W A S D, Nox on the arrows.
-- **Online, each on your own computer**, in a Webecke Party room: the front page's
+**On a phone** (`touch.tsx`, wherever a finger is the main pointer) the controls are like
+Undertow's: touch and drag anywhere on the level and a stick appears under your thumb
+(left and right walk; dragging past its edge pulls it along, so turning round is a small
+move), with **Jump** (hold it to go higher) and **Lever** (lit when one's in reach) bottom
+right. Someone with both characters also gets a **Switch** button, named for the other
+one, that hands them the stick; the one left behind stands still, so they hold down a
+plate. The camera follows whoever the stick moves (`framePhone`), with ground under the
+level for the buttons, until a key is pressed. A level starts full screen on a phone, with
+its gems, falls and time in the top bar. Keys still work on a tablet with a keyboard.
+
+Two ways to play:
+
+- **On this screen** (`/solnox/play/<n>`): two on one keyboard, Sol on W A S D and Nox on
+  the arrows, or one person on a phone, switching between them.
+- **Online, each on your own phone or computer**, in a Webecke Party room: the front page's
   online card opens one with Sol & Nox picked (`useOpenParty('solnox')`; signed out, it
   asks you to sign in), and everyone joins at the front page with its code. The host picks
   the level in its settings. Up to **four teams**, each a Sol and a Nox: first everyone
   **picks a seat** in the room, and you pick your partner by sitting beside them (a seat
   holds one person; anyone may move to an empty one or stand up; someone who leaves frees
-  theirs; someone alone on a team may take both seats and play both on one keyboard). The
+  theirs; someone alone on a team may take both seats and play both, on one keyboard or a phone). The
   host starts the level once every team with anyone in it is whole; anyone not sitting
   watches it. Every team plays the same level at once, so they can race or help each
   other (anyone stands on anyone's plate). Each team is day and night in its own shades:
@@ -1362,6 +1511,8 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/favorites.ts`, `shared/favorites.ts` | Favorites: the account save's rules (`shared/`), and `useFavorites()`, which every star and the front page share |
 | `src/components/FavoriteStar.tsx` | The favorite star: `HeaderStar` (in the header on every game's page, with a short note after each tap) and `TileStar` (on the front page's tiles) |
 | `shared/seats.ts`, `worker/seats.ts` | Seats in every online game where people take turns: which games keep them and where each is (`SEAT_PATHS`), the rows a game writes as it saves (`seatStatements`), and `GET /api/seats` for Your games |
+| `worker/turns.ts`, `src/components/TurnPings.tsx` | Turn notifications: who hears what when a seat gets the move or a game ends, and sending them; the "Tell me when it's my turn" switch |
+| `worker/invite.ts`, `src/components/PlayWith.tsx` | Playing someone you know: checking who a page invites, and the picker that finds and picks them |
 | `src/games/players.ts` | How many play (`playersLabel`), the front page's sections (`byType`): each type's games by the most people who can play at once (`players.max`), ties in `shared/games.ts`' order, and the Who's playing? filter (`suits`) |
 | `src/games/index.ts` | Every game as the page shows it (name, tagline, a few words for its tile (`hook`), icon, how many play, theme, and a daily puzzle (`daily`)), keyed by its id, and each game type's icon (`TYPE_ICONS`), so TypeScript checks none is missing; `GAMES` is them in `shared/games.ts`' order |
 | `src/games/birdle/` | Birdle's pages, the egg board and keyboard (`Nest.tsx`), the bird art and icon, stats, and what it saves on the phone. Its play page loads lazily, so the word lists only download when someone plays |
@@ -1378,11 +1529,11 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/starslice/` | Star Slice's pages (`StarslicePages.tsx`; they load lazily): the front page with the levels so far, a level (hearts, pause, the end card) and the leaderboard. Also the canvas (`PlayField.tsx`), the icon (`art.tsx`) and what it keeps on the phone and shares with the leaderboard (`storage.ts`) |
 | `src/games/beacon/` | Beacon's pages (they load lazily): `BeaconPages.tsx` has the hub, the campaign map with briefings, the Armory (gear and loadout) and the Workshop; `BeaconPlay.tsx` is a run, Endless or a level, with its ability charge strip and end card. Also shared bits (`parts.tsx`), the canvas drawing and effects (`draw.ts`), the sounds (`sound.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/bannerfall/` | Bannerfall's pages (`BannerfallPages.tsx`; they load lazily): the front page, the campaign and a battle's briefing, a battle here (seats, map, loadouts), troops and the forge, and the front page's Start a party. Its party screens (`BannerfallParty.tsx`: settings, picking seats, then troops, the battle on phones and the TV). Also the battle screen (`Battle.tsx`: the canvas, each player's bar of troop cards, dragging, taps and keys), the field (`draw.ts`), where a battle runs (`engine.ts`: here, or from the runner's snaps), the icon and troop pictures (`art.tsx`) and what it keeps (`storage.ts`) |
-| `src/games/solnox/` | Sol & Nox's pages (`SolnoxPages.tsx`; they load lazily): the front page (its online card opens a party room with Sol & Nox picked) and a level on one keyboard. In a party room (`SolnoxParty.tsx`): the banner, the settings, picking seats and the level on a player's page and the TV, and the level card with Next level. Also the canvas and its loop (`Stage.tsx`: keys, 120 steps a second), where each character is (`engine.ts`: on one keyboard, and the room's clock and the others drawn a moment behind; `party.ts`: in a party room), the drawing (`draw.ts`: the camera, tiles, gates, lifts, beetles, the characters in their team's shades) and the icon and characters (`art.tsx`) |
+| `src/games/solnox/` | Sol & Nox's pages (`SolnoxPages.tsx`; they load lazily): the front page (its online card opens a party room with Sol & Nox picked) and a level on this screen. In a party room (`SolnoxParty.tsx`): the banner, the settings, picking seats and the level on a player's page and the TV, and the level card with Next level. Also the canvas and its loop (`Stage.tsx`: keys, 120 steps a second), a phone's stick and buttons (`touch.tsx`), where each character is (`engine.ts`: on this screen, and the room's clock and the others drawn a moment behind; `party.ts`: in a party room), the camera (`camera.ts`), the drawing (`draw.ts`: tiles, gates, lifts, beetles, the characters in their team's shades) and the icon and characters (`art.tsx`) |
 | `src/games/nightshift/` | Night Shift's pages (`NightShiftPages.tsx`; they load lazily): the front page with your record, and a run (pause, the cleared and caught cards). Also the canvas and the phone's pad (`PlayField.tsx`), the tower drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps (`storage.ts`) |
 | `src/games/puppatch/` | Puppy Patch's pages (`PuppatchPages.tsx`; they load lazily): the levels list and a full-screen level (pause, the complete and run-over cards). Also the canvas drawing (`draw.ts`), the icon (`art.tsx`), sounds (`sound.ts`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/wordwood/` | Wordwood's pages (`WordwoodPages.tsx`; they load lazily): the front page (levels, today's search, the ways words run, settings) and a round (clock, hint, pause, word list, the finish drawer). Also the grid (`Board.tsx`: dragging, tapping and keys), the icon, forest and highlighter colors (`art.tsx`), sounds (`sound.ts`), the leaderboards (`WordwoodLeaderboard.tsx`, `ranking.ts` for where a finish landed, `sync.ts` for sending them) and what it keeps (`storage.ts`) |
-| `src/games/ninefold/` | Ninefold's pages (`NinefoldPages.tsx`; they load lazily): the front page (levels, today's puzzle, quick play and classic at each difficulty, the leaderboards, settings) and a round (clock, pause, mistakes, undo, erase, notes, hint, the number pad, the finish drawer). Also the board (`Grid.tsx`), the icon (`art.tsx`), sounds (`sound.ts`), the leaderboards (`NinefoldLeaderboard.tsx`, `ranking.ts`, `sync.ts`) and what it keeps (`storage.ts`) |
+| `src/games/ninefold/` | Sudoku's pages (`NinefoldPages.tsx`; they load lazily): the front page (levels, today's puzzle, quick play and classic at each difficulty, the leaderboards, settings) and a round (clock, pause, mistakes, undo, erase, notes, hint, the number pad, the finish drawer). Also the board (`Grid.tsx`), the icon (`art.tsx`), sounds (`sound.ts`), the leaderboards (`NinefoldLeaderboard.tsx`, `ranking.ts`, `sync.ts`) and what it keeps (`storage.ts`) |
 | `src/games/gatecrash/` | Gatecrash's pages (`GatecrashPages.tsx`; they load lazily): the front page with the upgrades and the levels so far, and a level (pause, the end card). Also the canvas (`PlayField.tsx`), the road drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/lowstar/` | Lowstar's pages (they load lazily): the tower, summons, heroes and a hero (`LowstarPages.tsx`), and a fight (`LowstarFight.tsx`). Also the heroes, monsters and icon drawn in code (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/pulse/` | Pulse's pages (`PulsePages.tsx`; they load lazily): songs and settings, the ring, and the timing check. Also the canvas drawing (`draw.ts`), the music synth and audio clock (`audio.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
@@ -1398,8 +1549,12 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/tv.ts` | What a page on a TV needs (Undertow's and Webecke Party's): growing with the screen, keeping it awake, full screen |
 | `src/components/PlayFrame.tsx` | Full screen play for the real-time games (the arcade games, Spellweave, Goat Sumo and a Goat Royale brawl here): a button that pins the game over the whole page (and asks the browser for full screen where it can, not on iPhone), locks scrolling and keeps the screen awake; `Fit` sizes a board to the room it has; `useQuietFocus` focuses a button without scrolling the page |
 | `src/games/mahjong/` | Mahjong's pages (`MahjongPages.tsx`; they load lazily: the front page, settings and how to play), the table (`Board.tsx`: the felt from your seat, the tile on offer, what you can do, your hand, the end of a hand, the scores and what happened), the tiles (`Tile.tsx`, and `TileArt` for the tutorial) and the icon (`MahjongIcon.tsx`) |
+| `src/games/connect4/` | Connect 4's pages (`Connect4Pages.tsx`; they load lazily), the board (`Board.tsx`), its discs (`Disc.tsx`) and icon |
+| `src/games/filler/` | Filler's pages (`FillerPages.tsx`; they load lazily), the board and color buttons (`Board.tsx`), the tiles drawn (`Tiles.tsx`, which Speed Filler shares), the colors and their symbols (`candy.tsx`) and icon |
+| `src/games/dots/` | Dots and Boxes' pages (`DotsPages.tsx`; they load lazily), the paper (`Board.tsx`), its drawing (`draw.tsx`: lines, dots, boxes and marks, which Speed Dots shares) and icon |
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`: Host a game opens a party room with Undertow picked) and practice (`Practice.tsx`). Its screens in a party room (`Party.tsx`: the phone, the host's rules (`Rules.tsx`) and the TV), the dive (`Screen.tsx`: the reveal, play, meetings and the end), the map on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons and stick over it (`PlayField.tsx`), the small map, the big one and the host's map picker (`MapView.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), the TV's screen (`TvGame.tsx`), how a sabotage looks on both (`Emergency.tsx`: the alarm frame, the splash when one starts or is fixed, what to fix) and the art (`art.tsx`) |
+| `src/games/quest/` | Webecke Quest's pages (`QuestPages.tsx`: `/quest`, and its banner, settings, phone and TV in a party room, `src/party/screens/quest.tsx`), the TV's playback of the game's events (`usePlayback.ts`), the minigames' screens (`minigames/`: one file each, `index.tsx` lists them and loads them when picked, `types.tsx` what they all get) and the kits' (`kits/`), the board (`board/`), the props (`box.tsx`, `marbles.tsx`, `dice.tsx`, `piece.tsx`, `art.tsx`, `props.ts`), the TV's big moments (`moments/`) and sounds (`sound.ts`) |
 | `src/games/tuned/` | Tuned In's pages (`TunedPages.tsx`): the front page (it loads lazily; its Start a party opens a room with Tuned In picked), and the screens a party room shows (`src/party/screens/tuned.tsx`): the setup (`TunedSettings`), a game on a phone (`TunedPlay`: the clue, tuning, the reveal, the end, the room and the host's tools) and on the TV (`TunedTvScreen`). Also the dial (`Dial.tsx`: the signal, the bands, your needle, everyone's at the reveal; `geometry.ts` places them), the TV's sounds (`sound.ts`, `cues.ts`) and the icon (`art.tsx`) |
 | `src/party/` | Webecke Party's pages (`PartyPages.tsx`; they load lazily): `/party` (start one, join one, the shelf), a room on a phone (taking a seat, the lobby with Pick a game and the game picked, who's in, What next?, people and wins, tonight's games, and each game), and the room on a TV. Opening a room (`open.ts`: `useOpenParty(game?)`, for the party's page and a game's Host button, which opens it with that game picked). Each game's card (`shelf.ts`), its screens (`screens/<id>.tsx`, each its own download; `activities.tsx` loads them) the phone's own seat id and last room (`storage.ts`: when it was last there, kept fresh while seated) and Back to your party (`back.ts`: that room, if it was there in the last hour and the room is still going) |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack and Webecke Party: reconnects by itself, pings to stay open. Messages other than `state`, `error` and `gone` go to its third argument |
@@ -1437,7 +1592,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/starslice.ts` | Star Slice's leaderboard API under `/api/starslice/`: `POST progress` (merges the phone's levels finished, only ever up; returns the account's) and `GET boards/levels` |
 | `worker/waddle.ts` | Waddles' leaderboard API under `/api/waddle/` (`?attempt=best` adds each person's best try as its own row when it beat their first; `?without=super` leaves out super penguin runs) |
 | `worker/wordwood.ts` | Wordwood's leaderboard API under `/api/wordwood/` (`?attempt=best` as on Waddles') |
-| `worker/ninefold.ts` | Ninefold's leaderboard API under `/api/ninefold/`, laid out like Wordwood's |
+| `worker/ninefold.ts` | Sudoku's leaderboard API under `/api/ninefold/`, laid out like Wordwood's |
 | `shared/waddle.ts` | Waddles' rules, solver, puzzle maker, hints, lives and super penguin (no React) |
 | `shared/maki.ts` | Maki Loop's rules: the belt, taps, ticks, jams, replaying a round, the computer player and dealing levels (no React) |
 | `shared/birdle.ts` | Birdle's rules: clues for a guess (doubled letters included), the day's word, sharing (no React, no word lists) |
@@ -1445,6 +1600,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/tack/` | Tack's rules for both games (`rules.ts`), the computer player (`ai.ts`), and what the page and the Worker send each other online (`online.ts`). No React |
 | `worker/undertow/` | Undertow's API: `api.ts`, only `GET /api/undertow/records` (your record). It plays in party rooms (`shared/undertow/activity.ts`); its own lobby and venue kind are gone |
 | `shared/undertow/` | Undertow's maps (`maps.ts`: the Station, the Wreck and the Vents), how a map works (`map.ts`: walls, paths, lamps), what the page and the Worker send each other (`online.ts`), the rules and what each person may see (`game.ts`, run by a party room and by practice), Undertow as a Webecke Party activity (`activity.ts`) and the computer divers (`practice.ts`). No React |
+| `shared/quest/` | Webecke Quest: the map's shape and the maps (`map.ts`, `maps/`), power-ups (`items.ts`), the rules (`rules.ts`: turns, spaces, the Shop, duels, rounds, payouts, teams, latecomers, the end, what each page sees, how long the TV takes to show each event), minigames (`minigame.ts`, the kits in `kits/`, and `minigames/`, listed in its `index.ts`) and Quest as a Webecke Party activity (`activity.ts`). No React |
 | `shared/tuned/` | Tuned In: the channels (`cards.ts`), scoring, settings and what the page and the room send each other (`online.ts`), the rules and what each person may see (`game.ts`), and Tuned In as a Webecke Party activity (`activity.ts`). No React |
 | `worker/party/` | Webecke Party rooms, in a venue: `api.ts` (open a room, check a code, a phone's or TV's WebSocket), `venue.ts` (how it plugs into the venue, and who a page is), `host.ts` (saving, each page's own view, the alarm, the room's row) |
 | `shared/party/` | Webecke Party: what a game brings (`activity.ts`), every game on the shelf (`activities.ts`), what pages and the room send each other (`online.ts`) and the room's rules (`room.ts`: seats, the host, opting in, starting and ending games, wins, what each page sees). No React |
@@ -1468,7 +1624,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/nightshift/` | Night Shift: the towers from a seed (`tower.ts`), the rules (`game.ts`: walking, elevators, doors, watchbots, shots, lamps, the street door) and what it keeps (`save.ts`). No React |
 | `shared/puppatch.ts`, `shared/puppatch-levels.ts` | Puppy Patch: the meadow rules (puppies, baskets, waves, merging) and each level's path, spots, waves and name. No React |
 | `shared/wordwood.ts`, `shared/wordwood-words.ts`, `shared/wordwood-save.ts` | Wordwood: the levels' recipes, making and checking a grid, picking out a word (`snapLine`, `wordAt`) and stars; the themes and their words; the save. No React |
-| `shared/ninefold.ts`, `shared/ninefold-save.ts` | Ninefold: making puzzles from a seed (one answer each), solving by search and by reasoning (`grade`), the levels and days, hints, clashes and stars; the save. No React |
+| `shared/ninefold.ts`, `shared/ninefold-save.ts` | Sudoku: making puzzles from a seed (one answer each), solving by search and by reasoning (`grade`), the levels and days, hints, clashes and stars; the save. No React |
 | `shared/gatecrash/` | Gatecrash: the rules (`game.ts`: gates, arrows, bandits, traps, the Gatekeeper, and a computer that plays it), the levels (`levels.ts`) and what a run keeps and upgrades cost (`progress.ts`). No React |
 | `shared/lowstar/` | Lowstar: the heroes, monsters, bosses and regions (`data.ts`), the floors and what they pay (`tower.ts`: the first 100, then more from the floor number), the save, summons, levels, stars, trinkets and hurt heroes (`save.ts`), and the fight (`battle.ts`: the speed track, skill points, breaks, ultimates, monsters' moves and Auto). No React |
 | `shared/pulse/` | Pulse: the songs and `compose()` (`songs.ts`), making each level's chart from them (`chart.ts`), judging, score and grade (`play.ts`), and the bests save (`save.ts`). No React |
@@ -1478,6 +1634,9 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/skyfleet.ts` | Skyfleet's rules, what each side sees, and computer captains (no React) |
 | `shared/heist.ts` | Heist Night's museum, roles, rounds, what each role sees, and computer crewmates (no React) |
 | `shared/mahjong.ts` | Mahjong's tiles, deal, turns, claims and kongs, winning hands and faan, the clock, what each seat sees, and the computer players (no React) |
+| `shared/connect4.ts` | Connect 4's rules and computer players (no React) |
+| `shared/filler.ts` | Filler's deal, flooding and computer players (no React) |
+| `shared/dots.ts` | Dots and Boxes' lines, boxes and computer players (no React) |
 | `shared/crowns.ts` | Four Crowns' realm, orders and battles, harvests, and computer kingdoms (no React) |
 | `shared/rangriot/` | Rang Riot's arenas (`maps.ts`), rules and physics (`rules.ts`), computer critters (`bots.ts`), critters' colors (`online.ts`) and Rang Riot in a party room (`activity.ts`) (no React) |
 | `shared/royale.ts` | Goat Royale's rules, physics and computer goats (no React) |
@@ -1487,7 +1646,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/games.ts` | The game types (`GAME_TYPES`, with the front page's name and line for each) and every game's id (its code and API name: `/api/<id>/`) and type (`GAME_TYPE_OF`). Adding a game starts here |
 | `shared/boards.ts` | What every game's leaderboards share, page and Worker: today, a real day, how long a day stays open, when a run was played, a board's shape, the rows a page shows, and `clock` |
 | `shared/wordwood-board.ts` | Wordwood's boards: what's a valid round, and what the page sends and gets back |
-| `shared/ninefold-board.ts` | Ninefold's boards: what's a valid round, and what the page sends and gets back |
+| `shared/ninefold-board.ts` | Sudoku's boards: what's a valid round, and what the page sends and gets back |
 | `shared/waddle-board.ts` | Waddles' boards: what's a valid round and time, and what counts |
 | `shared/arcade-best.ts` | The arcade games' personal best as an account save: which games have one (`BEST_SAVES`; not Spellweave), and its rules (`ARCADE_BEST`: the higher score, then the further reached) |
 | `shared/birdle-save.ts` | Birdle's account save: each person's finished days, putting two copies together, and the stats counted from them (`statsOf`) |
@@ -1596,6 +1755,9 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
     The museum map itself is night in both modes.
   - Mahjong: `jade`, deep jade and lantern gold on pale rice paper; a lamplit hall by
     night. The felt (`.mj-felt`) and the tiles are the same in both modes.
+  - Connect 4: `connect4`, a blue board on pale sky, with red star and yellow moon discs.
+  - Filler: `filler`, glossy candy tiles on pale violet; a dark plum by night.
+  - Dots and Boxes: `dots`, blue and orange ink on graph paper; a dark slate by night.
   - Four Crowns: `heraldry`, wine red and crown gold on vellum, serif headings; a
     candlelit great hall by night. The realm itself is the same in both modes.
   - Bannerfall: `bannerfall`, banner blue and gold on pale meadow; a dark camp by night.
@@ -1631,7 +1793,7 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
   - Gem Nook: `gemnook`, plum and gold on pale lilac; gold on a deep jewel box by night.
   - Wordwood: `wordwood`, moss green and firefly gold on pale birch; gold on a deep forest
     by night. The letter grid is birch paper with dark letters in both modes.
-  - Ninefold: `ninefold`, cobalt and coral on cool white, like graph paper; coral on deep
+  - Sudoku: `ninefold`, cobalt and coral on cool white, like graph paper; coral on deep
     ink blue by night. The board is white paper with ink numbers by day and slate with
     chalk numbers by night; numbers you put in are cobalt, wrong ones coral red.
   - Skull King: `skullking`, deep sea teal and brass on a warm ruled logbook page; brass
@@ -1640,6 +1802,10 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
   - Sol & Nox: `solnox`, twilight indigo and sunflower gold; gold on a deep night by
     night. The levels, and its banner (`.solnox-sky`, sunset into night),
     are the same in both modes.
+  - Webecke Quest: `quest`, alpine slate blue and marble gold on a pale mountain sky; gold
+    on a deep night ridge by night. Its banner and screens use `.quest-sky` (dusk over faint
+    peaks), and its props (`src/games/quest/art.tsx`: the Box, marbles, dice, power-ups and
+    pieces) are the same in both modes.
 
   The arcade boards are dark in both modes, so a theme's dark page stays a step lighter
   than its board.
@@ -1717,11 +1883,11 @@ person's own; games with friends on one phone, settings and party games are the 
 **What waits to go to a leaderboard** sits in the SDK's outbox (`@webecke/sdk/outbox`),
 stamped with whoever played it, and goes only to that person's account, the next time
 they're signed in with a signal: Waddles' solves (`src/games/waddle/sync.ts`), Wordwood's
-finishes (`src/games/wordwood/sync.ts`), Ninefold's solves (`src/games/ninefold/sync.ts`), and
+finishes (`src/games/wordwood/sync.ts`), Sudoku's solves (`src/games/ninefold/sync.ts`), and
 Birdle's days, the arcade games' runs and Tack's games against the computer
 (`src/waiting.ts`). One played with nobody signed in goes to the next person who signs
 in, marked `claimed: true`, and the server keeps it only if it can't set them back:
-Waddles, Wordwood and Ninefold skip a claimed solve played before a try they already have, Birdle a claimed
+Waddles, Wordwood and Sudoku skip a claimed solve played before a try they already have, Birdle a claimed
 loss, Tack a claimed loss or forfeit; an arcade day only keeps its best anyway. Each game
 moved what waited under its own `unsent…` keys into the outbox as the guest's.
 

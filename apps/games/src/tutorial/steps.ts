@@ -76,6 +76,15 @@ export const ART_NAMES = [
   'mahjong-1',
   'mahjong-2',
   'mahjong-3',
+  'connect4-1',
+  'connect4-2',
+  'connect4-3',
+  'filler-1',
+  'filler-2',
+  'filler-3',
+  'dots-1',
+  'dots-2',
+  'dots-3',
   'sumo-1',
   'sumo-2',
   'sumo-3',
@@ -103,6 +112,10 @@ export const ART_NAMES = [
   'quips-2',
   'quips-3',
   'quips-4',
+  'quest-1',
+  'quest-2',
+  'quest-3',
+  'quest-4',
   'questions-1',
   'questions-2',
   'questions-3',
@@ -524,6 +537,57 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       art: 'mahjong-3',
     },
   ],
+  connect4: [
+    {
+      title: 'Drop a disc',
+      text: 'On your turn, tap a column, then Send. Your disc falls to the lowest open spot. The lightning bolt skips Send.',
+      art: 'connect4-1',
+    },
+    {
+      title: 'Line up four',
+      text: 'First to get 4 of their own in a row wins: across, up and down, or on a slant.',
+      art: 'connect4-2',
+    },
+    {
+      title: 'Watch for threes',
+      text: 'If they have 3 in a row with an open end, block it. A full board with no four is a draw.',
+      art: 'connect4-3',
+    },
+  ],
+  filler: [
+    {
+      title: 'Pick a color',
+      text: 'You start with one corner. Pick a color and all your land turns that color, taking the free tiles of it that touch you.',
+      art: 'filler-1',
+    },
+    {
+      title: 'Two are blocked',
+      text: 'You can’t pick your own color or the other player’s. Changing color takes it away from them for a turn.',
+      art: 'filler-2',
+    },
+    {
+      title: 'Own more than half',
+      text: 'Land you take is yours for good. Pass half the board and you win on the spot.',
+      art: 'filler-3',
+    },
+  ],
+  dots: [
+    {
+      title: 'Draw a line',
+      text: 'Take turns joining two dots next to each other. On a phone, tap a line to pick it, then tap again to draw it.',
+      art: 'dots-1',
+    },
+    {
+      title: 'Close a box, go again',
+      text: 'Draw a box’s last side and it’s yours, whoever drew the rest. Then you have to draw another line.',
+      art: 'dots-2',
+    },
+    {
+      title: 'Mind the third side',
+      text: 'A box with three sides is a gift to the other player. When every line is drawn, the most boxes wins.',
+      art: 'dots-3',
+    },
+  ],
   sumo: [
     {
       title: 'Your arrow spins',
@@ -671,6 +735,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'The Grand Melee',
       text: 'Last, everyone answers one prompt and votes for a favorite. The top score takes the crown.',
       art: 'quips-4',
+    },
+  ],
+  quest: [
+    {
+      title: 'A party game on the TV',
+      text: 'It’s played in a Webecke Party with a TV. Each of you is a goat on Goat Mountain, or a team shares one.',
+      art: 'quest-1',
+    },
+    {
+      title: 'Roll and climb',
+      text: 'On your turn, roll on your phone. Spaces pay marbles, cost marbles, give power-ups or start a duel.',
+      art: 'quest-2',
+    },
+    {
+      title: 'A minigame every round',
+      text: 'Everyone plays on their phone. First place gets 10 marbles, then 7, 5, 3, and 1 for the rest.',
+      art: 'quest-3',
+    },
+    {
+      title: 'Buy the Box',
+      text: 'Pass the summit with 20 marbles to buy a Box. The most Boxes wins all the marbles.',
+      art: 'quest-4',
     },
   ],
   questions: [
@@ -947,7 +1033,7 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
     },
     {
       title: 'Tap, then pick',
-      text: 'Tap a cell, then a number below. On a keyboard, arrow keys move and number keys fill.',
+      text: 'Tap an empty cell, then a number under the grid. On a keyboard, arrow keys move and number keys fill.',
       art: 'ninefold-2',
     },
     {
@@ -1047,7 +1133,7 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
   solnox: [
     {
       title: 'A Sol and a Nox',
-      text: 'Each team is two: Sol, who is day, and Nox, who is night. On one keyboard Sol moves with W A S D and Nox with the arrows. Up jumps.',
+      text: 'Each team is two: Sol, who is day, and Nox, who is night. On a phone, drag to walk and tap Jump. On one keyboard Sol moves with W A S D and Nox with the arrows; up jumps.',
       art: 'solnox-1',
     },
     {
@@ -1057,7 +1143,7 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
     },
     {
       title: 'Help each other through',
-      text: 'Stand on a plate to hold a gate open for your partner, or press down at a lever. Touch a flag to come back there after a fall.',
+      text: 'Stand on a plate to hold a gate open for your partner, or pull a lever (the Lever button, or down on a keyboard). Touch a flag to come back there after a fall.',
       art: 'solnox-3',
     },
     {
@@ -1068,11 +1154,12 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
   ],
 };
 
-/** The game whose pages these are, by the path's first part (Waddles' is `waddles`). */
+/** The game whose pages these are, by the path's first part (Waddles' is `waddles`, Sudoku's `sudoku`). */
 export function gameAt(path: string): GameId | null {
   const slug = path.split('/')[1] ?? '';
   if (slug === 'waddles') return 'waddle';
-  return isGameId(slug) && slug !== 'waddle' ? slug : null;
+  if (slug === 'sudoku') return 'ninefold';
+  return isGameId(slug) && slug !== 'waddle' && slug !== 'ninefold' ? slug : null;
 }
 
 /**

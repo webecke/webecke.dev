@@ -11,7 +11,7 @@
  * What kind of game it is: think or react, alone or together. The front page has a
  * section for each, in this order.
  *
- * - puzzle: think, alone. A puzzle each day (Waddles, Maki Loop, Wordwood and Ninefold have levels too);
+ * - puzzle: think, alone. A puzzle each day (Waddles, Maki Loop, Wordwood and Sudoku have levels too);
  *   Rounds is cases to solve, one decision at a time; Spellweave is a map of levels.
  * - arcade: react, alone. Endless runs for the best score; one handler and
  *   table for all. Pulse, the rhythm game, keeps its best scores on the phone instead,
@@ -26,7 +26,7 @@
  *   boomerangs): one phone or laptop, or a TV with phones as controllers. Bannerfall is a
  *   live battle of knights: against the computer, on one phone or tablet, or online by a
  *   join code. Sol & Nox is a co-op platformer: pairs race the same level online, or two
- *   share one keyboard.
+ *   share one keyboard, or one person on a phone plays both.
  * - party: a room of people, each on their own phone, by a join code, with a host.
  *   Clash of Quips is played only in a Webecke Party room.
  * - talk: games you play by talking, on one phone: questions that go a little deeper as
@@ -81,6 +81,9 @@ export const GAME_TYPE_OF = {
   heist: 'turn-based',
   crowns: 'turn-based',
   mahjong: 'turn-based',
+  connect4: 'turn-based',
+  filler: 'turn-based',
+  dots: 'turn-based',
   ember: 'turn-based',
   chalice: 'turn-based',
   gambit: 'turn-based',
@@ -94,6 +97,7 @@ export const GAME_TYPE_OF = {
   undertow: 'party',
   tuned: 'party',
   quips: 'party',
+  quest: 'party',
   questions: 'talk',
   twenty: 'talk',
   skullking: 'scores',

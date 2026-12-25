@@ -1,5 +1,5 @@
 /**
- * What Ninefold keeps:
+ * What Sudoku keeps:
  * - how far you've got, your best on each level and day, and what you've solved in quick
  *   and classic play (`games:ninefold:v1`), an account save (src/saves.ts,
  *   shared/ninefold-save.ts): on the phone for each person, and in their account once

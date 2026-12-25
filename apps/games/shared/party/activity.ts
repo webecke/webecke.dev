@@ -40,7 +40,16 @@ export interface ActivityCtx {
 /** How a game ended: who won (seat keys). Nobody for a game nobody won. */
 export interface Result {
   winners: string[];
+  /**
+   * Everyone's places, first to last, if the game ranks them: seat keys, each inner list a
+   * tie. The room counts only `winners`; a game inside another (a Quest minigame) reads
+   * the places too. A game that leaves them out ranks its winners first and the rest after.
+   */
+  places?: string[][];
 }
+
+/** Where a game runs: its rules on the server, the lead TV, or a player's page. */
+export type RunsOn = 'server' | 'tv' | 'page';
 
 export type ActivityChange<D> = { data: D } | { error: string };
 
@@ -120,7 +129,13 @@ export interface Activity<D = unknown, S = unknown, M = unknown> {
   /** A new seat joins a game in progress (or watches until the next one). */
   joinMidway: boolean;
   /** Where the game runs (see the top of this file). */
-  runsOn: 'server' | 'tv' | 'page';
+  runsOn: RunsOn;
+  /**
+   * Where it runs right now, if that changes as it goes: a game that runs other games
+   * inside it (Quest) runs on the server, then on the TV while a minigame that runs there
+   * is on. The room picks the runner from this. Without it, `runsOn`.
+   */
+  runsNow?(d: D): RunsOn;
   settings: { initial: S; parse(raw: unknown): S | null };
   /** `game` counts the room's games from 1, so `${code}:${game}` names this one. */
   start(input: { code: string; game: number; players: ActivitySeat[]; host: string; settings: S }, ctx: ActivityCtx): ActivityChange<D>;
@@ -140,7 +155,29 @@ export interface Activity<D = unknown, S = unknown, M = unknown> {
   runner?(d: D, raw: unknown, ctx: ActivityCtx): ActivityChange<D>;
   stream?: Stream<D>;
   /** A clock in the Durable Object every `ms` (at least 50) while the game is on, `running` says so, and anyone is here. */
-  clock?: { ms: number; running?(d: D): boolean; tick(d: D, ctx: ActivityCtx): Heard<D> | null };
+  clock?: {
+    /** How often it ticks: a number, or one that depends on the game (at least 50). */
+    ms: number | ((d: D) => number);
+    running?(d: D): boolean;
+    tick(d: D, ctx: ActivityCtx): Heard<D> | null;
+  };
   /** Rows to write once it's over (see RecordRow). `game` names it, as in `start`. */
   records?(d: D, game: { code: string; game: number; at: string }): RecordRow[];
+}
+
+/** Where this game runs right now. */
+export function runsOnNow<D>(activity: Activity<D, unknown, unknown>, d: D): RunsOn {
+  return activity.runsNow?.(d) ?? activity.runsOn;
+}
+
+/** How often this game's clock ticks right now (at least 50 ms). */
+export function clockMs<D>(clock: NonNullable<Activity<D, unknown, unknown>['clock']>, d: D): number {
+  return Math.max(50, typeof clock.ms === 'function' ? clock.ms(d) : clock.ms);
+}
+
+/** Everyone's places from a result: its own, or its winners first and everyone else after. */
+export function placesOf(result: Result, players: string[]): string[][] {
+  if (result.places) return result.places;
+  const rest = players.filter((k) => !result.winners.includes(k));
+  return [result.winners, rest].filter((p) => p.length > 0);
 }

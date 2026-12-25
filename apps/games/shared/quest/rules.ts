@@ -1,0 +1,929 @@
+/**
+ * Webecke Quest's rules (docs/quest.md): pieces on a map, one turn at a time, minigames
+ * that pay marbles, and Boxes bought with them. Quest runs on the server inside a party
+ * room (shared/quest/activity.ts); this file is plain functions on its saved data.
+ *
+ * A round: a short card, then every piece's turn (last place first), then a minigame
+ * everyone plays, then the payout. A turn: maybe a power-up, a roll, moving (stopping to
+ * pick a way at a fork, or to shop when passing the Shop; passing the summit buys a Box if
+ * you can pay, then it's back to the start), then whatever the space does. No React.
+ */
+import type { ActivityChange, ActivityCtx, ActivitySeat, Looking, Result } from '../party/activity';
+import { placesOf } from '../party/activity';
+import { MAX_POWER_UPS, POWER_UP_IDS, type DieKind, type PowerUpId } from './items';
+import type { MapId, QuestMap, SpaceKind } from './map';
+import { MAPS } from './maps/index';
+import { rankBy } from './minigame';
+import { MINIGAMES, MINIGAME_IDS, type MinigameId } from './minigames/index';
+
+// ---------- Numbers (to tune after a real Quest night) ----------
+
+export const BOX_PRICE = 20;
+/** A minigame's marbles by place: 10, 7, 5, 3, then 1 for everyone else who played. */
+export const PAYOUT = [10, 7, 5, 3] as const;
+export const PAYOUT_REST = 1;
+/** The last rounds that pay double. */
+export const DOUBLE_ROUNDS = 3;
+export const SPACE_MARBLES = 3;
+export const THORNS = 3;
+/** Duel stakes in marbles: up to this many go from the loser to the winner. */
+export const DUEL_MARBLES = 10;
+/** How long the TV shows a duel's face-off before it starts (ms). */
+export const FACEOFF_MS = 4200;
+export const MAX_PIECES = 8;
+export const SHOP_PRICES: Record<PowerUpId, number> = { double: 5, steady: 4, gamble: 4, extra: 6, shield: 5 };
+
+export const ROUND_CARD_MS = 3_500;
+export const ROLL_MS = 20_000;
+export const DECIDE_MS = 15_000;
+export const INTRO_MS = 15_000;
+export const PAYOUT_MS = 9_000;
+/** A piece nobody holds rolls, picks and passes by itself, after this long. */
+export const AUTO_MS = 1_500;
+/** How long the TV gets to show a move before the next thing: a hop a space, plus a moment. */
+export const HOP_MS = 380;
+export const SETTLE_MS = 1_400;
+export const BONUS_MS = 4_000;
+/** How long the TV shows a die tumbling before it lands. */
+export const ROLL_SHOW_MS = 1_300;
+
+/** How long the TV takes to show an event: the server waits this long before moving on. */
+export function showMs(e: QuestEvent): number {
+  switch (e.t) {
+    case 'roll':
+      return ROLL_SHOW_MS;
+    case 'move':
+      return (e.path.length - 1) * HOP_MS + 250;
+    case 'box':
+      // A Box bought gets the whole moment on the TV (BoxBought, about 5 s).
+      return e.bought ? 5_200 : 2_400;
+    case 'duel':
+    case 'surprise':
+      return 2_400;
+    default:
+      return SETTLE_MS;
+  }
+}
+
+export const ROUNDS = [6, 10, 15] as const;
+export type Rounds = (typeof ROUNDS)[number];
+export const TEAM_SIZES = { solo: 1, pairs: 2, threes: 3 } as const;
+export type Teams = keyof typeof TEAM_SIZES;
+
+export interface QuestSettings {
+  map: MapId;
+  rounds: Rounds;
+  teams: Teams;
+  /** Three Bonus Boxes at the end. */
+  bonus: boolean;
+}
+
+export const DEFAULT_SETTINGS: QuestSettings = { map: 'mountain', rounds: 10, teams: 'solo', bonus: false };
+
+export function parseSettings(raw: unknown): QuestSettings | null {
+  const s = raw as Partial<QuestSettings> | null;
+  if (!s || typeof s !== 'object') return null;
+  if (!(s.map! in MAPS) || !ROUNDS.includes(s.rounds as Rounds) || !(s.teams! in TEAM_SIZES) || typeof s.bonus !== 'boolean') return null;
+  return { map: s.map!, rounds: s.rounds as Rounds, teams: s.teams!, bonus: s.bonus };
+}
+
+// ---------- The data ----------
+
+export interface Person {
+  name: string;
+  picture: string | null;
+}
+
+export interface Piece {
+  /** Seat keys, in rolling order. None: nobody's left on it, and it plays itself. */
+  players: string[];
+  /** Whose turn it is to roll, in `players`. */
+  roller: number;
+  at: number;
+  marbles: number;
+  boxes: number;
+  items: PowerUpId[];
+  /** For Bonus Boxes: minigames won, marbles found on the map, duels won. */
+  won: number;
+  found: number;
+  duels: number;
+}
+
+export const SURPRISES = ['shower', 'treasure', 'rockslide', 'gust', 'gift'] as const;
+export type Surprise = (typeof SURPRISES)[number];
+export type Stakes = 'marbles' | 'box';
+
+/** What happened, for the TV to show in order. `n` counts up, so a page plays each once. */
+export type QuestEvent = { n: number; piece: number } & (
+  | { t: 'roll'; die: DieKind; roll: number[] }
+  | { t: 'move'; path: number[] }
+  | { t: 'space'; kind: SpaceKind; marbles: number }
+  | { t: 'item'; item: PowerUpId; how: 'found' | 'bought' | 'used' | 'full' }
+  | { t: 'box'; bought: boolean }
+  | { t: 'surprise'; card: Surprise; other: number | null; marbles: number }
+  | { t: 'duel'; other: number; stakes: Stakes; outcome: 'won' | 'lost' | 'tie' | 'shield' | 'passed'; amount: number }
+);
+
+export interface Turn {
+  piece: number;
+  die: DieKind;
+  /** The power-up used this turn: one a turn. */
+  used: PowerUpId | null;
+  rolled: boolean;
+  left: number;
+  path: number[];
+  /** An Extra roll waits after this move. */
+  extra: boolean;
+}
+
+export interface Running {
+  id: MinigameId;
+  data: unknown;
+  players: string[];
+  /** A duel's two pieces (challenger first) and what's at stake; null for a round's minigame. */
+  duel: { a: number; b: number; stakes: Stakes } | null;
+}
+
+export type Phase = 'round' | 'roll' | 'fork' | 'shop' | 'duel' | 'faceoff' | 'moved' | 'intro' | 'minigame' | 'payout' | 'bonus' | 'over';
+
+export interface Bonus {
+  title: 'Minigame star' | 'Marble finder' | 'Duelist';
+  pieces: number[];
+}
+
+export interface QuestData {
+  settings: QuestSettings;
+  people: Record<string, Person>;
+  pieces: Piece[];
+  round: number;
+  /** This round's turn order (piece indexes) and whose turn it is in it. */
+  order: number[];
+  turnAt: number;
+  turn: Turn | null;
+  phase: Phase;
+  /** When this phase ends by itself (ms), or null. A minigame keeps its own. */
+  until: number | null;
+  events: QuestEvent[];
+  nextEvent: number;
+  /** The first event not yet counted in `showUntil`. */
+  mark: number;
+  /** When the TV will have shown every event so far (ms): waits start from then. */
+  showUntil: number;
+  deck: Surprise[];
+  /** The round's minigame, picked (`intro`) or running, or a duel. */
+  mg: Running | null;
+  /** Who said Ready on the intro card. */
+  ready: string[];
+  /** Minigames played, so none comes back until all have. */
+  played: MinigameId[];
+  /** The last minigame's places (piece indexes, each list a tie) and marbles. */
+  payout: { places: number[][]; earned: number[]; double: boolean } | null;
+  /** People who joined mid-Quest, to place at the next round. */
+  waiting: string[];
+  bonus: Bonus[];
+  box: { space: number; price: number };
+}
+
+export type QuestMessage =
+  | { t: 'use'; item: PowerUpId }
+  | { t: 'roll' }
+  | { t: 'way'; i: 0 | 1 }
+  | { t: 'buy'; item: PowerUpId }
+  | { t: 'done' }
+  | { t: 'duel'; piece: number; stakes: Stakes }
+  | { t: 'pass' }
+  | { t: 'ready' }
+  | { t: 'skip' }
+  | { t: 'mg'; m: unknown };
+
+export function parseMessage(raw: unknown): QuestMessage | null {
+  const m = raw as Record<string, unknown> | null;
+  if (!m || typeof m !== 'object') return null;
+  const item = POWER_UP_IDS.includes(m.item as PowerUpId) ? (m.item as PowerUpId) : null;
+  switch (m.t) {
+    case 'use':
+    case 'buy':
+      return item ? { t: m.t, item } : null;
+    case 'way':
+      return m.i === 0 || m.i === 1 ? { t: 'way', i: m.i } : null;
+    case 'duel':
+      return Number.isInteger(m.piece) && (m.stakes === 'marbles' || m.stakes === 'box') ? { t: 'duel', piece: m.piece as number, stakes: m.stakes } : null;
+    case 'roll':
+    case 'done':
+    case 'pass':
+    case 'ready':
+    case 'skip':
+      return { t: m.t };
+    case 'mg':
+      return 'm' in m ? { t: 'mg', m: m.m } : null;
+    default:
+      return null;
+  }
+}
+
+// ---------- Helpers ----------
+
+const mapOf = (d: QuestData): QuestMap => MAPS[d.settings.map];
+const nowOf = (ctx: ActivityCtx) => ctx.now.getTime();
+const isDouble = (d: QuestData) => d.round > d.settings.rounds - DOUBLE_ROUNDS;
+
+function shuffle<T>(xs: readonly T[], rand: () => number): T[] {
+  const a = [...xs];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [a[i], a[j]] = [a[j]!, a[i]!];
+  }
+  return a;
+}
+
+function setPiece(d: QuestData, i: number, change: Partial<Piece>): QuestData {
+  return { ...d, pieces: d.pieces.map((p, j) => (j === i ? { ...p, ...change } : p)) };
+}
+
+/** An event before it's numbered (Omit spread over each kind). */
+type NewEvent = QuestEvent extends infer E ? (E extends QuestEvent ? Omit<E, 'n' | 'piece'> : never) : never;
+
+function addEvent(d: QuestData, piece: number, e: NewEvent): QuestData {
+  const ev = { ...e, n: d.nextEvent, piece } as QuestEvent;
+  // Only the latest few: the TV plays them as they come.
+  return { ...d, events: [...d.events, ev].slice(-40), nextEvent: d.nextEvent + 1 };
+}
+
+/** The piece a seat plays on, or -1. */
+export function pieceOf(d: QuestData, seat: string | null): number {
+  return seat === null ? -1 : d.pieces.findIndex((p) => p.players.includes(seat));
+}
+
+/** Who rolls for a piece this turn, or null for a piece nobody holds. */
+export const rollerOf = (p: Piece): string | null => p.players[p.roller % Math.max(1, p.players.length)] ?? null;
+
+/** Pieces by standing: most Boxes, then most marbles; equal ones share a place. */
+export function standings(d: QuestData): number[][] {
+  return rankBy(
+    d.pieces.map((_, i) => i),
+    (a, b) => {
+      const x = d.pieces[a]!;
+      const y = d.pieces[b]!;
+      return y.boxes - x.boxes || y.marbles - x.marbles;
+    },
+  );
+}
+
+// ---------- Starting ----------
+
+export function start(players: ActivitySeat[], settings: QuestSettings, ctx: ActivityCtx): ActivityChange<QuestData> {
+  const size = TEAM_SIZES[settings.teams];
+  const count = Math.ceil(players.length / size);
+  if (count < 2) return { error: settings.teams === 'solo' ? 'Quest needs at least 2 players.' : 'Quest needs at least two teams: play solo, or with more people.' };
+  if (count > MAX_PIECES) return { error: `That’s more than ${MAX_PIECES} ${size === 1 ? 'players' : 'teams'}: try ${size === 3 ? 'fewer people' : 'bigger teams'}.` };
+  const map = MAPS[settings.map];
+  const order = shuffle(players, ctx.rand);
+  // Deal people round the teams, so a short team is one person short, never two.
+  const pieces: Piece[] = Array.from({ length: count }, (_, i) => ({
+    players: order.filter((_, j) => j % count === i).map((p) => p.key),
+    roller: 0,
+    at: map.start,
+    marbles: 0,
+    boxes: 0,
+    items: [],
+    won: 0,
+    found: 0,
+    duels: 0,
+  }));
+  const d: QuestData = {
+    settings,
+    people: Object.fromEntries(players.map((p) => [p.key, { name: p.name, picture: p.picture }])),
+    pieces,
+    round: 0,
+    order: [],
+    turnAt: 0,
+    turn: null,
+    phase: 'round',
+    until: null,
+    events: [],
+    nextEvent: 1,
+    mark: 1,
+    showUntil: 0,
+    deck: [],
+    mg: null,
+    ready: [],
+    played: [],
+    payout: null,
+    waiting: [],
+    bonus: [],
+    box: { space: map.boxSpots[0]!, price: BOX_PRICE },
+  };
+  return { data: beginRound(d, ctx) };
+}
+
+function beginRound(d: QuestData, ctx: ActivityCtx): QuestData {
+  d = seatLatecomers({ ...d, round: d.round + 1 });
+  // Last place goes first: fewest Boxes, then fewest marbles. The first round, in a random order.
+  const order =
+    d.round === 1
+      ? shuffle(
+          d.pieces.map((_, i) => i),
+          ctx.rand,
+        )
+      : standings(d).reverse().flatMap((tie) => shuffle(tie, ctx.rand));
+  return { ...d, order, turnAt: 0, turn: null, phase: 'round', until: nowOf(ctx) + ROUND_CARD_MS, mg: null, payout: null };
+}
+
+function seatLatecomers(d: QuestData): QuestData {
+  for (const key of d.waiting) {
+    if (pieceOf(d, key) >= 0) continue;
+    if (d.settings.teams !== 'solo') {
+      // The team with the fewest people.
+      const fewest = d.pieces.reduce((best, p, i) => (p.players.length < d.pieces[best]!.players.length ? i : best), 0);
+      d = setPiece(d, fewest, { players: [...d.pieces[fewest]!.players, key] });
+    } else if (d.pieces.length < MAX_PIECES) {
+      const least = Math.min(...d.pieces.map((p) => p.marbles));
+      d = { ...d, pieces: [...d.pieces, { players: [key], roller: 0, at: mapOf(d).start, marbles: least, boxes: 0, items: [], won: 0, found: 0, duels: 0 }] };
+    }
+  }
+  return { ...d, waiting: [] };
+}
+
+// ---------- Turns ----------
+
+function startTurn(d: QuestData, ctx: ActivityCtx): QuestData {
+  const piece = d.order[d.turnAt]!;
+  const p = d.pieces[piece]!;
+  return {
+    ...d,
+    turn: { piece, die: 'plain', used: null, rolled: false, left: 0, path: [p.at], extra: false },
+    phase: 'roll',
+    until: nowOf(ctx) + (p.players.length ? ROLL_MS : AUTO_MS),
+  };
+}
+
+function nextTurn(d: QuestData, ctx: ActivityCtx): QuestData {
+  const t = d.turn!;
+  // An Extra roll: the same piece goes again.
+  if (t.extra) {
+    const p = d.pieces[t.piece]!;
+    return { ...d, turn: { ...t, die: 'plain', rolled: false, left: 0, path: [p.at], extra: false }, phase: 'roll', until: nowOf(ctx) + (p.players.length ? ROLL_MS : AUTO_MS) };
+  }
+  const p = d.pieces[t.piece]!;
+  d = setPiece(d, t.piece, { roller: p.players.length ? (p.roller + 1) % p.players.length : 0 });
+  if (d.turnAt + 1 < d.order.length) return startTurn({ ...d, turnAt: d.turnAt + 1 }, ctx);
+  return pickMinigame({ ...d, turn: null }, ctx);
+}
+
+function rollDie(die: DieKind, rand: () => number): number[] {
+  const d6 = () => 1 + Math.floor(rand() * 6);
+  if (die === 'double') return [d6(), d6()];
+  if (die === 'steady') return [1 + Math.floor(rand() * 3)];
+  if (die === 'gamble') return [rand() < 0.5 ? 0 : 10];
+  return [d6()];
+}
+
+function roll(d: QuestData, ctx: ActivityCtx): QuestData {
+  const t = d.turn!;
+  const r = rollDie(t.die, ctx.rand);
+  const left = r.reduce((a, b) => a + b, 0);
+  d = addEvent(d, t.piece, { t: 'roll', die: t.die, roll: r });
+  return advance({ ...d, turn: { ...t, rolled: true, left, path: [d.pieces[t.piece]!.at] } }, ctx);
+}
+
+/** The steps taken so far go to the TV as one move. */
+function flushMove(d: QuestData): QuestData {
+  const t = d.turn!;
+  if (t.path.length < 2) return d;
+  d = addEvent(d, t.piece, { t: 'move', path: t.path });
+  return { ...d, turn: { ...t, path: [t.path.at(-1)!] } };
+}
+
+/** Walks the piece on until it needs a choice or its steps run out, then lands. */
+function advance(d: QuestData, ctx: ActivityCtx): QuestData {
+  const map = mapOf(d);
+  const now = nowOf(ctx);
+  for (;;) {
+    const t = d.turn!;
+    const p = d.pieces[t.piece]!;
+    if (t.left <= 0) return land(d, ctx);
+    const here = map.spaces[p.at]!;
+    if (here.next.length > 1) return decide(flushMove(d), 'fork', (p.players.length ? DECIDE_MS : AUTO_MS), now);
+    d = step(d, here.next[0]!);
+    const there = map.spaces[d.pieces[t.piece]!.at]!;
+    if (there.kind === 'summit') return summit(d, ctx);
+    // Passing the Shop stops you to decide (landing on it, too, in `land`).
+    if (there.kind === 'shop' && d.turn!.left > 0 && p.players.length) return decide(flushMove(d), 'shop', DECIDE_MS, now);
+  }
+}
+
+function step(d: QuestData, to: number): QuestData {
+  const t = d.turn!;
+  d = setPiece(d, t.piece, { at: to });
+  return { ...d, turn: { ...t, left: t.left - 1, path: [...t.path, to] } };
+}
+
+/** At the summit: a Box if you can pay, then back to the start either way. */
+function summit(d: QuestData, ctx: ActivityCtx): QuestData {
+  const t = d.turn!;
+  const p = d.pieces[t.piece]!;
+  const bought = p.marbles >= d.box.price;
+  d = flushMove(d);
+  d = setPiece(d, t.piece, bought ? { marbles: p.marbles - d.box.price, boxes: p.boxes + 1 } : {});
+  d = addEvent(d, t.piece, { t: 'box', bought });
+  // Back down to the start, in one slide.
+  d = addEvent(d, t.piece, { t: 'move', path: [p.at, mapOf(d).start] });
+  d = setPiece(d, t.piece, { at: mapOf(d).start });
+  d = { ...d, turn: { ...d.turn!, left: 0, path: [mapOf(d).start] } };
+  return moved(d, ctx);
+}
+
+/** The steps ran out: the space does its thing. */
+function land(d: QuestData, ctx: ActivityCtx): QuestData {
+  d = flushMove(d);
+  const t = d.turn!;
+  const p = d.pieces[t.piece]!;
+  const kind = mapOf(d).spaces[p.at]!.kind;
+  const now = nowOf(ctx);
+  switch (kind) {
+    case 'marbles':
+      d = setPiece(d, t.piece, { marbles: p.marbles + SPACE_MARBLES, found: p.found + SPACE_MARBLES });
+      return moved(addEvent(d, t.piece, { t: 'space', kind, marbles: SPACE_MARBLES }), ctx);
+    case 'thorns': {
+      const lost = Math.min(THORNS, p.marbles);
+      d = setPiece(d, t.piece, { marbles: p.marbles - lost });
+      return moved(addEvent(d, t.piece, { t: 'space', kind, marbles: -lost }), ctx);
+    }
+    case 'powerup': {
+      const item = POWER_UP_IDS[Math.floor(ctx.rand() * POWER_UP_IDS.length)]!;
+      if (p.items.length >= MAX_POWER_UPS) {
+        // Full: marbles instead.
+        d = setPiece(d, t.piece, { marbles: p.marbles + SPACE_MARBLES, found: p.found + SPACE_MARBLES });
+        return moved(addEvent(d, t.piece, { t: 'item', item, how: 'full' }), ctx);
+      }
+      d = setPiece(d, t.piece, { items: [...p.items, item] });
+      return moved(addEvent(d, t.piece, { t: 'item', item, how: 'found' }), ctx);
+    }
+    case 'shop':
+      return p.players.length ? decide(d, 'shop', DECIDE_MS, now) : moved(d, ctx);
+    case 'duel':
+      return p.players.length && rivals(d, t.piece).length ? decide(d, 'duel', DECIDE_MS, now) : moved(d, ctx);
+    case 'surprise':
+      return surprise(d, ctx);
+    default:
+      return moved(d, ctx);
+  }
+}
+
+/** Counts the events since the last count into when the TV will have shown them all. */
+function caughtUp(d: QuestData, now: number): QuestData {
+  const ms = d.events.filter((e) => e.n >= d.mark).reduce((sum, e) => sum + showMs(e), 0);
+  return { ...d, showUntil: Math.max(d.showUntil, now) + ms, mark: d.nextEvent };
+}
+
+/** Someone has a choice to make: `ms` to make it, counted from when the TV has shown how they got here. */
+function decide(d: QuestData, phase: 'fork' | 'shop' | 'duel', ms: number, now: number): QuestData {
+  d = caughtUp(d, now);
+  return { ...d, phase, until: d.showUntil + ms };
+}
+
+/** The move is done: the TV gets time to show it all, then the next turn. */
+function moved(d: QuestData, ctx: ActivityCtx): QuestData {
+  d = caughtUp(d, nowOf(ctx));
+  return { ...d, phase: 'moved', until: d.showUntil + 600 };
+}
+
+function surprise(d: QuestData, ctx: ActivityCtx): QuestData {
+  let deck = d.deck.length ? d.deck : shuffle([...SURPRISES, ...SURPRISES], ctx.rand);
+  const card = deck[0]!;
+  deck = deck.slice(1);
+  d = { ...d, deck };
+  const me = d.turn!.piece;
+  const p = d.pieces[me]!;
+  const others = d.pieces.map((_, i) => i).filter((i) => i !== me);
+  switch (card) {
+    case 'shower':
+      d = { ...d, pieces: d.pieces.map((q) => ({ ...q, marbles: q.marbles + 2 })) };
+      d = setPiece(d, me, { found: d.pieces[me]!.found + 2 });
+      return moved(addEvent(d, me, { t: 'surprise', card, other: null, marbles: 2 }), ctx);
+    case 'treasure':
+      d = setPiece(d, me, { marbles: p.marbles + 5, found: p.found + 5 });
+      return moved(addEvent(d, me, { t: 'surprise', card, other: null, marbles: 5 }), ctx);
+    case 'rockslide': {
+      const map = mapOf(d);
+      let at = p.at;
+      for (let i = 0; i < 3; i++) {
+        const back = map.spaces.find((s) => s.next.includes(at));
+        if (!back) break;
+        at = back.id;
+      }
+      d = addEvent(d, me, { t: 'surprise', card, other: null, marbles: 0 });
+      d = setPiece(d, me, { at });
+      if (at !== p.at) d = addEvent(d, me, { t: 'move', path: [p.at, at] });
+      return moved(d, ctx);
+    }
+    case 'gust': {
+      if (!others.length) return moved(d, ctx);
+      const o = others[Math.floor(ctx.rand() * others.length)]!;
+      const there = d.pieces[o]!.at;
+      d = addEvent(d, me, { t: 'surprise', card, other: o, marbles: 0 });
+      d = setPiece(setPiece(d, o, { at: p.at }), me, { at: there });
+      d = addEvent(addEvent(d, me, { t: 'move', path: [p.at, there] }), o, { t: 'move', path: [there, p.at] });
+      return moved(d, ctx);
+    }
+    case 'gift': {
+      // To whoever has the fewest marbles, besides you.
+      if (!others.length) return moved(d, ctx);
+      const o = others.reduce((a, b) => (d.pieces[b]!.marbles < d.pieces[a]!.marbles ? b : a));
+      const amount = Math.min(5, p.marbles);
+      d = setPiece(setPiece(d, me, { marbles: p.marbles - amount }), o, { marbles: d.pieces[o]!.marbles + amount });
+      return moved(addEvent(d, me, { t: 'surprise', card, other: o, marbles: amount }), ctx);
+    }
+  }
+}
+
+/** Pieces a piece can duel: someone's on them. */
+function rivals(d: QuestData, piece: number): number[] {
+  return d.pieces.map((p, i) => (i !== piece && p.players.length ? i : -1)).filter((i) => i >= 0);
+}
+
+function useItem(d: QuestData, item: PowerUpId): ActivityChange<QuestData> {
+  const t = d.turn!;
+  const p = d.pieces[t.piece]!;
+  if (t.rolled) return { error: 'Use a power-up before you roll.' };
+  if (t.used) return { error: 'One power-up a turn.' };
+  if (item === 'shield') return { error: 'A Shield works by itself when someone duels you.' };
+  const at = p.items.indexOf(item);
+  if (at < 0) return { error: 'You don’t have that one.' };
+  d = setPiece(d, t.piece, { items: p.items.filter((_, i) => i !== at) });
+  d = addEvent(d, t.piece, { t: 'item', item, how: 'used' });
+  const turn: Turn = item === 'extra' ? { ...t, used: item, extra: true } : { ...t, used: item, die: item };
+  return { data: { ...d, turn } };
+}
+
+function buy(d: QuestData, item: PowerUpId): ActivityChange<QuestData> {
+  const t = d.turn!;
+  const p = d.pieces[t.piece]!;
+  const price = SHOP_PRICES[item];
+  if (p.items.length >= MAX_POWER_UPS) return { error: `You can carry ${MAX_POWER_UPS}.` };
+  if (p.marbles < price) return { error: 'Not enough marbles.' };
+  d = setPiece(d, t.piece, { marbles: p.marbles - price, items: [...p.items, item] });
+  return { data: addEvent(d, t.piece, { t: 'item', item, how: 'bought' }) };
+}
+
+/** Done shopping: carry on walking, or the turn's over. */
+function leaveShop(d: QuestData, ctx: ActivityCtx): QuestData {
+  return d.turn!.left > 0 ? advance(d, ctx) : moved(d, ctx);
+}
+
+function challenge(d: QuestData, other: number, stakes: Stakes, ctx: ActivityCtx): ActivityChange<QuestData> {
+  const me = d.turn!.piece;
+  if (!rivals(d, me).includes(other)) return { error: 'Pick someone else to duel.' };
+  if (stakes === 'box' && (d.pieces[me]!.boxes < 1 || d.pieces[other]!.boxes < 1)) return { error: 'You both need a Box to duel for one.' };
+  const o = d.pieces[other]!;
+  const shield = o.items.indexOf('shield');
+  if (shield >= 0) {
+    d = setPiece(d, other, { items: o.items.filter((_, i) => i !== shield) });
+    return { data: moved(addEvent(d, me, { t: 'duel', other, stakes, outcome: 'shield', amount: 0 }), ctx) };
+  }
+  // The face-off: the TV shows who's fighting for what, then the duel's minigame starts.
+  const game = duelGame(ctx);
+  d = caughtUp(d, nowOf(ctx));
+  return { data: { ...d, phase: 'faceoff', until: d.showUntil + FACEOFF_MS, mg: { id: game, data: null, players: [], duel: { a: me, b: other, stakes } } } };
+}
+
+/** The face-off is over: the two goats' rollers play the duel's minigame (or it's off, if one has nobody left). */
+function startDuel(d: QuestData, ctx: ActivityCtx): QuestData {
+  const mg = d.mg!;
+  const { a, b, stakes } = mg.duel!;
+  const players = [rollerOf(d.pieces[a]!), rollerOf(d.pieces[b]!)];
+  if (!players[0] || !players[1]) return moved(addEvent({ ...d, mg: null }, a, { t: 'duel', other: b, stakes, outcome: 'passed', amount: 0 }), ctx);
+  const keys = players as string[];
+  const data = MINIGAMES[mg.id].start(
+    keys.map((k) => ({ key: k, ...d.people[k]! })),
+    ctx,
+  );
+  return { ...d, phase: 'minigame', until: null, mg: { ...mg, data, players: keys } };
+}
+
+function duelGame(ctx: ActivityCtx): MinigameId {
+  const ids = MINIGAME_IDS.filter((id) => MINIGAMES[id].duel);
+  return ids[Math.floor(ctx.rand() * ids.length)]!;
+}
+
+// ---------- Minigames ----------
+
+const everyone = (d: QuestData) => d.pieces.flatMap((p) => p.players);
+
+function pickMinigame(d: QuestData, ctx: ActivityCtx, not?: MinigameId): QuestData {
+  const n = everyone(d).length;
+  const fits = MINIGAME_IDS.filter((id) => MINIGAMES[id].round && n >= MINIGAMES[id].players.min && n <= MINIGAMES[id].players.max);
+  const fresh = fits.filter((id) => !d.played.includes(id) && id !== not);
+  const pool = fresh.length ? fresh : fits.filter((id) => id !== not);
+  const pick = (pool.length ? pool : fits)[Math.floor(ctx.rand() * (pool.length || fits.length))];
+  if (!pick) return endRound(d, ctx, null);
+  const played = fresh.length ? [...d.played, pick] : [pick];
+  return { ...d, phase: 'intro', until: nowOf(ctx) + INTRO_MS, ready: [], played, mg: { id: pick, data: null, players: everyone(d), duel: null } };
+}
+
+function startMinigame(d: QuestData, ctx: ActivityCtx): QuestData {
+  const mg = d.mg!;
+  const players = everyone(d);
+  const data = MINIGAMES[mg.id].start(
+    players.map((k) => ({ key: k, ...d.people[k]! })),
+    ctx,
+  );
+  return { ...d, phase: 'minigame', until: null, mg: { ...mg, data, players } };
+}
+
+/** After every change to a running minigame: if it's over, pay out. */
+function checkMinigame(d: QuestData, ctx: ActivityCtx): QuestData {
+  const mg = d.mg;
+  if (d.phase !== 'minigame' || !mg) return d;
+  const result = MINIGAMES[mg.id].result(mg.data);
+  if (!result) return d;
+  return mg.duel ? endDuel(d, result, ctx) : endRound(d, ctx, result);
+}
+
+function endDuel(d: QuestData, result: Result, ctx: ActivityCtx): QuestData {
+  const { a, b, stakes } = d.mg!.duel!;
+  const [ka, kb] = d.mg!.players as [string, string];
+  const first = placesOf(result, d.mg!.players)[0] ?? [];
+  const winner = first.length === 1 ? (first[0] === ka ? a : first[0] === kb ? b : null) : null;
+  d = { ...d, mg: null };
+  if (winner === null) return moved(addEvent(d, a, { t: 'duel', other: b, stakes, outcome: 'tie', amount: 0 }), ctx);
+  const loser = winner === a ? b : a;
+  const w = d.pieces[winner]!;
+  const l = d.pieces[loser]!;
+  const amount = stakes === 'box' ? Math.min(1, l.boxes) : Math.min(DUEL_MARBLES, l.marbles);
+  d =
+    stakes === 'box'
+      ? setPiece(setPiece(d, loser, { boxes: l.boxes - amount }), winner, { boxes: w.boxes + amount, duels: w.duels + 1 })
+      : setPiece(setPiece(d, loser, { marbles: l.marbles - amount }), winner, { marbles: w.marbles + amount, duels: w.duels + 1 });
+  return moved(addEvent(d, a, { t: 'duel', other: b, stakes, outcome: winner === a ? 'won' : 'lost', amount }), ctx);
+}
+
+/** The round's minigame is over (or none fit): pay each piece by its best player's place. */
+function endRound(d: QuestData, ctx: ActivityCtx, result: Result | null): QuestData {
+  const double = isDouble(d);
+  if (!result) return { ...d, phase: 'payout', until: nowOf(ctx) + PAYOUT_MS, mg: null, payout: { places: [], earned: d.pieces.map(() => 0), double } };
+  const places = placesOf(result, d.mg!.players);
+  const placeOf = (k: string) => {
+    const i = places.findIndex((tie) => tie.includes(k));
+    return i < 0 ? Infinity : i;
+  };
+  const best = d.pieces.map((p) => Math.min(Infinity, ...p.players.map(placeOf)));
+  const ranked = rankBy(
+    d.pieces.map((_, i) => i),
+    (x, y) => (best[x] === best[y] ? 0 : best[x]! < best[y]! ? -1 : 1),
+  );
+  const earned = d.pieces.map(() => 0);
+  let pos = 0;
+  for (const tie of ranked) {
+    for (const i of tie) if (best[i]! < Infinity) earned[i] = (PAYOUT[pos] ?? PAYOUT_REST) * (double ? 2 : 1);
+    pos += tie.length;
+  }
+  d = { ...d, pieces: d.pieces.map((p, i) => ({ ...p, marbles: p.marbles + earned[i]!, won: p.won + (ranked[0]!.includes(i) && best[i]! < Infinity ? 1 : 0) })) };
+  return { ...d, phase: 'payout', until: nowOf(ctx) + PAYOUT_MS, mg: null, payout: { places: ranked, earned, double } };
+}
+
+function afterPayout(d: QuestData, ctx: ActivityCtx): QuestData {
+  if (d.round < d.settings.rounds) return beginRound(d, ctx);
+  if (!d.settings.bonus) return { ...d, phase: 'over', until: null };
+  const award = (title: Bonus['title'], of: (p: Piece) => number): Bonus | null => {
+    const top = Math.max(...d.pieces.map(of));
+    return top > 0 ? { title, pieces: d.pieces.map((p, i) => (of(p) === top ? i : -1)).filter((i) => i >= 0) } : null;
+  };
+  const bonus = [award('Minigame star', (p) => p.won), award('Marble finder', (p) => p.found), award('Duelist', (p) => p.duels)].filter((b): b is Bonus => !!b);
+  const pieces = d.pieces.map((p, i) => ({ ...p, boxes: p.boxes + bonus.filter((b) => b.pieces.includes(i)).length }));
+  return { ...d, pieces, bonus, phase: 'bonus', until: nowOf(ctx) + BONUS_MS * (bonus.length + 1) };
+}
+
+// ---------- Messages, the clock, people ----------
+
+export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessage, ctx: ActivityCtx): ActivityChange<QuestData> {
+  const mine = pieceOf(d, seat);
+  if (msg.t === 'mg') {
+    const mg = d.mg;
+    if (d.phase !== 'minigame' || !mg) return { error: 'No minigame is on.' };
+    const game = MINIGAMES[mg.id];
+    const m = game.parse(msg.m);
+    if (m === null) return { error: 'That didn’t make sense.' };
+    const c = game.apply(mg.data, seat, m, ctx);
+    if ('error' in c) return c;
+    return { data: checkMinigame({ ...d, mg: { ...mg, data: c.data } }, ctx) };
+  }
+  if (msg.t === 'ready') {
+    if (d.phase !== 'intro' || mine < 0 || d.ready.includes(seat)) return { data: d };
+    const next = { ...d, ready: [...d.ready, seat] };
+    return { data: everyone(next).every((k) => next.ready.includes(k)) ? startMinigame(next, ctx) : next };
+  }
+  if (msg.t === 'skip') {
+    if (!host) return { error: 'Only the host can skip a minigame.' };
+    if (d.phase !== 'intro') return { error: 'There’s no minigame to skip.' };
+    return { data: pickMinigame(d, ctx, d.mg!.id) };
+  }
+  const t = d.turn;
+  if (!t || mine !== t.piece) return { error: 'It’s not your turn.' };
+  const roller = rollerOf(d.pieces[t.piece]!);
+  switch (msg.t) {
+    case 'use':
+      return d.phase === 'roll' ? useItem(d, msg.item) : { error: 'Use a power-up before you roll.' };
+    case 'roll':
+      if (d.phase !== 'roll' || t.rolled) return { error: 'Not now.' };
+      if (seat !== roller) return { error: `It’s ${d.people[roller!]?.name ?? 'your teammate'}’s roll.` };
+      return { data: roll(d, ctx) };
+    case 'way': {
+      if (d.phase !== 'fork') return { error: 'There’s no way to pick.' };
+      const here = mapOf(d).spaces[d.pieces[t.piece]!.at]!;
+      return { data: walkWay(d, here.next[msg.i]!, ctx) };
+    }
+    case 'buy':
+      return d.phase === 'shop' ? buy(d, msg.item) : { error: 'You’re not at the Shop.' };
+    case 'done':
+      return d.phase === 'shop' ? { data: leaveShop(d, ctx) } : { error: 'Not now.' };
+    case 'duel':
+      return d.phase === 'duel' ? challenge(d, msg.piece, msg.stakes, ctx) : { error: 'Not now.' };
+    case 'pass':
+      return d.phase === 'duel' ? { data: moved(d, ctx) } : { error: 'Not now.' };
+  }
+}
+
+/** A way picked at a fork: one step down it, then on. */
+function walkWay(d: QuestData, to: number, ctx: ActivityCtx): QuestData {
+  d = step(d, to);
+  const kind = mapOf(d).spaces[to]!.kind;
+  if (kind === 'summit') return summit(d, ctx);
+  return advance(d, ctx);
+}
+
+export function deadline(d: QuestData): number | null {
+  if (d.phase === 'minigame' && d.mg) return MINIGAMES[d.mg.id].deadline(d.mg.data);
+  return d.until;
+}
+
+/** Time's up for whatever is on: it happens by itself. */
+export function timeout(d: QuestData, ctx: ActivityCtx): QuestData | null {
+  const now = nowOf(ctx);
+  if (d.phase === 'minigame' && d.mg) {
+    const next = MINIGAMES[d.mg.id].timeout(d.mg.data, ctx);
+    return next ? checkMinigame({ ...d, mg: { ...d.mg, data: next } }, ctx) : null;
+  }
+  if (d.until === null || now < d.until) return null;
+  switch (d.phase) {
+    case 'round':
+      return startTurn(d, ctx);
+    case 'roll':
+      return roll(d, ctx);
+    case 'fork': {
+      // Nobody picked: the first way.
+      const here = mapOf(d).spaces[d.pieces[d.turn!.piece]!.at]!;
+      return walkWay(d, here.next[0]!, ctx);
+    }
+    case 'shop':
+      return leaveShop(d, ctx);
+    case 'duel':
+      return moved(addEvent(d, d.turn!.piece, { t: 'duel', other: d.turn!.piece, stakes: 'marbles', outcome: 'passed', amount: 0 }), ctx);
+    case 'moved':
+      return nextTurn(d, ctx);
+    case 'intro':
+      return startMinigame(d, ctx);
+    case 'faceoff':
+      return startDuel(d, ctx);
+    case 'payout':
+      return afterPayout(d, ctx);
+    case 'bonus':
+      return { ...d, phase: 'over', until: null };
+    default:
+      return null;
+  }
+}
+
+/** Someone joined the room mid-Quest: they're placed at the next round. */
+export function join(d: QuestData, seat: ActivitySeat): ActivityChange<QuestData> {
+  if (pieceOf(d, seat.key) >= 0 || d.waiting.includes(seat.key)) return { data: d };
+  if (d.settings.teams === 'solo' && d.pieces.length + d.waiting.length >= MAX_PIECES) return { error: `Quest has ${MAX_PIECES} goats already.` };
+  return { data: { ...d, people: { ...d.people, [seat.key]: { name: seat.name, picture: seat.picture } }, waiting: [...d.waiting, seat.key] } };
+}
+
+/** Someone left: their goat stays and plays itself if nobody's left on it. */
+export function leave(d: QuestData, seat: string, ctx: ActivityCtx): QuestData {
+  d = { ...d, waiting: d.waiting.filter((k) => k !== seat), ready: d.ready.filter((k) => k !== seat) };
+  const i = pieceOf(d, seat);
+  if (i < 0) return d;
+  const p = d.pieces[i]!;
+  const at = p.players.indexOf(seat);
+  const players = p.players.filter((k) => k !== seat);
+  d = setPiece(d, i, { players, roller: players.length ? (p.roller > at ? p.roller - 1 : p.roller) % players.length : 0 });
+  if (!everyone(d).length) return { ...d, phase: 'over', until: null, mg: null };
+  if (d.mg && d.phase === 'minigame') {
+    const mg = { ...d.mg, data: MINIGAMES[d.mg.id].leave(d.mg.data, seat, ctx), players: d.mg.players.filter((k) => k !== seat) };
+    return checkMinigame({ ...d, mg }, ctx);
+  }
+  if (d.phase === 'intro' && everyone(d).every((k) => d.ready.includes(k))) return startMinigame(d, ctx);
+  return d;
+}
+
+export function result(d: QuestData): Result | null {
+  if (d.phase !== 'over') return null;
+  const places = standings(d).map((tie) => tie.flatMap((i) => d.pieces[i]!.players));
+  return { winners: places[0] ?? [], places: places.filter((p) => p.length) };
+}
+
+// ---------- What each page sees ----------
+
+export interface PieceView {
+  players: { key: string; name: string; picture: string | null }[];
+  roller: string | null;
+  at: number;
+  marbles: number;
+  boxes: number;
+  items: PowerUpId[];
+  /** Its place now, from 1. */
+  place: number;
+}
+
+export interface QuestView {
+  map: MapId;
+  settings: QuestSettings;
+  round: number;
+  rounds: number;
+  double: boolean;
+  phase: Phase;
+  pieces: PieceView[];
+  order: number[];
+  /** Which turn of the round it is, in `order`. */
+  turnAt: number;
+  turn: (Turn & { roller: string | null }) | null;
+  /** Your piece, or null for a TV or someone watching. */
+  you: number | null;
+  waiting: string[];
+  box: { space: number; price: number };
+  events: QuestEvent[];
+  /** ms until this phase ends by itself, or null. */
+  endsIn: number | null;
+  minigame: {
+    id: MinigameId;
+    name: string;
+    how: string;
+    controls: string;
+    players: string[];
+    duel: Running['duel'];
+    ready: string[];
+    /** Its own view, while it runs. */
+    view: unknown;
+  } | null;
+  payout: QuestData['payout'];
+  bonus: Bonus[];
+  prices: Record<PowerUpId, number>;
+}
+
+export function view(d: QuestData, looking: Looking): QuestView {
+  const place = new Map<number, number>();
+  standings(d).forEach((tie, i, all) => {
+    const before = all.slice(0, i).reduce((n, t) => n + t.length, 0);
+    for (const p of tie) place.set(p, before + 1);
+  });
+  const mg = d.mg;
+  const game = mg ? MINIGAMES[mg.id] : null;
+  const until = deadline(d);
+  return {
+    map: d.settings.map,
+    settings: d.settings,
+    round: d.round,
+    rounds: d.settings.rounds,
+    double: isDouble(d),
+    phase: d.phase,
+    pieces: d.pieces.map((p, i) => ({
+      players: p.players.map((key) => ({ key, ...d.people[key]! })),
+      roller: rollerOf(p),
+      at: p.at,
+      marbles: p.marbles,
+      boxes: p.boxes,
+      items: p.items,
+      place: place.get(i)!,
+    })),
+    order: d.order,
+    turnAt: d.turnAt,
+    turn: d.turn ? { ...d.turn, roller: rollerOf(d.pieces[d.turn.piece]!) } : null,
+    you: (() => {
+      const i = pieceOf(d, looking.seat);
+      return i < 0 ? null : i;
+    })(),
+    waiting: d.waiting,
+    box: d.box,
+    events: d.events,
+    endsIn: until === null ? null : Math.max(0, until - looking.now),
+    minigame:
+      mg && game
+        ? {
+            id: mg.id,
+            name: game.name,
+            how: game.how,
+            controls: game.controls,
+            players: mg.players,
+            duel: mg.duel,
+            ready: d.ready,
+            view: d.phase === 'minigame' ? game.view(mg.data, looking) : null,
+          }
+        : null,
+    payout: d.payout,
+    bonus: d.bonus,
+    prices: SHOP_PRICES,
+  };
+}

@@ -20,6 +20,9 @@ import { CrownsIcon } from './crowns/art';
 import { MahjongIcon } from './mahjong/MahjongIcon';
 import { RoyaleIcon } from './royale/art';
 import { RangRiotIcon } from './rangriot/art';
+import { Connect4Icon } from './connect4/Connect4Icon';
+import { FillerIcon } from './filler/FillerIcon';
+import { DotsIcon } from './dots/DotsIcon';
 import { SkyfleetIcon } from './skyfleet/SkyfleetIcon';
 import { TidepoolIcon } from './tidepool/TidepoolIcon';
 import { ParryIcon } from './parry/ParryIcon';
@@ -32,6 +35,7 @@ import { TilesIcon } from './tiles/TilesIcon';
 import { WeaveIcon } from './weave/Art';
 import { UndertowIcon } from './undertow/art';
 import { TunedIcon } from './tuned/art';
+import { QuestIcon } from './quest/art';
 import { QuipsIcon } from './quips/art';
 import { WaddleIcon } from './waddle/WaddleIcon';
 import { QuestionsIcon } from './questions/art';
@@ -58,7 +62,7 @@ import type { Players } from './players';
 export interface Game {
   /** The name its code and API use (shared/games.ts): `/api/<id>/…`. */
   id: GameId;
-  /** Its address: `/<slug>`. The same as `id`, except Waddles. */
+  /** Its address: `/<slug>`. The same as `id`, except Waddles and Sudoku. */
   slug: string;
   name: string;
   tagline: string;
@@ -255,6 +259,15 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     players: { min: 3, max: 16 },
     theme: { name: 'quips', color: '#4a2a7a' },
   },
+  quest: {
+    slug: 'quest',
+    name: 'Webecke Quest',
+    hook: 'Win all the marbles',
+    tagline: 'A board game on the TV with a minigame every round: collect marbles, buy Boxes, and the most Boxes wins. 2 to 8 goats, in a Webecke Party.',
+    Icon: QuestIcon,
+    players: { min: 2, max: 24 },
+    theme: { name: 'quest', color: '#1e3a5f' },
+  },
   tack: {
     slug: 'tack',
     name: 'Tack',
@@ -335,6 +348,33 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: MahjongIcon,
     players: { min: 1, max: 4, computer: true },
     theme: { name: 'jade', color: '#0e4f3a' },
+  },
+  connect4: {
+    slug: 'connect4',
+    name: 'Connect 4',
+    hook: 'Line up four in a row',
+    tagline: 'Drop discs and be first to line up four. 2 players, a move whenever you like.',
+    Icon: Connect4Icon,
+    players: { min: 1, max: 2, computer: true },
+    theme: { name: 'connect4', color: '#1d3fae' },
+  },
+  filler: {
+    slug: 'filler',
+    name: 'Filler',
+    hook: 'Spread your color',
+    tagline: 'Pick a color, flood outward from your corner, and own more of the board. 2 players.',
+    Icon: FillerIcon,
+    players: { min: 1, max: 2, computer: true },
+    theme: { name: 'filler', color: '#3b2a63' },
+  },
+  dots: {
+    slug: 'dots',
+    name: 'Dots and Boxes',
+    hook: 'Close a box, go again',
+    tagline: 'Draw a line, close a box, go again. Own the most boxes. 2 players.',
+    Icon: DotsIcon,
+    players: { min: 1, max: 2, computer: true },
+    theme: { name: 'dots', color: '#1f4e5f' },
   },
   royale: {
     slug: 'royale',
@@ -480,7 +520,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     slug: 'solnox',
     name: 'Sol & Nox',
     hook: 'Day and night, side by side',
-    tagline: 'A platformer for pairs: Sol walks through sunlight, Nox through shadow. Get both to their doors, two on one keyboard or teams online on the same map.',
+    tagline: 'A platformer for pairs: Sol walks through sunlight, Nox through shadow. Get both to their doors, on your phone or a keyboard, or in teams online on the same map.',
     Icon: SolnoxIcon,
     players: { min: 2, max: 8 },
     theme: { name: 'solnox', color: '#1b2050' },
@@ -518,15 +558,15 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     theme: { name: 'wordwood', color: '#1f5c4c' },
   },
   ninefold: {
-    slug: 'ninefold',
+    slug: 'sudoku',
     daily: {
       label: 'Today’s puzzle',
-      href: '/ninefold/today',
+      href: '/sudoku/today',
       done: () => import('./ninefold/storage').then((m) => m.loadProgress().best[`daily:${today()}`] !== undefined),
     },
-    name: 'Ninefold',
-    hook: 'Sudoku, quick or classic',
-    tagline: 'Sudoku, made fresh every time: quick 6×6 minis, classic 9×9s from easy to expert, endless levels and a puzzle a day. Notes, hints and a mistake limit you can turn off.',
+    name: 'Sudoku',
+    hook: 'Quick or classic, new every day',
+    tagline: 'Made fresh every time: quick 6×6 minis, classic 9×9s from easy to expert, endless levels and a puzzle a day. Notes, hints and a mistake limit you can turn off.',
     Icon: NinefoldIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'ninefold', color: '#2549b8' },

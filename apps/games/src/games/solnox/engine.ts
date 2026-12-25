@@ -2,7 +2,7 @@
  * Where a Sol & Nox level runs on the page (no React): the characters this page moves, and
  * the world they're in. Two kinds:
  *
- * - `LocalSession`: two people on one keyboard. The page runs everything itself, with the
+ * - `LocalSession`: two people on one keyboard, or one on a phone, switching. The page runs everything itself, with the
  *   same rules the venue uses (shared/solnox/world.ts).
  * - `PartySession` (party.ts): in a party room, whose rules own the world. It uses the
  *   clock and the others (`ServerClock`, `Others`) here: everyone else is drawn a moment
@@ -15,7 +15,22 @@ import { DEAD, FACE_LEFT, GROUND, SHOW_BEHIND_MS, colorOf, roleOf, teamOf, type 
 import { BODY_H, STEP, bodyRect, newBody, step, type Body, type Input } from '../../../shared/solnox/physics';
 import { checkDone, flagRect, gemRect, nearLever, newWorld, pressPlates, pullLever, reachFlag, spawnPoint, takeGem, type WorldState } from '../../../shared/solnox/world';
 import { overlaps } from '../../../shared/solnox/level';
-import type { Figure } from './draw';
+
+/** A character to draw: where its body is (tiles), which way it faces, and how it looks. */
+export interface Figure {
+  x: number;
+  y: number;
+  vx: number;
+  face: 1 | -1;
+  ground: boolean;
+  role: Role;
+  color: string;
+  name: string;
+  /** Someone else's (drawn a little lighter, with a name over them). */
+  other: boolean;
+  /** Seconds since it died, while it waits to come back; null when alive. */
+  dead: number | null;
+}
 
 /** How long a character is gone after dying, in seconds. */
 export const RESPAWN_S = 0.9;
@@ -74,12 +89,58 @@ export function newPlayer(level: Level, world: WorldState, slot: number, name: s
   return { slot, team, role, name, body: newBody(at.x, at.y), keys, dead: null, downHeld: false };
 }
 
+/** What a phone's stick and buttons (touch.tsx) are doing now. */
+export interface Touch {
+  /** The slot the stick moves; the first character here until someone switches. */
+  who: number | null;
+  dir: -1 | 0 | 1;
+  /** Jump is held down. */
+  jump: boolean;
+  /** Jump was pressed since the last step (so a tap between two steps still jumps). */
+  tapped: boolean;
+  /** Lever was pressed since the last step. */
+  pull: boolean;
+}
+
+export const newTouch = (): Touch => ({ who: null, dir: 0, jump: false, tapped: false, pull: false });
+
+/** The character the stick moves. */
+export function touched(s: Session, touch: Touch): Player | undefined {
+  const p = s.players.find((p) => p.slot === touch.who) ?? s.players[0];
+  touch.who = p?.slot ?? null;
+  return p;
+}
+
+/** Hands the stick to this page's other character. */
+export function switchTouch(s: Session, touch: Touch): void {
+  const now = touched(s, touch);
+  touch.who = s.players.find((p) => p !== now)?.slot ?? touch.who;
+  // A jump still held stays with the one who jumped.
+  touch.jump = false;
+  touch.tapped = false;
+}
+
+/** How far a thumb moves before it walks, in CSS pixels. */
+const STICK_DEAD = 8;
+
+/**
+ * A thumb at `at` on a stick whose middle is `x`: which way it walks, how far the knob
+ * goes, and the stick's middle now. A thumb past `reach` drags the stick along, so turning
+ * round takes a small move from wherever it is.
+ */
+export function stickTo(x: number, at: number, reach: number): { x: number; dx: number; dir: -1 | 0 | 1 } {
+  const far = at - x;
+  const dx = Math.max(-reach, Math.min(reach, far));
+  return { x: x + (far - dx), dx, dir: dx > STICK_DEAD ? 1 : dx < -STICK_DEAD ? -1 : 0 };
+}
+
 const pressed = (held: Set<string>, keys: string[]) => keys.some((k) => held.has(k));
 
-/** Moves this page's characters one step, and acts on what they touch. */
-export function tick(s: Session, held: Set<string>): void {
+/** Moves this page's characters one step (by keys, and one of them by touch), and acts on what they touch. */
+export function tick(s: Session, held: Set<string>, touch: Touch | null = null): void {
   const world = s.world();
   const t = s.now();
+  const byTouch = touch && touched(s, touch);
   for (const p of s.players) {
     if (world.done[p.team] !== null) continue;
     if (p.dead !== null) {
@@ -91,7 +152,12 @@ export function tick(s: Session, held: Set<string>): void {
       }
       continue;
     }
-    const input: Input = { left: pressed(held, p.keys.left), right: pressed(held, p.keys.right), jump: pressed(held, p.keys.jump) };
+    const pad = p === byTouch ? touch : null;
+    const input: Input = {
+      left: pressed(held, p.keys.left) || pad?.dir === -1,
+      right: pressed(held, p.keys.right) || pad?.dir === 1,
+      jump: pressed(held, p.keys.jump) || !!pad?.jump || !!pad?.tapped,
+    };
     const res = step(s.level, world, p.body, p.role, input, t);
     if (res.died) {
       p.dead = 0;
@@ -106,19 +172,23 @@ export function tick(s: Session, held: Set<string>): void {
     s.level.flags.forEach((f, i) => {
       if (i > world.flags[p.team]! && overlaps(box, flagRect(f))) s.flag(p, i);
     });
-    const down = pressed(held, p.keys.down);
+    const down = pressed(held, p.keys.down) || !!pad?.pull;
     if (down && !p.downHeld) {
       const lever = s.level.levers.find((l) => nearLever(l, box));
       if (lever) s.lever(p, lever.id);
     }
     p.downHeld = down;
   }
+  if (touch) {
+    touch.tapped = false;
+    touch.pull = false;
+  }
   s.stepped();
 }
 
-/** The lever a player could pull now, for the ↓ hint. */
-export function leverNear(s: Session): string | null {
-  for (const p of s.players) {
+/** The lever a player could pull now, for the ↓ hint and the Lever button. */
+export function leverNear(s: Session, players: Player[] = s.players): string | null {
+  for (const p of players) {
     if (p.dead !== null) continue;
     const l = s.level.levers.find((l) => nearLever(l, bodyRect(p.body)));
     if (l) return l.id;
@@ -139,7 +209,7 @@ export const figureOf = (p: Player, other = false): Figure => ({
   dead: p.dead,
 });
 
-// ---------- one keyboard ----------
+// ---------- on this page alone ----------
 
 export class LocalSession implements Session {
   readonly players: Player[];

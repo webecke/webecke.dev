@@ -17,7 +17,8 @@
  *         /party  Webecke Party: start one or join;  /party/<CODE>  a room;  /party/<CODE>/tv  it on a TV
  *         /tuned  Tuned In: how to play, and Start a party with it picked;  /tuned/<CODE>(/tv)  an old game's link, forwarded to where its code is now
  *         /quips  Clash of Quips: how to play, and Start a party (it's played only in a party room)
- *         /chess, /runes, /orbit, /tidepool, /skyfleet, /heist, /crowns, /mahjong  the table games (Chess, Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns, Mahjong): /<game>/<CODE>  a table online;
+ *         /quest  Webecke Quest: how to play, and Start a party (it's played only in a party room, with a TV)
+ *         /chess, /runes, /orbit, /tidepool, /skyfleet, /heist, /crowns, /mahjong, /connect4, /filler, /dots  the table games (Chess, Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns, Mahjong, Connect 4, Filler, Dots and Boxes): /<game>/<CODE>  a table online;
  *         /<game>/play/computer/<foes>/<level>  against the computer;  /<game>/play/friends/<n>  friends passing one phone
  *         /maki  Maki Loop's levels;  /maki/<n>  level n;  /maki/today  today's rush;
  *               /maki/leaderboard  farthest level;  /maki/leaderboard/level/<n>, /maki/leaderboard/today  fastest clears
@@ -51,7 +52,7 @@
  *         /bannerfall  Bannerfall;  /bannerfall/campaign  its 12 battles;  /bannerfall/campaign/<n>  battle n;
  *                  /bannerfall/battle  against the computer;  /bannerfall/together  people on one device;
  *                  /bannerfall/troops  loadout and forge;  /bannerfall/<CODE>  an old online battle's link, forwarded
- *         /solnox  Sol & Nox;  /solnox/play/<n>  level n on one keyboard;  /solnox/<CODE>  an old room's link: forwards to its code
+ *         /solnox  Sol & Nox;  /solnox/play/<n>  level n on one keyboard, or a phone;  /solnox/<CODE>  an old room's link: forwards to its code
  *         /lowstar  Lowstar's tower and squad;  /lowstar/summon  summoning;
  *                  /lowstar/heroes  every hero you have;  /lowstar/heroes/<id>  one hero;
  *                  /lowstar/floor/<n>  a fight on floor n
@@ -60,9 +61,9 @@
  *         /gemnook  Gem Nook's pictures;  /gemnook/<n>  picture n
  *         /wordwood  Wordwood's levels;  /wordwood/<n>  level n;  /wordwood/today  today's search;
  *                  /wordwood/leaderboard…  its leaderboards (see WordwoodLeaderboard.tsx)
- *         /ninefold  Ninefold (Sudoku);  /ninefold/<n>  level n;  /ninefold/today  today's puzzle;
- *                  /ninefold/quick/<difficulty>  a 6×6;  /ninefold/classic/<difficulty>  a 9×9;
- *                  /ninefold/leaderboard…  its leaderboards (see NinefoldLeaderboard.tsx)
+ *         /sudoku  Sudoku (its id is `ninefold`);  /sudoku/<n>  level n;  /sudoku/today  today's puzzle;
+ *                  /sudoku/quick/<difficulty>  a 6×6;  /sudoku/classic/<difficulty>  a 9×9;
+ *                  /sudoku/leaderboard…  its leaderboards (see NinefoldLeaderboard.tsx)
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
  * birds were leaderboards. Only the bird games (Waddles and Birdle) have leader birds;
@@ -118,6 +119,7 @@ const UndertowHome = lazy(() => import('./games/undertow/UndertowPages').then((m
 const UndertowPractice = lazy(() => import('./games/undertow/UndertowPages').then((m) => ({ default: m.UndertowPractice })));
 const TunedHome = lazy(() => import('./games/tuned/TunedPages').then((m) => ({ default: m.TunedHome })));
 const QuipsHome = lazy(() => import('./games/quips/QuipsPages').then((m) => ({ default: m.QuipsHome })));
+const QuestHome = lazy(() => import('./games/quest/QuestPages').then((m) => ({ default: m.QuestHome })));
 const PartyHome = lazy(() => import('./party/PartyPages').then((m) => ({ default: m.PartyHome })));
 const PartyRoom = lazy(() => import('./party/PartyPages').then((m) => ({ default: m.PartyRoom })));
 const PartyTv = lazy(() => import('./party/PartyPages').then((m) => ({ default: m.PartyTv })));
@@ -131,6 +133,9 @@ const TABLE_GAME_PAGES = {
   heist: lazy(() => import('./games/heist/HeistPages').then((m) => ({ default: m.HeistPages }))),
   crowns: lazy(() => import('./games/crowns/CrownsPages').then((m) => ({ default: m.CrownsPages }))),
   mahjong: lazy(() => import('./games/mahjong/MahjongPages').then((m) => ({ default: m.MahjongPages }))),
+  connect4: lazy(() => import('./games/connect4/Connect4Pages').then((m) => ({ default: m.Connect4Pages }))),
+  filler: lazy(() => import('./games/filler/FillerPages').then((m) => ({ default: m.FillerPages }))),
+  dots: lazy(() => import('./games/dots/DotsPages').then((m) => ({ default: m.DotsPages }))),
 };
 const RoundsHome = lazy(() => import('./games/rounds/RoundsPages').then((m) => ({ default: m.RoundsHome })));
 const RoundsCase = lazy(() => import('./games/rounds/RoundsPages').then((m) => ({ default: m.RoundsCaseRoute })));
@@ -231,7 +236,7 @@ export function App() {
       {!tv && (
         <Header
           appName="Webecke Games"
-          wide={path === '/' || /^\/stats(\/|$)/.test(path) || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || path.startsWith('/tuned') || path === '/quips' || path.startsWith('/party') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns|mahjong)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || path.startsWith('/rangriot') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/skullking(\/|$)/.test(path) || /^\/(ember|chalice|gambit)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || /^\/beacon(\/(armory|workshop|campaign))?$/.test(path) || path === '/gatecrash' || path === '/nightshift' || path === '/puppatch' || path.startsWith('/puppatch/') || /^\/bannerfall(\/(campaign|battle|together|troops|(?:[A-Z]{2}){2,3}))?$/.test(path) || /^\/solnox(\/|$)/.test(path) || /^\/lowstar(\/(summon|heroes|floor\/[1-9]\d*))?$/.test(path)}
+          wide={path === '/' || /^\/stats(\/|$)/.test(path) || path === '/tack' || path.startsWith('/tack/') || path.startsWith('/mafia') || path.startsWith('/undertow') || path.startsWith('/tuned') || path === '/quips' || path === '/quest' || path.startsWith('/party') || /^\/(runes|orbit|tidepool|skyfleet|heist|crowns|mahjong|connect4|filler|dots)(\/|$)/.test(path) || path === '/sumo' || path.startsWith('/royale') || path.startsWith('/rangriot') || /^\/rounds(\/|$)/.test(path) || path === '/questions' || path === '/questions/make' || path === '/twenty' || /^\/skullking(\/|$)/.test(path) || /^\/(ember|chalice|gambit)(\/|$)/.test(path) || path === '/pulse' || path === '/pulse/timing' || path === '/starslice' || /^\/beacon(\/(armory|workshop|campaign))?$/.test(path) || path === '/gatecrash' || path === '/nightshift' || path === '/puppatch' || path.startsWith('/puppatch/') || /^\/bannerfall(\/(campaign|battle|together|troops|(?:[A-Z]{2}){2,3}))?$/.test(path) || /^\/solnox(\/|$)/.test(path) || /^\/lowstar(\/(summon|heroes|floor\/[1-9]\d*))?$/.test(path)}
         />
       )}
       {!tv && <OfflineNote />}
@@ -295,7 +300,7 @@ function Page({ path: asked }: { path: string }) {
     .replace(/^\/(mafia|undertow|royale|bannerfall|solnox|tuned|party|skullking)\/((?:[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{2}){2,3})(\/tv)?$/, (_, game: string, code: string, tv?: string) => `/${game}/${code.toUpperCase()}${tv ?? ''}`)
     .replace(/^\/rangriot\/((?:[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{2}){2,3})(\/tv)?$/, (_, code: string, tv?: string) => `/rangriot/${code.toUpperCase()}${tv ?? ''}`)
     // So are table games' codes.
-    .replace(/^\/(chess|runes|orbit|tidepool|skyfleet|heist|crowns|mahjong)\/((?:[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{2}){2,3})$/, (_, game: string, code: string) => `/${game}/${code.toUpperCase()}`);
+    .replace(/^\/(chess|runes|orbit|tidepool|skyfleet|heist|crowns|mahjong|connect4|filler|dots)\/((?:[b-df-hj-np-tv-xzB-DF-HJ-NP-TV-XZ]{2}){2,3})$/, (_, game: string, code: string) => `/${game}/${code.toUpperCase()}`);
   useEffect(() => {
     if (path !== asked) navigate(path, true);
   }, [path, asked]);
@@ -401,6 +406,12 @@ function Page({ path: asked }: { path: string }) {
         <QuipsHome />
       </Loading>
     );
+  if (path === '/quest')
+    return (
+      <Loading>
+        <QuestHome />
+      </Loading>
+    );
   if (path === '/tuned')
     return (
       <Loading>
@@ -434,7 +445,7 @@ function Page({ path: asked }: { path: string }) {
         <ChessGame id={oldChess[1]!} />
       </Loading>
     );
-  const tableGame = path.match(/^\/(chess|runes|orbit|tidepool|skyfleet|heist|crowns|mahjong)(?=\/|$)/);
+  const tableGame = path.match(/^\/(chess|runes|orbit|tidepool|skyfleet|heist|crowns|mahjong|connect4|filler|dots)(?=\/|$)/);
   if (tableGame) {
     const Pages = TABLE_GAME_PAGES[tableGame[1] as keyof typeof TABLE_GAME_PAGES];
     return (
@@ -869,43 +880,43 @@ function Page({ path: asked }: { path: string }) {
       </Loading>
     );
   }
-  if (path === '/ninefold')
+  if (path === '/sudoku')
     return (
       <Loading>
         <NinefoldHome />
       </Loading>
     );
-  if (path === '/ninefold/today')
+  if (path === '/sudoku/today')
     return (
       <Loading>
         <NinefoldToday key={today()} />
       </Loading>
     );
-  const ninefoldBoard = path.match(/^\/ninefold\/leaderboard(?:\/(furthest|level\/[1-9]\d{0,5}|daily\/\d{4}-\d{2}-\d{2}))?$/);
+  const ninefoldBoard = path.match(/^\/sudoku\/leaderboard(?:\/(furthest|level\/[1-9]\d{0,5}|daily\/\d{4}-\d{2}-\d{2}))?$/);
   if (ninefoldBoard) {
     const board = ninefoldBoard[1]?.replace('/', ':') ?? `daily:${today()}`;
-    if (board !== 'furthest' && !ninefoldRound(board)) return <NotFound text="There’s no leaderboard here." back="/ninefold/leaderboard" />;
+    if (board !== 'furthest' && !ninefoldRound(board)) return <NotFound text="There’s no leaderboard here." back="/sudoku/leaderboard" />;
     return (
       <Loading>
         <NinefoldLeaderboard board={board} />
       </Loading>
     );
   }
-  const ninefoldMode = path.match(/^\/ninefold\/(quick|classic)\/([a-z]+)$/);
+  const ninefoldMode = path.match(/^\/sudoku\/(quick|classic)\/([a-z]+)$/);
   if (ninefoldMode) {
     const size = ninefoldMode[1] === 'quick' ? 'mini' : 'classic';
     const difficulty = ninefoldMode[2];
-    if (!ninefoldDifficulty(size, difficulty)) return <NotFound text="There’s no puzzle here." back="/ninefold" />;
+    if (!ninefoldDifficulty(size, difficulty)) return <NotFound text="There’s no puzzle here." back="/sudoku" />;
     return (
       <Loading>
         <NinefoldPlay key={`${size}:${difficulty}`} size={size} difficulty={difficulty} />
       </Loading>
     );
   }
-  const ninefold = path.match(/^\/ninefold\/([1-9]\d{0,5})$/);
+  const ninefold = path.match(/^\/sudoku\/([1-9]\d{0,5})$/);
   if (ninefold) {
     const n = Number(ninefold[1]);
-    if (!ninefoldLevel(n)) return <NotFound text="There’s no level here." back="/ninefold" />;
+    if (!ninefoldLevel(n)) return <NotFound text="There’s no level here." back="/sudoku" />;
     return (
       <Loading>
         <NinefoldLevel key={n} n={n} />

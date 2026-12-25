@@ -218,9 +218,10 @@ type Result = { winners: string[] };   // seats' public keys; empty for no winne
 - **A co-op game** (everyone on one side) names everyone when they do well, and nobody
   otherwise.
 
-Wins only need winners, so that's all a result has for now. Quest will need places
-(first, second…), so `places` can be added then without changing any game that only
-names winners.
+Wins only need winners. A result may also give everyone's **places** (`places`, seat
+keys first to last, each inner list a tie), for Quest, which pays its minigames by
+place; a game that leaves them out ranks its winners first and everyone else after
+(`placesOf`). The room itself still counts only winners.
 
 ### The runner
 
@@ -443,8 +444,11 @@ Both fit the format; neither needs building for Party.
   short table game could be a minigame without being written twice. Tables themselves
   stay as they are.
 
-**What Party adds now so these fit later:** the stream's "who gets them" takes the TVs
-as well as the lead TV or everyone. That's it.
+**What Party added so these fit:** the stream's "who gets them" takes the TVs as well as
+the lead TV or everyone. For Quest itself ([quest.md](quest.md)), an activity may say
+where it runs right now (`runsNow`: Quest is the server's, then the TV's while a minigame
+on the TV is on), and its clock's pace may depend on its data (`clock.ms` as a function);
+the room picks the runner and restarts the clock from them.
 
 ## Join codes: 6 letters
 

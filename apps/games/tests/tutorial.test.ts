@@ -25,6 +25,8 @@ describe('tutorials', () => {
     expect(gameAt('/')).toBeNull();
     expect(gameAt('/waddles/12')).toBe('waddle');
     expect(gameAt('/waddle')).toBeNull();
+    expect(gameAt('/sudoku/12')).toBe('ninefold');
+    expect(gameAt('/ninefold')).toBeNull();
     expect(gameAt('/tack/new/classic')).toBe('tack');
     expect(gameAt('/weave/leaderbird')).toBe('weave');
     expect(gameAt('/nope')).toBeNull();

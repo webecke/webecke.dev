@@ -68,9 +68,10 @@ Each step is one pull request, in this order.
 
 A board game with minigames between turns. It needs a TV.
 
-- [ ] Its own design doc: the board, coins, turns and how minigames are picked.
-- [ ] Activities inside an activity: Quest runs a minigame and reads its result.
-- [ ] Results with places (first, second…), not only winners.
+- [x] Its own design doc: [quest.md](quest.md) (#240). Next is its build order there.
+- [x] Activities inside an activity: Quest runs a minigame and reads its result (`shared/quest/minigame.ts`).
+- [x] Quest on Goat Mountain: the board, turns, power-ups, the Shop, duels, rounds, payouts, teams, latecomers, bonus Boxes and the end, with Dial and Quick Draw, and its TV and phone screens.
+- [x] Results with places (first, second…), not only winners; where a game runs and its clock's pace can change as it goes (`runsNow`, `clock.ms`).
 - [ ] **Puzzle races.**
   - Everyone gets the same puzzle from one seed, such as Waddles or Maki Loop.
   - Progress streams to the TV.

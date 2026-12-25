@@ -84,6 +84,14 @@ export const SHELF: Record<ActivityId, ShelfCard> = {
     needsTv: false,
     runsOn: 'page',
   },
+  quest: {
+    name: 'Webecke Quest',
+    blurb: 'A board game on the TV, a minigame every round. Collect marbles, buy Boxes.',
+    theme: 'quest',
+    players: { min: 2, max: 24 },
+    needsTv: true,
+    runsOn: 'server',
+  },
 };
 
 /** The games on the shelf, in the shelf's order. */

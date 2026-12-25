@@ -76,7 +76,7 @@ export function TableHome<V, O>({ ui, hero, onlineBlurb }: { ui: TableGameUi<V, 
             <Play /> Start
           </Button>
         </Panel>
-        <OnlinePanel game={ui.game} blurb={onlineBlurb} />
+        <OnlinePanel game={ui.game} blurb={onlineBlurb} maxSeats={max} />
       </div>
       <YourTables game={ui.game} />
       <RecordCard game={ui.game} />

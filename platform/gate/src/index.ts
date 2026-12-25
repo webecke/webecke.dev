@@ -49,6 +49,9 @@ export default {
         renewPass: (renewal, app) => sharedRecheck(JSON.stringify([renewal, app]), () => env.ACCOUNT.renewPass(renewal, app)),
         createLogoutTicket: (app, returnPath) => env.ACCOUNT.createLogoutTicket(app, returnPath),
         findPeople: (sessionId, userId, app, request) => env.ACCOUNT.findPeople(sessionId, userId, app, request),
+        pushOn: (sessionId, userId, app, request) => env.ACCOUNT.pushOn(sessionId, userId, app, request),
+        pushOff: (sessionId, userId, app, request) => env.ACCOUNT.pushOff(sessionId, userId, app, request),
+        pushStatus: (sessionId, userId, app, request) => env.ACCOUNT.pushStatus(sessionId, userId, app, request),
       },
       keys: remoteKeys(issuer, {
         waitUntil: (p) => ctx.waitUntil(p),

@@ -341,7 +341,7 @@ function NowPlaying({ room, send, stream, disabled, error }: { room: RoomView; s
         </p>
       )}
       {!room.you && !room.kicked && <JoinPanel room={room} send={send} disabled={disabled} />}
-      {act.runnerHere === false && ui.runsOn !== 'server' && !over && <RunnerAway room={room} />}
+      {act.runnerHere === false && act.runsOn !== 'server' && !over && <RunnerAway room={room} />}
       {screens ? <screens.Phone view={act.view} room={room} send={send} stream={stream} disabled={disabled} error={error} /> : <GettingReady id={act.id} className="py-6" />}
     </>
   );
@@ -367,7 +367,7 @@ function WhatNext({ room, send, disabled }: { room: RoomView; send: Send; disabl
 
 /** A game that runs on the TV or a page, with nobody's page running it right now. */
 function RunnerAway({ room }: { room: RoomView }) {
-  const onTv = SHELF[room.activity!.id].runsOn === 'tv';
+  const onTv = room.activity!.runsOn === 'tv';
   return (
     <p className="text-muted-foreground flex items-center gap-2" role="status">
       <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden />

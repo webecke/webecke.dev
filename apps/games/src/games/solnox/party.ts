@@ -2,7 +2,7 @@
  * A Sol & Nox level in a Webecke Party room, on the page (no React): the room's rules own
  * the world (shared/solnox/activity.ts), and it moves every
  * character this page has: one, or both of a team for someone playing alone (W A S D for
- * Sol, the arrows for Nox). None on a TV or for someone watching.
+ * Sol, the arrows for Nox; on a phone, Switch). None on a TV or for someone watching.
  *
  * It streams where its characters are (`{ i: slot, s }`, `POS_MS`) and asks the room for
  * levers, gems, flags and falls with `act` messages.
@@ -12,8 +12,7 @@ import { POS_MS, type Pos } from '../../../shared/solnox/online';
 import type { SolnoxAct, StreamPos } from '../../../shared/solnox/activity';
 import { STALE_MS } from '../../../shared/solnox/activity';
 import type { WorldState } from '../../../shared/solnox/world';
-import type { Figure } from './draw';
-import { ONE_PLAYER_KEYS, Others, SHARED_KEYS, ServerClock, newPlayer, posOf, type Player, type Session } from './engine';
+import { ONE_PLAYER_KEYS, Others, SHARED_KEYS, ServerClock, newPlayer, posOf, type Figure, type Player, type Session } from './engine';
 
 export interface PartyOut {
   act(m: SolnoxAct): void;
