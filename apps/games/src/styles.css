@@ -5079,6 +5079,29 @@ html.play-full .party-pause {
   .quest-qd-flash { display: none; }
 }
 
+/* Stop the Clock on Quest's TV (src/games/quest/minigames/stopclock.tsx): mist drifting over the hidden time
+   (too slow to count by), and at the reveal a needle sweeping the timeline, each face dropping in as it passes. */
+.quest-sc-fog { transform-box: view-box; transform-origin: 50% 55%; animation: quest-m-spin 23s linear infinite; }
+.quest-sc-sweep { left: 0; opacity: 0; animation: quest-sc-sweep var(--sweep) linear var(--sweep-start) both; }
+@keyframes quest-sc-sweep {
+  0% { left: 0%; opacity: 1; }
+  92% { opacity: 1; }
+  100% { left: 100%; opacity: 0; }
+}
+.quest-sc-drop { animation: quest-sc-drop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }
+@keyframes quest-sc-drop {
+  from { transform: translateY(-3rem) scale(0.3); opacity: 0; }
+}
+.quest-sc-stem { animation: quest-fade 0.3s ease-out both; }
+.quest-sc-crown { animation: quest-sc-crown 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+@keyframes quest-sc-crown {
+  from { transform: translateY(1.5rem) scale(0.2); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quest-sc-fog, .quest-sc-drop, .quest-sc-stem, .quest-sc-crown { animation: none; }
+  .quest-sc-sweep { display: none; }
+}
+
 /* Quest's speed duels (src/games/quest/kits/duel.tsx): the move clock empties over the time left. */
 .quest-duel-clock { animation: quest-duel-clock linear forwards; }
 @keyframes quest-duel-clock {

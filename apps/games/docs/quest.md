@@ -198,7 +198,8 @@ Filler and Speed Tack), Tiles Race and Waddles Race.
 
 **Trust:** a puzzle race's winner can't be faked, because the server rebuilds the puzzle
 from the seed and checks the answer. A score race takes each phone's score on its word, as
-a TV-run game's result is today. It's a family game.
+a TV-run game's result is today, and Stop the Clock each phone's own time (within the
+show). It's a family game.
 
 **While a minigame runs,** everyone in it sees its own screens. Anyone not in it (the
 others during a duel, or people watching) sees it on the TV.

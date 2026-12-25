@@ -45,6 +45,8 @@ export interface WatchScreens<C, T> {
   label(answer: unknown, truth: T): string;
   /** The right answer in a few words, over the reveal ("12 goats"). */
   truthLabel(truth: T): string;
+  /** Your own answer on your phone at the reveal ("You let go at 9.88"); left out, it isn't shown. */
+  mine?(answer: unknown, truth: T): string;
 }
 
 /** The view's times, on this page's clock. */
@@ -90,8 +92,9 @@ export function watchScreens<C, T>(g: WatchScreens<C, T>): MinigameScreens {
     }
     if (v.phase === 'reveal') {
       const pts = v.you.points ?? 0;
+      const yours = g.mine && v.truth !== null ? v.answers?.find((a) => a.seat === p.you) : undefined;
       return (
-        <Big sub={v.truth !== null ? g.truthLabel(v.truth as T) : undefined}>
+        <Big sub={v.truth !== null ? g.truthLabel(v.truth as T) : undefined} mine={yours && g.mine ? g.mine(yours.answer, v.truth as T) : undefined}>
           <span className={cn('quest-qd-pop inline-block', pts > 0 ? 'text-emerald-500' : 'text-muted-foreground')}>{pts > 0 ? `+${pts}` : answered ? 'Missed it' : 'No answer'}</span>
         </Big>
       );
@@ -168,10 +171,11 @@ function rankOf(totals: { points: number }[], i: number) {
   return totals.findIndex((t) => t.points === totals[i]!.points) + 1;
 }
 
-function Big({ children, sub }: { children: ReactNode; sub?: string }) {
+function Big({ children, sub, mine }: { children: ReactNode; sub?: string; mine?: string }) {
   return (
     <div className="flex min-h-48 flex-col items-center justify-center gap-2 text-center" role="status">
       <p className="font-heading text-4xl font-bold">{children}</p>
+      {mine && <p className="text-xl font-semibold tabular-nums">{mine}</p>}
       {sub && <p className="text-muted-foreground text-lg">{sub}</p>}
     </div>
   );
@@ -213,10 +217,11 @@ function Reveal({ p, v, label }: { p: MinigameProps; v: WatchView; label: (a: un
   const got = new Map((v.answers ?? []).map((a) => [a.seat, a]));
   const rows = v.totals.map((t) => ({ seat: t.seat, total: t.points, a: got.get(t.seat) ?? null })).sort((x, y) => (y.a?.points ?? -1) - (x.a?.points ?? -1) || y.total - x.total);
   const n = rows.length;
-  const text = n <= 6 ? 'text-2xl' : n <= 10 ? 'text-xl' : 'text-base';
-  const size = n <= 6 ? '3.25rem' : n <= 10 ? '2.5rem' : '1.75rem';
+  // Up to 24 rows fit the TV's height: past 12 they're tighter.
+  const text = n <= 6 ? 'text-2xl' : n <= 10 ? 'text-xl' : n <= 12 ? 'text-base' : 'text-base leading-none';
+  const size = n <= 6 ? '3.25rem' : n <= 10 ? '2.5rem' : n <= 12 ? '1.75rem' : '1.3rem';
   return (
-    <ol className="flex w-[26rem] shrink-0 flex-col justify-center gap-2">
+    <ol className={cn('flex w-[26rem] shrink-0 flex-col justify-center', n <= 12 ? 'gap-2' : 'gap-0.5')}>
       {rows.map((r, i) => (
         <li key={r.seat} className={cn('quest-rise flex items-center gap-3', text)} style={{ animationDelay: `${i * 90}ms` }}>
           <Face p={p} k={r.seat} size={size} />
@@ -234,11 +239,13 @@ function Totals({ p, v, final }: { p: MinigameProps; v: WatchView; final?: boole
   const n = v.totals.length;
   const top = v.totals[0]?.points ?? 0;
   const winners = final && top > 0 ? v.totals.filter((t) => t.points === top).map((t) => t.seat) : [];
-  const rowH = n <= 4 ? 5 : n <= 8 ? 3.6 : n <= 12 ? 2.6 : 1.8;
+  const rowH = n <= 4 ? 5 : n <= 8 ? 3.6 : n <= 12 ? 2.6 : 2.2;
+  // Past 12, two columns, so 24 fit the TV's height.
+  const two = n > 12;
   return (
     <Center>
       <p className="font-heading text-7xl font-bold">{winners.length === 0 ? 'Nobody scored!' : winners.length === 1 ? `${nameOf(p, winners[0]!)} wins!` : 'A tie at the top!'}</p>
-      <ol className="flex w-full max-w-4xl flex-col gap-2">
+      <ol className={cn('w-full gap-2', two ? 'grid max-w-6xl grid-flow-col gap-x-16' : 'flex max-w-4xl flex-col')} style={two ? { gridTemplateRows: `repeat(${Math.ceil(n / 2)}, auto)` } : undefined}>
         {v.totals.map((t, i) => {
           const won = winners.includes(t.seat);
           return (

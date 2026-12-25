@@ -5,7 +5,7 @@
  * so TypeScript checks none is missing.
  */
 import { checkBuild, needsNewerBuild } from '../../../build';
-import { Gamepad2, Radio, Zap } from 'lucide-react';
+import { Gamepad2, Radio, Timer, Zap } from 'lucide-react';
 import { useEffect, useState, type ComponentType } from 'react';
 import type { MinigameId } from '../../../../shared/quest/minigames/index';
 import { BuzzyBeeIcon } from '../../buzzybee/BuzzyBeeIcon';
@@ -46,6 +46,7 @@ export const MINIGAME_SCREENS: Record<MinigameId, MinigameEntry> = {
   slinger: { Icon: SlingerIcon, load: () => import('./slinger') },
   buzzybee: { Icon: BuzzyBeeIcon, load: () => import('./buzzybee') },
   starslice: { Icon: StarsliceIcon, load: () => import('./starslice') },
+  stopclock: { Icon: ({ className }) => <Timer className={className} aria-hidden />, load: () => import('./stopclock') },
 };
 
 /**
