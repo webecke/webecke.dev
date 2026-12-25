@@ -5371,3 +5371,83 @@ a.gambit-card:hover {
     translate: none;
   }
 }
+
+/*
+ * Emotes floating up the screen once a game is over (src/emotes/Emotes.tsx), over
+ * everything and never in the way of a tap. Sizes are in em: on a TV, from its height.
+ */
+.emote-floats {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  overflow: hidden;
+  pointer-events: none;
+  font-size: 0.8125rem;
+}
+.emote-floats-tv { font-size: max(0.8125rem, 2.3svh); }
+.emote-float {
+  position: absolute;
+  left: var(--x);
+  bottom: 0;
+  translate: -50% 0;
+  animation: emote-float 4s cubic-bezier(0.25, 0.6, 0.5, 1) both;
+}
+.emote-sway {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: emote-sway 1.3s ease-in-out infinite alternate;
+}
+.emote-bubble {
+  position: relative;
+  width: 5.2em;
+  height: 5.2em;
+  padding: 0.65em;
+  border-radius: 1.7em;
+  background: #fff;
+  box-shadow: 0 0.3em 1em rgb(0 0 0 / 0.3);
+}
+/* The bubble's tail, down to whoever sent it. */
+.emote-bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -0.45em;
+  left: 50%;
+  width: 1em;
+  height: 1em;
+  background: #fff;
+  border-radius: 0 0 0.25em 0;
+  transform: translateX(-50%) rotate(45deg);
+}
+.emote-from {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  max-width: 9em;
+  margin-top: 0.7em;
+  padding: 0.15em 0.7em 0.15em 0.15em;
+  border-radius: 99em;
+  background: rgb(20 12 30 / 0.8);
+  color: #fff;
+  font-weight: 600;
+}
+@keyframes emote-float {
+  0% { transform: translateY(100%) scale(0.3); opacity: 0; }
+  10% { transform: translateY(-4svh) scale(1.12); opacity: 1; }
+  16% { transform: translateY(-9svh) scale(1); }
+  75% { opacity: 1; }
+  100% { transform: translateY(-72svh) scale(0.9); opacity: 0; }
+}
+@keyframes emote-sway {
+  from { transform: translateX(calc(var(--sway) * -1)) rotate(-3deg); }
+  to { transform: translateX(var(--sway)) rotate(3deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* They show and fade where they are. */
+  .emote-float { bottom: calc(8% + var(--rest)); animation: emote-still 4s both; }
+  .emote-sway { animation: none; }
+}
+@keyframes emote-still {
+  0%, 100% { opacity: 0; }
+  8%, 85% { opacity: 1; }
+}

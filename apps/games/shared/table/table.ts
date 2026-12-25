@@ -15,6 +15,7 @@
  * Seats hold people (an account id, first name and picture) or computer players. Nobody's
  * account id ever leaves this file in a view: the page knows seats by number.
  */
+import type { Emote } from '../emotes';
 import { BOT_LEVELS, type BotLevel, type Ctx } from './rules';
 import { rulesFor, type TableGameId } from './games';
 import type { ClientMessage, SeatView, TableView } from './online';
@@ -53,6 +54,8 @@ export interface TableData {
   round: number;
   /** The people who asked for another game after this one. */
   again: string[];
+  /** Each person's last emote since the game ended, by account id. Absent in tables from before emotes. */
+  emotes?: Record<string, Emote>;
   /** Seats given up this game, and who sat there: they finish last. */
   resigned: { seat: number; userId: string | null }[];
   /** Each seat's place once the game is over (1 the best), else null. */
@@ -219,10 +222,15 @@ export function applyMessage(d: TableData, user: Person | null, msg: ClientMessa
       // Everyone at the table wants another: deal it.
       return { data: again.length >= humans(d) ? settle(begin(next, ctx), ctx) : next };
     }
+    case 'emote': {
+      // Late, or from a watcher: nothing to tell them. It isn't a new version: the database doesn't hold emotes.
+      if (d.phase !== 'over' || seat === null || d.emotes?.[user!.id] === msg.emote) return { data: d };
+      return { data: { ...d, emotes: { ...d.emotes, [user!.id]: msg.emote } } };
+    }
     case 'lobby': {
       if (!isHost) return no('Only the host can do that.');
       if (d.phase !== 'over') return no('Finish this game first.');
-      return { data: touch({ ...d, phase: 'lobby', state: null, again: [], resigned: [], places: null }, ctx) };
+      return { data: touch({ ...d, phase: 'lobby', state: null, again: [], emotes: {}, resigned: [], places: null }, ctx) };
     }
     case 'cancel': {
       if (!isHost) return no('Only the host can close the table.');
@@ -246,7 +254,7 @@ function begin(d: TableData, ctx: Ctx): TableData {
   const rules = rulesFor(d.game);
   // After the first game, the seats move round one, so someone else goes first.
   const seats = d.round === 0 ? d.seats : [...d.seats.slice(1), d.seats[0]!];
-  return touch({ ...d, seats, phase: 'playing', state: rules.start(seats.length, d.options, ctx), round: d.round + 1, again: [], resigned: [], places: null }, ctx);
+  return touch({ ...d, seats, phase: 'playing', state: rules.start(seats.length, d.options, ctx), round: d.round + 1, again: [], emotes: {}, resigned: [], places: null }, ctx);
 }
 
 function resign(d: TableData, seat: number, ctx: Ctx): TableData {
@@ -347,6 +355,7 @@ export function view(d: TableData, userId: string | null, online: Set<string>, w
     again: s.kind === 'person' && d.again.includes(s.person.id),
     place: d.phase === 'over' && places ? (places[i] ?? null) : null,
     resigned: gaveUp.has(i),
+    emote: d.phase === 'over' && s.kind === 'person' ? (d.emotes?.[s.person.id] ?? null) : null,
   }));
   return {
     code: d.code,

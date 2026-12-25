@@ -15,6 +15,7 @@ import { type ClientMessage, type SeatView, type TableRecord, type TableView, ty
 import type { TableGameId } from '../../shared/table/games';
 import type { BotLevel } from '../../shared/table/rules';
 import { ApiError, api } from '../api';
+import { LastEmote } from '../emotes/Emotes';
 import { Link, navigate } from '../router';
 import { CopyCode } from '../components/CopyCode';
 import { TurnPings, useAskForTurns } from '../components/TurnPings';
@@ -223,7 +224,7 @@ const PLACE = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 export const placeName = (p: number) => PLACE[p - 1] ?? `${p}th`;
 
 /** The end of a game: who won, and another game (everyone at the table has to ask). */
-export function GameOver({ t, send, onAgain, headline }: { t: TableView; send?: (m: ClientMessage) => void; onAgain?: () => void; headline?: ReactNode }) {
+export function GameOver({ t, send, onAgain, headline, emotes }: { t: TableView; send?: (m: ClientMessage) => void; onAgain?: () => void; headline?: ReactNode; /** The reaction buttons, at a table online. */ emotes?: ReactNode }) {
   const order = t.seats.map((s, i) => ({ s, i })).sort((a, b) => (a.s.place ?? 9) - (b.s.place ?? 9));
   const winners = order.filter((x) => x.s.place === 1);
   const youWon = t.you !== null && t.seats[t.you]?.place === 1;
@@ -248,10 +249,12 @@ export function GameOver({ t, send, onAgain, headline }: { t: TableView; send?: 
               {t.you === i && <span className="text-muted-foreground text-xs font-normal"> (you)</span>}
             </span>
             {s.resigned && <span className="text-muted-foreground text-sm">gave up</span>}
+            {s.emote && <LastEmote emote={s.emote} />}
             {s.again && <span className="text-primary text-sm font-semibold">wants another</span>}
           </li>
         ))}
       </ol>
+      {emotes}
       <div className="flex flex-wrap gap-2">
         {onAgain ? (
           <Button size="lg" onClick={onAgain}>

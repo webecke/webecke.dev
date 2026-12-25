@@ -18,13 +18,15 @@ import { BOARD_NAMES, TackBoard } from './Board';
 import { ChalkMark } from './chalk';
 import { ChalkHeading, GameLayout, HowToPlay, PlayersBar, ResultPanel, Status, TackPage, VARIANT_NAMES, type Side } from './parts';
 import { useGameSocket } from './useGameSocket';
+import { EmoteBar, EmoteFloats, useEmotes } from '../../emotes/Emotes';
 import { trackPlay } from '../../plays';
 import { TurnPings, useAskForTurns } from '../../components/TurnPings';
 
 export function OnlinePlay({ id }: { id: string }) {
   const { user, loading, login } = useUser();
   const askForTurns = useAskForTurns();
-  const sock = useGameSocket(id, loading ? undefined : (user?.id ?? ''));
+  const emotes = useEmotes();
+  const sock = useGameSocket(id, loading ? undefined : (user?.id ?? ''), emotes.onOther);
   const view = sock.game;
   // A move shows at once; the game's answer replaces it a moment later.
   const [pending, setPending] = useState<{ cell: number; ply: number } | null>(null);
@@ -73,7 +75,7 @@ export function OnlinePlay({ id }: { id: string }) {
   const name = (m: Mark) => view.players[m]?.name ?? m;
   const side = (m: Mark): Side => {
     const p = view.players[m];
-    return p ? { name: p.name, picture: p.picture, person: true, note: view.you === m ? 'You' : undefined, score: view.series[m] } : { name: 'Empty seat', note: 'Waiting…', score: view.series[m] };
+    return p ? { name: p.name, picture: p.picture, person: true, emote: view.emotes[m], note: view.you === m ? 'You' : undefined, score: view.series[m] } : { name: 'Empty seat', note: 'Waiting…', score: view.series[m] };
   };
   const title = `${VARIANT_NAMES[view.variant]} online`;
   const connection = (
@@ -171,6 +173,7 @@ export function OnlinePlay({ id }: { id: string }) {
         {connection}
         {view.status === 'finished' && playing && (
           <ResultPanel title="Another round?" celebrate={won} burst={`${view.id}:${view.round}`}>
+            <EmoteBar emotes={emotes} you={view.you!} onEmote={(emote) => sock.send({ t: 'emote', emote })} disabled={!sock.connected} />
             <RematchButton view={view} name={name} onClick={() => sock.send({ t: 'rematch' })} disabled={!sock.connected} />
             <ButtonLink href="/tack/new" variant="ghost">
               <Plus /> New game
@@ -193,6 +196,7 @@ export function OnlinePlay({ id }: { id: string }) {
         </div>
         <HowToPlay variant={view.variant} />
       </GameLayout>
+      <EmoteFloats emotes={emotes} who={(from) => view.players[from as Mark] ?? null} />
 
       <Dialog
         open={forfeiting}

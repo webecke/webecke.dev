@@ -593,7 +593,8 @@ export function applyMessage(d: RoomData, who: Who, msg: ClientMessage, ctx: Roo
       return act(d, who, msg.m, ctx);
     case 'run':
     case 's':
-      // The venue knows which page runs the game, and passes stream messages on itself.
+    case 'emote':
+      // The venue knows which page runs the game, and passes stream messages and emotes on itself.
       return { error: 'That message is for the venue.' };
   }
 }

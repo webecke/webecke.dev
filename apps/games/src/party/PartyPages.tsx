@@ -16,6 +16,7 @@
  * is in activities.tsx; its screens download when the host picks it (`useScreens`).
  */
 import { useUser } from '@webecke/sdk/react';
+import { EmoteBar, EmoteFloats, useEmotes, type Emotes } from '../emotes/Emotes';
 import { Alert, AlertDescription, Avatar, Button, ButtonLink, Container, Dialog, Input, cn } from '@webecke/ui';
 import {
   ArrowLeft,
@@ -218,7 +219,8 @@ function GettingReady({ id, className }: { id: ActivityId; className?: string })
 export function PartyRoom({ code }: { code: string }) {
   const { user, loading } = useUser();
   const stream = useStreamPort();
-  const sock = useLiveSocket<RoomView, ClientMessage>(`/api/party/rooms/${code}/socket?seat=${seatId()}`, loading ? undefined : (user?.id ?? ''), stream.onOther);
+  const emotes = useEmotes();
+  const sock = useLiveSocket<RoomView, ClientMessage>(`/api/party/rooms/${code}/socket?seat=${seatId()}`, loading ? undefined : (user?.id ?? ''), (m) => (stream.onOther(m), emotes.onOther(m)));
   stream.through.current = sock.sendQuiet;
   const room = sock.game;
   const act = room?.activity ?? null;
@@ -305,7 +307,7 @@ export function PartyRoom({ code }: { code: string }) {
         </Alert>
       )}
       {act ? (
-        <NowPlaying room={room} send={sock.send} stream={stream.port} disabled={disabled} error={sock.error} />
+        <NowPlaying room={room} send={sock.send} stream={stream.port} emotes={emotes} disabled={disabled} error={sock.error} />
       ) : (
         <Lobby room={room} you={you} send={sock.send} disabled={disabled} />
       )}
@@ -316,7 +318,7 @@ export function PartyRoom({ code }: { code: string }) {
 }
 
 /** A game in the room: its own screens, under a line saying which game it is. */
-function NowPlaying({ room, send, stream, disabled, error }: { room: RoomView; send: Send; stream: StreamPort; disabled: boolean; error: string | null }) {
+function NowPlaying({ room, send, stream, emotes, disabled, error }: { room: RoomView; send: Send; stream: StreamPort; emotes: Emotes; disabled: boolean; error: string | null }) {
   const act = room.activity!;
   const ui = SHELF[act.id];
   const screens = useScreens(act.id);
@@ -337,6 +339,12 @@ function NowPlaying({ room, send, stream, disabled, error }: { room: RoomView; s
         </p>
       )}
       {over && !waiting && <Winners room={room} />}
+      {over && !waiting && room.you && (
+        <Panel title={room.tvs > 0 ? 'React on the TV' : 'React'}>
+          <EmoteBar emotes={emotes} you={room.you} onEmote={(emote) => send({ t: 'emote', emote })} disabled={disabled} />
+        </Panel>
+      )}
+      {over && <RoomEmotes emotes={emotes} room={room} />}
       {over && <WhatNext room={room} send={send} disabled={disabled} />}
       {!inIt && !over && (
         <p className="text-muted-foreground">
@@ -402,6 +410,13 @@ function RunnerAway({ room }: { room: RoomView }) {
       {onTv ? 'Waiting for the TV. Open this party on it and tap This screen is the TV.' : 'Waiting for a player’s page to come back.'}
     </p>
   );
+}
+
+/** Everyone's emotes over the page, while a game is over. */
+function RoomEmotes({ emotes, room, tv }: { emotes: Emotes; room: RoomView; tv?: boolean }) {
+  // With a TV on, everyone looks at that: a phone floats only its own, so a tap shows it worked.
+  const who = (from: string | number) => (tv || room.tvs === 0 || from === room.you ? (room.seats.find((s) => s.key === from) ?? null) : null);
+  return <EmoteFloats emotes={emotes} who={who} tv={tv} />;
 }
 
 function Winners({ room }: { room: RoomView }) {
@@ -861,7 +876,8 @@ export function PartyTv({ code }: { code: string }) {
   useTvScreen();
   const { user, loading, login } = useUser();
   const stream = useStreamPort();
-  const sock = useLiveSocket<RoomView, ClientMessage>(`/api/party/rooms/${code}/socket?tv=1`, loading || !user ? undefined : user.id, stream.onOther);
+  const emotes = useEmotes();
+  const sock = useLiveSocket<RoomView, ClientMessage>(`/api/party/rooms/${code}/socket?tv=1`, loading || !user ? undefined : user.id, (m) => (stream.onOther(m), emotes.onOther(m)));
   stream.through.current = sock.sendQuiet;
   const room = sock.game;
   const act = room?.activity ?? null;
@@ -913,6 +929,7 @@ export function PartyTv({ code }: { code: string }) {
       <>
         <screens.Tv view={act.view} room={room} connected={sock.connected} corner={corner} send={sock.send} stream={stream.port} />
         {act.paused && act.winners === null && <PausedCover paused={act.paused} host={false} tv />}
+        {act.winners !== null && <RoomEmotes emotes={emotes} room={room} tv />}
       </>
     );
   }

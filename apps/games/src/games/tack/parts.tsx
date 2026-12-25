@@ -7,6 +7,8 @@ import type { ReactNode } from 'react';
 import type { Level } from '../../../shared/tack/ai';
 import type { Tally } from '../../../shared/tack/online';
 import type { Mark, Variant } from '../../../shared/tack/rules';
+import type { Emote } from '../../../shared/emotes';
+import { LastEmote } from '../../emotes/Emotes';
 import { Link } from '../../router';
 import { ChalkDefs, ChalkMark, Confetti } from './chalk';
 import { ComputerFace } from './computers';
@@ -66,6 +68,8 @@ export interface Side {
   person?: boolean;
   /** Show this computer's face. */
   computer?: Level;
+  /** Their last reaction to the round that just ended. */
+  emote?: Emote | null;
   /** A line under the name ("You", "Easy"). */
   note?: string;
   score: number;
@@ -76,7 +80,7 @@ export function PlayersBar({ x, o, turn, draws }: { x: Side; o: Side; turn: Mark
   const one = (mark: Mark, side: Side) => (
     <div
       className={cn(
-        'chalk-card flex min-w-0 flex-1 items-center gap-1.5 p-2 transition-shadow sm:gap-2',
+        'chalk-card relative flex min-w-0 flex-1 items-center gap-1.5 p-2 transition-shadow sm:gap-2',
         turn === mark && (mark === 'X' ? 'border-tack-x shadow-[0_0_16px_-4px_var(--tack-x)]' : 'border-tack-o shadow-[0_0_16px_-4px_var(--tack-o)]'),
         mark === 'O' && 'flex-row-reverse text-right',
       )}
@@ -100,6 +104,8 @@ export function PlayersBar({ x, o, turn, draws }: { x: Side; o: Side; turn: Mark
         <p className="line-clamp-2 text-sm leading-tight font-semibold [overflow-wrap:normal] sm:text-base">{side.name}</p>
         {side.note && <p className="text-muted-foreground truncate text-sm">{side.note}</p>}
       </div>
+      {/* On the card's top corner, toward the middle: the name needs the room. */}
+      {side.emote && <LastEmote emote={side.emote} className={cn('absolute -top-4', mark === 'X' ? '-right-2' : '-left-2')} />}
     </div>
   );
   return (
