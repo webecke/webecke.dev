@@ -6,11 +6,17 @@
  *
  * It's shaped like a party activity (shared/party/activity.ts), cut down: players are
  * seat keys, and it reports `Result.places`. No React.
+ *
+ * The layers (tests/quest-structure.test.ts checks them): this spec and the kits
+ * (`kits/`) know no game; a minigame (`minigames/<id>.ts`) is Quest's own or a game's
+ * rules fitted to a kit; `minigames/index.ts` lists them all, and only Quest's rules
+ * read that list. No file outside Quest imports Quest.
  */
 import type { ActivityChange, ActivityCtx, ActivitySeat, Looking, Result, RunsOn } from '../party/activity';
 
 export interface Minigame<D = any, M = any> {
-  id: MinigameId;
+  /** Its key in the list (`minigames/index.ts`), which checks they match. */
+  id: string;
   name: string;
   /** One line for the intro card. */
   how: string;
@@ -33,9 +39,6 @@ export interface Minigame<D = any, M = any> {
   /** Its places once it's over, or null while it's going. */
   result(d: D): Result | null;
 }
-
-export const MINIGAME_IDS = ['dial', 'quickdraw'] as const;
-export type MinigameId = (typeof MINIGAME_IDS)[number];
 
 /** Competition ranking: equal scores share a place, and the next place skips past them. */
 export function rankBy<T>(items: T[], better: (a: T, b: T) => number): T[][] {

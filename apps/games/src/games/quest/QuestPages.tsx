@@ -28,13 +28,14 @@ import {
   Volume2,
   VolumeX,
   WifiOff,
+  Loader2,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { POWER_UP_IDS, POWER_UPS, type PowerUpId } from '../../../shared/quest/items';
 import { MAP_W, type QuestMap } from '../../../shared/quest/map';
 import { MAPS } from '../../../shared/quest/maps/index';
-import { MINIGAMES } from '../../../shared/quest/minigames/index';
+import { MINIGAMES, type MinigameId } from '../../../shared/quest/minigames/index';
 import {
   BOX_PRICE,
   DOUBLE_ROUNDS,
@@ -75,7 +76,8 @@ import {
   type StandingRow,
   type Who,
 } from './moments';
-import { MINIGAME_SCREENS, useSecondsLeft } from './MinigameScreens';
+import { MINIGAME_SCREENS, loadMinigame, useMinigameScreens } from './minigames/index';
+import { useSecondsLeft, type MinigameProps } from './minigames/types';
 import { useSound, type Cue } from './sound';
 import { usePlayback, type Playback } from './usePlayback';
 
@@ -479,13 +481,26 @@ export function QuestPhone({ view, room, send, disabled }: { view: unknown; room
 
 function MinigamePhone({ v, room, send, disabled }: { v: QuestView; room: RoomView; send: Send; disabled: boolean }) {
   const mg = v.minigame!;
-  const S = MINIGAME_SCREENS[mg.id];
+  const { Icon } = MINIGAME_SCREENS[mg.id];
+  const S = useMinigameScreens(mg.id);
   const people = Object.fromEntries(v.pieces.flatMap((p) => p.players.map((q) => [q.key, { name: q.name, picture: q.picture }])));
   return (
-    <Panel title={mg.name} icon={<S.Icon className="text-primary size-5" />}>
-      <S.Phone view={mg.view} people={people} players={mg.players} you={room.you} send={(m) => act(send, { t: 'mg', m })} disabled={disabled} />
+    <Panel title={mg.name} icon={<Icon className="text-primary size-5" />}>
+      {S ? (
+        <S.Phone view={mg.view} people={people} players={mg.players} you={room.you} send={(m) => act(send, { t: 'mg', m })} disabled={disabled} />
+      ) : (
+        <p className="text-muted-foreground flex items-center gap-2">
+          <Loader2 className="size-4 animate-spin" aria-hidden /> Getting it ready…
+        </p>
+      )}
     </Panel>
   );
+}
+
+/** A minigame on the TV, once its screens are here. */
+function MinigameTv({ id, ...props }: MinigameProps & { id: MinigameId }) {
+  const S = useMinigameScreens(id);
+  return S ? <S.Tv {...props} /> : null;
 }
 
 function Countdown({ ms }: { ms: number | null }) {
@@ -575,11 +590,12 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
     }
     case 'intro': {
       const mg = v.minigame!;
-      const S = MINIGAME_SCREENS[mg.id];
+      const { Icon } = MINIGAME_SCREENS[mg.id];
+      void loadMinigame(mg.id).catch(() => {});
       const ready = room.you !== null && mg.ready.includes(room.you);
       const playing = room.you !== null && mg.players.includes(room.you);
       return (
-        <Panel title={`Next: ${mg.name}`} icon={<S.Icon className="text-primary size-5" />}>
+        <Panel title={`Next: ${mg.name}`} icon={<Icon className="text-primary size-5" />}>
           <p>{mg.how}</p>
           <p className="text-muted-foreground text-sm">{mg.controls}</p>
           {playing && (
@@ -988,14 +1004,15 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
   else if (v.phase === 'faceoff' && mg?.duel)
     moment = <DuelCard key={`duel-${v.round}-${v.turnAt}`} a={who(mg.duel.a)} b={who(mg.duel.b)} stakes={mg.duel.stakes} />;
   else if (v.phase === 'intro' && mg) {
-    const S = MINIGAME_SCREENS[mg.id];
+    const { Icon } = MINIGAME_SCREENS[mg.id];
+    void loadMinigame(mg.id).catch(() => {});
     moment = (
       <MinigameIntro
         key={`intro-${v.round}`}
         name={mg.name}
         how={mg.how}
         controls={mg.controls}
-        icon={<S.Icon className="size-full" />}
+        icon={<Icon className="size-full" />}
         ready={mg.players.map((k) => {
           const i = pieceOfKey(k);
           return { name: people[k]?.name ?? '', picture: people[k]?.picture ?? null, color: i >= 0 ? colorOf(i) : undefined, ready: mg.ready.includes(k) };
@@ -1005,7 +1022,6 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
       />
     );
   } else if (v.phase === 'minigame' && mg) {
-    const S = MINIGAME_SCREENS[mg.id];
     over = (
       <div className="quest-card absolute inset-0 overflow-hidden rounded-[2rem] bg-slate-950/92 text-white">
         {mg.duel && (
@@ -1018,7 +1034,7 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
             <span className="text-2xl opacity-80">for {mg.duel.stakes === 'box' ? 'a Box' : `${DUEL_MARBLES} marbles`}</span>
           </div>
         )}
-        <S.Tv view={mg.view} people={people} players={mg.players} you={null} send={() => {}} disabled colors={Object.fromEntries(mg.players.map((k) => [k, colorOf(Math.max(0, pieceOfKey(k)))]))} />
+        <MinigameTv id={mg.id} view={mg.view} people={people} players={mg.players} you={null} send={() => {}} disabled colors={Object.fromEntries(mg.players.map((k) => [k, colorOf(Math.max(0, pieceOfKey(k)))]))} />
       </div>
     );
   } else if (v.phase === 'payout' && v.payout) {

@@ -5052,3 +5052,9 @@ html.play-full .party-pause {
   .quest-qd-beat, .quest-qd-pop { animation: none; }
   .quest-qd-flash { display: none; }
 }
+
+/* Quest's speed duels (src/games/quest/kits/duel.tsx): the move clock empties over the time left. */
+.quest-duel-clock { animation: quest-duel-clock linear forwards; }
+@keyframes quest-duel-clock {
+  to { width: 0; }
+}

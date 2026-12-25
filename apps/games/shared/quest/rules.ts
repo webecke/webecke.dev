@@ -13,8 +13,8 @@ import { placesOf } from '../party/activity';
 import { MAX_POWER_UPS, POWER_UP_IDS, type DieKind, type PowerUpId } from './items';
 import type { MapId, QuestMap, SpaceKind } from './map';
 import { MAPS } from './maps/index';
-import { rankBy, type MinigameId } from './minigame';
-import { MINIGAMES } from './minigames/index';
+import { rankBy } from './minigame';
+import { MINIGAMES, MINIGAME_IDS, type MinigameId } from './minigames/index';
 
 // ---------- Numbers (to tune after a real Quest night) ----------
 
@@ -602,7 +602,7 @@ function startDuel(d: QuestData, ctx: ActivityCtx): QuestData {
 }
 
 function duelGame(ctx: ActivityCtx): MinigameId {
-  const ids = (Object.keys(MINIGAMES) as MinigameId[]).filter((id) => MINIGAMES[id].duel);
+  const ids = MINIGAME_IDS.filter((id) => MINIGAMES[id].duel);
   return ids[Math.floor(ctx.rand() * ids.length)]!;
 }
 
@@ -612,7 +612,7 @@ const everyone = (d: QuestData) => d.pieces.flatMap((p) => p.players);
 
 function pickMinigame(d: QuestData, ctx: ActivityCtx, not?: MinigameId): QuestData {
   const n = everyone(d).length;
-  const fits = (Object.keys(MINIGAMES) as MinigameId[]).filter((id) => MINIGAMES[id].round && n >= MINIGAMES[id].players.min && n <= MINIGAMES[id].players.max);
+  const fits = MINIGAME_IDS.filter((id) => MINIGAMES[id].round && n >= MINIGAMES[id].players.min && n <= MINIGAMES[id].players.max);
   const fresh = fits.filter((id) => !d.played.includes(id) && id !== not);
   const pool = fresh.length ? fresh : fits.filter((id) => id !== not);
   const pick = (pool.length ? pool : fits)[Math.floor(ctx.rand() * (pool.length || fits.length))];

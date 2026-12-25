@@ -187,6 +187,13 @@ host can skip a minigame on its intro card.
 Score races and puzzle races are where most minigames will come from cheaply: those games
 already build a run or a puzzle from a seed, so the same seed gives everyone the same game.
 
+**Built as kits.** Each kind is a kit (`shared/quest/kits/`): the clock, the reports, the
+places and the TV's screens, written once. A game joins by fitting its own rules to a kit in
+a few lines (`shared/quest/minigames/<id>.ts`), so Quest knows about games and no game knows
+about Quest. A speed duel also works as a round's minigame: everyone pairs off at once, and
+the winners share first place. The first of each: Speed Connect 4, Tiles Race and Waddles
+Race.
+
 **Trust:** a puzzle race's winner can't be faked, because the server rebuilds the puzzle
 from the seed and checks the answer. A score race takes each phone's score on its word, as
 a TV-run game's result is today. It's a family game.

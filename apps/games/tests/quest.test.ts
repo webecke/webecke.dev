@@ -229,7 +229,7 @@ describe('duels', () => {
   it('plays a two-player minigame, and the winner takes up to 10 marbles', () => {
     let d = atDuel();
     expect(apply(d, 'ann', false, { t: 'duel', piece: 1, stakes: 'box' }, ctx())).toEqual({ error: expect.stringContaining('both need a Box') });
-    rolls = [0.99]; // the duel minigame: Quick Draw
+    rolls = [0]; // the duel minigame: the first that can be one, Quick Draw
     d = send(d, 'ann', { t: 'duel', piece: 1, stakes: 'marbles' });
     // First the face-off on the TV, then the minigame.
     expect(d.phase).toBe('faceoff');
