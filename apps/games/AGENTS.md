@@ -53,8 +53,8 @@ its turn is each game's: a table game's rules may set `notifyTurn` (Mahjong tell
 about your own turn to draw, not claims or the next hand); left out, every time. The table's
 host (`notices` in its `VenueRules`) and Tack's host work them out after a change is saved,
 and `sendTurnNotices` sends them and never throws. The switch, "Tell me when it's my turn"
-(`src/components/TurnPings.tsx`, the SDK's `usePush()`), is on Your games, a table's lobby
-and Tack's waiting screen. They're on by default as far as browsers allow (no site can
+(`src/components/TurnPings.tsx`, the SDK's `usePush()`), is a table's lobby and Tack's
+waiting screen; on the front page it's a bell (`TurnBell`) on Your games' title line. They're on by default as far as browsers allow (no site can
 turn them on by itself): the first tap on this phone that opens, joins or starts a game
 with other people, or moves in one, asks (`useAskForTurns`), once; after that it's the switch. A new
 turn-based game gets them by building its seats the same way.
