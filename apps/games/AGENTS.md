@@ -844,17 +844,26 @@ then marbles: they "won all the marbles".
     and played again with the other player starting, and 3 ties is a draw) so far. A board
     taller than wide gives the kit its `aspect`, so the TV fits it; seat colors can follow
     the board (Filler's lands, Tack's X and O).
-  - **Score race** (`scoreRace`): everyone plays the same arcade run from one seed for a
-    set time; phones report their score as they go (capped at what a run could reach) and
-    the TV shows the race live. **Tiles Race**, **Dash Race**, **Parry Race**, **Slinger
+  - **Score race** (`scoreRace`): everyone plays the same arcade run from one seed, with
+    one life; phones report their score as they go (capped at what a run could reach) and
+    the TV shows the race live. A run that's over is out (no tries again; the TV marks it
+    Out), and the race ends as soon as one player is left: the last one in first, then the
+    rest by how long they lasted, then score. A run's time is only a cap; anyone still in
+    then places by score. A game may add a `Field`, its game on the TV beside the places,
+    with everyone in it: phones stream where they are (`ScoreRunProps.stream`; Quest passes
+    a minigame's stream from players to the TVs, tagged with its id, `shared/quest/activity.ts`)
+    and the TV draws the rest from the seed. `clock: false` hides the countdown for a game
+    that isn't about time. **Tiles Race**, **Dash Race**, **Parry Race**, **Slinger
     Race**, **Buzzy Bee Race** and **Star Slice Race** so far, each drawn with its game's
     own drawing (`tiles/draw.ts`, `dash/Board.tsx`, `parry/draw.ts`, `slinger/draw.ts`,
     `buzzybee/draw.ts`, Star Slice's `PlayField.tsx`). A race has no boon picks: going down
     or clearing a wave gives a heart back, and Dash's floors come from the seed and the
-    depth, so everyone gets the same ones. A bump in Buzzy Bee starts you again (every trunk
-    counts), and Star Slice plays one level endless with a steady sky.
+    depth, so everyone gets the same ones. In Buzzy Bee every bee takes off at GO and a bump is
+    out; it's trunks, not time (no clock, a 5 minute cap), and the TV shows everyone's bee in
+    one meadow (`glide` in `shared/buzzybee.ts` moves only the meadow). Star Slice plays one level endless with a steady sky.
   - **Puzzle race** (`puzzleRace`): everyone gets the same small puzzle from one seed; the
-    server rebuilds it and checks each answer, so a win can't be faked. **Waddles Race**
+    server rebuilds it and checks each answer, so a win can't be faked. It ends once
+    everyone but one has solved it (a duel at the first solve). **Waddles Race**
     (a 6×6 board), **Sudoku Race** (`sudoku`: a 6×6 Easy or Medium from Sudoku's maker;
     the answer is the filled grid; Sudoku's `Grid` in its own colors, `nf-look`, with no
     mistake limit), **Wordwood Race** (a 7×7 with 6 easy words across, down or diagonally

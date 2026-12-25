@@ -34,7 +34,7 @@ import {
   WifiOff,
   Loader2,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { POWER_UP_IDS, POWER_UPS, type PowerUpId } from '../../../shared/quest/items';
 import { MAP_IDS, MAP_W, stepsFrom, type QuestMap } from '../../../shared/quest/map';
@@ -59,6 +59,7 @@ import {
   DELIVER_MS,
   INTRO_MS,
 } from '../../../shared/quest/rules';
+import type { StreamPort } from '../../party/stream';
 import { trackPlay } from '../../plays';
 import { Link } from '../../router';
 import { useFullscreen } from '../../tv';
@@ -656,7 +657,7 @@ export function eventLine(e: QuestEvent, v: QuestView): string | null {
 
 // ---------- On a phone ----------
 
-export function QuestPhone({ view, room, send, disabled }: { view: unknown; room: RoomView; send: Send; disabled: boolean }) {
+export function QuestPhone({ view, room, send, stream, disabled }: { view: unknown; room: RoomView; send: Send; stream?: StreamPort; disabled: boolean }) {
   const v = view as QuestView;
   const game = room.activity?.game;
   useEffect(() => {
@@ -685,7 +686,7 @@ export function QuestPhone({ view, room, send, disabled }: { view: unknown; room
           )}
         </div>
         {playing ? (
-          <MinigamePhone v={v} room={room} send={send} disabled={disabled} />
+          <MinigamePhone v={v} room={room} send={send} stream={stream} disabled={disabled} />
         ) : (
           <PhaseCard v={v} room={room} send={send} disabled={disabled} host={host} />
         )}
@@ -699,15 +700,35 @@ export function QuestPhone({ view, room, send, disabled }: { view: unknown; room
   );
 }
 
-function MinigamePhone({ v, room, send, disabled }: { v: QuestView; room: RoomView; send: Send; disabled: boolean }) {
+/**
+ * The room's stream for one minigame: what it sends goes tagged with its id (see
+ * shared/quest/activity.ts), and it hears only its own.
+ */
+function useMinigameStream(stream: StreamPort | undefined, id: MinigameId): StreamPort | undefined {
+  return useMemo(
+    () =>
+      stream && {
+        send: (m) => stream.send({ mg: id, m }),
+        listen: (fn) =>
+          stream.listen((from, raw) => {
+            const o = raw as { mg?: unknown; m?: unknown };
+            if (o?.mg === id) fn(from, o.m);
+          }),
+      },
+    [stream, id],
+  );
+}
+
+function MinigamePhone({ v, room, send, stream, disabled }: { v: QuestView; room: RoomView; send: Send; stream?: StreamPort; disabled: boolean }) {
   const mg = v.minigame!;
+  const port = useMinigameStream(stream, mg.id);
   const Icon = minigameIcon(mg.id);
   const S = useMinigameScreens(mg.id);
   const people = Object.fromEntries(v.pieces.flatMap((p) => p.players.map((q) => [q.key, { name: q.name, picture: q.picture }])));
   return (
     <Panel title={mg.name} icon={<Icon className="text-primary size-5" />}>
       {S ? (
-        <S.Phone view={mg.view} people={people} players={mg.players} you={room.you} send={(m) => act(send, { t: 'mg', m })} disabled={disabled} />
+        <S.Phone view={mg.view} people={people} players={mg.players} you={room.you} send={(m) => act(send, { t: 'mg', m })} stream={port} disabled={disabled} />
       ) : (
         <p className="text-muted-foreground flex items-center gap-2">
           <Loader2 className="size-4 animate-spin" aria-hidden /> Getting it ready…
@@ -718,9 +739,10 @@ function MinigamePhone({ v, room, send, disabled }: { v: QuestView; room: RoomVi
 }
 
 /** A minigame on the TV, once its screens are here. */
-function MinigameTv({ id, ...props }: MinigameProps & { id: MinigameId }) {
+function MinigameTv({ id, stream, ...props }: MinigameProps & { id: MinigameId }) {
   const S = useMinigameScreens(id);
-  return S ? <S.Tv {...props} /> : null;
+  const port = useMinigameStream(stream, id);
+  return S ? <S.Tv {...props} stream={port} /> : null;
 }
 
 function Countdown({ ms }: { ms: number | null }) {
@@ -1242,7 +1264,7 @@ function useTicks(ms: number | null, on: boolean, play: (c: Cue) => void) {
   }, [left, on, play]);
 }
 
-export function QuestTv({ view, room, connected, corner }: { view: unknown; room: RoomView; connected: boolean; corner: ReactNode }) {
+export function QuestTv({ view, room, connected, corner, stream }: { view: unknown; room: RoomView; connected: boolean; corner: ReactNode; stream?: StreamPort }) {
   const v = view as QuestView;
   const full = useFullscreen();
   const sound = useSound();
@@ -1358,7 +1380,7 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
             <span className="text-2xl opacity-80">for {mg.duel.stakes === 'box' ? 'a Box' : `${DUEL_MARBLES} marbles`}</span>
           </div>
         )}
-        <MinigameTv id={mg.id} view={mg.view} people={people} players={mg.players} you={null} send={() => {}} disabled colors={Object.fromEntries(mg.players.map((k) => [k, colorOf(v.pieces[pieceOfKey(k)])]))} />
+        <MinigameTv id={mg.id} view={mg.view} people={people} players={mg.players} you={null} send={() => {}} stream={stream} disabled colors={Object.fromEntries(mg.players.map((k) => [k, colorOf(v.pieces[pieceOfKey(k)])]))} />
       </div>
     );
   } else if (v.phase === 'payout' && v.payout) {

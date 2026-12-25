@@ -7,21 +7,48 @@
  * - **Phone:** the game, with the time left and your score, a 3, 2, 1 over it before GO,
  *   and your place once you're done.
  * - **TV:** everyone's faces in a race, bars growing as scores come in, reordering as the
- *   lead changes; then the winner crowned.
+ *   lead changes, and how many are still in; then the winner crowned. In a score race
+ *   whoever's out drops below everyone still in (one life each: the last one in wins).
  */
-import { Avatar, cn } from '@webecke/ui';
-import { Check, Crown } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
-import type { RaceView } from '../../../../shared/quest/kits/race';
-import { nameOf, type MinigameProps, type MinigameScreens } from '../minigames/types';
+import { Avatar, cn } from "@webecke/ui";
+import { Check, Crown } from "lucide-react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from "react";
+import type { RaceView } from "../../../../shared/quest/kits/race";
+import type { StreamPort } from "../../../party/stream";
+import {
+  nameOf,
+  type MinigameProps,
+  type MinigameScreens,
+} from "../minigames/types";
 
 export interface ScoreRunProps {
   seed: number;
   /** Between GO and time's up (and not out yet). Before GO it shows, waiting. */
   playing: boolean;
   onScore(score: number): void;
-  /** The run's over before time (out of hearts). */
+  /** The run's over before time (out of hearts, a bump): you're out of the race. */
   onOut(): void;
+  /** Live moves to the TV (where you are, a few times a second), for a game with a `Field`. */
+  stream?: StreamPort;
+}
+
+/**
+ * A score race's game on the TV, beside the places: everyone in it at once, from what
+ * their phones stream (`ScoreRunProps.stream`) and the race's seed.
+ */
+export interface ScoreFieldProps {
+  view: RaceView;
+  stream?: StreamPort;
+  players: string[];
+  colors?: Record<string, string>;
+  people: MinigameProps["people"];
 }
 
 export interface PuzzlePlayProps {
@@ -58,10 +85,10 @@ function useNow(on: boolean, every = 100) {
 }
 
 /** Plays a race on a phone: sends what the game reports, now and then and once more at the end. */
-function useRace(p: MinigameProps, kind: 'score' | 'puzzle') {
+function useRace(p: MinigameProps, kind: "score" | "puzzle") {
   const v = p.view as RaceView;
   const { goAt, endAt } = useRaceClock(v);
-  const running = v.phase === 'count' || v.phase === 'play';
+  const running = v.phase === "count" || v.phase === "play";
   const now = useNow(running);
   const [out, setOut] = useState(false);
   const value = useRef(0);
@@ -78,7 +105,11 @@ function useRace(p: MinigameProps, kind: 'score' | 'puzzle') {
     const id = setInterval(() => {
       if (value.current === sent.current) return;
       sent.current = value.current;
-      send.current(kind === 'score' ? { t: 'score', score: value.current } : { t: 'progress', p: value.current });
+      send.current(
+        kind === "score"
+          ? { t: "score", score: value.current }
+          : { t: "progress", p: value.current },
+      );
     }, REPORT_MS);
     return () => clearInterval(id);
   }, [playing, kind]);
@@ -86,9 +117,15 @@ function useRace(p: MinigameProps, kind: 'score' | 'puzzle') {
   // …and once more when time's up, for a score race.
   const finalSent = useRef(false);
   useEffect(() => {
-    if (kind !== 'score' || finalSent.current || !(timeUp || out) || v.you?.finished) return;
+    if (
+      kind !== "score" ||
+      finalSent.current ||
+      !(timeUp || out) ||
+      v.you?.finished
+    )
+      return;
     finalSent.current = true;
-    send.current({ t: 'score', score: value.current, out: true });
+    send.current({ t: "score", score: value.current, out: true });
   }, [kind, timeUp, out, v.you?.finished]);
 
   return {
@@ -103,14 +140,43 @@ function useRace(p: MinigameProps, kind: 'score' | 'puzzle') {
   };
 }
 
-export function scoreRaceScreens({ Run, unit = 'points' }: { Run: ComponentType<ScoreRunProps>; unit?: string }): MinigameScreens {
+/**
+ * `clock: false` for a game that isn't about time (Buzzy Bee's trunks): no countdown on the
+ * phones or the TV, only how many are still in. The run's time is then only a cap.
+ */
+export function scoreRaceScreens({
+  Run,
+  Field,
+  unit = "points",
+  clock = true,
+}: {
+  Run: ComponentType<ScoreRunProps>;
+  /** Everyone's run on the TV, beside the places. */
+  Field?: ComponentType<ScoreFieldProps>;
+  unit?: string;
+  clock?: boolean;
+}): MinigameScreens {
   function Phone(p: MinigameProps) {
-    const r = useRace(p, 'score');
+    const r = useRace(p, "score");
     const [score, setScore] = useState(0);
-    if (!r.v.you) return <p className="text-muted-foreground text-center text-lg">Watch the TV!</p>;
+    if (!r.v.you)
+      return (
+        <p className="text-muted-foreground text-center text-lg">
+          Watch the TV!
+        </p>
+      );
     return (
       <div className="flex flex-col gap-3">
-        <Bar left={r.v.phase === 'count' ? `GO in ${r.secondsToGo}` : `${r.secondsLeft}s left`} right={`${score} ${unit}`} />
+        <Bar
+          left={
+            r.v.phase === "count"
+              ? `GO in ${r.secondsToGo}`
+              : clock
+                ? `${r.secondsLeft}s left`
+                : `${stillIn(r.v)} still in`
+          }
+          right={`${score} ${unit}`}
+        />
         <div className="relative">
           <Run
             seed={r.v.seed}
@@ -120,24 +186,69 @@ export function scoreRaceScreens({ Run, unit = 'points' }: { Run: ComponentType<
               setScore(s);
             }}
             onOut={r.finish}
+            stream={p.stream}
           />
           <Cover r={r} done={`${score} ${unit}`} p={p} />
         </div>
       </div>
     );
   }
-  return { Phone, Tv: (p) => <RaceTv p={p} show={(row) => `${row.score}`} fraction={(row, top) => (top > 0 ? row.score / top : 0)} better={(a, b) => b.score - a.score} /> };
+  return {
+    Phone,
+    Tv: (p) => (
+      <RaceTv
+        p={p}
+        show={(row) => `${row.score}`}
+        fraction={(row, top) => (top > 0 ? row.score / top : 0)}
+        better={byLasting((p.view as RaceView).runMs)}
+        lives
+        clock={clock}
+        field={
+          Field && (
+            <Field
+              view={p.view as RaceView}
+              stream={p.stream}
+              players={p.players}
+              colors={p.colors}
+              people={p.people}
+            />
+          )
+        }
+      />
+    ),
+  };
 }
 
-export function puzzleRaceScreens({ Play }: { Play: ComponentType<PuzzlePlayProps> }): MinigameScreens {
+export function puzzleRaceScreens({
+  Play,
+}: {
+  Play: ComponentType<PuzzlePlayProps>;
+}): MinigameScreens {
   function Phone(p: MinigameProps) {
-    const r = useRace(p, 'puzzle');
-    if (!r.v.you) return <p className="text-muted-foreground text-center text-lg">Watch the TV!</p>;
+    const r = useRace(p, "puzzle");
+    if (!r.v.you)
+      return (
+        <p className="text-muted-foreground text-center text-lg">
+          Watch the TV!
+        </p>
+      );
     return (
       <div className="flex flex-col gap-3">
-        <Bar left={r.v.phase === 'count' ? `GO in ${r.secondsToGo}` : `${r.secondsLeft}s left`} right={`${r.v.scores.filter((s) => s.finished !== null).length} solved`} />
+        <Bar
+          left={
+            r.v.phase === "count"
+              ? `GO in ${r.secondsToGo}`
+              : `${r.secondsLeft}s left`
+          }
+          right={`${r.v.scores.filter((s) => s.finished !== null).length} solved`}
+        />
         <div className="relative">
-          <Play seed={r.v.seed} playing={r.playing} onProgress={r.report} onSolve={(answer) => p.send({ t: 'solve', answer })} />
+          <Play
+            seed={r.v.seed}
+            playing={r.playing}
+            onProgress={r.report}
+            onSolve={(answer) => p.send({ t: "solve", answer })}
+          />
           <Cover r={r} done="Solved!" p={p} />
         </div>
       </div>
@@ -145,21 +256,52 @@ export function puzzleRaceScreens({ Play }: { Play: ComponentType<PuzzlePlayProp
   }
   return {
     Phone,
-    Tv: (p) => <RaceTv p={p} show={(row) => (row.finished !== null ? clockOf(row.finished) : `${Math.round(row.score * 100)}%`)} fraction={(row) => row.score} better={bySolve} />,
+    Tv: (p) => (
+      <RaceTv
+        p={p}
+        show={(row) =>
+          row.finished !== null
+            ? clockOf(row.finished)
+            : `${Math.round(row.score * 100)}%`
+        }
+        fraction={(row) => row.score}
+        better={bySolve}
+      />
+    ),
   };
 }
 
+/** Out at time's up (the phones' last word) is still in. */
+const outAt = (row: Row, runMs: number) =>
+  row.finished === null || row.finished >= runMs ? null : row.finished;
+
+const stillIn = (v: RaceView) =>
+  v.scores.filter((row) => outAt(row, v.runMs) === null).length;
+
+/** A score race's places, as the rules give them: still in first, then whoever went out later, then score. */
+const byLasting = (runMs: number) => (a: Row, b: Row) => {
+  const la = outAt(a, runMs) ?? Infinity;
+  const lb = outAt(b, runMs) ?? Infinity;
+  return la === lb ? b.score - a.score : lb > la ? 1 : -1;
+};
+
 /** Solved first, quickest first; then furthest along. */
-const bySolve = (a: Row, b: Row) => (a.finished ?? 1e12) - (b.finished ?? 1e12) || b.score - a.score;
+const bySolve = (a: Row, b: Row) =>
+  (a.finished ?? 1e12) - (b.finished ?? 1e12) || b.score - a.score;
 
 const clockOf = (ms: number) => {
   const s = Math.round(ms / 100) / 10;
-  return s < 60 ? `${s.toFixed(1)}s` : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  return s < 60
+    ? `${s.toFixed(1)}s`
+    : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 };
 
 function Bar({ left, right }: { left: string; right: string }) {
   return (
-    <div className="flex items-center justify-between gap-3 font-semibold tabular-nums" role="status">
+    <div
+      className="flex items-center justify-between gap-3 font-semibold tabular-nums"
+      role="status"
+    >
       <span>{left}</span>
       <span>{right}</span>
     </div>
@@ -167,90 +309,242 @@ function Bar({ left, right }: { left: string; right: string }) {
 }
 
 /** Over the game: the 3, 2, 1 before GO, and your place once you're done. */
-function Cover({ r, done, p }: { r: ReturnType<typeof useRace>; done: string; p: MinigameProps }) {
-  if (r.v.phase === 'count')
+function Cover({
+  r,
+  done,
+  p,
+}: {
+  r: ReturnType<typeof useRace>;
+  done: string;
+  p: MinigameProps;
+}) {
+  if (r.v.phase === "count")
     return (
       <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/45 text-white">
-        <span key={r.secondsToGo} className="quest-qd-pop font-heading text-8xl font-bold">
-          {r.secondsToGo || 'GO!'}
+        <span
+          key={r.secondsToGo}
+          className="quest-qd-pop font-heading text-8xl font-bold"
+        >
+          {r.secondsToGo || "GO!"}
         </span>
       </div>
     );
   if (!r.done) return null;
-  const order = [...r.v.scores].sort(r.kind === 'score' ? (a, b) => b.score - a.score : bySolve);
+  const order = [...r.v.scores].sort(
+    r.kind === "score" ? byLasting(r.v.runMs) : bySolve,
+  );
   const place = order.findIndex((s) => s.seat === p.you) + 1;
+  const unsolved = r.kind === "puzzle" && !r.v.you?.finished;
   return (
     <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-2xl bg-black/60 p-4 text-center text-white">
-      {/* A puzzle not solved by time's up wasn't solved. */}
-      <span className="font-heading text-4xl font-bold">{r.kind === 'puzzle' && !r.v.you?.finished ? 'Time’s up' : done}</span>
-      <span className="text-lg opacity-90">{r.v.phase === 'play' ? 'Waiting for everyone else…' : place ? `You came ${ordinal(place)}` : ''}</span>
+      {/* A puzzle not solved wasn't: by time's up, or everyone else got there first. */}
+      <span className="font-heading text-4xl font-bold">
+        {unsolved
+          ? r.v.endsIn > 0
+            ? "Everyone else is done"
+            : "Time’s up"
+          : done}
+      </span>
+      <span className="text-lg opacity-90">
+        {r.v.phase === "play"
+          ? r.kind === "score"
+            ? "You’re out. Cheer on the rest!"
+            : "Waiting for everyone else…"
+          : place
+            ? `You came ${ordinal(place)}`
+            : ""}
+      </span>
     </div>
   );
 }
 
-const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th'}`;
+const ordinal = (n: number) =>
+  `${n}${["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? "th"}`;
 
-type Row = RaceView['scores'][number];
+type Row = RaceView["scores"][number];
 
 /** The race on the TV: a row for each player, its bar growing, the rows sliding as places change. */
-function RaceTv({ p, show, fraction, better }: { p: MinigameProps; show: (row: Row) => string; fraction: (row: Row, top: number) => number; better: (a: Row, b: Row) => number }) {
+function RaceTv({
+  p,
+  show,
+  fraction,
+  better,
+  lives = false,
+  clock = true,
+  field,
+}: {
+  p: MinigameProps;
+  show: (row: Row) => string;
+  fraction: (row: Row, top: number) => number;
+  better: (a: Row, b: Row) => number;
+  /** A score race: a row that's finished is out, not done. */
+  lives?: boolean;
+  /** Show the time left (or, with none, how many are still in as the title). */
+  clock?: boolean;
+  /** The game itself, drawn on the left with the places beside it. */
+  field?: ReactNode;
+}) {
   const v = p.view as RaceView;
-  const now = useNow(v.phase === 'count' || v.phase === 'play', 250);
+  const now = useNow(v.phase === "count" || v.phase === "play", 250);
   const { goAt, endAt } = useRaceClock(v);
-  const over = v.phase === 'shown' || v.phase === 'done';
+  const over = v.phase === "shown" || v.phase === "done";
   const order = [...v.scores].sort(better);
+  const n = v.scores.length;
   const rank = new Map(order.map((r, i) => [r.seat, i]));
   const top = Math.max(0, ...v.scores.map((r) => r.score));
-  const winner = over && order[0] && (order[0].score > 0 || order[0].finished !== null) ? order[0].seat : null;
-  const n = v.scores.length;
+  const isOut = (row: Row) => lives && outAt(row, v.runMs) !== null;
+  const still = v.scores.filter((row) =>
+    lives ? !isOut(row) : row.finished === null,
+  ).length;
+  const winner =
+    over &&
+    order[0] &&
+    (order[0].score > 0 || order[0].finished !== null || (lives && still < n))
+      ? order[0].seat
+      : null;
   const rowH = n <= 3 ? 6 : n <= 5 ? 4.5 : n <= 8 ? 3.4 : n <= 12 ? 2.4 : 1.7;
   const gap = n <= 8 ? 0.6 : 0.3;
   const left = Math.max(0, Math.ceil((endAt - now) / 1000));
   const title = over
     ? winner
       ? `${nameOf(p, winner)} wins!`
-      : 'Nobody scored!'
-    : v.phase === 'count'
+      : "Nobody scored!"
+    : v.phase === "count"
       ? `${Math.max(1, Math.ceil((goAt - now) / 1000))}…`
-      : left >= 60
-        ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
-        : `${left}s`;
+      : !clock
+        ? `${still} still in`
+        : left >= 60
+          ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`
+          : `${left}s`;
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-6 px-16 pt-16 pb-8">
-      <p className={cn('font-heading text-7xl font-bold tabular-nums', !over && v.phase === 'play' && endAt - now < 5_000 && 'text-rose-400')} role="status">
-        {title}
-      </p>
-      <ol className="relative w-full max-w-5xl" style={{ height: `${n * (rowH + gap)}rem` }}>
-        {v.scores.map((row) => {
-          const k = row.seat;
-          const i = rank.get(k)!;
-          const color = p.colors?.[k] ?? '#64748b';
-          const won = k === winner;
-          return (
-            <li
-              key={k}
-              className={cn('absolute inset-x-0 flex items-center gap-4 transition-transform duration-500', over && !won && 'opacity-60')}
-              style={{ height: `${rowH}rem`, transform: `translateY(${i * (rowH + gap)}rem)` }}
-            >
-              <span className="w-10 text-right text-2xl font-bold tabular-nums opacity-70">{i + 1}</span>
-              <span className="relative shrink-0">
-                {won && <Crown className="text-(--brand-accent) absolute top-1/2 -left-12 size-9 -translate-y-1/2" aria-hidden />}
-                <span className="block rounded-full p-1" style={{ background: color, width: `${rowH}rem`, height: `${rowH}rem` }}>
-                  <Avatar name={nameOf(p, k)} src={p.people[k]?.picture ?? null} className="size-full" />
+    <div
+      className={cn(
+        "flex h-full items-center justify-center",
+        field ? "gap-12 px-12 pt-16 pb-8" : "flex-col gap-6 px-16 pt-16 pb-8",
+      )}
+    >
+      {field && <div className="h-full min-h-0 shrink-0 py-2">{field}</div>}
+      <div
+        className={cn(
+          "flex flex-col items-center gap-6",
+          field ? "min-w-0 flex-1" : "w-full",
+        )}
+      >
+        <div className="flex flex-col items-center gap-2" role="status">
+          <p
+            className={cn(
+              "font-heading text-7xl font-bold tabular-nums",
+              clock &&
+                !over &&
+                v.phase === "play" &&
+                endAt - now < 5_000 &&
+                "text-rose-400",
+            )}
+          >
+            {title}
+          </p>
+          {/* It ends when one is left, so the count is the race. */}
+          {clock && !over && v.phase === "play" && n > 1 && (
+            <p className="text-3xl font-semibold tabular-nums opacity-85">
+              {lives ? `${still} still in` : `${n - still} of ${n} solved`}
+            </p>
+          )}
+        </div>
+        <ol
+          className="relative w-full max-w-5xl"
+          style={{ height: `${n * (rowH + gap)}rem` }}
+        >
+          {v.scores.map((row) => {
+            const k = row.seat;
+            const i = rank.get(k)!;
+            const color = p.colors?.[k] ?? "#64748b";
+            const won = k === winner;
+            return (
+              <li
+                key={k}
+                className={cn(
+                  "absolute inset-x-0 flex items-center gap-4 transition-[transform,opacity] duration-500",
+                  ((over && !won) || isOut(row)) && "opacity-60",
+                )}
+                style={{
+                  height: `${rowH}rem`,
+                  transform: `translateY(${i * (rowH + gap)}rem)`,
+                }}
+              >
+                <span className="w-10 text-right text-2xl font-bold tabular-nums opacity-70">
+                  {i + 1}
                 </span>
-              </span>
-              <span className={cn('font-heading w-48 shrink-0 truncate font-bold', rowH >= 4 ? 'text-3xl' : rowH >= 2.4 ? 'text-2xl' : 'text-lg')}>{nameOf(p, k)}</span>
-              <span className="relative h-1/2 flex-1 overflow-hidden rounded-full bg-white/10">
-                <span className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-700" style={{ width: `${Math.max(2, fraction(row, top) * 100)}%`, background: color }} />
-              </span>
-              <span className={cn('flex w-36 shrink-0 items-center justify-end gap-2 font-bold tabular-nums', rowH >= 4 ? 'text-3xl' : rowH >= 2.4 ? 'text-2xl' : 'text-lg')}>
-                {row.finished !== null && <Check className="size-6 text-emerald-400" aria-hidden />}
-                {show(row)}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
+                <span className="relative shrink-0">
+                  {won && (
+                    <Crown
+                      className="text-(--brand-accent) absolute top-1/2 -left-12 size-9 -translate-y-1/2"
+                      aria-hidden
+                    />
+                  )}
+                  <span
+                    className="block rounded-full p-1"
+                    style={{
+                      background: color,
+                      width: `${rowH}rem`,
+                      height: `${rowH}rem`,
+                    }}
+                  >
+                    <Avatar
+                      name={nameOf(p, k)}
+                      src={p.people[k]?.picture ?? null}
+                      className="size-full"
+                    />
+                  </span>
+                </span>
+                <span
+                  className={cn(
+                    "font-heading shrink-0 truncate font-bold",
+                    field ? "w-40" : "w-48",
+                    rowH >= 4
+                      ? "text-3xl"
+                      : rowH >= 2.4
+                        ? "text-2xl"
+                        : "text-lg",
+                  )}
+                >
+                  {nameOf(p, k)}
+                </span>
+                <span className="relative h-1/2 flex-1 overflow-hidden rounded-full bg-white/10">
+                  <span
+                    className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-700"
+                    style={{
+                      width: `${Math.max(2, fraction(row, top) * 100)}%`,
+                      background: color,
+                    }}
+                  />
+                </span>
+                <span
+                  className={cn(
+                    "flex w-36 shrink-0 items-center justify-end gap-2 font-bold tabular-nums",
+                    rowH >= 4
+                      ? "text-3xl"
+                      : rowH >= 2.4
+                        ? "text-2xl"
+                        : "text-lg",
+                  )}
+                >
+                  {isOut(row) ? (
+                    <span className="rounded-full bg-rose-500/25 px-2.5 py-0.5 text-[0.7em] font-bold tracking-wide text-rose-200 uppercase">
+                      Out
+                    </span>
+                  ) : (
+                    !lives &&
+                    row.finished !== null && (
+                      <Check className="size-6 text-emerald-400" aria-hidden />
+                    )
+                  )}
+                  {show(row)}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
     </div>
   );
 }

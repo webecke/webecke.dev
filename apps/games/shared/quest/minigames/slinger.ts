@@ -26,7 +26,7 @@ export const SLINGER_MAX_SCORE = 4_500;
 export const slinger = scoreRace({
   id: 'slinger',
   name: 'Slinger Race',
-  how: 'Draw the runes the creatures carry to strip them off. Highest score in 45 seconds wins.',
+  how: 'Draw the runes the creatures carry to strip them off. Out of hearts and you’re out. The last one standing wins, or the top score at 45 seconds.',
   controls: 'Draw a line, a circle or a V on the field',
   runMs: SLINGER_RUN_MS,
   maxScore: SLINGER_MAX_SCORE,
