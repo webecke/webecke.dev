@@ -4,10 +4,11 @@
  * - /quest      how to play, and Start a party (it loads lazily, from src/App.tsx).
  * - In a room:  its banner, settings, phone and TV screens (src/party/screens/quest.tsx).
  *
- * The TV is the board: every goat on the map, hopping along as the game's events come in
- * (`usePlayback`), the standings beside it, and the round's minigame over it. A phone is
- * your goat's purse, power-ups and turn: roll, pick a way, shop, call a duel, say Ready,
- * and play the minigame.
+ * First everyone picks (`pick`): their team, and each team's piece and color
+ * (`PickPhone`; the TV's `Picking`). Then the TV is the board: every team's piece on the map,
+ * hopping along as the game's events come in (`usePlayback`), the standings beside it, and the
+ * round's minigame over it. A phone is your team's purse, power-ups and turn: roll, pick a
+ * way, shop, call a duel, say Ready, and play the minigame (with everyone's own pictures).
  */
 import { Avatar, Button, ButtonLink, Container, cn } from '@webecke/ui';
 import {
@@ -67,8 +68,9 @@ import { MAP_WORDS, wayDirection } from './maps';
 import { BoxReveal, TheBox } from './box';
 import { Die, type DieFace } from './dice';
 import { Marble } from './marbles';
-import { GoatPiece } from './piece';
-import { PIECE_COLORS } from './props';
+import { PickPhone } from './Pick';
+import { colorFor } from './props';
+import { TOKEN_NAMES, Token, TokenChip } from './tokens';
 import {
   BoxBought,
   DuelCard,
@@ -76,6 +78,7 @@ import {
   MinigameIntro,
   MomentScene,
   Payout as PayoutMoment,
+  Picking,
   RoundCard,
   TurnBanner as MomentTurn,
   type BonusAward,
@@ -93,24 +96,27 @@ const act = (send: Send, m: QuestMessage) => send({ t: 'act', m });
 
 // ---------- Pieces ----------
 
-/** Each goat's team color, by its place in the game (props.ts: color-blind safe). */
-const colorOf = (i: number) => PIECE_COLORS[i % PIECE_COLORS.length]!.hex;
+/** A team's color, as CSS (props.ts); grey until it's picked. */
+const colorOf = (p: PieceView | undefined) => colorFor(p?.color).hex;
 
-/** A piece's picture: its first person's goat (a guest has none: the piece shows a plain face). */
-const pictureOf = (p: PieceView, _i?: number) => p.players[0]?.picture ?? '';
-
-/** A goat's name: its person, or its team ("Ann & Ben"), or "Goat 3" when nobody's left on it. */
+/** A piece's name: its person, or its team ("Ann & Ben"), or "The duck" when nobody's left on it. */
 export function pieceName(p: PieceView | undefined, i: number, you?: number | null): string {
   if (!p) return 'Someone';
   if (i === you) return p.players.length > 1 ? 'Your team' : 'You';
-  return p.players.length ? p.players.map((q) => q.name).join(' & ') : `Goat ${i + 1}`;
+  if (p.players.length) return p.players.map((q) => q.name).join(' & ');
+  return p.token ? `The ${TOKEN_NAMES[p.token].toLowerCase()}` : `Team ${i + 1}`;
 }
 
-function GoatBadge({ p, i, className }: { p: PieceView; i: number; className?: string }) {
-  const first = p.players[0];
+/** A team's piece in a little round chip, in its color. */
+function TeamChip({ p, className }: { p: PieceView; className?: string }) {
+  return <TokenChip token={p.token} color={colorOf(p)} className={className} />;
+}
+
+/** Someone's own picture (minigames show people, not pieces), ringed in their team's color. */
+function Face({ name, picture, color, className }: { name: string; picture: string | null; color: string; className?: string }) {
   return (
-    <span className={cn('relative inline-flex shrink-0 rounded-full p-[3px]', className)} style={{ background: colorOf(i) }}>
-      <Avatar name={first?.name ?? `Goat ${i + 1}`} src={pictureOf(p) || null} className="size-full" />
+    <span className={cn('relative inline-flex shrink-0 rounded-full p-[3px]', className)} style={{ background: color }}>
+      <Avatar name={name} src={picture} className="size-full" />
     </span>
   );
 }
@@ -335,15 +341,10 @@ function Board({ v, play, className }: { v: QuestView; play: Playback; className
           const p = v.pieces[i];
           if (!p || !map.spaces[at.from] || !map.spaces[at.to]) return null;
           const size = 92;
+          if (!p.token) return null;
           return (
             <g key={i} transform={`translate(${x - size / 2} ${y - size * 1.46 * 0.945})`}>
-              <GoatPiece picture={pictureOf(p, i)} color={colorOf(i)} name={pieceName(p, i)} size={size} outfit={outfit} active={t?.piece === i} />
-              {p.players.length > 1 && (
-                <g transform={`translate(${size - 8} 24)`}>
-                  <circle r="16" fill="#0f172a" stroke="#fff" strokeWidth="3" />
-                  <path d="M-7 5a7 5 0 0 1 14 0M0 -1a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7" fill="#fff" />
-                </g>
-              )}
+              <Token token={p.token} color={colorOf(p)} name={`${pieceName(p, i)}: ${TOKEN_NAMES[p.token].toLowerCase()}`} size={size} outfit={outfit} active={t?.piece === i} />
             </g>
           );
         })}
@@ -405,13 +406,13 @@ export function QuestHome() {
         </Link>
         <h2 className="min-w-0 flex-1 truncate text-xl font-bold">Webecke Quest</h2>
       </div>
-      <QuestBanner>A board game on the TV with a minigame every round. Collect marbles, buy Boxes, and whoever has the most Boxes wins. 2 to 8 goats, each on their own phone.</QuestBanner>
+      <QuestBanner>A board game on the TV with a minigame every round. Pick a piece, collect marbles, buy Boxes, and whoever has the most Boxes wins. 2 to 24 people, each on their own phone.</QuestBanner>
 
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_20rem]">
         <Panel title="How it plays" icon={<Mountain className="text-primary size-5" />}>
           <ol className="grid gap-4 sm:grid-cols-2">
             <Step n={1} title="Roll">
-              Each round every goat takes a turn, last place first. Roll on your phone and hop along the map. At a fork, pick a way.
+              Each round every piece takes a turn, last place first. Roll on your phone and hop along the map. At a fork, pick a way.
             </Step>
             <Step n={2} title="Land">
               Marbles spaces pay 3, thorns cost 3. Power-ups, the Shop, Surprise cards and Duels change things up.
@@ -468,7 +469,7 @@ export function QuestHome() {
         </Panel>
         <Panel title="Teams and duels" icon={<Swords className="text-primary size-5" />}>
           <p className="text-muted-foreground text-sm">
-            Play solo, in pairs or in threes. A team shares one goat, one purse and its Boxes, and takes turns rolling. In a minigame, a team places as its best player does.
+            Play solo, or in teams of up to 2 or 3: at the start, everyone makes a team or joins one on their phone. Whoever makes a team picks its piece and color. A team shares one piece, one purse and its Boxes, and takes turns rolling. In a minigame, a team places as its best player does.
           </p>
           <p className="text-muted-foreground text-sm">
             Land on a Duel space and pick a rival: you two play a quick minigame for {DUEL_MARBLES} marbles, or for a Box if you both have one. A Shield turns a duel down.
@@ -513,13 +514,11 @@ function Segmented<T extends string | number>({
   );
 }
 
-const TEAM_NAMES: Record<Teams, string> = { solo: 'Solo', pairs: 'Pairs', threes: 'Threes' };
-
-/** How many goats `players` people make with these teams. */
-const goatsFor = (players: number, teams: Teams) => Math.ceil(players / TEAM_SIZES[teams]);
+const TEAM_NAMES: Record<Teams, string> = { solo: 'Solo', pairs: 'Up to 2', threes: 'Up to 3' };
 
 export function QuestSettings({ settings, players, onChange, disabled }: { settings: QuestSettings; players: number; onChange: (s: QuestSettings) => void; disabled?: boolean }) {
-  const goats = goatsFor(players, settings.teams);
+  const size = TEAM_SIZES[settings.teams];
+  const fewest = Math.ceil(players / size);
   return (
     <>
       <div className="flex flex-col gap-2">
@@ -566,12 +565,14 @@ export function QuestSettings({ settings, players, onChange, disabled }: { setti
           onChange={(teams) => onChange({ ...settings, teams })}
           disabled={disabled}
         />
-        <span className={cn('text-sm', goats > MAX_PIECES || goats < 2 ? 'text-destructive' : 'text-muted-foreground')}>
-          {goats > MAX_PIECES
-            ? `${players} people make ${goats} goats: at most ${MAX_PIECES}. Try bigger teams.`
-            : goats < 2
-              ? 'That’s only one team. Play solo, or with more people.'
-              : `${players} ${players === 1 ? 'person' : 'people'}: ${goats} goats.`}
+        <span className={cn('text-sm', fewest > MAX_PIECES || players < 2 ? 'text-destructive' : 'text-muted-foreground')}>
+          {fewest > MAX_PIECES
+            ? `${players} people make more than ${MAX_PIECES} ${size === 1 ? 'pieces' : 'teams'}. ${size === 3 ? 'Try fewer people.' : 'Try bigger teams.'}`
+            : players < 2
+              ? 'Quest needs at least 2 people.'
+              : size === 1
+                ? `Everyone picks a piece and a color. ${players} ${players === 1 ? 'piece' : 'pieces'}.`
+                : `The most on a team. Everyone makes a team or joins one, and each team picks a piece and a color.`}
         </span>
       </div>
       <div className="flex flex-col gap-2">
@@ -648,6 +649,7 @@ export function QuestPhone({ view, room, send, disabled }: { view: unknown; room
 
   const mine = v.you === null ? null : v.pieces[v.you]!;
   const host = room.you !== null && room.you === room.host;
+  if (v.phase === 'pick') return <PickPhone v={v} room={room} send={send} disabled={disabled} />;
   const playing = v.phase === 'minigame' && v.minigame && room.you !== null && v.minigame.players.includes(room.you);
 
   return (
@@ -660,6 +662,7 @@ export function QuestPhone({ view, room, send, disabled }: { view: unknown; room
           </p>
           {mine && (
             <span className="flex items-center gap-3 text-lg font-semibold">
+              <TeamChip p={mine} className="size-9" />
               <Marbles n={mine.marbles} />
               <Boxes n={mine.boxes} />
             </span>
@@ -721,7 +724,7 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
       return (
         <Panel>
           <p className="font-heading text-3xl font-bold">Round {v.round}</p>
-          <p className="text-muted-foreground">{v.round === 1 ? 'Goats go in a random order.' : 'Last place goes first.'}</p>
+          <p className="text-muted-foreground">{v.round === 1 ? 'Everyone goes in a random order.' : 'Last place goes first.'}</p>
         </Panel>
       );
     case 'roll':
@@ -807,7 +810,7 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
     case 'moved':
       return (
         <Panel>
-          <p className="text-muted-foreground">{myTurn ? 'Watch your goat on the TV.' : `${turnName} is moving. Watch the TV.`}</p>
+          <p className="text-muted-foreground">{myTurn ? 'Watch your piece on the TV.' : `${turnName} is moving. Watch the TV.`}</p>
         </Panel>
       );
     case 'faceoff': {
@@ -971,7 +974,7 @@ function DuelPick({ v, myTurn, turnName, send, disabled }: { v: QuestView; myTur
                 disabled={disabled || (stakes === 'box' && p.boxes < 1)}
                 onClick={() => act(send, { t: 'duel', piece: i, stakes })}
               >
-                <GoatBadge p={p} i={i} className="size-9" />
+                <TeamChip p={p} className="size-10" />
                 <span className="min-w-0 flex-1 truncate text-left">{pieceName(p, i)}</span>
                 {stakes === 'box' ? <Boxes n={p.boxes} /> : <Marbles n={p.marbles} />}
               </Button>
@@ -1000,7 +1003,7 @@ function Payout({ v, big }: { v: QuestView; big?: boolean }) {
             tie.map((i) => (
               <li key={i} className={cn('flex items-center gap-3 rounded-2xl px-3 py-2', place === 0 ? 'bg-(--brand-accent)/25 font-bold' : 'bg-muted/50')}>
                 <span className="w-6 tabular-nums">{place + 1 + pay.places.slice(0, place).reduce((n, t) => n + t.length - 1, 0)}</span>
-                <GoatBadge p={v.pieces[i]!} i={i} className={big ? 'size-14' : 'size-8'} />
+                <TeamChip p={v.pieces[i]!} className={big ? 'size-14' : 'size-9'} />
                 <span className="min-w-0 flex-1 truncate">{pieceName(v.pieces[i], i, big ? null : v.you)}</span>
                 <span className="font-semibold">+{pay.earned[i]}</span>
               </li>
@@ -1059,10 +1062,10 @@ function Standings({ v, big, tv, counts }: { v: QuestView; big?: boolean; tv?: b
           )}
         >
           <span className="w-5 text-center font-bold tabular-nums">{p.place}</span>
-          <GoatBadge p={p} i={i} className={tv ? 'size-10' : 'size-8'} />
+          <TeamChip p={p} className={tv ? 'size-11' : 'size-9'} />
           {tv ? (
             <span className="flex min-w-0 flex-1 flex-col leading-tight">
-              <span className="truncate font-semibold">{pieceName(p, i, null)}</span>
+              <span className={cn('line-clamp-2 font-semibold break-words', p.players.length > 1 && 'text-base leading-snug')}>{pieceName(p, i, null)}</span>
               <span className="flex items-center gap-3">
                 <Bump n={counts?.[i]?.marbles ?? p.marbles}>
                   <Marbles n={counts?.[i]?.marbles ?? p.marbles} className="text-base" />
@@ -1182,7 +1185,7 @@ function Toast({ e, v }: { e: QuestEvent; v: QuestView }) {
         !big && (good ? 'bg-emerald-700/90' : e.t === 'duel' ? 'bg-slate-900/90' : 'bg-rose-800/90'),
       )}
     >
-      {p && <GoatBadge p={p} i={e.piece} className={big ? 'size-24' : 'size-16'} />}
+      {p && <TeamChip p={p} className={big ? 'size-24' : 'size-16'} />}
       {(e.t === 'box' || e.t === 'deliver') && <BoxGlyph className={big ? 'size-28' : 'size-14'} />}
       {e.t === 'space' && e.marbles > 0 && <Marbles n={e.marbles} className="text-5xl" />}
       {e.t === 'item' && <span className="text-(--brand-accent)">{ITEM_ICONS[e.item]}</span>}
@@ -1229,9 +1232,53 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
   useCueOn(`draw-taps-${draw?.taps?.length ?? 0}`, draw?.taps?.length ? 'land' : null, sound.play);
   useTicks(v.endsIn, v.phase === 'roll' || v.phase === 'intro' || v.phase === 'fork' || v.phase === 'duel', sound.play);
 
-  const who = (i: number): Who => ({ name: pieceName(v.pieces[i], i), picture: pictureOf(v.pieces[i]!) || null, color: colorOf(i) });
+  // A team as the big moments show it: its piece in its color, and its name.
+  const who = (i: number): Who => ({ name: pieceName(v.pieces[i], i), token: v.pieces[i]?.token ?? null, color: colorOf(v.pieces[i]) });
   const pieceOfKey = (k: string) => v.pieces.findIndex((p) => p.players.some((q) => q.key === k));
   const introLeft = useSecondsLeft(v.phase === 'intro' ? v.endsIn : null);
+  const pickLeft = useSecondsLeft(v.phase === 'pick' ? v.endsIn : null);
+
+  if (v.phase === 'pick')
+    return (
+      <main className="quest-tv relative h-svh w-full overflow-hidden text-white">
+        <MomentScene.Provider value={v.map}>
+          <Picking
+            teams={v.pieces.map((p, i) => ({
+              key: p.players[0]?.key ?? `team-${i}`,
+              token: p.token,
+              color: p.color ? colorFor(p.color).hex : null,
+              colorName: p.color ? colorFor(p.color).name : null,
+              people: p.players.map((q) => ({ key: q.key, name: q.name, picture: q.picture })),
+            }))}
+            waiting={v.waiting.map((w) => ({ key: w.key, name: w.name, picture: w.picture }))}
+            size={v.pick?.size ?? 1}
+            secondsLeft={pickLeft ?? 0}
+            ready={!!v.pick?.ready}
+            outfit={MAP_WORDS[v.map].outfit}
+            canMake={v.pieces.length < MAX_PIECES}
+            corner={
+              <span className="flex items-center gap-1">
+                {corner}
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={full.on ? 'Leave full screen' : 'Full screen'}
+                  onClick={full.toggle}
+                  className={cn('text-white hover:bg-white/10', !full.can && 'hidden')}
+                >
+                  <Maximize />
+                </Button>
+              </span>
+            }
+          />
+        </MomentScene.Provider>
+        {!connected && (
+          <p className="absolute bottom-4 left-4 z-30 flex items-center gap-2 rounded-full bg-black/50 px-4 py-2 text-lg">
+            <WifiOff className="size-5" /> Reconnecting…
+          </p>
+        )}
+      </main>
+    );
 
   // The big moments fill the whole TV; the minigame itself sits beside the standings.
   let moment: ReactNode = null;
@@ -1251,7 +1298,7 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
         icon={<Icon className="size-full" />}
         ready={mg.players.map((k) => {
           const i = pieceOfKey(k);
-          return { name: people[k]?.name ?? '', picture: people[k]?.picture ?? null, color: i >= 0 ? colorOf(i) : undefined, ready: mg.ready.includes(k) };
+          return { name: people[k]?.name ?? '', picture: people[k]?.picture ?? null, color: i >= 0 ? colorOf(v.pieces[i]) : undefined, ready: mg.ready.includes(k) };
         })}
         secondsLeft={introLeft ?? 0}
         seconds={INTRO_MS / 1000}
@@ -1262,15 +1309,15 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
       <div className="quest-card absolute inset-0 overflow-hidden rounded-[2rem] bg-slate-950/92 text-white">
         {mg.duel && (
           <div className="absolute inset-x-0 top-4 z-10 flex items-center justify-center gap-6 text-4xl font-bold">
-            <GoatBadge p={v.pieces[mg.duel.a]!} i={mg.duel.a} className="size-16" />
+            <DuelFace v={v} piece={mg.duel.a} keys={mg.players} />
             <span className="font-heading">{pieceName(v.pieces[mg.duel.a], mg.duel.a)}</span>
             <Swords className="text-(--brand-accent) size-12" />
             <span className="font-heading">{pieceName(v.pieces[mg.duel.b], mg.duel.b)}</span>
-            <GoatBadge p={v.pieces[mg.duel.b]!} i={mg.duel.b} className="size-16" />
+            <DuelFace v={v} piece={mg.duel.b} keys={mg.players} />
             <span className="text-2xl opacity-80">for {mg.duel.stakes === 'box' ? 'a Box' : `${DUEL_MARBLES} marbles`}</span>
           </div>
         )}
-        <MinigameTv id={mg.id} view={mg.view} people={people} players={mg.players} you={null} send={() => {}} disabled colors={Object.fromEntries(mg.players.map((k) => [k, colorOf(Math.max(0, pieceOfKey(k)))]))} />
+        <MinigameTv id={mg.id} view={mg.view} people={people} players={mg.players} you={null} send={() => {}} disabled colors={Object.fromEntries(mg.players.map((k) => [k, colorOf(v.pieces[pieceOfKey(k)])]))} />
       </div>
     );
   } else if (v.phase === 'payout' && v.payout) {
@@ -1296,7 +1343,8 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
     const team = v.pieces[t.piece]!.players.length > 1;
     status = (
       <span className="flex min-w-0 items-center justify-end gap-3">
-        <GoatBadge p={v.pieces[t.piece]!} i={t.piece} className="size-12" />
+        <TeamChip p={v.pieces[t.piece]!} className="size-12" />
+        {team && roller && <Face name={roller} picture={people[t.roller ?? '']?.picture ?? null} color={colorOf(v.pieces[t.piece])} className="-ml-5 size-9 self-end" />}
         <span className="truncate">
           {v.phase === 'roll'
             ? `${team && roller ? roller : who}: roll on your phone`
@@ -1351,7 +1399,7 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
         )}
         {boardLive && v.phase === 'roll' && t && !play.die?.rolling && (
           <div className="pointer-events-none absolute inset-0">
-            <MomentTurn key={`${v.round}-${v.turnAt}-${t.piece}`} {...who(t.piece)} />
+            <TurnMoment v={v} piece={t.piece} roller={t.roller} who={who(t.piece)} />
           </div>
         )}
         {boardLive && play.showing && <Toast e={play.showing} v={v} />}
@@ -1402,6 +1450,21 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
       </aside>
     </main>
   );
+}
+
+/** Whose turn: the team's piece, big; in a team, the name and a small picture of who rolls, so they know to pick up their phone. */
+function TurnMoment({ v, piece, roller, who }: { v: QuestView; piece: number; roller: string | null; who: Who }) {
+  const p = v.pieces[piece];
+  const r = p && p.players.length > 1 ? p.players.find((q) => q.key === roller) : undefined;
+  return <MomentTurn key={`${v.round}-${v.turnAt}-${piece}`} {...who} {...(r ? { name: r.name, face: r.picture } : {})} />;
+}
+
+/** Who plays a duel for a team (its roller), as their own picture: minigames show people. */
+function DuelFace({ v, piece, keys }: { v: QuestView; piece: number; keys: string[] }) {
+  const p = v.pieces[piece];
+  const q = p?.players.find((x) => keys.includes(x.key)) ?? p?.players[0];
+  if (!p || !q) return null;
+  return <Face name={q.name} picture={q.picture} color={colorOf(p)} className="size-16" />;
 }
 
 function TvSeconds({ ms }: { ms: number | null }) {

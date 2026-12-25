@@ -18,12 +18,9 @@ export interface StandingRow extends Who {
   marbles: number;
 }
 
-export interface BonusAward {
+export interface BonusAward extends Who {
   /** "Most minigames won". */
   title: string;
-  name: string;
-  picture?: string | null;
-  color?: string;
 }
 
 /** Seconds per Bonus Box award. */
@@ -65,7 +62,7 @@ export function FinalStandings({ rows, bonus = [] }: { rows: StandingRow[]; bonu
                 <div key={w.key} className="relative flex flex-col items-center">
                   <Crown className="quest-crown -mb-[1.4rem] size-[6.5rem] fill-[#ffd36a] text-[#a8670e] drop-shadow-[0_0.3rem_0.6rem_rgb(0_0_0/0.4)]" strokeWidth={1.4} aria-hidden style={{ animationDelay: at(0.9) }} />
                   <Burst delay={start + 1.3} count={14} distance={11} className="top-[60%]" />
-                  <Portrait name={w.name} picture={w.picture} color={w.color} className={cn('quest-m-float quest-portrait-gold', winners.length > 2 ? 'size-[9rem]' : winners.length > 1 ? 'size-[11rem]' : bonus.length ? 'size-[11rem]' : 'size-[15rem]', '[--ring:0.7rem]')} />
+                  <Portrait name={w.name} picture={w.picture} token={w.token} color={w.color} className={cn('quest-m-float quest-portrait-gold', winners.length > 2 ? 'size-[9rem]' : winners.length > 1 ? 'size-[11rem]' : bonus.length ? 'size-[11rem]' : 'size-[15rem]', '[--ring:0.7rem]')} />
                 </div>
               ))}
             </div>
@@ -93,7 +90,7 @@ export function FinalStandings({ rows, bonus = [] }: { rows: StandingRow[]; bonu
               <ul className="quest-rise mt-[1.2rem] flex flex-col items-center gap-[0.4rem]" style={{ animationDelay: at(1.4) }} aria-label="Bonus Boxes">
                 {bonus.map((b) => (
                   <li key={b.title} className="flex items-center gap-[0.5rem] rounded-full bg-[#1b0f36]/75 py-[0.25rem] pr-[0.9rem] pl-[0.25rem] text-[1.2rem] text-white ring-1 ring-[#ffd36a]/40">
-                    <Portrait name={b.name} picture={b.picture} color={b.color} className="size-[2.2rem] [--ring:0.15rem]" />
+                    <Portrait name={b.name} picture={b.picture} token={b.token} color={b.color} className="size-[2.2rem] [--ring:0.15rem]" />
                     <span className="font-semibold">{b.name}</span>
                     <span className="text-white/70">{b.title}</span>
                   </li>
@@ -112,7 +109,7 @@ export function FinalStandings({ rows, bonus = [] }: { rows: StandingRow[]; bonu
                   style={{ animationDelay: at(1.8 + i * 0.12) }}
                 >
                   <span className="font-heading w-[3rem] text-center text-[1.7rem] font-bold text-white/70">{ordinal(place)}</span>
-                  <Portrait name={r.name} picture={r.picture} color={r.color} className={cn(others.length > 6 ? 'size-[3rem] [--ring:0.18rem]' : 'size-[3.6rem] [--ring:0.22rem]')} />
+                  <Portrait name={r.name} picture={r.picture} token={r.token} color={r.color} className={cn(others.length > 6 ? 'size-[3rem] [--ring:0.18rem]' : 'size-[3.6rem] [--ring:0.22rem]')} />
                   <span className="min-w-0 flex-1 truncate text-[1.6rem] font-semibold text-white">{r.name}</span>
                   <span className="flex items-center gap-[0.3rem] text-[1.6rem] font-bold text-white tabular-nums" aria-label={`${r.boxes} ${r.boxes === 1 ? 'Box' : 'Boxes'}`}>
                     <PlaceholderBox className="size-[2.2rem]" />
@@ -155,7 +152,7 @@ function BonusReveal({ bonus, leaveAt }: { bonus: BonusAward[]; leaveAt: number 
               <div className="quest-card-flip col-start-1 row-start-1 flex flex-col items-center gap-[1rem] rounded-[2rem] bg-gradient-to-b from-[#3a2470] to-[#1b0f3d] px-[1.6rem] pt-[1.6rem] pb-[1.4rem] text-center shadow-[0_1rem_3rem_rgb(0_0_0/0.45)] ring-2 ring-[#ffd36a]/70" style={{ animationDelay: `${at + 0.3}s` }}>
                 <p className="font-heading min-h-[4.6rem] text-[2rem] leading-tight font-bold text-[#ffd36a]">{b.title}</p>
                 <span className="relative">
-                  <Portrait name={b.name} picture={b.picture} color={b.color} className="size-[10rem] [--ring:0.4rem]" />
+                  <Portrait name={b.name} picture={b.picture} token={b.token} color={b.color} className="size-[10rem] [--ring:0.4rem]" />
                   <Burst delay={at + 0.6} count={10} distance={8} />
                 </span>
                 <p className="w-full truncate text-[2.2rem] font-bold text-white">{b.name}</p>

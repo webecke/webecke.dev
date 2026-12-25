@@ -755,9 +755,21 @@ with the shelf's games going by while none is picked (`.party-marquee` in
 
 **Webecke Quest** (`/quest`; its id is `quest`; design in `docs/quest.md`) is a party board
 game for 2 to 24 people on the room's TV, each on their own phone, played only in a Webecke
-Party room (it needs a TV). Minigames pay **marbles**; dice move your goat; at the summit
+Party room (it needs a TV). Minigames pay **marbles**; dice move your piece; at the summit
 marbles buy a **Box** (a plain brown shipping box, the family joke). The most Boxes wins,
 then marbles: they "won all the marbles".
+
+- **First, everyone picks** (the rules' `pick` phase; `docs/quest.md` has it all). Solo,
+  everyone is their own piece at once; in Up to 2 or Up to 3 (`pairs`, `threes`: the most
+  on a team), people **make a team** or **join** one on their phone, and leave or switch
+  until it starts. A team's maker (its first person, on a team of one too) picks its
+  **piece** (`TOKEN_IDS`, 14: a Box, potato, surf boat, cheese, duck, marble, goat bell,
+  truck, rocket, teapot, sushi roll, mushroom, pinecone, cactus) and **color**
+  (`COLOR_IDS`, 12), each unique (`shared/quest/tokens.ts`). The messages are `make`,
+  `join`, `leave`, `token`, `color` and the host's `go`. It starts at the host's Start, 10
+  seconds after everyone's set, or after 90 seconds: anyone left goes to the team with room
+  that has fewest, and missing picks are filled free at random (`beginGame`). The TV
+  (`moments/Picking.tsx`) shows the teams forming live; the phone is `Pick.tsx`.
 
 - **The board** (`shared/quest/maps/`; the host picks one in Quest's settings, Goat
   Mountain by default). A fork's `next[0]` is the short way (straight on, on a grid). The
@@ -780,7 +792,7 @@ then marbles: they "won all the marbles".
   their phone (20 seconds, then it rolls by itself), picks a way at a fork and shops. Then
   a minigame for everyone pays 10/7/5/3, then 1; the last 3 rounds pay double. 6, 10 or 15
   rounds; solo, pairs or threes (a team shares a goat, a purse and its power-ups, and takes
-  turns rolling; its place in a minigame is its best player's). At most 8 goats.
+  turns rolling; its place in a minigame is its best player's). At most 8 pieces.
 - **Power-ups** (`shared/quest/items.ts`; carry 3): double die, steady die (1–3), gamble die
   (0 or 10), extra roll, and a shield that turns down a duel. **Duels**: landing on one
   picks a rival, for up to 10 marbles or a Box if both have one; the TV shows a face-off
@@ -860,9 +872,10 @@ then marbles: they "won all the marbles".
   `src/games/quest/minigames/<id>.tsx` (each its own download, fetched when Quest picks it),
   and a line in each `index`. `tests/quest-minigames.test.ts` plays every listed minigame to
   the end, as a round and a duel, with nobody playing and with someone leaving.
-- **People coming and going**: a latecomer joins at the next round (solo, a new goat with the
-  fewest marbles; in teams, the smallest team), and a goat whose people all left plays
-  itself.
+- **People coming and going**: in the pick step, newcomers pick and leavers free their
+  spot. After it, a latecomer joins at the next round (solo, a new piece with a free piece
+  and color and the fewest marbles; in teams, the smallest team), and a piece whose people
+  all left plays itself.
 - **The TV keeps step with the game.** Each change adds events (a roll, a move, a space, a
   Box…), and `showMs` says how long the TV takes to show each; the rules start every wait
   from when the TV will have shown them all (`showUntil`), so phones never run ahead of the
@@ -876,8 +889,10 @@ then marbles: they "won all the marbles".
   across the water to its new beach or beaming out and into its new room (`Delivery`). Sounds are made on the page (`sound.ts`), on until turned off.
 - **The art** is drawn in code (`tests/quest-art.test.ts` checks it): the board
   (`board/`: each map's scene, its way between spaces, and the spaces, themed per map), the Box, marbles, dice and power-up cards (`box.tsx`, `marbles.tsx`,
-  `dice.tsx`, `art.tsx`), and each goat as a game piece in its team's color (`piece.tsx`,
-  `PIECE_COLORS` in `props.ts`: color-blind safe) with the person's own goat in it.
+  `dice.tsx`, `art.tsx`), and each team's piece, a token in its color with dark outlines on a little base, wearing
+  the map's hat (`tokens.tsx`; the hats are `piece.tsx`; the 12 colors are `PIECE_COLORS`
+  in `props.ts`, and the phone marks taken ones with a cross, not color alone). The board
+  shows pieces only; minigames show people's own pictures, ringed in their team's color.
 
 **Table games** (most of the turn-based type) are games for 2 to 4 seats played at a shared
 **table** (`shared/table/`): online by a join code (`/<game>/<CODE>`, the same
@@ -1691,7 +1706,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/dots/` | Dots and Boxes' pages (`DotsPages.tsx`; they load lazily), the paper (`Board.tsx`), its drawing (`draw.tsx`: lines, dots, boxes and marks, which Speed Dots shares) and icon |
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`: Host a game opens a party room with Undertow picked) and practice (`Practice.tsx`). Its screens in a party room (`Party.tsx`: the phone, the host's rules (`Rules.tsx`) and the TV), the dive (`Screen.tsx`: the reveal, play, meetings and the end), the map on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons and stick over it (`PlayField.tsx`), the small map, the big one and the host's map picker (`MapView.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), the TV's screen (`TvGame.tsx`), how a sabotage looks on both (`Emergency.tsx`: the alarm frame, the splash when one starts or is fixed, what to fix) and the art (`art.tsx`) |
-| `src/games/quest/` | Webecke Quest's pages (`QuestPages.tsx`: `/quest`, and its banner, settings, phone and TV in a party room, `src/party/screens/quest.tsx`), the TV's playback of the game's events (`usePlayback.ts`), the minigames' screens (`minigames/`: one file each, `index.tsx` lists them and loads them when picked, `types.tsx` what they all get) and the kits' (`kits/`), the board (`board/`), the props (`box.tsx`, `marbles.tsx`, `dice.tsx`, `piece.tsx`, `art.tsx`, `props.ts`), the TV's big moments (`moments/`) and sounds (`sound.ts`) |
+| `src/games/quest/` | Webecke Quest's pages (`QuestPages.tsx`: `/quest`, and its banner, settings, phone and TV in a party room, `src/party/screens/quest.tsx`), the TV's playback of the game's events (`usePlayback.ts`), the minigames' screens (`minigames/`: one file each, `index.tsx` lists them and loads them when picked, `types.tsx` what they all get) and the kits' (`kits/`), the board (`board/`), the props (`box.tsx`, `marbles.tsx`, `dice.tsx`, `tokens.tsx`, `piece.tsx`, `art.tsx`, `props.ts`), the pick step on a phone (`Pick.tsx`), the TV's big moments (`moments/`, the pick step's `Picking.tsx` too) and sounds (`sound.ts`) |
 | `src/games/tuned/` | Tuned In's pages (`TunedPages.tsx`): the front page (it loads lazily; its Start a party opens a room with Tuned In picked), and the screens a party room shows (`src/party/screens/tuned.tsx`): the setup (`TunedSettings`), a game on a phone (`TunedPlay`: the clue, tuning, the reveal, the end, the room and the host's tools) and on the TV (`TunedTvScreen`). Also the dial (`Dial.tsx`: the signal, the bands, your needle, everyone's at the reveal; `geometry.ts` places them), the TV's sounds (`sound.ts`, `cues.ts`) and the icon (`art.tsx`) |
 | `src/party/` | Webecke Party's pages (`PartyPages.tsx`; they load lazily): `/party` (start one, join one, the shelf), a room on a phone (taking a seat, the lobby with Pick a game and the game picked, who's in, What next?, people and wins, tonight's games, and each game), and the room on a TV. Opening a room (`open.ts`: `useOpenParty(game?)`, for the party's page and a game's Host button, which opens it with that game picked). Each game's card (`shelf.ts`), its screens (`screens/<id>.tsx`, each its own download; `activities.tsx` loads them) the phone's own seat id and last room (`storage.ts`: when it was last there, kept fresh while seated) and Back to your party (`back.ts`: that room, if it was there in the last hour and the room is still going) |
 | `src/build.ts`, `shared/build.ts`, `worker/build.ts`, `src/components/ErrorScreen.tsx`, `src/components/BackToFullscreen.tsx` | Moving a page open across a deploy onto the new build, and the screen that shows instead of a blank page when something breaks |

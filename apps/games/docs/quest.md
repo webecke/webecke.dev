@@ -2,8 +2,8 @@
 
 **Status:** built, with three maps. What's done and what's next is [plan.md](plan.md).
 
-Webecke Quest is a board game for a room full of people. Everyone's goat travels a map on
-the TV, one turn at a time. Between turns everyone plays a short minigame on their phone
+Webecke Quest is a board game for a room full of people. Each player, or each team, picks a
+piece and a color, and the pieces travel a map on the TV, one turn at a time. Between turns everyone plays a short minigame on their phone
 to win **marbles**. Marbles buy **Boxes**, and whoever has the most Boxes at the end won
 all the marbles.
 
@@ -32,7 +32,7 @@ itself.
 | --- | --- |
 | **Quest** | One game of Webecke Quest, inside a party room |
 | **Map** | Where the game happens. Each map has its own shape and its own theme |
-| **Piece** | What moves on the map: a player, or a team. It's the player's own goat, dressed for the map |
+| **Piece** | What moves on the map: a player, or a team. A little token (a potato, a surf boat, a cheese…) in the team's color, dressed for the map |
 | **Marbles** | The money. Won in minigames and found on the map |
 | **Box** | What wins. A plain brown shipping box, bought with marbles |
 | **Power-up** | Something a piece carries and uses on its turn: another die, an extra roll, a shield |
@@ -57,12 +57,43 @@ a game show host, hands the stage to a different act each round, then reads the
 scoreboard and pays out in marbles. Each act (a minigame) doesn't know it's on a show. It
 plays its round and says who came first.
 
+## Picking teams, pieces and colors
+
+Every Quest starts with a pick step (the rules' `pick` phase), before round 1. The TV shows
+it live as it happens, and each phone does its part.
+
+- **Solo:** everyone is their own piece at once, and picks a piece and a color.
+- **Pairs and threes:** the setting is the most on a team (Up to 2, Up to 3). On their
+  phone, everyone **makes a team** or **joins** one with room. Whoever makes a team (its
+  first person) picks its piece and color, even on a team of one; if they leave it, the
+  next person on it picks, and the picks stay. People can leave or switch teams until it
+  starts. At most 8 teams.
+- **No two teams have the same piece or the same color.** 14 pieces (`TOKEN_IDS` in
+  `shared/quest/tokens.ts`): the Box, a potato, a surf boat, a cheese, a duck, a marble,
+  a goat bell, a truck, a rocket, a teapot, a sushi roll, a mushroom, a pinecone and a
+  cactus. 12 colors (`COLOR_IDS`): red, orange, yellow, lime, green, teal, sky, blue,
+  purple, pink, brown and white.
+- **It starts** when the host taps Start (any time), 10 seconds after everyone's on a team
+  with both picks made (`PICK_READY_MS`), or when the 90 seconds run out (`PICK_MS`),
+  whichever is first. Then anyone not on a team goes to the team with room that has the
+  fewest people, or makes their own if there's room for another team, and any team still
+  missing a piece or a color gets a free one at random. If everyone ended up on one team,
+  the last of them makes a second. Quest needs 2 pieces.
+- **The TV** (`Picking`, `moments/Picking.tsx`) shows every team as a card: its piece
+  pops in and the card turns its color when the maker picks, people's faces drop in under
+  it when they join and slide away when they leave, and anyone not on a team waits at the
+  side. A clock counts down, and "Everyone's ready! Starting in 7" when all is set.
+- **The phone** (`Pick.tsx`): Make a team, or Join a team (each team's piece, color and
+  people; full ones greyed); the maker's grid of pieces and row of colors, with ones
+  another team has greyed and crossed, and a preview of the piece in its hat; everyone
+  else on the team sees "Ann is picking your piece". The host's phone has Start.
+
 ## A round
 
 1. **Turns, one piece at a time,** last place first (fewest Boxes, then fewest marbles).
    Each round the order is worked out again.
 2. **On your turn,** your phone shows your power-ups, if any (use one now or keep it),
-   then the die. Tap to stop it. The TV shows the roll and your goat moving. At a fork,
+   then the die. Tap to stop it. The TV shows the roll and your piece moving. At a fork,
    your phone asks which way. A turn has 20 seconds to roll, or the die rolls itself.
 3. **The space you land on does its thing** (see "Goat Mountain"). Passing the Box with
    enough marbles buys it on the way; passing a Shop stops you there to decide.
@@ -80,15 +111,18 @@ and about 5 with 8, so the setup screen shows the time for the pieces in the roo
 
 ## Teams
 
-The host picks **solo**, **pairs** or **threes** when setting up.
+The host picks **Solo**, **Up to 2** or **Up to 3** (`solo`, `pairs`, `threes`) when
+setting up; people pick their own teams in the pick step.
 
-- **A team is one piece:** one goat on the map, one purse of marbles, one Box count, one
+- **A team is one piece:** one piece on the map, one purse of marbles, one Box count, one
   set of power-ups. So 8 people in pairs take 4 turns a round, not 8.
 - **Its players take turns rolling,** one after another each turn. Any of them can pick
   the way at a fork, use a power-up or decide at the Shop.
 - **Everyone still plays every minigame** on their own phone. A team's place is its best
   player's place. Some minigames are two sides, made of whole teams.
-- **The team's piece** is the goat of whoever's rolling this turn.
+- **The board shows pieces only,** never profile pictures. Whose turn it is shows the
+  team's piece big with the name of who's rolling, and their small picture beside it in a
+  team. Minigames show people's own pictures, ringed in their team's color.
 
 Solo suits up to about 5 people; teams suit more. There are at most 8 pieces, so pairs
 take up to 16 people and threes up to 24.
@@ -122,8 +156,8 @@ marbles to whoever has the fewest). The deck is shuffled with the room's dice.
 
 The host picks the map in Quest's settings; Goat Mountain is the default. Each map has its
 own shape and theme. The spaces, the marbles and the price of the Box stay the same, and
-everyone is still their own goat, dressed for the map (a beanie, a pirate hat, a headset
-with an antenna).
+the pieces dress for the map (a beanie, a pirate hat, a headset with an antenna; the surf
+boat goes bare).
 
 | Shape | Theme | The Box |
 | --- | --- | --- |
@@ -237,14 +271,15 @@ others during a duel, or people watching) sees it on the TV.
 
 ## People coming and going
 
-- **Someone's phone goes** mid-Quest: their goat stays. The die rolls itself on their turn,
+- **Someone's phone goes** mid-Quest: their piece stays. The die rolls itself on their turn,
   forks take the first way, the Shop and Duel spaces pass, and they come last in minigames
   until they're back. In a team, their teammates carry on for them.
-- **Someone arrives late:** they join at the next round. With teams, they join the
-  smallest team. Solo, they get a new piece at the start with as many marbles as whoever
-  has the fewest, and no Boxes.
-- **Pieces:** someone signed in is their own personality goat. A guest gets one of the
-  goats nobody in the room is using, for this Quest.
+- **During the pick step,** someone who arrives picks like everyone else (solo, they get
+  their own piece at once), and someone who leaves frees their spot; a team left empty is
+  gone.
+- **Someone arrives late,** after it: they join at the next round. With teams, they join
+  the smallest team. Solo, they get a new piece at the start, with a free piece and color
+  nobody has, as many marbles as whoever has the fewest, and no Boxes.
 
 ## How it's built
 
@@ -255,13 +290,15 @@ holds the map, the pieces, the round and, while a minigame is on, the minigame's
 
 ```ts
 interface QuestData {
-  phase: 'turn' | 'decide' | 'intro' | 'minigame' | 'payout' | 'bonus' | 'over';
+  phase: 'pick' | 'turn' | 'decide' | 'intro' | 'minigame' | 'payout' | 'bonus' | 'over';
   map: MapId;
   round: number;
   rounds: 6 | 10 | 15;
   teams: 'solo' | 'pairs' | 'threes';
   pieces: {
-    players: string[];          // seat keys; one when solo
+    players: string[];          // seat keys; one when solo; the first picks for the team
+    token: TokenId | null;      // the piece, picked in the pick step
+    color: ColorId | null;
     roller: number;             // whose turn to roll, in a team
     at: number;                 // the space
     marbles: number;
@@ -269,6 +306,8 @@ interface QuestData {
     powerUps: PowerUpId[];      // up to 3
   }[];
   turn: number;                 // which piece is moving, in this round's order
+  waiting: string[];            // not on a piece yet: in the pick step, or latecomers
+  pickEnds: number;             // when the pick step ends by itself
   box: { space: number; price: number };
   minigame: { id: MinigameId; data: unknown; players: string[] } | null;
   // the Surprise deck, the minigames played, the tallies for Bonus Boxes…
@@ -334,10 +373,10 @@ Small changes inside `apps/games/` (`shared/party/`, `worker/party/`), each test
 
 ### Screens
 
-- **TV:** the map with every piece, the Box, a scoreboard down the side (Boxes, marbles,
+- **TV:** first the pick step (above). Then the map with every piece, the Box, a scoreboard down the side (Boxes, marbles,
   power-ups) and the round. During a minigame, the minigame's TV screen with the Quest
   strip.
-- **Phone:** your piece's marbles, Boxes, power-ups and place; on your turn, power-ups,
+- **Phone:** first the pick step. Then your piece's marbles, Boxes, power-ups and place; on your turn, power-ups,
   the die and the fork; the Shop, the Box and the Duel when you reach them; Ready on the
   intro card; then the minigame's phone screen.
 

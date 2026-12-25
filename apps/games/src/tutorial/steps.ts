@@ -740,7 +740,7 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
   quest: [
     {
       title: 'A party game on the TV',
-      text: 'It’s played in a Webecke Party with a TV. Each of you is a goat on the map the host picks, or a team shares one.',
+      text: 'It’s played in a Webecke Party with a TV. Each of you, or each team, picks a piece and a color to hop along the map.',
       art: 'quest-1',
     },
     {

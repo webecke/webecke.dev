@@ -1,6 +1,7 @@
 /**
- * Whose turn it is: a ribbon in their color whips across the screen with their picture
- * and "Ann's turn". It dims what's behind it rather than hiding it, so it can sit over the
+ * Whose turn it is: a ribbon in their color whips across the screen with their team's piece
+ * (or their picture) and "Ann's turn", with a small picture of who rolls (`face`) when that
+ * helps tell who should pick up their phone. It dims what's behind it rather than hiding it, so it can sit over the
  * board. About 2 seconds.
  */
 import type { Vars, Who } from './parts';
@@ -18,7 +19,7 @@ const STREAKS: [number, number, number][] = [
   [77, 9, 0.42],
 ];
 
-export function TurnBanner({ name, picture, color }: Who) {
+export function TurnBanner({ name, picture, color, token, face }: Who & { face?: string | null }) {
   const who = color ?? NO_COLOR;
   return (
     <section aria-label={`${name}’s turn`} className="quest-moment absolute inset-0 isolate overflow-hidden" style={{ '--who': who } as Vars}>
@@ -35,9 +36,10 @@ export function TurnBanner({ name, picture, color }: Who) {
           </span>
           <div className="relative flex w-full items-center justify-center gap-[2.4rem] pr-[4rem]">
             <span className="quest-turn-face inline-flex shrink-0 rotate-[4deg]">
-              <Portrait name={name} picture={picture} color={who} className="size-[13rem] [--ring:0.65rem]" />
+              <Portrait name={name} picture={picture} color={who} token={token} className="size-[13rem] [--ring:0.65rem]" />
             </span>
             <h2 role="status" aria-live="polite" className="quest-turn-words font-heading flex max-w-[56rem] min-w-0 rotate-[4deg] text-[6.2rem] leading-[1.15] font-bold whitespace-nowrap text-white">
+              {face !== undefined && <Portrait name={name} picture={face} color={who} className="mr-[1.4rem] size-[6rem] shrink-0 self-center [--ring:0.3rem]" />}
               <span className="min-w-0 truncate">{name}</span>
               <span className="shrink-0 text-[#ffd36a]">’s turn</span>
             </h2>
