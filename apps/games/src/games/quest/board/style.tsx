@@ -1,7 +1,8 @@
 /**
  * The board's motion: drifting clouds, the waterfall, the glow on spaces you can land
  * on; on the isles the swell, the ship bobbing in its wake and the volcano's smoke; on the
- * station twinkling stars, blinking lights, the reactor's spin and the lab's bubbles. All
+ * station twinkling stars, blinking lights, the reactor's spin and the lab's bubbles; at a
+ * fork, dots marching down each way's arrow and its badge pulsing. All
  * of it stops for people who reduce motion.
  */
 const CSS = `
@@ -30,8 +31,12 @@ const CSS = `
 .qb-spin{animation:qb-spin 9s linear infinite}
 @keyframes qb-spin{to{transform:rotate(360deg)}}
 .qb-bubble{animation:qb-bubble 2.4s ease-in infinite}
+.qb-march{animation:qb-march 0.9s linear infinite}
+@keyframes qb-march{to{stroke-dashoffset:-26.1}}
+.qb-pulse{transform-box:fill-box;transform-origin:center;animation:qb-pulse 1.6s ease-in-out infinite}
+@keyframes qb-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
 @keyframes qb-bubble{from{transform:translateY(0);opacity:.9}to{transform:translateY(-14px);opacity:0}}
-@media (prefers-reduced-motion:reduce){.qb-cloud,.qb-fall,.qb-ring,.qb-glow,.qb-swell,.qb-bob,.qb-wake,.qb-smoke,.qb-twinkle,.qb-blink,.qb-spin,.qb-bubble{animation:none}}
+@media (prefers-reduced-motion:reduce){.qb-cloud,.qb-fall,.qb-ring,.qb-glow,.qb-swell,.qb-bob,.qb-wake,.qb-smoke,.qb-twinkle,.qb-blink,.qb-spin,.qb-bubble,.qb-march,.qb-pulse{animation:none}}
 `;
 
 export function BoardStyle() {

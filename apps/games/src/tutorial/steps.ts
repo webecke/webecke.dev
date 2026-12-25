@@ -560,7 +560,7 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
   filler: [
     {
       title: 'Pick a color',
-      text: 'You start with one corner. Pick a color and all your land turns that color, taking the free tiles of it that touch you.',
+      text: 'You start with one corner. Pick a color, then Send: all your land turns that color, taking the free tiles of it that touch you. The lightning bolt skips Send.',
       art: 'filler-1',
     },
     {
@@ -577,7 +577,7 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
   dots: [
     {
       title: 'Draw a line',
-      text: 'Take turns joining two dots next to each other. On a phone, tap a line to pick it, then tap again to draw it.',
+      text: 'Take turns joining two dots next to each other. Tap a line to pick it, then tap Send to draw it.',
       art: 'dots-1',
     },
     {

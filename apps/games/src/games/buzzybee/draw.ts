@@ -477,6 +477,12 @@ export function drawBee(c: CanvasRenderingContext2D, x: number, y: number, angle
   c.restore();
 }
 
+/** The meadow without a bee: sky, hills, grass and the trunks, in world units. Quest's race draws everyone's bees on it. */
+export function drawMeadow(c: CanvasRenderingContext2D, s: BeeState, p: Palette) {
+  drawBackground(c, s, p);
+  for (const t of s.trunks) drawTrunk(c, p, t);
+}
+
 export function draw(el: HTMLCanvasElement | null, s: BeeState, fx: Fx, p: Palette) {
   if (!el) return;
   const w = el.clientWidth;
@@ -492,8 +498,7 @@ export function draw(el: HTMLCanvasElement | null, s: BeeState, fx: Fx, p: Palet
   c.setTransform(dpr * k, 0, 0, dpr * k, 0, 0);
   c.save();
   if (fx.shake > 0) c.translate((Math.random() - 0.5) * 8 * fx.shake, (Math.random() - 0.5) * 8 * fx.shake);
-  drawBackground(c, s, p);
-  for (const t of s.trunks) drawTrunk(c, p, t);
+  drawMeadow(c, s, p);
 
   // Puffs behind the bee.
   for (const q of fx.puffs) {
