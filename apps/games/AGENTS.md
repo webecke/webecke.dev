@@ -643,7 +643,8 @@ TV ones too, go to wherever the code is now (`CodeForward`), or say it's gone.
   `useTuningIn` in `Dial.tsx`).
 - **Three or more write together** (`WRITE_TOGETHER`, counted at the start). In the
   `write` phase everyone gets all their prompts at once and locks in a clue for each; they
-  can change one until the last is in. The TV shows each person's picture climbing a step
+  can change one until the last is in. A phone shows them one at a time, under a bar with a
+  piece for each (tap one to go to it), then as a list once they're all in. The TV shows each person's picture climbing a step
   a clue. Then the clues play one by one (`clueOrder`): a random order, everyone's first
   before anyone's second, and nobody twice running unless only theirs are left. Nobody is
   told whose is next. The host can start with what's in; clues never locked in are left

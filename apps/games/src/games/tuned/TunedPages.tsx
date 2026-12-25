@@ -367,9 +367,15 @@ export function TunedSettings({ settings, players, onChange, disabled }: { setti
   );
 }
 
-/** Three or more: everyone writes a clue for each of their own prompts, at the same time. */
+/**
+ * Everyone writing: your clues one at a time, under a bar with a piece for each. Locking one
+ * in moves to the next that's still empty; tapping a piece goes to that one. Once they're
+ * all in, they're a list, and any can still be changed until the last person is done.
+ */
 function Writing({ g, send, disabled }: StageProps) {
   const prompts = g.you?.prompts ?? [];
+  // The one gone to by tapping; otherwise the first that's still empty.
+  const [picked, setPicked] = useState<number | null>(null);
   const done = prompts.filter((p) => p.text !== null).length;
   const waiting = g.players.filter((p) => p.written < p.toWrite && p.key !== g.you?.key);
   if (!prompts.length)
@@ -378,65 +384,120 @@ function Writing({ g, send, disabled }: StageProps) {
         <p className="text-lg">Everyone’s writing their clues{g.waiting > 0 ? `. ${g.waiting} still to finish.` : '.'}</p>
       </Panel>
     );
+  const many = prompts.length > 1;
+  const empty = prompts.findIndex((p) => p.text === null);
+  const at = picked !== null && prompts[picked] ? picked : empty;
+  const prompt = prompts[at];
   return (
     <>
-      <Panel
-        title={done === prompts.length ? 'Your clues are in' : prompts.length === 1 ? 'Write your clue' : `Write your ${prompts.length} clues`}
-        icon={<Mic className="text-(--brand-accent) size-5" />}
-      >
+      <Panel title={done === prompts.length ? 'Your clues are in' : many ? `Write your ${prompts.length} clues` : 'Write your clue'} icon={<Mic className="text-(--brand-accent) size-5" />}>
         <p className="text-muted-foreground" role="status">
           {done === prompts.length
             ? `Waiting for ${waiting.length === 1 ? waiting[0]!.name : `${waiting.length} others`}. You can still change yours.`
-            : `Only you can see your signals. Give a clue that sits right at each one.${prompts.length > 1 ? ` ${done} of ${prompts.length} locked in.` : ''}`}
+            : `Only you can see your signal. Give a clue that sits right at it.${many ? ` ${done} of ${prompts.length} locked in.` : ''}`}
         </p>
+        {many && <ClueBar prompts={prompts} at={prompt ? at : null} onPick={setPicked} />}
       </Panel>
-      {prompts.map((p, i) => (
-        <PromptCard key={i} prompt={p} label={prompts.length > 1 ? `Clue ${i + 1} of ${prompts.length}` : 'Your clue'} index={i} send={send} disabled={disabled} />
-      ))}
+      {prompt ? (
+        <PromptCard
+          // Its own card for each clue, so what's typed and the dial's sweep stay with it.
+          key={at}
+          prompt={prompt}
+          label={many ? `Clue ${at + 1} of ${prompts.length}` : 'Your clue'}
+          focus={done > 0 || picked !== null}
+          onClue={(text) => {
+            send({ t: 'clue', i: at, text });
+            setPicked(null);
+          }}
+          onSwap={() => send({ t: 'switch', i: at })}
+          onKeep={prompt.text !== null ? () => setPicked(null) : undefined}
+          disabled={disabled}
+        />
+      ) : (
+        <Panel>
+          <ul className="flex flex-col gap-2">
+            {prompts.map((p, i) => (
+              <li key={i} className="bg-muted/50 flex items-center gap-3 rounded-xl px-3 py-2">
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-muted-foreground text-sm">
+                    {p.left} ↔ {p.right}
+                  </span>
+                  <span className="font-heading text-xl font-bold break-words">“{p.text}”</span>
+                </span>
+                <Button variant="outline" onClick={() => setPicked(i)} disabled={disabled} aria-label={`Change “${p.text}”`}>
+                  Change
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
     </>
   );
 }
 
-function PromptCard({ prompt, label, index, send, disabled }: { prompt: PromptView; label: string; index: number; send: Send; disabled: boolean }) {
-  const [editing, setEditing] = useState(false);
-  const signal = useTuningIn(prompt.signal, prompt.switchesLeft);
-  const locked = prompt.text !== null && !editing;
+/** How far through your clues you are: a piece for each, full once it's locked in. A tap goes to that clue. */
+function ClueBar({ prompts, at, onPick }: { prompts: PromptView[]; at: number | null; onPick: (i: number) => void }) {
   return (
-    <Panel className={cn('tuned-panel', locked && 'border-(--brand-accent)')}>
-      <p className="text-muted-foreground flex items-center justify-between text-sm">
-        <span>{label}</span>
-        {locked && (
-          <span className="text-(--brand-accent) flex items-center gap-1 font-semibold">
-            <Lock className="size-4" /> Locked in
-          </span>
-        )}
-      </p>
+    <ol className="flex gap-1.5" aria-label="Your clues">
+      {prompts.map((p, i) => (
+        <li key={i} className="flex-1">
+          {/* A slim bar in a tap target 44px tall. */}
+          <button
+            type="button"
+            onClick={() => onPick(i)}
+            aria-current={i === at ? 'step' : undefined}
+            aria-label={`Clue ${i + 1} of ${prompts.length}${p.text !== null ? ', locked in' : ''}`}
+            className="focus-visible:ring-ring flex h-11 w-full cursor-pointer items-center rounded-lg outline-none focus-visible:ring-2"
+          >
+            <span className={cn('h-2.5 w-full overflow-hidden rounded-full bg-white/20', i === at && 'ring-(--brand-accent) ring-offset-card ring-2 ring-offset-2')}>
+              <span className={cn('bg-(--brand-accent) block h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none', p.text !== null ? 'w-full' : 'w-0')} />
+            </span>
+          </button>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function PromptCard({
+  prompt,
+  label,
+  focus,
+  onClue,
+  onSwap,
+  onKeep,
+  disabled,
+}: {
+  prompt: PromptView;
+  label: string;
+  /** With a mouse and keyboard, start in the field. Not on a phone, where the keyboard would cover the dial. */
+  focus: boolean;
+  onClue: (text: string) => void;
+  onSwap: () => void;
+  /** For a clue that's already in: leave it as it was. */
+  onKeep?: () => void;
+  disabled: boolean;
+}) {
+  const signal = useTuningIn(prompt.signal, prompt.switchesLeft);
+  return (
+    <Panel className="tuned-panel">
+      <p className="text-muted-foreground text-sm">{label}</p>
       <Dial signal={signal} bands={false} needle={null} left={prompt.left} right={prompt.right} className="mx-auto w-full max-w-md" />
-      {locked ? (
-        <div className="flex items-center gap-3">
-          <span className="font-heading min-w-0 flex-1 text-2xl font-bold break-words">“{prompt.text}”</span>
-          <Button variant="outline" onClick={() => setEditing(true)} disabled={disabled} aria-label={`Change “${prompt.text}”`}>
-            Change
-          </Button>
-        </div>
+      <ClueForm start={prompt.text ?? ''} label={label} focus={focus} disabled={disabled} onClue={onClue} />
+      {onKeep ? (
+        <Button variant="outline" className="self-start" onClick={onKeep}>
+          Keep it as it was
+        </Button>
       ) : (
-        <ClueForm
-          start={prompt.text ?? ''}
-          label={label}
-          disabled={disabled}
-          onClue={(text) => {
-            send({ t: 'clue', i: index, text });
-            setEditing(false);
-          }}
-        />
+        <SwapButton left={prompt.switchesLeft} onClick={onSwap} disabled={disabled} />
       )}
-      {prompt.text === null && <SwapButton left={prompt.switchesLeft} onClick={() => send({ t: 'switch', i: index })} disabled={disabled} />}
     </Panel>
   );
 }
 
 /** Where a clue is typed. */
-function ClueForm({ start = '', label, disabled, onClue }: { start?: string; label: string; disabled: boolean; onClue: (text: string) => void }) {
+function ClueForm({ start = '', label, focus = false, disabled, onClue }: { start?: string; label: string; focus?: boolean; disabled: boolean; onClue: (text: string) => void }) {
   const [clue, setClue] = useState(start);
   const number = /\d/.test(clue);
   return (
@@ -456,6 +517,7 @@ function ClueForm({ start = '', label, disabled, onClue }: { start?: string; lab
           placeholder="A word or a short phrase"
           aria-label={label}
           enterKeyHint="send"
+          autoFocus={focus && window.matchMedia('(pointer: fine)').matches}
           autoComplete="off"
         />
         <Button type="submit" size="lg" disabled={disabled || !tidyClue(clue) || number}>
