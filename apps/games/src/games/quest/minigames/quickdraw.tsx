@@ -2,6 +2,7 @@
 import { Avatar, cn } from '@webecke/ui';
 import { Crown, Zap } from 'lucide-react';
 import type { DrawView } from '../../../../shared/quest/minigames/quickdraw';
+import { RulesPractice } from '../kits/practice';
 import { nameOf, type MinigameProps, type MinigameScreens } from './types';
 
 
@@ -120,5 +121,6 @@ function DrawTv(p: MinigameProps) {
   );
 }
 
-const screens: MinigameScreens = { Phone: DrawPhone, Tv: DrawTv };
+/** Practice: the same wait and GO, on this phone only (GO shows on the phone as it does on the TV). */
+const screens: MinigameScreens = { Phone: DrawPhone, Tv: DrawTv, Practice: (p) => <RulesPractice p={p} Phone={DrawPhone} /> };
 export default screens;

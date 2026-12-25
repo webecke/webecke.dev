@@ -279,6 +279,11 @@ wheel of minigames on the TV spins and lands on it before its intro card; phones
 only once it lands. The host can skip a minigame on its intro card, and the wheel spins
 again.
 
+**Practice.** On the intro card, anyone who doesn't know a minigame can tap Practice and
+play it on their own phone while the others get ready: the minigame's own rules, run on
+that phone with dice of its own, so it's never a preview of the real one. It doesn't count,
+nobody else sees it, and the TV doesn't change. It ends with the intro.
+
 | Kind | How it works | First ones |
 | --- | --- | --- |
 | **Party games, cut short** | An activity Party already has, with a short preset | Goat Royale (one life, up to 4), Rang Riot (one round, up to 6), Tuned In (one dial: everyone guesses, closest first), Clash of Quips (one prompt: everyone answers and votes) |

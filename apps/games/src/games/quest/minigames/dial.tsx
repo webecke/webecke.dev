@@ -2,10 +2,14 @@
 import { Avatar, Button, Input, cn } from '@webecke/ui';
 import { Check, Lock, LockOpen } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import type { DialView } from '../../../../shared/quest/minigames/dial';
+import { computerClue, type DialData, type DialView } from '../../../../shared/quest/minigames/dial';
+import { CARDS } from '../../../../shared/tuned/cards';
+import { RulesPractice } from '../kits/practice';
+import { PRACTICE_COMPUTER } from '../kits/practice-run';
 import { CLUE_MAX, DIAL_MAX, tidyClue } from '../../../../shared/tuned/online';
 import { Dial, NEEDLE_COLORS } from '../../tuned/Dial';
-import { Panel, nameOf, useSecondsLeft, type MinigameProps, type MinigameScreens } from './types';
+import type { ActivityCtx } from '../../../../shared/party/activity';
+import { Panel, nameOf, useSecondsLeft, type MinigameProps, type MinigameScreens, type PracticeProps } from './types';
 
 
 function DialPhone(p: MinigameProps) {
@@ -132,5 +136,19 @@ function DialTv(p: MinigameProps) {
   );
 }
 
-const screens: MinigameScreens = { Phone: DialPhone, Tv: DialTv };
+/**
+ * Practice: you tune, to a clue from the computer (it sees the signal and says how far
+ * toward an end it is). The phone has the dial and the clue, so no TV. The rules run on
+ * this phone only.
+ */
+function DialPractice({ p }: { p: PracticeProps }) {
+  const setup = (d: DialData, ctx: ActivityCtx): DialData => {
+    const given = { ...d, giver: PRACTICE_COMPUTER };
+    const c = p.game.apply(given, PRACTICE_COMPUTER, { t: 'clue', text: computerClue(CARDS[d.card]!, d.signal) }, ctx);
+    return 'error' in c ? given : (c.data as DialData);
+  };
+  return <RulesPractice p={p} Phone={DialPhone} others={[PRACTICE_COMPUTER]} setup={setup} />;
+}
+
+const screens: MinigameScreens = { Phone: DialPhone, Tv: DialTv, Practice: (p) => <DialPractice p={p} /> };
 export default screens;

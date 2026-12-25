@@ -9,6 +9,8 @@
  * - **TV:** everyone's faces in a race, bars growing as scores come in, reordering as the
  *   lead changes, and how many are still in; then the winner crowned. In a score race
  *   whoever's out drops below everyone still in (one life each: the last one in wins).
+ * - **Practice:** the game alone on this phone, from a seed of its own: the 3, 2, 1, then
+ *   play until you're out or time's up, your score or "Solved!" only here.
  */
 import { Avatar, cn } from "@webecke/ui";
 import { Check, Crown } from "lucide-react";
@@ -26,7 +28,9 @@ import {
   nameOf,
   type MinigameProps,
   type MinigameScreens,
+  type PracticeProps,
 } from "../minigames/types";
+import { usePracticeRun } from "./practice";
 
 export interface ScoreRunProps {
   seed: number;
@@ -201,6 +205,7 @@ export function scoreRaceScreens({
   }
   return {
     Phone,
+    Practice: (p) => <ScorePractice p={p} Run={Run} unit={unit} clock={clock} />,
     Tv: (p) => (
       <RaceTv
         p={p}
@@ -263,6 +268,7 @@ export function puzzleRaceScreens({
   }
   return {
     Phone,
+    Practice: (p) => <PuzzlePractice p={p} Play={Play} />,
     Tv: (p) => (
       <RaceTv
         p={p}
@@ -276,6 +282,142 @@ export function puzzleRaceScreens({
       />
     ),
   };
+}
+
+/**
+ * A score race's practice: the race's own rules start it here, alone (its seed, the 3, 2,
+ * 1, the time), and the score stays on this phone: with nobody to race, there's no place.
+ */
+function ScorePractice({
+  p,
+  Run,
+  unit,
+  clock,
+}: {
+  p: PracticeProps;
+  Run: ComponentType<ScoreRunProps>;
+  unit: string;
+  clock: boolean;
+}) {
+  const [players] = useState(() => [p.you]);
+  const run = usePracticeRun(p.game, players);
+  const v = run.view as RaceView;
+  const { goAt, endAt } = useRaceClock(v);
+  const [out, setOut] = useState(false);
+  const [score, setScore] = useState(0);
+  const timeUp = Date.now() >= endAt && v.phase !== "count";
+  const now = useNow(!out && !timeUp);
+  const playing = !out && now >= goAt && now < endAt;
+  const secondsToGo = Math.max(0, Math.ceil((goAt - now) / 1000));
+  const secondsLeft = Math.max(0, Math.ceil((endAt - now) / 1000));
+  return (
+    <div className="flex flex-col gap-3">
+      <Bar
+        left={
+          v.phase === "count"
+            ? `GO in ${secondsToGo}`
+            : clock
+              ? `${secondsLeft}s left`
+              : ""
+        }
+        right={`${score} ${unit}`}
+      />
+      <div className="relative">
+        <Run
+          seed={v.seed}
+          playing={playing}
+          onScore={setScore}
+          onOut={() => setOut(true)}
+        />
+        <PracticeCover
+          count={v.phase === "count" ? secondsToGo : null}
+          done={out || now >= endAt ? `${score} ${unit}` : null}
+          sub={out ? "You’re out" : "Time’s up"}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** A puzzle race's practice: the puzzle from a seed of its own, checked here by the race's rules. */
+function PuzzlePractice({
+  p,
+  Play,
+}: {
+  p: PracticeProps;
+  Play: ComponentType<PuzzlePlayProps>;
+}) {
+  const [players] = useState(() => [p.you]);
+  const run = usePracticeRun(p.game, players);
+  const v = run.view as RaceView;
+  const { goAt, endAt } = useRaceClock(v);
+  const solved = !!v.you?.finished;
+  const now = useNow(!solved && v.phase !== "shown" && v.phase !== "done");
+  const playing = !solved && now >= goAt && now < endAt;
+  const [note, setNote] = useState<string | null>(null);
+  const secondsToGo = Math.max(0, Math.ceil((goAt - now) / 1000));
+  const took = v.scores[0]?.finished;
+  return (
+    <div className="flex flex-col gap-3">
+      <Bar
+        left={
+          v.phase === "count"
+            ? `GO in ${secondsToGo}`
+            : `${Math.max(0, Math.ceil((endAt - now) / 1000))}s left`
+        }
+        right={solved ? "Solved" : ""}
+      />
+      <div className="relative">
+        <Play
+          seed={v.seed}
+          playing={playing}
+          onProgress={() => {}}
+          onSolve={(answer) => setNote(run.send({ t: "solve", answer }))}
+        />
+        <PracticeCover
+          count={v.phase === "count" ? secondsToGo : null}
+          done={solved ? "Solved!" : now >= endAt && v.phase !== "count" ? "Time’s up" : null}
+          sub={solved && took != null ? `In ${clockOf(took)}` : ""}
+        />
+      </div>
+      {note && !solved && (
+        <p className="text-muted-foreground text-center text-sm" role="alert">
+          {note}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Over a practice game: the 3, 2, 1 before GO, then how it went. */
+function PracticeCover({
+  count,
+  done,
+  sub,
+}: {
+  count: number | null;
+  done: string | null;
+  sub: string;
+}) {
+  if (count !== null)
+    return (
+      <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/45 text-white">
+        <span
+          key={count}
+          className="quest-qd-pop font-heading text-8xl font-bold"
+        >
+          {count || "GO!"}
+        </span>
+      </div>
+    );
+  if (done === null) return null;
+  return (
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-2xl bg-black/60 p-4 text-center text-white">
+      <span className="font-heading text-4xl font-bold">{done}</span>
+      {sub && <span className="text-lg opacity-90">{sub}</span>}
+      <span className="opacity-80">Just practice: it doesn’t count.</span>
+    </div>
+  );
 }
 
 /** Out at time's up (the phones' last word) is still in. */
