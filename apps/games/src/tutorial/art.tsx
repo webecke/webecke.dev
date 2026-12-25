@@ -4074,13 +4074,16 @@ export const ART: Record<ArtName, () => ReactNode> = {
   ),
   'bannerfall-2': () => (
     <Scene bg="#86c25f">
-      <rect x="20" y="96" width="56" height="34" fill="#e8c35a" />
-      <path d="M24 104H72M24 113H72M24 122H72" stroke="#c99a32" strokeWidth="2" />
-      <BfKeep x={170} y={112} c="#2f6fdc" />
-      <BfMan x={110} y={110} c="#c9a46a" hat />
-      <Arrow x1={86} y1={112} x2={140} y2={112} c="#ffffff" w={2.5} />
-      <Label x={120} y={44} c="#ffd34d" size={20}>
-        +16
+      <rect x="0" y="34" width="240" height="30" fill="#3d93d6" />
+      <rect x="96" y="28" width="48" height="42" fill="#9a683c" />
+      <path d="M96 28V70M144 28V70" stroke="#5a361c" strokeWidth="4" />
+      <BfMan x={84} y={118} c="#2f6fdc" />
+      <BfMan x={108} y={112} c="#2f6fdc" pike />
+      <BfMan x={132} y={112} c="#2f6fdc" bow />
+      <BfMan x={156} y={118} c="#2f6fdc" />
+      <Arrow x1={120} y1={86} x2={120} y2={16} c="#ffffff" w={3} />
+      <Label x={196} y={22} c="#ffffff" size={15}>
+        Charge!
       </Label>
     </Scene>
   ),

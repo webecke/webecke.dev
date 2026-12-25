@@ -29,7 +29,6 @@ export function BannerfallIcon({ className }: { className?: string }) {
 }
 
 const BODY: Record<TroopId, string> = {
-  farmhand: '#c9a46a',
   squire: '',
   archer: '',
   pikeman: '',
@@ -70,19 +69,13 @@ export function TroopArt({ troop, color = '#2f6fdc', className }: { troop: Troop
       )}
       <g transform={`translate(0 ${lift})`}>
         <path d="M14 36L15.5 22H24.5L26 36Z" fill={body} />
-        {troop !== 'friar' && troop !== 'farmhand' && <rect x="15" y="27" width="10" height="2.5" fill="rgba(0,0,0,0.25)" />}
+        {troop !== 'friar' && <rect x="15" y="27" width="10" height="2.5" fill="rgba(0,0,0,0.25)" />}
         <circle cx="20" cy="17" r="5" fill="#f1c9a0" />
         {(troop === 'squire' || troop === 'pikeman' || troop === 'knight' || troop === 'champion') && <path d="M14.4 17a5.6 5.6 0 0 1 11.2 0Z" fill={troop === 'champion' ? '#d9b54a' : '#b9bfc8'} />}
         {(troop === 'knight' || troop === 'champion') && <rect x="14.4" y="16" width="11.2" height="4" fill={troop === 'champion' ? '#d9b54a' : '#b9bfc8'} />}
         {(troop === 'knight' || troop === 'champion') && <rect x="20" y="17" width="5" height="1.4" fill="#333" />}
         {troop === 'archer' && <path d="M14 18L20 9L26 18Z" fill="#3f6b3a" />}
         {troop === 'friar' && <path d="M14.2 18a5.8 5.8 0 0 1 11.6 0L24 15H16Z" fill="#5e432a" />}
-        {troop === 'farmhand' && (
-          <g fill="#e8c35a">
-            <rect x="11" y="12" width="18" height="2.5" />
-            <rect x="15" y="8.5" width="10" height="4" />
-          </g>
-        )}
         {troop === 'sapper' && <path d="M14.4 17a5.6 5.6 0 0 1 11.2 0Z" fill="#4a4a4a" />}
         {(troop === 'squire' || troop === 'knight') && (
           <g>
@@ -117,7 +110,6 @@ export function TroopArt({ troop, color = '#2f6fdc', className }: { troop: Troop
             <circle cx="15.3" cy="14.5" r="1.6" fill="#ffd34d" />
           </g>
         )}
-        {troop === 'farmhand' && <line x1="25" y1="34" x2="30" y2="14" stroke="#7a5b3a" strokeWidth="1.8" />}
       </g>
     </svg>
   );

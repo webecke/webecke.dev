@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { BOT_IDS } from '../shared/bannerfall/ai';
 import { BATTLES, starsFor, unlockedTroops } from '../shared/bannerfall/campaign';
-import { GRAIN, OVERTIME, POWERS, START_GOLD, TICK, TOWER_REBUILD, apply, canPlace, cantSend, createGame, keepOf, step, towerOf, type Game, type SeatSetup, type Side, type Unit } from '../shared/bannerfall/game';
+import { ARMY_CAP, INCOME, OVERTIME, POWERS, START_GOLD, TICK, TOWER_REBUILD, apply, canPlace, cantSend, createGame, keepOf, step, towerOf, type Game, type SeatSetup, type Side, type Unit } from '../shared/bannerfall/game';
 import { DEPLOY_Y, H, MAPS, RIVER, W, inZone, turn, walkable, wayLeft, wayOn, type Pt } from '../shared/bannerfall/maps';
 import { freshBuildings, parseAsk, parseSnap, playerOfSeat, sceneFromSnap, toSnap } from '../shared/bannerfall/online';
 import { battleOpen, emptyProgress, finishBattle, forgeUp, honorLeft, mergeProgress, parseProgress, unlocked } from '../shared/bannerfall/save';
@@ -25,6 +25,7 @@ const run = (g: Game, secs: number) => {
     g.events.length = 0;
   }
 };
+const charge = (g: Game, player: number) => apply(g, { kind: 'stance', player, stance: 'charge' });
 const rich = (g: Game) => g.players.forEach((p) => (p.gold = 999));
 /** A spot on a player's own side to drop a troop, unless one is given. */
 const home = (g: Game, player: number): Pt => (g.players[player]!.side === 0 ? { x: 50, y: 120 } : { x: 50, y: 40 });
@@ -119,8 +120,8 @@ describe('sending troops', () => {
       { side: 1, troops: BATTLES[0]!.enemy },
     ]);
     expect(g.players.map((p) => p.troops)).toEqual([
-      ['farmhand', 'squire', 'archer'],
-      ['farmhand', 'squire', 'archer'],
+      ['squire', 'archer'],
+      ['squire', 'archer'],
     ]);
     expect(cantSend(g, 1, 'knight', { x: 50, y: 40 })).toBe('not yours');
   });
@@ -143,29 +144,81 @@ describe('sending troops', () => {
     expect(keepOf(g, 0).max).toBeGreaterThan(keepOf(g, 1).max);
   });
 
-  it('sends farmhands for grain: each trip home brings in gold', () => {
-    const g = duel();
-    expect(send(g, 0, 'farmhand')).toBe(true);
-    const before = g.players[0]!.gold;
-    let grain = 0;
-    for (let t = 0; t < 30; t += TICK) {
-      step(g);
-      grain += g.events.filter((e) => e.kind === 'grain').length;
-      g.events.length = 0;
-    }
-    expect(grain).toBeGreaterThanOrEqual(1);
-    expect(g.players[0]!.gold).toBeGreaterThan(before + 30 * g.players[0]!.income + GRAIN - 1);
+  it('gives everyone gold at the same rate: no farmhands, and computer players get no more', () => {
+    const g = createGame({ map: 'greenford', seed: 1, seats: [{ side: 0, troops: L }, { side: 1, troops: L, bot: 'lord' }] });
+    expect(g.players.map((p) => p.income)).toEqual([INCOME.solo, INCOME.solo]);
+    expect(g.players.flatMap((p) => p.troops)).not.toContain('farmhand');
+    const team = createGame({ map: 'crossroads', seed: 1, seats: [{ side: 0, troops: L }, { side: 0, troops: L, bot: 'easy' }, { side: 1, troops: L, bot: 'hard' }] });
+    // Two on a side each get the team rate; the lone player on the other side gets the solo rate.
+    expect(team.players.map((p) => p.income)).toEqual([INCOME.team, INCOME.team, INCOME.solo]);
   });
 
-  it('caps farmhands at five a player', () => {
+  it('keeps each army to its room: troops take room by size, and the room frees up when they fall', () => {
     const g = duel();
     rich(g);
-    for (let i = 0; i < 5; i++) {
+    expect(g.players[0]!.cap).toBe(ARMY_CAP.solo);
+    const spot = (i: number) => ({ x: 20 + (i % 6) * 12, y: 120 + Math.floor(i / 6) * 8 });
+    let sent = 0;
+    for (let i = 0; i < 12; i++) {
       g.players[0]!.ready = {};
-      expect(send(g, 0, 'farmhand')).toBe(true);
+      g.players[0]!.gold = 999;
+      expect(canPlace(g, 0, spot(i).x, spot(i).y)).toBe(true);
+      if (send(g, 0, 'knight', spot(i))) sent++;
     }
+    // Knights take 3 room each.
+    expect(sent).toBe(Math.floor(ARMY_CAP.solo / 3));
+    expect(g.players[0]!.army).toBe(sent * 3);
     g.players[0]!.ready = {};
-    expect(cantSend(g, 0, 'farmhand')).toBe('farmhands');
+    expect(cantSend(g, 0, 'knight', spot(11))).toBe('army full');
+    g.units.find((u) => u.owner === 0)!.hp = 0;
+    step(g);
+    g.players[0]!.ready = {};
+    expect(g.players[0]!.army).toBe((sent - 1) * 3);
+    expect(cantSend(g, 0, 'knight', spot(11))).toBeNull();
+  });
+});
+
+describe('hold and charge', () => {
+  it('holds troops on their own bank until the player charges, then sends them over a bridge', () => {
+    const g = duel();
+    rich(g);
+    send(g, 0, 'squire', { x: 30, y: DEPLOY_Y + 1 });
+    const u = g.units[0]!;
+    expect(g.players[0]!.stance).toBe('hold');
+    run(g, 15);
+    // It stepped back from the line to stand on its bank, and went no further.
+    expect(u.y).toBeGreaterThan(DEPLOY_Y + 2);
+    expect(u.y).toBeLessThan(DEPLOY_Y + 15);
+    apply(g, { kind: 'stance', player: 0, stance: 'charge' });
+    expect(g.events.some((e) => e.kind === 'stance' && e.charge)).toBe(true);
+    run(g, 12);
+    expect(u.y).toBeLessThan(RIVER.top);
+  });
+
+  it('brings charging troops back home when the player holds again', () => {
+    const g = duel();
+    rich(g);
+    send(g, 0, 'squire', { x: 30, y: 120 });
+    const u = g.units[0]!;
+    apply(g, { kind: 'stance', player: 0, stance: 'charge' });
+    run(g, 10);
+    expect(u.y).toBeLessThan(RIVER.top);
+    apply(g, { kind: 'stance', player: 0, stance: 'hold' });
+    run(g, 20);
+    expect(u.hp).toBeGreaterThan(0);
+    expect(u.y).toBeGreaterThan(DEPLOY_Y);
+  });
+
+  it('only changes the player who asks, and holding troops still fight anyone who crosses over', () => {
+    const g = createGame({ map: 'crossroads', seed: 1, seats: [{ side: 0, troops: L }, { side: 0, troops: L }, { side: 1, troops: L }] });
+    rich(g);
+    apply(g, { kind: 'stance', player: 1, stance: 'charge' });
+    expect(g.players.map((p) => p.stance)).toEqual(['hold', 'charge', 'hold']);
+    const guard = place(g, 0, 'knight', 50, 125);
+    const raider = place(g, 2, 'squire', 70, 100);
+    run(g, 15);
+    expect(raider.hp).toBeLessThanOrEqual(0);
+    expect(guard.y).toBeGreaterThan(DEPLOY_Y);
   });
 });
 
@@ -174,6 +227,7 @@ describe('fighting', () => {
     const g = duel();
     rich(g);
     const u = place(g, 0, 'knight', 50, 110);
+    charge(g, 0);
     let crossed: Pt | null = null;
     for (let t = 0; t < 40 && u.hp > 0; t += TICK) {
       step(g);
@@ -242,6 +296,7 @@ describe('fighting', () => {
     const before = tower.hp;
     place(g, 1, 'squire', tower.x, tower.y + 8);
     place(g, 0, 'sapper', tower.x + 2, tower.y + 14);
+    charge(g, 0);
     run(g, 4);
     expect(tower.hp).toBeLessThan(before - 150);
   });
@@ -392,13 +447,15 @@ describe('snaps for online play', () => {
     send(g, 0, 'knight', { x: 70, y: 110 });
     send(g, 1, 'archer', { x: 30, y: 50 });
     run(g, 3);
-    const snap = JSON.parse(JSON.stringify(toSnap(g, [{ kind: 'grain', side: 0, x: 1, y: 2, gold: 16 }]))) as unknown;
+    const snap = JSON.parse(JSON.stringify(toSnap(g, [{ kind: 'stance', side: 0, charge: true, x: 1, y: 2 }]))) as unknown;
     const read = parseSnap(snap)!;
     expect(read).not.toBeNull();
     const scene = sceneFromSnap(read, g.map, freshBuildings(g.map, false));
     expect(scene.units.map((u) => u.troop)).toEqual(g.units.map((u) => u.troop));
     expect(scene.units[0]!.x).toBeCloseTo(g.units[0]!.x, 0);
     expect(scene.players[0]!.gold).toBe(Math.floor(g.players[0]!.gold));
+    expect(scene.players.map((p) => [p.stance, p.army, p.cap])).toEqual(g.players.map((p) => [p.stance, p.army, p.cap]));
+    expect(parseSnap({ ...read, players: read.players.map((p) => ({ ...p, stance: 'flee' })) })).toBeNull();
     expect(scene.buildings.map((b) => b.max)).toEqual(g.buildings.map((b) => b.max));
     expect(parseSnap({ ...read, map: 'nowhere' })).toBeNull();
     expect(parseSnap({ ...read, units: [[1, 99, 0, 1, 1, 1, 1, 0]] })).toBeNull();
@@ -413,6 +470,9 @@ describe('snaps for online play', () => {
     expect(parseAsk({ kind: 'catapult', x: 50, y: 80 })).toEqual({ kind: 'catapult', x: 50, y: 80 });
     expect(parseAsk({ kind: 'catapult', x: 500, y: 3 })).toBeNull();
     expect(parseAsk({ kind: 'rally' })).toEqual({ kind: 'rally' });
+    expect(parseAsk({ kind: 'stance', stance: 'charge' })).toEqual({ kind: 'stance', stance: 'charge' });
+    expect(parseAsk({ kind: 'stance', stance: 'hold' })).toEqual({ kind: 'stance', stance: 'hold' });
+    expect(parseAsk({ kind: 'stance', stance: 'run' })).toBeNull();
     expect(parseAsk('rally')).toBeNull();
   });
 

@@ -1,20 +1,20 @@
 /**
  * Bannerfall's computer players. No React. `botThink` runs inside the rules' `step`
  * (game.ts) every so often for each computer player and says what it does: drop a troop
- * somewhere (at a crossing to attack, or in front of whatever's crossed over), fire the
- * catapult, sound the rally horn. Harder players think more often, earn a little
- * more, keep more farmhands, answer what they see with the troop that beats it, and use
- * their powers well.
+ * somewhere (behind a crossing, or in front of whatever's crossed over), sound the charge
+ * or call its troops back, fire the catapult, sound the rally horn. Every player earns
+ * the same; harder players think more often, answer what they see with the troop that
+ * beats it, choose better when to charge, and use their powers well.
  */
-import { canPlace, cantSend, keepOf, random, POWERS, type Command, type Game, type Player, type Side, type Unit } from './game';
+import { OVERTIME, canPlace, cantSend, keepOf, random, POWERS, type Command, type Game, type Player, type Side, type Unit } from './game';
 import { DEPLOY_Y, H, W, onOwnSide, type Pt } from './maps';
 import { TROOPS, type TroopId } from './troops';
 
 export const BOT_LEVELS = {
-  easy: { name: 'Easy', think: 1.7, income: 0.8, farmhands: 1, smart: 0.25, powers: 0.3 },
-  normal: { name: 'Normal', think: 1.05, income: 1, farmhands: 2, smart: 0.65, powers: 0.8 },
-  hard: { name: 'Hard', think: 0.65, income: 1.12, farmhands: 3, smart: 0.9, powers: 1 },
-  lord: { name: 'Warlord', think: 0.5, income: 1.3, farmhands: 4, smart: 1, powers: 1 },
+  easy: { name: 'Easy', think: 2.2, smart: 0.15, powers: 0.25 },
+  normal: { name: 'Normal', think: 1.05, smart: 0.65, powers: 0.8 },
+  hard: { name: 'Hard', think: 0.65, smart: 0.9, powers: 1 },
+  lord: { name: 'Warlord', think: 0.5, smart: 1, powers: 1 },
 } as const;
 export type BotLevel = keyof typeof BOT_LEVELS;
 export const BOT_IDS = Object.keys(BOT_LEVELS) as BotLevel[];
@@ -59,22 +59,19 @@ export function botThink(g: Game, index: number): Command[] {
     }
     if (p.powers.includes('rally') && s.cd.rally <= 0) {
       const fighting = mine.filter((u) => u.busy).length;
-      const pushing = mine.filter((u) => u.troop !== 'farmhand' && ahead(side, u.y) > 0.6).length;
+      const pushing = mine.filter((u) => ahead(side, u.y) > 0.6).length;
       if (fighting >= 5 || pushing >= 5) out.push({ kind: 'rally', player: index });
     }
   }
 
   // What's on our side of the river, and how near home.
   const threat = (x: number, y: number, r: number) => foes.reduce((n, f) => n + (dist(f.x, f.y, x, y) < r ? worth(f) : 0), 0);
-  const invaders = foes.filter((f) => f.troop !== 'farmhand' && onOwnSide(side, f.y));
+  const invaders = foes.filter((f) => onOwnSide(side, f.y));
   const keepThreat = threat(keep.x, keep.y, 34);
 
-  // Farmhands early, while home is safe.
-  const hands = mine.filter((u) => u.owner === index && u.troop === 'farmhand').length;
-  if (hands < level.farmhands && g.t < 240 && keepThreat < 60 && cantSend(g, index, 'farmhand') === null && random(g) < 0.7) {
-    out.push({ kind: 'send', player: index, troop: 'farmhand', x: keep.x, y: keep.y });
-    return out;
-  }
+  // Charge, or call the troops back.
+  const stance = chooseStance(g, p, index, mine, foes, level.smart);
+  if (stance !== p.stance) out.push({ kind: 'stance', player: index, stance });
 
   const smart = random(g) < level.smart;
   const want = pickTroop(g, p, foes, mine, smart);
@@ -104,6 +101,29 @@ export function botThink(g: Game, index: number): Command[] {
   return out;
 }
 
+/**
+ * Whether to charge: once its own army is big enough, and clearly bigger than what the
+ * other side has on the field (or its army room is nearly full); back to hold when a
+ * charge is going badly. A careless player charges on less.
+ */
+function chooseStance(g: Game, p: Player, index: number, mine: Unit[], foes: Unit[], wits: number): 'hold' | 'charge' {
+  const own = mine.filter((u) => u.owner === index).reduce((n, u) => n + worth(u), 0);
+  const side = mine.reduce((n, u) => n + worth(u), 0);
+  const theirs = foes.reduce((n, u) => n + worth(u), 0);
+  const late = g.t >= OVERTIME[1];
+  // A sharper bot waits for a bigger army and a clearer edge before it charges.
+  const need = 180 + 380 * wits;
+  if (p.stance === 'hold') {
+    const counter = theirs < 100 && own >= need * 0.6;
+    const stronger = own >= need && side >= theirs * (0.6 + 0.7 * wits);
+    const full = p.army >= p.cap - 2 && side >= theirs * 0.8;
+    return counter || stronger || full || (late && side >= theirs * 0.9) ? 'charge' : 'hold';
+  }
+  // Charging: a careful bot falls back when it's being beaten, once the charge has had its chance.
+  if (wits >= 0.5 && g.t - p.stanceAt >= 12 && side < theirs * 0.5 && !late) return 'hold';
+  return 'charge';
+}
+
 /** A spot to drop a troop so it meets invaders: in front of them toward home, back a bit for ones that shoot or heal. */
 function meet(g: Game, side: Side, front: Unit, troop: TroopId): Pt | null {
   const t = TROOPS[troop];
@@ -121,7 +141,7 @@ function push(g: Game, p: Player, mine: Unit[], smart: boolean, troop: TroopId):
   if (smart) {
     // The crossing with the fewest of our own near it, or follow up a push that's going well.
     const scored = lanes.map((x) => {
-      const own = mine.filter((u) => u.troop !== 'farmhand' && Math.abs(u.x - x) < 14).length;
+      const own = mine.filter((u) => Math.abs(u.x - x) < 14).length;
       const support = TROOPS[troop].healer || TROOPS[troop].ranged ? own * 1.5 : -own;
       return { x, score: support + random(g) * 1.5 };
     });
@@ -153,7 +173,7 @@ function nearestPlace(g: Game, side: Side, want: Pt): Pt | null {
 
 function cheapestReady(g: Game, index: number, at: Pt): TroopId | null {
   const p = g.players[index]!;
-  const list = p.troops.filter((t) => t !== 'farmhand' && cantSend(g, index, t, at) === null).sort((a, b) => TROOPS[a].cost - TROOPS[b].cost);
+  const list = p.troops.filter((t) => cantSend(g, index, t, at) === null).sort((a, b) => TROOPS[a].cost - TROOPS[b].cost);
   return list[0] ?? null;
 }
 
@@ -167,7 +187,7 @@ function pickTroop(g: Game, p: Player, foes: Unit[], mine: Unit[], smart: boolea
     const archers = count(foes, (u) => u.troop === 'archer' || u.troop === 'mangonel');
     const crowd = count(foes, (u) => u.troop === 'squire' || u.troop === 'archer' || u.troop === 'friar');
     const big = count(foes, (u) => u.troop === 'champion');
-    const fighters = count(mine, (u) => u.troop !== 'farmhand' && u.troop !== 'friar');
+    const fighters = count(mine, (u) => u.troop !== 'friar');
     const healers = count(mine, (u) => u.troop === 'friar');
     if (riders >= 2 && has('pikeman')) return 'pikeman';
     if (archers >= 3 && has('knight')) return 'knight';
@@ -179,7 +199,7 @@ function pickTroop(g: Game, p: Player, foes: Unit[], mine: Unit[], smart: boolea
     if (has('sapper') && foes.length < 3 && random(g) < 0.3) return 'sapper';
   }
   const weights: Partial<Record<TroopId, number>> = { squire: 5, archer: 4, pikeman: 3, knight: 3, friar: 1.2, sapper: 1.2, mangonel: 1.2, champion: 1.4 };
-  const options = p.troops.filter((t) => t !== 'farmhand' && (weights[t] ?? 0) > 0);
+  const options = p.troops.filter((t) => (weights[t] ?? 0) > 0);
   const total = options.reduce((n, t) => n + weights[t]!, 0);
   let r = random(g) * total;
   for (const t of options) {

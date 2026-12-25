@@ -1,18 +1,19 @@
 /**
  * Bannerfall's troops: what each one costs, how tough it is, and what it does. No React.
  *
- * A player drops every troop but the farmhand anywhere on their own side of the field;
- * it finds its own way over a crossing to the enemy keep, fighting whatever it meets. The
- * farmhand walks from the keep to a wheat field near home and carries grain back, for gold.
+ * A player drops a troop anywhere on their own side of the field. It holds their bank
+ * until they sound the charge, then finds its own way over a crossing to the enemy keep,
+ * fighting whatever it meets. Each troop takes some of the player's army room (`supply`),
+ * so an army is a choice of a few strong troops or many small ones.
  *
  * Numbers are in field units (the field is 100 wide and 160 long) and seconds.
  */
 
-export const TROOP_IDS = ['farmhand', 'squire', 'archer', 'pikeman', 'knight', 'friar', 'sapper', 'mangonel', 'champion'] as const;
+export const TROOP_IDS = ['squire', 'archer', 'pikeman', 'knight', 'friar', 'sapper', 'mangonel', 'champion'] as const;
 export type TroopId = (typeof TROOP_IDS)[number];
-/** The troops that fight (everyone but the farmhand), in the order they're unlocked. */
-export const FIGHTERS = TROOP_IDS.filter((t) => t !== 'farmhand') as Exclude<TroopId, 'farmhand'>[];
-export type Fighter = (typeof FIGHTERS)[number];
+/** Every troop, in the order they're unlocked. (All of them fight.) */
+export const FIGHTERS: TroopId[] = [...TROOP_IDS];
+export type Fighter = TroopId;
 
 export const isTroopId = (v: unknown): v is TroopId => typeof v === 'string' && (TROOP_IDS as readonly string[]).includes(v);
 
@@ -33,6 +34,8 @@ export interface Troop {
   range: number;
   /** Seconds before the same player can send another. */
   recharge: number;
+  /** How much of a player's army room it takes. */
+  supply: number;
   /** Rides a horse: pikes hurt it more, and it charges (its first strike hits twice as hard). */
   mounted?: boolean;
   /** Shoots from afar (an arrow or a stone flies). */
@@ -52,18 +55,17 @@ export interface Troop {
 }
 
 export const TROOPS: Record<TroopId, Troop> = {
-  farmhand: { id: 'farmhand', name: 'Farmhand', blurb: 'Brings in grain for gold. Doesn’t fight.', cost: 40, hp: 30, speed: 8, damage: 0, rate: 1, range: 0, recharge: 3 },
-  squire: { id: 'squire', name: 'Squire', blurb: 'Cheap and quick to send. Good in numbers.', cost: 45, hp: 85, speed: 7.5, damage: 10, rate: 0.9, range: 2.5, recharge: 1.2 },
-  archer: { id: 'archer', name: 'Archer', blurb: 'Shoots from far behind the line. Fragile.', cost: 65, hp: 50, speed: 6.5, damage: 9, rate: 1.15, range: 17, recharge: 2, ranged: true },
-  pikeman: { id: 'pikeman', name: 'Pikeman', blurb: 'Long reach, and hurts riders far more.', cost: 75, hp: 130, speed: 6, damage: 13, rate: 1.1, range: 4.5, recharge: 2.5, vsMounted: 3.5 },
-  knight: { id: 'knight', name: 'Knight', blurb: 'Fast and strong. Charges in, cuts down archers.', cost: 125, hp: 210, speed: 11, damage: 20, rate: 1.05, range: 3, recharge: 4, mounted: true },
-  friar: { id: 'friar', name: 'Friar', blurb: 'Stays behind and heals the hurt.', cost: 85, hp: 60, speed: 6.5, damage: 9, rate: 0.8, range: 12, recharge: 4, healer: true },
-  sapper: { id: 'sapper', name: 'Sapper', blurb: 'Runs past fights to blow up a tower or the keep.', cost: 95, hp: 65, speed: 8.5, damage: 200, rate: 1, range: 2, recharge: 6, bomber: true, splash: 6 },
-  mangonel: { id: 'mangonel', name: 'Mangonel', blurb: 'Slow stone-thrower. Wrecks walls and crowds.', cost: 150, hp: 150, speed: 3.8, damage: 34, rate: 3.4, range: 27, recharge: 8, ranged: true, splash: 4.5, vsBuilding: 2.5, minRange: 6 },
-  champion: { id: 'champion', name: 'Champion', blurb: 'Huge and slow. Each swing hits all around.', cost: 210, hp: 460, speed: 4.8, damage: 28, rate: 1.4, range: 3.5, recharge: 10, splash: 4 },
+  squire: { id: 'squire', name: 'Squire', blurb: 'Cheap and quick to send. Good in numbers.', cost: 45, hp: 85, speed: 7.5, damage: 10, rate: 0.9, range: 2.5, recharge: 1.2, supply: 1 },
+  archer: { id: 'archer', name: 'Archer', blurb: 'Shoots from far behind the line. Fragile.', cost: 65, hp: 50, speed: 6.5, damage: 9, rate: 1.15, range: 17, recharge: 2, supply: 1, ranged: true },
+  pikeman: { id: 'pikeman', name: 'Pikeman', blurb: 'Long reach, and hurts riders far more.', cost: 75, hp: 130, speed: 6, damage: 13, rate: 1.1, range: 4.5, recharge: 2.5, supply: 2, vsMounted: 3.5 },
+  knight: { id: 'knight', name: 'Knight', blurb: 'Fast and strong. Charges in, cuts down archers.', cost: 125, hp: 210, speed: 11, damage: 20, rate: 1.05, range: 3, recharge: 4, supply: 3, mounted: true },
+  friar: { id: 'friar', name: 'Friar', blurb: 'Stays behind and heals the hurt.', cost: 85, hp: 60, speed: 6.5, damage: 9, rate: 0.8, range: 12, recharge: 4, supply: 2, healer: true },
+  sapper: { id: 'sapper', name: 'Sapper', blurb: 'Runs past fights to blow up a tower or the keep.', cost: 95, hp: 65, speed: 8.5, damage: 200, rate: 1, range: 2, recharge: 6, supply: 2, bomber: true, splash: 6 },
+  mangonel: { id: 'mangonel', name: 'Mangonel', blurb: 'Slow stone-thrower. Wrecks walls and crowds.', cost: 150, hp: 150, speed: 3.8, damage: 34, rate: 3.4, range: 27, recharge: 8, supply: 4, ranged: true, splash: 4.5, vsBuilding: 2.5, minRange: 6 },
+  champion: { id: 'champion', name: 'Champion', blurb: 'Huge and slow. Each swing hits all around.', cost: 210, hp: 460, speed: 4.8, damage: 28, rate: 1.4, range: 3.5, recharge: 10, supply: 5, splash: 4 },
 };
 
-/** How many troops a player takes into a battle: the farmhand and five fighters. */
+/** How many troops a player takes into a battle. */
 export const LOADOUT_SIZE = 5;
 /** What a new player takes. */
 export const DEFAULT_LOADOUT: Fighter[] = ['squire', 'archer', 'pikeman', 'knight', 'friar'];

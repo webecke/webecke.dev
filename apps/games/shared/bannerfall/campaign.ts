@@ -17,8 +17,8 @@ export interface Battle {
   bot: BotLevel;
   /** What Red brings. */
   enemy: Fighter[];
-  /** Red's extra: starting gold and income (0.1 is a tenth more). */
-  edge?: { gold: number; income: number };
+  /** Red's extra gold to start with. (Gold comes in at the same rate for everyone.) */
+  edge?: { gold: number };
   /** The troop you unlock by winning it, if any. */
   unlocks?: Fighter;
   /** Win within this many seconds for the third star. */
@@ -31,13 +31,13 @@ export const BATTLES: Battle[] = [
   { n: 3, name: 'Market Square', story: 'One great bridge, with the market on it. Your own knights ride for the first time.', map: 'crossroads', bot: 'normal', enemy: ['squire', 'archer', 'pikeman', 'knight'], unlocks: 'friar', par: 270 },
   { n: 4, name: 'Mill Road', story: 'Three bridges over the millstream. Friars keep your line standing.', map: 'millrun', bot: 'normal', enemy: ['squire', 'archer', 'pikeman', 'knight', 'friar'], unlocks: 'sapper', par: 270 },
   { n: 5, name: 'Broken Towers', story: 'Sappers run past the fighting to blow up a tower. Red will try it too.', map: 'crossroads', bot: 'normal', enemy: ['squire', 'archer', 'knight', 'sapper', 'friar'], par: 270 },
-  { n: 6, name: 'Thin Ice', story: 'The lake froze overnight. Crossing it is short, but slow going.', map: 'frostmere', bot: 'normal', enemy: ['squire', 'archer', 'pikeman', 'knight', 'sapper'], edge: { gold: 40, income: 0.05 }, unlocks: 'mangonel', par: 300 },
-  { n: 7, name: 'The Gorge', story: 'Two bridges over the gorge, and spikes on both. Mangonels throw stones from far back.', map: 'twingorge', bot: 'normal', enemy: ['squire', 'archer', 'pikeman', 'knight', 'mangonel'], edge: { gold: 60, income: 0.1 }, par: 300 },
-  { n: 8, name: 'Harvest', story: 'Red is short of grain. Keep your farmhands safe and outlast them.', map: 'millrun', bot: 'hard', enemy: ['squire', 'archer', 'pikeman', 'friar', 'mangonel'], par: 300 },
-  { n: 9, name: 'Whiteout', story: 'Snow on the lake and Red at full strength. Watch the bridges at the edges.', map: 'frostmere', bot: 'hard', enemy: ['archer', 'pikeman', 'knight', 'friar', 'sapper'], edge: { gold: 40, income: 0.05 }, unlocks: 'champion', par: 330 },
-  { n: 10, name: 'Ember Bridge', story: 'One wide bridge over the chasm. Champions shrug off the spikes.', map: 'emberpass', bot: 'hard', enemy: ['squire', 'archer', 'pikeman', 'knight', 'champion'], edge: { gold: 60, income: 0.1 }, par: 330 },
-  { n: 11, name: 'Crossing Paths', story: 'Back to the gorge, where the bridges are close. Red’s best captains wait there.', map: 'twingorge', bot: 'hard', enemy: ['archer', 'pikeman', 'knight', 'mangonel', 'champion'], edge: { gold: 80, income: 0.15 }, par: 360 },
-  { n: 12, name: 'Bannerfall', story: 'The Ashen Banner’s own warlord holds the pass. Bring it down.', map: 'emberpass', bot: 'lord', enemy: ['pikeman', 'knight', 'friar', 'mangonel', 'champion'], edge: { gold: 100, income: 0.15 }, par: 390 },
+  { n: 6, name: 'Thin Ice', story: 'The lake froze overnight. Crossing it is short, but slow going.', map: 'frostmere', bot: 'normal', enemy: ['squire', 'archer', 'pikeman', 'knight', 'sapper'], edge: { gold: 40 }, unlocks: 'mangonel', par: 300 },
+  { n: 7, name: 'The Gorge', story: 'Two bridges over the gorge, and spikes on both. Mangonels throw stones from far back.', map: 'twingorge', bot: 'normal', enemy: ['squire', 'archer', 'pikeman', 'knight', 'mangonel'], edge: { gold: 60 }, par: 300 },
+  { n: 8, name: 'Harvest', story: 'Red is low on gold. Build your army on your bank, then charge when it’s ready.', map: 'millrun', bot: 'hard', enemy: ['squire', 'archer', 'pikeman', 'friar', 'mangonel'], par: 300 },
+  { n: 9, name: 'Whiteout', story: 'Snow on the lake and Red at full strength. Watch the bridges at the edges.', map: 'frostmere', bot: 'hard', enemy: ['archer', 'pikeman', 'knight', 'friar', 'sapper'], edge: { gold: 40 }, unlocks: 'champion', par: 330 },
+  { n: 10, name: 'Ember Bridge', story: 'One wide bridge over the chasm. Champions shrug off the spikes.', map: 'emberpass', bot: 'hard', enemy: ['squire', 'archer', 'pikeman', 'knight', 'champion'], edge: { gold: 60 }, par: 330 },
+  { n: 11, name: 'Crossing Paths', story: 'Back to the gorge, where the bridges are close. Red’s best captains wait there.', map: 'twingorge', bot: 'hard', enemy: ['archer', 'pikeman', 'knight', 'mangonel', 'champion'], edge: { gold: 80 }, par: 360 },
+  { n: 12, name: 'Bannerfall', story: 'The Ashen Banner’s own warlord holds the pass. Bring it down.', map: 'emberpass', bot: 'lord', enemy: ['pikeman', 'knight', 'friar', 'mangonel', 'champion'], edge: { gold: 100 }, par: 390 },
 ];
 
 /** What you can take into battle at first. */

@@ -3,18 +3,19 @@
  * for each player on this device. A player drags a troop card onto their own side of the
  * river and lets go to drop it there. Or they tap a card to pick it, then tap the field:
  * picked, a card stays picked, so more taps drop more. Several players on one device can
- * drag at once (each finger is its own drag). The farmhand goes at once from the keep.
- * The catapult button arms an aim: tap the field to throw. The rally horn sounds at once.
+ * drag at once (each finger is its own drag). Troops hold the bank until the player taps
+ * Charge (and Hold calls them back). The catapult button arms an aim: tap the field to
+ * throw. The rally horn sounds at once.
  *
  * Players on Red sitting at the far end get their bar turned round, at the top. With a
  * keyboard (one player): 1 to 5 pick a troop, then click the field or press Q W E to drop
- * it at a crossing (left to right); F sends a farmhand, C aims the catapult, V sounds the
+ * it at a crossing (left to right); A charges, S holds, C aims the catapult, V sounds the
  * horn, Esc lets go or pauses.
  */
 import { cn } from '@webecke/ui';
-import { Coins } from 'lucide-react';
+import { Coins, Flag, Swords, Users } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { H, W, canPlace, type Side } from '../../../shared/bannerfall/game';
+import { H, W, canPlace, type Side, type Stance } from '../../../shared/bannerfall/game';
 import { DEPLOY_Y, onOwnSide } from '../../../shared/bannerfall/maps';
 import type { Ask, Scene } from '../../../shared/bannerfall/online';
 import { TROOPS, type TroopId } from '../../../shared/bannerfall/troops';
@@ -52,6 +53,9 @@ interface Hud {
   powers: ('catapult' | 'rally')[];
   cd: { catapult: number; rally: number };
   side: Side;
+  stance: Stance;
+  army: number;
+  cap: number;
 }
 
 function hudFor(scene: Scene, player: number): Hud | null {
@@ -65,6 +69,9 @@ function hudFor(scene: Scene, player: number): Hud | null {
     powers: p.powers,
     cd: { catapult: sd.cd.catapult, rally: sd.cd.rally },
     side: p.side,
+    stance: p.stance,
+    army: p.army,
+    cap: p.cap,
   };
 }
 
@@ -225,13 +232,6 @@ export function Battle({
   const pick = (i: number, troop: TroopId) => {
     const hud = huds[i];
     if (!hud) return;
-    if (troop === 'farmhand') {
-      if (hud.gold < TROOPS.farmhand.cost) return setHint('Not enough gold yet');
-      if ((hud.ready.farmhand ?? 0) > 0) return setHint('Farmhand isn’t ready yet');
-      const k = engine.scene(performance.now()).map.keeps[hud.side];
-      ask(i, { kind: 'send', troop, x: k.x, y: k.y });
-      return;
-    }
     setAiming((a) => a.map((v, j) => (j === i ? false : v)));
     setPicked((list) => list.map((v, j) => (j === i ? (v === troop ? null : troop) : v)));
   };
@@ -244,6 +244,13 @@ export function Battle({
     setAiming((a) => a.map((v, j) => (j === i ? !v : v)));
   };
 
+  /** Player i's troops charge, or hold the bank. */
+  const stance = (i: number, to: Stance) => {
+    const hud = huds[i];
+    if (!hud || hud.stance === to) return;
+    ask(i, { kind: 'stance', stance: to });
+  };
+
   /** Drops a troop for player i at a spot on the field, or says why not. */
   const drop = (i: number, troop: TroopId, at: { x: number; y: number }) => {
     const hud = huds[i];
@@ -252,6 +259,7 @@ export function Battle({
     if (!canPlace(scene, hud.side, at.x, at.y)) return setHint(onOwnSide(hud.side, at.y) ? 'Troops can’t stand there' : 'Drop troops on your side of the river');
     if ((hud.ready[troop] ?? 0) > 0) return setHint(`${TROOPS[troop].name} isn’t ready yet`);
     if (hud.gold < TROOPS[troop].cost) return setHint('Not enough gold yet');
+    if (hud.army + TROOPS[troop].supply > hud.cap) return setHint('Your army is full. Charge, or wait for room.');
     ask(i, { kind: 'send', troop, x: at.x, y: at.y });
   };
 
@@ -268,7 +276,7 @@ export function Battle({
 
   // Dragging a card onto the field. Each finger (pointer) is its own drag.
   const cardDown = (i: number, troop: TroopId, e: ReactPointerEvent<HTMLButtonElement>) => {
-    if (troop === 'farmhand' || e.button > 0 || state.current.paused) return;
+    if (e.button > 0 || state.current.paused) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     state.current.drags.set(e.pointerId, { i, troop, sx: e.clientX, sy: e.clientY, moved: false, at: null });
   };
@@ -356,14 +364,14 @@ export function Battle({
       if (humans.length !== 1 || state.current.paused) return;
       const hud = huds[0];
       if (!hud) return;
-      const fighters = hud.troops.filter((t) => t !== 'farmhand');
+      const fighters = hud.troops;
       const n = Number(k);
       if (n >= 1 && n <= fighters.length) {
         e.preventDefault();
         pick(0, fighters[n - 1]!);
-      } else if (k === 'f') {
+      } else if (k === 'a' || k === 's') {
         e.preventDefault();
-        pick(0, 'farmhand');
+        stance(0, k === 'a' ? 'charge' : 'hold');
       } else if (SPOT_KEYS.includes(k)) {
         const scene = engine.scene(performance.now());
         const spot = spotsFor(scene, hud.side)[SPOT_KEYS.indexOf(k)];
@@ -403,6 +411,7 @@ export function Battle({
             onUp={cardUp}
             onCancel={cardCancel}
             onPower={(w) => power(i, w)}
+            onStance={(to) => stance(i, to)}
           />
         ))}
       </div>
@@ -440,6 +449,7 @@ function PlayerBar({
   onUp,
   onCancel,
   onPower,
+  onStance,
 }: {
   human: Human;
   hud: Hud | null;
@@ -452,6 +462,7 @@ function PlayerBar({
   onUp: (e: ReactPointerEvent<HTMLButtonElement>) => void;
   onCancel: (e: ReactPointerEvent<HTMLButtonElement>) => void;
   onPower: (w: 'catapult' | 'rally') => void;
+  onStance: (to: Stance) => void;
 }) {
   if (!hud) return <div className="flex-1" />;
   const c = SIDE_COLORS[hud.side];
@@ -460,12 +471,16 @@ function PlayerBar({
       <div className="mb-1 flex items-center gap-2 px-1 text-sm">
         <span className="size-2.5 shrink-0 rounded-full" style={{ background: c.main }} aria-hidden />
         <span className="min-w-0 flex-1 truncate font-semibold">{human.name || (hud.side === 0 ? 'Blue' : 'Red')}</span>
+        <span className={cn('flex items-center gap-1 font-bold tabular-nums', hud.army >= hud.cap && 'text-[#e5483b]')} aria-label={`Army ${hud.army} of ${hud.cap}`} title="Your army: how much room your troops take, of the most you can have">
+          <Users className="size-4 opacity-70" aria-hidden />
+          {hud.army}/{hud.cap}
+        </span>
         <span className="flex items-center gap-1 font-bold tabular-nums" aria-label={`${hud.gold} gold`}>
           <Coins className="size-4 text-[#d9a521]" aria-hidden />
           {hud.gold}
         </span>
       </div>
-      <div className={cn('grid gap-1', compact ? 'grid-cols-4' : hud.troops.length + hud.powers.length > 7 ? 'grid-cols-8' : 'grid-cols-7')}>
+      <div className={cn('grid gap-1', compact ? 'grid-cols-4' : 'grid-cols-8')}>
         {hud.troops.map((t) => {
           const tr = TROOPS[t];
           const wait = hud.ready[t] ?? 0;
@@ -480,9 +495,9 @@ function PlayerBar({
               onPointerUp={onUp}
               onPointerCancel={onCancel}
               onContextMenu={(e) => e.preventDefault()}
-              aria-pressed={t === 'farmhand' ? undefined : picked === t}
-              aria-label={`${tr.name}, ${tr.cost} gold${t === 'farmhand' ? ', sends at once' : ', drag onto your side or tap to pick'}`}
-              title={`${tr.name} (${tr.cost}): ${tr.blurb}`}
+              aria-pressed={picked === t}
+              aria-label={`${tr.name}, ${tr.cost} gold, army ${tr.supply}: drag onto your side or tap to pick`}
+              title={`${tr.name} (${tr.cost} gold, ${tr.supply} army): ${tr.blurb}`}
               className={cn(
                 'relative flex h-12 min-w-0 touch-none flex-col items-center justify-end overflow-hidden rounded-lg border bg-white/60 pb-0.5 transition-colors select-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none dark:bg-white/10',
                 picked === t ? 'border-transparent ring-2 ring-offset-1' : 'border-border',
@@ -521,6 +536,21 @@ function PlayerBar({
             </button>
           );
         })}
+        <button
+          type="button"
+          onClick={() => onStance(hud.stance === 'charge' ? 'hold' : 'charge')}
+          aria-pressed={hud.stance === 'charge'}
+          aria-label={hud.stance === 'charge' ? 'Charging. Tap to fall back and hold your bank' : 'Holding your bank. Tap to charge the enemy keep'}
+          title={hud.stance === 'charge' ? 'Your troops are charging. Tap to fall back and hold your bank (S)' : 'Your troops hold your bank. Tap to charge the enemy keep (A)'}
+          className={cn(
+            'relative flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border text-[11px] leading-tight font-bold select-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none',
+            hud.stance === 'charge' ? 'border-transparent text-white' : 'bg-card text-foreground border-2',
+          )}
+          style={hud.stance === 'charge' ? { background: c.main } : { borderColor: c.main }}
+        >
+          {hud.stance === 'charge' ? <Flag className="size-5" aria-hidden /> : <Swords className="size-5" aria-hidden />}
+          {hud.stance === 'charge' ? 'Hold' : 'Charge'}
+        </button>
       </div>
     </div>
   );

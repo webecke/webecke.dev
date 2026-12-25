@@ -166,10 +166,13 @@ function HowTo() {
   return (
     <ul className="text-muted-foreground flex list-disc flex-col gap-1.5 pl-5 text-sm [&_b]:text-foreground">
       <li>
-        <b>Drop troops:</b> drag a troop card onto your side of the river and let go. The troop finds its own way over a <b>bridge</b> to the enemy keep, and fights whatever it meets. Or tap a card, then tap the field: the card stays picked, so more taps drop more.
+        <b>Drop troops:</b> drag a troop card onto your side of the river and let go. It waits on your bank. Or tap a card, then tap the field: the card stays picked, so more taps drop more.
       </li>
       <li>
-        <b>Gold</b> comes in by itself. <b>Farmhands</b> bring in more: they gather grain from the fields behind your keep. Keep them safe.
+        <b>Charge</b> when your army is ready: every troop crosses a <b>bridge</b> for the enemy keep, fighting whatever it meets. Tap <b>Hold</b> to call them back to your bank.
+      </li>
+      <li>
+        <b>Gold</b> comes in by itself, at the same rate for everyone. Your <b>army</b> has room for only so many troops (shown beside your gold): a knight takes 3, a squire 1.
       </li>
       <li>
         <b>Pikemen</b> beat knights, <b>knights</b> beat archers, <b>archers</b> thin out crowds from behind. <b>Friars</b> heal, <b>sappers</b> run past the fight to blow up a
@@ -179,7 +182,7 @@ function HowTo() {
         Each side has two <b>towers</b> that shoot at anyone near; a fallen one is rebuilt after a while. The <b>catapult</b> throws a boulder anywhere; the <b>rally horn</b> speeds your whole side up. Bring down the enemy <b>keep</b> to win.
       </li>
       <li>
-        With a keyboard: <b>1–5</b> pick a troop, then click the field or press <b>Q W E</b> to drop it at a crossing, <b>F</b> a farmhand, <b>C</b> aim the catapult, <b>V</b> the horn, <b>Esc</b> pauses.
+        With a keyboard: <b>1–5</b> pick a troop, then click the field or press <b>Q W E</b> to drop it at a crossing, <b>A</b> charge, <b>S</b> hold, <b>C</b> aim the catapult, <b>V</b> the horn, <b>Esc</b> pauses.
       </li>
     </ul>
   );
@@ -917,7 +920,7 @@ export function BannerfallTroops() {
           </div>
           <TroopRow troops={progress.loadout} color={SIDE_COLORS[0].main} />
           <p className="text-muted-foreground text-sm">
-            You take five fighters into battle, and farmhands always come. In the campaign, troops you haven’t unlocked yet are swapped for ones you have.
+            You take five troops into battle. In the campaign, troops you haven’t unlocked yet are swapped for ones you have.
           </p>
         </section>
         <section className="bg-card shadow-card flex flex-col gap-3 rounded-2xl border p-4">
@@ -1011,7 +1014,7 @@ export function LoadoutDialog({
       open={open}
       onClose={onClose}
       title="Choose five troops"
-      description="Farmhands always come too."
+      description="You take five into each battle."
       footer={
         <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-end">
           <Button variant="outline" onClick={onClose}>
