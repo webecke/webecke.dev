@@ -109,10 +109,11 @@ export function EmoteFloats({ emotes, who, tv = false }: { emotes: Emotes; who: 
       if (!sender) return;
       const id = ++count.current;
       const r = Math.random();
-      // How far in from the edge. Each one takes the next lane, so two in a row don't cover each other.
-      const lane = tv ? Math.floor(id / 2) % 2 : id % 3;
-      const inset = `${tv ? 4 + lane * 6 + r * 1.5 : 3.8 + lane * 5 + r}em`;
-      const style = { '--x': tv && id % 2 ? inset : `calc(100% - ${inset})`, '--sway': `${(Math.random() > 0.5 ? 1 : -1) * (0.5 + Math.random() * 0.8)}em`, '--rest': `${Math.random() * 40}%` } as CSSProperties;
+      // Up the left and right edges in turn, so the middle stays clear and two in a row don't
+      // cover each other. A TV has room for two lanes a side; a phone keeps to the very edge.
+      const inset = `${tv ? 4 + (Math.floor(id / 2) % 2) * 6 + r * 1.5 : 3.1 + r * 0.8}em`;
+      const sway = tv ? 0.5 + Math.random() * 0.8 : 0.2 + Math.random() * 0.3;
+      const style = { '--x': id % 2 ? inset : `calc(100% - ${inset})`, '--sway': `${(Math.random() > 0.5 ? 1 : -1) * sway}em`, '--rest': `${Math.random() * 40}%` } as CSSProperties;
       setFloats((f) => [...f.slice(1 - MOST), { id, emote: m.emote, name: sender.name, picture: sender.picture, style }]);
       const t = setTimeout(() => {
         timers.current.delete(t);

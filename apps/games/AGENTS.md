@@ -913,7 +913,7 @@ known by number; account ids never reach the page.
 one: at every table online, in Tack online and in party rooms. Twenty-one drawn for
 this app (`icons.tsx`: flat shapes with no outlines, in colors that show on light and dark),
 not system emoji, and nothing
-to type, since the app is public. Tapping one floats it up everyone's screen like a live
+to type, since the app is public. Tapping one floats it up the sides of everyone's screen like a live
 stream's, a sticker with a white edge over the sender's goat (`EmoteFloats`; people who reduce
 motion see it fade in place). Only players send them (in a party, anyone seated), five at
 once and then two a second (`EmoteLimit`, on the page and the server; more are dropped
