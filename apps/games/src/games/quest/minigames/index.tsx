@@ -11,6 +11,7 @@ import { useEffect, useId, useState, type ComponentType } from 'react';
 import type { MinigameId } from '../../../../shared/quest/minigames/index';
 import { BuzzyBeeIcon } from '../../buzzybee/BuzzyBeeIcon';
 import { Connect4Icon } from '../../connect4/Connect4Icon';
+import { CopycatIcon } from './copycat-art';
 import { DashIcon } from '../../dash/Sprites';
 import { DotsIcon } from '../../dots/DotsIcon';
 import { FillerIcon } from '../../filler/FillerIcon';
@@ -53,6 +54,7 @@ export const MINIGAME_SCREENS: Record<MinigameId, MinigameEntry> = {
   stopclock: { Icon: ({ className }) => <Timer className={className} aria-hidden />, load: () => import('./stopclock') },
   flock: { Icon: FlockIcon, load: () => import('./flock') },
   followbox: { Icon: FollowBoxIcon, load: () => import('./followbox') },
+  copycat: { Icon: CopycatIcon, load: () => import('./copycat') },
 };
 
 /** Follow the Box's icon: a Box with the marble rolling out from under it. One picture, so it sizes like the others. */

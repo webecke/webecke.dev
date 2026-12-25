@@ -802,24 +802,30 @@ then marbles: they "won all the marbles".
     points. Points add up, most first. The right answer reaches no page before the
     reveal. A game brings its question, scoring, the TV's `Show` and the phone's
     `Answer` (`src/games/quest/kits/watch.tsx`), and can show you your own answer on
-    your phone at the reveal (`mine`), and may keep its reveal up longer (`revealMs`).
-    **Stop the Clock** (`stopclock`): the TV's stopwatch counts up to a target (7 to 13
-    seconds, longer each round), its digits vanish after 3 seconds, and everyone holds a
-    button and lets go on the target. Each phone times its own hold; within 0.1 seconds
-    scores 5, then 3, 2 and 1 out to a second. At the reveal a timeline shows where
-    everyone let go. **Count the Flock** (`flock`): goats bound across a meadow on the
-    TV for about 6 seconds, and everyone types how many; 3 rounds of about 8, 15 and 25,
-    with sheep (and a dog) that don't count from round 2. The flock (each runner's lane,
-    way, speed and start) comes from the seed, every runner is wholly on screen for at
-    least a second, and pages get the paths, never the count. Exact scores 5, then 3, 2,
-    1 a step off (a step is a tenth of the flock). The reveal counts the goats off and
-    puts the guesses on a number line; the art is `minigames/flock-art.tsx`. **Follow
-    the Box** (`followbox`): a shell game with Quest's Box and a marble; the Boxes swap
+    your phone at the reveal (`mine`), and a game whose show gives the answer away gives
+    phones a `playerClue` instead (only TVs get the `clue`); the answer time and the
+    reveal can be longer, or follow the question (`answerMs`, `revealMs`). **Stop the
+    Clock** (`stopclock`): the TV's stopwatch counts up to a target (7 to 13 seconds,
+    longer each round), its digits vanish after 3 seconds, and everyone holds a button
+    and lets go on the target. Each phone times its own hold; within 0.1 seconds scores
+    5, then 3, 2 and 1 out to a second. At the reveal a timeline shows where everyone
+    let go. **Count the Flock** (`flock`): goats bound across a meadow on the TV for
+    about 6 seconds, and everyone types how many; 3 rounds of about 8, 15 and 25, with
+    sheep (and a dog) that don't count from round 2. The flock (each runner's lane, way,
+    speed and start) comes from the seed, every runner is wholly on screen for at least
+    a second, and pages get the paths, never the count. Exact scores 5, then 3, 2, 1 a
+    step off (a step is a tenth of the flock). The reveal counts the goats off and puts
+    the guesses on a number line; the art is `minigames/flock-art.tsx`. **Follow the
+    Box** (`followbox`): a shell game with Quest's Box and a marble; the Boxes swap
     along arcs from the seed (the clue is the start and the swaps; `truth` is where it
     ends up), faster each round (5 swaps, then 8, then 11; the last round has 4 Boxes),
     and phones pick a numbered, colored spot (5 points, 1 or 2 more for a quick one).
     The TV draws it from `startAt`, so a late TV joins mid-shuffle. Over 12 players, the
-    final totals are two columns. So far.
+    final totals are two columns. **Copycat** (`copycat`): the TV lights four marbles
+    one at a time, each with its own shape and note, and phones tap the order back; the
+    same pattern from the seed, 4, 6, 8 and then 10 lights. Points for the run before
+    the first slip, a bonus for all of it and one more for quick; the reveal plays it
+    again with everyone's face dropping off where they slipped. So far.
 
   **The layers** (`tests/quest-structure.test.ts` checks them): the spec and the kits know
   no game; a minigame fits one game to a kit; `minigames/index.ts` lists them all (the ids

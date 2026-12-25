@@ -26,6 +26,8 @@ export interface ShowProps<C, T> extends ShowClock {
   round: number;
   /** At the reveal: everyone's answers, for a game that draws them on its own show. */
   answers: { seat: string; answer: unknown; points: number }[] | null;
+  /** When this phase ends, on this page's clock (at the reveal, when it goes). */
+  phaseEndAt: number;
   p: MinigameProps;
 }
 
@@ -36,11 +38,14 @@ export interface AnswerProps<C> extends ShowClock {
   /** Sends your answer: once a round. */
   answer(a: unknown): void;
   round: number;
+  /** When answers close, on this page's clock. */
+  answerEndAt: number;
 }
 
-export interface WatchScreens<C, T> {
+/** `P`: what a phone's `clue` is, for a game whose phones get a `playerClue` of their own. */
+export interface WatchScreens<C, T, P = C> {
   Show: ComponentType<ShowProps<C, T>>;
-  Answer: ComponentType<AnswerProps<C>>;
+  Answer: ComponentType<AnswerProps<P>>;
   /** Someone's answer in a few characters, for the reveal ("7", "Left box", "9.84s"). */
   label(answer: unknown, truth: T): string;
   /** The right answer in a few words, over the reveal ("12 goats"). */
@@ -50,10 +55,10 @@ export interface WatchScreens<C, T> {
 }
 
 /** The view's times, on this page's clock. */
-function useClock(v: WatchView): ShowClock & { answerEndAt: number } {
+function useClock(v: WatchView): ShowClock & { answerEndAt: number; phaseEndAt: number } {
   return useMemo(() => {
     const now = Date.now();
-    return { startAt: now + v.showIn - (v.showIn > 0 ? 0 : v.showMs - v.showEndsIn), endAt: now + v.showEndsIn, answerEndAt: now + v.answerEndsIn };
+    return { startAt: now + v.showIn - (v.showIn > 0 ? 0 : v.showMs - v.showEndsIn), endAt: now + v.showEndsIn, answerEndAt: now + v.answerEndsIn, phaseEndAt: now + (v.endsIn ?? 0) };
     // A new view brings fresh times; only they matter.
   }, [v]);
 }
@@ -70,7 +75,7 @@ export function useNow(on: boolean, every = 100) {
 
 const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th'}`;
 
-export function watchScreens<C, T>(g: WatchScreens<C, T>): MinigameScreens {
+export function watchScreens<C, T, P = C>(g: WatchScreens<C, T, P>): MinigameScreens {
   function Phone(p: MinigameProps) {
     const v = p.view as WatchView;
     const clock = useClock(v);
@@ -110,11 +115,12 @@ export function watchScreens<C, T>(g: WatchScreens<C, T>): MinigameScreens {
           </p>
         )}
         <g.Answer
-          clue={v.clue as C}
+          clue={v.clue as P}
           open={!p.disabled}
           round={v.round}
           startAt={clock.startAt}
           endAt={clock.endAt}
+          answerEndAt={clock.answerEndAt}
           answer={(a) => {
             if (answered) return;
             setSent(v.round);
@@ -155,7 +161,7 @@ export function watchScreens<C, T>(g: WatchScreens<C, T>): MinigameScreens {
         </p>
         <div className="flex min-h-0 w-full flex-1 gap-8">
           <div className="relative min-h-0 min-w-0 flex-1">
-            {showing && <g.Show clue={v.clue as C} truth={revealed ? (v.truth as T) : null} round={v.round} answers={v.answers} startAt={clock.startAt} endAt={clock.endAt} p={p} />}
+            {showing && <g.Show clue={v.clue as C} truth={revealed ? (v.truth as T) : null} round={v.round} answers={v.answers} startAt={clock.startAt} endAt={clock.endAt} phaseEndAt={clock.phaseEndAt} p={p} />}
           </div>
           {revealed ? <Reveal p={p} v={v} label={(a) => g.label(a, v.truth as T)} /> : v.phase === 'answer' || v.answerDuring ? <Answered p={p} v={v} side /> : null}
         </div>
@@ -245,7 +251,7 @@ function Totals({ p, v, final }: { p: MinigameProps; v: WatchView; final?: boole
   const rowH = rows <= 4 ? 5 : rows <= 8 ? 3.6 : rows <= 10 ? 2.6 : 2.2;
   return (
     <Center>
-      <p className="font-heading text-7xl font-bold">{winners.length === 0 ? 'Nobody scored!' : winners.length === 1 ? `${nameOf(p, winners[0]!)} wins!` : 'A tie at the top!'}</p>
+      <p className={cn('font-heading font-bold', two ? 'text-6xl' : 'text-7xl')}>{winners.length === 0 ? 'Nobody scored!' : winners.length === 1 ? `${nameOf(p, winners[0]!)} wins!` : 'A tie at the top!'}</p>
       <ol
         className={cn('w-full', two ? 'grid max-w-6xl grid-flow-col grid-cols-2 gap-x-16 gap-y-2' : 'flex max-w-4xl flex-col gap-2')}
         style={two ? { gridTemplateRows: `repeat(${rows}, auto)` } : undefined}
