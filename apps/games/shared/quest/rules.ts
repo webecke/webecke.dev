@@ -139,7 +139,7 @@ export type QuestEvent = { n: number; piece: number } & (
   | { t: 'roll'; die: DieKind; roll: number[] }
   | { t: 'move'; path: number[] }
   | { t: 'space'; kind: SpaceKind; marbles: number }
-  | { t: 'item'; item: PowerUpId; how: 'found' | 'bought' | 'used' | 'full' }
+  | { t: 'item'; item: PowerUpId; how: 'found' | 'bought' | 'used' | 'back' | 'full' }
   | { t: 'box'; bought: boolean }
   /** A bought Box goes to another spot (a map where it moves). */
   | { t: 'deliver'; from: number; to: number }
@@ -212,6 +212,8 @@ export interface QuestData {
 
 export type QuestMessage =
   | { t: 'use'; item: PowerUpId }
+  /** Put back the power-up picked this turn, before rolling. */
+  | { t: 'unuse' }
   | { t: 'roll' }
   | { t: 'way'; i: 0 | 1 }
   | { t: 'buy'; item: PowerUpId }
@@ -242,6 +244,8 @@ export function parseMessage(raw: unknown): QuestMessage | null {
     case 'use':
     case 'buy':
       return item ? { t: m.t, item } : null;
+    case 'unuse':
+      return { t: 'unuse' };
     case 'way':
       return m.i === 0 || m.i === 1 ? { t: 'way', i: m.i } : null;
     case 'duel':
@@ -849,6 +853,24 @@ function useItem(d: QuestData, item: PowerUpId): ActivityChange<QuestData> {
   return { data: { ...d, turn } };
 }
 
+/** Whether the power-up picked this turn can still go back: picked, and not rolled with yet. */
+export function canPutBack(t: Turn): boolean {
+  if (!t.used || t.rolled) return false;
+  return t.used === 'extra' ? t.extra : t.die === t.used;
+}
+
+/** Changed your mind: the power-up goes back in your pocket and the plain die comes back. */
+function unuseItem(d: QuestData): ActivityChange<QuestData> {
+  const t = d.turn!;
+  if (!canPutBack(t)) return { error: t.used ? 'It’s too late to put it back.' : 'You haven’t picked one.' };
+  const item = t.used!;
+  const p = d.pieces[t.piece]!;
+  d = setPiece(d, t.piece, { items: [...p.items, item] });
+  d = addEvent(d, t.piece, { t: 'item', item, how: 'back' });
+  const turn: Turn = item === 'extra' ? { ...t, used: null, extra: false } : { ...t, used: null, die: 'plain' };
+  return { data: { ...d, turn } };
+}
+
 function buy(d: QuestData, item: PowerUpId): ActivityChange<QuestData> {
   const t = d.turn!;
   const p = d.pieces[t.piece]!;
@@ -1066,6 +1088,8 @@ export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessa
   switch (msg.t) {
     case 'use':
       return d.phase === 'roll' ? useItem(d, msg.item) : { error: 'Use a power-up before you roll.' };
+    case 'unuse':
+      return d.phase === 'roll' ? unuseItem(d) : { error: 'It’s too late to put it back.' };
     case 'roll':
       if (d.phase !== 'roll' || t.rolled) return { error: 'Not now.' };
       if (seat !== roller) return { error: `It’s ${d.people[roller!]?.name ?? 'your teammate'}’s roll.` };

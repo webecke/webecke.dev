@@ -58,6 +58,7 @@ import {
   type Teams,
   DELIVER_MS,
   INTRO_MS,
+  canPutBack,
 } from '../../../shared/quest/rules';
 import type { StreamPort } from '../../party/stream';
 import { trackPlay } from '../../plays';
@@ -647,6 +648,8 @@ export function eventLine(e: QuestEvent, v: QuestView): string | null {
           ? `${who} bought a ${POWER_UPS[e.item].name}`
           : e.how === 'used'
             ? `${who} used a ${POWER_UPS[e.item].name}`
+            : e.how === 'back'
+              ? `${who} put the ${POWER_UPS[e.item].name} back`
             : `${who}’s pockets are full: 3 marbles instead`;
     case 'box':
       return e.bought ? `${who} bought a Box!` : `${who} reached ${MAPS[v.map].boxMoves ? 'the Box' : 'the summit'} without ${v.box.price} marbles`;
@@ -954,10 +957,27 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
 function Items({ v, mine, room, send, disabled }: { v: QuestView; mine: PieceView; room: RoomView; send: Send; disabled: boolean }) {
   const t = v.turn;
   const canUse = v.phase === 'roll' && t !== null && t.piece === v.you && !t.used && !t.rolled && room.you !== null;
+  // The one picked this turn, still to roll with: tap it again to put it back.
+  const picked = v.phase === 'roll' && t !== null && t.piece === v.you && room.you !== null && canPutBack(t) ? t.used : null;
   return (
     <Panel title="Power-ups" icon={<Gift className="text-primary size-5" />}>
+      {picked && (
+        <Button
+          variant="outline"
+          className="border-primary bg-primary/10 h-auto w-full flex-col items-start gap-0.5 py-2 text-left whitespace-normal ring-2 ring-primary"
+          aria-pressed
+          disabled={disabled}
+          onClick={() => act(send, { t: 'unuse' })}
+          aria-label={`${POWER_UPS[picked].name} picked. Tap to put it back`}
+        >
+          <span className="flex items-center gap-2 font-semibold">
+            {ITEM_ICONS[picked]} {POWER_UPS[picked].name} <Check className="text-primary size-4" aria-hidden />
+          </span>
+          <span className="text-muted-foreground text-xs">Picked for this roll. Tap to put it back.</span>
+        </Button>
+      )}
       {mine.items.length === 0 ? (
-        <p className="text-muted-foreground text-sm">None yet. Land on a Power-up space or stop at the Shop.</p>
+        !picked && <p className="text-muted-foreground text-sm">None yet. Land on a Power-up space or stop at the Shop.</p>
       ) : (
         <ul className="grid gap-2 sm:grid-cols-3">
           {mine.items.map((id, i) => (

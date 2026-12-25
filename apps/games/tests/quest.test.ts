@@ -526,6 +526,25 @@ describe('a turn', () => {
     expect(d.turn!.piece).toBe(1);
   });
 
+  it('puts a picked power-up back before the roll, but not once it has been rolled with', () => {
+    let d = firstTurn(begin(['Ann', 'Ben']));
+    d = { ...d, pieces: d.pieces.map((q, i) => (i === 0 ? { ...q, items: ['double', 'extra'] } : q)) };
+    expect(apply(d, 'ann', false, { t: 'unuse' }, ctx())).toEqual({ error: 'You haven’t picked one.' });
+    d = send(d, 'ann', { t: 'use', item: 'double' });
+    expect(d.turn).toMatchObject({ die: 'double', used: 'double' });
+    expect(apply(d, 'ben', false, { t: 'unuse' }, ctx())).toEqual({ error: 'It’s not your turn.' });
+    d = send(d, 'ann', { t: 'unuse' });
+    expect(d.turn).toMatchObject({ die: 'plain', used: null });
+    expect(d.pieces[0]!.items).toEqual(['extra', 'double']);
+    expect(d.events.at(-1)).toMatchObject({ t: 'item', item: 'double', how: 'back' });
+    // An extra roll goes back too, until its first roll is done.
+    d = send(d, 'ann', { t: 'use', item: 'extra' });
+    d = rollA(d, 1);
+    d = wait(d);
+    expect(d.turn).toMatchObject({ piece: 0, rolled: false, used: 'extra', extra: false });
+    expect(apply(d, 'ann', false, { t: 'unuse' }, ctx())).toEqual({ error: 'It’s too late to put it back.' });
+  });
+
   it('stops at a fork to pick a way, and takes the first way when nobody picks', () => {
     let d = firstTurn(begin(['Ann', 'Ben']));
     d = rollA(d, 5);
