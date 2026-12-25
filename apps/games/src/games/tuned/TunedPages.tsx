@@ -59,10 +59,14 @@ import {
 } from '../../../shared/tuned/online';
 import { MAX_ROUNDS } from '../../../shared/tuned/game';
 import { CodeJoin } from '../../components/CodeJoin';
+import { Finale } from '../../party/Finale';
+import { placesOf } from '../../party/beats';
 import { useOpenParty } from '../../party/open';
+import { listNames } from '../../party/words';
 import { Link } from '../../router';
 import { useFullscreen } from '../../tv';
 import { BAND_COLORS, Dial, NEEDLE_COLORS, NeedleKey, clueColor, useTuningIn } from './Dial';
+import { tunedAwards, type TunedAward } from './awards';
 import { cuesBetween, type Cue } from './cues';
 import { useSound } from './sound';
 
@@ -854,9 +858,33 @@ export function TunedTvScreen({ g, connected, corner }: { g: GameView; connected
     cuesBetween(before.current, g).forEach(play);
     before.current = g;
   }, [g, play]);
-  const top = ranked[0]?.score ?? 0;
-  const winners = top > 0 ? ranked.filter((p) => p.score === top).map((p) => p.name) : [];
   const crowd = g.players.length > 9;
+  const code = corner ?? <span className="font-heading text-(--brand-accent) text-3xl font-bold tracking-[0.2em]">{g.code}</span>;
+  const controls = (
+    <span className="flex items-center">
+      <Button
+        variant="ghost"
+        size={sound.blocked ? 'default' : 'icon'}
+        aria-label={sound.on && !sound.blocked ? 'Turn sound off' : 'Turn sound on'}
+        onClick={sound.toggle}
+        className={sound.blocked ? 'text-(--brand-accent)' : 'text-white'}
+      >
+        {sound.on && !sound.blocked ? <Volume2 /> : <VolumeX />}
+        {sound.blocked && 'Turn on sound'}
+      </Button>
+      {full.can && (
+        <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle} className="text-white">
+          <Maximize />
+        </Button>
+      )}
+    </span>
+  );
+  if (g.phase === 'over')
+    return (
+      <main className="tuned-sky relative h-svh">
+        <TunedFinale key={g.game} g={g} corner={code} controls={controls} play={play} />
+      </main>
+    );
   return (
     <main className="tuned-sky grid min-h-svh grid-cols-[minmax(0,1fr)_22rem] gap-8 p-8 text-white">
       <section className="flex min-w-0 flex-col items-center justify-center gap-4 text-center">
@@ -888,34 +916,12 @@ export function TunedTvScreen({ g, connected, corner }: { g: GameView; connected
             {g.phase === 'reveal' && <p className="text-2xl text-white/80">{needles.length ? `${r.giverName} gets double the middle score.` : 'Nobody locked in a needle.'}</p>}
           </>
         )}
-        {g.phase === 'over' && (
-          <>
-            <p className="text-3xl tracking-[0.3em] text-white/70 uppercase">Signing off</p>
-            <p className="font-heading text-7xl font-bold">{winners.length ? `${winners.join(' & ')} ${winners.length > 1 ? 'tie' : 'wins'}` : 'Game over'}</p>
-          </>
-        )}
         {g.phase === 'cancelled' && <p className="text-4xl">{g.hostName} ended the game.</p>}
       </section>
       <aside className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
-          {corner ?? <span className="font-heading text-(--brand-accent) text-3xl font-bold tracking-[0.2em]">{g.code}</span>}
-          <span className="flex items-center">
-            <Button
-              variant="ghost"
-              size={sound.blocked ? 'default' : 'icon'}
-              aria-label={sound.on && !sound.blocked ? 'Turn sound off' : 'Turn sound on'}
-              onClick={sound.toggle}
-              className={sound.blocked ? 'text-(--brand-accent)' : 'text-white'}
-            >
-              {sound.on && !sound.blocked ? <Volume2 /> : <VolumeX />}
-              {sound.blocked && 'Turn on sound'}
-            </Button>
-            {full.can && (
-              <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle} className="text-white">
-                <Maximize />
-              </Button>
-            )}
-          </span>
+          {code}
+          {controls}
         </div>
         <BigCountdown key={`${g.game}-${g.phase}-${r?.n ?? 0}`} timeLeft={g.timeLeft} stamp={stamp} play={play} />
         {g.phase !== 'write' && (
@@ -954,6 +960,32 @@ export function TunedTvScreen({ g, connected, corner }: { g: GameView; connected
         )}
       </aside>
     </main>
+  );
+}
+
+const AWARDS: Record<TunedAward['id'], { title: string; icon: ReactNode }> = {
+  clue: { title: 'Clue of the night', icon: <Mic /> },
+  ear: { title: 'Golden ear', icon: <Radio /> },
+  lost: { title: 'Lost in space', icon: <Satellite /> },
+};
+
+/** The end, on the TV: the podium, then the awards. */
+function TunedFinale({ g, corner, controls, play }: { g: GameView; corner: ReactNode; controls: ReactNode; play: (cue: Cue) => void }) {
+  const places = placesOf(g.players.map((p) => p.score));
+  const crowned = g.players.some((p) => p.score > 0);
+  const winners = g.players.filter((_, i) => places[i] === 1).map((p) => p.name);
+  const picture = (key: string) => g.players.find((p) => p.key === key)?.picture ?? null;
+  return (
+    <Finale
+      title="Signing off"
+      headline={crowned ? `${listNames(winners)} ${winners.length > 1 ? 'tie!' : 'wins!'}` : 'Nobody found the signal'}
+      rows={g.players.map((p, i) => ({ key: p.key, name: p.name, picture: p.picture, score: p.score, place: places[i]! }))}
+      crowned={crowned}
+      awards={tunedAwards(g.history ?? []).map((a) => ({ ...AWARDS[a.id], name: a.name, picture: picture(a.key), detail: a.detail }))}
+      corner={corner}
+      controls={controls}
+      onBeat={(name) => play({ name })}
+    />
   );
 }
 

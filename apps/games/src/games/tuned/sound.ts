@@ -133,6 +133,15 @@ function sound(a: AudioContext, cue: Cue): void {
       tone(a, 160, 0, REVEAL_WAIT, 0.14, 'sawtooth', 640);
       if (cue.name === 'reveal') return run([392, 523.3, 659.3], REVEAL_WAIT, 0.04, 0.9, 0.15);
       return run([523.3, 659.3, 784, 1046.5, 1318.5, 1568], REVEAL_WAIT, 0.08, 0.8, 0.15);
+    case 'place':
+      return run([392, 523.3], 0, 0.05, 0.14, 0.1);
+    case 'step':
+      tone(a, 110, 0, 0.5, 0.22, 'triangle', 55);
+      return run([392, 493.9, 587.3], 0.15, 0.09, 0.4, 0.15);
+    case 'drum':
+      // A roll that swells until the winner comes up.
+      for (let i = 0; i < 28; i++) tone(a, i % 2 ? 105 : 95, i * 0.055, 0.09, 0.06 + i * 0.007, 'triangle', 60);
+      return;
     case 'win':
       return run([392, 523.3, 659.3, 784, 659.3, 784, 1046.5], 0, 0.14, 0.6, 0.17);
     case 'tick':

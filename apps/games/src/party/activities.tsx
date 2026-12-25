@@ -27,6 +27,8 @@ export interface ActivityScreens {
   Phone(props: { view: unknown; room: RoomView; send: (m: RoomMessage) => void; stream: StreamPort; disabled: boolean; error?: string | null }): ReactNode;
   /** The game on the TV. The lead TV (`room.runner`) runs a game on the TV, sending `{ t: 'run', m }` and stream messages. */
   Tv(props: { view: unknown; room: RoomView; connected: boolean; corner: ReactNode; send: (m: RoomMessage) => void; stream: StreamPort }): ReactNode;
+  /** For a game whose finale keeps the winner till last: how long phones wait to say who won while a TV shows it, in ms. */
+  finaleMs?(view: unknown): number;
 }
 
 /** Each game's screens, as their own download. */

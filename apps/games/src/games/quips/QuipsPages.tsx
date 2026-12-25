@@ -30,6 +30,8 @@ import {
   type Settings,
 } from '../../../shared/quips/online';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
+import { Finale } from '../../party/Finale';
+import { placesOf } from '../../party/beats';
 import { trackPlay } from '../../plays';
 import { Link } from '../../router';
 import { useFullscreen } from '../../tv';
@@ -640,17 +642,28 @@ export function QuipsTv({ view, room, connected, corner }: { view: unknown; room
   const list = ranked(g.players);
   const crowded = g.players.length > 10;
   const b = g.bout;
+  const controls = full.can && (
+    <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle} className="text-white hover:bg-white/10">
+      <Maximize />
+    </Button>
+  );
+  if (g.phase === 'over')
+    return (
+      <main className="quips-hall relative h-svh">
+        <QuipsFinale key={room.activity?.game} g={g} corner={corner} controls={controls} />
+      </main>
+    );
   return (
     <main className="quips-hall grid h-svh grid-cols-[minmax(0,1fr)_22rem] gap-8 overflow-hidden p-8">
       <section className="flex min-h-0 min-w-0 flex-col items-center justify-center gap-6 text-center">
         <p className="flex items-center gap-4 text-2xl tracking-[0.2em] uppercase opacity-80">
-          {g.phase === 'over' ? 'Clash of Quips' : roundName(g)}
+          {roundName(g)}
           {b && g.phase === 'vote' && !b.melee && (
             <span>
               · Duel {b.n} of {b.of}
             </span>
           )}
-          {g.phase !== 'over' && <Countdown timeLeft={g.timeLeft} stamp={stamp} className="text-2xl tracking-normal" />}
+          <Countdown timeLeft={g.timeLeft} stamp={stamp} className="text-2xl tracking-normal" />
         </p>
         {g.phase === 'write' && (
           <>
@@ -690,22 +703,11 @@ export function QuipsTv({ view, room, connected, corner }: { view: unknown; room
             <p className="text-3xl opacity-80">{g.round + 1 > g.rounds ? 'Next: the Grand Melee' : `Next: round ${g.round + 1}`}</p>
           </>
         )}
-        {g.phase === 'over' && (
-          <>
-            <Crown className="text-(--brand-accent) size-24" />
-            <p className="font-heading text-7xl font-bold text-balance">{championLine(g, null)}</p>
-            {!g.ended && <Podium players={list.filter((p) => !p.gone)} />}
-          </>
-        )}
       </section>
       <aside className="flex min-h-0 flex-col gap-4">
         <div className="flex items-center justify-between">
           {corner}
-          {full.can && (
-            <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle} className="text-white hover:bg-white/10">
-              <Maximize />
-            </Button>
-          )}
+          {controls}
         </div>
         <ol className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', crowded ? 'gap-1' : 'gap-2')}>
           {list.map((p) => (
@@ -723,6 +725,29 @@ export function QuipsTv({ view, room, connected, corner }: { view: unknown; room
         )}
       </aside>
     </main>
+  );
+}
+
+/** Who's in the finale: everyone still playing. Nobody wins a game that ended early, or where nobody scored. */
+export function quipsFinal(g: GameView) {
+  const players = g.players.filter((p) => !p.gone);
+  return { players, places: placesOf(players.map((p) => p.score)), crowned: !g.ended && players.some((p) => p.score > 0) };
+}
+
+/** The end, on the TV: the podium, then the answer that won the Grand Melee. */
+function QuipsFinale({ g, corner, controls }: { g: GameView; corner: ReactNode; controls: ReactNode }) {
+  const { players, places, crowned } = quipsFinal(g);
+  const best = crowned && g.bout?.melee ? g.bout.answers.filter((a) => a.won && a.by && !a.blank && !a.struck) : [];
+  return (
+    <Finale
+      title="Clash of Quips"
+      headline={championLine(g, null)}
+      rows={players.map((p, i) => ({ key: p.key, name: p.name, picture: p.picture, score: p.score, place: places[i]! }))}
+      crowned={crowned}
+      awards={best.slice(0, 1).map((a) => ({ icon: <Swords />, title: best.length > 1 ? 'Tied for the Grand Melee' : 'Won the Grand Melee', name: a.by!.name, picture: a.by!.picture, detail: `“${a.text}”` }))}
+      corner={corner}
+      controls={controls}
+    />
   );
 }
 

@@ -505,7 +505,7 @@ describe('on the TV', () => {
     expect(names((x) => play(x, [ben, { t: 'unlock' }]))).toEqual([]);
     d = play(d, [ben, { t: 'tune', at: d.round!.signal }]);
     expect(names((x) => play(x, [cat, { t: 'tune', at: 50 }]))).toEqual([{ name: 'bullseye' }]);
-    expect(names((x) => play(x, [ann, { t: 'next' }]))).toEqual([{ name: 'win' }]);
+    expect(names((x) => play(x, [ann, { t: 'next' }]))).toEqual([]); // The finale plays its own.
     const lobby = createGame({ code: 'BCDF', host: ann, ctx: ctxAt() });
     expect(cuesBetween(look(lobby), look(play(lobby, [ben, { t: 'join' }])))).toEqual([{ name: 'join' }]);
   });

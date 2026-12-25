@@ -6,6 +6,7 @@ import type { ClientMessage as TunedMessage, GameView, Settings as TunedSettings
 import { Countdown, TunedBanner, TunedPlay, TunedSettings, TunedTvScreen } from '../../games/tuned/TunedPages';
 import { trackPlay } from '../../plays';
 import type { ActivityScreens } from '../activities';
+import { finaleHoldMs, placesOf } from '../beats';
 
 /** Tuned In's own messages, to the room: its round's go through, and the room does Play again, ending and removing people. */
 const tunedToRoom =
@@ -45,5 +46,9 @@ const screens: ActivityScreens = {
   Settings: ({ settings, players, onChange, disabled }) => <TunedSettings settings={settings as TunedSettingsValue} players={players} onChange={onChange} disabled={disabled} />,
   Phone: TunedPhone,
   Tv: ({ view, connected, corner }) => <TunedTvScreen g={view as GameView} connected={connected} corner={corner} />,
+  finaleMs: (view) => {
+    const scores = (view as GameView).players.map((p) => p.score);
+    return finaleHoldMs(placesOf(scores), scores.some((s) => s > 0));
+  },
 };
 export default screens;

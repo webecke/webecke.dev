@@ -3571,6 +3571,103 @@ html.play-full .party-pause {
   }
 }
 
+/*
+ * How a game ends on the party's TV (src/party/Finale.tsx): the list, the podium's steps
+ * coming up, the winner. Each thing's own style is its resting place; the keyframes say
+ * where it comes from, and beats.ts says when. Sizes are in em, from the screen's height too,
+ * so a short laptop window still fits it all.
+ */
+.finale {
+  font-size: min(1rem, 2.05svh);
+  padding: 1.6em 2.4em;
+  animation: finale-fade 0.6s ease-out both;
+}
+.finale-floor { clip-path: inset(-100vh -100vw 0 -100vw); }
+.finale-late { animation: finale-fade 0.1s both; }
+.finale-row { animation: finale-row 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.finale-step { animation: finale-step 0.9s cubic-bezier(0.2, 1.1, 0.4, 1) both; }
+.finale-slide { animation: finale-slide 0.8s cubic-bezier(0.6, 0, 0.2, 1) both; }
+.finale-headline { animation: finale-headline 0.7s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.finale-tease { animation: finale-fade 0.3s ease-out forwards, finale-gone 0.1s forwards; }
+.finale-crown {
+  filter: drop-shadow(0 0.2em 0.5em rgb(0 0 0 / 0.4));
+  animation: finale-crown 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+.finale-bob { animation: finale-bob 3.2s ease-in-out infinite; }
+.finale-block {
+  border-radius: 0.9em 0.9em 0 0;
+  color: #2a1a05;
+  box-shadow: inset 0 0.3em 0 rgb(255 255 255 / 0.55), 0 0 2em rgb(0 0 0 / 0.3);
+}
+.finale-block-1 { height: 11em; background: linear-gradient(#ffe08a, #e79a25); }
+.finale-block-2 { height: 8.8em; background: linear-gradient(#eef1f8, #9aa3b8); }
+.finale-block-3 { height: 7em; background: linear-gradient(#f3bd8c, #b06a35); }
+/* The winner's score counting up. */
+@property --finale-n {
+  syntax: '<integer>';
+  inherits: false;
+  initial-value: 0;
+}
+.finale-count { counter-reset: finale-n var(--finale-n); animation: finale-count 0.9s ease-out both; }
+.finale-count::after { content: counter(finale-n); }
+@keyframes finale-count {
+  from { --finale-n: 0; }
+}
+/* Sun rays turning behind the winner. */
+.finale-rays {
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: repeating-conic-gradient(rgb(255 214 110 / 0.3) 0 6deg, transparent 6deg 18deg);
+  mask-image: radial-gradient(circle, #000 4%, transparent 38%);
+  animation: finale-spin 50s linear infinite;
+}
+@keyframes finale-spin {
+  to { transform: rotate(360deg); }
+}
+.finale-confetto {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  opacity: 0;
+  animation: finale-confetto 3s cubic-bezier(0.15, 0.7, 0.4, 1) both;
+}
+@keyframes finale-confetto {
+  0% { transform: scale(0.3); opacity: 1; }
+  35% { transform: translate(var(--dx), var(--dy)) rotate(calc(var(--spin) * 0.4)); opacity: 1; }
+  100% { transform: translate(calc(var(--dx) * 1.15), calc(var(--dy) + var(--fall))) rotate(var(--spin)); opacity: 0; }
+}
+@keyframes finale-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes finale-gone {
+  to { opacity: 0; visibility: hidden; }
+}
+@keyframes finale-row {
+  from { transform: translateY(1.5em); opacity: 0; }
+}
+@keyframes finale-step {
+  from { transform: translateY(110%); }
+}
+@keyframes finale-slide {
+  from { transform: translateX(var(--aside)); }
+}
+@keyframes finale-headline {
+  from { transform: scale(0.3); opacity: 0; }
+}
+@keyframes finale-crown {
+  from { transform: translateY(-6em) rotate(-25deg); opacity: 0; }
+}
+@keyframes finale-bob {
+  50% { transform: translateY(-0.5em); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .finale,
+  .finale * {
+    animation: none !important;
+  }
+}
+
 /* Webecke Party's TV: the games on the shelf going by, while the host hasn't picked one
    (TvShelf in src/party/PartyPages.tsx). The list is there twice, so moving it by half
    goes round without a gap. Still, and wrapping, for people who reduce motion. */

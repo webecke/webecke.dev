@@ -17,13 +17,15 @@ import type { Hud, RoyaleActivityView, RoyaleSettings, Snapshot } from '../../..
 import { GOAT_LOOKS } from '../../../shared/royale-online';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { EndGameButton, EndGameIcon, PauseGameIcon } from '../../components/EndGame';
+import { Finale } from '../../party/Finale';
 import type { StreamPort } from '../../party/stream';
+import { listNames } from '../../party/words';
 import { LEVEL_NAMES, Segmented, placeName } from '../../table/parts';
 import { useFullscreen } from '../../tv';
 import { RoyaleIcon } from './art';
 import { TouchPad, buzz } from './controls';
 import { draw, type Spark } from './draw';
-import { Clock, GoatChip, Hearts, Results } from './RoyalePages';
+import { Clock, GoatChip, Hearts } from './RoyalePages';
 import { useBrawl, type Board, type Brawl } from './useBrawl';
 
 type Send = (m: RoomMessage) => void;
@@ -34,7 +36,7 @@ function slotNames(v: RoyaleActivityView, room: RoomView): string[] {
   return v.slots.map((k, i) => (k ? (room.seats.find((s) => s.key === k)?.name ?? `${GOAT_LOOKS[i]!.name} goat`) : `Computer ${GOAT_LOOKS[i]!.name}`));
 }
 
-/** A board for the shared parts (`GoatChip`, `Results`) from what the lead TV said. */
+/** A board for the shared parts (`GoatChip`) and the finale, from what the lead TV said. */
 function boardOfHud(hud: Hud): Board {
   return { phase: hud.phase, goats: hud.goats.map((g) => ({ ...g, out: g.lives <= 0 })), places: hud.places, timeLeft: 0 };
 }
@@ -372,9 +374,36 @@ export function RoyaleTv({
 
   const shown = board ?? (v.hud ? boardOfHud(v.hud) : null);
   const ended = over && v.hud?.places ? boardOfHud(v.hud) : null;
+  const champs = ended ? names.filter((_, i) => ended.places![i] === 1) : [];
   const drawn = !!run || mirroring;
+  const fullButton = fs.can && (
+    <Button variant="outline" size="icon" onClick={fs.toggle} aria-label={fs.on ? 'Leave full screen' : 'Full screen'}>
+      {fs.on ? <Minimize /> : <Maximize />}
+    </Button>
+  );
   return (
     <div className="relative flex h-svh flex-col overflow-hidden bg-[linear-gradient(180deg,#5aa9e6,#bfe3ff)] text-slate-900">
+      {ended && (
+        <Finale
+          key={act.game}
+          quick
+          crowned
+          title="Goat Royale"
+          headline={`${listNames(champs)} ${champs.length > 1 ? 'tie!' : 'wins!'}`}
+          rows={ended.goats.map((g, i) => ({
+            key: String(i),
+            name: names[i]!,
+            picture: room.seats.find((s) => s.key === v.slots[i])?.picture ?? null,
+            color: GOAT_LOOKS[i]!.color,
+            place: ended.places![i]!,
+            score: g.kos,
+            unit: g.kos === 1 ? 'KO' : 'KOs',
+          }))}
+          corner={corner}
+          controls={fullButton}
+          className="bg-[#10243f]/85 backdrop-blur-sm"
+        />
+      )}
       <div className="flex items-center gap-4 px-[2vw] py-[1.2vh]">
         <RoyaleIcon className="size-[2.6em] rounded-xl" />
         <span className="font-heading text-[1.6em] font-bold">Goat Royale</span>
@@ -385,11 +414,7 @@ export function RoyaleTv({
           </span>
         )}
         <span className="rounded-2xl bg-white/85 px-4 py-1">{corner}</span>
-        {fs.can && (
-          <Button variant="outline" size="icon" onClick={fs.toggle} aria-label={fs.on ? 'Leave full screen' : 'Full screen'}>
-            {fs.on ? <Minimize /> : <Maximize />}
-          </Button>
-        )}
+        {fullButton}
       </div>
       <div className="flex min-h-0 flex-1 gap-[1.5vw] px-[2vw] pb-[2vh]">
         <div className="relative min-w-0 flex-1 overflow-hidden rounded-[2em]">
@@ -405,9 +430,6 @@ export function RoyaleTv({
             <div className="absolute top-3 left-1/2 -translate-x-1/2">
               <Clock secs={board.timeLeft} />
             </div>
-          )}
-          {ended && (
-            <Results board={ended} names={names} slots={v.slots.map((_, i) => i)} extra={<p className="text-muted-foreground">The host can play again from their phone.</p>} />
           )}
         </div>
         <div className="flex w-[22em] max-w-[34vw] flex-col gap-2">

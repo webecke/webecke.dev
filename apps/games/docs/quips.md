@@ -148,7 +148,7 @@ under each answer, for one that's unkind or not for this room.
 who's done while people write (a quill or a seal for each); the prompt and the two banners
 during a vote, with how many have voted and the timer; the result with names and votes; the
 scores in one or two columns; the Melee's answers as a grid of up to 16 cards; and the
-champions at the end. Never anyone's prompts or answers before they're shown.
+party's finale at the end (a podium up to the champions, then who won the Melee). Never anyone's prompts or answers before they're shown.
 
 **Its own page** (`/quips`) says how to play and has **Start a party** (`/party`). It's a
 Party-only game: there's no other way to play it.
