@@ -879,7 +879,9 @@ then marbles: they "won all the marbles".
   - **Puzzle race** (`puzzleRace`): everyone gets the same small puzzle from one seed; the
     server rebuilds it and checks each answer, so a win can't be faked. It ends once
     everyone but one has solved it (a duel at the first solve). **Waddles Race**
-    (a 6×6 board), **Sudoku Race** (`sudoku`: a 6×6 Easy or Medium from Sudoku's maker;
+    (a 6×6 board, played as Waddles plays by default: tap for ×, double-tap for a penguin, a wrong
+    penguin slips off and costs one of 3 lives, losing all three starts your board over, and super
+    penguin is on for everyone: each penguin crosses off the squares it rules out), **Sudoku Race** (`sudoku`: a 6×6 Easy or Medium from Sudoku's maker;
     the answer is the filled grid; Sudoku's `Grid` in its own colors, `nf-look`, with no
     mistake limit), **Wordwood Race** (a 7×7 with 6 easy words across, down or diagonally
     down; the answer is each word's first and last letters; Wordwood's `Board` and

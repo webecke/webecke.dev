@@ -14,8 +14,8 @@ export const waddlesPuzzle = (seed: number): Puzzle => makePuzzle(WADDLES_SIZE, 
 export const waddles = puzzleRace<Puzzle, number[]>({
   id: 'waddles',
   name: 'Waddles Race',
-  how: 'One penguin in every row, column and color, none touching. First to solve it wins.',
-  controls: 'Tap a square for a penguin, again to clear it',
+  how: 'One penguin in every row, column and color, none touching. A wrong penguin costs one of 3 lives; lose them all and your board starts over. Super penguin is on. First to solve it wins.',
+  controls: 'Tap for ×, double-tap for a penguin, hold for ?',
   runMs: 120_000,
   make: waddlesPuzzle,
   parseAnswer(raw) {
