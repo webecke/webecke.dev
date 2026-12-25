@@ -208,6 +208,9 @@ export interface QuestData {
   payout: { places: number[][]; earned: number[]; double: boolean } | null;
   /** People not on a team yet: in the pick step, or joined mid-Quest, to place at the next round. */
   waiting: string[];
+  /** How many minigames each person has sat out (uneven teams), and who sat out the last one. */
+  sat?: Record<string, number>;
+  satLast?: string[];
   bonus: Bonus[];
   box: { space: number; price: number };
 }
@@ -226,6 +229,9 @@ export type QuestMessage =
   // The pick step: make a team, join one, leave it, pick its piece and color, and the host's Start.
   | { t: 'make' }
   | { t: 'join'; team: number; first?: string }
+  // The host moves someone: onto the team with `first` on it, a new team of their own, or off any team.
+  | { t: 'move'; who: string; to: 'team'; first: string }
+  | { t: 'move'; who: string; to: 'new' | 'waiting' }
   | { t: 'leave' }
   | { t: 'token'; token: TokenId }
   | { t: 'color'; color: ColorId }
@@ -246,6 +252,10 @@ export function parseMessage(raw: unknown): QuestMessage | null {
     case 'join':
       if (!Number.isInteger(m.team) || (m.team as number) < 0) return null;
       return typeof m.first === 'string' ? { t: 'join', team: m.team as number, first: m.first } : { t: 'join', team: m.team as number };
+    case 'move':
+      if (typeof m.who !== 'string') return null;
+      if (m.to === 'new' || m.to === 'waiting') return { t: 'move', who: m.who, to: m.to };
+      return m.to === 'team' && typeof m.first === 'string' ? { t: 'move', who: m.who, to: 'team', first: m.first } : null;
     case 'token':
       return isToken(m.token) ? { t: 'token', token: m.token } : null;
     case 'color':
@@ -382,20 +392,45 @@ function offTeam(d: QuestData, seat: string): QuestData {
 const free = <T extends string>(all: readonly T[], used: (T | null)[]): T[] => all.filter((x) => !used.includes(x));
 const pickFrom = <T>(xs: T[], rand: () => number): T | undefined => xs[Math.floor(rand() * xs.length)];
 
+/** `who` makes a team of their own (off any other), unless they're alone on one already. */
+function makeTeam(d: QuestData, who: string): ActivityChange<QuestData> {
+  const mine = pieceOf(d, who);
+  if (mine >= 0 && d.pieces[mine]!.players.length === 1) return { data: d };
+  if (d.pieces.length >= MAX_PIECES) return { error: `There are ${MAX_PIECES} teams already. Join one.` };
+  d = offTeam(d, who);
+  return { data: { ...d, pieces: [...d.pieces, newPiece(mapOf(d), [who])], waiting: d.waiting.filter((k) => k !== who) } };
+}
+
+/** `who` joins `target` (off any other team), if it's there and has room. */
+function joinTeam(d: QuestData, who: string, target: Piece | undefined): ActivityChange<QuestData> {
+  if (!target) return { error: 'That team is gone.' };
+  const mine = pieceOf(d, who);
+  if (mine >= 0 && d.pieces[mine] === target) return { data: d };
+  if (target.players.length >= TEAM_SIZES[d.settings.teams]) return { error: 'That team is full.' };
+  d = offTeam(d, who);
+  const at = d.pieces.indexOf(target);
+  return { data: setPiece({ ...d, waiting: d.waiting.filter((k) => k !== who) }, at, { players: [...target.players, who] }) };
+}
+
+/** `who` goes off their team to wait (the team's next person picks for it now). */
+function toWaiting(d: QuestData, who: string): QuestData {
+  if (pieceOf(d, who) < 0) return d;
+  d = offTeam(d, who);
+  return { ...d, waiting: [...d.waiting, who] };
+}
+
 function applyPick(d: QuestData, seat: string, host: boolean, msg: QuestMessage, ctx: ActivityCtx): ActivityChange<QuestData> {
   const solo = d.settings.teams === 'solo';
-  const size = TEAM_SIZES[d.settings.teams];
   const mine = pieceOf(d, seat);
   const known = seat in d.people;
   switch (msg.t) {
     case 'make': {
       if (solo) return { error: 'In solo, everyone is their own team.' };
       if (!known) return { error: 'You’re not in this Quest.' };
-      // Already alone on a team of your own: that's the team.
-      if (mine >= 0 && d.pieces[mine]!.players.length === 1) return { data: d };
-      if (d.pieces.length >= MAX_PIECES) return { error: `There are ${MAX_PIECES} teams already. Join one.` };
-      d = offTeam(d, seat);
-      d = { ...d, pieces: [...d.pieces, newPiece(mapOf(d), [seat])], waiting: d.waiting.filter((k) => k !== seat) };
+      const c = makeTeam(d, seat);
+      // Nothing changed (already there): nothing to settle.
+      if ('error' in c || c.data === d) return c;
+      d = c.data;
       break;
     }
     case 'join': {
@@ -403,20 +438,31 @@ function applyPick(d: QuestData, seat: string, host: boolean, msg: QuestMessage,
       if (!known) return { error: 'You’re not in this Quest.' };
       // `first` names the team by a person on it, so a list that shifted since the tap still finds it.
       const want = msg.first;
-      const target = want === undefined ? d.pieces[msg.team] : d.pieces.find((p) => p.players.includes(want));
-      if (!target) return { error: 'That team is gone.' };
-      if (mine >= 0 && d.pieces[mine] === target) return { data: d };
-      if (target.players.length >= size) return { error: 'That team is full.' };
-      d = offTeam(d, seat);
-      const at = d.pieces.indexOf(target);
-      d = setPiece({ ...d, waiting: d.waiting.filter((k) => k !== seat) }, at, { players: [...target.players, seat] });
+      const c = joinTeam(d, seat, want === undefined ? d.pieces[msg.team] : d.pieces.find((p) => p.players.includes(want)));
+      // Nothing changed (already there): nothing to settle.
+      if ('error' in c || c.data === d) return c;
+      d = c.data;
       break;
     }
     case 'leave': {
       if (solo) return { error: 'In solo, everyone is their own team.' };
-      if (mine < 0) return { data: d };
-      d = offTeam(d, seat);
-      d = { ...d, waiting: [...d.waiting, seat] };
+      d = toWaiting(d, seat);
+      break;
+    }
+    case 'move': {
+      if (!host) return { error: 'Only the host can move people.' };
+      if (solo) return { error: 'In solo, everyone is their own team.' };
+      if (!(msg.who in d.people)) return { error: 'They’re not in this Quest.' };
+      const want = msg.to === 'team' ? msg.first : null;
+      const c =
+        msg.to === 'new'
+          ? makeTeam(d, msg.who)
+          : msg.to === 'waiting'
+            ? { data: toWaiting(d, msg.who) }
+            : joinTeam(d, msg.who, d.pieces.find((p) => want !== null && p.players.includes(want)));
+      // Nothing changed (already there): nothing to settle.
+      if ('error' in c || c.data === d) return c;
+      d = c.data;
       break;
     }
     case 'token':
@@ -835,20 +881,67 @@ function duelGame(ctx: ActivityCtx): MinigameId {
 
 const everyone = (d: QuestData) => d.pieces.flatMap((p) => p.players);
 
+/** The fewest people on a team that still has anyone: how many each team plays a minigame with. */
+const evenSize = (d: QuestData) => Math.min(...d.pieces.map((p) => p.players.length).filter((n) => n > 0));
+
+/** `keys` has the same number from every team that has anyone (the fewest on one), and nobody gone. */
+function evenLineup(d: QuestData, keys: string[]): boolean {
+  if (!keys.every((k) => pieceOf(d, k) >= 0)) return false;
+  const n = evenSize(d);
+  return d.pieces.every((p) => !p.players.length || p.players.filter((k) => keys.includes(k)).length === n);
+}
+
+/**
+ * Who plays the round's minigame. Solo and even teams: everyone. Uneven teams play with as
+ * many each as the smallest team has, and the extras on bigger teams sit it out: whoever sat
+ * out the last one plays if anyone else can sit out, then whoever has sat out least, ties at
+ * random.
+ */
+export function lineup(d: QuestData, rand: () => number): string[] {
+  if (d.settings.teams === 'solo') return everyone(d);
+  const n = evenSize(d);
+  const sat = d.sat ?? {};
+  const last = d.satLast ?? [];
+  return d.pieces.flatMap((p) => {
+    if (p.players.length <= n) return p.players;
+    const order = shuffle(p.players, rand).sort((x, y) => Number(last.includes(x)) - Number(last.includes(y)) || (sat[x] ?? 0) - (sat[y] ?? 0));
+    const out = order.slice(0, p.players.length - n);
+    return p.players.filter((k) => !out.includes(k));
+  });
+}
+
+/** The round's minigame's lineup, kept if it's still even (someone may have left), else picked again. */
+function relineup(d: QuestData, ctx: ActivityCtx): QuestData {
+  const mg = d.mg;
+  if (!mg || mg.duel) return d;
+  const keep = mg.players.filter((k) => pieceOf(d, k) >= 0);
+  return { ...d, mg: { ...mg, players: evenLineup(d, keep) ? keep : lineup(d, ctx.rand) } };
+}
+
+/** Everyone in the intro's lineup has said Ready. */
+const allReady = (d: QuestData) => (d.mg?.players ?? everyone(d)).every((k) => d.ready.includes(k));
+
 function pickMinigame(d: QuestData, ctx: ActivityCtx, not?: MinigameId): QuestData {
-  const n = everyone(d).length;
+  const players = lineup(d, ctx.rand);
+  const n = players.length;
   const fits = MINIGAME_IDS.filter((id) => MINIGAMES[id].round && n >= MINIGAMES[id].players.min && n <= MINIGAMES[id].players.max);
   const fresh = fits.filter((id) => !d.played.includes(id) && id !== not);
   const pool = fresh.length ? fresh : fits.filter((id) => id !== not);
   const pick = (pool.length ? pool : fits)[Math.floor(ctx.rand() * (pool.length || fits.length))];
   if (!pick) return endRound(d, ctx, null);
   const played = fresh.length ? [...d.played, pick] : [pick];
-  return { ...d, phase: 'intro', until: nowOf(ctx) + INTRO_MS, ready: [], played, mg: { id: pick, data: null, players: everyone(d), duel: null } };
+  return { ...d, phase: 'intro', until: nowOf(ctx) + INTRO_MS, ready: [], played, mg: { id: pick, data: null, players, duel: null } };
 }
 
 function startMinigame(d: QuestData, ctx: ActivityCtx): QuestData {
+  d = relineup(d, ctx);
   const mg = d.mg!;
-  const players = everyone(d);
+  const players = mg.players;
+  // Who sits this one out, counted so it goes round fairly.
+  const out = everyone(d).filter((k) => !players.includes(k));
+  const sat = { ...(d.sat ?? {}) };
+  for (const k of out) sat[k] = (sat[k] ?? 0) + 1;
+  d = { ...d, sat, satLast: out };
   const data = MINIGAMES[mg.id].start(
     players.map((k) => ({ key: k, ...d.people[k]! })),
     ctx,
@@ -937,7 +1030,7 @@ export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessa
   if (msg.t === 'ready') {
     if (d.phase !== 'intro' || mine < 0 || d.ready.includes(seat)) return { data: d };
     const next = { ...d, ready: [...d.ready, seat] };
-    return { data: everyone(next).every((k) => next.ready.includes(k)) ? startMinigame(next, ctx) : next };
+    return { data: allReady(next) ? startMinigame(next, ctx) : next };
   }
   if (msg.t === 'skip') {
     if (!host) return { error: 'Only the host can skip a minigame.' };
@@ -1055,7 +1148,10 @@ export function leave(d: QuestData, seat: string, ctx: ActivityCtx): QuestData {
     const mg = { ...d.mg, data: MINIGAMES[d.mg.id].leave(d.mg.data, seat, ctx), players: d.mg.players.filter((k) => k !== seat) };
     return checkMinigame({ ...d, mg }, ctx);
   }
-  if (d.phase === 'intro' && everyone(d).every((k) => d.ready.includes(k))) return startMinigame(d, ctx);
+  if (d.phase === 'intro') {
+    d = relineup(d, ctx);
+    if (allReady(d)) return startMinigame(d, ctx);
+  }
   return d;
 }
 
@@ -1115,6 +1211,8 @@ export interface QuestView {
     how: string;
     controls: string;
     players: string[];
+    /** Who sits a round's minigame out (uneven teams): everyone on a team who isn't playing it. */
+    out: string[];
     duel: Running['duel'];
     ready: string[];
     /** Its own view, while it runs. */
@@ -1172,6 +1270,7 @@ export function view(d: QuestData, looking: Looking): QuestView {
             how: game.how,
             controls: game.controls,
             players: mg.players,
+            out: mg.duel ? [] : everyone(d).filter((k) => !mg.players.includes(k)),
             duel: mg.duel,
             ready: d.ready,
             view: d.phase === 'minigame' ? game.view(mg.data, looking) : null,

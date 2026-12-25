@@ -2,14 +2,26 @@
  * The minigame's title card: its icon, its name, how to play in a line and the controls,
  * then everyone's picture, each lighting up with a check as they tap Ready, and a ring
  * counting down. It stays up until everyone's ready or the time runs out (the page decides).
+ * With uneven teams, it shows each team's piece, who's in for it and who sits this one out.
  */
 import { Check, Smartphone } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '@webecke/ui';
+import type { TokenId } from '../../../../shared/quest/tokens';
+import { TokenChip } from '../tokens';
 import { MomentFrame, Portrait, type Vars, type Who } from './parts';
 
 export interface ReadyPlayer extends Who {
   ready: boolean;
+}
+
+/** A team in a minigame with uneven teams: its piece, who plays and who sits out. */
+export interface LineupTeam {
+  token: TokenId | null;
+  /** Its color, any CSS color. */
+  color: string;
+  in: ReadyPlayer[];
+  out: Who[];
 }
 
 export function MinigameIntro({
@@ -20,6 +32,7 @@ export function MinigameIntro({
   ready,
   secondsLeft,
   seconds = 15,
+  teams,
 }: {
   name: string;
   /** One line on how to play. */
@@ -32,32 +45,36 @@ export function MinigameIntro({
   secondsLeft: number;
   /** How long the card waits at most, for the ring. */
   seconds?: number;
+  /** Uneven teams: who's in for each team and who sits out, instead of one row of faces. */
+  teams?: LineupTeam[];
 }) {
   const count = ready.filter((r) => r.ready).length;
+  // Many teams' lineups take two rows: a smaller tile leaves them room.
+  const roomy = !teams || teams.length <= 4;
   const big = ready.length <= 6;
   const small = ready.length > 12;
   return (
     <MomentFrame label={`Next minigame: ${name}`} dim>
-      <div className="absolute inset-0 flex flex-col items-center justify-between px-[5rem] pt-[4rem] pb-[3.2rem]">
+      <div className={cn('absolute inset-0 flex flex-col items-center justify-between px-[5rem]', roomy ? 'pt-[4rem] pb-[3.2rem]' : 'pt-[2.4rem] pb-[1.8rem]')}>
         <p className="quest-rise flex items-center gap-[0.8rem] rounded-full bg-white/12 px-[1.6rem] py-[0.5rem] text-[1.4rem] font-semibold tracking-[0.3em] text-[#ffd36a] uppercase ring-1 ring-white/20 backdrop-blur-sm">
           Minigame
         </p>
 
         <div className="flex w-full max-w-[78rem] items-center justify-center gap-[3.5rem]">
           <div className="quest-tile-in shrink-0" style={{ animationDelay: '0.15s' }}>
-            <div className="quest-icon-tile flex size-[17rem] items-center justify-center rounded-[3rem] [&_svg]:size-[11rem]" aria-hidden>
+            <div className={cn('quest-icon-tile flex items-center justify-center', roomy ? 'size-[17rem] rounded-[3rem] [&_svg]:size-[11rem]' : 'size-[10rem] rounded-[2.2rem] [&_svg]:size-[6.4rem]')} aria-hidden>
               {icon}
             </div>
           </div>
           <div className="min-w-0">
-            <h2 className="quest-title-in font-heading text-[6.4rem] leading-[0.95] font-bold text-white [text-shadow:0_0.3rem_0_rgb(0_0_0/0.3)]" style={{ animationDelay: '0.3s' }}>
+            <h2 className={cn('quest-title-in font-heading leading-[0.95] font-bold', roomy ? 'text-[6.4rem]' : 'text-[4.4rem]', ' text-white [text-shadow:0_0.3rem_0_rgb(0_0_0/0.3)]')} style={{ animationDelay: '0.3s' }}>
               {name}
             </h2>
-            <p className="quest-rise mt-[1.2rem] max-w-[46rem] text-[2.2rem] leading-snug font-medium text-[#f3ecff]" style={{ animationDelay: '0.55s' }}>
+            <p className={cn('quest-rise max-w-[46rem] leading-snug font-medium text-[#f3ecff]', roomy ? 'mt-[1.2rem] text-[2.2rem]' : 'mt-[0.8rem] text-[1.8rem]')} style={{ animationDelay: '0.55s' }}>
               {how}
             </p>
             <p
-              className="quest-rise mt-[1.4rem] inline-flex items-center gap-[0.8rem] rounded-[1rem] bg-black/30 px-[1.3rem] py-[0.6rem] text-[1.6rem] font-semibold text-[#ffd36a] ring-1 ring-[#ffd36a]/40"
+              className={cn('quest-rise inline-flex items-center gap-[0.8rem] rounded-[1rem] bg-black/30 px-[1.3rem] py-[0.6rem] text-[1.6rem] font-semibold text-[#ffd36a] ring-1 ring-[#ffd36a]/40', roomy ? 'mt-[1.4rem]' : 'mt-[0.9rem]')}
               style={{ animationDelay: '0.7s' }}
             >
               <Smartphone className="size-[1.8rem]" aria-hidden />
@@ -71,36 +88,104 @@ export function MinigameIntro({
             <p className="mb-[1.2rem] text-center text-[1.6rem] font-medium text-white/85" aria-live="polite">
               {count === ready.length ? 'Everyone’s ready!' : `Tap Ready on your phone · ${count} of ${ready.length} ready`}
             </p>
-            <ul className={cn('flex flex-wrap justify-center', big ? 'gap-[2.2rem]' : small ? 'gap-[0.9rem]' : 'gap-[1.4rem]')}>
-              {ready.map((p, i) => (
-                <li key={`${p.name}-${i}`} className={cn('flex flex-col items-center gap-[0.5rem]', big ? 'w-[8rem]' : small ? 'w-[4.4rem]' : 'w-[6rem]')}>
-                  <span className={cn('relative', p.ready ? 'quest-ready' : 'quest-waiting')}>
-                    <Portrait name={p.name} picture={p.picture} color={p.ready ? '#5ee08f' : 'rgb(255 255 255 / 0.35)'} className={cn(big ? 'size-[6.4rem]' : small ? 'size-[3.8rem] [--ring:0.2rem]' : 'size-[5rem] [--ring:0.28rem]')} />
-                    {!p.ready && (
-                      <span className={cn('absolute -right-[0.4rem] -bottom-[0.2rem] flex items-center justify-center gap-[0.12rem] rounded-full bg-[#3a2f63] ring-[0.2rem] ring-[#140c31]', small ? 'size-[1.6rem]' : 'size-[2.4rem]')}>
-                        {[0, 1, 2].map((d) => (
-                          <span key={d} className="quest-dot size-[0.32rem] rounded-full bg-white/80" style={{ animationDelay: `${d * 0.18}s` }} />
-                        ))}
-                      </span>
+            {teams ? (
+              <Lineup teams={teams} />
+            ) : (
+              <ul className={cn('flex flex-wrap justify-center', big ? 'gap-[2.2rem]' : small ? 'gap-[0.9rem]' : 'gap-[1.4rem]')}>
+                {ready.map((p, i) => (
+                  <li key={`${p.name}-${i}`} className={cn('flex flex-col items-center gap-[0.5rem]', big ? 'w-[8rem]' : small ? 'w-[4.4rem]' : 'w-[6rem]')}>
+                    <span className={cn('relative', p.ready ? 'quest-ready' : 'quest-waiting')}>
+                      <Portrait name={p.name} picture={p.picture} color={p.ready ? '#5ee08f' : 'rgb(255 255 255 / 0.35)'} className={cn(big ? 'size-[6.4rem]' : small ? 'size-[3.8rem] [--ring:0.2rem]' : 'size-[5rem] [--ring:0.28rem]')} />
+                      {!p.ready && (
+                        <span className={cn('absolute -right-[0.4rem] -bottom-[0.2rem] flex items-center justify-center gap-[0.12rem] rounded-full bg-[#3a2f63] ring-[0.2rem] ring-[#140c31]', small ? 'size-[1.6rem]' : 'size-[2.4rem]')}>
+                          {[0, 1, 2].map((d) => (
+                            <span key={d} className="quest-dot size-[0.32rem] rounded-full bg-white/80" style={{ animationDelay: `${d * 0.18}s` }} />
+                          ))}
+                        </span>
+                      )}
+                      {p.ready && (
+                        <span className={cn('quest-check absolute -right-[0.4rem] -bottom-[0.2rem] flex items-center justify-center rounded-full bg-[#2fbf6b] text-white ring-[0.2rem] ring-[#140c31]', small ? 'size-[1.6rem]' : 'size-[2.4rem]')}>
+                          <Check className={small ? 'size-[1.1rem]' : 'size-[1.6rem]'} strokeWidth={3.5} aria-hidden />
+                        </span>
+                      )}
+                    </span>
+                    {!small && (
+                      <span className={cn('w-full truncate text-center text-[1.3rem] font-semibold', p.ready ? 'text-white' : 'text-white/60')}>{p.name}</span>
                     )}
-                    {p.ready && (
-                      <span className={cn('quest-check absolute -right-[0.4rem] -bottom-[0.2rem] flex items-center justify-center rounded-full bg-[#2fbf6b] text-white ring-[0.2rem] ring-[#140c31]', small ? 'size-[1.6rem]' : 'size-[2.4rem]')}>
-                        <Check className={small ? 'size-[1.1rem]' : 'size-[1.6rem]'} strokeWidth={3.5} aria-hidden />
-                      </span>
-                    )}
-                  </span>
-                  {!small && (
-                    <span className={cn('w-full truncate text-center text-[1.3rem] font-semibold', p.ready ? 'text-white' : 'text-white/60')}>{p.name}</span>
-                  )}
-                  <span className="sr-only">{p.ready ? 'ready' : 'not ready yet'}</span>
-                </li>
-              ))}
-            </ul>
+                    <span className="sr-only">{p.ready ? 'ready' : 'not ready yet'}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
           <Countdown left={secondsLeft} total={seconds} />
         </div>
       </div>
     </MomentFrame>
+  );
+}
+
+/**
+ * Uneven teams: a card a team, with its piece on top, who plays this one and, beside them, who
+ * sits it out. More than four teams go in rows of four, smaller.
+ */
+function Lineup({ teams }: { teams: LineupTeam[] }) {
+  const many = teams.length > 4;
+  const most = Math.max(1, ...teams.map((t) => t.in.length));
+  const face = many ? (most > 1 ? 'size-[3.1rem] [--ring:0.18rem]' : 'size-[3.8rem] [--ring:0.22rem]') : most > 2 ? 'size-[4.6rem] [--ring:0.24rem]' : 'size-[5.8rem]';
+  return (
+    <ul className={cn('mx-auto flex flex-wrap items-stretch justify-center pt-[1.3rem]', many ? 'gap-x-[0.8rem] gap-y-[1.4rem]' : 'gap-[1.6rem]')}>
+      {teams.map((t, i) => (
+        <li
+          key={i}
+          className={cn(
+            'relative flex items-center rounded-[1.4rem] bg-black/30 ring-[0.2rem] ring-(--team)',
+            many ? 'w-[calc((100%-2.4rem)/4)] max-w-[17rem] justify-center gap-[0.5rem] px-[0.6rem] pt-[1.4rem] pb-[0.5rem]' : 'gap-[1rem] px-[1.2rem] pt-[1.7rem] pb-[0.8rem]',
+          )}
+          style={{ '--team': t.color } as Vars}
+        >
+          <TokenChip token={t.token} color={t.color} className={cn('absolute left-1/2 -translate-x-1/2', many ? '-top-[1.2rem] size-[2.4rem]' : '-top-[1.6rem] size-[3.2rem]')} />
+          <ul className={cn('flex justify-center', many ? 'gap-[0.3rem]' : 'gap-[0.9rem]')}>
+            {t.in.map((p, j) => (
+              <li key={`${p.name}-${j}`} className={cn('flex flex-col items-center gap-[0.3rem]', many ? 'w-[3.9rem]' : 'w-[6.6rem]')}>
+                <span className={cn('relative', p.ready ? 'quest-ready' : 'quest-waiting')}>
+                  <Portrait name={p.name} picture={p.picture} color={p.ready ? '#5ee08f' : 'rgb(255 255 255 / 0.35)'} className={face} />
+                  <span
+                    className={cn(
+                      'absolute -right-[0.4rem] -bottom-[0.2rem] flex items-center justify-center gap-[0.12rem] rounded-full ring-[0.2rem] ring-[#140c31]',
+                      many ? 'size-[1.5rem]' : 'size-[2.2rem]',
+                      p.ready ? 'quest-check bg-[#2fbf6b] text-white' : 'bg-[#3a2f63]',
+                    )}
+                  >
+                    {p.ready ? (
+                      <Check className="size-[70%]" strokeWidth={3.5} aria-hidden />
+                    ) : (
+                      [0, 1, 2].map((d) => <span key={d} className="quest-dot size-[0.32rem] rounded-full bg-white/80" style={{ animationDelay: `${d * 0.18}s` }} />)
+                    )}
+                  </span>
+                </span>
+                <span className={cn('w-full truncate text-center font-semibold', many ? 'text-[1rem]' : 'text-[1.2rem]', p.ready ? 'text-white' : 'text-white/60')}>{p.name}</span>
+                <span className="sr-only">{p.ready ? 'ready' : 'not ready yet'}</span>
+              </li>
+            ))}
+          </ul>
+          {t.out.length > 0 && (
+            <div className={cn('flex flex-col items-center justify-center gap-[0.3rem] self-stretch border-l border-white/15', many ? 'pl-[0.5rem]' : 'pl-[1rem]')}>
+              <p className={cn('font-semibold tracking-[0.12em] whitespace-nowrap text-white/60 uppercase', many ? 'text-[0.8rem]' : 'text-[0.95rem]')}>Sits out</p>
+              <ul className="flex justify-center gap-[0.4rem]">
+                {t.out.map((p, j) => (
+                  <li key={`${p.name}-${j}`} className={cn('flex flex-col items-center gap-[0.2rem]', many ? 'w-[3rem]' : 'w-[4.6rem]')}>
+                    <Portrait name={p.name} picture={p.picture} color="rgb(255 255 255 / 0.25)" className={cn('opacity-60 grayscale-[0.6]', many ? 'size-[2.2rem] [--ring:0.15rem]' : 'size-[3rem] [--ring:0.18rem]')} />
+                    <span className={cn('w-full truncate text-center text-white/55', many ? 'text-[0.85rem]' : 'text-[1rem]')}>{p.name}</span>
+                    <span className="sr-only">sitting this one out</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 

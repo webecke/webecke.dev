@@ -1,13 +1,14 @@
 /**
  * Webecke Quest's pick step on a phone (the rules' `pick` phase): make a team or join one,
  * and for a team's maker, its piece and color, with a live preview. Solo, everyone is their
- * own team and just picks. The host can start any time. The TV's side is `Picking` (moments/).
+ * own team and just picks. The host can move anyone to another team, and start any time.
+ * The TV's side is `Picking` (moments/).
  */
-import { Button, cn } from '@webecke/ui';
-import { Check, LogOut, Play, Plus, Users, X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Avatar, Button, Dialog, cn } from '@webecke/ui';
+import { ArrowRightLeft, Check, LogOut, Play, Plus, Users, X } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
-import { MAX_PIECES, type PieceView, type QuestMessage, type QuestView } from '../../../shared/quest/rules';
+import { MAX_PIECES, type PersonView, type PieceView, type QuestMessage, type QuestView } from '../../../shared/quest/rules';
 import { COLOR_IDS, TOKEN_IDS, type ColorId, type TokenId } from '../../../shared/quest/tokens';
 import { MAP_WORDS } from './maps';
 import { useSecondsLeft } from './minigames/types';
@@ -163,7 +164,8 @@ export function PickPhone({ v, room, send, disabled }: { v: QuestView; room: Roo
             )}
           </Card>
         )}
-        {v.waiting.length > 0 && (
+        {host && !solo && <Mover v={v} room={room} send={send} disabled={disabled} />}
+        {v.waiting.length > 0 && !(host && !solo) && (
           <p className="text-muted-foreground px-1 text-sm">
             Not on a team yet: {v.waiting.map((w) => (w.key === room.you ? 'you' : w.name)).join(', ')}.
           </p>
@@ -182,6 +184,113 @@ export function PickPhone({ v, room, send, disabled }: { v: QuestView; room: Roo
         )}
       </aside>
     </div>
+  );
+}
+
+/** Where the host can move someone: a team with room, a new team of their own, or off to wait. */
+type MoveTo = { t: 'move'; who: string; to: 'team'; first: string } | { t: 'move'; who: string; to: 'new' | 'waiting' };
+
+/**
+ * The host's view of every team and who's waiting: tap a person to move them in a sheet.
+ * Moving a team's maker hands the picks to its next person, as leaving does.
+ */
+function Mover({ v, room, send, disabled }: { v: QuestView; room: RoomView; send: Send; disabled: boolean }) {
+  const [who, setWho] = useState<string | null>(null);
+  const size = v.pick?.size ?? 1;
+  const person = (key: string) => [...v.pieces.flatMap((p) => p.players), ...v.waiting].find((q) => q.key === key);
+  const chosen = who === null ? undefined : person(who);
+  const at = chosen ? v.pieces.findIndex((p) => p.players.some((q) => q.key === chosen.key)) : -1;
+  const label = (q: PersonView) => (q.key === room.you ? 'You' : q.name);
+  const move = (m: MoveTo) => {
+    act(send, m);
+    setWho(null);
+  };
+
+  // A plain function, not a component, so a button keeps its focus when the lists change.
+  const chip = (q: PersonView) => (
+    <li key={q.key}>
+      <button
+        type="button"
+        onClick={() => setWho(q.key)}
+        disabled={disabled}
+        aria-label={`Move ${label(q)}`}
+        className="focus-visible:ring-ring bg-muted/50 hover:bg-muted flex min-h-11 items-center gap-2 rounded-full border py-1 pr-3 pl-1 text-base transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50"
+      >
+        <Avatar name={q.name} src={q.picture} className="size-8" />
+        <span className="max-w-[9rem] truncate font-medium">{label(q)}</span>
+      </button>
+    </li>
+  );
+
+  return (
+    <Card title="Move people" icon={<ArrowRightLeft className="text-primary size-5" />}>
+      <p className="text-muted-foreground -mt-1 text-sm">Tap someone to put them on another team.</p>
+      <ul className="flex flex-col gap-3">
+        {v.pieces.map((p, i) => (
+          <li key={p.players[0]?.key ?? i} className="flex flex-col gap-1.5">
+            <span className="text-muted-foreground flex items-center gap-2 text-sm">
+              <TokenChip token={p.token} color={colorFor(p.color).hex} className="size-6" />
+              {picked(p)} · {p.players.length} of {size}
+            </span>
+            <ul className="flex flex-wrap gap-2">
+              {p.players.map(chip)}
+            </ul>
+          </li>
+        ))}
+        {v.waiting.length > 0 && (
+          <li className="flex flex-col gap-1.5">
+            <span className="text-muted-foreground text-sm">Not on a team yet</span>
+            <ul className="flex flex-wrap gap-2">
+              {v.waiting.map(chip)}
+            </ul>
+          </li>
+        )}
+      </ul>
+
+      <Dialog open={!!chosen} onClose={() => setWho(null)} title={chosen ? `Move ${label(chosen)}` : 'Move'} description={chosen ? (at >= 0 ? `On ${names(v.pieces[at]!)} now.` : 'Not on a team yet.') : undefined}>
+        {chosen && (
+          <ul className="flex flex-col gap-2">
+            {v.pieces.map((p, i) => {
+              const here = i === at;
+              const full = !here && p.players.length >= size;
+              const first = p.players[0]?.key;
+              return (
+                <li key={first ?? i}>
+                  <Button
+                    variant="outline"
+                    className="h-auto min-h-14 w-full justify-start gap-3 py-2 text-left whitespace-normal"
+                    disabled={disabled || here || full || !first}
+                    onClick={() => first && move({ t: 'move', who: chosen.key, to: 'team', first })}
+                    aria-label={`Onto ${names(p)}${here ? ', on it now' : full ? ', full' : ''}`}
+                  >
+                    <TokenChip token={p.token} color={colorFor(p.color).hex} className="size-10" />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate font-semibold">{names(p)}</span>
+                      <span className="text-muted-foreground text-sm font-normal">{picked(p)}</span>
+                    </span>
+                    <span className={cn('shrink-0 text-sm', here || full ? 'text-muted-foreground' : 'font-semibold')}>{here ? 'Here now' : full ? 'Full' : `${p.players.length} of ${size}`}</span>
+                  </Button>
+                </li>
+              );
+            })}
+            {!(at >= 0 && v.pieces[at]!.players.length === 1) && (
+              <li>
+                <Button variant="outline" className="min-h-12 w-full justify-start" disabled={disabled || v.pieces.length >= MAX_PIECES} onClick={() => move({ t: 'move', who: chosen.key, to: 'new' })}>
+                  <Plus /> {v.pieces.length >= MAX_PIECES ? `A new team (there are ${MAX_PIECES} already)` : 'A new team of their own'}
+                </Button>
+              </li>
+            )}
+            {at >= 0 && (
+              <li>
+                <Button variant="ghost" className="min-h-12 w-full justify-start" disabled={disabled} onClick={() => move({ t: 'move', who: chosen.key, to: 'waiting' })}>
+                  <LogOut /> Off this team, to pick again
+                </Button>
+              </li>
+            )}
+          </ul>
+        )}
+      </Dialog>
+    </Card>
   );
 }
 

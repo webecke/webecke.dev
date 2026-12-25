@@ -68,6 +68,11 @@ it live as it happens, and each phone does its part.
   first person) picks its piece and color, even on a team of one; if they leave it, the
   next person on it picks, and the picks stay. People can leave or switch teams until it
   starts. At most 8 teams.
+- **The host can move anyone** (`{ t: 'move', who, to }`): onto a team with room (`to:
+  'team'`, named by a person on it, `first`, as joining is), onto a new team of their own
+  (`'new'`, if there's room for another team), or off any team to wait (`'waiting'`).
+  Moving a team's maker hands the picks to its next person, as leaving does. Anyone else
+  gets "Only the host can move people.", and a full team "That team is full.".
 - **No two teams have the same piece or the same color.** 14 pieces (`TOKEN_IDS` in
   `shared/quest/tokens.ts`): the Box, a potato, a surf boat, a cheese, a duck, a marble,
   a goat bell, a truck, a rocket, a teapot, a sushi roll, a mushroom, a pinecone and a
@@ -86,7 +91,9 @@ it live as it happens, and each phone does its part.
 - **The phone** (`Pick.tsx`): Make a team, or Join a team (each team's piece, color and
   people; full ones greyed); the maker's grid of pieces and row of colors, with ones
   another team has greyed and crossed, and a preview of the piece in its hat; everyone
-  else on the team sees "Ann is picking your piece". The host's phone has Start.
+  else on the team sees "Ann is picking your piece". The host's phone has Start, and Move
+  people: every team's people and who's waiting, each a button; tapping one opens a sheet
+  of where they can go (teams with room, a new team, off their team).
 
 ## A round
 
@@ -118,8 +125,17 @@ setting up; people pick their own teams in the pick step.
   set of power-ups. So 8 people in pairs take 4 turns a round, not 8.
 - **Its players take turns rolling,** one after another each turn. Any of them can pick
   the way at a fork, use a power-up or decide at the Shop.
-- **Everyone still plays every minigame** on their own phone. A team's place is its best
-  player's place. Some minigames are two sides, made of whole teams.
+- **Every team plays a round's minigame with the same number of people:** as many as the
+  smallest team that still has anyone. When teams are even, that's everyone. On a bigger
+  team the extras **sit it out**, picked fairly (`lineup` in `rules.ts`): whoever sat out
+  the last one plays if a teammate can sit out instead, then whoever has sat out least,
+  ties at random. Quest counts each person's sit-outs (`sat`, `satLast`). A team's place
+  is its best player's place, among equal numbers. Some minigames are two sides, made of
+  whole teams; a duel is always the two rollers.
+- **Sitting out:** the phone says "You're sitting this one out. Cheer on Ann and Ben!", and
+  the TV's intro card shows each team's piece, who's in for it and who sits out. If
+  someone leaves before it starts, the lineup is picked again when it's no longer even;
+  once it's running, it plays on without them.
 - **The board shows pieces only,** never profile pictures. Whose turn it is shows the
   team's piece big with the name of who's rolling, and their small picture beside it in a
   team. Minigames show people's own pictures, ringed in their team's color.
@@ -307,9 +323,11 @@ interface QuestData {
   }[];
   turn: number;                 // which piece is moving, in this round's order
   waiting: string[];            // not on a piece yet: in the pick step, or latecomers
+  sat: Record<string, number>;  // how many minigames each person has sat out (uneven teams)
+  satLast: string[];            // who sat out the last one
   pickEnds: number;             // when the pick step ends by itself
   box: { space: number; price: number };
-  minigame: { id: MinigameId; data: unknown; players: string[] } | null;
+  minigame: { id: MinigameId; data: unknown; players: string[] } | null; // players: this one's lineup
   // the Surprise deck, the minigames played, the tallies for Bonus Boxes…
 }
 ```
@@ -378,7 +396,7 @@ Small changes inside `apps/games/` (`shared/party/`, `worker/party/`), each test
   strip.
 - **Phone:** first the pick step. Then your piece's marbles, Boxes, power-ups and place; on your turn, power-ups,
   the die and the fork; the Shop, the Box and the Duel when you reach them; Ready on the
-  intro card; then the minigame's phone screen.
+  intro card (or that you're sitting it out); then the minigame's phone screen.
 
 ## Build order
 

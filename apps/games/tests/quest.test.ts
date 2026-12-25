@@ -20,6 +20,7 @@ import {
   apply,
   join,
   leave,
+  lineup,
   pieceOf,
   result,
   rollerOf,
@@ -233,6 +234,49 @@ describe('picking teams, pieces and colors', () => {
     expect(d.people.ben).toBeUndefined();
   });
 
+  it('lets the host move anyone: onto a team with room, onto a new team, or off to wait', () => {
+    let d = picking(['Ann', 'Ben', 'Cat', 'Dan', 'Eve'], { teams: 'pairs' });
+    d = send(d, 'ben', { t: 'make' });
+    d = send(d, 'cat', { t: 'join', team: 0, first: 'ben' });
+    d = send(d, 'ben', { t: 'token', token: 'cheese' });
+    d = send(d, 'ben', { t: 'color', color: 'yellow' });
+    // A waiting person onto a new team of their own.
+    d = send(d, 'ann', { t: 'move', who: 'dan', to: 'new' }, true);
+    expect(teams(d)).toEqual([['ben', 'cat'], ['dan']]);
+    expect(d.waiting).toEqual(['ann', 'eve']);
+    // Someone waiting onto a team with room, named by a person on it.
+    d = send(d, 'ann', { t: 'move', who: 'eve', to: 'team', first: 'dan' }, true);
+    expect(teams(d)).toEqual([['ben', 'cat'], ['dan', 'eve']]);
+    // The maker moved off their team: its next person picks for it, the picks kept.
+    d = send(d, 'ann', { t: 'move', who: 'ben', to: 'waiting' }, true);
+    expect(d.pieces[0]).toMatchObject({ players: ['cat'], token: 'cheese', color: 'yellow' });
+    expect(d.waiting).toEqual(['ann', 'ben']);
+    // The host can move themself, and someone from one team to another.
+    d = send(d, 'ann', { t: 'move', who: 'ann', to: 'team', first: 'cat' }, true);
+    expect(teams(d)).toEqual([['cat', 'ann'], ['dan', 'eve']]);
+    // Moving someone where they already are changes nothing.
+    expect(send(d, 'ann', { t: 'move', who: 'eve', to: 'team', first: 'dan' }, true)).toBe(d);
+    // The TV and phones see it like any join or leave.
+    expect(view(d, looking(null)).pieces.map((p) => p.players.map((q) => q.key))).toEqual([['cat', 'ann'], ['dan', 'eve']]);
+  });
+
+  it('refuses a move from anyone but the host, onto a full team, of someone not here, or past 8 teams', () => {
+    let d = picking(['Ann', 'Ben', 'Cat', 'Dan'], { teams: 'pairs' });
+    d = send(d, 'ben', { t: 'make' });
+    d = send(d, 'cat', { t: 'join', team: 0, first: 'ben' });
+    expect(err(d, 'dan', { t: 'move', who: 'dan', to: 'new' })).toBe('Only the host can move people.');
+    expect(err(d, 'ann', { t: 'move', who: 'dan', to: 'team', first: 'ben' }, true)).toBe('That team is full.');
+    expect(err(d, 'ann', { t: 'move', who: 'zed', to: 'new' }, true)).toBe('They’re not in this Quest.');
+    expect(err(d, 'ann', { t: 'move', who: 'dan', to: 'team', first: 'zed' }, true)).toBe('That team is gone.');
+    const solo = picking(['Ann', 'Ben']);
+    expect(err(solo, 'ann', { t: 'move', who: 'ben', to: 'waiting' }, true)).toBe('In solo, everyone is their own team.');
+    let full = picking('ABCDEFGHI'.split(''), { teams: 'pairs' });
+    for (const k of 'abcdefgh'.split('')) full = send(full, k, { t: 'make' });
+    expect(err(full, 'a', { t: 'move', who: 'i', to: 'new' }, true)).toBe(`There are ${MAX_PIECES} teams already. Join one.`);
+    // Once the game is on, there's nothing to move.
+    expect(apply(firstTurn(begin(['Ann', 'Ben'], { teams: 'pairs' })), 'ann', true, { t: 'move', who: 'ben', to: 'waiting' }, ctx())).toEqual({ error: 'Not now.' });
+  });
+
   it(`holds at most ${MAX_PIECES} teams`, () => {
     const names = 'ABCDEFGHIJ'.split('');
     let d = picking(names, { teams: 'pairs' });
@@ -346,6 +390,12 @@ describe('picking teams, pieces and colors', () => {
     expect(parseMessage({ t: 'join', team: -1 })).toBeNull();
     expect(parseMessage({ t: 'join', team: 'x' })).toBeNull();
     expect(parseMessage({ t: 'make' })).toEqual({ t: 'make' });
+    expect(parseMessage({ t: 'move', who: 'ben', to: 'new' })).toEqual({ t: 'move', who: 'ben', to: 'new' });
+    expect(parseMessage({ t: 'move', who: 'ben', to: 'waiting', first: 'x' })).toEqual({ t: 'move', who: 'ben', to: 'waiting' });
+    expect(parseMessage({ t: 'move', who: 'ben', to: 'team', first: 'ann' })).toEqual({ t: 'move', who: 'ben', to: 'team', first: 'ann' });
+    expect(parseMessage({ t: 'move', who: 'ben', to: 'team' })).toBeNull();
+    expect(parseMessage({ t: 'move', who: 3, to: 'new' })).toBeNull();
+    expect(parseMessage({ t: 'move', who: 'ben', to: 'away' })).toBeNull();
     expect(parseMessage({ t: 'go', extra: 1 })).toEqual({ t: 'go' });
   });
 
@@ -571,6 +621,101 @@ describe('a round’s minigame', () => {
     d = wait({ ...d, phase: 'payout', until: t, mg: null, payout: { places: [], earned: [0, 0, 0], double: false } });
     expect(d.round).toBe(2);
     expect(d.order).toEqual([2, 1, 0]);
+  });
+});
+
+describe('uneven teams', () => {
+  /** A steady stream of random numbers, so who sits out is picked as it would be. */
+  const seeded = (n: number) => {
+    let x = 12345;
+    return Array.from({ length: n }, () => ((x = (x * 1103515245 + 12345) % 2147483648) / 2147483648));
+  };
+  /** Teams as given (people by first name), past the pick step. */
+  function withTeams(groups: string[][], settings: Partial<QuestSettings> = {}): QuestData {
+    const d = begin(groups.flat(), { teams: 'threes', ...settings });
+    const keys = groups.map((g) => g.map((n) => n.toLowerCase()));
+    return { ...d, pieces: keys.map((players, i) => ({ ...d.pieces[i % d.pieces.length]!, players, roller: 0 })) };
+  }
+  const inFor = (d: QuestData) => d.pieces.map((p) => p.players.filter((k) => d.mg!.players.includes(k)).length);
+  const outOf = (d: QuestData) => d.pieces.flatMap((p) => p.players).filter((k) => !d.mg!.players.includes(k));
+  /** On to the next round's minigame, running. */
+  function nextMinigame(d: QuestData): QuestData {
+    for (let i = 0; i < 400; i++) {
+      if (d.phase === 'minigame' && !d.mg!.duel) return d;
+      d = d.phase === 'roll' ? rollA(d, 1) : wait(d);
+    }
+    throw new Error('No minigame');
+  }
+
+  it('plays every team with as many people as the smallest, the rest sitting out', () => {
+    let d = withTeams([['Ann', 'Ben', 'Cat'], ['Dan', 'Eve'], ['Fay']]);
+    d = toIntro(firstTurn(d));
+    expect(inFor(d)).toEqual([1, 1, 1]);
+    // The TV's intro and the phones see who sits out.
+    expect(view(d, looking(null)).minigame!.out.sort()).toEqual(outOf(d).sort());
+    expect(outOf(d)).toHaveLength(3);
+    // It starts once everyone playing is ready; those sitting out needn't be.
+    for (const k of d.mg!.players) d = send(d, k, { t: 'ready' });
+    expect(d.phase).toBe('minigame');
+    expect(d.sat).toEqual(Object.fromEntries(outOf(d).map((k) => [k, 1])));
+  });
+
+  it('leaves solo and even teams alone', () => {
+    expect(toIntro(firstTurn(begin(['Ann', 'Ben', 'Cat']))).mg!.players.sort()).toEqual(['ann', 'ben', 'cat']);
+    const d = toIntro(firstTurn(withTeams([['Ann', 'Ben'], ['Cat', 'Dan']], { teams: 'pairs' })));
+    expect(d.mg!.players.sort()).toEqual(['ann', 'ben', 'cat', 'dan']);
+    expect(view(d, looking(null)).minigame!.out).toEqual([]);
+  });
+
+  it('takes turns sitting out: everyone as often, and nobody twice running when someone else can', () => {
+    let d = firstTurn(withTeams([['Ann', 'Ben', 'Cat'], ['Dan', 'Eve']], { rounds: 15 }));
+    rolls = seeded(20000);
+    const outs: string[][] = [];
+    for (let round = 0; round < 6; round++) {
+      d = nextMinigame(d);
+      expect(inFor(d)).toEqual([2, 2]);
+      outs.push(outOf(d));
+      d = wait({ ...d, phase: 'payout', until: t, mg: null });
+    }
+    // One of Ann, Ben and Cat sits out each time: each of them twice in six, never twice running.
+    expect(outs.every((o) => o.length === 1)).toBe(true);
+    for (let i = 1; i < outs.length; i++) expect(outs[i]).not.toEqual(outs[i - 1]);
+    for (const k of ['ann', 'ben', 'cat']) expect(outs.filter((o) => o[0] === k)).toHaveLength(2);
+    expect(d.sat).toEqual({ ann: 2, ben: 2, cat: 2 });
+  });
+
+  it('sits out whoever has sat out least, and the one who just did only when nobody else can', () => {
+    // Three on a team of three and one on its own: two of the three sit out each time.
+    let d = firstTurn(withTeams([['Ann', 'Ben', 'Cat'], ['Dan']]));
+    rolls = seeded(20000);
+    for (let round = 0; round < 3; round++) {
+      d = nextMinigame(d);
+      const out = outOf(d);
+      expect(out).toHaveLength(2);
+      d = wait({ ...d, phase: 'payout', until: t, mg: null });
+    }
+    expect(d.sat).toEqual({ ann: 2, ben: 2, cat: 2 });
+  });
+
+  it('keeps it even when someone leaves before it starts, and plays on when someone leaves during it', () => {
+    let d = toIntro(firstTurn(withTeams([['Ann', 'Ben'], ['Cat', 'Dan'], ['Eve']], { teams: 'pairs' })));
+    d = { ...d, mg: { ...d.mg!, id: 'quickdraw' } };
+    expect(inFor(d)).toEqual([1, 1, 1]);
+    // Eve, the smallest team, goes: the others are even now, and everyone plays.
+    d = leave(d, 'eve', ctx());
+    expect(d.mg!.players.sort()).toEqual(['ann', 'ben', 'cat', 'dan']);
+    for (const k of ['ann', 'ben', 'cat']) d = send(d, k, { t: 'ready' });
+    expect(d.phase).toBe('intro');
+    d = send(d, 'dan', { t: 'ready' });
+    expect(d.phase).toBe('minigame');
+    d = leave(d, 'ann', ctx());
+    expect(d.mg!.players.sort()).toEqual(['ben', 'cat', 'dan']);
+  });
+
+  it('picks a lineup of everyone solo, and the smallest team’s number from each team', () => {
+    const d = withTeams([['Ann', 'Ben', 'Cat'], ['Dan']]);
+    expect(lineup({ ...d, settings: { ...d.settings, teams: 'solo' } }, () => 0).sort()).toEqual(['ann', 'ben', 'cat', 'dan']);
+    expect(lineup(d, () => 0)).toHaveLength(2);
   });
 });
 

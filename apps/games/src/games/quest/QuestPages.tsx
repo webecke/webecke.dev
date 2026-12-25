@@ -107,6 +107,17 @@ export function pieceName(p: PieceView | undefined, i: number, you?: number | nu
   return p.token ? `The ${TOKEN_NAMES[p.token].toLowerCase()}` : `Team ${i + 1}`;
 }
 
+/** "Ann", "Ann and Ben", "Ann, Ben and Cat". */
+const andList = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+
+/** For someone sitting the round's minigame out (uneven teams): who on their team to cheer on. */
+export function sitOutLine(v: QuestView, you: string | null): string | null {
+  const mg = v.minigame;
+  if (!mg || you === null || !mg.out.includes(you)) return null;
+  const team = v.you === null ? [] : v.pieces[v.you]!.players.filter((q) => mg.players.includes(q.key)).map((q) => q.name);
+  return team.length ? `You’re sitting this one out. Cheer on ${andList(team)}!` : 'You’re sitting this one out.';
+}
+
 /** A team's piece in a little round chip, in its color. */
 function TeamChip({ p, className }: { p: PieceView; className?: string }) {
   return <TokenChip token={p.token} color={colorOf(p)} className={className} />;
@@ -832,8 +843,10 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
       void loadMinigame(mg.id).catch(() => {});
       const ready = room.you !== null && mg.ready.includes(room.you);
       const playing = room.you !== null && mg.players.includes(room.you);
+      const out = sitOutLine(v, room.you);
       return (
         <Panel title={`Next: ${mg.name}`} icon={<Icon className="text-primary size-5" />}>
+          {out && <p className="bg-muted rounded-lg px-3 py-2 font-medium">{out}</p>}
           <p>{mg.how}</p>
           <p className="text-muted-foreground text-sm">{mg.controls}</p>
           {playing && (
@@ -861,7 +874,7 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
     case 'minigame':
       return (
         <Panel title={v.minigame?.name}>
-          <p className="text-muted-foreground">{v.minigame?.duel ? 'A duel is on. Watch the TV.' : 'Watch the TV.'}</p>
+          <p className="text-muted-foreground">{v.minigame?.duel ? 'A duel is on. Watch the TV.' : (sitOutLine(v, room.you) ?? 'Watch the TV.')}</p>
         </Panel>
       );
     case 'payout':
@@ -1302,6 +1315,18 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
         })}
         secondsLeft={introLeft ?? 0}
         seconds={INTRO_MS / 1000}
+        teams={
+          mg.out.length
+            ? v.pieces
+                .filter((p) => p.players.length)
+                .map((p) => ({
+                  token: p.token,
+                  color: colorOf(p),
+                  in: p.players.filter((q) => mg.players.includes(q.key)).map((q) => ({ name: q.name, picture: q.picture, color: colorOf(p), ready: mg.ready.includes(q.key) })),
+                  out: p.players.filter((q) => mg.out.includes(q.key)).map((q) => ({ name: q.name, picture: q.picture })),
+                }))
+            : undefined
+        }
       />
     );
   } else if (v.phase === 'minigame' && mg) {

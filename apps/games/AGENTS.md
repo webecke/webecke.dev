@@ -776,7 +776,11 @@ then marbles: they "won all the marbles".
   **piece** (`TOKEN_IDS`, 14: a Box, potato, surf boat, cheese, duck, marble, goat bell,
   truck, rocket, teapot, sushi roll, mushroom, pinecone, cactus) and **color**
   (`COLOR_IDS`, 12), each unique (`shared/quest/tokens.ts`). The messages are `make`,
-  `join`, `leave`, `token`, `color` and the host's `go`. It starts at the host's Start, 10
+  `join` (naming the team by `first`, a person on it), `leave`, `token`, `color`, and the
+  host's `go` and `move` (`{ t: 'move', who, to: 'team', first }`, `to: 'new'` or `to:
+  'waiting'`; refused from anyone else, onto a full team, or past 8 teams; moving a maker
+  hands the picks on, as leaving does). The host's phone has Move people: tap a person,
+  then pick where they go in a sheet. It starts at the host's Start, 10
   seconds after everyone's set, or after 90 seconds: anyone left goes to the team with room
   that has fewest, and missing picks are filled free at random (`beginGame`). The TV
   (`moments/Picking.tsx`) shows the teams forming live; the phone is `Pick.tsx`.
@@ -803,6 +807,13 @@ then marbles: they "won all the marbles".
   a minigame for everyone pays 10/7/5/3, then 1; the last 3 rounds pay double. 6, 10 or 15
   rounds; solo, pairs or threes (a team shares a goat, a purse and its power-ups, and takes
   turns rolling; its place in a minigame is its best player's). At most 8 pieces.
+  **Uneven teams:** each team plays a round's minigame with as many people as the
+  smallest team that has anyone, and the extras sit it out (`lineup`): whoever sat out
+  the last one plays when a teammate can sit out instead, then fewest sit-outs first
+  (`sat`, `satLast`), ties at random. The view's `minigame.out` lists them; their phone
+  says "You're sitting this one out. Cheer on …!" and the TV's intro card shows each
+  team's lineup and who sits out. A lineup someone left is picked again in the intro if
+  it's no longer even. Duels are the two rollers; solo and even teams everyone plays.
 - **Power-ups** (`shared/quest/items.ts`; carry 3): double die, steady die (1–3), gamble die
   (0 or 10), extra roll, and a shield that turns down a duel. **Duels**: landing on one
   picks a rival, for up to 10 marbles or a Box if both have one; the TV shows a face-off
