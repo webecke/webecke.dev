@@ -2,7 +2,8 @@
  * A Quest board: the map's scene, its way between spaces and every space, in one `<svg>`
  * that fills its box at 16:9. Goat Mountain has its trail, Treasure Isles its sandy paths,
  * bridges and reef stones, Star Station its corridors. `children` draw on top in map units
- * (1600 × 900): the pieces and the Box go there, at `spaceXY(map, id)`.
+ * (1600 × 900): the pieces and the Box go there, at `spaceXY(map, id)`; `under` draws
+ * between the way and the spaces (a fork's arrows).
  */
 import { memo, type ReactNode } from 'react';
 import { cn } from '@webecke/ui';
@@ -54,10 +55,13 @@ export function QuestBoard({
   map,
   children,
   highlight,
+  under,
   className,
 }: {
   map: QuestMap;
   children?: ReactNode;
+  /** Drawn on the way between spaces, under the spaces' tiles (a fork's arrows). */
+  under?: ReactNode;
   /** Spaces to glow: where the piece can land. */
   highlight?: number[];
   className?: string;
@@ -77,6 +81,7 @@ export function QuestBoard({
         </defs>
         <BoardStyle />
         {SCENES[map.id](map)}
+        {under}
         <Spaces map={map} highlight={(highlight ?? []).join(',')} />
         {children}
       </BoardIdsProvider>

@@ -6,6 +6,9 @@ import { Mountain, Palmtree, Rocket, type LucideIcon } from 'lucide-react';
 import { BOX_PRICE } from '../../../shared/quest/rules';
 import type { MapId, QuestMap } from '../../../shared/quest/map';
 import type { PieceOutfit } from './piece';
+import { wayLabel, wayLetters } from './ways';
+
+const [A, B] = [wayLabel(0).letter, wayLabel(1).letter];
 
 export interface MapWords {
   icon: LucideIcon;
@@ -17,7 +20,7 @@ export interface MapWords {
   spot: string;
   /** The two ways at a fork, when they're short and long: [next[0], next[1]]. Left out: named by where they go. */
   ways?: [string, string];
-  /** What the TV says while someone picks a way. */
+  /** What the TV says while someone picks a way, with each way's letter (`ways.ts`), as its arrows and the phone show them. */
   picking: string;
   /** The Box after it's bought, on a map where it moves. */
   moved?: string;
@@ -34,7 +37,7 @@ export const MAP_WORDS: Record<MapId, MapWords> = {
     box: `The Box waits at the summit. Pass it with ${BOX_PRICE} marbles to buy one, then everyone slides back to the start.`,
     spot: 'the summit',
     ways: ['The steep way', 'The easy way'],
-    picking: 'steep way or easy way?',
+    picking: `${A}, the steep way, or ${B}, the easy way?`,
     rockslide: 'Rockslide!',
     gust: 'A gust',
     outfit: 'mountain',
@@ -45,7 +48,7 @@ export const MAP_WORDS: Record<MapId, MapWords> = {
     box: `The Box washes up on a beach. Pass it with ${BOX_PRICE} marbles to buy it, and it washes up on another beach.`,
     spot: 'a beach',
     ways: ['The reef', 'Round the island'],
-    picking: 'the reef or round the island?',
+    picking: `${A}, the reef, or ${B}, round the island?`,
     moved: 'The Box washes up on another beach',
     rockslide: 'A big wave!',
     gust: 'A squall',
@@ -56,7 +59,7 @@ export const MAP_WORDS: Record<MapId, MapWords> = {
     blurb: 'Pick your way through one-way corridors.',
     box: `The Box is beamed into a room. Pass it with ${BOX_PRICE} marbles to buy it, and it’s beamed into another room.`,
     spot: 'a room',
-    picking: 'which way?',
+    picking: `which way, ${wayLetters(2)}?`,
     moved: 'The Box beams into another room',
     rockslide: 'Airlock jam!',
     gust: 'A teleporter glitch',

@@ -101,7 +101,9 @@ it live as it happens, and each phone does its part.
    Each round the order is worked out again.
 2. **On your turn,** your phone shows your power-ups, if any (use one now or keep it),
    then the die. Tap to stop it. The TV shows the roll and your piece moving. At a fork,
-   your phone asks which way. A turn has 20 seconds to roll, or the die rolls itself.
+   your phone asks which way: each way is a letter in a colored badge (A, B), and the TV
+   draws a big arrow down the start of each way with the same badge, so everyone can see
+   which is which. A turn has 20 seconds to roll, or the die rolls itself.
 3. **The space you land on does its thing** (see "Goat Mountain"). Passing the Box with
    enough marbles buys it on the way; passing a Shop stops you there to decide.
 4. **The minigame.** The TV shows its name, a one-line how-to and the controls, and phones
