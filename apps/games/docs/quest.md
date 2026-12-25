@@ -133,7 +133,7 @@ with an antenna).
 
 **Treasure Isles** is a loop of 34 spaces, clockwise round a lagoon, with no end: you go
 round and round. Two forks each have a short cut over a reef (fewer spaces, more Thorns)
-and a long way round an island. Four of the spaces are beaches.
+and a long way round an island. Six of the spaces are beaches.
 
 **Star Station** is 38 spaces on a grid of corridors (4 columns by 3 rows of airlocks).
 Every corridor runs one way: the outside clockwise, the middle row west, one middle shaft
@@ -143,11 +143,18 @@ airlocks are forks (straight on or turn); five corners and middles are rooms.
 On both, **the Box sits on one beach or room** at a time. Passing it or landing on it with
 20 marbles buys it, and you keep walking. Then it's delivered to another beach or room,
 picked with the game's dice, never the same one and, where there's room, at least 5 steps
-away (`BOX_FAR`), so nobody can camp on it. The TV shows it washing up or beaming in
+away (`BOX_FAR`), so nobody can camp on it. On the Isles it also washes up at most 10 steps
+ahead of a goat who could buy it next (`boxAhead`; the buyer, if nobody else has 20
+marbles): everyone sails round the same way, so a Box washed up just behind the pack would
+otherwise wait a whole lap. The TV shows it washing up or beaming in
 (`deliver`, 3 seconds). Passing it without 20 marbles does nothing; landing on it without
 says so. A beach or room without the Box is an empty space. Nobody slides back to the
 start, and a buyer may buy it twice in one turn if it lands ahead of them and they still
 have the marbles.
+
+The TV's big moments (the round card, a Box bought, the payout…) are set in the map's
+scene: the mountain at dusk, sunset over the sea and Skull Island, or space round the
+station.
 
 The Surprise deck is the same on every map. A rockslide (a big wave, an airlock jam) takes
 you back 3 spaces the way you came, round the loop past the harbour if need be; a gust (a

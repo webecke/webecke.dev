@@ -258,6 +258,40 @@ describe('the Box on Treasure Isles', () => {
     expect(showMs(deliver)).toBe(DELIVER_MS);
   });
 
+  it('washes up within reach, ahead of the other goats who could buy it next', () => {
+    for (const r of [0, 0.5, 0.99]) {
+      let d = turnAt('isles', 1, BOX_PRICE + 1, 3);
+      // Everyone else rich, waiting on the south shore (30).
+      d = { ...d, pieces: d.pieces.map((p, i) => (i === d.turn!.piece ? p : { ...p, at: 30, marbles: BOX_PRICE * 2 })) };
+      d = rollA(d, 3, [r]);
+      expect(me(d).boxes).toBe(1);
+      const ahead = stepsFrom(ISLES, 30)[d.box.space]!;
+      expect(ahead, `from 30 with ${r}`).toBeGreaterThanOrEqual(1);
+      expect(ahead).toBeLessThanOrEqual(ISLES.boxAhead!);
+      expect(stepsFrom(ISLES, 3, true)[d.box.space]).toBeGreaterThanOrEqual(BOX_FAR);
+    }
+  });
+
+  it('washes up ahead of the buyer when nobody else could buy it', () => {
+    for (const r of [0, 0.5, 0.99]) {
+      let d = turnAt('isles', 1, BOX_PRICE + 1, 3);
+      d = { ...d, pieces: d.pieces.map((p, i) => (i === d.turn!.piece ? p : { ...p, at: 30, marbles: 0 })) };
+      d = rollA(d, 3, [r]);
+      const ahead = stepsFrom(ISLES, 3)[d.box.space]!;
+      expect(ahead).toBeGreaterThanOrEqual(BOX_FAR);
+      expect(ahead).toBeLessThanOrEqual(ISLES.boxAhead!);
+    }
+  });
+
+  it('can always wash up within reach of anyone, wherever it was bought', () => {
+    for (const from of ISLES.boxSpots)
+      for (const goat of ISLES.spaces.map((s) => s.id)) {
+        const to = farSpot(ISLES, from, () => 0.5, [goat]);
+        expect(to).not.toBe(from);
+        expect(stepsFrom(ISLES, from, true)[to]).toBeGreaterThanOrEqual(BOX_FAR);
+      }
+  });
+
   it('is bought by a goat landing on it, and the turn ends there', () => {
     let d = turnAt('isles', 1, BOX_PRICE, 3);
     d = rollA(d, 2);

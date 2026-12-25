@@ -1,13 +1,14 @@
 /**
- * Treasure Isles (docs/quest.md, "Maps after this one"): a loop. The goats sail clockwise
+ * Treasure Isles (docs/quest.md, "The other maps"): a loop. The goats sail clockwise
  * round a ring of islands: up the west side from the harbour, over the top past the
  * volcano, down the east side and home along the south.
  *
  * Thirty steps round the long ways, twenty-six the short ones. Each fork's `next[0]` is the
  * short cut through the reef (two spaces, a Thorns among them) and `next[1]` the long way
  * round an island (four spaces, more Marbles, and a beach); both meet the ring again a step
- * later. The Box washes up on one of four beaches; once someone buys it, it's delivered to
- * another.
+ * later. The Box washes up on one of six beaches; once someone buys it, it's delivered to
+ * another, at most `boxAhead` steps ahead of a goat who could buy it next, so it stays in
+ * reach of the pack going round.
  *
  * Positions are in map units (MAP_W × MAP_H). No React.
  */
@@ -35,7 +36,7 @@ const SPACES: [SpaceKind, number, number, number[]][] = [
   ['marbles', 896, 176, [15]], // 14
   // Over the top and down the east side.
   ['shop', 840, 290, [16]], // 15
-  ['marbles', 952, 252, [17]], // 16
+  ['boxspot', 952, 252, [17]], // 16: Market Beach
   ['duel', 1062, 226, [18]], // 17
   ['marbles', 1170, 254, [19]], // 18
   ['boxspot', 1240, 340, [20]], // 19: Lagoon Beach
@@ -51,9 +52,9 @@ const SPACES: [SpaceKind, number, number, number[]][] = [
   ['boxspot', 1008, 832, [28]], // 27: Shell Beach
   ['marbles', 900, 822, [29]], // 28
   // Home along the south.
-  ['marbles', 866, 724, [30]], // 29
+  ['thorns', 866, 724, [30]], // 29
   ['duel', 758, 764, [31]], // 30
-  ['thorns', 650, 792, [32]], // 31
+  ['boxspot', 650, 792, [32]], // 31: Harbour Beach
   ['surprise', 542, 806, [33]], // 32
   ['powerup', 438, 818, [0]], // 33
 ];
@@ -66,6 +67,7 @@ export const ISLES: QuestMap = {
   shape: 'loop',
   spaces,
   start: 0,
-  boxSpots: [3, 12, 19, 27],
+  boxSpots: [3, 12, 16, 19, 27, 31],
   boxMoves: true,
+  boxAhead: 10,
 };

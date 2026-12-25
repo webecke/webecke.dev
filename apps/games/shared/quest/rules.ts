@@ -446,12 +446,19 @@ function step(d: QuestData, to: number): QuestData {
 
 /**
  * Another of the map's Box spots for the Box, picked with the dice: one at least `BOX_FAR`
- * steps from `from` if there is one, never `from` itself (unless it's the only one).
+ * steps from `from` if there is one, never `from` itself (unless it's the only one). On a map
+ * with `boxAhead`, given where the goats who could buy it next stand (`goats`), it's also at
+ * most that many steps ahead of one of them, when such a spot is far enough from `from`.
  */
-export function farSpot(map: QuestMap, from: number, rand: () => number): number {
+export function farSpot(map: QuestMap, from: number, rand: () => number, goats: number[] = []): number {
   const apart = stepsFrom(map, from, true);
   const others = map.boxSpots.filter((s) => s !== from);
-  const far = others.filter((s) => apart[s]! >= BOX_FAR);
+  let far = others.filter((s) => apart[s]! >= BOX_FAR);
+  if (map.boxAhead && goats.length) {
+    const aheads = goats.map((g) => stepsFrom(map, g));
+    const near = far.filter((s) => aheads.some((a) => a[s]! >= 1 && a[s]! <= map.boxAhead!));
+    if (near.length) far = near;
+  }
   const pool = far.length ? far : others;
   return pool.length ? pool[Math.floor(rand() * pool.length)]! : from;
 }
@@ -463,7 +470,9 @@ function buyBox(d: QuestData, ctx: ActivityCtx): QuestData {
   d = flushMove(d);
   d = setPiece(d, t.piece, { marbles: p.marbles - d.box.price, boxes: p.boxes + 1 });
   d = addEvent(d, t.piece, { t: 'box', bought: true });
-  const to = farSpot(mapOf(d), d.box.space, ctx.rand);
+  // Ahead of the other goats who could buy it next, or of the buyer if nobody else can.
+  const next = d.pieces.filter((q, i) => i !== t.piece && q.marbles >= d.box.price).map((q) => q.at);
+  const to = farSpot(mapOf(d), d.box.space, ctx.rand, next.length ? next : [d.box.space]);
   d = addEvent(d, t.piece, { t: 'deliver', from: d.box.space, to });
   return { ...d, box: { ...d.box, space: to } };
 }

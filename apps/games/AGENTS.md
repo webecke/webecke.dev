@@ -758,8 +758,8 @@ then marbles: they "won all the marbles".
     an island. **Star Station** (a grid, 38 spaces): one-way corridors, five airlock forks.
     On both the Box sits on one of the map's `boxspot` spaces (a beach, a room;
     `boxMoves`), and once bought it's delivered to another (`farSpot`: never the same, at
-    least `BOX_FAR` steps away where it can be) with a `deliver` event, and the buyer walks
-    on. Nobody slides back. A rockslide goes back the way the goat came (`came`).
+    least `BOX_FAR` steps away where it can be; on the Isles also at most `boxAhead` steps
+    ahead of a goat who could buy it next) with a `deliver` event, and the buyer walks on. Nobody slides back. A rockslide goes back the way the goat came (`came`).
   - Spaces: marbles, thorns, power-ups, the Shop, duels, surprises and Box spots (`land`
     in `shared/quest/rules.ts`). The pages' words for each map (fork names, its Box rule,
     the goats' outfit) are `src/games/quest/maps.tsx`; each map's scene and way between
@@ -829,7 +829,8 @@ then marbles: they "won all the marbles".
   standings moving as it happens. The big moments fill the screen (`moments/`): the round
   card, whose turn it is, a minigame's intro (who's ready), the duel's face-off, a Box
   bought (`BoxBought` with the Box opening, `box.tsx`), the payout, and the final standings
-  with any bonus Boxes. On a map where the Box moves, the board then shows it drifting
+  with any bonus Boxes. They're set in the map's scene (`moments/scene.tsx`: Goat Mountain
+  at dusk, sunset over the Isles, space round the Station). On a map where the Box moves, the board then shows it drifting
   across the water to its new beach or beaming out and into its new room (`Delivery`). Sounds are made on the page (`sound.ts`), on until turned off.
 - **The art** is drawn in code (`tests/quest-art.test.ts` checks it): the board
   (`board/`: each map's scene, its way between spaces, and the spaces, themed per map), the Box, marbles, dice and power-up cards (`box.tsx`, `marbles.tsx`,

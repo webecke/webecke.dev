@@ -74,6 +74,7 @@ import {
   DuelCard,
   FinalStandings,
   MinigameIntro,
+  MomentScene,
   Payout as PayoutMoment,
   RoundCard,
   TurnBanner as MomentTurn,
@@ -1357,7 +1358,11 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
         {over && <div className="absolute inset-4 top-20">{over}</div>}
       </div>
 
-      {moment && <div className="absolute inset-0 z-20 overflow-hidden">{moment}</div>}
+      {moment && (
+        <div className="absolute inset-0 z-20 overflow-hidden">
+          <MomentScene.Provider value={v.map}>{moment}</MomentScene.Provider>
+        </div>
+      )}
 
       <aside className="quest-glass absolute top-4 right-4 bottom-4 flex w-[calc(17%-1rem)] flex-col gap-3 rounded-[2rem] p-4">
         <div className="flex items-center justify-between gap-1">

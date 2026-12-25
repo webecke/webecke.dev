@@ -53,6 +53,12 @@ export interface QuestMap {
    * back to the start.
    */
   boxMoves?: true;
+  /**
+   * On a map where the Box moves: once bought, it's delivered at most this many steps ahead
+   * (the way the goats go) of a goat who could buy it next, so on a loop it lands where
+   * someone can reach it this lap, not just behind everyone. Left out: anywhere far enough away.
+   */
+  boxAhead?: number;
 }
 
 /**
