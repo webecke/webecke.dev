@@ -1661,6 +1661,10 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
   - Sol & Nox: `solnox`, twilight indigo and sunflower gold; gold on a deep night by
     night. The levels, and its banner (`.solnox-sky`, sunset into night),
     are the same in both modes.
+  - Webecke Quest: `quest`, alpine slate blue and marble gold on a pale mountain sky; gold
+    on a deep night ridge by night. Its banner and screens use `.quest-sky` (dusk over faint
+    peaks), and its props (`src/games/quest/art.tsx`: the Box, marbles, dice, power-ups and
+    pieces) are the same in both modes.
 
   The arcade boards are dark in both modes, so a theme's dark page stays a step lighter
   than its board.

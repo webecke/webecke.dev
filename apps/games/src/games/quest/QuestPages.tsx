@@ -150,7 +150,7 @@ function Board({ v, play, className }: { v: QuestView; play: Playback; className
   const box = map.spaces[v.box.space]!;
   return (
     <MountainBoard map={map} highlight={highlight} className={className}>
-      <g transform={`translate(${box.x + 50} ${box.y - 120}) scale(4.5)`} className="quest-float">
+      <g transform={`translate(${box.x + 50} ${box.y - 120}) scale(4.5)`} className="quest-tv-float">
         <ellipse cx="12" cy="23" rx="9" ry="2" fill="#000" opacity="0.25" />
         <path d="M3 8 12 4l9 4v9l-9 4-9-4Z" fill="#c08a4f" />
         <path d="M12 12 21 8v9l-9 4Z" fill="#a8743f" />
@@ -913,11 +913,11 @@ function BigDie({ die }: { die: NonNullable<Playback['die']> }) {
   return (
     <div className="flex items-center gap-4" aria-live="polite">
       {e.roll.map((r, i) => (
-        <div key={i} className={die.rolling ? 'quest-tumble' : 'quest-land'} style={{ animationDelay: `${i * 60}ms` }}>
+        <div key={i} className={die.rolling ? 'quest-tv-tumble' : 'quest-tv-land'} style={{ animationDelay: `${i * 60}ms` }}>
           <DieFace n={die.rolling ? face : r} kind={e.die} className="size-32 drop-shadow-[0_8px_16px_rgb(0_0_0/0.45)]" />
         </div>
       ))}
-      {!die.rolling && e.roll.length > 1 && <span className="font-heading quest-land text-8xl font-bold drop-shadow-lg">= {total}</span>}
+      {!die.rolling && e.roll.length > 1 && <span className="font-heading quest-tv-land text-8xl font-bold drop-shadow-lg">= {total}</span>}
       {!die.rolling && <span className="sr-only">Rolled {total}</span>}
     </div>
   );
