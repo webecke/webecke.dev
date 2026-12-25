@@ -16,7 +16,7 @@
 import { Avatar, cn } from '@webecke/ui';
 import { Check } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { FOLLOW_INTRO_MS, followShowMs, type FollowQuestion, type FollowTruth } from '../../../../shared/quest/minigames/followbox';
+import { FOLLOW_INTRO_MS, followShowMs, type FollowPlayerClue, type FollowQuestion, type FollowTruth } from '../../../../shared/quest/minigames/followbox';
 import { BoxDefs, ClosedBody } from '../box';
 import { Marble } from '../marbles';
 import { watchScreens, type AnswerProps, type ShowProps } from '../kits/watch';
@@ -394,7 +394,7 @@ function Faces({ p, seats, right, most, width, height, style }: { p: MinigamePro
   );
 }
 
-function FollowAnswer({ clue: q, open, answer }: AnswerProps<FollowQuestion>) {
+function FollowAnswer({ clue: q, open, answer }: AnswerProps<FollowPlayerClue>) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const [picked, setPicked] = useState<number | null>(null);
   const choose = (s: number) => {
@@ -451,7 +451,7 @@ function FollowAnswer({ clue: q, open, answer }: AnswerProps<FollowQuestion>) {
   );
 }
 
-export default watchScreens<FollowQuestion, FollowTruth>({
+export default watchScreens<FollowQuestion, FollowTruth, FollowPlayerClue>({
   Show: FollowShow,
   Answer: FollowAnswer,
   label: (a, truth) => (typeof a === 'number' ? spotName(a, truth.boxes) : '—'),

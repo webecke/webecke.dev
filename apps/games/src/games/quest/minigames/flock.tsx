@@ -9,12 +9,13 @@
  * - **TV, after it:** the empty meadow and "How many goats?".
  * - **TV, the reveal:** the goats counted off one by one in the order they ran, the decoys
  *   set aside, then everyone's guesses on a number line with the right answer.
- * - **Phone:** a number field (the number keypad) with big − and + and Lock in.
+ * - **Phone:** a number field (the number keypad) with big − and + and Lock in. It gets
+ *   only which kinds ran, never the runners, so it can't count them for you.
  */
 import { Avatar, Button, cn } from '@webecke/ui';
 import { Minus, Plus } from 'lucide-react';
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
-import { FLOCK_MAX, RUNNER_H, RUNNER_W, STAGE_H, STAGE_W, hopAt, runnerAt, type FlockClue, type Runner, type RunnerKind } from '../../../../shared/quest/minigames/flock';
+import { FLOCK_MAX, RUNNER_H, RUNNER_W, STAGE_H, STAGE_W, hopAt, runnerAt, type FlockClue, type FlockPlayerClue, type Runner, type RunnerKind } from '../../../../shared/quest/minigames/flock';
 import { watchScreens, type AnswerProps, type ShowProps } from '../kits/watch';
 import { Critter } from './flock-art';
 import { nameOf, type MinigameProps } from './types';
@@ -393,10 +394,10 @@ function NumberLine({ truth, answers, p, delay }: { truth: number; answers: { se
 
 // ── The phone ───────────────────────────────────────────────────────────────────────────
 
-function Answer({ clue, open, answer }: AnswerProps<FlockClue>) {
+function Answer({ clue, open, answer }: AnswerProps<FlockPlayerClue>) {
   const [text, setText] = useState('');
   const n = text === '' ? null : Math.min(FLOCK_MAX, Number(text));
-  const line = decoyLine(new Set(clue.runners.map((r) => r.kind)));
+  const line = decoyLine(new Set(clue.kinds));
   const id = useId();
   const nudge = (by: number) => setText(String(Math.max(0, Math.min(FLOCK_MAX, (n ?? (by > 0 ? 0 : 1)) + by))));
   const submit = (e: FormEvent) => {
@@ -438,7 +439,7 @@ function Answer({ clue, open, answer }: AnswerProps<FlockClue>) {
   );
 }
 
-export default watchScreens<FlockClue, number>({
+export default watchScreens<FlockClue, number, FlockPlayerClue>({
   Show,
   Answer,
   label: (a) => (typeof a === 'number' ? String(a) : '—'),

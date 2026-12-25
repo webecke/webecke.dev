@@ -5,8 +5,9 @@
  * each time, and from round 2 a few sheep (and in round 3 a dog) run too: they don't count.
  *
  * The whole flock comes from the round's seed, so the TV draws the same one everywhere and
- * the server knows the count. Pages get the runners' paths (`clue`), never the total.
- * The watch kit (`../kits/watch.ts`) does the rest. No React.
+ * the server knows the count. TVs get the runners' paths (`clue`), never the total; phones,
+ * which only ask, get just which kinds ran (`playerClue`), so the count can't be worked out
+ * from what reaches them. The watch kit (`../kits/watch.ts`) does the rest. No React.
  */
 import { watchGame } from '../kits/watch';
 
@@ -55,8 +56,13 @@ export interface Flock {
   count: number;
 }
 
-/** What pages get to draw the show with: the flock without its count. */
+/** What TVs get to draw the show with: the flock without its count. */
 export type FlockClue = Omit<Flock, 'count'>;
+
+/** What phones get: which kinds ran (for "Not the sheep!"), not the runners. */
+export interface FlockPlayerClue {
+  kinds: RunnerKind[];
+}
 
 interface RoundPlan {
   goats: [number, number];
@@ -237,4 +243,5 @@ export const flock = watchGame<Flock, number>({
   score: (q, a) => flockPoints(q.count, a),
   truth: (q) => q.count,
   clue: ({ count: _count, ...rest }): FlockClue => rest,
+  playerClue: (q): FlockPlayerClue => ({ kinds: (['goat', 'sheep', 'dog'] as const).filter((k) => q.runners.some((r) => r.kind === k)) }),
 });

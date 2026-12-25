@@ -101,14 +101,18 @@ describe('Follow the Box', () => {
     for (const a of [-1, 4, 1.5, '1', null, undefined, [1], { slot: 1 }]) expect(followbox.parse({ t: 'answer', answer: a })).toBeNull();
   });
 
-  it('sends the start and the swaps, never where the marble ends up, until the reveal', () => {
+  it('sends the TV the start and the swaps, phones only how many Boxes, and nobody where the marble ends up, until the reveal', () => {
     let d = followbox.start(seats('Ann', 'Ben'), ctx());
     d = step(d);
     expect(d.phase).toBe('show');
-    const v = followbox.view(d, looking('ann')) as WatchView;
+    const v = followbox.view(d, looking(null)) as WatchView;
     const q = followQuestion(d.seed, 0);
     expect(v.clue).toEqual({ boxes: q.boxes, start: q.start, swaps: q.swaps, stepMs: q.stepMs });
     expect(v.truth).toBeNull();
+    // A phone can't follow the swaps itself: it never gets them.
+    const phone = followbox.view(d, looking('ann')) as WatchView;
+    expect(phone.clue).toEqual({ boxes: 3 });
+    expect(phone.truth).toBeNull();
     expect(v.showMs).toBe(followShowMs(q));
     d = step(d);
     expect(d.phase).toBe('answer');

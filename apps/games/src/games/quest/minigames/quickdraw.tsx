@@ -10,7 +10,15 @@ function DrawPhone(p: MinigameProps) {
   const v = p.view as DrawView;
   const early = p.you !== null && v.early.includes(p.you);
   const tap = v.taps.findIndex((t) => t.seat === p.you);
-  if (v.phase === 'shown' || v.phase === 'done') return <DrawResult p={p} v={v} />;
+  if (v.phase === 'shown' || v.phase === 'done')
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="font-heading text-center text-3xl font-bold" role="status">
+          {tap === 0 ? 'You were first!' : tap > 0 ? `You came #${tap + 1}` : early ? 'Too soon!' : 'You didn’t tap'}
+        </p>
+        <DrawResult p={p} v={v} />
+      </div>
+    );
   const go = v.phase === 'go';
   return (
     <button
@@ -41,11 +49,11 @@ function DrawResult({ p, v, big }: { p: MinigameProps; v: DrawView; big?: boolea
           <span className="tabular-nums opacity-80">{(t.ms / 1000).toFixed(2)} s</span>
         </li>
       ))}
-      {v.early.map((k) => (
+      {[...p.players.filter((k) => !v.early.includes(k) && !v.taps.some((t) => t.seat === k)), ...v.early].map((k) => (
         <li key={k} className="flex items-center gap-3 rounded-2xl px-4 py-2 opacity-60">
           <span className="w-8">✗</span>
           <span className="flex-1 truncate">{nameOf(p, k)}</span>
-          <span>too soon</span>
+          <span>{v.early.includes(k) ? 'too soon' : 'no tap'}</span>
         </li>
       ))}
     </ol>
