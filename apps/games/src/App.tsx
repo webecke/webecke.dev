@@ -28,7 +28,7 @@
  *                  /royale/<CODE>(/tv)  an old party mode link: goes to wherever the code is now
  *         /rangriot  Rang Riot;  /rangriot/play  a match on this screen;  /rangriot/<CODE>(/tv)  old party mode links, forwarded
  *         /weave  Spellweave's map of levels;  /weave/<n>  level n;  /weave/leaderboard(/stars|/score)  its leaderboards
- *         /dash, /parry, /slinger, /tiles  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles;
+ *         /dash, /parry, /slinger, /tiles, /buzzybee, /turkeytrot  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee, Turkey Trot;
  *         /<game>/leaderboard(/today)  their leaderboards, all time and today (/best is all time too)
  *         /questions  36 Questions: the packs and your game so far;  /questions/make  make your own deck;
  *                     /questions/play  the game on this phone
@@ -194,6 +194,7 @@ const LowstarHeroes = lazy(() => import('./games/lowstar/LowstarPages').then((m)
 const LowstarHero = lazy(() => import('./games/lowstar/LowstarPages').then((m) => ({ default: m.LowstarHero })));
 const LowstarFight = lazy(() => import('./games/lowstar/LowstarFight').then((m) => ({ default: m.LowstarFight })));
 const BuzzyBeePlay = lazy(() => import('./games/buzzybee/BuzzyBeePlay').then((m) => ({ default: m.BuzzyBeePlay })));
+const TurkeyTrotPlay = lazy(() => import('./games/turkeytrot/TurkeyTrotPlay').then((m) => ({ default: m.TurkeyTrotPlay })));
 const PuppatchHome = lazy(() => import('./games/puppatch/PuppatchPages').then((m) => ({ default: m.PuppatchHome })));
 const PuppatchPlay = lazy(() => import('./games/puppatch/PuppatchPages').then((m) => ({ default: m.PuppatchPlay })));
 const DashPlay = lazy(() => import('./games/dash/DashPlay').then((m) => ({ default: m.DashPlay })));
@@ -991,11 +992,11 @@ function Page({ path: asked }: { path: string }) {
         <PuppatchPlay key={path} level={Number(puppatch[1])} />
       </Loading>
     );
-  const arcade = path.match(/^\/(dash|parry|slinger|tiles|buzzybee)(\/leaderboard(?:\/(best|today))?)?$/);
+  const arcade = path.match(/^\/(dash|parry|slinger|tiles|buzzybee|turkeytrot)(\/leaderboard(?:\/(best|today))?)?$/);
   if (arcade) {
     const game = arcade[1] as ArcadeGame;
     if (arcade[2]) return <ArcadeLeaderboardPage key={game} game={game} board={arcade[3] === 'today' ? 'today' : 'best'} />;
-    const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay, tiles: TilesPlay, buzzybee: BuzzyBeePlay }[game as Exclude<ArcadeGame, 'weave' | 'puppatch'>];
+    const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay, tiles: TilesPlay, buzzybee: BuzzyBeePlay, turkeytrot: TurkeyTrotPlay }[game as Exclude<ArcadeGame, 'weave' | 'puppatch'>];
     return (
       <Loading>
         <Play key={game} />

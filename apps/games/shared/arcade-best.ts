@@ -1,5 +1,5 @@
 /**
- * The arcade games' personal best (Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee):
+ * The arcade games' personal best (Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee, Puppy Patch, Turkey Trot):
  * an account save each (`<game>-best`), so a best follows the person who set it, on any
  * phone, and on a shared phone each person has their own. Spellweave left the arcade
  * games and has none.
@@ -21,6 +21,7 @@ export const BEST_SAVES = {
   tiles: 'tiles-best',
   buzzybee: 'buzzybee-best',
   puppatch: 'puppatch-best',
+  turkeytrot: 'turkeytrot-best',
 } as const satisfies Partial<Record<ArcadeGame, SaveId>>;
 
 export type BestGame = keyof typeof BEST_SAVES;

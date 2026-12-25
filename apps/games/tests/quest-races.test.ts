@@ -11,6 +11,8 @@ import { STEPS, W, act, distances, enemyAt, isWall, score as dashScore, type Das
 import { parry as parryAt, step as parryStep } from '../shared/parry';
 import { MINIGAMES } from '../shared/quest/minigames/index';
 import { BUZZYBEE_MAX_SCORE, BUZZYBEE_RUN_MS, buzzybee } from '../shared/quest/minigames/buzzybee';
+import { TURKEYTROT_MAX_SCORE, TURKEYTROT_RUN_MS, turkeytrot } from '../shared/quest/minigames/turkeytrot';
+import { newRun as newTrot, start as trotStart, step as trotStep, STEP_MS as TROT_STEP } from '../shared/turkeytrot';
 import { DASH_MAX_SCORE, DASH_RUN_MS, dash, dashDown, dashRaceRun } from '../shared/quest/minigames/dash';
 import { PARRY_MAX_SCORE, PARRY_RUN_MS, parry, parryRaceRun, parrySkipPick } from '../shared/quest/minigames/parry';
 import { SLINGER_MAX_SCORE, SLINGER_RUN_MS, slinger, slingerRaceRun, slingerSkipPick } from '../shared/quest/minigames/slinger';
@@ -21,7 +23,7 @@ import { FIELD_H, createGame, cut, step as starStep } from '../shared/starslice/
 const SEEDS = Array.from({ length: 60 }, (_, i) => (i + 1) * 104_729);
 
 it('every race is listed, and can be a round’s or a duel’s', () => {
-  for (const race of [dash, parry, slinger, buzzybee, starslice]) {
+  for (const race of [dash, parry, slinger, buzzybee, turkeytrot, starslice]) {
     expect(MINIGAMES[race.id as keyof typeof MINIGAMES]).toBe(race);
     expect(race.round && race.duel).toBe(true);
   }
@@ -188,6 +190,36 @@ describe('Buzzy Bee Race', () => {
     expect(best).toBeGreaterThanOrEqual(20);
     expect(BUZZYBEE_MAX_SCORE).toBeGreaterThan(best);
     expect(BUZZYBEE_MAX_SCORE).toBeLessThanOrEqual(best + 3);
+  });
+});
+
+describe('Turkey Trot Race', () => {
+  /** Fred running the whole race and never stopping, whatever he hits: further than any real run. */
+  function unstoppable(seed: number) {
+    const s = newTrot(seed);
+    trotStart(s);
+    for (let t = 0; t < TURKEYTROT_RUN_MS; t += TROT_STEP) {
+      trotStep(s, TROT_STEP);
+      s.phase = 'play';
+      s.events.length = 0;
+    }
+    return s;
+  }
+
+  it('runs the same farm from the seed', () => {
+    const a = newTrot(3);
+    const b = newTrot(3);
+    trotStart(a);
+    trotStart(b);
+    for (let i = 0; i < 2000; i++) [trotStep(a, 16), trotStep(b, 16)];
+    expect(a).toEqual(b);
+  });
+
+  it('caps the score above the furthest Fred could run in the time', () => {
+    const furthest = unstoppable(5).score;
+    expect(furthest).toBeGreaterThan(2000);
+    expect(TURKEYTROT_MAX_SCORE).toBeGreaterThan(furthest);
+    expect(TURKEYTROT_MAX_SCORE).toBeLessThan(furthest * 1.4);
   });
 });
 

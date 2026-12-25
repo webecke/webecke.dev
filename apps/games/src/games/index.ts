@@ -50,6 +50,7 @@ import { BeaconIcon } from './beacon/art';
 import { GatecrashIcon } from './gatecrash/art';
 import { NightShiftIcon } from './nightshift/art';
 import { PuppatchIcon } from './puppatch/art';
+import { TurkeyTrotIcon } from './turkeytrot/TurkeyTrotIcon';
 import { BannerfallIcon } from './bannerfall/art';
 import { SolnoxIcon } from './solnox/art';
 import { LowstarIcon } from './lowstar/art';
@@ -506,6 +507,15 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: PuppatchIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'puppatch', color: '#c4843a' },
+  },
+  turkeytrot: {
+    slug: 'turkeytrot',
+    name: 'Turkey Trot',
+    hook: 'Run, Fred, run!',
+    tagline: 'Fred the turkey runs across the farm. Jump the hay bales, fences and pumpkins, dodge the hawks, and see how far he gets.',
+    Icon: TurkeyTrotIcon,
+    players: { min: 1, max: 1 },
+    theme: { name: 'harvest', color: '#a8461f' },
   },
   bannerfall: {
     slug: 'bannerfall',

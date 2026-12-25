@@ -88,6 +88,86 @@ function BeeTrunk({ x, top, bottom, look }: { x: number; top: number; bottom: nu
 }
 
 
+const TROT_SKY = '#9fd3f2';
+
+/** Turkey Trot's farm: sky, sun, a field, a tree and the dirt track (its top at y 122). */
+function TrotFarm() {
+  return (
+    <g>
+      <circle cx="206" cy="26" r="13" fill="#ffd66e" />
+      <ellipse cx="44" cy="28" rx="18" ry="7" fill="#ffffff" opacity="0.9" />
+      <ellipse cx="54" cy="23" rx="11" ry="7" fill="#ffffff" opacity="0.9" />
+      <path d="M0 98q60-10 120-2t120-4v30H0z" fill="#e9c27a" />
+      <rect x="182" y="84" width="3" height="14" fill="#6b4428" />
+      <circle cx="183.5" cy="80" r="10" fill="#e3692b" />
+      <rect y="108" width={W} height="14" fill="#d49a52" />
+      <rect y="122" width={W} height="28" fill="#b47d45" />
+      <rect y="119" width={W} height="5" fill="#9bb24f" />
+      {[[30, 136], [96, 140], [170, 134], [214, 142]].map(([x, y], i) => (
+        <ellipse key={i} cx={x} cy={y} rx="3.5" ry="1.8" fill={['#e3692b', '#94622f', '#c9412c', '#94622f'][i]} />
+      ))}
+    </g>
+  );
+}
+
+/** Fred facing right, his feet at (x, y). */
+function TrotFred({ x, y, duck = false }: { x: number; y: number; duck?: boolean }) {
+  const by = duck ? -10 : -16;
+  const fan = duck ? [-170, -150, -130, -112] : [-160, -136, -112, -88, -64, -40];
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      {fan.map((a, i) => (
+        <g key={a} transform={`translate(${duck ? -9 : -7} ${by - 2}) rotate(${a})`}>
+          <ellipse cx={duck ? 9 : 11} cy="0" rx={duck ? 10 : 13} ry="3.6" fill="#6b3a1c" />
+          <ellipse cx={duck ? 8 : 10} cy="0" rx={duck ? 7 : 9} ry="2.6" fill={i % 2 ? '#d9822b' : '#c56f22'} />
+          <ellipse cx={duck ? 17 : 22} cy="0" rx="2.6" ry="2.4" fill="#f6ead0" />
+        </g>
+      ))}
+      <path d={duck ? 'M-3 -3l-1 3M3 -3l3 3' : 'M-3 -6l-4 6M3 -6l4 6'} stroke="#e08a1e" strokeWidth="2.2" strokeLinecap="round" />
+      <ellipse cx="0" cy={by} rx="12" ry={duck ? 8 : 10} fill="#7a4a25" />
+      <ellipse cx="-2" cy={by + 1} rx="7" ry={duck ? 5 : 6} fill="#4e2f18" />
+      <path d={duck ? `M6 ${by - 3}q6 2 9 4` : `M6 ${by - 5}q5-7 6-12`} stroke="#d9b98f" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+      <circle cx={duck ? 15 : 12} cy={duck ? by + 1 : by - 17} r="5.5" fill="#ebcba0" />
+      <path d={duck ? `M20 ${by}l5 1.5-5 1.5z` : `M17 ${by - 18}l5 1.5-5 1.5z`} fill="#f2b22e" />
+      <ellipse cx={duck ? 18 : 15} cy={duck ? by + 6 : by - 12} rx="1.8" ry="2.6" fill="#d8342b" />
+      <circle cx={duck ? 16.5 : 13.5} cy={duck ? by - 0.5 : by - 18.5} r="1.6" fill="#2b1a0e" />
+    </g>
+  );
+}
+
+/** A hay bale on the track, its left edge at x. */
+function TrotBale({ x, tall = false }: { x: number; tall?: boolean }) {
+  const h = 18;
+  return (
+    <g>
+      {[0, ...(tall ? [1] : [])].map((k) => (
+        <g key={k} transform={`translate(${x + k * 1.5} ${122 - h * (k + 1)})`}>
+          <rect width={k ? 21 : 24} height={h} rx="3" fill="#f0d06a" />
+          <rect y={h - 6} width={k ? 21 : 24} height="6" rx="2" fill="#d4ab48" />
+          <rect x="6" width="2" height={h} fill="#a35d2a" />
+          <rect x={k ? 14 : 16} width="2" height={h} fill="#a35d2a" />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+/** A hawk swooping left, its body at (x, y). */
+function TrotHawk({ x, y }: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <path d="M12 -1l10-3v8l-10-2z" fill="#b4582f" />
+      <path d="M0 -2q6-12 18-18q-4 12-10 20z" fill="#583720" />
+      <ellipse cx="2" cy="0" rx="13" ry="5.5" fill="#7d522c" />
+      <ellipse cx="1" cy="2" rx="8" ry="2.6" fill="#f2ead8" />
+      <circle cx="-11" cy="-2" r="5" fill="#f2ead8" />
+      <path d="M-15 -3q-6 1-4 5l3-2z" fill="#f2b22e" />
+      <circle cx="-12" cy="-3" r="1.3" fill="#1e140c" />
+      <path d="M-3 -2q5-14 16-22q-2 14-8 23z" fill="#7d522c" />
+    </g>
+  );
+}
+
 const BEACON_SEA = '#0e2234';
 
 function BeaconRock({ x, y, lit = true }: { x: number; y: number; lit?: boolean }) {
@@ -4207,6 +4287,46 @@ export const ART: Record<ArtName, () => ReactNode> = {
       </Label>
       <Label x={184} y={48} c="#7a4a12" size={12}>
         Treats
+      </Label>
+    </Scene>
+  ),
+  'turkeytrot-1': () => (
+    <Scene bg={TROT_SKY}>
+      <TrotFarm />
+      <TrotBale x={150} tall />
+      <path d="M44 121Q150 0 214 121" stroke="#7a3a12" strokeWidth="2" strokeDasharray="4 4" fill="none" />
+      <g className="tut-float">
+        <TrotFred x={104} y={76} />
+      </g>
+      <Tap x={36} y={60} c="#7a3a12" />
+      <Label x={120} y={24} c="#7a3a12" size={13}>
+        Hold for higher
+      </Label>
+    </Scene>
+  ),
+  'turkeytrot-2': () => (
+    <Scene bg={TROT_SKY}>
+      <TrotFarm />
+      <TrotHawk x={118} y={92} />
+      <TrotFred x={70} y={122} duck />
+      <Arrow x1={200} y1={56} x2={200} y2={92} c="#7a3a12" w={2.5} />
+      <Tap x={200} y={56} c="#7a3a12" />
+      <Label x={120} y={30} c="#7a3a12" size={13}>
+        Swipe down to duck
+      </Label>
+    </Scene>
+  ),
+  'turkeytrot-3': () => (
+    <Scene bg={TROT_SKY}>
+      <TrotFarm />
+      <TrotBale x={34} />
+      <TrotFred x={120} y={122} />
+      <Arrow x1={140} y1={108} x2={180} y2={108} c="#7a3a12" w={2.5} dash="4 3" />
+      <Label x={226} y={34} c="#ffffff" size={22} anchor="end">
+        412 m
+      </Label>
+      <Label x={226} y={50} c="#7a3a12" size={10} anchor="end">
+        faster and faster
       </Label>
     </Scene>
   ),

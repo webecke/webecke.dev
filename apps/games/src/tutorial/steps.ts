@@ -179,6 +179,9 @@ export const ART_NAMES = [
   'puppatch-2',
   'puppatch-3',
   'puppatch-4',
+  'turkeytrot-1',
+  'turkeytrot-2',
+  'turkeytrot-3',
   'bannerfall-1',
   'bannerfall-2',
   'bannerfall-3',
@@ -1084,6 +1087,23 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Call more puppies',
       text: 'Pests drop Treats. Spend them to Call a Puppy onto an open spot. Clear every wave to finish the level.',
       art: 'puppatch-4',
+    },
+  ],
+  turkeytrot: [
+    {
+      title: 'Tap to jump',
+      text: 'Tap to set Fred running: then he runs by himself. Tap, or press Space, to jump. Hold it for a big jump; let go early for a short hop.',
+      art: 'turkeytrot-1',
+    },
+    {
+      title: 'Mind the hawks',
+      text: 'Hawks fly low, middle or high. Jump the low ones, run under the high ones, and duck the middle ones: swipe down and hold, hold Duck, or hold ↓.',
+      art: 'turkeytrot-2',
+    },
+    {
+      title: 'How far can he go?',
+      text: 'Fred speeds up as he runs. One bump and the run is over. Your score is how far he got, in metres. Beat your best!',
+      art: 'turkeytrot-3',
     },
   ],
   nightshift: [
