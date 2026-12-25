@@ -2,7 +2,8 @@
  * Plays Quest's events on the TV, one at a time and in order (shared/quest/rules.ts,
  * `QuestEvent`), each for as long as the rules gave it (`showMs`), so the TV and the game
  * keep step: a roll tumbles the die, a move hops its goat along its path a space at a time,
- * and anything else (marbles found, a Box, a duel) gets its moment. Goats stay where the
+ * and anything else (marbles found, a Box, a duel, the Box going to its next spot) gets its
+ * moment. The Box stays where the TV last showed it, like the goats. Goats stay where the
  * last event shown left them, so the board never gives away what's coming.
  *
  * Events from before the page opened aren't played: it starts with every goat where it is.
@@ -27,6 +28,8 @@ export interface Playback {
   die: { event: QuestEvent & { t: 'roll' }; rolling: boolean } | null;
   /** Marbles and Boxes as the TV has shown them so far, by goat. */
   counts: { marbles: number; boxes: number }[];
+  /** The space the Box is drawn at: where it was until its delivery has played. */
+  box: number;
 }
 
 const still = (v: QuestView) => v.pieces.map((p) => ({ from: p.at, to: p.at, t: 1 }));
@@ -50,7 +53,7 @@ function cueFor(e: QuestEvent): Cue | null {
 }
 
 export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Playback {
-  const [state, setState] = useState<Playback>(() => ({ at: still(v), hopping: null, showing: null, die: null, counts: countsOf(v) }));
+  const [state, setState] = useState<Playback>(() => ({ at: still(v), hopping: null, showing: null, die: null, counts: countsOf(v), box: v.box.space }));
   const seen = useRef(v.events.at(-1)?.n ?? 0);
   const queue = useRef<QuestEvent[]>([]);
   const busy = useRef(false);
@@ -69,7 +72,7 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
     }
     if (!busy.current) {
       // Nothing to play: settle on the game as it is (a goat that joined, a payout's marbles).
-      if (!queue.current.length) setState((s) => ({ ...s, at: still(v), counts: countsOf(v), die: v.turn ? s.die : null }));
+      if (!queue.current.length) setState((s) => ({ ...s, at: still(v), counts: countsOf(v), box: v.box.space, die: v.turn ? s.die : null }));
       else void run();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -102,13 +105,13 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
         if (c) sound.current(c);
         setState((s) => ({ ...s, showing: e, counts: tally(s.counts, e) }));
         await sleep(showMs(e) * speed);
-        setState((s) => ({ ...s, showing: null }));
+        setState((s) => ({ ...s, showing: null, box: e.t === 'deliver' ? e.to : s.box }));
       }
     }
     busy.current = false;
     if (!alive.current) return;
     // Settle every goat, and every count, where the game has them.
-    setState((s) => ({ ...s, at: still(latest.current), counts: countsOf(latest.current), hopping: null }));
+    setState((s) => ({ ...s, at: still(latest.current), counts: countsOf(latest.current), box: latest.current.box.space, hopping: null }));
   }
 
   async function hop(piece: number, path: number[], speed: number) {

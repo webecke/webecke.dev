@@ -1,13 +1,18 @@
 /**
- * A Quest board on Goat Mountain: the scene, the trail and every space, in one `<svg>`
- * that fills its box at 16:9. `children` draw on top in map units (1600 × 900): the
- * pieces and the Box go there, at `spaceXY(map, id)`.
+ * A Quest board: the map's scene, its way between spaces and every space, in one `<svg>`
+ * that fills its box at 16:9. Goat Mountain has its trail, Treasure Isles its sandy paths,
+ * bridges and reef stones, Star Station its corridors. `children` draw on top in map units
+ * (1600 × 900): the pieces and the Box go there, at `spaceXY(map, id)`.
  */
 import { memo, type ReactNode } from 'react';
 import { cn } from '@webecke/ui';
-import { MAP_H, MAP_W, type QuestMap } from '../../../../shared/quest/map';
+import { MAP_H, MAP_W, type MapId, type QuestMap } from '../../../../shared/quest/map';
 import { BoardIdsProvider, useNewBoardPrefix } from './ids';
+import { IslesBackdrop } from './IslesBackdrop';
+import { IslesRoute } from './IslesRoute';
 import { MountainBackdrop } from './MountainBackdrop';
+import { StationBackdrop } from './StationBackdrop';
+import { StationCorridors } from './StationCorridors';
 import { SpaceDefs, SpaceMark } from './SpaceMark';
 import { BoardStyle } from './style';
 import { Trail } from './Trail';
@@ -17,13 +22,35 @@ const Spaces = memo(function Spaces({ map, highlight }: { map: QuestMap; highlig
   return (
     <g>
       {map.spaces.map((s) => (
-        <SpaceMark key={s.id} space={s} highlight={lit.has(s.id)} />
+        <SpaceMark key={s.id} space={s} highlight={lit.has(s.id)} theme={map.id} />
       ))}
     </g>
   );
 });
 
-export function MountainBoard({
+/** Each map's scene and the way between its spaces. */
+const SCENES: Record<MapId, (map: QuestMap) => ReactNode> = {
+  mountain: (map) => (
+    <>
+      <MountainBackdrop />
+      <Trail map={map} />
+    </>
+  ),
+  isles: (map) => (
+    <>
+      <IslesBackdrop />
+      <IslesRoute map={map} />
+    </>
+  ),
+  station: (map) => (
+    <>
+      <StationBackdrop />
+      <StationCorridors map={map} />
+    </>
+  ),
+};
+
+export function QuestBoard({
   map,
   children,
   highlight,
@@ -49,8 +76,7 @@ export function MountainBoard({
           <SpaceDefs />
         </defs>
         <BoardStyle />
-        <MountainBackdrop />
-        <Trail map={map} />
+        {SCENES[map.id](map)}
         <Spaces map={map} highlight={(highlight ?? []).join(',')} />
         {children}
       </BoardIdsProvider>

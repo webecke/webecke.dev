@@ -5,14 +5,15 @@
  *
  * A round: a short card, then every piece's turn (last place first), then a minigame
  * everyone plays, then the payout. A turn: maybe a power-up, a roll, moving (stopping to
- * pick a way at a fork, or to shop when passing the Shop; passing the summit buys a Box if
- * you can pay, then it's back to the start and on with any steps left), then whatever the
- * space does. No React.
+ * pick a way at a fork, or to shop when passing the Shop; passing the Box buys it if you
+ * can pay), then whatever the space does. On a line map the Box waits at the summit and
+ * every goat that reaches it goes back to the start, then on with any steps left; on a loop
+ * or a grid it's delivered to another spot once bought, and the buyer walks on. No React.
  */
 import type { ActivityChange, ActivityCtx, ActivitySeat, Looking, Result } from '../party/activity';
 import { placesOf } from '../party/activity';
 import { MAX_POWER_UPS, POWER_UP_IDS, type DieKind, type PowerUpId } from './items';
-import type { MapId, QuestMap, SpaceKind } from './map';
+import { stepsFrom, type MapId, type QuestMap, type SpaceKind } from './map';
 import { MAPS } from './maps/index';
 import { rankBy } from './minigame';
 import { MINIGAMES, MINIGAME_IDS, type MinigameId } from './minigames/index';
@@ -20,6 +21,8 @@ import { MINIGAMES, MINIGAME_IDS, type MinigameId } from './minigames/index';
 // ---------- Numbers (to tune after a real Quest night) ----------
 
 export const BOX_PRICE = 20;
+/** A Box that moves goes at least this many steps away (either way), if a spot is that far. */
+export const BOX_FAR = 5;
 /** A minigame's marbles by place: 10, 7, 5, 3, then 1 for everyone else who played. */
 export const PAYOUT = [10, 7, 5, 3] as const;
 export const PAYOUT_REST = 1;
@@ -47,6 +50,8 @@ export const SETTLE_MS = 1_400;
 export const BONUS_MS = 4_000;
 /** How long the TV shows a die tumbling before it lands. */
 export const ROLL_SHOW_MS = 1_300;
+/** How long the TV shows a bought Box going to its new spot, on a map where it moves. */
+export const DELIVER_MS = 3_000;
 
 /** How long the TV takes to show an event: the server waits this long before moving on. */
 export function showMs(e: QuestEvent): number {
@@ -58,6 +63,9 @@ export function showMs(e: QuestEvent): number {
     case 'box':
       // A Box bought gets the whole moment on the TV (BoxBought, about 5 s).
       return e.bought ? 5_200 : 2_400;
+    case 'deliver':
+      // The Box sails, or beams, to its new spot.
+      return DELIVER_MS;
     case 'duel':
     case 'surprise':
       return 2_400;
@@ -108,6 +116,8 @@ export interface Piece {
   won: number;
   found: number;
   duels: number;
+  /** The last few spaces it stepped from, latest last: the way back, for a rockslide. */
+  came?: number[];
 }
 
 export const SURPRISES = ['shower', 'treasure', 'rockslide', 'gust', 'gift'] as const;
@@ -121,6 +131,8 @@ export type QuestEvent = { n: number; piece: number } & (
   | { t: 'space'; kind: SpaceKind; marbles: number }
   | { t: 'item'; item: PowerUpId; how: 'found' | 'bought' | 'used' | 'full' }
   | { t: 'box'; bought: boolean }
+  /** A bought Box goes to another spot (a map where it moves). */
+  | { t: 'deliver'; from: number; to: number }
   | { t: 'surprise'; card: Surprise; other: number | null; marbles: number }
   | { t: 'duel'; other: number; stakes: Stakes; outcome: 'won' | 'lost' | 'tie' | 'shield' | 'passed'; amount: number }
 );
@@ -312,7 +324,7 @@ export function start(players: ActivitySeat[], settings: QuestSettings, ctx: Act
     payout: null,
     waiting: [],
     bonus: [],
-    box: { space: map.boxSpots[0]!, price: BOX_PRICE },
+    box: { space: map.boxMoves ? farSpot(map, map.start, ctx.rand) : map.boxSpots[0]!, price: BOX_PRICE },
   };
   return { data: beginRound(d, ctx) };
 }
@@ -395,28 +407,65 @@ function flushMove(d: QuestData): QuestData {
   return { ...d, turn: { ...t, path: [t.path.at(-1)!] } };
 }
 
-/** Walks the piece on until it needs a choice or its steps run out, then lands. */
-function advance(d: QuestData, ctx: ActivityCtx): QuestData {
+/**
+ * Walks the piece on until it needs a choice or its steps run out, then lands. `stepped`:
+ * it has just stepped onto the space it's on (a way picked at a fork), so that space's
+ * passing counts first.
+ */
+function advance(d: QuestData, ctx: ActivityCtx, stepped = false): QuestData {
   const map = mapOf(d);
   const now = nowOf(ctx);
   for (;;) {
+    if (stepped) {
+      const t = d.turn!;
+      const p = d.pieces[t.piece]!;
+      // Passing the Box counts: the summit, or a Box that moves.
+      if (p.at === d.box.space) {
+        if (!map.boxMoves) return summit(d, ctx);
+        if (p.marbles >= d.box.price) d = buyBox(d, ctx);
+      }
+      // Passing the Shop stops you to decide (landing on it, too, in `land`).
+      if (map.spaces[p.at]!.kind === 'shop' && d.turn!.left > 0 && p.players.length) return decide(flushMove(d), 'shop', DECIDE_MS, now);
+    }
     const t = d.turn!;
     const p = d.pieces[t.piece]!;
     if (t.left <= 0) return land(d, ctx);
     const here = map.spaces[p.at]!;
     if (here.next.length > 1) return decide(flushMove(d), 'fork', (p.players.length ? DECIDE_MS : AUTO_MS), now);
     d = step(d, here.next[0]!);
-    const there = map.spaces[d.pieces[t.piece]!.at]!;
-    if (there.kind === 'summit') return summit(d, ctx);
-    // Passing the Shop stops you to decide (landing on it, too, in `land`).
-    if (there.kind === 'shop' && d.turn!.left > 0 && p.players.length) return decide(flushMove(d), 'shop', DECIDE_MS, now);
+    stepped = true;
   }
 }
 
 function step(d: QuestData, to: number): QuestData {
   const t = d.turn!;
-  d = setPiece(d, t.piece, { at: to });
+  const p = d.pieces[t.piece]!;
+  d = setPiece(d, t.piece, { at: to, came: [...(p.came ?? []), p.at].slice(-3) });
   return { ...d, turn: { ...t, left: t.left - 1, path: [...t.path, to] } };
+}
+
+/**
+ * Another of the map's Box spots for the Box, picked with the dice: one at least `BOX_FAR`
+ * steps from `from` if there is one, never `from` itself (unless it's the only one).
+ */
+export function farSpot(map: QuestMap, from: number, rand: () => number): number {
+  const apart = stepsFrom(map, from, true);
+  const others = map.boxSpots.filter((s) => s !== from);
+  const far = others.filter((s) => apart[s]! >= BOX_FAR);
+  const pool = far.length ? far : others;
+  return pool.length ? pool[Math.floor(rand() * pool.length)]! : from;
+}
+
+/** A goat with the marbles passes a Box that moves: it buys it, the Box goes to another spot, and the goat walks on. */
+function buyBox(d: QuestData, ctx: ActivityCtx): QuestData {
+  const t = d.turn!;
+  const p = d.pieces[t.piece]!;
+  d = flushMove(d);
+  d = setPiece(d, t.piece, { marbles: p.marbles - d.box.price, boxes: p.boxes + 1 });
+  d = addEvent(d, t.piece, { t: 'box', bought: true });
+  const to = farSpot(mapOf(d), d.box.space, ctx.rand);
+  d = addEvent(d, t.piece, { t: 'deliver', from: d.box.space, to });
+  return { ...d, box: { ...d.box, space: to } };
 }
 
 /**
@@ -433,7 +482,7 @@ function summit(d: QuestData, ctx: ActivityCtx): QuestData {
   // Back down to the start, in one slide.
   const start = mapOf(d).start;
   d = addEvent(d, t.piece, { t: 'move', path: [p.at, start] });
-  d = setPiece(d, t.piece, { at: start });
+  d = setPiece(d, t.piece, { at: start, came: [] });
   d = { ...d, turn: { ...d.turn!, path: [start] } };
   return d.turn!.left > 0 ? advance(d, ctx) : moved(d, ctx);
 }
@@ -470,6 +519,10 @@ function land(d: QuestData, ctx: ActivityCtx): QuestData {
       return p.players.length && rivals(d, t.piece).length ? decide(d, 'duel', DECIDE_MS, now) : moved(d, ctx);
     case 'surprise':
       return surprise(d, ctx);
+    case 'boxspot':
+      // On the Box without the marbles for it (with them, it was bought on the way in).
+      if (p.at === d.box.space) d = addEvent(d, t.piece, { t: 'box', bought: false });
+      return moved(d, ctx);
     default:
       return moved(d, ctx);
   }
@@ -510,15 +563,20 @@ function surprise(d: QuestData, ctx: ActivityCtx): QuestData {
       d = setPiece(d, me, { marbles: p.marbles + 5, found: p.found + 5 });
       return moved(addEvent(d, me, { t: 'surprise', card, other: null, marbles: 5 }), ctx);
     case 'rockslide': {
+      // Back 3 spaces the way it came (on a loop, back past the start too).
       const map = mapOf(d);
+      const came = [...(p.came ?? [])];
       let at = p.at;
       for (let i = 0; i < 3; i++) {
-        const back = map.spaces.find((s) => s.next.includes(at));
-        if (!back) break;
-        at = back.id;
+        const last = came.at(-1);
+        const back = last !== undefined && map.spaces[last]?.next.includes(at) ? last : map.spaces.find((s) => s.next.includes(at))?.id;
+        if (back === undefined) break;
+        if (back === last) came.pop();
+        else came.length = 0;
+        at = back;
       }
       d = addEvent(d, me, { t: 'surprise', card, other: null, marbles: 0 });
-      d = setPiece(d, me, { at });
+      d = setPiece(d, me, { at, came });
       if (at !== p.at) d = addEvent(d, me, { t: 'move', path: [p.at, at] });
       return moved(d, ctx);
     }
@@ -527,7 +585,7 @@ function surprise(d: QuestData, ctx: ActivityCtx): QuestData {
       const o = others[Math.floor(ctx.rand() * others.length)]!;
       const there = d.pieces[o]!.at;
       d = addEvent(d, me, { t: 'surprise', card, other: o, marbles: 0 });
-      d = setPiece(setPiece(d, o, { at: p.at }), me, { at: there });
+      d = setPiece(setPiece(d, o, { at: p.at, came: [] }), me, { at: there, came: [] });
       d = addEvent(addEvent(d, me, { t: 'move', path: [p.at, there] }), o, { t: 'move', path: [there, p.at] });
       return moved(d, ctx);
     }
@@ -751,10 +809,7 @@ export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessa
 
 /** A way picked at a fork: one step down it, then on. */
 function walkWay(d: QuestData, to: number, ctx: ActivityCtx): QuestData {
-  d = step(d, to);
-  const kind = mapOf(d).spaces[to]!.kind;
-  if (kind === 'summit') return summit(d, ctx);
-  return advance(d, ctx);
+  return advance(step(d, to), ctx, true);
 }
 
 export function deadline(d: QuestData): number | null {
