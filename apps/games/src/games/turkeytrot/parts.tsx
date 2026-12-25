@@ -1,6 +1,6 @@
-/** Bits of Turkey Trot's page that Quest's race uses too: the hint before a run, and the Duck button. */
+/** Bits of Turkey Trot's page that Quest's race uses too: the hint before a run, and the Jump and Duck buttons. */
 import { Button } from '@webecke/ui';
-import { ArrowDown } from 'lucide-react';
+import { ArrowDown, ArrowUp } from 'lucide-react';
 import type { useTrotControls } from './controls';
 
 /** Over the field before the first tap. */
@@ -13,20 +13,20 @@ export function ReadyHint({ text = 'Tap to run' }: { text?: string }) {
   );
 }
 
-/** Hold to duck: the same as a swipe down or ↓, for anyone who'd rather press. */
-export function DuckButton({ pressed, disabled, ...handlers }: { pressed: boolean; disabled?: boolean } & ReturnType<typeof useTrotControls>['duckButton']) {
+/**
+ * Jump and Duck, side by side under the field, held like the field and the keys: Jump is the
+ * same as a tap (hold it to go higher), Duck the same as a swipe down or ↓.
+ */
+export function TrotButtons({ controls, jumping, ducking, disabled }: { controls: ReturnType<typeof useTrotControls>; jumping?: boolean; ducking: boolean; disabled?: boolean }) {
+  const look = 'h-14 flex-1 touch-none text-lg select-none data-[on=true]:bg-muted';
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="lg"
-      className="mx-auto w-full max-w-xs touch-none select-none data-[on=true]:bg-muted"
-      data-on={pressed}
-      aria-pressed={pressed}
-      disabled={disabled}
-      {...handlers}
-    >
-      <ArrowDown /> Duck
-    </Button>
+    <div className="mx-auto flex w-full max-w-sm gap-3">
+      <Button type="button" variant="outline" size="lg" className={look} data-on={!!jumping} aria-pressed={!!jumping} disabled={disabled} {...controls.jumpButton}>
+        <ArrowUp /> Jump
+      </Button>
+      <Button type="button" variant="outline" size="lg" className={look} data-on={ducking} aria-pressed={ducking} disabled={disabled} {...controls.duckButton}>
+        <ArrowDown /> Duck
+      </Button>
+    </div>
   );
 }

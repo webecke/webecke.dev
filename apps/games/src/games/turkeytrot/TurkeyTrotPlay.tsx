@@ -2,8 +2,8 @@
  * Turkey Trot's page: the farm on a canvas, drawn every frame. The rules are in
  * shared/turkeytrot.ts; this runs the clock, draws, and passes your presses in.
  *
- * Tap the field (or press Space or ↑) to jump; hold it for a higher jump. Swipe down on
- * the field, hold Duck under it, or hold ↓ to duck (or drop fast in the air). Fred waits
+ * Tap the field, hold Jump under it, or press Space or ↑ to jump; hold it for a higher
+ * jump. Swipe down on the field, hold Duck, or hold ↓ to duck (or drop fast in the air). Fred waits
  * until the first tap. The clock stops while the page is hidden.
  */
 import { Button } from '@webecke/ui';
@@ -19,7 +19,7 @@ import { haptic } from '../waddle/haptics';
 import { DAY, NIGHT, advanceFx, draw, freshFx, puff, type Fx } from './draw';
 import { trotSounds } from './sound';
 import { useTrotControls } from './controls';
-import { DuckButton, ReadyHint } from './parts';
+import { ReadyHint, TrotButtons } from './parts';
 
 const SOUND_KEY = 'games:turkeytrot:v1:sound';
 function loadSound(): boolean {
@@ -204,7 +204,7 @@ export function TurkeyTrotPlay() {
         </div>
       }
       stage={
-        // Grows to fill full screen play, so the field gets the room above the Duck button.
+        // Grows to fill full screen play, so the field gets the room above the Jump and Duck buttons.
         <div className="flex min-h-0 w-full flex-1 flex-col gap-3">
           <Fit ratio={WORLD_W / WORLD_H} reserve="17rem" minWidth="14rem">
             <canvas
@@ -212,12 +212,12 @@ export function TurkeyTrotPlay() {
               className="block size-full touch-none rounded-2xl shadow-[0_10px_30px_-12px_rgb(0_0_0/0.6)] select-none"
               {...controls.field}
               role="img"
-              aria-label="Fred the turkey running across a farm. Tap or press Space to jump, hold for higher; swipe down, hold Duck or press the down arrow to duck."
+              aria-label="Fred the turkey running across a farm. Tap, hold Jump or press Space to jump, hold for higher; swipe down, hold Duck or press the down arrow to duck."
             />
             {ready && <ReadyHint />}
             {over && <RunOver game="turkeytrot" run={over.run} newBest={over.newBest} onAgain={again} />}
           </Fit>
-          <DuckButton {...controls.duckButton} pressed={s.down} disabled={!!over} />
+          <TrotButtons controls={controls} jumping={s.held} ducking={s.down} disabled={!!over} />
         </div>
       }
       howTo={

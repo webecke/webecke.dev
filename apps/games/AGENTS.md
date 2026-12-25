@@ -1411,7 +1411,7 @@ the arcade best-run board. Progress (unlocked level, stars, scores) stays on the
 
 **Turkey Trot** (`/turkeytrot`; its id is `turkeytrot`) is an endless runner, played alone:
 Fred, a chubby turkey, runs right across an autumn farm by himself, slowly speeding up
-from a gentle start to a fast cap. Tap the field, Space or ↑ to jump: holding it jumps
+from a gentle start to a fast cap. Tap the field, hold the **Jump** button under it, or press Space or ↑ to jump: holding it jumps
 higher, and letting go early cuts the jump short. Hold ↓, swipe down and hold, or hold the
 **Duck** button under the field to duck; down in the air drops him fast. Hay bales, fences
 and pumpkins come singly or in little rows, with tall hay stacks too, spaced by the speed
@@ -1426,8 +1426,8 @@ by anything you press, and the course comes from the run's seed, so a seed is th
 farm for everyone; `tests/turkeytrot.test.ts` runs a bot on many seeds to check every
 course can be run. The rules are `shared/turkeytrot.ts` (plain TypeScript on a fixed 120
 a second step, no React); the page is `src/games/turkeytrot/` (`TurkeyTrotPlay.tsx`,
-the canvas drawing `draw.ts`, the keys, taps and swipes `controls.ts`, the Duck button
-and the hint before a run `parts.tsx`, sounds `sound.ts`, the icon). It's an arcade game:
+the canvas drawing `draw.ts`, the keys, taps and swipes `controls.ts`, the Jump and Duck
+buttons and the hint before a run `parts.tsx`, sounds `sound.ts`, the icon). It's an arcade game:
 its runs go to its own table, `turkeytrot_scores` (migration `0040`), with the
 obstacles cleared as how far it reached. Its theme is `harvest`.
 
