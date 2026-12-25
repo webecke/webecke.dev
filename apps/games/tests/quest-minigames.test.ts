@@ -120,17 +120,62 @@ describe('the score race kit', () => {
     expect(d.scores).toEqual({ ann: 50, ben: 500 });
   });
 
-  it('ends when everyone’s run is over, highest score first', () => {
-    let d = race.start(seats('Ann', 'Ben', 'Cat'), ctx()) as RaceData;
+  /** A race at GO with these players. */
+  const atGo = (...names: string[]) => {
+    const d = race.start(seats(...names), ctx()) as RaceData;
     t += RACE_COUNT_MS;
-    d = race.timeout(d, ctx())!;
-    d = ok(race.apply(d, 'ann', { t: 'score', score: 40, out: true }, ctx()));
-    d = ok(race.apply(d, 'ben', { t: 'score', score: 90, out: true }, ctx()));
-    d = ok(race.apply(d, 'cat', { t: 'score', score: 40, out: true }, ctx()));
+    return race.timeout(d, ctx())!;
+  };
+  const out = (d: RaceData, seat: string, score: number) => ok(race.apply(d, seat, { t: 'score', score, out: true }, ctx()));
+
+  it('one life each: ends when one is left, who wins whatever their score; then by who lasted longest', () => {
+    let d = atGo('Ann', 'Ben', 'Cat');
+    d = ok(race.apply(d, 'cat', { t: 'score', score: 5 }, ctx()));
+    t += 4_000;
+    d = out(d, 'ann', 90);
+    expect(d.phase).toBe('play');
+    t += 3_000;
+    d = out(d, 'ben', 40);
+    expect(d.phase).toBe('shown'); // Cat is the last one in: nobody waits for time's up
+    d = runOut(race, d);
+    expect(race.result(d)).toEqual({ winners: ['cat'], places: [['cat'], ['ben'], ['ann']] });
+    expect((race.view(d, looking('ann')) as RaceView).you).toEqual({ score: 90, finished: true });
+  });
+
+  it('out at the same moment goes by score, and the same score shares the place', () => {
+    let d = atGo('Ann', 'Ben', 'Cat', 'Dee');
+    t += 2_000;
+    d = out(d, 'ann', 10);
+    d = out(d, 'ben', 30);
+    d = out(d, 'cat', 10);
     expect(d.phase).toBe('shown');
     d = runOut(race, d);
-    expect(race.result(d)).toEqual({ winners: ['ben'], places: [['ben'], ['ann', 'cat']] });
-    expect((race.view(d, looking('ann')) as RaceView).you).toEqual({ score: 40, finished: true });
+    expect(race.result(d)).toEqual({ winners: ['dee'], places: [['dee'], ['ben'], ['ann', 'cat']] });
+  });
+
+  it('at time’s up, everyone still in goes by score, however their last word arrives', () => {
+    let d = atGo('Ann', 'Ben', 'Cat');
+    t += 10_000;
+    d = out(d, 'cat', 70);
+    t += 20_000; // time's up: the phones still in send their last scores
+    d = out(d, 'ann', 20);
+    d = out(d, 'ben', 50);
+    d = runOut(race, d);
+    expect(race.result(d)).toEqual({ winners: ['ben'], places: [['ben'], ['ann'], ['cat']] });
+  });
+
+  it('a duel ends at the first one out', () => {
+    let d = atGo('Ann', 'Ben');
+    t += 1_000;
+    d = out(d, 'ben', 12);
+    expect(d.phase).toBe('shown');
+    d = runOut(race, d);
+    expect(race.result(d)).toEqual({ winners: ['ann'], places: [['ann'], ['ben']] });
+  });
+
+  it('nobody playing wins nobody anything', () => {
+    const d = runOut(race, atGo('Ann', 'Ben', 'Cat'));
+    expect(race.result(d)).toEqual({ winners: [], places: [['ann', 'ben', 'cat']] });
   });
 });
 
@@ -147,7 +192,10 @@ describe('the puzzle race kit', () => {
     t += 5_000;
     d = ok(waddles.apply(d, 'ben', waddles.parse({ t: 'solve', answer: right })!, ctx()));
     t += 2_000;
+    expect(d.phase).toBe('play');
     d = ok(waddles.apply(d, 'ann', waddles.parse({ t: 'solve', answer: right })!, ctx()));
+    // Only Cat is left solving: it ends now, with no wait for time's up.
+    expect(d.phase).toBe('shown');
     d = runOut(waddles, d);
     // Ben first, Ann second, then Cat, half way there.
     expect(waddles.result(d)).toEqual({ winners: ['ben'], places: [['ben'], ['ann'], ['cat']] });
@@ -160,5 +208,7 @@ describe('the puzzle race kit', () => {
     d = race.timeout(d, ctx())!;
     d = ok(race.apply(d, 'ann', { t: 'solve', answer: d.seed % 10 }, ctx()));
     expect(d.finished.map((f) => f.seat)).toEqual(['ann']);
+    // Two of them: the first to solve it ends it.
+    expect(d.phase).toBe('shown');
   });
 });

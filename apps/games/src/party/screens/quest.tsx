@@ -8,7 +8,7 @@ const screens: ActivityScreens = {
   settings: questActivity.settings,
   Banner: ({ tv }) => <QuestBanner tv={tv} />,
   Settings: ({ settings, players, onChange, disabled }) => <QuestSettings settings={settings as Settings} players={players} onChange={onChange} disabled={disabled} />,
-  Phone: ({ view, room, send, disabled }) => <QuestPhone view={view} room={room} send={send} disabled={disabled} />,
-  Tv: ({ view, room, connected, corner }) => <QuestTv view={view} room={room} connected={connected} corner={corner} />,
+  Phone: ({ view, room, send, stream, disabled }) => <QuestPhone view={view} room={room} send={send} stream={stream} disabled={disabled} />,
+  Tv: ({ view, room, connected, corner, stream }) => <QuestTv view={view} room={room} connected={connected} corner={corner} stream={stream} />,
 };
 export default screens;

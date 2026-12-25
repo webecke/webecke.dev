@@ -875,3 +875,17 @@ describe('Quick Draw', () => {
     expect(d.taps).toEqual([{ seat: 'cat', ms: 230 }]);
   });
 });
+
+describe("Quest's stream", () => {
+  const parse = questActivity.stream!.player!.parse;
+  it('passes a minigame’s live moves to the TVs, tagged with its id, and nothing else', () => {
+    expect(questActivity.stream!.player!.to).toBe('tvs');
+    expect(parse({ mg: 'buzzybee', m: [200, 0.3, 4100] })).toEqual({ mg: 'buzzybee', m: [200, 0.3, 4100] });
+    expect(parse({ mg: 'buzzybee', m: [200, 0.3, 4100], extra: 'dropped' })).toEqual({ mg: 'buzzybee', m: [200, 0.3, 4100] });
+    expect(parse({ mg: 'nope', m: [1] })).toBeNull();
+    expect(parse({ mg: 'toString', m: [1] })).toBeNull();
+    expect(parse({ mg: 'buzzybee' })).toBeNull();
+    expect(parse([200, 0.3])).toBeNull();
+    expect(parse({ mg: 'buzzybee', m: 'x'.repeat(500) })).toBeNull();
+  });
+});
