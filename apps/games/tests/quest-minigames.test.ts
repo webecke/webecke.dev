@@ -6,10 +6,10 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { ActivityCtx, ActivitySeat, Looking } from '../shared/party/activity';
-import { connect4 as connect4Rules } from '../shared/connect4';
+import { connect4 as connect4Rules, type State as Connect4State } from '../shared/connect4';
 import type { Minigame } from '../shared/quest/minigame';
 import { MINIGAMES } from '../shared/quest/minigames/index';
-import { speedDuel, type DuelData, type DuelView } from '../shared/quest/kits/duel';
+import { DUEL_START_MS, speedDuel, type DuelData, type DuelView } from '../shared/quest/kits/duel';
 import { RACE_COUNT_MS, puzzleRace, scoreRace, type RaceData, type RaceView } from '../shared/quest/kits/race';
 import { waddles, waddlesPuzzle } from '../shared/quest/minigames/waddles';
 
@@ -80,13 +80,27 @@ describe('the speed duel kit', () => {
     const table = v.tables[0]!;
     const toMove = table.seats[table.toAct[0]!]!;
     const other = toMove === 'ann' ? 'ben' : 'ann';
-    expect(duel.apply(d, other, { col: 3 }, ctx())).toEqual({ error: 'It’s not your move.' });
+    // Out of turn is let go quietly: nothing changes, and no error.
+    expect(duel.apply(d, other, { col: 3 }, ctx())).toEqual({ data: d });
     d = ok(duel.apply(d, toMove, { col: 3 }, ctx()));
     expect((duel.view(d, looking(null)) as DuelView).tables[0]!.toAct).toEqual([table.toAct[0] === 0 ? 1 : 0]);
     // 3 seconds later, a move is made for the other player.
     t += 3_000;
     d = duel.timeout(d, ctx())!;
     expect(((d.tables[0]!.state as { log: unknown[] }).log).length).toBe(2);
+  });
+
+  it('lets a tap that just missed the clock go quietly, after the move it missed was played for them', () => {
+    let d = duel.start(seats('Ann', 'Ben'), ctx());
+    t += DUEL_START_MS + 3_000;
+    d = duel.timeout(d, ctx())!;
+    const board = d.tables[0]!;
+    expect((board.state as { log: unknown[] }).log).toHaveLength(1);
+    const late = board.seats[1 - connect4Rules.toAct(board.state as Connect4State)[0]!]!;
+    // The one whose time ran out taps a moment later: no error, and the board is as it was.
+    const c = duel.apply(d, late, { col: 0 }, ctx());
+    expect(c).toEqual({ data: d });
+    expect(duel.apply(d, 'cat', { col: 0 }, ctx())).toEqual({ error: 'You’re not in this one.' });
   });
 
   it('pairs a round off, and a computer plays the odd one out', () => {

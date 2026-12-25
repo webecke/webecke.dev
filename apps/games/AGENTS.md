@@ -843,7 +843,7 @@ then marbles: they "won all the marbles".
   pockets filling as they buy. Landing on a duel puts **Duel!** on the TV at once (`TvDuelPick`),
   with everyone who could be picked and what each has to lose. **Duels**: landing on one
   picks a rival, for up to 10 marbles or a Box if both have one; the TV shows a face-off
-  (`FACEOFF_MS`), then the two play a duel minigame. **Bonus Boxes** (an option) go to the
+  (`FACEOFF_MS`; the duel minigame's screens download meanwhile), then the two play a duel minigame. **Bonus Boxes** (an option) go to the
   minigame star, the marble finder and the duelist at the end.
 - **Minigames** (`shared/quest/minigames/`): each is a `Minigame` (`minigame.ts`: its rules
   as plain functions, like an activity's, and its places). Quest's own are **Dial** (Tuned
@@ -851,8 +851,11 @@ then marbles: they "won all the marbles".
   everyone's place). The rest are a game's rules fitted to a
   **kit** (`shared/quest/kits/`, screens in `src/games/quest/kits/`), in a few lines each:
   - **Speed duel** (`speedDuel`): a table game's own rules with 3 seconds a move (out of
-    time, a careless computer move is played for you). A duel is one board; a round pairs
-    everyone off at once (a computer takes the odd one out), winners first, together.
+    time, a careless computer move is played for you; a tap that comes after, or out of
+    turn, is let go quietly, not refused with an error). A duel is one board; a round pairs
+    everyone off at once (a computer takes the odd one out), winners first, together. Your
+    phone says when your board is over and the others are still playing; the TV says Draw
+    between a drawn board's players.
     **Speed Connect 4** (its board is Connect 4's plate, `connect4/Plate.tsx`), **Speed Dots**
     (a 3×3 board, `dots/draw.tsx`; one tap draws a line), **Speed Filler** (a 7×7 board it
     deals itself with Filler's own deal, `filler/Tiles.tsx`) and **Speed Tack** (classic
