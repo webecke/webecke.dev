@@ -59,8 +59,14 @@ plays its round and says who came first.
 
 ## Picking teams, pieces and colors
 
-Every Quest starts with a pick step (the rules' `pick` phase), before round 1. The TV shows
-it live as it happens, and each phone does its part.
+Every Quest starts with a pick step (the rules' `pick` phase), before round 1, and it
+happens while people are still joining the room: there's no second lobby. Quest **opens as
+soon as the host picks it** in the room (`opensEarly`; see [party.md](party.md)), with
+whoever is there, the host alone too, and no TV needed yet. Everyone who joins the room
+after lands straight in it, not on a team yet, and a phone that was away when it opened
+joins it by itself when it's back. The TV shows it live as it happens, and each phone does
+its part. If Quest can't open yet (9 or more people on Solo, more than 8 pieces), it's just
+picked, and opens once the host's Settings fit.
 
 - **Solo:** everyone is their own piece at once, and picks a piece and a color.
 - **Pairs and threes:** the setting is the most on a team (Up to 2, Up to 3). On their
@@ -78,22 +84,33 @@ it live as it happens, and each phone does its part.
   a goat bell, a truck, a rocket, a teapot, a sushi roll, a mushroom, a pinecone and a
   cactus. 12 colors (`COLOR_IDS`): red, orange, yellow, lime, green, teal, sky, blue,
   purple, pink, brown and white.
-- **It starts** when the host taps Start (any time), 10 seconds after everyone's on a team
-  with both picks made (`PICK_READY_MS`), or when the 90 seconds run out (`PICK_MS`),
-  whichever is first. Then anyone not on a team goes to the team with room that has the
-  fewest people, or makes their own if there's room for another team, and any team still
-  missing a piece or a color gets a free one at random. If everyone ended up on one team,
-  the last of them makes a second. Quest needs 2 pieces.
-- **The TV** (`Picking`, `moments/Picking.tsx`) shows every team as a card: its piece
-  pops in and the card turns its color when the maker picks, people's faces drop in under
-  it when they join and slide away when they leave, and anyone not on a team waits at the
-  side. A clock counts down, and "Everyone's ready! Starting in 7" when all is set.
-- **The phone** (`Pick.tsx`): Make a team, or Join a team (each team's piece, color and
-  people; full ones greyed); the maker's grid of pieces and row of colors, with ones
-  another team has greyed and crossed, and a preview of the piece in its hat; everyone
-  else on the team sees "Ann is picking your piece". The host's phone has Start, and Move
-  people: every team's people and who's waiting, each a button; tapping one opens a sheet
-  of where they can go (teams with room, a new team, off their team).
+- **The host can change the settings** while people pick (`{ t: 'settings', settings }`):
+  the map, rounds, teams and Bonus Boxes. Changing the teams keeps people together where it
+  can: to Solo, each team's maker keeps its piece and everyone else gets their own (refused
+  past 8 people); to smaller teams, a team's last people go back to "not on a team yet";
+  from Solo to teams, everyone starts as a team of one. The room keeps the new settings
+  for Play again (`settingsNow`).
+- **It starts** when the host taps Start. It never starts by itself: people are still
+  arriving, and the host knows when everyone's in. Start needs 2 people and a TV in the
+  room (the room tells Quest how many TVs are here). Then anyone not on a team goes to the
+  team with room that has the fewest people, or makes their own if there's room for
+  another team, and any team still missing a piece or a color gets a free one at random.
+  If everyone ended up on one team, the last of them makes a second. Quest needs 2 pieces.
+  If the host's phone goes away, anyone can take over as host from the pick screen once
+  it's been gone 2 minutes, as in the room's lobby.
+- **The TV** (`Picking`, `moments/Picking.tsx`) shows the room's code big, top right, for
+  anyone still to join, and every team as a card: its piece pops in and the card turns its
+  color when the maker picks, people's faces drop in under it when they join and slide
+  away when they leave, and anyone not on a team waits at the side. Along the bottom, "Ann
+  starts it when everyone's in", and "Everyone's ready! Ann starts it." when all is set.
+- **The phone** (`Pick.tsx`) is one screen. At the top, your team: Make a team if you're
+  not on one; once you are, your piece as it'll stand on the board, and if you made the
+  team, the grid of pieces and the colors right there (ones another team has are greyed
+  and crossed), folded behind Change once both are picked; everyone else on the team sees
+  "Ann is picking." Then every team, with Join on the ones with room, and who's not on a
+  team yet. The host also has Start, Settings (Quest's settings in a dialog) and Different
+  game (back to the room's lobby with no game picked), and moves people by tapping them on
+  the list: a sheet says where they can go (teams with room, a new team, off their team).
 
 ## A round
 
@@ -263,7 +280,7 @@ host can skip a minigame on its intro card.
 | Kind | How it works | First ones |
 | --- | --- | --- |
 | **Party games, cut short** | An activity Party already has, with a short preset | Goat Royale (one life, up to 4), Rang Riot (one round, up to 6), Tuned In (one dial: everyone guesses, closest first), Clash of Quips (one prompt: everyone answers and votes) |
-| **Score races** | Everyone plays the same arcade run on their own phone, from one seed, with one life: when your run's over you're out, no tries again. It ends as soon as one player is left, who wins; the rest place by how long they lasted. A run has a cap (40 seconds to a few minutes), and anyone still in then places by score. Where everyone plays one course (Buzzy Bee's meadow), the TV draws it with everyone on it, from what their phones stream No boon picks: a run is pure play | Dash, Tiles, Slinger, Parry, Buzzy Bee, Turkey Trot, Star Slice |
+| **Score races** | Everyone plays the same arcade run on their own phone, from one seed, with one life: when your run's over you're out, no tries again. It ends as soon as one player is left, who wins; the rest place by how long they lasted. A run has a cap (40 seconds to a few minutes), and anyone still in then places by score. Where everyone plays one course (Buzzy Bee's meadow, Turkey Trot's farm), the TV draws it with everyone on it, from what their phones stream. No boon picks: a run is pure play | Dash, Tiles, Slinger, Parry, Buzzy Bee, Turkey Trot, Star Slice |
 | **Puzzle races** | Everyone gets the same small puzzle from one seed. First to solve it wins; the server checks the answer. It ends once everyone but one has solved it, so nobody waits on the last | Waddles (a small board), Sudoku (a 6×6), Wordwood (a small grid), Maki Loop (a small loop) |
 | **Duels** | Two players, a timer on every turn, the board on the TV | Connect 4, Dots and Boxes (3×3), Filler (7×7) and Tack (classic; a tie is played again, up to 3 boards), with 3 seconds a move (run out and a careless move is played for you) |
 | **Watch** | The TV shows something, phones answer, three or so rounds. Closest or quickest scores most | Stop the Clock, Follow the Box, Count the Flock, Copycat |
@@ -327,7 +344,6 @@ interface QuestData {
   waiting: string[];            // not on a piece yet: in the pick step, or latecomers
   sat: Record<string, number>;  // how many minigames each person has sat out (uneven teams)
   satLast: string[];            // who sat out the last one
-  pickEnds: number;             // when the pick step ends by itself
   box: { space: number; price: number };
   minigame: { id: MinigameId; data: unknown; players: string[] } | null; // players: this one's lineup
   // the Surprise deck, the minigames played, the tallies for Bonus Boxes…

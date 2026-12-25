@@ -11,8 +11,6 @@ import { quickdraw, type DrawData } from '../shared/quest/minigames/quickdraw';
 import {
   BOX_PRICE,
   MAX_PIECES,
-  PICK_MS,
-  PICK_READY_MS,
   SPACE_MARBLES,
   parseMessage,
   DEFAULT_SETTINGS,
@@ -125,7 +123,9 @@ describe('starting a Quest', () => {
     expect(d.pieces.map((p) => p.players.length).sort()).toEqual([1, 2, 2]);
     // Two people in pairs: two teams of one.
     expect(begin(['Ann', 'Ben'], { teams: 'pairs' }).pieces.map((p) => p.players)).toEqual([['ann'], ['ben']]);
-    expect(start(seats('Ann'), DEFAULT_SETTINGS, ctx())).toEqual({ error: expect.stringContaining('at least 2') });
+    // It opens with whoever is here, one person too (the rest join as they arrive), but not nobody.
+    expect(start(seats('Ann'), DEFAULT_SETTINGS, ctx())).toMatchObject({ data: { phase: 'pick' } });
+    expect(start([], DEFAULT_SETTINGS, ctx())).toEqual({ error: expect.stringContaining('someone') });
     expect(start(seats(...'ABCDEFGHIJKLMNOPQ'.split('')), { ...DEFAULT_SETTINGS, teams: 'pairs' }, ctx())).toEqual({ error: expect.stringContaining('more than 8 teams') });
     expect(start(seats(...'ABCDEFGHI'.split('')), DEFAULT_SETTINGS, ctx())).toEqual({ error: expect.stringContaining('more than 8') });
     expect(questActivity.players).toEqual({ min: 2, max: 24 });
@@ -147,11 +147,13 @@ describe('picking teams, pieces and colors', () => {
   };
   const teams = (d: QuestData) => d.pieces.map((p) => p.players);
 
-  it('starts with a pick step that ends by itself, before round 1', () => {
+  it('starts with a pick step that waits for the host, however long, before round 1', () => {
     const d = picking(['Ann', 'Ben', 'Cat']);
     expect(d.phase).toBe('pick');
     expect(d.round).toBe(0);
-    expect(deadline(d)).toBe(T0 + PICK_MS);
+    expect(deadline(d)).toBeNull();
+    t += 60 * 60_000;
+    expect(timeout(d, ctx())).toBeNull();
   });
 
   it('solo: everyone is their own team at once, and picks a piece and a color nobody else has', () => {
@@ -310,9 +312,9 @@ describe('picking teams, pieces and colors', () => {
     expect(new Set(d.pieces.map((p) => p.color)).size).toBe(d.pieces.length);
   });
 
-  it('starts by itself at the deadline, dealing everyone left; with everyone on one team, it makes two', () => {
+  it('deals everyone left at the host’s Start; with everyone on one team, it makes two', () => {
     let d = picking(['Ann', 'Ben', 'Cat', 'Dan', 'Eve', 'Fay', 'Gus'], { teams: 'threes' });
-    d = wait(d);
+    d = send(d, 'ann', { t: 'go' }, true);
     expect(d.phase).toBe('round');
     expect(d.pieces.map((p) => p.players.length).sort()).toEqual([1, 3, 3]);
     expect(d.pieces.every((p) => p.token && p.color)).toBe(true);
@@ -320,30 +322,91 @@ describe('picking teams, pieces and colors', () => {
     let e = picking(['Ann', 'Ben'], { teams: 'pairs' });
     e = send(e, 'ann', { t: 'make' });
     e = send(e, 'ben', { t: 'join', team: 0 });
-    e = wait(e);
+    e = send(e, 'ann', { t: 'go' }, true);
     expect(teams(e)).toEqual([['ann'], ['ben']]);
   });
 
-  it('starts soon once everyone has a team, a piece and a color, and waits again if that changes', () => {
+  it('says when everyone’s set, for the host, and never starts by itself', () => {
     let d = picking(['Ann', 'Ben']);
     d = send(d, 'ann', { t: 'token', token: 'bell' });
     d = send(d, 'ann', { t: 'color', color: 'yellow' });
     d = send(d, 'ben', { t: 'token', token: 'truck' });
-    expect(deadline(d)).toBe(T0 + PICK_MS);
-    t += 1000;
+    expect(view(d, looking(null)).pick).toEqual({ size: 1, ready: false });
     d = send(d, 'ben', { t: 'color', color: 'purple' });
     expect(view(d, looking(null)).pick).toEqual({ size: 1, ready: true });
-    expect(deadline(d)).toBe(t + PICK_READY_MS);
-    // A change that keeps everyone set keeps the clock going.
-    t += 1000;
-    d = send(d, 'ben', { t: 'color', color: 'green' });
-    expect(deadline(d)).toBe(t - 1000 + PICK_READY_MS);
-    // Someone new: everyone waits for them.
+    expect(deadline(d)).toBeNull();
+    // Someone new: not everyone's set any more.
     d = (join(d, { key: 'cat', name: 'Cat', picture: null }) as { data: QuestData }).data;
     expect(teams(d)).toEqual([['ann'], ['ben'], ['cat']]);
-    expect(deadline(d)).toBe(T0 + PICK_MS);
-    d = wait(d);
-    expect(d.phase).toBe('round');
+    expect(view(d, looking(null)).pick).toEqual({ size: 1, ready: false });
+    expect(deadline(d)).toBeNull();
+  });
+
+  it('needs two people and, when the room says how many, a TV to start', () => {
+    const one = picking(['Ann']);
+    expect(err(one, 'ann', { t: 'go' }, true)).toBe('Quest needs at least 2 players.');
+    const d = picking(['Ann', 'Ben']);
+    expect(apply(d, 'ann', true, { t: 'go' }, ctx(), 0)).toEqual({ error: 'Quest plays on a TV. Open this party on one first.' });
+    expect(apply(d, 'ann', true, { t: 'go' }, ctx(), 1)).toMatchObject({ data: { phase: 'round' } });
+  });
+
+  it('lets the host change the settings while people pick, keeping teams together where it can', () => {
+    let d = picking(['Ann', 'Ben', 'Cat', 'Dan', 'Eve'], { teams: 'threes' });
+    d = send(d, 'ann', { t: 'make' });
+    for (const k of ['ben', 'cat']) d = send(d, k, { t: 'join', team: 0, first: 'ann' });
+    d = send(d, 'ann', { t: 'token', token: 'duck' });
+    expect(err(d, 'ben', { t: 'settings', settings: { ...d.settings, rounds: 6 } })).toBe('Only the host can change the settings.');
+    // Fewer rounds: nothing else moves.
+    d = send(d, 'ann', { t: 'settings', settings: { ...d.settings, rounds: 6 } }, true);
+    expect(d.settings.rounds).toBe(6);
+    expect(teams(d)).toEqual([['ann', 'ben', 'cat']]);
+    // Up to 2: the team's last person goes back to picking.
+    d = send(d, 'ann', { t: 'settings', settings: { ...d.settings, teams: 'pairs' } }, true);
+    expect(teams(d)).toEqual([['ann', 'ben']]);
+    expect(d.waiting).toEqual(['dan', 'eve', 'cat']);
+    expect(d.pieces[0]!.token).toBe('duck');
+    // Solo: the maker keeps the piece, everyone else gets one of their own.
+    d = send(d, 'ann', { t: 'settings', settings: { ...d.settings, teams: 'solo' } }, true);
+    expect(teams(d)).toEqual([['ann'], ['ben'], ['dan'], ['eve'], ['cat']]);
+    expect(d.waiting).toEqual([]);
+    expect(d.pieces.map((p) => p.token)).toEqual(['duck', null, null, null, null]);
+    // Back to teams: everyone stays a team of one, free to join another.
+    d = send(d, 'ann', { t: 'settings', settings: { ...d.settings, teams: 'pairs' } }, true);
+    expect(teams(d)).toEqual([['ann'], ['ben'], ['dan'], ['eve'], ['cat']]);
+    d = send(d, 'ben', { t: 'join', team: 0, first: 'ann' });
+    expect(teams(d)).toEqual([['ann', 'ben'], ['dan'], ['eve'], ['cat']]);
+    // Too many for solo.
+    let big = picking('ABCDEFGHI'.split(''), { teams: 'pairs' });
+    expect(err(big, 'a', { t: 'settings', settings: { ...big.settings, teams: 'solo' } }, true)).toMatch(/at most/);
+    big = send(big, 'a', { t: 'settings', settings: { ...big.settings, bonus: true } }, true);
+    expect(big.settings.bonus).toBe(true);
+    // Once the game is on, they're fixed.
+    expect(apply(firstTurn(begin(['Ann', 'Ben'])), 'ann', true, { t: 'settings', settings: DEFAULT_SETTINGS }, ctx())).toEqual({ error: 'Not now.' });
+  });
+
+  it('puts everyone at the new map’s start, with its Box, when the host changes the map', () => {
+    const real = MAPS.isles!;
+    let d = picking(['Ann', 'Ben']);
+    d = send(d, 'ann', { t: 'settings', settings: { ...d.settings, map: 'isles' } }, true);
+    expect(d.settings.map).toBe('isles');
+    expect(d.pieces.every((p) => p.at === real.start)).toBe(true);
+    expect(real.boxSpots).toContain(d.box.space);
+  });
+
+  it('lets people pick their piece while others are still choosing teams, and newcomers arrive', () => {
+    let d = picking(['Ann', 'Ben'], { teams: 'pairs' });
+    d = send(d, 'ann', { t: 'make' });
+    // Ann's picking while Ben hasn't chosen, and Cat arrives.
+    d = send(d, 'ann', { t: 'token', token: 'rocket' });
+    d = (join(d, { key: 'cat', name: 'Cat', picture: null }) as { data: QuestData }).data;
+    expect(d.waiting).toEqual(['ben', 'cat']);
+    d = send(d, 'cat', { t: 'make' });
+    // Cat made a team, so Cat picks at once.
+    d = send(d, 'cat', { t: 'color', color: 'green' });
+    d = send(d, 'ann', { t: 'color', color: 'red' });
+    d = send(d, 'ben', { t: 'join', team: 1, first: 'cat' });
+    expect(d.pieces).toEqual([expect.objectContaining({ players: ['ann'], token: 'rocket', color: 'red' }), expect.objectContaining({ players: ['cat', 'ben'], token: null, color: 'green' })]);
+    expect(err(d, 'ben', { t: 'token', token: 'duck' })).toBe('Cat picks your team’s piece.');
   });
 
   it('lets people come and go during the step, freeing their spot', () => {
@@ -377,8 +440,8 @@ describe('picking teams, pieces and colors', () => {
     expect(view(d, looking('ann')).you).toBe(0);
     expect(v.turn).toBeNull();
     expect(v.minigame).toBeNull();
-    expect(v.endsIn).toBe(PICK_MS);
-    expect(view(wait(d), looking('ben')).pick).toBeNull();
+    expect(v.endsIn).toBeNull();
+    expect(view(send(d, 'ann', { t: 'go' }, true), looking('ben')).pick).toBeNull();
   });
 
   it('reads only the messages it knows', () => {
@@ -397,6 +460,9 @@ describe('picking teams, pieces and colors', () => {
     expect(parseMessage({ t: 'move', who: 3, to: 'new' })).toBeNull();
     expect(parseMessage({ t: 'move', who: 'ben', to: 'away' })).toBeNull();
     expect(parseMessage({ t: 'go', extra: 1 })).toEqual({ t: 'go' });
+    expect(parseMessage({ t: 'settings', settings: DEFAULT_SETTINGS })).toEqual({ t: 'settings', settings: DEFAULT_SETTINGS });
+    expect(parseMessage({ t: 'settings', settings: { ...DEFAULT_SETTINGS, rounds: 7 } })).toBeNull();
+    expect(parseMessage({ t: 'settings' })).toBeNull();
   });
 
   it('turns the pick messages away once the game is on', () => {

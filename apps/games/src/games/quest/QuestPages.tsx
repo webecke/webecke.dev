@@ -1287,7 +1287,6 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
   const who = (i: number): Who => ({ name: pieceName(v.pieces[i], i), token: v.pieces[i]?.token ?? null, color: colorOf(v.pieces[i]) });
   const pieceOfKey = (k: string) => v.pieces.findIndex((p) => p.players.some((q) => q.key === k));
   const introLeft = useSecondsLeft(v.phase === 'intro' ? v.endsIn : null);
-  const pickLeft = useSecondsLeft(v.phase === 'pick' ? v.endsIn : null);
 
   if (v.phase === 'pick')
     return (
@@ -1303,23 +1302,16 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
             }))}
             waiting={v.waiting.map((w) => ({ key: w.key, name: w.name, picture: w.picture }))}
             size={v.pick?.size ?? 1}
-            secondsLeft={pickLeft ?? 0}
             ready={!!v.pick?.ready}
             outfit={MAP_WORDS[v.map].outfit}
             canMake={v.pieces.length < MAX_PIECES}
-            corner={
-              <span className="flex items-center gap-1">
-                {corner}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={full.on ? 'Leave full screen' : 'Full screen'}
-                  onClick={full.toggle}
-                  className={cn('text-white hover:bg-white/10', !full.can && 'hidden')}
-                >
-                  <Maximize />
-                </Button>
-              </span>
+            code={room.code}
+            joinAt={location.host}
+            host={room.hostName || 'The host'}
+            tools={
+              <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle} className={cn('text-white hover:bg-white/10', !full.can && 'hidden')}>
+                <Maximize />
+              </Button>
             }
           />
         </MomentScene.Provider>

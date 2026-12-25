@@ -7,7 +7,7 @@
  * circle. Slicing a star counts toward the level. Slicing a rock, or letting a star
  * fall off the bottom, costs a heart.
  */
-import { HEARTS, levelConfig, type LevelConfig } from './levels';
+import { HEARTS, levelConfig, MAX_LEVEL, type LevelConfig } from './levels';
 
 /** Play field in its own units. The canvas scales this to the screen. */
 export const FIELD_W = 100;
@@ -49,6 +49,8 @@ export interface Body {
   color: number;
   /** How much this adds to the level target. Rocks are 0. */
   worth: number;
+  /** Its own fall, from how hard it was thrown, when the sky speeds up while it flies (`ramp`). */
+  g?: number;
 }
 
 export interface Spark {
@@ -87,6 +89,8 @@ export interface Game {
   endless?: true;
   /** Set by `steadySky`: the tosses' own generator, apart from `rng`. */
   skyRng?: number;
+  /** Set by `ramp`: seconds for the sky to climb a level. */
+  ramp?: number;
 }
 
 /** Ways to play a level other than to its target. Without them, a level plays as it always has. */
@@ -98,6 +102,41 @@ export interface GameOptions {
    * the same things come up in the same order, from the same places, as fast.
    */
   steadySky?: boolean;
+  /** Hearts to start with, instead of HEARTS: 1 for sudden death. */
+  hearts?: number;
+  /**
+   * The sky speeds up as the round goes on: every `ramp` seconds it plays like the next
+   * level (faster throws, more at once, more rocks), one more stays in the air every 15
+   * seconds, and the tosses come closer together, down to half the gap. It goes by the round's clock, so everyone's sky climbs together.
+   */
+  ramp?: number;
+}
+
+/** How a ramping sky's gaps shrink: to this share of the level's, at the most. */
+const RAMP_GAP_MIN = 0.5;
+/** Seconds for a ramping sky's gaps to get there. */
+const RAMP_GAP_S = 60;
+
+/** Seconds for a ramping sky to keep one more in the air, past what its level allows. */
+const RAMP_MORE_S = 15;
+/** The most a ramping sky keeps in the air at once. */
+const RAMP_MAX_BATCH = 9;
+
+/**
+ * What the sky plays like now: the level's, or for a ramping sky, as far as it has climbed,
+ * with one more in the air every RAMP_MORE_S seconds, so it keeps getting busier after
+ * the levels' own numbers stop growing.
+ */
+function skyConfig(game: Game): LevelConfig {
+  if (!game.ramp) return levelConfig(game.level)!;
+  const cfg = levelConfig(Math.min(MAX_LEVEL, game.level + Math.floor(game.time / game.ramp)))!;
+  return { ...cfg, batch: Math.min(RAMP_MAX_BATCH, cfg.batch + Math.floor(game.time / RAMP_MORE_S)) };
+}
+
+/** The gap before the next toss, shrinking as a ramping sky goes on. */
+function gapNow(game: Game, cfg: LevelConfig): number {
+  const gap = spawnGap(cfg);
+  return game.ramp ? gap * Math.max(RAMP_GAP_MIN, 1 - game.time / RAMP_GAP_S) : gap;
 }
 
 const RADIUS: Record<Kind, number> = { star: 6.2, comet: 6, moon: 8.2, rock: 7 };
@@ -170,7 +209,7 @@ export function createGame(level: number, seed: number, options: GameOptions = {
     bodies: [],
     sparks: [],
     nextId: 1,
-    hearts: HEARTS,
+    hearts: options.hearts !== undefined && options.hearts >= 1 ? Math.floor(options.hearts) : HEARTS,
     sliced: 0,
     tossed: 0,
     spawnIn: 0.22,
@@ -180,6 +219,7 @@ export function createGame(level: number, seed: number, options: GameOptions = {
   if (options.endless) game.endless = true;
   // Its own seed, from the level's: the same level and seed give the same sky.
   if (options.steadySky) game.skyRng = nextRandom(rng ^ 0x5bd1e995).state;
+  if (options.ramp !== undefined && options.ramp > 0) game.ramp = options.ramp;
   return game;
 }
 
@@ -304,12 +344,12 @@ function burst(game: Game, body: Body): void {
 }
 
 function tick(game: Game, dt: number): void {
-  const cfg = levelConfig(game.level)!;
   game.time += dt;
+  const cfg = skyConfig(game);
   const g = gravity(cfg.speed);
   for (const body of game.bodies) {
     if (body.slicedAt !== null) continue;
-    body.vy += g * dt;
+    body.vy += (body.g ?? g) * dt;
     body.x += body.vx * dt;
     body.y += body.vy * dt;
     if (body.x < body.r) {
@@ -337,7 +377,7 @@ function tick(game: Game, dt: number): void {
   const alive = game.bodies.filter((body) => body.slicedAt === null).length;
   if (alive < cfg.batch && game.spawnIn <= 0) {
     spawn(game, cfg);
-    game.spawnIn = spawnGap(cfg);
+    game.spawnIn = gapNow(game, cfg);
   }
 }
 
@@ -377,6 +417,7 @@ function spawn(game: Game, cfg: LevelConfig): void {
     cut: 0,
     color: toss.color,
     worth: toss.worth,
+    ...(game.ramp ? { g: gravity(cfg.speed) } : {}),
   });
   game.tossed += 1;
 }

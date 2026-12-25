@@ -10,11 +10,12 @@
  * every goat that reaches it goes back to the start, then on with any steps left; on a loop
  * or a grid it's delivered to another spot once bought, and the buyer walks on.
  *
- * Before round 1 everyone picks (`pick`): solo, each person is their own team at once; with
+ * Before round 1 everyone picks (`pick`), while people are still arriving in the room (Quest
+ * opens as soon as the host chooses it): solo, each person is their own team at once; with
  * teams, people make a team or join one with room (the setting is the most a team can be),
  * and a team's first person (its maker) picks its piece and color, none shared. The host can
- * start any time, and the step starts by itself at its deadline: anyone not on a team is
- * dealt to one, and a team missing a piece or color gets a free one. No React.
+ * change the settings, and starts it when everyone's here: anyone not on a team is dealt to
+ * one, and a team missing a piece or color gets a free one. It never starts by itself. No React.
  */
 import type { ActivityChange, ActivityCtx, ActivitySeat, Looking, Result } from '../party/activity';
 import { placesOf } from '../party/activity';
@@ -44,10 +45,6 @@ export const FACEOFF_MS = 4200;
 export const MAX_PIECES = 8;
 export const SHOP_PRICES: Record<PowerUpId, number> = { double: 5, steady: 4, gamble: 4, extra: 6, shield: 5 };
 
-/** How long the pick step lasts before it starts by itself. */
-export const PICK_MS = 90_000;
-/** Once everyone's on a team with a piece and a color, it starts this soon. */
-export const PICK_READY_MS = 10_000;
 export const ROUND_CARD_MS = 3_500;
 export const ROLL_MS = 20_000;
 export const DECIDE_MS = 15_000;
@@ -187,10 +184,8 @@ export interface QuestData {
   turnAt: number;
   turn: Turn | null;
   phase: Phase;
-  /** When this phase ends by itself (ms), or null. A minigame keeps its own. */
+  /** When this phase ends by itself (ms), or null (the pick step waits for the host). A minigame keeps its own. */
   until: number | null;
-  /** When the pick step ends by itself, whatever's done (`until` is sooner once everyone's set). */
-  pickEnds: number;
   events: QuestEvent[];
   nextEvent: number;
   /** The first event not yet counted in `showUntil`. */
@@ -235,6 +230,8 @@ export type QuestMessage =
   | { t: 'leave' }
   | { t: 'token'; token: TokenId }
   | { t: 'color'; color: ColorId }
+  // The host changes the settings during the pick step.
+  | { t: 'settings'; settings: QuestSettings }
   | { t: 'go' };
 
 export function parseMessage(raw: unknown): QuestMessage | null {
@@ -260,6 +257,10 @@ export function parseMessage(raw: unknown): QuestMessage | null {
       return isToken(m.token) ? { t: 'token', token: m.token } : null;
     case 'color':
       return isColor(m.color) ? { t: 'color', color: m.color } : null;
+    case 'settings': {
+      const settings = parseSettings(m.settings);
+      return settings ? { t: 'settings', settings } : null;
+    }
     case 'roll':
     case 'done':
     case 'pass':
@@ -333,11 +334,11 @@ function newPiece(map: QuestMap, players: string[], extra: Partial<Piece> = {}):
 
 export function start(players: ActivitySeat[], settings: QuestSettings, ctx: ActivityCtx): ActivityChange<QuestData> {
   const size = TEAM_SIZES[settings.teams];
-  if (players.length < 2) return { error: 'Quest needs at least 2 players.' };
+  // It opens with whoever is here, the host alone too: the rest join the pick step as they arrive.
+  if (players.length < 1) return { error: 'Quest needs someone to play.' };
   if (players.length > MAX_PIECES * size) return { error: `That’s more than ${MAX_PIECES} ${size === 1 ? 'players' : 'teams'}: try ${size === 3 ? 'fewer people' : 'bigger teams'}.` };
   const map = MAPS[settings.map];
   const solo = size === 1;
-  const ends = nowOf(ctx) + PICK_MS;
   const d: QuestData = {
     settings,
     people: Object.fromEntries(players.map((p) => [p.key, { name: p.name, picture: p.picture }])),
@@ -348,8 +349,7 @@ export function start(players: ActivitySeat[], settings: QuestSettings, ctx: Act
     turnAt: 0,
     turn: null,
     phase: 'pick',
-    until: ends,
-    pickEnds: ends,
+    until: null,
     events: [],
     nextEvent: 1,
     mark: 1,
@@ -370,15 +370,6 @@ export function start(players: ActivitySeat[], settings: QuestSettings, ctx: Act
 
 /** Everyone's on a team, there are two or more, and every team has its piece and color. */
 export const allPicked = (d: QuestData) => d.waiting.length === 0 && d.pieces.length >= 2 && d.pieces.every((p) => p.token && p.color);
-
-/** Once everyone's set, the step starts soon; until then, at its deadline. */
-function settle(d: QuestData, now: number): QuestData {
-  if (d.phase !== 'pick') return d;
-  if (!allPicked(d)) return { ...d, until: d.pickEnds };
-  // Already counting down: keep it.
-  if (d.until !== null && d.until < d.pickEnds) return d;
-  return { ...d, until: Math.min(d.pickEnds, now + PICK_READY_MS) };
-}
 
 /** Takes someone off their team in the pick step; a team left with nobody goes. Its next person becomes its maker. */
 function offTeam(d: QuestData, seat: string): QuestData {
@@ -419,7 +410,34 @@ function toWaiting(d: QuestData, who: string): QuestData {
   return { ...d, waiting: [...d.waiting, who] };
 }
 
-function applyPick(d: QuestData, seat: string, host: boolean, msg: QuestMessage, ctx: ActivityCtx): ActivityChange<QuestData> {
+/**
+ * New settings in the pick step. Changing the teams keeps who's together where it can: to
+ * solo, each team's maker keeps its piece and everyone else gets one of their own; to
+ * smaller teams, a team's last people go back to picking. A new map puts every piece at its
+ * start and the Box on its spot.
+ */
+function newSettings(d: QuestData, settings: QuestSettings, ctx: ActivityCtx): ActivityChange<QuestData> {
+  const map = MAPS[settings.map];
+  const size = TEAM_SIZES[settings.teams];
+  let pieces = d.pieces;
+  let waiting = d.waiting;
+  if (size === 1) {
+    const rest = [...d.pieces.flatMap((p) => p.players.slice(1)), ...d.waiting];
+    if (d.pieces.length + rest.length > MAX_PIECES) return { error: `Solo takes ${MAX_PIECES} people at most. Try teams.` };
+    pieces = [...d.pieces.map((p) => ({ ...p, players: p.players.slice(0, 1) })), ...rest.map((k) => newPiece(map, [k]))];
+    waiting = [];
+  } else if (size < TEAM_SIZES[d.settings.teams]) {
+    waiting = [...waiting, ...d.pieces.flatMap((p) => p.players.slice(size))];
+    pieces = d.pieces.map((p) => ({ ...p, players: p.players.slice(0, size) }));
+  }
+  if (settings.map !== d.settings.map) {
+    pieces = pieces.map((p) => ({ ...p, at: map.start }));
+    d = { ...d, box: { space: map.boxMoves ? farSpot(map, map.start, ctx.rand) : map.boxSpots[0]!, price: BOX_PRICE } };
+  }
+  return { data: { ...d, settings, pieces, waiting } };
+}
+
+function applyPick(d: QuestData, seat: string, host: boolean, msg: QuestMessage, ctx: ActivityCtx, tvs?: number): ActivityChange<QuestData> {
   const solo = d.settings.teams === 'solo';
   const mine = pieceOf(d, seat);
   const known = seat in d.people;
@@ -479,18 +497,22 @@ function applyPick(d: QuestData, seat: string, host: boolean, msg: QuestMessage,
       }
       break;
     }
+    case 'settings':
+      if (!host) return { error: 'Only the host can change the settings.' };
+      return newSettings(d, msg.settings, ctx);
     case 'go':
       if (!host) return { error: 'Only the host can start.' };
       if (d.pieces.flatMap((p) => p.players).length + d.waiting.length < 2) return { error: 'Quest needs at least 2 players.' };
+      if (tvs === 0) return { error: 'Quest plays on a TV. Open this party on one first.' };
       return { data: beginGame(d, ctx) };
     default:
       return { error: 'Pick your team first.' };
   }
-  return { data: settle(d, nowOf(ctx)) };
+  return { data: d };
 }
 
 /**
- * The pick step is over (the host started, or time's up): anyone not on a team goes on the
+ * The pick step is over (the host started): anyone not on a team goes on the
  * smallest one with room, or a team of their own (or, with every team made and full, the
  * smallest); there are at least two teams if there are two people; any team without a piece
  * or a color gets a free one. Then round 1.
@@ -1014,8 +1036,9 @@ function afterPayout(d: QuestData, ctx: ActivityCtx): QuestData {
 
 // ---------- Messages, the clock, people ----------
 
-export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessage, ctx: ActivityCtx): ActivityChange<QuestData> {
-  if (d.phase === 'pick') return applyPick(d, seat, host, msg, ctx);
+/** A message from a seat. `tvs`: how many TVs are here, when the room says (Start needs one). */
+export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessage, ctx: ActivityCtx, tvs?: number): ActivityChange<QuestData> {
+  if (d.phase === 'pick') return applyPick(d, seat, host, msg, ctx, tvs);
   const mine = pieceOf(d, seat);
   if (msg.t === 'mg') {
     const mg = d.mg;
@@ -1084,8 +1107,6 @@ export function timeout(d: QuestData, ctx: ActivityCtx): QuestData | null {
   }
   if (d.until === null || now < d.until) return null;
   switch (d.phase) {
-    case 'pick':
-      return beginGame(d, ctx);
     case 'round':
       return startTurn(d, ctx);
     case 'roll':
@@ -1119,9 +1140,9 @@ export function join(d: QuestData, seat: ActivitySeat): ActivityChange<QuestData
   if (pieceOf(d, seat.key) >= 0 || d.waiting.includes(seat.key)) return { data: d };
   if (d.phase === 'pick') {
     const people = { ...d.people, [seat.key]: { name: seat.name, picture: seat.picture } };
-    if (d.settings.teams !== 'solo') return { data: { ...d, people, waiting: [...d.waiting, seat.key], until: d.pickEnds } };
+    if (d.settings.teams !== 'solo') return { data: { ...d, people, waiting: [...d.waiting, seat.key] } };
     if (d.pieces.length >= MAX_PIECES) return { error: `Quest has ${MAX_PIECES} pieces already.` };
-    return { data: { ...d, people, pieces: [...d.pieces, newPiece(mapOf(d), [seat.key])], until: d.pickEnds } };
+    return { data: { ...d, people, pieces: [...d.pieces, newPiece(mapOf(d), [seat.key])] } };
   }
   if (d.settings.teams === 'solo' && d.pieces.length + d.waiting.length >= MAX_PIECES) return { error: `Quest has ${MAX_PIECES} pieces already.` };
   return { data: { ...d, people: { ...d.people, [seat.key]: { name: seat.name, picture: seat.picture } }, waiting: [...d.waiting, seat.key] } };
@@ -1134,7 +1155,7 @@ export function leave(d: QuestData, seat: string, ctx: ActivityCtx): QuestData {
     const { [seat]: _gone, ...people } = d.people;
     d = { ...offTeam(d, seat), people, waiting: d.waiting.filter((k) => k !== seat) };
     if (!d.waiting.length && !d.pieces.length) return { ...d, phase: 'over', until: null };
-    return settle(d, nowOf(ctx));
+    return d;
   }
   d = { ...d, waiting: d.waiting.filter((k) => k !== seat), ready: d.ready.filter((k) => k !== seat) };
   const i = pieceOf(d, seat);
@@ -1199,7 +1220,7 @@ export interface QuestView {
   you: number | null;
   /** People not on a team yet (the pick step), or joining next round. */
   waiting: PersonView[];
-  /** The pick step: the most on a team, and whether everyone's set (it starts soon). */
+  /** The pick step: the most on a team, and whether everyone's set (for the host to start). */
   pick: { size: number; ready: boolean } | null;
   box: { space: number; price: number };
   events: QuestEvent[];

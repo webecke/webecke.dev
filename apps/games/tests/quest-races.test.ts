@@ -238,7 +238,30 @@ describe('Star Slice Race', () => {
     const a = sharpRun(8);
     expect(a).toEqual(sharpRun(8));
     expect(a.phase).toBe('play');
-    expect(a.hearts).toBe(3);
+    expect(a.hearts).toBe(1);
+  });
+
+  it('is sudden death: one dropped star and you’re out', () => {
+    const game = createGame(STARSLICE_LEVEL, 8, STARSLICE_OPTIONS);
+    for (let t = 0; t < 30 && game.phase === 'play'; t += 1 / 60) starStep(game, 1 / 60);
+    expect(game.phase).toBe('lost');
+  });
+
+  it('a slicer who misses now and then goes down within a minute or so', () => {
+    // Slices what it sees, but only every so often: the sky's speeding up catches it.
+    const lasted = SEEDS.slice(0, 10).map((seed) => {
+      const game = createGame(STARSLICE_LEVEL, seed, STARSLICE_OPTIONS);
+      let t = 0;
+      for (; t < STARSLICE_RUN_MS / 1000 && game.phase === 'play'; t += 1 / 60) {
+        starStep(game, 1 / 60);
+        if (Math.round(t * 60) % 20 !== 0) continue;
+        const next = game.bodies.find((b) => b.slicedAt === null && b.kind !== 'rock' && b.y < FIELD_H);
+        if (next) cut(game, { tap: { x: next.x, y: next.y } });
+      }
+      return t;
+    });
+    expect(Math.max(...lasted)).toBeLessThan(90);
+    expect(Math.min(...lasted)).toBeGreaterThan(5);
   });
 
   it('caps the score above a run that slices everything', () => {

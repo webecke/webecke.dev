@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 import type { WebeckeUser } from '@webecke/sdk';
 import { HOST_AWAY_MS, MAX_ROOMS, RESUME_MS, parseClientMessage, tidyName, type ClientMessage, type RoomView, type ServerMessage } from '../shared/party/online';
 import { applyMessage, createRoom, deadline, timeout, view, type RoomChange, type RoomCtx, type RoomData, type Who } from '../shared/party/room';
-import { ACTIVITY_IDS } from '../shared/party/activities';
+import { ACTIVITIES, ACTIVITY_IDS } from '../shared/party/activities';
+import type { QuestData, QuestView } from '../shared/quest/rules';
 import type { GameData } from '../shared/tuned/game';
 import type { GameView } from '../shared/tuned/online';
 import { isCode } from '../shared/venue';
@@ -492,6 +493,158 @@ function hostWith(db: D1Database, now = { t: T.getTime() }) {
   });
   return { host, sockets, alarm, now, data: () => data };
 }
+
+describe('a game that opens early (Quest)', () => {
+  const quest = (e: ReturnType<typeof evening>) => e.d.now!.data as QuestData;
+  const act = (m: unknown): ClientMessage => ({ t: 'act', m });
+
+  it('is only Quest: every other game waits for the host’s Start, as before', () => {
+    expect(ACTIVITY_IDS.filter((id) => ACTIVITIES[id].opensEarly)).toEqual(['quest']);
+    for (const id of ACTIVITY_IDS.filter((id) => id !== 'quest')) {
+      const e = evening();
+      e.arrive(ben);
+      e.ok(ben, { t: 'join', name: 'Ben' });
+      e.ok(annPhone, { t: 'choose', activity: id });
+      expect(e.d.choice).toBe(id);
+      expect(e.d.now).toBeNull();
+    }
+  });
+
+  it('opens Quest’s picking as soon as the host chooses it, with no TV and the host alone', () => {
+    const e = evening();
+    e.arrive(annPhone);
+    e.ok(annPhone, { t: 'choose', activity: 'quest' });
+    expect(e.d.choice).toBe('quest');
+    expect(e.d.now).toMatchObject({ id: 'quest', players: [e.keyOf(annPhone)], winners: null });
+    expect(quest(e).phase).toBe('pick');
+    // The room's own Start doesn't apply: Quest starts itself, at the host's word.
+    expect(e.look(annPhone).activity!.id).toBe('quest');
+  });
+
+  it('puts everyone who joins the room during picking straight into it, not on a team yet', () => {
+    const e = evening();
+    e.arrive(annPhone);
+    e.ok(annPhone, { t: 'choose', activity: 'quest', settings: { map: 'mountain', rounds: 6, teams: 'pairs', bonus: false } });
+    const ann = e.keyOf(annPhone);
+    e.ok(annPhone, act({ t: 'make' }));
+    e.ok(annPhone, act({ t: 'token', token: 'duck' }));
+    for (const [w, n] of [
+      [ben, 'Ben'],
+      [cat, 'Cat'],
+    ] as const) {
+      e.arrive(w);
+      e.ok(w, { t: 'join', name: n });
+    }
+    expect(e.d.now!.players).toEqual([ann, e.keyOf(ben), e.keyOf(cat)]);
+    expect(quest(e).waiting).toEqual([e.keyOf(ben), e.keyOf(cat)]);
+    // Ben joins Ann's team while Cat makes one and picks for it at once.
+    e.ok(ben, act({ t: 'join', team: 0, first: ann }));
+    e.ok(cat, act({ t: 'make' }));
+    e.ok(cat, act({ t: 'color', color: 'green' }));
+    const v = e.look(TV).activity!.view as QuestView;
+    expect(v.pieces.map((p) => [p.players.map((q) => q.name), p.token, p.color])).toEqual([
+      [['Ann', 'Ben'], 'duck', null],
+      [['Cat'], null, 'green'],
+    ]);
+    // The host can still move people.
+    e.ok(annPhone, act({ t: 'move', who: e.keyOf(ben), to: 'team', first: e.keyOf(cat) }));
+    expect(quest(e).pieces.map((p) => p.players)).toEqual([[ann], [e.keyOf(cat), e.keyOf(ben)]]);
+  });
+
+  it('takes in someone seated who was away when it opened, once their phone says join', () => {
+    const e = evening();
+    e.arrive(ben);
+    e.ok(ben, { t: 'join', name: 'Ben' });
+    e.away(ben);
+    e.ok(annPhone, { t: 'choose', activity: 'quest' });
+    expect(e.d.now!.players).toEqual([e.keyOf(annPhone)]);
+    e.arrive(ben);
+    e.ok(ben, { t: 'join', name: '' });
+    expect(e.d.now!.players).toEqual([e.keyOf(annPhone), e.keyOf(ben)]);
+    expect(quest(e).pieces.map((p) => p.players)).toEqual([[e.keyOf(annPhone)], [e.keyOf(ben)]]);
+    // Again changes nothing.
+    const before = e.d;
+    e.ok(ben, { t: 'join', name: '' });
+    expect(e.d).toBe(before);
+  });
+
+  it('leaves another game’s watchers watching when they say join again', () => {
+    const e = evening();
+    e.arrive(ben);
+    e.ok(ben, { t: 'join', name: 'Ben' });
+    e.arrive(cat);
+    e.ok(cat, { t: 'join', name: 'Cat' });
+    e.away(cat);
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: null });
+    e.arrive(cat);
+    const before = e.d;
+    e.ok(cat, { t: 'join', name: '' });
+    expect(e.d).toBe(before);
+    expect(e.d.now!.players).not.toContain(e.keyOf(cat));
+  });
+
+  it('starts the board at the host’s Start, only with a TV, and keeps settings changed inside it for Play again', () => {
+    const e = evening();
+    e.arrive(ben);
+    e.ok(ben, { t: 'join', name: 'Ben' });
+    e.ok(annPhone, { t: 'choose', activity: 'quest' });
+    const settings = { map: 'mountain', rounds: 6, teams: 'solo', bonus: true };
+    expect(e.send(ben, act({ t: 'settings', settings }))).toEqual({ error: 'Only the host can change the settings.' });
+    e.ok(annPhone, act({ t: 'settings', settings }));
+    expect(e.d.now!.settings).toEqual(settings);
+    expect(e.d.shelf.quest).toEqual(settings);
+    expect(e.send(ben, act({ t: 'go' }))).toEqual({ error: 'Only the host can start.' });
+    expect(e.send(annPhone, act({ t: 'go' }))).toEqual({ error: 'Quest plays on a TV. Open this party on one first.' });
+    e.arrive(TV);
+    e.ok(annPhone, act({ t: 'go' }));
+    expect(quest(e).phase).toBe('round');
+    // Play again opens picking again, with the settings the host changed to.
+    e.d = { ...e.d, now: { ...e.d.now!, data: { ...quest(e), phase: 'over', until: null }, winners: [] } };
+    e.ok(annPhone, { t: 'again' });
+    expect(quest(e).settings).toEqual(settings);
+    expect(quest(e).phase).toBe('pick');
+    // Ended mid-game, choosing it again opens picking too.
+    e.ok(annPhone, { t: 'end' });
+    expect(e.d.now).toBeNull();
+    e.ok(annPhone, { t: 'choose', activity: 'quest' });
+    expect(quest(e).phase).toBe('pick');
+  });
+
+  it('goes back to no game when the host picks a different one during picking', () => {
+    const e = evening();
+    e.ok(annPhone, { t: 'choose', activity: 'quest' });
+    e.ok(annPhone, { t: 'end' });
+    e.ok(annPhone, { t: 'choose', activity: null });
+    expect(e.d.now).toBeNull();
+    expect(e.d.choice).toBeNull();
+  });
+
+  it('just chooses it when it can’t open yet, until the host’s settings let it', () => {
+    // Nine people solo is more than 8 pieces: chosen, and the host picks teams in Settings.
+    const f = evening();
+    for (const [i, w] of Array.from({ length: 8 }, (_, i) => phone(`R${i}`)).entries()) {
+      f.arrive(w);
+      f.ok(w, { t: 'join', name: `R${i}` });
+    }
+    f.ok(annPhone, { t: 'choose', activity: 'quest' });
+    expect(f.d.choice).toBe('quest');
+    expect(f.d.now).toBeNull();
+    // Choosing it again, still too many, changes nothing.
+    const before = f.d;
+    f.ok(annPhone, { t: 'choose', activity: 'quest' });
+    expect(f.d).toBe(before);
+    f.ok(annPhone, { t: 'choose', activity: 'quest', settings: { map: 'mountain', rounds: 10, teams: 'pairs', bonus: false } });
+    expect(f.d.now?.id).toBe('quest');
+  });
+
+  it('is open from the start in a room opened with it, and only then', () => {
+    const rand = rng();
+    const d = createRoom({ code: 'BRKTMP', opener: ann, secret: annPhone.secret!, game: 'quest' }, { now: T, rand });
+    expect(d.choice).toBe('quest');
+    expect(d.now).toMatchObject({ id: 'quest', players: [d.host] });
+    expect(createRoom({ code: 'BRKTMP', opener: ann, secret: annPhone.secret!, game: 'tuned' }, { now: T, rand }).now).toBeNull();
+  });
+});
 
 describe('pausing a game', () => {
   /** Ann, Ben and Cat playing Tuned In with the quick timer: everyone writing their clue. */

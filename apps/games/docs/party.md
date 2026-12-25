@@ -166,6 +166,19 @@ its banner, "Up next". To start it:
    rest watch.
 4. Every phone and TV opens that activity.
 
+**A game that opens early** (`opensEarly`; only Quest so far) skips these steps: it opens
+the moment the host picks it (or the room opens with it), with everyone here, the host
+alone too, and with no TV yet. Its own first step is where people gather (Quest's teams and
+pieces), and everyone who joins the room after lands in it (it takes newcomers). A seat
+that was away when it opened sends `join` again when its phone is back, and the room seats
+it in the game; for any other game that `join` changes nothing. Opening needs no TV and no
+minimum: the game's own start does that (Quest's host taps Start, which needs a TV and 2
+people; the room tells the game how many TVs are here, `tvs` in `From`). Its host can change
+its settings inside it, and the room keeps them for Play again and next time
+(`settingsNow`). If it can't open (more here than it takes, or its rules refuse, as Quest
+does past 8 pieces), it's just picked, and opens when the host changes its settings or
+picks it again. To leave it for another game the host ends it, then picks none.
+
 While a game is on, the host can **end it** (back to the lobby with the same game picked,
 and no winner). When it ends by its own rules, the room adds the wins and the host's
 phone asks **What next?**: **Play again** (the same activity, settings and players) or
@@ -202,6 +215,7 @@ Object and in tests. Its pages are separate (see "The pages").
 | `deadline`, `timeout` | Its clock: when it next runs out, and what happens then |
 | `view` | What a seat sees, what a TV sees, and what someone watching sees |
 | `result` | How it ended, or null while it's going |
+| `opensEarly`, `settingsNow` | Optional: it opens as soon as it's chosen, and its host can change its settings inside it (see "The lobby and switching games") |
 
 `apply`, `timeout`, `join` and `leave` return the new data or an error, as
 `VenueRules.apply` does today. The dice are the venue's secure randomness.
@@ -292,7 +306,7 @@ fails, so each is written with `insert or ignore`.
 
 | Message | Who | What |
 | --- | --- | --- |
-| `join {name}` | Someone without a seat | Take a seat (a signed-in person's name comes from their account) |
+| `join {name}` | Someone without a seat | Take a seat (a signed-in person's name comes from their account). From a seat, during a game that opened early and that they're not in: join that game |
 | `rename {name}` | A seat | Change their name |
 | `leave` | A seat | Leave the room |
 | `kick {seat}` | The host | Remove a seat |
