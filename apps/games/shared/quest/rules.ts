@@ -42,6 +42,25 @@ export const AUTO_MS = 1_500;
 export const HOP_MS = 380;
 export const SETTLE_MS = 1_400;
 export const BONUS_MS = 4_000;
+/** How long the TV shows a die tumbling before it lands. */
+export const ROLL_SHOW_MS = 1_300;
+
+/** How long the TV takes to show an event: the server waits this long before moving on. */
+export function showMs(e: QuestEvent): number {
+  switch (e.t) {
+    case 'roll':
+      return ROLL_SHOW_MS;
+    case 'move':
+      return (e.path.length - 1) * HOP_MS + 250;
+    case 'box':
+      return 3_200;
+    case 'duel':
+    case 'surprise':
+      return 2_400;
+    default:
+      return SETTLE_MS;
+  }
+}
 
 export const ROUNDS = [6, 10, 15] as const;
 export type Rounds = (typeof ROUNDS)[number];
@@ -143,6 +162,8 @@ export interface QuestData {
   until: number | null;
   events: QuestEvent[];
   nextEvent: number;
+  /** The first event the TV hasn't had time to show yet: `moved` waits for those after it. */
+  mark: number;
   deck: Surprise[];
   /** The round's minigame, picked (`intro`) or running, or a duel. */
   mg: Running | null;
@@ -276,6 +297,7 @@ export function start(players: ActivitySeat[], settings: QuestSettings, ctx: Act
     until: null,
     events: [],
     nextEvent: 1,
+    mark: 1,
     deck: [],
     mg: null,
     ready: [],
@@ -375,12 +397,12 @@ function advance(d: QuestData, ctx: ActivityCtx): QuestData {
     const p = d.pieces[t.piece]!;
     if (t.left <= 0) return land(d, ctx);
     const here = map.spaces[p.at]!;
-    if (here.next.length > 1) return { ...flushMove(d), phase: 'fork', until: now + (p.players.length ? DECIDE_MS : AUTO_MS) };
+    if (here.next.length > 1) return decide(flushMove(d), 'fork', now + (p.players.length ? DECIDE_MS : AUTO_MS));
     d = step(d, here.next[0]!);
     const there = map.spaces[d.pieces[t.piece]!.at]!;
     if (there.kind === 'summit') return summit(d, ctx);
     // Passing the Shop stops you to decide (landing on it, too, in `land`).
-    if (there.kind === 'shop' && d.turn!.left > 0 && p.players.length) return { ...flushMove(d), phase: 'shop', until: now + DECIDE_MS };
+    if (there.kind === 'shop' && d.turn!.left > 0 && p.players.length) return decide(flushMove(d), 'shop', now + DECIDE_MS);
   }
 }
 
@@ -402,7 +424,7 @@ function summit(d: QuestData, ctx: ActivityCtx): QuestData {
   d = addEvent(d, t.piece, { t: 'move', path: [p.at, mapOf(d).start] });
   d = setPiece(d, t.piece, { at: mapOf(d).start });
   d = { ...d, turn: { ...d.turn!, left: 0, path: [mapOf(d).start] } };
-  return moved(d, ctx, 3);
+  return moved(d, ctx);
 }
 
 /** The steps ran out: the space does its thing. */
@@ -432,9 +454,9 @@ function land(d: QuestData, ctx: ActivityCtx): QuestData {
       return moved(addEvent(d, t.piece, { t: 'item', item, how: 'found' }), ctx);
     }
     case 'shop':
-      return p.players.length ? { ...d, phase: 'shop', until: now + DECIDE_MS } : moved(d, ctx);
+      return p.players.length ? decide(d, 'shop', now + DECIDE_MS) : moved(d, ctx);
     case 'duel':
-      return p.players.length && rivals(d, t.piece).length ? { ...d, phase: 'duel', until: now + DECIDE_MS } : moved(d, ctx);
+      return p.players.length && rivals(d, t.piece).length ? decide(d, 'duel', now + DECIDE_MS) : moved(d, ctx);
     case 'surprise':
       return surprise(d, ctx);
     default:
@@ -442,11 +464,17 @@ function land(d: QuestData, ctx: ActivityCtx): QuestData {
   }
 }
 
-/** The move is done: the TV gets time to show it, then the next turn. `beats`: extra moments to show. */
-function moved(d: QuestData, ctx: ActivityCtx, beats = 1): QuestData {
-  const hops = d.events.filter((e) => e.t === 'move' && e.piece === d.turn!.piece).at(-1);
-  const show = (hops && hops.t === 'move' ? hops.path.length * HOP_MS : 0) + beats * SETTLE_MS;
-  return { ...d, phase: 'moved', until: nowOf(ctx) + show };
+/** Someone has a choice to make: the TV shows what's happened so far meanwhile. */
+function decide(d: QuestData, phase: 'fork' | 'shop' | 'duel', until: number): QuestData {
+  // A decision can't be made before the TV has shown how the goat got here.
+  const showing = d.events.filter((e) => e.n >= d.mark).reduce((ms, e) => ms + showMs(e), 0);
+  return { ...d, phase, until: until + showing, mark: d.nextEvent };
+}
+
+/** The move is done: the TV gets time to show it all, then the next turn. */
+function moved(d: QuestData, ctx: ActivityCtx): QuestData {
+  const showing = d.events.filter((e) => e.n >= d.mark).reduce((ms, e) => ms + showMs(e), 0);
+  return { ...d, phase: 'moved', until: nowOf(ctx) + showing + 600, mark: d.nextEvent };
 }
 
 function surprise(d: QuestData, ctx: ActivityCtx): QuestData {
@@ -461,10 +489,10 @@ function surprise(d: QuestData, ctx: ActivityCtx): QuestData {
     case 'shower':
       d = { ...d, pieces: d.pieces.map((q) => ({ ...q, marbles: q.marbles + 2 })) };
       d = setPiece(d, me, { found: d.pieces[me]!.found + 2 });
-      return moved(addEvent(d, me, { t: 'surprise', card, other: null, marbles: 2 }), ctx, 2);
+      return moved(addEvent(d, me, { t: 'surprise', card, other: null, marbles: 2 }), ctx);
     case 'treasure':
       d = setPiece(d, me, { marbles: p.marbles + 5, found: p.found + 5 });
-      return moved(addEvent(d, me, { t: 'surprise', card, other: null, marbles: 5 }), ctx, 2);
+      return moved(addEvent(d, me, { t: 'surprise', card, other: null, marbles: 5 }), ctx);
     case 'rockslide': {
       const map = mapOf(d);
       let at = p.at;
@@ -476,7 +504,7 @@ function surprise(d: QuestData, ctx: ActivityCtx): QuestData {
       d = addEvent(d, me, { t: 'surprise', card, other: null, marbles: 0 });
       d = setPiece(d, me, { at });
       if (at !== p.at) d = addEvent(d, me, { t: 'move', path: [p.at, at] });
-      return moved(d, ctx, 2);
+      return moved(d, ctx);
     }
     case 'gust': {
       if (!others.length) return moved(d, ctx);
@@ -485,7 +513,7 @@ function surprise(d: QuestData, ctx: ActivityCtx): QuestData {
       d = addEvent(d, me, { t: 'surprise', card, other: o, marbles: 0 });
       d = setPiece(setPiece(d, o, { at: p.at }), me, { at: there });
       d = addEvent(addEvent(d, me, { t: 'move', path: [p.at, there] }), o, { t: 'move', path: [there, p.at] });
-      return moved(d, ctx, 2);
+      return moved(d, ctx);
     }
     case 'gift': {
       // To whoever has the fewest marbles, besides you.
@@ -493,7 +521,7 @@ function surprise(d: QuestData, ctx: ActivityCtx): QuestData {
       const o = others.reduce((a, b) => (d.pieces[b]!.marbles < d.pieces[a]!.marbles ? b : a));
       const amount = Math.min(5, p.marbles);
       d = setPiece(setPiece(d, me, { marbles: p.marbles - amount }), o, { marbles: d.pieces[o]!.marbles + amount });
-      return moved(addEvent(d, me, { t: 'surprise', card, other: o, marbles: amount }), ctx, 2);
+      return moved(addEvent(d, me, { t: 'surprise', card, other: o, marbles: amount }), ctx);
     }
   }
 }
@@ -540,7 +568,7 @@ function challenge(d: QuestData, other: number, stakes: Stakes, ctx: ActivityCtx
   const shield = o.items.indexOf('shield');
   if (shield >= 0) {
     d = setPiece(d, other, { items: o.items.filter((_, i) => i !== shield) });
-    return { data: moved(addEvent(d, me, { t: 'duel', other, stakes, outcome: 'shield', amount: 0 }), ctx, 2) };
+    return { data: moved(addEvent(d, me, { t: 'duel', other, stakes, outcome: 'shield', amount: 0 }), ctx) };
   }
   const game = duelGame(ctx);
   const players = [rollerOf(d.pieces[me]!)!, rollerOf(o)!];
@@ -596,7 +624,7 @@ function endDuel(d: QuestData, result: Result, ctx: ActivityCtx): QuestData {
   const first = placesOf(result, d.mg!.players)[0] ?? [];
   const winner = first.length === 1 ? (first[0] === ka ? a : first[0] === kb ? b : null) : null;
   d = { ...d, mg: null };
-  if (winner === null) return moved(addEvent(d, a, { t: 'duel', other: b, stakes, outcome: 'tie', amount: 0 }), ctx, 2);
+  if (winner === null) return moved(addEvent(d, a, { t: 'duel', other: b, stakes, outcome: 'tie', amount: 0 }), ctx);
   const loser = winner === a ? b : a;
   const w = d.pieces[winner]!;
   const l = d.pieces[loser]!;
@@ -605,7 +633,7 @@ function endDuel(d: QuestData, result: Result, ctx: ActivityCtx): QuestData {
     stakes === 'box'
       ? setPiece(setPiece(d, loser, { boxes: l.boxes - amount }), winner, { boxes: w.boxes + amount, duels: w.duels + 1 })
       : setPiece(setPiece(d, loser, { marbles: l.marbles - amount }), winner, { marbles: w.marbles + amount, duels: w.duels + 1 });
-  return moved(addEvent(d, a, { t: 'duel', other: b, stakes, outcome: winner === a ? 'won' : 'lost', amount }), ctx, 3);
+  return moved(addEvent(d, a, { t: 'duel', other: b, stakes, outcome: winner === a ? 'won' : 'lost', amount }), ctx);
 }
 
 /** The round's minigame is over (or none fit): pay each piece by its best player's place. */
@@ -795,6 +823,8 @@ export interface QuestView {
   phase: Phase;
   pieces: PieceView[];
   order: number[];
+  /** Which turn of the round it is, in `order`. */
+  turnAt: number;
   turn: (Turn & { roller: string | null }) | null;
   /** Your piece, or null for a TV or someone watching. */
   you: number | null;
@@ -845,6 +875,7 @@ export function view(d: QuestData, looking: Looking): QuestView {
       place: place.get(i)!,
     })),
     order: d.order,
+    turnAt: d.turnAt,
     turn: d.turn ? { ...d.turn, roller: rollerOf(d.pieces[d.turn.piece]!) } : null,
     you: (() => {
       const i = pieceOf(d, looking.seat);

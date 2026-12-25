@@ -1,73 +1,125 @@
 /**
  * Plays Quest's events on the TV, one at a time and in order (shared/quest/rules.ts,
- * `QuestEvent`): each move hops its goat along its path, a space at a time, and anything
- * else (marbles found, a Box, a duel) gets a moment of its own. Goats stay where the last
- * played event left them, so the board never jumps ahead of what it shows.
+ * `QuestEvent`), each for as long as the rules gave it (`showMs`), so the TV and the game
+ * keep step: a roll tumbles the die, a move hops its goat along its path a space at a time,
+ * and anything else (marbles found, a Box, a duel) gets its moment. Goats stay where the
+ * last event shown left them, so the board never gives away what's coming.
  *
  * Events from before the page opened aren't played: it starts with every goat where it is.
  * If the TV falls behind (it was away a moment), it catches up faster.
  */
 import { useEffect, useRef, useState } from 'react';
-import type { QuestEvent, QuestView } from '../../../shared/quest/rules';
-import { HOP_MS, SETTLE_MS } from '../../../shared/quest/rules';
+import { MAPS } from '../../../shared/quest/maps/index';
+import { BOX_PRICE, HOP_MS, showMs, type QuestEvent, type QuestView } from '../../../shared/quest/rules';
+import type { Cue } from './sound';
 
 export interface Playback {
-  /** Where each goat is drawn: a space, or partway between two (`t` from 0 to 1). */
+  /**
+   * Where each goat is drawn: a space, or partway between two (`t` from 0 to 1, hopping in
+   * an arc). A negative `t` slides there flat (back down the mountain, a gust, a rockslide).
+   */
   at: { from: number; to: number; t: number }[];
   /** The goat hopping now, or null. */
   hopping: number | null;
-  /** The event being shown that isn't a move, or null. */
+  /** The event being shown that isn't a move or a roll, or null. */
   showing: QuestEvent | null;
+  /** The die for the turn being played: tumbling, then landed. */
+  die: { event: QuestEvent & { t: 'roll' }; rolling: boolean } | null;
+  /** Marbles and Boxes as the TV has shown them so far, by goat. */
+  counts: { marbles: number; boxes: number }[];
 }
 
 const still = (v: QuestView) => v.pieces.map((p) => ({ from: p.at, to: p.at, t: 1 }));
+const countsOf = (v: QuestView) => v.pieces.map((p) => ({ marbles: p.marbles, boxes: p.boxes }));
 
-export function usePlayback(v: QuestView): Playback {
-  const [state, setState] = useState<Playback>(() => ({ at: still(v), hopping: null, showing: null }));
+function cueFor(e: QuestEvent): Cue | null {
+  switch (e.t) {
+    case 'space':
+      return e.marbles > 0 ? 'marbles' : 'thorns';
+    case 'item':
+      return 'item';
+    case 'box':
+      return e.bought ? 'box' : 'nobox';
+    case 'surprise':
+      return 'surprise';
+    case 'duel':
+      return 'duel';
+    default:
+      return null;
+  }
+}
+
+export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Playback {
+  const [state, setState] = useState<Playback>(() => ({ at: still(v), hopping: null, showing: null, die: null, counts: countsOf(v) }));
   const seen = useRef(v.events.at(-1)?.n ?? 0);
   const queue = useRef<QuestEvent[]>([]);
   const busy = useRef(false);
+  const alive = useRef(true);
   const latest = useRef(v);
   latest.current = v;
+  const sound = useRef(cue);
+  sound.current = cue;
   const reduce = useRef(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   useEffect(() => {
     const fresh = v.events.filter((e) => e.n > seen.current);
     if (fresh.length) {
       seen.current = fresh.at(-1)!.n;
-      queue.current.push(...fresh.filter((e) => e.t !== 'roll'));
+      queue.current.push(...fresh);
     }
-    // A goat that joined, or a goat whose place changed without an event: put it where it is.
-    setState((s) => (s.at.length !== v.pieces.length && !busy.current ? { ...s, at: still(v) } : s));
-    if (!busy.current) void run();
+    if (!busy.current) {
+      // Nothing to play: settle on the game as it is (a goat that joined, a payout's marbles).
+      if (!queue.current.length) setState((s) => ({ ...s, at: still(v), counts: countsOf(v), die: v.turn ? s.die : null }));
+      else void run();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [v]);
 
-  useEffect(() => () => void (queue.current = []), []);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      queue.current = [];
+    };
+  }, []);
 
   async function run() {
     busy.current = true;
-    while (queue.current.length) {
+    while (queue.current.length && alive.current) {
       const e = queue.current.shift()!;
       // Behind: hurry.
-      const speed = queue.current.length > 4 ? 0.35 : queue.current.length > 1 ? 0.7 : 1;
+      const speed = queue.current.length > 6 ? 0.3 : queue.current.length > 3 ? 0.65 : 1;
       if (e.t === 'move') await hop(e.piece, e.path, speed);
-      else {
-        setState((s) => ({ ...s, showing: e }));
-        await sleep((e.t === 'box' ? 2.6 : 1) * SETTLE_MS * speed);
+      else if (e.t === 'roll') {
+        sound.current('roll');
+        setState((s) => ({ ...s, die: { event: e, rolling: true } }));
+        await sleep(showMs(e) * 0.7 * speed);
+        sound.current('land');
+        setState((s) => ({ ...s, die: { event: e, rolling: false } }));
+        await sleep(showMs(e) * 0.3 * speed);
+      } else {
+        const c = cueFor(e);
+        if (c) sound.current(c);
+        setState((s) => ({ ...s, showing: e, counts: tally(s.counts, e) }));
+        await sleep(showMs(e) * speed);
         setState((s) => ({ ...s, showing: null }));
       }
     }
     busy.current = false;
-    // Settle every goat where the game has it.
-    setState((s) => ({ ...s, at: still(latest.current), hopping: null }));
+    if (!alive.current) return;
+    // Settle every goat, and every count, where the game has them.
+    setState((s) => ({ ...s, at: still(latest.current), counts: countsOf(latest.current), hopping: null }));
   }
 
   async function hop(piece: number, path: number[], speed: number) {
-    for (let i = 1; i < path.length; i++) {
+    const map = MAPS[latest.current.map];
+    for (let i = 1; i < path.length && alive.current; i++) {
       const from = path[i - 1]!;
       const to = path[i]!;
-      const ms = HOP_MS * speed;
+      // Not the next space along: a slide, in one long glide.
+      const slide = !map.spaces[from]?.next.includes(to);
+      const ms = (slide ? HOP_MS * 2.5 : HOP_MS) * speed;
+      sound.current('hop');
       if (reduce.current) {
         setAt(piece, { from: to, to, t: 1 });
         await sleep(ms);
@@ -76,15 +128,16 @@ export function usePlayback(v: QuestView): Playback {
       const t0 = performance.now();
       await new Promise<void>((done) => {
         const frame = (now: number) => {
+          if (!alive.current) return done();
           const t = Math.min(1, (now - t0) / ms);
-          setAt(piece, { from, to, t });
+          setAt(piece, { from, to, t: slide && t < 1 ? -t : t });
           if (t < 1) requestAnimationFrame(frame);
           else done();
         };
         requestAnimationFrame(frame);
       });
     }
-    setState((s) => ({ ...s, hopping: null }));
+    if (alive.current) setState((s) => ({ ...s, hopping: null }));
   }
 
   function setAt(piece: number, p: { from: number; to: number; t: number }) {
@@ -96,6 +149,21 @@ export function usePlayback(v: QuestView): Playback {
   }
 
   return state;
+}
+
+/** The counts after an event, as far as it says. Anything it doesn't say waits for the settle. */
+function tally(counts: Playback['counts'], e: QuestEvent): Playback['counts'] {
+  const c = counts.map((x) => ({ ...x }));
+  const me = c[e.piece];
+  if (!me) return counts;
+  if (e.t === 'space') me.marbles = Math.max(0, me.marbles + e.marbles);
+  if (e.t === 'surprise' && e.card === 'shower') c.forEach((x) => (x.marbles += e.marbles));
+  if (e.t === 'surprise' && e.card === 'treasure') me.marbles += e.marbles;
+  if (e.t === 'box' && e.bought) {
+    me.boxes += 1;
+    me.marbles = Math.max(0, me.marbles - BOX_PRICE);
+  }
+  return c;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

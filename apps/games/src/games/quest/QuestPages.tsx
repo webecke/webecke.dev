@@ -26,9 +26,11 @@ import {
   Swords,
   Trophy,
   Users,
+  Volume2,
+  VolumeX,
   WifiOff,
 } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { POWER_UP_IDS, POWER_UPS, type PowerUpId } from '../../../shared/quest/items';
 import { MAP_H, MAP_W, type QuestMap, type SpaceKind } from '../../../shared/quest/map';
@@ -54,6 +56,7 @@ import { trackPlay } from '../../plays';
 import { Link } from '../../router';
 import { useFullscreen } from '../../tv';
 import { MINIGAME_SCREENS, useSecondsLeft } from './MinigameScreens';
+import { useSound, type Cue } from './sound';
 import { usePlayback, type Playback } from './usePlayback';
 
 type Send = (m: RoomMessage) => void;
@@ -149,9 +152,11 @@ const ITEM_ICONS: Record<PowerUpId, ReactNode> = {
 function goatXY(map: QuestMap, at: Playback['at'][number], i: number, all: Playback['at']) {
   const a = map.spaces[at.from]!;
   const b = map.spaces[at.to]!;
-  const x = a.x + (b.x - a.x) * at.t;
-  const y = a.y + (b.y - a.y) * at.t - Math.sin(Math.PI * at.t) * 50;
-  if (at.t < 1) return { x, y };
+  // A negative t slides flat; a positive one hops in an arc.
+  const t = Math.abs(at.t);
+  const x = a.x + (b.x - a.x) * t;
+  const y = a.y + (b.y - a.y) * t - (at.t > 0 ? Math.sin(Math.PI * t) * 50 : 0);
+  if (at.t < 1) return { x, y: y - 24 };
   const here = all.map((p, j) => (p.t >= 1 && p.to === at.to ? j : -1)).filter((j) => j >= 0);
   if (here.length < 2) return { x, y: y - 24 };
   const k = here.indexOf(i);
@@ -802,7 +807,7 @@ function Over({ v }: { v: QuestView }) {
   );
 }
 
-function Standings({ v, big, tv }: { v: QuestView; big?: boolean; tv?: boolean }) {
+function Standings({ v, big, tv, counts }: { v: QuestView; big?: boolean; tv?: boolean; counts?: Playback['counts'] }) {
   const list = v.pieces.map((p, i) => ({ p, i })).sort((a, b) => a.p.place - b.p.place);
   return (
     <ol className={cn('flex flex-col', big ? 'gap-2' : 'gap-1.5')} aria-label="Standings">
@@ -819,8 +824,12 @@ function Standings({ v, big, tv }: { v: QuestView; big?: boolean; tv?: boolean }
           <span className="w-5 text-center font-bold tabular-nums">{p.place}</span>
           <GoatBadge p={p} i={i} className={tv ? 'size-11' : 'size-8'} />
           <span className="min-w-0 flex-1 truncate font-semibold">{pieceName(p, i, tv ? null : v.you)}</span>
-          <Marbles n={p.marbles} className={tv ? 'text-xl' : 'text-sm'} />
-          <Boxes n={p.boxes} className={cn('font-bold', tv ? 'text-2xl' : '')} />
+          <Bump n={counts?.[i]?.marbles ?? p.marbles}>
+            <Marbles n={counts?.[i]?.marbles ?? p.marbles} className={tv ? 'text-xl' : 'text-sm'} />
+          </Bump>
+          <Bump n={counts?.[i]?.boxes ?? p.boxes}>
+            <Boxes n={counts?.[i]?.boxes ?? p.boxes} className={cn('font-bold', tv ? 'text-2xl' : '')} />
+          </Bump>
         </li>
       ))}
       {v.waiting.length > 0 && (
@@ -829,6 +838,21 @@ function Standings({ v, big, tv }: { v: QuestView; big?: boolean; tv?: boolean }
         </li>
       )}
     </ol>
+  );
+}
+
+/** Bumps its children when `n` changes: a count going up or down. */
+function Bump({ n, children }: { n: number; children: ReactNode }) {
+  const [was, setWas] = useState(n);
+  const [k, setK] = useState(0);
+  if (was !== n) {
+    setWas(n);
+    setK((x) => x + 1);
+  }
+  return (
+    <span key={k} className={cn('inline-block', k > 0 && 'quest-bump')}>
+      {children}
+    </span>
   );
 }
 
@@ -849,36 +873,180 @@ function EndGame({ send, disabled }: { send: Send; disabled: boolean }) {
 
 // ---------- On the TV ----------
 
+const PIPS: Record<number, [number, number][]> = {
+  0: [],
+  1: [[50, 50]],
+  2: [
+    [28, 28],
+    [72, 72],
+  ],
+  3: [
+    [26, 26],
+    [50, 50],
+    [74, 74],
+  ],
+  4: [
+    [28, 28],
+    [72, 28],
+    [28, 72],
+    [72, 72],
+  ],
+  5: [
+    [26, 26],
+    [74, 26],
+    [50, 50],
+    [26, 74],
+    [74, 74],
+  ],
+  6: [
+    [28, 24],
+    [72, 24],
+    [28, 50],
+    [72, 50],
+    [28, 76],
+    [72, 76],
+  ],
+};
+
+/** A die's face: pips for 0 to 6, the number for more (a Gamble die's 10). */
+function DieFace({ n, kind, className }: { n: number; kind: string; className?: string }) {
+  const color = kind === 'gamble' ? '#7c3aed' : kind === 'steady' ? '#0d9488' : kind === 'double' ? '#2563eb' : '#ffffff';
+  const ink = kind === 'plain' ? '#0f172a' : '#ffffff';
+  return (
+    <svg viewBox="0 0 100 100" className={className} aria-hidden>
+      <rect x="4" y="4" width="92" height="92" rx="20" fill={color} stroke="#0f172a" strokeWidth="5" />
+      {PIPS[n] ? (
+        PIPS[n].map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="9" fill={ink} />)
+      ) : (
+        <text x="50" y="54" textAnchor="middle" dominantBaseline="central" fontSize="56" fontWeight="800" fill={ink}>
+          {n}
+        </text>
+      )}
+    </svg>
+  );
+}
+
+/** The die, big, for the turn being played: tumbling through faces, then landing on its roll. */
+function BigDie({ die }: { die: NonNullable<Playback['die']> }) {
+  const [face, setFace] = useState(1);
+  const e = die.event;
+  const max = e.die === 'steady' ? 3 : 6;
+  useEffect(() => {
+    if (!die.rolling) return;
+    const id = setInterval(() => setFace(e.die === 'gamble' ? (Math.random() < 0.5 ? 0 : 10) : 1 + Math.floor(Math.random() * max)), 90);
+    return () => clearInterval(id);
+  }, [die.rolling, e.die, max]);
+  const total = e.roll.reduce((a, b) => a + b, 0);
+  return (
+    <div className="flex items-center gap-4" aria-live="polite">
+      {e.roll.map((r, i) => (
+        <div key={i} className={die.rolling ? 'quest-tumble' : 'quest-land'} style={{ animationDelay: `${i * 60}ms` }}>
+          <DieFace n={die.rolling ? face : r} kind={e.die} className="size-32 drop-shadow-[0_8px_16px_rgb(0_0_0/0.45)]" />
+        </div>
+      ))}
+      {!die.rolling && e.roll.length > 1 && <span className="font-heading quest-land text-8xl font-bold drop-shadow-lg">= {total}</span>}
+      {!die.rolling && <span className="sr-only">Rolled {total}</span>}
+    </div>
+  );
+}
+
+/** What just happened, big, over the bottom of the board. */
+function Toast({ e, v }: { e: QuestEvent; v: QuestView }) {
+  const line = eventLine(e, v);
+  if (!line) return null;
+  const p = v.pieces[e.piece];
+  const good = (e.t === 'space' && e.marbles > 0) || (e.t === 'box' && e.bought) || e.t === 'item' || (e.t === 'surprise' && e.card !== 'rockslide');
+  const big = e.t === 'box' && e.bought;
+  return (
+    <div
+      key={e.n}
+      className={cn(
+        'quest-toast absolute inset-x-0 mx-auto flex w-fit max-w-[92%] items-center gap-5 rounded-[2rem] px-8 py-4 text-white shadow-2xl',
+        big ? 'top-1/2 -translate-y-1/2 bg-amber-600/95 py-8 text-6xl' : 'bottom-6 text-4xl',
+        !big && (good ? 'bg-emerald-700/90' : e.t === 'duel' ? 'bg-slate-900/90' : 'bg-rose-800/90'),
+      )}
+    >
+      {p && <GoatBadge p={p} i={e.piece} className={big ? 'size-24' : 'size-16'} />}
+      {e.t === 'box' && <BoxGlyph className={big ? 'size-28' : 'size-14'} />}
+      {e.t === 'space' && e.marbles > 0 && <Marbles n={e.marbles} className="text-5xl" />}
+      {e.t === 'item' && <span className="text-(--brand-accent)">{ITEM_ICONS[e.item]}</span>}
+      {e.t === 'duel' && <Swords className="size-12" />}
+      <span className="font-heading font-bold text-balance">{line}</span>
+    </div>
+  );
+}
+
+/** "Ann's turn", sweeping across the board when a goat's turn starts. */
+function TurnBanner({ v }: { v: QuestView }) {
+  const t = v.turn;
+  if (!t) return null;
+  const p = v.pieces[t.piece]!;
+  return (
+    <div key={`${v.round}-${t.piece}-${v.order.indexOf(t.piece)}`} className="quest-banner-in pointer-events-none absolute inset-x-0 top-[38%] flex justify-center">
+      <div className="flex items-center gap-6 rounded-full py-3 pr-12 pl-3 text-white shadow-2xl" style={{ background: colorOf(t.piece) }}>
+        <GoatBadge p={p} i={t.piece} className="size-24 ring-4 ring-white" />
+        <span className="font-heading text-7xl font-bold">{pieceName(p, t.piece)}’s turn</span>
+      </div>
+    </div>
+  );
+}
+
+/** Plays a cue once each time `key` changes to a new value (not on the first render). */
+function useCueOn(key: string, cue: Cue | null, play: (c: Cue) => void) {
+  const was = useRef(key);
+  useEffect(() => {
+    if (was.current === key) return;
+    was.current = key;
+    if (cue) play(cue);
+  }, [key, cue, play]);
+}
+
+/** Ticks through the last 5 seconds of a clock someone's waiting on. */
+function useTicks(ms: number | null, on: boolean, play: (c: Cue) => void) {
+  const left = useSecondsLeft(ms);
+  useEffect(() => {
+    if (on && left !== null && left > 0 && left <= 5) play('tick');
+  }, [left, on, play]);
+}
+
 export function QuestTv({ view, room, connected, corner }: { view: unknown; room: RoomView; connected: boolean; corner: ReactNode }) {
   const v = view as QuestView;
   const full = useFullscreen();
-  const play = usePlayback(v);
+  const sound = useSound();
+  const play = usePlayback(v, sound.play);
   const t = v.turn;
-  const line = play.showing ? eventLine(play.showing, v) : null;
   const people = Object.fromEntries(v.pieces.flatMap((p) => p.players.map((q) => [q.key, { name: q.name, picture: q.picture }])));
   const mg = v.minigame;
   void room;
 
+  useCueOn(`${v.round}-${v.phase === 'round'}`, v.phase === 'round' ? 'round' : null, sound.play);
+  useCueOn(`${v.round}-${v.turnAt}-${t?.piece ?? -1}`, t && v.phase === 'roll' ? 'turn' : null, sound.play);
+  useCueOn(`${v.phase}`, v.phase === 'payout' ? 'payout' : v.phase === 'over' ? 'win' : v.phase === 'intro' ? 'go' : null, sound.play);
+  useTicks(v.endsIn, v.phase === 'roll' || v.phase === 'intro' || v.phase === 'fork' || v.phase === 'duel', sound.play);
+
   let over: ReactNode = null;
   if (v.phase === 'round')
     over = (
-      <TvCard>
-        <p className="text-3xl tracking-[0.3em] uppercase opacity-80">{v.double ? 'Double marbles' : 'Webecke Quest'}</p>
-        <p className="font-heading text-[9rem] leading-none font-bold">Round {v.round}</p>
-        <p className="text-3xl opacity-80">{v.round === 1 ? 'In a random order' : 'Last place goes first'}</p>
+      <TvCard key={`round-${v.round}`}>
+        <p className="text-3xl tracking-[0.3em] uppercase opacity-80">{v.double ? 'Double marbles!' : v.round === v.rounds ? 'The last round' : 'Webecke Quest'}</p>
+        <p className="font-heading text-[10rem] leading-none font-bold">Round {v.round}</p>
+        <p className="text-3xl opacity-80">
+          of {v.rounds} · {v.round === 1 ? 'goats go in a random order' : 'last place goes first'}
+        </p>
       </TvCard>
     );
   else if (v.phase === 'intro' && mg) {
     const S = MINIGAME_SCREENS[mg.id];
     over = (
-      <TvCard>
-        <S.Icon className="size-28" />
+      <TvCard key={`intro-${mg.id}`}>
+        <p className="text-3xl tracking-[0.3em] uppercase opacity-80">{v.double ? 'Minigame · double marbles' : 'Minigame'}</p>
+        <S.Icon className="text-(--brand-accent) size-28" />
         <p className="font-heading text-8xl font-bold">{mg.name}</p>
         <p className="max-w-4xl text-4xl text-balance">{mg.how}</p>
         <p className="text-2xl opacity-80">{mg.controls}</p>
-        <ul className="flex flex-wrap justify-center gap-3">
+        <ul className="flex max-w-6xl flex-wrap justify-center gap-3">
           {mg.players.map((k) => (
-            <li key={k} className={cn('flex items-center gap-2 rounded-full px-4 py-2 text-2xl', mg.ready.includes(k) ? 'bg-emerald-500/30' : 'bg-white/10 opacity-60')}>
+            <li key={k} className={cn('flex items-center gap-2 rounded-full px-4 py-2 text-2xl transition', mg.ready.includes(k) ? 'bg-emerald-500/35' : 'bg-white/10 opacity-60')}>
               <Avatar name={people[k]?.name ?? ''} src={people[k]?.picture ?? null} className="size-10" />
               {people[k]?.name}
               {mg.ready.includes(k) && <Check className="size-6" />}
@@ -886,25 +1054,30 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
           ))}
         </ul>
         <p className="text-3xl tabular-nums opacity-80">
-          Say ready on your phone · <TvSeconds ms={v.endsIn} />
+          Say you’re ready on your phone · <TvSeconds ms={v.endsIn} />
         </p>
       </TvCard>
     );
   } else if (v.phase === 'minigame' && mg) {
     const S = MINIGAME_SCREENS[mg.id];
     over = (
-      <div className="absolute inset-0 overflow-hidden rounded-[2rem] bg-slate-950/90 text-white">
+      <div className="quest-card absolute inset-0 overflow-hidden rounded-[2rem] bg-slate-950/92 text-white">
         {mg.duel && (
-          <p className="font-heading absolute inset-x-0 top-4 text-center text-4xl font-bold">
-            Duel: {pieceName(v.pieces[mg.duel.a], mg.duel.a)} vs {pieceName(v.pieces[mg.duel.b], mg.duel.b)}
-          </p>
+          <div className="absolute inset-x-0 top-4 flex items-center justify-center gap-6 text-4xl font-bold">
+            <GoatBadge p={v.pieces[mg.duel.a]!} i={mg.duel.a} className="size-16" />
+            <span className="font-heading">{pieceName(v.pieces[mg.duel.a], mg.duel.a)}</span>
+            <Swords className="text-(--brand-accent) size-12" />
+            <span className="font-heading">{pieceName(v.pieces[mg.duel.b], mg.duel.b)}</span>
+            <GoatBadge p={v.pieces[mg.duel.b]!} i={mg.duel.b} className="size-16" />
+            <span className="text-2xl opacity-80">for {mg.duel.stakes === 'box' ? 'a Box' : `${DUEL_MARBLES} marbles`}</span>
+          </div>
         )}
         <S.Tv view={mg.view} people={people} players={mg.players} you={null} send={() => {}} disabled />
       </div>
     );
   } else if (v.phase === 'payout')
     over = (
-      <TvCard>
+      <TvCard key="payout">
         <div className="w-full max-w-4xl">
           <Payout v={v} big />
         </div>
@@ -912,76 +1085,97 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
     );
   else if (v.phase === 'bonus')
     over = (
-      <TvCard>
+      <TvCard key="bonus">
         <p className="font-heading text-8xl font-bold">Bonus Boxes</p>
         <BonusList v={v} big />
       </TvCard>
     );
   else if (v.phase === 'over')
     over = (
-      <TvCard>
-        <Trophy className="text-(--brand-accent) size-28" />
+      <TvCard key="over">
+        <Trophy className="text-(--brand-accent) size-32" />
         <p className="font-heading max-w-5xl text-8xl font-bold text-balance">{winnerLine({ ...v, you: null })}</p>
+        <Podium v={v} />
       </TvCard>
     );
 
   let status: ReactNode = null;
-  if (t && v.phase !== 'round' && v.phase !== 'intro' && v.phase !== 'minigame') {
+  if (t && (v.phase === 'roll' || v.phase === 'fork' || v.phase === 'shop' || v.phase === 'duel' || v.phase === 'moved')) {
     const who = pieceName(v.pieces[t.piece], t.piece);
     const roller = people[t.roller ?? '']?.name;
-    status =
-      v.phase === 'roll'
-        ? `${who}: ${roller && v.pieces[t.piece]!.players.length > 1 ? `${roller} rolls` : 'roll on your phone'}`
-        : v.phase === 'fork'
-          ? `${who}: pick a way`
-          : v.phase === 'shop'
-            ? `${who} is shopping`
-            : v.phase === 'duel'
-              ? `${who} is calling a duel`
-              : who;
+    const team = v.pieces[t.piece]!.players.length > 1;
+    status = (
+      <span className="flex min-w-0 items-center justify-end gap-3">
+        <GoatBadge p={v.pieces[t.piece]!} i={t.piece} className="size-12" />
+        <span className="truncate">
+          {v.phase === 'roll'
+            ? `${team && roller ? roller : who}: roll on your phone`
+            : v.phase === 'fork'
+              ? `${who}: steep way or easy way?`
+              : v.phase === 'shop'
+                ? `${who} is shopping`
+                : v.phase === 'duel'
+                  ? `${who} is picking a rival…`
+                  : who}
+        </span>
+      </span>
+    );
   }
-  const lastRoll = [...v.events].reverse().find((e) => e.t === 'roll' && e.piece === t?.piece);
+  const boardLive = !over || v.phase === 'minigame';
 
   return (
     <main className="quest-sky grid h-svh grid-cols-[minmax(0,1fr)_24rem] gap-6 overflow-hidden p-6 text-white">
       <section className="flex min-h-0 min-w-0 flex-col gap-4">
         <header className="flex items-center gap-6 text-3xl">
-          <span className="font-heading font-bold">
-            Round {v.round} of {v.rounds}
+          <span className="font-heading shrink-0 font-bold">
+            Round {v.round} <span className="opacity-70">of {v.rounds}</span>
           </span>
-          {v.double && <span className="text-(--brand-accent) font-semibold">Double marbles</span>}
-          <span className="flex-1 truncate text-right opacity-90">{status}</span>
-          {lastRoll && lastRoll.t === 'roll' && v.phase !== 'roll' && (
-            <span className="flex items-center gap-2 rounded-2xl bg-white/15 px-4 py-1">
-              <Dices className="size-8" /> {lastRoll.roll.join(' + ')}
+          {v.double && <span className="text-(--brand-accent) shrink-0 font-semibold">Double marbles</span>}
+          <span className="min-w-0 flex-1">{status}</span>
+          {v.phase !== 'minigame' && v.phase !== 'over' && v.phase !== 'moved' && (
+            <span className="shrink-0 rounded-2xl bg-black/25 px-4 py-1 tabular-nums">
+              <TvSeconds ms={v.endsIn} />
             </span>
           )}
-          {v.phase !== 'minigame' && v.phase !== 'over' && <TvSeconds ms={v.endsIn} />}
         </header>
         <div className="relative min-h-0 flex-1">
           <Board v={v} play={play} />
-          {line && (
-            <p className="absolute inset-x-0 bottom-6 mx-auto w-fit max-w-[90%] rounded-full bg-slate-950/80 px-8 py-3 text-center text-4xl font-semibold shadow-lg">
-              {line}
-            </p>
+          {boardLive && play.die && v.phase !== 'round' && (
+            <div className="absolute top-6 left-6">
+              <BigDie die={play.die} />
+            </div>
           )}
+          {boardLive && v.phase === 'roll' && <TurnBanner v={v} />}
+          {boardLive && play.showing && <Toast e={play.showing} v={v} />}
           {over}
         </div>
       </section>
       <aside className="flex min-h-0 flex-col gap-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           {corner}
-          {full.can && (
-            <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle} className="text-white hover:bg-white/10">
-              <Maximize />
+          <span className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size={sound.blocked ? 'default' : 'icon'}
+              aria-label={sound.on && !sound.blocked ? 'Turn off sound' : 'Turn on sound'}
+              onClick={sound.toggle}
+              className={cn('hover:bg-white/10', sound.blocked ? 'text-(--brand-accent)' : 'text-white')}
+            >
+              {sound.on && !sound.blocked ? <Volume2 /> : <VolumeX />}
+              {sound.blocked && 'Turn on sound'}
             </Button>
-          )}
+            {full.can && (
+              <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle} className="text-white hover:bg-white/10">
+                <Maximize />
+              </Button>
+            )}
+          </span>
         </div>
-        <p className="flex items-center gap-2 text-xl opacity-80">
-          <BoxGlyph className="size-7" /> A Box costs <Marbles n={v.box.price} />
+        <p className="flex items-center gap-2 rounded-2xl bg-black/20 px-4 py-2 text-xl">
+          <BoxGlyph className="size-9" /> A Box at the summit: <Marbles n={v.box.price} className="font-bold" />
         </p>
         <div className="min-h-0 flex-1 overflow-hidden">
-          <Standings v={v} big tv />
+          <Standings v={v} big tv counts={play.counts} />
         </div>
         {!connected && (
           <p className="flex items-center gap-2 opacity-75">
@@ -993,8 +1187,31 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
   );
 }
 
+/** The top three goats, at the end. */
+function Podium({ v }: { v: QuestView }) {
+  const top = v.pieces
+    .map((p, i) => ({ p, i }))
+    .sort((a, b) => a.p.place - b.p.place)
+    .slice(0, 3);
+  return (
+    <ol className="flex items-end justify-center gap-6">
+      {top.map(({ p, i }) => (
+        <li key={i} className={cn('flex w-64 flex-col items-center gap-3 rounded-3xl border border-white/15 bg-white/10 p-6', p.place === 1 && 'ring-(--brand-accent) ring-4')}>
+          <span className="font-heading text-(--brand-accent) text-4xl font-bold">{p.place}</span>
+          <GoatBadge p={p} i={i} className={p.place === 1 ? 'size-24' : 'size-16'} />
+          <span className="w-full truncate text-3xl font-semibold">{pieceName(p, i)}</span>
+          <span className="flex items-center gap-4 text-3xl">
+            <Boxes n={p.boxes} className="font-bold" />
+            <Marbles n={p.marbles} />
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function TvCard({ children }: { children: ReactNode }) {
-  return <div className="quest-card absolute inset-0 flex flex-col items-center justify-center gap-6 rounded-[2rem] bg-slate-950/85 p-10 text-center text-white">{children}</div>;
+  return <div className="quest-card absolute inset-0 flex flex-col items-center justify-center gap-6 rounded-[2rem] bg-slate-950/85 p-10 text-center text-white backdrop-blur-sm">{children}</div>;
 }
 
 function TvSeconds({ ms }: { ms: number | null }) {
