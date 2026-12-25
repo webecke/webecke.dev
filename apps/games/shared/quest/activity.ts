@@ -29,4 +29,16 @@ export const questActivity: Activity<QuestData, QuestSettings, QuestMessage> = {
   },
   view,
   result,
+  // A minigame's live moves (where each bee is, ten times a second), from a player to the
+  // TVs, tagged with the minigame's id: never saved, and the rules don't need them.
+  stream: { player: { parse: parseStream, to: 'tvs' } },
 };
+
+/** How big one can be: a few numbers. */
+const STREAM_BYTES = 200;
+
+function parseStream(raw: unknown): unknown | null {
+  const o = raw as { mg?: unknown; m?: unknown };
+  if (typeof o?.mg !== 'string' || !Object.hasOwn(MINIGAMES, o.mg) || o.m === undefined) return null;
+  return JSON.stringify(o).length <= STREAM_BYTES ? { mg: o.mg, m: o.m } : null;
+}

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { plausible } from '../shared/arcade';
 import { testDb } from './d1';
-import { BEE_X, GROUND_Y, HIT_RY, TRUNK_W, WORLD_H, flap, gapHalfFor, hitsTrunk, newRun, step, type BeeState } from '../shared/buzzybee';
+import { BEE_X, GROUND_Y, HIT_RY, TRUNK_W, WORLD_H, flap, gapHalfFor, glide, hitsTrunk, newRun, step, type BeeState } from '../shared/buzzybee';
 
 /** Runs the game, flapping whenever the bee drops below the next gap's middle. */
 function autoplay(s: BeeState, ms: number) {
@@ -117,6 +117,30 @@ async function call(env: Env, user: WebeckeUser | null, path: string, body?: unk
   const res = await routeApi(new Request(`https://games.webecke.dev${path}`, init), env, user, new Date());
   return { status: res.status, body: (await res.json()) as Record<string, any> };
 }
+
+describe("Buzzy Bee's meadow on its own (Quest's TV)", () => {
+  it('is the meadow a bee that never bumps flies, trunk for trunk', () => {
+    for (const seed of [1, 7, 42, 1234]) {
+      // A bee held in the middle of each gap as it comes, so she never bumps.
+      const bee = newRun(seed);
+      flap(bee);
+      const meadow = newRun(seed);
+      flap(meadow);
+      for (let ms = 0; ms < 30_000; ms += 16) {
+        const next = bee.trunks.find((p) => p.x + TRUNK_W > BEE_X - 20);
+        bee.y = next ? next.gapY : WORLD_H * 0.44;
+        bee.vy = 0;
+        step(bee, 16);
+        expect(bee.phase).toBe('play');
+      }
+      glide(meadow, bee.t);
+      expect(meadow.t).toBe(bee.t);
+      expect(meadow.score).toBe(bee.score);
+      expect(meadow.score).toBeGreaterThan(10);
+      expect(meadow.trunks.map((p) => [p.id, p.x, p.gapY, p.gapHalf])).toEqual(bee.trunks.map((p) => [p.id, p.x, p.gapY, p.gapHalf]));
+    }
+  });
+});
 
 describe("Buzzy Bee's leaderboard", () => {
   it('keeps her runs apart from the other arcade games', async () => {

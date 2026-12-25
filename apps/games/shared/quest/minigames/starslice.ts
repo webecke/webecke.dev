@@ -19,7 +19,7 @@ export const STARSLICE_MAX_SCORE = 60;
 export const starslice = scoreRace({
   id: 'starslice',
   name: 'Star Slice Race',
-  how: 'Slice the stars, not the rocks, and don’t let any fall. Most stars in 40 seconds wins.',
+  how: 'Slice the stars, not the rocks, and don’t let any fall. Out of hearts and you’re out. The last one slicing wins, or the most stars at 40 seconds.',
   controls: 'Swipe across a star, or tap it',
   runMs: STARSLICE_RUN_MS,
   maxScore: STARSLICE_MAX_SCORE,
