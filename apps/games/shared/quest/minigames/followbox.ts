@@ -5,8 +5,9 @@
  * (`../kits/watch.ts`) does the rest.
  *
  * A round's question is where the marble starts and the swaps, from the seed; where it
- * ends up is worked out from them (`truth`), so it isn't in the clue the pages get. A phone
- * could still follow the swaps itself: a family game, not a vault. No React.
+ * ends up is worked out from them (`truth`). TVs get the start and the swaps to draw the
+ * shuffle (`clue`); phones only pick, so they get how many Boxes (`playerClue`) and nothing
+ * the answer could be followed from. No React.
  */
 import { watchGame } from '../kits/watch';
 
@@ -42,6 +43,11 @@ export interface FollowQuestion {
 /** Where the marble ends up, and how many Boxes there were (for the labels). */
 export interface FollowTruth {
   slot: number;
+  boxes: number;
+}
+
+/** What phones get: how many Boxes to pick from. */
+export interface FollowPlayerClue {
   boxes: number;
 }
 
@@ -111,6 +117,7 @@ export const followbox = watchGame<FollowQuestion, number>({
   parseAnswer: (raw) => (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw < 4 ? raw : null),
   score: followScore,
   truth: (q): FollowTruth => ({ slot: marbleAt(q), boxes: q.boxes }),
-  // The start and the swaps, never where it ends up.
+  // The start and the swaps, never where it ends up; and phones not even those.
   clue: (q): FollowQuestion => ({ boxes: q.boxes, start: q.start, swaps: q.swaps, stepMs: q.stepMs }),
+  playerClue: (q): FollowPlayerClue => ({ boxes: q.boxes }),
 });

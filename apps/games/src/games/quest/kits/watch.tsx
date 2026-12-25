@@ -10,10 +10,11 @@
  */
 import { Avatar, cn } from '@webecke/ui';
 import { Check, Crown } from 'lucide-react';
-import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import type { WatchView } from '../../../../shared/quest/kits/watch';
 import { nameOf, type MinigameProps, type MinigameScreens } from '../minigames/types';
-import { RulesPractice } from './practice';
+import { RulesPractice, useInPractice } from './practice';
+import { showStartOf, steadyStart, type ShowStart } from './watch-clock';
 
 /** When the show starts and ends, on this page's clock. */
 export interface ShowClock {
@@ -58,9 +59,12 @@ export interface WatchScreens<C, T, P = C> {
 
 /** The view's times, on this page's clock. */
 function useClock(v: WatchView): ShowClock & { answerEndAt: number; phaseEndAt: number } {
+  const start = useRef<ShowStart | null>(null);
   return useMemo(() => {
     const now = Date.now();
-    return { startAt: now + v.showIn - (v.showIn > 0 ? 0 : v.showMs - v.showEndsIn), endAt: now + v.showEndsIn, answerEndAt: now + v.answerEndsIn, phaseEndAt: now + (v.endsIn ?? 0) };
+    start.current = steadyStart(start.current, showStartOf(v, now));
+    const startAt = start.current.at;
+    return { startAt, endAt: startAt + v.showMs, answerEndAt: now + v.answerEndsIn, phaseEndAt: now + (v.endsIn ?? 0) };
     // A new view brings fresh times; only they matter.
   }, [v]);
 }
@@ -85,11 +89,13 @@ export function watchScreens<C, T, P = C>(g: WatchScreens<C, T, P>): MinigameScr
     const [sent, setSent] = useState<number | null>(null);
     const answered = !!v.you?.answered || sent === v.round;
     const open = v.phase === 'answer' || (v.answerDuring && v.phase === 'show');
+    // In a practice run the show is the small screen just above.
+    const tv = useInPractice() ? 'the screen above' : 'the TV';
     if (!v.you) return <Big>Watch the TV!</Big>;
     if (v.phase === 'ready')
       return (
         <Big sub={`Round ${v.round + 1} of ${v.rounds}`}>
-          <span className="quest-qd-pop inline-block">Eyes on the TV…</span>
+          <span className="quest-qd-pop inline-block">Eyes on {tv}…</span>
         </Big>
       );
     if (v.phase === 'final' || v.phase === 'done') {
@@ -106,8 +112,8 @@ export function watchScreens<C, T, P = C>(g: WatchScreens<C, T, P>): MinigameScr
         </Big>
       );
     }
-    if (answered) return <Big sub="Watch the TV for the answer">Locked in</Big>;
-    if (!open || v.clue === null) return <Big sub="The answer’s on your phone after">Watch the TV!</Big>;
+    if (answered) return <Big sub={`Watch ${tv} for the answer`}>Locked in</Big>;
+    if (!open || v.clue === null) return <Big sub="You answer here after">{tv === 'the TV' ? 'Watch the TV!' : 'Watch the screen above!'}</Big>;
     const left = Math.max(0, Math.ceil((clock.answerEndAt - now) / 1000));
     return (
       <div className="flex flex-col gap-3">
@@ -139,7 +145,7 @@ export function watchScreens<C, T, P = C>(g: WatchScreens<C, T, P>): MinigameScr
     const now = useNow(v.phase === 'ready' || v.phase === 'answer', 250);
     if (v.phase === 'ready')
       return (
-        <Center>
+        <Center p={p}>
           <p className="text-3xl font-semibold opacity-80">
             Round {v.round + 1} of {v.rounds}
           </p>
@@ -153,7 +159,7 @@ export function watchScreens<C, T, P = C>(g: WatchScreens<C, T, P>): MinigameScr
     const showing = v.clue !== null;
     const revealed = v.phase === 'reveal';
     return (
-      <div className="flex h-full flex-col items-center gap-4 px-12 pt-16 pb-6">
+      <div className={cn('flex h-full flex-col items-center gap-4 px-12 pb-6', duelTop(p))}>
         <p className="font-heading text-4xl font-bold tabular-nums" role="status">
           {revealed && v.truth !== null
             ? g.truthLabel(v.truth as T)
@@ -190,8 +196,11 @@ function Big({ children, sub, mine }: { children: ReactNode; sub?: string; mine?
   );
 }
 
-function Center({ children }: { children: ReactNode }) {
-  return <div className="flex h-full flex-col items-center justify-center gap-6 px-16 pt-16 pb-8">{children}</div>;
+/** Room at the top: in a duel, Quest's TV puts the two names and the stakes across it. */
+const duelTop = (p: MinigameProps) => (p.players.length <= 2 ? 'pt-24' : 'pt-16');
+
+function Center({ p, children }: { p: MinigameProps; children: ReactNode }) {
+  return <div className={cn('flex h-full flex-col items-center justify-center gap-6 px-16 pb-8', duelTop(p))}>{children}</div>;
 }
 
 function Face({ p, k, size, dim }: { p: MinigameProps; k: string; size: string; dim?: boolean }) {
@@ -253,7 +262,7 @@ function Totals({ p, v, final }: { p: MinigameProps; v: WatchView; final?: boole
   const rows = two ? Math.ceil(n / 2) : n;
   const rowH = rows <= 4 ? 5 : rows <= 8 ? 3.6 : rows <= 10 ? 2.6 : 2.2;
   return (
-    <Center>
+    <Center p={p}>
       <p className={cn('font-heading font-bold', two ? 'text-6xl' : 'text-7xl')}>{winners.length === 0 ? 'Nobody scored!' : winners.length === 1 ? `${nameOf(p, winners[0]!)} wins!` : 'A tie at the top!'}</p>
       <ol
         className={cn('w-full', two ? 'grid max-w-6xl grid-flow-col grid-cols-2 gap-x-16 gap-y-2' : 'flex max-w-4xl flex-col gap-2')}

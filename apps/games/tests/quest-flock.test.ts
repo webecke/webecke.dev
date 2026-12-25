@@ -91,7 +91,23 @@ describe('Count the Flock', () => {
     for (const raw of [-1, 200, 1.5, '7', null, undefined, NaN, Infinity]) expect(parseFlockAnswer(raw)).toBeNull();
   });
 
-  it('sends pages the paths but not the count until the reveal, then scores everyone', () => {
+  it('tells phones which kinds ran from round 2, still not how many', () => {
+    const seats = ['Ann', 'Ben'].map((n) => ({ key: n.toLowerCase(), name: n, picture: null, accountId: null }) as ActivitySeat);
+    let t = Date.parse('2026-12-25T19:00:00Z');
+    const ctx = (): ActivityCtx => ({ now: new Date(t), rand: () => 0.42 });
+    let d = flock.start(seats, ctx());
+    // On to round 3's show: everything times out.
+    while (d.round < 2 || d.phase !== 'show') {
+      t = d.until;
+      d = flock.timeout(d, ctx())!;
+    }
+    const kinds = new Set(makeFlock(d.seed, 2).runners.map((r) => r.kind));
+    const phone = flock.view(d, { seat: 'ann', host: { key: 'ann', name: 'Ann' }, online: new Set(), tv: false, runner: false, now: t }) as WatchView;
+    expect(phone.clue).toEqual({ kinds: (['goat', 'sheep', 'dog'] as const).filter((k) => kinds.has(k)) });
+    expect(kinds.has('dog')).toBe(true);
+  });
+
+  it('sends the TV the paths, phones only the kinds, and nobody the count until the reveal, then scores everyone', () => {
     let t = Date.parse('2026-12-25T19:00:00Z');
     const ctx = (): ActivityCtx => ({ now: new Date(t), rand: () => 0.42 });
     const look = (seat: string | null): Looking => ({ seat, host: { key: 'ann', name: 'Ann' }, online: new Set(), tv: seat === null, runner: false, now: t });
@@ -103,13 +119,16 @@ describe('Count the Flock', () => {
     let d = next(flock.start(seats, ctx()));
     expect(d.phase).toBe('show');
     const count = makeFlock(d.seed, 0).count;
-    for (const k of ['ann', null]) {
-      const v = flock.view(d, look(k)) as WatchView;
-      expect(v.truth).toBeNull();
-      const clue = v.clue as FlockClue;
-      expect(clue.runners.length).toBeGreaterThan(0);
-      expect('count' in clue).toBe(false);
-    }
+    // The TV gets the runners to draw, never the count.
+    const tv = flock.view(d, look(null)) as WatchView;
+    expect(tv.truth).toBeNull();
+    const clue = tv.clue as FlockClue;
+    expect(clue.runners.length).toBeGreaterThan(0);
+    expect('count' in clue).toBe(false);
+    // A phone only asks: it gets which kinds ran, and nothing to count.
+    const phone = flock.view(d, look('ann')) as WatchView;
+    expect(phone.truth).toBeNull();
+    expect(phone.clue).toEqual({ kinds: ['goat'] });
     d = next(d);
     expect(d.phase).toBe('answer');
     for (const [k, a] of [['ann', count], ['ben', count + 1], ['cat', count + 9]] as const) {

@@ -847,7 +847,8 @@ then marbles: they "won all the marbles".
   minigame star, the marble finder and the duelist at the end.
 - **Minigames** (`shared/quest/minigames/`): each is a `Minigame` (`minigame.ts`: its rules
   as plain functions, like an activity's, and its places). Quest's own are **Dial** (Tuned
-  In's one dial) and **Quick Draw** (tap on GO). The rest are a game's rules fitted to a
+  In's one dial) and **Quick Draw** (tap on GO; after it each phone says how you did, and
+  everyone's place). The rest are a game's rules fitted to a
   **kit** (`shared/quest/kits/`, screens in `src/games/quest/kits/`), in a few lines each:
   - **Speed duel** (`speedDuel`): a table game's own rules with 3 seconds a move (out of
     time, a careless computer move is played for you). A duel is one board; a round pairs
@@ -901,9 +902,12 @@ then marbles: they "won all the marbles".
     seed), the answer (after the show, or during it for a game whose answer is a moment
     in it, `answerDuring`), then the reveal: the right answer, everyone's answers and
     points. Points add up, most first. The right answer reaches no page before the
-    reveal. A game brings its question, scoring, the TV's `Show` and the phone's
+    reveal. Each page keeps one start for a round's show (`kits/watch-clock.ts`: the
+    earliest view that knew it), so the views that keep coming after it (each answer brings
+    one) don't move what the TV draws. In a duel the TV leaves room at the top for the
+    duel's names. A game brings its question, scoring, the TV's `Show` and the phone's
     `Answer` (`src/games/quest/kits/watch.tsx`), and can show you your own answer on
-    your phone at the reveal (`mine`), and a game whose show gives the answer away gives
+    your phone at the reveal (`mine`), and a game whose show the answer could be worked out from gives
     phones a `playerClue` instead (only TVs get the `clue`); the answer time and the
     reveal can be longer, or follow the question (`answerMs`, `revealMs`). **Stop the
     Clock** (`stopclock`): the TV's stopwatch counts up to a target (7 to 13 seconds,
@@ -914,12 +918,12 @@ then marbles: they "won all the marbles".
     about 6 seconds, and everyone types how many; 3 rounds of about 8, 15 and 25, with
     sheep (and a dog) that don't count from round 2. The flock (each runner's lane, way,
     speed and start) comes from the seed, every runner is wholly on screen for at least
-    a second, and pages get the paths, never the count. Exact scores 5, then 3, 2, 1 a
+    a second; the TV gets the paths, phones only which kinds ran, and no page the count. Exact scores 5, then 3, 2, 1 a
     step off (a step is a tenth of the flock). The reveal counts the goats off and puts
     the guesses on a number line; the art is `minigames/flock-art.tsx`. **Follow the
     Box** (`followbox`): a shell game with Quest's Box and a marble; the Boxes swap
-    along arcs from the seed (the clue is the start and the swaps; `truth` is where it
-    ends up), faster each round (5 swaps, then 8, then 11; the last round has 4 Boxes),
+    along arcs from the seed (the TV's clue is the start and the swaps, phones get only
+    how many Boxes; `truth` is where it ends up), faster each round (5 swaps, then 8, then 11; the last round has 4 Boxes),
     and phones pick a numbered, colored spot (5 points, 1 or 2 more for a quick one).
     The TV draws it from `startAt`, so a late TV joins mid-shuffle. Over 12 players, the
     final totals are two columns. **Copycat** (`copycat`): the TV lights four marbles

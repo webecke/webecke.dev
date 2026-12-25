@@ -11,10 +11,10 @@
  * up over the rounds, most first. A game knows nothing of Quest. No React.
  *
  * The right answer (`truth`) reaches no page before the reveal. What the TV draws during
- * the show (`clue`) goes to phones too, so a game whose clue gives the answer away (where
- * the marble ends up) leaves that to the drawing: a family game, not a vault. A game whose
- * show *is* the answer (Copycat's order) gives phones `playerClue` instead: only TVs get
- * the `clue`.
+ * the show (`clue`) goes to phones too, unless the game gives phones a `playerClue` of their
+ * own: a game whose show the answer could be worked out from (Copycat's order, Follow the
+ * Box's swaps, Count the Flock's runners) gives phones just what they need to answer, and
+ * only TVs get the `clue`.
  */
 import { rankBy, type Minigame } from '../minigame';
 
