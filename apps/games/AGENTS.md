@@ -43,8 +43,11 @@ the last 30 days, ids only; the page looks names up with `usePeople()`.
 
 **Turn notifications** (`worker/turns.ts`; `"notify": true` in `app.json`) go to the same
 games: when a seat gets the move, "Ann played, it's your turn in Chess" ("It's your turn
-in Chess" when a game starts or its clock moved it on), and when a game ends, who won ("You
-won Chess", "Ann won Chess", "Chess ended in a draw"). The words are the same for every game,
+in Chess" when a game starts or its clock moved it on), when a game ends, who won ("You
+won Chess", "Ann won Chess", "Chess ended in a draw"), and playing again: "Ann wants
+another game of Chess" to everyone who hasn't asked yet (a table's another game, Tack's
+rematch), then "Ben said yes to another game of Chess" when the last one does and it
+starts (with ": your turn" for whoever moves first). The words are the same for every game,
 and each game's name for them is in `SEAT_NAMES` (`shared/seats.ts`; a test checks it
 matches `src/games/index.ts`). Only people who turned them on get them, never someone who
 has that game open, never computer players. A tap opens the game (`seatPath`), and each
