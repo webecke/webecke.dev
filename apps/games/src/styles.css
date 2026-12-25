@@ -5186,6 +5186,62 @@ html.play-full .party-pause {
   from { transform: translateX(12rem); opacity: 0; }
 }
 
+/* The pick step (moments/Picking.tsx, and the phone's picker): a piece bounces onto its team's card,
+   faces hop in as people join, a team that's set glows in its color. */
+.quest-token-in { transform-origin: 50% 100%; animation: quest-token-in 0.8s cubic-bezier(0.3, 1.2, 0.5, 1) both; }
+@keyframes quest-token-in {
+  0% { transform: translateY(-40%) scale(0.6); opacity: 0; }
+  45% { transform: translateY(0) scale(1.14, 0.86); opacity: 1; }
+  70% { transform: translateY(-6%) scale(0.97, 1.04); }
+  100% { transform: none; }
+}
+.quest-pick-glow { background: radial-gradient(70% 60% at 50% 30%, color-mix(in oklab, var(--who) 60%, transparent), transparent 78%); }
+.quest-pick-set { box-shadow: 0 0 0 0.22rem var(--who), 0 0 2.2rem 0.2rem color-mix(in oklab, var(--who) 55%, transparent); }
+.quest-pick-pulse { animation: quest-pick-pulse 2.2s ease-in-out infinite; }
+@keyframes quest-pick-pulse { 50% { box-shadow: 0 0 0 0.22rem var(--who), 0 0 3.6rem 0.6rem color-mix(in oklab, var(--who) 75%, transparent); } }
+.quest-pick-bob { animation: quest-pick-bob 2.8s ease-in-out infinite; }
+/* Quest's pick step on the TV, a card in a grid of many: its piece, faces and words grow with
+   the card (container units; the card is the container), with sizes in rem first for
+   browsers without them. */
+.quest-pick-w {
+  grid-template-columns: 6.6rem 1fr;
+  grid-template-columns: min(46cqw, 80cqh) 1fr;
+  gap: 0.5rem 0.6rem;
+  gap: 3cqh 2cqw;
+  padding: 0.9rem 1rem;
+  padding: 6cqh 4cqw;
+}
+.quest-pick-w-token { height: 7.8rem; height: min(70cqh, 44cqw); }
+.quest-pick-w-ask {
+  width: 6.4rem; height: 6.4rem; font-size: 3.4rem;
+  width: min(50cqh, 30cqw); height: min(50cqh, 30cqw); font-size: min(30cqh, 18cqw);
+}
+.quest-pick-w-faces { gap: 0.35rem; gap: 4cqh 2cqw; }
+.quest-pick-w-face {
+  width: 2.5rem; height: 2.5rem;
+  width: min(calc(62cqh / var(--rows, 1) - 9cqh), calc(40cqw / var(--per, 2)));
+  height: min(calc(62cqh / var(--rows, 1) - 9cqh), calc(40cqw / var(--per, 2)));
+}
+.quest-pick-w-name {
+  font-size: 0.95rem; max-width: 3.2rem;
+  font-size: min(7cqh, 5cqw, 1.6rem);
+  max-width: min(calc(62cqh / var(--rows, 1) - 9cqh), calc(40cqw / var(--per, 2)));
+}
+.quest-pick-w-status { font-size: 1.1rem; font-size: min(8.5cqh, 5cqw); }
+.quest-face-in { animation: quest-face-in 0.55s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+@keyframes quest-face-in {
+  from { transform: translateY(-2.4rem) scale(0.3); opacity: 0; }
+}
+.quest-face-out { pointer-events: none; animation: quest-face-out 0.45s ease-in both; }
+@keyframes quest-face-out {
+  to { transform: translateY(1.6rem) scale(0.3); opacity: 0; }
+}
+@keyframes quest-pick-bob { 50% { transform: translateY(-0.45rem); } }
+@media (prefers-reduced-motion: reduce) {
+  .quest-token-in, .quest-pick-pulse, .quest-pick-bob, .quest-face-in { animation: none !important; }
+  .quest-face-out { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .quest-moment, .quest-moment * { animation: none !important; transition: none !important; }
   .quest-moment .quest-rain, .quest-moment .quest-m-confetti, .quest-moment .quest-drop, .quest-moment .quest-spark, .quest-moment .quest-impact,

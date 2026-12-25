@@ -8,7 +8,13 @@
  * pick a way at a fork, or to shop when passing the Shop; passing the Box buys it if you
  * can pay), then whatever the space does. On a line map the Box waits at the summit and
  * every goat that reaches it goes back to the start, then on with any steps left; on a loop
- * or a grid it's delivered to another spot once bought, and the buyer walks on. No React.
+ * or a grid it's delivered to another spot once bought, and the buyer walks on.
+ *
+ * Before round 1 everyone picks (`pick`): solo, each person is their own team at once; with
+ * teams, people make a team or join one with room (the setting is the most a team can be),
+ * and a team's first person (its maker) picks its piece and color, none shared. The host can
+ * start any time, and the step starts by itself at its deadline: anyone not on a team is
+ * dealt to one, and a team missing a piece or color gets a free one. No React.
  */
 import type { ActivityChange, ActivityCtx, ActivitySeat, Looking, Result } from '../party/activity';
 import { placesOf } from '../party/activity';
@@ -17,6 +23,7 @@ import { stepsFrom, type MapId, type QuestMap, type SpaceKind } from './map';
 import { MAPS } from './maps/index';
 import { rankBy } from './minigame';
 import { MINIGAMES, MINIGAME_IDS, type MinigameId } from './minigames/index';
+import { COLOR_IDS, TOKEN_IDS, isColor, isToken, type ColorId, type TokenId } from './tokens';
 
 // ---------- Numbers (to tune after a real Quest night) ----------
 
@@ -37,6 +44,10 @@ export const FACEOFF_MS = 4200;
 export const MAX_PIECES = 8;
 export const SHOP_PRICES: Record<PowerUpId, number> = { double: 5, steady: 4, gamble: 4, extra: 6, shield: 5 };
 
+/** How long the pick step lasts before it starts by itself. */
+export const PICK_MS = 90_000;
+/** Once everyone's on a team with a piece and a color, it starts this soon. */
+export const PICK_READY_MS = 10_000;
 export const ROUND_CARD_MS = 3_500;
 export const ROLL_MS = 20_000;
 export const DECIDE_MS = 15_000;
@@ -76,6 +87,7 @@ export function showMs(e: QuestEvent): number {
 
 export const ROUNDS = [6, 10, 15] as const;
 export type Rounds = (typeof ROUNDS)[number];
+/** The most people on a team, for each Teams setting. */
 export const TEAM_SIZES = { solo: 1, pairs: 2, threes: 3 } as const;
 export type Teams = keyof typeof TEAM_SIZES;
 
@@ -104,8 +116,11 @@ export interface Person {
 }
 
 export interface Piece {
-  /** Seat keys, in rolling order. None: nobody's left on it, and it plays itself. */
+  /** Seat keys, in rolling order; the first made the team. None: nobody's left on it, and it plays itself. */
   players: string[];
+  /** The team's piece and color: picked at the start (null until then), none shared. */
+  token: TokenId | null;
+  color: ColorId | null;
   /** Whose turn it is to roll, in `players`. */
   roller: number;
   at: number;
@@ -155,7 +170,7 @@ export interface Running {
   duel: { a: number; b: number; stakes: Stakes } | null;
 }
 
-export type Phase = 'round' | 'roll' | 'fork' | 'shop' | 'duel' | 'faceoff' | 'moved' | 'intro' | 'minigame' | 'payout' | 'bonus' | 'over';
+export type Phase = 'pick' | 'round' | 'roll' | 'fork' | 'shop' | 'duel' | 'faceoff' | 'moved' | 'intro' | 'minigame' | 'payout' | 'bonus' | 'over';
 
 export interface Bonus {
   title: 'Minigame star' | 'Marble finder' | 'Duelist';
@@ -174,6 +189,8 @@ export interface QuestData {
   phase: Phase;
   /** When this phase ends by itself (ms), or null. A minigame keeps its own. */
   until: number | null;
+  /** When the pick step ends by itself, whatever's done (`until` is sooner once everyone's set). */
+  pickEnds: number;
   events: QuestEvent[];
   nextEvent: number;
   /** The first event not yet counted in `showUntil`. */
@@ -189,8 +206,11 @@ export interface QuestData {
   played: MinigameId[];
   /** The last minigame's places (piece indexes, each list a tie) and marbles. */
   payout: { places: number[][]; earned: number[]; double: boolean } | null;
-  /** People who joined mid-Quest, to place at the next round. */
+  /** People not on a team yet: in the pick step, or joined mid-Quest, to place at the next round. */
   waiting: string[];
+  /** How many minigames each person has sat out (uneven teams), and who sat out the last one. */
+  sat?: Record<string, number>;
+  satLast?: string[];
   bonus: Bonus[];
   box: { space: number; price: number };
 }
@@ -205,7 +225,17 @@ export type QuestMessage =
   | { t: 'pass' }
   | { t: 'ready' }
   | { t: 'skip' }
-  | { t: 'mg'; m: unknown };
+  | { t: 'mg'; m: unknown }
+  // The pick step: make a team, join one, leave it, pick its piece and color, and the host's Start.
+  | { t: 'make' }
+  | { t: 'join'; team: number; first?: string }
+  // The host moves someone: onto the team with `first` on it, a new team of their own, or off any team.
+  | { t: 'move'; who: string; to: 'team'; first: string }
+  | { t: 'move'; who: string; to: 'new' | 'waiting' }
+  | { t: 'leave' }
+  | { t: 'token'; token: TokenId }
+  | { t: 'color'; color: ColorId }
+  | { t: 'go' };
 
 export function parseMessage(raw: unknown): QuestMessage | null {
   const m = raw as Record<string, unknown> | null;
@@ -219,11 +249,25 @@ export function parseMessage(raw: unknown): QuestMessage | null {
       return m.i === 0 || m.i === 1 ? { t: 'way', i: m.i } : null;
     case 'duel':
       return Number.isInteger(m.piece) && (m.stakes === 'marbles' || m.stakes === 'box') ? { t: 'duel', piece: m.piece as number, stakes: m.stakes } : null;
+    case 'join':
+      if (!Number.isInteger(m.team) || (m.team as number) < 0) return null;
+      return typeof m.first === 'string' ? { t: 'join', team: m.team as number, first: m.first } : { t: 'join', team: m.team as number };
+    case 'move':
+      if (typeof m.who !== 'string') return null;
+      if (m.to === 'new' || m.to === 'waiting') return { t: 'move', who: m.who, to: m.to };
+      return m.to === 'team' && typeof m.first === 'string' ? { t: 'move', who: m.who, to: 'team', first: m.first } : null;
+    case 'token':
+      return isToken(m.token) ? { t: 'token', token: m.token } : null;
+    case 'color':
+      return isColor(m.color) ? { t: 'color', color: m.color } : null;
     case 'roll':
     case 'done':
     case 'pass':
     case 'ready':
     case 'skip':
+    case 'make':
+    case 'leave':
+    case 'go':
       return { t: m.t };
     case 'mg':
       return 'm' in m ? { t: 'mg', m: m.m } : null;
@@ -282,35 +326,30 @@ export function standings(d: QuestData): number[][] {
 
 // ---------- Starting ----------
 
+/** A new piece at the start, for these people. */
+function newPiece(map: QuestMap, players: string[], extra: Partial<Piece> = {}): Piece {
+  return { players, token: null, color: null, roller: 0, at: map.start, marbles: 0, boxes: 0, items: [], won: 0, found: 0, duels: 0, ...extra };
+}
+
 export function start(players: ActivitySeat[], settings: QuestSettings, ctx: ActivityCtx): ActivityChange<QuestData> {
   const size = TEAM_SIZES[settings.teams];
-  const count = Math.ceil(players.length / size);
-  if (count < 2) return { error: settings.teams === 'solo' ? 'Quest needs at least 2 players.' : 'Quest needs at least two teams: play solo, or with more people.' };
-  if (count > MAX_PIECES) return { error: `That’s more than ${MAX_PIECES} ${size === 1 ? 'players' : 'teams'}: try ${size === 3 ? 'fewer people' : 'bigger teams'}.` };
+  if (players.length < 2) return { error: 'Quest needs at least 2 players.' };
+  if (players.length > MAX_PIECES * size) return { error: `That’s more than ${MAX_PIECES} ${size === 1 ? 'players' : 'teams'}: try ${size === 3 ? 'fewer people' : 'bigger teams'}.` };
   const map = MAPS[settings.map];
-  const order = shuffle(players, ctx.rand);
-  // Deal people round the teams, so a short team is one person short, never two.
-  const pieces: Piece[] = Array.from({ length: count }, (_, i) => ({
-    players: order.filter((_, j) => j % count === i).map((p) => p.key),
-    roller: 0,
-    at: map.start,
-    marbles: 0,
-    boxes: 0,
-    items: [],
-    won: 0,
-    found: 0,
-    duels: 0,
-  }));
+  const solo = size === 1;
+  const ends = nowOf(ctx) + PICK_MS;
   const d: QuestData = {
     settings,
     people: Object.fromEntries(players.map((p) => [p.key, { name: p.name, picture: p.picture }])),
-    pieces,
+    // Solo, everyone is their own team at once; with teams, nobody's on one yet.
+    pieces: solo ? players.map((p) => newPiece(map, [p.key])) : [],
     round: 0,
     order: [],
     turnAt: 0,
     turn: null,
-    phase: 'round',
-    until: null,
+    phase: 'pick',
+    until: ends,
+    pickEnds: ends,
     events: [],
     nextEvent: 1,
     mark: 1,
@@ -320,15 +359,181 @@ export function start(players: ActivitySeat[], settings: QuestSettings, ctx: Act
     ready: [],
     played: [],
     payout: null,
-    waiting: [],
+    waiting: solo ? [] : players.map((p) => p.key),
     bonus: [],
     box: { space: map.boxMoves ? farSpot(map, map.start, ctx.rand) : map.boxSpots[0]!, price: BOX_PRICE },
   };
-  return { data: beginRound(d, ctx) };
+  return { data: d };
+}
+
+// ---------- Picking teams, pieces and colors ----------
+
+/** Everyone's on a team, there are two or more, and every team has its piece and color. */
+export const allPicked = (d: QuestData) => d.waiting.length === 0 && d.pieces.length >= 2 && d.pieces.every((p) => p.token && p.color);
+
+/** Once everyone's set, the step starts soon; until then, at its deadline. */
+function settle(d: QuestData, now: number): QuestData {
+  if (d.phase !== 'pick') return d;
+  if (!allPicked(d)) return { ...d, until: d.pickEnds };
+  // Already counting down: keep it.
+  if (d.until !== null && d.until < d.pickEnds) return d;
+  return { ...d, until: Math.min(d.pickEnds, now + PICK_READY_MS) };
+}
+
+/** Takes someone off their team in the pick step; a team left with nobody goes. Its next person becomes its maker. */
+function offTeam(d: QuestData, seat: string): QuestData {
+  const i = pieceOf(d, seat);
+  if (i < 0) return d;
+  const players = d.pieces[i]!.players.filter((k) => k !== seat);
+  if (!players.length) return { ...d, pieces: d.pieces.filter((_, j) => j !== i) };
+  return setPiece(d, i, { players });
+}
+
+const free = <T extends string>(all: readonly T[], used: (T | null)[]): T[] => all.filter((x) => !used.includes(x));
+const pickFrom = <T>(xs: T[], rand: () => number): T | undefined => xs[Math.floor(rand() * xs.length)];
+
+/** `who` makes a team of their own (off any other), unless they're alone on one already. */
+function makeTeam(d: QuestData, who: string): ActivityChange<QuestData> {
+  const mine = pieceOf(d, who);
+  if (mine >= 0 && d.pieces[mine]!.players.length === 1) return { data: d };
+  if (d.pieces.length >= MAX_PIECES) return { error: `There are ${MAX_PIECES} teams already. Join one.` };
+  d = offTeam(d, who);
+  return { data: { ...d, pieces: [...d.pieces, newPiece(mapOf(d), [who])], waiting: d.waiting.filter((k) => k !== who) } };
+}
+
+/** `who` joins `target` (off any other team), if it's there and has room. */
+function joinTeam(d: QuestData, who: string, target: Piece | undefined): ActivityChange<QuestData> {
+  if (!target) return { error: 'That team is gone.' };
+  const mine = pieceOf(d, who);
+  if (mine >= 0 && d.pieces[mine] === target) return { data: d };
+  if (target.players.length >= TEAM_SIZES[d.settings.teams]) return { error: 'That team is full.' };
+  d = offTeam(d, who);
+  const at = d.pieces.indexOf(target);
+  return { data: setPiece({ ...d, waiting: d.waiting.filter((k) => k !== who) }, at, { players: [...target.players, who] }) };
+}
+
+/** `who` goes off their team to wait (the team's next person picks for it now). */
+function toWaiting(d: QuestData, who: string): QuestData {
+  if (pieceOf(d, who) < 0) return d;
+  d = offTeam(d, who);
+  return { ...d, waiting: [...d.waiting, who] };
+}
+
+function applyPick(d: QuestData, seat: string, host: boolean, msg: QuestMessage, ctx: ActivityCtx): ActivityChange<QuestData> {
+  const solo = d.settings.teams === 'solo';
+  const mine = pieceOf(d, seat);
+  const known = seat in d.people;
+  switch (msg.t) {
+    case 'make': {
+      if (solo) return { error: 'In solo, everyone is their own team.' };
+      if (!known) return { error: 'You’re not in this Quest.' };
+      const c = makeTeam(d, seat);
+      // Nothing changed (already there): nothing to settle.
+      if ('error' in c || c.data === d) return c;
+      d = c.data;
+      break;
+    }
+    case 'join': {
+      if (solo) return { error: 'In solo, everyone is their own team.' };
+      if (!known) return { error: 'You’re not in this Quest.' };
+      // `first` names the team by a person on it, so a list that shifted since the tap still finds it.
+      const want = msg.first;
+      const c = joinTeam(d, seat, want === undefined ? d.pieces[msg.team] : d.pieces.find((p) => p.players.includes(want)));
+      // Nothing changed (already there): nothing to settle.
+      if ('error' in c || c.data === d) return c;
+      d = c.data;
+      break;
+    }
+    case 'leave': {
+      if (solo) return { error: 'In solo, everyone is their own team.' };
+      d = toWaiting(d, seat);
+      break;
+    }
+    case 'move': {
+      if (!host) return { error: 'Only the host can move people.' };
+      if (solo) return { error: 'In solo, everyone is their own team.' };
+      if (!(msg.who in d.people)) return { error: 'They’re not in this Quest.' };
+      const want = msg.to === 'team' ? msg.first : null;
+      const c =
+        msg.to === 'new'
+          ? makeTeam(d, msg.who)
+          : msg.to === 'waiting'
+            ? { data: toWaiting(d, msg.who) }
+            : joinTeam(d, msg.who, d.pieces.find((p) => want !== null && p.players.includes(want)));
+      // Nothing changed (already there): nothing to settle.
+      if ('error' in c || c.data === d) return c;
+      d = c.data;
+      break;
+    }
+    case 'token':
+    case 'color': {
+      if (mine < 0) return { error: 'Make or join a team first.' };
+      const p = d.pieces[mine]!;
+      if (p.players[0] !== seat) return { error: `${d.people[p.players[0]!]?.name ?? 'Your teammate'} picks your team’s ${msg.t === 'token' ? 'piece' : 'color'}.` };
+      if (msg.t === 'token') {
+        if (d.pieces.some((q, j) => j !== mine && q.token === msg.token)) return { error: 'That piece is taken.' };
+        d = setPiece(d, mine, { token: msg.token });
+      } else {
+        if (d.pieces.some((q, j) => j !== mine && q.color === msg.color)) return { error: 'That color is taken.' };
+        d = setPiece(d, mine, { color: msg.color });
+      }
+      break;
+    }
+    case 'go':
+      if (!host) return { error: 'Only the host can start.' };
+      if (d.pieces.flatMap((p) => p.players).length + d.waiting.length < 2) return { error: 'Quest needs at least 2 players.' };
+      return { data: beginGame(d, ctx) };
+    default:
+      return { error: 'Pick your team first.' };
+  }
+  return { data: settle(d, nowOf(ctx)) };
+}
+
+/**
+ * The pick step is over (the host started, or time's up): anyone not on a team goes on the
+ * smallest one with room, or a team of their own (or, with every team made and full, the
+ * smallest); there are at least two teams if there are two people; any team without a piece
+ * or a color gets a free one. Then round 1.
+ */
+function beginGame(d: QuestData, ctx: ActivityCtx): QuestData {
+  const size = TEAM_SIZES[d.settings.teams];
+  const map = mapOf(d);
+  for (const key of shuffle(d.waiting, ctx.rand)) {
+    if (pieceOf(d, key) >= 0) continue;
+    const room = d.pieces.map((p, i) => ({ n: p.players.length, i })).filter((x) => x.n < size);
+    const fewest = room.sort((a, b) => a.n - b.n)[0];
+    if (fewest) d = setPiece(d, fewest.i, { players: [...d.pieces[fewest.i]!.players, key] });
+    else if (d.pieces.length < MAX_PIECES) d = { ...d, pieces: [...d.pieces, newPiece(map, [key])] };
+    else {
+      const smallest = d.pieces.reduce((best, p, i) => (p.players.length < d.pieces[best]!.players.length ? i : best), 0);
+      d = setPiece(d, smallest, { players: [...d.pieces[smallest]!.players, key] });
+    }
+  }
+  d = { ...d, waiting: [] };
+  // Everyone on one team: the last of them makes a second.
+  if (d.pieces.length === 1 && d.pieces[0]!.players.length > 1) {
+    const ps = d.pieces[0]!.players;
+    d = { ...d, pieces: [{ ...d.pieces[0]!, players: ps.slice(0, -1) }, newPiece(map, [ps.at(-1)!])] };
+  }
+  d = fillPicks(d, ctx.rand);
+  // Only the people still here.
+  const here = new Set(d.pieces.flatMap((p) => p.players));
+  d = { ...d, people: Object.fromEntries(Object.entries(d.people).filter(([k]) => here.has(k))) };
+  return beginRound(d, ctx);
+}
+
+/** Gives every piece without a piece or color a free one. */
+function fillPicks(d: QuestData, rand: () => number): QuestData {
+  d.pieces.forEach((p, i) => {
+    const token = p.token ?? pickFrom(free(TOKEN_IDS, d.pieces.map((q) => q.token)), rand) ?? null;
+    const color = p.color ?? pickFrom(free(COLOR_IDS, d.pieces.map((q) => q.color)), rand) ?? null;
+    d = setPiece(d, i, { token, color });
+  });
+  return d;
 }
 
 function beginRound(d: QuestData, ctx: ActivityCtx): QuestData {
-  d = seatLatecomers({ ...d, round: d.round + 1 });
+  d = seatLatecomers({ ...d, round: d.round + 1 }, ctx);
   // Last place goes first: fewest Boxes, then fewest marbles. The first round, in a random order.
   const order =
     d.round === 1
@@ -340,7 +545,8 @@ function beginRound(d: QuestData, ctx: ActivityCtx): QuestData {
   return { ...d, order, turnAt: 0, turn: null, phase: 'round', until: nowOf(ctx) + ROUND_CARD_MS, mg: null, payout: null };
 }
 
-function seatLatecomers(d: QuestData): QuestData {
+/** Latecomers join the smallest team; solo, they get a new goat with a free piece and color. */
+function seatLatecomers(d: QuestData, ctx: ActivityCtx): QuestData {
   for (const key of d.waiting) {
     if (pieceOf(d, key) >= 0) continue;
     if (d.settings.teams !== 'solo') {
@@ -349,7 +555,7 @@ function seatLatecomers(d: QuestData): QuestData {
       d = setPiece(d, fewest, { players: [...d.pieces[fewest]!.players, key] });
     } else if (d.pieces.length < MAX_PIECES) {
       const least = Math.min(...d.pieces.map((p) => p.marbles));
-      d = { ...d, pieces: [...d.pieces, { players: [key], roller: 0, at: mapOf(d).start, marbles: least, boxes: 0, items: [], won: 0, found: 0, duels: 0 }] };
+      d = fillPicks({ ...d, pieces: [...d.pieces, newPiece(mapOf(d), [key], { marbles: least })] }, ctx.rand);
     }
   }
   return { ...d, waiting: [] };
@@ -675,20 +881,67 @@ function duelGame(ctx: ActivityCtx): MinigameId {
 
 const everyone = (d: QuestData) => d.pieces.flatMap((p) => p.players);
 
+/** The fewest people on a team that still has anyone: how many each team plays a minigame with. */
+const evenSize = (d: QuestData) => Math.min(...d.pieces.map((p) => p.players.length).filter((n) => n > 0));
+
+/** `keys` has the same number from every team that has anyone (the fewest on one), and nobody gone. */
+function evenLineup(d: QuestData, keys: string[]): boolean {
+  if (!keys.every((k) => pieceOf(d, k) >= 0)) return false;
+  const n = evenSize(d);
+  return d.pieces.every((p) => !p.players.length || p.players.filter((k) => keys.includes(k)).length === n);
+}
+
+/**
+ * Who plays the round's minigame. Solo and even teams: everyone. Uneven teams play with as
+ * many each as the smallest team has, and the extras on bigger teams sit it out: whoever sat
+ * out the last one plays if anyone else can sit out, then whoever has sat out least, ties at
+ * random.
+ */
+export function lineup(d: QuestData, rand: () => number): string[] {
+  if (d.settings.teams === 'solo') return everyone(d);
+  const n = evenSize(d);
+  const sat = d.sat ?? {};
+  const last = d.satLast ?? [];
+  return d.pieces.flatMap((p) => {
+    if (p.players.length <= n) return p.players;
+    const order = shuffle(p.players, rand).sort((x, y) => Number(last.includes(x)) - Number(last.includes(y)) || (sat[x] ?? 0) - (sat[y] ?? 0));
+    const out = order.slice(0, p.players.length - n);
+    return p.players.filter((k) => !out.includes(k));
+  });
+}
+
+/** The round's minigame's lineup, kept if it's still even (someone may have left), else picked again. */
+function relineup(d: QuestData, ctx: ActivityCtx): QuestData {
+  const mg = d.mg;
+  if (!mg || mg.duel) return d;
+  const keep = mg.players.filter((k) => pieceOf(d, k) >= 0);
+  return { ...d, mg: { ...mg, players: evenLineup(d, keep) ? keep : lineup(d, ctx.rand) } };
+}
+
+/** Everyone in the intro's lineup has said Ready. */
+const allReady = (d: QuestData) => (d.mg?.players ?? everyone(d)).every((k) => d.ready.includes(k));
+
 function pickMinigame(d: QuestData, ctx: ActivityCtx, not?: MinigameId): QuestData {
-  const n = everyone(d).length;
+  const players = lineup(d, ctx.rand);
+  const n = players.length;
   const fits = MINIGAME_IDS.filter((id) => MINIGAMES[id].round && n >= MINIGAMES[id].players.min && n <= MINIGAMES[id].players.max);
   const fresh = fits.filter((id) => !d.played.includes(id) && id !== not);
   const pool = fresh.length ? fresh : fits.filter((id) => id !== not);
   const pick = (pool.length ? pool : fits)[Math.floor(ctx.rand() * (pool.length || fits.length))];
   if (!pick) return endRound(d, ctx, null);
   const played = fresh.length ? [...d.played, pick] : [pick];
-  return { ...d, phase: 'intro', until: nowOf(ctx) + INTRO_MS, ready: [], played, mg: { id: pick, data: null, players: everyone(d), duel: null } };
+  return { ...d, phase: 'intro', until: nowOf(ctx) + INTRO_MS, ready: [], played, mg: { id: pick, data: null, players, duel: null } };
 }
 
 function startMinigame(d: QuestData, ctx: ActivityCtx): QuestData {
+  d = relineup(d, ctx);
   const mg = d.mg!;
-  const players = everyone(d);
+  const players = mg.players;
+  // Who sits this one out, counted so it goes round fairly.
+  const out = everyone(d).filter((k) => !players.includes(k));
+  const sat = { ...(d.sat ?? {}) };
+  for (const k of out) sat[k] = (sat[k] ?? 0) + 1;
+  d = { ...d, sat, satLast: out };
   const data = MINIGAMES[mg.id].start(
     players.map((k) => ({ key: k, ...d.people[k]! })),
     ctx,
@@ -762,6 +1015,7 @@ function afterPayout(d: QuestData, ctx: ActivityCtx): QuestData {
 // ---------- Messages, the clock, people ----------
 
 export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessage, ctx: ActivityCtx): ActivityChange<QuestData> {
+  if (d.phase === 'pick') return applyPick(d, seat, host, msg, ctx);
   const mine = pieceOf(d, seat);
   if (msg.t === 'mg') {
     const mg = d.mg;
@@ -776,7 +1030,7 @@ export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessa
   if (msg.t === 'ready') {
     if (d.phase !== 'intro' || mine < 0 || d.ready.includes(seat)) return { data: d };
     const next = { ...d, ready: [...d.ready, seat] };
-    return { data: everyone(next).every((k) => next.ready.includes(k)) ? startMinigame(next, ctx) : next };
+    return { data: allReady(next) ? startMinigame(next, ctx) : next };
   }
   if (msg.t === 'skip') {
     if (!host) return { error: 'Only the host can skip a minigame.' };
@@ -806,6 +1060,8 @@ export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessa
       return d.phase === 'duel' ? challenge(d, msg.piece, msg.stakes, ctx) : { error: 'Not now.' };
     case 'pass':
       return d.phase === 'duel' ? { data: moved(d, ctx) } : { error: 'Not now.' };
+    default:
+      return { error: 'Not now.' };
   }
 }
 
@@ -828,6 +1084,8 @@ export function timeout(d: QuestData, ctx: ActivityCtx): QuestData | null {
   }
   if (d.until === null || now < d.until) return null;
   switch (d.phase) {
+    case 'pick':
+      return beginGame(d, ctx);
     case 'round':
       return startTurn(d, ctx);
     case 'roll':
@@ -856,15 +1114,28 @@ export function timeout(d: QuestData, ctx: ActivityCtx): QuestData | null {
   }
 }
 
-/** Someone joined the room mid-Quest: they're placed at the next round. */
+/** Someone joined the room mid-Quest: in the pick step they pick too; later, they're placed at the next round. */
 export function join(d: QuestData, seat: ActivitySeat): ActivityChange<QuestData> {
   if (pieceOf(d, seat.key) >= 0 || d.waiting.includes(seat.key)) return { data: d };
-  if (d.settings.teams === 'solo' && d.pieces.length + d.waiting.length >= MAX_PIECES) return { error: `Quest has ${MAX_PIECES} goats already.` };
+  if (d.phase === 'pick') {
+    const people = { ...d.people, [seat.key]: { name: seat.name, picture: seat.picture } };
+    if (d.settings.teams !== 'solo') return { data: { ...d, people, waiting: [...d.waiting, seat.key], until: d.pickEnds } };
+    if (d.pieces.length >= MAX_PIECES) return { error: `Quest has ${MAX_PIECES} pieces already.` };
+    return { data: { ...d, people, pieces: [...d.pieces, newPiece(mapOf(d), [seat.key])], until: d.pickEnds } };
+  }
+  if (d.settings.teams === 'solo' && d.pieces.length + d.waiting.length >= MAX_PIECES) return { error: `Quest has ${MAX_PIECES} pieces already.` };
   return { data: { ...d, people: { ...d.people, [seat.key]: { name: seat.name, picture: seat.picture } }, waiting: [...d.waiting, seat.key] } };
 }
 
 /** Someone left: their goat stays and plays itself if nobody's left on it. */
 export function leave(d: QuestData, seat: string, ctx: ActivityCtx): QuestData {
+  if (d.phase === 'pick') {
+    // Their spot is free: off their team (a team left with nobody goes; its next person becomes its maker).
+    const { [seat]: _gone, ...people } = d.people;
+    d = { ...offTeam(d, seat), people, waiting: d.waiting.filter((k) => k !== seat) };
+    if (!d.waiting.length && !d.pieces.length) return { ...d, phase: 'over', until: null };
+    return settle(d, nowOf(ctx));
+  }
   d = { ...d, waiting: d.waiting.filter((k) => k !== seat), ready: d.ready.filter((k) => k !== seat) };
   const i = pieceOf(d, seat);
   if (i < 0) return d;
@@ -877,7 +1148,10 @@ export function leave(d: QuestData, seat: string, ctx: ActivityCtx): QuestData {
     const mg = { ...d.mg, data: MINIGAMES[d.mg.id].leave(d.mg.data, seat, ctx), players: d.mg.players.filter((k) => k !== seat) };
     return checkMinigame({ ...d, mg }, ctx);
   }
-  if (d.phase === 'intro' && everyone(d).every((k) => d.ready.includes(k))) return startMinigame(d, ctx);
+  if (d.phase === 'intro') {
+    d = relineup(d, ctx);
+    if (allReady(d)) return startMinigame(d, ctx);
+  }
   return d;
 }
 
@@ -889,8 +1163,17 @@ export function result(d: QuestData): Result | null {
 
 // ---------- What each page sees ----------
 
+export interface PersonView {
+  key: string;
+  name: string;
+  picture: string | null;
+}
+
 export interface PieceView {
-  players: { key: string; name: string; picture: string | null }[];
+  /** Its people, in rolling order; the first made the team (and picks its piece and color). */
+  players: PersonView[];
+  token: TokenId | null;
+  color: ColorId | null;
   roller: string | null;
   at: number;
   marbles: number;
@@ -914,7 +1197,10 @@ export interface QuestView {
   turn: (Turn & { roller: string | null }) | null;
   /** Your piece, or null for a TV or someone watching. */
   you: number | null;
-  waiting: string[];
+  /** People not on a team yet (the pick step), or joining next round. */
+  waiting: PersonView[];
+  /** The pick step: the most on a team, and whether everyone's set (it starts soon). */
+  pick: { size: number; ready: boolean } | null;
   box: { space: number; price: number };
   events: QuestEvent[];
   /** ms until this phase ends by itself, or null. */
@@ -925,6 +1211,8 @@ export interface QuestView {
     how: string;
     controls: string;
     players: string[];
+    /** Who sits a round's minigame out (uneven teams): everyone on a team who isn't playing it. */
+    out: string[];
     duel: Running['duel'];
     ready: string[];
     /** Its own view, while it runs. */
@@ -953,6 +1241,8 @@ export function view(d: QuestData, looking: Looking): QuestView {
     phase: d.phase,
     pieces: d.pieces.map((p, i) => ({
       players: p.players.map((key) => ({ key, ...d.people[key]! })),
+      token: p.token,
+      color: p.color,
       roller: rollerOf(p),
       at: p.at,
       marbles: p.marbles,
@@ -967,7 +1257,8 @@ export function view(d: QuestData, looking: Looking): QuestView {
       const i = pieceOf(d, looking.seat);
       return i < 0 ? null : i;
     })(),
-    waiting: d.waiting,
+    waiting: d.waiting.map((key) => ({ key, name: d.people[key]?.name ?? '', picture: d.people[key]?.picture ?? null })),
+    pick: d.phase === 'pick' ? { size: TEAM_SIZES[d.settings.teams], ready: allPicked(d) } : null,
     box: d.box,
     events: d.events,
     endsIn: until === null ? null : Math.max(0, until - looking.now),
@@ -979,6 +1270,7 @@ export function view(d: QuestData, looking: Looking): QuestView {
             how: game.how,
             controls: game.controls,
             players: mg.players,
+            out: mg.duel ? [] : everyone(d).filter((k) => !mg.players.includes(k)),
             duel: mg.duel,
             ready: d.ready,
             view: d.phase === 'minigame' ? game.view(mg.data, looking) : null,

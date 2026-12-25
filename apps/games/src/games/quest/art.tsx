@@ -1,7 +1,7 @@
 /**
  * Webecke Quest's pictures and props: the icon, the Box, marbles, power-ups, dice and the
- * goat pieces. Shapes only; nothing here draws a goat (a piece shows the person's own
- * profile picture). The props don't belong to any one map.
+ * teams' tokens (tokens.tsx). Shapes only; nothing here draws a goat. The props don't belong
+ * to any one map.
  */
 import { useId } from 'react';
 import { cn } from '@webecke/ui';
@@ -13,7 +13,9 @@ import { MarbleArt } from './marbles';
 export { TheBox, BoxReveal, BOX_REVEAL_MS } from './box';
 export { Marble, MarbleCount, MarbleBurst, MARBLE_HUE } from './marbles';
 export { Die, DieRoll, DIE_FACES, DIE_LOOKS, ROLL_MS, LAND_MS, type DieFace } from './dice';
-export { GoatPiece, PIECE_COLORS, type PieceColor, type PieceOutfit } from './piece';
+export { type PieceOutfit } from './piece';
+export { Token, TokenChip, TOKEN_NAMES } from './tokens';
+export { PIECE_COLORS, colorFor, type PieceColor } from './props';
 
 /** Marbles tumbling down the mountain in the icon: where, how big and what color. */
 const ICON_MARBLES = [

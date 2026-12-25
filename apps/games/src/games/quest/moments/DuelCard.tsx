@@ -75,7 +75,7 @@ function Fighter({ who, side }: { who: Who; side: 'a' | 'b' }) {
   return (
     <div className={`quest-charge-${side} flex w-[30rem] flex-col items-center gap-[1.4rem]`}>
       <span className={side === 'a' ? 'quest-push-a rotate-[8deg]' : 'quest-push-b -rotate-[8deg]'}>
-        <Portrait name={who.name} picture={who.picture} color={who.color ?? NO_COLOR} className="size-[19rem] [--ring:0.7rem]" />
+        <Portrait name={who.name} picture={who.picture} token={who.token} color={who.color ?? NO_COLOR} className="size-[19rem] [--ring:0.7rem]" />
       </span>
       <span
         className="font-heading max-w-full truncate rounded-[1rem] px-[1.8rem] py-[0.4rem] text-[3rem] leading-tight font-bold text-white shadow-[0_0.4rem_0_rgb(0_0_0/0.35)]"

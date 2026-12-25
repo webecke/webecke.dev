@@ -263,7 +263,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     slug: 'quest',
     name: 'Webecke Quest',
     hook: 'Win all the marbles',
-    tagline: 'A board game on the TV with a minigame every round: collect marbles, buy Boxes, and the most Boxes wins. 2 to 8 goats, in a Webecke Party.',
+    tagline: 'A board game on the TV with a minigame every round: collect marbles, buy Boxes, and the most Boxes wins. Up to 8 pieces, solo or in teams, in a Webecke Party.',
     Icon: QuestIcon,
     players: { min: 2, max: 24 },
     theme: { name: 'quest', color: '#1e3a5f' },

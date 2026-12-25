@@ -103,7 +103,7 @@ function Winner({ row, place, delay, small }: { row: PayoutRow; place: number; d
   return (
     <div className="flex flex-col items-center">
       <div className="quest-pop relative" style={{ animationDelay: `${delay - 0.5}s` }}>
-        <Portrait name={row.name} picture={row.picture} color={row.color} className={cn(small ? 'size-[6.5rem]' : face, '[--ring:0.45rem]')} />
+        <Portrait name={row.name} picture={row.picture} token={row.token} color={row.color} className={cn(small ? 'size-[6.5rem]' : face, '[--ring:0.45rem]')} />
         <span
           className={cn(
             'font-heading absolute -top-[0.6rem] -left-[1rem] flex size-[3.2rem] items-center justify-center rounded-full text-[1.4rem] font-bold shadow-lg ring-[0.2rem] ring-white/80',
@@ -163,7 +163,7 @@ function RestCard({ row, delay }: { row: PayoutRow; delay: number }) {
   return (
     <li className="quest-rise flex items-center gap-[0.9rem] rounded-[1.2rem] bg-[#140c31]/70 py-[0.6rem] pr-[1.2rem] pl-[0.7rem] ring-1 ring-white/15 backdrop-blur-sm" style={{ animationDelay: `${delay - 0.3}s` }}>
       <span className="font-heading w-[2.6rem] text-center text-[1.5rem] font-bold text-white/70">{ordinal(row.place)}</span>
-      <Portrait name={row.name} picture={row.picture} color={row.color} className="size-[3.6rem] [--ring:0.22rem]" />
+      <Portrait name={row.name} picture={row.picture} token={row.token} color={row.color} className="size-[3.6rem] [--ring:0.22rem]" />
       <span className="max-w-[9rem] truncate text-[1.5rem] font-semibold text-white">{row.name}</span>
       <CountUp value={row.marbles} plus delay={delay} ms={600} className="font-heading ml-[0.4rem] text-[2rem] font-bold text-[#ffd36a]" />
     </li>

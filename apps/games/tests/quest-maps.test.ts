@@ -16,6 +16,7 @@ import {
   DEFAULT_SETTINGS,
   DELIVER_MS,
   SPACE_MARBLES,
+  TEAM_SIZES,
   apply,
   deadline,
   farSpot,
@@ -31,6 +32,7 @@ import {
   type QuestMessage,
   type QuestSettings,
 } from '../shared/quest/rules';
+import { COLOR_IDS, TOKEN_IDS } from '../shared/quest/tokens';
 
 const ALL = MAP_IDS.map((id) => [id, MAPS[id]] as const);
 
@@ -199,8 +201,11 @@ function begin(map: MapId, names = ['Ann', 'Ben']): QuestData {
   rolls = [];
   const c = start(seats(...names), { ...DEFAULT_SETTINGS, map }, ctx());
   if ('error' in c) throw new Error(c.error);
-  return { ...c.data, order: c.data.pieces.map((_, i) => i) };
+  const g = apply(c.data, roomHost(names), true, { t: 'go' }, ctx());
+  if ('error' in g) throw new Error(g.error);
+  return { ...g.data, order: g.data.pieces.map((_, i) => i) };
 }
+const roomHost = (names: string[]) => names[0]!.toLowerCase();
 function send(d: QuestData, seat: string, msg: QuestMessage): QuestData {
   const c = apply(d, seat, false, msg, ctx());
   if ('error' in c) throw new Error(c.error);
@@ -456,6 +461,7 @@ describe.each(ALL)('a whole game on %s', (id, map) => {
   it.each([
     ['solo', 5, 'solo'],
     ['pairs', 8, 'pairs'],
+    ['threes', 7, 'threes'],
   ] as const)('plays to the end, %s, with everyone rich enough to buy Boxes', (_name, people, teams) => {
     const rand = seeded(id.length * 101 + people);
     let now = T0;
@@ -464,7 +470,9 @@ describe.each(ALL)('a whole game on %s', (id, map) => {
     const settings: QuestSettings = { ...DEFAULT_SETTINGS, map: id, rounds: 10, teams };
     const c = start(seats(...names), settings, c2());
     if ('error' in c) throw new Error(c.error);
-    let d: QuestData = { ...c.data, pieces: c.data.pieces.map((p) => ({ ...p, marbles: 150 })) };
+    let d: QuestData = c.data;
+    let rich = false;
+    const keys = names.map((n) => n.toLowerCase());
     const spots = new Set<number>([d.box.space]);
     let delivered = 0;
     let forks = 0;
@@ -474,7 +482,17 @@ describe.each(ALL)('a whole game on %s', (id, map) => {
       const p = t ? d.pieces[t.piece]! : null;
       const who = p ? rollerOf(p) : null;
       let msg: [string, QuestMessage] | null = null;
-      if (d.phase === 'intro') {
+      if (d.phase === 'pick') {
+        // Some make teams, some join, makers pick (sometimes one that's taken); the rest wait for the deadline.
+        const k = keys[Math.floor(rand() * keys.length)]!;
+        const r = rand();
+        const team = Math.floor(rand() * Math.max(1, d.pieces.length));
+        if (r < 0.15) msg = [k, { t: 'make' }];
+        else if (r < 0.35) msg = [k, { t: 'join', team }];
+        else if (r < 0.4) msg = [k, { t: 'leave' }];
+        else if (r < 0.6) msg = [k, { t: 'token', token: TOKEN_IDS[Math.floor(rand() * TOKEN_IDS.length)]! }];
+        else if (r < 0.8) msg = [k, { t: 'color', color: COLOR_IDS[Math.floor(rand() * COLOR_IDS.length)]! }];
+      } else if (d.phase === 'intro') {
         const k = d.mg!.players.find((x) => !d.ready.includes(x));
         if (k) msg = [k, { t: 'ready' }];
       } else if (who && p && t) {
@@ -492,7 +510,27 @@ describe.each(ALL)('a whole game on %s', (id, map) => {
         const r = apply(d, msg[0], false, msg[1], c2());
         if (!('error' in r)) d = r.data;
       }
-      if (d === before) {
+      if (d.phase === 'pick') {
+        // Never two teams on one piece or color, and never over the size.
+        const tokens = d.pieces.map((q) => q.token).filter(Boolean);
+        const colors = d.pieces.map((q) => q.color).filter(Boolean);
+        expect(new Set(tokens).size).toBe(tokens.length);
+        expect(new Set(colors).size).toBe(colors.length);
+        for (const q of d.pieces) expect(q.players.length).toBeLessThanOrEqual(TEAM_SIZES[teams]);
+      } else if (!rich) {
+        // Out of the pick step: everyone rich enough to buy Boxes, and every team has its picks.
+        rich = true;
+        expect(d.pieces.length).toBeGreaterThanOrEqual(2);
+        expect(d.pieces.every((q) => q.token && q.color)).toBe(true);
+        expect(new Set(d.pieces.map((q) => q.token)).size).toBe(d.pieces.length);
+        expect(new Set(d.pieces.map((q) => q.color)).size).toBe(d.pieces.length);
+        d = { ...d, pieces: d.pieces.map((q) => ({ ...q, marbles: 150 })) };
+      }
+      if (d === before && d.phase === 'pick') {
+        // A moment goes by in the pick step; it ends by itself at its deadline.
+        now += 2_000;
+        d = timeout(d, c2()) ?? d;
+      } else if (d === before) {
         const due = deadline(d);
         expect(due, `stuck in ${d.phase}`).not.toBeNull();
         now = Math.max(now, due!) + 1;

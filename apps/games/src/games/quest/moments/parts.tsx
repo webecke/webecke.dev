@@ -10,6 +10,8 @@
 import { cn } from '@webecke/ui';
 import { TheBox } from '../box';
 import { Marble } from '../marbles';
+import { TokenChip } from '../tokens';
+import type { TokenId } from '../../../../shared/quest/tokens';
 import { SceneFront, skyClass, useMomentScene } from './scene';
 import type { CSSProperties, ReactNode } from 'react';
 
@@ -23,6 +25,8 @@ export interface Who {
   picture?: string | null;
   /** Their piece's color, any CSS color. */
   color?: string;
+  /** Their team's piece: shown instead of the picture, in its color (the board's teams). */
+  token?: TokenId | null;
 }
 
 /** A neutral ring for someone with no color. */
@@ -185,12 +189,15 @@ export function Mountains({ peak = true, className }: { peak?: boolean; classNam
 
 /**
  * Someone's picture, in a circle ringed in their color. The picture is shown as it is: never
- * cropped to anything but the circle, filtered or tinted. With no picture, their initial.
+ * cropped to anything but the circle, filtered or tinted. With no picture, their initial. A
+ * team with a `token` shows its piece instead.
  */
-export function Portrait({ picture, name, color, className, style }: Who & { className?: string; style?: CSSProperties }) {
+export function Portrait({ picture, name, color, token, className, style }: Who & { className?: string; style?: CSSProperties }) {
   return (
     <span className={cn('quest-portrait relative inline-flex shrink-0 rounded-full', className)} style={{ '--who': color ?? NO_COLOR, ...style } as Vars}>
-      {picture ? (
+      {token ? (
+        <TokenChip token={token} color={color ?? NO_COLOR} className="size-full" />
+      ) : picture ? (
         <img src={picture} alt="" draggable={false} className="size-full rounded-full object-cover" />
       ) : (
         <span className="font-heading flex size-full items-center justify-center rounded-full bg-(--who) text-[2.2em] font-bold text-white" aria-hidden>

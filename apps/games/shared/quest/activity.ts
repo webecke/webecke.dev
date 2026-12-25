@@ -10,7 +10,7 @@ import { DEFAULT_SETTINGS, MAX_PIECES, apply, deadline, join, leave, parseMessag
 export const questActivity: Activity<QuestData, QuestSettings, QuestMessage> = {
   id: 'quest',
   name: 'Webecke Quest',
-  // Up to 8 goats: 8 people solo, or 24 in threes.
+  // Up to 8 pieces: 8 people solo, or 24 in threes.
   players: { min: 2, max: MAX_PIECES * 3 },
   needsTv: true,
   joinMidway: true,
