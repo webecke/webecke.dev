@@ -8,6 +8,9 @@ import { Radio, Zap } from 'lucide-react';
 import { useEffect, useState, type ComponentType } from 'react';
 import type { MinigameId } from '../../../../shared/quest/minigames/index';
 import { Connect4Icon } from '../../connect4/Connect4Icon';
+import { DotsIcon } from '../../dots/DotsIcon';
+import { FillerIcon } from '../../filler/FillerIcon';
+import { TackIcon } from '../../tack/TackIcon';
 import { TilesIcon } from '../../tiles/TilesIcon';
 import { WaddleIcon } from '../../waddle/WaddleIcon';
 import type { MinigameScreens } from './types';
@@ -21,6 +24,9 @@ export const MINIGAME_SCREENS: Record<MinigameId, MinigameEntry> = {
   dial: { Icon: ({ className }) => <Radio className={className} aria-hidden />, load: () => import('./dial') },
   quickdraw: { Icon: ({ className }) => <Zap className={className} aria-hidden />, load: () => import('./quickdraw') },
   connect4: { Icon: Connect4Icon, load: () => import('./connect4') },
+  dots: { Icon: DotsIcon, load: () => import('./dots') },
+  filler: { Icon: FillerIcon, load: () => import('./filler') },
+  tack: { Icon: TackIcon, load: () => import('./tack') },
   tiles: { Icon: TilesIcon, load: () => import('./tiles') },
   waddles: { Icon: WaddleIcon, load: () => import('./waddles') },
 };

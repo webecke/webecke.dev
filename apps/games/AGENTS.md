@@ -742,7 +742,13 @@ then marbles: they "won all the marbles".
   - **Speed duel** (`speedDuel`): a table game's own rules with 3 seconds a move (out of
     time, a careless computer move is played for you). A duel is one board; a round pairs
     everyone off at once (a computer takes the odd one out), winners first, together.
-    **Speed Connect 4** so far; its board is Connect 4's plate (`connect4/Plate.tsx`).
+    **Speed Connect 4** (its board is Connect 4's plate, `connect4/Plate.tsx`), **Speed Dots**
+    (a 3×3 board, `dots/draw.tsx`; one tap draws a line), **Speed Filler** (a 7×7 board it
+    deals itself with Filler's own deal, `filler/Tiles.tsx`) and **Speed Tack** (classic
+    tic-tac-toe, fitted to the table's shape in `minigames/tack.ts`; a tied board is wiped
+    and played again with the other player starting, and 3 ties is a draw) so far. A board
+    taller than wide gives the kit its `aspect`, so the TV fits it; seat colors can follow
+    the board (Filler's lands, Tack's X and O).
   - **Score race** (`scoreRace`): everyone plays the same arcade run from one seed for a
     set time; phones report their score as they go (capped at what a run could reach) and
     the TV shows the race live. **Tiles Race** so far (`tiles/draw.ts` draws it).
@@ -1496,8 +1502,8 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/components/PlayFrame.tsx` | Full screen play for the real-time games (the arcade games, Spellweave, Goat Sumo and a Goat Royale brawl here): a button that pins the game over the whole page (and asks the browser for full screen where it can, not on iPhone), locks scrolling and keeps the screen awake; `Fit` sizes a board to the room it has; `useQuietFocus` focuses a button without scrolling the page |
 | `src/games/mahjong/` | Mahjong's pages (`MahjongPages.tsx`; they load lazily: the front page, settings and how to play), the table (`Board.tsx`: the felt from your seat, the tile on offer, what you can do, your hand, the end of a hand, the scores and what happened), the tiles (`Tile.tsx`, and `TileArt` for the tutorial) and the icon (`MahjongIcon.tsx`) |
 | `src/games/connect4/` | Connect 4's pages (`Connect4Pages.tsx`; they load lazily), the board (`Board.tsx`), its discs (`Disc.tsx`) and icon |
-| `src/games/filler/` | Filler's pages (`FillerPages.tsx`; they load lazily), the board and color buttons (`Board.tsx`), the colors and their symbols (`candy.tsx`) and icon |
-| `src/games/dots/` | Dots and Boxes' pages (`DotsPages.tsx`; they load lazily), the paper (`Board.tsx`) and icon |
+| `src/games/filler/` | Filler's pages (`FillerPages.tsx`; they load lazily), the board and color buttons (`Board.tsx`), the tiles drawn (`Tiles.tsx`, which Speed Filler shares), the colors and their symbols (`candy.tsx`) and icon |
+| `src/games/dots/` | Dots and Boxes' pages (`DotsPages.tsx`; they load lazily), the paper (`Board.tsx`), its drawing (`draw.tsx`: lines, dots, boxes and marks, which Speed Dots shares) and icon |
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`: Host a game opens a party room with Undertow picked) and practice (`Practice.tsx`). Its screens in a party room (`Party.tsx`: the phone, the host's rules (`Rules.tsx`) and the TV), the dive (`Screen.tsx`: the reveal, play, meetings and the end), the map on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons and stick over it (`PlayField.tsx`), the small map, the big one and the host's map picker (`MapView.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), the TV's screen (`TvGame.tsx`), how a sabotage looks on both (`Emergency.tsx`: the alarm frame, the splash when one starts or is fixed, what to fix) and the art (`art.tsx`) |
 | `src/games/quest/` | Webecke Quest's pages (`QuestPages.tsx`: `/quest`, and its banner, settings, phone and TV in a party room, `src/party/screens/quest.tsx`), the TV's playback of the game's events (`usePlayback.ts`), the minigames' screens (`minigames/`: one file each, `index.tsx` lists them and loads them when picked, `types.tsx` what they all get) and the kits' (`kits/`), the board (`board/`), the props (`box.tsx`, `marbles.tsx`, `dice.tsx`, `piece.tsx`, `art.tsx`, `props.ts`), the TV's big moments (`moments/`) and sounds (`sound.ts`) |
