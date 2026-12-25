@@ -13,10 +13,11 @@ export type SpaceKind =
   | 'shop' // buy power-ups (passing stops you here to decide)
   | 'duel' // pick another piece to duel
   | 'surprise' // a Surprise card
-  | 'fork' // pick a way: next[0] is the short, steep way, next[1] the long, easy one
-  | 'summit'; // where the Box waits on a line map
+  | 'fork' // pick a way: next[0] is the short way (straight on, on a grid), next[1] the long way (the turn)
+  | 'summit' // where the Box waits on a line map
+  | 'boxspot'; // where the Box can be on a loop or a grid (a beach, a room): nothing happens here unless it is
 
-export const SPACE_KINDS: readonly SpaceKind[] = ['start', 'marbles', 'thorns', 'powerup', 'shop', 'duel', 'surprise', 'fork', 'summit'];
+export const SPACE_KINDS: readonly SpaceKind[] = ['start', 'marbles', 'thorns', 'powerup', 'shop', 'duel', 'surprise', 'fork', 'summit', 'boxspot'];
 
 export interface Space {
   id: number;
@@ -29,7 +30,7 @@ export interface Space {
 }
 
 export type MapShape = 'line' | 'loop' | 'grid';
-export const MAP_IDS = ['mountain'] as const;
+export const MAP_IDS = ['mountain', 'isles', 'station'] as const;
 export type MapId = (typeof MAP_IDS)[number];
 
 /** Every map is drawn on a 16:9 field, the TV's shape. */
@@ -45,4 +46,38 @@ export interface QuestMap {
   start: number;
   /** The spaces the Box can be on: on a line map, just the summit. */
   boxSpots: number[];
+  /**
+   * The Box moves (the loop and the grid): it starts on one of `boxSpots`, a goat that
+   * reaches it with the marbles buys it and walks on, and it's delivered to another spot.
+   * Left out (the line): the Box stays at the summit, and every goat that reaches it goes
+   * back to the start.
+   */
+  boxMoves?: true;
+  /**
+   * On a map where the Box moves: once bought, it's delivered at most this many steps ahead
+   * (the way the goats go) of a goat who could buy it next, so on a loop it lands where
+   * someone can reach it this lap, not just behind everyone. Left out: anywhere far enough away.
+   */
+  boxAhead?: number;
+}
+
+/**
+ * How many steps each space is from `from`, following `next` (or either way, `both`).
+ * Spaces it can't reach are Infinity.
+ */
+export function stepsFrom(map: QuestMap, from: number, both = false): number[] {
+  const out = map.spaces.map(() => Infinity);
+  const back: number[][] = map.spaces.map(() => []);
+  if (both) for (const s of map.spaces) for (const n of s.next) back[n]?.push(s.id);
+  out[from] = 0;
+  const todo = [from];
+  for (let i = 0; i < todo.length; i++) {
+    const at = todo[i]!;
+    for (const n of [...map.spaces[at]!.next, ...(back[at] ?? [])]) {
+      if (out[n] !== Infinity) continue;
+      out[n] = out[at]! + 1;
+      todo.push(n);
+    }
+  }
+  return out;
 }

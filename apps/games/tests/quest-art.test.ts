@@ -17,6 +17,18 @@ describe("Quest's props", () => {
     }
   });
 
+  it("and every map's board too", () => {
+    const board = join(dir, 'board');
+    const boards = readdirSync(board).filter((f) => /\.tsx?$/.test(f));
+    expect(boards).toEqual(expect.arrayContaining(['MountainBackdrop.tsx', 'IslesBackdrop.tsx', 'StationBackdrop.tsx']));
+    for (const f of boards) {
+      const src = readFileSync(join(board, f), 'utf8');
+      expect(src, f).not.toContain('<text');
+      expect(src, f).not.toMatch(/https?:\/\//);
+      expect(src, f).not.toMatch(/\.(png|jpe?g|webp|gif|svg)['"]/);
+    }
+  });
+
   it('have eight different team colors', () => {
     expect(PIECE_COLORS).toHaveLength(8);
     expect(new Set(PIECE_COLORS.map((c) => c.hex.toLowerCase())).size).toBe(8);

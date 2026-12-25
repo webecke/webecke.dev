@@ -1,0 +1,74 @@
+/**
+ * What the pages say about each Quest map (shared/quest/maps/): its icon, a line for the
+ * settings, how its Box works, how its forks are named, and how its surprises read.
+ */
+import { Mountain, Palmtree, Rocket, type LucideIcon } from 'lucide-react';
+import { BOX_PRICE } from '../../../shared/quest/rules';
+import type { MapId, QuestMap } from '../../../shared/quest/map';
+import type { PieceOutfit } from './piece';
+
+export interface MapWords {
+  icon: LucideIcon;
+  /** A few words for the settings: what it's like. */
+  blurb: string;
+  /** How the Box works here, in a sentence. */
+  box: string;
+  /** What a Box spot is called (the summit, a beach, a room). */
+  spot: string;
+  /** The two ways at a fork, when they're short and long: [next[0], next[1]]. Left out: named by where they go. */
+  ways?: [string, string];
+  /** What the TV says while someone picks a way. */
+  picking: string;
+  /** The Box after it's bought, on a map where it moves. */
+  moved?: string;
+  /** Surprise cards that read differently here. */
+  rockslide: string;
+  gust: string;
+  outfit: PieceOutfit;
+}
+
+export const MAP_WORDS: Record<MapId, MapWords> = {
+  mountain: {
+    icon: Mountain,
+    blurb: 'Climb a trail to the summit.',
+    box: `The Box waits at the summit. Pass it with ${BOX_PRICE} marbles to buy one, then everyone slides back to the start.`,
+    spot: 'the summit',
+    ways: ['The steep way', 'The easy way'],
+    picking: 'steep way or easy way?',
+    rockslide: 'Rockslide!',
+    gust: 'A gust',
+    outfit: 'mountain',
+  },
+  isles: {
+    icon: Palmtree,
+    blurb: 'Sail round a ring of islands.',
+    box: `The Box washes up on a beach. Pass it with ${BOX_PRICE} marbles to buy it, and it washes up on another beach.`,
+    spot: 'a beach',
+    ways: ['The reef', 'Round the island'],
+    picking: 'the reef or round the island?',
+    moved: 'The Box washes up on another beach',
+    rockslide: 'A big wave!',
+    gust: 'A squall',
+    outfit: 'isles',
+  },
+  station: {
+    icon: Rocket,
+    blurb: 'Pick your way through one-way corridors.',
+    box: `The Box is beamed into a room. Pass it with ${BOX_PRICE} marbles to buy it, and it’s beamed into another room.`,
+    spot: 'a room',
+    picking: 'which way?',
+    moved: 'The Box beams into another room',
+    rockslide: 'Airlock jam!',
+    gust: 'A teleporter glitch',
+    outfit: 'station',
+  },
+};
+
+/** Where a way from a fork goes, from the TV's view: up, down, left or right. */
+export function wayDirection(map: QuestMap, from: number, to: number): 'up' | 'down' | 'left' | 'right' {
+  const a = map.spaces[from]!;
+  const b = map.spaces[to]!;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+}

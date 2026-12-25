@@ -1,5 +1,5 @@
 /**
- * What Quest's TV moments share: the dusk sky over Goat Mountain, a person's picture in a
+ * What Quest's TV moments share: the scene behind them (the map's; scene.tsx), a person's picture in a
  * ring of their color, a number that counts up, confetti and falling marbles, and stand-ins
  * for the Box, a marble and a purse.
  *
@@ -10,6 +10,7 @@
 import { cn } from '@webecke/ui';
 import { TheBox } from '../box';
 import { Marble } from '../marbles';
+import { SceneFront, skyClass, useMomentScene } from './scene';
 import type { CSSProperties, ReactNode } from 'react';
 
 /** A CSS custom property, for `style`. */
@@ -50,7 +51,11 @@ export function listNames(names: string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-/** The whole TV screen: dusk sky, stars, Goat Mountain. `hot` warms it up (double marbles). */
+/**
+ * The whole TV screen, in the map's scene (`MomentScene`, scene.tsx): dusk sky, stars and Goat
+ * Mountain; sunset over Treasure Isles; or space round Star Station. `hot` warms it up
+ * (double marbles, a Box).
+ */
 export function MomentFrame({
   label,
   hot,
@@ -68,12 +73,14 @@ export function MomentFrame({
   style?: CSSProperties;
   children: ReactNode;
 }) {
+  const map = useMomentScene();
+  const front = dim ? 'opacity-70' : undefined;
   return (
-    <section aria-label={label} className={cn('quest-moment quest-m-sky absolute inset-0 isolate overflow-hidden', hot && 'quest-sky-hot', className)} style={style}>
+    <section aria-label={label} data-scene={map} className={cn('quest-moment absolute inset-0 isolate overflow-hidden', skyClass(map, hot), className)} style={style}>
       <span className="quest-stars" aria-hidden />
       <span className="quest-stars quest-stars-2" aria-hidden />
-      <Clouds />
-      <Mountains peak={!dim} className={dim ? 'opacity-70' : undefined} />
+      {map !== 'station' && <Clouds />}
+      {map === 'mountain' ? <Mountains peak={!dim} className={front} /> : <SceneFront map={map} peak={!dim} className={front} />}
       {children}
     </section>
   );

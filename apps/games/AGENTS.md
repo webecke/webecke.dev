@@ -759,10 +759,23 @@ Party room (it needs a TV). Minigames pay **marbles**; dice move your goat; at t
 marbles buy a **Box** (a plain brown shipping box, the family joke). The most Boxes wins,
 then marbles: they "won all the marbles".
 
-- **The board** (`shared/quest/maps/`): Goat Mountain, a trail with two forks, each a steep
-  short way (`next[0]`) and a long easy way. The Box costs 20 at the summit; passing it
-  counts, and every goat slides back to the start after, then walks on with any steps left. Spaces: marbles, thorns,
-  power-ups, the Shop, duels and surprises (`land` in `shared/quest/rules.ts`).
+- **The board** (`shared/quest/maps/`; the host picks one in Quest's settings, Goat
+  Mountain by default). A fork's `next[0]` is the short way (straight on, on a grid). The
+  Box costs 20 and passing it counts.
+  - **Goat Mountain** (a line): a trail with two forks, each a steep short way and a long
+    easy way. The Box waits at the summit, and every goat slides back to the start after,
+    then walks on with any steps left.
+  - **Treasure Isles** (a loop, 34 spaces): round a lagoon, two forks over a reef or round
+    an island. **Star Station** (a grid, 38 spaces): one-way corridors, five airlock forks.
+    On both the Box sits on one of the map's `boxspot` spaces (a beach, a room;
+    `boxMoves`), and once bought it's delivered to another (`farSpot`: never the same, at
+    least `BOX_FAR` steps away where it can be; on the Isles also at most `boxAhead` steps
+    ahead of a goat who could buy it next) with a `deliver` event, and the buyer walks on. Nobody slides back. A rockslide goes back 3 spaces, down either way at random where two ways meet.
+  - Spaces: marbles, thorns, power-ups, the Shop, duels, surprises and Box spots (`land`
+    in `shared/quest/rules.ts`). The pages' words for each map (fork names, its Box rule,
+    the goats' outfit) are `src/games/quest/maps.tsx`; each map's scene and way between
+    spaces are in `board/` (`QuestBoard` picks them). `tests/quest-maps.test.ts` checks
+    every map.
 - **A round**: last place goes first (round 1 at random), one goat at a time; each rolls on
   their phone (20 seconds, then it rolls by itself), picks a way at a fork and shops. Then
   a minigame for everyone pays 10/7/5/3, then 1; the last 3 rounds pay double. 6, 10 or 15
@@ -858,9 +871,11 @@ then marbles: they "won all the marbles".
   standings moving as it happens. The big moments fill the screen (`moments/`): the round
   card, whose turn it is, a minigame's intro (who's ready), the duel's face-off, a Box
   bought (`BoxBought` with the Box opening, `box.tsx`), the payout, and the final standings
-  with any bonus Boxes. Sounds are made on the page (`sound.ts`), on until turned off.
+  with any bonus Boxes. They're set in the map's scene (`moments/scene.tsx`: Goat Mountain
+  at dusk, sunset over the Isles, space round the Station). On a map where the Box moves, the board then shows it drifting
+  across the water to its new beach or beaming out and into its new room (`Delivery`). Sounds are made on the page (`sound.ts`), on until turned off.
 - **The art** is drawn in code (`tests/quest-art.test.ts` checks it): the board
-  (`board/`), the Box, marbles, dice and power-up cards (`box.tsx`, `marbles.tsx`,
+  (`board/`: each map's scene, its way between spaces, and the spaces, themed per map), the Box, marbles, dice and power-up cards (`box.tsx`, `marbles.tsx`,
   `dice.tsx`, `art.tsx`), and each goat as a game piece in its team's color (`piece.tsx`,
   `PIECE_COLORS` in `props.ts`: color-blind safe) with the person's own goat in it.
 
