@@ -10,6 +10,7 @@ import { useEffect, useState, type ComponentType } from 'react';
 import type { MinigameId } from '../../../../shared/quest/minigames/index';
 import { BuzzyBeeIcon } from '../../buzzybee/BuzzyBeeIcon';
 import { Connect4Icon } from '../../connect4/Connect4Icon';
+import { CopycatIcon } from './copycat-art';
 import { DashIcon } from '../../dash/Sprites';
 import { DotsIcon } from '../../dots/DotsIcon';
 import { FillerIcon } from '../../filler/FillerIcon';
@@ -46,6 +47,7 @@ export const MINIGAME_SCREENS: Record<MinigameId, MinigameEntry> = {
   slinger: { Icon: SlingerIcon, load: () => import('./slinger') },
   buzzybee: { Icon: BuzzyBeeIcon, load: () => import('./buzzybee') },
   starslice: { Icon: StarsliceIcon, load: () => import('./starslice') },
+  copycat: { Icon: CopycatIcon, load: () => import('./copycat') },
 };
 
 /**

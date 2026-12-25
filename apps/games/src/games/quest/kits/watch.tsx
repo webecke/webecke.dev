@@ -26,6 +26,8 @@ export interface ShowProps<C, T> extends ShowClock {
   round: number;
   /** At the reveal: everyone's answers, for a game that draws them on its own show. */
   answers: { seat: string; answer: unknown; points: number }[] | null;
+  /** When this phase ends, on this page's clock (at the reveal, when it goes). */
+  phaseEndAt: number;
   p: MinigameProps;
 }
 
@@ -36,11 +38,14 @@ export interface AnswerProps<C> extends ShowClock {
   /** Sends your answer: once a round. */
   answer(a: unknown): void;
   round: number;
+  /** When answers close, on this page's clock. */
+  answerEndAt: number;
 }
 
-export interface WatchScreens<C, T> {
+/** `P`: what a phone's `clue` is, for a game whose phones get a `playerClue` of their own. */
+export interface WatchScreens<C, T, P = C> {
   Show: ComponentType<ShowProps<C, T>>;
-  Answer: ComponentType<AnswerProps<C>>;
+  Answer: ComponentType<AnswerProps<P>>;
   /** Someone's answer in a few characters, for the reveal ("7", "Left box", "9.84s"). */
   label(answer: unknown, truth: T): string;
   /** The right answer in a few words, over the reveal ("12 goats"). */
@@ -48,10 +53,10 @@ export interface WatchScreens<C, T> {
 }
 
 /** The view's times, on this page's clock. */
-function useClock(v: WatchView): ShowClock & { answerEndAt: number } {
+function useClock(v: WatchView): ShowClock & { answerEndAt: number; phaseEndAt: number } {
   return useMemo(() => {
     const now = Date.now();
-    return { startAt: now + v.showIn - (v.showIn > 0 ? 0 : v.showMs - v.showEndsIn), endAt: now + v.showEndsIn, answerEndAt: now + v.answerEndsIn };
+    return { startAt: now + v.showIn - (v.showIn > 0 ? 0 : v.showMs - v.showEndsIn), endAt: now + v.showEndsIn, answerEndAt: now + v.answerEndsIn, phaseEndAt: now + (v.endsIn ?? 0) };
     // A new view brings fresh times; only they matter.
   }, [v]);
 }
@@ -68,7 +73,7 @@ export function useNow(on: boolean, every = 100) {
 
 const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th'}`;
 
-export function watchScreens<C, T>(g: WatchScreens<C, T>): MinigameScreens {
+export function watchScreens<C, T, P = C>(g: WatchScreens<C, T, P>): MinigameScreens {
   function Phone(p: MinigameProps) {
     const v = p.view as WatchView;
     const clock = useClock(v);
@@ -107,11 +112,12 @@ export function watchScreens<C, T>(g: WatchScreens<C, T>): MinigameScreens {
           </p>
         )}
         <g.Answer
-          clue={v.clue as C}
+          clue={v.clue as P}
           open={!p.disabled}
           round={v.round}
           startAt={clock.startAt}
           endAt={clock.endAt}
+          answerEndAt={clock.answerEndAt}
           answer={(a) => {
             if (answered) return;
             setSent(v.round);
@@ -152,7 +158,7 @@ export function watchScreens<C, T>(g: WatchScreens<C, T>): MinigameScreens {
         </p>
         <div className="flex min-h-0 w-full flex-1 gap-8">
           <div className="relative min-h-0 min-w-0 flex-1">
-            {showing && <g.Show clue={v.clue as C} truth={revealed ? (v.truth as T) : null} round={v.round} answers={v.answers} startAt={clock.startAt} endAt={clock.endAt} p={p} />}
+            {showing && <g.Show clue={v.clue as C} truth={revealed ? (v.truth as T) : null} round={v.round} answers={v.answers} startAt={clock.startAt} endAt={clock.endAt} phaseEndAt={clock.phaseEndAt} p={p} />}
           </div>
           {revealed ? <Reveal p={p} v={v} label={(a) => g.label(a, v.truth as T)} /> : v.phase === 'answer' || v.answerDuring ? <Answered p={p} v={v} side /> : null}
         </div>
@@ -213,16 +219,21 @@ function Reveal({ p, v, label }: { p: MinigameProps; v: WatchView; label: (a: un
   const got = new Map((v.answers ?? []).map((a) => [a.seat, a]));
   const rows = v.totals.map((t) => ({ seat: t.seat, total: t.points, a: got.get(t.seat) ?? null })).sort((x, y) => (y.a?.points ?? -1) - (x.a?.points ?? -1) || y.total - x.total);
   const n = rows.length;
-  const text = n <= 6 ? 'text-2xl' : n <= 10 ? 'text-xl' : 'text-base';
-  const size = n <= 6 ? '3.25rem' : n <= 10 ? '2.5rem' : '1.75rem';
+  // More than 12 (up to 24) go in two columns, down the first and then the second, so all fit.
+  const two = n > 12;
+  const text = n <= 6 ? 'text-2xl' : n <= 10 ? 'text-xl' : 'text-lg';
+  const size = n <= 6 ? '3.25rem' : n <= 10 ? '2.5rem' : '1.9rem';
   return (
-    <ol className="flex w-[26rem] shrink-0 flex-col justify-center gap-2">
+    <ol
+      className={cn('shrink-0 content-center', two ? 'grid w-[40rem] grid-flow-col gap-x-6 gap-y-1.5' : 'flex w-[26rem] flex-col justify-center gap-2')}
+      style={two ? { gridTemplateRows: `repeat(${Math.ceil(n / 2)}, auto)` } : undefined}
+    >
       {rows.map((r, i) => (
-        <li key={r.seat} className={cn('quest-rise flex items-center gap-3', text)} style={{ animationDelay: `${i * 90}ms` }}>
+        <li key={r.seat} className={cn('quest-rise flex min-w-0 items-center', two ? 'gap-2' : 'gap-3', text)} style={{ animationDelay: `${i * (two ? 45 : 90)}ms` }}>
           <Face p={p} k={r.seat} size={size} />
           <span className="font-heading min-w-0 flex-1 truncate font-bold">{nameOf(p, r.seat)}</span>
-          <span className="w-28 shrink-0 text-right tabular-nums opacity-80">{r.a ? label(r.a.answer) : '—'}</span>
-          <span className={cn('w-14 shrink-0 text-right font-bold tabular-nums', r.a && r.a.points > 0 ? 'text-emerald-400' : 'opacity-50')}>{r.a && r.a.points > 0 ? `+${r.a.points}` : '0'}</span>
+          <span className={cn('shrink-0 text-right tabular-nums opacity-80', two ? 'w-20' : 'w-28')}>{r.a ? label(r.a.answer) : '—'}</span>
+          <span className={cn('shrink-0 text-right font-bold tabular-nums', two ? 'w-11' : 'w-14', r.a && r.a.points > 0 ? 'text-emerald-400' : 'opacity-50')}>{r.a && r.a.points > 0 ? `+${r.a.points}` : '0'}</span>
         </li>
       ))}
     </ol>
@@ -234,11 +245,13 @@ function Totals({ p, v, final }: { p: MinigameProps; v: WatchView; final?: boole
   const n = v.totals.length;
   const top = v.totals[0]?.points ?? 0;
   const winners = final && top > 0 ? v.totals.filter((t) => t.points === top).map((t) => t.seat) : [];
-  const rowH = n <= 4 ? 5 : n <= 8 ? 3.6 : n <= 12 ? 2.6 : 1.8;
+  // More than 12 (up to 24) go in two columns, down the first and then the second, so all fit.
+  const two = n > 12;
+  const rowH = n <= 4 ? 5 : n <= 8 ? 3.6 : n <= 12 ? 2.6 : 2.2;
   return (
     <Center>
-      <p className="font-heading text-7xl font-bold">{winners.length === 0 ? 'Nobody scored!' : winners.length === 1 ? `${nameOf(p, winners[0]!)} wins!` : 'A tie at the top!'}</p>
-      <ol className="flex w-full max-w-4xl flex-col gap-2">
+      <p className={cn('font-heading font-bold', two ? 'text-6xl' : 'text-7xl')}>{winners.length === 0 ? 'Nobody scored!' : winners.length === 1 ? `${nameOf(p, winners[0]!)} wins!` : 'A tie at the top!'}</p>
+      <ol className={cn('w-full', two ? 'grid max-w-6xl grid-flow-col gap-x-16 gap-y-1.5' : 'flex max-w-4xl flex-col gap-2')} style={two ? { gridTemplateRows: `repeat(${Math.ceil(n / 2)}, auto)` } : undefined}>
         {v.totals.map((t, i) => {
           const won = winners.includes(t.seat);
           return (

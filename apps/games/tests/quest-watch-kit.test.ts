@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { ActivityCtx, ActivitySeat, Looking } from '../shared/party/activity';
-import { WATCH_GRACE_MS, WATCH_READY_MS, watchGame, type WatchData, type WatchView } from '../shared/quest/kits/watch';
+import { WATCH_GRACE_MS, WATCH_READY_MS, WATCH_REVEAL_MS, watchGame, type WatchData, type WatchView } from '../shared/quest/kits/watch';
 
 let t = Date.parse('2026-12-25T19:00:00Z');
 const ctx = (): ActivityCtx => ({ now: new Date(t), rand: () => 0.5 });
@@ -136,5 +136,48 @@ describe('the watch kit', () => {
 
   it('turns down answers that make no sense', () => {
     for (const raw of [null, { t: 'answer' }, { t: 'answer', answer: 'five' }, { t: 'answer', answer: 1.5 }]) expect(guess.parse(raw)).toBeNull();
+  });
+  it('gives phones the playerClue and only TVs the clue, for a show that is the answer', () => {
+    const order = watchGame<{ n: number }, number>({
+      id: 'order',
+      name: 'Order',
+      how: '',
+      controls: '',
+      rounds: 2,
+      question: (_seed, round) => ({ n: round + 3 }),
+      showMs: (q) => q.n * 1_000,
+      answerMs: (q) => q.n * 2_000,
+      revealMs: (q) => q.n * 3_000,
+      parseAnswer: (raw) => (typeof raw === 'number' ? raw : null),
+      score: (q, a) => (a === q.n ? 1 : 0),
+      truth: (q) => q.n,
+      clue: (q) => ({ secret: q.n }),
+      playerClue: () => ({ count: true }),
+    });
+    let d = order.start(seats('Ann', 'Ben'), ctx());
+    // Each question's own show and answer times.
+    expect(d.showEnd - d.showAt).toBe(3_000);
+    expect(d.answerEnd - d.showEnd).toBe(6_000);
+    t = d.until;
+    d = order.timeout(d, ctx())!;
+    const tv = order.view(d, looking(null)) as WatchView;
+    expect(tv.clue).toEqual({ secret: 3 });
+    expect(tv.endsIn).toBe(3_000);
+    expect((order.view(d, looking('ann')) as WatchView).clue).toEqual({ count: true });
+    // A page that isn't a TV gets the player's clue even with no seat.
+    expect((order.view(d, { ...looking(null), tv: false }) as WatchView).clue).toEqual({ count: true });
+    t = d.until;
+    d = order.timeout(d, ctx())!;
+    t = d.until + WATCH_GRACE_MS;
+    d = order.timeout(d, ctx())!;
+    expect(d.phase).toBe('reveal');
+    // The reveal is as long as the game asks.
+    expect(d.until - t).toBe(9_000);
+  });
+
+  it('keeps the reveal at WATCH_REVEAL_MS for a game that doesn’t say', () => {
+    let d = step(step(guess.start(seats('Ann'), ctx())));
+    d = answer(guess, d, 'ann', 5);
+    expect(d.until - t).toBe(WATCH_REVEAL_MS);
   });
 });

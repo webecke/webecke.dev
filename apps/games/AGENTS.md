@@ -801,7 +801,13 @@ then marbles: they "won all the marbles".
     it, `answerDuring`), then the reveal: the right answer, everyone's answers and points.
     Points add up, most first. The right answer reaches no page before the reveal. A game
     brings its question, scoring, the TV's `Show` and the phone's `Answer`
-    (`src/games/quest/kits/watch.tsx`).
+    (`src/games/quest/kits/watch.tsx`). A game whose show gives the answer away gives
+    phones a `playerClue` instead (only TVs get the `clue`), and the answer time and the
+    reveal can follow the question (`answerMs`, `revealMs`). **Copycat** (`copycat`): the
+    TV lights four marbles one at a time, each with its own shape and note, and phones tap
+    the order back; the same pattern from the seed, 4, 6, 8 and then 10 lights. Points for
+    the run before the first slip, a bonus for all of it and one more for quick; the
+    reveal plays it again with everyone's face dropping off where they slipped.
 
   **The layers** (`tests/quest-structure.test.ts` checks them): the spec and the kits know
   no game; a minigame fits one game to a kit; `minigames/index.ts` lists them all (the ids

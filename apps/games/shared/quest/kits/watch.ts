@@ -12,7 +12,9 @@
  *
  * The right answer (`truth`) reaches no page before the reveal. What the TV draws during
  * the show (`clue`) goes to phones too, so a game whose clue gives the answer away (where
- * the marble ends up) leaves that to the drawing: a family game, not a vault.
+ * the marble ends up) leaves that to the drawing: a family game, not a vault. A game whose
+ * show *is* the answer (Copycat's order) gives phones `playerClue` instead: only TVs get
+ * the `clue`.
  */
 import { rankBy, type Minigame } from '../minigame';
 
@@ -35,8 +37,8 @@ export interface WatchGame<Q, A> {
   question(seed: number, round: number): Q;
   /** How long the TV's show runs. */
   showMs(q: Q): number;
-  /** How long phones have to answer after the show (with `answerDuring`, ignored). */
-  answerMs: number;
+  /** How long phones have to answer after the show (with `answerDuring`, ignored); a question's own if a function. */
+  answerMs: number | ((q: Q) => number);
   /** Answers come in during the show (the answer is a moment in it), not after. */
   answerDuring?: boolean;
   parseAnswer(raw: unknown): A | null;
@@ -46,6 +48,10 @@ export interface WatchGame<Q, A> {
   truth(q: Q): unknown;
   /** What the TV and phones get to draw the show with (all of the question if left out). */
   clue?(q: Q): unknown;
+  /** What every page but a TV gets instead of `clue`, for a show that gives the answer away. */
+  playerClue?(q: Q): unknown;
+  /** How long the reveal stays up (`WATCH_REVEAL_MS` if left out), for a game that replays its show then. */
+  revealMs?(q: Q): number;
 }
 
 export interface WatchAnswer {
@@ -84,6 +90,8 @@ export interface WatchView {
   truth: unknown;
   /** ms until the show starts (0 once it has), until it ends, and until answers close. */
   showIn: number;
+  /** ms until this phase ends. */
+  endsIn: number;
   showEndsIn: number;
   answerEndsIn: number;
   showMs: number;
@@ -112,11 +120,12 @@ export function watchGame<Q, A>(game: WatchGame<Q, A>): Minigame<WatchData, Watc
 
   const round = (d: WatchData, r: number, now: number): WatchData => {
     const showAt = now + WATCH_READY_MS;
-    const showEnd = showAt + game.showMs(questionOf({ seed: d.seed, round: r }));
-    const answerEnd = game.answerDuring ? showEnd : showEnd + game.answerMs;
+    const q = questionOf({ seed: d.seed, round: r });
+    const showEnd = showAt + game.showMs(q);
+    const answerEnd = game.answerDuring ? showEnd : showEnd + (typeof game.answerMs === 'function' ? game.answerMs(q) : game.answerMs);
     return { ...d, round: r, phase: 'ready', showAt, showEnd, answerEnd, until: showAt, answers: {} };
   };
-  const reveal = (d: WatchData, now: number): WatchData => ({ ...d, phase: 'reveal', until: now + WATCH_REVEAL_MS });
+  const reveal = (d: WatchData, now: number): WatchData => ({ ...d, phase: 'reveal', until: now + (game.revealMs ? game.revealMs(questionOf(d)) : WATCH_REVEAL_MS) });
   const counted = (d: WatchData) => {
     const t = { ...d.totals };
     for (const [k, a] of Object.entries(d.answers)) t[k] = (t[k] ?? 0) + a.points;
@@ -203,9 +212,10 @@ export function watchGame<Q, A>(game: WatchGame<Q, A>): Minigame<WatchData, Watc
         round: d.round,
         rounds: game.rounds,
         answerDuring: game.answerDuring === true,
-        clue: shown ? (game.clue ? game.clue(q) : q) : null,
+        clue: shown ? (!looking.tv && game.playerClue ? game.playerClue(q) : game.clue ? game.clue(q) : q) : null,
         truth: revealed ? game.truth(q) : null,
         showIn: Math.max(0, d.showAt - now),
+        endsIn: Math.max(0, d.until - now),
         showEndsIn: Math.max(0, d.showEnd - now),
         answerEndsIn: Math.max(0, d.answerEnd - now),
         showMs: d.showEnd - d.showAt,
