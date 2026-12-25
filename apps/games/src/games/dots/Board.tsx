@@ -1,17 +1,18 @@
 /**
  * Dots and Boxes' board: ink on graph paper. Every line has a diamond round it that takes
- * the tap, so the diamonds tile the board. A finger picks a line, then a second tap (or
- * Draw it) draws it; a mouse draws with one click; on a keyboard the arrows move from line
- * to line and Enter draws. Lines sketch themselves in one after another, and closed boxes
- * get scribbled in. Beside it: the players, the score and the boxes closed.
+ * the tap, so the diamonds tile the board. A tap picks a line and Send, at the top right,
+ * draws it; with Auto-send on, the tap does both. On a keyboard the arrows move from line
+ * to line and Enter is the tap. Lines sketch themselves in one after another, and closed
+ * boxes get scribbled in. Beside it: the players, the score and the boxes closed.
  */
-import { Button, cn } from '@webecke/ui';
-import { Pencil, Timer } from 'lucide-react';
+import { cn } from '@webecke/ui';
+import { Timer } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { gridOf, scoreOf, type Grid, type LogEntry, type Options, type Seat, type View } from '../../../shared/dots';
 import type { SeatView, TableView } from '../../../shared/table/online';
 import type { BoardProps } from '../../table/pages';
 import { SeatFace } from '../../table/parts';
+import { SendControls, useAutoSend } from '../../table/send';
 import { Box, Dots, INKS, Ink, M, Mark, U, diamond, ends, lineName, sketch } from './draw';
 
 /** The pause before a line that arrived with others: the first of someone's turn, and each one after. */
@@ -39,18 +40,21 @@ export function Board({ t: table, onMove, stamp }: BoardProps<View, Options>) {
 
   const [sent, setSent] = useState<number | null>(null);
   const yourMove = !!onMove && you !== null && v.turn === you && !v.places && !replaying && sent === null;
-  const [picked, setPicked] = useState<number | null>(null);
+  const [auto, setAuto] = useAutoSend('dots');
+  /** The line picked but not sent yet. */
+  const [pick, setPick] = useState<number | null>(null);
+  const picked = yourMove && !auto && pick !== null && !drawnBy.has(pick) ? pick : null;
   const [hover, setHover] = useState<number | null>(null);
   /** The line the keyboard is on, while the keyboard is in use. */
   const [cursor, setCursor] = useState<number | null>(null);
   const [keys, setKeys] = useState(false);
   const pointer = useRef('mouse');
 
-  // A new line on the board clears the pick.
+  // A pick is for one move: it goes once any line is drawn or a new game starts.
   useEffect(() => {
-    setPicked(null);
+    setPick(null);
     setSent(null);
-  }, [v.log.length]);
+  }, [v.log.length, t.round]);
   // A line that never got there (the connection dropped, or it was refused) can be tried again.
   useEffect(() => {
     if (sent === null) return;
@@ -62,14 +66,14 @@ export function Board({ t: table, onMove, stamp }: BoardProps<View, Options>) {
   function drawLine(e: number) {
     if (!yourMove || !open(e)) return;
     setSent(e);
-    setPicked(null);
+    setPick(null);
     setHover(null);
     onMove!({ edge: e });
   }
-  function tap(e: number) {
-    if (!yourMove) return;
-    if (pointer.current === 'mouse' || picked === e) drawLine(e);
-    else setPicked(e);
+  function choose(e: number) {
+    if (!yourMove || !open(e)) return;
+    if (auto) drawLine(e);
+    else setPick(e);
   }
 
   const at = cursor !== null && open(cursor) ? cursor : cursor !== null ? nearest(grid, cursor, open) : firstOpen(grid, open);
@@ -84,11 +88,11 @@ export function Board({ t: table, onMove, stamp }: BoardProps<View, Options>) {
       ev.preventDefault();
       if (keys && at !== null) {
         setCursor(at);
-        drawLine(at);
+        choose(at);
       }
       setKeys(true);
     } else if (ev.key === 'Escape') {
-      setPicked(null);
+      setPick(null);
     }
   }
 
@@ -101,15 +105,27 @@ export function Board({ t: table, onMove, stamp }: BoardProps<View, Options>) {
     <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr] lg:gap-4">
       <Players t={t} score={score} marks={marks} turn={over ? null : replaying ? v.log[shown]!.seat : v.turn} total={v.boxes.length} />
       <div className="flex min-w-0 flex-col gap-2 lg:col-start-1 lg:row-span-2 lg:row-start-1">
-        <div className="flex min-h-9 items-center justify-between gap-2">
-          <Status t={t} next={replaying ? v.log[shown]! : null} last={last} score={score} />
-          <TurnClock timeLeft={replaying || over ? null : v.timeLeft} stamp={stamp} />
+        <div className="flex min-h-11 items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4">
+            <Status t={t} next={replaying ? v.log[shown]! : null} last={last} score={score} />
+            <TurnClock timeLeft={replaying || over ? null : v.timeLeft} stamp={stamp} />
+          </div>
+          {you !== null && !over && (
+            <SendControls
+              auto={auto}
+              setAuto={(on) => (setPick(null), setAuto(on))}
+              ready={picked !== null}
+              label={picked === null ? 'pick a line first' : `draw the ${lineName(grid, picked).toLowerCase()}`}
+              does="draws the line"
+              onSend={() => picked !== null && drawLine(picked)}
+            />
+          )}
         </div>
-        <div className="-mx-2 sm:mx-auto sm:w-full sm:max-w-[min(100%,max(20rem,calc(100svh-17rem)))]">
+        <div className="-mx-2 sm:mx-auto sm:w-full sm:max-w-[min(100%,max(20rem,calc(100svh-17.5rem)))]">
           <div
             role="application"
             tabIndex={yourMove || keys ? 0 : -1}
-            aria-label={`The board, ${v.size} by ${v.size} boxes. Arrow keys move from line to line. Enter draws the line.`}
+            aria-label={`The board, ${v.size} by ${v.size} boxes. Arrow keys move from line to line. Enter ${auto ? 'draws the line' : 'picks the line, and Send draws it'}.`}
             aria-activedescendant={keyLine !== null ? `dots-line-${keyLine}` : undefined}
             className={cn('dots-paper dots-board overflow-hidden rounded-xl border shadow-sm outline-none', keys && 'dots-keys')}
             onKeyDown={onKey}
@@ -129,7 +145,7 @@ export function Board({ t: table, onMove, stamp }: BoardProps<View, Options>) {
               {ghost !== null && open(ghost) && yourMoveOrSent(yourMove, sent) && (
                 <path d={sketch(grid, ghost)} fill="none" stroke={INKS[v.turn]} strokeWidth={sent !== null ? 9 : 11} strokeLinecap="round" strokeDasharray={sent !== null ? undefined : '1 17'} opacity={sent !== null ? 0.55 : 0.9} />
               )}
-              {picked !== null && open(picked) && <Ring grid={grid} edge={picked} className="stroke-foreground/50" />}
+              {picked !== null && <Ring grid={grid} edge={picked} className="stroke-foreground/50" />}
               {keyLine !== null && (
                 <>
                   <path d={sketch(grid, keyLine)} fill="none" stroke={INKS[v.turn]} strokeWidth={11} strokeLinecap="round" strokeDasharray="1 17" />
@@ -147,10 +163,11 @@ export function Board({ t: table, onMove, stamp }: BoardProps<View, Options>) {
                       role="button"
                       aria-label={lineName(grid, e)}
                       aria-disabled={!yourMove}
+                      aria-pressed={picked === e}
                       points={diamond(grid, e)}
                       fill="transparent"
                       className={yourMove ? 'cursor-pointer' : undefined}
-                      onClick={() => tap(e)}
+                      onClick={() => choose(e)}
                       onPointerEnter={(ev) => ev.pointerType === 'mouse' && setHover(e)}
                       onPointerLeave={() => setHover((h) => (h === e ? null : h))}
                     />
@@ -159,7 +176,10 @@ export function Board({ t: table, onMove, stamp }: BoardProps<View, Options>) {
             </svg>
           </div>
         </div>
-        <Hint yourMove={yourMove} picked={picked !== null} over={over} draw={() => picked !== null && drawLine(picked)} clear={() => setPicked(null)} left={v.lines.length - shown} />
+        <p className="text-muted-foreground min-h-5 text-center text-sm">{hint(yourMove, auto, picked !== null, over, v.lines.length - shown)}</p>
+        <p className="sr-only" aria-live="polite">
+          {picked !== null ? `${lineName(grid, picked)} picked. Press Send to draw it.` : ''}
+        </p>
       </div>
       <History log={log} seats={t.seats} marks={marks} />
       <Live t={t} log={replaying ? null : v.log} score={score} />
@@ -283,9 +303,9 @@ function Status({ t, next, last, score }: { t: TableView<View>; next: LogEntry |
   const over = t.phase === 'over';
   const seat = next?.seat ?? t.state!.turn;
   return (
-    <span className="font-heading flex min-w-0 items-center gap-2 text-lg font-bold" aria-hidden>
+    <span className="font-heading flex min-w-0 items-center gap-2 leading-tight font-bold sm:text-lg" aria-hidden>
       {(!over || next) && <span className={cn('size-3 shrink-0 border', seat === 0 ? 'rounded-full' : 'rounded-[2px]')} style={{ background: INKS[seat] }} />}
-      <span className="truncate">{next ? (next.seat === t.you ? 'Drawing…' : `${nameOf(t, next.seat)} is drawing…`) : over ? endText(t, score) : turnText(t, last)}</span>
+      <span className="line-clamp-2">{next ? (next.seat === t.you ? 'Drawing…' : `${nameOf(t, next.seat)} is drawing…`) : over ? endText(t, score) : turnText(t, last)}</span>
     </span>
   );
 }
@@ -312,23 +332,11 @@ function Live({ t, log, score }: { t: TableView<View>; log: LogEntry[] | null; s
   );
 }
 
-function Hint({ yourMove, picked, over, draw, clear, left }: { yourMove: boolean; picked: boolean; over: boolean; draw: () => void; clear: () => void; left: number }) {
-  if (yourMove && picked)
-    return (
-      <div className="flex min-h-11 items-center justify-center gap-2">
-        <Button onClick={draw}>
-          <Pencil /> Draw it
-        </Button>
-        <Button variant="ghost" onClick={clear}>
-          Cancel
-        </Button>
-      </div>
-    );
-  return (
-    <p className="text-muted-foreground flex min-h-11 items-center justify-center text-center text-sm">
-      {yourMove ? 'Pick a line between two dots.' : over && left ? '' : left ? `${left} ${left === 1 ? 'line' : 'lines'} left. Most boxes wins.` : 'Every line is drawn.'}
-    </p>
-  );
+function hint(yourMove: boolean, auto: boolean, picked: boolean, over: boolean, left: number): string {
+  if (picked) return 'Tap Send to draw it, or pick another line.';
+  if (yourMove) return auto ? 'Auto-send is on: tap to draw a line.' : 'Tap between two dots, then tap Send.';
+  if (over && left) return '';
+  return left ? `${left} ${left === 1 ? 'line' : 'lines'} left. Most boxes wins.` : 'Every line is drawn.';
 }
 
 function Players({ t, score, marks, turn, total }: { t: TableView<View>; score: [number, number]; marks: [string, string]; turn: number | null; total: number }) {

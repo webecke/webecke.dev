@@ -14,7 +14,7 @@ import { DotsIcon } from './DotsIcon';
 
 function HowToPlay({ narrow }: { narrow?: boolean }) {
   const items = [
-    ['Draw a line', 'Take turns joining two dots that are next to each other, across or down.'],
+    ['Draw a line', 'Take turns joining two dots that are next to each other, across or down: pick a line and tap Send. The lightning bolt (Auto-send) skips Send.'],
     ['Close a box', 'Draw the last side of a box and it’s yours, whoever drew the rest. One line can close two.'],
     ['Go again', 'Close a box and you have to draw another line. A long row of boxes can fall in one turn.'],
     ['Win', 'When every line is drawn, the most boxes wins. So try not to draw a box’s third side: that hands it over.'],

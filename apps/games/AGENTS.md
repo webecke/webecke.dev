@@ -1091,7 +1091,9 @@ column. The rules and computer players are `shared/connect4.ts` (hard searches a
 a set number of positions allows: a count, not a clock, since time stands still inside a
 Worker's request); the board is `src/games/connect4/Board.tsx`, where a whole column is the
 button. A tap picks a column and **Send**, top right, drops the disc; the Auto-send switch
-beside it (only a lightning bolt on phones) makes one tap do both, kept on the phone (`autoSend.ts`; off to start with).
+beside it (only a lightning bolt on phones) makes one tap do both, kept on the phone and off to
+start with. Filler and Dots and Boxes have the same two controls (`src/table/send.tsx`; each
+game remembers its own switch). Quest's speed versions have their own boards and always play on one tap.
 
 **Filler** (`/filler`) is two players flooding a board of six colors from opposite corners.
 A move picks a color: your whole patch turns that color and takes every tile of it that
@@ -1102,7 +1104,8 @@ online can be 8 × 7 or 10 × 9. Out of time, a random color is picked. The rule
 computer players are `shared/filler.ts`; the board is `src/games/filler/Board.tsx` (each
 color has its own symbol, in `candy.tsx`). Your corner is always bottom left and your score
 on the left: the second player's page turns the board half round (`flip`), except when
-passing one phone, where it stays put. Going first helps, so a rematch swaps who does.
+passing one phone, where it stays put. A tap on a color or a tile picks it and shows what it
+would take; **Send** plays it (or Auto-send, as in Connect 4). Going first helps, so a rematch swaps who does.
 
 **Dots and Boxes** (`/dots`) is two players drawing lines between dots. Closing a box makes
 it yours and you go again, so `toAct` stays on you and the other player isn't told it's
@@ -1110,8 +1113,8 @@ their turn until it is. It plays to the last line; most boxes wins, and the same
 A table online can be 4, 5 or 6 boxes a side. Out of time, a random line is drawn. The
 rules and computer players are `shared/dots.ts` (hard counts chains, leaves the last boxes
 of one to keep control, and searches the endgame); the board is `src/games/dots/Board.tsx`:
-on a touch screen the first tap picks a line and the second draws it, and a run of boxes
-replays line by line.
+a tap picks a line and **Send** draws it (or Auto-send, as in Connect 4), and a run of
+boxes replays line by line.
 
 **Goat Sumo** (`/sumo`) is two goats in a shrinking ring, live on one phone laid flat
 between two players (`/sumo/play/friend`: the bottom half of the screen is Red's button,
@@ -1726,7 +1729,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/birdle/` | Birdle's pages, the egg board and keyboard (`Nest.tsx`), the bird art and icon, stats, and what it saves on the phone. Its play page loads lazily, so the word lists only download when someone plays |
 | `src/games/tack/` | Tack's pages (`TackPages.tsx` lists them; they load lazily): the front page (`Home.tsx`), the new-game steps (`NewGame.tsx`), a game on this phone (`LocalPlay.tsx`), an online game (`OnlinePlay.tsx`) and records. Also the board (`Board.tsx`, with the phone zoom), the chalk drawing kit (`chalk.tsx`), the computers' names and faces (`computers.tsx`), the computer's Web Worker and hook, its live connection to an online game (`useGameSocket.ts`), and what it keeps on the phone |
 | `src/games/mafia/` | Mafia's pages (`MafiaPages.tsx`; they load lazily): the front page (its Host button opens a party room), and its party room screens (`PartyMafia.tsx`). Also the game on screen (`MafiaGame.tsx`: the stage, the town, the host's tools), the room's TV (`TvGame.tsx`, with its full-screen moments in `Curtain.tsx`), the setup (`Lobby.tsx`), each phase (`Play.tsx`), practice against the computer (`Practice.tsx`), the art and skyline (`art.tsx`), its words (`words.ts`: death lines, night questions, the narration), sound and voice (`sound.ts`) |
-| `src/table/` | What every table game's pages share: `useTable.ts` (a table online, or run on this phone) and `parts.tsx` (the page frame, lobby, seats, invite, game over, the pass-the-phone curtain, open a table, your tables, your record), `pages.tsx` (a table game's pages, built from its `TableGameUi`), `setup.tsx` (starting a game, step by step), `names.ts` (friends' names, kept on the phone), and `paths.ts` and `routes.tsx` (its addresses and which page each is) |
+| `src/table/` | What every table game's pages share: `send.tsx` (Send and the Auto-send switch, for Connect 4, Filler and Dots and Boxes), `useTable.ts` (a table online, or run on this phone) and `parts.tsx` (the page frame, lobby, seats, invite, game over, the pass-the-phone curtain, open a table, your tables, your record), `pages.tsx` (a table game's pages, built from its `TableGameUi`), `setup.tsx` (starting a game, step by step), `names.ts` (friends' names, kept on the phone), and `paths.ts` and `routes.tsx` (its addresses and which page each is) |
 | `src/games/runes/` | Rune Duel's pages (`RunesPages.tsx`; they load lazily), the arena (`Arena.tsx`) and the art (`art.tsx`: rune glyphs, icon, sigil) |
 | `src/games/rounds/` | Rounds' pages (`RoundsPages.tsx`; they load lazily): the front page, playing a case or a shift (the swipe deck and meters), the debrief, the shift summary and writing a case. Also the portraits, meter icons and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/sumo/` | Goat Sumo's pages and canvas (`SumoPages.tsx`) and icon |
