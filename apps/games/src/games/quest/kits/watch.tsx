@@ -212,7 +212,7 @@ function Answered({ p, v, side }: { p: MinigameProps; v: WatchView; side?: boole
   );
 }
 
-/** The round's answers, best first, and the points they got. */
+/** The round's answers, best first, and the points they got. Over 12 players, two columns of faces and points. */
 function Reveal({ p, v, label }: { p: MinigameProps; v: WatchView; label: (a: unknown) => string }) {
   const got = new Map((v.answers ?? []).map((a) => [a.seat, a]));
   const rows = v.totals.map((t) => ({ seat: t.seat, total: t.points, a: got.get(t.seat) ?? null })).sort((x, y) => (y.a?.points ?? -1) - (x.a?.points ?? -1) || y.total - x.total);
@@ -223,11 +223,11 @@ function Reveal({ p, v, label }: { p: MinigameProps; v: WatchView; label: (a: un
   return (
     <ol className={cn('flex w-[26rem] shrink-0 flex-col justify-center', n <= 12 ? 'gap-2' : 'gap-0.5')}>
       {rows.map((r, i) => (
-        <li key={r.seat} className={cn('quest-rise flex items-center gap-3', text)} style={{ animationDelay: `${i * 90}ms` }}>
+        <li key={r.seat} className={cn('quest-rise flex min-w-0 items-center gap-3', text)} style={{ animationDelay: `${i * (n > 12 ? 45 : 90)}ms` }}>
           <Face p={p} k={r.seat} size={size} />
           <span className="font-heading min-w-0 flex-1 truncate font-bold">{nameOf(p, r.seat)}</span>
           <span className="w-28 shrink-0 text-right tabular-nums opacity-80">{r.a ? label(r.a.answer) : '—'}</span>
-          <span className={cn('w-14 shrink-0 text-right font-bold tabular-nums', r.a && r.a.points > 0 ? 'text-emerald-400' : 'opacity-50')}>{r.a && r.a.points > 0 ? `+${r.a.points}` : '0'}</span>
+          <span className={cn('shrink-0 text-right font-bold tabular-nums', 'w-14', r.a && r.a.points > 0 ? 'text-emerald-400' : 'opacity-50')}>{r.a && r.a.points > 0 ? `+${r.a.points}` : '0'}</span>
         </li>
       ))}
     </ol>
@@ -239,13 +239,17 @@ function Totals({ p, v, final }: { p: MinigameProps; v: WatchView; final?: boole
   const n = v.totals.length;
   const top = v.totals[0]?.points ?? 0;
   const winners = final && top > 0 ? v.totals.filter((t) => t.points === top).map((t) => t.seat) : [];
-  const rowH = n <= 4 ? 5 : n <= 8 ? 3.6 : n <= 12 ? 2.6 : 2.2;
-  // Past 12, two columns, so 24 fit the TV's height.
+  // Over 12 players, two columns.
   const two = n > 12;
+  const rows = two ? Math.ceil(n / 2) : n;
+  const rowH = rows <= 4 ? 5 : rows <= 8 ? 3.6 : rows <= 10 ? 2.6 : 2.2;
   return (
     <Center>
       <p className="font-heading text-7xl font-bold">{winners.length === 0 ? 'Nobody scored!' : winners.length === 1 ? `${nameOf(p, winners[0]!)} wins!` : 'A tie at the top!'}</p>
-      <ol className={cn('w-full gap-2', two ? 'grid max-w-6xl grid-flow-col gap-x-16' : 'flex max-w-4xl flex-col')} style={two ? { gridTemplateRows: `repeat(${Math.ceil(n / 2)}, auto)` } : undefined}>
+      <ol
+        className={cn('w-full', two ? 'grid max-w-6xl grid-flow-col grid-cols-2 gap-x-16 gap-y-2' : 'flex max-w-4xl flex-col gap-2')}
+        style={two ? { gridTemplateRows: `repeat(${rows}, auto)` } : undefined}
+      >
         {v.totals.map((t, i) => {
           const won = winners.includes(t.seat);
           return (
