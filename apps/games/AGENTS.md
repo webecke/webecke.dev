@@ -861,7 +861,9 @@ then marbles: they "won all the marbles".
     depth, so everyone gets the same ones. In Buzzy Bee every bee takes off at GO and a bump is
     out; it's trunks, not time (no clock, a 5 minute cap), and the TV shows everyone's bee in
     one meadow (`glide` in `shared/buzzybee.ts` moves only the meadow). Star Slice plays one level endless with a steady sky. In Turkey Trot Race Fred sets off by
-    himself at GO and one hit is out; everyone runs the same farm at the same speed, so the last one running wins.
+    himself at GO and one hit is out; everyone runs the same farm at the same speed, so the last one running wins
+    (metres, no clock). The TV draws the farm from the seed (`glide` in `shared/turkeytrot.ts`) with everyone's
+    turkey on it, the pack in two rows; one that's hit stays down where it fell and scrolls away.
   - **Puzzle race** (`puzzleRace`): everyone gets the same small puzzle from one seed; the
     server rebuilds it and checks each answer, so a win can't be faked. It ends once
     everyone but one has solved it (a duel at the first solve). **Waddles Race**

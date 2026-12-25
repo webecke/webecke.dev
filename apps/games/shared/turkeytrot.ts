@@ -302,7 +302,14 @@ function tick(s: TrotState, dt: number) {
     }
   }
 
-  // Along.
+  along(s, dt);
+  for (const o of s.obstacles) {
+    if (hits(s, o)) return hit(s, o);
+  }
+}
+
+/** The field going by: Fred's speed, the distance and score, and the course filled out ahead. */
+function along(s: TrotState, dt: number) {
   s.speed = speedAt(s.dist);
   s.dist += s.speed * dt;
   const metres = Math.floor(s.dist / UNITS_PER_METRE);
@@ -312,7 +319,6 @@ function tick(s: TrotState, dt: number) {
   }
   fill(s);
   s.obstacles = s.obstacles.filter((o) => o.at + o.w > s.dist - 60);
-
   for (const o of s.obstacles) {
     if (!o.passed && o.at + o.w - s.dist < FRED_X - FRED_HW) {
       o.passed = true;
@@ -320,9 +326,22 @@ function tick(s: TrotState, dt: number) {
       s.events.push({ type: 'cleared', kind: o.kind });
     }
   }
-  for (const o of s.obstacles) {
-    if (hits(s, o)) return hit(s, o);
+}
+
+/**
+ * Moves only the farm on, to `ms` into the run, in the same steps a run takes, as if
+ * Fred cleared everything: so a TV can draw the course everyone's running from the seed
+ * and the time since they set off. Its distance and obstacles match any run still going
+ * at that time. Events are dropped.
+ */
+export function glide(s: TrotState, ms: number) {
+  start(s);
+  while (s.t + STEP_MS <= ms) {
+    s.clock += STEP_MS;
+    s.t += STEP_MS;
+    along(s, STEP_MS / 1000);
   }
+  s.events.length = 0;
 }
 
 function hit(s: TrotState, o: Obstacle) {

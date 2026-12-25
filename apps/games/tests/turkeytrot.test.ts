@@ -15,6 +15,7 @@ import {
   UNITS_PER_METRE,
   WORLD_W,
   ducking,
+  glide,
   hits,
   minGap,
   newRun,
@@ -276,6 +277,26 @@ describe('Turkey Trot', () => {
     // Every height of hawk, and clusters of every size, were in there.
     for (const k of [`hawk ${HAWK_LIFTS.low}`, `hawk ${HAWK_LIFTS.middle}`, `hawk ${HAWK_LIFTS.high}`, 'bale 3', 'pumpkins 3', 'fence 2']) expect(kinds, k).toContain(k);
   }, 120_000);
+
+  it('glides the farm on its own, matching a run still going, so a TV can draw everyone on it', () => {
+    for (const seed of [3, 104_729, 999]) {
+      const run = perfect(seed, 40_000);
+      expect(run.phase).toBe('play');
+      const farm = newRun(seed);
+      glide(farm, run.t);
+      expect(farm.t).toBe(run.t);
+      expect(farm.dist).toBeCloseTo(run.dist, 6);
+      expect(farm.score).toBe(run.score);
+      const course = (s: TrotState) => s.obstacles.map((o) => `${o.id} ${o.kind} ${o.at.toFixed(3)} ${o.w} ${o.lift}`);
+      expect(course(farm)).toEqual(course(run));
+      // Gliding on in pieces lands in the same place as all at once.
+      const pieces = newRun(seed);
+      for (let ms = 0; ms <= run.t; ms += 517) glide(pieces, ms);
+      glide(pieces, run.t);
+      expect(pieces.dist).toBeCloseTo(farm.dist, 6);
+      expect(pieces.events).toEqual([]);
+    }
+  }, 60_000);
 
   it('brings in the obstacles a few at a time: no hawks or stacks at the start', () => {
     const s = newRun(11);

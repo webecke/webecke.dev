@@ -3,26 +3,43 @@
  * rules (shared/turkeytrot.ts), drawing and controls (src/games/turkeytrot/), from the
  * race's seed, so everyone runs the same farm. Fred sets off by himself at GO. One hit and
  * he's out: no second try. No sound.
+ *
+ * Each phone streams where its Fred is (`TrotAt`). The TV (`Field`) draws the farm from the
+ * seed and the time since GO (`glide`), with everyone's turkey on it. A turkey that's hit
+ * stays where it fell, and the farm carries it away behind.
  */
-import { useEffect, useRef, useState } from 'react';
-import { WORLD_H, WORLD_W, newRun, press, release, setDown, start, step, type TrotEvent, type TrotState } from '../../../../shared/turkeytrot';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { FRED_X, GROUND_Y, WORLD_H, WORLD_W, ducking, glide, newRun, press, release, setDown, start, step, type TrotEvent, type TrotState } from '../../../../shared/turkeytrot';
 import { useTrotControls } from '../../turkeytrot/controls';
-import { DAY, NIGHT, advanceFx, draw, freshFx, puff } from '../../turkeytrot/draw';
+import { DAY, NIGHT, advanceFx, draw, drawFarm, drawFred, freshFx, puff, shadow } from '../../turkeytrot/draw';
 import { DuckButton } from '../../turkeytrot/parts';
 import { haptic } from '../../waddle/haptics';
-import { scoreRaceScreens, type ScoreRunProps } from '../kits/race';
+import { scoreRaceScreens, type ScoreFieldProps, type ScoreRunProps } from '../kits/race';
+
+/** What a phone streams, about 12 times a second: Fred's height, how he's going (`DUCK`, `AIR`, `OUT`) and his time into the run. */
+type TrotAt = [y: number, how: number, t: number];
+const DUCK = 1;
+const AIR = 2;
+const OUT = 4;
+
+const STREAM_MS = 80;
+
+const at = (s: TrotState): TrotAt => [Math.round(s.y), (ducking(s) ? DUCK : 0) | (s.ground ? 0 : AIR) | (s.phase === 'over' ? OUT : 0), Math.round(s.t)];
+
+const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 
 const isNight = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-color-scheme: dark)').matches;
 
-function Run({ seed, playing, onScore, onOut }: ScoreRunProps) {
+function Run({ seed, playing, onScore, onOut, stream }: ScoreRunProps) {
   const sim = useRef<TrotState>(newRun(seed));
   const seeded = useRef(seed);
   const fx = useRef(freshFx());
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef(playing);
   live.current = playing;
-  const report = useRef({ onScore, onOut });
-  report.current = { onScore, onOut };
+  const report = useRef({ onScore, onOut, stream });
+  report.current = { onScore, onOut, stream };
+  const sentAt = useRef(0);
   const [night] = useState(isNight);
   const [, setTick] = useState(0);
 
@@ -55,6 +72,7 @@ function Run({ seed, playing, onScore, onOut }: ScoreRunProps) {
         haptic('buzz');
         report.current.onScore(cur.score);
         report.current.onOut();
+        report.current.stream?.send(at(cur));
       }
     }
     if (events.length) setTick((n) => n + 1);
@@ -91,6 +109,10 @@ function Run({ seed, playing, onScore, onOut }: ScoreRunProps) {
         show([...cur.events]);
         advanceFx(fx.current, ms / 1000, cur);
       }
+      if (live.current && cur.phase === 'play' && now - sentAt.current >= STREAM_MS) {
+        sentAt.current = now;
+        report.current.stream?.send(at(cur));
+      }
       if (cur.phase === 'play' && cur.score !== reported) {
         reported = cur.score;
         report.current.onScore(cur.score);
@@ -120,4 +142,180 @@ function Run({ seed, playing, onScore, onOut }: ScoreRunProps) {
   );
 }
 
-export default scoreRaceScreens({ Run, unit: 'metres' });
+/** A turkey on the TV, from its phone's stream. */
+interface Runner {
+  /** Drawn, easing toward what the phone last said. */
+  y: number;
+  to: number;
+  how: number;
+  /** Its time into the run. */
+  t: number;
+  /** Hit: its time into the run then, and how far the farm had gone. */
+  outAt: number | null;
+  outDist: number | null;
+}
+
+/** How far the farm had gone `ms` into the run. */
+function distAt(seed: number, ms: number): number {
+  const s = newRun(seed);
+  glide(s, ms);
+  return s.dist;
+}
+
+/**
+ * The race on the TV: the farm the phones run, from the seed, scrolled to the time since
+ * GO, and everyone's turkey on it, a little apart, with their name in their team's color.
+ * A turkey that's hit stays down where it fell, and the farm carries it away behind.
+ */
+function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  // GO on this page's clock: time's up is the run's length after it.
+  const goAt = useMemo(() => Date.now() + view.endsIn - view.runMs, [view]);
+  const live = useRef({ view, goAt, players, colors, people });
+  live.current = { view, goAt, players, colors, people };
+  const runners = useRef(new Map<string, Runner>());
+
+  useEffect(() => {
+    if (!stream) return;
+    return stream.listen((from, raw) => {
+      if (!from || !Array.isArray(raw)) return;
+      const [y, how, t] = raw as TrotAt;
+      if (typeof y !== 'number' || typeof how !== 'number' || typeof t !== 'number') return;
+      const r = runners.current.get(from);
+      if (!r) runners.current.set(from, { y, to: y, how, t, outAt: null, outDist: null });
+      else if (r.outAt === null) Object.assign(r, { to: y, how, t });
+      const g = runners.current.get(from)!;
+      if (how & OUT && g.outAt === null) g.outAt = t;
+    });
+  }, [stream]);
+
+  useEffect(() => {
+    let raf = 0;
+    let prev: number | null = null;
+    let farm: TrotState | null = null;
+    let stride = 0;
+    const frame = (now: number) => {
+      const { view: v, goAt: go, players: who, colors: tint, people: names } = live.current;
+      const dt = prev === null ? 0 : Math.min(0.05, (now - prev) / 1000);
+      prev = now;
+      if (!farm || farm.seed !== v.seed) {
+        farm = newRun(v.seed);
+        start(farm);
+        runners.current.clear();
+      }
+      const f = farm;
+      // The farm moves while anyone's running, and stops when the race does.
+      const sinceGo = Date.now() - go;
+      if (v.phase === 'play' && sinceGo > 0) glide(f, Math.min(sinceGo, v.runMs));
+      stride += dt * (8 + f.speed / 30);
+      const el = canvas.current;
+      const c = el?.getContext('2d');
+      if (el && c) {
+        const w = el.clientWidth;
+        const h = el.clientHeight;
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        if (el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)) {
+          el.width = Math.round(w * dpr);
+          el.height = Math.round(h * dpr);
+        }
+        c.setTransform((dpr * w) / WORLD_W, 0, 0, (dpr * w) / WORLD_W, 0, 0);
+        drawFarm(c, f, DAY);
+        const out = new Set(v.scores.filter((r) => r.finished !== null && r.finished < v.runMs).map((r) => r.seat));
+        const running = who.filter((k) => !out.has(k) && runners.current.get(k)?.outAt == null);
+        const shown: { x: number; head: number; name: string; color: string; gone: boolean }[] = [];
+        // The pack spread out in two rows, the back row a little smaller and higher: the fallen
+        // first, then the back row, then the front, so those still running are on top.
+        const back = (k: string) => running.indexOf(k) % 2 === 1;
+        const order = [...who.filter((k) => !running.includes(k)), ...running.filter(back), ...running.filter((k) => !back(k))];
+        for (const k of order) {
+          const i = who.indexOf(k);
+          let r = runners.current.get(k);
+          if (!r) {
+            r = { y: 0, to: 0, how: 0, t: 0, outAt: null, outDist: null };
+            if (v.phase === 'play' && sinceGo > 400) runners.current.set(k, r);
+          }
+          // The view says they're out before the stream did: down where the farm is now.
+          if (out.has(k) && r.outAt === null) r.outAt = Math.max(0, Math.min(f.t, r.t || f.t));
+          const gone = r.outAt !== null;
+          let x: number;
+          let ground = GROUND_Y + 1;
+          let scale = 1;
+          if (gone) {
+            r.outDist ??= distAt(v.seed, r.outAt!);
+            x = FRED_X - (f.dist - r.outDist);
+            r.y = Math.max(0, r.y - dt * 220);
+            if (x < -40) continue;
+          } else {
+            const j = running.indexOf(k);
+            x = FRED_X + (j - (running.length - 1) / 2) * 15;
+            if (back(k)) [ground, scale] = [GROUND_Y - 9, 0.82];
+            r.y += (r.to - r.y) * Math.min(1, dt * 16);
+          }
+          const color = tint?.[k] ?? '#64748b';
+          c.save();
+          c.globalAlpha = gone ? 0.7 : 1;
+          if (scale === 1) shadow(c, x, 30, r.y);
+          // A ring of the team's color on the ground under him.
+          c.beginPath();
+          c.ellipse(x, ground + 2, 17 * scale, 5 * scale, 0, 0, Math.PI * 2);
+          c.lineWidth = 3;
+          c.strokeStyle = color;
+          c.stroke();
+          const low = !gone && (r.how & DUCK) !== 0;
+          drawFred(c, x, ground, { y: r.y * scale, ducking: low, airborne: !gone && (r.how & AIR) !== 0, hurt: gone, stride: stride + i * 0.7, squash: 0, idle: v.phase === 'play' ? 0 : now, blink: false }, scale);
+          c.restore();
+          shown.push({ x, head: ground - (r.y + (low ? 28 : 44)) * scale, name: firstName(names[k]?.name ?? 'Someone'), color, gone });
+        }
+        // Names in the sky above the pack, in rows, each tied to its turkey by a thin line.
+        c.font = 'bold 13px system-ui, sans-serif';
+        c.textBaseline = 'middle';
+        const H = 20;
+        const GAP = 5;
+        let tx = 10;
+        let ty = 70;
+        const tags = shown.sort((a, b) => a.x - b.x).map((t) => {
+          const tw = c.measureText(t.name).width + 12;
+          if (tx + tw > WORLD_W * 0.62 && tx > 10) {
+            tx = 10;
+            ty -= H + GAP;
+          }
+          const tag = { ...t, w: tw, left: tx, at: ty };
+          tx += tw + GAP;
+          return tag;
+        });
+        for (const t of tags) {
+          c.save();
+          c.globalAlpha = t.gone ? 0.55 : 1;
+          c.strokeStyle = t.color;
+          c.lineWidth = 2;
+          c.beginPath();
+          c.moveTo(t.left + t.w / 2, t.at + H / 2);
+          c.lineTo(t.x, t.head);
+          c.stroke();
+          c.fillStyle = t.color;
+          c.beginPath();
+          c.roundRect(t.left, t.at - H / 2, t.w, H, H / 2);
+          c.fill();
+          c.fillStyle = '#ffffff';
+          c.fillText(t.name, t.left + 6, t.at + 0.5);
+          c.restore();
+        }
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  return (
+    <canvas
+      ref={canvas}
+      className="block h-full rounded-3xl shadow-[0_20px_60px_-20px_rgb(0_0_0/0.8)]"
+      style={{ aspectRatio: `${WORLD_W} / ${WORLD_H}` }}
+      role="img"
+      aria-label="Everyone's turkey running across the same farm"
+    />
+  );
+}
+
+export default scoreRaceScreens({ Run, Field, unit: 'metres', clock: false });

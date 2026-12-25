@@ -347,7 +347,7 @@ function drawLeaves(c: CanvasRenderingContext2D, s: TrotState, p: Palette) {
   c.globalAlpha = 1;
 }
 
-function shadow(c: CanvasRenderingContext2D, x: number, w: number, lift: number) {
+export function shadow(c: CanvasRenderingContext2D, x: number, w: number, lift: number) {
   const k = Math.max(0.35, 1 - lift / 140);
   c.fillStyle = `rgb(40 20 0 / ${0.22 * k})`;
   ellipse(c, x, GROUND_Y + 3, (w / 2) * k, 3.5 * k);
@@ -731,6 +731,24 @@ export function flipOf(dist: number): number {
   return 0;
 }
 
+/**
+ * The farm and the course, without Fred, day or night (flipping by distance): what Quest's
+ * TV draws everyone's turkey on. Gives the palette it ended up in.
+ */
+export function drawFarm(c: CanvasRenderingContext2D, s: TrotState, base: Palette): Palette {
+  const flip = flipOf(s.dist);
+  const other = base.night ? DAY : NIGHT;
+  if (flip < 1) drawBackground(c, s, base);
+  if (flip > 0) {
+    c.globalAlpha = flip;
+    drawBackground(c, s, other);
+    c.globalAlpha = 1;
+  }
+  const p = flip > 0.5 ? other : base;
+  for (const o of s.obstacles) drawObstacle(c, p, o, s.dist, s.clock);
+  return p;
+}
+
 /** The whole scene: the farm, the course, Fred, and the distance in the corner with your best beside it. */
 export function draw(el: HTMLCanvasElement | null, s: TrotState, fx: Fx, base: Palette, best = 0) {
   if (!el) return;
@@ -745,18 +763,9 @@ export function draw(el: HTMLCanvasElement | null, s: TrotState, fx: Fx, base: P
   if (!c) return;
   const k = w / WORLD_W;
   c.setTransform(dpr * k, 0, 0, dpr * k, 0, 0);
-  const flip = flipOf(s.dist);
-  const other = base.night ? DAY : NIGHT;
-  const p = flip > 0.5 ? other : base;
   c.save();
   if (fx.shake > 0) c.translate((Math.random() - 0.5) * 7 * fx.shake, (Math.random() - 0.5) * 7 * fx.shake);
-  if (flip < 1) drawBackground(c, s, base);
-  if (flip > 0) {
-    c.globalAlpha = flip;
-    drawBackground(c, s, other);
-    c.globalAlpha = 1;
-  }
-  for (const o of s.obstacles) drawObstacle(c, p, o, s.dist, s.clock);
+  const p = drawFarm(c, s, base);
 
   shadow(c, FRED_X, 30, s.y);
   for (const b of fx.bits) {
