@@ -8,8 +8,11 @@ import { cn } from '@webecke/ui';
 
 export { PIECE_COLORS, type PieceColor } from './props';
 
-/** What a piece wears on each map. Goat Mountain's is a knit beanie with a pom-pom. */
-export type PieceOutfit = 'mountain';
+/**
+ * What a piece wears on each map: a knit beanie with a pom-pom on Goat Mountain, a pirate
+ * hat on Treasure Isles, and a headset with an antenna on Star Station.
+ */
+export type PieceOutfit = 'mountain' | 'isles' | 'station';
 
 /** A hex color mixed toward black (amount < 0) or white (amount > 0). */
 function shade(hex: string, amount: number) {
@@ -46,6 +49,41 @@ function Beanie({ color }: { color: string }) {
         <circle cx={2.5} cy={-4.2} r={1.6} fill={shade(color, 0.6)} />
         <circle cx={3.6} cy={2.6} r={2.2} fill={shade(color, -0.2)} opacity={0.6} />
       </g>
+    </g>
+  );
+}
+
+/** The pirate hat: a black tricorn with gold trim and a feather in the team's color. Drawn around (0, 0). */
+function Tricorn({ color }: { color: string }) {
+  return (
+    <g strokeLinejoin="round" strokeLinecap="round">
+      <path d="M-14 -6C-18 -20 -6 -30 6 -26C16 -24 20 -14 16 -4" fill={color} stroke={OUTLINE} strokeWidth={1.8} transform="translate(-4 -4) rotate(-20)" />
+      <path d="M-16 -12C-20 -22 -10 -24 -4 -18" fill="none" stroke={shade(color, 0.45)} strokeWidth={1.4} transform="translate(-4 -4) rotate(-20)" />
+      <path d="M-22 4C-24 -10 -14 -22 0 -22S24 -10 22 4Z" fill="#1f2433" stroke={OUTLINE} strokeWidth={2} />
+      <path d="M-27 6C-18 -4 -8 2 0 -6C8 2 18 -4 27 6C18 12 8 6 0 12C-8 6 -18 12 -27 6Z" fill="#2a3042" stroke={OUTLINE} strokeWidth={2} />
+      <path d="M-25 6C-17 -2 -8 3.4 0 -3.6C8 3.4 17 -2 25 6" fill="none" stroke="#f2c14e" strokeWidth={1.8} />
+      <g transform="translate(0 -11)" fill="#fff" stroke={OUTLINE} strokeWidth={0.8}>
+        <circle r={4} />
+        <path d="M-6 3l12 5M6 3l-12 5" strokeWidth={2.2} stroke="#fff" />
+      </g>
+      <circle cx={-1.4} cy={-11.6} r={0.9} fill={OUTLINE} />
+      <circle cx={1.4} cy={-11.6} r={0.9} fill={OUTLINE} />
+    </g>
+  );
+}
+
+/** The station headset: a band in the team's color, an earpiece and an antenna with a glowing tip. Drawn around (0, 0). */
+function Antenna({ color }: { color: string }) {
+  return (
+    <g strokeLinejoin="round" strokeLinecap="round">
+      <path d="M2 -14L8 -36" stroke={OUTLINE} strokeWidth={4.4} />
+      <path d="M2 -14L8 -36" stroke="#cbd5e1" strokeWidth={2.2} />
+      <circle cx={8.6} cy={-38} r={6.4} fill="#7ee7ff" stroke={OUTLINE} strokeWidth={1.8} />
+      <circle cx={6.8} cy={-40} r={2} fill="#fff" />
+      <path d="M-20 6C-20 -12 -8 -20 2 -20S22 -12 22 6" fill="none" stroke={OUTLINE} strokeWidth={8} />
+      <path d="M-20 6C-20 -12 -8 -20 2 -20S22 -12 22 6" fill="none" stroke={color} strokeWidth={5} />
+      <rect x={-6} y={-24} width={14} height={10} rx={3} fill="#e2e8f0" stroke={OUTLINE} strokeWidth={1.8} />
+      <circle cx={1} cy={-19} r={2} fill={shade(color, 0.3)} />
     </g>
   );
 }
@@ -126,6 +164,16 @@ export function GoatPiece({
         {outfit === 'mountain' && (
           <g transform="translate(69 13) rotate(24)">
             <Beanie color={color} />
+          </g>
+        )}
+        {outfit === 'isles' && (
+          <g transform="translate(70 14) rotate(22)">
+            <Tricorn color={color} />
+          </g>
+        )}
+        {outfit === 'station' && (
+          <g transform="translate(66 18) rotate(20)">
+            <Antenna color={color} />
           </g>
         )}
       </g>

@@ -740,11 +740,11 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
   quest: [
     {
       title: 'A party game on the TV',
-      text: 'It’s played in a Webecke Party with a TV. Each of you is a goat on Goat Mountain, or a team shares one.',
+      text: 'It’s played in a Webecke Party with a TV. Each of you is a goat on the map the host picks, or a team shares one.',
       art: 'quest-1',
     },
     {
-      title: 'Roll and climb',
+      title: 'Roll and hop',
       text: 'On your turn, roll on your phone. Spaces pay marbles, cost marbles, give power-ups or start a duel.',
       art: 'quest-2',
     },
@@ -755,7 +755,7 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
     },
     {
       title: 'Buy the Box',
-      text: 'Pass the summit with 20 marbles to buy a Box. The most Boxes wins all the marbles.',
+      text: 'Pass the Box with 20 marbles to buy it: at the summit, on a beach or in a room. The most Boxes wins all the marbles.',
       art: 'quest-4',
     },
   ],

@@ -4492,6 +4492,30 @@ html.play-full .party-pause {
     radial-gradient(70% 55% at 50% 100%, rgb(255 140 60 / 0.6), transparent 70%),
     linear-gradient(180deg, #180a26 0%, #3a1342 28%, #741f48 52%, #c2402f 74%, #f27a2e 88%, #ffc15a 100%);
 }
+/* Treasure Isles: sunset over the sea. Star Station: deep space with a nebula. */
+.quest-m-sea {
+  background:
+    radial-gradient(60% 45% at 50% 62%, rgb(255 196 110 / 0.55), transparent 70%),
+    linear-gradient(180deg, #0b1838 0%, #1c3266 30%, #5a4a8a 52%, #c96a78 68%, #ffab70 80%, #ffd08a 100%);
+}
+.quest-sea-hot {
+  background:
+    radial-gradient(60% 50% at 50% 62%, rgb(255 160 70 / 0.65), transparent 70%),
+    linear-gradient(180deg, #1a1236 0%, #3d2160 28%, #8a3466 50%, #e0613f 68%, #ff9a48 80%, #ffc86a 100%);
+}
+.quest-m-space {
+  background:
+    radial-gradient(40% 35% at 78% 28%, rgb(126 96 230 / 0.35), transparent 70%),
+    radial-gradient(35% 30% at 20% 22%, rgb(56 189 248 / 0.18), transparent 70%),
+    linear-gradient(180deg, #03040f 0%, #0a0d2a 45%, #161a44 75%, #232a5c 100%);
+}
+.quest-space-hot {
+  background:
+    radial-gradient(45% 38% at 78% 28%, rgb(236 72 153 / 0.4), transparent 70%),
+    radial-gradient(35% 30% at 20% 22%, rgb(251 146 60 / 0.25), transparent 70%),
+    linear-gradient(180deg, #08030f 0%, #1c0a2e 45%, #34123f 75%, #4a1a4a 100%);
+}
+[data-scene='station'] > .quest-stars { inset: 0; }
 .quest-stars {
   position: absolute;
   inset: 0 0 45% 0;

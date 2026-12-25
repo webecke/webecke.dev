@@ -11,12 +11,15 @@
  */
 import { Avatar, Button, ButtonLink, Container, cn } from '@webecke/ui';
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   Check,
   Dices,
   Gift,
   Maximize,
+  Map as MapGlyph,
   Mountain,
   OctagonX,
   PartyPopper,
@@ -33,7 +36,8 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { POWER_UP_IDS, POWER_UPS, type PowerUpId } from '../../../shared/quest/items';
-import { MAP_W, type QuestMap } from '../../../shared/quest/map';
+import { MAP_IDS, MAP_W, stepsFrom, type QuestMap } from '../../../shared/quest/map';
+import { MOUNTAIN_SAFE } from '../../../shared/quest/maps/mountain';
 import { MAPS } from '../../../shared/quest/maps/index';
 import { MINIGAMES, type MinigameId } from '../../../shared/quest/minigames/index';
 import {
@@ -51,13 +55,15 @@ import {
   type QuestSettings,
   type QuestView,
   type Teams,
+  DELIVER_MS,
   INTRO_MS,
 } from '../../../shared/quest/rules';
 import { trackPlay } from '../../plays';
 import { Link } from '../../router';
 import { useFullscreen } from '../../tv';
 import { PowerUpIcon } from './art';
-import { MountainBoard } from './board/index';
+import { QuestBoard } from './board/index';
+import { MAP_WORDS, wayDirection } from './maps';
 import { BoxReveal, TheBox } from './box';
 import { Die, type DieFace } from './dice';
 import { Marble } from './marbles';
@@ -68,6 +74,7 @@ import {
   DuelCard,
   FinalStandings,
   MinigameIntro,
+  MomentScene,
   Payout as PayoutMoment,
   RoundCard,
   TurnBanner as MomentTurn,
@@ -158,19 +165,168 @@ function goatXY(map: QuestMap, at: Playback['at'][number], i: number, all: Playb
   return { x: Math.min(MAP_W - 70, Math.max(60, gx)), y: y + row * 34 - (n > 4 ? 20 : (k % 2) * -16 + 6) };
 }
 
+/** Where the Box is drawn beside its space, on a map where it moves: up and to the right, kept under the TV's top bar. */
+const boxSpot = (map: QuestMap, space: number) => {
+  const s = map.spaces[space]!;
+  // Left of the space when the right would run under the standings.
+  const x = s.x + 34 + MOVING_BOX > MOUNTAIN_SAFE.x - 10 ? s.x - 34 - MOVING_BOX : s.x + 34;
+  return { x, y: Math.max(66, s.y - 112) };
+};
+const MOVING_BOX = 96;
+
+/** The Box where it waits on a map where it moves: bobbing on the beach's surf, or hovering in a room's beam. */
+function BoxOnSpot({ map, space }: { map: QuestMap; space: number }) {
+  const s = map.spaces[space]!;
+  const b = boxSpot(map, space);
+  const station = map.id === 'station';
+  return (
+    <g>
+      {station ? (
+        <path
+          d={`M${s.x - 16} ${s.y}L${b.x + 8} ${b.y + MOVING_BOX - 6}H${b.x + MOVING_BOX - 8}L${s.x + 16} ${s.y}Z`}
+          fill="#7ee7ff"
+          opacity="0.28"
+          className="qb-glow"
+        />
+      ) : (
+        <ellipse cx={b.x + MOVING_BOX / 2} cy={b.y + MOVING_BOX - 4} rx={MOVING_BOX * 0.46} ry="9" fill="#f4fdff" opacity="0.7" className="qb-glow" />
+      )}
+      <g className="quest-tv-float">
+        <svg x={b.x} y={b.y} width={MOVING_BOX} height={MOVING_BOX} overflow="visible">
+          <TheBox className="h-full w-full" />
+        </svg>
+      </g>
+    </g>
+  );
+}
+
+/** 0 to 1 over `ms`, from when `run` changes; 1 at once for people who reduce motion. */
+function useProgress(run: number, ms: number): number {
+  const [t, setT] = useState(0);
+  useEffect(() => {
+    if (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setT(1);
+      return;
+    }
+    setT(0);
+    const t0 = performance.now();
+    let raf = 0;
+    const frame = (now: number) => {
+      const p = Math.min(1, (now - t0) / ms);
+      setT(p);
+      if (p < 1) raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [run, ms]);
+  return t;
+}
+
+const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+
+/**
+ * A bought Box going to its new spot. On the isles it drifts across the water to the new
+ * beach, bobbing, with foam behind it, and lands with a splash; on the station it fades
+ * out in a beam, streaks across, and beams in at the new room.
+ */
+function Delivery({ map, from, to, n }: { map: QuestMap; from: number; to: number; n: number }) {
+  const t = useProgress(n, DELIVER_MS * 0.85);
+  const a = boxSpot(map, from);
+  const b = boxSpot(map, to);
+  const half = MOVING_BOX / 2;
+  if (map.id === 'station') {
+    // Out (0 to 0.4), across (0.35 to 0.65), in (0.6 to 1).
+    const out = Math.min(1, t / 0.4);
+    const inn = Math.max(0, (t - 0.6) / 0.4);
+    const across = Math.min(1, Math.max(0, (t - 0.35) / 0.3));
+    const beam = (s: number, k: number) => {
+      const sp = map.spaces[s]!;
+      const p = boxSpot(map, s);
+      return (
+        <g opacity={Math.sin(Math.PI * Math.min(1, k)) * 0.9 + 0.1}>
+          <path d={`M${sp.x - 22} ${sp.y}L${p.x} ${p.y - 30}H${p.x + MOVING_BOX}L${sp.x + 22} ${sp.y}Z`} fill="#7ee7ff" opacity="0.4" />
+          <path d={`M${sp.x - 8} ${sp.y}L${p.x + half - 12} ${p.y - 30}H${p.x + half + 12}L${sp.x + 8} ${sp.y}Z`} fill="#f0fdff" opacity="0.7" />
+        </g>
+      );
+    };
+    const dot = { x: a.x + half + (b.x - a.x) * ease(across), y: a.y + half + (b.y - a.y) * ease(across) };
+    const boxAt = (p: { x: number; y: number }, k: number) => (
+      <g transform={`translate(${p.x + half} ${p.y + half}) scale(${Math.max(0.01, k)})`} opacity={k}>
+        <svg x={-half} y={-half} width={MOVING_BOX} height={MOVING_BOX} overflow="visible">
+          <TheBox className="h-full w-full" />
+        </svg>
+      </g>
+    );
+    return (
+      <g aria-hidden>
+        {t < 0.5 && beam(from, out)}
+        {t > 0.5 && beam(to, inn)}
+        {t < 0.42 && boxAt(a, 1 - out)}
+        {across > 0 && across < 1 && (
+          <g>
+            <circle cx={dot.x} cy={dot.y} r="22" fill="#7ee7ff" opacity="0.35" />
+            <circle cx={dot.x} cy={dot.y} r="9" fill="#f0fdff" />
+          </g>
+        )}
+        {t > 0.6 && boxAt(b, inn)}
+      </g>
+    );
+  }
+  // Across the water: a curve bowed toward the lagoon's middle.
+  const mid = { x: (a.x + b.x) / 2 + (740 - (a.x + b.x) / 2) * 0.35, y: (a.y + b.y) / 2 + (500 - (a.y + b.y) / 2) * 0.35 };
+  const at = (k: number) => ({
+    x: (1 - k) * (1 - k) * a.x + 2 * (1 - k) * k * mid.x + k * k * b.x,
+    y: (1 - k) * (1 - k) * a.y + 2 * (1 - k) * k * mid.y + k * k * b.y,
+  });
+  const k = ease(Math.min(1, t / 0.88));
+  const p = at(k);
+  const bob = Math.sin(t * Math.PI * 7) * 6 * (1 - k * 0.6);
+  const tilt = Math.sin(t * Math.PI * 5) * 8;
+  const trail = Array.from({ length: 9 }, (_, i) => at(Math.max(0, k - (i + 1) * 0.035)));
+  const splash = Math.max(0, (t - 0.86) / 0.14);
+  return (
+    <g aria-hidden>
+      <g fill="#f4fdff">
+        {trail.map((q, i) => (
+          <circle key={i} cx={q.x + half} cy={q.y + MOVING_BOX - 4} r={10 - i} opacity={0.6 - i * 0.06} />
+        ))}
+      </g>
+      <g transform={`translate(${p.x + half} ${p.y + half + bob}) rotate(${tilt})`}>
+        <svg x={-half} y={-half} width={MOVING_BOX} height={MOVING_BOX} overflow="visible">
+          <TheBox className="h-full w-full" />
+        </svg>
+      </g>
+      {splash > 0 && (
+        <g fill="none" stroke="#f4fdff" strokeWidth={6 * (1 - splash) + 1} opacity={1 - splash}>
+          <ellipse cx={b.x + half} cy={b.y + MOVING_BOX - 4} rx={30 + splash * 60} ry={8 + splash * 16} />
+          <ellipse cx={b.x + half} cy={b.y + MOVING_BOX - 4} rx={14 + splash * 34} ry={4 + splash * 9} />
+        </g>
+      )}
+    </g>
+  );
+}
+
 function Board({ v, play, className }: { v: QuestView; play: Playback; className?: string }) {
   const map = MAPS[v.map];
   const t = v.turn;
   // At a fork, both ways glow; otherwise the space the goat whose turn it is stands on.
   const highlight = t && v.phase === 'fork' ? map.spaces[v.pieces[t.piece]!.at]!.next : [];
-  const box = map.spaces[v.box.space]!;
+  const box = map.spaces[play.box] ?? map.spaces[v.box.space]!;
+  const delivering = play.showing?.t === 'deliver' ? play.showing : null;
+  const outfit = MAP_WORDS[v.map].outfit;
   return (
-    <MountainBoard map={map} highlight={highlight} className={className}>
-      <g className="quest-tv-float">
-        <svg x={box.x + 40} y={box.y - 130} width="120" height="120" overflow="visible">
-          <TheBox className="h-full w-full" />
-        </svg>
-      </g>
+    <QuestBoard map={map} highlight={highlight} className={className}>
+      {!map.boxMoves ? (
+        <g className="quest-tv-float">
+          <svg x={box.x + 40} y={box.y - 130} width="120" height="120" overflow="visible">
+            <TheBox className="h-full w-full" />
+          </svg>
+        </g>
+      ) : delivering ? (
+        <Delivery key={delivering.n} map={map} from={delivering.from} to={delivering.to} n={delivering.n} />
+      ) : (
+        <BoxOnSpot map={map} space={box.id} />
+      )}
       {play.at
         .map((at, i) => ({ at, i, ...goatXY(map, at, i, play.at) }))
         // Lower goats in front.
@@ -181,7 +337,7 @@ function Board({ v, play, className }: { v: QuestView; play: Playback; className
           const size = 92;
           return (
             <g key={i} transform={`translate(${x - size / 2} ${y - size * 1.46 * 0.945})`}>
-              <GoatPiece picture={pictureOf(p, i)} color={colorOf(i)} name={pieceName(p, i)} size={size} outfit="mountain" active={t?.piece === i} />
+              <GoatPiece picture={pictureOf(p, i)} color={colorOf(i)} name={pieceName(p, i)} size={size} outfit={outfit} active={t?.piece === i} />
               {p.players.length > 1 && (
                 <g transform={`translate(${size - 8} 24)`}>
                   <circle r="16" fill="#0f172a" stroke="#fff" strokeWidth="3" />
@@ -191,7 +347,7 @@ function Board({ v, play, className }: { v: QuestView; play: Playback; className
             </g>
           );
         })}
-    </MountainBoard>
+    </QuestBoard>
   );
 }
 
@@ -255,7 +411,7 @@ export function QuestHome() {
         <Panel title="How it plays" icon={<Mountain className="text-primary size-5" />}>
           <ol className="grid gap-4 sm:grid-cols-2">
             <Step n={1} title="Roll">
-              Each round every goat takes a turn, last place first. Roll on your phone and hop up Goat Mountain. At a fork, pick the steep way or the easy one.
+              Each round every goat takes a turn, last place first. Roll on your phone and hop along the map. At a fork, pick a way.
             </Step>
             <Step n={2} title="Land">
               Marbles spaces pay 3, thorns cost 3. Power-ups, the Shop, Surprise cards and Duels change things up.
@@ -264,7 +420,7 @@ export function QuestHome() {
               After every turn, everyone plays a minigame on their phone. First place gets {PAYOUT[0]} marbles, then {PAYOUT.slice(1).join(', ')}, and {PAYOUT_REST} for everyone else.
             </Step>
             <Step n={4} title="Buy a Box">
-              Pass the summit with {BOX_PRICE} marbles and you buy a Box. Then it’s back to the start, and on with any steps left. The most Boxes wins.
+              Pass the Box with {BOX_PRICE} marbles and you buy it. Where it is, and where it goes next, depends on the map. The most Boxes wins.
             </Step>
           </ol>
         </Panel>
@@ -275,6 +431,25 @@ export function QuestHome() {
           </ButtonLink>
         </Panel>
       </div>
+
+      <Panel title="Three maps" icon={<MapGlyph className="text-primary size-5" />}>
+        <ul className="grid gap-3 md:grid-cols-3">
+          {MAP_IDS.map((id) => {
+            const w = MAP_WORDS[id];
+            return (
+              <li key={id} className="bg-muted/60 flex items-start gap-3 rounded-xl px-3 py-2">
+                <w.icon className="text-primary mt-0.5 size-5 shrink-0" aria-hidden />
+                <span>
+                  <span className="font-semibold">{MAPS[id].name}</span>
+                  <span className="text-muted-foreground block text-sm">
+                    {w.blurb} {w.box}
+                  </span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </Panel>
 
       <div className="grid gap-4 md:grid-cols-2">
         <Panel title="Power-ups" icon={<Gift className="text-primary size-5" />}>
@@ -349,9 +524,33 @@ export function QuestSettings({ settings, players, onChange, disabled }: { setti
     <>
       <div className="flex flex-col gap-2">
         <span className="font-semibold">Map</span>
-        <p className="bg-muted flex items-center gap-2 rounded-lg px-3 py-2">
-          <Mountain className="size-5" /> Goat Mountain
-        </p>
+        <div className="grid gap-2" role="group" aria-label="Map">
+          {MAP_IDS.map((id) => {
+            const w = MAP_WORDS[id];
+            const on = settings.map === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={on}
+                disabled={disabled}
+                onClick={() => onChange({ ...settings, map: id })}
+                className={cn(
+                  'focus-visible:ring-ring flex min-h-11 items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60',
+                  on ? 'border-primary bg-primary/10' : 'bg-muted/50 hover:bg-muted',
+                )}
+              >
+                <w.icon className={cn('size-5 shrink-0', on ? 'text-primary' : 'text-muted-foreground')} aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{MAPS[id].name}</span>
+                  <span className="text-muted-foreground block text-sm">{w.blurb}</span>
+                </span>
+                {on && <Check className="text-primary size-5 shrink-0" aria-hidden />}
+              </button>
+            );
+          })}
+        </div>
+        <span className="text-muted-foreground text-sm">{MAP_WORDS[settings.map].box}</span>
       </div>
       <div className="flex flex-col gap-2">
         <span className="font-semibold">Rounds</span>
@@ -409,14 +608,16 @@ export function eventLine(e: QuestEvent, v: QuestView): string | null {
             ? `${who} used a ${POWER_UPS[e.item].name}`
             : `${who}’s pockets are full: 3 marbles instead`;
     case 'box':
-      return e.bought ? `${who} bought a Box!` : `${who} reached the summit without ${v.box.price} marbles`;
+      return e.bought ? `${who} bought a Box!` : `${who} reached ${MAPS[v.map].boxMoves ? 'the Box' : 'the summit'} without ${v.box.price} marbles`;
+    case 'deliver':
+      return MAP_WORDS[v.map].moved ?? 'The Box moves';
     case 'surprise': {
       const other = e.other === null ? '' : pieceName(v.pieces[e.other], e.other);
       return {
         shower: `Marble shower! Everyone gets ${e.marbles}`,
         treasure: `${who} dug up ${e.marbles} marbles`,
-        rockslide: `Rockslide! ${who} slides back`,
-        gust: `A gust swaps ${who} and ${other}`,
+        rockslide: `${MAP_WORDS[v.map].rockslide} ${who} slides back`,
+        gust: `${MAP_WORDS[v.map].gust} swaps ${who} and ${other}`,
         gift: e.marbles > 0 ? `${who} gives ${e.marbles} ${e.marbles === 1 ? 'marble' : 'marbles'} to ${other}` : `${who} wants to give ${other} marbles, but has none`,
       }[e.card];
     }
@@ -546,15 +747,49 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
       );
     case 'fork': {
       const here = map.spaces[v.pieces[t!.piece]!.at]!;
+      const words = MAP_WORDS[v.map];
+      const MapIcon = words.icon;
+      // On a map where the Box moves, how far it is down each way.
+      const toBox = (i: 0 | 1) => {
+        const to = here.next[i];
+        if (!map.boxMoves || to === undefined) return null;
+        const n = stepsFrom(map, to)[v.box.space]! + 1;
+        return n < Infinity ? `The Box is ${n} ${n === 1 ? 'step' : 'steps'} away` : null;
+      };
+      const label = (i: 0 | 1) => {
+        const box = toBox(i);
+        let name: ReactNode;
+        if (words.ways)
+          name = (
+            <>
+              {words.ways[i]} <span className="opacity-80">({i === 0 ? 'shorter' : 'longer'})</span>
+            </>
+          );
+        else {
+          const dir = wayDirection(map, here.id, here.next[i]!);
+          const Arrow = { up: ArrowUp, down: ArrowDown, left: ArrowLeft, right: ArrowRight }[dir];
+          name = (
+            <>
+              <Arrow /> {dir[0]!.toUpperCase() + dir.slice(1)}
+            </>
+          );
+        }
+        return (
+          <span className="flex flex-col items-center">
+            <span className="flex items-center gap-2">{name}</span>
+            {box && <span className="text-sm font-normal opacity-80">{box}</span>}
+          </span>
+        );
+      };
       return (
-        <Panel title={myTurn ? 'Pick a way' : `${turnName} is picking a way`} icon={<Mountain className="text-primary size-5" />}>
+        <Panel title={myTurn ? 'Pick a way' : `${turnName} is picking a way`} icon={<MapIcon className="text-primary size-5" />}>
           {myTurn ? (
             <div className="grid gap-2 sm:grid-cols-2">
-              <Button size="lg" onClick={() => act(send, { t: 'way', i: 0 })} disabled={disabled}>
-                The steep way <span className="opacity-80">(shorter)</span>
+              <Button size="lg" className="h-auto min-h-13 py-2" onClick={() => act(send, { t: 'way', i: 0 })} disabled={disabled}>
+                {label(0)}
               </Button>
-              <Button size="lg" variant="outline" onClick={() => act(send, { t: 'way', i: 1 })} disabled={disabled || here.next.length < 2}>
-                The easy way <span className="opacity-80">(longer)</span>
+              <Button size="lg" variant="outline" className="h-auto min-h-13 py-2" onClick={() => act(send, { t: 'way', i: 1 })} disabled={disabled || here.next.length < 2}>
+                {label(1)}
               </Button>
             </div>
           ) : (
@@ -933,8 +1168,9 @@ function BigDie({ die }: { die: NonNullable<Playback['die']> }) {
 function Toast({ e, v }: { e: QuestEvent; v: QuestView }) {
   const line = eventLine(e, v);
   if (!line) return null;
-  const p = v.pieces[e.piece];
-  const good = (e.t === 'space' && e.marbles > 0) || (e.t === 'box' && e.bought) || e.t === 'item' || (e.t === 'surprise' && e.card !== 'rockslide');
+  // A delivery is the Box's news, not the buyer's: no goat on it.
+  const p = e.t === 'deliver' ? undefined : v.pieces[e.piece];
+  const good = (e.t === 'space' && e.marbles > 0) || (e.t === 'box' && e.bought) || e.t === 'item' || (e.t === 'surprise' && e.card !== 'rockslide') || e.t === 'deliver';
   const big = e.t === 'box' && e.bought;
   if (big && p) return null;
   return (
@@ -947,7 +1183,7 @@ function Toast({ e, v }: { e: QuestEvent; v: QuestView }) {
       )}
     >
       {p && <GoatBadge p={p} i={e.piece} className={big ? 'size-24' : 'size-16'} />}
-      {e.t === 'box' && <BoxGlyph className={big ? 'size-28' : 'size-14'} />}
+      {(e.t === 'box' || e.t === 'deliver') && <BoxGlyph className={big ? 'size-28' : 'size-14'} />}
       {e.t === 'space' && e.marbles > 0 && <Marbles n={e.marbles} className="text-5xl" />}
       {e.t === 'item' && <span className="text-(--brand-accent)">{ITEM_ICONS[e.item]}</span>}
       {e.t === 'duel' && <Swords className="size-12" />}
@@ -1065,7 +1301,7 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
           {v.phase === 'roll'
             ? `${team && roller ? roller : who}: roll on your phone`
             : v.phase === 'fork'
-              ? `${who}: steep way or easy way?`
+              ? `${who}: ${MAP_WORDS[v.map].picking}`
               : v.phase === 'shop'
                 ? `${who} is shopping`
                 : v.phase === 'duel'
@@ -1122,7 +1358,11 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
         {over && <div className="absolute inset-4 top-20">{over}</div>}
       </div>
 
-      {moment && <div className="absolute inset-0 z-20 overflow-hidden">{moment}</div>}
+      {moment && (
+        <div className="absolute inset-0 z-20 overflow-hidden">
+          <MomentScene.Provider value={v.map}>{moment}</MomentScene.Provider>
+        </div>
+      )}
 
       <aside className="quest-glass absolute top-4 right-4 bottom-4 flex w-[calc(17%-1rem)] flex-col gap-3 rounded-[2rem] p-4">
         <div className="flex items-center justify-between gap-1">

@@ -1,6 +1,6 @@
 # Webecke Quest: design
 
-**Status:** designed, not built. What's done and what's next is [plan.md](plan.md).
+**Status:** built, with three maps. What's done and what's next is [plan.md](plan.md).
 
 Webecke Quest is a board game for a room full of people. Everyone's goat travels a map on
 the TV, one turn at a time. Between turns everyone plays a short minigame on their phone
@@ -24,7 +24,6 @@ itself.
 - **Big groups work,** with teams sharing a piece so turns don't drag.
 
 **Not in the first version:**
-- More than one map. The first map, goat mountain, is enough to find out if it's fun.
 - Playing Quest without a TV, or with people in different houses.
 
 ## Words
@@ -65,8 +64,8 @@ plays its round and says who came first.
 2. **On your turn,** your phone shows your power-ups, if any (use one now or keep it),
    then the die. Tap to stop it. The TV shows the roll and your goat moving. At a fork,
    your phone asks which way. A turn has 20 seconds to roll, or the die rolls itself.
-3. **The space you land on does its thing** (see "Goat Mountain"). Passing the summit,
-   the Box, a Shop or a Duel space stops you there to decide.
+3. **The space you land on does its thing** (see "Goat Mountain"). Passing the Box with
+   enough marbles buys it on the way; passing a Shop stops you there to decide.
 4. **The minigame.** The TV shows its name, a one-line how-to and the controls, and phones
    say Ready. It starts when everyone's ready, or after 15 seconds. Then phones and TV
    switch to the minigame, with a thin Quest strip (round, marbles) on the TV.
@@ -119,16 +118,47 @@ with 14 marbles" is a real worry. Buying one tears the Box open on the TV: insid
 +2), a rockslide (back 3 spaces), a gust (swap places with a random goat), a gift (give 5
 marbles to whoever has the fewest). The deck is shuffled with the room's dice.
 
-### Maps after this one
+### The other maps
 
-Each map has its own shape and theme. The marbles and the Box stay the same, and everyone
-is still their own goat, dressed for the map.
+The host picks the map in Quest's settings; Goat Mountain is the default. Each map has its
+own shape and theme. The spaces, the marbles and the price of the Box stay the same, and
+everyone is still their own goat, dressed for the map (a beanie, a pirate hat, a headset
+with an antenna).
 
 | Shape | Theme | The Box |
 | --- | --- | --- |
 | **Line** | Goat Mountain: climb to the summit | Waits at the summit; buy it, then back to the start |
-| **Loop** | Treasure islands: sail the ring of islands | Washes up on a beach. Once someone buys it, it's delivered to another beach |
-| **Grid** | Space station: corridors and airlocks, a way picked at every step | Beamed into a room. Once bought, it's beamed to another |
+| **Loop** | Treasure Isles: hop round a ring of islands | Washes up on a beach. Once someone buys it, it washes up on another beach |
+| **Grid** | Star Station: one-way corridors, a way picked at airlocks | Beamed into a room. Once bought, it's beamed into another room |
+
+**Treasure Isles** is a loop of 34 spaces, clockwise round a lagoon, with no end: you go
+round and round. Two forks each have a short cut over a reef (fewer spaces, more Thorns)
+and a long way round an island. Six of the spaces are beaches.
+
+**Star Station** is 38 spaces on a grid of corridors (4 columns by 3 rows of airlocks).
+Every corridor runs one way: the outside clockwise, the middle row west, one middle shaft
+down and the other up, so there's always a way on and every space can be reached. Five
+airlocks are forks (straight on or turn); five corners and middles are rooms.
+
+On both, **the Box sits on one beach or room** at a time. Passing it or landing on it with
+20 marbles buys it, and you keep walking. Then it's delivered to another beach or room,
+picked with the game's dice, never the same one and, where there's room, at least 5 steps
+away (`BOX_FAR`), so nobody can camp on it. On the Isles it also washes up at most 10 steps
+ahead of a goat who could buy it next (`boxAhead`; the buyer, if nobody else has 20
+marbles): everyone sails round the same way, so a Box washed up just behind the pack would
+otherwise wait a whole lap. The TV shows it washing up or beaming in
+(`deliver`, 3 seconds). Passing it without 20 marbles does nothing; landing on it without
+says so. A beach or room without the Box is an empty space. Nobody slides back to the
+start, and a buyer may buy it twice in one turn if it lands ahead of them and they still
+have the marbles.
+
+The TV's big moments (the round card, a Box bought, the payout…) are set in the map's
+scene: the mountain at dusk, sunset over the sea and Skull Island, or space round the
+station.
+
+The Surprise deck is the same on every map. A rockslide (a big wave, an airlock jam) takes
+you back 3 spaces the way you came, round the loop past the harbour if need be; a gust (a
+squall, a teleporter glitch) swaps you with another goat.
 
 ## Power-ups
 
@@ -277,10 +307,13 @@ loaded when the minigame starts, inside Quest's frame.
 
 ### A map
 
-A map is data, not code: its spaces (kind, position on the TV, where each leads), its
-forks, where the Box goes and how it moves, its theme (colors, background, the goats'
-outfit) and its Surprise deck. The line, the loop and the grid are three shapes of the same
-data, so a new map is mostly drawing.
+A map is data, not code (`shared/quest/maps/`): its spaces (kind, position on the TV,
+where each leads), where the Box can be (`boxSpots`) and whether it moves once bought
+(`boxMoves`). A map without `boxMoves` is a line: the Box waits at its summit and everyone
+slides back after a buy. The line, the loop and the grid are three shapes of the same
+data, so a new map is mostly drawing: its scene and its way between spaces in
+`src/games/quest/board/`, its words (fork names, how its Box works, its outfit) in
+`src/games/quest/maps.tsx`.
 
 ### What the room needs
 
@@ -326,4 +359,4 @@ Each step is one pull request:
    - Clash of Quips' one prompt, and Sol & Nox as two sides.
 4. **After a real Quest night:** tune the map, the marbles, the prices and the power-ups.
    Then the next maps: treasure islands (the loop) and the space station (the grid), with
-   the Box that moves.
+   the Box that moves. *Done: Treasure Isles and Star Station.*

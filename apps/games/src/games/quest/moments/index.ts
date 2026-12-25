@@ -11,3 +11,4 @@ export { BoxBought } from './BoxBought';
 export { DuelCard } from './DuelCard';
 export { FinalStandings, finalStandingsMs, type BonusAward, type StandingRow } from './FinalStandings';
 export { PlaceholderBox, PlaceholderMarble, Portrait, type Who } from './parts';
+export { MomentScene } from './scene';
