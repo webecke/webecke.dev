@@ -443,4 +443,5 @@ export default watchScreens<FlockClue, number>({
   Answer,
   label: (a) => (typeof a === 'number' ? String(a) : '—'),
   truthLabel: (t) => `${t} goat${t === 1 ? '' : 's'}`,
+  mine: (a) => `You said ${typeof a === 'number' ? a : '—'}`,
 });
