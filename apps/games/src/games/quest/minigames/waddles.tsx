@@ -49,7 +49,11 @@ function Play({ seed, playing, onProgress, onSolve }: PuzzlePlayProps) {
     // Buzz here, while the tap is being handled: phones only allow it then.
     const feel = feelFor(before, checked, { wrong: wrong.length, solved: isSolved(puzzle, checked) });
     if (feel) haptic(feel);
-    if (wrong.length === 0) return;
+    if (wrong.length === 0) {
+      // A good move clears the last splash.
+      setMessage(null);
+      return;
+    }
     const left = Math.max(0, livesNow.current - wrong.length);
     setOops(wrong[0]!);
     clearTimeout(oopsTimer.current);
@@ -84,7 +88,7 @@ function Play({ seed, playing, onProgress, onSolve }: PuzzlePlayProps) {
         done={solved}
         locked={!playing}
         onChange={change}
-        onCommit={() => setMessage((m) => (m?.startsWith('Splash') ? m : null))}
+        onCommit={() => {}}
       />
       <p className="text-muted-foreground text-center text-sm">Super penguin is on: each penguin crosses off the squares it rules out.</p>
     </div>
