@@ -1,13 +1,16 @@
 /**
- * A Sol & Nox level on screen: a canvas that fills its box, the keyboard, and the loop
+ * A Sol & Nox level on screen: a canvas that fills its box, the keyboard, a phone's stick
+ * and buttons over it (touch.tsx, when `touch`), and the loop
  * that moves this page's characters at a fixed step (engine.ts) and draws everything
  * (draw.ts). The camera follows this page's characters; one keyboard zooms out to keep
- * both in view.
+ * both in view, and a phone follows the one the stick moves.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { STEP } from '../../../shared/solnox/physics';
-import { easeCamera, drawScene, frameCamera, type Camera } from './draw';
-import { LocalSession, figureOf, leverNear, tick, type Session } from './engine';
+import { easeCamera, frameCamera, framePhone, type Camera } from './camera';
+import { drawScene } from './draw';
+import { LocalSession, figureOf, leverNear, newTouch, switchTouch, tick, touched, type Session } from './engine';
+import { TouchControls, type Pad } from './touch';
 import { gemsOf } from '../../../shared/solnox/world';
 
 export interface Hud {
@@ -23,11 +26,17 @@ export interface Hud {
 /** Keys the game uses that the page would otherwise scroll with. */
 const PAGE_KEYS = new Set(['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' ']);
 
-export function Stage({ session, paused, onHud, label }: { session: Session; paused: boolean; onHud?: (h: Hud) => void; label: string }) {
+const samePad = (a: Pad | null, b: Pad | null) => a === b || (!!a && !!b && a.team === b.team && a.role === b.role && a.both === b.both && a.lever === b.lever);
+
+export function Stage({ session, paused, onHud, label, touch = false }: { session: Session; paused: boolean; onHud?: (h: Hud) => void; label: string; touch?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef({ paused, onHud });
   live.current = { paused, onHud };
+  const pad = useRef(newTouch());
+  /** Keys were used last, not the stick: keep everyone here in view. */
+  const keyed = useRef(false);
+  const [shown, setShown] = useState<Pad | null>(null);
 
   useEffect(() => {
     const el = canvas.current!;
@@ -55,6 +64,7 @@ export function Stage({ session, paused, onHud, label }: { session: Session; pau
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
       const k = e.key.toLowerCase();
       held.add(k);
+      if (session.players.some((p) => Object.values(p.keys).some((keys: string[]) => keys.includes(k)))) keyed.current = true;
       if (PAGE_KEYS.has(k)) e.preventDefault();
     };
     const up = (e: KeyboardEvent) => held.delete(e.key.toLowerCase());
@@ -76,7 +86,7 @@ export function Stage({ session, paused, onHud, label }: { session: Session; pau
         acc += dt;
         while (acc >= STEP) {
           if (session instanceof LocalSession) session.advance();
-          tick(session, held);
+          tick(session, held, touch ? pad.current : null);
           acc -= STEP;
         }
       }
@@ -84,9 +94,17 @@ export function Stage({ session, paused, onHud, label }: { session: Session; pau
       const t = session.now();
       const mine = session.players.filter((p) => world.done[p.team] === null);
       const others = session.others();
+      const led = touch ? touched(session, pad.current) : undefined;
+      const lead = led && mine.includes(led) ? led : undefined;
+      const lever = leverNear(session, lead && !keyed.current ? [lead] : undefined);
+      if (touch) {
+        const next: Pad | null = lead ? { team: lead.team, role: lead.role, both: mine.length > 1, lever: leverNear(session, [lead]) !== null } : null;
+        setShown((was) => (samePad(was, next) ? was : next));
+      }
       const focus = (mine.length ? mine.map((p) => p.body) : others).map((b) => ({ x: b.x + 0.35, y: b.y + 0.65 }));
       if (!focus.length) focus.push({ x: session.level.doors[0].x, y: session.level.doors[0].y });
-      const want = frameCamera(session.level, w, h, focus);
+      const want =
+        lead && !keyed.current ? framePhone(session.level, w, h, { x: lead.body.x + 0.35, y: lead.body.y + 0.65 }) : frameCamera(session.level, w, h, focus);
       cam = cam ? easeCamera(cam, want, Math.min(1, dt * 8)) : want;
       drawScene(ctx, w, h, cam, {
         level: session.level,
@@ -95,7 +113,8 @@ export function Stage({ session, paused, onHud, label }: { session: Session; pau
         figures: [...others, ...mine.map((p) => figureOf(p))],
         taking: session.taking,
         team: session.players[0]?.team ?? 0,
-        near: { lever: leverNear(session) },
+        near: { lever },
+        ground: touch,
       });
       if (live.current.onHud && now - hudAt > 200) {
         hudAt = now;
@@ -111,11 +130,16 @@ export function Stage({ session, paused, onHud, label }: { session: Session; pau
       window.removeEventListener('keyup', up);
       window.removeEventListener('blur', blur);
     };
-  }, [session]);
+  }, [session, touch]);
 
   return (
     <div ref={box} className="relative h-full w-full overflow-hidden rounded-2xl bg-[#141a46]">
       <canvas ref={canvas} className="absolute inset-0 h-full w-full" role="img" aria-label={label} />
+      {touch && !paused && shown && (
+        <div onPointerDownCapture={() => (keyed.current = false)}>
+          <TouchControls touch={pad} pad={shown} onSwitch={() => switchTouch(session, pad.current)} />
+        </div>
+      )}
     </div>
   );
 }

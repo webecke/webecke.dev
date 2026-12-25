@@ -1301,16 +1301,29 @@ characters (`level.ts` says what each is); `tests/solnox-solver.ts` plays each o
 the real physics, for each role, and the tests fail if either can't reach their door or
 any of their gems, or if a flag, plate or lever is out of everyone's reach.
 
-It needs a keyboard for now (a computer), two ways:
+It plays on a phone or with a keyboard, and people on both can share a level.
 
-- **Two on one keyboard** (`/solnox/play/<n>`): Sol on W A S D, Nox on the arrows.
-- **Online, each on your own computer**, in a Webecke Party room: the front page's
+**On a phone** (`touch.tsx`, wherever a finger is the main pointer) the controls are like
+Undertow's: touch and drag anywhere on the level and a stick appears under your thumb
+(left and right walk; dragging past its edge pulls it along, so turning round is a small
+move), with **Jump** (hold it to go higher) and **Lever** (lit when one's in reach) bottom
+right. Someone with both characters also gets a **Switch** button, named for the other
+one, that hands them the stick; the one left behind stands still, so they hold down a
+plate. The camera follows whoever the stick moves (`framePhone`), with ground under the
+level for the buttons, until a key is pressed. A level starts full screen on a phone, with
+its gems, falls and time in the top bar. Keys still work on a tablet with a keyboard.
+
+Two ways to play:
+
+- **On this screen** (`/solnox/play/<n>`): two on one keyboard, Sol on W A S D and Nox on
+  the arrows, or one person on a phone, switching between them.
+- **Online, each on your own phone or computer**, in a Webecke Party room: the front page's
   online card opens one with Sol & Nox picked (`useOpenParty('solnox')`; signed out, it
   asks you to sign in), and everyone joins at the front page with its code. The host picks
   the level in its settings. Up to **four teams**, each a Sol and a Nox: first everyone
   **picks a seat** in the room, and you pick your partner by sitting beside them (a seat
   holds one person; anyone may move to an empty one or stand up; someone who leaves frees
-  theirs; someone alone on a team may take both seats and play both on one keyboard). The
+  theirs; someone alone on a team may take both seats and play both, on one keyboard or a phone). The
   host starts the level once every team with anyone in it is whole; anyone not sitting
   watches it. Every team plays the same level at once, so they can race or help each
   other (anyone stands on anyone's plate). Each team is day and night in its own shades:
@@ -1442,7 +1455,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/starslice/` | Star Slice's pages (`StarslicePages.tsx`; they load lazily): the front page with the levels so far, a level (hearts, pause, the end card) and the leaderboard. Also the canvas (`PlayField.tsx`), the icon (`art.tsx`) and what it keeps on the phone and shares with the leaderboard (`storage.ts`) |
 | `src/games/beacon/` | Beacon's pages (they load lazily): `BeaconPages.tsx` has the hub, the campaign map with briefings, the Armory (gear and loadout) and the Workshop; `BeaconPlay.tsx` is a run, Endless or a level, with its ability charge strip and end card. Also shared bits (`parts.tsx`), the canvas drawing and effects (`draw.ts`), the sounds (`sound.ts`), the icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/bannerfall/` | Bannerfall's pages (`BannerfallPages.tsx`; they load lazily): the front page, the campaign and a battle's briefing, a battle here (seats, map, loadouts), troops and the forge, and the front page's Start a party. Its party screens (`BannerfallParty.tsx`: settings, picking seats, then troops, the battle on phones and the TV). Also the battle screen (`Battle.tsx`: the canvas, each player's bar of troop cards, dragging, taps and keys), the field (`draw.ts`), where a battle runs (`engine.ts`: here, or from the runner's snaps), the icon and troop pictures (`art.tsx`) and what it keeps (`storage.ts`) |
-| `src/games/solnox/` | Sol & Nox's pages (`SolnoxPages.tsx`; they load lazily): the front page (its online card opens a party room with Sol & Nox picked) and a level on one keyboard. In a party room (`SolnoxParty.tsx`): the banner, the settings, picking seats and the level on a player's page and the TV, and the level card with Next level. Also the canvas and its loop (`Stage.tsx`: keys, 120 steps a second), where each character is (`engine.ts`: on one keyboard, and the room's clock and the others drawn a moment behind; `party.ts`: in a party room), the drawing (`draw.ts`: the camera, tiles, gates, lifts, beetles, the characters in their team's shades) and the icon and characters (`art.tsx`) |
+| `src/games/solnox/` | Sol & Nox's pages (`SolnoxPages.tsx`; they load lazily): the front page (its online card opens a party room with Sol & Nox picked) and a level on this screen. In a party room (`SolnoxParty.tsx`): the banner, the settings, picking seats and the level on a player's page and the TV, and the level card with Next level. Also the canvas and its loop (`Stage.tsx`: keys, 120 steps a second), a phone's stick and buttons (`touch.tsx`), where each character is (`engine.ts`: on this screen, and the room's clock and the others drawn a moment behind; `party.ts`: in a party room), the camera (`camera.ts`), the drawing (`draw.ts`: tiles, gates, lifts, beetles, the characters in their team's shades) and the icon and characters (`art.tsx`) |
 | `src/games/nightshift/` | Night Shift's pages (`NightShiftPages.tsx`; they load lazily): the front page with your record, and a run (pause, the cleared and caught cards). Also the canvas and the phone's pad (`PlayField.tsx`), the tower drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps (`storage.ts`) |
 | `src/games/puppatch/` | Puppy Patch's pages (`PuppatchPages.tsx`; they load lazily): the levels list and a full-screen level (pause, the complete and run-over cards). Also the canvas drawing (`draw.ts`), the icon (`art.tsx`), sounds (`sound.ts`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/wordwood/` | Wordwood's pages (`WordwoodPages.tsx`; they load lazily): the front page (levels, today's search, the ways words run, settings) and a round (clock, hint, pause, word list, the finish drawer). Also the grid (`Board.tsx`: dragging, tapping and keys), the icon, forest and highlighter colors (`art.tsx`), sounds (`sound.ts`), the leaderboards (`WordwoodLeaderboard.tsx`, `ranking.ts` for where a finish landed, `sync.ts` for sending them) and what it keeps (`storage.ts`) |

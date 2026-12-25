@@ -52,7 +52,7 @@
  *         /bannerfall  Bannerfall;  /bannerfall/campaign  its 12 battles;  /bannerfall/campaign/<n>  battle n;
  *                  /bannerfall/battle  against the computer;  /bannerfall/together  people on one device;
  *                  /bannerfall/troops  loadout and forge;  /bannerfall/<CODE>  an old online battle's link, forwarded
- *         /solnox  Sol & Nox;  /solnox/play/<n>  level n on one keyboard;  /solnox/<CODE>  an old room's link: forwards to its code
+ *         /solnox  Sol & Nox;  /solnox/play/<n>  level n on one keyboard, or a phone;  /solnox/<CODE>  an old room's link: forwards to its code
  *         /lowstar  Lowstar's tower and squad;  /lowstar/summon  summoning;
  *                  /lowstar/heroes  every hero you have;  /lowstar/heroes/<id>  one hero;
  *                  /lowstar/floor/<n>  a fight on floor n

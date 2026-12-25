@@ -1113,7 +1113,7 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
   solnox: [
     {
       title: 'A Sol and a Nox',
-      text: 'Each team is two: Sol, who is day, and Nox, who is night. On one keyboard Sol moves with W A S D and Nox with the arrows. Up jumps.',
+      text: 'Each team is two: Sol, who is day, and Nox, who is night. On a phone, drag to walk and tap Jump. On one keyboard Sol moves with W A S D and Nox with the arrows; up jumps.',
       art: 'solnox-1',
     },
     {
@@ -1123,7 +1123,7 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
     },
     {
       title: 'Help each other through',
-      text: 'Stand on a plate to hold a gate open for your partner, or press down at a lever. Touch a flag to come back there after a fall.',
+      text: 'Stand on a plate to hold a gate open for your partner, or pull a lever (the Lever button, or down on a keyboard). Touch a flag to come back there after a fall.',
       art: 'solnox-3',
     },
     {

@@ -6,9 +6,9 @@
  * stream where they are; everyone else's arrive through the room's stream. Once it's done,
  * the host's level card has Next level and Play again, with the same teams.
  */
-import { Alert, AlertDescription, Avatar, Button, cn } from '@webecke/ui';
-import { Crown, Gem, Keyboard, Play, RotateCcw, Skull, Timer, Users, WifiOff } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Avatar, Button, cn } from '@webecke/ui';
+import { Crown, Gem, Play, RotateCcw, Skull, Timer, Users, WifiOff } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { parseStreamPos, sameTeams, type SolnoxAct, type SolnoxPartyView, type StreamNow } from '../../../shared/solnox/activity';
 import type { Role } from '../../../shared/solnox/level';
@@ -21,6 +21,7 @@ import { Character, SolnoxIcon } from './art';
 import { PartySession } from './party';
 import { BarTitle, Buttons, FocusedButton, HudRow, Kbd, Overlay, StageBox, clock } from './SolnoxPages';
 import { Stage, type Hud } from './Stage';
+import { useTouch } from './touch';
 
 type Send = (m: RoomMessage) => void;
 
@@ -75,7 +76,7 @@ export function SolnoxPartySettings({ settings, onChange, disabled }: { settings
         </div>
       </div>
       <p className="text-muted-foreground text-sm">
-        First everyone picks a seat: up to four teams, each a Sol and a Nox, so sit beside the person you want as your partner. Everyone needs a keyboard: play on a computer. The
+        First everyone picks a seat: up to four teams, each a Sol and a Nox, so sit beside the person you want as your partner. Play on a phone or a computer. The
         fastest team through its doors wins.
       </p>
     </>
@@ -102,6 +103,7 @@ function SeatCard({
   disabled?: boolean;
   tv?: boolean;
 }) {
+  const touch = useTouch();
   const me = room.you;
   const playing = !!me && v.players.includes(me);
   const mine = v.slots.flatMap((k, i) => (k === me ? [i] : []));
@@ -171,7 +173,7 @@ function SeatCard({
       })}
       {act && alone && (
         <Button variant="ghost" size="sm" className="self-start" disabled={disabled} onClick={() => act({ t: 'both' })}>
-          <Users /> Play both on one keyboard
+          <Users /> {touch ? 'Play both yourself' : 'Play both on one keyboard'}
         </Button>
       )}
     </div>
@@ -194,7 +196,7 @@ const listNames = (names: string[]) => (names.length < 2 ? names.join('') : `${n
 
 /** Picking seats on a player's page: the four teams, and the host's Start. */
 function SeatsPhone({ v, room, send, disabled }: { v: SolnoxPartyView; room: RoomView; send: Send; disabled: boolean }) {
-  const touchOnly = useTouchOnly();
+  const touch = useTouch();
   const level = levelAt(v.level)!;
   const host = room.you === room.host;
   const playing = !!room.you && v.players.includes(room.you);
@@ -202,19 +204,13 @@ function SeatsPhone({ v, room, send, disabled }: { v: SolnoxPartyView; room: Roo
   const watching = standing(v, room);
   return (
     <div className="flex flex-col gap-4">
-      {playing && touchOnly && (
-        <Alert>
-          <Keyboard className="size-4" />
-          <AlertDescription>
-            Sol &amp; Nox needs a keyboard, and this screen has none. Open this party on a computer with the code {room.code}, and sit down there.
-          </AlertDescription>
-        </Alert>
-      )}
       <section aria-label="Seats" className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
           <h3 className="text-lg font-bold">Pick your seat</h3>
           <p className="text-muted-foreground text-sm">
-            {playing ? 'Sit beside the person you want as your partner. Each team needs a Sol and a Nox. On your own? Play both on one keyboard.' : 'You’re watching this one.'}
+            {playing
+              ? `Sit beside the person you want as your partner. Each team needs a Sol and a Nox. On your own? ${touch ? 'Play both, switching between them.' : 'Play both on one keyboard.'}`
+              : 'You’re watching this one.'}
           </p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -242,7 +238,9 @@ function SeatsPhone({ v, room, send, disabled }: { v: SolnoxPartyView; room: Roo
           <p className="text-sm font-medium">{v.why ?? 'Every team is ready.'} The host starts the level.</p>
         )}
       </section>
-      {!touchOnly && (
+      {touch ? (
+        <p className="text-muted-foreground text-sm">Drag anywhere on the level to walk. Jump and Lever are bottom right.</p>
+      ) : (
         <p className="text-muted-foreground text-sm">
           <Kbd>←</Kbd> <Kbd>→</Kbd> or <Kbd>A</Kbd> <Kbd>D</Kbd> walk · <Kbd>↑</Kbd> <Kbd>W</Kbd> or <Kbd>Space</Kbd> jump · <Kbd>↓</Kbd> or <Kbd>S</Kbd> pulls a lever
         </p>
@@ -272,7 +270,7 @@ function SeatsTv({ v, room, connected, corner }: { v: SolnoxPartyView; room: Roo
         )}
       </header>
       <p className="flex items-center gap-3 text-2xl text-white/85">
-        <Keyboard className="size-8 shrink-0" aria-hidden /> On your computer, sit beside the person you want as your partner. Each team needs a Sol and a Nox.
+        <Users className="size-8 shrink-0" aria-hidden /> On your phone or computer, sit beside the person you want as your partner. Each team needs a Sol and a Nox.
       </p>
       <div className="grid min-h-0 flex-1 grid-cols-2 content-start gap-5">
         {Array.from({ length: TEAMS }, (_, team) => (
@@ -288,11 +286,6 @@ function SeatsTv({ v, room, connected, corner }: { v: SolnoxPartyView; room: Roo
 }
 
 // ---------- the level, on a page or the TV ----------
-
-/** No mouse or trackpad: a phone or tablet, which can't play (it has no keys). */
-function useTouchOnly(): boolean {
-  return useMemo(() => typeof matchMedia === 'function' && !matchMedia('(any-pointer: fine)').matches, []);
-}
 
 /** The session for this game, fed by the room's views and stream. */
 function useSession(v: SolnoxPartyView, room: RoomView, send: Send, stream: StreamPort): PartySession {
@@ -400,6 +393,27 @@ function Teams({ v, room, tv = false }: { v: SolnoxPartyView; room: RoomView; tv
   );
 }
 
+/** Each team's time, fastest first, on the level card when it covers the teams below. */
+function Times({ v }: { v: SolnoxPartyView }) {
+  const time = (team: number) => v.world.done[team] ?? Infinity;
+  return (
+    <ol className="flex w-full max-w-xs flex-col gap-1" aria-label="Times">
+      {[...v.teams]
+        .sort((a, b) => time(a) - time(b))
+        .map((team) => (
+          <li key={team} className="flex items-center gap-2 text-left">
+            <TeamDots team={team} />
+            <span className="min-w-0 flex-1 truncate">
+              {teamName(team)}
+              {v.you.some((s) => teamOf(s) === team) && ' (you)'}
+            </span>
+            <span className="font-bold tabular-nums">{Number.isFinite(time(team)) ? clock(Math.floor(time(team) / 1000)) : '—'}</span>
+          </li>
+        ))}
+    </ol>
+  );
+}
+
 function Person({ room, seat, role, you, tv }: { room: RoomView; seat: string | null; role: string; you: boolean; tv: boolean }) {
   const s = seatName(room, seat);
   return (
@@ -429,8 +443,8 @@ export function SolnoxPartyPhone({ view, room, send, stream, disabled }: { view:
 /** The level on a player's page: their team's gems, falls and time, and everyone's teams. */
 function LevelPhone({ v, room, send, stream, disabled }: { v: SolnoxPartyView; room: RoomView; send: Send; stream: StreamPort; disabled: boolean }) {
   const session = useSession(v, room, send, stream);
-  const play = useFullScreenPlay();
-  const touchOnly = useTouchOnly();
+  const touch = useTouch();
+  const play = useFullScreenPlay({ touchDefault: v.you.length > 0 });
   const level = session.level;
   const [hud, setHud] = useState<Hud>({ gems: 0, deaths: 0, seconds: 0, done: false });
   const playing = v.you.length > 0;
@@ -438,26 +452,25 @@ function LevelPhone({ v, room, send, stream, disabled }: { v: SolnoxPartyView; r
   const host = room.you === room.host;
   const next = levelAt(v.level + 1) ? v.level + 1 : null;
   const solo = v.you.length > 1;
+  // On a phone playing full screen, the numbers go in the top bar, to leave the level the room.
+  const inBar = touch && play.on && playing;
+  const hudRow = (
+    <HudRow hud={hud} level={level} inBar={inBar}>
+      {!inBar && <span className="hidden text-sm font-semibold sm:inline">{teamName(Math.floor((v.you[0] ?? 0) / 2))}</span>}
+    </HudRow>
+  );
   return (
     <div className="flex flex-col gap-3">
-      {playing && touchOnly && (
-        <Alert>
-          <Keyboard className="size-4" />
-          <AlertDescription>Sol &amp; Nox needs a keyboard, and this screen has none. Open this party on a computer with the code {room.code} to play your part.</AlertDescription>
-        </Alert>
-      )}
-      <PlayFrame play={play} bar={<BarTitle play={play} title={title} />} className={cn('w-full', play.on && 'max-w-none')}>
-        <div className="flex items-center gap-2">
-          <h3 className="min-w-0 flex-1 truncate text-lg font-bold">{title}</h3>
-          {!play.on && <FullScreenButton play={play} className="-mr-2 shrink-0" />}
-        </div>
-        {playing && (
-          <HudRow hud={hud} level={level}>
-            <span className="hidden text-sm font-semibold sm:inline">{teamName(Math.floor(v.you[0]! / 2))}</span>
-          </HudRow>
+      <PlayFrame play={play} bar={<BarTitle play={play} title={title} hud={inBar && hudRow} />} className={cn('w-full', play.on && 'max-w-none')}>
+        {!inBar && (
+          <div className="flex items-center gap-2">
+            <h3 className="min-w-0 flex-1 truncate text-lg font-bold">{title}</h3>
+            {!play.on && <FullScreenButton play={play} className="-mr-2 shrink-0" />}
+          </div>
         )}
-        <StageBox full={play.on}>
-          <Stage session={session} paused={!!room.activity?.paused} onHud={setHud} label={`${title}, in the party.`} />
+        {playing && !inBar && hudRow}
+        <StageBox full={play.on} touch={touch && playing}>
+          <Stage session={session} paused={!!room.activity?.paused} onHud={setHud} touch={touch && playing} label={`${title}, in the party.`} />
           {disabled && (
             <div className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-3 py-1 text-sm text-white">
               <WifiOff className="mr-1 inline size-4" aria-hidden /> Reconnecting…
@@ -471,6 +484,7 @@ function LevelPhone({ v, room, send, stream, disabled }: { v: SolnoxPartyView; r
           {v.over && (
             <Overlay>
               <p className="text-2xl font-bold">Level done</p>
+              {play.on && <Times v={v} />}
               {host ? (
                 <>
                   <Buttons>
@@ -500,7 +514,7 @@ function LevelPhone({ v, room, send, stream, disabled }: { v: SolnoxPartyView; r
           )}
         </StageBox>
       </PlayFrame>
-      {playing && !touchOnly && !v.over && !play.on && (
+      {playing && !touch && !v.over && !play.on && (
         <p className="text-muted-foreground text-center text-sm">
           {solo ? (
             <>
@@ -558,7 +572,7 @@ function LevelTv({ view, room, connected, corner, send, stream }: { view: unknow
       </div>
       <aside className="flex min-h-0 flex-col gap-4 overflow-hidden">
         <p className="flex items-center gap-2 text-xl text-white/75">
-          <Keyboard className="size-6" aria-hidden /> Every team plays the same level. Fastest through its doors wins.
+          <Users className="size-6" aria-hidden /> Every team plays the same level. Fastest through its doors wins.
         </p>
         <Teams v={v} room={room} tv />
       </aside>
