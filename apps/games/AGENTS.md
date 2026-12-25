@@ -694,7 +694,9 @@ phone. A new room has no game picked, unless a game's own Host button opened it 
 game is). The host's **Pick a game** opens the list of the
 games on the **shelf**; the one they pick (`choice` in the room) shows on every phone and
 TV in its own look, "Up next", and the host sets it up (**Settings**, in a dialog; the
-room remembers each game's last ones) and starts it. Everyone here plays if they fit;
+room remembers each game's last ones) and starts it. A game that **opens early**
+(`opensEarly` in its activity; only Quest) opens the moment it's picked instead, so people
+gather in its own first step as they arrive (see Quest below). Everyone here plays if they fit;
 with more here than it takes, the host taps **Ask who's in**, every phone gets **I'm in**
 (first come, up to its spots; the TV shows who's in), and the host starts it with
 whoever's in. After a game the host's phone asks **What next?**: Play again (the same
@@ -773,21 +775,28 @@ Party room (it needs a TV). Minigames pay **marbles**; dice move your piece; at 
 marbles buy a **Box** (a plain brown shipping box, the family joke). The most Boxes wins,
 then marbles: they "won all the marbles".
 
-- **First, everyone picks** (the rules' `pick` phase; `docs/quest.md` has it all). Solo,
-  everyone is their own piece at once; in Up to 2 or Up to 3 (`pairs`, `threes`: the most
-  on a team), people **make a team** or **join** one on their phone, and leave or switch
-  until it starts. A team's maker (its first person, on a team of one too) picks its
+- **First, everyone picks** (the rules' `pick` phase; `docs/quest.md` has it all), while
+  people are still joining the room: Quest opens the moment the host picks it in the room
+  (`opensEarly`), with whoever's there and no TV needed yet, and everyone who joins the room
+  after lands in it, not on a team yet (a phone away when it opened joins by itself with
+  `join`). Solo, everyone is their own piece at once; in Up to 2 or Up to 3 (`pairs`,
+  `threes`: the most on a team), people **make a team** or **join** one on their phone, and
+  leave or switch until it starts. A team's maker (its first person, on a team of one too) picks its
   **piece** (`TOKEN_IDS`, 14: a Box, potato, surf boat, cheese, duck, marble, goat bell,
   truck, rocket, teapot, sushi roll, mushroom, pinecone, cactus) and **color**
   (`COLOR_IDS`, 12), each unique (`shared/quest/tokens.ts`). The messages are `make`,
   `join` (naming the team by `first`, a person on it), `leave`, `token`, `color`, and the
   host's `go` and `move` (`{ t: 'move', who, to: 'team', first }`, `to: 'new'` or `to:
   'waiting'`; refused from anyone else, onto a full team, or past 8 teams; moving a maker
-  hands the picks on, as leaving does). The host's phone has Move people: tap a person,
-  then pick where they go in a sheet. It starts at the host's Start, 10
-  seconds after everyone's set, or after 90 seconds: anyone left goes to the team with room
-  that has fewest, and missing picks are filled free at random (`beginGame`). The TV
-  (`moments/Picking.tsx`) shows the teams forming live; the phone is `Pick.tsx`.
+  hands the picks on, as leaving does), and `settings` (the host changes Quest's settings
+  while people pick; teams are kept together where they can be, and the room keeps them
+  through `settingsNow`). It starts only at the host's Start, which needs 2 people and a TV
+  (`From.tvs`): anyone left goes to the team with room that has fewest, and missing picks
+  are filled free at random (`beginGame`). The phone (`Pick.tsx`) is one screen: your team
+  (or Make a team) with the maker's pickers right there, folded behind Change once picked;
+  every team with Join; and for the host Start, Settings, Different game, and moving people
+  by tapping them on the list. The TV (`moments/Picking.tsx`) shows the room's code big and
+  the teams forming live.
 
 - **The board** (`shared/quest/maps/`; the host picks one in Quest's settings, Goat
   Mountain by default). A fork's `next[0]` is the short way (straight on, on a grid). The

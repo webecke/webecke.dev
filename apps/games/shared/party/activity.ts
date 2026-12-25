@@ -21,6 +21,9 @@
  * - `clock`: a clock in the Durable Object, a few times a second while the game is on and
  *   anyone is here (Undertow).
  * - `records`: rows written for each signed-in player when the game ends (Mafia).
+ * - `opensEarly`: the game opens as soon as the host chooses it, and its own first step is
+ *   where people gather as they arrive (Quest's teams). `settingsNow` keeps the room's
+ *   copy of its settings in step when the host changes them inside the game.
  */
 import type { GameId } from '../games';
 
@@ -57,6 +60,8 @@ export type ActivityChange<D> = { data: D } | { error: string };
 export interface From {
   seat: string;
   host: boolean;
+  /** How many TVs are here, for a game that checks before it really starts (Quest's Start). */
+  tvs?: number;
 }
 
 /** Who's looking: a seat (null for a TV or someone watching), the room's host, and who's online. */
@@ -130,6 +135,17 @@ export interface Activity<D = unknown, S = unknown, M = unknown> {
   joinMidway: boolean;
   /** Where the game runs (see the top of this file). */
   runsOn: RunsOn;
+  /**
+   * The game opens as soon as the host chooses it (or the room opens with it), with whoever
+   * is here, before everyone has arrived: its own first step is where people gather (Quest's
+   * teams and pieces), and it takes everyone who joins after (it needs `joinMidway`).
+   * Opening needs no TV and no minimum; the game's own start message checks those. A seat
+   * that was away when it opened joins it by sending `join` again. Left out, the host starts
+   * it from the lobby, as every other game.
+   */
+  opensEarly?: boolean;
+  /** Its settings now, for a game whose host can change them inside it (one that opens early): the room keeps them for Play again. */
+  settingsNow?(d: D): S;
   /**
    * Where it runs right now, if that changes as it goes: a game that runs other games
    * inside it (Quest) runs on the server, then on the TV while a minigame that runs there
