@@ -6,9 +6,11 @@
  * games:quest:v1:sound).
  *
  * Browsers keep a page silent until someone has clicked or pressed a key on it, so
- * `useSound` says when it's `blocked`; the first click or key anywhere starts it.
+ * `useSound` says when it's `blocked`; the first click or key anywhere starts it
+ * (src/sound.ts).
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { playing, useSoundSwitch } from '../../sound';
 
 const KEY = 'games:quest:v1:sound';
 
@@ -22,11 +24,12 @@ function wanted(): boolean {
   }
 }
 
-let audio: AudioContext | null = null;
-function context(): AudioContext | null {
-  if (typeof AudioContext === 'undefined') return null;
-  audio ??= new AudioContext();
-  return audio;
+function save(on: boolean) {
+  try {
+    localStorage.setItem(KEY, on ? 'on' : 'off');
+  } catch {
+    // Private mode: it just won't be remembered.
+  }
 }
 
 /** One note: a frequency (sliding to `to`), from `at` seconds from now, for `dur`. */
@@ -141,8 +144,8 @@ function play(a: AudioContext, cue: Cue) {
  * (the TV's sound button, `useSound`, owns both); otherwise nothing.
  */
 export function playNote(f: number, dur: number, { gain = 0.16 }: { gain?: number } = {}) {
-  const a = wanted() ? audio : null;
-  if (!a || a.state !== 'running') return;
+  const a = wanted() ? playing() : null;
+  if (!a) return;
   const out = a.createGain();
   out.gain.value = 0.8;
   out.connect(a.destination);
@@ -152,8 +155,8 @@ export function playNote(f: number, dur: number, { gain = 0.16 }: { gain?: numbe
 
 /** A low thud: someone's out. */
 export function playMiss() {
-  const a = wanted() ? audio : null;
-  if (!a || a.state !== 'running') return;
+  const a = wanted() ? playing() : null;
+  if (!a) return;
   const out = a.createGain();
   out.gain.value = 0.8;
   out.connect(a.destination);
@@ -167,45 +170,24 @@ export interface Sound {
   play: (cue: Cue) => void;
 }
 
+const chime = () => {
+  const a = playing();
+  if (a) play(a, 'turn');
+};
+
 export function useSound(): Sound {
   const [on, setOn] = useState(wanted);
-  const [blocked, setBlocked] = useState(false);
   const live = useRef(on);
   live.current = on;
-
-  useEffect(() => {
-    const a = on ? context() : null;
-    if (!a) return setBlocked(false);
-    const look = () => setBlocked(a.state !== 'running');
-    const wake = () => {
-      if (a.state !== 'running') void a.resume().catch(() => {});
-    };
-    look();
-    wake();
-    a.addEventListener('statechange', look);
-    window.addEventListener('pointerdown', wake);
-    window.addEventListener('keydown', wake);
-    return () => {
-      a.removeEventListener('statechange', look);
-      window.removeEventListener('pointerdown', wake);
-      window.removeEventListener('keydown', wake);
-    };
-  }, [on]);
-
-  const toggle = useCallback(() => {
-    const next = blocked ? true : !on;
-    try {
-      localStorage.setItem(KEY, next ? 'on' : 'off');
-    } catch {
-      // Private mode: it just won't be remembered.
-    }
+  const set = useCallback((next: boolean) => {
+    save(next);
     setOn(next);
-    if (next) void context()?.resume().catch(() => {});
-  }, [on, blocked]);
+  }, []);
+  const { blocked, toggle } = useSoundSwitch(on, set, chime);
 
   const cue = useCallback((c: Cue) => {
-    const a = live.current ? context() : null;
-    if (a && a.state === 'running') play(a, c);
+    const a = live.current ? playing() : null;
+    if (a) play(a, c);
   }, []);
 
   return { on, blocked, toggle, play: cue };

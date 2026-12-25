@@ -672,7 +672,9 @@ TV ones too, go to wherever the code is now (`CodeForward`), or say it's gone.
   counts down whenever there's a timer. It has **sounds** (`sound.ts`, made on the page;
   `cues.ts` works out which from the game before and after), on until someone turns them
   off; browsers hold them back until someone clicks or presses a key on the page, and it
-  shows **Turn on sound** until then. Phones make none.
+  shows **Turn on sound** until then. Phones make none. The switch (`useSoundSwitch`) and the
+  page's one AudioContext are `src/sound.ts`, shared with Quest, Rang Riot and Mafia: a new
+  party game's sounds use it too, so a press on a blocked button turns sound on, with a chime.
 - **The bands that score show only at the reveal**, on phones and the TV. Before it, a
   clue's giver sees the signal as a single beam, which stays on their phone all through
   the reveal (`known` on the `Dial`). At the reveal everyone's needles show

@@ -6,6 +6,7 @@
  * under games:mafia:v1:).
  */
 import { useCallback, useSyncExternalStore } from 'react';
+import { playing } from '../../sound';
 
 const PREFIX = 'games:mafia:v1:';
 type Pref = 'sound' | 'voice';
@@ -40,20 +41,11 @@ export function usePref(pref: Pref): [boolean, (on: boolean) => void] {
         // Private mode: it just won't be remembered.
       }
       if (!v && pref === 'voice') window.speechSynthesis?.cancel();
-      if (v && pref === 'sound') cue('reveal');
       window.dispatchEvent(new Event(CHANGE));
     },
     [pref],
   );
   return [on, set];
-}
-
-let audio: AudioContext | null = null;
-function ctx(): AudioContext | null {
-  if (typeof AudioContext === 'undefined') return null;
-  audio ??= new AudioContext();
-  if (audio.state === 'suspended') void audio.resume();
-  return audio;
 }
 
 /** One note: a frequency, held for `dur` seconds, starting `at` seconds from now. */
@@ -74,10 +66,10 @@ function tone(a: AudioContext, freq: number, at: number, dur: number, opts: { ty
 
 export type Cue = 'night' | 'dawn' | 'death' | 'tick' | 'reveal' | 'win' | 'vote';
 
-/** Plays a sound, if sound is on. */
+/** Plays a sound, if sound is on and the browser allows it yet (src/sound.ts; the sound button wakes it). */
 export function cue(name: Cue): void {
   if (!read('sound')) return;
-  const a = ctx();
+  const a = playing();
   if (!a) return;
   switch (name) {
     case 'night':

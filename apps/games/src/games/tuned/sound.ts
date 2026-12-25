@@ -4,9 +4,11 @@
  * the clock runs down. On until someone turns them off (kept under games:tuned:v1:sound).
  *
  * Browsers keep a page silent until someone has clicked or pressed a key on it, so
- * `useSound` says when it's `blocked`; the first click or key anywhere starts it.
+ * `useSound` says when it's `blocked`; the first click or key anywhere starts it
+ * (src/sound.ts).
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { playing, useSoundSwitch } from '../../sound';
 import type { Cue } from './cues';
 
 const KEY = 'games:tuned:v1:sound';
@@ -19,53 +21,30 @@ function wanted(): boolean {
   }
 }
 
-let audio: AudioContext | null = null;
-function context(): AudioContext | null {
-  if (typeof AudioContext === 'undefined') return null;
-  audio ??= new AudioContext();
-  return audio;
+function save(on: boolean) {
+  try {
+    localStorage.setItem(KEY, on ? 'on' : 'off');
+  } catch {
+    // Private mode: it just won't be remembered.
+  }
 }
+
+const chime = () => {
+  const a = playing();
+  if (a) sound(a, { name: 'join' });
+};
 
 export function useSound(): { on: boolean; blocked: boolean; toggle: () => void; play: (cue: Cue) => void } {
   const [on, setOn] = useState(wanted);
-  const [blocked, setBlocked] = useState(false);
-
-  useEffect(() => {
-    const a = on ? context() : null;
-    if (!a) return setBlocked(false);
-    const look = () => setBlocked(a.state !== 'running');
-    const wake = () => {
-      if (a.state !== 'running') void a.resume().catch(() => {});
-    };
-    look();
-    wake();
-    a.addEventListener('statechange', look);
-    window.addEventListener('pointerdown', wake);
-    window.addEventListener('keydown', wake);
-    return () => {
-      a.removeEventListener('statechange', look);
-      window.removeEventListener('pointerdown', wake);
-      window.removeEventListener('keydown', wake);
-    };
-  }, [on]);
-
-  const toggle = useCallback(() => {
-    // Tapping it while the browser holds the sound back means "yes, sound".
-    const next = blocked ? true : !on;
-    try {
-      localStorage.setItem(KEY, next ? 'on' : 'off');
-    } catch {
-      // Private mode: it just won't be remembered.
-    }
+  const set = useCallback((next: boolean) => {
+    save(next);
     setOn(next);
-    const a = next ? context() : null;
-    if (a) void a.resume().then(() => sound(a, { name: 'join' }), () => {});
-  }, [on, blocked]);
-
+  }, []);
+  const { blocked, toggle } = useSoundSwitch(on, set, chime);
   const play = useCallback(
     (cue: Cue) => {
-      // Never into a stopped context: they'd all go off together when it starts.
-      if (on && audio?.state === 'running') sound(audio, cue);
+      const a = on ? playing() : null;
+      if (a) sound(a, cue);
     },
     [on],
   );
