@@ -141,7 +141,7 @@ function SeatArea({ t, seat, name, fresh, side, className }: { t: TableView<View
   const turn = v.phase === 'turn' && v.turn === seat;
   const last = v.offer && v.offer.seat === seat ? p.discards.length - 1 : -1;
   return (
-    <section className={cn('mj-seat flex min-w-0 flex-col gap-1.5 rounded-2xl p-1.5 sm:p-2.5', turn && 'mj-seat-turn', className)} aria-label={`${name}${turn ? ', their turn' : ''}`}>
+    <section className={cn('mj-seat flex min-w-0 flex-col gap-1.5 rounded-2xl p-1.5 sm:p-2.5', turn && 'mj-seat-turn', className)} aria-label={`${name}${turn ? (name === 'You' ? ', your turn' : ', their turn') : ''}`}>
       {side !== 'bottom' && (
         <>
           <div className="flex min-w-0 items-center gap-1.5">
@@ -192,7 +192,7 @@ function Centre({ v, me, name }: { v: View; me: number; name: (i: number) => str
         </span>
       ) : (
         v.phase === 'turn' && (
-          <span className="text-sm" aria-label={`${name(v.turn)}’s turn`}>
+          <span className="text-sm" aria-label={v.turn === me && v.you !== null ? 'Your turn' : `${name(v.turn)}’s turn`}>
             <span aria-hidden>{arrow}</span> {v.turn === me && v.you !== null ? 'Your turn' : name(v.turn)}
           </span>
         )
