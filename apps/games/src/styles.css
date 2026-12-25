@@ -3571,6 +3571,7 @@ html.play-full .party-pause {
 .finale-late { animation: finale-fade 0.1s both; }
 .finale-row { animation: finale-row 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
 .finale-step { animation: finale-step 0.9s cubic-bezier(0.2, 1.1, 0.4, 1) both; }
+.finale-slide { animation: finale-slide 0.8s cubic-bezier(0.6, 0, 0.2, 1) both; }
 .finale-headline { animation: finale-headline 0.7s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
 .finale-tease { animation: finale-fade 0.3s ease-out forwards, finale-gone 0.1s forwards; }
 .finale-crown {
@@ -3632,6 +3633,9 @@ html.play-full .party-pause {
 }
 @keyframes finale-step {
   from { transform: translateY(110%); }
+}
+@keyframes finale-slide {
+  from { transform: translateX(var(--aside)); }
 }
 @keyframes finale-headline {
   from { transform: scale(0.3); opacity: 0; }

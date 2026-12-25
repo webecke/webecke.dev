@@ -19,6 +19,15 @@ describe('the finale on the TV', () => {
     }
   });
 
+  it('moves the podium aside after the winner and before the list, and only when there is one', () => {
+    for (const quick of [false, true]) {
+      const b = finaleBeats([1, 2, 3, 4], { quick });
+      expect(b.slide!).toBeGreaterThan(b.win!);
+      expect(b.rest[0]!).toBeGreaterThan(b.slide!);
+      expect(finaleBeats([1, 2, 3], { quick }).slide).toBeNull();
+    }
+  });
+
   it('gives a tie one step, with no gap for the places it skips', () => {
     const b = finaleBeats([1, 1, 3]);
     expect(Object.keys(b.steps)).toEqual(['1', '3']);

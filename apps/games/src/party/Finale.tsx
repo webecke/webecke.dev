@@ -1,7 +1,7 @@
 /**
  * How a game ends on the party's TV, for any game with places: the podium comes up a
- * step at a time, 3rd, 2nd, a drumroll, and the winner with a crown and confetti; only then
- * everyone below it, 4th place down, and the game's awards ("Clue of the night"). People who tie share a step.
+ * step at a time, 3rd, 2nd, a drumroll, and the winner with a crown and confetti, all in
+ * the middle of the screen; only then it moves aside for everyone below it, 4th place down, and the game's awards ("Clue of the night"). People who tie share a step.
  *
  * It fills its (relative) parent; the game brings the background (`className`), its words
  * and its awards. beats.ts says when each thing happens. Sizes are in em, set from the
@@ -132,7 +132,12 @@ export function Finale({
 
       <div className={cn('flex min-h-0 flex-1 items-end gap-[2.5em]', crowned && 'finale-floor')}>
         {crowned && (
-          <ol className="flex h-full min-w-0 flex-1 items-end justify-center gap-[0.8em]" aria-label="The podium">
+          <ol
+            className={cn('flex h-full min-w-0 flex-1 items-end justify-center gap-[0.8em]', beats.slide !== null && 'finale-slide')}
+            // In the middle of the screen until it moves: half the list's width and the gap further right.
+            style={beats.slide !== null ? ({ ...at(beats.slide), '--aside': rest.length > 8 ? '17.75em' : '11.75em' } as CSSProperties) : undefined}
+            aria-label="The podium"
+          >
             {ORDER.map((place) => {
               const here = sorted.filter((r) => r.place === place);
               return here.length > 0 && <Step key={place} place={place} rows={here} delay={beats.steps[place]!} quick={quick} />;
