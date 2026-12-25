@@ -50,6 +50,10 @@ export function seatStatements(db: D1Database, u: SeatsUpdate): D1PreparedStatem
   ];
 }
 
+/** In a query on `seats s`: the other people in that game, a JSON list of ids (`parseIds` reads it). */
+export const OTHERS = `(select json_group_array(o.user_id) from seats o
+        where o.game = s.game and o.ref = s.ref and o.created_at = s.created_at and o.user_id <> s.user_id)`;
+
 interface Row {
   game: string;
   ref: string;
@@ -73,8 +77,7 @@ export async function handleSeats(request: Request, env: Env, user: WebeckeUser 
   const since = new Date(now.getTime() - SEAT_DAYS * 24 * 60 * 60 * 1000).toISOString();
   const rows = await env.DB.prepare(
     `select s.game, s.ref, s.phase, s.your_move, s.players, s.updated_at,
-       (select json_group_array(o.user_id) from seats o
-        where o.game = s.game and o.ref = s.ref and o.created_at = s.created_at and o.user_id <> s.user_id) as others
+       ${OTHERS} as others
      from seats s
      where s.user_id = ? and s.phase in ('waiting', 'playing') and s.updated_at > ?
      order by s.your_move desc, s.updated_at desc limit 30`,
@@ -103,7 +106,7 @@ async function recentPeople(db: D1Database, userId: string): Promise<string[]> {
   return rows.results.map((r) => r.id);
 }
 
-function parseIds(raw: string | null): string[] {
+export function parseIds(raw: string | null): string[] {
   try {
     const v = JSON.parse(raw ?? '[]') as unknown;
     return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];

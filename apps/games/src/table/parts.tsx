@@ -7,7 +7,7 @@
  * Each game brings its own board and look; these use only the color tokens, so they wear
  * the game's theme.
  */
-import { useUser } from '@webecke/sdk/react';
+import { usePeople, useUser } from '@webecke/sdk/react';
 import { Alert, AlertDescription, Avatar, Button, Container, NativeSelect, cn } from '@webecke/ui';
 import { ArrowLeft, ArrowRight, Bot, Check, ChevronRight, Copy, Crown, Eye, Flag, LoaderCircle, LogIn, LogOut, Play, RotateCcw, Share2, Trophy, UserX, Users, WifiOff, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -18,6 +18,7 @@ import { ApiError, api } from '../api';
 import { Link, navigate } from '../router';
 import { CopyCode } from '../components/CopyCode';
 import { TurnPings, useAskForTurns } from '../components/TurnPings';
+import { othersAt } from './names';
 
 export const LEVEL_NAMES: Record<BotLevel, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 
@@ -389,7 +390,7 @@ export function HostButton({ game, label = 'Open a table' }: { game: TableGameId
   );
 }
 
-/** Your unfinished tables, your move first; nothing for someone not signed in. */
+/** Your unfinished tables and who else is at each, your move first; nothing for someone not signed in. */
 export function YourTables({ game }: { game: TableGameId }) {
   const { user } = useUser();
   const [tables, setTables] = useState<YourTable[] | null>(null);
@@ -397,7 +398,9 @@ export function YourTables({ game }: { game: TableGameId }) {
     if (!user) return;
     api<YourTable[]>(`/api/${game}/mine`).then(setTables, () => {});
   }, [user, game]);
+  const { people, loading } = usePeople((tables ?? []).flatMap((t) => t.others));
   if (!tables?.length) return null;
+  const who = (t: YourTable) => othersAt(t.others.map((id) => people[id]?.name.split(' ')[0] ?? (loading ? '…' : 'Someone')), t.players - t.others.length - 1);
   return (
     <Panel title="Your tables" icon={<ArrowRight className="text-primary size-5" />}>
       <ul className="grid gap-2 sm:grid-cols-2">
@@ -407,12 +410,15 @@ export function YourTables({ game }: { game: TableGameId }) {
               href={`/${game}/${t.code}`}
               className="bg-muted/50 hover:bg-muted focus-visible:ring-ring flex min-h-14 items-center gap-3 rounded-xl border px-3 py-2 focus-visible:ring-2 focus-visible:outline-none"
             >
-              <span className="font-heading text-lg font-bold tracking-widest">{t.code}</span>
-              <span className="text-muted-foreground flex-1 text-sm">
-                {t.phase === 'lobby' ? `In the lobby · ${t.players} seated` : `${t.players} players`}
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="leading-tight font-semibold break-words">{who(t) || 'Just you so far'}</span>
+                <span className="text-muted-foreground text-sm">
+                  <span className="tracking-wider">{t.code}</span>
+                  {t.phase === 'lobby' && ' · Not started'}
+                </span>
               </span>
-              {t.yourMove && <span className="bg-primary text-primary-foreground rounded-full px-2 py-0.5 text-xs font-bold">Your move</span>}
-              <ChevronRight className="text-muted-foreground size-5" />
+              {t.yourMove && <span className="bg-primary text-primary-foreground shrink-0 rounded-full px-2 py-0.5 text-xs font-bold">Your move</span>}
+              <ChevronRight className="text-muted-foreground size-5 shrink-0" />
             </Link>
           </li>
         ))}
