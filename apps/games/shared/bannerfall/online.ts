@@ -7,7 +7,7 @@
  * looks like ten times a second (a `Snap`) to everyone else, who draw it as a `Scene`.
  */
 import type { BotLevel } from './ai';
-import { KEEP_HP, KEEP_R, TOWER_HP, TOWER_R, type Building, type Game, type GameEvent, type Player, type PowerId, type Side, type Stone, type Unit } from './game';
+import { KEEP_HP, KEEP_R, TOWER_HP, TOWER_R, type Building, type Game, type GameEvent, type Player, type PowerId, type Side, type Stance, type Stone, type Unit } from './game';
 import { isMapId, type BattleMap, type MapId } from './maps';
 import { TROOP_IDS, isTroopId, type TroopId } from './troops';
 
@@ -21,7 +21,7 @@ export const seatsInPlay = (teams: boolean) => (teams ? [0, 1, 2, 3] : [0, 2]);
 export const playerOfSeat = (teams: boolean, seat: number) => (teams ? seat : seat === 0 ? 0 : seat === 2 ? 1 : -1);
 
 /** What a player asks for in a battle. The runner turns it into a game Command for their seat. */
-export type Ask = { kind: 'send'; troop: TroopId; x: number; y: number } | { kind: 'catapult'; x: number; y: number } | { kind: 'rally' };
+export type Ask = { kind: 'send'; troop: TroopId; x: number; y: number } | { kind: 'stance'; stance: Stance } | { kind: 'catapult'; x: number; y: number } | { kind: 'rally' };
 
 // ---------- the battle as the others see it ----------
 
@@ -29,9 +29,9 @@ export type Ask = { kind: 'send'; troop: TroopId; x: number; y: number } | { kin
 export interface Scene {
   t: number;
   map: BattleMap;
-  players: Pick<Player, 'side' | 'slot' | 'name' | 'gold' | 'ready' | 'troops' | 'powers' | 'bot'>[];
+  players: Pick<Player, 'side' | 'slot' | 'name' | 'gold' | 'ready' | 'troops' | 'powers' | 'bot' | 'stance' | 'army' | 'cap'>[];
   buildings: Building[];
-  units: Pick<Unit, 'id' | 'troop' | 'side' | 'x' | 'y' | 'hp' | 'max' | 'busy' | 'face' | 'job'>[];
+  units: Pick<Unit, 'id' | 'troop' | 'side' | 'x' | 'y' | 'hp' | 'max' | 'busy' | 'face'>[];
   stones: Stone[];
   sides: { cd: Record<PowerId, number>; rally: number; sent: number; lost: number; felled: number }[];
   winner: Side | null;
@@ -49,11 +49,14 @@ export interface Snap {
     ready: Partial<Record<TroopId, number>>;
     troops: TroopId[];
     powers: PowerId[];
+    stance: Stance;
+    army: number;
+    cap: number;
     bot: BotLevel | null;
   }[];
   /** Each building's health and seconds down, in the game's order. */
   buildings: [number, number][];
-  /** id, troop, side, x, y, hp, max, flags (1 busy, 2 facing left, 4 gathering, 8 carrying). */
+  /** id, troop, side, x, y, hp, max, flags (1 busy, 2 facing left). */
   units: [number, number, number, number, number, number, number, number][];
   stones: [number, number, number, number, number, number, number, number, number][];
   sides: { cd: Record<PowerId, number>; rally: number; sent: number; lost: number; felled: number }[];
@@ -75,6 +78,9 @@ export function toSnap(g: Game, events: GameEvent[]): Snap {
       ready: Object.fromEntries(Object.entries(p.ready).map(([k, v]) => [k, r1(v ?? 0)])),
       troops: p.troops,
       powers: p.powers,
+      stance: p.stance,
+      army: p.army,
+      cap: p.cap,
       bot: p.bot,
     })),
     buildings: g.buildings.map((b) => [Math.round(b.hp), r1(b.down)]),
@@ -86,7 +92,7 @@ export function toSnap(g: Game, events: GameEvent[]): Snap {
       r1(u.y),
       Math.round(u.hp),
       u.max,
-      (u.busy ? 1 : 0) | (u.face < 0 ? 2 : 0) | (u.job === 'gather' ? 4 : 0) | (u.job === 'home' ? 8 : 0),
+      (u.busy ? 1 : 0) | (u.face < 0 ? 2 : 0),
     ]),
     stones: g.stones.map((s) => [s.side, r1(s.fromX), r1(s.fromY), r1(s.x), r1(s.y), r1(s.at), r1(s.land), s.r, s.big ? 1 : 0]),
     sides: g.sides.map((s) => ({ cd: { catapult: r1(s.cd.catapult), rally: r1(s.cd.rally) }, rally: r1(s.rally), sent: s.sent, lost: s.lost, felled: s.felled })),
@@ -106,7 +112,7 @@ export function parseSnap(raw: unknown): Snap | null {
   if (!Array.isArray(s.units) || s.units.length > 400 || !Array.isArray(s.stones) || s.stones.length > 100 || !Array.isArray(s.sides) || s.sides.length !== 2) return null;
   if (!(s.winner === null || side(s.winner)) || !Array.isArray(s.events)) return null;
   for (const p of s.players) {
-    if (!p || !side(p.side) || !num(p.gold, 0, 9999) || !Array.isArray(p.troops) || !p.troops.every(isTroopId) || !Array.isArray(p.powers)) return null;
+    if (!p || !side(p.side) || !num(p.gold, 0, 9999) || !Array.isArray(p.troops) || !p.troops.every(isTroopId) || !Array.isArray(p.powers) || !(p.stance === 'hold' || p.stance === 'charge') || !num(p.army, 0, 999) || !num(p.cap, 0, 999)) return null;
     if (typeof p.name !== 'string' || !p.ready || typeof p.ready !== 'object') return null;
   }
   for (const b of s.buildings) if (!Array.isArray(b) || !num(b[0], -1, 1e5) || !num(b[1], -1, 1e3)) return null;
@@ -120,7 +126,7 @@ export function sceneFromSnap(s: Snap, map: BattleMap, base: Building[]): Scene 
   return {
     t: s.t,
     map,
-    players: s.players.map((p) => ({ side: p.side, slot: p.slot, name: p.name, gold: p.gold, ready: p.ready, troops: p.troops, powers: p.powers, bot: p.bot })),
+    players: s.players.map((p) => ({ side: p.side, slot: p.slot, name: p.name, gold: p.gold, ready: p.ready, troops: p.troops, powers: p.powers, bot: p.bot, stance: p.stance, army: p.army, cap: p.cap })),
     buildings: base.map((b, i) => ({ ...b, hp: s.buildings[i]?.[0] ?? b.hp, down: s.buildings[i]?.[1] ?? b.down })),
     units: s.units.map(([id, k, sd, x, y, hp, max, f]) => ({
       id,
@@ -132,7 +138,6 @@ export function sceneFromSnap(s: Snap, map: BattleMap, base: Building[]): Scene 
       max,
       busy: (f & 1) > 0,
       face: f & 2 ? -1 : 1,
-      job: f & 4 ? 'gather' : f & 8 ? 'home' : 'out',
     })),
     stones: s.stones.map(([sd, fromX, fromY, x, y, at, land, r, big]) => ({ side: sd as Side, fromX, fromY, x, y, at, land, r, big: big === 1, damage: 0, building: 0 })),
     sides: s.sides,
@@ -160,6 +165,7 @@ export function parseAsk(v: unknown): Ask | null {
   const a = v as Record<string, unknown>;
   if (a.kind === 'send' && isTroopId(a.troop) && num(a.x, 0, 100) && num(a.y, 0, 160)) return { kind: 'send', troop: a.troop, x: a.x as number, y: a.y as number };
   if (a.kind === 'catapult' && num(a.x, 0, 100) && num(a.y, 0, 160)) return { kind: 'catapult', x: a.x as number, y: a.y as number };
+  if (a.kind === 'stance' && (a.stance === 'hold' || a.stance === 'charge')) return { kind: 'stance', stance: a.stance };
   if (a.kind === 'rally') return { kind: 'rally' };
   return null;
 }

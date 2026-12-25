@@ -452,7 +452,7 @@ function TroopsStep({ v, room, send, disabled }: { v: PartyView; room: RoomView;
                 <Swords /> Ready
               </Button>
             )}
-            <p className="text-muted-foreground text-sm">Farmhands always come too. The battle starts when everyone’s ready, or when the time runs out.</p>
+            <p className="text-muted-foreground text-sm">The battle starts when everyone’s ready, or when the time runs out.</p>
           </>
         ) : (
           <p className="text-muted-foreground">The players are picking their troops. You’ll see the battle here.</p>

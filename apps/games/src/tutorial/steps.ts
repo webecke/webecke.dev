@@ -1091,12 +1091,12 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
   bannerfall: [
     {
       title: 'Drag troops onto your side',
-      text: 'Drag a troop card onto your side of the river and let go. The troop finds its own way over a bridge to the enemy keep, fighting whatever it meets.',
+      text: 'Drag a troop card onto your side of the river and let go. Troops wait on your bank. Gold comes in at the same rate for everyone, and your army has room for only so many.',
       art: 'bannerfall-1',
     },
     {
-      title: 'Gold and farmhands',
-      text: 'Gold comes in by itself. Farmhands bring in more, carrying grain from the fields behind your keep.',
+      title: 'Charge when you’re ready',
+      text: 'Tap Charge and your whole army crosses the bridges for the enemy keep, fighting whatever it meets. Tap Hold to call it back.',
       art: 'bannerfall-2',
     },
     {

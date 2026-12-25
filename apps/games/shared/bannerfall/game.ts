@@ -1,19 +1,22 @@
 /**
  * Bannerfall's rules: two sides, Blue and Red, each with a keep and two towers, with a
  * river (or a gorge, or a chasm) between them and big bridges over it. Players spend gold
- * on troops and drop each one anywhere on their own side, behind their deploy line; it
- * finds its own way over a crossing to the enemy keep, fighting whatever it meets, and
- * knocks down towers and the keep when it gets there. Knock down the enemy keep to win.
+ * on troops and drop each one anywhere on their own side, behind their deploy line. Troops
+ * hold their own bank until their player sounds the charge; then each finds its own way
+ * over a crossing to the enemy keep, fighting whatever it meets, and knocks down towers and
+ * the keep when it gets there. The player can call them back to hold again at any time. Knock down the enemy keep to win.
  * No React, no DOM: the page (src/games/bannerfall/) runs `step` on a fixed clock, and in
  * an online game only the host's page does, sending the others what it sees (online.ts).
  *
  * A side has one or two players. Both drop troops anywhere on their side; with two, each
  * holds one power (the left player the catapult, the right player the rally horn). Each
- * player has their own gold, which comes in steadily and from their farmhands' grain.
+ * player has their own gold, which comes in at the same steady rate for everyone, and
+ * room for only so big an army (`ARMY_CAP`), so a battle is won by what you build and
+ * when you strike, not by tapping fastest.
  * Computer players think inside `step` too (ai.ts), so a game runs the same on every page.
  */
 import { botThink, BOT_LEVELS, type BotLevel } from './ai';
-import { H, SLOW, SPIKE_DPS, W, inZone, mapById, onOwnSide, walkable, wayOn, type BattleMap, type MapId, type Pt } from './maps';
+import { DEPLOY_Y, H, SLOW, SPIKE_DPS, W, inZone, mapById, onOwnSide, walkable, wayOn, type BattleMap, type MapId, type Pt } from './maps';
 import { FORGE_STEP, TROOPS, battleTroops, type Fighter, type TroopId } from './troops';
 
 export { W, H };
@@ -27,11 +30,9 @@ export const SIDE_NAMES = ['Blue', 'Red'] as const;
 export const START_GOLD = 120;
 export const MAX_GOLD = 999;
 /** Gold a second for each player: alone on a side, and with a teammate. */
-export const INCOME = { solo: 4, team: 2.8 } as const;
-/** Grain a farmhand carries home, as gold. */
-export const GRAIN = 16;
-export const GATHER_TIME = 3;
-export const MAX_FARMHANDS = 5;
+export const INCOME = { solo: 6.5, team: 4.4 } as const;
+/** How much army (troops' supply) a player can have on the field at once: alone on a side, and with a teammate. */
+export const ARMY_CAP = { solo: 24, team: 14 } as const;
 export const KEEP_HP = { solo: 1300, team: 1800 } as const;
 export const TOWER_HP = 360;
 export const KEEP_R = 7;
@@ -42,23 +43,28 @@ export const TOWER_REBUILD = 40;
 export const KEEP_SHOT = { range: 17, damage: 9, rate: 1 } as const;
 /** A tower's archers. */
 export const TOWER_SHOT = { range: 14, damage: 6, rate: 1 } as const;
+/** How far behind the deploy line troops hold. */
+const HOLD_BACK = 4;
+/** How far a holding troop goes after an enemy that's crossed to its side. */
+export const GUARD = 40;
 /** How near an enemy has to be before a fighter turns off its way toward it. */
 export const AGGRO = 8;
-export const UNIT_R = 1.1;
+export const UNIT_R = 1.4;
 /** How far off a sapper spots a tower or keep to run at. */
 export const SAPPER_SIGHT = 24;
 /** After this many seconds income goes up by half, doubles after OVERTIME[1], and after OVERTIME[2] walls crumble (towers and keeps take double damage). */
-export const OVERTIME = [240, 360, 540] as const;
+export const OVERTIME = [180, 300, 420] as const;
 
 export const POWERS = {
   catapult: { name: 'Catapult', blurb: 'Hurls a boulder anywhere on the field.', recharge: 28, first: 12, damage: 95, building: 45, radius: 7, flight: 1.2 },
   rally: { name: 'Rally horn', blurb: 'Your whole side moves and hits harder for a while.', recharge: 40, first: 20, boost: 0.35, lasts: 7 },
 } as const;
 export type PowerId = keyof typeof POWERS;
+export type Stance = 'hold' | 'charge';
 
 export interface SeatSetup {
   side: Side;
-  /** The five fighters this player brings (the farmhand always comes). */
+  /** The five troops this player brings. */
   troops: readonly Fighter[];
   /** Forge levels (1 to 3) for this player's troops. Missing means 1. */
   forge?: Partial<Record<TroopId, number>>;
@@ -72,8 +78,8 @@ export interface Setup {
   /** One or two seats a side. */
   seats: SeatSetup[];
   seed: number;
-  /** A campaign's extra for one side: more gold to start, and more coming in. */
-  edge?: { side: Side; gold: number; income: number };
+  /** A campaign's extra for one side: more gold to start. */
+  edge?: { side: Side; gold: number };
 }
 
 export interface Player {
@@ -84,6 +90,13 @@ export interface Player {
   gold: number;
   income: number;
   troops: TroopId[];
+  /** Whether this player's troops hold their bank or charge the enemy keep. */
+  stance: Stance;
+  /** When the stance last changed (game seconds). */
+  stanceAt: number;
+  /** Supply of this player's troops on the field now, and the most it may be. */
+  army: number;
+  cap: number;
   forge: Partial<Record<TroopId, number>>;
   /** Seconds before each troop can be sent again. */
   ready: Partial<Record<TroopId, number>>;
@@ -121,9 +134,9 @@ export interface Unit {
   y: number;
   hp: number;
   max: number;
-  /** Where a farmhand stands in its field, so a crowd spreads out. */
-  ox: number;
-  oy: number;
+  /** Where it stands while its side holds. */
+  hx: number;
+  hy: number;
   cd: number;
   /** A knight's first strike charges, for double. */
   charged: boolean;
@@ -131,10 +144,6 @@ export interface Unit {
   busy: boolean;
   /** Which way it faces: 1 right, -1 left. */
   face: number;
-  /** A farmhand: walking out, gathering, or carrying home. */
-  job: 'out' | 'gather' | 'home';
-  jobT: number;
-  field: number;
 }
 
 /** A stone in the air: a catapult's boulder or a mangonel's. */
@@ -160,7 +169,7 @@ export type GameEvent =
   | { kind: 'heal'; x: number; y: number }
   | { kind: 'fall'; side: Side; troop: TroopId; x: number; y: number }
   | { kind: 'boom'; x: number; y: number; r: number }
-  | { kind: 'grain'; side: Side; x: number; y: number; gold: number }
+  | { kind: 'stance'; side: Side; charge: boolean; x: number; y: number }
   | { kind: 'tower'; side: Side; index: number; up: boolean }
   | { kind: 'keep'; side: Side; x: number; y: number }
   | { kind: 'power'; side: Side; power: PowerId; x: number; y: number }
@@ -194,8 +203,10 @@ export interface Game {
 }
 
 export type Command =
-  /** Drop a troop at (x, y) on the player's own side (a farmhand starts at the keep wherever). */
+  /** Drop a troop at (x, y) on the player's own side. */
   | { kind: 'send'; player: number; troop: TroopId; x: number; y: number }
+  /** Hold the bank, or charge the enemy keep. */
+  | { kind: 'stance'; player: number; stance: Stance }
   | { kind: 'catapult'; player: number; x: number; y: number }
   | { kind: 'rally'; player: number };
 
@@ -224,8 +235,12 @@ export function createGame(setup: Setup): Game {
         slot,
         name: seat.name ?? '',
         gold: START_GOLD + (edge?.gold ?? 0),
-        income: income * (1 + (edge?.income ?? 0)) * (seat.bot ? BOT_LEVELS[seat.bot].income : 1),
-        troops: ['farmhand', ...battleTroops(seat.troops)],
+        income,
+        troops: battleTroops(seat.troops),
+        stance: 'hold',
+        stanceAt: 0,
+        army: 0,
+        cap: team ? ARMY_CAP.team : ARMY_CAP.solo,
         forge: { ...(seat.forge ?? {}) },
         ready: {},
         powers: team ? (slot === 0 ? ['catapult'] : ['rally']) : ['catapult', 'rally'],
@@ -266,7 +281,7 @@ export function cantSend(g: Game, player: number, troop: TroopId, at?: Pt): stri
   if (!p.troops.includes(troop)) return 'not yours';
   if ((p.ready[troop] ?? 0) > 0) return 'not ready';
   if (p.gold < TROOPS[troop].cost) return 'gold';
-  if (troop === 'farmhand') return g.units.filter((u) => u.owner === player && u.troop === 'farmhand').length >= MAX_FARMHANDS ? 'farmhands' : null;
+  if (p.army + TROOPS[troop].supply > p.cap) return 'army full';
   if (!at || !canPlace(g, p.side, at.x, at.y)) return 'place';
   return null;
 }
@@ -275,6 +290,15 @@ export function cantSend(g: Game, player: number, troop: TroopId, at?: Pt): stri
 export function apply(g: Game, c: Command): boolean {
   const p = g.players[c.player];
   if (!p || g.winner !== null) return false;
+  if (c.kind === 'stance') {
+    if (c.stance !== 'hold' && c.stance !== 'charge') return false;
+    if (p.stance === c.stance) return true;
+    p.stance = c.stance;
+    p.stanceAt = g.t;
+    const k = keepOf(g, p.side);
+    g.events.push({ kind: 'stance', side: p.side, charge: c.stance === 'charge', x: k.x, y: k.y });
+    return true;
+  }
   if (c.kind === 'send') {
     if (cantSend(g, c.player, c.troop, { x: c.x, y: c.y }) !== null) return false;
     const t = TROOPS[c.troop];
@@ -301,23 +325,14 @@ export function apply(g: Game, c: Command): boolean {
   return true;
 }
 
-function spawn(g: Game, owner: number, troop: TroopId, px: number, py: number) {
+function spawn(g: Game, owner: number, troop: TroopId, x: number, y: number) {
   const p = g.players[owner]!;
   const t = TROOPS[troop];
   const max = Math.round(t.hp * forgeOf(p, troop));
-  let x: number;
-  let y: number;
-  const fields = g.map.fields[p.side];
-  const field = troop === 'farmhand' ? (g.units.filter((u) => u.owner === owner && u.troop === 'farmhand').length + p.slot) % fields.length : 0;
-  if (troop === 'farmhand') {
-    const k = keepOf(g, p.side);
-    x = k.x + (fields[field]!.x < k.x ? -5 : 5);
-    y = k.y;
-  } else {
-    x = px;
-    y = py;
-  }
-  const spread = 2.2;
+  // It holds just behind its bank, where it was dropped; ones that shoot or heal a little further back.
+  const back = HOLD_BACK + (t.ranged || t.healer ? 6 : 0) + random(g) * 3;
+  const bank = p.side === 0 ? DEPLOY_Y + back : H - DEPLOY_Y - back;
+  const hy = p.side === 0 ? Math.max(y, bank) : Math.min(y, bank);
   g.units.push({
     id: g.nextId++,
     troop,
@@ -327,16 +342,14 @@ function spawn(g: Game, owner: number, troop: TroopId, px: number, py: number) {
     y,
     hp: max,
     max,
-    ox: (random(g) * 2 - 1) * spread,
-    oy: (random(g) * 2 - 1) * spread,
+    hx: Math.max(3, Math.min(W - 3, x)),
+    hy,
     cd: 0.4,
     charged: false,
     busy: false,
     face: 1,
-    job: 'out',
-    jobT: 0,
-    field,
   });
+  p.army += t.supply;
   g.sides[p.side].sent++;
   g.events.push({ kind: 'send', side: p.side, troop, x, y });
 }
@@ -392,7 +405,7 @@ function walkOn(g: Game, u: Unit, step: number): void {
 
 /** Goes for something it wants to hit: straight at it if it can, otherwise on its way. */
 function chase(g: Game, u: Unit, x: number, y: number, step: number): void {
-  if (!stepTo(g, u, x, y, step)) walkOn(g, u, step);
+  if (!stepTo(g, u, x, y, step)) advance(g, u, step);
 }
 
 /** The edge-to-middle distance from a unit to a building. */
@@ -489,6 +502,21 @@ function nearestEnemy(g: Game, u: Unit, range: number, min = 0): Unit | null {
   return best;
 }
 
+/** The nearest enemy on a unit's own side of the river, within GUARD of it. */
+function nearestInvader(g: Game, u: Unit): Unit | null {
+  let best: Unit | null = null;
+  let bd = GUARD;
+  for (const v of g.units) {
+    if (v.side === u.side || v.hp <= 0 || !onOwnSide(u.side, v.y)) continue;
+    const d = dist(u.x, u.y, v.x, v.y);
+    if (d < bd) {
+      best = v;
+      bd = d;
+    }
+  }
+  return best;
+}
+
 function nearestBuilding(g: Game, u: Unit, range: number): Building | null {
   let best: Building | null = null;
   let bd = Infinity;
@@ -503,27 +531,22 @@ function nearestBuilding(g: Game, u: Unit, range: number): Building | null {
   return best;
 }
 
-function farm(g: Game, u: Unit, step: number) {
-  const fields = g.map.fields[u.side];
-  const f = fields[u.field % fields.length]!;
-  const k = keepOf(g, u.side);
-  if (u.job === 'out') {
-    if (moveToward(u, f.x + u.ox * 0.6, f.y + u.oy * 0.4, step)) {
-      u.job = 'gather';
-      u.jobT = GATHER_TIME;
-    }
-  } else if (u.job === 'gather') {
-    u.jobT -= TICK;
-    if (u.jobT <= 0) u.job = 'home';
-  } else {
-    const tx = k.x + (f.x < k.x ? -KEEP_R : KEEP_R);
-    if (moveToward(u, tx, k.y + 1, step)) {
-      const p = g.players[u.owner]!;
-      p.gold = Math.min(MAX_GOLD, p.gold + GRAIN);
-      g.events.push({ kind: 'grain', side: u.side, x: u.x, y: u.y, gold: GRAIN });
-      u.job = 'out';
-    }
+/** Walks a unit back to its own side (by the way to its own keep) and then to where it holds. */
+function holdOn(g: Game, u: Unit, step: number): void {
+  if (!onOwnSide(u.side, u.y)) {
+    const back = wayOn(g.map, enemy(u.side), u.x, u.y);
+    if (back && stepTo(g, u, back.x, back.y, step)) return;
+    const near = wayOn(g.map, enemy(u.side), u.x, u.y, 1);
+    if (near) stepTo(g, u, near.x, near.y, step);
+    return;
   }
+  if (dist(u.x, u.y, u.hx, u.hy) > 0.6) stepTo(g, u, u.hx, u.hy, step);
+}
+
+/** Where a unit goes when nothing's in reach: on to the enemy keep, or back to hold, as its player says. */
+function advance(g: Game, u: Unit, step: number): void {
+  if (g.players[u.owner]?.stance === 'charge') walkOn(g, u, step);
+  else holdOn(g, u, step);
 }
 
 function act(g: Game, u: Unit) {
@@ -532,7 +555,6 @@ function act(g: Game, u: Unit) {
   const step = t.speed * ground(g, u.x, u.y) * rally * TICK;
   u.cd = Math.max(0, u.cd - TICK);
   u.busy = false;
-  if (u.troop === 'farmhand') return farm(g, u, step);
 
   if (t.bomber) {
     const b = nearestBuilding(g, u, t.range);
@@ -546,10 +568,10 @@ function act(g: Game, u: Unit) {
       g.events.push({ kind: 'fall', side: u.side, troop: u.troop, x: u.x, y: u.y });
       return;
     }
-    // It makes for the nearest tower it can see, past any fight.
-    const aim = nearestBuilding(g, u, SAPPER_SIGHT);
+    // Charging, it makes for the nearest tower it can see, past any fight.
+    const aim = g.players[u.owner]?.stance === 'charge' ? nearestBuilding(g, u, SAPPER_SIGHT) : null;
     if (aim) chase(g, u, aim.x, aim.y, step);
-    else walkOn(g, u, step);
+    else advance(g, u, step);
     return;
   }
 
@@ -558,7 +580,7 @@ function act(g: Game, u: Unit) {
       let best: Unit | null = null;
       let missing = 0;
       for (const v of g.units) {
-        if (v.side !== u.side || v === u || v.hp <= 0 || v.troop === 'farmhand') continue;
+        if (v.side !== u.side || v === u || v.hp <= 0) continue;
         const m = v.max - v.hp;
         if (m > 1 && dist(u.x, u.y, v.x, v.y) <= t.range && m > missing) {
           best = v;
@@ -574,14 +596,16 @@ function act(g: Game, u: Unit) {
     }
     // A friar hangs back from a fight.
     if (nearestEnemy(g, u, 10)) return;
-    walkOn(g, u, step);
+    advance(g, u, step);
     return;
   }
 
   const look = t.ranged ? t.range : Math.max(AGGRO, t.range + 1);
   // A mangonel would rather hit a wall.
   const wall = u.troop === 'mangonel' ? nearestBuilding(g, u, t.range) : null;
-  const foe = wall ? null : nearestEnemy(g, u, look, t.minRange ?? 0);
+  // Holding, it goes after anyone who's crossed to its side, not just what's close.
+  const holding = g.players[u.owner]?.stance !== 'charge' && onOwnSide(u.side, u.y);
+  const foe = wall ? null : (nearestEnemy(g, u, look, t.minRange ?? 0) ?? (holding ? nearestInvader(g, u) : null));
   if (foe) {
     const d = dist(u.x, u.y, foe.x, foe.y) - UNIT_R;
     if (d <= t.range) {
@@ -605,12 +629,12 @@ function act(g: Game, u: Unit) {
     } else chase(g, u, b.x, b.y, step);
     return;
   }
-  walkOn(g, u, step);
+  advance(g, u, step);
 }
 
 /** Pushes troops of a side apart a little, so a crowd doesn't stand in one spot. */
 function spread(g: Game) {
-  const list = g.units.filter((u) => u.hp > 0 && u.troop !== 'farmhand');
+  const list = g.units.filter((u) => u.hp > 0);
   const min = UNIT_R * 2;
   for (let i = 0; i < list.length; i++) {
     const a = list[i]!;
@@ -713,6 +737,11 @@ export function step(g: Game): void {
     for (const s of landed) blast(g, s.x, s.y, s.r, s.damage, s.building, enemy(s.side), s.side);
   }
   g.units = g.units.filter((u) => u.hp > 0);
+  for (const p of g.players) p.army = 0;
+  for (const u of g.units) {
+    const p = g.players[u.owner];
+    if (p) p.army += TROOPS[u.troop].supply;
+  }
 }
 
 /** A tick's worth of commands and the tick, as the page runs it. */

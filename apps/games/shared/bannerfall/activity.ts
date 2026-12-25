@@ -186,7 +186,7 @@ export function partySetup(v: Pick<PartyView, 'map' | 'teams' | 'bots' | 'seats'
   };
 }
 
-const EVENT_KINDS = new Set<GameEvent['kind']>(['send', 'shot', 'hit', 'heal', 'fall', 'boom', 'grain', 'tower', 'keep', 'power', 'won']);
+const EVENT_KINDS = new Set<GameEvent['kind']>(['send', 'shot', 'hit', 'heal', 'fall', 'boom', 'stance', 'tower', 'keep', 'power', 'won']);
 const plain = (v: unknown) => (typeof v === 'number' && Number.isFinite(v)) || typeof v === 'boolean' || (typeof v === 'string' && v.length <= 20);
 
 /**

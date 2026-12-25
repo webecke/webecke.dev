@@ -8,9 +8,8 @@
  * the enemy keep (`flowOf`). Each side has two towers guarding its bank.
  *
  * Every map is fair: what's written is turned end over end for Red, and the river,
- * bridges and zones are the same both ways round. Besides crossings, a map has wheat
- * fields (where farmhands gather) and ground that matters: mud and ice slow everyone
- * down, and spike traps hurt anyone who walks over them.
+ * bridges and zones are the same both ways round. Besides crossings, a map has ground that
+ * matters: mud and ice slow everyone down, and spike traps hurt anyone who walks over them.
  */
 
 export const W = 100;
@@ -84,8 +83,6 @@ export interface BattleMap {
   towers: [Pt[], Pt[]];
   /** Where troops cross the middle (x, as seen from Blue's end), left to right. */
   lanes: number[];
-  /** Each side's two wheat fields. */
-  fields: [Pt[], Pt[]];
   blocks: Block[];
   bridges: Bridge[];
   zones: Zone[];
@@ -265,10 +262,6 @@ export const isMapId = (v: unknown): v is MapId => typeof v === 'string' && MAP_
 
 function build(s: MapSource): BattleMap {
   const blueKeep: Pt = { x: 50, y: KEEP_Y };
-  const blueFields: Pt[] = [
-    { x: 10, y: 151 },
-    { x: 90, y: 151 },
-  ];
   return {
     id: s.id,
     name: s.name,
@@ -277,7 +270,6 @@ function build(s: MapSource): BattleMap {
     keeps: [blueKeep, turn(blueKeep)],
     towers: [s.towers, s.towers.map(turn)],
     lanes: s.lanes,
-    fields: [blueFields, blueFields.map(turn)],
     blocks: s.blocks,
     bridges: s.bridges,
     zones: four(s.zones),

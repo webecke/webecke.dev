@@ -1256,11 +1256,17 @@ and aim better), the critters' colors `online.ts`, and Rang Riot in a party room
 at the bottom of a tall field, Red's at the top, each with two towers, and across the
 middle runs a river (or a gorge, or a chasm) with big bridges over it. A player drags a
 troop card onto their own side, behind their deploy line, and lets go (or taps a card,
-then the field); the troop finds its own way over a crossing to the enemy keep, fighting
-what it meets, knocking down towers near its way (a fallen tower stands again after 40
-seconds) and then the keep. Knock down the enemy keep to win. Gold comes in steadily (more
-after 4 and 6 minutes; after 9, walls take double damage, so no battle stalls) and from
-**farmhands**, who carry grain home from the wheat fields behind the keep. Each player takes the farmhand and five of eight fighters (`shared/bannerfall/troops.ts`:
+then the field). It is a game of choosing when to fight, not of tapping fast: troops
+**hold** their own bank (and go after anyone who crosses over) until the player taps
+**Charge** (key A); then every one of that player's troops finds its own way over a
+crossing to the enemy keep, fighting what it meets, knocking down towers near its way (a
+fallen tower stands again after 40 seconds) and then the keep. **Hold** (key S) calls them
+back to the bank. Knock down the enemy keep to win. Gold comes in at the same rate for
+every player, computer players too (`INCOME`; more after 3 and 5 minutes; after 7, walls
+take double damage, so no battle stalls). Each player's **army** has room for only so many
+troops (`ARMY_CAP`, counted by each troop's `supply`: a squire takes 1, a champion 5), shown
+beside their gold; a full army can't send more until some fall. There are no farmhands.
+Each player takes five of eight troops (`shared/bannerfall/troops.ts`:
 squire, archer, pikeman, knight, friar, sapper, mangonel, champion), each card with its own
 recharge. Pikes hurt riders far more, knights' first strike charges, friars heal, sappers
 run past fights to blow up a tower, mangonels and champions hit an area. Each side has two
@@ -1278,9 +1284,10 @@ catapult, right: rally).
 - **The rules** (`shared/bannerfall/game.ts`) run at 20 steps a second, the same on every
   page from a seed (each other step goes through troops the other way round, so neither
   side always strikes first). **Computer players** (`ai.ts`: Easy, Normal, Hard, Warlord)
-  think inside `step`, keep farmhands, save up for the troop that beats what's coming,
-  drop troops in front of anything that's crossed to their side or behind a crossing to
-  attack, and use their powers.
+  think inside `step`, save up for the troop that beats what's coming, drop troops in
+  front of anything that's crossed to their side, charge when their army is big enough
+  and ahead (harder ones wait for a bigger edge and fall back when a charge goes badly),
+  and use their powers.
 - **Campaign** (`campaign.ts`): twelve battles against the Ashen Banner (Red), each unlocking
   a troop, with up to 3 stars (win, half the keep left, within the time). Stars earn honor
   for the **forge** (`/bannerfall/troops`), which adds 12% health and strength a level (up to
@@ -1289,8 +1296,8 @@ catapult, right: rally).
   two, each seat a person or a computer player. Blue's people play from the bottom of the
   screen, Red's from bars turned round at the top (a tablet lying flat works best).
   Several people can drag at once (each finger is its own drag). Keyboard for one person:
-  1–5 pick, then click the field or Q W E to drop at a crossing, F farmhand, C catapult, V
-  horn, Esc pauses.
+  1–5 pick, then click the field or Q W E to drop at a crossing, A charge, S hold, C
+  catapult, V horn, Esc pauses.
 - **Online** is a Webecke Party room: the front page's **Start a party** (signed in) opens
   one with Bannerfall picked (`useOpenParty('bannerfall')`), and everyone joins with its
   code at games.webecke.dev. The room's rules are `shared/bannerfall/activity.ts`, its

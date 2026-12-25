@@ -1,7 +1,7 @@
 /**
  * Bannerfall's battlefield on a canvas (no React): the ground, the river (or gorge, or
  * chasm) and its bridges, the keeps and towers, every troop, stones in the air, and what just happened (arrows,
- * booms, heals, grain coming home). `drawScene` paints one frame from a scene (the game
+ * booms, heals, a charge sounded). `drawScene` paints one frame from a scene (the game
  * itself, or a snap's copy online). The field is 100 by 160 units; `flip` turns it end
  * over end, for a page whose players are Red, so their own keep is at the bottom.
  */
@@ -28,7 +28,7 @@ export interface Fx {
   at: number;
 }
 
-export const FX_MS = { shot: 260, boom: 520, hit: 220, heal: 600, grain: 900, fall: 500, send: 400, power: 900 } as const;
+export const FX_MS = { shot: 260, boom: 520, hit: 220, heal: 600, stance: 1400, fall: 500, send: 400, power: 900 } as const;
 
 /** A troop being dragged (or about to be dropped) onto the field: drawn faint, with a ring that says if it can go there. */
 export interface Ghost {
@@ -64,21 +64,6 @@ export function drawGround(ctx: CanvasRenderingContext2D, map: BattleMap, s: num
     ctx.beginPath();
     ctx.ellipse(rnd() * W * s, rnd() * H * s, (2 + rnd() * 5) * s, (1.5 + rnd() * 3) * s, rnd() * Math.PI, 0, Math.PI * 2);
     ctx.fill();
-  }
-  // Wheat fields.
-  for (const side of [0, 1] as Side[]) {
-    for (const f of map.fields[side]) {
-      ctx.fillStyle = '#e8c35a';
-      ctx.fillRect((f.x - 6) * s, (f.y - 4) * s, 12 * s, 8 * s);
-      ctx.strokeStyle = '#c99a32';
-      ctx.lineWidth = 0.5 * s;
-      for (let r = -3; r <= 3; r += 1.5) {
-        ctx.beginPath();
-        ctx.moveTo((f.x - 5.5) * s, (f.y + r) * s);
-        ctx.lineTo((f.x + 5.5) * s, (f.y + r) * s);
-        ctx.stroke();
-      }
-    }
   }
   // Water, cliffs and chasms.
   for (const b of map.blocks) {
@@ -385,7 +370,7 @@ function drawTower(ctx: CanvasRenderingContext2D, x: number, y: number, side: Si
 /** A troop, small: (x, y) is where its feet are. */
 function drawUnit(ctx: CanvasRenderingContext2D, u: Scene['units'][number], x: number, y: number, face: number, s: number, now: number, rally: boolean) {
   const c = SIDE_COLORS[u.side];
-  const big = (u.troop === 'champion' ? 1.35 : u.troop === 'mangonel' ? 1.2 : 1) * 1.25;
+  const big = (u.troop === 'champion' ? 1.35 : u.troop === 'mangonel' ? 1.2 : 1) * 1.6;
   const bob = u.busy ? Math.sin(now / 70 + u.id) * 0.25 * s : Math.sin(now / 120 + u.id) * 0.15 * s;
   ctx.save();
   ctx.translate(x, y);
@@ -435,7 +420,7 @@ function drawUnit(ctx: CanvasRenderingContext2D, u: Scene['units'][number], x: n
     ctx.translate(-0.2 * s, -1.4 * s);
   }
   // The body.
-  const robe = t === 'friar' ? '#7a5b3a' : t === 'farmhand' ? '#c9a46a' : c.main;
+  const robe = t === 'friar' ? '#7a5b3a' : c.main;
   ctx.fillStyle = robe;
   ctx.beginPath();
   ctx.moveTo(-0.9 * s, 0);
@@ -443,7 +428,7 @@ function drawUnit(ctx: CanvasRenderingContext2D, u: Scene['units'][number], x: n
   ctx.lineTo(0.7 * s, -2 * s + bob);
   ctx.lineTo(0.9 * s, 0);
   ctx.fill();
-  if (t !== 'friar' && t !== 'farmhand') {
+  if (t !== 'friar') {
     ctx.fillStyle = c.dark;
     ctx.fillRect(-0.7 * s, -1.2 * s + bob, 1.4 * s, 0.35 * s);
   }
@@ -481,10 +466,6 @@ function drawUnit(ctx: CanvasRenderingContext2D, u: Scene['units'][number], x: n
     ctx.beginPath();
     ctx.arc(0, head + 0.1 * s, 0.85 * s, Math.PI * 1.05, Math.PI * 1.95, true);
     ctx.fill();
-  } else if (t === 'farmhand') {
-    ctx.fillStyle = '#e8c35a';
-    ctx.fillRect(-1.2 * s, head - 0.5 * s, 2.4 * s, 0.35 * s);
-    ctx.fillRect(-0.6 * s, head - 1 * s, 1.2 * s, 0.6 * s);
   } else if (t === 'sapper') {
     ctx.fillStyle = '#4a4a4a';
     ctx.beginPath();
@@ -559,19 +540,6 @@ function drawUnit(ctx: CanvasRenderingContext2D, u: Scene['units'][number], x: n
       ctx.fillStyle = '#ffd34d';
       ctx.beginPath();
       ctx.arc(-0.5 * s, -3.1 * s + bob, 0.25 * s, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else if (t === 'farmhand') {
-    ctx.strokeStyle = '#7a5b3a';
-    ctx.lineWidth = 0.25 * s;
-    ctx.beginPath();
-    ctx.moveTo(0.6 * s, -0.4 * s + bob);
-    ctx.lineTo(1.3 * s, -3 * s + bob);
-    ctx.stroke();
-    if (u.job === 'home') {
-      ctx.fillStyle = '#e8c35a';
-      ctx.beginPath();
-      ctx.ellipse(-0.9 * s, -2.3 * s + bob, 0.9 * s, 0.7 * s, 0, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -663,7 +631,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene, o: DrawOp
         ctx.fill();
         ctx.stroke();
         ctx.globalAlpha = gh.ok ? 0.75 : 0.4;
-        drawUnit(ctx, { id: 0, troop: gh.troop, side: gh.side, x: gh.x, y: gh.y, hp: 1, max: 1, busy: false, face: 1, job: 'out' }, x, y, 1, s, now, false);
+        drawUnit(ctx, { id: 0, troop: gh.troop, side: gh.side, x: gh.x, y: gh.y, hp: 1, max: 1, busy: false, face: 1 }, x, y, 1, s, now, false);
         ctx.restore();
       },
     });
@@ -784,18 +752,21 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene, o: DrawOp
       ctx.beginPath();
       ctx.arc(x, y, (6 + k * 40) * s, 0, Math.PI * 2);
       ctx.stroke();
-    } else if (e.kind === 'grain' || e.kind === 'heal') {
-      const life = e.kind === 'heal' ? FX_MS.heal : FX_MS.grain;
+    } else if (e.kind === 'stance' || e.kind === 'heal') {
+      const life = e.kind === 'heal' ? FX_MS.heal : FX_MS.stance;
       const k = age / life;
       if (k > 1) continue;
       const [x, y] = P(e.x, e.y);
-      const text = e.kind === 'heal' ? '+' : `+${e.gold}`;
-      ctx.globalAlpha = 1 - k;
-      ctx.font = `bold ${(e.kind === 'heal' ? 3.2 : 2.6) * s}px Inter, system-ui, sans-serif`;
+      const text = e.kind === 'heal' ? '+' : e.charge ? 'Charge!' : 'Hold!';
+      // Over a keep, the word floats toward the middle of the field, whichever end it's at.
+      const up = e.kind === 'stance' && y < (H * s) / 2 ? -1 : 1;
+      const rise = e.kind === 'heal' ? 4 + k * 4 : up * (10 + k * 10);
+      ctx.globalAlpha = 1 - k * k;
+      ctx.font = `bold ${(e.kind === 'heal' ? 3.2 : 5) * s}px Inter, system-ui, sans-serif`;
       ctx.fillStyle = 'rgba(0,0,0,0.5)';
-      ctx.fillText(text, x + 0.2 * s, y - (4 + k * 4) * s + 0.2 * s);
-      ctx.fillStyle = e.kind === 'heal' ? '#6ee38a' : '#ffd34d';
-      ctx.fillText(text, x, y - (4 + k * 4) * s);
+      ctx.fillText(text, x + 0.25 * s, y - rise * s + 0.25 * s);
+      ctx.fillStyle = e.kind === 'heal' ? '#6ee38a' : SIDE_COLORS[e.side].light;
+      ctx.fillText(text, x, y - rise * s);
       ctx.globalAlpha = 1;
     }
   }
