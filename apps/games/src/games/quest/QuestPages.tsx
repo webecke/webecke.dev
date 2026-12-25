@@ -90,6 +90,7 @@ import {
   type StandingRow,
   type Who,
 } from './moments';
+import { Wheel as MomentWheel } from './moments/Wheel';
 import { loadMinigame, minigameIcon, useMinigameScreens } from './minigames/index';
 import { useSecondsLeft, type MinigameProps } from './minigames/types';
 import { useSound, type Cue } from './sound';
@@ -906,6 +907,13 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
         </Panel>
       );
     }
+    case 'wheel':
+      // The pick stays secret until the TV's wheel lands on it.
+      return (
+        <Panel title="Spinning the wheel…" icon={<PartyPopper className="text-primary size-5" />}>
+          <p className="text-muted-foreground">Watch the TV: the wheel picks this round’s minigame.</p>
+        </Panel>
+      );
     case 'intro': {
       const mg = v.minigame!;
       const Icon = minigameIcon(mg.id);
@@ -1481,6 +1489,7 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
   let moment: ReactNode = null;
   let over: ReactNode = null;
   if (v.phase === 'round') moment = <RoundCard key={`round-${v.round}`} round={v.round} rounds={v.rounds} double={v.double} />;
+  else if (v.phase === 'wheel' && v.wheel) moment = <MomentWheel key={`wheel-${v.round}-${v.wheel.slices.map((s) => s.id).join()}-${v.wheel.land}`} wheel={v.wheel} />;
   else if (v.phase === 'faceoff' && mg?.duel)
     moment = <DuelCard key={`duel-${v.round}-${v.turnAt}`} a={who(mg.duel.a)} b={who(mg.duel.b)} stakes={mg.duel.stakes} />;
   else if (v.phase === 'intro' && mg) {
