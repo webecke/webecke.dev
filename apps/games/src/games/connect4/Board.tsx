@@ -6,7 +6,7 @@
  * tap does both.
  */
 import { Button, cn } from '@webecke/ui';
-import { Send, Timer } from 'lucide-react';
+import { Send, Timer, Zap } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { CELLS, COLS, ROWS, cellAt, colOf, landing, rowOf, type LogEntry, type Options, type View } from '../../../shared/connect4';
 import type { TableView } from '../../../shared/table/online';
@@ -111,23 +111,23 @@ export function Board({ t: table, onMove, stamp, fresh }: BoardProps<View, Optio
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="flex flex-col gap-2">
-        <div className="flex min-h-9 items-start justify-between gap-3">
-          <div className="flex min-h-11 min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+        <div className="flex min-h-11 items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4">
             <Status t={t} over={over} coming={coming} settled={settled} />
             <TurnClock timeLeft={settled && !over ? v.timeLeft : null} stamp={stamp} />
           </div>
           {t.you !== null && !over && (
-            <div className="flex shrink-0 flex-col items-end sm:flex-row-reverse sm:items-center sm:gap-4">
+            <div className="flex shrink-0 items-center gap-2 sm:gap-4">
+              <AutoSend on={auto} onChange={(on) => (setPick(null), setAuto(on))} />
               {!auto && (
-                <Button size="lg" className="min-w-32" disabled={picked === null} aria-label={picked === null ? 'Send: pick a column first' : `Send: drop in column ${picked + 1}`} onClick={() => picked !== null && drop(picked)}>
+                <Button className="min-w-24 sm:min-w-32" disabled={picked === null} aria-label={picked === null ? 'Send: pick a column first' : `Send: drop in column ${picked + 1}`} onClick={() => picked !== null && drop(picked)}>
                   <Send /> Send
                 </Button>
               )}
-              <AutoSend on={auto} onChange={(on) => (setPick(null), setAuto(on))} />
             </div>
           )}
         </div>
-        <div ref={box} className="relative mx-auto w-full scroll-my-4 max-w-[calc((100svh-20rem)*0.92)] min-w-0">
+        <div ref={box} className="relative mx-auto w-full scroll-my-4 max-w-[calc((100svh-18rem)*0.92)] min-w-0">
           <svg viewBox={`0 0 ${W} ${H}`} className="block w-full select-none" aria-hidden>
             <defs>
               <linearGradient id="c4-plate" x1="0" y1="0" x2="0" y2="1">
@@ -277,14 +277,23 @@ function Columns({ cells, play, ready, picked, onAim, onChoose }: { cells: numbe
   );
 }
 
-/** The switch between Send and one-tap play. */
+/** The switch between Send and one-tap play: just a lightning bolt on a phone, lit while it's on. */
 function AutoSend({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
   return (
-    <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)} className="focus-visible:ring-ring flex min-h-11 cursor-pointer items-center gap-2 rounded-lg text-sm font-semibold focus-visible:ring-4 focus-visible:outline-none">
-      Auto-send
-      <span className={cn('flex h-7 w-12 items-center rounded-full border p-0.5 transition-colors motion-reduce:transition-none', on ? 'bg-primary border-primary' : 'bg-input')} aria-hidden>
-        <span className={cn('size-5.5 rounded-full bg-white shadow transition-transform motion-reduce:transition-none', on && 'translate-x-5')} />
-      </span>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label="Auto-send"
+      title={on ? 'Auto-send is on: a tap drops your disc' : 'Auto-send is off: tap a column, then Send'}
+      onClick={() => onChange(!on)}
+      className={cn(
+        'focus-visible:ring-ring flex h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-xl border text-sm font-semibold transition-colors focus-visible:ring-4 focus-visible:outline-none motion-reduce:transition-none sm:px-3',
+        on ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-muted-foreground',
+      )}
+    >
+      <Zap className={cn('size-5', on && 'fill-current')} aria-hidden />
+      <span className="hidden sm:inline">Auto-send {on ? 'on' : 'off'}</span>
     </button>
   );
 }
@@ -315,7 +324,7 @@ function hint(v: View, over: boolean, yourMove: boolean, auto: boolean, picked: 
   if (picked !== null) return 'Tap Send to drop it, or pick another column.';
   const last = v.log[v.log.length - 1];
   if (last?.auto) return 'Time ran out, so that disc dropped in a random column.';
-  return yourMove ? (auto ? 'Tap a column to drop your disc.' : 'Tap a column, then tap Send.') : 'First to line up 4 wins.';
+  return yourMove ? (auto ? 'Auto-send is on: tap a column to drop your disc.' : 'Tap a column, then tap Send.') : 'First to line up 4 wins.';
 }
 
 function Status({ t, over, coming, settled }: { t: TableView<View>; over: boolean; coming?: LogEntry; settled: boolean }) {

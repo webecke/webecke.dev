@@ -533,7 +533,7 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
   connect4: [
     {
       title: 'Drop a disc',
-      text: 'On your turn, tap a column, then Send. Your disc falls to the lowest open spot. Turn on Auto-send to skip Send.',
+      text: 'On your turn, tap a column, then Send. Your disc falls to the lowest open spot. The lightning bolt skips Send.',
       art: 'connect4-1',
     },
     {
