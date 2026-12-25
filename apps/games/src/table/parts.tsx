@@ -288,41 +288,69 @@ export function Curtain({ name, onReady, children }: { name: string; onReady: ()
   );
 }
 
-/** The bar over a game: whose move it is, the connection, and Give up. */
-export function TableBar({ t, connected, send, children }: { t: TableView; connected: boolean; send: (m: ClientMessage) => void; children?: ReactNode }) {
-  const [confirm, setConfirm] = useState(false);
+/** How long Give up waits for its second tap, and how soon that tap counts (so a double tap doesn't give up). */
+const CONFIRM_MS = 4000;
+const DOUBLE_TAP_MS = 500;
+
+/** Give up: a flag and plain words. The first tap asks, a second one gives up; left alone, it goes back. */
+function GiveUp({ onGiveUp }: { onGiveUp: () => void }) {
+  const [askedAt, setAskedAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (askedAt === null) return;
+    const timer = setTimeout(() => setAskedAt(null), CONFIRM_MS);
+    return () => clearTimeout(timer);
+  }, [askedAt]);
+  function tap() {
+    if (askedAt === null) setAskedAt(Date.now());
+    else if (Date.now() - askedAt >= DOUBLE_TAP_MS) {
+      setAskedAt(null);
+      onGiveUp();
+    }
+  }
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <Button variant="ghost" size="sm" onClick={tap} onBlur={() => setAskedAt(null)} className={cn(askedAt !== null && 'text-destructive hover:text-destructive')}>
+      <Flag /> <span aria-live="polite">{askedAt === null ? 'Give up' : 'Tap again to give up'}</span>
+    </Button>
+  );
+}
+
+/** At the end of a game's title line: the connection when it's lost, and Give up. */
+export function TableActions({ t, connected, send }: { t: TableView; connected: boolean; send: (m: ClientMessage) => void }) {
+  return (
+    <div className="flex shrink-0 items-center gap-1">
       {!connected && (
         <span className="text-destructive inline-flex items-center gap-1 text-sm">
-          <WifiOff className="size-4" /> Reconnecting…
+          <WifiOff className="size-4" aria-hidden /> <span className="sr-only sm:not-sr-only">Reconnecting…</span>
         </span>
       )}
+      {t.phase === 'playing' && t.you !== null && !t.seats[t.you]?.resigned && <GiveUp onGiveUp={() => send({ t: 'resign' })} />}
+    </div>
+  );
+}
+
+/** The line over a game: who's watching, and the page's own note. Nothing to say, no line. */
+export function TableBar({ t, children }: { t: TableView; children?: ReactNode }) {
+  if (t.you !== null && !t.watching && !children) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
       {t.you === null && (
         <span className="text-muted-foreground inline-flex items-center gap-1 text-sm">
           <Eye className="size-4" /> Watching
         </span>
       )}
       {t.watching > 0 && <span className="text-muted-foreground text-sm">{t.watching} watching</span>}
-      <span className="flex-1">{children}</span>
-      {t.phase === 'playing' &&
-        t.you !== null &&
-        !t.seats[t.you]?.resigned &&
-        (confirm ? (
-          <span className="flex items-center gap-1">
-            <Button variant="destructive" size="sm" onClick={() => (send({ t: 'resign' }), setConfirm(false))}>
-              Give up
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => setConfirm(false)}>
-              Keep playing
-            </Button>
-          </span>
-        ) : (
-          <Button variant="ghost" size="sm" onClick={() => setConfirm(true)}>
-            <Flag /> Give up
-          </Button>
-        ))}
+      {children}
     </div>
+  );
+}
+
+/** At the bottom of a game: the table's code, for getting back in or letting someone watch. A tap copies it. */
+export function TableCode({ code }: { code: string }) {
+  return (
+    <p className="text-muted-foreground flex items-center justify-center gap-1 text-sm">
+      Table code
+      <CopyCode code={code} className="min-h-11 px-2 font-semibold tracking-[0.15em]" />
+    </p>
   );
 }
 
@@ -461,7 +489,7 @@ export function OnlinePanel({ game, blurb, maxSeats }: { game: TableGameId; blur
 /** A table's online page when it can't be shown: there's no such table, or it's loading. */
 export function TableMissing({ gone, code, home, name }: { gone: boolean; code: string; home: string; name: string }) {
   return (
-    <TablePage title={`${name} · ${code}`} back={home} backLabel={`Back to ${name}`}>
+    <TablePage title={name} back={home} backLabel={`Back to ${name}`}>
       {gone ? (
         <div className="flex flex-col items-center gap-4 py-8 text-center">
           <p className="text-lg">There’s no table with the code {code}. Tables nobody opens for a month are cleared away.</p>
