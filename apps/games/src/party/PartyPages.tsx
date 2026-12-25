@@ -50,6 +50,7 @@ import { CopyCode } from '../components/CopyCode';
 import { trackPlay } from '../plays';
 import { Link, navigate } from '../router';
 import { useFullscreen, useTvScreen } from '../tv';
+import { holdReloads } from '../build';
 import { useLiveSocket } from '../useLiveSocket';
 import { gameOf } from '../games';
 import { useScreens } from './activities';
@@ -840,6 +841,10 @@ export function PartyTv({ code }: { code: string }) {
   const upNext = act?.id ?? room?.signup?.id ?? room?.choice ?? null;
   useActivityTheme(upNext ? SHELF[upNext].theme : null);
   const screens = useScreens(upNext);
+  // A new build waits for the game to end (unless something breaks), so the TV doesn't
+  // reload, and leave full screen, in the middle of one (src/build.ts).
+  const gameOn = !!act && act.winners === null;
+  useEffect(() => (gameOn ? holdReloads() : undefined), [gameOn]);
 
   if (!loading && !user)
     return (

@@ -71,7 +71,7 @@ export function FinalStandings({ rows, bonus = [] }: { rows: StandingRow[]; bonu
             </div>
             <div role="status" aria-live="polite">
               <h2
-                className={cn('quest-title-in font-heading mt-[1.6rem] max-w-[48rem] font-bold text-white drop-shadow-[0_0.35rem_0_rgb(70_20_10/0.5)]', bonus.length ? 'text-[4.4rem]' : 'text-[5rem]', 'leading-[1.04]')}
+                className={cn('quest-title-in font-heading mt-[1.6rem] max-w-[48rem] font-bold text-white [text-shadow:0_0.35rem_0_rgb(70_20_10/0.5)]', bonus.length ? 'text-[4.4rem]' : 'text-[5rem]', 'leading-[1.04]')}
                 style={{ animationDelay: at(0.5) }}>
                 {listNames(winners.map((w) => w.name))} <span className="quest-gold-text">won all the marbles!</span>
               </h2>
@@ -141,7 +141,7 @@ function BonusReveal({ bonus, leaveAt }: { bonus: BonusAward[]; leaveAt: number 
           <Gift className="size-[1.8rem]" aria-hidden />
           Before the winner
         </p>
-        <h2 className="font-heading text-[5.4rem] leading-none font-bold text-white drop-shadow-[0_0.3rem_0_rgb(0_0_0/0.35)]">Bonus Boxes</h2>
+        <h2 className="font-heading text-[5.4rem] leading-none font-bold text-white [text-shadow:0_0.3rem_0_rgb(0_0_0/0.35)]">Bonus Boxes</h2>
       </header>
       <ol className="flex items-stretch justify-center gap-[2rem]" aria-live="polite">
         {bonus.map((b, i) => {

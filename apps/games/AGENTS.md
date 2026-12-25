@@ -750,7 +750,7 @@ then marbles: they "won all the marbles".
 
 - **The board** (`shared/quest/maps/`): Goat Mountain, a trail with two forks, each a steep
   short way (`next[0]`) and a long easy way. The Box costs 20 at the summit; passing it
-  counts, and every goat slides back to the start after. Spaces: marbles, thorns,
+  counts, and every goat slides back to the start after, then walks on with any steps left. Spaces: marbles, thorns,
   power-ups, the Shop, duels and surprises (`land` in `shared/quest/rules.ts`).
 - **A round**: last place goes first (round 1 at random), one goat at a time; each rolls on
   their phone (20 seconds, then it rolls by itself), picks a way at a fork and shops. Then
@@ -1548,6 +1548,22 @@ drawings**: never use the publisher's art, which is copyrighted. It's from the p
 (grandpabecksgames.com), in our own words; check there before changing it. Its bonus points
 come from `shared/skullking.ts`.
 
+**A page open across a deploy moves onto the new build.** A deploy replaces the page's files
+and restarts every game's Durable Object, so a phone or TV left open through one would run
+old screens against new rules and can't fetch its old lazy-loaded files: a game that won't
+load, or a blank screen. So the page asks which build is live (`GET /api/build`,
+`worker/build.ts`: the main script `index.html` names) when its game connection comes back
+after a drop, when it's shown again, when a download fails and when a game or minigame it
+doesn't know turns up, and reloads if it isn't that one (`src/build.ts`). Seats survive a
+reload. A party TV waits for the game on to end before a routine reload (`holdReloads`),
+unless something is broken or new; and since browsers allow full screen only after a press,
+a page that was full screen shows "Press any button for full screen" after it reloads
+(`src/components/BackToFullscreen.tsx`), and any button, a remote's OK included, puts it
+back. If anything on a page still breaks, `ErrorScreen`
+(`src/components/ErrorScreen.tsx`, around the whole app) shows "Getting the newest version…"
+and reloads, never a blank page; after 3 reloads in 5 minutes it says something went wrong,
+with Reload and Front page.
+
 ## Run it
 
 ```bash
@@ -1615,6 +1631,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/quest/` | Webecke Quest's pages (`QuestPages.tsx`: `/quest`, and its banner, settings, phone and TV in a party room, `src/party/screens/quest.tsx`), the TV's playback of the game's events (`usePlayback.ts`), the minigames' screens (`minigames/`: one file each, `index.tsx` lists them and loads them when picked, `types.tsx` what they all get) and the kits' (`kits/`), the board (`board/`), the props (`box.tsx`, `marbles.tsx`, `dice.tsx`, `piece.tsx`, `art.tsx`, `props.ts`), the TV's big moments (`moments/`) and sounds (`sound.ts`) |
 | `src/games/tuned/` | Tuned In's pages (`TunedPages.tsx`): the front page (it loads lazily; its Start a party opens a room with Tuned In picked), and the screens a party room shows (`src/party/screens/tuned.tsx`): the setup (`TunedSettings`), a game on a phone (`TunedPlay`: the clue, tuning, the reveal, the end, the room and the host's tools) and on the TV (`TunedTvScreen`). Also the dial (`Dial.tsx`: the signal, the bands, your needle, everyone's at the reveal; `geometry.ts` places them), the TV's sounds (`sound.ts`, `cues.ts`) and the icon (`art.tsx`) |
 | `src/party/` | Webecke Party's pages (`PartyPages.tsx`; they load lazily): `/party` (start one, join one, the shelf), a room on a phone (taking a seat, the lobby with Pick a game and the game picked, who's in, What next?, people and wins, tonight's games, and each game), and the room on a TV. Opening a room (`open.ts`: `useOpenParty(game?)`, for the party's page and a game's Host button, which opens it with that game picked). Each game's card (`shelf.ts`), its screens (`screens/<id>.tsx`, each its own download; `activities.tsx` loads them) the phone's own seat id and last room (`storage.ts`: when it was last there, kept fresh while seated) and Back to your party (`back.ts`: that room, if it was there in the last hour and the room is still going) |
+| `src/build.ts`, `shared/build.ts`, `worker/build.ts`, `src/components/ErrorScreen.tsx`, `src/components/BackToFullscreen.tsx` | Moving a page open across a deploy onto the new build, and the screen that shows instead of a blank page when something breaks |
 | `src/useLiveSocket.ts` | The live WebSocket to an online game's Durable Object, for Tack and Webecke Party: reconnects by itself, pings to stay open. Messages other than `state`, `error` and `gone` go to its third argument |
 | `src/games/chess/` | Chess's pages (`ChessPages.tsx`: the table game's board, settings and how-to, and your games from before) and the board (`Board.tsx`). The old online games' page (`GamePage.tsx`), its API calls (`api.ts`: a 401 sends you to sign in) and hooks (polling, the clock) stay until those games are done |
 | `src/games/maki/` | Maki Loop's pages (`MakiPages.tsx`; they load lazily): the front page (`MakiHome.tsx`), a round (`MakiPlay.tsx`: fills the screen; the belt's clock, pause, clear and jam), the board (`Board.tsx`: the belt, boxes and lids, the frame loop that glides the seats and hops pieces between places, tap areas over the boxes), the belt's count (`BeltCount.tsx`), where every cell, box and compartment goes for each shape and the one scale they're drawn at (`track.ts`), the sushi and icon (`Sushi.tsx`), the bar picture on the front page and when a level is cleared (`Scene.tsx`: a noren over the counter, sushi riding the loop), each level's recipe (`levels.ts`) and what it keeps on the phone (`storage.ts`). It shares Waddles' haptics and its vibrate switch |

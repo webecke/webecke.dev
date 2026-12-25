@@ -50,7 +50,7 @@ export function MinigameIntro({
             </div>
           </div>
           <div className="min-w-0">
-            <h2 className="quest-title-in font-heading text-[6.4rem] leading-[0.95] font-bold text-white drop-shadow-[0_0.3rem_0_rgb(0_0_0/0.3)]" style={{ animationDelay: '0.3s' }}>
+            <h2 className="quest-title-in font-heading text-[6.4rem] leading-[0.95] font-bold text-white [text-shadow:0_0.3rem_0_rgb(0_0_0/0.3)]" style={{ animationDelay: '0.3s' }}>
               {name}
             </h2>
             <p className="quest-rise mt-[1.2rem] max-w-[46rem] text-[2.2rem] leading-snug font-medium text-[#f3ecff]" style={{ animationDelay: '0.55s' }}>

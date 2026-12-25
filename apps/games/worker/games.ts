@@ -22,6 +22,7 @@ import { handleParty } from './party/api';
 import { handlePlays } from './plays';
 import { handleSaves } from './saves';
 import { handleSeats } from './seats';
+import { handleBuild } from './build';
 import { handleCodes } from './venue/codes';
 import { handleWaddle } from './waddle';
 import { handleWordwood } from './wordwood';
@@ -113,6 +114,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
 /** A request for /api/…: to its game's API, or 404 if there's no such game. */
 export function routeApi(request: Request, env: Env, user: WebeckeUser | null, now?: Date): Promise<Response> {
   const id = new URL(request.url).pathname.split('/')[2] ?? '';
+  // Which build of the page is live, so a page from before a deploy can reload (worker/build.ts).
+  if (id === 'build') return handleBuild(request, env);
   // Join codes belong to every game: /api/codes/<code> says which game has one.
   if (id === 'codes') return handleCodes(request, env, now);
   // Account saves belong to every game: /api/saves (worker/saves.ts).
