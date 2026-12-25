@@ -14,7 +14,7 @@ import { Connect4Icon } from './Connect4Icon';
 
 function HowToPlay({ narrow }: { narrow?: boolean }) {
   const items = [
-    ['Drop a disc', 'Take turns. Pick a column and your disc falls to the lowest open spot. Red stars go first.'],
+    ['Drop a disc', 'Take turns. Pick a column and tap Send: your disc falls to the lowest open spot. Turn on Auto-send to skip Send. Red stars go first.'],
     ['Line up 4', 'Be first to get 4 of your discs in a row: across, up and down, or on a slant.'],
     ['Block', 'If they have 3 in a row with an open end, fill it before they do. Better yet, make two threats at once.'],
     ['Full board', 'If all 42 spots fill up and nobody has 4 in a row, it’s a draw.'],
