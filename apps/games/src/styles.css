@@ -5131,6 +5131,7 @@ html.play-full .party-pause {
   --gg-dark: #a87c52;
   --gg-last: rgb(232 170 60 / 0.45);
   --gg-selected: rgb(46 125 79 / 0.45);
+  --gg-premove: rgb(52 110 190 / 0.45);
 }
 .gambit-hero {
   background:
