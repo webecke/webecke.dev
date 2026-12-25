@@ -13,7 +13,7 @@ import { Check, Crown } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import type { WatchView } from '../../../../shared/quest/kits/watch';
 import { nameOf, type MinigameProps, type MinigameScreens } from '../minigames/types';
-import { RulesPractice } from './practice';
+import { RulesPractice, useInPractice } from './practice';
 import { showStartOf, steadyStart, type ShowStart } from './watch-clock';
 
 /** When the show starts and ends, on this page's clock. */
@@ -89,11 +89,13 @@ export function watchScreens<C, T, P = C>(g: WatchScreens<C, T, P>): MinigameScr
     const [sent, setSent] = useState<number | null>(null);
     const answered = !!v.you?.answered || sent === v.round;
     const open = v.phase === 'answer' || (v.answerDuring && v.phase === 'show');
+    // In a practice run the show is the small screen just above.
+    const tv = useInPractice() ? 'the screen above' : 'the TV';
     if (!v.you) return <Big>Watch the TV!</Big>;
     if (v.phase === 'ready')
       return (
         <Big sub={`Round ${v.round + 1} of ${v.rounds}`}>
-          <span className="quest-qd-pop inline-block">Eyes on the TV…</span>
+          <span className="quest-qd-pop inline-block">Eyes on {tv}…</span>
         </Big>
       );
     if (v.phase === 'final' || v.phase === 'done') {
@@ -110,8 +112,8 @@ export function watchScreens<C, T, P = C>(g: WatchScreens<C, T, P>): MinigameScr
         </Big>
       );
     }
-    if (answered) return <Big sub="Watch the TV for the answer">Locked in</Big>;
-    if (!open || v.clue === null) return <Big sub="The answer’s on your phone after">Watch the TV!</Big>;
+    if (answered) return <Big sub={`Watch ${tv} for the answer`}>Locked in</Big>;
+    if (!open || v.clue === null) return <Big sub="You answer here after">{tv === 'the TV' ? 'Watch the TV!' : 'Watch the screen above!'}</Big>;
     const left = Math.max(0, Math.ceil((clock.answerEndAt - now) / 1000));
     return (
       <div className="flex flex-col gap-3">

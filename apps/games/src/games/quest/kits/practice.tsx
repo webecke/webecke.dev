@@ -12,7 +12,7 @@
  * It knows no game.
  */
 import { cn } from '@webecke/ui';
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import type { ActivityCtx } from '../../../../shared/party/activity';
 import type { Minigame } from '../../../../shared/quest/minigame';
 import type { MinigameProps, PracticeProps } from '../minigames/types';
@@ -76,6 +76,10 @@ export const practicePeople = (p: PracticeProps): MinigameProps['people'] => ({ 
  * it, small, for a game whose show is on the TV. `others` start the run with you (Dial's
  * clue giver); a speed duel brings its own computer player.
  */
+/** True inside a practice run, where the "TV" is the small screen above, on this phone. */
+const InPractice = createContext(false);
+export const useInPractice = () => useContext(InPractice);
+
 export function RulesPractice<D>({
   p,
   Phone,
@@ -101,7 +105,9 @@ export function RulesPractice<D>({
           <Show view={run.tvView} people={people} players={players} you={null} send={() => {}} disabled />
         </TvFrame>
       )}
-      <Phone view={run.view} people={people} players={players} you={p.you} send={(m) => setError(run.send(m))} disabled={false} />
+      <InPractice.Provider value={!!Show}>
+        <Phone view={run.view} people={people} players={players} you={p.you} send={(m) => setError(run.send(m))} disabled={false} />
+      </InPractice.Provider>
       {error && (
         <p className="text-muted-foreground text-center text-sm" role="alert">
           {error}
