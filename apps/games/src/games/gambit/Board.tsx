@@ -1,11 +1,13 @@
 /**
- * Gambit Grove's board. Tap a piece to see where it can go, then tap a square (or drag
- * the piece there with a mouse or finger). Arrows and marked squares are how the coach
- * points things out. Legal moves come from our engine.
+ * Gambit Grove's board. Tap a piece to pick it (it stays picked, with its moves shown,
+ * once you let go), then tap a square; or drag the piece there with a mouse or finger.
+ * While the other side is thinking you can queue a premove the same way. Arrows and
+ * marked squares are how the coach points things out. Legal moves come from our engine.
  */
 import { cn } from '@webecke/ui';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Position, moveFrom, moveTo, movePromo, parseSquare, sideOf, squareName, typeOf } from '../../../shared/gambit/engine';
+import { playablePremove, premoveTargets } from '../../../shared/gambit/premove';
 
 const FILES = 'abcdefgh';
 /** The filled glyphs for both sides (colored in CSS); ︎ keeps phones from drawing emoji. */
@@ -33,7 +35,26 @@ interface Props {
   /** A square that flashes red: a wrong try. */
   wrong?: string | null;
   onMove?(uci: string): void;
+  /**
+   * Your side, when you may queue a premove while the other side is to move. The
+   * premove plays as soon as it's your turn, if it's legal then.
+   */
+  premoveAs?: 'w' | 'b';
   label?: string;
+}
+
+/** How far a press has to travel (px) before it counts as a drag, not a tap. */
+const DRAG_START = 6;
+
+interface Drag {
+  from: number;
+  x: number;
+  y: number;
+  startX: number;
+  startY: number;
+  moved: boolean;
+  /** The piece was already picked when the press began, so a plain tap lets go of it. */
+  wasPicked: boolean;
 }
 
 const ARROW_FILL: Record<ArrowColor, string> = {
@@ -43,30 +64,57 @@ const ARROW_FILL: Record<ArrowColor, string> = {
   info: 'rgb(52 110 190 / 0.8)',
 };
 
-export function Board({ fen, orientation, canMove, lastMove, arrows = [], marks = [], wrong, onMove, label = 'Chess board' }: Props) {
+export function Board({ fen, orientation, canMove, lastMove, arrows = [], marks = [], wrong, onMove, premoveAs, label = 'Chess board' }: Props) {
   const pos = useMemo(() => new Position(fen), [fen]);
   const [selected, setSelected] = useState<number | null>(null);
   const [promoting, setPromoting] = useState<{ from: number; to: number } | null>(null);
-  const [drag, setDrag] = useState<{ from: number; x: number; y: number } | null>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const [premove, setPremove] = useState<{ from: number; to: number } | null>(null);
   const boardRef = useRef<HTMLDivElement>(null);
-  // A new position clears what was picked.
+
+  const sideToMove = pos.side === 0 ? 'w' : 'b';
+  const myTurn = canMove !== null && sideToMove === canMove;
+  /** Queuing a premove: it's the other side's move and you may premove. */
+  const premoving = !myTurn && !!premoveAs && sideToMove !== premoveAs;
+  /** Whose pieces you can pick now. */
+  const you = myTurn ? canMove : premoving ? premoveAs : null;
+
+  // A new position: keep what you picked (or are dragging) only if it's still your piece.
   const [seenFen, setSeenFen] = useState(fen);
   if (seenFen !== fen) {
     setSeenFen(fen);
-    setSelected(null);
     setPromoting(null);
-    setDrag(null);
+    const stillMine = (sq: number | null | undefined) => sq != null && pos.board[sq] !== 0 && (sideOf(pos.board[sq]) === 0 ? 'w' : 'b') === you;
+    if (!stillMine(selected)) setSelected(null);
+    if (!stillMine(drag?.from)) setDrag(null);
   }
 
+  // Your turn came: play the premove if it's legal now, or drop it.
+  useEffect(() => {
+    if (!premove) return;
+    if (myTurn) {
+      setPremove(null);
+      const uci = playablePremove(pos, premove.from, premove.to);
+      if (uci) {
+        setSelected(null);
+        onMove?.(uci);
+      }
+    } else if (!premoving) setPremove(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fen, myTurn, premoving]);
+
   const legal = useMemo(() => pos.legal(), [pos]);
-  const sideToMove = pos.side === 0 ? 'w' : 'b';
-  const myTurn = canMove !== null && sideToMove === canMove;
+  /** Where the picked piece can go; true marks a capture (drawn as a ring). */
   const targets = useMemo(() => {
     const out = new Map<number, boolean>();
     if (selected === null) return out;
+    if (premoving) {
+      for (const to of premoveTargets(pos.board, selected)) out.set(to, !!pos.board[to]);
+      return out;
+    }
     for (const m of legal) if (moveFrom(m) === selected) out.set(moveTo(m), !!pos.board[moveTo(m)] || (typeOf(pos.board[selected]) === 1 && (moveTo(m) & 7) !== (selected & 7)));
     return out;
-  }, [legal, selected, pos]);
+  }, [legal, selected, pos, premoving]);
 
   const ranks = orientation === 'w' ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
   const files = orientation === 'w' ? [0, 1, 2, 3, 4, 5, 6, 7] : [7, 6, 5, 4, 3, 2, 1, 0];
@@ -78,14 +126,22 @@ export function Board({ fen, orientation, canMove, lastMove, arrows = [], marks 
 
   const mine = (sq: number) => {
     const p = pos.board[sq];
-    return p !== 0 && (sideOf(p) === 0 ? 'w' : 'b') === canMove;
+    return p !== 0 && you !== null && (sideOf(p) === 0 ? 'w' : 'b') === you;
   };
 
+  /** Move the picked piece to `to` (or queue it, while premoving). False if it can't go there. */
   function tryMove(from: number, to: number): boolean {
+    if (premoving) {
+      if (!premoveTargets(pos.board, from).includes(to)) return false;
+      setPremove({ from, to });
+      setSelected(null);
+      return true;
+    }
     const options = legal.filter((m) => moveFrom(m) === from && moveTo(m) === to);
     if (!options.length) return false;
     if (options.some((m) => movePromo(m))) {
       setPromoting({ from, to });
+      setSelected(null);
       return true;
     }
     onMove?.(squareName(from) + squareName(to));
@@ -93,13 +149,19 @@ export function Board({ fen, orientation, canMove, lastMove, arrows = [], marks 
     return true;
   }
 
-  function tap(sq: number) {
-    if (!myTurn) return;
+  /** A press on a square that isn't the start of a drag: move there, pick, or let go. */
+  function press(sq: number, toggle: boolean): void {
     if (selected !== null && targets.has(sq)) {
       tryMove(selected, sq);
       return;
     }
-    setSelected(mine(sq) && sq !== selected ? sq : null);
+    if (mine(sq)) {
+      setSelected(toggle && sq === selected ? null : sq);
+      return;
+    }
+    setSelected(null);
+    // Tapping an empty or enemy square drops a queued premove.
+    setPremove(null);
   }
 
   // Dragging: press on your piece, move, let go on a square.
@@ -126,17 +188,33 @@ export function Board({ fen, orientation, canMove, lastMove, arrows = [], marks 
         role="grid"
         aria-label={label}
         onPointerMove={(e) => {
-          if (drag) setDrag({ ...drag, x: e.clientX, y: e.clientY });
+          if (!drag) return;
+          const moved = drag.moved || Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > DRAG_START;
+          setDrag({ ...drag, x: e.clientX, y: e.clientY, moved });
         }}
         onPointerUp={(e) => {
           if (!drag) return;
-          const to = squareAt(e.clientX, e.clientY);
           const from = drag.from;
           setDrag(null);
-          if (to === from || to < 0) return;
-          if (!tryMove(from, to)) setSelected(null);
+          // A quick flick can end before the last move event is drawn, so measure here too.
+          const moved = drag.moved || Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > DRAG_START;
+          if (!moved) {
+            // A tap: the piece stays picked, unless it was already picked.
+            if (drag.wasPicked) setSelected(null);
+            return;
+          }
+          const to = squareAt(e.clientX, e.clientY);
+          if (to === from) return;
+          if (to < 0 || !tryMove(from, to)) setSelected(null);
         }}
-        onPointerLeave={() => setDrag(null)}
+        onPointerCancel={() => setDrag(null)}
+        onContextMenu={(e) => {
+          // Right-click drops a queued premove, as on most chess sites.
+          if (!premove) return;
+          e.preventDefault();
+          setPremove(null);
+          setSelected(null);
+        }}
       >
         {ranks.map((rank, r) =>
           files.map((file, f) => {
@@ -145,30 +223,43 @@ export function Board({ fen, orientation, canMove, lastMove, arrows = [], marks 
             const light = (file + rank) % 2 === 1;
             const isTarget = targets.has(sq);
             const name = squareName(sq);
-            const dragging = drag?.from === sq;
+            const dragging = drag?.moved && drag.from === sq;
+            const queued = premove !== null && (premove.from === sq || premove.to === sq);
             return (
               <button
                 key={sq}
                 type="button"
-                onClick={() => tap(sq)}
+                onClick={(e) => {
+                  // Keyboards (Enter or Space) only; mice and fingers are handled on press.
+                  if (e.detail === 0 && you !== null) press(sq, true);
+                }}
                 onPointerDown={(e) => {
-                  if (!myTurn || !mine(sq) || e.button !== 0) return;
+                  if (you === null || e.button !== 0) return;
+                  if (selected !== null && targets.has(sq)) {
+                    tryMove(selected, sq);
+                    return;
+                  }
+                  if (!mine(sq)) {
+                    press(sq, false);
+                    return;
+                  }
                   setSelected(sq);
-                  setDrag({ from: sq, x: e.clientX, y: e.clientY });
+                  setDrag({ from: sq, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, moved: false, wasPicked: selected === sq });
                   (e.currentTarget.parentElement as HTMLElement).setPointerCapture?.(e.pointerId);
                 }}
-                aria-label={`${name}${p ? `, ${sideOf(p) === 0 ? 'white' : 'black'} ${NAME[typeOf(p)]}` : ''}${isTarget ? ', can move here' : ''}`}
+                aria-label={`${name}${p ? `, ${sideOf(p) === 0 ? 'white' : 'black'} ${NAME[typeOf(p)]}` : ''}${isTarget ? (premoving ? ', can premove here' : ', can move here') : ''}${queued ? ', premove' : ''}`}
                 aria-pressed={selected === sq}
                 className={cn(
                   'relative flex aspect-square items-center justify-center leading-none',
                   light ? 'bg-[var(--gg-light)]' : 'bg-[var(--gg-dark)]',
-                  myTurn ? 'cursor-pointer' : 'cursor-default',
+                  you !== null ? 'cursor-pointer' : 'cursor-default',
                   'focus-visible:z-10 focus-visible:ring-3 focus-visible:ring-[var(--brand-accent)] focus-visible:outline-none focus-visible:ring-inset',
                 )}
               >
                 {(sq === lastFrom || sq === lastTo) && <span className="absolute inset-0 bg-[var(--gg-last)]" />}
                 {markSet.has(sq) && <span className="gambit-mark absolute inset-0" />}
-                {selected === sq && <span className="absolute inset-0 bg-[var(--gg-selected)]" />}
+                {queued && <span className="absolute inset-0 bg-[var(--gg-premove)]" />}
+                {selected === sq && <span className={cn('absolute inset-0', premoving ? 'bg-[var(--gg-premove)]' : 'bg-[var(--gg-selected)]')} />}
                 {sq === wrongSq && <span className="gambit-wrong absolute inset-0" />}
                 {sq === checked && <span className="absolute inset-0 bg-[radial-gradient(circle,_rgb(239_68_68)_0%,_rgb(239_68_68/0.6)_40%,_transparent_75%)]" />}
                 {p !== 0 && (
@@ -212,7 +303,7 @@ export function Board({ fen, orientation, canMove, lastMove, arrows = [], marks 
             })}
           </svg>
         )}
-        {drag && boardRef.current && pos.board[drag.from] !== 0 && (
+        {drag?.moved && boardRef.current && pos.board[drag.from] !== 0 && (
           <span
             className={cn('piece pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2', sideOf(pos.board[drag.from]) === 0 ? 'piece-w' : 'piece-b')}
             style={{ left: drag.x, top: drag.y, fontSize: `${boardRef.current.getBoundingClientRect().width / 8 * 0.95}px` }}
@@ -221,6 +312,11 @@ export function Board({ fen, orientation, canMove, lastMove, arrows = [], marks 
           </span>
         )}
       </div>
+
+      {/* The blue squares show a queued premove; tapping any empty square drops it. */}
+      <p className="sr-only" aria-live="polite">
+        {premove && premoving ? `Premove queued: ${squareName(premove.from)} to ${squareName(premove.to)}. Tap an empty square to cancel.` : ''}
+      </p>
 
       {promoting && (
         <div className="bg-card shadow-card flex flex-col gap-2 rounded-lg border p-3" role="dialog" aria-label="Promote your pawn">

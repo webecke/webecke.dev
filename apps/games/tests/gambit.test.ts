@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { BOTS, botMove, seeded } from '../shared/gambit/bots';
 import { gradeFor, hintFor, ideaOf, moveAccuracy, planFor, positionOf, reviewMove, threatOf } from '../shared/gambit/coach';
-import { MATE_BOUND, Position, START_FEN, mateIn, winChance } from '../shared/gambit/engine';
+import { MATE_BOUND, Position, START_FEN, mateIn, parseSquare, squareName, winChance } from '../shared/gambit/engine';
+import { playablePremove, premoveTargets } from '../shared/gambit/premove';
 import { LESSONS } from '../shared/gambit/lessons';
 import { BOT_IDS, THEME_IDS } from '../shared/gambit/names';
 import { dailyFor, dayNumber, fromRow, isRight, newRating, pickPuzzle, solverSide, THEMES, type PuzzleRow } from '../shared/gambit/puzzles';
@@ -238,5 +239,40 @@ describe('the save', () => {
     // Today's not done yet: the streak still stands from yesterday.
     expect(streak(s, '2026-12-25')).toBe(3);
     expect(streak(s, '2026-12-27')).toBe(0);
+  });
+});
+
+describe('premoves', () => {
+  const names = (board: ArrayLike<number>, from: string) => premoveTargets(board, parseSquare(from)).map(squareName).sort();
+
+  it('queues by how pieces move on an empty board', () => {
+    const p = new Position();
+    // A pawn at home: one or two ahead, and both captures (something may land there).
+    expect(names(p.board, 'e2')).toEqual(['d3', 'e3', 'e4', 'f3']);
+    expect(names(p.board, 'g1')).toEqual(['e2', 'f3', 'h3']);
+    // A rook sees through its own pieces: a trade may clear the way.
+    expect(names(p.board, 'a1')).toEqual(['a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'b1', 'c1', 'd1', 'e1', 'f1', 'g1', 'h1']);
+    // Black's pawns go down the board.
+    expect(names(p.board, 'd7')).toEqual(['c6', 'd5', 'd6', 'e6']);
+    expect(names(p.board, 'e5')).toEqual([]);
+  });
+
+  it('lets a king at home queue castling while the rook is there', () => {
+    const p = new Position('r3k2r/8/8/8/8/8/8/R3K3 w Qkq - 0 1');
+    expect(names(p.board, 'e1')).toContain('c1');
+    expect(names(p.board, 'e1')).not.toContain('g1');
+    expect(names(p.board, 'e8')).toEqual(expect.arrayContaining(['c8', 'g8']));
+  });
+
+  it('plays a queued move only if it is legal when the turn comes', () => {
+    const p = new Position('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1');
+    // White queues d2-d4, then Black replies.
+    p.play('e7e5');
+    expect(playablePremove(p, parseSquare('d2'), parseSquare('d4'))).toBe('d2d4');
+    // A capture that only works if Black put a piece there.
+    expect(playablePremove(p, parseSquare('e4'), parseSquare('d5'))).toBeNull();
+    // A pawn that reaches the end becomes a queen.
+    const q = new Position('8/4P3/8/8/8/k7/8/4K3 w - - 0 1');
+    expect(playablePremove(q, parseSquare('e7'), parseSquare('e8'))).toBe('e7e8q');
   });
 });

@@ -368,6 +368,7 @@ function Game({ bot, initial, onNew, onRematch }: GameProps) {
             arrows={arrows}
             marks={marks}
             onMove={onMove}
+            premoveAs={viewing || over ? undefined : game.you}
             label="Gambit Grove board"
           />
           <div className="flex flex-wrap items-center justify-between gap-2">

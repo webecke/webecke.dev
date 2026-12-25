@@ -1057,6 +1057,13 @@ falls back to the page). Its parts:
   and add noise (and Pip sometimes plays any move); Bruno and Old Wren search for 0.7 and
   1.8 seconds, with a little variety in the opening. Pick White, Black or Random and how
   much the coach talks (every move, only slips, or nothing).
+- **The board** (`src/games/gambit/Board.tsx`): tap a piece and it stays picked, with
+  its moves shown, until you tap a square, tap it again or tap elsewhere; or drag it (a
+  press that travels more than a few pixels). Against a coach you can **premove** while it
+  thinks: pick a piece and a square and they show in blue; it plays the moment your turn
+  comes if it's legal then (a pawn reaching the end becomes a queen), and tapping an
+  empty square or right-clicking drops it. Which squares you can premove to come from
+  how the piece moves on an empty board (`shared/gambit/premove.ts`).
 - **The coach** (`shared/gambit/coach.ts`): after each of your moves it searches the best
   move and your move, grades yours by the drop in winning chances (Best, Excellent, Good,
   Inaccuracy, Mistake, Blunder) and says why in plain words: what your move does, or what
