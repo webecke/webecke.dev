@@ -86,6 +86,10 @@ export const TABLE_VENUE: VenueRules<TableData, ClientMessage, Ctx, OpenTable> =
     });
     return { game: after.game, ref: after.code, notices };
   },
+  emote(d, user, msg) {
+    const from = seatOf(d, user?.id);
+    return msg.t === 'emote' && d.phase === 'over' && from !== null ? { from, emote: msg.emote } : null;
+  },
   welcomed: refreshSeat,
 };
 

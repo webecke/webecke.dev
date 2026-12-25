@@ -3,6 +3,7 @@
  * Durable Object (worker/tack/), which the page talks to over a WebSocket; the lobby and
  * everyone's win/loss records are in the app's database.
  */
+import { isEmote, type Emote, type EmoteMessage } from '../emotes';
 import { isLevel, type Level } from './ai';
 import { isVariant, type Mark, type Variant } from './rules';
 
@@ -37,6 +38,8 @@ export interface GameView {
   series: { X: number; O: number; draws: number };
   /** The marks that asked for a rematch since the round ended. */
   rematch: Mark[];
+  /** Each player's last emote since the round ended, so someone who opens the game later sees it. */
+  emotes: Record<Mark, Emote | null>;
   /** People watching who aren't playing. */
   watching: number;
   updatedAt: string;
@@ -48,10 +51,12 @@ export type ClientMessage =
   | { t: 'move'; cell: number; ply: number }
   | { t: 'resign' }
   | { t: 'rematch' }
-  | { t: 'cancel' };
+  | { t: 'cancel' }
+  /** A reaction, once the round is over (shared/emotes.ts). */
+  | { t: 'emote'; emote: Emote };
 
 /** What the game sends the page: the whole game after every change, or why something was refused. */
-export type ServerMessage = { t: 'state'; game: GameView } | { t: 'error'; message: string } | { t: 'gone' };
+export type ServerMessage = { t: 'state'; game: GameView } | { t: 'error'; message: string } | { t: 'gone' } | EmoteMessage<Mark>;
 
 /** The page's message, or null if it isn't one. */
 export function parseClientMessage(raw: unknown): ClientMessage | null {
@@ -63,8 +68,9 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
     return null;
   }
   if (!m || typeof m !== 'object') return null;
-  const { t, cell, ply } = m as Record<string, unknown>;
+  const { t, cell, ply, emote } = m as Record<string, unknown>;
   if (t === 'join' || t === 'resign' || t === 'rematch' || t === 'cancel') return { t };
+  if (t === 'emote' && isEmote(emote)) return { t, emote };
   if (t === 'move' && Number.isInteger(cell) && Number.isInteger(ply)) return { t, cell: cell as number, ply: ply as number };
   return null;
 }

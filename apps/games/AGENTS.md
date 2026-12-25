@@ -751,6 +751,9 @@ with the shelf's games going by while none is picked (`.party-marquee` in
   So phones don't give the winner away, a game may set `finaleMs` in its screens: while a
   TV is on, phones that saw the game end say "Look up!" that long first. The host's What
   next? is there throughout.
+- **Emotes** (below) work after every game in the room, with nothing for a game to add: each
+  seated phone gets the buttons (after "Look up!"), and they float up both sides of the TV.
+  With a TV on, a phone floats only its own; without one, everyone's. Never saved.
 - **The rest of the shelf** (`shared/<game>/activity.ts`, screens in each game's folder):
   **Mafia** and **Undertow** run on the server (Mafia keeps its records; Undertow's clock
   is the room's, and its Leave leaves the dive, not the room: you count as gone, watch the
@@ -905,6 +908,18 @@ per table (a `GameVenue`, named by its code; `worker/table/`, in a venue: `worke
 this phone (`src/table/useTable.ts`). Each table game's API is `/api/<game>/` (open a
 table, look up a code, its WebSocket, your unfinished tables, your record). Seats are
 known by number; account ids never reach the page.
+
+**Emotes** (`shared/emotes.ts`, `src/emotes/`) are reactions once a game is over, never during
+one: at every table online, in Tack online and in party rooms. Twenty-one drawn for
+this app (`icons.tsx`: flat shapes with no outlines, in colors that show on light and dark),
+not system emoji, and nothing
+to type, since the app is public. Tapping one floats it up the sides of everyone's screen like a live
+stream's, a sticker with a white edge over the sender's goat (`EmoteFloats`; people who reduce
+motion see it fade in place). Only players send them (in a party, anyone seated), five at
+once and then two a second (`EmoteLimit`, on the page and the server; more are dropped
+quietly). A table and Tack also keep each player's last one beside their name until the
+next game, for someone who opens it later. They never notify anyone, make a new version or
+write to the database. A new emote goes in `EMOTES` and `ART`.
 
 **Rune Duel** (`/runes`) is the first table game: wizards casting at once. Every wizard
 still standing picks one rune in secret (attacks aimed at someone), and when the last
@@ -1659,6 +1674,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/seats.ts`, `worker/seats.ts` | Seats in every online game where people take turns: which games keep them and where each is (`SEAT_PATHS`), the rows a game writes as it saves (`seatStatements`), `GET /api/seats` for Your games, and `GET /api/seats/people` for who you played with last |
 | `worker/turns.ts`, `src/components/TurnPings.tsx` | Turn notifications: who hears what when a seat gets the move or a game ends, and sending them; the "Tell me when it's my turn" switch |
 | `worker/invite.ts`, `src/components/PlayWith.tsx` | Playing someone you know: checking who a page invites, and the picker: people you played with lately, or a search |
+| `shared/emotes.ts`, `src/emotes/` | Emotes: the set and the limit; the drawings (`icons.tsx`), the buttons and what floats up the screen (`Emotes.tsx`) |
 | `src/components/Setup.tsx` | The steps of starting a turn-based game, shared by Tack and the table games: the step frame, choice tiles and the three ways to play |
 | `src/games/players.ts` | How many play (`playersLabel`), the front page's sections (`byType`): each type's games by the most people who can play at once (`players.max`), ties in `shared/games.ts`' order, and the Who's playing? filter (`suits`) |
 | `src/games/index.ts` | Every game as the page shows it (name, tagline, a few words for its tile (`hook`), icon, how many play, theme, and a daily puzzle (`daily`)), keyed by its id, and each game type's icon (`TYPE_ICONS`), so TypeScript checks none is missing; `GAMES` is them in `shared/games.ts`' order |

@@ -307,6 +307,7 @@ fails, so each is written with `insert or ignore`.
 | `pause` | The host | Pause the game; during a Resume's 3, 2, 1, stop the count |
 | `resume` | The host | Carry on, after a 3, 2, 1 (`RESUME_MS`) |
 | `act {…}` | Anyone the activity allows | A message for the activity |
+| `emote {emote}` | A seat | After a game: a reaction (`shared/emotes.ts`); passed on to every other page, never saved |
 | `run {…}` | The runner | A message for the activity from the page running it |
 | `s {…}` | As the activity's stream says | A stream message; passed on, never saved |
 
@@ -316,6 +317,7 @@ fails, so each is written with `insert or ignore`.
 | --- | --- |
 | `state {room, you, activity}` | The room as this page may see it, this page's own seat (none for a TV or a watcher), and the activity's view for it |
 | `s {from, …}` | A stream message, with who sent it |
+| `emote {from, emote}` | Someone's reaction, with their seat |
 | `error {message}` | Why a message was refused |
 | `gone` | There's no room under this code |
 

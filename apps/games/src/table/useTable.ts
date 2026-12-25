@@ -13,6 +13,7 @@ import { applyMessage, botName, createTable, nextAlarm, timeout, view, type Pers
 import type { TableGameId } from '../../shared/table/games';
 import type { BotLevel } from '../../shared/table/rules';
 import { trackPlay } from '../plays';
+import { useEmotes, type Emotes } from '../emotes/Emotes';
 import { useLiveSocket } from '../useLiveSocket';
 import { useAskForTurns } from '../components/TurnPings';
 
@@ -24,10 +25,13 @@ export interface TableHandle<V = unknown, O = unknown> {
   connected: boolean;
   gone: boolean;
   local: boolean;
+  /** Everyone's reactions, once a game is over. */
+  emotes: Emotes;
 }
 
 export function useOnlineTable<V, O>(game: TableGameId, code: string, signedInAs: string | undefined): TableHandle<V, O> {
-  const sock = useLiveSocket<TableView<V, O>, ClientMessage>(`/api/${game}/tables/${code}/socket`, signedInAs, undefined, { closeWhenHidden: true });
+  const emotes = useEmotes();
+  const sock = useLiveSocket<TableView<V, O>, ClientMessage>(`/api/${game}/tables/${code}/socket`, signedInAs, emotes.onOther, { closeWhenHidden: true });
   const askForTurns = useAskForTurns();
   const { send: sendRaw } = sock;
   // A first move online is a tap on a game with other people: the moment to ask for turn notifications.
@@ -38,7 +42,7 @@ export function useOnlineTable<V, O>(game: TableGameId, code: string, signedInAs
     },
     [askForTurns, sendRaw],
   );
-  return { table: sock.game, send, error: sock.error, connected: sock.connected, gone: sock.gone, local: false };
+  return { table: sock.game, send, error: sock.error, connected: sock.connected, gone: sock.gone, local: false, emotes };
 }
 
 /** Who sits at a local table: people passing the phone (by name), and computer players. */

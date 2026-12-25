@@ -8,6 +8,7 @@
  * `xSeat` says which seat plays X this round; it swaps on each rematch, so the players
  * take turns going first.
  */
+import type { Emote } from '../../shared/emotes';
 import { replay, type Mark, type Variant } from '../../shared/tack/rules';
 import type { Ending, GameView, Status } from '../../shared/tack/online';
 
@@ -30,6 +31,8 @@ export interface GameData {
   ending: Ending | null;
   /** Seats that asked for a rematch since the round ended. */
   rematch: (0 | 1)[];
+  /** Each seat's last emote since the round ended. Absent in games from before emotes. */
+  emotes?: [Emote | null, Emote | null];
   /** Rounds won by seat 0 and seat 1, and draws. */
   tally: [number, number, number];
   /** Counts every change, so the lobby's copy is never overwritten by an older one. */
@@ -156,7 +159,16 @@ export function rematch(d: GameData, who: Seat | null, now: Date): Change {
   if (d.rematch.includes(seat)) return { data: d };
   const asked = [...d.rematch, seat];
   if (asked.length < 2) return changed(d, now, { rematch: asked });
-  return changed(d, now, { status: 'active', round: d.round + 1, xSeat: (1 - d.xSeat) as 0 | 1, moves: [], ending: null, rematch: [] });
+  return changed(d, now, { status: 'active', round: d.round + 1, xSeat: (1 - d.xSeat) as 0 | 1, moves: [], ending: null, rematch: [], emotes: [null, null] });
+}
+
+/** A player's reaction to the round that just ended: the mark it's from, and the game keeping it as their last. Null when it isn't theirs to send now. */
+export function react(d: GameData, who: Seat | null, emote: Emote): { from: Mark; data: GameData } | null {
+  const seat = seatOf(d, who?.id);
+  if (seat === null || d.status !== 'finished') return null;
+  const [a, b] = d.emotes ?? [null, null];
+  // Not a new version: the database doesn't hold emotes.
+  return { from: markOf(d, seat), data: (seat === 0 ? a : b) === emote ? d : { ...d, emotes: seat === 0 ? [emote, b] : [a, emote] } };
 }
 
 export function cancel(d: GameData, who: Seat | null, now: Date): Change {
@@ -187,6 +199,7 @@ export function view(d: GameData, userId: string | null, watching: number): Game
     round: d.round,
     series: { X: d.tally[xs], O: d.tally[os], draws: d.tally[2] },
     rematch: d.rematch.map((s) => markOf(d, s)),
+    emotes: d.status === 'finished' ? { X: d.emotes?.[xs] ?? null, O: d.emotes?.[os] ?? null } : { X: null, O: null },
     watching,
     updatedAt: d.updatedAt,
   };

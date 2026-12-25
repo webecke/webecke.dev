@@ -7,11 +7,12 @@
  * writes the lobby's copy, everyone's seats and any finished rounds' records to the database. If that
  * write fails, the game keeps the records and tries again a minute later.
  */
+import { EmoteLimit } from '../../shared/emotes';
 import type { SeatPhase } from '../../shared/seats';
 import type { ServerMessage, Status } from '../../shared/tack/online';
 import { parseClientMessage } from '../../shared/tack/online';
 import { seatStatements } from '../seats';
-import { cancel, createGame, join, move, refreshSeat, rematch, resign, turnOf, view, type Change, type GameData, type Seat } from './game';
+import { cancel, createGame, join, move, react, refreshSeat, rematch, resign, turnOf, view, type Change, type GameData, type Seat } from './game';
 import type { Variant } from '../../shared/tack/rules';
 import { turnNotices, type TurnNotices, type TurnTable } from '../turns';
 
@@ -40,6 +41,8 @@ export interface HostDeps {
 export const RETRY_MS = 60_000;
 
 export class TackHost {
+  private readonly emotes = new EmoteLimit();
+
   constructor(private readonly deps: HostDeps) {}
 
   get data(): GameData | null {
@@ -85,6 +88,15 @@ export class TackHost {
     if (!msg) return send(socket, { t: 'error', message: 'That message didn’t make sense.' });
     const now = this.deps.now();
     const who = socket.user;
+    if (msg.t === 'emote') {
+      const r = react(d, who, msg.emote);
+      // Late, a watcher's, or too many too fast: dropped without a word.
+      if (!r || !this.emotes.take(who!.id, now.getTime())) return;
+      for (const s of this.deps.sockets()) if (s !== socket) send(s, { t: 'emote', from: r.from, emote: msg.emote });
+      if (r.data === d) return;
+      this.deps.save(r.data);
+      return this.broadcast(r.data);
+    }
     const change: Change =
       msg.t === 'join'
         ? join(d, who, now)

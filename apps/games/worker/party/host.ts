@@ -20,6 +20,7 @@
  * game quietly, in memory only: the room is kept in memory while the venue is awake, and
  * saved with the next change that isn't quiet.
  */
+import { EmoteLimit, type Emote } from '../../shared/emotes';
 import { ACTIVITIES, type ActivityId } from '../../shared/party/activities';
 import { clockMs, runsOnNow, type Heard, type Outgoing, type StreamTo } from '../../shared/party/activity';
 import { HOST_AWAY_MS, ROOM_FOR_MS, type ServerMessage } from '../../shared/party/online';
@@ -72,6 +73,7 @@ export class PartyHost {
   private stopClock: (() => void) | null = null;
   /** How often the running clock ticks, to start it again when the game changes its pace. */
   private clockEvery = 0;
+  private readonly emotes = new EmoteLimit();
 
   constructor(private readonly deps: PartyDeps) {}
 
@@ -131,6 +133,7 @@ export class PartyHost {
     const msg = parseMessage(typeof raw === 'string' ? raw : null);
     if (msg === null) return send(socket, { t: 'error', message: 'That message didn’t make sense.' });
     if (msg.t === 's') return this.stream(d, socket, msg.m);
+    if (msg.t === 'emote') return this.emote(d, socket, msg.emote);
     let change: RoomChange;
     if (msg.t === 'run') {
       this.pickRunner(d);
@@ -202,6 +205,13 @@ export class PartyHost {
     const from = side === stream.runner ? null : seat!;
     if (side.to) this.out(d, { to: side.to, m }, from, socket);
     if (side === stream.player && stream.hear) await this.heard(stream.hear(now.data, seat!, m, gameCtx(now, this.ctx(d))));
+  }
+
+  /** An emote (shared/emotes.ts): from anyone seated, once the game is over, to every other page. Never saved. */
+  private emote(d: RoomData, socket: PartySocket, emote: Emote): void {
+    const from = seatOf(d, socket.who)?.key;
+    if (!from || !d.now || d.now.winners === null || !this.emotes.take(from, this.deps.now().getTime())) return;
+    for (const s of this.deps.sockets()) if (s !== socket) send(s, { t: 'emote', from, emote });
   }
 
   /** What the rules made of a stream message or a tick: quiet changes stay in memory, others are saved and sent. */

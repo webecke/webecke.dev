@@ -5,6 +5,7 @@
  * of these messages. Seats are known by number; account ids never reach the page.
  */
 import { BOT_LEVELS, type BotLevel } from './rules';
+import { isEmote, type Emote, type EmoteMessage } from '../emotes';
 import { isTableGame, type TableGameId } from './games';
 import type { Phase } from './table';
 
@@ -21,7 +22,9 @@ export type ClientMessage =
   | { t: 'resign' }
   | { t: 'again' }
   | { t: 'lobby' }
-  | { t: 'cancel' };
+  | { t: 'cancel' }
+  /** A reaction, once the game is over (shared/emotes.ts). */
+  | { t: 'emote'; emote: Emote };
 
 export interface SeatView {
   /** First name only: the app is public. */
@@ -40,6 +43,8 @@ export interface SeatView {
   place: number | null;
   /** Gave up this game. */
   resigned: boolean;
+  /** Their last emote since the game ended, so someone who opens the table later sees it. */
+  emote: Emote | null;
 }
 
 export interface TableView<V = unknown, O = unknown> {
@@ -66,7 +71,7 @@ export interface TableView<V = unknown, O = unknown> {
   watching: number;
 }
 
-export type ServerMessage = { t: 'state'; game: TableView } | { t: 'error'; message: string } | { t: 'gone' };
+export type ServerMessage = { t: 'state'; game: TableView } | { t: 'error'; message: string } | { t: 'gone' } | EmoteMessage<number>;
 
 /** The page's message, or null if it isn't one. Moves and settings are checked by the game's rules. */
 export function parseClientMessage(raw: unknown): ClientMessage | null {
@@ -94,6 +99,8 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
       return Number.isInteger(o.seat) && (o.seat as number) >= 0 && (o.seat as number) < 8 ? { t: 'remove', seat: o.seat as number } : null;
     case 'options':
       return 'options' in o ? { t: 'options', options: o.options } : null;
+    case 'emote':
+      return isEmote(o.emote) ? { t: 'emote', emote: o.emote } : null;
     case 'move':
       return 'move' in o ? { t: 'move', move: o.move } : null;
     default:
