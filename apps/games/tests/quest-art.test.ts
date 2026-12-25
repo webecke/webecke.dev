@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { COLOR_IDS, TOKEN_IDS } from '../shared/quest/tokens';
-import { DIE_FACES, PIECE_COLORS, colorFor } from '../src/games/quest/props';
+import { DIE_FACES, PIECE_COLORS, colorFor, inkOn } from '../src/games/quest/props';
 
 const dir = join(__dirname, '..', 'src', 'games', 'quest');
 const files = readdirSync(dir).filter((f) => /\.tsx?$/.test(f));
@@ -44,6 +44,8 @@ describe("Quest's props", () => {
     expect(new Set(PIECE_COLORS.map((c) => c.hex.toLowerCase())).size).toBe(COLOR_IDS.length);
     expect(new Set(PIECE_COLORS.map((c) => c.name)).size).toBe(COLOR_IDS.length);
     for (const c of PIECE_COLORS) expect(c.hex).toMatch(/^#[0-9A-F]{6}$/i);
+    // Name tags in the minigames' fields pick their text the way each color's own ink does.
+    for (const c of PIECE_COLORS) expect(inkOn(c.hex) === '#ffffff', c.id).toBe(c.ink === '#ffffff');
     expect(colorFor(null).name).toBe('No color yet');
   });
 

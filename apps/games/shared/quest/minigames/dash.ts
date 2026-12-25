@@ -19,6 +19,15 @@ export function dashDown(s: DashState, seed: number): DashState {
 }
 
 /**
+ * Floor `depth` of the race as it starts, the same for everyone: its walls, stairs and where
+ * you land on it. The TV draws the floors everyone's on with it.
+ */
+export function dashFloor(seed: number, depth: number): DashState {
+  const first = dashRaceRun(seed);
+  return depth <= 1 ? first : dashDown({ ...first, depth, phase: 'boon' }, seed);
+}
+
+/**
  * Every pile of gold and every monster on the first 20 floors, and their stairs, comes to
  * about 5,500. Nobody gets that deep in 45 seconds at one damage a hit: bots moving 10
  * times a second score about 1,000 at best (tests/quest-races.test.ts).

@@ -55,8 +55,26 @@ export function Board({ state, facing, onMove }: { state: DashState; facing: 1 |
   );
 }
 
+/**
+ * A floor's ground alone, its tiles, walls and stairs, in a `W` by `H` grid of `CELL` units,
+ * with nothing on it: what Quest's Dash Race draws everyone on, on the TV.
+ */
+export function Terrain({ state }: { state: Pick<DashState, 'walls' | 'stairs'> }) {
+  return (
+    <g>
+      <rect width={W * CELL} height={H * CELL} rx="28" fill="#262a35" />
+      <Floor state={state} />
+      <Thing x={state.stairs.x} y={state.stairs.y}>
+        <Stairs />
+      </Thing>
+    </g>
+  );
+}
+
+export const DASH_CELL = CELL;
+
 /** The floor: checkered tiles, and walls as raised blocks. */
-function Floor({ state }: { state: DashState }) {
+function Floor({ state }: { state: Pick<DashState, 'walls'> }) {
   const tiles: ReactNode[] = [];
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
