@@ -945,11 +945,17 @@ then marbles: they "won all the marbles".
   die tumbling, goats hopping space by space (a bubble over the walking one counts down the
   spaces still to go, `steps`; slides don't count), what each space did, the counts in the
   standings moving as it happens. The big moments fill the screen (`moments/`): the round
-  card, whose turn it is, a minigame's intro (who's ready), the duel's face-off, a Box
+  card, whose turn it is, the **minigame wheel** (`Wheel.tsx`; see below), a minigame's intro (who's ready), the duel's face-off, a Box
   bought (`BoxBought` with the Box opening, `box.tsx`), the payout (people who tie share a step, each with their own column and purse), and the final standings
   with any bonus Boxes. They're set in the map's scene (`moments/scene.tsx`: Goat Mountain
   at dusk, sunset over the Isles, space round the Station). On a map where the Box moves, the board then shows it drifting
   across the water to its new beach or beaming out and into its new room (`Delivery`). Sounds are made on the page (`sound.ts`), on until turned off.
+  **The minigame wheel:** the rules pick the round's minigame, then phase `wheel` gives the
+  TV `WHEEL_MS` to spin a wheel of the minigames that fit onto it (`shared/quest/wheel.ts`:
+  slices and spin from the round, the pick and the start, so every TV, even one opened
+  mid-spin, shows the same). Phones learn the pick only when it lands and the intro starts.
+  The host's "A different minigame" spins again, shorter (`WHEEL_AGAIN_MS`). People who
+  reduce motion see it land without the spin.
 - **The art** is drawn in code (`tests/quest-art.test.ts` checks it): the board
   (`board/`: each map's scene, its way between spaces, and the spaces, themed per map), the Box, marbles, dice and power-up cards (`box.tsx`, `marbles.tsx`,
   `dice.tsx`, `art.tsx`), and each team's piece, a token in its color with dark outlines on a little base, wearing

@@ -10,6 +10,7 @@ import { dial, type DialData, type DialView } from '../shared/quest/minigames/di
 import { quickdraw, type DrawData } from '../shared/quest/minigames/quickdraw';
 import {
   BOX_PRICE,
+  INTRO_MS,
   MAX_PIECES,
   SPACE_MARBLES,
   parseMessage,
@@ -31,6 +32,8 @@ import {
 } from '../shared/quest/rules';
 import { questActivity } from '../shared/quest/activity';
 import { COLOR_IDS, TOKEN_IDS } from '../shared/quest/tokens';
+import { WHEEL_AGAIN_MS, WHEEL_MS } from '../shared/quest/wheel';
+import { MINIGAMES } from '../shared/quest/minigames/index';
 
 // 0 start · 1 marbles · 2 powerup · 3 fork (steep 4 / easy 5→6) · 7 shop · 8 duel · 9 thorns · 10 surprise · 11 marbles · 12 summit
 const sp = (id: number, kind: Space['kind'], next: number[]): Space => ({ id, kind, x: id * 100, y: 500, next });
@@ -641,7 +644,16 @@ describe('duels', () => {
   });
 });
 
-/** Plays every turn of the round out (a 1 each), to the minigame's intro card. */
+/** Plays every turn of the round out (a 1 each), to the TV's minigame wheel. */
+function toWheel(d: QuestData): QuestData {
+  while (d.phase !== 'wheel') {
+    if (d.phase === 'roll') d = rollA(d, 1);
+    else d = wait(d);
+  }
+  return d;
+}
+
+/** Plays every turn of the round out (a 1 each), past the wheel, to the minigame's intro card. */
 function toIntro(d: QuestData): QuestData {
   while (d.phase !== 'intro') {
     if (d.phase === 'roll') d = rollA(d, 1);
@@ -696,6 +708,49 @@ describe('a round’s minigame', () => {
     expect(apply(d, 'ben', false, { t: 'skip' }, ctx())).toEqual({ error: expect.stringContaining('host') });
     d = send(d, 'ann', { t: 'skip' }, true);
     expect(d.mg!.id).not.toBe(was);
+  });
+
+  it('spins the TV’s wheel to the pick first, and tells the phones only once it lands', () => {
+    let d = toWheel(firstTurn(begin(['Ann', 'Ben', 'Cat'])));
+    const pick = d.mg!.id;
+    expect(d.until).toBe(t + WHEEL_MS);
+    // Phones hear nothing of the pick while it spins.
+    const phone = view(d, looking('ann'));
+    expect(phone.phase).toBe('wheel');
+    expect(phone.minigame).toBeNull();
+    expect(phone.wheel).toBeNull();
+    expect(JSON.stringify(phone)).not.toContain(MINIGAMES[pick].name);
+    // The TV gets the wheel, which lands on it, and how far into the spin it is.
+    t += 1200;
+    const tv = view(d, looking(null));
+    expect(tv.minigame).toBeNull();
+    expect(tv.wheel!.slices[tv.wheel!.land]).toEqual({ id: pick, name: MINIGAMES[pick].name });
+    expect(tv.wheel!.elapsed).toBe(1200);
+    // Nobody can say Ready, or skip, before it lands.
+    d = send(d, 'ann', { t: 'ready' });
+    expect(d).toMatchObject({ phase: 'wheel', ready: [] });
+    expect(apply(d, 'ann', true, { t: 'skip' }, ctx())).toEqual({ error: expect.any(String) });
+    // It lands: the intro card, with its full wait.
+    d = wait(d);
+    expect(d.phase).toBe('intro');
+    expect(d.until).toBe(t + INTRO_MS);
+    expect(view(d, looking('ann')).minigame!.id).toBe(pick);
+    expect(view(d, looking(null)).wheel).toBeNull();
+  });
+
+  it('spins again, shorter, when the host skips one', () => {
+    let d = toIntro(firstTurn(begin(['Ann', 'Ben', 'Cat'])));
+    const was = d.mg!.id;
+    d = send(d, 'ann', { t: 'skip' }, true);
+    expect(d.phase).toBe('wheel');
+    expect(d.until).toBe(t + WHEEL_AGAIN_MS);
+    expect(d.wheel!.ms).toBe(WHEEL_AGAIN_MS);
+    expect(d.wheel!.slices[d.wheel!.land]).toBe(d.mg!.id);
+    expect(d.mg!.id).not.toBe(was);
+    expect(view(d, looking('ben')).minigame).toBeNull();
+    d = wait(d);
+    expect(d.phase).toBe('intro');
+    expect(d.until).toBe(t + INTRO_MS);
   });
 
   it('starts the next round with last place first', () => {

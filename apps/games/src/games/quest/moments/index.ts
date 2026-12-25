@@ -13,3 +13,4 @@ export { FinalStandings, finalStandingsMs, type BonusAward, type StandingRow } f
 export { PlaceholderBox, PlaceholderMarble, Portrait, type Who } from './parts';
 export { MomentScene } from './scene';
 export { Picking, type PickTeam } from './Picking';
+export { Wheel, type WheelSpin } from './Wheel';

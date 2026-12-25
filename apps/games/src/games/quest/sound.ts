@@ -2,8 +2,8 @@
  * Webecke Quest's sounds, for its TV, all made on the page (nothing downloaded): the die
  * rattling, a hop for every space a goat climbs, marbles clinking in, thorns, a power-up's
  * sparkle, a fanfare for a Box, a drum roll into a duel, a chime for each round, ticks as
- * a clock runs out, and a cheer at the end. On until someone turns them off (kept under
- * games:quest:v1:sound).
+ * a clock runs out, the minigame wheel's ticks and its ding, and a cheer at the end. On
+ * until someone turns them off (kept under games:quest:v1:sound).
  *
  * Browsers keep a page silent until someone has clicked or pressed a key on it, so
  * `useSound` says when it's `blocked`; the first click or key anywhere starts it
@@ -151,6 +151,40 @@ export function playNote(f: number, dur: number, { gain = 0.16 }: { gain?: numbe
   out.connect(a.destination);
   tone(a, out, f, 0, dur, { type: 'triangle', gain });
   tone(a, out, f * 2, 0, dur * 0.7, { type: 'sine', gain: gain * 0.35 });
+}
+
+/** The sound out, when sound is on and the page may play; otherwise null. */
+function live(): { a: AudioContext; out: GainNode } | null {
+  const a = wanted() ? audio : null;
+  if (!a || a.state !== 'running') return null;
+  const out = a.createGain();
+  out.gain.value = 0.8;
+  out.connect(a.destination);
+  return { a, out };
+}
+
+/**
+ * The minigame wheel's peg clicking past the pointer: a short woody tick. `speed` (0 to 1)
+ * makes the quick ones lighter and higher, so the ticking sounds like it slows.
+ */
+export function playWheelTick(speed: number) {
+  const s = live();
+  if (!s) return;
+  const v = Math.max(0, Math.min(1, speed));
+  noise(s.a, s.out, 0, 0.03, { freq: 2600 + v * 1600, q: 6, gain: 0.28 - v * 0.12 });
+  tone(s.a, s.out, 1100 + v * 500, 0, 0.035, { type: 'square', gain: 0.035 });
+}
+
+/** The wheel lands: a bright bell, a chord under it and a sparkle. */
+export function playWheelDing() {
+  const s = live();
+  if (!s) return;
+  const { a, out } = s;
+  tone(a, out, C6, 0, 1.6, { type: 'sine', gain: 0.2 });
+  tone(a, out, C6 * 2.76, 0, 0.7, { type: 'sine', gain: 0.05 });
+  tone(a, out, C6 * 5.4, 0, 0.3, { type: 'sine', gain: 0.025 });
+  [C5, E5, G5].forEach((f) => tone(a, out, f, 0.05, 1.2, { type: 'triangle', gain: 0.06 }));
+  for (let i = 0; i < 8; i++) tone(a, out, 2600 + i * 240, 0.12 + i * 0.04, 0.12, { type: 'sine', gain: 0.04 });
 }
 
 /** A low thud: someone's out. */

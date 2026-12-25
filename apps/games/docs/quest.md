@@ -274,8 +274,10 @@ the most duels won.
 ## Minigames
 
 A minigame is a game that ends in **places**. Quest picks one each round, at random, from
-the ones that fit the people playing, without a repeat until all have been played. The
-host can skip a minigame on its intro card.
+the ones that fit the people playing, without a repeat until all have been played. A big
+wheel of minigames on the TV spins and lands on it before its intro card; phones hear which
+only once it lands. The host can skip a minigame on its intro card, and the wheel spins
+again.
 
 | Kind | How it works | First ones |
 | --- | --- | --- |

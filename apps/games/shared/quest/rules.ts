@@ -25,6 +25,7 @@ import { MAPS } from './maps/index';
 import { rankBy } from './minigame';
 import { MINIGAMES, MINIGAME_IDS, type MinigameId } from './minigames/index';
 import { COLOR_IDS, TOKEN_IDS, isColor, isToken, type ColorId, type TokenId } from './tokens';
+import { makeWheel, type Wheel } from './wheel';
 
 // ---------- Numbers (to tune after a real Quest night) ----------
 
@@ -167,7 +168,7 @@ export interface Running {
   duel: { a: number; b: number; stakes: Stakes } | null;
 }
 
-export type Phase = 'pick' | 'round' | 'roll' | 'fork' | 'shop' | 'duel' | 'faceoff' | 'moved' | 'intro' | 'minigame' | 'payout' | 'bonus' | 'over';
+export type Phase = 'pick' | 'round' | 'roll' | 'fork' | 'shop' | 'duel' | 'faceoff' | 'moved' | 'wheel' | 'intro' | 'minigame' | 'payout' | 'bonus' | 'over';
 
 export interface Bonus {
   title: 'Minigame star' | 'Marble finder' | 'Duelist';
@@ -193,8 +194,10 @@ export interface QuestData {
   /** When the TV will have shown every event so far (ms): waits start from then. */
   showUntil: number;
   deck: Surprise[];
-  /** The round's minigame, picked (`intro`) or running, or a duel. */
+  /** The round's minigame, picked (`wheel`, `intro`) or running, or a duel. */
   mg: Running | null;
+  /** The TV's wheel that lands on the round's pick (`wheel`, shared/quest/wheel.ts). */
+  wheel?: Wheel | null;
   /** Who said Ready on the intro card. */
   ready: string[];
   /** Minigames played, so none comes back until all have. */
@@ -965,6 +968,11 @@ function relineup(d: QuestData, ctx: ActivityCtx): QuestData {
 /** Everyone in the intro's lineup has said Ready. */
 const allReady = (d: QuestData) => (d.mg?.players ?? everyone(d)).every((k) => d.ready.includes(k));
 
+/**
+ * Picks the round's minigame, then the TV's wheel spins to it (`wheel`) before its intro
+ * card. Phones don't hear which until the wheel lands. `not`: the one the host skipped,
+ * and the wheel spins again, shorter.
+ */
 function pickMinigame(d: QuestData, ctx: ActivityCtx, not?: MinigameId): QuestData {
   const players = lineup(d, ctx.rand);
   const n = players.length;
@@ -974,7 +982,8 @@ function pickMinigame(d: QuestData, ctx: ActivityCtx, not?: MinigameId): QuestDa
   const pick = (pool.length ? pool : fits)[Math.floor(ctx.rand() * (pool.length || fits.length))];
   if (!pick) return endRound(d, ctx, null);
   const played = fresh.length ? [...d.played, pick] : [pick];
-  return { ...d, phase: 'intro', until: nowOf(ctx) + INTRO_MS, ready: [], played, mg: { id: pick, data: null, players, duel: null } };
+  const wheel = makeWheel({ pick, fits, round: d.round, at: nowOf(ctx), again: !!not });
+  return { ...d, phase: 'wheel', until: nowOf(ctx) + wheel.ms, wheel, ready: [], played, mg: { id: pick, data: null, players, duel: null } };
 }
 
 function startMinigame(d: QuestData, ctx: ActivityCtx): QuestData {
@@ -990,7 +999,7 @@ function startMinigame(d: QuestData, ctx: ActivityCtx): QuestData {
     players.map((k) => ({ key: k, ...d.people[k]! })),
     ctx,
   );
-  return { ...d, phase: 'minigame', until: null, mg: { ...mg, data, players } };
+  return { ...d, phase: 'minigame', until: null, wheel: null, mg: { ...mg, data, players } };
 }
 
 /** After every change to a running minigame: if it's over, pay out. */
@@ -1146,6 +1155,9 @@ export function timeout(d: QuestData, ctx: ActivityCtx): QuestData | null {
       return moved(addEvent(d, d.turn!.piece, { t: 'duel', other: d.turn!.piece, stakes: 'marbles', outcome: 'passed', amount: 0 }), ctx);
     case 'moved':
       return nextTurn(d, ctx);
+    case 'wheel':
+      // The wheel has landed: now everyone sees which, on the intro card.
+      return { ...d, phase: 'intro', until: now + INTRO_MS };
     case 'intro':
       return startMinigame(d, ctx);
     case 'faceoff':
@@ -1193,6 +1205,7 @@ export function leave(d: QuestData, seat: string, ctx: ActivityCtx): QuestData {
     const mg = { ...d.mg, data: MINIGAMES[d.mg.id].leave(d.mg.data, seat, ctx), players: d.mg.players.filter((k) => k !== seat) };
     return checkMinigame({ ...d, mg }, ctx);
   }
+  if (d.phase === 'wheel') return relineup(d, ctx);
   if (d.phase === 'intro') {
     d = relineup(d, ctx);
     if (allReady(d)) return startMinigame(d, ctx);
@@ -1266,6 +1279,12 @@ export interface QuestView {
   payout: QuestData['payout'];
   bonus: Bonus[];
   prices: Record<PowerUpId, number>;
+  /**
+   * The minigame wheel, for TVs only, while it spins (`wheel`): its slices, the one it
+   * lands on, and how long ago it started (`elapsed`, ms), so a TV that opens mid-spin
+   * joins it where it is. Phones get null, and no `minigame` either until it lands.
+   */
+  wheel: (Omit<Wheel, 'slices' | 'at'> & { slices: { id: MinigameId; name: string }[]; elapsed: number }) | null;
 }
 
 export function view(d: QuestData, looking: Looking): QuestView {
@@ -1274,9 +1293,12 @@ export function view(d: QuestData, looking: Looking): QuestView {
     const before = all.slice(0, i).reduce((n, t) => n + t.length, 0);
     for (const p of tie) place.set(p, before + 1);
   });
-  const mg = d.mg;
+  // While the wheel spins nobody is told the pick: TVs get the wheel, which lands on it.
+  const spinning = d.phase === 'wheel';
+  const mg = spinning ? null : d.mg;
   const game = mg ? MINIGAMES[mg.id] : null;
   const until = deadline(d);
+  const w = spinning && looking.tv ? d.wheel : null;
   return {
     map: d.settings.map,
     settings: d.settings,
@@ -1324,5 +1346,15 @@ export function view(d: QuestData, looking: Looking): QuestView {
     payout: d.payout,
     bonus: d.bonus,
     prices: SHOP_PRICES,
+    wheel: w
+      ? {
+          slices: w.slices.map((id) => ({ id, name: MINIGAMES[id]?.name ?? id })),
+          land: w.land,
+          ms: w.ms,
+          turns: w.turns,
+          nudge: w.nudge,
+          elapsed: Math.max(0, looking.now - w.at),
+        }
+      : null,
   };
 }
