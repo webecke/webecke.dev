@@ -858,7 +858,9 @@ half the board wins; a full board split evenly is a draw, and after 6 moves in a
 take nothing, the most tiles wins. No two touching tiles start the same color. A table
 online can be 8 × 7 or 10 × 9. Out of time, a random color is picked. The rules and
 computer players are `shared/filler.ts`; the board is `src/games/filler/Board.tsx` (each
-color has its own symbol, in `candy.tsx`). Going first helps, so a rematch swaps who does.
+color has its own symbol, in `candy.tsx`). Your corner is always bottom left and your score
+on the left: the second player's page turns the board half round (`flip`), except when
+passing one phone, where it stays put. Going first helps, so a rematch swaps who does.
 
 **Dots and Boxes** (`/dots`) is two players drawing lines between dots. Closing a box makes
 it yours and you go again, so `toAct` stays on you and the other player isn't told it's

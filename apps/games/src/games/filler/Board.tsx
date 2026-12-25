@@ -2,6 +2,7 @@
  * Filler's board: glossy tiles, each player's land as one pool of paint with an outline and
  * a numbered home corner, and the six color buttons. Each move spreads out from its player's
  * corner in a wave, one move after another. Beside it: the players and what happened.
+ * Your corner is always bottom left: the second player sees the board turned half round.
  */
 import { cn } from '@webecke/ui';
 import { Crown, Timer } from 'lucide-react';
@@ -27,6 +28,9 @@ export function FillerBoard({ t: table, onMove, stamp, fresh }: BoardProps<View,
   const last = shown ? v.log[shown - 1]! : null;
   const over = t.phase === 'over' && !replaying;
   const me = t.you ?? v.turn;
+  // On one phone (code HERE) it stays put, rather than turning with every move.
+  const flip = t.you === 1 && t.code !== 'HERE';
+  const order: [number, number] = flip ? [1, 0] : [0, 1];
   const yourMove = !!onMove && t.you !== null && v.turn === t.you && !v.places && !replaying;
   const legal = legalColors(board);
   const [hover, setHover] = useState<number | null>(null);
@@ -67,9 +71,10 @@ export function FillerBoard({ t: table, onMove, stamp, fresh }: BoardProps<View,
           </span>
           <TurnClock timeLeft={replaying || over ? null : v.timeLeft} stamp={stamp} />
         </div>
-        <ScoreBar board={board} score={score} seats={t.seats} />
+        <ScoreBar board={board} score={score} seats={t.seats} order={order} />
         <Tiles
           board={board}
+          flip={flip}
           before={moving ? before : null}
           move={shown}
           last={last}
@@ -81,7 +86,7 @@ export function FillerBoard({ t: table, onMove, stamp, fresh }: BoardProps<View,
             if (board.owner[i] === -1) pick(board.cells[i]!);
             else if (yourMove) setNote('That tile is taken for good. Pick the color of a free one.');
           }}
-          label={`The board, ${v.cols} by ${v.rows}. ${[0, 1].map((i) => `${name(i)}: ${CANDY[colorOf(board, i)]!.name.toLowerCase()}, ${score[i]} tiles, from the ${i ? 'top right' : 'bottom left'}`).join('. ')}.`}
+          label={`The board, ${v.cols} by ${v.rows}. ${order.map((i, at) => `${name(i)}: ${CANDY[colorOf(board, i)]!.name.toLowerCase()}, ${score[i]} tiles, from the ${at ? 'top right' : 'bottom left'}`).join('. ')}.`}
         />
         {!over && <Palette board={board} me={me} you={t.you} legal={legal} active={yourMove} preview={setHover} pick={pick} />}
         <p className={cn('min-h-10 text-center text-sm', note ? 'font-semibold' : 'text-muted-foreground')} aria-hidden={!note}>
@@ -92,7 +97,7 @@ export function FillerBoard({ t: table, onMove, stamp, fresh }: BoardProps<View,
         </p>
       </div>
       <div className="flex flex-col gap-4">
-        <Players t={t} board={board} score={score} turn={replaying || over ? null : v.turn} winners={winners} />
+        <Players t={t} order={order} board={board} score={score} turn={replaying || over ? null : v.turn} winners={winners} />
         <History log={v.log.slice(0, shown)} seats={t.seats} />
       </div>
     </div>
@@ -178,6 +183,7 @@ function outline(b: Board, seat: number): string {
 
 function Tiles({
   board,
+  flip,
   before,
   move,
   last,
@@ -189,6 +195,8 @@ function Tiles({
   label,
 }: {
   board: Board;
+  /** Turn the board half round, so the second player's corner is bottom left. */
+  flip: boolean;
   /** The board before the move now spreading, or null when nothing is. */
   before: Board | null;
   move: number;
@@ -206,59 +214,63 @@ function Tiles({
   const wave = useMemo(() => (last ? steps(board, last.seat) : null), [board, last]);
   const far = wave ? Math.max(1, ...wave) : 1;
   const pace = Math.min(70, WAVE_MS / far);
+  // What's drawn on each tile turns back, to stay the right way up.
+  const upright = flip ? ` rotate(180 ${T / 2} ${T / 2})` : '';
   return (
     <svg viewBox={`${-EDGE} ${-EDGE} ${w + EDGE * 2} ${h + EDGE * 2}`} className="filler-tray block w-full select-none" role="img" aria-label={label}>
       <rect x={-EDGE} y={-EDGE} width={w + EDGE * 2} height={h + EDGE * 2} rx={36} className="filler-well" />
-      {board.cells.map((color, i) => {
-        const owner = board.owner[i]!;
-        const waving = before && last && owner === last.seat;
-        return (
-          <g
-            key={i}
-            transform={`translate(${(i % board.cols) * T} ${Math.floor(i / board.cols) * T})`}
-            onClick={active ? () => onTile(i) : undefined}
-            className={cn('filler-cell', active && owner === -1 && 'cursor-pointer', winners && !winners.includes(owner) && 'filler-lost', preview && owner === -1 && !preview.has(i) && 'filler-dim')}
-          >
-            {waving && <Tile color={before.cells[i]!} owned={before.owner[i] !== -1} under />}
-            <g key={waving ? `w${move}` : 'still'} className={waving ? 'filler-fill' : undefined} style={waving ? { animationDelay: `${Math.round(wave![i]! * pace)}ms`, animationDuration: `${FILL_MS}ms` } : undefined}>
-              <Tile color={color} owned={owner !== -1} mark={!winners && !!lastTook?.has(i)} />
+      <g transform={flip ? `rotate(180 ${w / 2} ${h / 2})` : undefined}>
+        {board.cells.map((color, i) => {
+          const owner = board.owner[i]!;
+          const waving = before && last && owner === last.seat;
+          return (
+            <g
+              key={i}
+              transform={`translate(${(i % board.cols) * T} ${Math.floor(i / board.cols) * T})${upright}`}
+              onClick={active ? () => onTile(i) : undefined}
+              className={cn('filler-cell', active && owner === -1 && 'cursor-pointer', winners && !winners.includes(owner) && 'filler-lost', preview && owner === -1 && !preview.has(i) && 'filler-dim')}
+            >
+              {waving && <Tile color={before.cells[i]!} owned={before.owner[i] !== -1} under />}
+              <g key={waving ? `w${move}` : 'still'} className={waving ? 'filler-fill' : undefined} style={waving ? { animationDelay: `${Math.round(wave![i]! * pace)}ms`, animationDuration: `${FILL_MS}ms` } : undefined}>
+                <Tile color={color} owned={owner !== -1} mark={!winners && !!lastTook?.has(i)} />
+              </g>
+              {preview?.has(i) && <rect className="filler-preview" x={6} y={6} width={T - 12} height={T - 12} rx={20} />}
             </g>
-            {preview?.has(i) && <rect className="filler-preview" x={6} y={6} width={T - 12} height={T - 12} rx={20} />}
-          </g>
-        );
-      })}
-      {[0, 1].map((seat) => {
-        const waving = !!before && last?.seat === seat;
-        const d = outline(board, seat);
-        return (
-          <g key={`${seat}-${waving ? move : 'still'}`} className={cn('pointer-events-none', waving && 'filler-line', winners && !winners.includes(seat) && 'filler-lost')} fill="none" strokeLinecap="round" strokeLinejoin="round">
-            {/* Clipped to the land itself, so where two lands meet both lines show side by side. */}
-            <clipPath id={`${id}-${seat}`}>
-              <path d={land(board, seat)} />
-            </clipPath>
-            <g clipPath={`url(#${id}-${seat})`}>
-              <path d={d} stroke="#150b2b" strokeWidth={31} />
-              <path d={d} stroke={winners?.includes(seat) ? '#ffd84d' : '#ffffff'} strokeWidth={22} strokeDasharray={seat ? '24 26' : undefined} strokeLinecap="butt" className={winners?.includes(seat) ? 'filler-won' : undefined} />
-              <path d={d} stroke="#150b2b" strokeWidth={6} />
+          );
+        })}
+        {[0, 1].map((seat) => {
+          const waving = !!before && last?.seat === seat;
+          const d = outline(board, seat);
+          return (
+            <g key={`${seat}-${waving ? move : 'still'}`} className={cn('pointer-events-none', waving && 'filler-line', winners && !winners.includes(seat) && 'filler-lost')} fill="none" strokeLinecap="round" strokeLinejoin="round">
+              {/* Clipped to the land itself, so where two lands meet both lines show side by side. */}
+              <clipPath id={`${id}-${seat}`}>
+                <path d={land(board, seat)} />
+              </clipPath>
+              <g clipPath={`url(#${id}-${seat})`}>
+                <path d={d} stroke="#150b2b" strokeWidth={31} />
+                <path d={d} stroke={winners?.includes(seat) ? '#ffd84d' : '#ffffff'} strokeWidth={22} strokeDasharray={seat ? '24 26' : undefined} strokeLinecap="butt" className={winners?.includes(seat) ? 'filler-won' : undefined} />
+                <path d={d} stroke="#150b2b" strokeWidth={6} />
+              </g>
             </g>
-          </g>
-        );
-      })}
-      {[0, 1].map((seat) => {
-        const c = corner(board, seat);
-        return (
-          <g key={seat} transform={`translate(${((c % board.cols) + 0.5) * T} ${(Math.floor(c / board.cols) + 0.5) * T})`} className="pointer-events-none">
-            <circle r={31} fill="#ffffff" stroke="#150b2b" strokeWidth={5} strokeDasharray={seat ? '9 7' : undefined} />
-            {winners?.includes(seat) ? (
-              <path d="M-19 13H19L22-12 10-2 0-17-10-2-22-12Z" fill="#e59a00" stroke="#6b4300" strokeWidth={3} strokeLinejoin="round" />
-            ) : (
-              <text y={13} textAnchor="middle" fontSize={38} fontWeight={800} fill="#150b2b" className="font-heading">
-                {seat + 1}
-              </text>
-            )}
-          </g>
-        );
-      })}
+          );
+        })}
+        {[0, 1].map((seat) => {
+          const c = corner(board, seat);
+          return (
+            <g key={seat} transform={`translate(${((c % board.cols) + 0.5) * T} ${(Math.floor(c / board.cols) + 0.5) * T})${flip ? ' rotate(180)' : ''}`} className="pointer-events-none">
+              <circle r={31} fill="#ffffff" stroke="#150b2b" strokeWidth={5} strokeDasharray={seat ? '9 7' : undefined} />
+              {winners?.includes(seat) ? (
+                <path d="M-19 13H19L22-12 10-2 0-17-10-2-22-12Z" fill="#e59a00" stroke="#6b4300" strokeWidth={3} strokeLinejoin="round" />
+              ) : (
+                <text y={13} textAnchor="middle" fontSize={38} fontWeight={800} fill="#150b2b" className="font-heading">
+                  {seat + 1}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </g>
     </svg>
   );
 }
@@ -352,40 +364,41 @@ function Badge({ seat, color, className }: { seat: number; color: number; classN
   );
 }
 
-/** Both scores, filling from each end toward the half they need to pass. */
-function ScoreBar({ board, score, seats }: { board: Board; score: [number, number]; seats: SeatView[] }) {
+/** Both scores, yours on the left, filling from each end toward the half they need to pass. */
+function ScoreBar({ board, score, seats, order }: { board: Board; score: [number, number]; seats: SeatView[]; order: [number, number] }) {
   const total = board.cells.length;
+  const [left, right] = order;
   const need = Math.floor(total / 2) + 1;
   return (
-    <div className="flex flex-col gap-1" role="group" aria-label={`${seats[0]?.name} ${score[0]}, ${seats[1]?.name} ${score[1]}. ${need} to win.`}>
+    <div className="flex flex-col gap-1" role="group" aria-label={`${seats[left]?.name} ${score[left]!}, ${seats[right]?.name} ${score[right]!}. ${need} to win.`}>
       <div className="flex items-center gap-2" aria-hidden>
-        <span className="font-heading min-w-7 text-2xl leading-none font-bold tabular-nums">{score[0]}</span>
+        <span className="font-heading min-w-7 text-2xl leading-none font-bold tabular-nums">{score[left]!}</span>
         <span className="bg-muted relative h-5 flex-1 overflow-hidden rounded-full border">
-          {[0, 1].map((i) => (
+          {order.map((i) => (
             <span
               key={i}
-              className={cn('filler-meter absolute inset-y-0', i ? 'right-0 rounded-l-full' : 'left-0 rounded-r-full')}
+              className={cn('filler-meter absolute inset-y-0', i === right ? 'right-0 rounded-l-full' : 'left-0 rounded-r-full')}
               style={{ width: `${(score[i]! / total) * 100}%`, background: CANDY[colorOf(board, i)]!.paint }}
             />
           ))}
           <span className="bg-foreground absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2" />
         </span>
-        <span className="font-heading min-w-7 text-right text-2xl leading-none font-bold tabular-nums">{score[1]}</span>
+        <span className="font-heading min-w-7 text-right text-2xl leading-none font-bold tabular-nums">{score[right]!}</span>
       </div>
       <div className="text-muted-foreground flex justify-between gap-2 text-xs" aria-hidden>
-        <span className="min-w-0 flex-1 truncate">{seats[0]?.name}</span>
+        <span className="min-w-0 flex-1 truncate">{seats[left]?.name}</span>
         <span className="shrink-0 font-semibold">{need} to win</span>
-        <span className="min-w-0 flex-1 truncate text-right">{seats[1]?.name}</span>
+        <span className="min-w-0 flex-1 truncate text-right">{seats[right]?.name}</span>
       </div>
     </div>
   );
 }
 
-function Players({ t, board, score, turn, winners }: { t: TableView<View>; board: Board; score: [number, number]; turn: number | null; winners: number[] | null }) {
+function Players({ t, order, board, score, turn, winners }: { t: TableView<View>; order: [number, number]; board: Board; score: [number, number]; turn: number | null; winners: number[] | null }) {
   const need = Math.floor(board.cells.length / 2) + 1;
   return (
     <section className="bg-card shadow-card flex flex-col gap-2 rounded-2xl border p-4" aria-label="Players">
-      {[0, 1].map((i) => {
+      {order.map((i) => {
         const s = t.seats[i]!;
         return (
           <div key={i} className={cn('flex items-center gap-3 rounded-xl p-1.5', turn === i && 'bg-highlight text-highlight-foreground')}>
