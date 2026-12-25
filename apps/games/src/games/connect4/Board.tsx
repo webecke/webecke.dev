@@ -2,15 +2,18 @@
  * Connect 4's board: discs falling behind a chunky blue plate and showing through its
  * holes, the next disc hovering over the column you point at, each drop playing out one
  * after another, the winning lines lit up, and beside it the players and the drops so far.
+ * A tap picks a column and Send, at the top right, drops the disc; with Auto-send on, the
+ * tap does both.
  */
-import { cn } from '@webecke/ui';
-import { Timer } from 'lucide-react';
+import { Button, cn } from '@webecke/ui';
+import { Send, Timer } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { CELLS, COLS, ROWS, cellAt, colOf, landing, rowOf, type LogEntry, type Options, type View } from '../../../shared/connect4';
 import type { TableView } from '../../../shared/table/online';
 import type { BoardProps } from '../../table/pages';
 import { SeatFace } from '../../table/parts';
 import { Chip, Disc, SIDES } from './Disc';
+import { useAutoSend } from './autoSend';
 
 /** The drawing: a cell is 100 wide, with room on top for the hovering disc and a foot below. */
 const CELL = 100;
@@ -49,6 +52,13 @@ export function Board({ t: table, onMove, stamp, fresh }: BoardProps<View, Optio
   const waiting = sent?.n === v.log.length;
   const yourMove = !!onMove && t.you !== null && v.turn === t.you && !over && settled && !waiting;
   const [aim, setAim] = useState<number | null>(null);
+  const [auto, setAuto] = useAutoSend();
+  /** The column picked but not sent yet. */
+  const [pick, setPick] = useState<number | null>(null);
+  const picked = yourMove && !auto ? pick : null;
+
+  // A pick is for one move: it goes once any disc drops or a new game starts.
+  useEffect(() => setPick(null), [v.log.length, t.round]);
 
   // If a move never comes back (lost on the way, or refused), let them try again.
   useEffect(() => {
@@ -76,12 +86,19 @@ export function Board({ t: table, onMove, stamp, fresh }: BoardProps<View, Optio
   function drop(col: number) {
     if (!yourMove || landing(cells, col) < 0) return;
     setSent({ n: v.log.length, col });
+    setPick(null);
     onMove!({ col });
+  }
+
+  function choose(col: number) {
+    if (!yourMove || landing(cells, col) < 0) return;
+    if (auto) drop(col);
+    else setPick(col);
   }
 
   // The disc waiting above the board: over the column it's about to fall in, or the one pointed at.
   const coming = v.log[shown];
-  const pointed = aim !== null && landing(cells, aim) >= 0 ? aim : null;
+  const pointed = picked ?? (aim !== null && landing(cells, aim) >= 0 ? aim : null);
   const hover = shown > landed
     ? null
     : coming
@@ -94,11 +111,23 @@ export function Board({ t: table, onMove, stamp, fresh }: BoardProps<View, Optio
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="flex flex-col gap-2">
-        <div className="flex min-h-9 items-center justify-between gap-2">
-          <Status t={t} over={over} coming={coming} settled={settled} />
-          <TurnClock timeLeft={settled && !over ? v.timeLeft : null} stamp={stamp} />
+        <div className="flex min-h-9 items-start justify-between gap-3">
+          <div className="flex min-h-11 min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+            <Status t={t} over={over} coming={coming} settled={settled} />
+            <TurnClock timeLeft={settled && !over ? v.timeLeft : null} stamp={stamp} />
+          </div>
+          {t.you !== null && !over && (
+            <div className="flex shrink-0 flex-col items-end sm:flex-row-reverse sm:items-center sm:gap-4">
+              {!auto && (
+                <Button size="lg" className="min-w-32" disabled={picked === null} aria-label={picked === null ? 'Send: pick a column first' : `Send: drop in column ${picked + 1}`} onClick={() => picked !== null && drop(picked)}>
+                  <Send /> Send
+                </Button>
+              )}
+              <AutoSend on={auto} onChange={(on) => (setPick(null), setAuto(on))} />
+            </div>
+          )}
         </div>
-        <div ref={box} className="relative mx-auto w-full scroll-my-4 max-w-[calc((100svh-17.5rem)*0.92)] min-w-0">
+        <div ref={box} className="relative mx-auto w-full scroll-my-4 max-w-[calc((100svh-20rem)*0.92)] min-w-0">
           <svg viewBox={`0 0 ${W} ${H}`} className="block w-full select-none" aria-hidden>
             <defs>
               <linearGradient id="c4-plate" x1="0" y1="0" x2="0" y2="1">
@@ -110,7 +139,7 @@ export function Board({ t: table, onMove, stamp, fresh }: BoardProps<View, Optio
             {/* Seen through the holes. */}
             <rect x={SIDE} y={TOP + SIDE} width={COLS * CELL} height={ROWS * CELL} className="c4-back" />
             {target !== null && (
-              <g transform={`translate(${colX(colOf(target))} ${rowY(rowOf(target))})`} opacity={0.35}>
+              <g transform={`translate(${colX(colOf(target))} ${rowY(rowOf(target))})`} opacity={picked !== null ? 0.65 : 0.35}>
                 <Disc seat={v.turn} />
               </g>
             )}
@@ -143,7 +172,7 @@ export function Board({ t: table, onMove, stamp, fresh }: BoardProps<View, Optio
                 {won.size > 0 && !won.has(c) && cells[c]! >= 0 && <circle r={HOLE} fill="#0b1a4d" opacity={0.45} />}
               </g>
             ))}
-            {aim !== null && yourMove && <rect x={colX(aim) - CELL / 2} y={TOP + 4} width={CELL} height={PLATE_H - 13} rx={18} fill="#ffffff" opacity={0.12} />}
+            {yourMove && (picked ?? aim) !== null && <rect x={colX((picked ?? aim)!) - CELL / 2} y={TOP + 4} width={CELL} height={PLATE_H - 13} rx={18} fill="#ffffff" opacity={0.12} />}
             {last && !won.size && <circle cx={colX(last.col)} cy={rowY(last.row)} r={HOLE + 1} fill="none" stroke="#ffffff" strokeWidth={6} />}
             {[...won].map((c) => (
               <circle key={c} className="c4-won" cx={colX(colOf(c))} cy={rowY(rowOf(c))} r={HOLE + 2} fill="none" stroke="#ffffff" strokeWidth={9} />
@@ -155,11 +184,11 @@ export function Board({ t: table, onMove, stamp, fresh }: BoardProps<View, Optio
                 return <line key={a} className="c4-line" pathLength={1} x1={colX(colOf(a))} y1={rowY(rowOf(a))} x2={colX(colOf(z))} y2={rowY(rowOf(z))} stroke="#ffffff" strokeWidth={12} strokeLinecap="round" />;
               })}
           </svg>
-          <Columns cells={cells} play={t.you !== null} ready={yourMove} onAim={setAim} onDrop={drop} />
+          <Columns cells={cells} play={t.you !== null} ready={yourMove} picked={picked} onAim={setAim} onChoose={choose} />
         </div>
-        <p className="text-muted-foreground min-h-5 text-center text-sm">{hint(v, over, yourMove)}</p>
+        <p className="text-muted-foreground min-h-5 text-center text-sm">{hint(v, over, yourMove, auto, picked)}</p>
         <p className="sr-only" aria-live="polite">
-          {settled ? announce(t, last, over) : ''}
+          {picked !== null ? `Column ${picked + 1} picked. Press Send to drop your disc.` : settled ? announce(t, last, over) : ''}
         </p>
       </div>
       <div className="flex flex-col gap-4">
@@ -204,8 +233,8 @@ function useReplay(log: LogEntry[], fresh: boolean, mine: number) {
   return now;
 }
 
-/** The columns, top to bottom, as buttons: arrows move between them, Enter or a tap drops. */
-function Columns({ cells, play, ready, onAim, onDrop }: { cells: number[]; play: boolean; ready: boolean; onAim: (col: number | null) => void; onDrop: (col: number) => void }) {
+/** The columns, top to bottom, as buttons: arrows move between them, Enter or a tap chooses one. */
+function Columns({ cells, play, ready, picked, onAim, onChoose }: { cells: number[]; play: boolean; ready: boolean; picked: number | null; onAim: (col: number | null) => void; onChoose: (col: number) => void }) {
   const [at, setAt] = useState(3);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const onKey = (e: KeyboardEvent) => {
@@ -230,6 +259,7 @@ function Columns({ cells, play, ready, onAim, onDrop }: { cells: number[]; play:
             tabIndex={at === col ? 0 : -1}
             aria-label={label}
             aria-disabled={!can}
+            aria-pressed={picked === col}
             className={cn('focus-visible:ring-ring min-w-0 flex-1 touch-manipulation rounded-xl focus-visible:ring-4 focus-visible:outline-none', can ? 'cursor-pointer' : 'cursor-default')}
             onPointerEnter={(e) => e.pointerType === 'mouse' && onAim(col)}
             onPointerLeave={() => onAim(null)}
@@ -239,11 +269,23 @@ function Columns({ cells, play, ready, onAim, onDrop }: { cells: number[]; play:
               if (e.currentTarget.matches(':focus-visible')) onAim(col);
             }}
             onBlur={() => onAim(null)}
-            onClick={() => onDrop(col)}
+            onClick={() => onChoose(col)}
           />
         );
       })}
     </div>
+  );
+}
+
+/** The switch between Send and one-tap play. */
+function AutoSend({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)} className="focus-visible:ring-ring flex min-h-11 cursor-pointer items-center gap-2 rounded-lg text-sm font-semibold focus-visible:ring-4 focus-visible:outline-none">
+      Auto-send
+      <span className={cn('flex h-7 w-12 items-center rounded-full border p-0.5 transition-colors motion-reduce:transition-none', on ? 'bg-primary border-primary' : 'bg-input')} aria-hidden>
+        <span className={cn('size-5.5 rounded-full bg-white shadow transition-transform motion-reduce:transition-none', on && 'translate-x-5')} />
+      </span>
+    </button>
   );
 }
 
@@ -268,11 +310,12 @@ function announce(t: TableView<View>, last: LogEntry | null, over: boolean): str
   return what + (over ? endText(t) : moveText(t));
 }
 
-function hint(v: View, over: boolean, yourMove: boolean): string {
+function hint(v: View, over: boolean, yourMove: boolean, auto: boolean, picked: number | null): string {
   if (over) return '';
+  if (picked !== null) return 'Tap Send to drop it, or pick another column.';
   const last = v.log[v.log.length - 1];
   if (last?.auto) return 'Time ran out, so that disc dropped in a random column.';
-  return yourMove ? 'Tap a column to drop your disc.' : 'First to line up 4 wins.';
+  return yourMove ? (auto ? 'Tap a column to drop your disc.' : 'Tap a column, then tap Send.') : 'First to line up 4 wins.';
 }
 
 function Status({ t, over, coming, settled }: { t: TableView<View>; over: boolean; coming?: LogEntry; settled: boolean }) {
