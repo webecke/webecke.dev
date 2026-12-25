@@ -208,7 +208,7 @@ export function CountUp({ value, delay = 0, ms = 1100, plus, className }: { valu
       <span
         aria-hidden
         className={cn('quest-count tabular-nums', plus && 'quest-count-plus')}
-        style={{ '--n': value, animationDelay: `${delay}s`, animationDuration: `${ms}ms` } as Vars}
+        style={{ '--quest-n': value, animationDelay: `${delay}s`, animationDuration: `${ms}ms` } as Vars}
       />
     </span>
   );

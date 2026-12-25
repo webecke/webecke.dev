@@ -4450,7 +4450,7 @@ html.play-full .party-pause {
  * settled card: every element's own style is its resting place, and the keyframes only
  * say where it comes from.
  */
-@property --n {
+@property --quest-n {
   syntax: '<integer>';
   inherits: false;
   initial-value: 0;
@@ -4547,11 +4547,11 @@ html.play-full .party-pause {
 .quest-portrait-gold { filter: drop-shadow(0 0 2.4rem rgb(255 210 100 / 0.65)); }
 
 /* A number counting up (CountUp). */
-.quest-count { counter-reset: quest-n var(--n); animation: quest-count 1s ease-out both; }
+.quest-count { counter-reset: quest-n var(--quest-n); animation: quest-count 1s ease-out both; }
 .quest-count::after { content: counter(quest-n); }
 .quest-count-plus::before { content: '+'; }
 @keyframes quest-count {
-  0% { --n: 0; opacity: 0; }
+  0% { --quest-n: 0; opacity: 0; }
   8% { opacity: 1; }
 }
 
