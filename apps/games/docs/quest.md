@@ -32,7 +32,7 @@ itself.
 | --- | --- |
 | **Quest** | One game of Webecke Quest, inside a party room |
 | **Map** | Where the game happens. Each map has its own shape and its own theme |
-| **Piece** | What moves on the map: a player, or a team. A little token (a potato, a surf boat, a cheese…) in the team's color, dressed for the map |
+| **Piece** | What moves on the map: a player, or a team. A little token (a lantern, a potato, a surf boat…) in the team's color, dressed for the map. Never the Box: that's the prize |
 | **Marbles** | The money. Won in minigames and found on the map |
 | **Box** | What wins. A plain brown shipping box, bought with marbles |
 | **Power-up** | Something a piece carries and uses on its turn: another die, an extra roll, a shield |
@@ -80,9 +80,10 @@ picked, and opens once the host's Settings fit.
   Moving a team's maker hands the picks to its next person, as leaving does. Anyone else
   gets "Only the host can move people.", and a full team "That team is full.".
 - **No two teams have the same piece or the same color.** 14 pieces (`TOKEN_IDS` in
-  `shared/quest/tokens.ts`): the Box, a potato, a surf boat, a cheese, a duck, a marble,
+  `shared/quest/tokens.ts`): a lantern, a potato, a surf boat, a cheese, a duck, a marble,
   a goat bell, a truck, a rocket, a teapot, a sushi roll, a mushroom, a pinecone and a
-  cactus. 12 colors (`COLOR_IDS`): red, orange, yellow, lime, green, teal, sky, blue,
+  cactus. The Box used to be a piece too; it's only the prize now, and a game saved back
+  then reads its Box piece as the lantern (`OLD_TOKENS`). 12 colors (`COLOR_IDS`): red, orange, yellow, lime, green, teal, sky, blue,
   purple, pink, brown and white.
 - **The host can change the settings** while people pick (`{ t: 'settings', settings }`):
   the map, rounds, teams and Bonus Boxes. Changing the teams keeps people together where it
@@ -121,8 +122,13 @@ picked, and opens once the host's Settings fit.
    your phone asks which way: each way is a letter in a colored badge (A, B), and the TV
    draws a big arrow down the start of each way with the same badge, so everyone can see
    which is which. A turn has 20 seconds to roll, or the die rolls itself.
-3. **The space you land on does its thing** (see "Goat Mountain"). Passing the Box with
-   enough marbles buys it on the way; passing a Shop stops you there to decide.
+3. **The space you land on does its thing** (see "Goat Mountain"). Passing a Shop stops
+   you there to decide. **Reaching the Box** (passing or landing on its space) with enough
+   marbles stops you there too: your phone shows **Buy the Box (20 marbles)** and **Skip**,
+   and the TV shows the offer (who, what it costs, what they have and what they'd have
+   left) so the room sees the moment. In a team, whoever is rolling decides. It has the
+   same 15 seconds as a fork or the Shop, and time's up buys it: Boxes win the game. Then
+   you walk on with the steps you had left. Without the marbles, nothing stops you.
 4. **The minigame.** The TV shows its name, a one-line how-to and the controls, and phones
    say Ready. It starts when everyone's ready, or after 15 seconds. Then phones and TV
    switch to the minigame, with a thin Quest strip (round, marbles) on the TV.
@@ -167,14 +173,17 @@ take up to 16 people and threes up to 24.
 A **line**: one way from the start to the summit, about 20 spaces, with two forks. Each
 fork has a short, steep way (fewer spaces, more Thorns) and a long, easy one.
 
-**The Box waits at the summit.** Reach it (passing counts) with 20 marbles and you buy a
-Box, then go back to the start. Arrive with less and you go back to the start anyway, with
-your marbles. Steps left over keep going from the start: a 6 with 4 to go at the summit
-walks 4 more from the bottom. So a climb is only worth making if you saved up, and "two spaces from the top
+**The Box waits at the summit.** Reach it (passing counts) with 20 marbles and you're
+offered a Box: buy it or skip it, then go back to the start. Arrive with less and you go
+back to the start anyway, with your marbles. Land right on the summit (no steps left) and
+it pays 10 marbles first, so 10 can be enough to buy. Steps left over keep going from the
+start: a 6 with 4 to go at the summit walks 4 more from the bottom. The slide down isn't a
+landing, so it doesn't pay Start's marbles. So a climb is only worth making if you saved up, and "two spaces from the top
 with 14 marbles" is a real worry. Buying one tears the Box open on the TV: inside, a Box.
 
 | Space | What it does |
 | --- | --- |
+| **Start** | +8 marbles for landing on it (not for passing it, or starting there) |
 | **Marbles** | +3 marbles |
 | **Thorns** | −3 marbles (never below 0) |
 | **Power-up** | A random power-up, free |
@@ -182,6 +191,7 @@ with 14 marbles" is a real worry. Buying one tears the Box open on the TV: insid
 | **Duel** | Pick another piece to duel (see "Duels") |
 | **Surprise** | A card from the Surprise deck, shown on the TV |
 | **Fork** | Pick a way |
+| **Box space** | The summit, a beach, a room: +10 marbles for landing on it, the Box there or not; the Box is offered here when it's here |
 
 **Surprise cards** are short and happen to everyone or to you: a marble shower (everyone
 +2), a rockslide (back 3 spaces), a gust (swap places with a random goat), a gift (give 5
@@ -214,17 +224,18 @@ the top-left corner, where the TV's die shows).
 
 On both, **the Box sits on one beach or room** at a time, drawn standing on that space (goats
 there stand either side of it). Passing it or landing on it with
-20 marbles buys it, and you keep walking. Then it's delivered to another beach or room,
+20 marbles offers it: buy it or skip it, and you keep walking. Then it's delivered to another beach or room,
 picked with the game's dice, never the same one and, where there's room, at least 5 steps
 away (`BOX_FAR`), so nobody can camp on it. On the Isles it also washes up at most 10 steps
 ahead of a goat who could buy it next (`boxAhead`; the buyer, if nobody else has 20
 marbles): everyone sails round the same way, so a Box washed up just behind the pack would
 otherwise wait a whole lap. The TV shows it washing up or beaming in
 (`deliver`, 3 seconds). Passing it without 20 marbles does nothing; landing on it without
-says so. **Landing on a beach or room without the Box pays 5 marbles** (`EMPTY_SPOT_MARBLES`;
-not for passing it, and not on the one you just bought the Box on). Nobody slides back to the
-start, and a buyer may buy it twice in one turn if it lands ahead of them and they still
-have the marbles.
+says so. **Landing on any beach or room pays 10 marbles, the Box there or not**
+(`BOX_SPACE_MARBLES`; not for passing it). With the Box there, the 10 come first and then the
+offer, so the 10 can make the price. Nobody slides back to the
+start, and a buyer may be offered it twice in one turn if it lands ahead of them and they
+still have the marbles. The harbour and the docking bay are Start: landing there pays 8.
 
 The TV's big moments (the round card, a Box bought, the payout…) are set in the map's
 scene: the mountain at dusk, sunset over the sea and Skull Island, or space round the
@@ -319,7 +330,7 @@ others during a duel, or people watching) sees it on the TV.
 ## People coming and going
 
 - **Someone's phone goes** mid-Quest: their piece stays. The die rolls itself on their turn,
-  forks take the first way, the Shop and Duel spaces pass, and they come last in minigames
+  forks take the first way, the Shop and Duel spaces pass, the Box is bought if they can pay, and they come last in minigames
   until they're back. In a team, their teammates carry on for them.
 - **During the pick step,** someone who arrives picks like everyone else (solo, they get
   their own piece at once), and someone who leaves frees their spot; a team left empty is
@@ -425,7 +436,7 @@ Small changes inside `apps/games/` (`shared/party/`, `worker/party/`), each test
   power-ups) and the round. During a minigame, the minigame's TV screen with the Quest
   strip.
 - **Phone:** first the pick step. Then your piece's marbles, Boxes, power-ups and place; on your turn, power-ups,
-  the die and the fork; the Shop, the Box and the Duel when you reach them; Ready on the
+  the die and the fork; the Shop, the Box (Buy or Skip) and the Duel when you reach them; Ready on the
   intro card (or that you're sitting it out); then the minigame's phone screen.
 
 ## Build order

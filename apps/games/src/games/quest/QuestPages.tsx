@@ -37,7 +37,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { MAX_POWER_UPS, POWER_UP_IDS, POWER_UPS, type PowerUpId } from '../../../shared/quest/items';
-import { MAP_IDS, MAP_W, stepsFrom, type QuestMap } from '../../../shared/quest/map';
+import { MAP_H, MAP_IDS, MAP_W, stepsFrom, type QuestMap } from '../../../shared/quest/map';
 import { MOUNTAIN_SAFE } from '../../../shared/quest/maps/mountain';
 import { MAPS } from '../../../shared/quest/maps/index';
 import { MINIGAMES, type MinigameId } from '../../../shared/quest/minigames/index';
@@ -375,7 +375,7 @@ function Board({ v, play, className }: { v: QuestView; play: Playback; className
   const boxAt = delivering ? [delivering.from, delivering.to] : [box.id];
   const outfit = MAP_WORDS[v.map].outfit;
   // The camera: in close on whoever's turn it is (or the goat hopping), the whole map between turns.
-  const turnOn = t && (v.phase === 'roll' || v.phase === 'fork' || v.phase === 'shop' || v.phase === 'duel' || v.phase === 'moved');
+  const turnOn = t && (v.phase === 'roll' || v.phase === 'fork' || v.phase === 'shop' || v.phase === 'box' || v.phase === 'duel' || v.phase === 'moved');
   const focus = questShot(map, { at: play.at, piece: play.hopping ?? (turnOn ? t.piece : null), fork: forkShown, deliver: delivering });
   return (
     <QuestBoard map={map} highlight={highlight} focus={focus} className={className} under={forkShown !== null && <ForkArrowBodies map={map} fork={forkShown} />}>
@@ -674,7 +674,8 @@ export function eventLine(e: QuestEvent, v: QuestView): string | null {
   const who = pieceName(v.pieces[e.piece], e.piece);
   switch (e.t) {
     case 'space':
-      if (e.kind === 'boxspot') return `${who} found ${e.marbles} marbles at an empty Box spot`;
+      if (e.kind === 'boxspot' || e.kind === 'summit') return `${who} landed ${MAP_WORDS[v.map].landed}: ${e.marbles} marbles`;
+      if (e.kind === 'start') return `${who} landed on Start: ${e.marbles} marbles`;
       return e.marbles > 0 ? `${who} found ${e.marbles} marbles` : e.marbles < 0 ? `${who} hit thorns: ${-e.marbles} marbles lost` : `${who} got pricked by thorns`;
     case 'item':
       return e.how === 'found'
@@ -687,6 +688,7 @@ export function eventLine(e: QuestEvent, v: QuestView): string | null {
               ? `${who} put the ${POWER_UPS[e.item].name} back`
             : `${who}’s pockets are full: 3 marbles instead`;
     case 'box':
+      if (e.skipped) return `${who} let the Box go`;
       return e.bought ? `${who} bought a Box!` : `${who} reached ${MAPS[v.map].boxMoves ? 'the Box' : 'the summit'} without ${v.box.price} marbles`;
     case 'deliver':
       return MAP_WORDS[v.map].moved ?? 'The Box moves';
@@ -915,6 +917,8 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
     }
     case 'shop':
       return <Shop v={v} myTurn={myTurn} turnName={turnName} send={send} disabled={disabled} />;
+    case 'box':
+      return <BoxOffer v={v} myTurn={myTurn} rolling={rolling} turnName={turnName} send={send} disabled={disabled} />;
     case 'duel':
       return <DuelPick v={v} myTurn={myTurn} turnName={turnName} send={send} disabled={disabled} />;
     case 'moved':
@@ -1085,6 +1089,44 @@ function Shop({ v, myTurn, turnName, send, disabled }: { v: QuestView; myTurn: b
       <Button size="lg" onClick={() => act(send, { t: 'done' })} disabled={disabled}>
         {v.turn!.left > 0 ? 'Done: keep going' : 'Done'}
       </Button>
+      <Countdown ms={v.endsIn} />
+    </Panel>
+  );
+}
+
+/** At the Box with the marbles for it: whoever's rolling buys it or skips it; everyone else watches. */
+function BoxOffer({ v, myTurn, rolling, turnName, send, disabled }: { v: QuestView; myTurn: boolean; rolling: boolean; turnName: string; send: Send; disabled: boolean }) {
+  const t = v.turn!;
+  const p = v.pieces[t.piece]!;
+  const price = v.box.price;
+  const roller = p.players.find((q) => q.key === t.roller)?.name ?? 'Your teammate';
+  if (!rolling)
+    return (
+      <Panel title={myTurn ? 'The Box!' : `${turnName} can buy the Box`} icon={<BoxGlyph className="size-6" />}>
+        <p className="text-muted-foreground">{myTurn ? `${roller} decides whether to buy it.` : 'Watch the TV.'}</p>
+        <Countdown ms={v.endsIn} />
+      </Panel>
+    );
+  return (
+    <Panel title="The Box!" icon={<BoxGlyph className="size-6" />}>
+      <div className="flex items-center gap-4">
+        <BoxGlyph className="size-20 shrink-0" />
+        <p>
+          Buy the Box for <Marbles n={price} className="font-semibold" />? You have <Marbles n={p.marbles} className="font-semibold" />, so{' '}
+          <Marbles n={p.marbles - price} className="font-semibold" /> left after.
+        </p>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Button size="lg" onClick={() => act(send, { t: 'box', buy: true })} disabled={disabled} autoFocus>
+          Buy the Box ({price} marbles)
+        </Button>
+        <Button size="lg" variant="outline" onClick={() => act(send, { t: 'box', buy: false })} disabled={disabled}>
+          <SkipForward /> Skip
+        </Button>
+      </div>
+      <p className="text-muted-foreground text-sm">
+        {t.left > 0 ? `Then ${t.left} ${t.left === 1 ? 'step' : 'steps'} more. ` : ''}Time’s up buys it.
+      </p>
       <Countdown ms={v.endsIn} />
     </Panel>
   );
@@ -1410,6 +1452,57 @@ function TvShop({ v, piece, marbles }: { v: QuestView; piece: number; marbles: n
   );
 }
 
+/** The TV has played a goat's way to `space`, and is showing nothing else: its die has landed, it's standing there, no toast. */
+const arrived = (play: Playback, piece: number, space: number) =>
+  !play.die?.rolling && play.hopping === null && !play.showing && play.at[piece]?.to === space && play.at[piece]!.t >= 1;
+
+/**
+ * The Box offered, on the TV, while whoever's rolling decides on their phone: who, what it
+ * costs, what they have and what they'd have left, so the room sees the moment. A strip
+ * across the bottom of the board, or across the top when the Box is low on the map, so the
+ * camera's view of the goat beside the Box stays clear.
+ */
+function TvBoxOffer({ v, piece, marbles }: { v: QuestView; piece: number; marbles: number }) {
+  const p = v.pieces[piece]!;
+  const price = v.box.price;
+  const roller = p.players.length > 1 ? p.players.find((q) => q.key === p.roller) : undefined;
+  const name = pieceName(p, piece);
+  const low = (MAPS[v.map].spaces[v.box.space]?.y ?? 0) > MAP_H * 0.75;
+  return (
+    <section
+      className={cn(
+        'quest-glass quest-toast absolute inset-x-0 mx-auto flex w-fit max-w-[94%] items-center gap-6 rounded-[2rem] py-4 pr-8 pl-5 text-white shadow-2xl ring-4 ring-(--brand-accent)/60',
+        low ? 'top-24' : 'bottom-6',
+      )}
+      aria-label={`${name} can buy the Box`}
+    >
+      <BoxGlyph className="quest-pop size-24 shrink-0 drop-shadow-lg" />
+      <div className="min-w-0">
+        <h2 className="font-heading flex items-center gap-3 text-5xl leading-tight font-bold">
+          <TeamChip p={p} className="size-14" /> {name}: buy the Box?
+        </h2>
+        <p className="mt-1 text-2xl opacity-85">{roller ? `${roller.name} decides on their phone.` : 'Buy it or skip it on the phone.'} Time’s up buys it.</p>
+      </div>
+      <dl className="flex shrink-0 gap-2 text-2xl">
+        {(
+          [
+            ['It costs', price, true],
+            ['Has', marbles, true],
+            ['Left after', Math.max(0, marbles - price), false],
+          ] as const
+        ).map(([label, n, bold]) => (
+          <div key={label} className="flex flex-col items-center rounded-2xl bg-black/25 px-4 py-2">
+            <dt className="text-lg opacity-80">{label}</dt>
+            <dd>
+              <Marbles n={n} className={bold ? 'font-bold' : undefined} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 function Toast({ e, v }: { e: QuestEvent; v: QuestView }) {
   const line = eventLine(e, v);
   if (!line) return null;
@@ -1424,7 +1517,7 @@ function Toast({ e, v }: { e: QuestEvent; v: QuestView }) {
       className={cn(
         'quest-toast absolute inset-x-0 mx-auto flex w-fit max-w-[92%] items-center gap-5 rounded-[2rem] px-8 py-4 text-white shadow-2xl',
         big ? 'top-1/2 -translate-y-1/2 bg-amber-600/95 py-8 text-6xl' : 'bottom-6 text-4xl',
-        !big && (good ? 'bg-emerald-700/90' : e.t === 'duel' ? 'bg-slate-900/90' : 'bg-rose-800/90'),
+        !big && (good ? 'bg-emerald-700/90' : e.t === 'duel' || (e.t === 'box' && e.skipped) ? 'bg-slate-900/90' : 'bg-rose-800/90'),
       )}
     >
       {p && <TeamChip p={p} className={big ? 'size-24' : 'size-16'} />}
@@ -1472,7 +1565,7 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
   const draw = mg?.id === 'quickdraw' && v.phase === 'minigame' ? (mg.view as { phase?: string; taps?: unknown[] } | null) : null;
   useCueOn(`draw-${draw?.phase ?? ''}`, draw?.phase === 'go' ? 'go' : null, sound.play);
   useCueOn(`draw-taps-${draw?.taps?.length ?? 0}`, draw?.taps?.length ? 'land' : null, sound.play);
-  useTicks(v.endsIn, v.phase === 'roll' || v.phase === 'intro' || v.phase === 'fork' || v.phase === 'duel', sound.play);
+  useTicks(v.endsIn, v.phase === 'roll' || v.phase === 'intro' || v.phase === 'fork' || v.phase === 'box' || v.phase === 'duel', sound.play);
 
   // A team as the big moments show it: its piece in its color, and its name.
   const who = (i: number): Who => ({ name: pieceName(v.pieces[i], i), token: v.pieces[i]?.token ?? null, color: colorOf(v.pieces[i]) });
@@ -1584,7 +1677,7 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
   }
 
   let status: ReactNode = null;
-  if (t && (v.phase === 'roll' || v.phase === 'fork' || v.phase === 'shop' || v.phase === 'duel' || v.phase === 'moved')) {
+  if (t && (v.phase === 'roll' || v.phase === 'fork' || v.phase === 'shop' || v.phase === 'box' || v.phase === 'duel' || v.phase === 'moved')) {
     const who = pieceName(v.pieces[t.piece], t.piece);
     const roller = people[t.roller ?? '']?.name;
     const team = v.pieces[t.piece]!.players.length > 1;
@@ -1599,6 +1692,8 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
               ? `${who}: ${MAP_WORDS[v.map].picking}`
               : v.phase === 'shop'
                 ? `${who} is shopping`
+                : v.phase === 'box'
+                  ? `${team && roller ? roller : who}: buy the Box for ${v.box.price} marbles?`
                 : v.phase === 'duel'
                   ? `${who} is picking a rival…`
                   : who}
@@ -1655,6 +1750,9 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
           </div>
         )}
         {boardLive && v.phase === 'duel' && t && play.hopping === null && !play.showing && <TvDuelPick v={v} piece={t.piece} counts={play.counts} />}
+        {boardLive && v.phase === 'box' && t && arrived(play, t.piece, v.pieces[t.piece]!.at) && (
+          <TvBoxOffer v={v} piece={t.piece} marbles={play.counts[t.piece]?.marbles ?? v.pieces[t.piece]!.marbles} />
+        )}
         {boardLive && play.showing && <Toast e={play.showing} v={v} />}
         {over && <div className="absolute inset-4 top-20">{over}</div>}
       </div>

@@ -7,7 +7,7 @@
  */
 import type { Activity } from '../party/activity';
 import { MINIGAMES } from './minigames/index';
-import { DEFAULT_SETTINGS, MAX_PIECES, apply, deadline, join, leave, parseMessage, parseSettings, result, start, timeout, view, type QuestData, type QuestMessage, type QuestSettings } from './rules';
+import { DEFAULT_SETTINGS, MAX_PIECES, apply, deadline, join, leave, parseMessage, parseSettings, result, start, timeout, upgrade, view, type QuestData, type QuestMessage, type QuestSettings } from './rules';
 
 export const questActivity: Activity<QuestData, QuestSettings, QuestMessage> = {
   id: 'quest',
@@ -23,15 +23,16 @@ export const questActivity: Activity<QuestData, QuestSettings, QuestMessage> = {
   settingsNow: (d) => d.settings,
   start: ({ players, settings }, ctx) => start(players, settings, ctx),
   parse: parseMessage,
-  apply: (d, from, msg, ctx) => apply(d, from.seat, from.host, msg, ctx, from.tvs),
-  join: (d, seat) => join(d, seat),
-  leave: (d, seat, ctx) => ({ data: leave(d, seat, ctx) }),
+  // Saved data may be from an older version (`upgrade`): each way in reads it as it is now.
+  apply: (d, from, msg, ctx) => apply(upgrade(d), from.seat, from.host, msg, ctx, from.tvs),
+  join: (d, seat) => join(upgrade(d), seat),
+  leave: (d, seat, ctx) => ({ data: leave(upgrade(d), seat, ctx) }),
   deadline,
   timeout: (d, ctx) => {
-    const next = timeout(d, ctx);
+    const next = timeout(upgrade(d), ctx);
     return next ? { data: next } : null;
   },
-  view,
+  view: (d, looking) => view(upgrade(d), looking),
   result,
   // A minigame's live moves (where each bee is, ten times a second), from a player to the
   // TVs, tagged with the minigame's id: never saved, and the rules don't need them.

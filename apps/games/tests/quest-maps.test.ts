@@ -15,8 +15,10 @@ import {
   BOX_PRICE,
   DEFAULT_SETTINGS,
   DELIVER_MS,
-  EMPTY_SPOT_MARBLES,
+  BOX_SPACE_MARBLES,
+  DECIDE_MS,
   SPACE_MARBLES,
+  START_MARBLES,
   TEAM_SIZES,
   apply,
   deadline,
@@ -253,6 +255,12 @@ const rollA = (d: QuestData, n: number, after: number[] = []) => {
   return send(d, roller(d), { t: 'roll' });
 };
 const me = (d: QuestData) => d.pieces[d.turn!.piece]!;
+/** The roller answers the Box offer, with `after` for the dice (where a bought Box goes). */
+const answer = (d: QuestData, buy: boolean, after: number[] = []) => {
+  expect(d.phase).toBe('box');
+  rolls = after;
+  return send(d, roller(d), { t: 'box', buy });
+};
 const since = (d: QuestData, n: number) => d.events.filter((e) => e.n > n);
 const kinds = (es: QuestEvent[]) => es.map((e) => e.t);
 
@@ -273,7 +281,14 @@ describe('the Box on Treasure Isles', () => {
   it('is bought by a goat passing it with the marbles: it washes up on another beach and the goat sails on', () => {
     let d = turnAt('isles', 1, BOX_PRICE + 1, 3);
     const n = d.nextEvent - 1;
-    d = rollA(d, 3, [0.99]); // 2, 3 (the Box), 4 (marbles); the Box goes to the last far beach
+    d = rollA(d, 3); // 2, 3 (the Box): offered, with 1 step left
+    expect(d.phase).toBe('box');
+    expect(me(d)).toMatchObject({ at: 3, boxes: 0, marbles: BOX_PRICE + 1 });
+    expect(d.turn!.left).toBe(1);
+    expect(kinds(since(d, n))).toEqual(['roll', 'move']);
+    // Its clock starts once the TV has shown the goat get there, as a fork's and the Shop's do.
+    expect(d.until).toBe(d.showUntil + DECIDE_MS);
+    d = answer(d, true, [0.99]); // bought; the Box goes to the last far beach; on to 4 (marbles)
     expect(me(d)).toMatchObject({ at: 4, boxes: 1, marbles: 1 + SPACE_MARBLES });
     expect(kinds(since(d, n))).toEqual(['roll', 'move', 'box', 'deliver', 'move', 'space']);
     const deliver = since(d, n).find((e) => e.t === 'deliver') as Extract<QuestEvent, { t: 'deliver' }>;
@@ -292,7 +307,7 @@ describe('the Box on Treasure Isles', () => {
       let d = turnAt('isles', 1, BOX_PRICE + 1, 3);
       // Everyone else rich, waiting on the south shore (30).
       d = { ...d, pieces: d.pieces.map((p, i) => (i === d.turn!.piece ? p : { ...p, at: 30, marbles: BOX_PRICE * 2 })) };
-      d = rollA(d, 3, [r]);
+      d = answer(rollA(d, 3), true, [r]);
       expect(me(d).boxes).toBe(1);
       const ahead = stepsFrom(ISLES, 30)[d.box.space]!;
       expect(ahead, `from 30 with ${r}`).toBeGreaterThanOrEqual(1);
@@ -305,7 +320,7 @@ describe('the Box on Treasure Isles', () => {
     for (const r of [0, 0.5, 0.99]) {
       let d = turnAt('isles', 1, BOX_PRICE + 1, 3);
       d = { ...d, pieces: d.pieces.map((p, i) => (i === d.turn!.piece ? p : { ...p, at: 30, marbles: 0 })) };
-      d = rollA(d, 3, [r]);
+      d = answer(rollA(d, 3), true, [r]);
       const ahead = stepsFrom(ISLES, 3)[d.box.space]!;
       expect(ahead).toBeGreaterThanOrEqual(BOX_FAR);
       expect(ahead).toBeLessThanOrEqual(ISLES.boxAhead!);
@@ -321,12 +336,72 @@ describe('the Box on Treasure Isles', () => {
       }
   });
 
-  it('is bought by a goat landing on it, and the turn ends there', () => {
+  it('pays a goat landing on it first, then offers it; bought, the turn ends there', () => {
     let d = turnAt('isles', 1, BOX_PRICE, 3);
+    const n = d.nextEvent - 1;
     d = rollA(d, 2);
-    expect(me(d)).toMatchObject({ at: 3, boxes: 1, marbles: 0 });
+    expect(kinds(since(d, n))).toEqual(['roll', 'move', 'space']);
+    expect(d.events.at(-1)).toMatchObject({ t: 'space', kind: 'boxspot', marbles: BOX_SPACE_MARBLES });
+    expect(me(d)).toMatchObject({ at: 3, marbles: BOX_PRICE + BOX_SPACE_MARBLES });
+    expect(d.turn!.left).toBe(0);
+    d = answer(d, true);
+    expect(me(d)).toMatchObject({ at: 3, boxes: 1, marbles: BOX_SPACE_MARBLES });
+    expect(kinds(since(d, n))).toEqual(['roll', 'move', 'space', 'box', 'deliver']);
     expect(d.box.space).not.toBe(3);
     expect(d.phase).toBe('moved');
+  });
+
+  it('offers it to a goat landing on it who can only pay with the landing’s marbles', () => {
+    let d = turnAt('isles', 1, BOX_PRICE - BOX_SPACE_MARBLES, 3);
+    d = rollA(d, 2);
+    expect(d.phase).toBe('box');
+    d = answer(d, true);
+    expect(me(d)).toMatchObject({ boxes: 1, marbles: 0 });
+  });
+
+  it('skipped when landing on it: the goat keeps the marbles, the Box stays, the turn ends', () => {
+    let d = turnAt('isles', 1, BOX_PRICE, 3);
+    d = answer(rollA(d, 2), false);
+    expect(me(d)).toMatchObject({ at: 3, boxes: 0, marbles: BOX_PRICE + BOX_SPACE_MARBLES });
+    expect(d.box.space).toBe(3);
+    expect(d.events.at(-1)).toMatchObject({ t: 'box', bought: false, skipped: true });
+    expect(d.phase).toBe('moved');
+  });
+
+  it('skipped when passing: the goat walks on with the steps it had left', () => {
+    let d = turnAt('isles', 1, BOX_PRICE + 1, 3);
+    d = rollA(d, 5); // 2, 3 (the Box), then 3 more: 4, 5, 6
+    expect(d.turn!.left).toBe(3);
+    d = answer(d, false);
+    expect(me(d)).toMatchObject({ at: 6, boxes: 0, marbles: BOX_PRICE + 1 + SPACE_MARBLES });
+    expect(d.box.space).toBe(3);
+    expect(d.events.filter((e) => e.t === 'move').slice(-2).map((e) => (e as { path: number[] }).path)).toEqual([[1, 2, 3], [3, 4, 5, 6]]);
+    expect(showMs(d.events.find((e) => e.t === 'box')!)).toBeLessThan(showMs({ n: 0, piece: 0, t: 'box', bought: false }));
+  });
+
+  it('is bought when time runs out on the offer, and the goat walks on', () => {
+    let d = turnAt('isles', 1, BOX_PRICE + 1, 3);
+    d = rollA(d, 3);
+    expect(d.phase).toBe('box');
+    d = wait(d);
+    expect(me(d)).toMatchObject({ at: 4, boxes: 1 });
+    expect(d.box.space).not.toBe(3);
+  });
+
+  it('takes the answer only from the goat whose turn it is, and only at the Box', () => {
+    let d = turnAt('isles', 1, BOX_PRICE + 1, 3);
+    const other = d.pieces.find((_, i) => i !== d.turn!.piece)!.players[0]!;
+    expect(apply(d, roller(d), false, { t: 'box', buy: true }, ctx())).toEqual({ error: 'There’s no Box to buy here.' });
+    d = rollA(d, 3);
+    expect(apply(d, other, false, { t: 'box', buy: true }, ctx())).toEqual({ error: 'It’s not your turn.' });
+    expect(d.phase).toBe('box');
+  });
+
+  it('isn’t offered to a goat passing without the marbles', () => {
+    let d = turnAt('isles', 1, BOX_PRICE - 1, 3);
+    d = rollA(d, 5);
+    expect(d.phase).not.toBe('box');
+    expect(me(d).at).toBe(6);
   });
 
   it('stays put when a goat passes it without the marbles: the goat just keeps going', () => {
@@ -338,10 +413,11 @@ describe('the Box on Treasure Isles', () => {
     expect(kinds(since(d, n))).toEqual(['roll', 'move', 'space']);
   });
 
-  it('says so when a goat lands on it without the marbles', () => {
+  it('pays, and says so, when a goat lands on it without the marbles even then', () => {
     let d = turnAt('isles', 1, 5, 3);
     d = rollA(d, 2);
-    expect(me(d)).toMatchObject({ at: 3, boxes: 0, marbles: 5 });
+    expect(d.phase).toBe('moved');
+    expect(me(d)).toMatchObject({ at: 3, boxes: 0, marbles: 5 + BOX_SPACE_MARBLES });
     expect(d.box.space).toBe(3);
     expect(d.events.at(-1)).toMatchObject({ t: 'box', bought: false });
   });
@@ -351,9 +427,9 @@ describe('the Box on Treasure Isles', () => {
     const n = d.nextEvent - 1;
     const found = me(d).found;
     d = rollA(d, 2);
-    expect(me(d)).toMatchObject({ at: 3, boxes: 0, marbles: 30 + EMPTY_SPOT_MARBLES, found: found + EMPTY_SPOT_MARBLES });
+    expect(me(d)).toMatchObject({ at: 3, boxes: 0, marbles: 30 + BOX_SPACE_MARBLES, found: found + BOX_SPACE_MARBLES });
     expect(kinds(since(d, n))).toEqual(['roll', 'move', 'space']);
-    expect(d.events.at(-1)).toMatchObject({ t: 'space', kind: 'boxspot', marbles: EMPTY_SPOT_MARBLES });
+    expect(d.events.at(-1)).toMatchObject({ t: 'space', kind: 'boxspot', marbles: BOX_SPACE_MARBLES });
     expect(d.box.space).toBe(21);
   });
 
@@ -363,18 +439,18 @@ describe('the Box on Treasure Isles', () => {
     expect(me(d)).toMatchObject({ at: 4, marbles: SPACE_MARBLES });
   });
 
-  it('doesn’t pay for the beach it just bought the Box on', () => {
-    let d = turnAt('isles', 1, BOX_PRICE + 2, 3);
-    const n = d.nextEvent - 1;
-    d = rollA(d, 2);
-    expect(me(d)).toMatchObject({ at: 3, boxes: 1, marbles: 2 });
-    expect(kinds(since(d, n))).toEqual(['roll', 'move', 'box', 'deliver']);
-  });
-
-  it('sails round past the harbour, with nothing to buy there', () => {
+  it('sails round past the harbour, with nothing to buy there and no Start marbles for passing it', () => {
     let d = turnAt('isles', 32, 0, 19);
     d = rollA(d, 3); // 33, 0 (the harbour), 1
     expect(me(d)).toMatchObject({ at: 1, marbles: SPACE_MARBLES });
+  });
+
+  it('pays a goat that lands on the harbour, the Start', () => {
+    let d = turnAt('isles', 32, 1, 3);
+    const found = me(d).found;
+    d = rollA(d, 2); // 33, 0
+    expect(me(d)).toMatchObject({ at: 0, marbles: 1 + START_MARBLES, found: found + START_MARBLES });
+    expect(d.events.at(-1)).toMatchObject({ t: 'space', kind: 'start', marbles: START_MARBLES });
   });
 
   it('stops at a fork: the short cut through the reef, or the long way, here past the Box', () => {
@@ -384,7 +460,7 @@ describe('the Box on Treasure Isles', () => {
     expect(d.phase).toBe('fork');
     expect(me(d).at).toBe(8);
     expect(d.turn!.left).toBe(3);
-    const long = send(d, roller(d), { t: 'way', i: 1 }); // 11, 12 (the Box), 13
+    const long = answer(send(d, roller(d), { t: 'way', i: 1 }), true); // 11, 12 (the Box), 13
     expect(me(long)).toMatchObject({ at: 13, boxes: 1 });
     expect(long.box.space).not.toBe(12);
     const short = send(d, roller(d), { t: 'way', i: 0 }); // 9, 10, 15 (the Shop: stops to decide)
@@ -398,6 +474,8 @@ describe('the Box on Treasure Isles', () => {
     d = rollA(d, 2);
     expect(d.phase).toBe('fork');
     d = send(d, roller(d), { t: 'way', i: 1 }); // 11 (the Box), then 12 (marbles)
+    expect(me(d).at).toBe(11);
+    d = answer(d, true);
     expect(me(d)).toMatchObject({ at: 12, boxes: 1, marbles: SPACE_MARBLES });
     expect(d.box.space).not.toBe(11);
   });
@@ -441,7 +519,9 @@ describe('the Box on Star Station', () => {
   it('is beamed into another room once bought, and the buyer walks on', () => {
     // 1 marbles · 2 the observatory (a room) · 3 powerup · 4 duel · 5 marbles
     let d = turnAt('station', 1, BOX_PRICE + 4, 2);
-    d = rollA(d, 4, [0]);
+    d = rollA(d, 4);
+    expect(me(d).at).toBe(2);
+    d = answer(d, true, [0]);
     expect(me(d)).toMatchObject({ at: 5, boxes: 1, marbles: 4 + SPACE_MARBLES });
     expect(d.box.space).not.toBe(2);
     expect(STATION.boxSpots).toContain(d.box.space);
@@ -452,8 +532,18 @@ describe('the Box on Star Station', () => {
     // 1 marbles · 2 the observatory (a room), the Box in the lab (23)
     let d = turnAt('station', 1, 0, 23);
     d = rollA(d, 1);
-    expect(me(d)).toMatchObject({ at: 2, marbles: EMPTY_SPOT_MARBLES });
-    expect(d.events.at(-1)).toMatchObject({ t: 'space', kind: 'boxspot', marbles: EMPTY_SPOT_MARBLES });
+    expect(me(d)).toMatchObject({ at: 2, marbles: BOX_SPACE_MARBLES });
+    expect(d.events.at(-1)).toMatchObject({ t: 'space', kind: 'boxspot', marbles: BOX_SPACE_MARBLES });
+  });
+
+  it('pays a goat that lands in the docking bay, the Start, and not one passing it', () => {
+    // 25 marbles · 0 the docking bay · 1 marbles
+    let d = turnAt('station', 25, 0, 23);
+    d = rollA(d, 1);
+    expect(me(d)).toMatchObject({ at: 0, marbles: START_MARBLES });
+    let e = turnAt('station', 25, 0, 23);
+    e = rollA(e, 2);
+    expect(me(e)).toMatchObject({ at: 1, marbles: SPACE_MARBLES });
   });
 
   it('is passed by a goat without the marbles, which walks on', () => {
@@ -484,8 +574,11 @@ describe('the Box on Star Station', () => {
     d = { ...d, pieces: d.pieces.map((p, i) => (i === d.turn!.piece ? { ...p, items: ['gamble'] } : p)) };
     d = send(d, roller(d), { t: 'use', item: 'gamble' });
     const far = STATION.boxSpots.filter((b) => b !== 23 && stepsFrom(STATION, 23, true)[b]! >= BOX_FAR);
-    rolls = [0.9, far.indexOf(2) / far.length + 0.01, 0];
-    d = send(d, roller(d), { t: 'roll' }); // a 10
+    rolls = [0.9];
+    d = send(d, roller(d), { t: 'roll' }); // a 10: 23 (the lab, the Box) with 9 to go
+    d = answer(d, true, [far.indexOf(2) / far.length + 0.01]);
+    expect(me(d).at).toBe(2);
+    d = answer(d, true, [0]);
     expect(me(d).boxes).toBe(2);
     expect(d.events.filter((e) => e.t === 'deliver')).toHaveLength(2);
   });

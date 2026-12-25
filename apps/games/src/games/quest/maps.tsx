@@ -3,7 +3,7 @@
  * settings, how its Box works, how its forks are named, and how its surprises read.
  */
 import { Mountain, Palmtree, Rocket, type LucideIcon } from 'lucide-react';
-import { BOX_PRICE, EMPTY_SPOT_MARBLES } from '../../../shared/quest/rules';
+import { BOX_PRICE, BOX_SPACE_MARBLES } from '../../../shared/quest/rules';
 import type { MapId, QuestMap } from '../../../shared/quest/map';
 import { MAPS } from '../../../shared/quest/maps/index';
 import type { PieceOutfit } from './piece';
@@ -21,6 +21,8 @@ export interface MapWords {
   box: string;
   /** What a Box spot is called (the summit, a beach, a room). */
   spot: string;
+  /** Where a goat that lands on a Box spot is, for the TV's toast ("Ann landed at the summit"). */
+  landed: string;
   /** The two ways at a fork, when they're short and long: [next[0], next[1]]. Left out: named by where they go. */
   ways?: [string, string];
   /** What the TV says while someone picks a way, with each way's letter (`ways.ts`), as its arrows and the phone show them. */
@@ -37,8 +39,9 @@ export const MAP_WORDS: Record<MapId, MapWords> = {
   mountain: {
     icon: Mountain,
     blurb: 'Climb a trail to the summit.',
-    box: `The Box waits at the summit. Pass it with ${BOX_PRICE} marbles to buy one, then everyone slides back to the start.`,
+    box: `The Box waits at the summit. Reach it with ${BOX_PRICE} marbles to buy one, or skip it, then slide back to the start. Land right on the summit for ${BOX_SPACE_MARBLES} marbles.`,
     spot: 'the summit',
+    landed: 'at the summit',
     ways: ['The steep way', 'The easy way'],
     picking: `${A}, the steep way, or ${B}, the easy way?`,
     rockslide: 'Rockslide!',
@@ -48,8 +51,9 @@ export const MAP_WORDS: Record<MapId, MapWords> = {
   isles: {
     icon: Palmtree,
     blurb: 'Sail round a ring of islands.',
-    box: `The Box washes up on one of ${spots('isles')} beaches. Pass it with ${BOX_PRICE} marbles to buy it, and it washes up on another. Land on a beach without it for ${EMPTY_SPOT_MARBLES} marbles.`,
+    box: `The Box washes up on one of ${spots('isles')} beaches. Pass it or land on it with ${BOX_PRICE} marbles to buy it, or skip it; once bought it washes up on another. Land on any of the beaches for ${BOX_SPACE_MARBLES} marbles.`,
     spot: 'a beach',
+    landed: 'on a Box beach',
     ways: ['The reef', 'Round the island'],
     picking: `${A}, the reef, or ${B}, round the island?`,
     moved: 'The Box washes up on another beach',
@@ -60,8 +64,9 @@ export const MAP_WORDS: Record<MapId, MapWords> = {
   station: {
     icon: Rocket,
     blurb: 'Pick your way through one-way corridors.',
-    box: `The Box is beamed into one of ${spots('station')} rooms. Pass it with ${BOX_PRICE} marbles to buy it, and it’s beamed into another. Land in a room without it for ${EMPTY_SPOT_MARBLES} marbles.`,
+    box: `The Box is beamed into one of ${spots('station')} rooms. Pass it or land on it with ${BOX_PRICE} marbles to buy it, or skip it; once bought it’s beamed into another. Land in any of the rooms for ${BOX_SPACE_MARBLES} marbles.`,
     spot: 'a room',
+    landed: 'in a Box room',
     picking: `which way, ${wayLetters(2)}?`,
     moved: 'The Box beams into another room',
     rockslide: 'Airlock jam!',

@@ -5,8 +5,9 @@
  *
  * A round: a short card, then every piece's turn (last place first), then a minigame
  * everyone plays, then the payout. A turn: maybe a power-up, a roll, moving (stopping to
- * pick a way at a fork, or to shop when passing the Shop; passing the Box buys it if you
- * can pay), then whatever the space does. On a line map the Box waits at the summit and
+ * pick a way at a fork, to shop when passing the Shop, or to buy or skip the Box when
+ * passing or landing on it with the marbles), then whatever the space does (a Box space
+ * pays first, Start pays when landed on). On a line map the Box waits at the summit and
  * every goat that reaches it goes back to the start, then on with any steps left; on a loop
  * or a grid it's delivered to another spot once bought, and the buyer walks on.
  *
@@ -24,7 +25,7 @@ import { stepsFrom, type MapId, type QuestMap, type SpaceKind } from './map';
 import { MAPS } from './maps/index';
 import { rankBy } from './minigame';
 import { MINIGAMES, MINIGAME_IDS, type MinigameId } from './minigames/index';
-import { COLOR_IDS, TOKEN_IDS, isColor, isToken, type ColorId, type TokenId } from './tokens';
+import { COLOR_IDS, TOKEN_IDS, isColor, isToken, tokenNow, type ColorId, type TokenId } from './tokens';
 import { makeWheel, type Wheel } from './wheel';
 
 // ---------- Numbers (to tune after a real Quest night) ----------
@@ -38,8 +39,10 @@ export const PAYOUT_REST = 1;
 /** The last rounds that pay double. */
 export const DOUBLE_ROUNDS = 3;
 export const SPACE_MARBLES = 3;
-/** Landing on a Box spot the Box isn't on (a map where it moves) pays this many marbles. */
-export const EMPTY_SPOT_MARBLES = 5;
+/** Landing on a Box space (a Box spot, or Goat Mountain's summit) pays this many marbles, the Box there or not. */
+export const BOX_SPACE_MARBLES = 10;
+/** Landing on the Start space at the end of a move pays this many marbles. */
+export const START_MARBLES = 8;
 export const THORNS = 3;
 /** Duel stakes in marbles: up to this many go from the loser to the winner. */
 export const DUEL_MARBLES = 10;
@@ -72,8 +75,8 @@ export function showMs(e: QuestEvent): number {
     case 'move':
       return (e.path.length - 1) * HOP_MS + 250;
     case 'box':
-      // A Box bought gets the whole moment on the TV (BoxBought, about 5 s).
-      return e.bought ? 5_200 : 2_400;
+      // A Box bought gets the whole moment on the TV (BoxBought, about 5 s); one let go, a moment.
+      return e.bought ? 5_200 : e.skipped ? SETTLE_MS : 2_400;
     case 'deliver':
       // The Box sails, or beams, to its new spot.
       return DELIVER_MS;
@@ -143,7 +146,8 @@ export type QuestEvent = { n: number; piece: number } & (
   | { t: 'move'; path: number[] }
   | { t: 'space'; kind: SpaceKind; marbles: number }
   | { t: 'item'; item: PowerUpId; how: 'found' | 'bought' | 'used' | 'back' | 'full' }
-  | { t: 'box'; bought: boolean }
+  /** At the Box: bought, or not (`skipped`: they could have, and said no; otherwise they hadn't the marbles). */
+  | { t: 'box'; bought: boolean; skipped?: true }
   /** A bought Box goes to another spot (a map where it moves). */
   | { t: 'deliver'; from: number; to: number }
   | { t: 'surprise'; card: Surprise; other: number | null; marbles: number }
@@ -170,7 +174,8 @@ export interface Running {
   duel: { a: number; b: number; stakes: Stakes } | null;
 }
 
-export type Phase = 'pick' | 'round' | 'roll' | 'fork' | 'shop' | 'duel' | 'faceoff' | 'moved' | 'wheel' | 'intro' | 'minigame' | 'payout' | 'bonus' | 'over';
+/** `box`: the goat is on the Box's space (passing or landing) with the marbles for it, and its roller buys it or skips. */
+export type Phase = 'pick' | 'round' | 'roll' | 'fork' | 'shop' | 'box' | 'duel' | 'faceoff' | 'moved' | 'wheel' | 'intro' | 'minigame' | 'payout' | 'bonus' | 'over';
 
 export interface Bonus {
   title: 'Minigame star' | 'Marble finder' | 'Duelist';
@@ -223,6 +228,8 @@ export type QuestMessage =
   | { t: 'way'; i: 0 | 1 }
   | { t: 'buy'; item: PowerUpId }
   | { t: 'done' }
+  /** At the Box with the marbles for it: buy it, or skip it and walk on. Only the roller decides. */
+  | { t: 'box'; buy: boolean }
   | { t: 'duel'; piece: number; stakes: Stakes }
   | { t: 'pass' }
   | { t: 'ready' }
@@ -253,6 +260,8 @@ export function parseMessage(raw: unknown): QuestMessage | null {
       return { t: 'unuse' };
     case 'way':
       return m.i === 0 || m.i === 1 ? { t: 'way', i: m.i } : null;
+    case 'box':
+      return typeof m.buy === 'boolean' ? { t: 'box', buy: m.buy } : null;
     case 'duel':
       return Number.isInteger(m.piece) && (m.stakes === 'marbles' || m.stakes === 'box') ? { t: 'duel', piece: m.piece as number, stakes: m.stakes } : null;
     case 'join':
@@ -287,6 +296,16 @@ export function parseMessage(raw: unknown): QuestMessage | null {
 }
 
 // ---------- Helpers ----------
+
+/**
+ * Saved data as this code reads it: a Quest saved by an older version (still going in its
+ * room) may have a piece that's since been taken out (the Box), which becomes its
+ * replacement. Returns the same object when there's nothing to change.
+ */
+export function upgrade(d: QuestData): QuestData {
+  if (d.pieces.every((p) => p.token === null || isToken(p.token))) return d;
+  return { ...d, pieces: d.pieces.map((p) => (p.token === null || isToken(p.token) ? p : { ...p, token: tokenNow(p.token) })) };
+}
 
 const mapOf = (d: QuestData): QuestMap => MAPS[d.settings.map];
 const nowOf = (ctx: ActivityCtx) => ctx.now.getTime();
@@ -654,10 +673,11 @@ function advance(d: QuestData, ctx: ActivityCtx, stepped = false): QuestData {
     if (stepped) {
       const t = d.turn!;
       const p = d.pieces[t.piece]!;
-      // Passing the Box counts: the summit, or a Box that moves.
+      // The Box's space: the summit (always the end of the climb), or a Box that moves, passed
+      // with the marbles for it (landing on it is `land`'s).
       if (p.at === d.box.space) {
         if (!map.boxMoves) return summit(d, ctx);
-        if (p.marbles >= d.box.price) d = buyBox(d, ctx);
+        if (t.left > 0 && p.marbles >= d.box.price) return offerBox(d, ctx);
       }
       // Passing the Shop stops you to decide (landing on it, too, in `land`).
       if (map.spaces[p.at]!.kind === 'shop' && d.turn!.left > 0 && p.players.length) return decide(flushMove(d), 'shop', DECIDE_MS, now);
@@ -697,13 +717,36 @@ export function farSpot(map: QuestMap, from: number, rand: () => number, goats: 
   return pool.length ? pool[Math.floor(rand() * pool.length)]! : from;
 }
 
-/** A goat with the marbles passes a Box that moves: it buys it, the Box goes to another spot, and the goat walks on. */
-function buyBox(d: QuestData, ctx: ActivityCtx): QuestData {
+/**
+ * The goat is on the Box's space with the marbles for it: its roller buys it or skips
+ * (`{ t: 'box', buy }`), with as long as a fork or the Shop gives, counted from when the TV
+ * has shown them getting there. Time's up buys it: Boxes win the game.
+ */
+function offerBox(d: QuestData, ctx: ActivityCtx): QuestData {
+  const p = d.pieces[d.turn!.piece]!;
+  return decide(flushMove(d), 'box', p.players.length ? DECIDE_MS : AUTO_MS, nowOf(ctx));
+}
+
+/** Can the goat whose turn it is pay for the Box? */
+const canBuyBox = (d: QuestData) => d.pieces[d.turn!.piece]!.marbles >= d.box.price;
+
+/** The Box offer answered (or timed out): buy it or let it go, then on as the map says. */
+function answerBox(d: QuestData, buy: boolean, ctx: ActivityCtx): QuestData {
   const t = d.turn!;
   const p = d.pieces[t.piece]!;
-  d = flushMove(d);
-  d = setPiece(d, t.piece, { marbles: p.marbles - d.box.price, boxes: p.boxes + 1 });
-  d = addEvent(d, t.piece, { t: 'box', bought: true });
+  const bought = buy && canBuyBox(d);
+  if (bought) d = setPiece(d, t.piece, { marbles: p.marbles - d.box.price, boxes: p.boxes + 1 });
+  d = addEvent(d, t.piece, bought ? { t: 'box', bought: true } : { t: 'box', bought: false, skipped: true });
+  // Goat Mountain: back to the start, bought or not.
+  if (!mapOf(d).boxMoves) return slideBack(d, ctx);
+  if (bought) d = deliverBox(d, ctx);
+  // Passing: walk on with the steps left. Landing: that was the move (its marbles were paid first).
+  return d.turn!.left > 0 ? advance(d, ctx) : moved(d, ctx);
+}
+
+/** A Box that moves was bought: it goes to another spot. */
+function deliverBox(d: QuestData, ctx: ActivityCtx): QuestData {
+  const t = d.turn!;
   // Ahead of the other goats who could buy it next, or of the buyer if nobody else can.
   const next = d.pieces.filter((q, i) => i !== t.piece && q.marbles >= d.box.price).map((q) => q.at);
   const to = farSpot(mapOf(d), d.box.space, ctx.rand, next.length ? next : [d.box.space]);
@@ -711,18 +754,36 @@ function buyBox(d: QuestData, ctx: ActivityCtx): QuestData {
   return { ...d, box: { ...d.box, space: to } };
 }
 
-/**
- * At the summit: a Box if you can pay, then back to the start either way, and on up the
- * trail with whatever steps are left (a 6 with 4 to go at the summit walks 4 from the start).
- */
-function summit(d: QuestData, ctx: ActivityCtx): QuestData {
+/** Landing on a Box space pays, the Box there or not. */
+function payBoxSpace(d: QuestData): QuestData {
   const t = d.turn!;
   const p = d.pieces[t.piece]!;
-  const bought = p.marbles >= d.box.price;
+  const kind = mapOf(d).spaces[p.at]!.kind;
+  d = setPiece(d, t.piece, { marbles: p.marbles + BOX_SPACE_MARBLES, found: p.found + BOX_SPACE_MARBLES });
+  return addEvent(d, t.piece, { t: 'space', kind: kind === 'summit' ? 'summit' : 'boxspot', marbles: BOX_SPACE_MARBLES });
+}
+
+/**
+ * At the summit, which a climb always ends on: landing there exactly (no steps left) pays
+ * `BOX_SPACE_MARBLES` first. Then the Box is offered if they can pay; either way it's back
+ * to the start after, and on up the trail with whatever steps are left (a 6 with 4 to go at
+ * the summit walks 4 from the start).
+ */
+function summit(d: QuestData, ctx: ActivityCtx): QuestData {
   d = flushMove(d);
-  d = setPiece(d, t.piece, bought ? { marbles: p.marbles - d.box.price, boxes: p.boxes + 1 } : {});
-  d = addEvent(d, t.piece, { t: 'box', bought });
-  // Back down to the start, in one slide.
+  if (d.turn!.left === 0) d = payBoxSpace(d);
+  if (canBuyBox(d)) return offerBox(d, ctx);
+  d = addEvent(d, d.turn!.piece, { t: 'box', bought: false });
+  return slideBack(d, ctx);
+}
+
+/**
+ * Back down to the start, in one slide, then on with any steps left. The slide isn't a
+ * landing: a goat that ends its move at the summit gets the summit's marbles, not Start's.
+ */
+function slideBack(d: QuestData, ctx: ActivityCtx): QuestData {
+  const t = d.turn!;
+  const p = d.pieces[t.piece]!;
   const start = mapOf(d).start;
   d = addEvent(d, t.piece, { t: 'move', path: [p.at, start] });
   d = setPiece(d, t.piece, { at: start });
@@ -737,6 +798,14 @@ function land(d: QuestData, ctx: ActivityCtx): QuestData {
   const p = d.pieces[t.piece]!;
   const kind = mapOf(d).spaces[p.at]!.kind;
   const now = nowOf(ctx);
+  // A Box space (or wherever the Box is, in a game from before the Box spots moved) pays first,
+  // then offers the Box if it's here and they can pay for it now.
+  if (kind === 'boxspot' || p.at === d.box.space) {
+    d = payBoxSpace(d);
+    if (p.at !== d.box.space) return moved(d, ctx);
+    if (canBuyBox(d)) return offerBox(d, ctx);
+    return moved(addEvent(d, t.piece, { t: 'box', bought: false }), ctx);
+  }
   switch (kind) {
     case 'marbles':
       d = setPiece(d, t.piece, { marbles: p.marbles + SPACE_MARBLES, found: p.found + SPACE_MARBLES });
@@ -762,16 +831,9 @@ function land(d: QuestData, ctx: ActivityCtx): QuestData {
       return p.players.length && rivals(d, t.piece).length ? decide(d, 'duel', DECIDE_MS, now) : moved(d, ctx);
     case 'surprise':
       return surprise(d, ctx);
-    case 'boxspot': {
-      // On the Box without the marbles for it (with them, it was bought on the way in).
-      if (p.at === d.box.space) return moved(addEvent(d, t.piece, { t: 'box', bought: false }), ctx);
-      // Just bought here, on this last step: the Box was the prize.
-      const last = d.events.at(-1);
-      if (last?.t === 'deliver' && last.piece === t.piece && last.from === p.at) return moved(d, ctx);
-      // An empty Box spot pays.
-      d = setPiece(d, t.piece, { marbles: p.marbles + EMPTY_SPOT_MARBLES, found: p.found + EMPTY_SPOT_MARBLES });
-      return moved(addEvent(d, t.piece, { t: 'space', kind, marbles: EMPTY_SPOT_MARBLES }), ctx);
-    }
+    case 'start':
+      d = setPiece(d, t.piece, { marbles: p.marbles + START_MARBLES, found: p.found + START_MARBLES });
+      return moved(addEvent(d, t.piece, { t: 'space', kind, marbles: START_MARBLES }), ctx);
     default:
       return moved(d, ctx);
   }
@@ -784,7 +846,7 @@ function caughtUp(d: QuestData, now: number): QuestData {
 }
 
 /** Someone has a choice to make: `ms` to make it, counted from when the TV has shown how they got here. */
-function decide(d: QuestData, phase: 'fork' | 'shop' | 'duel', ms: number, now: number): QuestData {
+function decide(d: QuestData, phase: 'fork' | 'shop' | 'box' | 'duel', ms: number, now: number): QuestData {
   d = caughtUp(d, now);
   return { ...d, phase, until: d.showUntil + ms };
 }
@@ -1120,6 +1182,10 @@ export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessa
       return d.phase === 'shop' ? buy(d, msg.item) : { error: 'You’re not at the Shop.' };
     case 'done':
       return d.phase === 'shop' ? { data: leaveShop(d, ctx) } : { error: 'Not now.' };
+    case 'box':
+      if (d.phase !== 'box') return { error: 'There’s no Box to buy here.' };
+      if (seat !== roller) return { error: `It’s ${d.people[roller!]?.name ?? 'your teammate'}’s call.` };
+      return { data: answerBox(d, msg.buy, ctx) };
     case 'duel':
       return d.phase === 'duel' ? challenge(d, msg.piece, msg.stakes, ctx) : { error: 'Not now.' };
     case 'pass':
@@ -1159,6 +1225,9 @@ export function timeout(d: QuestData, ctx: ActivityCtx): QuestData | null {
     }
     case 'shop':
       return leaveShop(d, ctx);
+    case 'box':
+      // Nobody answered: buy it (they can, or it wouldn't be offered). Boxes win the game.
+      return answerBox(d, true, ctx);
     case 'duel':
       return moved(addEvent(d, d.turn!.piece, { t: 'duel', other: d.turn!.piece, stakes: 'marbles', outcome: 'passed', amount: 0 }), ctx);
     case 'moved':
