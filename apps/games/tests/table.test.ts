@@ -379,8 +379,8 @@ describe('a table game’s API', () => {
     await h.host.message(b.s, '{"t":"join"}');
     await h.host.message(a.s, '{"t":"start"}');
     await h.host.message(a.s, JSON.stringify({ t: 'move', move: { rune: 'ward', target: null } }));
-    expect(await (await call(env, '/api/runes/mine', user('Ben'))).json()).toEqual([{ code, phase: 'playing', players: 2, yourMove: true, updatedAt: expect.any(String) }]);
-    expect(await (await call(env, '/api/runes/mine', user('Ann'))).json()).toMatchObject([{ code, yourMove: false }]);
+    expect(await (await call(env, '/api/runes/mine', user('Ben'))).json()).toEqual([{ code, phase: 'playing', players: 2, others: ['u-ann'], yourMove: true, updatedAt: expect.any(String) }]);
+    expect(await (await call(env, '/api/runes/mine', user('Ann'))).json()).toMatchObject([{ code, others: ['u-ben'], yourMove: false }]);
     await h.host.message(b.s, '{"t":"resign"}');
     expect(await (await call(env, '/api/runes/mine', user('Ann'))).json()).toEqual([]);
     expect(await (await call(env, '/api/runes/records', user('Ann'))).json()).toEqual({ played: 1, won: 1, people: { played: 1, won: 1 }, bySeats: [{ seats: 2, played: 1, won: 1 }] });

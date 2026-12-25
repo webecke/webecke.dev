@@ -1,7 +1,7 @@
 // Starting a table game: its steps' addresses (src/table/paths.ts), and the names friends
 // on one phone go by (src/table/names.ts).
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadNames, namesFor, saveNames } from '../src/table/names';
+import { loadNames, namesFor, othersAt, saveNames } from '../src/table/names';
 import { tableRoute } from '../src/table/paths';
 
 describe('a table game’s addresses', () => {
@@ -17,6 +17,16 @@ describe('a table game’s addresses', () => {
     expect(tableRoute('/runes/play/friends/4', 'runes')).toEqual({ kind: 'friends', players: 4 });
     expect(tableRoute('/runes/BCDF', 'runes')).toEqual({ kind: 'table', code: 'BCDF' });
     expect(tableRoute('/runes/BCDF', 'chess')).toBeNull();
+  });
+});
+
+describe('who else is at a table', () => {
+  it('names everyone, and counts the computers', () => {
+    expect(othersAt([], 0)).toBe('');
+    expect(othersAt(['Ann'], 0)).toBe('Ann');
+    expect(othersAt(['Ann', 'Ben', 'Cy'], 0)).toBe('Ann, Ben and Cy');
+    expect(othersAt(['Ann'], 1)).toBe('Ann and the computer');
+    expect(othersAt(['Ann'], 2)).toBe('Ann and 2 computers');
   });
 });
 

@@ -113,7 +113,10 @@ export interface TableSummary {
 export interface YourTable {
   code: string;
   phase: Phase;
+  /** Everyone at it, computer players included. */
   players: number;
+  /** The other people at it, by id. */
+  others: string[];
   /** It's your move. */
   yourMove: boolean;
   updatedAt: string;

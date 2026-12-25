@@ -914,7 +914,8 @@ the online, computer and one-phone games from a `TableGameUi` (its name, board, 
 and how-to, and whether moves are secret), and `src/table/routes.tsx` maps its paths
 (`src/table/paths.ts`: `/<game>`, the steps of starting a game at `/<game>/new`, `/<game>/new/computer`,
 `/<game>/new/friends` and `/<game>/new/online`, `/<game>/play/computer/<foes>/<level>`,
-`/<game>/play/friends/<players>`, `/<game>/<CODE>`). The front page has New game, your tables,
+`/<game>/play/friends/<players>`, `/<game>/<CODE>`). The front page has New game, your tables
+(with the names of everyone else at each),
 joining by a code and your record. Friends' names are kept on the phone for next time
 (`src/table/names.ts`). `App.tsx` lists each
 table game's pages in `TABLE_GAME_PAGES`. A new table game adds its rules, a `TableGameUi`

@@ -1,4 +1,6 @@
 /**
+ * Names at a table: who else is at one of yours, and friends sharing a phone.
+ *
  * The names of friends passing this phone (`games:table:v1:names`), in seat order, kept on
  * the phone so the same people don't type them again in the next game. A blank one is a
  * seat nobody named: the game calls it "Player 2".
@@ -26,6 +28,12 @@ export function saveNames(names: string[]): void {
   } catch {
     // Private mode: they're "Player 1" and "Player 2" this time.
   }
+}
+
+/** Who else is at a table, all of them: "Ann, Ben and 2 computers". Empty when it's only you. */
+export function othersAt(people: string[], computers: number): string {
+  const all = computers > 0 ? [...people, computers === 1 ? 'the computer' : `${computers} computers`] : people;
+  return all.length < 2 ? (all[0] ?? '') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`;
 }
 
 /** What a game calls a seat nobody named: "Wizard 2". */
