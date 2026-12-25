@@ -8,7 +8,7 @@
  */
 import { Avatar, Button, cn } from '@webecke/ui';
 import { ChevronDown } from 'lucide-react';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { EMOTES, EmoteLimit, isEmote, type Emote, type EmoteMessage } from '../../shared/emotes';
 import { EMOTE_NAMES, EmoteIcon, EmoteSticker } from './icons';
 
@@ -48,28 +48,31 @@ export function useEmotes(): Emotes {
 }
 
 /**
- * One button that opens the emotes under it. They stay open, to send a few, until it's tapped
+ * One button that opens the emotes under it, in a row after `children` (Play again). They stay open, to send a few, until it's tapped
  * again or Escape. `onEmote` sends one; `emotes` floats it here at once.
  */
-export function EmoteBar({ emotes, you, onEmote, label = 'React', disabled, className }: { emotes: Emotes; you: From; onEmote: (emote: Emote) => void; label?: string; disabled?: boolean; className?: string }) {
+export function EmoteBar({ emotes, you, onEmote, label = 'React', disabled, children }: { emotes: Emotes; you: From; onEmote: (emote: Emote) => void; label?: string; disabled?: boolean; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   return (
     <div
-      className={cn('flex w-full flex-col items-start gap-2', className)}
+      className="flex w-full flex-col gap-2"
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || !open) return;
         setOpen(false);
         button.current?.focus();
       }}
     >
-      <Button ref={button} variant="outline" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>
-        <EmoteIcon emote="smile" className="size-6" /> {label}
-        <ChevronDown className={cn('transition-transform', open && 'rotate-180')} aria-hidden />
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        {children}
+        <Button ref={button} variant="outline" size="lg" className="has-[>svg]:px-3" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>
+          <EmoteIcon emote="smile" className="size-6" /> {label}
+          <ChevronDown className={cn('transition-transform', open && 'rotate-180')} aria-hidden />
+        </Button>
+      </div>
       {open && (
-        <div id={id} role="group" aria-label="Send a reaction" className="flex w-full max-w-lg flex-wrap justify-center self-start">
+        <div id={id} role="group" aria-label="Send a reaction" className="flex w-full max-w-lg flex-wrap justify-center">
           {EMOTES.map((emote) => (
             <button
               key={emote}
