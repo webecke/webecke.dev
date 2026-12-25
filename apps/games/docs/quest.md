@@ -157,7 +157,8 @@ scene: the mountain at dusk, sunset over the sea and Skull Island, or space roun
 station.
 
 The Surprise deck is the same on every map. A rockslide (a big wave, an airlock jam) takes
-you back 3 spaces the way you came, round the loop past the harbour if need be; a gust (a
+you back 3 spaces, round the loop past the harbour if need be, and where two ways meet,
+down either at random; a gust (a
 squall, a teleporter glitch) swaps you with another goat.
 
 ## Power-ups

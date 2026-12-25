@@ -116,8 +116,6 @@ export interface Piece {
   won: number;
   found: number;
   duels: number;
-  /** The last few spaces it stepped from, latest last: the way back, for a rockslide. */
-  came?: number[];
 }
 
 export const SURPRISES = ['shower', 'treasure', 'rockslide', 'gust', 'gift'] as const;
@@ -439,8 +437,7 @@ function advance(d: QuestData, ctx: ActivityCtx, stepped = false): QuestData {
 
 function step(d: QuestData, to: number): QuestData {
   const t = d.turn!;
-  const p = d.pieces[t.piece]!;
-  d = setPiece(d, t.piece, { at: to, came: [...(p.came ?? []), p.at].slice(-3) });
+  d = setPiece(d, t.piece, { at: to });
   return { ...d, turn: { ...t, left: t.left - 1, path: [...t.path, to] } };
 }
 
@@ -491,7 +488,7 @@ function summit(d: QuestData, ctx: ActivityCtx): QuestData {
   // Back down to the start, in one slide.
   const start = mapOf(d).start;
   d = addEvent(d, t.piece, { t: 'move', path: [p.at, start] });
-  d = setPiece(d, t.piece, { at: start, came: [] });
+  d = setPiece(d, t.piece, { at: start });
   d = { ...d, turn: { ...d.turn!, path: [start] } };
   return d.turn!.left > 0 ? advance(d, ctx) : moved(d, ctx);
 }
@@ -572,20 +569,16 @@ function surprise(d: QuestData, ctx: ActivityCtx): QuestData {
       d = setPiece(d, me, { marbles: p.marbles + 5, found: p.found + 5 });
       return moved(addEvent(d, me, { t: 'surprise', card, other: null, marbles: 5 }), ctx);
     case 'rockslide': {
-      // Back 3 spaces the way it came (on a loop, back past the start too).
+      // Back 3 spaces; where two ways meet, down either at random (on a loop, back past the start too).
       const map = mapOf(d);
-      const came = [...(p.came ?? [])];
       let at = p.at;
       for (let i = 0; i < 3; i++) {
-        const last = came.at(-1);
-        const back = last !== undefined && map.spaces[last]?.next.includes(at) ? last : map.spaces.find((s) => s.next.includes(at))?.id;
-        if (back === undefined) break;
-        if (back === last) came.pop();
-        else came.length = 0;
-        at = back;
+        const back = map.spaces.filter((s) => s.next.includes(at));
+        if (!back.length) break;
+        at = back[back.length > 1 ? Math.floor(ctx.rand() * back.length) : 0]!.id;
       }
       d = addEvent(d, me, { t: 'surprise', card, other: null, marbles: 0 });
-      d = setPiece(d, me, { at, came });
+      d = setPiece(d, me, { at });
       if (at !== p.at) d = addEvent(d, me, { t: 'move', path: [p.at, at] });
       return moved(d, ctx);
     }
@@ -594,7 +587,7 @@ function surprise(d: QuestData, ctx: ActivityCtx): QuestData {
       const o = others[Math.floor(ctx.rand() * others.length)]!;
       const there = d.pieces[o]!.at;
       d = addEvent(d, me, { t: 'surprise', card, other: o, marbles: 0 });
-      d = setPiece(setPiece(d, o, { at: p.at, came: [] }), me, { at: there, came: [] });
+      d = setPiece(setPiece(d, o, { at: p.at }), me, { at: there });
       d = addEvent(addEvent(d, me, { t: 'move', path: [p.at, there] }), o, { t: 'move', path: [there, p.at] });
       return moved(d, ctx);
     }

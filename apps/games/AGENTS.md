@@ -759,7 +759,7 @@ then marbles: they "won all the marbles".
     On both the Box sits on one of the map's `boxspot` spaces (a beach, a room;
     `boxMoves`), and once bought it's delivered to another (`farSpot`: never the same, at
     least `BOX_FAR` steps away where it can be; on the Isles also at most `boxAhead` steps
-    ahead of a goat who could buy it next) with a `deliver` event, and the buyer walks on. Nobody slides back. A rockslide goes back the way the goat came (`came`).
+    ahead of a goat who could buy it next) with a `deliver` event, and the buyer walks on. Nobody slides back. A rockslide goes back 3 spaces, down either way at random where two ways meet.
   - Spaces: marbles, thorns, power-ups, the Shop, duels, surprises and Box spots (`land`
     in `shared/quest/rules.ts`). The pages' words for each map (fork names, its Box rule,
     the goats' outfit) are `src/games/quest/maps.tsx`; each map's scene and way between

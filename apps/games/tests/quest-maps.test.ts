@@ -355,7 +355,7 @@ describe('the Box on Treasure Isles', () => {
     expect(d.box.space).not.toBe(11);
   });
 
-  it('sends a rockslide back the way the goat came: round the loop, back past the harbour', () => {
+  it('sends a rockslide back 3 spaces: round the loop, back past the harbour', () => {
     // Lands on 2 (a Surprise) from 33 by way of the harbour; the card is a rockslide.
     let d = turnAt('isles', 33, 0, 19);
     d = { ...d, deck: ['rockslide'] };
@@ -364,13 +364,29 @@ describe('the Box on Treasure Isles', () => {
     expect(d.events.at(-1)).toMatchObject({ t: 'move', path: [2, 33] });
   });
 
-  it('sends a rockslide back down the way picked at a fork, not the other', () => {
+  it('sends a rockslide back down the long way to the fork', () => {
     // Up the long way to 13 (a Surprise): 8, 11, 12, 13. Back 3 is the fork, 8.
     let d = turnAt('isles', 7, 0, 3);
     d = { ...d, deck: ['rockslide'] };
     d = rollA(d, 4);
     d = send(d, roller(d), { t: 'way', i: 1 });
     expect(me(d).at).toBe(8);
+  });
+});
+
+describe('a rockslide where two ways meet', () => {
+  // Station: 22 and 28 both lead to 23; 25 is a Surprise. From 25, back 3 is 24, 23, then
+  // either way, at random, whichever way the goat came.
+  it.each([
+    [0, 22],
+    [0.99, 28],
+  ])('goes down either way at random (%s → %s)', (r, to) => {
+    for (const from of [22, 28]) {
+      let d = turnAt('station', from, 0, 4);
+      d = { ...d, deck: ['rockslide'] };
+      d = rollA(d, 3, [r]);
+      expect(me(d).at).toBe(to);
+    }
   });
 });
 
