@@ -9,7 +9,7 @@
 import { Avatar, cn } from '@webecke/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { EMOTES, EmoteLimit, isEmote, type Emote, type EmoteMessage } from '../../shared/emotes';
-import { EMOTE_NAMES, EmoteIcon } from './icons';
+import { EMOTE_NAMES, EmoteIcon, EmotePaper } from './icons';
 
 type From = string | number;
 type Heard = (m: EmoteMessage<From>) => void;
@@ -60,7 +60,7 @@ export function EmoteBar({ emotes, you, onEmote, disabled, className }: { emotes
           onClick={() => emotes.show(you, emote) && onEmote(emote)}
           className="hover:bg-foreground/10 focus-visible:ring-ring flex h-12 min-w-11 touch-manipulation items-center justify-center rounded-xl outline-none transition-transform select-none focus-visible:ring-2 active:scale-85 disabled:opacity-50"
         >
-          <EmoteIcon emote={emote} className="size-9" />
+          <EmotePaper emote={emote} className="size-10" />
         </button>
       ))}
     </div>
@@ -71,7 +71,7 @@ export function EmoteBar({ emotes, you, onEmote, disabled, className }: { emotes
 export function LastEmote({ emote, className }: { emote: Emote; className?: string }) {
   return (
     <span key={emote} role="img" aria-label={`Reacted: ${EMOTE_NAMES[emote]}`} className={cn('pop shrink-0', className)}>
-      <EmoteIcon emote={emote} className="size-8" />
+      <EmotePaper emote={emote} className="size-9" />
     </span>
   );
 }

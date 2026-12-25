@@ -910,8 +910,9 @@ table, look up a code, its WebSocket, your unfinished tables, your record). Seat
 known by number; account ids never reach the page.
 
 **Emotes** (`shared/emotes.ts`, `src/emotes/`) are reactions once a game is over, never during
-one: at every table online, in Tack online and in party rooms. Fourteen drawn for this
-app (`icons.tsx`: marbles with faces, clapping hooves, thumbs, a potato, Quest's box…), not system emoji, and nothing
+one: at every table online, in Tack online and in party rooms. Twenty-one doodled for
+this app (`icons.tsx`: wobbly pen lines over loose color, always on white paper so they show in
+dark mode), not system emoji, and nothing
 to type, since the app is public. Tapping one floats it up everyone's screen like a live
 stream's, in a bubble with the sender's goat and name (`EmoteFloats`; people who reduce
 motion see it fade in place). Only players send them (in a party, anyone seated), five at

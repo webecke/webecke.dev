@@ -5,8 +5,9 @@
  * page as `{ t: 'emote', from, emote }`, `from` being the seat as that game's pages know it.
  */
 export const EMOTES = [
-  ...(['smile', 'laugh', 'shock', 'cry', 'heart', 'fire', 'clap'] as const),
-  ...(['up', 'sideways', 'down', 'gg', 'potato', 'cheese', 'box'] as const),
+  ...(['smile', 'grin', 'laugh', 'shock', 'cry', 'sob', 'gross'] as const),
+  ...(['heart', 'fire', 'clap', 'up', 'sideways', 'down', 'gg'] as const),
+  ...(['w', 'l', 'goat', 'skull', 'potato', 'cheese', 'box'] as const),
 ] as const;
 export type Emote = (typeof EMOTES)[number];
 
