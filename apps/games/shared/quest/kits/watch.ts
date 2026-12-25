@@ -39,6 +39,8 @@ export interface WatchGame<Q, A> {
   answerMs: number;
   /** Answers come in during the show (the answer is a moment in it), not after. */
   answerDuring?: boolean;
+  /** How long the reveal stays up (`WATCH_REVEAL_MS` if left out), for a game with more to show. */
+  revealMs?: number;
   parseAnswer(raw: unknown): A | null;
   /** An answer's points (more is better; 0 for a miss). `ms`: how long after answering opened it came. */
   score(q: Q, answer: A, ms: number): number;
@@ -116,7 +118,7 @@ export function watchGame<Q, A>(game: WatchGame<Q, A>): Minigame<WatchData, Watc
     const answerEnd = game.answerDuring ? showEnd : showEnd + game.answerMs;
     return { ...d, round: r, phase: 'ready', showAt, showEnd, answerEnd, until: showAt, answers: {} };
   };
-  const reveal = (d: WatchData, now: number): WatchData => ({ ...d, phase: 'reveal', until: now + WATCH_REVEAL_MS });
+  const reveal = (d: WatchData, now: number): WatchData => ({ ...d, phase: 'reveal', until: now + (game.revealMs ?? WATCH_REVEAL_MS) });
   const counted = (d: WatchData) => {
     const t = { ...d.totals };
     for (const [k, a] of Object.entries(d.answers)) t[k] = (t[k] ?? 0) + a.points;

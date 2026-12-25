@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { ActivityCtx, ActivitySeat, Looking } from '../shared/party/activity';
-import { WATCH_GRACE_MS, WATCH_READY_MS, watchGame, type WatchData, type WatchView } from '../shared/quest/kits/watch';
+import { WATCH_GRACE_MS, WATCH_READY_MS, WATCH_REVEAL_MS, watchGame, type WatchData, type WatchGame, type WatchView } from '../shared/quest/kits/watch';
 
 let t = Date.parse('2026-12-25T19:00:00Z');
 const ctx = (): ActivityCtx => ({ now: new Date(t), rand: () => 0.5 });
@@ -16,7 +16,7 @@ const ok = (c: { data: WatchData } | { error: string }): WatchData => {
 };
 
 /** The number is the round plus 5; 3 for exact, 1 for one off. */
-const guess = watchGame<{ n: number; hidden: string }, number>({
+const guessGame: WatchGame<{ n: number; hidden: string }, number> = {
   id: 'guess',
   name: 'Guess',
   how: '',
@@ -29,7 +29,8 @@ const guess = watchGame<{ n: number; hidden: string }, number>({
   score: (q, a) => (a === q.n ? 3 : Math.abs(a - q.n) === 1 ? 1 : 0),
   truth: (q) => q.n,
   clue: () => ({ shown: true }),
-});
+};
+const guess = watchGame(guessGame);
 
 /** Tap during the show: quicker is better. */
 const tapper = watchGame<null, true>({
@@ -132,6 +133,19 @@ describe('the watch kit', () => {
     d = guess.leave(d, 'ben', ctx());
     expect(d.phase).toBe('reveal');
     expect(guess.apply(d, 'ben', { t: 'answer', answer: 5 }, ctx())).toEqual({ error: 'You’re not in this one.' });
+  });
+
+  it('keeps the reveal up for as long as a game asks, or the kit’s own time', () => {
+    const slow = watchGame({ ...guessGame, id: 'slow', revealMs: 9_000 });
+    for (const [g, ms] of [[guess, WATCH_REVEAL_MS], [slow, 9_000]] as const) {
+      let d = g.start(seats('Ann'), ctx());
+      t = d.until;
+      d = g.timeout(d, ctx())!;
+      t = d.until;
+      d = g.timeout(d, ctx())!;
+      d = answer(g, d, 'ann', 5);
+      expect([d.phase, d.until - t]).toEqual(['reveal', ms]);
+    }
   });
 
   it('turns down answers that make no sense', () => {

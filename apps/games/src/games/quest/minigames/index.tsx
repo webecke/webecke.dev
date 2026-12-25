@@ -22,6 +22,7 @@ import { TackIcon } from '../../tack/TackIcon';
 import { TilesIcon } from '../../tiles/TilesIcon';
 import { WaddleIcon } from '../../waddle/WaddleIcon';
 import { WordwoodIcon } from '../../wordwood/art';
+import { FlockIcon } from './flock-art';
 import type { MinigameScreens } from './types';
 
 export interface MinigameEntry {
@@ -46,6 +47,7 @@ export const MINIGAME_SCREENS: Record<MinigameId, MinigameEntry> = {
   slinger: { Icon: SlingerIcon, load: () => import('./slinger') },
   buzzybee: { Icon: BuzzyBeeIcon, load: () => import('./buzzybee') },
   starslice: { Icon: StarsliceIcon, load: () => import('./starslice') },
+  flock: { Icon: FlockIcon, load: () => import('./flock') },
 };
 
 /**

@@ -213,10 +213,11 @@ function Reveal({ p, v, label }: { p: MinigameProps; v: WatchView; label: (a: un
   const got = new Map((v.answers ?? []).map((a) => [a.seat, a]));
   const rows = v.totals.map((t) => ({ seat: t.seat, total: t.points, a: got.get(t.seat) ?? null })).sort((x, y) => (y.a?.points ?? -1) - (x.a?.points ?? -1) || y.total - x.total);
   const n = rows.length;
-  const text = n <= 6 ? 'text-2xl' : n <= 10 ? 'text-xl' : 'text-base';
-  const size = n <= 6 ? '3.25rem' : n <= 10 ? '2.5rem' : '1.75rem';
+  // Smaller rows for more people, so 24 still fit the TV.
+  const text = n <= 6 ? 'text-2xl' : n <= 10 ? 'text-xl' : n <= 16 ? 'text-base' : 'text-sm';
+  const size = n <= 6 ? '3.25rem' : n <= 10 ? '2.5rem' : n <= 16 ? '1.75rem' : '1.3rem';
   return (
-    <ol className="flex w-[26rem] shrink-0 flex-col justify-center gap-2">
+    <ol className={cn('flex w-[26rem] shrink-0 flex-col justify-center', n <= 10 ? 'gap-2' : n <= 16 ? 'gap-1' : 'gap-0.5')}>
       {rows.map((r, i) => (
         <li key={r.seat} className={cn('quest-rise flex items-center gap-3', text)} style={{ animationDelay: `${i * 90}ms` }}>
           <Face p={p} k={r.seat} size={size} />
@@ -234,11 +235,13 @@ function Totals({ p, v, final }: { p: MinigameProps; v: WatchView; final?: boole
   const n = v.totals.length;
   const top = v.totals[0]?.points ?? 0;
   const winners = final && top > 0 ? v.totals.filter((t) => t.points === top).map((t) => t.seat) : [];
-  const rowH = n <= 4 ? 5 : n <= 8 ? 3.6 : n <= 12 ? 2.6 : 1.8;
+  const rowH = n <= 4 ? 5 : n <= 8 ? 3.6 : n <= 12 ? 2.6 : 2.2;
+  // Over 12, two columns, so 24 still fit the TV.
+  const cols = n > 12 ? 2 : 1;
   return (
     <Center>
       <p className="font-heading text-7xl font-bold">{winners.length === 0 ? 'Nobody scored!' : winners.length === 1 ? `${nameOf(p, winners[0]!)} wins!` : 'A tie at the top!'}</p>
-      <ol className="flex w-full max-w-4xl flex-col gap-2">
+      <ol className={cn('w-full', cols === 2 ? 'grid max-w-6xl grid-flow-col gap-x-12 gap-y-2' : 'flex max-w-4xl flex-col gap-2')} style={cols === 2 ? { gridTemplateRows: `repeat(${Math.ceil(n / 2)}, auto)` } : undefined}>
         {v.totals.map((t, i) => {
           const won = winners.includes(t.seat);
           return (

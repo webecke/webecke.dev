@@ -801,7 +801,14 @@ then marbles: they "won all the marbles".
     it, `answerDuring`), then the reveal: the right answer, everyone's answers and points.
     Points add up, most first. The right answer reaches no page before the reveal. A game
     brings its question, scoring, the TV's `Show` and the phone's `Answer`
-    (`src/games/quest/kits/watch.tsx`).
+    (`src/games/quest/kits/watch.tsx`), and may keep its reveal up longer (`revealMs`).
+    **Count the Flock** (`flock`): goats bound across a meadow on the TV for about 6
+    seconds, and everyone types how many; 3 rounds of about 8, 15 and 25, with sheep (and
+    a dog) that don't count from round 2. The flock (each runner's lane, way, speed and
+    start) comes from the seed, every runner is wholly on screen for at least a second, and
+    pages get the paths, never the count. Exact scores 5, then 3, 2, 1 a step off (a step is
+    a tenth of the flock). The reveal counts the goats off and puts the guesses on a number
+    line; the art is `minigames/flock-art.tsx`.
 
   **The layers** (`tests/quest-structure.test.ts` checks them): the spec and the kits know
   no game; a minigame fits one game to a kit; `minigames/index.ts` lists them all (the ids
