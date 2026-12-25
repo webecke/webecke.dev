@@ -6,6 +6,7 @@
  * account id never leave the Worker. No React.
  */
 import type { ActivityId } from './activities';
+import type { RunsOn } from './activity';
 
 /** A room keeps its code for a day after it was last used. */
 export const ROOM_FOR_MS = 24 * 60 * 60 * 1000;
@@ -66,6 +67,8 @@ export interface ActivityView {
   winners: string[] | null;
   /** A page is running it (always, for a game the server runs). False: waiting for a TV, or a player's page. */
   runnerHere: boolean;
+  /** Where it runs right now (`runsNow` in shared/party/activity.ts). */
+  runsOn: RunsOn;
   /**
    * The host paused it, or null. `resumesIn`: ms until it carries on after a Resume (the
    * 3, 2, 1), or null while it stays paused. A game running on a page stands still until then.

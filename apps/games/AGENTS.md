@@ -685,7 +685,7 @@ with the shelf's games going by while none is picked (`.party-marquee` in
   The top score wins (ties share), with two players too. Its pages reuse Tuned In's own screens (`TunedPlay`, `TunedSettings`, `TunedTvScreen`).
 - Each seated player's phone counts a play of the game as it starts
   (`trackPlay(id, 'party:<code>:<game>')`).
-- **Where a game runs** (`runsOn`): on the server (its rules decide), on the **lead TV**
+- **Where a game runs** (`runsOn`, or `runsNow(data)` for a game where it changes as it goes, like Quest): on the server (its rules decide), on the **lead TV**
   (`'tv'`: the first TV open) or on **a player's page** (`'page'`: the host's if they
   play). That page is the game's **runner** (`runner` in the room's view): only its
   `run` messages reach the rules (`runner()`), the room picks another TV or player's page

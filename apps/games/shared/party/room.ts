@@ -15,7 +15,7 @@
  */
 import type { Person } from '../venue';
 import { ACTIVITIES, ACTIVITY_IDS, type ActivityId } from './activities';
-import type { ActivityChange, ActivitySeat } from './activity';
+import { runsOnNow, type ActivityChange, type ActivitySeat } from './activity';
 import { HISTORY_MAX, HOST_AWAY_MS, MAX_SEATS, RESUME_MS, parseClientMessage, tidyName, type ClientMessage, type PastGame, type RoomView } from './online';
 
 export interface PartySeat {
@@ -447,7 +447,7 @@ export function fromRunner(d: RoomData, who: Who, raw: unknown, ctx: RoomCtx): R
   const now = d.now;
   if (!now || now.winners !== null) return { error: 'No game is on.' };
   const activity = ACTIVITIES[now.id];
-  if (activity.runsOn === 'server' || !activity.runner) return { error: 'This game runs itself.' };
+  if (runsOnNow(activity, now.data) === 'server' || !activity.runner) return { error: 'This game runs itself.' };
   if (isPaused(now)) return { error: PAUSED };
   const c = activity.runner(now.data, raw, gameCtx(now, ctx));
   if ('error' in c || c.data === now.data) return activityChanged(d, c, ctx);
@@ -641,6 +641,7 @@ export function view(
           players: now.players,
           winners: now.winners,
           runnerHere: ctx.runnerHere ?? true,
+          runsOn: runsOnNow(ACTIVITIES[now.id], now.data),
           paused: isPaused(now) ? { resumesIn: now.resumeAt ? Math.max(0, now.resumeAt - ctx.now.getTime()) : null } : null,
           view: ACTIVITIES[now.id].view(now.data, {
             seat: me?.key ?? null,
