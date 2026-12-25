@@ -801,7 +801,12 @@ then marbles: they "won all the marbles".
     it, `answerDuring`), then the reveal: the right answer, everyone's answers and points.
     Points add up, most first. The right answer reaches no page before the reveal. A game
     brings its question, scoring, the TV's `Show` and the phone's `Answer`
-    (`src/games/quest/kits/watch.tsx`).
+    (`src/games/quest/kits/watch.tsx`). Over 12 players, the reveal and the totals are
+    two columns. **Follow the Box** (`followbox`): a shell game with Quest's Box and a
+    marble; the Boxes swap along arcs from the seed (the clue is the start and the swaps;
+    `truth` is where it ends up), faster each round (5 swaps, then 8, then 11; the last
+    round has 4 Boxes), and phones pick a numbered, colored spot (5 points, 1 or 2 more
+    for a quick one). The TV draws it from `startAt`, so a late TV joins mid-shuffle.
 
   **The layers** (`tests/quest-structure.test.ts` checks them): the spec and the kits know
   no game; a minigame fits one game to a kit; `minigames/index.ts` lists them all (the ids

@@ -4,9 +4,10 @@
  * card gives it time to arrive). The ids are the rules' (shared/quest/minigames/index.ts),
  * so TypeScript checks none is missing.
  */
+import { cn } from '@webecke/ui';
 import { checkBuild, needsNewerBuild } from '../../../build';
 import { Gamepad2, Radio, Zap } from 'lucide-react';
-import { useEffect, useState, type ComponentType } from 'react';
+import { useEffect, useId, useState, type ComponentType } from 'react';
 import type { MinigameId } from '../../../../shared/quest/minigames/index';
 import { BuzzyBeeIcon } from '../../buzzybee/BuzzyBeeIcon';
 import { Connect4Icon } from '../../connect4/Connect4Icon';
@@ -22,6 +23,8 @@ import { TackIcon } from '../../tack/TackIcon';
 import { TilesIcon } from '../../tiles/TilesIcon';
 import { WaddleIcon } from '../../waddle/WaddleIcon';
 import { WordwoodIcon } from '../../wordwood/art';
+import { BoxDefs, BoxShadow, ClosedBody } from '../box';
+import { MarbleArt } from '../marbles';
 import type { MinigameScreens } from './types';
 
 export interface MinigameEntry {
@@ -46,7 +49,25 @@ export const MINIGAME_SCREENS: Record<MinigameId, MinigameEntry> = {
   slinger: { Icon: SlingerIcon, load: () => import('./slinger') },
   buzzybee: { Icon: BuzzyBeeIcon, load: () => import('./buzzybee') },
   starslice: { Icon: StarsliceIcon, load: () => import('./starslice') },
+  followbox: { Icon: FollowBoxIcon, load: () => import('./followbox') },
 };
+
+/** Follow the Box's icon: a Box with the marble rolling out from under it. One picture, so it sizes like the others. */
+function FollowBoxIcon({ className }: { className?: string }) {
+  const id = useId();
+  return (
+    <svg viewBox="2 20 204 176" className={cn('block', className)} aria-hidden>
+      <BoxDefs id={id} />
+      <BoxShadow id={id} />
+      <g transform="translate(-10 0) scale(0.95)">
+        <ClosedBody id={id} />
+      </g>
+      <g transform="translate(128 112) scale(1.1)">
+        <MarbleArt id={`${id}-m`} />
+      </g>
+    </svg>
+  );
+}
 
 /**
  * A minigame's icon. One this page doesn't know (the server is a newer build) gets a plain
