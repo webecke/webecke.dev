@@ -11,6 +11,7 @@
 import { Avatar, cn } from '@webecke/ui';
 import { Crown } from 'lucide-react';
 import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useCountUp } from '../countUp';
 import { placeName } from '../table/parts';
 import { PODIUM, finaleBeats, type Beat } from './beats';
 
@@ -228,6 +229,20 @@ function Score({ row, className }: { row: FinaleRow; className?: string }) {
   );
 }
 
+/**
+ * A step's score, counting up as the step comes in. Until then it's hidden (its room kept),
+ * so the podium never says 0 while it waits. JavaScript, not a CSS counter: Safari didn't
+ * redraw that as it ran, and showed 0 until it was over.
+ */
+function PodiumScore({ score, delay, ms }: { score: number; delay: number; ms: number }) {
+  const { n, started } = useCountUp({ from: 0, to: score, delay, ms });
+  return (
+    <span className={cn('tabular-nums', !started && 'invisible')} aria-hidden>
+      {started ? n : score}
+    </span>
+  );
+}
+
 /** One step of the podium, with whoever shares the place standing on it. */
 function Step({ place, rows, delay, quick }: { place: number; rows: FinaleRow[]; delay: number; quick?: boolean }) {
   const n = rows.length;
@@ -254,7 +269,7 @@ function Step({ place, rows, delay, quick }: { place: number; rows: FinaleRow[];
         <span className="font-heading text-[1.3em] leading-none font-bold opacity-70">{placeName(place)}</span>
         <span className={cn('font-heading leading-tight font-bold', first ? 'text-[4em]' : 'text-[2.8em]')}>
           <span className="sr-only">{rows[0]!.score}</span>
-          <span className="finale-count tabular-nums" style={{ '--finale-n': rows[0]!.score, animationDelay: `${delay + 0.3}s`, animationDuration: quick ? '0.5s' : '0.9s' } as CSSProperties} aria-hidden />
+          <PodiumScore score={rows[0]!.score} delay={delay + 0.3} ms={quick ? 500 : 900} />
           {rows[0]!.unit && <span className="ml-[0.25em] text-[0.45em] font-semibold">{rows[0]!.unit}</span>}
         </span>
       </div>

@@ -4,6 +4,9 @@
  * under a crown, "Ann won all the marbles!", and everyone else's place beside it. The most
  * Boxes wins, then the most marbles; a tie in both shares the win.
  *
+ * The winner's Boxes and marbles show their real totals as they come in (never a 0 that
+ * counts up); with Bonus Boxes the Boxes tick up from the count before the awards.
+ *
  * It runs on its own clock: each award takes BONUS_STEP seconds, then the winner comes in.
  * `finalStandingsMs(bonus)` says when it has all been shown. People who reduce motion get
  * the winner and the awards together, still.
@@ -16,6 +19,8 @@ export interface StandingRow extends Who {
   key: string;
   boxes: number;
   marbles: number;
+  /** Their Boxes before any Bonus Boxes: the winner's count ticks up from it once the awards are shown. */
+  boxesBefore?: number;
 }
 
 export interface BonusAward extends Who {
@@ -77,19 +82,19 @@ export function FinalStandings({ rows, bonus = [] }: { rows: StandingRow[]; bonu
             <p className="quest-rise font-heading mt-[1.4rem] flex items-center gap-[1.6rem] text-[2.6rem] font-bold text-white" style={{ animationDelay: at(1) }}>
               <span className="flex items-center gap-[0.6rem]">
                 <PlaceholderBox className="size-[3.4rem]" />
-                <CountUp value={winners[0]?.boxes ?? 0} delay={start + 1} ms={900} />
+                <CountUp value={winners[0]?.boxes ?? 0} from={winners[0]?.boxesBefore} delay={start + 1.3} ms={700} />
                 <span className="text-[1.8rem] font-semibold text-white/80">{winners[0]?.boxes === 1 ? 'Box' : 'Boxes'}</span>
               </span>
               <span className="flex items-center gap-[0.6rem]">
                 <PlaceholderMarble color="#ffd36a" size={2.4} />
-                <CountUp value={winners[0]?.marbles ?? 0} delay={start + 1} ms={1200} />
+                <span className="tabular-nums">{winners[0]?.marbles ?? 0}</span>
                 <span className="text-[1.8rem] font-semibold text-white/80">marbles</span>
               </span>
             </p>
             {bonus.length > 0 && (
               <ul className="quest-rise mt-[1.2rem] flex flex-col items-center gap-[0.4rem]" style={{ animationDelay: at(1.4) }} aria-label="Bonus Boxes">
-                {bonus.map((b) => (
-                  <li key={b.title} className="flex items-center gap-[0.5rem] rounded-full bg-[#1b0f36]/75 py-[0.25rem] pr-[0.9rem] pl-[0.25rem] text-[1.2rem] text-white ring-1 ring-[#ffd36a]/40">
+                {bonus.map((b, i) => (
+                  <li key={`${b.title}-${i}`} className="flex items-center gap-[0.5rem] rounded-full bg-[#1b0f36]/75 py-[0.25rem] pr-[0.9rem] pl-[0.25rem] text-[1.2rem] text-white ring-1 ring-[#ffd36a]/40">
                     <Portrait name={b.name} picture={b.picture} token={b.token} color={b.color} className="size-[2.2rem] [--ring:0.15rem]" />
                     <span className="font-semibold">{b.name}</span>
                     <span className="text-white/70">{b.title}</span>
@@ -144,7 +149,7 @@ function BonusReveal({ bonus, leaveAt }: { bonus: BonusAward[]; leaveAt: number 
         {bonus.map((b, i) => {
           const at = BONUS_LEAD + i * BONUS_STEP;
           return (
-            <li key={b.title} className="quest-rise grid w-[24rem] [perspective:60rem]" style={{ animationDelay: `${0.25 + i * 0.12}s` }}>
+            <li key={`${b.title}-${i}`} className="quest-rise grid w-[24rem] [perspective:60rem]" style={{ animationDelay: `${0.25 + i * 0.12}s` }}>
               {/* Face down until its turn. */}
               <div className="quest-card-back col-start-1 row-start-1 flex items-center justify-center rounded-[2rem] ring-2 ring-[#ffd36a]/70" style={{ animationDelay: `${at}s` }} aria-hidden>
                 <PlaceholderBox className="size-[9rem] opacity-90" />
