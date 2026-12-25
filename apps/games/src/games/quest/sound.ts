@@ -155,8 +155,8 @@ export function playNote(f: number, dur: number, { gain = 0.16 }: { gain?: numbe
 
 /** The sound out, when sound is on and the page may play; otherwise null. */
 function live(): { a: AudioContext; out: GainNode } | null {
-  const a = wanted() ? audio : null;
-  if (!a || a.state !== 'running') return null;
+  const a = wanted() ? playing() : null;
+  if (!a) return null;
   const out = a.createGain();
   out.gain.value = 0.8;
   out.connect(a.destination);
