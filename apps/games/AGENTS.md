@@ -847,7 +847,7 @@ column. The rules and computer players are `shared/connect4.ts` (hard searches a
 a set number of positions allows: a count, not a clock, since time stands still inside a
 Worker's request); the board is `src/games/connect4/Board.tsx`, where a whole column is the
 button. A tap picks a column and **Send**, top right, drops the disc; the Auto-send switch
-under it makes one tap do both, kept on the phone (`autoSend.ts`; off to start with).
+beside it (only a lightning bolt on phones) makes one tap do both, kept on the phone (`autoSend.ts`; off to start with).
 
 **Filler** (`/filler`) is two players flooding a board of six colors from opposite corners.
 A move picks a color: your whole patch turns that color and takes every tile of it that
