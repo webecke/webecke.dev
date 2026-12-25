@@ -319,4 +319,4 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
   );
 }
 
-export default scoreRaceScreens({ Run, Field, unit: 'trunks', clock: false });
+export default scoreRaceScreens({ Run, Field, unit: 'trunks', clock: false, pack: true });

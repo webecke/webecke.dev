@@ -316,11 +316,11 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
       ref={canvas}
       className="block rounded-3xl shadow-[0_20px_60px_-20px_rgb(0_0_0/0.8)]"
       // The farm is wide: half the TV at most, so the places beside it have room.
-      style={{ aspectRatio: `${WORLD_W} / ${WORLD_H}`, width: `min(50vw, calc((100svh - 9rem) * ${WORLD_W} / ${WORLD_H}))` }}
+      style={{ aspectRatio: `${WORLD_W} / ${WORLD_H}`, width: `min(46vw, calc((100svh - 9rem) * ${WORLD_W} / ${WORLD_H}))` }}
       role="img"
       aria-label="Everyone's turkey running across the same farm"
     />
   );
 }
 
-export default scoreRaceScreens({ Run, Field, unit: 'metres', clock: false });
+export default scoreRaceScreens({ Run, Field, unit: 'metres', clock: false, pack: true });

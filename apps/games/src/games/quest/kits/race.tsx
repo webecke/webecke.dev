@@ -149,8 +149,14 @@ export function scoreRaceScreens({
   Field,
   unit = "points",
   clock = true,
+  pack = false,
 }: {
   Run: ComponentType<ScoreRunProps>;
+  /**
+   * Everyone runs the same course at the same pace (Turkey Trot, Buzzy Bee), so while it's on
+   * nobody is ahead: the TV shows who's still in and who's out, with places only at the end.
+   */
+  pack?: boolean;
   /** Everyone's run on the TV, beside the places. */
   Field?: ComponentType<ScoreFieldProps>;
   unit?: string;
@@ -202,6 +208,7 @@ export function scoreRaceScreens({
         fraction={(row, top) => (top > 0 ? row.score / top : 0)}
         better={byLasting((p.view as RaceView).runMs)}
         lives
+        pack={pack}
         clock={clock}
         field={
           Field && (
@@ -370,6 +377,7 @@ function RaceTv({
   fraction,
   better,
   lives = false,
+  pack = false,
   clock = true,
   field,
 }: {
@@ -379,6 +387,8 @@ function RaceTv({
   better: (a: Row, b: Row) => number;
   /** A score race: a row that's finished is out, not done. */
   lives?: boolean;
+  /** In or out while it's on, places only once it's over (see `scoreRaceScreens`). */
+  pack?: boolean;
   /** Show the time left (or, with none, how many are still in as the title). */
   clock?: boolean;
   /** The game itself, drawn on the left with the places beside it. */
@@ -389,6 +399,12 @@ function RaceTv({
   const { goAt, endAt } = useRaceClock(v);
   const over = v.phase === "shown" || v.phase === "done";
   const order = [...v.scores].sort(better);
+  // While a pack race is on, those still in stay in their own order: nobody's ahead.
+  if (pack && lives && !over) {
+    const inOrder = v.scores.filter((r) => outAt(r, v.runMs) === null);
+    order.splice(0, order.length, ...inOrder, ...order.filter((r) => !inOrder.includes(r)));
+  }
+  const unranked = pack && lives && !over;
   const n = v.scores.length;
   const rank = new Map(order.map((r, i) => [r.seat, i]));
   const top = Math.max(0, ...v.scores.map((r) => r.score));
@@ -420,7 +436,7 @@ function RaceTv({
     <div
       className={cn(
         "flex h-full items-center justify-center",
-        field ? "gap-12 px-12 pt-16 pb-8" : "flex-col gap-6 px-16 pt-16 pb-8",
+        field ? "gap-8 px-8 pt-16 pb-8" : "flex-col gap-6 px-16 pt-16 pb-8",
       )}
     >
       {field && <div className="flex h-full min-h-0 shrink-0 items-center py-2">{field}</div>}
@@ -472,9 +488,11 @@ function RaceTv({
                   transform: `translateY(${i * (rowH + gap)}rem)`,
                 }}
               >
-                <span className="w-10 text-right text-2xl font-bold tabular-nums opacity-70">
-                  {i + 1}
-                </span>
+                {!unranked && (
+                  <span className="w-10 shrink-0 text-right text-2xl font-bold tabular-nums opacity-70">
+                    {i + 1}
+                  </span>
+                )}
                 <span className="relative shrink-0">
                   {won && (
                     <Crown
@@ -500,7 +518,7 @@ function RaceTv({
                 <span
                   className={cn(
                     "font-heading shrink-0 truncate font-bold",
-                    field ? "w-40" : "w-48",
+                    unranked ? "min-w-0 flex-1" : field ? "w-28" : "w-48",
                     rowH >= 4
                       ? "text-3xl"
                       : rowH >= 2.4
@@ -510,7 +528,8 @@ function RaceTv({
                 >
                   {nameOf(p, k)}
                 </span>
-                <span className="relative h-1/2 flex-1 overflow-hidden rounded-full bg-white/10">
+                {/* Everyone still in is level in a pack race: no bar until it's over. */}
+                {unranked ? null : <span className="relative h-1/2 min-w-0 flex-1 overflow-hidden rounded-full bg-white/10">
                   <span
                     className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-700"
                     style={{
@@ -518,10 +537,11 @@ function RaceTv({
                       background: color,
                     }}
                   />
-                </span>
+                </span>}
                 <span
                   className={cn(
-                    "flex w-36 shrink-0 items-center justify-end gap-2 font-bold tabular-nums",
+                    "flex shrink-0 items-center justify-end gap-2 font-bold tabular-nums",
+                    field ? "w-28" : "w-36",
                     rowH >= 4
                       ? "text-3xl"
                       : rowH >= 2.4
@@ -529,7 +549,11 @@ function RaceTv({
                         : "text-lg",
                   )}
                 >
-                  {isOut(row) ? (
+                  {unranked && !isOut(row) ? (
+                    <span className="rounded-full bg-emerald-500/25 px-2.5 py-0.5 text-[0.7em] font-bold tracking-wide text-emerald-200 uppercase">
+                      In
+                    </span>
+                  ) : isOut(row) ? (
                     <span className="rounded-full bg-rose-500/25 px-2.5 py-0.5 text-[0.7em] font-bold tracking-wide text-rose-200 uppercase">
                       Out
                     </span>
