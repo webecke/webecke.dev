@@ -5,16 +5,16 @@
  * A tap picks a column and Send, at the top right, drops the disc; with Auto-send on, the
  * tap does both.
  */
-import { Button, cn } from '@webecke/ui';
-import { Send, Timer, Zap } from 'lucide-react';
+import { cn } from '@webecke/ui';
+import { Timer } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { CELLS, COLS, ROWS, cellAt, colOf, landing, rowOf, type LogEntry, type Options, type View } from '../../../shared/connect4';
 import type { TableView } from '../../../shared/table/online';
 import type { BoardProps } from '../../table/pages';
 import { SeatFace } from '../../table/parts';
+import { SendControls, useAutoSend } from '../../table/send';
 import { Chip, Disc, SIDES } from './Disc';
 import { CELL, H, HOLE, HOVER_Y, PLATE_H, PlateBack, PlateFront, SIDE, TOP, W, colX, dropMs, rowY } from './Plate';
-import { useAutoSend } from './autoSend';
 
 /** How long the other player's disc hovers over its column before it drops. */
 const HOVER_MS = 480;
@@ -32,7 +32,7 @@ export function Board({ t: table, onMove, stamp, fresh }: BoardProps<View, Optio
   const waiting = sent?.n === v.log.length;
   const yourMove = !!onMove && t.you !== null && v.turn === t.you && !over && settled && !waiting;
   const [aim, setAim] = useState<number | null>(null);
-  const [auto, setAuto] = useAutoSend();
+  const [auto, setAuto] = useAutoSend('connect4');
   /** The column picked but not sent yet. */
   const [pick, setPick] = useState<number | null>(null);
   const picked = yourMove && !auto ? pick : null;
@@ -90,21 +90,21 @@ export function Board({ t: table, onMove, stamp, fresh }: BoardProps<View, Optio
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <div className="flex flex-col gap-2">
+      <div className="flex min-w-0 flex-col gap-2">
         <div className="flex min-h-11 items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-x-4">
             <Status t={t} over={over} coming={coming} settled={settled} />
             <TurnClock timeLeft={settled && !over ? v.timeLeft : null} stamp={stamp} />
           </div>
           {t.you !== null && !over && (
-            <div className="flex shrink-0 items-center gap-2 sm:gap-4">
-              <AutoSend on={auto} onChange={(on) => (setPick(null), setAuto(on))} />
-              {!auto && (
-                <Button className="min-w-24 sm:min-w-32" disabled={picked === null} aria-label={picked === null ? 'Send: pick a column first' : `Send: drop in column ${picked + 1}`} onClick={() => picked !== null && drop(picked)}>
-                  <Send /> Send
-                </Button>
-              )}
-            </div>
+            <SendControls
+              auto={auto}
+              setAuto={(on) => (setPick(null), setAuto(on))}
+              ready={picked !== null}
+              label={picked === null ? 'pick a column first' : `drop in column ${picked + 1}`}
+              does="drops your disc"
+              onSend={() => picked !== null && drop(picked)}
+            />
           )}
         </div>
         <div ref={box} className="relative mx-auto w-full scroll-my-4 max-w-[calc((100svh-18rem)*0.92)] min-w-0">
@@ -238,27 +238,6 @@ function Columns({ cells, play, ready, picked, onAim, onChoose }: { cells: numbe
   );
 }
 
-/** The switch between Send and one-tap play: just a lightning bolt on a phone, lit while it's on. */
-function AutoSend({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label="Auto-send"
-      title={on ? 'Auto-send is on: a tap drops your disc' : 'Auto-send is off: tap a column, then Send'}
-      onClick={() => onChange(!on)}
-      className={cn(
-        'focus-visible:ring-ring flex h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-xl border text-sm font-semibold transition-colors focus-visible:ring-4 focus-visible:outline-none motion-reduce:transition-none sm:px-3',
-        on ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-muted-foreground',
-      )}
-    >
-      <Zap className={cn('size-5', on && 'fill-current')} aria-hidden />
-      <span className="hidden sm:inline">Auto-send {on ? 'on' : 'off'}</span>
-    </button>
-  );
-}
-
 /** Whether to say “your move” by name: on one phone, everyone is “you” in turn. */
 function moveText(t: TableView<View>): string {
   const s = t.seats[t.state!.turn];
@@ -296,9 +275,9 @@ function Status({ t, over, coming, settled }: { t: TableView<View>; over: boolea
   const text = settled ? (over ? endText(t) : moveText(t)) : s?.bot ? `${s.name} is thinking…` : s?.name === 'You' ? 'Your move' : `${s?.name ?? '?'}’s move`;
   const chip = winner >= 0 ? winner : over && settled ? null : seat;
   return (
-    <span className="font-heading flex min-w-0 items-center gap-2 text-lg font-bold">
+    <span className="font-heading flex min-w-0 items-center gap-2 leading-tight font-bold sm:text-lg">
       {chip !== null && <Chip seat={chip as 0 | 1} className="size-7 shrink-0" />}
-      <span className="truncate">{text}</span>
+      <span className="line-clamp-2">{text}</span>
     </span>
   );
 }
