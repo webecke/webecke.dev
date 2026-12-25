@@ -6,30 +6,8 @@
 import { tileAt, type Level, type Role } from '../../../shared/solnox/level';
 import { BODY_H, BODY_W } from '../../../shared/solnox/physics';
 import { CRAWLER_H, crawlerAt, deviceProgress, deviceRect, moverRect, switchOn, type WorldState } from '../../../shared/solnox/world';
-
-export interface Camera {
-  /** Pixels per tile. */
-  tile: number;
-  /** The tile at the view's top-left corner (fractions allowed). */
-  x0: number;
-  y0: number;
-}
-
-/** A character to draw: where its body is (tiles), which way it faces, and how it looks. */
-export interface Figure {
-  x: number;
-  y: number;
-  vx: number;
-  face: 1 | -1;
-  ground: boolean;
-  role: Role;
-  color: string;
-  name: string;
-  /** Someone else's (drawn a little lighter, with a name over them). */
-  other: boolean;
-  /** Seconds since it died, while it waits to come back; null when alive. */
-  dead: number | null;
-}
+import type { Camera } from './camera';
+import type { Figure } from './engine';
 
 export interface Scene {
   level: Level;
@@ -43,6 +21,8 @@ export interface Scene {
   team: number;
   /** The lever this page's character could pull now, which shows a ↓ over it. */
   near: { lever: string | null };
+  /** Fill the screen below the level with ground (a phone, where the controls sit there). */
+  ground?: boolean;
 }
 
 export const SKY_TOP = '#141a46';
@@ -54,30 +34,6 @@ const STONE_LIP = '#7d69a6';
 const SUN = '#ffc93c';
 const MOON = '#8fa4ff';
 const OUTLINE = '#160f2b';
-
-/** Where the camera goes: the level's height fills the view if it can, following `focus` across (and down, on a short screen). */
-export function frameCamera(level: Level, w: number, h: number, focus: { x: number; y: number }[], minTile = 22, maxTile = 54): Camera {
-  let tile = Math.max(minTile, Math.min(maxTile, h / level.h));
-  // Two players on one screen: zoom out until both fit.
-  if (focus.length > 1) {
-    const xs = focus.map((f) => f.x);
-    const spread = Math.max(...xs) - Math.min(...xs) + 8;
-    if (spread * tile > w) tile = Math.max(14, w / spread);
-  }
-  const vw = w / tile;
-  const vh = h / tile;
-  const cx = focus.reduce((s, f) => s + f.x, 0) / Math.max(1, focus.length);
-  const cy = focus.reduce((s, f) => s + f.y, 0) / Math.max(1, focus.length);
-  const fit = (c: number, view: number, size: number) => (size <= view ? (size - view) / 2 : Math.min(size - view, Math.max(0, c - view / 2)));
-  return { tile, x0: fit(cx, vw, level.w), y0: fit(cy, vh, level.h) };
-}
-
-/** Moves a camera part of the way toward another, so it glides. */
-export const easeCamera = (from: Camera, to: Camera, k: number): Camera => ({
-  tile: from.tile + (to.tile - from.tile) * k,
-  x0: from.x0 + (to.x0 - from.x0) * k,
-  y0: from.y0 + (to.y0 - from.y0) * k,
-});
 
 /** Stars that stay put on the sky, made once. */
 const STARS = Array.from({ length: 70 }, (_, i) => ({ x: (i * 0.6180339) % 1, y: ((i * 0.41421356) % 1) * 0.55, r: 0.6 + ((i * 7) % 5) * 0.25 }));
@@ -113,6 +69,11 @@ export function drawScene(ctx: CanvasRenderingContext2D, w: number, h: number, c
   for (let x = 0; x <= w + 40; x += 40) ctx.lineTo(x, h * 0.72 + Math.sin((x + cam.x0 * tile * 0.25) / 140) * h * 0.05);
   ctx.lineTo(w, h);
   ctx.fill();
+
+  if (s.ground && py(s.level.h) < h) {
+    ctx.fillStyle = STONE_DARK;
+    ctx.fillRect(0, py(s.level.h), w, h - py(s.level.h));
+  }
 
   // Tiles in view.
   const xa = Math.max(0, Math.floor(cam.x0));

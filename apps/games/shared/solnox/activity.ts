@@ -6,7 +6,7 @@
  * - **Seats first** (`phase: 'seats'`): four teams, each a Sol seat and a Nox seat (slots
  *   0 to 7: team × 2 + role). Each player sits in one empty seat, and picks their partner
  *   by sitting beside them; they may move to any empty seat, or stand up and watch. Someone
- *   alone on a team can take its other seat too and play both on one keyboard (W A S D for
+ *   alone on a team can take its other seat too and play both, on one keyboard (W A S D for
  *   Sol, the arrows for Nox). A player who leaves frees their seats, and someone who joins
  *   the room now can sit too. The host starts the level once every team with anyone in it
  *   is whole (`whyNot`); whoever isn't sitting watches it.

@@ -2,14 +2,15 @@
  * Sol & Nox's pages (they load lazily):
  *
  * - /solnox: the front page: start a party with Sol & Nox picked, the levels on one
- *   keyboard, how to play.
- * - /solnox/play/<n>: level n, two people on one keyboard (WASD is Sol, the arrows Nox).
+ *   keyboard (or alone on a phone), how to play.
+ * - /solnox/play/<n>: level n, two people on one keyboard (WASD is Sol, the arrows Nox), or
+ *   on a phone one person playing both, switching between them (touch.tsx).
  *
  * Online is a party room (SolnoxParty.tsx). The rules are shared/solnox/; the canvas and
  * loop are Stage.tsx.
  */
 import { Alert, AlertDescription, Button, ButtonLink, Container, cn } from '@webecke/ui';
-import { ArrowLeft, Gem, Globe, Keyboard, LoaderCircle, LogIn, PartyPopper, Pause, Play, RotateCcw, Skull, Timer, Trophy, Users } from 'lucide-react';
+import { ArrowLeft, Gem, Globe, LoaderCircle, LogIn, PartyPopper, Pause, Play, RotateCcw, Skull, Timer, Trophy, Users } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { LEVELS, levelAt } from '../../../shared/solnox/levels';
 import type { Level } from '../../../shared/solnox/level';
@@ -20,12 +21,14 @@ import { useOpenParty } from '../../party/open';
 import { SolnoxIcon } from './art';
 import { LocalSession } from './engine';
 import { Stage, type Hud } from './Stage';
+import { useTouch } from './touch';
 
 const NAME = 'Sol & Nox';
 
 // ---------- the front page ----------
 
 export function SolnoxHome() {
+  const touch = useTouch();
   return (
     <Container wide className="flex flex-1 flex-col gap-5 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-8">
       <section className="solnox-sky relative overflow-hidden rounded-3xl p-5 text-white sm:p-8">
@@ -40,18 +43,21 @@ export function SolnoxHome() {
           </div>
         </div>
       </section>
-      <p className="text-muted-foreground flex items-center gap-2 text-sm sm:hidden">
-        <Keyboard className="size-4 shrink-0" aria-hidden /> Sol &amp; Nox needs a keyboard for now: play it on a computer.
-      </p>
       <div className="flex flex-col gap-4 md:grid md:grid-cols-2">
         <OnlineCard />
-        <section className="bg-card shadow-card flex flex-col gap-3 rounded-2xl border p-4" aria-label="One keyboard">
+        <section className="bg-card shadow-card flex flex-col gap-3 rounded-2xl border p-4" aria-label="On this screen">
           <div className="flex items-center gap-2">
             <Users className="text-brand size-5" aria-hidden />
-            <h3 className="flex-1 text-lg font-bold">Two on one keyboard</h3>
+            <h3 className="flex-1 text-lg font-bold">{touch ? 'Both, on your own' : 'Two on one keyboard'}</h3>
           </div>
           <p className="text-muted-foreground text-sm">
-            Sit side by side: Sol moves with <Kbd>W</Kbd> <Kbd>A</Kbd> <Kbd>S</Kbd> <Kbd>D</Kbd>, Nox with the arrow keys. Pick a level below.
+            {touch ? (
+              'Play Sol and Nox yourself, switching between them with a button. Pick a level below.'
+            ) : (
+              <>
+                Sit side by side: Sol moves with <Kbd>W</Kbd> <Kbd>A</Kbd> <Kbd>S</Kbd> <Kbd>D</Kbd>, Nox with the arrow keys. Pick a level below.
+              </>
+            )}
           </p>
           <ol className="flex flex-col gap-2">
             {LEVELS.map((l, i) => (
@@ -76,17 +82,17 @@ export function SolnoxHome() {
   );
 }
 
-/** Online: a party room with Sol & Nox picked. Everyone joins with its code, each on a computer, and sits beside their partner. */
+/** Online: a party room with Sol & Nox picked. Everyone joins with its code, each on a phone or computer, and sits beside their partner. */
 function OnlineCard() {
   const { open, busy, error, signedIn, loading } = useOpenParty('solnox');
   return (
     <section className="bg-card shadow-card flex flex-col gap-3 rounded-2xl border p-4" aria-label="Online">
       <div className="flex items-center gap-2">
         <Globe className="text-brand size-5" aria-hidden />
-        <h3 className="flex-1 text-lg font-bold">Online, each on your own computer</h3>
+        <h3 className="flex-1 text-lg font-bold">Online, each on your own screen</h3>
       </div>
       <p className="text-muted-foreground text-sm">
-        Start a party with {NAME} picked. Everyone joins at {location.host} with its code, on a computer with a keyboard. Up to four teams: sit beside the person you want as your
+        Start a party with {NAME} picked. Everyone joins at {location.host} with its code, on a phone or a computer. Up to four teams: sit beside the person you want as your
         partner, then every team plays the same level at once, to help each other or race to the doors.
       </p>
       <Button className="self-start" onClick={open} disabled={busy || loading}>
@@ -110,6 +116,7 @@ function OnlineCard() {
 }
 
 function HowToPlay() {
+  const touch = useTouch();
   const rows: [ReactNode, string][] = [
     [<Pools key="p" />, 'Sol is fine in sun pools and Nox in shadow pools. The other one’s pool is deadly, and brambles and thorn beetles are deadly to both.'],
     [<Bridges key="b" />, 'Light bridges hold Sol and shadow bridges hold Nox; the other falls right through. You can jump up through your own bridges and wooden ledges.'],
@@ -117,7 +124,7 @@ function HowToPlay() {
       <span key="l" className="text-2xl" aria-hidden>
         ↓
       </span>,
-      'Press down at a lever to pull it. Plates stay down only while someone stands on them. Two levers on one gate or lift work like a stairwell light: either one flips it.',
+      `${touch ? 'Tap Lever beside a lever' : 'Press down at a lever'} to pull it. Plates stay down only while someone stands on them. Two levers on one gate or lift work like a stairwell light: either one flips it.`,
     ],
     [
       <span key="f" className="text-2xl" aria-hidden>
@@ -167,7 +174,7 @@ function Bridges() {
 
 export const Kbd = ({ children }: { children: ReactNode }) => <kbd className="bg-muted rounded border px-1.5 py-0.5 font-mono text-xs">{children}</kbd>;
 
-// ---------- one keyboard ----------
+// ---------- a level on this page ----------
 
 export function SolnoxLocal({ n }: { n: number }) {
   const level = levelAt(n);
@@ -175,7 +182,8 @@ export function SolnoxLocal({ n }: { n: number }) {
   const [paused, setPaused] = useState(false);
   const [hud, setHud] = useState<Hud>({ gems: 0, deaths: 0, seconds: 0, done: false });
   const session = useMemo(() => (level ? new LocalSession(level) : null), [level, go]);
-  const play = useFullScreenPlay();
+  const touch = useTouch();
+  const play = useFullScreenPlay({ touchDefault: true });
   usePlayStart('solnox', level ? `${n}:${go}` : null);
 
   // Escape or P pauses; leaving the page pauses too.
@@ -214,20 +222,25 @@ export function SolnoxLocal({ n }: { n: number }) {
   };
   const title = `Level ${n}: ${level.name}`;
   const next = levelAt(n + 1) ? n + 1 : null;
+  // On a phone playing full screen, the numbers go in the top bar, to leave the level the room.
+  const inBar = touch && play.on;
+  const hudRow = (
+    <HudRow hud={hud} level={level} inBar={inBar}>
+      <Button variant="outline" size="icon" aria-label={paused ? 'Carry on' : 'Pause'} aria-pressed={paused} disabled={hud.done} onClick={() => setPaused((p) => !p)}>
+        {paused ? <Play /> : <Pause />}
+      </Button>
+      <Button variant="outline" size="icon" aria-label="Start the level over" onClick={restart}>
+        <RotateCcw />
+      </Button>
+    </HudRow>
+  );
   return (
     <Container wide className="flex flex-1 flex-col gap-3 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:py-5">
       <TitleRow title={title} back="/solnox" play={play} />
-      <PlayFrame play={play} bar={<BarTitle play={play} title={title} />} className={cn('w-full', play.on && 'max-w-none')}>
-        <HudRow hud={hud} level={level}>
-          <Button variant="outline" size="icon" aria-label={paused ? 'Carry on' : 'Pause'} aria-pressed={paused} disabled={hud.done} onClick={() => setPaused((p) => !p)}>
-            {paused ? <Play /> : <Pause />}
-          </Button>
-          <Button variant="outline" size="icon" aria-label="Start the level over" onClick={restart}>
-            <RotateCcw />
-          </Button>
-        </HudRow>
-        <StageBox full={play.on}>
-          <Stage key={go} session={session} paused={paused || hud.done} onHud={setHud} label={`${title}. Sol and Nox on one keyboard.`} />
+      <PlayFrame play={play} bar={<BarTitle play={play} title={title} hud={inBar && hudRow} />} className={cn('w-full', play.on && 'max-w-none')}>
+        {!inBar && hudRow}
+        <StageBox full={play.on} touch={touch}>
+          <Stage key={go} session={session} paused={paused || hud.done} onHud={setHud} touch={touch} label={`${title}. Sol and Nox on ${touch ? 'this phone' : 'one keyboard'}.`} />
           {paused && !hud.done && (
             <Overlay>
               <p className="text-2xl font-bold">Paused</p>
@@ -264,7 +277,7 @@ export function SolnoxLocal({ n }: { n: number }) {
           )}
         </StageBox>
       </PlayFrame>
-      {!play.on && (
+      {!play.on && !touch && (
         <p className="text-muted-foreground text-center text-sm">
           Sol: <Kbd>A</Kbd> <Kbd>D</Kbd> walk, <Kbd>W</Kbd> jump, <Kbd>S</Kbd> lever · Nox: <Kbd>←</Kbd> <Kbd>→</Kbd> walk, <Kbd>↑</Kbd> jump, <Kbd>↓</Kbd> lever · <Kbd>Esc</Kbd>{' '}
           pauses
@@ -278,19 +291,20 @@ export function SolnoxLocal({ n }: { n: number }) {
 
 export const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-export function HudRow({ hud, level, children }: { hud: Hud; level: Level; children?: ReactNode }) {
+/** `inBar`: in the top bar in full screen play on a phone, so it's smaller and fills the row. */
+export function HudRow({ hud, level, children, inBar = false }: { hud: Hud; level: Level; children?: ReactNode; inBar?: boolean }) {
   return (
-    <div className="flex items-center gap-4">
+    <div className={cn('flex items-center', inBar ? 'min-w-0 flex-1 gap-2.5 text-sm' : 'gap-4')}>
       <span className="flex items-center gap-1 font-bold tabular-nums" aria-label={`${hud.gems} of ${level.gems.length} gems`}>
         <Gem className="text-brand size-5" aria-hidden /> {hud.gems}/{level.gems.length}
       </span>
       <span className="flex items-center gap-1 font-bold tabular-nums" aria-label={`${hud.deaths} falls`}>
         <Skull className="text-muted-foreground size-5" aria-hidden /> {hud.deaths}
       </span>
-      <span className="flex items-center gap-1 font-bold tabular-nums" aria-label={`${hud.seconds} seconds`}>
+      <span className={cn('flex items-center gap-1 font-bold tabular-nums', inBar && 'ml-auto')} aria-label={`${hud.seconds} seconds`}>
         <Timer className="text-muted-foreground size-5" aria-hidden /> {clock(hud.seconds)}
       </span>
-      <span className="ml-auto flex items-center gap-2">{children}</span>
+      {children && <span className={cn('flex items-center gap-2', !inBar && 'ml-auto')}>{children}</span>}
     </div>
   );
 }
@@ -303,8 +317,8 @@ function Summary({ seconds, gems, total, deaths }: { seconds: number; gems: numb
   );
 }
 
-export function StageBox({ full, children }: { full: boolean; children: ReactNode }) {
-  return <div className={cn('relative w-full', full ? 'min-h-0 flex-1' : 'aspect-[16/9] max-h-[calc(100svh-13rem)] min-h-72')}>{children}</div>;
+export function StageBox({ full, touch = false, children }: { full: boolean; touch?: boolean; children: ReactNode }) {
+  return <div className={cn('relative w-full', full ? 'min-h-0 flex-1' : touch ? 'h-[min(34rem,calc(100svh-13rem))] min-h-72' : 'aspect-[16/9] max-h-[calc(100svh-13rem)] min-h-72')}>{children}</div>;
 }
 
 function TitleRow({ title, back, play }: { title: string; back: string; play: ReturnType<typeof useFullScreenPlay> }) {
@@ -323,11 +337,11 @@ function TitleRow({ title, back, play }: { title: string; back: string; play: Re
   );
 }
 
-export function BarTitle({ play, title }: { play: ReturnType<typeof useFullScreenPlay>; title: string }) {
+export function BarTitle({ play, title, hud }: { play: ReturnType<typeof useFullScreenPlay>; title: string; hud?: ReactNode }) {
   return (
     <>
       <FullScreenButton play={play} className="-ml-2 shrink-0" />
-      <span className="min-w-0 flex-1 truncate font-bold">{title}</span>
+      {hud || <span className="min-w-0 flex-1 truncate font-bold">{title}</span>}
     </>
   );
 }

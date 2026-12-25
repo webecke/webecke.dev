@@ -505,7 +505,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     slug: 'solnox',
     name: 'Sol & Nox',
     hook: 'Day and night, side by side',
-    tagline: 'A platformer for pairs: Sol walks through sunlight, Nox through shadow. Get both to their doors, two on one keyboard or teams online on the same map.',
+    tagline: 'A platformer for pairs: Sol walks through sunlight, Nox through shadow. Get both to their doors, on your phone or a keyboard, or in teams online on the same map.',
     Icon: SolnoxIcon,
     players: { min: 2, max: 8 },
     theme: { name: 'solnox', color: '#1b2050' },

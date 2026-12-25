@@ -25,7 +25,7 @@
  *   boomerangs): one phone or laptop, or a TV with phones as controllers. Bannerfall is a
  *   live battle of knights: against the computer, on one phone or tablet, or online by a
  *   join code. Sol & Nox is a co-op platformer: pairs race the same level online, or two
- *   share one keyboard.
+ *   share one keyboard, or one person on a phone plays both.
  * - party: a room of people, each on their own phone, by a join code, with a host.
  *   Clash of Quips is played only in a Webecke Party room.
  * - talk: games you play by talking, on one phone: questions that go a little deeper as
