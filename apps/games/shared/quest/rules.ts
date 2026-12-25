@@ -38,6 +38,8 @@ export const PAYOUT_REST = 1;
 /** The last rounds that pay double. */
 export const DOUBLE_ROUNDS = 3;
 export const SPACE_MARBLES = 3;
+/** Landing on a Box spot the Box isn't on (a map where it moves) pays this many marbles. */
+export const EMPTY_SPOT_MARBLES = 5;
 export const THORNS = 3;
 /** Duel stakes in marbles: up to this many go from the loser to the winner. */
 export const DUEL_MARBLES = 10;
@@ -760,10 +762,16 @@ function land(d: QuestData, ctx: ActivityCtx): QuestData {
       return p.players.length && rivals(d, t.piece).length ? decide(d, 'duel', DECIDE_MS, now) : moved(d, ctx);
     case 'surprise':
       return surprise(d, ctx);
-    case 'boxspot':
+    case 'boxspot': {
       // On the Box without the marbles for it (with them, it was bought on the way in).
-      if (p.at === d.box.space) d = addEvent(d, t.piece, { t: 'box', bought: false });
-      return moved(d, ctx);
+      if (p.at === d.box.space) return moved(addEvent(d, t.piece, { t: 'box', bought: false }), ctx);
+      // Just bought here, on this last step: the Box was the prize.
+      const last = d.events.at(-1);
+      if (last?.t === 'deliver' && last.piece === t.piece && last.from === p.at) return moved(d, ctx);
+      // An empty Box spot pays.
+      d = setPiece(d, t.piece, { marbles: p.marbles + EMPTY_SPOT_MARBLES, found: p.found + EMPTY_SPOT_MARBLES });
+      return moved(addEvent(d, t.piece, { t: 'space', kind, marbles: EMPTY_SPOT_MARBLES }), ctx);
+    }
     default:
       return moved(d, ctx);
   }

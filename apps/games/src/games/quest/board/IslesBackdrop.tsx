@@ -39,13 +39,13 @@ const ISLANDS: Island[] = [
   { chain: [at(5)], r: 50, lumps: [[160, 350, 30]] },
   // Fork Key.
   { chain: [at(6), at(7), at(8)], r: 54, lumps: [[350, 196, 34], [460, 180, 30]] },
-  // The volcano, with Lookout Beach on its north shore.
+  // The volcano.
   { chain: [at(11), at(12), at(13), at(14)], r: 54, lumps: [[728, 206, 86], [630, 206, 58], [836, 214, 58]] },
-  // Market Isle.
+  // Market Isle, and Market Beach.
   { chain: [at(15), at(16), at(17)], r: 54, lumps: [[1000, 196, 40], [920, 310, 36]], jungle: [[1010, 204, 22]] },
-  // The east island, Lagoon Beach at its north end.
+  // The east island, Lagoon Beach on its shore by the second fork.
   { chain: [at(18), at(19), at(20), at(21), at(22)], r: 56, lumps: [[1298, 342, 52], [1306, 480, 44], [1290, 620, 40]], jungle: [[1306, 470, 30], [1296, 580, 24]] },
-  // Turtle Island, and Shell Beach on its south shore.
+  // Turtle Island.
   { chain: [at(25), at(26), at(27), at(28)], r: 52, lumps: [[1100, 752, 62], [1240, 820, 40]] },
   // The south shore.
   { chain: [at(29), at(30), at(31)], r: 54, lumps: [[760, 836, 44], [880, 790, 40]] },

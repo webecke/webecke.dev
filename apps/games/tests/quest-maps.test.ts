@@ -15,6 +15,7 @@ import {
   BOX_PRICE,
   DEFAULT_SETTINGS,
   DELIVER_MS,
+  EMPTY_SPOT_MARBLES,
   SPACE_MARBLES,
   TEAM_SIZES,
   apply,
@@ -105,8 +106,31 @@ describe.each(ALL.filter(([, m]) => m.boxMoves))('the %s map, where the Box move
     }
   });
 
+  it('has just a few Box spots, spread round the map, each reachable from every space', () => {
+    expect(map.boxSpots.length).toBeGreaterThanOrEqual(3);
+    expect(map.boxSpots.length).toBeLessThanOrEqual(4);
+    for (const s of map.spaces) {
+      const steps = stepsFrom(map, s.id);
+      for (const b of map.boxSpots) expect(steps[b], `${b} from ${s.id}`).toBeLessThan(Infinity);
+    }
+    // Spread out: no two closer than BOX_FAR steps, either way.
+    for (const a of map.boxSpots) for (const b of map.boxSpots) if (a < b) expect(stepsFrom(map, a, true)[b], `${a} and ${b}`).toBeGreaterThanOrEqual(BOX_FAR);
+    // And a couple far enough from the start for the Box to begin on.
+    expect(map.boxSpots.filter((b) => stepsFrom(map, map.start, true)[b]! >= BOX_FAR).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('always delivers the Box to another of its spots, wherever the goats stand', () => {
+    for (const b of map.boxSpots)
+      for (const goat of map.spaces.map((s) => s.id))
+        for (const r of [0, 0.3, 0.6, 0.99]) {
+          const to = farSpot(map, b, () => r, [goat]);
+          expect(map.boxSpots, `from ${b}, a goat on ${goat}`).toContain(to);
+          expect(to).not.toBe(b);
+          expect(map.spaces[to]!.kind).toBe('boxspot');
+        }
+  });
+
   it('has a far spot to deliver the Box to from every spot, and never delivers it where it was', () => {
-    expect(map.boxSpots.length).toBeGreaterThanOrEqual(4);
     for (const b of map.boxSpots) {
       const apart = stepsFrom(map, b, true);
       expect(map.boxSpots.filter((o) => o !== b && apart[o]! >= BOX_FAR).length, `from ${b}`).toBeGreaterThanOrEqual(2);
@@ -322,12 +346,29 @@ describe('the Box on Treasure Isles', () => {
     expect(d.events.at(-1)).toMatchObject({ t: 'box', bought: false });
   });
 
-  it('does nothing on an empty beach', () => {
-    let d = turnAt('isles', 1, 30, 19);
+  it('pays marbles on a beach the Box isn’t on', () => {
+    let d = turnAt('isles', 1, 30, 21);
+    const n = d.nextEvent - 1;
+    const found = me(d).found;
+    d = rollA(d, 2);
+    expect(me(d)).toMatchObject({ at: 3, boxes: 0, marbles: 30 + EMPTY_SPOT_MARBLES, found: found + EMPTY_SPOT_MARBLES });
+    expect(kinds(since(d, n))).toEqual(['roll', 'move', 'space']);
+    expect(d.events.at(-1)).toMatchObject({ t: 'space', kind: 'boxspot', marbles: EMPTY_SPOT_MARBLES });
+    expect(d.box.space).toBe(21);
+  });
+
+  it('pays nothing for passing an empty beach', () => {
+    let d = turnAt('isles', 1, 0, 19);
+    d = rollA(d, 3); // 2, 3 (an empty beach), 4 (marbles)
+    expect(me(d)).toMatchObject({ at: 4, marbles: SPACE_MARBLES });
+  });
+
+  it('doesn’t pay for the beach it just bought the Box on', () => {
+    let d = turnAt('isles', 1, BOX_PRICE + 2, 3);
     const n = d.nextEvent - 1;
     d = rollA(d, 2);
-    expect(me(d)).toMatchObject({ at: 3, boxes: 0, marbles: 30 });
-    expect(kinds(since(d, n))).toEqual(['roll', 'move']);
+    expect(me(d)).toMatchObject({ at: 3, boxes: 1, marbles: 2 });
+    expect(kinds(since(d, n))).toEqual(['roll', 'move', 'box', 'deliver']);
   });
 
   it('sails round past the harbour, with nothing to buy there', () => {
@@ -336,7 +377,8 @@ describe('the Box on Treasure Isles', () => {
     expect(me(d)).toMatchObject({ at: 1, marbles: SPACE_MARBLES });
   });
 
-  it('stops at a fork: the short cut through the reef, or the long way past a beach with the Box on it', () => {
+  it('stops at a fork: the short cut through the reef, or the long way, here past the Box', () => {
+    // The Box put on the long way (12), to buy it one way and not the other.
     let d = turnAt('isles', 6, BOX_PRICE, 12);
     d = rollA(d, 5); // 7, 8 (the fork), then 3 more
     expect(d.phase).toBe('fork');
@@ -355,8 +397,8 @@ describe('the Box on Treasure Isles', () => {
     let d = turnAt('isles', 8, BOX_PRICE, 11);
     d = rollA(d, 2);
     expect(d.phase).toBe('fork');
-    d = send(d, roller(d), { t: 'way', i: 1 }); // 11 (the Box), then 12
-    expect(me(d)).toMatchObject({ at: 12, boxes: 1, marbles: 0 });
+    d = send(d, roller(d), { t: 'way', i: 1 }); // 11 (the Box), then 12 (marbles)
+    expect(me(d)).toMatchObject({ at: 12, boxes: 1, marbles: SPACE_MARBLES });
     expect(d.box.space).not.toBe(11);
   });
 
@@ -387,7 +429,7 @@ describe('a rockslide where two ways meet', () => {
     [0.99, 28],
   ])('goes down either way at random (%s → %s)', (r, to) => {
     for (const from of [22, 28]) {
-      let d = turnAt('station', from, 0, 4);
+      let d = turnAt('station', from, 0, 10);
       d = { ...d, deck: ['rockslide'] };
       d = rollA(d, 3, [r]);
       expect(me(d).at).toBe(to);
@@ -397,20 +439,28 @@ describe('a rockslide where two ways meet', () => {
 
 describe('the Box on Star Station', () => {
   it('is beamed into another room once bought, and the buyer walks on', () => {
-    // 3 powerup · 4 the observatory (a room) · 5 marbles
-    let d = turnAt('station', 3, BOX_PRICE + 4, 4);
-    d = rollA(d, 2, [0]);
+    // 1 marbles · 2 the observatory (a room) · 3 powerup · 4 duel · 5 marbles
+    let d = turnAt('station', 1, BOX_PRICE + 4, 2);
+    d = rollA(d, 4, [0]);
     expect(me(d)).toMatchObject({ at: 5, boxes: 1, marbles: 4 + SPACE_MARBLES });
-    expect(d.box.space).not.toBe(4);
+    expect(d.box.space).not.toBe(2);
     expect(STATION.boxSpots).toContain(d.box.space);
-    expect(d.events.find((e) => e.t === 'deliver')).toMatchObject({ from: 4, to: d.box.space });
+    expect(d.events.find((e) => e.t === 'deliver')).toMatchObject({ from: 2, to: d.box.space });
+  });
+
+  it('pays marbles in a room the Box isn’t in', () => {
+    // 1 marbles · 2 the observatory (a room), the Box in the lab (23)
+    let d = turnAt('station', 1, 0, 23);
+    d = rollA(d, 1);
+    expect(me(d)).toMatchObject({ at: 2, marbles: EMPTY_SPOT_MARBLES });
+    expect(d.events.at(-1)).toMatchObject({ t: 'space', kind: 'boxspot', marbles: EMPTY_SPOT_MARBLES });
   });
 
   it('is passed by a goat without the marbles, which walks on', () => {
-    let d = turnAt('station', 3, 3, 4);
-    d = rollA(d, 2);
+    let d = turnAt('station', 1, 3, 2);
+    d = rollA(d, 4);
     expect(me(d)).toMatchObject({ at: 5, boxes: 0 });
-    expect(d.box.space).toBe(4);
+    expect(d.box.space).toBe(2);
   });
 
   it('asks which way at an airlock, and takes either', () => {
@@ -429,12 +479,12 @@ describe('the Box on Star Station', () => {
   });
 
   it('can be bought twice in one turn when it beams just ahead and there are marbles for both', () => {
-    // Bought in the lab (23), beamed to the observatory (4): 24, 25, 0, 1, 2, 3, 4 is 7 more steps.
+    // Bought in the lab (23), beamed to the observatory (2): 24, 25, 0, 1, 2 is 5 more steps.
     let d = turnAt('station', 22, BOX_PRICE * 2, 23);
     d = { ...d, pieces: d.pieces.map((p, i) => (i === d.turn!.piece ? { ...p, items: ['gamble'] } : p)) };
     d = send(d, roller(d), { t: 'use', item: 'gamble' });
     const far = STATION.boxSpots.filter((b) => b !== 23 && stepsFrom(STATION, 23, true)[b]! >= BOX_FAR);
-    rolls = [0.9, far.indexOf(4) / far.length + 0.01, 0];
+    rolls = [0.9, far.indexOf(2) / far.length + 0.01, 0];
     d = send(d, roller(d), { t: 'roll' }); // a 10
     expect(me(d).boxes).toBe(2);
     expect(d.events.filter((e) => e.t === 'deliver')).toHaveLength(2);

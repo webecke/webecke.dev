@@ -5,10 +5,12 @@
  *
  * Thirty steps round the long ways, twenty-six the short ones. Each fork's `next[0]` is the
  * short cut through the reef (two spaces, a Thorns among them) and `next[1]` the long way
- * round an island (four spaces, more Marbles, and a beach); both meet the ring again a step
- * later. The Box washes up on one of six beaches; once someone buys it, it's delivered to
- * another, at most `boxAhead` steps ahead of a goat who could buy it next, so it stays in
- * reach of the pack going round.
+ * round an island (four spaces, more Marbles, and a Surprise); both meet the ring again a
+ * step later. The Box washes up on one of four beaches round the ring (Palm Beach in the
+ * west, Market Beach in the north-east, Lagoon Beach in the east, Harbour Beach in the
+ * south), all on the ring itself, so either way at a fork reaches them. Once someone buys
+ * it, it's delivered to another, at most `boxAhead` steps ahead of a goat who could buy it
+ * next, so it stays in reach of the pack going round. A beach without the Box pays marbles.
  *
  * Positions are in map units (MAP_W × MAP_H). No React.
  */
@@ -29,9 +31,9 @@ const SPACES: [SpaceKind, number, number, number[]][] = [
   // Short: through the reef, south of the volcano.
   ['thorns', 598, 300, [10]], // 9
   ['marbles', 716, 322, [15]], // 10
-  // Long: round the north of the volcano, past Lookout Beach.
+  // Long: round the north of the volcano.
   ['marbles', 566, 148, [12]], // 11
-  ['boxspot', 676, 116, [13]], // 12: Lookout Beach
+  ['marbles', 676, 116, [13]], // 12
   ['surprise', 794, 124, [14]], // 13
   ['marbles', 896, 176, [15]], // 14
   // Over the top and down the east side.
@@ -39,17 +41,17 @@ const SPACES: [SpaceKind, number, number, number[]][] = [
   ['boxspot', 952, 252, [17]], // 16: Market Beach
   ['duel', 1062, 226, [18]], // 17
   ['marbles', 1170, 254, [19]], // 18
-  ['boxspot', 1240, 340, [20]], // 19: Lagoon Beach
+  ['marbles', 1240, 340, [20]], // 19
   ['thorns', 1254, 446, [21]], // 20
-  ['marbles', 1236, 550, [22]], // 21
+  ['boxspot', 1236, 550, [22]], // 21: Lagoon Beach
   ['fork', 1192, 648, [23, 25]], // 22: the second fork
   // Short: over the shoal, past the wreck.
   ['thorns', 1084, 654, [24]], // 23
   ['surprise', 978, 690, [29]], // 24
-  // Long: round Turtle Island, past Shell Beach.
+  // Long: round Turtle Island.
   ['marbles', 1214, 754, [26]], // 25
   ['powerup', 1118, 814, [27]], // 26
-  ['boxspot', 1008, 832, [28]], // 27: Shell Beach
+  ['surprise', 1008, 832, [28]], // 27
   ['marbles', 900, 822, [29]], // 28
   // Home along the south.
   ['thorns', 866, 724, [30]], // 29
@@ -67,7 +69,7 @@ export const ISLES: QuestMap = {
   shape: 'loop',
   spaces,
   start: 0,
-  boxSpots: [3, 12, 16, 19, 27, 31],
+  boxSpots: [3, 16, 21, 31],
   boxMoves: true,
   boxAhead: 10,
 };

@@ -808,10 +808,13 @@ then marbles: they "won all the marbles".
     then walks on with any steps left.
   - **Treasure Isles** (a loop, 34 spaces): round a lagoon, two forks over a reef or round
     an island. **Star Station** (a grid, 38 spaces): one-way corridors, five airlock forks.
-    On both the Box sits on one of the map's `boxspot` spaces (a beach, a room;
-    `boxMoves`), and once bought it's delivered to another (`farSpot`: never the same, at
-    least `BOX_FAR` steps away where it can be; on the Isles also at most `boxAhead` steps
-    ahead of a goat who could buy it next) with a `deliver` event, and the buyer walks on. Nobody slides back. A rockslide goes back 3 spaces, down either way at random where two ways meet.
+    On both the Box sits on one of the map's few `boxspot` spaces (3 or 4, spread round
+    the map, at least `BOX_FAR` apart; four beaches, four rooms; `boxMoves`), and once
+    bought it's delivered to another (`farSpot`: never the same, at least `BOX_FAR` steps
+    away where it can be; on the Isles also at most `boxAhead` steps ahead of a goat who
+    could buy it next) with a `deliver` event, and the buyer walks on. Landing on a
+    `boxspot` without the Box pays `EMPTY_SPOT_MARBLES` (5; a `space` event of kind
+    `boxspot`), except on the one just bought there. Nobody slides back. A rockslide goes back 3 spaces, down either way at random where two ways meet.
   - **Picking a way at a fork:** each way has a letter in a colored badge, in `next` order
     (A gold, B blue, C vermilion; `WAY_LABELS` in `src/games/quest/ways.ts`, which both
     screens import). The TV draws a big arrow down the first steps of each way with its
@@ -820,7 +823,9 @@ then marbles: they "won all the marbles".
     way?"; the phone's buttons carry the same badges by the way's name.
     `tests/quest-forks.test.ts` checks every fork on every map.
   - Spaces: marbles, thorns, power-ups, the Shop, duels, surprises and Box spots (`land`
-    in `shared/quest/rules.ts`). The pages' words for each map (fork names, its Box rule,
+    in `shared/quest/rules.ts`). The TV draws the Box standing on its space (`BoxOnSpot`,
+    `Delivery` and `boxBase` in `QuestPages.tsx`; the summit's too), and goats on the
+    Box's space stand either side of it (`goatXY`), on the left only by the standings. The pages' words for each map (fork names, its Box rule,
     the goats' outfit) are `src/games/quest/maps.tsx`; each map's scene and way between
     spaces are in `board/` (`QuestBoard` picks them). `tests/quest-maps.test.ts` checks
     every map.

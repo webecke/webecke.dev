@@ -15,7 +15,7 @@ export type SpaceKind =
   | 'surprise' // a Surprise card
   | 'fork' // pick a way: next[0] is the short way (straight on, on a grid), next[1] the long way (the turn)
   | 'summit' // where the Box waits on a line map
-  | 'boxspot'; // where the Box can be on a loop or a grid (a beach, a room): nothing happens here unless it is
+  | 'boxspot'; // where the Box can be on a loop or a grid (a beach, a room): it sells the Box when it's here, and pays marbles when it isn't
 
 export const SPACE_KINDS: readonly SpaceKind[] = ['start', 'marbles', 'thorns', 'powerup', 'shop', 'duel', 'surprise', 'fork', 'summit', 'boxspot'];
 
@@ -44,7 +44,10 @@ export interface QuestMap {
   spaces: Space[];
   /** The start space's id. */
   start: number;
-  /** The spaces the Box can be on: on a line map, just the summit. */
+  /**
+   * The spaces the Box can be on: on a line map, just the summit; where the Box moves, a few
+   * `boxspot`s spread round the map (3 or 4), and every `boxspot` is one of them.
+   */
   boxSpots: number[];
   /**
    * The Box moves (the loop and the grid): it starts on one of `boxSpots`, a goat that

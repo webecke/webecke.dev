@@ -167,19 +167,45 @@ const ITEM_ICONS: Record<PowerUpId, ReactNode> = Object.fromEntries(POWER_UP_IDS
 
 // ---------- The board ----------
 
-/** Where a goat stands: between two spaces, hopping. Goats on one space stand side by side. */
-function goatXY(map: QuestMap, at: Playback['at'][number], i: number, all: Playback['at']) {
-  const a = map.spaces[at.from]!;
-  const b = map.spaces[at.to]!;
+/** How far from the Box's space a goat stands beside the Box, and how much further each next one out. */
+const BESIDE = 66;
+const BESIDE_STEP = 44;
+
+/** Which side of the Box goats stand on first: the right, unless the second goat out there would run under the standings. */
+const besideSide = (s: { x: number }) => (s.x + BESIDE + BESIDE_STEP > MOUNTAIN_SAFE.x - 40 ? -1 : 1);
+
+/** Where a lone goat stands on a space: its middle, or beside the Box when the Box is there (`box`: its space, or both while it moves). */
+function standXY(map: QuestMap, space: number, box: readonly number[]) {
+  const s = map.spaces[space]!;
+  return box.includes(space) ? { x: s.x + besideSide(s) * BESIDE, y: s.y + 6 } : { x: s.x, y: s.y };
+}
+
+/**
+ * Where a goat stands: between two spaces, hopping. Goats on one space stand side by side;
+ * on the Box's space (`box`), either side of the Box, so the Box and every goat show.
+ */
+function goatXY(map: QuestMap, at: Playback['at'][number], i: number, all: Playback['at'], box: readonly number[]) {
+  const a = standXY(map, at.from, box);
+  const b = standXY(map, at.to, box);
   // A negative t slides flat; a positive one hops in an arc.
   const t = Math.abs(at.t);
   const x = a.x + (b.x - a.x) * t;
   const y = a.y + (b.y - a.y) * t - (at.t > 0 ? Math.sin(Math.PI * t) * 60 : 0);
   if (at.t < 1) return { x, y };
   const here = all.map((p, j) => (p.t >= 1 && p.to === at.to ? j : -1)).filter((j) => j >= 0);
-  if (here.length < 2) return { x, y };
   const k = here.indexOf(i);
   const n = here.length;
+  if (box.includes(at.to)) {
+    // Beside the Box: first one side, then the other, then further out, staggered down a little.
+    // By the standings, all on the left.
+    const s = map.spaces[at.to]!;
+    const first = besideSide(s);
+    const side = first < 0 ? -1 : k % 2 ? -1 : 1;
+    const out = first < 0 ? k : Math.floor(k / 2);
+    const gx = s.x + side * (BESIDE + out * BESIDE_STEP);
+    return { x: Math.min(MOUNTAIN_SAFE.x - 40, Math.max(60, gx)), y: s.y + 6 + out * 14 };
+  }
+  if (n < 2) return { x, y };
   // Up to 4 side by side; more in two staggered rows. Never off the map's edges.
   const cols = n > 4 ? Math.ceil(n / 2) : n;
   const row = Math.floor(k / cols);
@@ -188,37 +214,49 @@ function goatXY(map: QuestMap, at: Playback['at'][number], i: number, all: Playb
   return { x: Math.min(MAP_W - 70, Math.max(60, gx)), y: y + row * 34 - (n > 4 ? 20 : (k % 2) * -16 + 6) };
 }
 
-/** Where the Box is drawn beside its space, on a map where it moves: up and to the right, kept under the TV's top bar. */
-const boxSpot = (map: QuestMap, space: number) => {
-  const s = map.spaces[space]!;
-  // Left of the space when the right would run under the standings.
-  const x = s.x + 34 + MOVING_BOX > MOUNTAIN_SAFE.x - 10 ? s.x - 34 - MOVING_BOX : s.x + 34;
-  return { x, y: Math.max(66, s.y - 112) };
-};
-const MOVING_BOX = 96;
+/** How big the Box is drawn on the board, in map units. */
+const BOARD_BOX = 104;
+/** Where the bottom of the Box (its footprint's middle) is in its picture, as parts of its size (box.tsx's view). */
+const BOX_FOOT = { x: 0.5175, y: 0.78 };
 
-/** The Box where it waits on a map where it moves: bobbing on the beach's surf, or hovering in a room's beam. */
-function BoxOnSpot({ map, space }: { map: QuestMap; space: number }) {
+/** Where the Box's footprint is when it sits on a space: the space's middle, a touch low so it stands on the tile. */
+const boxBase = (map: QuestMap, space: number) => {
   const s = map.spaces[space]!;
-  const b = boxSpot(map, space);
-  const station = map.id === 'station';
+  return { x: s.x, y: s.y + 6 };
+};
+
+/** The Box standing with its footprint at `base` (scaled by `k` round it), on a space or on its way. */
+function BoxAt({ base, k = 1, tilt = 0 }: { base: { x: number; y: number }; k?: number; tilt?: number }) {
   return (
-    <g>
-      {station ? (
-        <path
-          d={`M${s.x - 16} ${s.y}L${b.x + 8} ${b.y + MOVING_BOX - 6}H${b.x + MOVING_BOX - 8}L${s.x + 16} ${s.y}Z`}
-          fill="#7ee7ff"
-          opacity="0.28"
-          className="qb-glow"
-        />
+    <g transform={`translate(${base.x} ${base.y}) rotate(${tilt}) scale(${Math.max(0.01, k)})`}>
+      <svg x={-BOARD_BOX * BOX_FOOT.x} y={-BOARD_BOX * BOX_FOOT.y} width={BOARD_BOX} height={BOARD_BOX} overflow="visible">
+        <TheBox className="h-full w-full" />
+      </svg>
+    </g>
+  );
+}
+
+/**
+ * The Box where it waits, standing on its space: at the summit on Goat Mountain, in the
+ * surf on a beach, or in a room's beam on the station.
+ */
+function BoxOnSpot({ map, space }: { map: QuestMap; space: number }) {
+  const b = boxBase(map, space);
+  return (
+    <g aria-hidden>
+      {map.id === 'station' ? (
+        // The beam, rising from the pad through the Box.
+        <g className="qb-glow">
+          <path d={`M${b.x - 34} ${b.y}L${b.x - 42} ${b.y - BOARD_BOX * 1.05}H${b.x + 42}L${b.x + 34} ${b.y}Z`} fill="#7ee7ff" opacity="0.3" />
+          <ellipse cx={b.x} cy={b.y} rx="44" ry="13" fill="none" stroke="#e9fdff" strokeWidth="3" opacity="0.8" />
+        </g>
+      ) : map.id === 'isles' ? (
+        // Washed up: foam round its foot.
+        <ellipse cx={b.x} cy={b.y} rx="48" ry="13" fill="#f4fdff" opacity="0.75" className="qb-glow" />
       ) : (
-        <ellipse cx={b.x + MOVING_BOX / 2} cy={b.y + MOVING_BOX - 4} rx={MOVING_BOX * 0.46} ry="9" fill="#f4fdff" opacity="0.7" className="qb-glow" />
+        <ellipse cx={b.x} cy={b.y} rx="42" ry="11" fill="#1a1020" opacity="0.35" />
       )}
-      <g className="quest-tv-float">
-        <svg x={b.x} y={b.y} width={MOVING_BOX} height={MOVING_BOX} overflow="visible">
-          <TheBox className="h-full w-full" />
-        </svg>
-      </g>
+      <BoxAt base={b} />
     </g>
   );
 }
@@ -254,49 +292,47 @@ const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
  */
 function Delivery({ map, from, to, n }: { map: QuestMap; from: number; to: number; n: number }) {
   const t = useProgress(n, DELIVER_MS * 0.85);
-  const a = boxSpot(map, from);
-  const b = boxSpot(map, to);
-  const half = MOVING_BOX / 2;
+  const a = boxBase(map, from);
+  const b = boxBase(map, to);
+  const half = BOARD_BOX / 2;
   if (map.id === 'station') {
     // Out (0 to 0.4), across (0.35 to 0.65), in (0.6 to 1).
     const out = Math.min(1, t / 0.4);
     const inn = Math.max(0, (t - 0.6) / 0.4);
     const across = Math.min(1, Math.max(0, (t - 0.35) / 0.3));
-    const beam = (s: number, k: number) => {
-      const sp = map.spaces[s]!;
-      const p = boxSpot(map, s);
-      return (
-        <g opacity={Math.sin(Math.PI * Math.min(1, k)) * 0.9 + 0.1}>
-          <path d={`M${sp.x - 22} ${sp.y}L${p.x} ${p.y - 30}H${p.x + MOVING_BOX}L${sp.x + 22} ${sp.y}Z`} fill="#7ee7ff" opacity="0.4" />
-          <path d={`M${sp.x - 8} ${sp.y}L${p.x + half - 12} ${p.y - 30}H${p.x + half + 12}L${sp.x + 8} ${sp.y}Z`} fill="#f0fdff" opacity="0.7" />
-        </g>
-      );
-    };
-    const dot = { x: a.x + half + (b.x - a.x) * ease(across), y: a.y + half + (b.y - a.y) * ease(across) };
-    const boxAt = (p: { x: number; y: number }, k: number) => (
-      <g transform={`translate(${p.x + half} ${p.y + half}) scale(${Math.max(0.01, k)})`} opacity={k}>
-        <svg x={-half} y={-half} width={MOVING_BOX} height={MOVING_BOX} overflow="visible">
-          <TheBox className="h-full w-full" />
-        </svg>
+    const beam = (p: { x: number; y: number }, k: number) => (
+      <g opacity={Math.sin(Math.PI * Math.min(1, k)) * 0.9 + 0.1}>
+        <path d={`M${p.x - 30} ${p.y}L${p.x - 50} ${p.y - BOARD_BOX * 1.3}H${p.x + 50}L${p.x + 30} ${p.y}Z`} fill="#7ee7ff" opacity="0.4" />
+        <path d={`M${p.x - 10} ${p.y}L${p.x - 14} ${p.y - BOARD_BOX * 1.3}H${p.x + 14}L${p.x + 10} ${p.y}Z`} fill="#f0fdff" opacity="0.7" />
       </g>
     );
+    // The streak goes from the middle of one Box to the middle of the other.
+    const dot = { x: a.x + (b.x - a.x) * ease(across), y: a.y - half + (b.y - a.y) * ease(across) };
     return (
       <g aria-hidden>
-        {t < 0.5 && beam(from, out)}
-        {t > 0.5 && beam(to, inn)}
-        {t < 0.42 && boxAt(a, 1 - out)}
+        {t < 0.5 && beam(a, out)}
+        {t > 0.5 && beam(b, inn)}
+        {t < 0.42 && (
+          <g opacity={1 - out}>
+            <BoxAt base={a} k={1 - out} />
+          </g>
+        )}
         {across > 0 && across < 1 && (
           <g>
             <circle cx={dot.x} cy={dot.y} r="22" fill="#7ee7ff" opacity="0.35" />
             <circle cx={dot.x} cy={dot.y} r="9" fill="#f0fdff" />
           </g>
         )}
-        {t > 0.6 && boxAt(b, inn)}
+        {t > 0.6 && (
+          <g opacity={inn}>
+            <BoxAt base={b} k={inn} />
+          </g>
+        )}
       </g>
     );
   }
-  // Across the water: a curve bowed toward the lagoon's middle.
-  const mid = { x: (a.x + b.x) / 2 + (740 - (a.x + b.x) / 2) * 0.35, y: (a.y + b.y) / 2 + (500 - (a.y + b.y) / 2) * 0.35 };
+  // Across the water: a curve bowed toward the lagoon's middle, from one space's middle to the other's.
+  const mid = { x: (a.x + b.x) / 2 + (800 - (a.x + b.x) / 2) * 0.35, y: (a.y + b.y) / 2 + (560 - (a.y + b.y) / 2) * 0.35 };
   const at = (k: number) => ({
     x: (1 - k) * (1 - k) * a.x + 2 * (1 - k) * k * mid.x + k * k * b.x,
     y: (1 - k) * (1 - k) * a.y + 2 * (1 - k) * k * mid.y + k * k * b.y,
@@ -311,18 +347,14 @@ function Delivery({ map, from, to, n }: { map: QuestMap; from: number; to: numbe
     <g aria-hidden>
       <g fill="#f4fdff">
         {trail.map((q, i) => (
-          <circle key={i} cx={q.x + half} cy={q.y + MOVING_BOX - 4} r={10 - i} opacity={0.6 - i * 0.06} />
+          <circle key={i} cx={q.x} cy={q.y} r={10 - i} opacity={0.6 - i * 0.06} />
         ))}
       </g>
-      <g transform={`translate(${p.x + half} ${p.y + half + bob}) rotate(${tilt})`}>
-        <svg x={-half} y={-half} width={MOVING_BOX} height={MOVING_BOX} overflow="visible">
-          <TheBox className="h-full w-full" />
-        </svg>
-      </g>
+      <BoxAt base={{ x: p.x, y: p.y + bob }} tilt={tilt} />
       {splash > 0 && (
         <g fill="none" stroke="#f4fdff" strokeWidth={6 * (1 - splash) + 1} opacity={1 - splash}>
-          <ellipse cx={b.x + half} cy={b.y + MOVING_BOX - 4} rx={30 + splash * 60} ry={8 + splash * 16} />
-          <ellipse cx={b.x + half} cy={b.y + MOVING_BOX - 4} rx={14 + splash * 34} ry={4 + splash * 9} />
+          <ellipse cx={b.x} cy={b.y} rx={30 + splash * 60} ry={8 + splash * 16} />
+          <ellipse cx={b.x} cy={b.y} rx={14 + splash * 34} ry={4 + splash * 9} />
         </g>
       )}
     </g>
@@ -339,25 +371,21 @@ function Board({ v, play, className }: { v: QuestView; play: Playback; className
   const forkShown = fork !== null && play.at[t!.piece]?.to === fork && play.at[t!.piece]!.t >= 1 ? fork : null;
   const box = map.spaces[play.box] ?? map.spaces[v.box.space]!;
   const delivering = play.showing?.t === 'deliver' ? play.showing : null;
+  // Goats stand aside on the Box's space; while it moves, on the space it left and the one it's going to.
+  const boxAt = delivering ? [delivering.from, delivering.to] : [box.id];
   const outfit = MAP_WORDS[v.map].outfit;
   // The camera: in close on whoever's turn it is (or the goat hopping), the whole map between turns.
   const turnOn = t && (v.phase === 'roll' || v.phase === 'fork' || v.phase === 'shop' || v.phase === 'duel' || v.phase === 'moved');
   const focus = questShot(map, { at: play.at, piece: play.hopping ?? (turnOn ? t.piece : null), fork: forkShown, deliver: delivering });
   return (
     <QuestBoard map={map} highlight={highlight} focus={focus} className={className} under={forkShown !== null && <ForkArrowBodies map={map} fork={forkShown} />}>
-      {!map.boxMoves ? (
-        <g className="quest-tv-float">
-          <svg x={box.x + 40} y={box.y - 130} width="120" height="120" overflow="visible">
-            <TheBox className="h-full w-full" />
-          </svg>
-        </g>
-      ) : delivering ? (
+      {delivering ? (
         <Delivery key={delivering.n} map={map} from={delivering.from} to={delivering.to} n={delivering.n} />
       ) : (
         <BoxOnSpot map={map} space={box.id} />
       )}
       {play.at
-        .map((at, i) => ({ at, i, ...goatXY(map, at, i, play.at) }))
+        .map((at, i) => ({ at, i, ...goatXY(map, at, i, play.at, boxAt) }))
         // Lower goats in front.
         .sort((a, b) => a.y - b.y)
         .map(({ at, i, x, y }) => {
@@ -371,7 +399,7 @@ function Board({ v, play, className }: { v: QuestView; play: Playback; className
             </g>
           );
         })}
-      {play.steps && play.steps.left > 0 && v.pieces[play.steps.piece]?.token && <StepsLeft {...goatXY(map, play.at[play.steps.piece]!, play.steps.piece, play.at)} left={play.steps.left} color={colorOf(v.pieces[play.steps.piece])} />}
+      {play.steps && play.steps.left > 0 && v.pieces[play.steps.piece]?.token && <StepsLeft {...goatXY(map, play.at[play.steps.piece]!, play.steps.piece, play.at, boxAt)} left={play.steps.left} color={colorOf(v.pieces[play.steps.piece])} />}
       {forkShown !== null && <ForkArrowHeads map={map} fork={forkShown} />}
     </QuestBoard>
   );
@@ -646,6 +674,7 @@ export function eventLine(e: QuestEvent, v: QuestView): string | null {
   const who = pieceName(v.pieces[e.piece], e.piece);
   switch (e.t) {
     case 'space':
+      if (e.kind === 'boxspot') return `${who} found ${e.marbles} marbles at an empty Box spot`;
       return e.marbles > 0 ? `${who} found ${e.marbles} marbles` : e.marbles < 0 ? `${who} hit thorns: ${-e.marbles} marbles lost` : `${who} got pricked by thorns`;
     case 'item':
       return e.how === 'found'

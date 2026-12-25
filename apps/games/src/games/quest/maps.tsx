@@ -3,12 +3,15 @@
  * settings, how its Box works, how its forks are named, and how its surprises read.
  */
 import { Mountain, Palmtree, Rocket, type LucideIcon } from 'lucide-react';
-import { BOX_PRICE } from '../../../shared/quest/rules';
+import { BOX_PRICE, EMPTY_SPOT_MARBLES } from '../../../shared/quest/rules';
 import type { MapId, QuestMap } from '../../../shared/quest/map';
+import { MAPS } from '../../../shared/quest/maps/index';
 import type { PieceOutfit } from './piece';
 import { wayLabel, wayLetters } from './ways';
 
 const [A, B] = [wayLabel(0).letter, wayLabel(1).letter];
+/** How many Box spots a map has, in words. */
+const spots = (id: MapId) => ['no', 'one', 'two', 'three', 'four', 'five', 'six'][MAPS[id].boxSpots.length] ?? String(MAPS[id].boxSpots.length);
 
 export interface MapWords {
   icon: LucideIcon;
@@ -45,7 +48,7 @@ export const MAP_WORDS: Record<MapId, MapWords> = {
   isles: {
     icon: Palmtree,
     blurb: 'Sail round a ring of islands.',
-    box: `The Box washes up on a beach. Pass it with ${BOX_PRICE} marbles to buy it, and it washes up on another beach.`,
+    box: `The Box washes up on one of ${spots('isles')} beaches. Pass it with ${BOX_PRICE} marbles to buy it, and it washes up on another. Land on a beach without it for ${EMPTY_SPOT_MARBLES} marbles.`,
     spot: 'a beach',
     ways: ['The reef', 'Round the island'],
     picking: `${A}, the reef, or ${B}, round the island?`,
@@ -57,7 +60,7 @@ export const MAP_WORDS: Record<MapId, MapWords> = {
   station: {
     icon: Rocket,
     blurb: 'Pick your way through one-way corridors.',
-    box: `The Box is beamed into a room. Pass it with ${BOX_PRICE} marbles to buy it, and it’s beamed into another room.`,
+    box: `The Box is beamed into one of ${spots('station')} rooms. Pass it with ${BOX_PRICE} marbles to buy it, and it’s beamed into another. Land in a room without it for ${EMPTY_SPOT_MARBLES} marbles.`,
     spot: 'a room',
     picking: `which way, ${wayLetters(2)}?`,
     moved: 'The Box beams into another room',
