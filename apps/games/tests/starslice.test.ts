@@ -321,7 +321,38 @@ describe('other ways to play a level', () => {
   it('plays a level as it always has without them', () => {
     const plain = createGame(6, 77);
     expect(createGame(6, 77, {})).toEqual(plain);
-    expect('endless' in plain || 'skyRng' in plain).toBe(false);
+    expect('endless' in plain || 'skyRng' in plain || 'ramp' in plain).toBe(false);
+    expect(plain.hearts).toBe(HEARTS);
+  });
+
+  it('hearts: one heart is sudden death, a dropped star ends it', () => {
+    const game = createGame(1, 5, { endless: true, hearts: 1 });
+    expect(game.hearts).toBe(1);
+    for (let i = 0; i < 400 && game.phase === 'play'; i++) step(game, 0.05);
+    expect(game.phase).toBe('lost');
+    expect(game.hearts).toBe(0);
+    // Nonsense falls back to the usual hearts.
+    expect(createGame(1, 5, { hearts: 0 }).hearts).toBe(HEARTS);
+  });
+
+  it('ramp: the sky throws faster, more at once, and more often as the round goes on', () => {
+    const game = createGame(4, 21, { endless: true, steadySky: true, ramp: 4 });
+    const seen = new Map<number, { at: number; vy: number }>();
+    let busiest = 0;
+    for (let t = 0; t < 60; t += 1 / 60) {
+      step(game, 1 / 60);
+      for (const b of game.bodies) if (!seen.has(b.id)) seen.set(b.id, { at: game.time, vy: -b.vy });
+      busiest = Math.max(busiest, game.bodies.filter((b) => b.slicedAt === null && b.y < FIELD_H).length);
+      for (const b of game.bodies) if (b.slicedAt === null && b.kind !== 'rock' && b.y < FIELD_H) cut(game, { tap: { x: b.x, y: b.y } });
+    }
+    expect(game.phase).toBe('play');
+    const during = (from: number, to: number) => [...seen.values()].filter((s) => s.at >= from && s.at < to);
+    const early = during(0, 10);
+    const late = during(50, 60);
+    expect(late.length).toBeGreaterThan(early.length * 2);
+    const speed = (list: { vy: number }[]) => list.reduce((sum, s) => sum + s.vy, 0) / list.length;
+    expect(speed(late)).toBeGreaterThan(speed(early) * 1.3);
+    expect(busiest).toBeGreaterThanOrEqual(4);
   });
 
   it('endless: keeps going past the target, and ends only when the hearts run out', () => {

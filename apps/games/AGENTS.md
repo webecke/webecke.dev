@@ -869,7 +869,8 @@ then marbles: they "won all the marbles".
     or clearing a wave gives a heart back, and Dash's floors come from the seed and the
     depth, so everyone gets the same ones. In Buzzy Bee every bee takes off at GO and a bump is
     out; it's trunks, not time (no clock, a 5 minute cap), and the TV shows everyone's bee in
-    one meadow (`glide` in `shared/buzzybee.ts` moves only the meadow). Star Slice plays one level endless with a steady sky.
+    one meadow (`glide` in `shared/buzzybee.ts` moves only the meadow). Star Slice Race is sudden death (one heart) with a
+    steady sky that starts like level 4 and speeds up as it goes (`ramp`): stars, not time, so no clock.
   - **Puzzle race** (`puzzleRace`): everyone gets the same small puzzle from one seed; the
     server rebuilds it and checks each answer, so a win can't be faked. It ends once
     everyone but one has solved it (a duel at the first solve). **Waddles Race**
@@ -1302,9 +1303,11 @@ plus locked ones ahead. Escape or P pauses, and so does leaving the page. The ru
 (`shared/starslice/game.ts`) are plain TypeScript in field units (100 × 160) run on a
 seeded generator, so the same seed always tosses the same sky; each go rolls a new one.
 `createGame` also takes other ways to play a level (`GameOptions`): `endless` (past the
-target, until the hearts run out) and `steadySky` (the tosses from their own generator, so
-slicing doesn't change what comes next), for Quest's Star Slice Race; without them a level
-plays as it always has.
+target, until the hearts run out), `steadySky` (the tosses from their own generator, so
+slicing doesn't change what comes next), `hearts` (1 for sudden death) and `ramp` (every
+so many seconds the sky plays like the next level, keeps one more in the air every 15
+seconds, and tosses closer together, down to half the gap), for Quest's Star Slice Race;
+without them a level plays as it always has.
 `PlayField.tsx` runs their clock and draws them on a canvas inside a `Fit` the field's
 shape, in full screen play like the arcade games. The sky is night in both modes.
 It came from a builder's request as its own app and moved here before it shipped. Its
