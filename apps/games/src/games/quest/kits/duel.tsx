@@ -20,15 +20,28 @@ export interface DuelBoardProps {
   you: number | null;
   /** Seats to move now (empty once it's over). */
   toAct: number[];
+  /** Each seat's player's name ('Computer' for a computer player). */
+  names: string[];
   onMove?: (move: unknown) => void;
   disabled?: boolean;
 }
 
 export interface DuelLook {
   Board: ComponentType<DuelBoardProps>;
-  /** Each seat's own color, for the names (Connect 4's red and yellow). */
-  seatColors: readonly string[];
+  /**
+   * Each seat's own color, for the names (Connect 4's red and yellow), or the colors for a
+   * board's view, for a game where they change as it goes (Filler's, Tack's).
+   */
+  seatColors: readonly string[] | ((view: unknown) => readonly string[]);
+  /**
+   * The board's width over its height, for a board taller than a little wider than square
+   * (the TV makes it narrower, so it fits the screen). Left out: wide enough to fit as it is.
+   */
+  aspect?: number;
 }
+
+const colorsFor = (look: DuelLook, t: DuelTableView) => (typeof look.seatColors === 'function' ? look.seatColors(t.view) : look.seatColors);
+const namesOf = (p: MinigameProps, t: DuelTableView) => t.seats.map((_, seat) => seatName(p, t, seat));
 
 const COMPUTER = 'Computer';
 
@@ -82,6 +95,7 @@ function DuelPhone({ p, look }: { p: MinigameProps; look: DuelLook }) {
     return <p className="text-muted-foreground text-center text-lg">Watch the TV!</p>;
   const me = t.you;
   const them = 1 - me;
+  const colors = colorsFor(look, t);
   const mine = t.toAct.includes(me);
   const end = outcome(t, me);
   const status = end
@@ -99,20 +113,20 @@ function DuelPhone({ p, look }: { p: MinigameProps; look: DuelLook }) {
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
         <span className="flex min-w-0 items-center gap-2 font-semibold">
-          <span className="size-3 shrink-0 rounded-full" style={{ background: look.seatColors[me] }} aria-hidden />
+          <span className="size-3 shrink-0 rounded-full" style={{ background: colors[me] }} aria-hidden />
           You
         </span>
         <span className="text-muted-foreground">vs</span>
         <span className="flex min-w-0 items-center gap-2 font-semibold">
           <span className="truncate">{seatName(p, t, them)}</span>
-          <span className="size-3 shrink-0 rounded-full" style={{ background: look.seatColors[them] }} aria-hidden />
+          <span className="size-3 shrink-0 rounded-full" style={{ background: colors[them] }} aria-hidden />
         </span>
       </div>
       <p className={cn('font-heading text-center text-2xl font-bold', mine && 'text-(--brand-accent)')} role="status" aria-live="polite">
         {status}
       </p>
       <MoveClock ms={mine ? t.moveEndsIn : null} total={v.moveMs} />
-      <look.Board view={t.view} you={me} toAct={t.toAct} onMove={p.send} disabled={p.disabled || !mine} />
+      <look.Board view={t.view} you={me} toAct={t.toAct} names={namesOf(p, t)} onMove={p.send} disabled={p.disabled || !mine} />
     </div>
   );
 }
@@ -128,14 +142,16 @@ function DuelTv({ p, look }: { p: MinigameProps; look: DuelLook }) {
     <div className="flex h-full flex-col items-center justify-center px-10 pt-24 pb-8">
       <div className={cn('grid w-full items-start gap-6', one && 'max-w-6xl')} style={one ? undefined : { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {v.tables.map((t, i) => (
-          <TvTable key={i} p={p} t={t} look={look} big={one} moveMs={v.moveMs} boardRem={rows === 1 ? 20 : rows === 2 ? 13 : 8} />
+          <TvTable key={i} p={p} t={t} look={look} big={one} moveMs={v.moveMs} boardRem={rows === 1 ? 20 : rows === 2 ? 13 : 8} boardHeightRem={rows === 1 ? 26 : rows === 2 ? 12 : 7} />
         ))}
       </div>
     </div>
   );
 }
 
-function TvTable({ p, t, look, big, moveMs, boardRem }: { p: MinigameProps; t: DuelTableView; look: DuelLook; big: boolean; moveMs: number; boardRem: number }) {
+function TvTable({ p, t, look, big, moveMs, boardRem, boardHeightRem }: { p: MinigameProps; t: DuelTableView; look: DuelLook; big: boolean; moveMs: number; boardRem: number; boardHeightRem: number }) {
+  const colors = colorsFor(look, t);
+  const names = namesOf(p, t);
   const side = (seat: number) => {
     const end = outcome(t, seat);
     const toMove = t.toAct.includes(seat);
@@ -144,7 +160,7 @@ function TvTable({ p, t, look, big, moveMs, boardRem }: { p: MinigameProps; t: D
       <div className={cn('flex min-w-0 flex-col items-center gap-2 transition-opacity', end === 'lost' && 'opacity-50')}>
         <span className="relative">
           {end === 'won' && <Crown className={cn('text-(--brand-accent) absolute left-1/2 -translate-x-1/2 drop-shadow-lg', big ? '-top-12 size-12' : '-top-6 size-6')} aria-hidden />}
-          <span className="block rounded-full p-1.5" style={{ background: look.seatColors[seat], boxShadow: toMove ? `0 0 0 4px #fff, 0 0 28px 6px ${look.seatColors[seat]}` : undefined }}>
+          <span className="block rounded-full p-1.5" style={{ background: colors[seat], boxShadow: toMove ? `0 0 0 4px #fff, 0 0 28px 6px ${colors[seat]}` : undefined }}>
             <Face p={p} k={k} className={big ? 'size-32' : 'size-11'} />
           </span>
         </span>
@@ -158,10 +174,14 @@ function TvTable({ p, t, look, big, moveMs, boardRem }: { p: MinigameProps; t: D
   const clock = <MoveClock ms={t.moveEndsIn} total={moveMs} className={big ? 'h-3' : 'h-1.5'} />;
   if (big)
     return (
-      <div className="grid grid-cols-[1fr_minmax(0,34rem)_1fr] items-center gap-10">
+      <div
+        className="grid grid-cols-[1fr_minmax(0,34rem)_1fr] items-center gap-10"
+        // A tall board is as wide as the screen's height leaves room for, under the names and over the clock.
+        style={look.aspect ? { gridTemplateColumns: `1fr minmax(0, min(34rem, calc((100svh - 19rem) * ${look.aspect}))) 1fr` } : undefined}
+      >
         {side(0)}
         <div className="flex flex-col gap-4">
-          <look.Board view={t.view} you={null} toAct={t.toAct} />
+          <look.Board view={t.view} you={null} toAct={t.toAct} names={names} />
           {clock}
         </div>
         {side(1)}
@@ -174,8 +194,8 @@ function TvTable({ p, t, look, big, moveMs, boardRem }: { p: MinigameProps; t: D
         <span className="text-lg opacity-60">vs</span>
         {side(1)}
       </div>
-      <div className="mx-auto w-full" style={{ maxWidth: `${boardRem}rem` }}>
-        <look.Board view={t.view} you={null} toAct={t.toAct} />
+      <div className="mx-auto w-full" style={{ maxWidth: `${look.aspect ? Math.min(boardRem, boardHeightRem * look.aspect) : boardRem}rem` }}>
+        <look.Board view={t.view} you={null} toAct={t.toAct} names={names} />
       </div>
       {clock}
     </div>
