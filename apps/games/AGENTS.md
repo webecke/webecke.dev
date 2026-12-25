@@ -869,7 +869,7 @@ then marbles: they "won all the marbles".
     or clearing a wave gives a heart back, and Dash's floors come from the seed and the
     depth, so everyone gets the same ones. In Buzzy Bee every bee takes off at GO and a bump is
     out; it's trunks, not time (no clock, a 5 minute cap), and the TV shows everyone's bee in
-    one meadow (`glide` in `shared/buzzybee.ts` moves only the meadow). Star Slice Race is sudden death (one heart) with a
+    one meadow (`glide` in `shared/buzzybee.ts` moves only the meadow). In Dash Race the TV draws the floors people are on from the seed (`dashFloor`), side by side stepping down, with everyone's picture on their square. Star Slice Race is sudden death (one heart) with a
     steady sky that starts like level 4 and speeds up as it goes (`ramp`): stars, not time, so no clock. In Turkey Trot
     Race Fred sets off by himself at GO and one hit is out; everyone runs the same farm at the same speed, so the last
     one running wins (metres, no clock). The TV draws the farm from the seed (`glide` in `shared/turkeytrot.ts`) with

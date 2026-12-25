@@ -39,3 +39,12 @@ export const DIE_FACES: Record<DieKind, readonly number[]> = {
   steady: [1, 2, 3],
   gamble: [0, 10],
 };
+
+/** Text that reads on a name tag of `color` (a team's, as `#rrggbb`): dark on light colors, white on the rest. */
+export function inkOn(color: string): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(color);
+  if (!m) return '#ffffff';
+  const n = parseInt(m[1]!, 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  return 0.299 * r + 0.587 * g + 0.114 * b > 125 ? '#1f2937' : '#ffffff';
+}

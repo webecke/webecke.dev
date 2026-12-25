@@ -15,6 +15,7 @@ import { DAY, NIGHT, advanceFx, draw, drawFarm, drawFred, freshFx, puff, shadow 
 import { DuckButton } from '../../turkeytrot/parts';
 import { haptic } from '../../waddle/haptics';
 import { scoreRaceScreens, type ScoreFieldProps, type ScoreRunProps } from '../kits/race';
+import { inkOn } from '../props';
 
 /** What a phone streams, about 12 times a second: Fred's height, how he's going (`DUCK`, `AIR`, `OUT`) and his time into the run. */
 type TrotAt = [y: number, how: number, t: number];
@@ -296,7 +297,7 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
           c.beginPath();
           c.roundRect(t.left, t.at - H / 2, t.w, H, H / 2);
           c.fill();
-          c.fillStyle = '#ffffff';
+          c.fillStyle = inkOn(t.color);
           c.fillText(t.name, t.left + 6, t.at + 0.5);
           c.restore();
         }

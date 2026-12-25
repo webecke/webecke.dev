@@ -13,7 +13,7 @@ import { MINIGAMES } from '../shared/quest/minigames/index';
 import { BUZZYBEE_MAX_SCORE, BUZZYBEE_RUN_MS, buzzybee } from '../shared/quest/minigames/buzzybee';
 import { TURKEYTROT_MAX_SCORE, TURKEYTROT_RUN_MS, turkeytrot } from '../shared/quest/minigames/turkeytrot';
 import { newRun as newTrot, start as trotStart, step as trotStep, STEP_MS as TROT_STEP } from '../shared/turkeytrot';
-import { DASH_MAX_SCORE, DASH_RUN_MS, dash, dashDown, dashRaceRun } from '../shared/quest/minigames/dash';
+import { DASH_MAX_SCORE, DASH_RUN_MS, dash, dashDown, dashFloor, dashRaceRun } from '../shared/quest/minigames/dash';
 import { PARRY_MAX_SCORE, PARRY_RUN_MS, parry, parryRaceRun, parrySkipPick } from '../shared/quest/minigames/parry';
 import { SLINGER_MAX_SCORE, SLINGER_RUN_MS, slinger, slingerRaceRun, slingerSkipPick } from '../shared/quest/minigames/slinger';
 import { STARSLICE_LEVEL, STARSLICE_MAX_SCORE, STARSLICE_OPTIONS, STARSLICE_RUN_MS, starslice } from '../shared/quest/minigames/starslice';
@@ -60,6 +60,25 @@ describe('Dash Race', () => {
     }
     return s;
   }
+
+  it('draws any floor from the seed alone, as a run finds it, so the TV can show it', () => {
+    for (const seed of [42, 7, 31337]) {
+      let s = dashRaceRun(seed);
+      expect(dashFloor(seed, 1).walls).toEqual(s.walls);
+      let seen = 1;
+      for (let m = 0; m < 600 && s.phase !== 'dead'; m++) {
+        s = dashDown(act(s, botMove(s)), seed);
+        if (s.phase === 'play' && s.depth > seen) {
+          seen = s.depth;
+          const floor = dashFloor(seed, s.depth);
+          expect(floor.walls).toEqual(s.walls);
+          expect(floor.stairs).toEqual(s.stairs);
+          expect(floor.depth).toBe(s.depth);
+        }
+      }
+      expect(seen).toBeGreaterThanOrEqual(3);
+    }
+  });
 
   it('gives everyone the same floors from the seed, however they played the one before', () => {
     expect(botRun(42)).toEqual(botRun(42));

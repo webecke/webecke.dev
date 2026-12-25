@@ -14,6 +14,7 @@ import { useKeys } from '../../arcade/Arcade';
 import { DAY, NIGHT, advanceFx, draw, drawBee, drawMeadow, freshFx, puff } from '../../buzzybee/draw';
 import { haptic } from '../../waddle/haptics';
 import { scoreRaceScreens, type ScoreFieldProps, type ScoreRunProps } from '../kits/race';
+import { inkOn } from '../props';
 
 /** What a phone streams, about 12 times a second: its bee's height, tilt and time into the run, and 1 once it's bumped. */
 type BeeAt = [y: number, angle: number, t: number, out?: 1];
@@ -293,7 +294,7 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
           c.beginPath();
           c.roundRect(left, t.at - H / 2, t.w, H, H / 2);
           c.fill();
-          c.fillStyle = '#ffffff';
+          c.fillStyle = inkOn(t.color);
           c.fillText(t.name, left + 6, t.at + 0.5);
           c.restore();
         }
