@@ -151,8 +151,11 @@ when we first play it.
 - **Marbles:** 10 of theirs against 10 of yours.
 - **A Box:** only if you both have one. The loser gives one Box to the winner.
 
-The duel is a two-player minigame on your phones, shown on the TV for the room to watch.
-In teams, each team sends whoever is rolling this turn. A Shield turns a duel down.
+The duel is a two-player minigame on your phones, shown on the TV for the room to watch:
+first a face-off card (who against whom, for what), then the game. In teams, each team
+sends whoever is rolling this turn. A Shield turns a duel down. Duels are quick: Quick
+Draw for now, then Connect 4 and Tack with only 3 seconds a move, so the room isn't
+waiting on them.
 
 It's a risk for the one who calls it too, so nobody can take from the leader for free, and
 losing a Box always comes from losing a game you played, never from a lucky landing.
@@ -178,7 +181,7 @@ host can skip a minigame on its intro card.
 | **Party games, cut short** | An activity Party already has, with a short preset | Goat Royale (one life, up to 4), Rang Riot (one round, up to 6), Tuned In (one dial: everyone guesses, closest first), Clash of Quips (one prompt: everyone answers and votes) |
 | **Score races** | Everyone plays the same arcade run on their own phone for 30 to 45 seconds, from one seed. Highest score first | Dash, Tiles, Slinger, Parry, Buzzy Bee |
 | **Puzzle races** | Everyone gets the same small puzzle from one seed. First to solve it wins; the server checks the answer | Waddles (a small board), Maki Loop (a small loop) |
-| **Duels** | Two players, a timer on every turn, the board on the TV | Connect 4 and Tack, with 10 seconds a move |
+| **Duels** | Two players, a timer on every turn, the board on the TV | Connect 4 and Tack, with 3 seconds a move (run out and a random move is played for you) |
 | **Two sides** | The room splits into two sides of whole teams | Sol & Nox (pairs race a short level) |
 
 Score races and puzzle races are where most minigames will come from cheaply: those games
@@ -302,15 +305,15 @@ Each step is one pull request:
    changes.
 2. **Quest on Goat Mountain:** the map, turns, forks, spaces, the Box, rounds, payouts,
    teams, latecomers and the end, with its TV and phone screens. One minigame to start:
-   Tuned In's one dial, since it already runs on the server.
+   Tuned In's one dial, since it already runs on the server. *Done, with more than planned:
+   power-ups and the Shop, duels (with a face-off on the TV, played as Quick Draw), bonus
+   Boxes, and a second minigame, Quick Draw.*
 3. **Then in parallel, one pull request each:**
-   - Power-ups and the Shop.
-   - Duels: Duel spaces, and Connect 4 and Tack with a turn timer.
+   - Duels: Connect 4 and Tack with a very short turn timer (3 seconds a move).
    - Score races (one shared frame, then Dash, Tiles, Slinger, Parry, Buzzy Bee).
    - Puzzle races (Waddles, Maki Loop).
    - Goat Royale and Rang Riot as minigames (they run on the TV, so they use `runsNow`).
    - Clash of Quips' one prompt, and Sol & Nox as two sides.
-   - Bonus Boxes.
 4. **After a real Quest night:** tune the map, the marbles, the prices and the power-ups.
    Then the next maps: treasure islands (the loop) and the space station (the grid), with
    the Box that moves.

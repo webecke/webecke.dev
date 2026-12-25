@@ -112,6 +112,10 @@ export const ART_NAMES = [
   'quips-2',
   'quips-3',
   'quips-4',
+  'quest-1',
+  'quest-2',
+  'quest-3',
+  'quest-4',
   'questions-1',
   'questions-2',
   'questions-3',
@@ -728,6 +732,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'The Grand Melee',
       text: 'Last, everyone answers one prompt and votes for a favorite. The top score takes the crown.',
       art: 'quips-4',
+    },
+  ],
+  quest: [
+    {
+      title: 'A party game on the TV',
+      text: 'It’s played in a Webecke Party with a TV. Each of you is a goat on Goat Mountain, or a team shares one.',
+      art: 'quest-1',
+    },
+    {
+      title: 'Roll and climb',
+      text: 'On your turn, roll on your phone. Spaces pay marbles, cost marbles, give power-ups or start a duel.',
+      art: 'quest-2',
+    },
+    {
+      title: 'A minigame every round',
+      text: 'Everyone plays on their phone. First place gets 10 marbles, then 7, 5, 3, and 1 for the rest.',
+      art: 'quest-3',
+    },
+    {
+      title: 'Buy the Box',
+      text: 'Pass the summit with 20 marbles to buy a Box. The most Boxes wins all the marbles.',
+      art: 'quest-4',
     },
   ],
   questions: [

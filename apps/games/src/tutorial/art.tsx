@@ -124,6 +124,17 @@ function Scene({ bg, children }: { bg: string; children: ReactNode }) {
   );
 }
 
+/** Quest's Box: a plain brown shipping box with packing tape, centred on (x, y). */
+function QsBox({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
+  return (
+    <g transform={`translate(${x - 12 * s} ${y - 12 * s}) scale(${s})`}>
+      <path d="M3 8 12 4l9 4v9l-9 4-9-4Z" fill="#c08a4f" />
+      <path d="M3 8l9 4 9-4M12 12v9" fill="none" stroke="#8a5a2b" strokeWidth="1.2" />
+      <path d="M7.5 6 16.5 10v3" fill="none" stroke="#e8d3a6" strokeWidth="2" />
+    </g>
+  );
+}
+
 /** Connect 4: a disc `y` down, over or in a column. */
 function FourDisc({ col, y, seat }: { col: number; y: number; seat: 0 | 1 }) {
   return (
@@ -3110,6 +3121,68 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <Check x={96} y={120} c={QP_GILT} />
       <Person x={60} y={136} c="#fff6df" />
       <Person x={180} y={136} c="#fff6df" />
+    </Scene>
+  ),
+  'quest-1': () => (
+    <Scene bg="#7dd3fc">
+      <rect x="30" y="16" width="180" height="104" rx="10" fill="#1e293b" />
+      <path d="M38 112 L140 30 L202 112Z" fill="#a3b18a" />
+      <path d="M140 30 l-16 26 9-4 7 6 8-7 8 5Z" fill="#f8fafc" />
+      <QsBox x={140} y={24} s={0.9} />
+      {[60, 88, 116].map((x, i) => (
+        <circle key={x} cx={x} cy={100 - i * 18} r="6" fill={['#e4572e', '#2e86de', '#38b000'][i]} stroke="#fff" strokeWidth="2" />
+      ))}
+      <rect x="112" y="120" width="16" height="10" fill="#1e293b" />
+      {[64, 120, 176].map((x) => (
+        <Person key={x} x={x} y={152} c="#0f172a" s={1.1} />
+      ))}
+    </Scene>
+  ),
+  'quest-2': () => (
+    <Scene bg="#e0f2fe">
+      <rect x="22" y="40" width="56" height="56" rx="12" fill="#fff" stroke="#0f172a" strokeWidth="3" />
+      {[
+        [36, 54],
+        [64, 54],
+        [50, 68],
+        [36, 82],
+        [64, 82],
+      ].map(([x, y]) => (
+        <circle key={`${x}-${y}`} cx={x} cy={y} r="5" fill="#0f172a" />
+      ))}
+      {[0, 1, 2, 3, 4].map((i) => (
+        <circle key={i} cx={104 + i * 26} cy={120 - i * 14} r="10" fill={['#2563eb', '#b91c1c', '#7c3aed', '#111827', '#db2777'][i]} stroke="#fff" strokeWidth="3" />
+      ))}
+      <Arrow x1={104} y1={100} x2={178} y2={60} c="#0f172a" w={2} dash="4 4" />
+      <circle cx="104" cy="104" r="8" fill="#e4572e" stroke="#fff" strokeWidth="2" />
+    </Scene>
+  ),
+  'quest-3': () => (
+    <Scene bg="#1e293b">
+      {[0, 1, 2].map((i) => (
+        <g key={i}>
+          <rect x={30 + i * 66} y={30} width="48" height="84" rx="10" fill="#0f172a" stroke="#64748b" strokeWidth="2" />
+          <rect x={36 + i * 66} y={40} width="36" height="56" rx="6" fill={['#22c55e', '#f43f5e', '#f43f5e'][i]} />
+        </g>
+      ))}
+      <Label x={54} y={132} c="#fde047" size={14}>
+        +10
+      </Label>
+      <Label x={120} y={132} c="#e2e8f0" size={14}>
+        +7
+      </Label>
+      <Label x={186} y={132} c="#e2e8f0" size={14}>
+        +5
+      </Label>
+    </Scene>
+  ),
+  'quest-4': () => (
+    <Scene bg="#fef3c7">
+      <QsBox x={120} y={46} s={3.2} />
+      {[0, 1, 2, 3, 4, 5].map((i) => (
+        <circle key={i} cx={52 + i * 27} cy={136} r="8" fill="#38bdf8" stroke="#0c4a6e" strokeWidth="2" />
+      ))}
+      <Check x={204} y={40} c="#16a34a" />
     </Scene>
   ),
   'questions-1': () => (

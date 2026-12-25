@@ -38,6 +38,7 @@ export const SCREENS: Record<ActivityId, () => Promise<{ default: ActivityScreen
   rangriot: () => import('./screens/rangriot'),
   solnox: () => import('./screens/solnox'),
   bannerfall: () => import('./screens/bannerfall'),
+  quest: () => import('./screens/quest'),
 };
 
 const loaded = new Map<ActivityId, ActivityScreens>();
