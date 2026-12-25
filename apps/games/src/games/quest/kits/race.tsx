@@ -423,7 +423,7 @@ function RaceTv({
         field ? "gap-12 px-12 pt-16 pb-8" : "flex-col gap-6 px-16 pt-16 pb-8",
       )}
     >
-      {field && <div className="h-full min-h-0 shrink-0 py-2">{field}</div>}
+      {field && <div className="flex h-full min-h-0 shrink-0 items-center py-2">{field}</div>}
       <div
         className={cn(
           "flex flex-col items-center gap-6",
@@ -433,7 +433,8 @@ function RaceTv({
         <div className="flex flex-col items-center gap-2" role="status">
           <p
             className={cn(
-              "font-heading text-7xl font-bold tabular-nums",
+              "font-heading text-center font-bold whitespace-nowrap tabular-nums",
+              field ? "text-6xl" : "text-7xl",
               clock &&
                 !over &&
                 v.phase === "play" &&

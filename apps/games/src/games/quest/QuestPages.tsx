@@ -36,7 +36,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
-import { POWER_UP_IDS, POWER_UPS, type PowerUpId } from '../../../shared/quest/items';
+import { MAX_POWER_UPS, POWER_UP_IDS, POWER_UPS, type PowerUpId } from '../../../shared/quest/items';
 import { MAP_IDS, MAP_W, stepsFrom, type QuestMap } from '../../../shared/quest/map';
 import { MOUNTAIN_SAFE } from '../../../shared/quest/maps/mountain';
 import { MAPS } from '../../../shared/quest/maps/index';
@@ -58,6 +58,7 @@ import {
   type Teams,
   DELIVER_MS,
   INTRO_MS,
+  canPutBack,
 } from '../../../shared/quest/rules';
 import type { StreamPort } from '../../party/stream';
 import { trackPlay } from '../../plays';
@@ -624,6 +625,8 @@ export function eventLine(e: QuestEvent, v: QuestView): string | null {
           ? `${who} bought a ${POWER_UPS[e.item].name}`
           : e.how === 'used'
             ? `${who} used a ${POWER_UPS[e.item].name}`
+            : e.how === 'back'
+              ? `${who} put the ${POWER_UPS[e.item].name} back`
             : `${who}’s pockets are full: 3 marbles instead`;
     case 'box':
       return e.bought ? `${who} bought a Box!` : `${who} reached ${MAPS[v.map].boxMoves ? 'the Box' : 'the summit'} without ${v.box.price} marbles`;
@@ -931,10 +934,27 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
 function Items({ v, mine, room, send, disabled }: { v: QuestView; mine: PieceView; room: RoomView; send: Send; disabled: boolean }) {
   const t = v.turn;
   const canUse = v.phase === 'roll' && t !== null && t.piece === v.you && !t.used && !t.rolled && room.you !== null;
+  // The one picked this turn, still to roll with: tap it again to put it back.
+  const picked = v.phase === 'roll' && t !== null && t.piece === v.you && room.you !== null && canPutBack(t) ? t.used : null;
   return (
     <Panel title="Power-ups" icon={<Gift className="text-primary size-5" />}>
+      {picked && (
+        <Button
+          variant="outline"
+          className="border-primary bg-primary/10 h-auto w-full flex-col items-start gap-0.5 py-2 text-left whitespace-normal ring-2 ring-primary"
+          aria-pressed
+          disabled={disabled}
+          onClick={() => act(send, { t: 'unuse' })}
+          aria-label={`${POWER_UPS[picked].name} picked. Tap to put it back`}
+        >
+          <span className="flex items-center gap-2 font-semibold">
+            {ITEM_ICONS[picked]} {POWER_UPS[picked].name} <Check className="text-primary size-4" aria-hidden />
+          </span>
+          <span className="text-muted-foreground text-xs">Picked for this roll. Tap to put it back.</span>
+        </Button>
+      )}
       {mine.items.length === 0 ? (
-        <p className="text-muted-foreground text-sm">None yet. Land on a Power-up space or stop at the Shop.</p>
+        !picked && <p className="text-muted-foreground text-sm">None yet. Land on a Power-up space or stop at the Shop.</p>
       ) : (
         <ul className="grid gap-2 sm:grid-cols-3">
           {mine.items.map((id, i) => (
@@ -1219,6 +1239,101 @@ function BigDie({ die }: { die: NonNullable<Playback['die']> }) {
 }
 
 /** What just happened, big, over the bottom of the board. */
+/**
+ * Landed on a duel: the TV says so at once, big, while they pick a rival on their phone:
+ * who called it, everyone they could pick and what each has to lose (a Shield turns one down).
+ */
+function TvDuelPick({ v, piece, counts }: { v: QuestView; piece: number; counts: Playback['counts'] }) {
+  const me = v.pieces[piece]!;
+  const rivals = v.pieces.map((p, i) => ({ p, i })).filter(({ i }) => i !== piece);
+  const purse = (i: number) => counts?.[i] ?? v.pieces[i]!;
+  return (
+    <section className="quest-toast pointer-events-none absolute inset-x-0 top-1/2 mx-auto flex w-fit max-w-[92%] -translate-y-1/2 flex-col items-center gap-5 rounded-[2.5rem] bg-slate-950/88 px-12 py-8 text-white shadow-2xl ring-4 ring-(--brand-accent)/70" aria-label={`${pieceName(me, piece)} landed on a duel`}>
+      <div className="flex items-center gap-6">
+        <TeamChip p={me} className="size-24" />
+        <div>
+          <h2 className="font-heading flex items-center gap-4 text-7xl font-bold tracking-tight text-(--brand-accent)">
+            <Swords className="quest-pop size-16" aria-hidden /> Duel!
+          </h2>
+          <p className="mt-1 text-3xl">{pieceName(me, piece)} is picking a rival…</p>
+        </div>
+      </div>
+      <ul className="flex flex-wrap justify-center gap-3">
+        {rivals.map(({ p, i }) => (
+          <li key={i} className="flex items-center gap-3 rounded-2xl bg-white/10 py-2 pr-5 pl-2">
+            <TeamChip p={p} className="size-14" />
+            <span className="flex flex-col leading-tight">
+              <span className="max-w-[12rem] truncate text-2xl font-semibold">{pieceName(p, i)}</span>
+              <span className="flex items-center gap-3 text-xl opacity-90">
+                <Marbles n={purse(i).marbles} />
+                {purse(i).boxes > 0 && (
+                  <span className="flex items-center gap-1">
+                    <BoxGlyph className="size-6" /> {purse(i).boxes}
+                  </span>
+                )}
+                {p.items.includes('shield') && <PowerUpIcon id="shield" className="h-7 w-auto" />}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="text-xl opacity-75">Up to {DUEL_MARBLES} marbles, or a Box if both have one</p>
+    </section>
+  );
+}
+
+/**
+ * The Shop on the TV while someone's in it: who's shopping and their marbles, what's for sale
+ * and what it costs (dimmed when they can't afford it), and their pockets filling as they buy.
+ */
+function TvShop({ v, piece, marbles }: { v: QuestView; piece: number; marbles: number }) {
+  const p = v.pieces[piece]!;
+  const full = p.items.length >= MAX_POWER_UPS;
+  return (
+    <section className="quest-glass quest-toast flex w-[34rem] flex-col gap-4 rounded-[2rem] p-6 text-white shadow-2xl" aria-label={`${pieceName(p, piece)} is at the Shop`}>
+      <header className="flex items-center gap-4">
+        <ShoppingBag className="text-(--brand-accent) size-12 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <h2 className="font-heading text-4xl leading-tight font-bold">The Shop</h2>
+          <p className="truncate text-xl opacity-85">{pieceName(p, piece)} is shopping</p>
+        </div>
+        <TeamChip p={p} className="size-16" />
+      </header>
+      <p className="flex items-center justify-between rounded-2xl bg-black/25 px-4 py-2 text-2xl">
+        <span>To spend</span>
+        <Marbles n={marbles} className="font-bold" />
+      </p>
+      <ul className="flex flex-col gap-2">
+        {POWER_UP_IDS.map((id) => {
+          const can = !full && marbles >= v.prices[id];
+          return (
+            <li key={id} className={cn('flex items-center gap-4 rounded-2xl bg-white/8 px-4 py-2.5 transition-opacity', !can && 'opacity-45')}>
+              <PowerUpIcon id={id} className="size-14 shrink-0" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-2xl font-semibold">{POWER_UPS[id].name}</span>
+                <span className="block text-lg opacity-80">{POWER_UPS[id].does}</span>
+              </span>
+              <Marbles n={v.prices[id]} className="text-2xl font-bold" />
+            </li>
+          );
+        })}
+      </ul>
+      <div className="flex items-center gap-3">
+        <span className="text-xl opacity-85">Pockets</span>
+        {Array.from({ length: MAX_POWER_UPS }, (_, i) => {
+          const id = p.items[i];
+          return (
+            <span key={i} className={cn('flex size-16 items-center justify-center rounded-2xl', id ? 'bg-white/15' : 'border-2 border-dashed border-white/30')}>
+              {id && <PowerUpIcon key={`${id}-${i}`} id={id} className="quest-pop size-12" />}
+            </span>
+          );
+        })}
+        {full && <span className="text-lg opacity-85">Full</span>}
+      </div>
+    </section>
+  );
+}
+
 function Toast({ e, v }: { e: QuestEvent; v: QuestView }) {
   const line = eventLine(e, v);
   if (!line) return null;
@@ -1276,7 +1391,7 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
 
   useCueOn(`${v.round}-${v.phase === 'round'}`, v.phase === 'round' ? 'round' : null, sound.play);
   useCueOn(`${v.round}-${v.turnAt}-${t?.piece ?? -1}`, t && v.phase === 'roll' ? 'turn' : null, sound.play);
-  useCueOn(`${v.phase}`, v.phase === 'payout' ? 'payout' : v.phase === 'over' ? 'win' : v.phase === 'intro' ? 'go' : v.phase === 'faceoff' ? 'duel' : null, sound.play);
+  useCueOn(`${v.phase}`, v.phase === 'payout' ? 'payout' : v.phase === 'over' ? 'win' : v.phase === 'intro' ? 'go' : v.phase === 'faceoff' || v.phase === 'duel' ? 'duel' : null, sound.play);
   // Quick Draw: GO, and each tap as it lands.
   const draw = mg?.id === 'quickdraw' && v.phase === 'minigame' ? (mg.view as { phase?: string; taps?: unknown[] } | null) : null;
   useCueOn(`draw-${draw?.phase ?? ''}`, draw?.phase === 'go' ? 'go' : null, sound.play);
@@ -1457,6 +1572,12 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
             <TurnMoment v={v} piece={t.piece} roller={t.roller} who={who(t.piece)} />
           </div>
         )}
+        {boardLive && v.phase === 'shop' && t && play.hopping === null && (
+          <div className="absolute top-24 left-6">
+            <TvShop v={v} piece={t.piece} marbles={play.counts[t.piece]?.marbles ?? v.pieces[t.piece]!.marbles} />
+          </div>
+        )}
+        {boardLive && v.phase === 'duel' && t && play.hopping === null && !play.showing && <TvDuelPick v={v} piece={t.piece} counts={play.counts} />}
         {boardLive && play.showing && <Toast e={play.showing} v={v} />}
         {over && <div className="absolute inset-4 top-20">{over}</div>}
       </div>

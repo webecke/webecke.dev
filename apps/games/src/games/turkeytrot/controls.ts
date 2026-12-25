@@ -4,7 +4,7 @@
  *
  * - The field: a tap jumps for as long as the finger stays down; a swipe down ducks
  *   instead, until the finger lifts.
- * - The Duck button: held, it ducks (Space or Enter on it too, for a keyboard).
+ * - The Jump and Duck buttons: held, they jump or duck (Space or Enter on one too, for a keyboard).
  * - Keys anywhere on the page: Space, ↑ or W jump; ↓ or S duck.
  */
 import { useEffect, useRef, type MouseEvent, type PointerEvent } from 'react';
@@ -34,11 +34,12 @@ export function useTrotControls(input: TrotInput) {
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
       const onDuck = !!t?.closest?.('[data-trot-duck]');
-      const isJump = JUMP_KEYS.has(e.key);
+      const onJump = !!t?.closest?.('[data-trot-jump]');
+      const isJump = JUMP_KEYS.has(e.key) || (onJump && e.key === 'Enter');
       const isDuck = DUCK_KEYS.has(e.key) || (onDuck && (e.key === ' ' || e.key === 'Enter'));
       if (down && ref.current.over?.()) {
         // Leave the run-over card's own buttons to do their thing.
-        if (t?.tagName === 'BUTTON' && !onDuck) return;
+        if (t?.tagName === 'BUTTON' && !onDuck && !onJump) return;
         if (isJump || e.key === 'Enter') {
           e.preventDefault();
           if (!e.repeat) ref.current.again?.(e.key === 'Enter' ? 'Enter' : 'jump');
@@ -94,6 +95,27 @@ export function useTrotControls(input: TrotInput) {
       },
       onPointerUp: end,
       onPointerCancel: end,
+    },
+    jumpButton: {
+      'data-trot-jump': true,
+      onPointerDown(e: PointerEvent<HTMLElement>) {
+        e.preventDefault();
+        if (ref.current.over?.()) return ref.current.again?.('jump');
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        ref.current.jump(true);
+      },
+      onPointerUp() {
+        ref.current.jump(false);
+      },
+      onPointerCancel() {
+        ref.current.jump(false);
+      },
+      onLostPointerCapture() {
+        ref.current.jump(false);
+      },
+      onContextMenu(e: MouseEvent<HTMLElement>) {
+        e.preventDefault();
+      },
     },
     duckButton: {
       'data-trot-duck': true,
