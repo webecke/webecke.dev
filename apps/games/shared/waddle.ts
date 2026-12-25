@@ -30,7 +30,7 @@ export const PENGUIN: Square = 2;
 export const QUESTION: Square = 3;
 
 export const MIN_SIZE = 4;
-export const MAX_SIZE = 10;
+export const MAX_SIZE = 11;
 
 // ── Random numbers from a seed ─────────────────────────────────────────────────────────
 
@@ -70,12 +70,35 @@ function shuffle<T>(list: T[], rand: () => number): T[] {
  * Finds up to `limit` answers for these floes, each as the penguin's column per row.
  * One penguin per row and column means the only touching to rule out is between
  * neighboring rows, so each row's column must be at least 2 away from the last.
+ *
+ * Answers come in order (row by row, columns left to right). After each penguin it
+ * checks that every floe still without one has an open square in a row below, and backs
+ * out early if not. That only skips dead ends, so the answers and their order are the
+ * same as without it, just found much faster.
  */
 export function solve(size: number, regions: number[], limit = 2): number[][] {
   const found: number[][] = [];
   const cols: number[] = [];
+  const all = (1 << size) - 1;
+  // inRow[region * size + row]: the columns of that floe's squares in that row, as bits.
+  const inRow = new Array<number>(size * size).fill(0);
+  regions.forEach((region, cell) => (inRow[region * size + Math.floor(cell / size)]! |= 1 << cell % size));
   let usedCols = 0;
   let usedRegions = 0;
+
+  /** Whether every floe without a penguin can still get one, below `row`. */
+  const open = (row: number): boolean => {
+    const free = all & ~usedCols;
+    // The row just below can't use the squares touching this row's penguin.
+    const next = free & ~((7 << cols[row]!) >> 1);
+    for (let region = 0; region < size; region++) {
+      if (usedRegions & (1 << region)) continue;
+      let room = row + 1 < size && (inRow[region * size + row + 1]! & next) !== 0;
+      for (let r = row + 2; !room && r < size; r++) room = (inRow[region * size + r]! & free) !== 0;
+      if (!room) return false;
+    }
+    return true;
+  };
 
   const place = (row: number): void => {
     if (row === size) {
@@ -90,7 +113,7 @@ export function solve(size: number, regions: number[], limit = 2): number[][] {
       cols[row] = col;
       usedCols |= 1 << col;
       usedRegions |= 1 << region;
-      place(row + 1);
+      if (open(row)) place(row + 1);
       usedCols &= ~(1 << col);
       usedRegions &= ~(1 << region);
     }
@@ -132,22 +155,39 @@ function sides(size: number, cell: number): number[] {
   return out;
 }
 
-/** Grows one floe from each penguin of the answer until every square belongs to one. */
-function growFloes(size: number, answer: number[], rand: () => number): number[] {
+/**
+ * Grows one floe from each penguin of the answer until every square belongs to one.
+ * With `minFloe` above 1, floes still smaller than that grow first, whenever they can.
+ */
+function growFloes(size: number, answer: number[], rand: () => number, minFloe = 1): number[] {
   const regions = new Array<number>(size * size).fill(-1);
   answer.forEach((col, row) => (regions[row * size + col] = row));
+  const sizes = new Array<number>(size).fill(1);
+  const small = (cell: number) => regions[cell]! >= 0 && sizes[regions[cell]!]! < minFloe;
   let left = size * size - size;
   while (left > 0) {
     const edge: number[] = [];
     regions.forEach((reg, cell) => {
       if (reg === -1 && sides(size, cell).some((n) => regions[n]! >= 0)) edge.push(cell);
     });
-    const cell = edge[Math.floor(rand() * edge.length)]!;
-    const options = sides(size, cell).filter((n) => regions[n]! >= 0);
+    // Ordinary boards never take this step, so they come out as they always have.
+    const smallEdge = minFloe > 1 ? edge.filter((cell) => sides(size, cell).some(small)) : [];
+    const growSmall = smallEdge.length > 0;
+    const from = growSmall ? smallEdge : edge;
+    const cell = from[Math.floor(rand() * from.length)]!;
+    const options = sides(size, cell).filter((n) => (growSmall ? small(n) : regions[n]! >= 0));
     regions[cell] = regions[options[Math.floor(rand() * options.length)]!]!;
+    sizes[regions[cell]!]!++;
     left--;
   }
   return regions;
+}
+
+/** How many squares the smallest floe has. */
+export function smallestFloe(puzzle: Puzzle): number {
+  const counts = new Array<number>(puzzle.size).fill(0);
+  for (const r of puzzle.regions) counts[r]!++;
+  return Math.min(...counts);
 }
 
 /** Whether `region` stays in one piece without `cell`, starting from `from`. */
@@ -167,12 +207,72 @@ function staysWhole(size: number, regions: number[], region: number, cell: numbe
 }
 
 /**
+ * Moves `cell` out of its floe into a neighboring one, carving a channel if it has to.
+ * When no other floe touches the cell, a path of its floe's squares out to one that does
+ * moves too; and any part of the floe the move cuts off from `anchor` (the square of our
+ * answer's penguin) goes with it. Everything moved stays joined to the floe it joins, and
+ * the anchor never moves. False, and nothing changed, if the floe would end up smaller
+ * than minFloe or no path avoids the anchor.
+ */
+function carve(size: number, regions: number[], cell: number, anchor: number, minFloe: number, rand: () => number): boolean {
+  const from = regions[cell]!;
+  // Breadth first from the cell, through its own floe but never the anchor, to a square
+  // that touches another floe.
+  const parent = new Map<number, number>([[cell, -1]]);
+  const queue = [cell];
+  let edge = -1;
+  for (let q = 0; q < queue.length; q++) {
+    const c = queue[q]!;
+    if (sides(size, c).some((n) => regions[n] !== from)) {
+      edge = c;
+      break;
+    }
+    for (const n of shuffle(sides(size, c), rand)) {
+      if (regions[n] === from && n !== anchor && !parent.has(n)) {
+        parent.set(n, c);
+        queue.push(n);
+      }
+    }
+  }
+  if (edge < 0) return false;
+  const to = shuffle(sides(size, edge).map((n) => regions[n]!).filter((r) => r !== from), rand)[0]!;
+  const before = [...regions];
+  for (let c = edge; c !== -1; c = parent.get(c)!) regions[c] = to;
+  // The floe keeps the piece with the anchor; any other piece joins `to` too.
+  const kept = new Set([anchor]);
+  const stack = [anchor];
+  while (stack.length) {
+    for (const n of sides(size, stack.pop()!)) {
+      if (regions[n] === from && !kept.has(n)) {
+        kept.add(n);
+        stack.push(n);
+      }
+    }
+  }
+  regions.forEach((r, c) => {
+    if (r === from && !kept.has(c)) regions[c] = to;
+  });
+  if (kept.size < minFloe) {
+    before.forEach((r, c) => (regions[c] = r));
+    return false;
+  }
+  return true;
+}
+
+interface Reshaping {
+  /** No floe may shrink below this many squares. */
+  minFloe: number;
+  /** When no square can move on its own, carve a channel (see carve) instead of giving up. */
+  carving: boolean;
+}
+
+/**
  * Reshapes the floes until the answer is the only one. Each time the solver finds
  * another answer, a square holding one of its penguins (never one of ours) moves to a
  * neighboring floe. That floe then holds two of the other answer's penguins, so it no
  * longer fits, while ours still does. Gives up (false) if it gets stuck.
  */
-function makeUnique(size: number, regions: number[], answer: number[], rand: () => number): boolean {
+function makeUnique(size: number, regions: number[], answer: number[], rand: () => number, { minFloe, carving }: Reshaping): boolean {
   for (let step = 0; step < size * size * 2; step++) {
     const other = solve(size, regions, 2).find((s) => s.some((col, row) => col !== answer[row]));
     if (!other) return true;
@@ -187,6 +287,7 @@ function makeUnique(size: number, regions: number[], answer: number[], rand: () 
       // While growing and reshaping, a floe's id is the row of its penguin in our answer,
       // and that square never moves, so it's where the floe must stay joined to.
       const anchor = from * size + answer[from]!;
+      if (minFloe > 1 && regions.filter((r) => r === from).length <= minFloe) continue;
       if (!staysWhole(size, regions, from, cell, anchor)) continue;
       const to = shuffle(sides(size, cell).map((n) => regions[n]!).filter((r) => r !== from), rand)[0];
       if (to === undefined) continue;
@@ -194,22 +295,57 @@ function makeUnique(size: number, regions: number[], answer: number[], rand: () 
       moved = true;
       break;
     }
+    if (!moved && carving) {
+      for (const row of rows) {
+        const cell = row * size + other[row]!;
+        const from = regions[cell]!;
+        if (carve(size, regions, cell, from * size + answer[from]!, minFloe, rand)) {
+          moved = true;
+          break;
+        }
+      }
+    }
     if (!moved) return false;
   }
   return false;
 }
 
-/** Makes the puzzle for a seed: always the same one for the same size and seed. */
-export function makePuzzle(size: number, seed: number): Puzzle {
+/** How hard levels are made: no floe smaller than this many squares. */
+export const HARD_MIN_FLOE = 3;
+
+export interface MakeOptions {
+  /**
+   * The newer way of reshaping floes (carving: see carve), used from level 50. Much
+   * faster on big boards. Boards made before it, levels 1 to 49 and every day's puzzle,
+   * leave it out, so they stay exactly as they were.
+   */
+  carving?: boolean;
+  /** A hard board: no floe smaller than HARD_MIN_FLOE squares. Ordinary boards often have floes of one or two, which give penguins away. */
+  hard?: boolean;
+  /** Only keep a board this says yes to (the level's grade, say); otherwise make another from the same seed. */
+  accept?: (puzzle: Puzzle) => boolean;
+}
+
+/**
+ * Makes the puzzle for a seed: always the same one for the same size, seed and options.
+ * Without options it works exactly as it always has, so boards already played stay as
+ * they were.
+ */
+export function makePuzzle(size: number, seed: number, { carving = false, hard = false, accept }: MakeOptions = {}): Puzzle {
   if (!Number.isInteger(size) || size < MIN_SIZE || size > MAX_SIZE) throw new Error(`Boards are ${MIN_SIZE}×${MIN_SIZE} to ${MAX_SIZE}×${MAX_SIZE}`);
+  const minFloe = hard ? HARD_MIN_FLOE : 1;
   const rand = seededRandom(seed);
   for (;;) {
     const answer = randomAnswer(size, rand);
-    const regions = growFloes(size, answer, rand);
-    if (!makeUnique(size, regions, answer, rand)) continue;
+    const regions = growFloes(size, answer, rand, minFloe);
+    if (!makeUnique(size, regions, answer, rand, { minFloe, carving })) continue;
+    // A floe that got boxed in before it could reach minFloe: start again.
+    if (hard && smallestFloe({ size, regions, solution: answer }) < minFloe) continue;
     // Give the floes a random order, so the colors don't follow the rows.
     const order = shuffle([...Array(size).keys()], rand);
-    return { size, regions: regions.map((r) => order[r]!), solution: answer };
+    const puzzle = { size, regions: regions.map((r) => order[r]!), solution: answer };
+    if (accept && !accept(puzzle)) continue;
+    return puzzle;
   }
 }
 

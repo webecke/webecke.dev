@@ -20,17 +20,18 @@
  * shows under the board.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Button, Container, Dialog, cn } from '@webecke/ui';
+import { Badge, Button, Container, Dialog, cn } from '@webecke/ui';
 import { ArrowLeft, Eraser, Lightbulb, RotateCcw, Trophy, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { EMPTY, LIVES, MARK, PENGUIN, QUESTION, turnPuzzle, checkPlacement, clashes as findClashes, emptyBoard, feelFor, hint as findHint, isSolved, superMarks, type Square } from '../../../shared/waddle';
 import type { SolveResult } from '../../../shared/waddle-board';
+import { LATEST_WIPE } from '../../../shared/waddle-save';
 import type { ApiError } from '../../api';
 import { navigate } from '../../router';
 import { Board } from './Board';
 import { haptic } from './haptics';
 import { Lives } from './Lives';
-import { levelRound, puzzleFor, type Round } from './levels';
+import { levelRound, makeAhead, puzzleFor, type Round } from './levels';
 import { Penguin } from './Penguin';
 import { Scene } from './Scene';
 import { Snow } from './Snow';
@@ -123,7 +124,7 @@ export function WaddlePlay({ round }: { round: Round }) {
   useEffect(() => {
     if (!user || !done || posted || posting.current) return;
     posting.current = true;
-    sendRound(round.key, { seconds, mode, lives, hinted, superPenguin, playedAt })
+    sendRound(round.key, { seconds, mode, lives, hinted, superPenguin, playedAt, wipe: LATEST_WIPE })
       .then((result) => {
         setRanking({ result });
         setPosted(true);
@@ -151,6 +152,11 @@ export function WaddlePlay({ round }: { round: Round }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!user]);
 
+  // Solved: the next level's board gets made while you look at this one.
+  useEffect(() => {
+    if (done && round.level !== undefined) return makeAhead(levelRound(round.level + 1));
+  }, [done, round.level]);
+
   // Solved: stop the clock, keep the time, unlock the next level.
   useEffect(() => {
     if (done || !isSolved(puzzle, board)) return;
@@ -162,7 +168,7 @@ export function WaddlePlay({ round }: { round: Round }) {
     setMessage(null);
     setBest(recordSolve(round.key, seconds, round.level).best[round.key]);
     // Queued on the phone first, so it reaches the leaderboard even if sending now fails.
-    queueSolve(round.key, { seconds, mode, lives, hinted, superPenguin, playedAt: at });
+    queueSolve(round.key, { seconds, mode, lives, hinted, superPenguin, playedAt: at, wipe: LATEST_WIPE });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [board]);
 
@@ -287,7 +293,10 @@ export function WaddlePlay({ round }: { round: Round }) {
           <ArrowLeft />
         </Button>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-xl font-bold">{round.title}</h2>
+          <h2 className="flex items-center gap-2 text-xl font-bold">
+            <span className="truncate">{round.title}</span>
+            {round.hard && <Badge className="shrink-0">Hard</Badge>}
+          </h2>
           <p className="text-muted-foreground text-sm">
             {round.size}×{round.size}
             {!withLives && ' · relaxed'}

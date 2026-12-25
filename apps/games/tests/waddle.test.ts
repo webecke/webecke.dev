@@ -17,6 +17,7 @@ import {
   TURNS,
   holdSquare,
   ruledOut,
+  smallestFloe,
   solve,
   superMarks,
   tapSquare,
@@ -30,6 +31,24 @@ const solvedBoard = (p: Puzzle): Square[] => {
   const b = emptyBoard(p.size);
   p.solution.forEach((col, row) => (b[row * p.size + col] = PENGUIN));
   return b;
+};
+
+/** Whether every floe is in one piece. */
+const floesWhole = (p: Puzzle): boolean => {
+  const { size } = p;
+  for (let region = 0; region < size; region++) {
+    const cells = p.regions.flatMap((r, i) => (r === region ? [i] : []));
+    if (!cells.length) return false;
+    const seen = new Set([cells[0]!]);
+    const queue = [cells[0]!];
+    while (queue.length) {
+      const c = queue.pop()!;
+      const near = [c - size, c + size, c % size > 0 ? c - 1 : -1, c % size < size - 1 ? c + 1 : -1];
+      for (const n of near) if (n >= 0 && n < size * size && p.regions[n] === region && !seen.has(n)) seen.add(n), queue.push(n);
+    }
+    if (seen.size !== cells.length) return false;
+  }
+  return true;
 };
 
 describe('making puzzles', () => {
@@ -66,9 +85,34 @@ describe('making puzzles', () => {
     expect(makePuzzle(7, 42).regions).not.toEqual(makePuzzle(7, 43).regions);
   });
 
+  it('makes boards up to 11×11 the newer way: one answer, every floe in one piece, none under 3 squares when hard', () => {
+    for (const size of [8, 9, 10, 11]) {
+      for (let i = 0; i < 6; i++) {
+        for (const hard of [false, true]) {
+          const p = makePuzzle(size, seedFrom(`carve:${size}:${i}`), { carving: true, hard });
+          expect(solve(size, p.regions, 5)).toEqual([p.solution]);
+          expect(floesWhole(p)).toBe(true);
+          if (hard) expect(smallestFloe(p)).toBeGreaterThanOrEqual(3);
+        }
+      }
+    }
+  });
+
+  it('keeps only a board accept says yes to, the same one every time', () => {
+    const seen: number[] = [];
+    const accept = (p: Puzzle) => {
+      seen.push(p.regions[0]!);
+      return seen.length >= 3;
+    };
+    const p = makePuzzle(8, 5, { carving: true, accept });
+    expect(seen).toHaveLength(3);
+    seen.length = 0;
+    expect(makePuzzle(8, 5, { carving: true, accept })).toEqual(p);
+  });
+
   it('refuses sizes it can’t make', () => {
     expect(() => makePuzzle(3, 1)).toThrow();
-    expect(() => makePuzzle(11, 1)).toThrow();
+    expect(() => makePuzzle(12, 1)).toThrow();
     expect(() => makePuzzle(6.5, 1)).toThrow();
   });
 });

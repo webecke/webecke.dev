@@ -45,6 +45,11 @@ export interface SolveReport {
   /** When it was solved, by the phone's clock (ms since 1970). Pages from before it existed leave it out. */
   playedAt?: number;
   /**
+   * The last wipe the page knew of when it was played (shared/waddle-save.ts). A solve of a
+   * level wiped since, or from a page from before the wipe, is turned away.
+   */
+  wipe?: string;
+  /**
    * Played with nobody signed in, and claimed by the person who signed in next. The
    * server keeps it only if it can't set them back: never as an earlier try than ones
    * they already have.

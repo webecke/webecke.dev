@@ -5,8 +5,9 @@
  *   PUT /api/saves/<id>    { owner, base, data }: this phone's copy; answers what's kept now
  *
  * A PUT whose `base` is the rev in the database replaces it (the phone carried on from
- * there). Otherwise two copies went their own ways, and what's kept is both merged by the
- * save's rules, which never go backwards. Either way the rev goes up by one, and a write
+ * there), unless the save's rules call the copy stale (`SaveSpec.stale`). Otherwise two
+ * copies went their own ways, and what's kept is both merged by the save's rules, which
+ * never go backwards. Either way the rev goes up by one, and a write
  * lands only if nobody else wrote since it read (one conditional statement; it tries
  * again if someone did).
  *
@@ -67,7 +68,7 @@ export async function saveCopy(db: D1Database, userId: string, id: SaveId, base:
       if (r.meta.changes) return { data: mine, rev: 1 };
       continue;
     }
-    const next = row.rev === base ? mine : spec.merge(spec.parse(JSON.parse(row.data)), mine);
+    const next = row.rev === base && !spec.stale?.(data) ? mine : spec.merge(spec.parse(JSON.parse(row.data)), mine);
     const r = await db
       .prepare('update game_saves set data = ?, rev = rev + 1, saved_at = ? where user_id = ? and save_id = ? and rev = ?')
       .bind(JSON.stringify(next), now.toISOString(), userId, id, row.rev)

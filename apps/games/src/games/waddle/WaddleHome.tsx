@@ -7,12 +7,13 @@ import { api } from '../../api';
 import { Link, navigate } from '../../router';
 import { FurthestLeaderboard, RoundLeaderboard } from './LeaderboardPage';
 import { sendUnsent } from './sync';
-import { dailyRound, levelRound } from './levels';
+import { dailyRound, levelRound, makeAhead } from './levels';
 import { Mark, Penguin } from './Penguin';
 import { Scene } from './Scene';
 import { Lives } from './Lives';
 import { asSwitch, haptic, hapticsAvailable } from './haptics';
 import { clock } from '../../../shared/boards';
+import { LATEST_WIPE } from '../../../shared/waddle-save';
 import { loadGame, loadHaptics, loadMode, loadProgress, loadSuperPenguin, mergeSolved, saveHaptics, saveMode, saveSuperPenguin, type Mode } from './storage';
 
 export function WaddleHome() {
@@ -26,7 +27,7 @@ export function WaddleHome() {
   // phone, and send any solves that didn't reach the leaderboard when they were made.
   useEffect(() => {
     if (!user) return;
-    api<{ solved: number }>('/api/waddle/progress', { method: 'POST', body: JSON.stringify({ solved: loadProgress().level - 1 }) })
+    api<{ solved: number }>('/api/waddle/progress', { method: 'POST', body: JSON.stringify({ solved: loadProgress().level - 1, wipe: LATEST_WIPE }) })
       .then(({ solved }) => setProgress(mergeSolved(solved)))
       .then(() => sendUnsent())
       .catch(() => {}) // Offline: this phone's progress is enough for now.
@@ -36,6 +37,8 @@ export function WaddleHome() {
   const dailyBest = progress.best[daily.key];
   const current = levelRound(progress.level);
   const started = loadGame(current.key, current.size)?.board.some(Boolean);
+  // The level Play opens gets its board made now, so a big one is ready when it opens.
+  useEffect(() => makeAhead(current), [current.key]); // eslint-disable-line react-hooks/exhaustive-deps
   const [mode, setMode] = useState<Mode>(loadMode);
 
   const [haptics, setHaptics] = useState(loadHaptics);
@@ -171,7 +174,7 @@ export function WaddleHome() {
             );
           })}
         </ol>
-        <p className="text-muted-foreground text-sm">Boards grow as you go: 5×5 to start, up to 9×9.</p>
+        <p className="text-muted-foreground text-sm">Boards grow as you go: 5×5 to start, up to 11×11.</p>
       </section>
     </Container>
   );

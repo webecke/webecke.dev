@@ -1,7 +1,7 @@
 // How a round looks: its turn and colors (src/games/waddle/view.ts).
 import { describe, expect, it } from 'vitest';
 import { TURNS, seededRandom, turnSquare } from '../shared/waddle';
-import { PALETTE, isView, randomView } from '../src/games/waddle/view';
+import { PALETTE, PATTERNS, colorsFor, isView, randomView } from '../src/games/waddle/view';
 
 describe('a new look', () => {
   it('turns the board one of eight ways and gives every floe its own color', () => {
@@ -72,5 +72,24 @@ describe('the eight ways to turn or flip a board', () => {
     ] as const) {
       expect(all, name).toContain(JSON.stringify(mirror(f as (r: number, c: number) => [number, number])));
     }
+  });
+});
+
+describe('boards bigger than 9×9', () => {
+  it('also use the two patterned colors, and smaller boards never do', () => {
+    const rand = seededRandom(5);
+    const used = new Set<number>();
+    for (let i = 0; i < 200; i++) {
+      for (const size of [10, 11]) {
+        const v = randomView(size, rand);
+        expect(isView(v, size)).toBe(true);
+        v.colors.forEach((c) => used.add(c));
+      }
+    }
+    expect([...used].sort((a, b) => a - b)).toEqual([...Array(PALETTE + PATTERNS).keys()]);
+    // A 9×9 round can't claim a patterned color.
+    expect(isView({ turn: 0, colors: [0, 1, 2, 3, 4, 5, 6, 7, 9] }, 9)).toBe(false);
+    expect(colorsFor(9)).toBe(PALETTE);
+    expect(colorsFor(11)).toBe(11);
   });
 });

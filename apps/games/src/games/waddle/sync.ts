@@ -21,6 +21,7 @@ export function reportFor(key: string, game: SolveFacts): SolveReport {
     hinted: game.hinted,
     superPenguin: game.superPenguin,
     ...(game.playedAt !== undefined && { playedAt: game.playedAt }),
+    ...(game.wipe !== undefined && { wipe: game.wipe }),
   };
 }
 

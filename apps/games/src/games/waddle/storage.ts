@@ -10,7 +10,7 @@ import { knownUser } from '@webecke/sdk/offline';
 import { createOutbox } from '@webecke/sdk/outbox';
 import { EMPTY, LIVES, MARK, PENGUIN, QUESTION, type Square } from '../../../shared/waddle';
 import type { Attempts } from '../../../shared/waddle-board';
-import { WADDLE_SAVE, type WaddleSave } from '../../../shared/waddle-save';
+import { LATEST_WIPE, WADDLE_SAVE, levelWiped, type WaddleSave } from '../../../shared/waddle-save';
 import { localSave } from '../../saves';
 import { isView, type View } from './view';
 
@@ -40,6 +40,23 @@ export interface SavedGame {
   view: View;
   /** When it was solved, by the phone's clock (ms): which of two solves came first. */
   playedAt?: number;
+  /**
+   * The last wipe (shared/waddle-save.ts) when it was played. A round or solve of a wiped
+   * level without it was on a board that's gone, and is dropped.
+   */
+  wipe?: string;
+}
+
+/** "level:12" as 12, or null for a day's puzzle. */
+function levelOf(key: string): number | null {
+  const m = key.match(/^level:(\d+)$/);
+  return m ? Number(m[1]) : null;
+}
+
+/** A round or solve of a level whose board was wiped since it was played. */
+function wiped(key: string, wipe: unknown): boolean {
+  const level = levelOf(key);
+  return level !== null && levelWiped(level, wipe);
 }
 
 /** Lives mode unless you've picked Relaxed. */
@@ -161,6 +178,8 @@ export function loadGame(key: string, size: number, now = Date.now()): SavedGame
   // Supers Penguin (shown where the penguins go) was taken out, with its times: a round
   // that used it starts over instead of going to the leader bird.
   if (g?.supersPenguin === true) return null;
+  // A round of a level whose board has changed since: it starts fresh on the new one.
+  if (g && wiped(key, g.wipe)) return null;
   if (!g || !Array.isArray(g.board) || g.board.length !== size * size || !g.board.every(isSquare)) return null;
   if (!isView(g.view, size) || !(typeof g.savedAt === 'number' && now - g.savedAt < AWAY_MS && g.savedAt <= now + 60_000)) return null;
   const lives = Number.isInteger(g.lives) && g.lives! >= 0 && g.lives! <= LIVES ? g.lives! : LIVES;
@@ -177,13 +196,14 @@ export function loadGame(key: string, size: number, now = Date.now()): SavedGame
     superPenguin: g.superPenguin === true,
     view: g.view,
     ...(isTime(g.playedAt) && { playedAt: g.playedAt }),
+    ...(typeof g.wipe === 'string' && { wipe: g.wipe }),
   };
 }
 
 export function saveGame(key: string, game: SavedGame, now = Date.now()) {
   moveFromFloes();
   try {
-    sessionStorage.setItem(ROUND + key, JSON.stringify({ ...game, savedAt: now }));
+    sessionStorage.setItem(ROUND + key, JSON.stringify({ ...game, savedAt: now, wipe: game.wipe ?? LATEST_WIPE }));
   } catch {
     // Private browsing or a full disk: the round still plays, it just won't come back.
   }
@@ -196,7 +216,7 @@ const isSquare = (s: unknown) => s === EMPTY || s === MARK || s === PENGUIN || s
 // closing, until sync.ts gets it to the leaderboard.
 
 /** What the leaderboard needs to know about a solved round. */
-export type SolveFacts = Pick<SavedGame, 'seconds' | 'mode' | 'lives' | 'hinted' | 'superPenguin' | 'playedAt'>;
+export type SolveFacts = Pick<SavedGame, 'seconds' | 'mode' | 'lives' | 'hinted' | 'superPenguin' | 'playedAt' | 'wipe'>;
 
 /** A solve waiting for the leaderboard: which round, and the solve. */
 export interface WaitingSolve {
@@ -242,6 +262,7 @@ export function queueSolve(key: string, facts: SolveFacts) {
 export function unsentSolves(): { key: string; facts: SolveFacts }[] {
   tidyOldGames();
   moveOldQueue();
+  dropWiped();
   return solves
     .waitingFor(knownUser()?.id ?? null)
     .filter((e) => (e.body.facts as { supersPenguin?: unknown }).supersPenguin !== true)
@@ -252,6 +273,15 @@ export function unsentSolves(): { key: string; facts: SolveFacts }[] {
 export function markSent(key: string, facts: SolveFacts) {
   const id = solveId(key, cleanFacts(facts));
   for (const e of solves.entries()) if (e.id === id) solves.remove(e.id, e.owner);
+}
+
+/**
+ * Solves of a level whose board was wiped since they were played come out of the outbox,
+ * everyone's on this phone: they were on a board that's gone, and the leader birds would
+ * turn them away anyway.
+ */
+function dropWiped() {
+  for (const e of solves.entries()) if (wiped(e.body.key, e.body.facts?.wipe)) solves.remove(e.id, e.owner);
 }
 
 function isWaiting(key: string, facts: SolveFacts): boolean {
@@ -311,6 +341,7 @@ function cleanFacts(f: Partial<SolveFacts>): SolveFacts {
     hinted: f.hinted === true,
     superPenguin: f.superPenguin === true,
     ...(isTime(f.playedAt) && { playedAt: f.playedAt }),
+    ...(typeof f.wipe === 'string' && { wipe: f.wipe }),
   };
 }
 

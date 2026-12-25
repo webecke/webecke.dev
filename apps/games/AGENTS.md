@@ -135,6 +135,33 @@ see "The old name" below. Boards come from a seed (`level:12`,
 `daily:2026-12-13`), so everyone gets the same board for a level or a day, and each
 has exactly one answer.
 
+**Levels** (`src/games/waddle/levels.ts`) grow from 5×5 to 8×8 by level 36. From level 50
+(`MIXED_FROM`) sizes mix: ordinary levels are dealt 8×8, 9×9 and 10×10 in shuffled runs of
+three, and every fifth level (50, 55, 60…) is **hard**, dealt 9×9, 10×10 and 11×11 the same
+way, with "Hard" by its title. Every board from 50 is graded (`shared/waddle-grade.ts`, after
+Michael Spiegel's "Queens Without Backtracking"): the tiers a person would use, in order
+(basics, shapes, counting, what-if), and a board the tiers can't finish needs guessing and
+is thrown away. A hard board has no floe under 3 squares (`HARD_MIN_FLOE`) and needs at
+least counting. Levels before 50 and the days' puzzles are made as they always were, and
+`tests/waddle-levels.test.ts` holds a fingerprint of them, so a change that would alter
+them fails. A board can take a moment to make (an 11×11 hard one up to about half a
+second), so the next level's is made while you look at the one you've just solved, and
+the level Play opens while Waddles' page is open (`makeAhead`). Boards over 9×9 add two
+patterned floe colors (speckled and checked, `floe-9` and `floe-10`; `view.ts`), since
+more than nine colors can't all be told apart.
+
+**Wipes.** When levels from some point on get new boards, everyone past that point goes
+back to it and the times from it on go: a **wipe**, listed in `WIPES`
+(`shared/waddle-save.ts`), each with a name and the level it takes people back to. The first
+is `level-50-2026-12` (to 50). A save remembers the last wipe it went through, and reading
+one that missed a wipe applies it, so phones, the account and a page still running from
+before all catch up; a copy from before a wipe is merged into the account's, never
+replaces it (`SaveSpec.stale`). Rounds and waiting solves are stamped with the wipe too,
+and the phone drops those of a wiped level from before it. The Worker turns away a level
+solve from a wiped level that doesn't carry the latest wipe's name, and counts a page from
+before as far as the wipe's level at most. `migrations/0039` did the leader birds' tables.
+To wipe again: add a line to `WIPES` and a migration like `0039`.
+
 It plays with **3 lives** by default: each penguin is checked as it's placed, a wrong
 one costs a life, and losing all three starts the level over. **Relaxed** mode (picked
 on Waddles' page) has no lives and shows rule breaks in red instead.
@@ -1618,6 +1645,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `worker/wordwood.ts` | Wordwood's leaderboard API under `/api/wordwood/` (`?attempt=best` as on Waddles') |
 | `worker/ninefold.ts` | Sudoku's leaderboard API under `/api/ninefold/`, laid out like Wordwood's |
 | `shared/waddle.ts` | Waddles' rules, solver, puzzle maker, hints, lives and super penguin (no React) |
+| `shared/waddle-grade.ts` | Waddles' grader: how hard a board is by the tiers a person would use, or `GUESSING` (no React) |
 | `shared/maki.ts` | Maki Loop's rules: the belt, taps, ticks, jams, replaying a round, the computer player and dealing levels (no React) |
 | `shared/birdle.ts` | Birdle's rules: clues for a guess (doubled letters included), the day's word, sharing (no React, no word lists) |
 | `shared/birdle-words.ts` | Birdle's words: `ANSWERS` in daily order, and every word it accepts as a guess |
@@ -1674,7 +1702,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/waddle-board.ts` | Waddles' boards: what's a valid round and time, and what counts |
 | `shared/arcade-best.ts` | The arcade games' personal best as an account save: which games have one (`BEST_SAVES`; not Spellweave), and its rules (`ARCADE_BEST`: the higher score, then the further reached) |
 | `shared/birdle-save.ts` | Birdle's account save: each person's finished days, putting two copies together, and the stats counted from them (`statsOf`) |
-| `shared/waddle-save.ts` | Waddles' account save: the furthest level and best times |
+| `shared/waddle-save.ts` | Waddles' account save: the furthest level and best times, and the wipes (`WIPES`) |
 | `shared/birdle-board.ts` | Birdle's boards: what the page sends and gets back |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
 | `tests/` | Tests for the rules, the levels, the API (`d1.ts` is SQLite standing in for D1) and the Worker |
@@ -2165,9 +2193,10 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
 - Changing how Maki Loop deals or plays (`shared/maki.ts`: the belt and its shapes, `TICK_MS`,
   the computer player) or a level's recipe (`shared/maki-levels.ts`) changes levels people
   have already played, and the times on them. Don't, unless the owner asks.
-- Changing how Waddles makes puzzles (`shared/waddle.ts`) or which size a level gets
-  (`src/games/waddle/levels.ts`) changes every board people have already played. Don't,
-  unless the owner asks.
+- Changing how Waddles makes puzzles (`shared/waddle.ts`), grades them
+  (`shared/waddle-grade.ts`) or which size a level gets (`src/games/waddle/levels.ts`)
+  changes boards people have already played. Don't, unless the owner asks, and then with
+  a wipe for the levels that change (see "Wipes").
 - **Play counts** are in `plays` (`migrations/0024`): a row for each go at a game (see
   "Counting plays"). `player` is `u:<user id>` signed in, or `d:<id>` signed out, where
   the id is a random one the phone made (`games:plays:v1:device`), so the stats can count
