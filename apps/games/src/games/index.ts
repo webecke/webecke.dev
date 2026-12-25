@@ -61,7 +61,7 @@ import type { Players } from './players';
 export interface Game {
   /** The name its code and API use (shared/games.ts): `/api/<id>/…`. */
   id: GameId;
-  /** Its address: `/<slug>`. The same as `id`, except Waddles. */
+  /** Its address: `/<slug>`. The same as `id`, except Waddles and Sudoku. */
   slug: string;
   name: string;
   tagline: string;
@@ -543,15 +543,15 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     theme: { name: 'wordwood', color: '#1f5c4c' },
   },
   ninefold: {
-    slug: 'ninefold',
+    slug: 'sudoku',
     daily: {
       label: 'Today’s puzzle',
-      href: '/ninefold/today',
+      href: '/sudoku/today',
       done: () => import('./ninefold/storage').then((m) => m.loadProgress().best[`daily:${today()}`] !== undefined),
     },
-    name: 'Ninefold',
-    hook: 'Sudoku, quick or classic',
-    tagline: 'Sudoku, made fresh every time: quick 6×6 minis, classic 9×9s from easy to expert, endless levels and a puzzle a day. Notes, hints and a mistake limit you can turn off.',
+    name: 'Sudoku',
+    hook: 'Quick or classic, new every day',
+    tagline: 'Made fresh every time: quick 6×6 minis, classic 9×9s from easy to expert, endless levels and a puzzle a day. Notes, hints and a mistake limit you can turn off.',
     Icon: NinefoldIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'ninefold', color: '#2549b8' },

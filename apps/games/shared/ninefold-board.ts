@@ -1,5 +1,5 @@
 /**
- * Ninefold's leaderboards: what the page sends and gets back, and the checks both sides
+ * Sudoku's leaderboards: what the page sends and gets back, and the checks both sides
  * use. They're laid out like Waddles' (shared/waddle-board.ts).
  *
  * Boards: "furthest" (highest level finished), "level:<n>" and "daily:<yyyy-mm-dd>"

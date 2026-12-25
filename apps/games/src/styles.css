@@ -3904,6 +3904,190 @@ html.play-full .party-pause {
   .dots-sketch, .dots-scribble, .dots-mark, .dots-won { animation: none; stroke-dasharray: none; }
 }
 
+/*
+ * Sudoku (its id is `ninefold`): cobalt and coral on cool white, like graph paper; coral on
+ * deep ink blue by night. The board's lines are its own background showing through the gaps:
+ * thin ones between cells (.nf-box), thick ones between boxes (.nf-board).
+ */
+:root[data-theme='ninefold'] {
+  --brand: #2549b8;
+  --brand-accent: #ff8a7a;
+  --background: #f3f5fc;
+  --muted: #e6eaf7;
+  --muted-foreground: #4d5878;
+  --border: #d3daee;
+  --input: #b4bfe0;
+  --nf-line: #1b2f73;
+  --nf-hair: #aab6dc;
+  --nf-paper: #ffffff;
+  --nf-peer: #e8edfc;
+  --nf-same: #c3d1fa;
+  --nf-sel: #ffe3a3;
+  --nf-ink: #16224d;
+  --nf-mine: #2549b8;
+  --nf-wrong: #b92616;
+  --nf-wrong-bg: #ffd8d2;
+  --nf-pencil: #4d5878;
+  --nf-glow: #ffd36b;
+  --nf-ring: #e2483a;
+  --nf-gold: #ffc857;
+  --nf-gold-ink: #b8860b;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='ninefold'] {
+    --background: #0c1226;
+    --card: #151d38;
+    --muted: #1d2747;
+    --muted-foreground: #b3bddc;
+    --border: #2a3660;
+    --input: #3b4a7d;
+    --nf-line: #93a7e6;
+    --nf-hair: #44527f;
+    --nf-paper: #161f3c;
+    --nf-peer: #202c54;
+    --nf-same: #34488c;
+    --nf-sel: #5a4a1e;
+    --nf-ink: #f2f4ff;
+    --nf-mine: #9dbaff;
+    --nf-wrong: #ffa195;
+    --nf-wrong-bg: #57242a;
+    --nf-pencil: #b3bddc;
+    --nf-glow: #8a6a1c;
+    --nf-ring: #ff8a7a;
+    --nf-gold-ink: #ffc857;
+  }
+}
+:root[data-theme='ninefold'] body {
+  background-image:
+    linear-gradient(transparent, var(--background) 360px),
+    linear-gradient(rgb(37 73 184 / 0.09) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(37 73 184 / 0.09) 1px, transparent 1px);
+  background-size: auto, 28px 28px, 28px 28px;
+  background-repeat: no-repeat, repeat, repeat;
+}
+.ninefold-hero {
+  background:
+    radial-gradient(60% 70% at 90% 10%, rgb(255 107 91 / 0.35), transparent 60%),
+    linear-gradient(165deg, #2549b8, #1b2f73 80%);
+}
+.nf-hero-grid > span {
+  box-shadow: inset 0 0 0 0.5px #fff;
+}
+.nf-board {
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 3px;
+  overflow: hidden;
+  container-type: inline-size;
+  background: var(--nf-line);
+  touch-action: manipulation;
+}
+.nf-board:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+.nf-board.nf-making {
+  background: var(--muted);
+}
+.nf-cover {
+  background: var(--muted);
+}
+.nf-box {
+  min-width: 0;
+  min-height: 0;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 1px;
+  background: var(--nf-hair);
+}
+.nf-cell {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--nf-paper);
+  cursor: pointer;
+}
+.nf-cell.nf-peer { background: var(--nf-peer); }
+.nf-cell.nf-same { background: var(--nf-same); }
+.nf-cell:has(> .nf-wrong) { background: var(--nf-wrong-bg); }
+.nf-cell.nf-sel {
+  background: var(--nf-sel);
+  box-shadow: inset 0 0 0 3px var(--nf-ring);
+}
+.nf-digit {
+  font-family: var(--font-heading);
+  font-size: calc(100cqw / var(--n) * 0.6);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.nf-given { color: var(--nf-ink); font-weight: 700; }
+.nf-mine { color: var(--nf-mine); font-weight: 500; }
+.nf-wrong { color: var(--nf-wrong); font-weight: 600; }
+.nf-clash { text-decoration: underline; text-decoration-thickness: 2px; }
+.nf-notes {
+  grid-auto-rows: minmax(0, 1fr);
+  padding: 6%;
+}
+.nf-note {
+  min-width: 0;
+  color: var(--nf-pencil);
+  font-size: calc(100cqw / var(--n) * 0.27);
+  font-weight: 600;
+  line-height: 1;
+}
+.nf-note-hot { color: var(--nf-ring); font-weight: 800; }
+.nf-glow { animation: nf-glow 0.7s ease-out; }
+.nf-hinted { animation: nf-glow 1.2s ease-out; }
+.nf-shake > .nf-digit { animation: nf-shake 0.45s ease-in-out; }
+.nf-done .nf-cell { animation: nf-glow 0.7s ease-out var(--d, 0ms); }
+@keyframes nf-glow {
+  35% { background: var(--nf-glow); }
+}
+@keyframes nf-shake {
+  20%, 60% { transform: translateX(-12%); }
+  40%, 80% { transform: translateX(12%); }
+}
+.nf-key {
+  background: var(--card);
+  color: var(--nf-mine);
+  box-shadow: inset 0 0 0 1px var(--input), 0 2px 0 var(--input);
+  touch-action: manipulation;
+}
+.nf-key-note {
+  color: var(--nf-pencil);
+  background: var(--muted);
+  box-shadow: inset 0 0 0 2px var(--input);
+}
+.nf-tool {
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--border);
+  touch-action: manipulation;
+}
+.nf-tool-on {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.nf-mode {
+  background: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.nf-tile-done {
+  background: var(--nf-peer);
+  color: var(--nf-ink);
+}
+.nf-tile-now {
+  outline: 3px solid color-mix(in srgb, var(--primary) 30%, transparent);
+}
+.nf-finish {
+  background: color-mix(in srgb, var(--nf-gold) 18%, var(--card));
+}
+.nf-finish-stars { animation: nf-pop 0.5s cubic-bezier(0.3, 1.6, 0.6, 1) both; }
+@keyframes nf-pop {
+  from { opacity: 0; transform: scale(0.5); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nf-glow, .nf-hinted, .nf-shake > .nf-digit, .nf-done .nf-cell, .nf-finish-stars { animation: none; }
+}
+
 /* ---------- Webecke Quest's TV (src/games/quest/QuestPages.tsx) ---------- */
 .quest-banner {
   color: #fff;

@@ -1,7 +1,7 @@
-/** Ninefold's pictures: its icon on the games list, and the faint grid behind its front page. */
+/** Sudoku's pictures: its icon on the games list, and the faint grid behind its front page. */
 import { cn } from '@webecke/ui';
 
-/** Ninefold on the games list: a 3×3 of boxes on cobalt, a few numbers in, one cell picked. */
+/** Sudoku on the games list: a 3×3 of boxes on cobalt, a few numbers in, one cell picked. */
 export function NinefoldIcon({ className }: { className?: string }) {
   const at = (k: number) => 116 + k * 93;
   const shown: [number, number, string, boolean][] = [

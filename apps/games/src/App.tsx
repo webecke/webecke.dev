@@ -59,9 +59,9 @@
  *         /gemnook  Gem Nook's pictures;  /gemnook/<n>  picture n
  *         /wordwood  Wordwood's levels;  /wordwood/<n>  level n;  /wordwood/today  today's search;
  *                  /wordwood/leaderboard…  its leaderboards (see WordwoodLeaderboard.tsx)
- *         /ninefold  Ninefold (Sudoku);  /ninefold/<n>  level n;  /ninefold/today  today's puzzle;
- *                  /ninefold/quick/<difficulty>  a 6×6;  /ninefold/classic/<difficulty>  a 9×9;
- *                  /ninefold/leaderboard…  its leaderboards (see NinefoldLeaderboard.tsx)
+ *         /sudoku  Sudoku (its id is `ninefold`);  /sudoku/<n>  level n;  /sudoku/today  today's puzzle;
+ *                  /sudoku/quick/<difficulty>  a 6×6;  /sudoku/classic/<difficulty>  a 9×9;
+ *                  /sudoku/leaderboard…  its leaderboards (see NinefoldLeaderboard.tsx)
  *
  * Old links still work: the game was Floes (/floes…), then Waddle (/waddle…), and leader
  * birds were leaderboards. Only the bird games (Waddles and Birdle) have leader birds;
@@ -833,43 +833,43 @@ function Page({ path: asked }: { path: string }) {
       </Loading>
     );
   }
-  if (path === '/ninefold')
+  if (path === '/sudoku')
     return (
       <Loading>
         <NinefoldHome />
       </Loading>
     );
-  if (path === '/ninefold/today')
+  if (path === '/sudoku/today')
     return (
       <Loading>
         <NinefoldToday key={today()} />
       </Loading>
     );
-  const ninefoldBoard = path.match(/^\/ninefold\/leaderboard(?:\/(furthest|level\/[1-9]\d{0,5}|daily\/\d{4}-\d{2}-\d{2}))?$/);
+  const ninefoldBoard = path.match(/^\/sudoku\/leaderboard(?:\/(furthest|level\/[1-9]\d{0,5}|daily\/\d{4}-\d{2}-\d{2}))?$/);
   if (ninefoldBoard) {
     const board = ninefoldBoard[1]?.replace('/', ':') ?? `daily:${today()}`;
-    if (board !== 'furthest' && !ninefoldRound(board)) return <NotFound text="There’s no leaderboard here." back="/ninefold/leaderboard" />;
+    if (board !== 'furthest' && !ninefoldRound(board)) return <NotFound text="There’s no leaderboard here." back="/sudoku/leaderboard" />;
     return (
       <Loading>
         <NinefoldLeaderboard board={board} />
       </Loading>
     );
   }
-  const ninefoldMode = path.match(/^\/ninefold\/(quick|classic)\/([a-z]+)$/);
+  const ninefoldMode = path.match(/^\/sudoku\/(quick|classic)\/([a-z]+)$/);
   if (ninefoldMode) {
     const size = ninefoldMode[1] === 'quick' ? 'mini' : 'classic';
     const difficulty = ninefoldMode[2];
-    if (!ninefoldDifficulty(size, difficulty)) return <NotFound text="There’s no puzzle here." back="/ninefold" />;
+    if (!ninefoldDifficulty(size, difficulty)) return <NotFound text="There’s no puzzle here." back="/sudoku" />;
     return (
       <Loading>
         <NinefoldPlay key={`${size}:${difficulty}`} size={size} difficulty={difficulty} />
       </Loading>
     );
   }
-  const ninefold = path.match(/^\/ninefold\/([1-9]\d{0,5})$/);
+  const ninefold = path.match(/^\/sudoku\/([1-9]\d{0,5})$/);
   if (ninefold) {
     const n = Number(ninefold[1]);
-    if (!ninefoldLevel(n)) return <NotFound text="There’s no level here." back="/ninefold" />;
+    if (!ninefoldLevel(n)) return <NotFound text="There’s no level here." back="/sudoku" />;
     return (
       <Loading>
         <NinefoldLevel key={n} n={n} />

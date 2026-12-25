@@ -1,15 +1,15 @@
 /**
- * Ninefold's leaderboards, laid out like Wordwood's: fastest on today's puzzle and on each
+ * Sudoku's leaderboards, laid out like Wordwood's: fastest on today's puzzle and on each
  * level, and the highest level each person has finished. Signed-in people only.
  *
  * Time boards show each person's first try, or (Best try) their first try and, when a
  * later one was faster, that one too as its own row. The choice is kept on the phone. The
  * parts are the shared ones in components/Leaderboard.tsx.
  *
- *   /ninefold/leaderboard                 today's puzzle
- *   /ninefold/leaderboard/daily/<day>     another day's puzzle
- *   /ninefold/leaderboard/level/<n>       level n
- *   /ninefold/leaderboard/furthest        furthest level
+ *   /sudoku/leaderboard                 today's puzzle
+ *   /sudoku/leaderboard/daily/<day>     another day's puzzle
+ *   /sudoku/leaderboard/level/<n>       level n
+ *   /sudoku/leaderboard/furthest        furthest level
  */
 import { useUser } from '@webecke/sdk/react';
 import { Button, Container, NativeSelect } from '@webecke/ui';
@@ -28,10 +28,10 @@ import { shareProgress } from './sync';
 
 /** The page for a board: "furthest", "level:12" or "daily:2026-12-24". */
 export function boardPath(board: string): string {
-  if (board === 'furthest') return '/ninefold/leaderboard/furthest';
-  if (board.startsWith('level:')) return `/ninefold/leaderboard/level/${board.slice(6)}`;
+  if (board === 'furthest') return '/sudoku/leaderboard/furthest';
+  if (board.startsWith('level:')) return `/sudoku/leaderboard/level/${board.slice(6)}`;
   const day = board.slice(6);
-  return day === today() ? '/ninefold/leaderboard' : `/ninefold/leaderboard/daily/${day}`;
+  return day === today() ? '/sudoku/leaderboard' : `/sudoku/leaderboard/daily/${day}`;
 }
 
 function heading(board: string): string {
@@ -81,14 +81,14 @@ export function NinefoldLeaderboardPage({ board }: { board: string }) {
   if (level !== null && level > next) levels.push(level);
 
   const tabs = [
-    { id: 'today', label: 'Today', href: '/ninefold/leaderboard' },
+    { id: 'today', label: 'Today', href: '/sudoku/leaderboard' },
     { id: 'level', label: 'Levels', href: boardPath(`level:${Math.max(1, next - 1)}`) },
     { id: 'furthest', label: 'Furthest', href: boardPath('furthest') },
   ];
 
   return (
     <Container className="flex flex-1 flex-col gap-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-8">
-      <LeaderboardHeader title="Ninefold leaderboards" back="/ninefold" backLabel="Back to Ninefold" />
+      <LeaderboardHeader title="Sudoku leaderboards" back="/sudoku" backLabel="Back to Sudoku" />
       <BoardTabs tabs={tabs} current={tab} />
 
       {level !== null && (
@@ -148,7 +148,7 @@ function TrySwitch({ attempts, onChange }: { attempts: Attempts; onChange: (next
   );
 }
 
-/** A leaderboard inside another page: beside a round's grid, or on Ninefold's page. */
+/** A leaderboard inside another page: beside a round's grid, or on Sudoku's page. */
 function Section({ board, children }: { board: string; children: ReactNode }) {
   return (
     <LeaderboardSection title={heading(board)} href={boardPath(board)} signIn="Sign in to see the leaderboard, and to get on it yourself.">
@@ -168,7 +168,7 @@ export function RoundLeaderboard({ board, refresh }: { board: string; refresh?: 
   );
 }
 
-/** On Ninefold's page: who's solved the highest level. */
+/** On Sudoku's page: who's solved the highest level. */
 export function FurthestLeaderboard({ refresh }: { refresh?: number }) {
   return (
     <Section board="furthest">
