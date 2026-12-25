@@ -33,7 +33,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { POWER_UP_IDS, POWER_UPS, type PowerUpId } from '../../../shared/quest/items';
-import { MAP_H, MAP_W, type QuestMap, type SpaceKind } from '../../../shared/quest/map';
+import type { QuestMap } from '../../../shared/quest/map';
 import { MAPS } from '../../../shared/quest/maps/index';
 import { MINIGAMES } from '../../../shared/quest/minigames/index';
 import {
@@ -55,6 +55,7 @@ import {
 import { trackPlay } from '../../plays';
 import { Link } from '../../router';
 import { useFullscreen } from '../../tv';
+import { MountainBoard } from './board/index';
 import { MINIGAME_SCREENS, useSecondsLeft } from './MinigameScreens';
 import { useSound, type Cue } from './sound';
 import { usePlayback, type Playback } from './usePlayback';
@@ -67,29 +68,6 @@ const act = (send: Send, m: QuestMessage) => send({ t: 'act', m });
 /** Each goat's color, by its place in the game. */
 export const GOAT_COLORS = ['#e4572e', '#2e86de', '#38b000', '#f4a300', '#9b5de5', '#00b8a9', '#ef476f', '#8d6e63'];
 const colorOf = (i: number) => GOAT_COLORS[i % GOAT_COLORS.length]!;
-
-const SPACE_NAMES: Record<SpaceKind, string> = {
-  start: 'Start',
-  marbles: 'Marbles',
-  thorns: 'Thorns',
-  powerup: 'Power-up',
-  shop: 'Shop',
-  duel: 'Duel',
-  surprise: 'Surprise',
-  fork: 'Fork',
-  summit: 'Summit',
-};
-const SPACE_COLORS: Record<SpaceKind, string> = {
-  start: '#64748b',
-  marbles: '#2563eb',
-  thorns: '#b91c1c',
-  powerup: '#7c3aed',
-  shop: '#d97706',
-  duel: '#111827',
-  surprise: '#db2777',
-  fork: '#a8a29e',
-  summit: '#ca8a04',
-};
 
 /** A goat's name: its person, or its team ("Ann & Ben"), or "Goat 3" when nobody's left on it. */
 export function pieceName(p: PieceView | undefined, i: number, you?: number | null): string {
@@ -166,57 +144,52 @@ function goatXY(map: QuestMap, at: Playback['at'][number], i: number, all: Playb
 
 function Board({ v, play, className }: { v: QuestView; play: Playback; className?: string }) {
   const map = MAPS[v.map];
+  const t = v.turn;
+  // At a fork, both ways glow; otherwise the space the goat whose turn it is stands on.
+  const highlight = t && v.phase === 'fork' ? map.spaces[v.pieces[t.piece]!.at]!.next : [];
+  const box = map.spaces[v.box.space]!;
   return (
-    <svg viewBox={`0 0 ${MAP_W} ${MAP_H}`} className={cn('h-full w-full', className)} role="img" aria-label={`${map.name}: every goat on the map`}>
-      <defs>
-        <linearGradient id="quest-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#7dd3fc" />
-          <stop offset="1" stopColor="#e0f2fe" />
-        </linearGradient>
-      </defs>
-      <rect width={MAP_W} height={MAP_H} fill="url(#quest-sky)" rx="40" />
-      <path d={`M0 ${MAP_H} L${MAP_W * 0.62} 90 L${MAP_W} ${MAP_H} Z`} fill="#a3b18a" />
-      <path d={`M${MAP_W * 0.62} 90 l-90 150 l50 -20 l40 30 l45 -40 l45 30 Z`} fill="#f8fafc" />
-      {map.spaces.flatMap((s) =>
-        s.next.map((n) => {
-          const t = map.spaces[n]!;
-          return <line key={`${s.id}-${n}`} x1={s.x} y1={s.y} x2={t.x} y2={t.y} stroke="#fef3c7" strokeWidth="14" strokeLinecap="round" strokeDasharray="2 22" />;
-        }),
-      )}
-      {map.spaces.map((s) => (
-        <g key={s.id}>
-          <circle cx={s.x} cy={s.y} r={s.kind === 'summit' ? 46 : 30} fill={SPACE_COLORS[s.kind]} stroke="#fff" strokeWidth="6">
-            <title>{SPACE_NAMES[s.kind]}</title>
-          </circle>
-          {s.kind === 'summit' && (
-            <g transform={`translate(${s.x - 40} ${s.y - 130}) scale(3.4)`}>
-              <path d="M3 8 12 4l9 4v9l-9 4-9-4Z" fill="#c08a4f" />
-              <path d="M3 8l9 4 9-4M12 12v9" fill="none" stroke="#8a5a2b" strokeWidth="1.2" />
-              <path d="M7.5 6 16.5 10v3" fill="none" stroke="#e8d3a6" strokeWidth="2" />
-            </g>
-          )}
-        </g>
-      ))}
+    <MountainBoard map={map} highlight={highlight} className={className}>
+      <g transform={`translate(${box.x + 50} ${box.y - 120}) scale(4.5)`} className="quest-float">
+        <ellipse cx="12" cy="23" rx="9" ry="2" fill="#000" opacity="0.25" />
+        <path d="M3 8 12 4l9 4v9l-9 4-9-4Z" fill="#c08a4f" />
+        <path d="M12 12 21 8v9l-9 4Z" fill="#a8743f" />
+        <path d="M3 8l9 4 9-4M12 12v9" fill="none" stroke="#8a5a2b" strokeWidth="0.8" />
+        <path d="M7.5 6 16.5 10v3" fill="none" stroke="#e8d3a6" strokeWidth="2" />
+      </g>
       {play.at.map((at, i) => {
         const p = v.pieces[i];
         if (!p || !map.spaces[at.from] || !map.spaces[at.to]) return null;
         const { x, y } = goatXY(map, at, i, play.at);
-        const turn = v.turn?.piece === i;
+        const turn = t?.piece === i;
+        const first = p.players[0];
         return (
-          <g key={i} transform={`translate(${x} ${y})`}>
-            {turn && <circle r="42" fill="none" stroke="#fde047" strokeWidth="8" className="quest-pulse" />}
-            <circle r="32" fill={colorOf(i)} stroke="#fff" strokeWidth="5" />
-            {p.players[0]?.picture ? (
-              <image href={p.players[0].picture} x="-26" y="-26" width="52" height="52" clipPath="circle(26px)" />
+          <g key={i} transform={`translate(${x} ${y})`} className={cn(play.hopping === i && 'quest-hopping')}>
+            <ellipse cx="0" cy="44" rx="26" ry="7" fill="#000" opacity="0.25" />
+            {turn && <circle r="46" fill="none" stroke="#fde047" strokeWidth="8" className="quest-pulse" />}
+            <circle r="36" fill={colorOf(i)} stroke="#fff" strokeWidth="5" />
+            <clipPath id={`quest-goat-${i}`}>
+              <circle r="29" />
+            </clipPath>
+            {first?.picture ? (
+              <image href={first.picture} x="-29" y="-29" width="58" height="58" clipPath={`url(#quest-goat-${i})`} preserveAspectRatio="xMidYMid slice" />
             ) : (
-              <text textAnchor="middle" dominantBaseline="central" fontSize="30" fontWeight="700" fill="#fff">
-                {i + 1}
+              <text textAnchor="middle" dominantBaseline="central" fontSize="32" fontWeight="800" fill="#fff">
+                {(first?.name ?? String(i + 1)).slice(0, 1)}
               </text>
+            )}
+            {p.players.length > 1 && (
+              <g transform="translate(26 -26)">
+                <circle r="15" fill="#0f172a" stroke="#fff" strokeWidth="3" />
+                <text textAnchor="middle" dominantBaseline="central" fontSize="16" fontWeight="800" fill="#fff">
+                  {p.players.length}
+                </text>
+              </g>
             )}
           </g>
         );
       })}
-    </svg>
+    </MountainBoard>
   );
 }
 
@@ -816,19 +789,19 @@ function Standings({ v, big, tv, counts }: { v: QuestView; big?: boolean; tv?: b
           key={i}
           className={cn(
             'flex items-center gap-3 rounded-2xl px-3',
-            tv ? 'bg-white/10 py-2 text-xl' : 'bg-muted/50 py-1.5',
+            tv ? 'gap-2 bg-white/10 px-2 py-1.5 text-lg' : 'bg-muted/50 py-1.5',
             v.turn?.piece === i && 'ring-2 ring-(--brand-accent)',
             !p.players.length && 'opacity-60',
           )}
         >
           <span className="w-5 text-center font-bold tabular-nums">{p.place}</span>
-          <GoatBadge p={p} i={i} className={tv ? 'size-11' : 'size-8'} />
+          <GoatBadge p={p} i={i} className={tv ? 'size-10' : 'size-8'} />
           <span className="min-w-0 flex-1 truncate font-semibold">{pieceName(p, i, tv ? null : v.you)}</span>
           <Bump n={counts?.[i]?.marbles ?? p.marbles}>
-            <Marbles n={counts?.[i]?.marbles ?? p.marbles} className={tv ? 'text-xl' : 'text-sm'} />
+            <Marbles n={counts?.[i]?.marbles ?? p.marbles} className={tv ? 'text-base' : 'text-sm'} />
           </Bump>
           <Bump n={counts?.[i]?.boxes ?? p.boxes}>
-            <Boxes n={counts?.[i]?.boxes ?? p.boxes} className={cn('font-bold', tv ? 'text-2xl' : '')} />
+            <Boxes n={counts?.[i]?.boxes ?? p.boxes} className={cn('font-bold', tv ? 'text-xl' : '')} />
           </Bump>
         </li>
       ))}
@@ -1124,45 +1097,52 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
   const boardLive = !over || v.phase === 'minigame';
 
   return (
-    <main className="quest-sky grid h-svh grid-cols-[minmax(0,1fr)_24rem] gap-6 overflow-hidden p-6 text-white">
-      <section className="flex min-h-0 min-w-0 flex-col gap-4">
-        <header className="flex items-center gap-6 text-3xl">
-          <span className="font-heading shrink-0 font-bold">
-            Round {v.round} <span className="opacity-70">of {v.rounds}</span>
-          </span>
-          {v.double && <span className="text-(--brand-accent) shrink-0 font-semibold">Double marbles</span>}
-          <span className="min-w-0 flex-1">{status}</span>
-          {v.phase !== 'minigame' && v.phase !== 'over' && v.phase !== 'moved' && (
-            <span className="shrink-0 rounded-2xl bg-black/25 px-4 py-1 tabular-nums">
-              <TvSeconds ms={v.endsIn} />
-            </span>
-          )}
-        </header>
-        <div className="relative min-h-0 flex-1">
+    <main className="quest-tv relative h-svh w-full overflow-hidden text-white">
+      {/* The board fills the TV; the map keeps its right edge clear for the standings. */}
+      <div className="absolute inset-0 flex items-center justify-center">
+        <div className="relative aspect-[16/9] max-h-full w-full">
           <Board v={v} play={play} />
-          {boardLive && play.die && v.phase !== 'round' && (
-            <div className="absolute top-6 left-6">
-              <BigDie die={play.die} />
-            </div>
-          )}
-          {boardLive && v.phase === 'roll' && <TurnBanner v={v} />}
-          {boardLive && play.showing && <Toast e={play.showing} v={v} />}
-          {over}
         </div>
-      </section>
-      <aside className="flex min-h-0 flex-col gap-4">
-        <div className="flex items-center justify-between gap-2">
+      </div>
+
+      <header className="absolute top-4 left-4 right-[calc(17%+1rem)] flex items-center gap-3 text-3xl">
+        <span className="quest-glass font-heading shrink-0 rounded-full px-6 py-2 font-bold">
+          Round {v.round} <span className="opacity-70">of {v.rounds}</span>
+        </span>
+        {v.double && <span className="quest-glass text-(--brand-accent) shrink-0 rounded-full px-5 py-2 font-semibold">Double marbles</span>}
+        {status && <span className="quest-glass flex min-w-0 items-center rounded-full py-1.5 pr-6 pl-2">{status}</span>}
+        <span className="flex-1" />
+        {v.phase !== 'minigame' && v.phase !== 'over' && v.phase !== 'moved' && v.endsIn !== null && (
+          <span className="quest-glass shrink-0 rounded-full px-5 py-2 tabular-nums">
+            <TvSeconds ms={v.endsIn} />
+          </span>
+        )}
+      </header>
+
+      <div className="absolute inset-y-0 left-0 right-[17%]">
+        {boardLive && play.die && v.phase !== 'round' && (
+          <div className="absolute top-24 left-6">
+            <BigDie die={play.die} />
+          </div>
+        )}
+        {boardLive && v.phase === 'roll' && <TurnBanner v={v} />}
+        {boardLive && play.showing && <Toast e={play.showing} v={v} />}
+        {over && <div className="absolute inset-4 top-20">{over}</div>}
+      </div>
+
+      <aside className="quest-glass absolute top-4 right-4 bottom-4 flex w-[calc(17%-1rem)] flex-col gap-3 rounded-[2rem] p-4">
+        <div className="flex items-center justify-between gap-1">
           {corner}
-          <span className="flex items-center gap-1">
+          <span className="flex items-center">
             <Button
               variant="ghost"
-              size={sound.blocked ? 'default' : 'icon'}
+              size={sound.blocked ? 'sm' : 'icon'}
               aria-label={sound.on && !sound.blocked ? 'Turn off sound' : 'Turn on sound'}
               onClick={sound.toggle}
               className={cn('hover:bg-white/10', sound.blocked ? 'text-(--brand-accent)' : 'text-white')}
             >
               {sound.on && !sound.blocked ? <Volume2 /> : <VolumeX />}
-              {sound.blocked && 'Turn on sound'}
+              {sound.blocked && 'Sound'}
             </Button>
             {full.can && (
               <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle} className="text-white hover:bg-white/10">
@@ -1171,8 +1151,11 @@ export function QuestTv({ view, room, connected, corner }: { view: unknown; room
             )}
           </span>
         </div>
-        <p className="flex items-center gap-2 rounded-2xl bg-black/20 px-4 py-2 text-xl">
-          <BoxGlyph className="size-9" /> A Box at the summit: <Marbles n={v.box.price} className="font-bold" />
+        <p className="flex items-center gap-2 rounded-2xl bg-black/25 px-3 py-2 text-lg">
+          <BoxGlyph className="size-8 shrink-0" />
+          <span className="min-w-0">
+            A Box: <Marbles n={v.box.price} className="font-bold" />
+          </span>
         </p>
         <div className="min-h-0 flex-1 overflow-hidden">
           <Standings v={v} big tv counts={play.counts} />

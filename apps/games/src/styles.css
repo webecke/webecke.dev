@@ -3952,3 +3952,19 @@ html.play-full .party-pause {
 @media (prefers-reduced-motion: reduce) {
   .quest-pulse, .quest-tumble, .quest-bump, .quest-land, .quest-card, .quest-toast, .quest-banner-in { animation: none; }
 }
+.quest-float { animation: quest-float 3s ease-in-out infinite; }
+@keyframes quest-float {
+  50% { translate: 0 -10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quest-float { animation: none; }
+}
+.quest-tv {
+  background: radial-gradient(ellipse at 30% 0%, #2f6f8f, #10223d 60%, #0a1628);
+}
+.quest-glass {
+  background: rgb(10 22 40 / 0.62);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.25);
+}
