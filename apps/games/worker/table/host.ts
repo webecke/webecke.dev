@@ -23,6 +23,8 @@ export interface OpenTable {
   reuseAfterMs: number;
   /** People to start the game with at once, the first of them moving first (worker/invite.ts). */
   invite?: Person[];
+  /** The game's settings, already checked; its usual ones if left out. */
+  options?: unknown;
 }
 
 const newer = (t: string) =>
@@ -32,7 +34,7 @@ export const TABLE_VENUE: VenueRules<TableData, ClientMessage, Ctx, OpenTable> =
   label: 'Table',
   ctx: (now, rand) => ({ now: now.getTime(), rand }),
   reuseAfterMs: (input) => input.reuseAfterMs,
-  create: (input, ctx) => createTable({ code: input.code, game: input.game, host: input.host, invite: input.invite, ctx }),
+  create: (input, ctx) => createTable({ code: input.code, game: input.game, host: input.host, invite: input.invite, options: input.options, ctx }),
   parse: parseClientMessage,
   apply: applyMessage,
   timeout,

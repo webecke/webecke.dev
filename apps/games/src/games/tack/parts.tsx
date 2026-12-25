@@ -1,9 +1,8 @@
 /**
- * Pieces Tack's pages share: the chalkboard page frame, big choice tiles, the players
- * bar, the end-of-game panel, the game screen's layout, and how to play.
+ * Pieces Tack's pages share: the chalkboard page frame, the players bar, the end-of-game panel, the game screen's layout, and how to play.
  */
 import { Avatar, Container, cn } from '@webecke/ui';
-import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Level } from '../../../shared/tack/ai';
 import type { Tally } from '../../../shared/tack/online';
@@ -57,69 +56,6 @@ export function TackPage({
 /** A section's heading, in chalk. */
 export function ChalkHeading({ children, className }: { children: ReactNode; className?: string }) {
   return <h3 className={cn('chalk-text font-heading text-lg font-bold', className)}>{children}</h3>;
-}
-
-/** "Step 2 of 3", as dots. */
-export function Steps({ at, of }: { at: number; of: number }) {
-  return (
-    <div className="flex items-center gap-2" role="img" aria-label={`Step ${at} of ${of}`}>
-      {Array.from({ length: of }, (_, i) => (
-        <span key={i} className={cn('h-1.5 rounded-full transition-all', i + 1 === at ? 'bg-chalk-yellow w-8' : i + 1 < at ? 'bg-foreground/60 w-4' : 'bg-foreground/20 w-4')} />
-      ))}
-    </div>
-  );
-}
-
-/**
- * A big choice drawn on the board: a picture, a title, a line about it. A link with
- * `href`, a button with `onClick`. `picked` outlines it in yellow chalk.
- */
-export function ChoiceTile({
-  href,
-  onClick,
-  picture,
-  title,
-  detail,
-  aside,
-  picked,
-  className,
-}: {
-  href?: string;
-  onClick?: () => void;
-  picture?: ReactNode;
-  title: ReactNode;
-  detail?: ReactNode;
-  aside?: ReactNode;
-  picked?: boolean;
-  className?: string;
-}) {
-  const cls = cn(
-    'chalk-card flex min-h-20 w-full items-center gap-4 p-4 text-left transition-colors',
-    'hover:bg-white/6 active:bg-white/10 focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none cursor-pointer',
-    picked && 'chalk-card-active',
-    className,
-  );
-  const inner = (
-    <>
-      {picture}
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="chalk-text font-heading text-xl leading-tight font-bold">{title}</span>
-        {detail && <span className="text-muted-foreground text-sm">{detail}</span>}
-      </span>
-      {aside ?? (href && <ChevronRight className="text-muted-foreground size-5 shrink-0" />)}
-    </>
-  );
-  if (href)
-    return (
-      <Link href={href} className={cls}>
-        {inner}
-      </Link>
-    );
-  return (
-    <button type="button" onClick={onClick} aria-pressed={picked} className={cls}>
-      {inner}
-    </button>
-  );
 }
 
 export interface Side {

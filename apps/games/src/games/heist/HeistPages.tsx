@@ -6,8 +6,8 @@
 import { Label } from '@webecke/ui';
 import { BookOpen } from 'lucide-react';
 import { CLOCKS, MAX_ROUNDS, ROLES, ROLE_INFO, type Options, type View } from '../../../shared/heist';
-import { Panel, Segmented } from '../../table/parts';
-import { TableHome, type TableGameUi } from '../../table/pages';
+import { Panel, Segmented, clockBrief } from '../../table/parts';
+import type { TableGameUi } from '../../table/pages';
 import { TablePages } from '../../table/routes';
 import { HeistIcon, RoleIcon } from './art';
 import { Museum } from './Museum';
@@ -66,9 +66,11 @@ export const heistUi: TableGameUi<View, Options> = {
   player: 'crewmate',
   Board: Museum,
   Settings: ClockSetting,
+  brief: (o) => clockBrief(o.clock),
   HowTo: HowToPlay,
   secret: true,
   seats: [2, 4],
+  online: 'Open a table and send the code to your crew. 2 to 4 thieves; computer crewmates can fill empty seats.',
 };
 
 function Hero() {
@@ -89,11 +91,5 @@ function Hero() {
 }
 
 export function HeistPages({ path }: { path: string }) {
-  return (
-    <TablePages
-      ui={heistUi}
-      path={path}
-      home={<TableHome ui={heistUi} hero={<Hero />} onlineBlurb="Open a table and send the code to your crew. 2 to 4 thieves; computer crewmates can fill empty seats." />}
-    />
-  );
+  return <TablePages ui={heistUi} path={path} hero={<Hero />} />;
 }

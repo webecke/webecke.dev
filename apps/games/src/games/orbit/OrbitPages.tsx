@@ -6,8 +6,8 @@
 import { Label } from '@webecke/ui';
 import { BookOpen } from 'lucide-react';
 import { CLOCKS, DIRECT, MAX_HP, MAX_TURNS, SPLASH, type Options, type View } from '../../../shared/orbit';
-import { Panel, Segmented } from '../../table/parts';
-import { TableHome, type TableGameUi } from '../../table/pages';
+import { Panel, Segmented, clockBrief } from '../../table/parts';
+import type { TableGameUi } from '../../table/pages';
 import { TablePages } from '../../table/routes';
 import { Field } from './Field';
 import { OrbitIcon } from './OrbitIcon';
@@ -56,9 +56,11 @@ export const orbitUi: TableGameUi<View, Options> = {
   player: 'gunner',
   Board: Field,
   Settings: ClockSetting,
+  brief: (o) => clockBrief(o.clock),
   HowTo: HowToPlay,
   secret: true,
   seats: [2, 4],
+  online: 'Open a table, send the code, and shoot it out with anyone signed in. 2 to 4 gunners; fill seats with computer players.',
 };
 
 function Hero() {
@@ -79,11 +81,5 @@ function Hero() {
 }
 
 export function OrbitPages({ path }: { path: string }) {
-  return (
-    <TablePages
-      ui={orbitUi}
-      path={path}
-      home={<TableHome ui={orbitUi} hero={<Hero />} onlineBlurb="Open a table, send the code, and shoot it out with anyone signed in. 2 to 4 gunners; fill seats with computer players." />}
-    />
-  );
+  return <TablePages ui={orbitUi} path={path} hero={<Hero />} />;
 }

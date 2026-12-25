@@ -16,7 +16,7 @@ import { MAX_PLY, SIDES, TIME_CONTROLS, colorOfSeat, type Color, type Options, t
 import type { SeatView, TableView } from '../../../shared/table/online';
 import { Link } from '../../router';
 import { Panel, Segmented, SeatFace } from '../../table/parts';
-import { TableHome, type BoardProps, type TableGameUi } from '../../table/pages';
+import type { BoardProps, TableGameUi } from '../../table/pages';
 import { TablePages } from '../../table/routes';
 import { Board } from './Board';
 import { ChessIcon } from './ChessIcon';
@@ -158,20 +158,24 @@ function pairs<T>(list: T[]): [T, T | undefined][] {
   return out;
 }
 
-/** The host's settings: which side they play first, and the clock. */
-function Settings({ options, set }: { options: Options; set?: (o: Options) => void }) {
+/** The host's settings: which side they play first (whoever is invited always plays white), and the clock. */
+function Settings({ options, set, inviting }: { options: Options; set?: (o: Options) => void; inviting?: boolean }) {
   const clockIndex = options.clock ? TIME_CONTROLS.findIndex((c) => c.minutes === options.clock!.minutes && c.increment === options.clock!.increment) : -1;
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1.5">
-        <Label>The host plays</Label>
-        {set ? (
-          <Segmented label="The host plays" value={options.side} onChange={(side) => set({ ...options, side })} options={SIDES.map((s) => ({ value: s, label: SIDE_NAMES[s] }))} />
-        ) : (
-          <p>{SIDE_NAMES[options.side]}</p>
-        )}
-        <p className="text-muted-foreground text-sm">In the first game. The sides swap each game after.</p>
-      </div>
+      {inviting ? (
+        <p className="text-muted-foreground text-sm">Whoever you invite plays white. The sides swap each game after.</p>
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          <Label>The host plays</Label>
+          {set ? (
+            <Segmented label="The host plays" value={options.side} onChange={(side) => set({ ...options, side })} options={SIDES.map((s) => ({ value: s, label: SIDE_NAMES[s] }))} />
+          ) : (
+            <p>{SIDE_NAMES[options.side]}</p>
+          )}
+          <p className="text-muted-foreground text-sm">In the first game. The sides swap each game after.</p>
+        </div>
+      )}
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="chess-clock">Clock</Label>
         {set ? (
@@ -229,9 +233,12 @@ export const chessUi: TableGameUi<View, Options> = {
   player: 'player',
   Board: ChessTableBoard,
   Settings,
+  brief: (o) => (o.clock ? `${clockLabel(o.clock)} each` : 'No clock'),
+  clockWaits: true,
   HowTo: HowToPlay,
   secret: false,
   seats: [2, 2],
+  online: 'Open a table, send the code, and play anyone signed in. Pick a clock, or none and take your time.',
 };
 
 function Hero() {
@@ -289,13 +296,7 @@ function OldGames() {
 }
 
 export function ChessPages({ path }: { path: string }) {
-  return (
-    <TablePages
-      ui={chessUi}
-      path={path}
-      home={<TableHome ui={chessUi} hero={<Hero />} onlineBlurb="Open a table, send the code, and play anyone signed in. Pick a clock, or none and take your time." />}
-    />
-  );
+  return <TablePages ui={chessUi} path={path} hero={<Hero />} />;
 }
 
 /** A game from before Chess moved to the table: /chess/g/<id>. */

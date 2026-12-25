@@ -62,8 +62,16 @@ turn them on by itself): the first tap on this phone that opens, joins or starts
 with other people, or moves in one, asks (`useAskForTurns`), once; after that it's the switch. A new
 turn-based game gets them by building its seats the same way.
 
-**Playing someone you know** (`worker/invite.ts`, `src/components/PlayWith.tsx`): on every
-table game's Play online panel and Tack's online setup, search for people by name (the
+**Starting a turn-based game** is the same few steps in Tack and every table game, each its
+own address so Back works: who you're playing (the computer, friends on this phone, or
+someone online), then that way's own step. The step frame, the big choice tiles and the
+three ways are `src/components/Setup.tsx`; a table game's steps are `src/table/setup.tsx`
+and Tack's (which ask classic or ultimate first) `src/games/tack/NewGame.tsx`.
+
+**Playing someone you know** (`worker/invite.ts`, `src/components/PlayWith.tsx`): on the
+online step, the last 6 people you played with in any turn-based game are there to tap
+(`GET /api/seats/people`, from `seats`; the page looks up their names), or search for
+people by name (the
 SDK's `usePeopleSearch()`, which finds people in your groups), pick them, and the game
 starts at once: the people picked sit first and the first of them moves first (a table
 game whose settings say who goes first sets that in `inviteFirst`, as Chess gives them
@@ -72,7 +80,10 @@ of Chess with you: your turn". Only a browser can look people up, so the page se
 person's account id, first name and goat; the Worker takes the id as it is (that's what
 decides who plays), checks the goat is one of Account's, and a person's own name and goat
 replace the invite's when they open the game (`refreshSeat`). An invited game skips the
-lobby, so it plays with the game's default settings. **Popular games**
+lobby, so a table game's settings are on the online step too: a Settings line that says
+what they are (`brief`) and opens. They go with the invite as `options`, checked by the
+game's `parseOptions`. The clock starts with the game, even if nobody invited has opened it,
+and the page says so when one is picked (Chess's waits for the first move: `clockWaits`). **Popular games**
 is `GET /api/plays/popular` (`worker/plays.ts`): from the play counts, the games the most
 people played in the last 7 days, as ids only, filled up to 5 in the app's order.
 
@@ -886,7 +897,11 @@ off together.
 A table game's pages are mostly shared: `src/table/pages.tsx` builds its front page and
 the online, computer and one-phone games from a `TableGameUi` (its name, board, settings
 and how-to, and whether moves are secret), and `src/table/routes.tsx` maps its paths
-(`/<game>`, `/<game>/play/computer/<foes>/<level>`, `/<game>/play/friends/<players>`, `/<game>/<CODE>`). `App.tsx` lists each
+(`src/table/paths.ts`: `/<game>`, the steps of starting a game at `/<game>/new`, `/<game>/new/computer`,
+`/<game>/new/friends` and `/<game>/new/online`, `/<game>/play/computer/<foes>/<level>`,
+`/<game>/play/friends/<players>`, `/<game>/<CODE>`). The front page has New game, your tables,
+joining by a code and your record. Friends' names are kept on the phone for next time
+(`src/table/names.ts`). `App.tsx` lists each
 table game's pages in `TABLE_GAME_PAGES`. A new table game adds its rules, a `TableGameUi`
 and its board, and the line in `App.tsx`.
 
@@ -1615,15 +1630,16 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/Hub.tsx` | The front page: the gold bar to join any game by its code (`JoinBar`, an Enter code button that opens `CodeDialog`) and Start a party under it, Your games, Favorites, Today, Popular games, then All games: search, Who's playing? and a section for each game type; every tile has a star and says how many play |
 | `src/favorites.ts`, `shared/favorites.ts` | Favorites: the account save's rules (`shared/`), and `useFavorites()`, which every star and the front page share |
 | `src/components/FavoriteStar.tsx` | The favorite star: `HeaderStar` (in the header on every game's page, with a short note after each tap) and `TileStar` (on the front page's tiles) |
-| `shared/seats.ts`, `worker/seats.ts` | Seats in every online game where people take turns: which games keep them and where each is (`SEAT_PATHS`), the rows a game writes as it saves (`seatStatements`), and `GET /api/seats` for Your games |
+| `shared/seats.ts`, `worker/seats.ts` | Seats in every online game where people take turns: which games keep them and where each is (`SEAT_PATHS`), the rows a game writes as it saves (`seatStatements`), `GET /api/seats` for Your games, and `GET /api/seats/people` for who you played with last |
 | `worker/turns.ts`, `src/components/TurnPings.tsx` | Turn notifications: who hears what when a seat gets the move or a game ends, and sending them; the "Tell me when it's my turn" switch |
-| `worker/invite.ts`, `src/components/PlayWith.tsx` | Playing someone you know: checking who a page invites, and the picker that finds and picks them |
+| `worker/invite.ts`, `src/components/PlayWith.tsx` | Playing someone you know: checking who a page invites, and the picker: people you played with lately, or a search |
+| `src/components/Setup.tsx` | The steps of starting a turn-based game, shared by Tack and the table games: the step frame, choice tiles and the three ways to play |
 | `src/games/players.ts` | How many play (`playersLabel`), the front page's sections (`byType`): each type's games by the most people who can play at once (`players.max`), ties in `shared/games.ts`' order, and the Who's playing? filter (`suits`) |
 | `src/games/index.ts` | Every game as the page shows it (name, tagline, a few words for its tile (`hook`), icon, how many play, theme, and a daily puzzle (`daily`)), keyed by its id, and each game type's icon (`TYPE_ICONS`), so TypeScript checks none is missing; `GAMES` is them in `shared/games.ts`' order |
 | `src/games/birdle/` | Birdle's pages, the egg board and keyboard (`Nest.tsx`), the bird art and icon, stats, and what it saves on the phone. Its play page loads lazily, so the word lists only download when someone plays |
 | `src/games/tack/` | Tack's pages (`TackPages.tsx` lists them; they load lazily): the front page (`Home.tsx`), the new-game steps (`NewGame.tsx`), a game on this phone (`LocalPlay.tsx`), an online game (`OnlinePlay.tsx`) and records. Also the board (`Board.tsx`, with the phone zoom), the chalk drawing kit (`chalk.tsx`), the computers' names and faces (`computers.tsx`), the computer's Web Worker and hook, its live connection to an online game (`useGameSocket.ts`), and what it keeps on the phone |
 | `src/games/mafia/` | Mafia's pages (`MafiaPages.tsx`; they load lazily): the front page (its Host button opens a party room), and its party room screens (`PartyMafia.tsx`). Also the game on screen (`MafiaGame.tsx`: the stage, the town, the host's tools), the room's TV (`TvGame.tsx`, with its full-screen moments in `Curtain.tsx`), the setup (`Lobby.tsx`), each phase (`Play.tsx`), practice against the computer (`Practice.tsx`), the art and skyline (`art.tsx`), its words (`words.ts`: death lines, night questions, the narration), sound and voice (`sound.ts`) |
-| `src/table/` | What every table game's pages share: `useTable.ts` (a table online, or run on this phone) and `parts.tsx` (the page frame, lobby, seats, invite, game over, the pass-the-phone curtain, and on a game's front page: open a table, join by code, your tables, your record), `pages.tsx` (a table game's pages, built from its `TableGameUi`) and `routes.tsx` (its paths) |
+| `src/table/` | What every table game's pages share: `useTable.ts` (a table online, or run on this phone) and `parts.tsx` (the page frame, lobby, seats, invite, game over, the pass-the-phone curtain, open a table, your tables, your record), `pages.tsx` (a table game's pages, built from its `TableGameUi`), `setup.tsx` (starting a game, step by step), `names.ts` (friends' names, kept on the phone), and `paths.ts` and `routes.tsx` (its addresses and which page each is) |
 | `src/games/runes/` | Rune Duel's pages (`RunesPages.tsx`; they load lazily), the arena (`Arena.tsx`) and the art (`art.tsx`: rune glyphs, icon, sigil) |
 | `src/games/rounds/` | Rounds' pages (`RoundsPages.tsx`; they load lazily): the front page, playing a case or a shift (the swipe deck and meters), the debrief, the shift summary and writing a case. Also the portraits, meter icons and icon (`art.tsx`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/sumo/` | Goat Sumo's pages and canvas (`SumoPages.tsx`) and icon |

@@ -8,9 +8,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import type { WebeckeUser } from '@webecke/sdk';
 import { handleSeats, seatStatements, type SeatsUpdate } from '../worker/seats';
-import { SEAT_GAMES, seatPath } from '../shared/seats';
+import { RECENT_PEOPLE, SEAT_GAMES, seatPath } from '../shared/seats';
 import { TABLE_GAME_IDS } from '../shared/table/games';
 import type { Env } from '../worker/env';
+import { tableRoute } from '../src/table/paths';
 import { testDb } from './d1';
 
 const NOW = new Date('2026-12-20T12:00:00Z');
@@ -96,6 +97,36 @@ describe('GET /api/seats', () => {
   });
 });
 
+describe('GET /api/seats/people', () => {
+  const get = (db: D1Database, who: WebeckeUser | null) => handleSeats(new Request('https://games.webecke.dev/api/seats/people'), { DB: db } as unknown as Env, who, NOW);
+  const both = (other: string) => [{ userId: 'u-ann', yourMove: false }, { userId: other, yourMove: true }];
+
+  it('needs someone signed in', async () => {
+    expect((await get(testDb().db, null)).status).toBe(401);
+  });
+
+  it('gives who you played with last, once each, across games', async () => {
+    const { db } = testDb();
+    await db.batch([
+      ...seatStatements(db, update({ ref: 'AAAA', phase: 'over', updatedAt: at(50), seats: both('u-ben') })),
+      ...seatStatements(db, update({ ref: 'BBBB', updatedAt: at(30), seats: both('u-cat') })),
+      ...seatStatements(db, update({ game: 'tack', ref: 'abcdefghjk', updatedAt: at(10), seats: both('u-ben') })),
+      // Never started, and other people's: left out.
+      ...seatStatements(db, update({ ref: 'CCCC', phase: 'waiting', seats: both('u-dan') })),
+      ...seatStatements(db, update({ ref: 'DDDD', phase: 'cancelled', seats: both('u-eve') })),
+      ...seatStatements(db, update({ ref: 'EEEE', seats: [{ userId: 'u-ben', yourMove: true }, { userId: 'u-fay', yourMove: false }] })),
+    ]);
+    expect(await (await get(db, user('u-ann'))).json()).toEqual(['u-ben', 'u-cat']);
+    expect(await (await get(db, user('u-new'))).json()).toEqual([]);
+  });
+
+  it('stops at the most it shows', async () => {
+    const { db } = testDb();
+    for (let i = 0; i < RECENT_PEOPLE + 2; i++) await db.batch(seatStatements(db, update({ ref: `R${i}`, updatedAt: at(i), seats: both(`u-${i}`) })));
+    expect(await (await get(db, user('u-ann'))).json()).toEqual(Array.from({ length: RECENT_PEOPLE }, (_, i) => `u-${i}`));
+  });
+});
+
 describe('every game that keeps seats writes them', () => {
   const src = (f: string) => readFileSync(join(import.meta.dirname, '..', f), 'utf8');
   it('the shared table does, for every table game, and Tack does its own', () => {
@@ -108,8 +139,8 @@ describe('every game that keeps seats writes them', () => {
     expect(seatPath('runes', 'BCDF')).toBe('/runes/BCDF');
     expect(seatPath('crowns', 'BCDF')).toBe('/crowns/BCDF');
     expect(seatPath('tack', 'abcdefghjk')).toBe('/tack/g/abcdefghjk');
-    // A table's link is the one its pages read (src/table/pages.tsx, tableRoute).
-    expect(src('src/table/pages.tsx')).toContain('path.startsWith(`/${game}/`)');
+    // A table's link is the one its pages read (src/table/paths.ts).
+    for (const g of TABLE_GAME_IDS) expect(tableRoute(seatPath(g, 'BCDFGH'), g)).toEqual({ kind: 'table', code: 'BCDFGH' });
   });
 });
 

@@ -6,8 +6,8 @@
 import { Label } from '@webecke/ui';
 import { BookOpen } from 'lucide-react';
 import { CLOCKS, SIZES, type Options, type View } from '../../../shared/dots';
-import { Panel, Segmented } from '../../table/parts';
-import { TableHome, type TableGameUi } from '../../table/pages';
+import { Panel, Segmented, clockBrief } from '../../table/parts';
+import type { TableGameUi } from '../../table/pages';
 import { TablePages } from '../../table/routes';
 import { Board } from './Board';
 import { DotsIcon } from './DotsIcon';
@@ -68,9 +68,11 @@ export const dotsUi: TableGameUi<View, Options> = {
   player: 'player',
   Board,
   Settings,
+  brief: (o) => `${o.size} × ${o.size} boxes · ${clockBrief(o.clock)}`,
   HowTo: HowToPlay,
   secret: false,
   seats: [2, 2],
+  online: 'Open a table, send the code, and play anyone signed in, a line at a time. Come back to it whenever.',
 };
 
 function Hero() {
@@ -89,11 +91,5 @@ function Hero() {
 }
 
 export function DotsPages({ path }: { path: string }) {
-  return (
-    <TablePages
-      ui={dotsUi}
-      path={path}
-      home={<TableHome ui={dotsUi} hero={<Hero />} onlineBlurb="Open a table, send the code, and play anyone signed in, a line at a time. Come back to it whenever." />}
-    />
-  );
+  return <TablePages ui={dotsUi} path={path} hero={<Hero />} />;
 }

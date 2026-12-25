@@ -687,6 +687,20 @@ body {
 }
 
 /*
+ * The new-game steps' choices (src/components/Setup.tsx), in the game's own colors.
+ * Tack's chalkboard draws them in chalk instead (`.chalk .choice`, below).
+ */
+.choice {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+}
+.choice:hover { background: var(--muted); }
+.choice-picked { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.step-dot-here { background: var(--primary); }
+.chalk .step-dot-here { background: var(--chalk-yellow); }
+
+/*
  * Tack's chalkboard, in light and dark mode alike. `.chalk` wraps every Tack page and
  * sets the shared color tokens to chalk on slate, so the shared buttons, cards and
  * dialogs follow. Marks are chalk blue (X) and chalk pink (O); yellow chalk highlights.
@@ -729,14 +743,15 @@ body {
   --color-chalk-yellow: var(--chalk-yellow);
 }
 /* Chalk writing: a little dusty. */
-.chalk-text { text-shadow: 0 0 1px rgb(243 241 231 / 0.6), 0 0 6px rgb(243 241 231 / 0.12); }
+.chalk-text, .chalk .choice-title { text-shadow: 0 0 1px rgb(243 241 231 / 0.6), 0 0 6px rgb(243 241 231 / 0.12); }
 /* A card drawn on the board: a chalk outline rather than a box. */
-.chalk-card {
+.chalk-card, .chalk .choice {
   background: rgb(255 255 255 / 0.035);
   border: 2px solid rgb(243 241 231 / 0.28);
   border-radius: 14px 18px 15px 17px / 17px 14px 18px 15px;
 }
-.chalk-card-active { border-color: var(--chalk-yellow); box-shadow: 0 0 0 1px var(--chalk-yellow), 0 0 18px -4px var(--chalk-yellow); }
+.chalk .choice:hover { background: rgb(255 255 255 / 0.08); }
+.chalk-card-active, .chalk .choice-picked { border-color: var(--chalk-yellow); box-shadow: 0 0 0 1px var(--chalk-yellow), 0 0 18px -4px var(--chalk-yellow); }
 
 /* A mark is drawn on, stroke by stroke (pathLength is 1). */
 .chalk-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: chalk-draw 0.28s ease-out forwards; }

@@ -6,8 +6,8 @@
 import { Label } from '@webecke/ui';
 import { BookOpen } from 'lucide-react';
 import { CLOCKS, HARVEST, ROUNDS, SPARE, type Options, type View } from '../../../shared/crowns';
-import { Panel, Segmented } from '../../table/parts';
-import { TableHome, type TableGameUi } from '../../table/pages';
+import { Panel, Segmented, clockBrief } from '../../table/parts';
+import type { TableGameUi } from '../../table/pages';
 import { TablePages } from '../../table/routes';
 import { CrownsIcon } from './art';
 import { Realm } from './Realm';
@@ -58,9 +58,11 @@ export const crownsUi: TableGameUi<View, Options> = {
   player: 'kingdom',
   Board: Realm,
   Settings: ClockSetting,
+  brief: (o) => clockBrief(o.clock),
   HowTo: HowToPlay,
   secret: true,
   seats: [2, 4],
+  online: 'Open a table and send the code. 2 to 4 kingdoms; computer kingdoms can fill empty seats. Pick a day-long clock to play slowly over a week.',
 };
 
 function Hero() {
@@ -81,11 +83,5 @@ function Hero() {
 }
 
 export function CrownsPages({ path }: { path: string }) {
-  return (
-    <TablePages
-      ui={crownsUi}
-      path={path}
-      home={<TableHome ui={crownsUi} hero={<Hero />} onlineBlurb="Open a table and send the code. 2 to 4 kingdoms; computer kingdoms can fill empty seats. Pick a day-long clock to play slowly over a week." />}
-    />
-  );
+  return <TablePages ui={crownsUi} path={path} hero={<Hero />} />;
 }

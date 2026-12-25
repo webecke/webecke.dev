@@ -2,7 +2,8 @@
  * Every table game's API (shared/table/games.ts), each under its own /api/<game>/:
  *
  * - POST tables               open a table; answers its join code (signed in). With
- *                              { invite: [person…] }, the game starts at once with them (worker/invite.ts)
+ *                              { invite: [person…] }, the game starts at once with them (worker/invite.ts);
+ *                            { options } are the game's settings, or its usual ones
  * - GET  tables/<code>        is there a table of this game with this code? (anyone; the join box asks)
  * - GET  tables/<code>/socket a WebSocket to the table: to play, or to watch (anyone)
  * - GET  mine                 your tables that aren't finished, your move first (signed in)
@@ -54,6 +55,10 @@ export async function handleTable(game: TableGameId, request: Request, env: Env,
     }
     const invite = readInvite(body, { max: rulesFor(game).maxSeats - 1, self: user.id });
     if ('error' in invite) return fail(invite.error, 400);
+    // An invited game skips the lobby, so its settings come with it.
+    const asked = body && typeof body === 'object' ? (body as { options?: unknown }).options : undefined;
+    const options = asked === undefined ? undefined : rulesFor(game).parseOptions(asked);
+    if (options === null) return fail('Those settings aren’t valid.', 400);
     const since = new Date(Date.now() - CODE_REUSE_MS).toISOString();
     const open = await env.DB.prepare(
       `select count(*) as n from table_games where host_id = ? and game = ? and phase in ('lobby', 'playing') and updated_at > ?`,
@@ -66,7 +71,7 @@ export async function handleTable(game: TableGameId, request: Request, env: Env,
       max: MAX_HOSTED,
       tooMany: `You have ${MAX_HOSTED} tables open already. Finish or close one first.`,
       failed: 'Couldn’t open a table. Try again.',
-      create: (code) => venueFor(env, code).create('table', { code, game, host: personFor(user), reuseAfterMs: CODE_REUSE_MS, invite }),
+      create: (code) => venueFor(env, code).create('table', { code, game, host: personFor(user), reuseAfterMs: CODE_REUSE_MS, invite, options }),
     });
   }
 

@@ -13,8 +13,9 @@
 import { useUser } from '@webecke/sdk/react';
 import { useAskForTurns } from '../../components/TurnPings';
 import { PlayWith, type Invitee } from '../../components/PlayWith';
+import { ChoiceTile, SetupStep, WhoTiles } from '../../components/Setup';
 import { Alert, AlertDescription, Button, Dialog, cn } from '@webecke/ui';
-import { Globe, LoaderCircle, LogIn, Play, Smartphone, Swords } from 'lucide-react';
+import { LoaderCircle, LogIn, Play, Swords } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { LEVELS, type Level } from '../../../shared/tack/ai';
 import type { Lobby, Records, SidePick } from '../../../shared/tack/online';
@@ -25,7 +26,7 @@ import { getLobby, getRecords, sendResults, startGame } from './api';
 import { ChalkMark } from './chalk';
 import { COMPUTERS, ComputerFace } from './computers';
 import { GameList, OnlineRow } from './lists';
-import { ChalkHeading, ChoiceTile, Steps, TackPage, TallyLine, VARIANT_BLURBS, VARIANT_NAMES, VariantPicture } from './parts';
+import { ChalkHeading, TackPage, TallyLine, VARIANT_BLURBS, VARIANT_NAMES, VariantPicture } from './parts';
 import { forfeitLocal, freshLocal, loadLocal, loadPrefs, saveLocal, savePrefs, youHaveMoved } from './storage';
 import { trackPlay } from '../../plays';
 
@@ -47,13 +48,9 @@ export function NewGame({ variant, step }: { variant?: Variant; step?: 'computer
 function Step({ at, back, title, children }: { at: number; back: string; title: string; children: ReactNode }) {
   return (
     <TackPage title="New game" back={back} backLabel="Back">
-      <div className="step-in flex w-full flex-col gap-4" key={at}>
-        <div className="flex flex-col gap-2">
-          <Steps at={at} of={3} />
-          <ChalkHeading className="text-2xl">{title}</ChalkHeading>
-        </div>
+      <SetupStep at={at} of={3} title={title}>
         {children}
-      </div>
+      </SetupStep>
     </TackPage>
   );
 }
@@ -84,37 +81,27 @@ function PickOpponent({ variant }: { variant: Variant }) {
 
   return (
     <Step at={2} back="/tack/new" title={`${VARIANT_NAMES[variant]}: who are you playing?`}>
-      <ChoiceTile
-        href={`/tack/new/${variant}/computer`}
-        picture={
-          <span className="flex size-16 shrink-0 items-center justify-center -space-x-6">
-            {LEVELS.map((l) => (
-              <ComputerFace key={l} level={l} className="size-9" />
-            ))}
-          </span>
-        }
-        title="The computer"
-        detail="Scribbles, Professor Chalk or Deep Slate. No sign-in needed."
-      />
-      <ChoiceTile
-        onClick={friend}
-        picture={
-          <span className="flex size-16 shrink-0 items-center justify-center">
-            <Smartphone className="size-9" />
-          </span>
-        }
-        title="A friend, here"
-        detail={unfinished(variant, 'friend') ? 'Pass the phone back and forth. You have a game going.' : 'Pass the phone back and forth.'}
-      />
-      <ChoiceTile
-        href={`/tack/new/${variant}/online`}
-        picture={
-          <span className="flex size-16 shrink-0 items-center justify-center">
-            <Globe className="size-9" />
-          </span>
-        }
-        title="Someone online"
-        detail={user ? 'Send them a link, or join a game someone started.' : 'Send them a link, or join a game. You’ll need to sign in.'}
+      <WhoTiles
+        computer={{
+          href: `/tack/new/${variant}/computer`,
+          picture: (
+            <span className="flex items-center -space-x-6">
+              {LEVELS.map((l) => (
+                <ComputerFace key={l} level={l} className="size-9" />
+              ))}
+            </span>
+          ),
+          detail: 'Scribbles, Professor Chalk or Deep Slate. No sign-in needed.',
+        }}
+        friends={{
+          onClick: friend,
+          title: 'A friend, here',
+          detail: unfinished(variant, 'friend') ? 'Pass the phone back and forth. You have a game going.' : 'Pass the phone back and forth.',
+        }}
+        online={{
+          href: `/tack/new/${variant}/online`,
+          detail: `Pick someone you know, send a link, or join a game.${user ? '' : ' You’ll need to sign in.'}`,
+        }}
       />
     </Step>
   );
