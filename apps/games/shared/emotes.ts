@@ -1,13 +1,14 @@
 /**
  * Emotes: the reactions people send once a game is over, at a table, in Tack and in a
  * party room. A fixed set, drawn in src/emotes/icons.tsx; the app is public, so there's
- * nothing to type. They show in this order, seven to a row. A page sends `{ t: 'emote', emote }`; the game passes it to every other
- * page as `{ t: 'emote', from, emote }`, `from` being the seat as that game's pages know it.
+ * nothing to type. They show in this order, six to a row. A page sends
+ * `{ t: 'emote', emote }`; the game passes it to every other page as `{ t: 'emote', from, emote }`, `from` being the seat as that game's pages know it.
  */
 export const EMOTES = [
-  ...(['smile', 'grin', 'laugh', 'shock', 'cry', 'sob', 'gross'] as const),
-  ...(['heart', 'fire', 'clap', 'up', 'sideways', 'down', 'gg'] as const),
-  ...(['w', 'l', 'goat', 'skull', 'potato', 'cheese', 'box'] as const),
+  ...(['smile', 'grin', 'laugh', 'shock', 'cry', 'sob'] as const),
+  ...(['angry', 'bruv', 'gross', 'skull', 'heart', 'fire'] as const),
+  ...(['clap', 'up', 'sideways', 'down', 'gg', 'w'] as const),
+  ...(['l', 'goat', 'potato', 'cheese', 'box'] as const),
 ] as const;
 export type Emote = (typeof EMOTES)[number];
 

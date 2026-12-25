@@ -196,7 +196,7 @@ export function OnlinePlay({ id }: { id: string }) {
         </div>
         <HowToPlay variant={view.variant} />
       </GameLayout>
-      <EmoteFloats emotes={emotes} who={(from) => view.players[from as Mark] ?? null} />
+      <EmoteFloats emotes={emotes} who={(from) => view.players[from as Mark] ?? null} left={view.you ?? 'X'} />
 
       <Dialog
         open={forfeiting}

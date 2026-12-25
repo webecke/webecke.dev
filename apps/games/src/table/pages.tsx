@@ -126,7 +126,7 @@ export function OnlineTable<V, O>({ ui, code }: { ui: TableGameUi<V, O>; code: s
               emotes={t.you !== null && <EmoteBar emotes={h.emotes} you={t.you} onEmote={(emote) => h.send({ t: 'emote', emote })} disabled={!h.connected} />}
             />
           )}
-          <EmoteFloats emotes={h.emotes} who={(from) => t.seats[Number(from)] ?? null} />
+          <EmoteFloats emotes={h.emotes} who={(from) => t.seats[Number(from)] ?? null} left={t.seats.length === 2 ? (t.you ?? 0) : undefined} />
           <Board t={t} stamp={stamp} onMove={t.phase === 'playing' ? (move) => h.send({ t: 'move', move }) : undefined} />
           <TableCode code={code} />
         </>

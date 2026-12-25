@@ -910,12 +910,13 @@ table, look up a code, its WebSocket, your unfinished tables, your record). Seat
 known by number; account ids never reach the page.
 
 **Emotes** (`shared/emotes.ts`, `src/emotes/`) are reactions once a game is over, never during
-one: at every table online, in Tack online and in party rooms. Twenty-one drawn for
+one: at every table online, in Tack online and in party rooms. Twenty-three drawn for
 this app (`icons.tsx`: flat shapes with no outlines, in colors that show on light and dark),
 not system emoji, and nothing
 to type, since the app is public. Tapping one floats it up the sides of everyone's screen like a live
 stream's, a sticker with a white edge over the sender's goat (`EmoteFloats`; people who reduce
-motion see it fade in place). Only players send them (in a party, anyone seated), five at
+motion see it fade in place). With two players, yours go up the left and theirs up the right
+(not on a TV). Only players send them (in a party, anyone seated), five at
 once and then two a second (`EmoteLimit`, on the page and the server; more are dropped
 quietly). A table and Tack also keep each player's last one beside their name until the
 next game, for someone who opens it later. They never notify anyone, make a new version or
