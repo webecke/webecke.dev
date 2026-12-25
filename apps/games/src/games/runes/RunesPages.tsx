@@ -6,10 +6,9 @@
 import { Droplet, BookOpen } from 'lucide-react';
 import { CLOCKS, RUNES, RUNE_IDS, type Options, type View } from '../../../shared/runes';
 import { Label } from '@webecke/ui';
-import { Panel, Segmented } from '../../table/parts';
+import { Panel, Segmented, clockBrief } from '../../table/parts';
 import { TablePages } from '../../table/routes';
 import type { TableGameUi } from '../../table/pages';
-import { TableHome } from '../../table/pages';
 import { Arena } from './Arena';
 import { RuneGlyph, RunesIcon, Sigil } from './art';
 
@@ -64,9 +63,11 @@ export const runesUi: TableGameUi<View, Options> = {
   player: 'wizard',
   Board: Arena,
   Settings: ClockSetting,
+  brief: (o) => clockBrief(o.clock),
   HowTo: HowToPlay,
   secret: true,
   seats: [2, 4],
+  online: 'Open a table, send the code, and duel anyone signed in. 2 to 4 wizards; fill empty seats with computer players.',
 };
 
 function Hero() {
@@ -87,11 +88,5 @@ function Hero() {
 }
 
 export function RunesPages({ path }: { path: string }) {
-  return (
-    <TablePages
-      ui={runesUi}
-      path={path}
-      home={<TableHome ui={runesUi} hero={<Hero />} onlineBlurb="Open a table, send the code, and duel anyone signed in. 2 to 4 wizards; fill empty seats with computer players." />}
-    />
-  );
+  return <TablePages ui={runesUi} path={path} hero={<Hero />} />;
 }

@@ -343,6 +343,24 @@ describe('a table game’s API', () => {
     ]);
   });
 
+  it('starts an invited game with the settings asked for, and refuses bad ones', async () => {
+    const { env, hosts } = apiEnv();
+    const invite = [{ id: 'u-ben', name: 'Ben', picture: null }];
+    const open = (body: unknown) => call(env, '/api/runes/tables', user('Ann'), { method: 'POST', body: JSON.stringify(body) });
+    const optionsOf = async (res: Response) => {
+      expect(res.status).toBe(201);
+      const { code } = (await res.json()) as { code: string };
+      const s = fakeSocket(ben);
+      const h = hosts.get(code)!;
+      h.sockets.push(s.s);
+      h.host.welcome(s.s);
+      return s.last();
+    };
+    expect(await optionsOf(await open({ invite, options: { clock: 20 } }))).toMatchObject({ phase: 'playing', options: { clock: 20 } });
+    expect(await optionsOf(await open({ invite }))).toMatchObject({ phase: 'playing', options: { clock: 0 } });
+    for (const options of [{ clock: 99 }, null, 'fast']) expect((await open({ invite, options })).status, JSON.stringify(options)).toBe(400);
+  });
+
   it('limits how many tables one person hosts at once', async () => {
     const { env } = apiEnv();
     for (let i = 0; i < 8; i++) expect((await call(env, '/api/runes/tables', user('Ann'), { method: 'POST' })).status).toBe(201);

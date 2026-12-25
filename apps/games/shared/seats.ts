@@ -52,6 +52,9 @@ export const seatPath = (game: GameId, ref: string): string => SEAT_PATHS[game]?
 /** Open games are listed for this long after their last change. */
 export const SEAT_DAYS = 30;
 
+/** How many people you played with last `GET /api/seats/people` gives, newest first. */
+export const RECENT_PEOPLE = 6;
+
 /** One of your open online games, as `GET /api/seats` gives it: your move first, then newest. */
 export interface YourSeat {
   game: GameId;

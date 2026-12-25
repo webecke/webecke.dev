@@ -6,8 +6,8 @@
 import { Label } from '@webecke/ui';
 import { BookOpen } from 'lucide-react';
 import { CLOCKS, MAX_TURNS, type Options, type View } from '../../../shared/skyfleet';
-import { Panel, Segmented } from '../../table/parts';
-import { TableHome, type TableGameUi } from '../../table/pages';
+import { Panel, Segmented, clockBrief } from '../../table/parts';
+import type { TableGameUi } from '../../table/pages';
 import { TablePages } from '../../table/routes';
 import { SkyMap } from './SkyMap';
 import { SkyfleetIcon } from './SkyfleetIcon';
@@ -57,9 +57,11 @@ export const skyfleetUi: TableGameUi<View, Options> = {
   player: 'captain',
   Board: SkyMap,
   Settings: ClockSetting,
+  brief: (o) => clockBrief(o.clock),
   HowTo: HowToPlay,
   secret: true,
   seats: [2, 2],
+  online: 'Open a table and send the code. Play live, or take a turn whenever you’re free: the game waits for you.',
 };
 
 function Hero() {
@@ -80,11 +82,5 @@ function Hero() {
 }
 
 export function SkyfleetPages({ path }: { path: string }) {
-  return (
-    <TablePages
-      ui={skyfleetUi}
-      path={path}
-      home={<TableHome ui={skyfleetUi} hero={<Hero />} onlineBlurb="Open a table and send the code. Play live, or take a turn whenever you’re free: the game waits for you." />}
-    />
-  );
+  return <TablePages ui={skyfleetUi} path={path} hero={<Hero />} />;
 }

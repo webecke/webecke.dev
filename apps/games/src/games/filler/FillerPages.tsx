@@ -6,8 +6,8 @@
 import { Label } from '@webecke/ui';
 import { BookOpen } from 'lucide-react';
 import { CLOCKS, DRY_MAX, SIZES, type Options, type Size, type View } from '../../../shared/filler';
-import { Panel, Segmented } from '../../table/parts';
-import { TableHome, type TableGameUi } from '../../table/pages';
+import { Panel, Segmented, clockBrief } from '../../table/parts';
+import type { TableGameUi } from '../../table/pages';
 import { TablePages } from '../../table/routes';
 import { FillerBoard } from './Board';
 import { FillerIcon } from './FillerIcon';
@@ -68,9 +68,11 @@ export const fillerUi: TableGameUi<View, Options> = {
   player: 'player',
   Board: FillerBoard,
   Settings,
+  brief: (o) => `${sizeName(o.size)} board · ${clockBrief(o.clock)}`,
   HowTo: HowToPlay,
   secret: false,
   seats: [2, 2],
+  online: 'Open a table, send the code, and play anyone signed in, a move at a time. Come back to it whenever.',
 };
 
 function Hero() {
@@ -89,11 +91,5 @@ function Hero() {
 }
 
 export function FillerPages({ path }: { path: string }) {
-  return (
-    <TablePages
-      ui={fillerUi}
-      path={path}
-      home={<TableHome ui={fillerUi} hero={<Hero />} onlineBlurb="Open a table, send the code, and play anyone signed in, a move at a time. Come back to it whenever." />}
-    />
-  );
+  return <TablePages ui={fillerUi} path={path} hero={<Hero />} />;
 }

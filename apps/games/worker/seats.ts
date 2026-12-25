@@ -1,11 +1,11 @@
 /**
  * Seats for every online game (shared/seats.ts): the rows a game writes each time it
- * saves (`seatStatements`), and `GET /api/seats`, each person's open games across all of
- * them, for the front page.
+ * saves (`seatStatements`), `GET /api/seats`, each person's open games across all of
+ * them, for the front page, and `GET /api/seats/people`, who they played with last.
  */
 import type { WebeckeUser } from '@webecke/sdk';
 import { isGameId, type GameId } from '../shared/games';
-import { SEAT_DAYS, type SeatPhase, type YourSeat } from '../shared/seats';
+import { RECENT_PEOPLE, SEAT_DAYS, type SeatPhase, type YourSeat } from '../shared/seats';
 import type { Env } from './env';
 import { fail, json } from './http';
 
@@ -60,11 +60,16 @@ interface Row {
   others: string | null;
 }
 
-/** `GET /api/seats`: the signed-in person's open games, their move first, then the newest. */
+/**
+ * `GET /api/seats`: the signed-in person's open games, their move first, then the newest.
+ * `GET /api/seats/people`: who they played with last.
+ */
 export async function handleSeats(request: Request, env: Env, user: WebeckeUser | null, now = new Date()): Promise<Response> {
-  if (new URL(request.url).pathname !== '/api/seats') return fail('Not found', 404);
+  const { pathname } = new URL(request.url);
+  if (pathname !== '/api/seats' && pathname !== '/api/seats/people') return fail('Not found', 404);
   if (request.method !== 'GET') return fail('Method not allowed', 405);
   if (!user) return fail('Sign in to see your games.', 401);
+  if (pathname === '/api/seats/people') return json(await recentPeople(env.DB, user.id));
   const since = new Date(now.getTime() - SEAT_DAYS * 24 * 60 * 60 * 1000).toISOString();
   const rows = await env.DB.prepare(
     `select s.game, s.ref, s.phase, s.your_move, s.players, s.updated_at,
@@ -82,6 +87,20 @@ export async function handleSeats(request: Request, env: Env, user: WebeckeUser 
       : [],
   );
   return json(out);
+}
+
+/** The ids of the people someone played with last, in any game that keeps seats, newest first. A game that never started doesn't count. */
+async function recentPeople(db: D1Database, userId: string): Promise<string[]> {
+  const rows = await db
+    .prepare(
+      `select o.user_id as id from seats s
+       join seats o on o.game = s.game and o.ref = s.ref and o.created_at = s.created_at and o.user_id <> s.user_id
+       where s.user_id = ? and s.phase in ('playing', 'over')
+       group by o.user_id order by max(s.updated_at) desc, o.user_id limit ?`,
+    )
+    .bind(userId, RECENT_PEOPLE)
+    .all<{ id: string }>();
+  return rows.results.map((r) => r.id);
 }
 
 function parseIds(raw: string | null): string[] {

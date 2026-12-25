@@ -6,8 +6,8 @@
 import { Label } from '@webecke/ui';
 import { BookOpen } from 'lucide-react';
 import { CLOCKS, type Options, type View } from '../../../shared/connect4';
-import { TableHome, type TableGameUi } from '../../table/pages';
-import { Panel, Segmented } from '../../table/parts';
+import type { TableGameUi } from '../../table/pages';
+import { Panel, Segmented, clockBrief } from '../../table/parts';
 import { TablePages } from '../../table/routes';
 import { Board } from './Board';
 import { Connect4Icon } from './Connect4Icon';
@@ -56,9 +56,11 @@ const connect4Ui: TableGameUi<View, Options> = {
   player: 'player',
   Board,
   Settings: ClockSetting,
+  brief: (o) => clockBrief(o.clock),
   HowTo: HowToPlay,
   secret: false,
   seats: [2, 2],
+  online: 'Open a table, send the code, and play anyone signed in, a move at a time. Come back to it whenever.',
 };
 
 function Hero() {
@@ -77,11 +79,5 @@ function Hero() {
 }
 
 export function Connect4Pages({ path }: { path: string }) {
-  return (
-    <TablePages
-      ui={connect4Ui}
-      path={path}
-      home={<TableHome ui={connect4Ui} hero={<Hero />} onlineBlurb="Open a table, send the code, and play anyone signed in, a move at a time. Come back to it whenever." />}
-    />
-  );
+  return <TablePages ui={connect4Ui} path={path} hero={<Hero />} />;
 }

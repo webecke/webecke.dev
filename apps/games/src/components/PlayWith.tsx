@@ -1,14 +1,17 @@
 /**
- * "Play with someone you know": find people by name (the SDK's `usePeopleSearch()`, which
+ * "Play with someone you know": the people you played with last (`GET /api/seats/people`)
+ * show at once, a tap each. Or find people by name (the SDK's `usePeopleSearch()`, which
  * finds people in your groups and anyone else who can open Games), pick them, and start a
  * game with them at once. They move first, it shows in their Your games, and they get a
- * notification (worker/invite.ts, worker/turns.ts). Signed out, it shows nothing.
+ * notification (worker/invite.ts, worker/turns.ts). `children` go above the Start button
+ * (a game's settings). Signed out, it shows nothing.
  */
-import { useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { WebeckePerson } from '@webecke/sdk';
-import { usePeopleSearch, useUser } from '@webecke/sdk/react';
+import { usePeople, usePeopleSearch, useUser } from '@webecke/sdk/react';
 import { Alert, AlertDescription, Avatar, Button, Input, Label } from '@webecke/ui';
 import { LoaderCircle, Play, X } from 'lucide-react';
+import { api } from '../api';
 import { useAskForTurns } from './TurnPings';
 
 /** Who the Worker seats: an id, the name and the goat search showed. */
@@ -18,7 +21,42 @@ export interface Invitee {
   picture: string | null;
 }
 
-export function PlayWith({ max, onStart, id = 'play-with' }: { max: number; onStart: (people: Invitee[]) => Promise<void>; id?: string }) {
+/** The people you played with last, newest first; none while it's loading, or if it can't be reached (searching still works). */
+function useRecentPeople(userId: string | undefined): WebeckePerson[] {
+  const [ids, setIds] = useState<string[]>([]);
+  useEffect(() => {
+    if (!userId) return;
+    let live = true;
+    api<string[]>('/api/seats/people').then((r) => live && setIds(r), () => {});
+    return () => {
+      live = false;
+    };
+  }, [userId]);
+  const { people } = usePeople(ids);
+  // Someone who can't be looked up any more is left out.
+  return ids.flatMap((id) => people[id] ?? []);
+}
+
+function PersonList({ people, onPick }: { people: WebeckePerson[]; onPick: (p: WebeckePerson) => void }) {
+  return (
+    <ul className="bg-card flex flex-col overflow-hidden rounded-lg border">
+      {people.map((p) => (
+        <li key={p.id} className="border-b last:border-b-0">
+          <button
+            type="button"
+            onClick={() => onPick(p)}
+            className="hover:bg-muted focus-visible:bg-muted flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left focus-visible:outline-none"
+          >
+            <Avatar name={p.name} src={p.picture} className="size-8" />
+            <span className="font-medium">{p.name}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function PlayWith({ max, onStart, id = 'play-with', children }: { max: number; onStart: (people: Invitee[]) => Promise<void>; id?: string; children?: ReactNode }) {
   const { user } = useUser();
   const askForTurns = useAskForTurns();
   const [query, setQuery] = useState('');
@@ -26,6 +64,7 @@ export function PlayWith({ max, onStart, id = 'play-with' }: { max: number; onSt
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const search = usePeopleSearch(query);
+  const recent = useRecentPeople(user?.id);
   if (!user) return null;
 
   const pick = (p: WebeckePerson) => {
@@ -46,7 +85,10 @@ export function PlayWith({ max, onStart, id = 'play-with' }: { max: number; onSt
     }
   }
 
-  const results = search.people.filter((p) => !picked.some((x) => x.id === p.id));
+  const unpicked = (people: WebeckePerson[]) => people.filter((p) => !picked.some((x) => x.id === p.id));
+  const results = unpicked(search.people);
+  // Until you type. A game for two keeps them after a pick (another tap swaps); a full table has no more to pick.
+  const again = query.trim().length < 2 && (max === 1 || picked.length < max) ? unpicked(recent) : [];
   const first = picked[0]?.name.split(' ')[0];
   return (
     <div className="flex flex-col gap-3">
@@ -65,21 +107,14 @@ export function PlayWith({ max, onStart, id = 'play-with' }: { max: number; onSt
           ) : results.length === 0 ? (
             <p className="text-muted-foreground text-sm">Nobody by that name.</p>
           ) : (
-            <ul className="bg-card flex flex-col overflow-hidden rounded-lg border">
-              {results.map((p) => (
-                <li key={p.id} className="border-b last:border-b-0">
-                  <button
-                    type="button"
-                    onClick={() => pick(p)}
-                    className="hover:bg-muted focus-visible:bg-muted flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left focus-visible:outline-none"
-                  >
-                    <Avatar name={p.name} src={p.picture} className="size-8" />
-                    <span className="font-medium">{p.name}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <PersonList people={results} onPick={pick} />
           )}
+        </div>
+      )}
+      {again.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <h4 className="text-muted-foreground text-sm font-semibold">Played with recently</h4>
+          <PersonList people={again} onPick={pick} />
         </div>
       )}
       {picked.length > 0 && (
@@ -100,6 +135,7 @@ export function PlayWith({ max, onStart, id = 'play-with' }: { max: number; onSt
           ))}
         </ul>
       )}
+      {children}
       {error && (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>

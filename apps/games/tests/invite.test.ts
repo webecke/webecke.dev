@@ -57,6 +57,12 @@ describe('a table started by invite', () => {
     expect(view(d, 'u-ben', new Set(), 0, T).you).toBe(0);
   });
 
+  it('plays with the settings the host picked, but the person invited still goes first', () => {
+    const d = createTable({ code: 'BCDFGH', game: 'chess', host: ann, invite: [ben], options: { side: 'black', clock: { minutes: 5, increment: 3 } }, ctx: ctx() });
+    expect(d.options).toEqual({ side: 'white', clock: { minutes: 5, increment: 3 } });
+    expect(createTable({ code: 'BCDFGH', game: 'filler', host: ann, invite: [ben], options: { size: 'large', clock: 0 }, ctx: ctx() }).options).toEqual({ size: 'large', clock: 0 });
+  });
+
   it('a game that fills its seats fills the rest with computer players', () => {
     const d = createTable({ code: 'BCDFGH', game: 'mahjong', host: ann, invite: [ben], ctx: ctx() });
     expect(d.phase).toBe('playing');

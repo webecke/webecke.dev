@@ -4,13 +4,10 @@
  * /mahjong/play/friends/<2-4>. The rules are shared/mahjong.ts; the board is Board.tsx and
  * the tiles Tile.tsx. A game is always four: computer players take the seats nobody sits in.
  */
-import { Button, Label } from '@webecke/ui';
-import { BookOpen, Bot, Play, Users } from 'lucide-react';
-import { useState } from 'react';
+import { Label } from '@webecke/ui';
+import { BookOpen } from 'lucide-react';
 import { CLOCKS, CLOCK_SECONDS, LENGTHS, type Options, type View } from '../../../shared/mahjong';
-import type { BotLevel } from '../../../shared/table/rules';
-import { navigate } from '../../router';
-import { LEVEL_NAMES, OnlinePanel, Panel, RecordCard, Segmented, TablePage, YourTables } from '../../table/parts';
+import { Panel, Segmented } from '../../table/parts';
 import type { TableGameUi } from '../../table/pages';
 import { TablePages } from '../../table/routes';
 import { MahjongBoard } from './Board';
@@ -85,9 +82,12 @@ export const mahjongUi: TableGameUi<View, Options> = {
   player: 'player',
   Board: MahjongBoard,
   Settings,
+  brief: (o) => [LENGTHS.find((l) => l.value === o.length)!.label, `${o.minFaan} faan to win`, o.flowers ? 'Flowers' : 'No flowers', o.clock === 'off' ? 'No clock' : `${CLOCKS.find((c) => c.value === o.clock)!.label} clock`].join(' · '),
   HowTo: HowToPlay,
   secret: true,
   seats: [2, 4],
+  computers: 3,
+  online: 'Open a table and send the code. Up to four people, each on their own phone; computer players fill the empty seats when you start.',
 };
 
 function Hero() {
@@ -112,37 +112,6 @@ function Hero() {
   );
 }
 
-function Home() {
-  const [level, setLevel] = useState<BotLevel>('medium');
-  const [friends, setFriends] = useState(2);
-  return (
-    <TablePage title="Mahjong" back="/" backLabel="All games">
-      <Hero />
-      <div className="grid gap-4 md:grid-cols-3">
-        <Panel title="Play the computer" icon={<Bot className="text-primary size-5" />}>
-          <p className="text-muted-foreground">You and three computer players.</p>
-          <Label>Level</Label>
-          <Segmented label="Level" value={level} onChange={setLevel} options={(['easy', 'medium', 'hard'] as const).map((l) => ({ value: l, label: LEVEL_NAMES[l] }))} />
-          <Button size="lg" onClick={() => navigate(`/mahjong/play/computer/3/${level}`)}>
-            <Play /> Start
-          </Button>
-        </Panel>
-        <Panel title="Friends on this phone" icon={<Users className="text-primary size-5" />}>
-          <p className="text-muted-foreground">Pass the phone round. Each hand stays hidden behind a curtain; computer players take the other seats.</p>
-          <Segmented label="How many players" value={friends} onChange={setFriends} options={[2, 3, 4].map((n) => ({ value: n, label: `${n} players` }))} />
-          <Button size="lg" onClick={() => navigate(`/mahjong/play/friends/${friends}`)}>
-            <Play /> Start
-          </Button>
-        </Panel>
-        <OnlinePanel game="mahjong" maxSeats={4} blurb="Open a table and send the code. Up to four people, each on their own phone; computer players fill the empty seats when you start." />
-      </div>
-      <YourTables game="mahjong" />
-      <RecordCard game="mahjong" />
-      <HowToPlay />
-    </TablePage>
-  );
-}
-
 export function MahjongPages({ path }: { path: string }) {
-  return <TablePages ui={mahjongUi} path={path} home={<Home />} />;
+  return <TablePages ui={mahjongUi} path={path} hero={<Hero />} />;
 }

@@ -1,8 +1,8 @@
 /**
  * What every table game's pages share (shared/table/): the page frame, the lobby (who's
  * sitting, the code and link to invite people, computer players, the host's settings and
- * Start), the end of a game, passing the phone, and on a game's front page: opening a
- * table, joining one by its code, your unfinished tables, and your record.
+ * Start), the end of a game, passing the phone, opening a table, and on a game's front
+ * page your unfinished tables and your record.
  *
  * Each game brings its own board and look; these use only the color tokens, so they wear
  * the game's theme.
@@ -15,13 +15,14 @@ import { type ClientMessage, type SeatView, type TableRecord, type TableView, ty
 import type { TableGameId } from '../../shared/table/games';
 import type { BotLevel } from '../../shared/table/rules';
 import { ApiError, api } from '../api';
-import { CodeJoin } from '../components/CodeJoin';
 import { Link, navigate } from '../router';
 import { CopyCode } from '../components/CopyCode';
 import { TurnPings, useAskForTurns } from '../components/TurnPings';
-import { PlayWith, type Invitee } from '../components/PlayWith';
 
 export const LEVEL_NAMES: Record<BotLevel, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+
+/** A clock setting in a few words, from its seconds (0 for none): "30s clock". */
+export const clockBrief = (seconds: number) => (seconds === 0 ? 'No clock' : seconds < 120 ? `${seconds}s clock` : seconds < 86_400 ? `${seconds / 60} min clock` : `${seconds / 86_400} day clock`);
 
 /** A table game's page: a back link, a title, and the page, wide on a desktop. */
 export function TablePage({ title, back, backLabel, action, children }: { title: ReactNode; back: string; backLabel: string; action?: ReactNode; children: ReactNode }) {
@@ -71,7 +72,7 @@ export function Segmented<T extends string | number>({ label, value, options, on
   return (
     <div className="bg-muted flex gap-1 rounded-lg p-1" role="group" aria-label={label}>
       {options.map((o) => (
-        <Button key={o.value} className="min-w-0 flex-1 px-2" disabled={disabled} variant={value === o.value ? 'default' : 'ghost'} aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
+        <Button key={o.value} type="button" className="min-w-0 flex-1 px-2" disabled={disabled} variant={value === o.value ? 'default' : 'ghost'} aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
           {o.label}
         </Button>
       ))}
@@ -428,33 +429,6 @@ function Stat({ label, value }: { label: string; value: string | number }) {
       <div className="font-heading text-2xl font-bold tabular-nums">{value}</div>
       <div className="text-muted-foreground text-sm">{label}</div>
     </div>
-  );
-}
-
-/** Online: start a game with people you pick, open a table for anyone with its code, or join one. */
-export function OnlinePanel({ game, blurb, maxSeats }: { game: TableGameId; blurb: ReactNode; maxSeats: number }) {
-  const { user } = useUser();
-  async function startWith(invite: Invitee[]) {
-    const { code } = await api<{ code: string }>(`/api/${game}/tables`, { method: 'POST', body: JSON.stringify({ invite }) });
-    navigate(`/${game}/${code}`);
-  }
-  return (
-    <Panel title="Play online" icon={<Users className="text-primary size-5" />}>
-      <p className="text-muted-foreground">{blurb}</p>
-      {user && (
-        <>
-          <PlayWith id={`play-with-${game}`} max={maxSeats - 1} onStart={startWith} />
-          <div className="text-muted-foreground flex items-center gap-2 text-sm">
-            <span className="h-px flex-1 bg-current opacity-30" /> or open a table with a code <span className="h-px flex-1 bg-current opacity-30" />
-          </div>
-        </>
-      )}
-      <HostButton game={game} />
-      <div className="text-muted-foreground flex items-center gap-2 text-sm">
-        <span className="h-px flex-1 bg-current opacity-30" /> or join with a code <span className="h-px flex-1 bg-current opacity-30" />
-      </div>
-      <CodeJoin label="Table code" notFound="There’s no table with that code. Check it with whoever sent it." />
-    </Panel>
   );
 }
 

@@ -1,7 +1,8 @@
 /**
  * The pages every table game has, built from the game's own board and words:
  *
- * - its front page (`TableHome`): play the computer, friends on this phone, or online;
+ * - its front page (`TableHome`): New game, your tables, joining by a code, your record;
+ * - starting a game, step by step (setup.tsx, /<game>/new…);
  * - a table online (`OnlineTable`, /<game>/<CODE>);
  * - against computer players on this phone (`ComputerTable`, /<game>/play/computer/<n>/<level>);
  * - friends passing one phone (`FriendsTable`, /<game>/play/friends/<n>), with a curtain
@@ -11,16 +12,18 @@
  * while they can't). `fresh` asks it to play the last turn's reveal as soon as it shows.
  */
 import { useUser } from '@webecke/sdk/react';
-import { Alert, AlertDescription, Button, ButtonLink, Input, Label } from '@webecke/ui';
-import { Bot, Play, Users } from 'lucide-react';
+import { Alert, AlertDescription, Button, ButtonLink, buttonVariants, cn } from '@webecke/ui';
+import { Play, Plus, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import type { ClientMessage, TableView } from '../../shared/table/online';
 import type { TableGameId } from '../../shared/table/games';
 import type { BotLevel } from '../../shared/table/rules';
+import { CodeJoin } from '../components/CodeJoin';
 import { trackPlay } from '../plays';
-import { navigate } from '../router';
-import { Curtain, GameOver, LEVEL_NAMES, Lobby, OnlinePanel, Panel, RecordCard, Segmented, TableBar, TableMissing, TablePage, YourTables } from './parts';
+import { Link, navigate } from '../router';
+import { Curtain, GameOver, LEVEL_NAMES, Lobby, Panel, RecordCard, TableBar, TableMissing, TablePage, YourTables } from './parts';
 import { startLocal, useLocalTable, useOnlineTable, type LocalSeat } from './useTable';
+import { friendsNames } from './setup';
 
 export interface BoardProps<V = unknown, O = unknown> {
   t: TableView<V, O>;
@@ -37,49 +40,39 @@ export interface TableGameUi<V = unknown, O = unknown> {
   player: string;
   Board: ComponentType<BoardProps<V, O>>;
   /** The host's settings in the lobby (read-only for everyone else when `set` is absent). */
-  Settings?: ComponentType<{ options: O; set?: (o: O) => void }>;
+  /** `inviting`: on the invite screen, where whoever is invited always goes first. */
+  Settings?: ComponentType<{ options: O; set?: (o: O) => void; inviting?: boolean }>;
+  /** The settings in a few words (“8 × 7 board · No clock”), for the invite screen. */
+  brief: (options: O) => string;
+  /** The clock waits for the first move, so an invited game can't run out before it's opened. */
+  clockWaits?: boolean;
   HowTo: ComponentType<{ narrow?: boolean }>;
   /** Moves are secret until everyone's in: friends on one phone pass it behind a curtain. */
   secret: boolean;
   /** Fewest and most seats. */
   seats: [number, number];
+  /** A game that always fills its seats: how many computer players one person gets. */
+  computers?: number;
+  /** A line about opening a table online. */
+  online: string;
 }
 
-/** A game's front page: its own hero at the top, then the three ways to play, your tables, your record and how to play. */
-export function TableHome<V, O>({ ui, hero, onlineBlurb }: { ui: TableGameUi<V, O>; hero: ReactNode; onlineBlurb: string }) {
-  const [min, max] = ui.seats;
-  const [foes, setFoes] = useState(1);
-  const [level, setLevel] = useState<BotLevel>('medium');
-  const [friends, setFriends] = useState(min);
+/** A game's front page: its own hero, New game (setup.tsx has the steps), your tables, joining by a code, your record and how to play. */
+export function TableHome<V, O>({ ui, hero }: { ui: TableGameUi<V, O>; hero: ReactNode }) {
   const HowTo = ui.HowTo;
   return (
     <TablePage title={ui.name} back="/" backLabel="All games">
       {hero}
-      <div className="grid gap-4 md:grid-cols-3">
-        <Panel title="Play the computer" icon={<Bot className="text-primary size-5" />}>
-          {max > 2 && (
-            <>
-              <Label>Computer {ui.player}s</Label>
-              <Segmented label={`How many computer ${ui.player}s`} value={foes} onChange={setFoes} options={Array.from({ length: max - 1 }, (_, i) => ({ value: i + 1, label: `${i + 1}` }))} />
-            </>
-          )}
-          <Label>Level</Label>
-          <Segmented label="Level" value={level} onChange={setLevel} options={(['easy', 'medium', 'hard'] as const).map((l) => ({ value: l, label: LEVEL_NAMES[l] }))} />
-          <Button size="lg" onClick={() => navigate(`/${ui.game}/play/computer/${foes}/${level}`)}>
-            <Play /> Start
-          </Button>
-        </Panel>
-        <Panel title="Friends on this phone" icon={<Users className="text-primary size-5" />}>
-          <p className="text-muted-foreground">{ui.secret ? 'Pass the phone round. Each move stays hidden until everyone’s in.' : 'Pass the phone round, taking turns.'}</p>
-          {max > min && <Segmented label="How many players" value={friends} onChange={setFriends} options={Array.from({ length: max - min + 1 }, (_, i) => ({ value: min + i, label: `${min + i} players` }))} />}
-          <Button size="lg" onClick={() => navigate(`/${ui.game}/play/friends/${friends}`)}>
-            <Play /> Start
-          </Button>
-        </Panel>
-        <OnlinePanel game={ui.game} blurb={onlineBlurb} maxSeats={max} />
-      </div>
+      <Link href={`/${ui.game}/new`} className={cn(buttonVariants({ size: 'lg' }), 'text-lg sm:self-start sm:px-12')}>
+        <Plus /> New game
+      </Link>
       <YourTables game={ui.game} />
-      <RecordCard game={ui.game} />
+      <div className="flex flex-col gap-4 md:flex-row [&>*]:flex-1">
+        <Panel title="Join with a code" icon={<Users className="text-primary size-5" />}>
+          <CodeJoin label="Table code" notFound="There’s no table with that code. Check it with whoever sent it." />
+        </Panel>
+        <RecordCard game={ui.game} />
+      </div>
       <HowTo />
     </TablePage>
   );
@@ -153,39 +146,10 @@ export function ComputerTable<V, O>({ ui, foes, level }: { ui: TableGameUi<V, O>
   );
 }
 
-/** Friends passing one phone: name everyone, then take turns. */
+/** Friends passing one phone, by the names typed when they started (setup.tsx). */
 export function FriendsTable<V, O>({ ui, players }: { ui: TableGameUi<V, O>; players: number }) {
-  const [names, setNames] = useState<string[] | null>(null);
-  if (!names) return <NamePlayers ui={ui} players={players} onStart={setNames} />;
-  return <FriendsGame key={names.join('|')} ui={ui} names={names} onNew={() => setNames(null)} />;
-}
-
-function NamePlayers<V, O>({ ui, players, onStart }: { ui: TableGameUi<V, O>; players: number; onStart: (names: string[]) => void }) {
-  const label = ui.player[0]!.toUpperCase() + ui.player.slice(1);
-  const [names, setNames] = useState(() => Array.from({ length: players }, (_, i) => `${label} ${i + 1}`));
-  return (
-    <TablePage title={`${ui.name} · on this phone`} back={`/${ui.game}`} backLabel={`Back to ${ui.name}`}>
-      <Panel title="Who’s playing?" className="mx-auto w-full max-w-md">
-        <form
-          className="flex flex-col gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onStart(names.map((n, i) => n.trim().slice(0, 20) || `${label} ${i + 1}`));
-          }}
-        >
-          {names.map((n, i) => (
-            <div key={i} className="flex flex-col gap-1">
-              <Label htmlFor={`p${i}`}>Player {i + 1}</Label>
-              <Input id={`p${i}`} value={n} maxLength={20} onChange={(e) => setNames(names.map((x, k) => (k === i ? e.target.value : x)))} />
-            </div>
-          ))}
-          <Button size="lg" type="submit">
-            <Play /> Start
-          </Button>
-        </form>
-      </Panel>
-    </TablePage>
-  );
+  const [names] = useState(() => friendsNames(players, ui.player));
+  return <FriendsGame ui={ui} names={names} onNew={() => navigate(`/${ui.game}/new/friends`)} />;
 }
 
 /**
@@ -243,18 +207,4 @@ function FriendsGame<V, O>({ ui, names, onNew }: { ui: TableGameUi<V, O>; names:
 function turnCount(t: TableView): number {
   const s = t.state as { log?: unknown[]; turns?: number } | null;
   return s?.turns ?? s?.log?.length ?? 0;
-}
-
-/** The routes every table game has, under /<game>/. */
-export function tableRoute(path: string, game: string): { kind: 'home' } | { kind: 'table'; code: string } | { kind: 'computer'; foes: number; level: BotLevel } | { kind: 'friends'; players: number } | null {
-  if (path === `/${game}`) return { kind: 'home' };
-  const rest = path.startsWith(`/${game}/`) ? path.slice(game.length + 2) : null;
-  if (rest === null) return null;
-  const code = rest.match(/^((?:[B-DF-HJ-NP-TV-XZ]{2}){2,3})$/);
-  if (code) return { kind: 'table', code: code[1]! };
-  const computer = rest.match(/^play\/computer\/([1-3])\/(easy|medium|hard)$/);
-  if (computer) return { kind: 'computer', foes: Number(computer[1]), level: computer[2] as BotLevel };
-  const friends = rest.match(/^play\/friends\/([2-4])$/);
-  if (friends) return { kind: 'friends', players: Number(friends[1]) };
-  return null;
 }

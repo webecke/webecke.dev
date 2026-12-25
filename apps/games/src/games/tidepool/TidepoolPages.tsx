@@ -6,8 +6,8 @@
 import { Label } from '@webecke/ui';
 import { BookOpen } from 'lucide-react';
 import { CLOCKS, MAX_PLY, PIECES, SEA_WIN, type Options, type View } from '../../../shared/tidepool';
-import { Panel, Segmented } from '../../table/parts';
-import { TableHome, type TableGameUi } from '../../table/pages';
+import { Panel, Segmented, clockBrief } from '../../table/parts';
+import type { TableGameUi } from '../../table/pages';
 import { TablePages } from '../../table/routes';
 import { Pool } from './Pool';
 import { TidepoolIcon } from './TidepoolIcon';
@@ -56,9 +56,11 @@ export const tidepoolUi: TableGameUi<View, Options> = {
   player: 'player',
   Board: Pool,
   Settings: ClockSetting,
+  brief: (o) => clockBrief(o.clock),
   HowTo: HowToPlay,
   secret: false,
   seats: [2, 2],
+  online: 'Open a table, send the code, and play anyone signed in, a move at a time. Come back to it whenever.',
 };
 
 function Hero() {
@@ -79,11 +81,5 @@ function Hero() {
 }
 
 export function TidepoolPages({ path }: { path: string }) {
-  return (
-    <TablePages
-      ui={tidepoolUi}
-      path={path}
-      home={<TableHome ui={tidepoolUi} hero={<Hero />} onlineBlurb="Open a table, send the code, and play anyone signed in, a move at a time. Come back to it whenever." />}
-    />
-  );
+  return <TablePages ui={tidepoolUi} path={path} hero={<Hero />} />;
 }
