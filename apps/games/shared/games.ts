@@ -20,7 +20,8 @@
  *   Night Shift keeps each person's best score and furthest tower on the phone (an account save).
  * - turn-based: think, together. Take turns, or pick in secret and reveal at once. Chess
  *   and Tack have their own code; the rest sit at the shared table (shared/table/):
- *   online by a join code, against computer players, or passing one phone.
+ *   online by a join code, against computer players, or passing one phone. Gambit Grove
+ *   is chess against coaches who teach as you play, with lessons and a daily puzzle.
  * - brawl: react, together. Live fights on one screen (goats shoving, critters throwing
  *   boomerangs): one phone or laptop, or a TV with phones as controllers. Bannerfall is a
  *   live battle of knights: against the computer, on one phone or tablet, or online by a
@@ -85,6 +86,7 @@ export const GAME_TYPE_OF = {
   dots: 'turn-based',
   ember: 'turn-based',
   chalice: 'turn-based',
+  gambit: 'turn-based',
   lowstar: 'turn-based',
   sumo: 'brawl',
   royale: 'brawl',

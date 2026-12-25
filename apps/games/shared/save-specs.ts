@@ -20,6 +20,7 @@ import { WORDWOOD_SAVE } from './wordwood-save';
 import { NINEFOLD_SAVE } from './ninefold-save';
 import { NIGHTSHIFT_SAVE } from './nightshift/save';
 import { BANNERFALL_SAVE } from './bannerfall/save';
+import { GAMBIT_SAVE } from './gambit/save';
 import { FAVORITES_SAVE } from './favorites';
 import { TUTORIALS_SEEN } from './tutorials-seen';
 import type { SaveId, SaveSpec } from './saves';
@@ -48,6 +49,7 @@ export const SAVE_SPECS: Record<SaveId, SaveSpec<unknown>> = {
   ninefold: NINEFOLD_SAVE as SaveSpec<unknown>,
   nightshift: NIGHTSHIFT_SAVE as SaveSpec<unknown>,
   bannerfall: BANNERFALL_SAVE as SaveSpec<unknown>,
+  gambit: GAMBIT_SAVE as SaveSpec<unknown>,
   favorites: FAVORITES_SAVE as SaveSpec<unknown>,
   'tutorials-seen': TUTORIALS_SEEN as SaveSpec<unknown>,
 };

@@ -42,6 +42,7 @@ import { QuestionsIcon } from './questions/art';
 import { TwentyIcon } from './twenty/art';
 import { EmberIcon } from './ember/art';
 import { ChaliceIcon } from './chalice/art';
+import { GambitIcon } from './gambit/art';
 import { PulseIcon } from './pulse/art';
 import { StarsliceIcon } from './starslice/art';
 import { BuzzyBeeIcon } from './buzzybee/BuzzyBeeIcon';
@@ -428,6 +429,20 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: ChaliceIcon,
     players: { min: 1, max: 2, computer: true },
     theme: { name: 'chalice', color: '#3b1f4a' },
+  },
+  gambit: {
+    slug: 'gambit',
+    daily: {
+      label: 'Today’s chess puzzle',
+      href: '/gambit/today',
+      done: () => import('./gambit/storage').then((m) => m.loadSave().days.includes(today())),
+    },
+    name: 'Gambit Grove',
+    hook: 'Chess coaches that teach',
+    tagline: 'Play chess against six woodland coaches who explain every move: what was good, what slipped and what was better. Lessons on tactics and plans, a puzzle trainer and a puzzle a day.',
+    Icon: GambitIcon,
+    players: { min: 1, max: 1 },
+    theme: { name: 'grove', color: '#4a2f1b' },
   },
   pulse: {
     slug: 'pulse',
