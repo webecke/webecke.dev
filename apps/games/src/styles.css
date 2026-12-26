@@ -3623,17 +3623,6 @@ html.play-full .party-pause {
 .finale-block-1 { height: 11em; background: linear-gradient(#ffe08a, #e79a25); }
 .finale-block-2 { height: 8.8em; background: linear-gradient(#eef1f8, #9aa3b8); }
 .finale-block-3 { height: 7em; background: linear-gradient(#f3bd8c, #b06a35); }
-/* The winner's score counting up. */
-@property --finale-n {
-  syntax: '<integer>';
-  inherits: false;
-  initial-value: 0;
-}
-.finale-count { counter-reset: finale-n var(--finale-n); animation: finale-count 0.9s ease-out both; }
-.finale-count::after { content: counter(finale-n); }
-@keyframes finale-count {
-  from { --finale-n: 0; }
-}
 /* Sun rays turning behind the winner. */
 .finale-rays {
   translate: -50% -50%;
@@ -4607,11 +4596,6 @@ html.play-full .party-pause {
  * settled card: every element's own style is its resting place, and the keyframes only
  * say where it comes from.
  */
-@property --quest-n {
-  syntax: '<integer>';
-  inherits: false;
-  initial-value: 0;
-}
 .quest-moment { color: #fff; }
 
 /* The sky: night at the top, sunset behind the mountain. Hot: the last rounds burn. */
@@ -4727,14 +4711,6 @@ html.play-full .party-pause {
 }
 .quest-portrait-gold { filter: drop-shadow(0 0 2.4rem rgb(255 210 100 / 0.65)); }
 
-/* A number counting up (CountUp). */
-.quest-count { counter-reset: quest-n var(--quest-n); animation: quest-count 1s ease-out both; }
-.quest-count::after { content: counter(quest-n); }
-.quest-count-plus::before { content: '+'; }
-@keyframes quest-count {
-  0% { --quest-n: 0; opacity: 0; }
-  8% { opacity: 1; }
-}
 
 /* A glass marble (the stand-in): a bright highlight, a pale swirl inside, light through the bottom, a dark rim. */
 .quest-marble {
@@ -5026,12 +5002,6 @@ html.play-full .party-pause {
   50% { opacity: 0.25; }
 }
 .quest-check { animation: quest-pop 0.45s 0.1s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
-.quest-countdown-arc { stroke: #ffd36a; transition: stroke-dashoffset 1s linear, stroke 0.3s; filter: drop-shadow(0 0 0.25rem rgb(255 211 106 / 0.8)); }
-.quest-countdown-low .quest-countdown-arc { stroke: #ff5d5d; filter: drop-shadow(0 0 0.3rem rgb(255 93 93 / 0.9)); }
-.quest-countdown-low { animation: quest-throb 1s ease-in-out infinite; }
-@keyframes quest-throb {
-  50% { transform: scale(1.08); }
-}
 .quest-tick { animation: quest-tick 0.35s ease-out both; }
 @keyframes quest-tick {
   from { transform: scale(1.4); opacity: 0.3; }
@@ -5052,12 +5022,12 @@ html.play-full .party-pause {
 .quest-step-top { position: absolute; inset: 0 0 auto 0; height: 1rem; border-radius: 1.2rem 1.2rem 0 0; background: rgb(255 255 255 / 0.35); }
 .quest-drop { opacity: 0; animation: quest-drop 0.7s cubic-bezier(0.55, 0, 0.9, 0.5) both; }
 @keyframes quest-drop {
-  0% { transform: translate(var(--sx), -30rem); opacity: 0; }
+  0% { transform: translate(var(--sx), var(--fy, -30rem)); opacity: 0; }
   10% { opacity: 1; }
   88% { transform: translate(0, 0.6rem); opacity: 1; }
   100% { transform: translate(0, 1.4rem); opacity: 0; }
 }
-.quest-purse { transform-origin: 50% 90%; animation: quest-m-bump 0.5s ease-out both; }
+.quest-purse { transform-origin: 50% 90%; animation: quest-m-bump 0.35s ease-out both; }
 @keyframes quest-m-bump {
   0%, 100% { transform: none; }
   40% { transform: scale(1.2, 0.86); }

@@ -4,12 +4,13 @@
  * room (shared/quest/activity.ts); this file is plain functions on its saved data.
  *
  * A round: a short card, then every piece's turn (last place first), then a minigame
- * everyone plays, then the payout. A turn: maybe a power-up, a roll, moving (stopping to
- * pick a way at a fork, to shop when passing the Shop, or to buy or skip the Box when
- * passing or landing on it with the marbles), then whatever the space does (a Box space
- * pays first, Start pays when landed on). On a line map the Box waits at the summit and
- * every goat that reaches it goes back to the start, then on with any steps left; on a loop
- * or a grid it's delivered to another spot once bought, and the buyer walks on.
+ * everyone plays (its card waits until everyone's ready or the host starts it), then the
+ * payout. A turn: maybe a power-up, a roll, moving (stopping to pick a way at a fork, to
+ * shop when passing the Shop, or to buy or skip the Box when passing or landing on it with
+ * the marbles), then whatever the space does (a Box space pays first, Start pays when
+ * landed on). On a line map the Box waits at the summit and every goat that reaches it goes
+ * back to the start, then on with any steps left; on a loop or a grid it's delivered to
+ * another spot once bought, and the buyer walks on.
  *
  * Before round 1 everyone picks (`pick`), while people are still arriving in the room (Quest
  * opens as soon as the host chooses it): solo, each person is their own team at once; with
@@ -54,7 +55,6 @@ export const SHOP_PRICES: Record<PowerUpId, number> = { double: 5, steady: 4, ga
 export const ROUND_CARD_MS = 3_500;
 export const ROLL_MS = 20_000;
 export const DECIDE_MS = 15_000;
-export const INTRO_MS = 15_000;
 export const PAYOUT_MS = 9_000;
 /** A piece nobody holds rolls, picks and passes by itself, after this long. */
 export const AUTO_MS = 1_500;
@@ -192,7 +192,7 @@ export interface QuestData {
   turnAt: number;
   turn: Turn | null;
   phase: Phase;
-  /** When this phase ends by itself (ms), or null (the pick step waits for the host). A minigame keeps its own. */
+  /** When this phase ends by itself (ms), or null (the pick step and a minigame's intro wait for the host). A minigame keeps its own. */
   until: number | null;
   events: QuestEvent[];
   nextEvent: number;
@@ -205,7 +205,7 @@ export interface QuestData {
   mg: Running | null;
   /** The TV's wheel that lands on the round's pick (`wheel`, shared/quest/wheel.ts). */
   wheel?: Wheel | null;
-  /** Who said Ready on the intro card. */
+  /** Who said Ready on the intro card: once everyone playing has, it starts (or when the host taps Start). */
   ready: string[];
   /** Minigames played, so none comes back until all have. */
   played: MinigameId[];
@@ -233,6 +233,8 @@ export type QuestMessage =
   | { t: 'duel'; piece: number; stakes: Stakes }
   | { t: 'pass' }
   | { t: 'ready' }
+  /** The host starts the round's minigame from its intro card, ready or not. */
+  | { t: 'start' }
   | { t: 'skip' }
   | { t: 'mg'; m: unknown }
   // The pick step: make a team, join one, leave it, pick its piece and color, and the host's Start.
@@ -283,6 +285,7 @@ export function parseMessage(raw: unknown): QuestMessage | null {
     case 'done':
     case 'pass':
     case 'ready':
+    case 'start':
     case 'skip':
     case 'make':
     case 'leave':
@@ -1035,7 +1038,7 @@ function relineup(d: QuestData, ctx: ActivityCtx): QuestData {
   return { ...d, mg: { ...mg, players: evenLineup(d, keep) ? keep : lineup(d, ctx.rand) } };
 }
 
-/** Everyone in the intro's lineup has said Ready. */
+/** Everyone in the intro's lineup has said Ready (a piece nobody's left on has nobody in it). */
 const allReady = (d: QuestData) => (d.mg?.players ?? everyone(d)).every((k) => d.ready.includes(k));
 
 /**
@@ -1156,6 +1159,11 @@ export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessa
     const next = { ...d, ready: [...d.ready, seat] };
     return { data: allReady(next) ? startMinigame(next, ctx) : next };
   }
+  if (msg.t === 'start') {
+    if (!host) return { error: 'Only the host can start the minigame.' };
+    if (d.phase !== 'intro') return { error: 'There’s no minigame to start.' };
+    return { data: startMinigame(d, ctx) };
+  }
   if (msg.t === 'skip') {
     if (!host) return { error: 'Only the host can skip a minigame.' };
     if (d.phase !== 'intro') return { error: 'There’s no minigame to skip.' };
@@ -1233,10 +1241,9 @@ export function timeout(d: QuestData, ctx: ActivityCtx): QuestData | null {
     case 'moved':
       return nextTurn(d, ctx);
     case 'wheel':
-      // The wheel has landed: now everyone sees which, on the intro card.
-      return { ...d, phase: 'intro', until: now + INTRO_MS };
-    case 'intro':
-      return startMinigame(d, ctx);
+      // The wheel has landed: now everyone sees which, on the intro card. No clock: it
+      // starts when everyone playing is ready, or when the host taps Start.
+      return { ...d, phase: 'intro', until: null };
     case 'faceoff':
       return startDuel(d, ctx);
     case 'payout':

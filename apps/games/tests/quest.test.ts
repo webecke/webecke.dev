@@ -10,7 +10,6 @@ import { dial, type DialData, type DialView } from '../shared/quest/minigames/di
 import { quickdraw, type DrawData } from '../shared/quest/minigames/quickdraw';
 import {
   BOX_PRICE,
-  INTRO_MS,
   BOX_SPACE_MARBLES,
   DECIDE_MS,
   MAX_PIECES,
@@ -466,6 +465,7 @@ describe('picking teams, pieces and colors', () => {
     expect(parseMessage({ t: 'move', who: 3, to: 'new' })).toBeNull();
     expect(parseMessage({ t: 'move', who: 'ben', to: 'away' })).toBeNull();
     expect(parseMessage({ t: 'go', extra: 1 })).toEqual({ t: 'go' });
+    expect(parseMessage({ t: 'start' })).toEqual({ t: 'start' });
     expect(parseMessage({ t: 'settings', settings: DEFAULT_SETTINGS })).toEqual({ t: 'settings', settings: DEFAULT_SETTINGS });
     expect(parseMessage({ t: 'settings', settings: { ...DEFAULT_SETTINGS, rounds: 7 } })).toBeNull();
     expect(parseMessage({ t: 'settings' })).toBeNull();
@@ -798,10 +798,10 @@ function toWheel(d: QuestData): QuestData {
   return d;
 }
 
-/** Plays every turn of the round out (a 1 each), past the wheel, to the minigame's intro card. */
+/** Plays every turn of the round out (a 1 each; a goat nobody plays rolls itself), past the wheel, to the minigame's intro card. */
 function toIntro(d: QuestData): QuestData {
   while (d.phase !== 'intro') {
-    if (d.phase === 'roll') d = rollA(d, 1);
+    if (d.phase === 'roll' && d.pieces[d.turn!.piece]!.players.length) d = rollA(d, 1);
     else d = wait(d);
   }
   return d;
@@ -834,7 +834,7 @@ describe('a round’s minigame', () => {
     d = { ...d, round: 4 };
     d = toIntro(firstTurn(d));
     d = { ...d, mg: { ...d.mg!, id: 'quickdraw' } };
-    d = wait(d); // nobody said ready: it starts anyway
+    d = send(d, 'ann', { t: 'start' }, true); // nobody said ready: the host starts it anyway
     const before = d.pieces.map((p) => p.marbles);
     d = wait(d); // GO
     const loser = d.pieces[1]!.players[0]!;
@@ -878,7 +878,7 @@ describe('a round’s minigame', () => {
     // It lands: the intro card, with its full wait.
     d = wait(d);
     expect(d.phase).toBe('intro');
-    expect(d.until).toBe(t + INTRO_MS);
+    expect(d.until).toBeNull();
     expect(view(d, looking('ann')).minigame!.id).toBe(pick);
     expect(view(d, looking(null)).wheel).toBeNull();
   });
@@ -895,13 +895,71 @@ describe('a round’s minigame', () => {
     expect(view(d, looking('ben')).minigame).toBeNull();
     d = wait(d);
     expect(d.phase).toBe('intro');
-    expect(d.until).toBe(t + INTRO_MS);
+    expect(d.until).toBeNull();
+  });
+
+  it('never starts by itself: no clock on the intro, for the phones or the TV', () => {
+    let d = toIntro(firstTurn(begin(['Ann', 'Ben', 'Cat'])));
+    expect(d.until).toBeNull();
+    expect(deadline(d)).toBeNull();
+    expect(view(d, looking(null)).endsIn).toBeNull();
+    expect(view(d, looking('ben')).endsIn).toBeNull();
+    t += 60 * 60_000;
+    expect(timeout(d, ctx())).toBeNull();
+    // Some ready still isn't everyone.
+    d = send(d, 'ben', { t: 'ready' });
+    t += 60 * 60_000;
+    expect(timeout(d, ctx())).toBeNull();
+    expect(d.phase).toBe('intro');
+  });
+
+  it('starts at the host’s Start, whoever’s ready', () => {
+    let d = toIntro(firstTurn(begin(['Ann', 'Ben', 'Cat'])));
+    d = send(d, 'cat', { t: 'ready' });
+    d = send(d, 'ann', { t: 'start' }, true);
+    expect(d.phase).toBe('minigame');
+    expect(d.mg!.players.sort()).toEqual(['ann', 'ben', 'cat']);
+    // A host who isn't on a team (watching) can start it too.
+    const e = toIntro(firstTurn(begin(['Ann', 'Ben', 'Cat'])));
+    expect(send(e, 'someone', { t: 'start' }, true).phase).toBe('minigame');
+  });
+
+  it('turns down Start from anyone but the host, and outside the intro', () => {
+    const c = start(seats('Ann', 'Ben'), DEFAULT_SETTINGS, ctx());
+    if ('error' in c) throw new Error(c.error);
+    expect(apply(c.data, 'ann', true, { t: 'start' }, ctx())).toHaveProperty('error');
+    let d = firstTurn(begin(['Ann', 'Ben', 'Cat']));
+    expect(d.phase).toBe('roll');
+    expect(apply(d, 'ann', true, { t: 'start' }, ctx())).toEqual({ error: 'There’s no minigame to start.' });
+    d = toIntro(d);
+    expect(apply(d, 'ben', false, { t: 'start' }, ctx())).toEqual({ error: 'Only the host can start the minigame.' });
+    expect(d.phase).toBe('intro');
+    d = send(d, 'ann', { t: 'start' }, true);
+    // Twice (a double tap): the minigame is on already.
+    expect(apply(d, 'ann', true, { t: 'start' }, ctx())).toEqual({ error: 'There’s no minigame to start.' });
+  });
+
+  it('starts at once when everyone playing is ready, a goat nobody plays aside', () => {
+    let d = firstTurn(begin(['Ann', 'Ben', 'Cat']));
+    // Cat leaves during the turns: their goat plays itself, and isn't in the minigame.
+    d = leave(d, 'cat', ctx());
+    d = toIntro(d);
+    expect(d.mg!.players.sort()).toEqual(['ann', 'ben']);
+    d = send(d, 'ben', { t: 'ready' });
+    expect(d.phase).toBe('intro');
+    d = send(d, 'ann', { t: 'ready' });
+    expect(d.phase).toBe('minigame');
+    // And when the last one not ready leaves the intro.
+    let e = toIntro(firstTurn(begin(['Ann', 'Ben', 'Cat'])));
+    e = send(send(e, 'ann', { t: 'ready' }), 'ben', { t: 'ready' });
+    e = leave(e, 'cat', ctx());
+    expect(e.phase).toBe('minigame');
   });
 
   it('starts the next round with last place first', () => {
     let d = toIntro(firstTurn(begin(['Ann', 'Ben', 'Cat'])));
     d = { ...d, pieces: d.pieces.map((p, i) => ({ ...p, boxes: [1, 0, 0][i]!, marbles: [0, 9, 2][i]! })) };
-    d = wait(d); // the minigame starts…
+    d = send(d, 'ann', { t: 'start' }, true); // the minigame starts…
     d = { ...d, mg: { ...d.mg!, id: 'quickdraw', data: { ...(d.mg!.data as DrawData), phase: 'done' } as DrawData } };
     d = wait({ ...d, phase: 'payout', until: t, mg: null, payout: { places: [], earned: [0, 0, 0], double: false } });
     expect(d.round).toBe(2);
@@ -927,7 +985,7 @@ describe('uneven teams', () => {
   function nextMinigame(d: QuestData): QuestData {
     for (let i = 0; i < 400; i++) {
       if (d.phase === 'minigame' && !d.mg!.duel) return d;
-      d = d.phase === 'roll' ? rollA(d, 1) : wait(d);
+      d = d.phase === 'roll' ? rollA(d, 1) : d.phase === 'intro' ? send(d, 'ann', { t: 'start' }, true) : wait(d);
     }
     throw new Error('No minigame');
   }

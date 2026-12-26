@@ -753,6 +753,7 @@ with the shelf's games going by while none is picked (`.party-marquee` in
   `src/games/tuned/awards.ts`: Clue of the night, Golden ear, Lost in space; its sounds
   play in time), Clash of Quips (who won the Grand Melee), Goat Royale and Rang Riot (`quick`: no drumroll, since
   everyone just watched it) use it; Quest has its own. A new game with places should too.
+  Each step's score is hidden until it counts up, as the step comes in (never a 0 while it waits).
   So phones don't give the winner away, a game may set `finaleMs` in its screens: while a
   TV is on, phones that saw the game end say "Look up!" that long first. The host's What
   next? is there throughout.
@@ -848,7 +849,13 @@ then marbles: they "won all the marbles".
 - **A round**: last place goes first (round 1 at random), one goat at a time; each rolls on
   their phone (20 seconds, then it rolls by itself), picks a way at a fork, shops and buys
   or skips the Box. Then
-  a minigame for everyone pays 10/7/5/3, then 1; the last 3 rounds pay double. 6, 10 or 15
+  a minigame for everyone pays 10/7/5/3, then 1; the last 3 rounds pay double. Its intro
+  card (`intro`) has **no clock** (`until` is null): it starts once everyone playing has
+  tapped Ready (`ready`), or when the host taps Start, ready or not (`start`; refused from
+  anyone else and outside the intro), and the host can swap it for another (`skip`).
+  Phones say "2 of 4 ready · waiting for Ann to start" (the room's host now, so whoever
+  takes host gets Start; the card offers Take over as host once the host's phone has been
+  away a while). 6, 10 or 15
   rounds; solo, pairs or threes (a team shares a goat, a purse and its power-ups, and takes
   turns rolling; its place in a minigame is its best player's). At most 8 pieces.
   **Uneven teams:** each team plays a round's minigame with as many people as the
@@ -865,7 +872,7 @@ then marbles: they "won all the marbles".
   pockets filling as they buy. Landing on a duel puts **Duel!** on the TV at once (`TvDuelPick`),
   with everyone who could be picked and what each has to lose. **Duels**: landing on one
   picks a rival, for up to 10 marbles or a Box if both have one; the TV shows a face-off
-  (`FACEOFF_MS`), then the two play a duel minigame. **Bonus Boxes** (an option) go to the
+  (`FACEOFF_MS`; the duel minigame's screens download meanwhile), then the two play a duel minigame. **Bonus Boxes** (an option) go to the
   minigame star, the marble finder and the duelist at the end.
 - **Minigames** (`shared/quest/minigames/`): each is a `Minigame` (`minigame.ts`: its rules
   as plain functions, like an activity's, and its places). Quest's own are **Dial** (Tuned
@@ -873,8 +880,11 @@ then marbles: they "won all the marbles".
   everyone's place). The rest are a game's rules fitted to a
   **kit** (`shared/quest/kits/`, screens in `src/games/quest/kits/`), in a few lines each:
   - **Speed duel** (`speedDuel`): a table game's own rules with 3 seconds a move (out of
-    time, a careless computer move is played for you). A duel is one board; a round pairs
-    everyone off at once (a computer takes the odd one out), winners first, together.
+    time, a careless computer move is played for you; a tap that comes after, or out of
+    turn, is let go quietly, not refused with an error). A duel is one board; a round pairs
+    everyone off at once (a computer takes the odd one out), winners first, together. Your
+    phone says when your board is over and the others are still playing; the TV says Draw
+    between a drawn board's players.
     **Speed Connect 4** (its board is Connect 4's plate, `connect4/Plate.tsx`), **Speed Dots**
     (a 3×3 board, `dots/draw.tsx`; one tap draws a line), **Speed Filler** (a 7×7 board it
     deals itself with Filler's own deal, `filler/Tiles.tsx`) and **Speed Tack** (classic
@@ -991,9 +1001,15 @@ then marbles: they "won all the marbles".
   die tumbling, goats hopping space by space (a bubble over the walking one counts down the
   spaces still to go, `steps`; slides don't count), what each space did, the counts in the
   standings moving as it happens. The big moments fill the screen (`moments/`): the round
-  card, whose turn it is, the **minigame wheel** (`Wheel.tsx`; see below), a minigame's intro (who's ready), the duel's face-off, a Box
-  bought (`BoxBought` with the Box opening, `box.tsx`), the payout (people who tie share a step, each with their own column and purse), and the final standings
-  with any bonus Boxes. They're set in the map's scene (`moments/scene.tsx`: Goat Mountain
+  card, whose turn it is, the **minigame wheel** (`Wheel.tsx`; see below), a minigame's intro (who's ready, and the host it's waiting for), the duel's face-off, a Box
+  bought (`BoxBought` with the Box opening, `box.tsx`), the payout (people who tie share a step, each with their own column and purse;
+  a podium too wide for the screen shrinks to fit), and the final standings with any bonus Boxes. The payout leaves the
+  standings showing beside it: each person's marbles fall into their purse one by one, last place first and the winner
+  last, and the purse's "+7" and their total in the standings tick up together as each lands (`moments/payoutPlan.ts`
+  says when, well within `PAYOUT_MS`; `tests/quest-payout.test.ts`), then the rows slide to their new order. The TV's
+  standings order and number places by the counts it has shown, so they never run ahead of the board, and rows slide
+  rather than jump. Numbers that count up on the TV (here and in the party's finale) are JavaScript (`src/countUp.ts`),
+  not a CSS counter, which Safari leaves on 0 until it's done; one shows its real total until its turn, never a 0. They're set in the map's scene (`moments/scene.tsx`: Goat Mountain
   at dusk, sunset over the Isles, space round the Station). On a map where the Box moves, the board then shows it drifting
   across the water to its new beach or beaming out and into its new room (`Delivery`). Sounds are made on the page (`sound.ts`), on until turned off.
   **The camera** follows whose turn it is: on a turn the board zooms in (1.8×) on that goat, a little

@@ -1,6 +1,6 @@
 /**
  * What Quest's TV moments share: the scene behind them (the map's; scene.tsx), a person's picture in a
- * ring of their color, a number that counts up, confetti and falling marbles, and stand-ins
+ * ring of their color, a number that counts up from its total before, confetti and falling marbles, and stand-ins
  * for the Box, a marble and a purse.
  *
  * Every size is in rem, so a moment grows with the TV's root font size (`data-tv`, src/tv.ts).
@@ -8,6 +8,7 @@
  * people who reduce motion get the settled card.
  */
 import { cn } from '@webecke/ui';
+import { useCountUp } from '../../../countUp';
 import { TheBox } from '../box';
 import { Marble } from '../marbles';
 import { TokenChip } from '../tokens';
@@ -209,21 +210,24 @@ export function Portrait({ picture, name, color, token, className, style }: Who 
 }
 
 /**
- * A number that counts up from 0 (CSS only), with the real number for screen readers. People
- * who reduce motion see the number straight away.
+ * A number that counts from `from` (the total before; 0 only when it really was 0) up to
+ * `value`, starting `delay` seconds after it's on screen, with the real number for screen
+ * readers. Until it starts it shows `from`, never a made-up 0. JavaScript, not CSS: Safari
+ * doesn't redraw a CSS counter as it animates. People who reduce motion see `value` at once.
  */
-export function CountUp({ value, delay = 0, ms = 1100, plus, className }: { value: number; delay?: number; ms?: number; plus?: boolean; className?: string }) {
+export function CountUp({ value, from = value, delay = 0, ms = 1100, plus, className }: { value: number; from?: number; delay?: number; ms?: number; plus?: boolean; className?: string }) {
+  const { n } = useCountUp({ from, to: value, delay, ms });
+  const sign = (x: number) => (plus && x >= 0 ? '+' : '');
   return (
     <span className={className}>
       <span className="sr-only">
-        {plus && value >= 0 ? '+' : ''}
+        {sign(value)}
         {value}
       </span>
-      <span
-        aria-hidden
-        className={cn('quest-count tabular-nums', plus && 'quest-count-plus')}
-        style={{ '--quest-n': value, animationDelay: `${delay}s`, animationDuration: `${ms}ms` } as Vars}
-      />
+      <span aria-hidden className="tabular-nums">
+        {sign(n)}
+        {n}
+      </span>
     </span>
   );
 }

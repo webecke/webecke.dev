@@ -17,6 +17,7 @@ import {
   ArrowRight,
   ArrowUp,
   Check,
+  Crown,
   Dices,
   Gift,
   Maximize,
@@ -24,6 +25,7 @@ import {
   Mountain,
   OctagonX,
   PartyPopper,
+  Play,
   ShoppingBag,
   SkipForward,
   Swords,
@@ -34,7 +36,7 @@ import {
   WifiOff,
   Loader2,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { MAX_POWER_UPS, POWER_UP_IDS, POWER_UPS, type PowerUpId } from '../../../shared/quest/items';
 import { MAP_H, MAP_IDS, MAP_W, stepsFrom, type QuestMap } from '../../../shared/quest/map';
@@ -57,12 +59,12 @@ import {
   type QuestView,
   type Teams,
   DELIVER_MS,
-  INTRO_MS,
   canPutBack,
 } from '../../../shared/quest/rules';
 import type { StreamPort } from '../../party/stream';
 import { trackPlay } from '../../plays';
 import { Link } from '../../router';
+import { useTimed } from '../../countUp';
 import { useFullscreen } from '../../tv';
 import { PowerUpIcon } from './art';
 import { ForkArrowBodies, ForkArrowHeads, QuestBoard, WayBadge } from './board/index';
@@ -83,9 +85,14 @@ import {
   MomentScene,
   Payout as PayoutMoment,
   Picking,
+  SLIDE_MS,
+  payoutPlan,
+  payoutTotals,
+  standingsOf,
   RoundCard,
   TurnBanner as MomentTurn,
   type BonusAward,
+  type PayoutPlan,
   type PayoutRow,
   type StandingRow,
   type Who,
@@ -930,6 +937,8 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
     case 'faceoff': {
       const duel = v.minigame?.duel;
       if (!duel) return null;
+      // The duel's screens come now, so they're here when it starts.
+      void loadMinigame(v.minigame!.id).catch(() => {});
       const mine = room.you !== null && [duel.a, duel.b].some((i) => v.pieces[i]?.players.some((q) => q.key === room.you));
       return (
         <Panel title="A duel!" icon={<Swords className="text-primary size-5" />}>
@@ -954,20 +963,29 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
       const ready = room.you !== null && mg.ready.includes(room.you);
       const playing = room.you !== null && mg.players.includes(room.you);
       const out = sitOutLine(v, room.you);
-      const readyButton = playing && (
-        <Button size="lg" onClick={() => act(send, { t: 'ready' })} disabled={disabled || ready} autoFocus>
-          {ready ? (
-            <>
-              <Check /> Ready
-            </>
-          ) : (
-            'I’m ready'
+      const readyButton = (playing || host) && (
+        <div className="flex flex-wrap gap-2">
+          {host && (
+            <Button size="lg" onClick={() => act(send, { t: 'start' })} disabled={disabled} autoFocus>
+              <Play /> Start
+            </Button>
           )}
-        </Button>
+          {playing && (
+            <Button size="lg" variant={host ? 'outline' : 'default'} onClick={() => act(send, { t: 'ready' })} disabled={disabled || ready} autoFocus={!host}>
+              {ready ? (
+                <>
+                  <Check /> Ready
+                </>
+              ) : (
+                'I’m ready'
+              )}
+            </Button>
+          )}
+        </div>
       );
       const status = (
         <>
-          {mg.ready.length} of {mg.players.length} ready · starts in <Countdown ms={v.endsIn} />
+          {mg.ready.length} of {mg.players.length} ready · {host ? 'start when you like' : `waiting for ${room.hostName || 'the host'} to start`}
         </>
       );
       // Practice: the minigame on this phone only, in place of this card (Practice.tsx).
@@ -981,7 +999,15 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
               <p className="text-muted-foreground text-sm">{mg.controls}</p>
               {readyButton}
               {practice}
-              <p className="text-muted-foreground text-sm">{status}</p>
+              <p className="text-muted-foreground text-sm" aria-live="polite">
+                {status}
+              </p>
+              {room.canTakeHost && (
+                // The host's phone has been away a while: someone else can take over and start it.
+                <Button variant="outline" onClick={() => send({ t: 'take-host' })} disabled={disabled} className="self-start">
+                  <Crown /> {room.hostName ? `${room.hostName} is away. Take over as host` : 'Take over as host'}
+                </Button>
+              )}
               {host && (
                 <Button variant="outline" onClick={() => act(send, { t: 'skip' })} disabled={disabled} className="self-start">
                   <SkipForward /> A different minigame
@@ -1194,7 +1220,7 @@ function Payout({ v, big }: { v: QuestView; big?: boolean }) {
                 <span className="w-6 tabular-nums">{place + 1 + pay.places.slice(0, place).reduce((n, t) => n + t.length - 1, 0)}</span>
                 <TeamChip p={v.pieces[i]!} className={big ? 'size-14' : 'size-9'} />
                 <span className="min-w-0 flex-1 truncate">{pieceName(v.pieces[i], i, big ? null : v.you)}</span>
-                <span className="font-semibold">+{pay.earned[i]}</span>
+                <span className="font-semibold tabular-nums">+{pay.earned[i]}</span>
               </li>
             )),
           )}
@@ -1236,13 +1262,42 @@ function Over({ v }: { v: QuestView }) {
   );
 }
 
-function Standings({ v, big, tv, counts }: { v: QuestView; big?: boolean; tv?: boolean; counts?: Playback['counts'] }) {
-  const list = v.pieces.map((p, i) => ({ p, i })).sort((a, b) => a.p.place - b.p.place);
+/**
+ * The TV's standings: the counts as the board has shown them (`usePlayback`), in the order
+ * and places those counts give, so they never run ahead of the board. During a payout the
+ * marbles tick up as each one lands in its purse (the same plan as the moment's), and once
+ * the last has landed the rows slide to their new order.
+ */
+function TvStandings({ v, counts, payout }: { v: QuestView; counts: Playback['counts']; payout: { plan: PayoutPlan; since: number; earned: number[] } | null }) {
+  const shown = v.pieces.map((p, i) => ({ marbles: counts[i]?.marbles ?? p.marbles, boxes: counts[i]?.boxes ?? p.boxes }));
+  const after = shown.map((c) => c.marbles);
+  const pay = useTimed(
+    (t) => (payout ? { marbles: payoutTotals(payout.plan, after, payout.earned, t), settled: t >= payout.plan.settle } : null),
+    payout ? payout.plan.settle + 0.05 : 0,
+    payout?.since,
+  );
+  if (!pay) return <Standings v={v} big tv counts={shown} rank={shown} />;
+  const ticking = shown.map((c, i) => ({ ...c, marbles: pay.marbles[i] ?? c.marbles }));
+  const before = payout ? shown.map((c, i) => ({ ...c, marbles: payoutTotals(payout.plan, after, payout.earned, 0)[i]! })) : shown;
+  return <Standings v={v} big tv counts={ticking} rank={pay.settled ? ticking : before} />;
+}
+
+/**
+ * Everyone's place, Boxes and marbles. `counts` are the numbers to show (the TV's lag the
+ * game's) and `rank` the ones to order by (by default the game's places); rows slide to a
+ * new order rather than jump.
+ */
+function Standings({ v, big, tv, counts, rank }: { v: QuestView; big?: boolean; tv?: boolean; counts?: Playback['counts']; rank?: Playback['counts'] }) {
+  const ranked = rank && rank.length === v.pieces.length ? standingsOf(rank) : null;
+  const list = (ranked ? ranked.order : v.pieces.map((_, i) => i).sort((a, b) => v.pieces[a]!.place - v.pieces[b]!.place)).map((i) => ({ p: v.pieces[i]!, i, place: ranked ? ranked.place[i]! : v.pieces[i]!.place }));
+  const ol = useRef<HTMLOListElement>(null);
+  useSlide(ol);
   return (
-    <ol className={cn('flex flex-col', big ? 'gap-2' : 'gap-1.5')} aria-label="Standings">
-      {list.map(({ p, i }) => (
+    <ol ref={ol} className={cn('flex flex-col', big ? 'gap-2' : 'gap-1.5')} aria-label="Standings">
+      {list.map(({ p, i, place }) => (
         <li
           key={i}
+          data-slide={i}
           className={cn(
             'flex items-center gap-3 rounded-2xl px-3',
             tv ? 'gap-2 bg-white/10 px-2 py-1.5 text-lg' : 'bg-muted/50 py-1.5',
@@ -1250,7 +1305,7 @@ function Standings({ v, big, tv, counts }: { v: QuestView; big?: boolean; tv?: b
             !p.players.length && 'opacity-60',
           )}
         >
-          <span className="w-5 text-center font-bold tabular-nums">{p.place}</span>
+          <span className="w-5 text-center font-bold tabular-nums">{place}</span>
           <TeamChip p={p} className={tv ? 'size-11' : 'size-9'} />
           {tv ? (
             <span className="flex min-w-0 flex-1 flex-col leading-tight">
@@ -1288,6 +1343,36 @@ function Standings({ v, big, tv, counts }: { v: QuestView; big?: boolean; tv?: b
       )}
     </ol>
   );
+}
+
+/**
+ * Slides each row (`data-slide`, a key) from where it was to where it is now when the list's
+ * order changes, instead of jumping. People who reduce motion see them jump.
+ */
+function useSlide(list: RefObject<HTMLElement | null>) {
+  const tops = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const still = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for (const row of el.querySelectorAll<HTMLElement>('[data-slide]')) {
+      const k = row.dataset.slide!;
+      const top = row.offsetTop;
+      const was = tops.current.get(k);
+      tops.current.set(k, top);
+      if (was === undefined || was === top || still || typeof row.animate !== 'function') continue;
+      // The one going up passes over the one going down, which dims as they cross.
+      const up = was > top;
+      row.animate(
+        [
+          { transform: `translateY(${was - top}px)`, zIndex: up ? 1 : 0, opacity: 1 },
+          { opacity: up ? 1 : 0.3, offset: 0.45 },
+          { transform: 'none', zIndex: up ? 1 : 0, opacity: 1 },
+        ],
+        { duration: SLIDE_MS, easing: 'cubic-bezier(0.3, 0.9, 0.3, 1)' },
+      );
+    }
+  });
 }
 
 /** Bumps its children when `n` changes: a count going up or down. */
@@ -1556,7 +1641,6 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
   const t = v.turn;
   const people = Object.fromEntries(v.pieces.flatMap((p) => p.players.map((q) => [q.key, { name: q.name, picture: q.picture }])));
   const mg = v.minigame;
-  void room;
 
   useCueOn(`${v.round}-${v.phase === 'round'}`, v.phase === 'round' ? 'round' : null, sound.play);
   useCueOn(`${v.round}-${v.turnAt}-${t?.piece ?? -1}`, t && v.phase === 'roll' ? 'turn' : null, sound.play);
@@ -1565,12 +1649,34 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
   const draw = mg?.id === 'quickdraw' && v.phase === 'minigame' ? (mg.view as { phase?: string; taps?: unknown[] } | null) : null;
   useCueOn(`draw-${draw?.phase ?? ''}`, draw?.phase === 'go' ? 'go' : null, sound.play);
   useCueOn(`draw-taps-${draw?.taps?.length ?? 0}`, draw?.taps?.length ? 'land' : null, sound.play);
-  useTicks(v.endsIn, v.phase === 'roll' || v.phase === 'intro' || v.phase === 'fork' || v.phase === 'box' || v.phase === 'duel', sound.play);
+  useTicks(v.endsIn, v.phase === 'roll' || v.phase === 'fork' || v.phase === 'box' || v.phase === 'duel', sound.play);
 
   // A team as the big moments show it: its piece in its color, and its name.
   const who = (i: number): Who => ({ name: pieceName(v.pieces[i], i), token: v.pieces[i]?.token ?? null, color: colorOf(v.pieces[i]) });
   const pieceOfKey = (k: string) => v.pieces.findIndex((p) => p.players.some((q) => q.key === k));
-  const introLeft = useSecondsLeft(v.phase === 'intro' ? v.endsIn : null);
+  // Who starts the minigame: the room's host now, in their team's color if they're on one.
+  const hostWho = (): Who => {
+    const seat = room.seats.find((s) => s.key === room.host);
+    const i = pieceOfKey(room.host);
+    return { name: room.hostName || 'The host', picture: seat?.picture ?? null, color: i >= 0 ? colorOf(v.pieces[i]) : undefined };
+  };
+  // The payout: who gets what, when each marble lands, and when it started, shared by the
+  // moment's purses and the standings beside it so they tick up together.
+  const pay = v.phase === 'payout' ? v.payout : null;
+  const payRows = useMemo(() => {
+    if (!pay) return null;
+    let place = 1;
+    const rows: PayoutRow[] = [];
+    for (const group of pay.places) {
+      for (const i of group) rows.push({ key: String(i), ...who(i), place, marbles: pay.earned[i] ?? 0, double: pay.double });
+      place += group.length;
+    }
+    return rows;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [v.round, JSON.stringify(pay), JSON.stringify(v.pieces.map((p) => [p.token, p.color, p.players.map((q) => q.name)]))]);
+  const payPlan = useMemo(() => (payRows ? payoutPlan(payRows) : null), [payRows]);
+  const paySince = useMemo(() => (pay ? performance.now() : 0), [pay ? v.round : null]); // eslint-disable-line react-hooks/exhaustive-deps
+  const payout = pay && payRows && payPlan ? { rows: payRows, plan: payPlan, since: paySince, earned: pay.earned } : null;
 
   if (v.phase === 'pick')
     return (
@@ -1607,6 +1713,8 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
       </main>
     );
 
+  // A duel's screens come during the face-off, so they're here when it starts.
+  if (v.phase === 'faceoff' && mg) void loadMinigame(mg.id).catch(() => {});
   // The big moments fill the whole TV; the minigame itself sits beside the standings.
   let moment: ReactNode = null;
   let over: ReactNode = null;
@@ -1628,8 +1736,7 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
           const i = pieceOfKey(k);
           return { name: people[k]?.name ?? '', picture: people[k]?.picture ?? null, color: i >= 0 ? colorOf(v.pieces[i]) : undefined, ready: mg.ready.includes(k) };
         })}
-        secondsLeft={introLeft ?? 0}
-        seconds={INTRO_MS / 1000}
+        host={hostWho()}
         teams={
           mg.out.length
             ? v.pieces
@@ -1660,18 +1767,11 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
         <MinigameTv id={mg.id} view={mg.view} people={people} players={mg.players} you={null} send={() => {}} stream={stream} disabled colors={Object.fromEntries(mg.players.map((k) => [k, colorOf(v.pieces[pieceOfKey(k)])]))} />
       </div>
     );
-  } else if (v.phase === 'payout' && v.payout) {
-    const pay = v.payout;
-    let place = 1;
-    const rows: PayoutRow[] = [];
-    for (const group of pay.places) {
-      for (const i of group) rows.push({ key: String(i), ...who(i), place, marbles: pay.earned[i] ?? 0, double: pay.double });
-      place += group.length;
-    }
-    moment = <PayoutMoment key={`payout-${v.round}`} rows={rows} />;
+  } else if (v.phase === 'payout' && payout) {
+    moment = <PayoutMoment key={`payout-${v.round}`} rows={payout.rows} plan={payout.plan} since={payout.since} beside />;
   } else if (v.phase === 'bonus' || v.phase === 'over') {
     // One card from the bonus Boxes to the winner, so it doesn't start over between them.
-    const rows: StandingRow[] = v.pieces.map((p, i) => ({ key: String(i), ...who(i), boxes: p.boxes, marbles: p.marbles }));
+    const rows: StandingRow[] = v.pieces.map((p, i) => ({ key: String(i), ...who(i), boxes: p.boxes, marbles: p.marbles, boxesBefore: p.boxes - v.bonus.filter((b) => b.pieces.includes(i)).length }));
     const bonus: BonusAward[] = v.bonus.flatMap((b) => b.pieces.map((i) => ({ title: b.title, ...who(i) })));
     moment = <FinalStandings key="final" rows={rows} bonus={bonus} />;
   }
@@ -1763,7 +1863,8 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
         </div>
       )}
 
-      <aside className="quest-glass absolute top-4 right-4 bottom-4 flex w-[calc(17%-1rem)] flex-col gap-3 rounded-[2rem] p-4">
+      {/* Over the payout too, so its marbles can be seen landing in the totals. */}
+      <aside className={cn('quest-glass absolute top-4 right-4 bottom-4 flex w-[calc(17%-1rem)] flex-col gap-3 rounded-[2rem] p-4', moment && payout && 'z-30')}>
         <div className="flex items-center justify-between gap-1">
           {corner}
           <span className="flex items-center">
@@ -1791,7 +1892,7 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
           </span>
         </p>
         <div className="min-h-0 flex-1 overflow-hidden">
-          <Standings v={v} big tv counts={play.counts} />
+          <TvStandings v={v} counts={play.counts} payout={moment ? payout : null} />
         </div>
         {!connected && (
           <p className="flex items-center gap-2 opacity-75">
