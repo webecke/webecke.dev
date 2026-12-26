@@ -36,6 +36,8 @@ export interface WatchGame<Q, A> {
   rounds: number;
   /** The round's question, from the minigame's seed and the round (0 first): the same on every page. */
   question(seed: number, round: number): Q;
+  /** How long "Round 2 of 3" stays up before each show (`WATCH_READY_MS` if left out): shorter for a show that opens with a get-ready of its own (Stop the Clock's Ready, Set, Go). */
+  readyMs?: number;
   /** How long the TV's show runs. */
   showMs(q: Q): number;
   /** How long phones have to answer after the show (with `answerDuring`, ignored); a question's own if a function. */
@@ -120,7 +122,7 @@ export function watchGame<Q, A>(game: WatchGame<Q, A>): Minigame<WatchData, Watc
   };
 
   const round = (d: WatchData, r: number, now: number): WatchData => {
-    const showAt = now + WATCH_READY_MS;
+    const showAt = now + (game.readyMs ?? WATCH_READY_MS);
     const q = questionOf({ seed: d.seed, round: r });
     const showEnd = showAt + game.showMs(q);
     const answerEnd = game.answerDuring ? showEnd : showEnd + (typeof game.answerMs === 'function' ? game.answerMs(q) : game.answerMs);

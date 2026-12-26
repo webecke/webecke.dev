@@ -2,19 +2,29 @@
  * Stop the Clock on the TV and the phones (shared/quest/minigames/stopclock.ts), on the
  * watch kit's screens (`../kits/watch.tsx`).
  *
- * - **TV:** a big stopwatch counting up beside the target. After 3 seconds its digits and
- *   hand fade away and a "?" takes their place. At the reveal the stopwatch runs up to the
- *   target, and a timeline around it shows where everyone let go: a needle sweeps across,
- *   dropping each face where they let go, and the closest gets a crown.
- * - **Phone:** one big button. Hold it, let go on the target (Space or Enter on a
- *   keyboard). The phone times it on its own clock from the show's start.
+ * - **TV:** each show opens with "Hold your button!", then Ready, Set, Go (a tick on each,
+ *   higher on Go), beside the stopwatch at 0.00, and everyone's face lit as their phone's
+ *   button goes down (phones stream it: `{ r: round, h: 1 }`, again every second, so a TV
+ *   that joins late catches up). On Go the stopwatch counts up beside the target. After 3
+ *   seconds its digits and hand fade away and a "?" takes their place; faces get a check as
+ *   they let go. At the reveal the stopwatch runs up to the target, and a timeline around
+ *   it shows where everyone let go: a needle sweeps across, dropping each face where they
+ *   let go, and the closest gets a crown.
+ * - **Phone:** one big button. "Hold the button now!" until it's held, Ready, Set and Go in
+ *   step with the TV, then let go on the target (Space or Enter on a keyboard). The phone
+ *   times it on its own clock from Go. Letting go before Go, or while the digits show, asks
+ *   you to hold again; pressing after Go is fine, and still counts from Go.
  */
 import { Avatar, cn } from '@webecke/ui';
-import { Crown, Hand } from 'lucide-react';
+import { Check, Crown, Hand } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { CLOCK_POINTS, clockGap, type ClockQuestion } from '../../../../shared/quest/minigames/stopclock';
+import type { WatchView } from '../../../../shared/quest/kits/watch';
+import { CLOCK_BEAT_MS, CLOCK_GO_MS, CLOCK_POINTS, clockGap, clockLetGo, clockStage, type ClockQuestion, type ClockStage } from '../../../../shared/quest/minigames/stopclock';
+import { useInPractice } from '../kits/practice';
 import { watchScreens, type AnswerProps, type ShowProps } from '../kits/watch';
-import { screenNow } from '../../../party/clock';
+import { screenNow, useScreenNow } from '../../../party/clock';
+import type { StreamPort } from '../../../party/stream';
+import { playNote } from '../sound';
 import { nameOf, type MinigameProps } from './types';
 
 /** How long the digits take to fade out once they start. */
@@ -52,6 +62,55 @@ function useFrameNow(on: boolean) {
     return () => cancelAnimationFrame(id);
   }, [on]);
   return now;
+}
+
+/** A phone's button, up or down, as it streams it to the TVs. */
+interface HoldNote {
+  r: number;
+  h: 0 | 1;
+}
+/** A phone says it again this often while it's in the show, so a TV that joins late knows. */
+const HOLD_EVERY_MS = 1_000;
+/** A TV that hears nothing from a phone for this long counts it as not holding. */
+const HOLD_STALE_MS = 2_500;
+
+/** Who's holding their button this round, as their phones stream it, for the TV. */
+function useHolding(stream: StreamPort | undefined, round: number) {
+  const [heard, setHeard] = useState<{ round: number; seats: Map<string, { h: boolean; at: number }> }>(() => ({ round, seats: new Map() }));
+  useEffect(() => {
+    if (!stream) return;
+    return stream.listen((from, m) => {
+      const o = m as Partial<HoldNote> | null;
+      if (from === null || o?.r !== round || (o.h !== 0 && o.h !== 1)) return;
+      setHeard((x) => {
+        const seats = new Map(x.round === round ? x.seats : []);
+        seats.set(from, { h: o.h === 1, at: performance.now() });
+        return { round, seats };
+      });
+    });
+  }, [stream, round]);
+  return (seat: string) => {
+    const s = heard.round === round ? heard.seats.get(seat) : undefined;
+    return !!s && s.h && performance.now() - s.at < HOLD_STALE_MS;
+  };
+}
+
+/** The TV's tick on Ready and Set, and a higher note on Go, as each comes (not one a TV joins halfway through). */
+function useCountInSound(stage: ClockStage, into: number, goAt: number, round: number) {
+  const practice = useInPractice();
+  const played = useRef<string | null>(null);
+  useEffect(() => {
+    if (practice || stage === 'hold' || stage === 'run') return;
+    const key = `${round}:${stage}`;
+    if (played.current === key) return;
+    played.current = key;
+    const since = into - (goAt - (stage === 'ready' ? 2 : stage === 'set' ? 1 : 0) * CLOCK_BEAT_MS);
+    if (since > 250) return;
+    if (stage === 'go') playNote(1318.5, 0.4, { gain: 0.2 });
+    else playNote(659.3, 0.14);
+    // Only a new stage plays.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage, round]);
 }
 
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -197,33 +256,119 @@ function Stopwatch({ frac, seconds, digits, seen, done, className }: WatchFace) 
 
 /* ---------------------------------------------------------------- the TV */
 
-function ClockShow({ clue, truth, answers, startAt, endAt, round, p }: ShowProps<ClockQuestion, number>) {
+function ClockShow({ clue, truth, answers, startAt, endAt, round, stream, p }: ShowProps<ClockQuestion, number>) {
   const start = useSteadyStart(startAt, round);
   if (truth !== null) return <ClockReveal clue={clue} truth={truth} answers={answers ?? []} p={p} />;
-  return <ClockLive clue={clue} start={start} endAt={endAt} />;
+  return <ClockLive clue={clue} start={start} endAt={endAt} round={round} stream={stream} p={p} />;
 }
 
-/** The show: the stopwatch counting up beside the target, then the time hidden. */
-function ClockLive({ clue, start, endAt }: { clue: ClockQuestion; start: number; endAt: number }) {
+const LEAD_WORD: Record<'ready' | 'set', string> = { ready: 'Ready…', set: 'Set…' };
+
+/**
+ * The show: "Hold your button!", Ready, Set, Go beside the stopwatch at 0.00; then the
+ * stopwatch counting up from Go beside the target, then the time hidden. Everyone's face
+ * beside it, lit while they hold and checked once they've let go.
+ */
+function ClockLive({ clue, start, endAt, round, stream, p }: { clue: ClockQuestion; start: number; endAt: number; round: number; stream?: StreamPort; p: MinigameProps }) {
   const now = useFrameNow(true);
-  const ms = Math.max(0, now - start);
+  const into = now - start;
+  const stage = clockStage(clue, into);
+  const lead = stage === 'hold' || stage === 'ready' || stage === 'set';
+  const ms = Math.max(0, into - clue.goAt);
   const seen = ms < clue.fadeAt ? 1 : Math.max(0, 1 - (ms - clue.fadeAt) / FADE_MS);
   const over = now >= endAt;
   const target = clockText(clue.target);
+  const holding = useHolding(stream, round);
+  useCountInSound(stage, into, clue.goAt, round);
+  const targetLine = (
+    <p className="text-3xl font-semibold opacity-80">
+      Let go at <span className="font-heading quest-gold-text text-5xl font-bold tabular-nums">{target}</span> seconds
+    </p>
+  );
   return (
-    <div className="absolute inset-0 flex items-center justify-center gap-[4%]">
-      <Stopwatch frac={ms / clue.target} seconds={clue.target / 1000} digits={clockText(ms)} seen={seen} className="h-full max-h-[36rem] min-h-0 shrink drop-shadow-2xl" />
-      <div className="flex shrink-0 flex-col items-center gap-2 text-center" role="status">
-        <p className="text-4xl font-semibold opacity-80">Let go at</p>
-        <p className="font-heading quest-gold-text text-[9rem] leading-none font-bold tabular-nums">{target}</p>
-        <p className="text-3xl font-semibold opacity-80">seconds</p>
-        <p
-          key={over ? 'over' : seen > 0 ? 'watch' : 'feel'}
-          className={cn('quest-qd-pop mt-8 rounded-full px-7 py-3 text-3xl font-bold', over ? 'bg-rose-500 text-white' : seen > 0 ? 'bg-white/10' : 'bg-(--brand-accent) text-slate-950')}
-        >
-          {over ? 'Time!' : seen > 0 ? 'Watch it count…' : 'Now feel it…'}
-        </p>
+    <div className="absolute inset-0 flex items-center gap-8">
+      <div className="flex h-full min-w-0 flex-1 items-center justify-center gap-[4%]">
+        <Stopwatch frac={ms / clue.target} seconds={clue.target / 1000} digits={clockText(ms)} seen={seen} className="h-full max-h-[30rem] min-h-0 shrink drop-shadow-2xl" />
+        <div className="flex w-[27rem] shrink-0 flex-col items-center gap-2 text-center" role="status">
+          {stage === 'hold' ? (
+            <>
+              <p key="hold" className="quest-qd-pop font-heading text-7xl leading-none font-bold text-balance">
+                Hold your button!
+              </p>
+              <p className="mt-4 text-3xl font-semibold opacity-80">Then Ready, Set, Go…</p>
+              {targetLine}
+            </>
+          ) : stage === 'ready' || stage === 'set' ? (
+            <>
+              <p key={stage} className="quest-qd-pop font-heading text-[7rem] leading-none font-bold">
+                {LEAD_WORD[stage]}
+              </p>
+              <p className="mt-4 text-3xl font-semibold opacity-80">Keep holding!</p>
+              {targetLine}
+            </>
+          ) : stage === 'go' ? (
+            <>
+              <p key="go" className="quest-qd-pop font-heading text-[9rem] leading-none font-bold text-emerald-400">
+                Go!
+              </p>
+              {targetLine}
+            </>
+          ) : (
+            <>
+              <p className="text-4xl font-semibold opacity-80">Let go at</p>
+              <p className="font-heading quest-gold-text text-[9rem] leading-none font-bold tabular-nums">{target}</p>
+              <p className="text-3xl font-semibold opacity-80">seconds</p>
+              <p
+                key={over ? 'over' : seen > 0 ? 'watch' : 'feel'}
+                className={cn('quest-qd-pop mt-8 rounded-full px-7 py-3 text-3xl font-bold', over ? 'bg-rose-500 text-white' : seen > 0 ? 'bg-white/10' : 'bg-(--brand-accent) text-slate-950')}
+              >
+                {over ? 'Time!' : seen > 0 ? 'Watch it count…' : 'Now feel it…'}
+              </p>
+            </>
+          )}
+        </div>
       </div>
+      <Holders p={p} holding={holding} lead={lead} />
+    </div>
+  );
+}
+
+/** Everyone's face beside the show: lit while their button's down, a check once they've let go. */
+function Holders({ p, holding, lead }: { p: MinigameProps; holding: (seat: string) => boolean; lead: boolean }) {
+  const v = p.view as WatchView;
+  const seats = v.totals.map((t) => t.seat);
+  const done = new Set(v.answered);
+  const size = seats.length <= 6 ? '4.5rem' : seats.length <= 12 ? '3.5rem' : '2.75rem';
+  const held = seats.filter((k) => !done.has(k) && holding(k)).length;
+  return (
+    <div className="flex w-64 shrink-0 flex-col items-center gap-4">
+      <p className="text-2xl font-semibold tabular-nums opacity-80">{lead ? `${held} of ${seats.length} holding` : `${done.size} of ${seats.length} let go`}</p>
+      <ul className="flex flex-wrap content-center justify-center gap-3" aria-label="Who's holding and who's let go">
+        {seats.map((k) => {
+          const isDone = done.has(k);
+          const isHeld = !isDone && holding(k);
+          return (
+            <li key={k} className="relative" title={`${nameOf(p, k)}${isDone ? ', let go' : isHeld ? ', holding' : ''}`}>
+              <span
+                className={cn('block shrink-0 rounded-full p-1 transition-[opacity,box-shadow]', !isDone && !isHeld && 'opacity-35')}
+                style={{
+                  background: p.colors?.[k] ?? '#64748b',
+                  width: size,
+                  height: size,
+                  boxShadow: isHeld ? '0 0 0 0.2rem #34d399, 0 0 1.2rem 0.3rem rgb(52 211 153 / 0.55)' : undefined,
+                }}
+              >
+                <Avatar name={nameOf(p, k)} src={p.people[k]?.picture ?? null} className="size-full" />
+              </span>
+              {isDone ? (
+                <Check className="absolute -right-1 -bottom-1 size-7 rounded-full bg-emerald-500 p-1 text-white" aria-hidden />
+              ) : isHeld ? (
+                <Hand className="absolute -right-1 -bottom-1 size-7 rounded-full bg-emerald-500 p-1 text-white" aria-hidden />
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
@@ -478,37 +623,53 @@ function Timeline({ marks, closest, truth, p, still }: { marks: { seat: string; 
 
 /* ---------------------------------------------------------------- the phone */
 
-/** One big button: hold it, let go on the target. */
-function ClockAnswer({ clue, open, answer, startAt, endAt, round }: AnswerProps<ClockQuestion>) {
+/** One big button: hold it from before Go, let go on the target. */
+function ClockAnswer({ clue, open, answer, startAt, endAt, round, stream }: AnswerProps<ClockQuestion>) {
   const start = useSteadyStart(startAt, round);
   const [held, setHeld] = useState(false);
-  const [soon, setSoon] = useState(false);
+  const [note, setNote] = useState<'wait' | 'soon' | null>(null);
   const heldRef = useRef(false);
   const done = useRef(false);
   const target = clockText(clue.target);
   const send = useRef(answer);
   send.current = answer;
-  const live = useRef({ start, endAt, open, fadeAt: clue.fadeAt });
-  live.current = { start, endAt, open, fadeAt: clue.fadeAt };
+  const go = start + clue.goAt;
+  const live = useRef({ go, endAt, open, clue });
+  live.current = { go, endAt, open, clue };
+  // Up or down, to the TVs (who's holding): now, and again every second while in the show.
+  const tell = useRef(() => {});
+  tell.current = () => {
+    if (!done.current) stream?.send({ r: round, h: heldRef.current ? 1 : 0 } satisfies HoldNote);
+  };
+  useEffect(() => {
+    tell.current();
+    const id = setInterval(() => tell.current(), HOLD_EVERY_MS);
+    return () => clearInterval(id);
+  }, [stream, round]);
+  // Ready, Set, Go in step with the TV: ticks until just after Go, then still.
+  const ticked = useScreenNow(screenNow() < go + CLOCK_GO_MS + 100, 50);
+  const stage = clockStage(clue, Math.max(ticked, screenNow()) - start);
+  const lead = stage === 'hold' || stage === 'ready' || stage === 'set';
 
   const press = () => {
     if (done.current || !live.current.open || heldRef.current) return;
     heldRef.current = true;
     setHeld(true);
-    setSoon(false);
+    setNote(null);
     navigator.vibrate?.(12);
+    tell.current();
   };
   const release = () => {
     if (!heldRef.current || done.current) return;
     heldRef.current = false;
     setHeld(false);
-    const now = screenNow();
-    const ms = now - live.current.start;
-    // While the digits still show, nobody means it: hold again.
-    if (ms < live.current.fadeAt) return setSoon(true);
+    tell.current();
+    // From Go. Before it, or while the digits still show, nobody means it: hold again.
+    const r = clockLetGo(live.current.clue, screenNow() - live.current.go);
+    if (typeof r !== 'number') return setNote(r);
     done.current = true;
     navigator.vibrate?.(30);
-    send.current(Math.round(ms));
+    send.current(r);
   };
 
   // Space or Enter on a keyboard, held the same way.
@@ -534,28 +695,45 @@ function ClockAnswer({ clue, open, answer, startAt, endAt, round }: AnswerProps<
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const letGoAt = (
+    <>
+      Let go at <b className="tabular-nums">{target}</b> seconds
+    </>
+  );
+  const big = stage === 'hold' ? (held ? 'Keep holding…' : 'Hold the button now!') : stage === 'ready' ? 'Ready…' : stage === 'set' ? 'Set…' : stage === 'go' ? 'Go!' : null;
   return (
     <div className="flex flex-col items-center gap-4">
-      <p className="flex min-h-[3.5rem] items-center justify-center text-center text-lg text-balance" role="status">
-        <span>
-          {soon ? (
+      <div className="flex min-h-[8rem] flex-col items-center justify-center gap-1 text-center text-lg text-balance" role="status">
+        {big && (
+          <p key={big} className={cn('quest-qd-pop font-heading font-bold', stage === 'hold' ? 'text-4xl' : 'text-5xl', stage === 'go' && 'text-emerald-500', stage === 'hold' && !held && 'text-rose-500')}>
+            {big}
+          </p>
+        )}
+        <p>
+          {lead ? (
+            held ? (
+              <>{letGoAt} after Go</>
+            ) : note === 'wait' ? (
+              <span className="font-semibold text-rose-500">Not yet! Hold it until Go.</span>
+            ) : stage === 'hold' ? (
+              <>Then let go at <b className="tabular-nums">{target}</b> seconds after Go</>
+            ) : (
+              <span className="font-semibold text-rose-500">Hold the button now!</span>
+            )
+          ) : note === 'soon' ? (
             <span className="font-semibold text-rose-500">Too soon! Hold it again.</span>
           ) : held ? (
-            <>
-              Let go at <b className="tabular-nums">{target}</b> seconds
-            </>
+            letGoAt
           ) : (
-            <>
-              Hold the button, then let go at <b className="tabular-nums">{target}</b> seconds.
-            </>
+            <>Hold the button, then let go at <b className="tabular-nums">{target}</b> seconds.</>
           )}
-        </span>
-      </p>
+        </p>
+      </div>
       <button
         type="button"
         disabled={!open}
         aria-pressed={held}
-        aria-label={held ? `Holding. Let go at ${target} seconds` : `Hold, then let go at ${target} seconds`}
+        aria-label={held ? `Holding. Let go at ${target} seconds after Go` : `Hold, then let go at ${target} seconds after Go`}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture?.(e.pointerId);
           press();
@@ -567,18 +745,22 @@ function ClockAnswer({ clue, open, answer, startAt, endAt, round }: AnswerProps<
         className={cn(
           'relative flex aspect-square w-[min(78vw,20rem)] touch-none flex-col items-center justify-center gap-2 rounded-full text-white shadow-2xl transition-[transform,background-color,box-shadow] duration-150 select-none [-webkit-touch-callout:none] [-webkit-user-select:none] focus-visible:ring-4 focus-visible:ring-offset-4 focus-visible:outline-none disabled:opacity-50',
           held ? 'scale-95 bg-emerald-500 shadow-emerald-500/50 ring-8 ring-emerald-300/60' : 'bg-rose-600 hover:bg-rose-500',
+          !held && lead && 'ring-8 ring-rose-400/60',
         )}
       >
         <Hand className={cn('size-16 transition-transform', held && 'scale-90')} aria-hidden />
         <span className="font-heading text-5xl font-bold">{held ? 'Holding…' : 'HOLD'}</span>
-        <span className="text-lg opacity-90">{held ? 'Let go on time' : 'Press and hold'}</span>
+        <span className="text-lg opacity-90">{held ? (lead ? 'Wait for Go' : 'Let go on time') : 'Press and hold'}</span>
       </button>
-      <p className="text-muted-foreground text-center text-sm">Watch the TV. The clock vanishes after 3 seconds.</p>
+      <p className="text-muted-foreground text-center text-sm">Watch the TV. The clock starts on Go and vanishes 3 seconds later.</p>
     </div>
   );
 }
 
 export default watchScreens<ClockQuestion, number>({
+  // The show's own Ready, Set, Go follows "Round 2 of 3", and says who's holding.
+  readyCount: false,
+  ownAnswered: true,
   Show: ClockShow,
   Answer: ClockAnswer,
   label: (a, truth) => gapText(clockGap(truth, a as number)),

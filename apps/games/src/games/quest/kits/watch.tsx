@@ -6,16 +6,22 @@
  *   again, with `truth`), everyone's answers and points, and the totals so far.
  * - **Phone:** "Watch the TV!" during the show (unless the game answers during it), the
  *   game's answer, then your points and place.
- * - **Practice:** the TV's screen, small, over the phone's, on this phone only.
+ * - **Practice:** the TV's screen, small, over the phone's, on this phone only. A game's
+ *   `Answer` and `Show` can talk over a stream (Stop the Clock's who's holding): in a practice
+ *   run that's a loop on this page (`PracticeLoop`), from your phone's screen to the small TV.
  */
 import { Avatar, cn } from '@webecke/ui';
 import { Check, Crown } from 'lucide-react';
-import { useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import type { WatchView } from '../../../../shared/quest/kits/watch';
 import { screenNow, useScreenNow } from '../../../party/clock';
 import { nameOf, useClockBeeps, type MinigameProps, type MinigameScreens } from '../minigames/types';
 import { RulesPractice, useInPractice } from './practice';
 import { showStartOf, steadyStart, type ShowStart } from './watch-clock';
+
+/** The room's stream, as minigames get it (src/party/stream.ts). */
+type StreamPort = NonNullable<MinigameProps['stream']>;
+type Heard = Parameters<StreamPort['listen']>[0];
 
 /** When the show starts and ends, on this page's clock. */
 export interface ShowClock {
@@ -32,6 +38,8 @@ export interface ShowProps<C, T> extends ShowClock {
   answers: { seat: string; answer: unknown; points: number }[] | null;
   /** When this phase ends, on this page's clock (at the reveal, when it goes). */
   phaseEndAt: number;
+  /** What the players' `Answer`s stream, heard with their seats (missing where there's none). */
+  stream?: StreamPort;
   p: MinigameProps;
 }
 
@@ -44,6 +52,8 @@ export interface AnswerProps<C> extends ShowClock {
   round: number;
   /** When answers close, on this page's clock. */
   answerEndAt: number;
+  /** Live, never-saved messages to the TVs' `Show` (missing where there's none). */
+  stream?: StreamPort;
 }
 
 /** `P`: what a phone's `clue` is, for a game whose phones get a `playerClue` of their own. */
@@ -56,6 +66,30 @@ export interface WatchScreens<C, T, P = C> {
   truthLabel(truth: T): string;
   /** Your own answer on your phone at the reveal ("You let go at 9.88"); left out, it isn't shown. */
   mine?(answer: unknown, truth: T, points: number): string;
+  /** `false`: the TV's "Round 2 of 3" leaves out its 3, 2, 1, for a show that counts in itself. */
+  readyCount?: false;
+  /** `true`: the game's `Show` says who's answered itself, so the TV leaves out its list beside the show. */
+  ownAnswered?: true;
+}
+
+/**
+ * A practice run's stream: what this phone's `Answer` sends, its `Show` above hears, as from
+ * you. A loop on this page; nothing leaves it.
+ */
+const PracticeStream = createContext<StreamPort | undefined>(undefined);
+
+function PracticeLoop({ you, children }: { you: string; children: ReactNode }) {
+  const port = useMemo<StreamPort>(() => {
+    const heard = new Set<Heard>();
+    return {
+      send: (m) => heard.forEach((fn) => fn(you, m)),
+      listen: (fn) => {
+        heard.add(fn);
+        return () => void heard.delete(fn);
+      },
+    };
+  }, [you]);
+  return <PracticeStream.Provider value={port}>{children}</PracticeStream.Provider>;
 }
 
 /**
@@ -83,6 +117,8 @@ export function watchScreens<C, T, P = C>(g: WatchScreens<C, T, P>): MinigameScr
     const v = p.view as WatchView;
     const clock = useClock(v);
     const now = useNow(v.phase === 'answer' || v.phase === 'show', 250);
+    const loop = useContext(PracticeStream);
+    const stream = p.stream ?? loop;
     const [sent, setSent] = useState<number | null>(null);
     const answered = !!v.you?.answered || sent === v.round;
     const open = v.phase === 'answer' || (v.answerDuring && v.phase === 'show');
@@ -126,6 +162,7 @@ export function watchScreens<C, T, P = C>(g: WatchScreens<C, T, P>): MinigameScr
           startAt={clock.startAt}
           endAt={clock.endAt}
           answerEndAt={clock.answerEndAt}
+          stream={stream}
           answer={(a) => {
             if (answered) return;
             setSent(v.round);
@@ -142,16 +179,26 @@ export function watchScreens<C, T, P = C>(g: WatchScreens<C, T, P>): MinigameScr
     const now = useNow(v.phase === 'ready' || v.phase === 'answer', 250);
     // The answer time's alerts (useClockBeeps), on a real TV only: a practice run's "TV" is a phone.
     const practice = useInPractice();
+    const loop = useContext(PracticeStream);
+    const stream = p.stream ?? loop;
     useClockBeeps(v.phase === 'answer' && !practice ? clock.answerEndAt : null, String(v.round));
     if (v.phase === 'ready')
       return (
         <Center p={p}>
-          <p className="text-3xl font-semibold opacity-80">
-            Round {v.round + 1} of {v.rounds}
-          </p>
-          <p key={v.round} className="quest-qd-pop font-heading text-8xl font-bold tabular-nums">
-            {Math.max(1, Math.ceil((clock.startAt - now) / 1000))}
-          </p>
+          {g.readyCount === false ? (
+            <p key={v.round} className="quest-qd-pop font-heading text-7xl font-bold">
+              Round {v.round + 1} of {v.rounds}
+            </p>
+          ) : (
+            <>
+              <p className="text-3xl font-semibold opacity-80">
+                Round {v.round + 1} of {v.rounds}
+              </p>
+              <p key={v.round} className="quest-qd-pop font-heading text-8xl font-bold tabular-nums">
+                {Math.max(1, Math.ceil((clock.startAt - now) / 1000))}
+              </p>
+            </>
+          )}
           <Answered p={p} v={v} />
         </Center>
       );
@@ -169,16 +216,24 @@ export function watchScreens<C, T, P = C>(g: WatchScreens<C, T, P>): MinigameScr
         </p>
         <div className="flex min-h-0 w-full flex-1 gap-8">
           <div className="relative min-h-0 min-w-0 flex-1">
-            {showing && <g.Show clue={v.clue as C} truth={revealed ? (v.truth as T) : null} round={v.round} answers={v.answers} startAt={clock.startAt} endAt={clock.endAt} phaseEndAt={clock.phaseEndAt} p={p} />}
+            {showing && <g.Show clue={v.clue as C} truth={revealed ? (v.truth as T) : null} round={v.round} answers={v.answers} startAt={clock.startAt} endAt={clock.endAt} phaseEndAt={clock.phaseEndAt} stream={stream} p={p} />}
           </div>
-          {revealed ? <Reveal p={p} v={v} label={(a, pts) => g.label(a, v.truth as T, pts)} /> : v.phase === 'answer' || v.answerDuring ? <Answered p={p} v={v} side /> : null}
+          {revealed ? <Reveal p={p} v={v} label={(a, pts) => g.label(a, v.truth as T, pts)} /> : v.phase === 'answer' || (v.answerDuring && !g.ownAnswered) ? <Answered p={p} v={v} side /> : null}
         </div>
       </div>
     );
   }
 
   // Practice: the show on a small TV above your phone's answer, all on this phone.
-  return { Phone, Tv, Practice: (p) => <RulesPractice p={p} Phone={Phone} show={Tv} /> };
+  return {
+    Phone,
+    Tv,
+    Practice: (p) => (
+      <PracticeLoop you={p.you}>
+        <RulesPractice p={p} Phone={Phone} show={Tv} />
+      </PracticeLoop>
+    ),
+  };
 }
 
 /** Competition rank: a tie shares the better place. */
