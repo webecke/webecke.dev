@@ -1,4 +1,6 @@
 // Buzzy Bee's rules.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { plausible } from '../shared/arcade';
 import { testDb } from './d1';
@@ -239,5 +241,13 @@ describe("Buzzy Bee's leaderboard", () => {
     expect(raw.prepare('select count(*) as n from arcade_scores').get()).toEqual({ n: 0 });
     expect((await call(env, ann, '/api/dash/scores', { day, score: 50, reached: 2, seconds: 60 })).status).toBe(200);
     expect(raw.prepare('select count(*) as n from buzzybee_scores').get()).toEqual({ n: 1 });
+  });
+
+  it('makes no sound for passing a trunk: only the flap and the bonk', () => {
+    // A chime on every trunk got annoying; the puff and the +1 show it instead. The
+    // page's sounds are Web Audio, so this reads the code rather than running it.
+    const read = (file: string) => readFileSync(resolve(__dirname, '../src/games/buzzybee', file), 'utf8');
+    expect(read('sound.ts').match(/^ {4}(\w+)\(\) \{$/gm)?.map((m) => m.trim())).toEqual(['flap() {', 'bonk() {']);
+    expect(read('BuzzyBeePlay.tsx').match(/play\('(\w+)'\)/g)).toEqual(["play('flap')", "play('bonk')"]);
   });
 });
