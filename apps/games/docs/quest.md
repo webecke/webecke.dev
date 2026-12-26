@@ -182,13 +182,14 @@ fork has a short, steep way (fewer spaces, more Thorns) and a long, easy one.
 offered a Box: buy it or skip it, then go back to the start. Arrive with less and you go
 back to the start anyway, with your marbles. Land right on the summit (no steps left) and
 it pays 10 marbles first, so 10 can be enough to buy. Steps left over keep going from the
-start: a 6 with 4 to go at the summit walks 4 more from the bottom. The slide down isn't a
-landing, so it doesn't pay Start's marbles. So a climb is only worth making if you saved up, and "two spaces from the top
+start: a 6 with 4 to go at the summit walks 4 more from the bottom, and gets nothing for the
+slide. A goat that ends its move right on the summit lands on Start at the bottom, so it gets
+Start's 8 marbles too, once it's down (after the summit's 10 and the Box offer). So a climb is only worth making if you saved up, and "two spaces from the top
 with 14 marbles" is a real worry. Buying one tears the Box open on the TV: inside, a Box.
 
 | Space | What it does |
 | --- | --- |
-| **Start** | +8 marbles for landing on it (not for passing it, or starting there) |
+| **Start** | +8 marbles for landing on it (not for passing it, or starting there). On Goat Mountain, ending a move right on the summit counts: you slide down and land on Start |
 | **Marbles** | +3 marbles |
 | **Thorns** | −3 marbles (never below 0) |
 | **Power-up** | A random power-up, free |
