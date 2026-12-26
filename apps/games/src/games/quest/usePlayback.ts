@@ -19,6 +19,7 @@ import { MAPS } from '../../../shared/quest/maps/index';
 import { BOX_PRICE, showMs, type QuestEvent, type QuestView } from '../../../shared/quest/rules';
 import { AIR, movePlan, slideAlong, wayLength } from './board/motion';
 import type { Cue } from './sound';
+import { screenPerf, screenSleep } from '../../party/clock';
 
 export interface Playback {
   /**
@@ -153,7 +154,7 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
     const plan = movePlan(map, { path, ...(slid ? { slide: true } : {}) });
     if (plan.slide) return glide(piece, path, plan.ms * speed, blown);
     const ms = (plan.ms / legs) * speed;
-    const t0 = performance.now();
+    const t0 = screenPerf();
     let landed = 0;
     // One space landed on: one fewer to go.
     const land = (n: number) => {
@@ -165,7 +166,7 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
         sound.current('hop');
         setAt(piece, { from: path[i]!, to: path[i]!, t: 1 });
         land(i);
-        await sleep(t0 + i * ms - performance.now());
+        await sleep(t0 + i * ms - screenPerf());
       }
       return settleHop(piece);
     }
@@ -203,7 +204,7 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
     setState((s) => ({ ...s, trip: { from: path[0]!, to: path[legs]! } }));
     const lens = path.slice(1).map((s, i) => Math.max(1, wayLength(map, path[i]!, s)));
     const total = lens.reduce((a, b) => a + b, 0);
-    const t0 = performance.now();
+    const t0 = screenPerf();
     await frames((now) => {
       const p = Math.min(1, Math.max(0, (now - t0) / ms));
       let d = slideAlong(p) * total;
@@ -220,11 +221,11 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
   /** Calls `step` every frame until it says it's done (or the page goes). */
   function frames(step: (now: number) => boolean): Promise<void> {
     return new Promise<void>((done) => {
-      const frame = (now: number) => {
+      const frame = () => {
         if (!alive.current) return done();
-        // A frame's time is when the frame began, which can be a little before the move did:
-        // each step counts from its start no lower than 0.
-        if (step(now)) done();
+        // On the screens' clock, so a move holds while the game is paused. Each step counts
+        // from its start no lower than 0.
+        if (step(screenPerf())) done();
         else requestAnimationFrame(frame);
       };
       requestAnimationFrame(frame);
@@ -266,4 +267,4 @@ function tally(counts: Playback['counts'], e: QuestEvent): Playback['counts'] {
   return c;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = screenSleep;

@@ -14,6 +14,7 @@ import { Crown, Hand } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { CLOCK_POINTS, clockGap, type ClockQuestion } from '../../../../shared/quest/minigames/stopclock';
 import { watchScreens, type AnswerProps, type ShowProps } from '../kits/watch';
+import { screenNow } from '../../../party/clock';
 import { nameOf, type MinigameProps } from './types';
 
 /** How long the digits take to fade out once they start. */
@@ -39,13 +40,13 @@ function useSteadyStart(startAt: number, round: number) {
   return r.current.at;
 }
 
-/** This page's clock, every frame while `on`. */
+/** This page's clock (the screens', which holds while the game is paused), every frame while `on`. */
 function useFrameNow(on: boolean) {
-  const [now, setNow] = useState(Date.now);
+  const [now, setNow] = useState(screenNow);
   useEffect(() => {
     if (!on) return;
     let id = requestAnimationFrame(function tick() {
-      setNow(Date.now());
+      setNow(screenNow());
       id = requestAnimationFrame(tick);
     });
     return () => cancelAnimationFrame(id);
@@ -251,9 +252,9 @@ function spanFor(gaps: number[]): number {
 
 /** The reveal: the stopwatch runs up to the target, and the timeline shows where everyone let go. */
 function ClockReveal({ clue, truth, answers, p }: { clue: ClockQuestion; truth: number; answers: { seat: string; answer: unknown }[]; p: MinigameProps }) {
-  const [shownAt] = useState(Date.now);
+  const [shownAt] = useState(screenNow);
   const [still] = useState(reducedMotion);
-  const now = useFrameNow(!still && Date.now() - shownAt < RUN_UP_MS + 100);
+  const now = useFrameNow(!still && screenNow() - shownAt < RUN_UP_MS + 100);
   const t = still ? 1 : Math.min(1, (now - shownAt) / RUN_UP_MS);
   const eased = 1 - (1 - t) ** 3;
   const ms = clue.fadeAt + (truth - clue.fadeAt) * eased;
@@ -501,7 +502,7 @@ function ClockAnswer({ clue, open, answer, startAt, endAt, round }: AnswerProps<
     if (!heldRef.current || done.current) return;
     heldRef.current = false;
     setHeld(false);
-    const now = Date.now();
+    const now = screenNow();
     const ms = now - live.current.start;
     // While the digits still show, nobody means it: hold again.
     if (ms < live.current.fadeAt) return setSoon(true);

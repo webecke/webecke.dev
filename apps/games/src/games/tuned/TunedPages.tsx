@@ -61,6 +61,7 @@ import { MAX_ROUNDS } from '../../../shared/tuned/game';
 import { CodeJoin } from '../../components/CodeJoin';
 import { Finale } from '../../party/Finale';
 import { placesOf } from '../../party/beats';
+import { screenNow, useScreenNow } from '../../party/clock';
 import { useOpenParty } from '../../party/open';
 import { listNames } from '../../party/words';
 import { Link } from '../../router';
@@ -167,16 +168,14 @@ export function TunedBanner({ tv = false, children }: { tv?: boolean; children?:
   );
 }
 
-/** Seconds left on the phase's clock, counting down from when the game's answer arrived, or null for no clock. */
+/**
+ * Seconds left on the phase's clock, counting down from when the game's answer arrived, or
+ * null for no clock. On the screens' clock, so it holds while a party's host has it paused.
+ */
 function useSecondsLeft(timeLeft: number | null, stamp: number): number | null {
-  const [now, setNow] = useState(() => Date.now());
-  const got = useRef({ stamp, at: Date.now() });
-  if (got.current.stamp !== stamp) got.current = { stamp, at: Date.now() };
-  useEffect(() => {
-    if (timeLeft === null) return;
-    const t = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(t);
-  }, [timeLeft, stamp]);
+  const got = useRef({ stamp, at: screenNow() });
+  if (got.current.stamp !== stamp) got.current = { stamp, at: screenNow() };
+  const now = useScreenNow(timeLeft !== null);
   return timeLeft === null ? null : Math.max(0, Math.ceil((got.current.at + timeLeft - Math.max(now, got.current.at)) / 1000));
 }
 

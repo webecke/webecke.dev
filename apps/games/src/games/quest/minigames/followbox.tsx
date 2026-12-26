@@ -20,6 +20,7 @@ import { FOLLOW_INTRO_MS, followShowMs, type FollowPlayerClue, type FollowQuesti
 import { BoxDefs, ClosedBody } from '../box';
 import { Marble } from '../marbles';
 import { watchScreens, type AnswerProps, type ShowProps } from '../kits/watch';
+import { screenNow, screenTimeout } from '../../../party/clock';
 import { nameOf, type MinigameProps } from './types';
 
 /** Each spot's color (on the TV's floor and the phone's buttons), left to right. */
@@ -201,17 +202,16 @@ function FollowShow({ clue: q, truth, round, answers, startAt, p }: ShowProps<Fo
   const showMs = followShowMs(q);
   // After the show the places close up, to make room for what the kit shows beside it.
   const doneAt = startAt + showMs;
-  const [after, setAfter] = useState(() => Date.now() >= doneAt);
+  const [after, setAfter] = useState(() => screenNow() >= doneAt);
   useEffect(() => {
-    const wait = doneAt - Date.now();
+    const wait = doneAt - screenNow();
     if (wait <= 0) return setAfter(true);
     setAfter(false);
-    const id = setTimeout(() => setAfter(true), wait);
-    return () => clearTimeout(id);
+    return screenTimeout(() => setAfter(true), wait);
   }, [doneAt]);
   // When the reveal reached this page.
   const revealAt = useRef<number | null>(null);
-  if (truth !== null && revealAt.current === null) revealAt.current = Date.now();
+  if (truth !== null && revealAt.current === null) revealAt.current = screenNow();
   if (truth === null) revealAt.current = null;
 
   useLayoutEffect(() => {
@@ -227,7 +227,7 @@ function FollowShow({ clue: q, truth, round, answers, startAt, p }: ShowProps<Fo
   useLayoutEffect(() => {
     let raf = 0;
     const draw = () => {
-      const now = Date.now();
+      const now = screenNow();
       const t = Math.max(0, now - startAt);
       const r = revealAt.current === null ? null : now - revealAt.current;
       const settle = easeInOut(clamp01((now - doneAt) / SETTLE_MS));

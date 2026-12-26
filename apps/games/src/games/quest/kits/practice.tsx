@@ -16,6 +16,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ActivityCtx } from '../../../../shared/party/activity';
 import type { Minigame } from '../../../../shared/quest/minigame';
 import type { MinigameProps, PracticeProps } from '../minigames/types';
+import { screenNow, screenTimeout } from '../../../party/clock';
 import { PRACTICE_COMPUTER, practiceLooking, practiceRand, practiceSend, practiceStart, practiceTick } from './practice-run';
 
 export interface PracticeRun {
@@ -28,11 +29,12 @@ export interface PracticeRun {
 
 /**
  * A minigame's rules on this phone: `players` start it (you first), `setup` can change the
- * start (Dial's computer clue), and the rules' clock runs on this page's timers.
+ * start (Dial's computer clue), and the rules' clock runs on this page's timers, on the
+ * screens' clock, so a practice run holds while the party's host has the game paused.
  */
 export function usePracticeRun<D>(game: Minigame<D>, players: string[], setup?: (d: D, ctx: ActivityCtx) => D): PracticeRun {
   const [d, setD] = useState(() => {
-    const now = Date.now();
+    const now = screenNow();
     const first = practiceStart(game, players, now);
     return setup ? setup(first, { now: new Date(now), rand: practiceRand }) : first;
   });
@@ -43,14 +45,13 @@ export function usePracticeRun<D>(game: Minigame<D>, players: string[], setup?: 
     const due = game.deadline(d);
     if (due === null) return;
     // A timer may come a moment early: it counts as its deadline, so the run never stalls.
-    const id = setTimeout(() => setD((x) => practiceTick(game, x, Math.max(Date.now(), due))), Math.max(0, due - Date.now()));
-    return () => clearTimeout(id);
+    return screenTimeout(() => setD((x) => practiceTick(game, x, Math.max(screenNow(), due))), Math.max(0, due - screenNow()));
   }, [game, d]);
 
   const you = players[0]!;
   const send = useCallback(
     (raw: unknown) => {
-      const c = practiceSend(game, current.current, you, raw, Date.now());
+      const c = practiceSend(game, current.current, you, raw, screenNow());
       if ('error' in c) return c.error;
       current.current = c.data;
       setD(c.data);
@@ -60,7 +61,7 @@ export function usePracticeRun<D>(game: Minigame<D>, players: string[], setup?: 
   );
   // A view for each change, as the room sends one: its times are from then.
   const views = useMemo(() => {
-    const now = Date.now();
+    const now = screenNow();
     return { view: game.view(d, practiceLooking(you, players, now)), tvView: game.view(d, practiceLooking(null, players, now, true)) };
     // `players` is fixed for a run.
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -19,6 +19,7 @@ import { EmergencyFrame, EmergencySplash, FixList, SABOTAGE_WORDS, SabotageIcon,
 import { DiverBadge } from './art';
 import { MiniMap, StationMap } from './MapView';
 import { HelmetMark, useLeft } from './parts';
+import { screenNow, screenTimeout } from '../../party/clock';
 import { JobDialog } from './Minigames';
 import { NOBODY_NEAR, Stage, type Me, type Near, type Snap } from './Stage';
 
@@ -103,7 +104,7 @@ export function PlayField({
       if (what === 'use' && near.use) {
         if (near.use.kind === 'bell') return send({ t: 'bell' });
         send({ t: 'open', id: near.use.id });
-        setJob({ id: near.use.id, at: Date.now() });
+        setJob({ id: near.use.id, at: screenNow() });
       }
       if (what === 'report' && near.report) send({ t: 'report', key: near.report });
       if (what === 'kill' && near.kill) {
@@ -194,9 +195,10 @@ export function PlayField({
 
   const finishJob = () => {
     if (!job) return;
-    const wait = Math.max(0, job.at + MIN_TASK_MS + 150 - Date.now());
+    // On the screens' clock, so a party's pause doesn't count and nothing's sent under the cover.
+    const wait = Math.max(0, job.at + MIN_TASK_MS + 150 - screenNow());
     const id = job.id;
-    setTimeout(() => {
+    screenTimeout(() => {
       send({ t: 'done', id });
       setJob(null);
     }, Math.max(wait, 500));

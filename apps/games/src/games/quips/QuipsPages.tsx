@@ -32,6 +32,7 @@ import {
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { Finale } from '../../party/Finale';
 import { placesOf } from '../../party/beats';
+import { screenNow, useScreenNow } from '../../party/clock';
 import { trackPlay } from '../../plays';
 import { Link } from '../../router';
 import { useFullscreen } from '../../tv';
@@ -58,16 +59,12 @@ function Panel({ title, icon, children, className }: { title?: ReactNode; icon?:
 
 /** The phase's clock, counting down from when the view arrived. */
 function Countdown({ timeLeft, stamp, className }: { timeLeft: number | null; stamp: number; className?: string }) {
-  const [now, setNow] = useState(() => Date.now());
-  const got = useRef({ stamp, at: Date.now() });
-  if (got.current.stamp !== stamp) got.current = { stamp, at: Date.now() };
-  useEffect(() => {
-    if (timeLeft === null) return;
-    const t = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(t);
-  }, [timeLeft, stamp]);
+  // On the screens' clock: it holds while a party's host has the game paused.
+  const got = useRef({ stamp, at: screenNow() });
+  if (got.current.stamp !== stamp) got.current = { stamp, at: screenNow() };
+  const now = useScreenNow(timeLeft !== null);
   if (timeLeft === null) return null;
-  const secs = Math.max(0, Math.ceil((got.current.at + timeLeft - now) / 1000));
+  const secs = Math.max(0, Math.ceil((got.current.at + timeLeft - Math.max(now, got.current.at)) / 1000));
   return (
     <span
       className={cn('inline-flex items-center gap-1 font-mono text-lg font-bold tabular-nums', secs <= 5 && 'text-destructive', className)}

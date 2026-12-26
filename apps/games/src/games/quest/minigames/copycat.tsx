@@ -38,6 +38,7 @@ import {
 } from '../../../../shared/quest/minigames/copycat';
 import { haptic } from '../../waddle/haptics';
 import { useNow, watchScreens, type AnswerProps, type ShowProps } from '../kits/watch';
+import { screenNow, screenTimeout } from '../../../party/clock';
 import { playMiss, playNote } from '../sound';
 import { PADS, PadMarble } from './copycat-art';
 import { nameOf, type MinigameProps } from './types';
@@ -380,11 +381,11 @@ function Answer({ clue, open, answer, answerEndAt }: AnswerProps<CopycatPlayerCl
     return () => clearTimeout(id);
   }, [flash]);
 
-  // Time nearly up: send what's there.
-  useEffect(() => {
-    const id = setTimeout(() => tapsRef.current.length > 0 && send(tapsRef.current), Math.max(0, answerEndAt - Date.now() - 700));
-    return () => clearTimeout(id);
-  }, [answerEndAt, send]);
+  // Time nearly up: send what's there (on the screens' clock, like `answerEndAt`).
+  useEffect(
+    () => screenTimeout(() => tapsRef.current.length > 0 && send(tapsRef.current), Math.max(0, answerEndAt - screenNow() - 700)),
+    [answerEndAt, send],
+  );
 
   // Keys 1 to 4, Backspace to undo, Enter to send what's there.
   useEffect(() => {

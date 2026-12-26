@@ -10,8 +10,9 @@
  */
 import { Avatar, cn } from '@webecke/ui';
 import { Check, Crown } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import type { WatchView } from '../../../../shared/quest/kits/watch';
+import { screenNow, useScreenNow } from '../../../party/clock';
 import { nameOf, type MinigameProps, type MinigameScreens } from '../minigames/types';
 import { RulesPractice, useInPractice } from './practice';
 import { showStartOf, steadyStart, type ShowStart } from './watch-clock';
@@ -57,11 +58,14 @@ export interface WatchScreens<C, T, P = C> {
   mine?(answer: unknown, truth: T, points: number): string;
 }
 
-/** The view's times, on this page's clock. */
+/**
+ * The view's times, on this page's clock: the screens' clock, which holds while the party's
+ * host has the game paused (src/party/clock.ts). A show's `Show` and `Answer` draw by it too.
+ */
 function useClock(v: WatchView): ShowClock & { answerEndAt: number; phaseEndAt: number } {
   const start = useRef<ShowStart | null>(null);
   return useMemo(() => {
-    const now = Date.now();
+    const now = screenNow();
     start.current = steadyStart(start.current, showStartOf(v, now));
     const startAt = start.current.at;
     return { startAt, endAt: startAt + v.showMs, answerEndAt: now + v.answerEndsIn, phaseEndAt: now + (v.endsIn ?? 0) };
@@ -69,15 +73,8 @@ function useClock(v: WatchView): ShowClock & { answerEndAt: number; phaseEndAt: 
   }, [v]);
 }
 
-export function useNow(on: boolean, every = 100) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!on) return;
-    const id = setInterval(() => setNow(Date.now()), every);
-    return () => clearInterval(id);
-  }, [on, every]);
-  return now;
-}
+/** The screens' time, every `every` ms while `on`. */
+export const useNow = (on: boolean, every = 100) => useScreenNow(on, every);
 
 const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th'}`;
 
