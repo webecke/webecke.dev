@@ -7,16 +7,20 @@
  * Every bee takes off at GO (the first flap is free), so they're all in one meadow at the
  * same moment, and each phone streams where its bee is (`BeeAt`). The TV (`Field`) draws
  * that meadow from the seed, at the time into the run the phones say (`paceOf`), with
- * everyone's bee on it. The race's meadow ramps up from trunk 25 (`BUZZYBEE_OPTIONS`).
+ * everyone's bee on it, as wide as the stage allows, so the trunks they've passed stay in view
+ * behind them. Each bee's name sits beside it; where bees bunch up the names move to the next
+ * free place above or below, with a line to their bee, and never cover each other
+ * (`placeTags`). The race's meadow ramps up from trunk 25 (`BUZZYBEE_OPTIONS`).
  */
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { BEE_RY, BEE_X, GRAVITY, GROUND_Y, MAX_FALL, WORLD_H, WORLD_W, flap, glide, newRun, scrollSpeed, step, type BeeEvent, type BeeState } from '../../../../shared/buzzybee';
+import { BEE_RY, BEE_X, GRAVITY, GROUND_Y, MAX_FALL, TRUNK_W, WORLD_H, WORLD_W, flap, glide, newRun, scrollSpeed, step, type BeeEvent, type BeeState, type Trunk } from '../../../../shared/buzzybee';
 import { BUZZYBEE_OPTIONS } from '../../../../shared/quest/minigames/buzzybee';
 import { useKeys } from '../../arcade/Arcade';
 import { DAY, NIGHT, advanceFx, draw, drawBee, drawMeadow, freshFx, puff } from '../../buzzybee/draw';
 import { haptic } from '../../waddle/haptics';
-import { scoreRaceScreens, type ScoreFieldProps, type ScoreRunProps } from '../kits/race';
+import { scoreRaceScreens, useBoxSize, type ScoreFieldProps, type ScoreRunProps } from '../kits/race';
 import { inkOn } from '../props';
+import { placeTags, type Tag } from './field-layout';
 import { paceOf, timeOf } from './pace';
 import { screenNow, screenPerf } from '../../../party/clock';
 
@@ -28,6 +32,10 @@ const STREAM_MS = 80;
 const LATE_MS = 1_000;
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
+
+/** The TV's name tags, in the page's rem (which grows with the TV). */
+const TAG_REM = 1.05;
+const rem = () => (typeof document === 'undefined' ? 16 : parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
 
 const isNight = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-color-scheme: dark)').matches;
 
@@ -171,17 +179,30 @@ interface Flier {
   quiet?: boolean;
 }
 
+/** The TV's meadow ends here, just before where the run deals its next trunk (`WORLD_W + 60`), so none pops in. */
+const VIEW_RIGHT = WORLD_W + 56;
+/** It's as wide as the stage allows, between a phone's meadow and this. */
+const VIEW_MOST = 800;
+
 /**
  * The race on the TV: the meadow the phones fly, from the seed, scrolled to the time since
- * GO, and everyone's bee in it, ringed and named in their team's color. A bee that bumps
- * tumbles to the grass and drifts away behind.
+ * GO, and everyone's bee in it, ringed and named in their team's color. It fills the
+ * stage: the meadow's full height, and as wide as there's room for, the trunks the bees
+ * have flown past staying in view behind them. A bee that bumps tumbles to the grass and
+ * drifts away behind.
  */
 function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [box, size] = useBoxSize<HTMLDivElement>();
+  // The meadow's full height, as wide as the box allows.
+  const k = size.h > 0 ? Math.min(size.h / WORLD_H, size.w / WORLD_W) : 0;
+  const span = k > 0 ? Math.min(VIEW_MOST, Math.max(WORLD_W, size.w / k)) : WORLD_W;
   // GO on this page's clock: time's up is the run's length after it.
   const goAt = useMemo(() => screenNow() + view.endsIn - view.runMs, [view]);
-  const live = useRef({ view, goAt, players, colors, people });
-  live.current = { view, goAt, players, colors, people };
+  // Names the same size on screen whatever the meadow's scale: a little over the page's rem.
+  const tagPx = useMemo(() => rem() * TAG_REM, [size]);
+  const live = useRef({ view, goAt, players, colors, people, tagPx });
+  live.current = { view, goAt, players, colors, people, tagPx };
   const fliers = useRef(new Map<string, Flier>());
 
   useEffect(() => {
@@ -207,11 +228,14 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
     let meadow: BeeState | null = null;
     // The seed the meadow was dealt from: the run's own `seed` is its dice, and moves on as trunks are dealt.
     let meadowSeed: number | null = null;
+    // Every trunk the meadow has dealt, where it stands along the meadow: the run lets go
+    // of those it's past, and the TV shows them behind the bees.
+    const dealt = new Map<number, Trunk & { along: number }>();
     let wing = 0;
     const frame = () => {
       // The screens' clock: the field holds while the party's host has the game paused.
       const now = screenPerf();
-      const { view: v, goAt: go, players: who, colors: tint, people: names } = live.current;
+      const { view: v, goAt: go, players: who, colors: tint, people: names, tagPx } = live.current;
       const dt = prev === null ? 0 : Math.min(0.05, (now - prev) / 1000);
       prev = now;
       wing += dt * 26;
@@ -220,6 +244,7 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
         meadow = newRun(v.seed, BUZZYBEE_OPTIONS);
         flap(meadow);
         fliers.current.clear();
+        dealt.clear();
       }
       const m = meadow;
       // The meadow moves while anyone's flying, and stops when the race does. It keeps pace
@@ -231,7 +256,7 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
       const speed = scrollSpeed(m) / 1000;
       const el = canvas.current;
       const c = el?.getContext('2d');
-      if (el && c) {
+      if (el && c && el.clientHeight > 0) {
         const w = el.clientWidth;
         const h = el.clientHeight;
         const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -239,13 +264,24 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
           el.width = Math.round(w * dpr);
           el.height = Math.round(h * dpr);
         }
-        const k = w / WORLD_W;
-        c.setTransform(dpr * k, 0, 0, dpr * k, 0, 0);
-        drawMeadow(c, m, DAY);
+        const scale = h / WORLD_H;
+        const x0 = VIEW_RIGHT - w / scale;
+        c.setTransform(dpr * scale, 0, 0, dpr * scale, -x0 * scale * dpr, 0);
+        for (const t of m.trunks) if (!dealt.has(t.id)) dealt.set(t.id, { ...t, along: t.x + m.scrolled });
+        const trunks: Trunk[] = [];
+        for (const [id, t] of dealt) {
+          const x = t.along - m.scrolled;
+          if (x + TRUNK_W < x0 - 60) dealt.delete(id);
+          else trunks.push({ ...t, x });
+        }
+        drawMeadow(c, m, DAY, x0, VIEW_RIGHT, trunks);
         const out = new Set(v.scores.filter((r) => r.finished !== null && r.finished < v.runMs).map((r) => r.seat));
         // Bumped bees first, so those still flying are on top.
         const order = [...who].sort((a, b) => Number(!out.has(a) && fliers.current.get(a)?.outAt == null) - Number(!out.has(b) && fliers.current.get(b)?.outAt == null));
-        const shown: { x: number; y: number; name: string; color: string; gone: boolean }[] = [];
+        const bees: { x: number; y: number; angle: number; i: number; color: string; gone: boolean }[] = [];
+        const tags: (Tag & { name: string; color: string })[] = [];
+        const font = tagPx / scale;
+        c.font = `bold ${font}px system-ui, sans-serif`;
         order.forEach((k2) => {
           const i = who.indexOf(k2);
           let f = fliers.current.get(k2);
@@ -272,56 +308,55 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
             }
             f.outScrolled ??= m.scrolled - (m.t - f.outAt) * speed;
             x = BEE_X - Math.max(0, m.scrolled - f.outScrolled);
-            if (x < -40) return;
+            if (x < x0 - 40) return;
           }
           const color = tint?.[k2] ?? '#64748b';
           const gone = f.outAt !== null;
-          c.save();
-          c.globalAlpha = gone ? 0.75 : 1;
-          // A ring in the team's color.
-          c.beginPath();
-          c.arc(x, f.y, 25, 0, Math.PI * 2);
-          c.fillStyle = `${color}55`;
-          c.fill();
-          c.lineWidth = 3;
-          c.strokeStyle = color;
-          c.stroke();
-          drawBee(c, x, f.y, f.angle, gone ? 0 : wing + i, 0, gone);
-          c.restore();
-          shown.push({ x, y: f.y, name: firstName(names[k2]?.name ?? 'Someone'), color, gone });
+          const name = firstName(names[k2]?.name ?? 'Someone');
+          bees.push({ x, y: f.y, angle: f.angle, i, color, gone });
+          tags.push({ x, y: f.y, name, color, gone, w: c.measureText(name).width + font, left: 0, at: 0 });
         });
-        // Names behind the bees, nudged apart so bees flying close still read, each tied
-        // to its bee by a thin line when it had to move.
-        c.font = 'bold 13px system-ui, sans-serif';
+        // The names first, beside their bees and never over one another, each tied to its
+        // bee by a line when it had to move; then the bees on top.
+        const H = font * 1.55;
+        placeTags(tags, H, { x0, reach: 30, top: 4, bottom: WORLD_H - 4 });
         c.textBaseline = 'middle';
-        const tags = shown.map((b) => ({ ...b, w: c.measureText(b.name).width + 12, at: b.y })).sort((a, b) => a.y - b.y);
-        const H = 20;
-        const GAP = 3;
-        for (let j = 1; j < tags.length; j++) tags[j]!.at = Math.max(tags[j]!.at, tags[j - 1]!.at + H + GAP);
-        const over = tags.length ? tags[tags.length - 1]!.at + H / 2 - (GROUND_Y - 4) : 0;
-        if (over > 0) for (const t of tags) t.at -= over;
-        for (let j = tags.length - 2; j >= 0; j--) tags[j]!.at = Math.min(tags[j]!.at, tags[j + 1]!.at - H - GAP);
         for (const t of tags) {
-          // Behind the bee, or in front of it when there's no room behind.
-          const behind = t.x - 32 - t.w >= 4;
-          const left = behind ? t.x - 32 - t.w : t.x + 32;
-          const right = behind ? left + t.w : left;
           c.save();
           c.globalAlpha = t.gone ? 0.6 : 1;
+          const behind = t.left < t.x;
+          const edge = behind ? t.left + t.w : t.left;
           if (Math.abs(t.at - t.y) > 2) {
             c.strokeStyle = t.color;
-            c.lineWidth = 2;
+            c.lineWidth = 2.5;
             c.beginPath();
-            c.moveTo(right, t.at);
+            c.moveTo(edge, t.at);
             c.lineTo(behind ? t.x - 24 : t.x + 24, t.y);
             c.stroke();
           }
           c.fillStyle = t.color;
+          c.strokeStyle = 'rgb(0 0 0 / 0.25)';
+          c.lineWidth = 1.5;
           c.beginPath();
-          c.roundRect(left, t.at - H / 2, t.w, H, H / 2);
+          c.roundRect(t.left, t.at - H / 2, t.w, H, H / 2);
           c.fill();
+          c.stroke();
           c.fillStyle = inkOn(t.color);
-          c.fillText(t.name, left + 6, t.at + 0.5);
+          c.fillText(t.name, t.left + font / 2, t.at + font * 0.04);
+          c.restore();
+        }
+        for (const b of bees) {
+          c.save();
+          c.globalAlpha = b.gone ? 0.75 : 1;
+          // A ring in the team's color.
+          c.beginPath();
+          c.arc(b.x, b.y, 25, 0, Math.PI * 2);
+          c.fillStyle = `${b.color}55`;
+          c.fill();
+          c.lineWidth = 3;
+          c.strokeStyle = b.color;
+          c.stroke();
+          drawBee(c, b.x, b.y, b.angle, b.gone ? 0 : wing + b.i, 0, b.gone);
           c.restore();
         }
       }
@@ -332,13 +367,17 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
   }, []);
 
   return (
-    <canvas
-      ref={canvas}
-      className="block h-full rounded-3xl shadow-[0_20px_60px_-20px_rgb(0_0_0/0.8)]"
-      style={{ aspectRatio: `${WORLD_W} / ${WORLD_H}` }}
-      role="img"
-      aria-label="Everyone's bee flying through the same meadow"
-    />
+    <div ref={box} className="flex size-full items-center justify-center">
+      {k > 0 && (
+        <canvas
+          ref={canvas}
+          className="block rounded-3xl shadow-[0_20px_60px_-20px_rgb(0_0_0/0.8)]"
+          style={{ width: `${Math.floor(span * k)}px`, height: `${Math.floor(WORLD_H * k)}px` }}
+          role="img"
+          aria-label="Everyone's bee flying through the same meadow"
+        />
+      )}
+    </div>
   );
 }
 
