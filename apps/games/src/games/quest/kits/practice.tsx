@@ -69,7 +69,7 @@ export function usePracticeRun<D>(game: Minigame<D>, players: string[]): Practic
  * TV's screen above it, small, for a game whose show is on the TV. A speed duel brings its
  * own computer player.
  */
-/** True inside a practice run, where the "TV" is the small screen above, on this phone. */
+/** True inside a practice run, where the "TV" is the small screen above, on this phone (in it, too: no TV sounds there). */
 const InPractice = createContext(false);
 export const useInPractice = () => useContext(InPractice);
 
@@ -82,9 +82,11 @@ export function RulesPractice<D>({ p, Phone, show }: { p: PracticeProps; Phone: 
   return (
     <div className="flex flex-col gap-3">
       {Show && (
-        <TvFrame>
-          <Show view={run.tvView} people={people} players={players} you={null} send={() => {}} disabled />
-        </TvFrame>
+        <InPractice.Provider value>
+          <TvFrame>
+            <Show view={run.tvView} people={people} players={players} you={null} send={() => {}} disabled />
+          </TvFrame>
+        </InPractice.Provider>
       )}
       <InPractice.Provider value={!!Show}>
         <Phone view={run.view} people={people} players={players} you={p.you} send={(m) => setError(run.send(m))} disabled={false} />
