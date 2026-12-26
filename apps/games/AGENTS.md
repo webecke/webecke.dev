@@ -1069,6 +1069,19 @@ then marbles: they "won all the marbles".
   not a CSS counter, which Safari leaves on 0 until it's done; one shows its real total until its turn, never a 0. They're set in the map's scene (`moments/scene.tsx`: Goat Mountain
   at dusk, sunset over the Isles, space round the Station). On a map where the Box moves, the board then shows it drifting
   across the water to its new beach or beaming out and into its new room (`Delivery`). Sounds are made on the page (`sound.ts`), on until turned off.
+  **Countdown alerts** (`countdown.ts`, `tests/quest-countdown.test.ts`): every clock
+  someone's choosing against (rolling, a fork, the Shop, the Box offer, the duel's pick of
+  a rival) and the minigames' clocks on the TV (a race's time where it shows one, a watch
+  game's answer time, Dial's clue and tuning; not a speed duel's 3-second move clock) beep
+  on the TV: a double beep at 10 seconds (skipped by a clock that starts under 10), a beep
+  a second from 5 to 1, rising, and a buzz at 0 (`playCountdown`; a minigame's TV screen
+  calls `useClockBeeps` from `minigames/types.tsx`). Each mark sounds once,
+  however often the page draws; a page opened mid-countdown plays nothing it missed, one
+  that slept plays only the latest, and a new view of the same clock doesn't repeat one. It
+  goes by the screens' clock (`screenTimeout`), so it's silent while paused. The choosing
+  phone buzzes at 10 and 5 (`buzzCountdown` in `QuestPages.tsx`: `navigator.vibrate`, off with the games'
+  haptics switch) and its seconds pulse red for the last 5; phones never beep. A goat nobody
+  holds, and a practice run, get none.
   **The camera** follows whose turn it is: on a turn the board zooms in (1.8×) on that goat, a little
   ahead of it down the way, and follows it as it hops; at a fork it shows the goat and every way's
   arrow and badge; while the Box is delivered it shows the trip; with no turn it eases back out to

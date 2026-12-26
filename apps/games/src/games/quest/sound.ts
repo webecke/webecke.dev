@@ -1,9 +1,11 @@
 /**
  * Webecke Quest's sounds, for its TV, all made on the page (nothing downloaded): the die
  * rattling, a hop for every space a goat climbs, marbles clinking in, thorns, a power-up's
- * sparkle, a fanfare for a Box, a drum roll into a duel, a chime for each round, ticks as
- * a clock runs out, the minigame wheel's ticks and its ding, and a cheer at the end. On
- * until someone turns them off (kept under games:quest:v1:sound).
+ * sparkle, a fanfare for a Box, a drum roll into a duel, a chime for each round, a clock's
+ * alerts as it runs out (a double beep at 10 seconds, a beep a second for the last 5 and a
+ * buzz at 0: `playCountdown`, timed by countdown.ts), the minigame wheel's ticks and its
+ * ding, and a cheer at the end. On until someone turns them off (kept under
+ * games:quest:v1:sound).
  *
  * Browsers keep a page silent until someone has clicked or pressed a key on it, so
  * `useSound` says when it's `blocked`; the first click or key anywhere starts it
@@ -11,10 +13,11 @@
  */
 import { useCallback, useRef, useState } from 'react';
 import { playing, useSoundSwitch } from '../../sound';
+import { kindOf, type Mark } from './countdown';
 
 const KEY = 'games:quest:v1:sound';
 
-export type Cue = 'roll' | 'land' | 'hop' | 'marbles' | 'thorns' | 'item' | 'box' | 'nobox' | 'surprise' | 'duel' | 'round' | 'tick' | 'go' | 'payout' | 'win' | 'turn';
+export type Cue = 'roll' | 'land' | 'hop' | 'marbles' | 'thorns' | 'item' | 'box' | 'nobox' | 'surprise' | 'duel' | 'round' | 'go' | 'payout' | 'win' | 'turn';
 
 function wanted(): boolean {
   try {
@@ -122,9 +125,6 @@ function play(a: AudioContext, cue: Cue) {
       tone(a, out, E5, 0, 0.15, { type: 'sine', gain: 0.1 });
       tone(a, out, G5, 0.1, 0.2, { type: 'sine', gain: 0.1 });
       break;
-    case 'tick':
-      tone(a, out, 1500, 0, 0.04, { type: 'square', gain: 0.04 });
-      break;
     case 'go':
       tone(a, out, 880, 0, 0.35, { type: 'square', gain: 0.1 });
       break;
@@ -185,6 +185,31 @@ export function playWheelDing() {
   tone(a, out, C6 * 5.4, 0, 0.3, { type: 'sine', gain: 0.025 });
   [C5, E5, G5].forEach((f) => tone(a, out, f, 0.05, 1.2, { type: 'triangle', gain: 0.06 }));
   for (let i = 0; i < 8; i++) tone(a, out, 2600 + i * 240, 0.12 + i * 0.04, 0.12, { type: 'sine', gain: 0.04 });
+}
+
+/**
+ * A countdown's alert on the TV (`Mark` in countdown.ts): at 10 seconds a clear double beep;
+ * each of the last 5 a beep, higher and a little louder as it gets closer; at 0 a short buzz.
+ */
+export function playCountdown(m: Mark) {
+  const s = live();
+  if (!s) return;
+  const { a, out } = s;
+  const kind = kindOf(m);
+  if (kind === 'ten') {
+    for (const at of [0, 0.2]) {
+      tone(a, out, 880, at, 0.13, { type: 'square', gain: 0.07 });
+      tone(a, out, 1760, at, 0.1, { type: 'sine', gain: 0.05 });
+    }
+  } else if (kind === 'end') {
+    tone(a, out, 196, 0, 0.45, { type: 'sawtooth', gain: 0.09, to: 165 });
+    tone(a, out, 98, 0, 0.45, { type: 'square', gain: 0.05 });
+  } else {
+    // 5 is G5; each second after it a whole tone higher, up to D6 at 1.
+    const f = G5 * 2 ** ((5 - m) / 6);
+    tone(a, out, f, 0, 0.11, { type: 'square', gain: 0.05 + (5 - m) * 0.008 });
+    tone(a, out, f * 2, 0, 0.07, { type: 'sine', gain: 0.04 });
+  }
 }
 
 /** A low thud: someone's out. */
