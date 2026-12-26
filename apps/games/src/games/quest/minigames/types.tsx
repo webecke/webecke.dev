@@ -6,6 +6,8 @@
 import { useState, type ComponentType, type ReactNode } from 'react';
 import type { Minigame } from '../../../../shared/quest/minigame';
 import { screenNow, useScreenNow } from '../../../party/clock';
+import { useCountdownAlerts } from '../countdown';
+import { playCountdown } from '../sound';
 import type { StreamPort } from '../../../party/stream';
 
 export interface MinigameProps {
@@ -59,4 +61,13 @@ export function useSecondsLeft(ms: number | null): number | null {
 
 export function Panel({ children }: { children: ReactNode }) {
   return <div className="flex flex-col gap-4">{children}</div>;
+}
+
+/**
+ * A minigame's clock on the TV, ending at `endAt` on the screens' clock (null while none
+ * runs): it beeps at 10 seconds, each of the last 5 and 0, like the board's (../countdown.ts),
+ * when the TV's sound is on. `key` names the clock (a round, a phase), so a new one starts afresh.
+ */
+export function useClockBeeps(endAt: number | null, key: string) {
+  useCountdownAlerts(endAt, key, playCountdown);
 }

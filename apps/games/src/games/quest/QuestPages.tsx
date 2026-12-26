@@ -75,7 +75,7 @@ import { Die, type DieFace } from './dice';
 import { Marble } from './marbles';
 import { PickPhone } from './Pick';
 import { WithPractice } from './Practice';
-import { screenPerf, screensHeld } from '../../party/clock';
+import { screenNow, screenPerf, screensHeld } from '../../party/clock';
 import { colorFor } from './props';
 import { TOKEN_NAMES, Token, TokenChip } from './tokens';
 import {
@@ -101,7 +101,9 @@ import {
 import { Wheel as MomentWheel } from './moments/Wheel';
 import { loadMinigame, minigameIcon, useMinigameScreens } from './minigames/index';
 import { useSecondsLeft, type MinigameProps } from './minigames/types';
-import { useSound, type Cue } from './sound';
+import { playCountdown, useSound, type Cue } from './sound';
+import { PHONE_MARKS, useCountdownAlerts, type Mark } from './countdown';
+import { loadHaptics } from '../waddle/storage';
 import { usePlayback, type Playback } from './usePlayback';
 import { wayLabel } from './ways';
 
@@ -803,9 +805,31 @@ function MinigameTv({ id, stream, ...props }: MinigameProps & { id: MinigameId }
   return S ? <S.Tv {...props} stream={port} /> : null;
 }
 
-function Countdown({ ms }: { ms: number | null }) {
+/**
+ * The phone's buzz, for whoever must choose: two short at 10 seconds, one long at 5. Only
+ * on phones that can (Android; iPhones have no `navigator.vibrate`), and not when buzzing
+ * is turned off (the games' haptics setting, on Waddles' page).
+ */
+function buzzCountdown(m: Mark) {
+  if (m !== 10 && m !== 5) return;
+  try {
+    if (!loadHaptics() || typeof navigator.vibrate !== 'function' || !window.matchMedia('(pointer: coarse)').matches) return;
+    navigator.vibrate(m === 10 ? [80, 60, 80] : 220);
+  } catch {
+    // Some browsers throw instead of ignoring it; a missed buzz doesn't matter.
+  }
+}
+
+/**
+ * A choice's time left on a phone, red and pulsing for the last 5 seconds. `act`: this phone
+ * is the one that must choose, so it buzzes at 10 seconds and at 5 (the TV beeps).
+ */
+function Countdown({ ms, act = false }: { ms: number | null; act?: boolean }) {
   const left = useSecondsLeft(ms);
-  return left === null ? null : <span className="text-muted-foreground tabular-nums">{left}s</span>;
+  useCountdownAlerts(useEndAt(act ? ms : null, ms), 'phone', buzzCountdown, PHONE_MARKS);
+  if (left === null) return null;
+  const close = left > 0 && left <= 5;
+  return <span className={cn('tabular-nums', close ? 'text-destructive font-semibold motion-safe:animate-pulse' : 'text-muted-foreground')}>{left}s</span>;
 }
 
 function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: RoomView; send: Send; disabled: boolean; host: boolean }) {
@@ -841,7 +865,7 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
               {myTurn ? `${v.pieces.flatMap((p) => p.players).find((q) => q.key === t!.roller)?.name ?? 'Your teammate'} rolls this time.` : 'Watch the TV.'}
             </p>
           )}
-          <Countdown ms={v.endsIn} />
+          <Countdown ms={v.endsIn} act={rolling} />
         </Panel>
       );
     case 'fork': {
@@ -906,7 +930,7 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
           <p className="text-muted-foreground text-sm">
             {t!.left} {t!.left === 1 ? 'step' : 'steps'} left.
           </p>
-          <Countdown ms={v.endsIn} />
+          <Countdown ms={v.endsIn} act={myTurn} />
         </Panel>
       );
     }
@@ -1103,7 +1127,7 @@ function Shop({ v, myTurn, turnName, send, disabled }: { v: QuestView; myTurn: b
       <Button size="lg" onClick={() => act(send, { t: 'done' })} disabled={disabled}>
         {v.turn!.left > 0 ? 'Done: keep going' : 'Done'}
       </Button>
-      <Countdown ms={v.endsIn} />
+      <Countdown ms={v.endsIn} act />
     </Panel>
   );
 }
@@ -1141,7 +1165,7 @@ function BoxOffer({ v, myTurn, rolling, turnName, send, disabled }: { v: QuestVi
       <p className="text-muted-foreground text-sm">
         {t.left > 0 ? `Then ${t.left} ${t.left === 1 ? 'step' : 'steps'} more. ` : ''}Time’s up buys it.
       </p>
-      <Countdown ms={v.endsIn} />
+      <Countdown ms={v.endsIn} act />
     </Panel>
   );
 }
@@ -1188,7 +1212,7 @@ function DuelPick({ v, myTurn, turnName, send, disabled }: { v: QuestView; myTur
       <Button variant="ghost" onClick={() => act(send, { t: 'pass' })} disabled={disabled}>
         No duel
       </Button>
-      <Countdown ms={v.endsIn} />
+      <Countdown ms={v.endsIn} act />
     </Panel>
   );
 }
@@ -1613,12 +1637,10 @@ function useCueOn(key: string, cue: Cue | null, play: (c: Cue) => void) {
   }, [key, cue, play]);
 }
 
-/** Ticks through the last 5 seconds of a clock someone's waiting on. */
-function useTicks(ms: number | null, on: boolean, play: (c: Cue) => void) {
-  const left = useSecondsLeft(ms);
-  useEffect(() => {
-    if (on && left !== null && left > 0 && left <= 5) play('tick');
-  }, [left, on, play]);
+/** When the view's countdown ends on the screens' clock (null with none), fresh with each view. */
+function useEndAt(ms: number | null, view: unknown): number | null {
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => (ms === null ? null : screenNow() + ms), [ms, view]);
 }
 
 export function QuestTv({ view, room, connected, corner, stream }: { view: unknown; room: RoomView; connected: boolean; corner: ReactNode; stream?: StreamPort }) {
@@ -1637,7 +1659,9 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
   const draw = mg?.id === 'quickdraw' && v.phase === 'minigame' ? (mg.view as { phase?: string; taps?: unknown[] } | null) : null;
   useCueOn(`draw-${draw?.phase ?? ''}`, draw?.phase === 'go' ? 'go' : null, sound.play);
   useCueOn(`draw-taps-${draw?.taps?.length ?? 0}`, draw?.taps?.length ? 'land' : null, sound.play);
-  useTicks(v.endsIn, v.phase === 'roll' || v.phase === 'fork' || v.phase === 'box' || v.phase === 'duel', sound.play);
+  // A choice someone's phone is waiting on (not a goat nobody holds): alerts at 10 seconds, each of the last 5, and 0.
+  const choosing = (v.phase === 'roll' || v.phase === 'fork' || v.phase === 'shop' || v.phase === 'box' || v.phase === 'duel') && !!t && !!v.pieces[t.piece]?.players.length;
+  useCountdownAlerts(useEndAt(choosing ? v.endsIn : null, v), `${v.round}-${v.turnAt}-${v.phase}-${t?.left ?? ''}`, playCountdown);
 
   // A team as the big moments show it: its piece in its color, and its name.
   const who = (i: number): Who => ({ name: pieceName(v.pieces[i], i), token: v.pieces[i]?.token ?? null, color: colorOf(v.pieces[i]) });
