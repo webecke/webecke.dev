@@ -602,7 +602,9 @@ describe('the Box at the summit', () => {
     d = send(d, 'ann', { t: 'box', buy: true });
     expect(d.pieces[0]).toMatchObject({ at: 1, marbles: 2 + SPACE_MARBLES, boxes: 1 });
     expect(boxes(d)).toEqual([expect.objectContaining({ bought: true, piece: 0 })]);
-    expect(d.events.filter((e) => e.t === 'move' && e.piece === 0).map((e) => (e as { path: number[] }).path)).toEqual([[11, 12], [12, 0], [0, 1]]);
+    // Up to the summit, a slide back down the trail (the short way, past the fork), then on.
+    expect(d.events.filter((e) => e.t === 'move' && e.piece === 0).map((e) => (e as { path: number[] }).path)).toEqual([[11, 12], [12, 11, 10, 9, 8, 7, 4, 3, 2, 1, 0], [0, 1]]);
+    expect(d.events.filter((e) => e.t === 'move' && e.piece === 0).map((e) => !!(e as { slide?: true }).slide)).toEqual([false, true, false]);
     expect(d.phase).toBe('moved');
   });
 
@@ -645,7 +647,7 @@ describe('the Box at the summit', () => {
     d = send(d, 'ann', { t: 'box', buy: true });
     // The slide back isn't a landing on Start: no Start marbles.
     expect(d.pieces[0]).toMatchObject({ at: 0, boxes: 1, marbles: 1 });
-    expect(d.events.at(-1)).toMatchObject({ t: 'move', path: [12, 0] });
+    expect(d.events.at(-1)).toMatchObject({ t: 'move', path: [12, 11, 10, 9, 8, 7, 4, 3, 2, 1, 0], slide: true });
     expect(d.phase).toBe('moved');
   });
 
@@ -654,7 +656,7 @@ describe('the Box at the summit', () => {
     d = rollA(d, 1);
     expect(d.pieces[0]).toMatchObject({ at: 0, marbles: 5 + BOX_SPACE_MARBLES, boxes: 0 });
     expect(boxes(d).at(-1)).toMatchObject({ bought: false });
-    expect(d.events.at(-1)).toMatchObject({ t: 'move', path: [12, 0] });
+    expect(d.events.at(-1)).toMatchObject({ t: 'move', path: [12, 11, 10, 9, 8, 7, 4, 3, 2, 1, 0], slide: true });
   });
 
   it('doesn’t pay for passing it', () => {

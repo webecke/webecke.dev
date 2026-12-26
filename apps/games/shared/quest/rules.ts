@@ -22,7 +22,7 @@
 import type { ActivityChange, ActivityCtx, ActivitySeat, Looking, Result } from '../party/activity';
 import { placesOf } from '../party/activity';
 import { MAX_POWER_UPS, POWER_UP_IDS, type DieKind, type PowerUpId } from './items';
-import { stepsFrom, type MapId, type QuestMap, type SpaceKind } from './map';
+import { stepsFrom, wayBetween, type MapId, type QuestMap, type SpaceKind } from './map';
 import { MAPS } from './maps/index';
 import { rankBy } from './minigame';
 import { MINIGAMES, MINIGAME_IDS, type MinigameId } from './minigames/index';
@@ -60,6 +60,16 @@ export const PAYOUT_MS = 9_000;
 export const AUTO_MS = 1_500;
 /** How long the TV gets to show a move before the next thing: a hop a space, plus a moment. */
 export const HOP_MS = 380;
+/**
+ * How long the TV takes to show a slide (`slide` on a move): back down the trail after the
+ * summit, a rockslide back along the way, a gust across the map. Longer slides go faster,
+ * so the whole trail down the mountain is about 2 seconds.
+ */
+export function slideMs(legs: number): number {
+  return 500 + 100 * Math.max(1, legs);
+}
+/** The moment after a move before the next thing (a space's toast, the next turn). */
+export const MOVE_REST_MS = 250;
 export const SETTLE_MS = 1_400;
 export const BONUS_MS = 4_000;
 /** How long the TV shows a die tumbling before it lands. */
@@ -73,7 +83,7 @@ export function showMs(e: QuestEvent): number {
     case 'roll':
       return ROLL_SHOW_MS;
     case 'move':
-      return (e.path.length - 1) * HOP_MS + 250;
+      return (e.slide ? slideMs(e.path.length - 1) : (e.path.length - 1) * HOP_MS) + MOVE_REST_MS;
     case 'box':
       // A Box bought gets the whole moment on the TV (BoxBought, about 5 s); one let go, a moment.
       return e.bought ? 5_200 : e.skipped ? SETTLE_MS : 2_400;
@@ -143,7 +153,12 @@ export type Stakes = 'marbles' | 'box';
 /** What happened, for the TV to show in order. `n` counts up, so a page plays each once. */
 export type QuestEvent = { n: number; piece: number } & (
   | { t: 'roll'; die: DieKind; roll: number[] }
-  | { t: 'move'; path: number[] }
+  /**
+   * The spaces a piece passes, in order. A walk hops one space at a time (each a step on,
+   * `next`); a `slide` glides the whole way in one go, back down the trail (after the
+   * summit, a rockslide), or `blown` straight there through the air (a gust).
+   */
+  | { t: 'move'; path: number[]; slide?: true; blown?: true }
   | { t: 'space'; kind: SpaceKind; marbles: number }
   | { t: 'item'; item: PowerUpId; how: 'found' | 'bought' | 'used' | 'back' | 'full' }
   /** At the Box: bought, or not (`skipped`: they could have, and said no; otherwise they hadn't the marbles). */
@@ -788,7 +803,7 @@ function slideBack(d: QuestData, ctx: ActivityCtx): QuestData {
   const t = d.turn!;
   const p = d.pieces[t.piece]!;
   const start = mapOf(d).start;
-  d = addEvent(d, t.piece, { t: 'move', path: [p.at, start] });
+  d = addEvent(d, t.piece, { t: 'move', path: (wayBetween(mapOf(d), start, p.at) ?? [start, p.at]).reverse(), slide: true });
   d = setPiece(d, t.piece, { at: start });
   d = { ...d, turn: { ...d.turn!, path: [start] } };
   return d.turn!.left > 0 ? advance(d, ctx) : moved(d, ctx);
@@ -880,14 +895,17 @@ function surprise(d: QuestData, ctx: ActivityCtx): QuestData {
       // Back 3 spaces; where two ways meet, down either at random (on a loop, back past the start too).
       const map = mapOf(d);
       let at = p.at;
+      const path = [at];
       for (let i = 0; i < 3; i++) {
         const back = map.spaces.filter((s) => s.next.includes(at));
         if (!back.length) break;
         at = back[back.length > 1 ? Math.floor(ctx.rand() * back.length) : 0]!.id;
+        path.push(at);
       }
       d = addEvent(d, me, { t: 'surprise', card, other: null, marbles: 0 });
       d = setPiece(d, me, { at });
-      if (at !== p.at) d = addEvent(d, me, { t: 'move', path: [p.at, at] });
+      // Back along the way it came, in one slide.
+      if (at !== p.at) d = addEvent(d, me, { t: 'move', path, slide: true });
       return moved(d, ctx);
     }
     case 'gust': {
@@ -896,7 +914,7 @@ function surprise(d: QuestData, ctx: ActivityCtx): QuestData {
       const there = d.pieces[o]!.at;
       d = addEvent(d, me, { t: 'surprise', card, other: o, marbles: 0 });
       d = setPiece(setPiece(d, o, { at: p.at }), me, { at: there });
-      d = addEvent(addEvent(d, me, { t: 'move', path: [p.at, there] }), o, { t: 'move', path: [there, p.at] });
+      d = addEvent(addEvent(d, me, { t: 'move', path: [p.at, there], slide: true, blown: true }), o, { t: 'move', path: [there, p.at], slide: true, blown: true });
       return moved(d, ctx);
     }
     case 'gift': {

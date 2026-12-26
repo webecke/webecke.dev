@@ -40,7 +40,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, 
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { MAX_POWER_UPS, POWER_UP_IDS, POWER_UPS, type PowerUpId } from '../../../shared/quest/items';
 import { MAP_H, MAP_IDS, MAP_W, stepsFrom, type QuestMap } from '../../../shared/quest/map';
-import { MOUNTAIN_SAFE } from '../../../shared/quest/maps/mountain';
 import { MAPS } from '../../../shared/quest/maps/index';
 import { MINIGAMES, type MinigameId } from '../../../shared/quest/minigames/index';
 import {
@@ -69,6 +68,7 @@ import { useFullscreen } from '../../tv';
 import { PowerUpIcon } from './art';
 import { ForkArrowBodies, ForkArrowHeads, QuestBoard, WayBadge } from './board/index';
 import { questShot } from './board/camera';
+import { usePieces } from './board/usePieces';
 import { MAP_WORDS, wayDirection } from './maps';
 import { BoxReveal, TheBox } from './box';
 import { Die, type DieFace } from './dice';
@@ -173,53 +173,6 @@ export function BoxGlyph({ className }: { className?: string }) {
 const ITEM_ICONS: Record<PowerUpId, ReactNode> = Object.fromEntries(POWER_UP_IDS.map((id) => [id, <PowerUpIcon key={id} id={id} className="h-8 w-auto shrink-0" />])) as Record<PowerUpId, ReactNode>;
 
 // ---------- The board ----------
-
-/** How far from the Box's space a goat stands beside the Box, and how much further each next one out. */
-const BESIDE = 66;
-const BESIDE_STEP = 44;
-
-/** Which side of the Box goats stand on first: the right, unless the second goat out there would run under the standings. */
-const besideSide = (s: { x: number }) => (s.x + BESIDE + BESIDE_STEP > MOUNTAIN_SAFE.x - 40 ? -1 : 1);
-
-/** Where a lone goat stands on a space: its middle, or beside the Box when the Box is there (`box`: its space, or both while it moves). */
-function standXY(map: QuestMap, space: number, box: readonly number[]) {
-  const s = map.spaces[space]!;
-  return box.includes(space) ? { x: s.x + besideSide(s) * BESIDE, y: s.y + 6 } : { x: s.x, y: s.y };
-}
-
-/**
- * Where a goat stands: between two spaces, hopping. Goats on one space stand side by side;
- * on the Box's space (`box`), either side of the Box, so the Box and every goat show.
- */
-function goatXY(map: QuestMap, at: Playback['at'][number], i: number, all: Playback['at'], box: readonly number[]) {
-  const a = standXY(map, at.from, box);
-  const b = standXY(map, at.to, box);
-  // A negative t slides flat; a positive one hops in an arc.
-  const t = Math.abs(at.t);
-  const x = a.x + (b.x - a.x) * t;
-  const y = a.y + (b.y - a.y) * t - (at.t > 0 ? Math.sin(Math.PI * t) * 60 : 0);
-  if (at.t < 1) return { x, y };
-  const here = all.map((p, j) => (p.t >= 1 && p.to === at.to ? j : -1)).filter((j) => j >= 0);
-  const k = here.indexOf(i);
-  const n = here.length;
-  if (box.includes(at.to)) {
-    // Beside the Box: first one side, then the other, then further out, staggered down a little.
-    // By the standings, all on the left.
-    const s = map.spaces[at.to]!;
-    const first = besideSide(s);
-    const side = first < 0 ? -1 : k % 2 ? -1 : 1;
-    const out = first < 0 ? k : Math.floor(k / 2);
-    const gx = s.x + side * (BESIDE + out * BESIDE_STEP);
-    return { x: Math.min(MOUNTAIN_SAFE.x - 40, Math.max(60, gx)), y: s.y + 6 + out * 14 };
-  }
-  if (n < 2) return { x, y };
-  // Up to 4 side by side; more in two staggered rows. Never off the map's edges.
-  const cols = n > 4 ? Math.ceil(n / 2) : n;
-  const row = Math.floor(k / cols);
-  const col = k % cols;
-  const gx = x + (col - (cols - 1) / 2) * 44 + row * 22;
-  return { x: Math.min(MAP_W - 70, Math.max(60, gx)), y: y + row * 34 - (n > 4 ? 20 : (k % 2) * -16 + 6) };
-}
 
 /** How big the Box is drawn on the board, in map units. */
 const BOARD_BOX = 104;
@@ -368,6 +321,12 @@ function Delivery({ map, from, to, n }: { map: QuestMap; from: number; to: numbe
   );
 }
 
+/** A piece's width on the board, in map units, and how far above its base's foot its frame's top is. */
+const PIECE = 92;
+const PIECE_FOOT = PIECE * 1.46 * 0.945;
+const r1 = (n: number) => Math.round(n * 10) / 10;
+const reduceMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 function Board({ v, play, className }: { v: QuestView; play: Playback; className?: string }) {
   const map = MAPS[v.map];
   const t = v.turn;
@@ -383,7 +342,8 @@ function Board({ v, play, className }: { v: QuestView; play: Playback; className
   const outfit = MAP_WORDS[v.map].outfit;
   // The camera: in close on whoever's turn it is (or the goat hopping), the whole map between turns.
   const turnOn = t && (v.phase === 'roll' || v.phase === 'fork' || v.phase === 'shop' || v.phase === 'box' || v.phase === 'duel' || v.phase === 'moved');
-  const focus = questShot(map, { at: play.at, piece: play.hopping ?? (turnOn ? t.piece : null), fork: forkShown, deliver: delivering });
+  const focus = questShot(map, { at: play.at, piece: play.hopping ?? (turnOn ? t.piece : null), fork: forkShown, deliver: delivering, trip: play.trip });
+  const spots = usePieces(map, play.at, reduceMotion, boxAt);
   return (
     <QuestBoard map={map} highlight={highlight} focus={focus} className={className} under={forkShown !== null && <ForkArrowBodies map={map} fork={forkShown} />}>
       {delivering ? (
@@ -391,22 +351,35 @@ function Board({ v, play, className }: { v: QuestView; play: Playback; className
       ) : (
         <BoxOnSpot map={map} space={box.id} />
       )}
-      {play.at
-        .map((at, i) => ({ at, i, ...goatXY(map, at, i, play.at, boxAt) }))
-        // Lower goats in front.
+      {spots
+        .map((spot, i) => ({ ...spot, i }))
+        // Lower goats in front, by the ground under them (not how high they've hopped).
         .sort((a, b) => a.y - b.y)
-        .map(({ at, i, x, y }) => {
+        .map(({ x, y, pose, i }) => {
           const p = v.pieces[i];
-          if (!p || !map.spaces[at.from] || !map.spaces[at.to]) return null;
-          const size = 92;
-          if (!p.token) return null;
+          if (!p?.token) return null;
           return (
-            <g key={i} transform={`translate(${x - size / 2} ${y - size * 1.46 * 0.945})`}>
-              <Token token={p.token} color={colorOf(p)} name={`${pieceName(p, i)}: ${TOKEN_NAMES[p.token].toLowerCase()}`} size={size} outfit={outfit} active={t?.piece === i} />
+            <g key={i} transform={`translate(${r1(x - PIECE / 2)} ${r1(y - PIECE_FOOT)})`}>
+              <Token
+                token={p.token}
+                color={colorOf(p)}
+                name={`${pieceName(p, i)}: ${TOKEN_NAMES[p.token].toLowerCase()}`}
+                size={PIECE}
+                outfit={outfit}
+                active={t?.piece === i}
+                pose={{ ...pose, lift: pose.lift / (PIECE / 100) }}
+              />
             </g>
           );
         })}
-      {play.steps && play.steps.left > 0 && v.pieces[play.steps.piece]?.token && <StepsLeft {...goatXY(map, play.at[play.steps.piece]!, play.steps.piece, play.at, boxAt)} left={play.steps.left} color={colorOf(v.pieces[play.steps.piece])} />}
+      {play.steps && play.steps.left > 0 && v.pieces[play.steps.piece]?.token && spots[play.steps.piece] && (
+        <StepsLeft
+          x={spots[play.steps.piece]!.x}
+          y={spots[play.steps.piece]!.y - spots[play.steps.piece]!.pose.lift}
+          left={play.steps.left}
+          color={colorOf(v.pieces[play.steps.piece])}
+        />
+      )}
       {forkShown !== null && <ForkArrowHeads map={map} fork={forkShown} />}
     </QuestBoard>
   );
@@ -415,10 +388,24 @@ function Board({ v, play, className }: { v: QuestView; play: Playback; className
 /** The spaces a roll still has to walk, in a bubble over the walking goat, counting down a hop at a time. */
 function StepsLeft({ x, y, left, color }: { x: number; y: number; left: number; color: string }) {
   const r = 34;
-  const cy = y - 92 * 1.46 * 0.945 - r - 10;
+  // Over the goat's head; near the map's top (which the camera never goes past) it eases
+  // round to its side instead, pointing at it, so it stays on the board.
+  const over = y - PIECE_FOOT - r - 10;
+  const top = r + 12;
+  const s = Math.min(1, Math.max(0, (top - over) / 80));
+  const side = x > MAP_W - 240 ? -1 : 1;
+  const cx = x + side * s * (PIECE / 2 + r + 8);
+  const cy = Math.max(over, top);
   return (
-    <g transform={`translate(${x} ${cy})`} aria-label={`${left} to go`} role="img" className="pointer-events-none">
-      <path d={`M -12 ${r - 4} L 0 ${r + 14} L 12 ${r - 4} Z`} fill="white" stroke="#1e293b" strokeWidth={5} strokeLinejoin="round" />
+    <g transform={`translate(${r1(cx)} ${r1(cy)})`} aria-label={`${left} to go`} role="img" className="pointer-events-none">
+      <path
+        d={`M -12 ${r - 4} L 0 ${r + 14} L 12 ${r - 4} Z`}
+        transform={s > 0 ? `rotate(${r1(90 * s * side)})` : undefined}
+        fill="white"
+        stroke="#1e293b"
+        strokeWidth={5}
+        strokeLinejoin="round"
+      />
       <circle r={r} fill="white" stroke={color} strokeWidth={8} />
       <circle r={r + 4} fill="none" stroke="#1e293b" strokeWidth={3} />
       <foreignObject x={-r} y={-r} width={r * 2} height={r * 2}>
