@@ -158,12 +158,13 @@ function leaf(c: CanvasRenderingContext2D, x: number, y: number, len: number, a:
   c.restore();
 }
 
-function drawBackground(c: CanvasRenderingContext2D, s: BeeState, p: Palette) {
+/** The sky, hills and grass from `x0` to `x1` (the phone's meadow is 0 to WORLD_W; Quest's TV shows more). */
+function drawBackground(c: CanvasRenderingContext2D, s: BeeState, p: Palette, x0 = 0, x1 = WORLD_W) {
   const g = c.createLinearGradient(0, 0, 0, WORLD_H);
   g.addColorStop(0, p.skyTop);
   g.addColorStop(1, p.skyBottom);
   c.fillStyle = g;
-  c.fillRect(0, 0, WORLD_W, WORLD_H);
+  c.fillRect(x0, 0, x1 - x0, WORLD_H);
 
   // Sun or moon.
   c.fillStyle = p.sun;
@@ -185,10 +186,13 @@ function drawBackground(c: CanvasRenderingContext2D, s: BeeState, p: Palette) {
 
   // Clouds, drifting slowly.
   c.fillStyle = p.cloud;
-  const cx = -(s.scrolled * 0.08) % 420;
-  for (let i = -1; i < 3; i++) {
+  // A wider meadow (the TV's) lets them drift on without starting over.
+  const wide = x0 < 0 || x1 > WORLD_W;
+  const cx = wide ? -s.scrolled * 0.08 : -(s.scrolled * 0.08) % 420;
+  const [first, last] = wide ? [Math.floor((x0 - cx - 120) / 210), Math.ceil((x1 - cx) / 210)] : [-1, 3];
+  for (let i = first; i < last; i++) {
     const x = cx + i * 210 + 60;
-    const y = 70 + ((i + 3) % 3) * 55;
+    const y = 70 + (((i % 3) + 3) % 3) * 55;
     ellipse(c, x, y, 26, 13);
     c.fill();
     ellipse(c, x + 18, y - 8, 18, 14);
@@ -203,9 +207,9 @@ function drawBackground(c: CanvasRenderingContext2D, s: BeeState, p: Palette) {
   const hill = (base: number, amp: number, len: number, shift: number, color: string) => {
     c.fillStyle = color;
     c.beginPath();
-    c.moveTo(0, WORLD_H);
-    for (let x = 0; x <= WORLD_W; x += 8) c.lineTo(x, base + Math.sin((x + shift) / len) * amp + Math.sin((x + shift) / (len * 0.43)) * amp * 0.3);
-    c.lineTo(WORLD_W, WORLD_H);
+    c.moveTo(x0, WORLD_H);
+    for (let x = Math.floor(x0 / 8) * 8; x <= x1 + 8; x += 8) c.lineTo(x, base + Math.sin((x + shift) / len) * amp + Math.sin((x + shift) / (len * 0.43)) * amp * 0.3);
+    c.lineTo(x1 + 8, WORLD_H);
     c.closePath();
     c.fill();
   };
@@ -214,12 +218,12 @@ function drawBackground(c: CanvasRenderingContext2D, s: BeeState, p: Palette) {
 
   // Grass.
   c.fillStyle = p.grass;
-  c.fillRect(0, GROUND_Y, WORLD_W, WORLD_H - GROUND_Y);
+  c.fillRect(x0, GROUND_Y, x1 - x0, WORLD_H - GROUND_Y);
   c.fillStyle = p.grassDark;
-  c.fillRect(0, GROUND_Y, WORLD_W, 5);
+  c.fillRect(x0, GROUND_Y, x1 - x0, 5);
   // Tiny meadow flowers scrolling along the grass.
   const off = -(s.scrolled % 48);
-  for (let i = -1; i < WORLD_W / 48 + 2; i++) {
+  for (let i = Math.floor((x0 - off) / 48) - 1; i < (x1 - off) / 48 + 2; i++) {
     const x = off + i * 48;
     const k = ((i + Math.floor(s.scrolled / 48)) % 3 + 3) % 3;
     const y = GROUND_Y + 22 + k * 12;
@@ -477,10 +481,14 @@ export function drawBee(c: CanvasRenderingContext2D, x: number, y: number, angle
   c.restore();
 }
 
-/** The meadow without a bee: sky, hills, grass and the trunks, in world units. Quest's race draws everyone's bees on it. */
-export function drawMeadow(c: CanvasRenderingContext2D, s: BeeState, p: Palette) {
-  drawBackground(c, s, p);
-  for (const t of s.trunks) drawTrunk(c, p, t);
+/**
+ * The meadow without a bee: sky, hills, grass and the trunks, in world units. Quest's race
+ * draws everyone's bees on it, wider than a phone's (`x0` to `x1`), with the trunks it gives
+ * (those already flown past too, which the run itself has let go).
+ */
+export function drawMeadow(c: CanvasRenderingContext2D, s: BeeState, p: Palette, x0 = 0, x1 = WORLD_W, trunks: readonly Trunk[] = s.trunks) {
+  drawBackground(c, s, p, x0, x1);
+  for (const t of trunks) if (t.x < x1 && t.x + TRUNK_W > x0 - 30) drawTrunk(c, p, t);
 }
 
 export function draw(el: HTMLCanvasElement | null, s: BeeState, fx: Fx, p: Palette) {
