@@ -280,7 +280,7 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
   dash: [
     {
       title: 'Find the stairs',
-      text: 'Every floor has stairs down. Move with the arrows, the pad, or by tapping the board.',
+      text: 'Every floor has stairs down. Swipe on the board or use the pad; tap the hourglass to wait.',
       art: 'dash-1',
     },
     {

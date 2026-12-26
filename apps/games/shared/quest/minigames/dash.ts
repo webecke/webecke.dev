@@ -38,7 +38,7 @@ export const dash = scoreRace({
   id: 'dash',
   name: 'Dash Race',
   how: 'Find the stairs, grab the gold, mind the monsters. Out of hearts and you’re out. The last one standing wins, or the most points at 45 seconds.',
-  controls: 'Tap the arrows, or tap the board where you want to go',
+  controls: 'Swipe or use the pad; tap the hourglass to wait',
   runMs: DASH_RUN_MS,
   maxScore: DASH_MAX_SCORE,
 });
